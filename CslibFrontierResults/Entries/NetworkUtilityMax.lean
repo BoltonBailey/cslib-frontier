@@ -92,21 +92,25 @@ register_result "nrtv-dual-congestion-control-lyapunov-convergence" where
       locator := "Chapter 22, §22.1, pp. 575–576" }
   ]
   theorems := [
-    NetworkUtilityModel.IsDualPriceTrajectory.hasDerivWithinAt_lyapunov_le,
+    NetworkUtilityModel.IsDualPriceTrajectory.lyapunov_sub_le_integral,
     NetworkUtilityModel.IsDualPriceTrajectory.antitoneOn_lyapunov_of_fixedBids,
     NetworkUtilityModel.IsDualPriceTrajectory.tendsto_of_fixedBids,
     NetworkUtilityModel.IsDualPriceTrajectory.antitoneOn_lyapunov_of_myopic,
     NetworkUtilityModel.IsDualPriceTrajectory.tendsto_of_myopic
   ]
-  scope := "Continuous-time projected dual price trajectories ṗ_l = (y_l - c_l)^+_{p_l} on [0, ∞) \
-    (Eq. (22.13)). Proves the exact quadratic Lyapunov drift bound dV/dt ≤ (q - q*)ᵀ (x - x*), \
-    Lyapunov monotonicity, and global convergence of route prices q(t) → q*, rates x(t) → x*, \
-    and (under full row rank Function.Injective M.routePrice) link prices p(t) → p* both for \
-    fixed bids x_r = w_r / q_r (Eq. (22.14), assuming nonempty routes, positive capacities, and \
-    positive route prices) and for myopic rate control U'_r(x_r) = q_r (Eq. (22.15), assuming \
-    nonempty routes, nonnegative capacities, and strictly concave admissible utilities). \
-    Convergence assumes a trajectory satisfying Eq. (22.13) exists on [0, ∞) (ODE well-posedness \
-    is not proved here)."
+  scope := "Continuous-time Carathéodory integral projected dual price trajectories \
+    p_l(t) = p_l(0) + ∫_0^t (y_l(s) - c_l)^+_{p_l(s)} ds on [0, ∞) (Eq. (22.13)), accommodating \
+    corners where positive link prices hit the projection boundary p_l = 0 under negative excess \
+    demand. Proves the integral quadratic Lyapunov drift bound \
+    V(p(b)) - V(p(a)) ≤ ∫_a^b (q(s) - q*)ᵀ (x(s) - x*) ds (for locally integrable rates), \
+    Lyapunov monotonicity, and global convergence both for fixed bids x_r = w_r / q_r \
+    (Eq. (22.14): q(t) → q*, x(t) → x*, and under full row rank Function.Injective M.routePrice \
+    p(t) → p*, assuming nonempty routes, positive capacities, and positive route prices) and for \
+    myopic price-taking rate control U'_r(x_r) ≤ q_r with equality at 0 < x_r (generalizing \
+    Eq. (22.15) to [0, ∞): x(t) → x* for every KKT optimum including boundary x*_r = 0, \
+    q_r(t) → q*_r for every route with 0 < x*_r, and under 0 < x* and full row rank p(t) → p*, \
+    assuming nonnegative capacities and strictly concave admissible utilities). Convergence \
+    assumes a Carathéodory trajectory exists on [0, ∞) (ODE well-posedness is not proved here)."
 
 register_result "nrtv-wireless-max-weight-dual-decomposition-lyapunov" where
   title := "Wireless network utility maximization: Max-Weight corner-point identity, KKT \
@@ -125,17 +129,27 @@ register_result "nrtv-wireless-max-weight-dual-decomposition-lyapunov" where
     WirelessNetworkModel.IsWirelessKKT.isWirelessOptimum,
     WirelessNetworkModel.IsWirelessOptimum.exists_isWirelessKKT,
     WirelessNetworkModel.exists_isWirelessKKT,
-    WirelessNetworkModel.IsWirelessDualTrajectory.hasDerivWithinAt_lyapunov_le,
+    WirelessNetworkModel.IsWirelessDualTrajectory.lyapunov_sub_le_integral,
     WirelessNetworkModel.IsWirelessDualTrajectory.antitoneOn_lyapunov_of_myopic,
     WirelessNetworkModel.IsWirelessDualTrajectory.tendsto_of_myopic
   ]
   scope := "Finite wireless network WirelessNetworkModel R L S extending NetworkUtilityModel with \
     interference-free link schedules schedule : S → Finset L. Proves the exact Max-Weight linear \
     program corner-point identity (Eq. (22.20)), wireless KKT sufficiency and Farkas-based \
-    necessity and existence (Eqs. (22.16)–(22.20)), and for any continuous-time wireless dual \
-    trajectory ṗ_l = (y_l - ∑_{s : l ∈ M_s} f_s c_l)^+_{p_l} (Eq. (22.21)) using a Max-Weight \
-    schedule distribution at every instant, the quadratic Lyapunov drift bound, monotonicity, and \
-    global convergence of rates, route prices, and (under full row rank) link prices under \
-    myopic rate control (Eq. (22.15)) for strictly concave admissible utilities."
+    necessity and existence (Eqs. (22.16)–(22.20)), and—for the Carathéodory integral model with \
+    relaxed Max-Weight scheduling \
+    p_l(t) = p_l(0) + ∫_0^t (y_l(s) - ∑_{s' : l ∈ M_{s'}} f_{s'}(s) c_l)^+_{p_l(s)} ds \
+    (Eq. (22.21))—the integral quadratic Lyapunov drift bound (for locally integrable rates), \
+    Lyapunov monotonicity, and global convergence under myopic price-taking rate control \
+    (U'_r(x_r) ≤ q_r with equality at 0 < x_r, generalizing Eq. (22.15) to [0, ∞)) for strictly \
+    concave admissible utilities: x(t) → x* globally, q_r(t) → q*_r for every route with \
+    0 < x*_r, and under 0 < x* and full row rank p(t) → p*. Unlike p. 578, which selects a \
+    single maximizing schedule at each instant and interprets fractional allocations as long-run \
+    time fractions, Lean takes a supplied maximizing fractional schedule allocation f(t) \
+    (IsScheduleDist) at each instant; this accommodates p_l = 0 boundary hits and schedule \
+    switches or fractional time-sharing (a Filippov sliding-mode interpretation), but the \
+    statement does not identify its solutions with the Filippov regularization of a \
+    single-schedule controller, does not establish trajectory existence on [0, ∞), and does not \
+    provide the source's approximate distributed scheduler."
 
 end
