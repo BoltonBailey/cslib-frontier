@@ -13,46 +13,52 @@ public import Mathlib.Data.Nat.Log
 import Mathlib.Algebra.Order.Group.Abs
 
 /-!
-# The (min,+) product from all pairs on negative triangles, and the converse
+# Simultaneous binary search for (min,+) product in `FreeM Q`, and the one-product converse
 
-The last step of the reduction of Vassilevska Williams and Williams from the (min,+) product to
-negative triangle detection, and the easy converse, as programs in the query model `FreeM Q` that
-call subroutines. Weights are `MinTropical (WithTop ℤ)`: integers and `⊤` (no edge).
+This module formalizes only the `FreeM Q` subroutine call-count step after Vassilevska Williams
+and Williams Theorem 4.2, together with a one-product `FreeM Q` detection wrapper, with pure
+interval arithmetic, query construction, and final comparisons uncharged. It is **not** a Word-RAM
+running-time reduction; the faithful Word-RAM realization with charged data movement and
+bit-length-aware costs remains open in `#3076`. Weights are `MinTropical (WithTop ℤ)`: integers
+and `⊤` (no edge).
 
-* **The product by simultaneous binary search** (Theorem 4.2). `Cslib.Query.minPlusViaAPNT W apnt`
-  computes `A * B` with an all-pairs subroutine `apnt`, which decides for every pair `(i, j)`
-  whether it lies on a negative triangle of the tripartite graph with weights `A`, `B`, `C`. It
-  keeps an interval `[lo, hi)` for every entry and calls `apnt` once per round, with
-  `C i j = -mid` for the midpoint `mid` of the interval; the pair lies on a negative triangle iff
-  `(A * B) i j < mid`. If the finite entries of `A * B` lie in `[-W, W]`, after
-  `⌈log₂ (2 W + 2)⌉` rounds every interval has length `1`, and the program costs exactly
-  `⌈log₂ (2 W + 2)⌉` calls of `apnt`. An entry `⊤` is tracked as the value `W + 1`.
+* **Simultaneous binary search** (after Theorem 4.2). `Cslib.Query.minPlusViaAPNT W apnt` computes
+  `A * B` with an all-pairs subroutine `apnt`, which decides for every pair `(i, j)` whether it
+  lies on a negative triangle of the tripartite graph with weights `A`, `B`, `C`. It keeps an
+  interval `[lo, hi)` for every entry and calls `apnt` once per round, with `C i j = -mid` for the
+  midpoint `mid` of the interval; the pair lies on a negative triangle iff `(A * B) i j < mid`.
+  Starting from `[-W, W + 2)`, the unconditional invariant `-W ≤ lo ≤ hi`, `lo ≤ W + 1`,
+  `hi ≤ W + 2` holds at every round under every oracle, so every queried `C` satisfies
+  `FiniteEntriesBounded C (W + 1)` (entries in `[-(W + 1), W]`). If the finite entries of `A * B`
+  lie in `[-W, W]`, after `⌈log₂ (2 W + 2)⌉` rounds every interval has length `1`, and the program
+  makes `⌈log₂ (2 W + 2)⌉` calls of `apnt` (`cost_minPlusViaAPNT_le_of_apnt_cost_le`,
+  `cost_minPlusViaAPNT_of_apnt_cost`). An entry `⊤` is tracked as the value `W + 1`.
 * **The converse, in its one-product form.** `Cslib.Query.negTriViaMinPlus mp` decides whether a
   tripartite graph has a negative triangle with one call of a (min,+) product subroutine `mp`, by
   testing `(A * B) i j + C i j < 0` for every pair. With the schoolbook product this is a cubic
-  detector. This is weaker than Theorem 4.1 of Vassilevska Williams and Williams, which reduces
-  negative triangle detection to (min,+) product *verification*; that reduction is not formalized
-  here.
+  query-model detector. This is weaker than Theorem 4.1 of Vassilevska Williams and Williams,
+  which reduces negative triangle detection to (min,+) product *verification*; that reduction is
+  not formalized here (`#3076`).
 
 **What is charged.** `FreeM` charges only the subroutine calls. Unlike the reductions between
 APSP and the (min,+) product (`Cslib.Query.apspBySquaring`, `Cslib.Query.minPlusViaAPSP`), which
 issue no queries of their own and cannot inspect weights, these programs build and compare weights
-in pure code: the
-binary search builds the weights `-mid` and updates the intervals, and the converse makes `n ^ 2`
-final comparisons. That code is free. In a RAM implementation it costs `O(n ^ 2)` per round, and
-`O(n ^ 2)`.
+in pure code: the binary search builds the weights `-mid` and updates the intervals, and the
+converse makes `n ^ 2` final comparisons. That code costs `0` in `FreeM Q`; charging it in
+Word-RAM is tracked in `#3076`.
 
 **Scope.** Vassilevska Williams and Williams allow weights in `{-W, …, W} ∪ {-∞, ∞}`; here there is
 no `-∞`. Their `W` is the largest finite weight of the structure, which bounds the inputs, and
 their product saturates outside `[-W, W]` (footnote 6). Here weights are added in `ℤ ∪ {⊤}`
 without saturation, and `W` bounds the finite entries of the product `A * B`; inputs with finite
 entries in `[-M, M]` give `W = 2 M` (`Cslib.Algorithms.ShortestPaths.FiniteEntriesBounded.mul`).
-The weights `-mid` of the queries lie in `[-(W + 1), W]`.
+The weights `-mid` of the queries lie in `[-(W + 1), W]`, so `apnt` is only required to be correct
+and cost-bounded on `C` with `FiniteEntriesBounded C (W + 1)`.
 
 ## Main definitions
 
-* `Cslib.Query.minPlusViaAPNT`: the (min,+) product by simultaneous binary search.
-* `Cslib.Query.negTriViaMinPlus`: negative triangle detection with one (min,+) product.
+* `Cslib.Query.minPlusViaAPNT`: `FreeM Q` simultaneous binary search program (after Theorem 4.2).
+* `Cslib.Query.negTriViaMinPlus`: `FreeM Q` negative triangle detection with one (min,+) product.
 * `Cslib.Query.NegTri.bsMid`, `Cslib.Query.NegTri.bsQuery`: the midpoint, and the weights `-mid`
   of a round.
 * `Cslib.Query.NegTri.bsRounds`, `Cslib.Query.NegTri.bsDecode`: rounds of simultaneous binary
@@ -60,13 +66,16 @@ The weights `-mid` of the queries lie in `[-(W + 1), W]`.
 
 ## Main results
 
-* `Cslib.Query.eval_minPlusViaAPNT`, `Cslib.Query.cost_minPlusViaAPNT_le`,
-  `Cslib.Query.cost_minPlusViaAPNT`: the product by `⌈log₂ (2 W + 2)⌉` all-pairs calls.
-* `Cslib.Query.NegTri.cost_bsRounds_le`, `Cslib.Query.NegTri.cost_bsRounds`: one call per round.
+* `Cslib.Query.eval_minPlusViaAPNT`, `Cslib.Query.cost_minPlusViaAPNT_le_of_apnt_cost_le`,
+  `Cslib.Query.cost_minPlusViaAPNT_of_apnt_cost`: `FreeM Q` correctness and call-cost steps for
+  `⌈log₂ (2 W + 2)⌉` bounded-weight all-pairs calls (after Theorem 4.2; not Word-RAM running-time
+  bounds, `#3076`).
+* `Cslib.Query.NegTri.cost_bsRounds_le`, `Cslib.Query.NegTri.cost_bsRounds`: one bounded-weight
+  call per round.
 * `Cslib.Query.eval_negTriViaMinPlus`, `Cslib.Query.cost_negTriViaMinPlus`: detection by one
-  product.
+  product call.
 * `Cslib.Query.eval_negTriViaMinPlus_schoolbook`, `Cslib.Query.cost_negTriViaMinPlus_schoolbook`:
-  the schoolbook detector.
+  the schoolbook query-model detector.
 
 ## References
 
@@ -82,7 +91,7 @@ namespace Cslib.Query
 
 variable {Q : Type → Type}
 
-/-! ### The (min,+) product by simultaneous binary search (Theorem 4.2) -/
+/-! ### Simultaneous binary search for (min,+) product (`FreeM` step after Theorem 4.2) -/
 
 section BinarySearch
 
@@ -116,11 +125,37 @@ negative triangle, and by `[mid, hi)` otherwise. -/
 @[expose] def bsDecode (W : ℕ) (lo : ℤ) : MinTropical (WithTop ℤ) :=
   if lo = W + 1 then trop ⊤ else trop (lo : WithTop ℤ)
 
+/-- If every search interval satisfies `-W ≤ lo ≤ hi`, `lo ≤ W + 1`, and `hi ≤ W + 2`, then every
+entry `-bsMid lo hi` of `bsQuery s` lies in `[-(W + 1), W]`, so `bsQuery s` has finite entries
+bounded by `W + 1`. -/
+private theorem finiteEntriesBounded_bsQuery {W : ℕ} {s : I → I → ℤ × ℤ}
+    (hs : ∀ i j, -(W : ℤ) ≤ (s i j).1 ∧ (s i j).1 ≤ (s i j).2 ∧
+      (s i j).1 ≤ W + 1 ∧ (s i j).2 ≤ W + 2) :
+    FiniteEntriesBounded (bsQuery s) (W + 1) := by
+  intro i j x hx
+  simp only [bsQuery, Matrix.of_apply, untrop_trop, WithTop.coe_eq_coe] at hx
+  obtain ⟨h1, h2, h3, h4⟩ := hs i j
+  rw [← hx, bsMid, abs_le]
+  push_cast
+  omega
+
+/-- One simultaneous binary-search update preserves `-W ≤ lo ≤ hi`, `lo ≤ W + 1`, and `hi ≤ W + 2`
+for every Boolean answer `P` (even under an arbitrary oracle), because `Int.ediv` by `2` floors. -/
+private theorem bsStep_bounds {W : ℕ} {s : I → I → ℤ × ℤ}
+    (hs : ∀ i j, -(W : ℤ) ≤ (s i j).1 ∧ (s i j).1 ≤ (s i j).2 ∧
+      (s i j).1 ≤ W + 1 ∧ (s i j).2 ≤ W + 2) (P : I → I → Bool) (i j : I) :
+    let p := if P i j then ((s i j).1, bsMid (s i j).1 (s i j).2)
+      else (bsMid (s i j).1 (s i j).2, (s i j).2);
+    -(W : ℤ) ≤ p.1 ∧ p.1 ≤ p.2 ∧ p.1 ≤ W + 1 ∧ p.2 ≤ W + 2 := by
+  obtain ⟨h1, h2, h3, h4⟩ := hs i j
+  cases P i j <;> simp only [Bool.false_eq_true, ↓reduceIte, bsMid] <;> omega
+
 end NegTri
 
-/-- **The (min,+) product by simultaneous binary search** (Vassilevska Williams–Williams,
-Theorem 4.2): start with the interval `[-W, W + 2)` for every entry, run `⌈log₂ (2 W + 2)⌉`
-rounds of `NegTri.bsRounds`, and decode the lower ends. -/
+/-- Intermediate `FreeM Q` simultaneous binary search program after Vassilevska Williams–Williams
+Theorem 4.2 (not a Word-RAM running-time reduction; pure interval updates and query construction
+are uncharged, `#3076`). Start with the interval `[-W, W + 2)` for every entry, run
+`⌈log₂ (2 W + 2)⌉` rounds of `NegTri.bsRounds`, and decode the lower ends. -/
 @[expose] def minPlusViaAPNT (W : ℕ)
     (apnt : Matrix I I (MinTropical (WithTop ℤ)) → Matrix I I (MinTropical (WithTop ℤ)) →
       Matrix I I (MinTropical (WithTop ℤ)) → FreeM Q (I → I → Bool))
@@ -134,56 +169,73 @@ rounds of `NegTri.bsRounds`, and decode the lower ends. -/
 
 namespace NegTri
 
-/-- `r` rounds of binary search cost at most `r τ` if every call of `apnt A B` costs at most
-`τ`. -/
+/-- `r` rounds of binary search cost at most `r τ` if the initial intervals satisfy
+`-W ≤ lo ≤ hi`, `lo ≤ W + 1`, `hi ≤ W + 2` and every call of `apnt A B C` with
+`FiniteEntriesBounded C (W + 1)` costs at most `τ`. -/
 theorem cost_bsRounds_le {T : Type} [AddCommMonoid T] [PartialOrder T] [IsOrderedAddMonoid T]
-    (oracle : {ι : Type} → Q ι → ι) (weight : {ι : Type} → Q ι → T)
+    (oracle : {ι : Type} → Q ι → ι) (weight : {ι : Type} → Q ι → T) {W : ℕ}
     {apnt : Matrix I I (MinTropical (WithTop ℤ)) → Matrix I I (MinTropical (WithTop ℤ)) →
       Matrix I I (MinTropical (WithTop ℤ)) → FreeM Q (I → I → Bool)}
     {A B : Matrix I I (MinTropical (WithTop ℤ))} {τ : T}
-    (happnt : ∀ C, (apnt A B C).cost oracle weight ≤ τ) :
-    ∀ (r : ℕ) (s : I → I → ℤ × ℤ), (bsRounds apnt A B r s).cost oracle weight ≤ r • τ
-  | 0, s => by simp [bsRounds]
-  | r + 1, s => by
+    (happnt : ∀ C, FiniteEntriesBounded C (W + 1) → (apnt A B C).cost oracle weight ≤ τ) :
+    ∀ (r : ℕ) (s : I → I → ℤ × ℤ),
+      (∀ i j, -(W : ℤ) ≤ (s i j).1 ∧ (s i j).1 ≤ (s i j).2 ∧
+        (s i j).1 ≤ W + 1 ∧ (s i j).2 ≤ W + 2) →
+      (bsRounds apnt A B r s).cost oracle weight ≤ r • τ
+  | 0, s, _ => by simp [bsRounds]
+  | r + 1, s, hs => by
     rw [bsRounds, FreeM.cost_bind, _root_.succ_nsmul']
-    exact add_le_add (happnt _) (cost_bsRounds_le oracle weight happnt r _)
+    exact add_le_add (happnt _ (finiteEntriesBounded_bsQuery hs))
+      (cost_bsRounds_le oracle weight happnt r _ (bsStep_bounds hs _))
 
-/-- `r` rounds of binary search cost exactly `r τ` if every call of `apnt A B` costs `τ`. -/
+/-- `r` rounds of binary search cost exactly `r τ` if the initial intervals satisfy
+`-W ≤ lo ≤ hi`, `lo ≤ W + 1`, `hi ≤ W + 2` and every call of `apnt A B C` with
+`FiniteEntriesBounded C (W + 1)` costs `τ`. -/
 theorem cost_bsRounds {T : Type} [AddMonoid T] (oracle : {ι : Type} → Q ι → ι)
-    (weight : {ι : Type} → Q ι → T)
+    (weight : {ι : Type} → Q ι → T) {W : ℕ}
     {apnt : Matrix I I (MinTropical (WithTop ℤ)) → Matrix I I (MinTropical (WithTop ℤ)) →
       Matrix I I (MinTropical (WithTop ℤ)) → FreeM Q (I → I → Bool)}
     {A B : Matrix I I (MinTropical (WithTop ℤ))} {τ : T}
-    (happnt : ∀ C, (apnt A B C).cost oracle weight = τ) :
-    ∀ (r : ℕ) (s : I → I → ℤ × ℤ), (bsRounds apnt A B r s).cost oracle weight = r • τ := by
-  intro r s
-  fun_induction bsRounds apnt A B r s <;> simp_all [_root_.succ_nsmul']
+    (happnt : ∀ C, FiniteEntriesBounded C (W + 1) → (apnt A B C).cost oracle weight = τ) :
+    ∀ (r : ℕ) (s : I → I → ℤ × ℤ),
+      (∀ i j, -(W : ℤ) ≤ (s i j).1 ∧ (s i j).1 ≤ (s i j).2 ∧
+        (s i j).1 ≤ W + 1 ∧ (s i j).2 ≤ W + 2) →
+      (bsRounds apnt A B r s).cost oracle weight = r • τ
+  | 0, s, _ => by simp [bsRounds]
+  | r + 1, s, hs => by
+    rw [bsRounds, FreeM.cost_bind, _root_.succ_nsmul',
+      happnt _ (finiteEntriesBounded_bsQuery hs),
+      cost_bsRounds oracle weight happnt r _ (bsStep_bounds hs _)]
 
 end NegTri
 
-/-- **Theorem 4.2, cost.** If every call of `apnt A B` costs at most `τ` under `oracle`, then
-`minPlusViaAPNT W apnt A B` costs at most `⌈log₂ (2 W + 2)⌉ τ`. -/
-theorem cost_minPlusViaAPNT_le {T : Type} [AddCommMonoid T] [PartialOrder T]
+/-- Intermediate `FreeM Q` call-cost step after Vassilevska Williams–Williams Theorem 4.2 (not a
+Word-RAM running-time bound; pure interval updates and query construction are uncharged, `#3076`).
+If every call of `apnt A B C` with `FiniteEntriesBounded C (W + 1)` costs at most `τ` under
+`oracle`, then `minPlusViaAPNT W apnt A B` costs at most `⌈log₂ (2 W + 2)⌉ τ`. -/
+theorem cost_minPlusViaAPNT_le_of_apnt_cost_le {T : Type} [AddCommMonoid T] [PartialOrder T]
     [IsOrderedAddMonoid T] (oracle : {ι : Type} → Q ι → ι) (weight : {ι : Type} → Q ι → T)
     (W : ℕ) {apnt : Matrix I I (MinTropical (WithTop ℤ)) → Matrix I I (MinTropical (WithTop ℤ)) →
       Matrix I I (MinTropical (WithTop ℤ)) → FreeM Q (I → I → Bool)}
     {A B : Matrix I I (MinTropical (WithTop ℤ))} {τ : T}
-    (happnt : ∀ C, (apnt A B C).cost oracle weight ≤ τ) :
+    (happnt : ∀ C, FiniteEntriesBounded C (W + 1) → (apnt A B C).cost oracle weight ≤ τ) :
     (minPlusViaAPNT W apnt A B).cost oracle weight ≤ Nat.clog 2 (2 * W + 2) • τ := by
   rw [minPlusViaAPNT, FreeM.cost_bind, FreeM.cost_pure, add_zero]
-  exact NegTri.cost_bsRounds_le oracle weight happnt _ _
+  exact NegTri.cost_bsRounds_le oracle weight happnt _ _ fun _ _ => by dsimp only; omega
 
-/-- The cost of `minPlusViaAPNT W apnt A B`: exactly `⌈log₂ (2 W + 2)⌉` times the cost of a call
-of `apnt A B`, when that cost does not depend on the weights `C`. -/
-theorem cost_minPlusViaAPNT {T : Type} [AddMonoid T] (oracle : {ι : Type} → Q ι → ι)
+/-- Intermediate `FreeM Q` exact call-cost step after Vassilevska Williams–Williams Theorem 4.2 (not
+a Word-RAM running-time bound; pure interval updates and query construction are uncharged,
+`#3076`). If every call of `apnt A B C` with `FiniteEntriesBounded C (W + 1)` costs `τ` under
+`oracle`, then `minPlusViaAPNT W apnt A B` costs exactly `⌈log₂ (2 W + 2)⌉ τ`. -/
+theorem cost_minPlusViaAPNT_of_apnt_cost {T : Type} [AddMonoid T] (oracle : {ι : Type} → Q ι → ι)
     (weight : {ι : Type} → Q ι → T) (W : ℕ)
     {apnt : Matrix I I (MinTropical (WithTop ℤ)) → Matrix I I (MinTropical (WithTop ℤ)) →
       Matrix I I (MinTropical (WithTop ℤ)) → FreeM Q (I → I → Bool)}
     {A B : Matrix I I (MinTropical (WithTop ℤ))} {τ : T}
-    (happnt : ∀ C, (apnt A B C).cost oracle weight = τ) :
+    (happnt : ∀ C, FiniteEntriesBounded C (W + 1) → (apnt A B C).cost oracle weight = τ) :
     (minPlusViaAPNT W apnt A B).cost oracle weight = Nat.clog 2 (2 * W + 2) • τ := by
   rw [minPlusViaAPNT, FreeM.cost_bind, FreeM.cost_pure, add_zero]
-  exact NegTri.cost_bsRounds oracle weight happnt _ _
+  exact NegTri.cost_bsRounds oracle weight happnt _ _ fun _ _ => by dsimp only; omega
 
 /-! #### Correctness -/
 
@@ -206,36 +258,42 @@ private theorem exists_threshold {W : ℕ} :
 
 variable [Fintype I]
 
-/-- **Theorem 4.2, correctness.** If the finite entries of `A * B` lie in `[-W, W]` and `apnt A B`
-decides, for all weights `C`, which pairs lie on a negative triangle, then
-`minPlusViaAPNT W apnt A B` computes the (min,+) product `A * B`. -/
+/-- Intermediate `FreeM Q` correctness step after Vassilevska Williams–Williams Theorem 4.2 (not the
+Word-RAM running-time theorem, tracked in `#3076`). If the finite entries of `A * B` lie in
+`[-W, W]` and `apnt A B` decides, for all weights `C` with `FiniteEntriesBounded C (W + 1)`, which
+pairs lie on a negative triangle, then `minPlusViaAPNT W apnt A B` evaluates to `A * B`. -/
 theorem eval_minPlusViaAPNT (oracle : {ι : Type} → Q ι → ι) {W : ℕ}
     {apnt : Matrix I I (MinTropical (WithTop ℤ)) → Matrix I I (MinTropical (WithTop ℤ)) →
       Matrix I I (MinTropical (WithTop ℤ)) → FreeM Q (I → I → Bool)}
     {A B : Matrix I I (MinTropical (WithTop ℤ))} (hAB : FiniteEntriesBounded (A * B) W)
-    (happnt : ∀ C x y, (apnt A B C).eval oracle x y = decide (OnNegTriangle A B C x y)) :
+    (happnt : ∀ C, FiniteEntriesBounded C (W + 1) →
+      ∀ x y, (apnt A B C).eval oracle x y = decide (OnNegTriangle A B C x y)) :
     (minPlusViaAPNT W apnt A B).eval oracle = A * B := by
   choose v hv using fun i j => exists_threshold (hAB i j)
-  -- The invariant `lo ≤ v < hi ≤ W + 2` with `hi - lo ≤ 2 ^ r` before the last `r` rounds.
-  have key : ∀ (r : ℕ) (s : I → I → ℤ × ℤ), (∀ i j, (s i j).1 ≤ v i j ∧ v i j < (s i j).2 ∧
-      (s i j).2 ≤ W + 2 ∧ (s i j).2 - (s i j).1 ≤ 2 ^ r) →
+  -- The invariant `-W ≤ lo ≤ v < hi ≤ W + 2` with `hi - lo ≤ 2 ^ r` before the last `r` rounds.
+  have key : ∀ (r : ℕ) (s : I → I → ℤ × ℤ), (∀ i j, -(W : ℤ) ≤ (s i j).1 ∧ (s i j).1 ≤ v i j ∧
+      v i j < (s i j).2 ∧ (s i j).2 ≤ W + 2 ∧ (s i j).2 - (s i j).1 ≤ 2 ^ r) →
       ∀ i j, ((NegTri.bsRounds apnt A B r s).eval oracle i j).1 = v i j := by
     intro r
     induction r with
     | zero =>
       intro s hs i j
-      obtain ⟨h1, h2, -, h4⟩ := hs i j
+      obtain ⟨-, h1, h2, -, h4⟩ := hs i j
       rw [NegTri.bsRounds, FreeM.eval_pure]
       rw [pow_zero] at h4; omega
     | succ r ih =>
       intro s hs
       rw [NegTri.bsRounds, FreeM.eval_bind]
+      have hC : FiniteEntriesBounded (NegTri.bsQuery s) (W + 1) :=
+        NegTri.finiteEntriesBounded_bsQuery fun i j => by
+          obtain ⟨h0, h1, h2, h3, -⟩ := hs i j
+          omega
       refine ih _ fun i j => ?_
-      obtain ⟨h1, h2, h3, h4⟩ := hs i j
+      obtain ⟨h0, h1, h2, h3, h4⟩ := hs i j
       have hm : NegTri.bsMid (s i j).1 (s i j).2 ≤ W + 1 := by rw [NegTri.bsMid]; omega
       have hP : (apnt A B (NegTri.bsQuery s)).eval oracle i j = true ↔
           v i j < NegTri.bsMid (s i j).1 (s i j).2 := by
-        rw [happnt, decide_eq_true_iff, onNegTriangle_iff, NegTri.bsQuery, Matrix.of_apply,
+        rw [happnt _ hC, decide_eq_true_iff, onNegTriangle_iff, NegTri.bsQuery, Matrix.of_apply,
           untrop_trop, (hv i j).2.2.2 _ hm]
       rw [pow_succ] at h4
       generalize (2 : ℤ) ^ r = p at h4 ⊢
@@ -243,17 +301,17 @@ theorem eval_minPlusViaAPNT (oracle : {ι : Type} → Q ι → ι) {W : ℕ}
       · have := mt hP.2 (by simp [hb])
         simp only [Bool.false_eq_true, ↓reduceIte]
         rw [NegTri.bsMid] at this ⊢
-        refine ⟨?_, ?_, ?_, ?_⟩ <;> omega
+        refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> omega
       · have := hP.1 hb
         simp only [↓reduceIte]
         rw [NegTri.bsMid] at this ⊢
-        refine ⟨?_, ?_, ?_, ?_⟩ <;> omega
+        refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> omega
   have hW : 2 * (W : ℤ) + 2 ≤ 2 ^ Nat.clog 2 (2 * W + 2) := by
     exact_mod_cast Nat.le_pow_clog one_lt_two (2 * W + 2)
   have h := key (Nat.clog 2 (2 * W + 2)) (fun _ _ => (-(W : ℤ), (W : ℤ) + 2)) fun i j => by
     have := (hv i j).1
     have := (hv i j).2.1
-    refine ⟨?_, ?_, le_rfl, ?_⟩ <;> dsimp only <;> omega
+    refine ⟨le_rfl, ?_, ?_, le_rfl, ?_⟩ <;> dsimp only <;> omega
   rw [minPlusViaAPNT, FreeM.eval_bind, FreeM.eval_pure]
   exact Matrix.ext fun i j => by
     rw [Matrix.of_apply, h i j]
@@ -267,8 +325,10 @@ section Converse
 
 variable {R : Type} [LinearOrderedAddCommMonoidWithTop R] {I : Type} [Fintype I]
 
-/-- **Negative triangle detection with one (min,+) product**: compute `D = A * B` with `mp` and
-test whether `D i j + C i j < 0` for some pair. -/
+/-- `FreeM Q` negative triangle detection with one (min,+) product call: compute `D = A * B` with
+`mp` and test whether `D i j + C i j < 0` for some pair. The `|I| ^ 2` final comparisons are pure
+and uncharged in `FreeM Q` (not a Word-RAM running-time reduction, and weaker than Vassilevska
+Williams–Williams Theorem 4.1; tracked in `#3076`). -/
 @[expose] def negTriViaMinPlus
     (mp : Matrix I I (MinTropical R) → Matrix I I (MinTropical R) →
       FreeM Q (Matrix I I (MinTropical R)))
@@ -285,8 +345,9 @@ theorem cost_negTriViaMinPlus {T : Type} [AddMonoid T] (oracle : {ι : Type} →
     (negTriViaMinPlus mp A B C).cost oracle weight = (mp A B).cost oracle weight := by
   rw [negTriViaMinPlus, FreeM.cost_bind, FreeM.cost_pure, add_zero]
 
-/-- **Detection reduces to the (min,+) product.** If `mp A B` computes `A * B` under `oracle`,
-then `negTriViaMinPlus mp A B C` decides whether the tripartite graph has a negative triangle. -/
+/-- Correctness of the one-product `FreeM Q` detector `negTriViaMinPlus` (not a Word-RAM
+running-time reduction or Theorem 4.1, `#3076`). If `mp A B` computes `A * B` under `oracle`, then
+`negTriViaMinPlus mp A B C` decides whether the tripartite graph has a negative triangle. -/
 theorem eval_negTriViaMinPlus (oracle : {ι : Type} → Q ι → ι)
     {mp : Matrix I I (MinTropical R) → Matrix I I (MinTropical R) →
       FreeM Q (Matrix I I (MinTropical R))}
