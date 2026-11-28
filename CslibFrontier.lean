@@ -9540,6 +9540,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedB
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.EndPoints
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.TrackedRun
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.FiniteEnvelope
+public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTreeReplay
 public import CslibFrontier.Crypto.Computational.OneWayToPRF
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridRouting
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValueParameterDegree

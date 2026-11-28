@@ -8,6 +8,7 @@ module
 
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerTally
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTreeReplay
 
 /-!
 # Tests for min-isolation of proof trees in layered semi-unbounded circuits
@@ -125,6 +126,18 @@ private def pt7Left : exCircuit.ProofTree 7 :=
 
 private def pt7Mixed : exCircuit.ProofTree 7 :=
   .andBinary rfl pt6Via3 pt6Via4
+
+-- The repeated child of this AND gate contributes one OR choice per occurrence.
+open Classical in
+example :
+    exCircuit.replayProofTree (fun _ => 1) (2 ^ (exCircuit.layer 7 + 1) - 1) [7] [3, 3] =
+      some (pt7Left.weight (fun _ => 1)) :=
+  pt7Left.replay_choices_of_layer (fun _ => 1)
+
+open Classical in
+example : exCircuit.replayProofTree (fun _ => 1) 1 [6] [] = none := by
+  simp only [replayProofTree]
+  rfl
 
 example : pt6Via3 ≠ pt6Via4 := by
   intro h
