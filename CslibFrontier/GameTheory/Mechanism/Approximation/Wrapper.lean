@@ -30,13 +30,24 @@ the known single-minded (`KSM-PROC`) warm-up, and the multi-minded single-value 
 
 ## Scope and model
 
-We formalize the exact game-theoretic dominance, iteration-count, and social-welfare approximation
-guarantees of [Lavi2007] §12.5 over finite player sets `N` and finite item sets `M` with arbitrary
-full-history adaptive deterministic strategies:
+We formalize the iterative ascending wrapper framework, proper/improvement/local-approximation
+structural lemmas, and game-theoretic core of [Lavi2007] §12.5 over finite player sets `N` and
+finite item sets `M` with arbitrary full-history adaptive deterministic strategies:
 
 * **Single-value players** ([Lavi2007], p. 322): a player `(v̄ᵢ, S̄ᵢ)` has scalar value `v̄ᵢ ≥ 1`
   and a nonempty, upward-closed (free-disposal), normalized (`∅ ∉ S̄ᵢ`) collection of desired
   bundles `S̄ᵢ : Set (Finset M)`.
+* **Weak dominance and implementation in undominated strategies** (game-theoretic core of
+  [Lavi2007], Definition 12.35, p. 321): `WrapperProc.WeaklyDominates` requires both weak
+  dominance against every opponent profile and a strict-improvement witness on at least one
+  profile (matching `PayoffGame.WeaklyDominatesOn` and `CostGame.IsWeaklyDominatedBy`),
+  `WrapperProc.IsUndominated` excludes weakly dominated strategies, and
+  `WrapperProc.IsUndominatedImpl` guarantees that every profile of genuinely undominated strategies
+  lies in `D` and achieves the `c`-approximation
+  (`WrapperProc.IsUndominatedImpl.approx_of_isUndominated`).
+  `WrapperProc.VeryWeaklyDominates` and `WrapperProc.IsVeryWeaklyDominatedClassImpl` capture the
+  weaker reflexive relation (`∀ σ, u(st) ≤ u(st')`) used in the current intermediate step for
+  `1-CA-PROC`.
 * **Iterative wrapper & proper procedures** (Definitions 12.36–12.37, Lemma 12.38, pp. 322–323):
   every player starts at bid `vᵢ⁰ = 1` and tentative bundle `sᵢ⁰`; each iteration invokes `PROC`,
   and active nonwinners choose to double (`vᵢ^{j+1} = 2 · vᵢ^j`) or permanently retire
@@ -48,20 +59,26 @@ full-history adaptive deterministic strategies:
   combining improvement (`∑_{i ∈ W_j} v_i^j ≤ ∑_{i ∈ W_{j+1}} v_i^j`) with `c`-local algorithmic
   approximation and value bounds bounds the optimal welfare of the retired restricted instance `R̄`
   by `2 · J · c · ∑_{i ∈ W_J} v̄ᵢ ≤ 2 · (2 ⌊log₂ v_max⌋ + 1) · c · ∑_{i ∈ W_J} v̄ᵢ`.
-* **Known single-minded players (`KSM-PROC`)** (Definition 12.40, Proposition 12.41, Claim 12.43,
-  Theorem 12.45, pp. 323–324): wrapping any `c`-approximation algorithm for KSM players yields a
-  **dominant-strategy implementation** achieving welfare approximation
+* **Known single-minded players (`KSM-PROC`)** (intermediate game-theoretic step toward
+  [Lavi2007], Theorem 12.45, pp. 323–324): wrapping any abstract feasible `c`-approximation
+  function `alg` for KSM players yields a game-theoretic dominant-strategy implementation
+  (`ksmProc_isDominantStrategyImpl_of_alg`) achieving welfare approximation
   `1 + 2 · (2 ⌊log₂ v_max⌋ + 1) · c = O(log(v_max) · c)`.
-* **Single-value players (`1-CA-PROC`)** (Definitions 12.46 & 12.48, Lemmas 12.47 & 12.49,
-  Claim 12.50, Theorem 12.51, pp. 325–327): `1-CA-PROC` is a `(3 + 2 √m)`-local-approximation
-  satisfying first-time shrink with respect to an explicitly weakly dominant strategy class `D`
-  (`oneCaStrategyClass`), yielding an **implementation in undominated strategies** achieving
-  welfare approximation
+* **Single-value players (`1-CA-PROC`)** (intermediate step toward [Lavi2007], Theorem 12.51,
+  pp. 325–327): `1-CA-PROC` is a `(3 + 2 √m)`-local-approximation (`oneCaProc_isLocalApproxOn`)
+  satisfying first-time shrink (`oneCaProc_hasFirstTimeShrinkOn`) with respect to
+  `oneCaStrategyClass`, yielding the intermediate very-weak-dominance bound
+  `oneCaProc_isVeryWeaklyDominatedClassImpl` with factor
   `1 + 2 · (2 ⌊log₂ v_max⌋ + 1) · (2 ⌊log₂ v_max⌋ + 2) · (3 + 2 √m) = O(log²(v_max) · √m)`.
+  This is NOT yet a genuine `IsUndominatedImpl` theorem: with initial bid `vᵢ⁰ = 1`, unit-value
+  single-minded players admit the silent strategy as a dominant (hence undominated) strategy
+  collapsing social welfare to `1` against `optWelfare = m`
+  (`oneCaProc_not_isUndominatedImpl_unit`), and even for `v̄ᵢ > 1`, `oneCaStrategyClass` excludes
+  payoff-equivalent strategies on zero-surplus (`v̄ᵢ = 2^k`), unreachable, and forced-loss states.
 
-No machine-model polynomial running-time or demand-oracle query complexity claim is formalized
-here; the polynomial-time execution and dominance-transition clauses of Definition 12.35 (p. 321)
-remain open under issue #7789.
+Both the genuine strict-weak-dominance implementation for `1-CA-PROC` and the machine-model
+polynomial running-time and polynomial-time dominance-transition clauses of Definition 12.35
+(p. 321) and Theorems 12.45 & 12.51 remain open under issue `#7789`.
 
 ## Precision notes on the printed source
 
@@ -69,9 +86,13 @@ remain open under issue #7789.
    `OPT(R_j(v^j, S̄)) ≤ c · ∑_{i ∈ W_j} v_i^j`, which vanishes at `j = 0` since `W_0 = ∅`. The proof
    of Lemma 12.47 (p. 325) uses the intended `W_{j+1}` (the winners produced by `PROC` at iteration
    `j`, before players in `R_j` retire); this module uses `W_{j+1}`.
-2. **Boundary `v_max = 1` in Claim 12.44 (p. 324):** The printed bound `5 · log(v_max) · c`
-   vanishes at `v_max = 1`, whereas `J ≤ 2 ⌊log₂ v_max⌋ + 1` gives the exact all-`v_max ≥ 1`
-   factor `2 · (2 ⌊log₂ v_max⌋ + 1) · c` (which is at most `5 · log₂(v_max) · c` for `v_max ≥ 4`).
+2. **Boundary `v_max = 1` in Claim 12.44 (p. 324) and `1-CA-PROC`:** The printed bound
+   `5 · log(v_max) · c` vanishes at `v_max = 1`, whereas `J ≤ 2 ⌊log₂ v_max⌋ + 1` gives the exact
+   all-`v_max ≥ 1` factor `2 · (2 ⌊log₂ v_max⌋ + 1) · c` (which is at most `5 · log₂(v_max) · c`
+   for `v_max ≥ 4`). However, with initial bid `vᵢ⁰ = 1`, `1-CA-PROC` does NOT implement an
+   `O(√m)`-approximation in genuinely undominated strategies when `v̄ᵢ = 1` is allowed
+   (`oneCaProc_not_isUndominatedImpl_unit`), because every strategy yields utility `≤ 0` and
+   staying silent is a dominant strategy.
 3. **Power-of-two ties in Proposition 12.41 (p. 323):** Both "double iff `2 vᵢ^j < v̄ᵢ`"
    (`ksmDominantStrategy`) and "double iff `2 vᵢ^j ≤ v̄ᵢ`" are dominant strategies in `KSM-PROC`
    (yielding utility `0` either way at `2 vᵢ^j = v̄ᵢ`), and both satisfy `v̄ᵢ / 2 ≤ vᵢ^j ≤ v̄ᵢ` upon
@@ -82,14 +103,13 @@ remain open under issue #7789.
    from `GREEDY_j`. `IsLoserIfSilent` captures the exact condition under which staying silent
    prevents `i` from entering any of `W_cur, M_cur, GREEDY_j`: `v̄ᵢ / 2 ≤ vᵢ^j`,
    `i ∉ W_cur ∪ M_cur ∪ G_cur`, and either `|sᵢ^j| > √m` or `sᵢ^j` intersects all three current
-   allocations. Likewise,
-   `1-CA-PROC` requires shrunk bundles to be nonempty (`1 ≤ |b| ≤ √m`), ensuring Pareto holds even
-   for out-of-`D` strategies; and `D` requires `sᵢ^j ∈ S̄ᵢ` at every iteration (matching p. 327's
-   statement that `sᵢ^J` contains a desired bundle, needed in Claim 12.50 when a player first
-   shrinks and retires in the same iteration).
+   allocations. Likewise, `1-CA-PROC` requires shrunk bundles to be nonempty (`1 ≤ |b| ≤ √m`),
+   ensuring Pareto holds even for out-of-`D` strategies; and `oneCaStrategyClass` requires
+   `sᵢ^j ∈ S̄ᵢ` at every iteration (matching p. 327's statement that `sᵢ^J` contains a desired
+   bundle, needed in Claim 12.50 when a player first shrinks and retires in the same iteration).
 5. **Typo in Theorem 12.51 (p. 327):** The printed theorem writes `O(log²(v_max) · c)` instead of
-   `O(log²(v_max) · √m)`; our theorem `oneCaProc_isUndominatedImpl` states the explicit
-   `O(log²(v_max) · √m)` factor from Lemma 12.47 (`c = 3 + 2 √m`) and Lemma 12.49.
+   `O(log²(v_max) · √m)`; our intermediate step `oneCaProc_isVeryWeaklyDominatedClassImpl` states
+   the explicit `O(log²(v_max) · √m)` factor from Lemma 12.47 (`c = 3 + 2 √m`) and Lemma 12.49.
 
 ## Main definitions
 
@@ -100,39 +120,48 @@ remain open under issue #7789.
 * `WrapperState`, `WrapperProc`, `wrapperState`, `Terminates`, `termRound`, `WrapperProc.alloc`,
   `WrapperProc.payment`, `WrapperProc.utility`, `WrapperProc.socialWelfare`: the iterative wrapper
   (Definition 12.36, p. 322).
-* `WrapperProc.WeaklyDominates`, `WrapperProc.IsDominantStrategy`,
-  `WrapperProc.IsUndominatedImpl`, `WrapperProc.IsDominantStrategyImpl`: game-theoretic
-  implementation in undominated / dominant strategies (Definition 12.35, p. 321).
+* `WrapperProc.WeaklyDominates`, `WrapperProc.IsDominantStrategy`, `WrapperProc.IsUndominated`,
+  `WrapperProc.IsUndominatedImpl`, `WrapperProc.IsDominantStrategyImpl`: game-theoretic weak
+  dominance (with strict-improvement witness) and implementation in undominated / dominant
+  strategies (game-theoretic core of Definition 12.35, p. 321).
+* `WrapperProc.VeryWeaklyDominates`, `WrapperProc.IsVeryWeaklyDominatedClassImpl`: reflexive
+  very-weak-dominance intermediate-step predicates (not Definition 12.35).
 * `WrapperProc.IsProperOn`, `WrapperProc.HasImprovementOn`, `WrapperProc.IsLocalApproxOn`,
   `WrapperProc.HasFirstTimeShrinkOn`: structural wrapper properties (Definitions 12.37, 12.39,
   12.42, 12.48).
 * `KsmStrategy`, `ksmProc`, `ksmDominantStrategy`, `ksmDominantSet`: the KSM subprocedure and
   dominant strategy (Definition 12.40, Proposition 12.41, p. 323).
 * `OneCaShrinkView`, `OneCaStrategy`, `oneCaProc`, `IsLoserIfSilent`, `oneCaStrategyClass`,
-  `dominateOneCaStrategy`: the `1-CA-PROC` subprocedure, strategy set `D`, and explicit weak
-  dominance transformation (Definition 12.46, p. 325).
+  `dominateOneCaStrategy`: the `1-CA-PROC` subprocedure, canonical strategy set `D`, and
+  very-weak-dominance map (Definition 12.46, p. 325).
 
 ## Main results
 
+* `WrapperProc.IsDominantStrategy.isUndominated`,
+  `WrapperProc.IsUndominatedImpl.mem_of_isUndominated`,
+  `WrapperProc.IsUndominatedImpl.approx_of_isUndominated`: soundness of `IsUndominatedImpl` for
+  profiles of genuinely undominated strategies.
 * `WrapperProc.termRound_le_of_isProperOn`: **Lemma 12.38** ([Lavi2007], p. 323) — `2 ⌊log₂ v_max⌋
   + 1` iteration bound for any proper procedure.
 * `WrapperProc.optWelfare_rBar_le`: **Claim 12.44** ([Lavi2007], p. 324) — `2 · J · c` bound on
   `OPT(R̄)` for any `c`-local-approximation.
 * `ksmDominantStrategy_isDominant`: **Proposition 12.41** ([Lavi2007], p. 323).
 * `ksmProc_isLocalApproxOn`: **Claim 12.43** ([Lavi2007], p. 324).
-* `ksmProc_isDominantStrategyImpl`: **Theorem 12.45** ([Lavi2007], p. 324) — dominant-strategy
-  `O(log(v_max) · c)`-approximation for KSM players.
-* `dominateOneCaStrategy_mem`, `dominateOneCaStrategy_weaklyDominates`: explicit weak dominance of
-  `oneCaStrategyClass` (`D`) in `Wrapper + 1-CA-PROC` ([Lavi2007], p. 325).
+* `ksmProc_isDominantStrategyImpl_of_alg`: intermediate game-theoretic step toward Theorem 12.45
+  ([Lavi2007], p. 324) — dominant-strategy `O(log(v_max) · c)`-approximation for an abstract
+  algorithm `alg` (without machine-model polynomial running time; `#7789`).
+* `dominateOneCaStrategy_mem`, `dominateOneCaStrategy_veryWeaklyDominates`: intermediate reflexive
+  very-weak-dominance step for `oneCaStrategyClass` in `Wrapper + 1-CA-PROC`.
 * `oneCaProc_isLocalApproxOn`: **Lemma 12.47** ([Lavi2007], pp. 325–326) — `(3 + 2 √m)`-local
-  approximation for `1-CA-PROC`.
+  approximation for `1-CA-PROC` on `oneCaStrategyClass`.
 * `WrapperProc.optWelfare_shrunkLosers_le`: **Claim 12.50** ([Lavi2007], p. 326) —
   `OPT(P) ≤ J · OPT(R̄)`.
 * `WrapperProc.optWelfare_le_of_firstTimeShrink`: **Lemma 12.49**
   ([Lavi2007], pp. 326–327) — `O(log²(v_max) · c)` global approximation under first-time shrink.
-* `oneCaProc_isUndominatedImpl`: **Theorem 12.51** ([Lavi2007], p. 327) — implementation in
-  undominated strategies achieving `O(log²(v_max) · √m)` welfare approximation for single-value
-  players.
+* `oneCaProc_isVeryWeaklyDominatedClassImpl`: intermediate very-weak-dominance step toward
+  Theorem 12.51 ([Lavi2007], p. 327) (not genuine `IsUndominatedImpl`; `#7789`).
+* `oneCaProc_not_isUndominatedImpl_unit`: impossibility of `c`-approximate `IsUndominatedImpl` for
+  `oneCaProc` at `vᵢ = 1` for every `m ≥ 2`, strategy family `D`, and `c < m`.
 
 ## References
 
@@ -540,34 +569,102 @@ all others pay `0`; non-terminating profiles charge `0`. -/
     (players : N → SingleValuePlayer M) : ℝ :=
   ∑ i : N, (players i).eval (P.alloc σ i)
 
-/-- Strategy `st'` *weakly dominates* `st` for player `i` with true valuation `p`: against every
-opponent strategy profile `σ`, `st'` yields at least as much utility as `st`. -/
-@[expose] def WeaklyDominates (P : WrapperProc N M Strat) (p : SingleValuePlayer M)
+/-- Strategy `st'` *very weakly dominates* `st` for player `i` with true valuation `p`: against
+every opponent strategy profile `σ`, `st'` yields at least as much utility as `st`. Unlike
+`WeaklyDominates`, this relation is reflexive and does not require a strict-improvement witness,
+so it does not rule out payoff-equivalent genuinely undominated strategies. -/
+@[expose] def VeryWeaklyDominates (P : WrapperProc N M Strat) (p : SingleValuePlayer M)
     (i : N) (st' st : Strat) : Prop :=
   ∀ σ : N → Strat, P.utility (Function.update σ i st) p i ≤
     P.utility (Function.update σ i st') p i
 
-/-- Strategy `stStar` is a *dominant strategy* for player `i` with valuation `p`. -/
+/-- Strategy `st'` *weakly dominates* `st` for player `i` with true valuation `p`
+([Lavi2007], §12.5, p. 321; cf. `PayoffGame.WeaklyDominatesOn` and
+`CostGame.IsWeaklyDominatedBy`): against every opponent strategy profile `σ`, `st'` yields at
+least as much utility as `st`, and against at least one opponent profile `σ`, `st'` yields
+strictly more utility than `st`. -/
+@[expose] def WeaklyDominates (P : WrapperProc N M Strat) (p : SingleValuePlayer M)
+    (i : N) (st' st : Strat) : Prop :=
+  (∀ σ : N → Strat, P.utility (Function.update σ i st) p i ≤
+    P.utility (Function.update σ i st') p i) ∧
+  (∃ σ : N → Strat, P.utility (Function.update σ i st) p i <
+    P.utility (Function.update σ i st') p i)
+
+/-- Strategy `stStar` is a *(weakly) dominant strategy* for player `i` with valuation `p`: against
+every alternative strategy `st` and every opponent strategy profile `σ`, `stStar` yields at least
+as much utility as `st`. -/
 @[expose] def IsDominantStrategy (P : WrapperProc N M Strat) (p : SingleValuePlayer M)
     (i : N) (stStar : Strat) : Prop :=
-  ∀ st : Strat, P.WeaklyDominates p i stStar st
+  ∀ (st : Strat) (σ : N → Strat), P.utility (Function.update σ i st) p i ≤
+    P.utility (Function.update σ i stStar) p i
+
+/-- Strategy `st` is *undominated* for player `i` with valuation `p` if no strategy `st'` weakly
+dominates `st` (with a strict-improvement witness). -/
+@[expose] def IsUndominated (P : WrapperProc N M Strat) (p : SingleValuePlayer M)
+    (i : N) (st : Strat) : Prop :=
+  ¬ ∃ st' : Strat, P.WeaklyDominates p i st' st
+
+/-- Every dominant strategy is genuinely undominated. -/
+theorem IsDominantStrategy.isUndominated {P : WrapperProc N M Strat}
+    {p : SingleValuePlayer M} {i : N} {stStar : Strat}
+    (hdom : P.IsDominantStrategy p i stStar) : P.IsUndominated p i stStar := by
+  rintro ⟨st', _, σ, hlt⟩
+  exact (hdom st' σ).not_gt hlt
 
 /-- **Game-theoretic implementation of a `c`-approximation in undominated strategies**
-([Lavi2007], Definition 12.35, p. 321): there exists a strategy family `D` such that
-(i) every profile in `D` terminates in a feasible allocation attaining a `c`-approximation to
-`optWelfare`, and (ii) every strategy of player `i` is weakly dominated by some strategy in `D i`.
-Machine-model polynomial time is outside this predicate and tracked under `#7789`. -/
+(game-theoretic core of [Lavi2007], Definition 12.35, p. 321): there exists a strategy family `D`
+such that (i) every profile in `D` terminates in a feasible allocation attaining a
+`c`-approximation to `optWelfare`, and (ii) every strategy `st ∉ D i` of player `i` is weakly
+dominated (with a strict-improvement witness) by some strategy `st' ∈ D i`.
+Machine-model polynomial running time and polynomial-time dominance transitions are outside this
+predicate and tracked under `#7789`. -/
 @[expose] def IsUndominatedImpl [Fintype M] (P : WrapperProc N M Strat)
     (players : N → SingleValuePlayer M) (D : N → Set Strat) (c : ℝ) : Prop :=
   (∀ σ : N → Strat, (∀ i, σ i ∈ D i) →
     Terminates P σ ∧ IsFeasibleAlloc (P.alloc σ) ∧
       optWelfare players ≤ c * P.socialWelfare σ players) ∧
-  (∀ (i : N) (st : Strat), ∃ st' ∈ D i, P.WeaklyDominates (players i) i st' st)
+  (∀ (i : N) (st : Strat), st ∉ D i →
+    ∃ st' ∈ D i, P.WeaklyDominates (players i) i st' st)
 
-/-- **Game-theoretic dominant-strategy implementation of a `c`-approximation**
-([Lavi2007], Theorem 12.45, p. 324): `σStar i` is a dominant strategy for every player `i`, and
-the profile `σStar` terminates in a feasible allocation attaining a `c`-approximation to
-`optWelfare`. -/
+/-- Soundness of `IsUndominatedImpl` (membership): every genuinely undominated strategy of player
+`i` lies in `D i`. -/
+theorem IsUndominatedImpl.mem_of_isUndominated [Fintype M] {P : WrapperProc N M Strat}
+    {players : N → SingleValuePlayer M} {D : N → Set Strat} {c : ℝ}
+    (himpl : P.IsUndominatedImpl players D c) {i : N} {st : Strat}
+    (hund : P.IsUndominated (players i) i st) : st ∈ D i := by
+  by_contra hnot
+  obtain ⟨st', _, hdom⟩ := himpl.2 i st hnot
+  exact hund ⟨st', hdom⟩
+
+/-- Soundness of `IsUndominatedImpl` (approximation): every profile of genuinely undominated
+strategies terminates in a feasible allocation attaining a `c`-approximation to `optWelfare`. -/
+theorem IsUndominatedImpl.approx_of_isUndominated [Fintype M] {P : WrapperProc N M Strat}
+    {players : N → SingleValuePlayer M} {D : N → Set Strat} {c : ℝ}
+    (himpl : P.IsUndominatedImpl players D c) {σ : N → Strat}
+    (hund : ∀ i, P.IsUndominated (players i) i (σ i)) :
+    Terminates P σ ∧ IsFeasibleAlloc (P.alloc σ) ∧
+      optWelfare players ≤ c * P.socialWelfare σ players :=
+  himpl.1 σ fun i => himpl.mem_of_isUndominated (hund i)
+
+/-- **Intermediate step: approximation on a very-weakly-dominating strategy class** (NOT
+[Lavi2007], Definition 12.35): (i) every profile in `D` terminates in a feasible allocation
+attaining a `c`-approximation to `optWelfare`, and (ii) every strategy of player `i` is very
+weakly dominated (`∀ σ, u(st) ≤ u(st')`, without a strict-improvement witness) by some strategy in
+`D i`. Because `VeryWeaklyDominates` is reflexive, this predicate does NOT rule out genuinely
+undominated strategies outside `D` or establish welfare approximation on all undominated profiles
+(tracked under `#7789`). -/
+@[expose] def IsVeryWeaklyDominatedClassImpl [Fintype M] (P : WrapperProc N M Strat)
+    (players : N → SingleValuePlayer M) (D : N → Set Strat) (c : ℝ) : Prop :=
+  (∀ σ : N → Strat, (∀ i, σ i ∈ D i) →
+    Terminates P σ ∧ IsFeasibleAlloc (P.alloc σ) ∧
+      optWelfare players ≤ c * P.socialWelfare σ players) ∧
+  (∀ (i : N) (st : Strat), ∃ st' ∈ D i, P.VeryWeaklyDominates (players i) i st' st)
+
+/-- **Game-theoretic dominant-strategy implementation of a `c`-approximation** (game-theoretic
+core of [Lavi2007], Theorem 12.45, p. 324): `σStar i` is a dominant strategy for every player `i`,
+and the profile `σStar` terminates in a feasible allocation attaining a `c`-approximation to
+`optWelfare`. Machine-model polynomial running time is outside this predicate and tracked under
+`#7789`. -/
 @[expose] def IsDominantStrategyImpl [Fintype M] (P : WrapperProc N M Strat)
     (players : N → SingleValuePlayer M) (σStar : N → Strat) (c : ℝ) : Prop :=
   (∀ i, P.IsDominantStrategy (players i) i (σStar i)) ∧
@@ -1462,7 +1559,7 @@ theorem WrapperProc.optWelfare_rBar_le [Fintype M] {P : WrapperProc N M Strat}
 
 end LocalApprox
 
-/-! ### Known Single-Minded Players (`KSM-PROC`, Theorem 12.45) -/
+/-! ### Known Single-Minded Players (`KSM-PROC`, game-theoretic step toward Theorem 12.45) -/
 
 section KsmProc
 
@@ -1557,9 +1654,8 @@ satisfy Pareto maximality while keeping `s^{j+1} = s^j = bundle`. -/
 @[expose] noncomputable def ksmDominantStrategy (i : N) (v : ℝ) : KsmStrategy N M :=
   fun _ st _ _ => by classical exact decide (2 * (st.val i : ℝ) < v)
 
-/-- The set of all undominated value-respecting KSM strategies for player `i` with value `v`: never
-double above `v` and never retire strictly below `v / 2`. Contains both `2 v_i^j < v` and
-`2 v_i^j ≤ v`. -/
+/-- Value-respecting KSM strategies for player `i` with value `v`: never double above `v` and
+never retire strictly below `v / 2`. Contains both `2 v_i^j < v` and `2 v_i^j ≤ v`. -/
 @[expose] def ksmDominantSet (i : N) (v : ℝ) : Set (KsmStrategy N M) :=
   {s | ∀ past st W' s',
     (v < 2 * (st.val i : ℝ) → s past st W' s' = false) ∧
@@ -1814,11 +1910,13 @@ theorem ksmProc_isLocalApproxOn [Fintype M] (bundle : N → Finset M)
   · intro j i hi
     exact half_le_val_of_retiredAt (fun past st' W' s' => (hσ i past st' W' s').2) hi
 
-/-- **Theorem 12.45** ([Lavi2007], §12.5, p. 324): given any feasible `c`-approximation algorithm
-`alg` for known single-minded players with `1 ≤ v_i ≤ v_max`, `Wrapper + KSM-PROC` is a
-dominant-strategy implementation achieving welfare approximation
-`1 + 2 * (2 * Nat.log 2 ⌊v_max⌋₊ + 1) * c = O(log(v_max) * c)`. -/
-theorem ksmProc_isDominantStrategyImpl [Fintype M] (bundle : N → Finset M)
+/-- Intermediate game-theoretic step toward [Lavi2007], Theorem 12.45 (§12.5, p. 324); this is
+NOT the full cited algorithmic theorem, because it models `alg` as an arbitrary mathematical
+function without a machine-model polynomial running-time proof (tracked under `#7789`). Given any
+feasible `c`-approximation function `alg` for known single-minded players with `1 ≤ v_i ≤ v_max`,
+`Wrapper + KSM-PROC` is a game-theoretic dominant-strategy implementation achieving welfare
+approximation `1 + 2 * (2 * Nat.log 2 ⌊v_max⌋₊ + 1) * c = O(log(v_max) * c)`. -/
+theorem ksmProc_isDominantStrategyImpl_of_alg [Fintype M] (bundle : N → Finset M)
     (hbundle : ∀ i, (bundle i).Nonempty) (v : N → ℝ) (hv : ∀ i, 1 ≤ v i)
     {v_max : ℝ} (hv_le : ∀ i, v i ≤ v_max)
     {alg : (N → ℝ) → Finset N} {c : ℝ} (hc : 0 ≤ c)
@@ -1896,7 +1994,7 @@ theorem ksmProc_isDominantStrategyImpl [Fintype M] (bundle : N → Finset M)
 
 end KsmProc
 
-/-! ### Single-Value Players (`1-CA-PROC`, Lemmas 12.47 & 12.49, Claim 12.50, Theorem 12.51) -/
+/-! ### Single-Value Players (`1-CA-PROC`, Lemmas 12.47 & 12.49, Claim 12.50) -/
 
 section OneCaProc
 
@@ -2118,11 +2216,16 @@ cannot place `i` into any of `W_j`, `M_j`, or `GREEDY_j`. -/
        view.state.bundle i ⊆ freeItems view.currentMax view.currentBundles ∨
        view.state.bundle i ⊆ freeItems view.currentGreedy view.currentBundles))
 
-/-- **The undominated strategy class `D_i`** for player `i` with valuation `p` in
-`Wrapper + 1-CA-PROC` ([Lavi2007], §12.5, p. 325):
+/-- **Canonical strategy class `D_i`** for player `i` with valuation `p` in `Wrapper + 1-CA-PROC`
+(after [Lavi2007], §12.5, p. 325):
 1. Never shrinks to a non-desired bundle.
 2. Whenever `IsLoserIfSilent` and a valid desired bundle exists, declares a valid desired bundle.
-3. Never doubles above `p.value` and never retires strictly below `p.value / 2`. -/
+3. Never doubles above `p.value` and never retires strictly below `p.value / 2`.
+
+Note that `oneCaStrategyClass` excludes some payoff-equivalent genuinely undominated strategies
+(at `p.value = 1`, zero-surplus states `st.val i = p.value = 2^k`, unreachable views, and
+forced-loss states), so `dominateOneCaStrategy` establishes `VeryWeaklyDominates` rather than
+strict-improvement `WeaklyDominates` on the entire complement (`#7789`). -/
 @[expose] def oneCaStrategyClass (p : SingleValuePlayer M) (i : N) : Set (OneCaStrategy N M) :=
   {s |
     (∀ view b, s.shrink view = some b →
@@ -2138,8 +2241,9 @@ cannot place `i` into any of `W_j`, `M_j`, or `GREEDY_j`. -/
       (p.value < 2 * (st.val i : ℝ) → s.double past st W' s' = false) ∧
       (2 * (st.val i : ℝ) < p.value → s.double past st W' s' = true))}
 
-/-- Explicit dominance transformation mapping any strategy `st` to a weakly dominating strategy in
-`oneCaStrategyClass p i` ([Lavi2007], §12.5, p. 325). -/
+/-- Noncomputable very-weak-dominance map sending any strategy `st` to a strategy in
+`oneCaStrategyClass p i` that never earns less utility than `st` (after [Lavi2007], §12.5, p. 325;
+uses `Classical.choose` rather than a polynomial-time dominance transition, `#7789`). -/
 @[expose] noncomputable def dominateOneCaStrategy (p : SingleValuePlayer M) (i : N)
     (st : OneCaStrategy N M) : OneCaStrategy N M where
   shrink view := by
@@ -2747,7 +2851,7 @@ theorem oneCaProc_hasFirstTimeShrinkOn [Nonempty M] (σ : N → OneCaStrategy N 
     hfold.g_first_shrink i₂ (hmem_rev i₂ h2lt h2eq) h2eq h2lt
   exact hfold.g_pw hg1 hg2 hne
 
-/-! #### Turn decomposition for `1-CA-PROC` (shared by weak dominance and Lemma 12.47) -/
+/-! #### Turn decomposition for `1-CA-PROC` (shared by very weak dominance and Lemma 12.47) -/
 
 private theorem oneCaRunAcc_split_at (σ : N → OneCaStrategy N M)
     (past : List (WrapperState N M)) (st : WrapperState N M)
@@ -2881,66 +2985,71 @@ private theorem oneCaRunAcc_split_at (σ : N → OneCaStrategy N M)
     fun h => hrun_eq ▸ hnotM_s i hi_not_suf h,
     fun h => hrun_eq ▸ hnotG_s i hi_not_suf h⟩
 
-/-! #### Strategy class `D` invariants and explicit weak dominance -/
+/-! #### Strategy class `D` invariants and very weak dominance -/
+
+private theorem oneCaProc_bundle_prop_of_shrink [Nonempty M] {σ : N → OneCaStrategy N M} {i : N}
+    {Q : Finset M → Prop} (hinit : Q Finset.univ)
+    (hshrink : ∀ view b, (σ i).shrink view = some b →
+      IsValidShrink view.currentGreedy view.currentBundles (view.state.bundle i) b → Q b) (j : ℕ) :
+    Q ((wrapperState oneCaProc σ j).bundle i) := by
+  induction j with
+  | zero =>
+    simp only [wrapperState_zero, initState, oneCaProc]
+    exact hinit
+  | succ j ih =>
+    by_cases ht : TerminatedAt oneCaProc σ j
+    · rwa [wrapperState_succ_of_terminatedAt ht]
+    · set cur := wrapperRunHist oneCaProc σ j
+      have hB' : (wrapperState oneCaProc σ (j + 1)).bundle i =
+          (oneCaRunAcc σ cur.2 cur.1).bundles i :=
+        congrFun (wrapperState_succ_bundle ht) i
+      rw [hB']
+      by_cases hpos : 0 < cur.1.val i
+      · obtain ⟨_, _, _, accBefore, _, _, _, _, _, _, _, hbi_eq, _, _, _, _, _, _, _,
+          hbun_end, _, _, _, _⟩ := oneCaRunAcc_split_at σ cur.2 cur.1
+          (mem_losers_iff_val_eq_zero oneCaProc σ j) (oneCaStateInv_of_run σ j) ht hpos
+        simp only [hbun_end, oneCaStep_eq, Function.update_self, oneCaPickBundle]
+        by_cases hW : i ∈ cur.1.winners
+        · simp only [hW, ↓reduceIte, hbi_eq]; exact ih
+        · simp only [hW, ↓reduceIte]
+          cases hsh : (σ i).shrink ⟨cur.2, cur.1, accBefore.wSet, accBefore.mSet,
+            accBefore.gSet, accBefore.bundles⟩ with
+          | none => rw [hbi_eq]; exact ih
+          | some b =>
+            by_cases hval : IsValidShrink accBefore.gSet accBefore.bundles (accBefore.bundles i) b
+            · simp only [hval, ↓reduceIte]
+              rw [hbi_eq] at hval
+              exact hshrink _ b hsh hval
+            · simp only [hval, ↓reduceIte]
+              rw [hbi_eq]
+              exact ih
+      · have hnot_act : i ∉ (Finset.univ.filter fun k => 0 < cur.1.val k).sort
+            (oneCaRel cur.1.val) := by
+          rw [Finset.mem_sort, Finset.mem_filter]
+          exact fun h => hpos h.2
+        obtain ⟨_, _, _, _, hfold, _, _, _, _, _⟩ := oneCaRunAcc_inv σ cur.2 cur.1
+          (mem_losers_iff_val_eq_zero oneCaProc σ j) (oneCaStateInv_of_run σ j) ht
+        rw [hfold.bundle_unvisited i (by rwa [List.mem_reverse])]
+        exact ih
 
 private theorem oneCaStrategyClass_invariants [Nonempty M] {σ : N → OneCaStrategy N M}
     {i : N} {p : SingleValuePlayer M} (hσ : σ i ∈ oneCaStrategyClass p i) :
     (∀ j, (wrapperState oneCaProc σ j).bundle i ∈ p.desired) ∧
     (∀ j, ((wrapperState oneCaProc σ j).val i : ℝ) ≤ p.value) ∧
     (∀ j, i ∈ retiredAt oneCaProc σ j →
-      p.value / 2 ≤ ((wrapperState oneCaProc σ j).val i : ℝ)) := by
-  have hbun : ∀ j, (wrapperState oneCaProc σ j).bundle i ∈ p.desired := by
-    intro j
-    induction j with
-    | zero =>
-      simp only [wrapperState_zero, initState, oneCaProc]
-      exact p.univ_mem
-    | succ j ih =>
-      by_cases ht : TerminatedAt oneCaProc σ j
-      · rwa [wrapperState_succ_of_terminatedAt ht]
-      · set cur := wrapperRunHist oneCaProc σ j
-        have hB' : (wrapperState oneCaProc σ (j + 1)).bundle i =
-            (oneCaRunAcc σ cur.2 cur.1).bundles i :=
-          congrFun (wrapperState_succ_bundle ht) i
-        rw [hB']
-        by_cases hpos : 0 < cur.1.val i
-        · obtain ⟨pre, suf, iMax, accBefore, _, _, _, _, _, _, _, hbi_eq, _, _, _, _, _, _, _,
-            hbun_end, _, _, _, _⟩ := oneCaRunAcc_split_at σ cur.2 cur.1
-            (mem_losers_iff_val_eq_zero oneCaProc σ j) (oneCaStateInv_of_run σ j) ht hpos
-          simp only [hbun_end, oneCaStep_eq, Function.update_self]
-          simp only [oneCaPickBundle]
-          by_cases hW : i ∈ cur.1.winners
-          · simp only [hW, ↓reduceIte, hbi_eq]; exact ih
-          · simp only [hW, ↓reduceIte]
-            cases hsh : (σ i).shrink ⟨cur.2, cur.1, accBefore.wSet, accBefore.mSet,
-              accBefore.gSet, accBefore.bundles⟩ with
-            | none => rw [hbi_eq]; exact ih
-            | some b =>
-              by_cases hval : IsValidShrink accBefore.gSet accBefore.bundles (accBefore.bundles i) b
-              · simp only [hval, ↓reduceIte]
-                rw [hbi_eq] at hval
-                exact hσ.1 _ b hsh hval
-              · simp only [hval, ↓reduceIte]
-                rw [hbi_eq]
-                exact ih
-        · have hnot_act : i ∉ (Finset.univ.filter fun k => 0 < cur.1.val k).sort
-              (oneCaRel cur.1.val) := by
-            rw [Finset.mem_sort, Finset.mem_filter]
-            exact fun h => hpos h.2
-          obtain ⟨_, _, _, _, hfold, _, _, _, _, _⟩ := oneCaRunAcc_inv σ cur.2 cur.1
-            (mem_losers_iff_val_eq_zero oneCaProc σ j) (oneCaStateInv_of_run σ j) ht
-          rw [hfold.bundle_unvisited i (by rwa [List.mem_reverse])]
-          exact ih
-  exact ⟨hbun,
+      p.value / 2 ≤ ((wrapperState oneCaProc σ j).val i : ℝ)) :=
+  ⟨oneCaProc_bundle_prop_of_shrink p.univ_mem hσ.1,
     val_le_of_not_double_above p.one_le_value fun past st' W' s' => (hσ.2.2 past st' W' s').1,
     fun _ hi => half_le_val_of_retiredAt (fun past st' W' s' => (hσ.2.2 past st' W' s').2) hi⟩
 
-/-- **Weak dominance of `oneCaStrategyClass` (`D`) in `Wrapper + 1-CA-PROC`** ([Lavi2007], §12.5,
-p. 325): for every player `i` and every full-history strategy `st`, `dominateOneCaStrategy p i st`
-belongs to `oneCaStrategyClass p i` and weakly dominates `st` against all opponent profiles. -/
-theorem dominateOneCaStrategy_weaklyDominates [Nonempty M] (p : SingleValuePlayer M) (i : N)
+/-- Intermediate very-weak-dominance step toward [Lavi2007], §12.5 (p. 325); this does NOT
+establish strict-improvement `WeaklyDominates` for every strategy outside `oneCaStrategyClass`,
+nor polynomial-time computability (`dominateOneCaStrategy` uses `Classical.choose`), both tracked
+under `#7789`. Proves that `dominateOneCaStrategy p i st` yields at least as much utility as `st`
+against every opponent strategy profile. -/
+theorem dominateOneCaStrategy_veryWeaklyDominates [Nonempty M] (p : SingleValuePlayer M) (i : N)
     (st : OneCaStrategy N M) :
-    (oneCaProc (N := N) (M := M)).WeaklyDominates p i (dominateOneCaStrategy p i st) st := by
+    (oneCaProc (N := N) (M := M)).VeryWeaklyDominates p i (dominateOneCaStrategy p i st) st := by
   intro σ
   set P := oneCaProc (N := N) (M := M)
   set σ₁ := Function.update σ i st
@@ -3517,7 +3626,7 @@ theorem oneCaProc_isLocalApproxOn [Nonempty M] (players : N → SingleValuePlaye
           add_le_add (add_le_add (add_le_add (sum_union_le fun i _ => hnn i) le_rfl) le_rfl) le_rfl
   linarith
 
-/-! #### Claim 12.50, Lemma 12.49, and Theorem 12.51 -/
+/-! #### Claim 12.50, Lemma 12.49, and intermediate step toward Theorem 12.51 -/
 
 omit [DecidableEq M] in
 /-- **Claim 12.50** ([Lavi2007], §12.5, p. 326): for any proper procedure starting from
@@ -3700,25 +3809,184 @@ theorem WrapperProc.optWelfare_le_of_firstTimeShrink
   refine ⟨hT, P.isFeasibleAlloc_of_isProperOn hproper, hopt_bound_J.trans ?_⟩
   nlinarith
 
-/-- **Theorem 12.51** ([Lavi2007], §12.5, p. 327; note the printed text writes `c` where `√m`
-is intended from Lemma 12.47): `Wrapper + 1-CA-PROC` is a game-theoretic implementation in
-undominated strategies (`oneCaStrategyClass`) achieving an explicit
-`O(log²(v_max) * √m)`-approximation to optimal social welfare for single-value players with
-`1 ≤ v̄ᵢ ≤ v_max`. -/
-theorem oneCaProc_isUndominatedImpl [Nonempty M] (players : N → SingleValuePlayer M)
+/-- Intermediate step toward [Lavi2007], Theorem 12.51 (§12.5, p. 327; note the printed text
+writes `c` where `√m` is intended from Lemma 12.47); this is NOT the cited implementation in
+undominated strategies. It establishes only `IsVeryWeaklyDominatedClassImpl` (using reflexive
+`VeryWeaklyDominates` without a strict-improvement witness) and omits machine-model polynomial
+running time and computable polynomial-time dominance transitions (`dominateOneCaStrategy` uses
+`Classical.choose`). In particular, it does NOT rule out genuinely undominated strategies outside
+`oneCaStrategyClass`: at `v̄ᵢ = 1`, the silent strategy is a dominant (hence undominated) strategy
+collapsing social welfare to `1` against `optWelfare = m` (`oneCaProc_not_isUndominatedImpl_unit`),
+and even for `v̄ᵢ > 1`, `oneCaStrategyClass` excludes payoff-equivalent strategies on zero-surplus
+(`v̄ᵢ = 2^k`), unreachable, and forced-loss states. The full cited objective remains open under
+`#7789`. -/
+theorem oneCaProc_isVeryWeaklyDominatedClassImpl [Nonempty M] (players : N → SingleValuePlayer M)
     {v_max : ℝ} (hval_le : ∀ i, (players i).value ≤ v_max) :
-    (oneCaProc (N := N) (M := M)).IsUndominatedImpl players
+    (oneCaProc (N := N) (M := M)).IsVeryWeaklyDominatedClassImpl players
       (fun i => oneCaStrategyClass (players i) i)
       (1 + 2 * (2 * (Nat.log 2 ⌊v_max⌋₊ : ℝ) + 1) * (2 * (Nat.log 2 ⌊v_max⌋₊ : ℝ) + 2) *
         (3 + 2 * Real.sqrt (Fintype.card M))) := by
   refine ⟨fun σ hσ => ?_, fun i st => ⟨dominateOneCaStrategy (players i) i st,
     dominateOneCaStrategy_mem (players i) i st,
-    dominateOneCaStrategy_weaklyDominates (players i) i st⟩⟩
+    dominateOneCaStrategy_veryWeaklyDominates (players i) i st⟩⟩
   exact (oneCaProc (N := N) (M := M)).optWelfare_le_of_firstTimeShrink
     rfl (oneCaProc_isLocalApproxOn players) (by positivity)
     (oneCaProc_hasFirstTimeShrinkOn σ) hval_le hσ
 
 end OneCaProc
+
+/-- **Unit-value impossibility for `Wrapper + 1-CA-PROC` under genuine weak dominance**:
+with initial bid `vᵢ⁰ = 1`, on `m ≥ 2` unit-value single-minded players `players i` desiring `{i}`
+at value `1`, the silent strategy is a dominant (hence genuinely undominated) strategy yielding
+social welfare `1` against `optWelfare = m`. Consequently, `oneCaProc` admits no `c`-approximate
+implementation in genuinely undominated strategies (`IsUndominatedImpl`) for any strategy family
+`D` and any `c < m` (in particular refuting the `O(√m)` bound `13 + 8 * √m` for all `m ≥ 100`). -/
+theorem oneCaProc_not_isUndominatedImpl_unit {m : ℕ} (hm : 2 ≤ m)
+    (D : Fin m → Set (OneCaStrategy (Fin m) (Fin m))) {c : ℝ} (hc : c < (m : ℝ)) :
+    let players : Fin m → SingleValuePlayer (Fin m) := fun i =>
+      SingleValuePlayer.singleMinded {i} (Finset.singleton_nonempty i) 1 le_rfl
+    ¬ (oneCaProc (N := Fin m) (M := Fin m)).IsUndominatedImpl players D c := by
+  intro players himpl
+  have : Nonempty (Fin m) := ⟨⟨0, by omega⟩⟩
+  set P := oneCaProc (N := Fin m) (M := Fin m)
+  let stSilent : OneCaStrategy (Fin m) (Fin m) := ⟨fun _ => none, fun _ _ _ _ => false⟩
+  let σSilent : Fin m → OneCaStrategy (Fin m) (Fin m) := fun _ => stSilent
+  -- Every player's silent strategy is dominant (earns `0` while every strategy earns `≤ 0`).
+  have hdom : ∀ i : Fin m, P.IsDominantStrategy (players i) i stSilent := by
+    intro i st σ
+    have hle0 : P.utility (Function.update σ i st) (players i) i ≤ 0 := by
+      classical
+      simp only [WrapperProc.utility, WrapperProc.alloc, WrapperProc.payment]
+      split_ifs with hT hW
+      · have hproper := oneCaProc_isProperOn (Function.update σ i st)
+        have hnotL : i ∉ (wrapperState P (Function.update σ i st)
+            (termRound P (Function.update σ i st))).losers :=
+          Finset.disjoint_left.1 (disjoint_winners_losers_of_isProperOn hproper _) hW
+        have hpos : 1 ≤ (wrapperState P (Function.update σ i st)
+            (termRound P (Function.update σ i st))).val i :=
+          Nat.one_le_iff_ne_zero.2 (mt (mem_losers_iff_val_eq_zero P _ _ i).2 hnotL)
+        have hposR : (1 : ℝ) ≤ ((wrapperState P (Function.update σ i st)
+            (termRound P (Function.update σ i st))).val i : ℝ) := by exact_mod_cast hpos
+        have heval : (players i).eval ((wrapperState P (Function.update σ i st)
+            (termRound P (Function.update σ i st))).bundle i) ≤ 1 :=
+          (players i).eval_le_value _
+        linarith
+      · simp only [SingleValuePlayer.eval_empty, sub_zero, le_refl]
+      · simp only [SingleValuePlayer.eval_empty, sub_zero, le_refl]
+    have hbun_univ : ∀ j, (wrapperState P (Function.update σ i stSilent) j).bundle i =
+        Finset.univ :=
+      oneCaProc_bundle_prop_of_shrink (σ := Function.update σ i stSilent) (i := i)
+        (Q := (· = Finset.univ)) rfl fun _ _ h _ => by
+        simp only [Function.update_self, stSilent, reduceCtorEq] at h
+    have hge0 : 0 ≤ P.utility (Function.update σ i stSilent) (players i) i :=
+      utility_nonneg_of_desired_of_val_le (players i)
+        (fun j => hbun_univ j ▸ (players i).univ_mem)
+        (val_le_of_not_double_above (players i).one_le_value fun _ _ _ _ _ => by
+          simp only [P, oneCaProc_chooseDouble, Function.update_self, stSilent])
+    exact hle0.trans hge0
+  have hund : ∀ i : Fin m, P.IsUndominated (players i) i (σSilent i) :=
+    fun i => (hdom i).isUndominated
+  -- Under `σSilent`, round 0 leaves every bundle as `Finset.univ` (`card = m > √m`), so only
+  -- `iMax` wins and every other player retires immediately: `termRound = 1`, `socialWelfare = 1`.
+  have hnotle_sqrt : ¬ (Finset.univ : Finset (Fin m)).card ≤ Nat.sqrt (Fintype.card (Fin m)) := by
+    rw [Finset.card_univ, Fintype.card_fin, Nat.le_sqrt]
+    nlinarith
+  have hst0 : wrapperState P σSilent 0 = ⟨fun _ => 1, fun _ => Finset.univ, ∅, ∅⟩ := rfl
+  have h0notT : ¬ TerminatedAt P σSilent 0 := by
+    intro ht
+    have hmem : (⟨0, by omega⟩ : Fin m) ∈
+        (wrapperState P σSilent 0).winners ∪ (wrapperState P σSilent 0).losers :=
+      ht.symm ▸ Finset.mem_univ _
+    simp only [hst0, Finset.empty_union, Finset.notMem_empty] at hmem
+  have hstep_id : ∀ (acc : OneCaAcc (Fin m) (Fin m)) (k : Fin m),
+      acc.bundles = (fun _ => Finset.univ) →
+      oneCaStep σSilent [] (wrapperState P σSilent 0) acc k = acc := by
+    intro acc k hbun
+    have hpick : oneCaPickBundle σSilent [] (wrapperState P σSilent 0) acc k = Finset.univ := by
+      simp only [oneCaPickBundle, hst0, Finset.notMem_empty, ↓reduceIte, σSilent, stSilent, hbun]
+    have hupd : Function.update acc.bundles k Finset.univ = acc.bundles := by
+      rw [hbun]; funext x; by_cases hx : x = k <;> simp [hx]
+    simp only [oneCaStep, hpick, hupd, hnotle_sqrt, ↓reduceIte]
+  have hfold_id : ∀ (xs : List (Fin m)) (acc : OneCaAcc (Fin m) (Fin m)),
+      acc.bundles = (fun _ => Finset.univ) →
+      xs.foldl (oneCaStep σSilent [] (wrapperState P σSilent 0)) acc = acc := by
+    intro xs
+    induction xs with
+    | nil => intro acc _; rfl
+    | cons a l ih =>
+      intro acc hbun
+      rw [List.foldl_cons, hstep_id acc a hbun]
+      exact ih acc hbun
+  obtain ⟨iMax, hhead, _, _, _, _, _, _, _, _⟩ :=
+    oneCaRunAcc_inv σSilent [] (wrapperState P σSilent 0)
+      (mem_losers_iff_val_eq_zero P σSilent 0) (oneCaStateInv_of_run σSilent 0) h0notT
+  have hrun0 : oneCaRunAcc σSilent [] (wrapperState P σSilent 0) =
+      ⟨∅, {iMax}, ∅, fun _ => Finset.univ⟩ := by
+    dsimp only [oneCaRunAcc]
+    cases hord : (Finset.univ.filter fun i : Fin m =>
+        0 < (wrapperState P σSilent 0).val i).sort (oneCaRel (wrapperState P σSilent 0).val) with
+    | nil => rw [hord] at hhead; simp only [List.head?_nil, reduceCtorEq] at hhead
+    | cons a l =>
+      rw [hord, List.head?_cons, Option.some.injEq] at hhead
+      subst hhead
+      exact hfold_id (a :: l) ⟨∅, {a}, ∅, fun _ => Finset.univ⟩ rfl
+  have hproc0 : P.proc σSilent [] (wrapperState P σSilent 0) =
+      ({iMax}, fun _ => Finset.univ) := by
+    change (oneCaSelectBest (wrapperState P σSilent 0).val
+        (oneCaRunAcc σSilent [] (wrapperState P σSilent 0)),
+      (oneCaRunAcc σSilent [] (wrapperState P σSilent 0)).bundles) = _
+    rw [hrun0]
+    simp only [oneCaSelectBest, hst0, Finset.sum_empty, Finset.sum_singleton,
+      show ¬ (1 : ℕ) ≤ 0 by decide, false_and, Nat.zero_le, ↓reduceIte]
+  have hst1_W : (wrapperState P σSilent 1).winners = {iMax} := by
+    rw [wrapperState_succ_winners h0notT]
+    exact congrArg Prod.fst hproc0
+  have hst1_L : ∀ k : Fin m, k ≠ iMax → k ∈ (wrapperState P σSilent 1).losers := by
+    intro k hkne
+    rw [mem_losers_iff_val_eq_zero, wrapperState_succ_val h0notT k]
+    have hnotMem : k ∉ (P.proc σSilent [] (wrapperState P σSilent 0)).1 ∪
+        (wrapperState P σSilent 0).losers := by
+      rw [hproc0, hst0, Finset.union_empty, Finset.mem_singleton]
+      exact hkne
+    change (if k ∈ (P.proc σSilent [] (wrapperState P σSilent 0)).1 ∪
+        (wrapperState P σSilent 0).losers then _
+      else if P.chooseDouble (σSilent k) _ _ _ _ then _ else 0) = 0
+    simp only [hnotMem, ↓reduceIte, P, oneCaProc_chooseDouble, σSilent, stSilent,
+      Bool.false_eq_true]
+  have h1T : TerminatedAt P σSilent 1 := by
+    rw [TerminatedAt, Finset.eq_univ_iff_forall]
+    intro k
+    by_cases hki : k = iMax
+    · exact Finset.mem_union_left _ (hst1_W ▸ Finset.mem_singleton.2 hki)
+    · exact Finset.mem_union_right _ (hst1_L k hki)
+  have hJ : termRound P σSilent = 1 := by
+    have hle : termRound P σSilent ≤ 1 := termRound_le_of_terminatedAt h1T
+    have hsp : TerminatedAt P σSilent (termRound P σSilent) := termRound_spec ⟨1, h1T⟩
+    rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hle with h0 | h1
+    · exact absurd (h0 ▸ hsp) h0notT
+    · exact h1
+  have hSW : P.socialWelfare σSilent players = 1 := by
+    rw [socialWelfare_eq_sum_winners ⟨1, h1T⟩ fun k _ => by
+      rw [hJ, wrapperState_succ_bundle h0notT]
+      have hB : (P.proc σSilent [] (wrapperState P σSilent 0)).2 k = Finset.univ :=
+        congrFun (congrArg Prod.snd hproc0) k
+      exact hB ▸ (players k).univ_mem]
+    rw [hJ, hst1_W, Finset.sum_singleton]
+    rfl
+  have hopt_ge : (m : ℝ) ≤ optWelfare players := by
+    let alloc : Fin m → Finset (Fin m) := fun i => {i}
+    have hfeas : IsFeasibleAlloc alloc := fun a b hab => Finset.disjoint_singleton.2 hab
+    have hw : welfareOn Finset.univ (fun i => (players i).value) (fun i => (players i).desired)
+        alloc = (m : ℝ) := by
+      classical
+      simp only [welfareOn, alloc, players, SingleValuePlayer.singleMinded, Set.mem_ofPred_eq,
+        Subset.rfl, ↓reduceIte, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+        mul_one]
+    rw [← hw]
+    exact welfareOn_le_optWelfareOn _ _ _ hfeas
+  have happrox := (himpl.approx_of_isUndominated hund).2.2
+  rw [hSW, mul_one] at happrox
+  linarith
 
 end Cslib.GameTheory.Mechanism.Wrapper
 
