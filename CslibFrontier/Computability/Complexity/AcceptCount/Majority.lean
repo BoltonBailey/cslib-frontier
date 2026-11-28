@@ -9,16 +9,18 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.AcceptCount
+public import CslibFrontier.Languages.Probabilistic.Plurality
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.BitString.List.Vote
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Probability.MajorityVote
 import Mathlib.Tactic.Linarith
 
 /-!
-# Error counts for strict majority of independent seeded decisions
+# Error counts for majority and plurality of independent seeded answers
 
 The bound is pointwise in the input, the seed length, the expected answer, and the number
 of repetitions. Clients can choose the repetition count separately for each input.
@@ -27,6 +29,8 @@ of repetitions. Clients can choose the repetition count separately for each inpu
 
 * `Cslib.Complexity.acceptCount_listStrictMajority_ne_le`: the strict-majority error count
   for consecutive independent seed blocks.
+* `Cslib.Complexity.acceptCount_plurality_ne_le`: the same bound for plurality
+  of arbitrary outputs with decidable equality.
 -/
 
 public section
@@ -75,5 +79,34 @@ theorem acceptCount_listStrictMajority_ne_le {α : Type} (V : α × List Bool �
     fun i => BitString.blocksEquiv.toEmbedding x i ∈ G).card : ℝ) ≤ r from by
       push_cast at hmargin
       linarith)
+
+/-- If a seeded computation returns `truth` with error at most `ε < 1 / 2`, taking the
+plurality of `2 * r` independent seed blocks has error at most `(4 * ε * (1 - ε)) ^ r`.
+The bound holds for any fallback and counts ties as potential errors. -/
+theorem acceptCount_plurality_ne_le {α β : Type} [DecidableEq β] (V : α × List Bool → β)
+    (a : α) (n r : ℕ) (fallback truth : β) {ε : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε < 1 / 2)
+    (herr : (acceptCount (fun p => V p != truth) a n : ℝ) ≤ ε * (2 : ℝ) ^ n) :
+    (acceptCount (fun p =>
+      Cslib.ProbComp.plurality fallback ((listRows (2 * r) n p.2).map fun w => V (p.1, w)) != truth)
+      a ((2 * r) * n) : ℝ) ≤ (4 * ε * (1 - ε)) ^ r * (2 : ℝ) ^ ((2 * r) * n) := by
+  have hsingle : acceptCount (fun p => (V p == truth) != true) a n =
+      acceptCount (fun p => V p != truth) a n := by
+    apply acceptCount_congr
+    intro w
+    apply Bool.eq_iff_iff.mpr
+    simp
+  have hbool := acceptCount_listStrictMajority_ne_le (fun p => V p == truth) a n r true hε0 hε1
+    (hsingle ▸ herr)
+  refine le_trans (Nat.cast_le.mpr ?_) hbool
+  apply Finset.card_le_card
+  intro w hw
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, bne_iff_ne] at hw ⊢
+  let votes := (listRows (2 * r) n (List.ofFn w)).map fun block => V (a, block)
+  have hcorrect : listStrictMajority (votes.map (· == truth)) = true →
+      Cslib.ProbComp.plurality fallback votes = truth := by
+    rw [listStrictMajority_eq_decide_count, decide_eq_true_eq, List.length_map]
+    rw [List.count_true_map_beq]
+    exact Cslib.ProbComp.plurality_eq_of_length_lt_two_mul_count fallback
+  simpa only [votes, List.map_map, Function.comp_def] using mt hcorrect hw
 
 end Cslib.Complexity

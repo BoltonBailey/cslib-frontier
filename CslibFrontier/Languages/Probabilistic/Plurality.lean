@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.List.MinMax
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
@@ -85,12 +86,6 @@ theorem plurality_eq_of_length_lt_two_mul_count {α : Type*} [DecidableEq α] (d
     have hsum := count_add_count_le_length_of_ne xs (Ne.symm hma)
     omega
 
-private theorem count_true_map_beq {α : Type*} [DecidableEq α] (xs : List α) (a : α) :
-    (xs.map (· == a)).count true = xs.count a := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih => simp [List.count_cons, ih]
-
 private theorem eval_map_beq_true {α : Type} [DecidableEq α] (program : ProbComp α) (a : α) :
     ProbComp.eval ((· == a) <$> program) true = ProbComp.eval program a := by
   rw [ProbComp.eval_map, PMF.map_apply, tsum_eq_single a]
@@ -141,7 +136,7 @@ theorem toOuterMeasure_plurality_replicate_ne_toReal_le {α : Type} [DecidableEq
   refine ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) <|
     PMF.toOuterMeasure_mono _ fun xs ⟨hxs, hsupp⟩ => ?_
   have hlen : xs.length = k := ((ProbComp.mem_support_replicate_iff k program xs).mp hsupp).1
-  simp only [Set.mem_preimage, Set.mem_ofPred_eq, count_true_map_beq] at hxs ⊢
+  simp only [Set.mem_preimage, Set.mem_ofPred_eq, List.count_true_map_beq] at hxs ⊢
   have hle_len : 2 * xs.count a ≤ k := by
     rw [← hlen]
     by_contra hlt
