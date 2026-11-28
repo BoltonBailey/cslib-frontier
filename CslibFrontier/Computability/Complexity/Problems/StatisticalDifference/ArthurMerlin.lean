@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.SZK
+public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Reducible
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 import CslibFrontier.Computability.Complexity.Classes.IP.Guessing
 import CslibFrontier.Computability.Complexity.Classes.IP.Repetition
@@ -20,23 +20,25 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.StatisticalDistance
 
 /-!
-# An Arthur–Merlin upper bound for Statistical Difference
+# An Arthur–Merlin protocol for languages reducing to Statistical Difference
 
-The private-coin guessing protocol of [Sahai and Vadhan, §3.3][SahaiVadhan2003] samples one
-of two circuits and asks the prover to identify it. Its optimal acceptance probability is
-`(1 + δ) / 2` for statistical distance `δ`. After polarization, two sequential rounds
-suffice. The constant-query private-to-public coin simulation then gives an AM protocol
-for every language reducing to Statistical Difference.
-
-The source proves interactive statistical zero knowledge. Here the class on the left uses
-the reduction-to-Statistical-Difference characterization of `SZK` in
-`CslibFrontier.Computability.Complexity.Classes.SZK`. The interactive characterization
-and the complementary protocol are tracked in
+This module provides an intermediate step toward `SZK ⊆ AM`: an Arthur–Merlin protocol for every
+total language in `ReducibleToSD`
+(`CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Reducible`). It is not the
+containment for interactive statistical zero knowledge; the interactive `SZK` definition and the
+Sahai–Vadhan completeness equivalence remain open under
 [#3205](https://github.com/cslib-community/cslib-frontier/issues/3205).
+
+After the private-coin guessing protocol of [Sahai and Vadhan, §3.3][SahaiVadhan2003], the verifier
+samples one of two circuits and asks the prover to identify it. Its optimal acceptance probability
+is `(1 + δ) / 2` for statistical distance `δ`. After polarization, two sequential rounds suffice.
+The constant-query private-to-public coin simulation then gives an AM protocol for every language
+reducing to Statistical Difference.
 
 ## Main results
 
-* `Cslib.Complexity.SZK_subset_AM` places every language reducing to Statistical Difference in AM.
+* `Cslib.Complexity.reducibleToSD_subset_AM`: intermediate step placing every language in
+  `ReducibleToSD` (reducing in polynomial time to `StatisticalDifference (2 / 3) (1 / 3)`) in `AM`.
 
 ## References
 
@@ -165,13 +167,18 @@ public section
 
 variable {α : Type} {enc : α ↪ List Bool}
 
-/-- Languages reducing to Statistical Difference admit public-coin Arthur–Merlin protocols.
-The reduction uses the complete-problem definition of `SZK`, the private-coin protocol of
-[Sahai and Vadhan, §3.3][SahaiVadhan2003], and Goldwasser–Sipser public-coin simulation. -/
-theorem SZK_subset_AM : SZK enc ⊆ AM enc := by
+/-- Intermediate step toward `SZK ⊆ AM` (not the interactive `SZK` containment, which remains open
+under [#3205](https://github.com/cslib-community/cslib-frontier/issues/3205)): every total language
+polynomial-time reducible to `StatisticalDifference (2 / 3) (1 / 3)` admits a public-coin
+Arthur–Merlin protocol.
+
+Built after the private-coin guessing protocol of [Sahai and Vadhan, §3.3][SahaiVadhan2003],
+polarized to thresholds `15 / 16` and `1 / 16`, repeated twice, and converted to public coins via
+Goldwasser–Sipser simulation. -/
+theorem reducibleToSD_subset_AM : ReducibleToSD enc ⊆ AM enc := by
   intro A hA
   obtain ⟨f, hf, hyes, hno⟩ :=
-    (mem_PromiseSZK_iff_polyTimeReducible (hi := 15 / 16) (lo := 1 / 16)
+    (mem_PromiseReducibleToSD_iff_polyTimeReducible (hi := 15 / 16) (lo := 1 / 16)
       (by norm_num) (by norm_num) (by norm_num) (by norm_num)).mp hA
   rw [← IPQueryBounded_eq_AM enc (q := 2) (by decide)]
   refine ⟨fun a => sequentialRepeat 2 (f a).round,

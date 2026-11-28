@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.SZK
+public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Reducible
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.SetLowerBound
 import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Overlap
 import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
@@ -22,6 +22,14 @@ import CslibFrontier.Probability.BitString.AffineHash.Overlap
 /-!
 # Certifying overlap between two circuit output distributions
 
+This module provides an intermediate step toward the coAM direction of
+[Sahai and Vadhan, Corollary 4.5][SahaiVadhan2003]: a co-Arthur–Merlin protocol for every total
+language in `ReducibleToSD`
+(`CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Reducible`). It is not the
+containment for interactive statistical zero knowledge; the interactive `SZK` definition and the
+Sahai–Vadhan completeness equivalence remain open under
+[#3205](https://github.com/cslib-community/cslib-frontier/issues/3205).
+
 For each possible output, two independent affine hashes test whether both circuits have
 preimages mapping to zero. The level selector gives weight `2 ^ j` to hashes with `j` output
 bits. Four preimages certify the two tests. After polarization, the number of certified
@@ -30,9 +38,9 @@ lower bound protocol gives an AM protocol for the complement.
 
 ## Main results
 
-* `Cslib.Complexity.SZK_subset_coAM` places total languages reducing to Statistical
-  Difference in coAM. The interactive characterization is tracked in
-  [#3205](https://github.com/cslib-community/cslib-frontier/issues/3205).
+* `Cslib.Complexity.reducibleToSD_subset_coAM`: intermediate step placing every total language in
+  `ReducibleToSD` (reducing in polynomial time to `StatisticalDifference (2 / 3) (1 / 3)`) in
+  `coAM`.
 
 ## References
 
@@ -241,13 +249,19 @@ namespace Cslib.Complexity
 open Cslib Turing.MultiTapeTM
 open SDInstance
 
-/-- For the Statistical Difference definition of SZK, complements of SZK languages admit
-Arthur–Merlin protocols. This is the coAM inclusion in [Sahai and Vadhan,
-Corollary 4.5][SahaiVadhan2003] for total languages. -/
-public theorem SZK_subset_coAM {α : Type} {enc : α ↪ List Bool} : SZK enc ⊆ coAM enc := by
+/-- Intermediate step toward the coAM direction of [Sahai and Vadhan,
+Corollary 4.5][SahaiVadhan2003] (not the interactive `SZK ⊆ coAM` containment, which remains open
+under [#3205](https://github.com/cslib-community/cslib-frontier/issues/3205)): every total language
+polynomial-time reducible to `StatisticalDifference (2 / 3) (1 / 3)` belongs to `coAM`.
+
+After polarizing to thresholds `2047 / 2048` and `1 / 2048`, weighted affine-hash overlap tests
+separate close and far samplers by a factor of two, giving an Arthur–Merlin protocol for the
+complement via the Goldwasser–Sipser set lower bound protocol. -/
+public theorem reducibleToSD_subset_coAM {α : Type} {enc : α ↪ List Bool} :
+    ReducibleToSD enc ⊆ coAM enc := by
   intro A hA
   obtain ⟨f, hf, hyes, hno⟩ :=
-    (mem_PromiseSZK_iff_polyTimeReducible (hi := 2047 / 2048) (lo := 1 / 2048)
+    (mem_PromiseReducibleToSD_iff_polyTimeReducible (hi := 2047 / 2048) (lo := 1 / 2048)
       (by norm_num) (by norm_num) (by norm_num) (by norm_num)).mp hA
   have h := computableInPolyTime_parts hf
   have hn := h.fst'.fst'
