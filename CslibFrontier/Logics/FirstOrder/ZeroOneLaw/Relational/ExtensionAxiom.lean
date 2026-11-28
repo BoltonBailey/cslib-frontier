@@ -180,10 +180,8 @@ theorem mem_extensionTheory [Finite (Σ l, L.Relations l)] {φ : L.Sentence} :
 
 theorem model_extensionTheory_iff [Finite (Σ l, L.Relations l)] :
     M ⊨ extensionTheory L ↔ ∀ k (p : NewAtom L k → Bool), HasExtension M p := by
-  simp only [Theory.model_iff, mem_extensionTheory, forall_exists_index]
-  refine ⟨fun h k p => (realize_extensionAxiom p).1 (h _ k p rfl), ?_⟩
-  rintro h _ k p rfl
-  exact (realize_extensionAxiom p).2 (h k p)
+  simp only [Theory.model_iff, extensionTheory, Set.forall_mem_range, Sigma.forall,
+    realize_extensionAxiom]
 
 /-- A structure with every extension property is infinite. -/
 theorem infinite_of_hasExtension (h : ∀ k (p : NewAtom L k → Bool), HasExtension M p) :

@@ -157,12 +157,9 @@ theorem unrank_injective : Function.Injective (I.unrank M) :=
 /-- Every domain tuple has a rank. -/
 theorem exists_unrank_eq {x : Fin k → Fin M.size} (hx : I.domain.Realize x) :
     ∃ i, I.unrank M i = x := by
-  have hr : lexEquiv x ∈ Set.range
-      ((I.domainRanks M).orderEmbOfFin (rfl : (I.domainRanks M).card = I.card M)) := by
-    rw [Finset.range_orderEmbOfFin]
-    exact mem_domainRanks.mpr (by rwa [Equiv.symm_apply_apply])
-  obtain ⟨i, hi⟩ := hr
-  exact ⟨i, lexEquiv.injective ((lexEquiv_unrank i).trans hi)⟩
+  obtain ⟨i, hi⟩ := ((I.domainRanks M).orderIsoOfFin (rfl : _ = I.card M)).surjective
+    ⟨lexEquiv x, mem_domainRanks.mpr (by rwa [Equiv.symm_apply_apply])⟩
+  exact ⟨i, lexEquiv.injective ((lexEquiv_unrank i).trans (congrArg Subtype.val hi))⟩
 
 variable (I M) in
 /-- The rank of a domain tuple. -/
@@ -217,14 +214,9 @@ theorem unrank_eq_of_strictMono {m : ℕ} (g : Fin m → Fin k → Fin M.size)
   have hf : StrictMono fun i => lexEquiv (g i) := fun _ _ hij => Fin.lt_def.mpr (hmono hij)
   have hs : I.domainRanks M = Finset.univ.image fun i => lexEquiv (g i) := by
     ext r
-    simp only [mem_domainRanks, Finset.mem_image, Finset.mem_univ, true_and]
-    constructor
-    · intro hr
-      obtain ⟨i, hi⟩ := hsurj _ hr
-      exact ⟨i, by rw [hi, Equiv.apply_symm_apply]⟩
-    · rintro ⟨i, rfl⟩
-      rw [Equiv.symm_apply_apply]
-      exact hdom i
+    simp only [mem_domainRanks, Finset.mem_image, Finset.mem_univ, true_and,
+      ← Equiv.eq_symm_apply]
+    exact ⟨hsurj _, fun ⟨i, hi⟩ => hi ▸ hdom i⟩
   have hcard : I.card M = m := by
     rw [card, hs, Finset.card_image_of_injective _ hf.injective, Finset.card_univ,
       Fintype.card_fin]

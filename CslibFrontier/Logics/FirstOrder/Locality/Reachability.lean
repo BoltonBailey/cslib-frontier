@@ -402,9 +402,10 @@ theorem realize_distLE_succ {M : Type*} [Language.graph.Structure M] (k : ℕ) (
     (distLE (k + 1)).Realize ![x, y] ↔
       ∃ z, (distLE k).Realize ![x, z] ∧ (distLE k).Realize ![z, y] := by
   fo_simp [distLE]
-  exact exists_congr fun z => and_congr
-    (iff_of_eq (congrArg₂ _ (funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)) (Subsingleton.elim _ _)))
-    (iff_of_eq (congrArg₂ _ (funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)) (Subsingleton.elim _ _)))
+  refine exists_congr fun z => and_congr ?_ ?_
+  all_goals
+    apply iff_of_eq
+    exact congrArg₂ _ (funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)) (Subsingleton.elim _ _)
 
 /-- `distLE k` says that the distance is at most `2 ^ k`. -/
 theorem realize_distLE (G : SimpleGraph V) (k : ℕ) (x y : V) :

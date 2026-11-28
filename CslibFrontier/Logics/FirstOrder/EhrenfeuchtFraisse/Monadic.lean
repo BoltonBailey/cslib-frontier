@@ -77,7 +77,7 @@ def color (m : M) : Set (L.Relations 1) := {R | RelMap R ![m]}
 @[simp] theorem mem_color {m : M} {R : L.Relations 1} : R ∈ color L m ↔ RelMap R ![m] := Iff.rfl
 
 private theorem eq_vecCons {X : Type*} (x : Fin 1 → X) : x = ![x 0] :=
-  funext fun i => by rw [Subsingleton.elim i 0]; rfl
+  funext (Fin.forall_fin_one.2 rfl)
 
 /-- Embeddings preserve colors. -/
 theorem _root_.FirstOrder.Language.Embedding.color_apply (f : M ↪[L] N) (m : M) :
@@ -135,9 +135,7 @@ private theorem Good.symm {r k : ℕ} {a : Fin k → M} {b : Fin k → N} (h : G
 
 private theorem free_snoc {k : ℕ} (a : Fin k → M) (c : M) (C : Set (L.Relations 1)) :
     free (Fin.snoc a c : Fin (k + 1) → M) C = free a C \ {c} := by
-  ext m
-  simp only [free, Fin.range_snoc, Set.mem_sdiff, Set.mem_insert_iff, Set.mem_singleton_iff]
-  tauto
+  simp only [free, Fin.range_snoc, Set.insert_eq, Set.sdiff_sdiff, Set.union_comm {c}]
 
 /-- Extending a position by a pair `(c, d)` that matches the pebbles and has matching colors. -/
 private theorem Good.snoc {r k : ℕ} {a : Fin k → M} {b : Fin k → N} (h : Good L (r + 1) a b)

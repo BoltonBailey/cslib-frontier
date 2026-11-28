@@ -245,10 +245,8 @@ private theorem sat_exSet {ℓ : ℕ} (g' : Fin ℓ → ExtLetter α m n) (φ : 
       (Set.ext fun _ => by simp)
       (fun _ => by simp only [Fin.snoc_castSucc]) X
   · rintro ⟨g, rfl, v, hv, hφ⟩
-    refine ⟨v, hv, {i | (g i).sets (Fin.last n) = true}, ?_⟩
-    refine (congrArg (φ.Realize _ v) ?_).mp hφ
-    exact funext fun X => Fin.lastCases (by simp only [Fin.snoc_last])
-      (fun _ => by simp only [Fin.snoc_castSucc]; rfl) X
+    let V (X : Fin (n + 1)) := {i | (g i).sets X = true}
+    exact ⟨v, hv, V (Fin.last n), (Fin.snoc_init_self V).symm ▸ hφ⟩
 
 private theorem isRegular_sat : ∀ {m n : ℕ} (φ : Formula α m n),
     Language.IsRegular {u : List (ExtLetter α m n) | Sat φ u.length (fun i => u[i])}
@@ -281,14 +279,13 @@ end Formula
 theorem Sentence.isRegular_language (φ : Sentence α) : φ.language.IsRegular :=
   Formula.isRegular_map (P := fun ℓ g => Formula.Sat φ ℓ g)
     (Q := fun ℓ w => φ.Realize w Fin.elim0 Fin.elim0) ExtLetter.letter
-    (Formula.isRegular_sat φ) fun ℓ w => ⟨fun h =>
-      ⟨fun i => ⟨w i, Fin.elim0, Fin.elim0⟩, rfl, Fin.elim0, fun _ x => x.elim0, by
-        rwa [Subsingleton.elim (fun X : Fin 0 => {i : Fin ℓ | (Fin.elim0 : Fin 0 → Bool) X = true})
-          Fin.elim0]⟩,
-      by
-        rintro ⟨g, rfl, v, _, h⟩
-        rwa [Subsingleton.elim v Fin.elim0,
-          Subsingleton.elim (fun X : Fin 0 => {i : Fin ℓ | (g i).sets X = true}) Fin.elim0] at h⟩
+    (Formula.isRegular_sat φ) fun ℓ w => by
+      have empty {β : Type} (f : Fin 0 → β) : f = Fin.elim0 := Subsingleton.elim _ _
+      refine ⟨fun h => ⟨fun i => ⟨w i, Fin.elim0, Fin.elim0⟩, rfl, Fin.elim0,
+        fun _ x => x.elim0, ?_⟩, ?_⟩
+      · simpa only [empty] using h
+      · rintro ⟨g, rfl, v, _, h⟩
+        simpa only [empty, Function.comp_def] using h
 
 /-- **MSO-definable languages are regular**, over any alphabet. -/
 theorem Definable.isRegular {L : Language α} (h : Definable L) : L.IsRegular := by

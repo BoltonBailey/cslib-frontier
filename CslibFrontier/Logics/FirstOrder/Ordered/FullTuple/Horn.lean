@@ -131,16 +131,16 @@ theorem realize_onHornSentence (hk : 0 < k) (Φ : ESO.Horn.Sentence (language L'
       Φ.Realize (Fin (n ^ k)) := by
   let := I.inputStructure (n := n)
   let : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
-  refine ⟨fun ⟨Rs, hRs⟩ => ?_, fun ⟨Rt, hRt⟩ => ?_⟩
-  · have hrel (i : Φ.Var) (xs : Fin (Φ.arity i * k) → Fin n) : xs ∈ Rs i ↔
-        Operator.Tuple.blockEquiv lexEquiv (Φ.arity i) xs ∈
-          {ys | (Operator.Tuple.blockEquiv lexEquiv (Φ.arity i)).symm ys ∈ Rs i} :=
-      iff_of_eq <| congrArg (· ∈ Rs i)
-        ((Operator.Tuple.blockEquiv lexEquiv (Φ.arity i)).symm_apply_apply xs).symm
-    exact ⟨_, fun C hC => (I.holds_onHornClause hk C hrel).mp (hRs _ (List.mem_map_of_mem hC))⟩
-  · refine ⟨fun i => {xs | Operator.Tuple.blockEquiv lexEquiv (Φ.arity i) xs ∈ Rt i},
-      fun C' hC' => ?_⟩
-    obtain ⟨C, hC, rfl⟩ := List.mem_map.mp hC'
-    exact (I.holds_onHornClause hk C fun _ _ => Iff.rfl).mpr (hRt C hC)
+  let e (i : Φ.Var) := Operator.Tuple.blockEquiv (lexEquiv (n := n) (k := k)) (Φ.arity i)
+  let E := Equiv.piCongrRight fun i => (e i).setCongr
+  refine E.exists_congr fun Rs => ?_
+  change (∀ C ∈ Φ.clauses.map I.onHornClause, C.Holds Rs) ↔
+    ∀ C ∈ Φ.clauses, C.Holds (E Rs)
+  rw [List.forall_mem_map]
+  refine forall₂_congr fun C _ => I.holds_onHornClause hk C ?_
+  intro i xs
+  change xs ∈ Rs i ↔ e i xs ∈ (e i).setCongr (Rs i)
+  simp only [Equiv.setCongr_apply, Equiv.image_eq_preimage_symm, Set.mem_preimage,
+    Equiv.symm_apply_apply]
 
 end Cslib.Logic.FO.Ordered.FullTupleInterpretation

@@ -596,12 +596,7 @@ private theorem satisfies_canonicalAssignment (R : ∀ i, Set (Fin (Φ.arity i) 
   | var s => exact clauseSat_var _ s x hx
   | relVar r => exact clauseSat_relVar _ r x hx
   | top =>
-    refine (clauseSat_top _ x hx).2 ?_
-    obtain rfl : x = Fin.elim0 := funext fun j => Fin.elim0 j
-    have h0 : (Fin.elim0 : Fin 0 → M) = default := Subsingleton.elim _ _
-    change BoundedFormula.Realize Φ.matrix default Fin.elim0
-    rw [h0]
-    exact h
+    exact (clauseSat_top _ x hx).2 ((Formula.boundedFormula_realize_eq_realize _ _ x).2 h)
   | clause s i =>
     obtain ⟨⟨k, ψ⟩, hs⟩ := s
     change Fin (k + 1) → M at x
@@ -650,8 +645,7 @@ theorem satisfiable_groundInterpretation_iff [Nonempty M] :
     have := (clauseSat_top A (Fin.elim0 : Fin 0 → M) formula_realize_top).1 (hA _)
     have h := (atom_iff_realize hA Φ.matrix _ _).1 this
     let _ := varLanguage.structure (assignmentRel A)
-    change BoundedFormula.Realize Φ.matrix default default
-    rwa [Subsingleton.elim (default : Fin 0 → M) Fin.elim0]
+    exact (Formula.boundedFormula_realize_eq_realize _ _ _).1 h
   · rintro ⟨R, h⟩
     exact ⟨_, satisfies_canonicalAssignment R h⟩
 

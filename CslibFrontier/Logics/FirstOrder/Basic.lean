@@ -98,10 +98,7 @@ def atVar (φ : L.Formula (Fin 1)) {V : Type*} (u : V) : L.Formula V :=
 theorem realize_atVar {M : Type w} [L.Structure M] (φ : L.Formula (Fin 1)) {V : Type*}
     (v : V → M) (u : V) :
     (atVar φ u).Realize v ↔ φ.Realize ![v u] := by
-  rw [atVar, Formula.realize_relabel]
-  refine iff_of_eq (congrArg φ.Realize (funext fun i => ?_))
-  rw [Subsingleton.elim i 0]
-  rfl
+  simp only [atVar, Formula.realize_relabel, Matrix.vec_single_eq_const, Function.comp_def]
 
 /-- Equality of two free variables as a formula. -/
 def varEq {V : Type*} (u w : V) : L.Formula V :=
@@ -143,17 +140,13 @@ theorem formula_realize_top {M : Type w} [L.Structure M] {V : Type*} {v : V → 
 /-- An isomorphism preserves a binary relation on pairs. -/
 theorem relMap_pair_equiv {M N : Type*} [L.Structure M] [L.Structure N] (e : M ≃[L] N)
     (R : L.Relations 2) (a b : M) : RelMap R ![e a, e b] ↔ RelMap R ![a, b] := by
-  rw [← e.map_rel R ![a, b] ]
-  refine iff_of_eq (congrArg _ (funext fun i => ?_))
-  refine Fin.cases rfl (fun j => ?_) i
-  exact Fin.cases rfl (fun k => k.elim0) j
+  have ht : e ∘ ![a, b] = ![e a, e b] := funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
+  exact ht ▸ e.map_rel R ![a, b]
 
 /-- An isomorphism preserves a unary relation. -/
 theorem relMap_single_equiv {M N : Type*} [L.Structure M] [L.Structure N] (e : M ≃[L] N)
     (R : L.Relations 1) (a : M) : RelMap R ![e a] ↔ RelMap R ![a] := by
-  rw [← e.map_rel R ![a] ]
-  refine iff_of_eq (congrArg _ (funext fun i => ?_))
-  exact Fin.cases rfl (fun k => k.elim0) i
+  simpa only [Matrix.vec_single_eq_const, Function.comp_def] using e.map_rel R ![a]
 
 /-! ### Order combinators on `Fin B` -/
 

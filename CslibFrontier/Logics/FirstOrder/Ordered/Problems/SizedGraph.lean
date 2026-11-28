@@ -159,30 +159,20 @@ theorem isQFProjection_complementEdgesInterpretation :
 
 section ComplementProofs
 
-private def singletonTupleEquiv (n : ℕ) : Fin n ≃ (Fin 1 → Fin n) where
-  toFun x _ := x
-  invFun u := u 0
-  left_inv _ := rfl
-  right_inv u := funext fun i => congrArg u (Subsingleton.elim 0 i)
+private def singletonTupleEquiv (n : ℕ) : Fin n ≃ (Fin 1 → Fin n) :=
+  (Equiv.funUnique (Fin 1) (Fin n)).symm
 
 private theorem pair_args_eq {α : Type*} (u v : Fin 1 → α) :
     (fun i : Fin 2 =>
       (![u, v] (![((0 : Fin 2), (0 : Fin 1)), (1, 0)] i).1)
-        (![((0 : Fin 2), (0 : Fin 1)), (1, 0)] i).2) = ![u 0, v 0] := by
-  funext i
-  cases i using Fin.cases with
-  | zero => rfl
-  | succ i' =>
-    rw [Subsingleton.elim i' 0]
-    rfl
+        (![((0 : Fin 2), (0 : Fin 1)), (1, 0)] i).2) = ![u 0, v 0] :=
+  funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
 
 private theorem single_args_eq {α : Type*} (u : Fin 1 → α) :
     (fun i : Fin 1 =>
       (![u] (![((0 : Fin 1), (0 : Fin 1))] i).1)
-        (![((0 : Fin 1), (0 : Fin 1))] i).2) = ![u 0] := by
-  funext i
-  rw [Subsingleton.elim i 0]
-  rfl
+        (![((0 : Fin 1), (0 : Fin 1))] i).2) = ![u 0] :=
+  funext (Fin.forall_fin_one.2 rfl)
 
 private theorem relMap_complementEdges_adj (M : Structure FO.sizedGraph) {x y : M}
     (hxy : x ≠ y) :

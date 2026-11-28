@@ -177,29 +177,14 @@ languages `pointedRankTypeLanguage n τ`. -/
 theorem wordRankType_succ_eq_iff {n : ℕ} {v w : List α} :
     wordRankType (n + 1) v Fin.elim0 = wordRankType (n + 1) w Fin.elim0 ↔
       ∀ τ, v ∈ pointedRankTypeLanguage n τ ↔ w ∈ pointedRankTypeLanguage n τ := by
+  let types (u : List α) := Set.range fun p => wordRankType n u ![p]
+  have h₀ := (WordDuplicatorWins.zero_iff.1 (wordRankType_eq_iff.1 (wordRankType_zero_eq v w)))
   rw [wordRankType_eq_iff, WordDuplicatorWins.succ_iff]
-  constructor
-  · rintro ⟨-, hf, hb⟩ τ
-    refine ⟨?_, ?_⟩
-    · rintro ⟨p, rfl⟩
-      obtain ⟨q, hq⟩ := hf p
-      rw [snoc_elim0, snoc_elim0] at hq
-      exact ⟨q, (wordRankType_eq_iff.2 hq).symm⟩
-    · rintro ⟨q, rfl⟩
-      obtain ⟨p, hp⟩ := hb q
-      rw [snoc_elim0, snoc_elim0] at hp
-      exact ⟨p, wordRankType_eq_iff.2 hp⟩
-  · intro h
-    refine ⟨wordStructure.partialIso_iff.2 ⟨fun i => i.elim0, fun i => i.elim0⟩, fun p => ?_,
-      fun q => ?_⟩
-    · obtain ⟨q, hq⟩ := (h (wordRankType n v ![p])).1 ⟨p, rfl⟩
-      refine ⟨q, ?_⟩
-      rw [snoc_elim0, snoc_elim0]
-      exact wordRankType_eq_iff.1 hq.symm
-    · obtain ⟨p, hp⟩ := (h (wordRankType n w ![q])).2 ⟨q, rfl⟩
-      refine ⟨p, ?_⟩
-      rw [snoc_elim0, snoc_elim0]
-      exact wordRankType_eq_iff.1 hp
+  simp only [h₀, true_and, snoc_elim0, ← wordRankType_eq_iff]
+  change _ ↔ ∀ τ, τ ∈ types v ↔ τ ∈ types w
+  rw [← Set.ext_iff, Set.Subset.antisymm_iff]
+  simp only [types, Set.range_subset_iff, Set.mem_range]
+  exact and_congr (forall_congr' fun _ => exists_congr fun _ => eq_comm) Iff.rfl
 
 variable [Finite α]
 

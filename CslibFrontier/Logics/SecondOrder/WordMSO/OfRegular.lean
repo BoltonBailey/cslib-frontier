@@ -82,8 +82,9 @@ def exSets {m : ℕ} : {n : ℕ} → Formula α m n → Formula α m 0
   | succ n ih =>
     rw [exSets, ih]
     simp only [realize_exSet]
-    exact ⟨fun ⟨_, _, h⟩ => ⟨_, h⟩,
-      fun ⟨W, h⟩ => ⟨Fin.init W, W (Fin.last n), by rwa [Fin.snoc_init_self]⟩⟩
+    rw [exists_comm]
+    simpa only [Prod.exists, Fin.snocEquiv_apply] using
+      (Fin.snocEquiv fun _ => Set (Fin ℓ)).exists_congr_right (q := φ.Realize w v)
 
 end Formula
 

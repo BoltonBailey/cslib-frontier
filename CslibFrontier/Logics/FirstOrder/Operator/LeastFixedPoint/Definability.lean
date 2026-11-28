@@ -75,9 +75,7 @@ theorem definable_lfp_unary
       (fun j v => (v ∘ Sum.inr) ∈ F j.1 (v ∘ Sum.inl) j.2)) :
     Operator.Definable (L := L) policy M (fun _ => interpretation) ρ
       (fun i v => ![v a] ∈ (F i v).lfp) := by
-  refine (definable_lfp F ![.var a] hF).congr fun i v => ?_
-  have htuple : (fun j => ((![.var a] : Fin 1 → L.Term α) j).realize v) = ![v a] :=
-    funext fun j => by simp only [Matrix.cons_val_fin_one, Term.realize_var]
-  rw [htuple]
+  simpa only [Matrix.vec_single_eq_const, Function.comp_def] using
+    definable_lfp_vars F (fun _ => a) hF
 
 end Cslib.Logic.FO.LFP

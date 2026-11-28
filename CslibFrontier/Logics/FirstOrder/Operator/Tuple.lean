@@ -158,9 +158,7 @@ theorem realize_applyTerms (I : Interpretation shape M) {k : ℕ}
       φ.Realize I ρ (Sum.elim v ((blockEquiv e k).symm
         (fun i => (args i).realize (fun a => e (fun j => v (a, j)))))) := by
   fo_simp [applyTerms, realize_termGraph f e hf]
-  exact ⟨fun ⟨xs, hx, hφ⟩ => by
-      simpa only [← funext hx, Equiv.symm_apply_apply] using hφ,
-    fun hφ => ⟨_, fun i => congrFun ((blockEquiv e k).apply_symm_apply _) i, hφ⟩⟩
+  simp only [← funext_iff, ← Equiv.eq_symm_apply, exists_eq_left]
 
 include hf in
 /-- A pulled-back relation atom holds exactly when the related target valuation contains the
@@ -184,12 +182,8 @@ theorem realize_exBlock {β : Type} (I : Interpretation shape M)
     (hφ : ∀ w : Option β × Fin d → M, φ.Realize I ρ w ↔ P (fun a => e (fun i => w (a, i)))) :
     (exBlock φ).Realize I ρ v ↔ ∃ x, P (Option.elim · x fun a => e (fun i => v (a, i))) := by
   simp only [exBlock, Formula.realize_exs, Formula.realize_relabel, hφ]
-  refine ⟨fun ⟨xs, hx⟩ => ⟨e xs, ?_⟩, fun ⟨x, hx⟩ => ⟨e.symm x, ?_⟩⟩
-  · convert hx using 2 with a
-    cases a <;> rfl
-  · convert hx using 2 with a
-    cases a
-    exacts [e.apply_symm_apply x, rfl]
+  rw [← e.exists_congr_right]
+  exact exists_congr fun xs => iff_of_eq (congrArg P (funext fun a => by cases a <;> rfl))
 
 end Tuple
 

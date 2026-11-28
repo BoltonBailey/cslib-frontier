@@ -177,25 +177,18 @@ private def embeddingOfAdj {N : Type*} [Language.graph.Structure N] (f : M → N
   map_rel' := fun {n} r x => by
     match n, r with
     | 2, .adj =>
-      have hx : x = ![x 0, x 1] := by
-        funext i; fin_cases i <;> rfl
-      have hfx : f ∘ x = ![f (x 0), f (x 1)] := by
-        funext i; fin_cases i <;> rfl
-      rw [hfx, hx]
-      exact hadj (x 0) (x 1)
+      convert hadj (x 0) (x 1) using 2 <;> exact funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
 
 private theorem substructure_relMap_adj {S : Language.graph.Substructure M} (a b : S) :
     RelMap adj ![a, b] ↔ RelMap adj ![(a : M), (b : M)] := by
   change RelMap adj (Subtype.val ∘ ![a, b]) ↔ _
-  refine iff_of_eq (congrArg _ ?_)
-  funext i; fin_cases i <;> rfl
+  exact iff_of_eq (congrArg _ (funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)))
 
 private theorem embedding_relMap_adj {N P : Type*} [Language.graph.Structure N]
     [Language.graph.Structure P] (f : P ↪[Language.graph] N) (a b : P) :
     RelMap adj ![f a, f b] ↔ RelMap adj ![a, b] := by
-  rw [← f.map_rel adj ![a, b] ]
-  refine iff_of_eq (congrArg _ ?_)
-  funext i; fin_cases i <;> rfl
+  convert f.map_rel adj ![a, b] using 2
+  exact funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
 
 /-- **Forth step.** If `N` is a simple graph with every extension property, then every embedding
 of a finitely generated (that is, finite) substructure of a simple graph `M` into `N` extends to

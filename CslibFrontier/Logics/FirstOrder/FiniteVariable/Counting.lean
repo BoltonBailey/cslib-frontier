@@ -81,12 +81,9 @@ instance {M : Type w} : Quantifier CountingQuant M where
 theorem CountingQuant.eval_iff_of_equiv {M : Type w} {N : Type w'} (q : CountingQuant)
     {pM : M → Prop} {pN : N → Prop} (f : M ≃ N) (hf : ∀ c, pM c ↔ pN (f c)) :
     Quantifier.eval q pM ↔ Quantifier.eval q pN := by
-  rcases q with ⟨m⟩
-  rw [CountingQuant.eval_atLeast, CountingQuant.eval_atLeast]
-  suffices f '' {c | pM c} = {d | pN d} by rw [← this, f.injective.encard_image]
-  ext d
-  exact ⟨fun ⟨c, hc, hcd⟩ => hcd ▸ (hf c).1 hc,
-    fun hd => ⟨f.symm d, (hf _).2 (by rwa [f.apply_symm_apply]), f.apply_symm_apply d⟩⟩
+  change (q.minCount : ℕ∞) ≤ {c | pM c}.encard ↔ (q.minCount : ℕ∞) ≤ {d | pN d}.encard
+  rw [show {c | pM c} = f ⁻¹' {d | pN d} from Set.ext hf,
+    Set.encard_preimage_of_bijective f.bijective]
 
 instance : ExQuantTag CountingQuant where
   exQuant := .atLeast 1

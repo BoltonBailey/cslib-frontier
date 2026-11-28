@@ -117,11 +117,9 @@ theorem realize_comp_domain_tupleStructure (J : Interpretation L' L'' κ)
     (hdom : ∀ x : ι → M, I.domain.Realize x) (v : κ × ι → M) :
     (J.comp I).domain.Realize v ↔
       @Formula.Realize L' (ι → M) (I.tupleStructure M) κ J.domain fun j i => v (j, i) := by
-  rw [realize_comp_domain]
-  exact ⟨fun ⟨_, h⟩ => (realize_onFormula_tupleStructure I hdom J.domain _).1
-      ((realize_onFormula J.domain _).2 h),
-    fun h => ⟨fun j => hdom _, (realize_onFormula J.domain _).1
-      ((realize_onFormula_tupleStructure I hdom J.domain _).2 h)⟩⟩
+  rw [realize_comp_domain, exists_prop_of_true (fun j => hdom (fun i => v (j, i))),
+    ← realize_onFormula]
+  exact realize_onFormula_tupleStructure I hdom J.domain (fun j i => v (j, i))
 
 /-- A relation formula of a composite `J.comp I`, when the domain formula of `I` holds of every
 tuple, is realized as the relation formula of `J` in the structure defined by `I` on tuples. -/

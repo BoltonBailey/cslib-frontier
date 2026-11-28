@@ -99,10 +99,7 @@ private theorem exists_unrank_comp (hI : I.Admissible) :
       funext fun p => (congrFun (unrank_rank (hb p.1)) p.2).symm
     rw [hr, C.realize_onFormula hI J.domain r] at hJ
     obtain ⟨i, hi⟩ := exists_unrank_eq hJ
-    refine ⟨i, ?_⟩
-    rw [hi]
-    exact (congrArg flattenTuple (funext fun j => unrank_rank (hb j))).trans
-      (flattenTuple_finProdFinEquiv x)
+    exact ⟨i, by simp only [hi, r, unrank_rank, flattenTuple_finProdFinEquiv]⟩
   have hφ : StrictMono fun r : Fin (I.card M) => lexEquiv (I.unrank M r) :=
     fun _ _ h => Fin.lt_def.mpr (strictMono_lexRank_unrank h)
   have hmono : StrictMono fun i : Fin (J.card (I.map hI M)) =>

@@ -307,10 +307,8 @@ private def ClusterEntry.snocExtend {r l d k c : ℕ} {a : Fin k → M} {b : Fin
   isNbhdIso := by
     have hsub : ∀ u : Fin (E.sz + 1),
         (Fin.snoc (a ∘ E.idx) x : Fin (E.sz + 1) → M) u ∈ ball L (a ∘ E.idx) l := by
-      intro u
-      induction u using Fin.lastCases with
-      | last => simpa using hx
-      | cast u => simpa using ball_mono (Nat.zero_le l) (mem_ball_self (a ∘ E.idx) 0 u)
+      simp only [Fin.forall_iff_castSucc, Fin.snoc_last, Fin.snoc_castSucc]
+      exact ⟨hx, fun u => ball_mono (Nat.zero_le l) (mem_ball_self (a ∘ E.idx) 0 u)⟩
     have hres := E.isNbhdIso.restrict (x := Fin.snoc (a ∘ E.idx) x) (l := l) (d := d) hsub hld
     rw [Fin.comp_snoc, show E.isoFun ∘ (a ∘ E.idx) = b ∘ E.idx from
       funext E.isNbhdIso.map_tuple] at hres
@@ -578,22 +576,22 @@ theorem realize_loopReach_zero {M : Type*} [Language.graph.Structure M] (x : M) 
 private theorem boundedFormula_realize_iff_formula_realize {L : Language} {M : Type*}
     [L.Structure M] {m : ℕ} (φ : L.Formula (Fin m)) {v v' : Fin m → M} (hv : ∀ i, v i = v' i)
     (xs : Fin 0 → M) : BoundedFormula.Realize φ v xs ↔ Formula.Realize φ v' := by
-  rw [Formula.Realize, funext hv, Subsingleton.elim xs default]
+  rw [Formula.boundedFormula_realize_eq_realize, funext hv]
 
 theorem realize_loopReach_succ {M : Type*} [Language.graph.Structure M] (k : ℕ) (x : M) :
     (loopReach (k + 1)).Realize ![x] ↔
       ∃ z, (distLE k).Realize ![x, z] ∧ (loopReach k).Realize ![z] := by
   fo_simp [loopReach]
   exact exists_congr fun z => and_congr
-    (boundedFormula_realize_iff_formula_realize _ (fun i => by fin_cases i <;> rfl) _)
-    (boundedFormula_realize_iff_formula_realize _ (fun i => by fin_cases i; rfl) _)
+    (boundedFormula_realize_iff_formula_realize _ (by exact Fin.forall_fin_two.2 ⟨rfl, rfl⟩) _)
+    (boundedFormula_realize_iff_formula_realize _ (by exact Fin.forall_fin_one.2 rfl) _)
 
 /-! #### Exactness of the Gaifman locality rank `2 ^ n - 1` -/
 
 private theorem relMap_adj_relStructure {V : Type*} (R : V → V → Prop) (t : Fin 2 → V) :
     (letI := relStructure R; RelMap adj t) ↔ R (t 0) (t 1) := by
   let := relStructure R
-  have ht : t = ![t 0, t 1] := by ext i; fin_cases i <;> rfl
+  have ht : t = ![t 0, t 1] := funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
   conv_lhs => rw [ht]
   rw [relMap_relStructure]
 
@@ -790,8 +788,8 @@ private theorem realize_exStep1 {L : Language} {M : Type*} [L.Structure M]
     (exStep1 φ ψ).Realize ![z] ↔ ∃ u, φ.Realize ![u] ∧ ψ.Realize ![u, z] := by
   fo_simp [exStep1]
   exact exists_congr fun u => and_congr
-    (boundedFormula_realize_iff_formula_realize _ (fun i => by fin_cases i; rfl) _)
-    (boundedFormula_realize_iff_formula_realize _ (fun i => by fin_cases i <;> rfl) _)
+    (boundedFormula_realize_iff_formula_realize _ (by exact Fin.forall_fin_one.2 rfl) _)
+    (boundedFormula_realize_iff_formula_realize _ (by exact Fin.forall_fin_two.2 ⟨rfl, rfl⟩) _)
 
 /-- `fwdStrict k` has quantifier rank `k + 1` and states on a directed path with self-loops that a
 self-loop occurs strictly before `x₀` within at most `2 ^ (k + 1) - 1` forward steps. -/
@@ -833,8 +831,8 @@ private theorem realize_twoLoopSentence {M : Type*} [Language.graph.Structure M]
       (loopReach (k + 1)).Realize ![z] := by
   fo_simp [twoLoopSentence, Sentence.Realize, Formula.Realize]
   exact exists_congr fun z => and_congr
-    (boundedFormula_realize_iff_formula_realize _ (fun i => by fin_cases i; rfl) _)
-    (boundedFormula_realize_iff_formula_realize _ (fun i => by fin_cases i; rfl) _)
+    (boundedFormula_realize_iff_formula_realize _ (by exact Fin.forall_fin_one.2 rfl) _)
+    (boundedFormula_realize_iff_formula_realize _ (by exact Fin.forall_fin_one.2 rfl) _)
 
 /-- Loopless base edge relation of two disjoint directed paths on `Fin m ⊕ Fin m`. -/
 private def dirSumBase {m : ℕ} : Fin m ⊕ Fin m → Fin m ⊕ Fin m → Prop

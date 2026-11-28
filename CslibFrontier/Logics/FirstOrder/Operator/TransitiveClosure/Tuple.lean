@@ -199,9 +199,8 @@ private theorem realize_applyTerms_tc {k : ℕ} (args : Fin (2 * k) → L'.Term 
   rw [Equiv.apply_symm_apply, Equiv.apply_symm_apply] at key
   rw [hXS]
   refine (iff_of_eq ?_).trans key
-  congr 1
-  · exact funext (congrFun (left_pair P Q))
-  · exact funext (congrFun (right_pair P Q))
+  change Relation.ReflTransGen _ (left (pair P Q)) (right (pair P Q)) = _
+  rw [left_pair, right_pair]
 
 include hf hT in
 /-- Full-tuple pullback preserves truth under every transported closure semantics, for arbitrary

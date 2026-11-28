@@ -243,15 +243,10 @@ private def extendPrefix {α : Type*} (k : ℕ) {m : ℕ} (t : Fin m → α) (a�
   fun j => if hj : j.val < m then t ⟨j.val, hj⟩ else a₀
 
 private def snocCongrEquiv {α β : Type*} {m : ℕ} (F : (Fin m → α) ≃ (Fin m → β))
-    (g : (Fin m → α) → (α ≃ β)) : (Fin (m + 1) → α) ≃ (Fin (m + 1) → β) where
-  toFun t := Fin.snoc (F (Fin.init t)) (g (Fin.init t) (t (Fin.last m)))
-  invFun s := Fin.snoc (F.symm (Fin.init s)) ((g (F.symm (Fin.init s))).symm (s (Fin.last m)))
-  left_inv t := by
-    simp only [Fin.init_snoc, Fin.snoc_last, F.symm_apply_apply, Equiv.symm_apply_apply,
-      Fin.snoc_init_self]
-  right_inv s := by
-    simp only [Fin.init_snoc, Fin.snoc_last, F.apply_symm_apply, Equiv.apply_symm_apply,
-      Fin.snoc_init_self]
+    (g : (Fin m → α) → (α ≃ β)) : (Fin (m + 1) → α) ≃ (Fin (m + 1) → β) :=
+  (Fin.snocEquiv (fun _ => α)).symm.trans <|
+    (Equiv.prodCongrLeft g).trans <|
+      (Equiv.prodCongr (Equiv.refl β) F).trans (Fin.snocEquiv fun _ => β)
 
 private theorem prefixPebbles_zero (k : ℕ) : prefixPebbles k 0 = ∅ := by
   ext j
@@ -328,7 +323,9 @@ theorem wlHistogram_eq_of_bijPebbleWins_graph_empty {n : ℕ} {a : Fin (k + 1) �
           (eqOn_update_extendPrefix hm (F t) (b 0) (f c)) (insert_prefixPebbles hm ▸ hf c)⟩
       choose g hg using hmove
       exact ⟨snocCongrEquiv F g, fun t' => by
-        simpa only [Fin.snoc_init_self, snocCongrEquiv, Equiv.coe_fn_mk] using
+        simpa only [snocCongrEquiv, Equiv.trans_apply, Fin.snocEquiv_apply,
+          Fin.snocEquiv_symm_apply, Equiv.prodCongrLeft_apply, Equiv.prodCongr_apply,
+          Equiv.refl_apply, Prod.map_fst, Prod.map_snd, Fin.snoc_init_self] using
           hg (Fin.init t') (t' (Fin.last m))⟩
   obtain ⟨F, hF⟩ := hprefix k le_rfl
   rw [wlHistogram_eq, wlHistogram_eq]

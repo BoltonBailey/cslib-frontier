@@ -623,8 +623,7 @@ noncomputable def listFormula (l : List (Template L ι t)) (w : T) : L.Formula (
 theorem realize_listFormula [L.Structure M] (l : List (Template L ι t)) {w : T} (x : ι t → M)
     (y : ι w → M) :
     (listFormula l w).Realize (Sum.elim x y) ↔ ∃ τ ∈ l, τ.Holds x ⟨w, y⟩ := by
-  simp only [listFormula, Formula.realize_iSup, realize_formula, List.mem_iff_get]
-  exact ⟨fun ⟨k, h⟩ => ⟨_, ⟨k, rfl⟩, h⟩, fun ⟨_, ⟨k, hk⟩, h⟩ => ⟨k, hk ▸ h⟩⟩
+  simp only [listFormula, Formula.realize_iSup, realize_formula, List.exists_mem_iff_get]
 
 end Template
 

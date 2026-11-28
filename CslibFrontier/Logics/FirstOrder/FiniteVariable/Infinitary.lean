@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CountingHintikka
+import Mathlib.SetTheory.Cardinal.NatCard
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -1370,21 +1371,13 @@ private theorem forth_partialIsoOn_of_isEmpty_relations {L : Language.{u, v}}
   · obtain ⟨j, hjS, -, haj⟩ := hex
     exact ⟨b j, h.update_of_mem hjS haj⟩
   · push Not at hex
-    have hcard_lt : (b '' (S \ {i})).encard < (Set.univ : Set N).encard := by
-      have hsub : S \ {i} ⊆ ↑(Finset.univ.erase i) := fun j hj =>
-        Finset.mem_coe.2 (Finset.mem_erase.2 ⟨hj.2, Finset.mem_univ j⟩)
-      have hcompl : (↑(Finset.univ.erase i) : Set (Fin k)).encard < (k : ℕ∞) := by
-        rw [Set.encard_coe_eq_coe_finsetCard, Nat.cast_lt]
-        exact (Finset.card_erase_lt_of_mem (Finset.mem_univ i)).trans_eq (Finset.card_fin k)
-      exact ((Set.encard_image_le b _).trans (Set.encard_le_encard hsub)).trans_lt
-        (hcompl.trans_le hN)
-    have hne : b '' (S \ {i}) ≠ Set.univ := fun heq => by
-      rw [heq] at hcard_lt
-      exact lt_irrefl _ hcard_lt
-    have hex_d : ∃ d : N, d ∉ b '' (S \ {i}) := by
-      by_contra! hall
-      exact hne (Set.eq_univ_of_forall hall)
-    obtain ⟨d, hd⟩ := hex_d
+    have hcompl : (S \ {i}).encard < (k : ℕ∞) := by
+      simpa only [Set.encard_univ, ENat.card_eq_coe_natCard, Nat.card_fin] using
+        (Set.toFinite (S \ {i})).encard_lt_encard
+          (Set.ssubset_univ_iff_nonempty_compl.2 ⟨i, by simp⟩)
+    have hcard_lt := (Set.encard_image_le b (S \ {i})).trans_lt (hcompl.trans_le hN)
+    obtain ⟨d, hd⟩ := Set.ssubset_univ_iff_nonempty_compl.1
+      (Set.ssubset_univ_iff.2 fun he => hcard_lt.ne (congrArg Set.encard he))
     have hdb : ∀ j ∈ S, j ≠ i → d ≠ b j := fun j hjS hji hdj => hd ⟨j, ⟨hjS, hji⟩, hdj.symm⟩
     exact ⟨d, ⟨fun p hp q hq => h.update_eq_iff_of_fresh hex hdb hp hq, fun R => isEmptyElim R⟩⟩
 
@@ -1410,10 +1403,10 @@ theorem pebbleWinsForever_fin_succ (k : ℕ) (a : Fin k → Fin (k + 1)) (b : Fi
   let := (Language.emptyStructure : Language.empty.Structure (Fin (k + 1)))
   let := (Language.emptyStructure : Language.empty.Structure (Fin (k + 2)))
   have h1 : (k : ℕ∞) ≤ (Set.univ : Set (Fin (k + 1))).encard := by
-    rw [← (Set.toFinite _).cast_ncard_eq, Set.ncard_univ, Nat.card_fin, Nat.cast_le]
+    rw [Set.encard_univ, ENat.card_eq_coe_natCard, Nat.card_fin, Nat.cast_le]
     exact Nat.le_succ k
   have h2 : (k : ℕ∞) ≤ (Set.univ : Set (Fin (k + 2))).encard := by
-    rw [← (Set.toFinite _).cast_ncard_eq, Set.ncard_univ, Nat.card_fin, Nat.cast_le]
+    rw [Set.encard_univ, ENat.card_eq_coe_natCard, Nat.card_fin, Nat.cast_le]
     omega
   exact (isPebbleBackAndForth_of_isEmpty_relations h1 h2).pebbleWinsForever (partialIsoOn_empty a b)
 

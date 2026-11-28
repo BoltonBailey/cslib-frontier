@@ -210,10 +210,8 @@ theorem map_comp {L'' : Language} [L''.IsRelational] {l : ℕ}
   let y : Fin _ → Fin ((M.size ^ k) ^ l) := fun a => eComp.symm (Fin.cast hcL (x a))
   have hL :
       ((J.comp I).inputStructure (n := M.size)).RelMap R (Fin.cast hcL ∘ x) ↔
-        (J.inputStructure (n := M.size ^ k)).RelMap R y := by
-    have hy : (Fin.cast hcL ∘ x) = eComp ∘ y := funext fun _ => (eComp.apply_symm_apply _).symm
-    rw [hy]
-    exact eComp.map_rel (.inl R) y
+        (J.inputStructure (n := M.size ^ k)).RelMap R y :=
+    (eComp.symm.map_rel (.inl R) (Fin.cast hcL ∘ x)).symm
   rw [hL]
   let e₁ := mapInputEquiv I hk M
   let u : Fin _ → Fin (M₁.size ^ l) := Fin.cast hcR ∘ Fin.cast hsize ∘ x

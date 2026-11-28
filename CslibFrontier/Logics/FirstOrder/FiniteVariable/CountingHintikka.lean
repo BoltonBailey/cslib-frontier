@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Hintikka
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
+import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
 # Bijective pebble games and counting logic
@@ -133,13 +134,6 @@ theorem countingType_eq_iff [Fintype M] [Fintype N] :
 
 /-! ### Counting Hintikka formulas -/
 
-/-- In a finite structure, the number of values of `xⱼ` satisfying a predicate, counted by
-`Set.encard`, is the cardinality of the corresponding subtype. -/
-private theorem encard_setOf_eq_iff [Finite M] (p : M → Prop) (m : ℕ) :
-    {c : M | p c}.encard = m ↔ Nat.card {c // p c} = m := by
-  rw [← (Set.toFinite _).cast_ncard_eq, Nat.cast_inj, ← Nat.card_coe_set_eq]
-  rfl
-
 open scoped Classical in
 /-- The `k`-variable counting Hintikka formula of a rank-`n` counting type of positions with placed
 pebbles `S`: a counting formula of quantifier rank at most `n` with free variables in `S`,
@@ -171,7 +165,8 @@ theorem realize_countingHintikka [Finite (Σ l, L.Relations l)] [Fintype M] :
       FiniteVariable.Formula.realize_toCounting, realize_pebbleAtomicDiagram,
       FiniteVariable.GenFormula.realize_iInf, FiniteVariable.CountingFormula.realize_exactly,
       FiniteVariable.GenFormula.realize_all, FiniteVariable.GenFormula.realize_iSup,
-      realize_countingHintikka, encard_setOf_eq_iff, Subtype.forall, Subtype.exists,
+      realize_countingHintikka, Set.encard_ofPred, ENat.card_eq_coe_natCard, Nat.cast_inj,
+      Subtype.forall, Subtype.exists,
       Multiset.mem_toFinset, exists_prop, exists_eq_right']
     refine and_congr Iff.rfl (forall_congr' fun j => ?_)
     rw [Multiset.map_univ_eq_iff_card_fiber_eq]

@@ -216,10 +216,10 @@ noncomputable def definedAdjFormula (δ : L.Formula (Fin 2)) : L.Formula (Fin 2 
 /-- `definedAdjFormula δ` defines adjacency in `definedGraph`. -/
 theorem realize_definedAdjFormula (δ : L.Formula (Fin 2)) (v : Fin 2 × Unit → M) :
     (definedAdjFormula δ).Realize v ↔ (definedGraph M δ).Adj (v (0, ())) (v (1, ())) := by
-  have h₁ : (v ∘ fun i : Fin 2 => (i, ())) = ![v (0, ()), v (1, ())] := by
-    funext i; fin_cases i <;> rfl
-  have h₂ : (v ∘ fun i : Fin 2 => (Fin.rev i, ())) = ![v (1, ()), v (0, ())] := by
-    funext i; fin_cases i <;> rfl
+  have h₁ : (v ∘ fun i : Fin 2 => (i, ())) = ![v (0, ()), v (1, ())] :=
+    funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
+  have h₂ : (v ∘ fun i : Fin 2 => (Fin.rev i, ())) = ![v (1, ()), v (0, ())] :=
+    funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
   fo_simp [definedAdjFormula, h₁, h₂, definedGraph_adj]
 
 /-- The one-dimensional interpretation of the language of graphs in `L` defined by `δ`. -/
@@ -259,8 +259,8 @@ def definedGraphIso {N : Type*} [L.Structure N] {F : Type*} [EquivLike F M N]
     definedGraph M δ ≃g definedGraph N δ where
   toEquiv := EquivLike.toEquiv e
   map_rel_iff' {x y} := by
-    have h : ∀ a b : M, (e ∘ ![a, b]) = ![e a, e b] := fun a b => by
-      funext i; fin_cases i <;> rfl
+    have h (a b : M) : (e ∘ ![a, b]) = ![e a, e b] :=
+      funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
     simp only [definedGraph_adj, EquivLike.coe_coe, ne_eq, EmbeddingLike.apply_eq_iff_eq, ← h,
       StrongHomClass.realize_formula]
 

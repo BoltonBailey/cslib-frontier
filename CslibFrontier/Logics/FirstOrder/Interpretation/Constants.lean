@@ -160,11 +160,9 @@ noncomputable def onSentence (φ : L'[[γ]].Sentence) : L.Sentence :=
 theorem realize_onSentence (h : D.Valid M) (φ : L'[[γ]].Sentence) :
     M ⊨ D.onSentence φ ↔ letI := D.modelStructure h; I.Model M ⊨ φ := by
   let := D.modelStructure h
-  rw [onSentence, Sentence.Realize, Formula.realize_relabel]
-  convert D.realize_onFormula h φ (fun x => x.elim) using 1
-  · exact iff_of_eq (congrArg (D.onFormula φ).Realize (Subsingleton.elim _ _))
-  · rw [Sentence.Realize]
-    exact iff_of_eq (congrArg (Formula.Realize (M := I.Model M) φ) (Subsingleton.elim _ _))
+  rw [onSentence, Sentence.Realize, Formula.realize_relabel, Sentence.Realize]
+  convert D.realize_onFormula h φ Empty.elim using 2
+  exact Subsingleton.elim _ _
 
 end WithConstants
 end Cslib.Logic.FO.Interpretation

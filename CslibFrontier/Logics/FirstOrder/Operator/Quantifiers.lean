@@ -55,10 +55,9 @@ variable {L : Language.{u, v}} {O : Type s} {shape : O → Shape}
           (Sum.elim (fun a => Sum.inl (some a)) (Fin.cases (Sum.inl none) Sum.inr) y)) =
           Sum.elim v (Fin.cons x xs) :=
       funext fun | .inl _ => rfl | .inr i => Fin.cases rfl (fun _ => rfl) i
-    refine ⟨fun ⟨x, xs, hx⟩ => ⟨Fin.cons x xs, h x xs ▸ hx⟩, fun ⟨xs, hx⟩ => ?_⟩
-    refine ⟨xs 0, Fin.tail xs, ?_⟩
-    rw [h, Fin.cons_self_tail]
-    exact hx
+    simpa only [Prod.exists, Fin.consEquiv_apply, h] using
+      (Fin.consEquiv (fun _ : Fin (n + 1) => M)).exists_congr_right
+        (q := fun xs => φ.Realize I ρ (Sum.elim v xs))
 
 /-- Quantifying a tuple leaves the formation check unchanged. -/
 @[simp] theorem wellFormed_exs (policy : Policy shape) (n : ℕ)

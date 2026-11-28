@@ -266,7 +266,9 @@ theorem symm [Nonempty M] (H : IsNbhdIso L r a b h) :
   refine ⟨H.bijOn.symm hinv.symm, fun i => ?_, fun R t ht => ?_⟩
   · rw [← H.map_tuple i]
     exact hinv.1 (mem_ball_self a r i)
-  · have hcomp : h ∘ (Function.invFunOn h (ball L a r) ∘ t) = t := funext fun i => hinv.2 (ht i)
+  · have hinvOn : Set.EqOn (h ∘ Function.invFunOn h (ball L a r)) id (ball L b r) := hinv.2
+    have hcomp : h ∘ (Function.invFunOn h (ball L a r) ∘ t) = t :=
+      (hinvOn.mono (Set.range_subset_iff.2 ht)).comp_eq
     rw [← H.relMap_iff R (Function.invFunOn h (ball L a r) ∘ t)
       (fun i => (H.bijOn.symm hinv.symm).mapsTo (ht i)), hcomp]
 
@@ -337,9 +339,9 @@ theorem snoc {h₁ h₂ : M → N} {c : M} {c' : N} (H₁ : IsNbhdIso L r a b h�
     | last => simpa only [Fin.snoc_last, HS' (mem_ball_self _ r 0)] using H₂.map_tuple 0
     | cast i => simpa only [Fin.snoc_castSucc, HS (mem_ball_self _ r i)] using H₁.map_tuple i
   · by_cases hS : ∀ i, t i ∈ S
-    · exact (funext fun i => HS (hS i) : H ∘ t = h₁ ∘ t) ▸ H₁.relMap_iff R t hS
+    · exact (HS.mono (Set.range_subset_iff.2 hS)).comp_eq ▸ H₁.relMap_iff R t hS
     by_cases hS' : ∀ i, t i ∈ S'
-    · exact (funext fun i => HS' (hS' i) : H ∘ t = h₂ ∘ t) ▸ H₂.relMap_iff R t hS'
+    · exact (HS'.mono (Set.range_subset_iff.2 hS')).comp_eq ▸ H₂.relMap_iff R t hS'
     obtain ⟨i, hi⟩ := not_forall.1 hS
     obtain ⟨j, hj⟩ := not_forall.1 hS'
     have hi' : t i ∈ S' := (mem_ball_snoc.1 (ht i)).resolve_left hi

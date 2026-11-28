@@ -124,16 +124,20 @@ theorem partialIsoOn_empty [IsEmpty (L.Relations 0)] (a : Fin k → M) (b : Fin 
     | zero => exact isEmptyElim R
     | succ _ => exact absurd (hf 0) (Set.notMem_empty _)⟩
 
+private theorem PartialIsoOn.comp_mapsTo {k' : ℕ} {g : Fin k' → Fin k}
+    {S : Set (Fin k)} {T : Set (Fin k')} {a : Fin k → M} {b : Fin k → N}
+    (h : PartialIsoOn L S a b) (hg : Set.MapsTo g T S) : PartialIsoOn L T (a ∘ g) (b ∘ g) :=
+  ⟨fun i hi j hj => h.eq_iff (g i) (hg hi) (g j) (hg hj),
+    fun R f hf => h.relMap_iff R (g ∘ f) fun t => hg (hf t)⟩
+
 /-- Reindexing pebble names along a bijection preserves partial isomorphisms. -/
 theorem partialIsoOn_comp_equiv_iff {k' : ℕ} (σ : Fin k' ≃ Fin k) {S : Set (Fin k)}
     {a : Fin k → M} {b : Fin k → N} :
     PartialIsoOn L (σ ⁻¹' S) (a ∘ σ) (b ∘ σ) ↔ PartialIsoOn L S a b := by
-  refine ⟨fun h => ⟨fun i hi j hj => by
-      simpa only [Function.comp_apply, σ.apply_symm_apply] using
-        h.eq_iff (σ.symm i) (by simpa using hi) (σ.symm j) (by simpa using hj),
-    fun R f hf => ?_⟩, fun h => ⟨fun i hi j hj => h.eq_iff (σ i) hi (σ j) hj,
-    fun R f hf => h.relMap_iff R (σ ∘ f) fun t => hf t⟩⟩
-  simpa [Function.comp_def] using h.relMap_iff R (σ.symm ∘ f) fun t => by simpa using hf t
+  refine ⟨fun h => ?_, fun h => h.comp_mapsTo fun _ hi => hi⟩
+  have hσ : Set.MapsTo σ.symm S (σ ⁻¹' S) := fun _ hi => by
+    simpa only [Set.mem_preimage, Equiv.apply_symm_apply] using hi
+  simpa only [Function.comp_assoc, Equiv.self_comp_symm, Function.comp_id] using h.comp_mapsTo hσ
 
 /-- Updating pebble `i` to an already-placed pebble `a j₀` (`j₀ ∈ S`) preserves `PartialIsoOn`
 when paired with `b j₀`. -/
@@ -141,13 +145,13 @@ theorem PartialIsoOn.update_of_mem {S : Set (Fin k)} {a : Fin k → M} {b : Fin 
     (h : PartialIsoOn L S a b) {i j₀ : Fin k} (hj₀ : j₀ ∈ S) {c : M} (hc : a j₀ = c) :
     PartialIsoOn L (insert i S) (Function.update a i c) (Function.update b i (b j₀)) := by
   let g : Fin k → Fin k := Function.update id i j₀
-  have hgS (r : Fin k) (hr : r ∈ insert i S) : g r ∈ S := by
+  have hgS : Set.MapsTo g (insert i S) S := by
+    intro r hr
     rcases eq_or_ne r i with rfl | hri <;> simp_all [g]
   have ha : Function.update a i c = a ∘ g := hc ▸ (Function.comp_update a id i j₀).symm
   have hb : Function.update b i (b j₀) = b ∘ g := (Function.comp_update b id i j₀).symm
   rw [ha, hb]
-  exact ⟨fun r hr s hs => h.eq_iff (g r) (hgS r hr) (g s) (hgS s hs),
-    fun R f hf => h.relMap_iff R (g ∘ f) fun t => hgS (f t) (hf t)⟩
+  exact h.comp_mapsTo hgS
 
 /-- Equality preservation on `insert i S` when updating pebble `i` to fresh elements `c` and `d`
 outside `{a j | j ∈ S ∧ j ≠ i}` and `{b j | j ∈ S ∧ j ≠ i}`. -/

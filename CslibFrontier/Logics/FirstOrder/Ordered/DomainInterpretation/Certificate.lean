@@ -103,23 +103,26 @@ def constants : C.toInterpretation.WithConstants (NumericFunction 0) where
 
 variable {M : Structure L}
 
+private theorem realize_const_rank (c : NumericFunction 0) {x : Fin k → Fin M.size}
+    (hx : I.domain.Realize x) : (C.const c).Realize x ↔
+      (I.rank M x hx).val = c.index (I.card M) := by
+  conv_lhs => rw [← unrank_rank hx]
+  exact C.realize_const M c (I.rank M x hx)
+
 /-- Each certificate constant selects the domain tuple of its rank. -/
 theorem constants_valid (hI : I.Admissible) : C.constants.Valid (Fin M.size) := by
   intro c
   refine ⟨⟨I.unrank M ⟨c.index (I.card M), c.index_lt (hI M)⟩, realize_domain_unrank _⟩,
     (C.realize_const M c _).mpr rfl, ?_⟩
   intro x hx
-  refine Interpretation.Model.ext ((unrank_rank x.property).symm.trans (congrArg _ (Fin.ext ?_)))
-  rw [← unrank_rank x.property] at hx
-  exact (C.realize_const M c _).mp hx
+  exact Interpretation.Model.ext ((unrank_rank x.property).symm.trans
+    (congrArg _ (Fin.ext ((C.realize_const_rank c x.property).mp hx))))
 
 /-- The rank of the tuple selected by `C.constants` for `c` is `c.index (I.card M)`. -/
 theorem val_rank_value (hI : I.Admissible) (c : NumericFunction 0) :
     (I.rank M (C.constants.value (C.constants_valid hI) c).val
-      (C.constants.value (C.constants_valid hI) c).property).val = c.index (I.card M) := by
-  have h := C.constants.value_spec (C.constants_valid hI (M := M)) c
-  rw [← unrank_rank (C.constants.value (C.constants_valid hI) c).property] at h
-  exact (C.realize_const M c _).mp h
+      (C.constants.value (C.constants_valid hI) c).property).val = c.index (I.card M) :=
+  (C.realize_const_rank c _).mp (C.constants.value_spec (C.constants_valid hI) c)
 
 variable [L'.IsRelational]
 

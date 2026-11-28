@@ -451,8 +451,8 @@ private theorem toFormula_ex_assignment (i : Fin k) (a : Fin k → M) (c : M) :
     rw [GenFormula.realize_quant, ExistentialQuant.eval_ex, toFormula, Language.Formula.Realize,
       BoundedFormula.realize_ex]
     refine exists_congr fun c => ?_
-    rw [BoundedFormula.realize_relabel, toFormula_ex_assignment, ← ih]
-    exact iff_of_eq (congrArg _ (Subsingleton.elim _ _))
+    rw [BoundedFormula.realize_relabel, toFormula_ex_assignment, ← ih,
+      Language.Formula.boundedFormula_realize_eq_realize]
 
 /-- The translation preserves quantifier rank. -/
 @[simp] theorem quantifierRank_toFormula (φ : Formula L k) :

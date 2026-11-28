@@ -97,9 +97,8 @@ theorem NbhdIso.partialIso {k r : ℕ} {a : Fin k → M} {b : Fin k → N} (H : 
 private theorem card_compl_fiber {X Q : Type*} {u : Set X} (κ : X → Q) (q : Q) :
     Nat.card {x : (uᶜ : Set X) // κ x = q} = ({x | κ x = q} \ u).ncard := by
   rw [← Nat.card_coe_set_eq]
-  exact Nat.card_congr ⟨fun x => ⟨x.val.val, x.property, x.val.property⟩,
-    fun x => ⟨⟨x.val, x.property.2⟩, x.property.1⟩,
-    fun _ => rfl, fun _ => rfl⟩
+  exact Nat.card_congr <| (Equiv.Set.sep uᶜ (fun x => κ x = q)).symm.trans
+    (Equiv.subtypeEquivRight fun _ => and_comm)
 
 /-- If a bijection `e : α ≃ β` and a bijection `h` between `s` and `t` both preserve labels
 `κa`, `κb`, then the complements contain equally many points of each label, so a
@@ -117,15 +116,11 @@ private theorem exists_equiv_compl {α β Q : Type*} [Finite α] {κa : α → Q
       rw [← Nat.card_coe_set_eq, ← Nat.card_coe_set_eq]
       exact Nat.card_congr (e.subtypeEquiv fun x => by simp [A, B, he])
     have hAsBt : (A ∩ s).ncard = (B ∩ t).ncard := by
-      rw [← (hh.injOn.mono Set.inter_subset_right).ncard_image]
-      congr 1
-      ext y
-      constructor
-      · rintro ⟨x, ⟨hxA, hxs⟩, rfl⟩
-        exact ⟨(hκ x hxs).trans hxA, hh.mapsTo hxs⟩
-      · rintro ⟨hyB, hyt⟩
-        obtain ⟨x, hxs, rfl⟩ := hh.surjOn hyt
-        exact ⟨x, ⟨(hκ x hxs).symm.trans hyB, hxs⟩, rfl⟩
+      rw [Set.inter_comm A s, Set.inter_comm B t]
+      simpa only [← Set.inter_assoc, Set.inter_self] using
+        (hh.inter_mapsTo (s₂ := s ∩ A) (t₂ := B)
+          (fun x hx => (hκ x hx.1).trans hx.2)
+          (fun x hx => ⟨hx.1, (hκ x hx.1).symm.trans hx.2⟩)).ncard_eq
     have h1 := Set.ncard_inter_add_ncard_sdiff_eq_ncard A s
     have h2 := Set.ncard_inter_add_ncard_sdiff_eq_ncard B t
     rw [card_compl_fiber, card_compl_fiber]

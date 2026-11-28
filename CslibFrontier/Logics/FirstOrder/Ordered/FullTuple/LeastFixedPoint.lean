@@ -64,8 +64,6 @@ theorem realize_onLFPSentence (hk : 0 < k) (φ : LFP.Formula (language L') [] Em
   convert LFP.Tuple.realize_onFormula I.onFormula lexEquiv
     (fun ψ v => I.realize_onFormula hk ψ (fun a i => v (a, i))) φ.val
     Operator.RelEnv.empty Operator.RelEnv.empty (fun {_} r => nomatch r)
-    (Empty.elim ∘ Prod.fst) using 1
-  exact iff_of_eq (congrArg (φ.val.Realize LFP.interpretation Operator.RelEnv.empty)
-    (Subsingleton.elim _ _))
+    (Empty.elim ∘ Prod.fst) using 2
 
 end Cslib.Logic.FO.Ordered.FullTupleInterpretation

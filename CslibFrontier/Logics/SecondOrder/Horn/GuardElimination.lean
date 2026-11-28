@@ -111,15 +111,13 @@ private def evalSub {L' : Language} {M : Type*} [L'.Structure M] {m k : ℕ}
 private theorem realize_openFormula {L' : Language} {M : Type*} [L'.Structure M] {m k : ℕ}
     (φ : L'.BoundedFormula (Fin m) k) (w : Fin (m + k) → M) :
     (openFormula φ).Realize w ↔ evalSub φ w := by
-  rw [openFormula, Formula.realize_relabel, BoundedFormula.realize_toFormula]
-  exact iff_of_eq (congrArg₂ _
-    (funext fun i => congrArg w (finSumFinEquiv_apply_left i))
-    (funext fun j => congrArg w (finSumFinEquiv_apply_right j)))
+  simp only [openFormula, Formula.realize_relabel, BoundedFormula.realize_toFormula, evalSub,
+    Function.comp_def, finSumFinEquiv_apply_left, finSumFinEquiv_apply_right]
 
 private theorem evalSub_zero {L' : Language} {M : Type*} [L'.Structure M] {m : ℕ}
     (φ : L'.Formula (Fin m)) (w : Fin m → M) :
     evalSub (k := 0) φ w ↔ φ.Realize w :=
-  iff_of_eq (congrArg (BoundedFormula.Realize φ w) (Subsingleton.elim _ _))
+  Formula.boundedFormula_realize_eq_realize φ w _
 
 private theorem evalSub_imp {L' : Language} {M : Type*} [L'.Structure M] {m k : ℕ}
     (φ₁ φ₂ : L'.BoundedFormula (Fin m) k) (w : Fin (m + k) → M) :

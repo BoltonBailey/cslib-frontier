@@ -198,15 +198,13 @@ theorem rel_vars {k : ℕ} (r : RelVar Γ k) (args : Fin k → α) :
 theorem rel₁ (r : RelVar Γ 1) (a : α) :
     Definable (L := L) policy M I ρ (fun i v => ![v a] ∈ ρ i r) := by
   refine (rel_vars r ![a]).congr fun _ v => ?_
-  rw [show v ∘ ![a] = ![v a] from funext fun j => Fin.cases rfl (fun k => k.elim0) j]
+  rw [show v ∘ ![a] = ![v a] from funext (Fin.forall_fin_one.2 rfl)]
 
 /-- Binary free-relation application in vector notation is an atomic synthesis rule. -/
 theorem rel₂ (r : RelVar Γ 2) (a b : α) :
     Definable (L := L) policy M I ρ (fun i v => ![v a, v b] ∈ ρ i r) := by
   refine (rel_vars r ![a, b]).congr fun _ v => ?_
-  have hcomp : v ∘ ![a, b] = ![v a, v b] :=
-    funext fun j => Fin.cases rfl (fun k => Fin.cases rfl (fun l => l.elim0) k) j
-  rw [hcomp]
+  rw [show v ∘ ![a, b] = ![v a, v b] from funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)]
 
 end Definable
 

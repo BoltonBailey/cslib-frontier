@@ -56,11 +56,11 @@ private theorem prefixed_equiv {A B : Type} (e : A ≃ B)
     (h : ∀ R x, F (e ⁻¹' R) x ↔ G R (e x)) (x : A) :
     (∀ S, (∀ y, F S y → y ∈ S) → x ∈ S) ↔
       ∀ R, (∀ y, G R y → y ∈ R) → e x ∈ R := by
-  refine ⟨fun hF R hR => hF (e ⁻¹' R) fun y hy => hR (e y) ((h R y).mp hy), fun hG S hS => ?_⟩
-  have hRS : e ⁻¹' (e.symm ⁻¹' S) = S := Set.ext fun _ => by simp
-  simpa only [Set.mem_preimage, Equiv.symm_apply_apply] using
-    hG (e.symm ⁻¹' S) fun y hy => hS (e.symm y) <|
-      hRS ▸ (h (e.symm ⁻¹' S) (e.symm y)).mpr (by simpa using hy)
+  rw [← e.setCongr.symm.forall_congr_right]
+  simp only [Equiv.setCongr_symm_apply, Equiv.image_eq_preimage_symm, Equiv.symm_symm,
+    Set.mem_preimage, h]
+  exact forall_congr' fun R => imp_congr
+    (e.forall_congr_right (q := fun y => G R y → y ∈ R)) Iff.rfl
 
 include hf in
 /-- Full-tuple pullback preserves truth for arbitrary scoped relation valuations, including
