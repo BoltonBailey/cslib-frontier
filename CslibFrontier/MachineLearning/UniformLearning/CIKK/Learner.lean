@@ -15,11 +15,18 @@ public import CslibFrontier.MachineLearning.UniformLearning.NisanWigderson
 import CslibFrontier.Foundations.Data.BitString.Basic
 
 /-!
-# The CIKK learner from a dense test
+# Query-count step toward the CIKK learner from a dense test
 
-The learner of Carmosino, Impagliazzo, Kabanets and Kolokolova
+This module formalizes a per-function black-box query-count step toward
 [Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 5.1, p. 10:19]
-[CarmosinoImpagliazzoKabanetsKolokolova2016], for `p = 2`, in a per-function black-box form.
+[CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`, not Theorem 5.1 itself: `cikkLearner` is
+noncomputable with no machine-level running-time certificate, `test` is an arbitrary Boolean
+function rather than a natural property, and hypothesis circuit size is not certified here.
+Machine-level runtime certification (`IsOraclePPTOn`) and odd `p` remain open on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798), and the abstract
+property-to-learner form of Theorem 5.1 remains open on
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635).
+
 Let `test` be a Boolean function on strings of `2 ^ ℓ` bits. Suppose it accepts at least a
 `2 ^ (ℓ + 1 - g)` fraction of all strings but no output of the Nisan–Wigderson generator of the
 amplified function `Amp(f) = glAmp f k`, with `k = cikkK e g` and the design
@@ -38,7 +45,15 @@ The learner chains three stages:
 
 The parameters are those of `CslibFrontier.MachineLearning.UniformLearning.CIKK.Parameters`.
 
-The following deviations from the source are labelled:
+Gaps relative to [CarmosinoImpagliazzoKabanetsKolokolova2016] (tracked on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798) and
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635)):
+* **Certified resources.** Only the number of queries is certified
+  (`Cslib.MachineLearning.UniformLearning.queriesAtMost_cikkLearner`); `cikkLearner` is
+  noncomputable and its running time is not certified.
+* **Black-box form.** The test is an arbitrary Boolean function, not a natural property, and
+  hypothesis size is bounded separately in
+  `CslibFrontier.MachineLearning.UniformLearning.CIKK.Complexity`.
 * **Single outer boost.** The source composes the two reconstructions, each of which boosts its own
   confidence [Carmosino, Impagliazzo, Kabanets and Kolokolova, proof of Theorem 3.2, p. 10:11].
   Here a single best-of selection over the composition replaces those boosts; the result is the
@@ -48,21 +63,17 @@ The following deviations from the source are labelled:
   `δ / (2 L)` instead of `1 / L`, with `L = 2 ^ ℓ` the output length.
 * **Parameters.** Error, confidence, the Nisan–Wigderson advantage and `k` are powers of two, with
   this library's constants. The deviations of `learns_ampLearner` carry over.
-* **Certified resources.** The number of queries is certified
-  (`Cslib.MachineLearning.UniformLearning.queriesAtMost_cikkLearner`), but the running time is
-  not.
-* **Black-box form.** The test is an arbitrary Boolean function, not a natural property.
 
 ## Main definitions
 
-* `Cslib.MachineLearning.UniformLearning.cikkLearner`: the learner.
+* `Cslib.MachineLearning.UniformLearning.cikkLearner`: the noncomputable query learner.
 * `Cslib.MachineLearning.UniformLearning.cikkSeed`: its seed distribution.
 
 ## Main results
 
 * `Cslib.MachineLearning.UniformLearning.cikkLearner_def`: the learner unfolded into its stages.
-* `Cslib.MachineLearning.UniformLearning.learns_cikkLearner`: learning from a dense test that
-  rejects the generator of every amplified target.
+* `Cslib.MachineLearning.UniformLearning.learns_cikkLearner`: per-function black-box query-model
+  step toward Theorem 5.1 from a dense test rejecting the generator of every amplified target.
 * `Cslib.MachineLearning.UniformLearning.queriesAtMost_cikkLearner`,
   `Cslib.MachineLearning.UniformLearning.queriesAtMost_cikkLearner_two_pow`: the number of queries,
   exactly and in closed form.
@@ -120,13 +131,17 @@ noncomputable def cikkSeed (n ℓ e g h : ℕ) :=
 private theorem one_div_two_pow_le_one (j : ℕ) : (1 : ℝ) / 2 ^ j ≤ 1 :=
   div_le_one_of_le₀ (one_le_pow₀ (by norm_num)) (by positivity)
 
-/-- **Learning from a dense test** [Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 5.1,
-p. 10:19], for `p = 2`, in a per-function black-box form. Let the test accept at least
-`2 ^ (2 ^ ℓ) 2 ^ (ℓ + 1 - g)` strings of `2 ^ ℓ` bits, and no output of the Nisan–Wigderson
-generator of `glAmp f (cikkK e g)` for the design `Design.binaryPolynomial (k n + k) ℓ`, for any
-`f ∈ C`. Then `cikkLearner n ℓ e g h test` learns `C` with error `2^{-e}` and confidence
-`1 - 2^{-h}`. A single outer best-of selection replaces the source's per-stage boosts; this and the
-other deviations are labelled in the module docstring. -/
+/-- A per-function black-box query-model step toward
+[Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 5.1, p. 10:19]
+[CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`, not Theorem 5.1 itself. Let the
+arbitrary Boolean function `test` accept at least `2 ^ (2 ^ ℓ) 2 ^ (ℓ + 1 - g)` strings of
+`2 ^ ℓ` bits, and no output of the Nisan–Wigderson generator of `glAmp f (cikkK e g)` for the
+design `Design.binaryPolynomial (k n + k) ℓ`, for any `f ∈ C`. Then the noncomputable
+`cikkLearner n ℓ e g h test` learns `C` with error `2^{-e}` and confidence `1 - 2^{-h}`. Running
+time and hypothesis size are not certified here, and `test` is not a natural property; the full
+Theorem 5.1 objective stays open on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798) and
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635). -/
 theorem learns_cikkLearner {n ℓ : ℕ} (e g h : ℕ) {test : BitString (2 ^ ℓ) → Bool}
     {C : ConceptClass (BitString n) Bool}
     (hdense : 2 ^ 2 ^ ℓ * 2 ^ (ℓ + 1) ≤ 2 ^ g * #{y | test y = true})

@@ -39,11 +39,13 @@ threshold `C(n, a) / 2`, the level above), described in
 De Morgan circuits of size `173 · 8 ^ n`), not the `NC²` of the sources; depth is not certified.
 Only `p = 2` is covered. The constants are this library's.
 
-The learning consequence for `p = 2`, Corollary 5.4 of
-[Carmosino et al.][CarmosinoImpagliazzoKabanetsKolokolova2016] with queries and hypothesis size
-counted, is `CslibFrontier.MachineLearning.UniformLearning.CIKK.AC0Mod`. Their Theorem 5.1 in its
-abstract form, from any natural property useful against a class, stays open under
-[#798](https://github.com/cslib-community/cslib-frontier/issues/798).
+The query-count and nonuniform hypothesis-size step toward Corollary 5.4 of
+[Carmosino et al.][CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2` is
+`CslibFrontier.MachineLearning.UniformLearning.CIKK.AC0Mod` (not Corollary 5.4 itself, as running
+time is not certified). Machine-level running-time certification and odd primes `p` stay open under
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798), and Theorem 5.1 in its
+abstract form stays open under
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635).
 
 ## Main definitions
 

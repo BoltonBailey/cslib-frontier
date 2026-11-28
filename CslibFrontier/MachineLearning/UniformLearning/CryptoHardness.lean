@@ -13,18 +13,17 @@ import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
-# Learners distinguish pseudorandom functions from random functions
+# Single-point distinguishing step from membership-query learners
 
-A membership-query learner for a class that contains every member of a keyed family `F` of Boolean
-functions is a distinguisher for `F`: run the learner on the unknown function and compare its
-hypothesis with the function at a fresh uniform point [Valiant1984], [GGM1986] (locators
-unverified). On a member of the family, the learner is accurate with error `ε` except with
-probability `δ`, so the comparison succeeds with probability at least `(1 - δ) (1 - ε)`. On a
-uniformly random function, the value at a point the learner did not query is a fair coin
-independent of everything the learner saw, so the comparison succeeds with probability at most
-`1 / 2 + q / 2 ^ (N + 1)` for a learner making at most `q` queries on a cube of `N` coordinates.
-This is the converse of learning from natural proofs: efficient learners for a class rule out
-pseudorandom functions in it.
+This module formalizes an information-theoretic single-point distinguishing step after
+[Valiant1984] and [GGM1986] (locators unverified), not the cited computational unlearnability
+theorem. A membership-query learner for a class that contains every member of a keyed family `F` of
+Boolean functions is compared with the oracle at a single fresh point: on a member of the family,
+the learner is accurate with error `ε` except with probability `δ`, so the comparison succeeds with
+probability at least `(1 - δ) (1 - ε)`. On a uniformly random function, the value at a point the
+learner did not query is a fair coin independent of everything the learner saw, so the comparison
+succeeds with probability at most `1 / 2 + q / 2 ^ (N + 1)` for a learner making at most `q`
+queries on a cube of `N` coordinates.
 
 The statements fix the learner's seed `ω` and the comparison point `z`, which turns the test into a
 deterministic function of the oracle (`UniformLearning.QueryLearner.agrees A ω z`). The theorem
@@ -32,9 +31,12 @@ deterministic function of the oracle (`UniformLearning.QueryLearner.agrees A ω 
 fraction of keys on which the test accepts exceeds the fraction of all functions on which it accepts
 by at least `(1 - δ) (1 - ε) - 1 / 2 - q / 2 ^ (N + 1)`. Fixing them is the averaging step that
 makes the test a small circuit when the learner is one
-(`CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.Circuit`); the instance for the GGM
-functions is `CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.GGM`. The statements
-apply to adaptive learners. The randomized test that draws `ω` and `z` is not formalized.
+(`CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.Circuit`); the nonuniform GGM step
+is `CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.GGM`. The statements apply to
+adaptive learners. Because only one point `z` is tested, the advantage lower bound is positive only
+when `(1 - δ) (1 - ε) > 1 / 2 + q / 2 ^ (N + 1)` (vacuous for weak learners); a uniform randomized
+multi-point distinguisher and the polynomial-time Valiant/GGM theorem remain open on
+[#4927](https://github.com/cslib-community/cslib-frontier/issues/4927).
 
 ## Main definitions
 
@@ -43,16 +45,16 @@ apply to adaptive learners. The randomized test that draws `ω` and `z` is not f
 
 ## Main results
 
-* `Cslib.MachineLearning.UniformLearning.QueryLearner.expect_dens_agrees_le`: **an unqueried point
-  is a fair coin**. Against a uniformly random function and a uniform point, the learner with any
-  seed agrees with the function with probability at most `1 / 2 + q / 2 ^ (N + 1)`.
+* `Cslib.MachineLearning.UniformLearning.QueryLearner.expect_dens_agrees_le`: against a uniformly
+  random function and a uniform point, the learner with any seed agrees with the function with
+  probability at most `1 / 2 + q / 2 ^ (N + 1)`.
 * `Cslib.MachineLearning.UniformLearning.le_expect_dens_eq`: hypotheses with error at most `ε`
   except on a `δ` fraction of the indices agree with their targets with probability at least
   `(1 - δ) (1 - ε)`.
 * `Cslib.MachineLearning.UniformLearning.QueryLearner.exists_le_expect_dens_agrees`: some seed
   makes the test accept the members of the family with probability at least `(1 - δ) (1 - ε)`.
 * `Cslib.MachineLearning.UniformLearning.QueryLearner.exists_dens_agrees_sub_dens_agrees`:
-  **learners distinguish pseudorandom functions**, with advantage at least
+  single-point averaging step giving a fixed-seed, fixed-point distinguisher with advantage at least
   `(1 - δ) (1 - ε) - 1 / 2 - q / 2 ^ (N + 1)`.
 
 ## References
@@ -197,12 +199,14 @@ theorem exists_le_expect_dens_agrees {A : QueryLearner ι Ω} {μ : PMF Ω}
   rw [expect_comm]
   simp only [agrees_eq_true_iff]
 
-/-- **Learners distinguish pseudorandom functions from random functions** [Valiant1984].
-Let `A` make at most `q` queries and learn, with error `ε ≤ 1` and confidence `1 - δ`, a class
-containing every member of the keyed family `F` of Boolean functions on `N` coordinates. Then for
-some seed `ω` and point `z`, the test `A.agrees ω z` accepts the member of a uniformly random key
-more often than a uniformly random function by at least
-`(1 - δ) (1 - ε) - 1 / 2 - q / 2 ^ (N + 1)`. -/
+/-- A single-point averaging step after [Valiant1984] (locator unverified), not the cited
+computational unlearnability theorem. Let `A` make at most `q` queries and learn, with error
+`ε ≤ 1` and confidence `1 - δ`, a class containing every member of the keyed family `F` of Boolean
+functions on `N` coordinates. Then for some seed `ω` and point `z`, the single-point test
+`A.agrees ω z` accepts the member of a uniformly random key more often than a uniformly random
+function by at least `(1 - δ) (1 - ε) - 1 / 2 - q / 2 ^ (N + 1)`. The bound is positive only when
+`(1 - δ) (1 - ε) > 1 / 2 + q / 2 ^ (N + 1)`; a uniform multi-point distinguisher stays open on
+[#4927](https://github.com/cslib-community/cslib-frontier/issues/4927). -/
 theorem exists_dens_agrees_sub_dens_agrees {A : QueryLearner ι Ω} {μ : PMF Ω}
     {C : PACLearning.ConceptClass (ι → Bool) Bool} {ε δ : ℝ} {q : ℕ} (hA : A.Learns μ C ε δ)
     (hq : A.QueriesAtMost q) {F : Key → (ι → Bool) → Bool} (hF : ∀ key, F key ∈ C) (hε : ε ≤ 1)

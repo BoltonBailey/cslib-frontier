@@ -11,12 +11,19 @@ public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Learner
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Complexity
 
 /-!
-# The size of the CIKK learner's hypotheses
+# Nonuniform hypothesis-size step for the CIKK learner
 
-The hypotheses of the CIKK learner (`Cslib.MachineLearning.UniformLearning.cikkLearner`) are
-small circuits relative to the test. Every output of the learner is the output of one of its runs.
-That run's hypothesis is the direct-product decoder over the Goldreich–Levin candidate over the
-Nisan–Wigderson hypothesis, so its size bound composes three bounds:
+This module formalizes nonuniform De Morgan circuit-size bounds for the leaf functions of
+`cikkLearner` (`Cslib.MachineLearning.UniformLearning.cikkLearner`), as a step toward
+[Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 5.1, p. 10:19]
+[CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`, not Theorem 5.1 itself: no oracle circuit
+is constructed, depth is not certified, and the learner's running time is not certified. Those
+gaps remain open on [#798](https://github.com/cslib-community/cslib-frontier/issues/798) and
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635).
+
+Every output of the learner is the output of one of its runs. That run's hypothesis is the
+direct-product decoder over the Goldreich–Levin candidate over the Nisan–Wigderson hypothesis, so
+its size bound composes three bounds:
 
 1. the Nisan–Wigderson hypothesis
    (`Cslib.MachineLearning.UniformLearning.complexity_eval_nwLearner_le`) of the negated test,
@@ -29,20 +36,19 @@ Nisan–Wigderson hypothesis, so its size bound composes three bounds:
 The bound `Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_le` is affine in the
 circuit complexity of the test, with `T (F + 1) (2 ^ K - 1)` copies of it for `T = cikkTrials e g`
 trials, `F = cikkFixed e g` fixed positions and `K = cikkMasks e g` masks. If the gates of the
-test cost one each, it is the size that the corresponding oracle circuit would have, as in
+test cost one each, it matches the size of the corresponding oracle circuit after
 [Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 5.1, p. 10:19]
-[CarmosinoImpagliazzoKabanetsKolokolova2016]; that oracle circuit is not built. The closed form
-`Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_le_two_pow` uses this library's
-constants and is not tight. The bounds concern size only: depth and running time are not
-certified.
+[CarmosinoImpagliazzoKabanetsKolokolova2016], though that oracle circuit is not built. The closed
+form `Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_le_two_pow` uses this
+library's constants and is not tight.
 
 ## Main results
 
-* `Cslib.MachineLearning.UniformLearning.complexity_eval_ampLearner_le`: the hypothesis of the
-  reconstruction of the amplification, from a bound on the hypothesis it decodes.
+* `Cslib.MachineLearning.UniformLearning.complexity_eval_ampLearner_le`: nonuniform De Morgan size
+  step for the hypothesis of the amplification reconstruction.
 * `Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_le`,
-  `Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_le_two_pow`: the hypothesis of
-  the CIKK learner, in full and in closed form.
+  `Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_le_two_pow`: nonuniform
+  De Morgan size steps for the hypotheses of `cikkLearner`, in full and in closed form.
 
 ## References
 
@@ -77,17 +83,19 @@ theorem complexity_eval_ampLearner_le {k n : ℕ} {Ω : Type*}
   rw [hP]
   ring
 
-/-- **Size of the CIKK learner's hypotheses.** On any target and seed, the hypothesis of
-`cikkLearner n ℓ e g h test` has circuit complexity at most
+/-- A nonuniform De Morgan circuit-size step toward the hypothesis bound of
+[Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 5.1, p. 10:19]
+[CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`, not Theorem 5.1 itself. On any target
+and seed, the hypothesis of `cikkLearner n ℓ e g h test` has circuit complexity at most
 `T (F + 1) ((2 ^ K - 1) (c + N + 3) + 8 + 2 (2 ^ K - 1) (2 ^ K + 1)) + 3 T + 1`, where `c` is the
 circuit complexity of the test, `N = 2 ^ ℓ (2 ^ (ℓ - 1) (2 (ℓ - 1) + 3) + 1)` is the cost of the
 Nisan–Wigderson reconstruction around it, `T = cikkTrials e g`, `F = cikkFixed e g` and
 `K = cikkMasks e g`.
 
-The bound is affine in `c`, with `T (F + 1) (2 ^ K - 1)` copies of the test. If the gates of the
-test cost one each, it is the size of the corresponding oracle circuit of
-[Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 5.1, p. 10:19]; that oracle circuit is
-not built. -/
+The bound is affine in `c`, with `T (F + 1) (2 ^ K - 1)` copies of the test. No oracle circuit is
+constructed, and depth and running time are not certified; those stay open on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798) and
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635). -/
 theorem complexity_eval_cikkLearner_le (n ℓ e g h : ℕ) (test : BitString (2 ^ ℓ) → Bool)
     (f : BooleanFunction n) (ω) :
     complexity interpretation (single ((cikkLearner n ℓ e g h test ω).eval f)) ≤

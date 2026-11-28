@@ -39,19 +39,22 @@ spare, while `ℓ` grows with `g` through `k` and `S`. It replaces the source's 
 [CarmosinoImpagliazzoKabanetsKolokolova2016]. Since `ℓ` is polylogarithmic in `S` and `k` is linear
 in `g`, `g` is polylogarithmic in `n`, `s` and `2 ^ e` for fixed `d`: with `D = d + 7` and
 `B = ⌊log₂ (M² (s + 6 (n + 1)² + 3))⌋ + 1`, `M = 2^{e+10} (3e + 42)`,
-`g ≤ 2^{2D(5D+25)} B^{2D}` (`cikkAC0Gap_le`). That bound makes the learner's number of queries
-quasi-polynomial (`CslibFrontier.MachineLearning.UniformLearning.CIKK.AC0Mod`); the source's
-[Carmosino et al., Corollary 5.4, p. 10:20][CarmosinoImpagliazzoKabanetsKolokolova2016] bounds the
-running time, which this library does not certify.
+`g ≤ 2^{2D(5D+25)} B^{2D}` (`cikkAC0Gap_le`). That bound makes the query count of the step in
+`CslibFrontier.MachineLearning.UniformLearning.CIKK.AC0Mod` quasi-polynomial; the running-time
+bound of [Carmosino et al., Corollary 5.4, p. 10:20][CarmosinoImpagliazzoKabanetsKolokolova2016]
+is not certified and stays open on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798).
 
 Labels. The rank property is this library's variant (one square matrix, threshold `C(n, a) / 2`,
 level `sliceLevel`; see `Cslib.Circuits.Boolean.Razborov.RankProperty`), and only `p = 2` is
 covered, where Corollary 5.4 states every prime. The depth overhead `7` is that of the library's
 generator circuits (`Cslib.Crypto.PRG.NisanWigderson.exists_circuit_generator_glAmp`). `g` and `k`
-are powers of two, and all constants are this library's, far from optimal. The learner and its
-correctness for depth-`d`, size-`s` AC⁰[2] targets are in
-`CslibFrontier.MachineLearning.UniformLearning.CIKK.AC0Mod`; this file proves only the parameter
-inequalities.
+are powers of two, and all constants are this library's, far from optimal. The query-count and
+nonuniform hypothesis-size step toward Corollary 5.4 for depth-`d`, size-`s` AC⁰[2] targets is in
+`CslibFrontier.MachineLearning.UniformLearning.CIKK.AC0Mod` (running time and odd `p` stay open on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798), abstract Theorem 5.1 on
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635)); this file proves only the
+parameter inequalities.
 
 ## Main definitions
 
