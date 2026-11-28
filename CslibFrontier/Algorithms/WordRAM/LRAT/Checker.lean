@@ -13,18 +13,20 @@ public import CslibFrontier.Algorithms.WordRAM.LRAT.Steps
 import Mathlib.Data.List.MinMax
 
 /-!
-# An LRAT checker on the word RAM: correctness and running time
+# An LRUP (RUP-only LRAT) checker on the word RAM: correctness and running time
 
-This file proves the main theorem about the word-RAM LRAT checker
+This file proves the main theorem about the word-RAM **LRUP (RUP-only LRAT)** checker
 (`Cslib.Algorithms.WordRAM.LRAT.program`): on the input `encode φ cert` it halts with output `1`
-exactly when `Cslib.Logic.PL.CNF.checkLRAT φ cert = true`, and otherwise with `0`, within
+exactly when `Cslib.Logic.PL.CNF.checkLRUP φ cert = true`, and otherwise with `0`, within
 `60 L + 20 W + 21` instructions, where `L` is the length of the input and `W` is the total length
 of the clauses that the hints of the certificate name (`Cslib.Algorithms.WordRAM.LRAT.certWork`).
-Since each hint names a clause of the database, `W` is at most the number of hints times the length
-of the longest clause of the database, so the run also takes at most `80 (F + C · max 1 w) + 81`
-instructions, where `F` and `C` are the numbers of words encoding the formula and the
-certificate, and `w` is that width. The certificate is measured in encoded words: a RAT step,
-which the checker rejects, is encoded by its tag alone, however large its contents.
+It checks the RUP-only fragment of LRAT and rejects RAT steps (full LRAT with RAT steps
+`CNF.checkLRATRat` is not checked here). Since each hint names a clause of the database, `W` is at
+most the number of hints times the length of the longest clause of the database, so the run also
+takes at most `80 (F + C · max 1 w) + 81` instructions, where `F` and `C` are the numbers of words
+encoding the formula and the certificate, and `w` is that width. The certificate is measured in
+encoded words: a RAT step, which the checker rejects, is encoded by its tag alone, however large
+its contents.
 
 ## Main definitions
 
@@ -34,12 +36,13 @@ which the checker rejects, is encoded by its tag alone, however large its conten
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.LRAT.program_spec`: correctness and the instruction bound.
+* `Cslib.Algorithms.WordRAM.LRAT.program_spec`: correctness against `CNF.checkLRUP` and the
+  instruction bound.
 * `Cslib.Algorithms.WordRAM.LRAT.program_spec_dbWidth`: correctness and the coarser bound
   `80 (F + C · max 1 w) + 81`.
 * `Cslib.Algorithms.WordRAM.LRAT.certWork_le`,
-  `Cslib.Algorithms.WordRAM.LRAT.lratHintCount_le_length_stepWords`: the hinted clauses have total
-  length at most `lratHintCount · dbWidth`, and there are at most as many hints as words encoding
+  `Cslib.Algorithms.WordRAM.LRAT.lrupHintCount_le_length_stepWords`: the hinted clauses have total
+  length at most `lrupHintCount · dbWidth`, and there are at most as many hints as words encoding
   the certificate.
 -/
 
@@ -67,7 +70,7 @@ theorem fst_lt_of_mem_numbered {ψ : CNF ℕ} {j : ℕ} {e : ℕ × Clause ℕ} 
   simp only [numbered, List.length_map, List.length_zipIdx] at hi
   simpa [numbered] using Nat.add_lt_add_left hi j
 
-/-- The database `checkLRAT` starts from. -/
+/-- The database `checkLRUP` starts from. -/
 theorem zipIdx_map_eq_numbered (φ : CNF ℕ) :
     φ.zipIdx.map (fun e => (e.2 + 1, e.1)) = numbered φ 1 := by
   refine List.ext_getElem (by simp [numbered]) fun i _ _ => ?_
@@ -179,14 +182,14 @@ section Specs
 
 variable {w : ℕ}
 
-/-- **The LRAT checker** leaves `checkLRAT φ cert` in `out`, within
+/-- **The LRUP (RUP-only LRAT) checker** leaves `checkLRUP φ cert` in `out`, within
 `60 L + 20 W + 20` instructions on an input of length `L` whose hinted clauses have total length
 `W`. -/
 theorem checker_spec (φ : CNF ℕ) (cert : Array LRAT.IntAction)
     (hw : Fits w (wordBound φ cert)) :
     ∃ y, ExecWithin w checker (Data.init (encode φ cert)) y
         (60 * (encode φ cert).length + 20 * certWork φ cert + 20) ∧
-      y.regs out = (CNF.checkLRAT φ cert).toNat := by
+      y.regs out = (CNF.checkLRUP φ cert).toNat := by
   set input := encode φ cert with hinput
   set L := input.length
   set T := L + 1
@@ -229,7 +232,7 @@ theorem checker_spec (φ : CNF ℕ) (cert : Array LRAT.IntAction)
         hw', by rw [hyp]; omega⟩
     wram_call (stepLoop_spec (w := w) cert.toList (numbered φ 1) y M T 1) [hinv, hyp, hSW]
       with z hzo
-    · refine ⟨?_, by rw [hzo, CNF.checkLRAT, CNF.lratDB, zipIdx_map_eq_numbered]⟩
+    · refine ⟨?_, by rw [hzo, CNF.checkLRUP, CNF.lratDB, zipIdx_map_eq_numbered]⟩
       have := length_le_length_flatMap_encodeClause φ
       simp only [certWork, zipIdx_map_eq_numbered]; omega
     · rw [hyp]; exact hC.frame fun a _ _ => hym a (by omega)
@@ -241,21 +244,22 @@ theorem checker_spec (φ : CNF ℕ) (cert : Array LRAT.IntAction)
 
 end Specs
 
-/-- **The LRAT checker on the word RAM.** At any word size `w` that fits `wordBound φ cert`, the
-program run on the input `encode φ cert` of length `L` halts with output `1` when
-`checkLRAT φ cert = true` and `0` otherwise, after at most `60 L + 20 W + 21` instructions, where
-`W = certWork φ cert` is the total length of the clauses that the hints of `cert` name. -/
+/-- **The LRUP (RUP-only LRAT) checker on the word RAM.** At any word size `w` that fits
+`wordBound φ cert`, the program run on the input `encode φ cert` of length `L` halts with output
+`1` when `checkLRUP φ cert = true` and `0` otherwise, after at most `60 L + 20 W + 21`
+instructions, where `W = certWork φ cert` is the total length of the clauses that the hints of
+`cert` name. RAT steps are rejected. -/
 theorem program_spec (φ : CNF ℕ) (cert : Array LRAT.IntAction) {w : ℕ}
     (hw : Fits w (wordBound φ cert)) :
     ∃ n ≤ 60 * (encode φ cert).length + 20 * certWork φ cert + 21,
-      Executes w program (State.init (encode φ cert)) (CNF.checkLRAT φ cert).toNat n := by
+      Executes w program (State.init (encode φ cert)) (CNF.checkLRUP φ cert).toNat n := by
   obtain ⟨y, ⟨n, hn, he⟩, hy⟩ := checker_spec φ cert hw
   exact ⟨n + 1, by omega, hy ▸ he.executes out⟩
 
 /-! ### The bound in terms of the certificate size and the clause width -/
 
 /-- The length of the longest clause of `φ` or of a RUP step of `cert`: every clause of every
-database that `checkLRAT φ cert` reads has at most this length. -/
+database that `checkLRUP φ cert` reads has at most this length. -/
 def dbWidth (φ : CNF ℕ) (cert : Array LRAT.IntAction) : ℕ :=
   ((φ ++ cert.toList.filterMap fun
     | .addRup _ c _ => some (Clause.ofDIMACS c.toList)
@@ -273,9 +277,9 @@ private theorem hintsWork_le {db : List (ℕ × Clause ℕ)} {W : ℕ} (hdb : �
       | some e => simpa using hdb e (List.mem_of_find?_eq_some he))
 
 /-- **The hinted clauses are bounded by the hints and the width**: they have total length at most
-the number of hints (`Cslib.Logic.PL.CNF.lratHintCount`) times `dbWidth φ cert`. -/
+the number of RUP/empty hints (`Cslib.Logic.PL.CNF.lrupHintCount`) times `dbWidth φ cert`. -/
 theorem certWork_le (φ : CNF ℕ) (cert : Array LRAT.IntAction) :
-    certWork φ cert ≤ CNF.lratHintCount cert.toList * dbWidth φ cert := by
+    certWork φ cert ≤ CNF.lrupHintCount cert.toList * dbWidth φ cert := by
   let W := dbWidth φ cert
   have hφ : ∀ c ∈ φ, c.length ≤ W := fun c hc =>
     List.le_max_of_le' 0 (List.mem_map_of_mem (List.mem_append_left _ hc)) le_rfl
@@ -287,55 +291,56 @@ theorem certWork_le (φ : CNF ℕ) (cert : Array LRAT.IntAction) :
   suffices ∀ (db : List (ℕ × Clause ℕ)) (l' : List LRAT.IntAction), (∀ e ∈ db, e.2.length ≤ W) →
       (∀ i c hints, (.addRup i c hints : LRAT.IntAction) ∈ l' →
         (Clause.ofDIMACS c.toList).length ≤ W) →
-      stepsWork db l' ≤ CNF.lratHintCount l' * W from
+      stepsWork db l' ≤ CNF.lrupHintCount l' * W from
     this _ l (fun e he => hφ _ (snd_mem_of_mem_numbered (zipIdx_map_eq_numbered φ ▸ he))) hadd
   intro db l' hdb hl'
   induction l' generalizing db with
-  | nil => simp [stepsWork, CNF.lratHintCount]
+  | nil => simp [stepsWork, CNF.lrupHintCount]
   | cons a rest ih =>
     have ih' := fun db hdb => ih db hdb fun i c hints h => hl' i c hints (List.mem_cons_of_mem _ h)
     cases a with
     | addEmpty _ hints =>
-      simpa only [stepsWork, CNF.lratHintCount, Array.length_toList] using
+      simpa only [stepsWork, CNF.lrupHintCount, Array.length_toList] using
         (hintsWork_le hdb hints.toList).trans (Nat.mul_le_mul_right W (Nat.le_add_right _ _))
     | addRup i c hints =>
-      simpa only [stepsWork, CNF.lratHintCount, Array.length_toList, Nat.add_mul] using
+      simpa only [stepsWork, CNF.lrupHintCount, Array.length_toList, Nat.add_mul] using
         Nat.add_le_add (hintsWork_le hdb hints.toList)
           (ih' _ (List.forall_mem_cons.mpr ⟨hl' i c hints List.mem_cons_self, hdb⟩))
     | addRat => simp [stepsWork]
     | del ids =>
-      simpa [stepsWork, CNF.lratHintCount] using
+      simpa [stepsWork, CNF.lrupHintCount] using
         ih' (db.filter fun e => !ids.toList.contains e.1) fun e he =>
           hdb e (List.mem_filter.mp he).1
 
 /-- **The hints are part of the certificate**: there are at most as many as the words encoding
 `cert`. -/
-theorem lratHintCount_le_length_stepWords (cert : List LRAT.IntAction) :
-    CNF.lratHintCount cert ≤ (stepWords cert).length := by
+theorem lrupHintCount_le_length_stepWords (cert : List LRAT.IntAction) :
+    CNF.lrupHintCount cert ≤ (stepWords cert).length := by
   induction cert with
-  | nil => simp [CNF.lratHintCount]
+  | nil => simp [CNF.lrupHintCount]
   | cons a rest ih =>
     simp only [stepWords, List.flatMap_cons, List.length_append] at ih ⊢
     cases a <;>
-      simp only [CNF.lratHintCount, encodeAction, encodeNums, List.length_cons, List.length_append,
+      simp only [CNF.lrupHintCount, encodeAction, encodeNums, List.length_cons, List.length_append,
         Array.length_toList] <;> omega
 
-/-- **The LRAT checker on the word RAM, in terms of the formula, the certificate and the clause
-width.** At any word size `w` that fits `wordBound φ cert`, the program run on the input
-`encode φ cert` halts with output `1` when `checkLRAT φ cert = true` and `0` otherwise, after at
-most `80 (F + C · max 1 W) + 81` instructions, where `F` and `C` are the numbers of words encoding
-`φ` and `cert`, and `W = dbWidth φ cert` bounds the length of every clause in the database. The
-`max 1` keeps the certificate term when `W = 0`: every step is read even when no clause is. -/
+/-- **The LRUP (RUP-only LRAT) checker on the word RAM, in terms of the formula, the certificate
+and the clause width.** At any word size `w` that fits `wordBound φ cert`, the program run on the
+input `encode φ cert` halts with output `1` when `checkLRUP φ cert = true` and `0` otherwise,
+after at most `80 (F + C · max 1 W) + 81` instructions, where `F` and `C` are the numbers of words
+encoding `φ` and `cert`, and `W = dbWidth φ cert` bounds the length of every clause in the
+database. The `max 1` keeps the certificate term when `W = 0`: every step is read even when no
+clause is. RAT steps are rejected. -/
 theorem program_spec_dbWidth (φ : CNF ℕ) (cert : Array LRAT.IntAction) {w : ℕ}
     (hw : Fits w (wordBound φ cert)) :
     ∃ n ≤ 80 * ((φ.flatMap encodeClause).length +
         (stepWords cert.toList).length * max 1 (dbWidth φ cert)) + 81,
-      Executes w program (State.init (encode φ cert)) (CNF.checkLRAT φ cert).toNat n := by
+      Executes w program (State.init (encode φ cert)) (CNF.checkLRUP φ cert).toNat n := by
   obtain ⟨n, hn, he⟩ := program_spec φ cert hw
   refine ⟨n, ?_, he⟩
   rw [encode, ← stepWords, List.length_cons, List.length_append] at hn
   have hW := (certWork_le φ cert).trans <| Nat.mul_le_mul
-    (lratHintCount_le_length_stepWords cert.toList) (le_max_right 1 (dbWidth φ cert))
+    (lrupHintCount_le_length_stepWords cert.toList) (le_max_right 1 (dbWidth φ cert))
   have hC := Nat.le_mul_of_pos_right (stepWords cert.toList).length
     (lt_of_lt_of_le Nat.one_pos (le_max_left 1 (dbWidth φ cert)))
   generalize (stepWords cert.toList).length * max 1 (dbWidth φ cert) = k at hW hC ⊢

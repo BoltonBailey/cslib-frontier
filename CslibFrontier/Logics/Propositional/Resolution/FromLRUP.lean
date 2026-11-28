@@ -10,9 +10,15 @@ module
 public import CslibFrontier.Logics.Propositional.CNF.LRAT
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 
-/-! # Resolution refutations from LRAT certificates
+/-! # Resolution refutations from LRUP (RUP-only LRAT) certificates
 
-A RUP step of an LRAT certificate adds a clause `C` with hints `h₁, …, hₖ`: from the negation of
+This file translates **RUP-only LRAT (LRUP) certificates without RAT steps**, accepted by
+`Cslib.Logic.PL.CNF.checkLRUP`, into resolution refutations. It does **not** cover full LRAT
+certificates with RAT steps (`Cslib.Logic.PL.CNF.checkLRATRat`): RAT additions simulate Extended
+Resolution and refute `PHP^{n+1}_n` in polynomial size (Cook, 1976), exponentially separating full
+LRAT from Resolution, so no polynomial-size translation into Resolution exists for full LRAT.
+
+A RUP step of an LRUP certificate adds a clause `C` with hints `h₁, …, hₖ`: from the negation of
 `C`, each hinted clause but the last has every literal but one false, so the remaining literal
 `lᵢ` is propagated, and the last hinted clause has every literal false. Read backwards, this is a
 chain of resolutions, a *trivial resolution* derivation in the sense of Beame, Kautz and Sabharwal
@@ -23,7 +29,7 @@ literal of the current clause stays false under the negation of `C` and the lite
 before `lᵢ`, so the clause reached at the end has its literals among those of `C`. Resolution has
 no weakening rule, so it derives this clause, not `C` itself.
 
-The translation (`Cslib.Logic.PL.CNF.lratToProof`) therefore pairs every clause of the checker's
+The translation (`Cslib.Logic.PL.CNF.lrupToProof`) therefore pairs every clause of the checker's
 database with a line of the proof whose literals are among its own, and builds the chain for each
 RUP step from these lines. A line with fewer literals than its clause can only end a later chain
 earlier: its literals that are not false are among those of the clause, so they are the
@@ -32,26 +38,27 @@ with `a ∨ ¬b` gives `a ∨ a`) where the checker's clause has it once; the ch
 read clauses only through membership, so repeated literals, and complementary literals in `C` (a
 tautology), need no special treatment. Deletions remove clauses from the database and add
 nothing. An empty-clause step is a chain from no assumptions, so it ends with the empty clause.
+RAT steps cause `lrupToProof` to return `none`, matching `checkLRUP`.
 
 The chain resolves on a variable only when its literal is propagated for the first time, so the
 variables it resolves on are distinct and, being variables of proof lines, are variables of the
-formula. Starting from the clauses of the formula, a certificate that
-`Cslib.Logic.PL.CNF.checkLRAT` accepts therefore becomes a resolution refutation whose lines are
+formula. Starting from the clauses of the formula, a RUP-only certificate that
+`Cslib.Logic.PL.CNF.checkLRUP` accepts therefore becomes a resolution refutation whose lines are
 the clauses of the formula, at most one line for each hint, and at most `N` lines for each step,
-where `N` is the number of variables of the formula (`Cslib.Logic.PL.CNF.isProof_lratToProof`).
-The size lower bounds for resolution then bound the size of every accepted certificate
-(`Cslib.Logic.PL.CNF.refutableInSize_of_checkLRAT`).
+where `N` is the number of variables of the formula (`Cslib.Logic.PL.CNF.isProof_lrupToProof`).
+The size lower bounds for resolution then bound the size of every accepted LRUP certificate
+(`Cslib.Logic.PL.CNF.refutableInSize_of_checkLRUP`).
 
 ## Main definitions
 
-* `Cslib.Logic.PL.CNF.lratToProof`: the resolution proof of a certificate.
+* `Cslib.Logic.PL.CNF.lrupToProof`: the resolution proof of a RUP-only (LRUP) certificate.
 
 ## Main results
 
-* `Cslib.Logic.PL.CNF.isProof_lratToProof`: the proof of an accepted certificate is a resolution
-  refutation, with at most `|φ| + min (hints) (steps · N)` lines.
-* `Cslib.Logic.PL.CNF.refutableInSize_of_checkLRAT`: a formula with an accepted certificate has a
-  resolution refutation of that size.
+* `Cslib.Logic.PL.CNF.isProof_lrupToProof`: the proof of an accepted LRUP certificate is a
+  resolution refutation, with at most `|φ| + min (hints) (steps · N)` lines.
+* `Cslib.Logic.PL.CNF.refutableInSize_of_checkLRUP`: a formula with an accepted LRUP certificate
+  has a resolution refutation of that size.
 
 ## References
 
@@ -66,9 +73,9 @@ namespace Cslib.Logic.PL.CNF
 open Std.Tactic.BVDecide (LRAT.IntAction)
 open Std.Sat (Literal.negate)
 
-/-- A clause of the checker's database, with its number, paired with a line of the proof under
+/-- A clause of the LRUP checker's database, with its number, paired with a line of the proof under
 construction whose literals are among its own. -/
-structure LRATEntry where
+structure LRUPEntry where
   /-- The number of the clause. -/
   id : ℕ
   /-- The clause, as the checker reads it. -/
@@ -89,7 +96,7 @@ rest of the chain derives a line from `l :: t`, where `l` is the literal the cur
 propagates, that line is resolved with the line of the hinted clause on the
 variable of `l` when it contains the negation of `l` and `l` is new; otherwise either it or the
 hinted clause's line is already false under `t`. -/
-def rupChain (db : List LRATEntry) : List (Literal ℕ) → List ℕ → Option (List (Clause ℕ) × Clause ℕ)
+def rupChain (db : List LRUPEntry) : List (Literal ℕ) → List ℕ → Option (List (Clause ℕ) × Clause ℕ)
   | _, [] => none
   | t, h :: hs =>
     match db.find? (·.id == h) with
@@ -108,31 +115,31 @@ def rupChain (db : List LRATEntry) : List (Literal ℕ) → List ℕ → Option 
       | .other => none
 
 /-- The translation on a database: the lines `ls` so far grow by the chain of each RUP step, and
-the result is reached at the first empty-clause step. -/
-def lratToProofAux : List LRATEntry → List (Clause ℕ) → List LRAT.IntAction →
+the result is reached at the first empty-clause step. RAT steps return `none`. -/
+def lrupToProofAux : List LRUPEntry → List (Clause ℕ) → List LRAT.IntAction →
     Option (List (Clause ℕ))
   | _, _, [] => none
   | db, ls, .addEmpty _ hints :: _ => (rupChain db [] hints.toList).map fun r => r.1 ++ ls
   | db, ls, .addRup id c hints :: rest =>
     match rupChain db ((Clause.ofDIMACS c.toList).map Literal.negate) hints.toList with
     | none => none
-    | some (ls₁, d) => lratToProofAux (⟨id, Clause.ofDIMACS c.toList, d⟩ :: db) (ls₁ ++ ls) rest
+    | some (ls₁, d) => lrupToProofAux (⟨id, Clause.ofDIMACS c.toList, d⟩ :: db) (ls₁ ++ ls) rest
   | _, _, .addRat .. :: _ => none
   | db, ls, .del ids :: rest =>
-    lratToProofAux (db.filter fun e => !ids.toList.contains e.id) ls rest
+    lrupToProofAux (db.filter fun e => !ids.toList.contains e.id) ls rest
 
-/-- **The resolution proof of an LRAT certificate**: the clauses of `φ`, each standing for itself
-under its number `i + 1`, followed by the chains of the RUP steps up to the first empty-clause
-step. -/
-def lratToProof (φ : CNF ℕ) (cert : Array LRAT.IntAction) : Option (List (Clause ℕ)) :=
-  lratToProofAux (φ.zipIdx.map fun e => ⟨e.2 + 1, e.1, e.1⟩) φ cert.toList
+/-- **The resolution proof of an LRUP (RUP-only LRAT) certificate**: the clauses of `φ`, each
+standing for itself under its number `i + 1`, followed by the chains of the RUP steps up to the
+first empty-clause step. Returns `none` on RAT steps (not covered by `CNF.checkLRUP`). -/
+def lrupToProof (φ : CNF ℕ) (cert : Array LRAT.IntAction) : Option (List (Clause ℕ)) :=
+  lrupToProofAux (φ.zipIdx.map fun e => ⟨e.2 + 1, e.1, e.1⟩) φ cert.toList
 
 /-! ### Correctness -/
 
 variable {φ : CNF ℕ}
 
 /-- The database the checker sees. -/
-private def LRATEntry.toPair (e : LRATEntry) : ℕ × Clause ℕ := (e.id, e.clause)
+private def LRUPEntry.toPair (e : LRUPEntry) : ℕ × Clause ℕ := (e.id, e.clause)
 
 /-- The variables of `φ` with neither literal in `t`. -/
 private def freeVars (φ : CNF ℕ) (t : List (Literal ℕ)) : Finset ℕ :=
@@ -167,18 +174,18 @@ private theorem isProof_resolveOn {ls : List (Clause ℕ)} (h : φ.IsProof ls) {
   · exact ⟨h.resolvent v h₀ h₁ hl₀ hl₁, fun m hm => Clause.mem_resolvent.1 hm⟩
 
 /-- The checker's lookup in the database it sees is the lookup in the translation's. -/
-private theorem find?_map_toPair (db : List LRATEntry) (h : ℕ) :
-    (db.map LRATEntry.toPair).find? (·.1 == h) = (db.find? (·.id == h)).map LRATEntry.toPair := by
+private theorem find?_map_toPair (db : List LRUPEntry) (h : ℕ) :
+    (db.map LRUPEntry.toPair).find? (·.1 == h) = (db.find? (·.id == h)).map LRUPEntry.toPair := by
   rw [List.find?_map]; rfl
 
 /-- **The chain of a RUP step.** If unit propagation along the hints succeeds in the checker's
 database, the chain is defined: it extends the proof by at most one line for each hint and at most
 one line for each variable of `φ` free in `t`, and derives a line every literal of which is false
 under `t`. -/
-private theorem rupChain_spec {db : List LRATEntry} {ls : List (Clause ℕ)} (hls : φ.IsProof ls)
+private theorem rupChain_spec {db : List LRUPEntry} {ls : List (Clause ℕ)} (hls : φ.IsProof ls)
     (hdb : ∀ e ∈ db, e.line ∈ ls ∧ ∀ l ∈ e.line, l ∈ e.clause) :
     ∀ (hs : List ℕ) (t : List (Literal ℕ)),
-      propagateHints (db.map LRATEntry.toPair) t hs = true →
+      propagateHints (db.map LRUPEntry.toPair) t hs = true →
       ∃ ls' d, rupChain db t hs = some (ls', d) ∧ φ.IsProof (ls' ++ ls) ∧ d ∈ ls' ++ ls ∧
         (∀ l ∈ d, Literal.negate l ∈ t) ∧ ls'.length ≤ hs.length ∧
         ls'.length ≤ (freeVars φ t).card := by
@@ -191,7 +198,7 @@ private theorem rupChain_spec {db : List LRATEntry} {ls : List (Clause ℕ)} (hl
     rcases hfind : db.find? (·.id == h) with _ | e
     · simp [hfind] at hprop
     obtain ⟨hd₀, hsub⟩ := hdb _ (List.mem_of_find?_eq_some hfind)
-    simp only [hfind, Option.map_some, LRATEntry.toPair] at hprop
+    simp only [hfind, Option.map_some, LRUPEntry.toPair] at hprop
     rcases hres : e.clause.residual t with _ | l | _
     · -- every literal of the hinted clause is false: the chain ends with its line
       exact ⟨[], e.line, by simp only [rupChain, hfind, hres], hls, hd₀,
@@ -238,76 +245,78 @@ private theorem rupChain_spec {db : List LRATEntry} {ls : List (Clause ℕ)} (hl
         simpa using Classical.not_not.1 fun hlt => hA ⟨hm, hlt⟩
       · exact h
 
-/-- The translation of an accepted certificate on a database whose clauses stand for lines of a
-proof. -/
-private theorem lratToProofAux_spec :
-    ∀ (cert : List LRAT.IntAction) (db : List LRATEntry) (ls : List (Clause ℕ)),
+/-- The translation of an accepted LRUP certificate on a database whose clauses stand for lines of
+a proof. -/
+private theorem lrupToProofAux_spec :
+    ∀ (cert : List LRAT.IntAction) (db : List LRUPEntry) (ls : List (Clause ℕ)),
       φ.IsProof ls → (∀ e ∈ db, e.line ∈ ls ∧ ∀ l ∈ e.line, l ∈ e.clause) →
-      checkLRATAux (db.map LRATEntry.toPair) cert = true →
-      ∃ ls', lratToProofAux db ls cert = some (ls' ++ ls) ∧ φ.IsProof (ls' ++ ls) ∧
-        [] ∈ ls' ++ ls ∧ ls'.length ≤ lratHintCount cert ∧
+      checkLRUPAux (db.map LRUPEntry.toPair) cert = true →
+      ∃ ls', lrupToProofAux db ls cert = some (ls' ++ ls) ∧ φ.IsProof (ls' ++ ls) ∧
+        [] ∈ ls' ++ ls ∧ ls'.length ≤ lrupHintCount cert ∧
         ls'.length ≤ cert.length * φ.vars.toFinset.card
-  | [], _, _, _, _, h => by simp [checkLRATAux] at h
+  | [], _, _, _, _, h => by simp [checkLRUPAux] at h
   | .addEmpty _ hints :: rest, db, ls, hls, hdb, h => by
-    simp only [checkLRATAux] at h
+    simp only [checkLRUPAux] at h
     obtain ⟨ls', d, hc, hp, hd, hf, hlen, hvar⟩ := rupChain_spec hls hdb _ _ h
     obtain rfl : d = [] := List.eq_nil_iff_forall_not_mem.2 fun m hm => by simpa using hf m hm
-    refine ⟨ls', by simp [lratToProofAux, hc], hp, hd, ?_, ?_⟩
-    · simp only [lratHintCount, Array.length_toList] at hlen ⊢; omega
+    refine ⟨ls', by simp [lrupToProofAux, hc], hp, hd, ?_, ?_⟩
+    · simp only [lrupHintCount, Array.length_toList] at hlen ⊢; omega
     · have := hvar.trans (Finset.card_filter_le _ _)
       simp only [List.length_cons, Nat.succ_mul]; omega
   | .addRup id c hints :: rest, db, ls, hls, hdb, h => by
-    simp only [checkLRATAux, Bool.and_eq_true] at h
+    simp only [checkLRUPAux, Bool.and_eq_true] at h
     obtain ⟨ls₁, d, hc, hp₁, hd, hf, hlen₁, hvar₁⟩ := rupChain_spec hls hdb _ _ h.1
-    have hdb' : ∀ e ∈ (⟨id, Clause.ofDIMACS c.toList, d⟩ :: db : List LRATEntry),
+    have hdb' : ∀ e ∈ (⟨id, Clause.ofDIMACS c.toList, d⟩ :: db : List LRUPEntry),
         e.line ∈ ls₁ ++ ls ∧ ∀ l ∈ e.line, l ∈ e.clause :=
       List.forall_mem_cons.2 ⟨⟨hd, fun m hm => by
         obtain ⟨m', hm', hmm'⟩ := List.mem_map.1 (hf m hm)
         simpa [negate_eq_iff.1 hmm'] using hm'⟩,
         fun e he => ⟨List.mem_append_right _ (hdb e he).1, (hdb e he).2⟩⟩
     obtain ⟨ls₂, hc₂, hp₂, hnil, hlen₂, hvar₂⟩ :=
-      lratToProofAux_spec rest _ _ hp₁ hdb' (by simpa [LRATEntry.toPair] using h.2)
-    refine ⟨ls₂ ++ ls₁, by simp [lratToProofAux, hc, hc₂], by simpa using hp₂,
+      lrupToProofAux_spec rest _ _ hp₁ hdb' (by simpa [LRUPEntry.toPair] using h.2)
+    refine ⟨ls₂ ++ ls₁, by simp [lrupToProofAux, hc, hc₂], by simpa using hp₂,
       by simpa using hnil, ?_, ?_⟩
-    · simp only [lratHintCount, List.length_append, Array.length_toList] at hlen₁ ⊢; omega
+    · simp only [lrupHintCount, List.length_append, Array.length_toList] at hlen₁ ⊢; omega
     · have := hvar₁.trans (Finset.card_filter_le _ _)
       simp only [List.length_append, List.length_cons, Nat.succ_mul]; omega
-  | .addRat .. :: _, _, _, _, _, h => by simp [checkLRATAux] at h
+  | .addRat .. :: _, _, _, _, _, h => by simp [checkLRUPAux] at h
   | .del ids :: rest, db, ls, hls, hdb, h => by
-    simp only [checkLRATAux, List.filter_map] at h
-    obtain ⟨ls', hc, hp, hnil, hlen, hvar⟩ := lratToProofAux_spec rest
+    simp only [checkLRUPAux, List.filter_map] at h
+    obtain ⟨ls', hc, hp, hnil, hlen, hvar⟩ := lrupToProofAux_spec rest
       (db.filter fun e => !ids.toList.contains e.id) ls hls
       (fun e he => hdb e (List.mem_filter.1 he).1)
       h
-    exact ⟨ls', by simpa [lratToProofAux] using hc, hp, hnil,
-      by simpa [lratHintCount] using hlen,
+    exact ⟨ls', by simpa [lrupToProofAux] using hc, hp, hnil,
+      by simpa [lrupHintCount] using hlen,
       hvar.trans (Nat.mul_le_mul_right _ (Nat.le_succ _))⟩
 
-/-- **The resolution proof of an accepted LRAT certificate is a refutation**: it is a resolution
-proof from `φ` containing the empty clause, with at most `|φ|` lines plus the smaller of the
-number of hints of the certificate and its number of steps times the number `N` of variables of
-`φ`. -/
-theorem isProof_lratToProof {cert : Array LRAT.IntAction} (h : φ.checkLRAT cert = true) :
-    ∃ ls, φ.lratToProof cert = some ls ∧ φ.IsProof ls ∧ [] ∈ ls ∧
+/-- **The resolution proof of an accepted LRUP (RUP-only LRAT) certificate is a refutation**:
+for a certificate accepted by `Cslib.Logic.PL.CNF.checkLRUP` (without RAT steps), `lrupToProof`
+returns a resolution proof from `φ` containing the empty clause, with at most `|φ|` lines plus the
+smaller of the number of RUP/empty hints and the number of steps times the number `N` of variables
+of `φ`. Does not apply to full LRAT with RAT steps (`Cslib.Logic.PL.CNF.checkLRATRat`). -/
+theorem isProof_lrupToProof {cert : Array LRAT.IntAction} (h : φ.checkLRUP cert = true) :
+    ∃ ls, φ.lrupToProof cert = some ls ∧ φ.IsProof ls ∧ [] ∈ ls ∧
       ls.length ≤
-        φ.length + min (lratHintCount cert.toList) (cert.size * φ.vars.toFinset.card) := by
-  obtain ⟨ls', hc, hp, hnil, hlen, hvar⟩ := lratToProofAux_spec cert.toList
-    (φ.zipIdx.map fun e => (⟨e.2 + 1, e.1, e.1⟩ : LRATEntry)) φ
+        φ.length + min (lrupHintCount cert.toList) (cert.size * φ.vars.toFinset.card) := by
+  obtain ⟨ls', hc, hp, hnil, hlen, hvar⟩ := lrupToProofAux_spec cert.toList
+    (φ.zipIdx.map fun e => (⟨e.2 + 1, e.1, e.1⟩ : LRUPEntry)) φ
     (isProof_of_subset fun _ => id)
     (List.forall_mem_map.2 fun _ hp =>
       ⟨List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.1 hp), fun _ hl => hl⟩)
-    (by simpa [checkLRAT, lratDB, LRATEntry.toPair, Function.comp_def] using h)
+    (by simpa [checkLRUP, lratDB, LRUPEntry.toPair, Function.comp_def] using h)
   refine ⟨_, hc, hp, hnil, ?_⟩
   simp only [List.length_append, Array.length_toList] at hlen hvar ⊢
   omega
 
-/-- **A formula with an accepted LRAT certificate has a resolution refutation** with at most `|φ|`
-lines plus the smaller of the number of hints and the number of steps times the number `N` of
-variables of `φ`. -/
-theorem refutableInSize_of_checkLRAT {cert : Array LRAT.IntAction} (h : φ.checkLRAT cert = true) :
+/-- **A formula with an accepted LRUP (RUP-only LRAT) certificate has a resolution refutation**
+with at most `|φ|` lines plus the smaller of the number of RUP/empty hints and the number of steps
+times the number `N` of variables of `φ`. Applies only to `CNF.checkLRUP` (without RAT steps), not
+to full LRAT (`CNF.checkLRATRat`). -/
+theorem refutableInSize_of_checkLRUP {cert : Array LRAT.IntAction} (h : φ.checkLRUP cert = true) :
     φ.RefutableInSize
-      (φ.length + min (lratHintCount cert.toList) (cert.size * φ.vars.toFinset.card)) :=
-  let ⟨ls, _, hp, hnil, hlen⟩ := isProof_lratToProof h
+      (φ.length + min (lrupHintCount cert.toList) (cert.size * φ.vars.toFinset.card)) :=
+  let ⟨ls, _, hp, hnil, hlen⟩ := isProof_lrupToProof h
   ⟨ls, hp, hnil, hlen⟩
 
 end Cslib.Logic.PL.CNF

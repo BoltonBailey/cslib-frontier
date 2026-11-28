@@ -37,12 +37,12 @@ variable `10⁶` gets one literal, not one for each smaller name.
   rendered from it are covered only by the checked examples.
 * `Cslib.Algorithms.Lean.CDCL.satisfiable_of_answerFor_code`: exit code `10` only for a satisfiable
   formula.
-* `Cslib.Algorithms.Lean.CDCL.checkLRAT_of_answerFor_cert`: the certificate given is accepted by
-  the LRAT checker (`Cslib.Logic.PL.CNF.checkLRAT`).
+* `Cslib.Algorithms.Lean.CDCL.checkLRUP_of_answerFor_cert`: the certificate given is accepted by
+  the LRUP (RUP-only LRAT) checker (`Cslib.Logic.PL.CNF.checkLRUP`).
 * `Cslib.Algorithms.Lean.CDCL.answerDIMACS_toDIMACS`: on the text `φ.toDIMACS` that
   `Cslib.Logic.PL.CNF.toDIMACS` prints, the answer is that for `φ`, so
   `Cslib.Algorithms.Lean.CDCL.satisfiable_of_answerDIMACS_toDIMACS` and
-  `Cslib.Algorithms.Lean.CDCL.checkLRAT_of_answerDIMACS_toDIMACS` conclude about `φ` itself. For a
+  `Cslib.Algorithms.Lean.CDCL.checkLRUP_of_answerDIMACS_toDIMACS` conclude about `φ` itself. For a
   formula built in Lean and printed, the DIMACS parser is then outside the trusted base; for a file
   from elsewhere, the parser is still trusted to read it as intended.
 
@@ -164,10 +164,10 @@ theorem satisfiable_of_answerFor_code {o : Options} {φ : CNF ℕ} (h : (answerF
   · exact ⟨_, solveCompactWith_sat (congrArg Prod.fst ‹_›)⟩
   · simp at h
 
-/-- **The certificate given is accepted by the LRAT checker.** -/
-theorem checkLRAT_of_answerFor_cert {o : Options} {φ : CNF ℕ}
+/-- **The certificate given is accepted by the LRUP (RUP-only LRAT) checker.** -/
+theorem checkLRUP_of_answerFor_cert {o : Options} {φ : CNF ℕ}
     {cert : Array Std.Tactic.BVDecide.LRAT.IntAction} (h : (answerFor o φ).cert = some cert) :
-    φ.checkLRAT cert = true := by
+    φ.checkLRUP cert = true := by
   unfold answerFor at h
   split at h
   · cases h
@@ -193,11 +193,11 @@ theorem satisfiable_of_answerDIMACS_toDIMACS {o : Options} {φ : CNF ℕ} {a : D
   exact satisfiable_of_answerFor_code (h ▸ hc)
 
 /-- **A certificate given for the printed formula is accepted for the formula**, end to end, so
-the formula is unsatisfiable (`Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRAT`). -/
-theorem checkLRAT_of_answerDIMACS_toDIMACS {o : Options} {φ : CNF ℕ} {a : DimacsAnswer}
+the formula is unsatisfiable (`Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRUP`). -/
+theorem checkLRUP_of_answerDIMACS_toDIMACS {o : Options} {φ : CNF ℕ} {a : DimacsAnswer}
     {cert : Array Std.Tactic.BVDecide.LRAT.IntAction} (h : answerDIMACS o φ.toDIMACS = .ok a)
-    (hc : a.cert = some cert) : φ.checkLRAT cert = true := by
+    (hc : a.cert = some cert) : φ.checkLRUP cert = true := by
   rw [answerDIMACS_toDIMACS, Except.ok.injEq] at h
-  exact checkLRAT_of_answerFor_cert (h ▸ hc)
+  exact checkLRUP_of_answerFor_cert (h ▸ hc)
 
 end Cslib.Algorithms.Lean.CDCL

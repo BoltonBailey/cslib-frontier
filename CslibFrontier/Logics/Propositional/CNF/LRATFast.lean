@@ -38,13 +38,13 @@ and keeps its trail in a list; solvers emit few RAT steps.
 The checker agrees with `checkLRATRat` on every formula and certificate
 (`Cslib.Logic.PL.CNF.checkLRATFast_eq_checkLRATRat`), so it is sound
 (`Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRATFast`) and accepts every certificate that
-`checkLRAT` accepts. It is also complete: rewriting
+`checkLRUP` accepts. It is also complete: rewriting
 `Cslib.Algorithms.Lean.DPLL.exists_checkLRATRat_iff` with `checkLRATFast_eq_checkLRATRat` shows
 that a formula has a certificate this checker accepts exactly when it is unsatisfiable.
 
 It is the checker for compiled and interpreted code. No library code calls it since `lrat_tauto`
 stopped checking its trimmed certificates, whose acceptance is now proved
-(`Cslib.Logic.PL.CNF.checkLRAT_renumberCert_trimCert`); it is kept for compiled checking of large
+(`Cslib.Logic.PL.CNF.checkLRUP_renumberCert_trimCert`); it is kept for compiled checking of large
 certificates, such as the LRAT file checker planned in
 [#8790](https://github.com/cslib-community/cslib-frontier/issues/8790). On 2026-11-26,
 compiled, `checkLRATKernel` took 4.4 to 6.0 times as long on the CDCL solver's certificates for
@@ -64,7 +64,7 @@ milestone 4):
   once there are more than about 30 variables;
 * interpreted, `checkLRATKernel` takes 1.8 to 4 times as long on those families;
 * in the kernel (`decide +kernel`), `checkLRATFast` took 62.8 s on `lrat_tauto`'s certificate for
-  the chain of 80 implications, against 0.67 s for `checkLRATKernel` and 6.8 s for `checkLRAT`, and
+  the chain of 80 implications, against 0.67 s for `checkLRATKernel` and 6.8 s for `checkLRUP`, and
   exceeded 14 GB of memory on those for `dist 5`, `iff 5`, `php 4` and `php 5`, which
   `checkLRATKernel` checks in 0.9 to 8.4 s.
 

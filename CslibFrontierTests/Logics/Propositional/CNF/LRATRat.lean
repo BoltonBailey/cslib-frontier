@@ -21,8 +21,8 @@ The four clauses over `a = 0` and `b = 1` (DIMACS `1` and `2`) are refuted throu
 Clause `6`, `¬x ∨ a`, is a RAT clause on the pivot `¬x`: its only candidate is clause `5`, and the
 resolvent `¬x ∨ a` is refuted from `x, ¬a` by the hints `1, 2`. Then `a` is a RUP clause through
 clauses `6` and `5`, and the empty clause follows. `checkLRATRat`, the kernel checker
-`checkLRATKernel` and the array checker `checkLRATFast` accept it, and the RUP checker `checkLRAT`
-rejects it. A wrong RAT chain, a missing RAT hint and a RAT step adding `¬a` to the
+`checkLRATKernel` and the array checker `checkLRATFast` accept it, and the RUP-only checker
+`checkLRUP` rejects it. A wrong RAT chain, a missing RAT hint and a RAT step adding `¬a` to the
 satisfiable formula `a` are rejected; a candidate with a tautological resolvent needs no hint.
 
 A certificate from an independent solver: CaDiCaL 3.0.1 with `--factor` (bounded variable
@@ -59,8 +59,8 @@ example : φ.checkLRATKernel cert = true := by decide +kernel
 
 #guard φ.checkLRATFast cert
 
--- The RUP checker rejects RAT steps.
-example : φ.checkLRAT cert = false := by decide
+-- The RUP-only checker rejects RAT steps.
+example : φ.checkLRUP cert = false := by decide
 
 -- Lean core's checker accepts the same certificate.
 /-- info: true -/
@@ -1028,7 +1028,7 @@ example : ¬ php.Satisfiable :=
 
 #guard php.checkLRATFast phpCert
 
-#guard !php.checkLRAT phpCert
+#guard !php.checkLRUP phpCert
 
 /-- Step `602`, `¬x₄₂ ∨ x₃₀ ∨ x₃₆ ∨ x₀` on the pivot `¬x₄₂`, with the literal `x₀` dropped: its
 resolvent with the candidate `601`, `x₄₂ ∨ ¬x₀`, is no longer a tautology. -/

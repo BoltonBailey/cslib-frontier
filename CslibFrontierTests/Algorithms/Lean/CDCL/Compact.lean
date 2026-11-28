@@ -35,7 +35,7 @@ private abbrev big : CNF ℕ := [[], [(1000000000, true)]]
 
 #guard (CNF.denseRenaming big).size == 1
 #guard match solveCompact big with
-  | .unsat cert => big.checkLRAT cert
+  | .unsat cert => big.checkLRUP cert
   | .sat _ => false
 
 private abbrev chain : CNF ℕ := [[(1000000000, true)], [(1000000000, false), (7, true)]]
@@ -97,7 +97,7 @@ private def oneStepPerConflict (cert : Array Std.Tactic.BVDecide.LRAT.IntAction)
     (solveWith { ccminMode := .basic } php54).2.literals
 #guard [CcminMode.none, .basic, .recursive].all fun m =>
   match (solveWith { ccminMode := m } php54).1 with
-  | .unsat cert => php54.checkLRAT cert
+  | .unsat cert => php54.checkLRUP cert
   | .sat _ => false
 
 end CslibFrontierTests.Algorithms.Lean.CDCL.Compact

@@ -19,8 +19,8 @@ LRAT certificate that `Cslib.Logic.PL.CNF.checkLRATRat` accepts, RAT steps inclu
 CNF has no model (`Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRATRat`). So an accepted
 certificate for the transformation of `¬A` proves that `A` is true under every Boolean valuation
 (`Cslib.Logic.PL.Proposition.eval_of_checkLRATRat`), and then, classically, under every valuation
-in `Prop` (`Cslib.Logic.PL.Proposition.eval_prop_of_checkLRATRat`). A certificate of the RUP
-checker `Cslib.Logic.PL.CNF.checkLRAT` is one (`Cslib.Logic.PL.CNF.checkLRATRat_of_checkLRAT`).
+in `Prop` (`Cslib.Logic.PL.Proposition.eval_prop_of_checkLRATRat`). A certificate of the RUP-only
+checker `Cslib.Logic.PL.CNF.checkLRUP` is one (`Cslib.Logic.PL.CNF.checkLRATRat_of_checkLRUP`).
 
 The checker is written with structural recursion, so `decide` can prove that it accepts a given
 certificate, with the kernel evaluating the checker. Proving a goal this way uses no native

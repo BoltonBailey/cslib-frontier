@@ -15,7 +15,7 @@ public meta import CslibFrontierTests.Logics.Propositional.CNF.LRAT
 # The array-based LRAT checker
 
 The compiled checker accepts CaDiCaL's certificate for the pigeonhole formula PHP(5, 4) from the
-tests of `CNF.checkLRAT`, and rejects each failing certificate of those tests: hints that do not
+tests of `CNF.checkLRUP`, and rejects each failing certificate of those tests: hints that do not
 propagate to a conflict, a certificate without an empty-clause step, a RAT step without the hints
 its candidates need, a hint naming a deleted clause or no clause, and a RUP step whose hint leaves
 two literals open.
@@ -43,7 +43,7 @@ open CslibFrontierTests.Logics.Propositional.CNF.LRAT (php phpCert)
 #guard_msgs in
 #eval php.checkLRATFast phpCert
 
-/-- Every clause over two variables, as in the tests of `CNF.checkLRAT`. -/
+/-- Every clause over two variables, as in the tests of `CNF.checkLRUP`. -/
 private abbrev φ : CNF ℕ :=
   [[(0, true), (1, true)], [(0, true), (1, false)], [(0, false), (1, true)],
     [(0, false), (1, false)]]
@@ -60,7 +60,7 @@ private abbrev cert : Array LRAT.IntAction :=
 -- The steps after an accepted empty-clause step are not read.
 #guard φ.checkLRATFast (cert ++ #[.addRat 7 #[1] (0, true) #[] #[]])
 
-/-! Each failing case of the tests of `CNF.checkLRAT` is rejected. -/
+/-! Each failing case of the tests of `CNF.checkLRUP` is rejected. -/
 
 -- Hints that do not propagate to a conflict.
 #guard !φ.checkLRATFast #[.addEmpty 5 #[3, 4]]
@@ -90,7 +90,7 @@ Without a reset, `b` would still be true in the next step and falsify clause `3`
 private abbrev staleUnit : Array LRAT.IntAction :=
   #[.addRup 4 #[1] #[1, 2], .addEmpty 5 #[3]]
 
-example : ψ.checkLRAT staleUnit = false := by decide
+example : ψ.checkLRUP staleUnit = false := by decide
 
 #guard !ψ.checkLRATFast staleUnit
 
@@ -102,7 +102,7 @@ next step, so that clause `1` forces `b` and clause `2` is false. -/
 private abbrev staleNegation : Array LRAT.IntAction :=
   #[.addRup 3 #[1] #[1, 2], .addEmpty 4 #[1, 2]]
 
-example : χ.checkLRAT staleNegation = false := by decide
+example : χ.checkLRUP staleNegation = false := by decide
 
 #guard !χ.checkLRATFast staleNegation
 
@@ -113,7 +113,7 @@ has no literal left, and the step is accepted. -/
 private abbrev tautology : Array LRAT.IntAction :=
   #[.addRup 3 #[1, -1] #[1], .addEmpty 4 #[1, 2]]
 
-example : CNF.checkLRAT [[(0, true)], [(0, false)]] tautology = true := by decide
+example : CNF.checkLRUP [[(0, true)], [(0, false)]] tautology = true := by decide
 
 #guard CNF.checkLRATFast [[(0, true)], [(0, false)]] tautology
 
@@ -123,12 +123,12 @@ literals open. -/
 private abbrev reuse : Array LRAT.IntAction :=
   #[.addRup 1 #[1] #[1, 2], .addEmpty 5 #[1, 3, 4]]
 
-example : φ.checkLRAT reuse = true := by decide
+example : φ.checkLRUP reuse = true := by decide
 
 #guard φ.checkLRATFast reuse
 
 -- Deleting an absent clause number does nothing.
-example : φ.checkLRAT (#[.del #[7, 1000]] ++ cert) = true := by decide
+example : φ.checkLRUP (#[.del #[7, 1000]] ++ cert) = true := by decide
 
 #guard φ.checkLRATFast (#[.del #[7, 1000]] ++ cert)
 

@@ -29,12 +29,12 @@ building the resolvents (`Cslib.Logic.PL.CNF.RupHints`): the hints refuting a cl
 this from a conflict clause gives the hints of the clause learned from it, with no step for the
 intermediate resolvents. Clauses can be deleted (`Cslib.Logic.PL.CNF.LRATLog.delete`), which clears
 their index entries in place but still filters the database list. Closing the log with an
-empty-clause step, given hints refuting the empty clause, gives a certificate that the checker
-accepts (`Cslib.Logic.PL.CNF.LRATLog.checkLRAT_finish`).
+empty-clause step, given hints refuting the empty clause, gives a RUP-only (LRUP) certificate that
+`Cslib.Logic.PL.CNF.checkLRUP` accepts (`Cslib.Logic.PL.CNF.LRATLog.checkLRUP_finish`).
 
 ## Main definitions
 
-* `Cslib.Logic.PL.CNF.LRATLog`: a certificate under construction.
+* `Cslib.Logic.PL.CNF.LRATLog`: a RUP-only LRAT (LRUP) certificate under construction.
 * `Cslib.Logic.PL.CNF.LRATLog.init`, `Cslib.Logic.PL.CNF.LRATLog.addRup`,
   `Cslib.Logic.PL.CNF.LRATLog.delete`, `Cslib.Logic.PL.CNF.LRATLog.finish`: starting, adding a RUP
   clause, deleting and closing.
@@ -42,7 +42,7 @@ accepts (`Cslib.Logic.PL.CNF.LRATLog.checkLRAT_finish`).
 
 ## Main results
 
-* `Cslib.Logic.PL.CNF.LRATLog.checkLRAT_finish`: a closed log is accepted by the checker.
+* `Cslib.Logic.PL.CNF.LRATLog.checkLRUP_finish`: a closed log is accepted by `CNF.checkLRUP`.
 * `Cslib.Logic.PL.CNF.RupHints.resolve`: resolving with a clause of the database extends the hints.
 -/
 
@@ -244,8 +244,8 @@ structure LRATLog (φ : CNF ℕ) where
   db : List (ℕ × Clause ℕ)
   /-- The first number not yet used. -/
   next : ℕ
-  /-- The checker passes the steps and reaches the database. -/
-  run : ∀ rest, checkLRATAux φ.lratDB (steps.reverse ++ rest) = checkLRATAux db rest
+  /-- The LRUP checker passes the steps and reaches the database. -/
+  run : ∀ rest, checkLRUPAux φ.lratDB (steps.reverse ++ rest) = checkLRUPAux db rest
   /-- Every number in the database is below `next`. -/
   lt_next : ∀ e ∈ db, e.1 < next
   /-- Every clause of the database holds in every model of `φ`. -/
@@ -343,7 +343,7 @@ def addRup (log : LRATLog φ) (c : Clause ℕ) (hints : List ℕ)
   run rest := by
     simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
     rw [log.run]
-    simp only [checkLRATAux, Clause.ofDIMACS_toDIMACS, hprop, Bool.true_and]
+    simp only [checkLRUPAux, Clause.ofDIMACS_toDIMACS, hprop, Bool.true_and]
   lt_next e he := by
     rcases List.mem_cons.1 he with rfl | he
     · simp
@@ -464,7 +464,7 @@ def delete (log : LRATLog φ) (ids : List ℕ) : LRATLog φ :=
     run := fun rest => by
       simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
       rw [log.run, eraseIds_eq]
-      simp [checkLRATAux]
+      simp [checkLRUPAux]
     lt_next := fun e he => log.lt_next e (List.mem_filter.1 (eraseIds_eq _ _ ▸ he)).1
     implied := fun σ hσ e he => log.implied σ hσ e (List.mem_filter.1 (eraseIds_eq _ _ ▸ he)).1
     vars_mem := fun e he => log.vars_mem e (List.mem_filter.1 (eraseIds_eq _ _ ▸ he)).1
@@ -502,11 +502,11 @@ def finish (log : LRATLog φ) (hints : List ℕ) (_h : propagateHints log.db [] 
     Array LRAT.IntAction :=
   (log.steps.reverse ++ [Std.Tactic.BVDecide.LRAT.Action.addEmpty log.next hints.toArray]).toArray
 
-/-- **A closed log is accepted by the checker.** -/
-theorem checkLRAT_finish {log : LRATLog φ} {hints : List ℕ}
-    (h : propagateHints log.db [] hints = true) : φ.checkLRAT (log.finish hints h) = true := by
-  rw [checkLRAT, finish, List.toList_toArray, log.run]
-  simpa [checkLRATAux] using h
+/-- **A closed log is accepted by the LRUP checker.** -/
+theorem checkLRUP_finish {log : LRATLog φ} {hints : List ℕ}
+    (h : propagateHints log.db [] hints = true) : φ.checkLRUP (log.finish hints h) = true := by
+  rw [checkLRUP, finish, List.toList_toArray, log.run]
+  simpa [checkLRUPAux] using h
 
 end LRATLog
 

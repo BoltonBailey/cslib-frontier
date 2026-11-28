@@ -44,8 +44,8 @@ trail is a list. It agrees with `checkLRATRat` on every formula and certificate
 (`Cslib.Logic.PL.CNF.checkLRATKernel_eq_checkLRATRat`). Rewriting with that equation,
 `Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRATRat` and
 `Cslib.Algorithms.Lean.DPLL.exists_checkLRATRat_iff` give its soundness and completeness. It
-accepts every certificate of the RUP checker `Cslib.Logic.PL.CNF.checkLRAT`
-(`Cslib.Logic.PL.CNF.checkLRATRat_of_checkLRAT`).
+accepts every certificate of the RUP-only checker `Cslib.Logic.PL.CNF.checkLRUP`
+(`Cslib.Logic.PL.CNF.checkLRATRat_of_checkLRUP`).
 
 It is the checker for kernel reduction. In compiled and interpreted code the array-based
 `Cslib.Logic.PL.CNF.checkLRATFast` is faster, by 4.8 to 6.5 times compiled on SATLIB-scale

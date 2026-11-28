@@ -81,8 +81,8 @@ on arrays has a representation lemma (`Cslib.Algorithms.Lean.CDCL.Exec.toL_propa
 Every move other than Restart and Forget is a Basic DPLL step, or Backjump followed by Learn, of
 the abstract system, and so lowers its rank (`Cslib.Algorithms.Lean.CDCL.rank`); Forget keeps it.
 Every learned clause enters the certificate as one RUP step whose hints are proved to propagate to
-a conflict, so the checker accepts the certificate by construction, with no check at run time
-(`Cslib.Logic.PL.CNF.LRATLog.checkLRAT_finish`).
+a conflict, so the LRUP checker accepts the certificate by construction, with no check at run time
+(`Cslib.Logic.PL.CNF.LRATLog.checkLRUP_finish`).
 
 **Scope.** `Exec` does not choose decisions: the solver with watched literals chooses them
 (`Cslib.Algorithms.Lean.CDCL.Activity`).
@@ -1542,7 +1542,7 @@ structure ExecL.Inv (S : ExecL φ) : Prop where
 /-- The initial state: the empty trail, the clauses of `φ` with their numbers, and the empty log. -/
 def ExecL.init (φ : CNF ℕ) : ExecL φ := ⟨[], φ.lratDB, LRATLog.init φ⟩
 
-/-- In the numbering of `checkLRAT`, each number names its own clause. -/
+/-- In the numbering of `checkLRUP`, each number names its own clause. -/
 theorem find?_zipIdx_map {e : ℕ × Clause ℕ} :
     ∀ (φ : CNF ℕ) (n : ℕ), e ∈ (φ.zipIdx n).map (fun p => (p.2 + 1, p.1)) →
       ((φ.zipIdx n).map (fun p => (p.2 + 1, p.1))).find? (·.1 == e.1) = some e

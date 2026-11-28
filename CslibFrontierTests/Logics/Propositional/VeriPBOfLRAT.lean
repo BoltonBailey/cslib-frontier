@@ -8,19 +8,20 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Logics.Propositional.PseudoBoolean.OfLRAT
+import CslibFrontier.Logics.Propositional.CNF.LRATRat
 import CslibFrontier.Algorithms.Lean.CDCL.Watched
 import CslibFrontier.Logics.Propositional.Pigeonhole
 import CslibFrontierTests.Logics.Propositional.CNF.LRAT
 
 /-!
-# LRAT certificates as VeriPB proofs
+# LRUP (RUP-only LRAT) certificates as VeriPB proofs
 
 The four clauses over `a = 0` and `b = 1`, numbered `1` to `4`,
 
   `a ∨ b`, `a ∨ ¬b`, `¬a ∨ b`, `¬a ∨ ¬b`,
 
-have the certificate `5: a` with hints `1, 2`, then the empty clause with hints `5, 3, 4`. Its
-translation is `rup a : ~ 1 2`, then `rup 0 ≥ 1 : 5 3 4`, with the conclusion `6`, and the
+have the RUP-only certificate `5: a` with hints `1, 2`, then the empty clause with hints `5, 3, 4`.
+Its translation is `rup a : ~ 1 2`, then `rup 0 ≥ 1 : 5 3 4`, with the conclusion `6`, and the
 kernel accepts it, also through `checkRed`. Certificate numbers that are not consecutive are
 renumbered, and a deletion of a number that is not present is dropped. A number may be reused
 after its clause is deleted, or while that clause is still present: then the new clause shadows
@@ -29,19 +30,23 @@ deletes both, so the translated `del` names both kernel numbers. A RUP clause wi
 literals is a tautology, which the kernel accepts at once from its negation. A hint that names
 no clause becomes the kernel hint `0`, and both checkers reject it.
 
+**RAT steps are not translated here.** A full-LRAT certificate with RAT steps (`certRat`) is
+accepted by `CNF.checkLRATRat`, rejected by `CNF.checkLRUP`, and aborted to an empty proof rejected
+by `VeriPB.check`.
+
 **The converse fails for runs that skip a hint.** With the superfluous hint `3` first, `¬a ∨ b`
-has two literals left on the trail `¬a`: the LRAT checker rejects the certificate, while the
+has two literals left on the trail `¬a`: the LRUP checker rejects the certificate, while the
 kernel skips the hint and accepts the translation. A tautological RUP clause without hints is
-rejected by the LRAT checker and accepted by the kernel. Both translations skip a hint
+rejected by the LRUP checker and accepted by the kernel. Both translations skip a hint
 (`Cslib.Logic.PL.VeriPB.hintTight` fails), as does the tautology with a hint above. The other
 translations skip none, so the two checkers agree on them
-(`Cslib.Logic.PL.CNF.checkLRAT_iff_check_toVeriPB`). The predicate also follows the run of a
+(`Cslib.Logic.PL.CNF.checkLRUP_iff_check_toVeriPB`). The predicate also follows the run of a
 `pbc` subproof: a superfluous hint there makes it fail.
 
-The kernel also checks, with `decide +kernel`, the translations of the certificates of
+The kernel also checks, with `decide +kernel`, the translations of the RUP-only certificates of
 `Cslib.Algorithms.Lean.DPLL.solve` on these clauses and of `Cslib.Algorithms.Lean.CDCL.solve` on
-the pigeonhole formula PHP(3, 2), and of the certificate CaDiCaL emits for PHP(5, 4). None of
-their runs skips a hint.
+the pigeonhole formula PHP(3, 2), and of the RUP-only certificate CaDiCaL emits for PHP(5, 4). None
+of their runs skips a hint.
 -/
 
 set_option linter.privateModule false
@@ -75,9 +80,9 @@ example : checkRed (φ.map Clause.toPB) none
 
 example : hintTight (φ.map Clause.toPB) (φ.toVeriPB cert) = true := by decide +kernel
 
-/-- The converse: the kernel's acceptance of the translation gives the LRAT checker's. -/
-example : φ.checkLRAT cert = true :=
-  (CNF.checkLRAT_iff_check_toVeriPB (by decide +kernel)).2 (by decide +kernel)
+/-- The converse: the kernel's acceptance of the translation gives the LRUP checker's. -/
+example : φ.checkLRUP cert = true :=
+  (CNF.checkLRUP_iff_check_toVeriPB (by decide +kernel)).2 (by decide +kernel)
 
 /-- Certificate numbers far from the kernel numbers, a number reused after a deletion, and a
 deletion of a number that is not present. -/
@@ -85,7 +90,7 @@ private abbrev certRenamed : Array LRAT.IntAction :=
   #[.addRup 100 #[1] #[1, 2], .del #[100, 77], .addRup 100 #[1] #[1, 2],
     .addEmpty 7 #[100, 3, 4]]
 
-example : φ.checkLRAT certRenamed = true := by decide +kernel
+example : φ.checkLRUP certRenamed = true := by decide +kernel
 
 example : (φ.toVeriPB certRenamed).steps =
     [.rup ⟨[(1, (0, true))], 1⟩ [.neg, .id 1, .id 2], .del [5],
@@ -95,9 +100,9 @@ example : (φ.toVeriPB certRenamed).steps =
 
 example : check (φ.map Clause.toPB) (φ.toVeriPB certRenamed) = true := by decide +kernel
 
-example : φ.checkLRAT certRenamed = true ↔
+example : φ.checkLRUP certRenamed = true ↔
     check (φ.map Clause.toPB) (φ.toVeriPB certRenamed) = true :=
-  CNF.checkLRAT_iff_check_toVeriPB (by decide +kernel)
+  CNF.checkLRUP_iff_check_toVeriPB (by decide +kernel)
 
 /-- The number `100` reused while its clause `a ∨ b` is present: the unit `a` shadows it, the hint
 `100` names `a`, and the deletion of `100` deletes both clauses. -/
@@ -105,7 +110,7 @@ private abbrev certShadowed : Array LRAT.IntAction :=
   #[.addRup 100 #[1, 2] #[1], .addRup 100 #[1] #[1, 2], .addRup 8 #[1] #[100], .del #[100],
     .addEmpty 9 #[8, 3, 4]]
 
-example : φ.checkLRAT certShadowed = true := by decide +kernel
+example : φ.checkLRUP certShadowed = true := by decide +kernel
 
 example : (φ.toVeriPB certShadowed).steps =
     [.rup ⟨[(1, (0, true)), (1, (1, true))], 1⟩ [.neg, .id 1],
@@ -116,15 +121,15 @@ example : (φ.toVeriPB certShadowed).steps =
 
 example : check (φ.map Clause.toPB) (φ.toVeriPB certShadowed) = true := by decide +kernel
 
-example : φ.checkLRAT certShadowed = true ↔
+example : φ.checkLRUP certShadowed = true ↔
     check (φ.map Clause.toPB) (φ.toVeriPB certShadowed) = true :=
-  CNF.checkLRAT_iff_check_toVeriPB (by decide +kernel)
+  CNF.checkLRUP_iff_check_toVeriPB (by decide +kernel)
 
 /-- A tautological RUP clause, `a ∨ ¬a ∨ b`: its negation conflicts at once. -/
 private abbrev certTaut : Array LRAT.IntAction :=
   #[.addRup 5 #[1, -1, 2] #[1], .addRup 6 #[1] #[1, 2], .addEmpty 7 #[6, 3, 4]]
 
-example : φ.checkLRAT certTaut = true := by decide +kernel
+example : φ.checkLRUP certTaut = true := by decide +kernel
 
 example : check (φ.map Clause.toPB) (φ.toVeriPB certTaut) = true := by decide +kernel
 
@@ -139,13 +144,23 @@ example : (φ.toVeriPB certDangling).steps.head? =
     some (.rup ⟨[(1, (0, true))], 1⟩ [.neg, .id 0, .id 1, .id 2]) :=
   rfl
 
-example : φ.checkLRAT certDangling = false := by decide +kernel
+example : φ.checkLRUP certDangling = false := by decide +kernel
 
 example : check (φ.map Clause.toPB) (φ.toVeriPB certDangling) = false := by decide +kernel
 
-example : φ.checkLRAT certDangling = true ↔
+example : φ.checkLRUP certDangling = true ↔
     check (φ.map Clause.toPB) (φ.toVeriPB certDangling) = true :=
-  CNF.checkLRAT_iff_check_toVeriPB (by decide +kernel)
+  CNF.checkLRUP_iff_check_toVeriPB (by decide +kernel)
+
+/-- A full-LRAT refutation using RAT steps: accepted by `CNF.checkLRATRat`, rejected by
+`CNF.checkLRUP`, and aborted by `CNF.toVeriPB` into an empty proof rejected by `VeriPB.check`. -/
+private abbrev certRat : Array LRAT.IntAction :=
+  #[.addRat 5 #[3] (3, true) #[] #[], .addRat 6 #[-3, 1] (3, false) #[] #[(5, #[1, 2])],
+    .addRup 7 #[1] #[6, 5], .addEmpty 8 #[7, 3, 4]]
+
+example : φ.checkLRATRat certRat = true ∧ φ.checkLRUP certRat = false ∧
+    check (φ.map Clause.toPB) (φ.toVeriPB certRat) = false := by
+  decide +kernel
 
 /-! ### The converse fails -/
 
@@ -153,7 +168,7 @@ example : φ.checkLRAT certDangling = true ↔
 private abbrev certSuperfluous : Array LRAT.IntAction :=
   #[.addRup 5 #[1] #[3, 1, 2], .addEmpty 6 #[5, 3, 4]]
 
-example : φ.checkLRAT certSuperfluous = false := by decide +kernel
+example : φ.checkLRUP certSuperfluous = false := by decide +kernel
 
 example : check (φ.map Clause.toPB) (φ.toVeriPB certSuperfluous) = true := by decide +kernel
 
@@ -164,7 +179,7 @@ example : hintTight (φ.map Clause.toPB) (φ.toVeriPB certSuperfluous) = false :
 private abbrev certTautNoHints : Array LRAT.IntAction :=
   #[.addRup 5 #[1, -1] #[], .addRup 6 #[1] #[1, 2], .addEmpty 7 #[6, 3, 4]]
 
-example : φ.checkLRAT certTautNoHints = false := by decide +kernel
+example : φ.checkLRUP certTautNoHints = false := by decide +kernel
 
 example : check (φ.map Clause.toPB) (φ.toVeriPB certTautNoHints) = true := by decide +kernel
 
@@ -232,8 +247,8 @@ example : check (CNF.LRAT.php.map Clause.toPB) (CNF.LRAT.php.toVeriPB CNF.LRAT.p
   decide +kernel
 
 /-- Its run skips no hint, so the iff applies to it. -/
-example : CNF.LRAT.php.checkLRAT CNF.LRAT.phpCert = true ↔
+example : CNF.LRAT.php.checkLRUP CNF.LRAT.phpCert = true ↔
     check (CNF.LRAT.php.map Clause.toPB) (CNF.LRAT.php.toVeriPB CNF.LRAT.phpCert) = true :=
-  CNF.checkLRAT_iff_check_toVeriPB (by decide +kernel)
+  CNF.checkLRUP_iff_check_toVeriPB (by decide +kernel)
 
 end CslibFrontierTests.Logics.Propositional.VeriPBOfLRAT

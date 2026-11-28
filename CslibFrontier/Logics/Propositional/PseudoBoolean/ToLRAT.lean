@@ -10,60 +10,73 @@ module
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.OfLRAT
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 
-/-! # Clausal VeriPB proofs are LRAT certificates
+/-! # Clausal VeriPB proofs are LRUP (RUP-only LRAT) certificates
 
 A VeriPB kernel proof [Bogaerts, Gocht, McCreesh and Nordström][BogaertsGochtMcCreeshNordstrom2023]
 for a CNF formula, read as the pseudo-Boolean constraints `Cslib.Logic.PL.Clause.toPB` of its
 clauses, whose steps are *clausal* (`Cslib.Logic.PL.VeriPB.Step.isClausal`), translates back into
-an LRAT certificate [Cruz-Filipe et al.][CruzFilipeHeuleHuntKaufmannSchneiderKamp2017] that
-`Cslib.Logic.PL.CNF.checkLRAT` accepts (`Cslib.Logic.PL.VeriPB.checkLRAT_toLRAT`). A step is
+a **RUP-only LRAT (LRUP) certificate without RAT steps** (the RUP fragment of
+[Cruz-Filipe et al.][CruzFilipeHeuleHuntKaufmannSchneiderKamp2017]) that
+`Cslib.Logic.PL.CNF.checkLRUP` accepts (`Cslib.Logic.PL.VeriPB.checkLRUP_toLRUP`). A step is
 clausal when it is a deletion or a `rup` step whose constraint normalizes to degree at most `1`.
 That is how clauses are recognized up to `Cslib.Logic.PL.PBConstr.normalize`: a normalized
 constraint has positive coefficients on distinct variables, so of degree `1` it is the clause of
 its literals, whatever its coefficients, and of degree `0` it holds everywhere. Every clause
 normalizes to degree at most `1` (`Cslib.Logic.PL.Clause.degree_normalize_toPB_le`), so the
-translation of LRAT into VeriPB lands in this fragment.
+translation of LRUP into VeriPB lands in this fragment.
 
-The back-translation `Cslib.Logic.PL.VeriPB.toLRAT` keeps the kernel numbers as certificate
+**Scope (LRUP, not full LRAT).** The linear equivalence below holds strictly between the clausal
+`rup`/`del` fragment of `VeriPB.check` and **RUP-only LRAT (LRUP, `CNF.checkLRUP`)**. Full LRAT
+with RAT steps (`Cslib.Logic.PL.CNF.checkLRATRat`) is **not** simulated by clausal `rup`/`del`
+`VeriPB.check`: full LRAT simulates Extended Resolution and refutes `PHP^{n+1}_n` in polynomial
+size (Cook, 1976), whereas clausal `rup`/`del` `VeriPB.check` translates into LRUP and therefore
+requires exponential size on `PHP^{n+1}_n`
+(`Cslib.Logic.PL.CNF.two_pow_le_of_checkLRUP_pigeonhole`). Simulating RAT and PR steps requires
+`VeriPB.checkRed` with witness-based `red` steps (tracked in
+[#8981](https://github.com/cslib-community/cslib-frontier/issues/8981)).
+
+The back-translation `Cslib.Logic.PL.VeriPB.toLRUP` keeps the kernel numbers as certificate
 numbers, so it renumbers nothing. A `rup` step of degree `1` becomes a RUP step for its clause; a
 `rup` step of degree `0` is dropped, since its constraint propagates nothing; a deletion stays a
-deletion, which LRAT reads the same way. The proof ends with an empty-clause step whose single hint
-is the conclusion: a contradiction among clauses is the empty clause. The hints of a RUP step are
-read along the LRAT database from the negated clause (`Cslib.Logic.PL.VeriPB.lratHints`): the `~`
-hint is dropped, hints that leave two literals of their clause on the current LRAT trail are
-dropped, unit hints are kept, and the hints stop at the first falsified clause.
+deletion, which `checkLRUP` reads the same way. The proof ends with an empty-clause step whose
+single hint is the conclusion: a contradiction among clauses is the empty clause. The hints of a
+RUP step are read along the LRUP database from the negated clause
+(`Cslib.Logic.PL.VeriPB.lrupHints`): the `~` hint is dropped, hints that leave two literals of
+their clause on the current LRUP trail are dropped, unit hints are kept, and the hints stop at the
+first falsified clause.
 
 **Why this is correct.** On a clause, pseudo-Boolean propagation is unit propagation
-(`Cslib.Logic.PL.VeriPB.propagate_eq_unitStep`, `Cslib.Logic.PL.VeriPB.propagate_toPB`). The LRAT
+(`Cslib.Logic.PL.VeriPB.propagate_eq_unitStep`, `Cslib.Logic.PL.VeriPB.propagate_toPB`). The LRUP
 trail contains the negated clause from the start, while the kernel's trail gains it only at the
-`~` hint, so the LRAT trail always contains the kernel's. More literals assumed true keep a
+`~` hint, so the LRUP trail always contains the kernel's. More literals assumed true keep a
 falsified clause falsified and a unit clause unit or falsified
-(`Cslib.Logic.PL.Clause.residual_mono`), so the LRAT propagation conflicts no later than the
-kernel's. The LRAT trail stays consistent, since the clause of a normalized constraint has no
+(`Cslib.Logic.PL.Clause.residual_mono`), so the LRUP propagation conflicts no later than the
+kernel's. The LRUP trail stays consistent, since the clause of a normalized constraint has no
 complementary literals, so the `~` hint never conflicts in the kernel.
 
 **Size.** The certificate has at most one step and one hint more than the proof
-(`Cslib.Logic.PL.VeriPB.size_toLRAT_le`, `Cslib.Logic.PL.VeriPB.lratHintCount_toLRAT_le`), for
-the final empty-clause step. With the embedding `Cslib.Logic.PL.CNF.toVeriPB`, LRAT and the
-clausal `rup`/`del` fragment of the kernel format simulate each other with linear overhead in
-steps and hints (`Cslib.Logic.PL.VeriPB.exists_clausal_check_of_checkLRAT`,
-`Cslib.Logic.PL.VeriPB.exists_checkLRAT_of_clausal_check`).
+(`Cslib.Logic.PL.VeriPB.size_toLRUP_le`, `Cslib.Logic.PL.VeriPB.lrupHintCount_toLRUP_le`), for
+the final empty-clause step. With the embedding `Cslib.Logic.PL.CNF.toVeriPB`, RUP-only LRAT
+(LRUP) and the clausal `rup`/`del` fragment of `VeriPB.check` simulate each other with linear
+overhead in steps and hints (`Cslib.Logic.PL.VeriPB.exists_clausal_check_of_checkLRUP`,
+`Cslib.Logic.PL.VeriPB.exists_checkLRUP_of_clausal_check`).
 
 ## Main definitions
 
 * `Cslib.Logic.PL.VeriPB.Step.isClausal`: the clausal fragment.
-* `Cslib.Logic.PL.VeriPB.lratHints`: the LRAT hints of a kernel RUP step.
-* `Cslib.Logic.PL.VeriPB.toLRAT`: the back-translation.
+* `Cslib.Logic.PL.VeriPB.lrupHints`: the LRUP hints of a kernel RUP step.
+* `Cslib.Logic.PL.VeriPB.toLRUP`: the back-translation to LRUP.
 
 ## Main results
 
 * `Cslib.Logic.PL.Clause.residual_mono`: the residual of a clause is monotone in the trail.
-* `Cslib.Logic.PL.VeriPB.checkLRAT_toLRAT`: an accepted clausal kernel proof translates into an
-  accepted LRAT certificate.
-* `Cslib.Logic.PL.VeriPB.size_toLRAT_le`, `Cslib.Logic.PL.VeriPB.lratHintCount_toLRAT_le`: the
+* `Cslib.Logic.PL.VeriPB.checkLRUP_toLRUP`: an accepted clausal kernel proof translates into an
+  accepted LRUP certificate.
+* `Cslib.Logic.PL.VeriPB.size_toLRUP_le`, `Cslib.Logic.PL.VeriPB.lrupHintCount_toLRUP_le`: the
   size bounds.
-* `Cslib.Logic.PL.VeriPB.exists_clausal_check_of_checkLRAT`,
-  `Cslib.Logic.PL.VeriPB.exists_checkLRAT_of_clausal_check`: the polynomial equivalence.
+* `Cslib.Logic.PL.VeriPB.exists_clausal_check_of_checkLRUP`,
+  `Cslib.Logic.PL.VeriPB.exists_checkLRUP_of_clausal_check`: the linear equivalence between
+  RUP-only LRAT (LRUP) and the clausal `rup`/`del` fragment of `VeriPB.check`.
 
 ## References
 
@@ -103,51 +116,51 @@ def Step.isClausal : Step → Bool
 /-- The clause of a constraint: the literals of its normal form. -/
 def clauseOf (c : PBConstr) : Clause ℕ := c.normalize.terms.map (·.2)
 
-/-- **The LRAT hints of a kernel RUP step**, read along the LRAT database `L` from the trail `t`:
-the `~` hint is dropped, since the LRAT checker starts from the negated clause; a hint naming no
+/-- **The LRUP hints of a kernel RUP step**, read along the LRUP database `L` from the trail `t`:
+the `~` hint is dropped, since `CNF.checkLRUP` starts from the negated clause; a hint naming no
 clause of `L` is dropped, as is a hint whose clause has two literals left; a unit hint is kept,
 and its literal joins the trail; and the hints stop at the first falsified clause. -/
-def lratHints (L : List (ℕ × Clause ℕ)) : List (Literal ℕ) → List Hint → List ℕ
+def lrupHints (L : List (ℕ × Clause ℕ)) : List (Literal ℕ) → List Hint → List ℕ
   | _, [] => []
-  | t, .neg :: hs => lratHints L t hs
+  | t, .neg :: hs => lrupHints L t hs
   | t, .id p :: hs =>
     match L.lookup p with
-    | none => lratHints L t hs
+    | none => lrupHints L t hs
     | some d =>
       match d.residual t with
       | .empty => [p]
-      | .unit l => p :: lratHints L (l :: t) hs
-      | .other => lratHints L t hs
+      | .unit l => p :: lrupHints L (l :: t) hs
+      | .other => lrupHints L t hs
 
-/-- **The back-translation of kernel steps** into LRAT steps, from the LRAT database `L` and the
-next kernel number `n`, with the contradiction `q` named by the conclusion. Certificate numbers are
-kernel numbers, so no renaming is needed.
+/-- **The back-translation of kernel steps** into LRUP (RUP-only LRAT) steps, from the LRUP
+database `L` and the next kernel number `n`, with the contradiction `q` named by the conclusion.
+Certificate numbers are kernel numbers, so no renaming is needed.
 * A `rup` step for a constraint of degree `1` becomes a RUP step for its clause, numbered `n`, with
-  the hints `Cslib.Logic.PL.VeriPB.lratHints`. A `rup` step for a constraint of degree `0` derives
+  the hints `Cslib.Logic.PL.VeriPB.lrupHints`. A `rup` step for a constraint of degree `0` derives
   a constraint that holds everywhere and propagates nothing; it is dropped, and so are hints
   naming it.
-* A deletion is the same deletion: LRAT ignores numbers that name no clause.
+* A deletion is the same deletion: `checkLRUP` ignores numbers that name no clause.
 * At the end, an empty-clause step with the single hint `q`. -/
-def toLRATAux (q : ℕ) : List (ℕ × Clause ℕ) → ℕ → List Step → List LRAT.IntAction
+def toLRUPAux (q : ℕ) : List (ℕ × Clause ℕ) → ℕ → List Step → List LRAT.IntAction
   | _, n, [] => [.addEmpty n #[q]]
   | L, n, .rup c hs :: ss =>
     if c.normalize.degree = 1 then
       .addRup n (clauseOf c).toDIMACS
-          (lratHints L ((clauseOf c).map Std.Sat.Literal.negate) hs).toArray ::
-        toLRATAux q ((n, clauseOf c) :: L) (n + 1) ss
-    else toLRATAux q L (n + 1) ss
+          (lrupHints L ((clauseOf c).map Std.Sat.Literal.negate) hs).toArray ::
+        toLRUPAux q ((n, clauseOf c) :: L) (n + 1) ss
+    else toLRUPAux q L (n + 1) ss
   | L, n, .del ids :: ss =>
-    .del ids.toArray :: toLRATAux q (L.filter fun e => !ids.contains e.1) n ss
+    .del ids.toArray :: toLRUPAux q (L.filter fun e => !ids.contains e.1) n ss
   | _, _, _ :: _ => []
 
-/-- **A clausal kernel proof as an LRAT certificate** for `φ`, whose clauses keep their numbers
-`1, 2, …` (`Cslib.Logic.PL.VeriPB.toLRATAux`). -/
-def toLRAT (φ : CNF ℕ) (P : Proof) : Array LRAT.IntAction :=
-  (toLRATAux P.conclusion φ.lratDB (φ.length + 1) P.steps).toArray
+/-- **A clausal kernel proof as an LRUP (RUP-only LRAT) certificate** for `φ`, whose clauses keep
+their numbers `1, 2, …` (`Cslib.Logic.PL.VeriPB.toLRUPAux`). -/
+def toLRUP (φ : CNF ℕ) (P : Proof) : Array LRAT.IntAction :=
+  (toLRUPAux P.conclusion φ.lratDB (φ.length + 1) P.steps).toArray
 
 /-! ### Correctness -/
 
-/-- A constraint of the kernel database with its clause in the LRAT database, if any. -/
+/-- A constraint of the kernel database with its clause in the LRUP database, if any. -/
 private structure Ent where
   /-- The kernel number, also the certificate number. -/
   num : ℕ
@@ -158,7 +171,7 @@ private structure Ent where
 
 private def pbPart (J : List Ent) : List (ℕ × PBConstr) := J.map fun e => (e.num, e.constr)
 
-private def lratPart (J : List Ent) : List (ℕ × Clause ℕ) :=
+private def lrupPart (J : List Ent) : List (ℕ × Clause ℕ) :=
   J.filterMap fun e => e.clause.map (e.num, ·)
 
 /-- **The constraint agrees with its clause**: on every consistent trail, propagating the
@@ -169,27 +182,27 @@ private def Agrees (e : Ent) : Prop :=
 private theorem pbPart_map_fst (J : List Ent) : (pbPart J).map (·.1) = J.map Ent.num := by
   simp [pbPart, Function.comp_def]
 
-private theorem lookup_lratPart_eq_none {J : List Ent} {p : ℕ} (h : p ∉ J.map Ent.num) :
-    (lratPart J).lookup p = none := by
+private theorem lookup_lrupPart_eq_none {J : List Ent} {p : ℕ} (h : p ∉ J.map Ent.num) :
+    (lrupPart J).lookup p = none := by
   induction J with
   | nil => rfl
   | cons e J ih =>
     simp only [List.map_cons, List.mem_cons, not_or] at h
     have hne : (p == e.num) = false := by simpa using h.1
     cases hc : e.clause <;>
-      simpa only [lratPart, hc, List.filterMap_cons, Option.map_none, Option.map_some,
+      simpa only [lrupPart, hc, List.filterMap_cons, Option.map_none, Option.map_some,
         List.lookup_cons, hne] using ih h.2
 
-private theorem lookup_lratPart_cons {e : Ent} {J : List Ent} {p : ℕ} (hp : p ≠ e.num) :
-    (lratPart (e :: J)).lookup p = (lratPart J).lookup p := by
+private theorem lookup_lrupPart_cons {e : Ent} {J : List Ent} {p : ℕ} (hp : p ≠ e.num) :
+    (lrupPart (e :: J)).lookup p = (lrupPart J).lookup p := by
   have hne : (p == e.num) = false := by simpa using hp
   cases hc : e.clause with
-  | none => simp [lratPart, hc]
-  | some d => simp only [lratPart, hc, List.filterMap_cons, Option.map_some, List.lookup_cons, hne]
+  | none => simp [lrupPart, hc]
+  | some d => simp only [lrupPart, hc, List.filterMap_cons, Option.map_some, List.lookup_cons, hne]
 
 private theorem lookup_pbPart {J : List Ent} (hJ : (J.map Ent.num).Nodup) {p : ℕ}
     {N : PBConstr} (h : lookup (pbPart J) p = some N) :
-    ∃ e ∈ J, e.constr = N ∧ (lratPart J).lookup p = e.clause := by
+    ∃ e ∈ J, e.constr = N ∧ (lrupPart J).lookup p = e.clause := by
   induction J with
   | nil => simp [lookup, pbPart] at h
   | cons e J ih =>
@@ -200,13 +213,13 @@ private theorem lookup_pbPart {J : List Ent} (hJ : (J.map Ent.num).Nodup) {p : �
         Option.some.injEq] at h
       refine ⟨e, List.mem_cons_self, h, ?_⟩
       cases hc : e.clause with
-      | none => simpa [lratPart, hc] using lookup_lratPart_eq_none hJ.1
-      | some d => simp [lratPart, hc]
+      | none => simpa [lrupPart, hc] using lookup_lrupPart_eq_none hJ.1
+      | some d => simp [lrupPart, hc]
     · have hne : (e.num == p) = false := by simpa using hp
       have h' : lookup (pbPart J) p = some N := by
         simpa [lookup, pbPart, List.find?_cons, hne] using h
       obtain ⟨e', he', hc, hl⟩ := ih hJ.2 h'
-      exact ⟨e', List.mem_cons_of_mem _ he', hc, (lookup_lratPart_cons (Ne.symm hp)).trans hl⟩
+      exact ⟨e', List.mem_cons_of_mem _ he', hc, (lookup_lrupPart_cons (Ne.symm hp)).trans hl⟩
 
 /-- What a propagation adds to the trail comes from the constraint. -/
 private theorem mem_or_of_propagate {ρ ρ' : List (Literal ℕ)} {c : PBConstr}
@@ -219,21 +232,21 @@ private theorem mem_or_of_propagate {ρ ρ' : List (Literal ℕ)} {c : PBConstr}
     exact .inr (List.mem_map_of_mem (List.mem_of_mem_filter ht))
   · exact .inl hl
 
-/-- **The kernel hints propagate as their LRAT hints do**, from an LRAT trail `t` that contains
+/-- **The kernel hints propagate as their LRUP hints do**, from an LRUP trail `t` that contains
 the kernel trail and the negated clause `t₀`; the negation `neg` of the clause never conflicts on
 such a trail and adds only literals of `t`. -/
-private theorem propagateHints_lratHints {J : List Ent} (hJ : (J.map Ent.num).Nodup)
+private theorem propagateHints_lrupHints {J : List Ent} (hJ : (J.map Ent.num).Nodup)
     (hA : ∀ e ∈ J, Agrees e) {neg : PBConstr} {t₀ : List (Literal ℕ)}
     (hneg : ∀ ρ t, TrailConsistent t → (∀ l ∈ t₀, l ∈ t) → (∀ l ∈ ρ, l ∈ t) →
       ∃ ρ', propagate ρ neg = some ρ' ∧ ∀ l ∈ ρ', l ∈ t) :
     ∀ (hs : List Hint) (t ρ : List (Literal ℕ)), TrailConsistent t → (∀ l ∈ t₀, l ∈ t) →
       (∀ l ∈ ρ, l ∈ t) → rupHints (pbPart J) neg hs ρ = true →
-      CNF.propagateHints (lratPart J) t (lratHints (lratPart J) t hs) = true
+      CNF.propagateHints (lrupPart J) t (lrupHints (lrupPart J) t hs) = true
   | [], _, _, _, _, _, h => by simp [rupHints] at h
   | .neg :: hs, t, ρ, ht, h₀, hρ, h => by
     obtain ⟨ρ', hp, hρ'⟩ := hneg ρ t ht h₀ hρ
     simp only [rupHints, resolve, hp] at h
-    exact propagateHints_lratHints hJ hA hneg hs t ρ' ht h₀ hρ' h
+    exact propagateHints_lrupHints hJ hA hneg hs t ρ' ht h₀ hρ' h
   | .id p :: hs, t, ρ, ht, h₀, hρ, h => by
     have hρc : TrailConsistent ρ := fun l hl hn => ht l (hρ l hl) (hρ _ hn)
     simp only [rupHints, resolve] at h
@@ -244,38 +257,38 @@ private theorem propagateHints_lratHints {J : List Ent} (hJ : (J.map Ent.num).No
     rcases hc : e.clause with _ | d
     · -- no clause: the kernel propagates nothing, and the hint is dropped
       simp only [hc, Option.elim_none] at h
-      simp only [lratHints, hl, hc]
-      exact propagateHints_lratHints hJ hA hneg hs t ρ ht h₀ hρ h
+      simp only [lrupHints, hl, hc]
+      exact propagateHints_lrupHints hJ hA hneg hs t ρ ht h₀ hρ h
     simp only [hc, Option.elim_some] at h
     rw [hc] at hl
     have hmono := Clause.residual_mono (c := d) hρ
-    -- the LRAT step decides; the kernel step is used only to continue
+    -- the LRUP step decides; the kernel step is used only to continue
     rcases hr : d.residual t with _ | l | _
-    · simp [lratHints, CNF.propagateHints, CNF.propagateWith, hl, hr]
+    · simp [lrupHints, CNF.propagateHints, CNF.propagateWith, hl, hr]
     · obtain ⟨-, hlt, -⟩ := Clause.residual_eq_unit_iff.1 hr
-      have hcont : CNF.propagateHints (lratPart J) (l :: t)
-          (lratHints (lratPart J) (l :: t) hs) = true := by
+      have hcont : CNF.propagateHints (lrupPart J) (l :: t)
+          (lrupHints (lrupPart J) (l :: t) hs) = true := by
         unfold Clause.unitStep at h
         rcases hρr : d.residual ρ with _ | l' | _ <;> simp only [hρr] at h
         · simp [hmono.1 hρr] at hr
         · obtain rfl : l' = l := (Clause.Residual.unit.inj (hr.symm.trans
             ((hmono.2 l' hρr).resolve_left (by simp [hr])))).symm
-          refine propagateHints_lratHints hJ hA hneg hs (l' :: t) _ (ht.cons hlt)
+          refine propagateHints_lrupHints hJ hA hneg hs (l' :: t) _ (ht.cons hlt)
             (fun m hm => List.mem_cons_of_mem _ (h₀ m hm)) (fun m hm => ?_) h
           split at hm
           · exact List.mem_cons_of_mem _ (hρ m hm)
           · exact List.mem_cons.2 ((List.mem_cons.1 hm).imp_right (hρ m))
-        · exact propagateHints_lratHints hJ hA hneg hs (l :: t) ρ (ht.cons hlt)
+        · exact propagateHints_lrupHints hJ hA hneg hs (l :: t) ρ (ht.cons hlt)
             (fun m hm => List.mem_cons_of_mem _ (h₀ m hm))
             (fun m hm => List.mem_cons_of_mem _ (hρ m hm)) h
-      simpa [lratHints, hl, hr, CNF.propagateHints, CNF.propagateWith] using hcont
-    · have hcont : CNF.propagateHints (lratPart J) t (lratHints (lratPart J) t hs) = true := by
+      simpa [lrupHints, hl, hr, CNF.propagateHints, CNF.propagateWith] using hcont
+    · have hcont : CNF.propagateHints (lrupPart J) t (lrupHints (lrupPart J) t hs) = true := by
         unfold Clause.unitStep at h
         rcases hρr : d.residual ρ with _ | l' | _ <;> simp only [hρr] at h
         · simp [hmono.1 hρr] at hr
         · rcases hmono.2 l' hρr with h' | h' <;> rw [hr] at h' <;> cases h'
-        · exact propagateHints_lratHints hJ hA hneg hs t ρ ht h₀ hρ h
-      simpa [lratHints, hl, hr] using hcont
+        · exact propagateHints_lrupHints hJ hA hneg hs t ρ ht h₀ hρ h
+      simpa [lrupHints, hl, hr] using hcont
 
 /-- **The negation of a constraint of degree `1`** never conflicts on a consistent trail that
 contains the negation of its clause, and adds only literals of that trail. -/
@@ -317,21 +330,21 @@ private theorem consistent_clauseOf (c : PBConstr) :
   have heq := List.inj_on_of_nodup_map (nodup_termVar_normalize c) hz hy (by simp [hzy.1])
   cases b <;> simp_all
 
-private theorem lratPart_filter (J : List Ent) (p : ℕ → Bool) :
-    lratPart (J.filter fun e => p e.num) = (lratPart J).filter fun e => p e.1 := by
+private theorem lrupPart_filter (J : List Ent) (p : ℕ → Bool) :
+    lrupPart (J.filter fun e => p e.num) = (lrupPart J).filter fun e => p e.1 := by
   induction J with
   | nil => rfl
   | cons e J ih =>
-    simp only [lratPart] at ih ⊢
+    simp only [lrupPart] at ih ⊢
     cases hc : e.clause <;> by_cases hp : p e.num = true <;> simp [hp, hc, ih]
 
-/-- **The invariant of the back-translation**: from kernel and LRAT databases that agree, a
+/-- **The invariant of the back-translation**: from kernel and LRUP databases that agree, a
 clausal run of kernel steps ending at a database that names the contradiction `q` translates into
-LRAT steps that the LRAT checker accepts. -/
-private theorem checkLRAT_aux (q : ℕ) : ∀ (ss : List Step) (J : List Ent) (n : ℕ)
+LRUP steps that `CNF.checkLRUP` accepts. -/
+private theorem checkLRUP_aux (q : ℕ) : ∀ (ss : List Step) (J : List Ent) (n : ℕ)
     (D : List (ℕ × PBConstr)) (m : ℕ), IdOk (pbPart J) n → (∀ e ∈ J, Agrees e) →
     ss.all Step.isClausal = true → runSteps (pbPart J) n ss = some (D, m) →
-    namesContra D q = true → CNF.checkLRATAux (lratPart J) (toLRATAux q (lratPart J) n ss) = true
+    namesContra D q = true → CNF.checkLRUPAux (lrupPart J) (toLRUPAux q (lrupPart J) n ss) = true
   | [], J, n, D, m, hid, hA, _, hrun, hq => by
     have hJ : (J.map Ent.num).Nodup := pbPart_map_fst J ▸ hid.nodup
     simp only [runSteps, Option.some.injEq, Prod.mk.injEq] at hrun
@@ -352,7 +365,7 @@ private theorem checkLRAT_aux (q : ℕ) : ∀ (ss : List Step) (J : List Ent) (n
       simp only [hc, Option.elim_some, Clause.unitStep] at hagree
       have hr : d.residual [] = .empty := by revert hagree; cases d.residual [] <;> simp
       rw [hc] at hl
-      simp [toLRATAux, CNF.checkLRATAux, CNF.propagateHints, CNF.propagateWith, hl, hr]
+      simp [toLRUPAux, CNF.checkLRUPAux, CNF.propagateHints, CNF.propagateWith, hl, hr]
   | .rup c hs :: ss, J, n, D, m, hid, hA, hcl, hrun, hq => by
     have hJ : (J.map Ent.num).Nodup := pbPart_map_fst J ▸ hid.nodup
     simp only [List.all_cons, Bool.and_eq_true, Step.isClausal, decide_eq_true_eq] at hcl
@@ -366,17 +379,17 @@ private theorem checkLRAT_aux (q : ℕ) : ∀ (ss : List Step) (J : List Ent) (n
         refine List.forall_mem_cons.2 ⟨fun ρ _ => ?_, hA⟩
         exact propagate_eq_unitStep (nodup_termVar_normalize c)
           (fun _ ht => pos_of_mem_normalize ht) h1 ρ
-      have hprop := propagateHints_lratHints hJ hA (negate_ok h1) hs _ [] (consistent_clauseOf c)
+      have hprop := propagateHints_lrupHints hJ hA (negate_ok h1) hs _ [] (consistent_clauseOf c)
         (fun _ h => h) (by simp) hr
-      simp only [toLRATAux, h1, ↓reduceIte, CNF.checkLRATAux, Clause.ofDIMACS_toDIMACS,
+      simp only [toLRUPAux, h1, ↓reduceIte, CNF.checkLRUPAux, Clause.ofDIMACS_toDIMACS,
         hprop, Bool.true_and]
-      exact checkLRAT_aux q ss (⟨n, c.normalize, some (clauseOf c)⟩ :: J) (n + 1) D m
+      exact checkLRUP_aux q ss (⟨n, c.normalize, some (clauseOf c)⟩ :: J) (n + 1) D m
         (hid.cons le_rfl _) hA' hcl hrun hq
     · have h0 : c.normalize.degree = 0 := by omega
       have hA' : ∀ e ∈ (⟨n, c.normalize, none⟩ :: J : List Ent), Agrees e :=
         List.forall_mem_cons.2 ⟨fun ρ _ => propagate_of_degree_eq_zero h0 ρ, hA⟩
-      simp only [toLRATAux, h1, ↓reduceIte]
-      exact checkLRAT_aux q ss (⟨n, c.normalize, none⟩ :: J) (n + 1) D m
+      simp only [toLRUPAux, h1, ↓reduceIte]
+      exact checkLRUP_aux q ss (⟨n, c.normalize, none⟩ :: J) (n + 1) D m
         (hid.cons le_rfl _) hA' hcl hrun hq
   | .del ids :: ss, J, n, D, m, hid, hA, hcl, hrun, hq => by
     simp only [List.all_cons, Bool.and_eq_true, Step.isClausal, true_and] at hcl
@@ -387,20 +400,20 @@ private theorem checkLRAT_aux (q : ℕ) : ∀ (ss : List Step) (J : List Ent) (n
     have hp : pbPart (J.filter fun e => !ids.contains e.num) =
         (pbPart J).filter fun e => !ids.contains e.1 := by
       simp [pbPart, List.filter_map, Function.comp_def]
-    simpa only [toLRATAux, CNF.checkLRATAux, ← lratPart_filter J (fun i => !ids.contains i)] using
-      checkLRAT_aux q ss _ n D m (hp ▸ hid.filter _)
+    simpa only [toLRUPAux, CNF.checkLRUPAux, ← lrupPart_filter J (fun i => !ids.contains i)] using
+      checkLRUP_aux q ss _ n D m (hp ▸ hid.filter _)
         (fun e he => hA e (List.mem_of_mem_filter he)) hcl (hp ▸ hrun) hq
   | .pol _ :: _, _, _, _, _, _, _, hcl, _, _ => by simp [Step.isClausal] at hcl
   | .rupSearch _ :: _, _, _, _, _, _, _, hcl, _, _ => by simp [Step.isClausal] at hcl
   | .pbc .. :: _, _, _, _, _, _, _, hcl, _, _ => by simp [Step.isClausal] at hcl
 
-/-- **Clausal VeriPB proofs are LRAT certificates**: if the kernel checker accepts a proof for the
-clauses of `φ` read as pseudo-Boolean constraints, and its steps are clausal `rup` steps and
-deletions, the LRAT checker accepts its back-translation. -/
-theorem checkLRAT_toLRAT {φ : CNF ℕ} {P : Proof} (hP : P.steps.all Step.isClausal = true)
-    (h : check (φ.map Clause.toPB) P = true) : φ.checkLRAT (toLRAT φ P) = true := by
+/-- **Clausal VeriPB proofs are LRUP (RUP-only LRAT) certificates**: if `VeriPB.check` accepts a
+proof for the clauses of `φ` read as pseudo-Boolean constraints, and its steps are clausal `rup`
+steps and deletions, `CNF.checkLRUP` accepts its back-translation `toLRUP`. -/
+theorem checkLRUP_toLRUP {φ : CNF ℕ} {P : Proof} (hP : P.steps.all Step.isClausal = true)
+    (h : check (φ.map Clause.toPB) P = true) : φ.checkLRUP (toLRUP φ P) = true := by
   let J : List Ent := φ.lratDB.map fun e => ⟨e.1, e.2.toPB.normalize, some e.2⟩
-  have hl : lratPart J = φ.lratDB := by simp [J, lratPart, List.filterMap_map]
+  have hl : lrupPart J = φ.lratDB := by simp [J, lrupPart, List.filterMap_map]
   have hp : pbPart J = initDb (φ.map Clause.toPB) := by
     simp [J, pbPart, initDb, CNF.lratDB, List.zipIdx_map, Function.comp_def]
   have hA : ∀ e ∈ J, Agrees e := fun _ he => by
@@ -411,85 +424,89 @@ theorem checkLRAT_toLRAT {φ : CNF ℕ} {P : Proof} (hP : P.steps.all Step.isCla
   rw [hn] at h
   split at h
   · rename_i D m hrun
-    unfold CNF.checkLRAT toLRAT
+    unfold CNF.checkLRUP toLRUP
     rw [List.toList_toArray, ← hl]
-    exact checkLRAT_aux _ _ J _ D m (hp ▸ hn ▸ idOk_initDb _) hA hP (hp ▸ hrun) h
+    exact checkLRUP_aux _ _ J _ D m (hp ▸ hn ▸ idOk_initDb _) hA hP (hp ▸ hrun) h
   · cases h
 
 /-! ### Size -/
 
-private theorem length_lratHints_le (L : List (ℕ × Clause ℕ)) :
-    ∀ (t : List (Literal ℕ)) (hs : List Hint), (lratHints L t hs).length ≤ hs.length
+private theorem length_lrupHints_le (L : List (ℕ × Clause ℕ)) :
+    ∀ (t : List (Literal ℕ)) (hs : List Hint), (lrupHints L t hs).length ≤ hs.length
   | _, [] => le_rfl
-  | t, .neg :: hs => (length_lratHints_le L t hs).trans (Nat.le_succ _)
+  | t, .neg :: hs => (length_lrupHints_le L t hs).trans (Nat.le_succ _)
   | t, .id p :: hs => by
-    simp only [lratHints]
+    simp only [lrupHints]
     split
-    · exact (length_lratHints_le L t hs).trans (Nat.le_succ _)
+    · exact (length_lrupHints_le L t hs).trans (Nat.le_succ _)
     · split
       · simp
-      · simpa using length_lratHints_le L _ hs
-      · exact (length_lratHints_le L t hs).trans (Nat.le_succ _)
+      · simpa using length_lrupHints_le L _ hs
+      · exact (length_lrupHints_le L t hs).trans (Nat.le_succ _)
 
-private theorem toLRATAux_size (q : ℕ) : ∀ (L : List (ℕ × Clause ℕ)) (n : ℕ) (ss : List Step),
-    (toLRATAux q L n ss).length ≤ ss.length + 1 ∧
-      CNF.lratHintCount (toLRATAux q L n ss) ≤ hintCount ss + 1
-  | _, _, [] => by simp [toLRATAux, CNF.lratHintCount]
+private theorem toLRUPAux_size (q : ℕ) : ∀ (L : List (ℕ × Clause ℕ)) (n : ℕ) (ss : List Step),
+    (toLRUPAux q L n ss).length ≤ ss.length + 1 ∧
+      CNF.lrupHintCount (toLRUPAux q L n ss) ≤ hintCount ss + 1
+  | _, _, [] => by simp [toLRUPAux, CNF.lrupHintCount]
   | L, n, .rup c hs :: ss => by
-    simp only [toLRATAux]
+    simp only [toLRUPAux]
     split
-    · have ih := toLRATAux_size q ((n, clauseOf c) :: L) (n + 1) ss
-      have := length_lratHints_le L ((clauseOf c).map Std.Sat.Literal.negate) hs
-      simp only [List.length_cons, CNF.lratHintCount, List.size_toArray, hintCount,
+    · have ih := toLRUPAux_size q ((n, clauseOf c) :: L) (n + 1) ss
+      have := length_lrupHints_le L ((clauseOf c).map Std.Sat.Literal.negate) hs
+      simp only [List.length_cons, CNF.lrupHintCount, List.size_toArray, hintCount,
         Step.hintCount]
       omega
-    · have ih := toLRATAux_size q L (n + 1) ss
+    · have ih := toLRUPAux_size q L (n + 1) ss
       simp only [List.length_cons, hintCount, Step.hintCount]; omega
   | L, n, .del ids :: ss => by
-    have ih := toLRATAux_size q (L.filter fun e => !ids.contains e.1) n ss
-    simp only [toLRATAux, List.length_cons, CNF.lratHintCount, hintCount, Step.hintCount]; omega
-  | _, _, .pol _ :: _ => by simp [toLRATAux, CNF.lratHintCount]
-  | _, _, .rupSearch _ :: _ => by simp [toLRATAux, CNF.lratHintCount]
-  | _, _, .pbc .. :: _ => by simp [toLRATAux, CNF.lratHintCount]
+    have ih := toLRUPAux_size q (L.filter fun e => !ids.contains e.1) n ss
+    simp only [toLRUPAux, List.length_cons, CNF.lrupHintCount, hintCount, Step.hintCount]; omega
+  | _, _, .pol _ :: _ => by simp [toLRUPAux, CNF.lrupHintCount]
+  | _, _, .rupSearch _ :: _ => by simp [toLRUPAux, CNF.lrupHintCount]
+  | _, _, .pbc .. :: _ => by simp [toLRUPAux, CNF.lrupHintCount]
 
 /-- **The back-translation has at most one step more than the proof**: the empty-clause step for
 the conclusion. -/
-theorem size_toLRAT_le (φ : CNF ℕ) (P : Proof) : (toLRAT φ P).size ≤ P.steps.length + 1 := by
-  simpa [toLRAT] using (toLRATAux_size P.conclusion φ.lratDB (φ.length + 1) P.steps).1
+theorem size_toLRUP_le (φ : CNF ℕ) (P : Proof) : (toLRUP φ P).size ≤ P.steps.length + 1 := by
+  simpa [toLRUP] using (toLRUPAux_size P.conclusion φ.lratDB (φ.length + 1) P.steps).1
 
 /-- **The back-translation has at most one hint more than the proof**: the hint of the
 empty-clause step. -/
-theorem lratHintCount_toLRAT_le (φ : CNF ℕ) (P : Proof) :
-    CNF.lratHintCount (toLRAT φ P).toList ≤ hintCount P.steps + 1 := by
-  simpa [toLRAT] using (toLRATAux_size P.conclusion φ.lratDB (φ.length + 1) P.steps).2
+theorem lrupHintCount_toLRUP_le (φ : CNF ℕ) (P : Proof) :
+    CNF.lrupHintCount (toLRUP φ P).toList ≤ hintCount P.steps + 1 := by
+  simpa [toLRUP] using (toLRUPAux_size P.conclusion φ.lratDB (φ.length + 1) P.steps).2
 
-/-! ### Polynomial equivalence -/
+/-! ### Linear equivalence (LRUP vs. clausal `VeriPB.check`) -/
 
-/-- **Clausal kernel proofs simulate LRAT**: an accepted LRAT certificate of `S` steps and `H`
-hints gives an accepted clausal kernel proof of at most `S` steps and `H + S` hints
-(`Cslib.Logic.PL.CNF.toVeriPB`). -/
-theorem exists_clausal_check_of_checkLRAT {φ : CNF ℕ} {cert : Array LRAT.IntAction}
-    (h : φ.checkLRAT cert = true) :
+/-- **Clausal kernel proofs simulate LRUP (RUP-only LRAT)**: an accepted LRUP certificate
+(`CNF.checkLRUP`, without RAT steps) of `S` steps and `H` hints gives an accepted clausal
+`VeriPB.check` proof of at most `S` steps and `H + S` hints (`Cslib.Logic.PL.CNF.toVeriPB`). Full
+LRAT with RAT steps (`CNF.checkLRATRat`) is not simulated by clausal `rup`/`del` `VeriPB.check`
+and requires `VeriPB.checkRed` (#8981). -/
+theorem exists_clausal_check_of_checkLRUP {φ : CNF ℕ} {cert : Array LRAT.IntAction}
+    (h : φ.checkLRUP cert = true) :
     ∃ P : Proof, check (φ.map Clause.toPB) P = true ∧ P.steps.all Step.isClausal = true ∧
       P.steps.length ≤ cert.size ∧
-        hintCount P.steps ≤ CNF.lratHintCount cert.toList + cert.size := by
+        hintCount P.steps ≤ CNF.lrupHintCount cert.toList + cert.size := by
   refine ⟨φ.toVeriPB cert, CNF.check_toVeriPB h, List.all_eq_true.2 fun s hs => ?_,
     CNF.length_toVeriPB_le φ cert, CNF.hintCount_toVeriPB_le φ cert⟩
   rcases CNF.toVeriPB_fragment φ cert s hs with ⟨d, hs, rfl⟩ | ⟨ids, rfl⟩
   · simpa [Step.isClausal] using Clause.degree_normalize_toPB_le d
   · rfl
 
-/-- **LRAT simulates clausal kernel proofs**: an accepted clausal kernel proof of `S` steps and
-`H` hints gives an accepted LRAT certificate of at most `S + 1` steps and `H + 1` hints
-(`Cslib.Logic.PL.VeriPB.toLRAT`). With
-`Cslib.Logic.PL.VeriPB.exists_clausal_check_of_checkLRAT`, LRAT and the clausal `rup`/`del`
-fragment of the kernel format polynomially, indeed linearly, simulate each other, size counting
-steps and hints. -/
-theorem exists_checkLRAT_of_clausal_check {φ : CNF ℕ} {P : Proof}
+/-- **LRUP (RUP-only LRAT) simulates clausal kernel proofs**: an accepted clausal `VeriPB.check`
+proof of `S` steps and `H` hints gives an accepted LRUP certificate (`CNF.checkLRUP`, hence also
+accepted by full LRAT `CNF.checkLRATRat`) of at most `S + 1` steps and `H + 1` hints
+(`Cslib.Logic.PL.VeriPB.toLRUP`). With
+`Cslib.Logic.PL.VeriPB.exists_clausal_check_of_checkLRUP`, **RUP-only LRAT (LRUP)** and the
+clausal `rup`/`del` fragment of `VeriPB.check` linearly simulate each other, size counting steps
+and hints. (Full LRAT with RAT steps is not simulated in the forward direction by clausal
+`rup`/`del` `VeriPB.check`, which requires `VeriPB.checkRed`, #8981.) -/
+theorem exists_checkLRUP_of_clausal_check {φ : CNF ℕ} {P : Proof}
     (hP : P.steps.all Step.isClausal = true) (h : check (φ.map Clause.toPB) P = true) :
-    ∃ cert : Array LRAT.IntAction, φ.checkLRAT cert = true ∧ cert.size ≤ P.steps.length + 1 ∧
-      CNF.lratHintCount cert.toList ≤ hintCount P.steps + 1 :=
-  ⟨toLRAT φ P, checkLRAT_toLRAT hP h, size_toLRAT_le φ P, lratHintCount_toLRAT_le φ P⟩
+    ∃ cert : Array LRAT.IntAction, φ.checkLRUP cert = true ∧ cert.size ≤ P.steps.length + 1 ∧
+      CNF.lrupHintCount cert.toList ≤ hintCount P.steps + 1 :=
+  ⟨toLRUP φ P, checkLRUP_toLRUP hP h, size_toLRUP_le φ P, lrupHintCount_toLRUP_le φ P⟩
 
 end VeriPB
 

@@ -10,15 +10,16 @@ module
 public import CslibFrontier.Logics.Propositional.CNF.LRAT
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLike
 
-/-! # LRAT certificates from tree-like resolution refutations
+/-! # LRUP (RUP-only LRAT) certificates from tree-like resolution refutations
 
 A resolvent is a RUP clause of its two premises: from the negation of `c₁.resolvent c₂ v`, every
 literal of `c₁` but `(v, true)` is false, so `c₁` forces `v`, and then every literal of `c₂` is
-false. So a tree-like derivation (`Cslib.Logic.PL.CNF.Derivation`) compiles to an LRAT
-certificate with one RUP step for each resolution step, hinting the numbers of its two premises,
-followed by an empty-clause step hinting the conclusion, for a derivation of the empty clause
-(`Cslib.Logic.PL.CNF.Derivation.toLRAT`). The checker accepts the certificate of every tree-like
-refutation (`Cslib.Logic.PL.CNF.Derivation.checkLRAT_toLRAT`).
+false. So a tree-like derivation (`Cslib.Logic.PL.CNF.Derivation`) compiles to a RUP-only LRAT
+(LRUP) certificate with one RUP step for each resolution step, hinting the numbers of its two
+premises, followed by an empty-clause step hinting the conclusion, for a derivation of the empty
+clause (`Cslib.Logic.PL.CNF.Derivation.toLRAT`). The LRUP checker `Cslib.Logic.PL.CNF.checkLRUP`
+(and hence full LRAT `Cslib.Logic.PL.CNF.checkLRATRat`) accepts the certificate of every tree-like
+refutation (`Cslib.Logic.PL.CNF.Derivation.checkLRUP_toLRAT`).
 
 The clauses of the formula keep their numbers `1, 2, …`; a leaf names the first clause of the
 formula equal to it, and the resolvents are numbered from one past the last clause of the formula
@@ -27,11 +28,11 @@ on, in post-order.
 ## Main definitions
 
 * `Cslib.Logic.PL.CNF.Derivation.lratSteps`, `Cslib.Logic.PL.CNF.Derivation.toLRAT`: the
-  certificate of a tree-like derivation.
+  RUP-only LRAT certificate of a tree-like derivation.
 
 ## Main results
 
-* `Cslib.Logic.PL.CNF.Derivation.checkLRAT_toLRAT`: the checker accepts the certificate of a
+* `Cslib.Logic.PL.CNF.Derivation.checkLRUP_toLRAT`: the LRUP checker accepts the certificate of a
   tree-like refutation.
 * `Cslib.Logic.PL.CNF.Derivation.size_toLRAT`: the certificate of a tree-like refutation has one
   step for each leaf: a RUP step for each resolution step, and the final empty-clause step.
@@ -113,16 +114,16 @@ theorem propagateHints_resolvent {db : List (ℕ × Clause ℕ)} {i₁ i₂ v : 
     (fun m hm hne => List.mem_cons_of_mem _ (hT m (Clause.mem_resolvent.2 (.inr ⟨hm, hne⟩))))
     fun _ h => (h (by simp [Std.Sat.Literal.negate])).elim
 
-/-- A database that numbers every clause of the formula as `checkLRAT` does, and every other
+/-- A database that numbers every clause of the formula as `checkLRUP` does, and every other
 entry below `k`. -/
 private def LRATGood (φ : CNF ℕ) (k : ℕ) (db : List (ℕ × Clause ℕ)) : Prop :=
   (∀ e ∈ db, e.1 < k) ∧ ∀ c ∈ φ, db.find? (·.1 == φ.idxOf c + 1) = some (φ.idxOf c + 1, c)
 
-/-- The steps of a tree-like derivation pass the checker, adding its conclusion to the database
-under its number and keeping the entries below `k`. -/
-private theorem Derivation.checkLRATAux_lratSteps {c : Clause ℕ} (d : φ.Derivation c) :
+/-- The steps of a tree-like derivation pass the LRUP checker, adding its conclusion to the
+database under its number and keeping the entries below `k`. -/
+private theorem Derivation.checkLRUPAux_lratSteps {c : Clause ℕ} (d : φ.Derivation c) :
     ∀ (k : ℕ) (db : List (ℕ × Clause ℕ)), φ.length < k → LRATGood φ k db →
-      ∃ db', (∀ rest, checkLRATAux db ((d.lratSteps k).actions ++ rest) = checkLRATAux db' rest) ∧
+      ∃ db', (∀ rest, checkLRUPAux db ((d.lratSteps k).actions ++ rest) = checkLRUPAux db' rest) ∧
         db'.find? (·.1 == (d.lratSteps k).id) = some ((d.lratSteps k).id, c) ∧
         k ≤ (d.lratSteps k).next ∧ (d.lratSteps k).id < (d.lratSteps k).next ∧
         LRATGood φ (d.lratSteps k).next db' ∧
@@ -145,7 +146,7 @@ private theorem Derivation.checkLRATAux_lratSteps {c : Clause ℕ} (d : φ.Deriv
     refine ⟨(r₂.next, c₁.resolvent c₂ v) :: db₂, fun rest => ?_, ?_, ?_, ?_,
       ⟨fun e he => ?_, fun c hc => ?_⟩, fun j hj => ?_⟩
     · simp only [List.append_assoc, List.singleton_append, hrun₁, hrun₂]
-      simp only [checkLRATAux, Clause.ofDIMACS_toDIMACS] at hprop ⊢
+      simp only [checkLRUPAux, Clause.ofDIMACS_toDIMACS] at hprop ⊢
       simp [hprop]
     · simp
     · omega
@@ -159,7 +160,7 @@ private theorem Derivation.checkLRATAux_lratSteps {c : Clause ℕ} (d : φ.Deriv
     · rw [List.find?_cons_of_neg (by simp; omega)]
       rw [hpres₂ j (by omega), hpres₁ j hj]
 
-/-- The numbering of the clauses of a formula by `checkLRAT`, from `n + 1` on, finds every clause
+/-- The numbering of the clauses of a formula by `checkLRUP`, from `n + 1` on, finds every clause
 under the number of its first occurrence. -/
 private theorem find?_zipIdx_idxOf {c : Clause ℕ} :
     ∀ (φ : CNF ℕ) (n : ℕ), c ∈ φ →
@@ -176,8 +177,8 @@ private theorem find?_zipIdx_idxOf {c : Clause ℕ} :
       rwa [show (n + 1 == (φ.idxOf c).succ + n + 1) = false by simp,
         show (φ.idxOf c).succ + n + 1 = φ.idxOf c + (n + 1) + 1 by omega]
 
-/-- **The checker accepts the certificate of every tree-like refutation.** -/
-theorem Derivation.checkLRAT_toLRAT (d : φ.Derivation []) : φ.checkLRAT d.toLRAT = true := by
+/-- **The LRUP checker accepts the certificate of every tree-like refutation.** -/
+theorem Derivation.checkLRUP_toLRAT (d : φ.Derivation []) : φ.checkLRUP d.toLRAT = true := by
   have hgood : LRATGood φ (φ.length + 1) φ.lratDB := by
     refine ⟨fun e he => ?_, fun c hc => by
       have := find?_zipIdx_idxOf φ 0 hc
@@ -187,8 +188,8 @@ theorem Derivation.checkLRAT_toLRAT (d : φ.Derivation []) : φ.checkLRAT d.toLR
     have := List.snd_lt_add_of_mem_zipIdx hp
     simp only at this ⊢
     omega
-  obtain ⟨db, hrun, hid, -, -, -, -⟩ := d.checkLRATAux_lratSteps _ _ (by omega) hgood
-  simp only [checkLRAT, toLRAT, List.toList_toArray, hrun, checkLRATAux, propagateHints_cons,
+  obtain ⟨db, hrun, hid, -, -, -, -⟩ := d.checkLRUPAux_lratSteps _ _ (by omega) hgood
+  simp only [checkLRUP, toLRAT, List.toList_toArray, hrun, checkLRUPAux, propagateHints_cons,
     hid]
   rfl
 

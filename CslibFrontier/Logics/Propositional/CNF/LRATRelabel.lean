@@ -9,14 +9,14 @@ module
 
 public import CslibFrontier.Logics.Propositional.CNF.LRAT
 
-/-! # Renaming the variables of an LRAT certificate
+/-! # Renaming the variables of an LRUP (RUP-only LRAT) certificate
 
 Renaming the variables of a formula along an injective map `g`, and the literals of a certificate
-along the same map, does not change whether the checker accepts the certificate
-(`Cslib.Logic.PL.CNF.checkLRAT_relabel`). The checker only compares literals for equality and
-looks clauses up by number, and an injective renaming preserves both. A solver can therefore work
-on a formula whose variables have been renamed, for example to `0, …, k - 1`, and translate its
-certificate back to the original variables.
+along the same map, does not change whether the RUP-only checker `Cslib.Logic.PL.CNF.checkLRUP`
+accepts the certificate (`Cslib.Logic.PL.CNF.checkLRUP_relabel`). The checker only compares
+literals for equality and looks clauses up by number, and an injective renaming preserves both. A
+solver can therefore work on a formula whose variables have been renamed, for example to
+`0, …, k - 1`, and translate its certificate back to the original variables.
 
 ## Main definitions
 
@@ -25,7 +25,7 @@ certificate back to the original variables.
 
 ## Main results
 
-* `Cslib.Logic.PL.CNF.checkLRAT_relabel`: the checker accepts a renamed certificate for the
+* `Cslib.Logic.PL.CNF.checkLRUP_relabel`: the LRUP checker accepts a renamed certificate for the
   renamed formula exactly when it accepts the original.
 -/
 
@@ -116,10 +116,10 @@ theorem CNF.propagateHints_relabel (hg : Function.Injective g) (db : List (ℕ �
         · rfl
         · exact ih (l :: trail)
 
-theorem CNF.checkLRATAux_relabel (hg : Function.Injective g) (db : List (ℕ × Clause ℕ))
+theorem CNF.checkLRUPAux_relabel (hg : Function.Injective g) (db : List (ℕ × Clause ℕ))
     (cert : List LRAT.IntAction) :
-    CNF.checkLRATAux (db.map fun e => (e.1, e.2.relabel g)) (cert.map (relabelAction g)) =
-      CNF.checkLRATAux db cert := by
+    CNF.checkLRUPAux (db.map fun e => (e.1, e.2.relabel g)) (cert.map (relabelAction g)) =
+      CNF.checkLRUPAux db cert := by
   induction cert generalizing db with
   | nil => rfl
   | cons a cert ih =>
@@ -127,7 +127,7 @@ theorem CNF.checkLRATAux_relabel (hg : Function.Injective g) (db : List (ℕ × 
     | addEmpty i hints =>
       exact CNF.propagateHints_relabel hg db [] hints.toList
     | addRup i c hints =>
-      simp only [List.map_cons, relabelAction, CNF.checkLRATAux, Array.toList_map,
+      simp only [List.map_cons, relabelAction, CNF.checkLRUPAux, Array.toList_map,
         Clause.ofDIMACS_map_relabelDIMACS]
       have htrail : ((Clause.ofDIMACS c.toList).relabel g).map Std.Sat.Literal.negate =
           ((Clause.ofDIMACS c.toList).map Std.Sat.Literal.negate).map (Prod.map g id) := by
@@ -137,22 +137,22 @@ theorem CNF.checkLRATAux_relabel (hg : Function.Injective g) (db : List (ℕ × 
       exact ih ((i, Clause.ofDIMACS c.toList) :: db)
     | addRat => rfl
     | del ids =>
-      simp only [List.map_cons, relabelAction, CNF.checkLRATAux, List.filter_map,
+      simp only [List.map_cons, relabelAction, CNF.checkLRUPAux, List.filter_map,
         Function.comp_def]
       exact ih _
 
-/-- **The checker is invariant under injective renaming**: it accepts a certificate with its
+/-- **The LRUP checker is invariant under injective renaming**: it accepts a certificate with its
 literals renamed along an injective `g` for the renamed formula exactly when it accepts the
 original certificate for the original formula. -/
-theorem CNF.checkLRAT_relabel (hg : Function.Injective g) (φ : CNF ℕ)
+theorem CNF.checkLRUP_relabel (hg : Function.Injective g) (φ : CNF ℕ)
     (cert : Array LRAT.IntAction) :
-    (φ.relabel g).checkLRAT (cert.map (relabelAction g)) = φ.checkLRAT cert := by
-  unfold CNF.checkLRAT CNF.lratDB
+    (φ.relabel g).checkLRUP (cert.map (relabelAction g)) = φ.checkLRUP cert := by
+  unfold CNF.checkLRUP CNF.lratDB
   have hdb : (CNF.relabel g φ).zipIdx.map (fun e => (e.2 + 1, e.1)) =
       (φ.zipIdx.map fun e => (e.2 + 1, e.1)).map fun e => (e.1, e.2.relabel g) := by
     simp [CNF.relabel, List.zipIdx_map, Function.comp_def]
   rw [hdb, Array.toList_map]
-  exact CNF.checkLRATAux_relabel hg _ _
+  exact CNF.checkLRUPAux_relabel hg _ _
 
 end Relabel
 

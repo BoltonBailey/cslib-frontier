@@ -11,29 +11,35 @@ public import CslibFrontier.Logics.Propositional.CNF
 public import Std.Tactic.BVDecide.LRAT.Actions
 import CslibFrontier.Foundations.Data.List.Lookup
 
-/-! # A kernel-reducible LRAT checker
+/-! # A kernel-reducible LRUP (RUP-only LRAT) checker
 
 An LRAT certificate [Cruz-Filipe et al.][CruzFilipeHeuleHuntKaufmannSchneiderKamp2017] refutes a
-formula in conjunctive normal form by a sequence of steps, each adding a clause, adding the empty
-clause, or deleting clauses. Every clause has a number: the clauses of the formula are numbered
-`1, 2, …` in order, and every added clause carries its own number. An added clause comes with
-*hints*, a list of numbers of clauses. Starting from the negation of the added clause, the hinted
-clauses are visited in order. Each must have all but one of its literals false, and then the
-remaining literal becomes true, except the last, which must have all its literals false. So the
+formula in conjunctive normal form by a sequence of steps, each adding a clause (by RUP or RAT),
+adding the empty clause, or deleting clauses. Every clause has a number: the clauses of the formula
+are numbered `1, 2, …` in order, and every added clause carries its own number. An added RUP clause
+comes with *hints*, a list of numbers of clauses. Starting from the negation of the added clause,
+the hinted clauses are visited in order. Each must have all but one of its literals false, and then
+the remaining literal becomes true, except the last, which must have all its literals false. So the
 added clause follows from the hinted clauses by unit propagation: it is a *RUP* clause.
 
-`Cslib.Logic.PL.CNF.checkLRAT φ cert` checks a certificate in the format of Lean core's
-`Std.Tactic.BVDecide.LRAT.IntAction`: literals are nonzero integers in DIMACS style, so the
-variable `v` of `φ : CNF ℕ` is written `v + 1`, and is negated by negating the integer. It accepts
-RUP steps, empty-clause steps and deletions, and rejects RAT steps, which
-`Cslib.Logic.PL.CNF.checkLRATRat` also checks. It is written with structural
-recursion on lists, so the kernel can evaluate it and `decide` proves that it accepts a given
-certificate. Lean core's `Std.Tactic.BVDecide.LRAT.check` checks the same format, but the kernel
-cannot evaluate it, and it is only proved sound, not complete.
+`Cslib.Logic.PL.CNF.checkLRUP φ cert` checks the **RUP-only (LRUP) fragment** of LRAT in the format
+of Lean core's `Std.Tactic.BVDecide.LRAT.IntAction`: literals are nonzero integers in DIMACS style,
+so the variable `v` of `φ : CNF ℕ` is written `v + 1`, and is negated by negating the integer. It
+accepts RUP steps, empty-clause steps and deletions, and **rejects every RAT step**. Full LRAT with
+RAT steps is checked separately by `Cslib.Logic.PL.CNF.checkLRATRat` (alongside the kernel trie
+checker `Cslib.Logic.PL.CNF.checkLRATKernel` and the array checker
+`Cslib.Logic.PL.CNF.checkLRATFast`). Because RAT steps simulate Extended Resolution while RUP-only
+certificates are polynomially equivalent to Resolution, the two checkers belong to exponentially
+separated proof systems.
+
+`checkLRUP` is written with structural recursion on lists, so the kernel can evaluate it and
+`decide` proves that it accepts a given certificate. Lean core's `Std.Tactic.BVDecide.LRAT.check`
+checks full LRAT in the same format, but the kernel cannot evaluate it, and it is only proved
+sound, not complete.
 
 A clause added by a RUP step holds under every assignment satisfying the clauses so far, so an
-accepted certificate shows that the formula has no model
-(`Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRAT`).
+accepted LRUP certificate shows that the formula has no model
+(`Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRUP`).
 
 ## Main definitions
 
@@ -44,14 +50,14 @@ accepted certificate shows that the formula has no model
 * `Cslib.Logic.PL.Clause.residual`: what is left of a clause once its false literals are removed:
   nothing, one literal possibly repeated, or more.
 * `Cslib.Logic.PL.CNF.propagateHints`: unit propagation along hints.
-* `Cslib.Logic.PL.CNF.lratHintCount`: the number of hints of a certificate.
-* `Cslib.Logic.PL.CNF.checkLRAT`: the checker.
+* `Cslib.Logic.PL.CNF.lrupHintCount`: the number of RUP and empty-clause hints of a certificate.
+* `Cslib.Logic.PL.CNF.checkLRUP`: the RUP-only (LRUP) checker.
 
 ## Main results
 
 * `Cslib.Logic.PL.CNF.propagateHints_cons_of_forall_ne`: a hinted clause whose literals other than
   `l` are false ends propagation successfully or propagates `l`.
-* `Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRAT`: a formula with an accepted certificate is
+* `Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRUP`: a formula with an accepted LRUP certificate is
   unsatisfiable.
 
 ## References
@@ -248,32 +254,34 @@ theorem CNF.propagateHints_cons_of_forall_ne {db : List (ℕ × Clause ℕ)} {t 
   refine propagateWith_cons_of_forall_ne (c := e.2) ?_ hfalse hnext
   simp only [List.lookup_eq_map_find?, hk, he, Option.map_some]
 
-/-- The **number of hints** of a certificate: the total length of the hint lists of its RUP and
-empty-clause steps. The checker reads no other hints: it rejects RAT steps. -/
-def CNF.lratHintCount : List LRAT.IntAction → ℕ
+/-- The **number of RUP and empty-clause hints** of a certificate: the total length of the hint
+lists of its RUP and empty-clause steps. `CNF.checkLRUP` reads no other hints and rejects RAT
+steps. -/
+def CNF.lrupHintCount : List LRAT.IntAction → ℕ
   | [] => 0
-  | .addRup _ _ hints :: rest => hints.size + lratHintCount rest
-  | .addEmpty _ hints :: rest => hints.size + lratHintCount rest
-  | _ :: rest => lratHintCount rest
+  | .addRup _ _ hints :: rest => hints.size + lrupHintCount rest
+  | .addEmpty _ hints :: rest => hints.size + lrupHintCount rest
+  | _ :: rest => lrupHintCount rest
 
-/-- The checker on a database of numbered clauses. -/
-def CNF.checkLRATAux : List (ℕ × Clause ℕ) → List LRAT.IntAction → Bool
+/-- The RUP-only (LRUP) checker on a database of numbered clauses; RAT steps are rejected. -/
+def CNF.checkLRUPAux : List (ℕ × Clause ℕ) → List LRAT.IntAction → Bool
   | _, [] => false
   | db, .addEmpty _ hints :: _ => propagateHints db [] hints.toList
   | db, .addRup id c hints :: rest =>
     propagateHints db ((Clause.ofDIMACS c.toList).map Std.Sat.Literal.negate) hints.toList &&
-      checkLRATAux ((id, Clause.ofDIMACS c.toList) :: db) rest
+      checkLRUPAux ((id, Clause.ofDIMACS c.toList) :: db) rest
   | _, .addRat .. :: _ => false
-  | db, .del ids :: rest => checkLRATAux (db.filter fun e => !ids.toList.contains e.1) rest
+  | db, .del ids :: rest => checkLRUPAux (db.filter fun e => !ids.toList.contains e.1) rest
 
 /-- The numbered clauses the checker starts from: clause `i` of `φ` has the number `i + 1`. -/
 def CNF.lratDB (φ : CNF ℕ) : List (ℕ × Clause ℕ) :=
   φ.zipIdx.map fun e => (e.2 + 1, e.1)
 
-/-- **The LRAT checker**: the clauses of `φ` are numbered from `1`, and the certificate must reach
-an empty-clause step through RUP steps and deletions. -/
-def CNF.checkLRAT (φ : CNF ℕ) (cert : Array LRAT.IntAction) : Bool :=
-  checkLRATAux φ.lratDB cert.toList
+/-- **The LRUP (RUP-only LRAT) checker**: the clauses of `φ` are numbered from `1`, and the
+certificate must reach an empty-clause step through RUP steps and deletions; RAT steps are
+rejected (for full LRAT with RAT steps, see `Cslib.Logic.PL.CNF.checkLRATRat`). -/
+def CNF.checkLRUP (φ : CNF ℕ) (cert : Array LRAT.IntAction) : Bool :=
+  checkLRUPAux φ.lratDB cert.toList
 
 /-- Unit propagation along hints reads the starting literals only through membership. -/
 theorem CNF.propagateWith_congr (lookup : ℕ → Option (Clause ℕ)) :
@@ -343,11 +351,11 @@ theorem CNF.eval_of_propagateHints {db : List (ℕ × Clause ℕ)} {σ : ℕ →
   rw [Literal.eval_negate]
   simpa [Literal.eval] using fun hσ => hne ((Clause.eval_eq_true_iff σ c).2 ⟨l₀, hl₀, hσ⟩)
 
-/-- If the checker accepts on a database, no assignment satisfies the database. -/
-theorem CNF.false_of_checkLRATAux {σ : ℕ → Bool} {db : List (ℕ × Clause ℕ)}
+/-- If the LRUP checker accepts on a database, no assignment satisfies the database. -/
+theorem CNF.false_of_checkLRUPAux {σ : ℕ → Bool} {db : List (ℕ × Clause ℕ)}
     (hdb : ∀ e ∈ db, e.2.eval σ = true) {cert : List LRAT.IntAction}
-    (h : checkLRATAux db cert = true) : False := by
-  fun_induction checkLRATAux db cert with
+    (h : checkLRUPAux db cert = true) : False := by
+  fun_induction checkLRUPAux db cert with
   | case1 | case4 => simp at h -- no actions, addRat
   | case2 => exact false_of_propagateHints hdb (trail := []) (by simp) h -- addEmpty
   | case3 db id c hints rest ih => -- addRup
@@ -356,11 +364,11 @@ theorem CNF.false_of_checkLRATAux {σ : ℕ → Bool} {db : List (ℕ × Clause 
       ⟨eval_of_propagateHints hdb h.1, hdb⟩) h.2
   | case5 db ids rest ih => exact ih (fun e he => hdb e (List.mem_filter.1 he).1) h -- del
 
-/-- **A formula with an accepted LRAT certificate is unsatisfiable.** -/
-theorem CNF.not_satisfiable_of_checkLRAT {φ : CNF ℕ} {cert : Array LRAT.IntAction}
-    (h : φ.checkLRAT cert = true) : ¬ φ.Satisfiable := by
+/-- **A formula with an accepted LRUP (RUP-only LRAT) certificate is unsatisfiable.** -/
+theorem CNF.not_satisfiable_of_checkLRUP {φ : CNF ℕ} {cert : Array LRAT.IntAction}
+    (h : φ.checkLRUP cert = true) : ¬ φ.Satisfiable := by
   rintro ⟨σ, hσ⟩
-  refine false_of_checkLRATAux (σ := σ) (fun e he => ?_) h
+  refine false_of_checkLRUPAux (σ := σ) (fun e he => ?_) h
   obtain ⟨p, hp, rfl⟩ := List.mem_map.1 (he : e ∈ φ.zipIdx.map fun e => (e.2 + 1, e.1))
   exact (CNF.eval_eq_true_iff σ φ).1 hσ _
     (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.1 hp))

@@ -13,16 +13,17 @@ import CslibFrontier.Foundations.Data.List.Lookup
 
 /-! # RAT steps in LRAT certificates
 
-`Cslib.Logic.PL.CNF.checkLRAT` checks the RUP fragment of LRAT: it rejects RAT additions. The
-LRAT format of [Cruz-Filipe et al.][CruzFilipeHeuleHuntKaufmannSchneiderKamp2017] also adds
-clauses with the *RAT* property. A clause `C` whose first literal is `p` has it with respect to a
+`Cslib.Logic.PL.CNF.checkLRUP` checks the RUP-only (LRUP) fragment of LRAT: it rejects RAT
+additions. The full LRAT format of
+[Cruz-Filipe et al.][CruzFilipeHeuleHuntKaufmannSchneiderKamp2017] also adds clauses with the *RAT*
+property. A clause `C` whose first literal is `p` has it with respect to a
 formula `F` when, for every clause `D` of `F` containing `¬p`, the resolvent `C ∨ (D \ {¬p})`
 follows from `F` by unit propagation, or is a tautology. Adding such a clause does not preserve
 the models of `F`, only its satisfiability: a model of `F` falsifying `C` becomes a model of
 `F ∧ C` once `p` is made true. Solvers emit RAT steps for bounded variable addition, as CaDiCaL's
 `--factor` does, and extended resolution.
 
-`Cslib.Logic.PL.CNF.checkLRATRat` checks certificates with RAT steps too. A RAT step
+`Cslib.Logic.PL.CNF.checkLRATRat` checks full LRAT certificates with RAT steps. A RAT step
 `.addRat id c _ rup rat` carries RUP hints `rup` and RAT hints `rat`, pairs `(i, hs)` of a clause
 number and a hint list. It is accepted (`Cslib.Logic.PL.CNF.ratWith`) when the RUP hints refute
 the negation of `c`, or else when every clause `d` numbered `i` that contains `¬p` has a
@@ -42,10 +43,10 @@ RAT step with no candidate needs no hints at all: Lean core's parser reads a cla
 as such a step, which is how CaDiCaL writes the definition clauses of `--factor`. Drat-trim's
 `lrat-check` rejects those steps, since it does not check that no candidate exists.
 
-The checker numbers clauses as `checkLRAT` does, and reads a clause number as its first entry in
+The checker numbers clauses as `checkLRUP` does, and reads a clause number as its first entry in
 the database, the clause a later one with the same number shadows being gone. Accepted
 certificates refute their formula (`Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRATRat`), and it
-accepts every certificate `checkLRAT` accepts (`Cslib.Logic.PL.CNF.checkLRATRat_of_checkLRAT`), so
+accepts every certificate `checkLRUP` accepts (`Cslib.Logic.PL.CNF.checkLRATRat_of_checkLRUP`), so
 it is also complete (`Cslib.Algorithms.Lean.DPLL.exists_checkLRATRat_iff`). The RAT check is
 written for any clause lookup and any test over the stored clauses, so that the kernel checker
 `Cslib.Logic.PL.CNF.checkLRATKernel` and the array checker `Cslib.Logic.PL.CNF.checkLRATFast`
@@ -54,14 +55,15 @@ run the same check on their own databases.
 ## Main definitions
 
 * `Cslib.Logic.PL.CNF.ratWith`: the RAT check of a step.
-* `Cslib.Logic.PL.CNF.checkLRATRat`: the checker.
+* `Cslib.Logic.PL.CNF.checkLRATRat`: the full LRAT checker with RAT steps.
 
 ## Main results
 
 * `Cslib.Logic.PL.CNF.exists_eval_of_ratWith`: a RAT step keeps a database satisfiable.
 * `Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRATRat`: a formula with an accepted certificate is
   unsatisfiable.
-* `Cslib.Logic.PL.CNF.checkLRATRat_of_checkLRAT`: the checker accepts what `checkLRAT` accepts.
+* `Cslib.Logic.PL.CNF.checkLRATRat_of_checkLRUP`: the full LRAT checker accepts what `checkLRUP`
+  accepts.
 
 ## References
 
@@ -259,10 +261,10 @@ theorem not_satisfiable_of_checkLRATRat {φ : CNF ℕ} {cert : Array LRAT.IntAct
   exact (CNF.eval_eq_true_iff σ φ).1 hσ _
     (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.1 hp))
 
-/-- The checker with RAT steps accepts on a database whatever `checkLRATAux` accepts. -/
-theorem checkLRATRatAux_of_checkLRATAux {db : List (ℕ × Clause ℕ)} {cert : List LRAT.IntAction}
-    (h : checkLRATAux db cert = true) : checkLRATRatAux db cert = true := by
-  fun_induction checkLRATAux db cert with
+/-- The checker with RAT steps accepts on a database whatever `checkLRUPAux` accepts. -/
+theorem checkLRATRatAux_of_checkLRUPAux {db : List (ℕ × Clause ℕ)} {cert : List LRAT.IntAction}
+    (h : checkLRUPAux db cert = true) : checkLRATRatAux db cert = true := by
+  fun_induction checkLRUPAux db cert with
   | case1 | case4 => simp at h -- no actions, addRat
   | case2 => simpa [checkLRATRatAux] using h -- addEmpty
   | case3 db id c hints rest ih => -- addRup
@@ -271,10 +273,10 @@ theorem checkLRATRatAux_of_checkLRATAux {db : List (ℕ × Clause ℕ)} {cert : 
     exact ⟨h.1, ih h.2⟩
   | case5 db ids rest ih => simpa [checkLRATRatAux] using ih h -- del
 
-/-- **The checker with RAT steps accepts every certificate `checkLRAT` accepts.** -/
-theorem checkLRATRat_of_checkLRAT {φ : CNF ℕ} {cert : Array LRAT.IntAction}
-    (h : φ.checkLRAT cert = true) : φ.checkLRATRat cert = true :=
-  checkLRATRatAux_of_checkLRATAux h
+/-- **The full LRAT checker with RAT steps accepts every certificate `checkLRUP` accepts.** -/
+theorem checkLRATRat_of_checkLRUP {φ : CNF ℕ} {cert : Array LRAT.IntAction}
+    (h : φ.checkLRUP cert = true) : φ.checkLRATRat cert = true :=
+  checkLRATRatAux_of_checkLRUPAux h
 
 end CNF
 

@@ -1708,7 +1708,6 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Step
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Recursive
 public import CslibFrontier.Logics.Propositional.CNF.PolynomialTests
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters
-public import CslibFrontier.Logics.Propositional.Resolution.LRATLowerBound
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.DyadicFirstFlag
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.PrefixStep
 public import CslibFrontier.Probability.PlantedClique.Problem
@@ -4198,6 +4197,7 @@ public import CslibFrontier.Crypto.Protocols.FRI.Soundness
 public import CslibFrontier.Crypto.Primitives.Garbling.FoundationsAsymptotic
 public import CslibFrontier.Crypto.Primitives.BlockCipher.ECB
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ReductionLift
+public import CslibFrontier.Logics.Propositional.Resolution.LRUPLowerBound
 public import CslibFrontier.Logics.Propositional.CNF.TruthTable
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree
 public import CslibFrontier.DataStructure.BPlusTree.Rank
@@ -7223,6 +7223,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.WordSum.R
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordSecurity
 public import CslibFrontier.Computability.WangTile.Robinson.Hierarchy
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FindCode
+public import CslibFrontier.Logics.Propositional.Resolution.FromLRUP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Attachment
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.WeightGenerator
@@ -8148,7 +8149,6 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.WeightedMatching
 public import CslibFrontier.Foundations.Data.Matrix.PairChunks
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.Rotation
 public import CslibFrontier.Crypto.Computational.Encryption.CBCMode
-public import CslibFrontier.Logics.Propositional.Resolution.FromLRAT
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Dinitz
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 public import CslibFrontier.Computability.Circuit.Arithmetic.ROABP.SplitRank

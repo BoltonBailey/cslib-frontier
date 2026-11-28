@@ -137,7 +137,7 @@ trimmed to the steps that the empty clause depends on, without the deletions
 (`Cslib.Logic.PL.CNF.trimCert`), and the clauses it adds are renumbered `n + 1, n + 2, …` after
 the `n` clauses of the formula (`Cslib.Logic.PL.CNF.renumberCert`), which keeps the kernel
 checker's trie shallow. Both are proved to preserve acceptance
-(`Cslib.Logic.PL.CNF.checkLRAT_renumberCert_trimCert`), so the result is not checked before the
+(`Cslib.Logic.PL.CNF.checkLRUP_renumberCert_trimCert`), so the result is not checked before the
 kernel checks it.
 `set_option trace.lrat_tauto true` reports the sizes of the formula and of the certificate and
 the times taken.
@@ -148,8 +148,9 @@ must meet this contract on each formula `φ` it is given:
 
 * a result `.sat σ` has `σ` satisfying `φ`, since the error shows `σ` on the atoms as the
   assignment under which the goal is false;
-* a result `.unsat cert` has `Cslib.Logic.PL.CNF.checkLRAT φ cert = true`: `cert` reaches an
-  empty-clause step through RUP additions and deletions, since that checker rejects RAT additions.
+* a result `.unsat cert` has `Cslib.Logic.PL.CNF.checkLRUP φ cert = true`: `cert` reaches an
+  empty-clause step through RUP additions and deletions, since `trimCert` and `renumberCert` are
+  proved for the RUP-only checker `checkLRUP`.
 
 The CDCL solver meets it (`Cslib.Algorithms.Lean.CDCL.solveCompact_sat`,
 `Cslib.Algorithms.Lean.CDCL.solveCompact_unsat`), and so does the DPLL solver
@@ -584,7 +585,7 @@ private def arrayLit (ty : Expr) (xs : List Expr) : Expr :=
 for a formula. It is the CDCL solver `Cslib.Algorithms.Lean.CDCL.solveCompact`, run in the
 elaborator. It is not trusted, since the kernel checks the certificate it returns. A replacement,
 such as `Cslib.Algorithms.Lean.DPLL.solve`, must return on `φ` either `.sat σ` with `φ.eval σ`
-true, or `.unsat cert` with `CNF.checkLRAT φ cert` true (RUP additions and deletions only); the
+true, or `.unsat cert` with `CNF.checkLRUP φ cert` true (RUP additions and deletions only); the
 module docstring states this contract. -/
 private def generateCert (φ : CNF ℕ) : Cslib.Algorithms.Lean.DPLL.Result :=
   Cslib.Algorithms.Lean.CDCL.solveCompact φ
@@ -617,7 +618,7 @@ private def certToExpr (cert : Array LRAT.IntAction) : Expr :=
 /-- The certificate for the numbered Plaisted–Greenbaum transformation `φ` of a negated formula,
 from the generator (`generateCert`), trimmed and renumbered; or, if `φ` is satisfiable, the
 assignment the generator found. The trimmed certificate is accepted whenever the generator's is
-(`Cslib.Logic.PL.CNF.checkLRAT_renumberCert_trimCert`), so it is not checked here. -/
+(`Cslib.Logic.PL.CNF.checkLRUP_renumberCert_trimCert`), so it is not checked here. -/
 private def certFor (φ : CNF ℕ) : MetaM (Except (ℕ → Bool) (Array LRAT.IntAction)) := do
   let start ← IO.monoMsNow
   match ← IO.lazyPure fun _ => generateCert φ with
