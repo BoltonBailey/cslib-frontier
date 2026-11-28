@@ -13,51 +13,55 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Uniform numerical stream interface and stage composition
+# Uncompiled stream query schedules, lookahead composition, and allowance arithmetic
 
-This module formalizes the uniform numerical interface and composition theorem of
-[OpenAI2026LogSpace, Section 10.6, Theorem 10.9] together with reusable finite-state streaming
-query-program building blocks and the clock-zero buffered margin test recipe (**Lemma 10.8**).
+This module provides uncompiled query-schedule / lookahead helpers and standalone arithmetic
+inequalities as intermediate steps after, and not formalizations of,
+[OpenAI2026LogSpace, Sections 10.5--10.6, Lemma 10.8, Theorem 10.9]. Native Turing-machine or
+counter-program space realization remains open and is tracked in #9181.
 
-A `UniformStreamRecipe Op Struct` at slack `d ≥ 1` packages:
+A `StreamSchedule Op Struct` at slack `d ≥ 1` packages:
 * a domain precondition `ValidEnv` on operand streams and structural leaves,
 * an exact mathematical target value `targetVal : (Op → ℝ) → (Struct → Bool) → ℝ` in `[-1, 1]`,
-* a family of deterministic conditional query programs `digitProg : ℕ → QueryProg Op Struct ℤ`,
+* a family of uncompiled conditional query trees `digitProg : ℕ → QueryProg Op Struct ℤ`,
 * exact stream emission proofs (`emits_signed`, `emits_exact`) showing that emitted digits form a
-  valid `{-6, ..., 6}` stream summing to `targetVal` with zero numerical drift across stages, and
-* unconditional per-query allowance bounds (`j ≤ t + c * d` and suspended record length
-  `L ≤ a * d + b * (t - j)` on digit queries, `L ≤ a * d + b * t` on clock-zero structural leaves)
-  and `O(d + t)` peak intrinsic storage bounds.
+  valid `{-6, ..., 6}` stream summing to `targetVal`, and
+* a digit-query place lookahead bound `j ≤ t + lookaheadCoeff * slack` on every digit query
+  actually executed in `(digitProg t).activeQueries env sEnv`.
 
-As in `QueryTree`, `UniformStreamRecipe` and `UniformBoolRecipe` certify exact mathematical stream
-semantics alongside `AllowanceBound` and `maxIntrinsicBits` over caller-supplied `QueryProg`
-annotations; downstream native Turing or counter-program compilation realizes structured recipe
-combinators rather than arbitrary host `QueryProg` continuations.
+Because `QueryProg` continuations are arbitrary host Lean functions, `StreamSchedule` and
+`BoolSchedule` certify only exact signed-digit stream semantics and digit-query index lookahead;
+they certify neither uniformity, computability, query counts, nor Turing-machine workspace.
+Separately, `AllowanceBound` and its telescoping lemmas are pure arithmetic inequalities on
+natural-number parameters after [OpenAI2026LogSpace, (10.18)].
 
 ## Main definitions
 
 * `Cslib.StreamArithmetic.IsNormSignedStream`: signed-digit stream with value in `[-1, 1]`.
-* `Cslib.StreamArithmetic.AllowanceBound`: per-query overshoot and suspended-record inequality
-  `(10.18)` of [OpenAI2026LogSpace].
-* `Cslib.StreamArithmetic.UniformStreamRecipe`: certified exact-stream recipe at slack `d ≥ 1`.
-* `Cslib.StreamArithmetic.UniformStreamRecipe.comp`: **Theorem 10.9** stage composition with common
-  clock-drop coefficient unification and exact stream substitution.
-* `Cslib.StreamArithmetic.UniformBoolRecipe`: certified clock-zero Boolean/structural test recipe.
-* `Cslib.StreamArithmetic.bufferedTestRecipe`: **Lemma 10.8** finite buffered margin test recipe.
+* `Cslib.StreamArithmetic.AllowanceBound`: standalone pure-arithmetic inequality after
+  [OpenAI2026LogSpace, (10.18)].
+* `Cslib.StreamArithmetic.StreamSchedule`: uncompiled exact-stream query schedule with digit-place
+  lookahead at slack `d ≥ 1`.
+* `Cslib.StreamArithmetic.StreamSchedule.compOfLookahead`: uncompiled stage-composition helper
+  preserving exact stream evaluation and adding lookahead coefficients.
+* `Cslib.StreamArithmetic.BoolSchedule`: uncompiled clock-zero Boolean query schedule with
+  digit-place lookahead.
+* `Cslib.StreamArithmetic.bufferedTestSchedule`: uncompiled query-schedule helper after
+  [OpenAI2026LogSpace, Lemma 10.8].
 
 ## Main results
 
-* `Cslib.StreamArithmetic.AllowanceBound.mono_coeff`, `AllowanceBound.comp_child`: coefficient
-  unification and clock-difference telescoping along composed query paths.
-* `Cslib.StreamArithmetic.recipeOfMod16Prog`: lifts any mod-16 scaled-approximation residue program
-  to an exact `UniformStreamRecipe` via Lemma 10.1 (`decodeDiffResidue 4`).
-* `Cslib.StreamArithmetic.bufferedTestRecipe_true_of_two_mul_lt`,
-  `bufferedTestRecipe_false_of_le`: soundness and completeness of `bufferedTestRecipe`.
+* `Cslib.StreamArithmetic.AllowanceBound.mono_coeff`, `AllowanceBound.comp_child`: pure-arithmetic
+  coefficient unification and clock-difference telescoping helpers.
+* `Cslib.StreamArithmetic.scheduleOfMod16Prog`: lifts any mod-16 scaled-approximation residue
+  query tree with bounded lookahead to a `StreamSchedule` via `decodeDiffResidue 4`.
+* `Cslib.StreamArithmetic.bufferedTestSchedule_true_of_two_mul_lt`,
+  `bufferedTestSchedule_false_of_le`: soundness and completeness of `bufferedTestSchedule`.
 
 ## References
 
 * [OpenAI, *Exact Derandomization of Logarithmic Space: L = RL = BPL*][OpenAI2026LogSpace],
-  Sections 10.5--10.6, Lemma 10.8 and Theorem 10.9 (23 September 2026, revision `7ef5c0cc`,
+  Sections 10.5--10.6 (after Lemma 10.8 and Theorem 10.9; 23 September 2026, revision `7ef5c0cc`,
   not peer reviewed).
 -/
 
@@ -75,141 +79,133 @@ universe u u' v
 
 section AllowanceAccounting
 
-/-- Per-query clock-overshoot and suspended-record inequality of
-[OpenAI2026LogSpace, Equation (10.18), Theorem 10.9] at slack `d`, constants `(a, b, c)`, and
-enclosing output clock `t`. -/
-@[expose] def AllowanceBound {Op : Type u} {Struct : Type v} (d a b c t : ℕ) :
-    QueryEvent Op Struct → Prop
-  | .digit _ j L =>
+/-- Standalone pure-arithmetic clock-overshoot and suspended-record inequality after, and not a
+machine-space formalization of, [OpenAI2026LogSpace, (10.18), Theorem 10.9] (native space
+realization is tracked in #9181). For a digit-query place `some j` it requires lookahead
+`j ≤ t + c * d` and `L ≤ a * d + b * (t - j)`; for a clock-zero query `none` it requires
+`L ≤ a * d + b * t`. -/
+@[expose] def AllowanceBound (d a b c t : ℕ) (place? : Option ℕ) (L : ℕ) : Prop :=
+  match place? with
+  | some j =>
       j ≤ t + c * d ∧ (L : ℤ) ≤ ((a * d : ℕ) : ℤ) + (b : ℤ) * ((t : ℤ) - (j : ℤ))
-  | .struct _ L =>
+  | none =>
       (L : ℤ) ≤ ((a * d : ℕ) : ℤ) + (b : ℤ) * (t : ℤ)
 
-theorem AllowanceBound.mono_ac {Op : Type u} {Struct : Type v} {d a₀ a b c₀ c t : ℕ}
-    (ha : a₀ ≤ a) (hc : c₀ ≤ c) {ev : QueryEvent Op Struct}
-    (h : AllowanceBound d a₀ b c₀ t ev) :
-    AllowanceBound d a b c t ev := by
+theorem AllowanceBound.mono_ac {d a₀ a b c₀ c t L : ℕ}
+    (ha : a₀ ≤ a) (hc : c₀ ≤ c) {place? : Option ℕ}
+    (h : AllowanceBound d a₀ b c₀ t place? L) :
+    AllowanceBound d a b c t place? L := by
   have had : ((a₀ * d : ℕ) : ℤ) ≤ ((a * d : ℕ) : ℤ) :=
     Int.ofNat_le.mpr (Nat.mul_le_mul_right d ha)
-  cases ev with
-  | digit _ _ _ => exact ⟨h.1.trans (Nat.add_le_add_left (Nat.mul_le_mul_right d hc) t),
+  cases place? with
+  | some _ => exact ⟨h.1.trans (Nat.add_le_add_left (Nat.mul_le_mul_right d hc) t),
       h.2.trans (add_le_add_left had _)⟩
-  | struct _ _ => exact h.trans (add_le_add_left had _)
+  | none => exact h.trans (add_le_add_left had _)
 
-/-- Increasing the clock-drop coefficient from `b₀` to `b ≥ b₀` is paid for by increasing `a₀` to
-`a₀ + (b - b₀) * c₀` [OpenAI2026LogSpace, Theorem 10.9 proof]. -/
-theorem AllowanceBound.mono_coeff {Op : Type u} {Struct : Type v} {d a₀ b₀ b c₀ t : ℕ}
-    (hb : b₀ ≤ b) {ev : QueryEvent Op Struct}
-    (h : AllowanceBound d a₀ b₀ c₀ t ev) :
-    AllowanceBound d (a₀ + (b - b₀) * c₀) b c₀ t ev := by
-  cases ev with
-  | digit op j L =>
+/-- Pure-arithmetic coefficient-unification helper after [OpenAI2026LogSpace, Theorem 10.9 proof]
+(not a machine-space bound; see #9181): increasing `b₀` to `b ≥ b₀` is absorbed by increasing `a₀`
+to `a₀ + (b - b₀) * c₀`. -/
+theorem AllowanceBound.mono_coeff {d a₀ b₀ b c₀ t L : ℕ}
+    (hb : b₀ ≤ b) {place? : Option ℕ}
+    (h : AllowanceBound d a₀ b₀ c₀ t place? L) :
+    AllowanceBound d (a₀ + (b - b₀) * c₀) b c₀ t place? L := by
+  cases place? with
+  | some j =>
     refine ⟨h.1, ?_⟩
     have h1 : (b₀ : ℤ) ≤ b := Int.ofNat_le.mpr hb
     have h2 : (j : ℤ) ≤ (t : ℤ) + (c₀ * d : ℕ) := by exact_mod_cast h.1
     have hL := h.2
     push_cast [Nat.add_mul, Nat.mul_assoc, Int.ofNat_sub hb] at h2 hL ⊢
     linarith [mul_nonneg (sub_nonneg.mpr h1) (sub_nonneg.mpr h2)]
-  | struct sOp L =>
+  | none =>
     exact h.trans (add_le_add (Int.ofNat_le.mpr (Nat.mul_le_mul_right d (Nat.le_add_right _ _)))
       (mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr hb) (Nat.cast_nonneg t)))
 
-private theorem AllowanceBound.mono_abc {Op : Type u} {Struct : Type v}
-    {d a₀ a b₀ b c₀ c t : ℕ} (ha : a₀ ≤ a) (hb : b₀ ≤ b) (hc : c₀ ≤ c)
-    {ev : QueryEvent Op Struct} (h : AllowanceBound d a₀ b₀ c₀ t ev) :
-    AllowanceBound d (a + b * c) b c t ev :=
-  ((h.mono_ac ha hc).mono_coeff hb).mono_ac
-    (Nat.add_le_add_left (Nat.mul_le_mul_right c (Nat.sub_le b b₀)) a) le_rfl
-
-theorem AllowanceBound.mono_clock {Op : Type u} {Struct : Type v} {d a b c t₁ t₂ : ℕ}
-    (ht : t₁ ≤ t₂) {ev : QueryEvent Op Struct}
-    (h : AllowanceBound d a b c t₁ ev) :
-    AllowanceBound d a b c t₂ ev := by
+theorem AllowanceBound.mono_clock {d a b c t₁ t₂ L : ℕ}
+    (ht : t₁ ≤ t₂) {place? : Option ℕ}
+    (h : AllowanceBound d a b c t₁ place? L) :
+    AllowanceBound d a b c t₂ place? L := by
   have htZ : (t₁ : ℤ) ≤ (t₂ : ℤ) := Int.ofNat_le.mpr ht
-  cases ev with
-  | digit op j L =>
+  cases place? with
+  | some _ =>
     exact ⟨h.1.trans (Nat.add_le_add_right ht _), h.2.trans <|
       add_le_add_right (mul_le_mul_of_nonneg_left (sub_le_sub_right htZ _) (Nat.cast_nonneg b)) _⟩
-  | struct sOp L =>
+  | none =>
     exact h.trans <| add_le_add_right (mul_le_mul_of_nonneg_left htZ (Nat.cast_nonneg b)) _
 
-theorem AllowanceBound.shift_clock_up {Op : Type u} {Struct : Type v} {d a b c t k : ℕ}
-    (hd : 1 ≤ d) {ev : QueryEvent Op Struct}
-    (h : AllowanceBound d a b c (t + k) ev) :
-    AllowanceBound d (a + b * k) b (c + k) t ev := by
+theorem AllowanceBound.shift_clock_up {d a b c t k L : ℕ}
+    (hd : 1 ≤ d) {place? : Option ℕ}
+    (h : AllowanceBound d a b c (t + k) place? L) :
+    AllowanceBound d (a + b * k) b (c + k) t place? L := by
   have had : (b * k : ℕ) ≤ b * k * d := Nat.le_mul_of_pos_right (b * k) hd
-  cases ev with
-  | digit op j L =>
+  cases place? with
+  | some _ =>
     refine ⟨by linarith [h.1, Nat.add_mul c k d, Nat.le_mul_of_pos_right k hd], ?_⟩
     have h2 := h.2
     push_cast [Nat.add_mul, Nat.mul_assoc] at had h2 ⊢
     linarith
-  | struct sOp L =>
+  | none =>
     dsimp only [AllowanceBound] at h ⊢
     push_cast [Nat.add_mul, Nat.mul_assoc] at had h ⊢
     linarith
 
-theorem AllowanceBound.addBits_const {Op : Type u} {Struct : Type v} {d a b c t : ℕ}
-    (hd : 1 ≤ d) (extra : ℕ) {ev : QueryEvent Op Struct}
-    (h : AllowanceBound d a b c t ev) :
-    AllowanceBound d (a + extra) b c t (ev.addBits extra) := by
+theorem AllowanceBound.add_const {d a b c t L : ℕ}
+    (hd : 1 ≤ d) (extra : ℕ) {place? : Option ℕ}
+    (h : AllowanceBound d a b c t place? L) :
+    AllowanceBound d (a + extra) b c t place? (extra + L) := by
   have hex : extra ≤ extra * d := Nat.le_mul_of_pos_right extra hd
-  cases ev with
-  | digit _ _ _ =>
+  cases place? with
+  | some _ =>
     refine ⟨h.1, ?_⟩
     have h2 := h.2
     push_cast at hex h2 ⊢; linarith
-  | struct _ L =>
-    dsimp only [AllowanceBound, QueryEvent.addBits] at h ⊢
+  | none =>
+    dsimp only [AllowanceBound] at h ⊢
     push_cast at hex h ⊢; linarith
 
-/-- Clock-difference telescoping along a parent-to-child digit substitution
-[OpenAI2026LogSpace, Theorem 10.9]. -/
-theorem AllowanceBound.comp_child {Op₂ : Type u'} {Struct : Type v} {d a₁ a₂ b c₁ c₂ t u w : ℕ}
+/-- Pure-arithmetic clock-difference telescoping helper after [OpenAI2026LogSpace, Theorem 10.9]
+(not a machine-space bound; see #9181). -/
+theorem AllowanceBound.comp_child {d a₁ a₂ b c₁ c₂ t u w L : ℕ}
     (hd : 1 ≤ d) (retBits : ℕ)
     (hu : u ≤ t + c₁ * d)
     (hw : (w : ℤ) ≤ ((a₁ * d : ℕ) : ℤ) + (b : ℤ) * ((t : ℤ) - (u : ℤ)))
-    {evChild : QueryEvent Op₂ Struct}
-    (hChild : AllowanceBound d a₂ b c₂ u evChild) :
-    AllowanceBound d (a₁ + a₂ + retBits) b (c₁ + c₂) t (evChild.addBits (w + retBits)) := by
+    {place? : Option ℕ}
+    (hChild : AllowanceBound d a₂ b c₂ u place? L) :
+    AllowanceBound d (a₁ + a₂ + retBits) b (c₁ + c₂) t place? (w + retBits + L) := by
   have hret : retBits ≤ retBits * d := Nat.le_mul_of_pos_right retBits hd
-  cases evChild with
-  | digit _ _ _ =>
+  cases place? with
+  | some _ =>
     refine ⟨by linarith [hu, hChild.1, Nat.add_mul c₁ c₂ d], ?_⟩
     have h2 := hChild.2
     push_cast at hw h2 hret ⊢
     linarith
-  | struct _ L =>
-    dsimp only [AllowanceBound, QueryEvent.addBits] at hChild ⊢
+  | none =>
+    dsimp only [AllowanceBound] at hChild ⊢
     push_cast at hw hChild hret ⊢
     linarith
 
 end AllowanceAccounting
 
-section UniformRecipes
+section StreamSchedules
 
-/-- Certified exact signed-digit stream recipe at slack `slack ≥ 1`
-[OpenAI2026LogSpace, Theorem 10.9], packaging exact stream semantics with `AllowanceBound` and
-`maxIntrinsicBits` certificates over the recipe's annotated `QueryProg` family (prior to native
-machine compilation of host continuations). -/
-structure UniformStreamRecipe (Op : Type u) (Struct : Type v) where
-  /-- Asymptotic slack parameter `d ≥ 1`. -/
+/-- Uncompiled conditional query schedule for an exact signed-digit stream at slack `slack ≥ 1`.
+This is an intermediate query-semantics and lookahead helper after, and not a formalization of,
+[OpenAI2026LogSpace, Theorem 10.9] (native space realization is tracked in #9181): it packages
+exact signed-digit emission (`emits_signed`, `emits_exact`) and digit-query place lookahead
+(`j ≤ t + lookaheadCoeff * slack`) over host `QueryProg` trees, without certifying uniformity,
+computability, query counts, or Turing-machine workspace. -/
+structure StreamSchedule (Op : Type u) (Struct : Type v) where
+  /-- Slack parameter `d ≥ 1` scaling the digit-query lookahead bound. -/
   slack : ℕ
   slack_pos : 1 ≤ slack
-  /-- Precondition on operand streams and clock-zero structural leaves. -/
+  /-- Precondition on operand streams and structural leaves. -/
   ValidEnv : (Op → ℕ → ℤ) → (Struct → Bool) → Prop
-  /-- Exact real value in `[-1, 1]` computed by the recipe. -/
+  /-- Exact real value in `[-1, 1]` represented by the emitted stream. -/
   targetVal : (Op → ℝ) → (Struct → Bool) → ℝ
-  /-- Deterministic conditional query program emitting place `t`. -/
+  /-- Uncompiled deterministic conditional query tree emitting place `t`. -/
   digitProg : ℕ → QueryProg Op Struct ℤ
-  /-- Slack multiplier `a` in `AllowanceBound`. -/
-  coeffA : ℕ
-  /-- Clock-slope coefficient `b` in `AllowanceBound`. -/
-  coeffB : ℕ
-  /-- Requested-place payment coefficient `c` in `AllowanceBound`. -/
-  coeffC : ℕ
-  /-- Intrinsic storage multiplier `C` bounding `maxIntrinsicBits ≤ C * slack`. -/
-  intrinsicCoeff : ℕ
+  /-- Lookahead multiplier `c` bounding every executed digit query by `j ≤ t + c * slack`. -/
+  lookaheadCoeff : ℕ
   abs_targetVal_le_one :
     ∀ {env sEnv}, ValidEnv env sEnv → |targetVal (fun op => streamVal (env op)) sEnv| ≤ 1
   emits_signed :
@@ -218,170 +214,114 @@ structure UniformStreamRecipe (Op : Type u) (Struct : Type v) where
     ∀ {env sEnv}, ValidEnv env sEnv →
       streamVal (fun t => (digitProg t).eval env sEnv) =
         targetVal (fun op => streamVal (env op)) sEnv
-  allowance :
-    ∀ (t : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {ev : QueryEvent Op Struct},
-      ev ∈ (digitProg t).activeQueries env sEnv →
-      AllowanceBound slack coeffA coeffB coeffC t ev
-  intrinsic_bound :
-    ∀ (t : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool),
-      (digitProg t).maxIntrinsicBits env sEnv ≤ intrinsicCoeff * (slack + t)
+  lookahead :
+    ∀ (t : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {op : Op} {j : ℕ},
+      QueryEvent.digit op j ∈ (digitProg t).activeQueries env sEnv →
+      j ≤ t + lookaheadCoeff * slack
 
-namespace UniformStreamRecipe
+namespace StreamSchedule
 
-/-- Emitted digits of a `UniformStreamRecipe` form a normalized signed stream in `[-1, 1]`
-whenever `R.ValidEnv env sEnv`. -/
+/-- Emitted digits of a `StreamSchedule` form a normalized signed stream in `[-1, 1]` whenever
+`S.ValidEnv env sEnv`. -/
 theorem emits_norm {Op : Type u} {Struct : Type v}
-    (R : UniformStreamRecipe Op Struct) {env : Op → ℕ → ℤ} {sEnv : Struct → Bool}
-    (hV : R.ValidEnv env sEnv) :
-    IsNormSignedStream (fun t => (R.digitProg t).eval env sEnv) :=
-  ⟨R.emits_signed hV, by rw [R.emits_exact hV]; exact R.abs_targetVal_le_one hV⟩
+    (S : StreamSchedule Op Struct) {env : Op → ℕ → ℤ} {sEnv : Struct → Bool}
+    (hV : S.ValidEnv env sEnv) :
+    IsNormSignedStream (fun t => (S.digitProg t).eval env sEnv) :=
+  ⟨S.emits_signed hV, by rw [S.emits_exact hV]; exact S.abs_targetVal_le_one hV⟩
 
-/-- Strengthen the environment precondition of a `UniformStreamRecipe`. -/
+/-- Strengthen the environment precondition of a `StreamSchedule`. -/
 @[expose] noncomputable def weakenValid {Op : Type u} {Struct : Type v}
-    (R : UniformStreamRecipe Op Struct) (V' : (Op → ℕ → ℤ) → (Struct → Bool) → Prop)
-    (hV : ∀ {env sEnv}, V' env sEnv → R.ValidEnv env sEnv) :
-    UniformStreamRecipe Op Struct where
-  slack := R.slack
-  slack_pos := R.slack_pos
+    (S : StreamSchedule Op Struct) (V' : (Op → ℕ → ℤ) → (Struct → Bool) → Prop)
+    (hV : ∀ {env sEnv}, V' env sEnv → S.ValidEnv env sEnv) :
+    StreamSchedule Op Struct where
+  slack := S.slack
+  slack_pos := S.slack_pos
   ValidEnv := V'
-  targetVal := R.targetVal
-  digitProg := R.digitProg
-  coeffA := R.coeffA
-  coeffB := R.coeffB
-  coeffC := R.coeffC
-  intrinsicCoeff := R.intrinsicCoeff
-  abs_targetVal_le_one h := R.abs_targetVal_le_one (hV h)
-  emits_signed h := R.emits_signed (hV h)
-  emits_exact h := R.emits_exact (hV h)
-  allowance := R.allowance
-  intrinsic_bound := R.intrinsic_bound
+  targetVal := S.targetVal
+  digitProg := S.digitProg
+  lookaheadCoeff := S.lookaheadCoeff
+  abs_targetVal_le_one h := S.abs_targetVal_le_one (hV h)
+  emits_signed h := S.emits_signed (hV h)
+  emits_exact h := S.emits_exact (hV h)
+  lookahead := S.lookahead
 
-/-- Rewrite the mathematical `targetVal` of a `UniformStreamRecipe` on valid environments. -/
+/-- Rewrite the mathematical `targetVal` of a `StreamSchedule` on valid environments. -/
 @[expose] noncomputable def congrTarget {Op : Type u} {Struct : Type v}
-    (R : UniformStreamRecipe Op Struct) (T' : (Op → ℝ) → (Struct → Bool) → ℝ)
-    (hT : ∀ {env sEnv}, R.ValidEnv env sEnv →
-      R.targetVal (fun op => streamVal (env op)) sEnv =
+    (S : StreamSchedule Op Struct) (T' : (Op → ℝ) → (Struct → Bool) → ℝ)
+    (hT : ∀ {env sEnv}, S.ValidEnv env sEnv →
+      S.targetVal (fun op => streamVal (env op)) sEnv =
         T' (fun op => streamVal (env op)) sEnv) :
-    UniformStreamRecipe Op Struct where
-  slack := R.slack
-  slack_pos := R.slack_pos
-  ValidEnv := R.ValidEnv
+    StreamSchedule Op Struct where
+  slack := S.slack
+  slack_pos := S.slack_pos
+  ValidEnv := S.ValidEnv
   targetVal := T'
-  digitProg := R.digitProg
-  coeffA := R.coeffA
-  coeffB := R.coeffB
-  coeffC := R.coeffC
-  intrinsicCoeff := R.intrinsicCoeff
-  abs_targetVal_le_one h := by rw [← hT h]; exact R.abs_targetVal_le_one h
-  emits_signed := R.emits_signed
-  emits_exact h := by rw [R.emits_exact h, hT h]
-  allowance := R.allowance
-  intrinsic_bound := R.intrinsic_bound
+  digitProg := S.digitProg
+  lookaheadCoeff := S.lookaheadCoeff
+  abs_targetVal_le_one h := by rw [← hT h]; exact S.abs_targetVal_le_one h
+  emits_signed := S.emits_signed
+  emits_exact h := by rw [S.emits_exact h, hT h]
+  lookahead := S.lookahead
 
-/-- **Theorem 10.9 (stage composition of uniform stream recipes)**
-[OpenAI2026LogSpace, Theorem 10.9]: substituting a family of certified child recipes `child` for
-the operand streams of `parent` produces an exact stream recipe with zero numerical drift across
-stages and telescoped annotated allowance/intrinsic constants. -/
-@[expose] noncomputable def comp {Op₁ : Type u} {Op₂ : Type u'} {Struct : Type v}
-    (parent : UniformStreamRecipe Op₁ Struct)
-    (child : Op₁ → UniformStreamRecipe Op₂ Struct)
-    (cA cB cC cInt : ℕ)
+/-- Uncompiled stage-composition helper after, and not a formalization of,
+[OpenAI2026LogSpace, Theorem 10.9] (native space realization is tracked in #9181): substituting
+child `StreamSchedule`s whose lookahead coefficients are uniformly bounded by `cC` preserves exact
+signed-digit stream evaluation and adds lookahead coefficients (`parent.lookaheadCoeff + cC`),
+without certifying uniformity, computability, or Turing-machine workspace. -/
+@[expose] noncomputable def compOfLookahead {Op₁ : Type u} {Op₂ : Type u'} {Struct : Type v}
+    (parent : StreamSchedule Op₁ Struct)
+    (child : Op₁ → StreamSchedule Op₂ Struct)
+    (cC : ℕ)
     (hSlack : ∀ op, (child op).slack = parent.slack)
-    (hA : ∀ op, (child op).coeffA ≤ cA)
-    (hB : ∀ op, (child op).coeffB ≤ cB)
-    (hC : ∀ op, (child op).coeffC ≤ cC)
-    (hInt : ∀ op, (child op).intrinsicCoeff ≤ cInt) :
-    UniformStreamRecipe Op₂ Struct :=
-  let B := max parent.coeffB (max cB cInt)
-  let a₁ := parent.coeffA + (B - parent.coeffB) * parent.coeffC
-  let a₂ := cA + B * cC
-  { slack := parent.slack
-    slack_pos := parent.slack_pos
-    ValidEnv := fun env₂ sEnv =>
-      (∀ op, (child op).ValidEnv env₂ sEnv) ∧
-        parent.ValidEnv (fun op u => ((child op).digitProg u).eval env₂ sEnv) sEnv
-    targetVal := fun val₂ sEnv =>
-      parent.targetVal (fun op => (child op).targetVal val₂ sEnv) sEnv
-    digitProg := fun t =>
-      (parent.digitProg t).substDigits 4 (fun op u => (child op).digitProg u)
-    coeffA := a₁ + a₂ + 4
-    coeffB := B
-    coeffC := parent.coeffC + cC
-    intrinsicCoeff := max parent.intrinsicCoeff (max (a₁ + 4 + cInt) B)
-    abs_targetVal_le_one := by
-      rintro env₂ sEnv ⟨hCh, hPar⟩
-      have heq : (fun op => (child op).targetVal (fun op₂ => streamVal (env₂ op₂)) sEnv) =
-          fun op => streamVal (fun u => ((child op).digitProg u).eval env₂ sEnv) :=
-        funext fun op => ((child op).emits_exact (hCh op)).symm
-      rw [heq]
-      exact parent.abs_targetVal_le_one hPar
-    emits_signed := by
-      rintro env₂ sEnv ⟨_, hPar⟩
-      simp_rw [QueryProg.eval_substDigits]
-      exact parent.emits_signed hPar
-    emits_exact := by
-      rintro env₂ sEnv ⟨hCh, hPar⟩
-      simp_rw [QueryProg.eval_substDigits]
-      rw [parent.emits_exact hPar]
-      exact congrArg (parent.targetVal · sEnv)
-        (funext fun op => (child op).emits_exact (hCh op))
-    allowance := by
-      intro t env₂ sEnv ev hev
-      have hB_par : parent.coeffB ≤ B := le_max_left _ _
-      have hB_ch : cB ≤ B := (le_max_left _ _).trans (le_max_right _ _)
-      rcases QueryProg.mem_activeQueries_substDigits 4 _ _ _ _ hev with
-        ⟨sOp, w, hs, rfl⟩ | ⟨op, u, w, evC, hd, hevC, rfl⟩
-      · exact ((parent.allowance t _ sEnv hs).mono_coeff hB_par).mono_ac (by omega) le_rfl
-      · obtain ⟨hu, hw⟩ := (parent.allowance t _ sEnv hd).mono_coeff hB_par
-        have hChRaw := (child op).allowance u env₂ sEnv hevC
-        rw [hSlack op] at hChRaw
-        exact AllowanceBound.comp_child parent.slack_pos 4 hu hw
-          (by exact hChRaw.mono_abc (hA op) ((hB op).trans hB_ch) (hC op))
-    intrinsic_bound := by
-      intro t env₂ sEnv
-      set K := max parent.intrinsicCoeff (max (a₁ + 4 + cInt) B)
-      apply QueryProg.maxIntrinsicBits_substDigits_le 4 _ _ _ _
-      · exact (parent.intrinsic_bound t _ sEnv).trans
-          (Nat.mul_le_mul_right _ (le_max_left _ _))
-      · intro op u w hd
-        have hB_int : cInt ≤ B := (le_max_right _ _).trans (le_max_right _ _)
-        obtain ⟨_, hw⟩ := (parent.allowance t _ sEnv hd).mono_coeff (le_max_left _ _)
-        have hChInt := (child op).intrinsic_bound u env₂ sEnv
-        rw [hSlack op] at hChInt
-        have hChLe : ((child op).digitProg u).maxIntrinsicBits env₂ sEnv ≤
-            cInt * (parent.slack + u) :=
-          hChInt.trans (Nat.mul_le_mul_right _ (hInt op))
-        have hChZ : ((((child op).digitProg u).maxIntrinsicBits env₂ sEnv : ℕ) : ℤ) ≤
-            (cInt : ℤ) * (parent.slack : ℤ) + (B : ℤ) * (u : ℤ) := by
-          have h1 : ((((child op).digitProg u).maxIntrinsicBits env₂ sEnv : ℕ) : ℤ) ≤
-              (cInt : ℤ) * ((parent.slack : ℤ) + (u : ℤ)) := by exact_mod_cast hChLe
-          have h2 : (cInt : ℤ) * (u : ℤ) ≤ (B : ℤ) * (u : ℤ) :=
-            mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr hB_int) (Nat.cast_nonneg u)
-          linarith
-        have hret : (4 : ℤ) ≤ ((4 * parent.slack : ℕ) : ℤ) := by
-          exact_mod_cast Nat.le_mul_of_pos_right 4 parent.slack_pos
-        have hsumNat : w + 4 + ((child op).digitProg u).maxIntrinsicBits env₂ sEnv ≤
-            (a₁ + 4 + cInt) * parent.slack + B * t := by
-          exact_mod_cast (by
-            dsimp only [B, a₁] at hw hChZ ⊢
-            push_cast [Nat.add_mul] at hw hret hChZ ⊢
-            linarith : ((w + 4 +
-              ((child op).digitProg u).maxIntrinsicBits env₂ sEnv : ℕ) : ℤ) ≤
-              (((a₁ + 4 + cInt) * parent.slack + B * t : ℕ) : ℤ))
-        have hK_left : a₁ + 4 + cInt ≤ K := (le_max_left _ _).trans (le_max_right _ _)
-        have hK_right : B ≤ K := (le_max_right _ _).trans (le_max_right _ _)
-        calc w + 4 + ((child op).digitProg u).maxIntrinsicBits env₂ sEnv
-            ≤ (a₁ + 4 + cInt) * parent.slack + B * t := hsumNat
-          _ ≤ K * parent.slack + K * t := by gcongr
-          _ = K * (parent.slack + t) := (Nat.mul_add K parent.slack t).symm }
+    (hLookahead : ∀ op, (child op).lookaheadCoeff ≤ cC) :
+    StreamSchedule Op₂ Struct where
+  slack := parent.slack
+  slack_pos := parent.slack_pos
+  ValidEnv := fun env₂ sEnv =>
+    (∀ op, (child op).ValidEnv env₂ sEnv) ∧
+      parent.ValidEnv (fun op u => ((child op).digitProg u).eval env₂ sEnv) sEnv
+  targetVal := fun val₂ sEnv =>
+    parent.targetVal (fun op => (child op).targetVal val₂ sEnv) sEnv
+  digitProg := fun t =>
+    (parent.digitProg t).substDigits (fun op u => (child op).digitProg u)
+  lookaheadCoeff := parent.lookaheadCoeff + cC
+  abs_targetVal_le_one := by
+    rintro env₂ sEnv ⟨hCh, hPar⟩
+    have heq : (fun op => (child op).targetVal (fun op₂ => streamVal (env₂ op₂)) sEnv) =
+        fun op => streamVal (fun u => ((child op).digitProg u).eval env₂ sEnv) :=
+      funext fun op => ((child op).emits_exact (hCh op)).symm
+    rw [heq]
+    exact parent.abs_targetVal_le_one hPar
+  emits_signed := by
+    rintro env₂ sEnv ⟨_, hPar⟩
+    simp_rw [QueryProg.eval_substDigits]
+    exact parent.emits_signed hPar
+  emits_exact := by
+    rintro env₂ sEnv ⟨hCh, hPar⟩
+    simp_rw [QueryProg.eval_substDigits]
+    rw [parent.emits_exact hPar]
+    exact congrArg (parent.targetVal · sEnv)
+      (funext fun op => (child op).emits_exact (hCh op))
+  lookahead := by
+    intro t env₂ sEnv op₂ j hev
+    rcases QueryProg.mem_activeQueries_substDigits _ _ _ _ hev with
+      ⟨_, _, hEq⟩ | ⟨op₁, u, hd, hevC⟩
+    · nomatch hEq
+    · have hu := parent.lookahead t _ sEnv hd
+      have hj := (child op₁).lookahead u env₂ sEnv hevC
+      rw [hSlack op₁] at hj
+      have hc : (child op₁).lookaheadCoeff * parent.slack ≤ cC * parent.slack :=
+        Nat.mul_le_mul_right _ (hLookahead op₁)
+      rw [Nat.add_mul]
+      omega
 
-/-- Clock-zero structural leaf conditional branch between two `UniformStreamRecipe`s
-[OpenAI2026LogSpace, Section 10.5, Lemma 10.6]. Only the branch selected by `sEnv sOp` is
-evaluated or required to satisfy `ValidEnv`. -/
+/-- Structural-leaf conditional branch between two `StreamSchedule`s (uncompiled query-schedule
+helper after [OpenAI2026LogSpace, Section 10.5, Lemma 10.6]; see #9181). Only the branch selected
+by `sEnv sOp` is evaluated or required to satisfy `ValidEnv`. -/
 @[expose] noncomputable def condStruct {Op : Type u} {Struct : Type v}
-    (sOp : Struct) (onTrue onFalse : UniformStreamRecipe Op Struct)
+    (sOp : Struct) (onTrue onFalse : StreamSchedule Op Struct)
     (hSlack : onFalse.slack = onTrue.slack) :
-    UniformStreamRecipe Op Struct where
+    StreamSchedule Op Struct where
   slack := onTrue.slack
   slack_pos := onTrue.slack_pos
   ValidEnv := fun env sEnv =>
@@ -390,12 +330,8 @@ evaluated or required to satisfy `ValidEnv`. -/
   targetVal := fun val sEnv =>
     if sEnv sOp then onTrue.targetVal val sEnv else onFalse.targetVal val sEnv
   digitProg := fun t =>
-    .queryStruct sOp 0 fun b => if b then onTrue.digitProg t else onFalse.digitProg t
-  coeffA := max onTrue.coeffA onFalse.coeffA +
-    (max onTrue.coeffB onFalse.coeffB) * max onTrue.coeffC onFalse.coeffC
-  coeffB := max onTrue.coeffB onFalse.coeffB
-  coeffC := max onTrue.coeffC onFalse.coeffC
-  intrinsicCoeff := max onTrue.intrinsicCoeff onFalse.intrinsicCoeff
+    .queryStruct sOp fun b => if b then onTrue.digitProg t else onFalse.digitProg t
+  lookaheadCoeff := max onTrue.lookaheadCoeff onFalse.lookaheadCoeff
   abs_targetVal_le_one := by
     rintro env sEnv ⟨hT, hF⟩
     cases hs : sEnv sOp <;> simp only [Bool.false_eq_true, ↓reduceIte]
@@ -413,69 +349,52 @@ evaluated or required to satisfy `ValidEnv`. -/
       simpa only [QueryProg.eval, hs, Bool.false_eq_true, ↓reduceIte] using
         (by first | exact onFalse.emits_exact (hF hs)
                   | exact onTrue.emits_exact (hT hs))
-  allowance := by
-    intro t env sEnv ev hev
+  lookahead := by
+    intro t env sEnv op j hev
     simp only [QueryProg.activeQueries, List.mem_cons] at hev
-    rcases hev with rfl | hevRest
-    · simp only [AllowanceBound, Int.ofNat_zero]; positivity
+    rcases hev with hEq | hevRest
+    · nomatch hEq
     · cases hs : sEnv sOp <;> simp only [hs, Bool.false_eq_true, ↓reduceIte] at hevRest
-      · have hF := onFalse.allowance t env sEnv hevRest
+      · have hF := onFalse.lookahead t env sEnv hevRest
         rw [hSlack] at hF
-        exact AllowanceBound.mono_abc
-          (le_max_right _ _) (le_max_right _ _) (le_max_right _ _) hF
-      · exact AllowanceBound.mono_abc
-          (le_max_left _ _) (le_max_left _ _) (le_max_left _ _)
-          (onTrue.allowance t env sEnv hevRest)
-  intrinsic_bound := by
-    intro t env sEnv
-    simp only [QueryProg.maxIntrinsicBits, Nat.zero_max]
-    cases hs : sEnv sOp <;> simp only [Bool.false_eq_true, ↓reduceIte]
-    · have hF := onFalse.intrinsic_bound t env sEnv
-      rw [hSlack] at hF
-      exact hF.trans (Nat.mul_le_mul_right _ (le_max_right _ _))
-    · exact (onTrue.intrinsic_bound t env sEnv).trans
-        (Nat.mul_le_mul_right _ (le_max_left _ _))
+        exact hF.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (le_max_right _ _)) t)
+      · exact (onTrue.lookahead t env sEnv hevRest).trans
+          (Nat.add_le_add_left (Nat.mul_le_mul_right _ (le_max_left _ _)) t)
 
-end UniformStreamRecipe
+end StreamSchedule
 
-/-- Certified clock-zero finite Boolean test recipe [OpenAI2026LogSpace, Lemma 10.8, Theorem 10.9],
-whose precision, result, and annotated query/intrinsic bounds are independent of any enclosing
-numerical clock (prior to native machine compilation). -/
-structure UniformBoolRecipe (Op : Type u) (Struct : Type v) where
-  /-- Asymptotic slack parameter `d ≥ 1`. -/
+/-- Uncompiled clock-zero finite Boolean query schedule at slack `slack ≥ 1`. This is an
+intermediate query-semantics and lookahead helper after, and not a formalization of,
+[OpenAI2026LogSpace, Lemma 10.8] (native space realization is tracked in #9181): it records the
+digit-query lookahead bound `j ≤ lookaheadCoeff * slack` on executed queries without certifying
+uniformity, computability, query counts, or Turing-machine workspace. -/
+structure BoolSchedule (Op : Type u) (Struct : Type v) where
+  /-- Slack parameter `d ≥ 1` scaling the clock-zero lookahead bound. -/
   slack : ℕ
   slack_pos : 1 ≤ slack
-  /-- Deterministic conditional query program computing the clock-zero Boolean test. -/
+  /-- Uncompiled deterministic conditional query tree computing the Boolean test. -/
   prog : QueryProg Op Struct Bool
-  /-- Slack multiplier `a` in `AllowanceBound` at clock zero. -/
-  coeffA : ℕ
-  /-- Clock-slope coefficient `b` in `AllowanceBound` (unused at clock zero). -/
-  coeffB : ℕ
-  /-- Requested-place payment coefficient `c` in `AllowanceBound`. -/
-  coeffC : ℕ
-  /-- Intrinsic storage multiplier `C` bounding `maxIntrinsicBits ≤ C * slack`. -/
-  intrinsicCoeff : ℕ
-  allowance :
-    ∀ (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {ev : QueryEvent Op Struct},
-      ev ∈ prog.activeQueries env sEnv →
-      AllowanceBound slack coeffA coeffB coeffC 0 ev
-  intrinsic_bound :
-    ∀ (env : Op → ℕ → ℤ) (sEnv : Struct → Bool),
-      prog.maxIntrinsicBits env sEnv ≤ intrinsicCoeff * slack
+  /-- Lookahead multiplier `c` bounding every executed digit query by `j ≤ c * slack`. -/
+  lookaheadCoeff : ℕ
+  lookahead :
+    ∀ (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {op : Op} {j : ℕ},
+      QueryEvent.digit op j ∈ prog.activeQueries env sEnv →
+      j ≤ lookaheadCoeff * slack
 
-end UniformRecipes
+end StreamSchedules
 
 section StreamingBuildingBlocks
 
-/-- Lift a mod-16 approximation residue program `resProg` (`(resProg s).eval = N s % 16`) to an
-exact difference-digit program via `decodeDiffResidue 4` [OpenAI2026LogSpace, Lemma 10.1]. -/
+/-- Lift a mod-16 approximation residue query tree `resProg` (`(resProg s).eval = N s % 16`) to an
+exact difference-digit query tree via `decodeDiffResidue 4` (after [OpenAI2026LogSpace,
+Lemma 10.1]). -/
 @[expose] def diffDigitProg {Op : Type u} {Struct : Type v}
     (resProg : ℕ → QueryProg Op Struct ℤ) : ℕ → QueryProg Op Struct ℤ
   | 0 => (resProg 0).map (fun rCurr => decodeDiffResidue 4 rCurr 0 0)
   | t + 1 =>
-      (resProg (t + 1)).bindOverhead 4 fun rCurr =>
-        (resProg t).bindOverhead 8 fun rPrev =>
-          .scratchStep 8 (.ret (decodeDiffResidue 4 rCurr rPrev (t + 1)))
+      (resProg (t + 1)).bind fun rCurr =>
+        (resProg t).map fun rPrev =>
+          decodeDiffResidue 4 rCurr rPrev (t + 1)
 
 theorem eval_diffDigitProg {Op : Type u} {Struct : Type v}
     (resProg : ℕ → QueryProg Op Struct ℤ) (N : ℕ → ℤ) {z : ℝ}
@@ -489,78 +408,52 @@ theorem eval_diffDigitProg {Op : Type u} {Struct : Type v}
     simpa only [diffDigitProg, QueryProg.eval_map, hRes 0, h16, decodeDiffResidue] using
       decodeDiffResidue_eq_diffDigit (by decide : 4 ≤ 4) hz hN 0
   | succ t =>
-    simpa only [diffDigitProg, QueryProg.eval_bindOverhead, QueryProg.eval, hRes, h16,
+    simpa only [diffDigitProg, QueryProg.eval_bind, QueryProg.eval_map, hRes, h16,
       Nat.add_sub_cancel] using
       decodeDiffResidue_eq_diffDigit (by decide : 4 ≤ 4) hz hN (t + 1)
 
-theorem allowance_diffDigitProg {Op : Type u} {Struct : Type v} {d a b c : ℕ} (hd : 1 ≤ d)
+theorem lookahead_diffDigitProg {Op : Type u} {Struct : Type v} {d c : ℕ}
     (resProg : ℕ → QueryProg Op Struct ℤ)
-    (hAllow : ∀ (s : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {ev : QueryEvent Op Struct},
-      ev ∈ (resProg s).activeQueries env sEnv → AllowanceBound d a b c s ev)
-    (t : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {ev : QueryEvent Op Struct}
-    (hev : ev ∈ (diffDigitProg resProg t).activeQueries env sEnv) :
-    AllowanceBound d (a + 8) b c t ev := by
+    (hLook : ∀ (s : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {op : Op} {j : ℕ},
+      QueryEvent.digit op j ∈ (resProg s).activeQueries env sEnv → j ≤ s + c * d)
+    (t : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {op : Op} {j : ℕ}
+    (hev : QueryEvent.digit op j ∈ (diffDigitProg resProg t).activeQueries env sEnv) :
+    j ≤ t + c * d := by
   cases t with
   | zero =>
     simp only [diffDigitProg, QueryProg.activeQueries_map] at hev
-    exact (hAllow 0 env sEnv hev).mono_ac (Nat.le_add_right a 8) le_rfl
+    exact hLook 0 env sEnv hev
   | succ t =>
-    simp only [diffDigitProg, QueryProg.activeQueries_bindOverhead, QueryProg.activeQueries,
-      List.append_nil, List.mem_append, List.mem_map] at hev
-    rcases hev with ⟨ev₀, hev₀, rfl⟩ | ⟨ev₀, hev₀, rfl⟩
-    · exact ((hAllow (t + 1) env sEnv hev₀).addBits_const hd 4).mono_ac (by omega) le_rfl
-    · exact ((hAllow t env sEnv hev₀).mono_clock (Nat.le_succ t)).addBits_const hd 8
+    simp only [diffDigitProg, QueryProg.activeQueries_bind, QueryProg.activeQueries_map,
+      List.mem_append] at hev
+    rcases hev with hev₁ | hev₀
+    · exact hLook (t + 1) env sEnv hev₁
+    · exact (hLook t env sEnv hev₀).trans (by omega)
 
-theorem maxIntrinsicBits_diffDigitProg_le {Op : Type u} {Struct : Type v} {d C : ℕ} (hd : 1 ≤ d)
-    (resProg : ℕ → QueryProg Op Struct ℤ)
-    (hInt : ∀ (s : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool),
-      (resProg s).maxIntrinsicBits env sEnv ≤ C * (d + s))
-    (t : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
-    (diffDigitProg resProg t).maxIntrinsicBits env sEnv ≤ (C + 8) * (d + t) := by
-  cases t with
-  | zero =>
-    simp only [diffDigitProg, QueryProg.maxIntrinsicBits_map]
-    exact (hInt 0 env sEnv).trans (Nat.mul_le_mul_right _ (Nat.le_add_right C 8))
-  | succ t =>
-    simp only [diffDigitProg]
-    have h1 := hInt (t + 1) env sEnv
-    have h0 := hInt t env sEnv
-    have hmono : C * (d + t) ≤ C * (d + (t + 1)) := Nat.mul_le_mul_left C (by omega)
-    refine (QueryProg.maxIntrinsicBits_bindOverhead_le _ _ _ _ _).trans (max_le ?_ ?_)
-    · rw [Nat.add_mul]; omega
-    · refine (QueryProg.maxIntrinsicBits_bindOverhead_le _ _ _ _ _).trans (max_le ?_ ?_)
-      · rw [Nat.add_mul]; omega
-      · simp only [QueryProg.maxIntrinsicBits, Nat.max_zero, Nat.add_mul]; omega
-
-/-- Package any mod-16 scaled-approximation residue program into a certified
-`UniformStreamRecipe`. -/
-@[expose] noncomputable def recipeOfMod16Prog {Op : Type u} {Struct : Type v}
+/-- Package any mod-16 scaled-approximation residue query tree with bounded digit-place lookahead
+into an uncompiled `StreamSchedule` (not a machine-space certificate; see #9181). -/
+@[expose] noncomputable def scheduleOfMod16Prog {Op : Type u} {Struct : Type v}
     (d : ℕ) (hd : 1 ≤ d)
     (ValidEnv : (Op → ℕ → ℤ) → (Struct → Bool) → Prop)
     (targetVal : (Op → ℝ) → (Struct → Bool) → ℝ)
     (N : (Op → ℕ → ℤ) → (Struct → Bool) → ℕ → ℤ)
     (resProg : ℕ → QueryProg Op Struct ℤ)
-    (a b c C : ℕ)
+    (c : ℕ)
     (hBound : ∀ {env sEnv}, ValidEnv env sEnv →
       |targetVal (fun op => streamVal (env op)) sEnv| ≤ 1)
     (hApprox : ∀ {env sEnv}, ValidEnv env sEnv →
       IsScaledApprox (targetVal (fun op => streamVal (env op)) sEnv) (N env sEnv))
     (hEval : ∀ {env sEnv}, ValidEnv env sEnv → ∀ s,
       (resProg s).eval env sEnv = N env sEnv s % 16)
-    (hAllow : ∀ (s : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {ev : QueryEvent Op Struct},
-      ev ∈ (resProg s).activeQueries env sEnv → AllowanceBound d a b c s ev)
-    (hInt : ∀ (s : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool),
-      (resProg s).maxIntrinsicBits env sEnv ≤ C * (d + s)) :
-    UniformStreamRecipe Op Struct where
+    (hLook : ∀ (s : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {op : Op} {j : ℕ},
+      QueryEvent.digit op j ∈ (resProg s).activeQueries env sEnv → j ≤ s + c * d) :
+    StreamSchedule Op Struct where
   slack := d
   slack_pos := hd
   ValidEnv := ValidEnv
   targetVal := targetVal
   digitProg := diffDigitProg resProg
-  coeffA := a + 8
-  coeffB := b
-  coeffC := c
-  intrinsicCoeff := C + 8
+  lookaheadCoeff := c
   abs_targetVal_le_one := hBound
   emits_signed hV := by
     simp_rw [eval_diffDigitProg resProg (N _ _) (hBound hV) (hApprox hV) (hEval hV)]
@@ -568,16 +461,14 @@ theorem maxIntrinsicBits_diffDigitProg_le {Op : Type u} {Struct : Type v} {d C :
   emits_exact hV := by
     simp_rw [eval_diffDigitProg resProg (N _ _) (hBound hV) (hApprox hV) (hEval hV)]
     exact streamVal_diffDigit (hBound hV) (hApprox hV)
-  allowance t env sEnv _ hev := allowance_diffDigitProg hd resProg hAllow t env sEnv hev
-  intrinsic_bound t env sEnv := maxIntrinsicBits_diffDigitProg_le hd resProg hInt t env sEnv
+  lookahead t env sEnv _ _ hev := lookahead_diffDigitProg resProg hLook t env sEnv hev
 
-/-- Tail-recursive modular Horner scan over `rem` consecutive digits starting at `idx`, charging
-`2 * W` retained bits for the `W`-bit residue accumulator and bounded window offset (`rem ≤ W`). -/
+/-- Tail-recursive modular Horner scan over `rem` consecutive digits starting at `idx`. -/
 @[expose] def scanModAux {Op : Type u} {Struct : Type v} (op : Op) (W idx : ℕ) :
     ℕ → ℤ → QueryProg Op Struct ℤ
-  | 0, acc => .scratchStep (2 * W) (.ret (acc % (2 : ℤ) ^ W))
+  | 0, acc => .ret (acc % (2 : ℤ) ^ W)
   | rem + 1, acc =>
-      .queryDigit op idx (2 * W) fun d =>
+      .queryDigit op idx fun d =>
         scanModAux op W (idx + 1) rem ((2 * acc + d) % (2 : ℤ) ^ W)
 
 private def windowModFold (x : ℕ → ℤ) (M : ℤ) (idx : ℕ) : ℕ → ℤ → ℤ
@@ -619,28 +510,27 @@ private theorem windowModFold_eq_sum (x : ℕ → ℤ) (M : ℤ) (lo m : ℕ) :
       rw [show lo + m + 1 - 1 - j = (lo + m - 1 - j) + 1 by omega, pow_succ]; ring
     rw [hsum, Int.add_emod, Int.mul_emod (2 : ℤ), Int.emod_emod, ← Int.mul_emod, ← Int.add_emod]
 
-/-- Windowed low-residue reader computing `intPrefix (env op) K % 2 ^ W` by scanning at most `W`
-digits in `Ico (K + 1 - W) (K + 1)` with `2 * W` retained bits and `K + 2 * W + 4` intrinsic
-scratch bits for place calculation [OpenAI2026LogSpace, Lemma 10.3]. -/
+/-- Uncompiled windowed low-residue reader computing `intPrefix (env op) K % 2 ^ W` by querying
+digits in `Ico (K + 1 - W) (K + 1)` (helper after [OpenAI2026LogSpace, Lemma 10.3]; see #9181). -/
 @[expose] def windowPrefixModProg {Op : Type u} {Struct : Type v} (op : Op) (W K : ℕ) :
     QueryProg Op Struct ℤ :=
   let lo := K + 1 - W
-  .scratchStep (K + 2 * W + 4) (scanModAux op W lo (K + 1 - lo) 0)
+  scanModAux op W lo (K + 1 - lo) 0
 
 theorem eval_windowPrefixModProg {Op : Type u} {Struct : Type v} (op : Op) (W K : ℕ)
     (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
     (windowPrefixModProg op W K).eval env sEnv = intPrefix (env op) K % (2 : ℤ) ^ W := by
   have hadd : K + 1 - W + (K + 1 - (K + 1 - W)) = K + 1 := Nat.add_sub_of_le (Nat.sub_le _ _)
-  simp only [windowPrefixModProg, QueryProg.eval, eval_scanModAux, windowModFold_eq_sum, hadd,
+  simp only [windowPrefixModProg, eval_scanModAux, windowModFold_eq_sum, hadd,
     Nat.add_sub_cancel, intPrefix_emod_eq_windowPrefix_emod]; rfl
 
 theorem mem_activeQueries_windowPrefixModProg {Op : Type u} {Struct : Type v} (op : Op) (W K : ℕ)
     (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {ev : QueryEvent Op Struct}
     (hev : ev ∈ (windowPrefixModProg op W K).activeQueries env sEnv) :
-    ∃ j ≤ K, ev = .digit op j (2 * W) := by
+    ∃ j ≤ K, ev = .digit op j := by
   have haux : ∀ idx rem acc,
       ev ∈ (scanModAux op W idx rem acc).activeQueries env sEnv →
-      ∃ j < idx + rem, ev = .digit op j (2 * W) := by
+      ∃ j < idx + rem, ev = .digit op j := by
     intro idx rem
     induction rem generalizing idx with
     | zero => intro _ h; nomatch h
@@ -653,34 +543,19 @@ theorem mem_activeQueries_windowPrefixModProg {Op : Type u} {Struct : Type v} (o
   obtain ⟨j, hj, rfl⟩ := haux (K + 1 - W) (K + 1 - (K + 1 - W)) 0 hev
   exact ⟨j, by omega, rfl⟩
 
-theorem maxIntrinsicBits_windowPrefixModProg_le {Op : Type u} {Struct : Type v} (op : Op)
-    (W K : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
-    (windowPrefixModProg op W K).maxIntrinsicBits env sEnv ≤ K + 2 * W + 4 := by
-  have haux : ∀ idx rem acc, (scanModAux op W idx rem acc).maxIntrinsicBits env sEnv ≤ 2 * W := by
-    intro idx rem
-    induction rem generalizing idx with
-    | zero => intro _; simp [scanModAux, QueryProg.maxIntrinsicBits]
-    | succ rem ih => intro _; exact max_le le_rfl (ih (idx + 1) _)
-  simp only [windowPrefixModProg, QueryProg.maxIntrinsicBits]
-  exact max_le le_rfl ((haux _ _ 0).trans (by omega))
-
-/-- Top-down 27-state prefix comparison `QueryProg` computing `cmpPrefix (env op₁) (env op₂) K`
-without storing a binary loop counter across queries: unfolding from output gate `K` down to `0`
-retains `6` bits per ancestor step (`L ≤ 10 + 6 * (K - j)`) and uses `O(K + 1)` intrinsic scratch
-to regenerate place indices [OpenAI2026LogSpace, Lemma 10.3]. -/
+/-- Uncompiled top-down prefix comparison query tree computing `cmpPrefix (env op₁) (env op₂) K`
+over places `0, ..., K` (helper after [OpenAI2026LogSpace, Lemma 10.3]; see #9181). -/
 @[expose] def cmpPrefixProg {Op : Type u} {Struct : Type v} (op₁ op₂ : Op) :
     ℕ → QueryProg Op Struct ℤ
   | 0 =>
-      .scratchStep 10
-        (.queryDigit op₁ 0 5 fun d₁ =>
-          .queryDigit op₂ 0 9 fun d₂ =>
-            .ret (cmpStep 0 (d₁ - d₂)))
+      .queryDigit op₁ 0 fun d₁ =>
+        .queryDigit op₂ 0 fun d₂ =>
+          .ret (cmpStep 0 (d₁ - d₂))
   | K + 1 =>
-      .scratchStep (K + 11)
-        ((cmpPrefixProg op₁ op₂ K).bindOverhead 6 fun state =>
-          .queryDigit op₁ (K + 1) 6 fun d₁ =>
-            .queryDigit op₂ (K + 1) 10 fun d₂ =>
-              .ret (cmpStep state (d₁ - d₂)))
+      (cmpPrefixProg op₁ op₂ K).bind fun state =>
+        .queryDigit op₁ (K + 1) fun d₁ =>
+          .queryDigit op₂ (K + 1) fun d₂ =>
+            .ret (cmpStep state (d₁ - d₂))
 
 theorem eval_cmpPrefixProg {Op : Type u} {Struct : Type v} (op₁ op₂ : Op) (K : ℕ)
     (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
@@ -688,53 +563,39 @@ theorem eval_cmpPrefixProg {Op : Type u} {Struct : Type v} (op₁ op₂ : Op) (K
   induction K with
   | zero => rfl
   | succ K ih =>
-    simp only [cmpPrefixProg, QueryProg.eval, QueryProg.eval_bindOverhead, ih, cmpPrefix]
+    simp only [cmpPrefixProg, QueryProg.eval_bind, QueryProg.eval, ih, cmpPrefix]
 
 theorem mem_activeQueries_cmpPrefixProg {Op : Type u} {Struct : Type v} (op₁ op₂ : Op) (K : ℕ)
     (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {ev : QueryEvent Op Struct}
     (hev : ev ∈ (cmpPrefixProg op₁ op₂ K).activeQueries env sEnv) :
-    ∃ op j L, j ≤ K ∧ L ≤ 10 + 6 * (K - j) ∧ ev = .digit op j L := by
+    ∃ op j, j ≤ K ∧ ev = .digit op j := by
   induction K generalizing ev with
   | zero =>
     simp only [cmpPrefixProg, QueryProg.activeQueries, List.mem_cons, List.not_mem_nil,
       or_false] at hev
     rcases hev with rfl | rfl
-    · exact ⟨op₁, 0, 5, le_rfl, by decide, rfl⟩
-    · exact ⟨op₂, 0, 9, le_rfl, by decide, rfl⟩
+    · exact ⟨op₁, 0, le_rfl, rfl⟩
+    · exact ⟨op₂, 0, le_rfl, rfl⟩
   | succ K ih =>
-    simp only [cmpPrefixProg, QueryProg.activeQueries, QueryProg.activeQueries_bindOverhead,
-      List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at hev
-    rcases hev with ⟨ev₀, hev₀, rfl⟩ | rfl | rfl
-    · obtain ⟨op, j, L, hj, hL, rfl⟩ := ih hev₀
-      exact ⟨op, j, 6 + L, by omega, by omega, rfl⟩
-    · exact ⟨op₁, K + 1, 6, le_rfl, by omega, rfl⟩
-    · exact ⟨op₂, K + 1, 10, le_rfl, by omega, rfl⟩
+    simp only [cmpPrefixProg, QueryProg.activeQueries_bind, QueryProg.activeQueries,
+      List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hev
+    rcases hev with hev₀ | rfl | rfl
+    · obtain ⟨op, j, hj, rfl⟩ := ih hev₀
+      exact ⟨op, j, by omega, rfl⟩
+    · exact ⟨op₁, K + 1, le_rfl, rfl⟩
+    · exact ⟨op₂, K + 1, le_rfl, rfl⟩
 
-theorem maxIntrinsicBits_cmpPrefixProg_le {Op : Type u} {Struct : Type v} (op₁ op₂ : Op) (K : ℕ)
-    (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
-    (cmpPrefixProg op₁ op₂ K).maxIntrinsicBits env sEnv ≤ 6 * K + 10 := by
-  induction K with
-  | zero => simp [cmpPrefixProg, QueryProg.maxIntrinsicBits]
-  | succ K ih =>
-    simp only [cmpPrefixProg, QueryProg.maxIntrinsicBits]
-    exact max_le (by omega) <|
-      (QueryProg.maxIntrinsicBits_bindOverhead_le _ _ _ _ _).trans <|
-        max_le (by omega) (by simp only [QueryProg.maxIntrinsicBits]; omega)
-
-/-- Top-down 27-state prefix comparator `QueryProg` comparing `env op` against a fixed digit
-sequence `bound` through place `K`, retaining `6` bits per ancestor step (`L ≤ 6 + 6 * (K - j)`)
-and using `O(K + 1)` intrinsic scratch [OpenAI2026LogSpace, Lemma 10.3]. -/
+/-- Uncompiled top-down prefix comparator query tree comparing `env op` against a fixed digit
+sequence `bound` through place `K` (helper after [OpenAI2026LogSpace, Lemma 10.3]; see #9181). -/
 @[expose] def cmpWithConstProg {Op : Type u} {Struct : Type v} (op : Op) (bound : ℕ → ℤ) :
     ℕ → QueryProg Op Struct ℤ
   | 0 =>
-      .scratchStep 10
-        (.queryDigit op 0 5 fun d =>
-          .ret (cmpStep 0 (d - bound 0)))
+      .queryDigit op 0 fun d =>
+        .ret (cmpStep 0 (d - bound 0))
   | K + 1 =>
-      .scratchStep (K + 11)
-        ((cmpWithConstProg op bound K).bindOverhead 6 fun state =>
-          .queryDigit op (K + 1) 6 fun d =>
-            .ret (cmpStep state (d - bound (K + 1))))
+      (cmpWithConstProg op bound K).bind fun state =>
+        .queryDigit op (K + 1) fun d =>
+          .ret (cmpStep state (d - bound (K + 1)))
 
 theorem eval_cmpWithConstProg {Op : Type u} {Struct : Type v} (op : Op) (bound : ℕ → ℤ) (K : ℕ)
     (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
@@ -742,35 +603,24 @@ theorem eval_cmpWithConstProg {Op : Type u} {Struct : Type v} (op : Op) (bound :
   induction K with
   | zero => rfl
   | succ K ih =>
-    simp only [cmpWithConstProg, QueryProg.eval, QueryProg.eval_bindOverhead, ih, cmpPrefix]
+    simp only [cmpWithConstProg, QueryProg.eval_bind, QueryProg.eval, ih, cmpPrefix]
 
 theorem mem_activeQueries_cmpWithConstProg {Op : Type u} {Struct : Type v} (op : Op)
     (bound : ℕ → ℤ) (K : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {ev : QueryEvent Op Struct}
     (hev : ev ∈ (cmpWithConstProg op bound K).activeQueries env sEnv) :
-    ∃ j L, j ≤ K ∧ L ≤ 6 + 6 * (K - j) ∧ ev = .digit op j L := by
+    ∃ j ≤ K, ev = .digit op j := by
   induction K generalizing ev with
   | zero =>
     simp only [cmpWithConstProg, QueryProg.activeQueries, List.mem_cons, List.not_mem_nil,
       or_false] at hev
-    rcases hev; exact ⟨0, 5, le_rfl, by decide, rfl⟩
+    rcases hev; exact ⟨0, le_rfl, rfl⟩
   | succ K ih =>
-    simp only [cmpWithConstProg, QueryProg.activeQueries, QueryProg.activeQueries_bindOverhead,
-      List.mem_append, List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at hev
-    rcases hev with ⟨ev₀, hev₀, rfl⟩ | rfl
-    · obtain ⟨j, L, hj, hL, rfl⟩ := ih hev₀
-      exact ⟨j, 6 + L, by omega, by omega, rfl⟩
-    · exact ⟨K + 1, 6, le_rfl, by omega, rfl⟩
-
-theorem maxIntrinsicBits_cmpWithConstProg_le {Op : Type u} {Struct : Type v} (op : Op)
-    (bound : ℕ → ℤ) (K : ℕ) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
-    (cmpWithConstProg op bound K).maxIntrinsicBits env sEnv ≤ 6 * K + 10 := by
-  induction K with
-  | zero => simp [cmpWithConstProg, QueryProg.maxIntrinsicBits]
-  | succ K ih =>
-    simp only [cmpWithConstProg, QueryProg.maxIntrinsicBits]
-    exact max_le (by omega) <|
-      (QueryProg.maxIntrinsicBits_bindOverhead_le _ _ _ _ _).trans <|
-        max_le (by omega) (by simp only [QueryProg.maxIntrinsicBits]; omega)
+    simp only [cmpWithConstProg, QueryProg.activeQueries_bind, QueryProg.activeQueries,
+      List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hev
+    rcases hev with hev₀ | rfl
+    · obtain ⟨j, hj, rfl⟩ := ih hev₀
+      exact ⟨j, by omega, rfl⟩
+    · exact ⟨K + 1, le_rfl, rfl⟩
 
 private def cmpIter (stepFn : ℤ → ℤ → ℤ) (δFn : ℕ → ℤ) (idx : ℕ) : ℕ → ℤ → ℤ
   | 0, state => state
@@ -785,25 +635,24 @@ private theorem cmpIter_snoc (stepFn : ℤ → ℤ → ℤ) (δFn : ℕ → ℤ)
     simpa only [cmpIter, show idx + 1 + rem = idx + (rem + 1) by omega] using
       ih (idx + 1) (stepFn state (δFn idx))
 
-/-- Tail-recursive 63-state comparator for `bufferedTest` (`2 s - 3 u` clamped to `[-31, 31]`),
-charging `cntBits` bits for the bounded place counter alongside the 6-bit state and 4-bit saved
-digit. -/
-@[expose] def cmpBufferedAux {Op : Type u} {Struct : Type v} (opS opU : Op) (cntBits idx : ℕ) :
+/-- Tail-recursive buffered comparator query tree for `bufferedTest` (`2 s - 3 u` clamped to
+`[-31, 31]`). -/
+@[expose] def cmpBufferedAux {Op : Type u} {Struct : Type v} (opS opU : Op) (idx : ℕ) :
     ℕ → ℤ → QueryProg Op Struct ℤ
-  | 0, state => .scratchStep (cntBits + 7) (.ret state)
+  | 0, state => .ret state
   | rem + 1, state =>
-      .queryDigit opS idx (cntBits + 6) fun dS =>
-        .queryDigit opU idx (cntBits + 10) fun dU =>
-          cmpBufferedAux opS opU cntBits (idx + 1) rem (cmpBufferedStep state (2 * dS - 3 * dU))
+      .queryDigit opS idx fun dS =>
+        .queryDigit opU idx fun dU =>
+          cmpBufferedAux opS opU (idx + 1) rem (cmpBufferedStep state (2 * dS - 3 * dU))
 
-/-- Streaming 63-state buffered comparator `QueryProg` computing `cmpBuffered (env opS) (env opU) K`
-across places `0, ..., K`. -/
+/-- Uncompiled buffered comparator query tree computing `cmpBuffered (env opS) (env opU) K` across
+places `0, ..., K`. -/
 @[expose] def cmpBufferedProg {Op : Type u} {Struct : Type v} (opS opU : Op) (K : ℕ) :
     QueryProg Op Struct ℤ :=
-  cmpBufferedAux opS opU (K + 1) 0 (K + 1) 0
+  cmpBufferedAux opS opU 0 (K + 1) 0
 
-/-- Clock-zero `QueryProg` evaluating `bufferedTest M R (env opS) (env opU)` at cutoff
-`K = M + R + 7` [OpenAI2026LogSpace, Lemma 10.8]. -/
+/-- Uncompiled clock-zero query tree evaluating `bufferedTest M R (env opS) (env opU)` at cutoff
+`K = M + R + 7` (helper after [OpenAI2026LogSpace, Lemma 10.8]; see #9181). -/
 @[expose] def bufferedTestProg {Op : Type u} {Struct : Type v} (opS opU : Op) (M R : ℕ) :
     QueryProg Op Struct Bool :=
   (cmpBufferedProg opS opU (M + R + 7)).map (fun c => decide (0 < c))
@@ -811,10 +660,10 @@ across places `0, ..., K`. -/
 theorem eval_cmpBufferedProg {Op : Type u} {Struct : Type v} (opS opU : Op) (K : ℕ)
     (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
     (cmpBufferedProg opS opU K).eval env sEnv = cmpBuffered (env opS) (env opU) K := by
-  have haux : ∀ cntBits idx rem state,
-      (cmpBufferedAux opS opU cntBits idx rem state).eval env sEnv =
+  have haux : ∀ idx rem state,
+      (cmpBufferedAux opS opU idx rem state).eval env sEnv =
         cmpIter cmpBufferedStep (fun j => 2 * env opS j - 3 * env opU j) idx rem state := by
-    intro cntBits idx rem state
+    intro idx rem state
     induction rem generalizing idx state with
     | zero => rfl
     | succ rem ih => exact ih _ _
@@ -829,83 +678,57 @@ theorem eval_bufferedTestProg {Op : Type u} {Struct : Type v} (opS opU : Op) (M 
   unfold bufferedTestProg bufferedTest
   rw [QueryProg.eval_map, eval_cmpBufferedProg]
 
-/-- **Lemma 10.8 (certified buffered margin test recipe)** [OpenAI2026LogSpace, Lemma 10.8]:
-at starting clock `0` and `M + R ≤ κ * d`, `bufferedTestProg` queries at most `M + R + 7 ≤
-(κ + 7) * d` normalized places while retaining at most `(κ + 18) * d` bits (`coeffB = 0`). -/
-@[expose] def bufferedTestRecipe {Op : Type u} {Struct : Type v}
+/-- Uncompiled query-schedule helper after, and not a formalization of,
+[OpenAI2026LogSpace, Lemma 10.8] (native space realization is tracked in #9181): when
+`M + R ≤ κ * d`, `bufferedTestProg` queries only digit places `j ≤ M + R + 7 ≤ (κ + 7) * d`.
+No uniformity or machine workspace bound is claimed. -/
+@[expose] def bufferedTestSchedule {Op : Type u} {Struct : Type v}
     (d : ℕ) (hd : 1 ≤ d) (opS opU : Op) (M R κ : ℕ) (hMR : M + R ≤ κ * d) :
-    UniformBoolRecipe Op Struct where
+    BoolSchedule Op Struct where
   slack := d
   slack_pos := hd
   prog := bufferedTestProg opS opU M R
-  coeffA := κ + 18
-  coeffB := 0
-  coeffC := κ + 7
-  intrinsicCoeff := κ + 18
-  allowance := by
-    intro env sEnv ev hev
+  lookaheadCoeff := κ + 7
+  lookahead := by
+    intro env sEnv op j hev
     rw [bufferedTestProg, QueryProg.activeQueries_map, cmpBufferedProg] at hev
-    have haux : ∀ cntBits idx rem state,
-        ev ∈ (cmpBufferedAux opS opU cntBits idx rem state).activeQueries env sEnv →
-        ∃ op j L, j < idx + rem ∧ L ≤ cntBits + 10 ∧ ev = .digit op j L := by
-      intro cntBits idx rem
+    have haux : ∀ idx rem state,
+        QueryEvent.digit op j ∈ (cmpBufferedAux opS opU idx rem state).activeQueries env sEnv →
+        j < idx + rem := by
+      intro idx rem
       induction rem generalizing idx with
       | zero => intro state h; nomatch h
       | succ rem ih =>
         intro state h
         simp only [cmpBufferedAux, QueryProg.activeQueries, List.mem_cons] at h
-        rcases h with rfl | rfl | h
-        · exact ⟨opS, idx, cntBits + 6, by omega, by omega, rfl⟩
-        · exact ⟨opU, idx, cntBits + 10, by omega, le_rfl, rfl⟩
-        · obtain ⟨op, j, L, hj, hL, rfl⟩ := ih (idx + 1) _ h
-          exact ⟨op, j, L, by omega, hL, rfl⟩
-    obtain ⟨op, j, L, hj, hL, rfl⟩ := haux (M + R + 8) 0 ((M + R + 7) + 1) 0 hev
+        rcases h with h1 | h2 | h
+        · cases h1; omega
+        · cases h2; omega
+        · have hj := ih (idx + 1) _ h; omega
+    have hj := haux 0 ((M + R + 7) + 1) 0 hev
     have h7 : 7 ≤ 7 * d := Nat.le_mul_of_pos_right 7 hd
-    have h18 : 18 ≤ 18 * d := Nat.le_mul_of_pos_right 18 hd
-    refine ⟨?_, ?_⟩
-    · rw [Nat.zero_add, Nat.add_mul]; omega
-    · simp only [Nat.cast_zero, zero_mul, add_zero]
-      rw [Nat.add_mul]; omega
-  intrinsic_bound := by
-    intro env sEnv
-    rw [bufferedTestProg, QueryProg.maxIntrinsicBits_map, cmpBufferedProg]
-    have haux : ∀ cntBits idx rem state,
-        (cmpBufferedAux opS opU cntBits idx rem state).maxIntrinsicBits env sEnv ≤
-          cntBits + 10 := by
-      intro cntBits idx rem
-      induction rem generalizing idx with
-      | zero =>
-        intro state
-        simp only [cmpBufferedAux, QueryProg.maxIntrinsicBits, Nat.max_zero]
-        omega
-      | succ rem ih =>
-        intro state
-        simp only [cmpBufferedAux, QueryProg.maxIntrinsicBits]
-        exact max_le (by omega) (max_le le_rfl (ih (idx + 1) _))
-    have h18 : 18 ≤ 18 * d := Nat.le_mul_of_pos_right 18 hd
-    rw [Nat.add_mul]
-    exact (haux _ 0 _ 0).trans (by omega)
+    rw [Nat.add_mul]; omega
 
-theorem bufferedTestRecipe_true_of_two_mul_lt {Op : Type u} {Struct : Type v}
+theorem bufferedTestSchedule_true_of_two_mul_lt {Op : Type u} {Struct : Type v}
     (d : ℕ) (hd : 1 ≤ d) (opS opU : Op) {M R κ : ℕ} (hMR : M + R ≤ κ * d)
     {env : Op → ℕ → ℤ} (sEnv : Struct → Bool)
     (hs : IsSignedStream (env opS)) (hu : IsSignedStream (env opU))
     {sVal uVal ρ : ℝ} (hsVal : sVal = (2 : ℝ) ^ M * streamVal (env opS))
     (huVal : uVal = (2 : ℝ) ^ M * streamVal (env opU))
     (hρ : 1 / (2 : ℝ) ^ R ≤ ρ) (huρ : ρ ≤ uVal) (hlt : 2 * uVal < sVal) :
-    (bufferedTestRecipe d hd opS opU M R κ hMR).prog.eval env sEnv = true := by
+    (bufferedTestSchedule d hd opS opU M R κ hMR).prog.eval env sEnv = true := by
   change (bufferedTestProg opS opU M R).eval env sEnv = true
   rw [eval_bufferedTestProg]
   exact bufferedTest_eq_true_of_two_mul_lt hs hu hsVal huVal hρ huρ hlt
 
-theorem bufferedTestRecipe_false_of_le {Op : Type u} {Struct : Type v}
+theorem bufferedTestSchedule_false_of_le {Op : Type u} {Struct : Type v}
     (d : ℕ) (hd : 1 ≤ d) (opS opU : Op) {M R κ : ℕ} (hMR : M + R ≤ κ * d)
     {env : Op → ℕ → ℤ} (sEnv : Struct → Bool)
     (hs : IsSignedStream (env opS)) (hu : IsSignedStream (env opU))
     {sVal uVal ρ : ℝ} (hsVal : sVal = (2 : ℝ) ^ M * streamVal (env opS))
     (huVal : uVal = (2 : ℝ) ^ M * streamVal (env opU))
     (hρ : 1 / (2 : ℝ) ^ R ≤ ρ) (huρ : ρ ≤ uVal) (hle : sVal ≤ uVal) :
-    (bufferedTestRecipe d hd opS opU M R κ hMR).prog.eval env sEnv = false := by
+    (bufferedTestSchedule d hd opS opU M R κ hMR).prog.eval env sEnv = false := by
   change (bufferedTestProg opS opU M R).eval env sEnv = false
   rw [eval_bufferedTestProg]
   exact bufferedTest_eq_false_of_le hs hu hsVal huVal hρ huρ hle

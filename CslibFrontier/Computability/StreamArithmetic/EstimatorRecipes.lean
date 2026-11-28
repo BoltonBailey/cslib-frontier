@@ -15,49 +15,51 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Certified stream recipes for logspace smooth estimators and row compression
+# Uncompiled stream query schedules for smooth estimators and row compression
 
-This module composes the primitive certified stream operations of
-[OpenAI2026LogSpace, Sections 10.2--10.6] into uniform exact signed-digit stream recipes for the
-smooth estimator and row-compression building blocks used in the logspace derandomization.
+This module composes the uncompiled `StreamSchedule` helpers of
+`CslibFrontier.Computability.StreamArithmetic.Primitives` into exact signed-digit query schedules
+for smooth estimator and row-compression building blocks as intermediate steps after, and not
+formalizations of, [OpenAI2026LogSpace, Sections 4.1, 8.2, 10.2--10.6]. Native Turing-machine or
+counter-program space realization remains open and is tracked in #9181.
 
-All allowance and intrinsic-storage coefficients `(coeffA, coeffB, coeffC, intrinsicCoeff)` depend
-only on the scale/support exponent parameter `κ` and child recipe coefficients, never on `d`, `m`,
-`n`, `K`, or the support list `items`. For `Cslib.RowCompression.newDefault` and
-`Cslib.RowCompression.update`, intermediate piecewise-linear combinations whose unscaled range
-exceeds `[-1, 1]` are evaluated at dyadically rescaled magnitudes (`/ 4`, `/ 16`, `/ 32`, `/ 64`)
-inside `[-1, 1]` and then restored to exact unscaled values via `shiftClip`. As in `Interface` and
-`Primitives`, these recipes certify exact stream values and annotated `QueryProg` bounds prior to
-native machine compilation, and row-compression ranks use the zero-padded detector rank
-`Finset.kthLargest` (`zeroPaddedRankListRecipe`).
+Because `QueryProg` continuations are arbitrary host Lean functions, every `StreamSchedule` below
+certifies only exact signed-digit stream evaluation (`emits_signed`, `emits_exact`) and
+digit-query index lookahead (`j ≤ t + lookaheadCoeff * slack`), with `lookaheadCoeff` depending
+only on `κ` and child lookahead coefficients (not on `d`, `m`, `n`, `K`, or `items`). No
+uniformity, computability, or Turing-machine workspace bound is claimed. For
+`Cslib.RowCompression.newDefault` and `Cslib.RowCompression.update`, intermediate piecewise-linear
+combinations whose unscaled range exceeds `[-1, 1]` are evaluated at dyadically rescaled
+magnitudes (`/ 4`, `/ 16`, `/ 32`, `/ 64`) inside `[-1, 1]` and restored to exact unscaled values
+via `shiftClip`.
 
 ## Main definitions
 
-* `Cslib.StreamArithmetic.FixedRecipe` and `Cslib.StreamArithmetic.FixedRecipe.guardStruct`: helper
-  bundle pinning `slack`, `ValidEnv`, and `targetVal` in its type so DAG combinators expose their
-  specification in `O(1)` without unfolding multi-stage compositions.
-* `Cslib.StreamArithmetic.UniformStreamRecipe.abs`: exact absolute-value stream recipe
-  `|R| = max R (-R)`.
-* `Cslib.StreamArithmetic.clippedAtomInvRecipe`: certified recipe computing
+* `Cslib.StreamArithmetic.FixedSchedule` and `Cslib.StreamArithmetic.FixedSchedule.guardStruct`:
+  helper bundle pinning `slack`, `ValidEnv`, and `targetVal` in its type so DAG combinators expose
+  their specification without unfolding multi-stage compositions.
+* `Cslib.StreamArithmetic.StreamSchedule.abs`: exact absolute-value query schedule
+  `|S| = max S (-S)`.
+* `Cslib.StreamArithmetic.clippedAtomInvSchedule`: uncompiled query schedule computing
   `1 / (2 * max (1 / 2) (min 1 q))`.
-* `Cslib.StreamArithmetic.polynomialTransition4Recipe`,
-  `Cslib.StreamArithmetic.dyadicSwitchNormRecipe`,
-  `Cslib.StreamArithmetic.dyadicWeightNormRecipe`: certified recipes computing
+* `Cslib.StreamArithmetic.polynomialTransition4Schedule`,
+  `Cslib.StreamArithmetic.dyadicSwitchNormSchedule`,
+  `Cslib.StreamArithmetic.dyadicWeightNormSchedule`: uncompiled query schedules computing
   `Cslib.polynomialTransition4`, `Cslib.SignedDigitStream.dyadicSwitch`, and
   `Cslib.SignedDigitStream.dyadicWeight`.
-* `Cslib.StreamArithmetic.invScaledNormRecipe`, `Cslib.StreamArithmetic.invOneAddScaledRecipe`,
-  `Cslib.StreamArithmetic.rationalRamp4NormRecipe`: certified recipes computing the dyadic
-  reciprocal leaf factor, `1 / (1 + max 0 (2 ^ m * q))`, and
+* `Cslib.StreamArithmetic.invScaledNormSchedule`, `Cslib.StreamArithmetic.invOneAddScaledSchedule`,
+  `Cslib.StreamArithmetic.rationalRamp4NormSchedule`: uncompiled query schedules computing the
+  dyadic reciprocal leaf factor, `1 / (1 + max 0 (2 ^ m * q))`, and
   `Cslib.rationalRamp4Unit (2 ^ m * q) / 2 ^ m` for `m ≤ κ * d`.
 * `Cslib.StreamArithmetic.RowStreamIdx`, `Cslib.StreamArithmetic.RowSupportValidEnv`,
   `Cslib.StreamArithmetic.RowUpdateValidEnv`: operand stream index and normalized environment
   preconditions for two-coordinate row compression (`Cslib.RowCompression`).
-* `Cslib.StreamArithmetic.rowCompressionThresholdPrim`,
-  `Cslib.StreamArithmetic.rowCompressionNewDefaultPrim`,
-  `Cslib.StreamArithmetic.rowCompressionUpdatePrim`,
-  `Cslib.StreamArithmetic.rowCompressionNewDefaultRecipe`,
-  `Cslib.StreamArithmetic.rowCompressionUpdateRecipe`: certified primitive and composite recipes
-  for `Cslib.RowCompression.threshold`, `Cslib.RowCompression.newDefault`, and
+* `Cslib.StreamArithmetic.rowCompressionThresholdSchedule`,
+  `Cslib.StreamArithmetic.rowCompressionNewDefaultPrimSchedule`,
+  `Cslib.StreamArithmetic.rowCompressionUpdatePrimSchedule`,
+  `Cslib.StreamArithmetic.rowCompressionNewDefaultSchedule`,
+  `Cslib.StreamArithmetic.rowCompressionUpdateSchedule`: uncompiled primitive and composite query
+  schedules for `Cslib.RowCompression.threshold`, `Cslib.RowCompression.newDefault`, and
   `Cslib.RowCompression.update`.
 
 ## References
@@ -74,364 +76,309 @@ open Cslib.SignedDigitStream Finset
 
 universe u u' v
 
-section FixedRecipeCombinators
+section FixedScheduleCombinators
 
-/-- Quadruple of allowance and intrinsic-storage coefficients of a certified stream recipe. -/
-private structure RecipeCoeffs where
-  coeffA : ℕ
-  coeffB : ℕ
-  coeffC : ℕ
-  intrinsicCoeff : ℕ
-  deriving DecidableEq
-
-/-- Project the four resource-bound coefficients of a `UniformStreamRecipe`. -/
-private def UniformStreamRecipe.coeffs {Op : Type u} {Struct : Type v}
-    (R : UniformStreamRecipe Op Struct) : RecipeCoeffs where
-  coeffA := R.coeffA
-  coeffB := R.coeffB
-  coeffC := R.coeffC
-  intrinsicCoeff := R.intrinsicCoeff
-
-/-- Certified stream recipe pinned to slack `d`, environment validity predicate `V`, and semantic
-function `valFn` in its type. Keeping combinator bodies non-`@[expose]` while exposing
-`FixedRecipe.toRecipe` makes `.slack`, `.ValidEnv`, and `.targetVal` reduce in one step without
-unfolding multi-stage arithmetic DAGs. -/
-structure FixedRecipe {Op : Type u} {Struct : Type v}
+/-- Uncompiled stream query schedule pinned to slack `d`, environment validity predicate `V`, and
+semantic function `valFn` in its type (intermediate helper; not a machine-space certificate, see
+#9181). Keeping combinator bodies non-`@[expose]` while exposing `FixedSchedule.toSchedule` makes
+`.slack`, `.ValidEnv`, and `.targetVal` reduce in one step without unfolding multi-stage arithmetic
+DAGs. -/
+structure FixedSchedule {Op : Type u} {Struct : Type v}
     (d : ℕ) (hd : 1 ≤ d)
     (V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop)
     (valFn : (Op → ℝ) → (Struct → Bool) → ℝ) where
-  /-- Underlying certified `UniformStreamRecipe` packaged by this `FixedRecipe`. -/
-  inner : UniformStreamRecipe Op Struct
+  /-- Underlying `StreamSchedule` packaged by this `FixedSchedule`. -/
+  inner : StreamSchedule Op Struct
   slack_eq : inner.slack = d
   valid_imp : ∀ {env sEnv}, V env sEnv → inner.ValidEnv env sEnv
   target_eq : ∀ {env sEnv}, V env sEnv →
     inner.targetVal (fun op => streamVal (env op)) sEnv =
       valFn (fun op => streamVal (env op)) sEnv
 
-/-- Project a `FixedRecipe` back to a `UniformStreamRecipe` with immediate definitional access to
+/-- Project a `FixedSchedule` back to a `StreamSchedule` with immediate definitional access to
 `slack := d`, `ValidEnv := V`, and `targetVal := valFn`. -/
-@[expose] noncomputable def FixedRecipe.toRecipe {Op : Type u} {Struct : Type v}
+@[expose] noncomputable def FixedSchedule.toSchedule {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d}
     {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {valFn : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F : FixedRecipe d hd V valFn) : UniformStreamRecipe Op Struct where
+    (F : FixedSchedule d hd V valFn) : StreamSchedule Op Struct where
   slack := d
   slack_pos := hd
   ValidEnv := V
   targetVal := valFn
   digitProg := F.inner.digitProg
-  coeffA := F.inner.coeffA
-  coeffB := F.inner.coeffB
-  coeffC := F.inner.coeffC
-  intrinsicCoeff := F.inner.intrinsicCoeff
+  lookaheadCoeff := F.inner.lookaheadCoeff
   abs_targetVal_le_one hV := by
     rw [← F.target_eq hV]
     exact F.inner.abs_targetVal_le_one (F.valid_imp hV)
   emits_signed hV := F.inner.emits_signed (F.valid_imp hV)
   emits_exact hV := by
     rw [F.inner.emits_exact (F.valid_imp hV), F.target_eq hV]
-  allowance t env sEnv _ hev := by
-    have h := F.inner.allowance t env sEnv hev
-    rwa [F.slack_eq] at h
-  intrinsic_bound t env sEnv := by
-    have h := F.inner.intrinsic_bound t env sEnv
+  lookahead t env sEnv _ _ hev := by
+    have h := F.inner.lookahead t env sEnv hev
     rwa [F.slack_eq] at h
 
-/-- Wrap any `UniformStreamRecipe` as a `FixedRecipe`. -/
-noncomputable def FixedRecipe.ofRecipe {Op : Type u} {Struct : Type v}
-    (R : UniformStreamRecipe Op Struct) :
-    FixedRecipe R.slack R.slack_pos R.ValidEnv R.targetVal where
-  inner := R
+/-- Wrap any `StreamSchedule` as a `FixedSchedule`. -/
+noncomputable def FixedSchedule.ofSchedule {Op : Type u} {Struct : Type v}
+    (S : StreamSchedule Op Struct) :
+    FixedSchedule S.slack S.slack_pos S.ValidEnv S.targetVal where
+  inner := S
   slack_eq := rfl
   valid_imp h := h
   target_eq _ := rfl
 
-/-- Strengthen the precondition of a `FixedRecipe` to `V₂`. -/
-noncomputable def FixedRecipe.weaken {Op : Type u} {Struct : Type v}
+/-- Strengthen the precondition of a `FixedSchedule` to `V₂`. -/
+noncomputable def FixedSchedule.weaken {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d}
     {V₁ V₂ : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F : FixedRecipe d hd V₁ f)
+    (F : FixedSchedule d hd V₁ f)
     (hV : ∀ {env sEnv}, V₂ env sEnv → V₁ env sEnv) :
-    FixedRecipe d hd V₂ f where
+    FixedSchedule d hd V₂ f where
   inner := F.inner
   slack_eq := F.slack_eq
   valid_imp h := F.valid_imp (hV h)
   target_eq h := F.target_eq (hV h)
 
-/-- Replace the semantic value function of a `FixedRecipe` with an extensionally equal expression
+/-- Replace the semantic value function of a `FixedSchedule` with an extensionally equal expression
 on valid environments. -/
-noncomputable def FixedRecipe.congrVal {Op : Type u} {Struct : Type v}
+noncomputable def FixedSchedule.congrVal {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d}
     {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F : FixedRecipe d hd V f)
+    (F : FixedSchedule d hd V f)
     (g : (Op → ℝ) → (Struct → Bool) → ℝ)
     (hEq : ∀ {env sEnv}, V env sEnv →
       f (fun op => streamVal (env op)) sEnv =
         g (fun op => streamVal (env op)) sEnv) :
-    FixedRecipe d hd V g where
+    FixedSchedule d hd V g where
   inner := F.inner
   slack_eq := F.slack_eq
   valid_imp := F.valid_imp
   target_eq h := (F.target_eq h).trans (hEq h)
 
-/-- Constant rational `FixedRecipe` for `|q| ≤ 1`. -/
-noncomputable def FixedRecipe.const {Op : Type u} {Struct : Type v}
+/-- Constant rational `FixedSchedule` for `|q| ≤ 1`. -/
+noncomputable def FixedSchedule.const {Op : Type u} {Struct : Type v}
     (d : ℕ) (hd : 1 ≤ d) (V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop)
-    (q : ℚ) (hq : |q| ≤ 1) (κ : ℕ := 0) :
-    FixedRecipe d hd V (fun _ _ => (q : ℝ)) where
-  inner := ratRecipe d hd q hq κ
+    (q : ℚ) (hq : |q| ≤ 1) :
+    FixedSchedule d hd V (fun _ _ => (q : ℝ)) where
+  inner := ratSchedule d hd q hq
   slack_eq := rfl
   valid_imp _ := trivial
   target_eq _ := rfl
 
-/-- Variable `FixedRecipe` reading operand stream `op` under `V`. -/
-noncomputable def FixedRecipe.var {Op : Type u} {Struct : Type v}
+/-- Variable `FixedSchedule` reading operand stream `op` under `V`. -/
+noncomputable def FixedSchedule.var {Op : Type u} {Struct : Type v}
     (d : ℕ) (hd : 1 ≤ d) (V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop)
     (op : Op) (hOp : ∀ {env sEnv}, V env sEnv → IsNormSignedStream (env op)) :
-    FixedRecipe d hd V (fun val _ => val op) where
-  inner := varRecipe d hd op
+    FixedSchedule d hd V (fun val _ => val op) where
+  inner := varSchedule d hd op
   slack_eq := rfl
   valid_imp h := hOp h
   target_eq _ := rfl
 
-/-- Exact negation on `FixedRecipe`. -/
-noncomputable def FixedRecipe.neg {Op : Type u} {Struct : Type v}
+/-- Exact negation on `FixedSchedule`. -/
+noncomputable def FixedSchedule.neg {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F : FixedRecipe d hd V f) :
-    FixedRecipe d hd V (fun val sEnv => -f val sEnv) where
-  inner := F.toRecipe.neg
+    (F : FixedSchedule d hd V f) :
+    FixedSchedule d hd V (fun val sEnv => -f val sEnv) where
+  inner := F.toSchedule.neg
   slack_eq := rfl
   valid_imp h := h
   target_eq _ := rfl
 
-/-- Exact pairwise average `(F₁ + F₂) / 2` on `FixedRecipe`. -/
-noncomputable def FixedRecipe.pairAvg {Op : Type u} {Struct : Type v}
+/-- Exact pairwise average `(F₁ + F₂) / 2` on `FixedSchedule`. -/
+noncomputable def FixedSchedule.pairAvg {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f₁ f₂ : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F₁ : FixedRecipe d hd V f₁) (F₂ : FixedRecipe d hd V f₂) :
-    FixedRecipe d hd V (fun val sEnv => (f₁ val sEnv + f₂ val sEnv) / 2) where
-  inner := F₁.toRecipe.pairAvg F₂.toRecipe rfl
+    (F₁ : FixedSchedule d hd V f₁) (F₂ : FixedSchedule d hd V f₂) :
+    FixedSchedule d hd V (fun val sEnv => (f₁ val sEnv + f₂ val sEnv) / 2) where
+  inner := F₁.toSchedule.pairAvg F₂.toSchedule rfl
   slack_eq := rfl
   valid_imp h := ⟨h, h⟩
   target_eq _ := rfl
 
-/-- Exact binary maximum on `FixedRecipe`. -/
-noncomputable def FixedRecipe.max {Op : Type u} {Struct : Type v}
+/-- Exact binary maximum on `FixedSchedule`. -/
+noncomputable def FixedSchedule.max {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f₁ f₂ : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F₁ : FixedRecipe d hd V f₁) (F₂ : FixedRecipe d hd V f₂) :
-    FixedRecipe d hd V (fun val sEnv => Max.max (f₁ val sEnv) (f₂ val sEnv)) where
-  inner := F₁.toRecipe.max F₂.toRecipe rfl
+    (F₁ : FixedSchedule d hd V f₁) (F₂ : FixedSchedule d hd V f₂) :
+    FixedSchedule d hd V (fun val sEnv => Max.max (f₁ val sEnv) (f₂ val sEnv)) where
+  inner := F₁.toSchedule.max F₂.toSchedule rfl
   slack_eq := rfl
   valid_imp h := ⟨h, h⟩
   target_eq _ := rfl
 
-/-- Exact binary minimum on `FixedRecipe`. -/
-noncomputable def FixedRecipe.min {Op : Type u} {Struct : Type v}
+/-- Exact binary minimum on `FixedSchedule`. -/
+noncomputable def FixedSchedule.min {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f₁ f₂ : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F₁ : FixedRecipe d hd V f₁) (F₂ : FixedRecipe d hd V f₂) :
-    FixedRecipe d hd V (fun val sEnv => Min.min (f₁ val sEnv) (f₂ val sEnv)) where
-  inner := F₁.toRecipe.min F₂.toRecipe rfl
+    (F₁ : FixedSchedule d hd V f₁) (F₂ : FixedSchedule d hd V f₂) :
+    FixedSchedule d hd V (fun val sEnv => Min.min (f₁ val sEnv) (f₂ val sEnv)) where
+  inner := F₁.toSchedule.min F₂.toSchedule rfl
   slack_eq := rfl
   valid_imp h := ⟨h, h⟩
   target_eq _ := rfl
 
-/-- Exact stream multiplication on `FixedRecipe`. -/
-noncomputable def FixedRecipe.mul {Op : Type u} {Struct : Type v}
+/-- Exact stream multiplication on `FixedSchedule`. -/
+noncomputable def FixedSchedule.mul {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f₁ f₂ : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F₁ : FixedRecipe d hd V f₁) (F₂ : FixedRecipe d hd V f₂) :
-    FixedRecipe d hd V (fun val sEnv => f₁ val sEnv * f₂ val sEnv) where
-  inner := F₁.toRecipe.mul F₂.toRecipe rfl
+    (F₁ : FixedSchedule d hd V f₁) (F₂ : FixedSchedule d hd V f₂) :
+    FixedSchedule d hd V (fun val sEnv => f₁ val sEnv * f₂ val sEnv) where
+  inner := F₁.toSchedule.mul F₂.toSchedule rfl
   slack_eq := rfl
   valid_imp h := ⟨h, h⟩
   target_eq _ := rfl
 
-/-- Exact absolute value `|F| = max F (-F)` on `FixedRecipe`. -/
-noncomputable def FixedRecipe.abs {Op : Type u} {Struct : Type v}
+/-- Exact absolute value `|F| = max F (-F)` on `FixedSchedule`. -/
+noncomputable def FixedSchedule.abs {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F : FixedRecipe d hd V f) :
-    FixedRecipe d hd V (fun val sEnv => |f val sEnv|) :=
+    (F : FixedSchedule d hd V f) :
+    FixedSchedule d hd V (fun val sEnv => |f val sEnv|) :=
   (F.max F.neg).congrVal (fun val sEnv => |f val sEnv|)
     (fun _ => abs_eq_max_neg.symm)
 
-/-- Exact absolute-value stream recipe `|R| = max R (-R)`. -/
-@[expose] noncomputable def UniformStreamRecipe.abs {Op : Type u} {Struct : Type v}
-    (R : UniformStreamRecipe Op Struct) : UniformStreamRecipe Op Struct :=
-  (FixedRecipe.ofRecipe R).abs.toRecipe
+/-- Exact absolute-value query schedule `|S| = max S (-S)`. -/
+@[expose] noncomputable def StreamSchedule.abs {Op : Type u} {Struct : Type v}
+    (S : StreamSchedule Op Struct) : StreamSchedule Op Struct :=
+  (FixedSchedule.ofSchedule S).abs.toSchedule
 
-/-- Exact shift-and-clip `max (-1) (min 1 (2 ^ v * F))` on `FixedRecipe`. -/
-noncomputable def FixedRecipe.shiftClip {Op : Type u} {Struct : Type v}
+/-- Exact shift-and-clip `max (-1) (min 1 (2 ^ v * F))` on `FixedSchedule`. -/
+noncomputable def FixedSchedule.shiftClip {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F : FixedRecipe d hd V f) (v : ℤ) (κ : ℕ) (hv : v ≤ ((κ * d : ℕ) : ℤ)) :
-    FixedRecipe d hd V (fun val sEnv => shiftClipVal v (f val sEnv)) where
-  inner := F.toRecipe.shiftClip v κ hv
+    (F : FixedSchedule d hd V f) (v : ℤ) (κ : ℕ) (hv : v ≤ ((κ * d : ℕ) : ℤ)) :
+    FixedSchedule d hd V (fun val sEnv => shiftClipVal v (f val sEnv)) where
+  inner := F.toSchedule.shiftClip v κ hv
   slack_eq := rfl
   valid_imp h := h
   target_eq _ := rfl
 
-/-- Exact `[1 / 4, 1]` scaled reciprocal `1 / (64 * F)` on `FixedRecipe`. -/
-noncomputable def FixedRecipe.recip64 {Op : Type u} {Struct : Type v}
+/-- Exact `[1 / 4, 1]` scaled reciprocal `1 / (64 * F)` on `FixedSchedule`. -/
+noncomputable def FixedSchedule.recip64 {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F : FixedRecipe d hd V f)
+    (F : FixedSchedule d hd V f)
     (hMem : ∀ {env sEnv}, V env sEnv →
       f (fun op => streamVal (env op)) sEnv ∈ Set.Icc (1 / 4 : ℝ) 1) :
-    FixedRecipe d hd V (fun val sEnv => 1 / (64 * f val sEnv)) where
-  inner := F.toRecipe.recip64
+    FixedSchedule d hd V (fun val sEnv => 1 / (64 * f val sEnv)) where
+  inner := F.toSchedule.recip64
   slack_eq := rfl
   valid_imp h := ⟨h, hMem h⟩
   target_eq _ := rfl
 
-/-- Static parameter conditional branch on `FixedRecipe`. -/
-noncomputable def FixedRecipe.dite {Op : Type u} {Struct : Type v}
+/-- Static parameter conditional branch on `FixedSchedule`. -/
+noncomputable def FixedSchedule.dite {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     (P : Prop) [Decidable P]
     {f₁ : P → (Op → ℝ) → (Struct → Bool) → ℝ}
     {f₂ : ¬ P → (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F₁ : (h : P) → FixedRecipe d hd V (f₁ h))
-    (F₂ : (h : ¬ P) → FixedRecipe d hd V (f₂ h)) :
-    FixedRecipe d hd V (fun val sEnv => if h : P then f₁ h val sEnv else f₂ h val sEnv) :=
+    (F₁ : (h : P) → FixedSchedule d hd V (f₁ h))
+    (F₂ : (h : ¬ P) → FixedSchedule d hd V (f₂ h)) :
+    FixedSchedule d hd V (fun val sEnv => if h : P then f₁ h val sEnv else f₂ h val sEnv) :=
   if hP : P then
     (F₁ hP).congrVal _ (fun _ => by simp only [hP, ↓reduceDIte])
   else
     (F₂ hP).congrVal _ (fun _ => by simp only [hP, ↓reduceDIte])
 
-/-- Structural indicator guard on `FixedRecipe`: emits `F` when `sEnv sOp = true` and `0` when
+/-- Structural indicator guard on `FixedSchedule`: emits `F` when `sEnv sOp = true` and `0` when
 `sEnv sOp = false`, requiring `V` only when `sEnv sOp = true`. -/
-noncomputable def FixedRecipe.guardStruct {Op : Type u} {Struct : Type v}
+noncomputable def FixedSchedule.guardStruct {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F : FixedRecipe d hd V f) (sOp : Struct) :
-    FixedRecipe d hd (fun env sEnv => sEnv sOp = true → V env sEnv)
+    (F : FixedSchedule d hd V f) (sOp : Struct) :
+    FixedSchedule d hd (fun env sEnv => sEnv sOp = true → V env sEnv)
       (fun val sEnv => if sEnv sOp then f val sEnv else 0) where
-  inner := F.toRecipe.guardStruct sOp
+  inner := F.toSchedule.guardStruct sOp
   slack_eq := rfl
   valid_imp h := h
   target_eq _ := rfl
 
-/-- Constant-stream coefficient quadruple matching `ratRecipe _ _ _ _ κ`. -/
-private def RecipeCoeffs.const (κ : ℕ := 0) : RecipeCoeffs :=
-  ⟨0, 0, 0, κ + 8⟩
-
-/-- Stage-composition law on `RecipeCoeffs` matching `UniformStreamRecipe.comp`. -/
-private def RecipeCoeffs.comp (p c : RecipeCoeffs) : RecipeCoeffs :=
-  let B := max p.coeffB (max c.coeffB c.intrinsicCoeff)
-  let a₁ := p.coeffA + (B - p.coeffB) * p.coeffC
-  let a₂ := c.coeffA + B * c.coeffC
-  { coeffA := a₁ + a₂ + 4
-    coeffB := B
-    coeffC := p.coeffC + c.coeffC
-    intrinsicCoeff := max p.intrinsicCoeff (max (a₁ + 4 + c.intrinsicCoeff) B) }
-
-/-- Coordinatewise maximum of two `RecipeCoeffs` quadruples. -/
-private def RecipeCoeffs.max (x y : RecipeCoeffs) : RecipeCoeffs where
-  coeffA := Max.max x.coeffA y.coeffA
-  coeffB := Max.max x.coeffB y.coeffB
-  coeffC := Max.max x.coeffC y.coeffC
-  intrinsicCoeff := Max.max x.intrinsicCoeff y.intrinsicCoeff
-
-/-- Binary-primitive composition law matching `composeBinPrim`. -/
-private def RecipeCoeffs.compBin (p x y : RecipeCoeffs) : RecipeCoeffs :=
-  p.comp (x.max y)
-
-private def pairAvgPrimCoeffs : RecipeCoeffs := ⟨46, 0, 4, 54⟩
-private def maxPrimCoeffs : RecipeCoeffs := ⟨48, 6, 4, 48⟩
-private def minPrimCoeffs : RecipeCoeffs := ⟨48, 6, 4, 48⟩
-private def mulPrimCoeffs : RecipeCoeffs := ⟨66, 1, 16, 84⟩
-private def shiftClipPrimCoeffs (κ : ℕ) : RecipeCoeffs :=
-  ⟨(6 * κ + 44) + 8, 6, κ + 4, (6 * κ + 44) + 8⟩
-private noncomputable def recip64PrimCoeffs : RecipeCoeffs :=
-  (recip64Prim (Struct := Unit) 1 le_rfl).coeffs
-
-private theorem FixedRecipe.coeffs_dite {Op : Type u} {Struct : Type v}
+private theorem FixedSchedule.lookahead_dite {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     (P : Prop) [Decidable P]
     {f₁ : P → (Op → ℝ) → (Struct → Bool) → ℝ}
     {f₂ : ¬ P → (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F₁ : (h : P) → FixedRecipe d hd V (f₁ h))
-    (F₂ : (h : ¬ P) → FixedRecipe d hd V (f₂ h)) :
-    (FixedRecipe.dite P F₁ F₂).inner.coeffs =
-      if hP : P then (F₁ hP).inner.coeffs else (F₂ hP).inner.coeffs := by
-  unfold FixedRecipe.dite
+    (F₁ : (h : P) → FixedSchedule d hd V (f₁ h))
+    (F₂ : (h : ¬ P) → FixedSchedule d hd V (f₂ h)) :
+    (FixedSchedule.dite P F₁ F₂).inner.lookaheadCoeff =
+      if hP : P then (F₁ hP).inner.lookaheadCoeff else (F₂ hP).inner.lookaheadCoeff := by
+  unfold FixedSchedule.dite
   split_ifs with hP <;> rfl
 
-private theorem FixedRecipe.coeffs_const {Op : Type u} {Struct : Type v}
+private theorem FixedSchedule.lookahead_const {Op : Type u} {Struct : Type v}
     (d : ℕ) (hd : 1 ≤ d) (V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop)
-    (q : ℚ) (hq : |q| ≤ 1) (κ : ℕ := 0) :
-    (FixedRecipe.const (Struct := Struct) d hd V q hq κ).inner.coeffs =
-      RecipeCoeffs.const κ :=
+    (q : ℚ) (hq : |q| ≤ 1) :
+    (FixedSchedule.const (Struct := Struct) d hd V q hq).inner.lookaheadCoeff = 0 :=
   rfl
 
-private theorem FixedRecipe.coeffs_var {Op : Type u} {Struct : Type v}
+private theorem FixedSchedule.lookahead_var {Op : Type u} {Struct : Type v}
     (d : ℕ) (hd : 1 ≤ d) (V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop)
     (op : Op) (hOp : ∀ {env sEnv}, V env sEnv → IsNormSignedStream (env op)) :
-    (FixedRecipe.var (Struct := Struct) d hd V op hOp).inner.coeffs = ⟨4, 0, 0, 4⟩ :=
+    (FixedSchedule.var (Struct := Struct) d hd V op hOp).inner.lookaheadCoeff = 0 :=
   rfl
 
-private theorem FixedRecipe.coeffs_neg {Op : Type u} {Struct : Type v}
+private theorem FixedSchedule.lookahead_neg {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F : FixedRecipe d hd V f) :
-    F.neg.inner.coeffs = F.inner.coeffs :=
+    (F : FixedSchedule d hd V f) :
+    F.neg.inner.lookaheadCoeff = F.inner.lookaheadCoeff :=
   rfl
 
-private theorem FixedRecipe.coeffs_pairAvg {Op : Type u} {Struct : Type v}
+private theorem FixedSchedule.lookahead_pairAvg {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f₁ f₂ : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (A : FixedRecipe d hd V f₁) (B : FixedRecipe d hd V f₂) :
-    (A.pairAvg B).inner.coeffs = pairAvgPrimCoeffs.compBin A.inner.coeffs B.inner.coeffs :=
-  Eq.symm rfl
+    (A : FixedSchedule d hd V f₁) (B : FixedSchedule d hd V f₂) :
+    (A.pairAvg B).inner.lookaheadCoeff =
+      4 + Max.max A.inner.lookaheadCoeff B.inner.lookaheadCoeff :=
+  rfl
 
-private theorem FixedRecipe.coeffs_max {Op : Type u} {Struct : Type v}
+private theorem FixedSchedule.lookahead_max {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f₁ f₂ : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (A : FixedRecipe d hd V f₁) (B : FixedRecipe d hd V f₂) :
-    (A.max B).inner.coeffs = maxPrimCoeffs.compBin A.inner.coeffs B.inner.coeffs :=
-  Eq.symm rfl
+    (A : FixedSchedule d hd V f₁) (B : FixedSchedule d hd V f₂) :
+    (A.max B).inner.lookaheadCoeff = 4 + Max.max A.inner.lookaheadCoeff B.inner.lookaheadCoeff :=
+  rfl
 
-private theorem FixedRecipe.coeffs_min {Op : Type u} {Struct : Type v}
+private theorem FixedSchedule.lookahead_min {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f₁ f₂ : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (A : FixedRecipe d hd V f₁) (B : FixedRecipe d hd V f₂) :
-    (A.min B).inner.coeffs = minPrimCoeffs.compBin A.inner.coeffs B.inner.coeffs :=
-  Eq.symm rfl
+    (A : FixedSchedule d hd V f₁) (B : FixedSchedule d hd V f₂) :
+    (A.min B).inner.lookaheadCoeff = 4 + Max.max A.inner.lookaheadCoeff B.inner.lookaheadCoeff :=
+  rfl
 
-private theorem FixedRecipe.coeffs_mul {Op : Type u} {Struct : Type v}
+private theorem FixedSchedule.lookahead_mul {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f₁ f₂ : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (A : FixedRecipe d hd V f₁) (B : FixedRecipe d hd V f₂) :
-    (A.mul B).inner.coeffs = mulPrimCoeffs.compBin A.inner.coeffs B.inner.coeffs :=
-  Eq.symm rfl
+    (A : FixedSchedule d hd V f₁) (B : FixedSchedule d hd V f₂) :
+    (A.mul B).inner.lookaheadCoeff = 16 + Max.max A.inner.lookaheadCoeff B.inner.lookaheadCoeff :=
+  rfl
 
-private theorem FixedRecipe.coeffs_abs {Op : Type u} {Struct : Type v}
+private theorem FixedSchedule.lookahead_abs {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F : FixedRecipe d hd V f) :
-    F.abs.inner.coeffs = maxPrimCoeffs.compBin F.inner.coeffs F.inner.coeffs :=
-  Eq.symm rfl
+    (F : FixedSchedule d hd V f) :
+    F.abs.inner.lookaheadCoeff = 4 + Max.max F.inner.lookaheadCoeff F.inner.lookaheadCoeff :=
+  rfl
 
-private theorem FixedRecipe.coeffs_shiftClip {Op : Type u} {Struct : Type v}
+private theorem FixedSchedule.lookahead_shiftClip {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F : FixedRecipe d hd V f) (v : ℤ) (κ : ℕ) (hv : v ≤ ((κ * d : ℕ) : ℤ)) :
-    (F.shiftClip v κ hv).inner.coeffs = (shiftClipPrimCoeffs κ).comp F.inner.coeffs :=
-  Eq.symm rfl
+    (F : FixedSchedule d hd V f) (v : ℤ) (κ : ℕ) (hv : v ≤ ((κ * d : ℕ) : ℤ)) :
+    (F.shiftClip v κ hv).inner.lookaheadCoeff = (κ + 4) + F.inner.lookaheadCoeff :=
+  rfl
 
-private theorem FixedRecipe.coeffs_recip64 {Op : Type u} {Struct : Type v}
+private theorem FixedSchedule.lookahead_recip64 {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (F : FixedRecipe d hd V f)
+    (F : FixedSchedule d hd V f)
     (hMem : ∀ {env sEnv}, V env sEnv →
       f (fun op => streamVal (env op)) sEnv ∈ Set.Icc (1 / 4 : ℝ) 1) :
-    (F.recip64 hMem).inner.coeffs = recip64PrimCoeffs.comp F.inner.coeffs :=
-  Eq.symm rfl
+    (F.recip64 hMem).inner.lookaheadCoeff = 28 + F.inner.lookaheadCoeff :=
+  rfl
 
 private theorem shiftClipVal_eq_of_mul_eq {v : ℤ} {x y : ℝ}
     (hmul : (2 : ℝ) ^ v * x = y) (hlo : -1 ≤ y) (hhi : y ≤ 1) :
@@ -444,47 +391,49 @@ private theorem shiftClipVal_sub_of_mem_unit {a b : ℝ}
     shiftClipVal 1 ((a + -b) / 2) = a - b :=
   shiftClipVal_eq_of_mul_eq (by norm_num; ring) (by linarith) (by linarith)
 
-end FixedRecipeCombinators
+end FixedScheduleCombinators
 
 section ClippedAtomAndPolynomialSwitch
 
-/-- `FixedRecipe` computing the clipped stochastic-atom inverse
-`1 / (2 * max (1 / 2) (min 1 (R.targetVal val sEnv)))`. -/
+/-- Uncompiled `FixedSchedule` computing the clipped stochastic-atom inverse
+`1 / (2 * max (1 / 2) (min 1 (S.targetVal val sEnv)))` (not a machine-space certificate; see
+#9181). -/
 noncomputable def clippedAtomInvFixed {Op : Type u} {Struct : Type v}
-    (R : UniformStreamRecipe Op Struct) :
-    FixedRecipe R.slack R.slack_pos R.ValidEnv
-      (fun val sEnv => 1 / (2 * Max.max (1 / 2) (Min.min 1 (R.targetVal val sEnv)))) :=
-  let d := R.slack
-  let hd := R.slack_pos
-  let V := R.ValidEnv
-  let RF := FixedRecipe.ofRecipe R
-  let halfF := FixedRecipe.const d hd V (1 / 2) (by norm_num)
-  let oneF := FixedRecipe.const d hd V 1 (by norm_num)
-  let clamped := (halfF.max (oneF.min RF)).congrVal
-    (fun val sEnv => Max.max (1 / 2) (Min.min 1 (R.targetVal val sEnv)))
+    (S : StreamSchedule Op Struct) :
+    FixedSchedule S.slack S.slack_pos S.ValidEnv
+      (fun val sEnv => 1 / (2 * Max.max (1 / 2) (Min.min 1 (S.targetVal val sEnv)))) :=
+  let d := S.slack
+  let hd := S.slack_pos
+  let V := S.ValidEnv
+  let SF := FixedSchedule.ofSchedule S
+  let halfF := FixedSchedule.const d hd V (1 / 2) (by norm_num)
+  let oneF := FixedSchedule.const d hd V 1 (by norm_num)
+  let clamped := (halfF.max (oneF.min SF)).congrVal
+    (fun val sEnv => Max.max (1 / 2) (Min.min 1 (S.targetVal val sEnv)))
     (fun _ => by push_cast; rfl)
   let inv64 := clamped.recip64 (fun _ => clippedAtomDenom_mem_Icc _)
   let shifted := inv64.shiftClip 5 5 (by exact_mod_cast Nat.le_mul_of_pos_right 5 hd)
   shifted.congrVal
-    (fun val sEnv => 1 / (2 * Max.max (1 / 2) (Min.min 1 (R.targetVal val sEnv))))
+    (fun val sEnv => 1 / (2 * Max.max (1 / 2) (Min.min 1 (S.targetVal val sEnv))))
     (fun _ => shiftClipVal_clippedAtomInv _)
 
-/-- Certified `UniformStreamRecipe` computing the clipped stochastic-atom inverse
-`1 / (2 * max (1 / 2) (min 1 (R.targetVal val sEnv)))` in `O(1)` stages. -/
-@[expose] noncomputable def clippedAtomInvRecipe {Op : Type u} {Struct : Type v}
-    (R : UniformStreamRecipe Op Struct) : UniformStreamRecipe Op Struct :=
-  (clippedAtomInvFixed R).toRecipe
+/-- Uncompiled `StreamSchedule` computing the clipped stochastic-atom inverse
+`1 / (2 * max (1 / 2) (min 1 (S.targetVal val sEnv)))` (helper; not a machine-space certificate,
+see #9181). -/
+@[expose] noncomputable def clippedAtomInvSchedule {Op : Type u} {Struct : Type v}
+    (S : StreamSchedule Op Struct) : StreamSchedule Op Struct :=
+  (clippedAtomInvFixed S).toSchedule
 
-/-- `FixedRecipe` computing the degree-7 smooth switch `Cslib.polynomialTransition4 (f val sEnv)`.
--/
+/-- Uncompiled `FixedSchedule` computing the degree-7 smooth switch
+`Cslib.polynomialTransition4 (f val sEnv)`. -/
 noncomputable def polynomialTransition4Fixed {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (RF : FixedRecipe d hd V f) :
-    FixedRecipe d hd V (fun val sEnv => Cslib.polynomialTransition4 (f val sEnv)) :=
-  let zeroF := FixedRecipe.const d hd V 0 (by norm_num)
-  let oneF := FixedRecipe.const d hd V 1 (by norm_num)
-  let uF := (zeroF.max (oneF.min RF)).congrVal
+    (SF : FixedSchedule d hd V f) :
+    FixedSchedule d hd V (fun val sEnv => Cslib.polynomialTransition4 (f val sEnv)) :=
+  let zeroF := FixedSchedule.const d hd V 0 (by norm_num)
+  let oneF := FixedSchedule.const d hd V 1 (by norm_num)
+  let uF := (zeroF.max (oneF.min SF)).congrVal
     (fun val sEnv => Max.max 0 (Min.min 1 (f val sEnv)))
     (fun _ => by push_cast; rfl)
   let oneMinusU := ((oneF.pairAvg uF.neg).shiftClip 1 1
@@ -498,10 +447,10 @@ noncomputable def polynomialTransition4Fixed {Op : Type u} {Struct : Type v}
   let u4 := u2.mul u2
   let v2 := oneMinusU.mul oneMinusU
   let v3 := v2.mul oneMinusU
-  let c1 := FixedRecipe.const d hd V (1 / 32) (by norm_num)
-  let c2 := FixedRecipe.const d hd V (1 / 8) (by norm_num)
-  let c3 := FixedRecipe.const d hd V (5 / 16) (by norm_num)
-  let c4 := FixedRecipe.const d hd V (5 / 8) (by norm_num)
+  let c1 := FixedSchedule.const d hd V (1 / 32) (by norm_num)
+  let c2 := FixedSchedule.const d hd V (1 / 8) (by norm_num)
+  let c3 := FixedSchedule.const d hd V (5 / 16) (by norm_num)
+  let c4 := FixedSchedule.const d hd V (5 / 8) (by norm_num)
   let branch1 := c1.pairAvg (c2.mul oneMinusU)
   let branch2 := (c3.mul v2).pairAvg (c4.mul v3)
   let polyAvg := branch1.pairAvg branch2
@@ -516,54 +465,53 @@ noncomputable def polynomialTransition4Fixed {Op : Type u} {Struct : Type v}
       push_cast
       ring)
 
-private def poly4Coeffs (c : RecipeCoeffs) : RecipeCoeffs :=
-  let c0 := RecipeCoeffs.const 0
-  let u := maxPrimCoeffs.compBin c0 (minPrimCoeffs.compBin c0 c)
-  let oneMinusU := (shiftClipPrimCoeffs 1).comp (pairAvgPrimCoeffs.compBin c0 u)
-  let u2 := mulPrimCoeffs.compBin u u
-  let u4 := mulPrimCoeffs.compBin u2 u2
-  let v2 := mulPrimCoeffs.compBin oneMinusU oneMinusU
-  let v3 := mulPrimCoeffs.compBin v2 oneMinusU
-  let branch1 := pairAvgPrimCoeffs.compBin c0 (mulPrimCoeffs.compBin c0 oneMinusU)
-  let branch2 := pairAvgPrimCoeffs.compBin
-    (mulPrimCoeffs.compBin c0 v2) (mulPrimCoeffs.compBin c0 v3)
-  let polyAvg := pairAvgPrimCoeffs.compBin branch1 branch2
-  (shiftClipPrimCoeffs 7).comp (mulPrimCoeffs.compBin u4 polyAvg)
+private def poly4Lookahead (c : ℕ) : ℕ :=
+  let u := 4 + max 0 (4 + max 0 c)
+  let oneMinusU := 5 + (4 + max 0 u)
+  let u2 := 16 + max u u
+  let u4 := 16 + max u2 u2
+  let v2 := 16 + max oneMinusU oneMinusU
+  let v3 := 16 + max v2 oneMinusU
+  let branch1 := 4 + max 0 (16 + max 0 oneMinusU)
+  let branch2 := 4 + max (16 + max 0 v2) (16 + max 0 v3)
+  let polyAvg := 4 + max branch1 branch2
+  11 + (16 + max u4 polyAvg)
 
-private theorem coeffs_polynomialTransition4Fixed {Op : Type u} {Struct : Type v}
+private theorem lookahead_polynomialTransition4Fixed {Op : Type u} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
     {f : (Op → ℝ) → (Struct → Bool) → ℝ}
-    (RF : FixedRecipe d hd V f) :
-    (polynomialTransition4Fixed RF).inner.coeffs = poly4Coeffs RF.inner.coeffs := by
-  unfold polynomialTransition4Fixed poly4Coeffs
-  simp only [FixedRecipe.congrVal, FixedRecipe.coeffs_shiftClip, FixedRecipe.coeffs_mul,
-    FixedRecipe.coeffs_pairAvg, FixedRecipe.coeffs_max, FixedRecipe.coeffs_min,
-    FixedRecipe.coeffs_neg, FixedRecipe.coeffs_const]
+    (SF : FixedSchedule d hd V f) :
+    (polynomialTransition4Fixed SF).inner.lookaheadCoeff =
+      poly4Lookahead SF.inner.lookaheadCoeff := by
+  unfold polynomialTransition4Fixed poly4Lookahead
+  simp only [FixedSchedule.congrVal, FixedSchedule.lookahead_shiftClip, FixedSchedule.lookahead_mul,
+    FixedSchedule.lookahead_pairAvg, FixedSchedule.lookahead_max, FixedSchedule.lookahead_min,
+    FixedSchedule.lookahead_neg, FixedSchedule.lookahead_const]
 
-/-- Certified `UniformStreamRecipe` computing `Cslib.polynomialTransition4 (R.targetVal val sEnv)`
-via normalized `[-1, 1]` stream additions, multiplications, and `shiftClip`. -/
-@[expose] noncomputable def polynomialTransition4Recipe {Op : Type u} {Struct : Type v}
-    (R : UniformStreamRecipe Op Struct) : UniformStreamRecipe Op Struct :=
-  (polynomialTransition4Fixed (FixedRecipe.ofRecipe R)).toRecipe
+/-- Uncompiled `StreamSchedule` computing `Cslib.polynomialTransition4 (S.targetVal val sEnv)`
+(helper; not a machine-space certificate, see #9181). -/
+@[expose] noncomputable def polynomialTransition4Schedule {Op : Type u} {Struct : Type v}
+    (S : StreamSchedule Op Struct) : StreamSchedule Op Struct :=
+  (polynomialTransition4Fixed (FixedSchedule.ofSchedule S)).toSchedule
 
-/-- `FixedRecipe` computing `dyadicSwitch r (2 ^ (m + 1) * max 0 (W.targetVal val sEnv))` for
-`r ≤ m ≤ κ * W.slack`. -/
+/-- Uncompiled `FixedSchedule` computing
+`dyadicSwitch r (2 ^ (m + 1) * max 0 (W.targetVal val sEnv))` for `r ≤ m ≤ κ * W.slack`. -/
 noncomputable def dyadicSwitchNormFixed {Op : Type u} {Struct : Type v}
-    (m κ : ℕ) (W : UniformStreamRecipe Op Struct) (hm : m ≤ κ * W.slack)
+    (m κ : ℕ) (W : StreamSchedule Op Struct) (hm : m ≤ κ * W.slack)
     (r : ℕ) (hr : r ≤ m) :
-    FixedRecipe W.slack W.slack_pos W.ValidEnv
+    FixedSchedule W.slack W.slack_pos W.ValidEnv
       (fun val sEnv => dyadicSwitch r ((2 : ℝ) ^ (m + 1) * Max.max 0 (W.targetVal val sEnv))) :=
   let d := W.slack
   let hd := W.slack_pos
   let V := W.ValidEnv
-  let WF := FixedRecipe.ofRecipe W
-  let posW := ((FixedRecipe.const d hd V 0 (by norm_num)).max WF).congrVal
+  let WF := FixedSchedule.ofSchedule W
+  let posW := ((FixedSchedule.const d hd V 0 (by norm_num)).max WF).congrVal
     (fun val sEnv => Max.max 0 (W.targetVal val sEnv))
     (fun _ => by push_cast; rfl)
   let s1 := posW.shiftClip ((m : ℤ) - (r : ℤ)) κ (by
     have hmZ : (m : ℤ) ≤ ((κ * d : ℕ) : ℤ) := by exact_mod_cast hm
     omega)
-  let negHalfF := FixedRecipe.const d hd V (-1 / 2) (by norm_num)
+  let negHalfF := FixedSchedule.const d hd V (-1 / 2) (by norm_num)
   let s2 := (s1.pairAvg negHalfF).shiftClip 2 2
     (by exact_mod_cast Nat.le_mul_of_pos_right 2 hd)
   (polynomialTransition4Fixed s2).congrVal
@@ -578,70 +526,62 @@ noncomputable def dyadicSwitchNormFixed {Op : Type u} {Struct : Type v}
       push_cast
       exact (dyadicSwitch_eq_of_norm hr hw0).symm)
 
-private def dyadicSwitchCoeffs (κ : ℕ) (w : RecipeCoeffs) : RecipeCoeffs :=
-  let c0 := RecipeCoeffs.const 0
-  let posW := maxPrimCoeffs.compBin c0 w
-  let s1 := (shiftClipPrimCoeffs κ).comp posW
-  let s2 := (shiftClipPrimCoeffs 2).comp (pairAvgPrimCoeffs.compBin s1 c0)
-  poly4Coeffs s2
+private def dyadicSwitchLookahead (κ w : ℕ) : ℕ :=
+  let posW := 4 + max 0 w
+  let s1 := (κ + 4) + posW
+  let s2 := 6 + (4 + max s1 0)
+  poly4Lookahead s2
 
-private def oneSubSwitchCoeffs (κ : ℕ) (w : RecipeCoeffs) : RecipeCoeffs :=
-  (shiftClipPrimCoeffs 1).comp
-    (pairAvgPrimCoeffs.compBin (RecipeCoeffs.const 0) (dyadicSwitchCoeffs κ w))
-
-private def diffSwitchCoeffs (κ : ℕ) (w : RecipeCoeffs) : RecipeCoeffs :=
-  let sw := dyadicSwitchCoeffs κ w
-  (shiftClipPrimCoeffs 1).comp (pairAvgPrimCoeffs.compBin sw sw)
-
-private theorem coeffs_dyadicSwitchNormFixed {Op : Type u} {Struct : Type v}
-    (m κ : ℕ) (W : UniformStreamRecipe Op Struct) (hm : m ≤ κ * W.slack)
+private theorem lookahead_dyadicSwitchNormFixed {Op : Type u} {Struct : Type v}
+    (m κ : ℕ) (W : StreamSchedule Op Struct) (hm : m ≤ κ * W.slack)
     (r : ℕ) (hr : r ≤ m) :
-    (dyadicSwitchNormFixed m κ W hm r hr).inner.coeffs = dyadicSwitchCoeffs κ W.coeffs := by
-  unfold dyadicSwitchNormFixed dyadicSwitchCoeffs
-  simp only [FixedRecipe.congrVal, FixedRecipe.ofRecipe, coeffs_polynomialTransition4Fixed,
-    FixedRecipe.coeffs_shiftClip, FixedRecipe.coeffs_pairAvg, FixedRecipe.coeffs_max,
-    FixedRecipe.coeffs_const]
+    (dyadicSwitchNormFixed m κ W hm r hr).inner.lookaheadCoeff =
+      dyadicSwitchLookahead κ W.lookaheadCoeff := by
+  unfold dyadicSwitchNormFixed dyadicSwitchLookahead
+  simp only [FixedSchedule.congrVal, FixedSchedule.ofSchedule,
+    lookahead_polynomialTransition4Fixed, FixedSchedule.lookahead_shiftClip,
+    FixedSchedule.lookahead_pairAvg, FixedSchedule.lookahead_max, FixedSchedule.lookahead_const]
 
-/-- Certified `UniformStreamRecipe` computing
-`dyadicSwitch r (2 ^ (m + 1) * max 0 (W.targetVal val sEnv))` from a normalized stream recipe `W`
-when `r ≤ m ≤ κ * W.slack`. -/
-@[expose] noncomputable def dyadicSwitchNormRecipe {Op : Type u} {Struct : Type v}
-    (m κ : ℕ) (W : UniformStreamRecipe Op Struct) (hm : m ≤ κ * W.slack)
-    (r : ℕ) (hr : r ≤ m) : UniformStreamRecipe Op Struct :=
-  (dyadicSwitchNormFixed m κ W hm r hr).toRecipe
+/-- Uncompiled `StreamSchedule` computing
+`dyadicSwitch r (2 ^ (m + 1) * max 0 (W.targetVal val sEnv))` when `r ≤ m ≤ κ * W.slack` (helper;
+not a machine-space certificate, see #9181). -/
+@[expose] noncomputable def dyadicSwitchNormSchedule {Op : Type u} {Struct : Type v}
+    (m κ : ℕ) (W : StreamSchedule Op Struct) (hm : m ≤ κ * W.slack)
+    (r : ℕ) (hr : r ≤ m) : StreamSchedule Op Struct :=
+  (dyadicSwitchNormFixed m κ W hm r hr).toSchedule
 
-/-- `FixedRecipe` computing the smooth dyadic partition-of-unity weight
+/-- Uncompiled `FixedSchedule` computing the smooth dyadic partition-of-unity weight
 `dyadicWeight m r (2 ^ (m + 1) * max 0 (W.targetVal val sEnv))`. -/
 noncomputable def dyadicWeightNormFixed {Op : Type u} {Struct : Type v}
-    (m κ : ℕ) (W : UniformStreamRecipe Op Struct) (hm : m ≤ κ * W.slack) (r : ℕ) :
-    FixedRecipe W.slack W.slack_pos W.ValidEnv
+    (m κ : ℕ) (W : StreamSchedule Op Struct) (hm : m ≤ κ * W.slack) (r : ℕ) :
+    FixedSchedule W.slack W.slack_pos W.ValidEnv
       (fun val sEnv => dyadicWeight m r ((2 : ℝ) ^ (m + 1) * Max.max 0 (W.targetVal val sEnv))) :=
   let d := W.slack
   let hd := W.slack_pos
   let V := W.ValidEnv
   let raw :=
-    FixedRecipe.dite (m = 0)
+    FixedSchedule.dite (m = 0)
       (fun _ =>
-        FixedRecipe.dite (r = 0)
-          (fun _ => FixedRecipe.const d hd V 1 (by norm_num))
-          (fun _ => FixedRecipe.const d hd V 0 (by norm_num)))
+        FixedSchedule.dite (r = 0)
+          (fun _ => FixedSchedule.const d hd V 1 (by norm_num))
+          (fun _ => FixedSchedule.const d hd V 0 (by norm_num)))
       (fun hm0 =>
-        FixedRecipe.dite (r = 0)
+        FixedSchedule.dite (r = 0)
           (fun _ =>
             let sw0 := dyadicSwitchNormFixed m κ W hm 0 (Nat.zero_le m)
-            ((FixedRecipe.const d hd V 1 (by norm_num)).pairAvg sw0.neg).shiftClip 1 1
+            ((FixedSchedule.const d hd V 1 (by norm_num)).pairAvg sw0.neg).shiftClip 1 1
               (by exact_mod_cast Nat.le_mul_of_pos_right 1 hd))
           (fun hr0 =>
-            FixedRecipe.dite (r < m)
+            FixedSchedule.dite (r < m)
               (fun hrm =>
                 let swPrev := dyadicSwitchNormFixed m κ W hm (r - 1) (by omega)
                 let swCurr := dyadicSwitchNormFixed m κ W hm r hrm.le
                 (swPrev.pairAvg swCurr.neg).shiftClip 1 1
                   (by exact_mod_cast Nat.le_mul_of_pos_right 1 hd))
               (fun _ =>
-                FixedRecipe.dite (r = m)
+                FixedSchedule.dite (r = m)
                   (fun _ => dyadicSwitchNormFixed m κ W hm (m - 1) (by omega))
-                  (fun _ => FixedRecipe.const d hd V 0 (by norm_num)))))
+                  (fun _ => FixedSchedule.const d hd V 0 (by norm_num)))))
   raw.congrVal
     (fun val sEnv => dyadicWeight m r ((2 : ℝ) ^ (m + 1) * Max.max 0 (W.targetVal val sEnv)))
     (fun {env sEnv} _ => by
@@ -655,29 +595,30 @@ noncomputable def dyadicWeightNormFixed {Op : Type u} {Struct : Type v}
         | exact shiftClipVal_sub_of_mem_unit zero_le_one le_rfl (hsw0 0) (hsw1 0)
         | exact shiftClipVal_sub_of_mem_unit (hsw0 _) (hsw1 _) (hsw0 _) (hsw1 _))
 
-private theorem coeffs_dyadicWeightNormFixed_cases {Op : Type u} {Struct : Type v}
-    (m κ : ℕ) (W : UniformStreamRecipe Op Struct) (hm : m ≤ κ * W.slack) (r : ℕ) :
-    (dyadicWeightNormFixed m κ W hm r).inner.coeffs = RecipeCoeffs.const 0 ∨
-      (dyadicWeightNormFixed m κ W hm r).inner.coeffs = dyadicSwitchCoeffs κ W.coeffs ∨
-      (dyadicWeightNormFixed m κ W hm r).inner.coeffs = oneSubSwitchCoeffs κ W.coeffs ∨
-      (dyadicWeightNormFixed m κ W hm r).inner.coeffs = diffSwitchCoeffs κ W.coeffs := by
-  unfold dyadicWeightNormFixed oneSubSwitchCoeffs diffSwitchCoeffs
-  dsimp only [FixedRecipe.congrVal]
-  simp only [FixedRecipe.coeffs_dite]
-  split_ifs <;> simp [FixedRecipe.coeffs_shiftClip, FixedRecipe.coeffs_pairAvg,
-    FixedRecipe.coeffs_neg, FixedRecipe.coeffs_const, coeffs_dyadicSwitchNormFixed]
+private theorem lookahead_dyadicWeightNormFixed_le {Op : Type u} {Struct : Type v}
+    (m κ : ℕ) (W : StreamSchedule Op Struct) (hm : m ≤ κ * W.slack) (r : ℕ) :
+    (dyadicWeightNormFixed m κ W hm r).inner.lookaheadCoeff ≤
+      9 + dyadicSwitchLookahead κ W.lookaheadCoeff := by
+  unfold dyadicWeightNormFixed
+  dsimp only [FixedSchedule.congrVal]
+  simp only [FixedSchedule.lookahead_dite]
+  split_ifs <;>
+    simp only [FixedSchedule.lookahead_shiftClip, FixedSchedule.lookahead_pairAvg,
+      FixedSchedule.lookahead_neg, FixedSchedule.lookahead_const,
+      lookahead_dyadicSwitchNormFixed] <;>
+    omega
 
-/-- Certified `UniformStreamRecipe` computing
+/-- Uncompiled `StreamSchedule` computing
 `dyadicWeight m r (2 ^ (m + 1) * max 0 (W.targetVal val sEnv))` for any scale index `r : ℕ` when
-`m ≤ κ * W.slack`. -/
-@[expose] noncomputable def dyadicWeightNormRecipe {Op : Type u} {Struct : Type v}
-    (m κ : ℕ) (W : UniformStreamRecipe Op Struct) (hm : m ≤ κ * W.slack) (r : ℕ) :
-    UniformStreamRecipe Op Struct :=
-  (dyadicWeightNormFixed m κ W hm r).toRecipe
+`m ≤ κ * W.slack` (helper; not a machine-space certificate, see #9181). -/
+@[expose] noncomputable def dyadicWeightNormSchedule {Op : Type u} {Struct : Type v}
+    (m κ : ℕ) (W : StreamSchedule Op Struct) (hm : m ≤ κ * W.slack) (r : ℕ) :
+    StreamSchedule Op Struct :=
+  (dyadicWeightNormFixed m κ W hm r).toSchedule
 
 end ClippedAtomAndPolynomialSwitch
 
-section RationalRampRecipe
+section RationalRampSchedule
 
 private theorem quarter_clamped_mem_Icc (y : ℝ) :
     Max.max (1 / 4 : ℝ) (Min.min 1 y) ∈ Set.Icc (1 / 4 : ℝ) 1 :=
@@ -702,11 +643,12 @@ private theorem shiftClipVal_inv64_scaled (r : ℕ) {c : ℝ}
       field_simp; ring]
     exact (div_le_one (by positivity)).mpr h4rc
 
-/-- `FixedRecipe` computing the `r`-th clamped dyadic reciprocal term `(1 / 2) * (1 / 2 ^ (r + 1)) /
-max (1 / 4) (min 1 (w / 2 ^ (r + 1)))` for `w = 2 ^ (m + 1) * max 0 (W.targetVal val sEnv)`. -/
+/-- Uncompiled `FixedSchedule` computing the `r`-th clamped dyadic reciprocal term
+`(1 / 2) * (1 / 2 ^ (r + 1)) / max (1 / 4) (min 1 (w / 2 ^ (r + 1)))` for
+`w = 2 ^ (m + 1) * max 0 (W.targetVal val sEnv)`. -/
 noncomputable def invScaledNormFixed {Op : Type u} {Struct : Type v}
-    (m κ : ℕ) (W : UniformStreamRecipe Op Struct) (hm : m ≤ κ * W.slack) (r : ℕ) :
-    FixedRecipe W.slack W.slack_pos W.ValidEnv
+    (m κ : ℕ) (W : StreamSchedule Op Struct) (hm : m ≤ κ * W.slack) (r : ℕ) :
+    FixedSchedule W.slack W.slack_pos W.ValidEnv
       (fun val sEnv =>
         let w := (2 : ℝ) ^ (m + 1) * Max.max 0 (W.targetVal val sEnv)
         (1 / 2) * ((1 / (2 : ℝ) ^ (r + 1)) *
@@ -714,8 +656,8 @@ noncomputable def invScaledNormFixed {Op : Type u} {Struct : Type v}
   let d := W.slack
   let hd := W.slack_pos
   let V := W.ValidEnv
-  let WF := FixedRecipe.ofRecipe W
-  let posW := ((FixedRecipe.const d hd V 0 (by norm_num)).max WF).congrVal
+  let WF := FixedSchedule.ofSchedule W
+  let posW := ((FixedSchedule.const d hd V 0 (by norm_num)).max WF).congrVal
     (fun val sEnv => Max.max 0 (W.targetVal val sEnv))
     (fun _ => by push_cast; rfl)
   let scaledF := (posW.shiftClip ((m : ℤ) - (r : ℤ)) κ (by
@@ -737,8 +679,8 @@ noncomputable def invScaledNormFixed {Op : Type u} {Struct : Type v}
       unfold shiftClipVal
       have hq0 : 0 ≤ w / (2 : ℝ) ^ (r + 1) := by positivity
       rw [hscale, max_eq_right (le_min (by norm_num) (by linarith))])
-  let cQuarter := FixedRecipe.const d hd V (1 / 4) (by norm_num)
-  let cOne := FixedRecipe.const d hd V 1 (by norm_num)
+  let cQuarter := FixedSchedule.const d hd V (1 / 4) (by norm_num)
+  let cOne := FixedSchedule.const d hd V 1 (by norm_num)
   let clampedF := (cQuarter.max (cOne.min scaledF)).congrVal
     (fun val sEnv =>
       Max.max (1 / 4)
@@ -758,75 +700,27 @@ noncomputable def invScaledNormFixed {Op : Type u} {Struct : Type v}
         (1 / Max.max (1 / 4) (Min.min 1 (w / (2 : ℝ) ^ (r + 1))))))
     (fun _ => shiftClipVal_inv64_scaled r (quarter_clamped_mem_Icc _))
 
-private noncomputable def invScaledCoeffs (κ : ℕ) (w : RecipeCoeffs) : RecipeCoeffs :=
-  let c0 := RecipeCoeffs.const 0
-  let posW := maxPrimCoeffs.compBin c0 w
-  let scaled := (shiftClipPrimCoeffs κ).comp posW
-  let clamped := maxPrimCoeffs.compBin c0 (minPrimCoeffs.compBin c0 scaled)
-  (shiftClipPrimCoeffs 4).comp (recip64PrimCoeffs.comp clamped)
+private def invScaledLookahead (κ w : ℕ) : ℕ :=
+  8 + (28 + (4 + max 0 (4 + max 0 ((κ + 4) + (4 + max 0 w)))))
 
-private theorem coeffs_invScaledNormFixed {Op : Type u} {Struct : Type v}
-    (m κ : ℕ) (W : UniformStreamRecipe Op Struct) (hm : m ≤ κ * W.slack) (r : ℕ) :
-    (invScaledNormFixed m κ W hm r).inner.coeffs = invScaledCoeffs κ W.coeffs := by
-  unfold invScaledNormFixed invScaledCoeffs
-  dsimp only [FixedRecipe.congrVal]
-  rw [FixedRecipe.coeffs_shiftClip,
-    FixedRecipe.coeffs_recip64 _ (fun _ => quarter_clamped_mem_Icc _)]
-  simp only [FixedRecipe.ofRecipe, FixedRecipe.coeffs_shiftClip,
-    FixedRecipe.coeffs_max, FixedRecipe.coeffs_min, FixedRecipe.coeffs_const]
+private theorem lookahead_invScaledNormFixed {Op : Type u} {Struct : Type v}
+    (m κ : ℕ) (W : StreamSchedule Op Struct) (hm : m ≤ κ * W.slack) (r : ℕ) :
+    (invScaledNormFixed m κ W hm r).inner.lookaheadCoeff =
+      invScaledLookahead κ W.lookaheadCoeff := by
+  unfold invScaledNormFixed invScaledLookahead
+  dsimp only [FixedSchedule.congrVal]
+  rw [FixedSchedule.lookahead_shiftClip,
+    FixedSchedule.lookahead_recip64 _ (fun _ => quarter_clamped_mem_Icc _)]
+  simp only [FixedSchedule.ofSchedule, FixedSchedule.lookahead_shiftClip,
+    FixedSchedule.lookahead_max, FixedSchedule.lookahead_min, FixedSchedule.lookahead_const]
 
-/-- Leaf reciprocal factor `(1 / 2) * (1 / 2 ^ (r + 1)) * (1 / max (1 / 4) (min 1 (w / 2 ^ (r+1))))`
-for scale `r` in the smooth dyadic reciprocal decomposition. -/
-@[expose] noncomputable def invScaledNormRecipe {Op : Type u} {Struct : Type v}
-    (m κ : ℕ) (W : UniformStreamRecipe Op Struct) (hm : m ≤ κ * W.slack) (r : ℕ) :
-    UniformStreamRecipe Op Struct :=
-  (invScaledNormFixed m κ W hm r).toRecipe
-
-private theorem mul_coeffs_le_of_bounds {Op : Type u} {Struct : Type v}
-    {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
-    {fA fB fT : (Op → ℝ) → (Struct → Bool) → ℝ}
-    {A : FixedRecipe d hd V fA} {B : FixedRecipe d hd V fB} {T : FixedRecipe d hd V fT}
-    {wA wB wC wI : ℕ}
-    (hwA : A.toRecipe.coeffA ≤ wA) (hwB : A.toRecipe.coeffB ≤ wB)
-    (hwC : A.toRecipe.coeffC ≤ wC) (hwI : A.toRecipe.intrinsicCoeff ≤ wI)
-    (hBT : B.inner.coeffs = T.inner.coeffs) :
-    let mulP := mulPrim (Struct := Struct) d hd
-    let tR := T.toRecipe
-    let leafB := max mulP.coeffB (max (max wB tR.coeffB) (max wI tR.intrinsicCoeff))
-    let leafA1 := mulP.coeffA + (leafB - mulP.coeffB) * mulP.coeffC
-    let leafA2 := max wA tR.coeffA + leafB * max wC tR.coeffC
-    (A.mul B).toRecipe.coeffA ≤ leafA1 + leafA2 + 4 ∧
-      (A.mul B).toRecipe.coeffB ≤ leafB ∧
-      (A.mul B).toRecipe.coeffC ≤ mulP.coeffC + max wC tR.coeffC ∧
-      (A.mul B).toRecipe.intrinsicCoeff ≤
-        max 8 (max mulP.intrinsicCoeff (max (leafA1 + 4 + max wI tR.intrinsicCoeff) leafB)) := by
-  have hBa : B.inner.coeffA = T.inner.coeffA := congrArg RecipeCoeffs.coeffA hBT
-  have hBb : B.inner.coeffB = T.inner.coeffB := congrArg RecipeCoeffs.coeffB hBT
-  have hBc : B.inner.coeffC = T.inner.coeffC := congrArg RecipeCoeffs.coeffC hBT
-  have hBi : B.inner.intrinsicCoeff = T.inner.intrinsicCoeff :=
-    congrArg RecipeCoeffs.intrinsicCoeff hBT
-  intro mulP tR leafB leafA1 leafA2
-  dsimp only [FixedRecipe.mul, FixedRecipe.toRecipe, UniformStreamRecipe.mul, composeBinPrim,
-    UniformStreamRecipe.congrTarget, UniformStreamRecipe.weakenValid, UniformStreamRecipe.comp,
-    tR, leafB, leafA1, leafA2] at hwA hwB hwC hwI ⊢
-  rw [hBa, hBb, hBc, hBi]
-  refine ⟨?_, ?_, ?_, (le_max_right 8 _).trans' ?_⟩
-  · gcongr
-  · gcongr
-  · gcongr
-  · gcongr
-
-private theorem coeffs_le_of_eq {Op : Type u} {Struct : Type v}
-    {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
-    {f : (Op → ℝ) → (Struct → Bool) → ℝ}
-    {F : FixedRecipe d hd V f} {c : RecipeCoeffs} {mA mB mC mI : ℕ}
-    (hEq : F.inner.coeffs = c)
-    (hA : c.coeffA ≤ mA) (hB : c.coeffB ≤ mB)
-    (hC : c.coeffC ≤ mC) (hI : c.intrinsicCoeff ≤ mI) :
-    F.toRecipe.coeffA ≤ mA ∧ F.toRecipe.coeffB ≤ mB ∧
-      F.toRecipe.coeffC ≤ mC ∧ F.toRecipe.intrinsicCoeff ≤ mI := by
-  subst hEq
-  exact ⟨hA, hB, hC, hI⟩
+/-- Uncompiled leaf reciprocal schedule
+`(1 / 2) * (1 / 2 ^ (r + 1)) * (1 / max (1 / 4) (min 1 (w / 2 ^ (r+1))))` for scale `r` in the
+smooth dyadic reciprocal decomposition (helper; not a machine-space certificate, see #9181). -/
+@[expose] noncomputable def invScaledNormSchedule {Op : Type u} {Struct : Type v}
+    (m κ : ℕ) (W : StreamSchedule Op Struct) (hm : m ≤ κ * W.slack) (r : ℕ) :
+    StreamSchedule Op Struct :=
+  (invScaledNormFixed m κ W hm r).toSchedule
 
 private theorem max_zero_two_pow_mul_le (m : ℕ) {q : ℝ} (hq : q ≤ 1) :
     Max.max (0 : ℝ) ((2 : ℝ) ^ m * q) ≤ (2 : ℝ) ^ m :=
@@ -843,86 +737,56 @@ private theorem sum_fin_two_pow_prefix {m : ℕ} (f : ℕ → ℝ) :
   simp only [mem_filter, mem_range]
   omega
 
-/-- `FixedRecipe` computing `1 / (1 + max 0 (2 ^ m * R.targetVal val sEnv))` via the smooth dyadic
-partition of unity over `r ∈ {0, ..., m}`. -/
+/-- Uncompiled `FixedSchedule` computing `1 / (1 + max 0 (2 ^ m * S.targetVal val sEnv))` via the
+smooth dyadic partition of unity over `r ∈ {0, ..., m}`. -/
 noncomputable def invOneAddScaledFixed {Op : Type u} {Struct : Type v}
-    (m κ : ℕ) (R : UniformStreamRecipe Op Struct) (hm : m ≤ κ * R.slack) :
-    FixedRecipe R.slack R.slack_pos R.ValidEnv
-      (fun val sEnv => 1 / (1 + Max.max 0 ((2 : ℝ) ^ m * R.targetVal val sEnv))) :=
-  let d := R.slack
-  let hd := R.slack_pos
-  let V := R.ValidEnv
-  let RF := FixedRecipe.ofRecipe R
-  let posQ := ((FixedRecipe.const d hd V 0 (by norm_num)).max RF).congrVal
-    (fun val sEnv => Max.max 0 (R.targetVal val sEnv))
+    (m κ : ℕ) (S : StreamSchedule Op Struct) (hm : m ≤ κ * S.slack) :
+    FixedSchedule S.slack S.slack_pos S.ValidEnv
+      (fun val sEnv => 1 / (1 + Max.max 0 ((2 : ℝ) ^ m * S.targetVal val sEnv))) :=
+  let d := S.slack
+  let hd := S.slack_pos
+  let V := S.ValidEnv
+  let SF := FixedSchedule.ofSchedule S
+  let posQ := ((FixedSchedule.const d hd V 0 (by norm_num)).max SF).congrVal
+    (fun val sEnv => Max.max 0 (S.targetVal val sEnv))
     (fun _ => by push_cast; rfl)
   have h2pow_abs : |(1 / (2 : ℚ) ^ m : ℚ)| ≤ 1 := by
     rw [abs_of_nonneg (by positivity)]
     exact (div_le_one (by positivity)).mpr (one_le_pow₀ (by norm_num))
-  let twoPowInvF := FixedRecipe.const d hd V (1 / (2 : ℚ) ^ m) h2pow_abs κ
+  let twoPowInvF := FixedSchedule.const d hd V (1 / (2 : ℚ) ^ m) h2pow_abs
   let wNormF := twoPowInvF.pairAvg posQ
-  let wNormR := wNormF.toRecipe
-  -- Restate `hm` against `wNormR.slack` so later rewrites avoid unfolding `wNormR`.
-  have hmW : m ≤ κ * wNormR.slack := hm
-  let swC := dyadicSwitchCoeffs κ wNormR.coeffs
-  let oneSubC := oneSubSwitchCoeffs κ wNormR.coeffs
-  let diffSwC := diffSwitchCoeffs κ wNormR.coeffs
-  let invTpl := invScaledNormFixed 0 κ wNormR (Nat.zero_le _) 0
-  let invTplR := invTpl.toRecipe
-  let wgtMaxA := max swC.coeffA (max oneSubC.coeffA diffSwC.coeffA)
-  let wgtMaxB := max swC.coeffB (max oneSubC.coeffB diffSwC.coeffB)
-  let wgtMaxC := max swC.coeffC (max oneSubC.coeffC diffSwC.coeffC)
-  let wgtMaxInt :=
-    max 8 (max swC.intrinsicCoeff (max oneSubC.intrinsicCoeff diffSwC.intrinsicCoeff))
-  let mulPrimR := mulPrim (Struct := Struct) d hd
-  let leafB := max mulPrimR.coeffB
-    (max (max wgtMaxB invTplR.coeffB) (max wgtMaxInt invTplR.intrinsicCoeff))
-  let leafA1 := mulPrimR.coeffA + (leafB - mulPrimR.coeffB) * mulPrimR.coeffC
-  let leafA2 := max wgtMaxA invTplR.coeffA + leafB * max wgtMaxC invTplR.coeffC
-  let cA := leafA1 + leafA2 + 4
-  let cB := leafB
-  let cC := mulPrimR.coeffC + max wgtMaxC invTplR.coeffC
-  let cInt := max 8 (max mulPrimR.intrinsicCoeff
-    (max (leafA1 + 4 + max wgtMaxInt invTplR.intrinsicCoeff) leafB))
-  have hWgtBounds : ∀ r,
-      (dyadicWeightNormFixed m κ wNormR hmW r).toRecipe.coeffA ≤ wgtMaxA ∧
-        (dyadicWeightNormFixed m κ wNormR hmW r).toRecipe.coeffB ≤ wgtMaxB ∧
-        (dyadicWeightNormFixed m κ wNormR hmW r).toRecipe.coeffC ≤ wgtMaxC ∧
-        (dyadicWeightNormFixed m κ wNormR hmW r).toRecipe.intrinsicCoeff ≤ wgtMaxInt := by
-    intro r
-    rcases coeffs_dyadicWeightNormFixed_cases m κ wNormR hmW r with h | h | h | h <;>
-      · refine coeffs_le_of_eq h ?_ ?_ ?_ ?_ <;>
-          simp only [RecipeCoeffs.const, wgtMaxA, wgtMaxB, wgtMaxC, wgtMaxInt,
-            swC, oneSubC, diffSwC] <;> omega
-  let children : Fin (2 ^ (m + 1)) → UniformStreamRecipe Op Struct := fun i =>
+  let wNormS := wNormF.toSchedule
+  -- Restate `hm` against `wNormS.slack` so later rewrites avoid unfolding `wNormS`.
+  have hmW : m ≤ κ * wNormS.slack := hm
+  let cC := 16 + max (9 + dyadicSwitchLookahead κ wNormS.lookaheadCoeff)
+    (invScaledLookahead κ wNormS.lookaheadCoeff)
+  let children : Fin (2 ^ (m + 1)) → StreamSchedule Op Struct := fun i =>
     if hi : i.val ≤ m then
-      ((dyadicWeightNormFixed m κ wNormR hmW i.val).mul
-        (invScaledNormFixed m κ wNormR hmW i.val)).toRecipe
+      ((dyadicWeightNormFixed m κ wNormS hmW i.val).mul
+        (invScaledNormFixed m κ wNormS hmW i.val)).toSchedule
     else
-      (FixedRecipe.const d hd V 0 (by norm_num)).toRecipe
-  have hChildBounds : ∀ i : Fin (2 ^ (m + 1)),
-      (children i).coeffA ≤ cA ∧ (children i).coeffB ≤ cB ∧
-        (children i).coeffC ≤ cC ∧ (children i).intrinsicCoeff ≤ cInt := by
+      (FixedSchedule.const d hd V 0 (by norm_num)).toSchedule
+  have hChildLook : ∀ i : Fin (2 ^ (m + 1)), (children i).lookaheadCoeff ≤ cC := by
     intro i
     dsimp only [children]
     split_ifs with hi
-    · obtain ⟨hwA, hwB, hwC, hwI⟩ := hWgtBounds i.val
-      exact mul_coeffs_le_of_bounds (T := invTpl) hwA hwB hwC hwI
-        (by rw [coeffs_invScaledNormFixed, coeffs_invScaledNormFixed])
-    · exact ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, le_max_left 8 _⟩
+    · change ((dyadicWeightNormFixed m κ wNormS hmW i.val).mul
+        (invScaledNormFixed m κ wNormS hmW i.val)).inner.lookaheadCoeff ≤ cC
+      rw [FixedSchedule.lookahead_mul, lookahead_invScaledNormFixed]
+      have hWgt := lookahead_dyadicWeightNormFixed_le m κ wNormS hmW i.val
+      dsimp only [cC]
+      omega
+    · exact Nat.zero_le _
   have hTree : m + 1 ≤ (κ + 1) * d := by
     rw [Nat.add_mul, Nat.one_mul]
     exact Nat.add_le_add hm hd
-  let avgRaw := balancedAvgRecipe d hd (m + 1) (κ + 1) hTree children cA cB cC cInt
+  let avgRaw := balancedAvgSchedule d hd (m + 1) (κ + 1) hTree children cC
     (fun i => by dsimp only [children]; split_ifs <;> rfl)
-    (fun i => by obtain ⟨ha, _, _, _⟩ := hChildBounds i; exact ha)
-    (fun i => by obtain ⟨_, hb, _, _⟩ := hChildBounds i; exact hb)
-    (fun i => by obtain ⟨_, _, hc, _⟩ := hChildBounds i; exact hc)
-    (fun i => by obtain ⟨_, _, _, hi⟩ := hChildBounds i; exact hi)
-  let avgF : FixedRecipe d hd V avgRaw.targetVal :=
-    (FixedRecipe.ofRecipe avgRaw).weaken (fun hR i => by
+    hChildLook
+  let avgF : FixedSchedule d hd V avgRaw.targetVal :=
+    (FixedSchedule.ofSchedule avgRaw).weaken (fun hS i => by
       dsimp only [children]
-      split_ifs <;> exact hR)
+      split_ifs <;> exact hS)
   let shiftedF := avgF.shiftClip ((m : ℤ) + 2) (κ + 2) (by
     have h2 : 2 ≤ 2 * d := Nat.le_mul_of_pos_right 2 hd
     have hm2 : m + 2 ≤ (κ + 2) * d := by
@@ -930,10 +794,10 @@ noncomputable def invOneAddScaledFixed {Op : Type u} {Struct : Type v}
       exact Nat.add_le_add hm h2
     exact_mod_cast hm2)
   shiftedF.congrVal
-    (fun val sEnv => 1 / (1 + Max.max 0 ((2 : ℝ) ^ m * R.targetVal val sEnv)))
-    (fun {env sEnv} hR => by
-      set q := R.targetVal (fun op => streamVal (env op)) sEnv
-      have hq_hi : q ≤ 1 := (abs_le.mp (R.abs_targetVal_le_one hR)).2
+    (fun val sEnv => 1 / (1 + Max.max 0 ((2 : ℝ) ^ m * S.targetVal val sEnv)))
+    (fun {env sEnv} hS => by
+      set q := S.targetVal (fun op => streamVal (env op)) sEnv
+      have hq_hi : q ≤ 1 := (abs_le.mp (S.abs_targetVal_le_one hS)).2
       have hmax_mul : Max.max (0 : ℝ) ((2 : ℝ) ^ m * q) = (2 : ℝ) ^ m * Max.max 0 q := by
         rw [mul_max_of_nonneg _ _ (by positivity : (0 : ℝ) ≤ 2 ^ m), mul_zero]
       set w := 1 + Max.max (0 : ℝ) ((2 : ℝ) ^ m * q)
@@ -946,7 +810,7 @@ noncomputable def invOneAddScaledFixed {Op : Type u} {Struct : Type v}
         have hp : (2 : ℝ) ^ (m + 1) = (2 : ℝ) ^ m + (2 : ℝ) ^ m := by ring
         dsimp only [w]
         linarith
-      have hwNorm : wNormR.targetVal (fun op => streamVal (env op)) sEnv =
+      have hwNorm : wNormS.targetVal (fun op => streamVal (env op)) sEnv =
           w / (2 : ℝ) ^ (m + 1) := by
         change (((1 / (2 : ℚ) ^ m : ℚ) : ℝ) + Max.max 0 q) / 2 = w / (2 : ℝ) ^ (m + 1)
         push_cast
@@ -955,11 +819,11 @@ noncomputable def invOneAddScaledFixed {Op : Type u} {Struct : Type v}
         have hp : (2 : ℝ) ^ (m + 1) = 2 * (2 : ℝ) ^ m := by ring
         rw [hp]
         field_simp
-      have hwNorm_nonneg : 0 ≤ wNormR.targetVal (fun op => streamVal (env op)) sEnv := by
+      have hwNorm_nonneg : 0 ≤ wNormS.targetVal (fun op => streamVal (env op)) sEnv := by
         rw [hwNorm]
         positivity
       have hw_rec : (2 : ℝ) ^ (m + 1) *
-          Max.max 0 (wNormR.targetVal (fun op => streamVal (env op)) sEnv) = w := by
+          Max.max 0 (wNormS.targetVal (fun op => streamVal (env op)) sEnv) = w := by
         rw [max_eq_right hwNorm_nonneg, hwNorm]
         exact mul_div_cancel₀ w (by positivity)
       have hchild_val : ∀ i : Fin (2 ^ (m + 1)),
@@ -972,10 +836,10 @@ noncomputable def invOneAddScaledFixed {Op : Type u} {Struct : Type v}
         intro i
         dsimp only [children]
         by_cases hi : i.val ≤ m
-        · simp only [hi, ↓reduceDIte, ↓reduceIte, FixedRecipe.toRecipe]
+        · simp only [hi, ↓reduceDIte, ↓reduceIte, FixedSchedule.toSchedule]
           rw [hw_rec]
           ring
-        · simp [hi, FixedRecipe.toRecipe]
+        · simp [hi, FixedSchedule.toSchedule]
       have havg_val : avgRaw.targetVal (fun op => streamVal (env op)) sEnv =
           (1 / (2 : ℝ) ^ (m + 2)) * (1 / w) := by
         change (∑ i : Fin (2 ^ (m + 1)),
@@ -997,41 +861,42 @@ noncomputable def invOneAddScaledFixed {Op : Type u} {Struct : Type v}
       · have h0 : 0 ≤ 1 / w := by positivity
         linarith)
 
-/-- Certified `UniformStreamRecipe` computing `1 / (1 + max 0 (2 ^ m * R.targetVal val sEnv))`
-for `m ≤ κ * R.slack` via an `(m + 1)`-level balanced binary-tree average over dyadic partition-of-
-unity terms. -/
-@[expose] noncomputable def invOneAddScaledRecipe {Op : Type u} {Struct : Type v}
-    (m κ : ℕ) (R : UniformStreamRecipe Op Struct) (hm : m ≤ κ * R.slack) :
-    UniformStreamRecipe Op Struct :=
-  (invOneAddScaledFixed m κ R hm).toRecipe
+/-- Uncompiled `StreamSchedule` computing `1 / (1 + max 0 (2 ^ m * S.targetVal val sEnv))` for
+`m ≤ κ * S.slack` via an `(m + 1)`-level balanced binary-tree average over dyadic
+partition-of-unity terms (helper; not a machine-space certificate, see #9181). -/
+@[expose] noncomputable def invOneAddScaledSchedule {Op : Type u} {Struct : Type v}
+    (m κ : ℕ) (S : StreamSchedule Op Struct) (hm : m ≤ κ * S.slack) :
+    StreamSchedule Op Struct :=
+  (invOneAddScaledFixed m κ S hm).toSchedule
 
-/-- `FixedRecipe` computing `Cslib.rationalRamp4Unit (2 ^ m * R.targetVal val sEnv) / 2 ^ m`
-[OpenAI2026LogSpace, Section 4.1]. -/
+/-- Uncompiled `FixedSchedule` computing
+`Cslib.rationalRamp4Unit (2 ^ m * S.targetVal val sEnv) / 2 ^ m` (helper after
+[OpenAI2026LogSpace, Section 4.1]; see #9181). -/
 noncomputable def rationalRamp4NormFixed {Op : Type u} {Struct : Type v}
-    (m κ : ℕ) (R : UniformStreamRecipe Op Struct) (hm : m ≤ κ * R.slack) :
-    FixedRecipe R.slack R.slack_pos R.ValidEnv
+    (m κ : ℕ) (S : StreamSchedule Op Struct) (hm : m ≤ κ * S.slack) :
+    FixedSchedule S.slack S.slack_pos S.ValidEnv
       (fun val sEnv =>
-        Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * R.targetVal val sEnv) / (2 : ℝ) ^ m) :=
-  let d := R.slack
-  let hd := R.slack_pos
-  let V := R.ValidEnv
-  let RF := FixedRecipe.ofRecipe R
-  let posQ := ((FixedRecipe.const d hd V 0 (by norm_num)).max RF).congrVal
-    (fun val sEnv => Max.max 0 (R.targetVal val sEnv))
+        Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * S.targetVal val sEnv) / (2 : ℝ) ^ m) :=
+  let d := S.slack
+  let hd := S.slack_pos
+  let V := S.ValidEnv
+  let SF := FixedSchedule.ofSchedule S
+  let posQ := ((FixedSchedule.const d hd V 0 (by norm_num)).max SF).congrVal
+    (fun val sEnv => Max.max 0 (S.targetVal val sEnv))
     (fun _ => by push_cast; rfl)
-  let sF := invOneAddScaledFixed m κ R hm
+  let sF := invOneAddScaledFixed m κ S hm
   let s2F := sF.mul sF
   let s3F := s2F.mul sF
-  let cNeg3_4 := FixedRecipe.const d hd V (-3 / 4) (by norm_num)
-  let c3_4 := FixedRecipe.const d hd V (3 / 4) (by norm_num)
-  let c1_16 := FixedRecipe.const d hd V (1 / 16) (by norm_num)
-  let c1_4 := FixedRecipe.const d hd V (1 / 4) (by norm_num)
+  let cNeg3_4 := FixedSchedule.const d hd V (-3 / 4) (by norm_num)
+  let c3_4 := FixedSchedule.const d hd V (3 / 4) (by norm_num)
+  let c1_16 := FixedSchedule.const d hd V (1 / 16) (by norm_num)
+  let c1_4 := FixedSchedule.const d hd V (1 / 4) (by norm_num)
   let pA := cNeg3_4.pairAvg (c3_4.mul sF)
   let pB := (c3_4.mul sF).pairAvg s2F.neg
   let pAB := pA.pairAvg pB
   let p32 := (pAB.pairAvg (c1_16.mul s3F)).congrVal
     (fun val sEnv =>
-      let s := 1 / (1 + Max.max 0 ((2 : ℝ) ^ m * R.targetVal val sEnv))
+      let s := 1 / (1 + Max.max 0 ((2 : ℝ) ^ m * S.targetVal val sEnv))
       (-3 + 6 * s - 4 * s ^ 2 + s ^ 3) / 32)
     (fun _ => by push_cast; ring)
   let pScaled := (p32.shiftClip (3 - (m : ℤ)) 3 (by
@@ -1039,10 +904,10 @@ noncomputable def rationalRamp4NormFixed {Op : Type u} {Struct : Type v}
         exact_mod_cast Nat.le_mul_of_pos_right 3 hd
       omega)).congrVal
     (fun val sEnv =>
-      let s := 1 / (1 + Max.max 0 ((2 : ℝ) ^ m * R.targetVal val sEnv))
+      let s := 1 / (1 + Max.max 0 ((2 : ℝ) ^ m * S.targetVal val sEnv))
       (-3 + 6 * s - 4 * s ^ 2 + s ^ 3) / (4 * (2 : ℝ) ^ m))
     (fun {env sEnv} _ => by
-      set q := R.targetVal (fun op => streamVal (env op)) sEnv
+      set q := S.targetVal (fun op => streamVal (env op)) sEnv
       set u := Max.max (0 : ℝ) ((2 : ℝ) ^ m * q)
       set s := 1 / (1 + u)
       have hu0 : 0 ≤ u := le_max_left 0 _
@@ -1063,10 +928,10 @@ noncomputable def rationalRamp4NormFixed {Op : Type u} {Struct : Type v}
   let avgRamp := (c1_4.mul posQ).pairAvg pScaled
   let raw := avgRamp.shiftClip 3 3 (by exact_mod_cast Nat.le_mul_of_pos_right 3 hd)
   raw.congrVal
-    (fun val sEnv => Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * R.targetVal val sEnv) / (2 : ℝ) ^ m)
-    (fun {env sEnv} hR => by
-      set q := R.targetVal (fun op => streamVal (env op)) sEnv
-      have hq_hi : q ≤ 1 := (abs_le.mp (R.abs_targetVal_le_one hR)).2
+    (fun val sEnv => Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * S.targetVal val sEnv) / (2 : ℝ) ^ m)
+    (fun {env sEnv} hS => by
+      set q := S.targetVal (fun op => streamVal (env op)) sEnv
+      have hq_hi : q ≤ 1 := (abs_le.mp (S.abs_targetVal_le_one hS)).2
       have hmax_mul : Max.max (0 : ℝ) ((2 : ℝ) ^ m * q) = (2 : ℝ) ^ m * Max.max 0 q := by
         rw [mul_max_of_nonneg _ _ (by positivity : (0 : ℝ) ≤ 2 ^ m), mul_zero]
       set u := Max.max (0 : ℝ) ((2 : ℝ) ^ m * q)
@@ -1093,16 +958,17 @@ noncomputable def rationalRamp4NormFixed {Op : Type u} {Struct : Type v}
           ((Cslib.rationalRamp4Unit_le _).trans (max_zero_two_pow_mul_le m hq_hi))
       exact shiftClipVal_eq_of_mul_eq (by norm_num; ring) (by linarith) hramp_hi)
 
-/-- Certified `UniformStreamRecipe` computing the normalized rational correction ramp
-`Cslib.rationalRamp4Unit (2 ^ m * R.targetVal val sEnv) / 2 ^ m` whenever `m ≤ κ * R.slack`. -/
-@[expose] noncomputable def rationalRamp4NormRecipe {Op : Type u} {Struct : Type v}
-    (m κ : ℕ) (R : UniformStreamRecipe Op Struct) (hm : m ≤ κ * R.slack) :
-    UniformStreamRecipe Op Struct :=
-  (rationalRamp4NormFixed m κ R hm).toRecipe
+/-- Uncompiled `StreamSchedule` computing the normalized rational correction ramp
+`Cslib.rationalRamp4Unit (2 ^ m * S.targetVal val sEnv) / 2 ^ m` whenever `m ≤ κ * S.slack`
+(helper; not a machine-space certificate, see #9181). -/
+@[expose] noncomputable def rationalRamp4NormSchedule {Op : Type u} {Struct : Type v}
+    (m κ : ℕ) (S : StreamSchedule Op Struct) (hm : m ≤ κ * S.slack) :
+    StreamSchedule Op Struct :=
+  (rationalRamp4NormFixed m κ S hm).toSchedule
 
-end RationalRampRecipe
+end RationalRampSchedule
 
-section RowCompressionRecipes
+section RowCompressionSchedules
 
 /-- Operand stream index for a single step of two-coordinate row compression
 (`Cslib.RowCompression`). -/
@@ -1144,41 +1010,30 @@ private theorem newDefault_mem_unit {ι : Type u} {s : Finset ι} {n K : ℕ} {�
   exact max_le (threshold_mem_unit hρ hz hw).2 <| (min_le_left _ _).trans <|
     max_le (abs_le.mp hz).2 <| kthLargest_le zero_le_one fun x hx => (abs_le.mp (hw x hx 0)).2
 
-/-- Compose `zeroPaddedRankListRecipe` over `items`, padding off-list elements with `0` and
-lifting child validity and coefficient bounds from a uniform template `tpl`. -/
-private noncomputable def FixedRecipe.zeroPaddedRankList {ι : Type u} [DecidableEq ι]
+/-- Compose `zeroPaddedRankListSchedule` over `items`, padding off-list elements with `0` and
+lifting child validity and lookahead bounds from `cC`. -/
+private noncomputable def FixedSchedule.zeroPaddedRankList {ι : Type u} [DecidableEq ι]
     {Op : Type u'} {Struct : Type v}
     {d : ℕ} {hd : 1 ≤ d} {V : (Op → ℕ → ℤ) → (Struct → Bool) → Prop}
-    (k : ℕ) (items : List ι) (hNodup : items.Nodup)
-    (κ : ℕ) (hLen : items.length ≤ 2 ^ (κ * d))
-    (tpl : UniformStreamRecipe Op Struct)
+    (k : ℕ) (items : List ι) (hNodup : items.Nodup) (cC : ℕ)
     (target : ι → (Op → ℝ) → (Struct → Bool) → ℝ)
-    (itemR : (x : ι) → x ∈ items → FixedRecipe d hd V (target x))
-    (hCoeffs : ∀ x (hx : x ∈ items), (itemR x hx).inner.coeffs = tpl.coeffs) :
-    FixedRecipe d hd V
+    (itemS : (x : ι) → x ∈ items → FixedSchedule d hd V (target x))
+    (hLook : ∀ x (hx : x ∈ items), (itemS x hx).inner.lookaheadCoeff ≤ cC) :
+    FixedSchedule d hd V
       (fun val sEnv => kthLargest k items.toFinset (fun x => target x val sEnv)) :=
-  let child : ι → UniformStreamRecipe Op Struct := fun x =>
-    if hx : x ∈ items then (itemR x hx).toRecipe
-    else (FixedRecipe.const (Struct := Struct) d hd V 0 (by norm_num)).toRecipe
-  have hLe {bound : ℕ} (f : UniformStreamRecipe Op Struct → ℕ) (g : RecipeCoeffs → ℕ)
-      (hf : ∀ R : UniformStreamRecipe Op Struct, f R = g R.coeffs)
-      (hT : g tpl.coeffs ≤ bound)
-      (h0 : f (FixedRecipe.const (Struct := Struct) d hd V 0 (by norm_num)).toRecipe ≤ bound) :
-      ∀ x, f (child x) ≤ bound := fun x => by
-    dsimp only [child]
-    split_ifs with hx
-    · rw [hf]
-      exact (congrArg g (hCoeffs x hx)).trans_le hT
-    · exact h0
-  let rankRaw := (zeroPaddedRankListRecipe (Struct := Struct) d hd k items hNodup κ hLen).comp
-    child tpl.coeffA tpl.coeffB tpl.coeffC (Max.max 8 tpl.intrinsicCoeff)
+  let child : ι → StreamSchedule Op Struct := fun x =>
+    if hx : x ∈ items then (itemS x hx).toSchedule
+    else (FixedSchedule.const (Struct := Struct) d hd V 0 (by norm_num)).toSchedule
+  let rankRaw :=
+    (zeroPaddedRankListSchedule (Struct := Struct) d hd k items hNodup).compOfLookahead
+      child cC
     (fun x => by dsimp only [child]; split_ifs <;> rfl)
-    (hLe (·.coeffA) RecipeCoeffs.coeffA (fun _ => rfl) le_rfl (Nat.zero_le _))
-    (hLe (·.coeffB) RecipeCoeffs.coeffB (fun _ => rfl) le_rfl (Nat.zero_le _))
-    (hLe (·.coeffC) RecipeCoeffs.coeffC (fun _ => rfl) le_rfl (Nat.zero_le _))
-    (hLe (·.intrinsicCoeff) RecipeCoeffs.intrinsicCoeff (fun _ => rfl)
-      (le_max_right 8 _) (le_max_left 8 _))
-  ((FixedRecipe.ofRecipe rankRaw).weaken (V₂ := V) (fun {env sEnv} hV => by
+    (fun x => by
+      dsimp only [child]
+      split_ifs with hx
+      · exact hLook x hx
+      · exact Nat.zero_le _)
+  ((FixedSchedule.ofSchedule rankRaw).weaken (V₂ := V) (fun {env sEnv} hV => by
     have hCh : ∀ x, (child x).ValidEnv env sEnv := fun x => by
       dsimp only [child]
       split_ifs <;> exact hV
@@ -1190,71 +1045,69 @@ private noncomputable def FixedRecipe.zeroPaddedRankList {ι : Type u} [Decidabl
         simp only [child, hmem, ↓reduceDIte]
         rfl)
 
-/-- `FixedRecipe` computing the row-compression threshold `Cslib.RowCompression.threshold` via
-`zeroPaddedRankListRecipe` [OpenAI2026LogSpace, Section 8.2, Lemmas 10.6--10.7]. -/
+/-- Uncompiled `FixedSchedule` computing `Cslib.RowCompression.threshold` via
+`zeroPaddedRankListSchedule` (helper after [OpenAI2026LogSpace, Section 8.2, Lemmas 10.6--10.7];
+see #9181). -/
 noncomputable def rowCompressionThresholdFixed {ι : Type u} [DecidableEq ι]
-    {Struct : Type v} (d : ℕ) (hd : 1 ≤ d) (items : List ι) (hNodup : items.Nodup)
-    (κ : ℕ) (hLen : items.length ≤ 2 ^ (κ * d)) (n : ℕ) :
-    FixedRecipe d hd (fun (env : RowStreamIdx ι → ℕ → ℤ) (_ : Struct → Bool) =>
+    {Struct : Type v} (d : ℕ) (hd : 1 ≤ d) (items : List ι) (hNodup : items.Nodup) (n : ℕ) :
+    FixedSchedule d hd (fun (env : RowStreamIdx ι → ℕ → ℤ) (_ : Struct → Bool) =>
         RowSupportValidEnv items env)
       (fun val _ =>
         Cslib.RowCompression.threshold items.toFinset n
           (val .floor) (val .oldDefault) (fun x μ => val (.entry x μ))) :=
   let V : (RowStreamIdx ι → ℕ → ℤ) → (Struct → Bool) → Prop :=
     fun env _ => RowSupportValidEnv items env
-  let sizeTpl :=
-    ((FixedRecipe.var (Struct := Struct) d hd V .floor (fun h => h.floor_norm)).abs).max
-      ((FixedRecipe.var (Struct := Struct) d hd V .floor (fun h => h.floor_norm)).abs)
-  let rankSizeF := FixedRecipe.zeroPaddedRankList n items hNodup κ hLen sizeTpl.toRecipe
+  let rankSizeF := FixedSchedule.zeroPaddedRankList n items hNodup 8
     (fun x val _ => Max.max |val (.entry x 0)| |val (.entry x 1)|)
     (fun x hx =>
-      ((FixedRecipe.var (Struct := Struct) d hd V (.entry x 0)
+      ((FixedSchedule.var (Struct := Struct) d hd V (.entry x 0)
           (fun h => h.entry_norm x hx 0)).abs).max
-        ((FixedRecipe.var (Struct := Struct) d hd V (.entry x 1)
+        ((FixedSchedule.var (Struct := Struct) d hd V (.entry x 1)
           (fun h => h.entry_norm x hx 1)).abs))
     (fun _ _ => by
-      change _ = sizeTpl.inner.coeffs
-      simp only [sizeTpl, FixedRecipe.coeffs_max, FixedRecipe.coeffs_abs, FixedRecipe.coeffs_var])
-  let floorF := FixedRecipe.var (Struct := Struct) d hd V .floor (fun h => h.floor_norm)
-  let oldDefF := FixedRecipe.var (Struct := Struct) d hd V .oldDefault (fun h => h.oldDefault_norm)
+      simp only [FixedSchedule.lookahead_max, FixedSchedule.lookahead_abs,
+        FixedSchedule.lookahead_var]
+      decide)
+  let floorF := FixedSchedule.var (Struct := Struct) d hd V .floor (fun h => h.floor_norm)
+  let oldDefF := FixedSchedule.var (Struct := Struct) d hd V .oldDefault
+    (fun h => h.oldDefault_norm)
   let raw := oldDefF.max (floorF.max rankSizeF)
   raw.congrVal
     (fun val _ =>
       Cslib.RowCompression.threshold items.toFinset n
         (val .floor) (val .oldDefault) (fun x μ => val (.entry x μ)))
-    (fun _ => rfl)
+    (fun _ => by unfold Cslib.RowCompression.threshold Cslib.RowCompression.entrySize; rfl)
 
-/-- Certified primitive recipe over `RowStreamIdx ι` computing
-`Cslib.RowCompression.threshold items.toFinset n` for any duplicate-free support list `items` of
-length `≤ 2 ^ (κ * d)`. -/
-@[expose] noncomputable def rowCompressionThresholdPrim {ι : Type u} [DecidableEq ι]
-    {Struct : Type v} (d : ℕ) (hd : 1 ≤ d) (items : List ι) (hNodup : items.Nodup)
-    (κ : ℕ) (hLen : items.length ≤ 2 ^ (κ * d)) (n : ℕ) :
-    UniformStreamRecipe (RowStreamIdx ι) Struct :=
-  (rowCompressionThresholdFixed d hd items hNodup κ hLen n).toRecipe
+/-- Uncompiled primitive `StreamSchedule` over `RowStreamIdx ι` computing
+`Cslib.RowCompression.threshold items.toFinset n` (helper; not a machine-space certificate, see
+#9181). -/
+@[expose] noncomputable def rowCompressionThresholdSchedule {ι : Type u} [DecidableEq ι]
+    {Struct : Type v} (d : ℕ) (hd : 1 ≤ d) (items : List ι) (hNodup : items.Nodup) (n : ℕ) :
+    StreamSchedule (RowStreamIdx ι) Struct :=
+  (rowCompressionThresholdFixed d hd items hNodup n).toSchedule
 
-/-- `FixedRecipe` computing `Cslib.RowCompression.newDefault` via `rowCompressionThresholdFixed` and
-`zeroPaddedRankListRecipe` [OpenAI2026LogSpace, Section 8.2]. -/
+/-- Uncompiled `FixedSchedule` computing `Cslib.RowCompression.newDefault` via
+`rowCompressionThresholdFixed` and `zeroPaddedRankListSchedule` (helper after
+[OpenAI2026LogSpace, Section 8.2]; see #9181). -/
 noncomputable def rowCompressionNewDefaultFixed {ι : Type u} [DecidableEq ι]
-    {Struct : Type v} (d : ℕ) (hd : 1 ≤ d) (items : List ι) (hNodup : items.Nodup)
-    (κ : ℕ) (hLen : items.length ≤ 2 ^ (κ * d)) (n K : ℕ) :
-    FixedRecipe d hd (fun (env : RowStreamIdx ι → ℕ → ℤ) (_ : Struct → Bool) =>
+    {Struct : Type v} (d : ℕ) (hd : 1 ≤ d) (items : List ι) (hNodup : items.Nodup) (n K : ℕ) :
+    FixedSchedule d hd (fun (env : RowStreamIdx ι → ℕ → ℤ) (_ : Struct → Bool) =>
         RowSupportValidEnv items env)
       (fun val _ =>
         Cslib.RowCompression.newDefault items.toFinset n K
           (val .floor) (val .oldDefault) (fun x μ => val (.entry x μ))) :=
   let V : (RowStreamIdx ι → ℕ → ℤ) → (Struct → Bool) → Prop :=
     fun env _ => RowSupportValidEnv items env
-  let uF := rowCompressionThresholdFixed (Struct := Struct) d hd items hNodup κ hLen n
-  let rankFirstF := FixedRecipe.zeroPaddedRankList K items hNodup κ hLen
-    (FixedRecipe.var (Struct := Struct) d hd V .floor (fun h => h.floor_norm)).toRecipe
+  let uF := rowCompressionThresholdFixed (Struct := Struct) d hd items hNodup n
+  let rankFirstF := FixedSchedule.zeroPaddedRankList K items hNodup 0
     (fun x val _ => val (.entry x 0))
-    (fun x hx => FixedRecipe.var (Struct := Struct) d hd V (.entry x 0)
+    (fun x hx => FixedSchedule.var (Struct := Struct) d hd V (.entry x 0)
       (fun h => h.entry_norm x hx 0))
-    (fun _ _ => rfl)
-  let oldDefF := FixedRecipe.var (Struct := Struct) d hd V .oldDefault (fun h => h.oldDefault_norm)
-  let c1_4 := FixedRecipe.const (Struct := Struct) d hd V (1 / 4) (by norm_num)
-  let c3_4 := FixedRecipe.const (Struct := Struct) d hd V (3 / 4) (by norm_num)
+    (fun _ _ => le_rfl)
+  let oldDefF := FixedSchedule.var (Struct := Struct) d hd V .oldDefault
+    (fun h => h.oldDefault_norm)
+  let c1_4 := FixedSchedule.const (Struct := Struct) d hd V (1 / 4) (by norm_num)
+  let c3_4 := FixedSchedule.const (Struct := Struct) d hd V (3 / 4) (by norm_num)
   let maxFirst := oldDefF.max rankFirstF
   let quarterNewDef := (c1_4.mul uF).max ((c1_4.mul maxFirst).min (c3_4.mul uF))
   let raw := quarterNewDef.shiftClip 2 2 (by exact_mod_cast Nat.le_mul_of_pos_right 2 hd)
@@ -1291,40 +1144,40 @@ noncomputable def rowCompressionNewDefaultFixed {ι : Type u} [DecidableEq ι]
         (fun x hx μ => (hV.entry_norm x (List.mem_toFinset.mp hx) μ).2)
       exact shiftClipVal_eq_of_mul_eq (by norm_num; ring) (by linarith [hz_mem.1]) hz_mem.2)
 
-/-- Certified primitive recipe over `RowStreamIdx ι` computing
-`Cslib.RowCompression.newDefault items.toFinset n K` [OpenAI2026LogSpace, (8.5)]. -/
-@[expose] noncomputable def rowCompressionNewDefaultPrim {ι : Type u} [DecidableEq ι]
-    {Struct : Type v} (d : ℕ) (hd : 1 ≤ d) (items : List ι) (hNodup : items.Nodup)
-    (κ : ℕ) (hLen : items.length ≤ 2 ^ (κ * d)) (n K : ℕ) :
-    UniformStreamRecipe (RowStreamIdx ι) Struct :=
-  (rowCompressionNewDefaultFixed d hd items hNodup κ hLen n K).toRecipe
+/-- Uncompiled primitive `StreamSchedule` over `RowStreamIdx ι` computing
+`Cslib.RowCompression.newDefault items.toFinset n K` (helper after [OpenAI2026LogSpace, (8.5)];
+see #9181). -/
+@[expose] noncomputable def rowCompressionNewDefaultPrimSchedule {ι : Type u} [DecidableEq ι]
+    {Struct : Type v} (d : ℕ) (hd : 1 ≤ d) (items : List ι) (hNodup : items.Nodup) (n K : ℕ) :
+    StreamSchedule (RowStreamIdx ι) Struct :=
+  (rowCompressionNewDefaultFixed d hd items hNodup n K).toSchedule
 
-/-- `FixedRecipe` computing `Cslib.RowCompression.update` for entry `(y, ν)` via
-`rowCompressionThresholdFixed` and `rowCompressionNewDefaultFixed` [OpenAI2026LogSpace,
-Section 8.2]. -/
+/-- Uncompiled `FixedSchedule` computing `Cslib.RowCompression.update` for entry `(y, ν)` via
+`rowCompressionThresholdFixed` and `rowCompressionNewDefaultFixed` (helper after
+[OpenAI2026LogSpace, Section 8.2]; see #9181). -/
 noncomputable def rowCompressionUpdateFixed {ι : Type u} [DecidableEq ι]
     {Struct : Type v} (d : ℕ) (hd : 1 ≤ d) (items : List ι) (hNodup : items.Nodup)
-    (κ : ℕ) (hLen : items.length ≤ 2 ^ (κ * d)) (n K : ℕ) (y : ι) (ν : Fin 2) :
-    FixedRecipe d hd (fun (env : RowStreamIdx ι → ℕ → ℤ) (_ : Struct → Bool) =>
+    (n K : ℕ) (y : ι) (ν : Fin 2) :
+    FixedSchedule d hd (fun (env : RowStreamIdx ι → ℕ → ℤ) (_ : Struct → Bool) =>
         RowUpdateValidEnv items y env)
       (fun val _ =>
         Cslib.RowCompression.update items.toFinset n K
           (val .floor) (val .oldDefault) (fun x μ => val (.entry x μ)) y ν) :=
   let V : (RowStreamIdx ι → ℕ → ℤ) → (Struct → Bool) → Prop :=
     fun env _ => RowUpdateValidEnv items y env
-  let uF := (rowCompressionThresholdFixed (Struct := Struct) d hd items hNodup κ hLen n).weaken
+  let uF := (rowCompressionThresholdFixed (Struct := Struct) d hd items hNodup n).weaken
     (V₂ := V) (fun hV => hV.toRowSupportValidEnv)
   let newDefF :=
-    (rowCompressionNewDefaultFixed (Struct := Struct) d hd items hNodup κ hLen n K).weaken
+    (rowCompressionNewDefaultFixed (Struct := Struct) d hd items hNodup n K).weaken
       (V₂ := V) (fun hV => hV.toRowSupportValidEnv)
-  let wy0 := FixedRecipe.var (Struct := Struct) d hd V (.entry y 0) (fun hV => hV.target_norm 0)
-  let wy1 := FixedRecipe.var (Struct := Struct) d hd V (.entry y 1) (fun hV => hV.target_norm 1)
-  let wyNu := FixedRecipe.var (Struct := Struct) d hd V (.entry y ν) (fun hV => hV.target_norm ν)
+  let wy0 := FixedSchedule.var (Struct := Struct) d hd V (.entry y 0) (fun hV => hV.target_norm 0)
+  let wy1 := FixedSchedule.var (Struct := Struct) d hd V (.entry y 1) (fun hV => hV.target_norm 1)
+  let wyNu := FixedSchedule.var (Struct := Struct) d hd V (.entry y ν) (fun hV => hV.target_norm ν)
   let entrySizeY := wy0.abs.max wy1.abs
-  let c0 := FixedRecipe.const (Struct := Struct) d hd V 0 (by norm_num)
-  let c1_2 := FixedRecipe.const (Struct := Struct) d hd V (1 / 2) (by norm_num)
-  let c7_8 := FixedRecipe.const (Struct := Struct) d hd V (7 / 8) (by norm_num)
-  let c1_16 := FixedRecipe.const (Struct := Struct) d hd V (1 / 16) (by norm_num)
+  let c0 := FixedSchedule.const (Struct := Struct) d hd V 0 (by norm_num)
+  let c1_2 := FixedSchedule.const (Struct := Struct) d hd V (1 / 2) (by norm_num)
+  let c7_8 := FixedSchedule.const (Struct := Struct) d hd V (7 / 8) (by norm_num)
+  let c1_16 := FixedSchedule.const (Struct := Struct) d hd V (1 / 16) (by norm_num)
   let excess4 := ((c1_2.mul entrySizeY).pairAvg uF.neg).max c0
   let rad32 := (c7_8.mul excess4).congrVal
     (fun val _ =>
@@ -1345,8 +1198,8 @@ noncomputable def rowCompressionUpdateFixed {ι : Type u} [DecidableEq ι]
       rw [hinner, hmax]
       ring)
   let defScaled (q : ℚ) (hq : |q| ≤ 1) :=
-    (FixedRecipe.dite (ν = 0)
-        (fun _ => (FixedRecipe.const (Struct := Struct) d hd V q hq).mul newDefF)
+    (FixedSchedule.dite (ν = 0)
+        (fun _ => (FixedSchedule.const (Struct := Struct) d hd V q hq).mul newDefF)
         (fun _ => c0)).congrVal
       (fun val _ =>
         let z' := Cslib.RowCompression.newDefault items.toFinset n K
@@ -1417,42 +1270,35 @@ noncomputable def rowCompressionUpdateFixed {ι : Type u} [DecidableEq ι]
         ((le_min hwy_mem.1 hdef_mem.1).trans hupd_mem.1)
         (hupd_mem.2.trans (max_le hwy_mem.2 hdef_mem.2)))
 
-/-- Certified primitive recipe over `RowStreamIdx ι` computing coordinate `(y, ν)` of the
-compressed row `Cslib.RowCompression.update items.toFinset n K` [OpenAI2026LogSpace, (8.6)]. -/
-@[expose] noncomputable def rowCompressionUpdatePrim {ι : Type u} [DecidableEq ι]
+/-- Uncompiled primitive `StreamSchedule` over `RowStreamIdx ι` computing coordinate `(y, ν)` of
+the compressed row `Cslib.RowCompression.update items.toFinset n K` (helper after
+[OpenAI2026LogSpace, (8.6)]; see #9181). -/
+@[expose] noncomputable def rowCompressionUpdatePrimSchedule {ι : Type u} [DecidableEq ι]
     {Struct : Type v} (d : ℕ) (hd : 1 ≤ d) (items : List ι) (hNodup : items.Nodup)
-    (κ : ℕ) (hLen : items.length ≤ 2 ^ (κ * d)) (n K : ℕ) (y : ι) (ν : Fin 2) :
-    UniformStreamRecipe (RowStreamIdx ι) Struct :=
-  (rowCompressionUpdateFixed d hd items hNodup κ hLen n K y ν).toRecipe
+    (n K : ℕ) (y : ι) (ν : Fin 2) :
+    StreamSchedule (RowStreamIdx ι) Struct :=
+  (rowCompressionUpdateFixed d hd items hNodup n K y ν).toSchedule
 
-/-- Compose `rowCompressionNewDefaultPrim` with arbitrary certified child recipes for the floor,
-old default, and active support entries. -/
-@[expose] noncomputable def rowCompressionNewDefaultRecipe {ι : Type u} [DecidableEq ι]
+/-- Compose `rowCompressionNewDefaultPrimSchedule` with child `StreamSchedule`s for the floor,
+old default, and active support entries (uncompiled helper; not a machine-space certificate, see
+#9181). -/
+@[expose] noncomputable def rowCompressionNewDefaultSchedule {ι : Type u} [DecidableEq ι]
     {Op : Type u'} {Struct : Type v}
-    (d : ℕ) (hd : 1 ≤ d) (items : List ι) (hNodup : items.Nodup)
-    (κ : ℕ) (hLen : items.length ≤ 2 ^ (κ * d)) (n K : ℕ)
-    (floorR oldDefaultR : UniformStreamRecipe Op Struct)
-    (entryR : ι → Fin 2 → UniformStreamRecipe Op Struct)
-    (cA cB cC cInt : ℕ)
-    (hSlackFloor : floorR.slack = d) (hSlackDef : oldDefaultR.slack = d)
-    (hSlackEntry : ∀ x ∈ items, ∀ μ, (entryR x μ).slack = d)
-    (hAFloor : floorR.coeffA ≤ cA) (hADef : oldDefaultR.coeffA ≤ cA)
-    (hAEntry : ∀ x ∈ items, ∀ μ, (entryR x μ).coeffA ≤ cA)
-    (hBFloor : floorR.coeffB ≤ cB) (hBDef : oldDefaultR.coeffB ≤ cB)
-    (hBEntry : ∀ x ∈ items, ∀ μ, (entryR x μ).coeffB ≤ cB)
-    (hCFloor : floorR.coeffC ≤ cC) (hCDef : oldDefaultR.coeffC ≤ cC)
-    (hCEntry : ∀ x ∈ items, ∀ μ, (entryR x μ).coeffC ≤ cC)
-    (hIntFloor : floorR.intrinsicCoeff ≤ cInt) (hIntDef : oldDefaultR.intrinsicCoeff ≤ cInt)
-    (hIntEntry : ∀ x ∈ items, ∀ μ, (entryR x μ).intrinsicCoeff ≤ cInt) :
-    UniformStreamRecipe Op Struct :=
-  let child : RowStreamIdx ι → UniformStreamRecipe Op Struct
-    | .floor => floorR
-    | .oldDefault => oldDefaultR
-    | .entry x μ => if x ∈ items then entryR x μ else ratRecipe d hd 0 (by norm_num)
-  -- Each per-child slack, coefficient and validity fact holds for the floor, old-default and
-  -- listed entry recipes by hypothesis, and for the zero filler recipe directly.
-  have hchild (P : UniformStreamRecipe Op Struct → Prop) (hF : P floorR) (hD : P oldDefaultR)
-      (hE : ∀ x ∈ items, ∀ μ, P (entryR x μ)) (hZ : P (ratRecipe d hd 0 (by norm_num))) :
+    (d : ℕ) (hd : 1 ≤ d) (items : List ι) (hNodup : items.Nodup) (n K : ℕ)
+    (floorS oldDefaultS : StreamSchedule Op Struct)
+    (entryS : ι → Fin 2 → StreamSchedule Op Struct)
+    (cC : ℕ)
+    (hSlackFloor : floorS.slack = d) (hSlackDef : oldDefaultS.slack = d)
+    (hSlackEntry : ∀ x ∈ items, ∀ μ, (entryS x μ).slack = d)
+    (hLookFloor : floorS.lookaheadCoeff ≤ cC) (hLookDef : oldDefaultS.lookaheadCoeff ≤ cC)
+    (hLookEntry : ∀ x ∈ items, ∀ μ, (entryS x μ).lookaheadCoeff ≤ cC) :
+    StreamSchedule Op Struct :=
+  let child : RowStreamIdx ι → StreamSchedule Op Struct
+    | .floor => floorS
+    | .oldDefault => oldDefaultS
+    | .entry x μ => if x ∈ items then entryS x μ else ratSchedule d hd 0 (by norm_num)
+  have hchild (P : StreamSchedule Op Struct → Prop) (hF : P floorS) (hD : P oldDefaultS)
+      (hE : ∀ x ∈ items, ∀ μ, P (entryS x μ)) (hZ : P (ratSchedule d hd 0 (by norm_num))) :
       ∀ idx, P (child idx) := by
     intro idx
     cases idx with
@@ -1463,19 +1309,14 @@ old default, and active support entries. -/
         split_ifs with hx
         · exact hE x hx μ
         · exact hZ
-  let raw := (rowCompressionNewDefaultPrim (Struct := Struct) d hd items hNodup κ hLen n K).comp
-    child cA cB cC (max 8 cInt)
+  let raw := (rowCompressionNewDefaultPrimSchedule (Struct := Struct) d hd items hNodup n
+    K).compOfLookahead child cC
     (hchild (·.slack = d) hSlackFloor hSlackDef hSlackEntry rfl)
-    (hchild (·.coeffA ≤ cA) hAFloor hADef hAEntry (Nat.zero_le _))
-    (hchild (·.coeffB ≤ cB) hBFloor hBDef hBEntry (Nat.zero_le _))
-    (hchild (·.coeffC ≤ cC) hCFloor hCDef hCEntry (Nat.zero_le _))
-    (hchild (·.intrinsicCoeff ≤ max 8 cInt) (hIntFloor.trans (le_max_right 8 _))
-      (hIntDef.trans (le_max_right 8 _))
-      (fun x hx μ => (hIntEntry x hx μ).trans (le_max_right 8 _)) (le_max_left 8 _))
+    (hchild (·.lookaheadCoeff ≤ cC) hLookFloor hLookDef hLookEntry (Nat.zero_le _))
   (raw.weakenValid
     (fun env sEnv =>
-      floorR.ValidEnv env sEnv ∧ oldDefaultR.ValidEnv env sEnv ∧
-        ∀ x ∈ items, ∀ μ, (entryR x μ).ValidEnv env sEnv)
+      floorS.ValidEnv env sEnv ∧ oldDefaultS.ValidEnv env sEnv ∧
+        ∀ x ∈ items, ∀ μ, (entryS x μ).ValidEnv env sEnv)
     (fun {env sEnv} ⟨hFl, hDf, hEn⟩ => by
       have hCh : ∀ idx, (child idx).ValidEnv env sEnv :=
         hchild (·.ValidEnv env sEnv) hFl hDf hEn trivial
@@ -1483,43 +1324,34 @@ old default, and active support entries. -/
       exact ⟨hCh, ⟨hNorm .floor, hNorm .oldDefault, fun x _ μ => hNorm (.entry x μ)⟩⟩)).congrTarget
     (fun val sEnv =>
       Cslib.RowCompression.newDefault items.toFinset n K
-        (floorR.targetVal val sEnv) (oldDefaultR.targetVal val sEnv)
-        (fun x μ => (entryR x μ).targetVal val sEnv))
+        (floorS.targetVal val sEnv) (oldDefaultS.targetVal val sEnv)
+        (fun x μ => (entryS x μ).targetVal val sEnv))
     (fun _ =>
       Cslib.RowCompression.newDefault_congr_on fun x hx μ => by
         have hmem : x ∈ items := List.mem_toFinset.mp hx
         dsimp only [child]
         simp only [hmem, ↓reduceIte])
 
-/-- Compose `rowCompressionUpdatePrim` with arbitrary certified child recipes for the floor, old
-default, and row entries. -/
-@[expose] noncomputable def rowCompressionUpdateRecipe {ι : Type u} [DecidableEq ι]
+/-- Compose `rowCompressionUpdatePrimSchedule` with child `StreamSchedule`s for the floor, old
+default, and row entries (uncompiled helper; not a machine-space certificate, see #9181). -/
+@[expose] noncomputable def rowCompressionUpdateSchedule {ι : Type u} [DecidableEq ι]
     {Op : Type u'} {Struct : Type v}
-    (d : ℕ) (hd : 1 ≤ d) (items : List ι) (hNodup : items.Nodup)
-    (κ : ℕ) (hLen : items.length ≤ 2 ^ (κ * d)) (n K : ℕ) (y : ι) (ν : Fin 2)
-    (floorR oldDefaultR : UniformStreamRecipe Op Struct)
-    (entryR : ι → Fin 2 → UniformStreamRecipe Op Struct)
-    (cA cB cC cInt : ℕ)
-    (hSlackFloor : floorR.slack = d) (hSlackDef : oldDefaultR.slack = d)
-    (hSlackEntry : ∀ x, (x = y ∨ x ∈ items) → ∀ μ, (entryR x μ).slack = d)
-    (hAFloor : floorR.coeffA ≤ cA) (hADef : oldDefaultR.coeffA ≤ cA)
-    (hAEntry : ∀ x, (x = y ∨ x ∈ items) → ∀ μ, (entryR x μ).coeffA ≤ cA)
-    (hBFloor : floorR.coeffB ≤ cB) (hBDef : oldDefaultR.coeffB ≤ cB)
-    (hBEntry : ∀ x, (x = y ∨ x ∈ items) → ∀ μ, (entryR x μ).coeffB ≤ cB)
-    (hCFloor : floorR.coeffC ≤ cC) (hCDef : oldDefaultR.coeffC ≤ cC)
-    (hCEntry : ∀ x, (x = y ∨ x ∈ items) → ∀ μ, (entryR x μ).coeffC ≤ cC)
-    (hIntFloor : floorR.intrinsicCoeff ≤ cInt) (hIntDef : oldDefaultR.intrinsicCoeff ≤ cInt)
-    (hIntEntry : ∀ x, (x = y ∨ x ∈ items) → ∀ μ, (entryR x μ).intrinsicCoeff ≤ cInt) :
-    UniformStreamRecipe Op Struct :=
-  let child : RowStreamIdx ι → UniformStreamRecipe Op Struct
-    | .floor => floorR
-    | .oldDefault => oldDefaultR
-    | .entry x μ => if x = y ∨ x ∈ items then entryR x μ else ratRecipe d hd 0 (by norm_num)
-  -- Each per-child slack, coefficient and validity fact holds for the floor, old-default and
-  -- updated or listed entry recipes by hypothesis, and for the zero filler recipe directly.
-  have hchild (P : UniformStreamRecipe Op Struct → Prop) (hF : P floorR) (hD : P oldDefaultR)
-      (hE : ∀ x, (x = y ∨ x ∈ items) → ∀ μ, P (entryR x μ))
-      (hZ : P (ratRecipe d hd 0 (by norm_num))) : ∀ idx, P (child idx) := by
+    (d : ℕ) (hd : 1 ≤ d) (items : List ι) (hNodup : items.Nodup) (n K : ℕ) (y : ι) (ν : Fin 2)
+    (floorS oldDefaultS : StreamSchedule Op Struct)
+    (entryS : ι → Fin 2 → StreamSchedule Op Struct)
+    (cC : ℕ)
+    (hSlackFloor : floorS.slack = d) (hSlackDef : oldDefaultS.slack = d)
+    (hSlackEntry : ∀ x, (x = y ∨ x ∈ items) → ∀ μ, (entryS x μ).slack = d)
+    (hLookFloor : floorS.lookaheadCoeff ≤ cC) (hLookDef : oldDefaultS.lookaheadCoeff ≤ cC)
+    (hLookEntry : ∀ x, (x = y ∨ x ∈ items) → ∀ μ, (entryS x μ).lookaheadCoeff ≤ cC) :
+    StreamSchedule Op Struct :=
+  let child : RowStreamIdx ι → StreamSchedule Op Struct
+    | .floor => floorS
+    | .oldDefault => oldDefaultS
+    | .entry x μ => if x = y ∨ x ∈ items then entryS x μ else ratSchedule d hd 0 (by norm_num)
+  have hchild (P : StreamSchedule Op Struct → Prop) (hF : P floorS) (hD : P oldDefaultS)
+      (hE : ∀ x, (x = y ∨ x ∈ items) → ∀ μ, P (entryS x μ))
+      (hZ : P (ratSchedule d hd 0 (by norm_num))) : ∀ idx, P (child idx) := by
     intro idx
     cases idx with
     | floor => exact hF
@@ -1529,20 +1361,15 @@ default, and row entries. -/
         split_ifs with hx
         · exact hE x hx μ
         · exact hZ
-  let raw := (rowCompressionUpdatePrim (Struct := Struct) d hd items hNodup κ hLen n K y ν).comp
-    child cA cB cC (max 8 cInt)
+  let raw := (rowCompressionUpdatePrimSchedule (Struct := Struct) d hd items hNodup n K y
+    ν).compOfLookahead child cC
     (hchild (·.slack = d) hSlackFloor hSlackDef hSlackEntry rfl)
-    (hchild (·.coeffA ≤ cA) hAFloor hADef hAEntry (Nat.zero_le _))
-    (hchild (·.coeffB ≤ cB) hBFloor hBDef hBEntry (Nat.zero_le _))
-    (hchild (·.coeffC ≤ cC) hCFloor hCDef hCEntry (Nat.zero_le _))
-    (hchild (·.intrinsicCoeff ≤ max 8 cInt) (hIntFloor.trans (le_max_right 8 _))
-      (hIntDef.trans (le_max_right 8 _))
-      (fun x hx μ => (hIntEntry x hx μ).trans (le_max_right 8 _)) (le_max_left 8 _))
+    (hchild (·.lookaheadCoeff ≤ cC) hLookFloor hLookDef hLookEntry (Nat.zero_le _))
   (raw.weakenValid
     (fun env sEnv =>
-      floorR.ValidEnv env sEnv ∧ oldDefaultR.ValidEnv env sEnv ∧
-        (∀ μ, (entryR y μ).ValidEnv env sEnv) ∧
-        ∀ x ∈ items, ∀ μ, (entryR x μ).ValidEnv env sEnv)
+      floorS.ValidEnv env sEnv ∧ oldDefaultS.ValidEnv env sEnv ∧
+        (∀ μ, (entryS y μ).ValidEnv env sEnv) ∧
+        ∀ x ∈ items, ∀ μ, (entryS x μ).ValidEnv env sEnv)
     (fun {env sEnv} ⟨hFl, hDf, hY, hEn⟩ => by
       have hCh : ∀ idx, (child idx).ValidEnv env sEnv :=
         hchild (·.ValidEnv env sEnv) hFl hDf
@@ -1552,12 +1379,12 @@ default, and row entries. -/
         fun μ => hNorm (.entry y μ)⟩⟩)).congrTarget
     (fun val sEnv =>
       Cslib.RowCompression.update items.toFinset n K
-        (floorR.targetVal val sEnv) (oldDefaultR.targetVal val sEnv)
-        (fun x μ => (entryR x μ).targetVal val sEnv) y ν)
+        (floorS.targetVal val sEnv) (oldDefaultS.targetVal val sEnv)
+        (fun x μ => (entryS x μ).targetVal val sEnv) y ν)
     (fun {env sEnv} _ => by
       have hw_on : ∀ x ∈ items.toFinset, ∀ μ,
           (child (.entry x μ)).targetVal (fun op => streamVal (env op)) sEnv =
-            (entryR x μ).targetVal (fun op => streamVal (env op)) sEnv :=
+            (entryS x μ).targetVal (fun op => streamVal (env op)) sEnv :=
         fun x hx μ => by simp only [child, List.mem_toFinset.mp hx, or_true, ↓reduceIte]
       change Cslib.RowCompression.update items.toFinset n K _ _
           (fun x μ => (child (.entry x μ)).targetVal (fun op => streamVal (env op)) sEnv) y ν = _
@@ -1566,9 +1393,9 @@ default, and row entries. -/
       rw [Cslib.RowCompression.threshold_congr_on hw_on,
         Cslib.RowCompression.newDefault_congr_on hw_on,
         show (fun μ => (child (.entry y μ)).targetVal (fun op => streamVal (env op)) sEnv) =
-            fun μ => (entryR y μ).targetVal (fun op => streamVal (env op)) sEnv from
+            fun μ => (entryS y μ).targetVal (fun op => streamVal (env op)) sEnv from
           funext fun μ => by simp only [child, true_or, ↓reduceIte]])
 
-end RowCompressionRecipes
+end RowCompressionSchedules
 
 end Cslib.StreamArithmetic
