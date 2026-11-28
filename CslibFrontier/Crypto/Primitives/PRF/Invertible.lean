@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -185,11 +186,9 @@ theorem isCorrectOnGen_compose [DecidableEq D] {genP : ProbComp Key₁} {P : Key
       Function.LeftInverse (Pinv k₁) (P k₁) ∧ Function.RightInverse (Pinv k₁) (P k₁))
     (hS : S.IsCorrectOnGen) :
     (S.compose genP P Pinv).IsCorrectOnGen := by
-  rintro ⟨k₁, k₂⟩ hmem
-  simp only [compose, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-  obtain ⟨k₁', hk₁', k₂', hk₂', rfl, rfl⟩ := hmem
-  exact isCorrectKey_compose (hP k₁ hk₁').1 (hP k₁ hk₁').2 (hS k₂ hk₂')
+  simp only [IsCorrectOnGen, compose, ProbComp.eval_bind, ProbComp.eval_pure,
+    Probability.PMF.forall_mem_support_bind, PMF.support_pure, Set.forall_mem_singleton]
+  exact fun k₁ hk₁ k₂ hk₂ => isCorrectKey_compose (hP k₁ hk₁).1 (hP k₁ hk₁).2 (hS k₂ hk₂)
 
 /-- Specialization of `InvertiblePRF.compose` to a keyed permutation family
 `E : Key₁ → Equiv.Perm D` (matching `Cslib.Crypto.PRP`). -/

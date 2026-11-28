@@ -13,6 +13,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Repeated one-way inversion: the guessing step
@@ -200,13 +201,12 @@ theorem succProbability_repeatedIterateExperiment_le_sum (idx : Q → ℕ) (samp
         (Prod.mk xs) with hD
   have hsupp : ∀ w ∈ D.support,
       w.1.length = n ∧ ∀ r ∈ w.2.2, r.2 = chainSlot f d w.1 (idx r.1) := by
-    rintro ⟨xs, z⟩ hw
-    simp only [hD, PMF.mem_support_bind_iff, PMF.mem_support_map_iff, Prod.mk.injEq] at hw
-    obtain ⟨xs', hxs', z', hz', rfl, rfl⟩ := hw
-    rw [← ProbOracleComp.runLogWith_some] at hz'
-    exact ⟨((ProbComp.mem_support_replicate_iff _ _ _).mp hxs').1,
-      ProbOracleComp.forall_mem_runLogWith (P := fun p => p.2 = chainSlot f d xs' (idx p.1))
-        (fun _ _ _ hprog _ hr => by simpa [← Option.some.inj hprog] using hr) _ hz'⟩
+    simp only [hD, Probability.PMF.forall_mem_support_bind, PMF.support_map, Set.forall_mem_image]
+    intro xs hxs z hz
+    rw [← ProbOracleComp.runLogWith_some] at hz
+    exact ⟨((ProbComp.mem_support_replicate_iff _ _ _).mp hxs).1,
+      ProbOracleComp.forall_mem_runLogWith (P := fun p => p.2 = chainSlot f d xs (idx p.1))
+        (fun _ _ _ hprog _ hr => by simpa [← Option.some.inj hprog] using hr) _ hz⟩
   have hreal : ProbComp.eval (repeatedIterateExperiment idx sample f n d A) =
       D.map fun w => chainVerify f d (w.1.map f^[d]) (idx w.2.1.1) w.2.1.2 &&
         chainConsistent idx f d w.2.1.1 w.2.1.2 w.2.2 := by

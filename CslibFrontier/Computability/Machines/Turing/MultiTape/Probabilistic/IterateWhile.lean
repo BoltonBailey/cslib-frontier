@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop.ExpectedTime
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Support
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
@@ -221,12 +222,14 @@ private theorem lifted_final_support {r L : ℕ} {w₀ : List Bool}
       (p, s') ∈ (ProbOracleComp.runWith oracle
         (OracleComp.iterate r (liftedStep step) ([], w₀) >>= liftedLast) s).support →
         p.2 = [] ∧ p.1.length ≤ L := by
-  intro _ oracle s s' p hp
-  rw [ProbOracleComp.runWith_bind] at hp
-  obtain ⟨⟨mid, s₁⟩, hmid, hp⟩ := (PMF.mem_support_bind_iff _ _ _).mp hp
-  simp only [liftedLast, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-    Prod.mk.injEq] at hp
-  obtain ⟨rfl, -⟩ := hp
+  intro _ oracle s
+  suffices hsupp : ∀ out ∈ (ProbOracleComp.runWith oracle
+      (OracleComp.iterate r (liftedStep step) ([], w₀) >>= liftedLast) s).support,
+      out.1.2 = [] ∧ out.1.1.length ≤ L from
+    fun s' p => hsupp (p, s')
+  simp only [ProbOracleComp.runWith_bind, Probability.PMF.forall_mem_support_bind, liftedLast,
+    ProbOracleComp.runWith_pure, PMF.support_pure, Set.forall_mem_singleton, true_and]
+  rintro ⟨mid, s'⟩ hmid
   have hmidInv := OracleComp.iterate_invariant (liftedInvariant invariant L)
     (⟨hbase, Nat.zero_le L⟩ : liftedInvariant invariant L 0 ([], w₀))
     (fun n p hn hp p' hp' => by
@@ -234,7 +237,7 @@ private theorem lifted_final_support {r L : ℕ} {w₀ : List Bool}
       rw [← ProbOracleComp.runWith_eq_run_interpret] at hp'
       exact (lifted_preserve invariant hpreserve hlength n hn p hp _ oracle' st st' p' hp').1)
     mid (ProbOracleComp.mem_support_of_mem oracle hmid)
-  exact ⟨rfl, hlength r le_rfl mid.2 hmidInv.1⟩
+  exact hlength r le_rfl mid.2 hmidInv.1
 
 private theorem runsWords_liftedRound {tm : MultiTapePTM k Bool State Operation} (mark : Bool)
     {p : List Bool × List Bool} {t L : ℕ}

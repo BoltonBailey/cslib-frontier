@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Data.Finset.Sort
@@ -1443,10 +1444,9 @@ private theorem simLoopRand_worstCase_probes {B : Basis} {r S regCells w wCell :
   induction K generalizing st with
   | zero => simp [simLoopRand]
   | succ K ih =>
-    intro z hz
-    simp only [simLoopRand, RandProbeTree.run_bind, PMF.mem_support_bind_iff,
-      PMF.mem_support_map_iff] at hz
-    obtain ⟨z₁, hz₁, z₂, hz₂, rfl⟩ := hz
+    simp only [simLoopRand, RandProbeTree.run_bind, Probability.PMF.forall_mem_support_bind,
+      PMF.support_map, Set.forall_mem_image]
+    intro z₁ hz₁ z₂ hz₂
     obtain ⟨hm₁, hpr₁⟩ := simStepRand_worstCase_probes base p st m z₁ hz₁
     rw [hm₁] at hz₂
     obtain ⟨hm₂, hpr₂⟩ := ih z₁.1.1 z₂ hz₂
@@ -1483,9 +1483,9 @@ private theorem simLoopRand_spec {B : Basis} {r S regCells w wCell : ℕ} (base 
       rw [PMF.map_comp, runRand_succ]
       simp only [runRand_zero, bind_pure]
       exact (simStepRand_spec base p st₁ m₁ hbdd₁).1
-    · intro z hz
-      simp only [RandProbeTree.run_bind, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hz
-      obtain ⟨z₁, hz₁, z₂, hz₂, rfl⟩ := hz
+    · simp only [RandProbeTree.run_bind, Probability.PMF.forall_mem_support_bind, PMF.support_map,
+        Set.forall_mem_image]
+      intro z₁ hz₁ z₂ hz₂
       obtain ⟨hm₁, hbdd₁⟩ := hsup_K z₁ hz₁
       rw [hm₁] at hz₂
       obtain ⟨hm₂, hbdd₂, -⟩ := (simStepRand_spec base p z₁.1.1 m hbdd₁).2 z₂ hz₂

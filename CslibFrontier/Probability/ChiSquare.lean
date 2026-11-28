@@ -17,6 +17,7 @@ public import CslibFrontier.Probability.StatisticalDistance
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Renyi
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -351,13 +352,6 @@ theorem echiSquare_map_le [Finite α] [Finite β] (p q : PMF α) (f : α → β)
     echiSquare (p.map f) (q.map f) ≤ echiSquare p q := by
   simpa only [PMF.map, Function.comp_def] using echiSquare_bind_le p q (fun a => PMF.pure (f a))
 
-/-- Support containment for a mixture `μ.bind K` inside `q.support` holds whenever every supported
-component `(K t).support` is contained in `q.support`. -/
-theorem support_bind_subset_of_forall {μ : PMF θ} {K : θ → PMF α} {q : PMF α}
-    (h : ∀ t ∈ μ.support, (K t).support ⊆ q.support) :
-    (μ.bind K).support ⊆ q.support := by
-  simpa only [PMF.support_bind, Set.iUnion_subset_iff] using h
-
 /-- **Mixture second-moment identity** (Ingster / Le Cam):
 for a mixture `μ.bind K` and reference distribution `q` with `(K t).support ⊆ q.support` for all
 `t ∈ μ.support`,
@@ -369,7 +363,7 @@ theorem one_add_chiSquare_bind_eq [Fintype θ] [Fintype α] (μ : PMF θ) (K : �
     1 + chiSquare (μ.bind K) q =
       ∑ t, ∑ t', (μ t).toReal * (μ t').toReal *
         ∑ a, (K t a).toReal * (K t' a).toReal / (q a).toReal := by
-  rw [one_add_chiSquare_eq_sum (support_bind_subset_of_forall h)]
+  rw [one_add_chiSquare_eq_sum ((forall_mem_support_bind (P := (· ∈ q.support))).mpr h)]
   simp_rw [sq, bind_apply_toReal, Finset.sum_mul_sum, Finset.sum_div, Finset.mul_sum]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun t _ => Finset.sum_comm.trans (Finset.sum_congr rfl fun t' _ => ?_)

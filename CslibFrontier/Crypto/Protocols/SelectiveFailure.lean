@@ -268,9 +268,9 @@ theorem isDeterministicAttack_of_slot {Ctx Slot : Type} [DecidableEq Slot]
       sel w ≠ slot₀ → reconstruct w ctx = M.target w) :
     M.IsDeterministicAttack dev (fun w => decide (sel w = slot₀)) := by
   rw [isDeterministicAttack_iff]
-  intro w out hout
-  rw [hexec w, ProbComp.eval_map] at hout
-  obtain ⟨ctx, hctx, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hout
+  intro w
+  rw [hexec w, ProbComp.eval_map, PMF.support_map, Set.forall_mem_image]
+  intro ctx hctx
   by_cases hsel : sel w = slot₀
   · simp [hsel, hhit w ctx hctx hsel]
   · simp [hsel, hmiss w ctx hctx hsel]
@@ -289,9 +289,9 @@ theorem isDeterministicAttack_of_decide_eq_one {Ctx F : Type} [One F] [Decidable
     (hne_one : ∀ w ctx, ctx ∈ (ProbComp.eval (sample w)).support → evalField w ctx ≠ 1) :
     M.IsDeterministicAttack dev M.target := by
   rw [isDeterministicAttack_iff]
-  intro w out hout
-  rw [hexec w, ProbComp.eval_map] at hout
-  obtain ⟨ctx, hctx, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hout
+  intro w
+  rw [hexec w, ProbComp.eval_map, PMF.support_map, Set.forall_mem_image]
+  intro ctx hctx
   have hne := hne_one w ctx hctx
   cases htar : M.target w <;> simp [hne]
 

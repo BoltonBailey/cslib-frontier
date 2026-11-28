@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Resizable.Clocked
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -120,13 +121,13 @@ theorem loopIterRPMF_support_inv {cond : Cond r} {I Q : RData r → Prop}
   induction K generalizing x with
   | zero => simp [loopIterRPMF_zero, hx]
   | succ K ih =>
-    intro y hy
-    obtain ⟨z, hz, hyz⟩ := (PMF.mem_support_bind_iff _ _ _).mp hy
+    rw [loopIterRPMF_succ, Cslib.Probability.PMF.forall_mem_support_bind]
+    intro z hz
     rcases hx with ⟨hcx, hIx⟩ | ⟨hcx, hQx⟩
     · rw [loopStepRPMF_of_holds hcx] at hz
-      exact ih (hinv x hIx hcx z hz) y hyz
+      exact ih (hinv x hIx hcx z hz)
     · rw [loopStepRPMF_of_not_holds hcx, PMF.support_pure, Set.mem_singleton_iff] at hz
-      exact ih (hz ▸ Or.inr ⟨hcx, hQx⟩) y hyz
+      exact ih (hz ▸ Or.inr ⟨hcx, hQx⟩)
 
 theorem pmf_rdata_step_drift_bound (μ : PMF (RData r)) (cond : Cond r)
     {C p_exit : ℝ≥0∞} (hp_pos : 0 < p_exit) (hp_top : p_exit ≠ ⊤)

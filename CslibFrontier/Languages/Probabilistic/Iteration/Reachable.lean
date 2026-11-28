@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Finite enclosures for a bounded probabilistic loop
@@ -56,14 +57,15 @@ theorem mem_reachableIn_of_runWith_iterate {α : Type} {Q : Type u} {spec : Q �
     (initial : α) (n : ℕ) (s : σ) {final : α} {t : σ}
     (hfinal : (final, t) ∈ (runWith oracle (OracleComp.iterate n step initial) s).support) :
     final ∈ reachableIn next initial n := by
-  induction n generalizing final t with
+  suffices hsupp : ∀ result ∈ (runWith oracle (OracleComp.iterate n step initial) s).support,
+      result.1 ∈ reachableIn next initial n from hsupp (final, t) hfinal
+  clear hfinal
+  induction n with
   | zero =>
-      simp only [OracleComp.iterate_zero, runWith_pure, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at hfinal
-      exact List.mem_singleton.mpr hfinal.1
+      simp [OracleComp.iterate_zero, runWith_pure, reachableIn]
   | succ n ih =>
-      rw [OracleComp.iterate_succ, runWith_bind] at hfinal
-      obtain ⟨⟨middle, state⟩, hmiddle, hfinal⟩ := (PMF.mem_support_bind_iff _ _ _).mp hfinal
-      exact mem_reachableIn_succ (ih hmiddle) (hstep middle final state t hfinal)
+      rw [OracleComp.iterate_succ, runWith_bind, Probability.PMF.forall_mem_support_bind]
+      exact fun middle hm result hr =>
+        mem_reachableIn_succ (ih middle hm) (hstep middle.1 result.1 middle.2 result.2 hr)
 
 end Cslib.ProbOracleComp

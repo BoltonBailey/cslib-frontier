@@ -14,6 +14,7 @@ public import CslibFrontier.DataStructure.WordRAM.Randomized.ObliviousSequence
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -585,9 +586,10 @@ private theorem bounded_zeroOutside_bind_map {α : Type*} {β : Type*} {r w base
     ∀ a₁ ∈ (ν.bind fun a => (μ_step a).map (stepState a)).support,
       (dataOf a₁).Bounded w ∧
         ∀ addr ∉ (Block.mk base space).footprint, (dataOf a₁).mem addr = 0 := by
-  intro a₁ ha₁
-  obtain ⟨a, ha, hb_map⟩ := (PMF.mem_support_bind_iff _ _ _).mp ha₁
-  obtain ⟨b, hb, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hb_map
+  rw [Probability.PMF.forall_mem_support_bind]
+  intro a ha
+  rw [PMF.support_map, Set.forall_mem_image]
+  intro b hb
   obtain ⟨hb_bdd, hmod⟩ := hstep_mod a ha b hb
   exact hdata a b ▸ ⟨hb_bdd, fun addr haddr => (hmod addr haddr).trans ((hsupp a ha).2 addr haddr)⟩
 

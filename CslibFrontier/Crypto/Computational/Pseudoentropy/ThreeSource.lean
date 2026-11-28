@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PolyTime.Init
 
 /-!
@@ -166,15 +167,15 @@ theorem length_extract (count seedBits bound observationBits labelBits remaining
     {output : List Bool} (houtput : output ∈ (ProbComp.eval
       (extract count seedBits bound observationBits labelBits remainingBits source)).support) :
     output.length = outputLength count seedBits bound observationBits labelBits remainingBits := by
-  simp only [extract, ProbComp.eval_bind, PMF.mem_support_bind_iff,
-    ProbComp.eval_pure, PMF.mem_support_pure_iff] at houtput
-  obtain ⟨samples, hsamples, third, hthird, middle, hmiddle, front, hfront, rfl⟩ := houtput
+  revert output
+  change ∀ output ∈ _, _
+  simp only [extract, finish, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
+    Probability.PMF.forall_mem_support_bind, PMF.support_map, Set.forall_mem_image]
+  intro samples hsamples third hthird middle hmiddle first hfirst
   have hsamples := (ProbComp.mem_support_replicate_iff count source samples).mp hsamples
   have hthird := extractMatrixLabels_result (count * seedBits) remainingBits List.flatten
     samples hthird
   have hmiddle := extractMatrixLabels_result count labelBits id third.1 hmiddle
-  simp only [finish, bind_pure_comp, ProbComp.eval_map, PMF.mem_support_map_iff] at hfront
-  obtain ⟨first, hfirst, rfl⟩ := hfront
   have hfirst := length_extractWordObservations bound observationBits middle.1 (fun obs hobs => by
     rw [hmiddle.1, hthird.1, List.map_map] at hobs
     obtain ⟨sample, hsample, rfl⟩ := List.mem_map.mp hobs

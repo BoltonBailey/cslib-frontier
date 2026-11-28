@@ -118,9 +118,9 @@ theorem isMarkovianCoupling_lazyRandomWalkCoupling :
 
 /-- The coordinate-refresh coupling is sticky. -/
 theorem isSticky_lazyRandomWalkCoupling : IsSticky (lazyRandomWalkCoupling ι) := by
-  intro x w hw
-  obtain ⟨_, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hw
-  rfl
+  intro x
+  rw [lazyRandomWalkCoupling, PMF.support_map, Set.forall_mem_image]
+  exact fun _ _ => rfl
 
 /-- One step of the coordinate-refresh coupling leaves an unmatched coordinate unmatched with
 probability `(n - 1)/n` and never unmatches a matched coordinate. -/

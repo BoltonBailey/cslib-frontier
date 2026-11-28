@@ -11,6 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Sum.Lift
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Stateful simulation with private randomness
@@ -91,8 +92,8 @@ theorem run_interpret_invariant (oracle : (q : Query) → StateT State PMF (spec
   cases q with
   | inl n =>
     change (value, next) ∈ ((ProbComp.unifOracle n).map (·, state)).support at hnext
-    obtain ⟨_, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hnext
-    exact (Prod.mk.inj heq).2 ▸ hstate
+    have heq : next = state := Probability.PMF.snd_eq_of_mem_support_map_pair hnext
+    exact heq.symm ▸ hstate
   | inr q => exact step q state hstate value next hnext
 
 /-- An external oracle's invariant holds at every final state of `runWith`. -/
@@ -127,8 +128,8 @@ theorem run_interpret_simulation_of_invariant
     cases q with
     | inl n =>
       change (a, next) ∈ ((ProbComp.unifOracle n).map (·, state)).support at hnext
-      obtain ⟨_, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hnext
-      exact (Prod.mk.inj heq).2 ▸ hstate
+      have heq : next = state := Probability.PMF.snd_eq_of_mem_support_map_pair hnext
+      exact heq.symm ▸ hstate
     | inr q => exact preserve q state hstate a next hnext
   · intro q state hstate
     cases q with

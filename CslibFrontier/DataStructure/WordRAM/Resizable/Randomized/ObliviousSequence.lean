@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -202,10 +203,9 @@ theorem ExecSteps.bounded {B : Basis} {r_ds k_init : ℕ}
   induction h with
   | nil _ _ => exact hbdd
   | cons hstep _ ih =>
-    refine ih fun q_seq hq_seq => ?_
-    rw [PMF.mem_support_bind_iff] at hq_seq; obtain ⟨t, ht, hq_map⟩ := hq_seq
-    rw [PMF.mem_support_map_iff] at hq_map; obtain ⟨q, hq, rfl⟩ := hq_map
-    exact ((hstep t ht).2.2.2.2 q hq).1
+    refine ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht => ?_)
+    rw [PMF.support_map, Set.forall_mem_image]
+    exact fun q hq => ((hstep t ht).2.2.2.2 q hq).1
 
 /-- `ExecSteps` establishes resting frontier bounds `base ≤ t.data.frontier ≤
 base + spaceBound (prefOps ++ remOps)` and `t.data.regs P.baseReg = base` on `ν_final.support`. -/
@@ -228,10 +228,10 @@ theorem ExecSteps.frontier_le {B : Basis} {r_ds k_init : ℕ}
   | nil prefOps _ =>
     simpa only [List.append_nil] using hfr
   | cons hstep _ ih =>
-    simpa only [List.append_assoc, List.singleton_append] using ih fun q_seq hq_seq => by
-      rw [PMF.mem_support_bind_iff] at hq_seq; obtain ⟨t, ht, hq_map⟩ := hq_seq
-      rw [PMF.mem_support_map_iff] at hq_map; obtain ⟨q, hq, rfl⟩ := hq_map
-      exact ((hstep t ht).2.2.2.2 q hq).2.1
+    simpa only [List.append_assoc, List.singleton_append] using
+      ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht => by
+        rw [PMF.support_map, Set.forall_mem_image]
+        exact fun q hq => ((hstep t ht).2.2.2.2 q hq).2.1)
 
 /-- `ExecSteps` preserves caller memory `[0, base)` across all support states. -/
 theorem ExecSteps.caller_mem {B : Basis} {r_ds k_init : ℕ}
@@ -248,10 +248,9 @@ theorem ExecSteps.caller_mem {B : Basis} {r_ds k_init : ℕ}
   induction h with
   | nil _ _ => exact h₀
   | cons hstep _ ih =>
-    refine ih fun q_seq hq_seq addr hlt => ?_
-    rw [PMF.mem_support_bind_iff] at hq_seq; obtain ⟨t, ht, hq_map⟩ := hq_seq
-    rw [PMF.mem_support_map_iff] at hq_map; obtain ⟨q, hq, rfl⟩ := hq_map
-    exact (((hstep t ht).2.2.2.2 q hq).2.2.2 addr hlt).trans (h₀ t ht addr hlt)
+    refine ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht => ?_)
+    rw [PMF.support_map, Set.forall_mem_image]
+    exact fun q hq addr hlt => (((hstep t ht).2.2.2.2 q hq).2.2.2 addr hlt).trans (h₀ t ht addr hlt)
 
 /-- Lift an `ExecSteps` derivation along a basis simulation `φ : B.Simulates B'`. -/
 theorem ExecSteps.mapSimulates {B B' : Basis} {r_ds k_init : ℕ}
@@ -698,9 +697,9 @@ private theorem steps_toObliviousSequenceImpl (C : StateTransitionImpl P D w bas
         D.ValidTranscript s₀ u.latent.trace u.latent.state ∧
         D.ValidOpSeq u.latent.state os ∧
         C.rep u.latent.seed u.latent.state u.data := by
-      intro u hu
-      simp only [ν₁, μ_step, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hu
-      obtain ⟨t, ht, _, ⟨q, hq, rfl⟩, rfl⟩ := hu
+      simp only [ν₁, μ_step, Cslib.Probability.PMF.forall_mem_support_bind, PMF.support_map,
+        Set.forall_mem_image]
+      intro t ht q hq
       obtain ⟨hops_t, hlbl_t, htr_t, hv_t, _⟩ := hsupp t ht
       obtain ⟨a, hstep_a, hdec_a, hrep_q, _⟩ := (hstep _ (hmem t ht)).2 q hq
       refine ⟨by simp [SeqROutcome.appendStep, liftStep, hops_t],

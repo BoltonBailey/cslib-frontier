@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.DataStructure.StateTransition.ExpectedAmortized
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -361,8 +362,8 @@ noncomputable abbrev ofFn {stepFn : (s : D.State) → (o : D.Op) → D.State × 
       fun t => (μ_det (proj t)).map fun q => ⟨q.1, (D.stepFn s o).1, q.2⟩
     let T_step : CoupledRState Seed D.State r_ds → ℝ≥0∞ := fun t => T_det (proj t)
     have hstate_post : ∀ q' ∈ (ν.bind μ_step).support, q'.state = (D.stepFn s o).1 := by
-      intro q' hq'; rw [PMF.mem_support_bind_iff] at hq'; obtain ⟨_, _, hq_map⟩ := hq'
-      rw [PMF.mem_support_map_iff] at hq_map; obtain ⟨_, _, rfl⟩ := hq_map; rfl
+      simp only [μ_step, Cslib.Probability.PMF.forall_mem_support_bind, PMF.support_map,
+        Set.forall_mem_image, implies_true]
     refine ⟨μ_step, T_step, ?_, ?_, fun _ => ⟨(D.stepFn s o).1, hstate_post⟩, ?_⟩
     · intro t ht
       obtain ⟨he_det, hq_det⟩ :=
@@ -390,14 +391,8 @@ noncomputable abbrev ofFn {stepFn : (s : D.State) → (o : D.Op) → D.State × 
       have rhs_eq :
           (∑' t, ν t * ((charge t.state o : ℝ≥0∞) + (potential t.seed t.data : ℝ≥0∞))) =
             (charge s o : ℝ≥0∞) + ∑' p, ν_det p * (potential p.1 p.2 : ℝ≥0∞) := by
-        calc
-          (∑' t, ν t * ((charge t.state o : ℝ≥0∞) + (potential t.seed t.data : ℝ≥0∞)))
-            = ∑' t, ν t * ((charge s o : ℝ≥0∞) + (potential t.seed t.data : ℝ≥0∞)) :=
-                Cslib.Probability.PMF.tsum_mul_congr_support ν fun t ht => by rw [hs t ht]
-          _ = (charge s o : ℝ≥0∞) + ∑' t, ν t * (potential t.seed t.data : ℝ≥0∞) := by
-                simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, ν.tsum_coe, one_mul]
-          _ = (charge s o : ℝ≥0∞) + ∑' p, ν_det p * (potential p.1 p.2 : ℝ≥0∞) := by
-                rw [Cslib.Probability.PMF.tsum_map_mul]
+        rw [Cslib.Probability.PMF.tsum_map_mul]
+        exact Cslib.Probability.PMF.tsum_mul_add_of_support ν fun t ht => by rw [hs t ht]
       rw [lhs_eq, rhs_eq]; exact hamort_det
 
 /-- Lift a `Randomized.StateTransitionImpl` certificate along any defined-evaluation basis
@@ -493,8 +488,7 @@ theorem ExecSteps.caller_mem {C : StateTransitionImpl P D w base params s₀}
   induction h with
   | nil _ => exact h₀
   | cons hstep _ ih =>
-    refine ih fun q hq addr hlt => ?_
-    rw [PMF.mem_support_bind_iff] at hq; obtain ⟨t, ht, hq_t⟩ := hq
+    refine ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht q hq_t addr hlt => ?_)
     exact (((hstep t ht).2 q hq_t).choose_spec.2.2.2 addr hlt).trans (h₀ t ht addr hlt)
 
 /-- **Trajectory-relative multi-operation expected-amortized telescope
@@ -563,8 +557,7 @@ theorem steps_expected_amortized (C : StateTransitionImpl P D w base params s₀
     have hν₁_eq : ν₁ = ν_prep.bind μ_step := by simp [ν₁, ν_prep, μ_op, PMF.bind_map]; rfl
     have hnext₁ : ∀ q ∈ ν₁.support, D.ValidOpSeq q.state os ∧
         PeakFitsOpSeq w base C.peakSpaceBound q.state os ∧ C.rep q.seed q.state q.data := by
-      intro q hq
-      rcases (PMF.mem_support_bind_iff _ _ _).mp hq with ⟨t, ht, hq_op⟩
+      refine Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht q hq_op => ?_
       obtain ⟨a, hstep_a, _, hr_q, _⟩ :=
         (hstep (prepMap t) ((PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩)).2 q hq_op
       exact ⟨(hv t ht).2 q.state a hstep_a, (hfit t ht).2 q.state a hstep_a, hr_q⟩
@@ -693,7 +686,7 @@ theorem ExecSteps.toOfFn {C : StateTransitionImpl P D w base params s₀}
     have hlift_proj : ∀ t ∈ ν_rel.support, lift (proj t) = t :=
       fun ⟨θ, _, x⟩ ht => congrArg (CoupledRState.mk θ · x) (hs _ ht).symm
     have hs₁ : ∀ q ∈ (ν_rel.bind μ_step).support, q.state = (D.stepFn s o).1 := by
-      intro q hq; rw [PMF.mem_support_bind_iff] at hq; obtain ⟨t, ht, hq_s⟩ := hq
+      refine Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht q hq_s => ?_
       obtain ⟨a, hstep_a, _, _, _⟩ := (hstep t ht).2 q hq_s; rw [hs t ht] at hstep_a
       exact congrArg Prod.fst ((D.step_iff_stepFn s o q.state a).mp hstep_a)
     obtain ⟨hex_rest_det, hC_rest, hs_final⟩ := ih hs₁
@@ -701,9 +694,9 @@ theorem ExecSteps.toOfFn {C : StateTransitionImpl P D w base params s₀}
       fun p => (μ_step (lift p)).map proj
     let T_det : C.Seed × RData r_ds → ℝ≥0∞ := fun p => T_step (lift p)
     have hbind_eq : (ν_rel.map proj).bind μ_det = (ν_rel.bind μ_step).map proj := by
-      rw [PMF.bind_map, PMF.map_bind]; ext q
-      simp only [PMF.bind_apply, Function.comp_apply, μ_det]
-      exact Cslib.Probability.PMF.tsum_mul_congr_support ν_rel fun t ht => by rw [hlift_proj t ht]
+      rw [PMF.bind_map, PMF.map_bind]
+      exact Cslib.Probability.PMF.bind_congr_on_support ν_rel _ _
+        fun t ht => congrArg (fun q => (μ_step q).map proj) (hlift_proj t ht)
     have hT_eq : (∑' p, (ν_rel.map proj) p * T_det p) = ∑' t, ν_rel t * T_step t :=
       (Cslib.Probability.PMF.tsum_map_mul ..).trans
         (Cslib.Probability.PMF.tsum_mul_congr_support ν_rel fun t ht =>
@@ -761,8 +754,7 @@ theorem ExecStepsOfFn.caller_mem {C : StateTransitionImpl P D w base params s₀
   induction h with
   | nil _ _ => exact h₀
   | cons hstep _ ih =>
-    refine ih fun q hq addr hlt => ?_
-    rw [PMF.mem_support_bind_iff] at hq; obtain ⟨p, hp, hq_p⟩ := hq
+    refine ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun p hp q hq_p addr hlt => ?_)
     exact ((hstep p hp).2 q hq_p).2.2 addr hlt |>.trans (h₀ p hp addr hlt)
 
 /-- **End-to-end expected-amortized sequence theorem for functional specifications

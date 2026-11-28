@@ -216,10 +216,9 @@ state, and per-call bad indicator into a stateful handler on `σ × Bool` that l
 /-- Every handler built with `withBadFlag` has a monotone Boolean bad flag. -/
 theorem isFlagMonotone_withBadFlag (step : (q : ι) → σ → PMF (spec q × (σ × Bool))) :
     IsFlagMonotone (withBadFlag step) := by
-  intro q s x hx
-  simp only [withBadFlag, Bool.true_or, PMF.mem_support_map_iff] at hx
-  obtain ⟨⟨a, s', b'⟩, -, rfl⟩ := hx
-  rfl
+  intro q s
+  rw [withBadFlag, PMF.support_map, Set.forall_mem_image]
+  exact fun _ _ => rfl
 
 /-- Two `withBadFlag` handlers are `IdenticalUntilBad` whenever their underlying kernels assign
 equal probability to every unflagged outcome `(a, (s', false))`. -/

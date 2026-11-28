@@ -166,10 +166,10 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
     have hsupport : ∀ w ∈ ({w₀} : Set (List Bool)),
         ∀ w' ∈ (ProbComp.eval ((fun v => encode (a, v)) <$> sv a)).support,
           w' ∈ ({w₀} : Set (List Bool)) ∨ w' ∈ ({ans} : Set (List Bool)) := by
-      rintro w - w' hw'
+      rintro w -
       rw [ProbComp.eval_map, ProbComp.eval_map, BitString.eval_sampleList, PMF.map_comp,
-        PMF.mem_support_map_iff] at hw'
-      obtain ⟨word, hword, rfl⟩ := hw'
+        PMF.support_map, Set.forall_mem_image]
+      intro word hword
       have hwlen := BitString.mem_support_uniformList_iff.mp hword
       cases hv : V (a, word) with
       | none => exact Or.inl (by simp [hv, w₀])

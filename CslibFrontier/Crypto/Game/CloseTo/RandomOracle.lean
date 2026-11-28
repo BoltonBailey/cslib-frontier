@@ -93,8 +93,8 @@ private theorem transcript_absorb
     (h : ∃ entry ∈ state.2, entry.1 = target) :
     ∀ out ∈ (withTranscript handler q state).support,
       ∃ entry ∈ out.2.2, entry.1 = target := by
-  intro out hout
-  obtain ⟨⟨_, _⟩, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hout
+  rw [withTranscript, PMF.support_map, Set.forall_mem_image]
+  intro _ _
   obtain ⟨entry, he, ht⟩ := h
   exact ⟨entry, List.mem_cons_of_mem _ he, ht⟩
 

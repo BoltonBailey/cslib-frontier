@@ -341,9 +341,9 @@ theorem seededHash_replicate_indistinguishable {Label Seed : ℕ → Type}
   have h := extractLabels_indistinguishable
     (fun n => ((), ·) <$> source n) sourceBits inverseSlack outputBits
     (by
-      intro n value hvalue
-      simp only [ProbComp.eval_map] at hvalue ⊢
-      obtain ⟨label, hlabel, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hvalue
+      intro n
+      simp only [ProbComp.eval_map, PMF.support_map, Set.forall_mem_image]
+      intro label hlabel
       exact (hmass n label hlabel).trans (ENNReal.toReal_mono (PMF.apply_ne_top _ _)
         (le_map_apply (ProbComp.eval (source n)) ((), ·) label))) seed hash hhash
     (by simpa only [ProbComp.eval_map, conditionalEntropy_map_const] using hbudget)

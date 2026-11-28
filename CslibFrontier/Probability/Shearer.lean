@@ -199,9 +199,9 @@ theorem card_pow_le_prod_card_image_restrict [Finite ι] [DecidableEq ι]
   · simp [zero_pow hk0.ne']
   have h := (entropy_uniformOfFinset A hA ▸
     mul_entropy_le_sum_entropy_map_restrict (uniformOfFinset A hA) S hk).trans
-      (sum_le_sum fun j _ => entropy_le_logb_card_of_support_subset _ fun y hy => by
-        obtain ⟨x, hx, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
-        exact mem_coe.mpr (mem_image_of_mem _ ((mem_support_uniformOfFinset_iff hA _).mp hx)))
+      (sum_le_sum fun j _ => entropy_le_logb_card_of_support_subset _ (by
+        rw [PMF.support_map, Finset.coe_image]
+        exact Set.image_mono fun x hx => (mem_support_uniformOfFinset_iff hA x).mp hx))
   have himage (j : J) : 0 < #(A.image (S j).restrict) := (hA.image _).card_pos
   rw [← Real.logb_pow, ← Real.logb_prod _ _ (fun j _ => by exact_mod_cast (himage j).ne')] at h
   exact_mod_cast (Real.logb_le_logb (b := 2) (by norm_num)

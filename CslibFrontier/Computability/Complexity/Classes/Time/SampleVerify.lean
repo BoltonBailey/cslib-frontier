@@ -98,9 +98,7 @@ theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ
   have hsecond₁ (a : α) : ∀ word ∈ (ProbComp.eval (M₁.runClosed (t₁ a) (enc a))).support,
       ∀ final ∈ (ProbComp.eval (MultiTapePTM.pairSampler.runClosedConfigFrom (t₂ a)
         (MultiTapePTM.pairSampler.initialConfig word))).support, final.tapes.state = none := by
-    intro word hword
-    rw [hout₁ a, PMF.mem_support_pure_iff] at hword
-    subst hword
+    rw [hout₁ a, PMF.support_pure, Set.forall_mem_singleton]
     exact MultiTapePTM.pairSampler_halted (enc a) (List.replicate (ℓ a) true)
   let P₁₂ := MultiTapePTM.pairSampler.comp M₁ false
   let t₁₂ (a : α) : ℕ := t₁ a + (t₁ a + 4 + t₂ a)
@@ -119,10 +117,9 @@ theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ
   have hsecond₂ (a : α) : ∀ word ∈ (ProbComp.eval (P₁₂.runClosed (t₁₂ a) (enc a))).support,
       ∀ final ∈ (ProbComp.eval (M₃.runClosedConfigFrom (t₃ a) (M₃.initialConfig word))).support,
       final.tapes.state = none := by
-    intro word hw
-    rw [heval₁₂ a] at hw
-    obtain ⟨w, hw', rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hw
-    exact ofDeterministic_halted tm₃ (hrun₃ a w (BitString.mem_support_uniformList_iff.mp hw')).1
+    rw [heval₁₂ a, PMF.support_map, Set.forall_mem_image]
+    exact fun w hw =>
+      ofDeterministic_halted tm₃ (hrun₃ a w (BitString.mem_support_uniformList_iff.mp hw)).1
   let P := M₃.comp P₁₂ false
   let total (a : α) : ℕ := t₁₂ a + (t₁₂ a + 4 + t₃ a)
   have hhalt (a : α) := MultiTapePTM.comp_halted P₁₂ M₃ false (enc a) (t₁₂ a) (t₃ a) (hhalt₁₂ a)

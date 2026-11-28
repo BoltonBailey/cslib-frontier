@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Basic
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Foundations.Control.Monad.IsMonadHom.StateT
 
 /-!
@@ -100,16 +101,18 @@ theorem run_interpret_invariant
     (program : OracleComp spec α) (s : State) (hs : invariant s)
     (result : α) (s' : State)
     (h : (result, s') ∈ ((interpret oracle program).run s).support) : invariant s' := by
+  suffices hsupp : ∀ outcome ∈ ((interpret oracle program).run s).support,
+      invariant outcome.2 from hsupp (result, s') h
+  clear h
   induction program using OracleComp.induction generalizing s with
   | pure a =>
-    simp only [interpret_pure, StateT.run_pure, Probability.PMF.monad_pure_eq_pure,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-    rwa [h.2]
+    rw [interpret_pure, StateT.run_pure, Probability.PMF.monad_pure_eq_pure,
+      PMF.support_pure, Set.forall_mem_singleton]
+    exact hs
   | query_bind q cont ih =>
     simp only [PFunctor.FreeM.bind_eq_bind, interpret_bind, interpret_query, StateT.run_bind,
-      Probability.PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff] at h
-    obtain ⟨⟨a, next⟩, ha, h⟩ := h
-    exact ih a next (step q s hs a next ha) h
+      Probability.PMF.monad_bind_eq_bind, Probability.PMF.forall_mem_support_bind]
+    exact fun x hx => ih x.1 x.2 (step q s hs x.1 x.2 hx)
 
 /-- A probabilistic change of private state that commutes with calls on invariant states
 commutes with an entire adaptive computation. Only supported transitions must preserve the

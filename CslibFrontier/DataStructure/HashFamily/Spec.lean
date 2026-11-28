@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.Uniform
 
 /-!
@@ -284,23 +285,24 @@ theorem transcriptMatches_of_mem_support_evalOpsFromSeed {Seed : Type u} {U m : 
     intro out hout
     exact (PMF.mem_support_pure_iff _ _).mp hout ▸ rfl
   | cons o rest ih =>
-    intro out hout
     cases o with
     | eval u =>
-      obtain ⟨tailOut, htail, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hout
+      rw [evalOpsFromSeed, PMF.support_map, Set.forall_mem_image]
+      intro tailOut htail
       exact (transcriptMatches_cons (.eval u) (eval θ u) rest tailOut).mpr (ih θ tailOut htail)
     | resample =>
-      obtain ⟨θ', _, hout'⟩ := (PMF.mem_support_bind_iff _ _ _).mp hout
-      obtain ⟨tailOut, htail, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hout'
+      rw [evalOpsFromSeed, Cslib.Probability.PMF.forall_mem_support_bind]
+      intro θ' _
+      rw [PMF.support_map, Set.forall_mem_image]
+      intro tailOut htail
       exact (transcriptMatches_cons .resample PUnit.unit rest tailOut).mpr (ih θ' tailOut htail)
 
 /-- Every transcript in the support of `evalOps` matches `ops`. -/
 theorem transcriptMatches_of_mem_support_evalOps {Seed : Type u} {U m : ℕ}
     (seedLaw : PMF Seed) (eval : Seed → Fin U → Fin m) (ops : List (Op U)) :
-    ∀ out ∈ (evalOps seedLaw eval ops).support, TranscriptMatches ops out := by
-  intro out hout
-  obtain ⟨θ₀, _, hout'⟩ := (PMF.mem_support_bind_iff _ _ _).mp hout
-  exact transcriptMatches_of_mem_support_evalOpsFromSeed seedLaw eval θ₀ ops out hout'
+    ∀ out ∈ (evalOps seedLaw eval ops).support, TranscriptMatches ops out :=
+  Cslib.Probability.PMF.forall_mem_support_bind.mpr fun θ₀ _ =>
+    transcriptMatches_of_mem_support_evalOpsFromSeed seedLaw eval θ₀ ops
 
 private theorem restrict_comp_inclusion {U m : ℕ} (f : Fin U → Fin m) (u : Fin U)
     (s : Finset (Fin U)) :

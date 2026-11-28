@@ -182,12 +182,12 @@ theorem identicalUntilBad_zoom {first second : (q : ι) → StateT Part PMF (spe
           let ⟨x, _, hx⟩ := (PMF.mem_support_map_iff ..).mp hmem
           hex ⟨x.2, (Prod.mk.inj hx).2.symm⟩
       rw [hzero, hzero]
-  absorb_first q s hs x hx := by
-    obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hx
-    simpa only [l.get_set] using h.absorb_first q (l.get s) hs y hy
-  absorb_second q s hs x hx := by
-    obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hx
-    simpa only [l.get_set] using h.absorb_second q (l.get s) hs y hy
+  absorb_first q s hs := by
+    simpa only [zoom, PMF.monad_map_eq_map, PMF.support_map, Set.forall_mem_image, l.get_set]
+      using h.absorb_first q (l.get s) hs
+  absorb_second q s hs := by
+    simpa only [zoom, PMF.monad_map_eq_map, PMF.support_map, Set.forall_mem_image, l.get_set]
+      using h.absorb_second q (l.get s) hs
 
 /-- `ProbOracleComp.IdenticalUntilBad` lifts along a lawful `StateLens`. -/
 theorem probIdenticalUntilBad_zoom {first second : (q : Query) → StateT Part PMF (qspec q)}
@@ -276,10 +276,9 @@ indicator `flag.get s'` via `||`. -/
 /-- `flag.Bad` is absorbing for every handler built with `flag.latch`. -/
 theorem absorb_latch (flag : StateLens S Bool) (step : (q : ι) → S → PMF (spec q × S)) :
     ∀ q s, flag.Bad s → ∀ x ∈ (flag.latch step q s).support, flag.Bad x.2 := by
-  intro q s hs x hx
-  simp only [latch, hs, Bool.true_or, PMF.mem_support_map_iff] at hx
-  obtain ⟨_, -, rfl⟩ := hx
-  simp [Bad]
+  intro q s hs
+  rw [latch, PMF.support_map, Set.forall_mem_image]
+  simp [Bad, hs]
 
 /-- Two `flag.latch` handlers satisfy `OracleComp.IdenticalUntilBad` whenever their underlying
 step kernels assign equal mass to unflagged transitions from unflagged states. -/

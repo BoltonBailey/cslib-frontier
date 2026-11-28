@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Privacy Notions and Information-Theoretic Characterizations for Access Structures
@@ -327,23 +328,9 @@ theorem AccessScheme.conditionalEntropy_secret_given_view_eq_zero
     conditionalEntropy ((jointSecretView P scheme.share s secretDist).map Prod.swap) = 0 := by
   let ν := (jointSecretView P scheme.share s secretDist).map Prod.swap
   have hsupp : ∀ p ∈ ν.support, id p = (p.1, scheme.reconstruct s p.1) := by
-    intro p hp
-    rcases p with ⟨v, m⟩
-    rw [PMF.mem_support_map_iff] at hp
-    obtain ⟨⟨m', v'⟩, hmv', hswap⟩ := hp
-    simp only [Prod.swap_prod_mk, Prod.mk.injEq] at hswap
-    obtain ⟨rfl, rfl⟩ := hswap
-    rw [jointSecretView, PMF.mem_support_bind_iff] at hmv'
-    obtain ⟨m'', _, hm''⟩ := hmv'
-    rw [PMF.mem_support_map_iff] at hm''
-    obtain ⟨v'', hv'', hpair⟩ := hm''
-    simp only [Prod.mk.injEq] at hpair
-    obtain ⟨rfl, rfl⟩ := hpair
-    rw [AccessStructure.viewDistOf, PMF.mem_support_map_iff] at hv''
-    obtain ⟨k, _, hk⟩ := hv''
-    simp only [id_eq, Prod.mk.injEq, true_and]
-    rw [← hk]
-    exact (scheme.correct k m'' s hs).symm
+    simp only [ν, jointSecretView, AccessStructure.viewDistOf, PMF.forall_mem_support_bind,
+      PMF.support_map, Set.forall_mem_image, Prod.swap_prod_mk, id_eq, Prod.mk.injEq, true_and]
+    exact fun m _ k _ => (scheme.correct k m s hs).symm
   have hent := entropy_map_eq_of_comp ν (F := Prod.fst) (G := id)
     (e := fun v => (v, scheme.reconstruct s v))
     (fun _ _ h => congrArg Prod.fst h) hsupp

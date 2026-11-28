@@ -138,9 +138,9 @@ theorem matrix_fiber_correlation_le {n count initial rest : ℕ} {Image : Type*}
   let append := Fin.appendEquiv (α := Bool) initial rest
   let hash (rows : Fin count → BitString n) x :=
     append.symm (LinearHash.hash (rows ∘ Fin.castLE hlen) x)
-  have hsource : ∀ x ∈ source.support, f x = image := fun _ hx => by
-    obtain ⟨preimage, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-    exact preimage.property
+  have hsource : ∀ x ∈ source.support, f x = image := by
+    simp only [source, PMF.support_map, Set.forall_mem_image]
+    exact fun ⦃preimage⦄ _ => preimage.property
   have h := correlation_le_guessInverter f image source hsource
     (fun rows digest => predictor rows (append digest)) seed hash precision hp
   have hprefix : 4 * dist (seededHash seed source (fun rows x => (hash rows x).1))

@@ -381,9 +381,8 @@ probability one, for every sampler. -/
 theorem estimate_eq_zero (S : α → ℕ → ProbComp (Option (List Bool))) {x : α}
     (hx : (W x).card = 0) (p t : ℕ) :
     ∀ out ∈ (ProbComp.eval (R.estimate S x p t)).support, out.1 = 0 ∧ 0 < out.2 := by
-  intro out hout
-  obtain ⟨s, hs, rfl⟩ := by
-    simpa only [estimate, ProbComp.eval_map, PMF.mem_support_map_iff] using hout
+  rw [estimate, ProbComp.eval_map, PMF.support_map, Set.forall_mem_image]
+  intro s hs
   obtain ⟨-, hW, hden⟩ := ProbComp.iterate_invariant (R.len x) (R.step S (R.len x) p t) (x, 1, 1)
     (fun i s => R.len s.1 + i = R.len x ∧ (W s.1).card = 0 ∧ 0 < s.2.2)
     ⟨rfl, hx, Nat.one_pos⟩ (fun i hi s ⟨hl, hW, hden⟩ s' hs' => by

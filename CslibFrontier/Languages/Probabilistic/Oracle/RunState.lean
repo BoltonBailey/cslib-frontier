@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Running an oracle program against a stateful or logging oracle
@@ -142,9 +143,7 @@ theorem measure_runState_le {cost : Query → ℕ} {A : ProbOracleComp spec α} 
   cases q with
   | inl k =>
     change (a, t') ∈ (StateT.lift (ProbComp.unifOracle k) t).support at ht
-    simp only [StateT.lift, Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at ht
-    obtain ⟨_, _, -, rfl⟩ := ht
+    rw [show t' = t from Probability.PMF.snd_eq_of_mem_support_lift ht]
     simp
   | inr q => exact hstep q t (a, t') ht
 

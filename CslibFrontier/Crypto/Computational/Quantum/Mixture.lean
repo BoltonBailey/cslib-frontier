@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Quantum
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -48,8 +49,7 @@ theorem supportsLengthAt_bind_iff {ι : Type*} (μ : ℕ → PMF ι)
     (X : ι → ℕ → PMF (List Bool)) (L : ℕ → ℕ) (n : ℕ) :
     SupportsLengthAt (fun n => (μ n).bind (fun i => X i n)) L n ↔
       ∀ i ∈ (μ n).support, SupportsLengthAt (X i) L n := by
-  simp only [SupportsLengthAt, PMF.mem_support_bind_iff, forall_exists_index, and_imp]
-  exact ⟨fun h i hi x hx => h x i hi hx, fun h x i hi hx => h i hi x hx⟩
+  simp only [SupportsLengthAt, PMF.forall_mem_support_bind]
 
 /-- Mixing ensembles with a common length cap preserves that cap. -/
 theorem SupportsLength.bind {ι : Type*} {X : ι → ℕ → PMF (List Bool)} {L : ℕ → ℕ}

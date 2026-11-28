@@ -167,9 +167,8 @@ theorem _root_.Cslib.Probability.IsTwoUniversal.fiber_correlation_le_guessInvert
           (fun x => f x == image)) true).toReal := by
   let source := (PMF.uniformOfFintype {x // f x = image}).map Subtype.val
   have hsource : ∀ x ∈ source.support, f x = image := by
-    intro x hx
-    obtain ⟨preimage, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-    exact preimage.property
+    simp only [source, PMF.support_map, Set.forall_mem_image]
+    exact fun ⦃preimage⦄ _ => preimage.property
   have h := IsTwoUniversal.correlation_le_guessInverter
     f image source hsource predictor hhash precision hp
   simpa only [source, sum_map_mul,

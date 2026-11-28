@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Basic
 public import CslibFrontier.Probability.IID
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.Uniform.Translate
 
 /-!
@@ -129,10 +130,10 @@ theorem andProof_transcript (x : X₀ × X₁) (y : Y₀ × Y₁) (c : C) :
 /-- Completeness of the AND construction. -/
 theorem andProof_complete (h₀ : P₀.Complete R₀) (h₁ : P₁.Complete R₁) :
     (P₀.andProof P₁).Complete fun x y => R₀ x.1 y.1 ∧ R₁ x.2 y.2 := by
-  rintro x y ⟨hx₀, hx₁⟩ c tz htz
+  rintro x y ⟨hx₀, hx₁⟩ c
   simp only [andProof_transcript, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htz
-  obtain ⟨a, ha, b, hb, rfl⟩ := htz
+    Probability.PMF.forall_mem_support_bind, PMF.support_pure, Set.forall_mem_singleton]
+  intro a ha b hb
   exact andProof_accepts_iff.mpr ⟨h₀ _ _ hx₀ c a ha, h₁ _ _ hx₁ c b hb⟩
 
 /-- Structural special soundness of the AND construction. Polynomial-time extraction is
@@ -154,10 +155,10 @@ theorem andProof_specialHVZK {simulate₀ : Y₀ → C → PMF (T₀ × Z₀)}
     (h₁ : P₁.SpecialHVZK R₁ simulate₁) :
     (P₀.andProof P₁).SpecialHVZK (fun x y => R₀ x.1 y.1 ∧ R₁ x.2 y.2)
       (andSimulate simulate₀ simulate₁) where
-  accepts y c tz htz := by
+  accepts y c := by
     simp only [andSimulate, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htz
-    obtain ⟨a, ha, b, hb, rfl⟩ := htz
+      Probability.PMF.forall_mem_support_bind, PMF.support_pure, Set.forall_mem_singleton]
+    intro a ha b hb
     exact andProof_accepts_iff.mpr ⟨h₀.accepts _ _ a ha, h₁.accepts _ _ b hb⟩
   transcript_eq x y hxy c := by
     rw [andProof_transcript, andSimulate, h₀.transcript_eq _ _ hxy.1,
@@ -271,15 +272,15 @@ theorem orProofWith_complete (h₀ : P₀.Complete R₀) (h₁ : P₁.Complete R
     (hs₀ : ∀ y₀ c₀ tz, tz ∈ (simulate₀ y₀ c₀).support → P₀.Accepts y₀ tz.1 c₀ tz.2)
     (hs₁ : ∀ y₁ c₁ tz, tz ∈ (simulate₁ y₁ c₁).support → P₁.Accepts y₁ tz.1 c₁ tz.2) :
     (orProofWith sampleChallenge P₀ P₁ simulate₀ simulate₁).Complete (orRelation R₀ R₁) := by
-  rintro (x | x) y hxy c tz htz
+  rintro (x | x) y hxy c
   · simp only [orProofWith_transcript_inl, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htz
-    obtain ⟨c₁, -, b, hb, a, ha, rfl⟩ := htz
+      Probability.PMF.forall_mem_support_bind, PMF.support_pure, Set.forall_mem_singleton]
+    intro c₁ _ b hb a ha
     refine orProofWith_accepts_iff.mpr ⟨h₀ x y.1 hxy (c - c₁) a ha, ?_⟩
     simpa only [sub_sub_cancel] using hs₁ y.2 c₁ b hb
   · simp only [orProofWith_transcript_inr, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htz
-    obtain ⟨c₀, -, a, ha, b, hb, rfl⟩ := htz
+      Probability.PMF.forall_mem_support_bind, PMF.support_pure, Set.forall_mem_singleton]
+    intro c₀ _ a ha b hb
     exact orProofWith_accepts_iff.mpr ⟨hs₀ y.1 c₀ a ha, h₁ x y.2 hxy (c - c₀) b hb⟩
 
 /-- Completeness of the OR construction, using that both `SpecialHVZK` simulators output accepting
@@ -314,10 +315,10 @@ theorem orProof_specialHVZK [Fintype C] (hs₀ : P₀.SpecialHVZK R₀ simulate�
     (hs₁ : P₁.SpecialHVZK R₁ simulate₁) :
     (orProof P₀ P₁ simulate₀ simulate₁).SpecialHVZK (orRelation R₀ R₁)
       (orSimulate simulate₀ simulate₁) where
-  accepts y c tz htz := by
+  accepts y c := by
     simp only [orSimulate, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htz
-    obtain ⟨c₀, -, a, ha, b, hb, rfl⟩ := htz
+      Probability.PMF.forall_mem_support_bind, PMF.support_pure, Set.forall_mem_singleton]
+    intro c₀ _ a ha b hb
     exact orProofWith_accepts_iff.mpr ⟨hs₀.accepts _ _ a ha, hs₁.accepts _ _ b hb⟩
   transcript_eq
     | .inl x, y, hxy, c => by
@@ -388,9 +389,9 @@ theorem parallelRepetition_transcript (k : ℕ) (x : X) (y : Y) (c : Fin k → C
 /-- Completeness is preserved under `k`-fold parallel repetition. -/
 theorem parallelRepetition_complete {k : ℕ} (h : P.Complete R) :
     (P.parallelRepetition k).Complete R := by
-  intro x y hxy c tz htz
-  obtain ⟨v, hv, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp
-    (parallelRepetition_transcript k x y c ▸ htz)
+  intro x y hxy c
+  rw [parallelRepetition_transcript, PMF.support_map, Set.forall_mem_image]
+  intro v hv
   exact parallelRepetition_accepts_iff.mpr fun j =>
     h x y hxy (c j) (v j) ((PMF.mem_support_piFin_iff _ _).mp hv j)
 
@@ -414,8 +415,9 @@ theorem parallelRepetition_specialSoundness [DecidableEq C] {W : Type u} [Inhabi
 theorem parallelRepetition_specialHVZK {k : ℕ} {simulate : Y → C → PMF (T × Z)}
     (h : P.SpecialHVZK R simulate) :
     (P.parallelRepetition k).SpecialHVZK R (parallelSimulate simulate k) where
-  accepts y c tz htz := by
-    obtain ⟨v, hv, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp htz
+  accepts y c := by
+    rw [parallelSimulate, PMF.support_map, Set.forall_mem_image]
+    intro v hv
     exact parallelRepetition_accepts_iff.mpr fun j =>
       h.accepts y (c j) (v j) ((PMF.mem_support_piFin_iff _ _).mp hv j)
   transcript_eq x y hxy c := by

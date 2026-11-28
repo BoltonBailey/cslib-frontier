@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import Mathlib.Probability.ProbabilityMassFunction.Monad
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF
@@ -80,19 +81,9 @@ structure IdenticalUntilBad (first second : (q : ι) → StateT σ PMF (spec q))
 theorem bad_of_mem_support_run {handler : (q : ι) → StateT σ PMF (spec q)} {bad : σ → Prop}
     (habsorb : ∀ q s, bad s → ∀ x ∈ (handler q s).support, bad x.2)
     (program : OracleComp spec α) {s : σ} (hs : bad s) :
-    ∀ x ∈ ((interpret handler program).run s).support, bad x.2 := by
-  induction program using OracleComp.induction generalizing s with
-  | pure a =>
-    intro x hx
-    simp only [run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
-      PMF.mem_support_pure_iff] at hx
-    exact hx ▸ hs
-  | query_bind q cont ih =>
-    intro x hx
-    simp only [PFunctor.FreeM.bind_eq_bind, interp_norm, Probability.PMF.monad_bind_eq_bind,
-      PMF.mem_support_bind_iff] at hx
-    obtain ⟨y, hy, hxy⟩ := hx
-    exact ih y.1 (habsorb q s hs y hy) x hxy
+    ∀ x ∈ ((interpret handler program).run s).support, bad x.2 :=
+  fun x hx => run_interpret_invariant handler bad
+    (fun q t ht a t' h => habsorb q t ht (a, t') h) program s hs x.1 x.2 hx
 
 namespace IdenticalUntilBad
 

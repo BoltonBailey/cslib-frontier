@@ -328,8 +328,9 @@ theorem maxCost_amplify_le
       (∀ i, C.cost (ms i) ≤ d) → C.cost (runAll ms g) ≤ k * d)
     {c : ℕ} (hμ : PMF.maxCost C.cost μ ≤ c) (r : ℕ) :
     PMF.maxCost C.cost (C.amplify runAll μ r) ≤ 2 * r * c := by
-  refine PMF.maxCost_le_iff.mpr fun m hm => ?_
-  obtain ⟨ms, hms, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
+  refine PMF.maxCost_le_iff.mpr ?_
+  rw [amplify, PMF.support_map, Set.forall_mem_image]
+  intro ms hms
   exact_mod_cast hcost fun i => by
     exact_mod_cast (PMF.le_maxCost ((PMF.mem_support_iid_iff _ _).mp hms i)).trans hμ
 

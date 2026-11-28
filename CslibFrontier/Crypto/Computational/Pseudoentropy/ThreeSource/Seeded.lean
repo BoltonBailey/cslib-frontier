@@ -240,11 +240,10 @@ theorem length_generate (count seedBits bound observationBits labelBits remainin
     (do
       let seed ← BitString.sampleList seedBits
       return (evaluate seed, seed))
-    (fun _ hsample => ?_) ?_
+    ?_ ?_
   · simp only [bind_pure_comp, ProbComp.eval_map, BitString.eval_sampleList,
-      PMF.mem_support_map_iff] at hsample
-    obtain ⟨seed, hseed, rfl⟩ := hsample
-    exact hbound seed (mem_support_uniformList_iff.mp hseed)
+      PMF.support_map, Set.forall_mem_image, mem_support_uniformList_iff]
+    exact hbound
   · rw [← eval_generate count seedBits bound observationBits labelBits remainingBits
       evaluate hbound]
     exact (PMF.mem_support_map_iff _ _ _).mpr

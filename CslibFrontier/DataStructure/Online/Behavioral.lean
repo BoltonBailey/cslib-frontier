@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Online.Basic
 public import Mathlib.Probability.ProbabilityMassFunction.Monad
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Behavioural randomized online strategies against an oblivious adversary
@@ -218,9 +219,8 @@ theorem validMem_runMemDist {μ : PMF B.Mem} (hμ : ∀ m ∈ μ.support, B.Vali
   induction reqs generalizing μ with
   | nil => exact hμ
   | cons r rs ih =>
-    exact ih fun m' hm' =>
-      let ⟨m, hm, hm'⟩ := (PMF.mem_support_bind_iff _ _ _).mp hm'
-      (B.valid_step r (hμ m hm) m' hm').1
+    exact ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun m hm m' hm' =>
+      (B.valid_step r (hμ m hm) m' hm').1)
 
 @[simp]
 theorem expectedCostDist_nil (μ : PMF B.Mem) : B.expectedCostDist μ [] = 0 := by

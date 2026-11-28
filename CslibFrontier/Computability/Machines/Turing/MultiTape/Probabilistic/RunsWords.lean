@@ -530,9 +530,8 @@ theorem of_nil_output (h : machine.RunsWords x ws₀ [] time program ws₁ emit)
         Config.prependOutput]
     rw [hmap, hlaw, PMF.map_comp]
     congr 1
-  · intro final hfinal op
-    obtain ⟨⟨final₀, s'⟩, hfinal₀, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal
-    exact hclean (final₀, s') hfinal₀ op
+  · rw [PMF.support_map, Set.forall_mem_image]
+    exact hclean
 
 /-- If `machine`'s first step from `wordsCfg x (some machine.initial) ws₀ out₀` is a deterministic
 no-op transition into `f tm.initial`, and `machine` thereafter simulates `tm` via `f`, then any
@@ -604,9 +603,8 @@ theorem of_first_step_mapState {S : Type} {tm : MultiTapePTM k Bool S Operation}
         Config.mapState]
     rw [hmap, hlaw, PMF.map_comp]
     congr 1
-  · intro final hfinal op
-    obtain ⟨⟨final₀, s'⟩, hfinal₀, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal
-    exact hclean (final₀, s') hfinal₀ op
+  · rw [PMF.support_map, Set.forall_mem_image]
+    exact hclean
 
 end RunsWords
 

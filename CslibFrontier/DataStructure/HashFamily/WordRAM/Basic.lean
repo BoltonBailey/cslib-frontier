@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.Fits
 
 /-!
@@ -708,9 +709,9 @@ private theorem steps_subroutineCode
         μ_step t = Classical.choose (H.step_subroutineCode o t (hsupp t ht)) := by
       simp [μ_step, hsupp t ht]
     have hsupp₁ : ∀ q_seq ∈ ν₁.support, H.stateInv q_seq.latent q_seq.data := by
-      intro q_seq hq_seq
-      obtain ⟨t, ht, q, hq, rfl⟩ := by
-        simpa only [ν₁, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] using hq_seq
+      simp only [ν₁, Cslib.Probability.PMF.forall_mem_support_bind, PMF.support_map,
+        Set.forall_mem_image]
+      intro t ht q hq
       rw [hμ_eq ht] at hq
       exact ((Classical.choose_spec (H.step_subroutineCode o t (hsupp t ht))).2.2 q hq).1
     obtain ⟨ν_final, T_rest, hex_rest, htr_rest, hcost_rest⟩ := ih ν₁ hsupp₁
