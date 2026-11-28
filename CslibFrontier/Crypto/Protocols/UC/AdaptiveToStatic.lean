@@ -12,15 +12,22 @@ public import CslibFrontier.Crypto.Protocols.UC.Adaptive
 /-!
 # Static emulation from adaptive emulation (`AdaptiveToStatic`)
 
-Derives static UC emulation from adaptive UC emulation by clamping adversaries
+Derives `.static`-mode emulation inside the snapshot router (`AdaptiveEmulatesWithin .static`,
+`AdaptiveEmulates .static`) from `.adaptive`-mode emulation by clamping adversaries
 (`AdaptiveAdversary.clampStatic`) and inspecting post-execution corruption sets via `.status`
 (`AdaptiveEmulatesWithin.static_of_adaptive`, `AdaptiveEmulates.static_of_adaptive`).
 
 These reductions are a sanity bridge checking consistency between the `.adaptive` and `.static`
-modes in the snapshot corruption model (`UC.Adaptive`), rather than a theorem stated in
+modes inside the snapshot corruption router (`UC.Adaptive`), rather than a theorem stated in
 [Canetti2020]: checking whether the simulator corrupted any party outside `A.initial κ` costs one
 environment query, shifting the environment-budget argument in `AdaptiveEmulatesWithin` from `pZ`
-to `pZ + 1`.
+to `pZ + 1`. Note that `.static` inside the snapshot router is distinct from ordinary static UC
+execution (`UC.Emulates` / `UC.exec`): in snapshot `.static` mode, queries `.corrupt i` for
+already-corrupted parties `i ∈ A.initial κ` still return corruption reports (and environments may
+query `.status`), whereas `Adaptive.lean`'s static specialization (`adaptiveExec_static_ofStatic`)
+relates only an explicitly lifted, report-free static adversary (`AdaptiveAdversary.ofStatic`) and
+a status-free static environment (`Environment.toAdaptive`) and does not translate an arbitrary
+snapshot simulator into an ordinary static one.
 -/
 
 public section
@@ -629,9 +636,12 @@ private theorem static_advantage_le_of_adaptive_clampStatic
     exact (Game.advantage_le_one _ _).trans
       (by simpa [AdaptiveAdversary.clampStatic, hinit, Game.succProbability] using hadv_st)
 
-/-- Adaptive emulation implies static emulation (sanity bridge, not a theorem of `[Canetti2020]`).
-Checking whether the simulator corrupted any party outside `A.initial κ` via `.status` costs one
-environment query, shifting the error's environment-budget argument from `pZ` to `pZ + 1`. -/
+/-- Adaptive emulation implies `.static`-mode emulation inside the snapshot router (sanity bridge,
+not a theorem of `[Canetti2020]`; distinct from ordinary static `UC.Emulates`, since snapshot
+`.static` mode still answers `.corrupt i` for already-corrupted `i ∈ A.initial κ` with corruption
+reports). Checking whether the simulator corrupted any party outside `A.initial κ` via `.status`
+costs one environment query, shifting the error's environment-budget argument from `pZ` to
+`pZ + 1`. -/
 theorem AdaptiveEmulatesWithin.static_of_adaptive
     {P : AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁}
     {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂}
@@ -643,8 +653,10 @@ theorem AdaptiveEmulatesWithin.static_of_adaptive
   refine ⟨S.clampStatic, pS, hS.clampStatic, hpS, fun Z pZ hZ κ z =>
     static_advantage_le_of_adaptive_clampStatic P Q A S (hadv · (pZ + 1) ·) Z hZ κ z⟩
 
-/-- Asymptotic adaptive emulation implies asymptotic static emulation (sanity bridge, not a theorem
-of `[Canetti2020]`). -/
+/-- Asymptotic adaptive emulation implies asymptotic `.static`-mode emulation inside the snapshot
+router (sanity bridge, not a theorem of `[Canetti2020]`; distinct from ordinary static
+`UC.Emulates`, since snapshot `.static` mode still returns corruption reports for already-corrupted
+parties and does not translate arbitrary snapshot simulators to ordinary static ones). -/
 theorem AdaptiveEmulates.static_of_adaptive
     {P : AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁}
     {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂}

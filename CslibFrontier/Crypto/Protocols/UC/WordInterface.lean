@@ -58,9 +58,11 @@ oracle, canonical-request normalizer, and strict oracle PPT preservation certifi
   Total request/reply decoders and the finite `Channel` normalization certificates
   (`replyNormalize`, `requestNormalize`) are needed so a word machine can normalize arbitrary
   incoming or outgoing words in polynomial time.
-* **Unary `Fin n` party rank (`[NeZero n]`).** `WordPort.party` encodes party indices in unary
-  and decodes arbitrary words modulo `n`. Because a total decoder requires a nonempty target type,
-  `n ≥ 1` (`[NeZero n]`) is required on `WordPort.party`.
+* **Nonempty party rank (`n ≥ 1`, `[NeZero n]`).** `n ≥ 1` is intrinsic to any total party
+  `WordPort (Fin n × In) (Option Out)`, not merely the standard constructor `WordPort.party`,
+  since `party.queryDecoder.decode []` must inhabit `Fin n × In`. (`WordPort.party` encodes party
+  indices in unary and decodes arbitrary words modulo `n` under `[NeZero n]`.) An empty corruption
+  set `C = ∅` at positive `n` is distinct and covered.
 * **Interface coverage.** The constructors `WordInterface.empty`, `WordInterface.net`, and
   `WordInterface.sum` cover `OracleSpec.empty`, `netSpec`, and `⊕ₒ`, which suffices for
   `Execution`, `Composition`, and `DummyAdversary`. Dependent-reply interfaces such as
@@ -123,7 +125,10 @@ open Turing.MultiTapeTM
 open Cslib.Probability
 
 /-- Library construction (no cited definition): a binary presentation of one typed port
-`netSpec Q R` packaging total decoders for its queries and replies. -/
+`netSpec Q R` packaging total decoders for its queries and replies. Because `queryDecoder.decode []`
+must inhabit `Q`, any total party port `WordPort (Fin n × In) (Option Out)` intrinsically requires
+`n ≥ 1` (not merely the `WordPort.party` constructor), whereas an empty corruption set `C = ∅` at
+positive `n` is distinct and covered. -/
 structure WordPort (Q R : Type) : Type where
   /-- Injection from typed queries to bit words. -/
   query : Q ↪ List Bool

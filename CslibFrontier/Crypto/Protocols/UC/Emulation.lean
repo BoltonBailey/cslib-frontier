@@ -196,8 +196,8 @@ or from Definition 9 is established here.
 It follows from `EmulatesWithin` with negligible errors (`EmulatesWithin.emulates`). It is
 plausible as a statistical, call-bounded notion of emulation: it is reflexive and transitive
 (`Emulates.refl`, `Emulates.trans`) and closed under composition (`Emulates.compose`), and by
-`not_realizes_fcom` no plain one-message commitment scheme with nontrivial completeness realizes
-`fcom` under it. -/
+`not_realizes_fcom` no plain one-message commitment scheme with polynomial-call-bounded
+verification and nontrivial completeness realizes `fcom` under it. -/
 @[expose] def Emulates (π : Protocol n In Out NetQ₁ NetR₁) (φ : Protocol n In Out NetQ₂ NetR₂) :
     Prop :=
   ∀ (AdvQ AdvR : Type) (A : ExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR)

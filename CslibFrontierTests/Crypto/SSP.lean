@@ -17,7 +17,9 @@ reaches the session `j` and again sees `b` (`eval_run_askSession`), so the hybri
 whose sum is at least `1`. With a global package, two forwarding sessions `Machine.id` reach the
 global package `bitPkg true`, while two sessions of `falsePkg` answer `false` without consulting
 it; the global hybrid bound `advantage_globalWorld_le_sum` then splits the advantage `1` of
-`askGlobal` into single-session advantages in the presence of the global package.
+`askGlobal` into single-session advantages in the presence of the global package. A mutable global
+counter `counterPkg` further verifies that session `0`, session `1`, and direct global queries
+share a single state (`advantage_askSharedCounter`).
 -/
 
 namespace CslibFrontierTests.Crypto.SSP
@@ -119,10 +121,75 @@ theorem advantage_askGlobal :
   simp [Game.succProbability, PMF.pure_apply]
 
 /-- The global hybrid bound splits the advantage `1` of `askGlobal` between the single-session
-distinguishers of its two hops, each of which also queries the global package directly. -/
+distinguishers of its two hops, to each of which the global package port is available (exercised
+directly below by `askSharedCounter`). -/
 example : (1 : ℝ≥0) ≤ ∑ j : Fin 2, advantage
     (globalDistinguisher (fun _ => Machine.id bitSpec) (fun _ => falsePkg) askGlobal j)
     (eucWorld (Machine.id bitSpec) (bitPkg true)) (eucWorld falsePkg (bitPkg true)) :=
   advantage_askGlobal.symm.trans_le (advantage_globalWorld_le_sum _ _ _ _)
+
+/-! ### Shared mutable global state across direct and multi-session queries -/
+
+/-- Oracle interface for a mutable counter returning its pre-increment value. -/
+abbrev counterSpec : Unit → Type := fun _ => ℕ
+
+/-- Global mutable counter starting at `0`: each query returns the current count and increments
+it by `1`. -/
+def counterPkg : Machine OracleSpec.empty counterSpec where
+  State := ℕ
+  init := pure 0
+  handle _ s := pure (s, s + 1)
+
+/-- Session package that ignores the global counter and always returns `0`. -/
+def zeroCounterPkg : Machine counterSpec counterSpec where
+  State := Unit
+  init := pure ()
+  handle _ := pure 0
+
+/-- Distinguisher querying session `0`, session `1`, and the global counter directly in sequence,
+checking that all three observe the single shared counter incrementing `0, 1, 2`. -/
+def askSharedCounter : ProbOracleComp (sessionSpec 2 counterSpec ⊕ₒ counterSpec) Bool := do
+  let c₀ ← ProbOracleComp.query
+    (spec := sessionSpec 2 counterSpec ⊕ₒ counterSpec) (Sum.inl (0, ()))
+  let c₁ ← ProbOracleComp.query
+    (spec := sessionSpec 2 counterSpec ⊕ₒ counterSpec) (Sum.inl (1, ()))
+  let c₂ ← ProbOracleComp.query
+    (spec := sessionSpec 2 counterSpec ⊕ₒ counterSpec) (Sum.inr ())
+  pure (decide (c₀ = 0 ∧ c₁ = 1 ∧ c₂ = 2))
+
+/-- Forwarding sessions and direct queries share one mutable `counterPkg`, observing `0, 1, 2`. -/
+theorem eval_run_askSharedCounter_id :
+    ((globalWorld (fun _ : Fin 2 => Machine.id counterSpec) counterPkg).run askSharedCounter).eval =
+      PMF.pure true := by
+  rw [globalWorld, Machine.run_comp]
+  simp [Machine.run, Machine.link, askSharedCounter, par, parFin, Machine.id, counterPkg,
+    StateT.run]
+
+/-- When sessions ignore `counterPkg` (`zeroCounterPkg`), session `1` sees `0 ≠ 1` and the direct
+query sees `0 ≠ 2`, so `askSharedCounter` outputs `false`. -/
+theorem eval_run_askSharedCounter_zero :
+    ((globalWorld (fun _ : Fin 2 => zeroCounterPkg) counterPkg).run askSharedCounter).eval =
+      PMF.pure false := by
+  rw [globalWorld, Machine.run_comp]
+  simp [Machine.run, Machine.link, askSharedCounter, par, parFin, zeroCounterPkg, counterPkg,
+    StateT.run, pmf_map_fun_const, PMF.bind_const]
+
+/-- `askSharedCounter` separates shared-counter forwarding sessions from `zeroCounterPkg` with
+advantage `1`, exercising both sessions and direct global access in one run. -/
+theorem advantage_askSharedCounter :
+    advantage askSharedCounter
+      (globalWorld (fun _ : Fin 2 => Machine.id counterSpec) counterPkg)
+      (globalWorld (fun _ => zeroCounterPkg) counterPkg) = 1 := by
+  rw [advantage, Experiment.advantage, eval_run_askSharedCounter_id,
+    eval_run_askSharedCounter_zero, Game.advantage_pure_false]
+  simp [Game.succProbability, PMF.pure_apply]
+
+/-- The global hybrid bound splits the advantage `1` of `askSharedCounter` across the two
+single-session hops sharing `counterPkg`. -/
+example : (1 : ℝ≥0) ≤ ∑ j : Fin 2, advantage
+    (globalDistinguisher (fun _ => Machine.id counterSpec) (fun _ => zeroCounterPkg)
+      askSharedCounter j)
+    (eucWorld (Machine.id counterSpec) counterPkg) (eucWorld zeroCounterPkg counterPkg) :=
+  advantage_askSharedCounter.symm.trans_le (advantage_globalWorld_le_sum _ _ _ _)
 
 end CslibFrontierTests.Crypto.SSP
