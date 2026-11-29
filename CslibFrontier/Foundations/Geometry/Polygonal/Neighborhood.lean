@@ -12,9 +12,9 @@ public import Mathlib.Analysis.Convex.Segment
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Data.Set.Pairwise.Basic
 public import Mathlib.Topology.MetricSpace.Pseudo.Defs
+import CslibFrontier.Foundations.Topology.ClosedBallSeparation
 import Mathlib.Data.Set.Finite.Lattice
 import Mathlib.Topology.Algebra.Affine
-import Mathlib.Topology.Separation.Hausdorff
 
 /-!
 # A small neighborhood of a finite straight-segment arrangement
@@ -78,38 +78,20 @@ theorem exists_openSegment_crossing_neighborhoods {ι : Type*} [Finite ι] (a b 
       ⟨p.val.1, p.val.2, p.property, hi, hj⟩⟩
   have hfinite : C.Finite := hC ▸ Set.finite_iUnion fun p =>
     (hpair p.val.1 p.val.2 p.property).finite
-  obtain ⟨U, hU, hdisj⟩ := hfinite.t2_separation
-  have hlocal (z : ℂ) (hz : z ∈ C) : ∃ ε > 0,
-      Metric.closedBall z ε ⊆ U z ∧ Disjoint (Metric.closedBall z ε) S ∧
-      ∀ i, z ∉ segment ℝ (a i) (b i) →
-        Disjoint (Metric.closedBall z ε) (segment ℝ (a i) (b i)) := by
-    have : Finite S := hS.to_subtype
-    let A : ι ⊕ S → ℂ := Sum.elim a Subtype.val
-    let B : ι ⊕ S → ℂ := Sum.elim b Subtype.val
-    obtain ⟨η, hη, hseg⟩ := exists_ball_only_incident_segments A B z
-    obtain ⟨δ, hδ, hsub⟩ := Metric.isOpen_iff.mp (hU z).2 z (hU z).1
-    let ε := min η δ / 2
-    have hm : 0 < min η δ := lt_min hη hδ
-    have hsmall : ε < min η δ := half_lt_self hm
-    have hball : Metric.closedBall z ε ⊆ Metric.ball z η :=
-      Metric.closedBall_subset_ball (hsmall.trans_le (min_le_left η δ))
-    refine ⟨ε, half_pos hm,
-      (Metric.closedBall_subset_ball (hsmall.trans_le (min_le_right η δ))).trans hsub,
-      Set.disjoint_left.mpr ?_, ?_⟩
-    · intro w hw hws
-      have hzz : z ∈ segment ℝ w w := hseg (Sum.inr ⟨w, hws⟩) w (hball hw)
-        (left_mem_segment ℝ w w)
-      rw [segment_same, Set.mem_singleton_iff] at hzz
-      exact Set.disjoint_left.mp havoid hz (hzz.symm ▸ hws)
-    · intro i hi
-      exact Set.disjoint_left.mpr fun w hw hs => hi (hseg (Sum.inl i) w (hball hw) hs)
-  choose radius hpos hsub havoidPts havoidSegments using hlocal
-  let ρ (z : ℂ) := if hz : z ∈ C then radius z hz else 1
-  have hρ {z : ℂ} (hz : z ∈ C) : ρ z = radius z hz := dite_eq_left hz
-  refine ⟨hfinite, ρ, fun z hz => (hρ hz).symm ▸ hpos z hz, ?_, ?_⟩
-  · exact hdisj.mono_on (fun {z} hz => (hρ hz).symm ▸ hsub z hz)
-  · intro z hz
-    rw [hρ hz]
-    exact ⟨havoidPts z hz, havoidSegments z hz⟩
+  have : Finite S := hS.to_subtype
+  let A : ι ⊕ S → ℂ := Sum.elim a Subtype.val
+  let B : ι ⊕ S → ℂ := Sum.elim b Subtype.val
+  choose η hη hseg using exists_ball_only_incident_segments A B
+  obtain ⟨ρ, hpos, hdisj, hball⟩ := Metric.exists_pairwiseDisjoint_closedBall
+    hfinite (Set.injOn_id C) (U := fun z => Metric.ball z (η z))
+    (fun z _ => Metric.ball_mem_nhds _ (hη z))
+  refine ⟨hfinite, ρ, hpos, hdisj, fun z hz => ⟨Set.disjoint_left.mpr ?_, ?_⟩⟩
+  · intro w hw hws
+    have hzz : z ∈ segment ℝ w w := hseg z (Sum.inr ⟨w, hws⟩) w (hball z hz hw)
+      (left_mem_segment ℝ w w)
+    rw [segment_same, Set.mem_singleton_iff] at hzz
+    exact Set.disjoint_left.mp havoid hz (hzz.symm ▸ hws)
+  · intro i hi
+    exact Set.disjoint_left.mpr fun w hw hs => hi (hseg z (Sum.inl i) w (hball z hz hw) hs)
 
 end Cslib.Polygonal

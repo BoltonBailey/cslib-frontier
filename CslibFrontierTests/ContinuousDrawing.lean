@@ -70,6 +70,32 @@ private theorem drawing_embedding : drawing.IsEmbedding where
       norm_num at hre
       linarith [ha.1, ha.2, hb.1, hb.2]
 
+-- Adjacent edges take different time windows and every disk avoids its prescribed point.
+example :
+    let e : Fin twoEdges.edges.length := ⟨0, by decide⟩
+    let f : Fin twoEdges.edges.length := ⟨1, by decide⟩
+    ∃ cuts : drawing.DiskCuts,
+      cuts.start e < 1 / 8 ∧ 1 - 1 / 8 < cuts.finish e ∧
+      cuts.start f < 1 / 12 ∧ 1 - 1 / 12 < cuts.finish f ∧
+      ∀ v ∈ twoEdges.vertices, drawing.vertex v + Complex.I ∉
+        Metric.closedBall (drawing.vertex v) (cuts.radius v) := by
+  let window (e : Fin twoEdges.edges.length) : ℝ := if e.val = 0 then 1 / 8 else 1 / 12
+  let obstacle (v : ℕ) : Set ℂ := {drawing.vertex v + Complex.I}
+  have hw (e : Fin twoEdges.edges.length) : window e ∈ Ioc 0 (1 / 3) := by
+    unfold window
+    split <;> norm_num
+  have hne (v : ℕ) : drawing.vertex v ∉ obstacle v := by
+    intro hm
+    have he := mem_singleton_iff.mp hm
+    exact Complex.I_ne_zero (add_left_cancel (he.symm.trans (add_zero _).symm))
+  have hdecl : ∀ v ∈ twoEdges.incidenceVertices, v ∈ twoEdges.vertices := by decide
+  obtain ⟨cuts, htime, hclear⟩ := drawing_embedding.exists_diskCuts_within hdecl
+    window hw obstacle (fun _ => isClosed_singleton) (fun v _ => hne v)
+  have h₀ := htime ⟨0, by decide⟩
+  have h₁ := htime ⟨1, by decide⟩
+  exact ⟨cuts, h₀.1, h₀.2, h₁.1, h₁.2,
+    fun v hv hm => Set.disjoint_left.mp (hclear v hv) hm (mem_singleton _)⟩
+
 -- The adjacent edges keep distinct contacts at their shared vertex and miss the isolated disk.
 example :
     let e : Fin twoEdges.edges.length := ⟨0, by decide⟩
