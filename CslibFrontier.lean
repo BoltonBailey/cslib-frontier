@@ -1822,6 +1822,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Synthesis
 public import CslibFrontier.Crypto.Protocols.UOV.VinegarRetry
 public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Subdrawing
+public import CslibFrontier.Algorithms.Lean.MaxFlow.SeparableHistogramTransport
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered.Reduction
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionHierarchy
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Common

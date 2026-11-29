@@ -453,7 +453,9 @@ section PotentialSufficiency
 
 variable {V : Type*} {W : Type*} [Fintype V] {M : CostNetwork V W}
 
-private theorem sum_balance_smul_potential [AddCommGroup W] (f : M.Flow) (π : V → W) :
+/-- Flow conservation identity against vertex potentials:
+`∑ u, ∑ v, f u v • (π u - π v) = ∑ u, M.balance u • π u`. -/
+theorem sum_balance_smul_potential [AddCommGroup W] (f : M.Flow) (π : V → W) :
     (∑ u : V, ∑ v : V, f u v • (π u - π v)) = ∑ u : V, M.balance u • π u := by
   simp only [← natCast_zsmul, smul_sub, Finset.sum_sub_distrib]
   rw [Finset.sum_comm (f := fun u v => (f u v : ℤ) • π v), ← Finset.sum_sub_distrib]
