@@ -41,5 +41,5 @@ register_result "korten-range-avoidance-tfsigma2p" where
     declared input width by reading the prefix of the padded universal word of polynomial length, \
     using no randomness or extra premises. APEPP is defined by polynomial-time search reduction \
     to RangeAvoidance; the uniform stretching-family compilation bridge with exact widths and \
-    explicit polynomial size bounds lives in RangeAvoidance.Uniform, and the Hard Truth Table \
-    reduction remains tracked under #9165."
+    explicit polynomial size bounds lives in RangeAvoidance.Uniform, and Korten Section 3.1's \
+    Hard Truth Table reduction lives in RangeAvoidance.HardTruthTable."

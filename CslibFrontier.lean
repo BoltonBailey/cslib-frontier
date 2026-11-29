@@ -4486,6 +4486,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedC
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
 public import CslibFrontier.DataStructure.BTree.Comparisons.KeyOracle
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Entry
+public import CslibFrontier.Computability.Complexity.Classes.RangeAvoidance.HardTruthTable
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.CompressSpec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Flat
