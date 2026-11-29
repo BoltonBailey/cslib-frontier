@@ -126,18 +126,50 @@ def CommitmentState.opened (b : Bool) (recDelivered : Bool) :
     CommitmentState :=
   .active b { opened := true, recDelivered := recDelivered, openDelivered := false }
 
+/-- Receiver output view of a commitment state: `some (.opened b)` once the opening has been
+delivered, `some .receipt` once the commitment receipt has been delivered, and `none` otherwise. -/
+abbrev CommitmentState.receiverView : CommitmentState → Option CommitmentOutput
+  | .idle => none
+  | .active b phase =>
+    if phase.openDelivered then some (.opened b)
+    else if phase.recDelivered then some .receipt
+    else none
+
+/-- Backdoor query view of a commitment state: `none` in `idle`, `some (.opened b)` once the
+committer has opened, and `some .receipt` while committed and unopened. -/
+abbrev CommitmentState.backdoorView : CommitmentState → Option CommitmentOutput
+  | .idle => none
+  | .active b phase => if phase.opened then some (.opened b) else some .receipt
+
+/-- Pure `deliverCommit` transition on a commitment state: sets `recDelivered := true` when active
+and leaves `idle` unchanged. -/
+abbrev CommitmentState.applyDeliverCommit : CommitmentState → CommitmentState
+  | .idle => .idle
+  | .active b phase => .active b { phase with recDelivered := true }
+
+/-- Pure `deliverOpen` transition on a commitment state: returns `some` with
+`openDelivered := true` when active with both `opened` and `recDelivered` set, and `none`
+otherwise. -/
+abbrev CommitmentState.applyDeliverOpen : CommitmentState → Option CommitmentState
+  | .idle => none
+  | .active b phase =>
+    if phase.opened && phase.recDelivered then
+      some (.active b { phase with openDelivered := true })
+    else
+      none
+
 /-- The ideal two-party bit-commitment functionality $\mathcal{F}_{\mathrm{com}}$
 ([CanettiFischlin2001], Figure 2) for committer `0 : Fin 2` and receiver `1 : Fin 2` with
 simulator-controlled output delivery:
 - Committer `0` receives no party-port output (`none`). Sending `commit b` in `idle` records `b` in
   state `CommitmentState.committed b false` (subsequent `commit` inputs are ignored), and sending
   `openCom` in `active b phase` sets `phase.opened := true`.
-- Receiver `1` polling `query` receives `none` until the simulator sends `deliverCommit` on the
-  backdoor (after `0` has committed), then receives `some .receipt` until the simulator sends
-  `deliverOpen` on the backdoor (after `0` has opened and `deliverCommit` has been sent), and then
-  receives `some (.opened b)`.
-- On backdoor `query`, the simulator receives `none` in `idle`, `some .receipt` when `b` is
-  committed and not yet opened (hiding `b`), and `some (.opened b)` once `0` has opened.
+- Receiver `1` polling `query` receives `s.receiverView`: `none` until the simulator sends
+  `deliverCommit` on the backdoor (after `0` has committed), then `some .receipt` until the
+  simulator sends `deliverOpen` on the backdoor (after `0` has opened and `deliverCommit` has been
+  sent), and then `some (.opened b)`.
+- On backdoor `query`, the simulator receives `s.backdoorView`: `none` in `idle`, `some .receipt`
+  when `b` is committed and not yet opened (hiding `b`), and `some (.opened b)` once `0` has opened.
 
 Figure 2 halts on an `Open` with no recorded bit; here `openCom` in `idle` is ignored instead, as
 it is by the honest committer of `PlainCommitmentScheme.toProtocol`. -/
@@ -154,31 +186,17 @@ def fcom :
         pure (none, .active b { phase with opened := true })
       | _, _ => pure (none, s)
     else
-      match x, s with
-      | .query, .active b phase =>
-        if phase.openDelivered then
-          pure (some (.opened b), s)
-        else if phase.recDelivered then
-          pure (some .receipt, s)
-        else
-          pure (none, s)
-      | _, _ => pure (none, s)
+      match x with
+      | .query => pure (s.receiverView, s)
+      | _ => pure (none, s)
   onBackdoor q s :=
-    match q, s with
-    | .query, .idle => pure (none, .idle)
-    | .query, .active b phase =>
-      if phase.opened then
-        pure (some (.opened b), s)
-      else
-        pure (some .receipt, s)
-    | .deliverCommit, .active b phase =>
-      pure (none, .active b { phase with recDelivered := true })
-    | .deliverOpen, .active b phase =>
-      if phase.opened && phase.recDelivered then
-        pure (none, .active b { phase with openDelivered := true })
-      else
-        pure (none, s)
-    | _, .idle => pure (none, .idle)
+    match q with
+    | .query => pure (s.backdoorView, s)
+    | .deliverCommit => pure (none, s.applyDeliverCommit)
+    | .deliverOpen =>
+      match s.applyDeliverOpen with
+      | some s' => pure (none, s')
+      | none => pure (none, s)
 
 /-- `fcom` is purely deterministic and makes zero oracle calls per activation. -/
 theorem fcom_isBounded (κ : ℕ) (C : Finset (Fin 2)) : (fcom.toProtocol κ C).IsBounded 0 := by

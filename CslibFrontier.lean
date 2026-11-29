@@ -3162,6 +3162,7 @@ public import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensit
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 public import CslibFrontier.Foundations.BooleanAnalysis.StableInfluenceBound
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.InsertLeaf
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridLayout
 public import CslibFrontier.Computability.Circuit.Fusion.Counting
@@ -8844,6 +8845,7 @@ public import CslibFrontier.Computability.Complexity.Problems.MonotoneCircuitVal
 public import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 public import CslibFrontier.Crypto.Computational.TreeSignature.Security
 public import CslibFrontier.Computability.Complexity.FineGrained.Sparsification
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 public import CslibFrontier.Computability.Kolmogorov.PrefixSymmetry
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Ensure
 public import CslibFrontier.Crypto.Computational.RSASignature
