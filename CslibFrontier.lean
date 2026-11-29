@@ -2614,6 +2614,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Toda
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.JohnsonCurve
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CliqueUniqueness
 public import CslibFrontier.Logics.BooleanClone.Basic
+public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Interpolation
 public import CslibFrontier.Computability.Complexity.Problems.UGraph.USTCONWriter
 public import CslibFrontier.Computability.GenericRAM.Native.Certificate
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Certificates
