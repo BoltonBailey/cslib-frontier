@@ -15,8 +15,7 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Prod
 import Batteries.Data.Vector.Lemmas
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.List.Fold
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Data.List.MinMax
 import Mathlib.Data.List.Nodup
 
@@ -197,9 +196,7 @@ def pathsVector (x : ι → α) : {n : ℕ} → NBP ι α n → Vector ℕ n
     rfl
   | _, node P wires => by
     funext v
-    refine Fin.lastCases ?_ (fun v => ?_) v
-    · simp [pathsVector, get_pathsVector x P]
-    · simp [pathsVector, get_pathsVector x P]
+    refine Fin.lastCases ?_ (fun v => ?_) v <;> simp [pathsVector, get_pathsVector x P]
 
 /-- Compiler implementation of `NBP.paths` reading the stored counts. -/
 def pathsImpl (x : ι → α) {n : ℕ} (P : NBP ι α n) : Fin n → ℕ :=
@@ -232,177 +229,79 @@ private def pathCountFrom (x : ι → α) : {n : ℕ} → NBP ι α n → Array 
 private def pathsAt (x : ι → α) {n : ℕ} (P : NBP ι α n) (i : ℕ) : ℕ :=
   if h : i < n then P.paths x ⟨i, h⟩ else 0
 
-/-- The number of completions of `f i` paths at each node `i < k`. -/
-private def weight (x : ι → α) {n : ℕ} (P : NBP ι α n) (f : ℕ → ℕ) (k : ℕ) : ℕ :=
-  ∑ i ∈ Finset.range k, f i * pathsAt x P i
-
-private theorem weight_succ (x : ι → α) {n : ℕ} (P : NBP ι α n) (f : ℕ → ℕ) (k : ℕ) :
-    weight x P f (k + 1) = weight x P f k + f k * pathsAt x P k :=
-  Finset.sum_range_succ _ k
-
 /-- The number of completions of the paths counted by the array `c`. -/
 private def weightA (x : ι → α) {n : ℕ} (P : NBP ι α n) (c : Array ℕ) : ℕ :=
-  weight x P (fun i => c[i]?.getD 0) c.size
+  ∑ i ∈ Finset.range c.size, c[i]?.getD 0 * pathsAt x P i
 
 private theorem pathsAt_fin (x : ι → α) {n : ℕ} (P : NBP ι α n) (v : Fin n) :
     pathsAt x P v.val = P.paths x v := by
   simp [pathsAt]
 
-private theorem pathsAt_self (x : ι → α) {n : ℕ} (P : NBP ι α n) : pathsAt x P n = 0 := by
-  simp [pathsAt]
-
 private theorem pathsAt_zero (x : ι → α) : ∀ {n : ℕ} (P : NBP ι α n), pathsAt x P 0 = 1
   | _, target => rfl
-  | _, node P wires => by
-    unfold pathsAt
-    split
-    · exact paths_zero x (node P wires)
-    · omega
+  | _, node P wires => by simp [pathsAt]
 
 private theorem paths_of_val_eq_zero (x : ι → α) {n : ℕ} (P : NBP ι α n) (v : Fin n)
     (hv : v.val = 0) : P.paths x v = 1 := by
   rw [← pathsAt_fin, hv, pathsAt_zero]
 
-private theorem pathsAt_node_of_ne (x : ι → α) {n : ℕ} (P : NBP ι α n) (wires : List (Wire ι α n))
-    {i : ℕ} (hi : i ≠ n) : pathsAt x (node P wires) i = pathsAt x P i := by
+private theorem pathsAt_node (x : ι → α) {n : ℕ} (P : NBP ι α n) (wires : List (Wire ι α n))
+    (i : ℕ) : pathsAt x (node P wires) i = pathsAt x P i +
+      if i = n then ((wires.filter (·.on x)).map fun w => P.paths x w.head).sum else 0 := by
   unfold pathsAt
-  split <;> split
-  · exact paths_node_castSucc P wires x ⟨i, by omega⟩
-  · omega
-  · omega
-  · rfl
-
-private theorem pathsAt_node_self (x : ι → α) {n : ℕ} (P : NBP ι α n) (wires : List (Wire ι α n)) :
-    pathsAt x (node P wires) n = ((wires.filter (·.on x)).map fun w => P.paths x w.head).sum := by
-  unfold pathsAt
-  split
-  · exact paths_node_last P wires x
-  · omega
-
-private theorem weight_low (x : ι → α) {m : ℕ} (Q : NBP ι α m) (f : ℕ → ℕ)
-    (hf : ∀ i, 1 ≤ i → i < m → f i = 0) : ∀ k, weight x Q f k = if 0 < k then f 0 else 0
-  | 0 => by simp [weight]
-  | k + 1 => by
-    rw [weight_succ, weight_low x Q f hf k]
-    rcases k with _ | k
-    · simp [pathsAt_zero]
-    · by_cases hk : k + 1 < m
-      · simp [hf (k + 1) (by omega) hk]
-      · simp [pathsAt, hk]
-
-private theorem weight_node (x : ι → α) {n : ℕ} (P : NBP ι α n) (wires : List (Wire ι α n))
-    (f : ℕ → ℕ) : ∀ k, weight x (node P wires) f k = weight x P f k +
-      if n < k then f n * ((wires.filter (·.on x)).map fun w => P.paths x w.head).sum else 0
-  | 0 => by simp [weight]
-  | k + 1 => by
-    rw [weight_succ, weight_succ, weight_node x P wires f k]
-    by_cases hk : k = n
-    · subst hk
-      rw [pathsAt_node_self, pathsAt_self]
-      simp
-    · rw [pathsAt_node_of_ne x P wires hk]
-      have h : n < k + 1 ↔ n < k := by omega
-      simp only [h]
-      ac_rfl
-
-private theorem weight_update (x : ι → α) {n : ℕ} (P : NBP ι α n) (f g : ℕ → ℕ) (h a : ℕ)
-    (hg : ∀ i, g i = f i + if i = h then a else 0) :
-    ∀ k, weight x P g k = weight x P f k + if h < k then a * pathsAt x P h else 0
-  | 0 => by simp [weight]
-  | k + 1 => by
-    rw [weight_succ, weight_succ, weight_update x P f g h a hg k, hg k]
-    by_cases hk : k = h
-    · subst hk
-      simp [Nat.add_mul, Nat.add_assoc]
-    · have h' : h < k + 1 ↔ h < k := by omega
-      simp only [hk, h', ↓reduceIte, Nat.add_zero]
-      ac_rfl
-
-private theorem weight_zero (x : ι → α) {n : ℕ} (P : NBP ι α n) (f : ℕ → ℕ) (hf : ∀ i, f i = 0)
-    (k : ℕ) : weight x P f k = 0 :=
-  Finset.sum_eq_zero fun i _ => by rw [hf, Nat.zero_mul]
+  rcases Nat.lt_trichotomy i n with h | rfl | h
+  · simpa [h, h.ne, Nat.lt_succ_of_lt h] using paths_node_castSucc P wires x ⟨i, h⟩
+  · simp [show (⟨i, Nat.lt_succ_self i⟩ : Fin (i + 1)) = Fin.last i from rfl]
+  · grind
 
 private theorem getD_modify (c : Array ℕ) {h : ℕ} (hh : h < c.size) (a i : ℕ) :
     (c.modify h (· + a))[i]?.getD 0 = c[i]?.getD 0 + if i = h then a else 0 := by
-  rw [Array.getElem?_modify]
-  by_cases hi : h = i
-  · subst hi
-    simp [hh]
-  · have hi' : ¬i = h := fun e => hi e.symm
-    simp [hi, hi']
+  grind
 
 private theorem weightA_low (x : ι → α) {m : ℕ} (Q : NBP ι α m) (c : Array ℕ)
     (hc : ∀ i, 1 ≤ i → i < m → c[i]?.getD 0 = 0) : weightA x Q c = c[0]?.getD 0 := by
-  unfold weightA
-  rw [weight_low x Q _ hc]
-  split
-  · rfl
-  · rw [Array.getElem?_eq_none (by omega)]
-    rfl
+  rw [weightA, Finset.sum_eq_single 0 (fun i _ hi => ?_) (fun h => ?_), pathsAt_zero, Nat.mul_one]
+  · by_cases him : i < m
+    · rw [hc i (by omega) him, Nat.zero_mul]
+    · simp [pathsAt, him]
+  · rw [Array.getElem?_eq_none (by simpa using h), Option.getD_none, Nat.zero_mul]
 
 omit [DecidableEq α] in
-private theorem lowHead_eq_min {m : ℕ} (lo : ℕ) (l : List (Wire ι α m)) :
-    l.foldr (fun w b => if w.head.val = 0 then b else min w.head.val b) lo =
-      (lo :: l.filterMap fun w => if w.head.val = 0 then none else some w.head.val).min
-        (List.cons_ne_nil _ _) := by
-  change _ = (l.filterMap fun w => if w.head.val = 0 then none else some w.head.val).foldl min lo
-  rw [List.foldl_eq_foldr, List.foldr_filterMap]
-  congr 1
-  funext w b
-  by_cases h : w.head.val = 0 <;> simp [h]
+private theorem lowHead_le {m : ℕ} (lo : ℕ) (l : List (Wire ι α m)) :
+    l.foldr (fun w b => if w.head.val = 0 then b else min w.head.val b) lo ≤ lo ∧
+      ∀ w ∈ l, w.head.val ≠ 0 →
+        l.foldr (fun w b => if w.head.val = 0 then b else min w.head.val b) lo ≤ w.head.val := by
+  induction l <;> grind
 
 omit [DecidableEq α] in
-private theorem lowHead_le_self {m : ℕ} (lo : ℕ) (l : List (Wire ι α m)) :
-    l.foldr (fun w b => if w.head.val = 0 then b else min w.head.val b) lo ≤ lo := by
-  rw [lowHead_eq_min]
-  exact List.min_le_of_mem List.mem_cons_self
-
-omit [DecidableEq α] in
-private theorem lowHead_le_head {m : ℕ} (lo : ℕ) (l : List (Wire ι α m)) (w : Wire ι α m)
-    (hw : w ∈ l) (h0 : w.head.val ≠ 0) :
-    l.foldr (fun w b => if w.head.val = 0 then b else min w.head.val b) lo ≤ w.head.val := by
-  rw [lowHead_eq_min]
-  exact List.min_le_of_mem (List.mem_cons_of_mem _
-    (List.mem_filterMap.mpr ⟨w, hw, by simp [h0]⟩))
-
-omit [DecidableEq α] in
-private theorem getElem?_foldl_modify {m : ℕ} (a i : ℕ) :
-    ∀ (ws : List (Wire ι α m)) (c : Array ℕ), (∀ w ∈ ws, w.head.val ≠ i) →
-      (ws.foldl (fun c w => c.modify w.head.val (· + a)) c)[i]? = c[i]?
-  | [], _, _ => rfl
-  | w :: ws, c, h => by
-    rw [List.foldl_cons, getElem?_foldl_modify a i ws _ fun v hv => h v (by simp [hv]),
-      Array.getElem?_modify]
-    simp only [h w (by simp), ↓reduceIte]
+private theorem getElem?_foldl_modify {m : ℕ} (a i : ℕ) (ws : List (Wire ι α m)) (c : Array ℕ)
+    (h : ∀ w ∈ ws, w.head.val ≠ i) :
+    (ws.foldl (fun c w => c.modify w.head.val (· + a)) c)[i]? = c[i]? := by
+  induction ws generalizing c <;> grind
 
 private theorem weightA_node (x : ι → α) {n : ℕ} (P : NBP ι α n) (wires : List (Wire ι α n))
     (c : Array ℕ) : weightA x (node P wires) c = weightA x P c +
       if n < c.size then
         c[n]?.getD 0 * ((wires.filter (·.on x)).map fun w => P.paths x w.head).sum
-      else 0 :=
-  weight_node x P wires _ c.size
+      else 0 := by
+  simp only [weightA, pathsAt_node, Nat.mul_add, Finset.sum_add_distrib, mul_ite, Nat.mul_zero,
+    Finset.sum_ite_eq', Finset.mem_range]
 
 private theorem weightA_modify (x : ι → α) {n : ℕ} (P : NBP ι α n) (c : Array ℕ) {h : ℕ}
     (hh : h < c.size) (a : ℕ) :
     weightA x P (c.modify h (· + a)) = weightA x P c + a * pathsAt x P h := by
-  unfold weightA
-  rw [Array.size_modify, weight_update x P _ _ h a (getD_modify c hh a)]
-  simp only [hh, ↓reduceIte]
+  simp only [weightA, Array.size_modify, getD_modify c hh, Nat.add_mul, Finset.sum_add_distrib,
+    ite_mul, Nat.zero_mul, Finset.sum_ite_eq', Finset.mem_range, hh, ↓reduceIte]
 
-private theorem weightA_foldl (x : ι → α) {n m : ℕ} (P : NBP ι α n) (a : ℕ) :
-    ∀ (ws : List (Wire ι α m)) (c : Array ℕ), (∀ w ∈ ws, w.head.val < c.size) →
-      weightA x P (ws.foldl (fun c w => c.modify w.head.val (· + a)) c) =
-        weightA x P c + a * (ws.map fun w => pathsAt x P w.head.val).sum
-  | [], c, _ => by simp
-  | w :: ws, c, hws => by
-    rw [List.foldl_cons, weightA_foldl x P a ws _ fun v hv => by
-        rw [Array.size_modify]; exact hws v (by simp [hv]),
-      weightA_modify x P c (hws w (by simp)) a]
-    simp [Nat.mul_add, Nat.add_assoc]
+private theorem weightA_foldl (x : ι → α) {n m : ℕ} (P : NBP ι α n) (a : ℕ)
+    (ws : List (Wire ι α m)) (c : Array ℕ) (h : ∀ w ∈ ws, w.head.val < c.size) :
+    weightA x P (ws.foldl (fun c w => c.modify w.head.val (· + a)) c) =
+      weightA x P c + a * (ws.map fun w => pathsAt x P w.head.val).sum := by
+  induction ws generalizing c <;> grind [weightA_modify]
 
 private theorem weightA_replicate (x : ι → α) {n : ℕ} (P : NBP ι α n) (m : ℕ) :
     weightA x P (Array.replicate m 0) = 0 :=
-  weight_zero x P _ (fun i => by rw [Array.getElem?_replicate]; split <;> rfl) _
+  Finset.sum_eq_zero fun i _ => by grind
 
 private theorem pathCountFrom_eq (x : ι → α) :
     ∀ {n : ℕ} (P : NBP ι α n) (c : Array ℕ) (lo : ℕ),
@@ -428,8 +327,8 @@ private theorem pathCountFrom_eq (x : ι → α) :
         · simp only [pathsAt_fin]
         · intro i h1 h2 h3
           rw [getElem?_foldl_modify _ i _ c fun w hw he => ?_]
-          · exact hc i h1 (Nat.lt_of_lt_of_le h2 (lowHead_le_self lo _)) (by omega)
-          · have := lowHead_le_head lo _ w hw (by omega)
+          · exact hc i h1 (Nat.lt_of_lt_of_le h2 (lowHead_le lo _).1) (by omega)
+          · have := (lowHead_le lo _).2 w hw (by omega)
             omega
 
 omit [DecidableEq α] in
@@ -472,10 +371,9 @@ the private `pathCountFrom`, in an array that ends at the highest head of those 
       · simp only [pathsAt_fin]
       · intro i h1 h2 _
         rw [getElem?_foldl_modify _ i _ _ fun w hw he => ?_]
-        · rw [Array.getElem?_replicate]
-          split <;> rfl
-        · have := lowHead_le_head
-            ((wires.filter (·.on x)).foldr (fun w m => max (w.head.val + 1) m) 0) _ w hw
+        · grind
+        · have := (lowHead_le
+            ((wires.filter (·.on x)).foldr (fun w m => max (w.head.val + 1) m) 0) _).2 w hw
             (by omega)
           omega
 
