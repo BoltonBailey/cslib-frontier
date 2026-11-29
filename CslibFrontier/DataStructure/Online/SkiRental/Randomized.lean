@@ -51,10 +51,15 @@ lengths behaves like a rent-then-buy strategy (`SkiRental.exists_rentThenBuy_cos
 cost at least `randomizedRatio B` times the mean optimum (`le_sum_advWeight_mul_cost`,
 `sum_advWeight_mul_min`).
 
-As in the deterministic file, ratios are stated with additive constant `0`: the deterministic
-break-even strategy is already `(1, B - 1)`-competitive (`breakEven_isCompetitive_one`), so with an
-additive constant the ratio question is trivial. The asymptotic form of the lower bound (no
-`c < e/(e-1)` is achievable with any fixed additive constant once `B` is large) is not formalized.
+For any fixed `B`, ratios are stated with additive constant `0`: the deterministic break-even
+strategy is already `(1, B - 1)`-competitive (`breakEven_isCompetitive_one`), so for fixed `B` an
+additive constant trivializes the ratio. Asymptotically as `B → ∞`, however, any fixed finite
+additive constant `b` is negligible: for every `c < e/(e-1)` and finite `b`, once `B` is
+sufficiently large, no randomized strategy is `(c, b)`-competitive
+(`not_isCompetitive_eventually_of_lt`).
+
+Continuous-time randomized ski rental (with exact competitive ratio `e/(e-1)` for every purchase
+price `B > 0`) is in `CslibFrontier.DataStructure.Online.SkiRental.Continuous`.
 
 ## Main definitions
 
@@ -71,7 +76,9 @@ additive constant the ratio question is trivial. The asymptotic form of the lowe
   and beats `2 - 1/B`.
 * `expectedCost_randomRentThenBuy`, `randomRentThenBuy_isCompetitive`,
   `randomRentThenBuy_isCompetitive_exp`: the upper bound.
-* `exists_randomized_witness`, `not_isCompetitive_of_lt`: the matching lower bound.
+* `exists_randomized_witness`, `not_isCompetitive_of_lt`, `not_isCompetitive_eventually_of_lt`:
+  the matching lower bound for fixed `B` (without additive constant) and asymptotically as `B → ∞`
+  (with any fixed finite additive constant).
 
 ## References
 
@@ -470,5 +477,117 @@ theorem not_isCompetitive_of_lt {B : ℕ} (μ : RandStrategy (problem B)) {c : �
     exact_mod_cast (Nat.one_le_iff_ne_zero.mp hpos)
   refine absurd (hle.trans h1) (not_le.mpr ?_)
   simpa only [mul_comm] using ENNReal.mul_lt_mul_right hne (ENNReal.natCast_ne_top _) hc
+
+/-- Averaging a `(c, b)`-competitiveness inequality over `advWeight B` bounds `B^B` in terms of
+`c`, `b`, and the adversary's weighted optimum `B^B - (B - 1)^B`. -/
+private theorem pow_le_of_isCompetitive {B : ℕ} [NeZero B] {μ : RandStrategy (problem B)}
+    {c b : ℝ≥0∞} (h : RandStrategy.IsCompetitive μ c b) :
+    ((B ^ B : ℕ) : ℝ≥0∞) ≤
+      c * ((B ^ B - (B - 1) ^ B : ℕ) : ℝ≥0∞) + b * ((B ^ (B - 1) : ℕ) : ℝ≥0∞) := by
+  have hpoint : ∀ o : Option (Fin (B - 1)),
+      RandStrategy.expectedCost μ false (List.replicate (advDays B o) ()) ≤
+        c * (min (advDays B o) B : ℕ) + b := by
+    intro o
+    obtain ⟨states, hv, hcost⟩ := exists_optimal_schedule B (List.replicate (advDays B o) ())
+    rw [List.length_replicate] at hcost
+    simpa only [hcost] using h false rfl _ states hv
+  have hlow : ((B ^ B : ℕ) : ℝ≥0∞) ≤
+      ∑ o, (advWeight B o : ℝ≥0∞) *
+        RandStrategy.expectedCost μ false (List.replicate (advDays B o) ()) := by
+    calc ((B ^ B : ℕ) : ℝ≥0∞)
+        = ∑' A, μ A * ((B ^ B : ℕ) : ℝ≥0∞) := by
+            rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+      _ ≤ ∑' A, μ A *
+            ∑ o, (advWeight B o : ℝ≥0∞) *
+              (A.cost false (List.replicate (advDays B o) ()) : ℝ≥0∞) := by
+            refine tsum_le_tsum fun A => ?_
+            gcongr
+            simpa only [Nat.cast_sum, Nat.cast_mul] using
+              (Nat.cast_le (α := ℝ≥0∞)).mpr (le_sum_advWeight_mul_cost B A)
+      _ = ∑ o, (advWeight B o : ℝ≥0∞) *
+            RandStrategy.expectedCost μ false (List.replicate (advDays B o) ()) := by
+            simp only [RandStrategy.expectedCost, ← ENNReal.tsum_mul_left, Finset.mul_sum]
+            trans ∑' A, ∑' o, μ A * ((advWeight B o : ℝ≥0∞) *
+                (A.cost false (List.replicate (advDays B o) ()) : ℝ≥0∞))
+            · exact tsum_congr fun A => (tsum_fintype _).symm
+            · rw [tsum_comm, tsum_fintype]
+              exact Finset.sum_congr rfl fun o _ => tsum_congr fun A => by ring
+  have hhigh : ∑ o, (advWeight B o : ℝ≥0∞) *
+      RandStrategy.expectedCost μ false (List.replicate (advDays B o) ()) ≤
+      c * ((B ^ B - (B - 1) ^ B : ℕ) : ℝ≥0∞) + b * ((B ^ (B - 1) : ℕ) : ℝ≥0∞) := by
+    calc ∑ o, (advWeight B o : ℝ≥0∞) *
+            RandStrategy.expectedCost μ false (List.replicate (advDays B o) ())
+        ≤ ∑ o, (advWeight B o : ℝ≥0∞) * (c * (min (advDays B o) B : ℕ) + b) :=
+            Finset.sum_le_sum fun o _ => by gcongr; exact hpoint o
+      _ = c * ∑ o, (advWeight B o : ℝ≥0∞) * (min (advDays B o) B : ℕ) +
+            b * ∑ o, (advWeight B o : ℝ≥0∞) := by
+            simp only [mul_add, Finset.sum_add_distrib, Finset.mul_sum]
+            congr 1 <;> exact Finset.sum_congr rfl fun o _ => by ring
+      _ = c * ((B ^ B - (B - 1) ^ B : ℕ) : ℝ≥0∞) + b * ((B ^ (B - 1) : ℕ) : ℝ≥0∞) := by
+            rw [← sum_advWeight_mul_min B, ← sum_advWeight B, Nat.cast_sum, Nat.cast_sum]
+            simp only [Nat.cast_mul]
+  exact hlow.trans hhigh
+
+/-- **Asymptotic randomized lower bound with additive constant** ([KarlinManasseMcGeochOwicki1994];
+[BorodinElYaniv1998]): for every competitive ratio `c < e/(e-1)` and every finite additive
+constant `b`, once the purchase price `B` is sufficiently large, no randomized ski-rental strategy
+is `(c, b)`-competitive against an oblivious adversary. -/
+theorem not_isCompetitive_eventually_of_lt {c b : ℝ≥0∞}
+    (hc : c < ENNReal.ofReal (Real.exp 1 / (Real.exp 1 - 1))) (hb : b ≠ ∞) :
+    ∀ᶠ B in atTop, ∀ μ : RandStrategy (problem B), ¬ RandStrategy.IsCompetitive μ c b := by
+  have hc_top : c ≠ ∞ := ne_top_of_lt hc
+  have h1e_pos : 0 < 1 - Real.exp (-1) := sub_pos.mpr (Real.exp_lt_one_iff.mpr (by norm_num))
+  have hc_real : c.toReal < Real.exp 1 / (Real.exp 1 - 1) := by
+    have hpos : 0 < Real.exp 1 / (Real.exp 1 - 1) :=
+      div_pos (Real.exp_pos 1) (sub_pos.mpr (Real.one_lt_exp_iff.mpr one_pos))
+    rw [← ENNReal.ofReal_toReal hc_top] at hc
+    exact (ENNReal.ofReal_lt_ofReal_iff hpos).mp hc
+  set L : ℝ := 1 - c.toReal * (1 - Real.exp (-1))
+  have hL_pos : 0 < L := by
+    have hmul : c.toReal * (1 - Real.exp (-1)) <
+        (Real.exp 1 / (Real.exp 1 - 1)) * (1 - Real.exp (-1)) :=
+      mul_lt_mul_of_pos_right hc_real h1e_pos
+    rw [← one_div_one_sub_exp_neg_one, one_div_mul_cancel h1e_pos.ne'] at hmul
+    linarith
+  have hlim : Tendsto (fun B : ℕ => (1 - 1 / (B : ℝ)) ^ B) atTop (𝓝 (Real.exp (-1))) := by
+    simpa only [neg_div, ← sub_eq_add_neg] using Real.tendsto_one_add_div_pow_exp (-1)
+  have hL : Tendsto (fun B : ℕ => 1 - c.toReal * (1 - (1 - 1 / (B : ℝ)) ^ B)) atTop (𝓝 L) :=
+    tendsto_const_nhds.sub (tendsto_const_nhds.mul (tendsto_const_nhds.sub hlim))
+  filter_upwards [eventually_ge_atTop 1,
+    hL.eventually (lt_mem_nhds (half_lt_self hL_pos)),
+    (tendsto_natCast_atTop_atTop (R := ℝ)).eventually
+      (eventually_gt_atTop (b.toReal / (L / 2)))] with B hB1 hgap hBbig
+  intro μ hcomp
+  have : NeZero B := ⟨by omega⟩
+  have hpow := pow_le_of_isCompetitive hcomp
+  have hfin : c * ((B ^ B - (B - 1) ^ B : ℕ) : ℝ≥0∞) + b * ((B ^ (B - 1) : ℕ) : ℝ≥0∞) ≠ ∞ :=
+    ENNReal.add_ne_top.mpr
+      ⟨ENNReal.mul_ne_top hc_top (ENNReal.natCast_ne_top _),
+        ENNReal.mul_ne_top hb (ENNReal.natCast_ne_top _)⟩
+  have hreal := ENNReal.toReal_mono hfin hpow
+  rw [ENNReal.toReal_add (ENNReal.mul_ne_top hc_top (ENNReal.natCast_ne_top _))
+      (ENNReal.mul_ne_top hb (ENNReal.natCast_ne_top _)),
+    ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
+    ENNReal.toReal_natCast] at hreal
+  have hlt : (B - 1) ^ B < B ^ B := Nat.pow_lt_pow_left (by omega) (by omega)
+  have hcast : (((B ^ B - (B - 1) ^ B : ℕ)) : ℝ) = (B : ℝ) ^ B - ((B : ℝ) - 1) ^ B := by
+    simp [Nat.cast_sub hlt.le, Nat.cast_sub hB1]
+  rw [hcast, Nat.cast_pow, Nat.cast_pow] at hreal
+  have hBpos : (0 : ℝ) < B := by positivity
+  have hpow_pos : (0 : ℝ) < (B : ℝ) ^ (B - 1) := pow_pos hBpos _
+  have hB_pow : (B : ℝ) ^ B = (B : ℝ) * (B : ℝ) ^ (B - 1) := by
+    rw [← pow_succ', Nat.sub_add_cancel hB1]
+  have hsub_eq : (B : ℝ) ^ B - ((B : ℝ) - 1) ^ B =
+      ((B : ℝ) * (1 - (1 - 1 / (B : ℝ)) ^ B)) * (B : ℝ) ^ (B - 1) := by
+    rw [one_sub_div hBpos.ne', div_pow, hB_pow]
+    field_simp
+  rw [hsub_eq, hB_pow] at hreal
+  have hdiv : (B : ℝ) ≤ c.toReal * ((B : ℝ) * (1 - (1 - 1 / (B : ℝ)) ^ B)) + b.toReal := by
+    refine le_of_mul_le_mul_right ?_ hpow_pos
+    linarith
+  have hBbig' : b.toReal < (B : ℝ) * (L / 2) := (div_lt_iff₀ (half_pos hL_pos)).mp hBbig
+  have hmul_gap : (B : ℝ) * (L / 2) < (B : ℝ) * (1 - c.toReal * (1 - (1 - 1 / (B : ℝ)) ^ B)) :=
+    mul_lt_mul_of_pos_left hgap hBpos
+  linarith
 
 end Cslib.DataStructure.Online.SkiRental
