@@ -6357,6 +6357,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Decompositio
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.PlanePolyTime
 public import CslibFrontier.Computability.WordRAM.Realization.RecordOps
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.Resolution
+public import CslibFrontier.Foundations.Data.Matrix.Permanent.FixedPointTruncation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
@@ -8648,6 +8649,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.WorstCaseHardne
 public import CslibFrontier.Computability.DecisionTree.AffineScore
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.BasicOps
 public import CslibFrontier.Probability.MarkovChain.MetricSmoothing
+public import CslibFrontier.Foundations.Data.Matrix.Permanent.Perturbation
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Collapse
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.UnaryMachines
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Universal.FirstOrder
