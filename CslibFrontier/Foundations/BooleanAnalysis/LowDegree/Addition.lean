@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+public import CslibFrontier.Foundations.Data.BitString.Sign.CharTwo
 public import CslibFrontier.Foundations.LinearAlgebra.ImageSparsification
 public import Mathlib.Algebra.CharP.Two
 public import Mathlib.Algebra.Ring.BooleanRing
@@ -25,7 +26,6 @@ accepting sets will later be sparsified.
 
 ## Main results
 
-* `Cslib.BitString.bitVal_xor_of_char_two`: XOR becomes addition in characteristic two.
 * `Cslib.BitString.monomial_add`: the squarefree expansion of a monomial at a sum.
 * `Cslib.BitString.hasSliceDecomposition_add`: low-degree spaces satisfy the general pullback
   criterion for image sparsification.
@@ -48,11 +48,6 @@ variable {K ι : Type*}
 section CommRing
 
 variable [CommRing K] [CharP K 2]
-
-/-- Reading bits in characteristic two takes XOR to addition. -/
-theorem bitVal_xor_of_char_two (a b : Bool) :
-    bitVal K (a ^^ b) = bitVal K a + bitVal K b := by
-  cases a <;> cases b <;> simp [CharTwo.add_self_eq_zero]
 
 /-- Expanding a squarefree monomial at a sum partitions its coordinates between the inputs. -/
 theorem monomial_add [DecidableEq ι] (S : Finset ι) (x y : ι → Bool) :
