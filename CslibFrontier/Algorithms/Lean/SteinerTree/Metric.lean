@@ -326,6 +326,40 @@ private theorem cycleCost_flatMap_indices_cons [DecidableEq α] (δ : α → α 
   rw [map_flatMap_indices_eq_expandList R _ hs]
   exact cycleCost_expandList_cons δ hdiag _ a l
 
+/-- Filtering an edge list `T` by a vertex predicate `P` that is invariant along edges of `T`
+preserves connectivity (`Relation.EqvGen`) among vertices satisfying `P`. -/
+theorem eqvGen_filter_of_invariant {T : List (α × α)} {P : α → Bool}
+    (hinv : ∀ e ∈ T, P e.1 = P e.2) {a b : α}
+    (hab : Relation.EqvGen (fun x y => (x, y) ∈ T) a b) (ha : P a = true) :
+    Relation.EqvGen (fun x y => (x, y) ∈ T.filter fun e => P e.1) a b := by
+  have hP : ∀ u v, Relation.EqvGen (fun x y => (x, y) ∈ T) u v → P u = P v := by
+    intro u v huv
+    induction huv with
+    | rel x y hxy => exact hinv (x, y) hxy
+    | refl => rfl
+    | symm _ _ _ ih => exact ih.symm
+    | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
+  induction hab with
+  | rel x y hxy => exact .rel _ _ (List.mem_filter.mpr ⟨hxy, ha⟩)
+  | refl => exact .refl _
+  | symm x y hxy ih => exact .symm _ _ (ih ((hP x y hxy).trans ha))
+  | trans x y z hxy _ ih1 ih2 => exact .trans _ _ _ (ih1 ha) (ih2 ((hP x y hxy).symm.trans ha))
+
+/-- Filtering `T` to edges in `u`'s connected component preserves connectivity within that
+component. -/
+theorem eqvGen_filter_component {T : List (α × α)} {u a b : α}
+    [DecidablePred fun x => Relation.EqvGen (fun p q => (p, q) ∈ T) x u]
+    (hab : Relation.EqvGen (fun x y => (x, y) ∈ T) a b)
+    (ha : Relation.EqvGen (fun x y => (x, y) ∈ T) a u) :
+    Relation.EqvGen (fun x y => (x, y) ∈ T.filter fun e =>
+      decide (Relation.EqvGen (fun p q => (p, q) ∈ T) e.1 u)) a b :=
+  eqvGen_filter_of_invariant
+    (P := fun x => decide (Relation.EqvGen (fun p q => (p, q) ∈ T) x u))
+    (fun _ he => decide_eq_decide.mpr
+      ⟨fun h => .trans _ _ _ (.symm _ _ (.rel _ _ he)) h,
+       fun h => .trans _ _ _ (.rel _ _ he) h⟩)
+    hab (decide_eq_true ha)
+
 /-- A duplicate-free shortcut of an Euler circuit on the doubled component of `T` covering `R`. -/
 private theorem exists_cycleCost_le_of_connects {δ : α → α → ℕ} (hsymm : ∀ x y, δ x y = δ y x)
     (htri : ∀ x y z, δ x z ≤ δ x y + δ y z) {R : List α} (hne : ∃ a ∈ R, ∃ b ∈ R, a ≠ b)
@@ -340,14 +374,8 @@ private theorem exists_cycleCost_le_of_connects {δ : α → α → ℕ} (hsymm 
     List.Sublist.sum_le_sum (List.filter_sublist.map _) fun _ _ => Nat.zero_le _
   have hlift : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ T) a b →
       Relation.EqvGen (fun x y => (x, y) ∈ T) a u →
-      Relation.EqvGen (fun x y => (x, y) ∈ T') a b := by
-    intro a b hab'
-    induction hab' with
-    | rel x y hxy => exact fun hx => .rel _ _ (List.mem_filter.2 ⟨hxy, decide_eq_true hx⟩)
-    | refl => exact fun _ => .refl _
-    | symm x y hxy ih => exact fun hy => .symm _ _ (ih (.trans _ _ _ hxy hy))
-    | trans x y z hxy hyz ih1 ih2 =>
-      exact fun hx => .trans _ _ _ (ih1 hx) (ih2 (.trans _ _ _ (.symm _ _ hxy) hx))
+      Relation.EqvGen (fun x y => (x, y) ∈ T') a b :=
+    fun _ _ hab' ha => hT'.symm ▸ eqvGen_filter_component hab' ha
   have hRu : ∀ a ∈ R, Relation.EqvGen (fun x y => (x, y) ∈ T') a u := fun a' ha' =>
     hlift a' u (hT a' ha' u hu) (hT a' ha' u hu)
   have hT'u : ∀ e ∈ T', Relation.EqvGen (fun x y => (x, y) ∈ T') e.1 u := by grind

@@ -3490,6 +3490,14 @@ Bernhard Korte and Jens Vygen.
 Springer, Algorithms and Combinatorics 21, 2018. https://doi.org/10.1007/978-3-662-56039-6 . Cited for Section 2.4 (Eulerian and bipartite graphs), which characterizes connected graphs with a closed Eulerian walk by even degrees (Euler, Hierholzer).
 The section was located from secondary sources and not checked against the printed book; its theorem number is not cited.
 
+<a id="koumarkowskyberman1981"></a>
+## koumarkowskyberman1981
+
+L. Kou, G. Markowsky and L. Berman.
+"A Fast Algorithm for Steiner Trees."
+*Acta Informatica* 15(2), 141–145, 1981. https://doi.org/10.1007/BF00288961 . Bibliographic metadata comes from the repository bibliography and secondary presentations (including [williamsonshmoys11](#williamsonshmoys11) Exercise 2.5); the journal text was not inspected directly, so no internal theorem or page locator is asserted.
+Cited by [SteinerTree/KMB.lean](../CslibFrontier/Algorithms/Lean/SteinerTree/KMB.lean) for the `2 (1 - 1 / ℓ)` leaf bound and non-terminal leaf pruning step.
+
 <a id="kozen92"></a>
 ## kozen92
 
@@ -5943,6 +5951,14 @@ Daniel H. Younger.
 "Recognition and Parsing of Context-Free Languages in Time n³."
 *Information and Control* 10(2), 189–208, 1967. https://doi.org/10.1016/S0019-9958(67)80007-X . Bibliographic metadata was checked on 2026-11-08; the article body was not inspected.
 It is cited, with [Kasami 1965](#kasami65), as an original source of the CYK algorithm.
+
+<a id="zelikovsky1993"></a>
+## zelikovsky1993
+
+Alexander Z. Zelikovsky.
+"An 11/6-Approximation Algorithm for the Network Steiner Problem."
+*Algorithmica* 9(5), 463–470, 1993. https://doi.org/10.1007/BF01187035 . Bibliographic metadata comes from standard references; the full journal text was not inspected directly, so no internal theorem or page locator is asserted.
+Cited by [SteinerTree/Zelikovsky.lean](../CslibFrontier/Algorithms/Lean/SteinerTree/Zelikovsky.lean) for the 3-restricted Steiner tree `5/3` structural bound and the greedy 3-star contraction `11/6`-approximation algorithm.
 
 <a id="zhang05"></a>
 ## zhang05
