@@ -437,9 +437,9 @@ theorem formulaWordEquation_eval_zero_iff (value : Bool) (word : List Bool)
       · rw [hinput, hfirst, hsecond]
         exact hw i
 
-private def addTag : List Bool := frame (encTermToken (.inr (.inr (.inl ()))))
+private def addTag : List Bool := frame (encTermToken TermToken.add)
 
-private def mulTag : List Bool := frame (encTermToken (.inr (.inr (.inr ()))))
+private def mulTag : List Bool := frame (encTermToken TermToken.mul)
 
 private theorem encTerm_add {n : ℕ} (a b : Term n) :
     encTerm n (.add a b) = addTag ++ (encTerm n a ++ encTerm n b) := by
@@ -454,7 +454,7 @@ private theorem encTerm_const {n : ℕ} (z : ℤ) :
   encTerm_rename (Fin.elim0 : Fin 0 → Fin n) (fun i => i.elim0) (.const z)
 
 private def varWord (i : ℕ) : List Bool :=
-  frame (true :: false :: encUnary i)
+  frame (encTermToken (TermToken.var i))
 
 private theorem encTerm_var_word {n : ℕ} (i : Fin n) :
     encTerm n (.var i) = varWord i.val := by

@@ -67,11 +67,11 @@ theorem evalResidue_eq {n p : ℕ} (hp : 0 < p) (point : List ℕ) (t : Term n) 
 A binary operator replaces the top two residues and fails if fewer than two are available. -/
 @[expose] def evalTokenStep (p : ℕ) (point : List ℕ) :
     TermToken → List ℕ → Option (List ℕ)
-  | .inl z, stack => some ((z % (p : ℤ)).toNat :: stack)
-  | .inr (.inl i), stack => some (point[i]?.getD 0 % p :: stack)
-  | .inr (.inr (.inl _)), l :: r :: stack => some ((l + r) % p :: stack)
-  | .inr (.inr (.inr _)), l :: r :: stack => some ((l * r) % p :: stack)
-  | .inr (.inr _), _ => none
+  | TermToken.const z, stack => some ((z % (p : ℤ)).toNat :: stack)
+  | TermToken.var i, stack => some (point[i]?.getD 0 % p :: stack)
+  | TermToken.add, l :: r :: stack => some ((l + r) % p :: stack)
+  | TermToken.mul, l :: r :: stack => some ((l * r) % p :: stack)
+  | TermToken.add, _ | TermToken.mul, _ => none
 
 /-- Process prefix tokens from right to left, starting with an existing residue stack.
 Failure propagates if any operator has too few operands. -/

@@ -46,6 +46,18 @@ abbrev TermToken := ℤ ⊕ ℕ ⊕ Unit ⊕ Unit
 abbrev encTermToken : TermToken ↪ List Bool :=
   encSum encIntBin (encSum encUnary (encSum encUnit encUnit))
 
+/-- Raw prefix token for an integer constant. -/
+@[match_pattern] abbrev TermToken.const (z : ℤ) : TermToken := .inl z
+
+/-- Raw prefix token for a variable with natural-number rank `i`. -/
+@[match_pattern] abbrev TermToken.var (i : ℕ) : TermToken := .inr (.inl i)
+
+/-- Raw prefix token for addition. -/
+@[match_pattern] abbrev TermToken.add : TermToken := .inr (.inr (.inl ()))
+
+/-- Raw prefix token for multiplication. -/
+@[match_pattern] abbrev TermToken.mul : TermToken := .inr (.inr (.inr ()))
+
 /-- Keep the constructor and payload of a typed token, reading a variable as its unary rank. -/
 @[expose] def TermToken.ofFin {n : ℕ} : (ℤ ⊕ Fin n ⊕ Unit ⊕ Unit) → TermToken :=
   Sum.map id (Sum.map Fin.val id)
@@ -57,6 +69,25 @@ abbrev FormulaToken := Unit ⊕ List Bool ⊕ List Bool ⊕ Unit ⊕ Unit ⊕ Un
 /-- Encode the formula constructor tags followed by the term word or empty payload. -/
 abbrev encFormulaToken : FormulaToken ↪ List Bool :=
   encSum encUnit (encSum encBits (encSum encBits (encSum encUnit (encSum encUnit encUnit))))
+
+/-- Raw prefix token for falsity. -/
+@[match_pattern] abbrev FormulaToken.false : FormulaToken := .inl ()
+
+/-- Raw prefix token for equality to zero, carrying an encoded term word. -/
+@[match_pattern] abbrev FormulaToken.eqZero (term : List Bool) : FormulaToken := .inr (.inl term)
+
+/-- Raw prefix token for strict inequality to zero, carrying an encoded term word. -/
+@[match_pattern] abbrev FormulaToken.ltZero (term : List Bool) : FormulaToken :=
+  .inr (.inr (.inl term))
+
+/-- Raw prefix token for negation. -/
+@[match_pattern] abbrev FormulaToken.not : FormulaToken := .inr (.inr (.inr (.inl ())))
+
+/-- Raw prefix token for conjunction. -/
+@[match_pattern] abbrev FormulaToken.and : FormulaToken := .inr (.inr (.inr (.inr (.inl ()))))
+
+/-- Raw prefix token for disjunction. -/
+@[match_pattern] abbrev FormulaToken.or : FormulaToken := .inr (.inr (.inr (.inr (.inr ()))))
 
 /-- Keep a typed formula token's constructor and encode any comparison term as a word. -/
 @[expose] def FormulaToken.encodeTerms {n : ℕ} :
