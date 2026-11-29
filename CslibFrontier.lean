@@ -1256,6 +1256,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.TM0Rules
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Placement
 public import CslibFrontier.Computability.Kolmogorov.NisanWigderson
+public import CslibFrontier.Algorithms.Lean.MaxFlow.GreeneKleitman
 public import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyChildError
 public import CslibFrontier.MachineLearning.Rademacher.Contraction
@@ -8637,6 +8638,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Algorithm
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.EdgeConcentration
 public import CslibFrontier.Algorithms.Lean.Simplex.Dantzig
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Comparability
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.Theorem
 public import CslibFrontier.Probability.MarkovChain.Mixing
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Cells
