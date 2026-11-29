@@ -232,3 +232,22 @@ register_result "sharp-sh-three-occurrence-sharp-two-sat" where
     at most two and at most three literal occurrences per variable. Only promised inputs require \
     correct binary counts (encNat) within the time bound. The subtype encoding sends only the \
     ordinary binary CNF word (encCNF)."
+
+register_result "rsharp-sh-three-occurrence-sharp-two-sat" where
+  title := "Randomized counting SH gives a bounded-degree #2SAT lower bound"
+  topic := "fine-grained complexity"
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Theorem 7.1(c)",
+      locator := "arXiv:2611.02650v2, §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.rSharpSH.not_computesWithErrorInPowerExpTime_sharpTwoSAT_threeOccurrence
+  ]
+  scope := "Under randomized counting SH, for every fixed 0 < p < 1 there is no seeded \
+    multitape solver for exact #2SAT with worst-case time 2 ^ O((n + m + 1) ^ p) times a \
+    polynomial in the encoded input length and error at most one third. Here n counts occurring \
+    variables and m counts clauses. The bound applies even on formulas of width at most two \
+    and at most three literal occurrences per variable. Both guarantees apply only on the \
+    promise. The solver reads the ordinary binary CNF word (encCNF) and returns binary \
+    counts (encNat)."

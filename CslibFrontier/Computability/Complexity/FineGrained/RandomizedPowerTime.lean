@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Complexity.FineGrained.Padding
 import CslibFrontier.Computability.Complexity.FineGrained.SeededPlurality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-!
 # Randomized time bounds with a power in the exponent
@@ -42,6 +43,8 @@ encoded-length factors as the deterministic bound.
   input-dependent unary error schedule, preserving the power in the time bound.
 * `Cslib.Complexity.ComputesWithErrorInPowerExpTime.exists_amplifiedVerifier`:
   amplify exact-output computations using the same schedule and a plurality verifier.
+* `Cslib.Complexity.ComputesWithErrorInPowerExpTime.combine_polyTime`:
+  apply a polynomial-time function to two exact outputs with the same error and power bounds.
 -/
 
 public section
@@ -74,20 +77,17 @@ theorem SolvesWithErrorInPowerExpTime.mono_error {Q : PromiseProblem α} {E₁ E
   obtain ⟨C, e, h⟩ := h
   exact ⟨C, e, h.mono_error hE⟩
 
-private theorem exists_seededClock {β : Type} {encOut : β ↪ List Bool}
-    (hμ : ComputableInPolyTime μ enc encUnary) (hp : p < 1) {V : α × List Bool → β}
-    (hV : ComputableInPowerExpTime V (encPair enc encBits) encOut (μ ∘ Prod.fst) p)
-    (A e : ℕ) :
-    ∃ (q : ℝ) (C d c : ℕ) (ℓ tℓ : α → ℕ) (tV : α × List Bool → ℕ),
-      p < q ∧ 0 < q ∧ q < 1 ∧
-      (∀ a, (2 : ℝ) ^ (A * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e ≤ ℓ a) ∧
+private theorem exists_seededClockOfWidth {β : Type} {encOut : β ↪ List Bool}
+    {q : ℝ} (hpq : p ≤ q) {ℓ : α → ℕ} {V : α × List Bool → β}
+    (hℓ : ComputableInPowerExpTime ℓ enc encUnary μ q)
+    (hV : ComputableInPowerExpTime V (encPair enc encBits) encOut (μ ∘ Prod.fst) p) :
+    ∃ (C d c : ℕ) (tℓ : α → ℕ) (tV : α × List Bool → ℕ),
       ComputableInO ℓ enc encUnary tℓ tℓ ∧
       ComputableInO V (encPair enc encBits) encOut tV tV ∧
       ∀ a w, w.length = ℓ a →
         ((enc a).length + tℓ a + tV (a, w) : ℝ) ≤
-          c * ((2 : ℝ) ^ (C * (μ a + 1 : ℝ) ^ q) * ((enc a).length + 1) ^ d) + c := by
-  obtain ⟨q, ℓ, hpq, hq₀, hq₁, ⟨C, d, hℓ⟩, hwidth⟩ :=
-    exists_computableInPowerExpTime_unary_majorant hμ hp A e
+          c * ((2 : ℝ) ^ (C * (μ a + 1 : ℝ) ^ q) * ((enc a).length + 1 : ℝ) ^ d) + c := by
+  obtain ⟨C, d, hℓ⟩ := hℓ
   obtain ⟨tℓ, c, hℓ, htℓ⟩ := hℓ.exists_computableInO
   obtain ⟨l, hlen⟩ := hℓ.length_le_time
   obtain ⟨D, f, hV⟩ := hV
@@ -98,8 +98,7 @@ private theorem exists_seededClock {β : Type} {encOut : β ↪ List Bool}
   let K := 2 * c + 1
   let J := l * K + 3
   let M := 1 + k * (2 * J + 1) ^ f + k
-  refine ⟨q, ⌈(D : ℝ)⌉₊ + C * (f + 1), d' * (f + 1), K + M, ℓ, tℓ, tV,
-    hpq, hq₀, hq₁, hwidth, hℓ, hV, ?_⟩
+  refine ⟨⌈(D : ℝ)⌉₊ + C * (f + 1), d' * (f + 1), K + M, tℓ, tV, hℓ, hV, ?_⟩
   intro a w hw
   have hP : ((enc a).length + 1 : ℝ) ≤ P a := by
     simpa only [pow_one] using pow_le_two_rpow_mul_pow (L := (enc a).length) (d := 1)
@@ -147,9 +146,26 @@ private theorem exists_seededClock {β : Type} {encOut : β ↪ List Bool}
     (x := (μ a + 1 : ℝ)) (y := ((enc a).length + 1 : ℝ)) (R := (D : ℝ))
     (q := q) (r := p) (le_add_of_nonneg_left (Nat.cast_nonneg _))
     (by positivity) (Nat.cast_nonneg D)
-  rw [max_eq_left hpq.le] at henv
+  rw [max_eq_left hpq] at henv
   exact (hwork.trans (mul_le_mul_of_nonneg_left henv (Nat.cast_nonneg (K + M)))).trans
     (le_add_of_nonneg_right (Nat.cast_nonneg (K + M)))
+
+private theorem exists_seededClock {β : Type} {encOut : β ↪ List Bool}
+    (hμ : ComputableInPolyTime μ enc encUnary) (hp : p < 1) {V : α × List Bool → β}
+    (hV : ComputableInPowerExpTime V (encPair enc encBits) encOut (μ ∘ Prod.fst) p)
+    (A e : ℕ) :
+    ∃ (q : ℝ) (C d c : ℕ) (ℓ tℓ : α → ℕ) (tV : α × List Bool → ℕ),
+      p < q ∧ 0 < q ∧ q < 1 ∧
+      (∀ a, (2 : ℝ) ^ (A * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e ≤ ℓ a) ∧
+      ComputableInO ℓ enc encUnary tℓ tℓ ∧
+      ComputableInO V (encPair enc encBits) encOut tV tV ∧
+      ∀ a w, w.length = ℓ a →
+        ((enc a).length + tℓ a + tV (a, w) : ℝ) ≤
+          c * ((2 : ℝ) ^ (C * (μ a + 1 : ℝ) ^ q) * ((enc a).length + 1) ^ d) + c := by
+  obtain ⟨q, ℓ, hpq, hq₀, hq₁, hℓ, hwidth⟩ :=
+    exists_computableInPowerExpTime_unary_majorant hμ hp A e
+  obtain ⟨C, d, c, tℓ, tV, hℓ, hV, htime⟩ := exists_seededClockOfWidth hpq.le hℓ hV
+  exact ⟨q, C, d, c, ℓ, tℓ, tV, hpq, hq₀, hq₁, hwidth, hℓ, hV, htime⟩
 
 /-- A verifier whose error guarantees hold at every seed length above a power-exponential
 threshold yields a seeded solver. The chosen seed length is computable in unary, and the
@@ -364,6 +380,102 @@ theorem ComputesWithErrorInPowerExpTime.exists_amplifiedVerifier {β : Type} [De
   exact ⟨_, _, hw, hv, fun a =>
     (herror a (f a) (by norm_num) (by norm_num) (herr a)).trans
       (mul_le_mul_of_nonneg_right (amplificationRate (target a)) (by positivity))⟩
+
+private theorem polyTime_atPower {β : Type} {encOut : β ↪ List Bool} {f : α → β}
+    (h : ComputableInPolyTime f enc encOut) : ComputableInPowerExpTime f enc encOut μ p := by
+  obtain ⟨e, he⟩ := ComputableInExpTime.of_computableInPolyTime (μ := μ) h
+  exact ⟨0, e, by simpa only [Nat.cast_zero, zero_mul] using he⟩
+
+private theorem powerTime_postcompose {β γ : Type} {encMid : β ↪ List Bool}
+    {encOut : γ ↪ List Bool} {f : α → β} {g : β → γ}
+    (hg : ComputableInPolyTime g encMid encOut)
+    (hf : ComputableInPowerExpTime f enc encMid μ p) (hp : 0 ≤ p) :
+    ComputableInPowerExpTime (g ∘ f) enc encOut μ p := by
+  have hg' : ComputableInPowerExpTime g encMid encOut (fun _ => 0) 0 := polyTime_atPower hg
+  simpa only [mul_zero, max_eq_left hp] using
+    hg'.comp hf (b := 0) (K := 0) (fun _ => by simp) le_rfl
+
+private theorem computableInPowerExpTime_seedPrefix {β : Type} {encOut : β ↪ List Bool}
+    {width : α → ℕ} {V : α × List Bool → β} (hp : 0 ≤ p)
+    (hw : ComputableInPowerExpTime width enc encUnary μ p)
+    (hV : ComputableInPowerExpTime V (encPair enc encBits) encOut (μ ∘ Prod.fst) p) :
+    ComputableInPowerExpTime (fun x => V (x.1, x.2.take (width x.1)))
+      (encPair enc encBits) encOut (μ ∘ Prod.fst) p := by
+  let encSeeded := encPair enc encBits
+  have hfst : ComputableInPolyTime (Prod.fst : α × List Bool → α) encSeeded enc :=
+    ComputableInPolyTime.fst _ _
+  have hsnd : ComputableInPolyTime (Prod.snd : α × List Bool → List Bool) encSeeded encBits :=
+    ComputableInPolyTime.snd _ _
+  have hwidth : ComputableInPowerExpTime (width ∘ Prod.fst) encSeeded encUnary
+      (μ ∘ Prod.fst) p := by
+    simpa only [one_mul] using hw.comp_polyTime hfst (b := 1) (K := 0) (fun _ => by simp)
+      zero_le_one hp
+  have htrim := powerTime_postcompose ComputableInPolyTime.bitsTake
+    ((polyTime_atPower hsnd).prod hwidth) hp
+  have hpair := (polyTime_atPower hfst).prod htrim
+  simpa only [one_mul, max_self, Function.comp_def] using
+    hV.comp hpair (b := 1) (K := 0) (fun _ => by simp) hp
+
+/-- Two exact-output solvers with error at most one third can be combined by a polynomial-time
+function of their answers at the same exponent power and error bound. Amplify each solver to
+error at most one sixth and give it a prefix of a common uniform seed. The prefixes may overlap
+since the error analysis only needs a union bound. -/
+theorem ComputesWithErrorInPowerExpTime.combine_polyTime {β γ : Type}
+    [DecidableEq β] [DecidableEq γ] {encB : β ↪ List Bool} {encOut : γ ↪ List Bool}
+    {f₀ f₁ : α → β} {g : β × β → γ} (hp : 0 ≤ p)
+    (h₀ : ComputesWithErrorInPowerExpTime f₀ enc encB (1 / 3) μ p)
+    (h₁ : ComputesWithErrorInPowerExpTime f₁ enc encB (1 / 3) μ p)
+    (hg : ComputableInPolyTime g (encPair encB encB) encOut) :
+    ComputesWithErrorInPowerExpTime (fun a => g (f₀ a, f₁ a)) enc encOut (1 / 3) μ p := by
+  obtain ⟨w₀, V₀, hw₀, hV₀, he₀⟩ := h₀.exists_amplifiedVerifier (ComputableInPolyTime.const 1)
+  obtain ⟨w₁, V₁, hw₁, hV₁, he₁⟩ := h₁.exists_amplifiedVerifier (ComputableInPolyTime.const 1)
+  let ℓ (a : α) := max (w₀ a) (w₁ a)
+  let V (x : α × List Bool) := g (V₀ (x.1, x.2.take (w₀ x.1)), V₁ (x.1, x.2.take (w₁ x.1)))
+  have hℓ : ComputableInPowerExpTime ℓ enc encUnary μ p :=
+    powerTime_postcompose ComputableInPolyTime.unary_max (hw₀.prod hw₁) hp
+  have hV : ComputableInPowerExpTime V (encPair enc encBits) encOut (μ ∘ Prod.fst) p :=
+    powerTime_postcompose hg ((computableInPowerExpTime_seedPrefix hp hw₀ hV₀).prod
+      (computableInPowerExpTime_seedPrefix hp hw₁ hV₁)) hp
+  obtain ⟨C, e, c, tℓ, tV, hℓ, hV, htime⟩ := exists_seededClockOfWidth le_rfl hℓ hV
+  refine ⟨C, e, ℓ, V, tℓ, tℓ, tV, tV, c, hℓ, hV, htime, fun a => ?_⟩
+  let width (i : Bool) := if i then w₁ a else w₀ a
+  let bad (i : Bool) (x : α × List Bool) :=
+    if i then V₁ x != f₁ x.1 else V₀ x != f₀ x.1
+  have hw (i : Bool) : width i ≤ ℓ a := by
+    cases i
+    · exact le_max_left _ _
+    · exact le_max_right _ _
+  have hbad (i : Bool) : (acceptCount (bad i) a (width i) : ℝ) ≤
+      (1 / 6 : ℝ) * 2 ^ width i := by
+    have hε : (1 / 3 : ℝ) / 2 ^ (1 : ℕ) = 1 / 6 := by norm_num
+    cases i
+    · have h := he₀ a
+      rw [hε] at h
+      exact h
+    · have h := he₁ a
+      rw [hε] at h
+      exact h
+  have hcover := acceptCount_le_sum_of_take_cover Finset.univ bad width
+    (fun x => V x != g (f₀ x.1, f₁ x.1)) a (ℓ a) (fun i _ => hw i) (by
+      intro w _ hne
+      by_cases h₀ : V₀ (a, w.take (w₀ a)) = f₀ a
+      · refine ⟨true, Finset.mem_univ _, ?_⟩
+        simpa [bad, width] using (show (V₁ (a, w.take (w₁ a)) != f₁ a) = true from by
+          rw [bne_iff_ne]
+          intro h₁
+          simp [V, h₀, h₁] at hne)
+      · exact ⟨false, Finset.mem_univ _, by simpa [bad, width] using h₀⟩)
+  calc
+    _ ≤ ∑ i : Bool, (2 : ℝ) ^ (ℓ a - width i) * acceptCount (bad i) a (width i) := by
+      exact_mod_cast hcover
+    _ ≤ ∑ _ : Bool, (1 / 6 : ℝ) * (2 : ℝ) ^ ℓ a := by
+      apply Finset.sum_le_sum
+      intro i _
+      refine (mul_le_mul_of_nonneg_left (hbad i) (by positivity)).trans_eq ?_
+      rw [mul_left_comm, ← pow_add, Nat.sub_add_cancel (hw i)]
+    _ = _ := by
+      rw [Fintype.sum_bool]
+      ring
 
 /-- Zero-error seeded solvers of a language and deterministic deciders have the same power
 bound. The polynomial factor can absorb the cost of reading the encoded input. -/
