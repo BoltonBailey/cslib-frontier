@@ -20,6 +20,8 @@ returns the value of the auxiliary variable `a` in the unique solution extending
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.AffineDisperser4n.dot_toDenseRow`: the dot product of a dense row is the
+  sum over its terms.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.evaluateAux_eq`: `evaluateAux` evaluates an
   auxiliary variable.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.findAffineRep_spec`: `findAffineRep` is the affine
@@ -36,8 +38,11 @@ open Cslib.Complexity.XORSAT.Dense Cslib.Circuits Cslib.BitString
 
 variable {n : ℕ}
 
-private theorem dot_toDenseRow (N : ℕ) (T : Finset ℕ) (w : ℕ → Bool) (hT : ∀ i ∈ T, i < N) :
-    dot ((List.range N).map fun i => decide (i ∈ T)) ((List.range N).map w) = ∑ i ∈ T, w i := by
+/-- The dot product of the dense row of a set `T` of names below `N` with an assignment is the sum
+of the assignment over `T`. -/
+theorem dot_toDenseRow {N : ℕ} {T : Finset ℕ} (hT : ∀ i ∈ T, i < N) (c : Bool) (w : ℕ → Bool) :
+    dot (toDenseRow N T c).coeffs ((List.range N).map w) = ∑ i ∈ T, w i := by
+  change dot ((List.range N).map fun i => decide (i ∈ T)) ((List.range N).map w) = _
   have key : ∀ l : List ℕ, dot (l.map fun i => decide (i ∈ T)) (l.map w) =
       (l.map fun i => if i ∈ T then w i else 0).sum := fun l => by
     induction l with
@@ -66,7 +71,7 @@ private theorem dot_toDenseRow_varBound {S : State n} {T : Finset ℕ} (hT : T �
     (c : Bool) (v : ℕ → Bool) :
     dot (toDenseRow (varBound S) T c).coeffs ((List.range (varBound S)).map v) =
       ∑ i ∈ T, v i :=
-  dot_toDenseRow _ _ _ fun _ hi => Nat.lt_succ_of_le (Finset.le_sup (f := id) (hT hi))
+  dot_toDenseRow (fun _ hi => Nat.lt_succ_of_le (Finset.le_sup (f := id) (hT hi))) c v
 
 private theorem holds_auxSystem_iff {S : State n} (hwf : S.WellFormed) {a : ℕ}
     (ha : a ∈ S.params ∪ S.aux) (val v : ℕ → Bool) :

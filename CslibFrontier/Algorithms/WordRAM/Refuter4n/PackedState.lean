@@ -84,10 +84,11 @@ client is the `(D1)` search: `pFindD1` scans the gate mask and reads only packed
   values of coordinate, equation and literal rows.
 * `Cslib.Algorithms.WordRAM.Refuter4n.rowEval_substWord`, `PhiWords.restrict`, `PhiWords.swap`:
   exact row updates of the parameter map, with no side conditions beyond names below `N`.
-* `Cslib.Algorithms.WordRAM.Refuter4n.find?_sort_eq_find?_range`,
-  `findSome?_sort_eq_findSome?_range`: sorted searches are ascending bit scans.
-* `Cslib.Algorithms.WordRAM.Refuter4n.Rep.terms_lt`, `Rep.out_lt`, `Rep.pairs_lt`: names read by a
-  valid represented state are below `N`.
+* `Cslib.Algorithms.WordRAM.Refuter4n.sort_eq_filter_range`, `find?_sort_eq_find?_range`,
+  `findSome?_sort_eq_findSome?_range`: sorted lists and sorted searches are ascending bit scans.
+* `Cslib.Algorithms.WordRAM.Refuter4n.Rep.lt_of_mem_nameSet`, `Rep.lt_of_mem_params`,
+  `Rep.lt_of_mem_aux`, `Rep.lt_of_mem_gates`, `Rep.terms_lt`, `Rep.out_lt`, `Rep.pairs_lt`: names
+  of a represented state, and names read by a valid one, are below `N`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.fits`, `Rep.length_pairs`, `Rep.length_pairs_le`:
   every word fits at `w ≥ N + 2`, `w ≥ 4`; the pair list has one record per pair and at most `N`
   records.
@@ -123,7 +124,8 @@ variable {n : ℕ}
 theorem maskOf_lt {s : Finset ℕ} {N : ℕ} (hs : ∀ i ∈ s, i < N) : maskOf s < 2 ^ N :=
   Nat.geomSum_lt Nat.one_lt_two hs
 
-private theorem sort_eq_filter_range {s : Finset ℕ} {N : ℕ} (hs : ∀ i ∈ s, i < N) :
+/-- The sorted list of a set of names below `N` is the ascending filter of `List.range N`. -/
+theorem sort_eq_filter_range {s : Finset ℕ} {N : ℕ} (hs : ∀ i ∈ s, i < N) :
     s.sort (· ≤ ·) = (List.range N).filter fun i => decide (i ∈ s) :=
   (Finset.sortedLT_sort s).pairwise.eq_of_mem_iff ((List.pairwise_lt_range).filter _) fun i => by
     simp only [Finset.mem_sort, List.mem_filter, List.mem_range, decide_eq_true_eq]
@@ -508,16 +510,20 @@ namespace Rep
 
 variable {N E : ℕ} {P : PackedState} {S : State n}
 
-private theorem lt_of_mem_nameSet (h : Rep N E P S) {i : ℕ} (hi : i ∈ nameSet S) : i < N :=
+/-- Every name of a represented state is below `N`. -/
+theorem lt_of_mem_nameSet (h : Rep N E P S) {i : ℕ} (hi : i ∈ nameSet S) : i < N :=
   Finset.mem_range.1 (h.names hi)
 
-private theorem lt_of_mem_params (h : Rep N E P S) {i : ℕ} (hi : i ∈ S.params) : i < N :=
+/-- Every parameter of a represented state is below `N`. -/
+theorem lt_of_mem_params (h : Rep N E P S) {i : ℕ} (hi : i ∈ S.params) : i < N :=
   h.lt_of_mem_nameSet (by simp [nameSet, hi])
 
-private theorem lt_of_mem_aux (h : Rep N E P S) {i : ℕ} (hi : i ∈ S.aux) : i < N :=
+/-- Every auxiliary variable of a represented state is below `N`. -/
+theorem lt_of_mem_aux (h : Rep N E P S) {i : ℕ} (hi : i ∈ S.aux) : i < N :=
   h.lt_of_mem_nameSet (by simp [nameSet, hi])
 
-private theorem lt_of_mem_gates (h : Rep N E P S) {i : ℕ} (hi : i ∈ S.gates) : i < N :=
+/-- Every gate name of a represented state is below `N`. -/
+theorem lt_of_mem_gates (h : Rep N E P S) {i : ℕ} (hi : i ∈ S.gates) : i < N :=
   h.lt_of_mem_nameSet (by simp [nameSet, hi])
 
 /-- Terms of the equations of a valid represented state are named below `N`. -/

@@ -36,6 +36,8 @@ computed by dense `XORSAT` elimination, `evaluateAux`).
 
 * `Cslib.Circuits.Boolean.AffineDisperser4n.chooseStep?`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.applyStep`: choosing and performing a step.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.pairCandidates`: the ordered candidate pairs tried by
+  `findPair`.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.refuterRun`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.refuterLoop`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.candidateFamily`,
@@ -203,16 +205,19 @@ def findAffineRep {n} (S : State n) (a : ℕ) : Bool × Finset ℕ :=
   let T := S.params.filter fun y => evaluateAux S a (fun j => j == y) != c
   (c, T)
 
+/-- The candidate pairs of `p` with the partner `r`, in the order in which `findPair` tries them:
+`p` first with the four choices of biases, then `r` first. -/
+def pairCandidates (p r : ℕ) : List ZeroPair := [
+  ⟨p, false, r, false⟩, ⟨p, false, r, true⟩,
+  ⟨p, true, r, false⟩, ⟨p, true, r, true⟩,
+  ⟨r, false, p, false⟩, ⟨r, false, p, true⟩,
+  ⟨r, true, p, false⟩, ⟨r, true, p, true⟩
+]
+
 /-- The pair of `S` containing `p`, found by searching the possible partners in `S.params`. -/
 def findPair {n} (S : State n) (p : ℕ) : Option ZeroPair :=
   (S.params.sort (· ≤ ·)).findSome? fun r =>
-    let prs : List ZeroPair := [
-      ⟨p, false, r, false⟩, ⟨p, false, r, true⟩,
-      ⟨p, true, r, false⟩, ⟨p, true, r, true⟩,
-      ⟨r, false, p, false⟩, ⟨r, false, p, true⟩,
-      ⟨r, true, p, false⟩, ⟨r, true, p, true⟩
-    ]
-    prs.find? (fun (pr : ZeroPair) => decide (pr ∈ S.pairs))
+    (pairCandidates p r).find? (fun (pr : ZeroPair) => decide (pr ∈ S.pairs))
 
 /-- The children of `p`: the gates reading it, then the equations containing it, in increasing
 order. -/
