@@ -1200,6 +1200,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Crypto.Primitives.PRG.Deterministic
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine
 public import CslibFrontier.Foundations.Data.Nat.Choose
+public import CslibFrontier.Foundations.Data.Matrix.Immanant
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Boundary
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Time
@@ -9965,6 +9966,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.St
 public import CslibFrontier.Computability.Complexity.Parameterized.Hardness
 public import CslibFrontier.Computability.Complexity.Classes.Padding
 public import CslibFrontier.Computability.Automata.MPDA.PhaseSeparation
+public import CslibFrontier.Foundations.Data.Matrix.ResidueAggregation
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 public import CslibFrontier.Foundations.Syntax.PrefixParser
 public import CslibFrontier.Computability.Circuit.Boolean.AtLeast
