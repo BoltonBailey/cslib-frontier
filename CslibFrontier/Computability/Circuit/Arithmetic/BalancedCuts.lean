@@ -17,7 +17,7 @@ A syntactically multilinear arithmetic circuit with `g` gates computes, under ev
 of its inputs, a sum of at most `2 g + 1` products `A * B` in which `A` involves only the variables
 of a set `U` and `B` only the others, with `a ≤ |U| ≤ b`. The list of sets `U` depends only on the
 circuit, not on the specialization. This is the cut lemma of #8623
-[Anonymous, Lemma 9][Anonymous2026MultilinearCircuits], in the form of a forward induction over the
+[Anonymous, Lemma 10][Anonymous2026MonotoneCNF], in the form of a forward induction over the
 gates.
 
 **Scopes.** The inputs are specialized to polynomials `ρ i` in pairwise disjoint sets `V i` of
@@ -45,8 +45,8 @@ or the smaller argument of their multiplication.
 
 ## References
 
-* [Anonymous, *An Exponential Lower Bound for Syntactically Multilinear Circuits*,
-  Lemma 9][Anonymous2026MultilinearCircuits]
+* [Anonymous, *A Monotone 2-CNF with an Exponential Lower Bound for Syntactically Multilinear
+  Circuits*, Lemma 10][Anonymous2026MonotoneCNF]
 -/
 
 public section

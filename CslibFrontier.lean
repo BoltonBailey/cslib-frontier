@@ -4123,7 +4123,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExplicitBlockNetwork.TablePolyTime
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Cost
 public import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
-public import CslibFrontier.Computability.Circuit.Boolean.CycleMinorMeasures
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.ForestNavigation
 public import CslibFrontier.Crypto.Computational.MLDSA.PublicPairSigning
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.ThinProduct
@@ -6999,7 +6998,6 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathGeo
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Natural
 public import CslibFrontier.Computability.Complexity.Problems.Graph.CountingCNF
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage01
-public import CslibFrontier.Computability.Circuit.Boolean.CycleMinor
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalJacobianEvaluation
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterExecution
 public import CslibFrontier.Computability.Machines.AuxPDA.Surface
@@ -8451,7 +8449,6 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Random
 public import CslibFrontier.Foundations.Quantum.RegularCompression
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumCommitmentRegister
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Prepare
-public import CslibFrontier.Computability.Circuit.Boolean.CycleMinorQuasipolynomial
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Pointer.Exec
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.SourceBounds
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Combination
