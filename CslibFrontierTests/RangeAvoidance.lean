@@ -4,9 +4,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Josh Liebow-Feeser
 -/
 
-import CslibFrontier.Computability.Complexity.Classes.RangeAvoidance
+import CslibFrontier.Computability.Complexity.Classes.RangeAvoidance.Uniform
 
-/-! Concrete clients for `TFSigma2P`, `RangeAvoidance`, and `APEPP`. -/
+/-! Concrete clients for `TFSigma2P`, `RangeAvoidance`, `APEPP`, and uniform stretching-family
+compilation. -/
 
 namespace CslibFrontierTests.RangeAvoidance
 
@@ -120,5 +121,77 @@ example : RangeAvoidance ∈ TFSigma2P encRangeAvoidance := RangeAvoidance_mem_T
 example : RangeAvoidance ∈ APEPP encRangeAvoidance := RangeAvoidance_mem_APEPP
 example : SearchComplete @APEPP encRangeAvoidance RangeAvoidance :=
   RangeAvoidance_searchComplete_APEPP
+
+/-! ### Uniform stretching-family compilation and `APEPP` characterization -/
+
+/-- The uniform stretching family `u ↦ u ++ [false]` from `{0, 1} ^ n` to `{0, 1} ^ (n + 1)`.
+Every `n`-bit input produces a string ending in `false`, so every `(n + 1)`-bit string ending in
+`true` lies outside its range (including at `n = 0`). -/
+private def appendFalse (p : ℕ × List Bool) : List Bool :=
+  p.2 ++ [false]
+
+private theorem appendFalse_polytime :
+    ComputableInPolyTime appendFalse (encPair encUnary encBits) encBits :=
+  ComputableInPolyTime.bitsAppend (.snd encUnary encBits) (.const [false])
+
+private theorem succ_polytime :
+    ComputableInPolyTime (fun n : ℕ => n + 1) encUnary encUnary :=
+  ComputableInDegree.unary_succ.computableInPolyTime
+
+private theorem appendFalse_length (n : ℕ) (u : List Bool) (hu : u.length = n) :
+    (appendFalse (n, u)).length = n + 1 := by
+  simp [appendFalse, hu]
+
+/-- Compiling `appendFalse` yields admitted `RangeAvoidanceInstance` circuits with exact widths
+`n` and `n + 1`, an explicit polynomial gate-count bound, and exact evaluation on `{0, 1} ^ n`. -/
+example :
+    ∃ (f : ℕ → RangeAvoidanceInstance) (p : Polynomial ℕ),
+      ComputableInPolyTime f encUnary encRangeAvoidance ∧
+      (∀ n, (f n).val.inputLen = n) ∧
+      (∀ n, (f n).val.outputLen = n + 1) ∧
+      (∀ n, (f n).toCircuit.size ≤ p.eval (encUnary n).length) ∧
+      ∀ n u, u.length = n →
+        evalCircuitCode (f n).val.outputLen (f n).val.code u = appendFalse (n, u) :=
+  exists_uniformRangeAvoidanceInstances .id' succ_polytime appendFalse_polytime
+    Nat.lt_succ_self appendFalse_length
+
+example :
+    SearchReducible encUnary encRangeAvoidance
+      (avoidRel id (· + 1) appendFalse) RangeAvoidance :=
+  avoidRel_searchReducible_RangeAvoidance .id' succ_polytime appendFalse_polytime
+    Nat.lt_succ_self appendFalse_length
+
+example : avoidRel id (· + 1) appendFalse ∈ APEPP encUnary :=
+  avoidRel_mem_APEPP .id' succ_polytime appendFalse_polytime
+    Nat.lt_succ_self appendFalse_length
+
+example : avoidRel id (· + 1) appendFalse 0 [true] := by
+  refine ⟨rfl, fun u hu h => ?_⟩
+  cases u with
+  | nil => simp [appendFalse] at h
+  | cons _ _ => simp at hu
+
+example : ¬avoidRel id (· + 1) appendFalse 0 [false] := by
+  rintro ⟨-, h⟩
+  exact h [] rfl rfl
+
+example : avoidRel id (· + 1) appendFalse 1 [false, true] := by
+  refine ⟨rfl, fun u hu h => ?_⟩
+  rcases List.length_eq_one_iff.mp hu with ⟨b, rfl⟩
+  simp [appendFalse] at h
+
+example : ¬avoidRel id (· + 1) appendFalse 1 [false, false] := by
+  rintro ⟨-, h⟩
+  exact h [false] rfl rfl
+
+example :
+    ∃ (n m : RangeAvoidanceInstance → ℕ) (F : RangeAvoidanceInstance × List Bool → List Bool),
+      ComputableInPolyTime n encRangeAvoidance encUnary ∧
+      ComputableInPolyTime m encRangeAvoidance encUnary ∧
+      ComputableInPolyTime F (encPair encRangeAvoidance encBits) encBits ∧
+      (∀ a, n a < m a) ∧
+      (∀ a u, u.length = n a → (F (a, u)).length = m a) ∧
+      SearchReducible encRangeAvoidance encRangeAvoidance RangeAvoidance (avoidRel n m F) :=
+  mem_APEPP_iff_exists_uniformStretchingFamily.mp RangeAvoidance_mem_APEPP
 
 end CslibFrontierTests.RangeAvoidance

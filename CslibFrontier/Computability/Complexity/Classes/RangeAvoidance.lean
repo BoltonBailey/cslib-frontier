@@ -35,9 +35,11 @@ The class **`APEPP`** (*Abundant Polynomial Empty Pigeonhole Principle*) consist
 problems polynomial-time search-reducible to `RangeAvoidance`
 [Kleinberg, Korten, Mitropolsky and Papadimitriou][KleinbergKortenMitropolskyPapadimitriou2021],
 [Korten, Section 2][Korten2021]. Defining `APEPP` directly by reduction to `RangeAvoidance`
-makes `RangeAvoidance` complete for `APEPP` immediately by reflexivity; the companion bridge
-compiling uniform polynomial-time stretching families into `RangeAvoidanceInstance` via
-`Cslib.Complexity.exists_uniformCircuitCodes` is tracked as a follow-up in the same milestone.
+makes `RangeAvoidance` complete for `APEPP` immediately by reflexivity; the companion module
+`CslibFrontier.Computability.Complexity.Classes.RangeAvoidance.Uniform` compiles uniform
+polynomial-time stretching families into admitted `RangeAvoidanceInstance` values with exact
+widths and explicit polynomial circuit-size bounds, characterizing `APEPP` via uniform stretching
+families.
 
 No algorithmic upper bound (`APEPP ⊆ FPSearch`) or circuit lower bound is claimed here.
 

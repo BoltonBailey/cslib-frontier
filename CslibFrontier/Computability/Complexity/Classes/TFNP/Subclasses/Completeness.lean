@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
-import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -57,14 +56,9 @@ theorem exists_uniformCircuitCodes {n m : α → ℕ} {F : α × List Bool → L
     (hlen : ∀ a u, u.length = n a → (F (a, u)).length = m a) :
     ∃ code : α → CircuitCode, ComputableInPolyTime code enc encCode ∧
       ∀ a u, u.length = n a → evalCircuitOutputs (code a) u = F (a, u) := by
-  obtain ⟨circuits, hcode, hsem⟩ := CircuitValue.exists_uniformCircuitFamily hn hm hF
-  refine ⟨fun a => (circuits a).code, hcode, fun a u hu => ?_⟩
-  let x (i : Fin (n a)) := u.getD i.val false
-  have hx : List.ofFn x = u := List.ext_getElem (by simp [hu])
-    fun i _ hj => by simp only [List.getElem_ofFn, x, List.getD_eq_getElem _ _ hj]
-  rw [← hx, evalCircuitOutputs_code]
-  refine List.ext_getElem (by simp [hlen a _ List.length_ofFn]) fun i _ hj => ?_
-  simp only [List.getElem_ofFn, hsem a x, List.getD_eq_getElem _ _ hj]
+  obtain ⟨circuits, _, hcode, -, hsem⟩ :=
+    CircuitValue.exists_uniformCircuitFamily_exact hn hm hF hlen
+  exact ⟨fun a => (circuits a).code, hcode, hsem⟩
 
 private theorem exists_endomorphismCodes {n : α → ℕ} {F : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)

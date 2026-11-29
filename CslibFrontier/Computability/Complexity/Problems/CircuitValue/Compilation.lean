@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import Mathlib.Data.List.GetD
 
 /-!
 # Uniform circuit compilation for polynomial-time function families
@@ -31,6 +32,10 @@ gate count. Arbitrary instance encodings need no decoder, and correctness concer
 
 * `Cslib.Complexity.CircuitValue.exists_uniformCircuitFamily`: one polynomial-time circuit-code
   constructor for an entire polynomial-time family, with separately prescribed unary widths.
+* `Cslib.Complexity.CircuitValue.exists_uniformCircuitFamily_exact`: specialization to fixed-width
+  function families returning well-formed De Morgan circuits with exact widths `n a` and `m a`, a
+  polynomial-time code constructor, an explicit polynomial gate-count bound, and exact evaluation
+  agreement on `{0, 1} ^ (n a)`.
 
 ## References
 
@@ -177,5 +182,31 @@ theorem exists_uniformCircuitFamily {α : Type} {enc : α ↪ List Bool}
       (bundleCode (n a) (bits a 0).size ((List.range (m a)).map (fun j => (bits a j).code)))
     rw [hlistEq, bundleCode_code _ _ (fun j => hsize a j.val j.isLt.le)]
   · exact (congrFun (Circuit.eval_pi _ x) j).trans (hsem a j.val x)
+
+/-- Compile fixed-width function families into well-formed De Morgan circuits with exact input and
+output widths `n a` and `m a`, a polynomial-time code constructor, an explicit polynomial
+gate-count bound, and exact agreement with `F` on `{0, 1} ^ (n a)`. -/
+theorem exists_uniformCircuitFamily_exact {α : Type} {enc : α ↪ List Bool}
+    {n m : α → ℕ} {F : α × List Bool → List Bool}
+    (hn : ComputableInPolyTime n enc encUnary)
+    (hm : ComputableInPolyTime m enc encUnary)
+    (hF : ComputableInPolyTime F (encPair enc encBits) encBits)
+    (hlen : ∀ a u, u.length = n a → (F (a, u)).length = m a) :
+    ∃ (circuits : (a : α) → Circuit signature (n a) (m a)) (p : Polynomial ℕ),
+      ComputableInPolyTime (fun a => (circuits a).code) enc encCode ∧
+      (∀ a, (circuits a).size ≤ p.eval (enc a).length) ∧
+      ∀ a u, u.length = n a → evalCircuitOutputs (circuits a).code u = F (a, u) := by
+  obtain ⟨circuits, hcode, hsem⟩ := exists_uniformCircuitFamily hn hm hF
+  have hsize_pt : ComputableInPolyTime (fun a => (circuits a).size) enc encUnary := by
+    convert (ComputableInPolyTime.length_list encGate).comp hcode.fst' using 1
+    exact funext fun a => (Circuit.length_code_fst (circuits a)).symm
+  obtain ⟨p, hp⟩ := (ComputableInPolyTime.polyBounded hsize_pt).exists_polynomial
+  refine ⟨circuits, p, hcode, fun a => hp a, fun a u hu => ?_⟩
+  let x (i : Fin (n a)) := u[i.val]'(i.isLt.trans_eq hu.symm)
+  have hx : List.ofFn x = u :=
+    (List.ofFn_congr hu.symm x).trans List.ofFn_getElem
+  rw [← hx, evalCircuitOutputs_code]
+  refine List.ext_getElem (by simp [hlen a _ List.length_ofFn]) fun i _ hj => ?_
+  simp only [List.getElem_ofFn, hsem a x, List.getD_eq_getElem _ _ hj]
 
 end Cslib.Complexity.CircuitValue
