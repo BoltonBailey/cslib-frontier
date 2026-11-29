@@ -7725,7 +7725,6 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybr
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhileLayout
 public import CslibFrontier.Computability.PCP.TwoProverGame.CommutingValue
 public import CslibFrontier.DataStructure.SplayTree.WorkingSet
-public import CslibFrontier.Computability.Probabilistic.CoinOfDigits
 public import CslibFrontier.Computability.Complexity.Problems.Tautology
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.TranslatedCoefficientEvaluation
 public import CslibFrontier.MachineLearning.PACLearning.FiniteClass

@@ -14,21 +14,25 @@ import Mathlib.Analysis.SpecificLimits.Normed
 /-!
 # A coin of any bias from fair bits, by comparing with its binary digits
 
+This module formalizes only the unbounded coin-reading tree (`Cslib.Probability.DDGTree`) and
+weighted-series steps after [AroraBarak07], Lemma 7.14 (2007 draft numbering, §7.4, printed
+p. 124 / PDF p. 140). It does not construct a probabilistic Turing machine or bound
+`Turing.MultiTapePTM.expectedTime`; the machine-level expected-`O(1)` running-time statement of
+Lemma 7.14 remains open under #9192 (and #4711).
+
 Let `d : ℕ → Bool` be a binary expansion of `ρ = ∑ᵢ dᵢ 2^{-(i+1)}`. Every `ρ ∈ [0, 1]` has one;
 `ρ = 1` uses the expansion `0.111⋯`. The tree `coinOfDigits d` reads fair bits
 `b₀ b₁ ⋯` and compares them with `d₀ d₁ ⋯`. At the first index `i` with `bᵢ ≠ dᵢ` it outputs `dᵢ`,
 that is, whether the uniform number `0.b₀b₁⋯` lies below `ρ`. It outputs `true` with probability
 exactly `ρ` (`coinOfDigits_generates`). It is still running after `n` flips exactly when the first
-`n` bits match, with probability `2⁻ⁿ`. Hence it reads exactly `2` bits in expectation
-(`expectedFlips_coinOfDigits`), independently of `ρ`
-([Arora and Barak, Lemma 7.14]).
+`n` bits match, with probability `2⁻ⁿ`. Hence it reads exactly `2` fair bits in expectation
+(`expectedFlips_coinOfDigits`), independently of `ρ`.
 
-The digit `dₙ` is needed only when flip `n + 1` is read. If computing it costs `w n`, the expected
-total digit cost is `∑ₙ w n 2⁻ⁿ` (`expectedCostWith_coinOfDigits`), which is finite for every
-polynomially bounded `w` (`expectedCostWith_coinOfDigits_lt_top`). This is the expected-`O(1)`
-bound of the lemma for a fixed `ρ` whose digits are computable in polynomial time.
-`Cslib.Probability.DDGTree.exists_digitTime_expectedCostWith_coinOfDigits_lt_top` instantiates
-`w` with the time bound of a multitape machine computing the digits.
+For any caller-supplied weight function `w : ℕ → ℝ≥0∞` charged at flip `n + 1`, the expected
+weighted sum along `coinOfDigits d` is `∑ₙ w n 2⁻ⁿ` (`expectedCostWith_coinOfDigits`), which is
+finite for every polynomially bounded `w : ℕ → ℕ` (`expectedCostWith_coinOfDigits_lt_top`). These
+are purely analytic series bounds for an arbitrary weight `w`, not Turing-machine running-time
+bounds.
 
 ## Main definitions
 
@@ -36,16 +40,18 @@ bound of the lemma for a fixed `ρ` whose digits are computable in polynomial ti
 
 ## Main results
 
-* `Cslib.Probability.DDGTree.coinOfDigits_generates`: it generates the coin of bias `ρ`.
-* `Cslib.Probability.DDGTree.expectedFlips_coinOfDigits`: exactly `2` expected fair bits.
+* `Cslib.Probability.DDGTree.coinOfDigits_generates`: DDG-tree output-law step (exact coin of
+  bias `ρ`).
+* `Cslib.Probability.DDGTree.expectedFlips_coinOfDigits`: DDG-tree flip-count step (exactly `2`
+  expected fair bits).
 * `Cslib.Probability.DDGTree.expectedCostWith_coinOfDigits`,
-  `Cslib.Probability.DDGTree.expectedCostWith_coinOfDigits_lt_top`: geometrically weighted digit
-  costs, finite for polynomially bounded costs.
+  `Cslib.Probability.DDGTree.expectedCostWith_coinOfDigits_lt_top`: analytic geometrically
+  weighted series identity and finiteness for polynomially bounded weights `w`.
 
 ## References
 
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09], Lemma 7.14
-  (2007 draft numbering).
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak07], §7.4,
+  Lemma 7.14 (2007 draft, printed p. 124 / PDF p. 140).
 -/
 
 public section
@@ -117,8 +123,9 @@ theorem outputProb_coinOfDigits (d : ℕ → Bool) (x : Bool) :
   rw [ENNReal.tsum_eq_iSup_nat, outputProb]
   simp only [(run_coinOfDigits _ d).2]
 
-/-- **Exact biased coin from fair bits** ([Arora and Barak, Lemma 7.14]): if `d` is a binary
-expansion of `ρ`, the digit-comparison tree generates the coin of bias `ρ`. -/
+/-- Intermediate DDG-tree output-law step (after [AroraBarak07], Lemma 7.14; not the full
+probabilistic Turing-machine theorem, tracked in #9192): if `d` is a binary expansion of `ρ`, the
+digit-comparison tree generates the coin of bias `ρ` from fair bits. -/
 theorem coinOfDigits_generates {d : ℕ → Bool} {ρ : I}
     (hd : HasSum (fun i => if d i then (2⁻¹ : ℝ) ^ (i + 1) else 0) ρ) :
     (coinOfDigits d).Generates (PMF.coin ρ) := by
@@ -141,20 +148,25 @@ theorem coinOfDigits_generates {d : ℕ → Bool} {ρ : I}
     exact htrue ▸ ENNReal.ofReal_ne_top
   · rw [PMF.coin_apply, ite_eq_left rfl, htrue]
 
-/-- Expected total digit cost: with cost `w n` for the digit compared at flip `n + 1`, the expected
-cost is `∑ₙ w n 2⁻ⁿ`. -/
+/-- Analytic weighted-series identity for `coinOfDigits` (not a Turing-machine running-time bound):
+for any digit sequence `d` and any caller-supplied weight `w : ℕ → ℝ≥0∞` charged at flip `n + 1`,
+the expected weight is `∑ₙ w n 2⁻ⁿ`. -/
 theorem expectedCostWith_coinOfDigits (d : ℕ → Bool) (w : ℕ → ℝ≥0∞) :
     (coinOfDigits d).expectedCostWith (PMF.uniformOfFintype Bool) w = ∑' n, w n * 2⁻¹ ^ n := by
   simp [expectedCostWith, ← run_eq_runWith, run_coinOfDigits_none]
 
-/-- **Expected two fair bits** ([Arora and Barak, Lemma 7.14]): the comparison reads exactly two
-fair bits in expectation, for every bias. -/
+/-- Intermediate DDG-tree flip-count step (after [AroraBarak07], Lemma 7.14; counts fair coin
+flips only, not Turing-machine steps, tracked in #9192): the digit-comparison tree reads exactly
+two fair bits in expectation, for every digit sequence `d`. -/
 theorem expectedFlips_coinOfDigits (d : ℕ → Bool) : (coinOfDigits d).expectedFlips = 2 := by
   rw [expectedFlips_eq_expectedFlipsWith, expectedFlipsWith_eq_expectedCostWith,
     expectedCostWith_coinOfDigits]
   simp [ENNReal.tsum_geometric, ENNReal.one_sub_inv_two]
 
-/-- A polynomially bounded digit cost has finite expectation. -/
+/-- Analytic weighted-series finiteness step (not a Turing-machine running-time bound; the PTM
+theorem for [AroraBarak07], Lemma 7.14 is tracked in #9192): for any digit sequence `d` and any
+polynomially bounded weight `w : ℕ → ℕ`, the geometrically weighted series `∑ₙ w n 2⁻ⁿ` is
+finite. -/
 theorem expectedCostWith_coinOfDigits_lt_top (d : ℕ → Bool) {w : ℕ → ℕ}
     (hw : PolynomiallyBounded w) :
     (coinOfDigits d).expectedCostWith (PMF.uniformOfFintype Bool) (fun n => w n) < ⊤ := by

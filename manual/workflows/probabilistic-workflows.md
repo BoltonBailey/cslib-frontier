@@ -435,17 +435,18 @@ On `PMF.coin ρ` with `0 < ρ < 1`, `vonNeumann_generatesWith_coin` gives an exa
 `expectedFlipsWith_coin_vonNeumann` gives exactly `ENNReal.ofReal (ρ * (1 - ρ))⁻¹` flips.
 `exists_generatesWith_coin_iff` shows that `0 < ρ < 1` is necessary: at bias `0` or `1` the coin is
 deterministic (`runWith_pure`). In the other direction, import
-[DDGTree/Digits.lean](../../CslibFrontier/Probability/DDGTree/Digits.lean) for Lemma 7.14.
+[DDGTree/Digits.lean](../../CslibFrontier/Probability/DDGTree/Digits.lean) for the coin-reading
+tree steps after Lemma 7.14 (not the full probabilistic Turing-machine running-time bound, which
+remains open under [#9192](https://github.com/cslib-community/cslib-frontier/issues/9192)).
 `coinOfDigits d` compares fair bits with a binary expansion `d` of `ρ`, stated as
 `HasSum (fun i => if d i then 2⁻¹ ^ (i + 1) else 0) ρ`. Use the expansion `0.111⋯` for `ρ = 1`.
 It generates `PMF.coin ρ` (`coinOfDigits_generates`) and reads exactly two fair bits in expectation
-(`expectedFlips_coinOfDigits`). Its expected digit cost is `∑ₙ w n 2⁻ⁿ`
-(`expectedCostWith_coinOfDigits`), which is finite for polynomially bounded `w`.
-[Computability/Probabilistic/CoinOfDigits.lean](../../CslibFrontier/Computability/Probabilistic/CoinOfDigits.lean)
-instantiates `w` with the time bound of a multitape machine computing the digits from `encUnary`.
-The comparison loop itself is charged one unit per flip, not compiled to a machine. The
+(`expectedFlips_coinOfDigits`). For any caller-supplied weight function `w`, its expected weighted
+sum is `∑ₙ w n 2⁻ⁿ` (`expectedCostWith_coinOfDigits`), which is finite for polynomially bounded
+`w` (`expectedCostWith_coinOfDigits_lt_top`); this is an analytic weight series rather than a
+Turing-machine step count. The
 [checked clients](../../CslibFrontierTests/BiasedCoinSamplers.lean) cover bias `1/3` (`9/2` flips),
-the impossible bias `0`, `ρ = 1` and a constant digit machine; run
+the impossible bias `0`, `ρ = 1`, `ρ = 1/2`, polynomial weights and the zero-weight boundary; run
 `scripts/build.sh CslibFrontierTests.BiasedCoinSamplers`.
 
 When an exact sampler instead repeats a fixed-width `width`-bit decoder `attempt : List Bool → Option α`,

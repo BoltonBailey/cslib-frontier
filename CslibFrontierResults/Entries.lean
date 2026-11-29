@@ -458,8 +458,8 @@ import CslibFrontier.MachineLearning.PACLearning.FundamentalTheorem
 import CslibFrontier.MachineLearning.PACLearning.MDL
 import CslibFrontier.MachineLearning.PACLearning.NatarajanDimension
 import CslibFrontier.MachineLearning.PACLearning.Nonuniform
-import CslibFrontier.Computability.Probabilistic.CoinOfDigits
 import CslibFrontier.Probability.BilinearFingerprint
+import CslibFrontier.Probability.DDGTree.Biased
 import CslibFrontier.Probability.Extractor.LeftoverHash
 import CslibFrontier.Probability.Extractor.TwoSource
 import CslibFrontier.Probability.Fooling.DecisionTree
@@ -1566,20 +1566,6 @@ register_result "von-neumann-fair-bit-extraction" where
   scope := "Unbounded coin-reading trees (DDG trees) run on independent flips of a coin of \
     bias 0 < rho < 1: exact fair output and exactly 1/(rho(1-rho)) expected flips. Some tree \
     outputs a fair bit iff 0 < rho < 1. Cost counts coin flips; no Turing-machine runtime."
-
-register_result "biased-coin-from-fair-digits" where
-  title := "A coin of any bias from fair coins with expected two flips"
-  topic := "randomized complexity"
-  sources := [
-    { paper := AroraBarak07, theorem := "Lemma 7.14",
-      locator := "Web draft 2007-01-08, §7.4, printed p. 124; PDF p. 140" }
-  ]
-  theorems := [Cslib.Probability.DDGTree.coinOfDigits_spec_of_computableInPolyTime]
-  scope := "Digit-comparison DDG tree for any binary expansion of rho in [0,1] (rho = 1 via \
-    0.111...): exact coin of bias rho, exactly 2 expected fair bits. With digits polynomial-time \
-    from the unary index, the expected sum of the digit machine's time bounds (plus one per \
-    flip) is the finite series sum_n (t n + 1) 2^-n. The comparison loop is not compiled to a \
-    Turing machine."
 
 register_result "or-exact-degree" where
   title := "Polynomials computing OR on the cube have full degree"
