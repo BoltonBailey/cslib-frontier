@@ -5,6 +5,8 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.PCP.Encoded.Amplification.Iteration
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Tactic.PolyTime
 
 /-! Complete encoding bounds and certificate inference for normalized amplification loops. -/
@@ -43,9 +45,22 @@ example : ComputableInPolyTime (fun x =>
   fail_if_success (clear hgraph; polytime)
   polytime
 
+-- A caller can cap the number of rounds and still charge the full graph encoding.
+example : ComputableInPolyTime
+    (fun x => Graph.amplifyIter fallback rotate T q
+      (min 1 (Nat.clog 2 (graph x).edges.length)) (graph x))
+    input (Graph.encoding (encPi (encPi encBool))) :=
+  Graph.isPolyTime_amplifyIter hgraph hwellFormed
+    (ComputableInPolyTime.unary_min' (ComputableInPolyTime.const 1) (by fun_prop))
+    (fun _ => min_le_right _ _) family rotate hrotate hcost fallback T q
+
 example (g : Graph Constraint) :
     Graph.amplifyIter fallback rotate T q 0 g = g := by
   unfold Graph.amplifyIter
   rfl
+
+example (n : ℕ) :
+    (Graph.amplifyIter fallback rotate T q 2 ⟨n, []⟩).edges.length = 0 := by
+  rw [Graph.length_edges_amplifyIter, List.length_nil, mul_zero]
 
 end CslibFrontierTests.PCPEncodedAmplificationIteration

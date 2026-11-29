@@ -764,20 +764,9 @@ theorem isPolyTime_amplifyIterLabels_clog {Input : Type} {input : Input ↪ List
       (fun x => amplifyIterLabels fallback rotate T q
         (Nat.clog 2 (graph x).edges.length) (graph x) (labels x))
       input (encList encSelectedAlphabet) := by
-  let walks := Fintype.card (PowerLabel D T q)
-  let factor :=
-    (2 + 2 * walks) * Fintype.card (SelectedComposeSlot (PowerAlphabet D SelectedAlphabet T)) +
-      2 * walks * Fintype.card (Fin 5 × Rand (PowerAlphabet D SelectedAlphabet T)) * 6
+  let factor := amplifySizeFactor SelectedAlphabet D T q
   let descriptorBound := Fintype.card SelectedAlphabet * (6 * Fintype.card SelectedAlphabet + 1)
-  have hgrowth (g : Graph Constraint) :
-      (g.amplify id fallback rotate T q).vertices +
-        (g.amplify id fallback rotate T q).edges.length ≤
-          factor * (g.vertices + g.edges.length) := by
-    calc _ = factor * g.edges.length := by
-           simp only [vertices_amplify, length_edges_amplify, factor, walks,
-             Fintype.card_eq_nat_card]
-           ring
-      _ ≤ _ := Nat.mul_le_mul_left _ (Nat.le_add_left _ _)
+  have hgrowth := vertices_add_edges_amplify_le id fallback rotate T q
   have hconv : ComputableInPolyTime (id : Constraint → Constraint)
       (encPi (encPi encBool)) encConstraintTable := .of_finite _
   have heval' : ComputableInPolyTime
