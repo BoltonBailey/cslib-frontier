@@ -931,28 +931,28 @@ def cbcAllTagsTwo (g : BitString n → BitString n) (msg : BitString n × BitStr
   (g msg.1, g (g msg.1 + msg.2))
 /-- **Leaked-intermediate-tags forgery attack ([KatzLindell2020], Exercise 4.14(a), p. 142)**:
   queries `(0, 0)`, `(1^n, 0)`, and `(1^n, 1^n)`, and uses the leaked first-block tags to forge a
-  fresh 2-block message. -/
+  fresh 2-block message: `(0, 1^n)` with tag `c` when `a.1 = b.1`, or `(0, a.1 + b.1)` with tag
+  `(a.1, b.2)` otherwise. -/
 def cbcLeakedTagsAttack (oracle : (BitString n × BitString n) → BitString n × BitString n) :
     ForgeryTrace (BitString n × BitString n) (BitString n × BitString n) :=
   let z : BitString n := 0; let o : BitString n := 1
   let a := oracle (z, z); let b := oracle (o, z); let c := oracle (o, o)
-  let forge := if a.1 = b.1 then ((z, o), c) else ((z, a.1 + b.1), b)
+  let forge := if a.1 = b.1 then ((z, o), c) else ((z, a.1 + b.1), (a.1, b.2))
   ⟨[(z, z), (o, z), (o, o)], forge.1, forge.2⟩
 private theorem zero_ne_one_of_pos (hn : 0 < n) : (0 : BitString n) ≠ 1 := by
   intro h; exact Bool.false_ne_true (congrFun h ⟨0, hn⟩)
-/-- `cbcLeakedTagsAttack` makes `3` queries and outputs a fresh 2-block message with a valid
-  final tag for every round function `g` whenever `0 < n` ([KatzLindell2020], Exercise 4.14(a),
-  p. 142). -/
+/-- `cbcLeakedTagsAttack` makes `3` queries and outputs a valid fresh 2-block forgery against
+  `cbcAllTagsTwo g` for every round function `g` whenever `0 < n` ([KatzLindell2020], Exercise
+  4.14(a), p. 142). -/
 theorem cbcLeakedTagsAttack_valid (hn : 0 < n) (g : BitString n → BitString n) :
     let trace := cbcLeakedTagsAttack (cbcAllTagsTwo g)
-    trace.queries.length = 3 ∧ trace.message ∉ trace.queries ∧
-      (cbcAllTagsTwo g trace.message).2 = trace.tag.2 := by
+    trace.queries.length = 3 ∧ trace.Valid (cbcAllTagsTwo g) := by
   have hzo : (0 : BitString n) ≠ 1 := zero_ne_one_of_pos hn
   by_cases h : g 0 = g ((1 : BitString n))
-  · simp [cbcLeakedTagsAttack, cbcAllTagsTwo, h, hzo, Ne.symm hzo]
+  · simp [cbcLeakedTagsAttack, ForgeryTrace.Valid, cbcAllTagsTwo, h, hzo, Ne.symm hzo]
   · have hx : g 0 + g ((1 : BitString n)) ≠ 0 := fun e =>
       h (by simpa using congrArg (· + g ((1 : BitString n))) e)
-    simp [cbcLeakedTagsAttack, cbcAllTagsTwo, h, hzo, hx]
+    simp [cbcLeakedTagsAttack, ForgeryTrace.Valid, cbcAllTagsTwo, h, hzo, hx]
 /-- Insecure random-IV CBC-MAC variant that outputs `(iv, cbcMacBlocks g iv msg)`
   ([KatzLindell2020], Exercise 4.14(b), p. 142). -/
 def cbcRandomIVMac (g : BitString n → BitString n) (iv : BitString n)
