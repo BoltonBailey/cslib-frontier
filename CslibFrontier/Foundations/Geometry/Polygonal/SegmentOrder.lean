@@ -24,24 +24,6 @@ public section
 
 namespace Cslib.Polygonal.Route
 
-private theorem eval_eq_of_position_eq {p : Route} (i j : Fin p.segments) {s t : ℝ}
-    (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1)
-    (h : p.position i s = p.position j t) : p.eval i s = p.eval j t := by
-  have equalOfEarlier (a b : Fin p.segments) {u v : ℝ} (hu : u ∈ Set.Icc 0 1)
-      (hv : v ∈ Set.Icc 0 1) (hab : a < b)
-      (hpos : p.position a u = p.position b v) : p.eval a u = p.eval b v := by
-    have hstep : (a.val : ℝ) + 1 ≤ b.val := by exact_mod_cast hab
-    dsimp only [position] at hpos
-    have hu1 : u = 1 := by linarith [hu.2, hv.1]
-    have hv0 : v = 0 := by linarith [hu.2, hv.1]
-    have hk : a.succ = b.castSucc :=
-      Fin.ext (by exact_mod_cast (by linarith : (a.val : ℝ) + 1 = b.val))
-    simp only [hu1, hv0, eval, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one, hk]
-  rcases lt_trichotomy i j with hij | rfl | hji
-  · exact equalOfEarlier i j hs ht hij h
-  · rw [add_left_cancel h]
-  · exact (equalOfEarlier j i ht hs hji h.symm).symm
-
 variable {α : Type*} [LinearOrder α] (f : ℂ → α) {p : Route}
 
 private theorem observed_nodes_strictMono
@@ -101,7 +83,7 @@ theorem eval_lt_iff_position_lt_of_strictMonoOn (p : Route) (f : ℂ → α)
   refine ⟨fun he => ?_, observe_lt_of_position_lt f h i j hs ht⟩
   rcases lt_trichotomy (p.position i s) (p.position j t) with hp | hp | hp
   · exact hp
-  · exact (he.ne (congrArg f (eval_eq_of_position_eq i j hs ht hp))).elim
+  · exact (he.ne (congrArg f (p.eval_eq_of_position_eq i j hs ht hp))).elim
   · exact (lt_asymm he (observe_lt_of_position_lt f h j i ht hs hp)).elim
 
 /-- A scalar observation strictly increasing on every segment certifies simplicity. -/
