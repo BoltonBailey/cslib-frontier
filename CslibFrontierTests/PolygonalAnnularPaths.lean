@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.Polygonal.AnnularSpokes
 import CslibFrontier.Foundations.Geometry.Polygonal.AnnularPaths
+import CslibFrontier.Foundations.Topology.FirstContact
 import Mathlib.Analysis.SpecialFunctions.Complex.Circle
 import Mathlib.Tactic.FinCases
 
@@ -156,5 +157,104 @@ example : ∃ T : Fin 3 → Route,
     (by simpa only [threePorts_angle htwo] using threeAngles_injective true)
     (by simpa only [threePorts_angle zero_lt_one] using threeAngles_order false)
     (by simpa only [threePorts_angle htwo] using threeAngles_order true)
+
+-- Reversing three annular ports forces two of the paths to meet.
+example (p : ∀ i : Fin 3, Path (threePorts 1 false i.rev) (threePorts 2 false i))
+    (hp : ∀ i (t : unitInterval), t ≠ 0 → t ≠ 1 → ‖p i t‖ ∈ Set.Ioo (1 : ℝ) 2) :
+    ∃ i j : Fin 3, i ≠ j ∧ ∃ s t : unitInterval, p i s = p j t := by
+  by_contra! hdisj
+  have hangle {r : ℝ} (hr : 0 < r) (i : Fin 3) :
+      ((threePorts r false i).arg : Real.Angle) = threeAngles false i := by
+    simpa only [sub_zero] using threePorts_angle hr false i
+  have hbase : sbtw (threeAngles false 2 : Real.Angle) (threeAngles false 1 : Real.Angle)
+      (threeAngles false 0 : Real.Angle) :=
+    (threeAngles_order false 1 0 (by decide) (by decide) (by decide)).mpr (by decide)
+  have hstart : sbtw ((threePorts 1 false (0 : Fin 3).rev).arg : Real.Angle)
+      ((threePorts 1 false (1 : Fin 3).rev).arg : Real.Angle)
+      ((threePorts 1 false (2 : Fin 3).rev).arg : Real.Angle) := by
+    change sbtw ((threePorts 1 false 2).arg : Real.Angle)
+      ((threePorts 1 false 1).arg : Real.Angle) ((threePorts 1 false 0).arg : Real.Angle)
+    simpa only [hangle zero_lt_one] using hbase
+  have htwo : (0 : ℝ) < 2 := by norm_num
+  have he := (sbtw_arg_ends_iff_of_disjoint_annular_paths p zero_lt_one (by norm_num)
+    (fun i => by simpa only [sub_zero] using threePorts_norm zero_lt_one false i.rev)
+    (fun i => by simpa only [sub_zero] using threePorts_norm htwo false i)
+    hp hdisj).mp hstart
+  exact hbase.not_sbtw (by simpa only [hangle htwo] using he)
+
+private noncomputable def returningRadius (t : ℝ) : ℝ := t * ((t - 1 / 2) ^ 2 + 1 / 100)
+
+private theorem returningRadius_pos {t : ℝ} (ht : 0 < t) : 0 < returningRadius t :=
+  mul_pos ht (add_pos_of_nonneg_of_pos (sq_nonneg _) (by norm_num))
+
+private noncomputable def returningPath (i : Fin 3) :
+    Path 0 (threePorts (returningRadius 1) false i.rev) :=
+  Path.ofLine (f := fun t => threePorts (returningRadius t) false i.rev)
+    ((by unfold threePorts returningRadius; fun_prop :
+      Continuous (fun t => threePorts (returningRadius t) false i.rev))).continuousOn
+    (by simp [threePorts, returningRadius]) rfl
+
+private theorem returningPath_norm (i : Fin 3) (t : unitInterval) :
+    ‖returningPath i t‖ = returningRadius t := by
+  change ‖threePorts (returningRadius t) false i.rev‖ = _
+  have hρ : 0 ≤ returningRadius t :=
+    mul_nonneg t.property.1 (by positivity)
+  simp [threePorts, Complex.norm_real, Real.norm_of_nonneg hρ]
+
+-- All three paths turn inward across the reference circle before their endpoints.
+-- Their inner last contacts nevertheless exist and retain the cyclic order.
+example :
+    (∀ i, 1 / 100 < ‖returningPath i ⟨1 / 4, by constructor <;> norm_num⟩‖ ∧
+      ‖returningPath i ⟨1 / 2, by constructor <;> norm_num⟩‖ < 1 / 100) ∧
+    ∃ δ > (0 : ℝ), ∀ ρ ∈ Set.Ioo 0 δ, ∃ t : Fin 3 → unitInterval,
+      (∀ i, ‖returningPath i (t i)‖ = ρ) ∧
+      (∀ i (u : unitInterval), t i < u → ρ < ‖returningPath i u‖) ∧
+      sbtw ((returningPath 0 (t 0)).arg : Real.Angle)
+        ((returningPath 1 (t 1)).arg : Real.Angle) ((returningPath 2 (t 2)).arg : Real.Angle) := by
+  constructor
+  · intro i
+    norm_num [returningPath_norm, returningRadius]
+  have htpos {t : unitInterval} (ht : t ≠ 0) : 0 < (t : ℝ) :=
+    t.property.1.lt_of_ne (fun he => ht (Subtype.ext he.symm))
+  have hangle (i : Fin 3) (t : unitInterval) (ht : t ≠ 0) :
+      ((returningPath i t).arg : Real.Angle) = threeAngles false i.rev := by
+    change ((threePorts (returningRadius t) false i.rev).arg : Real.Angle) = _
+    simpa only [sub_zero] using
+      threePorts_angle (returningRadius_pos (htpos ht)) false i.rev
+  have hnz (i : Fin 3) (t : unitInterval) (ht : t ≠ 0) : returningPath i t ≠ 0 :=
+    norm_pos_iff.mp ((returningPath_norm i t).symm ▸ returningRadius_pos (htpos ht))
+  have hdisj (i j : Fin 3) (hij : i ≠ j) (s t : unitInterval) (hs : s ≠ 0) (ht : t ≠ 0)
+      (he : returningPath i s = returningPath j t) : False := by
+    have heq := congrArg (fun z : ℂ => (z.arg : Real.Angle)) he
+    rw [hangle i s hs, hangle j t ht] at heq
+    exact hij (Fin.rev_involutive.injective (threeAngles_injective false heq))
+  have hR : (0 : ℝ) < 1 / 100 := by norm_num
+  have hfar (i : Fin 3) : 1 / 100 < ‖threePorts (returningRadius 1) false i.rev‖ := by
+    rw [← (returningPath i).target, returningPath_norm]
+    norm_num [returningRadius]
+  obtain ⟨δ, v, hδ, houter, horder⟩ :=
+    exists_stable_sbtw_last_contacts returningPath hR hfar hnz hdisj
+  refine ⟨min δ (1 / 100), lt_min hδ hR, fun ρ hρ => ?_⟩
+  have hlast (i : Fin 3) : ∃ u : unitInterval, ‖returningPath i u‖ = ρ ∧
+      ∀ w : unitInterval, u < w → ρ < ‖returningPath i w‖ := by
+    let f (t : ℝ) := ‖(returningPath i).extend t‖
+    have hf : Continuous f := (returningPath i).continuous_extend.norm
+    have h₀ : f 0 ≤ ρ := by simpa [f] using hρ.1.le
+    have h₁ : ρ < f 1 := by
+      rw [show f 1 = ‖threePorts (returningRadius 1) false i.rev‖ from by simp [f]]
+      exact (hρ.2.trans_le (min_le_right _ _)).trans (hfar i)
+    obtain ⟨u, hu, he, hpost⟩ := hf.exists_last_level_before zero_le_one h₀ h₁
+    let w : unitInterval := ⟨u, hu.1, hu.2.le⟩
+    change ‖(returningPath i).extend (w : ℝ)‖ = ρ at he
+    rw [Path.extend_apply _ w.property] at he
+    refine ⟨w, he, fun s hs => ?_⟩
+    simpa only [f, Path.extend_apply _ s.property] using hpost (s : ℝ) ⟨hs, s.property.2⟩
+  choose t hhit htail using hlast
+  refine ⟨t, hhit, htail, (horder hρ.1 (hρ.2.trans_le (min_le_left _ _)) t hhit htail).mpr ?_⟩
+  have hv₀ (i : Fin 3) : v i ≠ 0 := by
+    intro he
+    exact hR.ne (by simpa only [he, Path.source, norm_zero] using houter i)
+  rw [hangle 0 _ (hv₀ 0), hangle 1 _ (hv₀ 1), hangle 2 _ (hv₀ 2)]
+  exact (threeAngles_order false 1 0 (by decide) (by decide) (by decide)).mpr (by decide)
 
 end CslibFrontierTests.PolygonalAnnularPaths
