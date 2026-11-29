@@ -121,6 +121,14 @@ def inputMove (n p : ℕ) : SignType → ℕ
   | .zero => p
   | .pos => min (p + 1) (n + 1)
 
+omit [Fintype State] in
+/-- The arithmetic input move agrees with clamping a valid input-head position. -/
+theorem inputMove_eq {n : ℕ} (pos : Fin (n + 2)) (d : SignType) :
+    inputMove n pos.val d = (moveInputPos pos d).val := by
+  have h := val_moveInputPos_eq pos d
+  have hb := pos.isLt
+  cases d <;> simp only [inputMove, SignType.cast] at * <;> omega
+
 /-- Update the fixed register tuple by a fixed native action. -/
 noncomputable def nextRegisters (n : ℕ) (r : Register k → ℕ) (a : Action k Bool State) :
     Register k → ℕ

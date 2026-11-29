@@ -67,20 +67,12 @@ theorem outputCode_eq_one_iff {w : List Bool} : outputCode w = 1 ↔ w = [true] 
   unfold outputCode
   split_ifs <;> simp_all
 
-omit [Fintype State] in
-/-- The arithmetic input move agrees with native clamping. -/
-theorem inputMove_eq (v : FiniteCfg k Bool State) (d : SignType) :
-    inputMove v.input.length v.inputPos.val d = (moveInputPos v.inputPos d).val := by
-  have h := val_moveInputPos_eq v.inputPos d
-  have hb := v.inputPos.isLt
-  cases d <;> simp only [inputMove, SignType.cast] at * <;> omega
-
 /-- The arithmetic tuple update agrees with the summarized finite view step. -/
 theorem registers_step (v : FiniteCfg k Bool State) (a : Action k Bool State) :
     registers (v.step a).summarizeOutput = nextRegisters v.input.length (registers v) a := by
   funext i
   cases i with
-  | inputPos => exact (inputMove_eq v a.inputTape).symm
+  | inputPos => exact (inputMove_eq v.inputPos a.inputTape).symm
   | control => rfl
   | output => exact outputCode_append v.output a.output
   | head i => exact congrArg Prod.fst (tapeCode_step (v.workTapes i) (a.workTapes i))

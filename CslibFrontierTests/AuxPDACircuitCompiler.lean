@@ -49,19 +49,62 @@ open Cslib.Code.JustesenFamily Cslib.Reachability.Hoza
 example :
     let d : BoundedSurfaceDigits := ⟨0, 0, 2, 20 * 27 + 4, 0, 0⟩
     d.workHead 2 1 0 = 0 ∧ d.workHead 2 1 1 = 2 ∧
-      d.workSymbol 2 1 0 = 2 ∧ d.workSymbol 2 1 1 = 1 := by decide
+      d.workSymbol 2 1 0 = 2 ∧ d.workSymbol 2 1 1 = 1 ∧
+      d.writtenWorkTapeWord 2 1 1 2 = 5 := by decide
+
+private def unitEquivFin1 : Unit ≃ Fin 1 where
+  toFun _ := ⟨0, by decide⟩
+  invFun _ := ()
+  left_inv _ := rfl
+  right_inv i := by fin_cases i; rfl
+
+-- Initial work heads occupy the center cell on both radius-one tapes.
+example : boundedSurfaceStartIndex 1 1 2 1 1 = 135594 := by decide
+
+-- The same numbered layout reads a data cell and leaves both end cells blank.
+example :
+    boundedSurfaceInputSymbol 1 1 0 0 0 [true] = none ∧
+    boundedSurfaceInputSymbol 1 1 0 0 12 [true] = some true ∧
+    boundedSurfaceInputSymbol 1 1 0 0 24 [true] = none := by
+  decide
+
+-- The first head sees true and the other sees false, in tape order.
+example :
+    let d : BoundedSurfaceDigits := ⟨0, 1, 2, 20 * 27 + 4, 1, 0⟩
+    let symbols : Fin 2 → Option Bool := fun i => some (i.val == 0)
+    d.matchesObservation 1 () (some ()) symbols unitEquivFin1 unitEquivFin1 = true ∧
+    d.matchesObservation 1 () (some ()) (fun i => symbols i.rev)
+      unitEquivFin1 unitEquivFin1 = false := by
+  decide
+
+-- Check clamping and the state, stack and output summaries alongside the boundary write.
+example :
+    let before : BoundedSurfaceDigits := ⟨2, 1, 2, 0, 0, 0⟩
+    let after : BoundedSurfaceDigits := ⟨2, 0, 1, 2, 1, 1⟩
+    let act : Turing.Action 1 Bool Unit :=
+      ⟨.pos, fun _ => (some (some true), .neg), some true, none⟩
+    before.matchesTapeAction after 1 1 act (some ()) unitEquivFin1 unitEquivFin1 = true ∧
+    before.matchesTapeAction { after with output := 2 } 1 1 act (some ())
+      unitEquivFin1 unitEquivFin1 = false ∧
+    before.matchesTapeAction after 1 1
+      { act with workTapes := fun _ : Fin 1 => (some (some true), .pos) }
+      (some ()) unitEquivFin1 unitEquivFin1 = false := by
+  decide
 
 open ComputableInSpace in
-example : ComputableInSpace (fun id =>
-      (boundedSurfaceDigits 1 1 2 1 id).workSymbol 2 1 1)
-    encNat encNat (fun id => (encNat id).length) := by
+example :
+    ComputableInSpace (fun id => (boundedSurfaceDigits 1 1 2 1 id).workSymbol 2 1 1)
+      encNat encNat (fun id => (encNat id).length) ∧
+    ComputableInSpace (fun id => (boundedSurfaceDigits 1 1 2 1 id).writtenWorkTapeWord 2 1 1 2)
+      encNat encNat (fun id => (encNat id).length) := by
   have hid := budget_id (enc := encNat) (.refl _)
   have hs : ComputableInSpace (fun _ => 1) encNat encNat (fun id => (encNat id).length) :=
     budget_const 1
   have hr : (fun _ : ℕ => 1) ≼ (fun id => (encNat id).length) :=
     .of_le_linear 0 1 fun _ => by simp
-  exact BoundedSurfaceDigits.workSymbol_inSpace (1 : Fin 2)
-    (boundedSurfaceDigits_inSpace 1 1 2 hid hs hr) hs hr
+  have hd := boundedSurfaceDigits_inSpace 1 1 2 hid hs hr
+  exact ⟨BoundedSurfaceDigits.workSymbol_inSpace (1 : Fin 2) hd hs hr,
+    BoundedSurfaceDigits.writtenWorkTapeWord_inSpace (1 : Fin 2) hd hs hr (budget_const 2)⟩
 
 /-- A 1-tape bounded surface configuration with head at the right boundary `+1 ∈ window 1`:
 moving left stays inside `[-1, 1]` (`isSome`), while moving right leaves `[-1, 1]` (`none`). -/
@@ -100,12 +143,6 @@ example :
 
 /-! ## 2. Concrete Dyck-1 `AuxPDA` compiled to a normal-form semi-unbounded circuit -/
 
-private def unitEquivFin1 : Unit ≃ Fin 1 where
-  toFun _ := ⟨0, by decide⟩
-  invFun _ := ()
-  left_inv _ := rfl
-  right_inv i := by fin_cases i; rfl
-
 private def dyck1Balance : ℕ → List Bool → Bool
   | depth, [] => depth == 0
   | depth, false :: rest => dyck1Balance (depth + 1) rest
@@ -139,6 +176,26 @@ private instance (q : Unit) (inp : Option Bool) (work : Fin 0 → Option Bool)
     Decidable (dyck1AuxPDA.Tr q inp work top act) := by
   change Decidable (act ∈ dyck1Tr inp top)
   infer_instance
+
+-- Reading the push and pop at different positions must restore the original empty top.
+example :
+    let word := [false, true]
+    let src := initBoundedSurface dyck1AuxPDA word 0
+    let mid := { src with inputPos := 2, topSym := some () }
+    let dst := { src with inputPos := 3 }
+    let index := boundedSurfaceEquivFin unitEquivFin1 unitEquivFin1 word 0
+    let pushSymbol := boundedSurfaceInputSymbol 1 1 0 0 (index src).val word
+    let popSymbol := boundedSurfaceInputSymbol 1 1 0 0 (index mid).val word
+    boundedPushPopWithSymbols unitEquivFin1 unitEquivFin1 dyck1AuxPDA word.length 0
+        (index src).val (index mid).val (index mid).val (index dst).val
+        pushSymbol popSymbol = true ∧
+    ¬ boundedPushPopWithSymbols unitEquivFin1 unitEquivFin1 dyck1AuxPDA word.length 0
+        (index src).val (index mid).val (index mid).val (index { dst with topSym := some () }).val
+        pushSymbol popSymbol = true := by
+  dsimp only
+  rw [boundedSurfaceInputSymbol_eq, boundedSurfaceInputSymbol_eq]
+  rw [boundedPushPopWithSymbols_eq_true, boundedPushPopWithSymbols_eq_true]
+  decide
 
 private def dyck1Cfg (w : List Bool) (pos : Fin (w.length + 2)) (stack : List Unit) :
     AuxPDA.Cfg 0 Bool Unit Unit w :=

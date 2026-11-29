@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.AuxPDA.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial
 import CslibFrontier.Foundations.Data.Nat.Log
 
@@ -210,6 +211,12 @@ lemma Cfg.surface_toRepresentativeCfg {k : ℕ} {StackSym State : Type*} {input 
 lemma Cfg.surface_inputSymbol {k : ℕ} {StackSym State : Type*} {input : List Bool}
     (c : Cfg k Bool StackSym State input) :
     c.surface.inputSymbol = c.tapes.inputSymbol := rfl
+
+/-- The surface input head uses the same blank end cells as the native tape. -/
+theorem SurfaceCfg.inputSymbol_eq_inputAt {k : ℕ} {StackSym State : Type*}
+    {input : List Bool} (s : SurfaceCfg k StackSym State input) :
+    s.inputSymbol = Turing.inputAt input s.inputPos.val :=
+  Turing.Cfg.inputSymbol_eq_inputAt s.toRepresentativeCfg.tapes
 
 lemma Cfg.surface_workTapeSymbols {k : ℕ} {StackSym State : Type*} {input : List Bool}
     (c : Cfg k Bool StackSym State input) :
