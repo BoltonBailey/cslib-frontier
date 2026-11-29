@@ -23,6 +23,8 @@ encoded-length factors as the deterministic bound.
 ## Main definitions
 
 * `Cslib.Complexity.SolvesWithErrorInPowerExpTime`: a worst-case time bound for seeded solvers.
+* `Cslib.Complexity.ComputesWithErrorInTimeO` and
+  `Cslib.Complexity.ComputesWithErrorInPowerExpTime`: the bounds for returning exact values.
 
 ## Main results
 
@@ -32,6 +34,8 @@ encoded-length factors as the deterministic bound.
   bound through a deterministic promise reduction.
 * `Cslib.Complexity.SolvesWithErrorInPowerExpTime.of_seededVerifier`: allocate a unary seed
   when the verifier's error guarantees hold at every length above a power-exponential bound.
+* `Cslib.Complexity.ComputesWithErrorInPowerExpTime.of_seededVerifier`: the same seed preparation
+  for exact-output computations.
 * `Cslib.Complexity.SolvesWithErrorInPowerExpTime.exists_amplifiedVerifier`: amplify with an
   input-dependent unary error schedule, preserving the power in the time bound.
 -/
@@ -52,6 +56,24 @@ where `L` is the encoded input length. The time bound holds on every seed. -/
   ∃ C e : ℕ, SolvesWithErrorInTimeO Q enc E
     fun a => (2 : ℝ) ^ (C * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e
 
+/-- A seeded multitape computation of `f` returns an encoded value. Its unary seed-length
+program and output program fit a common `O(T a)` bound on every seed of the chosen length.
+At most an `ε` fraction of those seeds return a value different from `f a`. -/
+@[expose] def ComputesWithErrorInTimeO {β : Type} [DecidableEq β] (f : α → β)
+    (enc : α ↪ List Bool) (encOut : β ↪ List Bool) (ε : ℝ) (T : α → ℝ) : Prop :=
+  ∃ (ℓ : α → ℕ) (V : α × List Bool → β) (Tℓ Sℓ : α → ℕ) (Tv Sv : α × List Bool → ℕ) (c : ℕ),
+    ComputableInO ℓ enc encUnary Tℓ Sℓ ∧
+    ComputableInO V (encPair enc encBits) encOut Tv Sv ∧
+    (∀ a w, w.length = ℓ a → ((enc a).length + Tℓ a + Tv (a, w) : ℝ) ≤ c * T a + c) ∧
+    ∀ a, (acceptCount (fun p => V p != f p.1) a (ℓ a) : ℝ) ≤ ε * (2 : ℝ) ^ ℓ a
+
+/-- Exact-output randomized computation with time exponential in the `p`-th power of
+`μ a + 1` and polynomial in the original encoded input length. -/
+@[expose] def ComputesWithErrorInPowerExpTime {β : Type} [DecidableEq β] (f : α → β)
+    (enc : α ↪ List Bool) (encOut : β ↪ List Bool) (ε : ℝ) (μ : α → ℕ) (p : ℝ) : Prop :=
+  ∃ C e : ℕ, ComputesWithErrorInTimeO f enc encOut ε
+    fun a => (2 : ℝ) ^ (C * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e
+
 /-- Relaxing the error profile preserves the power-exponential running time. -/
 theorem SolvesWithErrorInPowerExpTime.mono_error {Q : PromiseProblem α} {E₁ E₂ : ErrorModel}
     (h : SolvesWithErrorInPowerExpTime Q enc E₁ μ p) (hE : E₁ ≤ E₂) :
@@ -59,20 +81,18 @@ theorem SolvesWithErrorInPowerExpTime.mono_error {Q : PromiseProblem α} {E₁ E
   obtain ⟨C, e, h⟩ := h
   exact ⟨C, e, h.mono_error hE⟩
 
-/-- A verifier whose error guarantees hold at every seed length above a power-exponential
-threshold yields a seeded solver. The chosen seed length is computable in unary, and the
-solver accounts for generating it and running on the full framed input at a power below one. -/
-theorem SolvesWithErrorInPowerExpTime.of_seededVerifier {Q : PromiseProblem α} {E : ErrorModel}
-    (hμ : ComputableInPolyTime μ enc encUnary) (hp : p < 1) {V : α × List Bool → Bool}
-    (hV : ComputableInPowerExpTime V (encPair enc encBits) encBool (μ ∘ Prod.fst) p)
-    (A e : ℕ)
-    (hyes : ∀ a ∈ Q.yes, ∀ n : ℕ,
-      (2 : ℝ) ^ (A * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e ≤ n →
-      (acceptCount (fun x => !V x) a n : ℝ) ≤ E.yesErr * (2 : ℝ) ^ n)
-    (hno : ∀ a ∈ Q.no, ∀ n : ℕ,
-      (2 : ℝ) ^ (A * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e ≤ n →
-      (acceptCount V a n : ℝ) ≤ E.noErr * (2 : ℝ) ^ n) :
-    ∃ q : ℝ, p < q ∧ 0 < q ∧ q < 1 ∧ SolvesWithErrorInPowerExpTime Q enc E μ q := by
+private theorem exists_seededClock {β : Type} {encOut : β ↪ List Bool}
+    (hμ : ComputableInPolyTime μ enc encUnary) (hp : p < 1) {V : α × List Bool → β}
+    (hV : ComputableInPowerExpTime V (encPair enc encBits) encOut (μ ∘ Prod.fst) p)
+    (A e : ℕ) :
+    ∃ (q : ℝ) (C d c : ℕ) (ℓ tℓ : α → ℕ) (tV : α × List Bool → ℕ),
+      p < q ∧ 0 < q ∧ q < 1 ∧
+      (∀ a, (2 : ℝ) ^ (A * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e ≤ ℓ a) ∧
+      ComputableInO ℓ enc encUnary tℓ tℓ ∧
+      ComputableInO V (encPair enc encBits) encOut tV tV ∧
+      ∀ a w, w.length = ℓ a →
+        ((enc a).length + tℓ a + tV (a, w) : ℝ) ≤
+          c * ((2 : ℝ) ^ (C * (μ a + 1 : ℝ) ^ q) * ((enc a).length + 1) ^ d) + c := by
   obtain ⟨q, ℓ, hpq, hq₀, hq₁, ⟨C, d, hℓ⟩, hwidth⟩ :=
     exists_computableInPowerExpTime_unary_majorant hμ hp A e
   obtain ⟨tℓ, c, hℓ, htℓ⟩ := hℓ.exists_computableInO
@@ -85,9 +105,8 @@ theorem SolvesWithErrorInPowerExpTime.of_seededVerifier {Q : PromiseProblem α} 
   let K := 2 * c + 1
   let J := l * K + 3
   let M := 1 + k * (2 * J + 1) ^ f + k
-  refine ⟨q, hpq, hq₀, hq₁, ⌈(D : ℝ)⌉₊ + C * (f + 1), d' * (f + 1),
-    ℓ, V, tℓ, tℓ, tV, tV, K + M, hℓ, hV, ?_,
-    fun a ha => hyes a ha (ℓ a) (hwidth a), fun a ha => hno a ha (ℓ a) (hwidth a)⟩
+  refine ⟨q, ⌈(D : ℝ)⌉₊ + C * (f + 1), d' * (f + 1), K + M, ℓ, tℓ, tV,
+    hpq, hq₀, hq₁, hwidth, hℓ, hV, ?_⟩
   intro a w hw
   have hP : ((enc a).length + 1 : ℝ) ≤ P a := by
     simpa only [pow_one] using pow_le_two_rpow_mul_pow (L := (enc a).length) (d := 1)
@@ -138,6 +157,42 @@ theorem SolvesWithErrorInPowerExpTime.of_seededVerifier {Q : PromiseProblem α} 
   rw [max_eq_left hpq.le] at henv
   exact (hwork.trans (mul_le_mul_of_nonneg_left henv (Nat.cast_nonneg (K + M)))).trans
     (le_add_of_nonneg_right (Nat.cast_nonneg (K + M)))
+
+/-- A verifier whose error guarantees hold at every seed length above a power-exponential
+threshold yields a seeded solver. The chosen seed length is computable in unary, and the
+solver accounts for generating it and running on the full framed input at a power below one. -/
+theorem SolvesWithErrorInPowerExpTime.of_seededVerifier {Q : PromiseProblem α} {E : ErrorModel}
+    (hμ : ComputableInPolyTime μ enc encUnary) (hp : p < 1) {V : α × List Bool → Bool}
+    (hV : ComputableInPowerExpTime V (encPair enc encBits) encBool (μ ∘ Prod.fst) p)
+    (A e : ℕ)
+    (hyes : ∀ a ∈ Q.yes, ∀ n : ℕ,
+      (2 : ℝ) ^ (A * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e ≤ n →
+      (acceptCount (fun x => !V x) a n : ℝ) ≤ E.yesErr * (2 : ℝ) ^ n)
+    (hno : ∀ a ∈ Q.no, ∀ n : ℕ,
+      (2 : ℝ) ^ (A * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e ≤ n →
+      (acceptCount V a n : ℝ) ≤ E.noErr * (2 : ℝ) ^ n) :
+    ∃ q : ℝ, p < q ∧ 0 < q ∧ q < 1 ∧ SolvesWithErrorInPowerExpTime Q enc E μ q := by
+  obtain ⟨q, C, d, c, ℓ, tℓ, tV, hpq, hq₀, hq₁, hwidth, hℓ, hV, htime⟩ :=
+    exists_seededClock hμ hp hV A e
+  exact ⟨q, hpq, hq₀, hq₁, C, d, ℓ, V, tℓ, tℓ, tV, tV, c, hℓ, hV, htime,
+    fun a ha => hyes a ha (ℓ a) (hwidth a), fun a ha => hno a ha (ℓ a) (hwidth a)⟩
+
+/-- An exact-output verifier with error at most `ε` at every seed width above a
+power-exponential threshold yields a native solver. Preparing the unary seed width and
+running the verifier on the whole framed input keep the exponent power below one. -/
+theorem ComputesWithErrorInPowerExpTime.of_seededVerifier {β : Type} [DecidableEq β]
+    {f : α → β} {encOut : β ↪ List Bool} {ε : ℝ}
+    (hμ : ComputableInPolyTime μ enc encUnary) (hp : p < 1) {V : α × List Bool → β}
+    (hV : ComputableInPowerExpTime V (encPair enc encBits) encOut (μ ∘ Prod.fst) p)
+    (A e : ℕ)
+    (herror : ∀ a (n : ℕ),
+      (2 : ℝ) ^ (A * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e ≤ n →
+      (acceptCount (fun x => V x != f x.1) a n : ℝ) ≤ ε * (2 : ℝ) ^ n) :
+    ∃ q : ℝ, p < q ∧ 0 < q ∧ q < 1 ∧ ComputesWithErrorInPowerExpTime f enc encOut ε μ q := by
+  obtain ⟨q, C, d, c, ℓ, tℓ, tV, hpq, hq₀, hq₁, hwidth, hℓ, hV, htime⟩ :=
+    exists_seededClock hμ hp hV A e
+  exact ⟨q, hpq, hq₀, hq₁, C, d, ℓ, V, tℓ, tℓ, tV, tV, c, hℓ, hV, htime,
+    fun a => herror a (ℓ a) (hwidth a)⟩
 
 /-- A polynomial-time unary schedule `target` can lower bounded two-sided error to
 `(1 / 3) / 2 ^ target a` by strict majority. Both the amplified unary seed length and the
