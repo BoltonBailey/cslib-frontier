@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.RealArithmetic.FormulaWordValidation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 
 /-!
 # Existential and existential–universal real truth problems
@@ -32,6 +33,11 @@ claimed in this module.
 
 * `Cslib.Complexity.encFormula_mem_ETR`: encoding preserves existential truth.
 * `Cslib.Complexity.encFormula_mem_ExistsForallTheory`: encoding preserves two-block truth.
+* `Cslib.Complexity.mem_ExistsForallTheory_iff_decode`: two-block truth on every bit word.
+
+The total input view adapts `ExistsForall.language_iff_normalized` from lean-canny's
+`CountingHierarchy/ExistsForallLanguage` at `970f28a5ecefc1327402ade16c068aa4b1b2c183`.
+It uses Frontier's strict pair decoder and finite formula view.
 -/
 
 public section
@@ -92,5 +98,65 @@ theorem encFormula_mem_ExistsForallTheory {r s : ℕ} (p : Formula (r + s)) :
     rw [encFormula_rename f (fun _ => rfl), encFormula_rename g (fun _ => rfl), hword]
   rwa [← Formula.existsForallSolutionSet_rename_castLE (Nat.le_max_left s t) p, hpq,
     Formula.existsForallSolutionSet_rename_castLE (Nat.le_max_right s t) q]
+
+/-- Decode the framed unary existential-block length and the raw matrix word in polynomial
+time. Reencoding checks the frame. Matrix syntax is handled by `existsForallWordMatrix`. -/
+def existsForallWordDecoder : PartialDecoder (encPair encUnary encBits) :=
+  .ofDecoder (.pair Decoder.unary Decoder.bits)
+
+/-- View the raw matrix with `r` existential coordinates followed by `word.length`
+universal coordinates. The extension preserves all original variable indices and allows
+even a short matrix to have a larger, partly unused existential block. Malformed matrices
+become false. -/
+@[expose] noncomputable def existsForallWordMatrix (r : ℕ) (word : List Bool) :
+    Formula (r + word.length) :=
+  (Formula.ofWord word).rename (Fin.castLE (Nat.le_add_left word.length r))
+
+/-- A malformed matrix becomes false in any existential block size. -/
+theorem existsForallWordMatrix_of_not_valid (r : ℕ) {word : List Bool}
+    (h : validFormulaWord word ≠ true) : existsForallWordMatrix r word = .false := by
+  rw [existsForallWordMatrix, Formula.ofWord_of_not_valid h]
+  rfl
+
+private theorem mem_ExistsForallTheory_frame (r : ℕ) (word : List Bool) :
+    encPair encUnary encBits (r, word) ∈ ExistsForallTheory ↔
+      (existsForallWordMatrix r word).existsForallSolutionSet.Nonempty := by
+  by_cases h : validFormulaWord word = true
+  · have hword : encFormula (r + word.length) (existsForallWordMatrix r word) = word := by
+      rw [existsForallWordMatrix,
+        encFormula_rename (Fin.castLE (Nat.le_add_left word.length r)) (fun _ => rfl),
+        encFormula_ofWord, normalizeFormulaWord, ite_eq_left h]
+    simpa only [hword] using encFormula_mem_ExistsForallTheory (existsForallWordMatrix r word)
+  · have hreject : encPair encUnary encBits (r, word) ∉ ExistsForallTheory := by
+      intro hw
+      obtain ⟨r', hw⟩ := Set.mem_iUnion.mp hw
+      obtain ⟨s, p, _, hp⟩ := Set.mem_iUnion.mp hw
+      have hword := congrArg Prod.snd ((encPair encUnary encBits).injective hp)
+      change encFormula (r' + s) p = word at hword
+      rw [← hword] at h
+      exact h (validFormulaWord_encFormula p)
+    rw [iff_false_intro hreject, false_iff, existsForallWordMatrix_of_not_valid r h]
+    simp [Formula.existsForallSolutionSet, Formula.solutionSet]
+
+/-- On every bit word, two-block truth is false when the frame fails to decode and otherwise
+is the two-block truth of the total matrix view. In particular either a malformed frame
+or a malformed matrix is rejected. -/
+theorem mem_ExistsForallTheory_iff_decode (word : List Bool) :
+    word ∈ ExistsForallTheory ↔
+      match existsForallWordDecoder.decode word with
+      | none => False
+      | some (r, matrix) => (existsForallWordMatrix r matrix).existsForallSolutionSet.Nonempty := by
+  cases h : existsForallWordDecoder.decode word with
+  | none =>
+    refine ⟨fun hw => ?_, False.elim⟩
+    obtain ⟨r, hw⟩ := Set.mem_iUnion.mp hw
+    obtain ⟨s, p, _, hp⟩ := Set.mem_iUnion.mp hw
+    change encPair encUnary encBits (r, encFormula (r + s) p) = word at hp
+    rw [← hp, existsForallWordDecoder.decode_enc] at h
+    cases h
+  | some decoded =>
+    rcases decoded with ⟨r, matrix⟩
+    rw [← (existsForallWordDecoder.decode_eq_some_iff word (r, matrix)).mp h]
+    exact mem_ExistsForallTheory_frame r matrix
 
 end Cslib.Complexity
