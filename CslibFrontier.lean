@@ -7964,6 +7964,7 @@ public import CslibFrontier.Algorithms.WordRAM.RadixSort.Scan
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Operations
 public import CslibFrontier.Computability.Circuit.Fusion.Homomorphism
 public import CslibFrontier.Probability.PairwiseIndependentHash.ProductValidatedWords
+public import CslibFrontier.Computability.Complexity.Classes.RangeAvoidance
 public import CslibFrontier.Algorithms.Lean.MaxFlow.MinCostFlow
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ShiftedLabel
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural
@@ -9788,6 +9789,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowPerturbation
 public import CslibFrontier.Computability.WordRAM.PackedCount
 public import CslibFrontier.Algorithms.WordRAM.Schoening.Trial
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Assembly.GraphReorient
+public import CslibFrontier.Computability.Complexity.Classes.TFSigma2P
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Augmenting
 public import CslibFrontier.Logics.FirstOrder.Interpretation.Rank
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Evaluate
