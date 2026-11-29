@@ -95,4 +95,24 @@ example : 1 / (2 : ℝ) ^ 61 ≤ (rejectingPair.arithmeticAmplify.toGraph id).un
 example : ¬ (rejectingPair.arithmeticAmplify.toGraph id).Satisfiable :=
   mt (Graph.satisfiable_arithmeticAmplify_iff rejectingPair).mp rejectingPair_unsat
 
+-- A budget of one achieves the gap without edge growth when the initial value is high enough.
+example : ∃ g : Graph Constraint, gap ≤ (g.toGraph id).unsatVal ∧
+    g.edges.length ≤ rejectingPair.edges.length := by
+  have hg : rejectingPair.WellFormed := by
+    intro edge hedge
+    simp only [rejectingPair, List.mem_cons, List.not_mem_nil, or_false, or_self] at hedge
+    subst edge
+    exact ⟨by decide, by decide⟩
+  obtain ⟨f, a, -, -, hgap, hsize⟩ := Graph.exists_arithmeticAmplification_of_gap_budget
+    (input := encBool) (graph := fun _ => rejectingPair) (budget := fun _ => 1)
+    (.const _) (fun _ => hg) (.const _)
+  refine ⟨f true, hgap true ?_, ?_⟩
+  · have hv : (1 : ℝ) ≤ 2 * (rejectingPair.toGraph id).unsatVal := by
+      simpa [rejectingPair] using
+        (rejectingPair.toGraph id).one_le_card_mul_unsatVal rejectingPair_unsat
+    have hh : gap ≤ (1 : ℝ) / 2 := by norm_num [gap]
+    simpa only [Nat.cast_one, one_mul] using (show gap ≤ (rejectingPair.toGraph id).unsatVal by
+      linarith)
+  · simpa only [Nat.clog_one_right, pow_zero, one_mul] using hsize true
+
 end CslibFrontierTests.PCPEncodedArithmeticAmplification
