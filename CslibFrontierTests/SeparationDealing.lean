@@ -34,14 +34,16 @@ import Mathlib.Data.Fintype.BigOperators
 * One cut: the integers have a finite table of generators; and, under hypotheses, the cut of the
   dealing program with weaker bounds, the cost of its templates along its runs, and its size at a
   scale.
-* Numbers: closed examples of the numbers of units, row data and names, of a binary value, of
-  the time of a small dealing program, and of the bounds of one cut at the scale `10000`; under
-  hypotheses, the cut of the dealing program with the numbers of Theorem J.3. -/
+* Numbers: closed examples of the numbers of units, row data and names, of the time of a small
+  dealing program, and of the bounds of one cut at the scale `10000`; under hypotheses, the cut
+  of the dealing program with the numbers of Theorem J.3. -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.SeparationDealing
+
+open Cslib.BitString (lsbValue)
 
 open Cslib Cslib.Circuits.Arithmetic.Separation Cslib.Circuits.Arithmetic.Separation.Cut
   Cslib.Circuits.Arithmetic.Separation.Interpreter Cslib.Circuits.Arithmetic.Separation.Dealing
@@ -222,7 +224,7 @@ example [DecidableEq Γ] {θ : List Bool → F} {mu : Tape.Letter S Unit Γ → 
     [∀ n o x, Decidable (P.Good n o x)] {qn : Q → ℕ} {tg : M.Role → ℕ}
     {bT bub nl nub : List Bool} {hD : 1 < D} {hmm : mm ≤ D} {gp : Tree}
     {cb : Option Γ → Fin c → Bool} {bt : Bool → Γ} {i e : Q} {hU0 : U0 < D} {hU1 : U1 ≤ D}
-    {τ s τ' s' t T ℓ : ℕ} (hK : 0 < K) (hnl : KT.val nl = ℓ) (hnub : KT.val nub = ub)
+    {τ s τ' s' t T ℓ : ℕ} (hK : 0 < K) (hnl : lsbValue nl = ℓ) (hnub : lsbValue nub = ub)
     (hU : ∀ z : Tree, z.size ≤ s → Plain θ τ z →
       Tape.runVal mu i e (K * T) (fun _ => (tbits z).map bt) = pv θ z)
     (hval : ∀ z : Tree, z.size ≤ s → Tape.runVal mu i e (K * T) (fun _ => (tbits z).map bt) =
@@ -305,11 +307,6 @@ example : Fintype.card (Name 1 1 1 Unit Unit Unit) = 39 := by
   rw [Name.card_eq]
   simp
 
-/-- The word `[true, false]` is `2`, most significant bit first. -/
-example : BitString.binaryValue [true, false] = 2 := by
-  rw [show [true, false] = [false, true].reverse from rfl, ← KT.val_eq_binaryValue_reverse]
-  rfl
-
 /-- The time bound of the dealing program with codes of two bits, numbers at most `3`, one block,
 two groups, units of four bits, one cut unit and an argument of size `5`. -/
 example : dealTime 2 3 1 2 4 1 5 = 355586 := by
@@ -387,7 +384,7 @@ example {θ : List Bool → F} {mu : Tape.Letter S Unit Γ → Matrix Q Q F}
     (hGR : EvaluatesGroups θ mu cb kinds qn GROUP κ)
     (hkind : ∀ r, kinds[tg r]? = some ⟨M.law r.1, r.2⟩) (hP : P.Ok cap)
     (hT : BitString.binaryValue bT = T) (hub : BitString.binaryValue bub = ub)
-    (hnl : KT.val nl = ℓ) (hnub : KT.val nub = ub) (hℓ : ℓ ≤ T) (hlbT : bT.length ≤ Lc)
+    (hnl : lsbValue nl = ℓ) (hnub : lsbValue nub = ub) (hℓ : ℓ ≤ T) (hlbT : bT.length ≤ Lc)
     (hlbub : bub.length ≤ Lc) (hlnl : nl.length ≤ Lc) (hlnub : nub.length ≤ Lc)
     (hN : CutNumbers v K τ s k T ℓ ub lh X Lc m c ιb bd ev mm) (hκ : κ ≤ m)
     (hU : ∀ z : Tree, z.size ≤ s → Plain θ τ z →

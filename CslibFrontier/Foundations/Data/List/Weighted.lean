@@ -79,7 +79,7 @@ variable [Mul A] [AddMonoid A]
 @[simp] theorem weightedSum_cons (p : A × α) (l : List (A × α)) (G : α → A) :
     (p :: l).weightedSum G = p.1 * G p.2 + l.weightedSum G := rfl
 
-theorem weightedSum_append (l l' : List (A × α)) (G : α → A) :
+@[simp] theorem weightedSum_append (l l' : List (A × α)) (G : α → A) :
     (l ++ l').weightedSum G = l.weightedSum G + l'.weightedSum G := by
   simp [weightedSum]
 
