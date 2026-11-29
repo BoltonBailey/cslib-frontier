@@ -36,8 +36,9 @@ amplification supplies sufficiently accurate leaf verifiers for a shared-seed se
 * `polyBounded_nodeBound_powerBudget`: a polynomial bound on the encoded leaf formulas.
 * `exists_computableInO_searchDeclared_powerBudget`: exact declared counting and separate time
   and workspace bounds from a certified leaf counter.
-* `exists_computableInO_seededSearch_powerBudget`: a seed-carrying decision machine and
-  its error bound from a certified leaf verifier.
+* `exists_computableInO_seededSearch_powerBudget` and
+  `exists_computableInO_seededCount_powerBudget`: native shared-seed machines and error bounds
+  for decision and declared-variable counting, respectively.
 * `solvesWithErrorInPowerExpTime_of_powerBudgetLeaves`: allocate a shared seed and combine
   leaf verifiers whose clocks, seed widths, and errors meet the sparsification bounds.
 * `ComputableInPowerExpTime.SharpKSAT_numVars_of_size`: transfer a size-based power saving
@@ -264,6 +265,160 @@ theorem exists_computableInO_searchDeclared_powerBudget {C : Type} (encC : C ↪
     (countingTreeBound_countingThresholdBase hK (one_le_countingPowerBudget d declared))
     (fun ψ _ hw hsp hsub hlen => hcorrect _ ψ hw hsp hsub hlen) formula
 
+private abbrev seededLeaf (width : DeclaredCNF → ℕ) (V : DeclaredCNF × List Bool → ℕ)
+    (x : (List Bool × ℕ) × CNF ℕ) : ℕ :=
+  let a : DeclaredCNF := ⟨x.1.2, x.2⟩
+  V (a, x.1.1.take (width a))
+
+private abbrev seededCount (k d : ℕ) (width : DeclaredCNF → ℕ)
+    (V : DeclaredCNF × List Bool → ℕ) (p : DeclaredCNF × List Bool) : ℕ :=
+  declaredSearch k d (seededLeaf width V) (p.2, p.1.numVars, p.1.formula)
+
+private theorem seededSearch_resources {γ : Type} {encOut : γ ↪ List Bool}
+    {readout : ℕ → γ} (hreadout : ComputableInPolyTime readout encNat encOut)
+    {k d : ℕ} (hk : 2 ≤ k) (hd : 1 ≤ d)
+    {width : DeclaredCNF → ℕ} {V : DeclaredCNF × List Bool → ℕ}
+    {Tw Sw : DeclaredCNF → ℕ} {Tv Sv : DeclaredCNF × List Bool → ℕ}
+    (hwidth : ComputableInO width encDeclaredCNF encUnary Tw Sw)
+    (hV : ComputableInO V (encPair encDeclaredCNF encBits) encNat Tv Sv)
+    (hcap : ∀ p, V p ≤ 2 ^ p.1.formula.numVars)
+    {R Q : DeclaredCNF × List Bool → ℕ}
+    (hresources : ∀ (seed : List Bool) (a : DeclaredCNF) (ψ : CNF ℕ),
+      let M := countingThresholdBase k (countingPowerBudget d a.numVars)
+      let leaf : DeclaredCNF := ⟨a.numVars, ψ⟩
+      let leafSize := (encPair encDeclaredCNF encBits (leaf, seed)).length
+      let query := (leaf, seed.take (width leaf))
+      (∀ c ∈ ψ, c.length ≤ k) → isSparse (countingThreshold M) k ψ = true →
+      ψ.vars.toFinset ⊆ Finset.range a.numVars → ψ.length ≤ occBound k M * a.numVars + 1 →
+      (encCNF ψ).length ≤ nodeBound k (countingDepthCoeff k M) a.formula →
+      20 * leafSize + Tw leaf + Tv query ≤ R (a, seed) ∧
+      20 * leafSize + Sw leaf + Sv query ≤ Q (a, seed)) :
+    let encInput := encPair encDeclaredCNF encBits
+    ∃ (T S : DeclaredCNF × List Bool → ℕ) (c e : ℕ),
+      ComputableInO (readout ∘ seededCount k d width V) encInput encOut T S ∧
+      ∀ p, (T p : ℝ) ≤ 6 * 2 ^ (3 * (p.1.numVars + 1 : ℝ) ^ (1 - (d : ℝ)⁻¹)) *
+        (c * (((encInput p).length : ℝ) + 1) ^ e + R p) := by
+  intro encInput
+  let encContext := encPair encBits encUnary
+  let encLeaf := encPair encContext encCNF
+  let input (x : (List Bool × ℕ) × CNF ℕ) : DeclaredCNF :=
+    let ((_, declared), formula) := x
+    ⟨declared, formula⟩
+  let seed (x : (List Bool × ℕ) × CNF ℕ) := x.1.1
+  let query (x : (List Bool × ℕ) × CNF ℕ) :=
+    (input x, (seed x).take (width (input x)))
+  let g := seededLeaf width V
+  have hinput : ComputableInO input encLeaf encDeclaredCNF
+      (fun x => 2 * (encLeaf x).length) (fun x => 2 * (encLeaf x).length) := by
+    have hctx := ComputableInO.fst encContext encCNF
+    have hf := ComputableInO.snd encContext encCNF
+    simpa only [two_mul] using (hctx.snd'.prod hf).of_enc_eq (g := input) fun _ => rfl
+  have hseed : ComputableInO seed encLeaf encBits
+      (fun x => (encLeaf x).length) (fun x => (encLeaf x).length) :=
+    (ComputableInO.fst encContext encCNF).fst'
+  have htake := ComputableInO.of_linear ComputableInDegree.bitsTake
+  have hquery := hinput.prod (htake.comp_linear (hseed.prod (hwidth.comp hinput)))
+  have hg : ComputableInO g encLeaf encNat
+      (fun x => 5 * (encLeaf x).length + Tw (input x) + Tv (query x))
+      (fun x => 5 * (encLeaf x).length + Sw (input x) + Sv (query x)) := by
+    convert hV.comp hquery using 1 <;> funext x <;> dsimp [query] <;> omega
+  let toSearch (p : DeclaredCNF × List Bool) :=
+    (p.2, p.1.numVars, p.1.formula)
+  let fromSearch (x : List Bool × ℕ × CNF ℕ) : DeclaredCNF × List Bool :=
+    let (seed, declared, formula) := x
+    (⟨declared, formula⟩, seed)
+  obtain ⟨Tc, Sc, c, e, hcount, _, htime⟩ := declaredSearch_resources encBits hk hd
+    (R := R ∘ fromSearch) (Q := Q ∘ fromSearch) hg
+    (fun p ψ _ _ _ _ => hcap (query (p, ψ))) (by
+      rintro ⟨seed, declared, formula⟩ ψ hw hs hv hl hlen
+      have h := hresources seed ⟨declared, formula⟩ ψ hw hs hv hl hlen
+      have hsize : 5 * (encLeaf ((seed, declared), ψ)).length ≤
+          20 * (encInput (⟨declared, ψ⟩, seed)).length := by
+        change 5 * (encLeaf ((seed, declared), ψ)).length ≤
+          20 * (encPair (encPair encUnary encCNF) encBits ((declared, ψ), seed)).length
+        simp only [encLeaf, encContext, length_encPair, encBits_apply]
+        omega
+      exact ⟨(Nat.add_le_add_right (Nat.add_le_add_right hsize _) _).trans h.1,
+        (Nat.add_le_add_right (Nat.add_le_add_right hsize _) _).trans h.2⟩)
+  have hunpack : ComputableInO (fun a : DeclaredCNF => (a.numVars, a.formula))
+      encDeclaredCNF (encPair encUnary encCNF) (fun a => (encDeclaredCNF a).length)
+      (fun a => (encDeclaredCNF a).length) := ComputableInO.of_eq fun _ => rfl
+  have hprep : ComputableInO toSearch encInput (encPair encBits (encPair encUnary encCNF))
+      (fun p => 2 * (encInput p).length) (fun p => 2 * (encInput p).length) := by
+    simpa only [two_mul, toSearch, Function.comp_apply] using
+      (ComputableInO.snd encDeclaredCNF encBits).prod
+        (hunpack.comp_linear (ComputableInO.fst encDeclaredCNF encBits))
+  obtain ⟨b, _, hdecode⟩ := hreadout.exists_degree
+  let E := max e (max b 1)
+  refine ⟨_, _, c * 2 ^ e + 3, E, (hdecode.inO.comp hcount).comp hprep, ?_⟩
+  intro p
+  let L : ℝ := (encInput p).length + 1
+  let factor : ℝ := 6 * 2 ^ (3 * (p.1.numVars + 1 : ℝ) ^ (1 - (d : ℝ)⁻¹))
+  let x := toSearch p
+  have hL : 1 ≤ L := le_add_of_nonneg_left (Nat.cast_nonneg _)
+  have hfactor : 1 ≤ factor := by
+    have htwo : (1 : ℝ) ≤ 2 ^ (3 * (p.1.numVars + 1 : ℝ) ^ (1 - (d : ℝ)⁻¹)) :=
+      Real.one_le_rpow one_le_two (by positivity)
+    dsimp only [factor]
+    linarith
+  have hM2 := two_le_countingThresholdBase k (countingPowerBudget d p.1.numVars)
+  have hK : 1 ≤ k := by omega
+  have hlen := length_encNat_searchDeclaredWith_le
+    (NOf := Prod.snd) (MOf := base k d) (BOf := budget d) (p := (p.2, p.1.numVars))
+    ((by decide : 1 ≤ 2).trans hM2) hK hM2 le_rfl
+    (countingTreeBound_countingThresholdBase hK (one_le_countingPowerBudget d p.1.numVars))
+    g p.1.formula
+  have hdecl : encDeclaredCNF p.1 = encPair encUnary encCNF (p.1.numVars, p.1.formula) := rfl
+  have hnative : ((encPair encBits (encPair encUnary encCNF) x).length + 1 : ℕ) ≤
+      2 * ((encInput p).length + 1) := by
+    simp only [x, toSearch, encInput, length_encPair, hdecl, encBits_apply]
+    omega
+  have hnum : p.1.numVars + 2 ≤ (encInput p).length + 1 := by
+    simp only [encInput, length_encPair, hdecl, encUnary_apply, List.length_replicate]
+    omega
+  have hout : ((encNat (declaredSearch k d g x)).length + 1 : ℝ) ≤ L := by
+    have h : (encNat (declaredSearch k d g x)).length + 1 ≤ (encInput p).length + 1 :=
+      (Nat.add_le_add_right hlen 1).trans hnum
+    simpa only [L, Nat.cast_add, Nat.cast_one] using (Nat.cast_le.mpr h : (_ : ℝ) ≤ _)
+  have hLpow : L ≤ L ^ E := by
+    simpa only [pow_one] using pow_le_pow_right₀ hL
+      (show 1 ≤ E from (le_max_right b 1).trans (le_max_right e _))
+  have hreadoutClock : ((encNat (declaredSearch k d g x)).length + 1 : ℝ) ^ b ≤ L ^ E :=
+    (pow_le_pow_left₀ (by positivity) hout _).trans
+      (pow_le_pow_right₀ hL ((le_max_left b 1).trans (le_max_right e _)))
+  have hpoly : (c : ℝ) * ((encPair encBits (encPair encUnary encCNF) x).length + 1 : ℝ) ^ e ≤
+      ((c * 2 ^ e : ℕ) : ℝ) * L ^ E := by
+    have hcast : ((encPair encBits (encPair encUnary encCNF) x).length + 1 : ℝ) ≤ 2 * L := by
+      simpa only [L, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one] using
+        (Nat.cast_le.mpr hnative : (_ : ℝ) ≤ _)
+    calc
+      _ ≤ c * (2 * L) ^ e :=
+        mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hcast _) (by positivity)
+      _ = ((c * 2 ^ e : ℕ) : ℝ) * L ^ e := by push_cast; rw [mul_pow, mul_assoc]
+      _ ≤ _ := mul_le_mul_of_nonneg_left
+        (pow_le_pow_right₀ hL (le_max_left e _)) (by positivity)
+  have ht : (Tc x : ℝ) ≤ factor *
+      (c * ((encPair encBits (encPair encUnary encCNF) x).length + 1 : ℝ) ^ e + R p) := htime x
+  change ((2 * (encInput p).length + (Tc x +
+    ((encNat (declaredSearch k d g x)).length + 1) ^ b) : ℕ) : ℝ) ≤ _
+  push_cast
+  calc
+    _ ≤ 2 * L ^ E + (factor * (((c * 2 ^ e : ℕ) : ℝ) * L ^ E + R p) + L ^ E) := by
+      have hprepClock : ((encInput p).length : ℝ) ≤ L ^ E :=
+        (le_add_of_nonneg_right zero_le_one).trans hLpow
+      have hsearchClock := ht.trans
+        (mul_le_mul_of_nonneg_left (add_le_add_left hpoly _) (zero_le_one.trans hfactor))
+      exact add_le_add (mul_le_mul_of_nonneg_left hprepClock (by norm_num))
+        (add_le_add hsearchClock hreadoutClock)
+    _ = factor * (((c * 2 ^ e : ℕ) : ℝ) * L ^ E + R p) + 3 * L ^ E := by ring
+    _ ≤ factor * (((c * 2 ^ e : ℕ) : ℝ) * L ^ E + R p) + factor * (3 * L ^ E) :=
+      add_le_add_right
+        (le_mul_of_one_le_left (show 0 ≤ 3 * L ^ E by positivity) hfactor) _
+    _ = _ := by
+      change _ = factor * (((c : ℝ) * 2 ^ e + 3) * L ^ E + R p)
+      push_cast
+      ring
+
 /-- Compile a declared-variable verifier with a shared seed into the power-budget search.
 The machine truncates the shared seed to the width requested by each leaf and tests the search
 output for positivity. The clock includes the framed seed length and the allowance for computing
@@ -308,131 +463,17 @@ theorem exists_computableInO_seededSearch_powerBudget {k d : ℕ} (hk : 2 ≤ k)
           (2 : ℝ) ^ (a.formula.numVars / countingPowerBudget d a.numVars + 1) *
             (ε * (2 : ℝ) ^ n) := by
   intro encInput
-  let encContext := encPair encBits encUnary
-  let encLeaf := encPair encContext encCNF
-  let input (x : (List Bool × ℕ) × CNF ℕ) : DeclaredCNF :=
-    let ((_, declared), formula) := x
-    ⟨declared, formula⟩
-  let seed (x : (List Bool × ℕ) × CNF ℕ) := x.1.1
-  let query (x : (List Bool × ℕ) × CNF ℕ) :=
-    (input x, (seed x).take (width (input x)))
-  let g (x : (List Bool × ℕ) × CNF ℕ) := (V (query x)).toNat
-  have hinput : ComputableInO input encLeaf encDeclaredCNF
-      (fun x => 2 * (encLeaf x).length) (fun x => 2 * (encLeaf x).length) := by
-    have hctx := ComputableInO.fst encContext encCNF
-    have hf := ComputableInO.snd encContext encCNF
-    simpa only [two_mul] using (hctx.snd'.prod hf).of_enc_eq (g := input) fun _ => rfl
-  have hseed : ComputableInO seed encLeaf encBits
-      (fun x => (encLeaf x).length) (fun x => (encLeaf x).length) :=
-    (ComputableInO.fst encContext encCNF).fst'
-  have htake := ComputableInO.of_linear ComputableInDegree.bitsTake
-  have hquery := hinput.prod (htake.comp_linear (hseed.prod (hwidth.comp hinput)))
   have hnat : ComputableInO Bool.toNat encBool encNat
       (fun x => (encBool x).length) (fun x => (encBool x).length) :=
     ComputableInO.of_linear (ComputableInDegree.of_finite Bool.toNat)
-  have hg : ComputableInO g encLeaf encNat
-      (fun x => 5 * (encLeaf x).length + Tw (input x) + Tv (query x))
-      (fun x => 5 * (encLeaf x).length + Sw (input x) + Sv (query x)) := by
-    convert hnat.comp_linear (hV.comp hquery) using 1 <;> funext x <;> dsimp [query] <;> omega
-  let toSearch (p : DeclaredCNF × List Bool) :=
-    (p.2, p.1.numVars, p.1.formula)
-  let fromSearch (x : List Bool × ℕ × CNF ℕ) : DeclaredCNF × List Bool :=
-    let (seed, declared, formula) := x
-    (⟨declared, formula⟩, seed)
-  obtain ⟨Tc, Sc, c, e, hcount, _, htime⟩ := declaredSearch_resources encBits hk hd
-    (R := R ∘ fromSearch) (Q := Q ∘ fromSearch) hg
-    (fun p ψ _ _ _ _ => (Bool.toNat_le (V (query (p, ψ)))).trans Nat.one_le_two_pow) (by
-      rintro ⟨seed, declared, formula⟩ ψ hw hs hv hl hlen
-      have h := hresources seed ⟨declared, formula⟩ ψ hw hs hv hl hlen
-      have hsize : 5 * (encLeaf ((seed, declared), ψ)).length ≤
-          20 * (encInput (⟨declared, ψ⟩, seed)).length := by
-        change 5 * (encLeaf ((seed, declared), ψ)).length ≤
-          20 * (encPair (encPair encUnary encCNF) encBits ((declared, ψ), seed)).length
-        simp only [encLeaf, encContext, length_encPair, encBits_apply]
-        omega
-      exact ⟨(Nat.add_le_add_right (Nat.add_le_add_right hsize _) _).trans h.1,
-        (Nat.add_le_add_right (Nat.add_le_add_right hsize _) _).trans h.2⟩)
-  have hunpack : ComputableInO (fun a : DeclaredCNF => (a.numVars, a.formula))
-      encDeclaredCNF (encPair encUnary encCNF) (fun a => (encDeclaredCNF a).length)
-      (fun a => (encDeclaredCNF a).length) := ComputableInO.of_eq fun _ => rfl
-  have hprep : ComputableInO toSearch encInput (encPair encBits (encPair encUnary encCNF))
-      (fun p => 2 * (encInput p).length) (fun p => 2 * (encInput p).length) := by
-    simpa only [two_mul, toSearch, Function.comp_apply] using
-      (ComputableInO.snd encDeclaredCNF encBits).prod
-        (hunpack.comp_linear (ComputableInO.fst encDeclaredCNF encBits))
-  obtain ⟨b, _, hpos⟩ := ComputableInPolyTime.binary_pos.exists_degree
-  let verify (p : DeclaredCNF × List Bool) := decide (0 < declaredSearch k d g (toSearch p))
-  let E := max e (max b 1)
-  refine ⟨verify, _, _, c * 2 ^ e + 3, E, (hpos.inO.comp hcount).comp hprep, ?_, ?_, ?_⟩
-  · intro p
-    let L : ℝ := (encInput p).length + 1
-    let factor : ℝ := 6 * 2 ^ (3 * (p.1.numVars + 1 : ℝ) ^ (1 - (d : ℝ)⁻¹))
-    let x := toSearch p
-    have hL : 1 ≤ L := le_add_of_nonneg_left (Nat.cast_nonneg _)
-    have hfactor : 1 ≤ factor := by
-      have htwo : (1 : ℝ) ≤ 2 ^ (3 * (p.1.numVars + 1 : ℝ) ^ (1 - (d : ℝ)⁻¹)) :=
-        Real.one_le_rpow one_le_two (by positivity)
-      dsimp only [factor]
-      linarith
-    have hM2 := two_le_countingThresholdBase k (countingPowerBudget d p.1.numVars)
-    have hK : 1 ≤ k := by omega
-    have hlen := length_encNat_searchDeclaredWith_le
-      (NOf := Prod.snd) (MOf := base k d) (BOf := budget d) (p := (p.2, p.1.numVars))
-      ((by decide : 1 ≤ 2).trans hM2) hK hM2 le_rfl
-      (countingTreeBound_countingThresholdBase hK (one_le_countingPowerBudget d p.1.numVars))
-      g p.1.formula
-    have hdecl : encDeclaredCNF p.1 = encPair encUnary encCNF (p.1.numVars, p.1.formula) := rfl
-    have hnative : ((encPair encBits (encPair encUnary encCNF) x).length + 1 : ℕ) ≤
-        2 * ((encInput p).length + 1) := by
-      simp only [x, toSearch, encInput, length_encPair, hdecl, encBits_apply]
-      omega
-    have hnum : p.1.numVars + 2 ≤ (encInput p).length + 1 := by
-      simp only [encInput, length_encPair, hdecl, encUnary_apply, List.length_replicate]
-      omega
-    have hout : ((encNat (declaredSearch k d g x)).length + 1 : ℝ) ≤ L := by
-      have h : (encNat (declaredSearch k d g x)).length + 1 ≤ (encInput p).length + 1 :=
-        (Nat.add_le_add_right hlen 1).trans hnum
-      simpa only [L, Nat.cast_add, Nat.cast_one] using (Nat.cast_le.mpr h : (_ : ℝ) ≤ _)
-    have hLpow : L ≤ L ^ E := by
-      simpa only [pow_one] using pow_le_pow_right₀ hL
-        (show 1 ≤ E from (le_max_right b 1).trans (le_max_right e _))
-    have hposClock : ((encNat (declaredSearch k d g x)).length + 1 : ℝ) ^ b ≤ L ^ E :=
-      (pow_le_pow_left₀ (by positivity) hout _).trans
-        (pow_le_pow_right₀ hL ((le_max_left b 1).trans (le_max_right e _)))
-    have hpoly : (c : ℝ) * ((encPair encBits (encPair encUnary encCNF) x).length + 1 : ℝ) ^ e ≤
-        ((c * 2 ^ e : ℕ) : ℝ) * L ^ E := by
-      have hcast : ((encPair encBits (encPair encUnary encCNF) x).length + 1 : ℝ) ≤ 2 * L := by
-        simpa only [L, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one] using
-          (Nat.cast_le.mpr hnative : (_ : ℝ) ≤ _)
-      calc
-        _ ≤ c * (2 * L) ^ e :=
-          mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hcast _) (by positivity)
-        _ = ((c * 2 ^ e : ℕ) : ℝ) * L ^ e := by push_cast; rw [mul_pow, mul_assoc]
-        _ ≤ _ := mul_le_mul_of_nonneg_left
-          (pow_le_pow_right₀ hL (le_max_left e _)) (by positivity)
-    have ht : (Tc x : ℝ) ≤ factor *
-        (c * ((encPair encBits (encPair encUnary encCNF) x).length + 1 : ℝ) ^ e + R p) := htime x
-    change ((2 * (encInput p).length + (Tc x +
-      ((encNat (declaredSearch k d g x)).length + 1) ^ b) : ℕ) : ℝ) ≤ _
-    push_cast
-    calc
-      _ ≤ 2 * L ^ E + (factor * (((c * 2 ^ e : ℕ) : ℝ) * L ^ E + R p) + L ^ E) := by
-        have hprepClock : ((encInput p).length : ℝ) ≤ L ^ E :=
-          (le_add_of_nonneg_right zero_le_one).trans hLpow
-        have hsearchClock := ht.trans
-          (mul_le_mul_of_nonneg_left (add_le_add_left hpoly _) (zero_le_one.trans hfactor))
-        exact add_le_add (mul_le_mul_of_nonneg_left hprepClock (by norm_num))
-          (add_le_add hsearchClock hposClock)
-      _ = factor * (((c * 2 ^ e : ℕ) : ℝ) * L ^ E + R p) + 3 * L ^ E := by ring
-      _ ≤ factor * (((c * 2 ^ e : ℕ) : ℝ) * L ^ E + R p) + factor * (3 * L ^ E) :=
-        add_le_add_right
-          (le_mul_of_one_le_left (show 0 ≤ 3 * L ^ E by positivity) hfactor) _
-      _ = _ := by
-        change _ = factor * (((c : ℝ) * 2 ^ e + 3) * L ^ E + R p)
-        push_cast
-        ring
+  obtain ⟨T, S, c, e, ht, hclock⟩ := seededSearch_resources ComputableInPolyTime.binary_pos
+    hk hd hwidth (hnat.comp_linear hV)
+    (fun p => (Bool.toNat_le (V p)).trans Nat.one_le_two_pow) hresources
+  let verify (p : DeclaredCNF × List Bool) :=
+    decide (0 < seededCount k d width (Bool.toNat ∘ V) p)
+  refine ⟨verify, T, S, c, e, ht, hclock, ?_, ?_⟩
   · intro p ha
-    simp only [verify, toSearch, declaredSearch, searchDeclaredWith_eq_ite_mul, ha,
+    simp only [verify, seededCount, declaredSearch, searchDeclaredWith_eq_ite_mul, ha,
       Bool.false_eq_true, ite_false, lt_self_iff_false, decide_false]
   · intro a n ε hε ha hleaf
     obtain ⟨hw, hv⟩ := validDeclaredInput_eq_true_iff.mp ha
@@ -470,9 +511,89 @@ theorem exists_computableInO_seededSearch_powerBudget {k d : ℕ} (hk : 2 ≤ k)
       unfold acceptCount
       congr 1
       ext bits
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, verify, toSearch, declaredSearch,
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, verify, seededCount, declaredSearch,
         searchDeclaredWith_eq_ite_mul, ha, ↓reduceIte, CanonicallyOrderedAdd.mul_pos,
-        Nat.two_pow_pos, W, g, query, input, seed, base, budget]
+        Nat.two_pow_pos, W, seededLeaf, Function.comp_apply, base, budget]
+    rw [hcongr]
+    exact hW
+
+/-- Run the native power-budget search with shared-seed verifiers for occurring-variable
+counts. Leaf values must fit their occurring-variable count bounds, including on incorrect
+answers. The search returns a declared-variable count, or zero on an invalid formula.
+The error on valid formulas is at most the per-leaf error times the leaf-count bound. -/
+theorem exists_computableInO_seededCount_powerBudget {k d : ℕ} (hk : 2 ≤ k) (hd : 1 ≤ d)
+    {width : DeclaredCNF → ℕ} {V : DeclaredCNF × List Bool → ℕ}
+    {Tw Sw : DeclaredCNF → ℕ} {Tv Sv : DeclaredCNF × List Bool → ℕ}
+    (hwidth : ComputableInO width encDeclaredCNF encUnary Tw Sw)
+    (hV : ComputableInO V (encPair encDeclaredCNF encBits) encNat Tv Sv)
+    (hcap : ∀ p, V p ≤ 2 ^ p.1.formula.numVars)
+    {R Q : DeclaredCNF × List Bool → ℕ}
+    (hresources : ∀ (seed : List Bool) (a : DeclaredCNF) (ψ : CNF ℕ),
+      let M := countingThresholdBase k (countingPowerBudget d a.numVars)
+      let leaf : DeclaredCNF := ⟨a.numVars, ψ⟩
+      let leafSize := (encPair encDeclaredCNF encBits (leaf, seed)).length
+      let query := (leaf, seed.take (width leaf))
+      (∀ c ∈ ψ, c.length ≤ k) → isSparse (countingThreshold M) k ψ = true →
+      ψ.vars.toFinset ⊆ Finset.range a.numVars → ψ.length ≤ occBound k M * a.numVars + 1 →
+      (encCNF ψ).length ≤ nodeBound k (countingDepthCoeff k M) a.formula →
+      20 * leafSize + Tw leaf + Tv query ≤ R (a, seed) ∧
+      20 * leafSize + Sw leaf + Sv query ≤ Q (a, seed)) :
+    let encInput := encPair encDeclaredCNF encBits
+    ∃ (verify : DeclaredCNF × List Bool → ℕ) (T S : DeclaredCNF × List Bool → ℕ) (c e : ℕ),
+      ComputableInO verify encInput encNat T S ∧
+      (∀ p, (T p : ℝ) ≤ 6 * 2 ^ (3 * (p.1.numVars + 1 : ℝ) ^ (1 - (d : ℝ)⁻¹)) *
+        (c * (((encInput p).length : ℝ) + 1) ^ e + R p)) ∧
+      (∀ p, validDeclaredInput k p.1.numVars p.1.formula = false → verify p = 0) ∧
+      ∀ (a : DeclaredCNF) (n : ℕ) (ε : ℝ), 0 ≤ ε →
+        validDeclaredInput k a.numVars a.formula = true →
+        (∀ ψ : CNF ℕ,
+          let M := countingThresholdBase k (countingPowerBudget d a.numVars)
+          let leaf : DeclaredCNF := ⟨a.numVars, ψ⟩
+          CountingNormalized k ψ → (∀ c ∈ ψ, c.length ≤ k) →
+          isSparse (countingThreshold M) k ψ = true →
+          ψ.vars.toFinset ⊆ Finset.range a.numVars → ψ.length ≤ occBound k M * a.numVars + 1 →
+          (encCNF ψ).length ≤ nodeBound k (countingDepthCoeff k M) a.formula →
+          width leaf ≤ n ∧
+            (acceptCount (fun p => V p != p.1.formula.modelCount)
+              leaf (width leaf) : ℝ) ≤ ε * (2 : ℝ) ^ width leaf) →
+        (acceptCount (fun p => verify p !=
+          p.1.formula.modelCountOn (Finset.range p.1.numVars)) a n : ℝ) ≤
+          (2 : ℝ) ^ (a.formula.numVars / countingPowerBudget d a.numVars + 1) *
+            (ε * (2 : ℝ) ^ n) := by
+  intro encInput
+  have hid : ComputableInPolyTime id encNat encNat := ComputableInPolyTime.id'
+  obtain ⟨T, S, c, e, ht, hclock⟩ :=
+    seededSearch_resources hid hk hd hwidth hV hcap hresources
+  refine ⟨seededCount k d width V, T, S, c, e, ht, hclock, ?_, ?_⟩
+  · intro p ha
+    simp only [seededCount, declaredSearch, searchDeclaredWith_eq_ite_mul, ha,
+      Bool.false_eq_true, ite_false]
+  · intro a n ε hε ha hleaf
+    obtain ⟨hw, hv⟩ := validDeclaredInput_eq_true_iff.mp ha
+    have hK : 1 ≤ k := by omega
+    have hM2 := two_le_countingThresholdBase k (countingPowerBudget d a.numVars)
+    have hvars : a.formula.numVars ≤ a.numVars := by
+      simpa only [CNF.numVars, Finset.card_range] using Finset.card_le_card hv
+    let W (p : CNF ℕ × List Bool) := search
+      (countingThresholdBase k (countingPowerBudget d a.numVars)) k k
+      (countingPowerBudget d a.numVars) (fun ψ =>
+        V (⟨a.numVars, ψ⟩, p.2.take (width ⟨a.numVars, ψ⟩))) p.1 != p.1.modelCount
+    have hW := acceptCount_search_error_le ((by decide : 1 ≤ 2).trans hM2) hK hM2 le_rfl
+      (countingTreeBound_countingThresholdBase hK (one_le_countingPowerBudget d a.numVars)) hw
+      (fun p => V (⟨a.numVars, p.1⟩, p.2)) (fun ψ => width ⟨a.numVars, ψ⟩)
+      n hε (by
+        intro ψ hnorm hw hsp hsub hl hlen
+        exact hleaf ψ hnorm hw hsp (hsub.trans hv)
+          (hl.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ hvars) 1)) hlen)
+    have hcongr : acceptCount (fun p => seededCount k d width V p !=
+        p.1.formula.modelCountOn (Finset.range p.1.numVars)) a n = acceptCount W a.formula n := by
+      unfold acceptCount
+      congr 1
+      ext bits
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, seededCount, declaredSearch,
+        searchDeclaredWith_eq_ite_mul, ha, ↓reduceIte, CNF.modelCountOn_eq_mul_modelCount _ _ hv,
+        Finset.card_range, W, seededLeaf, base, budget, bne_iff_ne]
+      exact (Nat.mul_left_cancel_iff (Nat.two_pow_pos _)).not
     rw [hcongr]
     exact hW
 
