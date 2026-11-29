@@ -73,7 +73,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Quantum query lower bounds** ([#3239](https://github.com/cslib-community/cslib-frontier/issues/3239)): comparison-tree, approximate-mean and relative-counting variants of Nayak–Wu.
 - **Shor's algorithm**: bounded-error polynomial-time integer factoring and discrete logarithms in the native uniform quantum-circuit model, with explicit encodings, success probabilities and gate-approximation costs.
   It needs circuits for the quantum Fourier transform, period finding for `r ∤ N` by continued fractions and the `Ω(1 / log log r)` totient bound, phase estimation, reversible modular exponentiation and the classical reductions, certifying uniform generation and polynomial gate bounds.
-- **Nonlocal games** ([#6149](https://github.com/cslib-community/cslib-frontier/issues/6149)): the Grothendieck-constant bound on quantum advantage in XOR games (Cleve–Høyer–Toner–Watrous Theorem 7); parallel repetition of entangled games; isometric self-testing of the CHSH strategy; and the class `MIP*`, toward the optional [MIP* = RE](../ROADMAP.md#optional-landmark-projects) project.
+- **Nonlocal games** ([#6149](https://github.com/cslib-community/cslib-frontier/issues/6149)): the Grothendieck-constant bound on quantum advantage in XOR games (Cleve–Høyer–Toner–Watrous Theorem 7); parallel repetition of entangled games; and isometric self-testing of the CHSH strategy, toward the optional [MIP* = RE](../ROADMAP.md#optional-landmark-projects) project.
 
 ### Differential privacy and adaptive data analysis
 

@@ -6058,6 +6058,7 @@ public import CslibFrontier.Crypto.Computational.ElGamal.Homomorphism
 public import CslibFrontier.Probability.MinEntropy.Flat
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds
+public import CslibFrontier.Computability.Complexity.Classes.MIPStar.Defs
 public import CslibFrontier.Computability.Complexity.Classes.P.Finite
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Execution
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.LookupDigits
@@ -9229,6 +9230,7 @@ public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness.BinaryDis
 public import CslibFrontier.GameTheory.Mechanism.VirtualValue
 public import CslibFrontier.Computability.PostCorrespondence.Modified
 public import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RE
 public import CslibFrontier.Foundations.NumberTheory.PrimeWindowBounds
 public import CslibFrontier.Algorithms.Lean.ZFunction.FromPrefix
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OLoops
