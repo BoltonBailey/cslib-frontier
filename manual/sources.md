@@ -3990,6 +3990,15 @@ Odifreddi states the union theorem for a uniformly recursive sequence `t_n` with
 Secondary accounts state the union theorem for a recursively enumerable "self-bounded" set of bounds, in which every finite subset is dominated almost everywhere by a member; this would match `union_theorem_of_directed`, but it has not been checked against the paper, so the library derives the directed and almost-everywhere variants from the pointwise `union_theorem`.
 The open survey by Hartmanis and Hopcroft (Cornell TR70-59, https://hdl.handle.net/1813/5918) is an image scan that was not read in this pass.
 
+<a id="mcgeochsleator91"></a>
+## mcgeochsleator91
+
+Lyle A. McGeoch and Daniel D. Sleator.
+"A Strongly Competitive Randomized Paging Algorithm."
+*Algorithmica* 6(6), 816–825, 1991. https://doi.org/10.1007/BF01759073 . Library bibliography key `McGeochSleator1991`.
+Bibliographic metadata comes from secondary indexes and the DOI record; the published *Algorithmica* text was not inspected directly, so no internal theorem or section locators are claimed.
+Cited in [Partition.lean](../CslibFrontier/DataStructure/Paging/Partition.lean) for the Partition randomized online paging algorithm (`partitionStrategy`) and its `(H_k, 0)`-competitiveness against an oblivious adversary (`partitionStrategy_isCompetitive`), matching the `H_k` lower bound of [fiatkarplubymcgeochsleatoryoung91](#fiatkarplubymcgeochsleatoryoung91).
+
 <a id="mckaymurraywilliams2019"></a>
 ## mckaymurraywilliams2019
 

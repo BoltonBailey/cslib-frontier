@@ -20,6 +20,8 @@ Uniform sampling identities for `Finset.powersetCard` under `Cslib.Probability.P
 * `uniformOfFinset_powersetCard_erase`: drawing a uniform `t`-subset `U` of `S` (`1 ≤ t ≤ |S|`) and
   erasing a uniformly chosen element `e ∈ U` yields the uniform distribution on `(t - 1)`-subsets
   of `S`.
+* `uniformOfFinset_powersetCard_sub_one`: erasing a uniformly chosen element `e ∈ S` from a
+  `k`-element set `S` (`0 < k`) yields the uniform distribution on `(k - 1)`-subsets of `S`.
 * `uniformOfFinset_powersetCard_hitOrErase`: for a fixed `p ∈ S` and `1 ≤ t ≤ |S|`, drawing a
   uniform `t`-subset `U` of `S` and returning `U.erase p` when `p ∈ U` or erasing a uniformly
   chosen element `e ∈ U` when `p ∉ U` yields the uniform distribution on `(t - 1)`-subsets of
@@ -27,8 +29,9 @@ Uniform sampling identities for `Finset.powersetCard` under `Cslib.Probability.P
 * `toOuterMeasure_uniformOfFinset_powersetCard_notMem`: for `p ∈ S` and `t ≤ |S|`, a uniform
   `t`-subset of `S` misses `p` with probability `(|S| - t) / |S|`.
 
-These identities underlie the stale-page cache distribution invariant of randomized marking
-(`CslibFrontier.DataStructure.Paging.Marking`).
+These identities underlie the cache distribution invariants of randomized marking
+(`CslibFrontier.DataStructure.Paging.Marking`) and the McGeoch–Sleator Partition algorithm
+(`CslibFrontier.DataStructure.Paging.Partition`).
 -/
 
 public section
@@ -143,6 +146,23 @@ theorem uniformOfFinset_powersetCard_erase {S : Finset α} {t : ℕ}
       (((S.card - (t - 1) : ℕ) : ℝ≥0∞) * (t : ℝ≥0∞)⁻¹)) fun V => ?_
   rw [uniformBind_apply, sum_uniformErase _ _ ht]
   split_ifs <;> simp
+
+/-- Erasing a uniformly chosen element from a `k`-element set `S` (`0 < k`) yields the uniform
+distribution on `(k - 1)`-subsets of `S`. -/
+theorem uniformOfFinset_powersetCard_sub_one {S : Finset α} {k : ℕ}
+    (hk : 0 < k) (hS : S.card = k) :
+    (uniformOfFinset S (Finset.card_pos.mp (hS ▸ hk))).map (fun e => S.erase e) =
+      uniformOfFinset (S.powersetCard (k - 1))
+        (Finset.powersetCard_nonempty.mpr (by omega)) := by
+  have hpure :
+      uniformOfFinset (S.powersetCard k) (Finset.powersetCard_nonempty.mpr (by omega)) =
+        PMF.pure S := by
+    ext U
+    have hself : S.powersetCard k = {S} := hS ▸ Finset.powersetCard_self S
+    by_cases hUS : U = S <;> simp [hself, uniformOfFinset_apply, hUS, PMF.pure_apply]
+  have herase := uniformOfFinset_powersetCard_erase (S := S) (t := k) hk (by omega)
+  rw [hpure, PMF.pure_bind, uniformErase, dite_eq_left (Finset.card_pos.mp (hS ▸ hk))] at herase
+  exact herase
 
 /-- For `p ∈ S` and `1 ≤ t ≤ |S|`, drawing a uniform `t`-subset `U` of `S` and returning
 `U.erase p` when `p ∈ U` or `uniformErase U` when `p ∉ U` yields the uniform distribution on

@@ -429,16 +429,8 @@ theorem markLaw_bind_markingStep {k : ℕ} (hk : 0 < k) {tr : MarkTracker α}
           dite_eq_left hMne]
         have hne_k1 : (M.powersetCard (k - 1)).Nonempty :=
           Finset.powersetCard_nonempty.mpr (by omega)
-        rw [markLaw, dite_eq_left hne_k1]
-        have hpure :
-            uniformOfFinset (M.powersetCard k)
-              (Finset.powersetCard_nonempty.mpr (by omega)) = PMF.pure M := by
-          ext U
-          have hself : M.powersetCard k = {M} := hMcard ▸ Finset.powersetCard_self M
-          by_cases hUM : U = M <;> simp [hself, uniformOfFinset_apply, hUM, PMF.pure_apply]
-        have herase := uniformOfFinset_powersetCard_erase (S := M) (t := k) hk (by omega)
-        rw [hpure, PMF.pure_bind, uniformErase, dite_eq_left hMne] at herase
-        rw [← herase, PMF.map_comp]
+        rw [markLaw, dite_eq_left hne_k1,
+          ← uniformOfFinset_powersetCard_sub_one hk hMcard, PMF.map_comp]
         ext m
         simp only [PMF.map_apply, Function.comp_apply, Finset.singleton_union, Finset.insert_empty]
     · have htpos : 0 < tr.staleCached := Nat.pos_of_ne_zero ht0

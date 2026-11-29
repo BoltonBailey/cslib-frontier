@@ -400,6 +400,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotCo
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Play
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.IndependentSet
 public import CslibFrontier.Crypto.Computational.Encryption.NonceCTR
+public import CslibFrontier.DataStructure.Paging.Partition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelReverse
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Basic
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridProg
