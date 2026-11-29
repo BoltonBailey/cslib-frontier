@@ -31,6 +31,11 @@ variable {G : Type*} {C : LayeredSemiUnboundedCircuit G} {k : ℕ}
 abbrev LayerChoices (C : LayeredSemiUnboundedCircuit G) (k : ℕ) :=
   {g // C.layer g = k} → Option (List G)
 
+/-- Replay a supplied certificate using the root and fuel for this layer. -/
+@[expose] def replayAtLayerGate [DecidableRel C.orChild] (w : G → ℕ)
+    (g : {g // C.layer g = k}) (choices : List G) : Option ℕ :=
+  C.replayProofTree w (2 ^ (k + 1) - 1) [g.val] choices
+
 open Classical in
 /-- Compare the count and weight sum using the results of the bounded replay.
 A failed replay at any selected gate disqualifies the transcript. -/
@@ -38,7 +43,7 @@ A failed replay at any selected gate disqualifies the transcript. -/
     (w : G → ℕ) (count total : ℕ) (branch : LayerChoices C k) : Prop :=
   let selected := univ.filter fun g => (branch g).isSome
   let replay := fun g : {g // C.layer g = k} =>
-    (branch g).bind (C.replayProofTree w (2 ^ (k + 1) - 1) [g.val])
+    (branch g).bind (replayAtLayerGate w g)
   (∀ g ∈ selected, (replay g).isSome) ∧ selected.card = count ∧
     (∑ g ∈ selected, (replay g).getD 0) = total
 
@@ -53,13 +58,13 @@ private theorem passes_toChoices [Fintype G] [DecidableRel C.orChild]
     ext g
     simp [LayerTranscript.selected, LayerTranscript.toChoices]
   have hr (g : {g // C.layer g = k}) :
-      (t.toChoices g).bind (C.replayProofTree w (2 ^ (k + 1) - 1) [g.val]) =
+      (t.toChoices g).bind (replayAtLayerGate w g) =
         (t g).map (ProofTree.weight w) := by
     cases h : t g with
     | none => simp [LayerTranscript.toChoices, h]
     | some p =>
         simpa only [LayerTranscript.toChoices, h, Option.map_some, Option.bind_some,
-          g.property] using p.replay_choices_of_layer w
+          replayAtLayerGate, g.property] using p.replay_choices_of_layer w
   simp only [LayerChoices.Passes, hsel, hr, LayerTranscript.weightAt]
   exact ⟨fun g hg => by simpa [LayerTranscript.selected] using hg, trivial, trivial⟩
 
@@ -70,7 +75,7 @@ private theorem exists_transcript_of_passes [Fintype G] [DecidableRel C.orChild]
     ∃ t : LayerTranscript C k, t.toChoices = branch ∧ t.selected.card = count ∧
       (∑ g ∈ t.selected, t.weightAt w g) = total := by
   let replay (g : {g // C.layer g = k}) :=
-    (branch g).bind (C.replayProofTree w (2 ^ (k + 1) - 1) [g.val])
+    (branch g).bind (replayAtLayerGate w g)
   obtain ⟨hvalid, hcount, hsum⟩ := h
   have hex (g : {g // C.layer g = k}) (hg : (branch g).isSome) :
       ∃ p : ProofTree C g.val, some p.choices = branch g ∧ some (p.weight w) = replay g := by
@@ -84,7 +89,7 @@ private theorem exists_transcript_of_passes [Fintype G] [DecidableRel C.orChild]
       | some weight =>
         have hv : C.replayProofTree w (2 ^ (C.layer g.val + 1) - 1) [g.val] choices =
             some weight := by
-          simpa only [replay, hbranch, Option.bind_some, g.property] using hr
+          simpa only [replay, hbranch, Option.bind_some, replayAtLayerGate, g.property] using hr
         obtain ⟨p, hc, hw⟩ := proofTree_of_replay w hv
         exact ⟨p, congrArg some hc, congrArg some hw⟩
   let t : LayerTranscript C k := fun g =>

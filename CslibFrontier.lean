@@ -10913,6 +10913,7 @@ public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
 public import CslibFrontier.Languages.SQL.QueryLaws
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevTwoBlocks
+public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerScan
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Plinko
 public import CslibFrontier.Computability.Circuit.Rational.Deformation
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Line

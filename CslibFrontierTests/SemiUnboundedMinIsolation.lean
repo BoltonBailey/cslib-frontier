@@ -6,7 +6,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 
 module
 
-import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerReplay
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerScan
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTreeReplay
 
@@ -262,6 +262,23 @@ example :
             (exCircuit.seededGateWeight exCode exSeed)).weightAt
               (exCircuit.seededGateWeight exCode exSeed) g) :=
   existsUnique_layerChoices_of_min_isolation _ (fun g => exCircuit_isMinIsolating g.val)
+
+open Classical in
+example :
+    LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 1) (fun _ => some [3])
+      [⟨6, rfl⟩] ⟨0, 0⟩ = some ⟨1, 4⟩ := by
+  have h : replayAtLayerGate (C := exCircuit) (k := 2) (fun _ => 1) ⟨6, rfl⟩ [3] = some 4 :=
+    pt6Via3.replay_choices_of_layer (fun _ => 1)
+  simp only [LayerChoices.scan, h]
+  rfl
+
+-- A selected gate whose certificate is missing fails the scan.
+open Classical in
+example :
+    LayerChoices.scan (C := exCircuit) (k := 2) (fun _ => 0) (fun _ => some [])
+      [⟨6, rfl⟩] ⟨0, 0⟩ = none := by
+  simp only [LayerChoices.scan]
+  rfl
 
 -- The Justesen family isolates `exCircuit` with explicit seed-length and magnitude bounds.
 example :
