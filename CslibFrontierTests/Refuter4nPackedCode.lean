@@ -7,8 +7,10 @@ Authors: Ryan Anderson
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCode
-public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCode
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOpsCode
+-- `import all`: runs the private `pairFilterCode` (the filter of the pair records) on its own
+import all CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOpsCode
+public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOpsCode
 
 /-!
 # Tests for the Word-RAM code of the packed state of the `4n - 9d` refuter
@@ -25,10 +27,18 @@ the empty window, and compared row by row with `substRow`. `substStateCode` is r
 image of a small packed state (with junk around it) for every name, argument code and negation bit,
 and the result is read back as the image of `PackedState.subst`, with the instruction count, the
 register frame, the literal row left in `Reg.passWord` and the memory outside the touched cells;
-the same state without equation words is the case of an empty equation table. Module client
+the same state without equation words is the case of an empty equation table. The state operations
+`dropTrivialEqnCode`, `dropEqnCode`, `deleteGateCode`, `deleteEqnCode`, `addPairCode`, `swapCode`,
+`moveAffineCode` and `restrictCode` are run on the same image over all their small arguments
+(`addPairCode` and `restrictCode` also on the state without pairs, `restrictCode` also on a state
+with four pair records)
+and checked the same way, with the exact set of touched cells; the filter of the pair records in
+`restrictCode` is also run on its own on the four records, for every name below `6`. Module client
 `example`s apply `exec_substPass`, the execution theorems of the word primitives, `exec_gatePass`,
-the word lemmas of `Stored` and `exec_substStateCode`, the last one on the image `Stored` of a
-represented state.
+the word lemmas of `Stored`, the execution theorems of the state operations at any layout
+(`exec_dropTrivialEqnCode`, `exec_dropEqnCode`, `exec_deleteGateCode`, `exec_deleteEqnCode`,
+`exec_addPairCode`, `exec_swapCode`, `exec_moveAffineCode`), and `exec_substStateCode` and
+`exec_restrictCode` on the image `Stored` of a represented state.
 -/
 
 set_option linter.hashCommand false
@@ -289,5 +299,208 @@ example {w n v la ln : ℕ} {L : Layout} {P : PackedState}
   obtain ⟨y, hy, hI', -, -, -⟩ := exec_substStateCode x hb hN hE hv hla hln hvN haN hln1 h4 hw
     haddr hI hR.gateRows_length hR.eqnRows_length htt heq hout
   exact ⟨y, hy, hI'⟩
+
+/-- Registers for the state operations on the image of `P₀` at `b = 10`: `N = 4`, `E = 3`, `n = 2`,
+the rerouted name `v`, the literal `(la, ln)`, the equation name `e`, the pair record `(p, q)`. -/
+def opRegs (v la ln e p q : ℕ) (i : Fin 32) : ℕ :=
+  if i = Reg.base then 10 else if i = Reg.argN then 4 else if i = Reg.numE then 3
+  else if i = Reg.numIn then 2 else if i = Reg.passVar then v else if i = Reg.argB then la
+  else if i = Reg.argC then ln else if i = Reg.eqnIdx then e else if i = Reg.pairFst then p
+  else if i = Reg.pairSnd then q else if i = Reg.passWord then 0b10110 else if i = Reg.argQ then p
+  else 400 + i.val
+
+/-- Run a state operation on the image of `P` and check the image of `P'`, the instruction count,
+the registers from `14` on outside `changed`, and every cell that `touched` does not allow. -/
+def okOp (P : PackedState) (code : Code .standard 32) (T : ℕ) (P' : PackedState)
+    (changed : List (Fin 32)) (touched : ℕ → Bool) (v la ln e p q : ℕ) : Bool :=
+  let x : Data 32 := ⟨opRegs v la ln e p q, imageMem 10 4 3 2 P⟩
+  match code.eval 16 5 x with
+  | some (y, t) =>
+    t ≤ T && isImage 10 4 3 2 P' y.mem &&
+      (List.finRange 32).all (fun i => i.val < 14 || changed.contains i || y.regs i == x.regs i) &&
+      (List.range 70).all fun c => touched c || y.mem c == x.mem c
+  | none => false
+
+-- the masks are at `[10, 15)`, the gate table at `[15, 27)`, the equation table at `[27, 30)`,
+-- the parameter rows at `[30, 32)` and the one pair record at `[32, 34)`
+#guard (List.range 3).all fun e => okOp P₀ dropTrivialEqnCode 8 (P₀.dropTrivialEqn e)
+  [Reg.passWord] (· == 27 + e) 0 0 0 e 0 0
+#guard (List.range 3).all fun e => (List.range 4).all fun v =>
+  okOp P₀ dropEqnCode 18 (P₀.dropEqn e v) [Reg.argA, Reg.passWord] (fun c => c == 11 || c == 27 + e)
+    0 v 0 e 0 0
+#guard (List.range 4).all fun J => (List.range 6).all fun la => (List.range 2).all fun ln =>
+  okOp P₀ deleteGateCode (37 * 4 + 14 * 3 + 60) (P₀.deleteGate 4 J la ln)
+    [Reg.passBase, Reg.passLen, Reg.passWord, Reg.argA, Reg.argB, Reg.argD]
+    (fun c => 10 ≤ c && c < 30) J la ln 0 0 0
+#guard (List.range 3).all fun e => (List.range 4).all fun v => (List.range 6).all fun la =>
+  (List.range 2).all fun ln =>
+    okOp P₀ deleteEqnCode (37 * 4 + 14 * 3 + 68) (P₀.deleteEqn 4 e v la ln)
+      [Reg.passBase, Reg.passLen, Reg.passWord, Reg.argA, Reg.argB, Reg.argD]
+      (fun c => 10 ≤ c && c < 30) v la ln e 0 0
+-- a second record (`k = 1`) and a first record (`k = 0`)
+#guard okOp P₀ addPairCode 18 (P₀.addPair (5, 9)) [] (fun c => c == 14 || c == 34 || c == 35)
+    0 0 0 0 5 9 &&
+  okOp { P₀ with pairs := [] } addPairCode 18 ({ P₀ with pairs := [] }.addPair (5, 9)) []
+    (fun c => c == 14 || c == 32 || c == 33) 0 0 0 0 5 9 &&
+  !isImage 10 4 3 2 (P₀.addPair (5, 9)) (imageMem 10 4 3 2 P₀)
+
+/-- Module client: the state operations on the memory image, at any layout. -/
+example {w e v : ℕ} {L : Layout} {P : PackedState} {c : ℕ × ℕ} (x : Data 32)
+    (hb : x.regs Reg.base = L.base) (hN : x.regs Reg.argN = L.N) (hE : x.regs Reg.numE = L.E)
+    (hn : x.regs Reg.numIn = L.n) (he : x.regs Reg.eqnIdx = e) (hv : x.regs Reg.argB = v)
+    (h₁ : x.regs Reg.pairFst = c.1) (h₂ : x.regs Reg.pairSnd = c.2) (heE : e < L.E)
+    (hgl : P.gateRows.length = L.N) (hel : P.eqnRows.length = L.E)
+    (hpl : P.phiRows.length = L.n) (haddr : Fits w (L.phiAddr 0)) (hfv : Fits w (2 ^ v))
+    (haux : Fits w P.aux) (hpa : Fits w (L.pairAddr P.pairs.length 1)) (hI : Stored L P x.mem) :
+    (∃ y, ExecWithin w dropTrivialEqnCode x y 8 ∧ Stored L (P.dropTrivialEqn e) y.mem) ∧
+      (∃ y, ExecWithin w dropEqnCode x y 18 ∧ Stored L (P.dropEqn e v) y.mem) ∧
+      ∃ y, ExecWithin w addPairCode x y 18 ∧ Stored L (P.addPair c) y.mem := by
+  obtain ⟨y₁, e₁, i₁, -, -⟩ := exec_dropTrivialEqnCode x hb hN he heE hgl.le haddr hI
+  obtain ⟨y₂, e₂, i₂, -, -⟩ := exec_dropEqnCode x hb hN he hv heE hgl.le haddr hfv haux hI
+  obtain ⟨y₃, e₃, i₃, -, -⟩ := exec_addPairCode x hb hN hE hn h₁ h₂ hpa hI hgl hel hpl
+  exact ⟨⟨y₁, e₁, i₁⟩, ⟨y₂, e₂, i₂⟩, y₃, e₃, i₃⟩
+
+-- swap of the parameter `x` and the auxiliary variable `Q` (in `Reg.argQ`, given here as `p`),
+-- with the row `0b10110` in `Reg.passWord`
+#guard (List.range 4).all fun x => (List.range 4).all fun Q =>
+  okOp P₀ swapCode (14 * 2 + 57) (P₀.swap x Q 0b10110)
+    [Reg.passBase, Reg.passLen, Reg.argA, Reg.argB]
+    (fun c => c == 10 || c == 11 || c == 30 || c == 31) x 0 0 0 Q 0
+
+-- moving the gate `J` (in `Reg.argB`, given here as `la`) into the equation `e`; the truth
+-- tables of `P₀` (`8`, `6`, `14`, `1`) give both constants and both argument terms
+#guard (List.range 4).all fun J => (List.range 3).all fun e =>
+  okOp P₀ moveAffineCode 73 (P₀.moveAffine 4 J e)
+    [Reg.argA, Reg.argD, Reg.passWord, Reg.tmp₁, Reg.tmp₂]
+    (fun c => c == 11 || c == 12 || c == 27 + e)
+    0 J 0 e 0 0
+
+/-- Module client: two state operations chained through their frames (drop an equation, then add
+a pair record). -/
+example {w e : ℕ} {L : Layout} {P : PackedState} {c : ℕ × ℕ} (x : Data 32)
+    (hb : x.regs Reg.base = L.base) (hN : x.regs Reg.argN = L.N) (hE : x.regs Reg.numE = L.E)
+    (hn : x.regs Reg.numIn = L.n) (he : x.regs Reg.eqnIdx = e) (h₁ : x.regs Reg.pairFst = c.1)
+    (h₂ : x.regs Reg.pairSnd = c.2) (heE : e < L.E) (hgl : P.gateRows.length = L.N)
+    (hel : P.eqnRows.length = L.E) (hpl : P.phiRows.length = L.n)
+    (haddr : Fits w (L.phiAddr 0)) (hpa : Fits w (L.pairAddr P.pairs.length 1))
+    (hI : Stored L P x.mem) :
+    ∃ y z, ExecWithin w dropTrivialEqnCode x y 8 ∧ ExecWithin w addPairCode y z 18 ∧
+      Stored L ((P.dropTrivialEqn e).addPair c) z.mem := by
+  obtain ⟨y, hy, hIy, hry, -⟩ := exec_dropTrivialEqnCode x hb hN he heE hgl.le haddr hI
+  obtain ⟨z, hz, hIz, -, -⟩ := exec_addPairCode (P := P.dropTrivialEqn e) y
+    ((hry _ (by decide) (by decide)).trans hb) ((hry _ (by decide) (by decide)).trans hN)
+    ((hry _ (by decide) (by decide)).trans hE) ((hry _ (by decide) (by decide)).trans hn)
+    ((hry _ (by decide) (by decide)).trans h₁) ((hry _ (by decide) (by decide)).trans h₂) hpa hIy
+    hgl (by simp [PackedState.dropTrivialEqn, hel]) hpl
+  exact ⟨y, z, hy, hz, hIz⟩
+
+/-- Module client: deleting a gate on the memory image (`exec_deleteGateCode`). -/
+example {w J la ln : ℕ} {L : Layout} {P : PackedState} (x : Data 32)
+    (hb : x.regs Reg.base = L.base) (hN : x.regs Reg.argN = L.N) (hE : x.regs Reg.numE = L.E)
+    (hv : x.regs Reg.passVar = J) (hla : x.regs Reg.argB = la) (hln : x.regs Reg.argC = ln)
+    (hJN : J < L.N) (haN : la < L.N + 2) (hln1 : ln ≤ 1) (h4 : 4 ≤ w) (hw : L.N + 2 ≤ w)
+    (haddr : Fits w (L.phiAddr 0)) (hI : Stored L P x.mem)
+    (hgl : P.gateRows.length = L.N) (hel : P.eqnRows.length = L.E)
+    (htt : ∀ r ∈ P.gateRows, Fits w r.tt) (heq : ∀ e ∈ P.eqnRows, e < 2 ^ (L.N + 2))
+    (hout : Fits w P.out) (hgates : Fits w P.gates) :
+    ∃ y, ExecWithin w deleteGateCode x y (37 * L.N + 14 * L.E + 60) ∧
+      Stored L (P.deleteGate L.N J la ln) y.mem := by
+  obtain ⟨y, h1, h2, -, -⟩ := exec_deleteGateCode x hb hN hE hv hla hln hJN haN hln1 h4 hw haddr
+    hI hgl hel htt heq hout hgates
+  exact ⟨y, h1, h2⟩
+
+/-- Module client: deleting an equation on the memory image (`exec_deleteEqnCode`). -/
+example {w e v la ln : ℕ} {L : Layout} {P : PackedState} (x : Data 32)
+    (hb : x.regs Reg.base = L.base) (hN : x.regs Reg.argN = L.N) (hE : x.regs Reg.numE = L.E)
+    (hv : x.regs Reg.passVar = v) (hla : x.regs Reg.argB = la) (hln : x.regs Reg.argC = ln)
+    (he : x.regs Reg.eqnIdx = e) (hvN : v < L.N) (heE : e < L.E) (haN : la < L.N + 2)
+    (hln1 : ln ≤ 1) (h4 : 4 ≤ w) (hw : L.N + 2 ≤ w)
+    (haddr : Fits w (L.phiAddr 0)) (hI : Stored L P x.mem)
+    (hgl : P.gateRows.length = L.N) (hel : P.eqnRows.length = L.E)
+    (htt : ∀ r ∈ P.gateRows, Fits w r.tt) (heq : ∀ e ∈ P.eqnRows, e < 2 ^ (L.N + 2))
+    (hout : Fits w P.out) (haux : Fits w P.aux) :
+    ∃ y, ExecWithin w deleteEqnCode x y (37 * L.N + 14 * L.E + 68) ∧
+      Stored L (P.deleteEqn L.N e v la ln) y.mem := by
+  obtain ⟨y, h1, h2, -, -⟩ := exec_deleteEqnCode x hb hN hE hv hla hln he hvN heE haN hln1 h4 hw
+    haddr hI hgl hel htt heq hout haux
+  exact ⟨y, h1, h2⟩
+
+/-- Module client: the affine reparameterisation on the memory image (`exec_swapCode`). -/
+example {w x Q u : ℕ} {L : Layout} {P : PackedState} (y₀ : Data 32)
+    (hb : y₀.regs Reg.base = L.base) (hN : y₀.regs Reg.argN = L.N) (hE : y₀.regs Reg.numE = L.E)
+    (hn : y₀.regs Reg.numIn = L.n) (hx : y₀.regs Reg.passVar = x) (hQ : y₀.regs Reg.argQ = Q)
+    (hu : y₀.regs Reg.passWord = u) (hxN : x < L.N) (hQN : Q < L.N) (huN : u < 2 ^ (L.N + 1))
+    (hw : L.N + 2 ≤ w) (haddr : Fits w (L.phiAddr L.n)) (hI : Stored L P y₀.mem)
+    (hgl : P.gateRows.length = L.N) (hel : P.eqnRows.length = L.E)
+    (hpl : P.phiRows.length = L.n) (hpar : Fits w P.params) (haux : Fits w P.aux)
+    (hphi : ∀ r ∈ P.phiRows, r < 2 ^ (L.N + 1)) :
+    ∃ y, ExecWithin w swapCode y₀ y (14 * L.n + 57) ∧ Stored L (P.swap x Q u) y.mem := by
+  obtain ⟨y, h1, h2, -, -⟩ := exec_swapCode y₀ hb hN hE hn hx hQ hu hxN hQN huN hw haddr hI hgl
+    hel hpl hpar haux hphi
+  exact ⟨y, h1, h2⟩
+
+/-- Module client: moving an affine gate into the system on the memory image
+(`exec_moveAffineCode`). -/
+example {w J e : ℕ} {L : Layout} {P : PackedState} (x : Data 32)
+    (hb : x.regs Reg.base = L.base) (hN : x.regs Reg.argN = L.N) (hJ : x.regs Reg.argB = J)
+    (he : x.regs Reg.eqnIdx = e) (hJN : J < L.N) (heE : e < L.E) (h4 : 4 ≤ w) (hw : L.N + 2 ≤ w)
+    (haddr : Fits w (L.phiAddr 0)) (hI : Stored L P x.mem)
+    (hgl : P.gateRows.length = L.N) (hrow : RowLt L.N (P.gateRows.getD J ⟨0, 0, 0⟩))
+    (hgates : Fits w P.gates) (haux : Fits w P.aux) :
+    ∃ y, ExecWithin w moveAffineCode x y 73 ∧ Stored L (P.moveAffine L.N J e) y.mem := by
+  obtain ⟨y, h1, h2, -, -⟩ := exec_moveAffineCode x hb hN hJ he hJN heE h4 hw haddr hI hgl
+    hrow hgates haux
+  exact ⟨y, h1, h2⟩
+
+/-- `P₀` with four pair records, reading the names `2`, `3`, `0`, `4`, `3`, `1`, `0`, `0`. -/
+def P₂ : PackedState := { P₀ with pairs := [(4, 7), (1, 9), (6, 2), (0, 0)] }
+
+-- the filter of the pair records alone (records at `[32, 40)`, count at `14`), for every name
+-- below `6`: the name `4` removes the record `(1, 9)` by its second word only
+#guard (List.range 6).all fun x =>
+  okOp P₂ pairFilterCode (20 * 4 + 17) { P₂ with pairs := P₂.pairs.filter (pairAvoids x) } []
+    (fun c => c == 14 || (32 ≤ c && c < 40)) x 0 0 0 0 0
+
+-- the restriction without pair records
+#guard (List.range 4).all fun x =>
+  okOp { P₀ with pairs := [] } restrictCode (37 * 4 + 14 * 3 + 14 * 2 + 93)
+    ({ P₀ with pairs := [] }.restrictAvoid 4 x 1 0)
+    [Reg.passBase, Reg.passLen, Reg.passWord, Reg.argA, Reg.argB, Reg.argD]
+    (fun c => 10 ≤ c && c < 32) x 1 0 0 0 0
+-- restriction of the parameter `x` to the literal `(la, ln)`, on `P₀` (one pair, records at
+-- `[32, 34)`) and `P₂` (four pairs, records at `[32, 40)`); the count is at `14`
+#guard (List.range 4).all fun x => (List.range 6).all fun la => (List.range 2).all fun ln =>
+  okOp P₀ restrictCode (37 * 4 + 14 * 3 + 14 * 2 + 20 * 1 + 93) (P₀.restrictAvoid 4 x la ln)
+    [Reg.passBase, Reg.passLen, Reg.passWord, Reg.argA, Reg.argB, Reg.argD]
+    (fun c => 10 ≤ c && c < 34) x la ln 0 0 0 &&
+  okOp P₂ restrictCode (37 * 4 + 14 * 3 + 14 * 2 + 20 * 4 + 93) (P₂.restrictAvoid 4 x la ln)
+    [Reg.passBase, Reg.passLen, Reg.passWord, Reg.argA, Reg.argB, Reg.argD]
+    (fun c => 10 ≤ c && c < 40) x la ln 0 0 0
+
+section RepClient
+
+/-- Module client: restriction on the memory image of a represented valid state at the layout
+`⟨b, N, E, n⟩`, with every width and range hypothesis taken from `Rep`, `Rep.fits` and
+`Rep.length_pairs_le`. -/
+example {n w b N E x la ln : ℕ} {f : _} {S : Cslib.Circuits.Boolean.AffineDisperser4n.State n}
+    {P : PackedState} (y₀ : Data 32) (hR : Rep N E P S) (hS : S.Valid f) (hb : y₀.regs Reg.base = b)
+    (hN : y₀.regs Reg.argN = N) (hE : y₀.regs Reg.numE = E) (hn : y₀.regs Reg.numIn = n)
+    (hx : y₀.regs Reg.passVar = x) (hla : y₀.regs Reg.argB = la) (hln : y₀.regs Reg.argC = ln)
+    (hxN : x < N) (haN : la < N + 2) (hln1 : ln ≤ 1) (h4 : 4 ≤ w) (hw : N + 2 ≤ w)
+    (haddr : Fits w (b + 5 + 3 * N + E + n + 2 * N))
+    (hI : Stored ⟨b, N, E, n⟩ P y₀.mem) :
+    ∃ y, ExecWithin w restrictCode y₀ y (37 * N + 14 * E + 14 * n + 20 * N + 93) ∧
+      Stored ⟨b, N, E, n⟩ (P.restrictAvoid N x la ln) y.mem := by
+  obtain ⟨hpar, -, -, hout, hrows, -, hpairs, -⟩ := hR.fits hS hw h4
+  have hm := hR.length_pairs_le hS
+  obtain ⟨y, hy, hI', -, -⟩ := exec_restrictCode (L := ⟨b, N, E, n⟩) y₀ hb hN hE hn hx hla hln hxN
+    haN hln1 h4 hw (haddr.of_le (by omega) : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length))
+    hI hR.gateRows_length hR.eqnRows_length hR.phi.length
+    (fun r hr => (hrows r hr).1) hR.eqnRow_lt hout hpar hR.phi.lt hpairs
+  have hy' : ExecWithin w restrictCode y₀ y
+      (37 * N + 14 * E + 14 * n + 20 * P.pairs.length + 93) := hy
+  exact ⟨y, hy'.mono (by omega), hI'⟩
+
+end RepClient
 
 end CslibFrontierTests.Refuter4nPackedCode
