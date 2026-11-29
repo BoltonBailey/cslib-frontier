@@ -2092,6 +2092,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.OracleFormula
 public import CslibFrontier.DataStructure.Rope.Balance
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Rotation
 public import CslibFrontier.GameTheory.Strategic.Symmetric
+public import CslibFrontier.Foundations.BooleanAnalysis.CondorcetElection
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Argmin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Oracle
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Composition
@@ -4851,6 +4852,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeC
 public import CslibFrontier.Foundations.Quantum.Algebra.Approx
 public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch
 public import CslibFrontier.Computability.WordRAM.Realization.Branch
+public import CslibFrontier.Foundations.BooleanAnalysis.NoiseSampling
 public import CslibFrontier.Algorithms.Lean.ZFunction.Search
 public import CslibFrontier.Foundations.Data.List.Counting
 public import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
