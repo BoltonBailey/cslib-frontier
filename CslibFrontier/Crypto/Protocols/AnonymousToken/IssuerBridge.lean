@@ -52,8 +52,9 @@ reduction are original to this library. Modeling choices relative to the draft p
 
 This bridge stays in the extracted-witness model and bounds oracle queries rather than runtime:
 VOLEitH proof extraction, zero-knowledge, random-oracle or ideal-permutation arguments for `Com`
-and `Tag`, multi-issuer selection, and polynomial-time machine certificates remain tracked under
-#7068.
+and `Tag`, and multi-issuer selection remain tracked under #7068; the certified uniform strict
+oracle-PPT realization `bridgeAdversaryWord` and its word-level game theorem live in
+`IssuerBridgePolyTime`.
 
 It also establishes the standalone arithmetic carry-bit boundary explaining why `(V3)` uses full
 integer equality rather than equality modulo `2 ^ w`: for `w`-bit sums `< 2 ^ (w + 1)` (as implied
@@ -534,8 +535,9 @@ private def bridgeHandler [DecidableEq Nullifier] [DecidableEq Context] [Decidab
 
 /-- Explicit simulation reduction from `DraftAdversary` to `Conservation.ExtractedAdversary`.
 Encapsulates `policy`, ticket tracking, and `(V4)` range rejections while forwarding only accepted
-issuances and spends to `Conservation.extractedIssuerOracle`. No runtime certificate is established
-for this program; query bounds are proved in `bridgeAdversary_queryBound` (#7068). -/
+issuances and spends to `Conservation.extractedIssuerOracle`. Query bounds are proved in
+`bridgeAdversary_queryBound`; the certified uniform strict oracle-PPT bit-string realization
+`bridgeAdversaryWord` and its `PMF` law equality live in `IssuerBridgePolyTime` (#7068). -/
 def bridgeAdversary [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     (com : Nullifier → Context → ℕ → Opening → Commitment)
     (tag : Commitment → ℕ → Target)
@@ -744,7 +746,8 @@ private theorem acceptRequest_toSpendRequest
       Conservation.acceptRequest com tag S pk accepted (.spend (req.toSpendRequest 0)) := by
   rfl
 
-private theorem acceptRequest_of_acceptDraftIssue
+/-- Every request produced by `acceptDraftIssue` passes `Conservation.acceptRequest`. -/
+theorem acceptRequest_of_acceptDraftIssue
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     {com : Nullifier → Context → ℕ → Opening → Commitment}
     {tag : Commitment → ℕ → Target}
@@ -762,7 +765,9 @@ private theorem acceptRequest_of_acceptDraftIssue
     simpa only [Conservation.acceptRequest, Conservation.acceptLocal, decide_eq_true_eq] using
       hcond.2.2.2
 
-private theorem acceptRequest_of_acceptDraftSpendPre
+/-- Any request satisfying `acceptDraftSpendPre` passes `Conservation.acceptRequest` for every
+`refund`. -/
+theorem acceptRequest_of_acceptDraftSpendPre
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     {com : Nullifier → Context → ℕ → Opening → Commitment}
     {tag : Commitment → ℕ → Target}

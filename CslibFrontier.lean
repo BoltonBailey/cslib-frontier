@@ -11221,6 +11221,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Foundations.Combinatorics.Expander.BoxProduct
 public import CslibFrontier.Computability.PolyTime.CSP.SortMetadata
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
+public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridgePolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SequentialSquaring
 public import CslibFrontier.Foundations.Geometry.Polygonal.SquareMove
 public import CslibFrontier.Foundations.BooleanAnalysis.UncertaintyPrinciple

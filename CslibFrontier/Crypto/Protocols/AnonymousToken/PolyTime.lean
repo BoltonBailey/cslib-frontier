@@ -58,8 +58,9 @@ polynomial-time target / commitment function. Combining `WordSignatureScheme.EUF
 `CollisionResistant` yields asymptotic word-level unforgeability and extracted credit conservation
 without introducing any new hardness assumptions or leaking `ComputableTidily` / `IsTidy`.
 
-This module stays within the extracted-witness asymptotic word model; VOLEitH witness extraction,
-zero-knowledge, issuer V4 range / policy enforcement, and `RandomTarget.reduceRedemptions` remain
+This module stays within the extracted-witness asymptotic word model; the single-issuer draft
+bridge (including issuer V4 range and policy enforcement) lives in `IssuerBridgePolyTime`,
+while VOLEitH witness extraction, zero-knowledge, and `RandomTarget.reduceRedemptions` remain
 separate (#7068).
 
 Because word-level adversaries (`WordExtractedForgerOf`, `WordExtractedAdversary`) emit arbitrary
@@ -1200,7 +1201,9 @@ private theorem computableInPolyTime_hasSpentNullifier :
   exact (ComputableInPolyTime.anyWithInput (encA := encWordRequest) hlist htest).of_enc_eq
     fun ⟨reqs, _⟩ => congrArg (fun f => encBool (reqs.any f)) (funext fun r => by cases r <;> rfl)
 
-private theorem computableInPolyTime_acceptRequest
+/-- `Conservation.acceptRequest` over bit-string parameters, request log, and decoded request
+is computable in plain polynomial time. -/
+theorem computableInPolyTime_acceptRequest
     (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
     (hcom : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × ComInput =>
@@ -1906,7 +1909,8 @@ def wordNoteCom (H : List Bool → List Bool → List Bool)
     (_ : ℕ) (ck nullifier ctx : List Bool) (credit : ℕ) (opening : List Bool) : List Bool :=
   H ck (encComInput ⟨nullifier, ctx, credit, opening⟩)
 
-private theorem computableInPolyTime_wordNoteCom
+/-- `wordNoteCom H` is computable in plain polynomial time whenever `H` is. -/
+theorem computableInPolyTime_wordNoteCom
     {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encPair encBits encBits) encBits) :
