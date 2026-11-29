@@ -81,10 +81,11 @@ theorem sum_incidentSum (n : T.Ed j → ℕ) : ∑ c, T.incidentSum n c = 2 * �
 /-- The edges of all types at a chamber of a level `j ≤ J`. -/
 private theorem card_incident_le (hj : j ≤ J) (c : T.X j) :
     (univ.filter fun e : T.Ed j => T.e0 e = c ∨ T.e1 e = c).card ≤ h * r := by
-  rw [card_eq_sum_card_fiberwise fun e _ => mem_univ (T.ty e)]
-  calc _ ≤ ∑ _i : Fin h, r := sum_le_sum fun i _ => (card_le_card fun e he => by
-          simp_all [and_comm]).trans (T.deg j hj c i)
-    _ = h * r := by simp
+  have hcount := card_le_mul_card_image_of_maps_to (f := T.ty)
+    (s := univ.filter fun e : T.Ed j => T.e0 e = c ∨ T.e1 e = c)
+    (t := univ) (fun _ _ => mem_univ _) r fun i _ =>
+      (card_le_card fun e he => by simpa [and_comm] using he).trans (T.deg j hj c i)
+  simpa only [card_univ, Fintype.card_fin, mul_comm r h] using hcount
 
 /-- The edges of a level `j ≤ J`: `r / 2` of every type per chamber. -/
 theorem two_mul_card_Ed (hj : j ≤ J) :
@@ -176,17 +177,15 @@ theorem nEnd_eq (i : Fin h) (n : T.Ed j → ℕ) (ω : T.V (j + 1) i) (q : Sym2 
         s(T.co i (T.host i (T.vx i (T.e0 e))), T.co i (T.e0 e)) = q then n e else 0) +
       ∑ e, if T.ty e = i ∧ T.πV (T.vx i (T.e1 e)) = ω ∧
         s(T.co i (T.host i (T.vx i (T.e1 e))), T.co i (T.e1 e)) = q then n e else 0 := by
+  let p (c : T.X j) : Prop :=
+    T.πV (T.vx i c) = ω ∧ s(T.co i (T.host i (T.vx i c)), T.co i c) = q
+  let m (e : T.Ed j) : ℕ := if T.ty e = i then n e else 0
+  have hbe (c : T.X j) : T.be i n c = T.incidentSum m c := by
+    simp only [be_def, incidentSum, sum_filter, m, ← ite_and, and_comm]
   rw [nEnd_def, ← sum_add_distrib]
-  simp only [be_def]
-  calc _ = ∑ c, ∑ e, if (T.πV (T.vx i c) = ω ∧ s(T.co i (T.host i (T.vx i c)), T.co i c) = q) ∧
-        T.ty e = i ∧ (T.e0 e = c ∨ T.e1 e = c) then n e else 0 :=
-        sum_congr rfl fun c _ => by split_ifs with hc <;> simp [hc]
-    _ = _ := by
-        rw [sum_comm]
-        refine sum_congr rfl fun e _ => ?_
-        have hne := T.e_ne e
-        rw [Fintype.sum_eq_add _ _ hne fun c hc =>
-          ite_eq_right_iff.2 fun h => absurd h.2.2 (by rintro (h | h) <;> simp_all)]
-        simp [hne, hne.symm, and_comm]
+  simp only [hbe]
+  change (∑ c, if p c then T.incidentSum m c else 0) = _
+  rw [sum_ite_incidentSum]
+  simp only [p, m, ← ite_and, and_comm]
 
 end Cslib.CoveringTower.Tower

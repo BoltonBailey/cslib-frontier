@@ -602,13 +602,11 @@ private theorem card_filter_card_le_le_choose (m d : ℕ) :
         obtain ⟨hle, hgt⟩ := (mem_filter.1 hA).2
         exact mem_biUnion.2
           ⟨#A, mem_Icc.2 ⟨by omega, hle⟩, mem_powersetCard.2 ⟨subset_univ A, rfl⟩⟩
-    _ ≤ ∑ s ∈ Icc (m + 1 - d) m, #(powersetCard s (univ : Finset (Fin (2 * m + 1)))) :=
-      card_biUnion_le
-    _ ≤ ∑ _s ∈ Icc (m + 1 - d) m, (2 * m + 1).choose m :=
-      sum_le_sum fun s _ => by
+    _ ≤ #(Icc (m + 1 - d) m) * (2 * m + 1).choose m :=
+      card_biUnion_le_card_mul _ _ _ fun s _ => by
         simpa [card_powersetCard, hdiv] using Nat.choose_le_middle s (2 * m + 1)
     _ ≤ d * (2 * m + 1).choose m := by
-      rw [sum_const, Nat.card_Icc, smul_eq_mul]
+      rw [Nat.card_Icc]
       exact Nat.mul_le_mul_right _ (by omega)
 
 /-- The middle binomial coefficient of an odd number `ℓ` is at most `2 ^ ℓ / √ℓ`. -/

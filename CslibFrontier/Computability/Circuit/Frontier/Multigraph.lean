@@ -66,6 +66,7 @@ rank of a closed set `W` is `|E(W)| + 1 - |W|`, where `E(W)` are the edges with 
   `Cslib.Circuits.Frontier.Multigraph.coe_edgeCut_ends`,
   `Cslib.Circuits.Frontier.Multigraph.coe_incidence_ends`: the simple graph, edge cuts and
   incidences of the multigraph given by the ends.
+* `Cslib.Circuits.Frontier.Multigraph.filter_incident_vertices`: the vertices incident to an edge.
 * `Cslib.Circuits.Frontier.Multigraph.card_le_card_add_one_of_connected`: a connected graph has
   at least `|V| - 1` edges, so its cycle rank `|E| + 1 - |V|` involves no truncation.
 * `Cslib.Circuits.Frontier.Multigraph.edgeCut_union_of_edgeCut_eq_empty`: closed sets do not
@@ -142,6 +143,14 @@ variable {G}
 
 theorem mem_incidenceSet {v : V} {e : E} : e ∈ G.incidenceSet v ↔ G.src e = v ∨ G.tgt e = v :=
   Iff.rfl
+
+variable (G) in
+open Classical in
+/-- The vertices incident to an edge are its endpoints. -/
+theorem filter_incident_vertices [Fintype V] (e : E) :
+    (Finset.univ.filter fun v => e ∈ G.incidenceSet v) = {G.src e, G.tgt e} := by
+  ext v
+  simp [mem_incidenceSet, eq_comm]
 
 theorem mem_edgeCut {L : Set V} {e : E} : e ∈ G.edgeCut L ↔ ¬(G.src e ∈ L ↔ G.tgt e ∈ L) :=
   Iff.rfl

@@ -976,11 +976,9 @@ theorem exists_correlatedAgreement_curve_unique {α : ι → F} {e k d : ℕ}
     have hcard_le : S.card ≤ d * Fintype.card ι := calc
       S.card ≤ (bad.biUnion fun i => (curveCoordPoly u i).roots.toFinset).card :=
         card_le_card hS_sub
-      _ ≤ ∑ i ∈ bad, (curveCoordPoly u i).roots.toFinset.card := card_biUnion_le
-      _ ≤ ∑ _i ∈ bad, d := Finset.sum_le_sum fun i _ =>
+      _ ≤ bad.card * d := card_biUnion_le_card_mul _ _ _ fun i _ =>
           (Multiset.toFinset_card_le _).trans
             ((card_roots' _).trans (natDegree_curveCoordPoly_le u i))
-      _ = bad.card * d := by simp only [Finset.sum_const, smul_eq_mul]
       _ ≤ Fintype.card ι * d := Nat.mul_le_mul_right d (Finset.card_le_univ bad)
       _ = d * Fintype.card ι := mul_comm _ _
     omega

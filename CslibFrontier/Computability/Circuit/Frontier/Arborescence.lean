@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Closure
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ArborescenceIndep
 import CslibFrontier.Computability.Circuit.FanIn
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -418,9 +419,9 @@ theorem twoCappedClauseEdges_le_add_four_mul {p : Program σ n s} (hfan : p.FanI
         ≤ ∑ u : W, (Dfin.filter fun w : W => ClauseEdge p I u.val w.val).card := by
           rw [← hRfin fun u => (Dfin.filter fun w : W => ClauseEdge p I u w.val).card]
           exact Finset.sum_le_sum_of_subset (Finset.subset_univ Rfin)
-      _ = ∑ w ∈ Dfin, (Finset.univ.filter fun u : W => ClauseEdge p I u.val w.val).card := by
-          simp_rw [Finset.card_filter]
-          exact Finset.sum_comm
+      _ = ∑ w ∈ Dfin, (Finset.univ.filter fun u : W => ClauseEdge p I u.val w.val).card :=
+          Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
+            (fun (u w : W) => ClauseEdge p I u.val w.val)
       _ ≤ ∑ _w ∈ Dfin, 2 := by
           refine Finset.sum_le_sum fun w _ => ?_
           have hnc : (Finset.univ.filter fun u : W => ClauseEdge p I u.val w.val).card =

@@ -280,8 +280,8 @@ theorem piece_lt (hk : 0 < k) (hg : ∑ q, g q ≤ M) (hu : ∑ q, u q ≤ Y) {b
     · exact mem_union_left _ (mem_filter.2 ⟨mem_univ _, hr, hpr⟩)
     · exact mem_union_right _ (mem_biUnion.2
         ⟨_, mem_filter.2 ⟨mem_univ _, hpr, hh⟩, mem_filter.2 ⟨mem_univ _, hr, rfl⟩⟩)
-  have hB : (S.biUnion T.children).card ≤ S.card * b := card_biUnion_le.trans
-    ((sum_le_card_nsmul _ _ _ fun y hy => hb y (mem_filter.1 hy).2.1).trans_eq (smul_eq_mul _ _))
+  have hB : (S.biUnion T.children).card ≤ S.card * b :=
+    card_biUnion_le_card_mul S _ _ fun y hy => hb y (mem_filter.1 hy).2.1
   calc _ < _ := piece_lt_card_heads p
     _ ≤ _ := card_le_card hH
     _ ≤ (T.children T.root ∪ S.biUnion T.children).card + 1 := card_insert_le _ _

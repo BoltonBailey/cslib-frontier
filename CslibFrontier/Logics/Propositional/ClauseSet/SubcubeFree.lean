@@ -187,9 +187,9 @@ theorem card_compl_isolatedDirections_le {ψ : ClauseSet (Fin N)} {Δ D : ℕ}
       rw [card_insert_of_notMem hiM] at this; omega
   calc NI.card ≤ (M ∪ M.biUnion ψ.neighbors).card := card_le_card hcover
     _ ≤ M.card + (M.biUnion ψ.neighbors).card := card_union_le _ _
-    _ ≤ M.card + ∑ m ∈ M, (ψ.neighbors m).card := by gcongr; exact card_biUnion_le
-    _ ≤ M.card + ∑ _m ∈ M, Δ := by gcongr with m; exact hdeg m
-    _ = M.card * (Δ + 1) := by rw [sum_const, smul_eq_mul]; ring
+    _ ≤ M.card + M.card * Δ :=
+      Nat.add_le_add_left (card_biUnion_le_card_mul M ψ.neighbors Δ fun m _ => hdeg m) _
+    _ = M.card * (Δ + 1) := by ring
     _ ≤ (D - 1) * (Δ + 1) := Nat.mul_le_mul_right _ hMcard
 
 /-- In a clause set of width at most `k`, a variable in `c` clauses has at most `c (k - 1)`
@@ -205,13 +205,11 @@ theorem card_neighbors_le {ψ : ClauseSet (Fin N)} {k : ℕ} (hk : ∀ C ∈ ψ,
       ⟨l, hl, hlw⟩⟩⟩
   calc (ψ.neighbors u).card
       ≤ (Cu.biUnion fun C => (C.image Prod.fst).erase u).card := card_le_card hsub
-    _ ≤ ∑ C ∈ Cu, ((C.image Prod.fst).erase u).card := card_biUnion_le
-    _ ≤ ∑ _C ∈ Cu, (k - 1) := by
-        refine sum_le_sum fun C hC => ?_
-        obtain ⟨hCψ, l, hl, hlu⟩ := mem_filter.mp hC
-        rw [card_erase_of_mem (mem_image.mpr ⟨l, hl, hlu⟩)]
-        exact Nat.sub_le_sub_right (card_image_le.trans (hk C hCψ)) 1
-    _ = ψ.occurrences u * (k - 1) := by rw [sum_const, smul_eq_mul]; rfl
+    _ ≤ ψ.occurrences u * (k - 1) := by
+      refine card_biUnion_le_card_mul Cu _ _ fun C hC => ?_
+      obtain ⟨hCψ, l, hl, hlu⟩ := mem_filter.mp hC
+      rw [card_erase_of_mem (mem_image.mpr ⟨l, hl, hlu⟩)]
+      exact Nat.sub_le_sub_right (card_image_le.trans (hk C hCψ)) 1
 
 /-- **The coding lemma for clause sets**: if every clause has at most `k ≥ 1` literals,
 `∑ₓ 2 ^ (ι(x) / k) ≤ 2 ^ N` over the solutions `x`, where `ι(x)` is the number of isolated

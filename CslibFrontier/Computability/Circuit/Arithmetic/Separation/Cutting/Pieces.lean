@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Time
 public import CslibFrontier.Foundations.Combinatorics.StagedTree
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Pieces.Program
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # The pieces of thin trees
@@ -131,9 +132,9 @@ theorem card_base_piece_le (hk : 0 < k) (hkK : k ≤ 4 * (K + K)) (hM : 0 < M)
 /-- Each unit has two holders. -/
 private theorem sum_card_filter_holds_le {U P : Type*} [Fintype P] [DecidableEq P]
     (h : U → Bool → P) (S : Finset U) : ∑ a, #(S.filter (Play.Holds h a)) ≤ 2 * #S := by
-  simp only [card_filter]
-  rw [sum_comm, mul_comm, ← smul_eq_mul, ← sum_const]
-  refine sum_le_sum fun u _ => (card_filter _ _).symm.trans_le <|
+  refine (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (Play.Holds h)).le.trans ?_
+  rw [Nat.mul_comm, ← Nat.nsmul_eq_mul]
+  refine S.sum_le_card_nsmul _ 2 fun u _ =>
     (card_le_card (t := {h u false, h u true}) fun a ha => ?_).trans card_le_two
   rcases (mem_filter.1 ha).2 with ⟨false | true, rfl⟩ <;> simp
 

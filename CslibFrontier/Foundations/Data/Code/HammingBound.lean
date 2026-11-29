@@ -227,11 +227,9 @@ theorem exists_le_minDist_and_prod_le_card_mul_card_filter_hammingDist_lt {d : �
       mem_biUnion.2 ⟨x, hx, mem_filter.2 ⟨mem_univ y, by omega⟩⟩
   calc ∏ i, Fintype.card (β i)
       = #(univ : Finset (∀ i, β i)) := by rw [card_univ, Fintype.card_pi]
-    _ ≤ ∑ x ∈ C, #{y : ∀ i, β i | hammingDist x y < d} :=
-        (card_le_card hcover).trans card_biUnion_le
-    _ = #C * #{y : ∀ i, β i | hammingDist x₀ y < d} := by
-        simp only [card_filter_hammingDist_lt_eq_sum hd, card_filter_hammingDist_eq, sum_const,
-          smul_eq_mul]
+    _ ≤ #C * #{y : ∀ i, β i | hammingDist x₀ y < d} :=
+      (card_le_card hcover).trans <| card_biUnion_le_card_mul _ _ _ fun x _ => by
+        simp only [card_filter_hammingDist_lt_eq_sum hd, card_filter_hammingDist_eq, le_refl]
 
 omit [DecidableEq ι] in
 /-- **The Gilbert–Varshamov bound** [Gilbert1952] over a `q`-letter alphabet at each of `n`

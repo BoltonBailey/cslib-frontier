@@ -311,23 +311,10 @@ private theorem ncard_edgeCut_add_two_mul_sdiff_le [Finite V] [Finite E]
   have := Fintype.ofFinite E
   have hinc_sum : ∑ f : E, ((if G.src f ∈ P \ P₀ then 1 else 0) +
       (if G.tgt f ∈ P \ P₀ then 1 else 0)) = 3 * (P \ P₀).ncard := by
-    have hpair (f : E) : (if G.src f ∈ P \ P₀ then 1 else 0) +
-        (if G.tgt f ∈ P \ P₀ then 1 else 0) =
-        ∑ v ∈ (P \ P₀).toFinset, if f ∈ G.incidenceSet v then 1 else 0 := by
-      have hfilt : ((P \ P₀).toFinset.filter fun v => f ∈ G.incidenceSet v) =
-          ({G.src f, G.tgt f} : Finset V).filter (· ∈ P \ P₀) := by
-        ext v; simp [mem_incidenceSet, eq_comm, and_comm]
-      rw [← Finset.card_filter, hfilt, Finset.filter_insert, Finset.filter_singleton]
-      by_cases hs : G.src f ∈ P \ P₀ <;> by_cases ht : G.tgt f ∈ P \ P₀ <;>
-        simp [hs, ht, hloop f]
-    simp_rw [hpair]
-    rw [Finset.sum_comm]
-    have hv3 (v : V) : (∑ f : E, if f ∈ G.incidenceSet v then 1 else 0) = 3 := by
-      rw [← Finset.card_filter, ← Set.ncard_coe_finset]
-      have : ((Finset.univ.filter (· ∈ G.incidenceSet v) : Finset E) : Set E) =
-          G.incidenceSet v := by ext f; simp
-      rw [this, h3 v]
-    simp only [hv3, Finset.sum_const, smul_eq_mul, mul_comm _ 3, Set.ncard_eq_toFinset_card']
+    rw [← G.sum_ncard_incidenceSet_mul hloop (fun v => if v ∈ P \ P₀ then (1 : ℕ) else 0)]
+    simp only [Nat.cast_id, h3, ← Finset.mul_sum, Finset.sum_boole, ← Set.ncard_coe_finset,
+      Finset.coe_filter, Finset.mem_univ, true_and]
+    rfl
   have hcard_eq (S : Set E) [DecidablePred (· ∈ S)] :
       S.ncard = ∑ f : E, if f ∈ S then 1 else 0 := by
     rw [← Finset.card_filter, ← Set.ncard_coe_finset]

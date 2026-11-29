@@ -370,15 +370,10 @@ theorem CNF.card_parityRowMonomials_le {φ : CNF V} {k : ℕ}
       ≤ #( ({e : Fin φ.length | r e = true} : Finset (Fin φ.length)).biUnion
           fun e => (φ.get e).falsifyMonomials ) :=
         Finset.card_filter_le _ _
-    _ ≤ ∑ e ∈ {e : Fin φ.length | r e = true}, #(φ.get e).falsifyMonomials :=
-        Finset.card_biUnion_le
-    _ ≤ ∑ _e ∈ {e : Fin φ.length | r e = true}, 2 ^ k :=
-        Finset.sum_le_sum fun e _ =>
-          (Clause.card_falsifyMonomials_le (φ.get e)).trans
-            (Nat.pow_le_pow_right (by positivity) (hk _ (List.get_mem φ e)))
-    _ = weight r * 2 ^ k := by
-        rw [Finset.sum_const, smul_eq_mul]
-        rfl
+    _ ≤ weight r * 2 ^ k :=
+      Finset.card_biUnion_le_card_mul _ _ _ fun e _ =>
+        (Clause.card_falsifyMonomials_le (φ.get e)).trans
+          (Nat.pow_le_pow_right (by positivity) (hk _ (List.get_mem φ e)))
 
 /-- **Sparsity of a compiled test-list row** [OpenAI2026ETH, Lemma 6.2]. For any test list
 `γ : Fin P → Fin φ.length × Bool` on a `k`-CNF formula `φ`, `φ.parityRowMonomials (testRow γ)`

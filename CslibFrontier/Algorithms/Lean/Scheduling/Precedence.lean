@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.List.Chain
 public import Mathlib.Order.Interval.Finset.Nat
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # List Scheduling with Precedence Constraints
@@ -109,35 +111,29 @@ theorem makespan_le_iff {p s : J → ℕ} {T : ℕ} : makespan p s ≤ T ↔ ∀
 processing time once. -/
 theorem sum_card_running (p s : J → ℕ) :
     ∑ t ∈ range (makespan p s), #(running p s t) = ∑ j, p j := by
-  simp only [running, card_filter]
-  rw [sum_comm]
+  trans ∑ j, #((range (makespan p s)).filter fun t => s j ≤ t ∧ t < s j + p j)
+  · exact sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (fun t j => s j ≤ t ∧ t < s j + p j)
   refine sum_congr rfl fun j _ => ?_
   have hj := le_makespan p s j
   have hfilter : (range (makespan p s)).filter (fun t => s j ≤ t ∧ t < s j + p j) =
       Ico (s j) (s j + p j) :=
     Finset.ext fun t => by simp only [mem_filter, mem_range, mem_Ico]; omega
-  rw [← card_filter, hfilter, Nat.card_Ico]; omega
+  rw [hfilter, Nat.card_Ico, Nat.add_sub_cancel_left]
 
 omit [Fintype J] in
 /-- A set of slots each covered by a job of a list `c` has at most `∑ j ∈ c, p j` elements. -/
 private theorem card_le_sum_of_covered (p s : J → ℕ) (c : List J) (T : Finset ℕ)
     (hT : ∀ t ∈ T, ∃ j ∈ c, (s j ≤ t ∧ t < s j + p j)) : #T ≤ (c.map p).sum := by
-  induction c generalizing T with
-  | nil =>
-    have : T = ∅ := eq_empty_iff_forall_notMem.mpr fun t ht => by simpa using hT t ht
-    simp [this]
-  | cons j c ih =>
-    rw [List.map_cons, List.sum_cons,
-      ← card_filter_add_card_filter_not (fun t => s j ≤ t ∧ t < s j + p j)]
-    refine Nat.add_le_add ?_ (ih _ fun t ht => ?_)
-    · calc #(T.filter fun t => (s j ≤ t ∧ t < s j + p j)) ≤ #(Ico (s j) (s j + p j)) :=
-            card_le_card fun t ht => mem_Ico.mpr (mem_filter.mp ht).2
-        _ = p j := by simp
-    · rw [mem_filter] at ht
-      obtain ⟨i, hi, hrun⟩ := hT t ht.1
-      rcases List.mem_cons.mp hi with rfl | hi
-      · exact absurd hrun ht.2
-      · exact ⟨i, hi, hrun⟩
+  let slots (i : Fin c.length) := Ico (s c[i]) (s c[i] + p c[i])
+  calc
+    #T ≤ #(univ.biUnion slots) := card_le_card fun t ht => by
+      obtain ⟨j, hj, hrun⟩ := hT t ht
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hj
+      exact mem_biUnion.mpr ⟨⟨i, hi⟩, mem_univ _, mem_Ico.mpr hrun⟩
+    _ ≤ ∑ i, #(slots i) := card_biUnion_le
+    _ = (c.map p).sum := by
+      simp only [slots, Nat.card_Ico, Nat.add_sub_cancel_left]
+      exact Fin.sum_univ_fun_getElem c p
 
 /-- Graham's chain construction ([Graham1966], §II, proof of the Proposition): for a greedy schedule
 and well-founded precedences, every job `j` heads a chain `j = c₀, c₁, …` with `cₖ₊₁ ≺ cₖ` that
@@ -427,11 +423,10 @@ omit [DecidableEq J] in
 /-- Counting the running jobs over any `N` slots counts each job at most `p j` times. -/
 private theorem sum_card_running_range_le (p s : J → ℕ) (N : ℕ) :
     ∑ t ∈ range N, #(running p s t) ≤ ∑ j, p j := by
-  classical
-  simp only [running, card_filter]
-  rw [sum_comm]
+  refine le_trans ?_ (b := ∑ j, #((range N).filter fun t => s j ≤ t ∧ t < s j + p j)) ?_
+  · exact (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
+      (fun t j => s j ≤ t ∧ t < s j + p j)).le
   refine sum_le_sum fun j _ => ?_
-  rw [← card_filter]
   calc #((range N).filter fun t => s j ≤ t ∧ t < s j + p j) ≤ #(Ico (s j) (s j + p j)) :=
         card_le_card fun t ht => mem_Ico.mpr (mem_filter.mp ht).2
     _ = p j := by simp

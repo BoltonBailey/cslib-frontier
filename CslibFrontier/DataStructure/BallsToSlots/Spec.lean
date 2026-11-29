@@ -628,12 +628,11 @@ theorem dens_sum_totalProbeComplexity_gt_le_of_snapshotBound {ι α β Y : Type*
     · rw [heq, opsBalls_append]; exact Finset.mem_union_left _ (activeSet_subset_opsBalls _ ha_pre)
   have hB_card (b : β) (hb : b ∈ R) : #(B b) ≤ M * M := by
     simp only [B, hb, ↓reduceDIte]
-    refine Finset.card_biUnion_le.trans
-      ((Finset.sum_le_sum (g := fun _ => M) fun x _ => ?_).trans ?_)
+    refine (Finset.card_biUnion_le_card_mul _ _ M fun x _ => ?_).trans ?_
     · obtain ⟨_, _, _, _, hlt_pre, _⟩ :=
         (exists_split_last_insert_of_mem_activeSet (hval b hb) x.property).choose_spec
       exact (Finset.card_insert_le _ _).trans hlt_pre
-    · rw [Finset.sum_const, Finset.card_attach, smul_eq_mul]
+    · rw [Finset.card_attach]
       exact Nat.mul_le_mul_right M (card_activeSet_le (hval b hb))
   let extHash {U : Finset α} (u : U → Y) (a : α) : Y := if ha : a ∈ U then u ⟨a, ha⟩ else y₀
   let score (b : β) (u : B b → Y) : ℝ := if hb : b ∈ R then

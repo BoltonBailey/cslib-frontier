@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.Density
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Combinatorics.Pigeonhole
@@ -268,35 +269,41 @@ section Choose
 
 variable {τ : ℝ} {F : Finset (Fin n)}
 
+private theorem biUnion_toFinset_eq_biUnion_getElem {α β : Type*} [DecidableEq α] [DecidableEq β]
+    (f : α → Finset β) (L : List α) :
+    L.toFinset.biUnion f = univ.biUnion (fun i : Fin L.length => f L[i]) := by
+  ext b
+  simp only [mem_biUnion, List.mem_toFinset, mem_univ, true_and]
+  exact ⟨fun ⟨a, ha, hb⟩ => by
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
+    exact ⟨⟨i, hi⟩, hb⟩, fun ⟨i, hi⟩ => ⟨L[i], List.getElem_mem i.isLt, hi⟩⟩
+
+/-- The cardinalities of a pairwise disjoint list of sets sum to the cardinality of its union. -/
+private theorem sum_card_eq_card_biUnion {α β : Type*} [DecidableEq α] [DecidableEq β]
+    {f : α → Finset β} {L : List α} (hL : L.Pairwise fun a b => Disjoint (f a) (f b)) :
+    (L.map fun a => (#(f a) : ℝ)).sum = #(L.toFinset.biUnion f) := by
+  rw [biUnion_toFinset_eq_biUnion_getElem, card_biUnion, Nat.cast_sum]
+  · exact (Fin.sum_univ_fun_getElem L _).symm
+  · intro i _ j _ hij
+    rcases lt_or_gt_of_ne hij with h | h
+    · exact hL.rel_getElem_of_lt i.isLt j.isLt h
+    · exact (hL.rel_getElem_of_lt j.isLt i.isLt h).symm
+
 /-- Pairwise disjoint pieces inside `S` have at most `#S` vectors in total. -/
 theorem sum_card_le_of_pairwise {S : Finset (Fin n → Fin m)} :
     ∀ {L : List (Piece n m)}, (∀ q ∈ L, q.P ⊆ S) → L.Pairwise (fun q q' => Disjoint q.P q'.P) →
       (L.map fun q => (#q.P : ℝ)).sum ≤ #S := by
-  intro L
-  induction L generalizing S with
-  | nil => intro _ _; simp
-  | cons q L ih =>
-    intro hsub hpw
-    obtain ⟨hq, hpw⟩ := List.pairwise_cons.mp hpw
-    have hrest : ∀ q' ∈ L, q'.P ⊆ S \ q.P := fun q' hq' =>
-      subset_sdiff.mpr ⟨hsub q' (List.mem_cons_of_mem _ hq'), (hq q' hq').symm⟩
-    have h := ih hrest hpw
-    have hqS := hsub q List.mem_cons_self
-    rw [card_sdiff_of_subset hqS, Nat.cast_sub (card_le_card hqS)] at h
-    simp only [List.map_cons, List.sum_cons]
-    linarith
+  classical
+  intro L hsub hpw
+  rw [sum_card_eq_card_biUnion hpw, Nat.cast_le]
+  exact card_le_card (biUnion_subset.mpr fun q hq => hsub q (List.mem_toFinset.mp hq))
 
 /-- A finite union indexed by a list has at most the sum of its members' sizes. -/
 private theorem card_biUnion_toFinset_le {α β : Type*} [DecidableEq α] [DecidableEq β]
-    (f : α → Finset β) : ∀ L : List α,
-      (#(L.toFinset.biUnion f) : ℝ) ≤ (L.map fun a => (#(f a) : ℝ)).sum
-  | [] => by simp
-  | a :: L => by
-    have h := card_biUnion_toFinset_le f L
-    have h' : (#(f a ∪ L.toFinset.biUnion f) : ℝ) ≤ #(f a) + #(L.toFinset.biUnion f) :=
-      by exact_mod_cast card_union_le (f a) (L.toFinset.biUnion f)
-    simpa only [List.toFinset_cons, biUnion_insert, List.map_cons, List.sum_cons] using
-      h'.trans (add_le_add le_rfl h)
+    (f : α → Finset β) (L : List α) :
+    (#(L.toFinset.biUnion f) : ℝ) ≤ (L.map fun a => (#(f a) : ℝ)).sum := by
+  rw [biUnion_toFinset_eq_biUnion_getElem, ← Fin.sum_univ_fun_getElem, ← Nat.cast_sum, Nat.cast_le]
+  exact card_biUnion_le
 
 /-- The inputs of `Y` on which the gadget takes the value `β` on `I` at the pointers `α`. -/
 abbrev allowing (Y : Finset (Fin n → Fin m → Bool)) (I : Finset (Fin n)) (α : Fin n → Fin m)
@@ -358,10 +365,7 @@ private theorem IsPartition.subset_and_card_le_two_mul_card_biUnion
   refine ⟨fun x hx => ?_, ?_⟩
   · obtain ⟨q, hq, hxq⟩ := mem_biUnion.mp hx
     exact hL.subset q (List.mem_toFinset.mp hq) hxq
-  · have hX'sum : (L.map fun q => (#q.P : ℝ)).sum ≤ #(L.toFinset.biUnion Piece.P) :=
-      sum_card_le_of_pairwise
-        (fun q hq x hx => mem_biUnion.mpr ⟨q, List.mem_toFinset.mpr hq, hx⟩) hL.pairwise
-    exact hL.cover.trans (by linarith)
+  · simpa only [← sum_card_eq_card_biUnion hL.pairwise] using hL.cover
 
 /-- **Choosing a piece** [Mertz and Pitassi, Lemma 3.6][MertzPitassi2020]. Let `X` hold at least
 half of a `τ`-dense set and let `Y` have at most `D` bits of deficiency on the blocks of `F`,

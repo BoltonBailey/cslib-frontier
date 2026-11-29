@@ -16,6 +16,7 @@ public import Mathlib.Data.Finset.Card
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Field.Rat
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Rat.Cast.Order
@@ -98,22 +99,11 @@ private theorem card_activeSets_lt {ι κ : Type*} [Fintype ι] [DecidableEq κ]
     #(activeSets A t F) < #F := by
   classical
   set S := activeSets A t F
-  have hcount : ∑ i ∈ S, #(A i ∩ F) = ∑ v ∈ F, #(S.filter fun i => v ∈ A i) := by
-    have hcard (i : ι) : #(A i ∩ F) = ∑ v ∈ F, if v ∈ A i then 1 else 0 := by
-      rw [inter_comm, ← filter_mem_eq_inter, card_filter]
-    rw [sum_congr rfl fun i _ => hcard i, sum_comm]
-    refine sum_congr rfl fun v _ => ?_
-    rw [← card_filter]
-  have hlow : #S * (t + 1) ≤ ∑ i ∈ S, #(A i ∩ F) := by
-    calc #S * (t + 1) = ∑ _i ∈ S, (t + 1) := by rw [sum_const, smul_eq_mul]
-      _ ≤ ∑ i ∈ S, #(A i ∩ F) :=
-        sum_le_sum fun i hi => Nat.succ_le_of_lt (mem_activeSets_iff.1 hi)
-  have hupp : ∑ v ∈ F, #(S.filter fun i => v ∈ A i) ≤ #F * t := by
-    calc ∑ v ∈ F, #(S.filter fun i => v ∈ A i)
-        ≤ ∑ v ∈ F, #{i : ι | v ∈ A i} :=
-          sum_le_sum fun v _ => card_le_card (filter_subset_filter _ (subset_univ _))
-      _ ≤ ∑ _v ∈ F, t := sum_le_sum fun v _ => hdeg v
-      _ = #F * t := by rw [sum_const, smul_eq_mul]
+  have hcount : #S * (t + 1) ≤ #F * t := by
+    refine card_mul_le_card_mul (fun i v => v ∈ A i) (fun i hi => ?_) (fun v _ => ?_)
+    · rw [bipartiteAbove, filter_mem_eq_inter, inter_comm]
+      exact Nat.succ_le_of_lt (mem_activeSets_iff.1 hi)
+    · exact (card_le_card (filter_subset_filter _ (subset_univ S))).trans (hdeg v)
   have hpos : 0 < #F := hF.card_pos
   nlinarith
 

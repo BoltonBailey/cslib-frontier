@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Multigraph
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Data.Finset.Sort
@@ -106,22 +107,14 @@ theorem sum_ncard_incidenceSet [Fintype V] [Finite E] (hG : G.Loopless) :
     ∑ v, (G.incidenceSet v).ncard = 2 * Nat.card E := by
   classical
   have := Fintype.ofFinite E
-  have hinc (v : V) : (G.incidenceSet v).ncard =
-      ∑ e, if G.src e = v ∨ G.tgt e = v then 1 else 0 := by
-    rw [Finset.sum_boole, ← ncard_coe_finset]
-    congr 1
-    ext e
-    simp [mem_incidenceSet]
-  simp only [hinc]
-  rw [Finset.sum_comm, Nat.card_eq_fintype_card, ← Finset.card_univ, Finset.card_eq_sum_ones,
-    Finset.mul_sum]
-  refine Finset.sum_congr rfl fun e _ => ?_
-  rw [Finset.sum_boole, mul_one]
-  have : Finset.univ.filter (fun v => G.src e = v ∨ G.tgt e = v) = {G.src e, G.tgt e} := by
-    ext v
-    simp [eq_comm]
-  rw [this, Finset.card_pair (hG e)]
-  rfl
+  have h := Set.sum_ncard_inter_mul G.incidenceSet (Finset.univ : Finset E) (fun _ => (1 : ℕ))
+  simp only [Finset.coe_univ, inter_univ, Nat.cast_id, mul_one, Finset.sum_const,
+    Nat.nsmul_eq_mul] at h
+  rw [h, Nat.card_eq_fintype_card]
+  calc
+    _ = ∑ _ : E, 2 := Finset.sum_congr rfl fun e _ => by
+      rw [G.filter_incident_vertices, Finset.card_pair (hG e)]
+    _ = _ := by rw [Finset.sum_const, Nat.nsmul_eq_mul, Finset.card_univ, Nat.mul_comm]
 
 /-- No layout is wider than the number of edges. -/
 theorem width_le_card [Finite E] (π : Layout V) : G.width π ≤ Nat.card E :=

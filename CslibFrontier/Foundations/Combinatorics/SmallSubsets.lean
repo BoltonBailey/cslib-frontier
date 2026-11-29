@@ -56,11 +56,9 @@ theorem card_filter_powerset_card_le_eq_sum_choose (s : Finset α) (D : ℕ) :
       card_eq_sum_card_fiberwise fun S hS ↦
         mem_coe.2 (mem_range.2 (Nat.lt_succ_of_le (mem_filter.1 (mem_coe.1 hS)).2))
     _ = _ := sum_congr rfl fun j hj ↦ by
-      rw [← card_powersetCard]
-      refine congrArg card (ext fun S ↦ ?_)
-      simp only [mem_filter, mem_powerset, mem_powersetCard]
-      exact ⟨fun h ↦ ⟨h.1.1, h.2⟩,
-        fun h ↦ ⟨⟨h.1, h.2.le.trans (Nat.le_of_lt_succ (mem_range.1 hj))⟩, h.2⟩⟩
+      rw [← card_powersetCard, powersetCard_eq_filter, filter_filter]
+      refine congrArg card (filter_congr fun S _ ↦ ?_)
+      exact and_iff_right_of_imp fun h ↦ h.le.trans (Nat.le_of_lt_succ (mem_range.1 hj))
 
 /-- Counting subsets of a finite type by cardinality gives a truncated binomial sum,
 including thresholds above the size of the type. -/

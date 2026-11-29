@@ -14,6 +14,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Data.Set.Card
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Set.Finite.Lattice
 import Mathlib.Tactic.Linarith
@@ -610,15 +611,12 @@ private def edgeBoundaryCard [DecidableEq V] (X : Finset V) : ℕ :=
 private theorem sum_card_inter_neighborFinset_comm [DecidableEq V] (X D : Finset V) :
     ∑ v ∈ X, (G.neighborFinset v ∩ D).card = ∑ u ∈ D, (G.neighborFinset u ∩ X).card := by
   classical
-  have hcard (A B : Finset V) :
-      ∑ v ∈ A, (G.neighborFinset v ∩ B).card = ∑ v ∈ A, ∑ u ∈ B, if G.Adj v u then 1 else 0 :=
-    Finset.sum_congr rfl fun v _ => by
-      rw [← Finset.card_filter]
-      exact congrArg Finset.card (Finset.ext fun u => by
-        simp only [Finset.mem_inter, SimpleGraph.mem_neighborFinset, Finset.mem_filter, and_comm])
-  rw [hcard X D, hcard D X, Finset.sum_comm]
-  exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by
-    simp only [SimpleGraph.adj_comm]
+  have hbelow (u : V) : X.bipartiteBelow G.Adj u = G.neighborFinset u ∩ X := by
+    ext v
+    simp [G.adj_comm v u, and_comm]
+  simpa only [hbelow, Finset.bipartiteAbove, ← SimpleGraph.mem_neighborFinset,
+    Finset.filter_mem_eq_inter, Finset.inter_comm] using
+    Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (s := X) (t := D) G.Adj
 
 private theorem edgeBoundaryCard_union_add [DecidableEq V] {X D : Finset V} (hdisj : Disjoint X D) :
     edgeBoundaryCard G (X ∪ D) + ∑ u ∈ D, (G.neighborFinset u ∩ X).card =
@@ -628,13 +626,11 @@ private theorem edgeBoundaryCard_union_add [DecidableEq V] {X D : Finset V} (hdi
   have hsplit : ∀ v ∈ X,
       (G.neighborFinset v \ (X ∪ D)).card + (G.neighborFinset v ∩ D).card =
         (G.neighborFinset v \ X).card := fun v _ => by
-    have hdisj' : Disjoint (G.neighborFinset v \ (X ∪ D)) (G.neighborFinset v ∩ D) :=
-      Finset.disjoint_left.2 fun w hw1 hw2 =>
-        (Finset.mem_sdiff.1 hw1).2 (Finset.mem_union_right _ (Finset.mem_inter.1 hw2).2)
-    rw [← Finset.card_union_of_disjoint hdisj']
-    refine congrArg Finset.card (Finset.ext fun w => ?_)
-    have hd : w ∈ X → w ∉ D := fun hwX => Finset.disjoint_left.mp hdisj hwX
-    simp only [Finset.mem_union, Finset.mem_sdiff, Finset.mem_inter]; tauto
+    have hdisj' : Disjoint (G.neighborFinset v ∩ D) X :=
+      hdisj.symm.mono_left Finset.inter_subset_right
+    simpa only [sdiff_sdiff_left, Finset.sdiff_inter_right_comm,
+      Finset.sdiff_eq_self_of_disjoint hdisj'] using
+      Finset.card_sdiff_add_card_inter (G.neighborFinset v \ X) D
   have := Finset.sum_congr rfl hsplit
   rw [Finset.sum_add_distrib] at this
   omega

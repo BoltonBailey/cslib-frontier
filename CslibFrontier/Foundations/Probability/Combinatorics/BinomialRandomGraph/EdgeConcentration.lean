@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.EdgePattern
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Coin
+import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Sym.Card
 import Mathlib.Tactic.FieldSimp
@@ -372,39 +373,29 @@ private theorem sum_ncard_inter_self_eq_two_mul [DecidableEq V] (K : Finset V) (
     ∑ u ∈ K, ((K : Set V) ∩ G.neighborSet u).ncard =
       2 * ((internalPairs K : Set (Sym2 V)) ∩ G.edgeSet).ncard := by
   classical
-  let E : Finset (V × V) := K.offDiag.filter fun q => G.Adj q.1 q.2
-  have hE_lhs : ∑ u ∈ K, ((K : Set V) ∩ G.neighborSet u).ncard = #E := by
-    have hE_eq : E = (K ×ˢ K).filter fun q => G.Adj q.1 q.2 := by
-      ext ⟨u, v⟩
-      simp only [E, Finset.mem_filter, Finset.mem_offDiag, Finset.mem_product]
-      exact ⟨fun ⟨⟨hu, hv, _⟩, hadj⟩ => ⟨⟨hu, hv⟩, hadj⟩,
-        fun ⟨⟨hu, hv⟩, hadj⟩ => ⟨⟨hu, hv, hadj.ne⟩, hadj⟩⟩
-    rw [hE_eq]
-    exact (card_filter_adj_product K K G).symm
-  have hE_img : E.image Sym2.mk.uncurry = (internalPairs K).filter (· ∈ G.edgeSet) := by
-    rw [internalPairs, Finset.filter_image]
-    rfl
-  have hfib : ∀ e ∈ E.image Sym2.mk.uncurry, #(E.filter fun q => Sym2.mk.uncurry q = e) = 2 := by
-    intro e he
-    obtain ⟨⟨u, v⟩, huv, rfl⟩ := Finset.mem_image.1 he
-    have huv' := Finset.mem_filter.1 huv
-    have hoff := Finset.mem_offDiag.1 huv'.1
-    have hset :
-        E.filter (fun q => Sym2.mk.uncurry q = Sym2.mk.uncurry (u, v)) = {(u, v), (v, u)} := by
-      ext ⟨x, y⟩
-      simp only [Finset.mem_filter, Finset.mem_insert, Finset.mem_singleton, Prod.mk.injEq]
-      constructor
-      · rintro ⟨_, hxy⟩
-        exact Sym2.eq_iff.1 hxy
-      · rintro (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩)
-        · exact ⟨huv, rfl⟩
-        · exact ⟨Finset.mem_filter.2
-            ⟨Finset.mem_offDiag.2 ⟨hoff.2.1, hoff.1, hoff.2.2.symm⟩, huv'.2.symm⟩, Sym2.eq_swap⟩
-    rw [hset, Finset.card_pair (fun h => hoff.2.2 (congrArg Prod.fst h))]
-  have hcardE : #E = 2 * #(E.image Sym2.mk.uncurry) := by
-    rw [Finset.card_eq_sum_card_image Sym2.mk.uncurry E, Finset.sum_congr rfl hfib,
-      Finset.sum_const, smul_eq_mul, mul_comm]
-  rw [hE_lhs, hcardE, hE_img, ncard_inter_edgeSet_eq_card_filter]
+  let H := G.induce (K : Set V)
+  have hrange : Set.range (Sym2.map (Subtype.val : ↥(K : Set V) → V)) = (K : Set V).sym2 := by
+    rw [← Set.image_univ, ← Set.sym2_univ, ← Set.sym2_image, Set.image_univ, Subtype.range_coe]
+  have hmap : Sym2.map (Subtype.val : ↥(K : Set V) → V) '' H.edgeSet =
+      (internalPairs K : Set (Sym2 V)) ∩ G.edgeSet := by
+    change Sym2.map Subtype.val '' (G.induce (K : Set V)).edgeSet = _
+    rw [edgeSet_induce, Set.image_preimage_eq_inter_range, hrange, internalPairs,
+      ← Sym2.filter_image_mk_not_isDiag, ← Finset.sym2_eq_image]
+    ext e
+    have hmem : e ∈ K.sym2 ↔ e ∈ (K : Set V).sym2 := by rw [← Finset.coe_sym2, Finset.mem_coe]
+    simp only [Finset.coe_filter, Set.mem_inter_iff, Set.mem_ofPred_eq, hmem]
+    exact ⟨fun ⟨he, hk⟩ => ⟨⟨hk, G.not_isDiag_of_mem_edgeSet he⟩, he⟩,
+      fun ⟨⟨hk, _⟩, he⟩ => ⟨he, hk⟩⟩
+  have hedge : #H.edgeFinset = ((internalPairs K : Set (Sym2 V)) ∩ G.edgeSet).ncard := by
+    rw [← Set.ncard_coe_finset, H.coe_edgeFinset, ← hmap,
+      Set.ncard_image_of_injective _ (Sym2.map.injective Subtype.val_injective)]
+  rw [Finset.sum_subtype (p := (· ∈ (K : Set V))) K (fun _ => Iff.rfl),
+    ← hedge, ← H.sum_degrees_eq_twice_card_edges]
+  refine sum_congr rfl fun v _ => ?_
+  rw [← H.ncard_neighborSet]
+  change _ = (Subtype.val ⁻¹' G.neighborSet v).ncard
+  rw [← Set.ncard_image_of_injective _ Subtype.val_injective, Set.image_preimage_eq_inter_range,
+    Subtype.range_coe, Set.inter_comm]
 
 /-- Decompose `∑ u ∈ K, |N(u) ∩ A|` into bipartite edges `e(K, A \ K)` plus internal edges inside
 `K`. -/

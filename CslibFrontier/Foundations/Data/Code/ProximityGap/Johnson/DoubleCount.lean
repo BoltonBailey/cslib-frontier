@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.LinearAlgebra.Lagrange
 
 /-!
@@ -44,9 +45,9 @@ private theorem weighted_double_count_le {ι α : Type*} [Fintype ι]
   classical
   have hswap : ∑ z ∈ T, ∑ i ∈ Finset.univ.filter (agree z), W i =
       ∑ i : ι, #(T.filter fun z => agree z i) * W i := by
-    simp only [Finset.sum_filter]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun i _ => by rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul]
+    simpa only [Finset.bipartiteAbove, Finset.bipartiteBelow, Finset.sum_const, smul_eq_mul] using
+      Finset.sum_sum_bipartiteAbove_eq_sum_sum_bipartiteBelow
+        (s := T) (t := Finset.univ) agree (fun _ i => W i)
   have hlo' : #T * B_W ≤ ∑ i : ι, #(T.filter fun z => agree z i) * W i :=
     (by rw [Finset.sum_const, smul_eq_mul] : ∑ _z ∈ T, B_W = #T * B_W) ▸
       (Finset.sum_le_sum hlo).trans_eq hswap

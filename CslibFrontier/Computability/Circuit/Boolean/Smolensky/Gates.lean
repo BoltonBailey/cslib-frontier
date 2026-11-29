@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Data.Nat.Prime.Defs
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Powerset
@@ -228,8 +229,9 @@ private theorem exists_orApprox (u : BitString n → Fin m → Bool) :
   refine (exists_le_of_sum_le univ_nonempty ?_).imp fun _ hT => hT.2
   calc ∑ T, #(univ.filter fun x => Wrong T x) * 2 ^ ℓ
       = ∑ x, #(univ.filter fun T => Wrong T x) * 2 ^ ℓ := by
-        simp only [card_filter, sum_mul]
-        exact sum_comm
+        simp only [← sum_mul]
+        exact congrArg (· * 2 ^ ℓ)
+          (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow Wrong)
     _ ≤ ∑ _x : BitString n, (2 ^ m) ^ ℓ := sum_le_sum fun x _ => card_orApprox_wrong_mul_le (u x)
     _ = ∑ _T : Fin ℓ → Finset (Fin m), 2 ^ n := by simp; ring
 

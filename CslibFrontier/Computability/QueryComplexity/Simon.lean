@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.QueryComplexity.Randomized
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Computability.DecisionTree.Composition
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # Simon's problem: the classical randomized lower bound
@@ -320,10 +321,8 @@ private theorem two_mul_card_not_pairFree_le (A : Finset (Fin n → Bool)) :
 private theorem sum_card_filter_comm {α γ : Type*} (S : Finset α) (T : Finset γ) (P : γ → Prop)
     (Q : α → γ → Prop) [DecidablePred P] [∀ s ρ, Decidable (Q s ρ)] :
     ∑ s ∈ S, #{ρ ∈ T | P ρ ∧ Q s ρ} = ∑ ρ ∈ T with P ρ, #{s ∈ S | Q s ρ} := by
-  simp only [card_filter]
-  rw [sum_comm, sum_filter]
-  refine sum_congr rfl fun ρ _ => ?_
-  by_cases hP : P ρ <;> simp [hP]
+  simpa only [bipartiteAbove, bipartiteBelow, filter_filter, and_comm] using
+    sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (s := S) (t := T.filter P) Q
 
 /-- **The per-tree inequality**: a tree of depth at most `q` that answers `false` on `c₀` injective
 hard inputs answers `false` (wrongly) on at least `(2^n - 1 - (q² - q)/2) c₀` hard inputs with

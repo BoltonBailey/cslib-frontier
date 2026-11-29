@@ -15,6 +15,7 @@ public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Algebra.Order.Chebyshev
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.Linarith
@@ -211,27 +212,22 @@ private theorem rowPairSum_mul_sub_le_two_mul_choose_mul_boolMatrixWeight_twoRec
     fun c => univ.filter fun i : α => ∀ j ∈ c.val, A i j = true with hcolCov
   -- Double count `(i, c)` with `c.1 ⊆ {j | A i j = true}`.
   have hsum_b : ∑ c : {c : Finset β // #c = 2}, #(colCov c) = σ := by
-    simp only [hcolCov, card_filter]
-    rw [sum_comm]
+    change (∑ c : {c : Finset β // #c = 2},
+      #(univ.bipartiteAbove (fun c (i : α) => ∀ j ∈ c.val, A i j = true) c)) = _
+    rw [sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow]
     refine sum_congr rfl fun i _ => ?_
-    rw [← card_twoSubsets_subset, card_filter]
-    refine sum_congr rfl fun c _ => ?_
-    congr 1
-    simp only [subset_iff, mem_filter, mem_univ, true_and]
+    rw [← card_twoSubsets_subset]
+    simp only [bipartiteBelow, subset_iff, mem_filter, mem_univ, true_and]
   -- Count `2`-rectangles column-pair by column-pair: `|B| = ∑ c, C(#(colCov c), 2)`.
   have hsum_B : ∑ c : {c : Finset β // #c = 2}, (#(colCov c)).choose 2 =
       boolMatrixWeight (twoRectMatrix A) := by
-    rw [boolMatrixWeight]
-    have hsplit : #(univ.filter fun p : {r : Finset α // #r = 2} × {c : Finset β // #c = 2} =>
-        twoRectMatrix A p.1 p.2 = true) =
-        ∑ c : {c : Finset β // #c = 2},
-          #(univ.filter fun r : {r : Finset α // #r = 2} => r.val ⊆ colCov c) := by
-      rw [← card_sigma]
-      refine card_nbij' (fun p => ⟨p.2, p.1⟩) (fun p => (p.2, p.1)) ?_ ?_ (fun _ _ => rfl)
-        (fun _ _ => rfl) <;> intro p hp <;> simpa only [mem_coe, mem_filter, mem_univ, true_and,
-          twoRectMatrix_apply, mem_sigma, hcolCov, subset_iff] using hp
-    rw [hsplit]
-    exact sum_congr rfl fun c _ => (card_twoSubsets_subset (colCov c)).symm
+    rw [boolMatrixWeight, card_filter, Fintype.sum_prod_type_right]
+    simp only [← card_filter]
+    refine sum_congr rfl fun c _ => ?_
+    rw [← card_twoSubsets_subset]
+    congr 1
+    ext r
+    simp only [mem_filter, mem_univ, true_and, twoRectMatrix_apply, hcolCov, subset_iff]
   -- Apply Cauchy–Schwarz over the `n = C(|β|, 2)` column pairs.
   have hsq_b : 2 * boolMatrixWeight (twoRectMatrix A) + σ =
       ∑ c : {c : Finset β // #c = 2}, #(colCov c) ^ 2 := by

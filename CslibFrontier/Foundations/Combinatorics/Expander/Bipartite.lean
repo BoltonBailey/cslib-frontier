@@ -113,9 +113,8 @@ theorem card_neighbors_le {c : ℕ} (hG : IsLeftBounded G c) (S : Finset ι) :
     intro j hj
     obtain ⟨i, hi, hij⟩ := mem_neighbors.1 hj
     exact mem_biUnion.2 ⟨i, hi, (mem_bipartiteAbove G).2 ⟨mem_univ _, hij⟩⟩
-  refine (card_le_card this).trans (card_biUnion_le.trans ?_)
-  rw [mul_comm, ← smul_eq_mul]
-  exact sum_le_card_nsmul _ _ _ fun i _ => hG i
+  exact (card_le_card this).trans <| by
+    simpa only [mul_comm] using card_biUnion_le_card_mul S _ c fun i _ => hG i
 
 /-- The edges leaving `S`, counted at their right endpoints in `N(S)`: at most `c |S|`. -/
 theorem sum_card_bipartiteBelow_neighbors_le {c : ℕ} (hG : IsLeftBounded G c) (S : Finset ι) :

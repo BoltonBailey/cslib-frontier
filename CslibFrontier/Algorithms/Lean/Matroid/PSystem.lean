@@ -149,9 +149,8 @@ theorem isPSystem_iInter_matroid {ι : Type*} [Fintype ι] [Nonempty ι]
         obtain ⟨htT, hgi⟩ := Finset.mem_filter.mp ht
         exact hgi.resolve_left htS ▸ hg t htT htS
   have hcover : T ⊆ Finset.univ.biUnion Ti := fun t ht => by simp [Ti, ht]
-  calc T.card ≤ (Finset.univ.biUnion Ti).card := Finset.card_le_card hcover
-    _ ≤ ∑ i, (Ti i).card := Finset.card_biUnion_le
-    _ ≤ ∑ _i : ι, S.card := Finset.sum_le_sum fun i _ => hTi i
-    _ = Fintype.card ι * S.card := by simp
+  exact (Finset.card_le_card hcover).trans (by
+    simpa only [Finset.card_univ] using
+      Finset.card_biUnion_le_card_mul Finset.univ Ti S.card fun i _ => hTi i)
 
 end Cslib.Algorithms.Lean.Matroid

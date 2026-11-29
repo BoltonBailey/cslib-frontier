@@ -35,12 +35,6 @@ namespace Cslib.Circuits.Frontier.Incidence
 
 open Finset
 
-private theorem card_filter_mem_eq_sum {ι γ : Type*} [Fintype ι] [DecidableEq γ]
-    (f : ι → γ) (s : Finset γ) :
-    (univ.filter fun i => f i ∈ s).card =
-      ∑ c ∈ s, (univ.filter fun i => f i = c).card :=
-  (sum_card_fiberwise_eq_card_filter univ s f).symm
-
 /-- A hereditary obstruction to two disjoint sets with excess at least `k` bounds the total
 coordinate count in terms of the largest positive excess of a partition. Each support must lie
 in the part assigned to its index. -/
@@ -59,9 +53,9 @@ theorem card_lt_of_partition {ι κ γ : Type*} [Fintype ι] [DecidableEq ι] [F
   let Q (c : γ) := (univ.filter fun j => b j = c).card
   let P := univ.filter fun c => Q c < N c
   have hsumN : ∑ c, N c = Fintype.card ι := by
-    simpa [N] using (card_filter_mem_eq_sum a (univ : Finset γ)).symm
+    simpa [N] using sum_card_fiberwise_eq_card_filter univ (univ : Finset γ) a
   have hsumQ : ∑ c, Q c = Fintype.card κ := by
-    simpa [Q] using (card_filter_mem_eq_sum b (univ : Finset γ)).symm
+    simpa [Q] using sum_card_fiberwise_eq_card_filter univ (univ : Finset γ) b
   have hsumP : ∑ c ∈ P, (N c - Q c) = ∑ c, (N c - Q c) :=
     sum_subset (filter_subset _ _) fun c _ hc => Nat.sub_eq_zero_of_le (by simpa [P] using hc)
   have htot : Fintype.card ι ≤ Fintype.card κ + ∑ c ∈ P, (N c - Q c) := by
@@ -77,14 +71,15 @@ theorem card_lt_of_partition {ι κ γ : Type*} [Fintype ι] [DecidableEq ι] [F
   have hbad (C : Finset γ) (hC : C ⊆ P) (hkC : k ≤ ∑ c ∈ C, (N c - Q c)) :
       (univ.filter fun j => ¬ Disjoint (S j) (U C)).card + k ≤ (U C).card := by
     have ht : (univ.filter fun j => ¬ Disjoint (S j) (U C)).card ≤ ∑ c ∈ C, Q c := by
-      rw [← card_filter_mem_eq_sum b C]
+      simp only [Q, sum_card_fiberwise_eq_card_filter]
       refine card_le_card fun j hj => ?_
       obtain ⟨i, hiS, hiU⟩ := not_disjoint_iff.mp (mem_filter.mp hj).2
       exact mem_filter.mpr ⟨mem_univ _, hpart j i hiS ▸ (mem_filter.mp hiU).2⟩
     have heq : ∑ c ∈ C, N c = ∑ c ∈ C, Q c + ∑ c ∈ C, (N c - Q c) := by
       rw [← sum_add_distrib]
       exact sum_congr rfl fun c hc => by have := (mem_filter.mp (hC hc)).2; omega
-    have hcard : (U C).card = ∑ c ∈ C, N c := card_filter_mem_eq_sum a C
+    have hcard : (U C).card = ∑ c ∈ C, N c :=
+      (sum_card_fiberwise_eq_card_filter univ C a).symm
     omega
   have hUV : Disjoint (U A) (U (P \ A)) := disjoint_left.mpr fun i hiA hiB =>
     (mem_sdiff.mp (mem_filter.mp hiB).2).2 (mem_filter.mp hiA).2

@@ -17,6 +17,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.BitString.Agree
 import CslibFrontier.Foundations.GroupTheory.Perm.Last
 import Mathlib.Analysis.MeanInequalities
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # The satisfiability coding lemma
@@ -250,9 +251,9 @@ order. -/
 private theorem sum_card_filter_mem_forced (x : BitString N) :
     ∑ i, (univ.filter fun σ : Equiv.Perm (Fin N) => i ∈ φ.forced σ x).card =
       ∑ σ : Equiv.Perm (Fin N), (φ.forced σ x).card := by
-  simp only [card_eq_sum_ones, sum_filter]
-  rw [sum_comm]
-  simp [-mem_forced]
+  simpa only [bipartiteAbove, bipartiteBelow, filter_mem_eq_inter, univ_inter] using
+    sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
+      (s := univ) (t := univ) (fun i (σ : Equiv.Perm (Fin N)) => i ∈ φ.forced σ x)
 
 /-! ### Averaging over the orders -/
 

@@ -15,6 +15,7 @@ public import Mathlib.Data.Finset.SymmDiff
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Nat.Log
 import Mathlib.Analysis.SpecificLimits.Basic
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.GroupTheory.Perm.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -719,10 +720,12 @@ private theorem two_mul_sum_card_balls_roundStep_le {U' n' : ℕ} {A : Finset (F
     {B : Finset (Fin n')} (hle : A.card ≤ B.card) :
     2 * ∑ π : RoundPerm U' n', (roundStep π (A, B)).1.card ≤
       A.card * Fintype.card (RoundPerm U' n') := by
-  have hpoint (π : RoundPerm U' n') : (roundStep π (A, B)).1.card =
-      ∑ a ∈ A, if roundMatchOpt π A B a = none then 1 else 0 := by
-    rw [← card_filter]; congr 1; ext a; simp +contextual [roundStep]
-  simp_rw [hpoint]; rw [sum_comm, mul_sum, ← sum_const_nat
+  have hpoint (π : RoundPerm U' n') : (roundStep π (A, B)).1 =
+      A.bipartiteAbove (fun π a => roundMatchOpt π A B a = none) π := by
+    ext a
+    simp +contextual [roundStep, bipartiteAbove]
+  simp only [hpoint]
+  rw [sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow, mul_sum, ← sum_const_nat
     (f := fun _ => Fintype.card (RoundPerm U' n')) fun _ _ => rfl]
   refine sum_le_sum fun a ha => ?_
   set S := activeItems A B
@@ -767,7 +770,7 @@ private theorem two_mul_sum_card_balls_roundStep_le {U' n' : ℕ} {A : Finset (F
       _ = badY.card * (fiber y₀).card := by
           rw [sum_congr rfl fun y hy => hfiber_card y (hbadY_sub hy), sum_const, smul_eq_mul]
       _ = (A.card - 1) * (fiber y₀).card := by rw [card_map, card_erase_of_mem ha]
-  rw [← card_filter, htot]
+  rw [bipartiteBelow, htot]
   calc 2 * badP.card ≤ (2 * (A.card - 1)) * (fiber y₀).card := by
         rw [mul_assoc]; exact Nat.mul_le_mul_left 2 hbad_le
     _ ≤ (A.card + B.card - 1) * (fiber y₀).card := Nat.mul_le_mul_right _ (by omega)

@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import Mathlib.Algebra.Order.Ring.Star
 import Mathlib.Algebra.Order.Star.Int
 import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # Greedy selection of random parity tests
@@ -221,9 +222,8 @@ theorem four_mul_card_accept_le_of_forall_le {ι : Type*} (S : Finset ι) (z : �
     omega
   -- double counting
   have hA : ∑ γ' : Fin P → Fin m × Bool, #{x ∈ S | testParity γ' (z x) = false} =
-      ∑ x ∈ S, #{γ' : Fin P → Fin m × Bool | testParity γ' (z x) = false} := by
-    simp only [card_filter]
-    exact Finset.sum_comm
+      ∑ x ∈ S, #{γ' : Fin P → Fin m × Bool | testParity γ' (z x) = false} :=
+    sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (fun γ' x => testParity γ' (z x) = false)
   have hsum : 4 * ∑ γ' : Fin P → Fin m × Bool, #{x ∈ S | testParity γ' (z x) = false} ≤
       3 * #S * N := by
     rw [hA, Finset.mul_sum]

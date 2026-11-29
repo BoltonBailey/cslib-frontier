@@ -93,8 +93,8 @@ printed/PDF p. 10 of the English translation]. -/
 theorem sum_leafSize_neighborSelector_fibers {α : Type*} [Fintype α] [DecidableEq α]
     (c : BitString n) (pattern : Fin n → α) :
     ∑ a, (neighborSelector c (univ.filter fun i => pattern i = a)).leafSize = n := by
-  simp only [leafSize_neighborSelector, card_filter]
-  rw [sum_comm]
-  simp
+  simpa only [leafSize_neighborSelector, card_univ, Fintype.card_fin] using
+    (card_eq_sum_card_fiberwise (f := pattern) (s := univ) (t := univ)
+      fun _ _ => mem_univ _).symm
 
 end Cslib.Circuits.Formula

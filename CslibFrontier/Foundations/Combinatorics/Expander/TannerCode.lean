@@ -83,9 +83,9 @@ theorem exists_forall_weight_le {h : ℕ}
     obtain ⟨w, hw, hwh, hA⟩ := hne A
     exact mem_biUnion.mpr
       ⟨w, mem_filter.mpr ⟨mem_univ _, hw, hwh⟩, mem_filter.mpr ⟨mem_univ _, hA⟩⟩
-  have h1 := (card_le_card hcover).trans card_biUnion_le
-  rw [Finset.sum_congr rfl fun w hw => card_kernel (c := c) (mem_filter.mp hw).2.1, sum_const,
-    smul_eq_mul, card_univ, Fintype.card_fun, Fintype.card_fun, Fintype.card_bool,
+  have h1 := (card_le_card hcover).trans
+    (card_biUnion_le_card_mul W _ _ fun w hw => (card_kernel (c := c) (mem_filter.mp hw).2.1).le)
+  rw [card_univ, Fintype.card_fun, Fintype.card_fun, Fintype.card_bool,
     Fintype.card_fin, Fintype.card_fin] at h1
   rcases Nat.eq_zero_or_pos d with rfl | hd
   · obtain ⟨w, hw, -⟩ := hne fun _ i => i.elim0

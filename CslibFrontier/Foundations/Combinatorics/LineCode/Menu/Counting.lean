@@ -91,12 +91,10 @@ theorem card_filter_forall_mem_le {ι α : Type*} [Fintype ι] [DecidableEq ι] 
   classical
   set T : Finset (ι → α) := {x | ∀ i ∈ S, x i ∈ A (fun j => x j) i}
   let outside : (ι → α) → {i // i ∉ S} → α := fun x j => x j
-  calc #T = ∑ y, #{x ∈ T | outside x = y} :=
-        card_eq_sum_card_fiberwise fun _ _ => mem_coe.mpr (mem_univ _)
-    _ ≤ ∑ _y : {i // i ∉ S} → α, M ^ #S := sum_le_sum fun y _ => ?_
+  calc #T ≤ M ^ #S * #(univ : Finset ({i // i ∉ S} → α)) :=
+        card_le_mul_card_image_of_maps_to (f := outside) (fun _ _ => mem_univ _) _ fun y _ => ?_
     _ = Fintype.card α ^ (Fintype.card ι - #S) * M ^ #S := by
-        rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_subtype_compl,
-          Fintype.card_coe, smul_eq_mul]
+        rw [card_univ, Fintype.card_fun, Fintype.card_subtype_compl, Fintype.card_coe, mul_comm]
   -- Each fiber injects into the allowed values on `S`.
   calc #{x ∈ T | outside x = y}
       ≤ #(Fintype.piFinset fun i : {i // i ∈ S} => A y i) := by

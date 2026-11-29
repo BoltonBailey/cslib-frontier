@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.Log
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # Maximum sensitivity bounds the number of relevant coordinates
@@ -80,9 +81,8 @@ theorem card_relevant_le_sensitivity_mul_four_pow {n : ℕ} (f : BooleanFunction
       ⟨x, mem_filter.mpr ⟨mem_univ x, hx⟩⟩ fun x hx => ?_
     simpa only [A, mem_filter, mem_univ, true_and] using
       sensitiveInputs_boundary f i x (mem_filter.mp hx).2
-  have hdouble : ∑ i, (A i).card = ∑ x : BitString n, sensitivityAt f x := by
-    simp only [A, card_filter, sensitivityAt, sensitiveCoords]
-    exact sum_comm
+  have hdouble : ∑ i, (A i).card = ∑ x : BitString n, sensitivityAt f x :=
+    sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (fun i x => IsSensitiveCoord f x i)
   have htotal : ∑ i ∈ R, (A i).card ≤ 2 ^ n * sensitivity f := by
     calc ∑ i ∈ R, (A i).card ≤ ∑ i, (A i).card :=
           sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => Nat.zero_le _

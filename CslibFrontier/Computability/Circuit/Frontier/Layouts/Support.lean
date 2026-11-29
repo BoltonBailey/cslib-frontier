@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Local
 public import Mathlib.Combinatorics.SimpleGraph.Finite
+import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Set.Card.Arithmetic
@@ -99,21 +100,11 @@ theorem sum_ncard_incidenceSet_mul [Fintype V] [Fintype E] {R : Type*} [Semiring
     (hl : G.Loopless) (w : V → R) :
     ∑ v, ((G.incidenceSet v).ncard : R) * w v = ∑ e, (w (G.src e) + w (G.tgt e)) := by
   classical
-  have hf (v : V) : ((G.incidenceSet v).ncard : R) * w v =
-      ∑ e, if G.src e = v ∨ G.tgt e = v then w v else 0 := by
-    have hset : G.incidenceSet v = ↑(Finset.univ.filter fun e => G.src e = v ∨ G.tgt e = v) := by
-      ext e
-      simp [mem_incidenceSet]
-    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hset, ncard_coe_finset]
-  simp_rw [hf]
-  rw [Finset.sum_comm]
+  have h := Set.sum_ncard_inter_mul G.incidenceSet (Finset.univ : Finset E) w
+  simp only [Finset.coe_univ, inter_univ] at h
+  rw [h]
   refine Finset.sum_congr rfl fun e _ => ?_
-  have hi (v : V) : (if G.src e = v ∨ G.tgt e = v then w v else 0) =
-      (if v = G.src e then w v else 0) + (if v = G.tgt e then w v else 0) := by
-    have := hl e
-    split_ifs <;> grind
-  simp_rw [hi]
-  simp [Finset.sum_add_distrib]
+  rw [G.filter_incident_vertices, Finset.sum_pair (hl e)]
 
 /-- **The density of cores.** In a loopless multigraph of maximum degree `d` in which every
 vertex has at least three edges and the degrees of the ends of every edge sum to at least `d + 3`,

@@ -96,11 +96,12 @@ theorem mem_levelLists {p L : ℕ} {a : List ℕ} (hlen : a.length ≤ L) (ha : 
 
 theorem card_levelLists_le (p L : ℕ) (hp : 0 < p) : (levelLists p L).card ≤ (L + 1) * p ^ L := by
   classical
-  refine card_biUnion_le.trans ((sum_le_card_nsmul _ _ (p ^ L) fun k hk => ?_).trans_eq ?_)
-  · refine card_image_le.trans ?_
-    rw [Fintype.card_piFinset, prod_const, card_range, card_univ, Fintype.card_fin]
-    exact Nat.pow_le_pow_right hp (Nat.lt_succ_iff.1 (mem_range.1 hk))
-  · rw [card_range, smul_eq_mul]
+  have hcount := card_biUnion_le_card_mul (range (L + 1))
+    (fun k => (Fintype.piFinset fun _ : Fin k => range p).image List.ofFn) (p ^ L) fun k hk => by
+      refine card_image_le.trans ?_
+      rw [Fintype.card_piFinset, prod_const, card_range, card_univ, Fintype.card_fin]
+      exact Nat.pow_le_pow_right hp (Nat.lt_succ_iff.1 (mem_range.1 hk))
+  simpa only [levelLists, card_range] using hcount
 
 variable (F : Type*) [Field F] (n w δ : ℕ)
 

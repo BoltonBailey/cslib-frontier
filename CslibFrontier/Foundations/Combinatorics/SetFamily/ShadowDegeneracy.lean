@@ -12,6 +12,7 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Tactic.Ring
@@ -111,10 +112,10 @@ theorem card_filter_card_ge_le {α : Type*} {p d : ℕ} (hp : 1 ≤ p) {Δ : Fin
       let deg (i : α) : ℕ := #{E ∈ Γtop | i ∈ E}
       obtain ⟨i₀, hi₀U, hmin⟩ := exists_min_image U₁ deg (card_pos.mp (hU₁.symm ▸ hvpos))
       have hsum_deg : ∑ i ∈ U₁, deg i = #Γtop * (q + 1) := by
-        simp only [deg, card_filter]
-        rw [sum_comm]
+        change (∑ i ∈ U₁, #(Γtop.bipartiteBelow (fun E i => i ∈ E) i)) = _
+        rw [← sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow]
         refine sum_const_nat fun E hE => ?_
-        rw [← card_filter, filter_mem_eq_inter, inter_eq_right.mpr (hsub (mem_filter.mp hE).1),
+        rw [bipartiteAbove, filter_mem_eq_inter, inter_eq_right.mpr (hsub (mem_filter.mp hE).1),
           (mem_filter.mp hE).2]
       have hdeg_cap : q.factorial * deg i₀ ≤ d ^ q := by
         refine Nat.le_of_mul_le_mul_left ?_ hvpos

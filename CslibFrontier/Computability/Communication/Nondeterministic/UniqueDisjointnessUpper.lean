@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Combinatorics.LovaszSteinCover
 import CslibFrontier.Foundations.Data.Code.HammingCode
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import Mathlib.Analysis.SpecificLimits.Normed
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Tactic.FieldSimp
@@ -650,12 +651,13 @@ private theorem mul_le_sum_card_filter_of_card_filter_eq {S β γ : Type*} [Fint
     D.card * Cprod ≤ ∑ s : S, (W.filter (hitS s ·)).card := by
   have hswap : ∑ s : S, (W.filter (hitS s ·)).card = ∑ d ∈ D, (W.filter (hitD d ·)).card := by
     calc ∑ s : S, (W.filter (hitS s ·)).card
-        = ∑ w ∈ W, (univ.filter (hitS · w)).card := by simp_rw [card_filter]; exact sum_comm
+        = ∑ w ∈ W, (univ.filter (hitS · w)).card :=
+          sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow hitS
       _ = ∑ w ∈ W, (D.filter (hitD · w)).card := sum_congr rfl fun w hw => hhit w hw
-      _ = ∑ d ∈ D, (W.filter (hitD d ·)).card := by simp_rw [card_filter]; exact sum_comm
+      _ = ∑ d ∈ D, (W.filter (hitD d ·)).card :=
+          (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow hitD).symm
   rw [hswap]
-  calc D.card * Cprod = ∑ _d ∈ D, Cprod := by rw [sum_const, smul_eq_mul]
-    _ ≤ ∑ d ∈ D, (W.filter (hitD d ·)).card := sum_le_sum fun d hd => hper d hd
+  simpa only [Nat.nsmul_eq_mul] using D.card_nsmul_le_sum _ Cprod hper
 
 /-- Shared bridge from Lovász–Stein on `disjointWeightPairs α p q` to `coverNumber` on
 `(weightSlice α p, weightSlice α q)`. -/

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.CappedCompres
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Coefficient
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Decompositions
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.OffMedian
+import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.UnionBound
@@ -241,6 +242,15 @@ private theorem ncard_straddle_split [Finite V] {G : Multigraph V E} (P : Set V)
   simp only [mem_union, mem_ofPred_eq]
   tauto
 
+open Classical in
+/-- Count incidences with edges in `S` either at the indexed vertices or at the edges. -/
+private theorem sum_ncard_incidence_inter {W : Type*} [Fintype W]
+    (G : Multigraph V E) (vertex : W → V) (S : Set E) [Fintype S] :
+    ∑ x, (G.incidenceSet (vertex x) ∩ S).ncard =
+      ∑ e ∈ S.toFinset, (Finset.univ.filter fun x => e ∈ G.incidenceSet (vertex x)).card := by
+  simpa only [coe_toFinset, Nat.cast_id, mul_one, Finset.sum_const, Nat.nsmul_eq_mul] using
+    Set.sum_ncard_inter_mul (fun x => G.incidenceSet (vertex x)) S.toFinset (fun _ => (1 : ℕ))
+
 /-- **Exact half-edge identity at threshold `t`.** On a loopless cubic multigraph,
 `2 * #{e | score e < t} + #{v ∈ lowSide | straddles t}` equals
 `3 * |lowSide| + #{v ∉ lowSide | straddles t}`. -/
@@ -275,27 +285,13 @@ private theorem two_mul_ncard_score_lt_eq [Finite V] [Finite E] {G : Multigraph 
   simp only [ofPred_mem_eq] at hsum
   have hdouble : (∑ v : V, {e ∈ G.incidenceSet v | score e < t}.ncard) =
       2 * {e : E | score e < t}.ncard := by
-    have h1 (v : V) : {e ∈ G.incidenceSet v | score e < t}.ncard =
-        (Finset.univ.filter fun e : E => (G.src e = v ∨ G.tgt e = v) ∧ score e < t).card := by
-      rw [← ncard_coe_finset]
-      congr 1; ext e; simp [mem_incidenceSet]
-    simp_rw [h1, Finset.card_filter]
-    rw [Finset.sum_comm]
-    have h2 (e : E) : (∑ x : V, if (G.src e = x ∨ G.tgt e = x) ∧ score e < t then 1 else 0) =
-        if score e < t then 2 else 0 := by
-      by_cases he : score e < t
-      · simp only [he, and_true, ↓reduceIte, ← Finset.card_filter]
-        have hpair : (Finset.univ.filter fun x : V => G.src e = x ∨ G.tgt e = x) =
-            {G.src e, G.tgt e} := by
-          ext x; simp [eq_comm]
-        rw [hpair, Finset.card_pair (hloop e)]
-      · simp [he]
-    simp_rw [h2]
-    rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, smul_eq_mul,
-      Nat.mul_comm]
-    congr 1
-    rw [← ncard_coe_finset]
-    congr 1; ext e; simp
+    let low := {e : E | score e < t}
+    change (∑ v : V, (G.incidenceSet v ∩ low).ncard) = 2 * low.ncard
+    rw [sum_ncard_incidence_inter G (fun v : V => v) low, ncard_eq_toFinset_card']
+    calc
+      _ = ∑ _e ∈ low.toFinset, 2 := Finset.sum_congr rfl fun e _ => by
+        rw [G.filter_incident_vertices, Finset.card_pair (hloop e)]
+      _ = _ := by rw [Finset.sum_const, Nat.nsmul_eq_mul, Nat.mul_comm]
   omega
 
 /-- Handshaking lemma on a finite loopless cubic multigraph: `2 * |E| = 3 * |V|`. -/
@@ -643,17 +639,10 @@ private theorem induce_degree_and_handshake {V E : Type*} [Finite E]
     rw [← ncard_image_of_injective _ Subtype.val_injective, ← ncard_union_eq hdisj, hunion,
         h3 x.val]
   have hsum_cut : ∑ x : X, (G.incidenceSet x.val ∩ G.edgeCut X).ncard = (G.edgeCut X).ncard := by
-    have h1 (x : X) : (G.incidenceSet x.val ∩ G.edgeCut X).ncard =
-        (Finset.univ.filter fun e : E => e ∈ G.incidenceSet x.val ∧ e ∈ G.edgeCut X).card := by
-      rw [← ncard_coe_finset]; congr 1; ext e; simp
-    simp_rw [h1, Finset.card_filter]
-    rw [Finset.sum_comm]
-    have h2 (e : E) :
-        (∑ x : X, if e ∈ G.incidenceSet x.val ∧ e ∈ G.edgeCut X then 1 else 0) =
-          if e ∈ G.edgeCut X then 1 else 0 := by
-      by_cases he : e ∈ G.edgeCut X
-      · simp only [he, and_true, ↓reduceIte, ← Finset.card_filter]
-        obtain ⟨hm, hinc, hunq⟩ := endIn_mem he
+    rw [sum_ncard_incidence_inter G Subtype.val (G.edgeCut X), ncard_eq_toFinset_card']
+    calc
+      _ = ∑ _e ∈ (G.edgeCut X).toFinset, 1 := Finset.sum_congr rfl fun e he => by
+        obtain ⟨hm, hinc, hunq⟩ := endIn_mem (mem_toFinset.mp he)
         have hsingleton : (Finset.univ.filter fun x : X => e ∈ G.incidenceSet x.val) =
             {⟨endIn G X e, hm⟩} := by
           ext x
@@ -661,10 +650,7 @@ private theorem induce_degree_and_handshake {V E : Type*} [Finite E]
             Subtype.ext_iff]
           exact ⟨hunq x.val x.property, fun h => h ▸ hinc⟩
         rw [hsingleton, Finset.card_singleton]
-      · simp [he]
-    simp_rw [h2, ← Finset.card_filter]
-    rw [← ncard_coe_finset]
-    congr 1; ext e; simp
+      _ = _ := by simp
   have hloop_ind : (G.induce X).Loopless := fun e h => hloop e.val (congrArg Subtype.val h)
   have hind_sum := (G.induce X).sum_ncard_incidenceSet hloop_ind
   have htot := Finset.sum_congr (s₁ := (Finset.univ : Finset X)) rfl fun x _ => hpt x

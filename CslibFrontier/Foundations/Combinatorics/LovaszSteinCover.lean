@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -57,8 +58,8 @@ open Finset
 private theorem sum_card_filter_hit_comm {S β : Type*} [Fintype S] (U : Finset β)
     (hit : S → β → Prop) [DecidableRel hit] :
     ∑ w ∈ U, ((univ.filter (hit · w)).card : ℝ) = ∑ s : S, ((U.filter (hit s ·)).card : ℝ) := by
-  simp only [← sum_boole]
-  exact sum_comm
+  exact_mod_cast sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
+    (s := U) (t := univ) (fun w s => hit s w)
 
 /-- **Greedy covering from fractional density**: if every `w ∈ W` (`W` nonempty) is hit by at least
 `p * |S|` elements of `S` (`p > 0`), some subset `G ⊆ S` covers `W` with
@@ -103,14 +104,10 @@ theorem exists_cover_card_le_of_mul_le_card_hit {S β : Type*} [Fintype S] [None
     intro i
     have hsum : (U i).card * (p * Fintype.card S) ≤
         (Fintype.card S : ℝ) * ((U i).filter (hit (pick (U i)) ·)).card := by
-      calc (U i).card * (p * Fintype.card S)
-          = ∑ _w ∈ U i, p * Fintype.card S := by rw [sum_const, nsmul_eq_mul]
-        _ ≤ ∑ w ∈ U i, ((univ.filter (hit · w)).card : ℝ) :=
-              sum_le_sum fun w hw => hdeg w (hU_sub i hw)
-        _ = ∑ s : S, (((U i).filter (hit s ·)).card : ℝ) := sum_card_filter_hit_comm _ _
-        _ ≤ ∑ _s : S, (((U i).filter (hit (pick (U i)) ·)).card : ℝ) :=
-              sum_le_sum fun s _ => by exact_mod_cast hpick (U i) s
-        _ = _ := by rw [sum_const, card_univ, nsmul_eq_mul]
+      simpa only [nsmul_eq_mul, card_univ] using
+        (card_nsmul_le_card_nsmul (s := U i) (t := univ) (fun w s => hit s w)
+          (fun w hw => hdeg w (hU_sub i hw))
+          (fun s _ => by exact_mod_cast hpick (U i) s))
     have hpart :
         (((U i).filter (hit (pick (U i)) ·)).card : ℝ) + (U (i + 1)).card = (U i).card := by
       exact_mod_cast card_filter_add_card_filter_not (p := fun w => hit (pick (U i)) w) (s := U i)

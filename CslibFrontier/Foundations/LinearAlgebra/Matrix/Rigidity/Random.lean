@@ -290,8 +290,8 @@ theorem card_rank_le_mul_lt (r : ℕ) :
       rwa [Nat.card_eq_fintype_card, Fintype.card_subtype] at h
     calc #{B : Matrix m n K | B.rank ≤ r} * q ^ ((M - r) * (N - r))
         ≤ #S * q ^ (r * M) * q ^ ((M - r) * (N - r)) := by
-          refine Nat.mul_le_mul_right _ ((card_le_card hcov).trans (card_biUnion_le.trans_eq ?_))
-          rw [sum_congr rfl hWcard, sum_const, smul_eq_mul]
+          exact Nat.mul_le_mul_right _ ((card_le_card hcov).trans
+            (card_biUnion_le_card_mul _ _ _ fun W hW => (hWcard W hW).le))
       _ < 4 * q ^ (r * (N - r)) * q ^ (r * M) * q ^ ((M - r) * (N - r)) :=
           Nat.mul_lt_mul_of_pos_right (Nat.mul_lt_mul_of_pos_right hSlt (Nat.pow_pos (by omega)))
             (Nat.pow_pos (by omega))
@@ -357,11 +357,8 @@ private theorem card_rigidity_lt_mul_lt_of_pos {r s : ℕ} (hs : 1 ≤ s) :
     exact (mem_filter.mp hA).2
   have hcard : #{A : Matrix m n K | A.rigidity r < s} ≤
       #{B : Matrix m n K | B.rank ≤ r} * V := by
-    calc #{A : Matrix m n K | A.rigidity r < s}
-        ≤ ∑ B ∈ {B : Matrix m n K | B.rank ≤ r}, #{A : Matrix m n K | diffCount B A < s} :=
-          (card_le_card hcov).trans card_biUnion_le
-      _ = #{B : Matrix m n K | B.rank ≤ r} * V := by
-          rw [sum_congr rfl fun B _ => card_diffCount_lt_eq_sum B s, sum_const, smul_eq_mul]
+    exact (card_le_card hcov).trans
+      (card_biUnion_le_card_mul _ _ _ fun B _ => (card_diffCount_lt_eq_sum B s).le)
   calc _ ≤ #{B : Matrix m n K | B.rank ≤ r} * V *
           Fintype.card K ^ ((Fintype.card m - r) * (Fintype.card n - r)) := by gcongr
     _ = V * (#{B : Matrix m n K | B.rank ≤ r} *
