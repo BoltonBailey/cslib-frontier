@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.XORSATDense
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSizes
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Sparse
+import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 
 /-!
@@ -415,10 +416,7 @@ private theorem PhiWords.map_substWord {N : ℕ} {W : List ℕ} {S S' : State n}
     exact substWord_lt hx hu (h.lt r' hr')
   eval val i := by
     have hi : (i : ℕ) < W.length := h.length ▸ i.isLt
-    have hget : (W.map (substWord x u)).getD i 0 = substWord x u (W.getD i 0) := by
-      rw [List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_map,
-        List.getD_eq_getElem _ _ hi]
-    rw [hphi, h.eval, hget, rowEval_substWord hx]
+    rw [hphi, h.eval, List.getD_map_of_lt (substWord x u) W 0 0 hi, rowEval_substWord hx]
 
 /-- **Restriction** `x := ℓ` (`State.restrict`, hence `State.fixConst`) updates every row by
 substituting the row of `ℓ`. -/

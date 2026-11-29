@@ -230,15 +230,8 @@ private theorem nameSet_swap {S : State n} {x Q : ℕ} (c : Bool) (T : Finset �
     (hx : x ∈ nameSet S) (hQ : Q ∈ nameSet S) : nameSet (S.swap x Q c T) ⊆ nameSet S := by
   intro i hi
   change i ∈ insert Q (S.params.erase x) ∪ insert x (S.aux.erase Q) ∪ S.gates at hi
-  simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_erase] at hi
-  unfold nameSet at hx hQ ⊢
-  simp only [Finset.mem_union] at hx hQ ⊢
-  rcases hi with ((rfl | ⟨-, h⟩) | (rfl | ⟨-, h⟩)) | h
-  · exact hQ
-  · exact Or.inl (Or.inl h)
-  · exact hx
-  · exact Or.inl (Or.inr h)
-  · exact Or.inr h
+  simp only [nameSet, Finset.mem_union, Finset.mem_insert, Finset.mem_erase] at hi hx hQ ⊢
+  rcases hi with ((rfl | h) | (rfl | h)) | h <;> tauto
 
 /-- `unitDelete` keeps the names: `Q` is an auxiliary variable, and `x` is dropped again. -/
 private theorem nameSet_unitDelete (S : State n) (x e : ℕ) :
@@ -249,15 +242,8 @@ private theorem nameSet_unitDelete (S : State n) (x e : ℕ) :
     have hQa : Q ∈ S.aux := (Finset.mem_sort _).1 (List.mem_of_find?_eq_some hQ)
     intro i hi
     change i ∈ insert Q (S.params.erase x) ∪ (insert x (S.aux.erase Q)).erase x ∪ S.gates at hi
-    simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_erase] at hi
-    unfold nameSet
-    simp only [Finset.mem_union]
-    rcases hi with ((rfl | ⟨-, h⟩) | ⟨hix, rfl | ⟨-, h⟩⟩) | h
-    · exact Or.inl (Or.inr hQa)
-    · exact Or.inl (Or.inl h)
-    · exact absurd rfl hix
-    · exact Or.inl (Or.inr h)
-    · exact Or.inr h
+    simp only [nameSet, Finset.mem_union, Finset.mem_insert, Finset.mem_erase] at hi ⊢
+    rcases hi with ((rfl | h) | h) | h <;> tauto
   · exact subset_rfl
 
 /-- `unitDelete` adds no equation. -/
@@ -287,17 +273,10 @@ private theorem stepBound_applyStep {S : State n} {c : StepChoice} (hc : chooseS
   | deleteUnitParam x e => exact stepBound_unitDelete _ _ _
   | moveAffine J =>
     have hJ : J ∈ S.gates := mem_gates_of_chooseStep?_moveAffine hc
-    refine ⟨?_, subset_rfl⟩
-    intro i hi
+    refine ⟨fun i hi => ?_, subset_rfl⟩
     change i ∈ S.params ∪ insert J S.aux ∪ S.gates.erase J at hi
-    simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_erase] at hi
-    unfold nameSet
-    simp only [Finset.mem_union]
-    rcases hi with (h | (rfl | h)) | ⟨-, h⟩
-    · exact Or.inl (Or.inl h)
-    · exact Or.inr hJ
-    · exact Or.inl (Or.inr h)
-    · exact Or.inr h
+    simp only [nameSet, Finset.mem_union, Finset.mem_insert, Finset.mem_erase] at hi ⊢
+    rcases hi with (h | (rfl | h)) | h <;> tauto
   | degeneratePair p =>
     simp only [applyStep]
     split
@@ -465,13 +444,9 @@ theorem valid_iterate (C : Circuit (fullSignature 2 Bool) n 1) (k : ℕ) :
     · exact ih
 
 private theorem pairs_card_le {S : State n} {f : BooleanFunction n} (hS : S.Valid f) :
-    S.pairs.card ≤ S.params.card := by
-  apply Finset.card_le_card_of_injOn (fun pr : ZeroPair => pr.fst)
-  · intro pr hpr
-    exact (hS.pair_mem pr hpr).1
-  · intro a ha b hb hab
-    by_contra hne
-    exact (hS.pairs_disjoint a ha b hb hne).1 hab
+    S.pairs.card ≤ S.params.card :=
+  Finset.card_le_card_of_injOn (fun pr : ZeroPair => pr.fst) (fun pr hpr => (hS.pair_mem pr hpr).1)
+    fun a ha b hb hab => by_contra fun hne => (hS.pairs_disjoint a ha b hb hne).1 hab
 
 private theorem card_le_measure (S : State n) :
     S.params.card + S.gates.card + S.eqns.card ≤ refuterMeasure S := by
@@ -481,16 +456,9 @@ private theorem card_le_measure (S : State n) :
   omega
 
 private theorem varBound_le_of_nameSet {S : State n} {N : ℕ}
-    (h : nameSet S ⊆ Finset.range N) : varBound S ≤ N + 1 := by
-  unfold varBound
-  have : (S.params ∪ S.aux).sup id ≤ N := by
-    apply Finset.sup_le
-    intro i hi
-    have : i ∈ nameSet S := by
-      unfold nameSet
-      exact Finset.mem_union_left _ hi
-    exact (Finset.mem_range.1 (h this)).le
-  omega
+    (h : nameSet S ⊆ Finset.range N) : varBound S ≤ N + 1 :=
+  Nat.succ_le_succ (Finset.sup_le fun _ hi =>
+    (Finset.mem_range.1 (h (Finset.mem_union_left _ hi))).le)
 
 /-- Size invariants of every state of the run, in `n` and `C.size`. -/
 theorem sizes_iterate (C : Circuit (fullSignature 2 Bool) n 1) (k : ℕ) :
@@ -506,11 +474,7 @@ theorem sizes_iterate (C : Circuit (fullSignature 2 Bool) n 1) (k : ℕ) :
   have hN := nameSet_iterate C k
   refine ⟨(card_le_measure S).trans (hm.trans (refuterMeasure_initialState_le C)),
     pairs_card_le hv, hv.wf.card_terms_le, hN, ?_, varBound_le_of_nameSet hN⟩
-  have : S.aux ⊆ Finset.range (n + C.size) := by
-    intro i hi
-    apply hN
-    unfold nameSet
-    exact Finset.mem_union_left _ (Finset.mem_union_right _ hi)
-  simpa using Finset.card_le_card this
+  simpa using Finset.card_le_card
+    (fun i hi => hN (Finset.mem_union_left _ (Finset.mem_union_right _ hi)) : S.aux ⊆ _)
 
 end Cslib.Circuits.Boolean.AffineDisperser4n

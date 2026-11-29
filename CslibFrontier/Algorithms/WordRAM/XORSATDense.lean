@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Foundations.Data.List.Forall2
+import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
@@ -129,17 +130,11 @@ theorem rowRel_rowWord {n : ℕ} {e : Row} (h : e.coeffs.length = n) :
   rhs := by
     rw [rowWord, Cslib.BitString.testBit_lsbValue]
     simp [List.getD_eq_getElem?_getD, h]
-  lt := by
-    have := Cslib.BitString.lsbValue_lt (e.coeffs ++ [e.rhs])
-    unfold rowWord
-    simpa [h] using this
+  lt := by simpa [rowWord, h] using Cslib.BitString.lsbValue_lt (e.coeffs ++ [e.rhs])
 
 private theorem RowRel.testBit_eq_headD {n c x : ℕ} {e : Row} (h : RowRel n c x e) (hc : c < n) :
-    x.testBit c = e.coeffs.headD false := by
-  have := h.coeff 0 (by omega)
-  rw [Nat.add_zero] at this
-  rw [this]
-  cases e.coeffs <;> rfl
+    x.testBit c = e.coeffs.headD false :=
+  (h.coeff 0 (by omega)).trans (by cases e.coeffs <;> rfl)
 
 /-! ## One elimination column on packed rows -/
 
@@ -176,12 +171,9 @@ private theorem find?_rel {α β : Type*} {R : α → β → Prop} {p : α → B
         ∃ a b, l₁.find? p = some a ∧ l₂.find? q = some b ∧ R a b
   | _, _, .nil => .inl ⟨rfl, rfl⟩
   | a :: _, b :: _, .cons h t => by
-    have hab := hpq a b h
-    by_cases ha : p a = true
-    · exact .inr ⟨a, b, by simp [ha], by simp [← hab, ha], h⟩
-    · have hb : q b = false := by rw [← hab]; simpa using ha
-      have ha' : p a = false := by simpa using ha
-      simpa [List.find?_cons, ha', hb] using find?_rel hpq t
+    cases ha : p a
+    · simpa [List.find?_cons, ← hpq a b h, ha] using find?_rel hpq t
+    · exact .inr ⟨a, b, by simp [ha], by simp [← hpq a b h, ha], h⟩
 
 private theorem getD_zipWith_xor (a b : List Bool) (j : ℕ) (ha : j < a.length)
     (hb : j < b.length) :
@@ -222,26 +214,16 @@ private theorem forall₂_colStep {n c : ℕ} (hc : c < n) {W : List ℕ} {F : S
   have hpq : ∀ x e, RowRel n c x e → x.testBit c = e.coeffs.headD false :=
     fun x e hxe => hxe.testBit_eq_headD hc
   unfold colStep pivotWord step
-  rcases find?_rel hpq h with ⟨hW, hF⟩ | ⟨xp, ep, hW, hF, hp⟩
-  · rw [hW, hF, List.forall₂_map_left_iff, List.forall₂_map_right_iff]
-    have hmem := (List.forall₂_and_left (p := fun x => x ∈ W) W F).2 ⟨fun _ hx => hx, h⟩
-    refine hmem.imp fun x e ⟨hx, hxe⟩ => ?_
-    have hxc : x.testBit c = false := by
-      simpa using List.find?_eq_none.mp hW x hx
-    have hec : e.coeffs.headD false = false := (hpq x e hxe) ▸ hxc
-    simp only [elimWord, clear, hxc, hec, Bool.false_eq_true, ↓reduceIte]
-    exact rowRel_drop hxe hc
-  · rw [hW, hF, List.forall₂_map_left_iff, List.forall₂_map_right_iff]
-    refine h.imp fun x e hxe => ?_
-    have hxe' := hpq x e hxe
-    by_cases hb : x.testBit c = true
-    · have he : e.coeffs.headD false = true := hxe' ▸ hb
-      simp only [Option.getD_some, elimWord, clear, hb, he, ↓reduceIte]
-      exact rowRel_xor hxe hp hc
-    · have hb' : x.testBit c = false := by simpa using hb
-      have he : e.coeffs.headD false = false := hxe' ▸ hb'
-      simp only [elimWord, clear, hb', he, Bool.false_eq_true, ↓reduceIte]
-      exact rowRel_drop hxe hc
+  rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
+  refine ((List.forall₂_and_left (p := fun x => x ∈ W) W F).2 ⟨fun _ hx => hx, h⟩).imp
+    fun x e ⟨hx, hxe⟩ => ?_
+  have hxe' := hpq x e hxe
+  unfold elimWord clear
+  cases hb : x.testBit c
+  · simpa only [← hxe', hb, Bool.false_eq_true, ↓reduceIte] using rowRel_drop hxe hc
+  · rcases find?_rel hpq h with ⟨hW, -⟩ | ⟨xp, ep, hW, hF, hp⟩
+    · simpa [hb] using List.find?_eq_none.mp hW x hx
+    · simpa only [hW, hF, ← hxe', hb, Option.getD_some, ↓reduceIte] using rowRel_xor hxe hp hc
 
 /-- After `c ≤ n` packed columns, the packed rows represent `step^[c]` of the system. -/
 theorem forall₂_cols {n : ℕ} {W : List ℕ} {F : System}
@@ -332,10 +314,6 @@ private theorem exec_searchBody {w : ℕ} (y : Data 14) (v : ℕ)
 
 /-! ### Pure facts used by the loop invariants -/
 
-private theorem getD_mem {W : List ℕ} {j : ℕ} (hj : j < W.length) : W.getD j 0 ∈ W := by
-  rw [List.getD_eq_getElem _ _ hj]
-  exact List.getElem_mem hj
-
 private theorem take_succ_eq {W : List ℕ} {k : ℕ} (hk : k < W.length) :
     W.take (k + 1) = W.take k ++ [W.getD k 0] := by
   rw [List.take_succ_eq_append_getElem hk, List.getD_eq_getElem _ _ hk]
@@ -363,9 +341,8 @@ private theorem pivotWord_lt {c B : ℕ} {W : List ℕ} (hB : 0 < B) (h : ∀ x 
   | some u => simpa using h u (List.mem_of_find?_eq_some hf)
 
 private theorem getD_colStep {c : ℕ} {W : List ℕ} {j : ℕ} (hj : j < W.length) :
-    (colStep c W).getD j 0 = elimWord c (pivotWord c W) (W.getD j 0) := by
-  rw [colStep, List.getD_eq_getElem _ _ (by simpa using hj), List.getElem_map,
-    List.getD_eq_getElem _ _ hj]
+    (colStep c W).getD j 0 = elimWord c (pivotWord c W) (W.getD j 0) :=
+  List.getD_map_of_lt _ W 0 0 hj
 
 /-- The pivot search: after the loop, `rPiv` holds `pivotWord c W`. -/
 private def search : Code .standard 14 :=
@@ -393,7 +370,7 @@ private theorem exec_search {w b : ℕ} (W : List ℕ) (y : Data 14)
     obtain ⟨z', he, hm', hr', hk', hpiv', hfound'⟩ := exec_searchBody z (W.getD (z.regs rK) 0)
       ((hr rOne (by decide)).trans hone) ((hr rZero (by decide)).trans hzero)
       (hmfit.of_le (by rw [hzb]; omega)) (hmfit.of_le (by omega))
-      (by rw [hzm, hzb]; exact hmem _ hlt) (hWfit _ (getD_mem hlt)) (hmfit.of_le (by omega))
+      (by rw [hzm, hzb]; exact hmem _ hlt) (hWfit _ (List.getD_mem 0 hlt)) (hmfit.of_le (by omega))
     refine ⟨z', he, ⟨fun i hi => (hr' i hi).trans (hr i hi), hm'.trans hzm, ?_, ?_⟩, hk'⟩
     · rw [hpiv', hzc, hfound, prefPiv_succ hlt, hpiv]
       generalize W.getD (z.regs rK) 0 = v
@@ -478,11 +455,11 @@ theorem exec_elimPass {w n b : ℕ} (W : List ℕ) (y : Data 14)
       simp only [mem, show ¬(b ≤ b + z.regs rK ∧ b + z.regs rK < b + z.regs rK) from by omega,
         ↓reduceIte]
       exact hmem _ hlt
-    have hvlt := hWlt _ (getD_mem hlt)
+    have hvlt := hWlt _ (List.getD_mem 0 hlt)
     obtain ⟨z', he, hm', hr', hk'⟩ := exec_elimBody z (W.getD (z.regs rK) 0)
       ((hr rOne (by decide)).trans hone)
       (hmfit.of_le (by rw [hzb]; omega)) (hmfit.of_le (by omega)) hread
-      (hWfit _ (getD_mem hlt)) (hmfit.of_le (by omega))
+      (hWfit _ (List.getD_mem 0 hlt)) (hmfit.of_le (by omega))
       (hn.of_le (by rw [hzp]; have := Nat.xor_lt_two_pow hvlt hpv; omega))
     refine ⟨z', he, ⟨fun i hi => (hr' i hi).trans (hr i hi), ?_⟩, hk'⟩
     rw [hm', hzm, hzb, hzc, hzp]
@@ -601,7 +578,7 @@ private theorem exec_check {w b : ℕ} (W : List ℕ) (y : Data 14)
     obtain ⟨z', he, hm', hr', hk', hok'⟩ := exec_checkBody z (W.getD (z.regs rK) 0)
       ((hr rOne (by decide)).trans hone) ((hr rZero (by decide)).trans hzero)
       (hmfit.of_le (by rw [hzb]; omega)) (hmfit.of_le (by omega))
-      (by rw [hzm, hzb]; exact hmem _ hlt) (hWfit _ (getD_mem hlt)) h1
+      (by rw [hzm, hzb]; exact hmem _ hlt) (hWfit _ (List.getD_mem 0 hlt)) h1
     refine ⟨z', he, ⟨fun i hi => (hr' i hi).trans (hr i hi), hm'.trans hzm, ?_⟩, hk'⟩
     rw [hok', hzn, hok, take_succ_eq hlt, List.all_append]
     generalize W.getD (z.regs rK) 0 = v
@@ -658,9 +635,6 @@ private theorem length_cols (W : List ℕ) : ∀ c, (cols W c).length = W.length
   | 0 => rfl
   | c + 1 => by simp [cols, colStep, length_cols W c]
 
-private theorem two_pow_le {n w : ℕ} (h : n + 1 ≤ w) : 2 ^ (n + 1) ≤ 2 ^ w :=
-  Nat.pow_le_pow_right (by decide) h
-
 /-- Every word of every elimination stage of words below `2 ^ (n + 1)` stays below it. -/
 private theorem cols_lt {n : ℕ} {W : List ℕ} (hW : ∀ x ∈ W, x < 2 ^ (n + 1)) :
     ∀ c, ∀ x ∈ cols W c, x < 2 ^ (n + 1)
@@ -685,7 +659,7 @@ private theorem exec_elimCode_words_exact {w b n : ℕ} (W : List ℕ) (x : Data
       ∀ a, (a < b ∨ b + W.length ≤ a) → y.mem a = x.mem a := by
   set m := W.length with hmdef
   have hWlen : W.length = m := rfl
-  have hpow := two_pow_le hn1
+  have hpow : 2 ^ (n + 1) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hn1
   have hnfit : Fits w (2 ^ (n + 1) - 1) := by
     change 2 ^ (n + 1) - 1 < 2 ^ w
     have := Nat.two_pow_pos (n + 1); omega
@@ -708,7 +682,6 @@ private theorem exec_elimCode_words_exact {w b n : ℕ} (W : List ℕ) (x : Data
     (∀ i : Fin 14, i.val < 5 → y.regs i = y₀.regs i) ∧
       (∀ j < m, y.mem (b + j) = (cols W c).getD j 0) ∧
       ∀ a, (a < b ∨ b + m ≤ a) → y.mem a = x.mem a
-  have hrel (c : ℕ) (_ : c ≤ n) : ∀ x ∈ cols W c, x < 2 ^ (n + 1) := cols_lt hWlt c
   have hbody (y : Data 14) (hy : P (y.regs rC) y) (hlt : y.regs rC < n) :
       ∃ z, ExecWithin w colBody y z (28 * m + 9) ∧ P (y.regs rC + 1) z ∧
         z.regs rC = y.regs rC + 1 := by
@@ -718,7 +691,7 @@ private theorem exec_elimCode_words_exact {w b n : ℕ} (W : List ℕ) (x : Data
       (by rw [hlen, hr rM (by decide), hM₀]) ((hr rBase (by decide)).trans hB₀)
       ((hr rOne (by decide)).trans hO₀) ((hr rZero (by decide)).trans hZ₀)
       (by rw [hlen]; exact hfit) hnfit (hnn.of_le (by omega))
-      (fun j hj => hmem j (by rw [hlen] at hj; exact hj)) (hrel _ (by omega))
+      (fun j hj => hmem j (by rw [hlen] at hj; exact hj)) (cols_lt hWlt _)
     refine ⟨z, by rw [hlen] at he; exact he,
       ⟨fun i hi => (hr' i hi).trans (hr i hi), fun j hj => ?_, fun a ha => ?_⟩, hc'⟩
     · rw [hmem' j (by rw [hlen]; exact hj)]
@@ -735,7 +708,7 @@ private theorem exec_elimCode_words_exact {w b n : ℕ} (W : List ℕ) (x : Data
     (by rw [hlenn, hr₁ rM (by decide), hM₀]) ((hr₁ rBase (by decide)).trans hB₀)
     ((hr₁ rOne (by decide)).trans hO₀) ((hr₁ rZero (by decide)).trans hZ₀)
     (by rw [hlenn]; exact hfit) (fun j hj => hmem₁ j (by rw [hlenn] at hj; exact hj))
-    (fun x hx => hnfit.of_le (by have := hrel n le_rfl x hx; omega)) h1
+    (fun x hx => hnfit.of_le (by have := cols_lt hWlt n x hx; omega)) h1
   refine ⟨y₂, ?_, ?_, fun i hi => ?_, fun a ha => ?_⟩
   · rw [hlenn] at he₂
     rw [hC₀, show 28 * m + 9 + 2 = 28 * m + 11 by omega] at he₁
@@ -754,14 +727,12 @@ private theorem exec_elimCode_exact {w b : ℕ} (q : Instance) (x : Data 14)
       y.regs rOk = (decide q.val).toNat ∧
       (∀ i : Fin 14, i.val < 3 → y.regs i = x.regs i) ∧
       ∀ a, (a < b ∨ b + q.val.rows.length ≤ a) → y.mem a = x.mem a := by
-  have hF : List.Forall₂ (RowRel q.val.width 0) (q.val.rows.map rowWord) q.val.rows :=
-    forall₂_rowWord q.property
   have hlen : (q.val.rows.map rowWord).length = q.val.rows.length := List.length_map _
   obtain ⟨y, he, hok, hr, hfr⟩ := exec_elimCode_words_exact (q.val.rows.map rowWord) x hn
     (by rw [hlen]; exact hm) hb (fun j hj => hrows j (by rw [hlen] at hj; exact hj))
     (fun v hv => by
-      obtain ⟨_, _, hr⟩ := hF.exists_mem_of_mem hv
-      exact hr.lt) hn1 (by rw [hlen]; exact hfit)
+      obtain ⟨e, he, rfl⟩ := List.mem_map.1 hv
+      exact (rowRel_rowWord (q.property e he)).lt) hn1 (by rw [hlen]; exact hfit)
   rw [hlen] at he hfr
   exact ⟨y, he, by rw [hok, decide_eq_cols q.val q.property], hr, hfr⟩
 
@@ -865,13 +836,8 @@ theorem decidesInTime_decide :
   intro q w hw hin
   obtain ⟨k, hexec, hle⟩ := computesInTime_decide q w hw hin
   refine ⟨(decide q.val).toNat, k, hexec, hle, Bool.toNat_le _, ?_⟩
-  have hiff := decide_eq_true_iff q.val
-  rw [Set.mem_ofPred_eq]
-  cases hd : decide q.val
-  · simp only [Bool.toNat_false, zero_ne_one, false_iff]
-    exact fun hs => absurd (hiff.mpr ⟨q.property, hs⟩) (by simp [hd])
-  · simp only [Bool.toNat_true, true_iff]
-    exact (hiff.mp hd).2
+  rw [Set.mem_ofPred_eq, Bool.toNat_eq_one, decide_eq_true_iff q.val]
+  exact ⟨fun h => h.2, fun h => ⟨q.property, h⟩⟩
 
 /-- On well-formed instances, the decided set is upstream's satisfiable dense systems. -/
 theorem mem_satisfiable_iff (q : Instance) :
@@ -882,26 +848,8 @@ theorem mem_satisfiable_iff (q : Instance) :
 /-- Every well-formed instance has an admitted width at which its encoding fits. -/
 theorem inputAdmissible : InputAdmissible (fun _ => encode) FitsWidth := by
   intro q
-  have hm := Nat.lt_two_pow_self (n := q.val.rows.length + 3)
-  have hmw := Nat.pow_le_pow_right (n := 2) (by decide)
-    (show q.val.rows.length + 3 ≤ q.val.width + q.val.rows.length + 4 by omega)
-  have hnw := Nat.pow_le_pow_right (n := 2) (by decide)
-    (show q.val.width + 1 ≤ q.val.width + q.val.rows.length + 4 by omega)
-  have hn := Nat.lt_two_pow_self (n := q.val.width + 1)
-  refine ⟨q.val.width + q.val.rows.length + 4, ⟨by omega, ?_⟩, ?_, ?_⟩
-  · change q.val.rows.length + 3 < 2 ^ (q.val.width + q.val.rows.length + 4)
-    omega
-  · change (encode q).length < 2 ^ (q.val.width + q.val.rows.length + 4)
-    simp only [encode, List.length_cons, List.length_map]
-    omega
-  · intro v hv
-    change v < 2 ^ (q.val.width + q.val.rows.length + 4)
-    simp only [encode, List.mem_cons, List.mem_map] at hv
-    rcases hv with hv | hv | ⟨e, he, hv⟩
-    · omega
-    · omega
-    · have := (rowRel_rowWord (q.property e he)).lt
-      omega
+  obtain ⟨w, hw, hfit⟩ := InputFits.exists_width (encode q) (q.val.width + q.val.rows.length + 3)
+  exact ⟨w, ⟨by omega, (fits_self w).of_le (by omega)⟩, hfit⟩
 
 /-- **Uniform Word-RAM decidability of dense XOR-SAT** by Gaussian elimination with one packed
 row per word, in at most `30 (m + 1) (n + 1)` standard-basis word instructions at word widths
