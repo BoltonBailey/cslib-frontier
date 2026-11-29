@@ -73,13 +73,16 @@ abbrev segments : ℕ := p.bends + 1
 @[expose] noncomputable def support : Set ℂ :=
   ⋃ i : Fin p.segments, segment ℝ (p.point i.castSucc) (p.point i.succ)
 
-/-- The support of a finite polygonal route is closed. -/
-theorem isClosed_support : IsClosed p.support := by
+/-- The support of a finite polygonal route is compact. -/
+theorem isCompact_support : IsCompact p.support := by
   unfold support
-  apply isClosed_iUnion_of_finite
+  apply isCompact_iUnion
   intro i
   rw [segment_eq_image_lineMap]
-  exact (isCompact_Icc.image AffineMap.lineMap_continuous).isClosed
+  exact isCompact_Icc.image AffineMap.lineMap_continuous
+
+/-- The support of a finite polygonal route is closed. -/
+theorem isClosed_support : IsClosed p.support := p.isCompact_support.isClosed
 
 /-- Every segment parameter belongs to the continuous support. -/
 theorem at_mem_support (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
