@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -135,20 +136,13 @@ theorem orbitBool_polyTime {α : Type} {enc : α ↪ List Bool}
 
 attribute [local fun_prop] orbitBool_polyTime
 
-/-- A unary-funded range can be enumerated with binary-encoded entries in polynomial time. -/
-theorem range_binary :
-    ComputableInPolyTime List.range encUnary (encList encNat) := by
-  simpa [Function.comp_def] using
-    (ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
-      ComputableInPolyTime.range
-
 /-- Enumerating `List.range (n x)` with binary-encoded entries from a computed unary count,
 scoped to `Cslib.Complexity.Graph.RotationCertificate` so unary `List.range` callers incur no
 extra `fun_prop` search branch. -/
 @[scoped fun_prop] theorem range_binary' {α : Type} {enc : α ↪ List Bool} {n : α → ℕ}
     (hn : ComputableInPolyTime n enc encUnary) :
     ComputableInPolyTime (fun x => List.range (n x)) enc (encList encNat) := by
-  simpa only [Function.comp_def] using range_binary.comp hn
+  simpa only [Function.comp_def] using ComputableInPolyTime.range_binary.comp hn
 
 /-- Testing whether a computed list enumerates every vertex of another computed list once is
 native polynomial-time. -/

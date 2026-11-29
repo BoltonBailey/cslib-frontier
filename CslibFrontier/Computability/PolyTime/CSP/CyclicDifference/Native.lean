@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Parity
 import all CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
 import all CslibFrontier.Computability.PolyTime.Graph.RotationSystem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
@@ -101,7 +102,7 @@ private theorem whiteScope_polyTime (encRel : Rel ↪ List Bool) :
   have ho := computableInPolyTime_occurrences encRel encNat
   have ht := whiteTable_polyTime encRel
   unfold whiteScope
-  apply ComputableInPolyTime.filterWithInput (range_binary.comp
+  apply ComputableInPolyTime.filterWithInput (ComputableInPolyTime.range_binary.comp
     (by unfold encCSPRotationCertificate; fun_prop))
   exact orbitBool_polyTime (by unfold encCSPRotationCertificate; fun_prop)
     (ht.comp (by fun_prop)) (by fun_prop) (by fun_prop)
@@ -113,7 +114,8 @@ private theorem whiteScopes_polyTime (encRel : Rel ↪ List Bool) :
   have ht := whiteTable_polyTime encRel
   have hr : ComputableInPolyTime (fun p : CSP Rel ℕ × Graph.RotationCertificate =>
       List.range p.1.occurrences.length) (encCSPRotationCertificate encRel encNat)
-      (encList encNat) := range_binary.comp (by unfold encCSPRotationCertificate; fun_prop)
+      (encList encNat) :=
+    ComputableInPolyTime.range_binary.comp (by unfold encCSPRotationCertificate; fun_prop)
   have hrep : ComputableInPolyTime
       (fun p : (CSP Rel ℕ × Graph.RotationCertificate) × ℕ =>
         faceRepBool p.1.1.occurrences.length (whiteTable p.1.1 p.1.2) p.2)
