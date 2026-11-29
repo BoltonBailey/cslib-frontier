@@ -303,7 +303,6 @@ theorem realizes_setOvermarsActRt :
     have h16M := sixteen_mul_numBuckets_le_n_max henv.2.2.2.1
     dsimp only [mkBktMetaRt] at *
     first
-    | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
     | exact henv.bktMeta_safe (by omega)
   )
@@ -364,7 +363,6 @@ private theorem realizes_overmarsSwapRolesRt :
     have h16M := sixteen_mul_numBuckets_le_n_max henv.2.2.2.1
     dsimp only [mkBktMetaRt] at *
     first
-    | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
     | exact henv.bktMeta_safe (by omega)
   )
@@ -711,7 +709,6 @@ private theorem realizes_overmarsWriteCurInsRt :
     have h16M := sixteen_mul_numBuckets_le_n_max henv.2.2.2.1
     dsimp only [mkBktMetaRt] at *
     first
-    | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
     | exact henv.bktMeta_safe (by omega)
   )

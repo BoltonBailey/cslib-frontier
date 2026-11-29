@@ -969,7 +969,6 @@ theorem realizes_boruvkaSelectProg : Realizes .exact
     unfold boruvkaSelectProg
     realize [realizes_allocBlock, realizes_allocBlockDirty, realizes_boruvkaCollectStep]
     · exact h.2.1
-    · exact h.1
     · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
   refine hraw.consequence (fun w a s _ hmem ⟨h16, hin_lt, hmin_lt, hfit⟩ => ?_)
     (fun _ _ => le_rfl)

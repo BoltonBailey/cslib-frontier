@@ -191,10 +191,8 @@ private theorem processNodeStep_full {w : ℕ} (inst : MWISInstance) (descBase :
         ⟨t.mem dJ, t.mem (dJ + 1), t.mem dP, t.mem (dP + 1),
           t.mem (dP + 2), t.mem (dP + 3), t.frontier⟩
       Fits w (a.parPtr + (k + 1)) ∧
-      (Fits w dJ ∧ Fits w 4) ∧ (Fits w (dJ + 1) ∧ Fits w 4) ∧
-      (Fits w (dJ + 2) ∧ Fits w 4) ∧ (Fits w (dJ + 3) ∧ Fits w 4) ∧
-      (Fits w dP ∧ Fits w 4) ∧ (Fits w (dP + 1) ∧ Fits w 4) ∧
-      (Fits w (dP + 2) ∧ Fits w 4) ∧ (Fits w (dP + 3) ∧ Fits w 4) ∧
+      Fits w dJ ∧ Fits w (dJ + 1) ∧ Fits w (dJ + 2) ∧ Fits w (dJ + 3) ∧
+      Fits w dP ∧ Fits w (dP + 1) ∧ Fits w (dP + 2) ∧ Fits w (dP + 3) ∧
       ChildPassPre w cpA t_alloc ∧
       ParentPassPre w ppA t_cp ∧
       1 ≤ k + 1) := by
@@ -379,10 +377,10 @@ private theorem processNodeStep_full {w : ℕ} (inst : MWISInstance) (descBase :
     have hfit_tfr : Fits w t.frontier := hfit_fr.of_le (Nat.le_add_right _ _)
     dsimp only [a]
     rw [hp_read, hj_len_m, hj_pow_m, hp_len_m, hp_pow_m]
-    have hdJ_f (off : ℕ) (h : off < 4) : Fits w (descBase + 4 * (k + 1) + off) ∧ Fits w 4 :=
-      ⟨hfit_tfr.of_le (hdJ_lt off h).le, h4⟩
-    have hdP_f (off : ℕ) (h : off < 4) : Fits w (descBase + 4 * pFin.val + off) ∧ Fits w 4 :=
-      ⟨hfit_tfr.of_le (hdP_lt off h).le, h4⟩
+    have hdJ_f (off : ℕ) (h : off < 4) : Fits w (descBase + 4 * (k + 1) + off) :=
+      hfit_tfr.of_le (hdJ_lt off h).le
+    have hdP_f (off : ℕ) (h : off < 4) : Fits w (descBase + 4 * pFin.val + off) :=
+      hfit_tfr.of_le (hdP_lt off h).le
     have hcp_safe : ChildPassPre w cpArgs t_a :=
       ⟨h2, inst.numVerts, inst.adjMatrix, inst.weights,
         inst.bagAt jFin, inst.bagAt pFin, tblList jFin, List.replicate tblPLen 0, capB,

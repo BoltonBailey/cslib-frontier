@@ -153,7 +153,6 @@ theorem initFactors_realizes :
   unfold initFactors
   realize [writeDesc_realizes]
   · obtain ⟨_, _, hfit, _, _⟩ := h; exact hfit.of_le (by omega)
-  · obtain ⟨_, h4, _, _, _⟩ := h; exact h4
   · obtain ⟨factors₀, _, hfit, hlen₀, hraw₀⟩ := h
     refine (Memory.FramedTriple.iterate (w := w) (s := ⟨s.mem, s.frontier + 4 * d.2⟩) (c := 6)
       (S := Set.Ici s.frontier) (Q := fun _ _ => True) (InitInv w d.2 factors₀ s)

@@ -471,7 +471,7 @@ private theorem realizes_dtBatchEvalAndLift : Realizes .exact
     | exact hdt
     | (refine iterationSafe_imp hlift (fun _ => rfl) ?_
        intro _ _ hs
-       exact ⟨⟨hob, h16.of_le (by omega)⟩, hs⟩)
+       exact ⟨hob, hs⟩)
     | fits
 
 private def dtBatchCompStep (x : DTBatchEnv × ℕ × ℕ) : Memory.Prog (ℕ × ℕ) := do

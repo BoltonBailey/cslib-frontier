@@ -297,7 +297,7 @@ theorem partitionLive_realizes :
       (fun _ _ => 0) := by
   unfold partitionLive
   realize [memScan_realizes, writeDesc_realizes]
-  iterate 4 · exact h.2.1.of_le (by omega)
+  iterate 3 · exact h.2.1.of_le (by omega)
   · obtain ⟨h1, hfit, live, hlen, hlive⟩ := h
     have hlb := hlive.bound
     have hscK (f) (hf : f ∈ live) : f.scope.length ≤ (live.flatMap FactorTable.scope).length := by

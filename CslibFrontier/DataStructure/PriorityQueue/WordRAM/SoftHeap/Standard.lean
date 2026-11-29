@@ -532,10 +532,9 @@ theorem realizes_shBatchProg : Realizes .exact
     first
     | exact hpool.of_le (by omega)
     | exact hfuel.of_le (by unfold shFuelBound; nlinarith)
-    | refine iterationSafe_imp hiter (fun _ => rfl) (fun _ _ hs => ⟨⟨?_, ?_, ?_, ?_⟩, hs⟩)
+    | refine iterationSafe_imp hiter (fun _ => rfl) (fun _ _ hs => ⟨⟨?_, ?_, ?_⟩, hs⟩)
       · exact hfuel
       · exact hfuel.of_le (by unfold shFuelBound; exact Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
-      · exact hfuel.of_le (by unfold shFuelBound; nlinarith)
       · exact hfuel.of_le (by unfold shFuelBound; exact Nat.le_mul_of_pos_left _ (by omega))
     | exact hcol
 

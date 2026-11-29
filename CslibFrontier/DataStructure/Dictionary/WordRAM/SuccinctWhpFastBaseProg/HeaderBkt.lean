@@ -333,8 +333,8 @@ theorem realizes_readBktFieldGen :
   realize [realizes_readPackedGen]
   all_goals (
     rcases d with ⟨⟨⟨cp, base⟩, b⟩, field⟩
-    obtain ⟨h16, hidx, hsafe⟩ := bktField_realize_bounds h
-    first | exact h16 | exact hidx | exact hsafe
+    obtain ⟨_, hidx, hsafe⟩ := bktField_realize_bounds h
+    first | exact hidx | exact hsafe
   )
 
 theorem readBktFieldGenProg_spec {c U V w n_max base b field : ℕ} {fs : FastState}
@@ -390,8 +390,8 @@ theorem realizes_writeBktFieldGen :
   realize [realizes_writePackedGen]
   all_goals (
     rcases d with ⟨⟨⟨⟨cp, base⟩, b⟩, field⟩, val⟩
-    obtain ⟨h16, hidx, hsafe⟩ := bktField_realize_bounds h
-    first | exact h16 | exact hidx | exact hsafe
+    obtain ⟨_, hidx, hsafe⟩ := bktField_realize_bounds h
+    first | exact hidx | exact hsafe
   )
 
 theorem writeBktFieldGenProg_fastStep {c U V w n_max base b field val : ℕ}
@@ -523,7 +523,6 @@ theorem realizes_readDirtyBucketGen :
     simp only [wp_large_qEpoch hth, wp_large_offTrieItems0 hth, wp_large_globalPtrBits hth,
       wp_large_w hth] at hj ⊢
     first
-    | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
     | exact henv.packed_safe_true hgk (show 3 * qEpochWhp n_max + j < 6 * qEpochWhp n_max + 6 by
         omega) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1

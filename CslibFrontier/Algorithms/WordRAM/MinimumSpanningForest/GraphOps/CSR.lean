@@ -839,7 +839,6 @@ theorem realizes_buildUndirCSR :
       rcases h with ⟨h16, hfit, hs₁_fr, hs₂_fr, hsafe₁, hsum, hsafe₃⟩
       try simp only [hblkZ_R, hblkZ_S] at hs₁_fr hs₂_fr hsafe₁ hsum hsafe₃ ⊢
       first
-      | exact h16.of_le (by decide)
       | exact hfit.of_le (by omega)
       | rw [hs₁_fr]
       | exact hsum

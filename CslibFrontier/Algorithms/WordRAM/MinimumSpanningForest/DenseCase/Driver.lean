@@ -394,7 +394,6 @@ private theorem realizes_retagLocalEdgesProg : Realizes .exact
     unfold retagLocalEdgesProg
     realize [realizes_allocBlockDirty, realizes_retagEdgeStep]
     · exact h.2.1.of_le (by omega)
-    · exact h.1.of_le (by decide)
     · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
   refine hraw.consequence (fun w a s _ hmem ⟨h16, hin_lt, hfit⟩ => ?_) (fun _ _ => le_rfl)
   exact ⟨h16, hfit, iterationSafe_imp (retagLocalEdgesProg_word_spec h16 hmem hin_lt hfit).1

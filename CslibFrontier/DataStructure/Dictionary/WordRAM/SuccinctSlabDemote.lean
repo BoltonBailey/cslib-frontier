@@ -353,7 +353,6 @@ theorem realizes_demoteStepGen :
       demoteStep_bounds hw h.2
   )
   · exact fits_of_le_globalMetaLen h.1 h.2.2 hw hnU hU htop_lt.le
-  · exact fits_const_of_dictEnv h.1 (by omega)
   · exact h.1
   · exact htop_lt
   · exact h0_lt

@@ -275,7 +275,6 @@ private theorem realizes_defill_history : Realizes .exact
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.write,
       Memory.valid] at hv
     first
-    | exact hs.1.of_le (by omega)
     | exact hfront.of_le (by have := hv.1.1; omega)
     | exact fun _ => hs.2
 

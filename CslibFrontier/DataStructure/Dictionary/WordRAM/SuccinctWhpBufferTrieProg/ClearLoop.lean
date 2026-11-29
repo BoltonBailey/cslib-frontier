@@ -146,7 +146,6 @@ private theorem realizes_bufClearPopTailRt :
       (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
     obtain ⟨hna32, hia32, _⟩ := rt_disj_le c U V w n_max base ep hep
     first
-    | exact henv.fits_const (by decide)
     | exact henv.fits_hdr_addr hna32
     | exact henv.fits_hdr_addr hia32
     | exact henv.fits_of_le_n_max (by omega)
@@ -202,7 +201,6 @@ private theorem realizes_bufClearPopRt :
       (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
     simp only [hcs] at *
     first
-    | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
     | exact rt_meta_safe henv hep (by omega)
     | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩

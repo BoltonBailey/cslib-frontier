@@ -80,7 +80,6 @@ private theorem realizes_bufWriteItemTripleRt :
     have h6q : 6 * qEpochWhp n_max + 6 ≤ n_max :=
       (Nat.le_mul_of_pos_right _ hg_pos).trans hq6_le
     first
-    | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
     | exact rt_items_safe henv hep (by omega)
 
@@ -326,7 +325,6 @@ theorem realizes_bufInsertLeafRt :
        rw [hmem_ia] at *
        have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
        first
-       | exact henv.fits_const (by decide)
        | exact henv.fits_of_le_n_max (by omega)
        | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩
        | omega)

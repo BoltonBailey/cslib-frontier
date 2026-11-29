@@ -343,7 +343,6 @@ theorem realizes_initIndexedEdges :
     unfold initIndexedEdges
     realize [realizes_allocBlockDirty, realizes_initIndexedEdgesStep]
     · exact h.2.1.of_le (by omega)
-    · exact h.1.of_le (by decide)
     · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
   refine hraw.consequence (fun w d s _ hmem ⟨h16, hin_lt, hfit⟩ => ?_) (fun _ _ => le_rfl)
   exact ⟨h16, hfit, iterationSafe_imp (initIndexedEdges_word_spec h16 hmem hin_lt hfit).1
@@ -664,7 +663,6 @@ theorem realizes_emitMSFEdges :
     unfold emitMSFEdges
     realize [realizes_allocBlockDirty, realizes_emitEdgeStep false]
     · exact h.2.1.of_le (by omega)
-    · exact h.1.of_le (by decide)
     · exact h.2.1.of_le (by omega)
     · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
   refine hraw.consequence (fun w d s _ hmem ⟨h16, hsel_lt, hfit, hsrc_lt⟩ => ?_)
@@ -800,7 +798,6 @@ theorem realizes_emitIndexedEdgesFromIdxs :
     unfold emitIndexedEdgesFromIdxs
     realize [realizes_allocBlockDirty, realizes_emitEdgeStep true]
     · exact h.2.1.of_le (by omega)
-    · exact h.1.of_le (by decide)
     · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => hs)
   refine hraw.consequence (fun w d s _ hmem ⟨h16, hsel_lt, hfit, hsrc_lt⟩ => ?_)
     (fun _ _ => le_rfl)

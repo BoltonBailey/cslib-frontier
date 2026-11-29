@@ -80,7 +80,6 @@ private theorem realizes_bufAllocMetaRt :
     have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=
       (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
     first
-    | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
     | exact rt_meta_safe henv hep (by omega)
 

@@ -104,13 +104,11 @@ theorem realizes_computeThreshProg : Realizes .exact
   · have := h.2.2; omega
   · exact h.1.of_le (by omega)
   · have := h.2.2; exact h.2.1.of_le (by omega)
-  · have hdiv := Nat.div_le_self (2 * d.2) d.1; exact h.1.of_le (by omega)
   · have hct := computeThresh_realize_iterSafe (steps := (2 * d.2) / d.1) h
     rw [ite_eq_left ‹_›] at hct; exact hct
   · have := h.2.2; exact h.2.1.of_le (by omega)
   · have := h.2.2; omega
   · exact h.1.of_le (by omega)
-  · have := h.2.2; exact h.2.1.of_le (by omega)
   · have hct := computeThresh_realize_iterSafe (steps := (2 * d.2) / d.1) h
     rw [ite_eq_right ‹_›] at hct; exact hct
   · rw [iterationWork_zero threshStep d.1 d.1 1 s,

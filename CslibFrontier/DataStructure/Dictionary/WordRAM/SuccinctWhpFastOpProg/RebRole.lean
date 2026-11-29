@@ -157,7 +157,6 @@ theorem realizes_readRebSliceIdxGen :
     first
     | exact hb
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
   )
 

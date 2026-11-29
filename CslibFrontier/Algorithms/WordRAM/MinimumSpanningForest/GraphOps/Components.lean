@@ -290,7 +290,7 @@ private theorem realizes_ccRelaxStep_history : Realizes .exact
   all_goals
     obtain ⟨⟨h16, hj, hcid, hn, hadj, hcomp, hbr⟩, _⟩ := h
     have hfront := hmem.frontier_fits; have hnb := hmem.mem_fits (d.1.adjBase + 2 * d.2.edgePos)
-    first | exact h16.of_le (by decide) | fits
+    fits
 
 private theorem realizes_ccRelaxStep : Realizes .exact
     ccRelaxStep (appendWords encRelaxCfg encBfsPos) encBfsPos ccRelaxStepSafe (fun _ _ => 0) :=
@@ -1237,7 +1237,7 @@ private theorem realizes_contractEdgeStep_history : Realizes .exact
     have hmid := hmem.mem_fits (d.1.edgeBase + 4 * d.2 + 3)
     have hcu := hmem.mem_fits (d.1.compBase + s.mem (d.1.edgeBase + 4 * d.2))
     have hcv := hmem.mem_fits (d.1.compBase + s.mem (d.1.edgeBase + 4 * d.2 + 1))
-    first | exact h16.of_le (by decide) | fits
+    fits
 
 private theorem realizes_contractEdgeStep : Realizes .exact
     contractEdgeStep (appendWords encContractCfg wordWords) wordWords
@@ -1368,7 +1368,6 @@ theorem realizes_contractEdgesProg :
     unfold contractEdgesProg
     realize [realizes_allocBlockDirty, realizes_contractEdgeStep]
     all_goals first
-    | exact h.1.of_le (by decide)
     | exact h.2.1
     | exact iterationSafe_imp h.2.2.2 (fun _ => rfl) (fun _ _ hs => hs)
   refine hraw.consequence (fun w d s _ hmem ⟨h16, hfit, hbounds⟩ => ?_)

@@ -467,7 +467,6 @@ private theorem realizes_csrToFastPart1b :
       (n_max := n_max) (base := base) hth s
     simp only [hmr_st, hmr_res, hcs_cl, hlM_mk, hlPoolSize_mk, Prod.mk.eta] at *
     first
-    | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
     | exact fillPoolOwnerLoop_safe henv (poolSizeWhp n_max) 0 _ (by omega)

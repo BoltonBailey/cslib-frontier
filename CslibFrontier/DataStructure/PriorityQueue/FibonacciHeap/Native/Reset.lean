@@ -78,8 +78,7 @@ base address. -/
 theorem realizes_allocProg : Realizes .exact
     allocProg (WordEncoding.encode (α := ℕ)) (WordEncoding.encode (α := ℕ))
     (fun w n s => Fits w (s.frontier + (9 * n + 5))) (fun _ _ => 0) := by
-  have nine (n : ℕ) : n + n + n + n + n + n + n + n + n = 9 * n := by omega
-  realize rewriting [allocProg, ← nine]
+  realize
   exact h.of_le (by omega)
 
 /-- `allocProg_spec`: allocates an empty framed Fibonacci heap at `s.frontier` with zero
@@ -503,10 +502,8 @@ private def resetStepSafe (w : ℕ) (x : ResetEnv × ℕ) (s : Memory.State) : P
 
 private theorem realizes_resetStep : Realizes .exact
     resetStep (appendWords resetEnvWords wordWords) wordWords resetStepSafe (fun _ _ => 0) := by
-  have seven (n : ℕ) : n + n + n + n + n + n + n = 7 * n := by omega
-  realize rewriting [resetStep, ← seven]
+  realize
   all_goals
-    simp only [seven] at *
     rcases h with ⟨hfh, hi, hfr, hval⟩
     have hfront := hmem.frontier_fits
     fits
@@ -577,13 +574,8 @@ private theorem reset_iter_safe {w : ℕ} {args : ResetArgs} {s : Memory.State}
 /-- Uniform exact-basis realization of `resetProg` with zero extra local work. -/
 theorem realizes_resetProg : Realizes .exact
     resetProg resetArgsWords (WordEncoding.encode (α := Unit)) ResetSafe (fun _ _ => 0) := by
-  have nine (n : ℕ) : n + n + n + n + n + n + n + n + n = 9 * n := by omega
-  realize [realizes_resetStep] rewriting [resetProg, ← nine]
+  realize [realizes_resetStep]
   all_goals
-    simp only [nine] at *
-    have hfront := hmem.frontier_fits
-    have hfr_it := Memory.frontier_le_clientState (w := 0) s
-      (iterate resetStep ⟨d.capacity, d.heapBase, d.touchedBase⟩ d.touchedLen 0)
     first
     | exact iterationSafe_imp (reset_iter_safe h) (fun _ => rfl) (fun _ _ hs => hs)
     | exact h.heapFit.of_le (by omega)

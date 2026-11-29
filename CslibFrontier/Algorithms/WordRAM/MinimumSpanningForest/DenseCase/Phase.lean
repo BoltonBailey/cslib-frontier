@@ -229,16 +229,14 @@ def ftPhaseProgSafe (w : ℕ) (args : FTPhaseArgs) (s : Memory.State) : Prop :=
 theorem realizes_ftPhaseProg : Realizes .exact
     ftPhaseProg WordEncoding.encode WordEncoding.encode ftPhaseProgSafe
     (fun args _ => (2 * args.mRef) / args.n + 2) := by
-  have five (k : ℕ) : k + k + k + k + k = 5 * k := by omega
   realize [realizes_allocProg, realizes_computeThreshProg, realizes_ftPhaseBody]
-    rewriting [ftPhaseProg, ← five]
   all_goals
-    rcases h with ⟨h16, hfr, hct, hbody⟩
+    rcases h with ⟨_, hfr, hct, hbody⟩
     dsimp only at hct hbody
-    have h5 : d.n + d.n + d.n + d.n + d.n = 5 * d.n := by omega
     first
     | exact hfr.of_le (by omega)
-    | (simp only [h5]; first | exact hct | exact hbody)
+    | exact hct
+    | exact hbody
 
 /-! ## Sub-Program Specifications -/
 

@@ -503,7 +503,6 @@ theorem initNodesProg_realizes :
   realize [powProg_realizes]
   · obtain ⟨_, _, _, _, _, _, hfit_peak⟩ := h
     exact hfit_peak.of_le (by omega)
-  · exact h.1
   · obtain ⟨h4, bags, M, hbags_len, hbags_M, hraw_h, hfit_peak⟩ := h
     have h1 : Fits w 1 := h4.of_le (by decide)
     have h2 : Fits w 2 := h4.of_le (by decide)

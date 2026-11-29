@@ -111,7 +111,6 @@ private theorem realizes_bufCheckSlotLeafRt :
       (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
     simp only [hcs] at *
     first
-    | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
     | exact rt_meta_safe henv hep (by omega)
     | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩
