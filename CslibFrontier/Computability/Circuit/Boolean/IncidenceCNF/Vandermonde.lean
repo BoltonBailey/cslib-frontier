@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Spin
+public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Selector
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts
 public import CslibFrontier.Computability.Circuit.Arithmetic.BalancedCuts
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
@@ -148,14 +148,9 @@ theorem exists_selLevel_eq {m : ℕ} (hm : m ≤ d) (h : m ≠ d / 2) : ∃ j, s
 /-- The constant of the realization is nonzero when `γ ≠ 0` and the powers `ρ ^ 0, …, ρ ^ d` are
 distinct. -/
 theorem selConst_ne_zero {γ ρ : K} (hγ : γ ≠ 0)
-    (hρ : ∀ i j : ℕ, i ≤ d → j ≤ d → ρ ^ i = ρ ^ j → i = j) : selConst d γ ρ ≠ 0 := by
-  refine prod_ne_zero_iff.mpr fun j _ => ?_
-  have : ρ ^ (d / 2) - ρ ^ selLevel d j ≠ 0 := sub_ne_zero.mpr fun h =>
-    selLevel_ne j (hρ _ _ (selLevel_le j) (Nat.div_le_self d 2) h.symm)
-  have h' : selOut d γ ρ j + γ * ρ ^ (d / 2) = γ * (ρ ^ (d / 2) - ρ ^ selLevel d j) := by
-    simp only [selOut]; ring
-  rw [h']
-  exact mul_ne_zero hγ this
+    (hρ : ∀ i j : ℕ, i ≤ d → j ≤ d → ρ ^ i = ρ ^ j → i = j) : selConst d γ ρ ≠ 0 :=
+  prod_offTarget_ne_zero univ (fun j => ρ ^ selLevel d j) hγ fun j _ h =>
+    selLevel_ne j (hρ _ _ (selLevel_le j) (Nat.div_le_self d 2) h)
 
 /-- **The Vandermonde spin sum.** With column weights `x i` and `1 - x i` at a Boolean point,
 column edges `v j - v i`, selector weights `γ` and `selOut d γ ρ`, and the selectors joined to every
@@ -186,9 +181,8 @@ theorem vdmSpinSum_eq (v : Fin d → K) (γ ρ : K) (x : Fin d → Bool) :
     · rw [Matrix.minorTable_of_card_ne _ hm, mul_zero]
       have hmd : m ≤ d := (card_le_univ _).trans_eq (Fintype.card_fin d)
       obtain ⟨j, hj⟩ := exists_selLevel_eq hmd hm
-      refine mul_eq_zero_of_right _ (prod_eq_zero (mem_univ j) ?_)
-      simp only [selOut, hj]
-      ring
+      exact mul_eq_zero_of_right _ (prod_offTarget_eq_zero univ γ (ρ ^ m)
+        (fun j => ρ ^ selLevel d j) (mem_univ j) (by rw [hj]))
   · -- every other column point vanishes
     obtain ⟨a, ha⟩ := Function.ne_iff.mp hy
     refine mul_eq_zero_of_left (mul_eq_zero_of_left (prod_eq_zero (mem_univ a) ?_) _) _
