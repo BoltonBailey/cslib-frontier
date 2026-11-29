@@ -597,6 +597,15 @@ ASIACRYPT 2018, Lecture Notes in Computer Science 11274, 222–249. https://doi.
 The primary text was not inspected, and no theorem number is claimed.
 The manual attributes to this paper only the package calculus: packages composed sequentially and side by side, and the reduction and hybrid steps built from them.
 
+<a id="beameriis1998"></a>
+## beameriis1998
+
+Paul Beame and Søren Riis.
+“More on the Relative Strength of Counting Principles.”
+In *Proof Complexity and Feasible Arithmetics*, DIMACS Series in Discrete Mathematics and Theoretical Computer Science 39, 13–35, 1998.
+[Definition 7.2, p. 14 of the authors’ version](https://homes.cs.washington.edu/~beame/papers/riis.pdf#page=14) gives the row and column sums and both families of pairwise collisions for `onto-PHP`.
+Lean’s `algOntoFPHP` reverses the signs of the linear equations, lists each unordered collision pair once and includes the Boolean axioms explicitly.
+
 <a id="beigelgill92"></a>
 ## beigelgill92
 
@@ -1687,6 +1696,15 @@ Mayur Datar, Nicole Immorlica, Piotr Indyk and Vahab S. Mirrokni.
 “Locality-sensitive hashing scheme based on p-stable distributions.”
 *Proceedings of the Twentieth Annual Symposium on Computational Geometry (SoCG 2004)*, ACM, 253–262, 2004. https://doi.org/10.1145/997817.997857 . Bibliographic metadata checked against DBLP search results; the full text was not inspected (attempted archive links returned HTTP 404), so section and theorem locators remain unverified.
 
+<a id="dawargradelkullmannpago2025"></a>
+## dawargradelkullmannpago2025
+
+Anuj Dawar, Erich Grädel, Leon Kullmann and Benedikt Pago.
+“Symmetric Proofs in the Ideal Proof System.”
+MFCS 2025, LIPIcs 345, Article 40.
+[Definition 19 in the published text](https://drops.dagstuhl.de/storage/00lipics/lipics-vol345-mfcs2025/html/LIPIcs.MFCS.2025.40/LIPIcs.MFCS.2025.40.html) gives linear pigeon equations, column collisions and Boolean axioms.
+The Lean encoding reverses the sign of the linear equations and interprets each row sum in its coefficient ring.
+
 <a id="debreuscarf1963"></a>
 ## debreuscarf1963
 
@@ -2629,6 +2647,15 @@ Vassos Hadzilacos and Sam Toueg.
 Technical Report TR94-1425, Department of Computer Science, Cornell University, May 1994. https://hdl.handle.net/1813/6207 . Checked firsthand on 2026-11-22 against the Cornell eCommons scan (`https://ecommons.cornell.edu/server/api/core/bitstreams/5c4f64e7-53d3-4098-a28b-341974cb86b2/content`, SHA-256 `cb3ba50162af16ed480ccdabf38661653577002f19ccce6790b072ae412002c5`; cited by printed report page numbers, where printed page `p` is PDF page `p + 2`): §3.1 (pp. 9–10, Reliable Broadcast = Validity + Agreement + Integrity on p. 10), §3.3 (pp. 11–12, Causal Broadcast and prefix-closed Causal Order, Theorem 1), §3.4 (pp. 12–13, Atomic Broadcast = Reliable Broadcast + Total Order on p. 13), §3.8 (pp. 14–15, Uniform Integrity on p. 14 and Uniform Causal/Total Order and Uniform counterparts on p. 15), §3.9 (pp. 15–16, modular broadcast hierarchy on p. 16), §7.1 (pp. 56–57, Consensus specification), §7.2.1 (p. 58, Figure 13 transformation of Atomic Broadcast into Consensus, Theorem 13, and Corollary 2 establishing 1-crash asynchronous impossibility via FLP), and §7.2.2 (pp. 59–63, Figure 14 on p. 60 transforming Consensus and Reliable Broadcast into Atomic Broadcast, Lemmas 1–5 and Corollary 3 on pp. 61–63, and Theorem 14 and Corollary 4 on p. 63).
 As steps toward [#7297](https://github.com/cslib-community/cslib-frontier/issues/7297) in [CausalBroadcast/TotalOrder.lean](../CslibFrontier/Computability/Distributed/CausalBroadcast/TotalOrder.lean), `TotalOrderBroadcastAlg` follows `Cslib.FLP.Algorithm` in supplying one initial broadcast value `inp p : V` per process `p` (`start`) for the Figure 13 / Theorem 13 / Corollary 2 reduction (`consensusOfTotalOrderBroadcast`, `not_exists_oneShotTotalOrderBroadcast_ge_one`) and the `0`-fault sequencer `zeroFaultTotalOrderAlg` (`exists_oneShotTotalOrderBroadcast_iff_eq_zero`), while `ConsensusSlotExec` and `totalOrderBroadcast_of_consensusSlotExec` model the multi-shot Figure 14 / Chandra–Toueg Figure 7 batch reduction over arbitrary `[LinearOrder Msg]` at the abstract discrete-time (`t : ℕ`) subprotocol-trace level.
 
+<a id="hakoniemilimayetzameret2026"></a>
+## hakoniemilimayetzameret2026
+
+Tuomas Hakoniemi, Nutan Limaye and Iddo Tzameret.
+“Hard CNF Instances for Ideal Proof Systems.”
+Electronic Colloquium on Computational Complexity, TR26-070, 5 May 2026.
+[Section 5.2, proof of Proposition 21, p. 27](https://eccc.weizmann.ac.il/report/2026/070/download/#page=27) expresses the difference between a pigeon’s product and linear equations using the functionality axioms in a roABP-IPS proof.
+The Lean exact-one derivations use PCR twin variables and bound both the total number of monomial occurrences and the maximum degree.
+
 <a id="halpernteague2004"></a>
 ## halpernteague2004
 
@@ -3115,7 +3142,8 @@ Russell Impagliazzo, Pavel Pudlák and Jiří Sgall.
 “Lower Bounds for the Polynomial Calculus and the Gröbner Basis Algorithm.”
 *Computational Complexity* 8(2), 127–144, 1999.
 DOI: [10.1007/s000370050024](https://doi.org/10.1007/s000370050024).
-Bibliographic record from `references.bib` (`ImpagliazzoPudlakSgall1999`); the paper text was not inspected (the `algFPHP` axiom presentation follows [#3569](https://github.com/cslib-community/cslib-frontier/issues/3569)).
+Definition 1.2 in the [ECCC preprint TR97-042, p. 2](https://eccc.weizmann.ac.il/report/1997/042/download/#page=2) gives the algebraic pigeon's linear equation and the two families of pairwise collision equations.
+The Lean functional system enumerates each unordered collision pair once and includes the Boolean axioms explicitly.
 
 <a id="impagliazzowigderson97"></a>
 ## impagliazzowigderson97
@@ -4150,6 +4178,16 @@ Maurice Mignotte.
 "Some Useful Bounds."
 In Bruno Buchberger, George E. Collins and Rüdiger Loos (eds.), *Computer Algebra: Symbolic and Algebraic Computation*, Computing Supplementum 4, 259–263, Springer, 1982. https://doi.org/10.1007/978-3-7091-7551-4_16 ; copy inspected in outside-fleet review ([#7735](https://github.com/cslib-community/cslib-frontier/pull/7735#pullrequestreview-6016516231)): https://web.dm.unipi.it/gianni/TC%26C/Mignotte.pdf . Theorem 3 (printed pp. 260–261) and Theorem 5 together with its integral corollary (printed p. 262) supply the Landau norm comparison and root-separation ingredients (`Polynomial.mignotte_sep_sqNorm_real`, `Polynomial.mignotte_sep_sqNorm_rat` in [`RootBound.lean`](../CslibFrontier/Foundations/Algebra/Polynomial/RealRoot/RootBound.lean)), paired with [`mahler64`](#mahler64) (pp. 257–262, internal equation locator unverified).
 These root-separation ingredients govern `mignotteBisectionDepth` and are distinct from the library's own end-to-end `List ℚ` Sturm-bisection implementation and polynomial-time Turing-machine certification ([`TotalIsolation.lean`](../CslibFrontier/Foundations/Algebra/Polynomial/RealRoot/TotalIsolation.lean), [`RootIsolation.lean`](../CslibFrontier/Computability/Complexity/RealAlgebraic/RootIsolation.lean)).
+
+<a id="miksanordstrom2024"></a>
+## miksanordstrom2024
+
+Mladen Mikša and Jakob Nordström.
+“A Generalized Method for Proving Polynomial Calculus Degree Lower Bounds.”
+Journal of the ACM 71(6), Article 37, 2024.
+[Section 3.3, equations (3.7a–d), p. 37:16](https://jakobnordstrom.se/docs/publications/GeneralizedMethodPCdegree_JACM.pdf#page=16) gives the pigeon, hole, functionality and onto clauses on a bipartite graph.
+The Lean formulas specialize the graph to a complete grid with arbitrary numbers of pigeons and holes.
+[Section 6, p. 37:41](https://jakobnordstrom.se/docs/publications/GeneralizedMethodPCdegree_JACM.pdf#page=41) observes that the pigeon and functionality axioms for a row imply that its entries sum to one.
 
 <a id="millerresnickzeckhauser05"></a>
 ## millerresnickzeckhauser05

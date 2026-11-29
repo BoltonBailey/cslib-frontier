@@ -7,28 +7,20 @@ Authors: Vincent Palma, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
+public import CslibFrontier.Logics.Propositional.Algebraic.Pigeonhole
 
-import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 
 /-!
 # Algebraic functional pigeonhole principle (`algFPHP`)
 
-This module defines the algebraic functional pigeonhole principle `algFPHP m n R` for `m` pigeons
-and `n` holes over a commutative ring `R`, following [ImpagliazzoPudlakSgall1999].
-
-The variables are indexed by `Fin m × Fin n`, where `x_{ij} = 1` indicates that pigeon `i`
-occupies hole `j`. The system consists of:
-- pigeon axioms `algFPHPPigeonPoly i := 1 - ∑ j, X (i, j)` for each pigeon `i : Fin m`;
-- functionality axioms `X (i, j) * X (i, j')` for each pigeon `i` and holes `j < j'`;
-- hole (injectivity) axioms `X (i, j) * X (i', j)` for each hole `j` and pigeons `i < i'`;
-- Boolean axioms `boolAxiom (i, j) := X (i, j) ^ 2 - X (i, j)`.
+The algebraic functional pigeonhole system `algFPHP m n R` extends the common pigeonhole
+constraints with pairwise functionality equations. This module characterizes its solutions and
+Polynomial Calculus refutability for `m` pigeons and `n` holes, using the encoding of
+[ImpagliazzoPudlakSgall1999].
 
 ## Main definitions
 
-- `Cslib.Logic.PL.Algebraic.algFPHP`: the full `algFPHP(m, n)` polynomial system over `R`.
-- `Cslib.Logic.PL.Algebraic.algFPHPConstraints`: the non-Boolean constraints (pigeon, functionality,
-  and hole axioms), so `algFPHP m n R = algFPHPConstraints m n R ++ boolAxioms (Fin m × Fin n) R`.
 - `Cslib.Logic.PL.Algebraic.pigeonIndicator`: the Boolean indicator assignment of a map
   `Fin m → Fin n`.
 - `Cslib.Logic.PL.Algebraic.boolSolutionEquivEmbedding`: equivalence between Boolean solutions of
@@ -57,52 +49,6 @@ namespace Cslib.Logic.PL.Algebraic
 
 open MvPolynomial
 
-/-! ### Encoding definitions -/
-
-private def orderedPairs (k : ℕ) : List (Fin k × Fin k) :=
-  (List.finRange k).flatMap fun a =>
-    ((List.finRange k).filter (a < ·)).map (a, ·)
-
-private theorem mem_orderedPairs {k : ℕ} {p : Fin k × Fin k} :
-    p ∈ orderedPairs k ↔ p.1 < p.2 := by
-  simp only [orderedPairs, List.mem_flatMap, List.mem_map, List.mem_filter, List.mem_finRange,
-    true_and, decide_eq_true_eq]
-  exact ⟨fun ⟨_, _, hab, hp⟩ => hp ▸ hab, fun h => ⟨p.1, p.2, h, Prod.eta p⟩⟩
-
-/-- The algebraic pigeon axiom `1 - ∑ j, X (i, j)` asserting that pigeon `i` occupies at least one
-hole (when combined with functionality axioms and Boolean variables). -/
-@[expose] noncomputable def algFPHPPigeonPoly {m n : ℕ} {R : Type*} [CommRing R] (i : Fin m) :
-    MvPolynomial (Fin m × Fin n) R :=
-  1 - ∑ j : Fin n, X (i, j)
-
-/-- The list of pigeon axioms for `algFPHP m n R`. -/
-noncomputable def algFPHPPigeons (m n : ℕ) (R : Type*) [CommRing R] :
-    List (MvPolynomial (Fin m × Fin n) R) :=
-  (List.finRange m).map algFPHPPigeonPoly
-
-/-- The list of functionality axioms `X (i, j) * X (i, j')` (`j < j'`) for `algFPHP m n R`. -/
-noncomputable def algFPHPFunc (m n : ℕ) (R : Type*) [CommRing R] :
-    List (MvPolynomial (Fin m × Fin n) R) :=
-  (List.finRange m).flatMap fun i =>
-    (orderedPairs n).map fun p => X (i, p.1) * X (i, p.2)
-
-/-- The list of hole (injectivity) axioms `X (i, j) * X (i', j)` (`i < i'`) for `algFPHP m n R`. -/
-noncomputable def algFPHPHole (m n : ℕ) (R : Type*) [CommRing R] :
-    List (MvPolynomial (Fin m × Fin n) R) :=
-  (List.finRange n).flatMap fun j =>
-    (orderedPairs m).map fun p => X (p.1, j) * X (p.2, j)
-
-/-- The non-Boolean constraints of `algFPHP m n R`: pigeon, functionality, and hole axioms. -/
-noncomputable def algFPHPConstraints (m n : ℕ) (R : Type*) [CommRing R] :
-    List (MvPolynomial (Fin m × Fin n) R) :=
-  algFPHPPigeons m n R ++ algFPHPFunc m n R ++ algFPHPHole m n R
-
-/-- The algebraic functional pigeonhole system `algFPHP(m, n)` over `R`, consisting of the pigeon,
-functionality, hole, and Boolean axioms. -/
-noncomputable def algFPHP (m n : ℕ) (R : Type*) [CommRing R] :
-    List (MvPolynomial (Fin m × Fin n) R) :=
-  algFPHPConstraints m n R ++ boolAxioms (Fin m × Fin n) R
-
 /-- The Boolean assignment encoding `f : Fin m → Fin n`, mapping `(i, j)` to `true` iff
 `j = f i`. -/
 @[expose] def pigeonIndicator {m n : ℕ} (f : Fin m → Fin n) : Fin m × Fin n → Bool :=
@@ -114,96 +60,11 @@ section Membership
 
 variable {m n : ℕ} {R : Type*} [CommRing R]
 
-/-- `algFPHPConstraints` decomposes as pigeon, functionality, and hole axioms. -/
-theorem algFPHPConstraints_eq :
-    algFPHPConstraints m n R = algFPHPPigeons m n R ++ algFPHPFunc m n R ++ algFPHPHole m n R := by
-  rfl
-
-/-- `algFPHP` is `algFPHPConstraints` followed by `boolAxioms`. -/
-theorem algFPHP_eq_append_boolAxioms :
-    algFPHP m n R = algFPHPConstraints m n R ++ boolAxioms (Fin m × Fin n) R := by
-  rfl
-
-/-- Membership characterization for `algFPHPPigeons`. -/
-theorem mem_algFPHPPigeons {p : MvPolynomial (Fin m × Fin n) R} :
-    p ∈ algFPHPPigeons m n R ↔ ∃ i : Fin m, algFPHPPigeonPoly i = p := by
-  simp [algFPHPPigeons]
-
-/-- Membership characterization for `algFPHPFunc`. -/
-theorem mem_algFPHPFunc {p : MvPolynomial (Fin m × Fin n) R} :
-    p ∈ algFPHPFunc m n R ↔
-      ∃ i : Fin m, ∃ j j' : Fin n, j < j' ∧ X (i, j) * X (i, j') = p := by
-  simp only [algFPHPFunc, List.mem_flatMap, List.mem_finRange, true_and, List.mem_map,
-    mem_orderedPairs]
-  exact ⟨fun ⟨i, q, hq, hp⟩ => ⟨i, q.1, q.2, hq, hp⟩,
-    fun ⟨i, j, j', hjj', hp⟩ => ⟨i, (j, j'), hjj', hp⟩⟩
-
-/-- Membership characterization for `algFPHPHole`. -/
-theorem mem_algFPHPHole {p : MvPolynomial (Fin m × Fin n) R} :
-    p ∈ algFPHPHole m n R ↔
-      ∃ i i' : Fin m, ∃ j : Fin n, i < i' ∧ X (i, j) * X (i', j) = p := by
-  simp only [algFPHPHole, List.mem_flatMap, List.mem_finRange, true_and, List.mem_map,
-    mem_orderedPairs]
-  exact ⟨fun ⟨j, q, hq, hp⟩ => ⟨q.1, q.2, j, hq, hp⟩,
-    fun ⟨i, i', j, hii', hp⟩ => ⟨j, (i, i'), hii', hp⟩⟩
-
-/-- Every pigeon axiom lies in `algFPHP m n R`. -/
-theorem algFPHPPigeonPoly_mem_algFPHP (i : Fin m) :
-    (algFPHPPigeonPoly i : MvPolynomial (Fin m × Fin n) R) ∈ algFPHP m n R := by
-  simp [algFPHP, algFPHPConstraints, mem_algFPHPPigeons]
-
-/-- Every functionality axiom `X (i, j) * X (i, j')` (`j ≠ j'`) lies in `algFPHP m n R`. -/
-theorem algFPHPFunc_mem_algFPHP (i : Fin m) {j j' : Fin n} (h : j ≠ j') :
-    (X (i, j) * X (i, j') : MvPolynomial (Fin m × Fin n) R) ∈ algFPHP m n R := by
-  simp only [algFPHP, algFPHPConstraints, List.mem_append, mem_algFPHPFunc]
-  rcases lt_or_gt_of_ne h with hlt | hlt
-  · exact Or.inl (Or.inl (Or.inr ⟨i, j, j', hlt, rfl⟩))
-  · exact Or.inl (Or.inl (Or.inr ⟨i, j', j, hlt, mul_comm _ _⟩))
-
-/-- Every hole axiom `X (i, j) * X (i', j)` (`i ≠ i'`) lies in `algFPHP m n R`. -/
-theorem algFPHPHole_mem_algFPHP {i i' : Fin m} (h : i ≠ i') (j : Fin n) :
-    (X (i, j) * X (i', j) : MvPolynomial (Fin m × Fin n) R) ∈ algFPHP m n R := by
-  simp only [algFPHP, algFPHPConstraints, List.mem_append, mem_algFPHPHole]
-  rcases lt_or_gt_of_ne h with hlt | hlt
-  · exact Or.inl (Or.inr ⟨i, i', j, hlt, rfl⟩)
-  · exact Or.inl (Or.inr ⟨i', i, j, hlt, mul_comm _ _⟩)
-
-/-- Every Boolean axiom lies in `algFPHP m n R`. -/
-theorem boolAxiom_mem_algFPHP (v : Fin m × Fin n) :
-    (boolAxiom v : MvPolynomial (Fin m × Fin n) R) ∈ algFPHP m n R :=
-  List.mem_append_right _ (boolAxiom_mem_boolAxioms v)
-
-/-- Membership characterization for `algFPHPConstraints`. -/
-theorem mem_algFPHPConstraints {p : MvPolynomial (Fin m × Fin n) R} :
-    p ∈ algFPHPConstraints m n R ↔
-      (∃ i : Fin m, algFPHPPigeonPoly i = p) ∨
-      (∃ i : Fin m, ∃ j j' : Fin n, j < j' ∧ X (i, j) * X (i, j') = p) ∨
-      (∃ i i' : Fin m, ∃ j : Fin n, i < i' ∧ X (i, j) * X (i', j) = p) := by
-  simp only [algFPHPConstraints, List.mem_append, mem_algFPHPPigeons, mem_algFPHPFunc,
-    mem_algFPHPHole, or_assoc]
-
-/-- Membership characterization for `algFPHP`. -/
-theorem mem_algFPHP {p : MvPolynomial (Fin m × Fin n) R} :
-    p ∈ algFPHP m n R ↔
-      p ∈ algFPHPConstraints m n R ∨ ∃ v : Fin m × Fin n, boolAxiom v = p := by
-  simp only [algFPHP, List.mem_append, mem_boolAxioms]
-
-private theorem totalDegree_X_mul_X_le {σ : Type*} (u v : σ) :
-    (X u * X v : MvPolynomial σ R).totalDegree ≤ 2 :=
-  (totalDegree_mul _ _).trans
-    (add_le_add (MvPolynomial.totalDegree_X_le u) (MvPolynomial.totalDegree_X_le v))
-
-/-- Every pigeon axiom has total degree at most `1`. -/
-theorem totalDegree_algFPHPPigeonPoly_le (i : Fin m) :
-    (algFPHPPigeonPoly i : MvPolynomial (Fin m × Fin n) R).totalDegree ≤ 1 :=
-  (totalDegree_sub _ _).trans <|
-    max_le (by simp) (totalDegree_finsetSum_le fun j _ => MvPolynomial.totalDegree_X_le (i, j))
-
 /-- Every constraint of `algFPHPConstraints m n R` has total degree at most `2`. -/
 theorem totalDegree_le_two_of_mem_algFPHPConstraints {p : MvPolynomial (Fin m × Fin n) R}
     (hp : p ∈ algFPHPConstraints m n R) : p.totalDegree ≤ 2 := by
   rcases mem_algFPHPConstraints.1 hp with ⟨i, rfl⟩ | ⟨i, j, j', _, rfl⟩ | ⟨i, i', j, _, rfl⟩
-  · exact (totalDegree_algFPHPPigeonPoly_le i).trans (by decide)
+  · exact (totalDegree_algPHPPigeonPoly_le i).trans (by decide)
   · exact totalDegree_X_mul_X_le (i, j) (i, j')
   · exact totalDegree_X_mul_X_le (i, j) (i', j)
 
@@ -214,15 +75,11 @@ theorem totalDegree_le_two_of_mem_algFPHP {p : MvPolynomial (Fin m × Fin n) R}
   · exact totalDegree_le_two_of_mem_algFPHPConstraints h
   · exact totalDegree_boolAxiom_le v
 
-/-- With no holes (`n = 0`), every pigeon axiom equals `1`. -/
-theorem algFPHPPigeonPoly_zero (i : Fin m) :
-    (algFPHPPigeonPoly (n := 0) (R := R) i) = 1 := by
-  simp [algFPHPPigeonPoly]
-
 /-- When `n = 0 < m`, `1` is directly an axiom of `algFPHP m 0 R`. -/
 theorem one_mem_algFPHP_zero (hm : 0 < m) :
     (1 : MvPolynomial (Fin m × Fin 0) R) ∈ algFPHP m 0 R :=
-  algFPHPPigeonPoly_zero (R := R) ⟨0, hm⟩ ▸ algFPHPPigeonPoly_mem_algFPHP ⟨0, hm⟩
+  algPHP_sublist_algFPHP.subset <|
+    algPHPPigeonPoly_zero (R := R) ⟨0, hm⟩ ▸ algPHPPigeonPoly_mem_algPHP ⟨0, hm⟩
 
 end Membership
 
@@ -248,7 +105,7 @@ private theorem pigeonIndicator_eval_eq_zero {m n : ℕ} {R : Type*} [CommRing R
   rcases mem_algFPHP.1 hp with h | ⟨v, rfl⟩
   · rcases mem_algFPHPConstraints.1 h with ⟨i, rfl⟩ | ⟨i, j, j', hjj', rfl⟩ |
         ⟨i, i', j, hii', rfl⟩
-    · simp [algFPHPPigeonPoly, bitPoint_pigeonIndicator, Finset.sum_ite_eq']
+    · simp [algPHPPigeonPoly, bitPoint_pigeonIndicator, Finset.sum_ite_eq']
     · simp only [map_mul, eval_X]
       by_cases hj : j = f i
       · rw [bitPoint_pigeonIndicator_of_ne R (fun e => hjj'.ne (hj.trans e.symm)), mul_zero]
@@ -261,29 +118,19 @@ private theorem pigeonIndicator_eval_eq_zero {m n : ℕ} {R : Type*} [CommRing R
 
 private theorem exists_injective_eq_bitPoint {m n : ℕ} {R : Type*} [CommRing R] [Nontrivial R]
     {a : Fin m × Fin n → R} (ha_bin : ∀ v, a v = 0 ∨ a v = 1)
-    (ha_c : ∀ p ∈ algFPHPConstraints m n R, eval a p = 0) :
+    (ha : ∀ p ∈ algFPHP m n R, eval a p = 0) :
     ∃ f : Fin m → Fin n, Function.Injective f ∧
       a = Cslib.BitString.bitPoint (pigeonIndicator f) := by
   have hfunc (i : Fin m) {j j' : Fin n} (hne : j ≠ j') (h1 : a (i, j) = 1) : a (i, j') = 0 := by
-    have hmul : a (i, j) * a (i, j') = 0 := by
-      rcases lt_or_gt_of_ne hne with hlt | hlt
-      · simpa using ha_c _ (mem_algFPHPConstraints.2 (Or.inr (Or.inl ⟨i, j, j', hlt, rfl⟩)))
-      · simpa [mul_comm] using
-          ha_c _ (mem_algFPHPConstraints.2 (Or.inr (Or.inl ⟨i, j', j, hlt, rfl⟩)))
-    simpa [h1] using hmul
+    simpa [h1] using ha _ (algPHPFunctionalityAxiom_mem_algFPHP i hne)
   have hex (i : Fin m) : ∃ j : Fin n, a (i, j) = 1 := by
     by_contra! hnone
-    have hp := ha_c (algFPHPPigeonPoly i) (mem_algFPHPConstraints.2 (Or.inl ⟨i, rfl⟩))
-    simp only [algFPHPPigeonPoly, map_sub, map_one, map_sum, eval_X,
-      fun j => (ha_bin (i, j)).resolve_right (hnone j), Finset.sum_const_zero, sub_zero] at hp
-    exact one_ne_zero hp
+    have hp := ha _ (algPHP_sublist_algFPHP.subset (algPHPPigeonPoly_mem_algPHP i))
+    simp [algPHPPigeonPoly, fun j => (ha_bin (i, j)).resolve_right (hnone j)] at hp
   choose f hf1 using hex
   refine ⟨f, fun i i' hii' => by_contra fun hne => ?_, funext fun ⟨i, j⟩ => ?_⟩
   · have hmul : a (i, f i) * a (i', f i) = 0 := by
-      rcases lt_or_gt_of_ne hne with hlt | hlt
-      · simpa using ha_c _ (mem_algFPHPConstraints.2 (Or.inr (Or.inr ⟨i, i', f i, hlt, rfl⟩)))
-      · simpa [mul_comm] using
-          ha_c _ (mem_algFPHPConstraints.2 (Or.inr (Or.inr ⟨i', i, f i, hlt, rfl⟩)))
+      simpa using ha _ (algPHP_sublist_algFPHP.subset (algPHPHoleAxiom_mem_algPHP hne (f i)))
     rw [hf1 i, hii', hf1 i', one_mul] at hmul
     exact one_ne_zero hmul
   · rw [bitPoint_pigeonIndicator]
@@ -310,12 +157,6 @@ private theorem pigeonIndicator_injective {m n : ℕ} :
   simp only [pigeonIndicator, decide_true] at hfi
   exact of_decide_eq_true hfi.symm
 
-/-- Rewriting `IsBoolSolution` on `algFPHP` in terms of `algFPHPConstraints`. -/
-theorem isBoolSolution_algFPHP_iff_constraints {m n : ℕ} {R : Type*} [CommRing R]
-    (x : Fin m × Fin n → Bool) :
-    IsBoolSolution (algFPHP m n R) x ↔ IsBoolSolution (algFPHPConstraints m n R) x :=
-  isBoolSolution_append_boolAxioms (algFPHPConstraints m n R) x
-
 /-- Over any commutative ring, an injective map `f : Fin m → Fin n` yields a Boolean solution of
 `algFPHP m n R`. -/
 theorem isBoolSolution_algFPHP_pigeonIndicator {m n : ℕ} {R : Type*} [CommRing R]
@@ -331,7 +172,7 @@ theorem isBoolSolution_algFPHP_pigeonIndicator_iff {m n : ℕ} {R : Type*} [Comm
   refine ⟨fun h => ?_, isBoolSolution_algFPHP_pigeonIndicator⟩
   intro i i' hii'
   by_contra hne
-  have hp := h (X (i, f i) * X (i', f i)) (algFPHPHole_mem_algFPHP hne (f i))
+  have hp := h _ (algPHP_sublist_algFPHP.subset (algPHPHoleAxiom_mem_algPHP hne (f i)))
   simp only [map_mul, eval_X, Cslib.BitString.bitPoint, pigeonIndicator, decide_true,
     Cslib.BitString.bitVal_true, hii', one_mul] at hp
   exact one_ne_zero hp
@@ -344,8 +185,7 @@ theorem isBoolSolution_algFPHP_iff {m n : ℕ} {R : Type*} [CommRing R] [Nontriv
       ∃ f : Fin m → Fin n, Function.Injective f ∧ x = pigeonIndicator f := by
   refine ⟨fun hx => ?_, fun ⟨_, hf, hx⟩ => hx ▸ isBoolSolution_algFPHP_pigeonIndicator hf⟩
   rcases exists_injective_eq_bitPoint
-      (fun v => by cases hxv : x v <;> simp [Cslib.BitString.bitPoint, hxv])
-      (fun p hp => hx p (mem_algFPHP.2 (Or.inl hp))) with ⟨f, hf, hpt⟩
+      (fun v => by cases hxv : x v <;> simp [Cslib.BitString.bitPoint, hxv]) hx with ⟨f, hf, hpt⟩
   refine ⟨f, hf, funext fun v => ?_⟩
   have hv := congrFun hpt v
   cases hxv : x v <;> cases hfv : pigeonIndicator f v <;> simp_all [Cslib.BitString.bitPoint]
@@ -399,10 +239,9 @@ theorem eval_algFPHP_eq_zero_iff {m n : ℕ} {R : Type*} [CommRing R] [IsDomain 
     (∀ p ∈ algFPHP m n R, eval a p = 0) ↔
       ∃ f : Fin m → Fin n, Function.Injective f ∧
         a = Cslib.BitString.bitPoint (pigeonIndicator f) := by
-  refine ⟨fun ha => exists_injective_eq_bitPoint (fun v => ?_)
-      (fun p hp => ha p (mem_algFPHP.2 (Or.inl hp))),
+  refine ⟨fun ha => exists_injective_eq_bitPoint (fun v => ?_) ha,
     fun ⟨_, hf, ha⟩ _ hp => ha ▸ pigeonIndicator_eval_eq_zero hf hp⟩
-  have hv := ha (boolAxiom v) (boolAxiom_mem_algFPHP v)
+  have hv := ha _ (algPHP_sublist_algFPHP.subset (boolAxiom_mem_algPHP v))
   simp only [boolAxiom, map_sub, map_pow, eval_X] at hv
   have hmul : a v * (a v - 1) = 0 :=
     calc a v * (a v - 1) = a v ^ 2 - a v := by ring

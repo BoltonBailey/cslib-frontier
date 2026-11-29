@@ -120,6 +120,18 @@ def Clause.atMostOneOccurrences : Clause V → CNF V
   | l :: c => c.map (fun k => [Std.Sat.Literal.negate l, Std.Sat.Literal.negate k]) ++
       atMostOneOccurrences c
 
+/-- Enumerate each later literal position after its first position. -/
+theorem Clause.atMostOneOccurrences_eq_flatMap (c : Clause V) :
+    c.atMostOneOccurrences = c.zipIdx.flatMap fun p =>
+      (c.drop (p.2 + 1)).map fun l => [Std.Sat.Literal.negate p.1, Std.Sat.Literal.negate l] := by
+  induction c with
+  | nil => rfl
+  | cons l c ih =>
+    simp only [Clause.atMostOneOccurrences, List.zipIdx_cons', List.flatMap_cons,
+      List.flatMap_map, List.drop_succ_cons, List.drop_zero]
+    rw [ih]
+    rfl
+
 /-- Express exact-one clause semantics with ordinary clauses and no new variables. -/
 def Clause.oneEncoding (c : Clause V) : CNF V := [c] ++ c.atMostOneOccurrences
 

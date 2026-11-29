@@ -144,8 +144,7 @@ theorem PC.IsProof.exists_toPCRPoly_resolvent
   obtain ⟨hasize, hadeg⟩ := hbounds false
   obtain ⟨hbsize, hbdeg⟩ := hbounds true
   have hsumsize : (a + b).support.card ≤ 2 :=
-    (Finset.card_le_card support_add).trans
-      ((Finset.card_union_le _ _).trans (Nat.add_le_add hasize hbsize))
+    (card_support_add_le a b).trans (Nat.add_le_add hasize hbsize)
   have hsumdeg : (a + b).totalDegree ≤ d.width + 1 :=
     (totalDegree_add _ _).trans (max_le hadeg hbdeg)
   have hcsize := PCR.card_support_complementAxiom_le (R := R) v

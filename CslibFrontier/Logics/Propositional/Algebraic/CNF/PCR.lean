@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
+import CslibFrontier.Foundations.Data.MvPolynomial.Support
 
 /-!
 # The squarefree CNF encoding for polynomial calculus resolution
@@ -101,7 +102,7 @@ semiring, including the trivial one. -/
 theorem Clause.card_support_toPCRPoly_le (c : Clause V) : (c.toPCRPoly R).support.card ≤ 1 := by
   classical
   erw [Clause.toPCRPoly, ← monomial_sum_one]
-  exact (Finset.card_le_card support_monomial_subset).trans_eq (Finset.card_singleton _)
+  exact card_support_monomial_le_one _ _
 
 /-- The degree of the squarefree polynomial is at most the number of distinct literals. -/
 theorem Clause.totalDegree_toPCRPoly_le (c : Clause V) : (c.toPCRPoly R).totalDegree ≤ c.width := by
