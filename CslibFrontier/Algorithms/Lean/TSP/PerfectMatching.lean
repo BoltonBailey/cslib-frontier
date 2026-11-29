@@ -19,7 +19,7 @@ endpoints (`Cslib.Algorithms.Lean.VertexCover.endpoints`) are a permutation of `
 of `O` is an endpoint of exactly one edge, and no other vertex is. Its weight under a cost `δ` is
 `(M.map fun e => δ e.1 e.2).sum`.
 
-The key inequality of Christofides' algorithm ([WilliamsonShmoys2011], proof of Theorem 2.13) is
+A key combinatorial step after [WilliamsonShmoys2011], proof of Theorem 2.13, is
 `two_mul_sum_le_cycleCost`: under the triangle inequality, a minimum-weight perfect matching on
 `O` costs at most half of any tour visiting every vertex of `O`. The tour, shortcut to `O`, has an
 even number of edges, which alternate between two perfect matchings on `O`.
@@ -35,8 +35,8 @@ are lists of ordered pairs; for a symmetric cost the orientation of an edge does
 
 `minPerfectMatching` tries every way to match the first vertex and recurses, so on `2k` vertices
 it examines `(2k - 1)!! = (2k - 1) (2k - 3) ⋯ 1` matchings. A polynomial-time algorithm
-(Edmonds' weighted blossom algorithm, [Edmonds1965]) is not formalized; the results here certify
-optimality, not running time.
+(Edmonds' weighted blossom algorithm, [Edmonds1965]) is not formalized (tracked in `#2869` and
+`#3337`); the results here certify optimality of exhaustive search, not polynomial running time.
 
 ## Main definitions
 
@@ -113,11 +113,11 @@ private theorem sum_pairUp_add_sum_pairUp (δ : α → α → ℕ) :
       List.zipWith_cons_cons] at ih ⊢
     omega
 
-/-- **The matching bound** ([WilliamsonShmoys2011], proof of Theorem 2.13): under the triangle
-inequality, a minimum-weight perfect matching on the vertices of `O`, all visited by a closed walk
-`q` without repetitions, costs at most half of `q`. Shortcut `q` to the vertices of `O`; the
-resulting closed walk has an even number of edges, which split into two perfect matchings on `O`.
-No symmetry of `δ` is needed. -/
+/-- Combinatorial matching bound (a step after [WilliamsonShmoys2011], proof of Theorem 2.13):
+under the triangle inequality, a minimum-weight perfect matching on the vertices of `O`, all
+visited by a closed walk `q` without repetitions, costs at most half of `q`. Shortcut `q` to the
+vertices of `O`; the resulting closed walk has an even number of edges, which split into two
+perfect matchings on `O`. No symmetry of `δ` is needed. -/
 theorem two_mul_sum_le_cycleCost {δ : α → α → ℕ} (htri : ∀ x y z, δ x z ≤ δ x y + δ y z)
     {O : List α} (hO : O.Nodup) {M : List (α × α)} (hM : (endpoints M).Perm O)
     (hmin : ∀ M' : List (α × α), (endpoints M').Perm O →
@@ -161,7 +161,8 @@ variable [DecidableEq α]
 /-- **Minimum-weight perfect matching by exhaustive search**: match the first vertex with each
 other vertex in turn, match the rest recursively, and keep a lightest result (the first one among
 ties). The recursion makes at most `fuel` rounds; fuel `k` suffices for lists of length at most
-`2 * k`. This takes exponential time; see the module docstring. -/
+`2 * k`. On `2k` vertices this examines `(2k - 1)!!` matchings and is **not** Edmonds'
+polynomial-time weighted blossom algorithm ([Edmonds1965], tracked in `#2869` and `#3337`). -/
 @[expose] def minPerfectMatching (δ : α → α → ℕ) : (fuel : ℕ) → List α → List (α × α)
   | 0, _ => []
   | _, [] => []
