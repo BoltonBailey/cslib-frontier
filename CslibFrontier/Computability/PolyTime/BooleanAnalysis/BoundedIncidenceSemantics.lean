@@ -721,12 +721,8 @@ section Stage2Local
 private theorem foldl_applyGroupBits_of_ne {n' v : ℕ} (Vg : List ℕ) (ug : List Bool)
     {l : List ℕ} (hl : ∀ j ∈ l, Vg.getD j n' ≠ v) (init : Bool) :
     l.foldl (fun cur j => if Vg.getD j n' == v then ug.getD j false else cur) init = init := by
-  induction l generalizing init with
-  | nil => rfl
-  | cons j js ih =>
-    simp only [List.foldl_cons, beq_false_of_ne (hl j List.mem_cons_self), Bool.false_eq_true,
-      ↓reduceIte]
-    exact ih (fun k hk => hl k (List.mem_cons_of_mem j hk)) init
+  rw [List.foldl_ext _ (fun cur _ => cur) _ (fun _ j hj => by
+    simp only [beq_false_of_ne (hl j hj), Bool.false_eq_true, ↓reduceIte]), List.foldl_fixed]
 
 private theorem getD_applyGroupBits_mem {n' : ℕ} {Vg : List ℕ} (hnodup : Vg.Nodup)
     (hlt : ∀ w ∈ Vg, w < n') (ug base : List Bool) (j₀ : Fin Vg.length) :

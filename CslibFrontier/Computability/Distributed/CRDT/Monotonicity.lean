@@ -143,12 +143,10 @@ def gossipReplicaStates {P S : Type*} [DecidableEq P] [SemilatticeSup S]
 private theorem gossipReplicaStates_le_of_forall_le {P S : Type*} [DecidableEq P] [SemilatticeSup S]
     (cfg : P → S) (hops : List (P × P)) {u : S} (h : ∀ p, cfg p ≤ u) :
     ∀ p, gossipReplicaStates cfg hops p ≤ u := by
-  induction hops generalizing cfg with
-  | nil => exact h
-  | cons hop tl ih =>
-    obtain ⟨src, dst⟩ := hop
-    refine ih _ fun p => ?_
-    rcases eq_or_ne p dst with rfl | hpd <;> simp [*, sup_le (h _) (h _)]
+  unfold gossipReplicaStates
+  refine hops.foldlRecOn (motive := fun (t : P → S) => ∀ p, t p ≤ u) _ h ?_
+  rintro t ht ⟨src, dst⟩ _ p
+  rcases eq_or_ne p dst with rfl | hpd <;> simp [*, sup_le (ht _) (ht _)]
 
 /-- Distributed state of replicas running a semilattice `CvRDT` alongside an irrevocable output
 accumulator `emitted : P → Finset Fact` (modeling append-only transition outputs
@@ -215,9 +213,8 @@ omit [Fintype P] in
 private theorem foldl_gossipEmitStep_replica (emit : S → Finset Fact)
     (st : IrrevocableReplicaState P S Fact) (hops : List (P × P)) :
     (hops.foldl (gossipEmitStep emit) st).replica = gossipReplicaStates st.replica hops := by
-  induction hops generalizing st with
-  | nil => rfl
-  | cons hop tl ih => exact ih (gossipEmitStep emit st hop)
+  unfold gossipReplicaStates
+  exact (List.foldl_hom IrrevocableReplicaState.replica fun _ _ => rfl).symm
 
 omit [Fintype P] in
 private theorem foldl_gossipEmitStep_le_bound (emit : S → Finset Fact)

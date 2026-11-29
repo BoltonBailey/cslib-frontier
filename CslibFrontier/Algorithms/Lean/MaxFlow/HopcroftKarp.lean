@@ -490,10 +490,9 @@ private theorem hkBfsStep_inv {j : ℕ} {u : Fin m} (hu : u ∈ altLeft G (mateM
 
 private theorem foldl_hkBfsStep_inv {j : ℕ} {u : Fin m} (hu : u ∈ altLeft G (mateMatching mate) j)
     (l : List (Fin r)) {s : HKBfsState m} (hs : HKStepInv G (mateMatching mate) j s) :
-    HKStepInv G (mateMatching mate) j (l.foldl (hkBfsStep G mate j u) s) := by
-  induction l generalizing s with
-  | nil => exact hs
-  | cons v l ih => exact ih (hkBfsStep_inv hu hs v)
+    HKStepInv G (mateMatching mate) j (l.foldl (hkBfsStep G mate j u) s) :=
+  l.foldlRecOn (motive := HKStepInv G (mateMatching mate) j) _ hs
+    (fun _ ht v _ => hkBfsStep_inv hu ht v)
 
 /-- Later states keep `found` and all discovered layers. -/
 private def HKStateLe (s s' : HKBfsState m) : Prop :=
@@ -521,10 +520,9 @@ private theorem hkBfsStep_le (j : ℕ) (u : Fin m) (s : HKBfsState m) (v : Fin r
   · exact HKStateLe.refl s
 
 private theorem foldl_hkBfsStep_le (j : ℕ) (u : Fin m) (l : List (Fin r)) (s : HKBfsState m) :
-    HKStateLe s (l.foldl (hkBfsStep G mate j u) s) := by
-  induction l generalizing s with
-  | nil => exact HKStateLe.refl s
-  | cons v l ih => exact (hkBfsStep_le j u s v).trans (ih _)
+    HKStateLe s (l.foldl (hkBfsStep G mate j u) s) :=
+  l.foldlRecOn (motive := HKStateLe s) _ (HKStateLe.refl s)
+    (fun t ht v _ => ht.trans (hkBfsStep_le j u t v))
 
 /-- Every candidate edge of `u` has been processed in `s`. -/
 private def HKStepDone (G : Fin m × Fin r → Bool) (mate : Vector (Option (Fin m)) r) (u : Fin m)

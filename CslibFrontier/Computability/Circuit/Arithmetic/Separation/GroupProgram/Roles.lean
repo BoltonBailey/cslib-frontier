@@ -130,9 +130,8 @@ private def streamsF : Fm := lett (foldF streamsStep (.cons (.hd .id) (.quote .n
 
 private theorem foldl_append_flatMap (ct : List Bool → List Bool) (es : List (List Bool)) :
     ∀ acc, es.foldl (fun acc k => ct k ++ acc) acc = es.reverse.flatMap ct ++ acc := by
-  induction es with
-  | nil => simp
-  | cons e es ih => simp [ih]
+  intro acc
+  rw [List.foldl_eq_foldr_reverse, List.foldr_append_eq_append, List.flatMap_def]
 
 private theorem streamF_does {ub : ℕ} {t : Tree} (ht : StoreBound ub t) (es : List (List Bool)) :
     Does θ streamF (.cons t (wordsEnc es))

@@ -157,10 +157,8 @@ omit [DecidableEq ι] in
 
 omit [DecidableEq ι] in
 private theorem foldl_walkStep_none (A : Matrix ι ι ℝ) (l : List X) :
-    l.foldl (walkStep order letter A) none = none := by
-  induction l with
-  | nil => rfl
-  | cons x l ih => rw [List.foldl_cons, walkStep_none order letter, ih]
+    l.foldl (walkStep order letter A) none = none :=
+  List.foldl_fixed' (walkStep_none order letter A) l
 
 /-- The number of letters moving `some i` to `some j` is `A i j |X|`. -/
 private theorem card_walkStep_eq {A : Matrix ι ι ℝ} (h0 : ∀ i j, 0 ≤ A i j)

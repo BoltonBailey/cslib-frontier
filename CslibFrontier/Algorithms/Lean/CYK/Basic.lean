@@ -136,13 +136,10 @@ omit [DecidableEq T] [DecidableEq G.NT] in
 private theorem nodup_foldl_elim {α β : Type*} [DecidableEq β] (f : α → Option β) (l : List α)
     {acc : List β} (h : acc.Nodup) :
     (l.foldl (fun acc r => (f r).elim acc (acc.insert ·)) acc).Nodup := by
-  induction l generalizing acc with
-  | nil => exact h
-  | cons r l ih =>
-    rw [List.foldl_cons]
-    cases f r with
-    | none => exact ih h
-    | some _ => exact ih h.insert
+  refine l.foldlRecOn (motive := List.Nodup) _ h fun _ hacc r _ => ?_
+  cases f r with
+  | none => exact hacc
+  | some _ => exact hacc.insert
 
 omit [DecidableEq T] in
 /-- A scan adds exactly the matches of the rules. -/

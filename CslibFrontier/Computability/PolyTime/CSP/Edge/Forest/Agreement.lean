@@ -116,10 +116,8 @@ theorem partners_eq (input : Input) (a : Occurrence input.body)
 
 private theorem scan_stopped (rs : List ℕ) (es : WorkLog) (a : Record)
     (os bs : List Record) (b : Record) :
-    bs.foldl (scanStep rs es a) (os, some b) = (os, some b) := by
-  induction bs with
-  | nil => rfl
-  | cons c bs ih => simpa only [List.foldl_cons, scanStep, Option.isSome_some, ite_true] using ih
+    bs.foldl (scanStep rs es a) (os, some b) = (os, some b) :=
+  List.foldl_fixed' (fun _ => rfl) bs
 
 /-- Exact first-meeting scan, including current-copy children and same-original-parent skips. -/
 theorem scan_eq {F : CSP Table ℕ} (rs : List ℕ) (es : Forest.Log F) (a : Occurrence F)

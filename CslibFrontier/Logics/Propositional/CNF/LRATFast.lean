@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.CNF.LRATRat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Array.SetGrow
+import CslibFrontier.Foundations.Data.List.Fold
 
 /-! # An array-based LRAT checker
 
@@ -174,24 +175,19 @@ private theorem isTrue_assign (asg : Array Bool) (l l' : Literal ℕ) :
 
 private theorem isTrue_assignAll (asg : Array Bool) (ls : List (Literal ℕ)) (l' : Literal ℕ) :
     isTrue (assignAll asg ls) l' = (isTrue asg l' || ls.contains l') := by
-  induction ls generalizing asg with
-  | nil => simp [assignAll]
-  | cons l ls ih =>
-    simp only [assignAll, List.foldl_cons] at ih ⊢
-    rw [ih, isTrue_assign, List.contains_cons]
-    cases l' == l <;> cases isTrue asg l' <;> simp
+  rw [assignAll, ← List.foldl_hom (fun a => isTrue a l')
+    (g₂ := fun ok l => ok || (l' == l)) (fun a l => by rw [isTrue_assign, Bool.or_comm]),
+    List.foldl_or_eq, List.contains_eq_any_beq]
 
 private theorem isTrue_unassign (asg : Array Bool) (ls : List (Literal ℕ)) (l' : Literal ℕ) :
     isTrue (unassign asg ls) l' = (isTrue asg l' && !ls.contains l') := by
-  induction ls generalizing asg with
-  | nil => simp [unassign]
-  | cons l ls ih =>
-    simp only [unassign, List.foldl_cons] at ih ⊢
-    rw [ih, List.contains_cons]
+  have hstep (a : Array Bool) (l : Literal ℕ) :
+      (isTrue a l' && !(l' == l)) = isTrue (a.setIfInBounds (litIdx l) false) l' := by
     simp only [isTrue, Array.getD_setIfInBounds_self, litIdx_inj]
-    rcases eq_or_ne l' l with rfl | h
-    · simp
-    · simp [h, beq_eq_false_iff_ne.mpr h]
+    by_cases h : l' = l <;> simp [h]
+  rw [unassign, ← List.foldl_hom (fun a => isTrue a l')
+    (g₂ := fun ok l => ok && !(l' == l)) hstep,
+    foldl_and_eq_and_all, List.contains_eq_any_beq, List.not_any_eq_all_not]
 
 /-! ### The checker -/
 

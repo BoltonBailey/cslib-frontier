@@ -1537,19 +1537,17 @@ private theorem natCast_mulMod {p : ℕ} (hp : 0 < p) (x y : ℕ) :
 
 private theorem foldl_mulMod_le {ι : Type} (p : ℕ) (f : ι → ℕ) (l : List ι)
     {init : ℕ} (hinit : init ≤ p) :
-    l.foldl (fun prod a => mulMod p prod (f a)) init ≤ p := by
-  induction l generalizing init with
-  | nil => exact hinit
-  | cons a l ih => exact ih (mulMod_le p init (f a))
+    l.foldl (fun prod a => mulMod p prod (f a)) init ≤ p :=
+  l.foldlRecOn (motive := (· ≤ p)) _ hinit (fun n _ a _ => mulMod_le p n (f a))
 
 private theorem foldl_mulMod_eq {ι : Type} {p : ℕ} (hp : 0 < p) (f : ι → ℕ) (l : List ι)
     (init : ℕ) :
     ((l.foldl (fun prod a => mulMod p prod (f a)) init : ℕ) : ZMod p) =
       (init : ZMod p) * (l.map fun a => (f a : ZMod p)).prod := by
-  induction l generalizing init with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.foldl_cons, List.map_cons, List.prod_cons, ih, natCast_mulMod hp, mul_assoc]
+  rw [List.prod_eq_foldl, ← List.foldl_assoc (op := fun x y : ZMod p => x * y),
+    mul_one, List.foldl_map]
+  exact (List.foldl_hom (fun n : ℕ => (n : ZMod p))
+    (fun n a => (natCast_mulMod hp n (f a)).symm)).symm
 
 private theorem natCast_mod_eq {p : ℕ} (x : ℕ) : ((x % p : ℕ) : ZMod p) = (x : ZMod p) :=
   (ZMod.natCast_eq_natCast_iff _ _ p).mpr (Nat.mod_modEq x p)

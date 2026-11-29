@@ -222,10 +222,9 @@ theorem fields_closeMetadataRuns (I : State Rel) (keys : List ℕ)
   simpa only [hp, List.length_nil, Nat.add_zero] using hf.2.2.2 (List.length_pos_iff.mpr hn) hi
 
 private theorem fold_accepted (keys fuel : List ℕ) (I : State Rel) (hI : I.Accepted) :
-    (fuel.foldl (fun J _ => step keys J) I).Accepted := by
-  induction fuel generalizing I with
-  | nil => exact hI
-  | cons a fuel ih => exact ih _ (accepted_closeFirstMetadataRun I _ hI)
+    (fuel.foldl (fun J _ => step keys J) I).Accepted :=
+  fuel.foldlRecOn (motive := State.Accepted) _ hI fun J hJ _ _ =>
+    accepted_closeFirstMetadataRun J _ hJ
 
 /-- Every executed first-run closure preserves the complete checker internally. -/
 theorem accepted_closeMetadataRuns (I : State Rel) (keys : List ℕ) (hI : I.Accepted) :
@@ -235,10 +234,9 @@ theorem accepted_closeMetadataRuns (I : State Rel) (keys : List ℕ) (hI : I.Acc
   exacts [hI, fold_accepted keys keys I hI]
 
 private theorem fold_arity (ar : Rel → ℕ) (keys fuel : List ℕ) (I : State Rel) :
-    (fuel.foldl (fun J _ => step keys J) I).body.WellFormed ar ↔ I.body.WellFormed ar := by
-  induction fuel generalizing I with
-  | nil => rfl
-  | cons a fuel ih => exact (ih _).trans (wellFormed_closeFirstMetadataRun_iff ar I _)
+    (fuel.foldl (fun J _ => step keys J) I).body.WellFormed ar ↔ I.body.WellFormed ar :=
+  fuel.foldlRecOn (motive := fun J : State Rel => J.body.WellFormed ar ↔ I.body.WellFormed ar)
+    _ Iff.rfl fun J hJ _ _ => (wellFormed_closeFirstMetadataRun_iff ar J _).trans hJ
 
 /-- Exact arity iff on every raw input. Semantic truth does not replace the arity guard. -/
 theorem wellFormed_closeMetadataRuns_iff (ar : Rel → ℕ) (I : State Rel) (keys : List ℕ) :

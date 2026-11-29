@@ -145,10 +145,8 @@ private theorem nestedMod_eq_foldl_reverse (mods : List ℕ) (z : ℕ) :
   simp only [SymOutParam.nestedMod, List.foldl_reverse]
 
 private theorem foldl_mod_le (mods : List ℕ) (z : ℕ) :
-    mods.foldl (fun acc M => acc % M) z ≤ z := by
-  induction mods generalizing z with
-  | nil => exact le_rfl
-  | cons M ms ih => exact (ih (z % M)).trans (Nat.mod_le z M)
+    mods.foldl (fun acc M => acc % M) z ≤ z :=
+  mods.foldlRecOn (motive := (· ≤ z)) _ le_rfl (fun acc hacc M _ => (Nat.mod_le acc M).trans hacc)
 
 /-- Evaluating `SymOutParam.eval` is polynomial-time in the binary encodings of `p` and `z`. -/
 theorem SymOutParam.computableInPolyTime_eval :
@@ -272,10 +270,8 @@ private theorem posMod_eq_of_pos {M : ℕ} (hM : 0 < M) : posMod M = M := by
 
 private theorem foldl_mod_posMod_le {α : Type*} (M : ℕ) (step : ℕ → α → ℕ)
     (l : List α) {init : ℕ} (hi : init ≤ posMod M) :
-    l.foldl (fun acc x => step acc x % posMod M) init ≤ posMod M := by
-  induction l generalizing init with
-  | nil => exact hi
-  | cons _ _ ih => exact ih (Nat.mod_lt _ (posMod_pos M)).le
+    l.foldl (fun acc x => step acc x % posMod M) init ≤ posMod M :=
+  l.foldlRecOn (motive := (· ≤ posMod M)) _ hi (fun _ _ _ _ => (Nat.mod_lt _ (posMod_pos M)).le)
 
 private theorem size_le_size_add_one_of_le_posMod {a M : ℕ} (h : a ≤ posMod M) :
     a.size ≤ M.size + 1 := by
@@ -296,13 +292,6 @@ private theorem computableInPolyTime_posMod {α : Type} {input : α ↪ List Boo
 private def depthStep (depths : List ℕ) (gate : Unbounded.ExtOp × List ℕ) : List ℕ :=
   let d := (gate.2.map fun w => depths.getD w 0).foldl max 0 + 1
   depths ++ [d]
-
-private theorem foldl_max_list_eq_fin_foldl {m : ℕ} (f : Fin m → ℕ) (init : ℕ) :
-    (List.ofFn f).foldl max init = Fin.foldl m (fun acc i => max acc (f i)) init := by
-  induction m generalizing init with
-  | zero => simp
-  | succ m ih =>
-    rw [List.ofFn_succ, List.foldl_cons, ih, Fin.foldl_succ]
 
 private theorem foldl_depthStep_program {n g : ℕ} (P : Program Unbounded.extSignature n g) :
     P.code.foldl depthStep (List.replicate n 0) =
@@ -328,7 +317,7 @@ private theorem foldl_depthStep_program {n g : ℕ} (P : Program Unbounded.extSi
     have hd : (line.code.2.map fun w =>
         (List.ofFn fun i : Fin (n + g) => P.wireDepths (Wire.ofNat i.val i.isLt)).getD w 0).foldl
         max 0 + 1 = line.depth P.wireDepths := by
-      rw [hmap, foldl_max_list_eq_fin_foldl]
+      rw [hmap, List.ofFn_eq_map, List.foldl_map, ← Fin.foldl_eq_finRange_foldl]
       rfl
     rw [hd]
     refine List.ext_getElem (by simp) fun i hi1 hi2 => ?_

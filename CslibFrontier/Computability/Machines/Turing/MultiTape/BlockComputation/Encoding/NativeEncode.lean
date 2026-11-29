@@ -128,9 +128,7 @@ private theorem length_windowWord (cells : List ℕ) :
 
 private theorem foldl_cells (cells : List ℕ) (out : List Bool) :
     cells.foldl (fun acc n => acc ++ cellWord n) out = out ++ windowWord cells := by
-  induction cells generalizing out with
-  | nil => simp [windowWord]
-  | cons n cells ih => simp [List.foldl_cons, ih, windowWord, List.append_assoc]
+  simp only [List.foldl_append_eq_append, ← List.flatMap_def, windowWord]
 
 /-- Cell conversion streams the supplied list, so malformed short buffers never cause padding
 up to the requested block width. -/

@@ -17,6 +17,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Rat.Cast.Order
+import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
 # Computable Rational Sturm Evaluation, Cauchy Bounds, and Mignotte Depth
@@ -323,21 +324,11 @@ theorem one_le_clearDenomsList_fst (cs : List ℚ) : 1 ≤ (clearDenomsList cs).
 @[expose] def sqNormList (ns : List ℤ) : ℕ :=
   ns.foldl (fun acc a => acc + Int.natAbs a ^ 2) 0
 
-private theorem foldl_sqNorm (acc : ℕ) (ns : List ℤ) :
-    ns.foldl (fun s a => s + Int.natAbs a ^ 2) acc =
-      acc + ∑ i ∈ Finset.range ns.length, (Int.natAbs (ns.getD i 0)) ^ 2 := by
-  induction ns generalizing acc with
-  | nil => simp only [List.foldl_nil, List.length_nil, Finset.range_zero, Finset.sum_empty,
-      add_zero]
-  | cons a ns ih =>
-    simp only [List.foldl_cons, List.length_cons, ih (acc + Int.natAbs a ^ 2),
-      Finset.sum_range_succ', List.getD_cons_zero, List.getD_cons_succ]
-    omega
-
 /-- `coeffSqNorm (ofCoeffList ns)` is bounded above by `sqNormList ns`. -/
 theorem coeffSqNorm_ofCoeffList_le (ns : List ℤ) :
     coeffSqNorm (ofCoeffList ns) ≤ sqNormList ns := by
-  rw [sqNormList, foldl_sqNorm, zero_add, coeffSqNorm_eq_sum_range]
+  rw [sqNormList, ← List.foldl_map, ← List.sum_eq_foldl,
+    ← List.sum_range_getD_eq_sum_map ns 0, coeffSqNorm_eq_sum_range]
   by_cases h0 : ofCoeffList ns = 0
   · simp only [h0, natDegree_zero, zero_add, Finset.range_one, Finset.sum_singleton, coeff_zero,
       Int.natAbs_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, Nat.zero_le]

@@ -22,6 +22,7 @@ public import Mathlib.Data.List.Basic
   regardless of duplicates or fallback. Used by finite-control certificates.
 * `List.foldl_or_eq`, `List.foldl_min_add_eq`: folding a disjunction is `List.any`, and folding a
   sum capped at `cap` caps the sum.
+* `List.foldl_append_singleton_eq_append_map`: appending mapped elements to an initial prefix.
 
 ## References
 
@@ -30,6 +31,12 @@ Adapts the selection identity from Computability/Probabilistic/Finite.lean on th
 -/
 
 public section
+
+/-- Appending one mapped element at each fold step preserves the initial output prefix. -/
+theorem List.foldl_append_singleton_eq_append_map {α β : Type*} (f : α → β)
+    (xs : List α) (init : List β) :
+    xs.foldl (fun acc x => acc ++ [f x]) init = init ++ xs.map f := by
+  simp only [List.foldl_append_eq_append, ← List.flatMap_def, ← List.map_eq_flatMap]
 
 /-- An invariant depending on the number of consumed elements holds after every bounded prefix
 fold if it holds initially and is preserved by the next list element. Unlike `List.foldlRecOn`,

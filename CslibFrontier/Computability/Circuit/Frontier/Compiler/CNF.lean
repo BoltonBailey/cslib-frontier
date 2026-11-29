@@ -202,14 +202,11 @@ private theorem eval_gateConstraint_eq_true_iff {σ : Signature} {m : ℕ}
 private theorem mem_foldl_reachStep_of_mem {σ : Signature} (n : ℕ)
     (l : List ((σ.Op × List ℕ) × ℕ)) (seen : List ℕ) {i : ℕ} (hi : i ∈ seen) :
     i ∈ l.foldl (reachStep n) seen := by
-  induction l generalizing seen with
-  | nil => exact hi
-  | cons gj l ih =>
-    apply ih
-    unfold reachStep
-    split_ifs
-    · exact List.mem_append_right _ hi
-    · exact hi
+  refine l.foldlRecOn (motive := fun seen => i ∈ seen) _ hi fun seen h gj _ => ?_
+  unfold reachStep
+  split_ifs
+  · exact List.mem_append_right _ h
+  · exact h
 
 private theorem zipIdx_code {σ : Signature} {n m : ℕ} (c : Circuit σ n m) :
     c.code.1.zipIdx = (List.finRange c.size).map fun j => ((c.program.lines j).code, j.val) := by

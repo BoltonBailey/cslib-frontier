@@ -82,10 +82,9 @@ def wfStep (s : Bool × ℕ) (t : QBF.Kind × ℕ) : Bool × ℕ :=
   (s.1 && decide (s.2 ≠ 0) && tokenOk t, s.2 - 1 + arity t.1)
 
 private theorem foldl_wfStep_false (ts : List (QBF.Kind × ℕ)) (n : ℕ) :
-    (ts.foldl wfStep (false, n)).1 = false := by
-  induction ts generalizing n with
-  | nil => rfl
-  | cons t ts ih => exact ih _
+    (ts.foldl wfStep (false, n)).1 = false :=
+  ts.foldlRecOn (motive := fun (s : Bool × ℕ) => s.1 = false) wfStep rfl
+    (fun s hs t _ => by simp [wfStep, hs])
 
 /-- Reading the tokens of a formula consumes one expected formula. -/
 private theorem foldl_wfStep_tokens (φ : QBF ℕ) (n : ℕ) (rest : List (QBF.Kind × ℕ)) :

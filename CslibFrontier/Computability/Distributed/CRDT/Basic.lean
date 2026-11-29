@@ -138,29 +138,19 @@ section SemilatticeFold
 variable {S α UId : Type*} [SemilatticeSup S]
 
 private theorem init_le_foldl_sup (s₀ : S) (f : α → S) (l : List α) :
-    s₀ ≤ l.foldl (fun s a => s ⊔ f a) s₀ := by
-  induction l generalizing s₀ with
-  | nil => exact le_rfl
-  | cons a tl ih => exact le_trans le_sup_left (ih (s₀ ⊔ f a))
+    s₀ ≤ l.foldl (fun s a => s ⊔ f a) s₀ :=
+  l.foldlRecOn (motive := (s₀ ≤ ·)) _ le_rfl (fun _ hs _ _ => hs.trans le_sup_left)
 
 private theorem mem_le_foldl_sup (s₀ : S) (f : α → S) {l : List α} {a : α} (ha : a ∈ l) :
     f a ≤ l.foldl (fun s x => s ⊔ f x) s₀ := by
-  induction l generalizing s₀ with
-  | nil => cases ha
-  | cons hd tl ih =>
-    rcases List.mem_cons.mp ha with rfl | htl
-    · exact le_trans le_sup_right (init_le_foldl_sup (s₀ ⊔ f a) f tl)
-    · exact ih (s₀ ⊔ f hd) htl
+  obtain ⟨pre, post, rfl⟩ := List.mem_iff_append.mp ha
+  rw [List.foldl_append, List.foldl_cons]
+  exact le_sup_right.trans (init_le_foldl_sup _ f post)
 
 private theorem foldl_sup_le (s₀ : S) (f : α → S) (l : List α) {u : S}
     (hs₀ : s₀ ≤ u) (hl : ∀ a ∈ l, f a ≤ u) :
-    l.foldl (fun s a => s ⊔ f a) s₀ ≤ u := by
-  induction l generalizing s₀ with
-  | nil => exact hs₀
-  | cons hd tl ih =>
-    exact ih (s₀ ⊔ f hd)
-      (sup_le hs₀ (hl hd List.mem_cons_self))
-      (fun a ha => hl a (List.mem_cons_of_mem hd ha))
+    l.foldl (fun s a => s ⊔ f a) s₀ ≤ u :=
+  l.foldlRecOn (motive := (· ≤ u)) _ hs₀ (fun _ hs a ha => sup_le hs (hl a ha))
 
 /-- Order- and duplicate-independence of semilattice merges: folding `(· ⊔ ·)` over two lists
 from `s₀` yields the exact same state whenever the lists have the same support set, regardless of

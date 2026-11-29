@@ -164,15 +164,15 @@ def sumList (p : ℕ) (fl : List ℕ) (cs : List (List ℕ)) : List ℕ :=
 
 private theorem val_foldl_mul (cs : List (List ℕ)) (c : List ℕ) :
     val p fl (cs.foldl (mul p fl) c) = val p fl c * (cs.map (val p fl)).prod := by
-  induction cs generalizing c with
-  | nil => simp
-  | cons d cs ih => rw [List.foldl_cons, ih, val_mul, List.map_cons, List.prod_cons, mul_assoc]
+  rw [← List.foldl_hom (val p fl) (g₂ := fun v d => v * val p fl d)
+    (fun c d => (val_mul c d).symm), ← List.foldl_map,
+    List.foldl_eq_apply_foldr (init := 1), ← List.prod_eq_foldr]
 
 private theorem val_foldl_add (cs : List (List ℕ)) (c : List ℕ) :
     val p fl (cs.foldl (add p fl) c) = val p fl c + (cs.map (val p fl)).sum := by
-  induction cs generalizing c with
-  | nil => simp
-  | cons d cs ih => rw [List.foldl_cons, ih, val_add, List.map_cons, List.sum_cons, add_assoc]
+  rw [← List.foldl_hom (val p fl) (g₂ := fun v d => v + val p fl d)
+    (fun c d => (val_add c d).symm), ← List.foldl_map,
+    List.foldl_eq_apply_foldr (init := 0), ← List.sum_eq_foldr]
 
 @[simp] theorem val_prodList (cs : List (List ℕ)) :
     val p fl (prodList p fl cs) = (cs.map (val p fl)).prod := by

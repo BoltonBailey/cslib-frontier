@@ -64,22 +64,19 @@ def transposeCSRCode : Code .standard 28 :=
 private theorem length_foldl_rev_le {N : ℕ} (u : Fin N) :
     ∀ (es : List (Fin N)) (rev : Fin N → List (Fin N)) (w : Fin N),
       (rev w).length ≤
-        (es.foldl (fun r v => Function.update r v (u :: r v)) rev w).length
-  | [], _, _ => le_rfl
-  | v :: es, rev, w => by
-    have h1 : (rev w).length ≤ (Function.update rev v (u :: rev v) w).length := by
-      by_cases hw : w = v <;> simp [hw]
-    exact h1.trans (length_foldl_rev_le u es (Function.update rev v (u :: rev v)) w)
+        (es.foldl (fun r v => Function.update r v (u :: r v)) rev w).length := by
+  intro es rev w
+  refine es.foldlRecOn (motive := fun r : Fin N → List (Fin N) => (rev w).length ≤ (r w).length)
+    _ le_rfl fun r hr v _ => hr.trans ?_
+  by_cases hw : w = v <;> simp [hw]
 
 private theorem length_foldl_vs_rev_le {N : ℕ} (adj : Fin N → List (Fin N)) :
     ∀ (us : List (Fin N)) (rev : Fin N → List (Fin N)) (w : Fin N),
       (rev w).length ≤
         (us.foldl (fun r u => (adj u).foldl (fun r v => Function.update r v (u :: r v)) r)
-          rev w).length
-  | [], _, _ => le_rfl
-  | u :: us, rev, w =>
-    (length_foldl_rev_le u (adj u) rev w).trans
-      (length_foldl_vs_rev_le adj us _ w)
+          rev w).length := fun us rev w =>
+  us.foldlRecOn (motive := fun r : Fin N → List (Fin N) => (rev w).length ≤ (r w).length)
+    _ le_rfl fun r hr u _ => hr.trans (length_foldl_rev_le u (adj u) r w)
 
 private abbrev revGraph {N : ℕ} (adj : Fin N → List (Fin N)) : Fin N → List (Fin N) :=
   transposeAdj adj (List.finRange N)

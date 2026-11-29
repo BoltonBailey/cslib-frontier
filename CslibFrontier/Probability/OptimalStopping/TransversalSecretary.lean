@@ -155,25 +155,22 @@ omit [Fintype L] in
 private theorem subset_foldl_priceSamplingStep (G : L × R → Bool) (w : L → ℝ) (p : R → ℝ)
     (xs : List L) (M0 : Finset (L × R)) :
     M0 ⊆ xs.foldl (priceSamplingStep G w p) M0 := by
-  induction xs generalizing M0 with
-  | nil => exact Finset.Subset.rfl
-  | cons a t ih =>
-    refine Finset.Subset.trans ?_ (ih _)
-    unfold priceSamplingStep
-    split_ifs <;> simp [Finset.subset_insert]
+  refine xs.foldlRecOn (motive := (M0 ⊆ ·)) _ Finset.Subset.rfl fun _ ht _ _ => ?_
+  unfold priceSamplingStep
+  split_ifs
+  · exact ht.trans (Finset.subset_insert _ _)
+  · exact ht
 
 omit [Fintype L] in
 private theorem mem_foldl_priceSamplingStep_imp (G : L × R → Bool) (w : L → ℝ) (p : R → ℝ)
     (xs : List L) (M0 : Finset (L × R)) {e : L × R}
     (he : e ∈ xs.foldl (priceSamplingStep G w p) M0) :
     e ∈ M0 ∨ e.1 ∈ xs := by
-  induction xs generalizing M0 with
-  | nil => exact Or.inl he
-  | cons a t ih =>
-    rcases ih _ he with hstep | ht
-    · exact if hm0 : e ∈ M0 then Or.inl hm0
-      else Or.inr ((mem_priceSamplingStep_of_notMem hstep hm0).1 ▸ List.mem_cons_self ..)
-    · exact Or.inr (List.mem_cons_of_mem _ ht)
+  refine xs.foldlRecOn (motive := fun T => e ∈ T → e ∈ M0 ∨ e.1 ∈ xs) _ Or.inl ?_ he
+  intro T hT a ha he'
+  by_cases hm : e ∈ T
+  · exact hT hm
+  · exact .inr ((mem_priceSamplingStep_of_notMem he' hm).1 ▸ ha)
 
 omit [Fintype L] in
 private theorem notMem_fst_priceSamplingStep (G : L × R → Bool) (w : L → ℝ) (p : R → ℝ)

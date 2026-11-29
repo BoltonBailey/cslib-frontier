@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Residue
 public import CslibFrontier.Computability.TreeEval.Reader.Encode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ZipFold
+import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -237,15 +238,10 @@ theorem mapEqOne_inSpace :
       (g := fun q : List Bool × ℕ => q.1 ++ [q.2 == 1]) (encD := encBits) fun q => by
         cases hq : q.2 == 1 <;> simp_all [encBits_apply, encBool_apply]
     exact h.weaken (.of_le fun _ => by omega)
-  have hf (m : List ℕ) (acc : List Bool) :
-      (m.foldl (fun acc v => acc ++ [v == 1]) acc) = acc ++ m.map (· == 1) := by
-    induction m generalizing acc with
-    | nil => simp
-    | cons v m ih => simp [ih]
   have hlen (l : List ℕ) (i : ℕ) (_ : i ≤ l.length) :
       (encBits ((l.take i).foldl (fun acc v => acc ++ [v == 1]) [])).length ≤
         (encList encNat l).length := by
-    rw [hf, encBits_apply, List.nil_append, List.length_map]
+    rw [List.foldl_append_singleton_eq_append_map, encBits_apply, List.nil_append, List.length_map]
     have := List.length_take_le' i l
     have := length_le_length_encList encNat l
     omega
@@ -262,7 +258,7 @@ theorem mapEqOne_inSpace :
       dsimp only; omega)
     (fun l i hi => hlen l i hi)
   refine h.mono_le (fun _ => by omega) |>.of_enc_eq fun l => ?_
-  rw [hf, List.nil_append]
+  rw [List.foldl_append_singleton_eq_append_map, List.nil_append]
 
 end Reader
 

@@ -90,15 +90,14 @@ def freeVarStep (stack : List (List ℕ)) (t : Kind × ℕ) : List (List ℕ) :=
 /-- **The scan of the tokens** of a formula pushes the list of its free variables. -/
 theorem foldl_freeVarStep_tokens (φ : QBF ℕ) (stack : List (List ℕ)) :
     φ.tokens.reverse.foldl freeVarStep stack = φ.freeVarList :: stack := by
+  rw [List.foldl_reverse]
   induction φ generalizing stack with
   | var _ | top | bot => rfl
   | not _ ih | ex _ _ ih | all _ _ ih =>
-    simp only [tokens, List.reverse_cons, List.foldl_append, ih, List.foldl_cons,
-      List.foldl_nil]
+    simp only [tokens, List.foldr_cons, ih]
     rfl
   | and _ _ ihφ ihψ | or _ _ ihφ ihψ =>
-    simp only [tokens, List.reverse_cons, List.reverse_append, List.foldl_append, ihψ, ihφ,
-      List.foldl_cons, List.foldl_nil]
+    simp only [tokens, List.foldr_cons, List.foldr_append, ihψ, ihφ]
     rfl
 
 /-- Whether the scan of a list of tokens finds no free variable. -/

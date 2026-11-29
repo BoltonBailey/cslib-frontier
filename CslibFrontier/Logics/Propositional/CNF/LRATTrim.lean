@@ -127,15 +127,8 @@ private theorem propagateWith_mono {L L' : ℕ → Option (Clause ℕ)} {t : Lis
 
 private theorem contains_foldl_insert (l : List ℕ) (s : Std.HashSet ℕ) (h : ℕ) :
     (l.foldl (·.insert ·) s).contains h = (s.contains h || l.contains h) := by
-  induction l generalizing s with
-  | nil => simp
-  | cons x l ih =>
-    simp only [List.foldl_cons, ih, Std.HashSet.contains_insert, List.contains_cons]
-    by_cases hx : x = h
-    · subst hx
-      simp
-    · rw [beq_false_of_ne hx, beq_false_of_ne (Ne.symm hx)]
-      simp
+  rw [← (Std.HashSet.insertMany_list_equiv_foldl (m := s) (l := l)).contains_eq,
+    Std.HashSet.contains_insertMany_list]
 
 /-- A number among the hints, read into a set of numbers, is in it. -/
 private theorem contains_foldl_insert_of_mem {hints : Array ℕ} {s : Std.HashSet ℕ} {h : ℕ}

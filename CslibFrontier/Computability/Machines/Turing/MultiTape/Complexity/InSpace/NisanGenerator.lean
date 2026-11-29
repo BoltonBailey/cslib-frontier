@@ -191,14 +191,10 @@ private theorem iterate_blockStep (n k z b t : ℕ) :
 private theorem size_foldl_le (n k z b : ℕ) (l : List ℕ) (x : ℕ) (hx : x.size ≤ z.size) :
     (l.foldl (fun x ℓ => if b.testBit (k - 1 - ℓ) then
       toeplitzHashNat n z (n + ℓ * (3 * n - 1)) x else x) x).size ≤ z.size := by
-  induction l generalizing x with
-  | nil => exact hx
-  | cons ℓ l ih =>
-    refine ih _ ?_
-    dsimp only
-    split
-    · exact Nat.size_le.mpr (toeplitzHashNat_lt_two_pow_size _ _ _ _)
-    · exact hx
+  refine l.foldlRecOn (motive := fun y : ℕ => y.size ≤ z.size) _ hx fun y hy ℓ _ => ?_
+  split
+  · exact Nat.size_le.mpr (toeplitzHashNat_lt_two_pow_size _ _ _ _)
+  · exact hy
 
 private theorem blockStep_inSpace :
     ComputableInSpace blockStep encBlockState encBlockState

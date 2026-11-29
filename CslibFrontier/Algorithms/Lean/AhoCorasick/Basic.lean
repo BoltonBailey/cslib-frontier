@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.List.Fold
 import Mathlib.Data.List.Nodup
 
 /-!
@@ -348,11 +349,9 @@ theorem occurrences_append_singleton (P : List (List α)) (w : List α) (a : α)
 `w` from the state of `u` reaches the state of `u ++ w`. -/
 theorem foldl_nextMove_longestNodeSuffix (P : List (List α)) (u w : List α) :
     w.foldl (nextMove P) (longestNodeSuffix P u) = longestNodeSuffix P (u ++ w) := by
-  induction w generalizing u with
-  | nil => rw [List.foldl_nil, List.append_nil]
-  | cons a w ih =>
-    rw [List.foldl_cons, ← longestNodeSuffix_append_singleton_eq_nextMove, ih, List.append_assoc,
-      List.singleton_append]
+  simpa only [List.foldl_append_singleton_eq_append_map, List.map_id'] using
+    List.foldl_hom (longestNodeSuffix P) (g₁ := fun t a => t ++ [a]) (g₂ := nextMove P)
+      (l := w) (init := u) (fun t a => (longestNodeSuffix_append_singleton_eq_nextMove P t a).symm)
 
 /-- `[AhoCorasick1975]`, Lemma 3: after the operating cycles on `w` from the start state, the
 state is the longest suffix of `w` that is a goto-graph state. -/

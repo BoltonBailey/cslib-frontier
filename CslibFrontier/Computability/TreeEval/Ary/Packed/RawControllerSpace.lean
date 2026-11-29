@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawController
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Residue
+import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -188,12 +189,6 @@ theorem padded_width_le_encoding (p : ℕ) (bank : List ℕ)
 private def paddingStep (p : ℕ) (good : Bool) (v : ℕ) : Bool :=
   good && decide (p ≤ v)
 
-private theorem foldl_paddingStep (p : ℕ) (l : List ℕ) (good : Bool) :
-    l.foldl (paddingStep p) good = (good && l.all (fun v => decide (p ≤ v))) := by
-  induction l generalizing good with
-  | nil => simp
-  | cons v l ih => simp [List.foldl_cons, paddingStep, ih, Bool.and_assoc]
-
 private theorem padding_inSpace :
     ComputableInSpace (fun q : BankPar × List ℕ =>
       q.2.all (fun v => decide (q.1.1.1 ≤ v)))
@@ -240,8 +235,9 @@ private theorem padding_inSpace :
     dsimp only [encIn] at hb hc ⊢
     omega
   · intro q
-    rw [foldl_paddingStep]
-    simp
+    unfold paddingStep
+    simpa only [Bool.true_and] using congrArg encBool
+      (foldl_and_eq_and_all (fun v => decide (q.1.1.1 ≤ v)) q.2 true).symm
 
 private def checkedBankMap (q : BankPar × List ℕ) : List ℕ :=
   if q.2.all (fun v => decide (q.1.1.1 ≤ v)) then q.2.mapIdx (bankCell q.1) else q.2

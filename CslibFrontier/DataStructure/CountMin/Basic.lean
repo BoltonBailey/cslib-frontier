@@ -192,10 +192,10 @@ theorem get_update (h : Fin d → X → Fin w) (t : Table d w) (u : X × ℕ)
 theorem foldl_update_get (h : Fin d → X → Fin w) (s : List (X × ℕ))
     (t : Table d w) (r : Fin d) (b : Fin w) :
     get (s.foldl (update h) t) r b = get t r b + bucket (h r) s b := by
-  induction s generalizing t with
-  | nil => simp
-  | cons u s ih =>
-    rw [List.foldl_cons, ih, get_update, bucket_cons, Nat.add_assoc]
+  rw [← List.foldl_hom (fun a => get a r b)
+    (g₂ := fun c u => c + if h r u.1 = b then u.2 else 0)
+    (fun a u => (get_update h a u r b).symm)]
+  rw [← List.foldl_map, List.foldl_eq_apply_foldr (init := 0), ← List.sum_eq_foldr, bucket]
 
 /-- Every stored counter equals its exact weighted bucket sum. -/
 theorem run_get (h : Fin d → X → Fin w) (s : List (X × ℕ)) (r : Fin d) (b : Fin w) :

@@ -29,6 +29,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinato
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -396,12 +397,9 @@ theorem foldl_add_eq {β : Type} (g : β → ℕ) (xs : List β) (acc : CappedNa
     (hacc : acc.total ≤ acc.cap) :
     xs.foldl (fun s b => s.add (g b)) acc =
       ⟨acc.cap, min acc.cap (acc.total + (xs.map g).sum)⟩ := by
-  induction xs generalizing acc with
-  | nil => exact CappedNatAcc.ext rfl (Nat.min_eq_right hacc).symm
-  | cons b xs ih =>
-    simp only [List.foldl_cons, List.map_cons, List.sum_cons]
-    rw [ih (acc.add (g b)) (acc.add_total_le_cap (g b))]
-    exact CappedNatAcc.ext rfl (by simp only [add_cap, add_total]; omega)
+  simpa only [List.foldl_min_add_eq acc.cap g hacc] using
+    List.foldl_hom (CappedNatAcc.mk acc.cap) (g₁ := fun n b => min acc.cap (n + g b))
+      (g₂ := fun s b => s.add (g b)) (l := xs) (init := acc.total) (fun _ _ => rfl)
 
 /-- Folding `CappedNatAcc.add` from `init c` yields `min c ((xs.map g).sum)`. -/
 theorem foldl_add_init_total {β : Type} (g : β → ℕ) (xs : List β) (c : ℕ) :

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.Polygonal.Join
 public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
+import Mathlib.Order.SuccPred.Nat
 import Mathlib.Tactic.Ring
 
 /-!
@@ -93,11 +94,8 @@ theorem attach_eval_cases (a : ℂ) (p : Route) (b : ℂ)
 /-- Each appended node contributes exactly one actual segment. -/
 theorem segments_foldl_append (p : Route) (nodes : List ℂ) :
     (nodes.foldl Route.append p).segments = p.segments + nodes.length := by
-  induction nodes generalizing p with
-  | nil => simp
-  | cons a nodes ih =>
-    simp only [List.foldl_cons, ih, segments_append, List.length_cons]
-    omega
+  rw [← List.foldl_hom Route.segments (g₂ := fun n _ => Nat.succ n) (fun p a => rfl),
+    List.foldl_const, Nat.succ_iterate]
 
 private theorem index_of_position (p : Route) (i : Fin p.segments) (t : ℝ) (n : ℕ)
     (h : p.position i t = (n : ℝ) + t) : i.val = n := by

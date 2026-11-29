@@ -148,53 +148,38 @@ private theorem notMem_foldl_applyGossipPacket {P : Type*} [DecidableEq P]
     (H : DetectorHistory P) {p : P} {l : List (GossipPacket P)} {out : Finset P}
     (hout : p ∉ out) (hl : ∀ pkt ∈ l, p ∉ H pkt.sender pkt.sendTick) :
     p ∉ l.foldl (applyGossipPacket H) out := by
-  induction l generalizing out with
-  | nil => exact hout
-  | cons pkt rest ih =>
-    refine ih ?_ fun pkt' hpkt' => hl pkt' (List.mem_cons_of_mem pkt hpkt')
-    simp only [applyGossipPacket, mem_sdiff, mem_union, hout, hl pkt List.mem_cons_self,
-      or_self, false_and, not_false_eq_true]
+  refine l.foldlRecOn (motive := (p ∉ ·)) _ hout fun _ hacc pkt hpkt => ?_
+  simp [applyGossipPacket, hacc, hl pkt hpkt]
 
 private theorem mem_foldl_applyGossipPacket_of_mem {P : Type*} [DecidableEq P]
     (H : DetectorHistory P) {p : P} {l : List (GossipPacket P)} {out : Finset P}
     (hout : p ∈ out) (hnsend : ∀ pkt ∈ l, pkt.sender ≠ p) :
     p ∈ l.foldl (applyGossipPacket H) out := by
-  induction l generalizing out with
-  | nil => exact hout
-  | cons pkt rest ih =>
-    refine ih ?_ fun pkt' hpkt' => hnsend pkt' (List.mem_cons_of_mem pkt hpkt')
-    simp only [applyGossipPacket, mem_sdiff, mem_union, hout, true_or, mem_singleton,
-      (hnsend pkt List.mem_cons_self).symm, not_false_eq_true, and_self]
+  refine l.foldlRecOn (motive := (p ∈ ·)) _ hout fun _ hacc pkt hpkt => ?_
+  simp [applyGossipPacket, hacc, (hnsend pkt hpkt).symm]
 
 private theorem mem_foldl_applyGossipPacket_of_pkt {P : Type*} [DecidableEq P]
     (H : DetectorHistory P) {p : P} {l : List (GossipPacket P)} {out : Finset P}
     {pkt₀ : GossipPacket P} (hpkt₀ : pkt₀ ∈ l) (hsusp : p ∈ H pkt₀.sender pkt₀.sendTick)
     (hnsend : ∀ pkt ∈ l, pkt.sender ≠ p) :
     p ∈ l.foldl (applyGossipPacket H) out := by
-  induction l generalizing out with
-  | nil => nomatch hpkt₀
-  | cons pkt rest ih =>
-    rcases List.mem_cons.mp hpkt₀ with rfl | hrest
-    · apply mem_foldl_applyGossipPacket_of_mem H _
-        (fun pkt' hpkt' => hnsend pkt' (List.mem_cons_of_mem pkt₀ hpkt'))
-      simp only [applyGossipPacket, mem_sdiff, mem_union, hsusp, or_true, mem_singleton,
-        (hnsend pkt₀ List.mem_cons_self).symm, not_false_eq_true, and_self]
-    · exact ih hrest (fun pkt' hpkt' => hnsend pkt' (List.mem_cons_of_mem pkt hpkt'))
+  obtain ⟨pre, post, rfl⟩ := List.mem_iff_append.mp hpkt₀
+  rw [List.foldl_append, List.foldl_cons]
+  refine mem_foldl_applyGossipPacket_of_mem H ?_ fun pkt hpkt =>
+    hnsend pkt (List.mem_append.mpr (.inr (List.mem_cons_of_mem _ hpkt)))
+  have hne := hnsend pkt₀ (List.mem_append.mpr (.inr List.mem_cons_self))
+  simp [applyGossipPacket, hsusp, hne.symm]
 
 private theorem notMem_foldl_applyGossipPacket_of_sender {P : Type*} [DecidableEq P]
     (H : DetectorHistory P) {p : P} {l : List (GossipPacket P)} {out : Finset P}
     {pkt₀ : GossipPacket P} (hpkt₀ : pkt₀ ∈ l) (hsend : pkt₀.sender = p)
     (hl : ∀ pkt ∈ l, p ∉ H pkt.sender pkt.sendTick) :
     p ∉ l.foldl (applyGossipPacket H) out := by
-  induction l generalizing out with
-  | nil => nomatch hpkt₀
-  | cons pkt rest ih =>
-    rcases List.mem_cons.mp hpkt₀ with rfl | hrest
-    · apply notMem_foldl_applyGossipPacket H _
-        (fun pkt' hpkt' => hl pkt' (List.mem_cons_of_mem pkt₀ hpkt'))
-      simp only [applyGossipPacket, hsend, mem_sdiff, mem_singleton, not_true, and_false,
-        not_false_eq_true]
-    · exact ih hrest (fun pkt' hpkt' => hl pkt' (List.mem_cons_of_mem pkt hpkt'))
+  obtain ⟨pre, post, rfl⟩ := List.mem_iff_append.mp hpkt₀
+  rw [List.foldl_append, List.foldl_cons]
+  refine notMem_foldl_applyGossipPacket H ?_ fun pkt hpkt =>
+    hl pkt (List.mem_append.mpr (.inr (List.mem_cons_of_mem _ hpkt)))
+  simp [applyGossipPacket, hsend]
 
 /-! ### Asynchronous gossip schedule admissibility -/
 

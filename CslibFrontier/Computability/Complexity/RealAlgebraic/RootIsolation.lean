@@ -159,17 +159,14 @@ attribute [local irreducible] encRat encIntBin encNat
 private def trimStep (acc : List ℚ) (a : ℚ) : List ℚ :=
   if decide (a = 0) && acc.isEmpty then [] else a :: acc
 
-private theorem trimStep_eq_trim_cons (a : ℚ) (p : List ℚ) :
-    trimStep (CoeffList.trim p) a = CoeffList.trim (a :: p) := by
-  simp only [trimStep, CoeffList.trim_cons, Bool.and_eq_true, decide_eq_true_eq]
-
 private theorem foldl_trimStep_reverse (p : List ℚ) :
     p.reverse.foldl trimStep [] = CoeffList.trim p := by
+  rw [List.foldl_reverse]
   induction p with
   | nil => rfl
   | cons a p ih =>
-    rw [List.reverse_cons, List.foldl_append, List.foldl_cons, List.foldl_nil, ih,
-      trimStep_eq_trim_cons]
+    rw [List.foldr_cons, ih]
+    simp only [trimStep, CoeffList.trim_cons, Bool.and_eq_true, decide_eq_true_eq]
 
 private theorem foldl_trimStep_sublist (l acc : List ℚ) :
     (l.foldl trimStep acc).Sublist (l.reverse ++ acc) := by

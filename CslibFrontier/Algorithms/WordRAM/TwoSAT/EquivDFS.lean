@@ -142,22 +142,15 @@ private theorem transposeAdj_mapAdj {α β : Type*} [DecidableEq α] [DecidableE
     (g : α → List α) (vs : List α) :
     transposeAdj (mapAdj e g) (vs.map e) = mapAdj e (transposeAdj g vs) := by
   unfold transposeAdj
-  have hinner (u : α) (l : List α) : ∀ rev : α → List α,
+  have hinner (u : α) (l : List α) (rev : α → List α) :
       (l.map e).foldl (fun r w => Function.update r w (e u :: r w)) (mapAdj e rev) =
         mapAdj e (l.foldl (fun r v => Function.update r v (u :: r v)) rev) := by
-    induction l with
-    | nil => exact fun _ => rfl
-    | cons v l ih => exact fun rev => by simp [mapAdj_update_cons, ih]
-  have houter (l : List α) : ∀ rev : α → List α,
-      (l.map e).foldl
-          (fun r u => (mapAdj e g u).foldl (fun r w => Function.update r w (u :: r w)) r)
-          (mapAdj e rev) =
-        mapAdj e (l.foldl
-          (fun r u => (g u).foldl (fun r v => Function.update r v (u :: r v)) r) rev) := by
-    induction l with
-    | nil => exact fun _ => rfl
-    | cons u l ih => exact fun rev => by simp [mapAdj_apply, hinner, ih]
-  exact houter vs (fun _ => [])
+    rw [List.foldl_map]
+    exact List.foldl_hom (mapAdj e) fun r v => mapAdj_update_cons e r v u
+  rw [List.foldl_map]
+  refine List.foldl_hom (mapAdj e) (init := fun _ => []) ?_
+  intro r u
+  simpa only [mapAdj_apply] using hinner u (g u) r
 
 private theorem peelSCCs_mapAdj {α β : Type*} [DecidableEq α] [DecidableEq β] (e : α ≃ β)
     (rev : α → List α) (k : ℕ) :

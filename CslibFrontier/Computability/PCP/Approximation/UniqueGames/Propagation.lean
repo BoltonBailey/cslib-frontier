@@ -573,26 +573,21 @@ private theorem foldl_visit_settled (labels : List α) {u : ℕ} (l : List (Edge
 private theorem foldl_visit_sem {labels : List α} (hlabels : ∀ a, a ∈ labels) {τ : ℕ → α}
     {s : ℕ} (l : List (Edge (α → α))) {S : State α}
     (hl : ∀ e ∈ l, Function.Injective e.constraint ∧ e.constraint (τ e.src) = τ e.dst)
-    (h : SemInv τ s S) : SemInv τ s (l.foldl (visit labels) S) := by
-  induction l generalizing S with
-  | nil => exact h
-  | cons e l ih =>
-    exact ih (fun d hd => hl d (List.mem_cons_of_mem _ hd))
-      (sem_visit hlabels (hl e (by simp)).1 (hl e (by simp)).2 h)
+    (h : SemInv τ s S) : SemInv τ s (l.foldl (visit labels) S) :=
+  l.foldlRecOn (motive := SemInv τ s) _ h fun _ hT e he =>
+    sem_visit hlabels (hl e he).1 (hl e he).2 hT
 
 /-- Visiting a list of edges keeps the number of slots. -/
 private theorem foldl_visit_length (labels : List α) (l : List (Edge (α → α))) (S : State α) :
-    (l.foldl (visit labels) S).table.length = S.table.length := by
-  induction l generalizing S with
-  | nil => rfl
-  | cons e l ih => rw [List.foldl_cons, ih, length_visit]
+    (l.foldl (visit labels) S).table.length = S.table.length :=
+  l.foldlRecOn (motive := fun T : State α => T.table.length = S.table.length) _ rfl fun _ hT _ _ =>
+    (length_visit _ _ _).trans hT
 
 /-- Visiting a list of edges keeps the stored tables. -/
 private theorem foldl_visit_get (labels : List α) (l : List (Edge (α → α))) {S : State α} {v : ℕ}
-    {f : α → α} (hv : S.get v = some f) : (l.foldl (visit labels) S).get v = some f := by
-  induction l generalizing S with
-  | nil => exact hv
-  | cons e l ih => exact ih (get_visit labels e hv)
+    {f : α → α} (hv : S.get v = some f) : (l.foldl (visit labels) S).get v = some f :=
+  l.foldlRecOn (motive := fun T : State α => T.get v = some f) _ hv fun _ hT e _ =>
+    get_visit labels e hT
 
 end Visit
 
@@ -841,10 +836,9 @@ private theorem foldl_freeze_get (c : α) (l : List ℕ) (t : List (Option (α �
 
 omit [DecidableEq α] in
 private theorem foldl_freeze_length (c : α) (l : List ℕ) (t : List (Option (α → α))) :
-    (l.foldl (fun t w => t.set w (freeze c (t.getD w none))) t).length = t.length := by
-  induction l generalizing t with
-  | nil => rfl
-  | cons w l ih => rw [List.foldl_cons, ih, List.length_set]
+    (l.foldl (fun t w => t.set w (freeze c (t.getD w none))) t).length = t.length :=
+  l.foldlRecOn (motive := fun t' : List (Option (α → α)) => t'.length = t.length) _ rfl
+    fun _ ht _ _ => List.length_set.trans ht
 
 omit [DecidableEq α] in
 /-- Settling freezes exactly the tables of the component. -/

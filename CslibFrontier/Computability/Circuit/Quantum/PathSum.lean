@@ -263,10 +263,9 @@ theorem run_ofCodes_apply (gs : List GateCode) (hgs : ∀ g ∈ gs, g.WellFormed
 /-- The simulation keeps the register length. -/
 theorem length_foldl_pathStep (gs : List GateCode) (s π : List Bool) (σ : Bool) :
     (gs.foldl pathStep (s, π, σ)).1.length = s.length := by
-  induction gs generalizing s π σ with
-  | nil => rfl
-  | cons g gs ih =>
-    obtain ⟨_ | _, t, cs⟩ := g <;> simp only [List.foldl_cons, pathStep, ih, List.length_set]
+  refine gs.foldlRecOn (motive := fun (st : List Bool × List Bool × Bool) =>
+    st.1.length = s.length) pathStep rfl ?_
+  rintro ⟨r, bits, sign⟩ hr ⟨_ | _, t, cs⟩ _ <;> simpa only [pathStep, List.length_set] using hr
 
 /-- Summing the products of two path contributions over the outcomes in which every qubit of `S`
 reads `1` gives the contribution of the pair. -/

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Arborescence.Table
+import CslibFrontier.Foundations.Data.List.Fold
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -111,18 +112,6 @@ private theorem argMinFin_spec {β : Type*} [LinearOrder β] {n : ℕ} (pred : F
   obtain ⟨hpx, _, hall⟩ := hgen (List.finRange n) none (fun _ h => by cases h) x hx
   exact ⟨hpx, fun y hpy => hall y (List.mem_finRange y) hpy⟩
 
-private theorem foldl_and_eq_true {α : Type*} (p : α → Bool) (l : List α) (b : Bool) :
-    l.foldl (fun acc x => acc && p x) b = true ↔ b = true ∧ ∀ x ∈ l, p x = true := by
-  induction l generalizing b with
-  | nil => simp
-  | cons x ls ih =>
-    simp only [List.foldl_cons, ih, Bool.and_eq_true, List.mem_cons]
-    constructor
-    · rintro ⟨⟨hb, hpx⟩, hls⟩
-      exact ⟨hb, fun y hy => by rcases hy with rfl | hmem; exacts [hpx, hls y hmem]⟩
-    · rintro ⟨hb, hall⟩
-      exact ⟨⟨hb, hall x (Or.inl rfl)⟩, fun y hy => hall y (Or.inr hy)⟩
-
 public theorem selectParents_feasible_spec {n : ℕ} (a : AdjTable n) (c : CostTable ℤ n)
     (r : Fin n) (hfeas : (selectParents a c r).feasible = true) :
     let f := (selectParents a c r).parents
@@ -133,7 +122,7 @@ public theorem selectParents_feasible_spec {n : ℕ} (a : AdjTable n) (c : CostT
             c[v.val][(f[v.val]).val] ≤ c[v.val][w.val] := by
   unfold selectParents at hfeas ⊢
   dsimp only at hfeas ⊢
-  rw [foldl_and_eq_true] at hfeas
+  rw [foldl_and_eq_and_all, Bool.and_eq_true, List.all_eq_true] at hfeas
   refine ⟨by simp, fun v hvr => ?_⟩
   have hsome := hfeas.2 v (List.mem_finRange v)
   simp only [Vector.getElem_ofFn, Fin.eta, hvr, ↓reduceIte] at hsome ⊢

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.Isolation
 public import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.List.FoldMax
+import Mathlib.Algebra.Order.BigOperators.Group.List
 
 /-!
 # Coefficient Bit-Size and Dyadic Endpoint Bounds for Real-Root Isolation
@@ -176,21 +177,6 @@ theorem lcmDens_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound 
             (ih fun r hr => hB r (List.mem_cons_of_mem q hr))
       _ = 2 ^ ((qs.length + 1) * B) := by rw [Nat.add_one_mul, add_comm, pow_add]
 
-private theorem foldl_sqNorm_le_of_bound (ns : List ℤ) (M acc : ℕ)
-    (hM : ∀ z ∈ ns, Int.natAbs z ≤ M) :
-    ns.foldl (fun s a => s + Int.natAbs a ^ 2) acc ≤ acc + ns.length * M ^ 2 := by
-  induction ns generalizing acc with
-  | nil => simp
-  | cons a ns ih =>
-    simp only [List.foldl_cons, List.length_cons]
-    have ha : Int.natAbs a ^ 2 ≤ M ^ 2 :=
-      Nat.pow_le_pow_left (hM a List.mem_cons_self) 2
-    calc ns.foldl (fun s b => s + Int.natAbs b ^ 2) (acc + Int.natAbs a ^ 2)
-        ≤ (acc + Int.natAbs a ^ 2) + ns.length * M ^ 2 :=
-          ih (acc + Int.natAbs a ^ 2) fun z hz => hM z (List.mem_cons_of_mem a hz)
-      _ ≤ acc + M ^ 2 + ns.length * M ^ 2 := by omega
-      _ = acc + (ns.length + 1) * M ^ 2 := by ring
-
 /-- Upper bound on cleared-denominator `sqNormList` under `HasCoeffBitBound B cs`. -/
 theorem sqNormList_clearDenoms_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
     sqNormList (Prod.snd (clearDenomsList (CoeffList.trim cs))) ≤
@@ -212,8 +198,10 @@ theorem sqNormList_clearDenoms_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : Ha
       _ = 2 ^ ((cs.length + 1) * B) := by rw [Nat.add_one_mul, add_comm, pow_add]
   have h4 : (2 ^ ((cs.length + 1) * B)) ^ 2 = 4 ^ ((cs.length + 1) * B) := pow_right_comm 2 _ 2
   have hsq : sqNormList ns ≤ t.length * 4 ^ ((cs.length + 1) * B) := by
-    simpa only [sqNormList, zero_add, h4, ns, clearDenomsList, List.length_map]
-      using foldl_sqNorm_le_of_bound ns (2 ^ ((cs.length + 1) * B)) 0 hns_bound
+    rw [sqNormList, ← List.foldl_map, ← List.sum_eq_foldl]
+    simpa only [h4, ns, clearDenomsList, List.length_map, Nat.nsmul_eq_mul] using
+      List.sum_le_length_nsmul (ns.map fun a => a.natAbs ^ 2) ((2 ^ ((cs.length + 1) * B)) ^ 2)
+        (List.forall_mem_map.2 fun a ha => Nat.pow_le_pow_left (hns_bound a ha) 2)
   exact hsq.trans (Nat.mul_le_mul_right _ ht_len)
 
 /-- Logarithmic bound on `sqNormList (clearDenomsList (CoeffList.trim cs)).2`

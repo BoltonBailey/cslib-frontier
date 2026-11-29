@@ -125,14 +125,14 @@ def evalStep (σ : ℕ → Bool) (stack : List Bool) (t : Kind × ℕ) : List Bo
 /-- **The scan of the tokens** of a quantifier-free formula pushes its value. -/
 theorem foldl_evalStep {φ : QBF ℕ} (hφ : φ.QuantifierFree) (σ : ℕ → Bool) (stack : List Bool) :
     φ.tokens.reverse.foldl (evalStep σ) stack = φ.eval σ :: stack := by
+  rw [List.foldl_reverse]
   induction φ generalizing stack with
   | var | top | bot => rfl
   | not _ ih =>
-    simp only [tokens, List.reverse_cons, List.foldl_append, ih hφ, List.foldl_cons, List.foldl_nil]
+    simp only [tokens, List.foldr_cons, ih hφ]
     rfl
   | and _ _ ihφ ihψ | or _ _ ihφ ihψ =>
-    simp only [tokens, List.reverse_cons, List.reverse_append, List.foldl_append, ihψ hφ.2,
-      ihφ hφ.1, List.foldl_cons, List.foldl_nil]
+    simp only [tokens, List.foldr_cons, List.foldr_append, ihψ hφ.2, ihφ hφ.1]
     rfl
   | ex | all => exact hφ.elim
 

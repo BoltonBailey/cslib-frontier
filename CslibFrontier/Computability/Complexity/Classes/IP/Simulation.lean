@@ -133,10 +133,8 @@ theorem aliveStep_of_false (t : ℕ)
 
 theorem foldl_aliveStep_false (t : ℕ) (l : List Bool)
     (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation) (h : List Entry) :
-    l.foldl (aliveStep matchOp entryPair M t) (cfg, h, false) = (cfg, h, false) := by
-  induction l with
-  | nil => rfl
-  | cons _ _ ih => exact ih
+    l.foldl (aliveStep matchOp entryPair M t) (cfg, h, false) = (cfg, h, false) :=
+  List.foldl_fixed' (aliveStep_of_false matchOp entryPair M t cfg h) l
 
 section SingleProver
 
@@ -168,10 +166,8 @@ private theorem aliveStep_eq_replayStep (t : ℕ)
           split_ifs with hm <;> simp
 
 private theorem foldl_bind_error {α β γ : Type*} (f : β → γ → Except α β) (l : List γ) (e : α) :
-    l.foldl (fun (acc : Except α β) x => acc.bind fun b => f b x) (.error e) = .error e := by
-  induction l with
-  | nil => rfl
-  | cons _ _ ih => exact ih
+    l.foldl (fun (acc : Except α β) x => acc.bind fun b => f b x) (.error e) = .error e :=
+  List.foldl_fixed' (fun _ => rfl) l
 
 /-- The live replay follows the replay while it succeeds, and freezes at the failing configuration
 on the first error (recording the channel message when pausing on an empty history). -/
