@@ -212,14 +212,11 @@ private theorem iterate_step_map (g : CNF ℕ → ℕ) (r n : ℕ)
       (n, Prod.map (List.map Subtype.val) id
         (((rule hM hK).tree.searchStep
           (fun acc t => min (2 ^ n) (acc + leafWeight n t.val (g t.val))))^[r] (stk, acc))) := by
-  induction r generalizing stk acc with
-  | zero => rfl
-  | succ r ih =>
-    rw [Function.iterate_succ_apply, Function.iterate_succ_apply, step_map hM hK]
-    obtain ⟨stk', acc'⟩ :=
-      (rule hM hK).tree.searchStep (fun acc t => min (2 ^ n) (acc + leafWeight n t.val (g t.val)))
-        (stk, acc)
-    exact ih stk' acc'
+  have h : Function.Semiconj (fun p => (n, Prod.map (List.map Subtype.val) id p))
+      ((rule hM hK).tree.searchStep
+        (fun acc t => min (2 ^ n) (acc + leafWeight n t.val (g t.val)))) (step M K g) :=
+    fun (stk, acc) => (step_map hM hK g n stk acc).symm
+  exact (h.iterate_right r (stk, acc)).symm
 
 private theorem iterate_step_nil (g : CNF ℕ → ℕ) (r n acc : ℕ) :
     (step M K g)^[r] (n, ([], acc)) = (n, ([], acc)) :=
@@ -1153,10 +1150,8 @@ theorem stepWith_fst (θ : P → ℕ → ℕ) (K : ℕ) (g : P × CNF ℕ → �
 
 @[simp]
 theorem iterate_stepWith_fst (θ : P → ℕ → ℕ) (K : ℕ) (g : P × CNF ℕ → ℕ) (r : ℕ)
-    (ps : P × State) : ((stepWith θ K g)^[r] ps).1 = ps.1 := by
-  induction r generalizing ps with
-  | zero => rfl
-  | succ r ih => rw [Function.iterate_succ_apply, ih, stepWith_fst]
+    (ps : P × State) : ((stepWith θ K g)^[r] ps).1 = ps.1 :=
+  congrFun (Function.iterate_invariant (funext (stepWith_fst θ K g)) r) ps
 
 @[simp]
 theorem stepWith_countingThreshold (MOf : P → ℕ) (K : ℕ) (g : P × CNF ℕ → ℕ)
@@ -1169,10 +1164,10 @@ theorem iterate_stepWith_countingThreshold (MOf : P → ℕ) (K : ℕ) (g : P ×
     (r : ℕ) (p : P) (s : State) :
     (stepWith (fun q => countingThreshold (MOf q)) K g)^[r] (p, s) =
       (p, (step (MOf p) K (fun ψ => g (p, ψ)))^[r] s) := by
-  induction r generalizing s with
-  | zero => rfl
-  | succ r ih => rw [Function.iterate_succ_apply, stepWith_countingThreshold, ih,
-      Function.iterate_succ_apply]
+  have h : Function.Semiconj (Prod.mk p) (step (MOf p) K (fun ψ => g (p, ψ)))
+      (stepWith (fun q => countingThreshold (MOf q)) K g) :=
+    fun state => (stepWith_countingThreshold MOf K g p state).symm
+  exact (h.iterate_right r s).symm
 
 /-- **Runtime-context counting-sparsification search** (occurring-variable count): run
 `stepWith (fun q => countingThreshold (MOf q)) K g` for `rounds (BOf p) φ` steps from

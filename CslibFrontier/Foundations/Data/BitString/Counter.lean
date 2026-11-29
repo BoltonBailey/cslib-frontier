@@ -63,10 +63,8 @@ def lsbValue : List Bool → ℕ
 
 /-- Iterated increment keeps the length. -/
 @[simp] theorem length_iterate_increment (j : ℕ) (w : List Bool) :
-    (increment^[j] w).length = w.length := by
-  induction j generalizing w with
-  | zero => rfl
-  | succ j ih => rw [Function.iterate_succ_apply, ih, length_increment]
+    (increment^[j] w).length = w.length :=
+  congrFun (Function.iterate_invariant (f := increment) (funext length_increment) j) w
 
 /-- A word of length `m` has value below `2 ^ m`. -/
 theorem lsbValue_lt : ∀ w, lsbValue w < 2 ^ w.length

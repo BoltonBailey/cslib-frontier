@@ -283,15 +283,18 @@ theorem walk_pow_componentMove_eq_iterate [∀ j, Fact (P j).Prime] {L : Fin J �
         (fun B ↦ f (componentSliceVal B)) A) =
       (componentValidatedStep L y)^[t] f (componentSliceVal A) := by
   set G := (ofPerms (componentMove H M P L)).lazy.reindex (componentEquiv M hL y).symm
-  induction t generalizing A with
-  | zero => rfl
-  | succ t ih =>
-    have hfun : (G.walk ^ t) (fun B ↦ f (componentSliceVal B)) =
-        fun B ↦ (componentValidatedStep L y)^[t] f (componentSliceVal B) := funext ih
-    rw [pow_succ', mul_apply_eq_comp, hfun, Function.iterate_succ_apply',
-      RotationMap.walk_apply, componentValidatedStep]
-    exact expect_congr rfl fun e _ ↦
-      (sum_ite_isValidComponentStep hL e ((componentValidatedStep L y)^[t] f) A).symm
+  have h : Function.Semiconj
+      (fun g : ComponentSpace H M P → ℝ => fun B : ComponentSlice H M P L y =>
+        g (componentSliceVal B)) (componentValidatedStep L y) G.walk := by
+    intro g
+    funext B
+    change componentValidatedStep L y g (componentSliceVal B) =
+      G.walk (fun A => g (componentSliceVal A)) B
+    rw [RotationMap.walk_apply, componentValidatedStep]
+    exact expect_congr rfl fun e _ => sum_ite_isValidComponentStep hL e g B
+  change (G.walk ^ t) (fun B => f (componentSliceVal B)) A = _
+  rw [pow_apply_eq_iterate]
+  exact congrFun (h.iterate_right t f).symm A
 
 end OneStep
 

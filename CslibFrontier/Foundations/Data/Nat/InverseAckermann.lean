@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Logic.Function.Iterate
+import Mathlib.Algebra.Group.Basic
+import Mathlib.Algebra.Group.Nat.Defs
 import Mathlib.Order.Iterate
 
 /-!
@@ -99,9 +101,8 @@ namespace Nat
 theorem ackermann_succ (k j : ℕ) : ackermann (k + 1) j = (ackermann k)^[j + 1] j := rfl
 
 private theorem ackermann_zero_iterate (t j : ℕ) : (ackermann 0)^[t] j = j + t := by
-  induction t with
-  | zero => rfl
-  | succ t ih => rw [Function.iterate_succ_apply', ih, ackermann_zero]; omega
+  change (· + 1)^[t] j = j + t
+  simp [add_right_iterate_apply, Nat.nsmul_eq_mul]
 
 /-- Closed form at level `1`: `ackermann 1 j = 2 * j + 1`. -/
 theorem ackermann_one (j : ℕ) : ackermann 1 j = 2 * j + 1 := by
@@ -110,11 +111,11 @@ theorem ackermann_one (j : ℕ) : ackermann 1 j = 2 * j + 1 := by
 
 private theorem ackermann_one_iterate (t j : ℕ) :
     (ackermann 1)^[t] j + 1 = 2 ^ t * (j + 1) := by
-  induction t with
-  | zero => simp
-  | succ t ih =>
-    rw [Function.iterate_succ_apply', ackermann_one, Nat.pow_succ', Nat.mul_assoc]
+  have h : Function.Semiconj (· + 1) (ackermann 1) (2 * ·) := fun x => by
+    change ackermann 1 x + 1 = 2 * (x + 1)
+    rw [ackermann_one]
     omega
+  simpa only [mul_left_iterate] using h.iterate_right t j
 
 /-- Closed form at level `2`: `ackermann 2 j = 2 ^ (j + 1) * (j + 1) - 1`. -/
 theorem ackermann_two (j : ℕ) : ackermann 2 j = 2 ^ (j + 1) * (j + 1) - 1 :=

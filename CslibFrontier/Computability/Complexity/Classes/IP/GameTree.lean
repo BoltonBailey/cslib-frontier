@@ -276,10 +276,7 @@ private theorem Good.step {P : X → Prop} (hfirst : P first) (hnext : ∀ x, P 
 invariant. -/
 theorem good_iterate_step {P : X → Prop} (hfirst : P first) (hnext : ∀ x, P x → P (next x))
     (k : ℕ) : Good D cap P ((step D cap first next last leaf)^[k] ([], none)) := by
-  induction k with
-  | zero => exact ⟨by simp, by simp, by simp⟩
-  | succ k ih =>
-    rw [Function.iterate_succ_apply']
-    exact ih.step hfirst hnext
+  exact Set.MapsTo.iterate (s := {s | Good D cap P s})
+    (fun _ hs => Good.step hfirst hnext hs) k ⟨by simp, by simp, by simp⟩
 
 end Cslib.Complexity.GameTree

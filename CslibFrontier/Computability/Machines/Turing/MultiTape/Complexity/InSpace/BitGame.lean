@@ -139,24 +139,21 @@ theorem value_eq_of_le {r r' : ℕ} (hr : r ≤ r') (u : List Bool)
 /-- The stack of the evaluation never exceeds the length of the longest play. -/
 theorem length_iterate_step_le {m : ℕ} (hL : ∀ v : List Bool, v.length = m → L v) (N : ℕ) :
     ((step L V P)^[N] ([], none)).1.length ≤ m := by
-  induction N with
-  | zero => simp
-  | succ N ih =>
-    rw [Function.iterate_succ_apply']
-    generalize (step L V P)^[N] ([], none) = s at ih ⊢
-    obtain ⟨w, o⟩ := s
-    dsimp only at ih
-    rcases o with _ | v
-    · by_cases hw : L w
-      · simpa [step, hw] using ih
-      · have : w.length ≠ m := fun h => hw (hL w h)
-        simp only [step, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hw,
-          List.length_cons]
-        omega
-    · rcases w with _ | ⟨b, w⟩
-      · simp [step]
-      · simp only [List.length_cons] at ih
-        cases b <;> cases v <;> cases hP : P w <;> simp [step, hP] <;> omega
+  refine Set.MapsTo.iterate (s := {s : List Bool × Option Bool | s.1.length ≤ m})
+    (fun ⟨w, o⟩ hlen => ?_) N (Nat.zero_le _)
+  change w.length ≤ m at hlen
+  change (step L V P (w, o)).1.length ≤ m
+  rcases o with _ | v
+  · by_cases hw : L w
+    · simpa [step, hw] using hlen
+    · have : w.length ≠ m := fun h => hw (hL w h)
+      simp only [step, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hw,
+        List.length_cons]
+      omega
+  · rcases w with _ | ⟨b, w⟩
+    · simp [step]
+    · simp only [List.length_cons] at hlen
+      cases b <;> cases v <;> cases hP : P w <;> simp [step, hP] <;> omega
 
 end Cslib.Complexity.BitGame
 

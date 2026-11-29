@@ -223,11 +223,8 @@ private lemma fst_modInvStep (m : ℕ) (s : (ℕ × ℕ) × (ℕ × ℕ)) :
   split_ifs <;> rfl
 
 private lemma fst_iterate_modInvStep (m : ℕ) (s : (ℕ × ℕ) × (ℕ × ℕ)) (i : ℕ) :
-    ((modInvStep m)^[i] s).1 = gcdStep^[i] s.1 := by
-  induction i generalizing s with
-  | zero => rfl
-  | succ i ih =>
-    rw [Function.iterate_succ_apply, Function.iterate_succ_apply, ih, fst_modInvStep]
+    ((modInvStep m)^[i] s).1 = gcdStep^[i] s.1 :=
+  (show Function.Semiconj Prod.fst (modInvStep m) gcdStep from fst_modInvStep m).iterate_right i s
 
 private lemma snd_modInvStep_le (m : ℕ) (s : (ℕ × ℕ) × (ℕ × ℕ)) (h₁ : s.2.1 ≤ m) (h₂ : s.2.2 ≤ m) :
     (modInvStep m s).2.1 ≤ m ∧ (modInvStep m s).2.2 ≤ m := by
@@ -241,12 +238,9 @@ private lemma snd_modInvStep_le (m : ℕ) (s : (ℕ × ℕ) × (ℕ × ℕ)) (h�
 
 private lemma snd_iterate_modInvStep_le (m : ℕ) (s : (ℕ × ℕ) × (ℕ × ℕ))
     (h₁ : s.2.1 ≤ m) (h₂ : s.2.2 ≤ m) (i : ℕ) :
-    ((modInvStep m)^[i] s).2.1 ≤ m ∧ ((modInvStep m)^[i] s).2.2 ≤ m := by
-  induction i generalizing s with
-  | zero => exact ⟨h₁, h₂⟩
-  | succ i ih =>
-    rw [Function.iterate_succ_apply]
-    exact ih _ (snd_modInvStep_le m s h₁ h₂).1 (snd_modInvStep_le m s h₁ h₂).2
+    ((modInvStep m)^[i] s).2.1 ≤ m ∧ ((modInvStep m)^[i] s).2.2 ≤ m :=
+  Set.MapsTo.iterate (s := {q : (ℕ × ℕ) × (ℕ × ℕ) | q.2.1 ≤ m ∧ q.2.2 ≤ m})
+    (fun q ⟨h₁, h₂⟩ => snd_modInvStep_le m q h₁ h₂) i ⟨h₁, h₂⟩
 
 private lemma snd_modInvInit_le (a m : ℕ) :
     (modInvInit a m).2.1 ≤ m ∧ (modInvInit a m).2.2 ≤ m := by
@@ -263,12 +257,9 @@ private lemma snd_modInvStep_lt {m : ℕ} (hm : 0 < m) (s : (ℕ × ℕ) × (ℕ
 
 private lemma snd_iterate_modInvStep_lt {m : ℕ} (hm : 0 < m) (s : (ℕ × ℕ) × (ℕ × ℕ))
     (h₁ : s.2.1 < m) (h₂ : s.2.2 < m) (i : ℕ) :
-    ((modInvStep m)^[i] s).2.1 < m ∧ ((modInvStep m)^[i] s).2.2 < m := by
-  induction i generalizing s with
-  | zero => exact ⟨h₁, h₂⟩
-  | succ i ih =>
-    rw [Function.iterate_succ_apply]
-    exact ih _ (snd_modInvStep_lt hm s h₁ h₂).1 (snd_modInvStep_lt hm s h₁ h₂).2
+    ((modInvStep m)^[i] s).2.1 < m ∧ ((modInvStep m)^[i] s).2.2 < m :=
+  Set.MapsTo.iterate (s := {q : (ℕ × ℕ) × (ℕ × ℕ) | q.2.1 < m ∧ q.2.2 < m})
+    (fun q ⟨h₁, h₂⟩ => snd_modInvStep_lt hm q h₁ h₂) i ⟨h₁, h₂⟩
 
 /-- When `0 < m`, `modInv a m < m`. -/
 theorem modInv_lt {a m : ℕ} (hm : 0 < m) : modInv a m < m := by

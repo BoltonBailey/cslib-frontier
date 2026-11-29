@@ -77,9 +77,9 @@ private theorem gridWeightStateStep_inSpace :
 private theorem iterate_gridWeightStateStep (p s k : ℕ) (x : List ℕ) (n : ℕ) :
     gridWeightStateStep^[n] (((p, s), x), 0, k, 1 % p) =
       (((p, s), x), (gridWeightStep p s x)^[n] (0, k, 1 % p)) := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [Function.iterate_succ_apply', ih, Function.iterate_succ_apply']; rfl
+  have h : Function.Semiconj (Prod.mk ((p, s), x)) (gridWeightStep p s x) gridWeightStateStep :=
+    fun _ => rfl
+  exact (h.iterate_right n (0, k, 1 % p)).symm
 
 /-- All coordinates of one interpolation weight are evaluated in native work space linear in
 `encGridWeightArgs ((p,s,n,k),x)`. No correctness or primality assumptions are needed for this

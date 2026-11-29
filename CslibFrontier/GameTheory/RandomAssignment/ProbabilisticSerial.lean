@@ -327,10 +327,9 @@ private lemma activeCard_step_le {n : ℕ} (p : Profile n) (s : EatingState n) :
     exact Finset.eq_empty_of_forall_notMem fun o ho => h ⟨o, (mem_activeObjs s o).mp ho⟩
 
 private lemma eatingStep_iter_inv {n : ℕ} (p : Profile n) (k : ℕ) :
-    EatingInv p ((eatingStep p)^[k] (initEatingState n)) := by
-  induction k with
-  | zero => exact eatingInv_init p
-  | succ k ih => exact Function.iterate_succ_apply' (eatingStep p) k _ ▸ eatingInv_step p ih
+    EatingInv p ((eatingStep p)^[k] (initEatingState n)) :=
+  Set.MapsTo.iterate (s := {s | EatingInv p s}) (fun _ hs => eatingInv_step p hs) k
+    (eatingInv_init p)
 
 private lemma eatingStep_iter_activeCard_le {n : ℕ} (p : Profile n) (k : ℕ) :
     (activeObjs ((eatingStep p)^[k] (initEatingState n))).card ≤ n - k := by
@@ -408,10 +407,8 @@ private lemma eatingStep_eq_self_of_rem_zero {n : ℕ} (p : Profile n) (s : Eati
   dite_eq_right fun ⟨o, ho⟩ => ho.ne' (h0 o)
 
 private lemma eatingStep_iter_of_rem_zero {n : ℕ} (p : Profile n) (s : EatingState n)
-    (h0 : ∀ o : Fin n, s.rem o = 0) (k : ℕ) : (eatingStep p)^[k] s = s := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply, eatingStep_eq_self_of_rem_zero p s h0, ih]
+    (h0 : ∀ o : Fin n, s.rem o = 0) (k : ℕ) : (eatingStep p)^[k] s = s :=
+  Function.iterate_fixed (eatingStep_eq_self_of_rem_zero p s h0) k
 
 private lemma favObject_eq_of_lt_nonpos {n : ℕ} (p : Profile n) (rem : Fin n → ℝ)
     (h : ∃ o : Fin n, 0 < rem o) (i o : Fin n) (hpos : 0 < rem o)

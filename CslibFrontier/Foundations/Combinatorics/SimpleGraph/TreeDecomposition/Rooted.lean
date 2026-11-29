@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 import Mathlib.Data.Fintype.Sort
+import Mathlib.Order.Iterate
 
 /-!
 # Rooted tree decompositions
@@ -105,18 +106,12 @@ theorem parent_le (i : Fin (n + 1)) : R.parent i ≤ i := by
   · rw [R.parent_zero]
   · exact (R.parent_lt i hi).le
 
-theorem parent_iterate_le (a : ℕ) (i : Fin (n + 1)) : R.parent^[a] i ≤ i := by
-  induction a generalizing i with
-  | zero => exact le_rfl
-  | succ a ih =>
-    rw [Function.iterate_succ_apply]
-    exact (ih _).trans (R.parent_le i)
+theorem parent_iterate_le (a : ℕ) (i : Fin (n + 1)) : R.parent^[a] i ≤ i :=
+  Function.iterate_le_id_of_le_id R.parent_le a i
 
 theorem parent_iterate_antitone (i : Fin (n + 1)) {a b : ℕ} (hab : a ≤ b) :
-    R.parent^[b] i ≤ R.parent^[a] i := by
-  obtain ⟨c, rfl⟩ := Nat.exists_eq_add_of_le' hab
-  rw [Function.iterate_add_apply]
-  exact R.parent_iterate_le c _
+    R.parent^[b] i ≤ R.parent^[a] i :=
+  Function.antitone_iterate_of_le_id R.parent_le hab i
 
 /-- Climbing from a node whose bag contains `v` reaches a topmost node for `v` through bags that
 all contain `v`. -/

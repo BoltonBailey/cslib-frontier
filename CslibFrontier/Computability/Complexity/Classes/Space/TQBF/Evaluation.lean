@@ -411,10 +411,8 @@ private theorem Good.step {φ : QBF ℕ} {s : State} (h : Good φ s) : Good φ (
         | exact ⟨hrest, hkeep, ⟨le_refl _, hnest₂⟩⟩
 
 /-- **Every state of a run satisfies the invariant.** -/
-theorem good_iterate_step (φ : QBF ℕ) (n : ℕ) : Good φ (step^[n] (init φ)) := by
-  induction n with
-  | zero => exact good_init φ
-  | succ n ih => rw [Function.iterate_succ_apply']; exact ih.step
+theorem good_iterate_step (φ : QBF ℕ) (n : ℕ) : Good φ (step^[n] (init φ)) :=
+  Set.MapsTo.iterate (s := {s | Good φ s}) (fun _ hs => Good.step hs) n (good_init φ)
 
 /-- A state satisfying the invariant has at most as many frames as the formula has tokens. -/
 theorem Good.length_stack_le {φ : QBF ℕ} {s : State} (h : Good φ s) :

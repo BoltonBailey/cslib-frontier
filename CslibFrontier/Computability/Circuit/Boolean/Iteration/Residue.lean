@@ -104,10 +104,9 @@ private theorem liftWord_iterate_toNat {w : ℕ} (lower period r : BitVec w)
     (hfit : lower.toNat + period.toNat ≤ 2 ^ w) (K : ℕ) :
     ((liftWord lower period)^[K] r).toNat =
       (liftResidue lower.toNat period.toNat)^[K] r.toNat := by
-  induction K with
-  | zero => rfl
-  | succ K ih => rw [Function.iterate_succ_apply', liftWord_toNat _ _ _ hfit, ih,
-      Function.iterate_succ_apply']
+  have hval : Function.Semiconj BitVec.toNat (liftWord lower period)
+      (liftResidue lower.toNat period.toNat) := fun z => liftWord_toNat lower period z hfit
+  exact hval.iterate_right K r
 
 /-- The residues of `T` modulo every period up to `K`, selected by the period. -/
 def residueWord {w : ℕ} (T K : ℕ) (period : BitVec w) : BitVec w :=

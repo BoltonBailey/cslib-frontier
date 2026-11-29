@@ -262,11 +262,9 @@ private theorem length_step_le (s : α × Bool × Bool) :
 include hf hg in
 private theorem length_step_iterate_le (n : ℕ) (s : α × Bool × Bool) :
     (encA ((step f f' g g')^[n] s).1).length ≤ (encA s.1).length := by
-  induction n generalizing s with
-  | zero => exact le_rfl
-  | succ n ih =>
-    rw [Function.iterate_succ_apply]
-    exact (ih _).trans (length_step_le hf hg s)
+  simpa only [Function.iterate_id, Function.comp_apply, id_eq] using
+    monotone_id.le_iterate_comp_of_le (g := step f f' g g')
+      (h := fun s => (encA s.1).length) (fun s => length_step_le hf hg s) n s
 
 end Loop
 

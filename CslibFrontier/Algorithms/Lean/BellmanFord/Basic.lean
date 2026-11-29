@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Order.Monoid.WithTop
 public import Mathlib.Order.Bounds.Defs
 import Mathlib.Data.List.Perm.Subperm
 import Mathlib.Data.List.Nodup
+import Mathlib.Order.Iterate
 
 /-!
 # The Bellman–Ford algorithm
@@ -235,10 +236,8 @@ private theorem scan_le (u : V) (l : List (V × W)) (d : V → WithTop W) :
 theorem round_le (d : V → WithTop W) : round adj vs d ≤ d :=
   List.foldlRecOn (motive := (· ≤ d)) vs _ le_rfl fun _ hb u _ => (scan_le u (adj u) _).trans hb
 
-theorem iterate_round_le (k : ℕ) (d : V → WithTop W) : (round adj vs)^[k] d ≤ d := by
-  induction k with
-  | zero => exact le_rfl
-  | succ k ih => rw [Function.iterate_succ_apply']; exact (round_le _).trans ih
+theorem iterate_round_le (k : ℕ) (d : V → WithTop W) : (round adj vs)^[k] d ≤ d :=
+  Function.iterate_le_id_of_le_id round_le k d
 
 omit [LinearOrder W] in
 theorem init_self (s : V) : init (W := W) s s = 0 := by simp [init]
@@ -279,10 +278,8 @@ private theorem sound_round {d : V → WithTop W} (hd : Sound adj s d) :
     Sound adj s (round adj vs d) :=
   List.foldlRecOn (motive := Sound adj s) vs _ hd fun _ hb u _ => sound_scan hb u
 
-private theorem sound_iterate (k : ℕ) : Sound adj s ((round adj vs)^[k] (init s)) := by
-  induction k with
-  | zero => exact sound_init
-  | succ k ih => rw [Function.iterate_succ_apply']; exact sound_round ih
+private theorem sound_iterate (k : ℕ) : Sound adj s ((round adj vs)^[k] (init s)) :=
+  Set.MapsTo.iterate (s := {d | Sound adj s d}) (fun _ hd => sound_round hd) k sound_init
 
 /-- **Soundness**: every finite estimate after any number of rounds is the weight of a walk from
 the source. -/

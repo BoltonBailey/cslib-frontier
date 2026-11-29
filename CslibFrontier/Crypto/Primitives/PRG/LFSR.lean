@@ -87,10 +87,8 @@ private theorem step_cons (taps : List Bool) (b : Bool) (state : List Bool) :
 
 /-- Clock cycles preserve the register length. -/
 @[simp] theorem length_iterate_step (taps : List Bool) (t : ℕ) (state : List Bool) :
-    ((step taps)^[t] state).length = state.length := by
-  induction t generalizing state with
-  | zero => rfl
-  | succ t ih => rw [Function.iterate_succ_apply, ih, length_step]
+    ((step taps)^[t] state).length = state.length :=
+  congrFun (Function.iterate_invariant (funext (length_step taps)) t) state
 
 /-- The register outputs exactly `ℓ` bits. -/
 @[simp] theorem length_output (taps : List Bool) (ℓ : ℕ) (state : List Bool) :

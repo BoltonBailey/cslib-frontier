@@ -37,12 +37,8 @@ variable {α β : Type*}
 
 /-- Every finite iterate from the bottom lies below the least fixed point. -/
 theorem iterate_bot_le_lfp [CompleteLattice β] (f : β →o β) (n : ℕ) :
-    (f^[n]) ⊥ ≤ f.lfp := by
-  induction n with
-  | zero => exact bot_le
-  | succ n ih =>
-    rw [Function.iterate_succ_apply']
-    exact (f.monotone ih).trans_eq f.map_lfp
+    (f^[n]) ⊥ ≤ f.lfp :=
+  (f.monotone.iterate n bot_le).trans_eq (Function.iterate_fixed f.map_lfp n)
 
 /-- A monotone map on a finite powerset reaches its least fixed point from the empty set after
 at most the cardinality of the underlying type many iterations. -/

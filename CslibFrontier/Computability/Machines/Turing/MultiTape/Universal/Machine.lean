@@ -65,9 +65,9 @@ public abbrev eRun : Ctx × List ℕ ↪ List Bool := encPair eCtx (encList encU
 lemma round_iterate (d : Desc) (x : List ℕ) (k : ℕ) :
     round^[k] (((d, x), init d), []) =
       (((d, x), ((stepOut d x)^[k] (init d, [])).1), ((stepOut d x)^[k] (init d, [])).2) := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply', ih, Function.iterate_succ_apply']; rfl
+  have h : Function.Semiconj (fun s : SCfg × List ℕ => (((d, x), s.1), s.2))
+      (stepOut d x) round := fun _ => rfl
+  exact (h.iterate_right k (init d, [])).symm
 
 open ComputableInO
 

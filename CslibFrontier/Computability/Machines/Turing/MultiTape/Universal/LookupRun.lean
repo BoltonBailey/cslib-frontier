@@ -134,9 +134,9 @@ by `w` (`Turing.MultiTapeTM.ofBits`). -/
 private lemma iterate_step_eq (p : π) (c : SCfg × List ℕ) (k : ℕ) :
     (fun s : π × (SCfg × List ℕ) => (s.1, lookStep d look s.1 s.2))^[k] (p, c) =
       (p, (lookStep d look p)^[k] c) := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply', ih, Function.iterate_succ_apply']
+  have h : Function.Semiconj (Prod.mk p) (lookStep d look p)
+      (fun s => (s.1, lookStep d look s.1 s.2)) := fun _ => rfl
+  exact (h.iterate_right k c).symm
 
 /-- **The cost of a run from a configuration.** If the oracle is computable within the time `TL`
 and the space `SL`, and along the run from `c` for `ofBits w` steps every step is within the time

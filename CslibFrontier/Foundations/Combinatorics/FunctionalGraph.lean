@@ -122,10 +122,8 @@ theorem absorb_iterate_of_forall_not (P : α → Prop) [DecidablePred P] (x : α
 
 /-- The absorbing map fixes every state satisfying `P`, under any number of iterations. -/
 theorem absorb_iterate_of_pos (P : α → Prop) [DecidablePred P] {x : α} (hx : P x) (t : ℕ) :
-    (absorb f P)^[t] x = x := by
-  induction t with
-  | zero => rfl
-  | succ t ih => simp [iterate_succ_apply', ih, absorb, hx]
+    (absorb f P)^[t] x = x :=
+  iterate_fixed (f := absorb f P) (by simp [absorb, hx]) t
 
 /-- After the first visit at time `t`, the absorbing map stays at the target. -/
 theorem absorb_iterate_of_first_visit (P : α → Prop) [DecidablePred P] (x : α) {t T : ℕ}

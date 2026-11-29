@@ -212,12 +212,9 @@ theorem iterate_cvBound_logStar_le (N : ℕ) : cvBound^[Nat.logStar N] N ≤ 6 :
 rounds keep the bound, since `cvBound M ≤ 6` for `M ≤ 6`. -/
 theorem iterate_cvBound_le_six {N k : ℕ} (hk : Nat.logStar N ≤ k) : cvBound^[k] N ≤ 6 := by
   obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le hk
-  clear hk
   rw [Nat.add_comm, Function.iterate_add_apply]
-  induction j with
-  | zero => exact iterate_cvBound_logStar_le N
-  | succ j ih =>
-    exact Function.iterate_succ_apply' cvBound j _ ▸ (cvBound_monotone ih).trans (by decide)
+  exact Set.MapsTo.iterate (s := Set.Iic 6)
+    (fun _ hv => (cvBound_monotone hv).trans (by decide)) j (iterate_cvBound_logStar_le N)
 
 /-- The Cole–Vishkin 3-colouring algorithm with parameter `K`: `K` bit-index reduction rounds, then
 three rounds removing colours `5`, `4` and `3`; afterwards nodes keep their colours. Its input is an

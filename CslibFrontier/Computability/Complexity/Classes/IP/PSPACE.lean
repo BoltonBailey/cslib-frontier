@@ -359,9 +359,10 @@ private theorem iterate_evalStepWith (a : α)
     (st : List (GameTree.Frame (List Bool)) × Option ℕ) (j : ℕ) :
     (evalStepWith fuel leaf)^[j] (a, st) = (a, (GameTree.step (fuel a) (2 ^ fuel a)
       (firstCode (fuel a)) increment (lastCode (fuel a)) (leaf a))^[j] st) := by
-  induction j generalizing st with
-  | zero => rfl
-  | succ j ih => rw [Function.iterate_succ_apply, Function.iterate_succ_apply, ← ih]; rfl
+  have h : Function.Semiconj (Prod.mk a)
+      (GameTree.step (fuel a) (2 ^ fuel a) (firstCode (fuel a)) increment (lastCode (fuel a))
+        (leaf a)) (evalStepWith fuel leaf) := fun _ => rfl
+  exact (h.iterate_right j st).symm
 
 /-- **The evaluation computes the value of the game tree.** -/
 theorem evaluateWith_eq (a : α) : evaluateWith fuel leaf a =

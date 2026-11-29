@@ -446,12 +446,8 @@ theorem isContagious_progressiveStep_iff_iUnion_eq_univ (q : ℝ) (S : Set V) :
 theorem isContagious_bestResponseStep_of_le {q₁ q₂ : ℝ} (hq : q₁ ≤ q₂) {S : Set V}
     (hS : IsContagious (bestResponseStep G q₂) S) :
     IsContagious (bestResponseStep G q₁) S := by
-  have hsub (j : ℕ) : (bestResponseStep G q₂)^[j] S ⊆ (bestResponseStep G q₁)^[j] S := by
-    induction j with
-    | zero => exact Set.Subset.rfl
-    | succ j ih =>
-        rw [Function.iterate_succ_apply', Function.iterate_succ_apply']
-        exact (bestResponseStep_mono G q₂ ih).trans (bestResponseStep_antitone_threshold G hq _)
+  have hsub (j : ℕ) : (bestResponseStep G q₂)^[j] S ⊆ (bestResponseStep G q₁)^[j] S :=
+    (bestResponseStep_mono G q₂).iterate_le_of_le (bestResponseStep_antitone_threshold G hq) j S
   exact fun w => (hS w).imp fun _ hk j hj => hsub j (hk j hj)
 
 theorem isContagious_bestResponseStep_of_nonpos {q : ℝ} (hq : q ≤ 0) (S : Set V) :

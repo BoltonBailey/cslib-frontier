@@ -478,10 +478,8 @@ theorem primrec_simulate :
 
 lemma stepOut_iterate_of_state_none (d : Desc) (x : List ℕ) (c : SCfg) (out : List ℕ)
     (h : c.state = none) (k : ℕ) :
-    (stepOut d x)^[k] (c, out) = (c, out) := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply', ih, stepOut_of_state_eq_none h]
+    (stepOut d x)^[k] (c, out) = (c, out) :=
+  Function.iterate_fixed (stepOut_of_state_eq_none h out) k
 
 theorem simulate_eq_of_halted {d : Desc} {x out : List ℕ} {t₁ t₂ : ℕ} (ht : t₁ ≤ t₂)
     (h : simulate d x t₁ = (out, true)) :

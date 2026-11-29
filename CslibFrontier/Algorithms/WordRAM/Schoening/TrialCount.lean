@@ -108,9 +108,8 @@ theorem ofDigits_ceilStep {d : ℕ} (hd : 0 < d) (ds : List ℕ) :
 
 theorem ofDigits_mulStep_iterate (a m : ℕ) (ds : List ℕ) :
     Nat.ofDigits 2 ((mulStep a)^[m] ds) = Nat.ofDigits 2 ds * a ^ m := by
-  induction m with
-  | zero => simp
-  | succ m ih => rw [Function.iterate_succ_apply', ofDigits_mulStep, ih, pow_succ, Nat.mul_assoc]
+  have h : Function.Semiconj (Nat.ofDigits 2) (mulStep a) (· * a) := ofDigits_mulStep a
+  simpa only [mul_right_iterate_apply] using h.iterate_right m ds
 
 theorem ofDigits_ceilStep_iterate {d : ℕ} (hd : 0 < d) (m : ℕ) (ds : List ℕ) :
     Nat.ofDigits 2 ((ceilStep d)^[m] ds) = (Nat.ofDigits 2 ds + d ^ m - 1) / d ^ m := by
@@ -188,14 +187,11 @@ theorem length_iterate_le {F : List ℕ → List ℕ} {D : ℕ}
 
 /-- Iterating a step that does not shorten the list. -/
 theorem length_iterate_mono {F : List ℕ → List ℕ} (hF : ∀ ds, ds.length ≤ (F ds).length)
-    {i j : ℕ} (hij : i ≤ j) (ds : List ℕ) : (F^[i] ds).length ≤ (F^[j] ds).length := by
-  induction j with
-  | zero => rw [Nat.le_zero.mp hij]
-  | succ j ih =>
-    rcases Nat.lt_or_ge i (j + 1) with h | h
-    · rw [Function.iterate_succ_apply']
-      exact (ih (by omega)).trans (hF _)
-    · rw [Nat.le_antisymm hij h]
+    {i j : ℕ} (hij : i ≤ j) (ds : List ℕ) : (F^[i] ds).length ≤ (F^[j] ds).length :=
+  (monotone_nat_of_le_succ fun n => by
+    change (F^[n] ds).length ≤ (F^[n + 1] ds).length
+    rw [Function.iterate_succ_apply']
+    exact hF _) hij
 
 /-- The digits of the numerator are binary, and there are at most
 `(1 + n + (k - 3)) D` of them, with `D` the number of digits of `3 n + 2 k`. -/

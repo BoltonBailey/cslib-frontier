@@ -287,11 +287,9 @@ omit [Fintype Q] [Fintype Γ] in
 private theorem iterate_rounds (τ : ℕ) (P : BitString n → BitString n)
     (hround : ∀ x, M.step^[τ] (M.init x) = M.init (P x)) (x : BitString n) (m : ℕ) :
     M.step^[τ * m] (M.init x) = M.init (P^[m] x) := by
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-    rw [Nat.mul_succ, Nat.add_comm, Function.iterate_add_apply, ih, hround,
-      Function.iterate_succ_apply']
+  rw [Function.iterate_mul]
+  have h : Function.Semiconj M.init P (M.step^[τ]) := fun y => (hround y).symm
+  exact (h.iterate_right m x).symm
 
 /-- A machine that returns to an initial configuration every `τ` steps reaches at most
 `2 ^ n * τ` configurations. -/

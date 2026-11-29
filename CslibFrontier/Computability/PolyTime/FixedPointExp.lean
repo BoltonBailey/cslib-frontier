@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Logic.Function.Iterate
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -189,12 +190,8 @@ private def arctanInvApprox (d M L : ℕ) : ℕ :=
   ((arctanStep (d * d))^[2 * L] (0, (2 ^ M / d, 0))).2.2
 
 private theorem arctanStep_fst (dSq : ℕ) (st : ℕ × (ℕ × ℕ)) (i : ℕ) :
-    ((arctanStep dSq)^[i] st).1 = st.1 + i := by
-  induction i generalizing st with
-  | zero => simp
-  | succ i ih =>
-    rw [Function.iterate_succ_apply, ih]
-    simp [arctanStep]; omega
+    ((arctanStep dSq)^[i] st).1 = st.1 + i :=
+  Function.Semiconj.iterate_right_add_one (g := Prod.fst) (f := arctanStep dSq) (fun _ => rfl) i st
 
 private theorem arctanStep_inv (d M : ℕ) (i : ℕ) :
     let st := (arctanStep (d * d))^[i] (0, (2 ^ M / d, 0))
@@ -517,12 +514,8 @@ def expNegPow (qBits zFp K : ℕ) : ℕ :=
   (fun p => (p * b) / S)^[K] S
 
 private theorem expNegStep_fst (par : ℕ × ℕ) (st : ℕ × (ℕ × ℕ)) (i : ℕ) :
-    ((expNegStep par)^[i] st).1 = st.1 + i := by
-  induction i generalizing st with
-  | zero => simp
-  | succ i ih =>
-    rw [Function.iterate_succ_apply, ih]
-    simp [expNegStep]; omega
+    ((expNegStep par)^[i] st).1 = st.1 + i :=
+  Function.Semiconj.iterate_right_add_one (g := Prod.fst) (f := expNegStep par) (fun _ => rfl) i st
 
 private theorem expNegStep_inv (S zC : ℕ) (hz : zC ≤ S) (i : ℕ) :
     let st := (expNegStep (S, zC))^[i] (0, (S, 0))

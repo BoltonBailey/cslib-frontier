@@ -785,12 +785,8 @@ def preimageStepWith (count : ℕ × CNF ℕ → ℕ) (st : PreimageSearchState)
 @[simp]
 private theorem iterate_preimageStepWith_fst (count : ℕ × CNF ℕ → ℕ) (i : ℕ)
     (st : PreimageSearchState) :
-    ((preimageStepWith count)^[i] st).1 = st.1 := by
-  induction i generalizing st with
-  | zero => rfl
-  | succ i ih =>
-    rw [Function.iterate_succ_apply, ih]
-    rfl
+    ((preimageStepWith count)^[i] st).1 = st.1 :=
+  congrFun (Function.iterate_invariant (f := preimageStepWith count) (g := Prod.fst) rfl i) st
 
 @[simp]
 private theorem length_snd_iterate_preimageStepWith (count : ℕ × CNF ℕ → ℕ) (i : ℕ)

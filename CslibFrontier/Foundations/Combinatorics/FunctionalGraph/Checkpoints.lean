@@ -105,13 +105,8 @@ theorem exists_checkpoints (S : Finset α)
     ∃ H : Finset α, H ⊆ S ∧ H.card * L ≤ S.card ∧
       ∀ x ∈ S, Repeats f x L ∨ ∃ d < 2 * L, f^[d] x ∈ H := by
   obtain ⟨H, hHS, hsize, hcover⟩ := exists_checkpoints_on f S hL
-  refine ⟨H, hHS, hsize, fun x hx => hcover x fun i => ?_⟩
-  have hiter : ∀ t, f^[t] x ∈ S := by
-    intro t
-    induction t with
-    | zero => exact hx
-    | succ t ih => simpa only [Function.iterate_succ_apply'] using hS _ ih
-  exact hiter i.val
+  exact ⟨H, hHS, hsize, fun x hx => hcover x fun i =>
+    Set.MapsTo.iterate (s := (↑S : Set α)) hS i.val hx⟩
 
 /-- **Checkpoints on a finite type**, at most `card α / L` of them. -/
 theorem exists_checkpoints_finite [Fintype α] (hL : 0 < L) :

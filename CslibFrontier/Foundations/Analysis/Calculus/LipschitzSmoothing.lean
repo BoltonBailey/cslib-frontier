@@ -143,12 +143,9 @@ private theorem diffQuot_movingAverage (hφ : Continuous φ) :
   ring
 
 private theorem continuous_iterate_movingAverage (hφ : Continuous φ) (j : ℕ) :
-    Continuous ((movingAverage h)^[j] φ) := by
-  induction j with
-  | zero => exact hφ
-  | succ j ih =>
-    rw [Function.iterate_succ_apply']
-    exact continuous_movingAverage ih
+    Continuous ((movingAverage h)^[j] φ) :=
+  Set.MapsTo.iterate (s := {φ : ℝ → ℝ | Continuous φ})
+    (fun _ hcont => continuous_movingAverage hcont) j hφ
 
 private theorem diffQuot_iterate_movingAverage (j : ℕ) :
     ∀ φ, Continuous φ → diffQuot h ((movingAverage h)^[j] φ) =

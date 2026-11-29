@@ -251,11 +251,8 @@ private lemma cert_arith {K W b z X : ℕ} (hz : (z + 1) ^ 2 ≤ 4 * W)
 private lemma iterate_lookRun {π : Type} (d : Desc) (look : π × ℕ → Option ℕ) (p : π)
     (bw : List Bool) (c : SCfg × List ℕ) (i : ℕ) :
     (fun s => lookRun d look (p, (s, bw)))^[i] c = (lookStep d look p)^[ofBits bw * i] c := by
-  induction i with
-  | zero => rfl
-  | succ i ih =>
-    rw [Function.iterate_succ_apply', ih, Nat.mul_succ, Nat.add_comm, Function.iterate_add_apply]
-    rfl
+  rw [Function.iterate_mul]
+  rfl
 
 variable {α : Type} {enc : α ↪ List Bool}
 

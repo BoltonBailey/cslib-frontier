@@ -134,11 +134,9 @@ theorem coe_wellNestedStep (R : Finset (State × State)) :
 theorem coe_iterate_wellNestedStep (k : ℕ) :
     ((M.wellNestedStep^[k] ∅ : Finset (State × State)) : Set (State × State)) =
       (M.wellNestedRuleHom^[k]) ⊥ := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [Function.iterate_succ_apply', Function.iterate_succ_apply', coe_wellNestedStep, ih]
-    rfl
+  have hcoe : Function.Semiconj (fun R : Finset (State × State) => (R : Set (State × State)))
+      M.wellNestedStep M.wellNestedRuleHom := M.coe_wellNestedStep
+  simpa only [Finset.coe_empty, Set.bot_eq_empty] using hcoe.iterate_right k ∅
 
 /-- **Lemma 1 for the computed set**: `(s, s') ∈ WR` exactly when the MPDA has a well-nested run
 from `s` to `s'` (`MPDA.wellNestedReach_iff`). -/

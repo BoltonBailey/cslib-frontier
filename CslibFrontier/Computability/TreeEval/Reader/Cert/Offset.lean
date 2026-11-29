@@ -104,11 +104,6 @@ theorem length_tableLength_le (ℓ : ℕ) : (encNat (tableLength ℓ)).length �
   have h₃ := length_encNat_le_self ℓ
   rw [tableLength]; omega
 
-private theorem iterate_mul_four (k : ℕ) : (fun x => x * 4)^[k] 1 = 4 ^ k := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply', ih, pow_succ]
-
 /-- **The length of a table**, `4^ℓ * ℓ` from `ℓ`. -/
 theorem tableLength_inSpace :
     ComputableInSpace tableLength encNat encNat fun ℓ => 4096 * (ℓ + 1) := by
@@ -123,11 +118,11 @@ theorem tableLength_inSpace :
   have h := iterate (n := fun ℓ : ℕ => ℓ) hid
     (budget_const (Bs := fun ℓ => (encNat ℓ).length) (encB := encNat) 1) hstep
     (Q := fun ℓ => 64 * (2 * ℓ + 2)) (B := fun ℓ => 2 * ℓ + 1)
-    (fun ℓ k hk => by rw [iterate_mul_four]; have := length_encNat_pow_four k; omega)
-    (fun ℓ k hk => by rw [iterate_mul_four]; have := length_encNat_pow_four k; omega)
+    (fun ℓ k hk => by rw [mul_right_iterate_apply_one]; have := length_encNat_pow_four k; omega)
+    (fun ℓ k hk => by rw [mul_right_iterate_apply_one]; have := length_encNat_pow_four k; omega)
   have hl' : (fun ℓ => 1024 * (ℓ + 1)) ≼ fun ℓ => 4096 * (ℓ + 1) := .of_le fun _ => by omega
   refine (budget_comp_lin natMul (linear_mul _) (budget_prod (h.mono_le fun ℓ => ?_)
-    (hid.weaken hl'))).of_enc_eq fun ℓ => by rw [iterate_mul_four]; rfl
+    (hid.weaken hl'))).of_enc_eq fun ℓ => by rw [mul_right_iterate_apply_one]; rfl
   have := length_encNat_le_self ℓ; omega
 
 private theorem length_bodyLength_le (ℓ k : ℕ) :

@@ -285,9 +285,8 @@ private theorem iterate_fixed_of_monotone_extensive {f : (ι → Bool) → (ι �
     (hf : Monotone f) {s₀ : ι → Bool} (h0 : s₀ ≤ f s₀) :
     f (f^[Fintype.card ι] s₀) = f^[Fintype.card ι] s₀ := by
   classical
-  have hchain : ∀ k, f^[k] s₀ ≤ f^[k + 1] s₀ := fun k => by
-    rw [Function.iterate_succ_apply]
-    exact hf.iterate k h0
+  have hchain : ∀ k, f^[k] s₀ ≤ f^[k + 1] s₀ := fun k =>
+    hf.monotone_iterate_of_le_map h0 (Nat.le_succ k)
   by_contra hne
   -- Strict growth at step `Fintype.card ι` implies strict growth at every earlier step `k < |ι|`.
   have hstrict : ∀ k ≤ Fintype.card ι + 1, k ≤ (univ.filter fun i => f^[k] s₀ i = true).card := by

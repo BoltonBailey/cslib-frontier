@@ -439,12 +439,12 @@ private theorem repairPair_eq (F : CSP Table ℕ) (f g : List Bool)
 
 private theorem repair_length (input : Input) (n : ℕ) (state : List Bool × ℕ) :
     ((repairStep input)^[n] state).1.length = state.1.length := by
-  induction n generalizing state with
-  | zero => rfl
-  | succ n ih =>
-    rw [Function.iterate_succ_apply, ih]
+  have h : (fun s : List Bool × ℕ => s.1.length) ∘ repairStep input = fun s => s.1.length := by
+    funext s
+    simp only [Function.comp_apply]
     unfold repairStep
-    cases repairPair input.body input.labels state.1 <;> simp [length_flip]
+    cases repairPair input.body input.labels s.1 <;> simp [length_flip]
+  exact congrFun (Function.iterate_invariant h n) state
 
 private theorem repair_iter (input : Input) (n : ℕ) (g : List Bool) (k : ℕ)
     (hg : g.length = (incidenceList input.body).length) :

@@ -246,9 +246,9 @@ theorem smul_inverse_circuit {G α : Type*} [Group G] [MulAction G α] {k n : �
 /-- The iterator of `(g, x) ↦ (g, g • x)` raises the carried element to the `t`th power. -/
 theorem pairAction_iterate {G α : Type*} [Monoid G] [MulAction G α] (t : ℕ) (g : G) (x : α) :
     (fun p : G × α => (p.1, p.1 • p.2))^[t] (g, x) = (g, g ^ t • x) := by
-  induction t with
-  | zero => simp
-  | succ t ih => rw [Function.iterate_succ_apply', ih, pow_succ', mul_smul]
+  have h : Function.Semiconj (Prod.mk g) (g • ·) (fun p : G × α => (p.1, p.1 • p.2)) :=
+    fun _ => rfl
+  simpa only [smul_iterate_apply] using (h.iterate_right t x).symm
 
 /-! ### A universal step map -/
 

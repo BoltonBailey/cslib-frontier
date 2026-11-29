@@ -82,10 +82,8 @@ theorem step_rank_le (mass : α → List Bool → ℕ) (depth : α → ℕ) (s :
   split_ifs <;> simp only [Nat.sub_le, le_refl]
 
 @[simp] theorem iterate_step_input (mass : α → List Bool → ℕ) (depth : α → ℕ)
-    (n : ℕ) (s : State α) : ((step mass depth)^[n] s).input = s.input := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [Function.iterate_succ_apply', step_input, ih]
+    (n : ℕ) (s : State α) : ((step mass depth)^[n] s).input = s.input :=
+  congrFun (Function.iterate_invariant (funext (step_input mass depth)) n) s
 
 /-- The prefix accumulated by the loop is the recursive decoder's output, appended to the
 initial prefix. The depth condition guarantees that each requested split is active. -/

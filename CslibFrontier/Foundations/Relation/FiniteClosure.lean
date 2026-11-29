@@ -68,14 +68,14 @@ variable [Fintype α] [DecidableEq α] [DecidableRel r]
 theorem coe_iterate_reflTransGenStep (k : ℕ) :
     (((reflTransGenStep r)^[k] ∅ : Finset (α × α)) : Set (α × α)) =
       ((reflTransGenRule r)^[k]) ⊥ := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ← ih]
+  have hcoe : Function.Semiconj (fun R : Finset (α × α) => (R : Set (α × α)))
+      (reflTransGenStep r) (reflTransGenRule r) := by
+    intro R
     ext p
     simp only [reflTransGenStep, Finset.coe_filter, Finset.mem_univ, true_and,
       Set.mem_ofPred_eq]
     rfl
+  simpa only [Finset.coe_empty, Set.bot_eq_empty] using hcoe.iterate_right k ∅
 
 theorem mem_reflTransGenFinset {a b : α} : (a, b) ∈ reflTransGenFinset r ↔ ReflTransGen r a b := by
   rw [← Finset.mem_coe, reflTransGenFinset, coe_iterate_reflTransGenStep,

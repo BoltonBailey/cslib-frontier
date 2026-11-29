@@ -216,11 +216,10 @@ theorem iterate_reingoldEvalStep_mapVertex {V W : Type*} (φ : V → W) {rotG : 
     (N : ℕ) (s : ReingoldEvalState V B) :
     (reingoldEvalStep H e rotG')^[N] (s.mapVertex φ) =
       ((reingoldEvalStep H e rotG)^[N] s).mapVertex φ := by
-  induction N generalizing s with
-  | zero => rfl
-  | succ N ih =>
-    rw [Function.iterate_succ_apply, Function.iterate_succ_apply,
-      reingoldEvalStep_mapVertex H e φ h, ih]
+  have hm : Function.Semiconj (ReingoldEvalState.mapVertex φ)
+      (reingoldEvalStep H e rotG) (reingoldEvalStep H e rotG') :=
+    fun t => (reingoldEvalStep_mapVertex H e φ h t).symm
+  exact (hm.iterate_right N s).symm
 
 /-- A step of the evaluation keeps the total number of labels below and in the frames. -/
 theorem length_lower_add_length_frames_reingoldEvalStep {V : Type*} (rotG : V × B → V × B)

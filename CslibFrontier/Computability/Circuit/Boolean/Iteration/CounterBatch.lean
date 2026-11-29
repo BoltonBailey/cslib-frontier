@@ -146,15 +146,13 @@ to `counterBlock x member`. -/
 /-- The batched power is the `T`-th iterate of the single-step batched update. -/
 theorem iterate_counterBatchPower (T : ℕ) :
     (counterBatchPower (r := r) (k := k) 1)^[T] = counterBatchPower T := by
-  induction T with
-  | zero =>
-    ext x i
-    obtain ⟨⟨member, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
-    simp [counterBlock]
-  | succ T ih =>
-    ext x i
-    obtain ⟨⟨member, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
-    simp [Function.iterate_succ_apply', ih, ModulusCounter.power_add]
+  ext x i
+  obtain ⟨⟨member, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
+  have h : Function.Semiconj (fun y => counterBlock y member)
+      (counterBatchPower (k := k) 1) (ModulusCounter.power 1) :=
+    fun y => counterBlock_counterBatchPower 1 y member
+  simpa only [counterBlock, ModulusCounter.iterate_power, counterBatchPower_apply] using
+    congrFun (h.iterate_right T x) bit
 
 /-- The left half (the modulus) of every state is preserved by `ModulusCounter.power T`. -/
 private theorem counterStep_iterate_left (T : ℕ) (y : BitString (k + k)) (i : Fin k) :

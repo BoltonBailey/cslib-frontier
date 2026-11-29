@@ -356,9 +356,7 @@ theorem batched_fixed_power_on (c : Circuit signature n n) (S : Finset (BitStrin
       out.size ≤ 100000 * batchBudget n c.size S.card r L := by
   obtain ⟨out, hout, hs⟩ := batched_fixed_power_on_prefixes c S r T L hrN hL
   refine ⟨out, fun x hx => hout fun member i => ?_, hs⟩
-  induction i.val with
-  | zero => exact hx member
-  | succ t ih => simpa only [Function.iterate_succ_apply'] using hS _ ih
+  exact Set.MapsTo.iterate (s := (↑S : Set (BitString n))) hS i.val (hx member)
 
 /-- **Batched fixed powers.** For `r ≤ 2 ^ n` and `0 < L`, some circuit of size at most
 `100000 * batchBudget n c.size (2 ^ n) r L` applies `T` steps of `c` to each of `r` independent

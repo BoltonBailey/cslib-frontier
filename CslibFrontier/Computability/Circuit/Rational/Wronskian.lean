@@ -322,11 +322,8 @@ lemma derivative_taylor {K : Type*} [CommRing K] (a : K) (f : K[X]) :
 
 lemma iterate_derivative_taylor {K : Type*} [CommRing K] (a : K)
     (f : K[X]) (r : ℕ) :
-    derivative^[r] (taylor a f) = taylor a (derivative^[r] f) := by
-  induction r with
-  | zero => rfl
-  | succ r ih =>
-    rw [Function.iterate_succ_apply', ih, derivative_taylor, Function.iterate_succ_apply']
+    derivative^[r] (taylor a f) = taylor a (derivative^[r] f) :=
+  (show Function.Commute derivative (taylor a) from derivative_taylor a).iterate_left r f
 
 lemma wronskian_taylor {K : Type*} [CommRing K] {h : ℕ}
     (a : K) (f : Fin h → K[X]) :
