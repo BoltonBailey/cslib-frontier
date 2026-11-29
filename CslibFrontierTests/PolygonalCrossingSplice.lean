@@ -8,10 +8,14 @@ module
 -- upstream: local-only (ordinary crossing-splice API client)
 
 public import CslibFrontier.Foundations.Geometry.Polygonal.CrossingSplice
+import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
+import CslibFrontier.Foundations.Geometry.Polygonal.SimplifyCrossings
 import Mathlib.Analysis.Complex.Basic
+import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
+import Mathlib.Topology.Algebra.Affine
 
 /-! # An orthogonal self-crossing with two exterior connector segments -/
 
@@ -20,6 +24,68 @@ public section
 namespace CslibFrontierTests.PolygonalCrossingSplice
 
 open Cslib.Polygonal
+
+private def openPoint : ℕ → ℂ
+  | 0 => -2
+  | 1 => 2
+  | 2 => 2 + 2 * Complex.I
+  | 3 => 2 * Complex.I
+  | _ => -2 * Complex.I
+
+private def openRoute : Route := ⟨3, fun i => openPoint i.val⟩
+
+private theorem openRoute_crosses_only_first_last (i j : Fin openRoute.segments) (hne : i ≠ j)
+    {z : ℂ} (hi : z ∈ openSegment ℝ (openRoute.point i.castSucc) (openRoute.point i.succ))
+    (hj : z ∈ openSegment ℝ (openRoute.point j.castSucc) (openRoute.point j.succ)) :
+    (i = 0 ∧ j = 3) ∨ (i = 3 ∧ j = 0) := by
+  rw [openSegment_eq_image_lineMap] at hi hj
+  obtain ⟨s, hs, hsz⟩ := hi
+  obtain ⟨t, ht, htz⟩ := hj
+  have he := hsz.trans htz.symm
+  change AffineMap.lineMap (openPoint i.val) (openPoint (i.val + 1)) s =
+    AffineMap.lineMap (openPoint j.val) (openPoint (j.val + 1)) t at he
+  have hre := congrArg Complex.re he
+  have him := congrArg Complex.im he
+  fin_cases i <;> fin_cases j <;> first
+  | exact (hne rfl).elim
+  | exact Or.inl ⟨rfl, rfl⟩
+  | exact Or.inr ⟨rfl, rfl⟩
+  | norm_num [openPoint, AffineMap.lineMap_apply_module'] at *
+  all_goals exact False.elim (by linarith [hs.1, hs.2, ht.1, ht.2])
+
+private theorem openRoute_regular : openRoute.HasRegularSelfContacts := by
+  constructor
+  · intro a b he
+    change openPoint a.val = openPoint b.val at he
+    have hre := congrArg Complex.re he
+    have him := congrArg Complex.im he
+    fin_cases a <;> fin_cases b <;> first
+    | rfl
+    | norm_num [openPoint] at *
+  · intro a i he
+    rw [openSegment_eq_image_lineMap] at he
+    obtain ⟨s, hs, hsa⟩ := he
+    change AffineMap.lineMap (openPoint i.val) (openPoint (i.val + 1)) s = openPoint a.val at hsa
+    have hre := congrArg Complex.re hsa
+    have him := congrArg Complex.im hsa
+    fin_cases a <;> fin_cases i <;>
+      norm_num [openPoint, AffineMap.lineMap_apply_module'] at * <;> linarith [hs.1, hs.2]
+  · intro i j hij z hi hj
+    have hne : affineSpan ℝ ({(-2 : ℂ), 2} : Set ℂ) ≠
+        affineSpan ℝ ({2 * Complex.I, -2 * Complex.I} : Set ℂ) := by
+      intro he
+      have hm : (-2 : ℂ) ∈ affineSpan ℝ ({2 * Complex.I, -2 * Complex.I} : Set ℂ) :=
+        he ▸ left_mem_affineSpan_pair _ _ _
+      obtain ⟨s, hs⟩ := mem_affineSpan_pair_iff_exists_lineMap_eq.mp hm
+      have hre := congrArg Complex.re hs
+      norm_num [AffineMap.lineMap_apply_module'] at hre
+    rcases openRoute_crosses_only_first_last i j hij hi hj with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact hne
+    · exact hne.symm
+  · intro i j k hij hki hkj z hi hj hk
+    rcases openRoute_crosses_only_first_last i j hij hi hj with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+      have he := openRoute_crosses_only_first_last k _ hki hk hi <;> rcases he with he | he <;>
+      first | exact hki he.1 | exact hkj he.1
 
 private def route : Route :=
   ⟨5, ![-2, 2, 2 + 2 * Complex.I, 2 * Complex.I, -2 * Complex.I, -2 - 2 * Complex.I, -2]⟩
@@ -49,6 +115,45 @@ private theorem constant_coordinate (f : ℂ →ᵃ[ℝ] ℝ) {a b w : ℂ} {c :
     (ha : f a = c) (hb : f b = c) (hw : w ∈ segment ℝ a b) : f w = c := by
   simpa only [image_segment, ha, hb, segment_same, Set.mem_singleton_iff] using
     Set.mem_image_of_mem f hw
+
+-- The source has a genuine interior crossing, and the observer meets its horizontal segment.
+example :
+    let observer := Route.line
+      (((-3 / 2 : ℝ) : ℂ) - Complex.I) (((-3 / 2 : ℝ) : ℂ) + Complex.I)
+    ¬openRoute.IsSimple ∧ ∃ q : Route, q.IsSimple ∧ q.start = openRoute.start ∧
+      q.finish = openRoute.finish ∧ q.intersectionParity observer =
+        openRoute.intersectionParity observer := by
+  intro observer
+  have he : openRoute.eval 0 (1 / 2) = openRoute.eval 3 (1 / 2) := by
+    change AffineMap.lineMap (openPoint 0) (openPoint 1) (1 / 2 : ℝ) =
+      AffineMap.lineMap (openPoint 3) (openPoint 4) (1 / 2 : ℝ)
+    apply Complex.ext <;> norm_num [openPoint, AffineMap.lineMap_apply_module']
+  refine ⟨fun hs => ?_, ?_⟩
+  · have h := hs.index_time_eq_of_eval_eq_of_mem_Ioo 0 3 (by norm_num) (by norm_num) he
+    exact (by decide : (0 : Fin 4) ≠ 3) h.1
+  · have hclosed : IsClosed observer.support := by
+      dsimp only [observer]
+      rw [Route.support_line, segment_eq_image_lineMap]
+      exact (isCompact_Icc.image AffineMap.lineMap_continuous).isClosed
+    have havoid : Disjoint (openSegmentCrossings
+        (fun i : Fin openRoute.segments => openRoute.point i.castSucc)
+        (fun i => openRoute.point i.succ)) observer.support := by
+      apply Set.disjoint_left.mpr
+      rintro z ⟨i, j, hij, hi, hj⟩ hobs
+      have hlast : z ∈ openSegment ℝ (2 * Complex.I : ℂ) (-2 * Complex.I) := by
+        rcases openRoute_crosses_only_first_last i j hij hi hj with ⟨_, rfl⟩ | ⟨rfl, _⟩
+        · exact hj
+        · exact hi
+      have hz := constant_coordinate Complex.reCLM.toLinearMap.toAffineMap
+        (c := 0) (by norm_num) (by norm_num) (openSegment_subset_segment ℝ _ _ hlast)
+      dsimp only [observer] at hobs
+      rw [Route.support_line] at hobs
+      have hz' := constant_coordinate Complex.reCLM.toLinearMap.toAffineMap
+        (c := -3 / 2) (by simp [Complex.sub_re]) (by simp [Complex.add_re]) hobs
+      linarith
+    obtain ⟨q, hq, _, hs, hf, _, hcontacts⟩ := openRoute_regular.exists_simple_replacement
+      hclosed havoid
+    exact ⟨q, hq, hs, hf, hcontacts.parity_eq observer (fun _ h => h)⟩
 
 private theorem outside_disk {w : ℂ} (h : 2 ≤ ‖w‖) : w ∉ Metric.closedBall (0 : ℂ) 1 := by
   simpa only [Metric.mem_closedBall, dist_zero_right] using

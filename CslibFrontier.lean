@@ -9748,6 +9748,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Convexity
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut
 public import CslibFrontier.Crypto.Protocols.VOLE.World
+public import CslibFrontier.Foundations.Geometry.Polygonal.SimplifyCrossings
 public import CslibFrontier.Computability.Complexity.Classes.EXPSPACE
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.GarblerSetup
 public import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1

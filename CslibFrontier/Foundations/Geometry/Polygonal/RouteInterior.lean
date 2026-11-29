@@ -32,6 +32,16 @@ theorem not_atEnd_of_mem_Ioo (p : Route) (i : Fin p.segments)
   · linarith [ht.1]
   · linarith [ht.2]
 
+/-- An endpoint parameter of a segment gives its listed point and route position. -/
+theorem exists_point_at_end_parameter {p : Route} (k : Fin p.segments) {u : ℝ}
+    (hu : u ∈ Set.Icc 0 1) (hopen : u ∉ Set.Ioo 0 1) :
+    ∃ a : Fin (p.segments + 1), p.eval k u = p.point a ∧ p.position k u = (a.val : ℝ) := by
+  rcases Set.mem_insert_iff.mp
+      ((Set.ext_iff.mp (Set.Icc_sdiff_Ioo_same (zero_le_one' ℝ)) u).mp ⟨hu, hopen⟩) with rfl | he
+  · exact ⟨k.castSucc, AffineMap.lineMap_apply_zero _ _, add_zero _⟩
+  · obtain rfl := Set.mem_singleton_iff.mp he
+    exact ⟨k.succ, AffineMap.lineMap_apply_one _ _, by simp [position]⟩
+
 /-- A contact in an open segment of a simple route identifies its index and parameter,
 even when the other parameter is initially only known to be in the closed unit interval. -/
 theorem IsSimple.index_time_eq_of_eval_eq_of_mem_Ioo {p : Route} (hp : p.IsSimple)
