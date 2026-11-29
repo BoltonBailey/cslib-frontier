@@ -126,8 +126,7 @@ Social welfare and social choice functions on strict rankings, from Arrow's impo
   Instantiate both directions for concrete relations such as DNF assignments.
 - **Approximate counting of matchings and permanents:** randomized approximate counting for matchings and permanents of nonnegative rational matrices through explicit mixing and reduction theorems.
   Reuse the coupling and expander APIs and connect to the separate Stockmeyer oracle-counting track where their hypotheses agree.
-- **Permanent bounds:** extensions of Brégman's upper bound to nonnegative real matrices (for example Soules 2000).
-  The van der Waerden lower bound for doubly stochastic matrices (Egorychev–Falikman, or Gurvits's capacity proof), the Kahn–Lovász bound for perfect matchings of general graphs, and their use in approximate-counting analyses.
+- **Permanent bounds:** use the formalized permanent inequalities (`CslibFrontier/Foundations/Combinatorics/VanDerWaerden.lean`, `SoulesPermanent.lean`, `KahnLovasz.lean` and `Bregman.lean`) in approximate-counting analyses, and characterize equality cases beyond uniform matrices and block-diagonal 0/1 matrices.
 
 ### Constructive probabilistic methods
 
