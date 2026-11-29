@@ -30,6 +30,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
@@ -933,17 +934,6 @@ private theorem nthRoot_le_rpow_real {r_w : ℕ} (hr : 0 < r_w) (n : ℕ) :
           mul_inv_cancel₀ (Nat.cast_ne_zero.mpr hr.ne'), Real.rpow_one]
     _ ≤ (n : ℝ) ^ ((r_w : ℝ)⁻¹) :=
         Real.rpow_le_rpow (pow_nonneg (Nat.cast_nonneg _) _) hpow (by positivity)
-
-/-- For any real exponents `a < b` and real constant `c`, `c * n ^ a ≤ n ^ b` eventually. -/
-private theorem eventually_mul_rpow_le_rpow {a b : ℝ} (hab : a < b) (c : ℝ) :
-    ∀ᶠ n : ℕ in atTop, c * (n : ℝ) ^ a ≤ (n : ℝ) ^ b := by
-  have ht := (tendsto_rpow_atTop (sub_pos.mpr hab)).comp tendsto_natCast_atTop_atTop
-  filter_upwards [ht.eventually_ge_atTop c, eventually_ge_atTop 1] with n hn h1
-  have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
-  calc c * (n : ℝ) ^ a
-      ≤ (n : ℝ) ^ (b - a) * (n : ℝ) ^ a :=
-        mul_le_mul_of_nonneg_right hn (Real.rpow_nonneg hn0.le a)
-    _ = (n : ℝ) ^ b := by rw [← Real.rpow_add hn0, sub_add_cancel]
 
 /-- For `(r_w : ℝ)⁻¹ < ε`, any `C * (n + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w n)` is eventually
 bounded by `2 ^ (n ^ ε)`. -/
