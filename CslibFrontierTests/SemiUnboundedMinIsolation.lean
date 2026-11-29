@@ -345,21 +345,17 @@ example (ℓ : ℕ) (code : Fin 3 → Fin ℓ → Bool) (seed : Fin ℓ → Bool
   intro hiso
   have heval : x1OrX2.Eval 2 :=
     (x1OrX2.eval_or rfl).mpr ⟨0, Or.inl rfl, (x1OrX2.eval_leaf rfl).mpr rfl⟩
-  let t₀ : x1OrX2.ProofTree 2 := .orChoice rfl (Or.inl rfl) (.leaf rfl)
-  let t₁ : x1OrX2.ProofTree 2 := .orChoice rfl (Or.inr rfl) (.leaf rfl)
-  have hne : t₀ ≠ t₁ := by
-    intro h
-    have hchild :
-        (match t₀ with | .orChoice (c := c) _ _ _ => c | _ => 2) =
-        (match t₁ with | .orChoice (c := c) _ _ _ => c | _ => 2) :=
-      congrArg (fun t => match t with | .orChoice (c := c) _ _ _ => c | _ => 2) h
-    exact (by decide : (0 : Fin 3) ≠ 1) hchild
-  have hmin₀ : IsMinOn (ProofTree.weight (x1OrX2.seededGateWeight code seed)) Set.univ t₀ :=
-    isMinOn_univ_iff.mpr fun _ => Nat.zero_le _
-  have hmin₁ : IsMinOn (ProofTree.weight (x1OrX2.seededGateWeight code seed)) Set.univ t₁ :=
-    isMinOn_univ_iff.mpr fun _ => Nat.zero_le _
-  obtain ⟨t, _, huniq⟩ := hiso 2 heval
-  exact hne ((huniq t₀ hmin₀).trans (huniq t₁ hmin₁).symm)
+  let w := x1OrX2.seededGateWeight code seed
+  let t₀ : x1OrX2.ProofTree 0 := .leaf rfl
+  let t₁ : x1OrX2.ProofTree 1 := .leaf rfl
+  have hle (u : Fin 3) (_ : x1OrX2.orChild 2 u) (p : x1OrX2.ProofTree u) :
+      t₀.weight w ≤ p.weight w := Nat.zero_le _
+  have huniq (p : x1OrX2.ProofTree 0) (_ : IsMinOn (ProofTree.weight w) Set.univ p) :
+      p = t₀ := by
+    cases p <;> first | rfl | contradiction
+  have hstrict := (x1OrX2.existsUnique_isMinOn_orChoice_iff w (g := 2) rfl
+    (Or.inl rfl) t₀ hle huniq).mp (hiso 2 heval)
+  exact (Nat.lt_irrefl 0) (hstrict 1 (Or.inr rfl) (by decide) t₁)
 
 -- Inserting a layer of unary AND gates above `x₁, x₂` restores normal form and min-isolation.
 private def x1OrX2NormalForm : LayeredSemiUnboundedCircuit (Fin 5) where

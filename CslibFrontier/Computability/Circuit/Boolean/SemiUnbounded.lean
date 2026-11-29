@@ -488,17 +488,57 @@ theorem isMinOn_andBinary_iff {g l r : G} (hkind : C.kind g = .and (.binary l r)
       exact Nat.add_le_add (Nat.add_le_add_left (hl tl') _) (hr tr')
     | _ => cases hkind.symm.trans ‹_›
 
+/-- An OR proof tree is minimum precisely when its chosen child tree is no heavier than
+any proof tree of any child. The root weight contributes equally to all the candidates. -/
+theorem isMinOn_orChoice_iff {g c : G} (hkind : C.kind g = .or) (hchild : C.orChild g c)
+    (t : ProofTree C c) :
+    IsMinOn (ProofTree.weight w) Set.univ (.orChoice hkind hchild t) ↔
+      ∀ u, C.orChild g u → ∀ p : ProofTree C u, t.weight w ≤ p.weight w := by
+  rw [isMinOn_univ_iff]
+  constructor
+  · intro h u hu p
+    exact Nat.le_of_add_le_add_left (h (.orChoice hkind hu p))
+  · intro h p
+    cases p with
+    | orChoice _ hu sub => exact Nat.add_le_add_left (h _ hu sub) _
+    | _ => cases hkind.symm.trans ‹_›
+
 /-- The chosen child subtree of a minimum-weight proof tree at an OR gate is itself a
 minimum-weight proof tree of that child. -/
 theorem isMinOn_orChoice_sub {g c : G} (hkind : C.kind g = .or) (hchild : C.orChild g c)
     {t : ProofTree C c}
     (hmin : IsMinOn (ProofTree.weight w) Set.univ (.orChoice hkind hchild t)) :
-    IsMinOn (ProofTree.weight w) Set.univ t := by
-  rw [isMinOn_univ_iff] at hmin ⊢
-  intro t'
-  have := hmin (.orChoice hkind hchild t')
-  simp only [ProofTree.weight] at this
-  omega
+    IsMinOn (ProofTree.weight w) Set.univ t :=
+  isMinOn_univ_iff.mpr ((isMinOn_orChoice_iff w hkind hchild t).mp hmin c hchild)
+
+/-- Given a cheapest child tree and uniqueness at that child, the OR gate is isolated
+exactly when every tree from another child is strictly heavier. -/
+theorem existsUnique_isMinOn_orChoice_iff {g c : G} (hkind : C.kind g = .or)
+    (hchild : C.orChild g c) (t : ProofTree C c)
+    (hle : ∀ u, C.orChild g u → ∀ p : ProofTree C u, t.weight w ≤ p.weight w)
+    (huniq : ∀ p : ProofTree C c, IsMinOn (ProofTree.weight w) Set.univ p → p = t) :
+    (∃! p : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ p) ↔
+      ∀ u, C.orChild g u → u ≠ c → ∀ p : ProofTree C u, t.weight w < p.weight w := by
+  have ht := (isMinOn_orChoice_iff w hkind hchild t).mpr hle
+  constructor
+  · rintro ⟨q, _, huq⟩ u hu hne p
+    refine lt_of_le_of_ne (hle u hu p) fun heq => ?_
+    have hp : IsMinOn (ProofTree.weight w) Set.univ (.orChoice hkind hu p) :=
+      (isMinOn_orChoice_iff w hkind hu p).mpr fun v hv s => heq ▸ hle v hv s
+    have he := (huq _ hp).trans (huq _ ht).symm
+    injection he with _ he
+    exact hne he
+  · intro hstrict
+    refine ⟨.orChoice hkind hchild t, ht, fun p hp => ?_⟩
+    cases p with
+    | @orChoice _ u h hu p =>
+        have hp_le := (isMinOn_orChoice_iff w h hu p).mp hp c hchild t
+        have he : u = c := by
+          by_contra hne
+          exact (not_lt_of_ge hp_le) (hstrict u hu hne p)
+        subst u
+        rw [huniq p (isMinOn_orChoice_sub w h hu hp)]
+    | _ => cases hkind.symm.trans ‹_›
 
 /-- If at every OR gate, distinct satisfied children have distinct minimum proof-tree weights,
 then the weighting is min-isolating for every gate evaluating to `true`. -/
@@ -554,11 +594,9 @@ theorem isMinIsolating_of_separated (C : LayeredSemiUnboundedCircuit G)
       | @orChoice _ c₂ h₂ hc₂ sub₂ =>
         have hs₁ := isMinOn_orChoice_sub w h₁ hc₁ hp
         have hs₂ := isMinOn_orChoice_sub w h₁ hc₂ hq
-        have heqW : sub₁.weight w = sub₂.weight w := by
-          have hle₁ := isMinOn_univ_iff.mp hp (.orChoice h₁ hc₂ sub₂)
-          have hle₂ := isMinOn_univ_iff.mp hq (.orChoice h₁ hc₁ sub₁)
-          simp only [ProofTree.weight] at hle₁ hle₂
-          omega
+        have heqW : sub₁.weight w = sub₂.weight w := le_antisymm
+          ((isMinOn_orChoice_iff w h₁ hc₁ sub₁).mp hp c₂ hc₂ sub₂)
+          ((isMinOn_orChoice_iff w h₂ hc₂ sub₂).mp hq c₁ hc₁ sub₁)
         have hchildEq : c₁ = c₂ := by
           by_contra hne
           exact separated g h₁ hc₁ hc₂ hne hs₁ hs₂ heqW
