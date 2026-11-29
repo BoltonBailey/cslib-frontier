@@ -137,26 +137,25 @@ variable (A) in
 private theorem length_of_mem_cuts {sep cur : List Bool} {f : ℕ} {tk : Bool} {fs : List ℕ}
     {as rest out l : List (List Bool)} (h : l ∈ cuts sep f tk cur fs as rest out) :
     l.length = fs.length + out.length + 1 := by
-  induction hn : fs.length + rest.length using Nat.strong_induction_on
-    generalizing f tk cur fs as rest out with
-  | _ n ih =>
-  rw [cuts_eq, List.mem_append] at h
-  rcases h with h | h
-  · split_ifs at h
-    · cases fs with
-      | nil =>
-        simp only [cutsClose] at h
-        split_ifs at h
-        · simp [List.mem_singleton.1 h]
-        · simp at h
-      | cons f' fs' =>
-        have := ih _ (by simp only [List.length_cons] at hn; omega) h rfl
-        simp only [List.length_cons] at this ⊢
-        omega
-    · simp at h
-  · cases rest with
-    | nil => simp [cutsTake] at h
-    | cons a r => exact ih _ (by simp only [List.length_cons] at hn; omega) h rfl
+  fun_induction cuts sep f tk cur fs as rest out with
+  | case1 f tk cur fs as rest out ihClose ihTake =>
+    rw [List.mem_append] at h
+    rcases h with h | h
+    · split at h
+      · cases fs with
+        | nil =>
+          change l ∈ (if rest = [] then [cur :: out] else []) at h
+          split at h
+          · simp [List.mem_singleton.1 h]
+          · exact (List.not_mem_nil h).elim
+        | cons =>
+          have := ihClose h
+          simp only [List.length_cons] at this ⊢
+          omega
+      · exact (List.not_mem_nil h).elim
+    · cases rest with
+      | nil => exact (List.not_mem_nil h).elim
+      | cons => exact ihTake h
 
 /-- Every outcome of the cuts of a list of tapes has at most `N` strings if every tape has at most
 `N` partners and there are at most `N` strings at the beginning. -/

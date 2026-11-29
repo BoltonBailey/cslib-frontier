@@ -778,8 +778,8 @@ private theorem successful_walk (adjacent : Fin N → Fin N → Bool)
     (hf : (M).FirstHalting input bits (boundary r))
     (hret : (M).replay input bits (boundary r) = .done (some left)) :
     ∃ tail, bits = selectors clock tail ∧ walkResult adjacent r tail = some left := by
-  induction hr : r.fuel using Nat.strong_induction_on generalizing r bits with
-  | ind fuel ih =>
+  induction r using (measure Registers.fuel).wf.induction generalizing bits with
+  | h r ih =>
     obtain ⟨pre, rest, rfl, hfirst⟩ :=
       choice_prefix edge start verdict clock initial input r bits hret
     have hsuffix := firstHalting_suffix edge start verdict clock initial input pre rest _ hf
@@ -829,7 +829,8 @@ private theorem successful_walk (adjacent : Fin N → Fin N → Bool)
             have hsuffix' := firstHalting_suffix edge start verdict clock initial input
               (List.replicate (clock + 1) false) suffix _ hlast
             simp only [replay_call_done, hclock, hgood, Bool.and_self, ite_true] at hsuffix'
-            obtain ⟨tail, htail, hwalk⟩ := ih k (by omega) _ _ hsuffix' hnext rfl
+            have hlt : k < r.fuel := hfuel.symm ▸ Nat.lt_succ_self k
+            obtain ⟨tail, htail, hwalk⟩ := ih _ hlt _ hsuffix' hnext
             exact ⟨v :: tail, by simp [selectors, htail, List.replicate_succ], by
               simp [walkResult_cons, hfuel, (hedge r.current v).symm.trans hgood, hwalk]⟩
       · have hh : NondeterministicChoice.isHalted ((C).run input pre) = true := hfirst.1

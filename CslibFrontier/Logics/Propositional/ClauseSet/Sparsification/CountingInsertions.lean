@@ -215,42 +215,45 @@ theorem countingInsertionCount_le_pow {M : ℕ} (hM : 2 ≤ M)
     (declared : Finset V) (hsupport : ∀ C ∈ ψ 0, ∀ l ∈ C, l.1 ∈ declared)
     {j : ℕ} (hj : 1 ≤ j) :
     countingInsertionCount N ψ c H b j ≤ 4 * (3 * M) ^ (j - 1) * declared.card := by
-  have hθ : ∀ r, 1 ≤ M ^ r := fun r => Nat.one_le_pow r M (by omega)
-  induction j using Nat.strong_induction_on with
-  | _ j ih =>
-    obtain rfl | hj2 : j = 1 ∨ 2 ≤ j := by omega
-    · simpa using (countingInsertionCount_one_le hθ N ψ c H b hstep
-        (fun i hi => (hchoice i hi).1) hred declared hsupport).trans
-        (Nat.mul_le_mul_right _ (Nat.le_add_left 2 2))
-    have hterm (i : ℕ) (hi : i ∈ Ico 1 j) :
-        M ^ (j - i) * countingInsertionCount N ψ c H b i ≤
-          (4 * declared.card * M ^ (j - 1)) * 3 ^ (i - 1) := by
-      obtain ⟨hi1, hij⟩ := mem_Ico.mp hi
-      have hpow : M ^ (j - i) * M ^ (i - 1) = M ^ (j - 1) := by rw [← pow_add]; congr 1; omega
-      calc
-        _ ≤ M ^ (j - i) * (4 * (3 * M) ^ (i - 1) * declared.card) :=
-          Nat.mul_le_mul_left _ (ih i hij hi1)
-        _ = (4 * declared.card * (M ^ (j - i) * M ^ (i - 1))) * 3 ^ (i - 1) := by
-          rw [mul_pow]
-          ring
-        _ = _ := by rw [hpow]
-    have hgeom : 1 + 2 * (∑ i ∈ Ico 1 j, (3 : ℕ) ^ (i - 1)) = 3 ^ (j - 1) := by
-      rw [sum_Ico_eq_sum_range]
-      simpa only [Nat.add_sub_cancel_left, Nat.add_sub_cancel, Nat.reduceAdd, mul_comm, add_comm]
-        using geom_sum_mul_add (2 : ℕ) (j - 1)
+  have hθ : ∀ r, 1 ≤ M ^ r := fun r => Nat.one_le_pow r M (zero_lt_two.trans_le hM)
+  rcases Nat.eq_or_lt_of_le hj with h | hj2
+  · subst j
+    simpa using (countingInsertionCount_one_le hθ N ψ c H b hstep
+      (fun i hi => (hchoice i hi).1) hred declared hsupport).trans
+      (Nat.mul_le_mul_right _ (Nat.le_add_left 2 2))
+  have hterm (i : ℕ) (hi : i ∈ Ico 1 j) :
+      M ^ (j - i) * countingInsertionCount N ψ c H b i ≤
+        (4 * declared.card * M ^ (j - 1)) * 3 ^ (i - 1) := by
+    obtain ⟨hi1, hij⟩ := mem_Ico.mp hi
+    have hpow : M ^ (j - i) * M ^ (i - 1) = M ^ (j - 1) := by
+      rw [← pow_add, Nat.sub_add_sub_cancel hij.le hi1]
     calc
-      _ ≤ 4 * declared.card * M ^ (j - 1) +
-          2 * ∑ i ∈ Ico 1 j, M ^ (j - i) * countingInsertionCount N ψ c H b i :=
-        countingInsertionCount_le_rec hθ N ψ c H b hstep hchoice hred hnt declared hsupport hj2
-      _ ≤ 4 * declared.card * M ^ (j - 1) +
-          2 * ∑ i ∈ Ico 1 j, (4 * declared.card * M ^ (j - 1)) * 3 ^ (i - 1) :=
-        Nat.add_le_add_left (Nat.mul_le_mul_left 2 (sum_le_sum hterm)) _
-      _ = (4 * declared.card * M ^ (j - 1)) *
-          (1 + 2 * ∑ i ∈ Ico 1 j, 3 ^ (i - 1)) := by
-        rw [← mul_sum]
-        ring
-      _ = (4 * declared.card * M ^ (j - 1)) * 3 ^ (j - 1) := by rw [hgeom]
-      _ = _ := by rw [mul_pow]; ring
+      _ ≤ M ^ (j - i) * (4 * (3 * M) ^ (i - 1) * declared.card) :=
+        Nat.mul_le_mul_left _
+          (countingInsertionCount_le_pow hM N ψ c H b hstep hchoice hred hnt declared hsupport hi1)
+      _ = (4 * declared.card * (M ^ (j - i) * M ^ (i - 1))) * 3 ^ (i - 1) := by
+        rw [mul_pow]
+        ac_rfl
+      _ = _ := by rw [hpow]
+  have hgeom : 1 + 2 * (∑ i ∈ Ico 1 j, (3 : ℕ) ^ (i - 1)) = 3 ^ (j - 1) := by
+    rw [sum_Ico_eq_sum_range]
+    simpa only [Nat.add_sub_cancel_left, Nat.add_sub_cancel, Nat.reduceAdd, mul_comm, add_comm]
+      using geom_sum_mul_add (2 : ℕ) (j - 1)
+  calc
+    _ ≤ 4 * declared.card * M ^ (j - 1) +
+        2 * ∑ i ∈ Ico 1 j, M ^ (j - i) * countingInsertionCount N ψ c H b i :=
+      countingInsertionCount_le_rec hθ N ψ c H b hstep hchoice hred hnt declared hsupport hj2
+    _ ≤ 4 * declared.card * M ^ (j - 1) +
+        2 * ∑ i ∈ Ico 1 j, (4 * declared.card * M ^ (j - 1)) * 3 ^ (i - 1) :=
+      Nat.add_le_add_left (Nat.mul_le_mul_left 2 (sum_le_sum hterm)) _
+    _ = (4 * declared.card * M ^ (j - 1)) *
+        (1 + 2 * ∑ i ∈ Ico 1 j, 3 ^ (i - 1)) := by
+      rw [← mul_sum]
+      ring
+    _ = (4 * declared.card * M ^ (j - 1)) * 3 ^ (j - 1) := by rw [hgeom]
+    _ = _ := by rw [mul_pow]; ac_rfl
+termination_by j
+decreasing_by exact hij
 
 /-- The closed insertion bound also holds for any declared-variable budget above the finite
 support's cardinality. No inhabitance or positivity of that budget is required. -/

@@ -599,255 +599,253 @@ private theorem exists_binTree_of_connects {δ : α → α → ℕ} (hdiag : ∀
         (∀ v ∈ B.verts, v = r₀ ∨ v ∈ R ∨ ∃ e ∈ F, v = e.1 ∨ v = e.2) ∧
         δ r₀ B.root + B.cost δ ≤ edgeCost δ F := by
   classical
-  intro F
-  induction hlen : F.length using Nat.strong_induction_on generalizing F with
-  | ind n ih =>
-    intro r₀ R hRne hconn
-    -- First check if some edge `e ∈ F` is redundant for `Connects F (r₀ :: R)`.
-    by_cases hred : ∃ e ∈ F, Connects (F.erase e) (r₀ :: R)
-    · obtain ⟨e, heF, hconn'⟩ := hred
-      have hlt : (F.erase e).length < n := by
-        rw [← hlen, List.length_erase_of_mem heF]
-        exact Nat.sub_lt (List.length_pos_of_mem heF) Nat.one_pos
-      obtain ⟨B, hBl, hRl, hBv, hBc⟩ := ih (F.erase e).length hlt (F.erase e) rfl r₀ R hRne hconn'
-      have hcost_le : edgeCost δ (F.erase e) ≤ edgeCost δ F :=
-        List.Sublist.sum_le_sum (List.erase_sublist.map _) fun _ _ => Nat.zero_le _
-      exact ⟨B, hBl, hRl, fun v hv => (hBv v hv).imp id (fun h => h.imp id
-        fun ⟨f, hf, hfv⟩ => ⟨f, List.mem_of_mem_erase hf, hfv⟩), hBc.trans hcost_le⟩
-    · push Not at hred
-      -- Check if every `x ∈ R` equals `r₀`.
-      by_cases hall : ∀ x ∈ R, x = r₀
-      · obtain ⟨r₁, hr₁⟩ := List.exists_mem_of_ne_nil R hRne
-        have hr1_eq : r₁ = r₀ := hall r₁ hr₁
-        refine ⟨.leaf r₀, fun x hx => ?_, fun x hx => ?_, fun v hv => ?_, ?_⟩
-        · rw [List.mem_singleton.mp hx, ← hr1_eq]; exact hr₁
-        · rw [hall x hx]; exact List.mem_cons_self
-        · exact Or.inl (List.mem_singleton.mp hv)
-        · simp [BinTree.root, BinTree.cost, hdiag r₀]
-      · -- Some `x ∈ R` differs from `r₀`, so some edge `e ∈ F` touches `r₀`.
-        push Not at hall
-        obtain ⟨r₁, hr₁, hr₁_ne⟩ := hall
-        have htouch : ∃ e ∈ F, e.1 = r₀ ∨ e.2 = r₀ := by
-          have hrel := hconn r₁ (List.mem_cons_of_mem _ hr₁) r₀ List.mem_cons_self
-          have hboth : ∀ s t, Relation.EqvGen (fun p q => (p, q) ∈ F) s t →
-              s ≠ t → (∃ e ∈ F, e.1 = s ∨ e.2 = s) ∧ (∃ e ∈ F, e.1 = t ∨ e.2 = t) := by
-            intro s t hst
-            induction hst with
-            | rel p q hpq =>
-              exact fun _ => ⟨⟨(p, q), hpq, Or.inl rfl⟩, ⟨(p, q), hpq, Or.inr rfl⟩⟩
-            | refl => intro h; exact absurd rfl h
-            | symm _ _ _ ih'' => intro h; exact (ih'' h.symm).symm
-            | trans a' b' c' _ _ ih1 ih2 =>
-              intro hac
-              by_cases hab : a' = b'
-              · exact hab ▸ ih2 (hab ▸ hac)
-              · by_cases hbc : b' = c'
-                · exact hbc ▸ ih1 (hbc ▸ hac)
-                · exact ⟨(ih1 hab).1, (ih2 hbc).2⟩
-          exact (hboth r₁ r₀ hrel hr₁_ne).2
-        obtain ⟨e, heF, he_r₀⟩ := htouch
-        let v : α := if e.1 = r₀ then e.2 else e.1
-        have he_cost : δ r₀ v = δ e.1 e.2 := by
-          rcases he_r₀ with h1 | h2
+  intro F r₀ R hRne hconn
+  -- First check if some edge `e ∈ F` is redundant for `Connects F (r₀ :: R)`.
+  by_cases hred : ∃ e ∈ F, Connects (F.erase e) (r₀ :: R)
+  · obtain ⟨e, heF, hconn'⟩ := hred
+    have hlt : (F.erase e).length < F.length := by
+      rw [List.length_erase_of_mem heF]
+      exact Nat.sub_lt (List.length_pos_of_mem heF) Nat.one_pos
+    obtain ⟨B, hBl, hRl, hBv, hBc⟩ :=
+      exists_binTree_of_connects hdiag hsymm htri (F.erase e) r₀ R hRne hconn'
+    have hcost_le : edgeCost δ (F.erase e) ≤ edgeCost δ F :=
+      List.Sublist.sum_le_sum (List.erase_sublist.map _) fun _ _ => Nat.zero_le _
+    exact ⟨B, hBl, hRl, fun v hv => (hBv v hv).imp id (fun h => h.imp id
+      fun ⟨f, hf, hfv⟩ => ⟨f, List.mem_of_mem_erase hf, hfv⟩), hBc.trans hcost_le⟩
+  · push Not at hred
+    -- Check if every `x ∈ R` equals `r₀`.
+    by_cases hall : ∀ x ∈ R, x = r₀
+    · obtain ⟨r₁, hr₁⟩ := List.exists_mem_of_ne_nil R hRne
+      have hr1_eq : r₁ = r₀ := hall r₁ hr₁
+      refine ⟨.leaf r₀, fun x hx => ?_, fun x hx => ?_, fun v hv => ?_, ?_⟩
+      · rw [List.mem_singleton.mp hx, ← hr1_eq]; exact hr₁
+      · rw [hall x hx]; exact List.mem_cons_self
+      · exact Or.inl (List.mem_singleton.mp hv)
+      · simp [BinTree.root, BinTree.cost, hdiag r₀]
+    · -- Some `x ∈ R` differs from `r₀`, so some edge `e ∈ F` touches `r₀`.
+      push Not at hall
+      obtain ⟨r₁, hr₁, hr₁_ne⟩ := hall
+      have htouch : ∃ e ∈ F, e.1 = r₀ ∨ e.2 = r₀ := by
+        have hrel := hconn r₁ (List.mem_cons_of_mem _ hr₁) r₀ List.mem_cons_self
+        have hboth : ∀ s t, Relation.EqvGen (fun p q => (p, q) ∈ F) s t →
+            s ≠ t → (∃ e ∈ F, e.1 = s ∨ e.2 = s) ∧ (∃ e ∈ F, e.1 = t ∨ e.2 = t) := by
+          intro s t hst
+          induction hst with
+          | rel p q hpq =>
+            exact fun _ => ⟨⟨(p, q), hpq, Or.inl rfl⟩, ⟨(p, q), hpq, Or.inr rfl⟩⟩
+          | refl => intro h; exact absurd rfl h
+          | symm _ _ _ ih'' => intro h; exact (ih'' h.symm).symm
+          | trans a' b' c' _ _ ih1 ih2 =>
+            intro hac
+            by_cases hab : a' = b'
+            · exact hab ▸ ih2 (hab ▸ hac)
+            · by_cases hbc : b' = c'
+              · exact hbc ▸ ih1 (hbc ▸ hac)
+              · exact ⟨(ih1 hab).1, (ih2 hbc).2⟩
+        exact (hboth r₁ r₀ hrel hr₁_ne).2
+      obtain ⟨e, heF, he_r₀⟩ := htouch
+      let v : α := if e.1 = r₀ then e.2 else e.1
+      have he_cost : δ r₀ v = δ e.1 e.2 := by
+        rcases he_r₀ with h1 | h2
+        · simp [v, h1]
+        · by_cases h1 : e.1 = r₀
           · simp [v, h1]
-          · by_cases h1 : e.1 = r₀
-            · simp [v, h1]
-            · simp [v, h1, h2, hsymm]
-        have he_ends : (e.1 = r₀ ∧ e.2 = v) ∨ (e.1 = v ∧ e.2 = r₀) := by
-          rcases he_r₀ with h1 | h2
+          · simp [v, h1, h2, hsymm]
+      have he_ends : (e.1 = r₀ ∧ e.2 = v) ∨ (e.1 = v ∧ e.2 = r₀) := by
+        rcases he_r₀ with h1 | h2
+        · exact Or.inl ⟨h1, by simp [v, h1]⟩
+        · by_cases h1 : e.1 = r₀
           · exact Or.inl ⟨h1, by simp [v, h1]⟩
-          · by_cases h1 : e.1 = r₀
-            · exact Or.inl ⟨h1, by simp [v, h1]⟩
-            · exact Or.inr ⟨by simp [v, h1], h2⟩
-        let F' := F.erase e
-        have hF'_len : F'.length < n := by
-          rw [← hlen, List.length_erase_of_mem heF]
-          exact Nat.sub_lt (List.length_pos_of_mem heF) Nat.one_pos
-        -- `F'` disconnects `r₀` from `v` (otherwise `F'` would still connect `r₀ :: R`).
-        have hdisc : ¬ Relation.EqvGen (fun x y => (x, y) ∈ F') r₀ v := by
-          intro hrv
-          apply hred e heF
-          intro a ha b hb
-          have hlift : ∀ x y, Relation.EqvGen (fun p q => (p, q) ∈ F) x y →
-              Relation.EqvGen (fun p q => (p, q) ∈ F') x y := by
-            intro x y hxy
-            induction hxy with
-            | rel p q hpq =>
-              by_cases hpqe : (p, q) = e
-              · rcases he_ends with ⟨h1, h2⟩ | ⟨h1, h2⟩
-                · have hp : p = r₀ := (congrArg Prod.fst hpqe).trans h1
-                  have hq : q = v := (congrArg Prod.snd hpqe).trans h2
-                  rw [hp, hq]; exact hrv
-                · have hp : p = v := (congrArg Prod.fst hpqe).trans h1
-                  have hq : q = r₀ := (congrArg Prod.snd hpqe).trans h2
-                  rw [hp, hq]; exact .symm _ _ hrv
-              · exact .rel _ _ ((List.mem_erase_of_ne hpqe).mpr hpq)
-            | refl => exact .refl _
-            | symm _ _ _ ih' => exact .symm _ _ ih'
-            | trans _ _ _ _ _ ih1 ih2 => exact .trans _ _ _ ih1 ih2
-          exact hlift a b (hconn a ha b hb)
-        -- Every vertex connected to `r₀` in `F` is connected in `F'` to either `r₀` or `v`.
-        have hsplit_comp : ∀ x, Relation.EqvGen (fun p q => (p, q) ∈ F) x r₀ →
-            Relation.EqvGen (fun p q => (p, q) ∈ F') x r₀ ∨
-            Relation.EqvGen (fun p q => (p, q) ∈ F') x v := by
-          have hinv : ∀ x y, Relation.EqvGen (fun p q => (p, q) ∈ F) x y →
-              ((Relation.EqvGen (fun p q => (p, q) ∈ F') x r₀ ∨
-                Relation.EqvGen (fun p q => (p, q) ∈ F') x v) ↔
-               (Relation.EqvGen (fun p q => (p, q) ∈ F') y r₀ ∨
-                Relation.EqvGen (fun p q => (p, q) ∈ F') y v)) := by
-            intro x y hxy
-            induction hxy with
-            | rel p q hpq =>
-              by_cases hpqe : (p, q) = e
-              · rcases he_ends with ⟨h1, h2⟩ | ⟨h1, h2⟩
-                · have hp : p = r₀ := (congrArg Prod.fst hpqe).trans h1
-                  have hq : q = v := (congrArg Prod.snd hpqe).trans h2
-                  rw [hp, hq]; exact iff_of_true (Or.inl (.refl _)) (Or.inr (.refl _))
-                · have hp : p = v := (congrArg Prod.fst hpqe).trans h1
-                  have hq : q = r₀ := (congrArg Prod.snd hpqe).trans h2
-                  rw [hp, hq]; exact iff_of_true (Or.inr (.refl _)) (Or.inl (.refl _))
-              · have hpq' : (p, q) ∈ F' := (List.mem_erase_of_ne hpqe).mpr hpq
-                constructor
-                · rintro (h | h)
-                  · exact Or.inl (.trans _ _ _ (.symm _ _ (.rel _ _ hpq')) h)
-                  · exact Or.inr (.trans _ _ _ (.symm _ _ (.rel _ _ hpq')) h)
-                · rintro (h | h)
-                  · exact Or.inl (.trans _ _ _ (.rel _ _ hpq') h)
-                  · exact Or.inr (.trans _ _ _ (.rel _ _ hpq') h)
-            | refl => exact Iff.rfl
-            | symm _ _ _ ih' => exact ih'.symm
-            | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
-          intro x hx
-          exact (hinv x r₀ hx).mpr (Or.inl (.refl _))
-        -- Split `F'` into `F₁` (`r₀`'s component) and `F₂` (the rest, containing `v`'s component).
-        let pComp : α → Bool := fun x => decide (Relation.EqvGen (fun a b => (a, b) ∈ F') x r₀)
-        let F₁ := F'.filter fun g => pComp g.1
-        let F₂ := F'.filter fun g => !pComp g.1
-        let R₁ := R.filter pComp
-        let R₂ := R.filter fun x => !pComp x
-        have hF_cost : δ r₀ v + edgeCost δ F₁ + edgeCost δ F₂ = edgeCost δ F := by
-          have hperm : F.Perm (e :: F') := List.perm_cons_erase heF
-          have hcostF : edgeCost δ F = δ r₀ v + edgeCost δ F' := by
-            have := (hperm.map fun g => δ g.1 g.2).sum_eq
-            simpa [edgeCost, he_cost] using this
-          have hcostF' : edgeCost δ F₁ + edgeCost δ F₂ = edgeCost δ F' := by
-            have hfilt : ∀ L : List (α × α),
-                edgeCost δ (L.filter fun g => pComp g.1) +
-                edgeCost δ (L.filter fun g => !pComp g.1) = edgeCost δ L := by
-              intro L
-              induction L with
-              | nil => simp [edgeCost]
-              | cons g gs ihg =>
-                cases hpg : pComp g.1 <;>
-                  simp only [List.filter_cons, hpg, Bool.not_false, Bool.not_true,
-                    ↓reduceIte, Bool.false_eq_true, edgeCost, List.map_cons,
-                    List.sum_cons] at ihg ⊢ <;>
-                  omega
-            exact hfilt F'
+          · exact Or.inr ⟨by simp [v, h1], h2⟩
+      let F' := F.erase e
+      have hF'_len : F'.length < F.length := by
+        rw [List.length_erase_of_mem heF]
+        exact Nat.sub_lt (List.length_pos_of_mem heF) Nat.one_pos
+      -- `F'` disconnects `r₀` from `v` (otherwise `F'` would still connect `r₀ :: R`).
+      have hdisc : ¬ Relation.EqvGen (fun x y => (x, y) ∈ F') r₀ v := by
+        intro hrv
+        apply hred e heF
+        intro a ha b hb
+        have hlift : ∀ x y, Relation.EqvGen (fun p q => (p, q) ∈ F) x y →
+            Relation.EqvGen (fun p q => (p, q) ∈ F') x y := by
+          intro x y hxy
+          induction hxy with
+          | rel p q hpq =>
+            by_cases hpqe : (p, q) = e
+            · rcases he_ends with ⟨h1, h2⟩ | ⟨h1, h2⟩
+              · have hp : p = r₀ := (congrArg Prod.fst hpqe).trans h1
+                have hq : q = v := (congrArg Prod.snd hpqe).trans h2
+                rw [hp, hq]; exact hrv
+              · have hp : p = v := (congrArg Prod.fst hpqe).trans h1
+                have hq : q = r₀ := (congrArg Prod.snd hpqe).trans h2
+                rw [hp, hq]; exact .symm _ _ hrv
+            · exact .rel _ _ ((List.mem_erase_of_ne hpqe).mpr hpq)
+          | refl => exact .refl _
+          | symm _ _ _ ih' => exact .symm _ _ ih'
+          | trans _ _ _ _ _ ih1 ih2 => exact .trans _ _ _ ih1 ih2
+        exact hlift a b (hconn a ha b hb)
+      -- Every vertex connected to `r₀` in `F` is connected in `F'` to either `r₀` or `v`.
+      have hsplit_comp : ∀ x, Relation.EqvGen (fun p q => (p, q) ∈ F) x r₀ →
+          Relation.EqvGen (fun p q => (p, q) ∈ F') x r₀ ∨
+          Relation.EqvGen (fun p q => (p, q) ∈ F') x v := by
+        have hinv : ∀ x y, Relation.EqvGen (fun p q => (p, q) ∈ F) x y →
+            ((Relation.EqvGen (fun p q => (p, q) ∈ F') x r₀ ∨
+              Relation.EqvGen (fun p q => (p, q) ∈ F') x v) ↔
+             (Relation.EqvGen (fun p q => (p, q) ∈ F') y r₀ ∨
+              Relation.EqvGen (fun p q => (p, q) ∈ F') y v)) := by
+          intro x y hxy
+          induction hxy with
+          | rel p q hpq =>
+            by_cases hpqe : (p, q) = e
+            · rcases he_ends with ⟨h1, h2⟩ | ⟨h1, h2⟩
+              · have hp : p = r₀ := (congrArg Prod.fst hpqe).trans h1
+                have hq : q = v := (congrArg Prod.snd hpqe).trans h2
+                rw [hp, hq]; exact iff_of_true (Or.inl (.refl _)) (Or.inr (.refl _))
+              · have hp : p = v := (congrArg Prod.fst hpqe).trans h1
+                have hq : q = r₀ := (congrArg Prod.snd hpqe).trans h2
+                rw [hp, hq]; exact iff_of_true (Or.inr (.refl _)) (Or.inl (.refl _))
+            · have hpq' : (p, q) ∈ F' := (List.mem_erase_of_ne hpqe).mpr hpq
+              constructor
+              · rintro (h | h)
+                · exact Or.inl (.trans _ _ _ (.symm _ _ (.rel _ _ hpq')) h)
+                · exact Or.inr (.trans _ _ _ (.symm _ _ (.rel _ _ hpq')) h)
+              · rintro (h | h)
+                · exact Or.inl (.trans _ _ _ (.rel _ _ hpq') h)
+                · exact Or.inr (.trans _ _ _ (.rel _ _ hpq') h)
+          | refl => exact Iff.rfl
+          | symm _ _ _ ih' => exact ih'.symm
+          | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
+        intro x hx
+        exact (hinv x r₀ hx).mpr (Or.inl (.refl _))
+      -- Split `F'` into `F₁` (`r₀`'s component) and `F₂` (the rest, containing `v`'s component).
+      let pComp : α → Bool := fun x => decide (Relation.EqvGen (fun a b => (a, b) ∈ F') x r₀)
+      let F₁ := F'.filter fun g => pComp g.1
+      let F₂ := F'.filter fun g => !pComp g.1
+      let R₁ := R.filter pComp
+      let R₂ := R.filter fun x => !pComp x
+      have hF_cost : δ r₀ v + edgeCost δ F₁ + edgeCost δ F₂ = edgeCost δ F := by
+        have hperm : F.Perm (e :: F') := List.perm_cons_erase heF
+        have hcostF : edgeCost δ F = δ r₀ v + edgeCost δ F' := by
+          have := (hperm.map fun g => δ g.1 g.2).sum_eq
+          simpa [edgeCost, he_cost] using this
+        have hcostF' : edgeCost δ F₁ + edgeCost δ F₂ = edgeCost δ F' := by
+          have hfilt : ∀ L : List (α × α),
+              edgeCost δ (L.filter fun g => pComp g.1) +
+              edgeCost δ (L.filter fun g => !pComp g.1) = edgeCost δ L := by
+            intro L
+            induction L with
+            | nil => simp [edgeCost]
+            | cons g gs ihg =>
+              cases hpg : pComp g.1 <;>
+                simp only [List.filter_cons, hpg, Bool.not_false, Bool.not_true,
+                  ↓reduceIte, Bool.false_eq_true, edgeCost, List.map_cons,
+                  List.sum_cons] at ihg ⊢ <;>
+                omega
+          exact hfilt F'
+        omega
+      have hlift_F₁ : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ F') a b →
+          Relation.EqvGen (fun x y => (x, y) ∈ F') a r₀ →
+          Relation.EqvGen (fun x y => (x, y) ∈ F₁) a b :=
+        fun _ _ hab ha => eqvGen_filter_component hab ha
+      have hlift_F₂ : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ F') a b →
+          Relation.EqvGen (fun x y => (x, y) ∈ F') a v →
+          Relation.EqvGen (fun x y => (x, y) ∈ F₂) a b := by
+        intro a b hab ha
+        have hnot : ¬ Relation.EqvGen (fun p q => (p, q) ∈ F') a r₀ := fun har =>
+          hdisc (.trans _ _ _ (.symm _ _ har) ha)
+        exact eqvGen_filter_of_invariant (P := fun x => !pComp x)
+          (fun _ hg => congrArg (!·) (decide_eq_decide.mpr
+            ⟨fun h => .trans _ _ _ (.symm _ _ (.rel _ _ hg)) h,
+             fun h => .trans _ _ _ (.rel _ _ hg) h⟩))
+          hab (by simp [pComp, hnot])
+      have hconn₁ : Connects F₁ (r₀ :: R₁) := by
+        have hto : ∀ a ∈ r₀ :: R₁, Relation.EqvGen (fun x y => (x, y) ∈ F₁) a r₀ := by
+          intro a ha
+          rcases List.mem_cons.mp ha with rfl | ha'
+          · exact .refl _
+          · have ha_rel := of_decide_eq_true (List.mem_filter.mp ha').2
+            exact hlift_F₁ a r₀ ha_rel ha_rel
+        intro a ha b hb
+        exact .trans _ _ _ (hto a ha) (.symm _ _ (hto b hb))
+      have hconn₂ : Connects F₂ (v :: R₂) := by
+        have hto : ∀ a ∈ v :: R₂, Relation.EqvGen (fun x y => (x, y) ∈ F₂) a v := by
+          intro a ha
+          rcases List.mem_cons.mp ha with rfl | ha'
+          · exact .refl _
+          · have haR : a ∈ R := (List.mem_filter.mp ha').1
+            have hnot : ¬ Relation.EqvGen (fun p q => (p, q) ∈ F') a r₀ := by
+              have h := (List.mem_filter.mp ha').2
+              simpa [pComp] using h
+            have hav := (hsplit_comp a (hconn a (List.mem_cons_of_mem _ haR) r₀
+              List.mem_cons_self)).resolve_left hnot
+            exact hlift_F₂ a v hav hav
+        intro a ha b hb
+        exact .trans _ _ _ (hto a ha) (.symm _ _ (hto b hb))
+      have hR₂_ne : R₂ ≠ [] := by
+        intro hR₂0
+        apply hred e heF
+        have hto : ∀ a ∈ r₀ :: R, Relation.EqvGen (fun x y => (x, y) ∈ F') a r₀ := by
+          intro a ha
+          rcases List.mem_cons.mp ha with rfl | ha'
+          · exact .refl _
+          · by_contra hnot
+            have hmem : a ∈ R₂ := List.mem_filter.mpr ⟨ha', by simp [pComp, hnot]⟩
+            rw [hR₂0] at hmem
+            cases hmem
+        intro a ha b hb
+        exact .trans _ _ _ (hto a ha) (.symm _ _ (hto b hb))
+      have hF₁_lt : F₁.length < F.length :=
+        (List.length_filter_le _ F').trans_lt hF'_len
+      have hF₂_lt : F₂.length < F.length :=
+        (List.length_filter_le _ F').trans_lt hF'_len
+      have hv_memF : ∃ f ∈ F, v = f.1 ∨ v = f.2 :=
+        ⟨e, heF, he_ends.elim (fun h => Or.inr h.2.symm) (fun h => Or.inl h.1.symm)⟩
+      obtain ⟨B₂, hB₂l, hR₂l, hB₂v, hB₂c⟩ :=
+        exists_binTree_of_connects hdiag hsymm htri F₂ v R₂ hR₂_ne hconn₂
+      have hB₂v' (w : α) (hw : w ∈ B₂.verts) :
+          w = r₀ ∨ w ∈ R ∨ ∃ g ∈ F, w = g.1 ∨ w = g.2 := by
+        rcases hB₂v w hw with rfl | hwR | ⟨g, hg, hgw⟩
+        · exact Or.inr (Or.inr hv_memF)
+        · exact Or.inr (Or.inl (List.mem_filter.mp hwR).1)
+        · exact Or.inr (Or.inr ⟨g, List.mem_of_mem_erase (List.mem_filter.mp hg).1, hgw⟩)
+      have htr := htri r₀ v B₂.root
+      by_cases hR₁0 : R₁ = []
+      · -- Subcase 1: all terminals lie in `R₂`.
+        refine ⟨B₂, fun x hx => (List.mem_filter.mp (hB₂l x hx)).1, fun x hx => ?_,
+          hB₂v', ?_⟩
+        · refine hR₂l x (List.mem_filter.mpr ⟨hx, ?_⟩)
+          cases hpx : pComp x with
+          | false => rfl
+          | true =>
+            have hmem : x ∈ R₁ := List.mem_filter.mpr ⟨hx, hpx⟩
+            rw [hR₁0] at hmem; cases hmem
+        · omega
+      · -- Subcase 2: both `R₁` and `R₂` are nonempty; combine at root `r₀`.
+        obtain ⟨B₁, hB₁l, hR₁l, hB₁v, hB₁c⟩ :=
+          exists_binTree_of_connects hdiag hsymm htri F₁ r₀ R₁ hR₁0 hconn₁
+        refine ⟨.node r₀ B₁ B₂, ?_, ?_, ?_, ?_⟩
+        · intro x hx
+          rcases List.mem_append.mp hx with h1 | h2
+          · exact (List.mem_filter.mp (hB₁l x h1)).1
+          · exact (List.mem_filter.mp (hB₂l x h2)).1
+        · intro x hx
+          cases hpx : pComp x with
+          | true => exact List.mem_append_left _ (hR₁l x (List.mem_filter.mpr ⟨hx, hpx⟩))
+          | false =>
+            exact List.mem_append_right _ (hR₂l x (List.mem_filter.mpr ⟨hx, by simp [hpx]⟩))
+        · intro w hw
+          rcases List.mem_cons.mp hw with rfl | hw'
+          · exact Or.inl rfl
+          · rcases List.mem_append.mp hw' with h1 | h2
+            · rcases hB₁v w h1 with rfl | hwR | ⟨g, hg, hgw⟩
+              · exact Or.inl rfl
+              · exact Or.inr (Or.inl (List.mem_filter.mp hwR).1)
+              · exact Or.inr (Or.inr ⟨g, List.mem_of_mem_erase (List.mem_filter.mp hg).1, hgw⟩)
+            · exact hB₂v' w h2
+        · change δ r₀ r₀ + (δ r₀ B₁.root + δ r₀ B₂.root + B₁.cost δ + B₂.cost δ) ≤ edgeCost δ F
+          rw [hdiag r₀]
           omega
-        have hlift_F₁ : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ F') a b →
-            Relation.EqvGen (fun x y => (x, y) ∈ F') a r₀ →
-            Relation.EqvGen (fun x y => (x, y) ∈ F₁) a b :=
-          fun _ _ hab ha => eqvGen_filter_component hab ha
-        have hlift_F₂ : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ F') a b →
-            Relation.EqvGen (fun x y => (x, y) ∈ F') a v →
-            Relation.EqvGen (fun x y => (x, y) ∈ F₂) a b := by
-          intro a b hab ha
-          have hnot : ¬ Relation.EqvGen (fun p q => (p, q) ∈ F') a r₀ := fun har =>
-            hdisc (.trans _ _ _ (.symm _ _ har) ha)
-          exact eqvGen_filter_of_invariant (P := fun x => !pComp x)
-            (fun _ hg => congrArg (!·) (decide_eq_decide.mpr
-              ⟨fun h => .trans _ _ _ (.symm _ _ (.rel _ _ hg)) h,
-               fun h => .trans _ _ _ (.rel _ _ hg) h⟩))
-            hab (by simp [pComp, hnot])
-        have hconn₁ : Connects F₁ (r₀ :: R₁) := by
-          have hto : ∀ a ∈ r₀ :: R₁, Relation.EqvGen (fun x y => (x, y) ∈ F₁) a r₀ := by
-            intro a ha
-            rcases List.mem_cons.mp ha with rfl | ha'
-            · exact .refl _
-            · have ha_rel := of_decide_eq_true (List.mem_filter.mp ha').2
-              exact hlift_F₁ a r₀ ha_rel ha_rel
-          intro a ha b hb
-          exact .trans _ _ _ (hto a ha) (.symm _ _ (hto b hb))
-        have hconn₂ : Connects F₂ (v :: R₂) := by
-          have hto : ∀ a ∈ v :: R₂, Relation.EqvGen (fun x y => (x, y) ∈ F₂) a v := by
-            intro a ha
-            rcases List.mem_cons.mp ha with rfl | ha'
-            · exact .refl _
-            · have haR : a ∈ R := (List.mem_filter.mp ha').1
-              have hnot : ¬ Relation.EqvGen (fun p q => (p, q) ∈ F') a r₀ := by
-                have h := (List.mem_filter.mp ha').2
-                simpa [pComp] using h
-              have hav := (hsplit_comp a (hconn a (List.mem_cons_of_mem _ haR) r₀
-                List.mem_cons_self)).resolve_left hnot
-              exact hlift_F₂ a v hav hav
-          intro a ha b hb
-          exact .trans _ _ _ (hto a ha) (.symm _ _ (hto b hb))
-        have hR₂_ne : R₂ ≠ [] := by
-          intro hR₂0
-          apply hred e heF
-          have hto : ∀ a ∈ r₀ :: R, Relation.EqvGen (fun x y => (x, y) ∈ F') a r₀ := by
-            intro a ha
-            rcases List.mem_cons.mp ha with rfl | ha'
-            · exact .refl _
-            · by_contra hnot
-              have hmem : a ∈ R₂ := List.mem_filter.mpr ⟨ha', by simp [pComp, hnot]⟩
-              rw [hR₂0] at hmem
-              cases hmem
-          intro a ha b hb
-          exact .trans _ _ _ (hto a ha) (.symm _ _ (hto b hb))
-        have hF₁_lt : F₁.length < n :=
-          (List.length_filter_le _ F').trans_lt hF'_len
-        have hF₂_lt : F₂.length < n :=
-          (List.length_filter_le _ F').trans_lt hF'_len
-        have hv_memF : ∃ f ∈ F, v = f.1 ∨ v = f.2 :=
-          ⟨e, heF, he_ends.elim (fun h => Or.inr h.2.symm) (fun h => Or.inl h.1.symm)⟩
-        by_cases hR₁0 : R₁ = []
-        · -- Subcase 1: all terminals lie in `R₂`.
-          obtain ⟨B₂, hB₂l, hR₂l, hB₂v, hB₂c⟩ := ih F₂.length hF₂_lt F₂ rfl v R₂ hR₂_ne hconn₂
-          refine ⟨B₂, fun x hx => (List.mem_filter.mp (hB₂l x hx)).1, fun x hx => ?_,
-            fun w hw => ?_, ?_⟩
-          · refine hR₂l x (List.mem_filter.mpr ⟨hx, ?_⟩)
-            cases hpx : pComp x with
-            | false => rfl
-            | true =>
-              have hmem : x ∈ R₁ := List.mem_filter.mpr ⟨hx, hpx⟩
-              rw [hR₁0] at hmem; cases hmem
-          · rcases hB₂v w hw with rfl | hwR | ⟨g, hg, hgw⟩
-            · exact Or.inr (Or.inr hv_memF)
-            · exact Or.inr (Or.inl (List.mem_filter.mp hwR).1)
-            · exact Or.inr (Or.inr ⟨g, List.mem_of_mem_erase (List.mem_filter.mp hg).1, hgw⟩)
-          · have htr := htri r₀ v B₂.root
-            omega
-        · -- Subcase 2: both `R₁` and `R₂` are nonempty; combine at root `r₀`.
-          obtain ⟨B₁, hB₁l, hR₁l, hB₁v, hB₁c⟩ := ih F₁.length hF₁_lt F₁ rfl r₀ R₁ hR₁0 hconn₁
-          obtain ⟨B₂, hB₂l, hR₂l, hB₂v, hB₂c⟩ := ih F₂.length hF₂_lt F₂ rfl v R₂ hR₂_ne hconn₂
-          refine ⟨.node r₀ B₁ B₂, ?_, ?_, ?_, ?_⟩
-          · intro x hx
-            rcases List.mem_append.mp hx with h1 | h2
-            · exact (List.mem_filter.mp (hB₁l x h1)).1
-            · exact (List.mem_filter.mp (hB₂l x h2)).1
-          · intro x hx
-            cases hpx : pComp x with
-            | true => exact List.mem_append_left _ (hR₁l x (List.mem_filter.mpr ⟨hx, hpx⟩))
-            | false =>
-              exact List.mem_append_right _ (hR₂l x (List.mem_filter.mpr ⟨hx, by simp [hpx]⟩))
-          · intro w hw
-            rcases List.mem_cons.mp hw with rfl | hw'
-            · exact Or.inl rfl
-            · rcases List.mem_append.mp hw' with h1 | h2
-              · rcases hB₁v w h1 with rfl | hwR | ⟨g, hg, hgw⟩
-                · exact Or.inl rfl
-                · exact Or.inr (Or.inl (List.mem_filter.mp hwR).1)
-                · exact Or.inr (Or.inr ⟨g, List.mem_of_mem_erase (List.mem_filter.mp hg).1, hgw⟩)
-              · rcases hB₂v w h2 with rfl | hwR | ⟨g, hg, hgw⟩
-                · exact Or.inr (Or.inr hv_memF)
-                · exact Or.inr (Or.inl (List.mem_filter.mp hwR).1)
-                · exact Or.inr (Or.inr ⟨g, List.mem_of_mem_erase (List.mem_filter.mp hg).1, hgw⟩)
-          · have htr := htri r₀ v B₂.root
-            change δ r₀ r₀ + (δ r₀ B₁.root + δ r₀ B₂.root + B₁.cost δ + B₂.cost δ) ≤ edgeCost δ F
-            rw [hdiag r₀]
-            omega
+termination_by F => F.length
 
 /-- **Structural `5/3` lemma** (with center tracking): for every edge list `T` connecting `R`,
 there exists a 3-restricted Steiner tree `Z` connecting `R` whose centers lie among `R` and the

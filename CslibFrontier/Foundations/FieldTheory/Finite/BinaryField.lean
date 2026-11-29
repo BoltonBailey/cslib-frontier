@@ -156,12 +156,13 @@ theorem polyOfCode_injective : Function.Injective polyOfCode := fun _ _ hab =>
 /-- The code `m ≠ 0` gives a nonzero polynomial of degree `⌊log₂ m⌋`. -/
 theorem polyOfCode_ne_zero_and_natDegree {m : ℕ} (hm : m ≠ 0) :
     polyOfCode m ≠ 0 ∧ (polyOfCode m).natDegree = Nat.log 2 m := by
-  induction m using Nat.strong_induction_on with
-  | _ m ih =>
+  induction m using polyOfCode.induct with
+  | case1 => exact (hm rfl).elim
+  | case2 m _ ih =>
     rcases lt_or_ge m 2 with h | h
     · obtain rfl : m = 1 := by omega
       simp [polyOfCode_one]
-    · obtain ⟨hne, hdeg⟩ := ih (m / 2) (by omega) (by omega)
+    · obtain ⟨hne, hdeg⟩ := ih (by omega)
       have hd : (polyOfCode m).natDegree = Nat.log 2 m := by
         rw [polyOfCode, ite_eq_right hm, add_comm, natDegree_add_C, natDegree_X_mul hne, hdeg,
           ← Nat.log_of_one_lt_of_le one_lt_two h]

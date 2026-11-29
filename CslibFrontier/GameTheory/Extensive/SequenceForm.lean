@@ -310,15 +310,14 @@ private theorem seqVar_rec [DecidableEq ι] [∀ j h, Nonempty (Act j h)]
     (hstep : ∀ (h : H i) (hh : T.OccursInfoSet i h) (a : Act i h),
       P (SeqVar.infoSeq hpr hh) → P (SeqVar.infoSeqExt hpr hh a))
     (σ : SeqVar T i) : P σ := by
-  suffices ∀ n (τ : SeqVar T i), τ.val.length = n → P τ from this σ.val.length σ rfl
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro τ hτ
-    by_cases h0 : τ.val = []
-    · exact (Subtype.ext h0 : τ = SeqVar.nil T i) ▸ hnil
-    · obtain ⟨⟨h, hh⟩, a, rfl⟩ := exists_infoSeqExt_of_seqVar_ne_nil hpr τ h0
-      exact hstep h hh a (ih _ (hτ ▸ by simp [SeqVar.infoSeq, SeqVar.infoSeqExt]) _ rfl)
+  by_cases h0 : σ.val = []
+  · exact (Subtype.ext h0 : σ = SeqVar.nil T i) ▸ hnil
+  · obtain ⟨⟨h, hh⟩, a, rfl⟩ := exists_infoSeqExt_of_seqVar_ne_nil hpr σ h0
+    exact hstep h hh a (seqVar_rec hpr hnil hstep (SeqVar.infoSeq hpr hh))
+termination_by σ.val.length
+decreasing_by
+  subst σ
+  simp [SeqVar.infoSeq, SeqVar.infoSeqExt]
 
 /-- Under perfect recall for player `i`, `SeqVar T i` is in bijection with
 `Unit ⊕ (Σ h : {h : H i // T.OccursInfoSet i h}, Act i h.1)` ([vonStengel2007], Section 3.10). -/

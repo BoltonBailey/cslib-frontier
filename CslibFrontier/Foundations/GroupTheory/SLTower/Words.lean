@@ -214,21 +214,22 @@ theorem WL.el_pow (h3 : 3 ≤ h)
     rcases Nat.eq_or_lt_of_le hm with rfl | h1
     · simpa using hy i j hij
     · obtain ⟨k, hk1, hk2⟩ := Fin.exists_ne_and_ne_of_two_lt i j (by omega)
-      have hab : m / 2 + (m - m / 2) = m := by omega
-      have p3 := (ih (m / 2) (by omega) (by omega) i k hk1.symm).comm hij
-        (ih (m - m / 2) (by omega) (by omega) k j hk2)
+      let a := m / 2
+      let b := m - a
+      have hab : a + b = m := by dsimp [a, b]; omega
+      have ha1 : 1 ≤ a := by dsimp [a]; omega
+      have hb1 : 1 ≤ b := by dsimp [a, b]; omega
+      have hhalf : b = a ∨ b = a + 1 := by dsimp [a, b]; omega
+      have p3 := (ih a (by omega) ha1 i k hk1.symm).comm hij (ih b (by omega) hb1 k j hk2)
       rw [← pow_add, hab] at p3
       refine p3.mono ?_
-      generalize ha : m / 2 = a at *
-      generalize hb : m - a = b at *
-      have ha1 : 1 ≤ a := by omega
       have hcube : 2 * (a ^ 3 + b ^ 3) ≤ (a + b) ^ 3 := by
-        rcases (by omega : b = a ∨ b = a + 1) with rfl | rfl
+        rcases hhalf with hb | hb <;> rw [hb]
         · ring_nf; omega
         · linarith [Nat.pow_le_pow_left ha1 2, Nat.pow_le_pow_left ha1 3]
-      rw [← hab]
       calc 2 * (B * a ^ 3 + B * b ^ 3) = B * (2 * (a ^ 3 + b ^ 3)) := by ring
         _ ≤ B * (a + b) ^ 3 := Nat.mul_le_mul_left _ hcube
+        _ = B * m ^ 3 := by rw [hab]
 
 theorem one_add_pow_two_pow (m : ℕ) (y : R m) (e : ℕ) : (1 + y) ^ 2 ^ e = 1 + y ^ 2 ^ e := by
   induction e with

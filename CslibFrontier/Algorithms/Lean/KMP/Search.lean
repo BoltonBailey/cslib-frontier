@@ -143,16 +143,19 @@ theorem advance_eq_nextLen {α : Type*} [DecidableEq α]
     {p : Array α} {pi : Array ℕ} {k : ℕ} (c : α)
     (htab : IsPrefixTableFor p pi) (hkpi : k ≤ pi.size) (hkp : k < p.size) :
     advance p pi k c = nextLen p.toList k c := by
-  induction k using Nat.strongRecOn with
-  | ind k ih =>
-    have hklist : k < p.toList.length := by simpa only [Array.length_toList] using hkp
-    rw [advance, nextLen]
-    simp only [hkp, hklist, ↓reduceDIte, (Array.getElem_toList hkp).symm]
-    split_ifs with hmatch hk0 hpi hlt <;> try first | rfl | omega
-    · have hval := Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.2 hk0) ▸ htab.2 (k - 1) hpi
-      exact hval ▸ ih _ hlt (by omega) (by omega)
-    · have hval := Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.2 hk0) ▸ htab.2 (k - 1) hpi
-      exact (hlt (hval ▸ borderLen_lt (by omega) (by grind))).elim
+  have hklist : k < p.toList.length := by simpa only [Array.length_toList] using hkp
+  have hentry (hk0 : k ≠ 0) (hpi : k - 1 < pi.size) :
+      pi[k - 1]'hpi = borderLen p.toList k :=
+    (htab.2 (k - 1) hpi).trans
+      (congrArg (borderLen p.toList) (Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.2 hk0)))
+  rw [advance, nextLen]
+  simp only [hkp, hklist, ↓reduceDIte, (Array.getElem_toList hkp).symm]
+  split_ifs with hmatch hk0 hpi hlt <;> try first | rfl | omega
+  · rw [← hentry hk0 hpi]
+    exact advance_eq_nextLen c htab (by omega) (by omega)
+  · exact (hlt (hentry hk0 hpi ▸ borderLen_lt (by omega) (by grind))).elim
+termination_by k
+decreasing_by exact hlt
 
 /-! ## Failure-table construction (`computePrefix`) -/
 

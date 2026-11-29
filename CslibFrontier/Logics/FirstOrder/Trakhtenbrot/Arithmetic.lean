@@ -223,20 +223,19 @@ theorem pair_faithful (h : ArithModel I) {N : ℕ} (e : M ≃ Fin N)
     (hlt : ∀ a b, I 0 [a, b] ↔ (e a : ℕ) < e b) (hz : ∀ a, I 1 [a] ↔ (e a : ℕ) = 0)
     (hs : ∀ a b, I 2 [a, b] ↔ (e b : ℕ) = e a + 1) :
     ∀ a b p, I 3 [a, b, p] ↔ Nat.pair (e a) (e b) = e p := by
-  suffices H : ∀ q a b p, (e p : ℕ) = q → (I 3 [a, b, p] ↔ Nat.pair (e a) (e b) = q)
-    from fun a b p => H _ a b p rfl
-  intro q
-  induction q using Nat.strong_induction_on with
-  | _ q ih =>
-  intro a b p hp
-  rw [h.pair, pair_eq_iff (hp ▸ (e p).isLt)]
-  simp only [hz, hs, nextSem_iff e hlt hz hs, hp]
+  intro a b p
+  induction p using (measure fun p : M => (e p : ℕ)).wf.induction generalizing a b with
+  | h p ih =>
+  rw [h.pair, pair_eq_iff (e p).isLt]
+  simp only [hz, hs, nextSem_iff e hlt hz hs]
   exact ⟨Or.imp_right fun ⟨a', b', p', h1, h2, h3⟩ =>
       ⟨e a', (e a').isLt, e b', (e b').isLt, e p', (e p').isLt, h1,
-        (ih _ (by omega) a' b' p' rfl).1 h2, h3⟩,
-    Or.imp_right fun ⟨a', ha', b', hb', p', hp', h1, h2, h3⟩ =>
-      ⟨e.symm ⟨a', ha'⟩, e.symm ⟨b', hb'⟩, e.symm ⟨p', hp'⟩, by simpa using h1,
-        (ih p' (by omega) _ _ _ (by simp)).2 (by simpa using h2), by simpa using h3⟩⟩
+        (ih p' (show (e p' : ℕ) < e p by omega) a' b').1 h2, h3⟩,
+    Or.imp_right fun ⟨a', ha', b', hb', p', hp', h1, h2, h3⟩ => by
+      have hp_lt : (e (e.symm ⟨p', hp'⟩) : ℕ) < e p := by
+        simpa only [Equiv.apply_symm_apply] using (show p' < (e p : ℕ) by omega)
+      exact ⟨e.symm ⟨a', ha'⟩, e.symm ⟨b', hb'⟩, e.symm ⟨p', hp'⟩, by simpa using h1,
+        (ih _ hp_lt _ _).2 (by simpa using h2), by simpa using h3⟩⟩
 
 variable [Finite M]
 

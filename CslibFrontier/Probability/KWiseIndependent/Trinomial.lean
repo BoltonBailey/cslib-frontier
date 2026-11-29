@@ -70,32 +70,33 @@ open BitString Finset
   if B ≤ 2 then 0
   else trinomialStepAux ((B + 2) / 3) + 1
 
-/-- `2 * 3 ^ trinomialStepAux B` is at least `B`. -/
-theorem le_two_mul_three_pow_trinomialStepAux (B : ℕ) :
-    B ≤ 2 * 3 ^ trinomialStepAux B := by
-  induction B using Nat.strong_induction_on with
-  | _ B ih =>
-    rw [trinomialStepAux]
-    split_ifs with hB
-    · simp [hB]
-    · have hrec := ih ((B + 2) / 3) (by omega)
+private theorem trinomialStepAux_bounds (B : ℕ) :
+    B ≤ 2 * 3 ^ trinomialStepAux B ∧
+      (2 < B → 0 < trinomialStepAux B ∧ 2 * 3 ^ (trinomialStepAux B - 1) < B) := by
+  fun_induction trinomialStepAux B with
+  | case1 B hB => exact ⟨by simpa using hB, fun h => (h.not_ge hB).elim⟩
+  | case2 B hB ih =>
+    refine ⟨?_, fun _ => ⟨Nat.succ_pos _, ?_⟩⟩
+    · have hrec := ih.1
       rw [pow_succ, ← mul_assoc]
       omega
+    · rw [Nat.add_sub_cancel]
+      by_cases hB' : (B + 2) / 3 ≤ 2
+      · rw [trinomialStepAux, ite_eq_left hB']
+        omega
+      · obtain ⟨ht', hlt'⟩ := ih.2 (not_le.mp hB')
+        rw [← Nat.sub_one_add_one ht'.ne', pow_succ]
+        omega
+
+/-- `2 * 3 ^ trinomialStepAux B` is at least `B`. -/
+theorem le_two_mul_three_pow_trinomialStepAux (B : ℕ) :
+    B ≤ 2 * 3 ^ trinomialStepAux B :=
+  (trinomialStepAux_bounds B).1
 
 /-- When `2 < B`, `trinomialStepAux B` is positive and `2 * 3 ^ (trinomialStepAux B - 1) < B`. -/
 theorem two_mul_three_pow_pred_lt_of_two_lt {B : ℕ} (hB : 2 < B) :
-    0 < trinomialStepAux B ∧ 2 * 3 ^ (trinomialStepAux B - 1) < B := by
-  induction B using Nat.strong_induction_on with
-  | _ B ih =>
-    rw [trinomialStepAux, ite_eq_right hB.not_ge]
-    refine ⟨Nat.succ_pos _, ?_⟩
-    rw [Nat.add_sub_cancel]
-    by_cases hB' : (B + 2) / 3 ≤ 2
-    · rw [trinomialStepAux, ite_eq_left hB']
-      omega
-    · obtain ⟨ht', hlt'⟩ := ih ((B + 2) / 3) (by omega) (not_le.mp hB')
-      rw [← Nat.sub_one_add_one ht'.ne', pow_succ]
-      omega
+    0 < trinomialStepAux B ∧ 2 * 3 ^ (trinomialStepAux B - 1) < B :=
+  (trinomialStepAux_bounds B).2 hB
 
 /-- `2 * 3 ^ trinomialStepAux B` is at most `3 * max B 1`. -/
 theorem two_mul_three_pow_trinomialStepAux_le (B : ℕ) :

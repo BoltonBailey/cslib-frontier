@@ -742,23 +742,20 @@ private theorem withEmptyStackHalt_drain_from {Symbol : Type*} {input : List Sym
     ∃ q : M.withEmptyStackHalt.RunPath input,
       q.head = c ∧ q.length = c.stack.length + 1 ∧ q.last.Halted ∧
       q.last.stack = [] ∧ q.last.tapes.output = c.tapes.output := by
-  generalize hn : c.stack.length = n
-  induction n generalizing c with
-  | zero =>
-    have hnil : c.stack = [] := List.eq_nil_of_length_eq_zero hn
-    let act : AuxPDA.Action k Symbol StackSym (Option State) :=
-      ⟨{ inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := none }, .stay⟩
-    let c' : Cfg k Symbol StackSym (Option State) input := ⟨act.tape.apply c.tapes, []⟩
-    have hstep : M.withEmptyStackHalt.Step c c' := by
-      simp only [Step, withEmptyStackHalt, hc]
-      refine ⟨act, ⟨by simp [act, Cfg.topSym, hnil], by simp [act, Cfg.topSym, hnil]⟩, ?_⟩
-      exact Action.apply?_eq_some_iff.mpr ⟨[], by simp [act, hnil], rfl⟩
-    exact ⟨runPathOfStep hstep, rfl, rfl, rfl, rfl, List.append_nil c.tapes.output⟩
-  | succ n ih =>
+  induction c using
+    (measure fun c : Cfg k Symbol StackSym (Option State) input => c.stack.length).wf.induction with
+  | h c ih =>
     cases hst : c.stack with
-    | nil => rw [hst] at hn; simp at hn
+    | nil =>
+      let act : AuxPDA.Action k Symbol StackSym (Option State) :=
+        ⟨{ inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := none }, .stay⟩
+      let c' : Cfg k Symbol StackSym (Option State) input := ⟨act.tape.apply c.tapes, []⟩
+      have hstep : M.withEmptyStackHalt.Step c c' := by
+        simp only [Step, withEmptyStackHalt, hc]
+        refine ⟨act, ⟨by simp [act, Cfg.topSym, hst], by simp [act, Cfg.topSym, hst]⟩, ?_⟩
+        exact Action.apply?_eq_some_iff.mpr ⟨[], by simp [act, hst], rfl⟩
+      exact ⟨runPathOfStep hstep, rfl, rfl, rfl, rfl, List.append_nil c.tapes.output⟩
     | cons γ rest =>
-      rw [hst, List.length_cons, Nat.add_right_cancel_iff] at hn
       let act : AuxPDA.Action k Symbol StackSym (Option State) :=
         ⟨{ inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := some none },
           .pop⟩
@@ -767,8 +764,11 @@ private theorem withEmptyStackHalt_drain_from {Symbol : Type*} {input : List Sym
         simp only [Step, withEmptyStackHalt, hc]
         refine ⟨act, ⟨by simp [act, Cfg.topSym, hst], by simp [act, Cfg.topSym, hst]⟩, ?_⟩
         exact Action.apply?_eq_some_iff.mpr ⟨rest, by simp [act, hst], rfl⟩
-      obtain ⟨q, hqHead, hqLen, hqHalt, hqStack, hqOut⟩ := ih c₁ rfl hn
-      refine ⟨q.cons c (hqHead.symm ▸ hstep), rfl, by simp [hqLen], by simpa using hqHalt,
+      have hlt : c₁.stack.length < c.stack.length := by
+        rw [hst]
+        exact Nat.lt_succ_self rest.length
+      obtain ⟨q, hqHead, hqLen, hqHalt, hqStack, hqOut⟩ := ih c₁ hlt rfl
+      refine ⟨q.cons c (hqHead.symm ▸ hstep), rfl, by simp [hqLen, c₁], by simpa using hqHalt,
         by simpa using hqStack, by simpa [c₁, act] using hqOut⟩
 
 private theorem withEmptyStackHalt_lift_running {Symbol : Type*} {input : List Symbol}

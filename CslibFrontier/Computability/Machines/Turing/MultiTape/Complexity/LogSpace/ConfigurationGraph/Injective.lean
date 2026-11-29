@@ -32,25 +32,18 @@ namespace Turing.MultiTapeNTM.ConfigurationGraph
 open Cslib.Turing
 
 /-- The normalized stack representation has a unique ternary code. -/
-theorem stackCode_injective : Function.Injective stackCode := by
-  suffices h : ∀ n : ℕ, ∀ a b : StackTape Bool,
-      a.toList.length + b.toList.length = n → stackCode a = stackCode b → a = b from
-    fun a b hab => h _ a b rfl hab
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro a b hn hab
-    by_cases hz : n = 0
-    · have ha : a.toList = [] := List.length_eq_zero_iff.mp (by omega)
-      have hb : b.toList = [] := List.length_eq_zero_iff.mp (by omega)
-      exact StackTape.ext (ha.trans hb.symm)
-    · have hlt : a.tail.toList.length + b.tail.toList.length < n := by
-        simp only [StackTape.tail_toList, List.length_tail]
-        omega
-      apply (StackTape.eq_iff a b).mpr
-      refine ⟨symbolCode_injective ?_, ih _ hlt a.tail b.tail rfl ?_⟩
-      · rw [stackCode_head, stackCode_head, hab]
-      · rw [stackCode_tail, stackCode_tail, hab]
+theorem stackCode_injective : Function.Injective stackCode := fun {a b} hcode => by
+  by_cases hempty : a.toList.length + b.toList.length = 0
+  · obtain ⟨ha, hb⟩ := Nat.add_eq_zero_iff.mp hempty
+    exact StackTape.ext ((List.length_eq_zero_iff.mp ha).trans (List.length_eq_zero_iff.mp hb).symm)
+  · apply (StackTape.eq_iff a b).mpr
+    refine ⟨symbolCode_injective ?_, stackCode_injective (a₁ := a.tail) (a₂ := b.tail) ?_⟩
+    · rw [stackCode_head, stackCode_head, hcode]
+    · rw [stackCode_tail, stackCode_tail, hcode]
+termination_by a b _ => a.toList.length + b.toList.length
+decreasing_by
+  simp only [StackTape.tail_toList, List.length_tail]
+  omega
 
 private theorem outputClass_eq_of_outputCode_eq {a b : List Bool}
     (h : outputCode a = outputCode b) : outputClass a = outputClass b := by

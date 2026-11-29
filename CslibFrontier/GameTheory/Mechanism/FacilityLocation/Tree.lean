@@ -914,49 +914,49 @@ private lemma proj_removeBranch_of_branchInvOn
   have hS₁ := hS.removeBranch hT hc hadj₁
   have hc₁ : (vertex c : MetricGraph W) ∈ subtree W S₁ :=
     vertex_mem_subtree_removeBranch hT hc hadj₁
-  suffices h : ∀ (m : ℕ) (z : ι → MetricGraph W), (∀ i, z i ∈ subtree W S) →
-      (Finset.univ.filter fun i => z i ∈ C₁).card = m →
-      π₁ (f z) = f (fun i => π₁ (z i)) from h _ x hx rfl
-  intro m
-  induction m using Nat.strong_induction_on with
-  | ind m ih =>
-    intro z hz hcard
-    rcases m.eq_zero_or_pos with rfl | hm_pos
+  change π₁ (f x) = f (fun i => π₁ (x i))
+  induction x using
+    (_root_.measure fun z : ι → MetricGraph W =>
+      (Finset.univ.filter fun i => z i ∈ C₁).card).wf.induction with
+  | h z ih =>
+    set m := (Finset.univ.filter fun i => z i ∈ C₁).card
+    rcases m.eq_zero_or_pos with hm_zero | hm_pos
     · have hz₁ : ∀ i, z i ∈ subtree W S₁ := fun i =>
-        (mem_subtree_removeBranch hT hS hc hadj₁).mpr ⟨hz i, fun hmem =>
-          Finset.notMem_empty i ((Finset.card_eq_zero.mp hcard) ▸
+        (mem_subtree_removeBranch hT hS hc hadj₁).mpr ⟨hx i, fun hmem =>
+          Finset.notMem_empty i ((Finset.card_eq_zero.mp hm_zero) ▸
             Finset.mem_filter.mpr ⟨Finset.mem_univ i, hmem⟩)⟩
       have hπz : (fun i => π₁ (z i)) = z := funext fun i => gate_eq_self (hz₁ i)
       rw [hπz]
       exact gate_eq_self (range_subtree hT hf_sp hf_onto hS₁ hz₁)
-    · obtain ⟨j, hj⟩ := Finset.card_pos.mp (hcard ▸ hm_pos)
+    · obtain ⟨j, hj⟩ := Finset.card_pos.mp hm_pos
       have hj_C1 : z j ∈ C₁ := (Finset.mem_filter.mp hj).2
       let z' := Function.update z j (vertex c)
       have hz'_S : ∀ i, z' i ∈ subtree W S := fun i => by
-        by_cases hi : i = j <;> simp [z', hi, vertex_mem_subtree W hc, hz]
-      have hcard' : (Finset.univ.filter fun i => z' i ∈ C₁).card = m - 1 := by
-        simpa only [hcard] using card_filter_update_branch_erase (· ∈ C₁) z hj_C1
+        by_cases hi : i = j <;> simp [z', hi, vertex_mem_subtree W hc, hx]
+      have hcard' : (Finset.univ.filter fun i => z' i ∈ C₁).card = m - 1 :=
+        card_filter_update_branch_erase (· ∈ C₁) z hj_C1
           (notMem_branch_self _ _)
+      have hdecrease := Nat.sub_one_lt hm_pos.ne'
       have hπ_upd : (fun i => π₁ (z' i)) = fun i => π₁ (z i) := funext fun i => by
         by_cases hi : i = j
         · subst hi; simp only [z', Function.update_self, π₁]
           rw [gate_eq_self hc₁, gate_subtree_removeBranch hT hS hc hadj₁ hj_C1]
         · simp [z', hi]
       have hih' : π₁ (f z') = f (fun i => π₁ (z i)) :=
-        hπ_upd ▸ ih (m - 1) (Nat.sub_lt hm_pos zero_lt_one) z' hz'_S hcard'
+        hπ_upd ▸ ih z' (hcard'.trans_lt hdecrease) hz'_S
       by_contra hne_res
       rw [← hih'] at hne_res
-      have hy_S : f z ∈ subtree W S := range_subtree hT hf_sp hf_onto hS hz
+      have hy_S : f z ∈ subtree W S := range_subtree hT hf_sp hf_onto hS hx
       let z_y := Function.update z j (f z)
       have hz_y_S : ∀ i, z_y i ∈ subtree W S := fun i => by
-        by_cases hi : i = j <;> simp [z_y, hi, hy_S, hz]
+        by_cases hi : i = j <;> simp [z_y, hi, hy_S, hx]
       by_cases hy_sub : f z ∈ subtree W S₁
-      · have hcard_y : (Finset.univ.filter fun i => z_y i ∈ C₁).card = m - 1 := by
-          simpa only [hcard] using card_filter_update_branch_erase (· ∈ C₁) z hj_C1
+      · have hcard_y : (Finset.univ.filter fun i => z_y i ∈ C₁).card = m - 1 :=
+          card_filter_update_branch_erase (· ∈ C₁) z hj_C1
             ((mem_subtree_removeBranch hT hS hc hadj₁).mp hy_sub).2
         exact proj_removeBranch_step_in hT hf_sp hf_onto hS hc hadj₁ (hinv_rem w₁ hw₁ hadj₁)
           hj_C1 hy_sub (hπ_upd.symm ▸ hih')
-          (ih (m - 1) (Nat.sub_lt hm_pos zero_lt_one) z_y hz_y_S hcard_y)
+          (ih z_y (hcard_y.trans_lt hdecrease) hz_y_S)
           (range_subtree hT hf_sp hf_onto hS hz'_S) hne_res
       · have hy_C1 : f z ∈ C₁ := by
           rw [subtree_removeBranch hT hS hc hadj₁] at hy_sub; simpa [C₁, hy_S] using hy_sub
@@ -979,10 +979,10 @@ private lemma proj_removeBranch_of_branchInvOn
           by_cases hi : i = j <;> simp [z', z_y, hi]
         refine proj_removeBranch_push_loop hT hf_sp hf_onto hS hc hw₂ hadj₁ hadj₂ hadj₃
           hw₁₂ hw₃_ne1.symm hw₃_ne2.symm (hinv_rem w₁ hw₁ hadj₁) (hinv_rem w₃ hw₃ hadj₃)
-          hy_S hy_C1 (fun u hu hlt => ih _ hlt u hu rfl) _ {j} z_y
+          hy_S hy_C1 (fun u hu hlt => ih u hlt hu) _ {j} z_y
           (fun i hi => by rw [Finset.mem_singleton.mp hi]; simp [z_y]) hz_y_S
           (sp_update_self_outcome hf_sp z j) ?_ ?_ rfl
-        · simpa only [hif_eq, C₁, hcard'] using Nat.sub_lt hm_pos zero_lt_one
+        · simpa only [hif_eq, C₁, hcard'] using hdecrease
         · simp only [hif_eq]
           change f (fun i => π₁ (z' i)) ∈ _
           rw [hπ_upd, ← hih']

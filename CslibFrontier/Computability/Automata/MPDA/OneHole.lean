@@ -150,15 +150,16 @@ private theorem crossing_holePush_right (hij : i ≠ j) (hpq : p < q) (hqz : q <
   omega
 
 /-- Every open hole push lies in an open hole whose first pending push is on the same stack. -/
-private theorem exists_first_openHolePush {x : ℕ} (hq : OpenHolePush w x q) (hqi : IsPushOn w i q) :
+private theorem exists_first_openHolePush {x q : ℕ} (hq : OpenHolePush w x q)
+    (hqi : IsPushOn w i q) :
     ∃ r, OpenHolePush w x r ∧ IsPushOn w i r ∧ ¬∃ p, SameHole w x p r := by
-  induction q using Nat.strong_induction_on with
-  | _ q ih =>
-    by_cases h : ∃ p, SameHole w x p q
-    · obtain ⟨p, hpq, hp, -, ⟨j, hpj, hqj⟩, -⟩ := h
-      obtain rfl := hqi.unique hqj
-      exact ih p hpq hp hpj
-    · exact ⟨q, hq, hqi, h⟩
+  by_cases h : ∃ p, SameHole w x p q
+  · obtain ⟨p, hpq, hp, -, ⟨j, hpj, hqj⟩, -⟩ := h
+    obtain rfl := hqi.unique hqj
+    exact exists_first_openHolePush (q := p) hp hpj
+  · exact ⟨q, hq, hqi, h⟩
+termination_by q
+decreasing_by exact hpq
 
 private theorem openHoles_finite (w : List (α × Op n Γ)) (x : ℕ) :
     {q | OpenHolePush w x q ∧ ¬∃ p, SameHole w x p q}.Finite :=

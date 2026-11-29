@@ -130,13 +130,12 @@ private theorem transfer_spec [Fintype α] [DecidableEq α] {f : α → ℝ}
 
 /-- Every point of `[0, 1]^α` with coordinate sum `K` is a convex combination of indicators of
 `K`-element sets, by induction on the number of fractional coordinates. -/
-private theorem exists_weights [Fintype α] [DecidableEq α] (K n : ℕ) (f : α → ℝ)
-    (hn : (fractional f).card = n)
+private theorem exists_weights [Fintype α] [DecidableEq α] (K : ℕ) (f : α → ℝ)
     (hf : ∀ a, 0 ≤ f a ∧ f a ≤ 1) (hsum : ∑ a, f a = K) :
     ∃ w : {S : Finset α // S.card = K} → ℝ, (∀ S, 0 ≤ w S) ∧ ∑ S, w S = 1 ∧
       ∀ a, ∑ S ∈ univ.filter (fun S => a ∈ S.val), w S = f a := by
-  induction n using Nat.strong_induction_on generalizing f with
-  | _ n ih =>
+  induction f using (measure fun f : α → ℝ => (fractional f).card).wf.induction with
+  | h f ih =>
   by_cases hempty : fractional f = ∅
   · -- Every weight is `0` or `1`, so `f` is the indicator of the set of its ones.
     have hint (a : α) : f a = 0 ∨ f a = 1 :=
@@ -163,9 +162,9 @@ private theorem exists_weights [Fintype α] [DecidableEq α] (K n : ℕ) (f : α
     obtain ⟨hf₁, hsum₁, hsub₁⟩ := transfer_spec hf hyx.symm hx hy
     obtain ⟨hf₂, hsum₂, hsub₂⟩ := transfer_spec hf hyx hy hx
     obtain ⟨w₁, hw₁, hone₁, hmass₁⟩ :=
-      ih _ (hn ▸ card_lt_card hsub₁) _ rfl hf₁ (hsum₁.trans hsum)
+      ih _ (card_lt_card hsub₁) hf₁ (hsum₁.trans hsum)
     obtain ⟨w₂, hw₂, hone₂, hmass₂⟩ :=
-      ih _ (hn ▸ card_lt_card hsub₂) _ rfl hf₂ (hsum₂.trans hsum)
+      ih _ (card_lt_card hsub₂) hf₂ (hsum₂.trans hsum)
     have hx' := mem_fractional.mp hx
     have hy' := mem_fractional.mp hy
     set d₁ := min (1 - f x) (f y)
@@ -192,7 +191,7 @@ theorem exists_eq_bind_uniformOfFinset [Finite α] (p : PMF α) {K : ℕ} (hK : 
   classical
   let := Fintype.ofFinite α
   have hKpos : (0 : ℝ) < K := by exact_mod_cast Nat.pos_of_ne_zero hK
-  obtain ⟨w, hw, hone, hmass⟩ := exists_weights K _ (fun a => K * (p a).toReal) rfl
+  obtain ⟨w, hw, hone, hmass⟩ := exists_weights K (fun a => K * (p a).toReal)
     (fun a => ⟨by positivity, (mul_le_mul_of_nonneg_left (hp a) hKpos.le).trans_eq
       (mul_inv_cancel₀ hKpos.ne')⟩)
     (by rw [← mul_sum, sum_toReal, mul_one])

@@ -156,30 +156,31 @@ balanced products. -/
 private theorem dec_gate {s : ℕ} {l : ℕ → MvPolynomial σ K} (blk : σ → Fin k)
     (hl : ∀ γ < s, (∃ i, l γ = X i) ∨ (∃ a, l γ = C a) ∨
       (∃ i < γ, ∃ j < γ, l γ = l i + l j) ∨ (∃ i < γ, ∃ j < γ, l γ = l i * l j))
-    (hk : 2 ≤ k) (γ : ℕ) (hγ : γ < s) (S : Finset (Fin k)) (hS : 2 * k < 3 * S.card) :
+    (hk : 2 ≤ k) (γ : Fin s) (S : Finset (Fin k)) (hS : 2 * k < 3 * S.card) :
     Dec blk l s S (smProj blk S (l γ)) := by
-  induction γ using Nat.strong_induction_on generalizing S with
-  | _ γ ih =>
-    rcases hl γ hγ with ⟨i, h1⟩ | ⟨c, h1⟩ | ⟨i, hi, j, hj, h1⟩ | ⟨i, hi, j, hj, h1⟩
+  induction γ using (measure (Fin.val : Fin s → ℕ)).wf.induction generalizing S with
+  | h γ ih =>
+    have prev (i : ℕ) (hi : i < γ.val) := ih ⟨i, hi.trans γ.isLt⟩ hi
+    rcases hl γ γ.isLt with ⟨i, h1⟩ | ⟨c, h1⟩ | ⟨i, hi, j, hj, h1⟩ | ⟨i, hi, j, hj, h1⟩
     · rw [h1, smProj_X, ite_eq_right fun h => by rw [h, card_singleton] at hS; omega]
       exact Dec.zero
     · rw [h1, smProj_C, ite_eq_right fun h => by rw [h, card_empty] at hS; omega]
       exact Dec.zero
     · rw [h1, map_add]
-      exact (ih i hi (by omega) S hS).add (ih j hj (by omega) S hS)
+      exact (prev i hi S hS).add (prev j hj S hS)
     · rw [h1, smProj_mul]
       refine Dec.sum _ fun A hA => ?_
       have hAS := mem_powerset.1 hA
       have hcard : (S \ A).card + A.card = S.card := card_sdiff_add_card_eq_card hAS
       have hSA : S \ (S \ A) = A := Finset.sdiff_sdiff_eq_self hAS
       by_cases c1 : 2 * k < 3 * A.card
-      · exact (ih i hi (by omega) A c1).mul hAS (isSetMultilinear_smProj blk _ _)
+      · exact (prev i hi A c1).mul hAS (isSetMultilinear_smProj blk _ _)
       by_cases c2 : k ≤ 3 * A.card
       · exact Dec.single (mem_bal.2 ⟨hAS, c2, by omega⟩) (by omega)
           (isSetMultilinear_smProj blk _ _)
       rw [mul_comm]
       by_cases c3 : 2 * k < 3 * (S \ A).card
-      · exact (ih j hj (by omega) _ c3).mul sdiff_subset
+      · exact (prev j hj _ c3).mul sdiff_subset
           (hSA.symm ▸ isSetMultilinear_smProj blk _ _)
       · exact Dec.single (mem_bal.2 ⟨sdiff_subset, by omega, by omega⟩) (by omega)
           (hSA.symm ▸ isSetMultilinear_smProj blk _ _)
@@ -198,7 +199,7 @@ theorem exists_balanced_products_of_steps {s : ℕ} {l : ℕ → MvPolynomial σ
       smProj blk univ (l γ) =
         ∑ S ∈ balancedSets k, ∑ δ, g S δ * h S δ := by
   classical
-  obtain ⟨h, h1, h2⟩ := dec_gate blk hl hk γ hγ univ (by simp; omega)
+  obtain ⟨h, h1, h2⟩ := dec_gate blk hl hk ⟨γ, hγ⟩ univ (by simp; omega)
   have hbal : bal (univ : Finset (Fin k)) = balancedSets k := by
     ext S
     simp [mem_bal]

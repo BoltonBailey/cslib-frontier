@@ -556,18 +556,16 @@ private theorem induction_adjacent_swap [Finite A] [DecidableEq A] {P : Ranking 
     (hstep : ∀ (r : Ranking A) (a b : A), r.Adjacent a b → s.Prefers b a →
       P (r.relabel (Equiv.swap a b)) → P r) :
     ∀ r : Ranking A, P r := by
-  have := Fintype.ofFinite A
   intro r
-  suffices ∀ n (r : Ranking A), invCount r s = n → P r from this (invCount r s) r rfl
-  intro n
-  induction n using Nat.strongRecOn with
-  | ind n ih =>
-    intro r hr
-    by_cases hEq : r = s
-    · exact hEq ▸ hs
-    · obtain ⟨a, b, hadj, hinv⟩ := exists_adjacent_inversion hEq
-      have hlt := hr ▸ invCount_relabel_swap_lt hadj hinv
-      exact hstep r a b hadj hinv (ih _ hlt _ rfl)
+  let _ : Fintype A := Fintype.ofFinite A
+  by_cases hEq : r = s
+  · exact hEq ▸ hs
+  · obtain ⟨a, b, hadj, hinv⟩ := exists_adjacent_inversion hEq
+    exact hstep r a b hadj hinv (induction_adjacent_swap s hs hstep (r.relabel (Equiv.swap a b)))
+termination_by r => @invCount A (Fintype.ofFinite A) r s
+decreasing_by
+  let _ : Fintype A := Fintype.ofFinite A
+  exact invCount_relabel_swap_lt hadj hinv
 
 end Ranking
 

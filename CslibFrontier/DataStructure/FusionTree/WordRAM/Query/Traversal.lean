@@ -59,17 +59,17 @@ private theorem Done.stopped {q : ℕ} {ans : Option ℕ} {mem : ℕ → ℕ} {y
   simp [Cond.holds_lt, hy.zero_eq, hy.active_eq]
 
 /-- Complete loop execution from real preprocessed RAM. Every iteration costs at most
-201020 instructions and there are at most `height + 1` iterations; loop tests and jumps
-are charged too. The pointer may change, while all memory and the query are preserved. -/
-private theorem exec_loop_height (h : ℕ) {w q p : ℕ} {t : Tree} {x : Data registers}
-    (hheight_bound : t.height ≤ h) (hx : Entry q p x)
-    (ht : FusionTree.Tree.Valid (branching w) t)
+201020 instructions and there are at most `t.height + 1` iterations, including the final leaf
+visit. Loop tests and jumps are charged too. The pointer may change, while all memory and the query
+are preserved. -/
+theorem exec_loop {w q p : ℕ} {t : Tree} {x : Data registers}
+    (hx : Entry q p x) (ht : FusionTree.Tree.Valid (branching w) t)
     (hs : t.keys.Pairwise (· < ·)) (hk : ∀ k ∈ t.keys, Fits w k)
     (hr : Rep (parameterWords w) t p x.mem) (ha : ArenaFits w p t) (hq : Fits w q) :
-    ∃ y, ExecWithin w (loop w) x y (201022 * (h + 1) + 2) ∧
+    ∃ y, ExecWithin w (loop w) x y (201022 * (t.height + 1) + 2) ∧
       Done q (t.predecessor q) x.mem y := by
-  induction h using Nat.strong_induction_on generalizing t p x with
-  | _ h ih =>
+  induction t using (measure Tree.height).wf.induction generalizing p x with
+  | h t ih =>
     let u := x.set tag (x.mem p)
     have hload : Exec (B := .standard) w (.op (.load tag pointer)) x u 1 := by
       simpa only [hx.pointer_eq] using
@@ -138,9 +138,9 @@ private theorem exec_loop_height (h : ℕ) {w q p : ℕ} {t : Tree} {x : Data re
         have hz : Entry q (childAddress p cs i) z := by
           simpa only [hptr] using followResult_entry hv (r := r)
         have hmem_cs := List.getElem_mem i.isLt
-        have hheight := (Tree.height_getElem_lt_node m cs i).trans_le hheight_bound
+        have hheight := Tree.height_getElem_lt_node m cs i
         simp only [FusionTree.Tree.Valid, FusionTree.Tree.keys] at ht hs hk
-        obtain ⟨y, hey, hy⟩ := ih cs[i].height hheight le_rfl hz
+        obtain ⟨y, hey, hy⟩ := ih cs[i] hheight hz
           (ht.2.2.2 _ hmem_cs).1
           ((List.pairwise_flatMap.mp hs).1 _ hmem_cs)
           (fun k hk' => hk k (List.mem_flatMap.mpr ⟨cs[i], hmem_cs, hk'⟩))
@@ -151,14 +151,5 @@ private theorem exec_loop_height (h : ℕ) {w q p : ℕ} {t : Tree} {x : Data re
           rfl
         exact ⟨y, (hb.loop_iter hx.running hey).mono (by omega),
           by simpa only [hpred, show z.mem = x.mem from hvm] using hy⟩
-
-/-- The traversal bound uses the actual tree height, including the final leaf visit. -/
-theorem exec_loop {w q p : ℕ} {t : Tree} {x : Data registers}
-    (hx : Entry q p x) (ht : FusionTree.Tree.Valid (branching w) t)
-    (hs : t.keys.Pairwise (· < ·)) (hk : ∀ k ∈ t.keys, Fits w k)
-    (hr : Rep (parameterWords w) t p x.mem) (ha : ArenaFits w p t) (hq : Fits w q) :
-    ∃ y, ExecWithin w (loop w) x y (201022 * (t.height + 1) + 2) ∧
-      Done q (t.predecessor q) x.mem y :=
-  exec_loop_height t.height le_rfl hx ht hs hk hr ha hq
 
 end Cslib.DataStructure.FusionTree.WordRAM.QueryProgram

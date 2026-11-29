@@ -106,11 +106,11 @@ theorem SubDiamond.le_and_suffix_of_normalizing (hd : SubDiamond r) {a b u : α}
 /-- Under `SubDiamond r`, every state admitting a normalizing derivation is strongly normalizing. -/
 theorem SubDiamond.sn_of_normalizing (hd : SubDiamond r) {a u : α} {m : ℕ}
     (hm : RelatesInSteps r a u m) (hu : Normal r u) : SN r a := by
-  induction m using Nat.strong_induction_on generalizing a with
-  | ind m ihm =>
-    refine SN.intro fun b hab ↦ ?_
-    rcases hd.step_normalizing hm hu hab with ⟨_, hbu⟩
-    exact ihm (m - 1) (by omega) hbu
+  refine SN.intro fun b hab ↦ ?_
+  rcases hd.step_normalizing hm hu hab with ⟨hm_pos, hbu⟩
+  exact hd.sn_of_normalizing hbu hu
+termination_by m
+decreasing_by exact Nat.sub_lt hm_pos Nat.one_pos
 
 /-- Every `SubDiamond` relation is strongly confluent (`StronglyConfluent`). -/
 theorem SubDiamond.stronglyConfluent (hd : SubDiamond r) : StronglyConfluent r := by

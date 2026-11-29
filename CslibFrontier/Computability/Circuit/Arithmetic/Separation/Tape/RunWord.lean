@@ -189,23 +189,20 @@ theorem eq_of_read (u v : Fin n → List Γ)
     (h : ∀ k : Fin n, ∀ p ≤ (v k).length,
       (wordOf (List.ofFn u))[base v k + p]? = ((v k).map some ++ [none])[p]?) :
     u = v := by
-  have key : ∀ m : ℕ, ∀ k : Fin n, k.val = m → u k = v k := by
-    intro m
-    induction m using Nat.strong_induction_on with
-    | _ m ih =>
-      rintro k rfl
-      have hb : base u k = base v k := by
-        unfold base
-        congr 2
-        apply List.ext_getElem
-        · simp
-        · intro i h1 _
-          simp only [List.getElem_take, List.getElem_ofFn]
-          simp only [List.length_take, List.length_ofFn] at h1
-          exact ih i (by omega) _ rfl
-      refine eq_of_prefix (u k) (v k) (wordOf ((List.ofFn u).drop (k + 1))) fun p hp => ?_
-      rw [← wordOf_getElem, hb, h k p hp]
-  exact funext fun k => key k k rfl
+  funext k
+  induction k using (measure (Fin.val : Fin n → ℕ)).wf.induction with
+  | h k ih =>
+    have hb : base u k = base v k := by
+      unfold base
+      congr 2
+      apply List.ext_getElem
+      · simp
+      · intro i h1 _
+        simp only [List.getElem_take, List.getElem_ofFn]
+        simp only [List.length_take, List.length_ofFn, lt_min_iff] at h1
+        exact ih ⟨i, h1.2⟩ h1.1
+    refine eq_of_prefix (u k) (v k) (wordOf ((List.ofFn u).drop (k + 1))) fun p hp => ?_
+    rw [← wordOf_getElem, hb, h k p hp]
 
 /-- The one-hot Boolean encoding of the separator-delimited input words. -/
 @[expose] def code [DecidableEq Γ] (N : ℕ) (u : Fin n → List Γ) :

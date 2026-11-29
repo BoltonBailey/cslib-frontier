@@ -271,16 +271,14 @@ private theorem eval_select_of_lt (oracle : {ι : Type} → LEQuery α ι → ι
   rw [dite_eq_left hL, dite_eq_left hG]
   split_ifs <;> rfl
 
-/-- The correctness invariant of `select`, by strong induction on the length of the list. -/
+/-- The correctness invariant of `select`, by induction on the length of the list. -/
 private theorem select_correct (r : α → α → Prop) [DecidableRel r] [Std.Total r] [IsTrans α r]
     (oracle : {ι : Type} → LEQuery α ι → ι) (horacle : ∀ a b, oracle (.le a b) = decide (r a b))
-    (n : ℕ) : ∀ (k : ℕ) (xs : List α), xs.length = n →
-      (k < xs.length → ∃ y, (select k xs).eval oracle = some y ∧ xs.IsOrderStatistic r k y) ∧
-      (xs.length ≤ k → (select k xs).eval oracle = none) := by
-  induction n using Nat.strong_induction_on with
-  | _ n ih =>
-  intro k xs hn
-  subst hn
+    (k : ℕ) (xs : List α) :
+    (k < xs.length → ∃ y, (select k xs).eval oracle = some y ∧ xs.IsOrderStatistic r k y) ∧
+    (xs.length ≤ k → (select k xs).eval oracle = none) := by
+  induction xs using (measure (List.length : List α → ℕ)).wf.induction generalizing k with
+  | h xs ih =>
   by_cases hsmall : xs.length ≤ selectCutoff
   · rw [eval_select_of_le oracle k hsmall]
     have hperm := mergeSort_perm oracle xs
@@ -293,10 +291,10 @@ private theorem select_correct (r : α → α → Prop) [DecidableRel r] [Std.To
         List.isOrderStatistic_getElem_of_perm hperm hsorted hk'⟩
     · rwa [List.getElem?_eq_none_iff, hperm.length_eq]
   -- The pivot is an order statistic of the medians, by induction.
-  have hMlen : ((medians xs).eval oracle).length = (xs.length + 4) / 5 :=
-    length_eval_medians oracle xs
-  obtain ⟨p, hp, hpos⟩ := (ih _ (by simp only [selectCutoff] at hsmall; omega)
-    ((((medians xs).eval oracle).length - 1) / 2) ((medians xs).eval oracle) rfl).1
+  let ms := (medians xs).eval oracle
+  have hMlen : ms.length = (xs.length + 4) / 5 := length_eval_medians oracle xs
+  have hMlt : ms.length < xs.length := by simp only [selectCutoff] at hsmall; omega
+  obtain ⟨p, hp, hpos⟩ := (ih ms hMlt ((ms.length - 1) / 2)).1
     (by simp only [selectCutoff] at hsmall; omega)
   rw [hMlen] at hpos
   have hL := length_filter_lt_le_selectSideBound r oracle horacle hpos
@@ -326,7 +324,7 @@ private theorem select_correct (r : α → α → Prop) [DecidableRel r] [Std.To
   split_ifs with hkL hkE
   · -- Rank `k` lies strictly below the pivot.
     refine ⟨fun _ => ?_, fun hk => by omega⟩
-    obtain ⟨y, hy, hyos⟩ := (ih _ hLlt k L rfl).1 hkL
+    obtain ⟨y, hy, hyos⟩ := (ih L hLlt k).1 hkL
     refine ⟨y, hy, hyos.of_filter fun x _ hyx hpx => hyx ?_⟩
     have hpy : ¬ r p y := of_decide_eq_true (List.mem_filter.mp hyos.mem).2
     exact _root_.trans ((Std.Total.total y p).resolve_right hpy) hpx
@@ -334,7 +332,7 @@ private theorem select_correct (r : α → α → Prop) [DecidableRel r] [Std.To
     exact ⟨fun _ => ⟨p, rfl, mem_of_mem_eval_medians oracle hpos.mem, by omega, by omega⟩,
       fun hk => by omega⟩
   · -- Rank `k` lies strictly above the pivot.
-    obtain ⟨h1, h2⟩ := ih _ hGlt (k - L.length - E.length) G rfl
+    obtain ⟨h1, h2⟩ := ih G hGlt (k - L.length - E.length)
     refine ⟨fun hk => ?_, fun hk => h2 (by omega)⟩
     obtain ⟨y, hy, hyos⟩ := h1 (by omega)
     refine ⟨y, hy, ?_⟩
@@ -349,14 +347,14 @@ theorem select_isOrderStatistic (r : α → α → Prop) [DecidableRel r] [Std.T
     (oracle : {ι : Type} → LEQuery α ι → ι) (horacle : ∀ a b, oracle (.le a b) = decide (r a b))
     {k : ℕ} {xs : List α} (hk : k < xs.length) :
     ∃ y, (select k xs).eval oracle = some y ∧ xs.IsOrderStatistic r k y :=
-  (select_correct r oracle horacle xs.length k xs rfl).1 hk
+  (select_correct r oracle horacle k xs).1 hk
 
 /-- Against an oracle implementing a total preorder, `select k xs` returns `none` when
 `xs.length ≤ k`. -/
 theorem eval_select_eq_none (r : α → α → Prop) [DecidableRel r] [Std.Total r] [IsTrans α r]
     (oracle : {ι : Type} → LEQuery α ι → ι) (horacle : ∀ a b, oracle (.le a b) = decide (r a b))
     {k : ℕ} {xs : List α} (hk : xs.length ≤ k) : (select k xs).eval oracle = none :=
-  (select_correct r oracle horacle xs.length k xs rfl).2 hk
+  (select_correct r oracle horacle k xs).2 hk
 
 /-- **Correctness of selection in a linear order.** Against the oracle answering `a ≤ b`,
 `select k xs` returns the `k`-th entry of `xs.mergeSort`, or `none` when `xs.length ≤ k`. -/

@@ -241,10 +241,11 @@ theorem card_orbits_mul_swap (f : Perm α) (a b : α) (hab : a ≠ b) :
     (¬ f.SameCycle a b →
       Nat.card (Quotient (Perm.SameCycle.setoid (f * swap a b))) + 1 =
         Nat.card (Quotient (Perm.SameCycle.setoid f))) := by
-  classical
-  generalize hn : Nat.card α = n
-  induction n using Nat.strong_induction_on generalizing α with
-  | ind n ih =>
+  rename_i decEq _
+  induction α using Finite.induction_subsingleton_or_nontrivial generalizing decEq with
+  | hbase α => exact (hab (Subsingleton.elim a b)).elim
+  | hstep α ih =>
+    classical
     by_cases hex : ∃ c : α, c ≠ a ∧ c ≠ b
     · obtain ⟨c, hca, hcb⟩ := hex
       let e := Equiv.optionSubtypeNe c
@@ -252,8 +253,9 @@ theorem card_orbits_mul_swap (f : Perm α) (a b : α) (hab : a ≠ b) :
       let a' : {x : α // x ≠ c} := ⟨a, hca.symm⟩
       let b' : {x : α // x ≠ c} := ⟨b, hcb.symm⟩
       have hab' : a' ≠ b' := fun h => hab (congrArg Subtype.val h)
-      have hlt : Nat.card {x : α // x ≠ c} < n := hn ▸ Finite.card_subtype_lt (not_not.mpr rfl)
-      have hi := ih _ hlt (removeNone f') a' b' hab' rfl
+      have hlt : Nat.card {x : α // x ≠ c} < Nat.card α :=
+        Finite.card_subtype_lt (not_not.mpr rfl)
+      have hi := ih _ hlt (removeNone f') a' b' hab'
       have hsame : Perm.SameCycle (removeNone f') a' b' ↔ f.SameCycle a b := by
         rw [sameCycle_removeNone]
         exact (Perm.sameCycle_equiv_iff e f' f

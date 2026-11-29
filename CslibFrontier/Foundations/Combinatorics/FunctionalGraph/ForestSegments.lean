@@ -164,19 +164,16 @@ theorem forest_hull_partition {L : ℕ} (hL : 0 < L)
       d ≤ 2 * L ∧ i < d ∧ f^[i] a = y := by
   have visit (t : ℕ) : ∀ a ∈ forestMarks f H, t ≤ transientDepth f a →
       f^[t] a ∈ forestMarks f H ∨ ∃ b d i, IsForestEdge f H b d ∧
-        d ≤ 2 * L ∧ i < d ∧ f^[i] b = f^[t] a := by
-    induction t using Nat.strong_induction_on with
-    | ind t ih =>
-      intro a ha ht
-      rcases eq_or_ne t 0 with rfl | hz
+        d ≤ 2 * L ∧ i < d ∧ f^[i] b = f^[t] a :=
+    Nat.strong_induction_on t fun t ih a ha ht => by
+      rcases Nat.eq_zero_or_pos t with rfl | htpos
       · exact Or.inl ha
-      obtain ⟨d, hd, hedge⟩ := exists_short_forest_edge f H hL hcover ha (by omega)
-      by_cases htd : t < d
+      obtain ⟨d, hd, hedge⟩ := exists_short_forest_edge f H hL hcover ha (htpos.trans_le ht)
+      rcases lt_or_ge t d with htd | hdt
       · exact Or.inr ⟨a, d, t, hedge, hd, htd, rfl⟩
-      have hdpos := hedge.pos
       have he : f^[t - d] (f^[d] a) = f^[t] a := by
-        rw [← Function.iterate_add_apply, Nat.sub_add_cancel (by omega)]
-      simpa only [he] using ih (t - d) (by omega) (f^[d] a) hedge.end_mem
+        rw [← Function.iterate_add_apply, Nat.sub_add_cancel hdt]
+      simpa only [he] using ih (t - d) (Nat.sub_lt htpos hedge.pos) (f^[d] a) hedge.end_mem
         ((Nat.sub_le_sub_right ht d).trans_eq (transientDepth_iterate f a d).symm)
   obtain ⟨a, ha, t, ht, rfl⟩ := (mem_checkpointHull f H y).mp hy
   exact visit t a (subset_forestMarks f H ha) ht

@@ -960,21 +960,16 @@ private theorem survivalProd_mul_cascadeProbFrom_eq
     (∏ w ∈ activeᶜ, C.survivalProb w (tried w)) *
         C.cascadeProbFrom nextEdge active tried A =
       F active tried := by
-  suffices ∀ n, Fintype.card V * Fintype.card V - ∑ w : V, (tried w).card = n →
-      (∏ w ∈ activeᶜ, C.survivalProb w (tried w)) *
-          C.cascadeProbFrom nextEdge active tried A =
-        F active tried from this _ rfl
-  intro n
-  induction n using Nat.strong_induction_on generalizing active tried with
-  | _ n ih =>
-    intro hn
+  induction tried using
+    (measure fun tried : V → Finset V =>
+      Fintype.card V * Fintype.card V - ∑ w, (tried w).card).wf.induction generalizing active with
+  | h tried ih =>
     by_cases hne : (untriedEdges G active tried).Nonempty
     · obtain ⟨⟨u, v⟩, huv_mem, hnext⟩ := (hvalid active tried).1 hne
       rcases mem_untriedEdges.mp huv_mem with ⟨hu_act, hv_inact, hadj, hu_untried⟩
       dsimp only at hu_act hv_inact hadj hu_untried
       set tried' := Function.update tried v (insert u (tried v)) with htried'_def
-      have hm_lt : Fintype.card V * Fintype.card V - ∑ w : V, (tried' w).card < n :=
-        hn ▸ card_sq_sub_sum_card_update_lt hu_untried
+      have hm_lt := card_sq_sub_sum_card_update_lt hu_untried
       have hinv_succ : ∀ w ∉ insert v active, tried' w ⊆ insert v active ∩ inNeighbors G w :=
         fun w hw => by
           rw [Finset.mem_insert, not_or] at hw
@@ -986,8 +981,8 @@ private theorem survivalProd_mul_cascadeProbFrom_eq
             Finset.insert_subset (Finset.mem_inter.mpr ⟨hu_act, mem_inNeighbors.mpr hadj⟩)
               (hinv w hw)
         · simpa only [tried', Function.update_of_ne hwv] using hinv w hw
-      have ih_succ := ih _ hm_lt (insert v active) tried' hinv_succ rfl
-      have ih_fail := ih _ hm_lt active tried' hinv_fail rfl
+      have ih_succ := ih tried' hm_lt (insert v active) hinv_succ
+      have ih_fail := ih tried' hm_lt active hinv_fail
       have hv_compl : v ∈ activeᶜ := Finset.mem_compl.mpr hv_inact
       have hcompl_erase : activeᶜ.erase v = (insert v active)ᶜ := Finset.ext fun _ => by simp
       have hprod_split : ∏ w ∈ activeᶜ, C.survivalProb w (tried w) =

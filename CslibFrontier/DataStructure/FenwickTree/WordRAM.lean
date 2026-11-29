@@ -78,47 +78,42 @@ namespace Cslib.DataStructure.FenwickTree
 
 /-- Clearing the lowest set bit via `m &&& (m - 1)` equals `m - lowbit m` for every `m : ℕ`. -/
 theorem and_pred_eq_sub_lowbit (m : ℕ) : m &&& (m - 1) = m - lowbit m := by
-  induction m using Nat.strongRecOn with
-  | ind m ih =>
-    rcases Nat.eq_zero_or_pos m with rfl | hm
-    · simp only [Nat.zero_sub, lowbit_zero, Nat.and_zero]
-    · rw [lowbit]
-      have hne : m ≠ 0 := Nat.ne_of_gt hm
-      simp only [hne, ↓reduceIte]
-      split_ifs with hodd
-      · apply Nat.eq_of_testBit_eq
-        intro i
-        rw [Nat.testBit_and]
-        cases i with
-        | zero =>
-          simp only [Nat.testBit_zero]
-          have h0 : (m - 1) % 2 = 0 := by omega
-          simp only [hodd, h0]
-          decide
-        | succ i =>
-          rw [Nat.testBit_succ, Nat.testBit_succ]
-          have hdiv : (m - 1) / 2 = m / 2 := by omega
-          rw [hdiv, Bool.and_self]
-      · have hsub := ih (m / 2) (by omega)
-        apply Nat.eq_of_testBit_eq
-        intro i
-        rw [Nat.testBit_and]
-        cases i with
-        | zero =>
-          simp only [Nat.testBit_zero]
-          have hm0 : m % 2 = 0 := by omega
-          have hlb_even : (m - 2 * lowbit (m / 2)) % 2 = 0 := by
-            have hle := lowbit_le (m / 2)
-            omega
-          simp only [hm0, hlb_even]
-          exact Bool.false_and _
-        | succ i =>
-          rw [Nat.testBit_succ, Nat.testBit_succ, Nat.testBit_succ]
-          have hpred_div : (m - 1) / 2 = m / 2 - 1 := by omega
-          have hsub_div : (m - 2 * lowbit (m / 2)) / 2 = m / 2 - lowbit (m / 2) := by
-            have hle := lowbit_le (m / 2)
-            omega
-          rw [hpred_div, hsub_div, ← Nat.testBit_and, hsub]
+  fun_induction lowbit m with
+  | case1 => simp only [Nat.zero_sub, Nat.and_zero]
+  | case2 m _ hodd =>
+    apply Nat.eq_of_testBit_eq
+    intro i
+    rw [Nat.testBit_and]
+    cases i with
+    | zero =>
+      simp only [Nat.testBit_zero]
+      have h0 : (m - 1) % 2 = 0 := by omega
+      simp only [hodd, h0]
+      decide
+    | succ i =>
+      rw [Nat.testBit_succ, Nat.testBit_succ]
+      have hdiv : (m - 1) / 2 = m / 2 := by omega
+      rw [hdiv, Bool.and_self]
+  | case3 m _ hodd ih =>
+    apply Nat.eq_of_testBit_eq
+    intro i
+    rw [Nat.testBit_and]
+    cases i with
+    | zero =>
+      simp only [Nat.testBit_zero]
+      have hm0 : m % 2 = 0 := by omega
+      have hlb_even : (m - 2 * lowbit (m / 2)) % 2 = 0 := by
+        have hle := lowbit_le (m / 2)
+        omega
+      simp only [hm0, hlb_even]
+      exact Bool.false_and _
+    | succ i =>
+      rw [Nat.testBit_succ, Nat.testBit_succ, Nat.testBit_succ]
+      have hpred_div : (m - 1) / 2 = m / 2 - 1 := by omega
+      have hsub_div : (m - 2 * lowbit (m / 2)) / 2 = m / 2 - lowbit (m / 2) := by
+        have hle := lowbit_le (m / 2)
+        omega
+      rw [hpred_div, hsub_div, ← Nat.testBit_and, ih]
 
 /-- Isolating the lowest set bit via `m - (m &&& (m - 1))` equals `lowbit m` for every `m : ℕ`. -/
 theorem sub_and_pred_eq_lowbit (m : ℕ) : m - (m &&& (m - 1)) = lowbit m := by
@@ -310,47 +305,45 @@ theorem queryLoop_spec {w b n m a : ℕ} {s : List ℕ} {x : Data 12}
       y.regs rLen = x.regs rLen ∧
       y.regs rFrontier = x.regs rFrontier ∧
       y.mem = x.mem := by
-  induction m using Nat.strongRecOn generalizing x a with
-  | ind m ih =>
-    rcases Nat.eq_zero_or_pos m with rfl | hm_pos
-    · refine ⟨x, (ExecWithin.loop_exit ?_).mono (by simp [downChain_zero]), ?_, hb, rfl, rfl, rfl⟩
-      · simp only [Cond.holds_lt, hz, hm_reg, Nat.lt_irrefl, not_false_eq_true]
-      · simpa only [List.take_zero, List.sum_nil, add_zero] using ha_reg
-    · have hm_sz : m ≤ (treeOfMem b n x.mem).tree.size := by
-        simpa only [size_tree_treeOfMem] using hm_le
-      have hcell : x.mem (b + (m - 1)) = ((s.take m).drop (m - lowbit m)).sum := by
-        simpa only [getElem_treeOfMem] using hvt.2 m hm_pos hm_sz
-      have hlt : m - lowbit m < m := Nat.sub_lt hm_pos (lowbit_pos hm_pos)
-      have hsplit : (s.take m).sum =
-          (s.take (m - lowbit m)).sum + ((s.take m).drop (m - lowbit m)).sum := by
-        conv_lhs =>
-          rw [← List.take_append_drop (m - lowbit m) (s.take m),
-            List.take_take, Nat.min_eq_left (Nat.le_of_lt hlt), List.sum_append]
-      have hfit_step : Fits w (a + x.mem (b + (m - 1))) :=
-        hfit_sum.of_le (by rw [hcell, hsplit]; omega)
-      have hbody := queryBody_exec ho hb hm_reg ha_reg hm_pos hm_le hfit_addr hfit_step
-      let x₁ := queryNext x b m a
-      have hvt₁ : Valid (treeOfMem b n x₁.mem) s := hvt
-      have hz₁ : x₁.regs rZero = 0 := by simp +decide [x₁, queryNext, hz]
-      have ho₁ : x₁.regs rOne = 1 := by simp +decide [x₁, queryNext, ho]
-      have hb₁ : x₁.regs rBase = b := by simp +decide [x₁, queryNext, hb]
-      have hsz₁ : x₁.regs rLen = x.regs rLen := by simp +decide [x₁, queryNext]
-      have hfr₁ : x₁.regs rFrontier = x.regs rFrontier := by simp +decide [x₁, queryNext]
-      have hm₁ : x₁.regs rIdx = m - lowbit m := and_pred_eq_sub_lowbit m
-      have ha₁ : x₁.regs rAns = a + x.mem (b + (m - 1)) := by simp +decide [x₁, queryNext]
-      have hfit_next : Fits w ((a + x.mem (b + (m - 1))) + (s.take (m - lowbit m)).sum) :=
-        hfit_sum.of_le (by rw [hcell, hsplit]; omega)
-      obtain ⟨y, hy, hy_ans, hy_b, hy_sz, hy_fr, hy_mem⟩ :=
-        ih (m - lowbit m) hlt hvt₁ hz₁ ho₁ hb₁ hm₁ ha₁ (by omega) hfit_next
-      have hcond : (Cond.lt rZero rIdx).Holds x := by
-        simp only [Cond.holds_lt, hz, hm_reg, hm_pos]
-      have hchain : (downChain m).length = (downChain (m - lowbit m)).length + 1 := by
-        conv_lhs => rw [downChain]
-        simp only [hm_pos, ↓reduceDIte, List.length_cons]
-      refine ⟨y, (hbody.loop_iter hcond hy).mono (by rw [hchain]; omega), ?_, hy_b,
-        hy_sz.trans hsz₁, hy_fr.trans hfr₁, hy_mem⟩
-      rw [hy_ans, hcell, hsplit]
-      omega
+  fun_induction downChain m generalizing x a with
+  | case1 m hm_pos ih =>
+    have hm_sz : m ≤ (treeOfMem b n x.mem).tree.size := by
+      simpa only [size_tree_treeOfMem] using hm_le
+    have hcell : x.mem (b + (m - 1)) = ((s.take m).drop (m - lowbit m)).sum := by
+      simpa only [getElem_treeOfMem] using hvt.2 m hm_pos hm_sz
+    have hlt : m - lowbit m < m := Nat.sub_lt hm_pos (lowbit_pos hm_pos)
+    have hsplit : (s.take m).sum =
+        (s.take (m - lowbit m)).sum + ((s.take m).drop (m - lowbit m)).sum := by
+      conv_lhs =>
+        rw [← List.take_append_drop (m - lowbit m) (s.take m),
+          List.take_take, Nat.min_eq_left (Nat.le_of_lt hlt), List.sum_append]
+    have hfit_step : Fits w (a + x.mem (b + (m - 1))) :=
+      hfit_sum.of_le (by rw [hcell, hsplit]; omega)
+    have hbody := queryBody_exec ho hb hm_reg ha_reg hm_pos hm_le hfit_addr hfit_step
+    let x₁ := queryNext x b m a
+    have hvt₁ : Valid (treeOfMem b n x₁.mem) s := hvt
+    have hz₁ : x₁.regs rZero = 0 := by simp +decide [x₁, queryNext, hz]
+    have ho₁ : x₁.regs rOne = 1 := by simp +decide [x₁, queryNext, ho]
+    have hb₁ : x₁.regs rBase = b := by simp +decide [x₁, queryNext, hb]
+    have hsz₁ : x₁.regs rLen = x.regs rLen := by simp +decide [x₁, queryNext]
+    have hfr₁ : x₁.regs rFrontier = x.regs rFrontier := by simp +decide [x₁, queryNext]
+    have hm₁ : x₁.regs rIdx = m - lowbit m := and_pred_eq_sub_lowbit m
+    have ha₁ : x₁.regs rAns = a + x.mem (b + (m - 1)) := by simp +decide [x₁, queryNext]
+    have hfit_next : Fits w ((a + x.mem (b + (m - 1))) + (s.take (m - lowbit m)).sum) :=
+      hfit_sum.of_le (by rw [hcell, hsplit]; omega)
+    obtain ⟨y, hy, hy_ans, hy_b, hy_sz, hy_fr, hy_mem⟩ :=
+      ih hvt₁ hz₁ ho₁ hb₁ hm₁ ha₁ (by omega) hfit_next
+    have hcond : (Cond.lt rZero rIdx).Holds x := by
+      simp only [Cond.holds_lt, hz, hm_reg, hm_pos]
+    refine ⟨y, (hbody.loop_iter hcond hy).mono (by simp only [List.length_cons]; omega), ?_, hy_b,
+      hy_sz.trans hsz₁, hy_fr.trans hfr₁, hy_mem⟩
+    rw [hy_ans, hcell, hsplit]
+    omega
+  | case2 m hm_not_pos =>
+    obtain rfl : m = 0 := by omega
+    refine ⟨x, (ExecWithin.loop_exit ?_).mono (by simp), ?_, hb, rfl, rfl, rfl⟩
+    · simp only [Cond.holds_lt, hz, hm_reg, Nat.lt_irrefl, not_false_eq_true]
+    · simpa only [List.take_zero, List.sum_nil, add_zero] using ha_reg
 
 /-! ### Upward point-update loop (`updateLoop`) -/
 

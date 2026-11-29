@@ -211,10 +211,9 @@ theorem Fintype.card_le_choose_of_card_inter_mem (A : ι → Finset κ) {d : ℕ
       exact (mul_eq_zero.1 h).resolve_right
         (prod_ne_zero_iff.2 fun l hl => sub_ne_zero.2 fun h => hd (h ▸ hl))
     -- Evaluating at `I` itself, by induction on `|I|`, kills the coefficient of `f (inr I)`.
-    have hI : ∀ m (I : {I : Finset κ // #I < s}), #I.val = m → g (Sum.inr I) = 0 := by
-      intro m
-      induction m using Nat.strong_induction_on with | _ m ih => ?_
-      intro I hIm
+    have hI (I : {I : Finset κ // #I < s}) : g (Sum.inr I) = 0 := by
+      induction I using (measure fun I : {I : Finset κ // #I < s} => #I.val).wf.induction
+      rename_i I ih
       have h := hev I.val
       rw [Fintype.sum_sum_type] at h
       simp only [hF, zero_mul, sum_const_zero, zero_add, f, Sum.elim_inr, Pi.mul_apply,
@@ -223,11 +222,11 @@ theorem Fintype.card_le_choose_of_card_inter_mem (A : ι → Finset κ) {d : ℕ
         monomial_ind_of_subset Subset.rfl, one_mul] at h
       · exact (mul_eq_zero.1 h).resolve_right (sub_ne_zero.2 (hL _ I.property))
       · by_cases hsub : J.val ⊆ I.val
-        · rw [ih _ (hIm ▸ card_lt_card (Finset.ssubset_iff_subset_ne.2
-            ⟨hsub, mt Subtype.ext hJI⟩)) J rfl, zero_mul]
+        · rw [ih J (card_lt_card (Finset.ssubset_iff_subset_ne.2
+            ⟨hsub, mt Subtype.ext hJI⟩)), zero_mul]
         · rw [monomial_ind_of_not_subset hsub, zero_mul, mul_zero]
     rintro (i | I)
-    exacts [hF i, hI _ I rfl]
+    exacts [hF i, hI I]
   have h1 := card_le_of_linearIndependent f hmem hli
   rw [card_filter_card_le_eq_add, Fintype.card_sum] at h1; omega
 

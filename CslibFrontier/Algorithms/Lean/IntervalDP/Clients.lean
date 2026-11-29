@@ -345,34 +345,20 @@ theorem isLeast_intervalOptCost (w : ℕ → ℕ → ℕ → β) {i j : ℕ} (hi
 `intervalOptCost` recovers `OptimalBST.optCost` with the right endpoint shifted by one. -/
 theorem intervalOptCost_eq_optimalBST (w : ℕ → ℕ → β) (i j : ℕ) :
     intervalOptCost (fun a _ b => w a (b - 1)) i j = OptimalBST.optCost w i (j - 1) := by
-  generalize hd : j - i = d
-  induction d using Nat.strong_induction_on generalizing i j with
-  | _ d ih =>
-    by_cases h : i + 1 < j
-    · have hij' : i < j - 1 := by omega
-      rw [intervalOptCost_eq _ h, OptimalBST.optCost_eq w hij']
-      have hset : Ioo i j = Ioc i (j - 1) := by
-        ext k; simp only [mem_Ioo, mem_Ioc]; omega
-      refine le_antisymm ?_ ?_
-      · obtain ⟨k, hk, hkeq⟩ := exists_mem_eq_inf' (nonempty_Ioc.2 hij')
-          (OptimalBST.splitCost w i (j - 1))
-        rw [hkeq]
-        have hk' : k ∈ Ioo i j := hset.symm ▸ hk
-        have hkm := mem_Ioo.1 hk'
-        calc (Ioo i j).inf' ⟨i + 1, mem_Ioo.2 ⟨Nat.lt_succ_self i, h⟩⟩ _
-            ≤ w i (j - 1) + intervalOptCost (fun a _ b => w a (b - 1)) i k +
-                intervalOptCost (fun a _ b => w a (b - 1)) k j := inf'_le _ hk'
-          _ = w i (j - 1) + (OptimalBST.optCost w i (k - 1) +
-                OptimalBST.optCost w k (j - 1)) := by
-              rw [ih (k - i) (by omega) i k rfl, ih (j - k) (by omega) k j rfl, add_assoc]
-          _ = w i (j - 1) + OptimalBST.splitCost w i (j - 1) k := rfl
-      · refine le_inf' _ _ fun k hk => ?_
-        have hkm := mem_Ioo.1 hk
-        have hk' : k ∈ Ioc i (j - 1) := hset ▸ hk
-        rw [intervalSplitCost, ih (k - i) (by omega) i k rfl, ih (j - k) (by omega) k j rfl,
-          add_assoc]
-        exact add_le_add le_rfl (inf'_le (OptimalBST.splitCost w i (j - 1)) hk')
-    · rw [intervalOptCost_of_le _ (by omega), OptimalBST.optCost_of_le w (by omega)]
+  by_cases h : i + 1 < j
+  · have hij' : i < j - 1 := by omega
+    rw [intervalOptCost_eq _ h, OptimalBST.optCost_eq w hij']
+    have hset : Ioo i j = Ioc i (j - 1) := by
+      ext k; simp only [mem_Ioo, mem_Ioc]; omega
+    have hadd : Monotone fun c : β => w i (j - 1) + c :=
+      fun _ _ hle => add_le_add le_rfl hle
+    rw [apply_inf'_eq_inf'_comp _ (w i (j - 1) + ·) (fun _ _ => hadd.map_min)]
+    refine inf'_congr _ hset fun k hk => ?_
+    have hkm := mem_Ioo.1 hk
+    simp only [intervalSplitCost, Function.comp_apply, OptimalBST.splitCost,
+      intervalOptCost_eq_optimalBST w i k, intervalOptCost_eq_optimalBST w k j, add_assoc]
+  · rw [intervalOptCost_of_le _ (by omega), OptimalBST.optCost_of_le w (by omega)]
+termination_by j - i
 
 end Ordered
 

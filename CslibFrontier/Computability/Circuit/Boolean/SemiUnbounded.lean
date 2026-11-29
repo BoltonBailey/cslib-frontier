@@ -233,30 +233,26 @@ theorem eval_iff_nonempty_proofTree (C : LayeredSemiUnboundedCircuit G) (g : G) 
     C.Eval g ↔ Nonempty (ProofTree C g) := by
   constructor
   · intro heval
-    suffices h : ∀ n g, C.layer g = n → C.Eval g → Nonempty (ProofTree C g) from h _ g rfl heval
-    intro n
-    induction n using Nat.strong_induction_on with
-    | ind n ih =>
-      intro g hn hg
+    induction g using (measure C.layer).wf.induction with
+    | h g ih =>
       match hk : C.kind g with
       | .leaf b =>
-        have hb : b = true := (C.eval_leaf hk).mp hg
+        have hb : b = true := (C.eval_leaf hk).mp heval
         subst hb
         exact ⟨.leaf hk⟩
       | .and (.unary c) =>
-        have hc : C.layer c < n := by have := C.layer_andUnary hk; omega
-        obtain ⟨sub⟩ := ih _ hc c rfl ((C.eval_andUnary hk).mp hg)
+        obtain ⟨sub⟩ := ih c (Nat.lt_of_succ_le (C.layer_andUnary hk).le)
+          ((C.eval_andUnary hk).mp heval)
         exact ⟨.andUnary hk sub⟩
       | .and (.binary l r) =>
         have hlr := C.layer_andBinary hk
-        have ⟨hl, hr⟩ := (C.eval_andBinary hk).mp hg
-        obtain ⟨tl⟩ := ih _ (by omega) l rfl hl
-        obtain ⟨tr⟩ := ih _ (by omega) r rfl hr
+        have ⟨hl, hr⟩ := (C.eval_andBinary hk).mp heval
+        obtain ⟨tl⟩ := ih l (Nat.lt_of_succ_le hlr.1.le) hl
+        obtain ⟨tr⟩ := ih r (Nat.lt_of_succ_le hlr.2.le) hr
         exact ⟨.andBinary hk tl tr⟩
       | .or =>
-        obtain ⟨c, hch, hc⟩ := (C.eval_or hk).mp hg
-        have hlc : C.layer c < n := by have := C.layer_orChild hk hch; omega
-        obtain ⟨sub⟩ := ih _ hlc c rfl hc
+        obtain ⟨c, hch, hc⟩ := (C.eval_or hk).mp heval
+        obtain ⟨sub⟩ := ih c (Nat.lt_of_succ_le (C.layer_orChild hk hch).le) hc
         exact ⟨.orChoice hk hch sub⟩
   · rintro ⟨t⟩
     induction t with
@@ -266,24 +262,22 @@ theorem eval_iff_nonempty_proofTree (C : LayeredSemiUnboundedCircuit G) (g : G) 
     | orChoice hkind hchild _ ih => exact (C.eval_or hkind).mpr ⟨_, hchild, ih⟩
 
 instance [Finite G] (C : LayeredSemiUnboundedCircuit G) (g : G) : Finite (ProofTree C g) := by
-  suffices h : ∀ n g, C.layer g = n → Finite (ProofTree C g) from h _ g rfl
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro g hn
+  induction g using (measure C.layer).wf.induction with
+  | h g ih =>
     -- A proof tree at `g` is determined by its constructor and its subtrees, which are proof
     -- trees at gates on lower layers.
-    let T := Σ c : {c : G // C.layer c < n}, ProofTree C c
-    have (c : {c : G // C.layer c < n}) : Finite (ProofTree C c) := ih _ c.property c rfl
+    let T := Σ c : {c : G // C.layer c < C.layer g}, ProofTree C c
+    have (c : {c : G // C.layer c < C.layer g}) : Finite (ProofTree C c) := ih c c.property
     have : Finite T := Finite.instSigma
     let f : ProofTree C g → Unit ⊕ T ⊕ (T × T) ⊕ T
       | .leaf _ => .inl ()
-      | .andUnary h sub => .inr (.inl ⟨⟨_, by have := C.layer_andUnary h; omega⟩, sub⟩)
+      | .andUnary h sub => .inr (.inl ⟨⟨_, Nat.lt_of_succ_le (C.layer_andUnary h).le⟩, sub⟩)
       | .andBinary h tl tr =>
-        have := C.layer_andBinary h
-        .inr (.inr (.inl (⟨⟨_, by omega⟩, tl⟩, ⟨⟨_, by omega⟩, tr⟩)))
+        have hlr := C.layer_andBinary h
+        .inr (.inr (.inl (⟨⟨_, Nat.lt_of_succ_le hlr.1.le⟩, tl⟩,
+          ⟨⟨_, Nat.lt_of_succ_le hlr.2.le⟩, tr⟩)))
       | .orChoice h hch sub =>
-        .inr (.inr (.inr ⟨⟨_, by have := C.layer_orChild h hch; omega⟩, sub⟩))
+        .inr (.inr (.inr ⟨⟨_, Nat.lt_of_succ_le (C.layer_orChild h hch).le⟩, sub⟩))
     refine Finite.of_injective f fun t₁ t₂ heq => ?_
     cases t₁ <;> cases t₂ <;> cases heq <;> rfl
 
@@ -522,13 +516,9 @@ theorem isMinIsolating_of_separated (C : LayeredSemiUnboundedCircuit G)
     let _ : Nonempty (ProofTree C g) := ⟨t₀⟩
     exact ⟨Function.argmin (ProofTree.weight w),
       isMinOn_univ_iff.mpr fun q => le_of_not_gt (Function.not_lt_argmin _ q)⟩
-  suffices h : ∀ n g, C.layer g = n → C.Eval g →
-      ∃! t : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ t from
-    fun g hg => h _ g rfl hg
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro g hn hg
+  intro g hg
+  induction g using (measure C.layer).wf.induction with
+  | h g ih =>
     obtain ⟨p, hp⟩ := existsMin g hg
     refine ⟨p, hp, fun q hq => ?_⟩
     cases p with
@@ -540,8 +530,8 @@ theorem isMinIsolating_of_separated (C : LayeredSemiUnboundedCircuit G)
       cases q with
       | @andUnary _ c₂ h₂ sub₂ =>
         cases h₁.symm.trans h₂
-        have hlc : C.layer c₁ < n := by have := C.layer_andUnary h₁; omega
-        obtain ⟨_, _, huniq⟩ := ih _ hlc c₁ rfl ((C.eval_andUnary h₁).mp hg)
+        obtain ⟨_, _, huniq⟩ := ih c₁ (Nat.lt_of_succ_le (C.layer_andUnary h₁).le)
+          ((C.eval_andUnary h₁).mp hg)
         have hs₁ := (isMinOn_andUnary_iff w h₁ sub₁).mp hp
         have hs₂ := (isMinOn_andUnary_iff w h₁ sub₂).mp hq
         rw [(huniq _ hs₂).trans (huniq _ hs₁).symm]
@@ -552,8 +542,8 @@ theorem isMinIsolating_of_separated (C : LayeredSemiUnboundedCircuit G)
         cases h₁.symm.trans h₂
         have hlayer := C.layer_andBinary h₁
         have ⟨hevalL, hevalR⟩ := (C.eval_andBinary h₁).mp hg
-        obtain ⟨_, _, huniqL⟩ := ih _ (by omega) l₁ rfl hevalL
-        obtain ⟨_, _, huniqR⟩ := ih _ (by omega) r₁ rfl hevalR
+        obtain ⟨_, _, huniqL⟩ := ih l₁ (Nat.lt_of_succ_le hlayer.1.le) hevalL
+        obtain ⟨_, _, huniqR⟩ := ih r₁ (Nat.lt_of_succ_le hlayer.2.le) hevalR
         obtain ⟨hl₁, hr₁⟩ := (isMinOn_andBinary_iff w h₁ tl₁ tr₁).mp hp
         obtain ⟨hl₂, hr₂⟩ := (isMinOn_andBinary_iff w h₁ tl₂ tr₂).mp hq
         rw [(huniqL _ hl₂).trans (huniqL _ hl₁).symm,
@@ -573,9 +563,8 @@ theorem isMinIsolating_of_separated (C : LayeredSemiUnboundedCircuit G)
           by_contra hne
           exact separated g h₁ hc₁ hc₂ hne hs₁ hs₂ heqW
         subst hchildEq
-        have hlc : C.layer c₁ < n := by have := C.layer_orChild h₁ hc₁; omega
         have hevalC : C.Eval c₁ := (C.eval_iff_nonempty_proofTree c₁).mpr ⟨sub₁⟩
-        obtain ⟨_, _, huniq⟩ := ih _ hlc c₁ rfl hevalC
+        obtain ⟨_, _, huniq⟩ := ih c₁ (Nat.lt_of_succ_le (C.layer_orChild h₁ hc₁).le) hevalC
         rw [(huniq _ hs₂).trans (huniq _ hs₁).symm]
       | _ => cases h₁.symm.trans ‹_›
 

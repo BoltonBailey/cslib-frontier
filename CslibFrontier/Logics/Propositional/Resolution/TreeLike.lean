@@ -428,23 +428,20 @@ theorem _root_.Cslib.DecisionTree.FindsFalsifiedClause.exists_derivation_leafCou
 
 namespace CNF
 
-variable {φ : CNF V}
-
 /-! ### Short tree-like refutations are narrow -/
 
 /-- **Short tree-like refutations are narrow** [Ben-Sasson and Wigderson, Theorem 3.3]
 [BenSassonWigderson2001]. A formula whose clauses have width at most `k`, with a tree-like
 refutation of at most `2 ^ b` nodes, is refutable in width at most `k + b`. -/
-theorem RefutableInWidth.of_derivation {k b : ℕ} (hk : ∀ c ∈ φ, c.width ≤ k) {c : Clause V}
-    (d : φ.Derivation c) (hc : c = []) (hd : d.size ≤ 2 ^ b) : φ.RefutableInWidth (k + b) := by
-  induction hn : d.size using Nat.strong_induction_on generalizing φ c b with
-  | _ n ih =>
-  cases d with
-  | mem hmem =>
+theorem RefutableInWidth.of_derivation {φ : CNF V} {k b : ℕ}
+    (hk : ∀ c ∈ φ, c.width ≤ k) {c : Clause V} (d : φ.Derivation c) (hc : c = [])
+    (hd : d.size ≤ 2 ^ b) : φ.RefutableInWidth (k + b) :=
+  match d, hc, hd with
+  | .mem hmem, hc, _ => by
     subst hc
     exact ⟨[[]], IsProof.nil.mem hmem, List.mem_singleton_self _, by simp⟩
-  | @resolvent c₁ c₂ v d₁ d₂ hv₁ hv₂ =>
-    simp only [Derivation.size_resolvent] at hn hd
+  | @Derivation.resolvent _ _ _ c₁ c₂ v d₁ d₂ _ _, hc, hd => by
+    simp only [Derivation.size_resolvent] at hd
     -- the premises are the unit clauses of `v` and of its negation
     have hnil : ∀ l, l ∉ c₁.resolvent c₂ v := fun l => by simp [hc]
     have hl₁ (l) (hl : l ∈ c₁) := Clause.eq_of_mem_of_notMem_resolvent_left hl (hnil l)
@@ -460,16 +457,23 @@ theorem RefutableInWidth.of_derivation {k b : ℕ} (hk : ∀ c ∈ φ, c.width �
       simp only [pow_zero] at hd
       omega
     have hφ : ∀ c ∈ φ, c.width ≤ k + b + 1 := fun c hc => (hk c hc).trans (by omega)
-    rw [pow_succ] at hd
     -- each subtree refutes a restriction; the smaller one has at most `2 ^ b` nodes
-    have ih' (γ : Bool) (d' : (φ.restrict v γ).Derivation []) (b' : ℕ) (h₁ : d'.size < n)
-        (h₂ : d'.size ≤ 2 ^ b') : (φ.restrict v γ).RefutableInWidth (k + b') :=
-      ih _ h₁ (fun _ hc => width_le_of_mem_restrict hk hc) d' rfl h₂ rfl
+    have restricted (γ : Bool) (d' : (φ.restrict v γ).Derivation []) (b' : ℕ)
+        (hsmall : d'.size < d₁.size + d₂.size + 1) (hsize : d'.size ≤ 2 ^ b') :
+        (φ.restrict v γ).RefutableInWidth (k + b') :=
+      of_derivation (φ := φ.restrict v γ) (fun _ hc => width_le_of_mem_restrict hk hc) d' rfl hsize
+    have hleft := Nat.lt_succ_of_le (hsize₁.trans (Nat.le_add_right d₁.size d₂.size))
+    have hright := Nat.lt_succ_of_le (hsize₂.trans (Nat.le_add_left d₂.size d₁.size))
     rcases le_or_gt d₁.size (2 ^ b) with h₁ | h₁
-    · exact .of_restrict (w := k + b) (b := false) hφ (ih' _ d₁' b (by omega) (by omega))
-        (ih' _ d₂' (b + 1) (by omega) (by rw [pow_succ]; omega))
-    · exact .of_restrict (w := k + b) (b := true) hφ (ih' _ d₂' b (by omega) (by omega))
-        (ih' _ d₁' (b + 1) (by omega) (by rw [pow_succ]; omega))
+    · exact .of_restrict (w := k + b) (b := false) hφ
+        (restricted _ d₁' b hleft (hsize₁.trans h₁))
+        (restricted _ d₂' (b + 1) hright (hright.le.trans hd))
+    · have h₂ : d₂.size ≤ 2 ^ b := by rw [pow_succ] at hd; omega
+      exact .of_restrict (w := k + b) (b := true) hφ
+        (restricted _ d₂' b hright (hsize₂.trans h₂))
+        (restricted _ d₁' (b + 1) hleft (hleft.le.trans hd))
+termination_by d.size
+decreasing_by simpa only [Derivation.size_resolvent] using hsmall
 
 end CNF
 

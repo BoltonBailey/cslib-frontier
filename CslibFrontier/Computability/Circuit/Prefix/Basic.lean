@@ -292,24 +292,12 @@ private theorem prefix_wire_induction {N g : ℕ} (p : Program prefixSignature N
     (gate_mul : ∀ k (wires : Fin 2 → Wire N g),
       p.lines k = ⟨.mul, wires⟩ → P (wires 0) → P (wires 1) → P (.gate k))
     (w : Wire N g) : P w := by
-  have haux : ∀ r, ∀ w : Wire N g, w.rank = r → P w := by
-    intro r
-    induction r using Nat.strong_induction_on with
-    | _ r ih =>
-      intro w hr
-      cases w with
-      | input i => exact input i
-      | gate k =>
-        subst hr
-        match hline : p.lines k with
-        | ⟨.id, wires⟩ =>
-          exact gate_id k wires hline
-            (ih _ (rank_lt_of_lines_eq p k hline 0) (wires 0) rfl)
-        | ⟨.mul, wires⟩ =>
-          exact gate_mul k wires hline
-            (ih _ (rank_lt_of_lines_eq p k hline 0) (wires 0) rfl)
-            (ih _ (rank_lt_of_lines_eq p k hline 1) (wires 1) rfl)
-  exact haux w.rank w rfl
+  refine p.wire_induction input (fun k ih => ?_) w
+  have hw (line : Line prefixSignature N g) (hline : p.lines k = line) :
+      ∀ a, P (line.wires a) := hline ▸ ih
+  match hline : p.lines k with
+  | ⟨.id, wires⟩ => exact gate_id k wires hline (hw _ hline 0)
+  | ⟨.mul, wires⟩ => exact gate_mul k wires hline (hw _ hline 0) (hw _ hline 1)
 
 /-- Every interval-labeled prefix circuit is a universal prefix circuit. -/
 theorem IsIntervalPrefixCircuit.isUniversalPrefixCircuit {N : ℕ} {c : PrefixCircuit N}

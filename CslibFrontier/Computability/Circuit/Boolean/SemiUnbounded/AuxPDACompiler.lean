@@ -164,18 +164,17 @@ private lemma stayStep_of_sameHeightRun_length_one {M : AuxPDA k Bool StackSym S
       | nil => nomatch (hop ▸ hst ▸ hstack)
       | cons _ _ => simp [hpLast, hst, ← Option.some.inj (hop ▸ hst ▸ hstack)] at hlenEq
 
-private lemma exists_boundedRealTree_of_sameHeightRun {M : AuxPDA k Bool StackSym State} (d : ℕ) :
-    ∀ (p : M.RunPath input), p.length = d → SameHeightRun p →
-      (hfits : ∀ c ∈ p, c.surface.storage.FitsIn (fun _ => s)) →
-      ∃ T : RealTree (M.BoundedStayStep (input := input) (s := s))
-          (M.BoundedPushPopStep (input := input) (s := s))
-          (BoundedSurfaceCfg.ofSurface p.head.surface (hfits p.head p.head_mem))
-          (BoundedSurfaceCfg.ofSurface p.last.surface (hfits p.last p.last_mem)),
-        T.size ≤ max 1 (2 * d - 1) := by
-  induction d using Nat.strong_induction_on with
-  | ind d ih =>
-    intro p hlen hsame hfits
-    match d with
+private lemma exists_boundedRealTree_of_sameHeightRun {M : AuxPDA k Bool StackSym State}
+    (p : M.RunPath input) (hsame : SameHeightRun p)
+    (hfits : ∀ c ∈ p, c.surface.storage.FitsIn (fun _ => s)) :
+    ∃ T : RealTree (M.BoundedStayStep (input := input) (s := s))
+        (M.BoundedPushPopStep (input := input) (s := s))
+        (BoundedSurfaceCfg.ofSurface p.head.surface (hfits p.head p.head_mem))
+        (BoundedSurfaceCfg.ofSurface p.last.surface (hfits p.last p.last_mem)),
+      T.size ≤ max 1 (2 * p.length - 1) := by
+  induction p using (measure RelSeries.length).wf.induction with
+  | h p ih =>
+    match hlen : p.length with
     | 0 =>
       have hlast : p.last = p.head := congrArg p (Fin.ext hlen)
       obtain ⟨T, hT⟩ := realTree_cast _
@@ -196,9 +195,13 @@ private lemma exists_boundedRealTree_of_sameHeightRun {M : AuxPDA k Bool StackSy
           fun c ⟨⟨iv, hiv⟩, hi⟩ => by
             dsimp only [RelSeries.drop] at hiv hi
             exact hfits c ⟨⟨iv + j.val, by omega⟩, hi⟩
-        obtain ⟨T₁, hsz₁⟩ := ih j.val (by omega) (p.take j) rfl h1 hfits1
-        obtain ⟨T₂, hsz₂⟩ := ih (p.length - j.val) (by omega) (p.drop j)
-          (RelSeries.drop_length p j) h2 hfits2
+        obtain ⟨T₁, hsz₁⟩ := ih (p.take j) hjlt h1 hfits1
+        have hdrop : (p.drop j).length < p.length := by
+          rw [RelSeries.drop_length]
+          exact Nat.sub_lt (hjpos.trans hjlt) hjpos
+        obtain ⟨T₂, hsz₂⟩ := ih (p.drop j) hdrop h2 hfits2
+        change T₁.size ≤ max 1 (2 * j.val - 1) at hsz₁
+        rw [RelSeries.drop_length] at hsz₂
         obtain ⟨T₁', hsz₁'⟩ := realTree_cast
           (BoundedSurfaceCfg.ofSurface p.head.surface (hfits p.head p.head_mem))
           (BoundedSurfaceCfg.ofSurface (p.drop j).head.surface (hfits2 _ (p.drop j).head_mem))
@@ -211,7 +214,9 @@ private lemma exists_boundedRealTree_of_sameHeightRun {M : AuxPDA k Bool StackSy
         exact ⟨.trans T₁' T₂', by simp only [RealTree.size]; omega⟩
       · have hfitsMid : ∀ c ∈ pmid, c.surface.storage.FitsIn (fun _ => s) := fun c hc =>
           hfits c (hmidSub c hc)
-        obtain ⟨Tmid, hszMid⟩ := ih d' (by omega) pmid hmidLen hmidSame hfitsMid
+        have hmid : pmid.length < p.length := by rw [hmidLen, hlen]; omega
+        obtain ⟨Tmid, hszMid⟩ := ih pmid hmid hmidSame hfitsMid
+        rw [hmidLen] at hszMid
         obtain ⟨-, hpop⟩ := hpopFn (hmidSame.last_stack_eq.trans hmidHeadStack)
         refine ⟨.pushPop ⟨γ, ?_, ?_⟩ Tmid, ?_⟩
         · simpa only [BoundedPushStep, BoundedSurfaceCfg.toSurface_ofSurface] using hpush
@@ -277,7 +282,7 @@ theorem accepts_iff_exists_boundedRealTree {M : AuxPDA k Bool StackSym State} {t
   have hsame : SameHeightRun q.toRunPath :=
     ⟨by simp [hstack, q.head_eq], fun _ => by simp [q.head_eq]⟩
   have hfits := computationPath_mem_fitsIn hs' q
-  obtain ⟨T, hsz⟩ := exists_boundedRealTree_of_sameHeightRun q.length q.toRunPath rfl hsame hfits
+  obtain ⟨T, hsz⟩ := exists_boundedRealTree_of_sameHeightRun q.toRunPath hsame hfits
   let v := BoundedSurfaceCfg.ofSurface q.toRunPath.last.surface
     (hfits q.toRunPath.last q.toRunPath.last_mem)
   obtain ⟨T', hsz'⟩ := realTree_cast (initBoundedSurface M.withEmptyStackHalt input s) v

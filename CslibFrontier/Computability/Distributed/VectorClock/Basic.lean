@@ -552,14 +552,13 @@ private theorem causalPastLists_getElem?_lt [DecidableEq P] (E : Execution P) {i
       exact ih hik' hlt.le
     · rfl
 
-private theorem contains_causalPastLists_iff [DecidableEq P] (E : Execution P) :
-    ∀ (j : ℕ) (hj : j < E.steps.length) (x : E.Event),
-      (((E.causalPastLists (j + 1))[j]?.getD []).contains x.idx.val = true) ↔
-        E.HappensBeforeLe x ⟨⟨j, hj⟩⟩ := by
-  intro j
-  induction j using Nat.strong_induction_on with
-  | ind j ih =>
-    intro hj x
+private theorem contains_causalPastLists_iff [DecidableEq P] (E : Execution P)
+    (j : Fin E.steps.length) (x : E.Event) :
+    (((E.causalPastLists (j.val + 1))[j.val]?.getD []).contains x.idx.val = true) ↔
+      E.HappensBeforeLe x ⟨j⟩ := by
+  induction j using (measure (Fin.val : Fin E.steps.length → ℕ)).wf.induction with
+  | h j ih =>
+    have hj := j.isLt
     have hlen : (E.causalPastLists j).length = j := E.length_causalPastLists hj.le
     rw [E.causalPastLists_succ_of_lt hj, causalPastStep, List.getElem?_append_right hlen.le, hlen,
       Nat.sub_self, List.getElem?_cons_zero, Option.getD_some, List.contains_eq_mem,
@@ -571,7 +570,7 @@ private theorem contains_causalPastLists_iff [DecidableEq P] (E : Execution P) :
       · have hmj : m < j := List.mem_range.mp hm_mem
         simp only [hmj, ↓reduceDIte, Bool.and_eq_true, decide_eq_true_eq] at hm_ok
         rw [E.causalPastLists_getElem?_lt hmj hj.le] at hm_ok
-        exact .inr (.tail' ((ih m hmj (hmj.trans hj) x).mp hm_ok.2) hm_ok.1)
+        exact .inr (.tail' ((ih ⟨m, hmj.trans hj⟩ hmj).mp hm_ok.2) hm_ok.1)
     · rintro (rfl | hhb)
       · exact .inl rfl
       · obtain ⟨em, hxem, hcstep⟩ := Relation.TransGen.tail'_iff.mp hhb
@@ -579,7 +578,7 @@ private theorem contains_causalPastLists_iff [DecidableEq P] (E : Execution P) :
         refine .inr ⟨Nat.lt_of_le_of_lt (E.happensBeforeLe_idx_le hxem) hmj, em.idx.val,
           List.mem_range.mpr hmj, ?_⟩
         simpa only [hmj, ↓reduceDIte, hcstep, decide_true, Bool.true_and,
-          E.causalPastLists_getElem?_lt hmj hj.le] using (ih em.idx.val hmj em.idx.isLt x).mpr hxem
+          E.causalPastLists_getElem?_lt hmj hj.le] using (ih em.idx hmj).mpr hxem
 
 /-- Executable Boolean decision procedure for `E.HappensBeforeLe e₁ e₂`. -/
 @[expose] def decideHappensBeforeLe [DecidableEq P] (E : Execution P) (e₁ e₂ : E.Event) : Bool :=
@@ -589,7 +588,7 @@ private theorem contains_causalPastLists_iff [DecidableEq P] (E : Execution P) :
 theorem decideHappensBeforeLe_eq_true_iff [DecidableEq P] (E : Execution P)
     {e₁ e₂ : E.Event} :
     E.decideHappensBeforeLe e₁ e₂ = true ↔ E.HappensBeforeLe e₁ e₂ :=
-  E.contains_causalPastLists_iff e₂.idx.val e₂.idx.isLt e₁
+  E.contains_causalPastLists_iff e₂.idx e₁
 
 /-- The computable `Finset` of events in the reflexive causal past of `e` (`{x | x ≼ e}`). -/
 @[expose] def causalPastLe [DecidableEq P] (E : Execution P) (e : E.Event) : Finset E.Event :=

@@ -130,25 +130,24 @@ theorem mergeSortCountBound_five : mergeSortCountBound 5 = 8 := by
 /-- The sharper recurrence `mergeSortCountBound n` never exceeds `n * ⌈log₂ n⌉`. -/
 theorem mergeSortCountBound_le_mul_clog (n : ℕ) :
     mergeSortCountBound n ≤ n * Nat.clog 2 n := by
-  induction n using Nat.strong_induction_on with
-  | _ n ih =>
-    rcases n with _ | _ | k
-    · simp
-    · simp
-    · have hceil : Nat.clog 2 ((k + 3) / 2) + 1 ≤ Nat.clog 2 (k + 2) :=
-        (Nat.clog_of_one_lt Nat.one_lt_two (by omega : 2 ≤ k + 2)).symm.le
-      have hpart (m : ℕ) (hm : m < k + 2) (hl : Nat.clog 2 m + 1 ≤ Nat.clog 2 (k + 2)) :
-          mergeSortCountBound m + m ≤ m * Nat.clog 2 (k + 2) :=
-        (Nat.add_le_add_right (ih m hm) m).trans
-          (by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hl)
-      have h1 := hpart ((k + 3) / 2) (by omega) hceil
-      have h2 := hpart ((k + 2) / 2) (by omega)
-        ((Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) 1).trans hceil)
-      have hadd : (k + 3) / 2 * Nat.clog 2 (k + 2) + (k + 2) / 2 * Nat.clog 2 (k + 2) =
-          (k + 2) * Nat.clog 2 (k + 2) := by
-        rw [← Nat.add_mul, show (k + 3) / 2 + (k + 2) / 2 = k + 2 by omega]
-      rw [mergeSortCountBound_add_two, show k + 1 + 1 = k + 2 by omega]
-      omega
+  fun_induction mergeSortCountBound n with
+  | case1 | case2 => simp
+  | case3 k ih₁ ih₂ =>
+    have hceil : Nat.clog 2 ((k + 3) / 2) + 1 ≤ Nat.clog 2 (k + 2) :=
+      (Nat.clog_of_one_lt Nat.one_lt_two (by omega : 2 ≤ k + 2)).symm.le
+    have hpart {m : ℕ} (hm : mergeSortCountBound m ≤ m * Nat.clog 2 m)
+        (hl : Nat.clog 2 m + 1 ≤ Nat.clog 2 (k + 2)) :
+        mergeSortCountBound m + m ≤ m * Nat.clog 2 (k + 2) :=
+      (Nat.add_le_add_right hm m).trans
+        (by rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hl)
+    have h1 := hpart ih₁ hceil
+    have h2 := hpart ih₂
+      ((Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) 1).trans hceil)
+    have hadd : (k + 3) / 2 * Nat.clog 2 (k + 2) + (k + 2) / 2 * Nat.clog 2 (k + 2) =
+        (k + 2) * Nat.clog 2 (k + 2) := by
+      rw [← Nat.add_mul, show (k + 3) / 2 + (k + 2) / 2 = k + 2 by omega]
+    change _ ≤ (k + 2) * Nat.clog 2 (k + 2)
+    omega
 
 /-- Merge sort with a comparator that makes at most one query per call takes at most
 `mergeSortCountBound xs.length` queries. -/

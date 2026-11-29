@@ -115,16 +115,17 @@ theorem CNF.connectiveCount_ofTruthTable_le (f : (Fin ℓ → Bool) → Bool) :
       (fun c hc => by rw [CNF.length_of_mem_ofTruthTable hc])]
     simp
   have hm := CNF.length_ofTruthTable_le f
-  rw [CNF.connectiveCount, hsum]
-  generalize (CNF.ofTruthTable f).length = m at hm ⊢
-  rcases ℓ with _ | ℓ
-  · simp only [pow_zero] at hm
-    omega
-  · rw [Nat.add_sub_cancel]
-    calc m - 1 + m * ℓ ≤ 2 ^ (ℓ + 1) + 2 ^ (ℓ + 1) * ℓ :=
-          Nat.add_le_add (by omega) (Nat.mul_le_mul_right ℓ hm)
-      _ = (ℓ + 1) * 2 ^ (ℓ + 1) := by
-          rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm ℓ, Nat.add_comm]
+  rw [CNF.connectiveCount, hsum, Nat.mul_comm ℓ]
+  set m := (CNF.ofTruthTable f).length
+  refine le_trans ?_ (Nat.mul_le_mul_right ℓ hm)
+  by_cases hℓ : ℓ = 0
+  · simp only [hℓ, pow_zero] at hm
+    simp only [hℓ, Nat.zero_sub, Nat.mul_zero, Nat.add_zero, Nat.sub_eq_zero_of_le hm, Nat.le_refl]
+  · calc
+      _ ≤ m + m * (ℓ - 1) := Nat.add_le_add_right (Nat.sub_le _ _) _
+      _ = m * ℓ := by
+        rw [Nat.add_comm, ← Nat.mul_succ, Nat.succ_eq_add_one,
+          Nat.sub_add_cancel (Nat.pos_of_ne_zero hℓ)]
 
 /-- **Every Boolean function has a CNF with at most `ℓ 2 ^ ℓ` AND and OR symbols**
 [Arora and Barak, draft, Claim 2.14][AroraBarak07]. -/

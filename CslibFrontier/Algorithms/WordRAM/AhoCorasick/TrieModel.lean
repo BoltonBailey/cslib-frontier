@@ -424,17 +424,13 @@ theorem trie_char_pos_iff (P : List (List ℕ)) (σ : ℕ)
   exact ⟨fun his => (h.1 his).1, fun hpos => of_not_not fun hnot => hpos.ne' (h.2 hnot)⟩
 
 theorem depth_le_self {σ : ℕ} {T : PTrie} (hT : TreeInv σ T) :
-    ∀ w < T.numStates, T.depth w ≤ w := by
-  intro w
-  induction w using Nat.strong_induction_on with
-  | ind w ih =>
-    intro hw
+    ∀ w < T.numStates, T.depth w ≤ w := fun w =>
+  Nat.strong_induction_on w fun w ih hw => by
     rcases Nat.eq_zero_or_pos w with rfl | hpos
     · rw [hT.depth_zero]
     · obtain ⟨u, huw, a, _, _, hstr⟩ := hT.parent_exists w hpos hw
-      have hdu := ih u huw (lt_trans huw hw)
-      rw [hT.depth_eq w hw, hstr, List.length_append, List.length_singleton,
-        ← hT.depth_eq u (lt_trans huw hw)]
-      omega
+      have hu := huw.trans hw
+      rw [hT.depth_eq w hw, hstr, List.length_append, List.length_singleton, ← hT.depth_eq u hu]
+      exact Nat.succ_le_of_lt ((ih u huw hu).trans_lt huw)
 
 end Cslib.Algorithms.WordRAM.AhoCorasick

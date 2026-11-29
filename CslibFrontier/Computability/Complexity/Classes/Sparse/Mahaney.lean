@@ -260,14 +260,11 @@ private theorem exists_mem_prune (hkey : ∀ ψ, ψ ∈ SAT ↔ key ψ ∈ K)
     {l : List (List (Literal ℕ))} (hM : ∀ a ∈ l, ∀ b ∈ l, (key (disj φ a b)).length ≤ M)
     (h : ∃ a ∈ l, units a ++ φ ∈ SAT) :
     ∃ a ∈ prune (fun a b => key (disj φ a b)) t l, units a ++ φ ∈ SAT := by
-  rw [prune]
-  generalize l.length = n
-  induction n with
-  | zero => exact h
-  | succ i ih =>
-    have hsub := (iterate_stage_sublist (label := fun a b => key (disj φ a b)) (t := t) i l).subset
-    simpa only [Function.iterate_succ_apply'] using
-      exists_mem_stage hkey hc (fun a ha b hb => hM a (hsub ha) b (hsub hb)) ih
+  let good : Set (List (List (Literal ℕ))) := {s | s.Sublist l ∧ ∃ a ∈ s, units a ++ φ ∈ SAT}
+  have hstage : Set.MapsTo (stage (fun a b => key (disj φ a b)) t) good good :=
+    fun s ⟨hsub, hs⟩ => ⟨(stage_sublist s).trans hsub,
+      exists_mem_stage hkey hc (fun a ha b hb => hM a (hsub.subset ha) b (hsub.subset hb)) hs⟩
+  exact (hstage.iterate l.length (show l ∈ good from ⟨.refl l, h⟩)).2
 
 /-- **Correctness of the procedure.** If `key` reduces `SAT` to `K`, the labels of the pairs of
 nodes of the tree of `φ` have length at most `M`, and every finite set of members of `K` of length

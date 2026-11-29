@@ -224,38 +224,29 @@ private lemma serialDictatorship_rank_lt_of_lt {n : ℕ} (p : Profile n) (σ : E
 theorem serialDictatorship_isParetoEfficient {n : ℕ} (p : Profile n) (σ : Equiv.Perm (Fin n)) :
     IsParetoEfficientPerm p (serialDictatorship p σ) := by
   rintro ⟨ν, hweak, i₀, hstrict⟩
-  have heq : ∀ t : ℕ, (ht : t < n) →
-      ν (σ ⟨t, ht⟩) = serialDictatorship p σ (σ ⟨t, ht⟩) := by
-    intro t
-    induction t using Nat.strongRecOn with
-    | ind t ih =>
-      intro ht
-      set i := σ ⟨t, ht⟩
-      have hnot : ν i ∉ serialDictTaken p σ t (by omega) := by
+  have heq (t : Fin n) : ν (σ t) = serialDictatorship p σ (σ t) := by
+    induction t using (measure (Fin.val : Fin n → ℕ)).wf.induction with
+    | h t ih =>
+      set i := σ t
+      have hnot : ν i ∉ serialDictTaken p σ t.val t.isLt.le := by
         rw [mem_serialDictTaken_iff]
         rintro ⟨s, hs, hs_eq⟩
-        have hprev := ih s.val hs s.isLt
-        have hi_ne : i ≠ σ s := fun h => by
-          have : (⟨t, ht⟩ : Fin n) = s := σ.injective h
-          have hv : t = s.val := congrArg Fin.val this
-          omega
+        have hprev := ih s hs
+        have hi_ne : i ≠ σ s := fun h => hs.ne (congrArg Fin.val (σ.injective h).symm)
         have hν : ν i = ν (σ s) := by
           rw [hprev, serialDictatorship_apply]
           simp only [serialDictFun, Equiv.symm_apply_apply]
           exact hs_eq.symm
         exact hi_ne (ν.injective hν)
-      have hopt : (p i).symm (serialDictPick p σ ⟨t, ht⟩) ≤ (p i).symm (ν i) :=
-        serialDictPick_optimal p σ ⟨t, ht⟩ hnot
-      have hsd : serialDictatorship p σ i = serialDictPick p σ ⟨t, ht⟩ := by
+      have hopt : (p i).symm (serialDictPick p σ t) ≤ (p i).symm (ν i) :=
+        serialDictPick_optimal p σ t hnot
+      have hsd : serialDictatorship p σ i = serialDictPick p σ t := by
         rw [serialDictatorship_apply, serialDictFun, Equiv.symm_apply_apply]
       have hle : (p i).symm (ν i) ≤ (p i).symm (serialDictatorship p σ i) := hweak i
       rw [hsd] at hle
       exact ((p i).symm.injective (le_antisymm hle hopt)).trans hsd.symm
-  have hi₀ := heq (σ.symm i₀).val (σ.symm i₀).isLt
-  have hinv : σ ⟨(σ.symm i₀).val, (σ.symm i₀).isLt⟩ = i₀ := by
-    have : (⟨(σ.symm i₀).val, (σ.symm i₀).isLt⟩ : Fin n) = σ.symm i₀ := rfl
-    rw [this, Equiv.apply_symm_apply]
-  rw [hinv] at hi₀
+  have hi₀ := heq (σ.symm i₀)
+  rw [Equiv.apply_symm_apply] at hi₀
   rw [hi₀] at hstrict
   exact lt_irrefl _ hstrict
 

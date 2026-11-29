@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.SteinerTree.Graph
 import CslibFrontier.Algorithms.Lean.Euler.Handshake
 import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
+import Mathlib.Data.List.TakeWhile
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -158,49 +159,44 @@ private theorem exists_leaf_blocks (P : α → Bool) :
         segs.flatten = u ∧
         ∀ s ∈ segs, ∃ l body, s = l :: body ∧ P l = true ∧ ∀ x ∈ body, P x = false := by
   intro u
-  induction hlen : u.length using Nat.strong_induction_on generalizing u with
-  | ind n ih =>
-    rintro ⟨a, rest, rfl, ha⟩
-    by_cases hex : ∃ x ∈ rest, P x = true
-    · have hsplit : ∀ L : List α, (∃ x ∈ L, P x = true) →
-          ∃ body b tail, L = body ++ b :: tail ∧ (∀ x ∈ body, P x = false) ∧ P b = true := by
-        intro L
-        induction L with
-        | nil => rintro ⟨_, h, _⟩; cases h
-        | cons x xs ihL =>
-          intro h
-          cases hPx : P x
-          · have hxs : ∃ y ∈ xs, P y = true := by
-              obtain ⟨y, hy, hPy⟩ := h
-              rcases List.mem_cons.mp hy with rfl | hy'
-              · simp [hPx] at hPy
-              · exact ⟨y, hy', hPy⟩
-            obtain ⟨body, b, tail, rfl, hbody, hb⟩ := ihL hxs
-            exact ⟨x :: body, b, tail, rfl, fun y hy => by
-              rcases List.mem_cons.mp hy with rfl | hy'
-              · exact hPx
-              · exact hbody y hy', hb⟩
-          · exact ⟨[], x, xs, rfl, (fun _ h => nomatch h), hPx⟩
-      obtain ⟨body, b, tail, rfl, hbody, hb⟩ := hsplit rest hex
-      have hlt : (b :: tail).length < n := by rw [← hlen]; simp
-      obtain ⟨segs', hslen, hsflat, hsspec⟩ := ih (b :: tail).length hlt (b :: tail) rfl
-        ⟨b, tail, rfl, hb⟩
-      have hfilt_body : body.filter P = [] := List.filter_eq_nil_iff.mpr fun x hx => by
-        simp [hbody x hx]
-      refine ⟨(a :: body) :: segs', ?_, ?_, ?_⟩
-      · simp [List.filter_cons, ha, List.filter_append, hfilt_body, hslen]
-      · simp [hsflat]
-      · intro s hs
-        rcases List.mem_cons.mp hs with rfl | hs'
-        · exact ⟨a, body, rfl, ha, hbody⟩
-        · exact hsspec s hs'
-    · push Not at hex
-      have hrest : ∀ x ∈ rest, P x = false := fun x hx => Bool.eq_false_iff.mpr (hex x hx)
-      have hfilt_rest : rest.filter P = [] := List.filter_eq_nil_iff.mpr fun x hx => by
-        simp [hrest x hx]
-      exact ⟨[a :: rest], by simp [ha, hfilt_rest], by simp, fun s hs => by
-        rw [List.mem_singleton.mp hs]
-        exact ⟨a, rest, rfl, ha, hrest⟩⟩
+  rintro ⟨a, rest, rfl, ha⟩
+  by_cases hex : ∃ x ∈ rest, P x = true
+  · have hsplit : ∀ L : List α, (∃ x ∈ L, P x = true) →
+        ∃ body b tail, L = body ++ b :: tail ∧ (∀ x ∈ body, P x = false) ∧ P b = true := by
+      intro L ⟨x, hx, hPx⟩
+      let Q : α → Bool := fun y => !P y
+      have hsplit := List.takeWhile_append_dropWhile (p := Q) (l := L)
+      have hbody : ∀ y ∈ L.takeWhile Q, P y = false := fun y hy =>
+        (Bool.not_eq_true' _).mp (List.mem_takeWhile_imp (p := Q) hy)
+      have hne : L.dropWhile Q ≠ [] := by
+        intro hnil
+        rw [hnil, List.append_nil] at hsplit
+        exact Bool.false_ne_true ((hbody x (hsplit.symm ▸ hx)).symm.trans hPx)
+      obtain ⟨b, tail, htail⟩ := List.exists_cons_of_ne_nil hne
+      have hb : P b = true := by
+        simpa only [htail, List.head?_cons, Q, Bool.not_eq_false'] using
+          List.head?_dropWhile_not Q L
+      exact ⟨L.takeWhile Q, b, tail, hsplit.symm.trans (congrArg (L.takeWhile Q ++ ·) htail),
+        hbody, hb⟩
+    obtain ⟨body, b, tail, rfl, hbody, hb⟩ := hsplit rest hex
+    obtain ⟨segs', hslen, hsflat, hsspec⟩ := exists_leaf_blocks P (b :: tail) ⟨b, tail, rfl, hb⟩
+    have hfilt_body : body.filter P = [] := List.filter_eq_nil_iff.mpr fun x hx => by
+      simp [hbody x hx]
+    refine ⟨(a :: body) :: segs', ?_, ?_, ?_⟩
+    · simp [List.filter_cons, ha, List.filter_append, hfilt_body, hslen]
+    · simp [hsflat]
+    · intro s hs
+      rcases List.mem_cons.mp hs with rfl | hs'
+      · exact ⟨a, body, rfl, ha, hbody⟩
+      · exact hsspec s hs'
+  · push Not at hex
+    have hrest : ∀ x ∈ rest, P x = false := fun x hx => Bool.eq_false_iff.mpr (hex x hx)
+    have hfilt_rest : rest.filter P = [] := List.filter_eq_nil_iff.mpr fun x hx => by
+      simp [hrest x hx]
+    exact ⟨[a :: rest], by simp [ha, hfilt_rest], by simp, fun s hs => by
+      rw [List.mem_singleton.mp hs]
+      exact ⟨a, rest, rfl, ha, hrest⟩⟩
+termination_by u => u.length
 
 /-- Head of the first nonempty block in a list of blocks, defaulting to `d`. -/
 private def nextHead (d : α) : List (List α) → α

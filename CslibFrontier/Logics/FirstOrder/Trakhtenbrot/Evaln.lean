@@ -223,80 +223,80 @@ theorem evaln_of_model {I : ℕ → List M → Prop} (val : M → ℕ)
       I 0 [n, k] ∧ CaseSem I d k n x) :
     ∀ (c : Code), encode c ≤ C → ∀ k n x, I (encode c + 4) [k, n, x] →
       Code.evaln (val k) c (val n) = some (val x) := by
-  suffices H : ∀ K, ∀ (c : Code), encode c ≤ C → ∀ k n x, val k = K →
-      I (encode c + 4) [k, n, x] → Code.evaln K c (val n) = some (val x) from
-    fun c hc k n x hI => H _ c hc k n x rfl hI
-  intro K
-  induction K using Nat.strong_induction_on with
-  | _ K ihK =>
-  -- Every fact `I (encode c + 4) [k, n, x]` has `val n < val k`: fuel `0` admits no fact, and
-  -- with fuel `K + 1` the input bound `val n ≤ K` of the `evaln_succ_*_iff` lemmas holds.
-  rcases K with _ | K
-  · intro c hc k n x hk hI
+  intro c hc k
+  revert c hc
+  induction k using (measure val).wf.induction with
+  | h k ihK =>
+  -- Fuel `0` admits no fact. With fuel `K + 1`, the input is at most `K`.
+  cases hk : val k with
+  | zero =>
+    intro c hc n x hI
     have := (hlt n k).1 (hax c hc k n x hI).1
     omega
-  have hnK : ∀ c, encode c ≤ C → ∀ k n x, val k = K + 1 → I (encode c + 4) [k, n, x] →
-      val n ≤ K := fun c hc k n x hk hI =>
-    Nat.lt_add_one_iff.1 (hk ▸ (hlt n k).1 (hax c hc k n x hI).1)
+  | succ K =>
+  have hnK (c : Code) (hc : encode c ≤ C) (n x : M) (hI : I (encode c + 4) [k, n, x]) :
+      val n ≤ K := Nat.lt_add_one_iff.1 (hk ▸ (hlt n k).1 (hax c hc k n x hI).1)
   intro c
   induction c with
   | zero =>
-    intro hc k n x hk hI
-    rw [evaln_succ_zero_iff (hnK _ hc k n x hk hI)]
+    intro hc n x hI
+    rw [evaln_succ_zero_iff (hnK _ hc n x hI)]
     exact (hz x).1 (hax _ hc k n x hI).2
   | succ =>
-    intro hc k n x hk hI
-    rw [evaln_succ_succ_iff (hnK _ hc k n x hk hI)]
+    intro hc n x hI
+    rw [evaln_succ_succ_iff (hnK _ hc n x hI)]
     exact (hs n x).1 (hax _ hc k n x hI).2
   | left =>
-    intro hc k n x hk hI
+    intro hc n x hI
     obtain ⟨b, hb⟩ := (hax _ hc k n x hI).2
-    rw [evaln_succ_left_iff (hnK _ hc k n x hk hI), ← (hp _ _ _).1 hb, Nat.unpair_pair]
+    rw [evaln_succ_left_iff (hnK _ hc n x hI), ← (hp _ _ _).1 hb, Nat.unpair_pair]
   | right =>
-    intro hc k n x hk hI
+    intro hc n x hI
     obtain ⟨a, ha⟩ := (hax _ hc k n x hI).2
-    rw [evaln_succ_right_iff (hnK _ hc k n x hk hI), ← (hp _ _ _).1 ha, Nat.unpair_pair]
+    rw [evaln_succ_right_iff (hnK _ hc n x hI), ← (hp _ _ _).1 ha, Nat.unpair_pair]
   | pair cf cg ihf ihg =>
-    intro hc k n x hk hI
+    intro hc n x hI
     obtain ⟨a, b, ha, hb, hab⟩ := (hax _ hc k n x hI).2
     have h1 := Code.encode_lt_pair cf cg
-    rw [evaln_succ_pair_iff (hnK _ hc k n x hk hI)]
-    exact ⟨_, _, ihf (by omega) k n a hk ha, ihg (by omega) k n b hk hb, (hp _ _ _).1 hab⟩
+    rw [evaln_succ_pair_iff (hnK _ hc n x hI)]
+    exact ⟨_, _, ihf (by omega) n a ha, ihg (by omega) n b hb, (hp _ _ _).1 hab⟩
   | comp cf cg ihf ihg =>
-    intro hc k n x hk hI
+    intro hc n x hI
     obtain ⟨y, hy, hx⟩ := (hax _ hc k n x hI).2
     have h1 := Code.encode_lt_comp cf cg
-    rw [evaln_succ_comp_iff (hnK _ hc k n x hk hI)]
-    exact ⟨_, ihg (by omega) k n y hk hy, ihf (by omega) k y x hk hx⟩
+    rw [evaln_succ_comp_iff (hnK _ hc n x hI)]
+    exact ⟨_, ihg (by omega) n y hy, ihf (by omega) y x hx⟩
   | prec cf cg ihf ihg =>
-    intro hc k n x hk hI
+    intro hc n x hI
     obtain ⟨a, y, hay, hcase⟩ := (hax _ hc k n x hI).2
     have h1 := Code.encode_lt_prec cf cg
     have hun : (val n).unpair = (val a, val y) := by rw [← (hp _ _ _).1 hay, Nat.unpair_pair]
-    rw [evaln_succ_prec_iff (hnK _ hc k n x hk hI), hun]
+    rw [evaln_succ_prec_iff (hnK _ hc n x hI), hun]
     rcases hcase with ⟨hy0, hx⟩ | ⟨y', k', t, i, s, u, hyy, hkk, ht, hi, hs', hu, hx⟩
-    · exact Or.inl ⟨(hz y).1 hy0, ihf (by omega) k a x hk hx⟩
+    · exact Or.inl ⟨(hz y).1 hy0, ihf (by omega) a x hx⟩
     · rw [hs, hk] at hkk
       rw [hs] at hyy
       refine Or.inr ⟨val y', hyy, val i, ?_, ?_⟩
-      · have := ihK K (by omega) (Code.prec cf cg) hc k' t i (by omega) hi
-        rwa [← (hp _ _ _).1 ht] at this
-      · have := ihg (by omega) k u x hk hx
+      · have hk' : val k' = K := by omega
+        have := ihK k' (show val k' < val k by omega) (Code.prec cf cg) hc t i hi
+        rwa [hk', ← (hp _ _ _).1 ht] at this
+      · have := ihg (by omega) u x hx
         rwa [← (hp _ _ _).1 hu, ← (hp _ _ _).1 hs'] at this
   | rfind' cf ihf =>
-    intro hc k n x hk hI
+    intro hc n x hI
     obtain ⟨a, j, w, haj, hw, hcase⟩ := (hax _ hc k n x hI).2
     have h1 := Code.encode_lt_rfind' cf
     have hun : (val n).unpair = (val a, val j) := by rw [← (hp _ _ _).1 haj, Nat.unpair_pair]
-    rw [evaln_succ_rfind_iff (hnK _ hc k n x hk hI), hun]
-    refine ⟨val w, ihf (by omega) k n w hk hw, ?_⟩
+    rw [evaln_succ_rfind_iff (hnK _ hc n x hI), hun]
+    refine ⟨val w, ihf (by omega) n w hw, ?_⟩
     rcases hcase with ⟨hw0, rfl⟩ | ⟨hw0, k', j', t, hkk, hjj, ht, hx⟩
     · exact Or.inl ⟨(hz w).1 hw0, rfl⟩
     · rw [hs, hk] at hkk
       rw [hs] at hjj
       refine Or.inr ⟨fun h => hw0 ((hz w).2 h), ?_⟩
-      have := ihK K (by omega) (Code.rfind' cf) hc k' t x (by omega) hx
-      rwa [← (hp _ _ _).1 ht, hjj] at this
+      have hk' : val k' = K := by omega
+      have := ihK k' (show val k' < val k by omega) (Code.rfind' cf) hc t x hx
+      rwa [hk', ← (hp _ _ _).1 ht, hjj] at this
 
 /-! ### Completeness: the true graphs satisfy the axioms on a large initial segment -/
 

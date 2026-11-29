@@ -135,50 +135,51 @@ private theorem letter_step (s : Array α) (i : ℕ) (hi : i < s.size) :
     rw [ite_eq_left (by omega)]
 
 private theorem longest_border (s : Array α) (i : ℕ) (hi : i < s.size) :
-    KMP.IsProperBorderLen (s.toList.take (i + 1)) (KMP.borderLen s.toList (i + 1)) :=
-  KMP.isProperBorderLen_maxBorderLen (by simp only [List.length_take, Array.length_toList]; omega)
+    KMP.IsProperBorderLen (s.toList.take (i + 1)) (KMP.borderLen s.toList (i + 1)) ∧
+      KMP.borderLen s.toList (i + 1) ≤ i := by
+  have h := KMP.isProperBorderLen_maxBorderLen
+    (w := s.toList.take (i + 1)) (by simp only [List.length_take, Array.length_toList]; omega)
+  exact ⟨h, Nat.lt_succ_iff.mp (h.1.trans_le (List.length_take_le _ _))⟩
 
 -- A positive border ends with the same representative as the prefix it matches. Strictly
 -- shorter borders are borders of the longest one, whose endpoint is earlier in the word.
 private theorem letter_of_border (s : Array α) {i j : ℕ} (hi : i < s.size)
     (hb : KMP.IsProperBorderLen (s.toList.take (i + 1)) (j + 1)) : letter s i = letter s j := by
-  induction i using Nat.strong_induction_on generalizing j with
-  | ind i ih =>
-    have hm := longest_border s i hi
-    have hle := KMP.le_maxBorderLen_of_isProperBorderLen hb
-    change j + 1 ≤ KMP.borderLen s.toList (i + 1) at hle
-    generalize heq : KMP.borderLen s.toList (i + 1) = b at hm hle
-    cases b with
-    | zero => omega
-    | succ m =>
-      have hmi := hm.1
-      simp only [List.length_take, Array.length_toList] at hmi
-      rw [letter_step s i hi, heq, ite_eq_right (by omega), Nat.add_one_sub_one]
-      rcases Nat.eq_or_lt_of_le hle with h | h
-      · congr 1; omega
-      · have hsmall := hb.to_take hm h
-        rw [List.take_take, Nat.min_eq_left (by omega)] at hsmall
-        exact ih m (by omega) (by omega) hsmall
+  obtain ⟨hm, hmi⟩ := longest_border s i hi
+  have hle : j + 1 ≤ KMP.borderLen s.toList (i + 1) :=
+    KMP.le_maxBorderLen_of_isProperBorderLen hb
+  cases heq : KMP.borderLen s.toList (i + 1) with
+  | zero => rw [heq] at hle; omega
+  | succ m =>
+    rw [heq] at hm hmi hle
+    have hlt := Nat.lt_of_succ_le hmi
+    rw [letter_step s i hi, heq, ite_eq_right (Nat.succ_ne_zero m), Nat.add_one_sub_one]
+    rcases Nat.eq_or_lt_of_le hle with h | h
+    · exact congrArg (letter s) (Nat.succ.inj h).symm
+    · have hsmall := hb.to_take hm h
+      rw [List.take_take, Nat.min_eq_left (Nat.le_succ_of_le hmi)] at hsmall
+      exact letter_of_border s (hlt.trans hi) hsmall
+termination_by i
+decreasing_by exact hlt
 
 -- Reading the original word at a representative recovers the letter at the original position.
 private theorem decode_letter (s : Array α) (i : ℕ) (hi : i < s.size) :
     s[letter s i]? = s[i]? := by
-  induction i using Nat.strong_induction_on with
-  | ind i ih =>
-    have hm := longest_border s i hi
-    generalize heq : KMP.borderLen s.toList (i + 1) = b at hm
-    rw [letter_step s i hi, heq]
-    cases b with
-    | zero => rfl
-    | succ m =>
-      have hmi := hm.1
-      simp only [List.length_take, Array.length_toList] at hmi
-      simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_one_sub_one]
-      rw [ih m (by omega) (by omega), Array.getElem?_eq_getElem (by omega),
-        Array.getElem?_eq_getElem hi]
-      have h := (border_iff_letters s (by omega) (by omega)).mp hm m (by omega)
-      have hend : i + 1 - (m + 1) + m = i := by omega
-      simpa only [hend] using congrArg some h
+  obtain ⟨hm, hmi⟩ := longest_border s i hi
+  rw [letter_step s i hi]
+  cases heq : KMP.borderLen s.toList (i + 1) with
+  | zero => rfl
+  | succ m =>
+    rw [heq] at hm hmi
+    have hlt := Nat.lt_of_succ_le hmi
+    simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_one_sub_one]
+    rw [decode_letter s m (hlt.trans hi), Array.getElem?_eq_getElem (hlt.trans hi),
+      Array.getElem?_eq_getElem hi]
+    have h := (border_iff_letters s (by omega) (by omega)).mp hm m (by omega)
+    have hend : i + 1 - (m + 1) + m = i := by omega
+    simpa only [hend] using congrArg some h
+termination_by i
+decreasing_by exact hlt
 
 private theorem representative_match (s : Array α) {t k : ℕ} (ht : 0 < t)
     (hlen : t + k ≤ s.size) (hs : k ≤ List.lcpLen s.toList (s.toList.drop t)) :
