@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.Polygonal.Route
+import CslibFrontier.Foundations.Geometry.Polygonal.Germs
+import CslibFrontier.Foundations.Geometry.Polygonal.Join
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -16,12 +18,24 @@ import Mathlib.Tactic.Linarith
 An interior parameter of any listed segment lies strictly between the two original
 route ends. This separates actual segment interiors from permitted loop closure contacts.
 `IsSimple.index_time_eq_of_eval_eq_of_mem_Ioo` identifies the piece and parameter
-at a contact in a simple route.
+at a contact in a simple route. On a simple route with distinct ends, an evaluation at
+an endpoint has that end's chain position.
 -/
 
 public section
 
 namespace Cslib.Polygonal.Route
+
+/-- A simple route with distinct endpoints reaches a tagged endpoint only at that
+end's chain position. -/
+theorem IsSimple.atEnd_of_eval_eq_endpoint {p : Route} (hp : p.IsSimple)
+    (hne : p.start ≠ p.finish) (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1)
+    (b : Bool) (h : p.eval i t = p.endpoint b) : p.AtEnd i t b := by
+  have he := p.eval_near_end b 0
+  simp only [zero_smul, add_zero] at he
+  have hpos := hp.position_eq_of_eval_eq hne i (p.endSegment b) ht
+    (Route.endTime_mem b ⟨le_rfl, zero_le_one⟩) (h.trans he.symm)
+  simpa only [Route.AtEnd, p.position_near_end, sub_zero] using hpos
 
 /-- An interior segment parameter is never either original route end. -/
 theorem not_atEnd_of_mem_Ioo (p : Route) (i : Fin p.segments)

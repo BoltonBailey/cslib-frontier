@@ -8,7 +8,7 @@ module
 -- upstream: local-only (ordinary-import regular-contact regression)
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.Polygonal
-import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.DartSequenceReplacement
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.PathMarker
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Rotation
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Subdrawing
@@ -138,6 +138,38 @@ example :
   refine ⟨q, hq, hstart, hfinish, hcontacts.parity_eq ((D 3).route k) ?_⟩
   intro z hz
   exact Or.inr (Set.mem_iUnion.mpr ⟨⟨k, Finset.mem_singleton_self k⟩, hz⟩)
+
+-- The reversed first spoke becomes a marker incident with the retained spoke at the marked center.
+example : ∃ A : PolygonalDrawing ⟨[0, 1, 2], [(2, 0), (1, 2)]⟩,
+    (A.route 0).IsSimple ∧ A.HasRegularContacts ∧
+      (A.route 0).intersectionParity (A.route 1) = false := by
+  let H : Cslib.Complexity.Graph := ⟨[0, 1, 2], [(1, 2)]⟩
+  let k : Fin (starGraph 2).edges.length := ⟨1, by decide⟩
+  let edges : Fin H.edges.length ↪ Fin (starGraph 2).edges.length :=
+    ⟨fun _ => k, fun x y _ => (Fin.fin_one_eq_zero x).trans (Fin.fin_one_eq_zero y).symm⟩
+  let path : Fin (0 + 1) → Dart (starGraph 2) := fun _ => (⟨0, by decide⟩, true)
+  let site : Fin (0 + 1 + 1) → ℕ := fun i => if i = 0 then 2 else 0
+  have hEnds : ∀ e b, Dart.vertex (G := starGraph 2) (edges e, b) =
+      Dart.vertex (G := H) (e, b) := by decide
+  have hdecl : ∀ v ∈ H.incidenceVertices, v ∈ H.vertices := by
+    intro v hv
+    change v ∈ [1, 2] at hv
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
+    rcases hv with rfl | rfl <;> decide
+  have hsite : Function.Injective site := by
+    unfold Function.Injective
+    decide
+  have hedges : Function.Injective fun i => (path i).1 :=
+    fun x y _ => (Fin.fin_one_eq_zero x).trans (Fin.fin_one_eq_zero y).symm
+  have hV : ∀ w ∈ H.vertices, w ∈ (starGraph 2).vertices := fun _ hw => hw
+  obtain ⟨A, _, _, _, hsimple, hreg, _, heven⟩ := (regular 2).exists_even_path_marker
+    (star_even 2) edges hEnds hdecl hV path hedges
+    site hsite (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (fun e ⟨b, h⟩ => by
+      have he : ∀ e b c, Dart.vertex (G := H) (e, b) = site 0 →
+          Dart.vertex (G := H) (e, c) ≠ site (Fin.last 1) := by decide
+      exact fun c => he e b c h)
+  exact ⟨A, hsimple, hreg, heven 0 1 (by decide) (.inr ⟨false, true, rfl, rfl⟩)⟩
 
 private theorem split_center_pair (root : ℕ) (e f : Fin splitStar.edges.length)
     (hef : e ≠ f) (he : Dart.vertex (G := splitStar) (e, true) = root)

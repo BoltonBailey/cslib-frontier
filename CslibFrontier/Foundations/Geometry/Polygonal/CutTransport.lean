@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Geometry.Polygonal.SegmentCuts
 import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
 import CslibFrontier.Foundations.Geometry.Polygonal.CoordinateOrder
-import CslibFrontier.Foundations.Geometry.Polygonal.Germs
+import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Tactic.LinarithCast
@@ -399,19 +399,7 @@ private theorem mapAtCuts_atEnd (p : Route) (S : Finset ℝ) (c : ℂ →ᵃ[ℝ
   · intro he
     have hc : q.eval i t = q.endpoint b := by
       rw [parameterRoute_real p S c F i t, he, hend]
-    cases b
-    · have hz : q.eval 0 0 = q.endpoint false := by simp [Route.eval, Route.endpoint, Route.start]
-      have hp := hq.position_eq_of_eval_eq (parameterRoute_open p S c F) i 0 ht
-        (by constructor <;> norm_num) (hc.trans hz.symm)
-      simpa only [Route.AtEnd, Bool.false_eq_true, ↓reduceIte, Route.position,
-        Fin.val_zero, Nat.cast_zero, add_zero] using hp
-    · have hz : q.eval (Fin.last q.bends) 1 = q.endpoint true := by
-        simp [Route.eval, Route.endpoint, Route.finish, Route.segments]
-      have hp := hq.position_eq_of_eval_eq (parameterRoute_open p S c F) i (Fin.last q.bends) ht
-        (by constructor <;> norm_num) (hc.trans hz.symm)
-      simpa only [q, parameterRoute, Route.AtEnd, ↓reduceIte, Route.position, Fin.val_last,
-        Route.segments,
-        Nat.cast_add, Nat.cast_one] using hp
+    exact hq.atEnd_of_eval_eq_endpoint (parameterRoute_open p S c F) i ht b hc
 
 include hF in
 /-- Each indexed image piece comes from one strictly positive source parameter interval.

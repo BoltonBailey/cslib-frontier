@@ -10882,6 +10882,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Chi
 public import CslibFrontier.Foundations.Data.Nat.BlockMove
 public import CslibFrontier.Crypto.Computational.Kilian.NP
 public import CslibFrontier.Logics.FirstOrder.Problems.CNF
+public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.PathMarker
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Count
 public import CslibFrontier.Computability.Circuit.Arithmetic.RelativeRank
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Pointer.Gather

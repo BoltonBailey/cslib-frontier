@@ -25,29 +25,24 @@ namespace Cslib.Complexity.Graph.PolygonalDrawing
 
 open Cslib.Polygonal
 
-/-- Replace the concatenation along a path by a simple route with the same endpoints and
-outgoing rays. It preserves contacts at declared points and against every retained route.
-The retained set consists of indexed edges outside the path. -/
-theorem HasRegularContacts.exists_dartSequenceRoute_replacement {G : Graph}
-    {D : PolygonalDrawing G} (hD : D.HasRegularContacts) {n : ℕ}
-    (path : Fin (n + 1) → Dart G) (hedges : Function.Injective fun i => (path i).1)
-    (site : Fin (n + 1 + 1) → ℕ) (hsite : Function.Injective site)
-    (hfrom : ∀ i, (path i).vertex = site i.castSucc)
-    (hto : ∀ i, (path i).reverse.vertex = site i.succ)
-    (keep : Finset (Fin G.edges.length)) (hkeep : ∀ i, (path i).1 ∉ keep) :
+/-- Each segment of a concatenated dart trail retains the unordered endpoints of a
+distinct original segment on a traversed edge. -/
+theorem exists_dartSequenceRoute_segment_embedding {G : Graph} (D : PolygonalDrawing G)
+    {n : ℕ} (path : Fin (n + 1) → Dart G)
+    (hstep : ∀ i : Fin n, (path i.castSucc).reverse.vertex = (path i.succ).vertex)
+    (hedges : Function.Injective fun i => (path i).1) :
     let p := D.dartSequenceRoute path
-    let K := D.vertex '' {v | v ∈ G.vertices} ∪ ⋃ e : keep, (D.route e.val).support
-    ∃ q : Route, q.IsSimple ∧ q.HasRegularSelfContacts ∧ q.start = p.start ∧ q.finish = p.finish ∧
-      (∀ b : Bool, ∃ c : ℝ, 0 < c ∧ q.germ b = c • p.germ b) ∧
-      Route.PreservesContactsOn p q K := by
-  intro p K
-  have hstep (i : Fin n) : (path i.castSucc).reverse.vertex = (path i.succ).vertex :=
-    (hto i.castSucc).trans ((congrArg site (Fin.ext rfl)).trans (hfrom i.succ).symm)
+    ∃ label : Fin p.segments ↪ D.SegmentIndex,
+      (∀ k, ∃ i, (label k).1 = (path i).1) ∧
+      ∀ k, (p.point k.castSucc = D.segmentStart (label k) ∧
+          p.point k.succ = D.segmentFinish (label k)) ∨
+        (p.point k.castSucc = D.segmentFinish (label k) ∧
+          p.point k.succ = D.segmentStart (label k)) := by
+  intro p
   obtain ⟨e, he⟩ := D.exists_dartSequenceRoute_segment_equiv path hstep
   let originals : ((i : Fin (n + 1)) × Fin (D.route (path i).1).segments) ↪ D.SegmentIndex :=
     Function.Embedding.sigmaMap ⟨fun i => (path i).1, hedges⟩ (fun _ => Function.Embedding.refl _)
   let label : Fin p.segments ↪ D.SegmentIndex := e.symm.toEmbedding.trans originals
-  have hline (i : Fin p.segments) : (label i).1 ∉ keep := hkeep (e.symm i).1
   have hends (k : Fin p.segments) :
       (p.point k.castSucc = D.segmentStart (label k) ∧
         p.point k.succ = D.segmentFinish (label k)) ∨
@@ -70,6 +65,31 @@ theorem HasRegularContacts.exists_dartSequenceRoute_replacement {G : Graph}
       simp only [ht, Bool.false_eq_true, ↓reduceIte, Route.eval, AffineMap.lineMap_apply_zero,
         AffineMap.lineMap_apply_one] at ha hb
       exact ⟨ha, hb⟩
+  exact ⟨label, fun k => ⟨(e.symm k).1, rfl⟩, hends⟩
+
+/-- Replace the concatenation along a path by a simple route with the same endpoints and
+outgoing rays. It preserves contacts at declared points and against every retained route.
+The retained set consists of indexed edges outside the path. -/
+theorem HasRegularContacts.exists_dartSequenceRoute_replacement {G : Graph}
+    {D : PolygonalDrawing G} (hD : D.HasRegularContacts) {n : ℕ}
+    (path : Fin (n + 1) → Dart G) (hedges : Function.Injective fun i => (path i).1)
+    (site : Fin (n + 1 + 1) → ℕ) (hsite : Function.Injective site)
+    (hfrom : ∀ i, (path i).vertex = site i.castSucc)
+    (hto : ∀ i, (path i).reverse.vertex = site i.succ)
+    (keep : Finset (Fin G.edges.length)) (hkeep : ∀ i, (path i).1 ∉ keep) :
+    let p := D.dartSequenceRoute path
+    let K := D.vertex '' {v | v ∈ G.vertices} ∪ ⋃ e : keep, (D.route e.val).support
+    ∃ q : Route, q.IsSimple ∧ q.HasRegularSelfContacts ∧ q.start = p.start ∧ q.finish = p.finish ∧
+      (∀ b : Bool, ∃ c : ℝ, 0 < c ∧ q.germ b = c • p.germ b) ∧
+      Route.PreservesContactsOn p q K := by
+  intro p K
+  have hstep (i : Fin n) : (path i.castSucc).reverse.vertex = (path i.succ).vertex :=
+    (hto i.castSucc).trans ((congrArg site (Fin.ext rfl)).trans (hfrom i.succ).symm)
+  obtain ⟨label, hlabel, hends⟩ := D.exists_dartSequenceRoute_segment_embedding path hstep hedges
+  have hline (k : Fin p.segments) : (label k).1 ∉ keep := by
+    obtain ⟨i, hi⟩ := hlabel k
+    rw [hi]
+    exact hkeep i
   have hopen (i : Fin p.segments) : openSegment ℝ (p.point i.castSucc) (p.point i.succ) =
       openSegment ℝ (D.segmentStart (label i)) (D.segmentFinish (label i)) := by
     rcases hends i with ⟨ha, hb⟩ | ⟨ha, hb⟩

@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceSpokes
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SubdivisionEmbedding
-import CslibFrontier.Foundations.Geometry.Polygonal.Join
 import CslibFrontier.Foundations.Geometry.Polygonal.Reverse
+import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -55,15 +55,6 @@ private theorem orientSpoke_ends (p : Route) (b : Bool) :
     (orientSpoke p b).endpoint b = p.start ∧
       (orientSpoke p b).endpoint (!b) = p.finish := by
   cases b <;> first | exact ⟨rfl, rfl⟩ | exact ⟨p.endpoint_reverse true, p.endpoint_reverse false⟩
-
-private theorem atEnd_of_eval_eq {p : Route} (hp : p.IsSimple) (hne : p.start ≠ p.finish)
-    (k : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) (b : Bool)
-    (h : p.eval k t = p.endpoint b) : p.AtEnd k t b := by
-  have he := p.eval_near_end b 0
-  simp only [zero_smul, add_zero] at he
-  have hpos := hp.position_eq_of_eval_eq hne k (p.endSegment b) ht
-    (Route.endTime_mem b ⟨le_rfl, zero_le_one⟩) (h.trans he.symm)
-  simpa only [Route.AtEnd, p.position_near_end, sub_zero] using hpos
 
 /-- Install the reference germs at every prescribed vertex of the actual twice subdivision.
 The original directions at free vertices retain their old end pieces. The retained drawing
@@ -212,7 +203,7 @@ theorem exists_subdivision_embedding_with_reference_spokes {I : FixedRotationInp
       change (F.route e).endpoint false ≠ (F.route e).endpoint true
       rw [F.endpoint_eq, F.endpoint_eq]
       exact hE.vertex_ne (hdecl e false) (hdecl e true) (subdivision_endpoint_spec hI e).2
-    exact ⟨b, atEnd_of_eval_eq (hsimple e) hopen k ht b
+    exact ⟨b, (hsimple e).atEnd_of_eval_eq_endpoint hopen k ht b
       (heq.trans (hb ▸ (F.endpoint_eq e b).symm)), hb⟩
   have hsameSpokes (d a : Dart I.graph) (hd : fixed d.vertex) (ha : fixed a.vertex)
       (hne : d ≠ a) {x : ℂ} (hx : x ∈ (spoke d hd).support) (hy : x ∈ (spoke a ha).support) :
