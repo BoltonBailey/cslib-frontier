@@ -8159,6 +8159,7 @@ public import CslibFrontier.Logics.Propositional.CNF.ModelCount.DenseRelabel
 public import CslibFrontier.Foundations.Combinatorics.MinIsolation.BaseSix
 public import CslibFrontier.GameTheory.RandomAssignment.ProbabilisticSerial
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifier
+public import CslibFrontier.Foundations.Computability.RecursiveInUniversalPartial
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorInitialize
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.LinearStrongExtractor
@@ -9032,6 +9033,7 @@ public import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 public import CslibFrontier.Crypto.Computational.GUOAccumulator
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import CslibFrontier.Foundations.LinearAlgebra.MultivariateQuadratic
+public import CslibFrontier.Foundations.Computability.RecursiveInRecursion
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Weights
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.BinarySoundness
 public import CslibFrontier.Foundations.Algebra.FiniteMagnitude

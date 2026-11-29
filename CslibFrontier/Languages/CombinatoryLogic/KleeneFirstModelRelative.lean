@@ -37,8 +37,9 @@ them in `K₁ᶠ` is the same number for every `f`.
 
 ## Implementation notes
 
-The oracle is total because the universal code `Nat.RecursiveIn.Code.exists_universal` is proved
-only for total oracles; a universal code for partial oracles is part of #6829. Mathlib's
+The oracle is total because the construction uses the universal code for total oracles,
+`Nat.RecursiveIn.Code.exists_universal`. The universal code for partial oracles,
+`Nat.RecursiveIn.Code.exists_universal_partial`, would allow partial oracles. Mathlib's
 numbering of `Nat.Partrec.Code` and the numbering of `Nat.RecursiveIn.Code` differ (the latter has
 the extra atomic code `oracle`), so `K₁ = kleeneOne` is not literally `K₁ᶠ` for a computable `f`.
 

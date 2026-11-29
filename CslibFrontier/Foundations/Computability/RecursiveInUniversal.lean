@@ -34,8 +34,9 @@ analogue of the proof of `Nat.Partrec.Code.eval_part` in Mathlib, whose search r
 
 The search reads the oracle at every argument below the stage, so it needs a total oracle: a
 partial oracle undefined at some argument that a computation never queries would make the search
-diverge. A universal code for partial oracles needs a sequential simulation instead, and is part
-of #6829.
+diverge. The universal code for partial oracles,
+`Nat.RecursiveIn.Code.exists_universal_partial` in `RecursiveInUniversalPartial.lean`, uses a
+sequential simulation instead, and is built on this one.
 
 ## References
 

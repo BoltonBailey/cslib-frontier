@@ -113,11 +113,13 @@ theorem primrec₂_subst : Primrec₂ subst := by
 
 /-! ### Fixed arithmetic codes -/
 
-/-- A code for a primitive recursive function, chosen once from `Nat.Partrec.Code.exists_code`. -/
-private noncomputable def primCode {f : ℕ → ℕ} (hf : Nat.Primrec f) : Code :=
+/-- A code for a primitive recursive function, chosen once from `Nat.Partrec.Code.exists_code`.
+It does not query the oracle. -/
+noncomputable def primCode {f : ℕ → ℕ} (hf : Nat.Primrec f) : Code :=
   ofPartrec (Classical.choose (Nat.Partrec.Code.exists_code.1 (Nat.Partrec.of_primrec hf)))
 
-private theorem eval_primCode {f : ℕ → ℕ} (hf : Nat.Primrec f) (g : ℕ →. ℕ) (n : ℕ) :
+/-- The code `primCode hf` computes `f` relative to every oracle. -/
+theorem eval_primCode {f : ℕ → ℕ} (hf : Nat.Primrec f) (g : ℕ →. ℕ) (n : ℕ) :
     eval g (primCode hf) n = Part.some (f n) := by
   rw [primCode, eval_ofPartrec,
     Classical.choose_spec (Nat.Partrec.Code.exists_code.1 (Nat.Partrec.of_primrec hf))]
