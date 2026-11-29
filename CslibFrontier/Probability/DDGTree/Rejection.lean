@@ -13,6 +13,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.DDGTree
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import CslibFrontier.Probability.UniformNat
+import CslibFrontier.Foundations.Analysis.ENNRealGeomSum
 import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
@@ -258,20 +259,13 @@ theorem runTrials_some (spec : BlockRejectionSpec α) (t : ℕ) (a : α) :
     simp only [PMF.pure_apply, ↓reduceIte, mul_one, rejectProb]
     ring
 
-private theorem mul_geom_sum_eq_one_sub_pow {r : ℝ≥0∞} (hr : r ≤ 1) (t : ℕ) :
-    (1 - r) * ∑ j ∈ Finset.range t, r ^ j = 1 - r ^ t := by
-  lift r to NNReal using ne_top_of_le_ne_top ENNReal.one_ne_top hr
-  norm_cast at hr ⊢
-  rw [mul_comm]
-  exact geom_sum_mul_of_le_one hr t
-
 /-- When a single trial outputs `some a` with probability `acceptProb * target a`, `t` trials
 output `some a` with probability `(1 - rejectProb ^ t) * target a`. -/
 theorem runTrials_some_of_singleLaw {spec : BlockRejectionSpec α} {target : PMF α}
     (h : ∀ a, spec.singleLaw (some a) = spec.acceptProb * target a) (t : ℕ) (a : α) :
     spec.runTrials t (some a) = (1 - spec.rejectProb ^ t) * target a := by
   rw [runTrials_some, h a, mul_right_comm, acceptProb,
-    mul_geom_sum_eq_one_sub_pow spec.rejectProb_le_one t]
+    ENNReal.one_sub_mul_geom_sum spec.rejectProb_le_one t]
 
 /-- Capped `t`-trial sampler substituting `fallback` if all `t` blocks reject. -/
 @[expose] noncomputable def runCapped (spec : BlockRejectionSpec α) (fallback : α) (t : ℕ) :

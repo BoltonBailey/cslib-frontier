@@ -9,9 +9,14 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Expected
 public import CslibFrontier.Languages.Probabilistic.Vector
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Foundations.Analysis.ENNRealGeomSum
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.Filter
+import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Bounded retries and independent coordinates
@@ -38,9 +43,22 @@ arbitrary interface its expected cost is the sum of the expected costs
 of the probabilities (`OracleComp.toOuterMeasure_evalWith_pi_exists_le`, a union bound). These
 complement the support and law statements of `CslibFrontier.Languages.Probabilistic.Vector`.
 
+`OracleComp.retrySome` specializes `OracleComp.retry` to `ProbComp (Option α)` attempts, returning
+the first `some a` (collapsed via `Option.join`) or `none` if all `fuel` attempts fail. It is the
+`ProbComp` counterpart of `BlockRejectionSpec.runTrials` in
+`CslibFrontier.Probability.DDGTree.Rejection`: while `BlockRejectionSpec` operates on fair-bit
+`width`-block decoders, `retrySome` operates on arbitrary `ProbComp (Option α)` programs, proving
+exact failure decay `q ^ fuel` (`eval_retrySome_none`), zero conditional bias against
+`conditionedSome` (`filter_eval_retrySome_isSome`), and statistical distance bounds against
+`totalConditionedSome` and differing retry caps (`closeTo_retrySome_conditioned`,
+`closeTo_retrySome_totalConditionedSome`, `closeTo_retrySome_retrySome`).
+
 ## Main definitions
 
 * `Cslib.OracleComp.retry`: at most `fuel` runs, returning the first good result.
+* `Cslib.OracleComp.retrySome`, `Cslib.OracleComp.conditionedSome`,
+  `Cslib.OracleComp.totalConditionedSome`: `Option`-returning bounded retries and conditioned
+  1-shot distributions.
 
 ## Main results
 
@@ -51,6 +69,12 @@ complement the support and law statements of `CslibFrontier.Languages.Probabilis
   `fuel ε`.
 * `Cslib.OracleComp.evalWith_retry_some`: the loop returns a good result `a` with probability
   `P(a) (1 + q + ⋯ + q ^ (fuel - 1))`, where `P(a)` is the probability that one run returns `a`.
+* `Cslib.OracleComp.mem_support_eval_retrySome`, `Cslib.OracleComp.eval_retrySome_none`,
+  `Cslib.OracleComp.eval_retrySome_some`, `Cslib.OracleComp.eval_retrySome_some_eq_conditioned`,
+  `Cslib.OracleComp.filter_eval_retrySome_isSome`, `Cslib.OracleComp.closeTo_retrySome_conditioned`,
+  `Cslib.OracleComp.closeTo_retrySome_totalConditionedSome`,
+  `Cslib.OracleComp.closeTo_retrySome_retrySome`: `Option`-attempt failure decay, zero conditional
+  bias, and statistical closeness bounds for `retrySome`.
 * `Cslib.OracleComp.expectedCost_retry`, `Cslib.OracleComp.expectedCost_retry_le_two_mul`: the
   expected cost of the loop is a geometric sum, at most twice a run when `q ≤ 1 / 2`.
 * `Cslib.OracleComp.expectedCost_pi`, `Cslib.OracleComp.toOuterMeasure_evalWith_pi_exists_le`:
@@ -274,5 +298,315 @@ theorem toOuterMeasure_evalWith_pi_exists_le (programs : (i : Fin m) → OracleC
     exact (MeasureTheory.measure_mono hsub).trans (ih _ _)
 
 end Pi
+
+section RetrySome
+
+open Cslib.Probability
+
+variable {α : Type}
+
+/-- Run up to `fuel` independent attempts of `attempt : ProbComp (Option α)` via
+`OracleComp.retry (fun o => o.isSome = true)`, returning the first `some a` (collapsed via
+`Option.join`) or `none` if all attempts return `none`. -/
+@[expose] noncomputable def retrySome (attempt : ProbComp (Option α)) (fuel : ℕ) :
+    ProbComp (Option α) :=
+  Option.join <$> OracleComp.retry (fun o : Option α => o.isSome = true) attempt fuel
+
+/-- Condition a single attempt `attempt : ProbComp (Option α)` on succeeding (`o.isSome = true`),
+yielding a zero-failure `PMF (Option α)` supported on `some a`. -/
+@[expose] noncomputable def conditionedSome (attempt : ProbComp (Option α))
+    (hgood : ∃ o ∈ ({o : Option α | o.isSome = true} : Set (Option α)),
+      o ∈ (ProbComp.eval attempt).support) : PMF (Option α) :=
+  (ProbComp.eval attempt).filter {o : Option α | o.isSome = true} hgood
+
+/-- Totalized conditioned single-attempt distribution returning `conditionedSome attempt h` when
+some successful outcome is supported and `PMF.pure none` otherwise. -/
+@[expose] noncomputable def totalConditionedSome (attempt : ProbComp (Option α)) :
+    PMF (Option α) :=
+  letI := Classical.propDecidable
+  if h : ∃ o ∈ ({o : Option α | o.isSome = true} : Set (Option α)),
+      o ∈ (ProbComp.eval attempt).support then
+    conditionedSome attempt h
+  else PMF.pure none
+
+/-- `totalConditionedSome` equals `conditionedSome` whenever a successful outcome is supported. -/
+theorem totalConditionedSome_of_exists (attempt : ProbComp (Option α))
+    (hgood : ∃ o ∈ ({o : Option α | o.isSome = true} : Set (Option α)),
+      o ∈ (ProbComp.eval attempt).support) :
+    totalConditionedSome attempt = conditionedSome attempt hgood := by
+  dsimp only [totalConditionedSome]
+  exact dite_eq_left_of_eq_true (eq_true hgood)
+
+/-- `totalConditionedSome` falls back to `PMF.pure none` when every attempt fails (`none`). -/
+theorem totalConditionedSome_of_not_exists (attempt : ProbComp (Option α))
+    (hnot : ¬ ∃ o ∈ ({o : Option α | o.isSome = true} : Set (Option α)),
+      o ∈ (ProbComp.eval attempt).support) :
+    totalConditionedSome attempt = PMF.pure none := by
+  dsimp only [totalConditionedSome]
+  exact dite_eq_right_of_eq_false (eq_false hnot)
+
+private theorem setOf_not_isSome_eq :
+    {o : Option α | ¬ o.isSome = true} = ({none} : Set (Option α)) := by
+  ext o; cases o <;> simp
+
+private theorem setOf_isSome_compl_eq :
+    ({o : Option α | o.isSome = true}ᶜ : Set (Option α)) = {none} := by
+  ext o; cases o <;> simp
+
+/-- Every outcome in the support of `retrySome attempt fuel` is either `none` or a supported
+`some a` of `attempt`. -/
+theorem mem_support_eval_retrySome {attempt : ProbComp (Option α)} {fuel : ℕ} {a : α}
+    (ha : some a ∈ (ProbComp.eval (retrySome attempt fuel)).support) :
+    some a ∈ (ProbComp.eval attempt).support := by
+  simp only [retrySome, ProbComp.eval_map, PMF.mem_support_map_iff] at ha
+  obtain ⟨opt, hopt_supp, hjoin⟩ := ha
+  cases opt with
+  | none => cases hjoin
+  | some inner =>
+    cases inner with
+    | none => cases hjoin
+    | some b =>
+      cases hjoin
+      rw [ProbComp.support_eval] at hopt_supp ⊢
+      exact (mem_supportWith_retry hopt_supp).2
+
+private theorem eval_retry_some_none (attempt : ProbComp (Option α)) (fuel : ℕ) :
+    ProbComp.eval (retry (fun o : Option α => o.isSome = true) attempt fuel)
+      (some none) = 0 := by
+  rw [ProbComp.eval_eq_evalWith, evalWith_retry_some]
+  simp
+
+private theorem eval_retry_none_eq (attempt : ProbComp (Option α)) (fuel : ℕ) :
+    ProbComp.eval (retry (fun o : Option α => o.isSome = true) attempt fuel) none =
+      (ProbComp.eval attempt none) ^ fuel := by
+  rw [ProbComp.eval_eq_evalWith, evalWith_retry_none]
+  congr 1
+  have hset := setOf_not_isSome_eq (α := α)
+  rw [hset, PMF.toOuterMeasure_apply_singleton]
+  rfl
+
+/-- Exact all-attempts-fail probability of `retrySome attempt fuel`:
+`(Pr[attempt = none]) ^ fuel`. -/
+theorem eval_retrySome_none (attempt : ProbComp (Option α)) (fuel : ℕ) :
+    ProbComp.eval (retrySome attempt fuel) none = (ProbComp.eval attempt none) ^ fuel := by
+  rw [retrySome, ProbComp.eval_map, PMF.map_apply]
+  refine (tsum_eq_single (none : Option (Option α)) fun o ho => ?_).trans ?_
+  · rcases o with _ | (_ | b)
+    · exact absurd rfl ho
+    · simp [eval_retry_some_none attempt fuel]
+    · simp
+  · simpa using eval_retry_none_eq attempt fuel
+
+/-- Exact probability of returning `some a` under `retrySome attempt fuel`:
+`Pr[attempt = some a] * ∑ i < fuel, (Pr[attempt = none]) ^ i`. -/
+theorem eval_retrySome_some (attempt : ProbComp (Option α)) (fuel : ℕ) (a : α) :
+    ProbComp.eval (retrySome attempt fuel) (some a) =
+      ProbComp.eval attempt (some a) *
+        ∑ i ∈ Finset.range fuel, (ProbComp.eval attempt none) ^ i := by
+  rw [retrySome, ProbComp.eval_map, PMF.map_apply, tsum_eq_single (some (some a))]
+  · simp only [Option.join_some, ↓reduceIte]
+    rw [ProbComp.eval_eq_evalWith, evalWith_retry_some]
+    simp only [Option.isSome_some, ↓reduceIte, ← ProbComp.eval_eq_evalWith]
+    congr 1
+    refine Finset.sum_congr rfl fun i _ => ?_
+    congr 1
+    have hset : {o : Option α | ¬ o.isSome = true} = ({none} : Set (Option α)) := by
+      ext o
+      cases o <;> simp
+    rw [hset, PMF.toOuterMeasure_apply_singleton]
+  · intro o ho
+    rcases o with _ | (_ | b)
+    · simp
+    · simp
+    · have hfalse : (some a = some b) = False := eq_false fun h => ho (by
+        have hb := Option.some.inj h
+        subst hb
+        rfl)
+      simp only [Option.join_some, hfalse, ↓reduceIte]
+
+private lemma toOuterMeasure_isSome_eq_one_sub (attempt : ProbComp (Option α)) :
+    (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} =
+      1 - ProbComp.eval attempt none := by
+  have hset := setOf_isSome_compl_eq (α := α)
+  have hc := Probability.PMF.toOuterMeasure_add_compl_ennreal
+    (ProbComp.eval attempt) {o : Option α | o.isSome = true}
+  rw [hset, PMF.toOuterMeasure_apply_singleton] at hc
+  exact ENNReal.eq_sub_of_add_eq (ne_top_of_le_ne_top ENNReal.one_ne_top (PMF.coe_le_one _ _)) hc
+
+private lemma toOuterMeasure_isSome_ne_zero (attempt : ProbComp (Option α))
+    (hgood : ∃ o ∈ ({o : Option α | o.isSome = true} : Set (Option α)),
+      o ∈ (ProbComp.eval attempt).support) :
+    (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} ≠ 0 := by
+  obtain ⟨o, ho_good, ho_supp⟩ := hgood
+  rw [Ne, PMF.toOuterMeasure_apply_eq_zero_iff, Set.not_disjoint_iff]
+  exact ⟨o, ho_supp, ho_good⟩
+
+/-- Exact zero-bias factorization: for every `a : α`,
+`(ProbComp.eval (retrySome attempt fuel)) (some a)` equals
+`(1 - Pr[attempt = none] ^ fuel) * conditionedSome attempt hgood (some a)`. -/
+theorem eval_retrySome_some_eq_conditioned (attempt : ProbComp (Option α))
+    (hgood : ∃ o ∈ ({o : Option α | o.isSome = true} : Set (Option α)),
+      o ∈ (ProbComp.eval attempt).support)
+    (fuel : ℕ) (a : α) :
+    ProbComp.eval (retrySome attempt fuel) (some a) =
+      (1 - (ProbComp.eval attempt none) ^ fuel) * conditionedSome attempt hgood (some a) := by
+  set p := ProbComp.eval attempt none
+  have hp : p ≤ 1 := PMF.coe_le_one _ _
+  have hpgood_eq := toOuterMeasure_isSome_eq_one_sub attempt
+  have hpgood_ne0 := toOuterMeasure_isSome_ne_zero attempt hgood
+  have hpgood_ne_top :
+      (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} ≠ ⊤ :=
+    Probability.PMF.toOuterMeasure_ne_top _ _
+  have hcond :
+      conditionedSome attempt hgood (some a) = ProbComp.eval attempt (some a) * (1 - p)⁻¹ := by
+    rw [conditionedSome, PMF.filter_apply, ← PMF.toOuterMeasure_apply,
+      Set.indicator_of_mem (show (some a : Option α) ∈ {o : Option α | o.isSome = true} from rfl),
+      hpgood_eq]
+  rw [eval_retrySome_some, hcond]
+  have hinv_cancel : (1 - p)⁻¹ * (1 - p) = 1 := by
+    rw [← hpgood_eq]
+    exact ENNReal.inv_mul_cancel hpgood_ne0 hpgood_ne_top
+  calc
+    ProbComp.eval attempt (some a) * ∑ i ∈ Finset.range fuel, p ^ i
+      = ProbComp.eval attempt (some a) * ((1 - p)⁻¹ * (1 - p)) *
+          ∑ i ∈ Finset.range fuel, p ^ i := by rw [hinv_cancel, mul_one]
+    _ = ProbComp.eval attempt (some a) * (1 - p)⁻¹ *
+          ((1 - p) * ∑ i ∈ Finset.range fuel, p ^ i) := by ring
+    _ = (1 - p ^ fuel) * (ProbComp.eval attempt (some a) * (1 - p)⁻¹) := by
+        rw [ENNReal.one_sub_mul_geom_sum hp fuel, mul_comm]
+
+/-- Zero conditional bias: whenever `retrySome attempt fuel` has positive acceptance probability,
+conditioning it on `o.isSome = true` produces the exact same distribution as
+`conditionedSome attempt hgood`. -/
+theorem filter_eval_retrySome_isSome (attempt : ProbComp (Option α))
+    (hgood : ∃ o ∈ ({o : Option α | o.isSome = true} : Set (Option α)),
+      o ∈ (ProbComp.eval attempt).support)
+    {fuel : ℕ}
+    (hretry : ∃ o ∈ ({o : Option α | o.isSome = true} : Set (Option α)),
+      o ∈ (ProbComp.eval (retrySome attempt fuel)).support) :
+    (ProbComp.eval (retrySome attempt fuel)).filter {o : Option α | o.isSome = true} hretry =
+      conditionedSome attempt hgood := by
+  have hfuel : 1 ≤ fuel := by
+    by_contra h0
+    have hf0 : fuel = 0 := by omega
+    subst hf0
+    obtain ⟨o, ho, hsupp⟩ := hretry
+    obtain ⟨a, rfl⟩ := Option.isSome_iff_exists.mp ho
+    rw [PMF.mem_support_iff, eval_retrySome_some, Finset.range_zero, Finset.sum_empty,
+      mul_zero] at hsupp
+    exact hsupp rfl
+  set p := ProbComp.eval attempt none
+  have hpgood_ne0 := toOuterMeasure_isSome_ne_zero attempt hgood
+  have hpgood_eq := toOuterMeasure_isSome_eq_one_sub attempt
+  have hp_eq : p = 1 - (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} := by
+    rw [hpgood_eq, ENNReal.sub_sub_cancel ENNReal.one_ne_top (PMF.coe_le_one _ _)]
+  have hpn1 : p < 1 := by
+    rw [hp_eq]
+    exact ENNReal.sub_lt_self ENNReal.one_ne_top one_ne_zero hpgood_ne0
+  have hpow_lt : p ^ fuel < 1 := pow_lt_one₀ zero_le hpn1 (by omega)
+  have h1sub_ne0 : 1 - p ^ fuel ≠ 0 := (tsub_pos_of_lt hpow_lt).ne'
+  have h1sub_ne_top : 1 - p ^ fuel ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
+  have hmass :
+      (ProbComp.eval (retrySome attempt fuel)).toOuterMeasure {o : Option α | o.isSome = true} =
+        1 - p ^ fuel := by
+    have h := toOuterMeasure_isSome_eq_one_sub (retrySome attempt fuel)
+    rwa [eval_retrySome_none] at h
+  ext o
+  cases o with
+  | none =>
+    simp [PMF.filter_apply, conditionedSome, Set.indicator_of_notMem]
+  | some a =>
+    rw [PMF.filter_apply, ← PMF.toOuterMeasure_apply, hmass,
+      Set.indicator_of_mem (show (some a : Option α) ∈ {o : Option α | o.isSome = true} from rfl),
+      eval_retrySome_some_eq_conditioned attempt hgood fuel a]
+    dsimp only [p]
+    rw [mul_right_comm, ENNReal.mul_inv_cancel h1sub_ne0 h1sub_ne_top, one_mul]
+
+/-- Statistical closeness between `fuel`-attempt bounded retry `retrySome attempt fuel` and the
+rejection-free conditioned distribution `conditionedSome attempt hgood`: `CloseTo ≤ q ^ fuel`
+whenever `Pr[attempt = none] ≤ q`. -/
+theorem closeTo_retrySome_conditioned (attempt : ProbComp (Option α))
+    (hgood : ∃ o ∈ ({o : Option α | o.isSome = true} : Set (Option α)),
+      o ∈ (ProbComp.eval attempt).support)
+    (fuel : ℕ) {q : ℝ≥0∞} (hfail : ProbComp.eval attempt none ≤ q) :
+    CloseTo (ProbComp.eval (retrySome attempt fuel)) (conditionedSome attempt hgood)
+      (q ^ fuel) := by
+  refine (CloseTo.of_one_sub_mul_le fun o => ?_).mono (pow_le_pow_left' hfail fuel)
+  cases o with
+  | none =>
+    have h0 : conditionedSome attempt hgood none = 0 := by
+      simp [conditionedSome, PMF.filter_apply, Set.indicator_of_notMem]
+    simp [h0]
+  | some a =>
+    rw [eval_retrySome_some_eq_conditioned attempt hgood fuel a]
+
+/-- Statistical closeness between `retrySome attempt fuel` and `totalConditionedSome attempt`:
+holds unconditionally without requiring `attempt` to have supported successful outcomes. -/
+theorem closeTo_retrySome_totalConditionedSome (attempt : ProbComp (Option α))
+    (fuel : ℕ) {q : ℝ≥0∞} (hfail : ProbComp.eval attempt none ≤ q) :
+    CloseTo (ProbComp.eval (retrySome attempt fuel)) (totalConditionedSome attempt)
+      (q ^ fuel) := by
+  by_cases hgood : ∃ o ∈ ({o : Option α | o.isSome = true} : Set (Option α)),
+      o ∈ (ProbComp.eval attempt).support
+  · rw [totalConditionedSome_of_exists attempt hgood]
+    exact closeTo_retrySome_conditioned attempt hgood fuel hfail
+  · rw [totalConditionedSome_of_not_exists attempt hgood]
+    have hnone : ProbComp.eval attempt none = 1 := by
+      have h0 : (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} = 0 := by
+        rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
+        intro o ho hmem
+        exact hgood ⟨o, hmem, ho⟩
+      have hsub := toOuterMeasure_isSome_eq_one_sub attempt
+      rw [h0] at hsub
+      exact le_antisymm (PMF.coe_le_one _ _) (tsub_eq_zero_iff_le.mp hsub.symm)
+    have hretry_none : ProbComp.eval (retrySome attempt fuel) = PMF.pure none := by
+      refine PMF.ext fun o => ?_
+      cases o with
+      | none => rw [eval_retrySome_none, hnone, one_pow]; simp
+      | some a =>
+        have ha0 : ProbComp.eval attempt (some a) = 0 :=
+          (PMF.apply_eq_zero_iff _ _).mpr fun ha => hgood ⟨some a, rfl, ha⟩
+        rw [eval_retrySome_some, ha0, zero_mul]
+        simp
+    rw [hretry_none]
+    exact (CloseTo.refl _).mono zero_le
+
+/-- Statistical closeness between two different retry caps `fuel₁` and `fuel₂` on the same
+single-attempt sampler: `CloseTo ≤ q ^ min fuel₁ fuel₂` whenever `Pr[attempt = none] ≤ q`. -/
+theorem closeTo_retrySome_retrySome (attempt : ProbComp (Option α))
+    (fuel₁ fuel₂ : ℕ) {q : ℝ≥0∞} (hfail : ProbComp.eval attempt none ≤ q) :
+    CloseTo (ProbComp.eval (retrySome attempt fuel₁)) (ProbComp.eval (retrySome attempt fuel₂))
+      (q ^ min fuel₁ fuel₂) := by
+  classical
+  set p := ProbComp.eval attempt none
+  have hp : p ≤ 1 := PMF.coe_le_one _ _
+  have hle : ∀ {k₁ k₂ : ℕ}, k₁ ≤ k₂ →
+      CloseTo (ProbComp.eval (retrySome attempt k₁)) (ProbComp.eval (retrySome attempt k₂))
+        (p ^ k₁) := by
+    intro k₁ k₂ hk
+    rw [closeTo_iff_tsum_tsub_le]
+    have hpow : p ^ k₂ ≤ p ^ k₁ := pow_le_pow_of_le_one zero_le hp hk
+    have hdiff : ∀ o : Option α,
+        ProbComp.eval (retrySome attempt k₁) o - ProbComp.eval (retrySome attempt k₂) o =
+          if o = none then p ^ k₁ - p ^ k₂ else 0 := by
+      intro o
+      cases o with
+      | none => simp [eval_retrySome_none, p]
+      | some a =>
+        simp only [eval_retrySome_some, Option.some_ne_none, ↓reduceIte]
+        exact tsub_eq_zero_of_le (mul_le_mul_of_nonneg_left
+          (Finset.sum_le_sum_of_subset (Finset.range_mono hk)) zero_le)
+    rw [tsum_congr hdiff, tsum_eq_single (none : Option α)]
+    · rw [ite_eq_left_iff.mpr fun h => (h rfl).elim]
+      exact tsub_le_self
+    · intro o ho
+      exact ite_eq_right_iff.mpr fun h => absurd h ho
+  rcases le_total fuel₁ fuel₂ with h | h
+  · rw [min_eq_left h]
+    exact (hle h).mono (pow_le_pow_left' hfail fuel₁)
+  · rw [min_eq_right h]
+    exact ((hle h).symm).mono (pow_le_pow_left' hfail fuel₂)
+
+end RetrySome
 
 end Cslib.OracleComp

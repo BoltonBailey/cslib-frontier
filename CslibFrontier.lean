@@ -114,6 +114,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.CrossTranspositionSchedul
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareClock
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenWeightedSubdivision
 public import CslibFrontier.Probability.StochasticDomination
+public import CslibFrontier.Crypto.Game.CloseTo.Lipschitz
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Reduction
 public import CslibFrontier.Algorithms.Lean.CDCL.Luby
 public import CslibFrontier.Tactic.Synthesis
@@ -1810,6 +1811,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.CriticalTr
 public import CslibFrontier.Foundations.Data.Code.Justesen
 public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility
 public import CslibFrontier.Computability.Circuit.Arithmetic.Synthesis
+public import CslibFrontier.Crypto.Protocols.UOV.VinegarRetry
 public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Subdrawing
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered.Reduction
@@ -8061,6 +8063,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.SignLabelPolynomial
 public import CslibFrontier.Computability.Complexity.Classes.Space.Savitch
 public import CslibFrontier.Computability.QueryComplexity.Quantum.SimonSearch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.InputFromTape
+public import CslibFrontier.Foundations.Analysis.ENNRealGeomSum
 public import CslibFrontier.Computability.Communication.NOF.TwoParty
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.ShiftAndFactor
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumCommitment
