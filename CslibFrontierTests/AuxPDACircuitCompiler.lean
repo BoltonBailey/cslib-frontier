@@ -432,10 +432,13 @@ example :
       (Fin.valEmbedding.trans encNat) (encGateKind encNat) (fun g => (encNat g.val).length) := by
   have hid := budget_id
     (enc := (Fin.valEmbedding (n := compiledGateCount 1 1 0 0 0 1)).trans encNat) (.refl _)
-  exact ⟨balancedCircuitFin_layer_inSpace (budget_const _) (budget_const _)
-      (hid.of_enc_eq fun _ => rfl),
-    balancedCircuitFin_kind_inSpace (budget_const _) (budget_const _) (budget_const _)
-      (hid.of_enc_eq fun _ => rfl)⟩
+  have hg := hid.of_enc_eq (encC := encNat) (g := fun g => g.val) fun _ => rfl
+  have hRadius : (fun _ : Fin (compiledGateCount 1 1 0 0 0 1) => 0) ≼
+      (fun g => (encNat g.val).length) := .of_le fun _ => Nat.zero_le _
+  exact ⟨compileAuxPDA_layer_inSpace dyck1AuxPDA unitEquivFin1 unitEquivFin1
+      (budget_const 0) (budget_const 0) hRadius (budget_const 1) hg,
+    compileAuxPDA_kind_inSpace dyck1AuxPDA unitEquivFin1 unitEquivFin1
+      (budget_const 0) (budget_const 0) hRadius (budget_const 1) hg⟩
 
 private abbrev TestGate := Fin (balancedGateCount 2 1)
 
@@ -460,5 +463,54 @@ example : ComputableInSpace
     (fun _ _ _ => by simp) (fun _ _ _ _ _ => by simp)
     (fun h => budget_natEq h (budget_const 1)) (fun _ _ => budget_const false)
     (fun _ _ _ _ => budget_const false) (budget_const 2) (budget_const 1) hp hc
+
+private abbrev dyckEdgeWord : List Bool := [false, true]
+
+private abbrev DyckEdgeGate := Fin (compiledGateCount 1 1 0 dyckEdgeWord.length 0 3)
+
+private abbrev encDyckEdgeGate : DyckEdgeGate ↪ List Bool := Fin.valEmbedding.trans encNat
+
+private abbrev encDyckEdgeRegisters := encPair encDyckEdgeGate encDyckEdgeGate
+
+private def encDyckEdgeInput : Unit ↪ List Bool :=
+  ⟨fun _ => dyckEdgeWord, fun _ _ _ => Subsingleton.elim _ _⟩
+
+private abbrev DyckEdgeQuery := (DyckEdgeGate × DyckEdgeGate) × Unit
+
+private abbrev dyckEdgeBudget (p : DyckEdgeQuery) :=
+  (encDyckEdgeRegisters p.1).length + Nat.log2 (encDyckEdgeInput p.2).length
+
+-- Both supplied gate IDs live in the registers, next to the read-only input `[false, true]`.
+open ComputableInSpace in
+example : ComputableInSpace
+    (fun p : DyckEdgeQuery =>
+      @decide ((dyck1Circuit (encDyckEdgeInput p.2)).orChild p.1.1 p.1.2)
+        (Classical.propDecidable _))
+    (encPair encDyckEdgeRegisters encDyckEdgeInput) encBool dyckEdgeBudget := by
+  have hcontext : CoversContext encDyckEdgeRegisters encDyckEdgeInput dyckEdgeBudget := .refl _
+  have registers := budget_registers hcontext
+  have hparent := (fst' registers).of_enc_eq
+    (g := fun p : DyckEdgeQuery => p.1.1.val) (encC := encNat) fun _ => rfl
+  have hchild := (snd' registers).of_enc_eq
+    (g := fun p : DyckEdgeQuery => p.1.2.val) (encC := encNat) fun _ => rfl
+  exact compileAuxPDA_orChild_inSpace dyck1AuxPDA unitEquivFin1 unitEquivFin1 hcontext
+    (budget_const 0) (.of_le fun _ => Nat.zero_le _) (budget_const 3) hparent hchild
+
+-- The round-zero context gate has an edge to true via the matched push and pop on the input.
+example :
+    let start := initBoundedSurface dyck1AuxPDA.withEmptyStackHalt dyckEdgeWord 0
+    let middle := { start with inputPos := 2, topSym := some () }
+    let finish := { start with inputPos := 3 }
+    let surface := drainSurfaceEquivFin unitEquivFin1 unitEquivFin1 dyckEdgeWord 0
+    let gate := balancedGateEquivFin (compiledSurfaceCount 1 1 0 dyckEdgeWord.length 0)
+      (compiledRounds (dyckEdgeWord.length + 1))
+    (dyck1Circuit dyckEdgeWord).orChild
+      (gate (.orQ 0 (surface start) (surface finish) (surface middle) (surface middle)))
+      (gate .andTrue) := by
+  simp only [compileAuxPDA, balancedCircuitFin, LayeredSemiUnboundedCircuit.reindex,
+    Equiv.symm_apply_apply, balancedCircuit, BalancedGate.orChild]
+  right
+  simp only [Equiv.symm_apply_apply]
+  decide +kernel
 
 end CslibFrontierTests.AuxPDACircuitCompiler

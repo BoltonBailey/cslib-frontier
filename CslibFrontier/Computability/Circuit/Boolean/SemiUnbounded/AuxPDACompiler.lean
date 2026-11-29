@@ -313,14 +313,17 @@ def compiledGateCount (mStack mState k n s t : ℕ) : ℕ :=
 
 variable {k mStack mState : ℕ} {StackSym State : Type*}
 
+/-- The state numbering used after adding the stack-draining state. -/
+abbrev drainStateEquivFin (eState : State ≃ Fin mState) : Option State ≃ Fin (mState + 1) :=
+  (Equiv.optionCongr eState).trans (finSuccEquiv mState).symm
+
 /-- Bijection between bounded surface configurations of `M.withEmptyStackHalt` and
 `Fin (compiledSurfaceCount mStack mState k input.length s)`. -/
 def drainSurfaceEquivFin (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
     (input : List Bool) (s : ℕ) :
     BoundedSurfaceCfg k StackSym (Option State) input s ≃
       Fin (compiledSurfaceCount mStack mState k input.length s) :=
-  boundedSurfaceEquivFin eStack ((Equiv.optionCongr eState).trans (finSuccEquiv mState).symm)
-    input s
+  boundedSurfaceEquivFin eStack (drainStateEquivFin eState) input s
 
 /-- Compile an `AuxPDA` (together with finite encodings of its stack alphabet and state set, input
 word, work-space bound `s`, and time bound `t`) into an alternating AND-first-layer normal-form
