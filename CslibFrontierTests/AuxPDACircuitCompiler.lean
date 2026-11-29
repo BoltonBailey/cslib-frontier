@@ -362,4 +362,28 @@ example :
     balancedCircuitFin_kind_inSpace (budget_const _) (budget_const _) (budget_const _)
       (hid.of_enc_eq fun _ => rfl)⟩
 
+private abbrev TestGate := Fin (balancedGateCount 2 1)
+
+private abbrev encTestGate : TestGate ↪ List Bool := Fin.valEmbedding.trans encNat
+
+private abbrev testEdgeCircuit : LayeredSemiUnboundedCircuit TestGate :=
+  balancedCircuitFin (0 : Fin 2) (· = 1) (fun _ _ => False) (fun _ _ _ _ => False) 1
+
+open ComputableInSpace in
+example : ComputableInSpace
+    (fun p : TestGate × TestGate => decide (testEdgeCircuit.orChild p.1 p.2))
+    (encPair encTestGate encTestGate) encBool
+    (fun p => (encPair encTestGate encTestGate p).length) := by
+  have hp := (fst encTestGate encTestGate).of_enc_eq
+    (g := fun p : TestGate × TestGate => p.1.val) (encC := encNat) fun _ => rfl
+  have hc := (snd encTestGate encTestGate).of_enc_eq
+    (g := fun p : TestGate × TestGate => p.2.val) (encC := encNat) fun _ => rfl
+  unfold testEdgeCircuit
+  exact balancedCircuitFin_orChild_inSpace (fun _ v => decide (v = 1))
+    (fun _ _ _ => false) (fun _ _ _ _ _ => false)
+    (fun _ v => by simp [Fin.ext_iff])
+    (fun _ _ _ => by simp) (fun _ _ _ _ _ => by simp)
+    (fun h => budget_natEq h (budget_const 1)) (fun _ _ => budget_const false)
+    (fun _ _ _ _ => budget_const false) (budget_const 2) (budget_const 1) hp hc
+
 end CslibFrontierTests.AuxPDACircuitCompiler

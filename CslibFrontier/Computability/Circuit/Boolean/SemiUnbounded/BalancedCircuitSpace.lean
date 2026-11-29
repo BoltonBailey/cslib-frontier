@@ -21,7 +21,8 @@ The exact number of gates and the output gate ID can be computed within the
 same asymptotic workspace budget as the surface count and round count. The
 layer query also fits this budget when the queried gate ID does. With a
 certificate for the start surface, the gate kind and ordered AND children
-fit the same budget.
+fit the same budget. The OR-child query additionally uses the supplied
+surface-transition and acceptance callbacks.
 -/
 
 public section
@@ -144,6 +145,20 @@ private theorem withIndexBlock_inSpace {β : Type} {out : β ↪ List Bool}
   unfold withIndexBlock
   exact budget_iteProp (budget_natLt hi hm) hl hr
 
+private theorem balancedGateByIndex_inSpace {β : Type} {out : β ↪ List Bool}
+    {index : α → ℕ} {query : α → BalancedGateBlock → ℕ → β}
+    (hS : ComputableInSpace S enc encNat budget) (hR : ComputableInSpace R enc encNat budget)
+    (hi : ComputableInSpace index enc encNat budget)
+    (hq : ∀ block {payload : α → ℕ}, ComputableInSpace payload enc encNat budget →
+      ComputableInSpace (fun x => query x block (payload x)) enc out budget) :
+    ComputableInSpace (fun x => balancedGateByIndex (S x) (R x) (query x) (index x))
+      enc out budget := by
+  simp only [balancedGateByIndex, balancedGateLayout]
+  repeat' first
+    | apply withIndexBlock_inSpace
+    | apply hq; fun_prop
+    | fun_prop
+
 /-- Query the layer of a valid gate ID within the supplied workspace budget. -/
 theorem balancedCircuitFin_layer_inSpace {gate : ∀ x, Fin (balancedGateCount (S x) (R x))}
     {start : ∀ x, Fin (S x)} {accept : ∀ x, Fin (S x) → Prop}
@@ -187,21 +202,30 @@ private theorem balancedGateEquivFin_orQ_val (S R : ℕ) (r : Fin (R + 1)) (u v 
       orQIndex S R r.val (finProdFinEquiv (finProdFinEquiv (u, v), finProdFinEquiv (x, y))).val :=
   rfl
 
-private def andSideKindInBlock (S R index : ℕ) (isLeft : Bool) : GateKind ℕ :=
+private structure AndSidePayload where
+  round : ℕ
+  uw : ℕ
+  vx : ℕ
+  y : ℕ
+
+private def andSidePayload (S R index : ℕ) : AndSidePayload :=
   let layout := balancedGateLayout S R
-  let pairs := layout.pairWidth
   let width := layout.quintWidth
-  let round := index / width
   let payload := index % width
   let uwvx := payload / S
-  let uw := uwvx / pairs
-  let vx := uwvx % pairs
-  let wv := packIndex S (uw % S) (vx / S)
-  let xy := packIndex S (vx % S) (payload % S)
+  ⟨index / width, uwvx / layout.pairWidth, uwvx % layout.pairWidth, payload % S⟩
+
+private def andSideKindInBlock (S R index : ℕ) (isLeft : Bool) : GateKind ℕ :=
+  let pairs := (balancedGateLayout S R).pairWidth
+  let coords := andSidePayload S R index
+  let wv := packIndex S (coords.uw % S) (coords.vx / S)
+  let xy := packIndex S (coords.vx % S) coords.y
   if isLeft then
-    .and (.binary (orPIndex S R round uw) (orQIndex S R round (packIndex pairs wv xy)))
+    .and (.binary (orPIndex S R coords.round coords.uw)
+      (orQIndex S R coords.round (packIndex pairs wv xy)))
   else
-    .and (.binary (orQIndex S R round (packIndex pairs uw xy)) (orPIndex S R round wv))
+    .and (.binary (orQIndex S R coords.round (packIndex pairs coords.uw xy))
+      (orPIndex S R coords.round wv))
 
 private def balancedGateKindInBlock (S R start : ℕ) : BalancedGateBlock → ℕ → GateKind ℕ :=
   let layout := balancedGateLayout S R
@@ -236,7 +260,8 @@ private theorem balancedGateKindAt_eq (S R : ℕ) (start : Fin S) (g : BalancedG
     Equiv.prodCongr_apply, Equiv.refl_apply, Sum.map_inl, Sum.map_inr, Prod.map_apply,
     balancedGateLayout, balancedGateKindInBlock, BalancedGate.kind, GateKind.map, AndInputs.map,
     finProdFinEquiv_val_div, finProdFinEquiv_val_mod, packIndex_fin,
-    andSideKindInBlock, ite_true, Bool.false_eq_true, ite_false, balancedGateEquivFin_orP_val,
+    andSideKindInBlock, andSidePayload, ite_true, Bool.false_eq_true, ite_false,
+    balancedGateEquivFin_orP_val,
     balancedGateEquivFin_orQ_val, Fin.val_castSucc, Fin.val_last]
   rfl
 
@@ -272,8 +297,8 @@ theorem balancedCircuitFin_kind_inSpace {gate : ∀ x, Fin (balancedGateCount (S
   have h : ComputableInSpace
       (fun x => balancedGateByIndex (S x) (R x) (balancedGateKindInBlock (S x) (R x) (start x).val)
         (gate x).val) enc (encGateKind encNat) budget := by
-    unfold balancedGateByIndex balancedGateKindInBlock andSideKindInBlock orPIndex orQIndex
-      packIndex
+    unfold balancedGateByIndex balancedGateKindInBlock andSideKindInBlock andSidePayload orPIndex
+      orQIndex packIndex
     dsimp only [balancedGateLayout]
     fun_prop
   refine h.of_enc_eq fun x => congrArg (encGateKind encNat) ?_
@@ -285,5 +310,136 @@ theorem balancedCircuitFin_kind_inSpace {gate : ∀ x, Fin (balancedGateCount (S
   cases g.kind (start x) with
   | leaf _ | or => rfl
   | and inputs => cases inputs <;> rfl
+
+private def balancedOrChildInBlocks (S R : ℕ) (accept : ℕ → Bool)
+    (stay : ℕ → ℕ → Bool) (pushPop : ℕ → ℕ → ℕ → ℕ → Bool) :
+    BalancedGateBlock → ℕ → BalancedGateBlock → ℕ → Bool :=
+  let layout := balancedGateLayout S R
+  let pairs := layout.pairWidth
+  let quads := layout.quadWidth
+  let matchesContext parent round uv xy :=
+    let payload := parent % quads
+    decide (parent / quads = round + 1) && decide (payload / pairs = uv) &&
+      decide (payload % pairs = xy)
+  fun
+    | .orP, parent, .andTrue, _ =>
+      let uv := parent % pairs
+      let u := uv / S
+      let v := uv % S
+      decide (parent / pairs = 0) && (decide (u = v) || stay u v)
+    | .orQ, parent, .andTrue, _ =>
+      let payload := parent % quads
+      let uv := payload / pairs
+      let xy := payload % pairs
+      decide (parent / quads = 0) &&
+        (decide (uv = xy) || pushPop (uv / S) (xy / S) (xy % S) (uv % S))
+    | .orP, parent, .andPPlug, child =>
+      decide (parent / pairs = child / quads + 1) &&
+        decide (parent % pairs = (child % quads) / pairs)
+    | .orQ, parent, .andQComp, child =>
+      let width := layout.sextWidth
+      let payload := child % width
+      matchesContext parent (child / width) ((payload / pairs) / pairs) (payload % pairs)
+    | .orQ, parent, .andQLeft, child | .orQ, parent, .andQRight, child =>
+      let coords := andSidePayload S R child
+      matchesContext parent coords.round (packIndex S (coords.uw / S) (coords.vx / S))
+        (packIndex S (coords.vx % S) coords.y)
+    | .output, _, .andAccept, v => accept v
+    | _, _, _, _ => false
+
+private theorem balancedOrChildInBlocks_correct (S R : ℕ)
+    {accept : Fin S → Prop} {stay : Fin S → Fin S → Prop}
+    {pushPop : Fin S → Fin S → Fin S → Fin S → Prop}
+    (acceptAt : ℕ → Bool) (stayAt : ℕ → ℕ → Bool)
+    (pushPopAt : ℕ → ℕ → ℕ → ℕ → Bool)
+    (ha : ∀ v : Fin S, acceptAt v.val = true ↔ accept v)
+    (hs : ∀ u v : Fin S, stayAt u.val v.val = true ↔ stay u v)
+    (hp : ∀ u x y v : Fin S, pushPopAt u.val x.val y.val v.val = true ↔ pushPop u x y v)
+    (g c : BalancedGate (Fin S) R) :
+    balancedOrChildInBlocks S R acceptAt stayAt pushPopAt
+        (balancedGatePayload g).1 (balancedGatePayload g).2
+        (balancedGatePayload c).1 (balancedGatePayload c).2 = true ↔
+      BalancedGate.orChild accept stay pushPop g c := by
+  cases g <;> cases c <;>
+    simp +instances only [PackedBalancedGate, balancedGatePayload, packedGatePayload,
+      balancedGatePack, Equiv.trans_apply, Equiv.coe_fn_mk, Equiv.sumCongr_apply,
+      Equiv.prodCongr_apply, Equiv.refl_apply, Sum.map_inl, Sum.map_inr, Prod.map_apply,
+      balancedOrChildInBlocks, balancedGateLayout, andSidePayload,
+      BalancedGate.orChild, finProdFinEquiv_val_div, finProdFinEquiv_val_mod, packIndex_fin,
+      Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, Bool.false_eq_true,
+      Fin.val_inj, Equiv.apply_eq_iff_eq, Prod.mk.injEq, ha, hs, hp]
+  case orP.andTrue r u v => rcases r with ⟨_ | _, _⟩ <;> simp
+  case orQ.andTrue r u v x y => rcases r with ⟨_ | _, _⟩ <;> simp
+  case orP.andPPlug r u v r' u' v' x y =>
+    rcases r with ⟨_ | _, _⟩ <;> simp [eq_comm]
+  case orQ.andQComp r u v x y r' u' v' a b x' y' =>
+    rcases r with ⟨_ | _, _⟩ <;> simp [eq_comm, and_assoc]
+  case orQ.andQLeft r u v x y r' u' w v' x' y' =>
+    rcases r with ⟨_ | _, _⟩ <;> simp [eq_comm, and_assoc]
+  case orQ.andQRight r u v x y r' u' w v' x' y' =>
+    rcases r with ⟨_ | _, _⟩ <;> simp [eq_comm, and_assoc]
+
+/-- Decide an OR edge from two valid gate IDs. Only the base-round transitions and output
+acceptance consult the supplied surface predicates. The callbacks are given binary surface IDs
+and preserve the same workspace budget when supplied with IDs computable within it. -/
+theorem balancedCircuitFin_orChild_inSpace
+    {parent child : ∀ x, Fin (balancedGateCount (S x) (R x))}
+    {start : ∀ x, Fin (S x)} {accept : ∀ x, Fin (S x) → Prop}
+    {stay : ∀ x, Fin (S x) → Fin (S x) → Prop}
+    {pushPop : ∀ x, Fin (S x) → Fin (S x) → Fin (S x) → Fin (S x) → Prop}
+    [∀ x v, Decidable (accept x v)] [∀ x u v, Decidable (stay x u v)]
+    [∀ x u a b v, Decidable (pushPop x u a b v)]
+    (acceptAt : α → ℕ → Bool) (stayAt : α → ℕ → ℕ → Bool)
+    (pushPopAt : α → ℕ → ℕ → ℕ → ℕ → Bool)
+    (acceptSpec : ∀ x v, acceptAt x v.val = true ↔ accept x v)
+    (staySpec : ∀ x u v, stayAt x u.val v.val = true ↔ stay x u v)
+    (pushPopSpec : ∀ x u a b v, pushPopAt x u.val a.val b.val v.val = true ↔ pushPop x u a b v)
+    (hAccept : ∀ {v : α → ℕ}, ComputableInSpace v enc encNat budget →
+      ComputableInSpace (fun x => acceptAt x (v x)) enc encBool budget)
+    (hStay : ∀ {u v : α → ℕ}, ComputableInSpace u enc encNat budget →
+      ComputableInSpace v enc encNat budget →
+      ComputableInSpace (fun x => stayAt x (u x) (v x)) enc encBool budget)
+    (hPushPop : ∀ {u a b v : α → ℕ}, ComputableInSpace u enc encNat budget →
+      ComputableInSpace a enc encNat budget → ComputableInSpace b enc encNat budget →
+      ComputableInSpace v enc encNat budget →
+      ComputableInSpace (fun x => pushPopAt x (u x) (a x) (b x) (v x)) enc encBool budget)
+    (hS : ComputableInSpace S enc encNat budget) (hR : ComputableInSpace R enc encNat budget)
+    (hg : ComputableInSpace (fun x => (parent x).val) enc encNat budget)
+    (hc : ComputableInSpace (fun x => (child x).val) enc encNat budget) :
+    ComputableInSpace
+      (fun x => decide ((balancedCircuitFin (start x) (accept x) (stay x) (pushPop x) (R x)).orChild
+        (parent x) (child x))) enc encBool budget := by
+  let run (x : α) :=
+    balancedGateByIndex (S x) (R x) (fun block payload =>
+      balancedGateByIndex (S x) (R x)
+        (balancedOrChildInBlocks (S x) (R x) (acceptAt x) (stayAt x) (pushPopAt x) block payload)
+        (child x).val) (parent x).val
+  have hrun : ComputableInSpace run enc encBool budget := by
+    unfold run
+    apply balancedGateByIndex_inSpace hS hR hg
+    intro parentBlock _ _
+    apply balancedGateByIndex_inSpace hS hR hc
+    intro childBlock _ _
+    cases parentBlock <;> cases childBlock <;>
+      simp only [balancedOrChildInBlocks, balancedGateLayout, andSidePayload, packIndex] <;>
+      repeat' first
+        | apply budget_boolAnd
+        | apply budget_boolOr
+        | apply hAccept; fun_prop
+        | apply hStay <;> fun_prop
+        | apply hPushPop <;> fun_prop
+        | fun_prop
+  refine hrun.of_enc_eq fun x => congrArg encBool (Bool.eq_iff_iff.mpr ?_)
+  rw [decide_eq_true_eq]
+  let e := balancedGateEquivFin (S x) (R x)
+  let g := e.symm (parent x)
+  let c := e.symm (child x)
+  change BalancedGate.orChild (accept x) (stay x) (pushPop x) g c ↔ run x = true
+  have hParent : e g = parent x := Equiv.apply_symm_apply _ _
+  have hChild : e c = child x := Equiv.apply_symm_apply _ _
+  unfold run
+  rw [← hParent, ← hChild, balancedGateByIndex_eq, balancedGateByIndex_eq]
+  exact (balancedOrChildInBlocks_correct _ _ _ _ _ (acceptSpec x) (staySpec x)
+    (pushPopSpec x) g c).symm
 
 end Cslib.Circuits.Boolean
