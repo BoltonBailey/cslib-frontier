@@ -6716,6 +6716,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Geome
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.MultiplyShift
 public import CslibFrontier.GameTheory.SocialChoice.Arrow
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
+public import CslibFrontier.GameTheory.SocialChoice.WeakGibbardSatterthwaite
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabOps
 public import CslibFrontier.Probability.StochasticDomination.PoissonBinomial
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Initial
@@ -6837,6 +6838,7 @@ public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Slowdown
 public import CslibFrontier.Computability.Complexity.FineGrained.DisjointInstances
 public import CslibFrontier.Algorithms.Lean.TSP.Christofides
+public import CslibFrontier.GameTheory.SocialChoice.RandomSocialChoice
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.FiatShamir
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.PartialProduct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating
