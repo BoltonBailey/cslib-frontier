@@ -823,9 +823,15 @@ def balancedGateLayout (S R : ℕ) : BalancedGateLayout :=
 def balancedGateCount (S R : ℕ) : ℕ :=
   (balancedGateLayout S R).outputStart + 1
 
-/-- Computable bijection indexing every gate of `BalancedGate (Fin S) R` into
-`Fin (balancedGateCount S R)`. -/
-def balancedGateEquivFin (S R : ℕ) : BalancedGate (Fin S) R ≃ Fin (balancedGateCount S R) :=
+/-- Gate blocks in index order, with each block's payload represented by a local `Fin` index. -/
+abbrev PackedBalancedGate (S R : ℕ) :=
+  let w := balancedGateLayout S R
+  ((((((((Fin 1 ⊕ Fin 1) ⊕ Fin ((R + 1) * w.pairWidth)) ⊕ Fin ((R + 1) * w.quadWidth)) ⊕
+    Fin (R * w.quadWidth)) ⊕ Fin (R * w.sextWidth)) ⊕ Fin (R * w.quintWidth)) ⊕
+    Fin (R * w.quintWidth)) ⊕ Fin S) ⊕ Fin 1
+
+/-- Encode a gate in its block, using the shared mixed-radix payload numbering. -/
+def balancedGatePack (S R : ℕ) : BalancedGate (Fin S) R ≃ PackedBalancedGate S R :=
   let fin2 : Fin S × Fin S ≃ Fin (S * S) := finProdFinEquiv
   let fin4 : (Fin S × Fin S) × (Fin S × Fin S) ≃ Fin ((S * S) * (S * S)) :=
     (Equiv.prodCongr fin2 fin2).trans finProdFinEquiv
@@ -883,22 +889,35 @@ def balancedGateEquivFin (S R : ℕ) : BalancedGate (Fin S) R ≃ Fin (balancedG
         | .inl (.inl (.inr (_, (((_, _), (_, _)), _)))) => rfl
         | .inl (.inr _) => rfl
         | .inr i => by fin_cases i; rfl }
+  let c0 := Equiv.refl (Fin 1 ⊕ Fin 1)
+  let c1 := Equiv.sumCongr c0 ((Equiv.prodCongr (Equiv.refl _) fin2).trans finProdFinEquiv)
+  let c2 := Equiv.sumCongr c1 ((Equiv.prodCongr (Equiv.refl _) fin4).trans finProdFinEquiv)
+  let c3 := Equiv.sumCongr c2 ((Equiv.prodCongr (Equiv.refl _) fin4).trans finProdFinEquiv)
+  let c4 := Equiv.sumCongr c3 ((Equiv.prodCongr (Equiv.refl _) fin6).trans finProdFinEquiv)
+  let c5 := Equiv.sumCongr c4 ((Equiv.prodCongr (Equiv.refl _) fin5).trans finProdFinEquiv)
+  let c6 := Equiv.sumCongr c5 ((Equiv.prodCongr (Equiv.refl _) fin5).trans finProdFinEquiv)
+  let c7 := Equiv.sumCongr c6 (Equiv.refl _)
+  let c8 := Equiv.sumCongr c7 (Equiv.refl _)
+  eSplit.trans c8
+
+/-- Concatenate the packed gate blocks into the circuit's single index range. -/
+def packedBalancedGateEquivFin (S R : ℕ) :
+    PackedBalancedGate S R ≃ Fin (balancedGateCount S R) :=
   let c0 := finSumFinEquiv (m := 1) (n := 1)
-  let c1 := (Equiv.sumCongr c0 ((Equiv.prodCongr (Equiv.refl _) fin2).trans finProdFinEquiv)).trans
-    finSumFinEquiv
-  let c2 := (Equiv.sumCongr c1 ((Equiv.prodCongr (Equiv.refl _) fin4).trans finProdFinEquiv)).trans
-    finSumFinEquiv
-  let c3 := (Equiv.sumCongr c2 ((Equiv.prodCongr (Equiv.refl _) fin4).trans finProdFinEquiv)).trans
-    finSumFinEquiv
-  let c4 := (Equiv.sumCongr c3 ((Equiv.prodCongr (Equiv.refl _) fin6).trans finProdFinEquiv)).trans
-    finSumFinEquiv
-  let c5 := (Equiv.sumCongr c4 ((Equiv.prodCongr (Equiv.refl _) fin5).trans finProdFinEquiv)).trans
-    finSumFinEquiv
-  let c6 := (Equiv.sumCongr c5 ((Equiv.prodCongr (Equiv.refl _) fin5).trans finProdFinEquiv)).trans
-    finSumFinEquiv
+  let c1 := (Equiv.sumCongr c0 (Equiv.refl _)).trans finSumFinEquiv
+  let c2 := (Equiv.sumCongr c1 (Equiv.refl _)).trans finSumFinEquiv
+  let c3 := (Equiv.sumCongr c2 (Equiv.refl _)).trans finSumFinEquiv
+  let c4 := (Equiv.sumCongr c3 (Equiv.refl _)).trans finSumFinEquiv
+  let c5 := (Equiv.sumCongr c4 (Equiv.refl _)).trans finSumFinEquiv
+  let c6 := (Equiv.sumCongr c5 (Equiv.refl _)).trans finSumFinEquiv
   let c7 := (Equiv.sumCongr c6 (Equiv.refl _)).trans finSumFinEquiv
   let c8 := (Equiv.sumCongr c7 (Equiv.refl _)).trans finSumFinEquiv
-  eSplit.trans c8
+  c8
+
+/-- Computable bijection indexing every gate of `BalancedGate (Fin S) R` into
+`Fin (balancedGateCount S R)`. -/
+def balancedGateEquivFin (S R : ℕ) : BalancedGate (Fin S) R ≃ Fin (balancedGateCount S R) :=
+  (balancedGatePack S R).trans (packedBalancedGateEquivFin S R)
 
 theorem le_balancedGateCount (S R : ℕ) : S + 3 ≤ balancedGateCount S R := by
   simp only [balancedGateCount, balancedGateLayout]

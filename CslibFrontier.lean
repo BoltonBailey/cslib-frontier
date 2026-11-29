@@ -103,6 +103,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Foundations.BooleanAnalysis.Granularity
 public import CslibFrontier.Computability.Probabilistic.QueryBounds
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerGenus
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 public import CslibFrontier.Computability.Communication.OneOutLargeRectangle
 public import CslibFrontier.Logics.Propositional.PlaistedGreenbaumCNF.Numbered
@@ -9059,6 +9060,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 public import CslibFrontier.Foundations.Geometry.Polygonal.FiniteAngleOrder
 public import CslibFrontier.Computability.MCSP.MultiNPHard.Reduction
 public import CslibFrontier.Foundations.Data.Code.Varshamov
+public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.GateEncoding
 public import CslibFrontier.Computability.Circuit.Boolean.FormalComplexityMeasure.Certificate
 public import CslibFrontier.MachineLearning.PACLearning.EpsilonApproximation
 public import CslibFrontier.Foundations.Combinatorics.PacketPacking

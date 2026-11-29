@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -42,9 +42,6 @@ sizes decreasing along a chain gives the sum, which may be far smaller.
 * `Turing.MultiTapeTM.ComputableInSpace.recWith`: the value of a recursion whose body is any
   function of a frame, a returned value and the input, within the space of the deepest chain of
   saved frames.
-* `Turing.MultiTapeTM.ComputableInSpace.budget_sumInl`,
-  `Turing.MultiTapeTM.ComputableInSpace.budget_sumInr`: the two answers of a body, within a
-  budget.
 
 ## Implementation notes
 
@@ -318,20 +315,6 @@ open CallStack
 
 variable {α φ β γ : Type} {encA : α ↪ List Bool} {encF : φ ↪ List Bool} {encB : β ↪ List Bool}
   {encC : γ ↪ List Bool}
-
-/-- The left summand of a value computed within a budget, within the budget. -/
-@[fun_prop]
-theorem budget_sumInl {S : α → ℕ} {f : α → β} (hf : ComputableInSpace f encA encB S) :
-    ComputableInSpace (fun a => (Sum.inl (f a) : β ⊕ γ)) encA (encSum encB encC) S :=
-  (((constZero [false]).append hf (encB := encBits) fun _ => rfl).mono_le fun _ =>
-    (Nat.zero_add _).le)
-
-/-- The right summand of a value computed within a budget, within the budget. -/
-@[fun_prop]
-theorem budget_sumInr {S : α → ℕ} {f : α → γ} (hf : ComputableInSpace f encA encC S) :
-    ComputableInSpace (fun a => (Sum.inr (f a) : β ⊕ γ)) encA (encSum encB encC) S :=
-  (((constZero [true]).append hf (encB := encBits) fun _ => rfl).mono_le fun _ =>
-    (Nat.zero_add _).le)
 
 /-- **Recursion over stored frames and the input.** The body takes a frame, the value that a call
 has just returned to it, if any, and the input. It answers `.inl (saved, child)` to call the frame

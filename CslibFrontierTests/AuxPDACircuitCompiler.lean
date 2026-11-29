@@ -327,13 +327,18 @@ example : (balancedOutputGate 0 0).val = 2 := by
   rw [balancedOutputGate_val]
   decide
 
--- A layer query on the compiled Dyck circuit uses workspace linear in the gate ID length.
+-- Both queries on the compiled Dyck circuit use workspace linear in the gate ID length.
 open ComputableInSpace in
-example : ComputableInSpace (fun g => (dyck1Circuit []).layer g)
-    (Fin.valEmbedding.trans encNat) encNat (fun g => (encNat g.val).length) := by
+example :
+    ComputableInSpace (fun g => (dyck1Circuit []).layer g)
+      (Fin.valEmbedding.trans encNat) encNat (fun g => (encNat g.val).length) ∧
+    ComputableInSpace (fun g => ((dyck1Circuit []).kind g).map Fin.val)
+      (Fin.valEmbedding.trans encNat) (encGateKind encNat) (fun g => (encNat g.val).length) := by
   have hid := budget_id
     (enc := (Fin.valEmbedding (n := compiledGateCount 1 1 0 0 0 1)).trans encNat) (.refl _)
-  exact balancedCircuitFin_layer_inSpace (budget_const _) (budget_const _)
-    (hid.of_enc_eq fun _ => rfl)
+  exact ⟨balancedCircuitFin_layer_inSpace (budget_const _) (budget_const _)
+      (hid.of_enc_eq fun _ => rfl),
+    balancedCircuitFin_kind_inSpace (budget_const _) (budget_const _) (budget_const _)
+      (hid.of_enc_eq fun _ => rfl)⟩
 
 end CslibFrontierTests.AuxPDACircuitCompiler
