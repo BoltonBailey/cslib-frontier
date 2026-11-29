@@ -86,6 +86,7 @@ import CslibFrontierResults.Entries.LoRCPAFromSingle
 import CslibFrontierResults.Entries.WrapperMechanisms
 import CslibFrontierResults.Entries.ODonnellDNFWidth
 import CslibFrontierResults.Entries.UniformFanIn
+import CslibFrontierResults.Entries.ODonnellCondorcetLimits
 import CslibFrontierResults.Entries.RelabelToFront
 import CslibFrontierResults.Entries.LoadBalancing
 import CslibFrontierResults.Entries.PlantedClique

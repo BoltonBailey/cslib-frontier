@@ -105,4 +105,14 @@ example :
 example : HasSum (fun n => (Nat.centralBinom n : ℝ) / 4 ^ n / (2 * n + 1)) (π / 2) := by
   simpa [arcsin_one] using hasSum_arcsin (x := 1) (by norm_num)
 
+/-- Proposition 2.58 applies to odd majority as a pure Fourier client (without importing
+`CondorcetElection` or `CondorcetLimits`). -/
+example {ε : ℝ} (hε : 0 < ε) :
+    ∀ᶠ m in atTop, levelWeight 1 (fun x => signVal (majority (2 * m + 1) x)) ≤ 2 / π + ε := by
+  have h := eventually_levelWeight_one_le_of_fourierCoeff_singleton_eq hε
+  filter_upwards [(tendsto_atTop_mono (fun m : ℕ => show m ≤ 2 * m + 1 by omega)
+    tendsto_id).eventually h] with m hm
+  exact hm (majority (2 * m + 1)) fun i j => by
+    rw [fourierCoeff_signVal_majority_singleton, fourierCoeff_signVal_majority_singleton]
+
 end CslibFrontierTests.BooleanAnalysisMajorityStability

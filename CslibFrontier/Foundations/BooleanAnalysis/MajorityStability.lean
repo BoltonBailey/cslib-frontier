@@ -13,6 +13,8 @@ public import Mathlib.Data.Nat.Choose.Central
 public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Defs.Filter
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ArcsinSeries
+import CslibFrontier.Foundations.BooleanAnalysis.Majority
+import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Analysis.Normed.Group.Tannery
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.Real.Pi.Wallis
@@ -63,6 +65,14 @@ This is the Fourier route of the book's Section 5.3 (the book first proves Theor
 the multidimensional central limit theorem in Section 5.2 and deduces Theorem 5.22 from it, then
 proves Theorem 5.22 directly); no central limit theorem is used.
 
+Combining the exact equal-coefficient bound `n W^1[f] ≤ E[|x₁ + ⋯ + xₙ|]²`
+(`BitString.card_mul_levelWeight_one_le_of_fourierCoeff_singleton_eq` in
+`BooleanAnalysis.Majority`), monotonicity of `E[|x₁ + ⋯ + xₙ|]` in `n`, and `W^1[Maj_n] → 2/π`
+proves **Proposition 2.58** (`BitString.eventually_levelWeight_one_le_of_fourierCoeff_singleton_eq`)
+[O'Donnell, Section 2.5][ODonnell2014]: every Boolean function on `n` bits with all degree-one
+Fourier coefficients equal satisfies `W^1[f] ≤ 2/π + o_n(1)`. Exercise 2.24's rate `O(1/n)` is
+not formalized ([#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)).
+
 ## Main results
 
 * `Cslib.BitString.tendsto_levelWeight_signVal_majority`: the limit in Theorem 5.22.
@@ -78,6 +88,7 @@ proves Theorem 5.22 directly); no central limit theorem is used.
 * `Cslib.BitString.le_noiseStability_signVal_majority`,
   `Cslib.BitString.noiseStability_signVal_majority_le`: the bounds of Theorem 5.18.
 * `Cslib.BitString.tendsto_noiseSensitivity_majority`: Theorem 2.45 in noise-sensitivity form.
+* `Cslib.BitString.eventually_levelWeight_one_le_of_fourierCoeff_singleton_eq`: Proposition 2.58.
 
 ## Usage
 
@@ -87,11 +98,13 @@ differs (`true` reads as `-1`), which changes neither level weights nor noise st
 form `(4 / (π k 2^k)) C(k - 1, (k - 1)/2)` of the limiting weight is
 `2 / π * (Nat.centralBinom j / 4 ^ j / (2 * j + 1))` at `k = 2 j + 1`, and `(2/π)^(3/2) k^(-3/2)` is
 written `2 / π * √(2 / π) / (k * √k)`. The weight above level `k` is the Ioc sum
-`∑ i ∈ Ioc k (2 * m + 1), levelWeight i _`, the book's `W^{>k}`.
+`∑ i ∈ Ioc k (2 * m + 1), levelWeight i _`, the book's `W^{>k}`. In Proposition 2.58, the `o_n(1)`
+term is stated uniformly in `f`: for every `ε > 0`, eventually in `n`, every Boolean function on
+`n` bits with equal degree-one coefficients satisfies `W^1[f] ≤ 2/π + ε`.
 
 ## References
 
-* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], Sections 2.4 and 5.3.
+* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], Sections 2.4, 2.5 and 5.3.
 -/
 
 public section
@@ -99,6 +112,7 @@ public section
 namespace Cslib.BitString
 
 open Finset Filter Topology Real
+open scoped BigOperators
 
 /-! ### The level weights of majority -/
 
@@ -778,5 +792,89 @@ theorem tendsto_noiseSensitivity_majority {δ : ℝ} (h₀ : 0 ≤ δ) (h₁ : �
   convert h using 2
   rw [arccos_eq_pi_div_two_sub_arcsin]
   field_simp
+
+/-! ### Equal degree-one coefficients -/
+
+/-- The mean absolute value of the sum of `n` uniform signs increases with `n`. -/
+private theorem expect_abs_sum_signVal_le_succ (n : ℕ) :
+    𝔼 x : Fin n → Bool, |∑ i, signVal (x i)| ≤
+      𝔼 x : Fin (n + 1) → Bool, |∑ i, signVal (x i)| := by
+  have hsplit : 𝔼 x : Fin (n + 1) → Bool, |∑ i, signVal (x i)| =
+      𝔼 y : Fin n → Bool, 𝔼 b : Bool, |signVal b + ∑ i, signVal (y i)| := by
+    rw [← (Fintype.expect_equiv (Fin.consEquiv fun _ => Bool)
+      (fun p : Bool × (Fin n → Bool) => |signVal p.fst + ∑ i, signVal (p.snd i)|) _
+      fun p => by simp [Fin.sum_univ_succ, Fin.consEquiv]), Fintype.expect_prod_type,
+      expect_comm]
+  rw [hsplit]
+  refine expect_le_expect fun y _ => ?_
+  rw [Fintype.expect_bool, signVal_false, signVal_true]
+  have h := abs_add_le (1 + ∑ i, signVal (y i)) (-1 + ∑ i, signVal (y i))
+  rw [show 1 + ∑ i, signVal (y i) + (-1 + ∑ i, signVal (y i)) = 2 * ∑ i, signVal (y i) by ring,
+    abs_mul, abs_two] at h
+  linarith
+
+/-- For odd `n = 2 m + 1`, `E[|x₁ + ⋯ + xₙ|]² = n W^1[Maj_n]`. -/
+private theorem sq_expect_abs_sum_signVal_two_mul_add_one (m : ℕ) :
+    (𝔼 x : Fin (2 * m + 1) → Bool, |∑ i, signVal (x i)|) ^ 2 =
+      (2 * m + 1) * levelWeight 1 (fun x => signVal (majority (2 * m + 1) x)) := by
+  rw [← sum_fourierCoeff_singleton_majority, levelWeight_one]
+  simp only [fourierCoeff_signVal_majority_singleton, sum_const, card_univ, Fintype.card_fin,
+    nsmul_eq_mul]
+  push_cast
+  ring
+
+/-- **Proposition 2.58** [O'Donnell, Section 2.5][ODonnell2014]: Boolean functions with all
+degree-one Fourier coefficients equal have `W^1[f] ≤ 2/π + o_n(1)`. For every `ε > 0`, eventually
+in `n`, every such function on `n` bits, read as signs, has `W^1[f] ≤ 2/π + ε`. -/
+theorem eventually_levelWeight_one_le_of_fourierCoeff_singleton_eq {ε : ℝ} (hε : 0 < ε) :
+    ∀ᶠ n in atTop, ∀ f : BooleanFunction n,
+      (∀ i j, fourierCoeff (fun x => signVal (f x)) {i} =
+        fourierCoeff (fun x => signVal (f x)) {j}) →
+      levelWeight 1 (fun x => signVal (f x)) ≤ 2 / π + ε := by
+  -- `W^1[Maj_{2m+1}] (2m + 1) / (2m) → 2/π`
+  have hratio : Tendsto (fun m : ℕ => (2 * m + 1 : ℝ) / (2 * m)) atTop (𝓝 1) := by
+    have h : Tendsto (fun m : ℕ => 1 + (2 * (m : ℝ))⁻¹) atTop (𝓝 1) := by
+      simpa using tendsto_const_nhds.add (tendsto_inv_atTop_zero.comp
+        ((tendsto_natCast_atTop_atTop (R := ℝ)).const_mul_atTop (zero_lt_two' ℝ)))
+    refine h.congr' ?_
+    filter_upwards [eventually_ge_atTop 1] with m hm
+    have : (m : ℝ) ≠ 0 := by positivity
+    field_simp
+  have hlim := (tendsto_levelWeight_signVal_majority 0).mul hratio
+  simp only [mul_zero, zero_add, Nat.centralBinom_zero, Nat.cast_one, pow_zero, div_one,
+    CharP.cast_eq_zero, mul_one] at hlim
+  obtain ⟨M, hM⟩ := eventually_atTop.mp (hlim.eventually (eventually_le_nhds
+    (by linarith : 2 / π < 2 / π + ε)))
+  have hmono : Monotone fun n : ℕ => 𝔼 x : Fin n → Bool, |∑ i, signVal (x i)| :=
+    monotone_nat_of_le_succ expect_abs_sum_signVal_le_succ
+  filter_upwards [eventually_ge_atTop (2 * (M + 1))] with n hn f hf
+  set m := n / 2
+  have hm : M + 1 ≤ m := by omega
+  have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
+  have h2m : (2 * m : ℝ) ≤ n := by exact_mod_cast (by omega : 2 * m ≤ n)
+  have hT := hmono (show n ≤ 2 * m + 1 by omega)
+  have hT0 : 0 ≤ 𝔼 x : Fin n → Bool, |∑ i, signVal (x i)| :=
+    expect_nonneg fun x _ => abs_nonneg _
+  have hW := card_mul_levelWeight_one_le_of_fourierCoeff_singleton_eq f hf
+  have hsq := sq_expect_abs_sum_signVal_two_mul_add_one m
+  have hbound := hM m (by omega)
+  have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast (by omega : 1 ≤ m)
+  have hm0 : (0 : ℝ) < 2 * m := by linarith
+  -- `n W^1[f] ≤ T_n² ≤ T_{2m+1}² = (2m + 1) W^1[Maj_{2m+1}]`, and `2m ≤ n`
+  have hchain : (2 * m : ℝ) * levelWeight 1 (fun x => signVal (f x)) ≤
+      (2 * m + 1) * levelWeight 1 (fun x => signVal (majority (2 * m + 1) x)) := by
+    have hWf := levelWeight_nonneg 1 (fun x => signVal (f x))
+    calc (2 * m : ℝ) * levelWeight 1 (fun x => signVal (f x))
+        ≤ n * levelWeight 1 (fun x => signVal (f x)) := mul_le_mul_of_nonneg_right h2m hWf
+      _ ≤ (𝔼 x : Fin n → Bool, |∑ i, signVal (x i)|) ^ 2 := hW
+      _ ≤ (𝔼 x : Fin (2 * m + 1) → Bool, |∑ i, signVal (x i)|) ^ 2 :=
+          pow_le_pow_left₀ hT0 hT 2
+      _ = _ := by rw [hsq]
+  rw [← mul_le_mul_iff_of_pos_left hm0]
+  calc (2 * m : ℝ) * levelWeight 1 (fun x => signVal (f x))
+      ≤ (2 * m + 1) * levelWeight 1 (fun x => signVal (majority (2 * m + 1) x)) := hchain
+    _ = 2 * m * (levelWeight 1 (fun x => signVal (majority (2 * m + 1) x)) *
+          ((2 * m + 1) / (2 * m))) := by field_simp
+    _ ≤ 2 * m * (2 / π + ε) := mul_le_mul_of_nonneg_left hbound hm0.le
 
 end Cslib.BitString

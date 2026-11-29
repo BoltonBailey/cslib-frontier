@@ -7,9 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 public import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 public import CslibFrontier.Foundations.Data.BitString.Threshold
-import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 import CslibFrontier.Foundations.Data.BitString.Balanced
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -34,7 +34,12 @@ So the majority functions are the unique maximizers of `∑ᵢ F̂(i)`
 `Cslib.majority n` is a majority function for every `n`, breaking ties towards `true`, the book's
 `-1` (`BitString.signVal_majority_mul_sum_signVal_nonneg`); for odd `n` it is the book's `Majₙ`.
 So it maximizes `∑ᵢ F̂(i)` (`BitString.sum_fourierCoeff_singleton_le_majority`), uniquely for odd
-`n` (`BitString.sum_fourierCoeff_singleton_eq_majority_iff`).
+`n` (`BitString.sum_fourierCoeff_singleton_eq_majority_iff`). Applying
+`BitString.sum_fourierCoeff_singleton_signVal_le` to a Boolean function `f` and its negation shows
+that when all degree-one coefficients are equal, `n W^1[f] ≤ (𝔼 |x₁ + ⋯ + xₙ|)²`
+(`BitString.card_mul_levelWeight_one_le_of_fourierCoeff_singleton_eq`)
+[O'Donnell, Section 2.5 and Exercise 2.24][ODonnell2014]; the asymptotic bound
+`W^1[f] ≤ 2/π + o_n(1)` (Proposition 2.58) is in `BooleanAnalysis.MajorityStability`.
 
 A monotone Boolean function has total influence `∑ᵢ F̂(i)`
 (`BitString.totalInfluence_eq_sum_fourierCoeff_singleton_of_monotone`)
@@ -52,6 +57,9 @@ error term is not formalized.
 * `Cslib.BitString.sum_fourierCoeff_singleton_signVal_le`,
   `Cslib.BitString.sum_fourierCoeff_singleton_signVal_eq_iff`: the majority functions are the
   maximizers of `∑ᵢ F̂(i)`.
+* `Cslib.BitString.card_mul_levelWeight_one_le_of_fourierCoeff_singleton_eq`: exact degree-one
+  weight bound `n W^1[f] ≤ (𝔼 |x₁ + ⋯ + xₙ|)²` for Boolean functions with equal degree-one
+  coefficients.
 * `Cslib.BitString.sum_fourierCoeff_singleton_le_majority`: the majority maximizes `∑ᵢ F̂(i)`.
 * `Cslib.BitString.sum_fourierCoeff_singleton_eq_majority_iff`: for odd `n` it is the unique
   maximizer.
@@ -114,6 +122,36 @@ theorem sum_fourierCoeff_singleton_signVal_eq_iff (f : (ι → Bool) → Bool) :
     exact (sub_eq_zero.1 (congrFun hz x)) ▸ abs_nonneg _
   · intro h
     exact expect_congr rfl fun x _ => by rw [← abs_of_nonneg (h x), abs_mul, abs_signVal, one_mul]
+
+/-- **Equal degree-one coefficients are at most majority's** [O'Donnell, Section 2.5 and
+Exercise 2.24][ODonnell2014]: a Boolean function `f` on `n` bits, read as signs, whose degree-one
+Fourier coefficients are all equal has `n W^1[f] ≤ E[|x₁ + ⋯ + xₙ|]²`. For odd `n` the right side
+is `n W^1[Maj_n]`. -/
+theorem card_mul_levelWeight_one_le_of_fourierCoeff_singleton_eq {n : ℕ}
+    (f : BooleanFunction n)
+    (hf : ∀ i j, fourierCoeff (fun x => signVal (f x)) {i} =
+      fourierCoeff (fun x => signVal (f x)) {j}) :
+    n * levelWeight 1 (fun x => signVal (f x)) ≤
+      (𝔼 x : Fin n → Bool, |∑ i, signVal (x i)|) ^ 2 := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp
+  set a := fourierCoeff (fun x => signVal (f x)) {⟨0, hn⟩}
+  have hsum : ∑ i, fourierCoeff (fun x => signVal (f x)) {i} = n * a := by
+    simp [hf _ ⟨0, hn⟩, a]
+  -- the negated rule has the negated coefficients
+  have hneg : ∑ i, fourierCoeff (fun x => signVal ((fun x => !f x) x)) {i} = -(n * a) := by
+    simp only [signVal_not]
+    rw [← hsum, ← sum_neg_distrib]
+    refine sum_congr rfl fun i _ => ?_
+    simpa using fourierCoeff_const_mul (-1) (fun x => signVal (f x)) {i}
+  have hle := sum_fourierCoeff_singleton_signVal_le f
+  have hle' := sum_fourierCoeff_singleton_signVal_le (fun x => !f x)
+  rw [hsum] at hle
+  rw [hneg] at hle'
+  have hW : levelWeight 1 (fun x => signVal (f x)) = n * a ^ 2 := by
+    simp [levelWeight_one, hf _ ⟨0, hn⟩, a]
+  rw [hW, show (n : ℝ) * (n * a ^ 2) = (n * a) ^ 2 by ring]
+  exact sq_le_sq' (by linarith) hle
 
 /-- **The majority is a majority function**: for every `n`, the majority of `n` bits read as
 signs satisfies `F(x) (x₁ + ⋯ + xₙ) ≥ 0`; on a tie it is `true`, the book's `-1`
