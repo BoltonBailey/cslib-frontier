@@ -10,15 +10,15 @@ module
 import CslibFrontier.Computability.Complexity.FineGrained.RandomizedPowerTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 
-/-! Seed preparation for a verifier returning a binary natural. -/
+/-! Seed preparation and amplification for a verifier returning a binary natural. -/
 
 set_option linter.privateModule false
 
 open Cslib.Complexity Turing.MultiTapeTM
 
-example : ∃ q : ℝ, 0 < q ∧ q < 1 ∧
+private theorem seededNatSolver {ε : ℝ} (hε : 0 ≤ ε) : ∃ q : ℝ, 0 < q ∧ q < 1 ∧
     ComputesWithErrorInPowerExpTime (fun _ : Bool => (7 : ℕ))
-      encBool encNat 0 (fun _ => 0) q := by
+      encBool encNat ε (fun _ => 0) q := by
   have hV : ComputableInPolyTime (fun _ : Bool × List Bool => (7 : ℕ))
       (encPair encBool encBits) encNat := ComputableInPolyTime.const 7
   obtain ⟨e, he⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0) hV
@@ -26,6 +26,26 @@ example : ∃ q : ℝ, 0 < q ∧ q < 1 ∧
       (encPair encBool encBits) encNat (fun _ => 0) 0 :=
     ⟨0, e, by simpa only [Nat.cast_zero, zero_mul] using he⟩
   obtain ⟨q, _, hq, hq', hsolver⟩ := ComputesWithErrorInPowerExpTime.of_seededVerifier
-    (f := fun _ : Bool => (7 : ℕ)) (ε := 0) (ComputableInPolyTime.const 0)
-    zero_lt_one hvPower 0 0 (fun _ _ _ => by simp [acceptCount])
+    (f := fun _ : Bool => (7 : ℕ)) (ε := ε) (ComputableInPolyTime.const 0)
+    zero_lt_one hvPower 0 0 (fun a n _ => by
+      have hzero : acceptCount (fun _ : Bool × List Bool => (7 : ℕ) != 7) a n = 0 := by
+        simp [acceptCount]
+      simpa only [hzero, Nat.cast_zero] using mul_nonneg hε (by positivity : 0 ≤ (2 : ℝ) ^ n))
   exact ⟨q, hq, hq', hsolver⟩
+
+-- The schedule asks for error at most one sixth on true and one third on false.
+example : ∃ (q : ℝ) (width : Bool → ℕ) (verify : Bool × List Bool → ℕ),
+    0 < q ∧ q < 1 ∧
+    ComputableInPowerExpTime width encBool encUnary (fun _ => 0) q ∧
+    ComputableInPowerExpTime verify (encPair encBool encBits) encNat (fun _ => 0) q ∧
+    (acceptCount (fun x => verify x != 7) true (width true) : ℝ) ≤
+      (1 / 6 : ℝ) * 2 ^ width true ∧
+    (acceptCount (fun x => verify x != 7) false (width false) : ℝ) ≤
+      (1 / 3 : ℝ) * 2 ^ width false := by
+  obtain ⟨q, hq, hq', h⟩ := seededNatSolver (ε := 1 / 3) (by norm_num)
+  have ht : ComputableInPolyTime Bool.toNat encBool encUnary := .of_finite _
+  obtain ⟨width, verify, hw, hv, herr⟩ := h.exists_amplifiedVerifier ht
+  refine ⟨q, width, verify, hq, hq', hw, hv, ?_, ?_⟩
+  · convert herr true using 1
+    norm_num [Bool.toNat]
+  · simpa only [Bool.toNat_false, pow_zero, div_one] using herr false

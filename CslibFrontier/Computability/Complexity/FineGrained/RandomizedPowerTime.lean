@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PowerTime
 public import CslibFrontier.Computability.Complexity.FineGrained.Randomized
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Complexity.FineGrained.Padding
+import CslibFrontier.Computability.Complexity.FineGrained.SeededPlurality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 
 /-!
@@ -38,6 +39,8 @@ encoded-length factors as the deterministic bound.
   for exact-output computations.
 * `Cslib.Complexity.SolvesWithErrorInPowerExpTime.exists_amplifiedVerifier`: amplify with an
   input-dependent unary error schedule, preserving the power in the time bound.
+* `Cslib.Complexity.ComputesWithErrorInPowerExpTime.exists_amplifiedVerifier`:
+  amplify exact-output computations using the same schedule and a plurality verifier.
 -/
 
 public section
@@ -194,6 +197,96 @@ theorem ComputesWithErrorInPowerExpTime.of_seededVerifier {β : Type} [Decidable
   exact ⟨q, hpq, hq₀, hq₁, C, d, ℓ, V, tℓ, tℓ, tV, tV, c, hℓ, hV, htime,
     fun a => herror a (ℓ a) (hwidth a)⟩
 
+private def amplificationRounds (target : α → ℕ) (a : α) : ℕ := 10 * (target a + 1)
+
+/-- Prepare the repetition schedule and bound the setup and legal per-run clocks. The same
+budget applies to the original input or to a longer encoding containing it. -/
+private theorem exists_amplificationBudget {C e c : ℕ} {target ℓ Tℓ Sℓ : α → ℕ}
+    {Tv : α × List Bool → ℕ}
+    (htarget : ComputableInPolyTime target enc encUnary)
+    (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
+    (htime : ∀ a w, w.length = ℓ a → ((enc a).length + Tℓ a + Tv (a, w) : ℝ) ≤
+      c * (2 ^ (C * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e) + c) :
+    ∃ (Tr Sr R : α → ℕ) (E : ℕ),
+      ComputableInO (amplificationRounds target) enc encUnary Tr Sr ∧
+      (∀ a w, w.length = ℓ a → Tv (a, w) ≤ R a) ∧
+      ∀ {γ : Type} (a : γ → α) (l : γ → ℕ), (∀ x, (enc (a x)).length ≤ l x) →
+        let budget (x : γ) := ⌈(2 : ℝ) ^ (C * (μ (a x) + 1 : ℝ) ^ p) * (l x + 1 : ℝ) ^ E⌉₊
+        PolyBounded budget l ∧ PolyBounded budget (Tr ∘ a) ∧
+          PolyBounded budget (amplificationRounds target ∘ a) ∧
+          PolyBounded budget (Tℓ ∘ a) ∧ PolyBounded budget (ℓ ∘ a) ∧
+          PolyBounded budget (R ∘ a) := by
+  have hrounds : ComputableInPolyTime (amplificationRounds target) enc encUnary :=
+    ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 10)
+      (ComputableInPolyTime.unary_add' htarget (ComputableInPolyTime.const 1))
+  obtain ⟨Tr, Sr, hTr, _, hr⟩ := hrounds.exists_computableInO
+  obtain ⟨cr, hlenR⟩ := hr.length_le_time
+  obtain ⟨cℓ, hlenℓ⟩ := hℓ.length_le_time
+  let X (a : α) : ℝ := 2 ^ (C * (μ a + 1 : ℝ) ^ p)
+  let P (a : α) : ℝ := X a * ((enc a).length + 1) ^ e
+  let R (a : α) : ℕ := ⌈c * P a + c⌉₊
+  have hTℓ (a : α) : (Tℓ a : ℝ) ≤ c * P a + c := by
+    have ht := htime a (List.replicate (ℓ a) false) (List.length_replicate ..)
+    linarith [Nat.cast_nonneg (α := ℝ) (enc a).length,
+      Nat.cast_nonneg (α := ℝ) (Tv (a, List.replicate (ℓ a) false))]
+  have hR (a : α) (w : List Bool) (hw : w.length = ℓ a) : Tv (a, w) ≤ R a := by
+    have ht := htime a w hw
+    have ht' : (Tv (a, w) : ℝ) ≤ c * P a + c := by
+      linarith [Nat.cast_nonneg (α := ℝ) (enc a).length, Nat.cast_nonneg (α := ℝ) (Tℓ a)]
+    exact Nat.cast_le.mp (ht'.trans (Nat.le_ceil _))
+  obtain ⟨K, b, hTr'⟩ := hTr.exists_le
+  let E := max (max e b) 1
+  refine ⟨Tr, Sr, R, E, hr, hR, ?_⟩
+  intro β a l hl size'
+  have hX (x : β) : 1 ≤ X (a x) := Real.one_le_rpow one_le_two (by positivity)
+  have hL (x : β) : 1 ≤ (l x + 1 : ℝ) := le_add_of_nonneg_left (Nat.cast_nonneg _)
+  have hfull (x : β) : X (a x) * (l x + 1 : ℝ) ^ E ≤ size' x := Nat.le_ceil _
+  have hl' (x : β) : l x ≤ size' x := by
+    have h := (pow_le_pow_right₀ (hL x) (le_max_right (max e b) 1)).trans
+      ((le_mul_of_one_le_left (by positivity) (hX x)).trans (hfull x))
+    rw [pow_one] at h
+    exact Nat.cast_le.mp ((le_add_of_nonneg_right zero_le_one).trans h)
+  have hbound (m : ℕ) (hm : m ≤ E) (x : β) :
+      (((enc (a x)).length : ℝ) + 1) ^ m ≤ (l x + 1 : ℝ) ^ E :=
+    (pow_le_pow_left₀ (by positivity)
+      (add_le_add_left (Nat.cast_le.mpr (hl x)) 1) _).trans (pow_le_pow_right₀ (hL x) hm)
+  have hP (x : β) : P (a x) ≤ size' x :=
+    (mul_le_mul_of_nonneg_left (hbound e ((le_max_left e b).trans (le_max_left _ _)) x)
+      (zero_le_one.trans (hX x))).trans (hfull x)
+  have hTr'' (x : β) : Tr (a x) ≤ K * size' x := by
+    have h := (hbound b ((le_max_right e b).trans (le_max_left _ _)) x).trans
+      ((le_mul_of_one_le_left (by positivity) (hX x)).trans (hfull x))
+    have hb' : ((enc (a x)).length + 1) ^ b ≤ size' x := by exact_mod_cast h
+    exact (hTr' (a x)).trans (Nat.mul_le_mul_left K hb')
+  have hcost (x : β) : c * P (a x) + c ≤ (c * size' x + c : ℕ) := by
+    push_cast
+    exact add_le_add_left (mul_le_mul_of_nonneg_left (hP x) (Nat.cast_nonneg c)) _
+  have hTℓ' (x : β) : Tℓ (a x) ≤ c * size' x + c :=
+    Nat.cast_le.mp ((hTℓ (a x)).trans (hcost x))
+  have hR' (x : β) : R (a x) ≤ c * size' x + c :=
+    Nat.ceil_le.mpr (hcost x)
+  have hTr₀ : PolyBounded size' (Tr ∘ a) := ((PolyBounded.const K).mul .self).mono hTr''
+  have hTℓ₀ : PolyBounded size' (Tℓ ∘ a) :=
+    (((PolyBounded.const c).mul .self).add (.const c)).mono hTℓ'
+  refine ⟨PolyBounded.self.mono hl', hTr₀, ?_, hTℓ₀, ?_,
+    (((PolyBounded.const c).mul .self).add (.const c)).mono hR'⟩
+  · refine ((PolyBounded.const cr).mul (hTr₀.add (.const 1))).mono fun x => ?_
+    simpa only [encUnary_apply, List.length_replicate, Function.comp_apply] using hlenR (a x)
+  · refine ((PolyBounded.const cℓ).mul (hTℓ₀.add (.const 1))).mono fun x => ?_
+    simpa only [encUnary_apply, List.length_replicate, Function.comp_apply] using hlenℓ (a x)
+
+private theorem amplificationRate (k : ℕ) :
+    (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) ^ (10 * (k + 1)) ≤ (1 / 3 : ℝ) / 2 ^ k := by
+  rw [show (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) = 8 / 9 by norm_num]
+  rw [pow_mul]
+  calc
+    _ ≤ (1 / 3 : ℝ) ^ (k + 1) := pow_le_pow_left₀ (by positivity) (by norm_num) _
+    _ ≤ (1 / 3 : ℝ) * (1 / 2) ^ k := by
+      rw [pow_succ']
+      exact mul_le_mul_of_nonneg_left
+        (pow_le_pow_left₀ (by positivity) (by norm_num) _) (by positivity)
+    _ = _ := by simp only [div_eq_mul_inv, one_mul, inv_pow]
+
 /-- A polynomial-time unary schedule `target` can lower bounded two-sided error to
 `(1 / 3) / 2 ^ target a` by strict majority. Both the amplified unary seed length and the
 verifier retain the solver's power in the exponent. The verifier's bound charges the length
@@ -209,74 +302,9 @@ theorem SolvesWithErrorInPowerExpTime.exists_amplifiedVerifier {Q : PromiseProbl
       (∀ a ∈ Q.no, (acceptCount verify a (width a) : ℝ) ≤
         ((1 / 3 : ℝ) / 2 ^ target a) * 2 ^ width a) := by
   obtain ⟨C, e, ℓ, V, Tℓ, Sℓ, Tv, Sv, c, hℓ, hV, htime, hyes, hno⟩ := h
-  let rounds (a : α) := 10 * (target a + 1)
-  have hrounds : ComputableInPolyTime rounds enc encUnary :=
-    ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 10)
-      (ComputableInPolyTime.unary_add' htarget (ComputableInPolyTime.const 1))
-  obtain ⟨Tr, Sr, hTr, _, hr⟩ := hrounds.exists_computableInO
-  obtain ⟨cr, hlenR⟩ := hr.length_le_time
-  obtain ⟨cℓ, hlenℓ⟩ := hℓ.length_le_time
-  let X (a : α) : ℝ := 2 ^ (C * (μ a + 1 : ℝ) ^ p)
-  let P (a : α) : ℝ := X a * ((enc a).length + 1) ^ e
-  let R (a : α) : ℕ := ⌈c * P a + c⌉₊
-  have hTℓ (a : α) : (Tℓ a : ℝ) ≤ c * P a + c := by
-    have ht := htime a (List.replicate (ℓ a) false) (List.length_replicate ..)
-    push_cast at ht
-    linarith [Nat.cast_nonneg (α := ℝ) (enc a).length,
-      Nat.cast_nonneg (α := ℝ) (Tv (a, List.replicate (ℓ a) false))]
-  have hR (a : α) (w : List Bool) (hw : w.length = ℓ a) : Tv (a, w) ≤ R a := by
-    have ht := htime a w hw
-    push_cast at ht
-    have ht' : (Tv (a, w) : ℝ) ≤ c * P a + c := by
-      linarith [Nat.cast_nonneg (α := ℝ) (enc a).length, Nat.cast_nonneg (α := ℝ) (Tℓ a)]
-    exact Nat.cast_le.mp (ht'.trans (Nat.le_ceil _))
+  obtain ⟨Tr, Sr, R, E, hr, hR, hbounds⟩ := exists_amplificationBudget htarget hℓ htime
   obtain ⟨d, f, g, _, _, hwidth, hverify, herror⟩ :=
     computableInO_amplifySeededMajority hℓ hr hV hR
-  obtain ⟨K, b, hTr'⟩ := hTr.exists_le
-  let E := max (max e b) 1
-  let size (a : α) (l : ℕ) := ⌈X a * (l + 1 : ℝ) ^ E⌉₊
-  have hbounds {β : Type} (a : β → α) (l : β → ℕ) (hl : ∀ x, (enc (a x)).length ≤ l x) :
-      let size' (x : β) := size (a x) (l x)
-      PolyBounded size' l ∧ PolyBounded size' (Tr ∘ a) ∧ PolyBounded size' (rounds ∘ a) ∧
-        PolyBounded size' (Tℓ ∘ a) ∧ PolyBounded size' (ℓ ∘ a) ∧
-        PolyBounded size' (R ∘ a) := by
-    intro size'
-    have hX (x : β) : 1 ≤ X (a x) := Real.one_le_rpow one_le_two (by positivity)
-    have hL (x : β) : 1 ≤ (l x + 1 : ℝ) := le_add_of_nonneg_left (Nat.cast_nonneg _)
-    have hfull (x : β) : X (a x) * (l x + 1 : ℝ) ^ E ≤ size' x := Nat.le_ceil _
-    have hl' (x : β) : l x ≤ size' x := by
-      have h := (pow_le_pow_right₀ (hL x) (le_max_right (max e b) 1)).trans
-        ((le_mul_of_one_le_left (by positivity) (hX x)).trans (hfull x))
-      rw [pow_one] at h
-      exact Nat.cast_le.mp ((le_add_of_nonneg_right zero_le_one).trans h)
-    have hbound (m : ℕ) (hm : m ≤ E) (x : β) :
-        (((enc (a x)).length : ℝ) + 1) ^ m ≤ (l x + 1 : ℝ) ^ E :=
-      (pow_le_pow_left₀ (by positivity)
-        (add_le_add_left (Nat.cast_le.mpr (hl x)) 1) _).trans (pow_le_pow_right₀ (hL x) hm)
-    have hP (x : β) : P (a x) ≤ size' x :=
-      (mul_le_mul_of_nonneg_left (hbound e ((le_max_left e b).trans (le_max_left _ _)) x)
-        (zero_le_one.trans (hX x))).trans (hfull x)
-    have hTr'' (x : β) : Tr (a x) ≤ K * size' x := by
-      have h := (hbound b ((le_max_right e b).trans (le_max_left _ _)) x).trans
-        ((le_mul_of_one_le_left (by positivity) (hX x)).trans (hfull x))
-      have hb' : ((enc (a x)).length + 1) ^ b ≤ size' x := by exact_mod_cast h
-      exact (hTr' (a x)).trans (Nat.mul_le_mul_left K hb')
-    have hcost (x : β) : c * P (a x) + c ≤ (c * size' x + c : ℕ) := by
-      push_cast
-      exact add_le_add_left (mul_le_mul_of_nonneg_left (hP x) (Nat.cast_nonneg c)) _
-    have hTℓ' (x : β) : Tℓ (a x) ≤ c * size' x + c :=
-      Nat.cast_le.mp ((hTℓ (a x)).trans (hcost x))
-    have hR' (x : β) : R (a x) ≤ c * size' x + c :=
-      Nat.ceil_le.mpr (hcost x)
-    have hTr₀ : PolyBounded size' (Tr ∘ a) := ((PolyBounded.const K).mul .self).mono hTr''
-    have hTℓ₀ : PolyBounded size' (Tℓ ∘ a) :=
-      (((PolyBounded.const c).mul .self).add (.const c)).mono hTℓ'
-    refine ⟨PolyBounded.self.mono hl', hTr₀, ?_, hTℓ₀, ?_,
-      (((PolyBounded.const c).mul .self).add (.const c)).mono hR'⟩
-    · refine ((PolyBounded.const cr).mul (hTr₀.add (.const 1))).mono fun x => ?_
-      simpa only [encUnary_apply, List.length_replicate, Function.comp_apply] using hlenR (a x)
-    · refine ((PolyBounded.const cℓ).mul (hTℓ₀.add (.const 1))).mono fun x => ?_
-      simpa only [encUnary_apply, List.length_replicate, Function.comp_apply] using hlenℓ (a x)
   have hw := ComputableInPowerExpTime.of_polyBounded_time
     (μA := μ) (p := p) (C := C) (e := E) hwidth (by
     obtain ⟨hL, hR, hround, hT, hℓ', _⟩ := hbounds id (fun a => (enc a).length) (fun _ => le_rfl)
@@ -290,27 +318,62 @@ theorem SolvesWithErrorInPowerExpTime.exists_amplifiedVerifier {Q : PromiseProbl
     have hsetup := ((((PolyBounded.const 4).mul hL).add
       ((PolyBounded.const 2).mul hTr')).add hT).add (.const 1)
     exact (hn.mul ((hsetup.pow f).add hR')).add (hn.pow g))
-  have hrates (a : α) : (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) ^ rounds a ≤
-      (1 / 3 : ℝ) / 2 ^ target a := by
-    rw [show (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) = 8 / 9 by norm_num]
-    dsimp only [rounds]
-    rw [pow_mul]
-    calc
-      _ ≤ (1 / 3 : ℝ) ^ (target a + 1) := pow_le_pow_left₀ (by positivity) (by norm_num) _
-      _ ≤ (1 / 3 : ℝ) * (1 / 2) ^ target a := by
-        rw [pow_succ']
-        exact mul_le_mul_of_nonneg_left
-          (pow_le_pow_left₀ (by positivity) (by norm_num) _) (by positivity)
-      _ = _ := by simp only [div_eq_mul_inv, one_mul, inv_pow]
   have herrEq (a : α) (truth : Bool) (he :
       (acceptCount (fun p => V p != truth) a (ℓ a) : ℝ) ≤ (1 / 3 : ℝ) * 2 ^ ℓ a) :=
     (herror a truth (by norm_num) (by norm_num) he).trans
-      (mul_le_mul_of_nonneg_right (hrates a) (by positivity))
+      (mul_le_mul_of_nonneg_right (amplificationRate (target a)) (by positivity))
   refine ⟨_, _, hw, hv, fun a ha => ?_, fun a ha => ?_⟩
   · simpa only [Bool.bne_true] using herrEq a true
       (by simpa only [Bool.bne_true, ErrorModel.bounded, ErrorModel.twoSided] using hyes a ha)
   · simpa only [Bool.bne_false] using herrEq a false
       (by simpa only [Bool.bne_false, ErrorModel.bounded, ErrorModel.twoSided] using hno a ha)
+
+/-- Plurality of independent runs amplifies exact output at error `1 / 3` to
+`(1 / 3) / 2 ^ target a` for a polynomial-time unary schedule. Both the new seed width and
+the verifier retain the original power in the exponent. The verifier's time bound applies
+to every supplied tape, and the error bound uses a uniform tape of the prescribed width. -/
+theorem ComputesWithErrorInPowerExpTime.exists_amplifiedVerifier {β : Type} [DecidableEq β]
+    {f : α → β} {encOut : β ↪ List Bool} {target : α → ℕ}
+    (htarget : ComputableInPolyTime target enc encUnary)
+    (h : ComputesWithErrorInPowerExpTime f enc encOut (1 / 3) μ p) :
+    ∃ (width : α → ℕ) (verify : α × List Bool → β),
+      ComputableInPowerExpTime width enc encUnary μ p ∧
+      ComputableInPowerExpTime verify (encPair enc encBits) encOut (μ ∘ Prod.fst) p ∧
+      ∀ a, (acceptCount (fun x => verify x != f x.1) a (width a) : ℝ) ≤
+        ((1 / 3 : ℝ) / 2 ^ target a) * 2 ^ width a := by
+  obtain ⟨C, e, ℓ, V, Tℓ, Sℓ, Tv, Sv, c, hℓ, hV, htime, herr⟩ := h
+  by_cases hα : Nonempty α
+  case neg =>
+    refine ⟨ℓ, V, ?_, ?_, fun a => (hα ⟨a⟩).elim⟩
+    · exact ComputableInPowerExpTime.of_polyBounded_time (C := 0) (e := 0) hℓ
+        ((PolyBounded.const 0).mono fun a => (hα ⟨a⟩).elim)
+    · exact ComputableInPowerExpTime.of_polyBounded_time (C := 0) (e := 0) hV
+        ((PolyBounded.const 0).mono fun x => (hα ⟨x.1⟩).elim)
+  obtain ⟨a₀⟩ := hα
+  obtain ⟨Tr, Sr, R, E, hr, hR, hbounds⟩ := exists_amplificationBudget htarget hℓ htime
+  let rounds := amplificationRounds target
+  have htrials := hr.append hr (encOut := encUnary) (g := fun a => 2 * rounds a) fun a => by
+    simp only [encUnary_apply, two_mul, List.replicate_add, rounds]
+  obtain ⟨d, _, hmul⟩ := ComputableInPolyTime.unary_mul.exists_degree
+  have hwidth := hmul.inO.comp (htrials.prod hℓ)
+  have hw := ComputableInPowerExpTime.of_polyBounded_time
+    (μA := μ) (p := p) (C := C) (e := E) hwidth (by
+      obtain ⟨_, hTr, hrounds, hT, hseed, _⟩ :=
+        hbounds id (fun a => (enc a).length) (fun _ => le_rfl)
+      have hframed := (((PolyBounded.const 4).mul hrounds).add hseed).add (.const 2)
+      refine ((hTr.add hTr).add hT).add ((hframed.pow d).mono fun a => ?_)
+      simp only [length_encPair, encUnary_apply, List.length_replicate, Function.comp_apply, id_eq]
+      exact Nat.pow_le_pow_left (by dsimp only [rounds]; omega) d)
+  have hfst := ComputableInO.fst enc encBits
+  obtain ⟨hv, herror⟩ := computableInPowerExpTime_amplifySeededPlurality
+    (r := rounds) (C := C) (E := E) (μ := μ) (q := p)
+    (f a₀) hV (htrials.comp hfst) (hℓ.comp hfst) hR (by
+      obtain ⟨hL, hTr, _, hT, _, hrun⟩ := hbounds Prod.fst
+        (fun x => (encPair enc encBits x).length) (length_le_encPair_left enc encBits)
+      exact ((hL.add (hL.add (hTr.add hTr))).add (hL.add hT)).add hrun)
+  exact ⟨_, _, hw, hv, fun a =>
+    (herror a (f a) (by norm_num) (by norm_num) (herr a)).trans
+      (mul_le_mul_of_nonneg_right (amplificationRate (target a)) (by positivity))⟩
 
 /-- Zero-error seeded solvers of a language and deterministic deciders have the same power
 bound. The polynomial factor can absorb the cost of reading the encoded input. -/
