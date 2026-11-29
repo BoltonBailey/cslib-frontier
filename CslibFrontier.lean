@@ -2169,6 +2169,7 @@ public import CslibFrontier.Probability.PairwiseIndependentHash.RetentionChannel
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.BoxRecordWitness.Record
 public import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.PropertyTesting.Monotonicity.LocalEmbedding
 public import CslibFrontier.Algorithms.Lean.Query.Bounds.DistinctInputs
 public import CslibFrontier.Computability.PCP.TwoProverGame.EntangledRepetition
 public import CslibFrontier.Algorithms.WordRAM.DFS
@@ -10265,6 +10266,7 @@ public import CslibFrontier.Computability.BlumComplexity.Speedup
 public import CslibFrontier.Computability.WordRAM.Realization.Reindex
 public import CslibFrontier.Algorithms.Lean.CYK.Basic
 public import CslibFrontier.Foundations.Data.List.FilterMap
+public import CslibFrontier.Computability.PropertyTesting.Monotonicity.UnateDistance
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Link
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
 public import CslibFrontier.Foundations.Probability.Multilinear.InvarianceLevy
