@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.AuxPDA.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Space
 public import Cslib.Foundations.Semantics.LTS.Basic
 
@@ -164,6 +165,38 @@ theorem step?_eq_some_iff (M : CountingAuxPDA k Symbol StackSym State)
       ∃ h : index < (M.actions cfg).length, (M.actions cfg)[index].apply? cfg = some final := by
   simp only [step?, Option.bind_eq_some_iff, List.getElem?_eq_some_iff]
   exact ⟨fun ⟨_, ⟨h, rfl⟩, hact⟩ => ⟨h, hact⟩, fun ⟨h, hact⟩ => ⟨_, ⟨h, rfl⟩, hact⟩⟩
+
+/-- If every configuration offers at most one occurrence, any two complete traces from
+the same configuration have the same occurrence list. -/
+theorem runBranch_unique_of_actions_length_le_one (M : CountingAuxPDA k Symbol StackSym State)
+    (hdet : ∀ cfg : AuxPDA.Cfg k Symbol StackSym State input, (M.actions cfg).length ≤ 1)
+    {cfg x y : AuxPDA.Cfg k Symbol StackSym State input} {first second : List ℕ}
+    (hx : M.runBranch cfg first = some x) (hy : M.runBranch cfg second = some y)
+    (hxh : x.Halted) (hyh : y.Halted) : first = second := by
+  induction first generalizing cfg second with
+  | nil =>
+    have he : cfg = x := Option.some.inj hx
+    subst cfg
+    by_cases hs : second = []
+    · exact hs.symm
+    · simp [M.runBranch_of_halted hxh, hs] at hy
+  | cons i rest ih =>
+    obtain ⟨next, hstep, hrest⟩ := Option.bind_eq_some_iff.mp hx
+    cases second with
+    | nil =>
+      have he : cfg = y := Option.some.inj hy
+      subst cfg
+      simp [M.step?_of_halted hyh] at hstep
+    | cons j tail =>
+      obtain ⟨next', hstep', htail⟩ := Option.bind_eq_some_iff.mp hy
+      have hi := ((M.step?_eq_some_iff _ _ _).mp hstep).choose
+      have hj := ((M.step?_eq_some_iff _ _ _).mp hstep').choose
+      have hle := hdet cfg
+      have he : i = j := by omega
+      subst j
+      rw [hstep] at hstep'
+      cases Option.some.inj hstep'
+      exact congrArg (List.cons i) (ih hrest htail)
 
 /-- Before halting, an unlabelled `toAuxPDA` step is precisely a valid occurrence index. -/
 theorem step_toAuxPDA_iff (M : CountingAuxPDA k Symbol StackSym State)
@@ -601,6 +634,35 @@ theorem ofMultiTapeCTM_acceptCount (M : MultiTapeCTM k Bool State) {input : List
     ofMultiTapeCTM_branches, ofMultiTapeCTM_runBranch]
   exact congrArg Finset.card
     (Finset.filter_congr fun choices _ => by cases M.runBranch c choices <;> rfl)
+
+/-- The auxiliary lift of a deterministic tape machine offers at most one occurrence. -/
+theorem ofDeterministic_actions_length_le_one {State Alphabet Stack : Type}
+    {input : List Alphabet}
+    (tm : MultiTapeTM k Alphabet State) (cfg : AuxPDA.Cfg k Alphabet Stack State input) :
+    ((ofMultiTapeCTM (MultiTapeCTM.ofDeterministic tm)).actions cfg).length ≤ 1 := by
+  obtain ⟨c, stack⟩ := cfg
+  rw [ofMultiTapeCTM_actions, List.length_map]
+  cases hc : c.state with
+  | none => simp [MultiTapeCTM.actions, hc]
+  | some q => simp [MultiTapeCTM.actions_ofDeterministic _ c q hc]
+
+/-- A deterministic tape routine has exactly one complete AuxPDA occurrence trace under
+a sufficient clock. Running the routine leaves the existing stack untouched. -/
+theorem existsUnique_runBranch_ofDeterministic {State : Type} {Symbol StackSym : Type}
+    {input : List Symbol} (machine : MultiTapeTM k Symbol State)
+    (cfg : AuxPDA.Cfg k Symbol StackSym State input) (fuel : ℕ)
+    (h : (machine.runFrom cfg.tapes fuel).Halted) :
+    ∃! indices : List ℕ, indices.length ≤ fuel ∧
+      (ofMultiTapeCTM (MultiTapeCTM.ofDeterministic machine)).runBranch cfg indices =
+        some ⟨machine.runFrom cfg.tapes fuel, cfg.stack⟩ := by
+  have hsingle := MultiTapeCTM.existsUnique_runBranch_ofDeterministic machine cfg.tapes fuel h
+  refine (existsUnique_congr fun indices => and_congr_right fun _ => ?_).mp hsingle
+  cases cfg with
+  | mk tapes stack =>
+    rw [ofMultiTapeCTM_runBranch, Option.map_eq_some_iff]
+    exact ⟨fun hr => ⟨_, hr, rfl⟩, fun ⟨out, hr, he⟩ => by
+      have hout : out = machine.runFrom tapes fuel := congrArg AuxPDA.Cfg.tapes he
+      exact hout ▸ hr⟩
 
 end CountingAuxPDA
 

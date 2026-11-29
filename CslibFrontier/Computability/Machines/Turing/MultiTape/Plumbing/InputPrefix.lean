@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
+public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import Mathlib.Data.Fin.Tuple.Basic
@@ -88,7 +89,20 @@ noncomputable def machine (tm : MultiTapeTM k Symbol Q) : MultiTapeTM (k + 1) Sy
       execute r pre (tm.tr q (if r = .stored then pre else input) (fun i => work i.castSucc))
     | .route r d q => route r d q input (work (Fin.last k))
 
+/-- The simulator enters the stored-prefix phase. -/
+theorem machine_q₀ (tm : MultiTapeTM k Symbol Q) :
+    (machine tm).q₀ = .run .stored tm.q₀ := by
+  simp [machine]
+
 private def prefixTape (pre : List Symbol) (z : ℤ) : Option Symbol := inputAt pre z.toNat
+
+private theorem prefixTape_eq_shiftedWord (pre : List Symbol) :
+    prefixTape pre = fun z => tapeOfList pre (z - 1) := by
+  funext z
+  unfold prefixTape inputAt
+  split_ifs with hz
+  · exact ((tapeOfList_eq_none_iff _ _).mpr (Or.inl (by omega))).symm
+  · rw [show z - 1 = ((z.toNat - 1 : ℕ) : ℤ) by omega, tapeOfList_ofNat]
 
 private theorem prefixTape_isNone (pre : List Symbol) (z : ℤ) :
     (prefixTape pre z).isNone = true ↔ z ≤ 0 ∨ (pre.length : ℤ) < z := by
@@ -133,6 +147,20 @@ def config (pre : List Symbol) (c : Cfg k Symbol Q (pre ++ input)) :
   workTapePos := Fin.lastCases (min c.inputPos.val (pre.length + 1) : ℕ) c.workTapePos
   output := c.output
 
+/-- A nonempty prepared prefix occupies cells starting at one. All other word heads start
+at zero, and the physical input head starts on the left blank. -/
+theorem config_wordsCfg (pre : List Symbol) (hpre : pre ≠ []) (q : Option Q)
+    (ws : Fin k → List Symbol) (out : List Symbol) :
+    config pre (wordsCfg (pre ++ input) q ws out) =
+      ⟨q.map (.run .stored), 0, Fin.lastCases (fun z => tapeOfList pre (z - 1))
+        (fun i => tapeOfList (ws i)), Fin.lastCases 1 (fun _ => 0), out⟩ := by
+  have hlen : 1 ≤ pre.length := List.length_pos_of_ne_nil hpre
+  refine Cfg.ext ?_ ?_ ?_ ?_ rfl
+  · simp [config, wordsCfg, region, hlen]
+  · exact Fin.ext (Nat.sub_eq_zero_of_le hlen)
+  · simp only [config, wordsCfg, prefixTape_eq_shiftedWord]
+  · simp [config, wordsCfg]
+
 /-- The simulator halts exactly when its stable source configuration has halted. -/
 theorem config_halted_iff (pre : List Symbol) (c : Cfg k Symbol Q (pre ++ input)) :
     (config pre c).Halted ↔ c.Halted := Option.map_eq_none_iff
@@ -146,9 +174,14 @@ theorem config_halted_iff (pre : List Symbol) (c : Cfg k Symbol Q (pre ++ input)
     (i : Fin k) : (config pre c).workTapePos i.castSucc = c.workTapePos i := by
   simp [config]
 
+/-- Stable simulator configurations keep the contents of the original work tapes. -/
+@[simp] theorem config_workTapes (pre : List Symbol) (c : Cfg k Symbol Q (pre ++ input))
+    (i : Fin k) : (config pre c).workTapes i.castSucc = c.workTapes i := by
+  simp [config]
+
 private theorem workSymbol_config (pre : List Symbol) (c : Cfg k Symbol Q (pre ++ input))
     (i : Fin k) : (config pre c).workTapeSymbols i.castSucc = c.workTapeSymbols i := by
-  simp [config, Cfg.workTapeSymbols]
+  simp only [Cfg.workTapeSymbols, config_workTapes, config_workTapePos]
 
 private theorem activeSymbol_config (pre : List Symbol) (c : Cfg k Symbol Q (pre ++ input)) :
     (if region pre c.inputPos.val = .stored then (config pre c).workTapeSymbols (Fin.last k)

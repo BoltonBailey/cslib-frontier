@@ -530,4 +530,25 @@ example :
     (((pushWorkWord (0 : Fin 2)).seq (popWorkWord 1)).branches 6
       (Sequential.left (popWorkWord 1) transferCfgTwo)).card = 1 := by decide
 
+private def readTransferBit : MultiTapeTM 1 Bool Unit :=
+  MultiTapeTM.ofTr () fun _ _ work =>
+    ⟨0, fun _ => (none, 0), work 0, none⟩
+
+-- A deterministic subroutine reads a work-tape bit with a live auxiliary stack.
+-- Its terminal tape configuration is the same one returned by the deterministic run.
+example :
+    ∃! indices : List ℕ, indices.length ≤ 1 ∧
+      (ofMultiTapeCTM (MultiTapeCTM.ofDeterministic readTransferBit)).runBranch
+        (transferCfg [true, false]) indices =
+        some ⟨{(transferCfg [true, false]).tapes with state := none, output := [false]},
+          [true, false]⟩ := by
+  have hrun : readTransferBit.runFrom (transferCfg [true, false]).tapes 1 =
+      {(transferCfg [true, false]).tapes with state := none, output := [false]} := by
+    rw [MultiTapeTM.runFrom, Function.iterate_one, readTransferBit, MultiTapeTM.step_of_state rfl,
+      MultiTapeTM.tr_ofTr]
+    simp [Turing.Action.apply, Turing.Cfg.workTapeSymbols, transferCfg, Turing.Cfg.init]
+  have hstack : (transferCfg [true, false]).stack = [true, false] := rfl
+  simpa only [hrun, hstack] using existsUnique_runBranch_ofDeterministic readTransferBit
+    (transferCfg [true, false]) 1 (by rw [hrun])
+
 end CslibFrontierTests.AuxPDAModel

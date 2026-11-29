@@ -90,4 +90,54 @@ theorem branchCount_ofDeterministic (machine : MultiTapeTM k Symbol State)
       if verdict (machine.runFrom cfg fuel).output then 1 else 0 := by
   simp [← countP_runList, runList_ofDeterministic, h]
 
+/-- A valid trace of the singleton lift uses only zero occurrences and reaches the exact
+deterministic configuration at that step count. -/
+theorem runBranch_ofDeterministic_eq_some (machine : MultiTapeTM k Symbol State)
+    (cfg out : Cfg k Symbol State input) (indices : List ℕ)
+    (h : (ofDeterministic machine).runBranch cfg indices = some out) :
+    indices = List.replicate indices.length 0 ∧ out = machine.runFrom cfg indices.length := by
+  induction indices generalizing cfg with
+  | nil => exact ⟨rfl, (Option.some.inj h).symm⟩
+  | cons i rest ih =>
+    have hbind := Option.bind_eq_some_iff.mp h
+    obtain ⟨next, hstep, htail⟩ := hbind
+    cases hs : cfg.state with
+    | none => simp [(ofDeterministic machine).step?_of_halted hs] at hstep
+    | some state =>
+      cases i with
+      | succ i => simp [step?, actions_ofDeterministic machine cfg state hs] at hstep
+      | zero =>
+        have he : next = machine.step cfg := by
+          symm
+          simpa [step?, actions_ofDeterministic machine cfg state hs,
+            MultiTapeTM.step_of_state hs] using hstep
+        obtain ⟨hindices, hout⟩ := ih next htail
+        refine ⟨?_, ?_⟩
+        · nth_rw 1 [hindices]
+          rfl
+        · rw [hout, he, List.length_cons]
+          exact (Function.iterate_succ_apply machine.step rest.length cfg).symm
+
+/-- The singleton lift has one complete trace under a sufficient clock. Its final configuration
+is the deterministic result, including any work tapes retained by a calling machine. -/
+theorem existsUnique_runBranch_ofDeterministic (machine : MultiTapeTM k Symbol State)
+    (cfg : Cfg k Symbol State input) (fuel : ℕ) (h : (machine.runFrom cfg fuel).Halted) :
+    ∃! indices : List ℕ, indices.length ≤ fuel ∧
+      (ofDeterministic machine).runBranch cfg indices = some (machine.runFrom cfg fuel) := by
+  have hclock := (haltsWithin_ofDeterministic_iff machine fuel cfg).mpr h
+  obtain ⟨indices, hi⟩ := hclock.branches_nonempty
+  obtain ⟨hlen, out, hrun, hout⟩ := (mem_branches_iff _ _ _ _).mp hi
+  obtain ⟨hzero, he⟩ := runBranch_ofDeterministic_eq_some machine cfg out indices hrun
+  have he' : machine.runFrom cfg fuel = out := by
+    rw [machine.runFrom_eq_of_halt _ hlen (he ▸ hout), ← he]
+  refine ⟨indices, ⟨hlen, he'.symm ▸ hrun⟩, ?_⟩
+  rintro other ⟨_, hother⟩
+  obtain ⟨hotherZero, hotherEnd⟩ := runBranch_ofDeterministic_eq_some machine cfg
+    (machine.runFrom cfg fuel) other hother
+  have aClock := (haltsWithin_ofDeterministic_iff machine indices.length cfg).mpr (he ▸ hout)
+  have bClock := (haltsWithin_ofDeterministic_iff machine other.length cfg).mpr (hotherEnd ▸ h)
+  have lengths : other.length = indices.length :=
+    le_antisymm (aClock.length_le hother) (bClock.length_le hrun)
+  rw [hotherZero, lengths, ← hzero]
+
 end Turing.MultiTapeCTM
