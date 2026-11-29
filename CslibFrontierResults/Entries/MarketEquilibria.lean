@@ -116,8 +116,10 @@ register_result "eisenberg-homogeneous-fisher-program" where
     each utility is differentiable within ℝ_+^G (via Farkas' lemma on the polyhedral active cone, \
     without assuming KKT multipliers as a hypothesis), exact budget exhaustion, free-disposal and \
     (under designated-buyer monotonicity) exact-clearing equilibrium characterization, the full \
-    converse without concavity/differentiability, and automatic interiority and equilibrium \
-    recovery for CES Fisher markets (α > 0, ρ < 1, ρ ≠ 0). Polynomial-time \
+    converse without concavity/differentiability, and—for CES Fisher markets on nonempty buyer and \
+    good types with α > 0, ρ < 1, ρ ≠ 0, positive buyer budgets, and positive supply of every \
+    good, given a feasible positive-utility maximizer of Eisenberg's objective as input—automatic \
+    strict interiority and positive-price exact-clearing equilibrium recovery. Polynomial-time \
     ellipsoid/interior-point computation of an approximate maximizer is not modeled."
 
 open Cslib.GameTheory.Market in
