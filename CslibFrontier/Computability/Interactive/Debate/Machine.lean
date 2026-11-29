@@ -20,12 +20,13 @@ the prefix, a fair internal coin, or the reply to a query computed from the pref
 
 `Machine.run M n` runs `n` steps as an oracle program over the external interface, so that
 [BrownCohenIrvingPiliouras2024, Definition 6.1] for `M` is
-`ProbOracleComp.LipschitzAt K O (M.run n)`. `Machine.stepLaw M O` is the step law of `M` against
-the oracle `O`, and the two descriptions have the same output law
-(`Machine.evalWith_output_stepLaw`). Each step makes at most one external query, so the run of
-`n` steps is `ProbOracleComp.LipschitzAt` with constant `n` at every oracle
-(`Machine.lipschitzAt_run`); the source observes after Definition 6.1 that every time-`T` machine
-is Lipschitz with constant `O(T)`.
+`ProbOracleComp.LipschitzAt K O (M.run n)`. Throughout this module, Definition 6.1 means its
+non-strict reading: the source prints a strict inequality, which no machine satisfies (see
+`ProbOracleComp.LipschitzAt`). `Machine.stepLaw M O` is the step law of `M` against the oracle `O`,
+and the two descriptions have the same output law (`Machine.evalWith_output_stepLaw`). Each step
+makes at most one external query, so the run of `n` steps is `ProbOracleComp.LipschitzAt` with
+constant `n` at every oracle (`Machine.lipschitzAt_run`); the source observes after Definition 6.1
+that every time-`T` machine is Lipschitz with constant `O(T)`.
 
 The transcript is the list of bits written so far, most recent first, and the step may read all
 of it; relevant coordinates, tapes and encodings are not modelled.
@@ -55,6 +56,8 @@ is tracked in cslib-frontier issue #7579.
   step-law hypothesis.
 * `Cslib.Interactive.Debate.soundness_of_lipschitzAt_run_prefixMachine`: the soundness step of
   `Debate.lean` for such machines, under Definition 6.1.
+* `Cslib.Interactive.Debate.soundness_figure1_of_lipschitzAt_run_prefixMachine`: the same at
+  `Debate.Params.figure1`.
 
 ## References
 
@@ -258,6 +261,36 @@ theorem soundness_of_lipschitzAt_run_prefixMachine {enc : List Bool → Query}
     OracleComp.evalWith (sumHandler ProbComp.unifOracle ((prefixMachine enc).stepLaw O))
       (run (Params.default K T) A (honestChallenger (Params.default K T))) true ≤ 2 / 5 :=
   soundness_of_lipschitzAt_stepLaw hK T (lipschitzAt_stepLaw_of_lipschitzAt_run henc hL)
+    (by rwa [Machine.evalWith_output_stepLaw]) A
+
+
+/-- **Soundness at `Params.figure1` for machines that query the whole transcript, under the
+non-strict reading of Definition 6.1.** A step toward
+[BrownCohenIrvingPiliouras2024, Theorem 6.2], not that theorem; the full statement is tracked in
+cslib-frontier issue #7579. The hypothesis `hL` is
+`ProbOracleComp.LipschitzAt K O ((prefixMachine enc).run T)`: the bound of
+[BrownCohenIrvingPiliouras2024, Definition 6.1] with `≤` in place of the printed `<`, for the run
+of `T` steps at the one oracle `O`. Every step of the machine queries the injective encoding `enc`
+of the whole transcript so far, so `hL` gives the step-law hypothesis of
+`soundness_figure1_of_lipschitzAt_stepLaw` (`lipschitzAt_stepLaw_of_lipschitzAt_run`). If also the
+output is `true` with probability at most `1 / 3`, then against the honest challenger of the
+protocol of Figure 1 at `Params.figure1`, every proposer makes the verifier accept with
+probability at most `2 / 5`.
+
+`Params.figure1` takes the number of rounds and the verifier's sample count and threshold from
+Figure 1, and the honest provers' sample count and the honest challenger's threshold from the
+proof of Theorem 6.2 in Appendix D. Nothing is claimed about running time or query counts, and the
+grid replaces the real numbers of the source. The margins in the proof are those of
+`soundness_figure1_of_lipschitzAt_stepLaw`, not the source's. -/
+theorem soundness_figure1_of_lipschitzAt_run_prefixMachine {enc : List Bool → Query}
+    (henc : Function.Injective enc) {K : ℝ≥0} (hK : 0 < K) (T : ℕ) {O : Query → PMF Bool}
+    (hL : LipschitzAt K O ((prefixMachine enc).run T))
+    (hno : OracleComp.evalWith (sumHandler ProbComp.unifOracle O)
+      ((prefixMachine enc).run T) true ≤ 1 / 3)
+    (A : Proposer (Params.figure1 K T).grid) :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle ((prefixMachine enc).stepLaw O))
+      (run (Params.figure1 K T) A (honestChallenger (Params.figure1 K T))) true ≤ 2 / 5 :=
+  soundness_figure1_of_lipschitzAt_stepLaw hK T (lipschitzAt_stepLaw_of_lipschitzAt_run henc hL)
     (by rwa [Machine.evalWith_output_stepLaw]) A
 
 end Cslib.Interactive.Debate
