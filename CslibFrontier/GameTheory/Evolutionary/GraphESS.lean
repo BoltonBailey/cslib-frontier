@@ -84,9 +84,11 @@ two-player game `F : BimatrixGame α α`, the neighborhood fitness of `u` is
   - `exists_game_adversarial_mutant_beats_all_incumbent_neighbors`: without the linear-size
     constraint (e.g. a singleton mutant, cf. Vickery 1987, p. 734), the same holds with
     probability tending to `1` for all `p n = Ω(1 / n ^ c)` (`0 ≤ c < 1`), including `p n = 1`;
-  - `IsESS.eventually_forall_graphFitness_lt_complete`: at `p = 1` (`K_n`), every mutant in any
-    `ε_t`-linear mutant family eventually has strictly lower fitness than every incumbent, showing
-    that bounding `p` away from `1` is necessary for linear-size mutant sets.
+  - `IsESS.eventually_forall_graphFitness_lt_complete`: the complete-graph (`p ≡ 1`, `K_n`)
+    obstruction for linear-size mutant sets — at `p ≡ 1`, every mutant in any `ε_t`-linear mutant
+    family eventually has strictly lower fitness than every incumbent (ruling out the stated
+    linear-size strengthening at `p ≡ 1`, without establishing necessity of a uniform gap from `1`
+    for arbitrary sequences `p n → 1`).
 
 ## References
 
@@ -824,8 +826,8 @@ theorem exists_isGraphESS_complete_not_isESS :
       norm_num [F]
     exact hno ⟨s, hess⟩
 
-/-- **Boundary witness for Exercise 29.7 at `p = 1` (`K_n`)**: for any classical ESS `s` and
-mutant strategy `t ≠ s`, there is a threshold `εt > 0` such that for every `εt`-linear mutant
+/-- **Complete-graph obstruction for Exercise 29.7 at `p ≡ 1` (`K_n`)**: for any classical ESS `s`
+and mutant strategy `t ≠ s`, there is a threshold `εt > 0` such that for every `εt`-linear mutant
 family `M`, eventually every mutant in `K_n` has strictly lower fitness than every incumbent. -/
 theorem IsESS.eventually_forall_graphFitness_lt_complete {F : BimatrixGame α α} {s : α → ℝ}
     (hs : F.IsESS s) {t : α → ℝ} (ht : IsMixedStrategy t) (hne : t ≠ s) :
@@ -1695,9 +1697,11 @@ there exists a symmetric `2 × 2` game `F` (`survivorWitnessGame`), a classical 
 construct an `ε'`-linear mutant family `M` such that eventually in `n` there is a mutant `j ∈ M n`
 that has at least one incumbent neighbor and strictly higher fitness than every incumbent neighbor.
 
-By `IsESS.eventually_forall_graphFitness_lt_complete`, bounding `p` away from `1` is necessary
-when `M` is required to be `ε'`-linear (at `p = 1`, `G_n = K_n` and every mutant has strictly
-lower fitness than every incumbent). -/
+`IsESS.eventually_forall_graphFitness_lt_complete` gives the complete-graph (`p ≡ 1`, `K_n`)
+obstruction when `M` is required to be `ε'`-linear: at `p ≡ 1`, `G_n = K_n` and every mutant in
+any `ε_t`-linear mutant family eventually has strictly lower fitness than every incumbent (ruling
+out the stated strengthening at `p ≡ 1`, without establishing necessity of a uniform gap from `1`
+for arbitrary sequences `p n → 1`). -/
 theorem exists_game_adversarial_linear_mutant_beats_all_incumbent_neighbors :
     ∃ (F : BimatrixGame (Fin 2) (Fin 2)) (s t : Fin 2 → ℝ),
       F.B = F.Aᵀ ∧ F.IsESS s ∧ IsMixedStrategy t ∧ t ≠ s ∧
