@@ -9993,6 +9993,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.Basic
 public import CslibFrontier.Computability.WordRAM.Blocks
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackPropagator
 public import CslibFrontier.Logics.FirstOrder.Ordered.Successor
+public import CslibFrontier.Algorithms.Lean.Simplex.TwoPhase
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.IterateWhile
 public import CslibFrontier.Foundations.Control.Monad.FindM
 public import CslibFrontier.Computability.WordRAM.Realization.Glue

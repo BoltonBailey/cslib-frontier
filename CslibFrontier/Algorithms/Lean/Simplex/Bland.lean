@@ -84,9 +84,10 @@ number of basic variables, at most `N.choose m` bases occur, where `N = Fintype.
 
 ## Limitations
 
-A feasible starting dictionary is assumed; Phase I (finding one, or detecting infeasibility) is
-not formalized. The method is a pure Lean function over an exact field; no machine-level running
-time or bit complexity is certified.
+A feasible starting dictionary is assumed; for Phase I (finding a feasible dictionary or an
+infeasibility certificate for arbitrary right-hand sides), see
+`CslibFrontier.Algorithms.Lean.Simplex.TwoPhase`. The method is a pure Lean function over an exact
+field; no machine-level running time or bit complexity is certified.
 
 ## References
 

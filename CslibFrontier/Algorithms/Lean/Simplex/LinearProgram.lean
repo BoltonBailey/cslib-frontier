@@ -55,20 +55,25 @@ The feasible sets are written `{x | 0 ≤ x ∧ A *ᵥ x ≤ b}` and `{y | 0 ≤
 * `Dictionary.Represents.eq_zero_of_mulVec_eq_zero`: the basic columns of `A` are linearly
   independent (no nonzero kernel vector of `A` is supported on the basis), so the basic solution
   of a representing dictionary is a basic solution of `A *ᵥ x = b`.
+* `basicSolution_spec_of_equivalent`: for any feasible dictionary equivalent to the slack
+  dictionary, the first `n` coordinates of its basic solution are primal feasible with value
+  `D.objConst`.
 * `simplex_slackDictionary_spec`: the simplex method solves `max c ⬝ᵥ x` subject to `x ≥ 0`,
   `A *ᵥ x ≤ b` when `b ≥ 0`.
-* `slackDual_nonneg`, `le_slackDual_vecMul`, `slackDual_dotProduct`,
-  `isLeast_dotProduct_slackDual`: when the simplex method on the slack dictionary stops at an
-  optimal dictionary `D`, `D.slackDual` is a feasible solution of the dual program
-  `min y ⬝ᵥ b` subject to `y ≥ 0`, `c ≤ y ᵥ* A` whose value is the primal optimum
-  `D.objConst`, hence (by weak duality) an optimal one ([Chvatal1983], Chapter 5).
+* `slackDual_spec_of_equivalent`, `slackDual_nonneg`, `le_slackDual_vecMul`,
+  `slackDual_dotProduct`, `isLeast_dotProduct_slackDual`: when a dictionary `D` equivalent to the
+  slack dictionary has nonpositive reduced costs (in particular when the simplex method stops at
+  `D`), `D.slackDual` is a feasible solution of the dual program `min y ⬝ᵥ b` subject to `y ≥ 0`,
+  `c ≤ y ᵥ* A` whose value is the primal optimum `D.objConst`, hence (by weak duality) an optimal
+  one ([Chvatal1983], Chapter 5).
 
 ## Limitations
 
 Only programs with a feasible starting dictionary are covered: for `A *ᵥ x ≤ b`, `x ≥ 0` this is
-the hypothesis `b ≥ 0`. Phase I is not formalized. Strong duality itself is already in
-`CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming`, whose weak duality is used here;
-the dual solution `slackDual` is the explicit by-product of the simplex method.
+the hypothesis `b ≥ 0`. For arbitrary `b` (Phase I, infeasibility certificates and the total
+two-phase solver), see `CslibFrontier.Algorithms.Lean.Simplex.TwoPhase`. Strong duality itself is
+already in `CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming`, whose weak duality
+is used here; the dual solution `slackDual` is the explicit by-product of the simplex method.
 
 ## References
 
@@ -311,6 +316,24 @@ theorem image_value_slackDictionary :
   rw [hzx] at hz ⊢
   exact ⟨_, (withSlack_mem_feasibleSet_iff A b c _).1 hz, (value_withSlack A b c _).symm⟩
 
+/-- For any feasible dictionary `D` equivalent to `slackDictionary A b c`, the first `n`
+coordinates of `D.basicSolution` are primal feasible (`0 ≤ x`, `A *ᵥ x ≤ b`) and attain the
+objective value `D.objConst`. -/
+theorem basicSolution_spec_of_equivalent {D : Dictionary (Fin (n + m)) K}
+    (hequiv : (slackDictionary A b c).Equivalent D) (hD : D.Feasible) :
+    0 ≤ (fun j => D.basicSolution (Fin.castAdd m j)) ∧
+      A *ᵥ (fun j => D.basicSolution (Fin.castAdd m j)) ≤ b ∧
+      c ⬝ᵥ (fun j => D.basicSolution (Fin.castAdd m j)) = D.objConst := by
+  have hsolS : (slackDictionary A b c).IsSolution D.basicSolution :=
+    (hequiv.isSolution_iff _).2 D.isSolution_basicSolution
+  have hz := eq_withSlack_of_isSolution A b c hsolS
+  have hmem : D.basicSolution ∈ (slackDictionary A b c).feasibleSet :=
+    (Dictionary.mem_feasibleSet _).2 ⟨hsolS, D.feasible_iff_nonneg_basicSolution.1 hD⟩
+  rw [hz] at hmem
+  obtain ⟨h1, h2⟩ := (withSlack_mem_feasibleSet_iff A b c _).1 hmem
+  refine ⟨h1, h2, ?_⟩
+  rw [← value_withSlack A b c, ← hz, hequiv.value_eq _ hsolS, D.value_basicSolution]
+
 /-- **The simplex method with Bland's rule for `max c ⬝ᵥ x` subject to `x ≥ 0`, `A *ᵥ x ≤ b`**
 with `b ≥ 0`, started from the slack dictionary: it finds an optimal solution, read off the
 first `n` coordinates of the final basic solution, or proves the objective unbounded. -/
@@ -326,15 +349,8 @@ theorem simplex_slackDictionary_spec (hb : 0 ≤ b) :
   rcases S.simplex_spec ((feasible_slackDictionary_iff A b c).2 hb) with
     ⟨D, hrun, hequiv, hD, hgreat⟩ | ⟨hrun, hunb⟩
   · rw [image_value_slackDictionary] at hgreat
-    have hsolS : S.IsSolution D.basicSolution :=
-      (hequiv.isSolution_iff _).2 D.isSolution_basicSolution
-    have hz := eq_withSlack_of_isSolution A b c hsolS
-    have hmem : D.basicSolution ∈ S.feasibleSet :=
-      (Dictionary.mem_feasibleSet _).2 ⟨hsolS, D.feasible_iff_nonneg_basicSolution.1 hD⟩
-    rw [hz] at hmem
-    obtain ⟨h1, h2⟩ := (withSlack_mem_feasibleSet_iff A b c _).1 hmem
-    refine .inl ⟨D, hrun, hgreat, h1, h2, ?_⟩
-    rw [← value_withSlack A b c, ← hz, hequiv.value_eq _ hsolS, D.value_basicSolution]
+    obtain ⟨h1, h2, h3⟩ := basicSolution_spec_of_equivalent A b c hequiv hD
+    exact .inl ⟨D, hrun, hgreat, h1, h2, h3⟩
   · exact .inr ⟨hrun, image_value_slackDictionary A b c ▸ hunb⟩
 
 /-- The **dual solution read off a dictionary** on the variables of a slack dictionary: the
@@ -344,13 +360,13 @@ solution of the dual program (`isLeast_dotProduct_slackDual`). -/
 @[expose] def Dictionary.slackDual (D : Dictionary (Fin (n + m)) K) (i : Fin m) : K :=
   if Fin.natAdd n i ∈ D.basis then 0 else -D.objCoeff (Fin.natAdd n i)
 
-/-- The three dual facts at once: the read-off `D.slackDual` is nonnegative, satisfies
-`c ≤ y ᵥ* A` and has value `D.objConst`. -/
-private theorem slackDual_spec (hb : 0 ≤ b) {D : Dictionary (Fin (n + m)) K}
-    (h : (slackDictionary A b c).simplex = .optimal D) :
+/-- Any dictionary `D` equivalent to `slackDictionary A b c` with nonpositive reduced costs yields
+a nonnegative dual solution `D.slackDual` satisfying `c ≤ D.slackDual ᵥ* A` with value
+`D.objConst` ([Chvatal1983], Chapter 5). -/
+theorem slackDual_spec_of_equivalent {D : Dictionary (Fin (n + m)) K}
+    (hequiv : (slackDictionary A b c).Equivalent D)
+    (hopt : ∀ j ∉ D.basis, D.objCoeff j ≤ 0) :
     0 ≤ D.slackDual ∧ c ≤ D.slackDual ᵥ* A ∧ D.slackDual ⬝ᵥ b = D.objConst := by
-  set S := slackDictionary A b c
-  obtain ⟨hequiv, -, -, hopt⟩ := S.run_eq_optimal ((feasible_slackDictionary_iff A b c).2 hb) h
   set g : Fin (n + m) → K := fun j => if j ∈ D.basis then 0 else D.objCoeff j with hg
   have hgle (j) : g j ≤ 0 := by
     dsimp [g]
@@ -384,6 +400,15 @@ private theorem slackDual_spec (hb : 0 ≤ b) {D : Dictionary (Fin (n + m)) K}
     Finset.sum_eq_single k (fun j _ hj => by rw [Pi.single_eq_of_ne hj, mul_zero])
       (fun h => absurd (Finset.mem_univ k) h), Pi.single_eq_same, mul_one] at hk
   linarith [hgle (Fin.castAdd m k)]
+
+/-- The three dual facts at once: the read-off `D.slackDual` is nonnegative, satisfies
+`c ≤ y ᵥ* A` and has value `D.objConst`. -/
+private theorem slackDual_spec (hb : 0 ≤ b) {D : Dictionary (Fin (n + m)) K}
+    (h : (slackDictionary A b c).simplex = .optimal D) :
+    0 ≤ D.slackDual ∧ c ≤ D.slackDual ᵥ* A ∧ D.slackDual ⬝ᵥ b = D.objConst :=
+  let ⟨hequiv, _, _, hopt⟩ :=
+    (slackDictionary A b c).run_eq_optimal ((feasible_slackDictionary_iff A b c).2 hb) h
+  slackDual_spec_of_equivalent A b c hequiv hopt
 
 /-- The dual solution read off the final dictionary is nonnegative ([Chvatal1983], Chapter 5):
 the reduced costs of the final dictionary are nonpositive. -/
