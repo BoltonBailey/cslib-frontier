@@ -154,6 +154,37 @@ register_result "rsh-weak-rketh-equivalence" where
     repeated clauses and large labels. The fixed-width language rejects wider formulas. \
     The entry covers the decision equivalences."
 
+register_result "rsharp-sh-fixed-width-size" where
+  title := "Randomized counting SH in terms of fixed-width formula size"
+  topic := "fine-grained complexity"
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Lemma 2.1 and Theorem 7.1(a) (counting fixed-width size step)",
+      locator := "arXiv:2611.02650v2, §2.1, pp. 5–6 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.rSharpSH_iff_SharpKSAT]
+  scope := "For each fixed k ≥ 3, randomized counting SH is equivalent to ruling out a fixed \
+    power saving for exact #kSAT measured in occurring variables plus clauses. The unrestricted \
+    measure also includes literal occurrences. The seeded multitape machines have worst-case \
+    time bounds and error at most one third for the exact binary count. The native CNF encoding \
+    allows polynomial overhead in actual input length. The width-guarded counter returns zero \
+    on wider formulas."
+
+register_result "rsharp-sh-iff-weak-rsharp-eth" where
+  title := "Randomized counting SH is equivalent to Weak randomized #ETH"
+  topic := "fine-grained complexity"
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Theorem 7.1(a) (counting equivalence)",
+      locator := "arXiv:2611.02650v2, §7, pp. 10–11" }
+  ]
+  theorems := [Cslib.Complexity.rSharpSH_iff_WeakRSharpETH]
+  scope := "Randomized counting SH for unrestricted CNF is equivalent to ruling out a fixed \
+    power saving in occurring variables for exact #3SAT. Both hypotheses use worst-case seeded \
+    multitape time, exact binary outputs with error at most one third, and polynomial overhead \
+    in the encoded input length. Counts are over occurring variables, and the width-three \
+    counter returns zero on wider formulas."
+
 register_result "rsh-exponent-transfer" where
   title := "Exponent transfer under the randomized Satisfiability Hypothesis"
   topic := "fine-grained complexity"

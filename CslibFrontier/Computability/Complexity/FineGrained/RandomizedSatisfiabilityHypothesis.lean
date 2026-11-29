@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedPowerTime
-public import CslibFrontier.Computability.Complexity.FineGrained.SatisfiabilityHypothesis
+public import CslibFrontier.Computability.Complexity.FineGrained.SharpSatisfiabilityHypothesis
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Complexity.FineGrained.CountingPowerSearch
 
@@ -20,11 +20,16 @@ The bounded-error decision hypothesis of [MITHardnessGroup2026SH, v2, §7] impli
 counterpart. The fixed-width size formulation and exponent transfer preserve the seed error
 bound through a single deterministic reduction. The variable-count equivalences amplify the
 leaf solvers and combine their decisions using a shared seed across sparsification branches.
+Exact counting uses parsimonious reductions for the size formulation and sums the disjoint
+leaf counts after plurality amplification.
 
 ## Main definitions
 
 * `Cslib.Complexity.rSH`: the bounded-error decision Satisfiability Hypothesis.
-* `Cslib.Complexity.WeakRKETH` and `Cslib.Complexity.WeakRETH`: the variable-count hypotheses.
+* `Cslib.Complexity.WeakRKETH` and `Cslib.Complexity.WeakRETH`: the decision variable-count
+  hypotheses.
+* `Cslib.Complexity.rSharpSH` and `Cslib.Complexity.WeakRSharpETH`: the randomized counting
+  hypotheses in full CNF size and the width-three variable count.
 
 ## Main results
 
@@ -32,6 +37,8 @@ leaf solvers and combine their decisions using a shared seed across sparsificati
 * `Cslib.Complexity.rSH_iff_KSAT`: the fixed-width formula-size formulation.
 * `Cslib.Complexity.rSH_iff_WeakRKETH` and `Cslib.Complexity.rSH_iff_WeakRETH`: the
   fixed-width variable-count equivalences.
+* `Cslib.Complexity.rSharpSH_iff_SharpKSAT` and `Cslib.Complexity.rSharpSH_iff_WeakRSharpETH`:
+  the randomized exact counting equivalences in formula size and variable count.
 * `Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_of_reduction`: exponent transfer
   to bounded-error promise solvers under randomized SH.
 
@@ -44,7 +51,7 @@ public section
 
 namespace Cslib.Complexity
 
-open Cslib.Logic.PL PromiseProblem
+open Cslib.Logic.PL PromiseProblem Turing.MultiTapeTM
 
 /-- The randomized Satisfiability Hypothesis [MITHardnessGroup2026SH, v2, §7, p. 10].
 It rules out any fixed power saving for unrestricted CNF satisfiability with two-sided error
@@ -70,7 +77,7 @@ theorem rSH_iff_KSAT {k : ℕ} (hk : 3 ≤ k) :
       ¬SolvesWithErrorInPowerExpTime (ofSet (KSAT k)) encCNF ErrorModel.bounded
         (fun φ => φ.numVars + φ.length) p := by
   obtain ⟨f, K, hf, hmem, hsize⟩ := SAT.exists_linear_size_reduction_toKSAT hk
-  obtain ⟨g, L, hg, hmem', hsize'⟩ := KSAT.exists_linear_size_reduction_toSAT k
+  obtain ⟨g, L, hg, hmem', _, hsize'⟩ := KSAT.exists_linear_size_reduction_toSAT k
   constructor
   · intro h p hp hp₁ hsolver
     apply h p hp hp₁
@@ -94,6 +101,12 @@ polynomial factor in the original binary encoding. This is the native variable-c
 /-- Weak randomized ETH is the width-three instance of weak randomized `k`-ETH. -/
 abbrev WeakRETH : Prop := WeakRKETH 3
 
+private theorem numVars_le_formulaSize (φ : CNF ℕ) :
+    (φ.numVars + 1 : ℝ) ≤
+      (↑(0 : ℕ) + 1 : ℝ) * ((φ.numVars + φ.length : ℕ) + 1 : ℝ) ^ (1 : ℝ) := by
+  rw [Nat.cast_zero, zero_add, one_mul, Real.rpow_one]
+  exact_mod_cast Nat.add_le_add_right (Nat.le_add_right φ.numVars φ.length) 1
+
 /-- For every fixed width at least three, the randomized Satisfiability Hypothesis is
 equivalent to weak randomized `k`-ETH [MITHardnessGroup2026SH, v2, §7, Theorem 7.1(a)].
 Both directions use the native worst-case time and bounded-error predicates. -/
@@ -102,13 +115,9 @@ theorem rSH_iff_WeakRKETH {k : ℕ} (hk : 3 ≤ k) : rSH ↔ WeakRKETH k := by
   constructor
   · intro h p hp hp₁ hsolver
     apply h p hp hp₁
-    have hsize (φ : CNF ℕ) : (φ.numVars + 1 : ℝ) ≤
-        (↑(0 : ℕ) + 1 : ℝ) * ((φ.numVars + φ.length : ℕ) + 1 : ℝ) ^ (1 : ℝ) := by
-      rw [Nat.cast_zero, zero_add, one_mul, Real.rpow_one]
-      exact_mod_cast Nat.add_le_add_right (Nat.le_add_right φ.numVars φ.length) 1
     simpa only [one_mul] using hsolver.of_polyTime_promiseReduction (A := ofSet (KSAT k)) (r := id)
-      Turing.MultiTapeTM.ComputableInPolyTime.id' (fun _ ha => ha) (fun _ ha => ha)
-      (K := 0) hsize zero_le_one hp.le
+      ComputableInPolyTime.id' (fun _ ha => ha) (fun _ ha => ha)
+      (K := 0) numVars_le_formulaSize zero_le_one hp.le
   · intro h p hp hp₁ hsolver
     obtain ⟨q, hq, hq₁, hqsolver⟩ :=
       hsolver.KSAT_numVars_of_size ((by decide : 2 ≤ 3).trans hk) hp hp₁
@@ -137,5 +146,60 @@ theorem rSH.not_solvesWithErrorInPowerExpTime_of_reduction (hSH : rSH)
   exact (rSH_iff_KSAT (k := 3) le_rfl).mp hSH (max q ((b + η) * p))
     (lt_max_of_lt_right (mul_pos (add_pos hb hη) hp)) (max_lt hq hηp)
     (h.of_promiseReduction (A := ofSet ThreeSAT) hf hyes hno (K := K) hK hp.le)
+
+/-- The randomized counting Satisfiability Hypothesis [MITHardnessGroup2026SH, v2, §7, p. 10].
+It rules out bounded-error exact counting with a fixed power saving for unrestricted CNF.
+The exact count and size use occurring variables, as in `SharpSH`. Time is worst-case over the
+seed and includes a polynomial in the original binary encoding length. -/
+@[expose] def rSharpSH : Prop :=
+  ∀ p : ℝ, 0 < p → p < 1 →
+    ¬ComputesWithErrorInPowerExpTime SharpSAT encCNF encNat (1 / 3)
+      (fun φ => φ.numVars + φ.length + φ.vars.length) p
+
+/-- Weak randomized #ETH for width-three CNF in the variable count
+[MITHardnessGroup2026SH, v2, §7, Theorem 7.1(a)]. The output must equal the exact
+occurring-variable count with probability at least `2 / 3`. The exponent measures those
+variables, and the polynomial factor charges the original binary encoding length. -/
+@[expose] def WeakRSharpETH : Prop :=
+  ∀ p : ℝ, 0 < p → p < 1 →
+    ¬ComputesWithErrorInPowerExpTime SharpThreeSAT encCNF encNat (1 / 3) CNF.numVars p
+
+/-- The fixed-width size formulation of the randomized counting hypothesis
+[MITHardnessGroup2026SH, v2, §7, proof of Theorem 7.1(a)]. The deterministic reductions
+preserve the entire count and therefore the probability of a correct answer. -/
+theorem rSharpSH_iff_SharpKSAT {k : ℕ} (hk : 3 ≤ k) :
+    rSharpSH ↔ ∀ p : ℝ, 0 < p → p < 1 →
+      ¬ComputesWithErrorInPowerExpTime (SharpKSAT k) encCNF encNat (1 / 3)
+        (fun φ => φ.numVars + φ.length) p := by
+  obtain ⟨f, K, hf, heq, hsize⟩ := SharpSAT.exists_linear_size_reduction_toSharpKSAT hk
+  obtain ⟨g, L, hg, heq', hsize'⟩ := SharpKSAT.exists_linear_size_reduction_toSharpSAT k
+  constructor
+  · intro h p hp hp₁ hsolver
+    apply h p hp hp₁
+    simpa only [heq, one_mul] using
+      hsolver.of_polyTime_reduction hf (K := K) hsize zero_le_one hp.le
+  · intro h p hp hp₁ hsolver
+    apply h p hp hp₁
+    simpa only [heq', one_mul] using
+      hsolver.of_polyTime_reduction hg (K := L) hsize' zero_le_one hp.le
+
+/-- The counting equivalence in [MITHardnessGroup2026SH, v2, §7, Theorem 7.1(a)].
+The size-to-variable direction uses disjoint sparsification and a shared seed for the amplified
+leaf counters. The paper measures declared variables, including unused ones (v2, footnote 2).
+Here the endpoints measure and count over occurring variables. The sparsification proof declares
+exactly the densely relabeled occurring variables at the root and preserves that range at every
+leaf. The time bound includes a polynomial in the original encoded length. -/
+theorem rSharpSH_iff_WeakRSharpETH : rSharpSH ↔ WeakRSharpETH := by
+  rw [rSharpSH_iff_SharpKSAT (k := 3) le_rfl]
+  constructor
+  · intro h p hp hp₁ hsolver
+    apply h p hp hp₁
+    rw [SharpKSAT_three]
+    simpa only [Function.comp_id, one_mul] using hsolver.of_polyTime_reduction
+      (r := id) (ComputableInPolyTime.id' : ComputableInPolyTime id encCNF encCNF)
+      (K := 0) numVars_le_formulaSize zero_le_one hp.le
+  · intro h p hp hp₁ hsolver
+    obtain ⟨q, hq, hq₁, hcount⟩ := hsolver.SharpKSAT_numVars_of_size (by decide) hp hp₁
+    exact h q hq hq₁ (by simpa only [SharpKSAT_three] using hcount)
 
 end Cslib.Complexity

@@ -57,6 +57,11 @@ example (h : rSH) :
 example {k : ℕ} (hk : 3 ≤ k) : WeakRETH ↔ WeakRKETH k :=
   rSH_iff_WeakRETH.symm.trans (rSH_iff_WeakRKETH hk)
 
+-- The counting equivalence keeps the bound on the probability of an incorrect exact count.
+example (h : rSharpSH) :
+    ¬ComputesWithErrorInPowerExpTime SharpThreeSAT encCNF encNat (1 / 3) CNF.numVars (1 / 2) :=
+  rSharpSH_iff_WeakRSharpETH.mp h _ (by norm_num) (by norm_num)
+
 -- The general transfer applies at a fixed exponent to a concrete deterministic reduction.
 example (h : rSH) :
     ¬SolvesWithErrorInPowerExpTime (ofSet ThreeSAT) encCNF ErrorModel.bounded
