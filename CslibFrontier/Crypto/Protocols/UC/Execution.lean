@@ -63,9 +63,9 @@ evaluated at `κ` plus the adversary's budget.
 * `Cslib.Crypto.Protocols.UC.RoutedNetQ`, `Cslib.Crypto.Protocols.UC.RoutedNetR`,
   `Cslib.Crypto.Protocols.UC.ExecAdversary`: the network port of a protocol behind
   static-corruption routing, and the adversaries that talk to it.
-* `Cslib.Crypto.Protocols.UC.corruptRouter`, `Cslib.Crypto.Protocols.UC.liftNet`,
-  `Cslib.Crypto.Protocols.UC.liftAdversary`: static-corruption routing and the adversary's place in
-  front of the network port.
+* `Cslib.Crypto.Protocols.UC.routeNet`, `Cslib.Crypto.Protocols.UC.corruptRouter`,
+  `Cslib.Crypto.Protocols.UC.liftNet`, `Cslib.Crypto.Protocols.UC.liftAdversary`:
+  static-corruption routing and the adversary's place in front of the network port.
 * `Cslib.Crypto.Protocols.UC.execMachine`, `Cslib.Crypto.Protocols.UC.exec`,
   `Cslib.Crypto.Protocols.UC.advantage`: the execution experiment and its distinguishing advantage.
 * `Cslib.Crypto.Protocols.UC.Protocol.PolyBounded`,
@@ -192,6 +192,30 @@ section Execution
 
 variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
 
+/-- Network-side static-corruption routing over a monad `m`: an adversary-routed input
+`.inl (i, x)` reaches `onIn i x` only when `i ∈ C` (returning `.inl none` otherwise), and a
+network query `.inr q` is forwarded to `onBack q`. -/
+@[expose] def routeNet {m : Type → Type} [Monad m] {n : ℕ} {In Out NetQ NetR : Type}
+    (C : Finset (Fin n)) (onIn : Fin n → In → m (Option Out)) (onBack : NetQ → m NetR) :
+    RoutedNetQ n In NetQ → m (RoutedNetR Out NetR)
+  | .inl (i, x) => if i ∈ C then Sum.inl <$> onIn i x else pure (.inl none)
+  | .inr q => Sum.inr <$> onBack q
+
+/-- Library infrastructure (no cited result): `routeNet` on an adversary-routed party input runs
+`onIn` for corrupted parties and refuses honest parties. -/
+@[simp] theorem routeNet_inl {m : Type → Type} [Monad m] {n : ℕ} {In Out NetQ NetR : Type}
+    (C : Finset (Fin n)) (onIn : Fin n → In → m (Option Out)) (onBack : NetQ → m NetR)
+    (i : Fin n) (x : In) :
+    routeNet C onIn onBack (.inl (i, x)) =
+      if i ∈ C then Sum.inl <$> onIn i x else pure (.inl none) := rfl
+
+/-- Library infrastructure (no cited result): `routeNet` on a network query forwards to `onBack`
+and wraps the reply in `Sum.inr`. -/
+@[simp] theorem routeNet_inr {m : Type → Type} [Monad m] {n : ℕ} {In Out NetQ NetR : Type}
+    (C : Finset (Fin n)) (onIn : Fin n → In → m (Option Out)) (onBack : NetQ → m NetR)
+    (q : NetQ) :
+    routeNet C onIn onBack (.inr q) = Sum.inr <$> onBack q := rfl
+
 /-- Static-corruption routing. The environment's input `(i, x)` reaches party `i` only when `i` is
 honest; the adversary's `.inl (i, x)` reaches party `i` only when `i` is corrupted; every other
 network query of the adversary is forwarded to the protocol. -/
@@ -203,9 +227,7 @@ network query of the adversary is forwarded to the protocol. -/
   init := P.init
   handle
     | .inl (i, x) => if i ∈ C then pure none else P.handle (.inl (i, x))
-    | .inr (.inl (i, x)) =>
-        if i ∈ C then Sum.inl <$> P.handle (.inl (i, x)) else pure (.inl none)
-    | .inr (.inr q) => Sum.inr <$> P.handle (.inr q)
+    | .inr q => routeNet C (fun i x => P.handle (.inl (i, x))) (fun b => P.handle (.inr b)) q
 
 /-- Library infrastructure (no cited result): on an honest party query (`i ∉ C`), `corruptRouter`
 forwards the activation to `P`. -/
@@ -230,7 +252,7 @@ forwards the activation to `P`. -/
     (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     {i : Fin n} (hi : i ∈ C) (x : In) :
     (corruptRouter C P).handle (.inr (.inl (i, x))) = Sum.inl <$> P.handle (.inl (i, x)) := by
-  simp only [corruptRouter, hi, ↓reduceIte]
+  simp only [corruptRouter, routeNet, hi, ↓reduceIte]
 
 /-- Library infrastructure (no cited result): on an adversary-routed query to an honest party
 (`i ∉ C`), `corruptRouter` returns `.inl none` without changing `P`'s state. -/
@@ -238,7 +260,7 @@ forwards the activation to `P`. -/
     (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     {i : Fin n} (hi : i ∉ C) (x : In) :
     (corruptRouter C P).handle (.inr (.inl (i, x))) = pure (.inl none) := by
-  simp only [corruptRouter, hi, ↓reduceIte]
+  simp only [corruptRouter, routeNet, hi, ↓reduceIte]
   rfl
 
 /-- Library infrastructure (no cited result): on a network query `.inr q`, `corruptRouter` forwards

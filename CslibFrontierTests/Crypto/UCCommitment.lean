@@ -408,7 +408,7 @@ private theorem handle_otpReal_deliverCommit (κ : ℕ) (c o : Bool) :
     ((corruptRouter ∅ (oneTimePadScheme.toProtocol κ ∅)).handle
       (Sum.inr (.inr (.deliverCommit c)))).run (otpRealState κ (.committed c o) .waiting) =
       pure (.inr .ack, otpRealState κ (.committed c o) (.committed c)) := by
-  simp [corruptRouter, PlainCommitmentScheme.toProtocol, otpRealState, StateT.run,
+  simp [corruptRouter, routeNet, PlainCommitmentScheme.toProtocol, otpRealState, StateT.run,
     Functor.map, StateT.map]
 
 private theorem handle_otpReal_query_committed (κ : ℕ) (s₁ : CommitterState Bool Bool) (c : Bool) :
@@ -430,8 +430,8 @@ private theorem handle_otpReal_deliverOpen (κ : ℕ) (c o : Bool) :
     ((corruptRouter ∅ (oneTimePadScheme.toProtocol κ ∅)).handle
       (Sum.inr (.inr (.deliverOpen o)))).run (otpRealState κ (.opened c o) (.committed c)) =
       pure (.inr .ack, otpRealState κ (.opened c o) (.finished (some (c ^^ o)))) := by
-  dsimp only [corruptRouter, PlainCommitmentScheme.toProtocol, oneTimePadScheme, otpRealState,
-    StateT.run, Functor.map, StateT.map]
+  dsimp only [corruptRouter, routeNet, PlainCommitmentScheme.toProtocol, oneTimePadScheme,
+    otpRealState, StateT.run, Functor.map, StateT.map]
   simp [ProbOracleComp.sample_pure]
 
 private theorem handle_otpReal_query_finished (κ : ℕ) (s₁ : CommitterState Bool Bool) (b : Bool) :

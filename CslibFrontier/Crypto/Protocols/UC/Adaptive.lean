@@ -883,7 +883,7 @@ private theorem runFrom_adaptiveRouter_liftStaticNetProgram {α β : Type}
       rcases q with ⟨i, x⟩ | nq <;>
         simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query] <;>
         erw [Machine.runFrom_map, Machine.runFrom_query, bind_map_left] <;>
-        dsimp only [adaptiveRouter, corruptRouter, AdaptiveProtocol.toStatic] <;>
+        dsimp only [adaptiveRouter, corruptRouter, routeNet, AdaptiveProtocol.toStatic] <;>
         (conv_lhs => dsimp only [StateT.run])
       · by_cases hi : i ∈ C₀
         · simp only [hi, hrs' ▸ hi, ↓reduceIte]

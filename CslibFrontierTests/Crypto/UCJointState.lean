@@ -331,7 +331,7 @@ theorem demux_nontrivial_corrupted_witness :
       orOuter, StateT.run]
     erw [liftParty_toJoint_two]
     simp only [map_bind, map_pure, bind_assoc, pure_bind, Sum.elim_inr]
-    simp only [pure_bind, Machine.run, Machine.link, corruptRouter,
+    simp only [pure_bind, Machine.run, Machine.link, corruptRouter, routeNet,
       IdealFunctionality.multiSession, IdealFunctionality.toProtocol, lazySessionStep,
       Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
       ProbOracleComp.sample_pure, StateT.run_map, map_bind,
@@ -430,7 +430,7 @@ private theorem backdoor_creation_prefix (iPoll : Fin 2) :
     StateT.run]
   erw [liftParty_toJoint_one]
   simp only [map_bind, map_pure, bind_assoc, pure_bind, Sum.elim_inr]
-  simp only [pure_bind, bind_map_left, Machine.run, Machine.link, corruptRouter,
+  simp only [pure_bind, bind_map_left, Machine.run, Machine.link, corruptRouter, routeNet,
     coinBackdoorFunc, IdealFunctionality.multiSession, IdealFunctionality.toProtocol,
     lazySessionStep, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
     ProbOracleComp.sample_pure, StateT.run_map, map_bind,

@@ -175,7 +175,7 @@ theorem corruptRouter_fcoin_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
     (corruptRouter C (fcoin.toProtocol κ C)).IsBounded 1 := by
   refine ⟨OracleComp.IsCostBounded.pure _ 1, fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q <;> (try by_cases hi : i ∈ C) <;>
-    dsimp only [corruptRouter] <;> (try simp only [hi, ↓reduceIte]) <;>
+    dsimp only [corruptRouter, routeNet] <;> (try simp only [hi, ↓reduceIte]) <;>
     first | exact OracleComp.IsCostBounded.pure _ 1 | exact (fcoin_isBounded κ C).2 _ s
           | (erw [StateT.run_map]; exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
               ((fcoin_isBounded κ C).2 _ s))

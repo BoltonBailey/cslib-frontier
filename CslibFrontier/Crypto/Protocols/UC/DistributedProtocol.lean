@@ -328,18 +328,18 @@ theorem corruptRouter_runFrom_parties_eq (P : DistributedProtocol n In Out NetQ 
       exact (P.mem_support_closeEval_handle_input κ i x s' hy' hji).symm
   · by_cases hi : i ∈ C
     · have hji : j ≠ i := fun h => hj (h ▸ hi)
-      simp only [corruptRouter, hi, ↓reduceIte] at hy'
+      simp only [corruptRouter, routeNet, hi, ↓reduceIte] at hy'
       dsimp only [Functor.map, StateT.map] at hy'
       erw [Machine.mem_support_closeEval_bind] at hy'
       obtain ⟨z, hz, hy''⟩ := hy'
       erw [Machine.mem_support_closeEval_pure] at hy''
       rw [hy'']
       exact (P.mem_support_closeEval_handle_input κ i x s' hz hji).symm
-    · simp only [corruptRouter, hi, ↓reduceIte] at hy'
+    · simp only [corruptRouter, routeNet, hi, ↓reduceIte] at hy'
       change y' ∈ (Machine.closeEval (pure (Sum.inl none, s'))).support at hy'
       rw [Machine.mem_support_closeEval_pure] at hy'
       rw [hy']
-  · simp only [corruptRouter] at hy'
+  · simp only [corruptRouter, routeNet] at hy'
     dsimp only [Functor.map, StateT.map] at hy'
     erw [Machine.mem_support_closeEval_bind] at hy'
     obtain ⟨z, hz, hy''⟩ := hy'

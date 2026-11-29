@@ -415,13 +415,13 @@ private theorem wordHandle_routeCorrupt {n : ℕ} {ιI : Type} {I : ιI → Type
       WordPort.sum, Decoder.sum]
     cases w.headD false
     · rw [ite_eq_right Bool.false_ne_true]
-      dsimp only [UC.routeCorrupt]
+      dsimp only [UC.routeCorrupt, UC.routeNet]
       by_cases hmem : (party.queryDecoder.decode w.tail).1 ∈ p.corrupted <;>
         simp only [hmem, Bool.false_eq_true, ↓reduceIte, StateT.run_map, StateT.run_pure,
           ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, ProbOracleComp.simulate_pure,
           map_pure, Functor.map_map, encSum_inl] <;> rfl
     · rw [ite_eq_left rfl]
-      simp only [UC.routeCorrupt, StateT.run_map, ProbOracleComp.lowerWith,
+      simp only [UC.routeCorrupt, UC.routeNet, StateT.run_map, ProbOracleComp.lowerWith,
         ProbOracleComp.simulate_map, Functor.map_map, encSum_inr]
       rfl
 

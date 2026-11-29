@@ -107,8 +107,8 @@ theorem Machine.IsReplyBounded.routeCorrupt {n : ℕ} {ιI : Type} {I : ιI → 
   refine ⟨fun p => bound p + (party.reply none).length + 1,
     (hpoly.add (PolyBounded.const _)).add (PolyBounded.const 1), fun p q => ?_⟩
   rcases q with ⟨i, inp⟩ | ⟨i, inp⟩ | nq <;>
-    simp only [UC.routeCorrupt, WordInterface.protocol, WordInterface.sum, WordInterface.net,
-      WordPort.sum] <;> intro s x hx
+    simp only [UC.routeCorrupt, UC.routeNet, WordInterface.protocol, WordInterface.sum,
+      WordInterface.net, WordPort.sum] <;> intro s x hx
   · split_ifs at hx with hi
     · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
       exact (Nat.le_add_left _ _).trans (Nat.le_add_right _ _)

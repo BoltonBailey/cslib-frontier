@@ -344,7 +344,8 @@ private theorem stateT_map_apply {σ α β : Type} {m : Type → Type} [Monad m]
 
 /-- Unfold one activation of the machines compared in `eval_exec_fsig_sigSim`. -/
 local macro "sig_step" : tactic => `(tactic|
-  simp only [Machine.comp, routeCorrupt, corruptRouter, liftAdversary, liftNet, Machine.liftRight,
+  simp only [Machine.comp, routeCorrupt, corruptRouter, routeNet, liftAdversary, liftNet,
+    Machine.liftRight,
     execMachine, HybridFunctionality.toMachine, IdealFunctionality.toProtocol, sigHybrid, sigSim,
     sigLedger, fsig, StateT.run, StateT.lift, stateT_pure_apply, stateT_map_apply,
     Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, Machine.runFrom_sample,

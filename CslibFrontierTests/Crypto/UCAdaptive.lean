@@ -712,7 +712,7 @@ theorem static_embedding_check (κ : ℕ) (z : List Bool) :
       ↓reduceIte, Fin.val_zero, Option.isNone_none, Bool.and_self, and_self, bind_pure_comp]
   have hM1 (s : CoinState) : (M.handle (.inr (.inl (1, .poll)))).run s =
       pure (.inl s.delivered1, s) := by
-    simp only [M, corruptRouter, AdaptiveProtocol.toStatic, P_coin, hmem, ↓reduceIte,
+    simp only [M, corruptRouter, routeNet, AdaptiveProtocol.toStatic, P_coin, hmem, ↓reduceIte,
       StateT.run, Fin.val_one]; rfl
   have htail (b' : Bool) : Prod.fst <$> (Equiv.prodAssoc Bool A.State M.State <$> M.runFrom
       (ProbOracleComp.query

@@ -571,17 +571,18 @@ private theorem link_toJoint_eq_relabelSessionProg {m n : ℕ}
         rcases nq with ⟨i, x⟩ | q | ⟨i, req⟩ | req
         · simp only [demuxNetQuery]; erw [Machine.runFrom_query, Machine.runFrom_query]
           by_cases hi : i ∈ C
-          · simp only [routeCorrupt, hi, ↓reduceIte, hybridWrap, multiHybridWrap,
+          · simp only [routeCorrupt, routeNet, hi, ↓reduceIte, hybridWrap, multiHybridWrap,
               MultiHybridProtocol.toJoint]
             repeat erw [StateT.run_map]
             simp only [StateT.run]
             erw [interpret_liftParty_toJoint (((ρ κ C).handle (.inl (i, x))).run sρ),
               OracleComp.interpret_map, bind_map_left, bind_map_left]
             exact bind_congr fun p => ih (Sum.inl p.1) p.2
-          · simp only [routeCorrupt, hi, ↓reduceIte, StateT.run]
+          · simp only [routeCorrupt, routeNet, hi, ↓reduceIte, StateT.run]
             erw [OracleComp.interpret_pure, pure_bind]; exact ih (.inl none) sρ
         · simp only [demuxNetQuery]; erw [Machine.runFrom_query, Machine.runFrom_query]
-          simp only [routeCorrupt, hybridWrap, multiHybridWrap, MultiHybridProtocol.toJoint]
+          simp only [routeCorrupt, routeNet, hybridWrap, multiHybridWrap,
+            MultiHybridProtocol.toJoint]
           simp only [StateT.run_map]; simp only [StateT.run]
           erw [liftParty_map, liftMultiParty_map,
             interpret_liftParty_toJoint (((ρ κ C).handle (.inr q)).run sρ),
@@ -590,7 +591,7 @@ private theorem link_toJoint_eq_relabelSessionProg {m n : ℕ}
           exact bind_congr fun (x : NetR × _) => ih (Sum.inr (Sum.inl x.1)) x.2
         all_goals
           simp only [demuxNetQuery]; erw [Machine.runFrom_query, Machine.runFrom_query]
-          simp only [routeCorrupt, hybridWrap, multiHybridWrap]
+          simp only [routeCorrupt, routeNet, hybridWrap, multiHybridWrap]
           repeat erw [StateT.run_map]
           repeat erw [StateT.run_lift]
           simp only [bind_pure_comp, Functor.map_map, bind_map_left]
@@ -624,7 +625,7 @@ private theorem run_corruptRouter_stripCorruptHandler {n : ℕ}
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩ <;> dsimp only [stripCorruptHandler] <;>
     (try split_ifs with hi) <;> try exact Machine.runFrom_query _ _ _
   all_goals
-    simp only [corruptRouter, hi, ↓reduceIte]
+    simp only [corruptRouter, routeNet, hi, ↓reduceIte]
     rfl
 
 private theorem handle_corruptRouter_multiSession_inl {m n : ℕ}
@@ -656,7 +657,7 @@ private theorem handle_corruptRouter_multiSession_inr {m n : ℕ}
         ((SSP.parFinLazy fun _ : Fin m => corruptRouter C (F.toProtocol κ C)).handle
           (j, .inr nq)).run s := by
   rcases nq with ⟨i, x⟩ | bq <;> dsimp only [SSP.parFinLazy] at s ⊢ <;>
-    simp only [corruptRouter, hnq, ↓reduceIte, StateT.run_map]
+    simp only [corruptRouter, routeNet, hnq, ↓reduceIte, StateT.run_map]
   all_goals
     erw [StateT.run_map]
     dsimp only [IdealFunctionality.multiSession, IdealFunctionality.toProtocol, lazySessionStep,
@@ -735,7 +736,7 @@ private theorem eval_run_multiSession_relabel {m n : ℕ}
     rcases q with ⟨i, x⟩ | ⟨i, x⟩ | bq <;> dsimp only [stripHandler] <;>
       (try split_ifs with hi) <;> try exact Machine.runFrom_query _ _ _
     all_goals
-      simp only [SSP.parFin, M, corruptRouter, hi, ↓reduceIte,
+      simp only [SSP.parFin, M, corruptRouter, routeNet, hi, ↓reduceIte,
         StateT.run_pure, map_pure, Function.update_eq_self]
       rfl
   rw [hP₂, hLazy, SSP.run_parFinLazy_eq_parFin, hEager]

@@ -222,7 +222,8 @@ theorem eval_exec_coinRelay_grows_state (κ : ℕ) (z : List Bool) :
   simp only [absorbAdversary, relayDummyAdv, dummyAdversary, liftAdversary, Machine.liftRight_id,
     Machine.link_id]
   simp only [Machine.link, queryTwiceAndCheckCount, Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.runFrom_pure, routeCorrupt, zero_notMem_corruptOne, ↓reduceIte, StateT.run_map]
+    Machine.runFrom_pure, routeCorrupt, routeNet, zero_notMem_corruptOne, ↓reduceIte,
+    StateT.run_map]
   simp only [coinRelay, HybridFunctionality.toMachine, ↓reduceIte, ProbOracleComp.sample_pure,
     StateT.run_bind, StateT.run_lift, StateT.run_map, StateT.run_modify, StateT.run_get, pure_bind,
     bind_pure_comp, map_pure, map_bind, bind_map_left, Functor.map_map, decide_true]
@@ -344,7 +345,7 @@ private theorem advQueryBackdoorOnlyReduction_eq_pure (κ : ℕ) (z : List Bool)
   simp only [absorbAdversary, relayDummyAdv, dummyAdversary, liftAdversary, Machine.liftRight_id,
     Machine.link_id]
   simp only [Machine.link, advQueryBackdoorOnly, Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.runFrom_pure, routeCorrupt, StateT.run_map]
+    Machine.runFrom_pure, routeCorrupt, routeNet, StateT.run_map]
   simp only [coinRelay, HybridFunctionality.toMachine, ProbOracleComp.sample_pure, StateT.run_map,
     StateT.run_get, bind_pure_comp, map_pure, decide_true]
 
@@ -355,8 +356,8 @@ private theorem advQueryCorruptZeroReduction_eq_query (κ : ℕ) (z : List Bool)
   simp only [absorbAdversary, relayDummyAdv, dummyAdversary, liftAdversary, Machine.liftRight_id,
     Machine.link_id]
   simp only [Machine.link, advQueryCorruptZeroAndBackdoor, Machine.runFrom_bind,
-    Machine.runFrom_query, Machine.runFrom_pure, routeCorrupt, zero_mem_corruptZero, ↓reduceIte,
-    StateT.run_map]
+    Machine.runFrom_query, Machine.runFrom_pure, routeCorrupt, routeNet, zero_mem_corruptZero,
+    ↓reduceIte, StateT.run_map]
   simp only [coinRelay, HybridFunctionality.toMachine, ↓reduceIte, ProbOracleComp.sample_pure,
     StateT.run_bind, StateT.run_lift, StateT.run_map, StateT.run_modify, StateT.run_get, pure_bind,
     bind_pure_comp, map_pure, Functor.map_map, decide_true, Bool.true_and, id_map']
@@ -489,7 +490,7 @@ theorem eval_exec_fcom_toHybrid_commitAndOpen (b : Bool) (κ : ℕ) (z : List Bo
   have h : (exec fcom.toProtocol fcomDummyAdv ∅ (commitAndOpenEnv b) κ z).eval =
       PMF.pure true := by
     simp only [exec_dummyAdversary, Machine.run, Machine.link, commitAndOpenEnv,
-      Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, corruptRouter,
+      Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, corruptRouter, routeNet,
       Finset.notMem_empty, ↓reduceIte, StateT.run_map]
     simp only [fcom, IdealFunctionality.toProtocol, CommitmentState.committed,
       CommitmentState.receiverView, CommitmentState.applyDeliverCommit,
