@@ -92,15 +92,12 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
 
 ### Mechanism design ([#2947](https://github.com/cslib-community/cslib-frontier/issues/2947))
 
-The directions below extend the single-parameter, Groves/VCG, optimal-auction and Bayes–Nash foundations in `GameTheory/Mechanism`, including revenue equivalence and the first-price equilibrium for i.i.d. uniform values.
+The directions below extend the single-parameter, Groves/VCG, optimal-auction, Bayes–Nash (including general i.i.d. first-price and all-pay equilibria, uniqueness, revenue equivalence, and exact uniform optimal revenue), and multi-parameter VCG-limit foundations in `GameTheory/Mechanism`.
 
 - **Single-parameter corollaries:** the sponsored-search payment formula (rank-by-bid allocation with slot click-through rates) and the greedy knapsack rule with its monotonicity and ½-approximation.
   State allocation algorithms with charged running time, so that approximation and truthfulness are both proved for an actual algorithm.
 - **Revenue maximization beyond the regular DSIC case:** ironing for irregular distributions, constructing the ironed virtual valuations instead of assuming them.
   Optimality over Bayesian incentive-compatible mechanisms, measurable virtual-welfare maximizers for finite feasible sets, and distributions without a bounded density (atoms, unbounded support).
-- **Bayes–Nash equilibria of auctions:** the symmetric first-price equilibrium `b(v) = E[max of the other values | it is below v]` for general i.i.d. priors with densities and its uniqueness (Hartline, *Mechanism Design and Approximation*, §2.8–2.9); the all-pay auction; truthful bidding as a Bayes–Nash equilibrium of every DSIC mechanism.
-  The exact optimal revenue `(n - 1 + 2^(-n)) / (n + 1)` for i.i.d. uniform values (`5/12` for two bidders).
-- **Limits of VCG:** the limits of VCG on multi-parameter domains, such as the failure of revenue monotonicity and vulnerability to collusion.
 
 ### Social choice ([#3282](https://github.com/cslib-community/cslib-frontier/issues/3282))
 

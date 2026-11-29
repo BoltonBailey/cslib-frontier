@@ -2555,6 +2555,7 @@ Also cited for `ρ ≤ 1/c` for bit sampling in Hamming space (locator Section 3
 
 Jason D. Hartline.
 *Mechanism Design and Approximation*, book manuscript; chapters 1–7 revised 20 September 2021. http://jasonhartline.com/MDnA/ . The author-hosted Chapter 2, "Equilibrium", was consulted on 2026-11-08 for Definitions 2.3.2 and 2.4.1, §2.3, §2.4, Proposition 2.4.1, Theorem 2.5.1, §2.7 (Corollaries 2.7.1 and 2.7.2, Example 2.7.1), §2.8 (Example 2.8.1) and §2.9; locators follow that version.
+The general i.i.d. first-price equilibrium, conditional-expectation characterization, and uniqueness (`FirstPrice.lean`) and the all-pay auction (`AllPay.lean`) extend that Chapter 2 formalization; no additional theorem or page locators beyond §§2.7–2.9 were re-checked against the PDF in this pass.
 
 <a id="hartlinekarlin07"></a>
 ## hartlinekarlin07
@@ -4276,6 +4277,7 @@ In §9.2, Nisan writes `x ≺ y` for "`y` is preferred to `x`" (`Prefers y x`), 
 The main Gibbard–Satterthwaite theorem in `GibbardSatterthwaite.lean` strengthens Theorem 9.8 to three alternatives in the range rather than onto, while `GibbardSatterthwaiteReduction.lean` exposes Nisan's standalone `IsSingleMonotone` and `nisanSWF` reduction.
 The same PDF was also consulted (as rendered page images) on 2026-11-24 for §9.5 (pp. 225–228) and §9.8 Notes (pp. 239–240): Proposition 9.27 (taxation principle / direct characterization, p. 226), Definition 9.28 (weak monotonicity / WMON, p. 227), Theorem 9.29 (necessity of WMON, proved p. 227; sufficiency on convex domains, stated without proof p. 227), Definition 9.30 (affine maximizer, p. 228; note the printed condition `wᵢ ∈ ℝ⁺` excludes dictatorships required by Theorem 9.32), Proposition 9.31 (weighted Groves / weighted VCG payments, p. 228), and Theorem 9.32 (Roberts' theorem, p. 228).
 Checked again on 2026-11-24 UTC in the Cambridge University Press typeset edition for §9.2.1 ("Condorcet's Paradox", p. 211: three-voter cyclic pairwise majority `a ≻ b ≻ c ≻ a`) and §9.2.2 ("Voting Methods", pp. 211–212: plurality, Borda count, and strategic voting under plurality when a voter with `a ≻_i b ≻_i c` votes for `b` to defeat `c`), cited by [SocialChoice/Condorcet.lean](../CslibFrontier/GameTheory/SocialChoice/Condorcet.lean).
+[VCGLimits.lean](../CslibFrontier/GameTheory/Mechanism/VCGLimits.lean) also cites Chapter 9 generally for multi-parameter VCG revenue non-monotonicity and vulnerability to bidder collusion (exact subsection/example locators in §9.3 and the underlying Ausubel–Milgrom examples were not re-verified against the primary PDF in this pass).
 
 <a id="nisan92"></a>
 ## nisan92

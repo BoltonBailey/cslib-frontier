@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.GameTheory.Mechanism.FirstPrice
 import CslibFrontier.GameTheory.Mechanism.OptimalAuction
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 
@@ -142,6 +143,29 @@ example : ∫ v, ∑ i, (mechanism (ι := Fin 2)).payment v i ∂Measure.pi (fun
       ∂Measure.pi (fun _ => unif) :=
   integral_sum_payment_le_reserve hasValueDensity_uniform isRegular_uniform mechanism_isDSIC
     mechanism_isIR (fun v _ => allocation_mem_singleItemFeasible v) measurable_allocation
+
+/-- **Exact optimal revenue for `n` i.i.d. uniform `[0, 1]` bidders**: Myerson's auction (second
+price with reserve `1/2`) earns `1/4` for `1` bidder, `5/12` for `2` bidders (strictly exceeding
+Vickrey's `1/3`), and `17/32` for `3` bidders. -/
+example :
+    (∫ v, ∑ i : Fin 1, max (1 / 2 : ℝ) (highestOtherBid v i) *
+        reserveAllocation unifVirtualValue v i ∂Measure.pi (fun _ => unif) = 1 / 4) ∧
+    (∫ v, ∑ i : Fin 2, max (1 / 2 : ℝ) (highestOtherBid v i) *
+        reserveAllocation unifVirtualValue v i ∂Measure.pi (fun _ => unif) = 5 / 12) ∧
+    (∫ v, ∑ i : Fin 2, (mechanism (ι := Fin 2)).payment v i ∂Measure.pi (fun _ => unif) <
+      ∫ v, ∑ i : Fin 2, max (1 / 2 : ℝ) (highestOtherBid v i) *
+        reserveAllocation unifVirtualValue v i ∂Measure.pi (fun _ => unif)) ∧
+    (∫ v, ∑ i : Fin 3, max (1 / 2 : ℝ) (highestOtherBid v i) *
+        reserveAllocation unifVirtualValue v i ∂Measure.pi (fun _ => unif) = 17 / 32) := by
+  have h1 := integral_sum_payment_secondPriceReserve_uniform (ι := Fin 1)
+  have h2 := integral_sum_payment_secondPriceReserve_uniform_two
+  have h3 := integral_sum_payment_secondPriceReserve_uniform (ι := Fin 3)
+  have hv2 := FirstPrice.integral_sum_payment_vickrey (ι := Fin 2)
+  simp only [Fintype.card_fin] at h1 h3 hv2
+  refine ⟨?_, h2, ?_, ?_⟩
+  · rw [h1]; norm_num
+  · rw [hv2, h2]; norm_num
+  · rw [h3]; norm_num
 
 /-! ### Rising density `f(v) = 2v` (`F(v) = v²`) with vanishing lower-endpoint density -/
 

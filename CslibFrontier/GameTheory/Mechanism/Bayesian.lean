@@ -65,6 +65,9 @@ integrals over the product prior `Measure.pi μ` in which coordinate `i` is over
   dominated, for each type, by the bid of some type in the support. Onto strategies satisfy this
   with equality, and it also covers strategies that are not onto, such as the first-price
   equilibrium (compare [Hartline2021], Example 2.8.1 (v)(b)).
+* `SingleParameter.Mechanism.IsDSIC.isBayesNash_id`: in every DSIC mechanism, under any product
+  prior supported on `[0, ∞)` for which the interim allocation and payment integrands are
+  integrable, truthful bidding `fun _ v => v` is a Bayes–Nash equilibrium.
 * `SingleParameter.Mechanism.IsBayesNash.integral_payment_eq_integral_interimAllocation`,
   `SingleParameter.Mechanism.IsBayesNash.integral_sum_payment_eq`: in a Bayes–Nash equilibrium
   bidder `i`'s expected payment is `pᵢ(0) + E[φᵢ(vᵢ) xᵢ(vᵢ)]` for its interim allocation rule `xᵢ`,
@@ -270,6 +273,29 @@ private theorem update_comp (β : ι → ℝ → ℝ) (v : ι → ℝ) (i : ι) 
   funext fun j => (Function.apply_update β v i z j).symm
 
 variable [∀ i, IsProbabilityMeasure (μ i)] {f : ι → ℝ → NNReal}
+
+/-- **Truthful bidding is a Bayes–Nash equilibrium of every DSIC mechanism**: under any product of
+probability measures supported on `[0, ∞)` for which the interim allocation and payment integrands
+are integrable, bidding truthfully (`fun _ v => v`) is a Bayes–Nash equilibrium on any `[0, h i]`.
+Pointwise dominant-strategy incentive compatibility integrates directly over the other bidders'
+valuations. -/
+theorem IsDSIC.isBayesNash_id (hM : M.IsDSIC) (hμ : ∀ i, ∀ᵐ v ∂μ i, 0 ≤ v)
+    (hx : ∀ i z, 0 ≤ z →
+      Integrable (fun w => M.allocation (Function.update w i z) i) (Measure.pi μ))
+    (hp : ∀ i z, 0 ≤ z →
+      Integrable (fun w => M.payment (Function.update w i z) i) (Measure.pi μ)) :
+    M.IsBayesNash μ h (fun _ v => v) := by
+  have hae : ∀ᵐ w ∂Measure.pi μ, 0 ≤ w :=
+    ae_all_iff.mpr fun j => (Measure.quasiMeasurePreserving_eval μ j).ae (hμ j)
+  intro i v hv
+  refine ⟨hv.1, fun z hz => ?_⟩
+  simp only [interimAllocation, interimPayment]
+  rw [← integral_const_mul, ← integral_const_mul,
+    ← integral_sub ((hx i z hz).const_mul v) (hp i z hz),
+    ← integral_sub ((hx i v hv.1).const_mul v) (hp i v hv.1)]
+  exact integral_mono_ae (((hx i z hz).const_mul v).sub (hp i z hz))
+    (((hx i v hv.1).const_mul v).sub (hp i v hv.1))
+    (hae.mono fun w hw => hM.utility_update_le i hw hv.1 hz)
 
 /-- Bidder `i`'s expected payment is the expectation of its interim payment `pᵢ(vᵢ)` over its own
 valuation (Fubini over coordinate `i`). -/

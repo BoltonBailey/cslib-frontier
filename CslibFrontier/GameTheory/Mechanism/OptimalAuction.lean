@@ -9,7 +9,12 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.Revenue
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
+import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
+import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
+import Mathlib.MeasureTheory.Integral.Pi
+import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
 
 /-!
 # Myerson's optimal auction
@@ -71,6 +76,10 @@ DSIC mechanisms. The stronger optimality among Bayesian incentive-compatible mec
 * `SingleParameter.IsRegular.isReserveThreshold`: a regular distribution has a reserve price.
 * `SingleParameter.reservePrice_uniform`: the reserve price for the uniform distribution on
   `[0, 1]` is `1/2`.
+* `SingleParameter.Vickrey.integral_sum_payment_secondPriceReserve_uniform`,
+  `SingleParameter.Vickrey.integral_sum_payment_secondPriceReserve_uniform_two`: for `n` i.i.d.
+  uniform `[0, 1]` bidders, the expected revenue of Myerson's optimal auction (second-price with
+  reserve `1/2`) is `(n − 1 + (1 / 2) ^ n) / (n + 1)` (`5 / 12` for two bidders).
 
 ## References
 
@@ -399,6 +408,201 @@ theorem integral_sum_payment_le_secondPriceReserve {μ : Measure ℝ} [IsProbabi
   filter_upwards [ae_nonneg fun _ : ι => hμ] with v hv
   exact Finset.sum_congr rfl fun i _ => myersonPayment_reserveAllocation
     (hreg.strictMonoOn_Ioi hμ).monotoneOn (hreg.isReserveThreshold hμ) hv i
+
+/-- The highest other bid is measurable in the bid profile. -/
+theorem measurable_highestOtherBid (i : ι) :
+    Measurable fun b : ι → ℝ => highestOtherBid b i := by
+  refine measurable_of_Iic fun c => ?_
+  have hpre : (fun b : ι → ℝ => highestOtherBid b i) ⁻¹' Iic c =
+      {b : ι → ℝ | 0 ≤ c ∧ ∀ j, j ≠ i → b j ≤ c} := by
+    ext b
+    exact highestOtherBid_le_iff
+  rw [hpre]
+  exact (Measurable.and measurable_const <|
+    Measurable.forall fun j => Measurable.imp measurable_const
+      (measurableSet_le (measurable_pi_apply j) measurable_const).mem).setOf
+
+/-- Against i.i.d. bidders drawn from a distribution `μ` with density `f` on `[0, h]` who all play
+the same strategy `β` that is strictly increasing on `[0, h]`, bidder `i`'s expected Vickrey
+allocation when bidding `β v` (`v ∈ [0, h]`) is `μ((-∞, v]) ^ (n - 1)`. -/
+theorem integral_allocation_update_of_strictMonoOn {μ : Measure ℝ} [IsProbabilityMeasure μ]
+    {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) {β : ℝ → ℝ}
+    (hβ : StrictMonoOn β (Icc 0 h)) (i : ι) {v : ℝ} (hv : v ∈ Icc 0 h) :
+    ∫ w, allocation (Function.update (fun j => β (w j)) i (β v)) i
+        ∂Measure.pi (fun _ : ι => μ) =
+      μ.real (Iic v) ^ (Fintype.card ι - 1) := by
+  have := hμ.nullSingletonClass
+  set s : ι → Set ℝ := fun j => if j = i then univ else if j < i then Iio v else Iic v with hs
+  have hsm : ∀ j, MeasurableSet (s j) := fun j => by
+    simp only [hs]
+    split_ifs
+    exacts [.univ, measurableSet_Iio, measurableSet_Iic]
+  have hae : (fun w : ι → ℝ => allocation (Function.update (fun j => β (w j)) i (β v)) i) =ᵐ[
+      Measure.pi fun _ : ι => μ] (univ.pi s).indicator 1 := by
+    filter_upwards [ae_mem_box fun _ : ι => hμ] with w hw
+    have hwin : Wins (Function.update (fun j => β (w j)) i (β v)) i ↔ w ∈ univ.pi s := by
+      simp only [Wins, mem_univ_pi, hs]
+      refine forall_congr' fun j => ?_
+      rcases eq_or_ne j i with rfl | hj
+      · simp
+      · rw [Function.update_self, Function.update_of_ne hj, ite_eq_right hj,
+          hβ.le_iff_le (hw j) hv, hβ.lt_iff_lt (hw j) hv]
+        rcases lt_or_gt_of_ne hj with hlt | hgt
+        · simp +contextual [hj, hlt, le_of_lt]
+        · simp [hj, not_lt.2 hgt.le]
+    by_cases hmem : w ∈ univ.pi s
+    · simp [hmem, allocation_eq_one_iff.2 (hwin.2 hmem)]
+    · simp [hmem, allocation_eq_zero_iff.2 (mt hwin.1 hmem)]
+  rw [integral_congr_ae hae, integral_indicator_one (MeasurableSet.univ_pi hsm), measureReal_def,
+    Measure.pi_pi, ENNReal.toReal_prod, ← Finset.mul_prod_erase _ _ (Finset.mem_univ i)]
+  simp only [hs, ↓reduceIte, measure_univ, ENNReal.toReal_one, one_mul]
+  have hsj : ∀ j ∈ Finset.univ.erase i, (μ (s j)).toReal = μ.real (Iic v) := fun j hj => by
+    have hne : j ≠ i := Finset.ne_of_mem_erase hj
+    simp only [hs, ite_eq_right hne, ← measureReal_def]
+    split_ifs
+    · exact measureReal_congr Iio_ae_eq_Iic
+    · rfl
+  rw [Finset.prod_congr rfl hsj, Finset.prod_const, Finset.card_erase_of_mem (Finset.mem_univ i),
+    Finset.card_univ]
+
+/-- Against i.i.d. bidders drawn from a distribution `μ` with density `f` on `[0, h]` who all play
+a strictly increasing strategy `β` on `[0, h]`, any bid `z ≥ β h` wins with probability `1`. -/
+theorem integral_allocation_update_of_strictMonoOn_ge {μ : Measure ℝ} [IsProbabilityMeasure μ]
+    {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) {β : ℝ → ℝ}
+    (hβ : StrictMonoOn β (Icc 0 h)) (i : ι) {z : ℝ} (hz : β h ≤ z) :
+    ∫ w, allocation (Function.update (fun j => β (w j)) i z) i
+        ∂Measure.pi (fun _ : ι => μ) = 1 := by
+  have := hμ.nullSingletonClass
+  have hne : ∀ j : ι, ∀ᵐ w ∂Measure.pi (fun _ : ι => μ), w j ≠ h := fun j =>
+    (Measure.quasiMeasurePreserving_eval (fun _ : ι => μ) j).ae
+      (show ∀ᵐ x ∂μ, x ≠ h by simp [ae_iff])
+  have hae : (fun w : ι → ℝ => allocation (Function.update (fun j => β (w j)) i z) i) =ᵐ[
+      Measure.pi fun _ : ι => μ] fun _ => 1 := by
+    filter_upwards [ae_mem_box fun _ : ι => hμ, ae_all_iff.2 hne] with w hw hwh
+    refine allocation_eq_one_iff.2 fun j hj => ?_
+    rw [Function.update_self, Function.update_of_ne hj]
+    have hlt : w j < h := lt_of_le_of_ne (hw j).2 (hwh j)
+    have hh : h ∈ Icc 0 h := ⟨(hw j).1.trans (hw j).2, le_rfl⟩
+    have hblt : β (w j) < z := (hβ (hw j) hh hlt).trans_le hz
+    exact ⟨hblt.le, fun _ => hblt⟩
+  rw [integral_congr_ae hae, integral_const, probReal_univ, one_smul]
+
+/-- **Exact optimal revenue for `n` i.i.d. uniform `[0, 1]` bidders**: the expected revenue of
+Myerson's optimal auction (second-price auction with reserve price `1 / 2`) is
+`(n − 1 + (1 / 2) ^ n) / (n + 1)`. The proof uses the virtual-welfare identity
+`integral_sum_myersonPayment_eq` and integrates `φ(z) · z ^ (n − 1) = (2 z − 1) z ^ (n − 1)` over
+`[1 / 2, 1]` for each of the `n` bidders. -/
+theorem integral_sum_payment_secondPriceReserve_uniform :
+    ∫ v, ∑ i : ι, max (1 / 2 : ℝ) (highestOtherBid v i) *
+        reserveAllocation (virtualValue (volume.restrict (Icc 0 1)) (fun _ => 1)) v i
+        ∂Measure.pi (fun _ : ι => volume.restrict (Icc (0 : ℝ) 1)) =
+      ((Fintype.card ι : ℝ) - 1 + (1 / 2) ^ Fintype.card ι) / (Fintype.card ι + 1) := by
+  set unif : Measure ℝ := volume.restrict (Icc (0 : ℝ) 1)
+  have hunifProb : IsProbabilityMeasure unif :=
+    ⟨by rw [Measure.restrict_apply_univ, Real.volume_Icc, sub_zero, ENNReal.ofReal_one]⟩
+  set φ : ℝ → ℝ := virtualValue unif (fun _ => 1)
+  have hφm : Measurable φ := hasValueDensity_uniform.measurable_virtualValue
+  have hB : ∀ v : ι → ℝ, 0 ≤ v → ∀ i, |reserveAllocation φ v i| ≤ 1 := fun v _ i => by
+    rcases reserveAllocation_binary φ v i with h | h <;> rw [h] <;> norm_num
+  have hpay : ∫ v, ∑ i : ι, max (1 / 2 : ℝ) (highestOtherBid v i) * reserveAllocation φ v i
+        ∂Measure.pi (fun _ : ι => unif) =
+      ∫ v, ∑ i : ι, φ (v i) * reserveAllocation φ v i ∂Measure.pi (fun _ : ι => unif) := by
+    rw [← integral_sum_myersonPayment_eq (fun _ : ι => hasValueDensity_uniform)
+      (fun i => measurable_reserveAllocation hφm i) hB]
+    refine integral_congr_ae ((ae_nonneg fun _ : ι => hasValueDensity_uniform).mono fun v hv => ?_)
+    exact Finset.sum_congr rfl fun i _ => (myersonPayment_reserveAllocation
+      (isRegular_uniform.strictMonoOn_Ioi hasValueDensity_uniform).monotoneOn
+      isReserveThreshold_uniform hv i).symm
+  rw [hpay]
+  rcases isEmpty_or_nonempty ι with hι | hι
+  · simp [Fintype.card_eq_zero]
+  have hn : 0 < Fintype.card ι := Fintype.card_pos
+  have hint : ∀ i : ι, Integrable (fun v : ι → ℝ => φ (v i) * reserveAllocation φ v i)
+      (Measure.pi fun _ : ι => unif) := fun i =>
+    integrable_virtualValue_mul (fun _ : ι => hasValueDensity_uniform) i
+      (measurable_reserveAllocation hφm i) fun v hv => hB v hv i
+  rw [integral_finsetSum _ fun i _ => hint i]
+  have hi : ∀ i : ι, ∫ v : ι → ℝ, φ (v i) * reserveAllocation φ v i
+        ∂Measure.pi (fun _ : ι => unif) =
+      (2 * (1 - (1 / 2 : ℝ) ^ (Fintype.card ι + 1)) / (Fintype.card ι + 1) -
+        (1 - (1 / 2 : ℝ) ^ Fintype.card ι) / Fintype.card ι) := by
+    intro i
+    rw [← integral_integral_update_swap (fun _ : ι => unif) (hint i) i]
+    have hinner : ∀ z ∈ Icc (0 : ℝ) 1,
+        ∫ v : ι → ℝ, φ (Function.update v i z i) * reserveAllocation φ (Function.update v i z) i
+            ∂Measure.pi (fun _ : ι => unif) =
+          if (1 / 2 : ℝ) ≤ z then (2 * z - 1) * z ^ (Fintype.card ι - 1) else 0 := by
+      intro z hz
+      have hφeq : φ z = 2 * z - 1 := virtualValue_uniform hz
+      simp only [Function.update_self, integral_const_mul]
+      by_cases hz2 : (1 / 2 : ℝ) ≤ z
+      · have heq : (fun v : ι → ℝ => reserveAllocation φ (Function.update v i z) i) =
+            fun v => allocation (Function.update v i z) i := funext fun v => by
+          have hpos : 0 < Function.update v i z i := by rw [Function.update_self]; linarith
+          have hφz : 0 ≤ φ (Function.update v i z i) := by
+            rw [Function.update_self, hφeq]; linarith
+          by_cases hw : Wins (Function.update v i z) i
+          · rw [reserveAllocation_eq_one_iff.2 ⟨hw, hpos, hφz⟩, allocation_eq_one_iff.2 hw]
+          · rw [reserveAllocation_eq_zero_iff.2 fun h => hw h.1, allocation_eq_zero_iff.2 hw]
+        have hIic : unif.real (Iic z) = z := by
+          have hset : Iic z ∩ Icc (0 : ℝ) 1 = Icc 0 z :=
+            Set.ext fun x => by
+              simp only [mem_inter_iff, mem_Iic, mem_Icc]
+              exact ⟨fun ⟨h1, h2, _⟩ => ⟨h2, h1⟩, fun ⟨h1, h2⟩ => ⟨h2, h1, h2.trans hz.2⟩⟩
+          rw [measureReal_def, Measure.restrict_apply measurableSet_Iic, hset, Real.volume_Icc,
+            sub_zero, ENNReal.toReal_ofReal hz.1]
+        have halloc : ∫ v : ι → ℝ, allocation (Function.update v i z) i
+              ∂Measure.pi (fun _ : ι => unif) = z ^ (Fintype.card ι - 1) := by
+          have h := integral_allocation_update_of_strictMonoOn (μ := unif) (β := id)
+            hasValueDensity_uniform (strictMono_id.strictMonoOn _) i hz
+          simpa only [id_eq, hIic] using h
+        rw [heq, halloc, hφeq, ite_eq_left hz2]
+      · have hneg : ¬ (0 ≤ φ z) := by rw [hφeq]; linarith
+        have hzero : (fun v : ι → ℝ => reserveAllocation φ (Function.update v i z) i) =
+            fun _ => 0 := funext fun v =>
+          reserveAllocation_eq_zero_iff.2 fun h => by
+            rw [Function.update_self] at h; exact hneg h.2.2
+        rw [hzero, integral_zero, mul_zero, ite_eq_right hz2]
+    have hind : (fun z : ℝ =>
+          if (1 / 2 : ℝ) ≤ z then (2 * z - 1) * z ^ (Fintype.card ι - 1) else 0) =
+        (Ici (1 / 2 : ℝ)).indicator (fun z : ℝ => (2 * z - 1) * z ^ (Fintype.card ι - 1)) :=
+      funext fun z => by simp only [Set.indicator, mem_Ici]
+    have hset : Icc (0 : ℝ) 1 ∩ Ici (1 / 2 : ℝ) = Icc (1 / 2 : ℝ) 1 :=
+      Set.ext fun z => by
+        simp only [mem_inter_iff, mem_Icc, mem_Ici]
+        exact ⟨fun ⟨⟨_, h1⟩, h2⟩ => ⟨h2, h1⟩, fun ⟨h1, h2⟩ => ⟨⟨by linarith, h2⟩, h1⟩⟩
+    rw [integral_congr_ae ((ae_restrict_mem measurableSet_Icc).mono hinner), hind,
+      setIntegral_indicator measurableSet_Ici, hset, integral_Icc_eq_integral_Ioc,
+      ← intervalIntegral.integral_of_le (by norm_num : (1 / 2 : ℝ) ≤ 1)]
+    have hrew : ∫ z in (1 / 2 : ℝ)..1, (2 * z - 1) * z ^ (Fintype.card ι - 1) =
+        ∫ z in (1 / 2 : ℝ)..1, (2 * z ^ Fintype.card ι - z ^ (Fintype.card ι - 1)) :=
+      intervalIntegral.integral_congr fun z _ => by
+        have hpow : z * z ^ (Fintype.card ι - 1) = z ^ Fintype.card ι := by
+          rw [← pow_succ', Nat.sub_add_cancel hn]
+        linarith
+    rw [hrew, intervalIntegral.integral_sub
+        (f := fun z : ℝ => 2 * z ^ Fintype.card ι) (g := fun z : ℝ => z ^ (Fintype.card ι - 1))
+        ((continuous_const.mul (continuous_pow _)).intervalIntegrable _ _)
+        ((continuous_pow _).intervalIntegrable _ _),
+      intervalIntegral.integral_const_mul, integral_pow, integral_pow, one_pow, one_pow,
+      Nat.sub_add_cancel hn, Nat.cast_sub hn, Nat.cast_one, sub_add_cancel]
+    ring
+  rw [Finset.sum_congr rfl fun i _ => hi i, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  have hn0 : (Fintype.card ι : ℝ) ≠ 0 := by exact_mod_cast hn.ne'
+  have hn1 : (Fintype.card ι : ℝ) + 1 ≠ 0 := by positivity
+  rw [pow_succ]
+  field_simp
+  ring
+
+/-- **Exact optimal revenue for two i.i.d. uniform `[0, 1]` bidders**: Myerson's optimal auction
+(second-price with reserve `1 / 2`) earns `5 / 12`, strictly exceeding the plain Vickrey auction's
+`1 / 3` (`CslibFrontier.GameTheory.Mechanism.FirstPrice`). -/
+theorem integral_sum_payment_secondPriceReserve_uniform_two :
+    ∫ v, ∑ i : Fin 2, max (1 / 2 : ℝ) (highestOtherBid v i) *
+        reserveAllocation (virtualValue (volume.restrict (Icc 0 1)) (fun _ => 1)) v i
+        ∂Measure.pi (fun _ : Fin 2 => volume.restrict (Icc (0 : ℝ) 1)) = 5 / 12 := by
+  rw [integral_sum_payment_secondPriceReserve_uniform, Fintype.card_fin]
+  norm_num
 
 end Vickrey
 
