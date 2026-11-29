@@ -248,7 +248,7 @@ def cmpRun [LinearOrder κ] (key : α → κ) (dir : ℕ → ℕ → Bool) :
   | p :: rest, A => cmpRun key dir rest (swapLayer p.2 (cmpFlag key dir p.1 p.2 A) A)
 
 /-- The comparator network along two lists of layers runs one after the other. -/
-private theorem cmpRun_append [LinearOrder κ] (key : α → κ) (dir : ℕ → ℕ → Bool)
+theorem cmpRun_append [LinearOrder κ] (key : α → κ) (dir : ℕ → ℕ → Bool)
     (s₁ s₂ : List (ℕ × ℕ)) (A : ℕ → α) :
     cmpRun key dir (s₁ ++ s₂) A = cmpRun key dir s₂ (cmpRun key dir s₁ A) := by
   induction s₁ generalizing A with
@@ -257,7 +257,7 @@ private theorem cmpRun_append [LinearOrder κ] (key : α → κ) (dir : ℕ → 
 
 /-- The comparator network only reads the positions below `2 ^ m` to fill them, and only reads the
 directions of their lower positions. -/
-private theorem cmpRun_congr [LinearOrder κ] (key : α → κ) {m : ℕ} {sch : List (ℕ × ℕ)}
+theorem cmpRun_congr [LinearOrder κ] (key : α → κ) {m : ℕ} {sch : List (ℕ × ℕ)}
     (hsch : ∀ p ∈ sch, p.2 < m) {dir₁ dir₂ : ℕ → ℕ → Bool}
     (hdir : ∀ p ∈ sch, ∀ w < 2 ^ m, dir₁ p.1 w = dir₂ p.1 w) {A₁ A₂ : ℕ → α}
     (hA : ∀ w < 2 ^ m, A₁ w = A₂ w) :
