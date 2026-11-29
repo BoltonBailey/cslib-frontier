@@ -129,4 +129,30 @@ example :
   change (1 / 2 : ℝ) * (2 : ℝ) ^ n = (2 : ℝ) ^ (1 : ℕ) * ((1 / 4 : ℝ) * (2 : ℝ) ^ n)
   ring
 
+-- On the all-false two-bit prefix, the leaf counter overestimates by one.
+example :
+    let φ : CNF ℕ := [[(0, true)]]
+    let V (p : CNF ℕ × List Bool) :=
+      if p.2.any id then p.1.modelCount else p.1.modelCount + 1
+    (acceptCount (fun p => CountingSparsify.search 2 1 1 2
+      (fun ψ => V (ψ, p.2.take 2)) p.1 != p.1.modelCount) φ 3 : ℝ) ≤ 4 := by
+  intro φ V
+  let bad (p : CNF ℕ × List Bool) := !(p.2.any id)
+  have hbad : acceptCount bad [] 2 = 1 := by decide
+  have hleaf (ψ : CNF ℕ) : acceptCount (fun p => V p != p.1.modelCount) ψ 2 = 1 := by
+    rw [acceptCount_congr (W := bad) (fun w => ?_) 2]
+    · exact hbad
+    · change ((if w.any id then ψ.modelCount else ψ.modelCount + 1) != ψ.modelCount) =
+        !(w.any id)
+      cases w.any id <;> simp
+  have h := CountingSparsify.acceptCount_search_error_le (M := 2) (K := 1)
+    (φ := φ) (B := 2) (L_coeff := 1) (by decide) le_rfl le_rfl le_rfl
+    (countingTreeBound_one (by decide) 2 1) (by simp [φ]) V (fun _ => 2) 3
+    (ε := 1 / 4) (by norm_num) (fun ψ _ _ _ _ _ _ => ⟨by decide, by
+      rw [hleaf]
+      norm_num⟩)
+  have hvars : φ.numVars = 1 := by decide
+  norm_num [hvars] at h
+  exact_mod_cast h
+
 end Cslib.Complexity.Tests
