@@ -6940,6 +6940,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andr
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceRound
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Structured.Balance
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
+public import CslibFrontier.GameTheory.Congestion.Queueing
 public import CslibFrontier.Probability.Rewinding
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.AppendScope
 public import CslibFrontier.Computability.PolyTime.Int.Jet
