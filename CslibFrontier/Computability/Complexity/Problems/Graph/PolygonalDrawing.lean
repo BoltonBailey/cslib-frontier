@@ -46,6 +46,10 @@ namespace PolygonalDrawing
 
 variable {G : Graph} (D : PolygonalDrawing G)
 
+/-- The union of the declared vertex points and the continuous supports of all routes. -/
+@[expose] noncomputable def support : Set ℂ :=
+  D.vertex '' {v | v ∈ G.vertices} ∪ ⋃ e, (D.route e).support
+
 /-- An actual outgoing end-segment vector, with both germs retained at a loop. -/
 @[expose] def germ (d : Dart G) : ℂ := (D.route d.1).germ d.2
 

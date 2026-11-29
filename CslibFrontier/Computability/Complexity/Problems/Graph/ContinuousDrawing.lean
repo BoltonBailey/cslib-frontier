@@ -49,6 +49,11 @@ namespace ContinuousDrawing
 
 variable {G : Graph} (D : ContinuousDrawing G)
 
+/-- All declared vertex points and all points traversed by the original edge paths. -/
+@[expose] noncomputable def support : Set ℂ :=
+  D.vertex '' {v | v ∈ G.vertices} ∪
+    ⋃ e, (D.route e).extend '' Icc (0 : ℝ) 1
+
 /-- Embedded continuous paths meet only at common endpoints. A loop can identify its two
 endpoints, and its open parameter interval is still injectively embedded. -/
 structure IsEmbedding : Prop where
@@ -351,6 +356,12 @@ theorem DiskCuts.radialSegment_subset_disk {D : ContinuousDrawing G} (cuts : D.D
     cuts.radialSegment d ⊆ Metric.closedBall (D.vertex d.vertex) (cuts.radius d.vertex) :=
   (convex_closedBall _ _).segment_subset (Metric.mem_closedBall_self (cuts.radius_pos _ hd).le)
     (Metric.sphere_subset_closedBall (cuts.contact_mem_sphere d))
+
+/-- The set obtained by retaining each closed trimmed arc, replacing its two end
+portions by radial segments, and including all declared vertices. -/
+@[expose] noncomputable def DiskCuts.support {D : ContinuousDrawing G} (cuts : D.DiskCuts) :
+    Set ℂ :=
+  (D.vertex '' {v | v ∈ G.vertices} ∪ ⋃ e, cuts.trimmed e) ∪ ⋃ d, cuts.radialSegment d
 
 /-- Positive disk radii separate contacts from their vertices. -/
 theorem DiskCuts.contact_ne_vertex {D : ContinuousDrawing G} (cuts : D.DiskCuts)
