@@ -10,6 +10,7 @@ import CslibFrontier.Computability.Complexity.Classes.BPPpath.ApproximateCountin
 import CslibFrontier.Computability.Complexity.Classes.BQP.Nondeterministic
 import CslibFrontier.Computability.Complexity.Classes.PostBQP
 import CslibFrontier.Computability.Complexity.Classes.QMA.Counting
+import CslibFrontier.Computability.Complexity.RealAlgebraic.ETRCounting
 
 /-!
 # Counting characterizations and containments for encoded decision languages
@@ -75,3 +76,19 @@ register_result "bpppath-subset-bpp-with-sat-oracle" where
     3/4 on members and at most 1/4 on nonmembers. Independent estimates yield a bounded-error \
     decision procedure with the encoded NP-complete SAT language as its oracle. The paper \
     presents BPPpath using nondeterministic machines with variable path lengths."
+
+register_result "etr-and-exists-real-in-counting-level-26" where
+  title := "ETR and ∃ℝ are contained in C₂₆P"
+  topic := "counting complexity"
+  sources := [
+    { paper := OpenAI2026CountingHierarchy, theorem := "Theorem A.1",
+      locator := "October 4, 2026 revision, p. 30" }
+  ]
+  theorems := [
+    Cslib.Complexity.etr_mem_CountingLevel,
+    Cslib.Complexity.existsReal_subset_CountingLevel
+  ]
+  scope := "The preprint uses an arithmetic-circuit encoding. The Lean result uses flat \
+    constructor words for integer terms and Boolean formulas, rejecting malformed bit words. \
+    The class result applies to languages polynomial-time many-one reducible to this encoded \
+    ETR language under any supplied input encoding."
