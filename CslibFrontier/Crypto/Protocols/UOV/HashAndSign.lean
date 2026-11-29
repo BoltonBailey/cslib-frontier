@@ -4100,86 +4100,6 @@ noncomputable def romBindingExperiment
   let (_, _, accepted) ← runROMExtractedConservation com scheme A
   return CS.isBindingCollision k (romFindBindingCollision com accepted)
 
-private def CacheExtends (c₁ c₂ : List (Query × Digest)) [DecidableEq Query] : Prop :=
-  ∀ q d, c₁.lookup q = some d → c₂.lookup q = some d
-
-private theorem cacheExtends_refl [DecidableEq Query] (c : List (Query × Digest)) :
-    CacheExtends c c := fun _ _ h => h
-
-private theorem cacheExtends_trans [DecidableEq Query]
-    {c₁ c₂ c₃ : List (Query × Digest)} (h₁₂ : CacheExtends c₁ c₂) (h₂₃ : CacheExtends c₂ c₃) :
-    CacheExtends c₁ c₃ := fun q d h => h₂₃ q d (h₁₂ q d h)
-
-private theorem cacheExtends_of_mem_support_oracle
-    [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
-    {q : Query} {c c' : List (Query × Digest)} {d : Digest}
-    (h : (d, c') ∈ (ROMSignature.oracle Digest q c).support) :
-    CacheExtends c c' ∧ c'.lookup q = some d := by
-  refine ⟨?_, ROMSignature.lookup_of_mem_support_oracle h⟩
-  cases hl : c.lookup q with
-  | some d₀ =>
-    have heq := ROMSignature.run_oracle_of_lookup_eq_some (Digest := Digest) hl
-    change (d, c') ∈ ((ROMSignature.oracle Digest q).run c).support at h
-    rw [heq, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-    obtain ⟨_, rfl⟩ := h
-    exact cacheExtends_refl _
-  | none =>
-    have heq := ROMSignature.run_oracle_of_lookup_eq_none (Digest := Digest) hl
-    change (d, c') ∈ ((ROMSignature.oracle Digest q).run c).support at h
-    rw [heq, PMF.mem_support_bind_iff] at h
-    obtain ⟨d₁, -, hpure⟩ := h
-    rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at hpure
-    obtain ⟨rfl, rfl⟩ := hpure
-    intro q' d' hq'
-    by_cases hqq' : q' = q
-    · subst hqq'; rw [hl] at hq'; cases hq'
-    · simpa [List.lookup, beq_false_of_ne hqq'] using hq'
-
-private theorem interpret_oracle_extends
-    [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
-    {α : Type} (prog : OracleComp (fun _ : Query => Digest) α)
-    {c c' : List (Query × Digest)} {a : α}
-    (h : (a, c') ∈ ((interpret (ROMSignature.oracle Digest) prog).run c).support) :
-    CacheExtends c c' := by
-  induction prog generalizing c with
-  | pure x =>
-    change (a, c') ∈ (PMF.pure (x, c)).support at h
-    rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-    obtain ⟨_, rfl⟩ := h
-    exact cacheExtends_refl _
-  | liftBind q k ih =>
-    change (a, c') ∈ (((ROMSignature.oracle Digest q).run c).bind fun (d, c₁) =>
-      (interpret (ROMSignature.oracle Digest) (k d)).run c₁).support at h
-    rw [PMF.mem_support_bind_iff] at h
-    obtain ⟨⟨d, c₁⟩, h₁, h₂⟩ := h
-    exact cacheExtends_trans (cacheExtends_of_mem_support_oracle h₁).1 (ih d h₂)
-
-private theorem interpret_oracle_replay
-    [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
-    {α : Type} (prog : OracleComp (fun _ : Query => Digest) α)
-    {c c' c_final : List (Query × Digest)} {a : α}
-    (h : (a, c') ∈ ((interpret (ROMSignature.oracle Digest) prog).run c).support)
-    (hext : CacheExtends c' c_final) :
-    (interpret (ROMSignature.oracle Digest) prog).run c_final = PMF.pure (a, c_final) := by
-  induction prog generalizing c with
-  | pure x =>
-    change (a, c') ∈ (PMF.pure (x, c)).support at h
-    rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-    obtain ⟨rfl, _⟩ := h
-    rfl
-  | liftBind q k ih =>
-    change (a, c') ∈ (((ROMSignature.oracle Digest q).run c).bind fun (d, c₁) =>
-      (interpret (ROMSignature.oracle Digest) (k d)).run c₁).support at h
-    rw [PMF.mem_support_bind_iff] at h
-    obtain ⟨⟨d, c₁⟩, h₁, h₂⟩ := h
-    have ⟨_, hlu₁⟩ := cacheExtends_of_mem_support_oracle h₁
-    have hext₁ := interpret_oracle_extends (k d) h₂
-    have hlu_final : c_final.lookup q = some d := hext q d (hext₁ q d hlu₁)
-    change ((ROMSignature.oracle Digest q).run c_final).bind (fun (d', c₁') =>
-      (interpret (ROMSignature.oracle Digest) (k d')).run c₁') = _
-    rw [ROMSignature.run_oracle_of_lookup_eq_some hlu_final, PMF.pure_bind]
-    exact ih d h₂
-
 private def ROMAcceptedInv
     [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
     (com : Nullifier → Context → ℕ → Opening → Commitment)
@@ -4206,7 +4126,7 @@ private theorem romAcceptedInv_replay
     {c c' : List (Query × Digest)}
     {accepted : List (AnonymousToken.Conservation.Request Nullifier Context Opening Commitment Sig)}
     (hinv : ROMAcceptedInv com scheme pk (c, accepted))
-    (hext : CacheExtends c c') :
+    (hext : ∀ q d, c.lookup q = some d → c'.lookup q = some d) :
     ROMAcceptedInv com scheme pk (c', accepted) := by
   refine ⟨fun r hr => ?_, hinv.2⟩
   have h := hinv.1 r hr
@@ -4221,7 +4141,7 @@ private theorem romAcceptedInv_replay
           sr.signature)).run c).support := by
       rw [hrep]
       simp
-    exact interpret_oracle_replay _ hsupp hext
+    exact (ROMSignature.interpret_oracle_mono_and_replay _ hsupp).2 c' hext
 
 private theorem spends_append
     (xs ys : List (AnonymousToken.Conservation.Request Nullifier Context Opening Commitment Sig)) :
@@ -4265,7 +4185,7 @@ private theorem romExtractedIssuerHandler_invariant
     simp only [romExtractedIssuerHandler, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
     obtain ⟨⟨d, c₁⟩, h₁, rfl, rfl, rfl⟩ := hstep
-    exact romAcceptedInv_replay hinv (cacheExtends_of_mem_support_oracle h₁).1
+    exact romAcceptedInv_replay hinv (ROMSignature.lookup_mono_of_mem_support_oracle h₁).1
   | inl req =>
     cases req with
     | issue ir =>
@@ -4274,7 +4194,7 @@ private theorem romExtractedIssuerHandler_invariant
       · simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
           PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
         obtain ⟨coins, -, ⟨sig, c₁⟩, hsign, rfl, rfl, rfl⟩ := hstep
-        have hext := interpret_oracle_extends _ hsign
+        have hext := (ROMSignature.interpret_oracle_mono_and_replay _ hsign).1
         have hprev := romAcceptedInv_replay hinv hext
         refine ⟨fun r hr => ?_, ?_⟩
         · rcases List.mem_append.mp hr with hr | hr
@@ -4291,7 +4211,7 @@ private theorem romExtractedIssuerHandler_invariant
       split_ifs at hstep with hpre
       · simp only [PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff] at hstep
         obtain ⟨⟨ok, c₁⟩, hver, hcont⟩ := hstep
-        have hext₁ := interpret_oracle_extends _ hver
+        have hext₁ := (ROMSignature.interpret_oracle_mono_and_replay _ hver).1
         cases ok with
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte, PMF.monad_pure_eq_pure,
@@ -4302,15 +4222,15 @@ private theorem romExtractedIssuerHandler_invariant
           simp only [↓reduceIte, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
             PMF.mem_support_pure_iff, Prod.mk.injEq] at hcont
           obtain ⟨coins, -, ⟨sig, c₂⟩, hsign, rfl, rfl, rfl⟩ := hcont
-          have hext₂ := interpret_oracle_extends _ hsign
-          have hprev := romAcceptedInv_replay hinv (cacheExtends_trans hext₁ hext₂)
+          have hext₂ := (ROMSignature.interpret_oracle_mono_and_replay _ hsign).1
+          have hprev := romAcceptedInv_replay hinv fun q' d' hq' => hext₂ q' d' (hext₁ q' d' hq')
           simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hpre
           obtain ⟨⟨hcom, hbal⟩, hfresh⟩ := hpre
           refine ⟨fun r hr => ?_, ?_⟩
           · rcases List.mem_append.mp hr with hr | hr
             · exact hprev.1 r hr
             · obtain rfl := List.mem_singleton.mp hr
-              exact ⟨hcom, hbal, interpret_oracle_replay _ hver hext₂⟩
+              exact ⟨hcom, hbal, (ROMSignature.interpret_oracle_mono_and_replay _ hver).2 c' hext₂⟩
           · rw [spends_append, List.map_append]
             change ((AnonymousToken.Conservation.spends acc).map (fun s => (s.ctx, s.nullifier)) ++
               [(sr.ctx, sr.nullifier)]).Nodup

@@ -3866,6 +3866,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.Ch
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalExec
 public import CslibFrontier.Foundations.Data.Finset.Lowest
 public import CslibFrontier.Foundations.Quantum.Algebra.Orthogonalization
+public import CslibFrontier.Crypto.Protocols.AnonymousToken.DraftUOVBridge
 public import CslibFrontier.Crypto.Computational.DiscreteLog.PohligHellman
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient
 public import CslibFrontier.Algorithms.Lean.MaxFlow.LevelGraph

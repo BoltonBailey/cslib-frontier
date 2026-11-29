@@ -88,8 +88,10 @@ its forgery experiments are instances of `worldGame`.
   `Cslib.Crypto.Protocols.ROMSignature.decide_freshOutputsOnFinalMessage`: full output freshness
   implies final-message freshness, decided by `!queried.contains msg`.
 * `Cslib.Crypto.Protocols.ROMSignature.lookup_of_mem_support_oracle`,
-  `Cslib.Crypto.Protocols.ROMSignature.length_le_of_mem_support_oracle`: post-call cache lookup and
-  one-step cache-growth bounds for `oracle`.
+  `Cslib.Crypto.Protocols.ROMSignature.length_le_of_mem_support_oracle`,
+  `Cslib.Crypto.Protocols.ROMSignature.lookup_mono_of_mem_support_oracle`,
+  `Cslib.Crypto.Protocols.ROMSignature.interpret_oracle_mono_and_replay`: post-call cache
+  lookup, monotonicity, growth bounds, and deterministic replay for `oracle`.
 * `Cslib.Crypto.Protocols.ROMSignature.runWith_world_liftProver`,
   `Cslib.Crypto.Protocols.ROMSignature.runWith_world_liftVerify`,
   `Cslib.Crypto.Protocols.ROMSignature.runWith_world_runLoggedForger_liftOracleForger`,
@@ -237,6 +239,56 @@ theorem length_le_of_mem_support_oracle {q : Query} {cache : List (Query × Dige
   · obtain ⟨_, _, rfl⟩ := h
     exact le_rfl
   · exact h.symm ▸ Nat.le_succ _
+
+/-- Every cache transition of `oracle` preserves existing bindings and stores `d` at `q`. -/
+theorem lookup_mono_of_mem_support_oracle {q : Query} {c c₁ : List (Query × Digest)} {d : Digest}
+    (h : (d, c₁) ∈ ((oracle Digest q).run c).support) :
+    (∀ q' d', c.lookup q' = some d' → c₁.lookup q' = some d') ∧ c₁.lookup q = some d := by
+  refine ⟨?_, lookup_of_mem_support_oracle h⟩
+  cases hl : c.lookup q with
+  | some d₀ =>
+    rw [run_oracle_of_lookup_eq_some hl, PMF.mem_support_pure_iff] at h
+    rcases Prod.mk.inj h with ⟨_, rfl⟩
+    exact fun _ _ hq => hq
+  | none =>
+    rw [run_oracle_of_lookup_eq_none hl, PMF.mem_support_bind_iff] at h
+    obtain ⟨d₁, -, hp⟩ := h
+    rw [PMF.mem_support_pure_iff] at hp
+    rcases Prod.mk.inj hp with ⟨_, rfl⟩
+    intro q' d' hq'
+    by_cases hqq : q' = q
+    · subst hqq; rw [hl] at hq'; cases hq'
+    · simpa [List.lookup, beq_false_of_ne hqq] using hq'
+
+/-- Running an `OracleComp` against `oracle Digest` preserves existing cache entries, and the same
+program deterministically replays `(a, cFinal)` on any extending cache `cFinal`. -/
+theorem interpret_oracle_mono_and_replay {α : Type}
+    (prog : OracleComp (fun _ : Query => Digest) α)
+    {c c' : List (Query × Digest)} {a : α}
+    (hrun : (a, c') ∈ ((interpret (oracle Digest) prog).run c).support) :
+    (∀ q d, c.lookup q = some d → c'.lookup q = some d) ∧
+      ∀ cFinal : List (Query × Digest),
+        (∀ q d, c'.lookup q = some d → cFinal.lookup q = some d) →
+        (interpret (oracle Digest) prog).run cFinal = PMF.pure (a, cFinal) := by
+  induction prog generalizing c with
+  | pure x =>
+    change (a, c') ∈ (PMF.pure (x, c)).support at hrun
+    rw [PMF.mem_support_pure_iff] at hrun
+    rcases Prod.mk.inj hrun with ⟨rfl, rfl⟩
+    exact ⟨fun _ _ h => h, fun _ _ => rfl⟩
+  | liftBind q k ih =>
+    change (a, c') ∈ (((oracle Digest q).run c).bind fun (d, c₁) =>
+      (interpret (oracle Digest) (k d)).run c₁).support at hrun
+    rw [PMF.mem_support_bind_iff] at hrun
+    obtain ⟨⟨d, c₁⟩, hq, hk⟩ := hrun
+    obtain ⟨hm_q, hlu_q⟩ := lookup_mono_of_mem_support_oracle hq
+    obtain ⟨hm_k, hrep_k⟩ := ih d hk
+    refine ⟨fun q' d' h => hm_k q' d' (hm_q q' d' h), fun cFinal hcFinal => ?_⟩
+    have hlu : cFinal.lookup q = some d := hcFinal q d (hm_k q d hlu_q)
+    change ((oracle Digest q).run cFinal).bind (fun (d', c₁') =>
+      (interpret (oracle Digest) (k d')).run c₁') = PMF.pure (a, cFinal)
+    rw [run_oracle_of_lookup_eq_some hlu, PMF.pure_bind]
+    exact hrep_k cFinal hcFinal
 
 /-- Answer a forger's calls: sign with the secret key, recording the message, or query the
 oracle. Signing and the forger share the oracle. -/
