@@ -9785,6 +9785,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.C
 public import CslibFrontier.Foundations.Data.List.OfFnGetD
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.AgreementLimit
+public import CslibFrontier.Crypto.Protocols.VOLE.PRGLeafEquivocation
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
 public import CslibFrontier.Probability.LocalitySensitiveHash
 public import CslibFrontier.Computability.Kolmogorov.TimeBounded.PolyTime
