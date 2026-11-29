@@ -1575,6 +1575,7 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.Repetition
 public import CslibFrontier.Computability.Pebbling.Map
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Segments
 public import CslibFrontier.Logics.FirstOrder.Ordered.StrictOrder
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RestorationSimplicity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Retain
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Program
