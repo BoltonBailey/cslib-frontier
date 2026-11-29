@@ -115,7 +115,7 @@ theorem length_search (D : CNF ℕ → Bool) (φ : CNF ℕ) : (search D φ).leng
   rw [search, List.length_map, ← map_fst_selfReduce D φ, List.length_map]
 
 /-- The formulas that the self-reduction asks about are no longer than `queryBound`. -/
-private theorem length_query_le {φ : CNF ℕ} {answers : List (Literal ℕ)}
+theorem length_query_le {φ : CNF ℕ} {answers : List (Literal ℕ)}
     (hanswers : ∀ l ∈ answers, l.1 ∈ φ.vars) (hlen : answers.length ≤ φ.vars.length) {v : ℕ}
     (hv : v ∈ φ.vars) :
     (encCNF (φ ++ units answers ++ [[(v, true)]])).length ≤ queryBound (encCNF φ).length := by
@@ -146,19 +146,12 @@ private theorem satisfiable_foldl_selfReduceStep {D : CNF ℕ → Bool} {φ : CN
       from fun _ => List.map_append .., ← List.append_assoc] using
       hstep answers hanswers (by omega) v (hl v List.mem_cons_self) hsat
 
-/-- **Search to decision, stepwise.** If each step of the self-reduction of `φ` keeps a
-satisfiable formula satisfiable (the value `D` chooses for the next variable `v` leaves
-`φ`, with the values fixed so far, satisfiable), and `φ` is satisfiable, the certificate found
-by the self-reduction satisfies `φ`. The answers of `D` need not be correct: the self-reduction
-only needs them to choose a satisfiable branch. -/
-theorem verifier_search_of_step {D : CNF ℕ → Bool} {φ : CNF ℕ}
-    (hstep : ∀ answers : List (Literal ℕ), (∀ l ∈ answers, l.1 ∈ φ.vars) →
-      answers.length < φ.vars.length → ∀ v ∈ φ.vars, (φ ++ units answers).Satisfiable →
-        (φ ++ units answers ++ [[(v, D (φ ++ units answers ++ [[(v, true)]]))]]).Satisfiable)
-    (hφ : φ ∈ SAT) : verifier (φ, search D φ) = true := by
-  obtain ⟨σ, hσ⟩ := satisfiable_foldl_selfReduceStep hstep φ.vars (fun _ h => h) []
-    (by simp) (by simp) (by simpa [SAT, units] using hφ)
-  rw [← selfReduce, eval_append_units] at hσ
+/-- When the formula obtained by appending all unit clauses chosen by `selfReduce D φ` remains
+satisfiable, the certificate produced by `search D φ` is accepted by the verifier. -/
+theorem verifier_search_of_satisfiable_selfReduce {D : CNF ℕ → Bool} {φ : CNF ℕ}
+    (hfull : (φ ++ units (selfReduce D φ)).Satisfiable) : verifier (φ, search D φ) = true := by
+  obtain ⟨σ, hσ⟩ := hfull
+  rw [eval_append_units] at hσ
   refine (CNF.eval_congr fun v hv => ?_).trans hσ.1
   have hlt : φ.vars.idxOf v < φ.vars.length := List.idxOf_lt_length_iff.2 hv
   have hlt' : φ.vars.idxOf v < (selfReduce D φ).length := by
@@ -168,6 +161,20 @@ theorem verifier_search_of_step {D : CNF ℕ → Bool} {φ : CNF ℕ}
       using congrArg (·[φ.vars.idxOf v]?) (map_fst_selfReduce D φ)
   rw [assignment, search, List.getD_eq_getElem _ _ (by simpa using hlt'), List.getElem_map,
     ← hσ.2 _ (List.getElem_mem hlt'), hfst]
+
+/-- **Search to decision, stepwise.** If each step of the self-reduction of `φ` keeps a
+satisfiable formula satisfiable (the value `D` chooses for the next variable `v` leaves
+`φ`, with the values fixed so far, satisfiable), and `φ` is satisfiable, the certificate found
+by the self-reduction satisfies `φ`. The answers of `D` need not be correct: the self-reduction
+only needs them to choose a satisfiable branch. -/
+theorem verifier_search_of_step {D : CNF ℕ → Bool} {φ : CNF ℕ}
+    (hstep : ∀ answers : List (Literal ℕ), (∀ l ∈ answers, l.1 ∈ φ.vars) →
+      answers.length < φ.vars.length → ∀ v ∈ φ.vars, (φ ++ units answers).Satisfiable →
+        (φ ++ units answers ++ [[(v, D (φ ++ units answers ++ [[(v, true)]]))]]).Satisfiable)
+    (hφ : φ ∈ SAT) : verifier (φ, search D φ) = true :=
+  verifier_search_of_satisfiable_selfReduce <| by
+    simpa [selfReduce] using satisfiable_foldl_selfReduceStep hstep φ.vars (fun _ h => h) []
+      (by simp) (by simp) (by simpa [SAT, units] using hφ)
 
 /-- **Search to decision.** If `D` decides satisfiability correctly on the formulas of length at
 most `queryBound` of the length of `φ`, and `φ` is satisfiable, the certificate found by the

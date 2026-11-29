@@ -1301,6 +1301,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.FingerprintI
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 public import CslibFrontier.DataStructure.NearNeighbor.LSH
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Chain
+public import CslibFrontier.Computability.Complexity.Classes.RP.Amplification
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Basic
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLikePigeonhole
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerFaces
@@ -6427,6 +6428,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Encoding
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffProd
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.PolyTime
 public import CslibFrontier.Foundations.GroupTheory.Perm.RemoveTwo
+public import CslibFrontier.Computability.Complexity.Classes.RP.Collapse
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Symmetry
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExplicitBlockNetwork.GraphPolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
