@@ -652,6 +652,7 @@ public import CslibFrontier.Computability.Machines.Turing.SingleTape.InnerProduc
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.CrossingLabels
 public import CslibFrontier.Crypto.Computational.Signature.Bridge
+public import CslibFrontier.Crypto.Protocols.AnonymousToken.ComposedVOLEACT
 public import CslibFrontier.Privacy.DifferentialPrivacy.RandomReconstruction
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceDetourPlacement
 public import CslibFrontier.Languages.Probabilistic.Expect
@@ -7846,6 +7847,7 @@ public import CslibFrontier.Foundations.Data.Nat.SqrtLog.Linear
 public import CslibFrontier.Computability.Probabilistic.LinearHash
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding
 public import CslibFrontier.Computability.Probabilistic.Oracle.Normalization
+public import CslibFrontier.Crypto.Protocols.AnonymousToken.DraftROBridge
 public import CslibFrontier.Computability.WordRAM.GhostLoop
 public import CslibFrontier.DataStructure.StateTransition
 public import CslibFrontier.Algorithms.Lean.DFS.Dominance

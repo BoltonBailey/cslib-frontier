@@ -74,11 +74,16 @@ collision between sums under `2 * bound` forces an exact `bound`-credit wraparou
   `ExtractedDraftConservationExecution`, `runExtractedDraftConservation`,
   `extractedDraftConservationAccept`, `extractedDraftConservationExperiment`: draft-style
   stateful issuer oracle and extracted conservation game with range and policy rejections.
-* `bridgeAdversary`: explicit simulation reduction to `Conservation.ExtractedAdversary`.
+* `bridgeAdversary` (with verification cost weight `draftVerifyCost`): explicit simulation
+  reduction to `Conservation.ExtractedAdversary`.
 
 ## Main results
 
-* `bridgeAdversary_queryBound`: `bridgeAdversary` preserves query budgets (`≤ q`).
+* `bridgeAdversary_verifyCostBounded`, `bridgeAdversary_queryBound`: `bridgeAdversary` preserves
+  sharp verification-query budgets (`draftVerifyCost`, charging `0` to `.agreeIssue`) and total
+  query budgets (`≤ q`).
+* `simulate_bridgeAdversary_eq_of_forall`: invariance of `bridgeAdversary` under oracle
+  filtering whenever every forwarded request satisfies a decidable predicate `P`.
 * `eval_extractedDraftConservationExperiment_eq`: exact zero-loss distribution equality between
   `extractedDraftConservationExperiment` and `Conservation.extractedConservationExperiment` on
   `bridgeAdversary`.
@@ -538,10 +543,17 @@ def bridgeAdversary [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq C
     (A pk)).run st₀
   return result.1
 
-/-- `bridgeAdversary` makes at most `q` queries to the `Conservation` oracle whenever `A` makes
-at most `q` draft-oracle queries (no runtime or polynomial-time certificate is claimed here; #7068).
--/
-theorem bridgeAdversary_queryBound
+/-- Query cost charging `0` to `.agreeIssue` (which makes no `Conservation` oracle call) and `1`
+to `.issue` and `.spend`. -/
+@[expose] def draftVerifyCost :
+    DraftQuery Nullifier Context Opening Commitment Sig IssueHint → ℕ
+  | .agreeIssue _ _ => 0
+  | .issue _ => 1
+  | .spend _ => 1
+
+/-- `bridgeAdversary` makes at most `q` `Conservation` queries whenever `A` has `draftVerifyCost`
+budget `q`, charging `0` to `.agreeIssue` calls. -/
+theorem bridgeAdversary_verifyCostBounded
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     (com : Nullifier → Context → ℕ → Opening → Commitment)
     (tag : Commitment → ℕ → Target)
@@ -549,7 +561,8 @@ theorem bridgeAdversary_queryBound
     (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
     (bound : ℕ)
     (A : DraftAdversary Nullifier Context Opening Commitment PK Sig IssueHint)
-    (pk : PK) {q : ℕ} (hA : (A pk).IsQueryBounded q) :
+    (pk : PK) {q : ℕ}
+    (hA : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) draftVerifyCost) (A pk) q) :
     (bridgeAdversary com tag S policy bound A pk).IsQueryBounded q := by
   dsimp only [bridgeAdversary]
   rw [← Nat.zero_add q, ← Nat.add_zero q]
@@ -563,10 +576,11 @@ theorem bridgeAdversary_queryBound
           Option Sig)
         (ProbComp.unifFin k)).bind fun a => OracleComp.IsCostBounded.pure (a, st) 0
   · rcases req with ⟨ctx, hint⟩ | ireq | sreq <;>
-      simp only [OracleComp.sumHandler, Sum.elim_inr, StateT.run, bridgeHandler, draftQueryStep]
-    · rw [← Nat.zero_add 1]
+      simp only [OracleComp.sumHandler, Sum.elim_inr, StateT.run, bridgeHandler, draftQueryStep,
+        draftVerifyCost]
+    · rw [← Nat.zero_add 0]
       exact (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 1
+        OracleComp.IsCostBounded.pure _ 0
     · cases acceptDraftIssue com bound ireq st with
       | none => exact OracleComp.IsCostBounded.pure (none, st) 1
       | some creq =>
@@ -586,6 +600,128 @@ theorem bridgeAdversary_queryBound
               (Conservation.Request.spend (sreq.toSpendRequest refund))).bind fun σ? => ?_
             cases σ? <;> exact OracleComp.IsCostBounded.pure _ 0
       · exact OracleComp.IsCostBounded.pure (none, st) 1
+
+/-- `bridgeAdversary` makes at most `q` queries to the `Conservation` oracle whenever `A` makes
+at most `q` draft-oracle queries (no runtime or polynomial-time certificate is claimed here; #7068).
+-/
+theorem bridgeAdversary_queryBound
+    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
+    (com : Nullifier → Context → ℕ → Opening → Commitment)
+    (tag : Commitment → ℕ → Target)
+    (S : Signature.Scheme PK SK Target Sig)
+    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
+    (bound : ℕ)
+    (A : DraftAdversary Nullifier Context Opening Commitment PK Sig IssueHint)
+    (pk : PK) {q : ℕ} (hA : (A pk).IsQueryBounded q) :
+    (bridgeAdversary com tag S policy bound A pk).IsQueryBounded q :=
+  bridgeAdversary_verifyCostBounded com tag S policy bound A pk
+    (hA.of_le fun r => by
+      rcases r with _ | dq
+      · exact le_rfl
+      · cases dq <;> simp [draftVerifyCost])
+
+/-- Filtering `bridgeAdversary`'s `Conservation` oracle calls through a decidable predicate `P` is a
+no-op whenever every request emitted by `acceptDraftIssue` or `acceptDraftSpendPre` +
+`acceptedSpendRefund` satisfies `P`. -/
+theorem simulate_bridgeAdversary_eq_of_forall
+    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
+    (com : Nullifier → Context → ℕ → Opening → Commitment)
+    (tag : Commitment → ℕ → Target)
+    (S : Signature.Scheme PK SK Target Sig)
+    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
+    (bound : ℕ)
+    (A : DraftAdversary Nullifier Context Opening Commitment PK Sig IssueHint)
+    (pk : PK)
+    (P : Conservation.Request Nullifier Context Opening Commitment Sig → Bool)
+    (hIssue : ∀ (req : DraftIssueRequest Nullifier Opening Commitment)
+      (st : IssuerState Nullifier Context Opening Commitment Sig PolicyState) creq,
+      acceptDraftIssue com bound req st = some creq → P creq = true)
+    (hSpend : ∀ (req : DraftSpendRequest Nullifier Context Opening Commitment Sig)
+      (st : IssuerState Nullifier Context Opening Commitment Sig PolicyState) refund,
+      acceptDraftSpendPre com tag S bound pk st req = true →
+      refund < bound →
+      P (.spend (req.toSpendRequest refund)) = true) :
+    ProbOracleComp.simulate
+        (fun creq => if P creq then ProbOracleComp.query creq else pure none)
+        (bridgeAdversary com tag S policy bound A pk) =
+      bridgeAdversary com tag S policy bound A pk := by
+  let filt :
+      (creq : Conservation.Request Nullifier Context Opening Commitment Sig) →
+        ProbOracleComp (fun _ : Conservation.Request Nullifier Context Opening Commitment Sig =>
+          Option Sig) (Option Sig) :=
+    fun creq => if P creq then ProbOracleComp.query creq else pure none
+  have hfilt : ∀ creq, P creq = true → filt creq = ProbOracleComp.query creq := fun creq h => by
+    simp [filt, h]
+  have hstep : ∀ q st,
+      ProbOracleComp.simulate filt (bridgeHandler com tag S policy bound pk q st) =
+        bridgeHandler com tag S policy bound pk q st := by
+    intro q st
+    rcases q with ⟨ctx, hint⟩ | req | req <;> dsimp only [bridgeHandler, draftQueryStep, draftReply]
+    · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+        ProbOracleComp.simulate_pure]
+    · cases hacc : acceptDraftIssue com bound req st with
+      | none => simp only [ProbOracleComp.simulate_pure]
+      | some creq =>
+          simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+            hfilt creq (hIssue req st creq hacc)]
+          refine congrArg (Bind.bind _) (funext fun σ? => ?_)
+          cases σ? <;> simp only [ProbOracleComp.simulate_pure]
+    · split_ifs with hpre
+      · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
+        refine congrArg (Bind.bind _) (funext fun ⟨refund?, pst'⟩ => ?_)
+        cases href : acceptedSpendRefund bound refund? with
+        | none => simp only [ProbOracleComp.simulate_pure]
+        | some refund =>
+            simp only [acceptedSpendRefund] at href
+            cases refund? with
+            | none => nomatch href
+            | some r =>
+                dsimp only at href
+                split_ifs at href with hlt
+                obtain rfl := Option.some.inj href
+                simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+                  hfilt _ (hSpend req st r hpre hlt)]
+                refine congrArg (Bind.bind _) (funext fun σ? => ?_)
+                cases σ? <;> simp only [ProbOracleComp.simulate_pure]
+      · simp only [ProbOracleComp.simulate_pure]
+  have hprog : ∀ {α : Type}
+      (prog : ProbOracleComp (draftReply (Nullifier := Nullifier) (Context := Context)
+        (Opening := Opening) (Commitment := Commitment) (IssueHint := IssueHint) Sig) α)
+      st,
+      ProbOracleComp.simulate filt
+          ((OracleComp.interpret
+            (OracleComp.sumHandler
+              (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+              (bridgeHandler com tag S policy bound pk))
+            prog).run st) =
+        (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+            (bridgeHandler com tag S policy bound pk))
+          prog).run st := by
+    intro α prog st
+    let h := OracleComp.sumHandler
+      (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+      (bridgeHandler com tag S policy bound pk)
+    induction prog using PFunctor.FreeM.induction generalizing st with
+    | pure a => simp [ProbOracleComp.simulate_pure]
+    | lift_bind q cont ih =>
+        change ProbOracleComp.simulate filt
+            ((OracleComp.interpret h (OracleComp.query q >>= cont)).run st) =
+          (OracleComp.interpret h (OracleComp.query q >>= cont)).run st
+        simp only [h, OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
+        rcases q with k | dq
+        · simp only [OracleComp.sumHandler, StateT.run_lift, bind_assoc, pure_bind,
+            ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
+          exact congrArg (Bind.bind _) (funext fun a => ih a st)
+        · simp only [OracleComp.sumHandler, StateT.run, ProbOracleComp.simulate_bind]
+          rw [hstep dq st]
+          exact congrArg (Bind.bind _) (funext fun x => ih x.1 x.2)
+  dsimp only [bridgeAdversary]
+  simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+    ProbOracleComp.simulate_pure]
+  refine congrArg (Bind.bind _) (funext fun pst₀ => ?_)
+  rw [hprog (A pk) ⟨pst₀, [], [], []⟩]
 
 private theorem acceptRequest_toSpendRequest
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
