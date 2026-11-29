@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Convex.Segment
 public import Mathlib.Analysis.SpecialFunctions.Complex.Arg
+import Mathlib.Topology.Algebra.Affine
 
 /-!
 # Finite polygonal routes in the plane
@@ -71,6 +72,14 @@ abbrev segments : ℕ := p.bends + 1
 /-- All real points on all listed segments. -/
 @[expose] noncomputable def support : Set ℂ :=
   ⋃ i : Fin p.segments, segment ℝ (p.point i.castSucc) (p.point i.succ)
+
+/-- The support of a finite polygonal route is closed. -/
+theorem isClosed_support : IsClosed p.support := by
+  unfold support
+  apply isClosed_iUnion_of_finite
+  intro i
+  rw [segment_eq_image_lineMap]
+  exact (isCompact_Icc.image AffineMap.lineMap_continuous).isClosed
 
 /-- Every segment parameter belongs to the continuous support. -/
 theorem at_mem_support (i : Fin p.segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) :

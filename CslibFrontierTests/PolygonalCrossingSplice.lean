@@ -131,10 +131,7 @@ example :
   refine ⟨fun hs => ?_, ?_⟩
   · have h := hs.index_time_eq_of_eval_eq_of_mem_Ioo 0 3 (by norm_num) (by norm_num) he
     exact (by decide : (0 : Fin 4) ≠ 3) h.1
-  · have hclosed : IsClosed observer.support := by
-      dsimp only [observer]
-      rw [Route.support_line, segment_eq_image_lineMap]
-      exact (isCompact_Icc.image AffineMap.lineMap_continuous).isClosed
+  · have hclosed := observer.isClosed_support
     have havoid : Disjoint (openSegmentCrossings
         (fun i : Fin openRoute.segments => openRoute.point i.castSucc)
         (fun i => openRoute.point i.succ)) observer.support := by

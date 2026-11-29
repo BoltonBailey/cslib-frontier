@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
+public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RegularContacts
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
+import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Logic.Equiv.Prod
 
@@ -81,6 +83,14 @@ private theorem dartSequenceRoute_succ {G : Graph} (D : PolygonalDrawing G) {n :
     Fin.succ_last, Nat.succ_eq_add_one]
   rfl
 
+private theorem exists_oriented_point_equiv {G : Graph} (D : PolygonalDrawing G) (d : Dart G) :
+    let p := if d.2 then (D.route d.1).reverse else D.route d.1
+    ∃ e : Fin (p.segments + 1) ≃ Fin ((D.route d.1).segments + 1),
+      ∀ k, p.point k = (D.route d.1).point (e k) := by
+  rcases d with ⟨i, _ | _⟩
+  · exact ⟨Equiv.refl _, fun _ => rfl⟩
+  · exact ⟨Fin.revPerm, fun _ => rfl⟩
+
 /-- The route of a consecutive dart sequence has its original outer endpoints and germs.
 Its support is the union of the traversed edge supports, and its crossing parity against
 any edge sums with multiplicity along the sequence. The route may have self-intersections. -/
@@ -125,6 +135,69 @@ theorem dartSequenceRoute_spec {G : Graph} (D : PolygonalDrawing G) {n : ℕ}
     · intro e
       rw [Route.intersectionParity_concat_left p q _ hjoin, hpParity, hqParity]
       exact (Fin.sum_univ_succ (fun i => (D.route (path i).1).intersectionParity (D.route e))).symm
+
+/-- Concatenating the edge routes along a path with distinct vertices retains an injective
+point list. Only adjacent pieces can share a listed point, and their common endpoint is
+stored once by concatenation. -/
+theorem HasRegularContacts.dartSequenceRoute_points_injective {G : Graph}
+    {D : PolygonalDrawing G} (hD : D.HasRegularContacts) {n : ℕ}
+    (path : Fin (n + 1) → Dart G) (hedges : Function.Injective fun i => (path i).1)
+    (site : Fin (n + 1 + 1) → ℕ) (hsite : Function.Injective site)
+    (hfrom : ∀ i, (path i).vertex = site i.castSucc)
+    (hto : ∀ i, (path i).reverse.vertex = site i.succ) :
+    Function.Injective (D.dartSequenceRoute path).point := by
+  induction n with
+  | zero =>
+    rw [dartSequenceRoute_zero]
+    obtain ⟨e, he⟩ := exists_oriented_point_equiv D (path 0)
+    exact fun i j h => e.injective (hD.points_injective _ ((he i).symm.trans (h.trans (he j))))
+  | succ n ih =>
+    let tail (i : Fin (n + 1)) := path i.succ
+    let sites (i : Fin (n + 1 + 1)) := site i.succ
+    have htailFrom (i : Fin (n + 1)) : (tail i).vertex = sites i.castSucc := by
+      simpa only [tail, sites, Fin.castSucc_succ] using hfrom i.succ
+    have htailTo (i : Fin (n + 1)) : (tail i).reverse.vertex = sites i.succ := hto i.succ
+    have htail (i : Fin n) : (tail i.castSucc).reverse.vertex = (tail i.succ).vertex :=
+      (htailTo i.castSucc).trans ((congrArg sites (Fin.ext rfl)).trans (htailFrom i.succ).symm)
+    let d := path 0
+    let p := if d.2 then (D.route d.1).reverse else D.route d.1
+    let q := D.dartSequenceRoute tail
+    have hroute : D.dartSequenceRoute path = p.concat q := dartSequenceRoute_succ D path
+    obtain ⟨e, he⟩ := exists_oriented_point_equiv D d
+    obtain ⟨hqstart, _, _, _, hqsupport, _⟩ := D.dartSequenceRoute_spec tail htail
+    have hpfinish : p.finish = D.vertex d.reverse.vertex := (orientedRoute_spec D d).2.1
+    have hjoin : p.finish = q.start := hpfinish.trans
+      ((congrArg D.vertex ((hto 0).trans (hfrom (0 : Fin (n + 1)).succ).symm)).trans hqstart.symm)
+    have hp : Function.Injective p.point := fun i j h =>
+      e.injective (hD.points_injective _ ((he i).symm.trans (h.trans (he j))))
+    have hq : Function.Injective q.point := ih tail
+      (fun _ _ h => Fin.succ_injective _ (hedges h)) sites
+      (fun _ _ h => Fin.succ_injective _ (hsite h)) htailFrom htailTo
+    rw [hroute]
+    apply p.points_injective_concat q hjoin hp hq
+    intro a b hab
+    have hmem : (D.route d.1).point (e a) ∈ q.support :=
+      ((he a).symm.trans hab).symm ▸ q.point_mem_support b.succ
+    rw [show q.support = ⋃ i, (D.route (tail i).1).support from hqsupport] at hmem
+    obtain ⟨i, hi⟩ := Set.mem_iUnion.mp hmem
+    have hne : d.1 ≠ (tail i).1 := fun hv => Fin.succ_ne_zero i (hedges hv).symm
+    obtain ⟨tag, other, hpoint, hv⟩ := hD.point_eq_common_vertex_of_mem_support d.1
+      (tail i).1 hne (e a) hi
+    have hnot : Dart.vertex (G := G) ((tail i).1, other) ≠ d.vertex := by
+      intro hfirst
+      rcases Dart.eq_or_eq_reverse_of_edge_eq (d := ((tail i).1, other)) (e := tail i) rfl
+        with ht | ht
+      · rw [ht, hfrom i.succ, hfrom 0] at hfirst
+        exact Fin.succ_ne_zero i.castSucc (hsite hfirst)
+      · rw [ht, hto i.succ, hfrom 0] at hfirst
+        exact Fin.succ_ne_zero i.succ (hsite hfirst)
+    have htag : Dart.vertex (G := G) (d.1, tag) = d.reverse.vertex := by
+      rcases Dart.eq_or_eq_reverse_of_edge_eq (d := (d.1, tag)) (e := d) rfl with ht | ht
+      · exact (hnot (hv.symm.trans (congrArg Dart.vertex ht))).elim
+      · exact congrArg Dart.vertex ht
+    have heq : q.point b.succ = q.point 0 := hab.symm.trans
+      ((he a).trans (hpoint.trans ((congrArg D.vertex htag).trans (hpfinish.symm.trans hjoin))))
+    exact Fin.succ_ne_zero b (hq heq)
 
 private def sigmaFinSucc {n : ℕ} (F : Fin (n + 1) → Type*) :
     (Σ i, F i) ≃ F 0 ⊕ (Σ i : Fin n, F i.succ) where

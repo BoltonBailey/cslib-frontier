@@ -110,6 +110,21 @@ theorem HasRegularContacts.open_inter_subsingleton {G : Graph} {D : PolygonalDra
     (Set.inter_subset_inter (openSegment_subset_segment ℝ _ _)
       (openSegment_subset_segment ℝ _ _)) hx hy
 
+/-- A crossing of two distinct segment interiors misses every third segment interior. -/
+theorem HasRegularContacts.notMem_third_openSegment {G : Graph} {D : PolygonalDrawing G}
+    (hD : D.HasRegularContacts) {i j k : D.SegmentIndex} (hij : i ≠ j)
+    (hki : k ≠ i) (hkj : k ≠ j) {z : ℂ}
+    (hi : z ∈ openSegment ℝ (D.segmentStart i) (D.segmentFinish i))
+    (hj : z ∈ openSegment ℝ (D.segmentStart j) (D.segmentFinish j)) :
+    z ∉ openSegment ℝ (D.segmentStart k) (D.segmentFinish k) := by
+  intro hk
+  let f : Fin 3 ↪ D.SegmentIndex := ⟨Fin.cons i (Fin.cons j (fun _ : Fin 1 => k)), by
+    rw [Fin.cons_injective_iff, Fin.cons_injective_iff]
+    have hsingle : Function.Injective (fun _ : Fin 1 => k) :=
+      Function.injective_of_subsingleton _
+    simp [hij, hki.symm, hkj.symm, hsingle]⟩
+  exact hD.no_open_triple f z (Fin.cases hi (Fin.cases hj (fun _ => hk)))
+
 /-- The actual crossings of a regular drawing admit disjoint closed disks avoiding all
 vertices and listed segment endpoints. Only the two crossing segments meet each disk. -/
 theorem HasRegularContacts.exists_crossing_neighborhoods {G : Graph} {D : PolygonalDrawing G}
@@ -156,12 +171,7 @@ theorem HasRegularContacts.exists_crossing_neighborhoods {G : Graph} {D : Polygo
         exact (hD.endpoints_avoid_interiors k i).1 (he.symm ▸ hi)
       · intro he
         exact (hD.endpoints_avoid_interiors k i).2 (he.symm ▸ hi)
-    let f : Fin 3 ↪ D.SegmentIndex := ⟨Fin.cons i (Fin.cons j (fun _ : Fin 1 => k)), by
-      rw [Fin.cons_injective_iff, Fin.cons_injective_iff]
-      have hsingle : Function.Injective (fun _ : Fin 1 => k) :=
-        Function.injective_of_subsingleton _
-      simp [hij, hki.symm, hkj.symm, hsingle]⟩
-    exact hD.no_open_triple f z (Fin.cases hi (Fin.cases hj (fun _ => hko)))
+    exact hD.notMem_third_openSegment hij hki hkj hi hj hko
 
 /-- A contact between two different edges is either in both segment interiors
 or at matching ends of the two graph routes. -/
@@ -199,6 +209,32 @@ theorem HasRegularContacts.edge_contact_cases {G : Graph} {D : PolygonalDrawing 
   obtain ⟨c, hc, hcv⟩ := hD.vertex_contacts j.1 j.2 t ht v hv (he.symm.trans heq.symm)
   exact Or.inr ⟨b, c, hb, hc, hbv.trans hcv.symm⟩
 
+/-- A listed point on a distinct edge's support is a common graph endpoint. -/
+theorem HasRegularContacts.point_eq_common_vertex_of_mem_support {G : Graph}
+    {D : PolygonalDrawing G}
+    (hD : D.HasRegularContacts) (e f : Fin G.edges.length)
+    (hef : e ≠ f) (k : Fin ((D.route e).segments + 1))
+    (hmem : (D.route e).point k ∈ (D.route f).support) :
+    ∃ b c : Bool, (D.route e).point k = D.vertex (Dart.vertex (e, b)) ∧
+      Dart.vertex (e, b) = Dart.vertex (f, c) := by
+  have at_contact (i : Fin (D.route e).segments) {s : ℝ} (hs : s ∈ ({0, 1} : Set ℝ))
+      (h : (D.route e).eval i s ∈ (D.route f).support) :
+      ∃ b c : Bool, (D.route e).eval i s = D.vertex (Dart.vertex (e, b)) ∧
+        Dart.vertex (e, b) = Dart.vertex (f, c) := by
+    obtain ⟨j, t, ht, heq⟩ := ((D.route f).mem_support_iff _).mp h
+    rw [← Set.Icc_sdiff_Ioo_same zero_le_one] at hs
+    obtain ⟨hscl, hsend⟩ := hs
+    rcases hD.edge_contact_cases ⟨e, i⟩ ⟨f, j⟩ hef hscl ht heq.symm with
+      ⟨hsopen, _⟩ | ⟨b, c, hb, _, he⟩
+    · exact (hsend hsopen).elim
+    · exact ⟨b, c, ((D.route e).at_eq_endpoint i hscl b hb).trans (D.endpoint_eq e b), he⟩
+  revert hmem
+  refine Fin.lastCases ?_ (fun i => ?_) k
+  · simpa only [Polygonal.Route.eval, AffineMap.lineMap_apply_one, Fin.succ_last] using
+      at_contact (Fin.last (D.route e).bends) (Or.inr rfl : (1 : ℝ) ∈ ({0, 1} : Set ℝ))
+  · simpa only [Polygonal.Route.eval, AffineMap.lineMap_apply_zero] using
+      at_contact i (Or.inl rfl : (0 : ℝ) ∈ ({0, 1} : Set ℝ))
+
 /-- Every listed point of an edge misses the support of an edge with disjoint
 graph endpoints. Their open segments may still cross. -/
 theorem HasRegularContacts.point_notMem_other_support {G : Graph} {D : PolygonalDrawing G}
@@ -207,20 +243,8 @@ theorem HasRegularContacts.point_notMem_other_support {G : Graph} {D : Polygonal
     (k : Fin ((D.route e).bends + 2)) :
     (D.route e).point k ∉ (D.route f).support := by
   have hef : e ≠ f := fun he => hind false false (congrArg (fun i => Dart.vertex (i, false)) he)
-  have hav (i : Fin (D.route e).segments) {s : ℝ} (hs : s ∈ ({0, 1} : Set ℝ)) :
-      (D.route e).eval i s ∉ (D.route f).support := by
-    intro h
-    obtain ⟨j, t, ht, heq⟩ := ((D.route f).mem_support_iff _).mp h
-    rw [← Set.Icc_sdiff_Ioo_same zero_le_one] at hs
-    obtain ⟨hscl, hsend⟩ := hs
-    rcases hD.edge_contact_cases ⟨e, i⟩ ⟨f, j⟩ hef hscl ht heq.symm with
-      ⟨hsopen, _⟩ | ⟨b, c, _, _, he⟩
-    · exact hsend hsopen
-    · exact hind b c he
-  refine Fin.lastCases ?_ (fun i => ?_) k
-  · simpa only [Polygonal.Route.eval, AffineMap.lineMap_apply_one, Fin.succ_last] using
-      hav (Fin.last (D.route e).bends) (Or.inr rfl : (1 : ℝ) ∈ ({0, 1} : Set ℝ))
-  · simpa only [Polygonal.Route.eval, AffineMap.lineMap_apply_zero] using
-      hav i (Or.inl rfl : (0 : ℝ) ∈ ({0, 1} : Set ℝ))
+  intro h
+  obtain ⟨b, c, _, he⟩ := hD.point_eq_common_vertex_of_mem_support e f hef k h
+  exact hind b c he
 
 end Cslib.Complexity.Graph.PolygonalDrawing

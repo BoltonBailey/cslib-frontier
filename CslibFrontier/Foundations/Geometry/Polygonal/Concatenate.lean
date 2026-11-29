@@ -219,4 +219,30 @@ theorem IsSimple.concat {p q : Route} (hp : p.IsSimple) (hq : q.IsSimple)
     rw [position_right p q i a ha, position_right p q j b hb,
       hq.position_eq_of_eval_eq hqopen a b hs ht (hea.symm.trans (he.trans heb))]
 
+/-- Concatenating routes with injective point lists preserves injectivity when the second
+route's listed points after its start are distinct from every listed point of the first. -/
+theorem points_injective_concat (p q : Route) (h : p.finish = q.start)
+    (hp : Function.Injective p.point) (hq : Function.Injective q.point)
+    (hdisj : ∀ (a : Fin (p.segments + 1)) (b : Fin q.segments), p.point a ≠ q.point b.succ) :
+    Function.Injective (p.concat q).point := by
+  have source (k : Fin ((p.concat q).segments + 1)) :
+      (∃ a : Fin (p.segments + 1), k.val = a.val ∧ (p.concat q).point k = p.point a) ∨
+      (∃ b : Fin q.segments, k.val = p.segments + b.val + 1 ∧
+        (p.concat q).point k = q.point b.succ) := by
+    rcases Fin.eq_zero_or_eq_succ k with rfl | ⟨i, rfl⟩
+    · exact .inl ⟨0, rfl, p.endpoint_concat q h false⟩
+    · rcases p.concat_eval_cases q h i with ⟨a, ha, hev⟩ | ⟨b, hb, hev⟩
+      · exact .inl ⟨a.succ, congrArg Nat.succ ha, by
+          simpa only [eval, AffineMap.lineMap_apply_one] using hev 1⟩
+      · exact .inr ⟨b, congrArg Nat.succ hb, by
+          simpa only [eval, AffineMap.lineMap_apply_one] using hev 1⟩
+  intro i j hij
+  rcases source i with ⟨a, hi, ha⟩ | ⟨a, hi, ha⟩ <;>
+    rcases source j with ⟨b, hj, hb⟩ | ⟨b, hj, hb⟩
+  · exact Fin.ext (hi.trans ((congrArg Fin.val (hp (ha.symm.trans (hij.trans hb)))).trans hj.symm))
+  · exact (hdisj a b (ha.symm.trans (hij.trans hb))).elim
+  · exact (hdisj b a (hb.symm.trans (hij.symm.trans ha))).elim
+  · have hab : a.val + 1 = b.val + 1 := congrArg Fin.val (hq (ha.symm.trans (hij.trans hb)))
+    exact Fin.ext (by omega)
+
 end Cslib.Polygonal.Route

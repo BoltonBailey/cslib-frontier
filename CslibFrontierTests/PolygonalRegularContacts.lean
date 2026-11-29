@@ -8,6 +8,7 @@ module
 -- upstream: local-only (ordinary-import regular-contact regression)
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.Polygonal
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.DartSequenceReplacement
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Rotation
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Subdrawing
@@ -110,6 +111,33 @@ private theorem star_even (n : ℕ) : (D n).EvenCrossings (fun v => v = n) := by
   rintro ⟨z, hz, hz'⟩
   exact open_disjoint (n := n) ⟨e, (0 : Fin 1)⟩ ⟨f, (0 : Fin 1)⟩
     (fun h => hef (congrArg Sigma.fst h)) hz hz'
+
+-- The second spoke is traversed in reverse, and the third is retained.
+example :
+    let i : Fin (starGraph 3).edges.length := ⟨0, by decide⟩
+    let j : Fin (starGraph 3).edges.length := ⟨1, by decide⟩
+    let k : Fin (starGraph 3).edges.length := ⟨2, by decide⟩
+    let p := (D 3).dartSequenceRoute (n := 1) (fun a => if a = 0 then (i, false) else (j, true))
+    ∃ q : Route, q.IsSimple ∧ q.start = p.start ∧ q.finish = p.finish ∧
+      q.intersectionParity ((D 3).route k) = p.intersectionParity ((D 3).route k) := by
+  intro i j k p
+  let path : Fin (1 + 1) → Dart (starGraph 3) := fun a =>
+    if a = 0 then (i, false) else (j, true)
+  let site : Fin (1 + 1 + 1) → ℕ := fun a => if a = 0 then 0 else if a = 1 then 3 else 1
+  have hedges : Function.Injective fun a => (path a).1 := by
+    unfold Function.Injective
+    decide
+  have hsite : Function.Injective site := by
+    unfold Function.Injective
+    decide
+  have hfrom : ∀ a, (path a).vertex = site a.castSucc := by decide
+  have hto : ∀ a, (path a).reverse.vertex = site a.succ := by decide
+  have hkeep : ∀ a, (path a).1 ∉ ({k} : Finset _) := by decide
+  obtain ⟨q, hq, _, hstart, hfinish, _, hcontacts⟩ :=
+    (regular 3).exists_dartSequenceRoute_replacement path hedges site hsite hfrom hto {k} hkeep
+  refine ⟨q, hq, hstart, hfinish, hcontacts.parity_eq ((D 3).route k) ?_⟩
+  intro z hz
+  exact Or.inr (Set.mem_iUnion.mpr ⟨⟨k, Finset.mem_singleton_self k⟩, hz⟩)
 
 private theorem split_center_pair (root : ℕ) (e f : Fin splitStar.edges.length)
     (hef : e ≠ f) (he : Dart.vertex (G := splitStar) (e, true) = root)
