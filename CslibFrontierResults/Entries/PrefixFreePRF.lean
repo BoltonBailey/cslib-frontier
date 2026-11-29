@@ -7,10 +7,56 @@ Authors: Samuel Schlesinger, Erik Demaine
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Primitives.UHF.CBCMAC
+import CslibFrontier.Crypto.Primitives.UHF.Cascade
 
 /-!
-# Collected results: universal hashing from prefix-free PRFs
+# Collected results: prefix-free PRFs and universal hashing
 -/
+
+register_result "cascade-prefix-free-prf" where
+  title := "The cascade of a secure PRF is prefix-free secure"
+  topic := "cryptography"
+  sources := [
+    { paper := BonehShoup2023, theorem := "Theorem 6.4",
+      locator := "v0.6, Section 6.4.2, printed p. 229, equation (6.15)" }
+  ]
+  theorems := [
+    Cslib.Crypto.PseudorandomFunctionOver.prefixFree_cascade,
+    Cslib.Crypto.advantage_cascade_le_pointwise,
+    Cslib.Crypto.isOraclePPT_cascadeDistinguisher,
+    Cslib.Crypto.advantage_cascade_eq_dyadic
+  ]
+  scope := "The base PRF maps whole blocks to n-bit keys under a uniform n-bit key. \
+    Admitted queries are aligned bit words in a polynomial-time decidable domain whose block \
+    width and cap are polynomial-time computable in unary. The block width is eventually \
+    positive, and prefix freedom is checked on supported transcripts of valid queries. \
+    A uniform strict oracle-PPT reduction uses fair coins to sample a depth and channel \
+    from dyadic ranges, with a polynomial advantage loss. At a fixed security parameter \
+    and positive width, (6.15) uses the exact cap times the query budget and a strict \
+    oracle-PPT reduction selected at a maximizing depth and channel."
+
+register_result "cascade-multi-query-universality" where
+  title := "The cascade is multi-query universal in the large-alphabet regime"
+  topic := "cryptography"
+  sources := [
+    { paper := BonehShoup2023, theorem := "Corollary 7.5 (cascade multi-query case)",
+      locator := "v0.6, Section 7.2.2, printed pp. 259–260, Theorem 7.4 and equation (7.11)" }
+  ]
+  theorems := [
+    Cslib.Crypto.PseudorandomFunctionOver.isMultiQueryUHF_cascade,
+    Cslib.Crypto.UHF.succProbability_multiQueryGame_cascade_le_pointwise
+  ]
+  scope := "A uniform strict PPT adversary submits a batch of aligned bit words before seeing \
+    replies. The hash uses a uniform n-bit key and n-bit digests. Width and block cap are \
+    polynomial-time computable in unary in the asymptotic theorem. The reduction appends \
+    one fresh block and derives the needed prefix-free PRF on the extended domain. This is \
+    the direct multi-query route through Theorem 7.4, with negligible reciprocal of the \
+    block alphabet size, or room for a fresh block at the specified parameter. The \
+    single-pair result follows in this regime. Theorem 7.3's single-pair route for small \
+    alphabets remains outside this entry. The uniform reduction gives asymptotic security. \
+    The pointwise witness of (7.11) may vary with the parameter. Its advantage is for the \
+    ordinary one-block PRF game, as in (6.15), and the birthday term counts unordered pairs, \
+    choose(Q, 2) over 2^n."
 
 register_result "cbc-mac-computational-universality" where
   title := "CBC-MAC from a secure PRF is computationally universal"
@@ -35,7 +81,7 @@ register_result "cbc-mac-computational-universality" where
     bound uses (7.10)'s CBC term Q²(ℓ(n)+1)²/(2 · 2^n) with the sharper Q.choose 2/2^n \
     for reply collisions. The single-pair wrapper uses Q = 2 and preserves success exactly. \
     At width zero only the empty word is valid. At positive widths too small for the block \
-    budget, the CBC term already bounds success by one. Cascade is tracked in #5801."
+    budget, the CBC term already bounds success by one."
 
 register_result "extendable-prefix-free-prf-computational-universality" where
   title := "An extendable prefix-free PRF is computationally universal"
