@@ -76,4 +76,35 @@ theorem boundedSurfaceDigits_acceptsEmpty_inSpace {α : Type} {enc : α ↪ List
   have hout := budget_natEq (encBoundedSurfaceDigits_output_budget hd) (budget_const 1)
   exact budget_boolAnd (budget_boolAnd hstate hstack) hout
 
+/-- Read a selected work-head offset within the supplied workspace budget. -/
+theorem BoundedSurfaceDigits.workHead_inSpace {α : Type} {enc : α ↪ List Bool}
+    {d : α → BoundedSurfaceDigits} {s budget : α → ℕ} {k : ℕ} (i : Fin k)
+    (hd : ComputableInSpace d enc encBoundedSurfaceDigits budget)
+    (hs : ComputableInSpace s enc encNat budget) :
+    ComputableInSpace (fun x => (d x).workHead k (s x) i.val) enc encNat budget := by
+  have hpos := encBoundedSurfaceDigits_workPositions_budget hd
+  simp only [BoundedSurfaceDigits.workHead, Cslib.Radix.digit_eq_div_pow_mod]
+  fun_prop
+
+/-- Read a selected work symbol within the supplied workspace budget. Only powers whose exponent
+is bounded by the window width are used to extract the ternary digit. -/
+theorem BoundedSurfaceDigits.workSymbol_inSpace {α : Type} {enc : α ↪ List Bool}
+    {d : α → BoundedSurfaceDigits} {s budget : α → ℕ} {k : ℕ} (i : Fin k)
+    (hd : ComputableInSpace d enc encBoundedSurfaceDigits budget)
+    (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
+    ComputableInSpace (fun x => (d x).workSymbol k (s x) i.val) enc encNat budget := by
+  have hwords := workTapeRadix_inSpace hs hRadius
+  have hcontents := encBoundedSurfaceDigits_workContents_budget hd
+  have htape : ComputableInSpace (fun x =>
+      Cslib.Radix.digit (3 ^ (2 * s x + 1)) (d x).workContents (k - 1 - i.val))
+      enc encNat budget := by
+    simp only [Cslib.Radix.digit_eq_div_pow_mod]
+    fun_prop
+  have hhead := BoundedSurfaceDigits.workHead_inSpace i hd hs
+  have hpow := budget_natPow_constBase 3 (budget_natSub (budget_natMul (budget_const 2) hs) hhead)
+    (BigOLe.trans (.of_le_linear 2 0 fun x => by
+      simpa only [Nat.add_zero] using Nat.sub_le (2 * s x) ((d x).workHead k (s x) i.val)) hRadius)
+  simp only [BoundedSurfaceDigits.workSymbol, Cslib.Radix.digit_eq_div_pow_mod] at htape ⊢
+  exact budget_natMod (budget_natDiv htape hpow) (budget_const 3)
+
 end Turing.AuxPDA
