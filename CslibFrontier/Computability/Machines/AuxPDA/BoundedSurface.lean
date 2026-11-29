@@ -13,6 +13,7 @@ public import Mathlib.Logic.Equiv.Fin.Basic
 
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Data.Fin.Prod
 
 /-!
 # Bounded-space surface enumeration and decidable surface transitions
@@ -280,6 +281,16 @@ private def finFunEquivFin : (k m : ℕ) → (Fin k → Fin m) ≃ Fin (m ^ k)
     split.trans ((Equiv.prodCongr (Equiv.refl _) (finFunEquivFin k m)).trans
       (finProdFinEquiv.trans (finCongr (by rw [pow_succ']))))
 
+private def workPositionsEquivFin (k s : ℕ) :
+    (Fin k → Turing.window s) ≃ Fin ((2 * s + 1) ^ k) :=
+  (Equiv.piCongrRight fun _ => windowEquivFin s).trans (finFunEquivFin k (2 * s + 1))
+
+private def workContentsEquivFin (k s : ℕ) :
+    (Fin k → Turing.window s → Option Bool) ≃ Fin ((3 ^ (2 * s + 1)) ^ k) :=
+  let tape := (Equiv.arrowCongr (windowEquivFin s) optionBoolEquivFin).trans
+    (finFunEquivFin (2 * s + 1) 3)
+  (Equiv.piCongrRight fun _ => tape).trans (finFunEquivFin k (3 ^ (2 * s + 1)))
+
 /-- Exact cardinality of `BoundedSurfaceCfg k StackSym State input s` when `|StackSym| = mStack`
 and `|State| = mState`. -/
 @[expose] def boundedSurfaceCard (mStack mState k n s : ℕ) : ℕ :=
@@ -302,19 +313,84 @@ def boundedSurfaceEquivFin {k mStack mState : ℕ} {StackSym State : Type*}
       right_inv := fun (((((_, _), _), _), _), _) => rfl }
   let eStateOpt : Option State ≃ Fin (mState + 1) := optionEquivFin eState
   let eStackOpt : Option StackSym ≃ Fin (mStack + 1) := optionEquivFin eStack
-  let eWorkPos : (Fin k → Turing.window s) ≃ Fin ((2 * s + 1) ^ k) :=
-    (Equiv.piCongrRight fun _ => windowEquivFin s).trans (finFunEquivFin k (2 * s + 1))
-  let eOneTape : (Turing.window s → Option Bool) ≃ Fin (3 ^ (2 * s + 1)) :=
-    (Equiv.arrowCongr (windowEquivFin s) optionBoolEquivFin).trans
-      (finFunEquivFin (2 * s + 1) 3)
-  let eWorkTapes : (Fin k → Turing.window s → Option Bool) ≃ Fin ((3 ^ (2 * s + 1)) ^ k) :=
-    (Equiv.piCongrRight fun _ => eOneTape).trans (finFunEquivFin k (3 ^ (2 * s + 1)))
   let e1 := (Equiv.prodCongr (Equiv.refl _) eStateOpt).trans finProdFinEquiv
-  let e2 := (Equiv.prodCongr e1 eWorkPos).trans finProdFinEquiv
-  let e3 := (Equiv.prodCongr e2 eWorkTapes).trans finProdFinEquiv
+  let e2 := (Equiv.prodCongr e1 (workPositionsEquivFin k s)).trans finProdFinEquiv
+  let e3 := (Equiv.prodCongr e2 (workContentsEquivFin k s)).trans finProdFinEquiv
   let e4 := (Equiv.prodCongr e3 eStackOpt).trans finProdFinEquiv
   let e5 := (Equiv.prodCongr e4 outputSummaryEquivFin).trans finProdFinEquiv
   toTuple.trans e5
+
+/-- Numeric fields of a bounded surface index, before unpacking the work tapes. -/
+structure BoundedSurfaceDigits where
+  /-- Read-only input head position. -/
+  inputPos : ℕ
+  /-- Optional state code. Zero denotes a halted state. -/
+  state : ℕ
+  /-- Packed positions of the work-tape heads. -/
+  workPositions : ℕ
+  /-- Packed ternary work-tape contents. -/
+  workContents : ℕ
+  /-- Optional top-symbol code. Zero denotes an empty stack. -/
+  top : ℕ
+  /-- Encoded output summary. -/
+  output : ℕ
+
+/-- Extract the numeric fields of a bounded surface index by repeated division and remainder. -/
+@[expose] def boundedSurfaceDigits (mStack mState k s index : ℕ) : BoundedSurfaceDigits :=
+  let stackPrefix := index / 3
+  let contentsPrefix := stackPrefix / (mStack + 1)
+  let contentsRadix := (3 ^ (2 * s + 1)) ^ k
+  let positionsPrefix := contentsPrefix / contentsRadix
+  let positionsRadix := (2 * s + 1) ^ k
+  let statePrefix := positionsPrefix / positionsRadix
+  ⟨statePrefix / (mState + 1), statePrefix % (mState + 1), positionsPrefix % positionsRadix,
+    contentsPrefix % contentsRadix, stackPrefix % (mStack + 1), index % 3⟩
+
+/-- Encode the fields separately using the same radices as the surface index. -/
+def BoundedSurfaceCfg.digits {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) : BoundedSurfaceDigits :=
+  ⟨b.inputPos.val, (optionEquivFin eState b.state).val,
+    (workPositionsEquivFin k s b.workTapePos).val, (workContentsEquivFin k s b.workTapes).val,
+    (optionEquivFin eStack b.topSym).val, (outputSummaryEquivFin b.outputSummary).val⟩
+
+/-- Digit extraction agrees with the existing mixed-radix numbering. -/
+theorem boundedSurfaceDigits_equivFin {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    boundedSurfaceDigits mStack mState k s (boundedSurfaceEquivFin eStack eState input s b).val =
+      b.digits eStack eState := by
+  cases b
+  simp +instances only [boundedSurfaceDigits, BoundedSurfaceCfg.digits, boundedSurfaceEquivFin,
+    boundedSurfaceCard, Equiv.trans_apply, Equiv.coe_fn_mk, Equiv.prodCongr_apply, Equiv.refl_apply,
+    Prod.map_apply, finProdFinEquiv_val_div, finProdFinEquiv_val_mod]
+
+/-- Empty-stack acceptance is a test of three numeric fields. -/
+@[expose] def BoundedSurfaceDigits.acceptsEmpty (d : BoundedSurfaceDigits) : Bool :=
+  decide (d.state = 0) && decide (d.top = 0) && decide (d.output = 1)
+
+/-- Testing the state, stack and output fields agrees with bounded surface acceptance. -/
+theorem BoundedSurfaceCfg.digits_acceptsEmpty {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    (b.digits eStack eState).acceptsEmpty = true ↔ b.IsAcceptingEmpty := by
+  rcases b with ⟨pos, state, contents, heads, top, output⟩
+  cases state <;> cases top <;> cases output <;> simp [digits, BoundedSurfaceDigits.acceptsEmpty,
+    IsAcceptingEmpty, IsAccepting, optionEquivFin, outputSummaryEquivFin]
+
+/-- Testing the numeric fields of a valid index recognizes accepting empty-stack surfaces. -/
+theorem boundedSurfaceDigits_acceptsEmpty_iff {k mStack mState : ℕ} {StackSym State : Type*}
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
+    (input : List Bool) (s : ℕ) (index : Fin (boundedSurfaceCard mStack mState k input.length s)) :
+    (boundedSurfaceDigits mStack mState k s index.val).acceptsEmpty = true ↔
+      ((boundedSurfaceEquivFin eStack eState input s).symm index).IsAcceptingEmpty := by
+  let layout := boundedSurfaceEquivFin (k := k) eStack eState input s
+  let surface := layout.symm index
+  have h : layout surface = index := layout.apply_symm_apply index
+  change (boundedSurfaceDigits mStack mState k s index.val).acceptsEmpty = true ↔
+    surface.IsAcceptingEmpty
+  rw [← h, boundedSurfaceDigits_equivFin]
+  exact surface.digits_acceptsEmpty eStack eState
 
 noncomputable instance instFintypeBoundedSurfaceCfg {k : ℕ} {StackSym State : Type*}
     [Fintype StackSym] [Fintype State] {input : List Bool} {s : ℕ} :
