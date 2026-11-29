@@ -36,6 +36,8 @@ computed by dense `XORSAT` elimination, `evaluateAux`).
 
 * `Cslib.Circuits.Boolean.AffineDisperser4n.chooseStep?`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.applyStep`: choosing and performing a step.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.findReader`: the reader search of `applyStep`, the
+  least other gate reading a gate.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.pairCandidates`: the ordered candidate pairs tried by
   `findPair`.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.refuterRun`,
@@ -258,6 +260,11 @@ def auxArgs {n} (S : State n) (g : Gate) : Option (ℕ × ℕ) :=
     if u ∈ S.aux then some (u, v) else if v ∈ S.aux then some (v, u) else none
   | _, _ => none
 
+/-- The reader search of `applyStep` (Case 5a and pair creation): the least gate of `S` other
+than `G` that reads `G`. -/
+def findReader {n} (S : State n) (G : ℕ) : Option ℕ :=
+  (S.gates.sort (· ≤ ·)).find? fun K => decide (K ≠ G ∧ (S.gate K).Reads G)
+
 /-- Apply the step `choice` to `S`. -/
 def applyStep {n} (S : State n) (choice : StepChoice) : State n :=
   match choice with
@@ -294,8 +301,7 @@ def applyStep {n} (S : State n) (choice : StepChoice) : State n :=
       match getChildren S (pr.partner p) with
       | Hr :: _ =>
         let w := otherArg (S.gate G) p
-        let K := ((S.gates.sort (· ≤ ·)).find?
-          (fun K => decide (K ≠ G ∧ (S.gate K).Reads G))).getD 0
+        let K := (findReader S G).getD 0
         let Hw' := match findPair S w with
           | some q => (getChildren S (q.partner w)).headD Hr
           | none => Hr
@@ -321,7 +327,7 @@ def applyStep {n} (S : State n) (choice : StepChoice) : State n :=
       let op := (S.gate G).op
       let α := decide (op true false = op true true)
       let β := decide (op false true = op true true)
-      match (S.gates.sort (· ≤ ·)).find? (fun K => decide (K ≠ G ∧ (S.gate K).Reads G)) with
+      match findReader S G with
       | some K =>
         ((S.addPair ⟨t₁, α, t₂, β⟩).deleteGate G (Lit.const (op α β))).deleteConstraint (.inl K)
       | none => S

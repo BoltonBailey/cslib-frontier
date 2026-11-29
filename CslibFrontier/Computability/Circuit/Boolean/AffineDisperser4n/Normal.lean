@@ -39,6 +39,10 @@ parameter), or else satisfies `State.Normal`:
 
 * `Cslib.Circuits.Boolean.AffineDisperser4n.State.Valid.preparation_moveAffine`: moving an
   affine gate is a preparatory operation reducing `gates.card`.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.State.Valid.child_partner_ne_of_reads`,
+  `Cslib.Circuits.Boolean.AffineDisperser4n.State.Valid.andOnPair_child_ne`: side conditions of
+  Case 5a (a child of a partner is not the gate `G`, and a child of `q.partner w` is not the
+  reader `K` when `K` is a child of `pr.partner p`).
 * `Cslib.Circuits.Boolean.AffineDisperser4n.State.Valid.step_or_normal`: Cases 1–5a either yield
   a valid step with `ΔW ≤ 9 Δa` or prove `S.Normal`.
 
@@ -539,6 +543,79 @@ theorem Valid.step_of_pairInSystem {S : State n} {f : BooleanFunction n} {d : �
   ∃ G ∈ S.gates, ¬ IsAffineOp (S.gate G).op ∧
     ∃ p w, S.Paired p ∧ w ∈ S.params ∧ p ≠ w ∧ (S.gate G).Reads p ∧ (S.gate G).Reads w
 
+/-- When partners share no child, a child `Hr` of the partner of the paired parameter `p` is not
+a gate `G` reading `p` (the side condition `Hr ≠ .inl G` of Case 5a). -/
+theorem Valid.child_partner_ne_of_reads {S : State n} {f : BooleanFunction n} (hS : S.Valid f)
+    (hnsh : ¬ S.PartnersShareChild) {pr : ZeroPair} (hpr : pr ∈ S.pairs) {p : ℕ}
+    (hprp : pr.Contains p) {G : ℕ} (hG : G ∈ S.gates) (hGp : (S.gate G).Reads p) {Hr : ℕ ⊕ ℕ}
+    (hHr : Hr ∈ S.children (pr.partner p)) : Hr ≠ .inl G := fun he => by
+  obtain ⟨hrp, hprr, -, -⟩ := partner_properties hS hpr hprp
+  exact hnsh <| partnersShareChild_of_mem_children hpr hprp hprr hrp
+    ((SemiCircuit.inl_mem_children _).2 ⟨hG, hGp⟩) (he ▸ hHr)
+
+/-- A gate reading the paired parameter `p` does not read the partner of `p`, when partners share
+no child. -/
+private theorem ne_partner_of_reads {S : State n} {f : BooleanFunction n} (hS : S.Valid f)
+    (hnsh : ¬ S.PartnersShareChild) {pr : ZeroPair} (hpr : pr ∈ S.pairs) {p w : ℕ}
+    (hprp : pr.Contains p) {G : ℕ} (hG : G ∈ S.gates) (hGp : (S.gate G).Reads p)
+    (hGw : (S.gate G).Reads w) : w ≠ pr.partner p := fun he =>
+  Valid.child_partner_ne_of_reads hS hnsh hpr hprp hG hGp (Hr := .inl G)
+    ((SemiCircuit.inl_mem_children _).2
+      ⟨hG, show (S.gate G).Reads (pr.partner p) from he ▸ hGw⟩) rfl
+
+/-- The partner of a paired parameter `w` is neither `p` nor the partner of `p`, when `w` is
+neither of the two. -/
+private theorem partner_ne_of_andOnPair {S : State n} {f : BooleanFunction n} (hS : S.Valid f)
+    {pr q : ZeroPair} (hpr : pr ∈ S.pairs) (hq : q ∈ S.pairs) {p w : ℕ} (hprp : pr.Contains p)
+    (hqw : q.Contains w) (hpw : p ≠ w) (hwr : w ≠ pr.partner p) :
+    q.partner w ≠ pr.partner p ∧ q.partner w ≠ p := by
+  obtain ⟨hrp, hprr, -, -⟩ := partner_properties hS hpr hprp
+  obtain ⟨hww', hqw', -, -⟩ := partner_properties hS hq hqw
+  have hpr_part : S.IsPartner p (pr.partner p) := isPartner_of_contains hpr hprp hprr hrp.symm
+  have hw_part : S.IsPartner (q.partner w) w := isPartner_of_contains hq hqw' hqw hww'
+  have hq_ne : q ≠ pr := fun he => by
+    subst he
+    rcases hqw with h | h <;> rcases hprp with h1 | h1 <;> rcases hprr with h2 | h2 <;>
+      first | exact hrp (h2.symm.trans h1) | exact hpw (h1.symm.trans h) |
+        exact hwr (h.symm.trans h2)
+  exact ⟨fun he => hq_ne (hS.pair_unique hq hpr
+      (show q.Contains (pr.partner p) from he ▸ hqw') hprr),
+    fun he => hwr (hS.isPartner_unique (he ▸ hw_part) hpr_part)⟩
+
+/-- A gate `G` reading the parameter `p` of the pair `pr` and the parameter `w ≠ p` of the pair
+`q` does not read the partner of `w`, when partners share no child: a gate reads at most two
+names. -/
+private theorem not_reads_partner_of_andOnPair {S : State n} {f : BooleanFunction n}
+    (hS : S.Valid f) (hnsh : ¬ S.PartnersShareChild) {G : ℕ} (hG : G ∈ S.gates)
+    {pr q : ZeroPair} (hpr : pr ∈ S.pairs) (hq : q ∈ S.pairs) {p w : ℕ} (hprp : pr.Contains p)
+    (hqw : q.Contains w) (hpw : p ≠ w) (hGp : (S.gate G).Reads p) (hGw : (S.gate G).Reads w) :
+    ¬ (S.gate G).Reads (q.partner w) := fun hr =>
+  (Gate.eq_or_eq_of_reads hpw hGp hGw hr).elim
+    (partner_ne_of_andOnPair hS hpr hq hprp hqw hpw
+      (ne_partner_of_reads hS hnsh hpr hprp hG hGp hGw)).2
+    (partner_properties hS hq hqw).1
+
+/-- The third constraint of Case 5a. Let the gate `G` read the parameter `p` of the pair `pr` and
+the parameter `w ≠ p` of the pair `q`, let the gate `K` read `G`, and let `Hw'` be a child of
+`q.partner w`. When partners share no child, `Hw'` is not `G`, and it is not `K` when `K` is a
+child of `pr.partner p`: a gate reads at most two names. -/
+theorem Valid.andOnPair_child_ne {S : State n} {f : BooleanFunction n} (hS : S.Valid f)
+    (hnsh : ¬ S.PartnersShareChild) {G : ℕ} (hG : G ∈ S.gates) {pr q : ZeroPair}
+    (hpr : pr ∈ S.pairs) (hq : q ∈ S.pairs) {p w : ℕ} (hprp : pr.Contains p)
+    (hqw : q.Contains w) (hpw : p ≠ w) (hGp : (S.gate G).Reads p) (hGw : (S.gate G).Reads w)
+    {K : ℕ} (hKr : (S.gate K).Reads G) {Hw' : ℕ ⊕ ℕ} (hHw' : Hw' ∈ S.children (q.partner w)) :
+    Hw' ≠ .inl G ∧ (.inl K ∈ S.children (pr.partner p) → Hw' ≠ .inl K) := by
+  obtain ⟨-, -, hrpar, -⟩ := partner_properties hS hpr hprp
+  obtain ⟨-, -, hw'par, -⟩ := partner_properties hS hq hqw
+  refine ⟨fun he => not_reads_partner_of_andOnPair hS hnsh hG hpr hq hprp hqw hpw hGp hGw
+    ((SemiCircuit.inl_mem_children _).1 (he ▸ hHw')).2, fun hK he => ?_⟩
+  have hGne {x : ℕ} (hx : x ∈ S.params) : G ≠ x := fun h =>
+    hS.wf.notMem_gates_of_mem_params hx (h ▸ hG)
+  exact (Gate.eq_or_eq_of_reads (hGne hrpar) hKr ((SemiCircuit.inl_mem_children _).1 hK).2
+    ((SemiCircuit.inl_mem_children _).1 (he ▸ hHw')).2).elim (fun h => hGne hw'par h.symm)
+    (partner_ne_of_andOnPair hS hpr hq hprp hqw hpw
+      (ne_partner_of_reads hS hnsh hpr hprp hG hGp hGw)).1
+
 private theorem deleteGateConst_and_child {S S₁ : State n} {f : BooleanFunction n}
     {F : Finset ℕ} {G : ℕ} {c : Bool} {Hr : ℕ ⊕ ℕ} {p : ℕ}
     (hred₁ : Reduction f S S₁ F [] [])
@@ -652,8 +729,8 @@ private theorem step_andOnPair_some_eq {S : State n} {f : BooleanFunction n} (hS
     (by rw [hF_card, hk]; omega) (by simp) (by rw [hF_card, hk]; simp; omega)
 
 private theorem step_andOnPair_some_ne {S : State n} {f : BooleanFunction n} (hS : S.Valid f)
-    {G p w : ℕ} {pr pr_w : ZeroPair} (hpr : pr ∈ S.pairs) (hprp : pr.Contains p)
-    (hpr_w : pr_w ∈ S.pairs) (hpr_w_c : pr_w.Contains w)
+    (hnsh : ¬ S.PartnersShareChild) {G p w : ℕ} {pr pr_w : ZeroPair} (hpr : pr ∈ S.pairs)
+    (hprp : pr.Contains p) (hpr_w : pr_w ∈ S.pairs) (hpr_w_c : pr_w.Contains w)
     (hG : G ∈ S.gates) (hpw : p ≠ w) (hwr : w ≠ pr.partner p) (hGp : (S.gate G).Reads p)
     (hGw : (S.gate G).Reads w) (hpr_part : S.IsPartner p (pr.partner p))
     (hww' : pr_w.partner w ≠ w) (hpr_w_c' : pr_w.Contains (pr_w.partner w))
@@ -689,8 +766,8 @@ private theorem step_andOnPair_some_ne {S : State n} {f : BooleanFunction n} (hS
   have hb_w : ∀ pr' ∈ S₂.pairs, pr'.Contains w → b = pr'.bias w := fun pr' hpr' hcw => by
     simp only [S₂, S₁, fixConst_pairs, pairsAvoid, Finset.mem_filter] at hpr'
     exact absurd (hS.pair_unique hpr'.1.1 hpr_w hcw hpr_w_c ▸ hpr_w_c') hpr'.2
-  have hGw'_not : ¬ (S.gate G).Reads w' := fun hr =>
-    (Gate.eq_or_eq_of_reads hpw hGp hGw hr).elim hpw' hww'
+  have hGw'_not : ¬ (S.gate G).Reads w' :=
+    not_reads_partner_of_andOnPair hS hnsh hG hpr hpr_w hprp hpr_w_c hpw hGp hGw
   have hS₂G : ∀ val, (S₂.gate G).eval val = (S.gate G).eval val := fun val => by
     rw [fixConst_gate, Gate.eval_subst_update (by simp [Lit.const]), hS₁G]
     exact Gate.eval_congr fun i hi => Function.update_of_ne (fun h => hGw'_not (by rwa [← h])) _ _
@@ -720,18 +797,14 @@ private theorem step_andOnPair_some_ne {S : State n} {f : BooleanFunction n} (hS
       (pr_w.partnerBias w) (by rwa [fixConst_children S (pr.partnerBias p) hrw'])
   have hdel_Hstar_fix : S_fix.Deletable Hstar := by
     dsimp only [Hstar]; split_ifs <;> assumption
-  have hHw'_ne_G : Hw' ≠ .inl G := fun he =>
-    hGw'_not ((SemiCircuit.inl_mem_children _).1 (he ▸ hHw')).2
+  obtain ⟨hHw'_ne_G, hHw'_ne_K⟩ :=
+    Valid.andOnPair_child_ne hS hnsh hG hpr hpr_w hprp hpr_w_c hpw hGp hGw hKr hHw'
   have hHstar_ne_G : Hstar ≠ .inl G := by
     dsimp only [Hstar]; split_ifs <;> assumption
   have hHstar_ne_K : Hstar ≠ .inl K := by
     dsimp only [Hstar]
     split_ifs with hHrK
-    · intro hHw'K
-      exact (Gate.eq_or_eq_of_reads (hGne hrpar) hKr
-        ((SemiCircuit.inl_mem_children _).1 (hHrK ▸ hHr)).2
-        ((SemiCircuit.inl_mem_children _).1 (hHw'K ▸ hHw')).2).elim
-        (fun h => hGne hw'_par h.symm) hrw'
+    · exact hHw'_ne_K (hHrK ▸ hHr)
     · exact hHrK
   have hdel_Hstar₄ := hred_K.deletable Hstar (fun h => hHstar_ne_K (List.mem_singleton.1 h))
     (hred_G.deletable Hstar (fun h => hHstar_ne_G (List.mem_singleton.1 h)) hdel_Hstar_fix)
@@ -793,12 +866,10 @@ theorem Valid.step_andOnPair_of {S : State n} {f : BooleanFunction n} (hS : S.Va
   have hpp : S.Paired p := ⟨pr, hpr, hprp⟩
   have hpr' : S.Paired r := ⟨pr, hpr, hprr⟩
   have hpr_part : S.IsPartner p r := isPartner_of_contains hpr hprp hprr hrp.symm
-  have hwr : w ≠ r := fun he => hnsh <| partnersShareChild_of_mem_children hpr hprp hprr hrp
-    ((SemiCircuit.inl_mem_children _).2 ⟨hG, hGp⟩)
-    ((SemiCircuit.inl_mem_children _).2 ⟨hG, show (S.gate G).Reads r from he ▸ hGw⟩)
+  have hwr : w ≠ r := ne_partner_of_reads hS hnsh hpr hprp hG hGp hGw
   have hcpG : S.children p = {.inl G} :=
     Paired.children_eq_singleton hndeg hpp ((SemiCircuit.inl_mem_children _).2 ⟨hG, hGp⟩)
-  have hHr_ne : Hr ≠ .inl G := child_ne_of_partner_share_child hnsh hpr hprp hprr hrp hcpG hHr
+  have hHr_ne : Hr ≠ .inl G := Valid.child_partner_ne_of_reads hS hnsh hpr hprp hG hGp hHr
   have hGr_not : ¬ (S.gate G).Reads r := fun hr =>
     (Gate.eq_or_eq_of_reads hpw hGp hGw hr).elim hrp hwr.symm
   have hred_r := Valid.reduction_fixConst hS hrpar
@@ -838,20 +909,14 @@ theorem Valid.step_andOnPair_of {S : State n} {f : BooleanFunction n} (hS : S.Va
     let w' := pr_w.partner w
     obtain ⟨hww', hpr_w_c', hw'_par, -⟩ := partner_properties hS hpr_w hpr_w_c
     have hw_part : S.IsPartner w' w := isPartner_of_contains hpr_w hpr_w_c' hpr_w_c hww'
-    have hpr_w_ne : pr_w ≠ pr := fun he => by
-      subst he
-      rcases hpr_w_c with h | h <;> rcases hprp with h1 | h1 <;> rcases hprr with h2 | h2 <;>
-        first | exact hrp (h2.symm.trans h1) | exact hpw (h1.symm.trans h) |
-          exact hwr (h.symm.trans h2)
-    have hrw' : w' ≠ r :=
-      fun he => hpr_w_ne (hS.pair_unique hpr_w hpr (show pr_w.Contains r from he ▸ hpr_w_c') hprr)
-    have hpw' : w' ≠ p := fun he => hwr (hS.isPartner_unique (he ▸ hw_part) hpr_part)
+    obtain ⟨hrw', hpw'⟩ : w' ≠ r ∧ w' ≠ p :=
+      partner_ne_of_andOnPair hS hpr hpr_w hprp hpr_w_c hpw hwr
     by_cases hb_eq : b = pr_w.bias w
     · rw [ite_eq_left hb_eq]
       exact step_andOnPair_some_eq hS hpr hprp hpr_w hpr_w_c hG hpw hwr hpr_part hw_part
         hcpG hHr_ne hb_eq hred_r hdel_Hr₁ hw_par₁ hS₁G hbc
     · rw [ite_eq_right hb_eq]
-      exact step_andOnPair_some_ne hS hpr hprp hpr_w hpr_w_c hG hpw hwr hGp hGw hpr_part hww'
+      exact step_andOnPair_some_ne hS hnsh hpr hprp hpr_w hpr_w_c hG hpw hwr hGp hGw hpr_part hww'
         hpr_w_c' hrpar hwpar hw'_par hw_part hrw' hpw' hcpG hHr hHr_ne (hK pr_w rfl hb_eq).1
         (hK pr_w rfl hb_eq).2 (hHw' pr_w rfl hb_eq) hred_r hdel_Hr₁ hw_par₁ hS₁G hbc
 

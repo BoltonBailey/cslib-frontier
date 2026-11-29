@@ -7,8 +7,8 @@ Authors: Ryan Anderson
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedAffineRep
-public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedAffineRep
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedApply
+public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedApply
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterAffineRep
 
 /-!
@@ -17,12 +17,15 @@ public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refu
 `deleteGate` and `moveAffine` are run on two small circuits at the first step the refuter takes
 there, and `restrictAvoid` on fixing a parameter of `xor3Circuit`; the touched masks, gate rows,
 equation words and output are compared with the encodings of the state operations, and the rows of
-the parameter map by evaluation. Dropping and the reparameterisation are checked on the moved
-state, pair creation on the initial packed state, and restriction on a state with a pair. The
-packed steps (`pDeleteConstraint`, `pFreshEqn`) are checked on masks, the output and the alive
-flags; the searches `pFindPair`, `pGetChildren` and `pFindReader` are compared with `findPair`,
-`getChildren` and the reader search. The packed oracle `pEvaluateAux`, `pFindAffineRep` is compared
-with `evaluateAux` and `findAffineRep` on the moved state.
+the parameter map by evaluation. Dropping and the reparameterisation are checked on the moved state,
+pair creation on the initial packed state, and restriction on a state with a pair. The packed steps
+(`pDeleteConstraint`, `pFreshEqn`) are checked on masks, the output and the alive flags; the
+searches `pFindPair`, `pGetChildren` and `pFindReader` are compared with `findPair`, `getChildren`
+and the reader search. The packed oracle `pEvaluateAux`, `pFindAffineRep` is compared with
+`evaluateAux` and `findAffineRep` on the moved state. `rowPhi` of Case 3 is compared with the truth
+table, and the packed step `pApplyStep` is run on the first step of both fixtures and, against
+`applyStep`, on one step of each of these kinds: unit deletion, Cases 2, 3, 4 and 5a, the swap of
+an auxiliary argument and pair creation.
 -/
 
 set_option linter.hashCommand false
@@ -200,16 +203,18 @@ def xorP₃ : PackedState :=
 #guard (xorP.addPair (pairCode ⟨0, false, 1, true⟩)).pairs == [(0, 3)]
 
 /-! Searches: `pFindPair`, `pGetChildren` and `pFindReader` agree with `findPair`, `getChildren`
-and the reader search of `applyStep` on the fixtures (the children of `x₀` in `xor3Circuit` are
-the gate `3`; the gate `3` of `degCircuit` reads the gate `2`). -/
+and the reader search `findReader` of `applyStep` on the fixtures (the children of `x₀` in
+`xor3Circuit` are the gate `3`; the gate `3` of `degCircuit` reads the gate `2`). -/
 
 #guard pFindPair 4 0 xorP == findPair (initialState xor3Circuit) 0
 #guard (pFindPair 4 0 xorP).isNone
 #guard pGetChildren 4 22 0 xorP == getChildren (initialState xor3Circuit) 0
 #guard pGetChildren 4 22 0 xorP == [.inl 3]
 #guard pGetChildren 4 22 0 xorP₁ == getChildren xorS₁ 0
-#guard pFindReader 4 2 degP == ((initialState degCircuit).gates.sort (· ≤ ·)).find?
-  (fun K => decide (K ≠ 2 ∧ ((initialState degCircuit).gate K).Reads 2))
+#guard pFindReader 4 2 degP == findReader (initialState degCircuit) 2
+#guard findReader (initialState degCircuit) 2 ==
+  ((initialState degCircuit).gates.sort (· ≤ ·)).find?
+    (fun K => decide (K ≠ 2 ∧ ((initialState degCircuit).gate K).Reads 2))
 #guard pFindReader 4 2 degP == some 3
 #guard rowReads (degP.gateRows.getD 3 ⟨0, 0, 0⟩) 2 && !rowReads (degP.gateRows.getD 3 ⟨0, 0, 0⟩) 3
 #guard pairCandidates 0 1 ==
@@ -330,8 +335,7 @@ example {n N E : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S) (hB : Bo
 `Rep.length_pGetChildren`, `Rep.mem_pairs_iff` and `Rep.pFreshEqn_eq`). -/
 example {n N E : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S) (G : ℕ) {p : ℕ}
     (hp : p < N) (pr : ZeroPair) :
-    pFindReader N G P =
-        (S.gates.sort (· ≤ ·)).find? (fun K => decide (K ≠ G ∧ (S.gate K).Reads G)) ∧
+    pFindReader N G P = findReader S G ∧
       pGetChildren N E p P = getChildren S p ∧ (pGetChildren N E p P).length = S.deg p ∧
       (pairCode pr ∈ P.pairs ↔ pr ∈ S.pairs) ∧ pFreshEqn N E P = S.freshEqn :=
   ⟨h.pFindReader_eq G, h.pGetChildren_eq hp, h.length_pGetChildren hp, h.mem_pairs_iff pr,
@@ -424,6 +428,189 @@ example {n N E : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S) {f : Boo
       Rep N E (pSwapAuxIn N E G P) (applyStep S (.swapAuxIn G)) :=
   ⟨unitWord_eq hp b, swapWord_eq hT hQ c, h.pAuxArgs_eq g, h.pPaired_eq y,
     h.applyStep_swapAuxIn hS hG⟩
+
+/-! Case 3 on a gate reading both members of a pair: `rowPhi` reads the truth table. -/
+
+#guard rowPhi (rowOf ⟨(· && ·), .node 0, .node 1⟩) 0 true false == false
+#guard rowPhi (rowOf ⟨(· && ·), .node 0, .node 1⟩) 0 true true == true
+#guard rowPhi (rowOf ⟨fun a b => a && !b, .node 1, .node 0⟩) 0 true false == false
+
+/-- The packed Case 3 (module clients of `rowPhi_rowOf` and
+`Rep.applyStep_partnersShareChild`). -/
+example {n N E : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S) {f : BooleanFunction n}
+    (hS : S.Valid f) {p : ℕ} (hp : p < N) (g : Gate) (t : ℕ) (a b : Bool) :
+    rowPhi (rowOf g) t a b =
+        g.op (if g.left = .node t then a else b) (if g.right = .node t then a else b) ∧
+      Rep N E (pPartnersShareChild N E p P) (applyStep S (.partnersShareChild p)) :=
+  ⟨rowPhi_rowOf g t a b, h.applyStep_partnersShareChild hS hp⟩
+
+/-- The packed Case 4 (module client of `Rep.applyStep_pairInSystem`). -/
+example {n N E : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S) {f : BooleanFunction n}
+    (hS : S.Valid f) (hndeg : ¬ S.DegeneratePair) (hnsh : ¬ S.PartnersShareChild) {p : ℕ}
+    (hp : p < N) (hout : ¬ S.out.Reads p) :
+    Rep N E (pPairInSystem N E p P) (applyStep S (.pairInSystem p)) :=
+  h.applyStep_pairInSystem hS hndeg hnsh hp hout
+
+/-- The packed Case 5a (module clients of `rowOtherArg_rowOf`, `rowFixArg_rowOf` and
+`Rep.andOnPairStep`). -/
+example {n N E : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S) {f : BooleanFunction n}
+    (hS : S.Valid f) {G : ℕ} (hG : G ∈ S.gates) {pr : ZeroPair} (hpr : pr ∈ S.pairs) {p w : ℕ}
+    (hw : w < N) (b c : Bool) {Hr : ℕ ⊕ ℕ} (hHr : Hr.elim (· ∈ S.gates) (· ∈ S.eqns))
+    (hHrG : Hr ≠ .inl G) (K : ℕ) (Hw' : ℕ ⊕ ℕ) (g : Gate) :
+    rowOtherArg (rowOf g) p = otherArg g p ∧ rowFixArg (rowOf g) w = fixArg g w ∧
+      Rep N E (pAndOnPairStep N G pr p w none b c Hr K Hw' P)
+        (S.andOnPairStep G pr p w none b c Hr K Hw') :=
+  ⟨rowOtherArg_rowOf g p, rowFixArg_rowOf g w,
+    h.andOnPairStep hS hG hpr hw (fun _ hq => by cases hq) b c hHr hHrG (fun _ hq => by cases hq)⟩
+
+/-- The arguments of the packed Case 5a: with no pair at `p`, the packed Case 5a is the identity,
+as `applyStep` is (module client of `Rep.pAndOnPair_eq`). -/
+example {n N E : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S) {f : BooleanFunction n}
+    (hS : S.Valid f) {G : ℕ} (hG : G ∈ S.gates) {p : ℕ} (hf : findPair S p = none) :
+    pAndOnPair N E G p P = P := by
+  rw [h.pAndOnPair_eq hS hG p, hf]
+
+#guard rowOtherArg (rowOf ⟨(· && ·), .node 0, .node 1⟩) 0 == 1
+#guard rowOtherArg (rowOf ⟨(· && ·), .node 0, .node 1⟩) 1 == 0
+#guard rowFixArg (rowOf ⟨(· && ·), .node 0, .node 1⟩) 1 == fixArg ⟨(· && ·), .node 0, .node 1⟩ 1
+#guard rowFixArg (rowOf ⟨(· && ·), .node 0, .node 1⟩) 1 == (false, false)
+
+/-- The packed step (module clients of `Rep.pApplyStep` and `Rep.stepArgsOK`). -/
+example {n N E : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S) {f : BooleanFunction n}
+    (hS : S.Valid f) {c : StepChoice} (hc : chooseStep? S = some c) (hE : S.freshEqn < E) :
+    Rep N E (pApplyStep N E P c) (applyStep S c) ∧ StepArgsOK N E P c :=
+  ⟨h.pApplyStep hS hc hE, h.stepArgsOK hS hc hE⟩
+
+/-- The facts of a chosen Case 5a step, read off `StepFacts` (module client of
+`chooseStep?_stepFacts`). -/
+example {n : ℕ} {S : State n} {f : BooleanFunction n} (hS : S.Valid f) {G p : ℕ}
+    (hc : chooseStep? S = some (.andOnPair G p)) :
+    G ∈ S.gates ∧ S.Paired p ∧ (S.gate G).Reads p :=
+  have h : StepFacts S (.andOnPair G p) := chooseStep?_stepFacts hS hc
+  ⟨h.1, h.2.2.2.1, h.2.2.2.2.2.2.1⟩
+
+/-- The reader search by name: `findReader` is the first gate, in increasing order, other than
+`G` that reads `G`; a gate it finds is such a gate; and a chosen Case 5a step has one (module
+clients of `findReader`, `findReader_spec` and the last fact of `StepFacts`). -/
+example {n : ℕ} {S : State n} {f : BooleanFunction n} (hS : S.Valid f) {G p : ℕ}
+    (hc : chooseStep? S = some (.andOnPair G p)) :
+    findReader S G =
+        (S.gates.sort (· ≤ ·)).find? (fun K => decide (K ≠ G ∧ (S.gate K).Reads G)) ∧
+      (∀ K, findReader S G = some K → K ∈ S.gates ∧ K ≠ G ∧ (S.gate K).Reads G) ∧
+      ∃ K, findReader S G = some K :=
+  have h : StepFacts S (.andOnPair G p) := chooseStep?_stepFacts hS hc
+  have ⟨K, _, _, hK⟩ := h.2.2.2.2.2.2.2.2
+  ⟨rfl, fun _ => findReader_spec, K, hK⟩
+
+/-- Side conditions of Case 5a (`Hr ≠ .inl G`, `Hw' ≠ .inl G`, and `Hw' ≠ .inl K` when `K` is a
+child of `pr.partner p`), and a first listed child of a paired name (module clients of
+`State.Valid.child_partner_ne_of_reads`, `State.Valid.andOnPair_child_ne` and
+`exists_getChildren_cons_of_paired`). -/
+example {n : ℕ} {S : State n} {f : BooleanFunction n} (hS : S.Valid f)
+    (hndeg : ¬ S.DegeneratePair) (hnsh : ¬ S.PartnersShareChild) {G K p w : ℕ}
+    {pr q : ZeroPair} (hG : G ∈ S.gates) (hpr : pr ∈ S.pairs) (hq : q ∈ S.pairs)
+    (hprp : pr.Contains p) (hqw : q.Contains w) (hpw : p ≠ w) (hGp : (S.gate G).Reads p)
+    (hGw : (S.gate G).Reads w) (hKr : (S.gate K).Reads G) {Hr Hw' : ℕ ⊕ ℕ}
+    (hHr : Hr ∈ S.children (pr.partner p)) (hHw' : Hw' ∈ S.children (q.partner w)) :
+    Hr ≠ .inl G ∧ (Hw' ≠ .inl G ∧ (.inl K ∈ S.children (pr.partner p) → Hw' ≠ .inl K)) ∧
+      ∃ H l, getChildren S w = H :: l ∧ H ∈ S.children w :=
+  ⟨State.Valid.child_partner_ne_of_reads hS hnsh hpr hprp hG hGp hHr,
+    State.Valid.andOnPair_child_ne hS hnsh hG hpr hq hprp hqw hpw hGp hGw hKr hHw',
+    exists_getChildren_cons_of_paired hndeg ⟨q, hq, hqw⟩⟩
+
+/-! The packed step on the first refuter step of both fixtures. -/
+
+#guard (pApplyStep 4 22 degP (.deleteConstantGate 3)).gates == maskOf degS₁.gates
+#guard (pApplyStep 4 22 degP (.deleteConstantGate 3)).out == litCode degS₁.out
+#guard (pApplyStep 4 22 xorP (.moveAffine 3)).eqnRows.getD 0 0 == eqnWord 4 (xorS₁.eqn 0) true
+#guard (pApplyStep 4 22 xorP (.moveAffine 3)).aux == maskOf xorS₁.aux
+
+/-! The packed step against `applyStep` on one step of seven further kinds. The masks, the output
+and the number of pairs are compared; each step changes the state. In Case 4 the parameter has no
+child left after the deletion, and in Case 5a the other argument is unpaired. -/
+
+/-- Whether the masks, the output and the number of pairs of `P` are those of `S`. -/
+def agrees {n : ℕ} (P : PackedState) (S : State n) : Bool :=
+  P.params == maskOf S.params && P.aux == maskOf S.aux && P.gates == maskOf S.gates &&
+    P.out == litCode S.out && P.pairs.length == S.pairs.card
+
+/-- `g₀ = x₀ ⊕ x₁` (name `3`) and `g₁ = g₀ ∧ x₂` (name `4`). -/
+def xorAndCircuit : Circuit (fullSignature 2 Bool) 3 1 :=
+  let p1 := (Program.empty : Program (fullSignature 2 Bool) 3 0).gate ⟨FullOp.fn fun xs =>
+    xs 0 ^^ xs 1,
+    fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨1, by decide⟩⟩
+  let p2 := p1.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
+    fun i => if _ : i.val = 0 then Wire.gate ⟨0, by decide⟩ else Wire.input ⟨2, by decide⟩⟩
+  ⟨p2, fun _ => Wire.gate ⟨1, by decide⟩⟩
+
+/-- `g₀ = x₀ ∧ x₂` (name `3`) and `g₁ = x₁ ∨ g₀` (name `4`). -/
+def andOrCircuit : Circuit (fullSignature 2 Bool) 3 1 :=
+  let p1 := (Program.empty : Program (fullSignature 2 Bool) 3 0).gate ⟨FullOp.fn fun xs =>
+    xs 0 && xs 1,
+    fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨2, by decide⟩⟩
+  let p2 := p1.gate ⟨FullOp.fn fun xs => xs 0 || xs 1,
+    fun i => if _ : i.val = 0 then Wire.input ⟨1, by decide⟩ else Wire.gate ⟨0, by decide⟩⟩
+  ⟨p2, fun _ => Wire.gate ⟨1, by decide⟩⟩
+
+-- `(D4)`: unit deletion of `x₀` through the equation `0` of the moved state.
+#guard agrees (pApplyStep 4 22 xorP₁ (.deleteUnitParam 0 0))
+  (applyStep xorS₁ (.deleteUnitParam 0 0))
+#guard (pApplyStep 4 22 xorP₁ (.deleteUnitParam 0 0)).params != xorP₁.params
+
+-- Case 2: `x₂` is paired with `x₀` and has no child, so its partner is fixed.
+#guard agrees (pApplyStep 4 22 (xorP.addPair (pairCode ⟨2, false, 0, false⟩)) (.degeneratePair 2))
+  (applyStep ((initialState xor3Circuit).addPair ⟨2, false, 0, false⟩) (.degeneratePair 2))
+#guard (pApplyStep 4 22 (xorP.addPair (pairCode ⟨2, false, 0, false⟩)) (.degeneratePair 2)).params
+  != xorP.params
+
+-- Case 3: the members `x₀`, `x₁` of the pair share the gate `3`.
+#guard agrees (pApplyStep 4 22 xorPp (.partnersShareChild 0))
+  (applyStep xorSp (.partnersShareChild 0))
+#guard (pApplyStep 4 22 xorPp (.partnersShareChild 0)).gates == 0
+
+-- Case 4: on the moved state with the pair `(x₀, x₁)`, both members occur in the equation `0`.
+#guard agrees (pApplyStep 4 22 (xorP₁.addPair (pairCode ⟨0, false, 1, true⟩)) (.pairInSystem 0))
+  (applyStep (xorS₁.addPair ⟨0, false, 1, true⟩) (.pairInSystem 0))
+#guard (pApplyStep 4 22 (xorP₁.addPair (pairCode ⟨0, false, 1, true⟩)) (.pairInSystem 0)).params
+  != xorP₁.params
+
+-- Case 5a: in `andOrCircuit` with the pair `(x₀, x₁)`, the gate `3` reads `x₀` and `x₂`, and the
+-- partner `x₁` has the child `4`.
+#guard agrees
+  (pApplyStep (nameBound andOrCircuit) (eqnBound andOrCircuit)
+    ((initialPacked andOrCircuit).addPair (pairCode ⟨0, false, 1, false⟩)) (.andOnPair 3 0))
+  (applyStep ((initialState andOrCircuit).addPair ⟨0, false, 1, false⟩) (.andOnPair 3 0))
+#guard (pApplyStep (nameBound andOrCircuit) (eqnBound andOrCircuit)
+  ((initialPacked andOrCircuit).addPair (pairCode ⟨0, false, 1, false⟩))
+  (.andOnPair 3 0)).gates == 0
+
+-- The swap of an auxiliary argument: in `xorAndCircuit` after moving the gate `3`, the gate `4`
+-- reads the auxiliary variable `x₃`, which is swapped with a parameter.
+#guard agrees
+  (pApplyStep (nameBound xorAndCircuit) (eqnBound xorAndCircuit)
+    (pApplyStep (nameBound xorAndCircuit) (eqnBound xorAndCircuit) (initialPacked xorAndCircuit)
+      (.moveAffine 3)) (.swapAuxIn 4))
+  (applyStep (applyStep (initialState xorAndCircuit) (.moveAffine 3)) (.swapAuxIn 4))
+#guard (pApplyStep (nameBound xorAndCircuit) (eqnBound xorAndCircuit)
+  (pApplyStep (nameBound xorAndCircuit) (eqnBound xorAndCircuit) (initialPacked xorAndCircuit)
+    (.moveAffine 3)) (.swapAuxIn 4)).aux != 8
+
+-- Pair creation on the gate `2` of `degCircuit`, read by the gate `3`.
+#guard agrees (pApplyStep 4 22 degP (.pairCreation 2))
+  (applyStep (initialState degCircuit) (.pairCreation 2))
+#guard (pApplyStep 4 22 degP (.pairCreation 2)).pairs == [pairCode ⟨0, false, 1, false⟩]
+
+/-- The names read by a constant and by a node literal, fixing a parameter and deleting a gate as
+a constant (module clients of `forall_reads_const`, `forall_reads_node`, `Bounded.fixConst`,
+`Rep.deleteGate_const` and `mem_children_of_getChildren_eq_cons`). -/
+example {n N E t G p w : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S) (hB : Bounded N S)
+    (ht : t < N) (hG : G < N) (c : Bool) {H : ℕ ⊕ ℕ} {l : List (ℕ ⊕ ℕ)}
+    (hl : getChildren S p = H :: l) :
+    (∀ y, (Lit.const c).Reads y → y < N) ∧ (∀ y, (⟨.node t, c⟩ : Lit).Reads y → y < N) ∧
+      Bounded N (S.fixConst w c) ∧
+      Rep N E (P.deleteGate N G c.toNat 0) (S.deleteGate G (Lit.const c)) ∧ H ∈ S.children p :=
+  ⟨forall_reads_const c, forall_reads_node (p := (· < N)) ht c, hB.fixConst w c,
+    h.deleteGate_const hB hG c, mem_children_of_getChildren_eq_cons hl⟩
 
 /-- Encodings of the primitive operations (module clients of `maskOf_erase`, `maskOf_insert`,
 `absorbNeg_ttOf`, `absorbNeg_zero`, `absorbNeg_lt`, `swapLo_lt`, `swapHi_lt`, `argCode_eq_node`,
