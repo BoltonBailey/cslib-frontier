@@ -41,6 +41,22 @@ example (h : SolvesWithErrorInPowerExpTime (PromiseProblem.ofSet ThreeSAT) encCN
 example {k : ℕ} (hk : 3 ≤ k) : WeakETH ↔ WeakKETH k :=
   SH_iff_WeakETH.symm.trans (SH_iff_WeakKETH hk)
 
+-- Capping an oversized answer repairs the exact count on the empty formula.
+example :
+    let V : DeclaredCNF × List Bool → ℕ := fun _ => 5
+    let W (x : DeclaredCNF × List Bool) := min (V x) (2 ^ x.1.formula.numVars)
+    ComputableInPowerExpTime W (encPair encDeclaredCNF encBits) encNat (fun _ => 0) 0 ∧
+      W (⟨0, []⟩, []) = 1 ∧
+      acceptCount (fun x => W x != x.1.formula.modelCount) ⟨0, []⟩ 0 <
+        acceptCount (fun x => V x != x.1.formula.modelCount) ⟨0, []⟩ 0 := by
+  intro V W
+  have hpoly : ComputableInPolyTime V (encPair encDeclaredCNF encBits) encNat :=
+    ComputableInPolyTime.const 5
+  obtain ⟨e, he⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0) hpoly
+  have hV : ComputableInPowerExpTime V (encPair encDeclaredCNF encBits) encNat (fun _ => 0) 0 :=
+    ⟨0, e, by simpa only [Nat.cast_zero, zero_mul] using he⟩
+  exact ⟨(CountingSparsify.cappedLeafCount_powerExpTime le_rfl hV).1, by decide, by decide⟩
+
 end
 
 public section

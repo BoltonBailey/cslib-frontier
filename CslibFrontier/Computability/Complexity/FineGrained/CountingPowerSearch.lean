@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Declared
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParametersPolyTime
 import CslibFrontier.Logics.Propositional.CNF.ModelCount.DenseRelabel
 import CslibFrontier.Tactic.EncLen
@@ -33,6 +34,8 @@ amplification supplies sufficiently accurate leaf verifiers for a shared-seed se
 
 ## Main results
 
+* `cappedLeafCount_powerExpTime`: cap seeded leaf counts without raising the exponent power
+  or the exact-count error.
 * `polyBounded_nodeBound_powerBudget`: a polynomial bound on the encoded leaf formulas.
 * `exists_computableInO_searchDeclared_powerBudget`: exact declared counting and separate time
   and workspace bounds from a certified leaf counter.
@@ -61,6 +64,49 @@ open Cslib.Logic.PL Cslib.Logic.PL.CNF.Sparsification Cslib.Logic.PL.ClauseSet.S
 open Cslib.Logic.PL.CNF (validDeclaredInput validDeclaredInput_eq_true_iff)
 open Turing.MultiTapeTM
 open Sparsify (rounds rounds_add_one_le)
+
+/-- Cap a seeded leaf counter at the number of assignments to its occurring variables.
+The cap fits every answer, including on erroneous seeds. Correct answers stay correct, and
+the native clock retains its exponent power. -/
+theorem cappedLeafCount_powerExpTime {V : DeclaredCNF × List Bool → ℕ}
+    {μ : DeclaredCNF × List Bool → ℕ} {p : ℝ} (hp : 0 ≤ p)
+    (hV : ComputableInPowerExpTime V (encPair encDeclaredCNF encBits) encNat μ p) :
+    let cap (x : DeclaredCNF × List Bool) := 2 ^ x.1.formula.numVars
+    let W (x : DeclaredCNF × List Bool) := min (V x) (cap x)
+    ComputableInPowerExpTime W (encPair encDeclaredCNF encBits) encNat μ p ∧
+      (∀ x, W x ≤ cap x) ∧
+      ∀ a n, acceptCount (fun x => W x != x.1.formula.modelCount) a n ≤
+        acceptCount (fun x => V x != x.1.formula.modelCount) a n := by
+  intro cap W
+  refine ⟨?_, fun x => min_le_right _ _, ?_⟩
+  · let encInput := encPair encDeclaredCNF encBits
+    let encOutput := encPair encNat encNat
+    have hformula : ComputableInPolyTime (fun x : DeclaredCNF × List Bool => x.1.formula)
+        encInput encCNF :=
+      encDeclaredCNF_formula_polyTime (ComputableInPolyTime.fst _ _)
+    have hcap : ComputableInPolyTime cap encInput encNat :=
+      ComputableInPolyTime.binary_two_pow.comp
+        (SAT.computableInPolyTime_numVars.comp hformula)
+    have hmin : ComputableInPolyTime (fun x : ℕ × ℕ => min x.1 x.2) encOutput encNat :=
+      ComputableInPolyTime.binary_min' (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.snd _ _)
+    obtain ⟨e, he⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0) hcap
+    obtain ⟨d, hd⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0) hmin
+    have hcap' : ComputableInPowerExpTime cap encInput encNat μ p :=
+      ⟨0, e, by simpa only [Nat.cast_zero, zero_mul] using he⟩
+    have hmin' : ComputableInPowerExpTime (fun x : ℕ × ℕ => min x.1 x.2)
+        encOutput encNat (fun _ => 0) 0 :=
+      ⟨0, d, by simpa only [Nat.cast_zero, zero_mul] using hd⟩
+    simpa only [W, Function.comp_def, mul_zero, max_eq_left hp] using
+      hmin'.comp (hV.prod hcap') (b := 0) (K := 0) (fun _ => by simp) le_rfl
+  · intro a n
+    unfold acceptCount
+    apply Finset.card_le_card
+    intro bits hbits
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, bne_iff_ne] at hbits ⊢
+    intro heq
+    apply hbits
+    change min (V (a, List.ofFn bits)) (2 ^ a.formula.numVars) = a.formula.modelCount
+    rw [heq, min_eq_left a.formula.modelCount_le_two_pow_numVars]
 
 private abbrev budget {C : Type} (d : ℕ) (p : C × ℕ) :=
   countingPowerBudget d p.2
