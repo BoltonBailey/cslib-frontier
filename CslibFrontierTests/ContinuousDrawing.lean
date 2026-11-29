@@ -7,6 +7,9 @@ Authors: Erik Demaine, OpenAI
 -- upstream: candidate
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
+import CslibFrontier.Foundations.Geometry.Polygonal.Segment
+import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
 import Mathlib.Analysis.SpecialFunctions.Complex.CircleMap
 
 /-! # Continuous disk cuts for a nonempty drawing -/
@@ -100,6 +103,63 @@ example :
   exact (cuts.eq_vertex_of_mem_radialSegments drawing_embedding hdecl
     (by decide) hz hz').2
 
+-- The attached edges meet at the common named vertex, using their correct endpoints.
+example :
+    let e : Fin twoEdges.edges.length := ⟨0, by decide⟩
+    let f : Fin twoEdges.edges.length := ⟨1, by decide⟩
+    ∃ P : twoEdges.PolygonalDrawing, P.IsEmbedding ∧ (P.route e).finish = (P.route f).start ∧
+      ∀ (i : Fin (P.route e).segments) (j : Fin (P.route f).segments) (s t : ℝ),
+        s ∈ Icc 0 1 → t ∈ Icc 0 1 → (P.route e).eval i s = (P.route f).eval j t →
+          (P.route e).AtEnd i s true ∧ (P.route f).AtEnd j t false := by
+  have hdecl : ∀ v ∈ twoEdges.incidenceVertices, v ∈ twoEdges.vertices := by decide
+  obtain ⟨cuts⟩ := drawing_embedding.exists_diskCuts hdecl
+  obtain ⟨P, hP, _, _⟩ := cuts.exists_polygonal_embedding drawing_embedding hdecl
+  let e : Fin twoEdges.edges.length := ⟨0, by decide⟩
+  let f : Fin twoEdges.edges.length := ⟨1, by decide⟩
+  have hshared : Graph.Dart.vertex (G := twoEdges) (e, true) =
+      Graph.Dart.vertex (G := twoEdges) (f, false) := by decide
+  have he : (P.route e).finish = P.vertex (Graph.Dart.vertex (G := twoEdges) (e, true)) :=
+    P.endpoint_eq e true
+  have hf : (P.route f).start = P.vertex (Graph.Dart.vertex (G := twoEdges) (f, false)) :=
+    P.endpoint_eq f false
+  refine ⟨P, hP, he.trans ((congrArg P.vertex hshared).trans hf.symm), ?_⟩
+  intro i j s t hs ht heq
+  obtain ⟨b, c, hb, hc, hbc⟩ := hP.edge_contacts e f (by decide) i j s t hs ht heq
+  have onlyShared : ∀ b c : Bool, Graph.Dart.vertex (G := twoEdges) (e, b) =
+      Graph.Dart.vertex (G := twoEdges) (f, c) → b = true ∧ c = false := by decide
+  obtain ⟨rfl, rfl⟩ := onlyShared b c hbc
+  exact ⟨hb, hc⟩
+
+-- The route from 0 to 4 retraces part of its real-axis support.
+private noncomputable def backtracking : Route := ((Route.line 0 3).append 1).append 4
+
+example : ∃ q : Route, q.IsSimple ∧ q.start = 0 ∧ q.finish = 4 ∧
+    q.support ⊆ backtracking.support := by
+  have hs : backtracking.start = 0 := rfl
+  have hf : backtracking.finish = 4 := rfl
+  have hne : backtracking.start ≠ backtracking.finish := by
+    rw [hs, hf]
+    norm_num
+  obtain ⟨q, hq, hstart, hfinish, hsub⟩ :=
+    backtracking.exists_simple_replacement_subset_support hne
+  exact ⟨q, hq, hstart.trans hs, hfinish.trans hf, hsub⟩
+
+-- A simple middle route avoids the protected segment of the adjacent edge.
+example :
+    let e : Fin twoEdges.edges.length := ⟨0, by decide⟩
+    let f : Fin twoEdges.edges.length := ⟨1, by decide⟩
+    ∃ (cuts : drawing.DiskCuts) (q : Route), q.IsSimple ∧
+      q.finish = cuts.innerContact (e, true) ∧
+      Disjoint q.support (cuts.innerSegment (f, false)) := by
+  have hdecl : ∀ v ∈ twoEdges.incidenceVertices, v ∈ twoEdges.vertices := by decide
+  obtain ⟨cuts⟩ := drawing_embedding.exists_diskCuts hdecl
+  obtain ⟨q, hends, _, _, hstub⟩ := cuts.exists_simple_middle_routes drawing_embedding hdecl
+  let e : Fin twoEdges.edges.length := ⟨0, by decide⟩
+  let f : Fin twoEdges.edges.length := ⟨1, by decide⟩
+  refine ⟨cuts, q e, (hends e).1, (hends e).2.2, Set.disjoint_left.mpr ?_⟩
+  intro z hz hseg
+  exact (by decide : f ≠ e) (hstub e (f, false) z hseg hz).1
+
 private abbrev oneLoop : Graph := ⟨[0], [(0, 0)]⟩
 
 private noncomputable def loopDrawing : oneLoop.ContinuousDrawing where
@@ -164,3 +224,16 @@ example :
   exact ⟨cuts, cuts.start_sphere e, cuts.finish_sphere e,
     fun he => hne (cuts.contact_injective loopDrawing_embedding he),
     cuts.trimmedPath_injective loopDrawing_embedding e⟩
+
+-- A loop closes at its declared vertex while its polygonal route remains simple.
+example : ∃ P : oneLoop.PolygonalDrawing, P.IsEmbedding ∧
+    ∀ e, (P.route e).start = (P.route e).finish := by
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  obtain ⟨cuts⟩ := loopDrawing_embedding.exists_diskCuts hdecl
+  obtain ⟨P, hP, _, _⟩ := cuts.exists_polygonal_embedding loopDrawing_embedding hdecl
+  refine ⟨P, hP, fun e => ?_⟩
+  have h : Graph.Dart.vertex (G := oneLoop) (e, false) =
+      Graph.Dart.vertex (G := oneLoop) (e, true) := by
+    fin_cases e
+    decide
+  exact (P.endpoint_eq e false).trans ((congrArg P.vertex h).trans (P.endpoint_eq e true).symm)

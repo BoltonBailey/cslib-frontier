@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.Polygonal.Join
 public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
+import Mathlib.Data.Fintype.Pi
 import Mathlib.Order.SuccPred.Nat
 import Mathlib.Tactic.Ring
 
@@ -23,6 +24,8 @@ every old segment and specify every added segment by its exact list position.
 ## Main results
 
 * `Cslib.Polygonal.Route.support_append`: exact support union for arbitrary routes.
+* `Cslib.Polygonal.Route.support_prepend`: exact support after adding the initial segment.
+* `Cslib.Polygonal.Route.support_attach`: exact support after adding both end segments.
 * `Cslib.Polygonal.Route.segments_foldl_append`: the exact number of segments after a word.
 * `Cslib.Polygonal.Route.foldl_append_eval_cases`: all-real evaluation and chain-position
   classification of every actual segment after a finite append word.
@@ -63,16 +66,28 @@ theorem append_eval_cases (p : Route) (b : ℂ) (i : Fin (p.append b).segments) 
 new point. Closed routes and an unchanged finish are admitted without extra hypotheses. -/
 theorem support_append (p : Route) (b : ℂ) :
     (p.append b).support = p.support ∪ segment ℝ p.finish b := by
-  ext z
-  rw [(p.append b).mem_support_iff, Set.mem_union, p.mem_support_iff, segment_eq_image_lineMap]
-  refine ⟨?_, ?_⟩
-  · rintro ⟨i, t, ht, hz⟩
-    rcases append_eval_cases p b i t with ⟨j, heq, _⟩ | ⟨heq, _⟩
-    · exact .inl ⟨j, t, ht, heq.symm.trans hz⟩
-    · exact .inr ⟨t, ht, heq.symm.trans hz⟩
-  · rintro (⟨i, t, ht, heq⟩ | ⟨t, ht, heq⟩)
-    · exact ⟨i.castSucc, t, ht, (eval_append_castSucc p b i t).trans heq⟩
-    · exact ⟨Fin.last p.segments, t, ht, (eval_append_last p b t).trans heq⟩
+  simp only [support, segment_eq_image_lineMap]
+  change (⋃ i : Fin (p.segments + 1), (p.append b).eval i '' Set.Icc 0 1) =
+    (⋃ i : Fin p.segments, p.eval i '' Set.Icc 0 1) ∪ _
+  rw [Set.iUnion_fin_add_one_eq_iUnion_castSucc]
+  simp only [Function.comp_def, eval_append_castSucc, eval_append_last]
+
+/-- Prepending adds exactly the full closed segment from the new point to the old start. -/
+theorem support_prepend (a : ℂ) (p : Route) :
+    (p.prepend a).support = p.support ∪ segment ℝ a p.start := by
+  simp only [support, segment_eq_image_lineMap]
+  change (⋃ i : Fin (p.segments + 1), (p.prepend a).eval i '' Set.Icc 0 1) =
+    (⋃ i : Fin p.segments, p.eval i '' Set.Icc 0 1) ∪ _
+  rw [Set.iUnion_fin_add_one_eq_iUnion_succ, Set.union_comm]
+  simp only [Function.comp_def, eval_prepend_succ]
+  rfl
+
+/-- Attaching both ends adds exactly the two closed end segments to the old support. -/
+theorem support_attach (a : ℂ) (p : Route) (b : ℂ) :
+    ((p.prepend a).append b).support =
+      p.support ∪ segment ℝ a p.start ∪ segment ℝ p.finish b := by
+  have hfinish : (p.prepend a).finish = p.finish := endpoint_prepend a p true
+  rw [support_append, support_prepend, hfinish]
 
 /-- Attaching both ends retains every old parameter and distinguishes both new
 segments, even when the new route is closed. -/
