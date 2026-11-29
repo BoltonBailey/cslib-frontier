@@ -6820,6 +6820,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.TC0
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Counting
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.LowerBound
 public import CslibFrontier.Crypto.Protocols.OPRF.DiffieHellman
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Regular
 public import CslibFrontier.Computability.Machines.Turing.TM2.PolySpace
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian
 public import CslibFrontier.Foundations.Data.MvPolynomial.Degrees

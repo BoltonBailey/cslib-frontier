@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Regular
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 
@@ -29,8 +30,8 @@ public section
 
 namespace CslibFrontierTests.LearningCoefficient
 
-open Cslib.MachineLearning Filter MeasureTheory
-open scoped ENNReal Topology
+open Cslib.MachineLearning MeasureTheory
+open scoped Topology
 
 /-- A function bounded below by a positive constant has coefficient `⊤` at every point. -/
 example {E : Type*} [PseudoMetricSpace E] [MeasureSpace E] (K : E → ℝ) {δ : ℝ} (hδ : 0 < δ)
@@ -62,63 +63,12 @@ example : volumeExponent (fun _ : ℝ => (0 : ℝ)) 0 1 ≤ 0 := by
     zero_lt_two).2 hε2)
   simp at this
 
-private theorem tendsto_rpow_zero {c : ℝ} (hc : 0 < c) :
-    Tendsto (fun ε : ℝ => ε ^ c) (𝓝[>] 0) (𝓝 0) := by
-  have h := ((Real.continuousAt_rpow_const 0 c (Or.inr hc.le)).tendsto).mono_left
-    (nhdsWithin_le_nhds (s := Set.Ioi 0))
-  rwa [Real.zero_rpow hc.ne'] at h
-
 /-- The square on the real line has local learning coefficient `1 / 2` at the origin: the part
-of a ball where `x ^ 2 ≤ ε` is the interval of length `2 √ε`. -/
+of a ball where `x ^ 2 ≤ ε` is the interval of length `2 √ε`. This is the one-dimensional case of
+`learningCoeff_norm_sub_sq`. -/
 theorem learningCoeff_sq : learningCoeff (fun x : ℝ => x ^ 2) 0 = ((1 / 2 : ℝ) : EReal) := by
-  have hupper : ∀ r ε : ℝ, sublevelVolume (fun x : ℝ => x ^ 2) 0 r ε ≤
-      ENNReal.ofReal (2 * ε ^ (1 / 2 : ℝ)) := by
-    intro r ε
-    refine (measure_mono (fun x hx => ?_ : _ ⊆ Set.Icc (-√ε) (√ε))).trans_eq ?_
-    · exact abs_le.1 (Real.abs_le_sqrt hx.2)
-    · rw [Real.volume_Icc, Real.sqrt_eq_rpow]
-      congr 1
-      ring
-  have hlower : ∀ r ε : ℝ, 0 < ε → ε ^ (1 / 2 : ℝ) < r →
-      ENNReal.ofReal (2 * ε ^ (1 / 2 : ℝ)) ≤ sublevelVolume (fun x : ℝ => x ^ 2) 0 r ε := by
-    intro r ε hε hr
-    rw [← Real.sqrt_eq_rpow] at hr ⊢
-    refine (le_of_eq ?_).trans (measure_mono (fun x hx => ?_ : Set.Icc (-√ε) (√ε) ⊆ _))
-    · rw [Real.volume_Icc]
-      congr 1
-      ring
-    · refine ⟨?_, (Real.sq_le hε.le).2 hx⟩
-      rw [Metric.mem_ball, Real.dist_eq, sub_zero]
-      exact (abs_le.2 hx).trans_lt hr
-  refine le_antisymm (learningCoeff_le_iff.2 fun r hr0 => not_lt.1 fun h => ?_) ?_
-  · -- An exponent above `1 / 2` would put `2 √ε` below `ε ^ b` with `b > 1 / 2`.
-    obtain ⟨b, hb, hev⟩ := lt_volumeExponent_iff.1 h
-    have hr : ∀ᶠ ε in 𝓝[>] (0 : ℝ), ε ^ (1 / 2 : ℝ) < r :=
-      (tendsto_rpow_zero (by norm_num)).eventually (Iio_mem_nhds hr0)
-    have hone : ∀ᶠ ε in 𝓝[>] (0 : ℝ), ε < 1 := nhdsWithin_le_nhds (Iio_mem_nhds zero_lt_one)
-    have hmem : ∀ᶠ ε in 𝓝[>] (0 : ℝ), 0 < ε := self_mem_nhdsWithin
-    obtain ⟨ε, hε, hεr, hε1, hpos⟩ := (hev.and (hr.and (hone.and hmem))).exists
-    have hpos' : (0 : ℝ) < ε := hpos
-    have hlt := (hlower r ε hpos' hεr).trans_lt hε
-    rw [ENNReal.ofReal_lt_ofReal_iff (Real.rpow_pos_of_pos hpos' b)] at hlt
-    have hle : ε ^ b ≤ ε ^ (1 / 2 : ℝ) :=
-      Real.rpow_le_rpow_of_exponent_ge hpos' (le_of_lt hε1) hb.le
-    linarith [Real.rpow_pos_of_pos hpos' (1 / 2 : ℝ)]
-  · -- Below `1 / 2`, the length `2 √ε` is eventually at most `ε ^ a`.
-    refine le_trans ?_ (volumeExponent_le_learningCoeff _ 0 one_pos)
-    refine EReal.ge_of_forall_gt_iff_ge.1 fun a ha => ?_
-    have ha' : a < 1 / 2 := EReal.coe_lt_coe_iff.1 ha
-    refine le_volumeExponent_of_eventually_le ?_
-    have hsmall : ∀ᶠ ε in 𝓝[>] (0 : ℝ), 2 * ε ^ (1 / 2 - a) ≤ 1 := by
-      have h0 := (tendsto_rpow_zero (sub_pos.2 ha')).const_mul 2
-      rw [mul_zero] at h0
-      exact h0.eventually (Iic_mem_nhds zero_lt_one)
-    filter_upwards [hsmall, self_mem_nhdsWithin] with ε hε hpos
-    have hpos' : (0 : ℝ) < ε := hpos
-    refine (hupper 1 ε).trans (ENNReal.ofReal_le_ofReal ?_)
-    calc 2 * ε ^ (1 / 2 : ℝ) = 2 * ε ^ (1 / 2 - a) * ε ^ a := by
-          rw [mul_assoc, ← Real.rpow_add hpos', sub_add_cancel]
-      _ ≤ 1 * ε ^ a := by gcongr
-      _ = ε ^ a := one_mul _
+  have h := learningCoeff_norm_sub_sq (0 : ℝ)
+  simp only [sub_zero, Real.norm_eq_abs, sq_abs, Module.finrank_self, Nat.cast_one] at h
+  exact h
 
 end CslibFrontierTests.LearningCoefficient
