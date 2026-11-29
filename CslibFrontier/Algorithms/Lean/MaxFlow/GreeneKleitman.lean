@@ -601,25 +601,8 @@ private theorem singleton_partition_spec [Fintype α] [DecidableEq α]
 /-- Counting complement elements via a `{0, -1}` indicator sum. -/
 private theorem sum_ite_mem_zero_neg_one [Fintype α] [DecidableEq α] (S : Finset α) :
     (∑ x : α, if x ∈ S then (0 : ℤ) else -1) = -((Finset.univ \ S).card : ℤ) := by
-  have hsum : (∑ x : α, if x ∈ S then (0 : ℤ) else -1) =
-      -(∑ x : α, if x ∈ S then (0 : ℤ) else 1) := by
-    rw [← Finset.sum_neg_distrib]
-    refine Finset.sum_congr rfl fun x _ => by split_ifs <;> simp
-  rw [hsum, neg_inj]
-  have hcnt : (∑ x : α, if x ∈ S then (0 : ℤ) else 1) =
-      ((Finset.univ \ S).card : ℤ) := by
-    rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ]
-    have h1 : (∑ x : α, ((if x ∈ S then (0 : ℤ) else 1) + (if x ∈ S then 1 else 0))) =
-        (Fintype.card α : ℤ) := by
-      have : ∀ x : α, (if x ∈ S then (0 : ℤ) else 1) + (if x ∈ S then 1 else 0) = 1 :=
-        fun x => by split_ifs <;> simp
-      simp [this]
-    rw [Finset.sum_add_distrib, Finset.sum_boole] at h1
-    have h2 : (Finset.univ.filter fun x : α => x ∈ S) = S := by ext; simp
-    rw [h2] at h1
-    have hSle : S.card ≤ Fintype.card α := Finset.card_le_univ S
-    omega
-  exact hcnt
+  rw [Finset.sum_ite, Finset.sum_const_zero, zero_add, Finset.filter_notMem_eq_sdiff,
+    Finset.sum_const, nsmul_eq_mul, mul_neg_one]
 
 end FlowHelpers
 
@@ -763,8 +746,7 @@ theorem exists_isKAntichainFamily_and_chainPartition [PartialOrder α] [Finite �
       Finset.sum_const_zero, add_zero, zero_add]
     have hdiag : ∀ x : α, (∑ y : α, (f (some (.inl x)) (some (.inr y)) : ℤ) *
         (if x = y then (-1 : ℤ) else 0)) = -(f (some (.inl x)) (some (.inr x)) : ℤ) := fun x => by
-      rw [Finset.sum_eq_single x (fun y _ hne => by simp [hne.symm]) (by simp)]
-      simp
+      simp [mul_ite]
     simp_rw [hdiag, Finset.sum_neg_distrib, hTsum, ← Finset.sum_mul]
     ring
   have hdual_le : f.totalCost ≤ -((Finset.univ \ S).card : ℤ) := by
@@ -822,8 +804,7 @@ theorem exists_isKAntichainFamily_and_chainPartition [PartialOrder α] [Finite �
         (-1 + π (some (.inl x)) - π (some (.inr x))) else 0) =
         (f (some (.inl x)) (some (.inr x)) : ℤ) *
           (-1 + π (some (.inl x)) - π (some (.inr x))) := fun x => by
-      rw [Finset.sum_eq_single x (fun y _ hne => by simp [hne.symm]) (by simp)]
-      simp
+      exact Fintype.sum_ite_eq x _
     simp_rw [hdiag]
     have hpt : ∀ x : α, (f (some (.inl x)) (some (.inr x)) : ℤ) *
         (-1 + π (some (.inl x)) - π (some (.inr x))) ≤ if x ∈ S then 0 else -1 := fun x => by
@@ -1048,8 +1029,7 @@ theorem exists_isKChainFamily_and_antichainPartition [PartialOrder α] [Finite �
       Finset.sum_const_zero, add_zero, zero_add]
     have hdiag : ∀ x : α, (∑ y : α, (f (.inr (.inl x)) (.inr (.inr y)) : ℤ) *
         (if x = y then (-1 : ℤ) else 0)) = -(f (.inr (.inl x)) (.inr (.inr x)) : ℤ) := fun x => by
-      rw [Finset.sum_eq_single x (fun y _ hne => by simp [hne.symm]) (by simp)]
-      simp
+      simp [mul_ite]
     simp_rw [hdiag, Finset.sum_neg_distrib, hSsum]
   have hdual_le : -(S.card : ℤ) + (k : ℤ) * (π (.inl false) - π (.inl true)) ≤
       -((Finset.univ \ T).card : ℤ) := by
@@ -1128,8 +1108,7 @@ theorem exists_isKChainFamily_and_antichainPartition [PartialOrder α] [Finite �
         (-1 + π (.inr (.inl x)) - π (.inr (.inr x))) else 0) =
         (f (.inr (.inl x)) (.inr (.inr x)) : ℤ) *
           (-1 + π (.inr (.inl x)) - π (.inr (.inr x))) := fun x => by
-      rw [Finset.sum_eq_single x (fun y _ hne => by simp [hne.symm]) (by simp)]
-      simp
+      exact Fintype.sum_ite_eq x _
     simp_rw [hdiag]
     have hpt : ∀ x : α, (f (.inr (.inl x)) (.inr (.inr x)) : ℤ) *
         (-1 + π (.inr (.inl x)) - π (.inr (.inr x))) ≤ if x ∈ T then 0 else -1 := fun x => by

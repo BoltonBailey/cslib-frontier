@@ -259,24 +259,13 @@ private theorem sum_ite_mem_fst [Fintype V] [DecidableEq V] {q : List (V × V)} 
     (u : V) :
     (∑ v : V, if (u, v) ∈ q then (1 : ℤ) else 0) =
       (q.map fun e => if e.1 = u then (1 : ℤ) else 0).sum := by
-  induction q with
-  | nil => simp
-  | cons e q' ih =>
-    rcases e with ⟨a, b⟩
-    obtain ⟨hab, hq'⟩ := List.nodup_cons.mp hq
-    have hsplit : ∀ v : V,
-        (if (u, v) ∈ (a, b) :: q' then (1 : ℤ) else 0) =
-          (if u = a ∧ v = b then 1 else 0) + (if (u, v) ∈ q' then 1 else 0) := by
-      intro v
-      simp only [List.mem_cons, Prod.mk.injEq]
-      by_cases huv : u = a ∧ v = b
-      · rcases huv with ⟨rfl, rfl⟩
-        simp [hab]
-      · simp [huv]
-    simp only [hsplit, Finset.sum_add_distrib, List.map_cons, List.sum_cons, ih hq']
-    congr 1
-    rw [Finset.sum_eq_single b (fun _ _ hvb => by simp [hvb]) (by simp)]
-    simp [@eq_comm _ u a]
+  rw [← List.sum_toFinset _ hq, ← Finset.sum_filter, ← Finset.sum_filter]
+  refine Finset.sum_bij (fun v _ => (u, v)) (fun _ hv => by simpa using hv)
+    (fun _ _ _ _ h => congrArg Prod.snd h) ?_ (fun _ _ => rfl)
+  rintro ⟨a, b⟩ h
+  simp only [Finset.mem_filter, List.mem_toFinset] at h
+  obtain ⟨hm, rfl⟩ := h
+  exact ⟨b, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hm⟩, rfl⟩
 
 /-- The in-arc count of `u` in `q`, obtained from `sum_ite_mem_fst` on the reversed arcs. -/
 private theorem sum_ite_mem_snd [Fintype V] [DecidableEq V] {q : List (V × V)} (hq : q.Nodup)

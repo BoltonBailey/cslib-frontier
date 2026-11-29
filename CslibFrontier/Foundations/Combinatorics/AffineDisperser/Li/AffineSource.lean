@@ -429,12 +429,10 @@ theorem affineBlockDecomposition {t r k : ℕ} {b : Fin t → ℕ}
     exact Submodule.map_le_iff_le_comap.mpr le_rfl
   obtain ⟨C_flat, hC_le, hC_inf, hC_sup⟩ :=
     exists_isCompl_submodule_bool hWprod_flat_le
-  have hsum_single : ∀ (f : ∀ i : Fin t, BitString (b i)),
-      (∑ i : Fin t, Pi.single i (f i)) = f := fun f => funext fun i => by
-    simp [Finset.sum_apply]
   have heW : ∀ w : ∀ i : Fin t, W i, eB (fun i => (w i).val) ∈ Wprod_flat := fun w =>
-    Submodule.mem_map.mpr ⟨_, hsum_single (fun i => (w i).val) ▸ Submodule.sum_mem Wprod fun i _ =>
-      Submodule.mem_iSup_of_mem i (Submodule.mem_map.mpr ⟨(w i).val, (w i).property, rfl⟩), rfl⟩
+    Submodule.mem_map.mpr ⟨_, LinearMap.sum_single_apply _ (fun i => (w i).val) ▸
+      Submodule.sum_mem Wprod fun i _ => Submodule.mem_iSup_of_mem i
+        (Submodule.mem_map.mpr ⟨(w i).val, (w i).property, rfl⟩), rfl⟩
   let e_dir : C_flat × (∀ i : Fin t, W i) ≃ V_flat :=
     (Equiv.prodCongr (Equiv.refl C_flat)
       { toFun := fun w => ⟨eB (fun i => (w i).val), heW w⟩

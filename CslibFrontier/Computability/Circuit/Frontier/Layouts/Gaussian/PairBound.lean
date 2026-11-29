@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Matc
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.Majorant
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.WeightedMatching
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Coefficient
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
@@ -282,27 +283,21 @@ theorem exists_radius_expectedMatchingCostVec_le :
   have hsum_V : ∑ v : V, P.real (unmatchedVecStraddleEvent G M vec t v) ≤
       ((Fintype.card V : ℝ) - 2 * (M.ncard : ℝ)) * (140367 / 1000000) := by
     refine (Finset.sum_le_sum fun v _ => hstar_v v).trans_eq ?_
-    rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
+    simp only [Finset.sum_ite_const_zero, nsmul_eq_mul, ← Set.ncard_coe_finset, Finset.coe_filter,
+      Finset.mem_univ, true_and]
     congr 1
-    have hcoe : ((Finset.univ.filter (· ∉ G.matchedVertices M) : Finset V) : Set V) =
-        (G.matchedVertices M)ᶜ := by ext v; simp
-    have hcard_compl : (Finset.univ.filter (· ∉ G.matchedVertices M)).card =
-        (G.matchedVertices M)ᶜ.ncard := by
-      rw [← Set.ncard_coe_finset, hcoe]
     have htot := Set.ncard_add_ncard_compl (G.matchedVertices M)
-    rw [G.ncard_matchedVertices_eq_two_mul hloop hM, Nat.card_eq_fintype_card, ← hcard_compl]
-      at htot
-    have htotR : (2 : ℝ) * M.ncard + (Finset.univ.filter (· ∉ G.matchedVertices M)).card =
+    rw [G.ncard_matchedVertices_eq_two_mul hloop hM, Nat.card_eq_fintype_card] at htot
+    have htotR : (2 : ℝ) * M.ncard + ((G.matchedVertices M)ᶜ.ncard : ℝ) =
         Fintype.card V := by exact_mod_cast htot
+    change ((G.matchedVertices M)ᶜ.ncard : ℝ) = _
     linarith
   have hsum_E : (∑ e : E, P.real (pairAnyVecEvent G M vec t e)) +
       (∑ e : E, P.real (pairBothVecEvent G M vec t e)) ≤ (M.ncard : ℝ) * (27735 / 100000) := by
     rw [← Finset.sum_add_distrib]
     refine (Finset.sum_le_sum fun e _ => hpair_e e).trans_eq ?_
-    rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
-    congr 1
-    have hcoe : ((Finset.univ.filter (· ∈ M) : Finset E) : Set E) = M := by ext e; simp
-    rw [← Set.ncard_coe_finset, hcoe]
+    simp only [Finset.sum_ite_const_zero, nsmul_eq_mul, ← Set.ncard_coe_finset, Finset.coe_filter,
+      Finset.mem_univ, true_and, Set.ofPred_mem_eq]
   have h78R : 7 * (Fintype.card V : ℝ) ≤ 16 * (M.ncard : ℝ) := by
     rw [Nat.card_eq_fintype_card] at h78
     exact_mod_cast h78

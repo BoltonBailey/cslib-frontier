@@ -17,6 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Product
 import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 
 /-!
 # Testing bipartiteness in the dense graph model
@@ -339,8 +340,10 @@ private theorem sum_uncoveredDegree_le (s : ℕ) :
   have hv : ∀ v, (∑ u : Fin s → V, if Covered G u v then 0 else (G.degree v : ℝ)) =
       G.degree v * ((Fintype.card V : ℝ) - G.degree v) ^ s := by
     intro v
-    rw [Finset.sum_ite, sum_const_zero, zero_add, sum_const, nsmul_eq_mul,
-      card_filter_not_covered, Nat.cast_pow,
+    have hsum := Finset.sum_ite_const_zero (s := Finset.univ)
+      (p := fun u : Fin s → V => ¬ Covered G u v) (G.degree v : ℝ)
+    simp only [ite_not] at hsum
+    rw [hsum, nsmul_eq_mul, card_filter_not_covered, Nat.cast_pow,
       Nat.cast_sub (card_neighborFinset_eq_degree G v ▸ card_le_univ _)]
     ring
   rw [Finset.sum_congr rfl fun v _ => hv v]

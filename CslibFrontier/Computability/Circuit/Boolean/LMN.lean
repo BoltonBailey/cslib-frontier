@@ -97,9 +97,8 @@ private theorem sum_fourierCoeff_sq_le_card (f : BooleanFunction n) (J : Finset 
       ≤ 𝔼 z : BitString n, (if Shallow s (PartialAssignment.outside J z) f then 0 else 1 : ℝ) :=
         expect_le_expect fun z _ => sum_fourierCoeff_sq_le_ite f J z s
     _ = _ := by
-        rw [expect_eq_sum_div_card, sum_ite, sum_const_zero, zero_add, sum_const, nsmul_eq_mul,
-          mul_one]
-        simp
+        rw [expect_eq_sum_div_card, natCast_card_filter]
+        simp [ite_not]
 
 /-- **The Linial–Mansour–Nisan theorem.** Let `f` be computed by a circuit of negations and
 unbounded fan-in conjunctions and disjunctions of depth `d` with `g` gates, let `s ≥ 2` and

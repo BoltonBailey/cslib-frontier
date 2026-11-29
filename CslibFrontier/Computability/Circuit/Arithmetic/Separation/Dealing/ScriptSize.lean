@@ -18,6 +18,7 @@ import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 
 /-!
 # The size of the script of a group
@@ -245,7 +246,7 @@ theorem size_scriptEnc_le (hX : 1 ≤ X) (hLc : 1 ≤ Lc) (hK : K + K ≤ X) (hU
       refine Nat.add_le_add (Nat.mul_le_mul_right _ ((List.length_filter_le _ _).trans
         (by simpa [UnitId.list] using hU))) (le_of_eq ?_)
       rw [UnitId.list, ← List.sum_toFinset _ ((nodup_toList _).filter _), List.toFinset_filter,
-        toList_toFinset, sum_ite, sum_const_zero, add_zero, sum_const, smul_eq_mul, filter_filter]
+        toList_toFinset, sum_ite_const_zero, smul_eq_mul, filter_filter]
       congr 2
       ext u
       simp

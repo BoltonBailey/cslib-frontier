@@ -103,10 +103,9 @@ private theorem pathSum_succ (w : ℕ → α → R) (k : ℕ) (T : Finset α) :
   rw [sum_filter, ← (Fin.snocEquiv fun _ => α).sum_comp, Fintype.sum_prod_type]
   simp only [Fin.snocEquiv_apply, snoc_injective_and_image_eq_iff, Fin.prod_univ_castSucc,
     Fin.snoc_castSucc, Fin.snoc_last, Fin.val_castSucc, Fin.val_last]
-  rw [← sum_filter_add_sum_filter_not univ (· ∈ T),
-    sum_eq_zero (s := univ.filter (· ∉ T)) fun j hj => sum_eq_zero fun _ _ =>
-      by simp [(mem_filter.mp hj).2],
-    add_zero, filter_mem_eq_inter, univ_inter]
+  rw [← sum_filter_of_ne (p := (· ∈ T)) (fun j _ hne => by
+    by_contra hj
+    exact hne (by simp [hj])), filter_mem_eq_inter, univ_inter]
   exact sum_congr rfl fun j hj => by simp [sum_filter, sum_mul, hj]
 
 /-- The only path of length `0` is the empty path into `∅`. -/

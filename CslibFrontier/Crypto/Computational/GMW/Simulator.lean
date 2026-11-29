@@ -297,18 +297,10 @@ private theorem uniformList_map_beq_eq_guessCoin {ch₀ : List Bool} (hch₀ : c
 
 /-- A uniform 3-bit guess misses a fixed challenge with probability `7 / 8`. -/
 theorem guessCoin_apply_false : guessCoin false = 7 / 8 := by
-  have h : guessCoin = (PMF.uniformOfFintype (BitString 3)).map fun v => decide (v = 0) := by
-    rw [guessCoin, BitString.uniformList, PMF.map_comp]
-    congr 1
-    funext v
-    revert v
-    decide
-  rw [h, PMF.map_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
-  rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
-  have hcard : (Finset.univ.filter fun v : BitString 3 => false = decide (v = 0)).card = 7 := by
-    decide
-  rw [hcard, div_eq_mul_inv]
+  rw [guessCoin, BitString.uniformList_map_apply]
+  have hcard : (Finset.univ.filter fun v : BitString 3 =>
+      ([false, false, false] == List.ofFn v) = false).card = 7 := by decide
+  rw [hcard]
   norm_num
 
 theorem guessCoin_false_toNNReal : (guessCoin false).toNNReal = 7 / 8 := by

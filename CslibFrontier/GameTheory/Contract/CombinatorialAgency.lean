@@ -16,6 +16,7 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Fin
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Order.ConditionallyCompleteLattice.Basic
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.Bounds.Defs
@@ -789,6 +790,10 @@ theorem anon_marginalContrib {n : ℕ} {t : (Fin n → Bool) → ℝ} {f : ℕ �
   have hupd : Function.update a i true = a := Function.update_eq_self_iff.mpr hai.symm
   rw [marginalContrib, hupd, ht, ht, countTrue_update_false hai]
 
+theorem anon_sum_costs {n : ℕ} (c : ℝ) (a : Fin n → Bool) :
+    (∑ i : Fin n, if a i then c else 0) = (countTrue a : ℝ) * c := by
+  rw [Finset.sum_ite_const_zero, nsmul_eq_mul, countTrue]
+
 theorem anon_optPayment {n : ℕ} {t : (Fin n → Bool) → ℝ} {f : ℕ → ℝ}
     (ht : ∀ a, t a = f (countTrue a)) (c : ℝ) (a : Fin n → Bool) :
     optPayment t (fun _ => c) a = anonOptPayment f c (countTrue a) := by
@@ -810,16 +815,9 @@ theorem anon_optPayment {n : ℕ} {t : (Fin n → Bool) → ℝ} {f : ℕ → �
         cases hai : a i with
         | false => simp [optContract, hai]
         | true => simp [optContract, hai, anon_marginalContrib ht hai]
-      simp_rw [hterm, Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
-        nsmul_eq_mul]
-      simp only [countTrue]
+      rw [Finset.sum_congr rfl fun i _ => hterm i, anon_sum_costs]
     rw [hsum]
     ring
-
-theorem anon_sum_costs {n : ℕ} (c : ℝ) (a : Fin n → Bool) :
-    (∑ i : Fin n, if a i then c else 0) = (countTrue a : ℝ) * c := by
-  simp only [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul,
-    countTrue]
 
 private theorem affineSup_anon {n : ℕ} {t : (Fin n → Bool) → ℝ} {f : ℕ → ℝ}
     (ht : ∀ a, t a = f (countTrue a)) (cost : ℕ → ℝ) (v : ℝ) :

@@ -225,8 +225,7 @@ theorem acceptCoins_eq_configMatrix_pow_mulVec (R : Type*) [CommSemiring R] {inp
       if finite.state = none ∧ finite.output = [true] then 1 else 0) t ⟨_, hinit⟩
   rw [configMatrix]
   convert this.symm using 1
-  · rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_one,
-      acceptCoins_eq_card_views]
+  · rw [Finset.sum_boole, acceptCoins_eq_card_views]
   · rfl
 
 open scoped Classical in

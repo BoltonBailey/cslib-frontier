@@ -95,13 +95,9 @@ section Auxiliary
 `1 / (1 - x)`, for `0 ≤ x < 1`. -/
 private theorem sum_ite_lt_pow_le {x : ℝ} (hx₀ : 0 ≤ x) (hx₁ : x < 1) (T i : ℕ) :
     ∑ j ∈ range T, (if i < j then x ^ (j - (i + 1)) else 0) ≤ 1 / (1 - x) := by
-  rw [sum_ite, sum_const_zero, add_zero,
-    show {j ∈ range T | i < j} = Ico (i + 1) T by
-      ext j
-      simp only [mem_filter, mem_range, mem_Ico]
-      omega,
-    sum_Ico_eq_sum_range]
-  simp only [Nat.add_sub_cancel_left]
+  rw [← sum_filter, range_eq_Ico]
+  simp only [← Nat.succ_le_iff, Ico_filter_le, max_eq_right (Nat.zero_le _),
+    sum_Ico_eq_sum_range, Nat.add_sub_cancel_left]
   rw [range_eq_Ico]
   simpa using geom_sum_Ico_le_of_lt_one (m := 0) (n := T - (i + 1)) hx₀ hx₁
 

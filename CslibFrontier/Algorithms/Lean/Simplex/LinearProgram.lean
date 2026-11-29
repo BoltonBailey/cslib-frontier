@@ -240,8 +240,7 @@ theorem slackMatrix_mulVec (x : Fin (n + m) → K) (i : Fin m) :
   simp only [slackMatrix, mulVec, dotProduct, Matrix.of_apply, Fin.sum_univ_add,
     Fin.append_left, Fin.append_right]
   congr 1
-  rw [Finset.sum_eq_single i (fun k _ hk => by rw [Pi.single_eq_of_ne hk, zero_mul])
-    (fun h => absurd (Finset.mem_univ i) h), Pi.single_eq_same, one_mul]
+  exact single_one_dotProduct i (fun j => x (Fin.natAdd n j))
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 /-- The slack dictionary represents the equational form `[A | 1] *ᵥ z = b`, `z ≥ 0` of
@@ -384,7 +383,7 @@ theorem slackDual_spec_of_equivalent {D : Dictionary (Fin (n + m)) K}
       split_ifs <;> simp only [neg_zero]
   set y := D.slackDual
   have key (x : Fin n → K) : c ⬝ᵥ x =
-      D.objConst - y ⬝ᵥ b + ∑ k, g (Fin.castAdd m k) * x k + (y ᵥ* A) ⬝ᵥ x := by
+      D.objConst - y ⬝ᵥ b + (fun k => g (Fin.castAdd m k)) ⬝ᵥ x + (y ᵥ* A) ⬝ᵥ x := by
     rw [← value_withSlack A b c, hequiv.value_eq _ (isSolution_withSlack A b c x), hvalue,
       Fin.sum_univ_add, ← dotProduct_mulVec, hy]
     simp only [withSlack_castAdd, withSlack_natAdd, dotProduct, mul_sub,
@@ -392,13 +391,11 @@ theorem slackDual_spec_of_equivalent {D : Dictionary (Fin (n + m)) K}
     ring
   have hv : y ⬝ᵥ b = D.objConst := by
     have h0 := key 0
-    simp only [dotProduct_zero, Pi.zero_apply, mul_zero, Finset.sum_const_zero, add_zero] at h0
+    simp only [dotProduct_zero, add_zero] at h0
     linarith
   refine ⟨fun i => hy ▸ neg_nonneg.2 (hgle _), fun k => ?_, hv⟩
   have hk := key (Pi.single k 1)
-  rw [dotProduct_single_one, dotProduct_single_one, hv, sub_self, zero_add,
-    Finset.sum_eq_single k (fun j _ hj => by rw [Pi.single_eq_of_ne hj, mul_zero])
-      (fun h => absurd (Finset.mem_univ k) h), Pi.single_eq_same, mul_one] at hk
+  simp only [dotProduct_single_one, hv, sub_self, zero_add] at hk
   linarith [hgle (Fin.castAdd m k)]
 
 /-- The three dual facts at once: the read-off `D.slackDual` is nonnegative, satisfies

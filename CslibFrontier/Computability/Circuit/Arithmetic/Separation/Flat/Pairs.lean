@@ -92,11 +92,8 @@ theorem sum_pair_add_swap {M : Type*} [AddCommMonoid M] (G : Fin k → Fin k →
 theorem sum_pair_one : ∑ _e : Pair k, (1 : ℝ) = k * (k - 1) / 2 := by
   have h := sum_pair_add_swap (k := k) fun _ _ => (1 / 2 : ℝ)
   have h2 (a : Fin k) : ∑ b : Fin k, (if a = b then (0 : ℝ) else 1 / 2) = (k - 1) / 2 := by
-    have h3 (b : Fin k) :
-        (if a = b then (0 : ℝ) else 1 / 2) = 1 / 2 - if a = b then 1 / 2 else 0 := by
-      split_ifs <;> ring
-    simp only [h3, sum_sub_distrib, sum_ite_eq, mem_univ, ite_true, sum_const, card_univ,
-      Fintype.card_fin, nsmul_eq_mul]
+    rw [sum_ite, sum_const_zero, zero_add, filter_ne, sum_const, card_erase_of_mem (mem_univ a),
+      card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_sub (Nat.one_le_of_lt a.isLt)]
     ring
   simp only [h2, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at h ⊢
   linarith

@@ -75,9 +75,13 @@ theorem exists_abs_bias_eq_one_of_finrank_lt (G : σ → ι → Bool) (W : Submo
     simp only [Submodule.coe_sum, Submodule.coe_smul, Finset.sum_apply, Pi.smul_apply,
       Pi.sub_apply, Function.const_apply, smul_eq_mul, Submodule.coe_zero, Pi.zero_apply,
       w] at h
-    rw [parityOn_eq_sum, sum_filter, sum_filter, ← sub_eq_zero, ← sum_sub_distrib]
-    refine Eq.trans (sum_congr rfl fun i _ => ?_) h
-    cases g i <;> cases G s i <;> cases c i <;> rfl
+    rw [parityOn_eq_sum, ← sub_eq_zero, ← sum_sub_distrib]
+    calc
+      _ = ∑ i with g i = true, g i * (G s i - c i) :=
+        sum_congr rfl fun i hi => by
+          rw [show g i = (1 : Bool) from (mem_filter.mp hi).2, one_mul]
+      _ = 0 := (sum_filter_of_ne fun i _ hne => Bool.eq_true_of_not_eq_false fun hi =>
+        hne (by rw [show g i = (0 : Bool) from hi, zero_mul])).trans h
   rw [bias_uniformOfFintype_map]
   simp_rw [chi_eq_signVal_parityOn, hconst]
   rw [Finset.expect_const univ_nonempty]

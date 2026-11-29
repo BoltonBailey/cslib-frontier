@@ -39,10 +39,10 @@ private theorem sum_filter_equiv {α β : Type*} [Fintype α] [Fintype β]
     (e : α ≃ β) (P : α → Prop) [DecidablePred P] (Q : β → Prop) [DecidablePred Q]
     (w₁ : α → ℕ) (w₂ : β → ℕ)
     (hP : ∀ a, P a ↔ Q (e a)) (hw : ∀ a, w₁ a = w₂ (e a)) :
-    (∑ a ∈ Finset.univ.filter P, w₁ a) = ∑ b ∈ Finset.univ.filter Q, w₂ b := by
-  simp only [Finset.sum_filter]
-  exact (Finset.sum_congr rfl fun a _ => by simp only [hP a, hw a]).trans
-    (Equiv.sum_comp e fun b => if Q b then w₂ b else 0)
+    (∑ a ∈ Finset.univ.filter P, w₁ a) = ∑ b ∈ Finset.univ.filter Q, w₂ b :=
+  Finset.sum_equiv e
+    (fun a => by simpa only [Finset.mem_filter, Finset.mem_univ, true_and] using hP a)
+    (fun a _ => hw a)
 
 /-- Equivalence between `Fin (params.arity i * params.domainSize (i.val + 1))` and
 `Fin (params.domainSize i.val)` for a smooth folding round `i : Fin params.m`. -/
@@ -426,9 +426,10 @@ private theorem uniqueLineGapHypothesis_to_smooth [DecidableEq F] (params : FRIP
     obtain ⟨v, hv, hd⟩ := hclose z hz
     rw [curveSum_toSmooth_eq_line, hcum] at hd
     refine ⟨v ∘ eqv, (mem_rsCode_comp_toSmooth params i.isLt v).mpr hv, Eq.trans_le ?_ hd⟩
-    simpa only [hammingDist, Finset.card_eq_sum_ones] using
-      sum_filter_equiv eqv _ _ (fun _ => 1) (fun _ => 1)
-        (fun j => by simp [u₀, u₁]) (fun _ => rfl)
+    unfold hammingDist
+    exact Finset.card_equiv eqv fun _ => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+      simp [u₀, u₁]
   obtain ⟨D', v₀, hv₀, v₁, hv₁, hD'_card, hD'_agree⟩ := hgap i u₀ u₁ Z hZ' hclose'
   refine ⟨D'.image eqv, toSmoothPair params i v₀ v₁, toSmoothPair_mem_rsCode params i hv₀ hv₁,
     by rwa [Finset.card_image_of_injective D' eqv.injective, hdom, hcum], fun y hy => ?_⟩

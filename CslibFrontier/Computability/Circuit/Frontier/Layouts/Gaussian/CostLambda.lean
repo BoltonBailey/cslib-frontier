@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.WeightedMatching
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Matching
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
@@ -846,11 +847,8 @@ theorem u2CubicPairBound_gaussian :
         · simp only [hv, not_false_eq_true, ↓reduceIte]
           exact measureReal_straddleEvent_le hloop h3 hq (by linarith only [hρ_lo]) hρ_ker t0 v
       refine hsub.trans_eq ?_
-      rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
-      congr 1
-      have hcoe : ((Finset.univ.filter (· ∉ G.matchedVertices M) : Finset V) : Set V) =
-          {v | v ∉ G.matchedVertices M} := by ext v; simp
-      rw [← ncard_coe_finset, hcoe]
+      simp only [Finset.sum_ite_const_zero, nsmul_eq_mul, ← ncard_coe_finset, Finset.coe_filter,
+        Finset.mem_univ, true_and]
     have hmean_edges : (∑ e : E, P_meas.real (pairAnyEvent G M q R t0 e)) +
         (∑ e : E, P_meas.real (pairBothEvent G (M \ M_clean) q R t0 e)) +
         lam * (∑ e : E, P_meas.real (pairBothEvent G M_clean q R t0 e)) ≤
@@ -906,13 +904,8 @@ theorem u2CubicPairBound_gaussian :
       refine (Finset.sum_le_sum fun e _ => hpt_e e).trans_eq ?_
       have hcard_mem (S : Set E) [DecidablePred (· ∈ S)] :
           ((Finset.univ.filter (· ∈ S)).card : ℝ) = S.ncard := by
-        rw [← ncard_coe_finset]
-        congr 2
-        ext e
-        simp
-      rw [Finset.sum_add_distrib, Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
-        nsmul_eq_mul, Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
-        nsmul_eq_mul, hcard_mem, hcard_mem]
+        simp only [← ncard_coe_finset, Finset.coe_filter, Finset.mem_univ, true_and, ofPred_mem_eq]
+      simp only [Finset.sum_add_distrib, Finset.sum_ite_const_zero, nsmul_eq_mul, hcard_mem]
       dsimp only [cd, cc]
       ring
     have hcount_id : ({v : V | v ∉ G.matchedVertices M}.ncard : ℝ) +

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Computability.Circuit.Counting
 import CslibFrontier.Crypto.Primitives.PRG.Deterministic
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Probability.Concentration
@@ -208,13 +209,9 @@ private theorem card_filter_le_abs_sub_le (ℓ m : ℕ) (T : BitString m → Boo
         (if T y = true then (1 : ℝ) else 0) =
         2 ^ ℓ * (#{y : BitString m | T y = true} / 2 ^ m) := by
     simp only [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      mul_ite, mul_one, mul_zero, sum_ite, sum_const_zero, add_zero, sum_const, card_univ,
-      nsmul_eq_mul]
+      mul_ite, mul_one, mul_zero, sum_ite_const_zero, sum_const, card_univ, nsmul_eq_mul]
     simp [BitString]
     ring
-  have hsum (g : BitString ℓ → BitString m) :
-      ∑ x, (if T (g x) = true then (1 : ℝ) else 0) = #{z | T (g z) = true} := by
-    rw [sum_ite, sum_const_zero, add_zero, sum_const, nsmul_eq_mul, mul_one]
   have hsub : (#{g : BitString ℓ → BitString m | 1 / 10 ≤
       |(#{z | T (g z) = true} : ℝ) / 2 ^ ℓ - #{y | T y = true} / 2 ^ m|} : ℝ) ≤
       #{g : BitString ℓ → BitString m | g ∈ {outcome : BitString ℓ → BitString m |
@@ -225,7 +222,7 @@ private theorem card_filter_le_abs_sub_le (ℓ m : ℕ) (T : BitString m → Boo
                 (if T a = true then (1 : ℝ) else 0)|}} := by
     gcongr with g
     intro hg
-    simp only [Set.mem_ofPred_eq, hsum, hmean, hcardι]
+    simp only [Set.mem_ofPred_eq, sum_boole, hmean, hcardι]
     have h2 : (0 : ℝ) < 2 ^ ℓ := by positivity
     have heq : (#{z | T (g z) = true} : ℝ) - 2 ^ ℓ * (#{y | T y = true} / 2 ^ m) =
         2 ^ ℓ * ((#{z | T (g z) = true} : ℝ) / 2 ^ ℓ - #{y | T y = true} / 2 ^ m) := by

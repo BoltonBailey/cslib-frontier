@@ -169,11 +169,10 @@ theorem fiber_locality_of_kernel_shifts [Finite G]
       · simpa only [delta, Pi.sub_apply, sameCoordinate, sub_self, Pi.single_zero, add_zero] using
           ih base
       · rw [shift g h hh _ _ (hdelta h), ih]
-  have hdecompose : (∑ h : G, Pi.single h (delta h)) = delta := funext fun _ => by simp
   have hfinish : x + delta = x' := by
     dsimp [delta]
     abel
   have h := hsum Finset.univ x
-  rwa [hdecompose, hfinish, eq_comm] at h
+  rwa [LinearMap.sum_single_apply, hfinish, eq_comm] at h
 
 end Cslib.SharedSummaries

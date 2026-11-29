@@ -1907,10 +1907,8 @@ private theorem arcCost_reverse {V β : Type*} [Fintype V] [AddCommMonoid β]
     (T : Digraph V) [DecidableRel T.Adj] [DecidableRel T.reverse.Adj] (c : V → V → β) :
     arcCost T.reverse (fun u w => c w u) = arcCost T c := by
   unfold arcCost
-  rw [Finset.sum_filter, Finset.sum_filter, Fintype.sum_prod_type, Fintype.sum_prod_type,
-    Finset.sum_comm]
-  refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun w _ => by
-    simp [Digraph.reverse_adj]
+  exact Finset.sum_equiv (Equiv.prodComm V V) (fun e => by simp [Digraph.reverse_adj])
+    (fun _ _ => rfl)
 
 theorem minOutArborescenceDecide_eq_true_iff (d : ArborescenceDecInstance) :
     minOutArborescenceDecide d = true ↔ d ∈ minOutArborescenceDec := by
@@ -1974,9 +1972,11 @@ private theorem arcCost_mapDigraph {α β γ : Type*} [Fintype α] [Fintype β] 
     (c : β → β → γ) :
     arcCost (mapDigraph φ G) c = arcCost G (fun u w => c (φ u) (φ w)) := by
   unfold arcCost
-  rw [Finset.sum_filter, Finset.sum_filter]
-  refine (Fintype.sum_equiv (φ.prodCongr φ) _ _ fun e => ?_).symm
-  simp [mapDigraph]
+  symm
+  refine Finset.sum_equiv (φ.prodCongr φ) (fun e => ?_) (fun _ _ => rfl)
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+  change G.Adj e.1 e.2 ↔ G.Adj (φ.symm (φ e.1)) (φ.symm (φ e.2))
+  simp
 
 private theorem superRootAdjList_getD (a : List (List Bool)) {u w : ℕ}
     (hu : u < a.length + 1) (hw : w < a.length + 1) :

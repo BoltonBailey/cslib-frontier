@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.FactorialTruncation
 import CslibFrontier.Computability.LogSpaceDerandomization.PilotCorrection
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -384,8 +385,7 @@ theorem card_mul_le_of_incidences {V : Type*} [Fintype V] {k : ℕ}
   have hind : ∀ i x y, (if δ < G i x y then δ else 0) ≤ G i x y := fun i x y => by
     split_ifs with h <;> [exact h.le; exact hG0 i x y]
   have hcount : ∀ i y, (#{x | δ < G i x y} : ℝ) * δ = ∑ x, if δ < G i x y then δ else 0 :=
-    fun i y => by rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
-      nsmul_eq_mul]
+    fun i y => by rw [Finset.sum_ite_const_zero, nsmul_eq_mul]
   have hrowA (i) (x) : (∑ y, if δ < G i x y then δ else 0) ≤ if x ∈ A then s i else 0 := by
     split_ifs with hx
     · exact (Finset.sum_le_sum fun y _ => hind i x y).trans (hGs i x)

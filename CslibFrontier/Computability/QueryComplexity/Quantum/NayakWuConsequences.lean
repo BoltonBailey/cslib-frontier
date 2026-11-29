@@ -297,13 +297,6 @@ private def embedSeq {ι α : Type*} {n : ℕ} (e : ι ≃ Fin n) (a₀ a₁ : �
     (b : BitString n) : ι → α :=
   fun i => if b (e i) then a₁ else a₀
 
-private theorem card_filter_comp_equiv {ι : Type*} [Fintype ι] {n : ℕ} (e : ι ≃ Fin n)
-    (b : BitString n) (c : Bool) :
-    #{i : ι | b (e i) = c} = #{j : Fin n | b j = c} :=
-  Finset.card_bij (fun i _ => e i) (fun _ hi => by simp_all)
-    (fun _ _ _ _ h => e.injective h)
-    (fun j hj => ⟨e.symm j, by simp_all, e.apply_symm_apply j⟩)
-
 private theorem card_filter_embedSeq_lt {ι α : Type*} [Fintype ι] [LinearOrder α]
     {n : ℕ} (e : ι ≃ Fin n) {a₀ a₁ : α} (_ha : a₀ < a₁) (b : BitString n) (y : α)
     (hy : a₀ < y) :
@@ -311,8 +304,8 @@ private theorem card_filter_embedSeq_lt {ι α : Type*} [Fintype ι] [LinearOrde
   have hnot := weight_not b
   simp only [Fintype.card_fin] at hnot
   have hcard : #{i : ι | b (e i) = false} = n - weight b := by
-    rw [card_filter_comp_equiv e b false, ← hnot]
-    exact congrArg card (filter_congr fun j _ => by cases hb : b j <;> simp [hb])
+    rw [← hnot, weight]
+    exact card_equiv e fun i => by cases hb : b (e i) <;> simp [hb]
   exact hcard ▸ card_le_card fun i hi =>
     mem_filter.mpr ⟨mem_univ i, by simp [embedSeq, (mem_filter.mp hi).2, hy]⟩
 
@@ -320,9 +313,11 @@ private theorem card_filter_embedSeq_gt {ι α : Type*} [Fintype ι] [LinearOrde
     {n : ℕ} (e : ι ≃ Fin n) {a₀ a₁ : α} (ha : a₀ < a₁) (b : BitString n) (y : α)
     (hy : y ≤ a₀) :
     weight b ≤ #{i : ι | y < embedSeq e a₀ a₁ b i} := by
-  rw [weight, ← card_filter_comp_equiv e b true]
-  exact card_le_card fun i hi =>
-    mem_filter.mpr ⟨mem_univ i, by simp [embedSeq, (mem_filter.mp hi).2, lt_of_le_of_lt hy ha]⟩
+  rw [weight]
+  calc
+    _ = #{i : ι | b (e i) = true} := (card_equiv e fun _ => by simp).symm
+    _ ≤ _ := card_le_card fun i hi => mem_filter.mpr ⟨mem_univ i,
+      by simp [embedSeq, (mem_filter.mp hi).2, lt_of_le_of_lt hy ha]⟩
 
 private theorem measureProb_le_of_sep {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
     [LinearOrder α]

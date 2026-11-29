@@ -179,8 +179,9 @@ private theorem sum_done_le (P : T.Node) (j : Fin J) (e : T.Ed j) (β : Bool) :
 /-- The alive units of the child channels of a node are at most the units between the node and
 its parent. -/
 private theorem sum_isChild_le (P : T.Node) :
-    ∑ ν : MoveChannel R ch FL, (if IsChild P ν then alive lhat n o ν else 0) ≤
+    ∑ ν : MoveChannel R ch FL with IsChild P ν, alive lhat n o ν ≤
       P.lift (T.parentUnits (edgeLoads (load lhat n o))) 0 := by
+  rw [sum_filter]
   have h1 : ∑ ν : MoveChannel R ch FL, (if IsChild P ν then alive lhat n o ν else 0) =
       ∑ x, ∑ β, if x.target R ch β = .done ∧ x.child R ch β = P then relayAlive lhat n o x β
         else 0 := by
@@ -371,8 +372,8 @@ theorem card_assignedUnits_le (P : T.Node) :
     _ ≤ ∑ ν ∈ univ.filter fun ν => IsChild P (e ν), al (e ν) :=
         card_biUnion_le.trans (sum_le_sum fun ν _ => card_image_le.trans
           (by rw [Fin.card_filter_val_lt]; exact min_le_right _ _))
-    _ = ∑ ν, if IsChild P ν then al ν else 0 :=
-        (sum_filter _ _).trans (e.sum_comp fun ν => if IsChild P ν then al ν else 0)
+    _ = ∑ ν with IsChild P ν, al ν :=
+        sum_equiv e (fun _ => by simp) (fun _ _ => rfl)
     _ ≤ _ := sum_isChild_le P
 
 variable (R FL Pl U0) in

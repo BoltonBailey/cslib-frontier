@@ -140,9 +140,7 @@ theorem conditionalEntropy_le_binEntropy_add_mul_logb [Finite β] [Fintype α]
     have hrow (x) : (joint (y, x)).toReal = w y * (conditionalSnd joint y x).toReal := by
       rw [hw, ← ENNReal.toReal_mul, marginal_mul_conditionalSnd]
     simp only [Set.mem_ofPred_eq, hrow, hey]
-    have hf : Finset.univ.filter (fun x => g y ≠ x) = Finset.univ.erase (g y) := by
-      ext x; simp [eq_comm]
-    rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, hf, ← Finset.mul_sum,
+    rw [← Finset.sum_filter, Finset.filter_ne, ← Finset.mul_sum,
       eq_sub_of_add_eq' ((Finset.add_sum_erase _ _ (Finset.mem_univ (g y))).trans
         (sum_toReal (conditionalSnd joint y)))]
   rw [conditionalEntropy_eq_sum]

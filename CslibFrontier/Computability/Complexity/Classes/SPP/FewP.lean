@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Data.BitString.WordCount
 
 /-!
@@ -239,8 +240,7 @@ theorem signedSum_eq (k : ℕ) (s : State)
         rw [hstep, ih _ (fun _ h => by simp at h)]
         simp [sign]
       simp only [hc]
-      rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, card_filter_not_any,
-        one_smul]
+      rw [Finset.sum_ite_const_zero, card_filter_not_any, one_smul]
     cases ended
     · -- before any empty slot
       have hcard := hk rfl rfl
@@ -276,12 +276,8 @@ theorem signedSum_eq (k : ℕ) (s : State)
           simp [hmem, sign]
       rw [Finset.sum_add_distrib, hsum₀]
       simp only [hc]
-      rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
-        show (univ.filter fun c => c ∈ A ∧ ∀ x ∈ A,
-          binaryValue (List.ofFn x) ≤ binaryValue (List.ofFn c)) =
-            A.filter fun c => ∀ x ∈ A, binaryValue (List.ofFn x) ≤ binaryValue (List.ofFn c) by
-          ext c
-          simp]
+      rw [Finset.sum_ite_const_zero, ← Finset.filter_filter, Finset.filter_mem_eq_inter,
+        Finset.univ_inter]
       by_cases hne : A.Nonempty
       · rw [card_filter_isGreatest hne]
         simp only [hne, and_self, ite_true, one_smul]

@@ -71,8 +71,8 @@ variable [AddCommMonoid α]
 /-- Relabelling the jobs does not change the machine loads. -/
 theorem load_comp_perm (p : Fin n → α) (σ : Fin n → Fin m) (e : Equiv.Perm (Fin n))
     (i : Fin m) : load (p ∘ e) (σ ∘ e) i = load p σ i := by
-  rw [load_def, load_def, sum_filter, sum_filter]
-  exact Equiv.sum_comp e (fun j => if σ j = i then p j else 0)
+  rw [load_def, load_def]
+  exact sum_equiv e (fun _ => by simp [Function.comp_apply]) (fun _ _ => rfl)
 
 variable [LinearOrder α] [NeZero m]
 

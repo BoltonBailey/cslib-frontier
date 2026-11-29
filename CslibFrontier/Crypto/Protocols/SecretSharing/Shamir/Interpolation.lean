@@ -75,11 +75,10 @@ theorem Polynomial.lagrangeWeightAtZero_eq_eval_basis {F ι : Type*} [Field F] [
     [DecidableEq ι] (x : ι → F) (i : ι) :
     Polynomial.lagrangeWeightAtZero x i = (Lagrange.basis univ x i).eval 0 := by
   -- `lagrangeWeightAtZero` is not exposed: read it off the reconstruction of a unit share vector.
-  have h := Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero x (Pi.single i 1)
-  rw [Fintype.sum_eq_single i (fun j hj => by simp [hj]), Pi.single_eq_same, one_mul] at h
+  have h := Polynomial.reconstruct_single x i 1
+  rw [one_mul] at h
   have hbasis : Lagrange.interpolate univ x (Pi.single i (1 : F)) = Lagrange.basis univ x i := by
-    rw [Lagrange.interpolate_apply, sum_eq_single i (fun j _ hj => by simp [hj]) (by simp)]
-    simp
+    simp [Lagrange.interpolate_apply, Pi.single_apply, apply_ite, ite_mul]
   rw [← h, Polynomial.reconstruct, _root_.Polynomial.constantCoeff_apply,
     _root_.Polynomial.coeff_zero_eq_eval_zero, ← hbasis]
   congr!

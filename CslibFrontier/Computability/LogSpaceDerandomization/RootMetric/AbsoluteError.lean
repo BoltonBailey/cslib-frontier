@@ -153,9 +153,9 @@ theorem rowNormPow_usage_mask (hUY : ∀ σ y, U σ y → Y σ y)
   classical
   unfold rowNormPow
   refine congrArg _ (expect_congr rfl fun σ _ => sum_congr rfl fun x _ => ?_)
-  rw [sum_filter, sum_filter]
-  refine sum_congr rfl fun y _ => ?_
-  by_cases hu : U σ y <;> simp [hu, hUY σ y]
+  simp only [apply_ite (fun r : ℝ => |r| ^ 4), abs_zero, zero_pow (by decide : 4 ≠ 0),
+    ← sum_filter, filter_filter]
+  exact sum_congr (filter_congr fun y _ => and_iff_right_of_imp (hUY σ y)) fun _ _ => rfl
 
 /-- The actual conditional absolute preparation error pays only its original source
 and usage row error. Zero extension keeps the full terminal rank domain on the left. -/

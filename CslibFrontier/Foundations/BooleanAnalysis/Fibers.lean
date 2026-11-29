@@ -120,9 +120,8 @@ theorem sum_uniformMass {α : Type*} [Fintype α] [DecidableEq α]
 /-- Summing against uniform mass agrees with the finite-set expectation. -/
 theorem sum_uniformMass_mul {α : Type*} [Fintype α] [DecidableEq α]
     (X : Finset α) (f : α → ℝ) : (∑ x, uniformMass X x * f x) = 𝔼 x ∈ X, f x := by
-  simp only [uniformMass, ite_mul, zero_mul, sum_ite, sum_const_zero, add_zero,
-    filter_mem_eq_inter, univ_inter, ← mul_sum, expect_eq_sum_div_card]
-  ring
+  rw [expect_eq_sum_div_card, div_eq_inv_mul, mul_sum]
+  simp only [uniformMass, ite_mul, zero_mul, one_div, sum_ite_mem_eq]
 
 /-- Uniform densities are nonnegative, including for the empty set. -/
 theorem uniformDensity_nonneg {ι : Type*} [Fintype ι]

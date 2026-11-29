@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.OddCircuit
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
@@ -108,7 +109,7 @@ theorem card_filter_sum_eq_zero_mul_two_pow (B : Finset (ι → ZMod 2)) (ℓ : 
   simp_rw [hpow]
   rw [sum_comm]
   simp_rw [sum_neg_one_pow_val_dotProduct]
-  rw [sum_ite, sum_const_zero, add_zero, sum_const, nsmul_eq_mul]
+  rw [sum_ite_const_zero, nsmul_eq_mul]
 
 omit [Fintype ι] in
 /-- **Zero-sum sets versus zero-sum tuples** [Saglam2027, Section 2]. Each `ℓ`-element subset of
@@ -260,8 +261,7 @@ theorem sum_odd_circuit_le_moment_add_tail {B : Finset (ι → ZMod 2)} (h0 : (0
           exact (le_abs_self _).trans (abs_charSum_le B y)
         · rfl
     _ = _ := by
-        rw [sum_add_distrib, ← mul_sum, sum_ite, sum_const_zero, add_zero, sum_const,
-          nsmul_eq_mul, mul_comm (exp _ / 2)]
+        rw [sum_add_distrib, ← mul_sum, sum_ite_const_zero, nsmul_eq_mul, mul_comm (exp _ / 2)]
 
 /-- **Linear codes from the moment and tail estimates** [Saglam2027, Section 3.3]. Let
 `B = {x ≠ 0 | |x| < d}` have `V` elements, let `m : ℕ`, `τ = V / 2 ^ m`, and

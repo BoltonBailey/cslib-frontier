@@ -17,6 +17,7 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 
 /-!
 # Counting partial assignments and random restrictions
@@ -387,8 +388,7 @@ theorem mul_card_filter_withFree_le {n c G H G' ℓ ℓ' : ℕ} (hℓ'ℓ : ℓ'
         rw [mul_assoc, ← hdc, mul_sum]
     _ ≤ ∑ ρ ∈ W, ((if B ρ then c else 0) * T + H * T) := sum_le_sum hper
     _ = c * #{ρ ∈ W | B ρ} * T + #W * H * T := by
-        rw [sum_add_distrib, ← sum_mul, sum_ite, sum_const_zero, add_zero, sum_const,
-          smul_eq_mul, sum_const, smul_eq_mul]
+        rw [sum_add_distrib, ← sum_mul, sum_ite_const_zero, sum_const, smul_eq_mul, smul_eq_mul]
         ring
     _ ≤ G * #W * T + #W * H * T := by gcongr
     _ = (G + H) * #(withFree (Fin n) ℓ') * F := by

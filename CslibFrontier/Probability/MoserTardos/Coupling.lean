@@ -245,13 +245,12 @@ theorem tsum_ite_exists_le_le {U : ℕ → ℕ} (hU : Monotone U) :
           simp [h, hM]
         · simp [h]
     _ = (((range N).filter fun k => k ≤ U M).card : ℝ≥0∞) := by
-        rw [sum_ite, sum_const_zero, add_zero, sum_const, nsmul_one]
-    _ ≤ ((range (U M + 1)).card : ℝ≥0∞) := by
-        gcongr
-        intro k hk
-        simp only [mem_filter, mem_range] at hk ⊢
-        omega
-    _ = 1 + (U M : ℝ≥0∞) := by rw [card_range, Nat.cast_add, Nat.cast_one, add_comm]
+        exact sum_boole _ _
+    _ ≤ (U M + 1 : ℕ) := by
+        have hsub : ((range N).filter fun k => k ≤ U M) ⊆ range (U M + 1) :=
+          fun k hk => mem_range.mpr (Nat.lt_succ_of_le (mem_filter.mp hk).2)
+        exact_mod_cast (card_range (U M + 1) ▸ card_le_card hsub)
+    _ = 1 + (U M : ℝ≥0∞) := by rw [Nat.cast_add, Nat.cast_one, add_comm]
     _ ≤ 1 + ⨆ n, (U n : ℝ≥0∞) := by
         gcongr
         exact le_iSup (fun n => (U n : ℝ≥0∞)) M

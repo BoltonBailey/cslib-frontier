@@ -29,6 +29,7 @@ import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.Bind
@@ -284,8 +285,7 @@ theorem exactWalk_apply_some (R : SelfReducible enc W) {count : α → ℕ}
         cases b <;> by_cases hr : (r : ℕ) < (W (R.child y true)).card <;>
           simp [hr, pmf_map_option_map_cons_ne _ Bool.false_ne_true,
             pmf_map_option_map_cons_ne _ Bool.false_ne_true.symm]
-      · rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul,
-          hcard]
+      · rw [Finset.sum_ite_const_zero, nsmul_eq_mul, hcard]
         rcases Nat.eq_zero_or_pos (W (R.child y b)).card with hcb | hcb_pos
         · have hnot : b :: u ∉ W y := by
             simp [R.cons_mem_iff y hy_pos b u, Finset.card_eq_zero.mp hcb]

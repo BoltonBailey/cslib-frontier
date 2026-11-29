@@ -156,8 +156,7 @@ private theorem varIncidence_univ_subtype (I : Finset κ) (scope : κ → Finset
     varIncidence (univ : Finset {i : κ // i ∈ I}) (fun i => scope i.val) v =
       varIncidence I scope v := by
   unfold varIncidence
-  rw [card_eq_sum_ones, card_eq_sum_ones, sum_filter, sum_filter,
-    ← sum_coe_sort I (fun i => if v ∈ scope i then 1 else 0)]
+  rw [univ_eq_attach, filter_attach (fun i => v ∈ scope i), card_map, card_attach]
 
 /-- The full `Fintype` finset `univ : Finset ({i : κ // i ∈ I} ⊕ Fin n')` coincides with
 `withNeutralFactors (univ : Finset {i : κ // i ∈ I})`. -/

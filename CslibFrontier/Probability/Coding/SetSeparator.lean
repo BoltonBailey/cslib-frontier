@@ -14,7 +14,9 @@ public import Mathlib.InformationTheory.Coding.PrefixFree
 import Batteries.Data.Fin.Lemmas
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Algebra.Field.GeomSum
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
@@ -218,31 +220,22 @@ private theorem sum_row_separates_false {S : ℕ} {A B : Finset (Fin S)} (hdisj 
       ((PMF.uniformOfFintype (Fin S → Bool)) r).toReal *
         (if separates r A B = false then (1 : ℝ) else 0)) =
       1 - (2⁻¹ : ℝ) ^ (A.card + B.card) := by
-  set k := A.card + B.card
-  have hk_le : k ≤ S := by
+  classical
+  let μ := PMF.uniformOfFintype (Fin S → Bool)
+  let event : Set (Fin S → Bool) := {r | separates r A B = true}
+  have hk_le : A.card + B.card ≤ S := by
     have hle := Finset.card_le_univ (A ∪ B)
     rwa [Finset.card_union_of_disjoint hdisj, Fintype.card_fin] at hle
-  have hsum_true : (∑ r : Fin S → Bool,
-      ((PMF.uniformOfFintype (Fin S → Bool)) r).toReal *
-        (if separates r A B = true then (1 : ℝ) else 0)) = (2⁻¹ : ℝ) ^ k := by
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
-      Nat.cast_pow, Nat.cast_ofNat, ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat,
-      mul_ite, mul_one, mul_zero, Finset.sum_ite, Finset.sum_const_zero, add_zero,
-      Finset.sum_const, nsmul_eq_mul]
-    rw [card_filter_separates hdisj, Nat.cast_pow, Nat.cast_ofNat]
-    have hpow_split : (2 : ℝ) ^ S = (2 : ℝ) ^ (S - k) * (2 : ℝ) ^ k := by
-      rw [← pow_add, Nat.sub_add_cancel hk_le]
-    rw [hpow_split, mul_inv, ← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul, inv_pow]
-  have hsum_one : ∑ r : Fin S → Bool, ((PMF.uniformOfFintype (Fin S → Bool)) r).toReal = 1 :=
-    sum_toReal (PMF.uniformOfFintype (Fin S → Bool))
-  have hsplit (r : Fin S → Bool) :
-      ((PMF.uniformOfFintype (Fin S → Bool)) r).toReal *
-        (if separates r A B = false then (1 : ℝ) else 0) =
-      ((PMF.uniformOfFintype (Fin S → Bool)) r).toReal -
-      ((PMF.uniformOfFintype (Fin S → Bool)) r).toReal *
-        (if separates r A B = true then (1 : ℝ) else 0) := by
-    cases separates r A B <;> simp
-  simp_rw [hsplit, Finset.sum_sub_distrib, hsum_one, hsum_true]
+  have hmass : (μ.toOuterMeasure event).toReal = (2⁻¹ : ℝ) ^ (A.card + B.card) := by
+    dsimp only [μ]
+    rw [toOuterMeasure_uniformOfFintype_toReal]
+    simp only [event, Set.mem_ofPred_eq, card_filter_separates hdisj, Fintype.card_fun,
+      Fintype.card_fin, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
+    rw [inv_pow, ← one_div, div_eq_div_iff (by positivity) (by positivity),
+      one_mul, ← pow_add, Nat.sub_add_cancel hk_le]
+  have hcompl := eq_sub_of_add_eq' (toOuterMeasure_toReal_add_compl μ event)
+  rw [hmass, toOuterMeasure_toReal_eq_sum_ite] at hcompl
+  simpa only [μ, event, Set.mem_compl_iff, Set.mem_ofPred_eq, Bool.not_eq_true] using hcompl
 
 private theorem sum_codebook_prefix_false {S T : ℕ} {A B : Finset (Fin S)}
     (hdisj : Disjoint A B) {m : ℕ} (hm : m ≤ T) :

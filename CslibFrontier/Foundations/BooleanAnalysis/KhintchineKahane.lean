@@ -149,12 +149,13 @@ theorem two_mul_expect_sub_expect_sq_le_totalInfluence_of_even {g : (ι → Bool
     (hg : ∀ x, g (fun i => !x i) = g x) :
     2 * 𝔼 x, (g x - 𝔼 y, g y) ^ 2 ≤ totalInfluence g := by
   have hW : ∑ S with S ≠ ∅, fourierCoeff g S ^ 2 = ∑ S with 1 < #S, fourierCoeff g S ^ 2 := by
-    rw [sum_filter, sum_filter]
-    refine sum_congr rfl fun S _ => ?_
-    by_cases h1 : #S = 1
-    · simp [fourierCoeff_eq_zero_of_odd_card hg (h1 ▸ odd_one : Odd #S)]
-    · have : S ≠ ∅ ↔ 1 < #S := by rw [ne_empty_iff_nonempty, ← card_pos]; omega
-      simp only [this]
+    symm
+    simp only [ne_empty_iff_nonempty, ← card_pos]
+    refine sum_subset (monotone_filter_right _ fun _ _ h => by omega) ?_
+    intro S hS hnot
+    simp only [mem_filter, mem_univ, true_and, not_lt] at hS hnot
+    have h1 : #S = 1 := by omega
+    simp [fourierCoeff_eq_zero_of_odd_card hg (h1 ▸ odd_one : Odd #S)]
   have h := add_one_mul_sum_fourierCoeff_sq_le_totalInfluence g 1
   rw [expect_sub_expect_sq_eq_sum_fourierCoeff_sq, hW]
   simpa [one_add_one_eq_two] using h

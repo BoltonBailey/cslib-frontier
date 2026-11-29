@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Log
@@ -496,7 +497,7 @@ theorem exists_sum_andMiss_le {X : Type*} [Fintype X] (hK : K < 2 ^ ℓ) (ν : X
   -- the scales of a point are unique, so its weights over the scales sum to at most `ν x`
   have hsum (x : X) : ∑ r, μ r x ≤ ν x := by
     simp only [μ]
-    rw [sum_ite, sum_const_zero, add_zero, sum_const, nsmul_eq_mul]
+    rw [sum_ite_const_zero, nsmul_eq_mul]
     have hcard : (#{r : Fin ℓ | 0 < z x ∧ Nat.log 2 (z x) = r} : ℝ) ≤ 1 := by
       exact_mod_cast card_le_one.2 fun a ha c hc => by
         simp only [mem_filter, mem_univ, true_and] at ha hc
