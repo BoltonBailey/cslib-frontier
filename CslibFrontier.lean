@@ -5298,6 +5298,7 @@ public import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 public import CslibFrontier.GameTheory.Bimatrix.ShapleyOrientation
 public import CslibFrontier.Logics.RealArithmetic.TokenEvaluationPolyTime
 public import CslibFrontier.Crypto.Computational.CollisionResistantToOneWay
+public import CslibFrontier.Logics.RealArithmetic.CircuitEquation
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.StickyBad
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Comp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Decode
