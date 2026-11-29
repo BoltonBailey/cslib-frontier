@@ -21,6 +21,9 @@ A graph on a nonempty finite vertex set that is not connected has a vertex set `
 or its complement, whichever is smaller. This is the combinatorial step of the union bound over
 cuts for the connectivity of random graphs. A graph homomorphism also carries reachability
 within a component to the induced graph on its image.
+
+Projecting an induced walk back into the ambient graph keeps its support in the inducing set
+(`SimpleGraph.Walk.mem_of_mem_support_map_induce`).
 -/
 
 public section
@@ -31,6 +34,14 @@ open scoped Finset
 namespace SimpleGraph
 
 variable {V : Type*}
+
+/-- Projecting a walk from an induced graph leaves every vertex of its support in the
+inducing set. -/
+theorem Walk.mem_of_mem_support_map_induce {G : SimpleGraph V} {s : Set V} {u v : s}
+    (p : (G.induce s).Walk u v) {x : V}
+    (hx : x ∈ (p.map (Embedding.induce s).toHom).support) : x ∈ s := by
+  obtain ⟨y, _, rfl⟩ := List.mem_map.mp (Walk.support_map _ p ▸ hx)
+  exact y.property
 
 /-- Any two vertices in the image of a connected component are reachable within that
 image, even if the homomorphism identifies vertices. -/

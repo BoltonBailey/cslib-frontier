@@ -89,10 +89,9 @@ theorem step_size {M : TM0.Machine Γ Q} {c d : Cfg Γ Q} (h : step M c = some d
 
 /-- The window size is invariant on the entire computation. -/
 theorem reaches_size {M : TM0.Machine Γ Q} {c d : Cfg Γ Q}
-    (hr : StateTransition.Reaches (step M) c d) : d.size = c.size := by
-  induction hr with
-  | refl => rfl
-  | tail _ hm ih => exact (step_size hm).trans ih
+    (hr : StateTransition.Reaches (step M) c d) : d.size = c.size :=
+  (Relation.reflTransGen_le_of_le (r := fun u v : Cfg Γ Q => u.size = v.size)
+    (fun _ _ (h : step M _ = some _) => (step_size h).symm) c d hr).symm
 
 variable [Inhabited Γ]
 

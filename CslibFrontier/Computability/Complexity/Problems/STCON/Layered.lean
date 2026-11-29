@@ -71,15 +71,9 @@ theorem layeredRelation_irrefl (I : STCONInstance) (v : LayeredGraphVertex I) :
 Finite reachability supplies a path of at most `n-1` steps; waiting pads shorter paths. -/
 theorem layered_reachable_iff (I : STCONInstance) :
     Relation.ReflTransGen (layeredRelation I) (layeredStart I) (layeredTarget I) ↔ I ∈ STCON := by
-  change Relation.ReflTransGen
-    (fun a b : LayeredGraphVertex I =>
-      Relation.LayeredVertex.Step I.Adj (I.n - 1) a.val b.val) _ _ ↔ _
-  rw [Relation.LayeredVertex.bounded_reachable_iff]
-  change Relation.ReflTransGen (Relation.LayeredVertex.Step I.Adj (I.n - 1))
-    ⟨0, I.s⟩ ⟨I.n - 1, I.t⟩ ↔ _
-  rw [Relation.LayeredVertex.reachable_iff]
-  exact (Relation.reflTransGen_iff_relatesWithinSteps (r := I.Adj)
-    (by rw [Nat.card_fin]; have := I.s.isLt; omega)).symm
+  exact (Relation.LayeredVertex.bounded_reachable_iff_relatesWithinSteps I.s I.t).trans
+    (Relation.reflTransGen_iff_relatesWithinSteps (r := I.Adj)
+      (by rw [Nat.card_fin]; have := I.s.isLt; omega)).symm
 
 /-- Convert a bounded layered STCON vertex to its layer index followed by its original column. -/
 abbrev layeredCoordinates (I : STCONInstance) :

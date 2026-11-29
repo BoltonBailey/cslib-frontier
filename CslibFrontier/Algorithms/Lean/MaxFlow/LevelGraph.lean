@@ -205,7 +205,8 @@ theorem resCap_augmentBy (f : N.Flow) {L : Network V} (g : L.Flow) (hs : L.s = N
 capacity contains an arc saturated by `g` ([Dinic1970]; [Schrijver2003], Section 10.6). -/
 @[expose] def IsBlocking {L : Network V} (g : L.Flow) : Prop :=
   ∀ p : List V, p.Nodup → p.head? = some L.s → p.getLast? = some L.t →
-    (∀ e ∈ pathArcs p, 0 < L.cap e.1 e.2) → ∃ e ∈ pathArcs p, g e.1 e.2 = L.cap e.1 e.2
+    (∀ e ∈ p.consecutivePairs, 0 < L.cap e.1 e.2) →
+      ∃ e ∈ p.consecutivePairs, g e.1 e.2 = L.cap e.1 e.2
 
 /-- Augment `f` by a flow `g` of its level network `f.levelNet d`. -/
 @[expose] def augmentLevel (f : N.Flow) {d : V → ℕ} (g : (f.levelNet d).Flow) : N.Flow :=
@@ -260,7 +261,7 @@ theorem resDist_lt_resDist_augmentLevel (f : N.Flow) (g : (f.levelNet f.resDist)
   have hclaim {w : V} {k : ℕ} (h : (f.augmentLevel g).HasResWalkOfLen w k) : f.resDist w = k →
       ∃ p : List V, p.Nodup ∧ p.head? = some N.s ∧ p.getLast? = some w ∧
         (∀ x ∈ p, f.resDist x ≤ k) ∧
-        ∀ e ∈ pathArcs p, 0 < (f.levelNet f.resDist).cap e.1 e.2 ∧
+        ∀ e ∈ p.consecutivePairs, 0 < (f.levelNet f.resDist).cap e.1 e.2 ∧
           g e.1 e.2 < (f.levelNet f.resDist).cap e.1 e.2 := by
     induction h with
     | zero => exact fun _ => ⟨[N.s], List.nodup_singleton _, rfl, rfl, by simp⟩
@@ -286,7 +287,7 @@ theorem resDist_lt_resDist_augmentLevel (f : N.Flow) (g : (f.levelNet f.resDist)
         by rwa [List.head?_append_of_ne_nil p hp_ne], by simp,
         List.forall_mem_append.mpr ⟨fun x hx => (hle x hx).trans (Nat.le_succ _), by simp [hw]⟩,
         ?_⟩
-      rw [pathArcs_append_singleton hp_ne hlast]
+      rw [List.consecutivePairs_append_singleton hp_ne hlast]
       exact List.forall_mem_append.mpr ⟨harcs, List.forall_mem_singleton.mpr ⟨hcap_pos, hunsat⟩⟩
   obtain ⟨p, hnd, hs, hlast, _, harcs⟩ :=
     hclaim ((f.augmentLevel g).hasResWalkOfLen_resDist (v := N.t) (by omega)) heq.symm

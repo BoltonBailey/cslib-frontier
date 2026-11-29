@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Scale
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Isolation
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Linarith
@@ -105,7 +106,7 @@ theorem length_cutStart (k radius : ℕ) (r : Route) : (cutStart k radius r).len
 /-- Cutting never changes the number of listed segments. -/
 theorem consecutivePairs_length_cutStart (k radius : ℕ) (r : Route) :
     (cutStart k radius r).consecutivePairs.length = r.consecutivePairs.length := by
-  simp only [List.consecutivePairs, List.length_zip, List.length_tail, length_cutStart]
+  simp only [List.length_consecutivePairs, length_cutStart]
 
 /-- A route property preserved by dilation and by shortening a first segment from its start is
 preserved by the fixed cut of an orthogonal route. -/

@@ -289,10 +289,9 @@ private theorem causalStep_imp_lamportClock_lt [DecidableEq P] {E : Execution P}
 theorem lamportClock_strictMono [DecidableEq P] (E : Execution P) :
     StrictMono E.lamportClock := by
   intro e₁ e₂ hhb
-  change E.HappensBefore e₁ e₂ at hhb
-  induction hhb with
-  | single hs => exact causalStep_imp_lamportClock_lt hs
-  | tail _ hs ih => exact ih.trans (causalStep_imp_lamportClock_lt hs)
+  simpa only [Relation.transGen_eq_self] using
+    Relation.TransGen.lift (r := E.CausalStep) (p := (· < ·)) E.lamportClock
+      (fun _ _ hs => causalStep_imp_lamportClock_lt hs) e₁ e₂ hhb
 
 /-- Reflexive causal monotonicity of Lamport clocks (`e₁ ≼ e₂ → E.lamportClock e₁ ≤
 E.lamportClock e₂`). -/
@@ -432,10 +431,9 @@ private theorem causalStep_imp_vc_le [DecidableEq P] {E : Execution P} {e₁ e�
 /-- Vector clocks are monotone with respect to `HappensBeforeLe`. -/
 theorem vc_mono [DecidableEq P] (E : Execution P) : Monotone E.vc := by
   intro e₁ e₂ hle
-  change E.HappensBeforeLe e₁ e₂ at hle
-  induction hle with
-  | refl => exact le_rfl
-  | tail _ hs ih => exact ih.trans (causalStep_imp_vc_le hs)
+  simpa only [Relation.reflTransGen_eq_self] using
+    Relation.ReflTransGen.lift (r := E.CausalStep) (p := (· ≤ ·)) E.vc
+      (fun _ _ hs => causalStep_imp_vc_le hs) e₁ e₂ hle
 
 /-- **Provenance invariant of vector clocks**: every nonzero coordinate `E.vc e p` equals `E.vc x p`
 for some causal predecessor `x ≼ e` executing on process `p`. -/

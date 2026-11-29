@@ -82,7 +82,7 @@ private theorem buildPath_props {M : ℕ} {N : Network (Fin M)} (f : N.Flow)
       (buildPath parOf rem cur).head? = some N.s ∧
       (∀ z ∈ buildPath parOf rem cur, f.resDist z ≤ rem) ∧
       (buildPath parOf rem cur).Nodup ∧
-      (∀ e ∈ pathArcs (buildPath parOf rem cur), 1 ≤ f.resCap e.1 e.2)
+      (∀ e ∈ List.consecutivePairs (buildPath parOf rem cur), 1 ≤ f.resCap e.1 e.2)
   | 0, cur, _, hcur => by
     have hs : cur = N.s := f.eq_source_of_resDist_eq_zero hcur
     refine ⟨by simp [buildPath, hs], ?_, List.nodup_singleton cur, by simp [buildPath]⟩
@@ -108,7 +108,7 @@ private theorem buildPath_props {M : ℕ} {N : Network (Fin M)} (f : N.Flow)
       subst hb
       have := hle a ha
       omega
-    · rw [pathArcs_append_singleton hne hlast]
+    · rw [List.consecutivePairs_append_singleton hne hlast]
       intro e he
       rcases List.mem_append.mp he with he1 | he2
       · exact harcs e he1
@@ -123,17 +123,17 @@ private theorem length_buildPath {M : ℕ} (parOf : Fin M → Fin M) :
     rfl
 
 private theorem length_pathArcs_buildPath {M : ℕ} (parOf : Fin M → Fin M) (rem : ℕ)
-    (cur : Fin M) : (pathArcs (buildPath parOf rem cur)).length = rem := by
-  have h := length_pathArcs_add_one (buildPath_ne_nil parOf rem cur)
+    (cur : Fin M) : (List.consecutivePairs (buildPath parOf rem cur)).length = rem := by
+  have h := List.length_consecutivePairs_add_one (buildPath_ne_nil parOf rem cur)
   rw [length_buildPath] at h
   omega
 
 private theorem pathArcs_buildPath_succ {M : ℕ} (parOf : Fin M → Fin M) (rem : ℕ)
     (cur : Fin M) :
-    pathArcs (buildPath parOf (rem + 1) cur) =
-      pathArcs (buildPath parOf rem (parOf cur)) ++ [(parOf cur, cur)] := by
+    List.consecutivePairs (buildPath parOf (rem + 1) cur) =
+      List.consecutivePairs (buildPath parOf rem (parOf cur)) ++ [(parOf cur, cur)] := by
   rw [buildPath]
-  exact pathArcs_append_singleton (buildPath_ne_nil parOf rem (parOf cur))
+  exact List.consecutivePairs_append_singleton (buildPath_ne_nil parOf rem (parOf cur))
     (buildPath_getLast? parOf rem (parOf cur))
 
 section Walks
@@ -152,11 +152,11 @@ private theorem iterate_bnStep_spec (hB : ∀ u v, W u v ≤ B) {t : Memory.Stat
     ∀ rem (cur : Fin n) (δ : ℕ), rem < n → f.resDist cur = rem →
       let δ' := ((Memory.spec 0).clientResult t
         (iterate bnStep ⟨n, mb, sb, B⟩ rem (cur.val, δ))).2
-      δ' ≤ δ ∧ (∀ e ∈ pathArcs (buildPath parOf rem cur), δ' ≤ f.resCap e.1 e.2) ∧
-        (δ' = δ ∨ ∃ e ∈ pathArcs (buildPath parOf rem cur), δ' = f.resCap e.1 e.2)
+      δ' ≤ δ ∧ (∀ e ∈ List.consecutivePairs (buildPath parOf rem cur), δ' ≤ f.resCap e.1 e.2) ∧
+        (δ' = δ ∨ ∃ e ∈ List.consecutivePairs (buildPath parOf rem cur), δ' = f.resCap e.1 e.2)
   | 0, cur, δ, _, _ => by
     refine ⟨le_rfl, ?_, Or.inl rfl⟩
-    simp [buildPath, pathArcs_singleton]
+    simp [buildPath, List.consecutivePairs_singleton]
   | rem + 1, cur, δ, hrem, hcur => by
     obtain ⟨hd_p, hrc_p⟩ := hpar cur (by omega) (by omega)
     have hp_rem : f.resDist (parOf cur) = rem := by omega
@@ -236,18 +236,18 @@ private theorem iterate_augStep_spec (hB : ∀ u v, W u v ≤ B) (f : (Network.m
       (∀ x : Fin n, 0 < f.resDist x → f.resDist x < n →
         u_st.mem (predAddr ⟨n, mb, sb, B⟩ x.val) = (parOf x).val) →
       (∀ x y : Fin n,
-        ((x, y) ∈ pathArcs (buildPath parOf rem cur) ∨
-          (y, x) ∈ pathArcs (buildPath parOf rem cur)) →
+        ((x, y) ∈ List.consecutivePairs (buildPath parOf rem cur) ∨
+          (y, x) ∈ List.consecutivePairs (buildPath parOf rem cur)) →
         u_st.mem (flowAddr ⟨n, mb, sb, B⟩ x.val y.val) = f x y) →
       ∀ x y : Fin n,
         ((Memory.spec 0).clientState u_st
           (iterate augStep (⟨n, mb, sb, B⟩, δ) rem cur.val)).mem
             (flowAddr ⟨n, mb, sb, B⟩ x.val y.val) =
-          if (x, y) ∈ pathArcs (buildPath parOf rem cur) then f x y + (δ - min δ (f y x))
-          else if (y, x) ∈ pathArcs (buildPath parOf rem cur) then f x y - min δ (f x y)
+          if (x, y) ∈ (buildPath parOf rem cur).consecutivePairs then f x y + (δ - min δ (f y x))
+          else if (y, x) ∈ (buildPath parOf rem cur).consecutivePairs then f x y - min δ (f x y)
           else u_st.mem (flowAddr ⟨n, mb, sb, B⟩ x.val y.val)
   | 0, cur, u_st, _, _, _, _ => fun x y => by
-    simp only [iterate, buildPath, pathArcs_singleton, List.not_mem_nil, ↓reduceIte]
+    simp only [iterate, buildPath, List.consecutivePairs_singleton, List.not_mem_nil, ↓reduceIte]
     rfl
   | rem + 1, cur, u_st, hrem, hcur, hp_mem, hf_sub => by
     intro x y
@@ -292,15 +292,15 @@ private theorem iterate_augStep_spec (hB : ∀ u v, W u v ≤ B) (f : (Network.m
       rw [preservesAt_augStep (c := c) (δ := δ) (cur := cur.val) (Or.inr (by ek_omega)) u_st]
       exact hp_mem x hx1 hx2
     obtain ⟨_, hle_rem, _, _⟩ := buildPath_props f parOf hpar rem (parOf cur) (by omega) hp_rem
-    have hdisj : ∀ a b : Fin n, (a, b) ∈ pathArcs (buildPath parOf rem (parOf cur)) →
+    have hdisj : ∀ a b : Fin n, (a, b) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) →
         a ≠ cur ∧ b ≠ cur := by
       intro a b hab
-      have ha := hle_rem a (fst_mem_of_mem_pathArcs hab)
-      have hb := hle_rem b (snd_mem_of_mem_pathArcs hab)
+      have ha := hle_rem a (List.fst_mem_of_mem_consecutivePairs hab)
+      have hb := hle_rem b (List.snd_mem_of_mem_consecutivePairs hab)
       exact ⟨fun h => by subst h; omega, fun h => by subst h; omega⟩
     have hf_sub1 : ∀ x y : Fin n,
-        ((x, y) ∈ pathArcs (buildPath parOf rem (parOf cur)) ∨
-          (y, x) ∈ pathArcs (buildPath parOf rem (parOf cur))) →
+        ((x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
+          (y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))) →
         u1.mem (flowAddr c x.val y.val) = f x y := by
       intro x y hmem
       obtain ⟨hx, hy⟩ := hmem.elim (hdisj x y) fun h => (hdisj y x h).symm
@@ -314,20 +314,20 @@ private theorem iterate_augStep_spec (hB : ∀ u v, W u v ≤ B) (f : (Network.m
       (augStep ((c, δ), cur.val) >>= iterate augStep (c, δ) rem)).mem _ = _
     rw [clientState_bind, hres1, hih, hflow1 x y, harcs_eq]
     simp only [List.mem_append, List.mem_singleton]
-    by_cases h1 : (x, y) ∈ pathArcs (buildPath parOf rem (parOf cur))
+    by_cases h1 : (x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))
     · rw [ite_eq_left h1, ite_eq_left (Or.inl h1)]
     · by_cases h2 : (x, y) = (parOf cur, cur)
-      · have h3 : (y, x) ∉ pathArcs (buildPath parOf rem (parOf cur)) := fun h =>
+      · have h3 : (y, x) ∉ List.consecutivePairs (buildPath parOf rem (parOf cur)) := fun h =>
           (hdisj y x h).1 (Prod.mk.inj h2).2
         rw [ite_eq_right h1, ite_eq_right h3, ite_eq_left h2, ite_eq_left (Or.inr h2)]
-      · have h12 : ¬ ((x, y) ∈ pathArcs (buildPath parOf rem (parOf cur)) ∨
+      · have h12 : ¬ ((x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
             (x, y) = (parOf cur, cur)) := not_or.mpr ⟨h1, h2⟩
         rw [ite_eq_right h1, ite_eq_right h12]
-        by_cases h3 : (y, x) ∈ pathArcs (buildPath parOf rem (parOf cur))
+        by_cases h3 : (y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))
         · rw [ite_eq_left h3, ite_eq_left (Or.inl h3)]
         · by_cases h4 : (y, x) = (parOf cur, cur)
           · rw [ite_eq_right h3, ite_eq_right h2, ite_eq_left h4, ite_eq_left (Or.inr h4)]
-          · have h34 : ¬ ((y, x) ∈ pathArcs (buildPath parOf rem (parOf cur)) ∨
+          · have h34 : ¬ ((y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
                 (y, x) = (parOf cur, cur)) := not_or.mpr ⟨h3, h4⟩
             rw [ite_eq_right h3, ite_eq_right h2, ite_eq_right h4, ite_eq_right h34]
 
@@ -418,7 +418,7 @@ private theorem roundStep_spec (hst : src ≠ snk) (hB : ∀ u v, W u v ≤ B)
     obtain ⟨hδ1, hδ2, hδ3⟩ := iterate_bnStep_spec hB hWb f hfb parOf hpar hp_mem k snk
       (2 * B) hreach.2 rfl
     set δ := ((Memory.spec 0).clientResult tb (iterate bnStep c k (snk.val, 2 * B))).2
-    have hne : pathArcs p ≠ [] :=
+    have hne : p.consecutivePairs ≠ [] :=
       List.ne_nil_of_length_pos (hreach.1.trans_eq (length_pathArcs_buildPath parOf k snk).symm)
     have hδ_eq : δ = f.bottleneck p := by
       obtain ⟨e₀, he₀, hbe₀⟩ := f.exists_mem_pathArcs_resCap_eq_bottleneck hne

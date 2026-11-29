@@ -530,19 +530,11 @@ private theorem card_indepPowerset_biUnion {ι : Type*} [DecidableEq V]
 
 /-! #### Directed reachability and subtree decomposition -/
 
-private theorem rk_lt_of_transGen {arc : V → V → Prop} {rk : V → ℕ}
-    (hrank : ∀ ⦃u w⦄, arc u w → rk u < rk w)
-    {u w : V} (h : Relation.TransGen arc u w) : rk u < rk w := by
-  induction h with
-  | single h1 => exact hrank h1
-  | tail _ h2 ih => exact ih.trans (hrank h2)
-
 private theorem rk_le_of_reflTransGen {arc : V → V → Prop} {rk : V → ℕ}
     (hrank : ∀ ⦃u w⦄, arc u w → rk u < rk w)
-    {u w : V} (h : Relation.ReflTransGen arc u w) : rk u ≤ rk w := by
-  rcases Relation.reflTransGen_iff_eq_or_transGen.mp h with rfl | htr
-  · exact le_rfl
-  · exact (rk_lt_of_transGen hrank htr).le
+    {u w : V} (h : Relation.ReflTransGen arc u w) : rk u ≤ rk w :=
+  Relation.reflTransGen_le_of_le (r := fun x y => rk x ≤ rk y)
+    (fun _ _ hxy => (hrank hxy).le) u w h
 
 private theorem reaches_comparable {arc : V → V → Prop} {rk : V → ℕ}
     (hrank : ∀ ⦃u w⦄, arc u w → rk u < rk w)

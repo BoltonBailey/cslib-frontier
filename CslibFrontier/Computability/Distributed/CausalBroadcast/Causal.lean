@@ -931,10 +931,9 @@ theorem bss_causalPrec_iff_ts_lt {F : Set P} {xl : List (BSSAction P V)} {s : BS
   obtain ⟨hv, rfl⟩ := (bssLTS_mTr_iff F (bssInit P V) xl s).mp hmtr
   have hinv := bssInv_of_validTrace hv
   refine ⟨fun hprec => ?_, fun hlt => ?_⟩
-  · clear hb₁ hb₂
-    induction hprec with
-    | single hstep => exact causalStep_ts_lt hv hstep
-    | tail _ hstep ih => exact lt_trans ih (causalStep_ts_lt hv hstep)
+  · simpa only [Relation.transGen_eq_self] using
+      Relation.TransGen.lift (r := CausalStep xl) (p := (· < ·)) Packet.ts
+        (fun _ _ hstep => causalStep_ts_lt hv hstep) b₁ b₂ hprec
   obtain ⟨j, hj, hbj⟩ := hb₂
   by_cases hsend : b₁.sender = b₂.sender
   · obtain ⟨i, hi, hbi⟩ := hb₁

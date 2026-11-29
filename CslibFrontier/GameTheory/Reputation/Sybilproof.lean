@@ -826,7 +826,7 @@ theorem not_isRankSybilproof_maxFlowRep : ¬ SeededRepFn.IsRankSybilproof maxFlo
 /-- Total inverse-trust length of a walk represented by vertex sequence `p : List V`
 [FriedmanResnickSami2007, §27.5, p. 690]. -/
 noncomputable def walkInvTrustLen {V : Type*} (G : TrustGraph V) (p : List V) : ℝ≥0∞ :=
-  ((pathArcs p).map fun e => invTrustLen G e.1 e.2).sum
+  ((p.consecutivePairs).map fun e => invTrustLen G e.1 e.2).sum
 
 @[simp]
 theorem walkInvTrustLen_nil {V : Type*} (G : TrustGraph V) : walkInvTrustLen G [] = 0 := by

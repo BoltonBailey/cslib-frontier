@@ -216,11 +216,8 @@ private theorem not_stepTwoGraph_fin_connected_of_even {m : ℕ} (hm : Even m) :
   have h01 := hc.preconnected ⟨0, by omega⟩ ⟨1, by omega⟩
   rw [SimpleGraph.reachable_iff_reflTransGen] at h01
   have key : ∀ y, Relation.ReflTransGen (stepTwoGraph (Fin (t + t))).Adj ⟨0, by omega⟩ y →
-      (y : ℕ) % 2 = 0 := by
-    intro y hy
-    induction hy with
-    | refl => rfl
-    | tail _ hab ih => rw [← hpar _ _ hab, ih]
+      (y : ℕ) % 2 = 0 := fun y hy =>
+    (Relation.reflTransGen_le_of_le hpar ⟨0, by omega⟩ y hy).symm
   exact absurd (key _ h01) (by simp)
 
 /-- The step-two graph on `Fin m` is connected exactly when `m` is odd. -/

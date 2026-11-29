@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Geometry.Orthogonal.Join
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Mirror
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Reverse
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -116,8 +117,7 @@ theorem wireLength_collarRoute (reflected : Bool) (r : Route) :
 /-- Placement preserves the listed segment count. -/
 theorem consecutivePairs_length_collarRoute (reflected : Bool) (r : Route) :
     (collarRoute reflected r).consecutivePairs.length = r.consecutivePairs.length := by
-  simp only [collarRoute_eq_map, List.consecutivePairs, List.length_zip, List.length_tail,
-    List.length_map]
+  simp only [collarRoute_eq_map, List.length_consecutivePairs, List.length_map]
 
 /-- The fixed north, west and east ports of an unplaced inner template: the midpoints of its
 `y = 0`, `x = 0` and `x = 180000` edges. North is thus the `y = 0` side, which `collarOuterPort`

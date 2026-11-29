@@ -158,9 +158,7 @@ theorem reachable_oneHot_iff {s t : Fin n → Fin q} :
   refine ⟨fun hr => ?_, fun hr => ?_⟩
   · obtain ⟨v, hv, htv⟩ := decode_reachable H hr s fun _ => by simp [oneHot]
     exact (funext fun i => (of_decide_eq_true (htv i)).symm : v = t) ▸ hv
-  · induction hr with
-    | refl => exact .refl
-    | tail _ hm ih => exact ih.trans (lift_step H hm)
+  · exact Relation.ReflTransGen.lift' oneHot (fun _ _ hm => lift_step H hm) s t hr
 
 namespace PortGraph
 

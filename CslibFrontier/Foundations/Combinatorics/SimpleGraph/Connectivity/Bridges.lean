@@ -36,12 +36,14 @@ theorem Preconnected.eq_of_forall_isBridge
   classical
   refine le_antisymm hHG fun u v huv => by_contra fun hnot => ?_
   obtain ⟨p, hp⟩ := hH.exists_isPath u v
-  have hmiss : s(v, u) ∉ (p.mapLe hHG).edges := fun he =>
-    hnot (H.mem_edgeSet.mp (p.edges_subset_edgeSet (Walk.edges_mapLe_eq_edges hHG p ▸ he))).symm
+  have hmiss : s(v, u) ∉ (p.mapLe hHG).edges := by
+    rw [Walk.edges_mapLe_eq_edges]
+    exact fun he => hnot (H.mem_edgeSet.mp (p.edges_subset_edgeSet he)).symm
   obtain ⟨e, he⟩ := p.edges.exists_mem_of_ne_nil fun hempty =>
     huv.ne (Walk.Nil.eq (Walk.edges_eq_nil.mp hempty))
-  exact (hbridge e (p.edges_subset_edgeSet he)).notMem_edges_of_isCycle
-    (Path.cons_isCycle ⟨p.mapLe hHG, hp.mapLe hHG⟩ huv.symm hmiss)
-    (List.mem_cons_of_mem _ ((Walk.edges_mapLe_eq_edges hHG p).symm ▸ he : e ∈ (p.mapLe hHG).edges))
+  refine (hbridge e (p.edges_subset_edgeSet he)).notMem_edges_of_isCycle
+    (Path.cons_isCycle ⟨p.mapLe hHG, hp.mapLe hHG⟩ huv.symm hmiss) ?_
+  rw [Walk.edges_cons, Walk.edges_mapLe_eq_edges]
+  exact List.mem_cons_of_mem _ he
 
 end SimpleGraph

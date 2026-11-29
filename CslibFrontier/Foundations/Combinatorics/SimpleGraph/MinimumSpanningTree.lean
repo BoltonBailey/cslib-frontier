@@ -247,11 +247,13 @@ private theorem isTree_sup_edge_deleteEdges_of_mem_path {V W : Type*} [Finite V]
   let p_sup : (T ⊔ SimpleGraph.edge u v).Walk u v := p.mapLe le_sup_left
   have hp_sup : p_sup.IsPath := hp.mapLe le_sup_left
   have hnot_p : s(v, u) ∉ p_sup.edges := by
-    rw [Walk.edges_map, Hom.coe_ofLE, Sym2.map_id, List.map_id_fun, id_eq, Sym2.eq_swap]
+    simp only [p_sup, Walk.edges_mapLe_eq_edges]
+    rw [Sym2.eq_swap]
     exact fun hm => hnotMem (p.edges_subset_edgeSet hm)
   have hcyc : (Walk.cons hadj_vu p_sup).IsCycle := Path.cons_isCycle ⟨p_sup, hp_sup⟩ hadj_vu hnot_p
   have he'_cyc : e' ∈ (Walk.cons hadj_vu p_sup).edges := by
-    rw [Walk.edges_cons]; exact List.mem_cons_of_mem _ (by simpa [p_sup] using he')
+    rw [Walk.edges_cons]
+    exact List.mem_cons_of_mem _ (by simpa only [p_sup, Walk.edges_mapLe_eq_edges] using he')
   have hnot_bridge : ¬ (T ⊔ SimpleGraph.edge u v).IsBridge e' := fun hb =>
     hb.notMem_edges_of_isCycle hcyc he'_cyc
   have hconn_sup : (T ⊔ SimpleGraph.edge u v).Connected := hT.connected.mono le_sup_left

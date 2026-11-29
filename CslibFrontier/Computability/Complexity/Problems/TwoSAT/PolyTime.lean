@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT
 public import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.P
+import Cslib.Foundations.Relation.Preserves
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
@@ -239,10 +240,9 @@ private structure GoodSet (φ : CNF V) (s : Clause V) : Prop where
 
 omit [DecidableEq V] in
 private theorem GoodSet.reach_mem {φ : CNF V} {s : Clause V} (hg : GoodSet φ s)
-    {m m' : Literal V} (hm : m ∈ s) (h : Relation.ReflTransGen φ.Implies m m') : m' ∈ s := by
-  induction h with
-  | refl => exact hm
-  | tail _ hab ih => exact hg.closed _ ih _ hab
+    {m m' : Literal V} (hm : m ∈ s) (h : Relation.ReflTransGen φ.Implies m m') : m' ∈ s :=
+  (Relation.preserves_reflTransGen_iff (r := φ.Implies) (P := (· ∈ s))).mpr
+    (fun _ _ hab ha => hg.closed _ ha _ hab) h hm
 
 private theorem extendGoodSet {φ : CNF V} {s : Clause V} (hg : GoodSet φ s)
     {ℓ : Literal V} (hℓv : ℓ.1 ∈ φ.vars) (hnneg_s : ℓ.negate ∉ s)

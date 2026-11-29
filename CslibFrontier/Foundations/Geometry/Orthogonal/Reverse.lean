@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Simple
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Data.List.Nodup
 import Mathlib.Data.List.Zip
 
@@ -33,19 +34,6 @@ public section
 namespace Cslib.Orthogonal
 
 
-private theorem consecutivePairs_append_singleton (r : Route) (a : Point) :
-    (r ++ [a]).consecutivePairs =
-      r.consecutivePairs ++ r.getLast?.toList.map (fun b => (b, a)) := by
-  induction r with
-  | nil => rfl
-  | cons b r ih =>
-    cases r with
-    | nil => rfl
-    | cons c r =>
-      simp only [List.cons_append, List.consecutivePairs, List.tail_cons,
-        List.zip_cons_cons, List.getLast?_cons_cons, List.cons_append] at ih ⊢
-      exact congrArg ((b, c) :: ·) ih
-
 /-- Reversal reverses segment order and swaps each segment's endpoints. -/
 theorem consecutivePairs_reverse (r : Route) :
     r.reverse.consecutivePairs = r.consecutivePairs.reverse.map Prod.swap := by
@@ -55,8 +43,9 @@ theorem consecutivePairs_reverse (r : Route) :
     cases r with
     | nil => rfl
     | cons b r =>
-      rw [List.reverse_cons, consecutivePairs_append_singleton, ih]
-      simp [List.consecutivePairs, List.getLast?_reverse]
+      have hlast : (b :: r).reverse.getLast? = some b := by simp [List.getLast?_reverse]
+      rw [List.reverse_cons, List.consecutivePairs_append_singleton (by simp) hlast, ih]
+      simp
 
 /-- Reversal preserves the number of listed segments. -/
 theorem consecutivePairs_length_reverse (r : Route) :

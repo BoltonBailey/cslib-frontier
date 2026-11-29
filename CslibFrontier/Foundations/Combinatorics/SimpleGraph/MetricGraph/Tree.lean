@@ -692,13 +692,12 @@ private lemma eq_of_forall_edgeProj_eq (hT : W.graph.IsTree) {z₁ z₂ : Metric
       obtain ⟨p, hp⟩ := (W.connected u v).exists_isPath
       have hnn : ¬ p.Nil := Walk.not_nil_of_ne fun huv => hne (huv ▸ rfl)
       let d : W.graph.Dart := p.firstDart hnn
-      have htail_avoid : d.fst ∉ p.tail.support := by
-        have hnodup := hp.support_nodup
-        rw [← p.cons_tail_eq hnn, Walk.support_cons, List.nodup_cons] at hnodup
+      have htail_avoid : d.edge ∉ p.tail.edges := by
+        have hnodup := hp.isTrail.edges_nodup
+        rw [← p.cons_tail_eq hnn, Walk.edges_cons, List.nodup_cons] at hnodup
         exact hnodup.1
       have hdsnd : (W.graph.deleteEdges {d.edge}).Reachable d.snd v :=
-        ⟨p.tail.toDeleteEdges {d.edge} fun e he hmem =>
-          htail_avoid (p.tail.fst_mem_support_of_mem_edges (hmem ▸ he))⟩
+        (p.tail.toDeleteEdge d.edge htail_avoid).reachable
       have h0 : edgeProj hT d (vertex u) = 0 := edgeProj_vertex_fst hT d
       have hw : edgeProj hT d (vertex v) = W.weight d.edge :=
         (edgeProj_vertex_eq_weight_iff hT d v).mpr fun hr =>

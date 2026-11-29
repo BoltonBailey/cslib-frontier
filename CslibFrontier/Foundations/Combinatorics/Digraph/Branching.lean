@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.Digraph.Arborescence
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 public import Mathlib.Data.Fintype.Option
 import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
+import CslibFrontier.Foundations.Relation.Acyclic
 import Mathlib.Data.Finset.Card
 
 /-!
@@ -152,12 +153,7 @@ theorem IsBranching.of_rank {B : Digraph V} {rk : V → ℕ}
     (hin : ∀ ⦃u₁ u₂ w : V⦄, B.Adj u₁ w → B.Adj u₂ w → u₁ = u₂) :
     B.IsBranching where
   in_unique := hin
-  acyclic _ hc := by
-    have hlt {x y : V} (hxy : Relation.TransGen B.Adj x y) : rk x < rk y := by
-      induction hxy with
-      | single h => exact hrank h
-      | tail _ h ih => exact ih.trans (hrank h)
-    exact Nat.lt_irrefl _ (hlt hc)
+  acyclic := Relation.not_transGen_of_rank (f := rk) (fun _ _ h => hrank h)
 
 /-- Helper: following a walk in `outParentDigraph` backward tracks iterates of `p`. -/
 private theorem transGen_outParentDigraph_iterate {r : V} {p : V → V} {x y : V}

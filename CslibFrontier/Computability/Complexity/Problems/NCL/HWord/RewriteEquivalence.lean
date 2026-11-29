@@ -43,10 +43,9 @@ private theorem rewrite_length {s t : List (Fin q)} (h : Rewrites (RuleSet rules
 
 /-- Source reachability preserves word length because every rule has two letters on both sides. -/
 theorem source_path_length {s t : List (Fin q)}
-    (hr : Relation.ReflTransGen (Rewrites (RuleSet rules)) s t) : t.length = s.length := by
-  induction hr with
-  | refl => rfl
-  | tail _ h ih => exact (rewrite_length rules h).trans ih
+    (hr : Relation.ReflTransGen (Rewrites (RuleSet rules)) s t) : t.length = s.length :=
+  (Relation.reflTransGen_le_of_le (r := fun u v : List (Fin q) => u.length = v.length)
+    (fun _ _ h => (rewrite_length rules h).symm) s t hr).symm
 
 private theorem word_reachable_of_source_path {s t : Fin n → Fin q}
     (hr : Relation.ReflTransGen (Rewrites (RuleSet rules)) (List.ofFn s) (List.ofFn t)) :

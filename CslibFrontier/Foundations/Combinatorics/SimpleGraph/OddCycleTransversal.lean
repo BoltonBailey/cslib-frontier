@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Separator
 public import Mathlib.Combinatorics.SimpleGraph.Bipartite
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Combinatorics.SimpleGraph.Coloring.Constructions
 import Mathlib.Combinatorics.SimpleGraph.Walk.Maps
 import Mathlib.Combinatorics.SimpleGraph.Walk.Operations
@@ -120,17 +121,15 @@ theorem isOddCycleTransversal_iff_forall_odd_walk :
   · rintro ⟨C⟩ u p hodd
     by_contra! hp
     let c : (G.induce Sᶜ).Coloring Bool := recolorOfEquiv _ finTwoEquiv C
-    have hlen : (p.induce Sᶜ hp).length = p.length :=
-      (Walk.length_map _ _).symm.trans (congrArg Walk.length (Walk.map_induce p hp))
-    exact iff_not_self ((c.odd_length_iff_not_congr (p.induce Sᶜ hp)).mp (hlen ▸ hodd)).symm
+    have hodd' : Odd (p.induce Sᶜ hp).length := by simpa only [Walk.length_induce] using hodd
+    exact iff_not_self ((c.odd_length_iff_not_congr (p.induce Sᶜ hp)).mp hodd').symm
   · intro h
     rw [IsOddCycleTransversal, isBipartite_iff_forall_walk_even_length]
     intro u p
     by_contra hp
     obtain ⟨_, hx, hxS⟩ := h _ (p.map (Embedding.induce Sᶜ).toHom)
       ((Walk.length_map _ p).symm ▸ Nat.not_even_iff_odd.mp hp)
-    obtain ⟨y, -, rfl⟩ := List.mem_map.mp ((Walk.support_map _ p) ▸ hx)
-    exact y.property hxS
+    exact p.mem_of_mem_support_map_induce hx hxS
 
 theorem IsOddCycleTransversal.mono (h : G.IsOddCycleTransversal S) (hST : S ⊆ T) :
     G.IsOddCycleTransversal T := by

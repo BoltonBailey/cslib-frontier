@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.Paths
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.Paths.Occupancy
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Incidence.Degree
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Data.List.Range
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Nodup
@@ -165,7 +166,7 @@ private theorem routePorts_nodup {r : Route} (hn : r.Nodup)
       List.mem_singleton, not_false_eq_true, and_true]
     exact fun h => (axisAligned_of_length_eq_one (hu e he)).2 (congrArg Prod.fst h)
   · have hlen {k} (hk : k < r.consecutivePairs.length) : k + 1 < r.length := by
-      simp only [List.consecutivePairs, List.length_zip, List.length_tail] at hk
+      rw [List.length_consecutivePairs] at hk
       omega
     rcases stepPorts_inter (hu _ (List.getElem_mem hi)) (hu _ (List.getElem_mem hj)) hx hy
         with heq | heq

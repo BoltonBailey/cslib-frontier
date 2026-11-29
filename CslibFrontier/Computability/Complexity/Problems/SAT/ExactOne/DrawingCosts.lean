@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawi
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingCounts
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesPrefix
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Logics.Propositional.CNF.Occurrence
 import Mathlib.Data.List.GetD
 import Mathlib.Algebra.BigOperators.Ring.List
@@ -112,10 +113,6 @@ private theorem positiveDrawing_weight (φ : CNF ℕ) (d : Graph.OrthogonalDrawi
   rw [positivePlacedClauses, List.flatMap_assoc, List.sum_map_flatMap]
   exact congrArg List.sum (List.map_congr_left fun a _ => hlocal a.1 a.2)
 
-private theorem segmentCount_eq (r : Route) : r.consecutivePairs.length = r.length - 1 := by
-  simp only [List.consecutivePairs, List.length_zip, List.length_tail]
-  omega
-
 /-- The actual collared local template has bounded total segment and Manhattan-wire costs.
 The conservative collar allowance is charged once per local incidence. -/
 theorem clauseGeometry_local_costs {φ : CNF ℕ} {d : Graph.OrthogonalDrawing}
@@ -146,7 +143,7 @@ theorem clauseGeometry_local_costs {φ : CNF ℕ} {d : Graph.OrthogonalDrawing}
     · rw [consecutivePairs_length_collarRoute, wireLength_collarRoute]
       omega
   have hsc : ((g.incidenceRoutes.map fun e => e.route.consecutivePairs.length).sum) ≤ 113 := by
-    simpa only [segmentCount_eq] using hsc0
+    simpa only [List.length_consecutivePairs] using hsc0
   have hs' := List.sum_le_sum fun e he => (hlocal e he).1
   have hw' := List.sum_le_sum fun e he => (hlocal e he).2
   rw [List.sum_map_add, List.map_const', List.sum_replicate_nat] at hs' hw'

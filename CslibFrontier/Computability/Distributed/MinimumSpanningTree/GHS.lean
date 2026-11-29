@@ -1541,9 +1541,7 @@ theorem FragReachable.rejected_notMem_isMST {V W : Type*} [Fintype V] [Decidable
     let p_T : T.Walk u v := p_br.mapLe hbr_le_T
     have hnot_edges : s(u, v) ∉ p_T.edges := by
       intro hm
-      have hm_br : s(u, v) ∈ s.branchGraph.edgeSet := by
-        rw [Walk.edges_map, Hom.coe_ofLE, Sym2.map_id, List.map_id_fun, id_eq] at hm
-        exact p_br.edges_subset_edgeSet hm
+      have hm_br := p_br.edges_subset_edgeSet (Walk.edges_mapLe_eq_edges hbr_le_T p_br ▸ hm)
       rw [hinv.edgeSet_branchGraph, Finset.mem_coe] at hm_br
       exact he_not_br hm_br
     have hbridge : T.IsBridge s(u, v) := isAcyclic_iff_forall_isBridge.mp hMST.1.2.isAcyclic heT
@@ -1774,12 +1772,8 @@ theorem FragReachable.halted_branchGraph_isMST {V W : Type*} [Fintype V] [Decida
   obtain ⟨huniv, hall_class⟩ := hinv.halted_spec Fh hFh hph_h
   have htree_ind := hr.fragment_induce_isTree hconn hinj hFh
   have hconn_br : s.branchGraph.Connected := by
-    have : Nonempty V := hconn.nonempty
-    refine Connected.mk fun u v => ?_
-    have hu : u ∈ Fh.verts := huniv.symm ▸ Finset.mem_univ u
-    have hv : v ∈ Fh.verts := huniv.symm ▸ Finset.mem_univ v
-    obtain ⟨p⟩ := htree_ind.connected ⟨u, Finset.mem_coe.mpr hu⟩ ⟨v, Finset.mem_coe.mpr hv⟩
-    exact ⟨p.map (SimpleGraph.Embedding.induce _).toHom⟩
+    rw [huniv, Finset.coe_univ] at htree_ind
+    exact s.branchGraph.induceUnivIso.connected_iff.mp htree_ind.connected
   have hMST_br : IsMST G w s.branchGraph := by
     refine isMST_of_forall_isMOE_of_connected_of_injOn hconn hinj hconn_br fun e he => ?_
     rw [hinv.edgeSet_branchGraph, Finset.mem_coe] at he

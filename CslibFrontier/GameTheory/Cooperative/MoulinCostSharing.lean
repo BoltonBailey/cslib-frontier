@@ -13,6 +13,7 @@ public import CslibFrontier.GameTheory.Mechanism.SingleParameter
 public import Mathlib.Data.Finset.Piecewise
 public import Mathlib.Logic.Relation
 public import Mathlib.Order.Bounds.Defs
+import Cslib.Foundations.Relation.Preserves
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Logic.Function.Iterate
 import Mathlib.Tactic.FieldSimp
@@ -391,11 +392,9 @@ private theorem subset_of_isWilling_of_validPruning {ξ : CostSharingScheme A}
 private theorem subset_of_isWilling_reflTransGen {ξ : CostSharingScheme A}
     (hcm : ξ.IsCrossMonotone) {b : A → ℝ} {W S₀ Q : Finset A}
     (hW : ξ.IsWilling b W) (hWS₀ : W ⊆ S₀)
-    (hpath : Relation.ReflTransGen (ξ.ValidPruningStep b) S₀ Q) :
-    W ⊆ Q := by
-  induction hpath with
-  | refl => exact hWS₀
-  | tail _ hstep ih => exact subset_of_isWilling_of_validPruning hcm hW ih hstep
+    (hpath : Relation.ReflTransGen (ξ.ValidPruningStep b) S₀ Q) : W ⊆ Q :=
+  (Relation.preserves_reflTransGen_iff (r := ξ.ValidPruningStep b) (P := (W ⊆ ·))).mpr
+    (fun _ _ hstep hWS => subset_of_isWilling_of_validPruning hcm hW hWS hstep) hpath hWS₀
 
 /-- **Proposition 15.15** ([JainMahdian2007], p. 393): if `ξ` is cross-monotone, `moulinServiced ξ
 b` is the unique largest coalition `S` satisfying `∀ i ∈ S, ξ.share S i ≤ b i`. -/

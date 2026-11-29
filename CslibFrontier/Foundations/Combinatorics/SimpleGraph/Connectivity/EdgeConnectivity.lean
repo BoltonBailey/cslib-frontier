@@ -60,10 +60,7 @@ theorem le_encard_of_edgeDisjoint_of_not_reachable {G : SimpleGraph V} {u v : V}
     (W : Fin k → G.Walk u v) (hdisj : Pairwise fun i j => ∀ e ∈ (W i).edges, e ∉ (W j).edges)
     {C : Set (Sym2 V)} (hC : ¬ (G.deleteEdges C).Reachable u v) : (k : ℕ∞) ≤ C.encard := by
   classical
-  have hmem (i : Fin k) : ∃ e ∈ (W i).edges, e ∈ C := by
-    by_contra! h
-    exact hC ⟨(W i).toDeleteEdges C h⟩
-  choose e he heC using hmem
+  choose e heC he using fun i => (W i).exists_mem_edges_of_not_reachable_deleteEdges hC
   have hinj : Function.Injective e := fun i j hij =>
     by_contra fun hne => hdisj hne (e i) (he i) (hij ▸ he j)
   calc (k : ℕ∞) = ((Finset.univ.image e : Finset (Sym2 V)) : Set (Sym2 V)).encard := by

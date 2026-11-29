@@ -163,10 +163,8 @@ private theorem InnerStep.boundary {D : Diagram Γ a b} {t t' : D.Edge → Bool}
   (ConstraintGraph.StepOn.apply_eq h (not_not_intro hy)).symm
 
 theorem InnerReach.boundary {D : Diagram Γ a b} {t t' : D.Edge → Bool} (h : InnerReach I D t t')
-    {y : D.Edge} (hy : D.IsBoundary y) : t' y = t y := by
-  induction h with
-  | refl => rfl
-  | tail _ hs ih => exact (hs.boundary hy).trans ih
+    {y : D.Edge} (hy : D.IsBoundary y) : t' y = t y :=
+  (ConstraintGraph.ReachableOn.apply_eq h (not_not_intro hy)).symm
 
 theorem InnerReach.legal {D : Diagram Γ a b} {t t' : D.Edge → Bool} (h : InnerReach I D t t')
     (ht : (D.graph I).Legal t) : (D.graph I).Legal t' := by

@@ -176,13 +176,13 @@ private theorem pendantUnion_mem_LongPath_iff {l : List PathInstance} {k : ℕ} 
         (fun _ => unpair_of_mem_pendantCopy_fst hw)
     exact ⟨x, i, hx, w :: q', ⟨hnd,
       fun v hv => (mem_pendantUnion_fst_iff hx (hi v hv)).1 (hV v hv),
-      (List.IsChain.iff_mem.1 hch).imp fun a b h =>
-        (adj_pendantUnion_iff hx (hi a h.1) (hi b h.2.1)).1 h.2.2⟩, hlen⟩
+      hch.imp_of_mem_imp fun a b ha hb hab =>
+        (adj_pendantUnion_iff hx (hi a ha) (hi b hb)).1 hab⟩, hlen⟩
   · rintro ⟨x, i, hx, q, ⟨hnd, hV, hch⟩, hlen⟩
     exact ⟨q, ⟨hnd, fun v hv => mem_pendantUnion_fst.2 ⟨x, i, hx, hV v hv⟩,
-      (List.IsChain.iff_mem.1 hch).imp fun a b h => (adj_pendantUnion_iff hx
-        (unpair_of_mem_pendantCopy_fst (hV a h.1))
-        (unpair_of_mem_pendantCopy_fst (hV b h.2.1))).2 h.2.2⟩, hlen⟩
+      hch.imp_of_mem_imp fun a b ha hb hab => (adj_pendantUnion_iff hx
+        (unpair_of_mem_pendantCopy_fst (hV a ha))
+        (unpair_of_mem_pendantCopy_fst (hV b hb))).2 hab⟩, hlen⟩
 
 /-- **Correctness of the cross-composition**: on a nonempty list of instances whose graphs have
 equally many distinct vertices, `toLongPath` gives a yes-instance of `LongPath` exactly when some

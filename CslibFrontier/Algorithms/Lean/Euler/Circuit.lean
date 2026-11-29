@@ -104,17 +104,6 @@ theorem consecutivePairs_append_cons (A : List α) (x : α) (B : List α) :
     · simp
     · simpa only [List.cons_append, List.consecutivePairs_cons_cons] using congrArg ((a, b) :: ·) ih
 
-theorem mem_of_mem_consecutivePairs {w : List α} {e : α × α} (h : e ∈ w.consecutivePairs) :
-    e.1 ∈ w ∧ e.2 ∈ w := by
-  induction w with
-  | nil => simp at h
-  | cons a l ih =>
-    rcases l with _ | ⟨b, l⟩
-    · simp at h
-    · rcases List.mem_cons.mp h with rfl | h
-      · simp
-      · exact (ih h).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
-
 /-- A walk whose steps are related by `EqvGen r` relates its first vertex to all of its
 vertices. -/
 theorem eqvGen_of_mem_cons {r : α → α → Prop} :
@@ -177,11 +166,10 @@ theorem eqvGen_of_isEulerCircuit {H : List (α × α)} {u : α} {w : List α}
     exacts [.rel _ _ hcd, .symm _ _ (.rel _ _ hcd)]
   intro ⟨a, b⟩ he
   obtain ⟨⟨c, d⟩, hf, hfe⟩ := List.mem_map.mp (h.perm.symm.subset (List.mem_map_of_mem he))
-  have hf12 := mem_of_mem_consecutivePairs hf
   simp only [undirected_mk, Sym2.eq_iff] at hfe
   rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-  · exact .symm _ _ (eqvGen_of_mem_cons hstep _ hf12.1)
-  · exact .symm _ _ (eqvGen_of_mem_cons hstep _ hf12.2)
+  · exact .symm _ _ (eqvGen_of_mem_cons hstep _ (List.fst_mem_of_mem_consecutivePairs hf))
+  · exact .symm _ _ (eqvGen_of_mem_cons hstep _ (List.snd_mem_of_mem_consecutivePairs hf))
 
 /-- An Euler circuit from `u` visits every vertex connected to `u` by edges of `H`. -/
 theorem mem_of_isEulerCircuit {H : List (α × α)} {u : α} {w : List α} (h : IsEulerCircuit H u w)
@@ -189,7 +177,8 @@ theorem mem_of_isEulerCircuit {H : List (α × α)} {u : α} {w : List α} (h : 
   have hedge : ∀ e ∈ H, e.1 ∈ w ∧ e.2 ∈ w := by
     intro ⟨a, b⟩ he
     obtain ⟨⟨c, d⟩, hf, hfe⟩ := List.mem_map.mp (h.perm.symm.subset (List.mem_map_of_mem he))
-    have hf12 := mem_of_mem_consecutivePairs hf
+    have hf12 : c ∈ w ∧ d ∈ w :=
+      ⟨List.fst_mem_of_mem_consecutivePairs hf, List.snd_mem_of_mem_consecutivePairs hf⟩
     simp only [undirected_mk, Sym2.eq_iff] at hfe
     rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     exacts [hf12, hf12.symm]
@@ -398,7 +387,8 @@ theorem eq_nil_of_forall_not_touches {H R : List (α × α)} {w : List α} {u : 
       obtain ⟨⟨f1, f2⟩, hf, hfe⟩ := List.mem_map.mp (hperm.subset (List.mem_map_of_mem hab))
       simp only [undirected_mk, Sym2.eq_iff] at hfe
       rcases List.mem_append.mp hf with hf | hf
-      · have := mem_of_mem_consecutivePairs hf
+      · have hf1 := List.fst_mem_of_mem_consecutivePairs hf
+        have hf2 := List.snd_mem_of_mem_consecutivePairs hf
         rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp_all
       · have n1 : f1 ∉ w := fun hm => by simpa [touches] using hnt f1 hm _ hf
         have n2 : f2 ∉ w := fun hm => by simpa [touches] using hnt f2 hm _ hf

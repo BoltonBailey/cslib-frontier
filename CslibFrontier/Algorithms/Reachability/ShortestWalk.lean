@@ -89,14 +89,11 @@ theorem IsSrcTgtSeparator.not_isSrcTgtWalk {V : List α} {arc : α → α → Bo
     ¬ IsSrcTgtWalk V arc src tgt p := by
   obtain ⟨-, hsrc, hcl, htgt⟩ := hR
   rintro ⟨hne, hhead, hlast, hmem, hchain⟩
-  replace hhead : p.head hne ∈ R := hsrc _ (hmem _ (List.head_mem hne)) hhead
-  induction p with
-  | nil => exact absurd rfl hne
-  | cons a t ih =>
-    rcases t with _ | ⟨b, t⟩
-    · exact Bool.false_ne_true (htgt a hhead ▸ hlast)
-    · exact ih (List.cons_ne_nil b t) hlast (fun z hz => hmem z (List.mem_cons_of_mem a hz))
-        hchain.tail (hcl a hhead b (hmem b (by simp)) hchain.rel)
+  have hclosed : p.IsChain (fun a b => a ∈ R → b ∈ R) :=
+    hchain.imp_of_mem_imp fun a b _ hb hab ha => hcl a ha b (hmem b hb) hab
+  have hRlast := hclosed.induction (· ∈ R) p (fun _ _ h ha => h ha)
+    (fun hn => hsrc _ (hmem _ (List.head_mem hn)) hhead) _ (List.getLast_mem hne)
+  exact Bool.false_ne_true (htgt _ hRlast ▸ hlast)
 
 variable [DecidableEq α]
 

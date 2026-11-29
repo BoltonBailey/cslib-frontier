@@ -101,7 +101,7 @@ theorem exists_saturated_augmentByBottleneck_of_slackNet (hst : L.s ≠ L.t) {g 
     ∃ e : V × V, g e.1 e.2 < L.cap e.1 e.2 ∧
       L.cap e.1 e.2 ≤ g.augmentByBottleneck p (isAugmentingPath_of_slackNet hp) e.1 e.2 := by
   have hp' := isAugmentingPath_of_slackNet hp
-  have hne : pathArcs p ≠ [] := pathArcs_ne_nil_of_head?_ne_getLast? hst hp'.head? hp'.getLast?
+  have hne := List.consecutivePairs_ne_nil_of_head?_ne_getLast? hst hp'.head? hp'.getLast?
   obtain ⟨e, he, heq⟩ := g.exists_mem_pathArcs_resCap_eq_bottleneck hne
   have hres := g.resCap_augment hp'.nodup hp'.head? hp'.getLast? (g.bottleneck p)
     (fun _ he => g.bottleneck_le_resCap he) e.1 e.2

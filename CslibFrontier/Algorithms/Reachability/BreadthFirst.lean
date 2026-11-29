@@ -12,6 +12,7 @@ public import Mathlib.Data.List.Nodup
 public import Mathlib.Logic.Function.Iterate
 public import Mathlib.Logic.Relation
 public import Mathlib.Order.Lattice.Nat
+import Cslib.Foundations.Relation.Preserves
 
 /-!
 # Breadth-first search by rounds
@@ -208,9 +209,10 @@ theorem mem_search_iff_of_closed {rounds : ℕ} {start a : α}
     (hclosed : expand succ (search succ rounds start) = search succ rounds start) :
     a ∈ search succ rounds start ↔ Relation.ReflTransGen (fun b c => c ∈ succ b) start a := by
   refine ⟨reflTransGen_of_mem_search, fun h => ?_⟩
-  induction h with
-  | refl => exact start_mem_search rounds start
-  | tail _ hstep ih => exact expand_eq_self_iff.mp hclosed _ ih _ hstep
+  exact (Relation.preserves_reflTransGen_iff (r := fun b c => c ∈ succ b)
+    (P := (· ∈ search succ rounds start))).mpr
+    (fun _ _ hstep hb => expand_eq_self_iff.mp hclosed _ hb _ hstep)
+    h (start_mem_search rounds start)
 
 /-- **Breadth-first search closes within as many rounds as there are reachable elements**: if every
 list of distinct elements reachable from `start` has at most `bound` entries, a round after at least

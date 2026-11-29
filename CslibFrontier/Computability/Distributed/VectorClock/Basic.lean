@@ -13,6 +13,7 @@ public import Mathlib.Data.Finset.Union
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Order.Defs.PartialOrder
 public import Mathlib.Order.RelClasses
+import CslibFrontier.Foundations.Relation.Transport
 import Mathlib.Data.List.TakeDrop
 
 /-!
@@ -320,9 +321,9 @@ theorem causalStep_idx_lt {E : Execution P} {e₁ e₂ : E.Event} (h : E.CausalS
 acyclicity of happens-before in every well-formed execution. -/
 theorem happensBefore_idx_lt {E : Execution P} {e₁ e₂ : E.Event} (h : E.HappensBefore e₁ e₂) :
     e₁.idx < e₂.idx := by
-  induction h with
-  | single hs => exact causalStep_idx_lt hs
-  | tail _ hs ih => exact ih.trans (causalStep_idx_lt hs)
+  simpa only [Relation.transGen_eq_self] using
+    Relation.TransGen.lift (r := E.CausalStep) (p := (· < ·)) Event.idx
+      (fun _ _ hs => causalStep_idx_lt hs) e₁ e₂ h
 
 /-- Reflexive causal precedence implies non-strict trace-index ordering. -/
 theorem happensBeforeLe_idx_le {E : Execution P} {e₁ e₂ : E.Event} (h : E.HappensBeforeLe e₁ e₂) :
@@ -745,11 +746,10 @@ private theorem map_causalStep_iff {Q : Type*} {f : P → Q} (hf : Function.Inje
 theorem map_happensBeforeLe_iff {Q : Type*} {f : P → Q} (hf : Function.Injective f)
     {E : Execution P} {e₁ e₂ : E.Event} :
     (E.map f).HappensBeforeLe (E.mapEvent f e₁) (E.mapEvent f e₂) ↔
-      E.HappensBeforeLe e₁ e₂ :=
-  ⟨fun h => Relation.ReflTransGen.lift (r := (E.map f).CausalStep) (E.unmapEvent f)
-      (fun _ _ h => (map_causalStep_iff hf).mp h) _ _ h,
-    fun h => Relation.ReflTransGen.lift (E.mapEvent f)
-      (fun _ _ h => (map_causalStep_iff hf).mpr h) _ _ h⟩
+      E.HappensBeforeLe e₁ e₂ := by
+  let e : E.Event ≃ (E.map f).Event :=
+    ⟨E.mapEvent f, E.unmapEvent f, fun _ => rfl, fun _ => rfl⟩
+  exact (Relation.reflTransGen_equiv_iff e (fun _ _ => (map_causalStep_iff hf).symm) e₁ e₂).symm
 
 end Execution
 

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.VectorClock.Clocks
+import Cslib.Foundations.Relation.Preserves
 
 /-!
 # Crown-execution clock-dimension lower-bound step for unicast executions
@@ -259,11 +260,9 @@ theorem crownFin_happensBeforeLe_iff {n : ℕ} (hn : 2 ≤ n) (p q : Fin n) :
     have hinit : CrownAllowed hn p (crownPhase1 hn p) := by
       have hlt : (crownPhase1 hn p).idx.val < n + n * n := by simp only [crownPhase1]; omega
       simp only [CrownAllowed, hlt, ↓reduceIte, crownStep_actor_phase1]
-    have hend : CrownAllowed hn p (crownPhase2 hn q) := by
-      generalize crownPhase2 hn q = y at hle ⊢
-      induction hle with
-      | refl => exact hinit
-      | tail _ hcs ih => exact crownAllowed_preserved ih hcs
+    have hend := (Relation.preserves_reflTransGen_iff (r := (crownFin n hn).CausalStep)
+      (P := CrownAllowed hn p)).mpr
+      (fun _ _ hcs ha => crownAllowed_preserved ha hcs) hle hinit
     have hnot_lt : ¬ (crownPhase2 hn q).idx.val < n + n * n := by simp only [crownPhase2]; omega
     simpa only [CrownAllowed, hnot_lt, ↓reduceIte, crownStep_actor_phase2] using hend
   · intro hq_ne

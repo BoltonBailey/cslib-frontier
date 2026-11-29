@@ -13,6 +13,7 @@ public import Mathlib.Computability.TuringMachine.PostTuringMachine
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Fintype.Sum
+import Cslib.Foundations.Relation.Preserves
 import Mathlib.Basic.Finite.Prod
 import Mathlib.Basic.Finite.Sum
 import Mathlib.Data.Set.Finite.List
@@ -316,10 +317,10 @@ private theorem good_of_rewrites {M : TM0.Machine Γ Λ} {l : List Γ} {u v : Li
 
 private theorem good_of_reflTransGen {M : TM0.Machine Γ Λ} {l : List Γ} {w : List (Letter Γ Λ)}
     (h : ReflTransGen (Rewrites (Rule M)) (word (cell default l.headI) [] l.tail) w) :
-    Good M l w := by
-  induction h with
-  | refl => exact Or.inl ⟨default, l.headI, [], l.tail, ReflTransGen.refl, rfl⟩
-  | tail _ hstep ih => exact good_of_rewrites ih hstep
+    Good M l w :=
+  (Relation.preserves_reflTransGen_iff (r := Rewrites (Rule M)) (P := Good M l)).mpr
+    (fun _ _ hstep hw => good_of_rewrites hw hstep) h
+    (Or.inl ⟨default, l.headI, [], l.tail, ReflTransGen.refl, rfl⟩)
 
 private theorem good_ends {M : TM0.Machine Γ Λ} {l : List Γ} {w : List (Letter Γ Λ)}
     (h : Good M l w) : w = [] ∨ ∃ w', w = w' ++ [rb] ∧ rb ∉ w' := by

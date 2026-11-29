@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 
 /-!
 # Rooting trees and parent arrays
@@ -204,10 +205,8 @@ theorem eq_of_preconnected_parentTree (h0 : p 0 = 0) (hlt : ∀ i, i ≠ 0 → p
     let w' := w.map (Embedding.induce S).toHom
     obtain ⟨d, hd, ⟨k, hk⟩, hd2⟩ := w'.exists_boundary_dart {x | ∃ k, p^[k] x = a} ⟨0, rfl⟩
       (by simpa using hnot)
-    have hd2S : d.snd ∈ S := by
-      obtain ⟨x, -, hx⟩ := List.mem_map.1
-        (Walk.support_map _ _ ▸ w'.dart_snd_mem_support_of_mem_darts hd)
-      exact hx ▸ x.property
+    have hd2S : d.snd ∈ S :=
+      w.mem_of_mem_support_map_induce (w'.dart_snd_mem_support_of_mem_darts hd)
     rcases (parentTree_adj hlt).1 d.adj with ⟨-, hpd⟩ | ⟨-, hpd⟩
     · rcases k with _ | k
       · simp only [Function.iterate_zero, id_eq] at hk

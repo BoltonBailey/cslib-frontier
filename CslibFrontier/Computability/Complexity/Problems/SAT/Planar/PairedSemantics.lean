@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedC
 public import CslibFrontier.Logics.Propositional.CNF.Planar.PairedWire
 import CslibFrontier.Logics.Propositional.CNF.Planar.CrossoverCounting
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathAssignments
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Data.List.Last
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
@@ -149,8 +150,7 @@ theorem map_fst_links (sites : List Point) (r : Route) :
   apply List.ext_getElem
   · simp [wire, List.consecutivePairs]
   · intro i hi hj
-    simp only [List.length_map, List.consecutivePairs, List.length_zip, List.length_tail,
-      length_wire] at hj
+    simp only [List.length_map, List.length_consecutivePairs, length_wire] at hj
     simp only [List.getElem_map, List.consecutivePairs, List.getElem_zip, List.getElem_tail]
     rw [getElem_wire sites r i (by omega), getElem_wire sites r (i + 1) (by omega)]
     have hn : r.getD (i + 1) r[i] = r[i + 1] := List.getD_eq_getElem _ _ (by omega)

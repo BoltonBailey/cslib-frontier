@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.RegisterEncoding
+import Cslib.Foundations.Relation.Preserves
 import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.Wiring
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
@@ -487,10 +488,9 @@ private theorem machine_program_path {p : Program} {s t : State}
         (Program.Reachable.length hprefix hs) hist)
 
 private theorem machine_reachable_valid {p : Program} {s t : MachineState}
-    (hs : s.Valid p) (hr : Relation.ReflTransGen (MachineStep p) s t) : t.Valid p := by
-  induction hr with
-  | refl => exact hs
-  | tail _ hstep ih => exact hstep.valid_target ih
+    (hs : s.Valid p) (hr : Relation.ReflTransGen (MachineStep p) s t) : t.Valid p :=
+  (Relation.preserves_reflTransGen_iff (r := MachineStep p) (P := (·.Valid p))).mpr
+    (fun _ _ hstep hv => hstep.valid_target hv) hr hs
 
 private theorem machine_reachable_actual {p : Program} {s t : MachineState}
     (hs : s.Valid p) (hr : Relation.ReflTransGen (MachineStep p) s t) :
@@ -511,11 +511,9 @@ private theorem actual_reachable_complete {p : Program} {s : MachineState} {t : 
     exact ⟨v, hu.tail hv, he⟩
 
 private theorem certified_reachable {p : Program} {s : MachineState}
-    (hr : Relation.ReflTransGen (MachineStep p) (boundary p p.initialState) s) :
-    Certified p s := by
-  induction hr with
-  | refl => exact Certified.boundary p.initialState .refl
-  | tail _ hstep ih => exact ih.step hstep
+    (hr : Relation.ReflTransGen (MachineStep p) (boundary p p.initialState) s) : Certified p s :=
+  (Relation.preserves_reflTransGen_iff (r := MachineStep p) (P := Certified p)).mpr
+    (fun _ _ hstep hc => hc.step hstep) hr (Certified.boundary p.initialState .refl)
 
 private theorem Certified.accepts {p : Program} {s : MachineState}
     (hs : Certified p s) (hp : s.location = .external p.target) : p.Accepts := by

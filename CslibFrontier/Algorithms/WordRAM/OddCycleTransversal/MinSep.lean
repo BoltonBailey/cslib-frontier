@@ -494,7 +494,7 @@ private theorem buildPath_props {M : ℕ} {N : Network (Fin M)} (f : N.Flow)
       (buildPath parOf rem cur).head? = some N.s ∧
       (∀ z ∈ buildPath parOf rem cur, f.resDist z ≤ rem) ∧
       (buildPath parOf rem cur).Nodup ∧
-      (∀ e ∈ pathArcs (buildPath parOf rem cur), 1 ≤ f.resCap e.1 e.2)
+      (∀ e ∈ List.consecutivePairs (buildPath parOf rem cur), 1 ≤ f.resCap e.1 e.2)
   | 0, cur, _, hcur => by
     have hs : cur = N.s := f.eq_source_of_resDist_eq_zero hcur
     refine ⟨by simp [buildPath, hs], ?_, List.nodup_singleton cur, by simp [buildPath]⟩
@@ -520,7 +520,7 @@ private theorem buildPath_props {M : ℕ} {N : Network (Fin M)} (f : N.Flow)
       subst hb
       have := hle a ha
       omega
-    · rw [pathArcs_append_singleton hne hlast]
+    · rw [List.consecutivePairs_append_singleton hne hlast]
       intro e he
       rcases List.mem_append.mp he with he1 | he2
       · exact harcs e he1
@@ -536,22 +536,22 @@ private theorem iterate_pushUnitStep_spec {n : ℕ} {G : SimpleGraph (Fin n)} [D
       (∀ x : Fin (splitCount n), 0 < f.resDist x → f.resDist x < splitCount n →
         u_st.mem (parBase n + x.val) = (parOf x).val) →
       (∀ x y : Fin (splitCount n),
-        ((x, y) ∈ pathArcs (buildPath parOf rem cur) ∨
-          (y, x) ∈ pathArcs (buildPath parOf rem cur)) →
+        ((x, y) ∈ List.consecutivePairs (buildPath parOf rem cur) ∨
+          (y, x) ∈ List.consecutivePairs (buildPath parOf rem cur)) →
         u_st.mem (flowBase n + x.val * splitCount n + y.val) = f x y) →
       let t_end := (Memory.spec 0).clientState u_st (iterate pushUnitStep n rem cur.val)
       (∀ a < flowBase n, t_end.mem a = u_st.mem a) ∧
       (∀ x y : Fin (splitCount n),
         t_end.mem (flowBase n + x.val * splitCount n + y.val) =
-          if (x, y) ∈ pathArcs (buildPath parOf rem cur) then
+          if (x, y) ∈ List.consecutivePairs (buildPath parOf rem cur) then
             f x y + (1 - min 1 (f y x))
-          else if (y, x) ∈ pathArcs (buildPath parOf rem cur) then
+          else if (y, x) ∈ List.consecutivePairs (buildPath parOf rem cur) then
             f x y - min 1 (f x y)
           else
             u_st.mem (flowBase n + x.val * splitCount n + y.val))
   | 0, cur, u_st, _, _, _, _ => by
     refine ⟨fun _ _ => rfl, fun x y => ?_⟩
-    simp only [iterate, buildPath, pathArcs_singleton, List.not_mem_nil, ↓reduceIte]
+    simp only [iterate, buildPath, List.consecutivePairs_singleton, List.not_mem_nil, ↓reduceIte]
     rfl
   | rem + 1, cur, u_st, hrem, hcur, hp_mem, hf_sub => by
     let M := splitCount n
@@ -562,10 +562,10 @@ private theorem iterate_pushUnitStep_spec {n : ℕ} {G : SimpleGraph (Fin n)} [D
       hp_mem cur (by omega) (by omega)
     have hne_path := buildPath_ne_nil parOf rem (parOf cur)
     have hlast_path := buildPath_getLast? parOf rem (parOf cur)
-    have harcs_eq : pathArcs (buildPath parOf (rem + 1) cur) =
-        pathArcs (buildPath parOf rem (parOf cur)) ++ [(parOf cur, cur)] := by
+    have harcs_eq : List.consecutivePairs (buildPath parOf (rem + 1) cur) =
+        List.consecutivePairs (buildPath parOf rem (parOf cur)) ++ [(parOf cur, cur)] := by
       rw [buildPath]
-      exact pathArcs_append_singleton hne_path hlast_path
+      exact List.consecutivePairs_append_singleton hne_path hlast_path
     have hf_rev : u_st.mem (flowBase n + cur.val * M + (parOf cur).val) = f cur (parOf cur) :=
       hf_sub cur (parOf cur) (Or.inr (by rw [harcs_eq]; simp))
     have hf_fwd : u_st.mem (flowBase n + (parOf cur).val * M + cur.val) = f (parOf cur) cur :=
@@ -675,15 +675,15 @@ private theorem iterate_pushUnitStep_spec {n : ℕ} {G : SimpleGraph (Fin n)} [D
     obtain ⟨hres1, hlow1, hpar1, hflow1⟩ := hstep_res_state
     set u1 := (Memory.spec 0).clientState u_st (pushUnitStep (n, cur.val))
     obtain ⟨_, hle_rem, _, _⟩ := buildPath_props f parOf hpar rem (parOf cur) (by omega) hp_rem
-    have hdisj : ∀ a b : Fin M, (a, b) ∈ pathArcs (buildPath parOf rem (parOf cur)) →
+    have hdisj : ∀ a b : Fin M, (a, b) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) →
         a ≠ cur ∧ b ≠ cur := by
       intro a b hab
-      have ha := hle_rem a (fst_mem_of_mem_pathArcs hab)
-      have hb := hle_rem b (snd_mem_of_mem_pathArcs hab)
+      have ha := hle_rem a (List.fst_mem_of_mem_consecutivePairs hab)
+      have hb := hle_rem b (List.snd_mem_of_mem_consecutivePairs hab)
       exact ⟨fun h => by subst h; omega, fun h => by subst h; omega⟩
     have hf_sub1 : ∀ x y : Fin M,
-        ((x, y) ∈ pathArcs (buildPath parOf rem (parOf cur)) ∨
-          (y, x) ∈ pathArcs (buildPath parOf rem (parOf cur))) →
+        ((x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
+          (y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))) →
         u1.mem (flowBase n + x.val * M + y.val) = f x y := by
       intro x y hmem
       rw [hflow1 x y]
@@ -705,20 +705,20 @@ private theorem iterate_pushUnitStep_spec {n : ℕ} {G : SimpleGraph (Fin n)} [D
     refine ⟨fun a ha => (hih.1 a ha).trans (hlow1 a ha), fun x y => ?_⟩
     rw [hih.2 x y, hflow1 x y, harcs_eq]
     simp only [List.mem_append, List.mem_singleton]
-    by_cases h1 : (x, y) ∈ pathArcs (buildPath parOf rem (parOf cur))
+    by_cases h1 : (x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))
     · rw [ite_eq_left h1, ite_eq_left (Or.inl h1)]
     · by_cases h2 : (x, y) = (parOf cur, cur)
-      · have h3 : (y, x) ∉ pathArcs (buildPath parOf rem (parOf cur)) := fun h =>
+      · have h3 : (y, x) ∉ List.consecutivePairs (buildPath parOf rem (parOf cur)) := fun h =>
           (hdisj y x h).1 (Prod.mk.inj h2).2
         rw [ite_eq_right h1, ite_eq_right h3, ite_eq_left h2, ite_eq_left (Or.inr h2)]
-      · have h12 : ¬ ((x, y) ∈ pathArcs (buildPath parOf rem (parOf cur)) ∨
+      · have h12 : ¬ ((x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
             (x, y) = (parOf cur, cur)) := not_or.mpr ⟨h1, h2⟩
         rw [ite_eq_right h1, ite_eq_right h12]
-        by_cases h3 : (y, x) ∈ pathArcs (buildPath parOf rem (parOf cur))
+        by_cases h3 : (y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))
         · rw [ite_eq_left h3, ite_eq_left (Or.inl h3)]
         · by_cases h4 : (y, x) = (parOf cur, cur)
           · rw [ite_eq_right h3, ite_eq_right h2, ite_eq_left h4, ite_eq_left (Or.inr h4)]
-          · have h34 : ¬ ((y, x) ∈ pathArcs (buildPath parOf rem (parOf cur)) ∨
+          · have h34 : ¬ ((y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
                 (y, x) = (parOf cur, cur)) := not_or.mpr ⟨h3, h4⟩
             rw [ite_eq_right h3, ite_eq_right h2, ite_eq_right h4, ite_eq_right h34]
 

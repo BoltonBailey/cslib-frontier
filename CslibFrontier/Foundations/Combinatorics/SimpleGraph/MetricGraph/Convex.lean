@@ -300,9 +300,8 @@ private lemma exists_cut_dart_of_notMem (hT : W.graph.IsTree) {S : Finset V}
     rw [edgeProj_vertex_eq_zero_iff]
     by_contra hnot
     obtain ⟨p, hp⟩ := (W.connected d.fst u).exists_isPath
-    refine hd_snd (hS.mem_of_mem_support hd_fst hu hp (by_contra fun hsnd => hnot ?_))
-    exact ⟨(p.toDeleteEdges {d.edge} fun e he hmem =>
-      hsnd (p.snd_mem_support_of_mem_edges (Set.mem_singleton_iff.mp hmem ▸ he))).reverse⟩
+    have he := p.mem_edges_of_not_reachable_deleteEdges (fun hr => hnot hr.symm)
+    exact hd_snd (hS.mem_of_mem_support hd_fst hu hp (p.snd_mem_support_of_mem_edges he))
 
 theorem vertex_mem_subtree_iff (hT : W.graph.IsTree) {S : Finset V}
     (hS : IsSubtreeVertexSet W S) (v : V) :
@@ -495,11 +494,12 @@ theorem IsSubtreeVertexSet.removeBranch (hT : W.graph.IsTree) {S : Finset V}
   rw [mem_removeBranch_iff hT hadj] at hu hv ⊢
   refine ⟨hS.mem_of_mem_support hu.1 hv.1 hp hx, ?_⟩
   obtain ⟨q, hq⟩ := (hu.2.trans hv.2.symm).exists_isPath
-  have hpq : p = q.map (SimpleGraph.Hom.ofLE (W.graph.deleteEdges_le {s(c, w)})) :=
+  have hle := W.graph.deleteEdges_le {s(c, w)}
+  have hpq : p = q.mapLe hle :=
     congrArg Subtype.val ((hT.isAcyclic.subsingleton_path u v).elim ⟨p, hp⟩
-      ⟨_, hq.map fun _ _ h => h⟩)
-  have hx' : x ∈ q.support := by simpa [hpq, Walk.support_map] using hx
-  exact Reachable.trans ⟨(q.takeUntil x hx').reverse⟩ hu.2
+      ⟨_, hq.mapLe hle⟩)
+  have hx' : x ∈ q.support := by simpa only [hpq, Walk.support_mapLe_eq_support] using hx
+  exact (q.reachable_of_mem_support hx' q.start_mem_support).trans hu.2
 
 theorem card_removeBranch_lt (hT : W.graph.IsTree) {S : Finset V}
     {c w : V} (hw : w ∈ S) (hadj : W.graph.Adj c w) :

@@ -165,10 +165,9 @@ theorem makespan_le_of_improves [Nonempty M] {A' A : ι → M} (h : U.toCostGame
 /-- Makespan never increases along any sequence of improvement steps. -/
 theorem makespan_le_of_reflTransGen [Nonempty M] {A B : ι → M}
     (h : Relation.ReflTransGen (flip U.toCostGame.Improves) A B) :
-    U.makespan B ≤ U.makespan A := by
-  induction h with
-  | refl => exact le_rfl
-  | tail _ hstep ih => exact (U.makespan_le_of_improves hstep).trans ih
+    U.makespan B ≤ U.makespan A :=
+  Relation.reflTransGen_le_of_le (r := fun x y => U.makespan y ≤ U.makespan x)
+    (fun _ _ hstep => U.makespan_le_of_improves hstep) A B h
 
 /-- Every unrelated load-balancing game with strictly positive processing times has the finite
 improvement property: every improving move strictly lowers the descending sorted load vector. -/

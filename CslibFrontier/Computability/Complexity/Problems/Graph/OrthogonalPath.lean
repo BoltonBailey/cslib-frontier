@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalLayout
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Endpoint
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Data.List.GetD
 
 /-!
@@ -268,13 +269,6 @@ theorem unitPath_interior_index (G : Graph)
   have hk' : (G.unitPath i).length - 1 = k := by omega
   rw [List.getLast?_eq_getElem?, hk', List.getElem?_eq_getElem hk, heq]
 
-private theorem pair_mem_at {r : Route} {k : ℕ} (hk : k + 1 < r.length) :
-    (r[k], r[k + 1]) ∈ r.consecutivePairs := by
-  have hlen : k < r.consecutivePairs.length := by
-    simp only [List.consecutivePairs, List.length_zip, List.length_tail]; omega
-  simpa only [List.consecutivePairs, List.getElem_zip, List.getElem_tail] using
-    List.getElem_mem hlen
-
 /-- The two actual predecessor/successor lookups at a nonvertex cell are unit neighbors. -/
 theorem unitPath_neighbor_lengths (G : Graph)
     (hG : ∀ edge ∈ G.edges, edge.1 ∈ G.vertices ∧ edge.2 ∈ G.vertices)
@@ -288,8 +282,10 @@ theorem unitPath_neighbor_lengths (G : Graph)
   rw [List.getD_eq_getElem _ _ hprev, List.getD_eq_getElem _ _ hlast]
   constructor
   · simpa only [Nat.sub_add_cancel h0, heq] using
-      unitPath_unit G hG hloop hi (pair_mem_at (k := k - 1) (by omega))
-  · simpa only [heq] using unitPath_unit G hG hloop hi (pair_mem_at hlast)
+      unitPath_unit G hG hloop hi
+        (List.getElem_mem_consecutivePairs (G.unitPath i) (k - 1) (by omega))
+  · simpa only [heq] using unitPath_unit G hG hloop hi
+      (List.getElem_mem_consecutivePairs (G.unitPath i) k hlast)
 
 /-- A nonvertex cell's predecessor and successor are distinct, so its two ports differ. -/
 theorem unitPath_neighbors_distinct (G : Graph)

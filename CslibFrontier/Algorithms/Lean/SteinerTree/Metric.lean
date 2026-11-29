@@ -171,14 +171,6 @@ theorem exists_connects_edgeCost_eq_steinerOpt (δ : α → α → ℕ) (R : Lis
 
 /-! ### Minimum spanning trees of complete graphs -/
 
-private theorem map_fst_consecutivePairs {β : Type*} :
-    ∀ l : List β, l.consecutivePairs.map Prod.fst = l.dropLast
-  | [] => rfl
-  | [_] => rfl
-  | a :: b :: l => by
-    rw [List.consecutivePairs_cons_cons, List.map_cons, map_fst_consecutivePairs (b :: l)]
-    rfl
-
 /-- Kruskal's tree on the complete graph weighs at most any Hamiltonian path. -/
 theorem totalWeight_kruskalEdges_le_sum_consecutivePairs {k : ℕ} (δ : Fin k → Fin k → ℕ)
     {q : List (Fin k)} (hq : q.Nodup) (hcov : ∀ x, x ∈ q) :
@@ -190,7 +182,7 @@ theorem totalWeight_kruskalEdges_le_sum_consecutivePairs {k : ℕ} (δ : Fin k �
   refine totalWeight_kruskalEdges_completeEdges_le δ ?_
     (List.forall_mem_map.2 fun _ _ => rfl) ?_
   · refine List.Nodup.of_map WeightedEdge.u ?_
-    simpa [H, Function.comp_def, map_fst_consecutivePairs] using
+    simpa [H, Function.comp_def, List.map_fst_consecutivePairs] using
       hq.sublist (List.dropLast_sublist q)
   · intro x y
     cases q with

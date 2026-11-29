@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Logic.Relation
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Cslib.Foundations.Relation.Preserves
 
 /-!
 # Depth-first search
@@ -442,9 +443,9 @@ theorem mem_dfs_visited_iff (hk : Fintype.card V ≤ k) (roots : List V) (v : V)
   obtain ⟨hI, hb, hr, hR⟩ := dfs_spec (adj := adj) hk roots
   refine ⟨hR v, ?_⟩
   rintro ⟨r, hr', hrv⟩
-  induction hrv with
-  | refl => exact hr r hr'
-  | tail _ hyz ih => exact hI.closed _ (hb _ ih) _ hyz
+  exact (Relation.preserves_reflTransGen_iff (r := Edge adj)
+    (P := (· ∈ (dfs adj k roots).visited))).mpr
+    (fun u w huw hu => hI.closed u (hb u hu) w huw) hrv (hr r hr')
 
 theorem mem_dfs_finished_iff (hk : Fintype.card V ≤ k) (roots : List V) (v : V) :
     v ∈ (dfs adj k roots).finished ↔ ∃ r ∈ roots, Relation.ReflTransGen (Edge adj) r v := by

@@ -25,6 +25,8 @@ This is the bounded-walk construction used by the native configuration-graph red
 ## Main results
 
 * `Relation.LayeredVertex.reachable_iff`: final-layer reachability is bounded reachability.
+* `Relation.LayeredVertex.bounded_reachable_iff_relatesWithinSteps`: the same criterion in the
+  finite window from layer zero to the horizon.
 -/
 
 public section
@@ -100,6 +102,13 @@ theorem bounded_reachable_iff (a b : Bounded α T) :
   cases hv with
   | refl => exact a.property
   | tail _ hstep => exact hstep.1.trans_le (Nat.succ_le_of_lt hstep.2.1)
+
+/-- In the finite layered window, reaching `b` at layer `T` from `a` at layer zero is equivalent
+to an original walk of at most `T` steps. -/
+theorem bounded_reachable_iff_relatesWithinSteps (a b : α) :
+    ReflTransGen (fun u v : Bounded α T => Step r T u.val v.val)
+      ⟨⟨0, a⟩, Nat.zero_le T⟩ ⟨⟨T, b⟩, le_rfl⟩ ↔ RelatesWithinSteps r a b T :=
+  (bounded_reachable_iff _ _).trans (reachable_iff a b)
 
 end LayeredVertex
 

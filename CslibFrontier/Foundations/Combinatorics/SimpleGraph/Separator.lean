@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Combinatorics.SimpleGraph.Paths
 public import Mathlib.Combinatorics.SimpleGraph.Walk.Basic
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Combinatorics.SimpleGraph.Walk.Maps
 import Mathlib.Combinatorics.SimpleGraph.Walk.Operations
 
@@ -167,9 +168,8 @@ theorem isVertexSeparator_iff_not_reachable_induce {u v : V} {T : Finset V} :
       ∃ (hu : u ∉ T) (hv : v ∉ T), ¬ (G.induce (T : Set V)ᶜ).Reachable ⟨u, hu⟩ ⟨v, hv⟩ := by
   rw [isVertexSeparator_iff_forall_walk]
   refine ⟨fun ⟨hu, hv, h⟩ => ⟨hu, hv, fun ⟨w⟩ => ?_⟩, fun ⟨hu, hv, h⟩ => ⟨hu, hv, fun w => ?_⟩⟩
-  · obtain ⟨x, hx, hxT⟩ := h (w.map ⟨Subtype.val, id⟩)
-    obtain ⟨⟨y, hy⟩, _, rfl⟩ := List.mem_map.1 (Walk.support_map _ w ▸ hx)
-    exact hy hxT
+  · obtain ⟨x, hx, hxT⟩ := h (w.map (Embedding.induce (T : Set V)ᶜ).toHom)
+    exact w.mem_of_mem_support_map_induce hx hxT
   · by_contra! hp
     exact h ⟨w.induce _ hp⟩
 

@@ -100,10 +100,11 @@ private theorem project_step {doors : List Door} {arcs : List Tunnel} {s t : Sta
 /-- Forgetting auxiliary diode bits maps complete paths to paths with directed wiring. -/
 private theorem project_reachable {doors : List Door} {arcs : List Tunnel} {s t : State}
     (h : SelfClosingDoor.Reachable (doors ++ arcs.map diode) s t) :
-    Reachable doors arcs (project doors s) (project doors t) := by
-  induction h with
-  | refl => exact .refl
-  | tail _ hstep ih => exact (project_step hstep).elim (· ▸ ih) ih.tail
+    Reachable doors arcs (project doors s) (project doors t) :=
+  Relation.ReflTransGen.lift' (r := SelfClosingDoor.Step (doors ++ arcs.map diode))
+    (p := Step doors arcs) (project doors) (fun u v hstep => by
+      change Reachable doors arcs (project doors u) (project doors v)
+      exact (project_step hstep).elim (fun heq => heq ▸ .refl) .single) s t h
 
 private theorem append_step {doors more : List Door} {s t : State} (aux : List Bool)
     (hlen : aux.length = more.length) (h : SelfClosingDoor.Step doors s t) :

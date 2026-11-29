@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.Lex
 import Cslib.Foundations.Data.Polynomial.Monotone
@@ -133,12 +134,6 @@ def searchRight (l : List α) : List α :=
 
 variable {Q s}
 
-/-- Pairing the nodes of a list with their successors drops the last node. -/
-private theorem map_fst_zip_tail : ∀ l : List α, (l.zip l.tail).map Prod.fst = l.dropLast
-  | [] => rfl
-  | [_] => rfl
-  | a :: b :: t => by simpa using congrArg (a :: ·) (map_fst_zip_tail (b :: t))
-
 /-- The distinct queries of the nodes `pre` are as many as `hasNewQuery` counts. -/
 private theorem length_eraseDupsBy_flatMap (pre : List α) :
     ((pre.flatMap Q).eraseDupsBy fun u u' => decide (u = u')).length =
@@ -148,8 +143,9 @@ private theorem length_eraseDupsBy_flatMap (pre : List α) :
 
 /-- `SEARCH-RIGHT` keeps a sublist of its level. -/
 theorem searchRight_sublist (l : List α) : (searchRight Q s l).Sublist l := by
-  have hmap : ((l.zip l.tail).zipIdx.map fun ((y, _), _) => y) = l.take (l.length - 1) := by
-    rw [← List.dropLast_eq_take, ← map_fst_zip_tail]
+  have hmap : (l.consecutivePairs.zipIdx.map fun ((y, _), _) => y) =
+      l.take (l.length - 1) := by
+    rw [← List.dropLast_eq_take, ← List.map_fst_consecutivePairs]
     exact (List.map_map ..).symm.trans (congrArg (List.map Prod.fst) (List.zipIdx_map_fst 0 _))
   conv_rhs => rw [← List.take_append_drop (l.length - 1) l]
   exact (hmap ▸ List.filter_sublist.map _).append (List.Sublist.refl _)

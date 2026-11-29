@@ -135,11 +135,7 @@ private theorem pathTo_reindex_length (e : ι ≃ κ) (w u : ι) :
   let iso : D.tree ≃g (D.reindex e).tree := (SimpleGraph.Iso.comap e.symm D.tree).symm
   let q : (D.reindex e).tree.Walk (iso.toHom u) (iso.toHom w) :=
     (D.isTree.pathTo w u).map iso.toHom
-  have hnd : q.support.Nodup := by
-    change ((D.isTree.pathTo w u).map iso.toHom).support.Nodup
-    rw [SimpleGraph.Walk.support_map]
-    exact (D.isTree.isPath_pathTo w u).support_nodup.map iso.injective
-  have hq : q.IsPath := SimpleGraph.Walk.IsPath.mk' hnd
+  have hq : q.IsPath := (D.isTree.isPath_pathTo w u).map iso.injective
   have heq : q = (D.reindex e).isTree.pathTo (iso.toHom w) (iso.toHom u) :=
     (D.reindex e).isTree.eq_pathTo (iso.toHom w) hq
   change ((D.reindex e).isTree.pathTo (iso.toHom w) (iso.toHom u)).length = _

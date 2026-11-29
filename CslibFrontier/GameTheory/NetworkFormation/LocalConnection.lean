@@ -782,24 +782,13 @@ private theorem dist_getVert_of_shortest {V : Type*} {G : SimpleGraph V} (hc : G
   have htri : G.dist u v ≤ G.dist u (p.getVert m) + G.dist (p.getVert m) v := hc.dist_triangle
   omega
 
-private theorem exists_adj_step_mem {V : Type*} {H : SimpleGraph V} {S : Finset V} {a b : V}
-    (q : H.Walk a b) (ha : a ∉ S) (hb : b ∈ S) :
-    ∃ u' v' : V, u' ∉ S ∧ v' ∈ S ∧ H.Adj u' v' := by
-  induction q with
-  | nil => exact False.elim (ha hb)
-  | @cons x y _ hadj _ ih =>
-    by_cases hy : y ∈ S
-    · exact ⟨x, y, ha, hy, hadj⟩
-    · exact ih hy hb
-
 private theorem getVert_one_and_dist_deleteEdges_of_lt {V : Type*} {G : SimpleGraph V}
     {u w : V} (p : G.Walk u w) (hp : p.length = G.dist u w)
     {v : V} (huv : u ≠ v) (hlt : G.dist u w < (G.deleteEdges {s(u, v)}).dist u w) :
     p.getVert 1 = v ∧ (G.deleteEdges {s(u, v)}).dist v w ≤ G.dist u w - 1 := by
   have hdel_le : ∀ {a b : V} (q : G.Walk a b), s(u, v) ∉ q.edges →
       (G.deleteEdges {s(u, v)}).dist a b ≤ q.length := fun q hq => by
-    simpa only [Walk.length_transfer] using
-      dist_le (q.toDeleteEdges {s(u, v)} fun e he hmem => hq (Set.mem_singleton_iff.mp hmem ▸ he))
+    simpa only [Walk.length_transfer] using dist_le (q.toDeleteEdge s(u, v) hq)
   have he_mem : s(u, v) ∈ p.edges := by
     by_contra hnot
     have := hdel_le p hnot
@@ -1503,8 +1492,10 @@ private theorem mul_nonBridge_neighbors_le {α : ℝ} (hα₀ : 0 ≤ α) {s : P
         rw [dist_eq_one_iff_adj.mpr (formedGraph_adj.mpr (Or.inl hv_s))]
         exact (hGv_conn u v).one_lt_dist_of_ne_of_not_adj huv (by simp [Gv, deleteEdges_adj])⟩
       obtain ⟨q_uv⟩ := hGv_conn u v
-      obtain ⟨u', v', hu'_not, hv'_in, hadj_uv'⟩ :=
-        exists_adj_step_mem q_uv (fun h => (mem_erase.mp (hW_sub v h)).1 rfl) hv_in_W
+      obtain ⟨⟨⟨u', v'⟩, hadj_uv'⟩, -, hu'_not, hv'_in⟩ :=
+        q_uv.exists_boundary_dart (↑(W v) : Set V)ᶜ
+          (fun h => (mem_erase.mp (hW_sub v h)).1 rfl) (not_not_intro hv_in_W)
+      have hv'_in : v' ∈ W v := not_not.mp hv'_in
       have hdu' : Gv.dist u u' ≤ d := by
         have : ¬ G.dist u u' < Gv.dist u u' := fun h => hu'_not (mem_filter.mpr ⟨mem_univ u', h⟩)
         have : G.dist u u' ≤ d := dist_le_diam hediam

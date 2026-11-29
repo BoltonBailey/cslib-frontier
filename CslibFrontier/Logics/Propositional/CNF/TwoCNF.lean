@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.CNF
 public import Mathlib.Logic.Relation
+import Cslib.Foundations.Relation.Preserves
 import Mathlib.Data.Finset.Card
 
 /-!
@@ -95,17 +96,15 @@ end CNF.Implies
 /-- Paths of the implication graph are skew-symmetric too. -/
 theorem CNF.reach_negate {φ : CNF V} {ℓ ℓ' : Literal V}
     (h : Relation.ReflTransGen φ.Implies ℓ ℓ') :
-    Relation.ReflTransGen φ.Implies ℓ'.negate ℓ.negate := by
-  induction h with
-  | refl => exact .refl
-  | tail _ hab ih => exact ih.head hab.negate
+    Relation.ReflTransGen φ.Implies ℓ'.negate ℓ.negate :=
+  Relation.ReflTransGen.swap _ _
+    (h.lift (p := Function.swap φ.Implies) Literal.negate (fun _ _ hab => hab.negate))
 
 /-- Paths of the implication graph are implications under every satisfying assignment. -/
 theorem CNF.eval_of_reach {φ : CNF V} {σ : V → Bool} (hσ : φ.eval σ = true) {ℓ ℓ' : Literal V}
-    (h : Relation.ReflTransGen φ.Implies ℓ ℓ') (hℓ : σ ℓ.1 = ℓ.2) : σ ℓ'.1 = ℓ'.2 := by
-  induction h with
-  | refl => exact hℓ
-  | tail _ hab ih => exact hab.eval hσ ih
+    (h : Relation.ReflTransGen φ.Implies ℓ ℓ') (hℓ : σ ℓ.1 = ℓ.2) : σ ℓ'.1 = ℓ'.2 :=
+  (Relation.preserves_reflTransGen_iff (r := φ.Implies)
+    (P := fun l => σ l.1 = l.2)).mpr (fun _ _ hab => hab.eval hσ) h hℓ
 
 /-- **A path from a literal to its negation and back refutes a formula.** -/
 theorem CNF.not_satisfiable_of_reach {φ : CNF V} {ℓ : Literal V}

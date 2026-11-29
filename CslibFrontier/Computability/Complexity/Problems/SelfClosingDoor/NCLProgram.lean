@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.RegisterEncoding
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Encoding
+import Cslib.Foundations.Relation.Preserves
 import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.StepPolyTime
 import CslibFrontier.Computability.Complexity.Problems.NCL.Reachability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -371,10 +372,10 @@ private theorem raw_sound {x : Input} (hx : x.graph.Valid)
     (ht : x.target.length = x.graph.edgeCount)
     (hinitial : x.graph.graph.Legal (x.graph.config x.initial))
     (h : (raw x).Accepts) : Origin x x.target := by
-  have hg {t} (hrun : (raw x).Reachable (raw x).initialState t) : Good x t := by
-    induction hrun with
-    | refl => exact ⟨rfl, Or.inl ⟨rfl, .refl⟩⟩
-    | tail _ hm ih => exact step_good hx hlen (ht.trans hlen.symm) hinitial ih hm
+  have hg {t} (hrun : (raw x).Reachable (raw x).initialState t) : Good x t :=
+    (Relation.preserves_reflTransGen_iff (r := (raw x).Step) (P := Good x)).mpr
+      (fun _ _ hm hgood => step_good hx hlen (ht.trans hlen.symm) hinitial hgood hm)
+      hrun ⟨rfl, Or.inl ⟨rfl, .refl⟩⟩
   exact h.elim fun _ ⟨hrun, htarget⟩ => good_accept (hg hrun) htarget
 
 private theorem branch_mem {x : Input} {v k p : ℕ}

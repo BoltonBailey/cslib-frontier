@@ -12,6 +12,7 @@ public import Mathlib.Combinatorics.Digraph.Basic
 public import Mathlib.Data.Finset.Prod
 public import Mathlib.Data.List.Chain
 import CslibFrontier.Foundations.Combinatorics.Multidigraph.Connectivity
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.Basic
 import Mathlib.Data.Fintype.Prod
@@ -70,25 +71,17 @@ instance instDecidableIsDipath [DecidableEq V] (G : Digraph V) [DecidableRel G.A
     (p : List V) : Decidable (G.IsDipath s t p) :=
   inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _))
 
-/-- The consecutive pairs `p.zip p.tail` of `p` satisfy `r` iff `p` is an `r`-chain. -/
-theorem isChain_iff_forall_mem_zip_tail {r : V → V → Prop} :
-    ∀ {p : List V}, p.IsChain r ↔ ∀ e ∈ p.zip p.tail, r e.1 e.2
-  | [] => by simp
-  | [x] => by simp
-  | x :: y :: rest => by
-    rw [List.isChain_cons_cons, List.tail_cons, List.zip_cons_cons, List.forall_mem_cons,
-      isChain_iff_forall_mem_zip_tail, List.tail_cons]
-
 /-- Lift a vertex dipath `p` in `G` to an arc dipath in `(Multidigraph.arcSrc G, arcTgt G)`. -/
 private def liftDipath {G : Digraph V} {s t : V} {p : List V} (hp : G.IsDipath s t p) :
     {q : List (Multidigraph.Arc G) //
       Multidigraph.IsDipath (Multidigraph.arcSrc G) (Multidigraph.arcTgt G) s t q ∧
       s :: q.map (Multidigraph.arcTgt G) = p ∧
       q.map Subtype.val = p.zip p.tail} :=
-  ⟨(p.zip p.tail).pmap (fun e he => ⟨e, he⟩) (isChain_iff_forall_mem_zip_tail.mp hp.2.2.2),
+  ⟨(p.zip p.tail).pmap (fun e he => ⟨e, he⟩)
+      (List.isChain_iff_forall_mem_consecutivePairs.mp hp.2.2.2),
     Multidigraph.isDipath_pmap_zip_tail (Multidigraph.arcSrc G) (Multidigraph.arcTgt G)
       (fun e he => ⟨e, he⟩) (fun _ _ => ⟨rfl, rfl⟩) hp.1 hp.2.1 hp.2.2.1
-      (isChain_iff_forall_mem_zip_tail.mp hp.2.2.2)⟩
+      (List.isChain_iff_forall_mem_consecutivePairs.mp hp.2.2.2)⟩
 
 private theorem isDipath_of_multidigraph {G : Digraph V} {s t : V} {q : List (Multidigraph.Arc G)}
     (hq : Multidigraph.IsDipath (Multidigraph.arcSrc G) (Multidigraph.arcTgt G) s t q) :
@@ -188,7 +181,8 @@ theorem card_le_card_of_arcDisjoint_of_isArcCut {G : Digraph V} {s t : V} {k : �
         ((liftDipath (hP i)).property.2.2 ▸ List.mem_map_of_mem hei)
         ((liftDipath (hP j)).property.2.2 ▸ List.mem_map_of_mem hej)) fun q hq => ?_).trans ?_
   · obtain ⟨e, he, heC⟩ := hC _ (isDipath_of_multidigraph hq)
-    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (hq.zip_tail_vertices ▸ he)
+    change e ∈ (s :: q.map (Multidigraph.arcTgt G)).consecutivePairs at he
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (hq.consecutivePairs_vertices ▸ he)
     exact ⟨a, ha, Finset.mem_subtype.mpr heC⟩
   · rw [← Finset.card_map ⟨Subtype.val, Subtype.val_injective⟩]
     refine Finset.card_le_card fun x hx => ?_

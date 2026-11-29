@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Arborescence
+import Cslib.Foundations.Relation.Preserves
 import Mathlib.Data.Fintype.List
 public import Mathlib.Data.List.Chain
 public import Mathlib.Data.Nat.Factorial.Basic
@@ -510,13 +511,8 @@ private theorem exists_isEulerianCircuit_of_prefix
         change ((e₀ :: p').filter fun e => src e = tgt (a ⟨v, hv⟩)).length <
           (s (tgt (a ⟨v, hv⟩))).length
         omega
-      have hprop : ∀ v w, Relation.ReflTransGen
-          (fun v w => ∃ h : v ≠ src e₀, tgt (a ⟨v, h⟩) = w) v w → D v → D w := by
-        intro v w hvw
-        induction hvw with
-        | refl => exact id
-        | tail _ hbc ih => exact fun h => hstep _ _ hbc (ih h)
-      exact hDr (hprop v₀ _ (ha.reachable v₀) hDv₀)
+      exact hDr ((Relation.preserves_reflTransGen_iff (P := D)).mpr
+        hstep (ha.reachable v₀) hDv₀)
     refine ⟨e₀ :: p', ⟨hp_nodup, fun e => ?_, hp_head, hp_chain, fun e he => ?_⟩, hall⟩
     · have : e ∈ s (src e) := (hs_mem _ e).mpr rfl
       rw [← hall] at this

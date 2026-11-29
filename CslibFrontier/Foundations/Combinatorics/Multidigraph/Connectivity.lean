@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.List.Chain
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Data.Fintype.Card
 
 /-!
@@ -39,7 +40,7 @@ parallel arcs and self-loops are permitted):
 
 ## Main results
 
-* `Cslib.Multidigraph.IsDipath.nodup`, `Cslib.Multidigraph.IsDipath.zip_tail_vertices`,
+* `Cslib.Multidigraph.IsDipath.nodup`, `Cslib.Multidigraph.IsDipath.consecutivePairs_vertices`,
   `Cslib.Multidigraph.IsDipath.isChain_toDigraph`,
   `Cslib.Multidigraph.IsDipath.reflTransGen_toDigraph`,
   `Cslib.Multidigraph.isDipath_pmap_zip_tail`,
@@ -92,58 +93,41 @@ theorem IsDipath.getLast?_vertices {s t : V} {q : List E} (hq : IsDipath src tgt
     | none => simp at hlast
     | some el => exact congrArg some (hq.2.2.2.2 el hlast)
 
-private theorem zip_tail_vertices_aux :
+private theorem consecutivePairs_vertices_aux :
     ∀ {q : List E} {s : V}, q.IsChain (fun a b => tgt a = src b) →
       (∀ e ∈ q.head?, src e = s) →
-      (s :: q.map tgt).zip (s :: q.map tgt).tail = q.map fun e => (src e, tgt e)
+      (s :: q.map tgt).consecutivePairs = q.map fun e => (src e, tgt e)
   | [], _, _, _ => rfl
   | [e], _, _, hhd => by simp [hhd e rfl]
   | e₁ :: e₂ :: rest, _, hchain, hhd => by
     rw [List.isChain_cons_cons] at hchain
-    simpa [hhd e₁ rfl] using zip_tail_vertices_aux (q := e₂ :: rest) (s := tgt e₁) hchain.2
+    simpa [hhd e₁ rfl] using consecutivePairs_vertices_aux (q := e₂ :: rest) (s := tgt e₁) hchain.2
       fun e he => (Option.some.inj he).symm ▸ hchain.1.symm
 
 /-- Consecutive vertex pairs of `s :: q.map tgt` along a dipath `q` are `(src e, tgt e)`. -/
-theorem IsDipath.zip_tail_vertices {s t : V} {q : List E} (hq : IsDipath src tgt s t q) :
-    (s :: q.map tgt).zip (s :: q.map tgt).tail = q.map fun e => (src e, tgt e) :=
-  zip_tail_vertices_aux hq.1 hq.2.2.1
+theorem IsDipath.consecutivePairs_vertices {s t : V} {q : List E} (hq : IsDipath src tgt s t q) :
+    (s :: q.map tgt).consecutivePairs = q.map fun e => (src e, tgt e) :=
+  consecutivePairs_vertices_aux hq.1 hq.2.2.1
 
 /-- The visited vertex list `s :: q.map tgt` of a multidigraph dipath forms a chain in
 `toDigraph src tgt`. -/
 theorem IsDipath.isChain_toDigraph {s t : V} {q : List E} (hq : IsDipath src tgt s t q) :
     (s :: q.map tgt).IsChain (toDigraph src tgt).Adj := by
-  have hall (p) (hp : p ∈ (s :: q.map tgt).zip (s :: q.map tgt).tail) :
-      (toDigraph src tgt).Adj p.1 p.2 :=
-    let ⟨e, _, he⟩ := List.mem_map.mp (hq.zip_tail_vertices ▸ hp)
-    he ▸ ⟨e, rfl, rfl⟩
-  generalize s :: q.map tgt = vs at hall
-  induction vs with
-  | nil => exact List.isChain_nil
-  | cons x xs ih =>
-    rcases xs with _ | ⟨y, ys⟩
-    · exact List.isChain_singleton x
-    · exact List.isChain_cons_cons.mpr ⟨hall (x, y) List.mem_cons_self,
-        ih fun p hp => hall p (List.mem_cons_of_mem (x, y) hp)⟩
+  rw [List.isChain_iff_forall_mem_consecutivePairs, hq.consecutivePairs_vertices]
+  intro p hp
+  obtain ⟨e, _, rfl⟩ := List.mem_map.mp hp
+  exact ⟨e, rfl, rfl⟩
 
 /-- Every simple directed path `IsDipath src tgt s t q` uses each arc at most once (`q.Nodup`),
 because its visited target vertices `q.map tgt` are duplicate-free. -/
 theorem IsDipath.nodup {s t : V} {q : List E} (hq : IsDipath src tgt s t q) : q.Nodup :=
   (List.nodup_cons.mp hq.2.1).2.of_map tgt
 
-private theorem reflTransGen_of_isChain_adj {R : V → V → Prop} :
-    ∀ {l : List V} {u v : V}, l.IsChain R → l.head? = some u → l.getLast? = some v →
-      Relation.ReflTransGen R u v
-  | [], _, _, _, hu, _ => by simp at hu
-  | [_], _, _, _, hu, hv => Option.some.inj hu ▸ Option.some.inj hv ▸ .refl
-  | x :: y :: rest, u, v, hc, hu, hv => by
-    obtain rfl : x = u := Option.some.inj hu
-    rw [List.isChain_cons_cons] at hc
-    exact .head hc.1 (reflTransGen_of_isChain_adj hc.2 rfl (by simpa using hv))
-
 /-- Every multidigraph dipath from `s` to `t` witnesses reachability in `toDigraph src tgt`. -/
 theorem IsDipath.reflTransGen_toDigraph {s t : V} {q : List E} (hq : IsDipath src tgt s t q) :
     Relation.ReflTransGen (toDigraph src tgt).Adj s t :=
-  reflTransGen_of_isChain_adj hq.isChain_toDigraph rfl hq.getLast?_vertices
+  List.relationReflTransGen_of_exists_isChain_cons _ hq.isChain_toDigraph
+    ((List.getLast_eq_iff_getLast?_eq_some _).mpr hq.getLast?_vertices)
 
 private theorem isDipath_tail_of_mem_map_tgt {b v a : V} :
     ∀ {q : List E}, IsDipath src tgt b v q → a ∈ q.map tgt → ∃ q', IsDipath src tgt a v q'
@@ -246,29 +230,19 @@ theorem mem_outArcs [Fintype E] [DecidableEq V] {S : Finset V} {e : E} :
     e ∈ outArcs src tgt S ↔ src e ∈ S ∧ tgt e ∉ S := by
   simp [outArcs]
 
-private theorem exists_boundary_mem_arcList {S : V → Prop} :
-    ∀ {q : List E} {s t : V}, q.IsChain (fun a b => tgt a = src b) →
-      (∀ e ∈ q.head?, src e = s) → (q = [] → s = t) → (∀ e ∈ q.getLast?, tgt e = t) →
-      S s → ¬ S t → ∃ e ∈ q, S (src e) ∧ ¬ S (tgt e)
-  | [], s, t, _, _, hnil, _, hSs, hSt => absurd (hnil rfl ▸ hSs) hSt
-  | [e], _, _, _, hhd, _, hlt, hSs, hSt =>
-    ⟨e, List.mem_cons_self, hhd e rfl ▸ hSs, hlt e rfl ▸ hSt⟩
-  | e₁ :: e₂ :: rest, s, t, hchain, hhd, _, hlt, hSs, hSt => by
-    rw [List.isChain_cons_cons] at hchain
-    have hs : src e₁ = s := hhd e₁ (by simp)
-    by_cases hy : S (tgt e₁)
-    · obtain ⟨e, he, hbd⟩ := exists_boundary_mem_arcList (q := e₂ :: rest) (s := tgt e₁) (t := t)
-        hchain.2 (fun e h => (Option.some.inj (List.head?_cons ▸ h)).symm ▸ hchain.1.symm)
-        (fun h => by simp at h) (fun x hx => hlt x (by simpa using hx)) hy hSt
-      exact ⟨e, List.mem_cons_of_mem e₁ he, hbd⟩
-    · exact ⟨e₁, List.mem_cons_self, hs ▸ hSs, hy⟩
+private theorem exists_boundary_mem_arcList {S : V → Prop} {q : List E} {s t : V}
+    (hq : IsDipath src tgt s t q) (hs : S s) (ht : ¬ S t) :
+    ∃ e ∈ q, S (src e) ∧ ¬ S (tgt e) := by
+  obtain ⟨p, hp, hbd⟩ := List.exists_mem_consecutivePairs_boundary S rfl hq.getLast?_vertices hs ht
+  rw [hq.consecutivePairs_vertices] at hp
+  obtain ⟨e, he, rfl⟩ := List.mem_map.mp hp
+  exact ⟨e, he, hbd⟩
 
 /-- `outArcs src tgt S` is an `s`–`t` arc cut whenever `s ∈ S` and `t ∉ S`. -/
 theorem isArcCut_outArcs [Fintype E] [DecidableEq V] {s t : V} {S : Finset V}
     (hs : s ∈ S) (ht : t ∉ S) : IsArcCut src tgt s t (outArcs src tgt S) := by
-  rintro q ⟨hchain, _, hhd, hnil, hlt⟩
-  obtain ⟨e, he, heS, heS'⟩ :=
-    exists_boundary_mem_arcList src tgt hchain hhd hnil hlt hs ht
+  intro q hq
+  obtain ⟨e, he, heS, heS'⟩ := exists_boundary_mem_arcList src tgt hq hs ht
   exact ⟨e, he, (mem_outArcs src tgt).mpr ⟨heS, heS'⟩⟩
 
 /-- **Weak duality for arc-disjoint paths in a multidigraph**: `k` pairwise arc-disjoint simple
@@ -313,7 +287,7 @@ theorem isSeparator_of_forall_src_tgt {A B Y : Set V} (S : V → Prop)
   have hSa : S a := hA a ha (hno a List.mem_cons_self)
   have hSb : ¬ S b := hB b hb (hno b (List.mem_of_getLast? hq.getLast?_vertices))
   obtain ⟨e, he, heS, heS'⟩ :=
-    exists_boundary_mem_arcList src tgt hq.1 hq.2.2.1 hq.2.2.2.1 hq.2.2.2.2 hSa hSb
+    exists_boundary_mem_arcList src tgt hq hSa hSb
   exact heS' (hstep e heS (hno (tgt e) (List.mem_cons_of_mem a (List.mem_map_of_mem he))))
 
 /-- Closed-set certificate for a multidigraph vertex cut. -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedCompile
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathBounds
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -82,7 +83,7 @@ theorem length_links (sites : List Point) (r : Route) :
   have hsum : (links sites r).length = 2 * r.dropLast.consecutivePairs.length := by
     simp [links, List.length_flatMap, Nat.mul_comm]
   rw [hsum]
-  simp only [List.consecutivePairs, List.length_zip, List.length_dropLast, List.length_tail]
+  simp only [List.length_consecutivePairs, List.length_dropLast]
   omega
 
 /-- Exact clause count of the emitted structured formula. -/
