@@ -138,17 +138,14 @@ theorem mul_length_le_of_nodup_dropLast [Fintype α] (hα : 2 ≤ Fintype.card �
   rcases List.eq_nil_or_concat ws with rfl | ⟨vs, w, rfl⟩
   · simp
   rw [List.concat_eq_append] at hne hws ⊢
-  rw [List.dropLast_concat] at hws
-  -- Replace the last phrase by `[]`: the deficit grows, and `[] :: vs` is still distinct.
-  have hnd : ([] :: vs).Nodup :=
-    List.nodup_cons.2 ⟨fun h => hne [] (List.mem_append_left _ h) rfl, hws⟩
-  have h1 := sum_tsub_length_le_of_nodup hnd m
-  have h2 := sum_range_sub_mul_pow_add_le hα m
-  have h3 := mul_length_le_add_deficit m (vs ++ [w])
-  simp only [List.map_append, List.sum_append, List.map_cons, List.map_nil, List.sum_cons,
-    List.sum_nil, List.length_nil, Nat.sub_zero, List.length_append, List.length_singleton,
-    List.flatten_append, List.flatten_cons, List.flatten_nil, List.append_nil] at h1 h3 ⊢
-  omega
+  -- Replace the final phrase by the fresh empty phrase and put it at the front.
+  have hnd : ([] :: vs).Nodup := List.nodup_cons.2
+    ⟨fun h => hne [] (List.mem_append_left [w] h) rfl,
+      by simpa only [List.dropLast_concat] using hws⟩
+  have hb := mul_length_le_of_nodup hα hnd m
+  simp only [List.length_cons, List.flatten_cons, List.nil_append] at hb
+  simp only [List.length_append, List.length_singleton, List.flatten_append]
+  exact hb.trans (Nat.add_le_add_right (Nat.le_add_right _ _) _)
 
 /-! ## Arithmetic inversions -/
 

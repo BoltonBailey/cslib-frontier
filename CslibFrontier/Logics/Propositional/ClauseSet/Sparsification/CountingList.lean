@@ -188,10 +188,8 @@ theorem modelCountOn_countingNormalize (φ : CNF V) (declared : Finset V) :
 /-- Every clause of `countingNormalize φ` has the literals of a nontautological clause of `φ`. -/
 theorem exists_of_mem_countingNormalize {φ : CNF V} {C : Clause V}
     (hC : C ∈ countingNormalize φ) :
-    ∃ D ∈ removeTautologies φ, C.toFinset = D.toFinset := by
-  obtain ⟨D, hD, rfl⟩ := List.mem_map.mp
-    (((reduce_sublist _).trans (dedupClauses_sublist _)).subset hC)
-  exact ⟨D, hD, toFinset_dedup D⟩
+    ∃ D ∈ removeTautologies φ, C.toFinset = D.toFinset :=
+  exists_of_mem_normalize hC
 
 /-- The number of clauses of `countingNormalize φ` is at most that of `φ`. -/
 theorem length_countingNormalize_le (φ : CNF V) :

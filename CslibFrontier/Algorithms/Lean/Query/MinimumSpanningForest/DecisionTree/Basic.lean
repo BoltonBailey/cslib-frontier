@@ -432,29 +432,15 @@ def IsSimple {e n : ℕ} (ends : Fin e → Sym2 (Fin n)) : Prop :=
 theorem isSimple_iff {e n : ℕ} (ends : Fin e → Sym2 (Fin n)) :
     IsSimple ends ↔ (∀ i : Fin e, ¬ (ends i).IsDiag) ∧ Function.Injective ends := Iff.rfl
 
-private theorem filterMaskAux_subset {α : Type} (mask : ℕ) (xs : List α) (idx : ℕ) :
-    ∀ {x : α}, x ∈ filterMaskAux mask xs idx → x ∈ xs := by
+private theorem filterMaskAux_sublist {α : Type} (mask : ℕ) (xs : List α) (idx : ℕ) :
+    (filterMaskAux mask xs idx).Sublist xs := by
   induction xs generalizing idx with
-  | nil => simp [filterMaskAux]
+  | nil => exact .slnil
   | cons y ys ih =>
-    intro x hx
-    dsimp only [filterMaskAux] at hx
-    split_ifs at hx
-    · rcases List.mem_cons.mp hx with rfl | hmem
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (ih _ hmem)
-    · exact List.mem_cons_of_mem _ (ih _ hx)
-
-private theorem filterMaskAux_nodup {α : Type} (mask : ℕ) {xs : List α} (hn : xs.Nodup) (idx : ℕ) :
-    (filterMaskAux mask xs idx).Nodup := by
-  induction xs generalizing idx with
-  | nil => simp [filterMaskAux]
-  | cons y ys ih =>
-    obtain ⟨hy, hys⟩ := List.nodup_cons.mp hn
     dsimp only [filterMaskAux]
     split_ifs
-    · exact List.nodup_cons.mpr ⟨fun hm => hy (filterMaskAux_subset mask ys _ hm), ih hys _⟩
-    · exact ih hys _
+    · exact (ih _).cons_cons y
+    · exact (ih _).cons y
 
 private theorem filterMaskAux_zero_length {α : Type} (mask : ℕ) (xs : List α) (idx : ℕ)
     (h0 : mask = 0) :
@@ -583,7 +569,7 @@ private theorem filterMaskAux_bij {α : Type} (mask : ℕ) (xs : List α) (hnd :
 
 theorem maskEdgePairs_nodup (r mask : ℕ) : (maskEdgePairs r mask).Nodup := by
   rw [maskEdgePairs_eq_filterMaskAux]
-  exact filterMaskAux_nodup mask (nodup_allPairs r) 0
+  exact (filterMaskAux_sublist mask (allPairs r) 0).nodup (nodup_allPairs r)
 
 theorem length_maskEdgePairs (r mask : ℕ) :
     (maskEdgePairs r mask).length =
@@ -639,7 +625,7 @@ theorem maskEdgePairs_cast {r₁ r₂ mask : ℕ} (hrr : r₁ ≤ r₂)
 theorem endsOfMask_isSimple (r mask : ℕ) : IsSimple (endsOfMask r mask) := by
   have hlt (i : Fin (maskEdgePairs r mask).length) :
       (maskEdgePairs r mask)[i].1.val < (maskEdgePairs r mask)[i].2.val :=
-    allPairs_lt (filterMaskAux_subset mask (allPairs r) 0
+    allPairs_lt ((filterMaskAux_sublist mask (allPairs r) 0).subset
       (maskEdgePairs_eq_filterMaskAux r mask ▸ List.getElem_mem i.isLt))
   refine ⟨fun i => ?_, fun i₁ i₂ he => ?_⟩
   · simp only [endsOfMask, Sym2.mk_isDiag_iff]

@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib Data/List)
 
 public import CslibFrontier.Init
+import Mathlib.Data.List.Nodup
 
 /-!
 # Selecting a unique keyed block in a flat map
@@ -20,20 +21,32 @@ public section
 
 namespace List
 
+/-- If only the entry at `a` can contribute in a duplicate-free list, the flat map returns its
+block when present and the empty list otherwise. -/
+theorem flatMap_eq_if_mem_of_eq_nil {α β : Type*} [DecidableEq α] {l : List α} (hl : l.Nodup)
+    (f : α → List β) (a : α) (hf : ∀ b ∈ l, b ≠ a → f b = []) :
+    l.flatMap f = if a ∈ l then f a else [] := by
+  by_cases ha : a ∈ l
+  · rw [ite_eq_left ha]
+    obtain ⟨pre, post, rfl⟩ := List.append_of_mem ha
+    have hnot := (List.nodup_cons.mp (List.nodup_middle.mp hl)).1
+    have hpre : pre.flatMap f = [] := List.flatMap_eq_nil_iff.mpr fun b hb =>
+      hf b (List.mem_append_left _ hb) fun he => hnot (List.mem_append_left post (he ▸ hb))
+    have hpost : post.flatMap f = [] := List.flatMap_eq_nil_iff.mpr fun b hb =>
+      hf b (List.mem_append_right _ (List.mem_cons_of_mem _ hb)) fun he =>
+        hnot (List.mem_append_right pre (he ▸ hb))
+    rw [List.flatMap_append, List.flatMap_cons, hpre, hpost, List.nil_append, List.append_nil]
+  · rw [ite_eq_right ha]
+    exact List.flatMap_eq_nil_iff.mpr fun b hb => hf b hb fun he => ha (he ▸ hb)
+
 /-- A keyed block scan reads the selected entry exactly when the list has distinct keys. -/
 theorem flatMap_ite_key_eq {α β ι : Type*} [DecidableEq ι]
     (l : List α) (key : α → ι) (f : α → List β) (hn : (l.map key).Nodup)
     {a : α} (ha : a ∈ l) :
     (l.flatMap fun b => if key b = key a then f b else []) = f a := by
-  induction l with
-  | nil => simp at ha
-  | cons b l ih =>
-    have hnd := List.nodup_cons.mp hn
-    rcases List.mem_cons.mp ha with rfl | ha
-    · rw [List.flatMap_cons, ite_eq_left rfl, List.flatMap_eq_nil_iff.mpr fun b hb =>
-        ite_eq_right fun he => hnd.1 (List.mem_map.mpr ⟨b, hb, he⟩), List.append_nil]
-    · rw [List.flatMap_cons,
-        ite_eq_right fun he => hnd.1 (List.mem_map.mpr ⟨a, ha, he.symm⟩), List.nil_append]
-      exact ih hnd.2 ha
+  classical
+  rw [flatMap_eq_if_mem_of_eq_nil (List.Nodup.of_map key hn) _ a]
+  · simp [ha]
+  · exact fun b hb hne => ite_eq_right fun he => hne (List.inj_on_of_nodup_map hn hb ha he)
 
 end List

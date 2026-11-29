@@ -61,15 +61,6 @@ variable {V : Type u} {W : WeightedGraph V}
 
 section ShortestCycle
 
-private lemma sum_map_eq_sum_toFinset {α : Type*} [DecidableEq α] (f : α → ℝ) (l : List α)
-    (hl : l.Nodup) : (l.map f).sum = ∑ x ∈ l.toFinset, f x := by
-  induction l with
-  | nil => simp
-  | cons a xs ih =>
-    rw [List.nodup_cons] at hl
-    rw [List.map_cons, List.sum_cons, List.toFinset_cons, Finset.sum_insert
-      (by simpa only [List.mem_toFinset] using hl.1), ih hl.2]
-
 private lemma walkLength_perm_eq {G : SimpleGraph V} (w : Sym2 V → ℝ)
     {u₁ v₁ u₂ v₂ : V} {p₁ : G.Walk u₁ v₁} {p₂ : G.Walk u₂ v₂} (hp : p₁.edges.Perm p₂.edges) :
     walkLength w p₁ = walkLength w p₂ :=
@@ -115,7 +106,7 @@ theorem exists_isShortestCycle [Finite V] (hc : ¬ W.graph.IsAcyclic) :
   have hsub : S ⊆ Set.range (fun F : Finset (Sym2 V) => ∑ e ∈ F, W.weight e) := by
     rintro r ⟨u, c, hc_cyc, rfl⟩
     refine ⟨c.edges.toFinset, ?_⟩
-    exact (sum_map_eq_sum_toFinset W.weight c.edges hc_cyc.isTrail.edges_nodup).symm
+    exact List.sum_toFinset W.weight hc_cyc.isTrail.edges_nodup
   have hfin : Set.Finite S := (Set.finite_range _).subset hsub
   obtain ⟨v₁, c₁, hc₁⟩ := not_isAcyclic_iff_exists_isCycle.mp hc
   have hne : S.Nonempty := ⟨walkLength W.weight c₁, v₁, c₁, hc₁, rfl⟩

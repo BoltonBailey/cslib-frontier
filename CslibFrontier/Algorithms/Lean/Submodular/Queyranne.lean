@@ -505,17 +505,11 @@ end Bridges
 
 section Correctness
 
-private theorem nodup_of_pairwise_disjoint_nonempty {V : Type} :
-    ∀ {blocks : List (Finset V)},
-      (∀ b ∈ blocks, b.Nonempty) → blocks.Pairwise Disjoint → blocks.Nodup
-  | [], _, _ => List.nodup_nil
-  | b :: bs, hne, hp => by
-    obtain ⟨hpair, hrest⟩ := List.pairwise_cons.mp hp
-    refine List.nodup_cons.mpr ⟨fun hb => ?_, nodup_of_pairwise_disjoint_nonempty
-      (fun c hc => hne c (List.mem_cons_of_mem b hc)) hrest⟩
-    exact (Finset.not_disjoint_iff.mpr (by
-      obtain ⟨x, hx⟩ := hne b List.mem_cons_self
-      exact ⟨x, hx, hx⟩)) (hpair b hb)
+private theorem nodup_of_pairwise_disjoint_nonempty {V : Type} {blocks : List (Finset V)}
+    (hne : ∀ b ∈ blocks, b.Nonempty) (hp : blocks.Pairwise Disjoint) : blocks.Nodup :=
+  hp.imp_of_mem fun {a b} ha _ hd hab => by
+    subst b
+    exact (hne a ha).ne_empty ((Finset.disjoint_self_iff_empty a).mp hd)
 
 private structure BlockPart {V : Type} [DecidableEq V] [Fintype V]
     (blocks : List (Finset V)) : Prop where
@@ -788,37 +782,27 @@ private theorem mem_eraseBlock_iff {V β : Type} [DecidableEq V] {p : Finset V} 
         · exact .inl ⟨rfl, rfl⟩
         · exact .inr ⟨hx, hne⟩
 
-private theorem length_eraseBlock {V β : Type} [DecidableEq V] {p : Finset V} :
-    ∀ {cs : List (Finset V × β)}, (∃ sb, (p, sb) ∈ cs) →
-      (eraseBlock p cs).length + 1 = cs.length
-  | [], ⟨_, h⟩ => by simp at h
-  | (b, sb) :: cs, ⟨sb', h⟩ => by
-    rw [eraseBlock]
-    by_cases hbp : b = p
-    · simp [hbp]
-    · simp only [hbp, ↓reduceIte, List.length_cons]
-      have h' : ∃ sb, (p, sb) ∈ cs := by
-        rcases List.mem_cons.mp h with heq | hc
-        · exact absurd (Prod.mk.inj heq).1.symm hbp
-        · exact ⟨sb', hc⟩
-      have ih := length_eraseBlock h'
-      omega
+private theorem eraseBlock_eq_eraseP {V β : Type} [DecidableEq V] (p : Finset V)
+    (cs : List (Finset V × β)) :
+    eraseBlock p cs = cs.eraseP (fun c => decide (c.1 = p)) := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    obtain ⟨b, sb⟩ := c
+    simp [eraseBlock, List.eraseP_cons, ih]
+
+private theorem length_eraseBlock {V β : Type} [DecidableEq V] {p : Finset V}
+    {cs : List (Finset V × β)} (h : ∃ sb, (p, sb) ∈ cs) :
+    (eraseBlock p cs).length + 1 = cs.length := by
+  obtain ⟨sb, hmem⟩ := h
+  rw [eraseBlock_eq_eraseP, List.length_eraseP_of_mem hmem (by simp)]
+  exact Nat.sub_add_cancel (List.length_pos_of_mem hmem)
 
 private theorem nodup_fst_eraseBlock {V β : Type} [DecidableEq V] (p : Finset V)
     {cs : List (Finset V × β)} (hnd : (cs.map Prod.fst).Nodup) :
     ((eraseBlock p cs).map Prod.fst).Nodup := by
-  induction cs with
-  | nil => simp [eraseBlock]
-  | cons c cs ih =>
-    rcases c with ⟨b, sb⟩
-    simp only [List.map_cons, List.nodup_cons] at hnd
-    rw [eraseBlock]
-    by_cases hbp : b = p
-    · simpa [hbp] using hnd.2
-    · simp only [hbp, ↓reduceIte, List.map_cons]
-      refine List.nodup_cons.mpr ⟨fun hmem => ?_, ih hnd.2⟩
-      obtain ⟨⟨x, sx⟩, hx, rfl⟩ := List.mem_map.mp hmem
-      exact hnd.1 (List.mem_map.mpr ⟨(x, sx), ((mem_eraseBlock_iff hnd.2).mp hx).1, rfl⟩)
+  rw [eraseBlock_eq_eraseP]
+  exact (List.eraseP_sublist.map Prod.fst).nodup hnd
 
 private theorem qScan_spec {V β : Type} [DecidableEq V]
     [AddCommMonoid β] [LinearOrder β] [IsOrderedCancelAddMonoid β] (f : Finset V → β)

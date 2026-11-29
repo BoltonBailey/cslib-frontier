@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Computability.Partrec
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Foundations.Data.List.EraseDups
 import Mathlib.Computability.Primrec.List
 
 /-!
@@ -81,37 +82,26 @@ theorem distinctValues_prefix (f : ℕ → Option β) {m n : ℕ} (h : m ≤ n) 
       · exact ih
       · exact ih.trans (List.prefix_append _ _)
 
+private theorem distinctValues_eq_eraseDups (f : ℕ → Option β) (n : ℕ) :
+    distinctValues f n = ((List.range n).filterMap f).eraseDups := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [distinctValues, ih, List.range_succ, List.filterMap_append, List.eraseDups_append]
+    cases hf : f n with
+    | none => simp [hf]
+    | some b =>
+      by_cases hb : b ∈ (List.range n).filterMap f <;>
+        simp [hf, hb, List.removeAll, List.eraseDups_cons, -List.mem_filterMap]
+
 /-- The distinct values up to `n` are the values `f j = some b` with `j < n`. -/
 theorem mem_distinctValues {f : ℕ → Option β} {n : ℕ} {b : β} :
     b ∈ distinctValues f n ↔ ∃ j < n, f j = some b := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    have hstep : b ∈ distinctValues f (n + 1) ↔ b ∈ distinctValues f n ∨ f n = some b := by
-      rw [distinctValues]
-      cases f n with
-      | none => simp
-      | some c =>
-        dsimp only
-        split_ifs with hc <;> simp [eq_comm]
-        grind
-    rw [hstep, ih]
-    exact ⟨fun | .inl ⟨j, hj, h⟩ => ⟨j, by omega, h⟩ | .inr h => ⟨n, by omega, h⟩,
-      fun ⟨j, hj, h⟩ => match Nat.lt_succ_iff_lt_or_eq.mp hj with
-        | .inl hj => .inl ⟨j, hj, h⟩ | .inr rfl => .inr h⟩
+  simp only [distinctValues_eq_eraseDups, List.mem_eraseDups, List.mem_filterMap, List.mem_range]
 
 theorem nodup_distinctValues (f : ℕ → Option β) (n : ℕ) : (distinctValues f n).Nodup := by
-  induction n with
-  | zero => exact List.nodup_nil
-  | succ n ih =>
-    rw [distinctValues]
-    cases f n with
-    | none => exact ih
-    | some c =>
-      dsimp only
-      split_ifs with hc
-      · exact ih
-      · exact ih.append (List.nodup_singleton c) (by simpa using hc)
+  rw [distinctValues_eq_eraseDups]
+  exact List.nodup_eraseDups _
 
 /-- For a finite range, the lists of distinct values are no longer than the range. -/
 theorem length_distinctValues_le_ncard {f : ℕ → Option β} (hf : {b | ∃ n, f n = some b}.Finite)

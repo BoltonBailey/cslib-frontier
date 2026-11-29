@@ -221,19 +221,13 @@ private theorem erase_filter_finRange {m : ℕ} (p : Fin m → Bool) (v : Fin m)
 private theorem idxOf_le_of_pairwise_lt {m : ℕ} {l : List (Fin m)} (hl : l.Pairwise (· < ·))
     {a b : Fin m} (ha : a ∈ l) (hb : b ∈ l) (hab : a ≤ b) :
     l.idxOf a ≤ l.idxOf b := by
-  induction l with
-  | nil => simp at ha
-  | cons x t ih =>
-    rw [List.pairwise_cons] at hl
-    by_cases hax : x = a
-    · subst hax; simp
-    · have ha' : a ∈ t := (List.mem_cons.mp ha).resolve_left (Ne.symm hax)
-      have hxb : x ≠ b := fun h => by
-        subst h
-        exact absurd (hl.1 a ha') (not_lt_of_ge hab)
-      have hb' : b ∈ t := (List.mem_cons.mp hb).resolve_left (Ne.symm hxb)
-      simp only [List.idxOf_cons_ne _ hax, List.idxOf_cons_ne _ hxb]
-      exact Nat.succ_le_succ (ih hl.2 ha' hb')
+  have hai := List.idxOf_lt_length_iff.mpr ha
+  have hbi := List.idxOf_lt_length_iff.mpr hb
+  apply le_of_not_gt
+  intro h
+  have hba := List.pairwise_iff_getElem.mp hl _ _ hbi hai h
+  rw [List.getElem_idxOf, List.getElem_idxOf] at hba
+  exact hba.not_ge hab
 
 private theorem argmax_filter_finRange_eq {m : ℕ} (used : Fin m → Bool) (key : Fin m → ℕ)
     (v : Fin m) (hv : used v = false)

@@ -286,18 +286,6 @@ private theorem big_singletons {C : ℕ} :
     simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.mul_succ]
     omega
 
-/-- Two distinct members of a list that is pairwise related are related one way or the other. -/
-private theorem rel_or_rel {α : Type*} {R : α → α → Prop} :
-    ∀ {l : List α}, l.Pairwise R → ∀ {x y : α}, x ∈ l → y ∈ l → x ≠ y → R x y ∨ R y x
-  | [], _, _, _, hx, _, _ => by simp at hx
-  | a :: l, h, x, y, hx, hy, hne => by
-    rw [List.pairwise_cons] at h
-    rcases List.mem_cons.1 hx with hx | hx <;> rcases List.mem_cons.1 hy with hy | hy
-    · exact absurd (hx.trans hy.symm) hne
-    · exact Or.inl (hx ▸ h.1 y hy)
-    · exact Or.inr (hy ▸ h.1 x hx)
-    · exact rel_or_rel h.2 hx hy hne
-
 /-- The single-item bins: all but at most one hold an item larger than half a bin. -/
 private theorem singletons_cases {C : ℕ} {D : List (List ℕ)} (hDp : D.Pairwise (Later C))
     (hD1 : ∀ b ∈ D, ∃ d, b = [d]) :
@@ -446,7 +434,9 @@ private theorem core {C : ℕ} {bins : List (List ℕ)} (hp : bins.Pairwise (Lat
   · rw [List.mem_filter] at hd hg
     have hg2 : 2 ≤ g.length := by simpa using hg.2
     have hne' : g ≠ [d] := fun h => by simp [h] at hg2
-    rcases rel_or_rel hp hg.1 hd.1 hne' with h | h
+    have : Std.Symm (fun b b' => Later C b b' ∨ Later C b' b) := ⟨fun _ _ h => h.symm⟩
+    have hrel : bins.Pairwise (fun b b' => Later C b b' ∨ Later C b' b) := hp.imp Or.inl
+    rcases hrel.forall hg.1 hd.1 hne' with h | h
     · simpa using h d (by simp)
     · match g, hg2, hle g hg.1, h with
       | c :: c' :: _, _, hgle, h =>

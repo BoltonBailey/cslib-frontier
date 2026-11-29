@@ -13,6 +13,8 @@ public import CslibFrontier.Foundations.Data.List.Last
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.LinearAlgebra.Matrix.Defs
 public import Mathlib.Order.Bounds.Defs
+import CslibFrontier.Foundations.Data.List.Append
+import Mathlib.Data.List.Duplicate
 import Mathlib.Order.Bounds.Basic
 
 /-!
@@ -108,21 +110,22 @@ variable {W : Matrix V V (MinTropical R)}
 
 /-- A walk that revisits a vertex contains a closed subwalk: the walk from `i` along `l` splits
 as a prefix `p` ending at `u`, a nonempty closed walk `c` at `u`, and a suffix `s`. -/
-private theorem exists_split_of_not_nodup :
-    ∀ (i : V) (l : List V), ¬ (i :: l).Nodup →
-      ∃ (u : V) (p c s : List V), l = p ++ c ++ s ∧ p.getLastD i = u ∧ c ≠ [] ∧
-        c.getLastD u = u
-  | i, [], h => absurd (List.nodup_singleton i) h
-  | i, v :: l, h => by
-    rw [List.nodup_cons] at h
-    by_cases hi : i ∈ v :: l
-    · obtain ⟨s, t, hst⟩ := List.append_of_mem hi
-      refine ⟨i, [], s ++ [i], t, by simp [hst], rfl, by simp, ?_⟩
-      rw [List.getLastD_append]
-      rfl
-    · obtain ⟨u, p, c, s, rfl, hp, hc, hcu⟩ :=
-        exists_split_of_not_nodup v l (fun hn => h ⟨hi, hn⟩)
-      exact ⟨u, v :: p, c, s, rfl, by rw [List.getLastD_cons, hp], hc, hcu⟩
+private theorem exists_split_of_not_nodup (i : V) (l : List V) (h : ¬ (i :: l).Nodup) :
+    ∃ (u : V) (p c s : List V), l = p ++ c ++ s ∧ p.getLastD i = u ∧ c ≠ [] ∧
+      c.getLastD u = u := by
+  obtain ⟨u, hu⟩ := List.exists_duplicate_iff_not_nodup.mpr h
+  obtain ⟨p, c, s, hsplit⟩ :=
+    (List.duplicate_iff_sublist.mp hu).exists_eq_append_cons_append_cons
+  have hlast (xs : List V) (v : V) : (xs ++ [u]).getLastD v = u := by
+    rw [List.getLastD_append]
+    rfl
+  cases p with
+  | nil =>
+    obtain ⟨rfl, rfl⟩ := List.cons.inj hsplit
+    exact ⟨_, [], c ++ [_], s, by simp [List.append_assoc], rfl, by simp, hlast c _⟩
+  | cons j p =>
+    obtain ⟨rfl, rfl⟩ := List.cons.inj hsplit
+    exact ⟨u, p ++ [u], c ++ [u], s, by simp [List.append_assoc], hlast p _, by simp, hlast c u⟩
 
 /-- Cutting a closed subwalk `c` out of a walk `p ++ c ++ s`. -/
 private theorem walkWeight_split {i u : V} {p c s : List V} (hp : p.getLastD i = u)

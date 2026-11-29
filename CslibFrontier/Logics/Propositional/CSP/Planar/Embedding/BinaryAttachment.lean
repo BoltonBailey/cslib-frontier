@@ -46,10 +46,9 @@ theorem nodup_binaryAttachmentPorts (k a : ℕ) (j : Fin k) :
     obtain ⟨i, hi⟩ := List.mem_ofFn.mp he
     have := Sum.inl.inj hi
     fin_index
-  have hn : (Sum.inl (Fin.last k) :: (output.take j.val ++ output.drop j.val)).Nodup := by
-    rw [List.take_append_drop]
-    exact List.nodup_cons.mpr ⟨hlast, hno⟩
-  exact hn.perm List.perm_middle.symm
+  change (output.take j.val ++ Sum.inl (Fin.last k) :: output.drop j.val).Nodup
+  rw [List.nodup_middle, List.take_append_drop, List.nodup_cons]
+  exact ⟨hlast, hno⟩
 
 /-- Exactly one fresh free marker is added to the existing `k` markers. -/
 theorem length_binaryAttachmentPorts (k a : ℕ) (j : Fin k) :

@@ -169,10 +169,7 @@ private theorem exists_of_mem_root {k : ℕ} {φ : CNF ℕ} {C : Clause ℕ} (hC
     ∃ D ∈ φ, C.toFinset = D.toFinset := by
   unfold root at hC
   split_ifs at hC
-  · have hsub : normalize φ <+ φ.map dedup :=
-      (reduce_sublist _).trans (dedupClauses_sublist _)
-    obtain ⟨D, hD, rfl⟩ := List.mem_map.mp (hsub.subset hC)
-    exact ⟨D, hD, toFinset_dedup D⟩
+  · exact exists_of_mem_normalize hC
   · simp at hC
 
 private theorem length_root_le (k : ℕ) (φ : CNF ℕ) : (root k φ).length ≤ φ.length := by

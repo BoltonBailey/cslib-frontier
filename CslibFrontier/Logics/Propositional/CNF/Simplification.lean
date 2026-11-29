@@ -8,14 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingList
+import CslibFrontier.Foundations.Data.List.EraseDups
 
 /-!
 # General CNF simplification, subsumption, and deduplication bounds
 
 This module supplies width-free semantic, model-counting, variable-support, size, and occurrence
 lemmas for the formula simplification operations defined in `ClauseSet/Sparsification`:
-tautology elimination (`removeTautologies`), literal deduplication (`dedup`), clause
-deduplication (`dedupClauses`), subset-minimal subsumption reduction (`reduce`), and combined
+tautology elimination (`removeTautologies`), literal deduplication (`List.eraseDups`),
+clause deduplication (`dedupClauses`), subset-minimal subsumption reduction (`reduce`), and combined
 normalizations (`normalize`, `countingNormalize`).
 
 It also provides standalone clause subsumption lemmas and a general counting-scaling bridge
@@ -125,7 +126,7 @@ theorem nodup_of_mem_normalize {φ : CNF V} {C : Clause V} (hC : C ∈ normalize
     C.Nodup := by
   obtain ⟨D, _, rfl⟩ :=
     List.mem_map.mp (((reduce_sublist _).trans (dedupClauses_sublist _)).subset hC)
-  exact nodup_dedup D
+  exact List.nodup_eraseDups D
 
 /-- Every clause of `countingNormalize φ` is duplicate-free. -/
 theorem nodup_of_mem_countingNormalize {φ : CNF V} {C : Clause V}
@@ -136,13 +137,13 @@ theorem nodup_of_mem_countingNormalize {φ : CNF V} {C : Clause V}
 
 /-- Literal deduplication preserves clause evaluation. -/
 @[simp] theorem eval_dedup (C : Clause V) (σ : V → Bool) :
-    Clause.eval σ (dedup C) = C.eval σ := by
+    Clause.eval σ (List.eraseDups C) = C.eval σ := by
   rw [Bool.eq_iff_iff]
-  simp only [Clause.eval_eq_true_iff, mem_dedup]
+  simp only [Clause.eval_eq_true_iff, List.mem_eraseDups]
 
 /-- Literal deduplication across all clauses preserves formula evaluation. -/
 @[simp] theorem eval_map_dedup (φ : CNF V) (σ : V → Bool) :
-    CNF.eval σ (φ.map dedup) = φ.eval σ := by
+    CNF.eval σ (φ.map List.eraseDups) = φ.eval σ := by
   rw [Bool.eq_iff_iff, CNF.eval_eq_true_iff, CNF.eval_eq_true_iff]
   simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂, eval_dedup]
 
@@ -165,7 +166,7 @@ theorem nodup_of_mem_countingNormalize {φ : CNF V} {C : Clause V}
 
 /-- `modelCountOn` is preserved by literal deduplication. -/
 @[simp] theorem modelCountOn_map_dedup (φ : CNF V) (declared : Finset V) :
-    CNF.modelCountOn (φ.map dedup) declared = φ.modelCountOn declared :=
+    CNF.modelCountOn (φ.map List.eraseDups) declared = φ.modelCountOn declared :=
   CNF.modelCountOn_eq_of_eval_eq (eval_map_dedup φ) declared
 
 /-- `modelCountOn` is preserved by clause deduplication. -/
@@ -218,9 +219,9 @@ private theorem vars_toFinset_sublist {ψ φ : CNF V} (hsub : ψ <+ φ) :
 
 /-- Literal deduplication preserves the occurring variable set. -/
 @[simp] theorem vars_toFinset_map_dedup (φ : CNF V) :
-    (CNF.vars (φ.map dedup)).toFinset = φ.vars.toFinset := by
+    (CNF.vars (φ.map List.eraseDups)).toFinset = φ.vars.toFinset := by
   ext v
-  simp [CNF.mem_vars, mem_dedup]
+  simp [CNF.mem_vars, List.mem_eraseDups]
 
 /-- Clause deduplication preserves the occurring variable set. -/
 @[simp] theorem vars_toFinset_dedupClauses (φ : CNF V) :
@@ -245,7 +246,7 @@ theorem vars_toFinset_reduce_subset (φ : CNF V) :
 /-- `normalize` never introduces new variables. -/
 theorem vars_toFinset_normalize_subset (φ : CNF V) :
     (normalize φ).vars.toFinset ⊆ φ.vars.toFinset := by
-  simpa [normalize] using vars_toFinset_reduce_subset (dedupClauses (φ.map dedup))
+  simpa [normalize] using vars_toFinset_reduce_subset (dedupClauses (φ.map List.eraseDups))
 
 /-- `countingNormalize` never introduces new variables. -/
 theorem vars_toFinset_countingNormalize_subset (φ : CNF V) :
@@ -254,7 +255,7 @@ theorem vars_toFinset_countingNormalize_subset (φ : CNF V) :
 
 /-- Literal deduplication preserves `CNF.modelCount` exactly. -/
 @[simp] theorem modelCount_map_dedup (φ : CNF V) :
-    CNF.modelCount (φ.map dedup) = φ.modelCount := by
+    CNF.modelCount (φ.map List.eraseDups) = φ.modelCount := by
   simp only [← CNF.modelCountOn_vars, vars_toFinset_map_dedup, modelCountOn_map_dedup]
 
 /-- Clause deduplication preserves `CNF.modelCount` exactly. -/
@@ -319,13 +320,13 @@ private theorem vars_length_sublist_le {ψ φ : CNF V} (hsub : ψ <+ φ) :
 
 /-- Literal deduplication does not increase total literal occurrences (`φ.vars.length`). -/
 theorem vars_length_map_dedup_le (φ : CNF V) :
-    (CNF.vars (φ.map dedup)).length ≤ φ.vars.length := by
+    (CNF.vars (φ.map List.eraseDups)).length ≤ φ.vars.length := by
   rw [CNF.length_vars, CNF.length_vars, List.map_map]
   induction φ with
   | nil => exact le_rfl
   | cons c _ ih =>
     simp only [List.map_cons, Function.comp_apply, List.sum_cons]
-    exact Nat.add_le_add (length_dedup_le c) ih
+    exact Nat.add_le_add (List.eraseDups_sublist c).length_le ih
 
 /-- Clause deduplication does not increase total literal occurrences. -/
 theorem vars_length_dedupClauses_le (φ : CNF V) :
@@ -360,8 +361,8 @@ theorem occurrences_sublist_le {ψ φ : CNF V} (hsub : ψ <+ φ) (v : V) :
 
 /-- Literal deduplication preserves the number of clauses mentioning `v`. -/
 @[simp] theorem occurrences_map_dedup (φ : CNF V) (v : V) :
-    CNF.occurrences (φ.map dedup) v = φ.occurrences v := by
-  simp only [CNF.occurrences, List.countP_map, Function.comp_def, mem_dedup]
+    CNF.occurrences (φ.map List.eraseDups) v = φ.occurrences v := by
+  simp only [CNF.occurrences, List.countP_map, Function.comp_def, List.mem_eraseDups]
 
 /-- Tautology elimination never increases clause occurrences. -/
 theorem occurrences_removeTautologies_le (φ : CNF V) (v : V) :

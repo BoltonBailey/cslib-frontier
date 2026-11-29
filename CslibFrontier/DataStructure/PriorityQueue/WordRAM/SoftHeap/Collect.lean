@@ -129,20 +129,13 @@ private theorem TreeMemRep.nodeEntries_rep {rt itemBase nodeBase : ℕ} {mem : �
 private theorem list_filter_fst_eq_singleton {α : Type} {xs : List (ℕ × α)}
     (hnd : (xs.map Prod.fst).Nodup) {e : ℕ × α} (he : e ∈ xs) :
     xs.filter (fun x => decide (x.1 = e.1)) = [e] := by
-  induction xs with
-  | nil => cases he
-  | cons a rest ih =>
-    rw [List.map_cons, List.nodup_cons] at hnd
-    rw [List.filter_cons]
-    rcases List.mem_cons.mp he with rfl | hrest
-    · have hnil : rest.filter (fun x => decide (x.1 = e.1)) = [] := by
-        rw [List.filter_eq_nil_iff]
-        intro x hx hdec
-        rw [decide_eq_true_eq] at hdec
-        exact hnd.1 (hdec ▸ List.mem_map_of_mem hx)
-      simp [hnil]
-    · have hne : a.1 ≠ e.1 := fun heq => hnd.1 (heq ▸ List.mem_map_of_mem hrest)
-      simp [hne, ih hnd.2 hrest]
+  classical
+  have hfilter : xs.filter (fun x => decide (x.1 = e.1)) = xs.filter (· = e) :=
+    List.filter_congr fun x hx => Bool.eq_iff_iff.mpr (by
+      simp only [decide_eq_true_eq]
+      exact ⟨List.inj_on_of_nodup_map hnd hx he, congrArg Prod.fst⟩)
+  rw [hfilter, List.filter_eq, List.count_eq_one_of_mem (List.Nodup.of_map Prod.fst hnd) he,
+    List.replicate_one]
 
 private theorem list_flatMap_filter_eq_perm {α : Type} {keys : List ℕ} {xs : List (ℕ × α)}
     (hnd_keys : keys.Nodup) (hsub : ∀ e ∈ xs, e.1 ∈ keys) :

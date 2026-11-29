@@ -253,9 +253,10 @@ theorem exists_isPrefixFree_of_kraft_nat {α : Type*} (s : Finset α) (ℓ : α 
       obtain ⟨q1, q2⟩ := q
       obtain rfl : q1 = p.1 := by simpa using List.find?_some hfind
       simpa only [code, hfind] using List.mem_of_find?_eq_some hfind
+  have : Std.Symm (fun (p q : α × List Bool) => ¬ p.2 <+: q.2 ∧ ¬ q.2 <+: p.2) :=
+    ⟨fun _ _ h => ⟨h.2, h.1⟩⟩
   have hnc : ∀ {a b : α}, a ∈ s → b ∈ s → code a <+: code b → a = b := fun ha hb hpref =>
-    by_contra fun hne => (CodeTree.pairwise_rel_of_ne (fun h => ⟨h.2, h.1⟩)
-      (List.pairwise_map.mp hspec) (hcode_mem _ ha) (hcode_mem _ hb)
+    by_contra fun hne => ((List.pairwise_map.mp hspec).forall (hcode_mem _ ha) (hcode_mem _ hb)
       (fun h => hne (Prod.mk.inj h).1)).1 hpref
   refine ⟨code, fun _ ha _ hb hEq => hnc ha hb (hEq ▸ List.prefix_refl _), ?_,
     fun a ha => length_snd_of_mem_kraftAssign (hcode_mem a ha)⟩
@@ -386,39 +387,34 @@ def treeOfCodebook {α : Type*} : List (α × List Bool) → Option (CodeTree α
       pure (.branch tl tr)
 termination_by pairs => codebookBitLength pairs
 
+private theorem eq_of_filterMap_child {α : Type*} {bit : Bool} {p q : α × List Bool}
+    (h : (p.2.casesOn none fun b bs => if b == bit then some (p.1, bs) else none) = some q) :
+    p = (q.1, bit :: q.2) := by
+  rcases p with ⟨a, _ | ⟨b, bs⟩⟩
+  · simp at h
+  · simp only [Option.ite_none_right_eq_some, beq_iff_eq, Option.some.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    rfl
+
 private theorem mem_filterMap_children_imp {α : Type*} {bit : Bool} {ps : List (α × List Bool)}
     {q : α × List Bool}
     (hq : q ∈ ps.filterMap fun p =>
       p.2.casesOn none fun b bs => if b == bit then some (p.1, bs) else none) :
     (q.1, bit :: q.2) ∈ ps := by
-  rcases List.mem_filterMap.mp hq with ⟨⟨a, _ | ⟨b, bs⟩⟩, hp, h⟩
-  · simp at h
-  · simp only [Option.ite_none_right_eq_some, beq_iff_eq, Option.some.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact hp
+  obtain ⟨p, hp, h⟩ := List.mem_filterMap.mp hq
+  exact eq_of_filterMap_child h ▸ hp
 
 private theorem pairwise_filterMap_children {α : Type*} (bit : Bool) {ps : List (α × List Bool)}
     (hinc : (ps.map Prod.snd).Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁)) :
     ((ps.filterMap fun p =>
       p.2.casesOn none fun b bs => if b == bit then some (p.1, bs) else none).map
       Prod.snd).Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁) := by
-  induction ps with
-  | nil => simp
-  | cons p ps ih =>
-    simp only [List.map_cons, List.pairwise_cons] at hinc
-    rcases p with ⟨a, _ | ⟨b, bs⟩⟩
-    · exact ih hinc.2
-    · by_cases hb : b = bit
-      · simp only [List.filterMap_cons, hb, beq_self_eq_true, ↓reduceIte, List.map_cons,
-          List.pairwise_cons]
-        refine ⟨?_, ih hinc.2⟩
-        intro c hc
-        rcases List.mem_map.mp hc with ⟨q, hq, rfl⟩
-        have hrel := hinc.1 _ (List.mem_map.mpr ⟨_, mem_filterMap_children_imp hq, rfl⟩)
-        exact ⟨fun hp => hrel.1 (List.cons_prefix_cons.mpr ⟨hb, hp⟩),
-          fun hp => hrel.2 (List.cons_prefix_cons.mpr ⟨hb.symm, hp⟩)⟩
-      · simp only [List.filterMap_cons, beq_false_of_ne hb, Bool.false_eq_true, ↓reduceIte]
-        exact ih hinc.2
+  apply List.pairwise_map.mpr
+  refine (List.pairwise_map.mp hinc).filterMap _ ?_
+  intro p p' hrel q hq q' hq'
+  rw [eq_of_filterMap_child hq, eq_of_filterMap_child hq'] at hrel
+  exact ⟨fun hp => hrel.1 (List.cons_prefix_cons.mpr ⟨rfl, hp⟩),
+    fun hp => hrel.2 (List.cons_prefix_cons.mpr ⟨rfl, hp⟩)⟩
 
 private theorem partition_children_of_ne_nil {α β : Type*} [AddCommMonoid β]
     (w : α → β) {ps : List (α × List Bool)} (hne : ∀ p ∈ ps, p.2 ≠ []) :

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Atom
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DoubleStar
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Restriction
+import CslibFrontier.Foundations.Data.List.EraseDups
 import CslibFrontier.Foundations.Data.List.IdxOfInjective
 import Mathlib.Data.List.Enum
 import Mathlib.Data.List.GetD
@@ -40,34 +41,13 @@ private theorem vars_finBoundary (r : Rel) (n : ℕ) :
 
 private theorem distinctVars_finBoundary (r : Rel) (n : ℕ) :
     (finBoundary r n).distinctVars = List.finRange n := by
-  let l := List.finRange n
-  have hi (i : Fin n) : (l ++ l.reverse).idxOf i = i.val := by
-    rw [List.idxOf_append_of_mem (List.mem_finRange i), List.idxOf_finRange]
   change selectDistinct (finBoundary r n).vars
     (List.replicate (finBoundary r n).vars.length true) = _
-  rw [vars_finBoundary]
-  change selectDistinct (l ++ l.reverse) (List.replicate (l ++ l.reverse).length true) = l
-  unfold selectDistinct
-  rw [List.zipIdx_append, Nat.zero_add, List.filter_append, List.map_append]
-  have hfirst : (l.zipIdx.filter fun e =>
-      (List.replicate (l ++ l.reverse).length true).getD e.2 false &&
-        decide ((l ++ l.reverse).idxOf e.1 = e.2)) = l.zipIdx := by
-    apply List.filter_eq_self.mpr
-    rintro ⟨i, k⟩ hik
-    obtain ⟨hk, he⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hik)
-    have hki : k = i.val := by simpa [l] using congrArg Fin.val he
-    have hlt : k < (l ++ l.reverse).length := by simp [l] at hk ⊢; omega
-    rw [List.getD_eq_getElem _ _ (by simpa only [List.length_replicate] using hlt)]
-    simp [hi, hki]
-  have hlast : (l.reverse.zipIdx l.length |>.filter fun e =>
-      (List.replicate (l ++ l.reverse).length true).getD e.2 false &&
-        decide ((l ++ l.reverse).idxOf e.1 = e.2)) = [] := by
-    apply List.filter_eq_nil_iff.mpr
-    rintro ⟨i, k⟩ hik
-    have hk := List.le_snd_of_mem_zipIdx hik
-    have hn : (l ++ l.reverse).idxOf i ≠ k := by rw [hi]; simp [l] at hk; omega
-    simp [hn]
-  rw [hfirst, hlast, List.map_nil, List.append_nil, List.zipIdx_map_fst]
+  rw [vars_finBoundary, selectDistinct_replicate_eq_eraseDups, List.eraseDups_append,
+    List.eraseDups_eq_self.mpr (List.nodup_finRange n)]
+  have hremoved : (List.finRange n).reverse.removeAll (List.finRange n) = [] :=
+    List.filter_eq_nil_iff.mpr fun v _ => by simp
+  simp [hremoved]
 
 private theorem numVars_finBoundary (r : Rel) (n : ℕ) : (finBoundary r n).numVars = n := by
   rw [← length_distinctVars, distinctVars_finBoundary, List.length_finRange]

@@ -1247,60 +1247,27 @@ private theorem primrec₂_mlExpand : Primrec₂ mlExpand := by
       (Primrec.const []) hh
   exact hfold.of_eq fun _ _ => rfl
 
-private theorem foldr_filter_not_mem_prefix {E : List (List Bool)} {seen : List (List Bool)} :
-    ∀ v ∈ E.foldr (fun v acc => if seen.any (fun u => decide (u <+: v)) then acc else v :: acc) [],
-      v ∈ E ∧ ∀ u ∈ seen, ¬ (u <+: v) := by
-  intro v hv
-  induction E with
-  | nil => simp at hv
-  | cons a rest ih =>
-    simp only [List.foldr_cons] at hv
-    by_cases ha : seen.any (fun u => decide (u <+: a)) = true
-    · simp only [ha, ↓reduceIte] at hv
-      have ⟨h1, h2⟩ := ih hv
-      exact ⟨List.mem_cons_of_mem a h1, h2⟩
-    · have haf : seen.any (fun u => decide (u <+: a)) = false := Bool.eq_false_iff.mpr ha
-      simp only [haf, Bool.false_eq_true, ↓reduceIte, List.mem_cons] at hv
-      rcases hv with rfl | hv'
-      · refine ⟨List.mem_cons_self, fun u hu huv => ?_⟩
-        apply ha
-        exact List.any_eq_true.mpr ⟨u, hu, decide_eq_true huv⟩
-      · have ⟨h1, h2⟩ := ih hv'
-        exact ⟨List.mem_cons_of_mem a h1, h2⟩
+private theorem foldr_filter_not_mem_prefix_eq_filter (E seen : List (List Bool)) :
+    E.foldr (fun v acc => if seen.any (fun u => decide (u <+: v)) then acc else v :: acc) [] =
+      E.filter (fun v => !(seen.any (fun u => decide (u <+: v)))) := by
+  rw [List.filter_eq_foldr]
+  congr 1
+  funext v acc
+  cases seen.any (fun u => decide (u <+: v)) <;> rfl
 
-private theorem mem_foldr_filter_not_mem_prefix {E seen : List (List Bool)} {v : List Bool}
-    (hvE : v ∈ E) (hvnot : ∀ u ∈ seen, ¬ (u <+: v)) :
+private theorem mem_foldr_filter_not_mem_prefix_iff {E seen : List (List Bool)} {v : List Bool} :
     v ∈ E.foldr (fun s acc =>
-      if seen.any (fun u => decide (u <+: s)) then acc else s :: acc) [] := by
-  induction E with
-  | nil => simp at hvE
-  | cons a rest ih =>
-    simp only [List.foldr_cons]
-    by_cases ha : seen.any (fun u => decide (u <+: a)) = true
-    · simp only [ha, ↓reduceIte]
-      rcases List.mem_cons.mp hvE with rfl | hv'
-      · obtain ⟨u, hu, huv⟩ := List.any_eq_true.mp ha
-        exact absurd (decide_eq_true_eq.mp huv) (hvnot u hu)
-      · exact ih hv'
-    · have haf : seen.any (fun u => decide (u <+: a)) = false := Bool.eq_false_iff.mpr ha
-      simp only [haf, Bool.false_eq_true, ↓reduceIte, List.mem_cons]
-      rcases List.mem_cons.mp hvE with rfl | hv'
-      · exact Or.inl rfl
-      · exact Or.inr (ih hv')
+      if seen.any (fun u => decide (u <+: s)) then acc else s :: acc) [] ↔
+      v ∈ E ∧ ∀ u ∈ seen, ¬ (u <+: v) := by
+  rw [foldr_filter_not_mem_prefix_eq_filter, List.mem_filter]
+  simp only [Bool.not_eq_true_eq_eq_false, List.any_eq_false, decide_eq_true_eq]
 
 private theorem nodup_foldr_filter {E : List (List Bool)} (hE : E.Nodup)
     (seen : List (List Bool)) :
     (E.foldr (fun s acc =>
       if seen.any (fun u => decide (u <+: s)) then acc else s :: acc) []).Nodup := by
-  induction E with
-  | nil => simp
-  | cons a rest ih =>
-    rcases List.nodup_cons.mp hE with ⟨ha_not, hrest⟩
-    simp only [List.foldr_cons]
-    split_ifs with h
-    · exact ih hrest
-    · refine List.nodup_cons.mpr ⟨fun hmem => ha_not ?_, ih hrest⟩
-      exact (foldr_filter_not_mem_prefix a hmem).1
+  rw [foldr_filter_not_mem_prefix_eq_filter]
+  exact hE.filter _
 
 /-- Stage enumeration for level `2 * k + 2` of a code `e`. -/
 private def levelStageWord (e : Code) (k j : ℕ) : Option (List Bool) :=
@@ -1394,7 +1361,7 @@ private theorem mlExpand_spec (w : List Bool) (seen : List (List Bool)) :
   set L := max w.length M
   have hprop : ∀ v ∈ mlExpand w seen, w <+: v ∧ v.length = L ∧ ∀ u ∈ seen, ¬ (u <+: v) := by
     intro v hv
-    have ⟨hvE, hvnot⟩ := foldr_filter_not_mem_prefix v hv
+    have ⟨hvE, hvnot⟩ := mem_foldr_filter_not_mem_prefix_iff.mp hv
     obtain ⟨t, htE, rfl⟩ := List.mem_map.mp hvE
     have htlen := Cslib.BitString.length_of_mem_enumList htE
     refine ⟨List.prefix_append w t, ?_, hvnot⟩
@@ -1500,7 +1467,7 @@ private theorem mlLevelTrace_covers (e : Code) (x : ℕ → Bool) (k j : ℕ) :
             mem_prefixCylinderList.mpr fun idx => by simp [v]
           have hv_not : ∀ u ∈ seen, ¬ (u <+: v) := fun u hu huv =>
             hex_seen ⟨u, hu, prefixCylinderList_subset_of_isPrefix huv hv_mem⟩
-          have hv_new : v ∈ new := mem_foldr_filter_not_mem_prefix hvE hv_not
+          have hv_new : v ∈ new := mem_foldr_filter_not_mem_prefix_iff.mpr ⟨hvE, hv_not⟩
           exact ⟨v, List.mem_append_right _ hv_new, hv_mem⟩
 
 private theorem mlLevelTrace_mono (e : Code) (k : ℕ) {m n : ℕ} (hmn : m ≤ n) {v : List Bool}

@@ -22,6 +22,7 @@ public import Mathlib.Data.List.DropRight
   neither prefix coincide.
 * `List.exists_eq_append_cons_of_exists_mem`: a list with an element satisfying `p` splits at its
   first such element.
+* `List.Sublist.exists_eq_append_cons_append_cons`: split a list at the two elements of a sublist.
 * `List.flatMap_singleton_injective`: a substitution by singletons is injective on words whenever
   the underlying map is injective.
 * `List.replicate_not_append_cons_inj`, `List.replicate_true_append_false_inj`: a unary block
@@ -32,7 +33,7 @@ public import Mathlib.Data.List.DropRight
   word by its first delimiter.
 -/
 
-@[expose] public section
+public section
 
 /-- Dropping from the right of an appended list drops from the suffix first. -/
 theorem List.rdropWhile_append {α : Type*} (p : α → Bool) (l₁ l₂ : List α) :
@@ -88,6 +89,14 @@ theorem List.exists_eq_append_cons_of_exists_mem {α : Type*} {p : α → Prop} 
       (l.find? fun x => decide (p x)).isSome)
   obtain ⟨hpx, u, v, rfl, hu⟩ := List.find?_eq_some_iff_append.mp hx
   exact ⟨u, x, v, rfl, of_decide_eq_true hpx, fun y hy => by simpa using hu y hy⟩
+
+/-- A two-element sublist splits the source list at the two occurrences in their order. -/
+theorem List.Sublist.exists_eq_append_cons_append_cons {α : Type*} {a b : α} {l : List α}
+    (h : List.Sublist [a, b] l) : ∃ front mid back, l = front ++ a :: (mid ++ b :: back) := by
+  obtain ⟨left, right, rfl, ha, hb⟩ := List.cons_sublist_iff.mp h
+  obtain ⟨front, tail, rfl⟩ := List.append_of_mem ha
+  obtain ⟨head, back, rfl⟩ := List.append_of_mem (List.singleton_sublist.mp hb)
+  exact ⟨front, tail ++ head, back, by simp only [List.append_assoc, List.cons_append]⟩
 
 /-- A substitution by singletons is injective on words whenever the underlying map is injective. -/
 theorem List.flatMap_singleton_injective {α β : Type*} {f : α → β} (hf : Function.Injective f) :

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Basic
 import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.CallIndex
+import CslibFrontier.Foundations.Data.List.KeyedFlatMap
 import Mathlib.Data.List.Dedup
 import Mathlib.Data.List.Nodup
 import Mathlib.Data.List.Perm.Basic
@@ -586,37 +587,21 @@ private theorem nthObjPos_flatMap_toEvents [DecidableEq Obj] (calls : List (OpCa
 private theorem objSubhistory_flatMap_of_nodup [DecidableEq Obj] {l : List Obj} (hnd : l.Nodup)
     (f : Obj → History P Op Resp) (hobj : ∀ y ∈ l, ∀ e ∈ f y, e.obj = y) (x : Obj) :
     History.objSubhistory (l.flatMap f) x = if x ∈ l then f x else [] := by
-  induction l with
-  | nil => simp only [List.flatMap_nil, History.objSubhistory_nil, List.not_mem_nil, ↓reduceIte]
-  | cons y rest ih =>
-    obtain ⟨hynot, hnd_rest⟩ := List.nodup_cons.mp hnd
-    simp only [List.flatMap_cons, History.objSubhistory_append, List.mem_cons]
-    have ih' := ih hnd_rest (fun z hz => hobj z (List.mem_cons_of_mem _ hz))
-    by_cases hxy : x = y
-    · subst hxy
-      simp only [true_or, ↓reduceIte, ih', hynot, List.append_nil]
-      exact History.objSubhistory_eq_self_of_forall_obj (hobj x List.mem_cons_self)
-    · have hfy : History.objSubhistory (f y) x = [] :=
-        History.objSubhistory_eq_nil_of_forall_ne fun e he => by
-          rw [hobj y List.mem_cons_self e he]; exact Ne.symm hxy
-      simp only [hxy, false_or, hfy, List.nil_append, ih']
+  rw [History.objSubhistory, List.filter_flatMap]
+  change (l.flatMap fun y => History.objSubhistory (f y) x) = _
+  rw [List.flatMap_eq_if_mem_of_eq_nil hnd _ x (fun y hy hne =>
+    History.objSubhistory_eq_nil_of_forall_ne fun e he => by rw [hobj y hy e he]; exact hne)]
+  split_ifs with hx
+  · exact History.objSubhistory_eq_self_of_forall_obj (hobj x hx)
+  · rfl
 
 private theorem procSubhistory_flatMap_eq_single [DecidableEq P] [DecidableEq Obj]
     {l : List Obj} (hnd : l.Nodup) (f : Obj → History P Op Resp) (p : P) (x₀ : Obj)
     (hother : ∀ y ∈ l, y ≠ x₀ → History.procSubhistory (f y) p = []) :
     History.procSubhistory (l.flatMap f) p =
       if x₀ ∈ l then History.procSubhistory (f x₀) p else [] := by
-  induction l with
-  | nil => simp only [List.flatMap_nil, History.procSubhistory_nil, List.not_mem_nil, ↓reduceIte]
-  | cons y rest ih =>
-    obtain ⟨hynot, hnd_rest⟩ := List.nodup_cons.mp hnd
-    simp only [List.flatMap_cons, History.procSubhistory_append, List.mem_cons]
-    have ih' := ih hnd_rest (fun z hz => hother z (List.mem_cons_of_mem _ hz))
-    by_cases hxy : x₀ = y
-    · subst hxy
-      simp only [true_or, ↓reduceIte, ih', hynot, List.append_nil]
-    · rw [hother y List.mem_cons_self (Ne.symm hxy), List.nil_append, ih']
-      simp only [hxy, false_or]
+  rw [History.procSubhistory, List.filter_flatMap]
+  exact List.flatMap_eq_if_mem_of_eq_nil hnd (fun y => History.procSubhistory (f y) p) x₀ hother
 
 end LocalityInfrastructure
 

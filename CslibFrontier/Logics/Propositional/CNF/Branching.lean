@@ -544,19 +544,18 @@ theorem modelCountOn_cons_unit_eq_substLit {l : Literal V} {φ : CNF V} {U : Fin
 theorem card_eraseLits_add {lits : List (Literal V)} {U : Finset V}
     (hnodup : (lits.map Prod.fst).Nodup) (hsub : ∀ l ∈ lits, l.1 ∈ U) :
     (eraseLits lits U).card + lits.length = U.card := by
-  induction lits generalizing U with
-  | nil => simp only [eraseLits, List.foldl_nil, List.length_nil, Nat.add_zero]
-  | cons l rest ih =>
-    rw [List.map_cons, List.nodup_cons] at hnodup
-    have hlU : l.1 ∈ U := hsub l List.mem_cons_self
-    have hrest : ∀ l' ∈ rest, l'.1 ∈ U.erase l.1 := by
-      intro l' hl'
-      refine Finset.mem_erase.mpr ⟨fun heq => hnodup.1 ?_, hsub l' (List.mem_cons_of_mem _ hl')⟩
-      exact List.mem_map.mpr ⟨l', hl', heq⟩
-    have hstep := ih hnodup.2 hrest
-    have herase : (U.erase l.1).card + 1 = U.card := Finset.card_erase_add_one hlU
-    simp only [eraseLits, List.foldl_cons, List.length_cons] at hstep ⊢
-    omega
+  have herase (ls : List (Literal V)) (S : Finset V) :
+      eraseLits ls S = S \ (ls.map Prod.fst).toFinset := by
+    induction ls generalizing S with
+    | nil => simp [eraseLits]
+    | cons l ls ih =>
+      change eraseLits ls (S.erase l.1) = _
+      rw [ih, ← Finset.sdiff_singleton_eq_erase, sdiff_sdiff, List.map_cons,
+        List.toFinset_cons, Finset.insert_eq]
+  rw [herase, ← List.length_map (as := lits) Prod.fst, ← List.toFinset_card_of_nodup hnodup]
+  exact Finset.card_sdiff_add_card_eq_card (fun v hv => by
+    obtain ⟨l, hl, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hv)
+    exact hsub l hl)
 
 /-- `substLits` preserves `vars.toFinset ⊆ eraseLits lits U` when `φ.vars.toFinset ⊆ U`. -/
 theorem vars_substLits_subset {lits : List (Literal V)} {φ : CNF V} {U : Finset V}

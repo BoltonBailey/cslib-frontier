@@ -511,16 +511,9 @@ theorem mem_lits_cons {e : Entry} {M : Trail} {y : Literal ℕ} :
 /-- On a trail assigning each variable once, a literal is determined by its variable. -/
 theorem eq_of_mem_lits {M : Trail} (hM : (Trail.vars M).Nodup) {a b : Literal ℕ}
     (ha : a ∈ Trail.lits M) (hb : b ∈ Trail.lits M) (h : a.1 = b.1) : a = b := by
-  induction M with
-  | nil => simp [Trail.lits] at ha
-  | cons e M ih =>
-    simp only [Trail.vars, List.map_cons, List.nodup_cons] at hM
-    rw [mem_lits_cons] at ha hb
-    rcases ha with rfl | ha <;> rcases hb with rfl | hb
-    · rfl
-    · exact absurd (by rw [show e.var = b.1 from h]; exact Trail.mem_vars_of_mem_lits hb) hM.1
-    · exact absurd (by rw [show e.var = a.1 from h.symm]; exact Trail.mem_vars_of_mem_lits ha) hM.1
-    · exact ih hM.2 ha hb
+  have hvars : ((Trail.lits M).map Prod.fst).Nodup := by
+    simpa only [Trail.lits, Trail.vars, List.map_map, Function.comp_def, Entry.var] using hM
+  exact List.inj_on_of_nodup_map hvars ha hb h
 
 /-! ### Conflict analysis with marks -/
 

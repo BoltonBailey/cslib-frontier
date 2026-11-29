@@ -189,9 +189,10 @@ theorem nodup_gonzalez [Zero α] (hself : ∀ x, d x x = 0) (hpos : ∀ x y, x �
     match hm : P.argmax (centerDist d (gonzalez d P k).toFinset) with
     | none => exact absurd (List.argmax_eq_none.1 hm) hP
     | some x =>
-      refine List.nodup_append.2 ⟨ih (Nat.le_of_succ_le hk), List.nodup_singleton x, ?_⟩
-      rintro a ha _ hb rfl
-      rw [List.mem_singleton.1 hb] at ha
+      change (gonzalez d P k ++ [x]).Nodup
+      rw [← List.concat_eq_append]
+      refine (ih (Nat.le_of_succ_le hk)).concat ?_
+      intro ha
       have hsub : P.toFinset ⊆ (gonzalez d P k).toFinset := fun y hy => by
         obtain ⟨c, hc, hyc⟩ := centerDist_le_coe_iff.1
           ((List.le_of_mem_argmax (List.mem_toFinset.1 hy) hm).trans

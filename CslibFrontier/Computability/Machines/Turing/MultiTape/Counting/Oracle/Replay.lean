@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Oracle.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Certificate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Execution
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 
 /-!
 # Canonical replay of oracle occurrence traces
@@ -76,11 +77,8 @@ theorem nodup_indexWords (bound fuel : ℕ) : (indexWords bound fuel).Nodup := b
   induction fuel with
   | zero => simp [indexWords]
   | succ fuel ih =>
-    refine List.nodup_flatMap.mpr ⟨fun _ _ => ih.map List.cons_injective,
-      List.nodup_range.imp fun hne => List.disjoint_left.mpr fun _ h1 h2 => ?_⟩
-    obtain ⟨_, _, rfl⟩ := List.mem_map.mp h1
-    obtain ⟨_, _, heq⟩ := List.mem_map.mp h2
-    exact hne (List.cons.inj heq).1.symm
+    exact List.nodup_flatMap_map List.nodup_range (fun _ => ih)
+      (f := List.cons) fun _ _ _ _ h => List.cons.inj h
 
 variable {k : ℕ} {Symbol Control Operation : Type} [DecidableEq Operation]
   {input : List Symbol}

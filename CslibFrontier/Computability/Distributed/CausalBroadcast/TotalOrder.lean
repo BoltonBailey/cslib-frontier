@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.CausalBroadcast.Causal
+public import CslibFrontier.Foundations.Data.List.Sort
 public import Cslib.Computability.Distributed.FLP.Impossibility
 import Cslib.Computability.Distributed.FLP.FairScheduler
 import Mathlib.Data.Finset.Max
@@ -89,8 +90,7 @@ and its fault-tolerance contrast against single-group Causal Broadcast (after Ha
   adapter reducing binary consensus to one-shot `TotalOrderBroadcastAlg`.
 * `Cslib.Distributed.CausalBroadcast.zeroFaultTotalOrderAlg`: deterministic fixed-sequencer
   one-shot algorithm solving `0`-fault `SolvesTotalOrderBroadcast`.
-* `Cslib.Distributed.CausalBroadcast.insertSorted`,
-  `Cslib.Distributed.CausalBroadcast.canonicalBatch`,
+* `Cslib.Distributed.CausalBroadcast.canonicalBatch`,
   `Cslib.Distributed.CausalBroadcast.runConsensusSlots`: executable canonical `[LinearOrder Msg]`
   batch-delivery engine for sequential consensus slots.
 * `Cslib.Distributed.CausalBroadcast.ConsensusSlotExec`: abstract discrete-time (`t : ℕ`) execution
@@ -1886,15 +1886,6 @@ end ZeroFaultSequencer
 
 section ConsensusToTotalOrder
 
-/-- Insert `x` into a strictly sorted list `ys` (with respect to `<`), omitting duplicates. -/
-@[expose]
-def insertSorted {Msg : Type*} [LinearOrder Msg] (x : Msg) : List Msg → List Msg
-  | [] => [x]
-  | y :: ys =>
-    if x < y then x :: y :: ys
-    else if x = y then y :: ys
-    else y :: insertSorted x ys
-
 /-- Given the list `alreadyDelivered` of previously A-delivered messages and a raw Consensus-decided
 batch `rawBatch`, filter out already-delivered messages, deduplicate, and sort into canonical
 strictly increasing `[LinearOrder Msg]` order ([ChandraToueg1996], §7.1, Figure 7, Task 3, p. 249;
@@ -1905,50 +1896,13 @@ def canonicalBatch {Msg : Type*} [LinearOrder Msg]
   | [] => []
   | m :: ms =>
     let rest := canonicalBatch alreadyDelivered ms
-    if m ∈ alreadyDelivered then rest else insertSorted m rest
+    if m ∈ alreadyDelivered then rest else List.insertSortedUnique m rest
 
 /-- Fold a finite list of Consensus-decided batches into the resulting chronological A-delivery log,
 appending `canonicalBatch acc batch` at each sequential slot. -/
 @[expose]
 def runConsensusSlots {Msg : Type*} [LinearOrder Msg] (batches : List (List Msg)) : List Msg :=
   batches.foldl (fun acc batch => acc ++ canonicalBatch acc batch) []
-
-private theorem mem_insertSorted {Msg : Type*} [LinearOrder Msg] (x z : Msg) (l : List Msg) :
-    z ∈ insertSorted x l ↔ z = x ∨ z ∈ l := by
-  induction l with
-  | nil => simp [insertSorted]
-  | cons y ys ih =>
-    simp only [insertSorted]
-    split_ifs with hlt heq
-    · simp
-    · subst heq
-      simp only [List.mem_cons]
-      tauto
-    · simp only [List.mem_cons, ih]
-      tauto
-
-private theorem insertSorted_pairwise_lt {Msg : Type*} [LinearOrder Msg] (x : Msg)
-    {l : List Msg} (hl : l.Pairwise (· < ·)) :
-    (insertSorted x l).Pairwise (· < ·) := by
-  induction l with
-  | nil => simp [insertSorted]
-  | cons y ys ih =>
-    rw [List.pairwise_cons] at hl
-    obtain ⟨hy_lt, hys⟩ := hl
-    simp only [insertSorted]
-    split_ifs with hlt heq
-    · rw [List.pairwise_cons]
-      refine ⟨fun z hz => ?_, List.pairwise_cons.mpr ⟨hy_lt, hys⟩⟩
-      rcases List.mem_cons.mp hz with rfl | hz'
-      · exact hlt
-      · exact lt_trans hlt (hy_lt z hz')
-    · exact List.pairwise_cons.mpr ⟨hy_lt, hys⟩
-    · have hyx : y < x := lt_of_le_of_ne (le_of_not_gt hlt) (Ne.symm heq)
-      rw [List.pairwise_cons]
-      refine ⟨fun z hz => ?_, ih hys⟩
-      rcases (mem_insertSorted x z ys).mp hz with rfl | hz'
-      · exact hyx
-      · exact hy_lt z hz'
 
 private theorem mem_canonicalBatch {Msg : Type*} [LinearOrder Msg]
     (deliv raw : List Msg) (m : Msg) :
@@ -1961,7 +1915,7 @@ private theorem mem_canonicalBatch {Msg : Type*} [LinearOrder Msg]
     · simp only [ih, List.mem_cons]
       exact ⟨fun ⟨h1, h2⟩ => ⟨Or.inr h1, h2⟩,
         fun ⟨h1, h2⟩ => ⟨h1.resolve_left (fun heq => h2 (heq ▸ hmem)), h2⟩⟩
-    · rw [mem_insertSorted, ih]
+    · rw [List.mem_insertSortedUnique, ih]
       simp only [List.mem_cons]
       exact ⟨fun h =>
           h.elim (fun heq => ⟨Or.inl heq, heq ▸ hmem⟩) (fun ⟨h1, h2⟩ => ⟨Or.inr h1, h2⟩),
@@ -1976,7 +1930,7 @@ private theorem canonicalBatch_pairwise_lt {Msg : Type*} [LinearOrder Msg]
     simp only [canonicalBatch]
     split_ifs
     · exact ih
-    · exact insertSorted_pairwise_lt hd ih
+    · exact ih.insertSortedUnique hd
 
 /-- Extensionality of `canonicalBatch` on undelivered elements: two raw Consensus-decided batches
 with the same undelivered elements produce the identical canonical sequence

@@ -15,6 +15,8 @@ public import CslibFrontier.Computability.Complexity.FineGrained.MaxSAT.Histogra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
@@ -1181,16 +1183,12 @@ def lookupVar (answers : List (Literal ℕ)) (v : ℕ) : Bool :=
 private theorem lookupVar_eq_of_mem {answers : List (Literal ℕ)}
     (hnodup : (answers.map Prod.fst).Nodup) {v : ℕ} {b : Bool} (hmem : (v, b) ∈ answers) :
     lookupVar answers v = b := by
-  induction answers with
-  | nil => simp at hmem
-  | cons hd tl ih =>
-    rw [List.map_cons, List.nodup_cons] at hnodup
-    unfold lookupVar at ih ⊢
-    rcases List.mem_cons.mp hmem with rfl | htl
-    · simp
-    · have hne : hd.1 ≠ v := fun h => hnodup.1 (h ▸ List.mem_map_of_mem (f := Prod.fst) htl)
-      rw [List.find?_cons_of_neg (by simp [hne])]
-      exact ih hnodup.2 htl
+  have hlookup : lookupVar answers v =
+      ((answers.find? fun l => l.1 == v).map Prod.snd).getD false := by
+    unfold lookupVar
+    cases answers.find? (fun l => l.1 == v) <;> rfl
+  simp only [hlookup, BEq.comm (b := v), ← List.lookup_eq_map_find?,
+    (List.lookup_eq_some_iff_mem hnodup).mpr hmem, Option.getD_some]
 
 private theorem countP_eval_eq_satisfiedBy_add_applyPartial {answers : List (Literal ℕ)}
     {σ : ℕ → Bool} (hagree : ∀ l ∈ answers, σ l.1 = l.2) (φ : CNF ℕ) :

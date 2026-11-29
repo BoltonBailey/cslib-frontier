@@ -217,29 +217,23 @@ theorem FHTree.root_mem_nodes {n : ℕ} (T : FHTree n) : T.root ∈ T.nodes :=
 theorem FHTree.size_pos {n : ℕ} (T : FHTree n) : 1 ≤ T.size :=
   match T with | .node _ _ => Nat.succ_pos _
 
+private theorem forestNodes_eq_flatMap {n : ℕ} (ts : List (FHTree n)) :
+    forestNodes ts = ts.flatMap FHTree.nodes := by
+  induction ts with
+  | nil => rfl
+  | cons T ts ih => rw [forestNodes, List.flatMap_cons, ih]
+
 theorem forestNodes_append {n : ℕ} (ts₁ ts₂ : List (FHTree n)) :
     forestNodes (ts₁ ++ ts₂) = forestNodes ts₁ ++ forestNodes ts₂ := by
-  induction ts₁ with
-  | nil => simp only [List.nil_append, forestNodes]
-  | cons T ts ih =>
-    simp only [List.cons_append, forestNodes, ih, List.append_assoc]
+  simp only [forestNodes_eq_flatMap, List.flatMap_append]
 
 theorem mem_forestNodes_iff {n : ℕ} {ts : List (FHTree n)} {x : Fin n} :
     x ∈ forestNodes ts ↔ ∃ T ∈ ts, x ∈ T.nodes := by
-  induction ts with
-  | nil => simp only [forestNodes, List.not_mem_nil, false_and, exists_false]
-  | cons T rest ih =>
-    simp only [forestNodes, List.mem_append, ih, List.mem_cons, exists_eq_or_imp]
+  rw [forestNodes_eq_flatMap, List.mem_flatMap]
 
 theorem forestNodes_perm {n : ℕ} {ts₁ ts₂ : List (FHTree n)} (hp : ts₁.Perm ts₂) :
     (forestNodes ts₁).Perm (forestNodes ts₂) := by
-  induction hp with
-  | nil => exact List.Perm.nil
-  | cons T _ ih => exact List.Perm.append_left T.nodes ih
-  | swap T₁ T₂ ts =>
-    simp only [forestNodes, ← List.append_assoc]
-    exact List.Perm.append_right (forestNodes ts) List.perm_append_comm
-  | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
+  simpa only [forestNodes_eq_flatMap] using hp.flatMap_right FHTree.nodes
 
 theorem forestNodes_length_ge {n : ℕ} (ts : List (FHTree n)) :
     ts.length ≤ (forestNodes ts).length := by
@@ -251,25 +245,16 @@ theorem forestNodes_length_ge {n : ℕ} (ts : List (FHTree n)) :
 
 theorem forestNodes_nodup_tree {n : ℕ} {ts : List (FHTree n)} (hnd : (forestNodes ts).Nodup)
     {T : FHTree n} (hT : T ∈ ts) : T.nodes.Nodup := by
-  obtain ⟨l₁, l₂, rfl⟩ := List.append_of_mem hT
-  rw [forestNodes_append, forestNodes] at hnd
-  exact (List.nodup_append.mp (List.nodup_append.mp hnd).2.1).1
+  rw [forestNodes_eq_flatMap] at hnd
+  exact (List.nodup_flatMap.mp hnd).1 T hT
 
 theorem forestNodes_nodup_disjoint {n : ℕ} {ts : List (FHTree n)} (hnd : (forestNodes ts).Nodup)
     {T₁ T₂ : FHTree n} (h₁ : T₁ ∈ ts) (h₂ : T₂ ∈ ts) (hne : T₁ ≠ T₂)
     {x : Fin n} (hx₁ : x ∈ T₁.nodes) (hx₂ : x ∈ T₂.nodes) : False := by
-  induction ts with
-  | nil => exact absurd h₁ List.not_mem_nil
-  | cons hd tl ih =>
-    simp only [forestNodes] at hnd
-    obtain ⟨_, hnd_tl, hdisj⟩ := List.nodup_append.mp hnd
-    rcases List.mem_cons.mp h₁ with rfl | h₁_tl
-    · rcases List.mem_cons.mp h₂ with rfl | h₂_tl
-      · exact hne rfl
-      · exact hdisj x hx₁ x (mem_forestNodes_iff.mpr ⟨T₂, h₂_tl, hx₂⟩) rfl
-    · rcases List.mem_cons.mp h₂ with rfl | h₂_tl
-      · exact hdisj x hx₂ x (mem_forestNodes_iff.mpr ⟨T₁, h₁_tl, hx₁⟩) rfl
-      · exact ih hnd_tl h₁_tl h₂_tl
+  rw [forestNodes_eq_flatMap] at hnd
+  have : Std.Symm (fun (T U : FHTree n) => List.Disjoint T.nodes U.nodes) :=
+    ⟨fun _ _ h => h.symm⟩
+  exact (List.nodup_flatMap.mp hnd).2.forall h₁ h₂ hne hx₁ hx₂
 
 /-! ## Subtree and root invariants -/
 

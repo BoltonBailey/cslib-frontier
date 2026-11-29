@@ -381,20 +381,6 @@ theorem Circuit.gate_of_mem_tail_criticalPathAux (C : Circuit σ n m) (fuel : �
   | input _ => simp at hlt
   | gate k => exact ⟨k, rfl⟩
 
-/-- `C.criticalPathAux fuel v` contains no duplicate wires. -/
-theorem Circuit.nodup_criticalPathAux (C : Circuit σ n m) :
-    ∀ (fuel : ℕ) (v : Wire n C.size), (C.criticalPathAux fuel v).Nodup
-  | 0, v => by simp [Circuit.criticalPathAux]
-  | fuel + 1, v => by
-    cases h : C.uniqueReaderSlot v with
-    | none => simp [Circuit.criticalPathAux, h]
-    | some s =>
-      -- The path continues from `v` with a tail of strictly larger rank, so `v` does not recur.
-      have hrank := C.rank_lt_of_mem_tail_criticalPathAux (fuel + 1) v v
-      simp only [Circuit.criticalPathAux, h, List.tail_cons] at hrank
-      simp only [Circuit.criticalPathAux, h, List.nodup_cons]
-      exact ⟨fun hmem => Nat.lt_irrefl _ (hrank hmem), C.nodup_criticalPathAux fuel (.gate s.1)⟩
-
 /-- Along `C.criticalPathAux fuel v`, topological ranks strictly increase with list index. -/
 theorem Circuit.rank_lt_criticalPathAux_getElem (C : Circuit σ n m) :
     ∀ (fuel : ℕ) (v : Wire n C.size) {i j : ℕ}
@@ -423,6 +409,12 @@ theorem Circuit.rank_lt_criticalPathAux_getElem (C : Circuit σ n m) :
             (by grind [Circuit.criticalPathAux, List.length_cons])
             (by grind [Circuit.criticalPathAux, List.length_cons])
             (by omega)
+
+/-- `C.criticalPathAux fuel v` contains no duplicate wires. -/
+theorem Circuit.nodup_criticalPathAux (C : Circuit σ n m) (fuel : ℕ) (v : Wire n C.size) :
+    (C.criticalPathAux fuel v).Nodup :=
+  List.pairwise_iff_getElem.mpr fun _ _ hi hj hij he =>
+    (Nat.ne_of_lt (C.rank_lt_criticalPathAux_getElem fuel v hi hj hij)) (congrArg Wire.rank he)
 
 /-- Every consecutive pair `(p[i], p[i + 1])` in `C.criticalPathAux fuel v` witnesses a unique
 outgoing slot reading `p[i]` at gate `p[i + 1]`. -/

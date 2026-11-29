@@ -126,21 +126,19 @@ theorem length_le_card_of_pairwise_lt (hsymm : ∀ x y, d x y = d y x)
     (hcov : ∀ v ∈ M, ∃ c ∈ C, d v c ≤ r) (hM : M.Pairwise fun a b => 2 * r < d a b) :
     M.length ≤ C.card := by
   classical
-  induction M generalizing C with
-  | nil => exact Nat.zero_le _
-  | cons a M ih =>
-    rw [List.pairwise_cons] at hM
-    obtain ⟨c, hc, hac⟩ := hcov a List.mem_cons_self
-    -- the other entries are covered by the remaining centers
-    have hlen := ih (C := C.erase c) (fun v hv => by
-      obtain ⟨c', hc', hvc'⟩ := hcov v (List.mem_cons_of_mem a hv)
-      refine ⟨c', Finset.mem_erase.2 ⟨?_, hc'⟩, hvc'⟩
-      rintro rfl
-      exact (hM.1 v hv).not_ge
-        ((htri a c' v).trans (two_mul r ▸ add_le_add hac (hsymm c' v ▸ hvc')))) hM.2
-    have hpos := Finset.card_pos.2 ⟨c, hc⟩
-    rw [Finset.card_erase_of_mem hc] at hlen
-    exact Nat.succ_le_of_lt (by omega)
+  choose c hc hd using fun i : Fin M.length => hcov M[i] (List.getElem_mem i.isLt)
+  let center (i : Fin M.length) : C := ⟨c i, hc i⟩
+  have hsep (i j : Fin M.length) (hij : i < j) : center i ≠ center j := by
+    intro he
+    have hcenter : c i = c j := congrArg Subtype.val he
+    have hdj : d (c i) M[j] ≤ r := by rw [hcenter, hsymm]; exact hd j
+    exact (List.pairwise_iff_getElem.mp hM i j i.isLt j.isLt hij).not_ge
+      ((htri _ (c i) _).trans (two_mul r ▸ add_le_add (hd i) hdj))
+  have hinj : Function.Injective center := by
+    intro i j he
+    exact le_antisymm (le_of_not_gt fun h => hsep j i h he.symm)
+      (le_of_not_gt fun h => hsep i j h he)
+  simpa only [Fintype.card_fin, Fintype.card_coe] using Fintype.card_le_of_injective center hinj
 
 end Packing
 

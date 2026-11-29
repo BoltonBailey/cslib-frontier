@@ -96,15 +96,11 @@ theorem mem_of_lookup_eq_some (h : List.lookup k l = some b) : (k, b) ∈ l := b
 theorem lookup_eq_some_iff_mem (h : (l.map Prod.fst).Nodup) :
     List.lookup k l = some b ↔ (k, b) ∈ l := by
   refine ⟨mem_of_lookup_eq_some, fun hm => ?_⟩
-  induction l with
-  | nil => cases hm
-  | cons a l ih =>
-    obtain ⟨h1, h2⟩ := List.nodup_cons.1 h
-    rcases List.mem_cons.1 hm with rfl | hm'
-    · exact List.lookup_cons_self
-    · obtain ⟨a₁, a₂⟩ := a
-      rw [lookup_cons_of_ne fun hk => h1 (List.mem_map.2 ⟨(k, b), hm', hk⟩)]
-      exact ih h2 hm'
+  cases he : List.lookup k l with
+  | none => simpa using List.lookup_eq_none_iff.mp he (k, b) hm
+  | some c =>
+    exact congrArg (fun p : α × β => some p.2)
+      (List.inj_on_of_nodup_map h (mem_of_lookup_eq_some he) hm rfl)
 
 end Lookup
 

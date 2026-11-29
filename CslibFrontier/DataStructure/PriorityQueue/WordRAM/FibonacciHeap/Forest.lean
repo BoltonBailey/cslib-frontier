@@ -65,14 +65,11 @@ open Cslib.DataStructure Cslib.DataStructure.PriorityQueue
 
 theorem map_root_nodup {n : ℕ} {cs : List (FHTree n)} (hnd : (forestNodes cs).Nodup) :
     (cs.map FHTree.root).Nodup := by
+  suffices h : (cs.map FHTree.root).Sublist (forestNodes cs) from h.nodup hnd
+  clear hnd
   induction cs with
-  | nil => exact List.nodup_nil
-  | cons c rest ih =>
-    obtain ⟨_, hnd_rest, hdisj⟩ := List.nodup_append.mp hnd
-    refine List.nodup_cons.mpr ⟨fun hmem => ?_, ih hnd_rest⟩
-    obtain ⟨c', hc', heq⟩ := List.mem_map.mp hmem
-    exact hdisj c.root c.root_mem_nodes c'.root
-      (mem_forestNodes_iff.mpr ⟨c', hc', c'.root_mem_nodes⟩) heq.symm
+  | nil => exact .slnil
+  | cons c rest ih => exact (List.singleton_sublist.mpr c.root_mem_nodes).append ih
 
 theorem forestNodes_nodup_idx_disjoint {n : ℕ} {cs : List (FHTree n)}
     (hnd : (forestNodes cs).Nodup) {i j : ℕ} (hi : i < cs.length) (hj : j < cs.length)

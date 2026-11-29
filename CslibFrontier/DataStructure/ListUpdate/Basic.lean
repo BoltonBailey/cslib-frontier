@@ -107,19 +107,12 @@ theorem IsArrangement.idxOf_inj {l : List α} (hl : IsArrangement l) {x y : α} 
 /-- Positions in a list and its reversal add up to the length minus one. -/
 theorem idxOf_reverse_add_idxOf {l : List α} (hl : l.Nodup) {x : α} (hx : x ∈ l) :
     l.reverse.idxOf x + l.idxOf x + 1 = l.length := by
-  induction l with
-  | nil => exact absurd hx List.not_mem_nil
-  | cons a t ih =>
-    obtain ⟨hat, ht⟩ := List.nodup_cons.1 hl
-    rw [List.reverse_cons, List.length_cons]
-    by_cases hxa : x = a
-    · subst hxa
-      rw [List.idxOf_append_of_notMem (fun h => hat (List.mem_reverse.1 h)), List.idxOf_cons_self,
-        List.idxOf_cons_self, List.length_reverse]
-    · have hxt : x ∈ t := (List.mem_cons.1 hx).resolve_left hxa
-      rw [List.idxOf_append_of_mem (List.mem_reverse.2 hxt), List.idxOf_cons_ne _ (Ne.symm hxa)]
-      have := ih ht hxt
-      omega
+  have hr := List.idxOf_lt_length_iff.mpr (List.mem_reverse.mpr hx)
+  have hi : l.reverse.idxOf x < l.length := by simpa only [List.length_reverse] using hr
+  have hidx := hl.idxOf_getElem (l.length - 1 - l.reverse.idxOf x)
+    (Nat.sub_one_sub_lt_of_lt hi)
+  rw [← List.getElem_reverse hr, List.getElem_idxOf] at hidx
+  omega
 
 /-- In an arrangement, exactly `l.idxOf r` items precede `r`. -/
 theorem card_filter_idxOf_lt [Fintype α] {l : List α} (hl : IsArrangement l) (r : α) :

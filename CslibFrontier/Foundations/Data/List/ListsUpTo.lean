@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.List.Nodup
@@ -81,11 +82,8 @@ theorem nodup_listsUpTo {l : List α} (hl : l.Nodup) (r : ℕ) : (l.listsUpTo r)
   induction r with
   | zero => simp [listsUpTo]
   | succ r ih =>
-    rw [listsUpTo, nodup_cons, nodup_flatMap]
-    refine ⟨by simp, fun a _ => ih.map cons_injective, ?_⟩
-    refine hl.pairwise_of_forall_ne fun a _ b _ hab P hPa hPb => ?_
-    obtain ⟨Q, -, rfl⟩ := mem_map.1 hPa
-    obtain ⟨Q', -, h⟩ := mem_map.1 hPb
-    exact hab (cons.inj h).1.symm
+    rw [listsUpTo, nodup_cons]
+    exact ⟨by simp, nodup_flatMap_map hl (fun _ => ih)
+      (f := List.cons) fun _ _ _ _ h => List.cons.inj h⟩
 
 end List

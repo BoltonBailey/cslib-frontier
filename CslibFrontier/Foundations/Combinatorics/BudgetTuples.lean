@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Order.Floor.Div
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.List.Chain
 import CslibFrontier.Foundations.Data.List.FlatMapRange
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.List.GetD
@@ -158,11 +159,9 @@ theorem nodup_budgetTuples (ws : List ℕ) (p : ℕ) : (budgetTuples ws p).Nodup
   induction ws generalizing p with
   | nil => by_cases hp : 0 < p <;> simp [hp]
   | cons w ws ih =>
-    rw [budgetTuples_cons, List.nodup_flatMap]
-    refine ⟨fun _ _ => (ih _).map List.cons_injective, List.nodup_range.imp fun hbb' x hx hy => ?_⟩
-    obtain ⟨_, -, rfl⟩ := List.mem_map.mp hx
-    obtain ⟨_, -, h⟩ := List.mem_map.mp hy
-    exact hbb' (List.cons.inj h).1.symm
+    rw [budgetTuples_cons]
+    exact List.nodup_flatMap_map List.nodup_range (fun _ => ih _)
+      (f := List.cons) fun _ _ _ _ h => List.cons.inj h
 
 /-! ### The successor walks the list -/
 

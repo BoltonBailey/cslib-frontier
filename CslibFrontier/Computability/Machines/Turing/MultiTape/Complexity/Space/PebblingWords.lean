@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Pebbling.Descending
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
@@ -421,15 +422,8 @@ abbrev encTable : List (ℕ × List Bool) ↪ List Bool := encList (encPair encN
 
 private theorem lookup_eq_find? (t : List (ℕ × List Bool)) (i : ℕ) :
     (t.lookup i).getD [] = ((t.find? fun q => decide (i = q.1)).getD (0, [])).2 := by
-  induction t with
-  | nil => rfl
-  | cons q t ih =>
-    obtain ⟨j, x⟩ := q
-    by_cases h : i = j
-    · subst h
-      simp [List.lookup]
-    · have hb : (i == j) = false := by simpa using h
-      simp [List.lookup, hb, h, ih]
+  simpa only [List.lookup_eq_map_find?, Bool.beq_eq_decide_eq] using
+    Option.getD_map Prod.snd (0, []) (t.find? fun q => decide (i = q.1))
 
 /-- A scan of a table with a test on its entries and an index takes space linear in both. -/
 private theorem scan_le (q : List (ℕ × List Bool) × ℕ) :

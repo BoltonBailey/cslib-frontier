@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.Clocked
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
+import CslibFrontier.Foundations.Data.List.Sort
 
 /-!
 # Local paired ports for fair-coin compact and clocked configuration graphs
@@ -115,44 +116,7 @@ private theorem length_pairSortedTargets_le (a b : Option ℕ) :
   rcases a with _ | v₀ <;> rcases b with _ | v₁ <;> dsimp only [pairSortedTargets] <;>
     (try split_ifs) <;> simp
 
-/-- Insert `x` into a strictly increasing `List ℕ`, discarding duplicates. -/
-private def insertSortedNat (x : ℕ) : List ℕ → List ℕ
-  | [] => [x]
-  | y :: ys =>
-    if x < y then x :: y :: ys
-    else if x = y then y :: ys
-    else y :: insertSortedNat x ys
-
-private theorem mem_insertSortedNat (x : ℕ) (l : List ℕ) (z : ℕ) :
-    z ∈ insertSortedNat x l ↔ z = x ∨ z ∈ l := by
-  fun_induction insertSortedNat x l with
-  | case4 y ys _ _ ih => -- x > y: recurse
-    simp only [List.mem_cons, ih]
-    tauto
-  | _ => simp -- [], x < y, x = y
-
-private theorem length_insertSortedNat_le (x : ℕ) (l : List ℕ) :
-    (insertSortedNat x l).length ≤ l.length + 1 := by
-  fun_induction insertSortedNat x l <;> simp only [List.length_cons] <;> omega
-
-private theorem pairwise_lt_insertSortedNat (x : ℕ) {l : List ℕ} (hl : l.Pairwise (· < ·)) :
-    (insertSortedNat x l).Pairwise (· < ·) := by
-  fun_induction insertSortedNat x l with
-  | case1 => simp -- []
-  | case2 y ys hlt => -- x < y: prepend x
-    refine List.pairwise_cons.mpr ⟨fun z hz => ?_, hl⟩
-    rcases List.mem_cons.mp hz with rfl | hz'
-    · exact hlt
-    · exact lt_trans hlt ((List.pairwise_cons.mp hl).1 z hz')
-  | case3 => exact hl -- x = y: unchanged
-  | case4 y ys hge hne ih => -- x > y: recurse
-    obtain ⟨hy, hys⟩ := List.pairwise_cons.mp hl
-    refine List.pairwise_cons.mpr ⟨fun z hz => ?_, ih hys⟩
-    rcases (mem_insertSortedNat x ys z).mp hz with rfl | hz'
-    · omega
-    · exact hy z hz'
-
-/-- Fuel-unrolled version of `insertSortedNat` for fixed-length lists in `ComputableInSpace`. -/
+/-- Fuel-unrolled version of `List.insertSortedUnique` for fixed-length lists. -/
 private def insertSortedFuel : ℕ → ℕ → List ℕ → List ℕ
   | 0, x, _ => [x]
   | fuel + 1, x, l =>
@@ -165,7 +129,8 @@ private def insertSortedFuel : ℕ → ℕ → List ℕ → List ℕ
       else y :: insertSortedFuel fuel x ys
 
 private theorem insertSortedFuel_eq :
-    ∀ (fuel x : ℕ) (l : List ℕ), l.length ≤ fuel → insertSortedFuel fuel x l = insertSortedNat x l
+    ∀ (fuel x : ℕ) (l : List ℕ), l.length ≤ fuel →
+      insertSortedFuel fuel x l = List.insertSortedUnique x l
   | 0, x, l, hl => by
     cases l with
     | nil => rfl
@@ -173,7 +138,7 @@ private theorem insertSortedFuel_eq :
   | fuel + 1, x, [], _ => rfl
   | fuel + 1, x, y :: ys, hl => by
     have hys : ys.length ≤ fuel := by simpa using hl
-    dsimp only [insertSortedFuel, insertSortedNat]
+    dsimp only [insertSortedFuel, List.insertSortedUnique]
     simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
       List.headD_cons, List.tail_cons, insertSortedFuel_eq fuel x ys hys]
 
@@ -737,7 +702,7 @@ private noncomputable def collectInSources (machine : MultiTapePTM k Bool State)
     let u := evalPredRecipe rec B v
     let rest := collectInSources machine B n v recs syms
     if 0 < coinCountWithSymbol machine B n u v sym then
-      insertSortedNat u rest
+      List.insertSortedUnique u rest
     else
       rest
 
@@ -750,7 +715,7 @@ private theorem pairwise_lt_collectInSources (machine : MultiTapePTM k Bool Stat
     dsimp only [collectInSources]
     have ih := pairwise_lt_collectInSources machine B n v recs syms
     split_ifs
-    · exact pairwise_lt_insertSortedNat _ ih
+    · exact ih.insertSortedUnique _
     · exact ih
 
 private theorem length_collectInSources_le (machine : MultiTapePTM k Bool State) (B n v : ℕ) :
@@ -762,7 +727,7 @@ private theorem length_collectInSources_le (machine : MultiTapePTM k Bool State)
     dsimp only [collectInSources]
     have ih := length_collectInSources_le machine B n v recs syms
     split_ifs
-    · exact (length_insertSortedNat_le _ _).trans (Nat.succ_le_succ ih)
+    · exact (List.length_insertSortedUnique_le _ _).trans (Nat.succ_le_succ ih)
     · exact ih.trans (Nat.le_succ _)
 
 private theorem mem_collectInSources_map_iff (machine : MultiTapePTM k Bool State)
@@ -777,8 +742,8 @@ private theorem mem_collectInSources_map_iff (machine : MultiTapePTM k Bool Stat
     have ih := mem_collectInSources_map_iff machine B w v u recs
     simp only [List.map_cons, collectInSources, List.mem_cons, exists_eq_or_imp]
     rcases eq_or_ne u (evalPredRecipe rec B v) with rfl | hne
-    · split_ifs with hpos <;> simp [mem_insertSortedNat, ih, hpos]
-    · split_ifs <;> simp [mem_insertSortedNat, ih, hne, Ne.symm hne]
+    · split_ifs with hpos <;> simp [List.mem_insertSortedUnique, ih, hpos]
+    · split_ifs <;> simp [List.mem_insertSortedUnique, ih, hne, Ne.symm hne]
 
 /-- Incoming sources of `v` computed from pre-queried input symbols aligned with `predRecipes`. -/
 noncomputable def coinInSourcesWithSymbols (machine : MultiTapePTM k Bool State)

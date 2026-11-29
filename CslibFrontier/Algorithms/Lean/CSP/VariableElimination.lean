@@ -600,22 +600,6 @@ theorem maxOutScopeLen_le_maxJointScopeLen [Semiring R] [DecidableEq V] (d : ℕ
     exact (maxOutScope_le_sub d order init st hst).trans
       (mem_traceOrder_joint_le d order init hst)
 
-private theorem length_filter_ne_add_one {V : Type*} [DecidableEq V] :
-    ∀ {l : List V} {x : V}, l.Nodup → x ∈ l →
-      (l.filter fun v => decide (v ≠ x)).length + 1 = l.length
-  | [], _, _, hx => by simp at hx
-  | a :: l, x, hnodup, hx => by
-      rcases List.nodup_cons.mp hnodup with ⟨han, hlnodup⟩
-      rw [List.filter_cons]
-      by_cases hax : a = x
-      · subst hax
-        have hnone : l.filter (fun v => decide (v ≠ a)) = l :=
-          List.filter_eq_self.mpr fun v hv => decide_eq_true fun h => han (h ▸ hv)
-        rw [ite_eq_right (by simp), hnone]; simp
-      · rw [decide_eq_true hax]; simp only [↓reduceIte, List.length_cons]
-        have := length_filter_ne_add_one hlnodup ((List.mem_cons.mp hx).resolve_left (Ne.symm hax))
-        omega
-
 /-- For a nonempty bucket of factors containing `x`, the output scope has one fewer variable than
 the joint scope. -/
 theorem length_bucketOutScope_add_one [DecidableEq V] {x : V} {bucket : List (FactorTable R V)}
@@ -624,7 +608,10 @@ theorem length_bucketOutScope_add_one [DecidableEq V] {x : V} {bucket : List (Fa
   have hxjoint : x ∈ bucketJointScope bucket := by
     rcases List.exists_mem_of_ne_nil bucket hb with ⟨f, hf⟩
     exact (mem_bucketJointScope bucket x).mpr ⟨f, hf, hx f hf⟩
-  exact length_filter_ne_add_one (List.nodup_dedup _) hxjoint
+  have hnodup : (bucketJointScope bucket).Nodup := List.nodup_dedup _
+  simp only [bucketOutScope, ← Lean.Grind.bne_eq_decide_not_eq, ← hnodup.erase_eq_filter x,
+    List.length_erase_of_mem hxjoint]
+  exact Nat.sub_add_cancel (List.length_pos_of_mem hxjoint)
 
 private theorem elimVar_forall_le [Semiring R] [DecidableEq V] (d : ℕ) (x : V)
     (s : ElimState R V) (P : FactorTable R V → Prop) (hs : ∀ f ∈ s.live, P f)

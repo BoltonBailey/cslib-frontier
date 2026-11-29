@@ -624,19 +624,6 @@ private theorem inv_two_pow_mul_two_pow {k M : ℕ} (hk : k ≤ M) :
   push_cast
   rfl
 
-private theorem eq_of_length_eq_of_nodup_map {L : List (List Bool)}
-    (h : (L.map List.length).Nodup) {u v : List Bool} (hu : u ∈ L) (hv : v ∈ L)
-    (huv : u.length = v.length) : u = v := by
-  induction L with
-  | nil => simp at hu
-  | cons a rest ih =>
-    simp only [List.map_cons, List.nodup_cons] at h
-    rcases List.mem_cons.mp hu with rfl | hu' <;> rcases List.mem_cons.mp hv with rfl | hv'
-    · rfl
-    · exact absurd (List.mem_map.mpr ⟨v, hv', huv.symm⟩) h.1
-    · exact absurd (List.mem_map.mpr ⟨u, hu', huv⟩) h.1
-    · exact ih h.2 hu' hv'
-
 private theorem foldr_max_bounds (L : List (List Bool)) (init : ℕ) :
     (∀ u ∈ L, u.length ≤ L.foldr (fun u m => max u.length m) init) ∧
       init ≤ L.foldr (fun u m => max u.length m) init := by
@@ -678,7 +665,7 @@ private theorem exists_length_le_of_inv_pow_le_listWeight {avail : List (List Bo
     have hlu := hM_ge u hu'
     have hlv := hM_ge v hv'
     dsimp only at huv
-    exact eq_of_length_eq_of_nodup_map hnodup hu' hv' (by omega)
+    exact List.inj_on_of_nodup_map hnodup hu' hv' (by omega)
   have hnat_sum : ∑ u ∈ avail.toFinset, 2 ^ (M - u.length) < 2 ^ (M - ℓ) := by
     have himg_sub : avail.toFinset.image (fun u => M - u.length) ⊆ Finset.range (M - ℓ) := by
       intro k hk

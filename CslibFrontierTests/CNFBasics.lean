@@ -16,7 +16,7 @@ declared encodings
 Nonvacuous examples covering:
 * `Std.Sat.CNF (Fin n)` and `Std.Sat.CNF.relabelFin` round trips and model-count identities.
 * `CNF.restrict` evaluation, branching additivity when variables disappear, and occurrence bounds.
-* `removeTautologies`, `dedup`, `reduce`, and `countingNormalize` size and scaling behavior.
+* Size and scaling for `removeTautologies`, `List.eraseDups`, `reduce`, and `countingNormalize`.
 * `unitPropagate` unit-cascade satisfiability, conflict detection, idempotence, and model counting.
 * `DeclaredCNF` round-trip decoding and rejection of out-of-range and malformed words.
 -/
