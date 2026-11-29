@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
+import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 /-!
@@ -573,31 +574,11 @@ theorem coinTossIdealStep_inr_inr (C : Finset (Fin 2)) (q : CoinTossFullNetQ)
       (runFcoin C (((coinTossSim 0 C).handle (.inr q)).run ss) sf).map
         fun ⟨⟨r, ss'⟩, sf'⟩ => (r, ss', sf') := Machine.closeEval_map _ _
 
-private theorem closeEval_runFrom_eq_runWith {ιE α : Type} {E : ιE → Type}
-    (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E α) (s : M.State) :
-    Machine.closeEval (M.runFrom prog s) =
-      ProbOracleComp.runWith (fun q st => Machine.closeEval ((M.handle q).run st)) prog s := by
-  rw [ProbOracleComp.runWith_eq_run_interpret]
-  induction prog using OracleComp.induction generalizing s with
-  | pure _ => rfl
-  | query_bind q _ ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind, OracleComp.run_interpret_bind,
-      Machine.closeEval_bind, OracleComp.run_interpret_query]
-    rcases q with k | _
-    · rw [Machine.runFrom_call]
-      change (Machine.closeEval ((StateT.lift (ProbOracleComp.sample
-        (ProbComp.unifFin k))).run s)).bind _ = ((ProbComp.unifOracle k).map (·, s)).bind _
-      simp only [StateT.run_lift, bind_pure_comp, Machine.closeEval_map, Machine.closeEval_sample,
-        ProbComp.eval_unifFin, ProbComp.unifOracle, PMF.bind_map, Function.comp_def]
-      exact congrArg _ (funext fun a => ih a s)
-    · erw [Machine.runFrom_query]; exact congrArg _ (funext fun x => ih x.1 x.2)
 private theorem eval_run_pure {ιE α : Type} {E : ιE → Type} (M : Machine OracleSpec.empty E)
     (s₀ : M.State) (hi : M.init.eval = PMF.pure s₀) (prog : ProbOracleComp E α) :
     (M.run prog).eval = (ProbOracleComp.runWith
       (fun q st => Machine.closeEval ((M.handle q).run st)) prog s₀).map Prod.fst := by
-  change Machine.closeEval (M.link prog) = _
-  simp only [Machine.link, Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_map,
-    hi, PMF.pure_bind, closeEval_runFrom_eq_runWith]
+  rw [SSP.eval_run_eq_runWith, hi, PMF.pure_bind]
 private theorem fst_eq_sim {Q α S₁ S₂ : Type} {spec : Q → Type}
     {o₁ : (q : Q) → S₁ → PMF (spec q × S₁)} {o₂ : (q : Q) → S₂ → PMF (spec q × S₂)}
     (rel : S₁ → PMF S₂) {s₁ : S₁} {s₂ : S₂} (hi : rel s₁ = PMF.pure s₂)

@@ -6294,6 +6294,7 @@ public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Bounds
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Uhlig.Layer
 public import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingGame
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature
 public import CslibFrontier.Crypto.Primitives.Garbling.MixedModulus
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Rows
@@ -10999,6 +11000,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Pair
 public import CslibFrontier.Crypto.Computational.Lattice.GIVP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 public import CslibFrontier.Logics.Polymorphism
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
 public import CslibFrontier.Tactic.GameHop
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Positions
