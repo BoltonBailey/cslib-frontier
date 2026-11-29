@@ -157,6 +157,24 @@ noncomputable def beaverTripleWorld (p m : ℕ) [NeZero p] :
     MultiOracleWorld (beaverTripleSpec p m) :=
   fun _ q => beaverTripleFunctionality p m q
 
+/-- `beaverTripleFunctionality p m` is distributed as sampling uniform additive mask share pairs
+`ab : Fin m → ZMod p × ZMod p`, invoking `sharedMulFunctionality m ab` to sample additive shares
+of `(∑ i, (ab i).1) * (∑ i, (ab i).2)`, and assembling `fun i => ⟨(ab i).1, (ab i).2, c i⟩`. -/
+theorem eval_beaverTripleFunctionality_eq_bind_sharedMul (p m : ℕ) [NeZero p] (u : Fin m → Unit) :
+    ProbComp.eval (beaverTripleFunctionality p m u) =
+      (PMF.uniformOfFintype (Fin m → ZMod p × ZMod p)).bind fun ab =>
+        (ProbComp.eval (sharedMulFunctionality m ab)).map fun c i =>
+          ⟨(ab i).1, (ab i).2, c i⟩ := by
+  let e : ((Fin m → ZMod p) × (Fin m → ZMod p)) ≃ (Fin m → ZMod p × ZMod p) :=
+    { toFun := fun ⟨a, b⟩ i => (a i, b i)
+      invFun := fun ab => (fun i => (ab i).1, fun i => (ab i).2)
+      left_inv := fun ⟨_, _⟩ => rfl
+      right_inv := fun _ => rfl }
+  simp only [beaverTripleFunctionality, sharedMulFunctionality, pmf_norm, ProbComp.eval_uniform]
+  rw [← PMF.uniformOfFintype_map_equiv e, ← PMF.uniformOfFintype_prod]
+  simp only [pmf_norm, e]
+  rfl
+
 /-- Support characterization for `beaverTripleFunctionality`: an `m`-tuple of triple shares lies in
 the support if and only if `∑ i, (t i).c = (∑ i, (t i).a) * (∑ i, (t i).b)`. -/
 theorem mem_support_beaverTripleFunctionality_iff {p m : ℕ} [NeZero p] [NeZero m]

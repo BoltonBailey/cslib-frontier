@@ -50,8 +50,10 @@ deterministically from its own `PartyView`.
   `Cslib.Crypto.Protocols.MPC.Protocol.outputOfView`,
   `Cslib.Crypto.Protocols.MPC.Steps.mapState`, `Cslib.Crypto.Protocols.MPC.Steps.append`,
   `Cslib.Crypto.Protocols.MPC.Steps.run`, `Cslib.Crypto.Protocols.MPC.Protocol.run`,
-  `Cslib.Crypto.Protocols.MPC.Protocol.evalWith`, `Cslib.Crypto.Protocols.MPC.Protocol.realJoint`:
-  local step-by-step party strategies and their real execution semantics.
+  `Cslib.Crypto.Protocols.MPC.Protocol.evalWith`, `Cslib.Crypto.Protocols.MPC.Protocol.realJoint`,
+  `Cslib.Crypto.Protocols.MPC.Protocol.mapInput`,
+  `Cslib.Crypto.Protocols.MPC.mapInputSim`:
+  local step-by-step party strategies, local input re-encoding, and their real execution semantics.
 * `Cslib.Crypto.Protocols.MPC.Functionality`,
   `Cslib.Crypto.Protocols.MPC.Functionality.ofDeterministic`,
   `Cslib.Crypto.Protocols.MPC.CoalitionSimulator`, `Cslib.Crypto.Protocols.MPC.SetupSimulator`,
@@ -76,9 +78,11 @@ deterministically from its own `PartyView`.
   structural evaluation rules for protocols, steps and the ideal sampler.
 * `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivate.proper`,
   `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivate.le`,
+  `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivate.mapInput`,
   `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivateLe.proper_of_succ_eq`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivateProperWithSetup_pure_iff`: implications
-  between full-coalition, threshold (`I.card ≤ t`), proper-coalition and trivial-setup privacy.
+  between full-coalition, threshold (`I.card ≤ t`), proper-coalition and trivial-setup privacy,
+  and preservation under local party input encodings.
 * `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_of_deterministic`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivateLe_of_deterministic`: for deterministic
   functionalities, matching the marginal coalition view distribution (Eq. 7.39, cf. Eqs. 7.7–7.8)
@@ -689,5 +693,52 @@ theorem perfectSemiHonestPrivateProperWithSetup_pure_iff {m : ℕ} {spec : Multi
       PerfectSemiHonestPrivateProper proto W f S := by
   simp only [PerfectSemiHonestPrivateProperWithSetup, PerfectSemiHonestPrivateProper,
     PMF.pure_bind]
+
+/-! ### Local party input encodings -/
+
+/-- Precompose an `m`-party protocol `P` with local party input encodings
+`enc : (i : Fin m) → In i → In' i`. -/
+def Protocol.mapInput {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
+    {In In' Coins Out : Fin m → Type}
+    (enc : (i : Fin m) → In i → In' i)
+    (P : Protocol m spec sc In' Coins Out) :
+    Protocol m spec sc In Coins Out where
+  sampleCoins := P.sampleCoins
+  steps := P.steps.mapState fun i ⟨x_i, c_i⟩ => (enc i x_i, c_i)
+
+/-- Coalition simulator for `P.mapInput enc`. -/
+def mapInputSim {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
+    {In In' Coins Out : Fin m → Type}
+    (enc : (i : Fin m) → In i → In' i)
+    (S : (I : Finset (Fin m)) → CoalitionSimulator sc In' Coins Out I)
+    (I : Finset (Fin m)) :
+    CoalitionSimulator sc In Coins Out I :=
+  fun xI yI => do
+    let v ← S I (fun i => enc i.val (xI i)) yI
+    return fun i => ⟨xI i, (v i).coins, (v i).received⟩
+
+/-- Perfect semi-honest privacy is preserved under local input encodings `Protocol.mapInput`. -/
+theorem PerfectSemiHonestPrivate.mapInput {m : ℕ} {spec : MultiOracleSpec}
+    {sc : Schedule m spec} {In In' Coins Out : Fin m → Type}
+    {enc : (i : Fin m) → In i → In' i}
+    {P : Protocol m spec sc In' Coins Out}
+    {W : MultiOracleWorld spec}
+    {f : Functionality m In' Out}
+    {S : (I : Finset (Fin m)) → CoalitionSimulator sc In' Coins Out I}
+    (hP : PerfectSemiHonestPrivate P W f S) :
+    PerfectSemiHonestPrivate (P.mapInput enc) W
+      (fun x => f (fun i => enc i (x i))) (mapInputSim enc S) := by
+  intro I x
+  have h := hP I (fun i => enc i (x i))
+  have hmap := congrArg (PMF.map fun res :
+        ((i : I) → PartyView In' Coins sc i.val) × ((i : Fin m) → Out i) =>
+      (fun i : I =>
+        (⟨x i.val, (res.1 i).coins, (res.1 i).received⟩ : PartyView In Coins sc i.val),
+        res.2)) h
+  simp only [idealJoint, mapInputSim, Protocol.realJoint, Protocol.evalWith_eq,
+    Protocol.outputOfView, Protocol.mapInput, Steps.evalWith_mapState, Steps.outputAt_mapState,
+    bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map, PMF.map_bind, PMF.map_comp,
+    Function.comp_def, Prod.map_apply, Finset.restrict_def, id_eq] at hmap ⊢
+  exact hmap
 
 end Cslib.Crypto.Protocols.MPC

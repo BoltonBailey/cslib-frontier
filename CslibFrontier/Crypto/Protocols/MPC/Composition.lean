@@ -79,8 +79,6 @@ Applications*:
 * `Cslib.Crypto.Protocols.MPC.Composition.kernelRun`: the execution of an outer step computation
   in which every oracle round draws the corrupted slots' subprotocol views and all answers from a
   kernel.
-* `Cslib.Crypto.Protocols.MPC.Protocol.mapInput`, `Cslib.Crypto.Protocols.MPC.mapInputSim`:
-  precomposing a protocol and coalition simulator with local party input encodings.
 * `Cslib.Crypto.Protocols.MPC.randomizedFunctionality`,
   `Cslib.Crypto.Protocols.MPC.detOfRandomized`,
   `Cslib.Crypto.Protocols.MPC.Protocol.randomizedWrapper`,
@@ -106,8 +104,6 @@ Applications*:
   assumption on the subprotocols, the real execution of a composed protocol and the hybrid
   execution expanded by subprotocol simulators are the same kernel program, on the real and on the
   ideal joint distributions of the subprotocols.
-* `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivate.mapInput`: preservation of perfect
-  semi-honest privacy under local party input encodings.
 * `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_randomizedWrapper`: Proposition 7.3.4
   (print pp. 639–640) combined with the composition theorem (Section 7.3.1 Application, print
   pp. 638–639, Eq. 7.19) and Section 7.5.2.4 Eq. 7.48 (print p. 707), proper-coalition privacy of
@@ -883,51 +879,6 @@ Proposition 7.3.4 on p. 639): takes party inputs `(x_i, r_i)` and evaluates
     (g : BitString coins → ((i : Fin m) → In i) → (i : Fin m) → Out i)
     (xr : (i : Fin m) → In i × BitString coins) : (i : Fin m) → Out i :=
   g (∑ i : Fin m, (xr i).2) (fun i => (xr i).1)
-
-/-- Precompose an `m`-party protocol `P` with local party input encodings
-`enc : (i : Fin m) → In i → In' i`. -/
-@[expose] def Protocol.mapInput {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
-    {In In' Coins Out : Fin m → Type}
-    (enc : (i : Fin m) → In i → In' i)
-    (P : Protocol m spec sc In' Coins Out) :
-    Protocol m spec sc In Coins Out where
-  sampleCoins := P.sampleCoins
-  steps := P.steps.mapState fun i ⟨x_i, c_i⟩ => (enc i x_i, c_i)
-
-/-- Coalition simulator for `P.mapInput enc`. -/
-@[expose] def mapInputSim {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
-    {In In' Coins Out : Fin m → Type}
-    (enc : (i : Fin m) → In i → In' i)
-    (S : (I : Finset (Fin m)) → CoalitionSimulator sc In' Coins Out I)
-    (I : Finset (Fin m)) :
-    CoalitionSimulator sc In Coins Out I :=
-  fun xI yI => do
-    let v ← S I (fun i => enc i.val (xI i)) yI
-    return fun i => ⟨xI i, (v i).coins, (v i).received⟩
-
-/-- Perfect semi-honest privacy is preserved under local input encodings `Protocol.mapInput`. -/
-theorem PerfectSemiHonestPrivate.mapInput {m : ℕ} {spec : MultiOracleSpec}
-    {sc : Schedule m spec} {In In' Coins Out : Fin m → Type}
-    {enc : (i : Fin m) → In i → In' i}
-    {P : Protocol m spec sc In' Coins Out}
-    {W : MultiOracleWorld spec}
-    {f : Functionality m In' Out}
-    {S : (I : Finset (Fin m)) → CoalitionSimulator sc In' Coins Out I}
-    (hP : PerfectSemiHonestPrivate P W f S) :
-    PerfectSemiHonestPrivate (P.mapInput enc) W
-      (fun x => f (fun i => enc i (x i))) (mapInputSim enc S) := by
-  intro I x
-  have h := hP I (fun i => enc i (x i))
-  have hmap := congrArg (PMF.map fun res :
-        ((i : I) → PartyView In' Coins sc i.val) × ((i : Fin m) → Out i) =>
-      (fun i : I =>
-        (⟨x i.val, (res.1 i).coins, (res.1 i).received⟩ : PartyView In Coins sc i.val),
-        res.2)) h
-  simp only [pmf_norm, idealJoint, mapInputSim, Protocol.realJoint, Protocol.evalWith_eq,
-    Protocol.outputOfView, Protocol.mapInput, Steps.evalWith_mapState, Steps.outputAt_mapState,
-    bind_pure_comp, Prod.map_apply, Finset.restrict_def, id_eq]
-    at hmap ⊢
-  exact hmap
 
 /-- Wrap a deterministic-input protocol `P` expecting `(x_i, r_i)` into a protocol for input `x_i`
 in which each party `i` independently samples a uniform `r_i : BitString coins` as part of its
