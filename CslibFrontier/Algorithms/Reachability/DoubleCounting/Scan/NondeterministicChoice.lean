@@ -35,7 +35,7 @@ public section
 
 namespace Turing.DoubleCounting.NondeterministicChoice
 
-open Cslib.DoubleCounting.Scan.Binary MultiTapeTM ComputableInSpace
+open Cslib.BitString MultiTapeTM ComputableInSpace
 
 /-- Registers for one destination boundary. The two flags distinguish waiting for the marker,
 stopping, and reading a vertex. -/
@@ -172,10 +172,10 @@ theorem firstHalting_stop_iff (N : ℕ) (input choices : List Bool) :
 theorem result_run_continue (N : ℕ) (input bits : List Bool)
     (hlen : bits.length = N.size) :
     VertexReader.result ((machine N).run input (true :: bits)).reader =
-      (decodeVertex (N := N) bits).map Fin.val := by
+      (decodeFinWord (N := N) bits).map Fin.val := by
   rw [run_continue]
   change VertexReader.result ((VertexReader.machine N).run bits bits.length) = _
-  rw [hlen, VertexReader.result_eq_decodeVertex, List.take_of_length_le hlen.le]
+  rw [hlen, VertexReader.result_eq_decodeFinWord, List.take_of_length_le hlen.le]
 
 /-- A first halt yields a valid rank while reading precisely for the canonical continue marker
 and vertex ID. This gives both directions of the trace correspondence for each vertex. -/
@@ -183,7 +183,7 @@ theorem firstHalting_vertex_iff (N : ℕ) (input choices : List Bool) (v : Fin N
     (machine N).FirstHalting input choices (machine N).init ∧
       ((machine N).run input choices).reading = true ∧
       VertexReader.result ((machine N).run input choices).reader = some v.val ↔
-      choices = true :: vertex v := by
+      choices = true :: finWord v := by
   cases choices with
   | nil => simp [machine]
   | cons bit bits =>
@@ -196,17 +196,17 @@ theorem firstHalting_vertex_iff (N : ℕ) (input choices : List Bool) (v : Fin N
       · rintro ⟨hlen, hresult⟩
         rw [result_run_continue N input bits hlen] at hresult
         obtain ⟨u, hu, huv⟩ := Option.map_eq_some_iff.mp hresult
-        exact (decodeVertex_eq_some_iff bits v).mp (Fin.ext huv ▸ hu)
+        exact (decodeFinWord_eq_some_iff bits v).mp (Fin.ext huv ▸ hu)
       · rintro rfl
-        refine ⟨length_vertex v, ?_⟩
-        simp [result_run_continue N input _ (length_vertex v),
-          (decodeVertex_eq_some_iff _ v).mpr rfl]
+        refine ⟨length_finWord v, ?_⟩
+        simp [result_run_continue N input _ (length_finWord v),
+          (decodeFinWord_eq_some_iff _ v).mpr rfl]
 
 /-- The accepted first-halting traces are precisely the canonical destination-boundary choices. -/
 theorem firstHalting_accept_iff (N : ℕ) (input choices : List Bool) :
     (machine N).FirstHalting input choices (machine N).init ∧
       (machine N).accept ((machine N).run input choices) = true ↔
-      choices = [false] ∨ ∃ v : Fin N, choices = true :: vertex v := by
+      choices = [false] ∨ ∃ v : Fin N, choices = true :: finWord v := by
   constructor
   · rintro ⟨hfirst, haccept⟩
     by_cases hstop : ((machine N).run input choices).stopped = true
@@ -223,7 +223,7 @@ theorem firstHalting_accept_iff (N : ℕ) (input choices : List Bool) :
         · have hlen := (firstHalting_continue_iff N input bits).mp hfirst
           rw [result_run_continue N input bits hlen, Option.isSome_map] at hread
           obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hread.2
-          exact Or.inr ⟨v, congrArg (true :: ·) ((decodeVertex_eq_some_iff bits v).mp hv)⟩
+          exact Or.inr ⟨v, congrArg (true :: ·) ((decodeFinWord_eq_some_iff bits v).mp hv)⟩
   · rintro (hstop | ⟨v, hv⟩)
     · obtain ⟨hfirst, hflag⟩ := (firstHalting_stop_iff N input choices).mpr hstop
       exact ⟨hfirst, by simp [accept_eq, hflag]⟩
@@ -344,7 +344,7 @@ theorem native_firstHalting_accept_iff {α : Type} {enc : α ↪ List Bool}
     (∃! indices, ∃ final,
       Native.replayChoices R.I R.P R.F R.C (R.machine.initCfg (enc a)) indices =
         some (choices, final) ∧ final.Halted ∧ final.output = [true]) ↔
-    choices = [false] ∨ ∃ v : Fin (dimension a), choices = true :: vertex v := by
+    choices = [false] ∨ ∃ v : Fin (dimension a), choices = true :: finWord v := by
   exact (R.existsUnique_accepting_replay_iff a choices).trans
     (firstHalting_accept_iff (dimension a) (enc a) choices)
 

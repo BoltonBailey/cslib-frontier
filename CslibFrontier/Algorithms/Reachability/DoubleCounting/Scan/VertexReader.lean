@@ -7,8 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine
+public import CslibFrontier.Foundations.Data.BitString.List.FinWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 This query routine reads `Nat.size N` consecutive positions from zero.
 It consumes only one ID prefix, not a scan branch. Missing bits set a sticky truncation flag;
 the routine still makes exactly `Nat.size N` attempted reads and then halts. Later input bits
-are left unread. The returned optional binary rank agrees with `Scan.Binary.decodeVertex`
+are left unread. The returned optional binary rank agrees with `Cslib.BitString.decodeFinWord`
 on that prefix, including rejection of truncated words and out-of-range ranks.
 
 ## Main results
@@ -27,7 +27,7 @@ on that prefix, including rejection of truncated words and out-of-range ranks.
 * `run_eq_prefix`, `halted_iff`, `query_run`: exact prefix registers and attempted-read count.
 * `prefix_value_lt`: accumulator below `2 ^ min t N.size`, even on invalid choices.
 * `length_run_le`: all-clock binary-state bound, charging the retained dimension and width.
-* `result_eq_decodeVertex`: agreement with the existing codec, without a second encoding.
+* `result_eq_decodeFinWord`: agreement with the existing codec, without a second encoding.
 * `native_decoder`: native space certificate for reading an already supplied ID prefix.
 
 The state bound is `4 * (Nat.log2 N.size + 1) + 4 * N.size + 5` bits. The native certificate
@@ -160,11 +160,11 @@ theorem length_run_le (N : ℕ) (w : List Bool) (t : ℕ) :
   omega
 
 /-- Exact agreement with the existing codec on the consumed prefix. -/
-theorem result_eq_decodeVertex (N : ℕ) (w : List Bool) :
+theorem result_eq_decodeFinWord (N : ℕ) (w : List Bool) :
     result ((machine N).run w N.size) =
-      (Cslib.DoubleCounting.Scan.Binary.decodeVertex (N := N) (w.take N.size)).map Fin.val := by
+      (Cslib.BitString.decodeFinWord (N := N) (w.take N.size)).map Fin.val := by
   rw [run_prefix N w N.size le_rfl]
-  unfold result Cslib.DoubleCounting.Scan.Binary.decodeVertex
+  unfold result Cslib.BitString.decodeFinWord
   by_cases hw : N.size ≤ w.length
   · have hl : (w.take N.size).length = N.size := by simp [List.length_take, Nat.min_eq_left hw]
     simp [show ¬w.length < N.size by omega, hl]
@@ -257,7 +257,7 @@ reading and decoding of one ID prefix. The bound also charges the input-position
 theorem native_decoder (N : ℕ) :
     ∃ time c, ComputableInTimeAndSpace
       (fun w : List Bool =>
-        (Cslib.DoubleCounting.Scan.Binary.decodeVertex (N := N) (w.take N.size)).map Fin.val)
+        (Cslib.BitString.decodeFinWord (N := N) (w.take N.size)).map Fin.val)
       encBits (encOption encNat) time
       (fun w => c * (N.size + Nat.log2 w.length + 1)) := by
   apply (machine N).computableInSpace (query_inSpace N) (next_inSpace N)
@@ -265,7 +265,7 @@ theorem native_decoder (N : ℕ) :
   · exact fun w => (halted_iff N w N.size).mpr le_rfl
   · exact fun w t ht => Bool.eq_false_iff.mpr (mt (halted_iff N w t).mp (by omega))
   · intro w
-    simp [output_eq, result_eq_decodeVertex]
+    simp [output_eq, result_eq_decodeFinWord]
   · intro w
     simp only [encBits_apply]
     omega

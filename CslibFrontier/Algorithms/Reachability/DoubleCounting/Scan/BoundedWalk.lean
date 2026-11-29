@@ -7,6 +7,7 @@ Authors: Erik Demaine, Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.NondeterministicChoice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
@@ -34,7 +35,7 @@ public section
 
 namespace Turing.DoubleCounting.BoundedWalk
 
-open Cslib.DoubleCounting.Scan.Binary
+open Cslib.BitString
 
 /-- The live registers of a bounded walk. -/
 structure Registers (N : ℕ) where
@@ -470,7 +471,7 @@ local notation "C" => NondeterministicChoice.machine N
 The other selectors are false, for the routing step and the clocked adjacency call. -/
 def selectors (clock : ℕ) : List (Fin N) → List Bool
   | [] => [false, false]
-  | v :: vs => (true :: vertex v) ++ List.replicate (clock + 2) false ++ selectors clock vs
+  | v :: vs => (true :: finWord v) ++ List.replicate (clock + 2) false ++ selectors clock vs
 
 /-- A complete walk selector can be a prefix of another only for the same destination list. -/
 theorem eq_of_selectors_prefix (clock : ℕ) {a b : List (Fin N)}
@@ -483,13 +484,13 @@ theorem eq_of_selectors_prefix (clock : ℕ) {a b : List (Fin N)}
     | cons v vs =>
       simp only [selectors, List.cons_append, List.cons_prefix_cons, true_and,
         List.append_assoc] at h
-      have hprefix : vertex u <+: vertex v :=
+      have hprefix : finWord u <+: finWord v :=
         List.prefix_of_prefix_length_le ((List.prefix_append _ _).trans h)
           (List.prefix_append _ _) (by simp)
-      have hword : vertex u = vertex v := hprefix.eq_of_length (by simp)
+      have hword : finWord u = finWord v := hprefix.eq_of_length (by simp)
       have huv : u = v := Option.some.inj
-        (((decodeVertex_eq_some_iff _ u).2 rfl).symm.trans
-          ((decodeVertex_eq_some_iff _ v).2 hword))
+        (((decodeFinWord_eq_some_iff _ u).2 rfl).symm.trans
+          ((decodeFinWord_eq_some_iff _ v).2 hword))
       subst v
       rw [List.prefix_append_right_inj, List.prefix_append_right_inj] at h
       exact congrArg (u :: ·) (ih h)
@@ -583,14 +584,14 @@ private theorem replay_edge (adjacent : Fin N → Fin N → Bool)
     (hclock : ∀ u v, edge.halted (edge.runFrom input (start u v) clock) = true)
     (hedge : ∀ u v, verdict (edge.runFrom input (start u v) clock) = adjacent u v)
     (r : Registers N) (v : Fin N) :
-    (M).replay input ((true :: vertex v) ++ List.replicate (clock + 2) false) (boundary r) =
+    (M).replay input ((true :: finWord v) ++ List.replicate (clock + 2) false) (boundary r) =
       match r.fuel with
       | 0 => .done none
       | fuel + 1 => if adjacent r.current v then boundary { r with current := v, fuel := fuel }
                     else .done none := by
   have ⟨hfirst, _, hresult⟩ :=
-    (NondeterministicChoice.firstHalting_vertex_iff N input (true :: vertex v) v).mpr rfl
-  have hstop : ((C).run input (true :: vertex v)).stopped = false := by
+    (NondeterministicChoice.firstHalting_vertex_iff N input (true :: finWord v) v).mpr rfl
+  have hstop : ((C).run input (true :: finWord v)).stopped = false := by
     rw [NondeterministicChoice.run_continue]
   rw [NondeterministicQueryMachine.replay_append, boundary,
     replay_choice edge start verdict clock initial input r _ _ hfirst,
@@ -650,7 +651,7 @@ private theorem live_before_stop (adjacent : Fin N → Fin N → Bool)
       by_cases he : adjacent r.current v = true
       · simp only [he, ite_true] at hs
         obtain ⟨pre, hpre, hlive⟩ := ih _ hs
-        let edgeSelectors := (true :: vertex v) ++ List.replicate (clock + 2) false
+        let edgeSelectors := (true :: finWord v) ++ List.replicate (clock + 2) false
         refine ⟨edgeSelectors ++ pre, ?_, ?_⟩
         · simp only [edgeSelectors, selectors, hpre, List.append_assoc]
         · dsimp only [edgeSelectors]
@@ -693,7 +694,7 @@ private theorem firstHalting_selectors (adjacent : Fin N → Fin N → Bool)
 
 /-- An out-of-range fixed-width destination rejects before any adjacency call. -/
 theorem run_invalid_vertex (bits : List Bool) (hwidth : bits.length = N.size)
-    (hinvalid : decodeVertex (N := N) bits = none) :
+    (hinvalid : decodeFinWord (N := N) bits = none) :
     (M).run input (true :: (bits ++ [false])) = .done none := by
   have hfirst := (NondeterministicChoice.firstHalting_continue_iff N input bits).mpr hwidth
   have hstop : ((C).run input (true :: bits)).stopped = false := by
@@ -816,7 +817,7 @@ private theorem successful_walk (adjacent : Fin N → Fin N → Bool)
         · subst pre
           have hdecode := (NondeterministicChoice.firstHalting_vertex_iff N input _ v).mpr rfl
           rw [route_vertex edge start verdict clock initial input r _ hfirst.1
-              (by change ((C).run input (true :: vertex v)).stopped = false
+              (by change ((C).run input (true :: finWord v)).stopped = false
                   rw [NondeterministicChoice.run_continue]) v hdecode.2.2] at hret hlast
           cases hfuel : r.fuel with
           | zero => rw [hfuel, (M).replay_of_halted input rfl] at hret; cases hret

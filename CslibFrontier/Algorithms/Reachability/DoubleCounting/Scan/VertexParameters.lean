@@ -117,9 +117,9 @@ The optional binary rank is its `Fin.val` view, without wraparound on invalid ID
 theorem result_prepare (p : Parameters) (s : State) (h : prepare p = some s)
     (w : List Bool) :
     result ((machine 0).runFrom w s p.width) =
-      (Cslib.DoubleCounting.Scan.Binary.decodeVertex (N := p.dimension)
+      (Cslib.BitString.decodeFinWord (N := p.dimension)
         (w.take p.dimension.size)).map Fin.val := by
   rw [runFrom_prepare p s h, (prepare_eq_some_iff p s).mp h |>.1]
-  exact result_eq_decodeVertex p.dimension w
+  exact result_eq_decodeFinWord p.dimension w
 
 end Turing.DoubleCounting.VertexParameters

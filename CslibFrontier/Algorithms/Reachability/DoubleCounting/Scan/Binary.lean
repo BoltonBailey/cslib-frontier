@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan
-public import CslibFrontier.Foundations.Data.BitString.List.Binary
+public import CslibFrontier.Foundations.Data.BitString.List.FinWord
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -30,8 +30,7 @@ The width is the bit length of `N`, so power-of-two carrier sizes have a leading
 * `successfulTraces`, `successfulTranscripts`: multiplicity-preserving bijections.
 
 The ordinary-import client is `CslibFrontierTests.DoubleCountingScanBinary`.
-The existing `binaryWord` and `binaryValue` APIs provide fixed-width ID encoding and decoding;
-unary `encFinEnum` would give a different resource contract.
+The fixed-width IDs use the shared `Cslib.BitString.finWord` codec.
 
 This original finite-word codec connects to typed scan replay. It is not a native machine or a
 workspace certificate and does not establish first-halting native replay; those obligations
@@ -46,56 +45,10 @@ open Cslib.BitString
 
 variable {N : ℕ}
 
-/-- Fixed-width most-significant-first vertex ID. -/
-@[expose] def vertex (v : Fin N) : List Bool := binaryWord N.size v.val
-
-private theorem vertex_lt (v : Fin N) : v.val < 2 ^ N.size :=
-  v.isLt.trans (Nat.lt_size_self N)
-
-/-- Every ID has the declared width. -/
-@[simp] theorem length_vertex (v : Fin N) : (vertex v).length = N.size :=
-  length_binaryWord (vertex_lt v)
-
-/-- Decode a whole ID, rejecting wrong widths and out-of-range values. -/
-@[expose] def decodeVertex (bits : List Bool) : Option (Fin N) :=
-  if bits.length = N.size then
-    if h : binaryValue bits < N then some ⟨binaryValue bits, h⟩ else none
-  else none
-
-/-- Exact canonical ID decoding. -/
-theorem decodeVertex_eq_some_iff (bits : List Bool) (v : Fin N) :
-    decodeVertex bits = some v ↔ bits = vertex v := by
-  refine ⟨fun h => ?_, ?_⟩
-  · simp only [decodeVertex, Option.ite_none_right_eq_some, Option.dite_none_right_eq_some,
-      Option.some.injEq] at h
-    obtain ⟨hlen, _, rfl⟩ := h
-    exact binaryValue_injective_of_length_eq (hlen.trans (length_vertex _).symm) (by simp [vertex])
-  · rintro rfl
-    rw [decodeVertex, ite_eq_left (length_vertex v)]
-    simp [vertex]
-
-/-- Correctly sized out-of-range IDs are rejected, as are wrong widths. -/
-theorem decodeVertex_out_of_range (bits : List Bool) (h : N ≤ binaryValue bits) :
-    decodeVertex (N := N) bits = none := by
-  simp [decodeVertex, Nat.not_lt.mpr h]
-
-/-- Read exactly one ID and retain the suffix. -/
-@[expose] def readVertex (bits : List Bool) : Option (Fin N × List Bool) :=
-  (decodeVertex (bits.take N.size)).map (fun v => (v, bits.drop N.size))
-
-/-- Prefix decoding recovers precisely the ID and its suffix. -/
-theorem readVertex_eq_some_iff (bits rest : List Bool) (v : Fin N) :
-    readVertex bits = some (v, rest) ↔ bits = vertex v ++ rest := by
-  simp only [readVertex, Option.map_eq_some_iff, Prod.mk.injEq,
-    decodeVertex_eq_some_iff]
-  refine ⟨?_, fun h => ⟨v, by simp [h], rfl, by simp [h]⟩⟩
-  rintro ⟨_, ha, rfl, rfl⟩
-  exact ha ▸ (List.take_append_drop N.size bits).symm
-
 /-- Destinations followed by a stop bit; the source is implicit. -/
 @[expose] def destinations : List (Fin N) → List Bool
   | [] => [false]
-  | v :: vs => true :: (vertex v ++ destinations vs)
+  | v :: vs => true :: (finWord v ++ destinations vs)
 
 /-- Budgeted prefix parser. Continuing after exhausting the budget rejects. -/
 @[expose] def readDestinations : ℕ → List Bool → Option (List (Fin N) × List Bool)
@@ -103,7 +56,7 @@ theorem readVertex_eq_some_iff (bits rest : List Bool) (v : Fin N) :
   | _, false :: rest => some ([], rest)
   | 0, true :: _ => none
   | k + 1, true :: rest => do
-    let (v, rest) ← readVertex rest
+    let (v, rest) ← readFinWord rest
     let (vs, rest) ← readDestinations k rest
     return (v :: vs, rest)
 
@@ -123,7 +76,7 @@ theorem readDestinations_eq_some_iff (k : ℕ) (bits rest : List Bool)
       | nil => simp [readDestinations, destinations, Option.bind_eq_some_iff]
       | cons v vs =>
         simp only [readDestinations, bind, Option.bind_eq_some_iff, pure,
-          Option.some.injEq, Prod.mk.injEq, readVertex_eq_some_iff, ih, Prod.exists,
+          Option.some.injEq, Prod.mk.injEq, readFinWord_eq_some_iff, ih, Prod.exists,
           List.cons.injEq, destinations, List.cons_append, List.length_cons,
           Nat.add_le_add_iff_right, true_and]
         constructor

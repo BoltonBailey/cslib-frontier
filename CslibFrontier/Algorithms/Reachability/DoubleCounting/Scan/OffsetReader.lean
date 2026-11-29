@@ -113,20 +113,20 @@ theorem halted_loaded_iff (r : Request) (s : Context) (h : load r = some s)
 missing bits remain rejection, without wrapping a rank into `Fin`. -/
 theorem result_loaded (r : Request) (s : Context) (h : load r = some s) (w : List Bool) :
     result (callee.runFrom w s r.parameters.dimension.size).inner =
-      (Cslib.DoubleCounting.Scan.Binary.decodeVertex (N := r.parameters.dimension)
+      (Cslib.BitString.decodeFinWord (N := r.parameters.dimension)
         ((w.drop r.offset).take r.parameters.dimension.size)).map Fin.val := by
   rw [runFrom_loaded r s h]
-  exact result_eq_decodeVertex r.parameters.dimension (w.drop r.offset)
+  exact result_eq_decodeFinWord r.parameters.dimension (w.drop r.offset)
 
 /-- The untouched suffix begins at offset plus measured width. This is exactly the existing
 prefix decoder's suffix, including when decoding fails. No suffix is stored in the callee. -/
 theorem suffix_loaded (r : Request) (s : Context) (h : load r = some s) (w : List Bool) :
     (result (callee.runFrom w s r.parameters.dimension.size).inner).map
       (fun n => (n, w.drop (r.offset + r.parameters.dimension.size))) =
-    (Cslib.DoubleCounting.Scan.Binary.readVertex (N := r.parameters.dimension)
+    (Cslib.BitString.readFinWord (N := r.parameters.dimension)
       (w.drop r.offset)).map (fun p => (p.1.val, p.2)) := by
   rw [result_loaded r s h]
-  simp only [Cslib.DoubleCounting.Scan.Binary.readVertex, Option.map_map, List.drop_drop]
+  simp only [Cslib.BitString.readFinWord, Option.map_map, List.drop_drop]
   rfl
 
 /-- All clocks charge the binary offset and retained parameters, even after halting. -/

@@ -21,7 +21,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.DoubleCountingScanBinary
 
-open Cslib.DoubleCounting Cslib.DoubleCounting.Scan.Binary
+open Cslib.DoubleCounting Cslib.DoubleCounting.Scan.Binary Cslib.BitString
 
 private def edge (u v : Fin 3) : Bool := u == 0 && v == 1
 
@@ -32,10 +32,14 @@ private def branch : Scan.Branch 3 := fun v =>
 example : encode branch = [true, false, true, true, false, true, false, false] := by
   decide +kernel
 
-example : vertex (1 : Fin 3) = [false, true] := by decide +kernel
-example : decodeVertex (N := 3) [true, true] = none := by decide +kernel
-example : decodeVertex (N := 3) [true] = none := by decide +kernel
-example : decodeVertex (N := 3) [false, false, true] = none := by decide +kernel
+example : finWord (1 : Fin 3) = [false, true] := by decide +kernel
+example : decodeFinWord (N := 3) [true, true] = none := by decide +kernel
+example : decodeFinWord (N := 3) [true] = none := by decide +kernel
+example : decodeFinWord (N := 3) [false, false, true] = none := by decide +kernel
+
+-- A power-of-two carrier still uses the leading zero, and the prefix keeps its suffix.
+example : finWord (3 : Fin 4) = [false, true, true] := rfl
+example : readFinWord (N := 4) [false, true, true, true] = some (3, [true]) := rfl
 
 -- Budget exhaustion is not a stop, and a continuation must contain a complete ID.
 example : readDestinations (N := 3) 0 [true, false, true, false] = none := by decide +kernel
@@ -88,8 +92,8 @@ example : decode (N := 3) 1 ((encode branch).take 7) = none := by decide +kernel
 -- Degenerate carriers require no choices, but still reject trailing bits.
 example : decode (N := 0) 5 [false] = none := by decide +kernel
 example : (decode (N := 0) 5 []).isSome = true := by decide +kernel
-example : vertex (0 : Fin 1) = [false] := by decide +kernel
-example : decodeVertex (N := 1) [true] = none := by decide +kernel
+example : finWord (0 : Fin 1) = [false] := by decide +kernel
+example : decodeFinWord (N := 1) [true] = none := by decide +kernel
 
 -- Checked ordinary client use of the resource API, without private bodies.
 example : (encode branch).length ≤ 3 * (1 * (Nat.size 3 + 1) + 2) := by
