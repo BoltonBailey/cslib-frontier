@@ -10996,6 +10996,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compile
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.Membership
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Hausdorff
+public import CslibFrontier.Computability.Complexity.FineGrained.SeededPlurality
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Codes
 public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation.Encoding
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.DynamicProgramming
