@@ -5269,6 +5269,7 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.Masking
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.Isolation
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.PSPACE
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchCorrect
+public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Spin
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumInformationChain
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.ConfigurationMatrix
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Piano
@@ -7711,6 +7712,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 public import CslibFrontier.Computability.Languages.RegularLanguage
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionAtom
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.WitnessBit
+public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Vandermonde
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Bouquet
 public import CslibFrontier.Computability.Complexity.Fagin.Ordered.Completeness
 public import CslibFrontier.Algorithms.Lean.SteinerTree.Metric
