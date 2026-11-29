@@ -1110,7 +1110,7 @@ example : ∃ bend : Bool → Fin verticalWithBend.bends → ℂ,
     rw [verticalWithBend, Route.rayParity_concat _ _ hjoin, Route.rayParity_line,
       Route.rayParity_line]
     norm_num [z, RayCrosses, horizontalIntercept, Bool.add_eq_xor]
-  obtain ⟨bend, _, hpar, hinj, _, _, _⟩ := Route.exists_replaceBends_avoiding_spans
+  obtain ⟨bend, _, hpar, hinj, _, _, _, _⟩ := Route.exists_replaceBends_avoiding_spans
     (fun _ : Bool => verticalWithBend) ∅ {z}
     (fun _ _ hw => (Finset.mem_singleton.mp hw).symm ▸ hz) (η := 1 / 10) (by norm_num)
   refine ⟨bend, ?_, fun i =>
@@ -1129,7 +1129,7 @@ example : ∃ q : Route, q.start = 0 ∧ q.finish = ⟨0, 2⟩ ∧
       affineSpan ℝ ({0, ⟨0, 2⟩} : Set ℂ) := by
   let p : Unit → Route := fun _ => verticalWithBend
   let protectedPoints : Finset ℂ := ∅
-  obtain ⟨bend, -, -, hinj, hfixed, hspans, -⟩ :=
+  obtain ⟨bend, -, -, hinj, hfixed, hspans, -, -⟩ :=
     Route.exists_replaceBends_avoiding_spans p protectedPoints ∅
       (fun _ _ h => (Finset.notMem_empty _ h).elim) (η := 1) one_pos
   let q (i : Unit) := (p i).replaceBends (bend i)

@@ -112,6 +112,22 @@ enc_structure encFrame : Frame where
   decide (e.1 ≠ f.1) && decide (e.1 ≠ f.2) &&
     decide (e.2 ≠ f.1) && decide (e.2 ≠ f.2)
 
+/-- Independence of two listed edges means no pair of their darts has a common vertex. -/
+theorem independent_iff_dart_vertex_ne {G : Graph} (e f : Fin G.edges.length) :
+    independent (G.edges[e]) (G.edges[f]) = true ↔
+      ∀ b c, Dart.vertex (e, b) ≠ Dart.vertex (f, c) := by
+  rw [Dart.edge_eq_vertices e, Dart.edge_eq_vertices f]
+  simp only [independent, Bool.and_eq_true, decide_eq_true_eq]
+  constructor
+  · rintro ⟨⟨⟨h00, h01⟩, h10⟩, h11⟩ b c
+    cases b <;> cases c
+    · exact h00
+    · exact h01
+    · exact h10
+    · exact h11
+  · intro h
+    exact ⟨⟨⟨h false false, h false true⟩, h true false⟩, h true true⟩
+
 /-- Strict interval membership of the reference rank of a vertex. -/
 @[expose] def between (order : List ℕ) (e : ℕ × ℕ) (v : ℕ) : Bool :=
   decide (min (order.idxOf e.1) (order.idxOf e.2) < order.idxOf v) &&

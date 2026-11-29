@@ -119,6 +119,23 @@ theorem referenceDrawing_vertices_injective {I : FixedRotationInput} (hI : Valid
   intro u hu v _ h
   exact rankPoint_inj (((referenceOrder_enumerates hI).2 u).mpr hu) h
 
+/-- The imaginary coordinates of the ends of each reference segment are distinct. -/
+theorem referenceDrawing_segment_im_ne {I : FixedRotationInput} (hI : Valid I)
+    (e : Fin (subdivisionGraph I).edges.length)
+    (i : Fin ((referenceDrawing I).route e).segments) :
+    (((referenceDrawing I).route e).point i.castSucc).im ≠
+      (((referenceDrawing I).route e).point i.succ).im := by
+  have hi : i = (0 : Fin 1) := Fin.eq_zero i
+  subst i
+  have hs := subdivision_endpoint_spec hI e
+  intro h
+  let s := (referenceOrder I).idxOf (Dart.vertex (e, false))
+  let t := (referenceOrder I).idxOf (Dart.vertex (e, true))
+  change (s : ℝ) ^ 2 = (t : ℝ) ^ 2 at h
+  have he := (pow_left_inj₀ (Nat.cast_nonneg s : 0 ≤ (s : ℝ))
+    (Nat.cast_nonneg t : 0 ≤ (t : ℝ)) (by decide : (2 : ℕ) ≠ 0)).mp h
+  exact hs.2 ((List.idxOf_inj (hs.1 false)).mp (Nat.cast_injective he))
+
 /-- Each indexed subdivision occurrence has a nondegenerate, simple one-segment route. -/
 theorem referenceDrawing_simple {I : FixedRotationInput} (hI : Valid I)
     (e : Fin (subdivisionGraph I).edges.length) : ((referenceDrawing I).route e).IsSimple := by

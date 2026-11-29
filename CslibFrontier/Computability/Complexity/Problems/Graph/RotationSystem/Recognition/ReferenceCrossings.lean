@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceDrawing
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SubdivisionEdges
+public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
 import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 import Mathlib.Data.List.Nodup
 import Mathlib.Analysis.Convex.Segment
@@ -101,6 +102,28 @@ theorem referenceDrawing_open_inter_subsingleton {I : FixedRotationInput} (hI : 
       openSegment ℝ ((referenceDrawing I).route f).start
         ((referenceDrawing I).route f).finish).Subsingleton :=
   (referenceDrawing_pair_properties hI e f hef).1
+
+/-- The actual crossing parity of two independent reference routes is the interleaving bit. -/
+theorem referenceDrawing_intersectionParity_eq_crossing {I : FixedRotationInput}
+    (hI : Valid I) (e f : Fin (subdivisionGraph I).edges.length)
+    (hind : independent ((subdivisionGraph I).edges[e]) ((subdivisionGraph I).edges[f]) = true) :
+    ((referenceDrawing I).route e).intersectionParity ((referenceDrawing I).route f) =
+      crossing (referenceOrder I) ((subdivisionGraph I).edges[e])
+        ((subdivisionGraph I).edges[f]) := by
+  classical
+  let D := referenceDrawing I
+  let S := openSegment ℝ (D.route e).start (D.route e).finish ∩
+    openSegment ℝ (D.route f).start (D.route f).finish
+  have hsep := (independent_iff_dart_vertex_ne e f).mp hind
+  have hef : e ≠ f := fun h => hsep false false (congrArg (fun i => Dart.vertex (i, false)) h)
+  have hs : S.Subsingleton := referenceDrawing_open_inter_subsingleton hI e f hef
+  have hc := referenceDrawing_crossing_iff hI e f hind
+  calc
+    _ = decide S.Nonempty := Route.intersectionParity_line_line _ _ _ _
+    _ = _ := Bool.eq_iff_iff.mpr <| decide_eq_true_iff.trans
+      ⟨fun ⟨z, hz⟩ => hc.mpr ⟨z, hz, fun w hw => hs hw hz⟩, fun h => by
+        obtain ⟨z, hz, _⟩ := hc.mp h
+        exact ⟨z, hz⟩⟩
 
 /-- Distinct actual reference edges through a common strict-interior point have unequal
 parabolic chord slopes. No independence or supplied endpoint/rank inequalities are assumed. -/

@@ -207,6 +207,127 @@ theorem rayParity_add_eq_intersectionParity_of_closed {p q : Route} (hp : p.fini
   rw [Finset.sum_comm] at h
   exact h.trans (intersectionParity_mulComplex p q hu)
 
+private theorem intersectionParity_add_eq_horizontal_rayParity {p r q : Route}
+    (hs : p.start = r.start) (hf : p.finish = r.finish)
+    (hp : ∀ i : Fin p.segments, (p.point i.castSucc).im ≠ (p.point i.succ).im)
+    (hr : ∀ i : Fin r.segments, (r.point i.castSucc).im ≠ (r.point i.succ).im)
+    (hq : ∀ i : Fin q.segments, (q.point i.castSucc).im ≠ (q.point i.succ).im)
+    (hpq : ∀ k : Fin (p.segments + 1), p.point k ∉ q.support)
+    (hrq : ∀ k : Fin (r.segments + 1), r.point k ∉ q.support)
+    (hqp : ∀ k : Fin (q.segments + 1), q.point k ∉ p.support)
+    (hqr : ∀ k : Fin (q.segments + 1), q.point k ∉ r.support) :
+    p.intersectionParity q + r.intersectionParity q =
+      (p.rayParity 1 q.finish + r.rayParity 1 q.finish) +
+        (p.rayParity 1 q.start + r.rayParity 1 q.start) := by
+  classical
+  let a : Fin p.segments ⊕ Fin r.segments → ℂ :=
+    Sum.elim (fun i => p.point i.castSucc) (fun i => r.point i.castSucc)
+  let b : Fin p.segments ⊕ Fin r.segments → ℂ :=
+    Sum.elim (fun i => p.point i.succ) (fun i => r.point i.succ)
+  have hh : ∀ i, (a i).im ≠ (b i).im := by
+    rintro (i | i)
+    · exact hp i
+    · exact hr i
+  have hn (j : Fin (q.segments + 1)) (i : Fin p.segments ⊕ Fin r.segments) :
+      q.point j ∉ segment ℝ (a i) (b i) := by
+    intro h
+    cases i with
+    | inl i => exact hqp j (Set.mem_iUnion.mpr ⟨i, h⟩)
+    | inr i => exact hqr j (Set.mem_iUnion.mpr ⟨i, h⟩)
+  have he (i : Fin p.segments ⊕ Fin r.segments) : a i ∉ q.support ∧ b i ∉ q.support := by
+    cases i with
+    | inl i => exact ⟨hpq i.castSucc, hpq i.succ⟩
+    | inr i => exact ⟨hrq i.castSucc, hrq i.succ⟩
+  have hbalanced (z : ℂ) :
+      (∑ i, ((if a i = z then true else 0) + (if b i = z then true else 0))) = false := by
+    have incidence (s : Route) :
+        (∑ i : Fin s.segments,
+          ((if s.point i.castSucc = z then true else 0) +
+            (if s.point i.succ = z then true else 0))) =
+          (if s.start = z then true else 0) + (if s.finish = z then true else 0) := by
+      simpa only [one_mul] using s.sum_segment_endpoint_incidence true 1 z
+    calc
+      _ =
+          (∑ i : Fin p.segments,
+            ((if p.point i.castSucc = z then true else 0) +
+              (if p.point i.succ = z then true else 0))) +
+          (∑ i : Fin r.segments,
+            ((if r.point i.castSucc = z then true else 0) +
+              (if r.point i.succ = z then true else 0))) := by
+        simp only [Fintype.sum_sum_type, a, b, Sum.elim_inl, Sum.elim_inr]
+        congr 1
+      _ = false := by
+        rw [incidence p, incidence r, hs, hf, BooleanRing.add_self, Bool.zero_eq_false]
+  have hray (z : ℂ) : Cslib.Polygonal.rayParity a b (fun _ => true) z =
+      p.rayParity 1 z + r.rayParity 1 z := by
+    simp only [Route.rayParity, Cslib.Polygonal.rayParity, Fintype.sum_sum_type, one_mul,
+      a, b, Sum.elim_inl, Sum.elim_inr]
+    congr 1
+  have h := rayParity_endpoints_add_eq_sum_intersections a b (fun _ => true) q hh hq
+    (fun j i _ => hn j i) (fun i _ => he i) hbalanced
+  rw [hray, hray] at h
+  rw [h]
+  simp only [Fintype.sum_sum_type, a, b, Sum.elim_inl, Sum.elim_inr, Finset.sum_add_distrib,
+    show true = (1 : Bool) from rfl, one_mul, intersectionParity]
+  exact congrArg₂ (· + ·) Finset.sum_comm Finset.sum_comm
+
+/-- For two routes with the same ends, their crossing parity difference against a
+third route equals the sum of the ray-parity differences at its ends. The coordinate
+factor gives nonhorizontal segments and each compared pair has reciprocal node avoidance. -/
+theorem intersectionParity_add_eq_rayParity_of_same_ends {p r q : Route} {u : ℂ} (hu : u ≠ 0)
+    (hs : p.start = r.start) (hf : p.finish = r.finish)
+    (hp : ∀ i : Fin p.segments, (u * p.point i.castSucc).im ≠ (u * p.point i.succ).im)
+    (hr : ∀ i : Fin r.segments, (u * r.point i.castSucc).im ≠ (u * r.point i.succ).im)
+    (hq : ∀ i : Fin q.segments, (u * q.point i.castSucc).im ≠ (u * q.point i.succ).im)
+    (hpq : ∀ k : Fin (p.segments + 1), p.point k ∉ q.support)
+    (hrq : ∀ k : Fin (r.segments + 1), r.point k ∉ q.support)
+    (hqp : ∀ k : Fin (q.segments + 1), q.point k ∉ p.support)
+    (hqr : ∀ k : Fin (q.segments + 1), q.point k ∉ r.support) :
+    p.intersectionParity q + r.intersectionParity q =
+      (p.rayParity u q.finish + r.rayParity u q.finish) +
+        (p.rayParity u q.start + r.rayParity u q.start) := by
+  have h := intersectionParity_add_eq_horizontal_rayParity
+    (p := mulComplex u p) (r := mulComplex u r) (q := mulComplex u q)
+    (congrArg (fun z => u * z) hs) (congrArg (fun z => u * z) hf) hp hr hq
+    (mul_point_notMem_support hpq hu) (mul_point_notMem_support hrq hu)
+    (mul_point_notMem_support hqp hu) (mul_point_notMem_support hqr hu)
+  rw [intersectionParity_mulComplex p q hu, intersectionParity_mulComplex r q hu] at h
+  have rotate (s : Route) (z : ℂ) : (mulComplex u s).rayParity 1 (u * z) = s.rayParity u z := by
+    simp only [rayParity, one_mul]
+    rfl
+  change _ =
+    ((mulComplex u p).rayParity 1 (u * q.finish) + (mulComplex u r).rayParity 1 (u * q.finish)) +
+      ((mulComplex u p).rayParity 1 (u * q.start) + (mulComplex u r).rayParity 1 (u * q.start)) at h
+  simpa only [rotate] using h
+
+/-- Compare crossing parity before and after replacing both routes. The old and new ends
+match, and each pair used in the comparison has reciprocal node avoidance. -/
+theorem intersectionParity_add_eq_rayParity_of_matching_pairs {p q r s : Route}
+    {u : ℂ} (hu : u ≠ 0)
+    (hsp : p.start = r.start) (hfp : p.finish = r.finish)
+    (hsq : q.start = s.start) (hfq : q.finish = s.finish)
+    (hp : ∀ i : Fin p.segments, (u * p.point i.castSucc).im ≠ (u * p.point i.succ).im)
+    (hq : ∀ i : Fin q.segments, (u * q.point i.castSucc).im ≠ (u * q.point i.succ).im)
+    (hr : ∀ i : Fin r.segments, (u * r.point i.castSucc).im ≠ (u * r.point i.succ).im)
+    (hs : ∀ i : Fin s.segments, (u * s.point i.castSucc).im ≠ (u * s.point i.succ).im)
+    (hpq : ∀ k : Fin (p.segments + 1), p.point k ∉ q.support)
+    (hqp : ∀ k : Fin (q.segments + 1), q.point k ∉ p.support)
+    (hrq : ∀ k : Fin (r.segments + 1), r.point k ∉ q.support)
+    (hqr : ∀ k : Fin (q.segments + 1), q.point k ∉ r.support)
+    (hrs : ∀ k : Fin (r.segments + 1), r.point k ∉ s.support)
+    (hsr : ∀ k : Fin (s.segments + 1), s.point k ∉ r.support) :
+    p.intersectionParity q + r.intersectionParity s =
+      (p.rayParity u q.start + r.rayParity u q.start) +
+      (p.rayParity u q.finish + r.rayParity u q.finish) +
+      (q.rayParity u p.start + s.rayParity u p.start) +
+      (q.rayParity u p.finish + s.rayParity u p.finish) := by
+  have h₁ := intersectionParity_add_eq_rayParity_of_same_ends hu hsp hfp hp hr hq hpq hrq hqp hqr
+  have h₂ := intersectionParity_add_eq_rayParity_of_same_ends hu hsq hfq hq hs hr hqr hsr hrq hrs
+  rw [← hsp, ← hfp, intersectionParity_symm q r, intersectionParity_symm s r] at h₂
+  have hsum := congrArg₂ (fun a b : Bool => a + b) h₁ h₂
+  convert hsum using 1 <;> abel_nf
+  simp only [two_zsmul, BooleanRing.add_self, add_zero]
+
 /-- Two closed polygonal routes with nondegenerate segments and reciprocal node avoidance
 have even parity of open segment-pair events. The common axis is constructed from the
 listed points, so horizontal input segments are allowed. -/

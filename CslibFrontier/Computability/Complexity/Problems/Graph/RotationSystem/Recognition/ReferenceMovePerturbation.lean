@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RegularContacts
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRouteMoves
 public import CslibFrontier.Foundations.Geometry.Polygonal.Perturbation
+public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.FrozenReference
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceCrossings
 import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
 import Mathlib.Data.List.GetD
@@ -196,13 +198,20 @@ private theorem exists_segment_piece_embedding {G : Graph} (D : PolygonalDrawing
   cases Fin.ext hindex
   rfl
 
-/-- Realize the prescribed ray-parity moves by a drawing with regular contacts.
+private theorem im_ne_lineMap {a b : ℂ} (hab : a.im ≠ b.im) {t : ℝ} (ht : t ≠ 0) :
+    a.im ≠ (AffineMap.lineMap a b t).im := by
+  intro h
+  simp only [AffineMap.lineMap_apply_module', Complex.add_im, Complex.smul_im, Complex.sub_im,
+    smul_eq_mul] at h
+  have hz : t * (b.im - a.im) = 0 := by linarith only [h]
+  exact hab (sub_eq_zero.mp ((mul_eq_zero.mp hz).resolve_left ht)).symm
+
+/-- Realize the prescribed horizontal ray-parity moves by a drawing with regular contacts.
 The frozen routes and declared vertices stay fixed, and all outgoing germs keep
-their rays. The free routes keep short end cuts and receive a common placement
-of their middle bends. -/
+their rays. Every segment, including the short end cuts, is nonhorizontal. A
+listed point also avoids each reference route with disjoint graph endpoints. -/
 theorem exists_reference_drawing_with_regular_move_contacts {I : FixedRotationInput}
-    (hI : Valid I) (moves : Moves (frame I)) (hfrozen : FrozenMoves (frame I) moves)
-    {u : ℂ} (hu : u ≠ 0) :
+    (hI : Valid I) (moves : Moves (frame I)) (hfrozen : FrozenMoves (frame I) moves) :
     let G := subdivisionGraph I
     let ref := referenceDrawing I
     let E := Fin G.edges.length
@@ -211,9 +220,12 @@ theorem exists_reference_drawing_with_regular_move_contacts {I : FixedRotationIn
       (∀ e, frozen e → D.route e = ref.route e) ∧
       (∀ e side, ∃ k : ℝ, 0 < k ∧ (D.route e).germ side = k • (ref.route e).germ side) ∧
       (∀ e (v : Fin (frame I).vertexCount),
-        (D.route e).rayParity u (D.vertex v.val) =
-          (ref.route e).rayParity u (ref.vertex v.val) + readMove (frame I) moves e.val v.val) ∧
-      D.HasRegularContacts := by
+        (D.route e).rayParity 1 (D.vertex v.val) =
+          (ref.route e).rayParity 1 (ref.vertex v.val) + readMove (frame I) moves e.val v.val) ∧
+      D.HasRegularContacts ∧
+      (∀ i : D.SegmentIndex, (D.segmentStart i).im ≠ (D.segmentFinish i).im) ∧
+      ∀ e f : E, (∀ b c, Dart.vertex (e, b) ≠ Dart.vertex (f, c)) →
+        ∀ k : Fin ((D.route e).segments + 1), (D.route e).point k ∉ (ref.route f).support := by
   classical
   let G := subdivisionGraph I
   let ref := referenceDrawing I
@@ -223,7 +235,7 @@ theorem exists_reference_drawing_with_regular_move_contacts {I : FixedRotationIn
   obtain ⟨ρ, _, δ, hδ, hboxes, hlocal, hstub⟩ := exists_reference_move_stub_isolation hI
   obtain ⟨hcut, hportInj, hportAvoid⟩ := hstub δ ⟨hδ.1, le_rfl⟩
   obtain ⟨raw, hv, hkeep, hscale, _, hparity, hmiddle⟩ :=
-    exists_reference_drawing_with_move_rayParity hI moves hfrozen hδ hu
+    exists_reference_drawing_with_move_rayParity hI moves hfrozen hδ (u := 1) one_ne_zero
   simp only [hv] at hparity hmiddle
   choose p hpStart hpFinish hpCount hpRoute hpMiss using
     fun e : Free => hmiddle e.val e.property
@@ -234,7 +246,7 @@ theorem exists_reference_drawing_with_regular_move_contacts {I : FixedRotationIn
     have hz' : z ∈ ref.vertex '' {v | v ∈ G.vertices} := hobs ▸ hz
     obtain ⟨v, hv, rfl⟩ := hz'
     exact hpMiss e ⟨v, List.mem_range.mp hv⟩
-  obtain ⟨placed, _, hstable, hinj, hfixed, hspans, htriple⟩ :=
+  obtain ⟨placed, _, hstable, hinj, hfixed, hspans, htriple, hheight⟩ :=
     Route.exists_replaceBends_avoiding_spans p observations observations hmiss one_pos
   let q (e : Free) := (p e).replaceBends (placed e)
   have hpoint (v : ℕ) (hv : v ∈ G.vertices) : ref.vertex v ∈ observations :=
@@ -358,6 +370,11 @@ theorem exists_reference_drawing_with_regular_move_contacts {I : FixedRotationIn
   have movedTriple : Cslib.NoTripleLineContact (fixed ∪ Set.range bend) (Set.range bend) := by
     rw [hbend, hqfixed]
     exact htriple
+  have movedHeight (x) (z : ℂ) (hz : z ∈ fixed ∪ Set.range bend) (hne : bend x ≠ z) :
+      (bend x).im ≠ z.im := by
+    rw [hbend, hqfixed] at hz
+    rw [hbend] at hne ⊢
+    exact hheight x z hz hne
   have hshared : D.SharedSegmentEndsAreVertices := by
     intro i j hij s t hs ht he
     have hi := end_owned i hs
@@ -515,6 +532,31 @@ theorem exists_reference_drawing_with_regular_move_contacts {I : FixedRotationIn
       exact ⟨ha, hb, hne⟩
     · obtain ⟨ha, hb, hne⟩ := fixedPoints k
       exact ⟨Or.inl ha, Or.inl hb, hne⟩
+  have refHeight (e : E) : (a e).im ≠ (b e).im := referenceDrawing_segment_im_ne hI e 0
+  have pieceHeight (k : S) : (endpts k).1.im ≠ (endpts k).2.im := by
+    rcases k with j | (⟨e, s⟩ | e)
+    · obtain ⟨ha, hb, hm, hne⟩ := middlePoints j
+      rcases hm with ⟨x, hx⟩ | ⟨x, hx⟩
+      · exact congrArg Complex.im hx ▸ movedHeight x _ hb (hx.trans_ne hne)
+      · exact (congrArg Complex.im hx ▸ movedHeight x _ ha (hx.trans_ne hne.symm)).symm
+    · cases s
+      · change (a e.val).im ≠ (q e).start.im
+        rw [hs e]
+        exact im_ne_lineMap (im_ne_lineMap (refHeight e.val) (by norm_num : (1 / 2 : ℝ) ≠ 0))
+          hδ.1.ne'
+      · change (q e).finish.im ≠ (b e.val).im
+        rw [hf e]
+        change (AffineMap.lineMap (m e.val) (b e.val) (1 - δ)).im ≠ (b e.val).im
+        rw [AffineMap.lineMap_apply_one_sub]
+        have hm : m e.val = AffineMap.lineMap (b e.val) (a e.val) (1 / 2 : ℝ) := by
+          calc
+            _ = AffineMap.lineMap (a e.val) (b e.val) (1 - (1 / 2 : ℝ)) := by
+              rw [show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num]
+            _ = _ := AffineMap.lineMap_apply_one_sub _ _ _
+        rw [hm]
+        exact (im_ne_lineMap (im_ne_lineMap (refHeight e.val).symm
+          (by norm_num : (1 / 2 : ℝ) ≠ 0)) hδ.1.ne').symm
+    · exact refHeight e.val
   have pieceLines (k l : S) (hne : k ≠ l) {z : ℂ} (hk : z ∈ inside k) (hl : z ∈ inside l) :
       line k ≠ line l := by
     rcases k with a | a <;> rcases l with b | b
@@ -574,17 +616,17 @@ theorem exists_reference_drawing_with_regular_move_contacts {I : FixedRotationIn
         Route.germ_concat _ _ (hjRaw f)] at heq
       cases side <;> exact heq
   have hpar (e : E) (v : Fin (frame I).vertexCount) :
-      (D.route e).rayParity u (D.vertex v.val) =
-        (ref.route e).rayParity u (ref.vertex v.val) + readMove (frame I) moves e.val v.val := by
-    change (route e).rayParity u (ref.vertex v.val) = _
+      (D.route e).rayParity 1 (D.vertex v.val) =
+        (ref.route e).rayParity 1 (ref.vertex v.val) + readMove (frame I) moves e.val v.val := by
+    change (route e).rayParity 1 (ref.vertex v.val) = _
     by_cases he : frozen e
     · calc
-        _ = (raw.route e).rayParity u (ref.vertex v.val) := by
+        _ = (raw.route e).rayParity 1 (ref.vertex v.val) := by
           rw [show route e = ref.route e from dite_eq_left he, hkeep e he]
         _ = _ := hparity e v
     · let f : Free := ⟨e, he⟩
       rw [hroute f, Route.rayParity_concat _ _ (hk f), Route.rayParity_concat _ _ (hj f),
-        (hstable f _ (hpoint v.val (List.mem_range.mpr v.isLt))).2 u,
+        (hstable f _ (hpoint v.val (List.mem_range.mpr v.isLt))).2 1,
         ← Route.rayParity_concat _ _ (hjRaw f), ← Route.rayParity_concat _ _ (hkRaw f),
         ← hpRoute f]
       exact hparity e v
@@ -699,15 +741,187 @@ theorem exists_reference_drawing_with_regular_move_contacts {I : FixedRotationIn
     · obtain ⟨ha, hb, hne⟩ := fixedPoints k
       obtain ⟨hza, hzb⟩ := open_ends_ne hne hkin
       exact movedSpan x _ _ (Or.inl ha) (Or.inl hb) hne hza hzb (insideLine _ hkin)
-  refine ⟨D, rfl, fun _ he => dite_eq_left he, hgerms, hpar, ?_⟩
-  refine ⟨pointsInjective, vertexContacts, ?_, ?_, noTriple, hshared⟩
-  · intro i j
+  have point_owned (e : E) (k : Fin ((D.route e).segments + 1)) :
+      owned e ((D.route e).point k) := by
+    refine Fin.lastCases ?_ (fun i => ?_) k
+    · simpa only [Route.eval, AffineMap.lineMap_apply_one, Fin.succ_last] using
+        end_owned ⟨e, Fin.last (D.route e).bends⟩ (Or.inr rfl : (1 : ℝ) ∈ ({0, 1} : Set ℝ))
+    · simpa only [Route.eval, AffineMap.lineMap_apply_zero] using
+        end_owned ⟨e, i⟩ (Or.inl rfl : (0 : ℝ) ∈ ({0, 1} : Set ℝ))
+  have mixedAvoid (e f : E) (hind : ∀ b c, Dart.vertex (e, b) ≠ Dart.vertex (f, c))
+      (k : Fin ((D.route e).segments + 1)) : (D.route e).point k ∉ (ref.route f).support := by
+    intro h
+    rcases point_owned e k with ⟨v, hv, hvp⟩ | ⟨x, hx, hxp⟩ | ⟨x, _, hxp⟩
+    · have he : D.vertex v ∈ (D.route e).support := hvp.symm ▸ (D.route e).point_mem_support k
+      have hf : ref.vertex v ∈ (ref.route f).support := hvp.symm ▸ h
+      obtain ⟨i, s, hs, hse⟩ := ((D.route e).mem_support_iff _).mp he
+      obtain ⟨j, t, ht, htf⟩ := ((ref.route f).mem_support_iff _).mp hf
+      obtain ⟨b, _, hb⟩ := vertexContacts e i s hs v hv hse
+      obtain ⟨c, _, hc⟩ := referenceDrawing_vertex_contacts hI f j ht hv htf
+      exact hind b c (hb.trans hc.symm)
+    · let z := (q x.1).endpoint x.2
+      have hef : x.1.val ≠ f := fun h => hind false false
+        (congrArg (fun j => Dart.vertex (j, false)) (hx.symm.trans h))
+      obtain ⟨hb, hs⟩ := stub_mem x (right_mem_segment ℝ (ref.vertex (center x)) z)
+      have hz : z ∈ (ref.route f).support := by
+        change (q x.1).endpoint x.2 ∈ (ref.route f).support
+        rw [hxp]
+        exact h
+      have hcentre := hlocal (center x) (hvertexMem (x.1.val, x.2)) x.1.val f hef z hb hs
+        hz
+      exact port_ne x hcentre.symm
+    · have ha : a f ∈ fixed := Or.inl (Or.inl (hdeclared f false))
+      have hb : b f ∈ fixed := Or.inl (Or.inl (hdeclared f true))
+      have hxa : bend x ≠ a f := fun he => movedAvoid x (he.symm ▸ ha)
+      have hxb : bend x ≠ b f := fun he => movedAvoid x (he.symm ▸ hb)
+      apply movedSpan x _ _ (Or.inl ha) (Or.inl hb) (out_ne f) hxa hxb
+      have hm : bend x ∈ (Route.line (a f) (b f)).support := hxp.symm ▸ h
+      rw [Route.support_line, segment_eq_image_lineMap] at hm
+      obtain ⟨t, _, ht⟩ := hm
+      exact ht ▸ AffineMap.lineMap_mem_affineSpan_pair t _ _
+  refine ⟨D, rfl, fun _ he => dite_eq_left he, hgerms, hpar, ?_, ?_, mixedAvoid⟩
+  · refine ⟨pointsInjective, vertexContacts, ?_, ?_, noTriple, hshared⟩
+    · intro i j
+      have hs : D.segmentStart i = (endpts (trace i)).1 := congrArg Prod.fst (htrace i)
+      have hf : D.segmentFinish i = (endpts (trace i)).2 := congrArg Prod.snd (htrace i)
+      exact ⟨poolAvoid j (hs.symm ▸ (piecePoints (trace i)).1),
+        poolAvoid j (hf.symm ▸ (piecePoints (trace i)).2.1)⟩
+    · intro i j hij z hi hj
+      rw [traceLine i, traceLine j]
+      exact pieceLines _ _ (trace.injective.ne hij) (traceInside i hi) (traceInside j hj)
+  · intro i
     have hs : D.segmentStart i = (endpts (trace i)).1 := congrArg Prod.fst (htrace i)
     have hf : D.segmentFinish i = (endpts (trace i)).2 := congrArg Prod.snd (htrace i)
-    exact ⟨poolAvoid j (hs.symm ▸ (piecePoints (trace i)).1),
-      poolAvoid j (hf.symm ▸ (piecePoints (trace i)).2.1)⟩
-  · intro i j hij z hi hj
-    rw [traceLine i, traceLine j]
-    exact pieceLines _ _ (trace.injective.ne hij) (traceInside i hi) (traceInside j hj)
+    rw [hs, hf]
+    exact pieceHeight (trace i)
+
+/-- A regular drawing realizes the independent-edge crossing parity changes given by
+the prescribed moves at each other's endpoints. Vertices, frozen routes, and outgoing
+rays are inherited from the reference drawing. -/
+theorem exists_reference_drawing_with_move_intersectionParity {I : FixedRotationInput}
+    (hI : Valid I) (moves : Moves (frame I)) (hfrozen : FrozenMoves (frame I) moves) :
+    let G := subdivisionGraph I
+    let ref := referenceDrawing I
+    let E := Fin G.edges.length
+    ∃ D : PolygonalDrawing G, D.vertex = ref.vertex ∧
+      (∀ e : E, ((frame I).segments.getD e.val ((0, 0), false)).frozen = true →
+        D.route e = ref.route e) ∧
+      (∀ e side, ∃ k : ℝ, 0 < k ∧ (D.route e).germ side = k • (ref.route e).germ side) ∧
+      D.HasRegularContacts ∧
+      ∀ e f : E, (∀ b c, Dart.vertex (e, b) ≠ Dart.vertex (f, c)) →
+        (D.route e).intersectionParity (D.route f) =
+          (ref.route e).intersectionParity (ref.route f) +
+          (readMove (frame I) moves e.val (Dart.vertex (f, false)) +
+            readMove (frame I) moves e.val (Dart.vertex (f, true))) +
+          (readMove (frame I) moves f.val (Dart.vertex (e, false)) +
+            readMove (frame I) moves f.val (Dart.vertex (e, true))) := by
+  let G := subdivisionGraph I
+  let ref := referenceDrawing I
+  let E := Fin G.edges.length
+  obtain ⟨D, hvertex, hkeep, hgerm, hray, hregular, hheight, hmixed⟩ :=
+    exists_reference_drawing_with_regular_move_contacts hI moves hfrozen
+  refine ⟨D, hvertex, hkeep, hgerm, hregular, ?_⟩
+  let bit (e : E) (v : ℕ) := readMove (frame I) moves e.val v
+  have vertex_mem (x : Dart G) : x.vertex ∈ G.vertices :=
+    RotationSystem.vertex_mem (subdivisionGraph_endpoints_declared hI) x
+  have ends (e : E) (b : Bool) :
+      (D.route e).endpoint b = ref.vertex (Dart.vertex (e, b)) :=
+    (D.endpoint_eq e b).trans (congrFun hvertex _)
+  have delta (e : E) (v : ℕ) (hv : v ∈ G.vertices) :
+      (D.route e).rayParity 1 (ref.vertex v) + (ref.route e).rayParity 1 (ref.vertex v) =
+        bit e v := by
+    have hv' : v < (frame I).vertexCount := List.mem_range.mp hv
+    have h := hray e ⟨v, hv'⟩
+    change (D.route e).rayParity 1 (D.vertex v) = _ at h
+    rw [hvertex] at h
+    rw [h, add_right_comm, BooleanRing.add_self, zero_add]
+  have ref_point (e : E) (i : Fin ((ref.route e).segments + 1)) :
+      ∃ b, (ref.route e).point i = ref.vertex (Dart.vertex (e, b)) := by
+    change Fin 2 at i
+    fin_cases i
+    · exact ⟨false, rfl⟩
+    · exact ⟨true, rfl⟩
+  have ref_avoids (B : PolygonalDrawing G) (hB : B.vertex = ref.vertex)
+      (contacts : ∀ f (j : Fin (B.route f).segments) (s : ℝ), s ∈ Set.Icc 0 1 →
+        ∀ v ∈ G.vertices, (B.route f).eval j s = B.vertex v →
+          ∃ b, (B.route f).AtEnd j s b ∧ Dart.vertex (f, b) = v)
+      (e f : E) (hind : ∀ b c, Dart.vertex (e, b) ≠ Dart.vertex (f, c))
+      (i : Fin ((ref.route e).segments + 1)) : (ref.route e).point i ∉ (B.route f).support := by
+    obtain ⟨b, hb⟩ := ref_point e i
+    intro h
+    rw [hb, ← hB] at h
+    obtain ⟨j, s, hs, hjs⟩ := ((B.route f).mem_support_iff _).mp h
+    obtain ⟨c, _, hc⟩ := contacts f j s hs _ (vertex_mem (e, b)) hjs
+    exact hind b c hc.symm
+  have ref_contacts (f : E) (j : Fin (ref.route f).segments) (s : ℝ) (hs : s ∈ Set.Icc 0 1)
+      (v : ℕ) (hv : v ∈ G.vertices) (h : (ref.route f).eval j s = ref.vertex v) :
+      ∃ b, (ref.route f).AtEnd j s b ∧ Dart.vertex (f, b) = v :=
+    referenceDrawing_vertex_contacts hI f j hs hv h
+  intro e f hind
+  have hind' (b c : Bool) : Dart.vertex (f, b) ≠ Dart.vertex (e, c) :=
+    fun h => hind c b h.symm
+  have start (i : E) : (D.route i).start = (ref.route i).start :=
+    (ends i false).trans (ref.endpoint_eq i false).symm
+  have finish (i : E) : (D.route i).finish = (ref.route i).finish :=
+    (ends i true).trans (ref.endpoint_eq i true).symm
+  have height (i : E) (j : Fin (D.route i).segments) :
+      (1 * (D.route i).point j.castSucc).im ≠ (1 * (D.route i).point j.succ).im := by
+    simpa only [one_mul, PolygonalDrawing.segmentStart, PolygonalDrawing.segmentFinish] using
+      hheight ⟨i, j⟩
+  have ref_height (i : E) (j : Fin (ref.route i).segments) :
+      (1 * (ref.route i).point j.castSucc).im ≠ (1 * (ref.route i).point j.succ).im := by
+    simpa only [one_mul] using referenceDrawing_segment_im_ne hI i j
+  have hcompare := Route.intersectionParity_add_eq_rayParity_of_matching_pairs
+    (u := 1) one_ne_zero (start e) (finish e) (start f) (finish f)
+    (height e) (height f) (ref_height e) (ref_height f)
+    (hregular.point_notMem_other_support e f hind) (hregular.point_notMem_other_support f e hind')
+    (ref_avoids D hvertex hregular.vertex_contacts e f hind) (hmixed f e hind')
+    (ref_avoids ref rfl ref_contacts e f hind) (ref_avoids ref rfl ref_contacts f e hind')
+  rw [show (D.route f).start = _ from ends f false,
+    show (D.route f).finish = _ from ends f true,
+    show (D.route e).start = _ from ends e false,
+    show (D.route e).finish = _ from ends e true,
+    delta e _ (vertex_mem (f, false)), delta e _ (vertex_mem (f, true)),
+    delta f _ (vertex_mem (e, false)), delta f _ (vertex_mem (e, true))] at hcompare
+  let x := (D.route e).intersectionParity (D.route f)
+  let y := (ref.route e).intersectionParity (ref.route f)
+  change x + y = _ at hcompare
+  calc
+    x = (x + y) + y := by rw [add_assoc, BooleanRing.add_self, add_zero]
+    _ = _ := by rw [hcompare]; ac_rfl
+
+/-- A successful fixed-rotation query gives a regular drawing in which every independent
+edge pair crosses evenly. Frozen routes remain literal and outgoing rays are preserved. -/
+theorem exists_independently_even_reference_drawing {I : FixedRotationInput}
+    (hquery : query I = true) :
+    let G := subdivisionGraph I
+    let ref := referenceDrawing I
+    ∃ D : PolygonalDrawing G, D.vertex = ref.vertex ∧
+      (∀ e : Fin G.edges.length, ((frame I).segments.getD e.val ((0, 0), false)).frozen = true →
+        D.route e = ref.route e) ∧
+      (∀ e side, ∃ k : ℝ, 0 < k ∧ (D.route e).germ side = k • (ref.route e).germ side) ∧
+      D.HasRegularContacts ∧
+      ∀ e f : Fin G.edges.length, (∀ b c, Dart.vertex (e, b) ≠ Dart.vertex (f, c)) →
+        (D.route e).intersectionParity (D.route f) = false := by
+  obtain ⟨hI, moves, hfrozen, heq⟩ := (query_eq_true_iff_exists_frozen_moves I).mp hquery
+  let G := subdivisionGraph I
+  let ref := referenceDrawing I
+  obtain ⟨D, hv, hkeep, hgerm, hregular, hpar⟩ :=
+    exists_reference_drawing_with_move_intersectionParity hI moves hfrozen
+  have sorted (e f : Fin G.edges.length) (hlt : f < e)
+      (hsep : ∀ b c, Dart.vertex (e, b) ≠ Dart.vertex (f, c)) :
+      (D.route e).intersectionParity (D.route f) = false := by
+    have hind := (independent_iff_dart_vertex_ne e f).mpr hsep
+    have hrow := (moveEquations_iff_subdivision_edges hfrozen).mp heq e f hlt hind
+    have hp := hpar e f hsep
+    rw [referenceDrawing_intersectionParity_eq_crossing hI e f hind, add_assoc, hrow,
+      BooleanRing.add_self, Bool.zero_eq_false] at hp
+    exact hp
+  refine ⟨D, hv, hkeep, hgerm, hregular, ?_⟩
+  intro e f hsep
+  have hef : e ≠ f := fun h => hsep false false (congrArg (fun i => Dart.vertex (i, false)) h)
+  rcases lt_or_gt_of_ne hef with hlt | hlt
+  · exact (Route.intersectionParity_symm _ _).trans (sorted f e hlt (fun b c h => hsep c b h.symm))
+  · exact sorted e f hlt hsep
 
 end Cslib.Complexity.Graph.RotationRecognition

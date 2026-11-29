@@ -48,7 +48,8 @@ namespace Cslib.Polygonal.Route
 /-- Move all indexed bends by less than `η`, retaining the endpoints and the ray
 parity in every direction at the observations. Each moved point is distinct from all
 protected points, endpoints, and other moved points. The new bends avoid collinear triples
-and exclude triple line contacts away from endpoints on every line they determine. -/
+and exclude triple line contacts away from endpoints on every line they determine.
+Each new bend has a distinct imaginary coordinate from every other point in this pool. -/
 theorem exists_replaceBends_avoiding_spans {ι : Type*} [Finite ι]
     (p : ι → Route) (protectedPoints observations : Finset ℂ)
     (havoid : ∀ i z, z ∈ observations → z ∉ (p i).support)
@@ -63,7 +64,8 @@ theorem exists_replaceBends_avoiding_spans {ι : Type*} [Finite ι]
       Function.Injective placed ∧ (∀ d, placed d ∉ fixed) ∧
       (∀ d a b, a ∈ fixed ∪ Set.range placed → b ∈ fixed ∪ Set.range placed →
         a ≠ b → placed d ≠ a → placed d ≠ b → placed d ∉ affineSpan ℝ ({a, b} : Set ℂ)) ∧
-      Cslib.NoTripleLineContact (fixed ∪ Set.range placed) (Set.range placed) := by
+      Cslib.NoTripleLineContact (fixed ∪ Set.range placed) (Set.range placed) ∧
+      (∀ d z, z ∈ fixed ∪ Set.range placed → placed d ≠ z → (placed d).im ≠ z.im) := by
   classical
   let _ := Fintype.ofFinite ι
   let start := fun i => (p i).start
@@ -86,11 +88,11 @@ theorem exists_replaceBends_avoiding_spans {ι : Type*} [Finite ι]
   have hδi (i : ι) : δ < tolerance i :=
     hsmall _ (Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (Finset.mem_univ i)))
   let center := fun d : (i : ι) × Fin (p i).bends => (p d.1).point d.2.succ.castSucc
-  obtain ⟨q, hnear, hinj, havoidFixed, hspans, htriple⟩ :=
+  obtain ⟨q, hnear, hinj, havoidFixed, hspans, htriple, hheight⟩ :=
     Cslib.exists_injective_perturbation_avoiding_spans_and_crossings center fixed
       (hδ _ (Finset.mem_singleton_self _))
   let bend := fun (i : ι) (j : Fin (p i).bends) => q ⟨i, j⟩
-  refine ⟨bend, fun i j => (hnear ⟨i, j⟩).trans hδη, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨bend, fun i j => (hnear ⟨i, j⟩).trans hδη, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i z hz
     let r := (p i).replaceBends (bend i)
     apply hstable i r.point (start_replaceBends _ _) (finish_replaceBends _ _) ?_ z hz
@@ -108,6 +110,9 @@ theorem exists_replaceBends_avoiding_spans {ι : Type*} [Finite ι]
   · exact fun d a b ha hb => hspans d a b (hfixed ▸ ha) (hfixed ▸ hb)
   · rw [← hfixed]
     simpa only [bend, Sigma.eta] using htriple
+  · intro d z hz hne
+    rw [← hfixed] at hz
+    exact hheight ⟨d.1, d.2⟩ z hz hne
 
 /-- An endpoint avoiding lines through every two other points in the pool forces
 different endpoint pairs to have different supporting lines. -/

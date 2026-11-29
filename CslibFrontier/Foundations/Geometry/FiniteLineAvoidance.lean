@@ -72,7 +72,7 @@ theorem exists_mem_ball_avoiding_lines {ι : Type*} [Finite ι]
     linarith
 
 private theorem exists_mem_ball_avoiding_spans (points : Finset ℂ) (z : ℂ)
-    {ρ : ℝ} (hρ : 0 < ρ) : ∃ w ∈ Metric.ball z ρ, w ∉ points ∧
+    {ρ : ℝ} (hρ : 0 < ρ) : ∃ w ∈ Metric.ball z ρ, (∀ p ∈ points, w.im ≠ p.im) ∧
       ∀ a ∈ points, ∀ b ∈ points, a ≠ b → w ∉ affineSpan ℝ ({a, b} : Set ℂ) := by
   let P := {p : (↑points : Set ℂ) × (↑points : Set ℂ) // p.1.val ≠ p.2.val}
   let a : (↑points : Set ℂ) ⊕ P → ℂ := Sum.elim Subtype.val fun p => p.val.1.val
@@ -81,10 +81,18 @@ private theorem exists_mem_ball_avoiding_spans (points : Finset ℂ) (z : ℂ)
     | .inl _ => by simp [a, b]
     | .inr p => p.property
   obtain ⟨w, hw, havoid⟩ := exists_mem_ball_avoiding_lines a b hne z hρ
-  refine ⟨w, hw, fun h => havoid (.inl ⟨w, h⟩) 0 (AffineMap.lineMap_apply_zero _ _),
-    fun x hx y hy hxy h => ?_⟩
-  obtain ⟨t, ht⟩ := mem_affineSpan_pair_iff_exists_lineMap_eq.mp h
-  exact havoid (.inr ⟨⟨⟨x, hx⟩, ⟨y, hy⟩⟩, hxy⟩) t ht
+  refine ⟨w, hw, ?_, ?_⟩
+  · intro p hp h
+    apply havoid (.inl ⟨p, hp⟩) (w.re - p.re)
+    change AffineMap.lineMap p (p + 1) (w.re - p.re) = w
+    rw [AffineMap.lineMap_apply_module', add_sub_cancel_left, Complex.real_smul, mul_one]
+    apply Complex.ext
+    · simp only [Complex.add_re, Complex.ofReal_re]
+      ring
+    · simpa only [Complex.add_im, Complex.ofReal_im, zero_add] using h.symm
+  · intro x hx y hy hxy h
+    obtain ⟨t, ht⟩ := mem_affineSpan_pair_iff_exists_lineMap_eq.mp h
+    exact havoid (.inr ⟨⟨⟨x, hx⟩, ⟨y, hy⟩⟩, hxy⟩) t ht
 
 /-- Three distinct supporting lines determined by the specified endpoints can meet
 only at one of their endpoints if at least one line uses a moved point. -/
@@ -178,21 +186,23 @@ private theorem NoTripleLineContact.insert_point {points moved : Set ℂ}
       (hmoved.imp fun i => Or.imp (·.resolve_left (hne i).1) (·.resolve_left (hne i).2))
       hdistinct hz
 
-/-- Arbitrarily small perturbations separate movable points, keep them off lines
-through other points, and exclude triple contacts away from the defining endpoints
-of distinct lines when at least one of those endpoints is movable. -/
+/-- Arbitrarily small perturbations give each movable point a different imaginary
+coordinate from every other point, keep it off lines through other points, and
+exclude triple contacts away from the defining endpoints of distinct lines when
+at least one of those endpoints is movable. -/
 theorem exists_injective_perturbation_avoiding_spans_and_crossings {ι : Type*} [Finite ι]
     (center : ι → ℂ) (fixed : Finset ℂ) {ρ : ℝ} (hρ : 0 < ρ) :
     ∃ q : ι → ℂ, (∀ i, dist (q i) (center i) < ρ) ∧ Function.Injective q ∧
       (∀ i, q i ∉ fixed) ∧ (∀ i a b,
         a ∈ (↑fixed : Set ℂ) ∪ Set.range q → b ∈ (↑fixed : Set ℂ) ∪ Set.range q →
         a ≠ b → q i ≠ a → q i ≠ b → q i ∉ affineSpan ℝ ({a, b} : Set ℂ)) ∧
-      NoTripleLineContact ((↑fixed : Set ℂ) ∪ Set.range q) (Set.range q) := by
+      NoTripleLineContact ((↑fixed : Set ℂ) ∪ Set.range q) (Set.range q) ∧
+      (∀ i z, z ∈ (↑fixed : Set ℂ) ∪ Set.range q → q i ≠ z → (q i).im ≠ z.im) := by
   classical
   let _ := Fintype.ofFinite ι
   have extend (s : Finset ι) : ∃ q : ι → ℂ,
-      (∀ i ∈ s, dist (q i) (center i) < ρ) ∧ Set.InjOn q (↑s : Set ι) ∧
-      (∀ i ∈ s, q i ∉ fixed) ∧ (∀ i ∈ s, ∀ a b,
+      (∀ i ∈ s, dist (q i) (center i) < ρ) ∧ Set.InjOn (Complex.im ∘ q) (↑s : Set ι) ∧
+      (∀ i ∈ s, ∀ z ∈ fixed, (q i).im ≠ z.im) ∧ (∀ i ∈ s, ∀ a b,
         a ∈ (↑fixed : Set ℂ) ∪ q '' (↑s : Set ι) →
         b ∈ (↑fixed : Set ℂ) ∪ q '' (↑s : Set ι) →
         a ≠ b → q i ≠ a → q i ≠ b → q i ∉ affineSpan ℝ ({a, b} : Set ℂ)) ∧
@@ -206,9 +216,10 @@ theorem exists_injective_perturbation_avoiding_spans_and_crossings {ι : Type*} 
         simp only [present, Finset.coe_union, Finset.coe_image]
       let crossings := lineCrossings (↑present : Set ℂ)
       have hc := lineCrossings_finite present.finite_toSet
-      obtain ⟨w, hw, hwne', hwspans'⟩ :=
+      obtain ⟨w, hw, hwheight', hwspans'⟩ :=
         exists_mem_ball_avoiding_spans (present ∪ hc.toFinset) (center i) hρ
-      have hwne : w ∉ present := fun h => hwne' (Finset.mem_union_left _ h)
+      have hwheight (z : ℂ) (hz : z ∈ present) : w.im ≠ z.im :=
+        hwheight' z (Finset.mem_union_left _ hz)
       have hwspans (a) (ha : a ∈ present) (b) (hb : b ∈ present) (hne : a ≠ b) :
           w ∉ affineSpan ℝ ({a, b} : Set ℂ) :=
         hwspans' a (Finset.mem_union_left _ ha) b (Finset.mem_union_left _ hb) hne
@@ -220,6 +231,8 @@ theorem exists_injective_perturbation_avoiding_spans_and_crossings {ι : Type*} 
       have hqnew : q i = w := Function.update_self ..
       have hqold : Set.EqOn q old (↑s : Set ι) :=
         fun j hj => Function.update_of_ne (ne_of_mem_of_not_mem hj hi) _ _
+      have hqoldHeight : Set.EqOn (Complex.im ∘ q) (Complex.im ∘ old) (↑s : Set ι) :=
+        fun j hj => congrArg Complex.im (hqold hj)
       have hold (j : ι) (hj : j ∈ s) : old j ∈ present :=
         Finset.mem_union_right _ (Finset.mem_image_of_mem _ hj)
       have hplaced : q '' (↑(insert i s) : Set ι) = insert w (old '' (↑s : Set ι)) := by
@@ -231,12 +244,14 @@ theorem exists_injective_perturbation_avoiding_spans_and_crossings {ι : Type*} 
       · intro j hj
         rcases Finset.mem_insert.mp hj with rfl | hj
         exacts [hqnew ▸ hw, hqold hj ▸ hnear j hj]
-      · rw [Finset.coe_insert, Set.injOn_insert (by simpa using hi), hqnew, hqold.injOn_iff,
-          hqold.image_eq]
-        exact ⟨hinj, fun ⟨j, hj, h⟩ => hwne (h ▸ hold j hj)⟩
-      · intro j hj h
+      · have hnew : (Complex.im ∘ q) i = w.im := congrArg Complex.im hqnew
+        rw [Finset.coe_insert, Set.injOn_insert (by simpa using hi), hnew, hqoldHeight.injOn_iff,
+          hqoldHeight.image_eq]
+        exact ⟨hinj, fun ⟨j, hj, h⟩ => hwheight (old j) (hold j hj) h.symm⟩
+      · intro j hj z hz
         rcases Finset.mem_insert.mp hj with rfl | hj
-        exacts [hwne (hqnew ▸ Finset.mem_union_left _ h), hfixed j hj (hqold hj ▸ h)]
+        exacts [hqnew ▸ hwheight z (Finset.mem_union_left _ hz),
+          hqold hj ▸ hfixed j hj z hz]
       · intro j hj a b ha hb hab hja hjb h
         rw [hpool] at ha hb
         rcases Finset.mem_insert.mp hj with rfl | hj
@@ -252,7 +267,17 @@ theorem exists_injective_perturbation_avoiding_spans_and_crossings {ι : Type*} 
                   right_mem_affineSpan_pair _ _ _)
             · exact hspans j hj a b (hpresent ▸ ha') (hpresent ▸ hb') hab hja hjb h
       · exact hpool.symm ▸ hplaced.symm ▸ (hpresent.symm ▸ htriple).insert_point hwcross
-  simpa only [Finset.mem_univ, true_imp_iff, Finset.coe_univ, Set.image_univ, Set.injOn_univ] using
-    extend Finset.univ
+  obtain ⟨q, hnear, hinj, hfixed, hspans, htriple⟩ := extend Finset.univ
+  have heights : Function.Injective (Complex.im ∘ q) :=
+    fun _ _ => hinj (Finset.mem_univ _) (Finset.mem_univ _)
+  refine ⟨q, fun i => hnear i (Finset.mem_univ i),
+    fun _ _ h => heights (congrArg Complex.im h),
+    fun i hi => hfixed i (Finset.mem_univ i) (q i) hi rfl, ?_, ?_, ?_⟩
+  · simpa only [Finset.coe_univ, Set.image_univ] using fun i => hspans i (Finset.mem_univ i)
+  · simpa only [Finset.coe_univ, Set.image_univ] using htriple
+  · intro i z hz hne
+    rcases hz with hz | ⟨j, rfl⟩
+    · exact hfixed i (Finset.mem_univ i) z hz
+    · exact fun h => hne (congrArg q (heights h))
 
 end Cslib

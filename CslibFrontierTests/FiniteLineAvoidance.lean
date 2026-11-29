@@ -13,10 +13,10 @@ import Mathlib.Tactic.NormNum
 open Classical in
 -- Both moving points start at the same fixed point on the fixed horizontal line.
 example {ρ : ℝ} (hρ : 0 < ρ) :
-    ∃ x y : ℂ, dist x 0 < ρ ∧ dist y 0 < ρ ∧ x ≠ y ∧
+    ∃ x y : ℂ, dist x 0 < ρ ∧ dist y 0 < ρ ∧ x.im ≠ y.im ∧ x.im ≠ 0 ∧
       x ∉ affineSpan ℝ ({0, 1} : Set ℂ) ∧ y ∉ affineSpan ℝ ({x, 0} : Set ℂ) := by
   let fixed : Finset ℂ := {0, 1, 2}
-  obtain ⟨q, hnear, hinj, hfixed, hspans, _⟩ :=
+  obtain ⟨q, hnear, hinj, hfixed, hspans, _, hheight⟩ :=
     Cslib.exists_injective_perturbation_avoiding_spans_and_crossings
       (fun _ : Bool => 0) fixed hρ
   have h0 : (0 : ℂ) ∈ fixed := by simp [fixed]
@@ -24,7 +24,9 @@ example {ρ : ℝ} (hρ : 0 < ρ) :
   have hne0 (i : Bool) : q i ≠ 0 := fun he => hfixed i (he.symm ▸ h0)
   have hne1 (i : Bool) : q i ≠ 1 := fun he => hfixed i (he.symm ▸ h1)
   have hne : q false ≠ q true := hinj.ne Bool.false_ne_true
-  refine ⟨q false, q true, hnear false, hnear true, hne, ?_, ?_⟩
+  refine ⟨q false, q true, hnear false, hnear true,
+    hheight false (q true) (Or.inr ⟨true, rfl⟩) hne, ?_, ?_, ?_⟩
+  · simpa only [Complex.zero_im] using hheight false 0 (Or.inl h0) (hne0 false)
   · exact hspans false 0 1 (Or.inl h0) (Or.inl h1) zero_ne_one (hne0 false) (hne1 false)
   · exact hspans true (q false) 0 (Or.inr ⟨false, rfl⟩) (Or.inl h0)
       (hne0 false) hne.symm (hne0 true)
@@ -36,7 +38,7 @@ example {ρ : ℝ} (hρ : 0 < ρ) :
       (0 : ℂ) ∉ affineSpan ℝ ({⟨1, 1⟩, w} : Set ℂ) := by
   let anchor : ℂ := ⟨1, 1⟩
   let fixed : Finset ℂ := {-1, 1, -Complex.I, Complex.I, anchor}
-  obtain ⟨q, hnear, _, hfixed, hspans, htriple⟩ :=
+  obtain ⟨q, hnear, _, hfixed, hspans, htriple, _⟩ :=
     Cslib.exists_injective_perturbation_avoiding_spans_and_crossings
       (fun _ : Unit => ⟨-1, -1⟩) fixed hρ
   let w := q ()
