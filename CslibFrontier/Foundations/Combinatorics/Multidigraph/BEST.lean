@@ -246,23 +246,18 @@ variable [Fintype E]
 private theorem countP_tgt_le {l : List E} (hl : l.Nodup) (w : V) :
     l.countP (fun a => decide (tgt a = w)) ≤ (univ.filter fun e => tgt e = w).card := by
   classical
-  rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup (hl.filter _)]
-  refine Finset.card_le_card fun e he => ?_
-  simp only [List.mem_toFinset, List.mem_filter, decide_eq_true_eq] at he
-  exact Finset.mem_filter.mpr ⟨Finset.mem_univ e, he.2⟩
+  rw [← hl.card_eq_countP (P := fun a => tgt a = w)]
+  exact Finset.card_le_card (Finset.filter_subset_filter _ (Finset.subset_univ _))
 
 /-- The arcs of a duplicate-free list into `w` are fewer than the arcs into `w` if one of them is
 missing. -/
 private theorem countP_tgt_lt {l : List E} (hl : l.Nodup) {e : E} (he : e ∉ l) :
     l.countP (fun a => decide (tgt a = tgt e)) < (univ.filter fun e' => tgt e' = tgt e).card := by
   classical
-  rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup (hl.filter _)]
-  refine Finset.card_lt_card ⟨fun e' he' => ?_, fun h => he ?_⟩
-  · simp only [List.mem_toFinset, List.mem_filter, decide_eq_true_eq] at he'
-    exact Finset.mem_filter.mpr ⟨Finset.mem_univ e', he'.2⟩
-  · have := h (Finset.mem_filter.mpr ⟨Finset.mem_univ e, rfl⟩)
-    simp only [List.mem_toFinset, List.mem_filter] at this
-    exact this.1
+  rw [← hl.card_eq_countP (P := fun a => tgt a = tgt e)]
+  refine Finset.card_lt_card ⟨Finset.filter_subset_filter _ (Finset.subset_univ _), ?_⟩
+  intro h
+  exact he (List.mem_toFinset.mp (Finset.mem_filter.mp (h (by simp))).1)
 
 variable {src tgt} in
 /-- A multidigraph with an Eulerian circuit is balanced: every vertex has as many outgoing as
@@ -277,16 +272,10 @@ theorem IsEulerianCircuit.card_filter_src_eq {e₀ : E} {l : List E}
     ⟨_, List.getLast?_eq_some_getLast (List.cons_ne_nil e₀ l')⟩
   have h := countP_src_add src tgt v e₀ l' hl.isChain z hz
   rw [hl.getLast z hz] at h
-  have hcount : ∀ p : E → Prop, [DecidablePred p] →
-      (e₀ :: l').countP (fun a => decide (p a)) = (univ.filter p).card := by
-    intro p _
-    rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup (hl.nodup.filter _)]
-    congr 1
-    ext e
-    simp only [List.mem_toFinset, List.mem_filter, decide_eq_true_eq, Finset.mem_filter,
-      Finset.mem_univ, true_and, and_iff_right_iff_imp]
-    exact fun _ => hl.mem e
-  rw [hcount, hcount] at h
+  have huniv : (e₀ :: l').toFinset = (univ : Finset E) :=
+    Finset.eq_univ_of_forall fun e => List.mem_toFinset.mpr (hl.mem e)
+  rw [← hl.nodup.card_eq_countP (P := fun a => src a = v),
+    ← hl.nodup.card_eq_countP (P := fun a => tgt a = v), huniv] at h
   omega
 
 /-! ### Last exits -/

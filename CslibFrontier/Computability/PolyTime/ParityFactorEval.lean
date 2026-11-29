@@ -724,8 +724,8 @@ private lemma row_sum_evalParityFactorJet {J ℓ j : ℕ} (hj : j < J) (Δ : ℤ
   have hrow_len : ((evalParityFactorJet J ℓ Δ yJet).getD j []).length = ℓ := by
     rw [List.getD_eq_getElem _ [] hjlen]
     exact hshape.2 _ (List.getElem_mem hjlen)
-  conv_lhs => rw [← List.map_getD_range ((evalParityFactorJet J ℓ Δ yJet).getD j []) 0, hrow_len]
-  exact List.sum_map_range_eq_sum_range ℓ _
+  simpa only [List.map_id, id_eq, rowEntry, hrow_len] using
+    (List.sum_range_getD_eq_sum_map ((evalParityFactorJet J ℓ Δ yJet).getD j []) 0 id).symm
 
 /-- **Polynomial-in-$z$ specification of `evalParityFactorJet`** modulo $z^J$. -/
 theorem evalParityFactorJet_entry_eq_coeff {J ℓ j s : ℕ} (hj : j < J) (hs : s < ℓ)
@@ -965,8 +965,7 @@ theorem jetL1Norm_evalParityFactorJet_le (J ℓ : ℕ) (Δ : ℤ) (yJet : List �
       rw [ParityFactorEval.cols, List.getD_map_range _ [] hslt]
     have hlen : col.length = J := by simp only [col, ParityFactorEval.colJet, length_mulZJet]
     unfold polyNorm1 rowEntry
-    conv_rhs => rw [← List.map_getD_range col 0, hlen]
-    simp only [hcol_eq, List.map_map, Function.comp_def, List.sum_map_range_eq_sum_range]
+    rw [hcol_eq, ← List.sum_range_getD_eq_sum_map col 0 Int.natAbs, hlen]
   rw [hswap]
   refine (Finset.sum_le_sum fun s hs =>
     polyNorm1_parityFactorColJet_le (Finset.mem_range.mp hs) Δ yJet).trans_eq ?_

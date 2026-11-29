@@ -370,10 +370,11 @@ theorem isLeast_heldKarp_permutations (d : Fin (n + 1) → Fin (n + 1) → W) :
     rw [List.mem_permutations]
     constructor
     · intro h
-      exact ⟨h.nodup_iff.2 (List.nodup_finRange n), by ext; simp [h.mem_iff]⟩
+      exact ⟨h.nodup_iff.2 (List.nodup_finRange n), by
+        simpa only [List.toFinset_finRange] using List.toFinset_eq_of_perm _ _ h⟩
     · rintro ⟨hnd, hL⟩
-      refine (List.perm_ext_iff_of_nodup hnd (List.nodup_finRange n)).2 fun i => ?_
-      exact ⟨fun _ => List.mem_finRange i, fun _ => List.mem_toFinset.1 (hL ▸ Finset.mem_univ i)⟩
+      exact List.perm_of_nodup_nodup_toFinset_eq hnd (List.nodup_finRange n)
+        (hL.trans (List.toFinset_finRange n).symm)
   obtain ⟨⟨L, hnd, hL, hc⟩, hle⟩ := isLeast_heldKarp d
   refine ⟨⟨L, (hiff L).2 ⟨hnd, hL⟩, hc⟩, ?_⟩
   rintro c ⟨L', hL', rfl⟩

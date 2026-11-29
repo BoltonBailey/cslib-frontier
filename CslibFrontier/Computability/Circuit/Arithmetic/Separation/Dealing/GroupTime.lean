@@ -82,8 +82,8 @@ theorem groupTime_le_of_sizeBounds (H : C.SizeBounds qn tg X Lc) {bT bub : List 
     groupTime bT bub (groupScript qn cb P q x ρ n o grp g C.key C.dkey tg b) ≤
       (Lc + 1) * (T + ub + 2) + ι * T + 3 * (ev + ι * lh) * (ub + Lc + 1) + 10 * X ^ 3 := by
   have hb : (baseParties grp g).length = #{p : Fin (K + K) | grp (Fin.castAdd A' p) = g} := by
-    rw [baseParties_eq_filter, ← List.toFinset_card_of_nodup ((List.nodup_finRange _).filter _)]
-    exact congrArg Finset.card (Finset.ext fun _ => by simp)
+    rw [baseParties_eq_filter, ← List.countP_eq_length_filter, ← List.ofFn_id, List.countP_ofFn]
+    simp only [id_eq, decide_eq_true_eq]
   refine (groupTime_le hT hub hlT hlub hP hx H.key H.dkey H.tapes H.parties H.roles H.slotsAt
     H.channelsAt (hb.trans_le hι) hιX hlh le_rfl le_rfl b).trans ?_
   exact Nat.add_le_add_right (Nat.add_le_add_left

@@ -224,20 +224,13 @@ theorem cycleCost_shortcutTour_le {δ : Fin n → Fin n → ℕ} (hsymm : ∀ x 
 
 /-! ### Combinatorial 3/2-ratio step and exhaustive-matching bound -/
 
-private theorem eq_of_perm_of_length_le_one {α : Type*} {l₁ l₂ : List α} (h : l₁.Perm l₂)
-    (hl : l₂.length ≤ 1) : l₁ = l₂ := by
-  match l₂, h, hl with
-  | [], h, _ => exact h.eq_nil
-  | [_], h, _ => exact List.perm_singleton.1 h
-  | _ :: _ :: _, _, hl => simp at hl
-
 /-- With at most one vertex there is only one tour. -/
 private theorem eq_of_perm_finRange {l₁ q : List (Fin n)} (hn : n < 2)
     (h : l₁.Perm (List.finRange n)) (hq : q.Nodup) (hcov : ∀ x, x ∈ q) : l₁ = q := by
   have hperm : q.Perm (List.finRange n) :=
     (List.perm_ext_iff_of_nodup hq (List.nodup_finRange n)).2 (by simp [hcov])
-  rw [eq_of_perm_of_length_le_one h (by simp; omega),
-    eq_of_perm_of_length_le_one hperm (by simp; omega)]
+  have := Fin.subsingleton_iff_le_one.mpr (by omega : n ≤ 1)
+  exact List.ext_getElem (h.trans hperm.symm).length_eq fun _ _ _ => Subsingleton.elim _ _
 
 private theorem rel_eq_true_of_numComponents_eq_one {p : Partition n} (hp : p.numComponents = 1)
     (x y : Fin n) : p.rel x y = true := by

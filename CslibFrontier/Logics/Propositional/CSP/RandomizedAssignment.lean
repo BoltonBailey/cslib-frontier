@@ -276,9 +276,9 @@ theorem satFraction_map_toList {ι : Type*} (sem : Rel → List D → Bool) (σ 
   rw [satFraction_of_ne_nil sem σ (by simpa using hs.ne_empty), List.countP_map,
     List.length_map, length_toList, expect_eq_sum_div_card, sum_boole]
   congr 2
-  rw [List.countP_eq_length_filter, ← Multiset.coe_card, Finset.card_def, Finset.filter_val,
-    ← coe_toList, Multiset.filter_coe]
-  simp [Function.comp_def]
+  classical
+  simpa only [Finset.toList_toFinset, Function.comp_def, Bool.decide_eq_true] using
+    ((Finset.nodup_toList s).card_eq_countP (P := fun i => (c i).eval sem σ)).symm
 
 end CSP
 

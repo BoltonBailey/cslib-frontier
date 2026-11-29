@@ -393,11 +393,7 @@ theorem wordEmpiricalHits_eq_empiricalHits {n m : ℕ} (predictor : List Bool �
     (samples : Fin m → BitString n) (x : BitString n) :
     wordEmpiricalHits predictor (List.ofFn (fun j => List.ofFn (samples j))) (List.ofFn x) =
       empiricalHits (fun query => predictor (List.ofFn query)) samples x := by
-  rw [wordEmpiricalHits, List.countP_eq_length_filter,
-    List.ofFn_eq_map (f := fun j => List.ofFn (samples j)), List.filter_map, List.length_map,
-    ← List.toFinset_card_of_nodup ((List.nodup_finRange m).filter _), List.toFinset_filter,
-    empiricalHits]
-  exact congrArg Finset.card (Finset.ext fun j => by simp [listDot_ofFn])
+  simp only [wordEmpiricalHits, List.countP_ofFn, empiricalHits, beq_iff_eq, listDot_ofFn]
 
 /-- Filter and deduplicate a candidate word list by empirical agreement threshold `num / den` on
 `sampleRows`. -/

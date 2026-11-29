@@ -148,10 +148,10 @@ private theorem primrec_prefixUnionCount : Primrec prefixUnionCount := by
 
 private theorem biUnion_prefixCylinderList_eq_filter (L : List (List Bool)) :
     (⋃ w ∈ L, prefixCylinderList w) =
-      ⋃ v ∈ ((Cslib.BitString.enumList (prefixUnionMaxLen L)).filter
-        fun v => L.any fun w => decide (w <+: v)).toFinset, prefixCylinderList v := by
+      ⋃ v ∈ (Cslib.BitString.enumList (prefixUnionMaxLen L)).toFinset.filter
+        (fun v => L.any fun w => decide (w <+: v)), prefixCylinderList v := by
   ext x
-  simp only [Set.mem_iUnion, List.mem_toFinset, List.mem_filter, Cslib.BitString.mem_enumList,
+  simp only [Set.mem_iUnion, Finset.mem_filter, List.mem_toFinset, Cslib.BitString.mem_enumList,
     List.any_eq_true, decide_eq_true_eq, exists_prop]
   refine ⟨fun ⟨w, hw, hx⟩ => ?_, fun ⟨_, ⟨_, w, hw, hwv⟩, hxv⟩ =>
     ⟨w, hw, prefixCylinderList_subset_of_isPrefix hwv hxv⟩⟩
@@ -168,25 +168,27 @@ private theorem coinFlips_biUnion_list (L : List (List Bool)) :
     Cslib.BitString.coinFlips (⋃ w ∈ L, prefixCylinderList w) =
       (prefixUnionCount L : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ prefixUnionMaxLen L := by
   let M := prefixUnionMaxLen L
-  let F := (Cslib.BitString.enumList M).filter fun v => L.any fun w => decide (w <+: v)
-  have hlen_mem : ∀ v ∈ F.toFinset, v.length = M := fun v hv =>
-    Cslib.BitString.length_of_mem_enumList (List.mem_filter.mp (List.mem_toFinset.mp hv)).1
-  have hdisj : (F.toFinset : Set (List Bool)).PairwiseDisjoint prefixCylinderList :=
+  let F := (Cslib.BitString.enumList M).toFinset.filter fun v => L.any fun w => decide (w <+: v)
+  have hlen_mem : ∀ v ∈ F, v.length = M := fun v hv =>
+    Cslib.BitString.length_of_mem_enumList (List.mem_toFinset.mp (Finset.mem_filter.mp hv).1)
+  have hdisj : (F : Set (List Bool)).PairwiseDisjoint prefixCylinderList :=
     fun v₁ hv₁ v₂ hv₂ hne => disjoint_prefixCylinderList_of_prefixDisjoint
       ⟨fun hp => hne (hp.eq_of_length ((hlen_mem v₁ hv₁).trans (hlen_mem v₂ hv₂).symm)),
        fun hp => hne (hp.eq_of_length ((hlen_mem v₂ hv₂).trans (hlen_mem v₁ hv₁).symm)).symm⟩
-  have hnd : F.Nodup := ((Cslib.BitString.nodup_enum M).map List.ofFn_injective).filter _
   rw [biUnion_prefixCylinderList_eq_filter,
     measure_biUnion_finset hdisj fun v _ => measurableSet_prefixCylinderList v]
-  calc ∑ v ∈ F.toFinset, Cslib.BitString.coinFlips (prefixCylinderList v)
-    _ = ∑ _ ∈ F.toFinset, (2 : ℝ≥0∞)⁻¹ ^ M :=
+  calc ∑ v ∈ F, Cslib.BitString.coinFlips (prefixCylinderList v)
+    _ = ∑ _ ∈ F, (2 : ℝ≥0∞)⁻¹ ^ M :=
         Finset.sum_congr rfl fun v hv => by
           rw [coinFlips_prefixCylinderList, ENNReal.inv_pow, hlen_mem v hv]
-    _ = (F.toFinset.card : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ M := by
+    _ = (F.card : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ M := by
         rw [Finset.sum_const, nsmul_eq_mul]
     _ = (prefixUnionCount L : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ prefixUnionMaxLen L := by
-        rw [List.toFinset_card_of_nodup hnd, ← List.countP_eq_length_filter]
-        rfl
+        have hcount : F.card = prefixUnionCount L := by
+          simpa only [F, M, prefixUnionCount, Cslib.BitString.enumList, Bool.decide_eq_true] using
+            ((Cslib.BitString.nodup_enum M).map List.ofFn_injective).card_eq_countP
+              (P := fun v => L.any fun w => decide (w <+: v))
+        rw [hcount]
 
 /-- The real value of `finitePrefixMass L` equals the `coinFlips`-measure of the finite cylinder
 union `⋃ w ∈ L, prefixCylinderList w`. -/

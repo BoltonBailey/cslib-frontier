@@ -200,13 +200,12 @@ private theorem exists_perm_cons_cons {δ : α → α → ℕ} (hsymm : ∀ x y,
       (M.map fun e => δ e.1 e.2).sum = δ a b + (N.map fun e => δ e.1 e.2).sum := by
   obtain ⟨e, he, hae⟩ := mem_endpoints.1 ha
   obtain ⟨M₁, M₂, rfl⟩ := List.append_of_mem he
+  have heN : (M₁ ++ e :: M₂).Perm (e :: (M₁ ++ M₂)) := List.perm_middle
   have hperm : (endpoints (M₁ ++ e :: M₂)).Perm (e.1 :: e.2 :: endpoints (M₁ ++ M₂)) := by
-    rw [endpoints_append, endpoints_append, endpoints]
-    exact List.perm_middle.trans (List.perm_middle.cons _)
-  have hw : ((M₁ ++ e :: M₂).map fun e => δ e.1 e.2).sum =
-      δ e.1 e.2 + ((M₁ ++ M₂).map fun e => δ e.1 e.2).sum := by
-    simp only [List.map_append, List.map_cons, List.sum_append, List.sum_cons]
-    omega
+    simpa only [endpoints_eq_flatMap, List.flatMap_cons, List.cons_append, List.nil_append] using
+      heN.flatMap_right (fun e => [e.1, e.2])
+  have hw := (heN.map fun e => δ e.1 e.2).sum_eq
+  simp only [List.map_cons, List.sum_cons] at hw
   rcases hae with rfl | rfl
   · exact ⟨e.2, M₁ ++ M₂, hperm, hw⟩
   · exact ⟨e.1, M₁ ++ M₂, hperm.trans (List.Perm.swap _ _ _), by rw [hw, hsymm]⟩
@@ -222,10 +221,9 @@ theorem sum_minPerfectMatching_le {δ : α → α → ℕ} (hsymm : ∀ x y, δ 
     obtain ⟨b, N, hperm, hw⟩ :=
       exists_perm_cons_cons hsymm (hM.symm.subset List.mem_cons_self)
     have hbN : (b :: endpoints N).Perm L := (hperm.symm.trans hM).cons_inv
-    have hb : b ∈ L := hbN.subset List.mem_cons_self
+    obtain ⟨hb, hN⟩ := List.cons_perm_iff_perm_erase.mp hbN
     have hlen := List.length_erase_add_one hb
-    have hih := ih b (by simp only [List.length_cons] at hk; omega)
-      ((hbN.trans (List.perm_cons_erase hb)).cons_inv)
+    have hih := ih b (by simp only [List.length_cons] at hk; omega) hN
     have hle := List.getD_argmin_le (f := fun M => (M.map fun e => δ e.1 e.2).sum)
       (List.mem_map_of_mem (f := fun b => (a, b) :: minPerfectMatching δ k (L.erase b)) hb) []
     simp only [List.map_cons, List.sum_cons] at hle

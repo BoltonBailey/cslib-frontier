@@ -342,18 +342,6 @@ private theorem card_filter_eq_add_lt {ι : Type*} [Fintype ι] (g : ι → ℝ)
     intro i _ heq hlt
     exact hlt.ne heq.symm
 
-private theorem list_count_map_eq_card_filter {ι : Type*} [Fintype ι]
-    (l : List ι) (hl : l.Nodup) (hmem : ∀ i, i ∈ l) (g : ι → ℝ) (a : ℝ) :
-    (l.map g).count a = (Finset.univ.filter fun i => g i = a).card := by
-  classical
-  rw [List.count_eq_countP, List.countP_map, List.countP_eq_length_filter,
-    ← List.toFinset_card_of_nodup (hl.filter _)]
-  congr 1
-  ext i
-  simp only [List.mem_toFinset, List.mem_filter, Function.comp_apply, beq_iff_eq,
-    Finset.mem_filter, Finset.mem_univ, true_and]
-  exact ⟨fun h => h.2, fun h => ⟨hmem i, h⟩⟩
-
 /-- `List.ofFn (sortDesc u)` is a permutation of `(Finset.univ : Finset κ).toList.map u`. -/
 theorem sortDesc_perm_list {κ : Type*} [Fintype κ] (u : κ → ℝ) :
     (List.ofFn (sortDesc u)).Perm ((Finset.univ : Finset κ).toList.map u) := by
@@ -368,11 +356,12 @@ theorem sortDesc_perm_list {κ : Type*} [Fintype κ] (u : κ → ℝ) :
     omega
   rw [List.perm_iff_count]
   intro a
-  rw [List.ofFn_eq_map,
-    list_count_map_eq_card_filter (List.finRange _) (List.nodup_finRange _) List.mem_finRange,
-    list_count_map_eq_card_filter Finset.univ.toList (Finset.nodup_toList _)
-      (fun s => Finset.mem_toList.2 (Finset.mem_univ s))]
-  exact hcard_eq a
+  simp only [List.count_eq_countP, List.countP_ofFn, List.countP_map, beq_iff_eq]
+  have hcount := (Finset.nodup_toList (Finset.univ : Finset κ)).card_eq_countP
+    (P := fun s => u s = a)
+  rw [Finset.toList_toFinset] at hcount
+  rw [hcard_eq a, hcount]
+  exact List.countP_congr fun _ _ => by simp
 
 /-- Threshold characterization of lexicographic strict inequality between sorted tuples
 `sortDesc u` and `sortDesc v`: `sortDesc u` is lexicographically strictly smaller iff at the

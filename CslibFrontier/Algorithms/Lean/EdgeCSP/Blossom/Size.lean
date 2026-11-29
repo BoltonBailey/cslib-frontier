@@ -35,10 +35,8 @@ variable {F : CSP Table ℕ} {w : Walk F}
 
 /-- Gathering positions counts actual internal occurrences in the original scope. -/
 theorem length_positions (vs scope : List ℕ) :
-    (positions vs scope).length = (scope.filter fun v => vs.contains v).length := by
-  have he := congrArg (fun xs : List ℕ => (xs.filter fun v => vs.contains v).length)
-    (List.map_getD_range scope 0)
-  simpa only [List.filter_map, List.length_map, Function.comp_def, positions] using he
+    (positions vs scope).length = (scope.filter fun v => vs.contains v).length :=
+  List.length_filter_range_getD scope 0 vs.contains
 
 /-- Every deleted name in the actual trail was an occurring original variable. -/
 theorem internal_subset_vars (w : Walk F) : (internal w).toFinset ⊆ F.vars.toFinset := by

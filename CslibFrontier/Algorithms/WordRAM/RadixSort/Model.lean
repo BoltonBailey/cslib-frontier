@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.List.Sort
+import CslibFrontier.Foundations.Data.List.Perm
 
 /-!
 # Stable binary radix sorting: mathematical specification
@@ -72,14 +73,13 @@ theorem select_append (b t : ℕ) (xs ys : List ℕ) :
 
 /-- A stable bit partition is a permutation of the input, including repeated words. -/
 theorem partition_perm (b : ℕ) (xs : List ℕ) : (partition b xs).Perm xs := by
-  have h (v : ℕ) : decide (digit b v = 1) = !decide (digit b v = 0) := by
-    have := digit_lt_two b v
-    by_cases hz : digit b v = 0
-    · simp [hz]
-    · have ho : digit b v = 1 := by omega
-      simp [ho]
-  simpa only [partition, select, h] using
-    List.filter_append_perm (fun v => decide (digit b v = 0)) xs
+  have hcover (v : ℕ) : digit b v ∈ ([0, 1] : List ℕ) := by
+    have hlt := digit_lt_two b v
+    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    omega
+  simpa [partition, select] using
+    List.flatMap_filter_key_perm (xs := xs) (digit b) (keys := [0, 1]) (by decide)
+      (fun v _ => hcover v)
 
 /-- Each pass keeps exactly the same number of words. -/
 theorem length_partition (b : ℕ) (xs : List ℕ) : (partition b xs).length = xs.length :=

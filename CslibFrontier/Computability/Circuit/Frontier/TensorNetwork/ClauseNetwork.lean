@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ExplicitTables
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Boole
 import CslibFrontier.Foundations.Data.List.SumIndicator
 import Mathlib.Data.List.GetD
@@ -167,12 +168,6 @@ vertices. -/
 theorem occ_eq_getElem {u : ℕ} (hu : u < os.length) : occ os u = os[u] :=
   List.getD_eq_getElem _ _ hu
 
-/-- Listing the occurrences by number gives the occurrence list back. -/
-theorem map_occ_range : (List.range os.length).map (occ os) = os := by
-  refine List.ext_getElem (by simp) fun u h₁ h₂ => ?_
-  simp only [List.getElem_map, List.getElem_range]
-  exact occ_eq_getElem os h₂
-
 /-- The occurrence with a given number, as a member of the list. -/
 theorem occ_mem {u : ℕ} (hu : u < os.length) : occ os u ∈ os := by
   rw [occ_eq_getElem os hu]
@@ -298,10 +293,9 @@ theorem nodup_qPorts (w : ℕ) : (qPorts os w).Nodup := by
 /-- The number of ports of clause `i` is its number of occurrences. -/
 theorem length_clausePorts (i : ℕ) :
     (clausePorts os i).length = (os.map Occurrence.clause).count i := by
-  rw [clausePorts, List.length_map, ← List.countP_eq_length_filter, List.count]
-  conv_rhs => rw [← map_occ_range os]
-  rw [List.map_map, List.countP_map]
-  congr 1
+  simpa only [clausePorts, List.length_map, clauseOf, occ, List.count_eq_length_filter,
+    List.filter_map, Function.comp_def, Bool.beq_eq_decide_eq] using!
+    List.length_filter_range_getD os ⟨0, 0, (0, false)⟩ (fun o => decide (o.clause = i))
 
 private theorem filter_flatMap_zipIdx (φ : CNF ℕ) (s i : ℕ) :
     ((((φ.zipIdx s).flatMap fun c =>
@@ -347,7 +341,7 @@ theorem map_clausePorts_occurrences (φ : CNF ℕ) (i : ℕ) :
     rw [show 3 * u / 3 = u by omega]
     rfl
   rw [hf]
-  conv_rhs => rw [← map_occ_range (occurrences φ)]
+  conv_rhs => rw [← List.map_getD_range (occurrences φ) ⟨0, 0, (0, false)⟩]
   rw [List.filter_map, List.map_map]
   rfl
 

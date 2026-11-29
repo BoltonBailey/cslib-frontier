@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Size
 import Mathlib.Order.Interval.Finset.Nat
@@ -156,15 +157,8 @@ theorem varDegree_le_of_not_mem_heavyVarList {n b₀ u : ℕ} {sys : List (List 
 private theorem varIncidence_eq_varDegree (sys : List (List (List ℕ))) (v : ℕ) :
     varIncidence Finset.univ (fun i : Fin sys.length => (equationVars sys[i]).toFinset) v =
       varDegree v sys := by
-  have hfil : ({i ∈ (List.finRange sys.length).toFinset | v ∈ (equationVars sys[i]).toFinset} :
-      Finset (Fin sys.length)) =
-      ((List.finRange sys.length).filter fun i => decide (v ∈ equationVars sys[i])).toFinset := by
-    ext i; simp only [Finset.mem_filter, List.mem_toFinset, List.mem_filter, decide_eq_true_eq]
-  rw [varIncidence, ← List.toFinset_finRange, hfil,
-    List.toFinset_card_of_nodup ((List.nodup_finRange _).filter _), ← List.countP_eq_length_filter,
-    varDegree]
-  conv_rhs => rw [← (List.ofFn_eq_map.symm.trans (List.ofFn_getElem (xs := sys))), List.countP_map]
-  exact List.countP_congr fun i _ => by simp only [Function.comp_apply, Fin.getElem_fin]
+  simp only [varIncidence, varDegree, List.countP_eq_card_filter_getElem,
+    List.mem_toFinset, decide_eq_true_eq]
 
 /-- **Specification bridge to `SparseEquations.heavyVars`**: `heavyVarList n b₀ sys` enumerates
 `Cslib.BitString.heavyVars` in strictly increasing order. -/
@@ -181,10 +175,9 @@ theorem length_heavyVarList_le_div (n : ℕ) (sys : List (List (List ℕ))) {b�
   rw [← List.toFinset_card_of_nodup (nodup_heavyVarList n b₀ sys),
     toFinset_heavyVarList_eq_heavyVars]
   refine (card_heavyVars_le_div _ _ _ hb₀).trans (Nat.div_le_div_right (le_of_eq ?_))
-  rw [totalIncidence, ← List.toFinset_finRange, List.sum_toFinset _ (List.nodup_finRange _)]
-  conv_rhs => rw [← (List.ofFn_eq_map.symm.trans (List.ofFn_getElem (xs := sys))), List.map_map]
-  exact congrArg List.sum (List.map_congr_left fun i _ => by simp only [Function.comp_apply,
-    Fin.getElem_fin, equationVars, List.toFinset_card_of_nodup (nodup_sortDedup _)])
+  rw [totalIncidence, ← Fin.sum_univ_fun_getElem]
+  exact Finset.sum_congr rfl fun i _ =>
+    List.toFinset_card_of_nodup (nodup_sortDedup _)
 
 /-! ### 2. Order-Preserving Dense Free-Variable Relabeling -/
 

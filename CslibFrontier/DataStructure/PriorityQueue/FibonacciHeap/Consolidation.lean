@@ -738,50 +738,47 @@ theorem FibRawInv.detach {K : ℕ} {s : IndexedMinPQ.State n} {st : RawState n}
   obtain ⟨ts, hts, hnd, hdom, hin, hkeys, hsz, hnr, hnm, hcons, hrl⟩ := h
   obtain ⟨m', rtail, hm', hcirc, hperm, -⟩ := hrl.resolve_left fun ⟨_, h0⟩ => by omega
   obtain rfl : m = m' := Fin.ext (by omega)
-  obtain ⟨T, hT, hTm⟩ := List.mem_map.mp (hperm.subset List.mem_cons_self)
-  obtain ⟨l₁, l₂, rfl⟩ := List.append_of_mem hT
-  -- The other trees, in root-list order.
-  obtain ⟨E, hE, hEmap⟩ : ∃ E : List (FHTree n), E.Perm (l₁ ++ l₂) ∧ E.map FHTree.root = rtail := by
-    refine List.Perm.exists_perm_map_eq ((List.perm_cons m).mp (hperm.trans ?_))
-    rw [← hTm]
-    simp
+  obtain ⟨ordered, hordered, hroots⟩ := hperm.exists_perm_map_eq
+  rcases ordered with _ | ⟨T, E⟩
+  · simp at hroots
+  obtain ⟨hTm, hEmap⟩ := List.cons.inj hroots
+  have hT := hts T (hordered.subset List.mem_cons_self)
   -- The children, in sibling-list order.
   obtain ⟨cs, hcs, hhead, hchain⟩ : ∃ cs : List (FHTree n), cs.Perm T.children ∧
       (∀ y ∈ (cs.map FHTree.root).head?, st.child m = y.val + 1) ∧
         RightChain st.right (cs.map FHTree.root) := by
-    rcases ValidSubtree.child_root (hts T hT).1 with ⟨hnil, -⟩ | ⟨c, tail, hc, hcircC, hpermC⟩
+    rcases ValidSubtree.child_root hT.1 with ⟨hnil, -⟩ | ⟨c, tail, hc, hcircC, hpermC⟩
     · exact ⟨[], by simp [hnil], by simp, trivial⟩
     · obtain ⟨cs, hcs, hmap⟩ := hpermC.exists_perm_map_eq
       refine ⟨cs, hcs, ?_, hmap ▸ hcircC.rightChain⟩
       rw [hmap, ← hTm]
       simp [hc]
-  have hts' : (l₁ ++ T :: l₂).Perm (T :: E) := List.perm_middle.trans (hE.symm.cons T)
-  have hfs : (forestNodes (l₁ ++ T :: l₂)).Perm (m :: forestNodes (cs ++ E)) := by
-    refine (forestNodes_perm hts').trans ?_
+  have hfs : (forestNodes ts).Perm (m :: forestNodes (cs ++ E)) := by
+    refine (forestNodes_perm hordered.symm).trans ?_
     change (T.nodes ++ forestNodes E).Perm _
     rw [T.nodes_eq, hTm, forestNodes_append]
     exact ((forestNodes_perm hcs).symm.append_right _).cons m
-  have hmem : ∀ R, R ∈ E → R ∈ l₁ ++ T :: l₂ := fun R hR =>
-    hts'.symm.subset (List.mem_cons_of_mem _ hR)
-  have hcard : (IndexedMinPQ.dom s).card = (forestNodes (l₁ ++ T :: l₂)).length := by
+  have hcard : (IndexedMinPQ.dom s).card = (forestNodes ts).length := by
     rw [← List.toFinset_card_of_nodup hnd]
     congr 1
     ext y
     simp [IndexedMinPQ.dom, hdom y]
   have hchain0 := hcirc.rightChain
-  refine ⟨cs, E, hm, hTm ▸ hfind, hTm ▸ (hts T hT).2.2, ?_, ?_, hhead, ?_, hchain,
-    hEmap ▸ RightChain.tail hchain0, fun c hc => ValidSubtree.sub (hts T hT).1 c (hcs.subset hc),
-    fun R hR => hts R (hmem R hR), hfs.nodup_iff.mp hnd, fun v => (hfs.mem_iff.symm).trans (hdom v),
+  refine ⟨cs, E, hm, hTm ▸ hfind, hTm ▸ hT.2.2, ?_, ?_, hhead, ?_, hchain,
+    hEmap ▸ RightChain.tail hchain0, fun c hc => ValidSubtree.sub hT.1 c (hcs.subset hc),
+    fun R hR => hts R (hordered.subset (List.mem_cons_of_mem _ hR)),
+    hfs.nodup_iff.mp hnd, fun v => (hfs.mem_iff.symm).trans (hdom v),
     hin, hkeys, hsz, hnm, hcons, ?_⟩
-  · rw [← hTm, ValidSubtree.deg_root (hts T hT).1, hcs.length_eq]
-  · rw [hnr, hts'.length_eq, List.length_cons]
+  · rw [← hTm, ValidSubtree.deg_root hT.1, hcs.length_eq]
+  · rw [hnr, hordered.symm.length_eq, List.length_cons]
   · rw [hEmap]
     exact RightChain.right_head hchain0
   · rw [hcs.length_eq]
-    refine (ValidSubtree.deg_bounds (hts T hT).1 ?_).1
-    rw [hcard, FHTree.size, forestNodes_append]
-    simp only [forestNodes, List.length_append]
-    omega
+    refine (ValidSubtree.deg_bounds hT.1 ?_).1
+    rw [hcard, ← (forestNodes_perm hordered).length_eq, FHTree.size]
+    change T.nodes.length ≤ (T.nodes ++ forestNodes E).length
+    rw [List.length_append]
+    exact Nat.le_add_right _ _
 
 section Detached
 

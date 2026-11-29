@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 public import CslibFrontier.Computability.Complexity.Problems.SetCover
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -249,27 +250,14 @@ private theorem append_range_mem_gadget {m off : ℕ} {O : List ℕ} (h₁ : 1 �
 
 /-! ### Occurrences under the syntax guard -/
 
-private theorem length_filter_range_getD {α : Type*} (l : List α) (d : α) (p : α → Bool) :
-    ((List.range l.length).filter fun j => p (l.getD j d)).length = l.countP p := by
-  have h := congrArg (List.countP p) (List.map_getD_range l d)
-  rw [List.countP_map, Function.comp_def, List.countP_eq_length_filter] at h
-  exact h
-
 private theorem mem_vars {φ : CNF ℕ} {v : ℕ} : v ∈ φ.vars ↔ ∃ c ∈ φ, v ∈ c.map Prod.fst := by
   simp [CNF.mem_vars]
 
 /-- A variable occurs in at most as many clauses as it has occurrences. -/
 private theorem length_occ_le_count (φ : CNF ℕ) (v : ℕ) : (occ φ v).length ≤ φ.vars.count v := by
-  rw [occ, length_filter_range_getD φ [] fun c => decide (v ∈ c.map Prod.fst)]
-  induction φ with
-  | nil => simp
-  | cons c φ ih =>
-    simp only [List.countP_cons, CNF.vars, List.flatten_cons, List.map_append,
-      List.count_append] at ih ⊢
-    split_ifs with h
-    · have := List.count_pos_iff.mpr (of_decide_eq_true h)
-      omega
-    · omega
+  rw [occ, List.length_filter_range_getD φ [] (fun c => decide (v ∈ c.map Prod.fst)),
+    ← List.countP_eq_length_filter, CNF.vars, List.map_flatten, List.count_flatten, List.map_map]
+  exact List.countP_le_sum_map fun _ _ h => List.count_pos_iff.mpr (of_decide_eq_true h)
 
 private theorem mem_occ_of_mem {φ : CNF ℕ} {v j : ℕ} (hj : j < φ.length)
     (hv : v ∈ φ[j].map Prod.fst) :
@@ -323,11 +311,10 @@ private theorem countP_eval_eq {σ : ℕ → Bool} {c : Clause ℕ} (hpos : ∀ 
 
 private theorem countP_eq_one_of_unique {l : List ℕ} {p : ℕ → Bool} {a : ℕ} (hl : l.Nodup)
     (ha : a ∈ l) (hpa : p a = true) (huniq : ∀ b ∈ l, p b = true → b = a) : l.countP p = 1 := by
-  classical
-  rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup (hl.filter p)]
-  refine Finset.card_eq_one.mpr ⟨a, Finset.ext fun b => ?_⟩
-  simp only [List.mem_toFinset, List.mem_filter, Finset.mem_singleton]
-  exact ⟨fun ⟨hb, hpb⟩ => huniq b hb hpb, fun h => h ▸ ⟨ha, hpa⟩⟩
+  rw [← List.count_eq_one_of_mem hl ha, List.count_eq_countP]
+  refine List.countP_congr fun b hb => ?_
+  simp only [beq_iff_eq]
+  exact ⟨huniq b hb, fun h => h ▸ hpa⟩
 
 /-- If the sets of `L` have no common element, each element of a set of `L` lies in exactly one
 of them. -/

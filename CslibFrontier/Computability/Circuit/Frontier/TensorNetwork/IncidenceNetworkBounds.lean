@@ -89,9 +89,9 @@ theorem sum_length_pairInc_row (hJ : 0 < J) (g : ℕ) :
 /-- **The incidences of all pairs** are the incidences of the system. -/
 theorem sum_sum_length_pairInc (hJ : 0 < J) :
     ∑ g ∈ range J, ∑ h ∈ range J, (pairInc J sys g h).length = numInc sys := by
-  rw [Finset.sum_congr rfl fun g _ => sum_length_pairInc_row hJ g, List.sum_residueClass hJ, numInc]
-  conv_rhs => rw [← List.map_getD_range sys [], List.map_map]
-  rfl
+  rw [Finset.sum_congr rfl fun g _ => sum_length_pairInc_row hJ g, List.sum_residueClass hJ,
+    List.sum_map_range_eq_sum_range,
+    List.sum_range_getD_eq_sum_map sys [] (fun eq => (equationVars eq).length), numInc]
 
 /-- **The incidences of a variable group**, test by test. -/
 theorem sum_length_pairInc_col (hJ : 0 < J) (h : ℕ) :
@@ -126,10 +126,10 @@ theorem length_rowPorts_le (hJ : 0 < J) (g : ℕ) {S : ℕ}
 theorem varDegree_eq_sum (v : ℕ) :
     varDegree v sys = ((List.range sys.length).map fun i =>
       if v ∈ equationVars (sys.getD i []) then 1 else 0).sum := by
-  rw [varDegree]
-  conv_lhs => rw [← List.map_getD_range sys []]
-  rw [List.countP_map, List.countP_eq_length_filter, List.length_filter_eq_sum]
-  simp
+  rw [varDegree, List.countP_eq_length_filter, List.length_filter_eq_sum,
+    List.sum_map_range_eq_sum_range,
+    List.sum_range_getD_eq_sum_map sys [] (fun eq => if v ∈ equationVars eq then 1 else 0)]
+  simp only [decide_eq_true_eq]
 
 /-- **The degree of a variable group** `h < J`: at most `(n / J + 1) D` if every variable is
 below `n` and lies in at most `D` scopes. -/

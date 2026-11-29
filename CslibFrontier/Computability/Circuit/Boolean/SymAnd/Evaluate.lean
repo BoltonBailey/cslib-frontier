@@ -488,33 +488,14 @@ private theorem radixSortLSB_eq {α : Type*} (b : ℕ) (L : List (List Bool × �
         simp [hne]
       · simp [Nat.add_comm (2 ^ b) k]
 
-private theorem length_radixPass {α : Type*} (i : ℕ) (L : List (List Bool × α)) :
-    (radixPass i L).length = L.length := by
-  rw [radixPass, List.length_append]
-  induction L with
-  | nil => simp
-  | cons a t ih =>
-    cases h : a.1.getD i false <;>
-      simp only [List.filter_cons, h, Bool.not_false, Bool.not_true, ↓reduceIte,
-        Bool.false_eq_true, List.length_cons] <;> omega
-
-private theorem length_radixStep {α : Type*} (k i : ℕ) (L : List (List Bool × α)) :
-    (radixStep^[k] (i, L)).2.length = L.length := by
+private theorem perm_radixStep {α : Type*} (k i : ℕ) (L : List (List Bool × α)) :
+    (radixStep^[k] (i, L)).2.Perm L := by
   induction k generalizing i L with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply, radixStep, ih, length_radixPass]
-
-private theorem mem_radixPass_iff {α : Type*} {i : ℕ} {L : List (List Bool × α)}
-    {p : List Bool × α} : p ∈ radixPass i L ↔ p ∈ L := by
-  simp only [radixPass, List.mem_append, List.mem_filter]
-  exact ⟨by rintro (⟨hp, _⟩ | ⟨hp, _⟩) <;> exact hp, fun hp => by
-    cases h : p.1.getD i false <;> [exact Or.inl ⟨hp, by simp⟩; exact Or.inr ⟨hp, by simp⟩]⟩
-
-private theorem mem_radixStep_iff {α : Type*} {k i : ℕ} {L : List (List Bool × α)}
-    {p : List Bool × α} : p ∈ (radixStep^[k] (i, L)).2 ↔ p ∈ L := by
-  induction k generalizing i L with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply, radixStep, ih, mem_radixPass_iff]
+  | zero => exact .rfl
+  | succ k ih =>
+    rw [Function.iterate_succ_apply, radixStep]
+    exact (ih _ _).trans
+      (List.perm_append_comm.trans (List.filter_append_perm (fun p => p.1.getD i false) L))
 
 private theorem streamState_const {α σ : Type*} (s : σ) (xs : List α) (j : ℕ) :
     streamState s (fun p : σ × α => p.1) xs j = s := by
@@ -741,8 +722,8 @@ private theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List B
       (encList encElem (radixStep^[k] (0, L x)).2).length ≤
         (L x).length * (2 * M x + 1) := fun x k => by
     have hm : ∀ p ∈ (radixStep^[k] (0, L x)).2, (encElem p).length ≤ M x :=
-      fun p hp => hM x p ((mem_radixStep_iff).1 hp)
-    have hl : (radixStep^[k] (0, L x)).2.length = (L x).length := length_radixStep k 0 (L x)
+      fun p hp => hM x p ((perm_radixStep _ _ _).subset hp)
+    have hl := (perm_radixStep k 0 (L x)).length_eq
     exact (length_encList_le encElem _ (b := M x) hm).trans (by rw [hl])
   have hit := ComputableInO.iterate hb hinit hstep
     (R := fun x => (L x).length * (2 * M x + 1) +
@@ -753,9 +734,9 @@ private theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List B
       have hk1 : (encNat (radixStep^[k] (0, L x)).1).length ≤ (encNat (b x)).length := by
         rw [fst_iterate_radixStep, Nat.zero_add]; exact length_encNat_mono hk
       have hlen2 := henc_step x k
-      have hl2 : (radixStep^[k] (0, L x)).2.length = (L x).length := length_radixStep k 0 (L x)
+      have hl2 := (perm_radixStep k 0 (L x)).length_eq
       have hm2 : listMax (fun p => (encElem p).length) (radixStep^[k] (0, L x)).2 ≤ M x :=
-        listMax_le fun p hp => hM x p ((mem_radixStep_iff).1 hp)
+        listMax_le fun p hp => hM x p ((perm_radixStep _ _ _).subset hp)
       have hpow : ((encNat (radixStep^[k] (0, L x)).1).length +
             listMax (fun p => (encElem p).length) (radixStep^[k] (0, L x)).2 + 1) ^ d ≤
           ((encNat (b x)).length + M x + 1) ^ d :=
@@ -768,7 +749,7 @@ private theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List B
         rw [fst_iterate_radixStep, Nat.zero_add]; exact length_encNat_mono hk
       have hlen2 := henc_step x k
       have hm2 : listMax (fun p => (encElem p).length) (radixStep^[k] (0, L x)).2 ≤ M x :=
-        listMax_le fun p hp => hM x p ((mem_radixStep_iff).1 hp)
+        listMax_le fun p hp => hM x p ((perm_radixStep _ _ _).subset hp)
       have hpow : ((encNat (radixStep^[k] (0, L x)).1).length +
             listMax (fun p => (encElem p).length) (radixStep^[k] (0, L x)).2 + 1) ^ d ≤
           ((encNat (b x)).length + M x + 1) ^ d :=
@@ -1641,10 +1622,10 @@ private theorem computableInO_countMasks :
   obtain ⟨d_sort, hsort⟩ := computableInO_radixSortLSB computableInO_n_nat htagged hM
   have hmem_sort : ∀ x : SymAndInstance,
       ∀ p ∈ radixSortLSB x.n (taggedMasks x), p ∈ taggedMasks x :=
-    fun x p hp => (mem_radixStep_iff).1 hp
+    fun x p hp => (perm_radixStep _ _ _).subset hp
   have hlen_sort : ∀ x : SymAndInstance,
       (radixSortLSB x.n (taggedMasks x)).length = x.gates.length + 2 ^ x.n := fun x => by
-    rw [radixSortLSB, length_radixStep]
+    rw [radixSortLSB, (perm_radixStep _ _ _).length_eq]
     simp [taggedMasks, normGates, length_allMasks]
   let c_s := max D_t (d₁ + 1) + d_sort + 2
   have hwrap0 : ComputableInO (fun x : SymAndInstance => (0, radixSortLSB x.n (taggedMasks x)))
@@ -3972,9 +3953,9 @@ private theorem computableInO_extracted_of {out : ℕ → Bool} {T S : ℕ → �
   obtain ⟨C_j, hjoined⟩ := computableInO_joined_of hT_mono hS_mono hout
   obtain ⟨d_ex, hex_raw⟩ := computableInO_extractMatched
   have hmem_joined : ∀ x : SymAndInstance, ∀ p ∈ joined out x, p ∈ joinInput out x :=
-    fun x p hp => (mem_radixStep_iff).1 hp
+    fun x p hp => (perm_radixStep _ _ _).subset hp
   have hlen_joined : ∀ x : SymAndInstance, (joined out x).length = (joinInput out x).length :=
-    fun x => length_radixStep _ 0 _
+    fun x => (perm_radixStep _ 0 _).length_eq
   let D_ex := max d_ex 1
   let C_ex := C_j + 2 * D_ex + 4
   have hpow_ex : ∀ G (x : SymAndInstance),
@@ -4097,9 +4078,9 @@ theorem computableInO_truthTableList_of_computableInO {out : ℕ → Bool} {T S 
   let restored (x : SymAndInstance) : List (List Bool × Bool) :=
     radixSortLSB x.n (extracted x)
   have hmem_joined : ∀ x : SymAndInstance, ∀ p ∈ joined out x, p ∈ joinInput out x :=
-    fun x p hp => (mem_radixStep_iff).1 hp
+    fun x p hp => (perm_radixStep _ _ _).subset hp
   have hlen_joined : ∀ x : SymAndInstance, (joined out x).length = (joinInput out x).length :=
-    fun x => length_radixStep _ 0 _
+    fun x => (perm_radixStep _ 0 _).length_eq
   have hlen_join_in := length_joinInput_le out
   have hextract_bounds : ∀ x : SymAndInstance,
       (extracted x).length ≤ (joined out x).length ∧
@@ -4254,7 +4235,7 @@ theorem computableInO_truthTableList_of_computableInO {out : ℕ → Bool} {T S 
       set N := x.n + 1
       set B := (2 ^ x.n + A ^ (C_r + d_st + 2) * (F x.gates.length + 1)) * N ^ (C_r + d_st + 2)
       have hlen_r : (restored x).length ≤ 2 ^ x.n + A := by
-        have h1 : (restored x).length = (extracted x).length := length_radixStep _ 0 _
+        have h1 : (restored x).length = (extracted x).length := (perm_radixStep _ 0 _).length_eq
         have h2 := (hextract_bounds x).1
         have h3 := hlen_joined x
         have h4 := hlen_join_in x
@@ -4262,7 +4243,7 @@ theorem computableInO_truthTableList_of_computableInO {out : ℕ → Bool} {T S 
         dsimp only [restored, extracted, joined, joinInput] at h1 h2 h3 ⊢
         omega
       have hmem_r : ∀ r ∈ restored x, (encPair encBits encBool r).length ≤ 2 * x.n + 8 :=
-        fun r hr => (hextract_bounds x).2 r ((mem_radixStep_iff).1 hr)
+        fun r hr => (hextract_bounds x).2 r ((perm_radixStep _ _ _).subset hr)
       have henc_r : (encList (encPair encBits encBool) (restored x)).length ≤
           (2 ^ x.n + A) * (4 * x.n + 17) := by
         have h1 := (length_encList_le (encPair encBits encBool) (restored x)

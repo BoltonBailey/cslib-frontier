@@ -149,8 +149,8 @@ private theorem mem_neighbors {G : Graph} {u v : ℕ} :
   simp [neighbors, Graph.mem_distinctVertices]
 
 private theorem card_neighbors (G : Graph) (v : ℕ) : (neighbors G v).card = degree G v := by
-  rw [neighbors, List.toFinset_card_of_nodup ((Graph.nodup_distinctVertices G).filter _), degree,
-    List.countP_eq_length_filter]
+  rw [neighbors, List.toFinset_filter, degree]
+  exact (Graph.nodup_distinctVertices G).card_eq_countP
 
 private theorem degree_le_card (G : Graph) (v : ℕ) : degree G v ≤ G.vertices.toFinset.card :=
   (List.countP_le_length).trans (Graph.length_distinctVertices G).le

@@ -16,6 +16,7 @@ import CslibFrontier.Algorithms.Lean.Query.Select.Cost
 import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 import CslibFrontier.Algorithms.Lean.Query.FreeM.CostHom
 import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
+import CslibFrontier.Foundations.Data.List.Perm
 import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Data.Finset.Max
 import Mathlib.Algebra.Order.BigOperators.Group.List
@@ -405,28 +406,16 @@ private theorem clog_add_one_le {l m : ℕ} (hm : 2 ≤ m) (hl : l ≤ m - m / 2
 omit [DecidableEq α] in
 private theorem sum_length_filter_le (g : α → γ) {P : List γ} (hP : P.Nodup) (l : List α) :
     (P.map fun c => (l.filter (g · = c)).length).sum ≤ l.length := by
-  induction P generalizing l with
-  | nil => simp
-  | cons c P ih =>
-    obtain ⟨hc, hP⟩ := List.nodup_cons.mp hP
-    have h1 : (P.map fun c' => (l.filter (g · = c')).length) =
-        P.map fun c' => ((l.filter (g · ≠ c)).filter (g · = c')).length := by
-      refine List.map_congr_left fun c' hc' => ?_
-      rw [List.filter_filter]
-      congr 1
-      refine List.filter_congr fun x _ => ?_
-      by_cases hx : g x = c'
-      · have hne : c' ≠ c := fun h => hc (h ▸ hc')
-        simp [hx, hne]
-      · simp [hx]
-    have h2 := ih hP (l.filter (g · ≠ c))
-    have h3 := List.length_eq_length_filter_add (l := l) (fun x => decide (g x = c))
-    have : l.filter (fun x => !decide (g x = c)) = l.filter (g · ≠ c) := by
-      refine List.filter_congr fun x _ => ?_
-      simp
-    rw [this] at h3
-    simp only [List.map_cons, List.sum_cons, h1]
-    omega
+  let kept := l.filter fun x => g x ∈ P
+  have hcover : ∀ x ∈ kept, g x ∈ P :=
+    fun _ hx => of_decide_eq_true (List.mem_filter.mp hx).2
+  have hbucket (c) (hc : c ∈ P) : l.filter (g · = c) = kept.filter (g · = c) := by
+    simp only [kept, List.filter_filter]
+    refine List.filter_congr fun x _ => Bool.eq_iff_iff.mpr ?_
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨fun h => ⟨h, h.symm ▸ hc⟩, And.left⟩
+  rw [← List.length_flatMap, List.flatMap_congr hbucket]
+  exact (List.flatMap_filter_key_perm g hP hcover).length_eq.le.trans (List.length_filter_le _ _)
 
 private theorem quotaSelect_cost (oracle : {ι : Type} → CmpTestQuery α ι → ι) (g : α → γ)
     (c : α → ℕ) (n : ℕ) : ∀ (k : ℕ) (xs : List α), xs.length = n →

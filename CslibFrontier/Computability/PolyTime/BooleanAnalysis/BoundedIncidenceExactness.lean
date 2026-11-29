@@ -406,9 +406,8 @@ private theorem sliceBlocks_iff_eq_flatten {r m : ℕ} (L : Fin r → List ℤ)
 
 private theorem natAbs_evalBoolRow_le_sum (row : List ℤ) (bs : List Bool) :
     (BooleanMeasurements.evalBoolRow row bs).natAbs ≤ (row.map Int.natAbs).sum := by
-  unfold BooleanMeasurements.evalBoolRow
-  conv_rhs => rw [← List.map_getD_range row 0, List.map_map]
-  rw [List.sum_map_range, List.sum_map_range]
+  rw [BooleanMeasurements.evalBoolRow, List.sum_map_range_eq_sum_range,
+    ← List.sum_range_getD_eq_sum_map row 0 Int.natAbs]
   exact (Int.natAbs_sum_le _ _).trans (Finset.sum_le_sum fun _ _ => by split_ifs <;> simp)
 
 /-- On the scope of the `f`-th equation, `eqDesignRows` is the scaled integer replacement row of

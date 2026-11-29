@@ -615,18 +615,17 @@ private theorem edgeWordPairs_eq :
 private theorem countP_range_eq_card (P : Fin m → Prop) [DecidablePred P] (q : ℕ → Bool)
     (e : Fin m) (hq : ∀ j (hj : j < m), q j = decide (P ⟨j, hj⟩)) :
     (List.range e).countP q = #{e' | e' < e ∧ P e'} := by
-  rw [List.countP_eq_length_filter, ← Finset.card_map Fin.valEmbedding,
-    ← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-  congr 1
-  ext j
-  simp only [List.mem_toFinset, List.mem_filter, List.mem_range, Finset.mem_map, mem_filter,
-    mem_univ, true_and, Fin.valEmbedding_apply]
-  constructor
-  · rintro ⟨hj, hqj⟩
-    have hjm : j < m := hj.trans e.isLt
-    exact ⟨⟨j, hjm⟩, ⟨Fin.mk_lt_of_lt_val hj, by simpa [hq j hjm] using hqj⟩, rfl⟩
-  · rintro ⟨e', ⟨he', hP⟩, rfl⟩
-    exact ⟨he', by simpa [hq e' e'.isLt] using hP⟩
+  rw [List.countP_range_eq_card_filter]
+  refine Finset.card_bij (fun j _ => Fin.castLE e.isLt.le j) ?_ ?_ ?_
+  · intro j hj
+    simp only [mem_filter, mem_univ, true_and] at hj ⊢
+    refine ⟨j.isLt, ?_⟩
+    change P ⟨j, j.isLt.trans e.isLt⟩
+    simpa only [hq j (j.isLt.trans e.isLt), decide_eq_true_eq] using hj
+  · exact fun _ _ _ _ h => Fin.castLE_injective _ h
+  · intro j hj
+    obtain ⟨_, he, hP⟩ := mem_filter.mp hj
+    exact ⟨⟨j, he⟩, by simp [hq j j.isLt, hP], Fin.ext rfl⟩
 
 /-- The class numbers. -/
 private theorem classIndices_eq [NeZero r] :

@@ -23,6 +23,8 @@ import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Foundations.Data.List.Perm
+import Mathlib.Data.List.Forall2
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -613,69 +615,26 @@ private theorem forestItems_nodup {w ic₀ nc₀ maxItems maxNodes : ℕ}
 private theorem rootsToEntries_corrupted_length (roots : List SHTree) :
     ((rootsToEntries roots).filter (fun e => decide (e.origKey < e.ckey))).length =
       ((forestEntries roots).filter (fun p => decide (p.1.origKey < p.2))).length := by
-  dsimp only [rootsToEntries]
-  induction forestEntries roots with
-  | nil => rfl
-  | cons p rest ih =>
-    simp only [List.map_cons, List.filter_cons]
-    by_cases hlt : p.1.origKey < p.2
-    · simp only [hlt, decide_true, ↓reduceIte, List.length_cons, ih]
-    · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte, ih]
+  rw [rootsToEntries, List.filter_map, List.length_map]
+  rfl
 
-private theorem forall₂_perm_of_nodup_le {α : Type} :
-    ∀ {L₀ L₁ : List (α × ℕ)},
-      (L₁.map Prod.fst).Perm (L₀.map Prod.fst) →
-      (L₀.map Prod.fst).Nodup →
-      (∀ p ∈ L₁, ∃ c₀, (p.1, c₀) ∈ L₀ ∧ c₀ ≤ p.2) →
-      ∃ L₁' : List (α × ℕ), L₁.Perm L₁' ∧
-        List.Forall₂ (fun a b => a.1 = b.1 ∧ a.2 ≤ b.2) L₀ L₁'
-  | [], L₁, hperm, _, _ => by
-    have hlen := hperm.length_eq
-    simp only [List.length_map, List.length_nil] at hlen
-    have hnil : L₁ = [] := List.length_eq_zero_iff.mp hlen
-    subst hnil
-    exact ⟨[], List.Perm.refl _, List.Forall₂.nil⟩
-  | a :: rest, L₁, hperm, hnd, hle => by
-    simp only [List.map_cons, List.nodup_cons] at hnd
-    have ha_mem : a.1 ∈ L₁.map Prod.fst :=
-      hperm.mem_iff.mpr (by rw [List.map_cons]; exact List.mem_cons_self)
-    rcases List.mem_map.mp ha_mem with ⟨b, hb_in, hba⟩
-    obtain ⟨pre, suf, hL₁⟩ := List.append_of_mem hb_in
-    let L₁r := pre ++ suf
-    have hperm_b : L₁.Perm (b :: L₁r) := by
-      rw [hL₁]
-      exact List.perm_middle
-    have hperm_rest : (L₁r.map Prod.fst).Perm (rest.map Prod.fst) := by
-      have h1 : (b.1 :: L₁r.map Prod.fst).Perm (a.1 :: rest.map Prod.fst) := by
-        simpa only [List.map_cons] using (hperm_b.symm.map Prod.fst).trans hperm
-      rw [hba] at h1
-      exact h1.cons_inv
-    have ha_le_b : a.2 ≤ b.2 := by
-      rcases hle b hb_in with ⟨c₀, hc₀_in, hc₀_le⟩
-      rcases List.mem_cons.mp hc₀_in with heq | hrest_in
-      · have hc_eq : c₀ = a.2 := (Prod.ext_iff.mp heq).2
-        omega
-      · exfalso
-        have hmem_fst : a.1 ∈ rest.map Prod.fst := by
-          rw [← hba]
-          exact List.mem_map.mpr ⟨(b.1, c₀), hrest_in, rfl⟩
-        exact hnd.1 hmem_fst
-    have hle_rest : ∀ p ∈ L₁r, ∃ c₀, (p.1, c₀) ∈ rest ∧ c₀ ≤ p.2 := by
-      intro p hp
-      have hp_L₁ : p ∈ L₁ := hperm_b.symm.mem_iff.mp (List.mem_cons_of_mem _ hp)
-      rcases hle p hp_L₁ with ⟨c₀, hc₀_in, hc₀_le⟩
-      rcases List.mem_cons.mp hc₀_in with heq | hrest_in
-      · exfalso
-        have hp_fst : p.1 ∈ rest.map Prod.fst :=
-          hperm_rest.mem_iff.mp (List.mem_map_of_mem hp)
-        have heq1 : p.1 = a.1 := (Prod.ext_iff.mp heq).1
-        rw [heq1] at hp_fst
-        exact hnd.1 hp_fst
-      · exact ⟨c₀, hrest_in, hc₀_le⟩
-    obtain ⟨L_rest', hperm_r', hf2⟩ :=
-      forall₂_perm_of_nodup_le hperm_rest hnd.2 hle_rest
-    exact ⟨b :: L_rest', hperm_b.trans (List.Perm.cons b hperm_r'),
-      List.Forall₂.cons ⟨hba.symm, ha_le_b⟩ hf2⟩
+private theorem forall₂_perm_of_nodup_le {α : Type} {L₀ L₁ : List (α × ℕ)}
+    (hperm : (L₁.map Prod.fst).Perm (L₀.map Prod.fst)) (hnd : (L₀.map Prod.fst).Nodup)
+    (hle : ∀ p ∈ L₁, ∃ c₀, (p.1, c₀) ∈ L₀ ∧ c₀ ≤ p.2) :
+    ∃ L₁' : List (α × ℕ), L₁.Perm L₁' ∧
+      List.Forall₂ (fun a b => a.1 = b.1 ∧ a.2 ≤ b.2) L₀ L₁' := by
+  obtain ⟨L₁', hperm', hmap⟩ := hperm.symm.exists_perm_map_eq
+  refine ⟨L₁', hperm'.symm, List.forall₂_of_length_eq_of_get ?_ ?_⟩
+  · simpa only [List.length_map] using (congrArg List.length hmap).symm
+  · intro i hi₀ hi₁
+    have hk : (L₀.get ⟨i, hi₀⟩).1 = (L₁'.get ⟨i, hi₁⟩).1 := by
+      simpa only [List.getElem?_map, List.getElem?_eq_getElem hi₀, List.getElem?_eq_getElem hi₁,
+        Option.map_some, Option.some.injEq, List.get_eq_getElem] using
+        (congrArg (fun l : List α => l[i]?) hmap).symm
+    obtain ⟨c, hc, hcb⟩ := hle _ (hperm'.subset (List.get_mem L₁' ⟨i, hi₁⟩))
+    have hpair : ((L₁'.get ⟨i, hi₁⟩).1, c) = L₀.get ⟨i, hi₀⟩ :=
+      List.inj_on_of_nodup_map hnd hc (List.get_mem L₀ ⟨i, hi₀⟩) hk.symm
+    exact ⟨hk, (congrArg Prod.snd hpair) ▸ hcb⟩
 
 private theorem forall₂_rootsToEntries_map :
     ∀ {L₀ L₁ : List (SHItem × ℕ)},

@@ -15,6 +15,7 @@ import CslibFrontier.Algorithms.WordRAM.Histogram
 import CslibFrontier.Computability.WordRAM.Copy
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
@@ -97,12 +98,14 @@ structure Input where
 @[simp] theorem length_encode (inp : Input) : inp.encode.length = inp.last.length + 2 := by
   simp [Input.encode]
 
-private theorem countP_lt_succ : ∀ (L : List ℕ) (b : ℕ),
-    L.countP (· < b + 1) = L.countP (· < b) + L.count b
-  | [], _ => rfl
-  | a :: L, b => by
-    simp only [List.countP_cons, List.count_cons, countP_lt_succ L b, decide_eq_true_eq, beq_iff_eq]
-    split_ifs <;> omega
+private theorem countP_lt_succ (L : List ℕ) (b : ℕ) :
+    L.countP (· < b + 1) = L.countP (· < b) + L.count b := by
+  have hlt : L.countP (fun a => ¬ a = b ∧ a < b + 1) = L.countP (· < b) :=
+    List.countP_congr fun a _ => by simp only [decide_eq_true_eq]; omega
+  have heq : L.countP (fun a => a < b + 1 ∧ a = b) = L.count b := by
+    rw [List.count_eq_countP]
+    exact List.countP_congr fun a _ => by simp only [decide_eq_true_eq, beq_iff_eq]; omega
+  simpa only [hlt, heq] using (List.countP_and_not_add_countP_and (· < b + 1) (· = b) L).symm
 
 private theorem lfMap_le_length (L : List ℕ) {r : ℕ} (hr : r < L.length) :
     lfMap L r ≤ L.length := by

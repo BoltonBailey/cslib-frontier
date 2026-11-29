@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Data.List.GetD
 
@@ -604,14 +605,9 @@ theorem length_vertices_nativeChild :
     (nativeChild fl a i pt t ζ r D pk β g).vertices.length = childRows r i D pk g + pk.2.1 := by
   simp only [nativeChild, childRows, List.length_append, List.length_map, List.length_range]
   congr 1
-  rw [List.count_eq_countP, List.countP_eq_length_filter, groupsOf, List.filter_map,
-    List.length_map]
-  congr 1
-  refine List.filter_congr fun v hv => ?_
-  rw [List.mem_range] at hv
-  simp only [Function.comp_apply]
-  rw [List.getD_eq_getElem _ _ (by simpa using hv), List.getElem_map, List.getElem_range,
-    beq_eq_decide]
+  rw [List.count_eq_length_filter]
+  simpa only [groupsOf, List.length_map, List.length_range, Bool.beq_eq_decide_eq] using
+    List.length_filter_range_getD (groupsOf r i D.vertices.length pk.1) 0 (fun v => decide (v = g))
 
 /-- **Every vertex of the child is a parent vertex or a packet vertex.** A vertex of the child is
 either a parent vertex with renumbered ports, with the same descriptor and the same number of

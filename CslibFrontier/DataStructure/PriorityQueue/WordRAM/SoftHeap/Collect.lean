@@ -17,6 +17,7 @@ import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
 import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Memory.Frame
+import CslibFrontier.Foundations.Data.List.Perm
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -136,36 +137,6 @@ private theorem list_filter_fst_eq_singleton {α : Type} {xs : List (ℕ × α)}
       exact ⟨List.inj_on_of_nodup_map hnd hx he, congrArg Prod.fst⟩)
   rw [hfilter, List.filter_eq, List.count_eq_one_of_mem (List.Nodup.of_map Prod.fst hnd) he,
     List.replicate_one]
-
-private theorem list_flatMap_filter_eq_perm {α : Type} {keys : List ℕ} {xs : List (ℕ × α)}
-    (hnd_keys : keys.Nodup) (hsub : ∀ e ∈ xs, e.1 ∈ keys) :
-    (keys.flatMap (fun k => xs.filter (fun e => decide (e.1 = k)))).Perm xs := by
-  induction keys generalizing xs with
-  | nil =>
-    cases xs with
-    | nil => simp
-    | cons e _ => exact absurd (hsub e List.mem_cons_self) List.not_mem_nil
-  | cons k rest ih =>
-    rw [List.nodup_cons] at hnd_keys
-    rw [List.flatMap_cons]
-    have hrest_sub : ∀ e ∈ xs.filter (fun e => !decide (e.1 = k)), e.1 ∈ rest := by
-      intro e he
-      rw [List.mem_filter] at he
-      have hne : e.1 ≠ k := by simpa using he.2
-      rcases List.mem_cons.mp (hsub e he.1) with heq | hmem
-      · exact absurd heq hne
-      · exact hmem
-    have hih := ih hnd_keys.2 hrest_sub
-    have hcongr : rest.flatMap (fun r => (xs.filter (fun e => !decide (e.1 = k))).filter
-        (fun e => decide (e.1 = r))) =
-        rest.flatMap (fun r => xs.filter (fun e => decide (e.1 = r))) := by
-      refine List.flatMap_congr fun r hr => ?_
-      rw [List.filter_filter]
-      refine List.filter_congr fun e _ => ?_
-      have hrk : r ≠ k := fun h => hnd_keys.1 (h ▸ hr)
-      cases heq : decide (e.1 = r) <;> cases hkeq : decide (e.1 = k) <;> simp_all
-    rw [hcongr] at hih
-    exact (List.Perm.append_left _ hih).trans (List.filter_append_perm _ xs)
 
 private def corrVals (ck : ℕ) (items : List SHItem) : List ℕ :=
   (items.filter (fun it => decide (it.origKey < ck))).map SHItem.val
@@ -796,7 +767,7 @@ theorem shCollectCorrupted_spec {w ic₀ nc₀ maxItems maxNodes outBase outCoun
   have hperm_fne :
       (keys.flatMap (fun k => (forestNodeEntries roots).filter (fun e => decide (e.1 = k)))).Perm
         (forestNodeEntries roots) :=
-    list_flatMap_filter_eq_perm hkeys_nd hkeys_sub
+    List.flatMap_filter_key_perm Prod.fst hkeys_nd hkeys_sub
   have hwritten_eq : written =
       (keys.flatMap (fun k => (forestNodeEntries roots).filter (fun e => decide (e.1 = k)))).flatMap
         (fun e => corrVals e.2.1 e.2.2) :=

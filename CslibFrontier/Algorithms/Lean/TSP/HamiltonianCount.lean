@@ -256,9 +256,8 @@ variable {n : ℕ}
 
 @[simp] theorem maskCard_eq_card_maskSet (n k : ℕ) :
     maskCard n k = #(maskSet n k) := by
-  rw [maskCard, maskSet, ← List.toFinset_finRange, ← List.toFinset_filter,
-    List.toFinset_card_of_nodup ((List.nodup_finRange n).filter _),
-    List.countP_eq_length_filter]
+  rw [maskCard, maskSet, ← List.ofFn_id, List.countP_ofFn]
+  rfl
 
 /-- Initial walk-count vector for bitmask `k`: `1` at vertices in `maskSet n k`, `0` outside. -/
 @[expose] def initVec (k : ℕ) : Vector ℕ n :=

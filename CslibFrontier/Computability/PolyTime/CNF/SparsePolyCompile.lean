@@ -26,6 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
+import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
 
 /-!
@@ -619,23 +620,6 @@ def compileParityRow (φ : CNF ℕ) (row : List Bool) : List (List ℕ) :=
 def compileParitySystem (φ : CNF ℕ) (rows : List (List Bool)) : List (List (List ℕ)) :=
   rows.map (compileParityRow φ)
 
-private theorem countP_range_getD_eq_count_take (row : List Bool) (n : ℕ) :
-    ((List.range n).countP fun e => row.getD e false) = (row.take n).count true := by
-  induction n with
-  | zero => simp only [List.range_zero, List.countP_nil, List.take_zero, List.count_nil]
-  | succ n ih =>
-    rw [List.range_succ, List.countP_append, List.countP_cons, List.countP_nil, Nat.add_zero, ih]
-    by_cases hn : n < row.length
-    · rw [List.take_succ_eq_append_getElem hn, List.count_append, List.count_cons, List.count_nil,
-        List.getD_eq_getElem _ _ hn]
-      cases row[n] <;> simp only [↓reduceIte, Bool.false_eq_true,
-        show (false == true) = false from rfl, show (true == true) = true from rfl,
-        Nat.zero_add, Nat.add_zero]
-    · have hge : row.length ≤ n := Nat.le_of_not_lt hn
-      rw [List.take_of_length_le hge, List.take_of_length_le (Nat.le_succ_of_le hge),
-        List.getD_eq_default _ _ hge]
-      simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-
 private theorem compileParityRow_prefix_props (φ : CNF ℕ) (row : List Bool) (k : ℕ)
     (hφ : ∀ c ∈ φ, c.length ≤ k) :
     ∀ n ≤ φ.length,
@@ -697,8 +681,19 @@ theorem length_compileParityRow_le {k : ℕ} {φ : CNF ℕ} (hφ : ∀ c ∈ φ,
     (row : List Bool) :
     (compileParityRow φ row).length ≤ row.count true * 2 ^ k := by
   have h := (compileParityRow_prefix_props φ row k hφ φ.length le_rfl).2.2
-  rw [countP_range_getD_eq_count_take] at h
-  exact h.trans (Nat.mul_le_mul_right _ ((List.take_sublist φ.length row).count_le true))
+  refine h.trans (Nat.mul_le_mul_right _ ?_)
+  rw [List.countP_range_eq_card_filter, List.count_eq_countP, List.countP_eq_card_filter_getElem]
+  have valid (i : ℕ) (hi : row.getD i false = true) : i < row.length := by
+    by_contra! hle
+    rw [List.getD_eq_default _ _ hle] at hi
+    exact Bool.false_ne_true hi
+  refine Finset.card_le_card_of_injective (f := fun i =>
+    ⟨⟨i.val.val, valid _ (Finset.mem_filter.mp i.prop).2⟩, ?_⟩) ?_
+  · have hi := (Finset.mem_filter.mp i.prop).2
+    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+      simpa only [List.getD_eq_getElem _ _ (valid _ hi), beq_true] using! hi⟩
+  · intro i j hij
+    exact Subtype.ext (Fin.ext (congrArg (fun x => x.val.val) hij))
 
 /-- **Exact parity-row semantics (§6 eq. (6.1))**: `compileParityRow φ row` evaluates to the `𝔽₂`
 dot product of `row` with `φ.violations σ`. -/

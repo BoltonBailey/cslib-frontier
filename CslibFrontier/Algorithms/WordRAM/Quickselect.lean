@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.Quicksort
 import CslibFrontier.Computability.WordRAM.Randomized.LoopSegment
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import Mathlib.Data.List.Sort
+import CslibFrontier.Foundations.Data.List.OrderStatistic
 
 /-!
 # In-place randomized quickselect on the word RAM
@@ -143,9 +144,8 @@ private theorem countP_ge_succ_of_prefix {l : List ℕ} {k : ℕ} (hk : k < l.le
       simp only [List.length_take] at hi
       simpa only [List.getElem_take] using h i (by omega) (by omega), List.length_take]
     omega
-  calc k + 1 = (l.take (k + 1)).countP p := htake.symm
-    _ ≤ (l.take (k + 1) ++ l.drop (k + 1)).countP p := by rw [List.countP_append]; omega
-    _ = l.countP p := by rw [List.take_append_drop]
+  rw [← htake]
+  exact (List.take_sublist _ _).countP_le
 
 private theorem countP_le_of_suffix {l : List ℕ} (k : ℕ) {p : ℕ → Bool}
     (h : ∀ i (hi : i < l.length), k ≤ i → p (l[i]'hi) = false) :
@@ -154,10 +154,10 @@ private theorem countP_le_of_suffix {l : List ℕ} (k : ℕ) {p : ℕ → Bool}
     obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hx
     simp only [List.length_drop] at hj
     simp [List.getElem_drop, h (k + j) (by omega) (by omega)]
-  calc l.countP p = (l.take k ++ l.drop k).countP p := by rw [List.take_append_drop]
-    _ = (l.take k).countP p := by rw [List.countP_append, hdrop, add_zero]
-    _ ≤ (l.take k).length := List.countP_le_length
-    _ ≤ k := by simp
+  have hcount := List.countP_append (p := p) (l₁ := l.take k) (l₂ := l.drop k)
+  rw [List.take_append_drop, hdrop, add_zero] at hcount
+  rw [hcount]
+  exact List.countP_le_length.trans (by simp)
 
 /-- If `xs` is a permutation of `ys` partitioned around index `k < ys.length` so that
 `xs[i] ≤ xs[k]` for `i < k` and `xs[k] ≤ xs[i]` for `k < i < xs.length`, then `xs[k]` equals the
@@ -172,26 +172,16 @@ private theorem eq_mergeSort_getElem_of_perm_of_partitioned {xs ys : List ℕ} {
       ys.mergeSort[k]'(by rw [List.length_mergeSort]; exact hk) := by
   have hkx : k < xs.length := hperm.length_eq ▸ hk
   have hks : k < ys.mergeSort.length := (List.length_mergeSort ys).symm ▸ hk
-  have hp_sort : xs.Perm ys.mergeSort := hperm.trans (List.mergeSort_perm ys _).symm
-  have hp_pw := List.pairwise_iff_getElem.mp (List.pairwise_mergeSort' (· ≤ ·) ys)
-  set v := xs[k]'hkx; set s := ys.mergeSort[k]'hks
-  apply Nat.le_antisymm <;> by_contra hnot
-  · have hlt : s < v := Nat.lt_of_not_ge hnot
-    have hge := countP_ge_succ_of_prefix (p := (· < v)) hks fun i hi hik => decide_eq_true <|
-      hik.eq_or_lt.elim (fun h => by subst h; exact hlt) fun h =>
-        (hp_pw i k hi hks h).trans_lt hlt
-    have hle := countP_le_of_suffix (p := (· < v)) k (l := xs) fun i hi hki =>
-      decide_eq_false <| Nat.not_lt.mpr <|
-        hki.eq_or_lt.elim (fun h => by subst h; exact le_rfl) fun h => hright i h hi
-    have := hp_sort.countP_eq (· < v); omega
-  · have hlt : v < s := Nat.lt_of_not_ge hnot
-    have hge := countP_ge_succ_of_prefix (p := (· ≤ v)) hkx fun i _ hik => decide_eq_true <|
-      hik.eq_or_lt.elim (fun h => by subst h; exact le_rfl) (hleft i)
-    have hle := countP_le_of_suffix (p := (· ≤ v)) k (l := ys.mergeSort) fun i hi hki =>
-      decide_eq_false <| Nat.not_le.mpr <|
-        hki.eq_or_lt.elim (fun h => by subst h; exact hlt) fun h =>
-          hlt.trans_le (hp_pw k i hks hi h)
-    have := hp_sort.countP_eq (· ≤ v); omega
+  have hstat : ys.IsOrderStatistic (· ≤ ·) k xs[k] := by
+    refine ⟨hperm.subset (List.getElem_mem hkx), ?_, ?_⟩
+    · rw [← hperm.countP_eq]
+      exact countP_le_of_suffix k fun i hi hki => decide_eq_false fun hn =>
+        hn (hki.eq_or_lt.elim (fun h => by subst h; exact le_rfl) fun h => hright i h hi)
+    · rw [← hperm.countP_eq]
+      exact countP_ge_succ_of_prefix hkx fun i _ hik => decide_eq_true <|
+        hik.eq_or_lt.elim (fun h => by subst h; exact le_rfl) (hleft i)
+  exact hstat.unique (List.isOrderStatistic_getElem_of_perm (List.mergeSort_perm ys _)
+    (List.pairwise_mergeSort' (· ≤ ·) ys) hks)
 
 /-- `logWidth 2 n ≤ w` suffices to fit every address up to `n + 2` for all `n : ℕ`. -/
 private theorem fits_add_two {n w : ℕ} (hw : logWidth 2 n ≤ w) :

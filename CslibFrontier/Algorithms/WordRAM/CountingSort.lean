@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Realization.RecordOps
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Foundations.Data.List.Perm
 import Mathlib.Data.List.Pairwise
 
 /-!
@@ -61,38 +62,8 @@ open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 theorem countingSortPure_perm {α : Type*} (numKeys : ℕ) (keyOf : α → ℕ) (xs : List α)
     (hbound : ∀ x ∈ xs, keyOf x < numKeys) :
     (countingSortPure numKeys keyOf xs).Perm xs := by
-  have hpref : ∀ b ≤ numKeys,
-      ((List.range b).flatMap fun k => xs.filter (fun x => decide (keyOf x = k))).Perm
-        (xs.filter fun x => decide (keyOf x < b)) := by
-    intro b hb
-    induction b with
-    | zero => simp
-    | succ b ih =>
-      rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
-      refine (List.Perm.append_right _ (ih (Nat.le_of_succ_le hb))).trans ?_
-      have hlt : xs.filter (fun x => decide (keyOf x < b)) =
-          (xs.filter (fun x => decide (keyOf x < b + 1))).filter
-            (fun x => decide (keyOf x < b)) := by
-        rw [List.filter_filter]
-        refine List.filter_congr fun x _ => ?_
-        by_cases h1 : keyOf x < b
-        · simp [h1, Nat.lt_succ_of_lt h1]
-        · simp [h1]
-      have heq : xs.filter (fun x => decide (keyOf x = b)) =
-          (xs.filter (fun x => decide (keyOf x < b + 1))).filter
-            (fun x => !decide (keyOf x < b)) := by
-        rw [List.filter_filter]
-        refine List.filter_congr fun x _ => ?_
-        by_cases h1 : keyOf x = b
-        · simp [h1]
-        · by_cases h2 : keyOf x < b + 1
-          · have h3 : keyOf x < b := by omega
-            simp [h1, h2, h3]
-          · simp [h1, h2]
-      rw [hlt, heq]
-      exact List.filter_append_perm _ _
-  simpa [countingSortPure, List.filter_eq_self.mpr fun x hx => decide_eq_true (hbound x hx)] using
-    hpref numKeys le_rfl
+  exact List.flatMap_filter_key_perm keyOf List.nodup_range
+    (fun x hx => List.mem_range.mpr (hbound x hx))
 
 /-- Stability: `countingSortPure` preserves any pairwise relation `R` within equal-key buckets. -/
 theorem countingSortPure_stable {α : Type*} (numKeys : ℕ) (keyOf : α → ℕ)
@@ -252,20 +223,9 @@ private theorem sum_filter_eq_length {α : Type*} (keyOf : α → ℕ) :
       ∑ v ∈ Finset.range numKeys, (xs.filter fun x => decide (keyOf x = v)).length =
         xs.length := by
   intro numKeys xs hbound
-  induction xs with
-  | nil => simp
-  | cons a rest ih =>
-    have ha : keyOf a < numKeys := hbound a List.mem_cons_self
-    have hrest := ih fun x hx => hbound x (List.mem_cons_of_mem a hx)
-    have hsplit : ∑ v ∈ Finset.range numKeys,
-        ((a :: rest).filter fun x => decide (keyOf x = v)).length =
-        (∑ v ∈ Finset.range numKeys, (rest.filter fun x => decide (keyOf x = v)).length) +
-        ∑ v ∈ Finset.range numKeys, if v = keyOf a then 1 else 0 := by
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun v _ => ?_
-      by_cases h : v = keyOf a <;> simp [eq_comm, h, Nat.add_comm]
-    rw [hsplit, hrest, Finset.sum_ite_eq']
-    simp only [Finset.mem_range, ha, ↓reduceIte, List.length_cons]
+  have hlen := (countingSortPure_perm numKeys keyOf xs hbound).length_eq
+  rwa [countingSortPure, List.length_flatMap, ← List.sum_toFinset _ List.nodup_range,
+    List.toFinset_range] at hlen
 
 private theorem countingSort_pass1 {w numKeys stride keyOff inBase cntBase : ℕ}
     {rows : List (Fin stride → ℕ)} {s₀ : Memory.State}

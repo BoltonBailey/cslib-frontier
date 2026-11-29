@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.VertexCover
+import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Data.Set.Card
 
 /-!
@@ -83,28 +84,27 @@ variable {V : Type*}
 
 section Endpoints
 
+/-- Each edge contributes its two endpoints in order. -/
+theorem endpoints_eq_flatMap (M : List (V × V)) :
+    endpoints M = M.flatMap (fun e => [e.1, e.2]) := by
+  induction M with
+  | nil => rfl
+  | cons e M ih => simp only [endpoints, List.flatMap_cons, List.cons_append, List.nil_append, ih]
+
 /-- A vertex is an endpoint of `M` when it is an endpoint of some edge of `M`. -/
 theorem mem_endpoints {M : List (V × V)} {v : V} :
     v ∈ endpoints M ↔ ∃ e ∈ M, v = e.1 ∨ v = e.2 := by
-  induction M with
-  | nil => simp [endpoints]
-  | cons e M ih =>
-    simp only [endpoints, List.mem_cons, ih, exists_eq_or_imp, or_assoc]
+  simp only [endpoints_eq_flatMap, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false]
 
 /-- Each edge contributes two endpoints. -/
 theorem length_endpoints (M : List (V × V)) : (endpoints M).length = 2 * M.length := by
-  induction M with
-  | nil => rfl
-  | cons e M ih =>
-    simp only [endpoints, List.length_cons, ih]
-    omega
+  rw [endpoints_eq_flatMap, List.length_flatMap_of_forall_length_eq (k := 2) (fun _ _ => rfl),
+    Nat.mul_comm]
 
 /-- `endpoints` distributes over concatenation. -/
 theorem endpoints_append (M N : List (V × V)) :
     endpoints (M ++ N) = endpoints M ++ endpoints N := by
-  induction M with
-  | nil => rfl
-  | cons e M ih => simp only [List.cons_append, endpoints, ih]
+  simp only [endpoints_eq_flatMap, List.flatMap_append]
 
 /-- `endpoints` is monotone for list containment. -/
 theorem endpoints_subset_of_subset {M N : List (V × V)} (h : M ⊆ N) :

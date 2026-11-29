@@ -299,13 +299,10 @@ private theorem crossCount_pathEdges_le (e : ℕ × ℕ) (k : ℕ) (side : ℕ �
 theorem crossCount_eq_sum_range (E : List (ℕ × ℕ)) (side : ℕ → Bool) :
     crossCount E side =
       ((List.range E.length).map fun k => crossCount [E.getD k (0, 0)] side).sum := by
-  conv_lhs => rw [← List.map_getD_range E (0, 0)]
   unfold crossCount
-  rw [List.countP_map]
-  induction List.range E.length with
-  | nil => rfl
-  | cons k l ih => simp only [List.countP_cons, List.map_cons, List.sum_cons, ih,
-      Function.comp_apply, List.countP_nil]; omega
+  conv_lhs => rw [← List.map_getD_range E (0, 0), List.countP_map]
+  simp only [List.countP_singleton]
+  simp only [List.countP_eq_length_filter, List.length_filter_eq_sum, Function.comp_def]
 
 /-- **Correctness of subdivision.** The subdivided graph has a cut of `2 * E.length + K` edges
 exactly when the multigraph `E` has a cut of `K` edges. -/

@@ -24,6 +24,7 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.OfFn
 
 /-!
 # Executable bounded-incidence branch evaluator and Stage-1 design refinement (Proposition 5.3)
@@ -377,17 +378,11 @@ private theorem sum_card_listScopeFamily_augScopes (n' : ℕ) (eqs' : List (List
   change totalIncidence univ (listScopeFamily n' (withNeutralScopesList scopes n')) = _
   rw [totalIncidence_listScopeFamily_withNeutralScopesList, branchAugmentedIncidence]
   congr 1
-  rw [totalIncidence, ← Equiv.sum_comp (finCongr (List.length_map equationVars).symm)]
-  have hsum : (∑ f : Fin eqs'.length,
-        #(equationScope (HeavyBranchFold.toFinsetEquation n' eqs'[f]))) =
-      (eqs'.map (scopeWidthOn n')).sum := by
-    rw [← List.toFinset_finRange, List.sum_toFinset _ (List.nodup_finRange _)]
-    conv_rhs => rw [← (List.ofFn_eq_map.symm.trans (List.ofFn_getElem (xs := eqs'))), List.map_map]
-    exact congrArg List.sum (List.map_congr_left fun i _ => by
-      simp only [Function.comp_apply, Fin.getElem_fin, card_equationScope_toFinsetEquation])
-  rw [← hsum]
+  rw [totalIncidence, ← Equiv.sum_comp (finCongr (List.length_map equationVars).symm),
+    ← Fin.sum_univ_fun_getElem]
   exact Finset.sum_congr rfl fun f _ =>
-    congrArg Finset.card (listScopeFamily_map_equationVars n' eqs' f)
+    (congrArg Finset.card (listScopeFamily_map_equationVars n' eqs' f)).trans
+      (card_equationScope_toFinsetEquation n' eqs'[f])
 
 private theorem varIncidence_listScopeFamily_augScopes_le (n' : ℕ) (eqs' : List (List (List ℕ)))
     (v : Fin n') :
@@ -400,22 +395,10 @@ private theorem varIncidence_listScopeFamily_augScopes_le (n' : ℕ) (eqs' : Lis
   rw [varIncidence_listScopeFamily_withNeutralScopesList, branchMaxFactorIncidence]
   refine Nat.succ_le_succ ?_
   have hdeg : varIncidence univ (listScopeFamily n' scopes) v = varDegree v.val eqs' := by
-    have hfil : ({f ∈ (List.finRange scopes.length).toFinset |
-        v ∈ listScopeFamily n' scopes f} : Finset (Fin scopes.length)) =
-        ((List.finRange scopes.length).filter fun f =>
-          decide (v.val ∈ scopes[f])).toFinset := by
-      ext f
-      simp only [mem_filter, List.mem_toFinset, List.mem_filter, listScopeFamily, mem_univ,
-        true_and, decide_eq_true_eq]
-    rw [varIncidence, ← List.toFinset_finRange, hfil,
-      List.toFinset_card_of_nodup ((List.nodup_finRange _).filter _),
-      ← List.countP_eq_length_filter, varDegree]
-    have hmap : eqs'.map equationVars = scopes := rfl
-    conv_rhs =>
-      change List.countP ((fun vs => decide (v.val ∈ vs)) ∘ equationVars) eqs'
-      rw [← List.countP_map, hmap,
-        ← (List.ofFn_eq_map.symm.trans (List.ofFn_getElem (xs := scopes))), List.countP_map]
-    exact List.countP_congr fun i _ => by simp only [Function.comp_apply, Fin.getElem_fin]
+    change (univ.filter fun f => v ∈ listScopeFamily n' scopes f).card =
+      eqs'.countP ((fun vs => decide (v.val ∈ vs)) ∘ equationVars)
+    rw [← List.countP_map, List.countP_eq_card_filter_getElem]
+    simp only [scopes, decide_eq_true_eq, mem_listScopeFamily]
   rw [hdeg]
   exact List.le_max_of_mem (l := 0 :: (List.range n').map (varDegree · eqs'))
     (List.mem_cons_of_mem 0 (List.mem_map_of_mem (List.mem_range.mpr v.isLt)))

@@ -353,30 +353,30 @@ theorem materializeTestRow_ofFn {m P : ℕ} (γ : Fin P → Fin m × Bool) :
   exact congrArg (fun fn => (List.ofFn fn).sum)
     (funext fun r => by simp only [Function.comp_apply, Fin.ext_iff])
 
-private theorem foldl_xor_eq_false_of_not_mem (e : ℕ) (γ : List (ℕ × Bool))
-    (h : e ∉ γ.map Prod.fst) :
-    γ.foldl (fun acc p => if p.1 = e then xor acc p.2 else acc) false = false := by
-  induction γ with
-  | nil => rfl
-  | cons p γ ih =>
-    simp only [List.map_cons, List.mem_cons, not_or] at h
-    simp only [List.foldl_cons, Ne.symm h.1, ↓reduceIte]; exact ih h.2
-
 /-- Every materialized row has at most `γ.length` ones (fewer when repeated indices cancel). -/
 theorem count_true_materializeTestRow_le (m : ℕ) (γ : List (ℕ × Bool)) :
     (materializeTestRow m γ).count true ≤ γ.length := by
   let f (e : ℕ) : Bool := γ.foldl (fun acc p => if p.1 = e then xor acc p.2 else acc) false
-  have hsub : ((List.range m).filter f).toFinset ⊆ (γ.map Prod.fst).toFinset := by
-    intro e he; rw [List.mem_toFinset, List.mem_filter] at he; rw [List.mem_toFinset]
-    by_contra hnot
-    exact Bool.false_ne_true ((foldl_xor_eq_false_of_not_mem e γ hnot).symm.trans he.2)
-  have hcnt : (materializeTestRow m γ).count true = ((List.range m).filter f).length := by
-    rw [materializeTestRow, List.count_eq_countP, List.countP_map, List.countP_eq_length_filter]
-    exact congrArg List.length
-      (List.filter_congr fun e _ => by simp only [Function.comp_apply, beq_true, f])
-  rw [hcnt, ← List.toFinset_card_of_nodup (List.nodup_range.filter f)]
-  exact (Finset.card_le_card hsub).trans
-    ((List.toFinset_card_le (γ.map Prod.fst)).trans (by simp only [List.length_map, le_rfl]))
+  have hcount : (materializeTestRow m γ).count true =
+      ((List.range m).toFinset.filter fun e => f e).card := by
+    simpa only [materializeTestRow, List.count_eq_countP, List.countP_map, Function.comp_def,
+      beq_true, Bool.decide_eq_true, f] using
+      ((List.nodup_range (n := m)).card_eq_countP (P := fun e => f e)).symm
+  rw [hcount]
+  calc
+    _ ≤ (γ.map Prod.fst).toFinset.card := Finset.card_le_card fun e he => by
+      rw [List.mem_toFinset]
+      by_contra hnot
+      have h := (Finset.mem_filter.mp he).2
+      simp only [f, foldl_xor_eq_sum] at h
+      have hzero : (γ.map fun p => if p.1 = e then p.2 else 0).sum = 0 :=
+        List.sum_eq_zero fun _ hb => by
+          obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hb
+          exact ite_eq_right (c := p.1 = e) fun hpe =>
+            hnot (hpe ▸ List.mem_map_of_mem (f := Prod.fst) hp)
+      rw [hzero] at h
+      exact Bool.false_ne_true h
+    _ ≤ γ.length := by simpa only [List.length_map] using List.toFinset_card_le (γ.map Prod.fst)
 
 /-- Every decoded candidate row for `(m, P)` has Hamming weight at most `P`. -/
 theorem count_true_materializeTestRow_decodeTestTuple_le (m P j : ℕ) :

@@ -464,16 +464,14 @@ threshold `N₀_br`, every feasible reduced branch `(n', sys')` with `sysMaxDegr
 private theorem scopeWidthOn_le_mul (N k maxTerms : ℕ) (eq : List (List ℕ))
     (hlen : eq.length ≤ maxTerms) (hdeg : ∀ m ∈ eq, m.length ≤ k) :
     scopeWidthOn N eq ≤ maxTerms * k := by
-  have hsub : ((List.range N).filter fun u => eq.any fun m => decide (u ∈ m)).toFinset ⊆
-      (eq.flatMap id).toFinset := fun u hu => by
-    simp only [List.mem_toFinset, List.mem_filter, List.any_eq_true, decide_eq_true_eq,
-      List.mem_flatMap, id_eq] at hu ⊢
-    exact hu.2
-  calc scopeWidthOn N eq
-      = (((List.range N).filter fun u => eq.any fun m => decide (u ∈ m)).toFinset).card := by
-        rw [scopeWidthOn, List.countP_eq_length_filter,
-          List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-    _ ≤ (eq.flatMap id).toFinset.card := Finset.card_le_card hsub
+  have hcount := (List.nodup_range (n := N)).card_eq_countP
+    (P := fun u => eq.any fun m => decide (u ∈ m))
+  simp only [Bool.decide_eq_true] at hcount
+  rw [scopeWidthOn, ← hcount]
+  calc
+    _ ≤ (eq.flatMap id).toFinset.card := Finset.card_le_card fun u hu => by
+      simpa only [List.mem_toFinset, List.mem_flatMap, id_eq, List.any_eq_true,
+        decide_eq_true_eq] using (Finset.mem_filter.mp hu).2
     _ ≤ (eq.flatMap id).length := List.toFinset_card_le _
     _ ≤ eq.length * k := List.length_flatMap_le hdeg
     _ ≤ maxTerms * k := Nat.mul_le_mul_right k hlen

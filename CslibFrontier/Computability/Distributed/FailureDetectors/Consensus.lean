@@ -625,15 +625,15 @@ private theorem ctSt_roundProposal_quorum {r : ℕ} {v : V}
     | some msg =>
       rw [hm, ctIn_eq_some F H tick deliver x hm] at hex
       simpa [ctSend, hm0, extractPhase1] using hex
-  let Q_est : Finset P := (procs.dedup.filter fun j => (extractPhase1 (m₀ j)).isSome).toFinset
+  let Q_est : Finset P := procs.dedup.toFinset.filter fun j => (extractPhase1 (m₀ j)).isSome
   obtain ⟨j₀, hj₀_dedup, hj₀_ex⟩ := List.mem_filterMap.mp hmem
   obtain ⟨hj₀_est, hj₀_ts⟩ := hextract j₀ v ts_max hj₀_ex
   refine ⟨Q_est, ts_max, j₀, ?_, ?_, hj₀_est, hj₀_ts, fun j hj => ?_⟩
-  · rwa [List.toFinset_card_of_nodup (procs.nodup_dedup.filter _),
-      ← List.countP_eq_length_filter, ← List.length_filterMap_eq_countP]
-  · exact List.mem_toFinset.mpr (List.mem_filter.mpr ⟨hj₀_dedup, by simp [hj₀_ex]⟩)
+  · simpa only [Q_est, procs.nodup_dedup.card_eq_countP, Bool.decide_eq_true,
+      ← List.length_filterMap_eq_countP] using hq
+  · exact Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hj₀_dedup, by simp [hj₀_ex]⟩
   · obtain ⟨hj_dedup, ⟨w, ts'⟩, hw⟩ := by
-      simpa only [Q_est, List.mem_toFinset, List.mem_filter, Option.isSome_iff_exists] using hj
+      simpa only [Q_est, Finset.mem_filter, List.mem_toFinset, Option.isSome_iff_exists] using hj
     exact (hextract j w ts' hw).2 ▸ hmax w ts' (List.mem_filterMap.mpr ⟨j, hj_dedup, hw⟩)
 
 /-- Simultaneous provenance of `(state k p).est` (every estimate is an initial input `x q`) and

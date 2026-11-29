@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -408,15 +409,10 @@ private theorem mem_equationScope_toFinsetEquation {n : ℕ} {eq : List (List �
 
 theorem card_equationScope_toFinsetEquation (n : ℕ) (eq : List (List ℕ)) :
     #(equationScope (HeavyBranchFold.toFinsetEquation n eq)) = scopeWidthOn n eq := by
-  have heq_set : (equationScope (HeavyBranchFold.toFinsetEquation n eq)).map
-      ⟨Fin.val, Fin.val_injective⟩ =
-      ((List.range n).filter fun u => eq.any fun m => decide (u ∈ m)).toFinset := by
-    ext u; simp only [mem_map, Function.Embedding.coeFn_mk, mem_equationScope_toFinsetEquation,
-      List.mem_toFinset, List.mem_filter, List.mem_range]
-    exact ⟨fun ⟨v, hv, hvu⟩ => hvu ▸ ⟨v.isLt, hv⟩, fun ⟨hu, hp⟩ => ⟨⟨u, hu⟩, hp, rfl⟩⟩
-  rw [← card_map ⟨Fin.val, Fin.val_injective⟩, heq_set,
-    List.toFinset_card_of_nodup (List.nodup_range.filter _), ← List.countP_eq_length_filter,
-    scopeWidthOn]
+  rw [scopeWidthOn, List.countP_range_eq_card_filter]
+  congr 1
+  ext v
+  simp only [mem_filter, mem_univ, true_and, mem_equationScope_toFinsetEquation]
 
 theorem length_mem_le_sysMaxDegree {sys : List (List (List ℕ))} {eq : List (List ℕ)}
     (heq : eq ∈ sys) {m : List ℕ} (hm : m ∈ eq) : m.length ≤ sysMaxDegree sys :=
@@ -445,18 +441,8 @@ private theorem varIncidence_toFinsetEquation_eq_varDegree (n' : ℕ) (eqs' : Li
     varIncidence (univ : Finset (Fin eqs'.length))
       (fun i : Fin eqs'.length => equationScope (HeavyBranchFold.toFinsetEquation n' eqs'[i])) v =
       varDegree (v : ℕ) eqs' := by
-  have hfil : ({i ∈ (List.finRange eqs'.length).toFinset |
-      v ∈ equationScope (HeavyBranchFold.toFinsetEquation n' eqs'[i])} :
-        Finset (Fin eqs'.length)) =
-      ((List.finRange eqs'.length).filter fun i =>
-        decide ((v : ℕ) ∈ equationVars eqs'[i])).toFinset := by
-    ext i; simp only [mem_filter, List.mem_toFinset, List.mem_filter,
-      mem_equationScope_toFinsetEquation, List.any_eq_true, decide_eq_true_eq, mem_equationVars]
-  rw [varIncidence, ← List.toFinset_finRange, hfil,
-    List.toFinset_card_of_nodup ((List.nodup_finRange _).filter _),
-    ← List.countP_eq_length_filter, varDegree]
-  conv_rhs => rw [← (List.ofFn_eq_map.symm.trans (List.ofFn_getElem (xs := eqs'))), List.countP_map]
-  exact List.countP_congr fun i _ => by simp only [Function.comp_apply, Fin.getElem_fin]
+  simp only [varIncidence, varDegree, List.countP_eq_card_filter_getElem,
+    decide_eq_true_eq, mem_equationScope_toFinsetEquation, List.any_eq_true, mem_equationVars]
 
 theorem sum_card_branchNeutralScope (n' : ℕ) (eqs' : List (List (List ℕ))) :
     (∑ f : Fin eqs'.length ⊕ Fin n', #(branchNeutralScope n' eqs' f)) =
@@ -464,10 +450,8 @@ theorem sum_card_branchNeutralScope (n' : ℕ) (eqs' : List (List (List ℕ))) :
   change totalIncidence (univ : Finset (Fin eqs'.length ⊕ Fin n')) (branchNeutralScope n' eqs') = _
   rw [← withNeutralFactors_univ, branchNeutralScope, totalIncidence_withNeutralFactors,
     Fintype.card_fin, branchAugmentedIncidence]; congr 1
-  rw [totalIncidence, ← List.toFinset_finRange, List.sum_toFinset _ (List.nodup_finRange _)]
-  conv_rhs => rw [← (List.ofFn_eq_map.symm.trans (List.ofFn_getElem (xs := eqs'))), List.map_map]
-  exact congrArg List.sum (List.map_congr_left fun i _ => by
-    simp only [Function.comp_apply, Fin.getElem_fin, card_equationScope_toFinsetEquation])
+  rw [totalIncidence, ← Fin.sum_univ_fun_getElem]
+  exact Finset.sum_congr rfl fun i _ => card_equationScope_toFinsetEquation n' eqs'[i]
 
 theorem varIncidence_branchNeutralScope_le (n' : ℕ) (eqs' : List (List (List ℕ))) (v : Fin n') :
     #{f : Fin eqs'.length ⊕ Fin n' | v ∈ branchNeutralScope n' eqs' f} ≤

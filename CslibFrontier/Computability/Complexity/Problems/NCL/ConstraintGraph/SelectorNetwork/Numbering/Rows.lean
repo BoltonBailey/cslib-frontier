@@ -215,7 +215,7 @@ theorem vertexLabels_filter_length (r : ℕ) :
   rw [hp.length_eq, filter_pairLabels_length (List.finRange (edgeList N A order).length)
     (fun e => ownerRow N A order row e == r)]
   congr 1
-  rw [← List.toFinset_card_of_nodup ((List.nodup_finRange _).filter _)]
-  simp [List.toFinset_filter, Fintype.card_subtype]
+  rw [← List.countP_eq_length_filter, ← List.ofFn_id, List.countP_ofFn, Fintype.card_subtype]
+  simp only [id_eq, beq_iff_eq]
 
 end Cslib.Complexity.NCL.SelectorNetwork.AndOr.Numbering

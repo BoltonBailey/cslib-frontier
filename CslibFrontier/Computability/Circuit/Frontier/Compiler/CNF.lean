@@ -492,13 +492,8 @@ private theorem reachGateCountCode_eq_card_filter (c : Circuit σ n m) :
       (Finset.univ.filter fun j : Fin c.size => p j = true).card := by
     rw [reachGateCountCode, zipIdx_code, List.countP_map, Function.comp_def]
     change (List.finRange c.size).countP p = _
-    rw [List.countP_eq_length_filter]
-    have hnodup : ((List.finRange c.size).filter p).Nodup :=
-      (List.nodup_finRange c.size).filter p
-    rw [← List.toFinset_card_of_nodup hnodup]
-    congr 1
-    ext j
-    simp
+    rw [← List.ofFn_id, List.countP_ofFn]
+    rfl
   rw [hcount]
   refine Finset.card_bij (fun (j : Fin c.size) _ => n + j.val)
     (fun j hj => ?_) (fun j₁ _ j₂ _ h => Fin.ext (by omega)) (fun i hi => ?_)

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.List.Perm
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Data.Finset.Basic
 import Mathlib.Data.List.Nodup
@@ -209,20 +210,14 @@ theorem chk_table {bs : List B} (hbs : ∀ b, b ∈ bs) (hn : bs.Nodup) (T L : L
 
 theorem sum_filter [Fintype B] (j : Fin n) (l : List (Rc n B)) :
     ∑ b, (l.filter fun r => r.2 j = b).length = l.length := by
-  induction l with
-  | nil => simp
-  | cons r l ih =>
-    have hstep (b : B) : ((r :: l).filter fun r' => r'.2 j = b).length =
-        (if r.2 j = b then 1 else 0) + (l.filter fun r' => r'.2 j = b).length := by
-      rw [List.filter_cons]
-      by_cases h : r.2 j = b <;> simp [h, add_comm]
-    simp [hstep, Finset.sum_add_distrib, ih, add_comm]
+  have hlen := (List.flatMap_filter_key_perm (xs := l) (fun r => r.2 j)
+    (Finset.nodup_toList Finset.univ) (fun _ _ => by simp)).length_eq
+  rwa [List.length_flatMap, ← List.sum_toFinset _ (Finset.nodup_toList Finset.univ),
+    Finset.toList_toFinset] at hlen
 
 theorem length_pass {bs : List B} (hbs : ∀ b, b ∈ bs) (hn : bs.Nodup) (j : Fin n)
-    (l : List (Rc n B)) : (pass bs j l).length = l.length := by
-  let f : Fintype B := ⟨bs.toFinset, fun b => List.mem_toFinset.2 (hbs b)⟩
-  rw [pass, List.length_flatMap, ← List.sum_toFinset _ hn]
-  exact @sum_filter n B _ f j l
+    (l : List (Rc n B)) : (pass bs j l).length = l.length :=
+  (List.flatMap_filter_key_perm (xs := l) (fun r => r.2 j) hn (fun r _ => hbs (r.2 j))).length_eq
 
 theorem length_srt {bs : List B} (hbs : ∀ b, b ∈ bs) (hn : bs.Nodup)
     (l : List (Rc n B)) (j : ℕ) : (srt bs l j).length = l.length := by

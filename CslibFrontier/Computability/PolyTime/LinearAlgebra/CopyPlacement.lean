@@ -409,15 +409,12 @@ private theorem sum_map_zip {M : Type*} [AddCommMonoid M] {α β : Type*} (da : 
     (la : List α) (lb : List β) (f : α × β → M) :
     ((la.zip lb).map f).sum =
       ∑ e ∈ Finset.range (min la.length lb.length), f (la.getD e da, lb.getD e db) := by
-  have hzip : la.zip lb =
-      (List.range (min la.length lb.length)).map fun e => (la.getD e da, lb.getD e db) := by
-    refine List.ext_getElem (by simp) fun e he _ => ?_
-    have ha : e < la.length := (Nat.lt_min.mp (by simpa only [List.length_zip] using he)).1
-    have hb : e < lb.length := (Nat.lt_min.mp (by simpa only [List.length_zip] using he)).2
-    simp only [List.getElem_zip, List.getElem_map, List.getElem_range,
-      List.getD_eq_getElem _ _ ha, List.getD_eq_getElem _ _ hb]
-  rw [hzip, List.map_map, Function.comp_def, List.sum_map_range,
-    Fin.sum_univ_eq_sum_range (fun e => f (la.getD e da, lb.getD e db)) _]
+  rw [← List.sum_range_getD_eq_sum_map (la.zip lb) (da, db) f, List.length_zip]
+  refine Finset.sum_congr rfl fun e he => ?_
+  obtain ⟨ha, hb⟩ := Nat.lt_min.mp (Finset.mem_range.mp he)
+  have hz : e < (la.zip lb).length := by simpa only [List.length_zip] using Finset.mem_range.mp he
+  rw [List.getD_eq_getElem _ _ hz, List.getElem_zip,
+    List.getD_eq_getElem _ _ ha, List.getD_eq_getElem _ _ hb]
 
 private theorem sum_zipWith_mul (u w : List ℤ) :
     (List.zipWith (· * ·) u w).sum =
