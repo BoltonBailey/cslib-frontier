@@ -85,6 +85,16 @@ theorem eventually_sampled_support_subset (γ : ℝ → ℂ)
     (convex_ball (γ a) ε).segment_subset (Metric.mem_ball_self hε)
       (Metric.mem_ball.mpr (hclose b hb a ha hdist)) (lineMap_mem_segment ℝ _ _ ht)⟩
 
+/-- If the image of a continuous path lies in an open set, so does the support of
+every sufficiently fine polygonal sample. -/
+theorem eventually_sampled_support_subset_of_isOpen (γ : ℝ → ℂ)
+    (hγ : ContinuousOn γ (Icc 0 1)) {U : Set ℂ} (hU : IsOpen U)
+    (hsub : γ '' Icc 0 1 ⊆ U) :
+    ∀ᶠ m : ℕ in atTop, (sampled γ m).support ⊆ U := by
+  obtain ⟨ε, hε, hthick⟩ :=
+    (isCompact_Icc.image_of_continuousOn hγ).exists_thickening_subset_open hU hsub
+  exact (eventually_sampled_support_subset γ hγ hε).mono fun _ hs => hs.trans hthick
+
 /-- Pairwise disjoint continuous path images give pairwise disjoint sampled route supports
 on every sufficiently fine common mesh. -/
 theorem eventually_pairwise_disjoint_sampled {ι : Type*} [Finite ι] (γ : ι → ℝ → ℂ)
@@ -144,12 +154,12 @@ theorem exists_support_subset_of_joinedIn {U : Set ℂ} {a b : ℂ}
     (hU : IsOpen U) (h : JoinedIn U a b) :
     ∃ p : Route, p.start = a ∧ p.finish = b ∧ p.support ⊆ U := by
   let γ := h.somePath
-  obtain ⟨ε, hε, hthick⟩ := (isCompact_range (map_continuous γ)).exists_thickening_subset_open hU
-    (Set.range_subset_iff.mpr h.somePath_mem)
-  obtain ⟨m, hm⟩ :=
-    (eventually_sampled_support_subset γ.extend γ.continuous_extend.continuousOn hε).exists
-  rw [γ.image_extend_of_subset Subset.rfl] at hm
+  have hsub : γ.extend '' Icc 0 1 ⊆ U := by
+    rw [γ.image_extend_of_subset Subset.rfl]
+    exact Set.range_subset_iff.mpr h.somePath_mem
+  obtain ⟨m, hm⟩ := (eventually_sampled_support_subset_of_isOpen γ.extend
+    γ.continuous_extend.continuousOn hU hsub).exists
   exact ⟨sampled γ.extend m, (sampled_start _ _).trans γ.extend_zero,
-    (sampled_finish _ _).trans γ.extend_one, hm.trans hthick⟩
+    (sampled_finish _ _).trans γ.extend_one, hm⟩
 
 end Cslib.Polygonal.Route
