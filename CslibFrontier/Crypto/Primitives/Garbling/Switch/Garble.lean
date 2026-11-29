@@ -33,9 +33,9 @@ The garbler visits the gates in order (`garbleGate`):
 The evaluator propagates labels exactly as `SwitchSystem.sweep` propagates values
 (`evalGate`). It uses a switch, in either direction, when the colour of the control label plus the
 published colour is `0`, that is, when the control carries `0`; its key `H (K ctrl) i` is then
-the hash of the control label itself. An open switch has control label `K ctrl + Δ`, and its key
-stays hidden under circular correlation robustness (`Garbling.Switch.Oblivious`). A join is used
-in either direction with the published difference.
+the hash of the control label itself. An open switch has control label `K ctrl + Δ`; the
+per-instance control-bit reduction to `CCR.Arithmetic` is in `Garbling.Switch.Oblivious`. A join
+is used in either direction with the published difference.
 
 **Correctness** (`evaluate_garbleWith`): for a well-formed system and every assignment `σ` that
 satisfies it on the input `x`, the garbled evaluation, run from the input labels, knows exactly

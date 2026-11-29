@@ -18,30 +18,38 @@ import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Abel
 
 /-!
-# Obliviousness of the garbled binary-to-one-hot conversion
+# Per-instance CCR reduction step for the garbled binary-to-one-hot conversion
 
-The evaluator of the binary-to-one-hot conversion `bin-to-hot` of Heath [Heath2024] (§4.1, p. 14),
-used for one-hot garbling in `logrow` [HeathKolesnikovNg2024], sees a `OneHotView`: one label on
-each of the `n + 1` input wires and the `n` ciphertexts. Its index `x` is public. The simulator
-`simulate` samples all of these uniformly, from `n` alone. A simulator that sees neither the input
-nor an output is *obliviousness* in the sense of Bellare, Hoang and Rogaway
-[BellareHoangRogaway2012], the notion of [HeathKolesnikovNg2024], Theorem 3, whose proof simulates
-the one-hot rows (`n` here, the paper's `n - 1`) by uniform strings and refers to
-[HeathKolesnikov2021] for this. The argument of [HeathKolesnikov2021] is for its own GGM-tree
-construction, and [Heath2024] obtains obliviousness from its general switch-system theorem
-(Theorem 4). The reduction below is original to this file: an exact finite reduction from the
-single-ciphertext construction to the tweaked circular correlation robustness game.
+This file proves the exact per-instance concrete circular correlation robustness (CCR) reduction
+identity behind obliviousness of the binary-to-one-hot conversion `bin-to-hot` of Heath
+[Heath2024] (§4.1, p. 14), used for one-hot garbling in `logrow` [HeathKolesnikovNg2024].
+Asymptotic obliviousness in the sense of [BellareHoangRogaway2012] or [HeathKolesnikovNg2024]
+Theorem 3 is **not** proved here (#5293): the size `n`, index `x`, hash `H`, tweak map `tw` and
+distinguisher `D` are fixed, no CCR assumption is applied, no PPT efficiency witness is proved for
+`reduction`, and the gadget hashes all `2 ^ (n + 1)` positions outside a full `logrow` scheme
+family.
 
-Security rests on circular correlation robustness [ChoiKatzKumaresanZhou2012], in the tweaked form
-of [HeathKolesnikovNg2024], Definition 1, which follows [ZahurRosulekEvans2015] (see also
+The evaluator of `bin-to-hot` sees a `OneHotView`: one label on each of the `n + 1` input wires
+and the `n` ciphertexts. Its index `x` is public. The simulator `simulate` samples all of these
+uniformly, from `n` alone. A simulator that sees neither the input nor an output corresponds to
+*obliviousness* in the sense of Bellare, Hoang and Rogaway [BellareHoangRogaway2012], the notion
+of [HeathKolesnikovNg2024], Theorem 3, whose proof simulates the one-hot rows (`n` here, the
+paper's `n - 1`) by uniform strings and refers to [HeathKolesnikov2021] for this. The argument of
+[HeathKolesnikov2021] is for its own GGM-tree construction, and [Heath2024] obtains obliviousness
+from its general switch-system theorem (Theorem 4). The reduction below is original to this file:
+an exact finite reduction from the single-ciphertext construction to the tweaked circular
+correlation robustness game.
+
+The reduction targets circular correlation robustness [ChoiKatzKumaresanZhou2012], in the tweaked
+form of [HeathKolesnikovNg2024], Definition 1, which follows [ZahurRosulekEvans2015] (see also
 [GuoKatzWangYu2020] on tweakable variants). It is the instance `Cslib.Crypto.Garbling.CCR` with
 both offsets `δ k`: for an offset `Δ` drawn from a key, the oracle `CCR.oracle H Δ Δ` answers
 `(X, τ, b)` with `H (X + Δ) τ + bitOffset Δ b`; Definition 1 draws `Δ` with its least significant
-bit fixed to one, which a suitable key map `δ` expresses. The main theorem
-`advantage_realGame_simGame_eq` states that for every distinguisher `D`, the advantage between the
-real view and the simulated view equals the circular correlation robustness advantage
-`CCR.advantage H δ δ` of an explicit reduction `reduction H tw n x D`. It needs only that
-different doubling steps use different tweaks.
+bit fixed to one, which a suitable key map `δ` expresses. The per-instance concrete reduction
+identity `advantage_realGame_simGame_eq` (a step, not an obliviousness theorem) states that for
+every distinguisher `D`, the advantage between the real view and the simulated view equals the
+circular correlation robustness advantage `CCR.advantage H δ δ` of an explicit reduction
+`reduction H tw n x D`. It needs only that different doubling steps use different tweaks.
 
 The reduction samples the input labels uniformly and evaluates the gadget step by step. At step
 `t` it needs the hash of the zero-label at the hot position, which is its own label there plus
@@ -55,10 +63,10 @@ given what came before (`idealGame_reduction`).
 The reduction makes `n` queries (`isQueryBounded_reduction`) at pairwise distinct tweaks
 (`isTweakUnique_reduction`). In particular it never asks the same `(X, τ)` with both bits, which
 Definition 1 forbids as illegal: against such a query pair the keyed oracle is trivially
-distinguishable, so the bound is meaningful for the reductions of this file and not for arbitrary
-adversaries of `CCR.advantage`. This is the
-single-instance form: the index, tweaks and distinguisher are fixed, and running time is not
-tracked. Obliviousness, privacy and authenticity of the full `logrow` gate are not formalized here.
+distinguishable, so the identity is useful for the reductions of this file and not for arbitrary
+adversaries of `CCR.advantage`. No assumption is applied and nothing is bounded: the size, index,
+hash, tweaks and distinguisher are fixed, running time is not tracked, and asymptotic
+obliviousness, privacy and authenticity of the full `logrow` gate are not formalized here (#5293).
 
 ## Main definitions
 
@@ -75,7 +83,9 @@ tracked. Obliviousness, privacy and authenticity of the full `logrow` gate are n
 * `Cslib.Crypto.Garbling.BinaryToOneHot.realGame_reduction`: the keyed oracle gives the real view.
 * `Cslib.Crypto.Garbling.BinaryToOneHot.idealGame_reduction`: a random function gives the
   simulated view.
-* `Cslib.Crypto.Garbling.BinaryToOneHot.advantage_realGame_simGame_eq`: obliviousness.
+* `Cslib.Crypto.Garbling.BinaryToOneHot.advantage_realGame_simGame_eq`: the per-instance concrete
+  reduction identity behind obliviousness (a step, not an asymptotic obliviousness theorem;
+  #5293).
 
 ## References
 
@@ -359,7 +369,11 @@ theorem idealGame_reduction (H : L → T → L) (tw : (t : ℕ) → (Fin (t + 1)
   exact congrArg _ (funext fun A =>
     eval_run_oracleSteps_bind_fst H tw n x A fun ct => ProbComp.eval (D (A, ct)))
 
-/-- **Obliviousness of the binary-to-one-hot gadget**: for every distinguisher `D`, the advantage
+/-- **Per-instance concrete reduction identity behind obliviousness of the binary-to-one-hot
+gadget**: a step, not an asymptotic obliviousness theorem in the sense of
+[BellareHoangRogaway2012] or [HeathKolesnikovNg2024] Theorem 3 (#5293). The size `n`, index `x`,
+hash `H`, tweak map `tw` and distinguisher `D` are fixed, no circular correlation robustness
+assumption is applied, and running time is not tracked. For every distinguisher `D`, the advantage
 between the real view of the garbled gadget on index `x` and the simulated view equals the
 advantage of `reduction H tw n x D` against the circular correlation robust oracle, when different
 doubling steps use different tweaks. The proof uses that each query is at a fresh tweak; only the

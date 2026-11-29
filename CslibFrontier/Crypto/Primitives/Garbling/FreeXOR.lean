@@ -50,22 +50,32 @@ free (`card_garbledRow`).
 * `Cslib.Crypto.Garbling.FreeXOR.Garbled.run_garbleWith`: correctness.
 * `Cslib.Crypto.Garbling.FreeXOR.isTweakUnique_reduction`: when distinct slots have distinct
   tweaks, the reduction asks every tweak at most once (`CCR.IsTweakUnique`).
-* `Cslib.Crypto.Garbling.FreeXOR.advantage_realGame_simGame`: privacy. The advantage of every
-  distinguisher between the real and the simulated view equals the circular correlation
-  robustness advantage of the reduction, which asks one query per slot of the garbled table
-  (`isQueryBounded_reduction`), with the slot's tweak (`reductionQuery_tweak`). The assumption is
-  the key-only instance `CCR.advantage H id (·, true)` of `Cslib.Crypto.Garbling.CCR`: the hash
-  reads only the key, which is shifted by `δ`, and the answer is shifted by the label `(δ, true)`.
+* `Cslib.Crypto.Garbling.FreeXOR.advantage_realGame_simGame`: the per-instance concrete reduction
+  identity (a step, not an asymptotic privacy theorem; see
+  `Cslib.Crypto.CircularCorrelationRobust.prvSim_freeXOR` and `prvSimUniversal_freeXOR` in
+  `CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.PrvSim` for the asymptotic `prv.sim`
+  theorems). The advantage of every distinguisher between the real and the simulated view equals
+  the circular correlation robustness advantage of the reduction, which asks one query per slot of
+  the garbled table (`isQueryBounded_reduction`), with the slot's tweak (`reductionQuery_tweak`).
+  The right-hand side is the key-only instance `CCR.advantage H id (·, true)` of
+  `Cslib.Crypto.Garbling.CCR`: the hash reads only the key, which is shifted by `δ`, and the
+  answer is shifted by the label `(δ, true)`.
 
 ## Implementation notes
 
-The proof of privacy is one exact step, with no hybrids. With the circular oracle, the reduction
-builds the real view: shifting the base labels by the offset on the wires that carry the bit
-`true` is a bijection, and after the shift every inactive label is an oracle answer. In a row
-whose colours are not all active, the first slot whose colour flips asks the oracle with its bit
-set to the row's output bit. With a random function the answers are uniform and independent, so
-every such row is uniform: this is the simulated view. As in `Cslib.Crypto.Garbling.Privacy`,
-the circuit, the input and the distinguisher are fixed, and running time is not tracked.
+The per-instance reduction identity is one exact step, with no hybrids. With the circular oracle,
+the reduction builds the real view: shifting the base labels by the offset on the wires that carry
+the bit `true` is a bijection, and after the shift every inactive label is an oracle answer. In a
+row whose colours are not all active, the first slot whose colour flips asks the oracle with its
+bit set to the row's output bit. With a random function the answers are uniform and independent,
+so every such row is uniform: this is the simulated view. As in `Cslib.Crypto.Garbling.Privacy`,
+this is a fixed-instance concrete reduction step: the circuit, the input, the hash and the
+distinguisher are fixed, no hardness assumption is applied, and running time is not tracked. For
+the word-level reduction (reusing `realGame_reduction` and `idealGame_reduction`) and asymptotic
+`prv.sim` security of Free-XOR garbling, see
+`CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Reduction` and
+`Cslib.Crypto.CircularCorrelationRobust.prvSim_freeXOR` / `prvSimUniversal_freeXOR` in
+`CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.PrvSim`.
 
 ## References
 
@@ -751,11 +761,16 @@ theorem idealGame_reduction [DecidableEq K] [Fintype T] [DecidableEq T]
   · simp only [mixTable, Equiv.coe_addRight, Pi.add_apply, Prod.fst_add, ite_eq_right h]
     exact reductionTable_shift C I H tw x htw A ω.1 c r (exists_flipped_of_ne h)
 
-/-- **Privacy of Free-XOR garbling.** If the free gates compute XOR, keys have characteristic
-two and distinct slots have distinct tweaks, then the advantage of every distinguisher `D`
-between the real and the simulated view equals the circular correlation robustness advantage of
-`reduction C I H tw x D` against `H`, which asks one query per slot of the garbled table
-(`isQueryBounded_reduction`), with the slot's tweak (`reductionQuery_tweak`). -/
+/-- **Per-instance concrete reduction identity for Free-XOR garbling**: a step, not an asymptotic
+privacy theorem, since the circuit `C`, input `x`, hash `H` and distinguisher `D` are fixed, no
+hardness assumption is applied, and running time is not tracked; for the asymptotic `prv.sim`
+theorems of Free-XOR garbling, see `Cslib.Crypto.CircularCorrelationRobust.prvSim_freeXOR` and
+`prvSimUniversal_freeXOR` in `CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.PrvSim`. If the
+free gates compute XOR, keys have characteristic two and distinct slots have distinct tweaks, then
+the advantage of every distinguisher `D` between the real and the simulated view equals the
+circular correlation robustness advantage of `reduction C I H tw x D` against `H`, which asks one
+query per slot of the garbled table (`isQueryBounded_reduction`), with the slot's tweak
+(`reductionQuery_tweak`). -/
 theorem advantage_realGame_simGame [DecidableEq K] [Fintype T] [DecidableEq T]
     (hfree : ∀ g, free g = true → ∀ v, I (C.program.lines g).op v = ∑ k, v k)
     (hK : ∀ k : K, k + k = 0) (htw : Function.Injective tw) :

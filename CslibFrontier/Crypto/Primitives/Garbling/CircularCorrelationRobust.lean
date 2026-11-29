@@ -42,12 +42,15 @@ colour bit. Reading that hash on whole labels instead would make the assumption 
 queries `((x, false), t, b)` and `((x, true), t, b)` would get equal answers, which a uniform random
 function rarely gives.
 
-Heath's arithmetic garbling [Heath2024] uses an arithmetic variant (`CCR.Arithmetic`): labels lie
-in an `R`-module, the shift is a scalar, and the ideal oracle answers every query with a fresh
-uniform label. It is a different assumption, and no implication between it and `CCR.advantage` is
-formalized. The mixed-modulus assumption of Ball, Malkin and Rosulek [BallMalkinRosulek2016],
-Definition 1, has its own dependent query type and lives in
-`Cslib.Crypto.Garbling.MixedModulus`.
+[Heath2024] Definition 1 assumes Boolean circular correlation robustness (as in
+[ZahurRosulekEvans2015]). `CCR.Arithmetic` is an arithmetic variant novel to this library—used by
+the per-instance switch-system reduction in `Cslib.Crypto.Garbling.Switch`—where labels lie in an
+`R`-module, the shift is a scalar `s : R`, and the ideal oracle answers every query with a fresh
+uniform label. No implication in either direction between `CCR.Arithmetic` and Boolean
+`CCR.advantage` is proved or cited, and `CCR.Arithmetic` currently defines only a finite
+`NNReal`-valued `advantage` (not a `Prop`-valued asymptotic assumption). The mixed-modulus
+assumption of Ball, Malkin and Rosulek [BallMalkinRosulek2016], Definition 1, has its own
+dependent query type and lives in `Cslib.Crypto.Garbling.MixedModulus`.
 
 ## Main definitions
 
@@ -62,8 +65,8 @@ Definition 1, has its own dependent query type and lives in
   (`idealFreshGame_eq_prfIdealGame_of_isTweakUnique`).
 * `Cslib.Crypto.Garbling.CCR.keyOnlyEmbed`, `Cslib.Crypto.Garbling.CCR.keyOnlyHandler`: lifting
   key-only CCR queries `(x, t, b)` into full-label queries `((x, true), t, b)`.
-* `Cslib.Crypto.Garbling.CCR.Arithmetic.advantage`: the arithmetic variant, with
-  `Cslib.Crypto.Garbling.CCR.Arithmetic.IsTweakUnique`.
+* `Cslib.Crypto.Garbling.CCR.Arithmetic.advantage`: the library's novel finite arithmetic variant
+  (not a `Prop`-valued assumption), with `Cslib.Crypto.Garbling.CCR.Arithmetic.IsTweakUnique`.
 
 ## Main results
 

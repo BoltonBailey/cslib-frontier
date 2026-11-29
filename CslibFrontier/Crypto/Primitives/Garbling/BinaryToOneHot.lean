@@ -56,7 +56,7 @@ Correctness (`evaluate_garble`) holds for every `H`, `tw`, `Δ`, choice of zero-
 input. In `logrow` the evaluator's index is the input masked by the garbler's permutation bits,
 which it reads from its labels; this file takes that index as given. Combined with the
 truth-table product, the evaluator obtains Free-XOR labels of the row of any public table at its
-index (`tableMul_evaluate_garble`). Obliviousness is in
+index (`tableMul_evaluate_garble`). The per-instance CCR reduction step for obliviousness is in
 `CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHotObliviousness`.
 
 ## Main definitions

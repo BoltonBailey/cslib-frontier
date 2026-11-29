@@ -12,8 +12,8 @@ public import CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHotObliviousne
 
 The one-hot product on a concrete table; the gadget over one-bit labels `ZMod 2`, evaluated on
 every input with a toy hash; the correctness and table-product theorems for these labels; the
-query bound of the reduction; and the obliviousness theorem with step-separated tweaks, which checks
-that its tweak hypothesis is satisfiable. -/
+query bound of the reduction; and the per-instance reduction identity with step-separated tweaks,
+which checks that its tweak hypothesis is satisfiable. -/
 
 @[expose] public section
 
@@ -80,9 +80,9 @@ example (x : Fin 3 → Bool) (D : OneHotView (ZMod 2) 2 → ProbComp Bool) :
     CCR.IsTweakUnique (reduction toyH2 stepTw 2 x D) :=
   isTweakUnique_reduction toyH2 stepTw 2 stepTw_separated x D
 
--- The obliviousness theorem applies with step-separated tweaks and a uniform offset, for every
--- distinguisher. With the toy hash the right side is not small; this checks that `htw` is
--- satisfiable.
+-- The per-instance reduction identity applies with step-separated tweaks and a uniform offset,
+-- for every distinguisher. With the toy hash the right side is not small; this checks that `htw`
+-- is satisfiable.
 example (x : Fin 3 → Bool) (D : OneHotView (ZMod 2) 2 → ProbComp Bool) :
     Game.advantage (realGame toyH2 stepTw id 2 x D) (simGame 2 D) =
       CCR.advantage toyH2 id id (reduction toyH2 stepTw 2 x D) :=
