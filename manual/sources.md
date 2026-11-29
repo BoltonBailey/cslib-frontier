@@ -2803,6 +2803,22 @@ ISBN 0-321-45536-3.
 Cited for Section 7.4.4 ("Testing Membership in a CFL"), the CYK algorithm for grammars in Chomsky normal form.
 The section number and title were checked against secondary course material, not the printed book.
 
+<a id="hochbaumshmoys1985"></a>
+## hochbaumshmoys1985
+
+Dorit S. Hochbaum and David B. Shmoys.
+"A Best Possible Heuristic for the k-Center Problem."
+*Mathematics of Operations Research* 10(2), 180–184, 1985 (bibliography key `HochbaumShmoys1985`). https://doi.org/10.1287/moor.10.2.180 . Bibliographic metadata checked via `references.bib` and the Chapter 2 Notes of [Williamson and Shmoys](#williamsonshmoys11); the journal full text was not inspected firsthand, so no internal theorem, lemma or page locators are claimed.
+Cited at paper level in [HochbaumShmoys.lean](../CslibFrontier/Algorithms/Lean/KCenter/HochbaumShmoys.lean) for the parametric threshold `2`-approximation method for metric `k`-center (implemented there via a greedy `2r`-packing across pairwise distances; machine-level running times remain open in [#9248](https://github.com/cslib-community/cslib-frontier/issues/9248)).
+
+<a id="hochbaumshmoys1986"></a>
+## hochbaumshmoys1986
+
+Dorit S. Hochbaum and David B. Shmoys.
+"A Unified Approach to Approximation Algorithms for Bottleneck Problems."
+*Journal of the ACM* 33(3), 533–550, 1986 (bibliography key `HochbaumShmoys1986`). https://doi.org/10.1145/5925.5933 . Bibliographic metadata checked via DOI and secondary bibliographic records on 2026-11-29; the journal full text was not inspected firsthand, so no internal theorem, lemma or page locators are claimed.
+Cited at paper level in [KSupplier.lean](../CslibFrontier/Algorithms/Lean/KCenter/KSupplier.lean) for the metric `k`-supplier problem, its threshold `3`-approximation, and its `3 - ε` combinatorial hardness gap via Hitting Set (pure Lean function and combinatorial gap; machine-level running times remain open in [#9248](https://github.com/cslib-community/cslib-frontier/issues/9248)).
+
 <a id="hoeffding63"></a>
 ## hoeffding63
 
