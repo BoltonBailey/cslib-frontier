@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.GoldreichLevin.Parameters
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Crypto.Computational.GoldreichLevin.Nonuniform
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 import CslibFrontier.Probability.Concentration
@@ -522,14 +523,6 @@ theorem pruneSampleCount_le (n precision : ℕ) :
   have hk := listMaskCount_le n precision
   nlinarith
 
-private theorem exp_neg_nat_le_inv_two_pow (K : ℕ) :
-    Real.exp (-(K : ℝ)) ≤ 1 / (2 : ℝ) ^ K := by
-  have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-  have hpow : (2 : ℝ) ^ K ≤ Real.exp (K : ℝ) := by
-    simpa [← Real.exp_natCast_mul] using pow_le_pow_left₀ (by positivity) h2 K
-  rw [Real.exp_neg, one_div]
-  exact inv_anti₀ (by positivity) hpow
-
 /-- Conditional on any fixed `masks : Fin (listMaskCount n precision) → BitString n`, the
 probability over `samples ← uniformOfFintype` that empirical agreement deviates from true agreement
 by at least `1 / (4 * precision)` on *some* candidate `x ∈ candidates predictor masks` is at most
@@ -565,7 +558,8 @@ theorem prune_bad_samples_le_quarter (predictor : BitString n → Bool) {precisi
     field_simp
     ring
   have hE_le : E ≤ 1 / (4 * (2 : ℝ) ^ k) := by
-    have hexp := exp_neg_nat_le_inv_two_pow (k + 3)
+    have hexp : Real.exp (-((k + 3 : ℕ) : ℝ)) ≤ 1 / (2 : ℝ) ^ (k + 3) :=
+      (Real.exp_le_half_pow (k + 3) le_rfl).trans_eq (by rw [one_div_pow])
     rw [show (2 : ℝ) ^ (k + 3) = 8 * 2 ^ k by ring] at hexp
     dsimp [E]
     rw [hexp_eq]

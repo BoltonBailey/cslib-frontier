@@ -705,6 +705,7 @@ public import CslibFrontier.Computability.MCSP.PartialETH
 public import CslibFrontier.Crypto.Protocols.MPC.Beaver
 public import CslibFrontier.Probability.ApproximateCounting
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT.Occurrence
+public import CslibFrontier.Crypto.Computational.SIS.MR07Reduction.IncGDD
 public import CslibFrontier.Computability.Distributed.OrientedCycle.RoundComplexity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitialChunkCorrect
 public import CslibFrontier.Tactic.UpdateSimp
@@ -4506,6 +4507,7 @@ public import CslibFrontier.Probability.PairwiseIndependent
 public import CslibFrontier.Foundations.GroupTheory.Perm.FiveCycle
 public import CslibFrontier.Computability.USTCON.Reader.Defs
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Flat
+public import CslibFrontier.Crypto.Computational.SIS.MR07Reduction
 public import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Recursion
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
@@ -9677,6 +9679,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Bo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting
 public import CslibFrontier.Logics.Propositional.CNF.UnsatVal
 public import CslibFrontier.Foundations.NumberTheory.AKS.PerfectPower
+public import CslibFrontier.Crypto.Computational.SIS.MR07Reduction.Shorten
 public import CslibFrontier.Crypto.Computational.Falcon.VerificationFrontend
 public import CslibFrontier.Logics.FirstOrder.Locality.Hanf
 public import CslibFrontier.Logics.Propositional.Resolution.LRAT

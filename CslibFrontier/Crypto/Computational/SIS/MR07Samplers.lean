@@ -19,10 +19,13 @@ public import CslibFrontier.Computability.Probabilistic.DiscreteGaussian1D
 public import CslibFrontier.Computability.Probabilistic.Sampling
 public import CslibFrontier.Crypto.Computational.SIS.MR07Core
 public import CslibFrontier.Foundations.Data.List.DotProduct
+public import CslibFrontier.Foundations.Data.Matrix.RowTable
 public import CslibFrontier.Foundations.Probability.Gaussian.Int
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
+public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.ZMod.Basic
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
@@ -68,8 +71,9 @@ list samplers directly to `idealGridSample` on `GridRep B q × intLattice B` (vi
 
 ## Main definitions
 
-* `Cslib.Crypto.SIS.MR07.solveFloorMul`: shared polynomial-time rational solve, `Rat.floor`, and
-  integer multiply-back helper (`ListMatrix.dotProduct`).
+* `Cslib.Crypto.SIS.MR07.intTableMulVec`, `Cslib.Crypto.SIS.MR07.solveFloorMul`: shared
+  polynomial-time integer matrix-vector multiplication (`ListMatrix.dotProduct`), rational solve,
+  and `Rat.floor` multiply-back helpers.
 * `Cslib.Crypto.SIS.MR07.GridSampleInput`, `gridReduceInt`, `sampleGridGaussian`: discrete-grid
   Gaussian sampler and input encoding.
 * `Cslib.Crypto.SIS.MR07.QuotientSampleInput`, `quotientIndex`, `quotientReduceInt`,
@@ -80,6 +84,12 @@ list samplers directly to `idealGridSample` on `GridRep B q × intLattice B` (vi
 
 ## Main results
 
+* `Cslib.Crypto.SIS.MR07.computableInPolyTime_intTableToRatTable`,
+  `Cslib.Crypto.SIS.MR07.computableInPolyTime_intTableMulVec`,
+  `Cslib.Crypto.SIS.MR07.intTableMulVec_getD`,
+  `Cslib.Crypto.SIS.MR07.ratSolve_intTable_real_spec`,
+  `Cslib.Crypto.SIS.MR07.closeTo_eval_sampleModNat_clog_add_zmod`: shared polynomial-time
+  linear-algebra and modular-sampling helpers reused by `MR07Reduction`.
 * `Cslib.Crypto.SIS.MR07.isPPTOn_sampleGridGaussian`,
   `Cslib.Crypto.SIS.MR07.closeTo_eval_sampleGridGaussian_pi`,
   `Cslib.Crypto.SIS.MR07.closeTo_eval_sampleGridGaussian_pi_of_smoothingParameter_le`,
@@ -128,54 +138,51 @@ attribute [local irreducible] SampleZInput.enc IntTable.enc RatTable.enc
 
 /-! ### 1. Shared linear-algebra helpers (`ListMatrix.dotProduct`, `Rat.floor`, `solveFloorMul`) -/
 
-/-- Convert an `IntTable` to a `RatTable` by casting each entry to `ℚ`. -/
-private def intTableToRatTable (B : IntTable) : RatTable :=
-  ⟨B.numRows, B.numCols, B.rows.map fun row => row.map (Int.cast : ℤ → ℚ)⟩
+/-- Polynomial-time certificate for casting an `IntTable` entrywise to a `RatTable`. -/
+theorem computableInPolyTime_intTableToRatTable :
+    ComputableInPolyTime (Cslib.RowTable.map (Int.cast : ℤ → ℚ)) IntTable.enc RatTable.enc := by
+  fun_prop [Cslib.RowTable.map]
 
-private theorem computableInPolyTime_intTableToRatTable :
-    ComputableInPolyTime intTableToRatTable IntTable.enc RatTable.enc := by
-  fun_prop [intTableToRatTable]
+/-- Row-wise integer matrix-vector multiplication `B *ᵥ v` via `ListMatrix.dotProduct`. -/
+def intTableMulVec (B : IntTable) (v : List ℤ) : List ℤ :=
+  (List.range B.numRows).map fun r =>
+    ListMatrix.dotProduct B.numCols (B.rows.getD r []) v
 
-/-- Row-wise integer matrix-vector multiplication via `ListMatrix.dotProduct`. -/
-private theorem computableInPolyTime_intTableMulVec :
-    ComputableInPolyTime
-      (fun p : IntTable × List ℤ =>
-        (List.range p.1.numRows).map fun r =>
-          ListMatrix.dotProduct p.1.numCols (p.1.rows.getD r []) p.2)
+/-- Polynomial-time certificate for `intTableMulVec`. -/
+theorem computableInPolyTime_intTableMulVec :
+    ComputableInPolyTime (fun p : IntTable × List ℤ => intTableMulVec p.fst p.snd)
       (encPair IntTable.enc (encList encIntBin)) (encList encIntBin) := by
+  unfold intTableMulVec
   let encIn := encPair IntTable.enc (encList encIntBin)
-  have hrows : ComputableInPolyTime (fun p : IntTable × List ℤ => List.range p.1.numRows)
+  have hrows : ComputableInPolyTime (fun p : IntTable × List ℤ => List.range p.fst.numRows)
       encIn (encList encUnary) := by
-    have hnr : ComputableInPolyTime (fun p : IntTable × List ℤ => p.1.numRows)
+    have hnr : ComputableInPolyTime (fun p : IntTable × List ℤ => p.fst.numRows)
         encIn encUnary := by fun_prop
     exact unary_range' hnr
   have hrowStep : ComputableInPolyTime
       (fun q : (IntTable × List ℤ) × ℕ =>
-        ListMatrix.dotProduct q.1.1.numCols (q.1.1.rows.getD q.2 []) q.1.2)
+        ListMatrix.dotProduct q.fst.fst.numCols (q.fst.fst.rows.getD q.snd []) q.fst.snd)
       (encPair encIn encUnary) encIntBin := by
     let encQ := encPair encIn encUnary
-    have hnc : ComputableInPolyTime (fun q : (IntTable × List ℤ) × ℕ => q.1.1.numCols)
+    have hnc : ComputableInPolyTime (fun q : (IntTable × List ℤ) × ℕ => q.fst.fst.numCols)
         encQ encUnary := by fun_prop
     have hrowL : ComputableInPolyTime
-        (fun q : (IntTable × List ℤ) × ℕ => q.1.1.rows.getD q.2 [])
+        (fun q : (IntTable × List ℤ) × ℕ => q.fst.fst.rows.getD q.snd [])
         encQ (encList encIntBin) := by
-      have hr : ComputableInPolyTime (fun q : (IntTable × List ℤ) × ℕ => q.1.1.rows)
+      have hr : ComputableInPolyTime (fun q : (IntTable × List ℤ) × ℕ => q.fst.fst.rows)
           encQ (encList (encList encIntBin)) := by fun_prop
       exact listGetDWithInput hr (snd encIn encUnary) []
-    have hv : ComputableInPolyTime (fun q : (IntTable × List ℤ) × ℕ => q.1.2)
+    have hv : ComputableInPolyTime (fun q : (IntTable × List ℤ) × ℕ => q.fst.snd)
         encQ (encList encIntBin) := by fun_prop
     exact listDotProduct.comp (hnc.prod (hrowL.prod hv))
   exact mapWithInput hrows hrowStep
 
 /-- Shared exact rational-solve, coordinatewise `Rat.floor`, and integer multiply-back helper:
-solves `mat *ᵥ ξ = rhs`, sets `k = ⌊ξ⌋`, and returns `mat *ᵥ k` via `ListMatrix.dotProduct`. -/
+solves `mat *ᵥ ξ = rhs`, sets `k = ⌊ξ⌋`, and returns `mat *ᵥ k` via `intTableMulVec`. -/
 def solveFloorMul (dim : ℕ) (mat : IntTable) (rhs : List ℚ) : List ℤ :=
-  let matRat : RatTable :=
-    ⟨mat.numRows, mat.numCols, mat.rows.map fun row => row.map (Int.cast : ℤ → ℚ)⟩
-  let sol := (ratSolve ⟨matRat, rhs⟩).solution.getD (List.replicate dim 0)
+  let sol := (ratSolve ⟨mat.map (Int.cast : ℤ → ℚ), rhs⟩).solution.getD (List.replicate dim 0)
   let k := (List.range dim).map fun i => (sol.getD i 0).floor
-  (List.range mat.numRows).map fun r =>
-    ListMatrix.dotProduct mat.numCols (mat.rows.getD r []) k
+  intTableMulVec mat k
 
 private theorem computableInPolyTime_solveFloorMul {α : Type} {encIn : α ↪ List Bool}
     {dim : α → ℕ} {mat : α → IntTable} {rhs : α → List ℚ}
@@ -184,25 +191,25 @@ private theorem computableInPolyTime_solveFloorMul {α : Type} {encIn : α ↪ L
     (hrhs : ComputableInPolyTime rhs encIn (encList encRat)) :
     ComputableInPolyTime (fun a => solveFloorMul (dim a) (mat a) (rhs a))
       encIn (encList encIntBin) := by
-  have hmatRat : ComputableInPolyTime (fun a => intTableToRatTable (mat a))
+  have hmatRat : ComputableInPolyTime (fun a => (mat a).map (Int.cast : ℤ → ℚ))
       encIn RatTable.enc := computableInPolyTime_intTableToRatTable.comp hmat
   have hsys : ComputableInPolyTime
-      (fun a => LinearSystemInput.mk (intTableToRatTable (mat a)) (rhs a))
+      (fun a => LinearSystemInput.mk ((mat a).map (Int.cast : ℤ → ℚ)) (rhs a))
       encIn LinearSystemInput.enc := by fun_prop
   have hres := ratSolve_computableInPolyTime.comp hsys
   have hsol : ComputableInPolyTime
-      (fun a => (ratSolve ⟨intTableToRatTable (mat a), rhs a⟩).solution.getD
+      (fun a => (ratSolve ⟨(mat a).map (Int.cast : ℤ → ℚ), rhs a⟩).solution.getD
         (List.replicate (dim a) 0))
       encIn (encList encRat) :=
     optionGetDWithInput (by fun_prop) (by fun_prop)
   have hk : ComputableInPolyTime
       (fun a => (List.range (dim a)).map fun i =>
-        (((ratSolve ⟨intTableToRatTable (mat a), rhs a⟩).solution.getD
+        (((ratSolve ⟨(mat a).map (Int.cast : ℤ → ℚ), rhs a⟩).solution.getD
           (List.replicate (dim a) 0)).getD i 0).floor)
       encIn (encList encIntBin) := by
     have := hsol.comp (fst encIn encUnary)
     exact mapWithInput (unary_range' hdim) (by fun_prop)
-  dsimp only [solveFloorMul, intTableToRatTable] at hk ⊢
+  dsimp only [solveFloorMul] at hk ⊢
   exact (hmat.prod hk).trans computableInPolyTime_intTableMulVec
 
 private theorem computableInPolyTime_gridRhs {α : Type} {encIn : α ↪ List Bool}
@@ -474,10 +481,9 @@ private theorem computableInPolyTime_quotientIndex :
   fun_prop [quotientIndex]
 
 /-- Exact integer quotient representative reduction: given `x ∈ ℕ^dim`, computes `v0 = B *ᵥ x` via
-`ListMatrix.dotProduct`, `sk = solveFloorMul dim S v0`, and returns `v0 - sk`. -/
+`intTableMulVec`, `sk = solveFloorMul dim S v0`, and returns `v0 - sk`. -/
 def quotientReduceInt (dim : ℕ) (B S : IntTable) (x : List ℕ) : List ℤ :=
-  let v0 : List ℤ := (List.range B.numRows).map fun r =>
-    ListMatrix.dotProduct B.numCols (B.rows.getD r []) (x.map (Nat.cast : ℕ → ℤ))
+  let v0 : List ℤ := intTableMulVec B (x.map (Nat.cast : ℕ → ℤ))
   let rhs : List ℚ := (List.range dim).map fun i => (v0.getD i 0 : ℚ)
   let sk : List ℤ := solveFloorMul dim S rhs
   (List.range dim).map fun i => v0.getD i 0 - sk.getD i 0
@@ -536,6 +542,26 @@ theorem isPPTOn_sampleQuotientModS :
   refine hres.congr fun inp => ?_
   simp only [sampleQuotientModS, bind_pure_comp]
 
+/-- `sampleModNat (Nat.clog 2 D + extraBits) D` read in `ZMod D` is within `1 / 2 ^ extraBits`
+of `PMF.uniformOfFintype (ZMod D)` in `CloseTo`. -/
+theorem closeTo_eval_sampleModNat_clog_add_zmod (extraBits D : ℕ) [NeZero D] :
+    CloseTo
+      ((ProbComp.eval (sampleModNat (Nat.clog 2 D + extraBits) D)).map
+        (Nat.cast : ℕ → ZMod D))
+      (PMF.uniformOfFintype (ZMod D))
+      (1 / 2 ^ extraBits) := by
+  refine (closeTo_uniform_sampleModNat (Nat.clog 2 D + extraBits) D).symm.mono ?_
+  have hDle : (D : ℝ≥0∞) ≤ 2 ^ Nat.clog 2 D := by
+    exact_mod_cast Nat.le_pow_clog (by omega) D
+  rw [pow_add]
+  calc
+    (D : ℝ≥0∞) / (2 ^ Nat.clog 2 D * 2 ^ extraBits) ≤
+        (2 ^ Nat.clog 2 D) / (2 ^ Nat.clog 2 D * 2 ^ extraBits) :=
+      ENNReal.div_le_div_right hDle _
+    _ = 1 / 2 ^ extraBits := by
+      conv_lhs => arg 1; rw [← mul_one ((2 : ℝ≥0∞) ^ Nat.clog 2 D)]
+      rw [ENNReal.mul_div_mul_left 1 (2 ^ extraBits) (by positivity) (by simp)]
+
 /-- `CloseTo` bound for `sampleQuotientModS` against `PMF.piFin` of `uniformOfFintype (ZMod D)`
 pushed forward by `quotientReduceInt`. -/
 theorem closeTo_eval_sampleQuotientModS_pi (inp : QuotientSampleInput)
@@ -555,19 +581,8 @@ theorem closeTo_eval_sampleQuotientModS_pi (inp : QuotientSampleInput)
   have hcoord : CloseTo
       ((ProbComp.eval (sampleModNat width D)).map (Nat.cast : ℕ → ZMod D))
       (PMF.uniformOfFintype (ZMod D))
-      (1 / 2 ^ inp.extraBits) := by
-    refine (closeTo_uniform_sampleModNat width D).symm.mono ?_
-    have hDle : (D : ℝ≥0∞) ≤ 2 ^ Nat.clog 2 D := by
-      exact_mod_cast Nat.le_pow_clog (by omega) D
-    rw [show (2 : ℝ≥0∞) ^ width = 2 ^ Nat.clog 2 D * 2 ^ inp.extraBits by
-      dsimp only [width]; rw [pow_add]]
-    calc
-      (D : ℝ≥0∞) / (2 ^ Nat.clog 2 D * 2 ^ inp.extraBits) ≤
-          (2 ^ Nat.clog 2 D) / (2 ^ Nat.clog 2 D * 2 ^ inp.extraBits) :=
-        ENNReal.div_le_div_right hDle _
-      _ = 1 / 2 ^ inp.extraBits := by
-        conv_lhs => arg 1; rw [← mul_one ((2 : ℝ≥0∞) ^ Nat.clog 2 D)]
-        rw [ENNReal.mul_div_mul_left 1 (2 ^ inp.extraBits) (by positivity) (by simp)]
+      (1 / 2 ^ inp.extraBits) :=
+    closeTo_eval_sampleModNat_clog_add_zmod inp.extraBits D
   have hpi : CloseTo
       (PMF.piFin fun _ : Fin inp.dim =>
         (ProbComp.eval (sampleModNat width D)).map (Nat.cast : ℕ → ZMod D))
@@ -632,25 +647,15 @@ theorem mem_support_sampleQuotientModS (inp : QuotientSampleInput) {v : List ℤ
 
 /-! ### 4. Exact `IntTable.toMatrix` / `WellFormed` specifications -/
 
-private theorem intTableToRatTable_entry (T : IntTable) (i j : ℕ) :
-    (intTableToRatTable T).entry i j = (T.entry i j : ℚ) := by
-  unfold intTableToRatTable Cslib.RowTable.entry
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
-  cases hrow : T.rows[i]? with
-  | none => simp
-  | some row =>
-    simp only [Option.map_some, Option.getD_some, List.getElem?_map]
-    cases hcol : row[j]? with
-    | none => simp
-    | some v => simp
-
-private theorem intTableMulVec_getD {n : ℕ} (T : IntTable) (B : Matrix (Fin n) (Fin n) ℤ)
+/-- Coordinatewise matrix specification of `intTableMulVec`: for any square `IntTable` `T`
+representing `B : Matrix (Fin n) (Fin n) ℤ`, `(intTableMulVec T v).getD i 0 = (B *ᵥ v) i`. -/
+theorem intTableMulVec_getD {n : ℕ} (T : IntTable) (B : Matrix (Fin n) (Fin n) ℤ)
     (hrows : T.numRows = n) (hcols : T.numCols = n)
     (hmat : ∀ (i j : Fin n), T.entry i.val j.val = B i j)
     (v : List ℤ) (i : Fin n) :
-    (((List.range T.numRows).map fun r =>
-      ListMatrix.dotProduct T.numCols (T.rows.getD r []) v)).getD i.val 0 =
+    (intTableMulVec T v).getD i.val 0 =
       (B *ᵥ fun j : Fin n => v.getD j.val 0) i := by
+  unfold intTableMulVec
   have hi : i.val < ((List.range T.numRows).map fun r =>
       ListMatrix.dotProduct T.numCols (T.rows.getD r []) v).length := by
     simp only [List.length_map, List.length_range, hrows]
@@ -662,30 +667,29 @@ private theorem intTableMulVec_getD {n : ℕ} (T : IntTable) (B : Matrix (Fin n)
   have hentry : (T.rows.getD i.val []).getD j.val 0 = B i j := hmat i j
   rw [hentry]
 
-/-- Exact matrix specification of `solveFloorMul`: for any square invertible `IntTable` `T`
-representing `B : Matrix (Fin n) (Fin n) ℤ`, `solveFloorMul n T rhs` equals
-`B *ᵥ ⌊(B_ℝ)⁻¹ *ᵥ rhs⌋` coordinatewise. -/
-theorem solveFloorMul_spec {n : ℕ} (T : IntTable) (B : Matrix (Fin n) (Fin n) ℤ)
+/-- Exact real-cast specification of `ratSolve` on a square invertible `IntTable`: for any `T`
+representing `B : Matrix (Fin n) (Fin n) ℤ` with `B.det ≠ 0`, `ratSolve` returns a solution whose
+real cast equals `(B_ℝ)⁻¹ *ᵥ rhs` coordinatewise (regardless of the `.getD` fallback). -/
+theorem ratSolve_intTable_real_spec {n : ℕ} (T : IntTable) (B : Matrix (Fin n) (Fin n) ℤ)
     (hrows : T.numRows = n) (hcols : T.numCols = n)
     (hmat : ∀ (i j : Fin n), T.entry i.val j.val = B i j)
-    (hB : B.det ≠ 0) (rhs : List ℚ) (i : Fin n) :
-    (solveFloorMul n T rhs).getD i.val 0 =
-      (B *ᵥ fun j : Fin n =>
-        Int.floor (((B.map Int.cast : Matrix (Fin n) (Fin n) ℝ)⁻¹ *ᵥ
-          fun k : Fin n => (rhs.getD k.val 0 : ℝ)) j)) i := by
+    (hB : B.det ≠ 0) (rhs : List ℚ) (fallback : List ℚ) (i : Fin n) :
+    (((ratSolve ⟨T.map (Int.cast : ℤ → ℚ), rhs⟩).solution.getD fallback).getD i.val 0 : ℝ) =
+      ((B.map (Int.cast : ℤ → ℝ))⁻¹ *ᵥ fun k : Fin n => (rhs.getD k.val 0 : ℝ)) i := by
   cases T with
   | mk nr nc rows =>
     dsimp only at hrows hcols
     cases hrows
     cases hcols
     let T : IntTable := ⟨n, n, rows⟩
-    let M : RatTable := intTableToRatTable T
+    let M : RatTable := T.map (Int.cast : ℤ → ℚ)
     let sys : LinearSystemInput := ⟨M, rhs⟩
     let BQ : Matrix (Fin n) (Fin n) ℚ := B.map Int.cast
     let BR : Matrix (Fin n) (Fin n) ℝ := B.map Int.cast
     have hM_eq : M.toMatrix = BQ := by
       ext r j
-      rw [Cslib.RowTable.toMatrix_apply, intTableToRatTable_entry]
+      rw [Cslib.RowTable.toMatrix_apply,
+        Cslib.RowTable.entry_map (Int.cast : ℤ → ℚ) Int.cast_zero]
       exact congrArg (Int.cast : ℤ → ℚ) (hmat r j)
     have hBQ_det : BQ.det ≠ 0 := by
       have hdet : BQ.det = (B.det : ℚ) := by
@@ -708,41 +712,49 @@ theorem solveFloorMul_spec {n : ℕ} (T : IntTable) (B : Matrix (Fin n) (Fin n) 
     have hspec := ratSolve_spec sys
     have hne_none : (ratSolve sys).solution ≠ none := by
       intro hnone
-      exact (hspec.2.mp hnone) hcons
+      exact (hspec.right.mp hnone) hcons
     obtain ⟨sol, hsol⟩ := Option.ne_none_iff_exists'.mp hne_none
-    have ⟨_, hsol_eq⟩ := hspec.1 sol hsol
-    have hsol_real : ∀ j : Fin n,
-        (sol.getD j.val 0 : ℝ) = (BR⁻¹ *ᵥ fun k : Fin n => (rhs.getD k.val 0 : ℝ)) j := by
-      have hmul_eq : BR *ᵥ (fun j : Fin n => (sol.getD j.val 0 : ℝ)) =
-          fun k : Fin n => (rhs.getD k.val 0 : ℝ) := by
-        ext k
-        have hk_q := congrFun hsol_eq k
-        change (M.toMatrix *ᵥ fun j : Fin n => sol.getD j.val 0) k = rhs.getD k.val 0 at hk_q
-        rw [hM_eq] at hk_q
-        have hcast := congrArg (Rat.cast : ℚ → ℝ) hk_q
-        simp only [BQ, BR, Matrix.mulVec, dotProduct, Matrix.map_apply, Rat.cast_sum,
-          Rat.cast_mul] at hcast ⊢
-        exact hcast
-      intro j
-      have h1 := congrFun (congrArg (BR⁻¹ *ᵥ ·) hmul_eq) j
-      rwa [Matrix.mulVec_mulVec, hBR_inv, Matrix.one_mulVec] at h1
-    unfold solveFloorMul
-    dsimp only
-    change (((List.range T.numRows).map fun r =>
-      ListMatrix.dotProduct T.numCols (T.rows.getD r [])
-        ((List.range n).map fun j =>
-          (((ratSolve sys).solution.getD (List.replicate n 0)).getD j 0).floor))).getD i.val 0 = _
+    have ⟨_, hsol_eq⟩ := hspec.left sol hsol
+    change (((ratSolve sys).solution.getD fallback).getD i.val 0 : ℝ) = _
     rw [hsol, Option.getD_some]
-    rw [intTableMulVec_getD T B rfl rfl hmat _ i]
-    congr 1
-    funext j
-    have hj : j.val < ((List.range n).map fun k => (sol.getD k 0).floor).length := by
-      simp [j.isLt]
-    rw [List.getD_eq_getElem _ _ hj, List.getElem_map, List.getElem_range]
-    have hfl : (sol.getD j.val 0).floor = Int.floor (sol.getD j.val 0 : ℝ) := by
-      rw [show (sol.getD j.val 0).floor = Int.floor (sol.getD j.val 0) from rfl,
-        ← Rat.floor_cast (α := ℝ)]
-    rw [hfl, hsol_real j]
+    have hmul_eq : BR *ᵥ (fun j : Fin n => (sol.getD j.val 0 : ℝ)) =
+        fun k : Fin n => (rhs.getD k.val 0 : ℝ) := by
+      ext k
+      have hk_q := congrFun hsol_eq k
+      change (M.toMatrix *ᵥ fun j : Fin n => sol.getD j.val 0) k = rhs.getD k.val 0 at hk_q
+      rw [hM_eq] at hk_q
+      have hcast := congrArg (Rat.cast : ℚ → ℝ) hk_q
+      simp only [BQ, BR, Matrix.mulVec, dotProduct, Matrix.map_apply, Rat.cast_sum,
+        Rat.cast_mul] at hcast ⊢
+      exact hcast
+    have h1 := congrFun (congrArg (BR⁻¹ *ᵥ ·) hmul_eq) i
+    rwa [Matrix.mulVec_mulVec, hBR_inv, Matrix.one_mulVec] at h1
+
+/-- Exact matrix specification of `solveFloorMul`: for any square invertible `IntTable` `T`
+representing `B : Matrix (Fin n) (Fin n) ℤ`, `solveFloorMul n T rhs` equals
+`B *ᵥ ⌊(B_ℝ)⁻¹ *ᵥ rhs⌋` coordinatewise. -/
+theorem solveFloorMul_spec {n : ℕ} (T : IntTable) (B : Matrix (Fin n) (Fin n) ℤ)
+    (hrows : T.numRows = n) (hcols : T.numCols = n)
+    (hmat : ∀ (i j : Fin n), T.entry i.val j.val = B i j)
+    (hB : B.det ≠ 0) (rhs : List ℚ) (i : Fin n) :
+    (solveFloorMul n T rhs).getD i.val 0 =
+      (B *ᵥ fun j : Fin n =>
+        Int.floor (((B.map Int.cast : Matrix (Fin n) (Fin n) ℝ)⁻¹ *ᵥ
+          fun k : Fin n => (rhs.getD k.val 0 : ℝ)) j)) i := by
+  unfold solveFloorMul
+  rw [intTableMulVec_getD T B hrows hcols hmat _ i]
+  congr 1
+  funext j
+  set sol := (ratSolve ⟨T.map (Int.cast : ℤ → ℚ), rhs⟩).solution.getD (List.replicate n 0)
+  have hj : j.val < ((List.range n).map fun k => (sol.getD k 0).floor).length := by
+    simp [j.isLt]
+  rw [List.getD_eq_getElem _ _ hj, List.getElem_map, List.getElem_range]
+  have hfl : (sol.getD j.val 0).floor = Int.floor (sol.getD j.val 0 : ℝ) := by
+    rw [show (sol.getD j.val 0).floor = Int.floor (sol.getD j.val 0) from rfl,
+      ← Rat.floor_cast (α := ℝ)]
+  rw [hfl]
+  exact congrArg Int.floor
+    (ratSolve_intTable_real_spec T B hrows hcols hmat hB rhs (List.replicate n 0) j)
 
 /-- Exact determinant-index specification of `quotientIndex`: for well-formed square `IntTable`s
 representing `B, S : Matrix (Fin n) (Fin n) ℤ` with `B.det ≠ 0` and `intLattice S ≤ intLattice B`,
@@ -878,8 +890,7 @@ theorem quotientReduceInt_spec {n : ℕ} (TB TS : IntTable) (B S : Matrix (Fin n
             ((B *ᵥ fun j : Fin n => (x.getD j.val 0 : ℤ)) i : ℝ))) := by
   intro v
   have hv_len : v.length = n := by simp [v, quotientReduceInt]
-  let v0 : List ℤ := (List.range TB.numRows).map fun r =>
-    ListMatrix.dotProduct TB.numCols (TB.rows.getD r []) (x.map (Nat.cast : ℕ → ℤ))
+  let v0 : List ℤ := intTableMulVec TB (x.map (Nat.cast : ℕ → ℤ))
   have hv0_coord : ∀ i : Fin n,
       v0.getD i.val 0 = (B *ᵥ fun j : Fin n => (x.getD j.val 0 : ℤ)) i := by
     intro i
