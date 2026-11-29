@@ -517,13 +517,13 @@ private lemma runs_erase (u rest f r p st : List Bool) (oc os : ℤ) (out : List
     (fun j h1 => by fin_cases j <;> simp_all)
 
 /-- Moving the head of the pushed frames to their end. -/
-noncomputable def seekM := (seekEnd Bool).extendTapes (tapeEmb (nm (kk := kk) 4))
+noncomputable def seekM := (forwardWork Bool).extendTapes (tapeEmb (nm (kk := kk) 4))
 
 private lemma runs_seek (c f r p st : List Bool) (oc os : ℤ) (out : List Bool) :
     RunsBetween (seekM (kk := kk)) (cfgS input c f r p st oc os 0 0 out)
       (cfgS input c f r p st oc os 0 p.length out) (p.length + 1)
       (p.length + 1 + 1 + (kk + 6 - 1)) :=
-  runs_one 4 (by simpa using runsBetween_seekEnd (input := input) p 0 out)
+  runs_one 4 (by simpa using runsBetween_forwardWork (input := input) p 0 out)
     (fun j h4 => by fin_cases j <;> simp_all)
 
 /-! ### One round -/

@@ -74,6 +74,9 @@ def seq (first : CountingAuxPDA k Symbol StackSym First)
 variable (first : CountingAuxPDA k Symbol StackSym First)
   (second : CountingAuxPDA k Symbol StackSym Second)
 
+/-- A sequence enters the first machine's initial state. -/
+@[simp] theorem seq_q₀ : (first.seq second).q₀ = .inl first.q₀ := by simp [seq]
+
 /-- Sequencing preserves the property that at most one occurrence is offered at each step. -/
 theorem seq_actions_length_le_one
     (hfirst : ∀ cfg : AuxPDA.Cfg k Symbol StackSym First input, (first.actions cfg).length ≤ 1)
