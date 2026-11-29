@@ -77,6 +77,10 @@ evaluated at `κ` plus the adversary's budget.
 
 * `Cslib.Crypto.Protocols.UC.handle_corruptRouter_map_state`: state representations of protocol
   machines lift through `corruptRouter`.
+* `Cslib.Crypto.Protocols.UC.corruptRouter_invariant_of_mem_support_runFrom`: reflexive, transitive
+  per-activation state invariants lift through `corruptRouter` and multi-step `runFrom` runs.
+* `Cslib.Crypto.Protocols.UC.runFrom_liftNet_map_state`: network-port state representations factor
+  `liftNet` runs through a network-interface machine.
 * `Cslib.Crypto.Protocols.UC.advantage_self`, `Cslib.Crypto.Protocols.UC.advantage_comm`,
   `Cslib.Crypto.Protocols.UC.advantage_triangle`: the advantage is a pseudometric on executions.
 * `Cslib.Crypto.Protocols.UC.SimPolyBound.refl`, `Cslib.Crypto.Protocols.UC.SimPolyBound.trans`:
@@ -297,10 +301,71 @@ theorem handle_corruptRouter_map_state (C : Finset (Fin n))
     erw [StateT.run_map, StateT.run_map, h (Sum.inr q) s, Functor.map_map, Functor.map_map]
     rfl
 
+/-- Lifts a reflexive, transitive per-activation relation `R` from single steps of `P` through
+`corruptRouter C P` and any multi-step execution `runFrom prog s`. -/
+theorem corruptRouter_invariant_of_mem_support_runFrom {α : Type} (C : Finset (Fin n))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    (R : P.State → P.State → Prop) (hrefl : ∀ s, R s s)
+    (htrans : ∀ {a b c}, R a b → R b c → R a c)
+    (hsingle : ∀ q₀ s r,
+      r ∈ (Machine.closeEval ((P.handle q₀).run s)).support → R s r.2)
+    (prog : ProbOracleComp
+      (protocolSpec n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) α)
+    (s : P.State) {x : α × P.State}
+    (hx : x ∈ (Machine.closeEval ((corruptRouter C P).runFrom prog s)).support) :
+    R s x.2 := by
+  refine Machine.mem_support_closeEval_runFrom_invariant
+    (corruptRouter C P) (fun _ => True) R hrefl htrans prog
+    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) s hx ?_
+  intro q s' y _ hy
+  rcases q with ⟨i, inp⟩ | ⟨⟨i, inp⟩ | bq⟩
+  · by_cases hi : i ∈ C
+    · rw [corruptRouter_handle_inl_of_mem C P hi] at hy
+      rw [StateT.run_pure, Machine.mem_support_closeEval_pure] at hy
+      subst hy; exact hrefl s'
+    · rw [corruptRouter_handle_inl_of_notMem C P hi] at hy
+      exact hsingle (.inl (i, inp)) s' y hy
+  · by_cases hi : i ∈ C
+    · rw [corruptRouter_handle_inr_inl_of_mem C P hi] at hy
+      erw [StateT.run_map, Machine.mem_support_closeEval_map] at hy
+      rcases hy with ⟨r, hr, rfl⟩
+      exact hsingle (.inl (i, inp)) s' r hr
+    · rw [corruptRouter_handle_inr_inl_of_notMem C P hi] at hy
+      erw [StateT.run_pure, Machine.mem_support_closeEval_pure] at hy
+      subst hy; exact hrefl s'
+  · rw [corruptRouter_handle_inr_inr] at hy
+    erw [StateT.run_map, Machine.mem_support_closeEval_map] at hy
+    rcases hy with ⟨r, hr, rfl⟩
+    exact hsingle (.inr bq) s' r hr
+
 /-- A program calling only the network port, as a program calling the ports of a protocol. -/
 abbrev liftNet {α : Type} (program : ProbOracleComp (netSpec NetQ NetR) α) :
     ProbOracleComp (protocolSpec n In Out NetQ NetR) α :=
   Machine.liftRightProgram (partySpec n In Out) program
+
+/-- Running a network-port program `liftNet program` against a protocol-interface machine `M₁`
+from `f s` factors through a network-interface machine `M₂` whenever `f` intertwines `M₁`'s
+network-port handler (`M₁.handle (.inr q)`) with `M₂.handle q`. -/
+theorem runFrom_liftNet_map_state {ιI : Type} {I : ιI → Type} {α : Type}
+    (M₁ : Machine I (protocolSpec n In Out NetQ NetR))
+    (M₂ : Machine I (netSpec NetQ NetR))
+    (f : M₂.State → M₁.State)
+    (h : ∀ q s, (M₁.handle (.inr q)).run (f s) = Prod.map _root_.id f <$> (M₂.handle q).run s)
+    (program : ProbOracleComp (netSpec NetQ NetR) α) (s : M₂.State) :
+    M₁.runFrom (liftNet program) (f s) = Prod.map _root_.id f <$> M₂.runFrom program s := by
+  let M₁' : Machine I (netSpec NetQ NetR) :=
+    { State := M₁.State
+      init := M₁.init
+      handle := fun q => M₁.handle (.inr q) }
+  have hlift : M₁.runFrom (liftNet program) (f s) = M₁'.runFrom program (f s) := by
+    simp only [Machine.runFrom, liftNet, Machine.liftRightProgram, OracleComp.interpret_interpret]
+    congr 2
+    funext q
+    rcases q with k | q
+    · simp only [sumHandler, OracleComp.interpret_query, Machine.handler]
+    · simp only [sumHandler, ProbOracleComp.query, OracleComp.interpret_query, Machine.handler, M₁']
+  rw [hlift]
+  exact Machine.runFrom_map_state M₁' M₂ f h program s
 
 /-- The adversary in front of the network port: party queries pass through unchanged, and the
 adversary's activations call the network port. -/

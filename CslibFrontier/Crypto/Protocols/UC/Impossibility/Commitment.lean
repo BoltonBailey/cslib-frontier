@@ -188,24 +188,9 @@ theorem runFrom_fcom_committed (κ : ℕ) (b : Bool) {α : Type}
     (recDel : Bool) :
     (corruptRouter ({1} : Finset (Fin 2)) (fcom.toProtocol κ {1})).runFrom
       (liftNet program) (.committed b recDel) =
-      Prod.map _root_.id (.committed b) <$> fcomCommittedView.runFrom program recDel := by
-  let M₁ : Machine OracleSpec.empty
-      (netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
-        (RoutedNetR CommitmentOutput (Option CommitmentOutput))) :=
-    { State := CommitmentState
-      init := (corruptRouter ({1} : Finset (Fin 2)) (fcom.toProtocol κ {1})).init
-      handle := fun q =>
-        (corruptRouter ({1} : Finset (Fin 2)) (fcom.toProtocol κ {1})).handle (.inr q) }
-  have hlift : (corruptRouter ({1} : Finset (Fin 2)) (fcom.toProtocol κ {1})).runFrom
-      (liftNet program) (.committed b recDel) = M₁.runFrom program (.committed b recDel) := by
-    simp only [Machine.runFrom, liftNet, Machine.liftRightProgram, OracleComp.interpret_interpret]
-    congr 2
-    funext q
-    rcases q with k | q
-    · simp only [sumHandler, OracleComp.interpret_query, Machine.handler]; rfl
-    · simp only [sumHandler, ProbOracleComp.query, OracleComp.interpret_query, Machine.handler, M₁]
-  rw [hlift]
-  exact Machine.runFrom_map_state M₁ fcomCommittedView (.committed b)
+      Prod.map _root_.id (.committed b) <$> fcomCommittedView.runFrom program recDel :=
+  runFrom_liftNet_map_state (corruptRouter ({1} : Finset (Fin 2)) (fcom.toProtocol κ {1}))
+    fcomCommittedView (CommitmentState.committed b)
     (handle_corruptRouter_fcom_committed κ b) program recDel
 
 /-- State-restricted version of `fcom.toProtocol` once bit `bStar` has been committed: the state is
