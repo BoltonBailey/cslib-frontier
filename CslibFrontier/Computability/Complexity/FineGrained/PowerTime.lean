@@ -30,6 +30,8 @@ length of its output.
 
 * `Cslib.Complexity.ComputableInPowerExpTime.comp` and
   `Cslib.Complexity.ComputableInPowerExpTime.comp_polyTime`: composition with parameter blowup.
+* `Cslib.Complexity.ComputableInPowerExpTime.of_polyBounded_time`: absorb a polynomial
+  clock overhead into the same exponent power.
 * `Cslib.Complexity.ComputableInPowerExpTime.prod`: pair two outputs at a common power.
 * `Cslib.Complexity.DecidableInPowerExpTime.mono_measure`: enlarge the instance parameter.
 * `Cslib.Complexity.DecidableInPowerExpTime.of_reduction`: transfer along a reduction with an
@@ -61,6 +63,49 @@ constants `C` and `e`, with `L` the length of the encoded input. -/
     Prop :=
   ∃ C e : ℕ, DecidableInTimeO A enc
     fun a => (2 : ℝ) ^ (C * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e
+
+/-- A machine clock that is polynomial in a rounded power-exponential budget yields the
+same power in the exponent. The overhead changes the exponential coefficient and polynomial
+degree. -/
+theorem ComputableInPowerExpTime.of_polyBounded_time {f : α → β} {t s : α → ℕ}
+    {C e : ℕ} {p : ℝ} (hF : ComputableInO f encA encB t s)
+    (ht : PolyBounded
+      (fun a => ⌈(2 : ℝ) ^ (C * (μA a + 1 : ℝ) ^ p) * ((encA a).length + 1 : ℝ) ^ e⌉₊) t) :
+    ComputableInPowerExpTime f encA encB μA p := by
+  obtain ⟨M, j, hM⟩ := ht.exists_le
+  refine ⟨C * j, e * j,
+    (ComputableInTimeO.of_computableInO hF (T := fun a =>
+      ((M * 3 ^ j : ℕ) : ℝ) *
+        ((2 : ℝ) ^ (((C * j : ℕ) : ℝ) * (μA a + 1 : ℝ) ^ p) *
+          ((encA a).length + 1 : ℝ) ^ (e * j))) ?_).mono
+      (M * 3 ^ j) (fun _ => le_add_of_nonneg_right (Nat.cast_nonneg _)) (fun _ => by positivity)⟩
+  intro a
+  let L : ℝ := (encA a).length + 1
+  let X : ℝ := 2 ^ (C * (μA a + 1 : ℝ) ^ p)
+  let Y := X * L ^ e
+  have hY : 1 ≤ Y :=
+    one_le_mul_of_one_le_of_one_le (Real.one_le_rpow one_le_two (by positivity))
+      (one_le_pow₀ (le_add_of_nonneg_left (Nat.cast_nonneg _)))
+  have hcap : (⌈Y⌉₊ : ℝ) + 1 ≤ 3 * Y := by
+    have h := (Nat.ceil_lt_add_one (show 0 ≤ Y from zero_le_one.trans hY)).le
+    linarith
+  have hclock : (t a : ℝ) ≤ M * ((⌈Y⌉₊ : ℝ) + 1) ^ j := by
+    have hnat : t a ≤ M * (⌈Y⌉₊ + 1) ^ j := hM a
+    exact_mod_cast hnat
+  refine hclock.trans ((mul_le_mul_of_nonneg_left
+    (pow_le_pow_left₀ (by positivity) hcap j) (Nat.cast_nonneg M)).trans_eq ?_)
+  change (M : ℝ) * (3 * (X * L ^ e)) ^ j =
+    ((M * 3 ^ j : ℕ) : ℝ) *
+      (2 ^ (((C * j : ℕ) : ℝ) * (μA a + 1 : ℝ) ^ p) * L ^ (e * j))
+  rw [mul_pow, mul_pow, ← pow_mul]
+  have hX : X ^ j = (2 : ℝ) ^ (((C * j : ℕ) : ℝ) * (μA a + 1 : ℝ) ^ p) := by
+    dsimp only [X]
+    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num), Nat.cast_mul]
+    congr 1
+    ring
+  rw [hX]
+  push_cast
+  ring
 
 /-- At a nonnegative power, enlarging the instance parameter only relaxes the time bound. -/
 theorem DecidableInPowerExpTime.mono_measure {ν : α → ℕ} {p : ℝ}

@@ -222,48 +222,13 @@ theorem SolvesWithErrorInPowerExpTime.exists_amplifiedVerifier {Q : PromiseProbl
       simpa only [encUnary_apply, List.length_replicate, Function.comp_apply] using hlenR (a x)
     · refine ((PolyBounded.const cℓ).mul (hTℓ₀.add (.const 1))).mono fun x => ?_
       simpa only [encUnary_apply, List.length_replicate, Function.comp_apply] using hlenℓ (a x)
-  have hof {β γ : Type} {enc' : β ↪ List Bool} {out : γ ↪ List Bool} {F : β → γ}
-      {t s : β → ℕ} (a : β → α) (hF : ComputableInO F enc' out t s)
-      (ht : PolyBounded (fun x => size (a x) (enc' x).length) t) :
-      ComputableInPowerExpTime F enc' out (μ ∘ a) p := by
-    obtain ⟨M, j, hM⟩ := ht.exists_le
-    refine ⟨C * j, E * j,
-      (ComputableInTimeO.of_computableInO hF (T := fun x =>
-        ((M * 3 ^ j : ℕ) : ℝ) *
-          ((2 : ℝ) ^ (((C * j : ℕ) : ℝ) * (μ (a x) + 1 : ℝ) ^ p) *
-            ((enc' x).length + 1 : ℝ) ^ (E * j))) ?_).mono
-        (M * 3 ^ j) (fun _ => le_add_of_nonneg_right (Nat.cast_nonneg _)) (fun _ => by positivity)⟩
-    intro x
-    let L : ℝ := (enc' x).length + 1
-    let Y := X (a x) * L ^ E
-    have hY : 1 ≤ Y :=
-      one_le_mul_of_one_le_of_one_le (Real.one_le_rpow one_le_two (by positivity))
-        (one_le_pow₀ (le_add_of_nonneg_left (Nat.cast_nonneg _)))
-    have hcap : (size (a x) (enc' x).length : ℝ) + 1 ≤ 3 * Y := by
-      have h := (Nat.ceil_lt_add_one (show 0 ≤ Y from zero_le_one.trans hY)).le
-      change (⌈Y⌉₊ : ℝ) + 1 ≤ 3 * Y
-      linarith
-    have hclock : (t x : ℝ) ≤ M * ((size (a x) (enc' x).length : ℝ) + 1) ^ j := by
-      exact_mod_cast hM x
-    refine hclock.trans ((mul_le_mul_of_nonneg_left
-      (pow_le_pow_left₀ (by positivity) hcap j) (Nat.cast_nonneg M)).trans_eq ?_)
-    change (M : ℝ) * (3 * (X (a x) * L ^ E)) ^ j =
-      ((M * 3 ^ j : ℕ) : ℝ) *
-        (2 ^ (((C * j : ℕ) : ℝ) * (μ (a x) + 1 : ℝ) ^ p) * L ^ (E * j))
-    rw [mul_pow, mul_pow, ← pow_mul]
-    have hXj : X (a x) ^ j = (2 : ℝ) ^ (((C * j : ℕ) : ℝ) * (μ (a x) + 1 : ℝ) ^ p) := by
-      dsimp only [X]
-      rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num), Nat.cast_mul]
-      congr 1
-      ring
-    rw [hXj]
-    push_cast
-    ring
-  have hw := hof id hwidth (by
+  have hw := ComputableInPowerExpTime.of_polyBounded_time
+    (μA := μ) (p := p) (C := C) (e := E) hwidth (by
     obtain ⟨hL, hR, hround, hT, hℓ', _⟩ := hbounds id (fun a => (enc a).length) (fun _ => le_rfl)
     have hsetup := (((PolyBounded.const 4).mul hround).add hℓ').add (.const 2)
     exact ((hL.add ((PolyBounded.const 2).mul hR)).add hT).add (hsetup.pow d))
-  have hv := hof Prod.fst hverify (by
+  have hv := ComputableInPowerExpTime.of_polyBounded_time
+    (μA := μ ∘ Prod.fst) (p := p) (C := C) (e := E) hverify (by
     obtain ⟨hL, hTr', hround, hT, _, hR'⟩ := hbounds Prod.fst
       (fun x => (encPair enc encBits x).length) (length_le_encPair_left enc encBits)
     have hn := ((PolyBounded.const 2).mul hround).add (.const 1)
