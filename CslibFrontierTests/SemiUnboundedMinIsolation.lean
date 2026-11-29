@@ -6,6 +6,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 
 module
 
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.GateAnswer
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerScan
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTreeReplay
@@ -448,5 +449,41 @@ private theorem x1OrX2NormalForm_inNormalForm : x1OrX2NormalForm.InNormalForm wh
 example :
     ∃ seed, x1OrX2NormalForm.IsMinIsolating (x1OrX2NormalForm.generatedGateWeight seed) :=
   x1OrX2NormalForm.exists_generatedGateWeight_isMinIsolating x1OrX2NormalForm_inNormalForm
+
+open Turing Turing.MultiTapeTM in
+-- The buffered answer has different left and right payloads. The decoder delivers both
+-- in order while preserving the source and the physical input cursor.
+example :
+    let kind := GateKind.and (.binary [true, false] [false, true])
+    let idTapes := Function.Embedding.refl (Fin 7)
+    let input := [true]
+    let ws : Fin 7 → List Bool := ![[], [], [], [], [], encGateKind encBits kind, []]
+    let tm := decodeGateAnswer idTapes
+    let final := tm.runFrom (wordsCfgAt input 1 (some tm.q₀) ws [])
+      (30 * (encGateKind encBits kind).length + 80)
+    final.Halted ∧ final.inputPos = 1 ∧
+      final.workTapes 3 = tapeOfList [true, false] ∧
+      final.workTapes 4 = tapeOfList [false, true] ∧
+      final.workTapes 5 = tapeOfList (encGateKind encBits kind) := by
+  let kind := GateKind.and (.binary [true, false] [false, true])
+  let e := Function.Embedding.refl (Fin 7)
+  let ws : Fin 7 → List Bool := ![[], [], [], [], [], encGateKind encBits kind, []]
+  have hblank (i : Fin 5) : ws (e (i.castAdd 2)) = [] := by
+    fin_cases i <;> rfl
+  have h := transformsWordsAt_decodeGateAnswer e kind [true] 1 ws rfl rfl hblank
+  obtain ⟨pos, _, _, hrun, ⟨_, hpos, rfl, rfl⟩, _⟩ :=
+    h [true] (1 : Fin (1 + 2)) ws [] ⟨rfl, rfl, rfl⟩
+  have hp : pos = 1 := Fin.ext hpos
+  rw [hp, List.append_nil] at hrun
+  dsimp only
+  rw [hrun]
+  refine ⟨rfl, rfl, ?_, ?_, ?_⟩
+  · exact congrArg tapeOfList (decodedGateAnswerWords_destination e kind ws 3)
+  · exact congrArg tapeOfList (decodedGateAnswerWords_destination e kind ws 4)
+  · apply congrArg tapeOfList
+    exact decodedGateAnswerWords_of_outside e kind ws (fun i h => by
+      have he := congrArg Fin.val h
+      change 5 = i.val at he
+      omega)
 
 end CslibFrontierTests.SemiUnboundedMinIsolation

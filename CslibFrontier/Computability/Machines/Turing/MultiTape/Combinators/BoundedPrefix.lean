@@ -15,7 +15,7 @@ import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ForwardWork
 import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.RewindWork
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes
@@ -286,22 +286,11 @@ private lemma onWords_onSlice {k K : ℕ} {Symbol State : Type*}
       (fun _ _ v' em => v' = Function.update ws (e ((Fin.last k).castAdd 2)) output ∧ em = [])
       (t + output.length + 6)
       (s + 2 * input.length + 2 * output.length + 3 * k + 18 + (K - (k + 1 + 2))) := by
-  refine ((h.onWords mark).extendTapes e).imp ?_ ?_ le_rfl le_rfl
+  refine (transformsTapes_onWords_embed h mark e).imp ?_ ?_ le_rfl le_rfl
   · rintro _ _ rfl
-    funext j
-    by_cases hj : j = Fin.natAdd (k + 1) 0 <;> simp [hj, hin, hclean j]
-  · rintro _ _ v' em rfl ⟨⟨hv, rfl⟩, hx⟩
-    refine ⟨funext fun l => ?_, rfl⟩
-    by_cases hl : l ∈ Set.range e
-    · obtain ⟨j, rfl⟩ := hl
-      have hvj := congrFun hv j
-      rcases eq_or_ne j ((Fin.last k).castAdd 2) with rfl | hj
-      · simpa [e.injective.eq_iff] using hvj
-      · rw [Function.update_of_ne (fun h => hj (e.injective h))]
-        rcases eq_or_ne j (Fin.natAdd (k + 1) 0) with rfl | hj2
-        · simpa [Function.update_apply, (Fin.castAdd_ne_natAdd _ _).symm, ← hin] using hvj
-        · simpa [Function.update_apply, hj, hclean j hj2] using hvj
-    · rw [hx l hl, Function.update_of_ne (fun h => hl ⟨_, h.symm⟩)]
+    exact ⟨hin, hclean⟩
+  · rintro _ _ _ _ rfl hresult
+    exact hresult
 
 /-- Lift `ComputesTidilyInTimeAndSpace.inputFromWord` onto an embedded slice of `K` tapes while
 leaving all tapes outside `e` undisturbed. -/
