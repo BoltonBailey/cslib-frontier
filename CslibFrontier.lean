@@ -505,6 +505,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.MCSP.MultiNPHard.WindowCount
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.EmptyChild
+public import CslibFrontier.Algorithms.Lean.Matrix.SMAWK
 public import CslibFrontier.Foundations.Data.Nat.ResidueSum
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.Spec
 public import CslibFrontier.Algorithms.ShortestPaths.FloydWarshall
@@ -9156,6 +9157,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Resolution
 public import CslibFrontier.Algorithms.Lean.Matroid.PSystem
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.Formula
+public import CslibFrontier.Algorithms.Lean.IntervalDP.Clients
 public import CslibFrontier.Foundations.Data.BitString.Support
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.CNF
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TutteBerge

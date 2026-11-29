@@ -109,6 +109,15 @@ Cited by [SetAgreement/AtomicSnapshot.lean](../CslibFrontier/Computability/Distr
 Divesh Aggarwal.
 *Secret Sharing Despite Non-Extractable Randomness*. arXiv:2610.20173v2, 2026. https://arxiv.org/abs/2610.20173v2 . LaTeX source (`secret_sharing.tex`, version v2) checked on 2026-11-10 UTC: Definition 2.1 (threshold finite-key correctness and `δ`-statistical privacy relative to a source class `sources`; generalized in the library to general `AccessStructure` and arbitrary `Key`) and Section 5 ("Relation to the reductions of ACOR22", covering threshold distribution designs, the `(t', n') → (2, 2)` composition, and non-existence of `(2, 3, 2, 2)` and `(r, r, 2, 2)` designs with `r ≥ 3`, generalized in the library to `DistributionDesign`, `ThresholdDesignOn`, and `no_thresholdDesign_two_two` for `2 ≤ t ≤ n`, `3 ≤ n`).
 
+<a id="aggarwalklawemoranshorwilber1987"></a>
+## aggarwalklawemoranshorwilber1987
+
+Alok Aggarwal, Maria M. Klawe, Shlomo Moran, Peter Shor and Robert Wilber.
+"Geometric Applications of a Matrix-Searching Algorithm."
+*Algorithmica* 2, 195–208, 1987. https://doi.org/10.1007/BF01840359 . Key `AggarwalKlaweMoranShorWilber1987`.
+Cited by [Matrix/SMAWK.lean](../CslibFrontier/Algorithms/Lean/Matrix/SMAWK.lean) for the SMAWK row-minima algorithm on totally monotone matrices and its linear comparison-query bound (`O(m + n)` comparisons in `FreeM (LEQuery (ℕ × ℕ))`; no Word-RAM running-time claim).
+The published article text was not inspected directly, so primary-source locators remain unverified.
+
 <a id="ahocorasick75"></a>
 ## ahocorasick75
 
@@ -1410,6 +1419,7 @@ Its statement numbers were checked against secondary course material, not the pr
 Section 9.3 ("Selection in worst-case linear time") is the locator for the groups-of-five median-of-medians algorithm and its counting step; it was not checked against the printed book.
 Section 9.1 ("Minimum and maximum") is the locator for the linear scan for the minimum and for finding the minimum and maximum together with `3⌊n/2⌋` comparisons by comparing pairs; secondary course material places the lower bound `⌈3n/2⌉ - 2` for the minimum and maximum in Exercise 9.1-2.
 Neither locator was checked against the printed book.
+Section 15.2 ("Matrix-chain multiplication": the optimal-parenthesization recurrence for `m[i, j]` and the six-matrix example with dimensions `30, 35, 15, 5, 10, 20, 25` and optimal cost `15125`) is cited by [IntervalDP/Clients.lean](../CslibFrontier/Algorithms/Lean/IntervalDP/Clients.lean); it was checked against secondary course material, not the printed book.
 Section 15.4 ("Longest common subsequence": Theorem 15.1, optimal substructure of an LCS, and the running example `ABCBDAB`, `BDCABA` with an LCS of length `4`) and Problem 15-5 ("Edit distance") are the edit-distance and LCS locators.
 They were checked against secondary course material, not the printed book.
 Section 15.5 ("Optimal binary search trees": the recurrence for `e[i, j]` and the five-key example with expected cost 2.75) was checked against secondary course material, not the printed book.
