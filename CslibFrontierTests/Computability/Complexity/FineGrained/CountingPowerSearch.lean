@@ -113,31 +113,35 @@ example :
   simpa only [hvars, Nat.zero_div, Nat.zero_add, pow_one, show (2 : ℝ) * (1 / 2 * 2 ^ 2) = 4 by
     norm_num] using hvalid
 
-/-- With no declared variables, a width-two decider suffices to count exactly. The native seeded
-counter gives the correct empty-formula count and returns zero on an out-of-range literal. -/
+/-- The seeded assembly restores the factor for unused declared variables. Its leaf counter
+returns one on the empty support, while the assembled counter returns eight for three declared
+variables. It also returns zero on an out-of-range literal. -/
 example :
     ∃ (verify : DeclaredCNF × List Bool → ℕ) (T S : DeclaredCNF × List Bool → ℕ),
       ComputableInO verify (encPair encDeclaredCNF encBits) encNat T S ∧
-      verify (⟨0, [[(0, true)]]⟩, []) = 0 ∧ verify (⟨0, []⟩, []) = 1 := by
+      verify (⟨0, [[(0, true)]]⟩, []) = 0 ∧ verify (⟨0, []⟩, []) = 1 ∧
+      SharpKSAT 2 [] = 1 ∧ verify (⟨3, []⟩, []) = 8 := by
   let encInput := encPair encDeclaredCNF encBits
-  let V (p : DeclaredCNF × List Bool) := (TwoSAT.solve p.1.formula).toNat
-  have hV : ComputableInPolyTime V encInput encNat :=
-    (ComputableInPolyTime.of_finite (encIn := encBool) Bool.toNat).comp
-      (TwoSAT.computableInPolyTime_solve.comp
-        (encDeclaredCNF_formula_polyTime (ComputableInPolyTime.fst _ _)))
-  obtain ⟨d, _, hV⟩ := hV.exists_degree
+  let V (p : DeclaredCNF × List Bool) := SharpKSAT 2 p.1.formula
+  have hformula : ComputableInPolyTime (fun p : DeclaredCNF × List Bool => p.1.formula)
+      encInput encCNF :=
+    encDeclaredCNF_formula_polyTime (ComputableInPolyTime.fst _ _)
+  obtain ⟨d, _, hformula⟩ := hformula.exists_degree
+  obtain ⟨e, hcount⟩ := SharpKSAT_computableInExpTime_one 2
+  obtain ⟨t, c, hcount, ht⟩ := hcount.exists_computableInO
   let leafSize (p : DeclaredCNF × List Bool) :=
     let a := p.1
     let M := countingThresholdBase 2 (countingPowerBudget 2 a.numVars)
     4 * a.numVars + 2 * nodeBound 2 (countingDepthCoeff 2 M) a.formula + p.2.length + 3
-  let allowance (p : DeclaredCNF × List Bool) := 21 * leafSize p + (leafSize p + 1) ^ d
+  let allowance (p : DeclaredCNF × List Bool) :=
+    21 * leafSize p + (leafSize p + 1) ^ d + c * (2 ^ p.1.numVars * (leafSize p + 1) ^ e) + c
   obtain ⟨verify, T, S, _, _, hverify, _, hreject, herror⟩ :=
     exists_computableInO_seededCount_powerBudget (k := 2) (d := 2) le_rfl (by decide)
-      (R := allowance) (Q := allowance) (ComputableInO.constZero 0) hV.inO
-      (fun p => (Bool.toNat_le (TwoSAT.solve p.1.formula)).trans Nat.one_le_two_pow) (by
+      (V := V) (R := allowance) (Q := allowance) (ComputableInO.constZero 0)
+      (hcount.comp hformula.inO) (fun p => SharpKSAT_le_two_pow_numVars 2 p.1.formula) (by
         intro seed a ψ
         dsimp only
-        intro _ _ _ _ hlen
+        intro _ _ hsupport _ hlen
         have hdecl : encDeclaredCNF ⟨a.numVars, ψ⟩ = encPair encUnary encCNF (a.numVars, ψ) := rfl
         have hfull : (encInput (⟨a.numVars, ψ⟩, seed)).length ≤ leafSize (a, seed) := by
           simp only [encInput, leafSize, hdecl, length_encPair, encBits_apply,
@@ -150,35 +154,37 @@ example :
         have hwidth := (length_le_encPair_left encDeclaredCNF encBits (⟨a.numVars, ψ⟩, seed)).trans
           hfull
         have hpow := Nat.pow_le_pow_left (Nat.succ_le_succ hshort) d
-        have hsum := Nat.add_le_add
-          (Nat.add_le_add (Nat.mul_le_mul_left 20 hfull) hwidth) hpow
-        have hallow : 20 * leafSize (a, seed) + leafSize (a, seed) +
-            (leafSize (a, seed) + 1) ^ d = allowance (a, seed) := by
-          dsimp only [allowance]
-          omega
-        rw [hallow] at hsum
-        exact ⟨hsum, (Nat.add_le_add_right (Nat.add_le_add_left (Nat.zero_le _) _) _).trans hsum⟩)
-  have hvalid := herror ⟨0, []⟩ 0 0 le_rfl (by decide) (by
-    intro ψ
-    dsimp only
-    intro _ hw _ hsupport _ _
-    have hnum : ψ.numVars ≤ 0 := by
-      simpa only [CNF.numVars, Finset.card_range] using Finset.card_le_card hsupport
-    have hbound := ψ.modelCount_le_two_pow_numVars
-    rw [Nat.eq_zero_of_le_zero hnum, pow_zero] at hbound
-    have htruth : TwoSAT.solve ψ = decide (0 < ψ.modelCount) := by
-      apply Bool.eq_iff_iff.mpr
-      rw [TwoSAT.solve_eq_true_iff_mem, mem_TwoSAT, decide_eq_true_eq, CNF.modelCount_pos_iff]
-      exact and_iff_right hw
-    have hcount : (TwoSAT.solve ψ).toNat = ψ.modelCount := by
-      by_cases hp : 0 < ψ.modelCount <;> simp [htruth, hp] <;> omega
-    refine ⟨le_rfl, ?_⟩
-    have hz : acceptCount (fun p => V p != p.1.formula.modelCount) ⟨0, ψ⟩ 0 = 0 :=
-      acceptCount_eq_zero_iff.mpr fun _ => by simp [V, hcount]
-    simp only [hz, Nat.cast_zero, zero_mul, le_refl])
-  refine ⟨verify, T, S, hverify, hreject (⟨0, [[(0, true)]]⟩, []) (by decide), ?_⟩
-  by_contra hne
-  norm_num [acceptCount_zero, hne] at hvalid
+        have hvars : ψ.numVars ≤ a.numVars := by
+          simpa only [CNF.numVars, Finset.card_range] using Finset.card_le_card hsupport
+        have hlen' : (encCNF ψ).length ≤ leafSize (a, seed) :=
+          hlen.trans (by dsimp [leafSize]; omega)
+        have htime : t ψ ≤ c * (2 ^ a.numVars * (leafSize (a, seed) + 1) ^ e) + c := by
+          have h := ht ψ
+          rw [one_mul, Real.rpow_natCast] at h
+          have hbound : (t ψ : ℝ) ≤
+              c * ((2 : ℝ) ^ a.numVars * (leafSize (a, seed) + 1 : ℝ) ^ e) + c :=
+            h.trans (by
+              gcongr
+              norm_num)
+          exact_mod_cast hbound
+        dsimp only [encInput, Prod.fst, Nat.succ_eq_add_one] at hfull hwidth hpow
+        dsimp only [allowance, encInput, Prod.fst]
+        constructor <;> omega)
+  have hempty (n : ℕ) : verify (⟨n, []⟩, []) = 2 ^ n := by
+    have hvalid : CNF.validDeclaredInput 2 n [] = true :=
+      CNF.validDeclaredInput_eq_true_iff.mpr ⟨by simp, by simp [CNF.vars]⟩
+    have hrun := herror ⟨n, []⟩ 0 0 le_rfl hvalid (by
+      intro ψ
+      dsimp only
+      intro _ hw _ _ _ _
+      refine ⟨le_rfl, ?_⟩
+      have hz : acceptCount (fun p => V p != p.1.formula.modelCount) ⟨n, ψ⟩ 0 = 0 :=
+        acceptCount_eq_zero_iff.mpr fun _ => by simp [V, SharpKSAT_of_width hw]
+      simp only [hz, Nat.cast_zero, zero_mul, le_refl])
+    by_contra hne
+    norm_num [acceptCount_zero, CNF.modelCountOn_nil, Finset.card_range, hne] at hrun
+  exact ⟨verify, T, S, hverify, hreject (⟨0, [[(0, true)]]⟩, []) (by decide),
+    hempty 0, by decide, hempty 3⟩
 
 /-- The width-two solver can satisfy the assembly contract with exactly one wrong seed per
 leaf. The seed width exceeds the worst-case leaf-count exponent by at least two bits. -/

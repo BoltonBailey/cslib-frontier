@@ -51,6 +51,8 @@ amplification supplies sufficiently accurate leaf verifiers for a shared-seed se
   answers from the same sparse-leaf traversal.
 * `SolvesWithErrorInPowerExpTime.KSAT_numVars_of_size`: the bounded-error decision transfer
   using amplified leaf verifiers and a single shared seed.
+* `ComputesWithErrorInPowerExpTime.SharpKSAT_numVars_of_size`: the bounded-error exact counting
+  transfer using amplified and capped leaf counts.
 
 ## References
 
@@ -1155,30 +1157,34 @@ private theorem decidableInPowerExpTime_declaredSat_of_size {k : ℕ} (hk : 2 �
   rw [hset] at hdec
   exact ⟨q, hq, hq1, D, f', hdec⟩
 
-private theorem solvesWithErrorInPowerExpTime_declaredSat_of_size {k : ℕ} (hk : 2 ≤ k)
-    {p : ℝ} (hp : 0 < p) (hp₁ : p < 1)
-    (h : SolvesWithErrorInPowerExpTime (PromiseProblem.ofSet (KSAT k)) encCNF ErrorModel.bounded
-      (fun φ => φ.numVars + φ.length) p) :
-    ∃ q : ℝ, 0 < q ∧ q < 1 ∧ SolvesWithErrorInPowerExpTime
-      (PromiseProblem.ofSet {a : DeclaredCNF |
-        validDeclaredInput k a.numVars a.formula = true ∧ a.formula.Satisfiable})
-      encDeclaredCNF ErrorModel.bounded DeclaredCNF.numVars q := by
-  let μ (a : DeclaredCNF) := a.formula.numVars + a.formula.length
-  let Q := PromiseProblem.ofSet {a : DeclaredCNF | a.formula ∈ KSAT k}
-  have hformula : ComputableInPolyTime DeclaredCNF.formula encDeclaredCNF encCNF :=
-    encDeclaredCNF_formula_polyTime ComputableInPolyTime.id'
-  have hbase : SolvesWithErrorInPowerExpTime Q encDeclaredCNF ErrorModel.bounded μ p := by
-    have hsize (a : DeclaredCNF) : (μ a + 1 : ℝ) ≤
-        (↑(0 : ℕ) + 1 : ℝ) * (μ a + 1 : ℝ) ^ (1 : ℝ) := by
-      simp only [Nat.cast_zero, zero_add, one_mul, Real.rpow_one, le_refl]
-    simpa only [one_mul] using h.of_polyTime_promiseReduction (A := Q) hformula
-      (fun _ ha => ha) (fun _ ha => ha) (K := 0) hsize zero_le_one hp.le
-  have htarget : ComputableInPolyTime (fun a : DeclaredCNF => a.numVars + 1)
-      encDeclaredCNF encUnary :=
-    ComputableInPolyTime.unary_add' (encDeclaredCNF_numVars_polyTime ComputableInPolyTime.id')
-      (ComputableInPolyTime.const 1)
-  obtain ⟨width, V, ⟨Cw, ew, hw⟩, ⟨Cv, ev, hv⟩, hyes, hno⟩ :=
-    hbase.exists_amplifiedVerifier htarget
+private theorem exists_declaredPowerBudgetLeafResources {k : ℕ} (hk : 2 ≤ k) {p : ℝ}
+    (hp : 0 < p) (hp₁ : p < 1) {γ : Type} {encOut : γ ↪ List Bool}
+    {width : DeclaredCNF → ℕ} {V : DeclaredCNF × List Bool → γ} :
+    let μ (a : DeclaredCNF) := a.formula.numVars + a.formula.length
+    ComputableInPowerExpTime width encDeclaredCNF encUnary μ p →
+    ComputableInPowerExpTime V (encPair encDeclaredCNF encBits) encOut (μ ∘ Prod.fst) p →
+    ∃ (d A f : ℕ) (Tw : DeclaredCNF → ℕ) (Tv : DeclaredCNF × List Bool → ℕ),
+      1 ≤ d ∧ (1 + (2 * k : ℝ) / d) * p < 1 ∧
+      ComputableInO width encDeclaredCNF encUnary Tw Tw ∧
+      ComputableInO V (encPair encDeclaredCNF encBits) encOut Tv Tv ∧
+      let encSeeded := encPair encDeclaredCNF encBits
+      let rate (a : DeclaredCNF) :=
+        (2 : ℝ) ^ (A * (a.numVars + 1 : ℝ) ^ ((1 + (2 * k : ℝ) / d) * p))
+      let admissible (a : DeclaredCNF) (ψ : CNF ℕ) :=
+        let M := countingThresholdBase k (countingPowerBudget d a.numVars)
+        ψ.vars.toFinset ⊆ Finset.range a.numVars ∧ ψ.length ≤ occBound k M * a.numVars + 1 ∧
+          (encCNF ψ).length ≤ nodeBound k (countingDepthCoeff k M) a.formula
+      (∀ (a : DeclaredCNF) (ψ : CNF ℕ) (seed : List Bool), admissible a ψ →
+        let leaf : DeclaredCNF := ⟨a.numVars, ψ⟩
+        let cost := 20 * (encSeeded (leaf, seed)).length
+        let query := (leaf, seed.take (width leaf))
+        ((cost + Tw leaf + Tv query : ℕ) : ℝ) ≤
+          rate a * ((encSeeded (a, seed)).length + 1 : ℝ) ^ f) ∧
+      ∀ (a : DeclaredCNF) (ψ : CNF ℕ), admissible a ψ →
+        (width ⟨a.numVars, ψ⟩ : ℝ) ≤ rate a * ((encDeclaredCNF a).length + 1 : ℝ) ^ f := by
+  intro μ hwidth hV
+  obtain ⟨Cw, ew, hw⟩ := hwidth
+  obtain ⟨Cv, ev, hv⟩ := hV
   obtain ⟨Tw, cw, hw, htw⟩ := hw.exists_computableInO
   obtain ⟨Tv, cv, hv, htv⟩ := hv.exists_computableInO
   obtain ⟨cl, hlenWidth⟩ := hw.length_le_time
@@ -1288,9 +1294,9 @@ private theorem solvesWithErrorInPowerExpTime_declaredSat_of_size {k : ℕ} (hk 
     simp only [L, encSeeded, length_encPair, encBits_apply, List.length_nil, Nat.add_zero,
       Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
     ring
-  apply solvesWithErrorInPowerExpTime_of_powerBudgetLeaves hk hd hw hv hdensity A f
+  refine ⟨d, A, f, Tw, Tv, hd, hdensity, hw, hv, ?_, ?_⟩
   · intro a ψ seed ha
-    have h := hcharge a ψ seed ha.2.2.1 ha.2.2.2.1 ha.2.2.2.2
+    have h := hcharge a ψ seed ha.1 ha.2.1 ha.2.2
     have hP' : (P (a, seed) : ℝ) ≤ M * (L (a, seed) + 1 : ℝ) ^ f := by
       exact (le_mul_of_one_le_left (Nat.cast_nonneg _)
         (le_add_of_nonneg_left (by positivity) : (1 : ℝ) ≤ 2 * cl + 1)).trans (hmajor a seed)
@@ -1299,51 +1305,121 @@ private theorem solvesWithErrorInPowerExpTime_declaredSat_of_size {k : ℕ} (hk 
     have htotal := h.trans (mul_le_mul_of_nonneg_left hP' (zero_le_one.trans (hX a)))
     rw [← mul_assoc] at htotal
     have hcomp := (mul_le_mul_of_nonneg_left hM' (zero_le_one.trans (hX a))).trans (habsorb a)
-    exact ⟨htotal.trans (mul_le_mul_of_nonneg_right hcomp (by positivity)),
-      htotal.trans (mul_le_mul_of_nonneg_right hcomp (by positivity))⟩
+    exact htotal.trans (mul_le_mul_of_nonneg_right hcomp (by positivity))
+  · intro a ψ ha
+    let leaf : DeclaredCNF := ⟨a.numVars, ψ⟩
+    have hwork := hcharge a ψ [] ha.1 ha.2.1 ha.2.2
+    have ht : (Tw leaf : ℝ) ≤ X a * P (a, []) := by
+      dsimp only at hwork
+      push_cast at hwork
+      linarith [Nat.cast_nonneg (α := ℝ) (Tv (leaf, [].take (width leaf))),
+        Nat.cast_nonneg (α := ℝ) ((encSeeded (leaf, [])).length)]
+    have hP₁ : 1 ≤ P (a, []) := by dsimp only [P]; omega
+    have hU : 1 ≤ X a * P (a, []) := one_le_mul_of_one_le_of_one_le (hX a) (by exact_mod_cast hP₁)
+    have hwidth' : (width leaf : ℝ) ≤ cl * ((Tw leaf : ℝ) + 1) := by
+      have hf' := hlenWidth leaf
+      rw [encUnary_apply, List.length_replicate] at hf'
+      exact_mod_cast hf'
+    have hW : (width leaf : ℝ) ≤ X a * ((2 * (cl : ℝ) + 1) * P (a, [])) := by
+      have h := mul_le_mul_of_nonneg_left (show (Tw leaf : ℝ) + 1 ≤ 2 * (X a * P (a, [])) by
+        linarith) (Nat.cast_nonneg cl)
+      linarith [hwidth'.trans h]
+    calc
+      _ ≤ X a * (M * (L (a, []) + 1 : ℝ) ^ f) :=
+        hW.trans (mul_le_mul_of_nonneg_left (hmajor a []) (zero_le_one.trans (hX a)))
+      _ = (X a * (M * 2 ^ f : ℕ)) * ((encDeclaredCNF a).length + 1 : ℝ) ^ f := by
+        rw [hframe, mul_pow]
+        push_cast
+        ring
+      _ ≤ _ := mul_le_mul_of_nonneg_right (habsorb a) (by positivity)
+
+private theorem declaredErrorAllowance_le (d n : ℕ) :
+    (1 / 3 : ℝ) / 2 ^ (n + 1) ≤ (1 / 3 : ℝ) / 2 ^ (n / countingPowerBudget d n + 1) := by
+  have hpow : (2 : ℝ) ^ (n / countingPowerBudget d n + 1) ≤ 2 ^ (n + 1) :=
+    pow_le_pow_right₀ one_le_two (Nat.succ_le_succ (Nat.div_le_self ..))
+  exact div_le_div_of_nonneg_left (by norm_num) (by positivity) hpow
+
+private theorem declaredAmplificationTarget_polyTime :
+    ComputableInPolyTime (fun a : DeclaredCNF => a.numVars + 1) encDeclaredCNF encUnary :=
+  ComputableInPolyTime.unary_add' (encDeclaredCNF_numVars_polyTime ComputableInPolyTime.id')
+    (ComputableInPolyTime.const 1)
+
+private theorem solvesWithErrorInPowerExpTime_declaredSat_of_size {k : ℕ} (hk : 2 ≤ k)
+    {p : ℝ} (hp : 0 < p) (hp₁ : p < 1)
+    (h : SolvesWithErrorInPowerExpTime (PromiseProblem.ofSet (KSAT k)) encCNF ErrorModel.bounded
+      (fun φ => φ.numVars + φ.length) p) :
+    ∃ q : ℝ, 0 < q ∧ q < 1 ∧ SolvesWithErrorInPowerExpTime
+      (PromiseProblem.ofSet {a : DeclaredCNF |
+        validDeclaredInput k a.numVars a.formula = true ∧ a.formula.Satisfiable})
+      encDeclaredCNF ErrorModel.bounded DeclaredCNF.numVars q := by
+  let μ (a : DeclaredCNF) := a.formula.numVars + a.formula.length
+  let Q := PromiseProblem.ofSet {a : DeclaredCNF | a.formula ∈ KSAT k}
+  have hformula : ComputableInPolyTime DeclaredCNF.formula encDeclaredCNF encCNF :=
+    encDeclaredCNF_formula_polyTime ComputableInPolyTime.id'
+  have hbase : SolvesWithErrorInPowerExpTime Q encDeclaredCNF ErrorModel.bounded μ p := by
+    have hsize (a : DeclaredCNF) : (μ a + 1 : ℝ) ≤
+        (↑(0 : ℕ) + 1 : ℝ) * (μ a + 1 : ℝ) ^ (1 : ℝ) := by
+      simp only [Nat.cast_zero, zero_add, one_mul, Real.rpow_one, le_refl]
+    simpa only [one_mul] using h.of_polyTime_promiseReduction (A := Q) hformula
+      (fun _ ha => ha) (fun _ ha => ha) (K := 0) hsize zero_le_one hp.le
+  obtain ⟨width, V, hw, hv, hyes, hno⟩ :=
+    hbase.exists_amplifiedVerifier declaredAmplificationTarget_polyTime
+  obtain ⟨d, A, f, _, _, hd, hdensity, hw, hv, hresources, hwidth⟩ :=
+    exists_declaredPowerBudgetLeafResources hk hp hp₁ hw hv
+  apply solvesWithErrorInPowerExpTime_of_powerBudgetLeaves hk hd hw hv hdensity A f
+  · intro a ψ seed ha
+    exact ⟨hresources a ψ seed ha.2.2, hresources a ψ seed ha.2.2⟩
   · intro a ψ _ ha
     let leaf : DeclaredCNF := ⟨a.numVars, ψ⟩
-    refine ⟨?_, ?_⟩
-    · have hwork := hcharge a ψ [] ha.2.2.1 ha.2.2.2.1 ha.2.2.2.2
-      have ht : (Tw leaf : ℝ) ≤ X a * P (a, []) := by
-        dsimp only at hwork
-        push_cast at hwork
-        linarith [Nat.cast_nonneg (α := ℝ) (Tv (leaf, [].take (width leaf))),
-          Nat.cast_nonneg (α := ℝ) ((encSeeded (leaf, [])).length)]
-      have hP₁ : 1 ≤ P (a, []) := by dsimp only [P]; omega
-      have hU : 1 ≤ X a * P (a, []) := one_le_mul_of_one_le_of_one_le (hX a) (by exact_mod_cast hP₁)
-      have hwidth' : (width leaf : ℝ) ≤ cl * ((Tw leaf : ℝ) + 1) := by
-        have hf' := hlenWidth leaf
-        rw [encUnary_apply, List.length_replicate] at hf'
-        exact_mod_cast hf'
-      have hW : (width leaf : ℝ) ≤ X a * ((2 * (cl : ℝ) + 1) * P (a, [])) := by
-        have h := mul_le_mul_of_nonneg_left (show (Tw leaf : ℝ) + 1 ≤ 2 * (X a * P (a, [])) by
-          linarith) (Nat.cast_nonneg cl)
-        linarith [hwidth'.trans h]
-      calc
-        _ ≤ X a * (M * (L (a, []) + 1 : ℝ) ^ f) :=
-          hW.trans (mul_le_mul_of_nonneg_left (hmajor a []) (zero_le_one.trans (hX a)))
-        _ = (X a * (M * 2 ^ f : ℕ)) * ((encDeclaredCNF a).length + 1 : ℝ) ^ f := by
-          rw [hframe, mul_pow]
-          push_cast
-          ring
-        _ ≤ _ := mul_le_mul_of_nonneg_right (habsorb a) (by positivity)
-    · have herr : (acceptCount (fun x => V x != decide (0 < x.1.formula.modelCount))
-          leaf (width leaf) : ℝ) ≤ ((1 / 3 : ℝ) / 2 ^ (a.numVars + 1)) * 2 ^ width leaf := by
-        by_cases ht : 0 < ψ.modelCount
-        · have htruth : decide (0 < leaf.formula.modelCount) = true := decide_eq_true ht
-          rw [acceptCount_congr (W := fun x => !V x) (fun w => by
-            simpa only [Bool.bne_true] using congrArg (fun z => V (leaf, w) != z) htruth) _]
-          exact hyes leaf ⟨ha.1, CNF.modelCount_pos_iff.mp ht⟩
-        · have htruth : decide (0 < leaf.formula.modelCount) = false := decide_eq_false ht
-          rw [acceptCount_congr (W := V) (fun w => by
-            simpa only [Bool.bne_false] using congrArg (fun z => V (leaf, w) != z) htruth) _]
-          exact hno leaf (fun hyes => ht (CNF.modelCount_pos_iff.mpr hyes.2))
-      have hpow : (2 : ℝ) ^ (a.numVars / countingPowerBudget d a.numVars + 1) ≤
-          2 ^ (a.numVars + 1) :=
-        pow_le_pow_right₀ one_le_two (Nat.succ_le_succ (Nat.div_le_self ..))
-      exact herr.trans (mul_le_mul_of_nonneg_right
-        (div_le_div_of_nonneg_left (by norm_num) (by positivity) hpow) (by positivity))
+    refine ⟨hwidth a ψ ha.2.2, ?_⟩
+    have herr : (acceptCount (fun x => V x != decide (0 < x.1.formula.modelCount))
+      leaf (width leaf) : ℝ) ≤ ((1 / 3 : ℝ) / 2 ^ (a.numVars + 1)) * 2 ^ width leaf := by
+      by_cases ht : 0 < ψ.modelCount
+      · have htruth : decide (0 < leaf.formula.modelCount) = true := decide_eq_true ht
+        rw [acceptCount_congr (W := fun x => !V x) (fun w => by
+          simpa only [Bool.bne_true] using congrArg (fun z => V (leaf, w) != z) htruth) _]
+        exact hyes leaf ⟨ha.1, CNF.modelCount_pos_iff.mp ht⟩
+      · have htruth : decide (0 < leaf.formula.modelCount) = false := decide_eq_false ht
+        rw [acceptCount_congr (W := V) (fun w => by
+          simpa only [Bool.bne_false] using congrArg (fun z => V (leaf, w) != z) htruth) _]
+        exact hno leaf (fun hyes => ht (CNF.modelCount_pos_iff.mpr hyes.2))
+    exact herr.trans (mul_le_mul_of_nonneg_right
+      (declaredErrorAllowance_le d a.numVars) (by positivity))
+
+private theorem computesWithErrorInPowerExpTime_declaredCount_of_size {k : ℕ} (hk : 2 ≤ k)
+    {p : ℝ} (hp : 0 < p) (hp₁ : p < 1)
+    (h : ComputesWithErrorInPowerExpTime (SharpKSAT k) encCNF encNat (1 / 3)
+      (fun φ => φ.numVars + φ.length) p) :
+    ∃ q : ℝ, 0 < q ∧ q < 1 ∧ ComputesWithErrorInPowerExpTime
+      (fun a : DeclaredCNF => if validDeclaredInput k a.numVars a.formula then
+        a.formula.modelCountOn (Finset.range a.numVars) else 0)
+      encDeclaredCNF encNat (1 / 3) DeclaredCNF.numVars q := by
+  let μ (a : DeclaredCNF) := a.formula.numVars + a.formula.length
+  have hformula : ComputableInPolyTime DeclaredCNF.formula encDeclaredCNF encCNF :=
+    encDeclaredCNF_formula_polyTime ComputableInPolyTime.id'
+  have hbase : ComputesWithErrorInPowerExpTime (fun a : DeclaredCNF => SharpKSAT k a.formula)
+      encDeclaredCNF encNat (1 / 3) μ p := by
+    simpa only [one_mul, Function.comp_def] using h.of_polyTime_reduction
+      (μ := μ) hformula (K := 0) (b := 1) (fun _ => by simp [μ]) zero_le_one hp.le
+  obtain ⟨width, V, hw, hv, herr⟩ :=
+    hbase.exists_amplifiedVerifier declaredAmplificationTarget_polyTime
+  obtain ⟨hcapped, hcap, hcapError⟩ := cappedLeafCount_powerExpTime hp.le hv
+  obtain ⟨d, A, f, _, _, hd, hdensity, hw, hv, hresources, hwidth⟩ :=
+    exists_declaredPowerBudgetLeafResources hk hp hp₁ hw hcapped
+  apply computesWithErrorInPowerExpTime_of_powerBudgetLeaves hk hd hw hv hcap hdensity A f
+  · intro a ψ seed ha
+    exact ⟨hresources a ψ seed ha.2.2, hresources a ψ seed ha.2.2⟩
+  · intro a ψ _ ha
+    let leaf : DeclaredCNF := ⟨a.numVars, ψ⟩
+    refine ⟨hwidth a ψ ha.2.2, ?_⟩
+    have htruth : SharpKSAT k leaf.formula = leaf.formula.modelCount := SharpKSAT_of_width ha.1
+    have he := herr leaf
+    rw [acceptCount_congr (W := fun x => V x != x.1.formula.modelCount) (fun w => by
+      change (V (leaf, w) != SharpKSAT k leaf.formula) = _
+      rw [htruth]) _] at he
+    have hbudget := mul_le_mul_of_nonneg_right (declaredErrorAllowance_le d a.numVars)
+      (by positivity : 0 ≤ (2 : ℝ) ^ width leaf)
+    exact (Nat.cast_le.mpr (hcapError leaf (width leaf))).trans (he.trans hbudget)
 
 end Cslib.Complexity.CountingSparsify
 
@@ -1365,6 +1441,14 @@ private theorem valid_dense_iff_width {k : ℕ} (φ : CNF ℕ) :
   rw [CNF.validDeclaredInput_eq_true_iff, CNF.vars_denseRelabel_toFinset,
     and_iff_left (Finset.Subset.refl _), CNF.all_length_le_denseRelabel]
 
+private theorem guardedCount_denseRelabel (k : ℕ) (φ : CNF ℕ) :
+    (if CNF.validDeclaredInput k φ.numVars φ.denseRelabel then
+      φ.denseRelabel.modelCountOn (Finset.range φ.numVars) else 0) = SharpKSAT k φ := by
+  have hv := valid_dense_iff_width (k := k) φ
+  by_cases hw : ∀ c ∈ φ, c.length ≤ k
+  · rw [ite_eq_left (hv.mpr hw), CNF.modelCountOn_denseRelabel, SharpKSAT_of_width hw]
+  · rw [ite_eq_right (fun hvalid => hw (hv.mp hvalid)), SharpKSAT_of_not_width hw]
+
 /-- The contrapositive size-to-variable counting step of
 [MITHardnessGroup2026SH, v2, §2.2, Corollary 2.3], extended to fixed widths `k ≥ 2`.
 A power saving in variables plus clauses yields a power saving in occurring variables.
@@ -1384,13 +1468,7 @@ theorem ComputableInPowerExpTime.SharpKSAT_numVars_of_size {k : ℕ} (hk : 2 ≤
       let (_, declared, formula) := x
       if CNF.validDeclaredInput k declared formula then
         formula.modelCountOn (Finset.range declared) else 0) ∘ prepareDense = SharpKSAT k := by
-    funext φ
-    change (if CNF.validDeclaredInput k φ.numVars φ.denseRelabel then
-      φ.denseRelabel.modelCountOn (Finset.range φ.numVars) else 0) = SharpKSAT k φ
-    have hv := valid_dense_iff_width (k := k) φ
-    by_cases hw : ∀ c ∈ φ, c.length ≤ k
-    · rw [ite_eq_left (hv.mpr hw), CNF.modelCountOn_denseRelabel, SharpKSAT_of_width hw]
-    · rw [ite_eq_right (fun hvalid => hw (hv.mp hvalid)), SharpKSAT_of_not_width hw]
+    exact funext (guardedCount_denseRelabel k)
   refine ⟨q, hq, hq1, ?_⟩
   simpa only [one_mul, hcount_eq] using hcomp
 
@@ -1415,6 +1493,13 @@ theorem DecidableInPowerExpTime.KSAT_numVars_of_size {k : ℕ} (hk : 2 ≤ k) {p
     (fun _ => by simp) zero_le_one hq.le hdec
 
 
+private def prepareDeclaredDense (φ : CNF ℕ) : DeclaredCNF :=
+  ⟨φ.numVars, φ.denseRelabel⟩
+
+private theorem computableInPolyTime_prepareDeclaredDense :
+    ComputableInPolyTime prepareDeclaredDense encCNF encDeclaredCNF :=
+  encDeclaredCNF_mk_polyTime SAT.computableInPolyTime_numVars SAT.computableInPolyTime_denseRelabel
+
 /-- The randomized size-to-variable decision transfer in
 [MITHardnessGroup2026SH, v2, §7, Theorem 7.1(a)] for fixed widths `k ≥ 2`.
 Dense relabeling preserves satisfiability and width. On the sparse leaves, amplification uses
@@ -1429,19 +1514,45 @@ theorem SolvesWithErrorInPowerExpTime.KSAT_numVars_of_size {k : ℕ} (hk : 2 ≤
       (PromiseProblem.ofSet (KSAT k)) encCNF ErrorModel.bounded CNF.numVars q := by
   obtain ⟨q, hq, hq₁, hsolver⟩ := CountingSparsify.solvesWithErrorInPowerExpTime_declaredSat_of_size
     hk hp hp₁ h
-  let prepare (φ : CNF ℕ) : DeclaredCNF := ⟨φ.numVars, φ.denseRelabel⟩
-  have hprepare : ComputableInPolyTime prepare encCNF encDeclaredCNF :=
-    encDeclaredCNF_mk_polyTime SAT.computableInPolyTime_numVars
-      SAT.computableInPolyTime_denseRelabel
-  have hmem (φ : CNF ℕ) : φ ∈ KSAT k ↔ CNF.validDeclaredInput k (prepare φ).numVars
-      (prepare φ).formula = true ∧ (prepare φ).formula.Satisfiable := by
+  have hmem (φ : CNF ℕ) : φ ∈ KSAT k ↔ CNF.validDeclaredInput k (prepareDeclaredDense φ).numVars
+      (prepareDeclaredDense φ).formula = true ∧ (prepareDeclaredDense φ).formula.Satisfiable := by
     change ((∀ c ∈ φ, c.length ≤ k) ∧ φ.Satisfiable) ↔
       (CNF.validDeclaredInput k φ.numVars φ.denseRelabel = true ∧ φ.denseRelabel.Satisfiable)
     rw [valid_dense_iff_width, CNF.satisfiable_denseRelabel]
   refine ⟨q, hq, hq₁, ?_⟩
   simpa only [one_mul] using hsolver.of_polyTime_promiseReduction
-    (A := PromiseProblem.ofSet (KSAT k)) (μ := CNF.numVars) hprepare
+    (A := PromiseProblem.ofSet (KSAT k)) (μ := CNF.numVars)
+    computableInPolyTime_prepareDeclaredDense
     (fun φ hφ => (hmem φ).mp hφ) (fun φ hφ hmem' => hφ ((hmem φ).mpr hmem'))
-    (K := 0) (b := 1) (fun _ => by simp [prepare]) zero_le_one hq.le
+    (K := 0) (b := 1) (fun _ => by simp [prepareDeclaredDense]) zero_le_one hq.le
+
+/-- The size-to-variable step for bounded-error exact counting in
+[MITHardnessGroup2026SH, v2, §7, Theorem 7.1(a)], for fixed widths `k ≥ 2`.
+On each sparse leaf, amplification makes the error small enough that a shared random seed gives
+all counts correctly with probability at least `2 / 3`. The disjoint leaf contributions sum to
+the original count.
+
+The paper counts all declared variables, including unused ones (v2, footnote 2). Here
+`SharpKSAT` counts assignments to the occurring variables, and `CNF.numVars` measures
+their number. Dense relabeling preserves clause width and model count. The declared range
+initially consists of exactly those relabeled variables and is kept fixed for every leaf,
+including when its support shrinks. The polynomial factor charges the original encoded
+length. -/
+theorem ComputesWithErrorInPowerExpTime.SharpKSAT_numVars_of_size {k : ℕ} (hk : 2 ≤ k)
+    {p : ℝ} (hp : 0 < p) (hp₁ : p < 1)
+    (h : ComputesWithErrorInPowerExpTime (SharpKSAT k) encCNF encNat (1 / 3)
+      (fun φ => φ.numVars + φ.length) p) :
+    ∃ q : ℝ, 0 < q ∧ q < 1 ∧
+      ComputesWithErrorInPowerExpTime (SharpKSAT k) encCNF encNat (1 / 3) CNF.numVars q := by
+  obtain ⟨q, hq, hq₁, hcount⟩ :=
+    CountingSparsify.computesWithErrorInPowerExpTime_declaredCount_of_size hk hp hp₁ h
+  have heq : (fun a : DeclaredCNF => if CNF.validDeclaredInput k a.numVars a.formula then
+      a.formula.modelCountOn (Finset.range a.numVars) else 0) ∘ prepareDeclaredDense =
+      SharpKSAT k :=
+    funext (guardedCount_denseRelabel k)
+  refine ⟨q, hq, hq₁, ?_⟩
+  simpa only [one_mul, heq] using hcount.of_polyTime_reduction (μ := CNF.numVars)
+    (K := 0) (b := 1) computableInPolyTime_prepareDeclaredDense
+    (fun _ => by simp [prepareDeclaredDense]) zero_le_one hq.le
 
 end Cslib.Complexity
