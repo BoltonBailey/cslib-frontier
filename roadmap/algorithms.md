@@ -17,8 +17,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
   Then its polynomial-time approximation by the ellipsoid method (Grötschel–Lovász–Schrijver), which makes clique number and chromatic number of perfect graphs polynomial-time computable, building on the separation–optimization interface.
 - **Primal–dual approximation and multiplicative weights:** reusable primal–dual analyses with vertex cover and set cover as first clients, and multiplicative weights building on the experts regret bounds.
   Targets include randomized weighted majority and sampled Hedge as probabilistic computations, charged finite-precision implementations, and applications to packing and covering LPs and learning.
-- **Online convex optimization:** online Newton step for exp-concave losses; follow-the-regularized-leader with time-varying regularizers and local-norm bounds; and entropic follow-the-regularized-leader recovering Hedge with `√(2T ln n)` regret.
-  Also finite-precision implementations.
+- **Online convex optimization:** finite-precision implementations of online convex optimization algorithms (OGD, FTRL, OMD, AdaGrad and ONS).
 
 ### Combinatorial optimization
 
