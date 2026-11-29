@@ -7,6 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (ordinary module regression tests)
 
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Rotation
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Points
@@ -49,6 +50,24 @@ example : port 1 ∈ (PolygonalDrawing.star_isEmbedding 13).rotation.rotationInt
 example : ¬sbtw ((PolygonalDrawing.star 13).direction (port 0))
     ((PolygonalDrawing.star 13).direction (port 1))
     ((PolygonalDrawing.star 13).direction (port 2)) := star_clockwise.not_sbtw
+
+-- Round disk contacts realize the same nonvacuous clockwise triple at the center.
+example : ∃ (D : (starGraph 13).ContinuousDrawing) (cuts : D.DiskCuts),
+    D.IsEmbedding ∧ sbtw (cuts.direction (port 2)) (cuts.direction (port 1))
+      (cuts.direction (port 0)) := by
+  let hP := PolygonalDrawing.star_isEmbedding 13
+  have hdecl := starGraph_endpoints_declared 13
+  have hr := hP.numericalGenusZero hdecl hP.realizes_rotation
+  obtain ⟨D, hD, cuts, hclock⟩ :=
+    (hP.rotation.numericalGenusZero_iff_exists_continuous_diskCuts hdecl).mp hr
+  have hvertices₁ : (port 0).vertex = (port 1).vertex := by decide +kernel
+  have hvertices₂ : (port 1).vertex = (port 2).vertex := by decide +kernel
+  have h₀₁ : port 0 ≠ port 1 := by decide +kernel
+  have h₁₂ : port 1 ≠ port 2 := by decide +kernel
+  have h₀₂ : port 0 ≠ port 2 := by decide +kernel
+  have hinterval := (hP.realizes_rotation.clockwise _ _ _ hvertices₁ hvertices₂ h₀₁ h₁₂ h₀₂).mp
+    star_clockwise
+  exact ⟨D, cuts, hD, (hclock _ _ _ hvertices₁ hvertices₂ h₀₁ h₁₂ h₀₂).mpr hinterval⟩
 
 -- A genuine drawing alone now suffices for the numerical existence conclusion.
 example : ∃ r : RotationSystem (starGraph 13), r.NumericalGenusZero :=

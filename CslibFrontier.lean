@@ -2609,6 +2609,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 public import CslibFrontier.Foundations.Data.List.FoldrForall
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Windowed
 public import CslibFrontier.Computability.PCP.Encoded.Size
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Rotation
 public import CslibFrontier.DataStructure.BTree.Comparisons.Erase
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Commitment
 public import CslibFrontier.Foundations.Data.BitString.Propagation
