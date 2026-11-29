@@ -49,3 +49,15 @@ example : ∃ (q : ℝ) (width : Bool → ℕ) (verify : Bool × List Bool → �
   · convert herr true using 1
     norm_num [Bool.toNat]
   · simpa only [Bool.toNat_false, pow_zero, div_one] using herr false
+
+-- Projection changes the input encoding while preserving the solver's error and exponent power.
+example : ∃ q : ℝ, 0 < q ∧ q < 1 ∧
+    ComputesWithErrorInPowerExpTime (fun _ : Bool × Bool => (7 : ℕ))
+      (encPair encBool encBool) encNat (1 / 3) (fun _ => 0) q := by
+  obtain ⟨q, hq, hq', h⟩ := seededNatSolver (ε := 1 / 3) (by norm_num)
+  have hproj : ComputableInPolyTime (Prod.fst : Bool × Bool → Bool)
+      (encPair encBool encBool) encBool := ComputableInPolyTime.fst _ _
+  refine ⟨q, hq, hq', ?_⟩
+  simpa only [one_mul, Function.comp_def] using
+    h.of_polyTime_reduction (μ := fun _ : Bool × Bool => 0) (b := 1) (K := 0)
+      hproj (fun _ => by norm_num) zero_le_one hq.le

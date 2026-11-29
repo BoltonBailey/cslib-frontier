@@ -24,8 +24,7 @@ encoded-length factors as the deterministic bound.
 ## Main definitions
 
 * `Cslib.Complexity.SolvesWithErrorInPowerExpTime`: a worst-case time bound for seeded solvers.
-* `Cslib.Complexity.ComputesWithErrorInTimeO` and
-  `Cslib.Complexity.ComputesWithErrorInPowerExpTime`: the bounds for returning exact values.
+* `Cslib.Complexity.ComputesWithErrorInPowerExpTime`: the bound for returning exact values.
 
 ## Main results
 
@@ -33,6 +32,8 @@ encoded-length factors as the deterministic bound.
   bound for a language agrees with deterministic decidability.
 * `Cslib.Complexity.SolvesWithErrorInPowerExpTime.of_promiseReduction`: transfer the power
   bound through a deterministic promise reduction.
+* `Cslib.Complexity.ComputesWithErrorInPowerExpTime.of_reduction`: transfer an exact-output
+  solver through deterministic preprocessing.
 * `Cslib.Complexity.SolvesWithErrorInPowerExpTime.of_seededVerifier`: allocate a unary seed
   when the verifier's error guarantees hold at every length above a power-exponential bound.
 * `Cslib.Complexity.ComputesWithErrorInPowerExpTime.of_seededVerifier`: the same seed preparation
@@ -58,17 +59,6 @@ where `L` is the encoded input length. The time bound holds on every seed. -/
     (E : ErrorModel) (μ : α → ℕ) (p : ℝ) : Prop :=
   ∃ C e : ℕ, SolvesWithErrorInTimeO Q enc E
     fun a => (2 : ℝ) ^ (C * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e
-
-/-- A seeded multitape computation of `f` returns an encoded value. Its unary seed-length
-program and output program fit a common `O(T a)` bound on every seed of the chosen length.
-At most an `ε` fraction of those seeds return a value different from `f a`. -/
-@[expose] def ComputesWithErrorInTimeO {β : Type} [DecidableEq β] (f : α → β)
-    (enc : α ↪ List Bool) (encOut : β ↪ List Bool) (ε : ℝ) (T : α → ℝ) : Prop :=
-  ∃ (ℓ : α → ℕ) (V : α × List Bool → β) (Tℓ Sℓ : α → ℕ) (Tv Sv : α × List Bool → ℕ) (c : ℕ),
-    ComputableInO ℓ enc encUnary Tℓ Sℓ ∧
-    ComputableInO V (encPair enc encBits) encOut Tv Sv ∧
-    (∀ a w, w.length = ℓ a → ((enc a).length + Tℓ a + Tv (a, w) : ℝ) ≤ c * T a + c) ∧
-    ∀ a, (acceptCount (fun p => V p != f p.1) a (ℓ a) : ℝ) ≤ ε * (2 : ℝ) ^ ℓ a
 
 /-- Exact-output randomized computation with time exponential in the `p`-th power of
 `μ a + 1` and polynomial in the original encoded input length. -/
@@ -405,18 +395,16 @@ theorem solvesWithErrorInPowerExpTime_deterministic_iff {A : Set α} :
   · rintro ⟨C, e, h⟩
     exact ⟨C, max e 1, (hbridge C e).mpr (h.mono 1 (hpad C e) (hnonneg C e))⟩
 
-/-- A deterministic promise reduction of power `q` with parameter blowup
-`O((μA + 1) ^ b)` transports a target solver of power `p ≥ 0` to power `max q (b * p)`,
-preserving its error profile. The reduction's time also bounds the length it writes. -/
-theorem SolvesWithErrorInPowerExpTime.of_promiseReduction {β : Type} {encB : β ↪ List Bool}
-    {A : PromiseProblem α} {B : PromiseProblem β} {E : ErrorModel} {μB : β → ℕ} {r : α → β}
-    {q b : ℝ} (hr : ComputableInPowerExpTime r enc encB μ q)
-    (hyes : ∀ a ∈ A.yes, r a ∈ B.yes) (hno : ∀ a ∈ A.no, r a ∈ B.no)
-    {K : ℕ} (hsize : ∀ a, (μB (r a) + 1 : ℝ) ≤ (K + 1 : ℝ) * (μ a + 1 : ℝ) ^ b)
-    (hp : 0 ≤ p) (hB : SolvesWithErrorInPowerExpTime B encB E μB p) :
-    SolvesWithErrorInPowerExpTime A enc E μ (max q (b * p)) := by
+private theorem exists_powerReductionEnvelope {β : Type} {encB : β ↪ List Bool}
+    {μB : β → ℕ} {r : α → β} {q b : ℝ} (hr : ComputableInPowerExpTime r enc encB μ q)
+    {K D e : ℕ} (hsize : ∀ a, (μB (r a) + 1 : ℝ) ≤ (K + 1 : ℝ) * (μ a + 1 : ℝ) ^ b)
+    (hp : 0 ≤ p) :
+    ∃ (P X : α → ℝ) (C' e' : ℕ),
+      ComputableInTimeO r enc encB P ∧ (∀ a, ((enc a).length : ℝ) + 1 ≤ P a) ∧
+      (∀ a, 1 ≤ X a) ∧ (∀ a, (2 : ℝ) ^ (D * (μB (r a) + 1 : ℝ) ^ p) ≤ 1 * X a) ∧
+      ∀ a, X a * (P a) ^ (e + 1) ≤
+        (2 : ℝ) ^ (C' * (μ a + 1 : ℝ) ^ max q (b * p)) * ((enc a).length + 1) ^ e' := by
   obtain ⟨C, d, hr⟩ := hr
-  obtain ⟨D, e, hB⟩ := hB
   let d' := max d 1
   let P (a : α) : ℝ := (2 : ℝ) ^ (C * (μ a + 1 : ℝ) ^ q) * ((enc a).length + 1) ^ d'
   let R : ℝ := D * (K + 1 : ℝ) ^ p
@@ -439,13 +427,59 @@ theorem SolvesWithErrorInPowerExpTime.of_promiseReduction {β : Type} {encB : β
     rw [one_mul]
     exact two_rpow_mul_rpow_le_of_le_mul_rpow (by positivity) (by positivity)
       (by positivity) (hsize a) hp
-  have h := hB.of_promiseReduction hr' hyes hno hP hX zero_le_one hY
-  refine ⟨⌈R⌉₊ + C * (e + 1), d' * (e + 1), h.mono 1 (fun a => ?_) (fun _ => by positivity)⟩
-  rw [Nat.cast_one, one_mul]
-  exact (power_reduction_envelope_le (C := C) (d := d') (e := e)
+  refine ⟨P, X, ⌈R⌉₊ + C * (e + 1), d' * (e + 1), hr', hP, hX, hY, ?_⟩
+  intro a
+  exact power_reduction_envelope_le (C := C) (d := d') (e := e)
     (x := (μ a + 1 : ℝ)) (y := ((enc a).length + 1 : ℝ)) (q := q) (r := b * p)
-    (le_add_of_nonneg_left (Nat.cast_nonneg _)) (by positivity) hR).trans
-    (le_add_of_nonneg_right zero_le_one)
+    (le_add_of_nonneg_left (Nat.cast_nonneg _)) (by positivity) hR
+
+/-- A deterministic promise reduction of power `q` with parameter blowup
+`O((μA + 1) ^ b)` transports a target solver of power `p ≥ 0` to power `max q (b * p)`,
+preserving its error profile. The reduction's time also bounds the length it writes. -/
+theorem SolvesWithErrorInPowerExpTime.of_promiseReduction {β : Type} {encB : β ↪ List Bool}
+    {A : PromiseProblem α} {B : PromiseProblem β} {E : ErrorModel} {μB : β → ℕ} {r : α → β}
+    {q b : ℝ} (hr : ComputableInPowerExpTime r enc encB μ q)
+    (hyes : ∀ a ∈ A.yes, r a ∈ B.yes) (hno : ∀ a ∈ A.no, r a ∈ B.no)
+    {K : ℕ} (hsize : ∀ a, (μB (r a) + 1 : ℝ) ≤ (K + 1 : ℝ) * (μ a + 1 : ℝ) ^ b)
+    (hp : 0 ≤ p) (hB : SolvesWithErrorInPowerExpTime B encB E μB p) :
+    SolvesWithErrorInPowerExpTime A enc E μ (max q (b * p)) := by
+  obtain ⟨D, e, hB⟩ := hB
+  obtain ⟨P, X, C', e', hr', hP, hX, hY, hbound⟩ :=
+    exists_powerReductionEnvelope (D := D) (e := e) hr hsize hp
+  have h := hB.of_promiseReduction hr' hyes hno hP hX zero_le_one hY
+  refine ⟨C', e', h.mono 1 (fun a => ?_) (fun _ => by positivity)⟩
+  rw [Nat.cast_one, one_mul]
+  exact (hbound a).trans (le_add_of_nonneg_right zero_le_one)
+
+/-- Deterministic input reduction with power `q` and parameter blowup `O((μ + 1) ^ b)`
+preserves the exact-output error and gives power `max q (b * p)`. -/
+theorem ComputesWithErrorInPowerExpTime.of_reduction {β γ : Type} [DecidableEq γ]
+    {encB : β ↪ List Bool} {encOut : γ ↪ List Bool} {f : β → γ} {r : α → β}
+    {μB : β → ℕ} {q b ε : ℝ} (hr : ComputableInPowerExpTime r enc encB μ q)
+    {K : ℕ} (hsize : ∀ a, (μB (r a) + 1 : ℝ) ≤ (K + 1 : ℝ) * (μ a + 1 : ℝ) ^ b)
+    (hp : 0 ≤ p) (hB : ComputesWithErrorInPowerExpTime f encB encOut ε μB p) :
+    ComputesWithErrorInPowerExpTime (f ∘ r) enc encOut ε μ (max q (b * p)) := by
+  obtain ⟨D, e, hB⟩ := hB
+  obtain ⟨P, X, C', e', hr', hP, hX, hY, hbound⟩ :=
+    exists_powerReductionEnvelope (D := D) (e := e) hr hsize hp
+  obtain ⟨ℓ, V, Tℓ, Sℓ, Tv, Sv, k, hℓ, hV, ht, herr⟩ :=
+    hB.of_reduction hr' hP hX zero_le_one hY
+  refine ⟨C', e', ℓ, V, Tℓ, Sℓ, Tv, Sv, k, hℓ, hV, ?_, herr⟩
+  intro a w hw
+  exact (ht a w hw).trans
+    (add_le_add_left (mul_le_mul_of_nonneg_left (hbound a) (Nat.cast_nonneg k)) _)
+
+/-- Polynomial-time deterministic preprocessing with parameter blowup `O((μ + 1) ^ b)`
+preserves the exact-output error and multiplies the exponent power by `b`. -/
+theorem ComputesWithErrorInPowerExpTime.of_polyTime_reduction {β γ : Type} [DecidableEq γ]
+    {encB : β ↪ List Bool} {encOut : γ ↪ List Bool} {f : β → γ} {r : α → β}
+    {μB : β → ℕ} {b ε : ℝ} (hr : ComputableInPolyTime r enc encB)
+    {K : ℕ} (hsize : ∀ a, (μB (r a) + 1 : ℝ) ≤ (K + 1 : ℝ) * (μ a + 1 : ℝ) ^ b)
+    (hb : 0 ≤ b) (hp : 0 ≤ p) (hB : ComputesWithErrorInPowerExpTime f encB encOut ε μB p) :
+    ComputesWithErrorInPowerExpTime (f ∘ r) enc encOut ε μ (b * p) := by
+  obtain ⟨e, he⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0) hr
+  rw [← max_eq_right (mul_nonneg hb hp)]
+  exact hB.of_reduction ⟨0, e, by simpa only [Nat.cast_zero, zero_mul] using he⟩ hsize hp
 
 /-- A polynomial-time promise reduction with parameter blowup `O((μA + 1) ^ b)` transports
 power `p` to `b * p` with the same error profile. -/
