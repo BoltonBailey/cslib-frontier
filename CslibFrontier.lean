@@ -6747,6 +6747,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.OnlineGradientDescent
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryCollar
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.MultiplyShift
 public import CslibFrontier.GameTheory.SocialChoice.Arrow
+public import CslibFrontier.Computability.Complexity.RealAlgebraic.TwoBlockEquation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 public import CslibFrontier.GameTheory.SocialChoice.WeakGibbardSatterthwaite
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabOps

@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Complexity.Classes.ExistsReal
 import CslibFrontier.Computability.Complexity.RealAlgebraic.SingleEquationCounting
+import CslibFrontier.Computability.Complexity.RealAlgebraic.TwoBlockEquation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 public meta import CslibFrontier.Logics.RealArithmetic.Encoding
@@ -399,10 +400,12 @@ example : encPair encUnary encBits (0, []) ∉ ExistsForallTheory := by
   simp [existsForallWordMatrix_of_not_valid 0 empty_formula_word_invalid,
     Formula.existsForallSolutionSet, Formula.solutionSet]
 
--- The matrix can use just the first existential coordinate even when it is shorter
--- than the existential block.
-example : (existsForallWordMatrix 32 (encFormula 32
-    (Formula.eqZero (.var 0)))).existsForallSolutionSet = {x | x 0 = 0} := by
+-- Even for a short matrix, witnesses can produce a zero only on the falsifying fibers.
+example (x : Fin 32 → ℝ) :
+    (∀ z, MvPolynomial.eval₂ (Int.castRingHom ℝ) (Fin.addCases z x)
+      (RealAlgebraic.twoBlockMatrixPolynomial 32 (encFormula 32 (.eqZero (.var 0)))) ≠ 0) ↔
+        x 0 = 0 := by
+  rw [← RealAlgebraic.mem_existsForallWordMatrix_iff_forall_ne_zero]
   let p : Formula 32 := .eqZero (.var 0)
   let word := encFormula 32 p
   let f := Fin.castLE (Nat.add_le_add_left (Nat.zero_le word.length) 32)
@@ -415,11 +418,10 @@ example : (existsForallWordMatrix 32 (encFormula 32
     apply (encFormula (32 + word.length)).injective
     rw [hmatrix, encFormula_rename f hf]
     exact ite_eq_left (validFormulaWord_encFormula p)
-  change (existsForallWordMatrix 32 word).existsForallSolutionSet = _
+  change x ∈ (existsForallWordMatrix 32 word).existsForallSolutionSet ↔ _
   rw [h]
   dsimp only [f]
   rw [Formula.existsForallSolutionSet_rename_castLE (Nat.zero_le word.length) p]
-  ext x
   simp [p, Formula.existsForallSolutionSet, Formula.solutionSet, Term.eval, Fin.addCases]
 
 -- The generic unary decoder can read this frame, but its unary payload is not canonical.

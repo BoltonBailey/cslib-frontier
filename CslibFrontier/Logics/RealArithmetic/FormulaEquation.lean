@@ -521,6 +521,12 @@ private theorem gateCount_polyTime {α : Type} {input : α ↪ List Bool} {word 
     ComputableInPolyTime (fun a => gateCount (word a)) input encUnary :=
   (length_list encFormulaToken).comp (formulaWordTokens_polyTime.comp hw)
 
+/-- Compute the compiler's total number of coordinates in unary. -/
+theorem formulaEquationArity_polyTime :
+    ComputableInPolyTime formulaEquationArity encBits encUnary :=
+  let hgate := gateCount_polyTime (input := encBits) id'
+  unary_add' length_bits (unary_add' hgate (unary_add' hgate hgate))
+
 private theorem childTerm_polyTime {α : Type} {input : α ↪ List Bool}
     {word : α → List Bool} {index child : α → ℕ}
     (hw : ComputableInPolyTime word input encBits) (hi : ComputableInPolyTime index input encNat)

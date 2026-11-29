@@ -18,7 +18,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLi
 # Controlled variable renaming
 
 A polynomial-time transformation of evaluation points realizes a variable renaming at
-the original counting level. Appending unused variables takes the original list as it is.
+the original counting level. One such transformation gathers coordinates by binary
+address. Appending unused variables takes the original list as it is.
 Lifting a one-variable polynomial instead reads the addressed value into a singleton list.
 Both preserve the degree, coefficient norm and prime cutoff bounds.
 
@@ -75,6 +76,29 @@ noncomputable def rename {α : Type} {n m : α → ℕ}
     (hlookup : ∀ w z (i : Fin (n w)), (point (w, z)).getD i.val 0 = z.getD (f w i).val 0) :
     (C.rename hm f point hpoint hlookup).cutoff = C.cutoff := by
   simp only [rename]
+
+/-- Rename by gathering one binary-addressed entry per original variable, reading absent
+coordinates as zero. Only addresses at original coordinates must agree with the renaming. -/
+noncomputable def renameByAddress {α : Type} {n m : α → ℕ}
+    {enc : α ↪ List Bool} {a : ℕ} {P : (w : α) → MvPolynomial (Fin (n w)) ℤ}
+    (C : Controlled P enc a) (hm : ComputableInPolyTime m enc encUnary)
+    (f : (w : α) → Fin (n w) → Fin (m w)) (address : α × ℕ → ℕ)
+    (haddress : ComputableInPolyTime address (encPair enc encUnary) encNat)
+    (hcoordinate : ∀ w (i : Fin (n w)), address (w, i.val) = (f w i).val) :
+    Controlled (fun w => MvPolynomial.rename (f w) (P w)) enc a := by
+  let input := encPair enc (encList encNat)
+  have hw := fst enc (encList encNat)
+  have hz := snd enc (encList encNat)
+  have hinput := fst input encUnary
+  have hquery := (hw.comp hinput).prod (snd input encUnary)
+  apply C.rename hm f
+    (fun (w, z) => (List.range (n w)).map (fun i => z.getD (address (w, i)) 0))
+    (mapWithInput (range.comp (C.arity_computable.comp hw))
+      (listGetD_binary 0 (hz.comp hinput) (haddress.comp hquery)))
+  intro w z i
+  rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range i.isLt]
+  change z.getD (address (w, i.val)) 0 = _
+  rw [hcoordinate]
 
 /-- Append a block of unused variables, preserving the controlled evaluator and its bounds.
 The block size is computed in unary, as is the original arity. -/
