@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Computability.Complexity.Classes.LogCFL
 import CslibFrontier.Computability.Machines.AuxPDA.Surface
+import all CslibFrontier.Computability.Machines.AuxPDA.StackTransfer
+import all CslibFrontier.Computability.Machines.AuxPDA.Sequential
 
 /-!
 # Tests for the native `AuxPDA` machine model, counting form, surface realizability, and `LogCFL`
@@ -483,5 +485,49 @@ example :
     (realizable_decomp (by decide : 2 ≤ 4)).mpr (.inr ⟨s2, 2, 2, by decide, by decide, rfl,
       hReal02, hReal24⟩)
   exact ⟨hReal02, hReal24, hReal04⟩
+
+/-! ## Boolean stack transfers -/
+
+private def transferCfg (stack : List Bool) : AuxPDA.Cfg 1 Bool Bool Unit [] where
+  tapes := { Turing.Cfg.init () [] with
+    workTapes := fun _ z => if z = 0 then some false else if z = 1 then some true else none }
+  stack := stack
+
+example :
+    ((pushWorkWord (0 : Fin 1)).runBranch (transferCfg [false]) [0, 0, 0]).map
+      (fun c => c.stack) = some [true, false, false] := rfl
+
+example :
+    ((popWorkWord (0 : Fin 1)).runBranch (transferCfg [true, false, true]) [0, 0, 0]).map
+      (fun c => (c.tapes.workTapes 0 0, c.tapes.workTapes 0 1, c.stack)) =
+      some (some true, some false, [true]) := rfl
+
+example :
+    ((popWorkWord (0 : Fin 1)).runBranch (transferCfg [true]) [0, 0]).map
+      (fun c => (c.tapes.state, c.tapes.output)) = some (none, [false]) := rfl
+
+example :
+    ((guessWorkWord (0 : Fin 1)).runBranch (transferCfg [true, false]) [1, 0, 0]).map
+      (fun c => (c.tapes.workTapes 0 0, c.tapes.workTapes 0 1, c.stack)) =
+      some (some true, some false, [true, false]) := rfl
+
+example :
+    ((guessWorkWord (0 : Fin 1)).branches 3 (transferCfg [true])).card = 4 := by decide
+
+private def transferCfgTwo : AuxPDA.Cfg 2 Bool Bool Unit [] where
+  tapes := { Turing.Cfg.init () [] with
+    workTapes := fun _ z => if z = 0 then some false else if z = 1 then some true else none }
+  stack := [false]
+
+-- The transition that halts the push dispatches the pop on the just-written stack.
+example :
+    (((pushWorkWord (0 : Fin 2)).seq (popWorkWord 1)).runBranch
+      (Sequential.left (popWorkWord 1) transferCfgTwo) [0, 0, 0, 0, 0, 0]).map
+      (fun c => (c.tapes.workTapes 1 0, c.tapes.workTapes 1 1, c.stack)) =
+      some (some true, some false, [false]) := rfl
+
+example :
+    (((pushWorkWord (0 : Fin 2)).seq (popWorkWord 1)).branches 6
+      (Sequential.left (popWorkWord 1) transferCfgTwo)).card = 1 := by decide
 
 end CslibFrontierTests.AuxPDAModel
