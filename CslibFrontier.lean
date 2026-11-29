@@ -5270,6 +5270,7 @@ public import CslibFrontier.Crypto.Computational.CollisionResistantToOneWay
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.StickyBad
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Comp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Decode
+public import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Step
 public import CslibFrontier.DataStructure.BPlusTree.MinMax
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingOccurrences
@@ -8285,6 +8286,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Random
 public import CslibFrontier.Foundations.Quantum.RegularCompression
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumCommitmentRegister
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Prepare
+public import CslibFrontier.Computability.Circuit.Boolean.CycleMinorQuasipolynomial
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Pointer.Exec
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.SourceBounds
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Combination
