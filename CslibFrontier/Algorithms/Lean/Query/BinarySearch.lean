@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Init
 public import Cslib.Algorithms.Lean.Query.Bounds
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Nat.MasterTheorem
+import Mathlib.Data.Finset.Lattice.Fold
+import Mathlib.Order.Interval.Finset.Nat
 
 /-!
 # Binary Search in the Threshold-Probe Query Model
@@ -170,11 +173,6 @@ Boolean predicate `fun m => (ask m).eval oracle`. -/
     rw [lowerBound, dite_eq_right hle]
     rfl
 
-private theorem log_two_mul_add_one_le {k k' : ℕ} (hpos : 0 < k') (h2 : 2 * k' ≤ k) :
-    Nat.log 2 (2 * k') + 1 ≤ Nat.log 2 (2 * k) := by
-  rw [← Nat.log_mul_base (by decide) (by omega : 2 * k' ≠ 0)]
-  exact Nat.log_mono_right (by omega)
-
 /-- On an empty interval (`hi ≤ lo`), `lowerBoundBy` incurs zero query cost. -/
 theorem cost_lowerBoundBy_of_le {Q : Type → Type} {T : Type} [AddMonoid T]
     (oracle : {ι : Type} → Q ι → ι) (weight : {ι : Type} → Q ι → T)
@@ -196,37 +194,35 @@ theorem cost_lowerBoundBy_le {Q : Type → Type} (oracle : {ι : Type} → Q ι 
     (weight : {ι : Type} → Q ι → ℕ) (ask : ℕ → FreeM Q Bool) {c lo hi : ℕ}
     (hc : ∀ m, lo ≤ m → m < hi → (ask m).cost oracle weight ≤ c) :
     (lowerBoundBy ask lo hi).cost oracle weight ≤ c * (Nat.log 2 (hi - lo) + 1) := by
-  suffices h : (lowerBoundBy ask lo hi).cost oracle weight ≤ c * Nat.log 2 (2 * (hi - lo)) by
-    rcases Nat.eq_zero_or_pos (hi - lo) with h0 | hpos
-    · simp only [h0, Nat.mul_zero, Nat.log_zero_right] at h; omega
-    · rwa [Nat.mul_comm 2, Nat.log_mul_base (by decide) hpos.ne'] at h
-  fun_induction lowerBoundBy ask lo hi with
-  | case1 lo hi hlt ihR ihL =>
-    simp only [FreeM.cost_bind]
-    set mid := (lo + hi) / 2
-    have hmid_cost : (ask mid).cost oracle weight ≤ c := hc mid (by omega) (by omega)
-    have hlog : 1 ≤ Nat.log 2 (2 * (hi - lo)) := by
-      rw [Nat.mul_comm 2, Nat.log_mul_base (by decide) (by omega)]; omega
-    have hstep : ∀ k', 2 * k' ≤ hi - lo →
-        c + c * Nat.log 2 (2 * k') ≤ c * Nat.log 2 (2 * (hi - lo)) := by
-      intro k' h2
-      rcases Nat.eq_zero_or_pos k' with rfl | hpos
-      · simp only [Nat.mul_zero, Nat.log_zero_right, add_zero]
-        exact Nat.le_mul_of_pos_right c hlog
-      · have hmul := Nat.mul_le_mul_left c (log_two_mul_add_one_le hpos h2)
-        rw [Nat.mul_add, Nat.mul_one] at hmul
-        omega
-    by_cases hb : (ask mid).eval oracle = true
-    · simp only [hb, ↓reduceIte]
-      have hrec := ihR fun m hm1 hm2 => hc m (by omega) hm2
-      have hbound := hstep (hi - (mid + 1)) (by omega)
-      omega
-    · simp only [hb, Bool.false_eq_true, ↓reduceIte]
-      have hrec := ihL fun m hm1 hm2 => hc m hm1 (by omega)
-      have hbound := hstep (mid - lo) (by omega)
-      omega
-  | case2 =>
-    simp only [FreeM.cost_pure, Nat.zero_le]
+  rcases le_or_gt hi lo with hle | hlt
+  · simp only [cost_lowerBoundBy_of_le oracle weight ask hle, Nat.zero_le]
+  let B := Finset.Icc lo hi ×ˢ Finset.Icc lo hi
+  let cost (p : ℕ × ℕ) := (lowerBoundBy ask p.1 p.2).cost oracle weight
+  let T (m : ℕ) := (B.filter fun p => p.2 - p.1 + 1 ≤ m).sup cost
+  have hmem {l r m : ℕ} (hl : lo ≤ l) (hlr : l ≤ r) (hr : r ≤ hi) (hm : r - l + 1 ≤ m) :
+      (l, r) ∈ B.filter fun p => p.2 - p.1 + 1 ≤ m := by
+    simp only [Finset.mem_filter, B, Finset.mem_product, Finset.mem_Icc]; omega
+  have hT : Nat.DivideConquerBound T 1 2 1 0 fun n => c * n ^ 0 := by
+    refine ⟨fun m hm => Finset.sup_le fun p hp => ?_,
+      fun m hm S hS => Finset.sup_le fun p hp => ?_⟩
+    · simp only [Finset.mem_filter] at hp
+      dsimp only [cost]; rw [cost_lowerBoundBy_of_le oracle weight ask (by omega)]
+    · simp only [Finset.mem_filter, B, Finset.mem_product, Finset.mem_Icc] at hp
+      rcases le_or_gt p.2 p.1 with hle | hlt'
+      · dsimp only [cost]; rw [cost_lowerBoundBy_of_le oracle weight ask hle]; exact Nat.zero_le _
+      · have h1 : cost ((p.1 + p.2) / 2 + 1, p.2) ≤ S :=
+          (Finset.le_sup (hmem (by omega) (by omega) (by omega) (by omega))).trans (hS _ le_rfl)
+        have h2 : cost (p.1, (p.1 + p.2) / 2) ≤ S :=
+          (Finset.le_sup (hmem (by omega) (by omega) (by omega) (by omega))).trans (hS _ le_rfl)
+        have hmid := hc ((p.1 + p.2) / 2) (by omega) (by omega)
+        dsimp only [cost] at h1 h2 ⊢
+        rw [lowerBoundBy, dite_eq_left hlt', FreeM.cost_bind]
+        simp only [pow_zero, one_mul, mul_one]; split_ifs <;> omega
+  have hbound := hT.le_mul_pow_mul_clog le_rfl one_lt_two le_rfl rfl (by omega : hi - lo + 1 ≠ 0)
+  simp only [pow_zero, one_mul, zero_add, mul_one] at hbound
+  exact ((Finset.le_sup (hmem le_rfl hlt.le le_rfl le_rfl)).trans hbound).trans
+    (Nat.mul_le_mul_left c ((Nat.clog_le_iff_le_pow one_lt_two).mpr
+      (Nat.lt_pow_succ_log_self one_lt_two (hi - lo))))
 
 /-- **Query-count bound for `lowerBoundBy`.** If every probe sub-program `ask m` for `m ∈ [lo, hi)`
 makes at most `c` queries, then `lowerBoundBy ask lo hi` makes at most

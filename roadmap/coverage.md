@@ -8,8 +8,6 @@ Use a growing, source-pinned sample of papers, including some chosen after an AP
 - **Arora–Barak coverage** ([#4711](https://github.com/cslib-community/cslib-frontier/issues/4711)): audit remaining draft endpoints, including formal-measure density amplification with Razborov–Rudich's additive loss (22.3).
   Settle the draft's statements on its time-bounded classes, TISP (5.13, 5.14.1) and BPL (Exercise 7 §7), under its ever-nonblank space measure, where a configuration needs $O(S\log T)$ bits.
 - **One sensitivity API:** Define the sensitivity measures over any `Fintype` in CSLib and drop the separate measures of the sensitivity-separation development.
-- **Divide-and-conquer recurrences:** Matching `Θ` bounds for equality recurrences and case 3 under the general regularity condition, for the master theorem over `ℕ`.
-  Move hand-solved recurrences onto it where the generic constant suffices, keeping CSLib's sharper merge-sort bound and the halving lemma, the sharp tool for `b = 2`.
 
 ### OpenAI math results ([#1002](https://github.com/cslib-community/cslib-frontier/issues/1002))
 

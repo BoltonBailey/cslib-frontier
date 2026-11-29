@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Word.Rewire
 public import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
-import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
+import CslibFrontier.Foundations.Data.Nat.MasterTheoremAsymptotics
 import CslibFrontier.Tactic.Synthesis
 import Mathlib.Data.BitVec
 import Mathlib.Tactic.LinearCombination
@@ -39,7 +39,7 @@ The gate count is `Karatsuba.gates`:
 
 `gates w = 3 gates ⌈w/2⌉ + 26 ⌈w/2⌉ + 172 w + 34` for `w ≥ 2`.
 
-The halving recurrence `Nat.add_mul_two_pow_clog_le_of_halving` solves it to
+The master theorem (`Nat.DivideConquerBound`, case 1) solves it to
 `gates w ≤ 419 · 3 ^ ⌈log₂ w⌉ ≤ 1257 w ^ log₂ 3`.
 
 The existing schoolbook multiplier `Cslib.Circuits.Boolean.Modular.multiply` has at most
@@ -461,19 +461,19 @@ namespace Karatsuba
 
 /-! ### Solving the recurrence -/
 
-/-- The halving recurrence, with linear term `209 n` and subtracted term `418 · 2 ^ k`. -/
-theorem gates_add_le (n : ℕ) :
-    gates n + 418 * 2 ^ Nat.clog 2 n ≤ 419 * 3 ^ Nat.clog 2 n := by
-  refine Nat.add_mul_two_pow_clog_le_of_halving (a := 3) (c := 209) (by norm_num) (by norm_num)
-    (fun n hn => ?_) (fun n hn S hS => ?_) n
+private theorem gates_dcBound :
+    Nat.DivideConquerBound gates 3 2 1 1 fun n => 209 * n ^ 1 := by
+  refine ⟨fun n hn => ?_, fun n hn S hS => ?_⟩
   · rcases (by omega : n = 0 ∨ n = 1) with rfl | rfl <;> simp
-  · rw [gates_of_two_le hn]
+  · rw [gates_of_two_le (by omega)]
     have := hS ((n + 1) / 2) le_rfl
+    simp only [pow_one]
     omega
 
 /-- `gates w ≤ 419 · 3 ^ ⌈log₂ w⌉`. -/
 theorem gates_le_pow_clog (n : ℕ) : gates n ≤ 419 * 3 ^ Nat.clog 2 n := by
-  have := gates_add_le n
+  have h := gates_dcBound.sub_mul_le_pow_clog (by norm_num) (by norm_num) le_rfl n
+  simp only [pow_one, mul_one] at h
   omega
 
 /-- `gates w ≤ 1257 w ^ log₂ 3`. -/
@@ -481,11 +481,9 @@ theorem gates_le_rpow (n : ℕ) : (gates n : ℝ) ≤ 1257 * (n : ℝ) ^ Real.lo
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp only [gates_zero, Nat.cast_zero]
     positivity
-  · have h := Nat.pow_clog_two_le_mul_rpow_logb (a := 3) (by norm_num) hn.ne'
-    have h' : (gates n : ℝ) ≤ 419 * ((3 ^ Nat.clog 2 n : ℕ) : ℝ) := by
-      exact_mod_cast gates_le_pow_clog n
-    push_cast at h h' ⊢
-    linarith
+  · have h := gates_dcBound.le_mul_rpow (by norm_num) le_rfl (by norm_num) hn.ne'
+    norm_num at h
+    exact h
 
 /-- `gates w + 1 < 63 (2w + 1)²` for every `w`. The right side is the bound
 `Modular.size_multiply_le` for the schoolbook multiplier at width `2w`, which on zero-extended
