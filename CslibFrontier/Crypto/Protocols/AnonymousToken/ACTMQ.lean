@@ -62,9 +62,13 @@ game nor a security reduction.
   (`actEmbed_injOn_of_disjoint`). The unbounded-`ℕ` corollary
   `actMQConservation_unbounded_succProbability_le` assumes `Function.Injective actEmbed`, which
   forces `Message` to be infinite.
-* **No named asymptotic hardness `Prop`.** All bounds are concrete inequalities relating explicit
-  finite `ProbComp`/`ProbOracleComp` games and explicit query-bounded reductions; no PPT runtime
-  certificate or asymptotic hardness `Prop` is asserted (tracked in #7068).
+* **Asymptotic certificates live in `ACTMQPolyTime`.** All bounds in this file are concrete
+  inequalities relating explicit finite `ProbComp`/`ProbOracleComp` games and query-bounded
+  reductions; uniform strict-PPT / oracle-PPT word-calculus certificates
+  (`rangeBoundedAdversaryWord`, `clawReductionWord`, `gCollisionFinderWord`) and the asymptotic
+  conservation reduction (`WordStructuredClawUnforgeable`,
+  `negligible_actMQConservationWordGame_of_wordStructuredClawUnforgeable`) live in
+  `CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime` (#7068).
 * **Explicit `G`-binding and reply-validity terms.** Because `clawExperiment` requires pairwise
   distinct output `J`-targets, a two-for-one forgery built from a `G`-collision `G r₁ = G r₂`
   with `r₁ ≠ r₂` and `F r₁ ≠ F r₂` outputs only a single target value and therefore never wins
@@ -392,7 +396,8 @@ theorem rangeBoundedAdversary_queryBound {Nullifier Context Opening Commitment :
   · exact OracleComp.IsCostBounded.pure none 1
 
 /-- `clawReduction` makes at most `q` signing queries whenever the input `ExtractedForger` makes
-at most `q` queries. No runtime bound or fair-coin efficiency follows from this query bound. -/
+at most `q` queries. No runtime bound follows from this query bound alone (for the word-level
+runtime certificate, see `ACTMQPolyTime`). -/
 theorem clawReduction_queryBound [DecidableEq Target]
     (S : Signature.Scheme PK SK Target Sig) (J : M → R → Target) (embed : Message → M)
     (B : ExtractedForger PK Message R Sig) (pk : PK) {q : ℕ}

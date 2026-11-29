@@ -185,12 +185,6 @@ private theorem encWordRequest_spend
     Conservation.encWordRequest (.spend req) =
       encSum Conservation.encIssueRequest Conservation.encSpendRequest (.inr req) := rfl
 
-private theorem length_encList_append_singleton {α : Type} (enc : α ↪ List Bool)
-    (l : List α) (x : α) :
-    (encList enc (l ++ [x])).length = (encList enc l).length + (2 * (enc x).length + 1) := by
-  rw [encList_append, encList_cons, encList_nil, List.append_nil]
-  enc_len
-
 /-- Total decoder for `encDraftIssueRequest`. -/
 @[expose] def draftIssueRequestDecoder : Decoder encDraftIssueRequest :=
   (Decoder.pair Decoder.nat
