@@ -13,9 +13,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Submodular.ValueQuery
 public import CslibFrontier.Algorithms.Lean.Query.SumQuery
 public import CslibFrontier.Algorithms.Lean.Submodular.MatroidGreedy
 public import Cslib.Algorithms.Lean.Query.Bounds
-import CslibFrontier.Foundations.Algebra.BigOperators.Fin
-import CslibFrontier.Foundations.Data.List.EraseDups
-import Mathlib.Algebra.BigOperators.Intervals
+import CslibFrontier.Algorithms.Lean.Query.Submodular.ApproxMatroidGreedy
 import Mathlib.Combinatorics.Matroid.Minor.Restrict
 
 /-!
@@ -112,42 +110,7 @@ theorem eval_combine_submodularMatroidGreedyQuery (f : Finset α → β) (indep 
 
 variable (oracle : {ι : Type} → ValueIndepQuery α β ι → ι)
 
-/-! ### Per-round counts
-
-The private lemmas are stated for the value and independence functions `f` and `indep` answered by
-`oracle` (hypotheses `hf` and `hi`), which keeps the statements readable. -/
-
-omit [LinearOrder β] in
-private theorem countInl_filterIndepM (S : Finset α) (cs : List α) :
-    SumQuery.countInl oracle
-      (filterIndepM (fun T => SumQuery.liftInr (.indep T)) S cs) = 0 := by
-  induction cs with
-  | nil => rfl
-  | cons c cs ih =>
-    simp only [filterIndepM, SumQuery.countInl_bind, SumQuery.countInl_liftInr,
-      SumQuery.countInl_map, ih, bind_pure_comp]
-
-omit [LinearOrder β] in
-private theorem countInr_filterIndepM (S : Finset α) (cs : List α) :
-    SumQuery.countInr oracle
-      (filterIndepM (fun T => SumQuery.liftInr (.indep T)) S cs) = cs.length := by
-  induction cs with
-  | nil => rfl
-  | cons c cs ih =>
-    simp only [filterIndepM, SumQuery.countInr_bind, SumQuery.countInr_liftInr,
-      SumQuery.countInr_map, ih, bind_pure_comp, List.length_cons]
-    omega
-
-omit [LinearOrder β] in
-private theorem eval_filterIndepM {indep : Finset α → Bool}
-    (hi : ∀ T, oracle (.inr (.indep T)) = indep T) (S : Finset α) (cs : List α) :
-    (filterIndepM (fun T => SumQuery.liftInr (.indep T)) S cs).eval oracle =
-      cs.filter fun c => indep (insert c S) := by
-  induction cs with
-  | nil => rfl
-  | cons c cs ih =>
-    simp only [filterIndepM, FreeM.eval_bind, FreeM.eval_lift, FreeM.eval_pure, ih, hi,
-      List.filter_cons]
+/-! ### Per-round selector counts -/
 
 private theorem countInl_scanCandidatesM (S : Finset α) (best : α) (bestVal : β)
     (cs : List α) :
@@ -169,75 +132,37 @@ private theorem countInr_scanCandidatesM (S : Finset α) (best : α) (bestVal : 
     simp only [scanCandidatesM, SumQuery.countInr_bind, SumQuery.countInr_liftInl]
     split_ifs <;> simp [ih]
 
-private theorem eval_stepM {f : Finset α → β} {indep : Finset α → Bool}
-    (hf : ∀ T, oracle (.inl (.value T)) = f T) (hi : ∀ T, oracle (.inr (.indep T)) = indep T)
-    (u : List α) (S : Finset α) :
-    (submodularMatroidGreedyStepM (fun T => SumQuery.liftInl (.value T))
-      (fun T => SumQuery.liftInr (.indep T)) u S).eval oracle =
-      submodularMatroidGreedyStep f indep u S :=
-  Id.pure_injective <| by
-    simp [FreeM.isMonadHom_pure_eval oracle |>.map_submodularMatroidGreedyStepM _ _ u S, hf, hi]
+private theorem eval_chooseExactM (S : Finset α) (c₀ : α) (cs : List α) :
+    ((do
+      let v₀ ← SumQuery.liftInl (G := IndepQuery α) (.value (insert c₀ S))
+      let p ← scanCandidatesM (fun T => SumQuery.liftInl (.value T)) S c₀ v₀ cs
+      return p.1 : FreeM (ValueIndepQuery α β) α)).eval oracle =
+      (scanCandidates (fun T => oracle (.inl (.value T))) S c₀
+        (oracle (.inl (.value (insert c₀ S)))) cs).1 := by
+  have hscan : (scanCandidatesM (fun T => SumQuery.liftInl (G := IndepQuery α) (.value T))
+      S c₀ (oracle (.inl (.value (insert c₀ S)))) cs).eval oracle =
+      scanCandidates (fun T => oracle (.inl (.value T))) S c₀
+        (oracle (.inl (.value (insert c₀ S)))) cs :=
+    Id.pure_injective <| by
+      simpa using (FreeM.isMonadHom_pure_eval oracle).map_scanCandidatesM
+        (fun T => SumQuery.liftInl (.value T)) S c₀ (oracle (.inl (.value (insert c₀ S)))) cs
+  simp [FreeM.eval_bind, FreeM.eval_lift, hscan]
 
-private theorem countInl_stepM {indep : Finset α → Bool}
-    (hi : ∀ T, oracle (.inr (.indep T)) = indep T) (u : List α) (S : Finset α) :
-    SumQuery.countInl oracle
-      (submodularMatroidGreedyStepM (fun T => SumQuery.liftInl (.value T))
-        (fun T => SumQuery.liftInr (.indep T)) u S) =
-      (feasibleCandidates indep u S).length := by
-  simp only [submodularMatroidGreedyStepM, SumQuery.countInl_bind, countInl_filterIndepM,
-    eval_filterIndepM oracle hi, Nat.zero_add, feasibleCandidates, List.filter_filter]
-  cases List.filter (fun a => indep (insert a S) && !decide (a ∈ S)) u <;>
-    simp [countInl_scanCandidatesM, Nat.add_comm]
+private theorem countInl_chooseExactM (S : Finset α) (c₀ : α) (cs : List α) :
+    SumQuery.countInl oracle (do
+      let v₀ ← SumQuery.liftInl (G := IndepQuery α) (.value (insert c₀ S))
+      let p ← scanCandidatesM (fun T => SumQuery.liftInl (.value T)) S c₀ v₀ cs
+      return p.1) = (c₀ :: cs).length := by
+  simp [countInl_scanCandidatesM, Nat.add_comm]
 
-private theorem countInr_stepM {indep : Finset α → Bool}
-    (hi : ∀ T, oracle (.inr (.indep T)) = indep T) (u : List α) (S : Finset α) :
-    SumQuery.countInr oracle
-      (submodularMatroidGreedyStepM (fun T => SumQuery.liftInl (.value T))
-        (fun T => SumQuery.liftInr (.indep T)) u S) = (u.filter (· ∉ S)).length := by
-  simp only [submodularMatroidGreedyStepM, SumQuery.countInr_bind, countInr_filterIndepM,
-    eval_filterIndepM oracle hi]
-  split <;> simp [countInr_scanCandidatesM]
-
-omit [LinearOrder β] in
-private theorem length_filter_notMem_add_card {u : List α} (hu : u.Nodup) {S : Finset α}
-    (hS : S ⊆ u.toFinset) : (u.filter (· ∉ S)).length + S.card = u.length := by
-  have htoFinset : (u.filter (· ∉ S)).toFinset = u.toFinset \ S := Finset.ext fun _ => by simp
-  rw [← List.toFinset_card_of_nodup (hu.filter _), htoFinset, Finset.card_sdiff_of_subset hS,
-    ← List.toFinset_card_of_nodup hu, Nat.sub_add_cancel (Finset.card_le_card hS)]
+private theorem countInr_chooseExactM (S : Finset α) (c₀ : α) (cs : List α) :
+    SumQuery.countInr oracle (do
+      let v₀ ← SumQuery.liftInl (G := IndepQuery α) (.value (insert c₀ S))
+      let p ← scanCandidatesM (fun T => SumQuery.liftInl (.value T)) S c₀ v₀ cs
+      return p.1) = 0 := by
+  simp [countInr_scanCandidatesM]
 
 /-! ### Exact counts -/
-
-private theorem countInr_loopM {f : Finset α → β} {indep : Finset α → Bool}
-    (hf : ∀ T, oracle (.inl (.value T)) = f T) (hi : ∀ T, oracle (.inr (.indep T)) = indep T)
-    {u : List α} (hu : u.Nodup) (k : ℕ) {S : Finset α} (hS : S ⊆ u.toFinset)
-    (hk : S.card + k = u.length) :
-    SumQuery.countInr oracle
-      (submodularMatroidGreedyLoopM (fun T => SumQuery.liftInl (.value T))
-        (fun T => SumQuery.liftInr (.indep T)) u k S) =
-      ∑ t ∈ Finset.Ico S.card ((submodularMatroidGreedyLoop f indep u k S).card + 1),
-        (u.length - t) := by
-  induction k generalizing S with
-  | zero =>
-    simp only [submodularMatroidGreedyLoopM, SumQuery.countInr_pure,
-      submodularMatroidGreedyLoop, Nat.Ico_succ_singleton, Finset.sum_singleton]
-    omega
-  | succ k ih =>
-    simp only [submodularMatroidGreedyLoopM, SumQuery.countInr_bind, countInr_stepM oracle hi,
-      eval_stepM oracle hf hi, submodularMatroidGreedyLoop]
-    have hlen := length_filter_notMem_add_card hu hS
-    rcases h : submodularMatroidGreedyStep f indep u S with _ | S'
-    · simp only [SumQuery.countInr_pure, Nat.add_zero, Nat.Ico_succ_singleton,
-        Finset.sum_singleton]
-      omega
-    · obtain ⟨c, hc, rfl, -⟩ := exists_of_submodularMatroidGreedyStep_eq_some h
-      obtain ⟨hcu, hcS, -⟩ := mem_feasibleCandidates.mp hc
-      have hcard : (insert c S).card = S.card + 1 := Finset.card_insert_of_notMem hcS
-      dsimp only
-      rw [ih (Finset.insert_subset (List.mem_toFinset.mpr hcu) hS) (by omega), hcard]
-      have hlt : S.card < (submodularMatroidGreedyLoop f indep u k (insert c S)).card + 1 := by
-        have := Finset.card_le_card (subset_submodularMatroidGreedyLoop f indep u k (insert c S))
-        omega
-      rw [Finset.sum_eq_sum_Ico_succ_bot hlt]; omega
 
 /-- **Exact independence-query count.** With `n = xs.toFinset.card` distinct ground elements and
 greedy output `G`, the query program makes exactly `∑ t ∈ range (|G| + 1), (n - t)` independence
@@ -246,37 +171,9 @@ theorem countInr_submodularMatroidGreedyQuery (xs : List α) :
     SumQuery.countInr oracle (submodularMatroidGreedyQuery xs) =
       ∑ t ∈ Finset.range
         ((submodularMatroidGreedy (fun S => oracle (.inl (.value S)))
-          (fun S => oracle (.inr (.indep S))) xs).card + 1), (xs.toFinset.card - t) := by
-  simpa only [submodularMatroidGreedyQuery, submodularMatroidGreedyM, submodularMatroidGreedy,
-    Finset.card_empty, ← Finset.range_eq_Ico, List.length_eraseDups] using
-    countInr_loopM oracle (fun _ => rfl) (fun _ => rfl) (List.nodup_eraseDups xs)
-      xs.eraseDups.length (Finset.empty_subset _) (by simp)
-
-private theorem countInl_loopM_chain {f : Finset α → β} {indep : Finset α → Bool}
-    (hf : ∀ T, oracle (.inl (.value T)) = f T) (hi : ∀ T, oracle (.inr (.indep T)) = indep T)
-    (u : List α) (k t : ℕ) :
-    SumQuery.countInl oracle
-      (submodularMatroidGreedyLoopM (fun T => SumQuery.liftInl (.value T))
-        (fun T => SumQuery.liftInr (.indep T)) u k (submodularMatroidGreedyChain f indep u t)) =
-      ∑ s ∈ Finset.range k,
-        (feasibleCandidates indep u (submodularMatroidGreedyChain f indep u (t + s))).length := by
-  induction k generalizing t with
-  | zero => rfl
-  | succ k ih =>
-    simp only [submodularMatroidGreedyLoopM, SumQuery.countInl_bind, countInl_stepM oracle hi,
-      eval_stepM oracle hf hi]
-    rw [Finset.sum_range_succ', Nat.add_zero]
-    rcases h : submodularMatroidGreedyStep f indep u (submodularMatroidGreedyChain f indep u t)
-      with _ | S'
-    · simp [submodularMatroidGreedyStep_eq_none_iff.mp h,
-        fun s => submodularMatroidGreedyChain_add_of_step_eq_none h (s + 1)]
-    · have hS' : S' = submodularMatroidGreedyChain f indep u (t + 1) := by
-        rw [submodularMatroidGreedyChain_succ, h, Option.getD_some]
-      dsimp only
-      rw [hS', ih (t + 1), Nat.add_comm]
-      congr 1
-      refine Finset.sum_congr rfl fun s _ => ?_
-      rw [Nat.add_right_comm, Nat.add_assoc]
+          (fun S => oracle (.inr (.indep S))) xs).card + 1), (xs.toFinset.card - t) :=
+  countInr_approxMatroidGreedyM oracle (fun S c₀ cs => scanCandidates_fst_mem _ S c₀ _ cs)
+    (eval_chooseExactM oracle) (countInr_chooseExactM oracle) xs
 
 /-- **Exact value-query count.** Round `t` of the greedy algorithm makes one value query per
 feasible candidate, so the query program makes exactly
@@ -288,38 +185,16 @@ theorem countInl_submodularMatroidGreedyQuery (xs : List α) :
       ∑ t ∈ Finset.range xs.toFinset.card,
         (feasibleCandidates (fun S => oracle (.inr (.indep S))) xs.eraseDups
           (submodularMatroidGreedyChain (fun S => oracle (.inl (.value S)))
-            (fun S => oracle (.inr (.indep S))) xs.eraseDups t)).length := by
-  simpa only [submodularMatroidGreedyQuery, submodularMatroidGreedyM,
-    submodularMatroidGreedyChain_zero, Nat.zero_add, List.length_eraseDups] using
-    countInl_loopM_chain oracle (fun _ => rfl) (fun _ => rfl) xs.eraseDups
-      xs.eraseDups.length 0
-
-private theorem countInl_le_countInr_loopM {indep : Finset α → Bool}
-    {f : Finset α → β} (hf : ∀ T, oracle (.inl (.value T)) = f T)
-    (hi : ∀ T, oracle (.inr (.indep T)) = indep T) (u : List α) (k : ℕ) (S : Finset α) :
-    SumQuery.countInl oracle
-        (submodularMatroidGreedyLoopM (fun T => SumQuery.liftInl (.value T))
-          (fun T => SumQuery.liftInr (.indep T)) u k S) ≤
-      SumQuery.countInr oracle
-        (submodularMatroidGreedyLoopM (fun T => SumQuery.liftInl (.value T))
-          (fun T => SumQuery.liftInr (.indep T)) u k S) := by
-  induction k generalizing S with
-  | zero => exact le_rfl
-  | succ k ih =>
-    simp only [submodularMatroidGreedyLoopM, SumQuery.countInl_bind, SumQuery.countInr_bind,
-      countInl_stepM oracle hi, countInr_stepM oracle hi, eval_stepM oracle hf hi]
-    have hle : (feasibleCandidates indep u S).length ≤ (u.filter (· ∉ S)).length :=
-      List.filter_sublist.length_le
-    rcases submodularMatroidGreedyStep f indep u S with _ | S'
-    · simpa using hle
-    · exact Nat.add_le_add hle (ih S')
+            (fun S => oracle (.inr (.indep S))) xs.eraseDups t)).length :=
+  countInl_approxMatroidGreedyM oracle (eval_chooseExactM oracle)
+    (countInl_chooseExactM oracle) xs
 
 /-- The query program makes at most as many value queries as independence queries. -/
 theorem countInl_le_countInr_submodularMatroidGreedyQuery (xs : List α) :
     SumQuery.countInl oracle (submodularMatroidGreedyQuery xs) ≤
       SumQuery.countInr oracle (submodularMatroidGreedyQuery xs) :=
-  countInl_le_countInr_loopM oracle (f := fun S => oracle (.inl (.value S)))
-    (indep := fun S => oracle (.inr (.indep S))) (fun _ => rfl) (fun _ => rfl) _ _ _
+  countInl_le_countInr_approxMatroidGreedyM oracle (eval_chooseExactM oracle)
+    (countInl_chooseExactM oracle) (countInr_chooseExactM oracle) xs
 
 /-! ### Upper bounds -/
 
@@ -327,18 +202,10 @@ theorem countInl_le_countInr_submodularMatroidGreedyQuery (xs : List α) :
 division. -/
 theorem two_mul_countInr_submodularMatroidGreedyQuery_le (xs : List α) :
     2 * SumQuery.countInr oracle (submodularMatroidGreedyQuery xs) ≤
-      xs.toFinset.card * (xs.toFinset.card + 1) := by
-  rw [countInr_submodularMatroidGreedyQuery]
-  set G := submodularMatroidGreedy (fun S => oracle (.inl (.value S)))
-    (fun S => oracle (.inr (.indep S))) xs
-  set n := xs.toFinset.card
-  have hG : G.card ≤ n := Finset.card_le_card (submodularMatroidGreedy_subset_toFinset _ _ xs)
-  have hmono : ∑ t ∈ Finset.range (G.card + 1), (n - t) ≤ ∑ t ∈ Finset.range (n + 1), t :=
-    (Finset.sum_le_sum_of_subset (Finset.range_mono (Nat.succ_le_succ hG))).trans_eq
-      (by simpa using Finset.sum_range_reflect id (n + 1))
-  exact (Nat.mul_le_mul_left 2 hmono).trans_eq (by
-    rw [Finset.sum_range_succ', Nat.add_zero]
-    exact Finset.two_mul_sum_range_natCast_succ (R := ℕ) n)
+      xs.toFinset.card * (xs.toFinset.card + 1) :=
+  two_mul_countInr_approxMatroidGreedyM_le oracle
+    (fun S c₀ cs => scanCandidates_fst_mem _ S c₀ _ cs)
+    (eval_chooseExactM oracle) (countInr_chooseExactM oracle) xs
 
 /-- At most `n (n + 1) / 2` value queries, `n = xs.toFinset.card`, stated without division. -/
 theorem two_mul_countInl_submodularMatroidGreedyQuery_le (xs : List α) :

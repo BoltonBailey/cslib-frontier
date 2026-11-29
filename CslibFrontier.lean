@@ -4564,6 +4564,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Parity
 public import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt.RandomPads
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Recursive
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.Reparameterisation
+public import CslibFrontier.Algorithms.Lean.Submodular.PipageRounding
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Representation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ZipFold
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.CountPlace
@@ -5950,6 +5951,7 @@ public import CslibFrontier.Foundations.Combinatorics.WeightedTail
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Speedup
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.TensorSelfImprovement
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Common
+public import CslibFrontier.Algorithms.Lean.Submodular.ApproxMatroidGreedy
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandThin
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.OffsetReader
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Program
@@ -6078,6 +6080,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.PigeonholeSeparat
 public import CslibFrontier.Foundations.RingTheory.Specialization
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.LowerBound
 public import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
+public import CslibFrontier.Algorithms.Lean.Query.Submodular.ApproxMatroidGreedy
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.ScanInsert
 public import CslibFrontier.Logics.FirstOrder.Problems.ColoringToCNF
@@ -9324,6 +9327,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Bo
 public import CslibFrontier.Computability.WordRAM.Multiword.Sub
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Crossing
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedRing
+public import CslibFrontier.Algorithms.Lean.Submodular.ContinuousGreedy
 public import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.WordSum
 public import CslibFrontier.Foundations.Data.MvPolynomial.ReproducingKernel

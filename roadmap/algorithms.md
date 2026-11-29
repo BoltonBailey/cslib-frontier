@@ -42,7 +42,7 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
 - **Minimum-cost arborescences** ([#3526](https://github.com/cslib-community/cslib-frontier/issues/3526)): sparse `O(n m)` implementations of the Chu–Liu/Edmonds algorithm, Tarjan's `O(m log n)` and the Gabow–Galil–Spencer–Tarjan `O(m + n log n)` implementations, and Edmonds' branching polytope (Theorem 2).
 - **Matroids** ([#2018](https://github.com/cslib-community/cslib-frontier/issues/2018)): a Word-RAM running time for the host computation of the exchange-graph matroid intersection solver, kept separate from its independence-oracle query counts.
   Extend to weighted matroid intersection.
-- **Submodular optimization:** the `α/(p+α)` bound for greedy over `p`-systems with an `α`-approximate marginal-gain oracle, the continuous greedy with pipage rounding for `1 - 1/e` over a matroid, knapsack constraints and non-monotone objectives.
+- **Submodular optimization:** knapsack constraints and non-monotone objectives.
   Value-oracle and independence-oracle calls are charged separately from each other and from their concrete realizations.
 - **Stable matching** ([#2990](https://github.com/cslib-community/cslib-frontier/issues/2990)): ties, rotations and the stable-matching poset, and stable roommates.
   A charged native implementation of deferred acceptance should run in `O(n^2)` time.
