@@ -26,7 +26,11 @@ Covers model boundaries including:
 * depth-exceeding semantically satisfying `ACC⁰` witness circuit (`depth > d`,
   `decodeExtWitness = none`, verifier SAT);
 * non-vacuous instantiation of `smallACC0WitnessLanguage_mem_NTIME_of_acc0SAT` and
-  `exists_hard_acc0Witness_of_quasilinear_reduction`.
+  `exists_hard_acc0Witness_of_quasilinear_reduction`, and a satisfying instance of
+  `CheckedACC0Decoders` for `checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT`;
+* the certificate check of `checkedACC0WitnessLanguage`: with a decoder that has a small
+  satisfying witness, a word is rejected under the satisfiable constant-`true` check circuit and
+  accepted under the unsatisfiable constant-`false` one.
 -/
 
 set_option linter.privateModule false
@@ -156,6 +160,17 @@ private theorem eval_testDecoder_sign (x : BitString 1) (j : Fin 3) :
     rw [Program.trace_gate_last]
     rfl
 
+/-- The depth-1 witness `testWitnessTrue` satisfies every clause of `testDecoder`. -/
+private theorem testWitnessTrue_satisfies : (toCNFExt 2 testDecoder).eval
+    (fun y => testWitnessTrue.eval (Unbounded.extInterpretation (modGate 2)) y 0) = true := by
+  rw [eval_toCNFExt_eq_true_iff]
+  intro x
+  rw [Cslib.Logic.PL.Clause.eval_eq_true_iff]
+  refine ⟨_, List.mem_ofFn.mpr ⟨0, rfl⟩, ?_⟩
+  rw [eval_testDecoder_sign x 0]
+  simp only [testWitnessTrue, Circuit.eval_oneGate]
+  exact decide_eq_true fun j => j.elim0
+
 /-- Boundary 1: valid satisfying depth-1 witness passes verification (`badClauseExt` and
 `certificateCircuitExt` are both unsatisfiable). -/
 theorem valid_satisfying_witness_passes :
@@ -170,15 +185,7 @@ theorem valid_satisfying_witness_passes :
       some testWitnessTrue := by
     simpa only [List.append_nil] using
       decodeExtWitness_frame_append testWitnessTrue depth_testWitnessTrue []
-  have hsat : (toCNFExt 2 testDecoder).eval
-      (fun y => testWitnessTrue.eval (Unbounded.extInterpretation (modGate 2)) y 0) = true := by
-    rw [eval_toCNFExt_eq_true_iff]
-    intro x
-    rw [Cslib.Logic.PL.Clause.eval_eq_true_iff]
-    refine ⟨_, List.mem_ofFn.mpr ⟨0, rfl⟩, ?_⟩
-    rw [eval_testDecoder_sign x 0]
-    simp only [testWitnessTrue, Circuit.eval_oneGate]
-    exact decide_eq_true fun j => j.elim0
+  have hsat := testWitnessTrue_satisfies
   refine ⟨hdec, (not_mem_SignatureCircuitSAT_badClauseExt_iff 2 testDecoder testWitnessTrue).2 hsat,
     (not_mem_SignatureCircuitSAT_certificateCircuitExt_iff 2 testDecoder 1 _).2
       ⟨testWitnessTrue, hdec, hsat⟩⟩
@@ -243,6 +250,61 @@ theorem nonvacuous_smallACC0WitnessLanguage_mem_NTIME :
       (ComputableInPolyTime.const testDecoder.code) (fun _ => depth_testDecoder)
       (fun x => by omega)⟩
 
+/-- A satisfying instance of `CheckedACC0Decoders`: a certificate of length `1`, the constant
+`false` check circuit and the decoder `testDecoder`. -/
+def testCheckedDecoders :
+    CheckedACC0Decoders 1 1 (fun _ => 1) (fun _ => 1) fun _ => 3 * (1 + 1) where
+  certLength _ := 1
+  slack := 1
+  check _ := Unbounded.constCircuit Unbounded.toExt false
+  decoder _ := testDecoder
+  certLength_polyTime := ComputableInPolyTime.const 1
+  certLength_le x := by simp
+  check_polyTime := ComputableInPolyTime.const _
+  decoder_polyTime := ComputableInPolyTime.const _
+  depth_check_le _ := Unbounded.depth_constCircuit_le false
+  depth_decoder_le _ := depth_testDecoder
+
+/-- Non-vacuous instantiation of `checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT` on
+`testCheckedDecoders`. -/
+theorem nonvacuous_checkedACC0WitnessLanguage_mem_NTIME :
+    ∃ (r_w : ℕ) (δ c₀ : ℝ), 0 < r_w ∧ 0 < δ ∧ δ < 1 ∧ 0 < c₀ ∧
+      checkedACC0WitnessLanguage 2 1 (q₁ := fun _ => 1) (q := fun _ => 1) (r := fun _ => 1)
+        testCheckedDecoders.check testCheckedDecoders.decoder testCheckedDecoders.certLength
+        (fun x => 2 ^ Nat.nthRoot r_w x.length) ∈
+        NTIME encBits fun n => ⌊(2 : ℝ) ^ ((n : ℝ) - c₀ * (n : ℝ) ^ δ)⌋₊ := by
+  obtain ⟨r_w, δ, c₀, hrw, hδ, hδ1, hc₀, hsim⟩ :=
+    checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT 1 1 1 (m := 2) (by decide)
+  exact ⟨r_w, δ, c₀, hrw, hδ, hδ1, hc₀,
+    hsim (r := fun _ => 1) testCheckedDecoders 1 (ComputableInPolyTime.const 1)
+      (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 1) (fun x => by omega)
+      (fun x => by omega)⟩
+
+/-- **The certificate check rejects.** Under the satisfiable constant-`true` check circuit no
+certificate passes, so every word is rejected, although the decoder `testDecoder` has the small
+satisfying witness `testWitnessTrue`. -/
+theorem checked_rejection_of_satisfiable_check (L : List Bool → ℕ) (x : List Bool) :
+    x ∉ checkedACC0WitnessLanguage 2 1 (q₁ := fun _ => 1) (q := fun _ => 1) (r := fun _ => 1)
+      (fun _ => Unbounded.constCircuit Unbounded.toExt true) (fun _ => testDecoder) (fun _ => 1)
+      L := by
+  rintro ⟨e, -, hC, -⟩
+  apply hC
+  rw [mem_SignatureCircuitSAT]
+  exact ⟨fun _ => false, Unbounded.eval_constCircuit _ _ _⟩
+
+/-- **The certificate check accepts.** Under the unsatisfiable constant-`false` check circuit the
+same word is accepted once the budget covers the code of `testWitnessTrue`. -/
+theorem checked_acceptance_of_unsatisfiable_check (x : List Bool) :
+    x ∈ checkedACC0WitnessLanguage 2 1 (q₁ := fun _ => 1) (q := fun _ => 1) (r := fun _ => 1)
+      (fun _ => Unbounded.constCircuit Unbounded.toExt false) (fun _ => testDecoder) (fun _ => 1)
+      (fun _ => (Circuit.encCode Unbounded.encExtOp testWitnessTrue.code).length) := by
+  refine ⟨[false], rfl, fun h => ?_, testWitnessTrue, depth_testWitnessTrue, le_rfl,
+    testWitnessTrue_satisfies⟩
+  rw [mem_SignatureCircuitSAT] at h
+  obtain ⟨y, hy⟩ := h
+  rw [Unbounded.eval_constCircuit] at hy
+  exact Bool.false_ne_true hy
+
 /-- Non-vacuous instantiation of `exists_hard_acc0Witness_of_quasilinear_reduction`. -/
 example :
     ∃ (r_w : ℕ) (H : Set (List Bool)), 0 < r_w ∧ H ∈ NTIME encBits (fun n => 2 ^ n) ∧
@@ -255,7 +317,7 @@ example :
         (∀ x, (D x).depth ≤ 1) →
         (∀ x, q x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) →
         (∀ x, x ∈ H ↔ (toCNFExt 2 (D x)).Satisfiable) →
-        ∃ x ∈ H, ¬ ∃ W : Circuit Unbounded.extSignature (r x) 1,
+        ∀ N₀ : ℕ, ∃ x ∈ H, N₀ ≤ x.length ∧ ¬ ∃ W : Circuit Unbounded.extSignature (r x) 1,
           W.depth ≤ 1 ∧
           (Circuit.encCode Unbounded.encExtOp W.code).length ≤ 2 ^ Nat.nthRoot r_w x.length ∧
           (toCNFExt 2 (D x)).eval
