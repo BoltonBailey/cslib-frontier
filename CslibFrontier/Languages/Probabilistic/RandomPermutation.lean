@@ -92,6 +92,9 @@ with polymorphic bidirectional query deduplication over arbitrary `[DecidableEq 
   `Cslib.RandomPermutation.run_interpret_answer_complete`,
   `Cslib.RandomPermutation.uniform_interpret_eq_lazy`: exact eager/lazy equivalence for
   bidirectional random permutations.
+* `Cslib.RandomPermutation.card_unusedDomain_ge`, `Cslib.RandomPermutation.card_unusedRange_ge`,
+  `Cslib.RandomPermutation.uniformPerm_swap_eq_uniform`: cache cardinality lower bounds and
+  invariance of a uniform permutation under left-swap rerandomization.
 * `Cslib.RandomPermutation.uniformPerm_bind_apply_le_forgetful`,
   `Cslib.RandomPermutation.forgetfulAnswer_bind_apply_le_uniformPerm`,
   `Cslib.RandomPermutation.toOuterMeasure_forgetfulAnswer_le_pairwise_and_length_le_add`,
@@ -765,6 +768,38 @@ def extPerms (cache : Cache α) : Finset (Equiv.Perm α) :=
 @[simp] theorem mem_unusedRange_iff {cache : Cache α} {y : α} :
     y ∈ unusedRange cache ↔ invLookup cache y = none := by
   simp [unusedRange]
+
+private lemma card_sdiff_map_ge {cache : Cache α} (proj : α × α → α) (s : Finset α)
+    (hs : Finset.univ \ (cache.map proj).toFinset ⊆ s) :
+    Fintype.card α - cache.length ≤ s.card := by
+  calc Fintype.card α - cache.length
+      ≤ Fintype.card α - (cache.map proj).toFinset.card := by
+        have h1 : (cache.map proj).toFinset.card ≤ cache.length := by
+          simpa using (cache.map proj).toFinset_card_le
+        omega
+    _ = (Finset.univ \ (cache.map proj).toFinset).card := by
+        rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ]
+    _ ≤ s.card := Finset.card_le_card hs
+
+/-- The number of unused domain elements is at least `|α| - cache.length`. -/
+theorem card_unusedDomain_ge (cache : Cache α) :
+    Fintype.card α - cache.length ≤ (unusedDomain cache).card := by
+  refine card_sdiff_map_ge Prod.fst (unusedDomain cache) fun x hx => ?_
+  rw [Finset.mem_sdiff, List.mem_toFinset] at hx
+  rw [mem_unusedDomain_iff]
+  by_contra hne
+  obtain ⟨y, hy⟩ := Option.ne_none_iff_exists'.mp hne
+  exact hx.2 (List.mem_map.mpr ⟨(x, y), mem_of_lookup_eq_some hy, rfl⟩)
+
+/-- The number of unused range elements is at least `|α| - cache.length`. -/
+theorem card_unusedRange_ge (cache : Cache α) :
+    Fintype.card α - cache.length ≤ (unusedRange cache).card := by
+  refine card_sdiff_map_ge Prod.snd (unusedRange cache) fun y hy => ?_
+  rw [Finset.mem_sdiff, List.mem_toFinset] at hy
+  rw [mem_unusedRange_iff]
+  by_contra hne
+  obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.mp hne
+  exact hy.2 (List.mem_map.mpr ⟨(x, y), mem_of_invLookup_eq_some hx, rfl⟩)
 
 /-- A permutation `π` belongs to `extPerms cache` iff `AgreesWith cache π`. -/
 @[simp] theorem mem_extPerms_iff {cache : Cache α} {π : Equiv.Perm α} :
@@ -1541,6 +1576,67 @@ theorem abs_sub_uniformPerm_uniformFunc_le {β γ : Type}
       Probability.PMF.pi_uniformOfFintype]
   simpa only [interpret_evalPerm_liftForward, hfunc] using
     abs_sub_uniformPerm_forgetful_le (isQueryBounded_liftForward hQ) next c
+
+/-- Swapping `π x₀` with an independent uniform element `y` leaves a uniformly random permutation
+invariant in distribution. -/
+theorem uniformPerm_swap_eq_uniform (x₀ : α) :
+    ((PMF.uniformOfFintype (Equiv.Perm α)).bind fun π =>
+      (PMF.uniformOfFintype α).map fun y => Equiv.swap (π x₀) y * π) =
+      PMF.uniformOfFintype (Equiv.Perm α) := by
+  ext σ
+  simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply]
+  have hfiber (π : Equiv.Perm α) :
+      (∑' y : α, (if σ = Equiv.swap (π x₀) y * π then
+          (Fintype.card α : ℝ≥0∞)⁻¹ else 0)) =
+        if Equiv.swap (π x₀) (σ x₀) * π = σ then (Fintype.card α : ℝ≥0∞)⁻¹ else 0 := by
+    rw [tsum_fintype]
+    refine (Finset.sum_eq_single (σ x₀) ?_ ?_).trans ?_
+    · intro y _ hy
+      have hne : σ ≠ Equiv.swap (π x₀) y * π := fun h => by
+        have hx := congrArg (fun p : Equiv.Perm α => p x₀) h
+        simp only [Equiv.Perm.mul_apply, Equiv.swap_apply_left] at hx
+        exact hy hx.symm
+      simp [hne]
+    · intro hmem
+      exact absurd (Finset.mem_univ _) hmem
+    · have hiff : (σ = Equiv.swap (π x₀) (σ x₀) * π) ↔ (Equiv.swap (π x₀) (σ x₀) * π = σ) := eq_comm
+      simp only [hiff]
+  have hsum :
+      (∑' π : Equiv.Perm α,
+        (Fintype.card (Equiv.Perm α) : ℝ≥0∞)⁻¹ *
+          ∑' y : α, (if σ = Equiv.swap (π x₀) y * π then
+            (Fintype.card α : ℝ≥0∞)⁻¹ else 0)) =
+      (∑' π : Equiv.Perm α,
+        (Fintype.card (Equiv.Perm α) : ℝ≥0∞)⁻¹ *
+          (if Equiv.swap (π x₀) (σ x₀) * π = σ then (Fintype.card α : ℝ≥0∞)⁻¹ else 0)) :=
+    tsum_congr fun π => congrArg _ (hfiber π)
+  rw [hsum, ENNReal.tsum_mul_left, tsum_fintype]
+  have hcount :
+      (∑ π ∈ Finset.univ,
+        if Equiv.swap (π x₀) (σ x₀) * π = σ then (Fintype.card α : ℝ≥0∞)⁻¹ else 0) = 1 := by
+    let g : α → Equiv.Perm α := fun a => Equiv.swap a (σ x₀) * σ
+    have hg_inj : Function.Injective g := fun a₁ a₂ h => by
+      have hx := congrArg (fun p : Equiv.Perm α => p x₀) h
+      simpa [g] using hx
+    have hset : Finset.univ.filter (fun π : Equiv.Perm α => Equiv.swap (π x₀) (σ x₀) * π = σ) =
+        Finset.univ.image g := by
+      ext π
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
+      constructor
+      · intro h
+        refine ⟨π x₀, ?_⟩
+        dsimp only [g]
+        have := congrArg (fun q : Equiv.Perm α => Equiv.swap (π x₀) (σ x₀) * q) h
+        simpa [← mul_assoc] using this.symm
+      · rintro ⟨a, rfl⟩
+        have hax : g a x₀ = a := by simp [g]
+        rw [hax]
+        simp [g, ← mul_assoc]
+    rw [← Finset.sum_filter, hset, Finset.sum_const, Finset.card_image_of_injective _ hg_inj,
+      Finset.card_univ, nsmul_eq_mul]
+    exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+      (ENNReal.natCast_ne_top _)
+  rw [hcount, mul_one]
 
 end Finite
 
