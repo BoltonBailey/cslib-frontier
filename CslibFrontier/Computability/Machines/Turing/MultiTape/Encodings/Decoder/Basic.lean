@@ -24,7 +24,8 @@ output degrees. The basic constructors preserve totality and the round-trip law.
 
 * `Turing.MultiTapeTM.Decoder`: total decoding with independent cost and output degrees.
 * `Turing.MultiTapeTM.Decoder.computableInPolyTime`: the ordinary polynomial-time certificate.
-* `Turing.MultiTapeTM.Decoder.bits`, `.unary`, `.bool`, `.option`, `.pair`, `.map`: basic decoders.
+* `Turing.MultiTapeTM.Decoder.bits`, `.unary`, `.bool`, `.unit`, `.option`, `.pair`, `.map`:
+  basic decoders.
 
 ## Main results
 
@@ -70,6 +71,12 @@ def bool : Decoder encBool where
   decode w := w.headD false
   decode_enc _ := rfl
   computable := ⟨1, 1, Internal.DecoderWords.bool_degree⟩
+
+/-- The unique unit value is decoded from any word. -/
+def unit : Decoder encUnit where
+  decode _ := ()
+  decode_enc _ := rfl
+  computable := ⟨_, _, ComputableInDegree.const ()⟩
 
 private theorem option_decode_degree {decode : List Bool → α} {d e : ℕ}
     (h : ComputableInDegree decode encBits enc d e) :
