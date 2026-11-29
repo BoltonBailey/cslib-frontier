@@ -150,9 +150,41 @@ jobs:
       - name: "Documentation pins"
         run: python3 -B scripts/check_docs.py --config-only
 
-  lean-checks:
+  # Holds pull-request and merge-group builds on a standard runner, which is not billed, until
+  # `main` has saved a `.lake` snapshot for the current pins (scripts/ci/cold_cache_gate.py).
+  # `lean-checks` starts whatever this job's result. A pull request waits up to 300 minutes. A merge
+  # group waits as long as the merge queue's check timeout allows, counted from the creation of
+  # this run; the script reads the timeout from the rules of `main`. Set DISABLE_COLD_CACHE_GATE to
+  # `1` or `true` to skip the job.
+  cold-cache-gate:
     needs: select-checks
-    if: needs.select-checks.outputs.lean == 'true'
+    if: >-
+      needs.select-checks.outputs.lean == 'true' &&
+      (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
+      vars.DISABLE_COLD_CACHE_GATE != 'true' && vars.DISABLE_COLD_CACHE_GATE != '1' &&
+      vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+    name: Wait for the first main cache
+    runs-on: ubuntu-latest
+    # The script stops by its own deadline; this only backstops a hang.
+    timeout-minutes: 310
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          sparse-checkout: scripts/ci
+      # The prefix is the `restore-keys` value of the `.lake` restore in `lean-checks`.
+      - name: Wait while main builds the first snapshot for these pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAKE_KEY_PREFIX: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+        run: python3 -B scripts/ci/cold_cache_gate.py
+
+  lean-checks:
+    needs: [select-checks, cold-cache-gate]
+    if: ${{ !cancelled() && needs.select-checks.result == 'success' && needs.select-checks.outputs.lean == 'true' }}
     # Pushes to `main` run on the runner named by MAIN_BUILD_RUNNER when set, and merge groups run
     # on MERGE_GROUP_RUNNER when set; larger runners are billed even in public repositories. Pull
     # requests, manual runs, and events whose variable is unset always use the standard runner.
