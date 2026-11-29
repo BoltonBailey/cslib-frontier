@@ -6126,6 +6126,7 @@ public import CslibFrontier.Computability.RelationAlgebra.Undecidable
 public import CslibFrontier.Foundations.Quantum.PauliGroup
 public import CslibFrontier.Computability.PropertyTesting.Linearity
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.FormulaGateCoordinateEvaluation
+public import CslibFrontier.Probability.OptimalStopping.ProphetSecretary
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Radix
 public import CslibFrontier.Logics.Propositional.CSP.HardCore
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.PowerAmplification
@@ -8347,6 +8348,7 @@ public import CslibFrontier.Foundations.Data.Fin.Decode
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionRawStability
 public import CslibFrontier.Computability.PointerMachine.Renaming
 public import CslibFrontier.Crypto.Computational.CollisionResistant.BruteForce
+public import CslibFrontier.Probability.OptimalStopping.MatroidProphet
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Pre
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMNBounds
 public import CslibFrontier.Probability.HashFamily.IntegerBox
