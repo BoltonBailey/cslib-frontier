@@ -24,9 +24,10 @@ satisfiability (`cspDecideNice`, `cspDecideRooted`).
 
 Using `SimpleGraph.RootedTreeDecomposition.toNiceTreePruned`, any supplied rooted tree
 decomposition `R` of width `w` is converted to a nice tree decomposition of width at most `w` and
-size at most `(3 * w + 5) * (card V + 1)`. Machine-level running-time bounds charging bag list
-construction and erasure, materialized constraint truth-table lookups, radix projections, and
-bounded-word arithmetic live in `CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP`.
+size at most `(3 * w + 5) * (card V + 1)`. Machine-level running-time bounds over pre-serialized
+nice tree decompositions and pre-materialized constraint truth tables (logarithmic-word decision
+and single-word wide-word exact counting) live in
+`CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP`.
 
 ## Main definitions
 

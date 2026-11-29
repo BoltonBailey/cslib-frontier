@@ -137,6 +137,8 @@ instance : WordEncoding NodeEnv := .ofEquiv NodeEnv.equiv
       ∃ (F_lo : ℕ) (counting : Bool) (child : NiceTree ℕ)
         (cs : List (ConstraintTable env.q)) (vars : List ℕ),
         env.mode = (if counting then 1 else 0) ∧
+        HoldsIn env.varsPtr vars s ∧
+        vars.length = env.varsLen ∧
         (∀ u ∈ bagList child, Fits w u) ∧
         NodeDescAt F_lo counting env.q cs vars child
           (env.descBase + 4 * s.mem (env.treePtr + 4 * cur + 2)) s ∧
@@ -146,8 +148,9 @@ instance : WordEncoding NodeEnv := .ofEquiv NodeEnv.equiv
           max (bagList child).length
             (((bagList child).erase (s.mem (env.treePtr + 4 * cur + 1))).length +
               env.q ^ ((bagList child).erase (s.mem (env.treePtr + 4 * cur + 1))).length)) ∧
-        Fits w (if counting then env.q ^ (NiceTree.forget
-          (s.mem (env.treePtr + 4 * cur + 1)) child).size else 1)) ∨
+        Fits w (if counting then
+          env.q ^ activeForgetCount vars (.forget (s.mem (env.treePtr + 4 * cur + 1)) child)
+        else 1)) ∨
    (s.mem (env.treePtr + 4 * cur) ≠ 0 ∧ s.mem (env.treePtr + 4 * cur) ≠ 1 ∧
       s.mem (env.treePtr + 4 * cur) ≠ 2 ∧
       0 < env.q ∧ Fits w env.q ∧
@@ -161,7 +164,7 @@ instance : WordEncoding NodeEnv := .ofEquiv NodeEnv.equiv
           (env.descBase + 4 * s.mem (env.treePtr + 4 * cur + 3)) s ∧
         Fits w (env.q ^ (bagList right).length) ∧
         Fits w (s.frontier + env.q ^ (bagList left).length) ∧
-        Fits w (if counting then env.q ^ (NiceTree.join left right).size else 1)))
+        Fits w (if counting then env.q ^ activeForgetCount vars (.join left right) else 1)))
 
 /-- Exact-basis Word-RAM realization certificate for `nodeStep`. -/
 private theorem nodeStep_realizes :
@@ -323,6 +326,7 @@ abbrev SubtreeFullSpec (w : ℕ) (inst : TreeCSPInstance) (S : NiceTree ℕ) (of
   offset + S.size ≤ inst.tree.size →
   maxTableExp S ≤ maxTableExp inst.tree →
   maxTreeVert S ≤ maxTreeVert inst.tree →
+  activeForgetCount inst.vars S ≤ activeForgetCount inst.vars inst.tree →
   Memory.WellFormed w s →
   F_lo ≤ s.frontier →
   s.frontier + S.size * (maxTableExp inst.tree + 2 + inst.domainSize ^ maxTableExp inst.tree) ≤

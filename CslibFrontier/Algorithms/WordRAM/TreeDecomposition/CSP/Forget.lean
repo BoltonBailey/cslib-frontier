@@ -275,7 +275,7 @@ private theorem forgetFillProg_spec {w : ℕ} (counting : Bool) (a : ForgetFillA
     (hcTbl_hi : a.cTblPtr + a.q ^ a.cBagLen ≤ a.tblPtr)
     (htblLen : a.tblLen = a.q ^ a.bagLen)
     (htbl_hi : a.tblPtr + a.tblLen ≤ s.frontier)
-    (hfit_cap : Fits w (if counting then a.q ^ (NiceTree.forget a.v child).size else 1)) :
+    (hfit_cap : Fits w (if counting then a.q ^ activeForgetCount vars (.forget a.v child) else 1)) :
     let targetTbl := dpInstTree counting a.q cs vars (.forget a.v child)
     let s₁ := (Memory.spec 0).clientState s (forgetFillProg a)
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (forgetFillProg a)) ∧
@@ -318,14 +318,14 @@ private theorem forgetFillProg_spec {w : ℕ} (counting : Bool) (a : ForgetFillA
             (Function.update (ofRadix a.q ((bagList child).erase a.v) m) a.v 0) <
               (dpInstTree false a.q cs vars child).length :=
           (length_dpInstTree false a.q cs vars child).symm ▸ toRadix_lt hq _ _
-        have := mem_dpInstTree_le false hq cs vars child _ (List.getElem_mem hlt)
+        have := mem_dpInstTree_le false cs vars child _ (List.getElem_mem hlt)
         simp only [Bool.false_eq_true, ↓reduceIte, List.getD_eq_getElem?_getD,
           List.getElem?_eq_getElem hlt, Option.getD_some] at this ⊢
         split_ifs <;> omega
       · simp
   have hentry_fit : Fits w entryVal :=
     hfit_cap.of_le
-      (mem_dpInstTree_le counting hq cs vars (.forget a.v child) _ (List.getElem_mem _))
+      (mem_dpInstTree_le counting cs vars (.forget a.v child) _ (List.getElem_mem _))
   have hin' := Memory.FramedTriple.mono (Q' := fun r t' => r = entryVal ∧ t' = t) hin le_rfl
     fun r t' h => ⟨h.1.trans (hr_in.symm.trans hval_eq), h.2⟩
   obtain ⟨hv, hc, -, hr, hst⟩ := framedTriple_iff_realization.mp (show Memory.FramedTriple w t
@@ -442,7 +442,7 @@ theorem forgetNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : ForgetNodeArgs
     (hfit_peak : Fits w (s.frontier +
       max (bagList child).length
         (((bagList child).erase a.v).length + a.q ^ ((bagList child).erase a.v).length)))
-    (hfit_cap : Fits w (if counting then a.q ^ (NiceTree.forget a.v child).size else 1)) :
+    (hfit_cap : Fits w (if counting then a.q ^ activeForgetCount vars (.forget a.v child) else 1)) :
     let LB := (bagList child).erase a.v
     let sEnd := (Memory.spec 0).clientState s (forgetNodeProg a)
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (forgetNodeProg a)) ∧
@@ -572,6 +572,8 @@ theorem forgetNodeProg_realizes :
         ∃ (F_lo : ℕ) (counting : Bool) (child : NiceTree ℕ)
           (cs : List (ConstraintTable a.q)) (vars : List ℕ),
           a.mode = (if counting then 1 else 0) ∧
+          HoldsIn a.varsPtr vars s ∧
+          vars.length = a.varsLen ∧
           (∀ u ∈ bagList child, Fits w u) ∧
           NodeDescAt F_lo counting a.q cs vars child a.dChild s ∧
           F_lo ≤ s.frontier ∧
@@ -579,14 +581,14 @@ theorem forgetNodeProg_realizes :
           Fits w (s.frontier +
             max (bagList child).length
               (((bagList child).erase a.v).length + a.q ^ ((bagList child).erase a.v).length)) ∧
-          Fits w (if counting then a.q ^ (NiceTree.forget a.v child).size else 1))
+          Fits w (if counting then a.q ^ activeForgetCount vars (.forget a.v child) else 1))
       (fun _ _ => 0) := by
   unfold forgetNodeProg
   realize [eraseBagProg_realizes, powProg_realizes, bagMemProg_realizes,
     forgetFillProg_realizes, writeDescProg_realizes]
   all_goals
     obtain ⟨hq, h3, hfit_q, hfit_vars, hdCh, hdCur, F_lo, counting, child, cs, vars, hmode,
-      hfit_elems, hch, hFlo, hfit_cPow, hfit_peak, hfit_cap⟩ := h
+      hvars_h, hvars_len, hfit_elems, hch, hFlo, hfit_cPow, hfit_peak, hfit_cap⟩ := h
     have h1 : Fits w 1 := h3.of_le (by decide)
     try rw [hch.bag_len]
     obtain ⟨_, hr_er, hfr_er, hp_er, _, _⟩ :=
@@ -608,7 +610,7 @@ theorem forgetNodeProg_realizes :
     have hc_bag := hch.bag_holds.1
     have hc_tbl : s.mem (d.dChild + 2) + d.q ^ (bagList child).length ≤ s.frontier :=
       length_dpInstTree counting d.q cs vars child ▸ hch.tbl_holds.1
-    let cCap := if counting then d.q ^ child.size else 1
+    let cCap := if counting then d.q ^ activeForgetCount vars child else 1
     have hex_er : ∃ xs : List ℕ,
         HoldsIn (s.mem d.dChild) xs s ∧
         xs.length = (bagList child).length ∧
@@ -618,7 +620,13 @@ theorem forgetNodeProg_realizes :
       ⟨bagList child, hch.bag_holds, rfl, hc_bag, hfit_elems, hfit_peak.of_le (by omega)⟩
     have hf_tblEnd : Fits w (s₁.frontier + tblLen) :=
       hfit_peak.of_le (by rw [hfr_er]; dsimp only [bagLen, tblLen]; omega)
-    have hex_fill (dLim : ℕ) (hdLim_le : dLim ≤ d.q) :
+    have hbm_res :
+        (Memory.spec 0).clientResult s₂ (bagMemProg ⟨d.v, d.varsPtr, d.varsLen⟩) =
+          if d.v ∈ vars then 1 else 0 := by
+      have hspec := (bagMemProg_spec (w := w) ⟨d.v, d.varsPtr, d.varsLen⟩
+        (hvars_h.mono_frontier hp_all) hvars_len).2.2.1
+      simpa only [memBag_eq_decide, decide_eq_true_eq] using hspec
+    have hex_fill (dLim : ℕ) (hdLim : dLim = 1 ∨ (dLim = d.q ∧ d.v ∈ vars)) :
         ∃ (cTbl : List ℕ) (cCap' : ℕ),
           s.mem (d.dChild + 2) + d.q ^ (bagList child).length ≤ s₁.frontier ∧
           HoldsIn (s.mem (d.dChild + 2)) cTbl s₂ ∧
@@ -627,16 +635,28 @@ theorem forgetNodeProg_realizes :
           (d.mode = 1 → Fits w (dLim * cCap')) := by
       refine ⟨dpInstTree counting d.q cs vars child, cCap, by rw [hfr_er]; omega,
         hch.tbl_holds.mono_frontier hp_all, length_dpInstTree _ _ _ _ _,
-        mem_dpInstTree_le counting hq cs vars child, fun hm1 => ?_⟩
+        mem_dpInstTree_le counting cs vars child, fun hm1 => ?_⟩
       cases counting
       · exact absurd hm1 (by simp [hmode])
-      · simp only [↓reduceIte, NiceTree.size_forget, Nat.pow_succ, Nat.mul_comm] at hfit_cap
-        exact hfit_cap.of_le (Nat.mul_le_mul_right _ hdLim_le)
+      · simp only [cCap, ↓reduceIte] at hfit_cap ⊢
+        rcases hdLim with rfl | ⟨rfl, hv⟩
+        · rw [Nat.one_mul]
+          exact hfit_cap.of_le
+            (Nat.pow_le_pow_right hq (activeForgetCount_le_forget vars d.v child))
+        · simp only [activeForgetCount, ite_eq_left hv, Nat.pow_succ, Nat.mul_comm] at hfit_cap
+          exact hfit_cap
     repeat (
       first
       | assumption
-      | exact hex_fill d.q le_rfl
-      | exact hex_fill 1 (by omega)
+      | exact hex_fill 1 (.inl rfl)
+      | exact hex_fill d.q (.inr ⟨rfl, by
+          simp only [hch.bag_len, hr_er, powProg_result] at hc
+          rw [powProg_state] at hc
+          have hc' : (Memory.spec 0).clientResult s₂
+              (bagMemProg ⟨d.v, d.varsPtr, d.varsLen⟩) = 1 := hc
+          rw [hbm_res] at hc'
+          by_contra hv
+          simp [hv] at hc'⟩)
       | exact hdCh.of_le (by omega)
       | exact hfit_peak.of_le (by omega))
 
