@@ -17,8 +17,8 @@ A rope is a persistent sequence stored as a binary tree whose leaves hold non-em
 most `B` elements and whose internal nodes cache their length and height. This file defines the
 raw tree, its three independent well-formedness predicates and the basic API, and proves that
 every operation agrees with the `List` model given by `toList`. Bulk construction is
-well-formed. Rotations and the height bound are in `Rope.Balance`; join and split are open
-objectives of cslib-community/cslib-frontier#3670.
+well-formed. Rotations and the height bound are in `Rope.Balance`, and join is in `Rope.Join`.
+Split is an open objective of cslib-community/cslib-frontier#3670.
 
 `Rope α` is a plain inductive type with no proof fields, so malformed trees can be written down.
 Well-formedness `IsWF B t` is a hypothesis of theorems, never part of the type, and splits into
@@ -36,6 +36,7 @@ other modules.
 * `Cslib.DataStructure.Rope`: the raw rope tree.
 * `Rope.length`, `Rope.height`, `Rope.structuralHeight`, `Rope.leaves`: cached and structural
   size measures.
+* `Rope.chunks`: the leaf chunks in order.
 * `Rope.CacheCorrect`, `Rope.Chunked`, `Rope.Balanced`, `Rope.IsWF`: the well-formedness
   predicates, each decidable.
 * `Rope.mkNode`: a node with recomputed caches, eliminating empty children.
@@ -48,6 +49,7 @@ other modules.
 
 * `Rope.length_eq_length_toList`, `Rope.height_eq_structuralHeight`: cached fields agree with
   the model and the structure.
+* `Rope.flatten_chunks`: the model is the concatenation of the leaf chunks.
 * `Rope.get?_eq_getElem?`, `Rope.toList_map`, `Rope.foldl_eq`, `Rope.foldr_eq`: the operations
   agree with the `List` model. Membership is membership in `toList` (`Rope.mem_toList`).
 * `Rope.toList_ofList`, `Rope.isWF_ofList`: bulk construction represents its input and, for
@@ -110,6 +112,12 @@ variable {α : Type u}
   | .leaf _ => 1
   | .node _ _ l r => l.leaves + r.leaves
 
+/-- The leaf chunks, from left to right. -/
+@[expose] def chunks : Rope α → List (List α)
+  | .empty => []
+  | .leaf xs => [xs]
+  | .node _ _ l r => l.chunks ++ r.chunks
+
 /-- Whether the rope is the `empty` constructor. -/
 @[expose] def isEmpty : Rope α → Bool
   | .empty => true
@@ -150,6 +158,11 @@ structure IsWF (B : ℕ) (t : Rope α) : Prop where
 @[simp] theorem height_empty : (empty : Rope α).height = 0 := rfl
 @[simp] theorem height_leaf (xs : List α) : (leaf xs).height = 0 := rfl
 @[simp] theorem height_node (n h : ℕ) (l r : Rope α) : (node n h l r).height = h := rfl
+@[simp] theorem chunks_empty : (empty : Rope α).chunks = [] := rfl
+@[simp] theorem chunks_leaf (xs : List α) : (leaf xs).chunks = [xs] := rfl
+@[simp] theorem chunks_node (n h : ℕ) (l r : Rope α) :
+    (node n h l r).chunks = l.chunks ++ r.chunks := rfl
+
 @[simp] theorem isEmpty_empty : (empty : Rope α).isEmpty = true := rfl
 @[simp] theorem isEmpty_leaf (xs : List α) : (leaf xs).isEmpty = false := rfl
 @[simp] theorem isEmpty_node (n h : ℕ) (l r : Rope α) : (node n h l r).isEmpty = false := rfl
@@ -213,6 +226,9 @@ theorem height_eq_structuralHeight {t : Rope α} (hc : CacheCorrect t) :
 
 @[simp] theorem mkNode_empty_right (l : Rope α) : mkNode l .empty = l := by
   cases l <;> rfl
+
+@[simp] theorem chunks_mkNode (l r : Rope α) : (mkNode l r).chunks = l.chunks ++ r.chunks := by
+  cases l <;> cases r <;> simp [mkNode]
 
 theorem cacheCorrect_mkNode {l r : Rope α} (hl : CacheCorrect l) (hr : CacheCorrect r) :
     CacheCorrect (mkNode l r) := by
@@ -334,6 +350,10 @@ private theorem foldr_cons_eq (t : Rope α) (tail : List α) :
 
 @[simp] theorem toList_mkNode (l r : Rope α) : (mkNode l r).toList = l.toList ++ r.toList := by
   cases l <;> cases r <;> simp [mkNode]
+
+/-- The model is the concatenation of the leaf chunks. -/
+theorem flatten_chunks (t : Rope α) : t.chunks.flatten = t.toList := by
+  induction t <;> simp_all
 
 /-- The cached length is the length of the model when the caches are correct. -/
 theorem length_eq_length_toList {t : Rope α} (hc : CacheCorrect t) :

@@ -32,8 +32,10 @@ a leaf both have height `0`.
 
 ## Main results
 
-* `Rope.toList_balanceNode`, `Rope.isWF_balanceNode`, `Rope.height_balanceNode`: the list model,
-  well-formedness and the height effect of `balanceNode`.
+* `Rope.toList_balanceNode`, `Rope.chunks_balanceNode`, `Rope.isWF_balanceNode`,
+  `Rope.height_balanceNode`: the list model, the leaf chunks, well-formedness and the height effect
+  of `balanceNode`.
+* `Rope.balanceNode_eq_mkNode`: `balanceNode` is `mkNode` when the heights differ by at most one.
 * `Rope.leaves_le_length`: a chunked rope has at most as many leaves as elements.
 * `Rope.fib_height_le_leaves`: the Fibonacci lower bound on the number of leaves of a non-empty
   well-formed rope.
@@ -97,28 +99,49 @@ private theorem balanceNode_of_isEmpty_eq_false {l r : Rope α} (hl : l.isEmpty 
       else if l.height + 1 < r.height then balanceR l r else mkNode l r := by
   cases l <;> cases r <;> simp_all [balanceNode]
 
-/-! ### The list model -/
+/-- `balanceNode` makes a plain node when the heights already differ by at most one. -/
+theorem balanceNode_eq_mkNode {l r : Rope α} (h₁ : l.height ≤ r.height + 1)
+    (h₂ : r.height ≤ l.height + 1) : balanceNode l r = mkNode l r := by
+  cases hl : l.isEmpty
+  · cases hr : r.isEmpty
+    · rw [balanceNode_of_isEmpty_eq_false hl hr]
+      simp only [show ¬r.height + 1 < l.height by omega, show ¬l.height + 1 < r.height by omega,
+        ↓reduceIte]
+    · simp [isEmpty_iff.1 hr]
+  · simp [isEmpty_iff.1 hl]
 
-private theorem toList_balanceL (l r : Rope α) : (balanceL l r).toList = l.toList ++ r.toList := by
+@[simp] theorem isEmpty_balanceNode (l r : Rope α) :
+    (balanceNode l r).isEmpty = (l.isEmpty && r.isEmpty) := by
+  cases l <;> cases r <;> simp only [balanceNode, balanceL, balanceR] <;> (repeat' split) <;>
+    simp_all
+
+/-! ### The list model and the leaf chunks -/
+
+private theorem chunks_balanceL (l r : Rope α) : (balanceL l r).chunks = l.chunks ++ r.chunks := by
   unfold balanceL
   split <;> (try split) <;> simp
 
-private theorem toList_balanceR (l r : Rope α) : (balanceR l r).toList = l.toList ++ r.toList := by
+private theorem chunks_balanceR (l r : Rope α) : (balanceR l r).chunks = l.chunks ++ r.chunks := by
   unfold balanceR
   split <;> (try split) <;> simp
 
-/-- `balanceNode` represents the concatenation of its arguments, with no hypotheses. -/
-@[simp] theorem toList_balanceNode (l r : Rope α) :
-    (balanceNode l r).toList = l.toList ++ r.toList := by
+/-- `balanceNode` keeps the leaf chunks of its arguments, in order. -/
+@[simp] theorem chunks_balanceNode (l r : Rope α) :
+    (balanceNode l r).chunks = l.chunks ++ r.chunks := by
   unfold balanceNode
   split
   · simp
   · simp
   · split
-    · exact toList_balanceL _ _
+    · exact chunks_balanceL _ _
     · split
-      · exact toList_balanceR _ _
+      · exact chunks_balanceR _ _
       · simp
+
+/-- `balanceNode` represents the concatenation of its arguments, with no hypotheses. -/
+@[simp] theorem toList_balanceNode (l r : Rope α) :
+    (balanceNode l r).toList = l.toList ++ r.toList := by
+  simp [← flatten_chunks]
 
 /-! ### Well-formedness and the height effect -/
 
