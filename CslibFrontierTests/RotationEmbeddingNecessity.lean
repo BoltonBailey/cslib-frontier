@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.VertexPlacement
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.VertexTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.FrozenReferencePaths
-import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRouteMoves
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceMovePerturbation
 import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
 import Mathlib.Topology.MetricSpace.Bounded
 import Mathlib.Tactic.FinCases
@@ -491,5 +491,31 @@ example :
     rw [hD]
     exact hcontact (Dart.vertex (e, false)) (by decide +kernel) e f (by decide +kernel)
       z hz'.1 hz'.2 hfz
+
+-- A regular drawing retains the odd move on the loop's middle edge.
+example :
+    let e : Fin (subdivisionGraph fixedLoop).edges.length := ⟨1, by decide⟩
+    let ref := referenceDrawing fixedLoop
+    ∃ D : PolygonalDrawing (subdivisionGraph fixedLoop),
+      D.HasRegularContacts ∧
+      (D.route e).rayParity 1 (D.vertex 0) = (ref.route e).rayParity 1 (ref.vertex 0) + true ∧
+      ∀ (i : Fin (D.route e).segments) (t : ℝ), t ∈ Set.Icc 0 1 →
+        (D.route e).eval i t ≠ D.vertex 0 := by
+  dsimp only
+  have hvalid : Valid fixedLoop := (validate_eq_true_iff fixedLoop).mp (by decide +kernel)
+  have hfixed : FrozenMoves (frame fixedLoop) loopMoves := by
+    unfold FrozenMoves
+    decide +kernel
+  let e : Fin (subdivisionGraph fixedLoop).edges.length := ⟨1, by decide⟩
+  obtain ⟨D, _, _, _, hparity, hregular⟩ :=
+    exists_reference_drawing_with_regular_move_contacts hvalid loopMoves hfixed
+      (u := 1) one_ne_zero
+  refine ⟨D, hregular, ?_, ?_⟩
+  · have hbit : readMove (frame fixedLoop) loopMoves e.val 0 = true := by decide +kernel
+    simpa only [hbit] using hparity e ⟨0, by decide⟩
+  · intro i t ht he
+    obtain ⟨b, _, hb⟩ := hregular.vertex_contacts e i t ht 0 (by decide +kernel) he
+    have hne (b : Bool) : Dart.vertex (e, b) ≠ 0 := by cases b <;> decide +kernel
+    exact hne b hb
 
 end CslibFrontierTests.RotationEmbeddingNecessity

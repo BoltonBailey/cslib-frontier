@@ -86,6 +86,18 @@ def concatSegmentEquiv (p q : Route) :
     Fin p.segments ⊕ Fin q.segments ≃ Fin (p.concat q).segments :=
   finSumFinEquiv.trans (finCongr (segments_concat p q).symm)
 
+/-- Left segment indices keep their values in the concatenation. -/
+theorem val_concatSegmentEquiv_inl (p q : Route) (i : Fin p.segments) :
+    (concatSegmentEquiv p q (.inl i)).val = i.val := by
+  unfold concatSegmentEquiv
+  rfl
+
+/-- Right segment indices are shifted by the number of left segments. -/
+theorem val_concatSegmentEquiv_inr (p q : Route) (i : Fin q.segments) :
+    (concatSegmentEquiv p q (.inr i)).val = p.segments + i.val := by
+  unfold concatSegmentEquiv
+  rfl
+
 /-- The segment labels of a concatenation preserve affine evaluation at every real time. -/
 theorem eval_concatSegmentEquiv (p q : Route) (h : p.finish = q.start)
     (i : Fin p.segments ⊕ Fin q.segments) (t : ℝ) :
