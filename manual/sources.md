@@ -1636,6 +1636,14 @@ Sanjoy Dasgupta, Anupam Gupta.
 “An Elementary Proof of a Theorem of Johnson and Lindenstrauss.”
 *Random Structures & Algorithms* 22(1), 60–65, 2003. https://doi.org/10.1002/rsa.10073 . Author-hosted copy: https://cseweb.ucsd.edu/~dasgupta/papers/jl.pdf . Checked against that copy on 2026-11-07 UTC: Theorem 2.1 on p. 61 (`0 < ε < 1` and `k ≥ 4 (ε²/2 - ε³/3)⁻¹ ln n`), and Lemma 2.2 on p. 62 (tails for the projection of a random unit vector onto `k` coordinates, proved with `𝔼 exp (sX²) = (1 - 2s)^(-1/2)` for a standard Gaussian `X`).
 
+<a id="demaineharmoniaconokanepatrascu2009"></a>
+## demaineharmoniaconokanepatrascu2009
+
+Erik D. Demaine, Dion Harmon, John Iacono, Daniel M. Kane and Mihai Pătrașcu.
+"The Geometry of Binary Search Trees."
+*Proceedings of the Twentieth Annual ACM-SIAM Symposium on Discrete Algorithms (SODA 2009)*, 496–505, 2009 (bibliography key `DemaineHarmonIaconoKanePatrascu2009`). https://doi.org/10.1137/1.9781611973068.55 . Bibliographic metadata checked via DOI/bibliography records only; the proceedings full text was not inspected, so no internal section, lemma or theorem numbers are cited.
+Cited at topic level for the arboral satisfaction and independent rectangles framework in [`SplayTree/WilberSecond.lean`](../CslibFrontier/DataStructure/SplayTree/WilberSecond.lean).
+
 <a id="demainehearn2008"></a>
 ## demainehearn2008
 
@@ -5949,6 +5957,14 @@ Jennifer Lundelius Welch and Nancy Lynch.
 "A New Fault-Tolerant Algorithm for Clock Synchronization."
 *Information and Computation* 77(1), 1–36, 1988. https://doi.org/10.1016/0890-5401(88)90043-0 . Bibliographic metadata checked via DOI/bibliography records only; the journal full text was not inspected, so no internal section, lemma or theorem numbers are cited.
 Cited as background for the separated lockstep-round, drift-free Byzantine trimmed-midpoint steps in [`ClockSync/ByzantineSync.lean`](../CslibFrontier/Computability/Distributed/ClockSync/ByzantineSync.lean) (`lockstepByzantineClockStep`, `lockstepDriftFreeByzantineOffset_mem_Icc`, `lockstepDriftFreeByzantineOffset_abs_sub_le`, `lockstepDriftFreeByzantineOffsetIter_abs_sub_le`), which reuse `ApproxAgreement.multisetMidTrim` on zero-drift clocks and do not formalize the paper's local-timer-triggered asynchronous periodic resynchronization under nonzero bounded hardware clock drift (tracked in [#7202](https://github.com/cslib-community/cslib-frontier/issues/7202)).
+
+<a id="wilber1989"></a>
+## wilber1989
+
+Robert Wilber.
+"Lower Bounds for Accessing Binary Search Trees with Rotations."
+*SIAM Journal on Computing* 18(1), 56–67, 1989 (bibliography key `Wilber1989`). https://doi.org/10.1137/0218004 . Bibliographic metadata checked via DOI/bibliography records only; the journal full text was not inspected, so no internal section, lemma or theorem numbers are cited.
+Cited at topic level for the BST access-and-rotation model, the first (interleave) lower bound and bit-reversal lower-bound witness, and the second (funnel) lower bound in [`SplayTree/BSTModel.lean`](../CslibFrontier/DataStructure/SplayTree/BSTModel.lean), [`SplayTree/WilberFirst.lean`](../CslibFrontier/DataStructure/SplayTree/WilberFirst.lean), and [`SplayTree/WilberSecond.lean`](../CslibFrontier/DataStructure/SplayTree/WilberSecond.lean).
 
 <a id="williams2010"></a>
 ## williams2010

@@ -2778,6 +2778,7 @@ public import CslibFrontier.Foundations.Data.List.EraseDupsBy
 public import CslibFrontier.Algorithms.Lean.Submodular.Greedy
 public import CslibFrontier.MachineLearning.StatisticalQuery.LowDegree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg
+public import CslibFrontier.DataStructure.SplayTree.WilberFirst
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Separation
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FalseOverflow
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotDetectorTransport
@@ -7420,6 +7421,7 @@ public import CslibFrontier.Computability.Complexity.Classes.MIP.Oracularization
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Standard
 public import CslibFrontier.Foundations.Combinatorics.LineCode.HighRate.Systematic
 public import CslibFrontier.Computability.Probabilistic.PPT.Composition
+public import CslibFrontier.DataStructure.SplayTree.BSTModel
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Encoding
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 public import CslibFrontier.Probability.Guessing.UniformList
@@ -7923,6 +7925,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Littlest
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Decompositions
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingClauseVertices
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+public import CslibFrontier.DataStructure.SplayTree.WilberSecond
 public import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 public import CslibFrontier.GameTheory.Congestion.CapacityAugmentation
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerEncoding
