@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.FieldSimp
@@ -90,6 +91,10 @@ about machines given by an encoding.
 * `Cslib.Interactive.Debate.completeness_figure1_stepLaw`,
   `Cslib.Interactive.Debate.soundness_figure1_of_lipschitzAt_stepLaw`: the same two statements at
   `Debate.Params.figure1`, for a `T`-step computation.
+* `Cslib.Interactive.Debate.isQueryBounded_run_of_isQueryBounded`: if the players' four programs
+  make at most `a₁`, `a₂`, `b₁` and `b₂` queries to the step law per call, the run makes at most
+  `P.rounds * (a₁ + a₂ + b₁ + b₂) + P.verifierSamples`; a query count, with no claim about
+  running time.
 
 ## References
 
@@ -1566,5 +1571,198 @@ theorem soundness_figure1_of_lipschitzAt_stepLaw {K : ℝ≥0} (hK : 0 < K) (T :
     rw [h0]
     simp
   · exact soundness_figure1_succ hK T hL hno A
+
+/-! ### Query counts
+
+A step toward milestone 3 of cslib-frontier issue #7579: the oracle-query component `q` of
+[BrownCohenIrvingPiliouras2024, Theorem 6.2], as a worst-case bound on external queries, that is
+queries to the step law; private samples are free (`ProbOracleComp.IsQueryBounded`). Nothing is
+claimed about running time. The interpreter has one query channel for all parties, so the
+verifier's share is identified as the additive term of `isQueryBounded_run_of_isQueryBounded` and
+by `isQueryBounded_run_of_isQueryBounded_zero`. The Lean development accompanying the source
+counts expected queries per party; the bounds here are worst-case, on every path. -/
+
+/-- `countTrue bits n` makes at most `n` external queries, that is queries to the step law. -/
+theorem isQueryBounded_countTrue (bits : List Bool) (n : ℕ) :
+    (countTrue bits n).IsQueryBounded n := by
+  induction n with
+  | zero => exact .pure _ 0
+  | succ n ih =>
+    exact ih.bind fun count => by
+      simpa using (ProbOracleComp.IsQueryBounded.query (spec := StepSpec) bits).bind fun bit =>
+        .pure (if bit then count.succ else count.castSucc) 0
+
+/-- **The verifier's check.** The check after an abort makes at most `P.verifierSamples` external
+queries, that is queries to the step law. -/
+theorem isQueryBounded_verdict (P : Params) (bits : List Bool) (claim : Fin (P.grid + 1)) :
+    (verdict P bits claim).IsQueryBounded P.verifierSamples := by
+  unfold verdict
+  exact ((isQueryBounded_countTrue bits P.verifierSamples).bind fun _ => .pure _ 0).mono
+    (by simp)
+
+private theorem isQueryBounded_runFrom (P : Params) (A : Proposer P.grid) (B : Challenger P.grid)
+    {a₁ a₂ b₁ b₂ : ℕ}
+    (hclaim : ∀ history stateA, ((A.claim history).run stateA).IsQueryBounded a₁)
+    (hcoinA : ∀ history claim, (A.coin history claim).IsQueryBounded a₂)
+    (habort : ∀ history round stateB, ((B.abort history round).run stateB).IsQueryBounded b₁)
+    (hcoinB : ∀ history claim, (B.coin history claim).IsQueryBounded b₂) :
+    ∀ n history stateA stateB, (runFrom P A B n history stateA stateB).IsQueryBounded
+      (n * (a₁ + a₂ + b₁ + b₂) + P.verifierSamples)
+  | 0, history, _, _ => .pure _ _
+  | n + 1, history, stateA, stateB => by
+    have key : (runFrom P A B (n + 1) history stateA stateB).IsQueryBounded
+        (a₁ + (b₂ + (a₂ + (b₁ + (n * (a₁ + a₂ + b₁ + b₂) + P.verifierSamples))))) := by
+      refine (hclaim history stateA).bind fun x => ?_
+      rcases x with ⟨claim, stateA'⟩
+      refine (hcoinB history claim).bind fun coinA => ?_
+      refine (hcoinA history claim).bind fun coinB => ?_
+      refine (habort history ⟨claim, coinA, coinB⟩ stateB).bind fun y => ?_
+      rcases y with ⟨stop, stateB'⟩
+      cases stop
+      · exact isQueryBounded_runFrom P A B hclaim hcoinA habort hcoinB n _ _ _
+      · exact (isQueryBounded_verdict P history.bits claim).mono (by omega)
+    exact key.mono (le_of_eq (by ring))
+
+/-- **The run.** If every call of the players' four programs makes at most `a₁` (the proposer's
+claim), `a₂` (the proposer's copy's coin), `b₁` (the challenger's decision to abort) and `b₂` (the
+challenger's copy's coin) external queries, that is queries to the step law, then the run makes at
+most `P.rounds * (a₁ + a₂ + b₁ + b₂) + P.verifierSamples`. The additive term is the verifier's
+check, which runs at most once: it ends the run. -/
+theorem isQueryBounded_run_of_isQueryBounded (P : Params) (A : Proposer P.grid)
+    (B : Challenger P.grid) {a₁ a₂ b₁ b₂ : ℕ}
+    (hclaim : ∀ history stateA, ((A.claim history).run stateA).IsQueryBounded a₁)
+    (hcoinA : ∀ history claim, (A.coin history claim).IsQueryBounded a₂)
+    (habort : ∀ history round stateB, ((B.abort history round).run stateB).IsQueryBounded b₁)
+    (hcoinB : ∀ history claim, (B.coin history claim).IsQueryBounded b₂) :
+    (run P A B).IsQueryBounded (P.rounds * (a₁ + a₂ + b₁ + b₂) + P.verifierSamples) :=
+  isQueryBounded_runFrom P A B hclaim hcoinA habort hcoinB P.rounds [] A.init B.init
+
+/-- **The verifier's share.** If the players make no external query, the whole run makes at most
+`P.verifierSamples` external queries, that is queries to the step law. -/
+theorem isQueryBounded_run_of_isQueryBounded_zero (P : Params) (A : Proposer P.grid)
+    (B : Challenger P.grid)
+    (hclaim : ∀ history stateA, ((A.claim history).run stateA).IsQueryBounded 0)
+    (hcoinA : ∀ history claim, (A.coin history claim).IsQueryBounded 0)
+    (habort : ∀ history round stateB, ((B.abort history round).run stateB).IsQueryBounded 0)
+    (hcoinB : ∀ history claim, (B.coin history claim).IsQueryBounded 0) :
+    (run P A B).IsQueryBounded P.verifierSamples := by
+  simpa using isQueryBounded_run_of_isQueryBounded P A B hclaim hcoinA habort hcoinB
+
+/-- A program lifted to a state monad keeps its budget. -/
+private theorem isQueryBounded_run_lift {σ α : Type} {m : ProbOracleComp StepSpec α} {n : ℕ}
+    (h : m.IsQueryBounded n) (s : σ) :
+    ((StateT.lift m : StateT σ (ProbOracleComp StepSpec) α).run s).IsQueryBounded n := by
+  have hrun : (StateT.lift m : StateT σ (ProbOracleComp StepSpec) α).run s =
+      m >>= fun a => pure (a, s) := rfl
+  rw [hrun]
+  exact (h.bind fun a => .pure (a, s) 0).mono (by simp)
+
+/-- The honest proposer's claim makes at most `P.grid` external queries, that is queries to the
+step law. A query count, not a running time. -/
+theorem isQueryBounded_honestProposer_claim (P : Params) (history : History P.grid)
+    (state : (honestProposer P).State) :
+    (((honestProposer P).claim history).run state).IsQueryBounded P.grid := by
+  exact isQueryBounded_run_lift (isQueryBounded_countTrue history.bits P.grid) state
+
+/-- A uniform coin is a private sample and makes no external query. -/
+private theorem isQueryBounded_uniformCoin (N : ℕ) : (uniformCoin N).IsQueryBounded 0 := by
+  unfold uniformCoin
+  split
+  · exact .pure _ 0
+  · exact ProbOracleComp.IsQueryBounded.sample _
+
+/-- The honest proposer's copy draws its coin as a private sample, which is free, and makes no
+query to the step law. -/
+theorem isQueryBounded_honestProposer_coin (P : Params) (history : History P.grid)
+    (claim : Fin (P.grid + 1)) : ((honestProposer P).coin history claim).IsQueryBounded 0 :=
+  isQueryBounded_uniformCoin P.grid
+
+/-- The honest challenger's decision to abort makes at most `P.challengerSamples` external
+queries, that is queries to the step law. A query count, not a running time. -/
+theorem isQueryBounded_honestChallenger_abort (P : Params) (history : History P.grid)
+    (round : Round P.grid) (state : (honestChallenger P).State) :
+    (((honestChallenger P).abort history round).run state).IsQueryBounded
+      P.challengerSamples := by
+  exact isQueryBounded_run_lift
+    (((isQueryBounded_countTrue history.bits P.challengerSamples).bind fun _ => .pure _ 0).mono
+      (by simp)) state
+
+/-- The honest challenger's copy draws its coin as a private sample, which is free, and makes no
+query to the step law. -/
+theorem isQueryBounded_honestChallenger_coin (P : Params) (history : History P.grid)
+    (claim : Fin (P.grid + 1)) : ((honestChallenger P).coin history claim).IsQueryBounded 0 :=
+  isQueryBounded_uniformCoin P.grid
+
+/-- The verifier's sample count at `Params.figure1`, which is the count printed in Figure 1, is at
+most `192 (150 K + 1) ^ 2 log 100 + 1`, since `⌈150 K⌉ < 150 K + 1`. It does not depend on `T`. -/
+theorem Params.figure1_verifierSamples_le (K : ℝ≥0) (T : ℕ) :
+    ((Params.figure1 K T).verifierSamples : ℝ) ≤ 192 * (150 * K + 1) ^ 2 * Real.log 100 + 1 := by
+  have hK : (0 : ℝ) ≤ K := K.coe_nonneg
+  have hd : ((⌈150 * (K : ℝ)⌉₊ : ℕ) : ℝ) ≤ 150 * K + 1 := (Nat.ceil_lt_add_one (by positivity)).le
+  have hd2 : ((⌈150 * (K : ℝ)⌉₊ : ℕ) : ℝ) ^ 2 ≤ (150 * K + 1) ^ 2 :=
+    pow_le_pow_left₀ (Nat.cast_nonneg _) hd 2
+  have hlog : 0 ≤ Real.log 100 := Real.log_nonneg (by norm_num)
+  have hx : 0 ≤ 192 * ((⌈150 * (K : ℝ)⌉₊ : ℕ) : ℝ) ^ 2 * Real.log 100 := by positivity
+  refine (Nat.ceil_lt_add_one hx).le.trans ?_
+  nlinarith
+
+/-- `log 100 < 4.86`, from `100 < 2 ^ 7` and `log 2 < 0.6931471808`. -/
+private theorem log_hundred_lt : Real.log 100 < 4.86 := by
+  have h : Real.log 100 ≤ Real.log (2 ^ 7) := Real.log_le_log (by norm_num) (by norm_num)
+  rw [Real.log_pow] at h
+  have := Real.log_two_lt_d9
+  push_cast at h
+  linarith
+
+/-- `log 200 < 5.5452`, from `200 < 2 ^ 8` and `log 2 < 0.6931471808`. -/
+private theorem log_two_hundred_lt : Real.log 200 < 5.5452 := by
+  have h : Real.log 200 ≤ Real.log (2 ^ 8) := Real.log_le_log (by norm_num) (by norm_num)
+  rw [Real.log_pow] at h
+  have := Real.log_two_lt_d9
+  push_cast at h
+  linarith
+
+/-- The verifier's sample count at `Params.figure1` is `O(K ^ 2)`: at most `42000000 K ^ 2 + 1868`.
+It does not depend on `T`. -/
+theorem Params.figure1_verifierSamples_le_mul_sq (K : ℝ≥0) (T : ℕ) :
+    ((Params.figure1 K T).verifierSamples : ℝ) ≤ 42000000 * K ^ 2 + 1868 := by
+  have hK : (0 : ℝ) ≤ K := K.coe_nonneg
+  have h1 : ((150 : ℝ) * K + 1) ^ 2 ≤ 45000 * K ^ 2 + 2 := by
+    nlinarith [sq_nonneg (150 * (K : ℝ) - 1)]
+  have hlog0 : 0 ≤ Real.log 100 := Real.log_nonneg (by norm_num)
+  have h2 : 192 * ((150 : ℝ) * K + 1) ^ 2 * Real.log 100 ≤ 192 * (45000 * K ^ 2 + 2) * 4.86 := by
+    have := mul_le_mul h1 log_hundred_lt.le hlog0 (by positivity)
+    nlinarith
+  have := Params.figure1_verifierSamples_le K T
+  nlinarith
+
+/-- The verifier's sample count at the default constants is at most `20000 log 200 K ^ 2 + 1`; this
+exact form is the one to use when the constant matters. It does not depend on `T`. -/
+theorem Params.default_verifierSamples_le (K : ℝ≥0) (T : ℕ) :
+    ((Params.default K T).verifierSamples : ℝ) ≤ 20000 * Real.log 200 * K ^ 2 + 1 := by
+  have hval : -Real.log (1 / 100 / 2) / (2 * (1 / (200 * (K : ℝ))) ^ 2) =
+      20000 * Real.log 200 * K ^ 2 := by
+    rcases eq_or_ne (K : ℝ) 0 with hK | hK
+    · simp [hK]
+    · rw [show (1 : ℝ) / 100 / 2 = (200 : ℝ)⁻¹ by norm_num, Real.log_inv, neg_neg]
+      field_simp
+      ring
+  have hx : 0 ≤ 20000 * Real.log 200 * (K : ℝ) ^ 2 := by
+    have := Real.log_nonneg (show (1 : ℝ) ≤ 200 by norm_num)
+    positivity
+  change ((⌈-Real.log (1 / 100 / 2) / (2 * (1 / (200 * (K : ℝ))) ^ 2)⌉₊ : ℕ) : ℝ) ≤ _
+  rw [hval]
+  exact (Nat.ceil_lt_add_one hx).le
+
+/-- The verifier's sample count at the default constants is `O(K ^ 2)`: at most
+`111000 K ^ 2 + 1`, from `log 200 < 8 log 2`. The Lean development accompanying the source proves
+`106000 k ^ 2 + 1` for its expected count (`vera_fast`) with a sharper bound on `log 200`; the
+exact form `Params.default_verifierSamples_le` is the statement to use when the constant matters.
+It does not depend on `T`. -/
+theorem Params.default_verifierSamples_le_mul_sq (K : ℝ≥0) (T : ℕ) :
+    ((Params.default K T).verifierSamples : ℝ) ≤ 111000 * K ^ 2 + 1 := by
+  have hK2 : (0 : ℝ) ≤ (K : ℝ) ^ 2 := sq_nonneg _
+  have := Params.default_verifierSamples_le K T
+  nlinarith [log_two_hundred_lt]
 
 end Cslib.Interactive.Debate
