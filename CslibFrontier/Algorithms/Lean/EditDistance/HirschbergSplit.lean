@@ -51,32 +51,16 @@ theorem editDist_reverse (x y : List α) : editDist C x.reverse y.reverse = edit
   simpa only [hs, ht, hc, src_optScript, tgt_optScript, cost_optScript] using
     editDist_le_cost C (optScript C u v).reverse
 
-private theorem src_eq_filterMap (s : EditScript α) :
-    s.src = s.filterMap (fun o => o.src.head?) := by
-  induction s with
-  | nil => simp
-  | cons o s ih => cases o <;> simp [List.filterMap_cons, EditOp.src, ih]
-
 /-- Cutting the source at a chosen boundary cuts an optimal script at a target column. -/
 private theorem exists_split (l r y : List α) :
     ∃ k ≤ y.length, editDist C l (y.take k) + editDist C r (y.drop k) ≤ editDist C (l ++ r) y := by
-  let s := optScript C (l ++ r) y
-  have hs : s.filterMap (fun o => o.src.head?) = l ++ r := by
-    rw [← src_eq_filterMap, src_optScript]
-  obtain ⟨p, q, hpq, hp, hq⟩ := List.filterMap_eq_append_iff.mp hs
-  rw [← src_eq_filterMap] at hp hq
-  have hy : tgt p ++ tgt q = y := by rw [← tgt_append, ← hpq, tgt_optScript]
-  have hcost : cost C p + cost C q = editDist C (l ++ r) y := by
-    rw [← cost_append, ← hpq, cost_optScript]
+  obtain ⟨p, q, _, hp, hq, hy, hcost⟩ :=
+    EditScript.exists_split_src C (optScript C (l ++ r) y) (src_optScript C (l ++ r) y)
+  rw [tgt_optScript] at hy
+  rw [cost_optScript] at hcost
   refine ⟨(tgt p).length, by simp [← hy], ?_⟩
   rw [← hcost, ← hy, List.take_left, List.drop_left, ← hp, ← hq]
   exact Nat.add_le_add (editDist_le_cost C p) (editDist_le_cost C q)
-
-/-- Concatenating two optimal scripts bounds the cost of the whole alignment. -/
-theorem editDist_append_le (x₁ x₂ y₁ y₂ : List α) :
-    editDist C (x₁ ++ x₂) (y₁ ++ y₂) ≤ editDist C x₁ y₁ + editDist C x₂ y₂ := by
-  simpa only [src_append, tgt_append, cost_append, src_optScript, tgt_optScript, cost_optScript]
-    using editDist_le_cost C (optScript C x₁ y₁ ++ optScript C x₂ y₂)
 
 /-- The sum of the forward and backward scores at every possible split column, in order. -/
 @[expose] def splitCosts (left right y : List α) : List ℕ :=

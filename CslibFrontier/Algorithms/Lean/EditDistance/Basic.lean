@@ -341,4 +341,33 @@ theorem isLeast_editDist (x y : List α) :
   rintro c ⟨s, rfl, rfl, rfl⟩
   exact editDist_le_cost C s
 
+
+/-- Concatenating two optimal scripts bounds the cost of the whole alignment. -/
+theorem editDist_append_le (x₁ x₂ y₁ y₂ : List α) :
+    editDist C (x₁ ++ x₂) (y₁ ++ y₂) ≤ editDist C x₁ y₁ + editDist C x₂ y₂ := by
+  simpa only [EditScript.src_append, EditScript.tgt_append, EditScript.cost_append,
+    src_optScript, tgt_optScript, cost_optScript]
+    using editDist_le_cost C (optScript C x₁ y₁ ++ optScript C x₂ y₂)
+
+private theorem src_eq_filterMap (s : EditScript α) :
+    s.src = s.filterMap (fun o => o.src.head?) := by
+  induction s with
+  | nil => simp
+  | cons o s ih => cases o <;> simp [List.filterMap_cons, EditOp.src, ih]
+
+/-- Splitting an edit script at a chosen source boundary `s.src = u ++ v` produces two scripts
+whose sources are `u` and `v`, whose targets concatenate to `s.tgt`, and whose costs sum to
+`s.cost C`. -/
+theorem EditScript.exists_split_src (s : EditScript α) {u v : List α} (hsrc : s.src = u ++ v) :
+    ∃ s₁ s₂ : EditScript α,
+      s₁ ++ s₂ = s ∧ s₁.src = u ∧ s₂.src = v ∧
+      s₁.tgt ++ s₂.tgt = s.tgt ∧ s₁.cost C + s₂.cost C = s.cost C := by
+  have hs : s.filterMap (fun o => o.src.head?) = u ++ v := by
+    rw [← src_eq_filterMap, hsrc]
+  obtain ⟨s₁, s₂, hs₁₂, hu, hv⟩ := List.filterMap_eq_append_iff.mp hs
+  rw [← src_eq_filterMap] at hu hv
+  refine ⟨s₁, s₂, hs₁₂.symm, hu, hv, ?_, ?_⟩
+  · rw [← EditScript.tgt_append, hs₁₂]
+  · rw [← EditScript.cost_append, hs₁₂]
+
 end Cslib.Algorithms.Lean.EditDistance
