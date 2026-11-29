@@ -6,7 +6,7 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (shared real circuit regression tests)
 
-import CslibFrontier.Logics.RealArithmetic.CircuitEquationEncoding
+import CslibFrontier.Computability.Complexity.RealAlgebraic.SharedCircuitCounting
 
 /-! The second gate reads the same square wire twice. -/
 
@@ -15,6 +15,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.RealCircuitEquation
 
 open Cslib.Circuits Cslib.Logic.RealArithmetic
+open Cslib.Complexity Cslib.Complexity.RealAlgebraic
 open Turing.MultiTapeTM
 
 private def doubledSquare : Program (arithSignature ℤ) 1 2 :=
@@ -67,5 +68,28 @@ example : ComputableInPolyTime
   exact Program.realUniversalMatrix_word_polyTime (r := fun _ => 1) (s := fun _ => 1)
     program (fun _ => matrix) (Program.realGateGuard_word_polyTime program (.const words))
     (.const (encFormula 3 matrix))
+
+example :
+    Set.ofPred (fun _ : List Bool => ∃ x : Fin 1 → ℝ,
+      Fin.append x (doubledSquare.eval (arithInterpretationWith ℤ (Int.cast : ℤ → ℝ)) x) ∈
+        (Formula.eqZero (.var (2 : Fin 3))).solutionSet) ∈ CountingLevel 26 encBits := by
+  let program := fun _ : List Bool => doubledSquare
+  let matrix : Formula 3 := .eqZero (.var 2)
+  let words := (List.finRange 2).map fun i => encTerm 3 (doubledSquare.realGateEquation i)
+  exact realCircuitFeasibility_mem_CountingLevel program (fun _ => matrix)
+    (.const words) (.const (encFormula 3 matrix))
+
+-- The universal input is quantified in the source sentence. Its product with the
+-- existential input is then read from the generated gate coordinate.
+example :
+    Set.ofPred (fun _ : List Bool => ∃ x : Fin 1 → ℝ, ∀ y : Fin 1 → ℝ,
+      Fin.append (Fin.append x y) (inputProduct.eval
+        (arithInterpretationWith ℤ (Int.cast : ℤ → ℝ)) (Fin.append x y)) ∈
+          (Formula.eqZero (.var (2 : Fin 3))).solutionSet) ∈ CountingLevel 60 encBits := by
+  let program := fun _ : List Bool => inputProduct
+  let matrix : Formula 3 := .eqZero (.var 2)
+  let words := (List.finRange 1).map fun i => encTerm 3 (inputProduct.realGateEquation i)
+  exact realCircuitTwoBlock_mem_CountingLevel (r := fun _ => 1) (s := fun _ => 1)
+    program (fun _ => matrix) (.const 1) (.const words) (.const (encFormula 3 matrix))
 
 end CslibFrontierTests.RealCircuitEquation
