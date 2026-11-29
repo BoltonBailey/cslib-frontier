@@ -68,8 +68,11 @@ straight-line multi-verify ROM extraction suffices without simulation-extractabi
 
 * Bounded conditional single-repetition bridges toward #7068 (#4987): inherit the
   `VOLEITHSoundnessError` (`ε_rel`) premise from `VOLE.ROExtractor` and the single-issuer extracted
-  game modeling choices from `AnonymousToken.Basic` and `AnonymousToken.Conservation`; all bounds
-  are query-bounded `ProbComp`/`ProbOracleComp` reductions rather than PPT/`TimeM` certificates.
+  game modeling choices from `AnonymousToken.Basic` and `AnonymousToken.Conservation`; the bounds
+  in this module are query-bounded `ProbComp`/`ProbOracleComp` reductions (strict-PPT word
+  realizations and conditional single-repetition transfer bounds with explicit query-bounded error
+  `(Q_FS n + m n) * ε_rel n`, informative when `(Q_FS n + m n) * ε_rel n < 1`, live in
+  `AnonymousToken.ROBridgePolyTime`).
 
 ## References
 
