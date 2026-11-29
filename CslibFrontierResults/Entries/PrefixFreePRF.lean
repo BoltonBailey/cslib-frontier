@@ -35,6 +35,23 @@ register_result "cascade-prefix-free-prf" where
     and positive width, (6.15) uses the exact cap times the query budget and a strict \
     oracle-PPT reduction selected at a maximizing depth and channel."
 
+register_result "cascade-single-pair-universality" where
+  title := "The cascade of a secure PRF is computationally universal"
+  topic := "cryptography"
+  sources := [
+    { paper := BonehShoup2023, theorem := "Corollary 7.5 (cascade single-pair case)",
+      locator := "v0.6, Section 7.2.2, printed p. 260, via Theorem 7.3, printed pp. 258–259" }
+  ]
+  theorems := [Cslib.Crypto.PseudorandomFunctionOver.isComputationalUHF_cascade]
+  scope := "The hash uses a uniform n-bit key and n-bit digests. A uniform strict PPT adversary \
+    submits a pair of messages, and success requires distinct valid messages with equal digests. \
+    The domain is a polynomial-time recognizable set of aligned bit words within a unary \
+    polynomial-time block cap. The block width is polynomial-time computable in unary and \
+    eventually positive, corresponding to an alphabet with at least two symbols. This includes \
+    a fixed two-symbol alphabet. The reduction uses the extended domain with one extra block. \
+    At zero-width parameters the analysis uses a restricted domain, which agrees with the \
+    stated hash domain for all sufficiently large parameters."
+
 register_result "cascade-multi-query-universality" where
   title := "The cascade is multi-query universal in the large-alphabet regime"
   topic := "cryptography"
@@ -52,8 +69,8 @@ register_result "cascade-multi-query-universality" where
     one fresh block and derives the needed prefix-free PRF on the extended domain. This is \
     the direct multi-query route through Theorem 7.4, with negligible reciprocal of the \
     block alphabet size, or room for a fresh block at the specified parameter. The \
-    single-pair result follows in this regime. Theorem 7.3's single-pair route for small \
-    alphabets remains outside this entry. The uniform reduction gives asymptotic security. \
+    single-pair result also follows in this regime. The single-pair entry covers the route \
+    through Theorem 7.3 for small alphabets. The uniform reduction gives asymptotic security. \
     The pointwise witness of (7.11) may vary with the parameter. Its advantage is for the \
     ordinary one-block PRF game, as in (6.15), and the birthday term counts unordered pairs, \
     choose(Q, 2) over 2^n."

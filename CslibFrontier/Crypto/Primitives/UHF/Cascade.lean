@@ -25,9 +25,10 @@ ideal birthday term.
 
 ## Main results
 
+* `Cslib.Crypto.PseudorandomFunctionOver.isComputationalUHF_cascade` proves single-pair
+  cascade universality for every eventually positive block width.
 * `Cslib.Crypto.PseudorandomFunctionOver.isMultiQueryUHF_cascade` proves the asymptotic
-  cascade case of Corollary 7.5. For single-pair security, apply
-  `UHF.IsMultiQueryUHF.isComputationalUHF`.
+  large-alphabet multi-query cascade case of Corollary 7.5.
 * `Cslib.Crypto.UHF.succProbability_multiQueryGame_cascade_le_pointwise` proves (7.11)
   with the exact unordered-pair birthday term.
 -/
@@ -82,6 +83,84 @@ private theorem cascadeOracleValid_append {width hops : ℕ → ℕ} {n : ℕ}
     true_and, Nat.add_mul, Nat.one_mul]
   exact Nat.add_le_add_right hBlocks _
 
+private theorem prefixFree_cascade_extended
+    {width hops : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
+    (hF : PseudorandomFunctionOver width id family)
+    (hIn : ComputableInPolyTime width encUnary encUnary)
+    (hHops : ComputableInPolyTime hops encUnary encUnary)
+    (hWidth : ∀ᶠ n in Filter.atTop, 0 < width n) :
+    PrefixFreePseudorandomFunctionOn (cascadeOracleValid width hops) id
+      (cascadeFamily width family) :=
+  hF.prefixFree_cascade (computableInPolyTime_cascadeOracleValid hIn hHops) hIn
+    (hHops.unary_add' (.const 1)) hWidth (fun _ _ h => (cascadeOracleValid_spec h).1)
+    (fun _ _ h => (cascadeOracleValid_spec h).2)
+
+/-- The collision reductions require positive width on every admitted word. -/
+private def positiveBlockDomain (width : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
+    (n : ℕ) (word : List Bool) : Bool :=
+  decide (0 < width n) && valid n word
+
+private theorem computableInPolyTime_positiveBlockDomain
+    {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool}
+    (hIn : ComputableInPolyTime width encUnary encUnary)
+    (hValid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
+      (encPair encUnary encBits) encBool) :
+    ComputableInPolyTime (fun p : ℕ × List Bool => positiveBlockDomain width valid p.1 p.2)
+      (encPair encUnary encBits) encBool :=
+  ((ComputableInPolyTime.const 0).unary_lt' (hIn.comp (.fst _ _))).bool_and' hValid
+
+private theorem positiveBlockDomain_spec {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool}
+    {n : ℕ} {word : List Bool} (h : positiveBlockDomain width valid n word = true) :
+    0 < width n ∧ valid n word = true :=
+  ⟨of_decide_eq_true (Bool.and_eq_true_iff.mp h).1, (Bool.and_eq_true_iff.mp h).2⟩
+
+private theorem cascade_collision_extend_of_positive
+    {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool} {family : List Bool → List Bool → List Bool}
+    (hF : PseudorandomFunctionOver width id family)
+    (hAligned : ∀ n word, valid n word = true → width n ∣ word.length)
+    {n : ℕ} {key left right block : List Bool} (hk : key.length = n)
+    (hl : positiveBlockDomain width valid n left = true)
+    (hr : positiveBlockDomain width valid n right = true) (hb : block.length = width n)
+    (heq : cascadeFamily width family key left = cascadeFamily width family key right) :
+    cascadeFamily width family key (left ++ block) =
+      cascadeFamily width family key (right ++ block) := by
+  subst n
+  exact cascade_collision_extend hF.length_eq (positiveBlockDomain_spec hl).1
+    (hAligned _ _ (positiveBlockDomain_spec hl).2)
+    (hAligned _ _ (positiveBlockDomain_spec hr).2) hb heq
+
+/-- The single-pair cascade case of [BonehShoup2023], v0.6, Corollary 7.5 (printed p. 260),
+via Theorem 7.3 (printed pp. 258–259). A secure base PRF maps whole bit blocks to `n`-bit keys.
+The hash domain consists of polynomial-time recognizable aligned words up to a unary
+polynomial-time block cap. Eventual positive block width gives an alphabet with at least two
+symbols. The certified reduction uses the cascade on the domain extended by one block. -/
+theorem PseudorandomFunctionOver.isComputationalUHF_cascade
+    {width hops : ℕ → ℕ} {valid : ℕ → List Bool → Bool}
+    {family : List Bool → List Bool → List Bool}
+    (hF : PseudorandomFunctionOver width id family)
+    (hIn : ComputableInPolyTime width encUnary encUnary)
+    (hHops : ComputableInPolyTime hops encUnary encUnary)
+    (hValid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
+      (encPair encUnary encBits) encBool)
+    (hAligned : ∀ n word, valid n word = true → width n ∣ word.length)
+    (hBlocks : ∀ n word, valid n word = true → word.length ≤ hops n * width n)
+    (hWidth : ∀ᶠ n in Filter.atTop, 0 < width n) :
+    UHF.IsComputationalUHF encUnary encBits pure (fun _ d => valid d)
+      (fun _ d (key : BitString d) => cascadeFamily width family (List.ofFn key)) := by
+  have hSecure := UHF.isComputationalUHF_of_extendable_prefixFreePRF
+    (prefixFree_cascade_extended hF hIn hHops hWidth) hIn
+    (computableInPolyTime_positiveBlockDomain hIn hValid)
+    (fun n word hw => ⟨(positiveBlockDomain_spec hw).1,
+      hAligned n word (positiveBlockDomain_spec hw).2⟩)
+    (fun hw hb => cascadeOracleValid_append (hAligned _ _ (positiveBlockDomain_spec hw).2)
+      (hBlocks _ _ (positiveBlockDomain_spec hw).2) hb)
+    (cascade_collision_extend_of_positive hF hAligned) negligible_inv_two_pow
+  apply Game.Indistinguishable.of_negligible_succProbability
+  intro guess hGuess
+  apply negligible_of_eventually_le (hSecure.negligible_succProbability guess hGuess)
+  filter_upwards [hWidth] with n hn
+  simp [UHF.collisionGame, positiveBlockDomain, hn]
+
 /-- Multi-query cascade universality via the large-alphabet route to [BonehShoup2023],
 v0.6, Corollary 7.5 (printed p. 260). The hash domain contains aligned words of
 at most `hops n` blocks. The uniform reduction uses the internally defined PRF
@@ -104,45 +183,31 @@ theorem PseudorandomFunctionOver.isMultiQueryUHF_cascade
     filter_upwards [(hAlphabet 0).eventually_lt_const zero_lt_one] with n hn
     by_contra! h
     simp [Nat.eq_zero_of_le_zero h] at hn
-  have hPRF := hF.prefixFree_cascade (computableInPolyTime_cascadeOracleValid hIn hHops) hIn
-    (hHops.unary_add' (.const 1)) hWidth (fun _ _ h => (cascadeOracleValid_spec h).1)
-    (fun _ _ h => (cascadeOracleValid_spec h).2)
+  have hPRF := prefixFree_cascade_extended hF hIn hHops hWidth
   have hProbe : ∀ᶠ n in Filter.atTop,
       cascadeOracleValid width hops n (List.replicate (width n) false) = true :=
     Filter.Eventually.of_forall fun n =>
       cascadeOracleValid_append (word := []) (Nat.dvd_zero _) (Nat.zero_le _)
         (List.length_replicate (a := false))
-  let positiveDomain n word := decide (0 < width n) && valid n word
-  have hPositive : ComputableInPolyTime (fun p : ℕ × List Bool => positiveDomain p.1 p.2)
-      (encPair encUnary encBits) encBool :=
-    ((ComputableInPolyTime.const 0).unary_lt' (hIn.comp (.fst _ _))).bool_and' hValid
-  have hValidOfPositive {n word} (h : positiveDomain n word = true) : valid n word = true :=
-    (Bool.and_eq_true_iff.mp h).2
-  have hPositiveAligned n word (h : positiveDomain n word = true) :
+  have hValidOfPositive {n word} (h : positiveBlockDomain width valid n word = true) :
+      valid n word = true :=
+    (positiveBlockDomain_spec h).2
+  have hPositiveAligned n word (h : positiveBlockDomain width valid n word = true) :
       0 < width n ∧ width n ∣ word.length :=
-    ⟨of_decide_eq_true (Bool.and_eq_true_iff.mp h).1, hAligned n word (hValidOfPositive h)⟩
-  have hExtend {n : ℕ} {key left right block : List Bool} (hk : key.length = n)
-      (hl : positiveDomain n left = true) (hr : positiveDomain n right = true)
-      (hb : block.length = width n)
-      (heq : cascadeFamily width family key left = cascadeFamily width family key right) :
-      cascadeFamily width family key (left ++ block) =
-        cascadeFamily width family key (right ++ block) := by
-    obtain ⟨hw, hleft⟩ := hPositiveAligned n left hl
-    exact cascade_collision_extend hF.length_eq (by simpa only [hk] using hw)
-      (by simpa only [hk] using hleft) (by simpa only [hk] using (hPositiveAligned n right hr).2)
-      (by simpa only [hk] using hb) heq
-  have hSecure := UHF.isMultiQueryUHF_of_extendable_prefixFreePRF hPRF hIn hPositive
+    ⟨(positiveBlockDomain_spec h).1, hAligned n word (hValidOfPositive h)⟩
+  have hSecure := UHF.isMultiQueryUHF_of_extendable_prefixFreePRF hPRF hIn
+    (computableInPolyTime_positiveBlockDomain hIn hValid)
     hPositiveAligned (fun n word hw => Nat.div_le_of_le_mul (by
       simpa only [Nat.mul_comm] using hBlocks n word (hValidOfPositive hw)))
     hHops.polynomiallyBounded
     (fun hw hb => cascadeOracleValid_append (hAligned _ _ (hValidOfPositive hw))
       (hBlocks _ _ (hValidOfPositive hw)) hb) hProbe
-    hExtend hAlphabet negligible_inv_two_pow
+    (cascade_collision_extend_of_positive hF hAligned) hAlphabet negligible_inv_two_pow
   apply Game.Indistinguishable.of_negligible_succProbability
   intro guess hGuess
   apply negligible_of_eventually_le (hSecure.negligible_succProbability guess hGuess)
   filter_upwards [hWidth] with n hn
-  simp [UHF.multiQueryGame, positiveDomain, hn]
+  simp [UHF.multiQueryGame, positiveBlockDomain, hn]
 
 namespace UHF
 

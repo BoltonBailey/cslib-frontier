@@ -280,3 +280,16 @@ example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunct
     (computableInPolyTime_lpBlockValid (.const 2))
     (fun _ _ hWord => (lpBlockValid_spec hWord).1) (fun _ _ hWord => (lpBlockValid_spec hWord).2)
     negligible_inv_two_pow
+
+-- The single-pair reduction works with the fixed two-symbol block alphabet.
+example {family : List Bool → List Bool → List Bool}
+    (hF : PseudorandomFunctionOver (fun _ => 1) id family) :
+    IsComputationalUHF encUnary encBits pure (fun _ _ => lpBlockValid (fun _ => 2) 1)
+      (fun _ d (key : BitString d) => cascadeFamily (fun _ => 1) family (List.ofFn key)) := by
+  have hValid : ComputableInPolyTime (fun p : ℕ × List Bool => lpBlockValid (fun _ => 2) 1 p.2)
+      (encPair encUnary encBits) encBool :=
+    (computableInPolyTime_lpBlockValid (.const 2)).comp
+      ((ComputableInPolyTime.const 1).prod (.snd encUnary encBits))
+  exact hF.isComputationalUHF_cascade (.const 1) (.const 2) hValid
+    (fun _ _ hw => (lpBlockValid_spec hw).1) (fun _ _ hw => (lpBlockValid_spec hw).2)
+    (Filter.Eventually.of_forall fun _ => Nat.zero_lt_one)
