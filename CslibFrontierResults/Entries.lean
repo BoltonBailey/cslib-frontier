@@ -9467,23 +9467,23 @@ register_result "dnnf-size-multipartition-cover" where
     gives a cover of f⁻¹(1) by s rectangles, each for its own partition with both sides of at \
     least n/3 variables."
 
-register_result "ddnnf-negation-separation" where
-  title := "d-DNNF is not polynomially closed under negation, given cubic edge expanders"
+register_result "ddnnf-negation-expander-bounds" where
+  title := "Per-graph d-DNNF upper and DNNF negation bounds for 3-edge-coloured cubic expanders"
   topic := "circuit complexity"
   sources := [
-    { paper := ArenasBroadrickLiewVanDenBroeck2026, theorem := "Theorem 1.1",
-      locator := "§1, p. 3; proof in §5 (Proposition 5.1, Theorem 5.3)" }
+    { paper := ArenasBroadrickLiewVanDenBroeck2026, theorem := "Proposition 5.1 and Theorem 5.3",
+      locator := "§5 (Proposition 5.1, Theorem 5.3)" }
   ]
   theorems := [
-    Cslib.CubicEdgeColoring.ddnnf_negation_separation,
-    Cslib.Circuits.NNF.exponential_separation_of_expanders
+    Cslib.CubicEdgeColoring.ddnnf_negation_separation
   ]
-  scope := "For every cubic graph with a proper 3-edge-colouring on n ≥ 2 vertices that is a \
-    balanced-cut γ-edge expander, f_G has a d-DNNF with at most 150n + 50 nodes and every DNNF \
-    for ¬f_G has at least (48/47)^(γn/126) nodes. Theorem 1.1 itself (a 2^(cn) lower bound \
-    with c > 0) is derived from a family of such expanders with γ > 0 on unboundedly many \
-    vertex counts, which is Proposition 5.2 of the paper \
-    and is a hypothesis, not proved (#4668)."
+  scope := "Per-graph bounds only (combining Proposition 5.1's O(n) upper bound and Theorem 5.3's \
+    DNNF size lower bound via Theorem 3.1): for every cubic graph with a proper 3-edge-colouring \
+    on n ≥ 2 vertices that is a balanced-cut γ-edge expander, f_G has a d-DNNF with at most \
+    150n + 50 nodes (only the upper bound half of Θ(n)) and every DNNF for ¬f_G has at least \
+    (48/47)^(γn/126) nodes (with this library's explicit constants; nontrivial for γ > 0, \
+    witnessed on K₄ with γ = 1 in CslibFrontierTests.DDNNFNegation). Unconditional Theorem 1.1 \
+    requires an infinite family of such expanders (Proposition 5.2) and remains open under #4668."
 
 register_result "three-sat-complement-ph-collapse" where
   title := "3SAT reducing to its complement collapses PH to NP"
