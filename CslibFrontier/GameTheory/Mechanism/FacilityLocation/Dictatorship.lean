@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -196,10 +197,10 @@ theorem randomDictatorship_isStrategyProof [DecidableEq ι] :
   rw [expectedCost_randomDictatorship, expectedCost_randomDictatorship]
   have hpos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
   refine div_le_div_of_nonneg_right ?_ hpos.le
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i),
-    ← Finset.add_sum_erase _ _ (Finset.mem_univ i), dist_self, zero_add]
-  refine le_add_of_nonneg_of_le dist_nonneg (le_of_eq (Finset.sum_congr rfl fun j hj => ?_))
-  rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
+  rw [← Finset.add_sum_erase _ (fun j => dist (x i) (x j)) (Finset.mem_univ i),
+    dist_self, zero_add,
+    Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun _ => dist (x i))]
+  exact le_add_of_nonneg_left dist_nonneg
 
 /-- Random dictatorship achieves approximation ratio `2 - 2 / n` for `n` agents on every
 pseudometric space ([AlonFeldmanProcacciaTennenholtz2010] §3.2, Theorem 3.1 and first remark,

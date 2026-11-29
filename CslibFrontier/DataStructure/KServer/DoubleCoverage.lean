@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.KServer.Basic
 public import Mathlib.Data.Fin.Tuple.Sort
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -151,12 +152,9 @@ private theorem spread_update_of_forall_eq {n : Nat} (t : Fin (n + 1) → Int) (
     spread (Function.update t a r) = spread t + 2 * (n * δ) := by
   rw [spread_update]
   congr 2
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a)]
-  have hrest (j : Fin (n + 1)) (hj : j ∈ Finset.univ.erase a) :
-      |r - Function.update t a r j| - |t a - t j| = δ :=
-    Function.update_of_ne (Finset.ne_of_mem_erase hj) r t ▸ h j (Finset.ne_of_mem_erase hj)
-  rw [Finset.sum_congr rfl hrest, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _),
-    Finset.card_univ, Fintype.card_fin, Function.update_self]
+  rw [Finset.sum_apply_update_of_mem (Finset.mem_univ a) (fun j z => |r - z| - |t a - t j|),
+    Finset.sum_congr rfl (fun j hj => h j (Finset.ne_of_mem_erase hj)), Finset.sum_const,
+    Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, Fintype.card_fin]
   simp only [sub_self, abs_zero, add_tsub_cancel_right, nsmul_eq_mul, zero_add]
 
 private theorem spread_update_zero {n : Nat} {t : Fin (n + 1) → Int} (ht : Monotone t) {r : Int}

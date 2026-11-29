@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.LoadBalancing.Basic
 public import CslibFrontier.GameTheory.Strategic.Nash
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Basic
@@ -122,10 +123,9 @@ theorem deviationCost_toCostGame (G : LoadBalancingGame ι M) {p : ι → M → 
       G.weight i / G.speed j +
         ∑ k ∈ univ.erase i, if A k = j then G.weight k / G.speed j else 0 := by
     change G.load (Function.update A i j) (Function.update A i j i) = _
-    rw [Function.update_self, load, UnrelatedLoadBalancingGame.load, sum_filter,
-      ← add_sum_erase _ _ (mem_univ i), Function.update_self, ite_eq_left rfl]
-    exact congrArg (G.weight i / G.speed j + ·) (sum_congr rfl fun k hk => by
-      simp only [toUnrelated, Function.update_of_ne (ne_of_mem_erase hk)])
+    rw [Function.update_self, load, UnrelatedLoadBalancingGame.load, sum_filter]
+    simpa only [toUnrelated, eq_self, ite_true] using sum_apply_update_of_mem (mem_univ i)
+      (fun k m => if m = j then G.weight k / G.speed j else 0) A j
   simp_rw [hcost, mul_add, sum_add_distrib, ← sum_mul, sum_productWeight hp, one_mul, mul_sum]
   rw [sum_comm]
   have hrest (k : ι) : ∑ A : ι → M,

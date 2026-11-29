@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.Basic
 public import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.Abel
@@ -836,11 +837,9 @@ private theorem mtr_wave {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
           omega
       let prog' := Function.update prog p (prog p + 1)
       have hrem' : ∑ x ∈ A, (arcLen A x - 1 - prog' x) = r := by
-        rw [← Finset.add_sum_erase _ _ hpA, Finset.sum_congr rfl fun x hx =>
-          congrArg (arcLen A x - 1 - ·)
-            (Function.update_of_ne (Finset.ne_of_mem_erase hx) (prog p + 1) prog)]
+        simp only [prog', Finset.sum_apply_update_of_mem hpA (fun x i => arcLen A x - 1 - i)]
         rw [← Finset.add_sum_erase _ _ hpA] at hrem
-        simp only [prog', Function.update_self]; omega
+        omega
       have hprog'_le : ∀ x ∈ A, prog' x ≤ arcLen A x - 1 := fun x hx => by
         by_cases hxp : x = p <;> simp [prog', hxp, hprog_le x hx]; omega
       have hat : ∀ x ∈ A, (twoHopStep t cfg).chan (x + Fin.ofNat n (prog' x)) = [payload x] := by

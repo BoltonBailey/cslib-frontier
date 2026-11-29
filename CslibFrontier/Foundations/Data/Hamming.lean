@@ -11,6 +11,7 @@ public import Cslib.Init
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Data.Finset.Density
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
@@ -145,13 +146,12 @@ that coordinate. -/
 theorem hammingDist_update_update [DecidableEq ι] (x y : ∀ i, β i) (i : ι) (a b : β i) :
     hammingDist (update x i a) (update y i b) + (if x i ≠ y i then 1 else 0) =
       hammingDist x y + (if a ≠ b then 1 else 0) := by
-  have h (u v : ∀ i, β i) : hammingDist u v =
-      (if u i ≠ v i then 1 else 0) + ∑ j ∈ univ.erase i, if u j ≠ v j then 1 else 0 := by
-    rw [hammingDist, card_filter, ← add_sum_erase _ _ (mem_univ i)]
-  rw [h (update x i a) (update y i b), h x y, update_self, update_self,
-    sum_congr rfl fun j hj => by
-      rw [update_of_ne (ne_of_mem_erase hj), update_of_ne (ne_of_mem_erase hj)]]
-  ring
+  simp only [hammingDist, card_filter]
+  rw [sum_apply_update_of_mem (mem_univ i)
+      (fun j v => if v ≠ update y i b j then (1 : ℕ) else 0), update_self,
+    sum_apply_update_of_notMem (notMem_erase i univ) (fun j v => if x j ≠ v then 1 else 0),
+    ← add_sum_erase _ (fun j => if x j ≠ y j then 1 else 0) (mem_univ i)]
+  ac_rfl
 
 /-- The pairs of `A × B` at Hamming distance one: the edges of the Hamming graph between `A` and
 `B`. -/

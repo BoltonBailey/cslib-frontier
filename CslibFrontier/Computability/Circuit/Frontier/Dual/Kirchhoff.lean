@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Network
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.EdgeConnectivity
@@ -339,15 +340,12 @@ private theorem netFlow_update_edge [Finite E] {F : Set E} {e : E} (he : e ∈ F
       G.netFlow F α v + ((if G.src e = v then δ else 0) - (if G.tgt e = v then δ else 0)) := by
   have hmem : e ∈ (toFinite F).toFinset := (toFinite F).mem_toFinset.mpr he
   dsimp only [netFlow]
-  rw [← Finset.add_sum_erase _ _ hmem,
-    ← Finset.add_sum_erase (toFinite F).toFinset (fun f => G.edgeContribution α f v) hmem]
-  have hrest : ∑ f ∈ ((toFinite F).toFinset).erase e,
-      G.edgeContribution (Function.update α e (α e + δ)) f v =
-      ∑ f ∈ ((toFinite F).toFinset).erase e, G.edgeContribution α f v := by
-    refine Finset.sum_congr rfl fun f hf => G.edgeContribution_congr ?_
-    exact Function.update_of_ne (Finset.ne_of_mem_erase hf) _ _
-  rw [hrest]
-  simp only [edgeContribution, Function.update_self]
+  let contribution (f : E) (c : A) := G.edgeContribution (fun _ => c) f v
+  change (∑ f ∈ _, contribution f (Function.update α e (α e + δ) f)) =
+    (∑ f ∈ _, contribution f (α f)) + _
+  rw [Finset.sum_apply_update_of_mem hmem contribution,
+    ← Finset.add_sum_erase _ (fun f => contribution f (α f)) hmem]
+  simp only [contribution, edgeContribution]
   by_cases hs : G.src e = v <;> by_cases ht : G.tgt e = v <;>
     simp only [hs, ht, ↓reduceIte] <;> abel
 

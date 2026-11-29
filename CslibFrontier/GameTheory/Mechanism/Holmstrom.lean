@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Mechanism.VCG
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Basic
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.GameTheory.Mechanism.Bayesian
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.Analysis.Calculus.MeanValue
@@ -242,10 +243,9 @@ private theorem exists_groves_of_payment_sub_const [Fintype ι] [DecidableEq ι]
   let h : ι → (ι → Ω → ℝ) → ℝ := fun i b =>
     M.payment (Function.update b i (v₀ i)) i +
       ∑ j ∈ Finset.univ.erase i, b j (M.outcome (Function.update b i (v₀ i)))
-  have hsum (b : ι → Ω → ℝ) (i : ι) (v : Ω → ℝ) (ω : Ω) :
-      ∑ j ∈ Finset.univ.erase i, Function.update b i v j ω =
-        ∑ j ∈ Finset.univ.erase i, b j ω :=
-    Finset.sum_congr rfl fun j hj => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
+  have hsum (b : ι → Ω → ℝ) (i : ι) (v : Ω → ℝ) (ω : Ω) :=
+    Finset.sum_apply_update_of_notMem (Finset.notMem_erase i Finset.univ)
+      (fun _ (r : Ω → ℝ) => r ω) b v
   refine ⟨h, fun i b v => by simp only [h, Function.update_idem, hsum], fun b hb i => ?_⟩
   have hne : (V i).Nonempty := ⟨b i, hb i⟩
   have hv₀ : v₀ i ∈ V i := by simpa only [v₀, hne, ↓reduceDIte] using hne.some_mem

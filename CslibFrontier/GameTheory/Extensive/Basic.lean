@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.MixedStrategy
 public import CslibFrontier.GameTheory.Strategic.Mixed
 public import CslibFrontier.GameTheory.Strategic.Nash
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
@@ -830,10 +831,10 @@ theorem terminalProbWithFactor_realizationProbMixed [Fintype ι] [DecidableEq ι
       terminalProbMixed
         (Function.update (fun j => (Pi.single (s j) (1 : ℝ) : PureStrategy H Act j → ℝ)) i μ)
         z := by
-  rw [terminalProbMixed_eq, terminalProbWithFactor, ← mul_prod_erase univ _ (mem_univ i),
-    Function.update_self, ← mul_assoc]
-  exact congrArg (_ * ·) (prod_congr rfl fun j hj => by
-    rw [Function.update_of_ne (ne_of_mem_erase hj), realizationProbMixed_single_eq])
+  rw [terminalProbMixed_eq, terminalProbWithFactor,
+    prod_apply_update_of_mem (mem_univ i) (fun j μ => realizationProbMixed μ (z.seq j)),
+    ← mul_assoc]
+  simp only [realizationProbMixed_single_eq]
 
 theorem terminalProbWithFactor_realizationProbBehavior [Fintype ι] [DecidableEq ι]
     [∀ j h, DecidableEq (Act j h)] (i : ι) (β : ∀ h : H i, Act i h → ℝ)
@@ -841,10 +842,10 @@ theorem terminalProbWithFactor_realizationProbBehavior [Fintype ι] [DecidableEq
     terminalProbWithFactor i (realizationProbBehavior β) s z =
       terminalProbBehavior (Function.update (fun j => pureToBehavior (s j)) i β) z := by
   classical
-  rw [terminalProbBehavior_eq, terminalProbWithFactor, ← mul_prod_erase univ _ (mem_univ i),
-    Function.update_self, ← mul_assoc]
-  exact congrArg (_ * ·) (prod_congr rfl fun j hj => by
-    rw [Function.update_of_ne (ne_of_mem_erase hj), realizationProbBehavior_pureToBehavior_eq])
+  rw [terminalProbBehavior_eq, terminalProbWithFactor,
+    prod_apply_update_of_mem (mem_univ i) (fun j β => realizationProbBehavior β (z.seq j)),
+    ← mul_assoc]
+  simp only [realizationProbBehavior_pureToBehavior_eq]
 
 namespace ExtensiveTree
 
@@ -935,9 +936,9 @@ private theorem terminalProbMixed_update_eq [Fintype ι] [DecidableEq ι]
     terminalProbMixed (Function.update μ i μ') z =
       z.chanceWeight * realizationProbMixed μ' (z.seq i) *
         ∏ j ∈ univ.erase i, realizationProbMixed (μ j) (z.seq j) := by
-  rw [terminalProbMixed_eq, ← mul_prod_erase univ _ (mem_univ i), Function.update_self, ← mul_assoc]
-  congr 1
-  exact prod_congr rfl fun j hj => by rw [Function.update_of_ne (ne_of_mem_erase hj)]
+  rw [terminalProbMixed_eq,
+    prod_apply_update_of_mem (mem_univ i) (fun j μ => realizationProbMixed μ (z.seq j)),
+    ← mul_assoc]
 
 /-- Realization equivalence of mixed strategies implies identical expected payoffs for all players
 under arbitrary opponent mixed strategies. -/

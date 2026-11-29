@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Fintype.OrderStatistic
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -223,9 +224,8 @@ theorem not_isStrategyProof_meanMechanism [DecidableEq ι] (hcard : 2 ≤ Fintyp
   have hmean_x : mean x = ((Fintype.card ι : ℝ) - 1) / Fintype.card ι := by
     rw [mean_def, ← Finset.add_sum_erase _ _ (Finset.mem_univ i₀), hx0, zero_add, hsum]
   have hmean_upd : mean (Function.update x i₀ z) = 0 := by
-    rw [mean_def, ← Finset.add_sum_erase _ _ (Finset.mem_univ i₀), Function.update_self,
-      Finset.sum_congr rfl fun j hj => Function.update_of_ne (Finset.ne_of_mem_erase hj) z x,
-      hsum]
+    rw [mean_def, Finset.sum_update_of_mem (Finset.mem_univ i₀),
+      Finset.sdiff_singleton_eq_erase, hsum]
     dsimp only [z]
     ring_nf
   have hle := hsp x i₀ z

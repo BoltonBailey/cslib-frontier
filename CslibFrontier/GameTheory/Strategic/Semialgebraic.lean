@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.AlgebraicGeometry.Semialgebraic
 public import CslibFrontier.GameTheory.Strategic.Nash
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Variables
 
@@ -84,13 +85,11 @@ theorem eval_deviationCostPoly {x : (Σ i, S i) → ℝ} {i : ι} (hx : ∑ b, x
   rw [← G.deviationCost_update_self p (q := Pi.single a 1) (by simpa [p, Sigma.curry] using hx.symm)
     a, deviationCost_def, deviationCostPoly, map_sum, sum_filter]
   refine sum_congr rfl fun s _ => ?_
-  rw [productWeight_def, ← mul_prod_erase univ _ (mem_univ i), update_self]
+  rw [productWeight_def,
+    prod_apply_update_of_mem (mem_univ i) (fun j (w : S j → ℝ) => w (s j))]
   by_cases hs : s i = a
   · subst hs
-    have hprod : ∏ j ∈ univ.erase i, update p i (Pi.single (s i) 1) j (s j) =
-        ∏ j ∈ univ.erase i, x ⟨j, s j⟩ :=
-      prod_congr rfl fun j hj => by rw [update_of_ne (ne_of_mem_erase hj)]; rfl
-    simp [hprod, mul_comm]
+    simp [p, Sigma.curry, mul_comm]
   · simp [hs]
 
 /-- `deviationCostPoly G i a` does not involve the coordinates of player `i`. -/

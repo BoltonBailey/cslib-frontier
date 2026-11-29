@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Mechanism.LinearValuation
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.EnvyFree
 public import Mathlib.Data.Fintype.CardEmbedding
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -63,11 +64,9 @@ private theorem sum_erase_linearProfile [Fintype ι] [DecidableEq ι] (μ : Fin 
     (x : ι) (ω : Fin k ↪ ι) :
     ∑ j ∈ Finset.univ.erase x, linearProfile (slotAlloc μ) v j ω =
       welfare μ (Function.update v x 0) ω := by
-  rw [← sum_slotAlloc_mul, ← Finset.add_sum_erase _ _ (Finset.mem_univ x),
-    Function.update_self, mul_zero, zero_add]
-  refine Finset.sum_congr rfl fun j hj => ?_
-  simp only [Function.update_of_ne (Finset.ne_of_mem_erase hj), linearProfile_apply,
-    linearValuation_apply, mul_comm]
+  rw [← sum_slotAlloc_mul, Finset.sum_apply_update_of_mem (Finset.mem_univ x)
+    (fun j a => slotAlloc μ ω j * a), mul_zero, zero_add]
+  simp only [linearProfile_apply, linearValuation_apply, mul_comm]
 
 /-- The assignment obtained from `σ` by dropping slot `t`, shifting slots `t + 1, …, k - 1` up by
 one position, and placing `tail` into the last slot `k - 1`. -/

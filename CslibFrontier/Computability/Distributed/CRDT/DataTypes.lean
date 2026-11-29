@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Distributed.CRDT.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -186,8 +187,9 @@ theorem value_zero {P : Type*} [Fintype P] : (zero P).value = 0 :=
 @[simp]
 theorem value_inc {P : Type*} [Fintype P] [DecidableEq P] (p : P) (c : GCounter P) :
     (c.inc p).value = c.value + 1 := by
-  simp only [value, inc, ← Finset.add_sum_erase _ _ (Finset.mem_univ p), Function.update_self]
-  rw [Finset.sum_congr rfl fun _ h => Function.update_of_ne (Finset.ne_of_mem_erase h) _ _]; omega
+  simp only [value, inc, Finset.sum_update_of_mem (Finset.mem_univ p),
+    Finset.sdiff_singleton_eq_erase, ← Finset.add_sum_erase _ _ (Finset.mem_univ p)]
+  omega
 
 /-- Monotonicity of `GCounter.value` with respect to the semilattice order. -/
 theorem mono_value {P : Type*} [Fintype P] : Monotone (value (P := P)) :=

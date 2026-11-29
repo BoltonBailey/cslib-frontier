@@ -11,6 +11,7 @@ module
 public import CslibFrontier.Foundations.Probability.Gaussian.CDF
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.QuadrantDeriv
@@ -340,10 +341,7 @@ private theorem mollified_orthant_le {V V' κ : Type*} [Fintype V] [Fintype V'] 
         have heq : (fun x => W k τ (Function.update ω γ x)) =
             fun x => bCoeff k τ γ * x + ∑ δ ∈ Finset.univ.erase γ, bCoeff k τ δ * ω δ := by
           funext x
-          simp only [W, ← Finset.add_sum_erase _ _ (Finset.mem_univ γ), Function.update_self]
-          congr 1
-          refine Finset.sum_congr rfl fun δ hδ => ?_
-          rw [Function.update_of_ne (Finset.ne_of_mem_erase hδ)]
+          exact Finset.sum_apply_update_of_mem (Finset.mem_univ γ) (fun δ y => bCoeff k τ δ * y) ω x
         rw [heq]
         have hid : HasDerivAt (fun x : ℝ => bCoeff k τ γ * x) (bCoeff k τ γ * 1) (ω γ) :=
           (hasDerivAt_id' (ω γ)).const_mul (bCoeff k τ γ)

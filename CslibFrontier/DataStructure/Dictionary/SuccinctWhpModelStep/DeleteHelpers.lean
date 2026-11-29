@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Invariants
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.MapRel
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 
 /-!
 # Shared Deletion, Relocation, and Pre-Tick Stage Helpers for `SuccinctWhpModelStep`
@@ -336,21 +337,13 @@ theorem pool_release_last {c U V n_max b loc_last : ℕ} {θ : SeedWhp c U n_max
     rcases eq_or_ne b' b with rfl | hbb
     · rw [hbkt', Function.update_self]; omega
     · rw [hbkt', Function.update_of_ne hbb]
-  have hsum_split_old := Finset.add_sum_erase (range (numBucketsWhp n_max))
-    (fun b' => fs.bktCount b' - capFrontWhp n_max) (Finset.mem_range.mpr hb)
-  have hsum_split_new := Finset.add_sum_erase (range (numBucketsWhp n_max))
-    (fun b' => fs'.bktCount b' - capFrontWhp n_max) (Finset.mem_range.mpr hb)
-  have herase_eq :
-      ∑ x ∈ (range (numBucketsWhp n_max)).erase b, (fs'.bktCount x - capFrontWhp n_max) =
-        ∑ x ∈ (range (numBucketsWhp n_max)).erase b, (fs.bktCount x - capFrontWhp n_max) := by
-    refine Finset.sum_congr rfl fun x hx => ?_
-    rw [hbkt', Function.update_of_ne (Finset.ne_of_mem_erase hx)]
   have hcons : fs'.poolFreeTop +
       ∑ b' ∈ range (numBucketsWhp n_max), (fs'.bktCount b' - capFrontWhp n_max) =
       poolSizeWhp n_max := by
     have hpc := hc.pool_conservation
-    rw [← hsum_split_old, hcnt] at hpc
-    rw [← hsum_split_new, herase_eq, hbkt', Function.update_self, htop']
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_range.mpr hb), hcnt] at hpc
+    rw [hbkt', Finset.sum_apply_update_of_mem (Finset.mem_range.mpr hb)
+      (fun _ count => count - capFrontWhp n_max), htop']
     split_ifs with hcf <;> omega
   refine ⟨by omega, ?_, ?_, ?_, ?_, ?_, hcons⟩
   · intro b' hb' k hk

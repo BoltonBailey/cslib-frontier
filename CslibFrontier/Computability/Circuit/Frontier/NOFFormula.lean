@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Communication.NOF.Discrepancy
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Computability.Communication.NOF.GeneralizedInnerProduct
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
@@ -477,37 +479,25 @@ private noncomputable def pluck {n m B : ℕ} (hB : 1 ≤ B) (T : ChopTree n m) 
       let C₀ := sub.val.2
       obtain ⟨hK_fan, hC₀_fan, hK_gt, hK_le, hsum_cnt, hsum_at, heval⟩ := sub.property
       let args' : Fin a → ChopTree n (m + 1) :=
-        fun s => if s = s₀ then C₀ else (args s).liftPrev
+        Function.update (fun s => (args s).liftPrev) s₀ C₀
       refine ⟨(K, node a op args'), hK_fan, ⟨ha, fun s => ?_⟩, hK_gt, hK_le, ?_, ?_, ?_⟩
-      · dsimp only [args']
+      · simp only [args', Function.update_apply]
         split_ifs with h
         · exact hC₀_fan
         · exact fanIn2_liftPrev (hargs s)
-      · simp only [leafCount]
-        rw [← Finset.sum_erase_add _ _ (Finset.mem_univ s₀),
-          ← Finset.sum_erase_add _ (fun s => (args s).leafCount) (Finset.mem_univ s₀)]
-        have h₀ : (args' s₀).leafCount = C₀.leafCount := by simp [args']
-        have hrest : ∑ s ∈ Finset.univ.erase s₀, (args' s).leafCount =
-            ∑ s ∈ Finset.univ.erase s₀, (args s).leafCount := by
-          refine Finset.sum_congr rfl fun s hs => ?_
-          have hne : s ≠ s₀ := (Finset.mem_erase.mp hs).1
-          simp [args', hne, leafCount_liftPrev]
-        rw [h₀, hrest, add_assoc, hsum_cnt]
+      · simp only [leafCount, args', Finset.sum_apply_update_of_mem (Finset.mem_univ s₀)
+          (fun _ (t : ChopTree n (m + 1)) => t.leafCount), leafCount_liftPrev]
+        rw [← Finset.add_sum_erase _ (fun s => (args s).leafCount) (Finset.mem_univ s₀),
+          add_right_comm, hsum_cnt]
       · intro i
-        simp only [leafAt]
-        rw [← Finset.sum_erase_add _ _ (Finset.mem_univ s₀),
-          ← Finset.sum_erase_add _ (fun s => (args s).leafAt i) (Finset.mem_univ s₀)]
-        have h₀ : (args' s₀).leafAt i = C₀.leafAt i := by simp [args']
-        have hrest : ∑ s ∈ Finset.univ.erase s₀, (args' s).leafAt i =
-            ∑ s ∈ Finset.univ.erase s₀, (args s).leafAt i := by
-          refine Finset.sum_congr rfl fun s hs => ?_
-          have hne : s ≠ s₀ := (Finset.mem_erase.mp hs).1
-          simp [args', hne, leafAt_liftPrev]
-        rw [h₀, hrest, add_assoc, hsum_at i]
+        simp only [leafAt, args', Finset.sum_apply_update_of_mem (Finset.mem_univ s₀)
+          (fun _ (t : ChopTree n (m + 1)) => t.leafAt i), leafAt_liftPrev]
+        rw [← Finset.add_sum_erase _ (fun s => (args s).leafAt i) (Finset.mem_univ s₀),
+          add_right_comm, hsum_at i]
       · intro x b
         simp only [eval]
         congr 1 with s : 1
-        dsimp only [args']
+        simp only [args', Function.update_apply]
         by_cases h : s = s₀
         · subst h
           simpa using heval x b
@@ -708,12 +698,8 @@ private theorem bagFinalLoads_le {n r W m : ℕ} (load : Fin (r + 1) → ℕ) (S
     let load' := Function.update load j₀ (load j₀ + K.leafCount)
     have hsum' : (∑ j : Fin (r + 1), load' j) + rest.totalLeaves ≤ Total := by
       have hupd : ∑ j : Fin (r + 1), load' j = (∑ j : Fin (r + 1), load j) + K.leafCount := by
-        rw [← Finset.sum_erase_add _ _ (Finset.mem_univ j₀),
-          ← Finset.sum_erase_add _ load (Finset.mem_univ j₀)]
-        have hrest_eq : ∑ j ∈ Finset.univ.erase j₀, load' j =
-            ∑ j ∈ Finset.univ.erase j₀, load j :=
-          Finset.sum_congr rfl fun j hj => Function.update_of_ne (Finset.mem_erase.mp hj).1 _ _
-        simp only [load', Function.update_self, hrest_eq]
+        simp only [load', Finset.sum_update_of_mem (Finset.mem_univ j₀),
+          Finset.sdiff_singleton_eq_erase, ← Finset.add_sum_erase _ load (Finset.mem_univ j₀)]
         omega
       rw [hupd]
       simpa only [totalLeaves, add_assoc] using htot

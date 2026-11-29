@@ -156,12 +156,10 @@ theorem moveCost_update (s : Fin k → α) (a : Fin k) (x : α) :
 theorem moveCost_update_update (s : Fin k → α) {a b : Fin k} (hab : a ≠ b) (x y : α) :
     moveCost M s (Function.update (Function.update s a x) b y) =
       M.dist (s a) x + M.dist (s b) y := by
-  have hb : b ∈ Finset.univ.erase a := Finset.mem_erase.2 ⟨hab.symm, Finset.mem_univ b⟩
-  rw [moveCost, ← Finset.add_sum_erase _ _ (Finset.mem_univ a), ← Finset.add_sum_erase _ _ hb,
-    Finset.sum_eq_zero fun i hi => by
-      rw [Function.update_of_ne (Finset.ne_of_mem_erase hi),
-        Function.update_of_ne (Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hi)), M.dist_self],
-    Function.update_of_ne hab, Function.update_self, Function.update_self, Nat.add_zero]
+  have ha : a ∈ Finset.univ.erase b := Finset.mem_erase.2 ⟨hab, Finset.mem_univ a⟩
+  rw [moveCost, Finset.sum_apply_update_of_mem (Finset.mem_univ b) (fun i => M.dist (s i)),
+    Finset.sum_apply_update_of_mem ha (fun i => M.dist (s i)),
+    Finset.sum_eq_zero (fun i _ => M.dist_self (s i)), Nat.add_zero, Nat.add_comm]
 
 /-! ### The problem -/
 

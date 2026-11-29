@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Congestion.Nonatomic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Basic
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Convex.Deriv
@@ -180,18 +181,10 @@ section BasicProperties
 
 variable {Link : Type*} [Fintype Link]
 
-/-- Splitting off an updated coordinate `k ∈ s` from `∑ m ∈ s, f m (Function.update y k v m)`. -/
-private theorem sum_apply_update_of_mem {ι : Type*} [DecidableEq ι] (f : ι → ℝ → ℝ)
-    {s : Finset ι} (y : ι → ℝ) {k : ι} (v : ℝ) (hk : k ∈ s) :
-    ∑ m ∈ s, f m (Function.update y k v m) = f k v + ∑ m ∈ s.erase k, f m (y m) := by
-  rw [← Finset.add_sum_erase _ _ hk, Function.update_self]
-  exact congrArg _ (Finset.sum_congr rfl fun m hm => by
-    rw [Function.update_of_ne (Finset.mem_erase.mp hm).1])
-
 /-- Adding `t` units of flow to link `i` increases total flow by `t`. -/
 theorem sum_update_add_eq [DecidableEq Link] (x : Link → ℝ) (i : Link) (t : ℝ) :
     ∑ k, Function.update x i (x i + t) k = (∑ k, x k) + t := by
-  rw [sum_apply_update_of_mem (fun _ u => u) x _ (Finset.mem_univ i),
+  rw [Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun _ u => u) x,
     ← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
   ring
 
@@ -260,16 +253,6 @@ theorem nonneg_flowShift {ι : Type*} [DecidableEq ι] {i : ι} {S : Finset ι} 
   · linarith
   · exact hS k hkS
   · exact hx k
-
-/-- Shifting `t` units of flow from link `i` to a distinct link `j` preserves total flow. -/
-theorem sum_update_sub_add_eq [DecidableEq Link] (x : Link → ℝ) {i j : Link} (hij : i ≠ j)
-    (t : ℝ) :
-    ∑ k, Function.update (Function.update x i (x i - t)) j (x j + t) k = ∑ k, x k := by
-  have hi : i ∈ Finset.univ.erase j := Finset.mem_erase.mpr ⟨hij, Finset.mem_univ i⟩
-  rw [sum_apply_update_of_mem (fun _ u => u) _ _ (Finset.mem_univ j),
-    sum_apply_update_of_mem (fun _ u => u) x _ hi, ← Finset.add_sum_erase _ _ (Finset.mem_univ j),
-    ← Finset.add_sum_erase _ _ hi]
-  ring
 
 /-- Shifting `t ∈ [0, x i]` units of flow from link `i` to `j` preserves coordinatewise
 nonnegativity. -/
@@ -499,20 +482,20 @@ theorem exists_isPricedWardrop {d R : ℝ} {latency : Link → ℝ → ℝ}
     · subst hij; exact le_rfl
     have hcurve : HasDerivAt (fun t => pot (Function.update (Function.update x i (x i - t)) j
         (x j + t))) ((latency j (x j) + p j) - (latency i (x i) + p i)) 0 := by
-      simp only [pot, sum_apply_update_of_mem potTerm _ _ (Finset.mem_univ j),
-        sum_apply_update_of_mem potTerm x _ (Finset.mem_erase.mpr ⟨hij, Finset.mem_univ i⟩)]
+      simp only [pot, Finset.sum_apply_update_of_mem (Finset.mem_univ j) potTerm,
+        Finset.sum_apply_update_of_mem (Finset.mem_erase.mpr ⟨hij, Finset.mem_univ i⟩) potTerm x]
       convert (hadd j).add ((hsub i).add_const
         (∑ k ∈ (Finset.univ.erase j).erase i, potTerm k (x k))) using 1
       ring
     have hnonneg := nonneg_of_hasDerivAt_of_forall_pos hi hcurve fun t ht0 hti => by
       simp only [sub_zero, add_zero, Function.update_eq_self]
       exact hxMin ⟨fun k => nonneg_update_sub_add hxFeas.1 ht0.le hti.le k,
-        (sum_update_sub_add_eq x hij t).trans_le hxFeas.2⟩
+        (Fintype.sum_update_sub_add_eq x hij t).trans_le hxFeas.2⟩
     linarith
   · intro i hi
     have hcurve : HasDerivAt (fun t => pot (Function.update x i (x i - t)))
         (-(latency i (x i) + (p i - R))) 0 := by
-      simp only [pot, sum_apply_update_of_mem potTerm x _ (Finset.mem_univ i)]
+      simp only [pot, Finset.sum_apply_update_of_mem (Finset.mem_univ i) potTerm x]
       exact (hsub i).add_const _
     have hnonneg := nonneg_of_hasDerivAt_of_forall_pos hi hcurve fun t ht0 hti => by
       simp only [sub_zero, Function.update_eq_self]
@@ -526,7 +509,7 @@ theorem exists_isPricedWardrop {d R : ℝ} {latency : Link → ℝ → ℝ}
     by_contra hne_d
     have hcurve : HasDerivAt (fun t => pot (Function.update x j (x j + t)))
         (latency j (x j) + (p j - R)) 0 := by
-      simp only [pot, sum_apply_update_of_mem potTerm x _ (Finset.mem_univ j)]
+      simp only [pot, Finset.sum_apply_update_of_mem (Finset.mem_univ j) potTerm x]
       exact (hadd j).add_const _
     have hnonneg := nonneg_of_hasDerivAt_of_forall_pos
       (sub_pos.mpr (lt_of_le_of_ne hxFeas.2 hne_d)) hcurve fun t ht0 htd => by
@@ -579,10 +562,8 @@ theorem SmoothConvexLatencies.isSocialOptimum_iff_kkt {d R : ℝ}
   constructor
   · intro hopt
     refine ⟨hopt.1, ?_⟩
-    have hS : ∀ (s : Finset Link) y k v, k ∈ s →
-        ∑ m ∈ s, (R - latency m (Function.update y k v m)) * Function.update y k v m =
-          (R - latency k v) * v + ∑ m ∈ s.erase k, (R - latency m (y m)) * y m :=
-      fun _ y _ v hk => sum_apply_update_of_mem (fun m u => (R - latency m u) * u) y v hk
+    have hS {s : Finset Link} {k : Link} (hk : k ∈ s) (y : Link → ℝ) (v : ℝ) :=
+      Finset.sum_apply_update_of_mem hk (fun m u => (R - latency m u) * u) y v
     have hsub : ∀ k, HasDerivAt (fun t => (R - latency k (xS k - t)) * (xS k - t))
         (-(R - latency k (xS k) - xS k * latencyDeriv k (xS k))) 0 := fun k => by
       simpa only [sub_zero, mul_neg, mul_one, Function.comp_def] using
@@ -604,21 +585,21 @@ theorem SmoothConvexLatencies.isSocialOptimum_iff_kkt {d R : ℝ}
       have hg_deriv : HasDerivAt g
           ((R - latency i (xS i) - xS i * latencyDeriv i (xS i)) -
             (R - latency j (xS j) - xS j * latencyDeriv j (xS j))) 0 := by
-        simp only [g, socialSurplus, hS _ _ _ _ (Finset.mem_univ j),
-          hS _ xS _ _ (Finset.mem_erase.mpr ⟨hij, Finset.mem_univ i⟩)]
+        simp only [g, socialSurplus, hS (Finset.mem_univ j),
+          hS (Finset.mem_erase.mpr ⟨hij, Finset.mem_univ i⟩) xS]
         convert ((hadd j).add ((hsub i).add_const
           (∑ k ∈ (Finset.univ.erase j).erase i, (R - latency k (xS k)) * xS k))).neg using 1
         ring
       have h0 := nonneg_of_hasDerivAt_of_forall_pos hi hg_deriv fun t ht0 hti => by
         simp only [g, sub_zero, add_zero, Function.update_eq_self, neg_le_neg_iff]
         exact hopt.2 _ ⟨fun k => nonneg_update_sub_add hopt.1.1 ht0.le hti.le k,
-          (sum_update_sub_add_eq xS hij t).trans_le hopt.1.2⟩
+          (Fintype.sum_update_sub_add_eq xS hij t).trans_le hopt.1.2⟩
       linarith
     have hdec : ∀ i, 0 < xS i → 0 ≤ R - latency i (xS i) - xS i * latencyDeriv i (xS i) := by
       intro i hi
       let g : ℝ → ℝ := fun t => -socialSurplus R latency (Function.update xS i (xS i - t))
       have hg_deriv : HasDerivAt g (R - latency i (xS i) - xS i * latencyDeriv i (xS i)) 0 := by
-        simp only [g, socialSurplus, hS _ xS _ _ (Finset.mem_univ i)]
+        simp only [g, socialSurplus, hS (Finset.mem_univ i) xS]
         convert ((hsub i).add_const
           (∑ k ∈ Finset.univ.erase i, (R - latency k (xS k)) * xS k)).neg using 1
         ring
@@ -635,7 +616,7 @@ theorem SmoothConvexLatencies.isSocialOptimum_iff_kkt {d R : ℝ}
       let g : ℝ → ℝ := fun t => -socialSurplus R latency (Function.update xS j (xS j + t))
       have hg_deriv : HasDerivAt g
           (-(R - latency j (xS j) - xS j * latencyDeriv j (xS j))) 0 := by
-        simp only [g, socialSurplus, hS _ xS _ _ (Finset.mem_univ j)]
+        simp only [g, socialSurplus, hS (Finset.mem_univ j) xS]
         exact ((hadd j).add_const (∑ k ∈ Finset.univ.erase j, (R - latency k (xS k)) * xS k)).neg
       have h0 := nonneg_of_hasDerivAt_of_forall_pos (sub_pos.mpr hlt) hg_deriv fun t ht0 htd => by
         simp only [g, add_zero, Function.update_eq_self, neg_le_neg_iff]
@@ -1104,7 +1085,7 @@ theorem markup_ge_mul_deriv_of_wardrop_bestResponse {Link : Type*} [Fintype Link
         hmono_i (Set.mem_Ici.mpr (by linarith)) (Set.mem_Ici.mpr hxi.le) (by linarith)
       have hp'0 : ∀ k, 0 ≤ p' k := fun k => by
         simp only [p', cStar, Function.update_apply]; split_ifs <;> linarith [hp k, hp i]
-      have hx'sum : ∑ k, x' k = d := (sum_update_sub_add_eq x hqi δ).trans hsum_d
+      have hx'sum : ∑ k, x' k = d := (Fintype.sum_update_sub_add_eq x hqi δ).trans hsum_d
       have hcost : ∀ k, cStar ≤ latency k (x' k) + p' k ∧
           (0 < x' k → latency k (x' k) + p' k = cStar) := fun k => by
         by_cases hkq : k = q

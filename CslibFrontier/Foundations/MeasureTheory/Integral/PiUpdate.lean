@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.MeasureTheory.Integral.Prod
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 
 /-!
 # Resampling one coordinate of a product measure
@@ -84,13 +85,9 @@ theorem measurePreserving_update_measure (i : ι) (ν : Measure (X i)) [IsProbab
       · simpa using h2
       · simpa [Function.update_of_ne hj] using h1 j
     rw [hpre, Measure.prod_prod, Measure.pi_pi,
-      ← Finset.mul_prod_erase _ _ (Finset.mem_univ i),
-      ← Finset.mul_prod_erase (s := Finset.univ) (fun j => Function.update μ i ν j (s j))
-        (Finset.mem_univ i),
-      Function.update_self, Function.update_self, measure_univ, one_mul, mul_comm]
-    exact congrArg (_ * ·) <| Finset.prod_congr rfl fun j hj => by
-      rw [Function.update_of_ne (Finset.ne_of_mem_erase hj),
-        Function.update_of_ne (Finset.ne_of_mem_erase hj)]
+      Finset.prod_apply_update_of_mem (Finset.mem_univ i) (fun j (t : Set (X j)) => μ j t),
+      Finset.prod_apply_update_of_mem (Finset.mem_univ i) (fun j (m : Measure (X j)) => m (s j)),
+      measure_univ, one_mul, mul_comm]
 
 /-- Resampling coordinate `i` of a product of probability measures preserves the product:
 `(v, z) ↦ Function.update v i z` maps `(Measure.pi μ).prod (μ i)` to `Measure.pi μ`. -/

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.LatticeReduction.LLL
 public import CslibFrontier.Algorithms.LatticeReduction.NearestPlane
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 
 /-!
 # Babai's nearest-plane algorithm
@@ -116,14 +117,9 @@ theorem nearestPlaneAux_spec {G : Vector (Vector ℚ m) n} {B : Vector (Vector �
       exact he i (by omega)
     · rw [show r.get - (nearestPlaneAux G B k r1).get =
           (r.get - r1.get) + (r1.get - (nearestPlaneAux G B k r1).get) by abel, hr1', hsum,
-        ← Finset.add_sum_erase _ (fun i => Function.update e kk c i • rows B i)
-          (Finset.mem_univ kk),
-        Function.update_self,
+        Finset.sum_apply_update_of_mem (Finset.mem_univ kk) (fun i a => a • rows B i),
         ← Finset.add_sum_erase _ (fun i => e i • rows B i) (Finset.mem_univ kk),
         he kk le_rfl, zero_smul, zero_add]
-      congr 1
-      exact Finset.sum_congr rfl fun i hi => by
-        rw [Function.update_of_ne (Finset.ne_of_mem_erase hi)]
     · intro j hj
       rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj | hj
       · exact hbound j hj

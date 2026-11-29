@@ -15,6 +15,7 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Order.UpperLower.Basic
 public import Mathlib.Algebra.Order.Group.Indicator
 import CslibFrontier.Foundations.Data.BitString.Flip
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Order.UpperLower
 import Mathlib.Data.Bool.Basic
@@ -387,10 +388,8 @@ theorem sum_prod_erase_mul_ite_mul_eq_bernoulliAverage (q a b : ℝ) (i : ι)
     ∑ x, (∏ j ∈ univ.erase i, if x j then q else 1 - q) * (if x i then b else a) * g x =
       bernoulliAverage q fun x =>
         a * g (Function.update x i false) + b * g (Function.update x i true) := by
-  have hR (x : ι → Bool) (β : Bool) :
-      ∏ j ∈ univ.erase i, (if Function.update x i β j then q else 1 - q) =
-        ∏ j ∈ univ.erase i, if x j then q else 1 - q :=
-    prod_congr rfl fun j hj => by rw [Function.update_of_ne (ne_of_mem_erase hj)]
+  have hR := prod_apply_update_of_notMem (notMem_erase i univ)
+    (fun _ (b : Bool) => if b then q else 1 - q)
   have hW (x : ι → Bool) : bernoulliWeight q x =
       (if x i then q else 1 - q) * ∏ j ∈ univ.erase i, if x j then q else 1 - q :=
     (mul_prod_erase univ _ (mem_univ i)).symm

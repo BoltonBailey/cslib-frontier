@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Lattice.Fold
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Tactic.Linarith
@@ -210,10 +211,6 @@ variable [DecidableEq ι]
   outcome := f
   payment b i := h i b - ∑ j ∈ Finset.univ.erase i, b j (f b)
 
-private theorem sum_erase_update (b : ι → Ω → ℝ) (i : ι) (v : Ω → ℝ) (ω : Ω) :
-    ∑ j ∈ Finset.univ.erase i, Function.update b i v j ω = ∑ j ∈ Finset.univ.erase i, b j ω :=
-  Finset.sum_congr rfl fun j hj => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-
 /-- **Groves mechanisms are DSIC on restricted domains** ([Nisan2007], Theorem 9.17; [Groves1973]):
 if `f` maximizes reported welfare on `V` and each pivot `h i` is independent of `i`'s report on `V`,
 then `groves f h` is incentive compatible on `V`. -/
@@ -222,11 +219,12 @@ theorem groves_isDSICOn {f : (ι → Ω → ℝ) → Ω} {V : ι → Set (Ω →
     (hh : ∀ i b v, (∀ j, b j ∈ V j) → v ∈ V i → h i (Function.update b i v) = h i b) :
     (groves f h).IsDSICOn V := by
   intro i b v hb hv
-  simp only [utility, groves, hh i b v hb hv, sum_erase_update]
+  have hsum (ω : Ω) := Finset.sum_apply_update_of_notMem (Finset.notMem_erase i Finset.univ)
+    (fun _ (r : Ω → ℝ) => r ω) b v
+  simp only [utility, groves, hh i b v hb hv, hsum]
   have key := hf (Function.update b i v)
     ((Function.forall_update_iff b fun j u => u ∈ V j).2 ⟨hv, fun j _ => hb j⟩) (f b)
-  rw [welfare_eq_add _ i, welfare_eq_add _ i, Function.update_self, sum_erase_update,
-    sum_erase_update] at key
+  simp only [welfare_eq_add _ i, Function.update_self, hsum] at key
   linarith
 
 /-- **Groves mechanisms are DSIC** [Groves1973]: if the outcome rule maximizes reported welfare
@@ -250,8 +248,10 @@ variable [Fintype Ω] [Nonempty Ω]
 /-- The Clarke pivot of agent `i` does not depend on `i`'s report. -/
 @[simp]
 theorem clarkePivot_update (i : ι) (b : ι → Ω → ℝ) (v : Ω → ℝ) :
-    clarkePivot i (Function.update b i v) = clarkePivot i b := by
-  simp only [clarkePivot, sum_erase_update]
+    clarkePivot i (Function.update b i v) = clarkePivot i b :=
+  congrArg (Finset.univ.sup' Finset.univ_nonempty) (funext fun ω =>
+    Finset.sum_apply_update_of_notMem (Finset.notMem_erase i Finset.univ)
+      (fun _ (r : Ω → ℝ) => r ω) b v)
 
 omit [Fintype Ω] [Nonempty Ω] in
 /-- Pulling back valuations along an equivalence `e : Ω₁ ≃ Ω₂` of outcome types preserves the

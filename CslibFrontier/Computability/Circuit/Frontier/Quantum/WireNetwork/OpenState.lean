@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 -- `import all`: reads private `ActiveGate`, `placeAct`, `placeAct_apply` from `ActiveSplit`.
 import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Data.Fintype.Sum
 
@@ -319,11 +320,9 @@ private noncomputable def openStateOne {d : ℕ} {W : Type} [Fintype W] [Decidab
       have hprod_upd (b : Bool) :
           (∏ q : W, S.tipMat q (Function.update y q₀ b q) (γ (.inr q))) =
             S.tipMat q₀ b (γ (.inr q₀)) *
-              ∏ q ∈ Finset.univ.erase q₀, S.tipMat q (y q) (γ (.inr q)) := by
-        rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ q₀), Function.update_self]
-        congr 1
-        refine Finset.prod_congr rfl fun q hq => ?_
-        rw [Function.update_of_ne (Finset.mem_erase.mp hq).1]
+              ∏ q ∈ Finset.univ.erase q₀, S.tipMat q (y q) (γ (.inr q)) :=
+        Finset.prod_apply_update_of_mem (Finset.mem_univ q₀)
+          (fun q z => S.tipMat q z (γ (.inr q))) y b
       have hprod_new :
           (∏ q : W, (if q = q₀ then gMat * S.tipMat q₀ else S.tipMat q) (y q) (γ (.inr q))) =
             (gMat * S.tipMat q₀) (y q₀) (γ (.inr q₀)) *
@@ -431,13 +430,10 @@ private theorem OpenState.contract_update_two {d : ℕ} {W : Type} [Fintype W] [
       (∏ q : W, S.tipMat q (Function.update (Function.update y q₁ z₁) q₀ z₀ q) (γ (.inr q))) =
       S.tipMat q₀ z₀ (γ (.inr q₀)) * S.tipMat q₁ z₁ (γ (.inr q₁)) *
         ∏ q ∈ (Finset.univ.erase q₀).erase q₁, S.tipMat q (y q) (γ (.inr q)) := by
-    rw [← Finset.mul_prod_erase _ _ (Finset.mem_univ q₀),
-      ← Finset.mul_prod_erase _ _ (Finset.mem_erase.mpr ⟨hq_ne.symm, Finset.mem_univ q₁⟩),
-      Function.update_self, Function.update_of_ne hq_ne.symm, Function.update_self, mul_assoc]
-    congr 2
-    refine Finset.prod_congr rfl fun q hq => ?_
-    rw [Function.update_of_ne (Finset.mem_erase.mp (Finset.mem_erase.mp hq).2).1,
-      Function.update_of_ne (Finset.mem_erase.mp hq).1]
+    have hq₁ : q₁ ∈ Finset.univ.erase q₀ := Finset.mem_erase.mpr ⟨hq_ne.symm, Finset.mem_univ q₁⟩
+    rw [Finset.prod_apply_update_of_mem (Finset.mem_univ q₀)
+      (fun q z => S.tipMat q z (γ (.inr q))),
+      Finset.prod_apply_update_of_mem hq₁ (fun q z => S.tipMat q z (γ (.inr q))), mul_assoc]
   simp_rw [hupd]
   rw [Finset.sum_comm, Finset.mul_sum, Finset.sum_mul]
   refine Finset.sum_congr rfl fun _ _ => ?_

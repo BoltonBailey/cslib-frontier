@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.Order.Filter.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -227,8 +228,7 @@ private theorem exists_le_log_det_sub {X : Type*} [Fintype X] [Nonempty X] {d : 
 private theorem sum_apply_update_eq_add_sub {X β M : Type*} [Fintype X] [DecidableEq X]
     [AddCommGroup M] (g : X → β → M) (t : X → β) (x : X) (b : β) :
     ∑ z, g z (Function.update t x b z) = ∑ z, g z (t z) + (g x b - g x (t x)) := by
-  rw [← add_sum_erase _ _ (mem_univ x), ← add_sum_erase _ _ (mem_univ x), Function.update_self,
-    sum_congr rfl fun z hz => by rw [Function.update_of_ne (ne_of_mem_erase hz)]]
+  rw [sum_apply_update_of_mem (mem_univ x) g, sum_erase_eq_sub (mem_univ x)]
   abel
 
 /-- **Lowering one weight.** Replacing `tₓ` by `tₓ - δ` in `A(t) = ∑ₓ exp(tₓ) uₓ uₓᵀ` multiplies

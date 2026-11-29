@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
 public import CslibFrontier.Crypto.Computational.Lattice.GIVP
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 
 /-!
 # Finite lattice basis shortening step for `GIVP` from `IncGDD`
@@ -144,9 +145,8 @@ theorem shortenStep_sqNormProd_le {S : Fin n → E} {i : Fin n} {t u : E}
     rw [← mul_pow, hi]
     exact pow_le_pow_left₀ (norm_nonneg u) (shortenStep_norm_le ht_hi hu_dist) 2
   unfold sqNormProd
-  rw [← Finset.mul_prod_erase _ _ (Finset.mem_univ i),
-    ← Finset.mul_prod_erase _ _ (Finset.mem_univ i), Function.update_self,
-    Finset.prod_congr rfl fun j hj => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)],
+  rw [Finset.prod_apply_update_of_mem (Finset.mem_univ i) (fun _ (v : E) => ‖v‖ ^ 2),
+    ← Finset.mul_prod_erase _ (fun j => ‖S j‖ ^ 2) (Finset.mem_univ i),
     ← mul_assoc]
   exact mul_le_mul_of_nonneg_right hu (Finset.prod_nonneg fun _ _ => sq_nonneg _)
 
@@ -186,9 +186,7 @@ theorem shortenStep_linearIndependent {S : Fin n → E} (hS : LinearIndependent 
     let w : E := ∑ j ∈ Finset.univ.erase i, (-(c j / c i)) • S j
     have hu_eq : u = w := by
       have hsplit : c i • u + ∑ j ∈ Finset.univ.erase i, c j • S j = 0 := by
-        rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i), Function.update_self] at hc
-        rwa [Finset.sum_congr rfl fun j hj => by
-          rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]] at hc
+        rwa [Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun j v => c j • v)] at hc
       have hcu : c i • u = -(∑ j ∈ Finset.univ.erase i, c j • S j) :=
         eq_neg_of_add_eq_zero_left hsplit
       calc u = (c i)⁻¹ • (c i • u) := (inv_smul_smul₀ hne u).symm

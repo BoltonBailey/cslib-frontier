@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Congestion.Pricing.PricedWardrop
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 
@@ -171,10 +172,8 @@ theorem serialPathPrice_updateSerialPrice_self [DecidableEq Path]
     (i : Path) (j : SerialLink i) (q : ℝ) :
     serialPathPrice (updateSerialPrice p i j q) i =
       q + ∑ k ∈ Finset.univ.erase j, p i k := by
-  simp only [serialPathPrice, updateSerialPrice, Function.update_self]
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j), Function.update_self]
-  congr 1
-  exact Finset.sum_congr rfl fun k hk => Function.update_of_ne (Finset.mem_erase.mp hk).1 _ _
+  simp only [serialPathPrice, updateSerialPrice, Function.update_self,
+    Finset.sum_update_of_mem (Finset.mem_univ j), Finset.sdiff_singleton_eq_erase]
 
 @[simp]
 theorem serialPathPrice_updateSerialPrice_of_ne [DecidableEq Path]

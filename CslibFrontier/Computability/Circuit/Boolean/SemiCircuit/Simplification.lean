@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 
 /-!
 # Restricting parameters and deleting constraints
@@ -357,11 +358,9 @@ private theorem DropEqnOK.eqnsHold {e v : ℕ} (h : C.DropEqnOK e v) {val : ℕ 
   intro e' he'
   by_cases hee : e' = e
   · subst hee
-    unfold Equation.Holds
-    rw [← Finset.add_sum_erase _ _ h.mem_terms,
-      Finset.sum_congr rfl fun i hi => hext i (Finset.ne_of_mem_erase hi)]
-    change Function.update val v _ v + _ = _
-    rw [Function.update_self, add_assoc, BooleanRing.add_self, add_zero]
+    unfold Equation.Holds dropEqnValue
+    rw [Finset.sum_update_of_mem h.mem_terms, Finset.sdiff_singleton_eq_erase,
+      add_assoc, BooleanRing.add_self, add_zero]
   · exact (Equation.holds_congr fun i hi => hext i fun he => h.only e' he' hee (he ▸ hi)).2
       (hval e' (Finset.mem_erase.2 ⟨hee, he'⟩))
 

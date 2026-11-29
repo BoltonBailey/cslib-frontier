@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
 -- `import all`: reads private buffer-skip helper `BufMapRel.insert_skip` from `Common`.
 import all CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -156,20 +157,12 @@ private theorem pool_alloc_new {c U V n_max b : ℕ} {θ : SeedWhp c U n_max}
             _ = (b + 1) * cf := by ring
             _ ≤ numBucketsWhp n_max * cf := Nat.mul_le_mul_right cf hb
         omega
-  have hsum_split_old := Finset.add_sum_erase (range (numBucketsWhp n_max))
-    (fun b' => fs.bktCount b' - cf) (Finset.mem_range.mpr hb)
-  have hsum_split_new := Finset.add_sum_erase (range (numBucketsWhp n_max))
-    (fun b' => fs'.bktCount b' - cf) (Finset.mem_range.mpr hb)
-  have herase_eq :
-      ∑ x ∈ (range (numBucketsWhp n_max)).erase b, (fs'.bktCount x - cf) =
-        ∑ x ∈ (range (numBucketsWhp n_max)).erase b, (fs.bktCount x - cf) := by
-    refine Finset.sum_congr rfl fun x hx => ?_
-    rw [hbkt', Function.update_of_ne (Finset.ne_of_mem_erase hx)]
   have hcons : fs'.poolFreeTop +
       ∑ b' ∈ range (numBucketsWhp n_max), (fs'.bktCount b' - cf) = poolSizeWhp n_max := by
     have hpc := hc.pool_conservation
-    rw [← hsum_split_old] at hpc
-    rw [← hsum_split_new, herase_eq, hbkt', Function.update_self, htop']
+    rw [← Finset.add_sum_erase _ (fun j => fs.bktCount j - cf) (Finset.mem_range.mpr hb)] at hpc
+    rw [hbkt', Finset.sum_apply_update_of_mem (Finset.mem_range.mpr hb) (fun _ count => count - cf),
+      htop']
     split_ifs with hcf
     · have := htop_pos hcf; omega
     · omega

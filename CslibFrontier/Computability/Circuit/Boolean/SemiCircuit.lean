@@ -12,6 +12,7 @@ public import Mathlib.Data.Finset.Sum
 public import Mathlib.Algebra.BigOperators.Pi
 public import Mathlib.Data.Finset.Lattice.Fold
 import CslibFrontier.Foundations.Data.BitString.Affine
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Tactic.Ring
 
 /-!
@@ -378,9 +379,8 @@ theorem AffineIn.mem_terms {t : ℕ} {c : Bool} {T : Finset ℕ} (hC : C.WellFor
       Function.update_of_ne (fun h : i = x => hne e he (h ▸ hi)) _ _).2 (heq e he)
   have h1 := h.2 _ heq'
   rw [Function.update_of_ne (fun htx : t = x => ht (htx ▸ h.1 hx)), h.2 val heq,
-    ← Finset.add_sum_erase T _ hx, ← Finset.add_sum_erase T _ hx, Function.update_self,
-    Finset.sum_congr rfl fun i hi =>
-      Function.update_of_ne (Finset.ne_of_mem_erase hi) _ _] at h1
+    Finset.sum_update_of_mem hx, Finset.sdiff_singleton_eq_erase,
+    ← Finset.add_sum_erase T val hx] at h1
   cases val x <;> simp at h1
 
 /-- A parameter occurring in the affine system is a summand of some auxiliary variable. -/

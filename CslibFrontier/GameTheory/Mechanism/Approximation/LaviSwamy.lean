@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 public import Mathlib.Topology.Compactness.Compact
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Probability.PMF
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -307,11 +308,6 @@ mechanism on reported profile `b`. -/
   (∑ j ∈ Finset.univ.erase i, b j ⬝ᵥ othersMax i b) -
     ∑ j ∈ Finset.univ.erase i, b j ⬝ᵥ xStar b
 
-private theorem sum_erase_dotProduct_update (b : ι → κ → ℝ) (i : ι) (v : κ → ℝ) (x : κ → ℝ) :
-    ∑ j ∈ Finset.univ.erase i, Function.update b i v j ⬝ᵥ x =
-      ∑ j ∈ Finset.univ.erase i, b j ⬝ᵥ x :=
-  Finset.sum_congr rfl fun j hj => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-
 theorem fracVcgPayment_nonneg {P : Set (κ → ℝ)} {xStar : (ι → κ → ℝ) → κ → ℝ}
     {othersMax : ι → (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
     (ho : IsOthersFracWelfareMax P othersMax) (b : ι → κ → ℝ) (i : ι) :
@@ -335,12 +331,14 @@ private theorem fracVcg_dsic_ineq {P : Set (κ → ℝ)} {xStar : (ι → κ →
     v ⬝ᵥ xStar b - fracVcgPayment xStar othersMax b i ≤
       v ⬝ᵥ xStar (Function.update b i v) -
         fracVcgPayment xStar othersMax (Function.update b i v) i := by
+  have hsum (x : κ → ℝ) := Finset.sum_apply_update_of_notMem (Finset.notMem_erase i Finset.univ)
+    (fun _ (r : κ → ℝ) => r ⬝ᵥ x) b v
   have hmax := (hx (Function.update b i v)).2 (xStar b) (hx b).1
   rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i),
     ← Finset.add_sum_erase _ _ (Finset.mem_univ i),
     Function.update_self,
-    sum_erase_dotProduct_update, sum_erase_dotProduct_update] at hmax
-  simp only [fracVcgPayment, ho.2 i b v, sum_erase_dotProduct_update]
+    hsum, hsum] at hmax
+  simp only [fracVcgPayment, ho.2 i b v, hsum]
   linarith
 
 /-- Choose a convex-decomposition distribution `μ(b) : PMF Ω` for `(1 / α) • xStar b`. -/

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Market.EisenbergGale
 public import Mathlib.Analysis.Convex.Quasiconvex
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -623,10 +624,9 @@ theorem exists_priceQuasiEquilibrium_reendow_of_isParetoOptimal [Nonempty I]
     have htot_diff : (∑ j : I, expenditure p (y j)) - ∑ j : I, expenditure p (x j) =
         (expenditure p b - expenditure p (x i)) +
           ∑ j ∈ univ.erase i, (expenditure p (yNear j) - expenditure p (x j)) := by
-      rw [← sum_sub_distrib, ← add_sum_erase univ _ (mem_univ i)]
-      simp only [y, Function.update_self]
-      exact congrArg _ (sum_congr rfl fun j hj =>
-        congrArg₂ (· - ·) (congrArg _ (Function.update_of_ne (mem_erase.1 hj).1 b yNear)) rfl)
+      rw [← sum_sub_distrib]
+      exact sum_apply_update_of_mem (mem_univ i)
+        (fun j z => expenditure p z - expenditure p (x j)) yNear b
     linarith [hyNear_sum (univ.erase i)]
   refine ⟨p, ⟨hp_nn, hp_pos,
     fun i => by simpa only [reendow_utility, reendow_income] using hquasi i, by simp⟩, hcs⟩

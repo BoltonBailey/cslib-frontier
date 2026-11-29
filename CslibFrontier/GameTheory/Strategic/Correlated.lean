@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Strategic.Nash
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Geometry.Convex.Set
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -201,13 +202,9 @@ theorem sum_ite_productWeight [∀ i, DecidableEq (S i)] (G : CostGame ι S)
   have hsum : ∑ c, (Pi.single a 1 : S i → ℝ) c = ∑ c, p i c := by simp [hp]
   rw [← G.deviationCost_update_self p hsum b, deviationCost_def, mul_sum]
   refine sum_congr rfl fun s _ => ?_
-  have herase : ∏ j ∈ univ.erase i, update p i (Pi.single a 1) j (s j) =
-      ∏ j ∈ univ.erase i, p j (s j) :=
-    prod_congr rfl fun j hj => by rw [update_of_ne (ne_of_mem_erase hj)]
   rw [productWeight_def, productWeight_def,
     ← mul_prod_erase univ (fun j => p j (s j)) (mem_univ i),
-    ← mul_prod_erase univ (fun j => update p i (Pi.single a 1) j (s j)) (mem_univ i),
-    herase, update_self]
+    prod_apply_update_of_mem (mem_univ i) (fun j (w : S j → ℝ) => w (s j))]
   split_ifs with hs
   · subst hs
     rw [Pi.single_eq_same]; ring

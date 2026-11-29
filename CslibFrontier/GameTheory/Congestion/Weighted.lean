@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Congestion.Basic
 public import CslibFrontier.GameTheory.Strategic.Stability
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Basic.Finite.Prod
@@ -184,13 +185,8 @@ theorem load_update (s : ∀ j, S j) (i : ι) (a : S i) (e : E) :
     W.load (Function.update s i a) e =
       W.load s e + (if e ∈ W.resources i a then W.weight i else 0) -
         (if e ∈ W.resources i (s i) then W.weight i else 0) := by
-  have hrest : (∑ j ∈ Finset.univ.erase i,
-      if e ∈ W.resources j (Function.update s i a j) then W.weight j else 0) =
-      ∑ j ∈ Finset.univ.erase i, if e ∈ W.resources j (s j) then W.weight j else 0 :=
-    Finset.sum_congr rfl fun j hj => by
-      simp only [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-  rw [W.load_eq_ite_add_erase (Function.update s i a) i e, W.load_eq_ite_add_erase s i e,
-    Function.update_self, hrest]
+  rw [load, Finset.sum_filter, Finset.sum_apply_update_of_mem (Finset.mem_univ i)
+    (fun j t => if e ∈ W.resources j t then W.weight j else 0), W.load_eq_ite_add_erase s i e]
   ring
 
 /-- For nonnegative player weight `weight i`, a unilateral deviation of player `i` increases the
@@ -270,12 +266,6 @@ theorem affinePotential_update_sub [DecidableEq ι] [Fintype E] {a b : E → ℝ
       2 * W.weight i * (W.unitCost i (Function.update s i a') - W.unitCost i s) := by
   set s' := Function.update s i a' with hs'_def
   have hs'i : s' i = a' := Function.update_self i a' s
-  have hself (t : ∀ j, S j) (e : E) :
-      (∑ j with e ∈ W.resources j (t j), W.weight j * W.latency e (W.weight j)) =
-        (if e ∈ W.resources i (t i) then W.weight i * W.latency e (W.weight i) else 0) +
-          ∑ j ∈ Finset.univ.erase i,
-            if e ∈ W.resources j (t j) then W.weight j * W.latency e (W.weight j) else 0 := by
-    rw [Finset.sum_filter, ← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
   have hpt (e : E) :
       (W.load s' e * W.latency e (W.load s' e) +
           ∑ j with e ∈ W.resources j (s' j), W.weight j * W.latency e (W.weight j)) -
@@ -284,13 +274,10 @@ theorem affinePotential_update_sub [DecidableEq ι] [Fintype E] {a b : E → ℝ
       2 * W.weight i *
         ((if e ∈ W.resources i a' then W.latency e (W.load s' e) else 0) -
           (if e ∈ W.resources i (s i) then W.latency e (W.load s e) else 0)) := by
-    have hrest : (∑ j ∈ Finset.univ.erase i,
-        if e ∈ W.resources j (s' j) then W.weight j * W.latency e (W.weight j) else 0) =
-        ∑ j ∈ Finset.univ.erase i,
-          if e ∈ W.resources j (s j) then W.weight j * W.latency e (W.weight j) else 0 :=
-      Finset.sum_congr rfl fun j hj => by
-        simp only [hs'_def, Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-    rw [hself s' e, hself s e, hrest, hs'i, hs'_def, W.load_update s i a' e]
+    rw [hs'_def, Finset.sum_filter, Finset.sum_filter,
+      Finset.sum_apply_update_of_mem (Finset.mem_univ i)
+        (fun j t => if e ∈ W.resources j t then W.weight j * W.latency e (W.weight j) else 0),
+      ← Finset.add_sum_erase _ _ (Finset.mem_univ i), W.load_update s i a' e]
     simp only [hl]
     by_cases h1 : e ∈ W.resources i (s i) <;> by_cases h2 : e ∈ W.resources i a' <;>
       simp only [h1, h2, ↓reduceIte] <;> ring

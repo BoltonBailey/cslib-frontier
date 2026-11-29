@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperserCore.State
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 
 /-!
 # States of `4n - 9d` gate elimination with zero-locus pair semantics
@@ -440,10 +441,7 @@ theorem Valid.exists_affine_subspace_const_of_fix {f : BooleanFunction n} {d : �
     have hgx : Function.update g y ((c ^^ pr₀.bias x) + ∑ j ∈ R.erase y, g j) x = pr₀.bias x := by
       rw [Function.update_of_ne hyx.symm, ← hrepx]
       exact hgrep pr₀ hpr₀
-    have hsum : ∑ j ∈ R.erase y, Function.update g y
-        ((c ^^ pr₀.bias x) + ∑ j ∈ R.erase y, g j) j = ∑ j ∈ R.erase y, g j :=
-      Finset.sum_congr rfl fun j hj => Function.update_of_ne (Finset.ne_of_mem_erase hj) _ _
-    rw [← Finset.add_sum_erase R _ hyR, Function.update_self, hgx, hsum]
+    rw [Finset.sum_update_of_mem hyR, Finset.sdiff_singleton_eq_erase, hgx]
     cases c <;> cases pr₀.bias x <;> cases ∑ j ∈ R.erase y, g j <;> rfl
   · push Not at hcase
     let rep : ZeroPair → ℕ := fun pr => if pr.Contains x then pr.partner x else pr.fst

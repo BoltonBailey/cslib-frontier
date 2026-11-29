@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Bimatrix.CostGame
 public import CslibFrontier.GameTheory.Strategic.PotentialCharacterization
 public import CslibFrontier.GameTheory.Strategic.Stability
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -262,8 +263,8 @@ theorem IsSymmetric.isExactPotential_edgePotential {P : PolymatrixGame ι S} (h 
       (add_sum_erase (univ.erase k) _ (mem_erase.2 ⟨(ne_of_mem_erase hk).symm, mem_univ i⟩)).symm
   rw [splitTotal (update s i a), splitTotal s]
   have h_self : ∑ j ∈ univ.erase i, P.edgeCost i j (update s i a i) (update s i a j) =
-      ∑ j ∈ univ.erase i, P.edgeCost i j a (s j) :=
-    sum_congr rfl fun j hj => by rw [update_self, update_of_ne (ne_of_mem_erase hj)]
+      ∑ j ∈ univ.erase i, P.edgeCost i j a (s j) := by
+    rw [update_self, sum_apply_update_of_notMem (notMem_erase i univ) (fun j => P.edgeCost i j a)]
   have h_other : ∑ k ∈ univ.erase i,
         (P.edgeCost k i (update s i a k) (update s i a i) +
           ∑ j ∈ (univ.erase k).erase i, P.edgeCost k j (update s i a k) (update s i a j)) -
@@ -274,12 +275,9 @@ theorem IsSymmetric.isExactPotential_edgePotential {P : PolymatrixGame ι S} (h 
     rw [← sum_sub_distrib]
     refine sum_congr rfl fun k hk => ?_
     have hki : k ≠ i := ne_of_mem_erase hk
-    have hrest : ∑ j ∈ (univ.erase k).erase i,
-          P.edgeCost k j (update s i a k) (update s i a j) =
-        ∑ j ∈ (univ.erase k).erase i, P.edgeCost k j (s k) (s j) :=
-      sum_congr rfl fun j hj => by
-        rw [update_of_ne hki, update_of_ne (ne_of_mem_erase hj)]
-    rw [hrest, update_of_ne hki, update_self, h hki, h hki]
+    rw [update_of_ne hki, update_self,
+      sum_apply_update_of_notMem (notMem_erase i (univ.erase k)) (fun j => P.edgeCost k j (s k)),
+      h hki, h hki]
     ring
   rw [sum_sub_distrib] at h_other
   rw [toCostGame_cost, toCostGame_cost, h_self]
@@ -317,12 +315,11 @@ private theorem rect_player_diff (P : PolymatrixGame ι S) {u v : ι} (huv : u �
       P.toCostGame.cost u (update (update s u x) v y) =
         P.edgeCost u v x y + ∑ k ∈ (univ.erase u).erase v, P.edgeCost u k x (s k) := by
     intro x y
-    rw [toCostGame_cost, ← add_sum_erase (univ.erase u) _ (mem_erase.2 ⟨huv.symm, mem_univ v⟩),
-      update_of_ne huv, update_self, update_self]
-    congr 1
-    refine sum_congr rfl fun k hk => ?_
-    rw [update_of_ne (ne_of_mem_erase hk),
-      update_of_ne (ne_of_mem_erase (mem_of_mem_erase hk))]
+    have hv : v ∈ univ.erase u := mem_erase.2 ⟨huv.symm, mem_univ v⟩
+    have hu : u ∉ (univ.erase u).erase v := fun h => notMem_erase u univ (mem_of_mem_erase h)
+    rw [toCostGame_cost, update_of_ne huv, update_self,
+      sum_apply_update_of_mem hv (fun j => P.edgeCost u j x),
+      sum_apply_update_of_notMem hu (fun j => P.edgeCost u j x)]
   rw [hterm b c, hterm a c, hterm a d, hterm b d]
   ring
 

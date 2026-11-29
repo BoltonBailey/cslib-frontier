@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Strategic.Basic
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -98,10 +99,8 @@ variable [DecidableEq ι]
 theorem productWeight_update (p : ∀ i, S i → ℝ) (s : ∀ i, S i) (i : ι) (a : S i) :
     p i (s i) * productWeight p (Function.update s i a) = p i a * productWeight p s := by
   unfold productWeight
-  rw [prod_eq_mul_prod_sdiff_singleton_of_mem (mem_univ i),
-    prod_eq_mul_prod_sdiff_singleton_of_mem (mem_univ i) (fun j => p j (s j)),
-    prod_congr rfl fun j hj => by rw [Function.update_of_ne (by simpa using hj)],
-    Function.update_self]
+  rw [prod_apply_update_of_mem (mem_univ i) p,
+    ← mul_prod_erase univ (fun j => p j (s j)) (mem_univ i)]
   ring
 
 variable [∀ i, Fintype (S i)]
@@ -116,19 +115,15 @@ under `p i`, if the other `p j` are probability vectors. -/
 theorem sum_productWeight_mul_apply {p : ∀ i, S i → ℝ} {i : ι}
     (hp : ∀ j, j ≠ i → ∑ a, p j a = 1) (g : S i → ℝ) :
     ∑ s, productWeight p s * g (s i) = ∑ a, p i a * g a := by
-  set q := Function.update p i fun a => p i a * g a
-  have hqi (a) : q i a = p i a * g a := congrFun (Function.update_self i _ p) a
-  have hqj (j) (hj : j ∈ univ.erase i) (a) : q j a = p j a :=
-    congrFun (Function.update_of_ne (ne_of_mem_erase hj) _ p) a
-  rw [sum_congr rfl (g := fun s => ∏ j, q j (s j)) fun s _ => by
-      rw [productWeight_def, ← mul_prod_erase univ (fun j => p j (s j)) (mem_univ i),
-        ← mul_prod_erase univ (fun j => q j (s j)) (mem_univ i), hqi,
-        prod_congr rfl fun j hj => hqj j hj (s j)]
-      ring,
-    ← Fintype.prod_sum q, ← mul_prod_erase univ (fun j => ∑ a, q j a) (mem_univ i),
-    prod_eq_one fun j hj => (sum_congr rfl fun a _ => hqj j hj a).trans
-      (hp j (ne_of_mem_erase hj)), mul_one]
-  simp only [hqi]
+  let q := Function.update p i fun a => p i a * g a
+  have hweight (s : ∀ j, S j) : productWeight p s * g (s i) = ∏ j, q j (s j) := by
+    rw [productWeight_def, ← mul_prod_erase univ (fun j => p j (s j)) (mem_univ i),
+      prod_apply_update_of_mem (mem_univ i) (fun j (w : S j → ℝ) => w (s j))]
+    exact mul_right_comm _ _ _
+  simp_rw [hweight]
+  rw [← Fintype.prod_sum q,
+    prod_apply_update_of_mem (mem_univ i) (fun j (w : S j → ℝ) => ∑ a, w a),
+    prod_eq_one fun j hj => hp j (ne_of_mem_erase hj), mul_one]
 
 /-- The **product distribution** of the mixed strategies `p i`, as a finitely supported
 distribution on profiles. -/

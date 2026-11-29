@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.Taxation
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Data.Finset.Max
@@ -153,12 +154,6 @@ private theorem affineScore_eq_add [Fintype ι] [DecidableEq ι] (w : ι → ℝ
   rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
   ring
 
-private theorem sum_erase_weighted_update [Fintype ι] [DecidableEq ι] (g : ι → ℝ)
-    (b : ι → Ω → ℝ) (i : ι) (v : Ω → ℝ) (ω : Ω) :
-    ∑ j ∈ Finset.univ.erase i, g j * Function.update b i v j ω =
-      ∑ j ∈ Finset.univ.erase i, g j * b j ω :=
-  Finset.sum_congr rfl fun j hj => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-
 /-- **Weighted Groves mechanisms with dummy weight-zero agents are DSIC**: if `f` maximizes the
 affine score `(w, c)` over `A` with nonnegative weights `w`, each pivot `h i` ignores `i`'s report,
 and every agent with `w i = 0` cannot change the chosen outcome, then `weightedGroves f w c h` is
@@ -174,9 +169,11 @@ theorem weightedGroves_isDSIC_of_nonneg [Fintype ι] [DecidableEq ι] {f : (ι �
   by_cases hwi : w i = 0
   · simp only [utility, weightedGroves, hwi, ↓reduceIte, hdummy i hwi b v, hh i b v, le_rfl]
   · have hpos : 0 < w i := lt_of_le_of_ne (hw i) (Ne.symm hwi)
+    have hsum (g : ι → ℝ) (ω : Ω) :=
+      Finset.sum_apply_update_of_notMem (Finset.notMem_erase i Finset.univ)
+        (fun j (r : Ω → ℝ) => g j * r ω) b v
     have hkey := (hf (Function.update b i v)).2 (f b) (hf b).1
-    rw [affineScore_eq_add w c _ i, affineScore_eq_add w c _ i, Function.update_self,
-      sum_erase_weighted_update, sum_erase_weighted_update] at hkey
+    simp only [affineScore_eq_add w c _ i, Function.update_self, hsum] at hkey
     have hmul_eq : ∀ ω : Ω,
         w i * (∑ j ∈ Finset.univ.erase i, (w j / w i) * b j ω + c ω / w i) =
           ∑ j ∈ Finset.univ.erase i, w j * b j ω + c ω := fun ω => by
@@ -184,7 +181,7 @@ theorem weightedGroves_isDSIC_of_nonneg [Fintype ι] [DecidableEq ι] {f : (ι �
       exact congrArg (· + c ω) (Finset.sum_congr rfl fun j _ => by
         rw [← mul_assoc, mul_div_cancel₀ _ hwi])
     refine le_of_mul_le_mul_left ?_ hpos
-    simp only [utility, weightedGroves, hwi, ↓reduceIte, hh i b v, sum_erase_weighted_update]
+    simp only [utility, weightedGroves, hwi, ↓reduceIte, hh i b v, hsum]
     calc w i * (v (f b) - (h i b -
             (∑ j ∈ Finset.univ.erase i, (w j / w i) * b j (f b) + c (f b) / w i)))
       _ = w i * v (f b) - w i * h i b +

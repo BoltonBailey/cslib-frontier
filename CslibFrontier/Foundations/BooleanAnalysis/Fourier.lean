@@ -17,6 +17,7 @@ public import Mathlib.Algebra.Module.Equiv.Defs
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.Algebra.Group.AddChar
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Analysis.Fourier.FiniteAbelian.Orthogonality
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -202,13 +203,12 @@ variable {i : ι} {S : Finset ι}
 /-- Changing a bit outside `S` leaves the character of `S` unchanged. -/
 theorem chi_update_of_notMem (hi : i ∉ S) (x : ι → Bool) (b : Bool) :
     chi R S (Function.update x i b) = chi R S x :=
-  prod_congr rfl fun _ hj => by rw [Function.update_of_ne (ne_of_mem_of_not_mem hj hi)]
+  prod_apply_update_of_notMem hi (fun _ (a : Bool) => (-1 : R) ^ a.toNat) x b
 
 /-- Setting a bit in `S` to `b` splits off the sign `(-1) ^ b` from the character of `S`. -/
 theorem chi_update_of_mem (hi : i ∈ S) (x : ι → Bool) (b : Bool) :
-    chi R S (Function.update x i b) = (-1) ^ b.toNat * chi R (S.erase i) x := by
-  rw [chi, ← mul_prod_erase S _ hi, Function.update_self, ← chi,
-    chi_update_of_notMem (notMem_erase i S)]
+    chi R S (Function.update x i b) = (-1) ^ b.toNat * chi R (S.erase i) x :=
+  prod_apply_update_of_mem hi (fun _ (a : Bool) => (-1 : R) ^ a.toNat) x b
 
 end DecidableEq
 

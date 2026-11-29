@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Congestion.Pricing.PricedWardrop
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Shift
@@ -461,7 +462,7 @@ theorem IsOligopolyEquilibrium.price_pos_and_flow_pos {d R : ℝ}
       have hqj : q ≠ j := fun h => hq (h ▸ rfl)
       have hqm : q ≠ m := fun h => hq (h ▸ hms)
       simp [p', hqj, hqm]
-    have hx'sum : ∑ k, x' k = ∑ k, x k := sum_update_sub_add_eq x (Ne.symm hjm) ε
+    have hx'sum : ∑ k, x' k = ∑ k, x k := Fintype.sum_update_sub_add_eq x (Ne.symm hjm) ε
     have hcost : ∀ k, K ≤ latency k (x' k) + p' k ∧
         (0 < x' k → latency k (x' k) + p' k = K) := fun k => by
       rcases eq_or_ne k j with rfl | hkj
@@ -597,7 +598,7 @@ theorem IsOligopolyEquilibrium.marginalCost_eq_of_owner_eq {d R : ℝ}
         have hqa : q ≠ a := fun h => hq (h ▸ rfl)
         have hqb : q ≠ b := fun h => hq (h ▸ hab.symm)
         simp [p', hqa, hqb]
-      have hx'sum : ∑ k, x' k = ∑ k, x k := sum_update_sub_add_eq x (Ne.symm heq) t
+      have hx'sum : ∑ k, x' k = ∑ k, x k := Fintype.sum_update_sub_add_eq x (Ne.symm heq) t
       have hcost_K : ∀ k, latency k (x' k) + p' k = K := fun k => by
         rcases eq_or_ne k a with rfl | hka
         · simp [x', p']
@@ -657,7 +658,7 @@ theorem IsOligopolyEquilibrium.price_eq_mul_deriv_of_comp_deriv_zero {d R : ℝ}
       simp only [p', Function.update_apply]; split_ifs <;> linarith [hoe.1 k]
     have hp'comp : ∀ r, owner r ≠ owner i → p' r = p r := fun r hr =>
       Function.update_of_ne (by rintro rfl; exact hr rfl) _ _
-    have hx'sum : ∑ k, x' k = ∑ k, x k := sum_update_sub_add_eq x hqi δ
+    have hx'sum : ∑ k, x' k = ∑ k, x k := Fintype.sum_update_sub_add_eq x hqi δ
     have hcost_K : ∀ k, latency k (x' k) + p' k = K := fun k => by
       rcases eq_or_ne k i with rfl | hki
       · simp [x', p']
@@ -2168,7 +2169,7 @@ theorem exists_isElasticPricedWardrop_of_socialOptimum {Link : Type*} [Fintype L
         pot (Function.update (Function.update x' i (x' i - t)) j (x' j + t))
       have hsum_inv : ∀ t,
           ∑ k, Function.update (Function.update x' i (x' i - t)) j (x' j + t) k = X :=
-        fun t => sum_update_sub_add_eq x' hij t
+        fun t => Fintype.sum_update_sub_add_eq x' hij t
       have hg_eq : ∀ t, g t = (termPot i (x' i - t) + termPot j (x' j + t)) +
           ((∑ k ∈ (Finset.univ.erase j).erase i, termPot k (x' k)) - uPot X) := by
         intro t
@@ -2326,7 +2327,7 @@ theorem IsElasticOligopolyEquilibrium.mul_latencyDeriv_le_price {Link : Type*} [
     have hlat_i_le : latency i (x i - δ) ≤ latency i (x i) :=
       hl.latency_le i (by linarith) (by linarith)
     have hp'0 : 0 ≤ p' := by simp only [p']; linarith [hoe.1 i]
-    have hx'sum : ∑ k, x' k = X := sum_update_sub_add_eq x hqi.symm δ
+    have hx'sum : ∑ k, x' k = X := Fintype.sum_update_sub_add_eq x hqi.symm δ
     have hcost_eq : ∀ k, k = q ∨ k = i →
         latency k (x' k) + Function.update p i p' k = cStar := by
       rintro k (rfl | rfl)
@@ -2651,7 +2652,7 @@ theorem IsElasticOligopolyEquilibrium.price_eq_mul_deriv_of_comp_deriv_zero {Lin
     let x' : Link → ℝ := Function.update (Function.update x q (x q - δ)) i (x i + δ)
     let p' : ℝ := K - latency i (x i + δ)
     have hp'0 : 0 ≤ p' := by simp only [p']; linarith
-    have hx'sum : ∑ k, x' k = X := sum_update_sub_add_eq x hqi δ
+    have hx'sum : ∑ k, x' k = X := Fintype.sum_update_sub_add_eq x hqi δ
     have hcost_K : ∀ k, latency k (x' k) + Function.update p i p' k = K := fun k => by
       by_cases hki : k = i
       · subst hki; simp [x', p']

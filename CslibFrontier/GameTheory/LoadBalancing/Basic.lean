@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.Strategic.Basic
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FieldSimp
@@ -107,8 +108,9 @@ theorem load_update [DecidableEq ι] (A : ι → M) (i : ι) (k j : M) :
     U.load (Function.update A i k) j =
       U.load A j - (if A i = j then U.procTime i j else 0) +
         (if k = j then U.procTime i j else 0) := by
-  simp only [load, sum_filter, ← add_sum_erase _ _ (mem_univ i), Function.update_self]
-  rw [sum_congr rfl fun r hr => by rw [Function.update_of_ne (ne_of_mem_erase hr)]]
+  simp only [load, sum_filter]
+  rw [sum_apply_update_of_mem (mem_univ i) (fun r m => if m = j then U.procTime r j else 0),
+    ← add_sum_erase _ _ (mem_univ i)]
   linarith
 
 /-- Load of the target machine `k ≠ A i` after moving job `i` to `k`. -/

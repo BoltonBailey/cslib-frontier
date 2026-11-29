@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.Rademacher.Basic
 public import Mathlib.Topology.MetricSpace.Lipschitz
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Probability.BitString.Massart
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
@@ -139,22 +140,16 @@ private theorem ciSup_sum_update_add_flipSignAt {ι : Type*} {m : ℕ} (i₀ : F
         (⨆ j, ∑ i, (if i = i₀ then c j else b j i) * signVal (flipSignAt i₀ σ i)) =
       (⨆ j, (u j + c j)) + ⨆ j, (u j - c j) := by
   intro u
-  have hsplit (τ : Fin m → Bool) (hτ : ∀ i ∈ Finset.univ.erase i₀, τ i = σ i) :
+  have hsplit (τ : Fin m → Bool) :
       (⨆ j, ∑ i, (if i = i₀ then c j else b j i) * signVal (τ i)) =
-        ⨆ j, (u j + c j * signVal (τ i₀)) := by
+        ⨆ j, (∑ i ∈ Finset.univ.erase i₀, b j i * signVal (τ i)) + c j * signVal (τ i₀) := by
     refine iSup_congr fun j => ?_
-    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ i₀)]
-    simp only [ite_true]
-    have herase : ∑ i ∈ Finset.univ.erase i₀, (if i = i₀ then c j else b j i) * signVal (τ i) =
-        u j := by
-      refine Finset.sum_congr rfl fun i hi => ?_
-      simp only [Finset.ne_of_mem_erase hi, ↓reduceIte, hτ i hi]
-    rw [herase, add_comm]
-  have hσ := hsplit σ fun _ _ => rfl
-  have hflip := hsplit (flipSignAt i₀ σ) fun i hi => by
-    simp only [flipSignAt, Function.update_of_ne (Finset.ne_of_mem_erase hi)]
-  rw [hσ, hflip]
-  simp only [flipSignAt, Function.update_self]
+    simp only [← Function.update_apply (b j) i₀ (c j)]
+    rw [sum_apply_update_of_mem (mem_univ i₀) (fun i r => r * signVal (τ i)), add_comm]
+  have hflip (j : ι) := sum_apply_update_of_notMem (notMem_erase i₀ univ)
+    (fun i s => b j i * signVal s) σ (!σ i₀)
+  rw [hsplit σ, hsplit (flipSignAt i₀ σ)]
+  simp only [flipSignAt, Function.update_self, hflip, u]
   cases σ i₀
   · simp only [signVal_false, Bool.not_false, signVal_true, mul_one, mul_neg, ← sub_eq_add_neg]
   · simp only [signVal_true, Bool.not_true, signVal_false, mul_neg, mul_one, ← sub_eq_add_neg]

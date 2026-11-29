@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.VertexExtremePoints
 public import CslibFrontier.GameTheory.Extensive.Basic
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Analysis.Convex.Combination
@@ -880,9 +881,9 @@ theorem evalPure_eq_of_reducedEquiv [Finite ι] [DecidableEq ι] [∀ j h, Finit
   have h1 : ∀ s' : PureStrategy H Act i,
       (∏ j, if MatchesSeq (Function.update s i s' j) (z.seq j) then (1 : ℝ) else 0) =
         (if MatchesSeq s' (z.seq i) then 1 else 0) *
-          ∏ j ∈ univ.erase i, if MatchesSeq (s j) (z.seq j) then 1 else 0 := fun s' => by
-    rw [← mul_prod_erase univ _ (mem_univ i), Function.update_self]
-    exact congrArg _ (prod_congr rfl fun j hj => by rw [Function.update_of_ne (ne_of_mem_erase hj)])
+          ∏ j ∈ univ.erase i, if MatchesSeq (s j) (z.seq j) then 1 else 0 := fun s' =>
+    prod_apply_update_of_mem (mem_univ i)
+      (fun j t => if MatchesSeq t (z.seq j) then 1 else 0) s s'
   rw [h1 s₁, h1 s₂]
   have hz' : (if MatchesSeq s₁ (z.seq i) then (1 : ℝ) else 0) =
       if MatchesSeq s₂ (z.seq i) then 1 else 0 :=

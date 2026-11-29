@@ -16,7 +16,6 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Order.Antichain
-import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Combinatorics.Hall.Basic
 import Mathlib.Combinatorics.Matroid.Circuit
@@ -137,11 +136,10 @@ private theorem sum_update_eq_add_ite {E : Type*} [DecidableEq E] (A : Finset E)
     ∑ x ∈ A, Function.update b e z x = (∑ x ∈ A, b x) + if e ∈ A then z - b e else 0 := by
   by_cases heA : e ∈ A
   · simp only [heA, ↓reduceIte]
-    rw [Finset.sum_apply_update_of_mem heA (fun _ v => v) b z, Finset.sum_erase_eq_sub heA]
+    rw [Finset.sum_update_of_mem heA, Finset.sdiff_singleton_eq_erase, Finset.sum_erase_eq_sub heA]
     ring
   · simp only [heA, ↓reduceIte, add_zero]
-    exact Finset.sum_congr rfl fun x hx =>
-      Function.update_of_ne (fun (h : x = e) => heA (h ▸ hx)) _ _
+    exact Finset.sum_update_of_notMem heA b z
 
 /-! ### Set-system procurement environments and mechanisms -/
 
@@ -443,12 +441,11 @@ theorem vcgMechanism_isDSIC [DecidableEq E] (F : Finset (Finset E)) (hF : F.None
       (F.filter fun T => e ∉ T).inf' (hmono.filter_notMem_nonempty e)
         (fun T => ∑ x ∈ T, Function.update b e cₑ x) =
       (F.filter fun T => e ∉ T).inf' (hmono.filter_notMem_nonempty e) (fun T => ∑ x ∈ T, b x) :=
-    Finset.inf'_congr _ rfl fun T hT => Finset.sum_congr rfl fun x hx =>
-      Function.update_of_ne (fun (hxe : x = e) => (Finset.mem_filter.1 hT).2 (hxe ▸ hx)) _ _
+    Finset.inf'_congr _ rfl fun _ hT => Finset.sum_update_of_notMem (Finset.mem_filter.1 hT).2 b cₑ
   have hmin : ∑ x ∈ S', Function.update b e cₑ x ≤ ∑ x ∈ S, Function.update b e cₑ x :=
     hS'.2 S (vcgAlloc_isMinCostSet F hF b).1
   have hsumS' : ∑ x ∈ S'.erase e, Function.update b e cₑ x = ∑ x ∈ S'.erase e, b x :=
-    Finset.sum_congr rfl fun x hx => Function.update_of_ne (Finset.ne_of_mem_erase hx) _ _
+    Finset.sum_update_of_notMem (Finset.notMem_erase e S') b cₑ
   rw [hpivot, hsumS']
   rw [sum_update_eq_add_ite S' b e cₑ, sum_update_eq_add_ite S b e cₑ] at hmin
   dsimp only [S, S'] at hmin ⊢

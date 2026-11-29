@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Finset.Card
@@ -1072,8 +1073,8 @@ theorem no_competitive_arbitrary_departure_expiring (c : ℝ) :
                   rwa [hj]
                 · calc ∑ x ∈ Finset.univ.erase br, (θnext x).value
                       = ∑ x ∈ Finset.univ.erase br, (θr x).value :=
-                        Finset.sum_congr rfl fun x hx => by
-                          simp only [θnext, Function.update_of_ne (Finset.mem_erase.mp hx).1]
+                        Finset.sum_apply_update_of_notMem (Finset.notMem_erase br Finset.univ)
+                          (fun _ report => report.value) θr _
                     _ ≤ Sval := Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset _ _)
                         fun x _ _ => (θr x).value_nonneg
               have hopt_ge : Bnext ≤ optWelfare (fun _ => 1) θnext := by

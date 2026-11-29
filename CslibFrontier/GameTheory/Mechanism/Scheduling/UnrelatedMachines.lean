@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.Scheduling.IdenticalMachines
 public import CslibFrontier.GameTheory.Mechanism.VCG
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.GCongr
@@ -682,8 +683,9 @@ private theorem excludingPivot_schedulingProfile (t : Machine → Job → ℝ) (
 private theorem excludingPivot_update (m : Machine) (B : Machine → (Job → Machine) → ℝ)
     (v : (Job → Machine) → ℝ) : excludingPivot m (Function.update B m v) = excludingPivot m B := by
   unfold excludingPivot
-  refine Finset.sup'_congr _ rfl fun σ _ => Finset.sum_congr rfl fun k hk => ?_
-  rw [Function.update_of_ne (Finset.ne_of_mem_erase hk)]
+  exact Finset.sup'_congr _ rfl fun σ _ =>
+    Finset.sum_apply_update_of_notMem (Finset.notMem_erase m Finset.univ)
+      (fun _ (bid : (Job → Machine) → ℝ) => bid fun j => (σ j).val) B v
 
 omit [Nontrivial Machine] in
 /-- Splitting `∑ j, secondLowestTime t i j` along a schedule `σ` that pays the second-lowest
