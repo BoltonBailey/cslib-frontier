@@ -44,16 +44,16 @@ open Turing.MultiTapeTM Logic.RealArithmetic
 
 private theorem etr_reduces_realSingleEquation :
     PolyTimeReducible encBits encBits ETR RealSingleEquation := by
-  refine ⟨fun word => encTerm (formulaEquationArity word) (formulaWordEquation word),
-    formulaWordEquation_polyTime, ?_⟩
+  refine ⟨fun word => encTerm (formulaEquationArity word) (formulaWordEquation true word),
+    formulaWordEquation_polyTime true, ?_⟩
   intro word
   rw [mem_ETR_iff_ofWord, encTerm_mem_RealSingleEquation]
   constructor
   · rintro ⟨x, hx⟩
-    obtain ⟨y, _, hy⟩ := (formulaWordEquation_eval_zero_iff word x).mpr hx
+    obtain ⟨y, _, hy⟩ := (formulaWordEquation_eval_zero_iff true word x).mpr hx
     exact ⟨y, hy⟩
   · rintro ⟨y, hy⟩
-    exact ⟨_, (formulaWordEquation_eval_zero_iff word _).mp ⟨y, rfl, hy⟩⟩
+    exact ⟨_, (formulaWordEquation_eval_zero_iff true word _).mp ⟨y, rfl, hy⟩⟩
 
 /-- Encoded ETR is in the twenty-sixth counting level on all bit words. -/
 theorem etr_mem_CountingLevel : ETR ∈ CountingLevel 26 encBits :=

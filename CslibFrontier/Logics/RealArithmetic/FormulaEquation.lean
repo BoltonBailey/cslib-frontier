@@ -23,7 +23,8 @@ import Mathlib.Tactic.Linarith
 Allocate a truth variable and two witness variables for each token of the total formula view.
 Local equations constrain an atom's truth value using an inverse or square-root witness.
 Connectives use their Boolean truth tables evaluated on their child coordinates. Requiring the
-root to be true and combining every equation by a sum of squares gives one equation.
+root to have a specified truth value and combining the constraints by a sum of squares
+gives one equation.
 The construction adapts lean-canny's tree-to-equations reduction at
 `970f28a5ecefc1327402ade16c068aa4b1b2c183` to the frontier indexed token view.
 
@@ -202,9 +203,11 @@ private theorem eval_sumSquares_zero_iff {n : ℕ} (terms : List (Term n)) (poin
 
 private def root (word : List Bool) : Fin (gateCount word) := ⟨0, gateCount_pos word⟩
 
-/-- The sum of squares of the root truth requirement and every local gate constraint. -/
-noncomputable def formulaWordEquation (word : List Bool) : Term (formulaEquationArity word) :=
-  sumSquares (termSub (.var (truthCoord word (root word))) (.const 1) ::
+/-- The sum of squares of the requirement that the root has the given truth value
+and every local gate constraint. -/
+noncomputable def formulaWordEquation (value : Bool) (word : List Bool) :
+    Term (formulaEquationArity word) :=
+  sumSquares (termSub (.var (truthCoord word (root word))) (bitTerm value) ::
     (List.finRange (gateCount word)).flatMap fun i => bitConstraint word i :: gateEquations word i)
 
 private def gateCondition (word : List Bool) (i : Fin (gateCount word))
@@ -357,9 +360,16 @@ private theorem computedBits_root_eq_true_iff (word : List Bool) (x : Fin word.l
   formulaWordGateValues_getD_zero_eq_true_iff word (termSign word x) x
     (fun t _ => termSign_encTerm word x t)
 
-private theorem eval_formulaWordEquation_iff (word : List Bool)
+private theorem computedBits_root_eq_iff (value : Bool) (word : List Bool)
+    (x : Fin word.length → ℝ) :
+    computedBits word x (root word) = value ↔
+      if value then x ∈ (Formula.ofWord word).solutionSet
+      else x ∉ (Formula.ofWord word).solutionSet := by
+  cases value <;> simp [← computedBits_root_eq_true_iff]
+
+private theorem eval_formulaWordEquation_iff (value : Bool) (word : List Bool)
     (y : Fin (formulaEquationArity word) → ℝ) :
-    (formulaWordEquation word).eval y = 0 ↔ y (truthCoord word (root word)) = 1 ∧
+    (formulaWordEquation value word).eval y = 0 ↔ y (truthCoord word (root word)) = bitValue value ∧
       ∀ i, (y (truthCoord word i) = 0 ∨ y (truthCoord word i) = 1) ∧
         ∀ term ∈ gateEquations word i, term.eval y = 0 := by
   have hbit (i : Fin (gateCount word)) :
@@ -368,7 +378,7 @@ private theorem eval_formulaWordEquation_iff (word : List Bool)
     rw [bitConstraint, Term.eval, eval_termSub]
     simp only [Term.eval, Int.cast_one, mul_eq_zero, sub_eq_zero]
   rw [formulaWordEquation, eval_sumSquares_zero_iff, List.forall_mem_cons, eval_termSub]
-  simp only [Term.eval, Int.cast_one, sub_eq_zero]
+  simp only [eval_bitTerm, Term.eval, sub_eq_zero]
   apply and_congr_right
   intro _
   constructor
@@ -384,14 +394,17 @@ private theorem eval_formulaWordEquation_iff (word : List Bool)
       List.forall_mem_cons.mpr ⟨(hbit i).mpr hb, hg⟩
     exact hterms term hi
 
-/-- A real assignment satisfies the total formula view exactly when it extends to a zero
-of its equation. The initial coordinates of the extended assignment are the original ones. -/
-theorem formulaWordEquation_eval_zero_iff (word : List Bool) (x : Fin word.length → ℝ) :
+/-- An assignment gives the requested truth value to the total formula view exactly
+when it extends to an equation zero. The extension keeps the original initial coordinates. -/
+theorem formulaWordEquation_eval_zero_iff (value : Bool) (word : List Bool)
+    (x : Fin word.length → ℝ) :
     (∃ y : Fin (formulaEquationArity word) → ℝ, y ∘ Fin.castAdd _ = x ∧
-      (formulaWordEquation word).eval y = 0) ↔ x ∈ (Formula.ofWord word).solutionSet := by
+      (formulaWordEquation value word).eval y = 0) ↔
+      if value then x ∈ (Formula.ofWord word).solutionSet
+      else x ∉ (Formula.ofWord word).solutionSet := by
   constructor
   · rintro ⟨y, rfl, hy⟩
-    obtain ⟨hroot, hgate⟩ := (eval_formulaWordEquation_iff word y).mp hy
+    obtain ⟨hroot, hgate⟩ := (eval_formulaWordEquation_iff value word y).mp hy
     let bits (i : Fin (gateCount word)) := decide (y (truthCoord word i) = 1)
     have hbits (i : Fin (gateCount word)) : y (truthCoord word i) = bitValue (bits i) := by
       rcases (hgate i).1 with h | h <;> simp [bits, bitValue, h]
@@ -399,9 +412,9 @@ theorem formulaWordEquation_eval_zero_iff (word : List Bool) (x : Fin word.lengt
         (termSign word (y ∘ inputCoord word)) (fun child => childBit word i child bits) :=
       (exists_gateCondition_iff word i _ bits).mp
         ⟨_, _, (eval_gateEquations_iff word i y bits hbits).mp (hgate i).2⟩
-    have hr : bits (root word) = true := by simp [bits, hroot]
+    have hr : bits (root word) = value := bitValue_injective ((hbits _).symm.trans hroot)
     rw [bits_eq_computedBits word (y ∘ inputCoord word) bits hstep] at hr
-    exact (computedBits_root_eq_true_iff word _).mp hr
+    exact (computedBits_root_eq_iff value word _).mp hr
   · intro hx
     let bits := computedBits word x
     have hw (i : Fin (gateCount word)) : ∃ first second, gateCondition word i x bits first second :=
@@ -418,10 +431,8 @@ theorem formulaWordEquation_eval_zero_iff (word : List Bool) (x : Fin word.lengt
       simp [y]
     have hsecond (i : Fin (gateCount word)) : y (secondCoord word i) = second i := by
       simp only [y, Fin.addCases_right]
-    refine ⟨y, hinput, (eval_formulaWordEquation_iff word y).mpr ⟨?_, ?_⟩⟩
-    · have hr : bits (root word) = true := (computedBits_root_eq_true_iff word x).mpr hx
-      rw [hbits, hr]
-      rfl
+    refine ⟨y, hinput, (eval_formulaWordEquation_iff value word y).mpr ⟨?_, ?_⟩⟩
+    · exact (hbits _).trans (congrArg bitValue ((computedBits_root_eq_iff value word x).mpr hx))
     · intro i
       refine ⟨?_, (eval_gateEquations_iff word i y bits hbits).mpr ?_⟩
       · rw [hbits]
@@ -651,9 +662,9 @@ private theorem gateSquareWords_polyTime :
 contributes the framed words of its local equations twice, with fixed arithmetic tags. The
 compiler copies the original comparison term words and forms new unary coordinates from the
 number of decoded gates. -/
-theorem formulaWordEquation_polyTime :
+theorem formulaWordEquation_polyTime (value : Bool) :
     ComputableInPolyTime
-      (fun word => encTerm (formulaEquationArity word) (formulaWordEquation word))
+      (fun word => encTerm (formulaEquationArity word) (formulaWordEquation value word))
       encBits encBits := by
   have hrange := unary_range' (gateCount_polyTime (input := encBits) id')
   have hblocks := flatMapToBitsWithInput hrange gateSquareWords_polyTime
@@ -661,12 +672,16 @@ theorem formulaWordEquation_polyTime :
     EncodedTermPolyTime.var length_bits
   have hempty : ComputableInPolyTime (fun word : List Bool =>
       squareWords ([] : List (Term (formulaEquationArity word)))) encBits encBits := .const []
-  have hroot := squareWords_cons_polyTime
-    (hrootVar.sub (EncodedTermPolyTime.const 1)) hempty
+  have htarget : EncodedTermPolyTime encBits
+      (fun word => (bitTerm value : Term (formulaEquationArity word))) := by
+    cases value
+    · exact EncodedTermPolyTime.const 0
+    · exact EncodedTermPolyTime.const 1
+  have hroot := squareWords_cons_polyTime (hrootVar.sub htarget) hempty
   refine (bitsAppend hroot (bitsAppend hblocks (.const (encTerm 0 (.const 0))))).of_enc_eq ?_
   intro word
-  change encTerm _ (formulaWordEquation word) =
-    squareWords [termSub (.var (truthCoord word (root word))) (.const 1)] ++
+  change encTerm _ (formulaWordEquation value word) =
+    squareWords [termSub (.var (truthCoord word (root word))) (bitTerm value)] ++
       ((List.range (gateCount word)).flatMap (gateSquareWords word) ++ encTerm 0 (.const 0))
   rw [formulaWordEquation, encTerm_sumSquares, ← List.singleton_append,
     squareWords_append, List.append_assoc]
