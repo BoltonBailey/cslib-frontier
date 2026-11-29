@@ -12,7 +12,10 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 /-! A test-only printer of kernel proofs as VeriPB text, for the fragment that the certified
 dynamic programs and the producers of complete certificates write (`pol`, hinted `rup`, `red` with
 an empty subproof, `soli`, `solx`, `deld`, and the conclusions `UNSAT`, `SAT : ρ`, `BOUNDS` and
-`ENUMERATION_COMPLETE`). The tests of the certified dynamic programs parse its output with the
+`ENUMERATION_COMPLETE`), and the symmetry-breaking prefix of
+`Cslib.Logic.PL.VeriPB.symmetryBreaking` (`def_order` without auxiliary variables or
+specification, `load_order`, and `dom` with `proofgoal` blocks of `pol` steps). The tests of the
+certified dynamic programs parse its output with the
 repository's text front end, and write it out for VeriPB and CakePB. -/
 
 public section
@@ -45,7 +48,30 @@ def opText : PolOp → String
   | .sat => "s"
   | .weaken v => s!"x{v + 1} w"
 
-/-- A top-level step, in the fragment the dynamic program writes. -/
+/-- A variable of an order, by its position: `u`, `v` or a fresh right variable `w`, numbered
+from `1`. -/
+def orderVarText (O : Order) (w : TransVars) (v : ℕ) : String :=
+  match O.left.idxOf? v, O.right.idxOf? v, w.right.idxOf? v with
+  | some i, _, _ => s!"u{i + 1}"
+  | none, some i, _ => s!"v{i + 1}"
+  | none, none, some i => s!"w{i + 1}"
+  | none, none, none => s!"x{v + 1}"
+
+/-- A constraint of an order, over its variable names. -/
+def orderConstrText (O : Order) (w : TransVars) (c : PBConstr) : String :=
+  String.join (c.terms.map fun t =>
+    s!"{t.1} " ++ (if t.2.2 then "" else "~") ++ orderVarText O w t.2.1 ++ " ") ++
+    s!">= {c.degree}"
+
+/-- `proofgoal` blocks of `pol` steps, as the order proofs and the lex-leader steps use. -/
+def itemText : RedItem → String
+  | .goal (.hash k) sub q =>
+    s!"proofgoal #{k}\n" ++ String.join (sub.map fun
+      | .pol ops => s!"pol {" ".intercalate (ops.map opText)};\n"
+      | _ => "unsupported;\n") ++ s!"qed : {q};\n"
+  | _ => "unsupported;\n"
+
+/-- A top-level step, in the fragment the dynamic program and the symmetry breaking write. -/
 def stepText : TopStep → String
   | .step (.pol ops) => s!"pol {" ".intercalate (ops.map opText)} ;\n"
   | .step (.rup c hs) =>
@@ -55,6 +81,18 @@ def stepText : TopStep → String
   | .soli ρ => s!"soli {" ".intercalate (ρ.map litText)} ;\n"
   | .solx ρ => s!"solx {" ".intercalate (ρ.map litText)} ;\n"
   | .deld ids => s!"deld {" ".intercalate (ids.map toString)} ;\n"
+  | .defOrder name O [] w tp rp =>
+    s!"def_order {name}\nvars\nleft {" ".intercalate (O.left.map (orderVarText O w))};\n" ++
+      s!"right {" ".intercalate (O.right.map (orderVarText O w))};\naux;\nend;\ndef\n" ++
+      String.join (O.defn.map fun c => orderConstrText O w c ++ ";\n") ++
+      s!"end;\ntransitivity\nvars\nfresh_right " ++
+      s!"{" ".intercalate (w.right.map (orderVarText O w))};\nend;\nproof\n" ++
+      String.join (tp.items.map itemText) ++ "qed;\nend;\nreflexivity\nproof\n" ++
+      String.join (rp.items.map itemText) ++ "qed;\nend;\nend;\n"
+  | .loadOrder name z => s!"load_order {name} {" ".intercalate (z.map litText)};\n"
+  | .dom c ω (some items) none =>
+    s!"dom {constrText c} : {witnessText ω} : subproof\n" ++ String.join (items.map itemText) ++
+      "qed;\n"
   | _ => "unsupported ;\n"
 
 /-- An optional bound, `INF` for none. -/
