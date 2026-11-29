@@ -3452,6 +3452,7 @@ public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Miss
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
 public import CslibFrontier.Probability.PairwiseIndependentHash.SupportSize
+public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Measure
 public import CslibFrontier.Crypto.Protocols.PKE.ExplicitCoin
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedAlgorithm
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLSynthesis
@@ -3725,6 +3726,7 @@ public import CslibFrontier.Computability.Circuit.Linearize
 public import CslibFrontier.Computability.Complexity.Problems.MaxTwoSAT
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Dual
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.TickStages
+public import CslibFrontier.Foundations.Analysis.ODE.LaplaceImpulseResponse
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.EmbeddingNecessity
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Tableau

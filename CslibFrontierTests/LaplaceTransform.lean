@@ -8,12 +8,13 @@ module
 -- upstream: local-only (tests of Laplace transforms and transfer functions)
 
 import CslibFrontier.Foundations.Analysis.LaplaceTransform.Deriv
-import CslibFrontier.Foundations.Analysis.ODE.LaplaceTransferFunction
+import CslibFrontier.Foundations.Analysis.ODE.LaplaceImpulseResponse
 import CslibFrontierTests.TransferFunction
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.Complex.CauchyIntegral
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import Mathlib.MeasureTheory.Measure.Stieltjes
 
 /-! # Tests for Laplace transforms of LTI responses
 
@@ -33,6 +34,14 @@ A `module` client using the public statements only.
 * A hidden unstable mode, `A = diag (1, -1, -3)`, `B = (0, 1, 1)ᵀ`, `C = (0, 1, -2)`: `1` is an
   eigenvalue of `A` but not a pole of `H`; `laplace h = H` on `re s > -1`. The systems `hidden`
   and `Adef` and their transfer functions come from `CslibFrontierTests.TransferFunction`.
+* Transforms of measures (#8866): the unit step `F = 1_{[0, ∞)}` as a `StieltjesFunction` has
+  measure `δ₀`, whose transform on `[0, ∞)` counts the atom at `0` and is `1`; the closed-interval
+  measure cutoffs over `[0, R]` tend to it. `ℒ[δ_a] = exp (-a s)`; convolution with `δ_a` delays,
+  `ℒ[δ_a ⋆ g] = exp (-a s) ℒ[g]`.
+* Impulse responses as measures: a pure gain `y = 2 u` has `h = 2 δ₀` and `ℒ[h] = H = 2`, while
+  the function transform of its response kernel is `0 = H - D`; for the RC circuit
+  `ℒ[h] = 1 / (τ s + 1)`, and the response to an impulse input at `a ≥ 0` has transform
+  `exp (-a s) / (τ s + 1)`.
 -/
 
 set_option linter.privateModule false
@@ -40,6 +49,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.LaplaceTransform
 
 open Set Matrix NormedSpace LTISystem CslibFrontierTests.TransferFunction Filter Topology
+  MeasureTheory
 
 /-! ### Milestone 1 -/
 
@@ -318,5 +328,127 @@ example {s : ℂ} (hs : -1 < s.re) :
   rw [sub_neg_eq_add, sub_neg_eq_add]
   field_simp
   ring
+
+/-! ### The unit step -/
+
+/-- The unit step `1_{[0, ∞)}`, right-continuous, as a Stieltjes function. -/
+noncomputable def unitStep : StieltjesFunction ℝ where
+  toFun t := if 0 ≤ t then 1 else 0
+  mono' a b hab := by
+    by_cases ha : 0 ≤ a
+    · simp [ha, ha.trans hab]
+    · by_cases hb : 0 ≤ b <;> simp [ha, hb]
+  right_continuous' x := by
+    by_cases hx : 0 ≤ x
+    · exact (continuousWithinAt_const (b := (1 : ℝ))).congr
+        (fun y (hy : x ≤ y) => by simp [hx.trans hy])
+        (by simp [hx])
+    · refine (continuousWithinAt_const (b := (0 : ℝ))).congr_of_eventuallyEq
+        (Filter.mem_of_superset (mem_nhdsWithin_of_mem_nhds (Iio_mem_nhds (not_le.1 hx)))
+          fun y (hy : y < 0) => by simpa using hy) (by simp [hx])
+
+/-- The measure of the unit step is the Dirac measure at `0`. -/
+theorem measure_unitStep : unitStep.measure = Measure.dirac 0 := by
+  refine Measure.ext_of_Ioc _ _ fun a b hab => ?_
+  rw [StieltjesFunction.measure_Ioc, Measure.dirac_apply' _ measurableSet_Ioc]
+  change ENNReal.ofReal ((if 0 ≤ b then 1 else 0) - (if 0 ≤ a then 1 else 0)) = _
+  by_cases ha : 0 ≤ a
+  · simp [ha, ha.trans hab.le]
+  · by_cases hb : 0 ≤ b
+    · simp [ha, hb, indicator_of_mem (show (0 : ℝ) ∈ Ioc a b from ⟨not_le.1 ha, hb⟩)]
+    · simp [ha, hb]
+
+/-- **`ℒ[δ₀] = 1` from the unit step.** The transform of the unit step's measure counts the atom
+at `0`, so it is `1` for every `s`. This is Widder's `∫₀^∞ e^{-st} dα(t)` for the normalized
+`α` with `α(0) = 0` and `α = 1` on `(0, ∞)`; for `α = F` itself, with `F 0 = 1`, Widder's sums
+telescope to `F R - F 0 = 0`. -/
+example (s : ℂ) : unitStep.measure.laplace (1 : ℝ → ℂ) s = 1 := by
+  rw [measure_unitStep, Measure.laplace_dirac_zero]
+  rfl
+
+/-- The closed-interval measure cutoffs `∫ t in Icc 0 R, e^{-st} ∂F.measure` of the unit step,
+each counting the atom at `0`, tend to the transform `1`. -/
+example (s : ℂ) : Tendsto (fun R : ℝ => ∫ t in Icc 0 R, Complex.exp (-s * t) • (1 : ℝ → ℂ) t
+    ∂unitStep.measure) atTop (𝓝 1) := by
+  have h := (measure_unitStep ▸ Measure.laplaceConvergent_dirac 0 (1 : ℝ → ℂ) s :
+    unitStep.measure.LaplaceConvergent (1 : ℝ → ℂ) s).tendsto_setIntegral_Icc
+  have e : unitStep.measure.laplace (1 : ℝ → ℂ) s = 1 := by
+    rw [measure_unitStep, Measure.laplace_dirac_zero]
+    rfl
+  rwa [e] at h
+
+/-! ### Dirac measures and densities -/
+
+/-- `ℒ[δ_a] = exp (-a s)` for `a ≥ 0`. -/
+example {a : ℝ} (ha : 0 ≤ a) (s : ℂ) :
+    (Measure.dirac a).laplace (1 : ℝ → ℂ) s = Complex.exp (-a * s) := by
+  rw [Measure.laplace_dirac ha]
+  simp [mul_comm]
+
+/-- The transform of the measure `exp (-t) dt` is `1 / (s + 1)` on `re s > -1`. -/
+example {s : ℂ} (hs : -1 < s.re) :
+    volume.laplace (fun t : ℝ => Complex.exp (-t)) s = 1 / (s + 1) := by
+  rw [Measure.laplace_volume, laplace_exp_neg hs]
+
+/-- **Convolution with `δ_a` delays.** For `a ≥ 0`, `ℒ[δ_a ⋆ g] = exp (-a s) ℒ[g]`. -/
+example {a : ℝ} (ha : 0 ≤ a) {s : ℂ} {g : ℝ → ℂ} (hg : LaplaceConvergent g s) :
+    laplace ((Measure.dirac a).causalConvolution (ContinuousLinearMap.mul ℂ ℂ) 1 g) s =
+      Complex.exp (-a * s) * laplace g s := by
+  rw [Measure.laplace_causalConvolution _ (Measure.laplaceConvergent_dirac _ _ _) hg,
+    Measure.laplace_dirac ha, ContinuousLinearMap.mul_apply']
+  simp [mul_comm]
+
+/-! ### A pure gain -/
+
+/-- The pure gain `y = 2 u`, with a one-dimensional state that it does not use. -/
+noncomputable abbrev gain : LTISystem (Fin 1) (Fin 1) (Fin 1) := ⟨0, 0, 0, !![2]⟩
+
+theorem abs_exp_smul_gain_le : ∀ t ∈ Ioi (0 : ℝ), ∀ i j,
+    |exp (t • gain.A) i j| ≤ 1 * Real.exp (0 * t) := by
+  intro t _ i j
+  fin_cases i
+  fin_cases j
+  simp
+
+/-- **The transform of a pure gain's impulse response is its gain.** `h = 2 δ₀`, so
+`ℒ[h] s = H s = 2` for every `s` with `re s > 0`. -/
+example {s : ℂ} (hs : 0 < s.re) :
+    (Measure.dirac (0 : ℝ) + volume).laplace (fun t => (gain.impulseResponse t 0 0 : ℂ)) s =
+      2 := by
+  rw [laplace_impulseResponse gain abs_exp_smul_gain_le hs]
+  simp [transferFunction]
+
+/-- The function transform of the gain's response kernel misses the impulse: it is
+`0 = H s - D`. -/
+example {s : ℂ} (hs : 0 < s.re) :
+    laplace (fun t => (gain.responseKernel t 0 0 : ℂ)) s = 0 := by
+  rw [laplace_responseKernel_eq_transferFunction_sub gain abs_exp_smul_gain_le hs]
+  simp [transferFunction]
+
+/-! ### The RC circuit -/
+
+/-- **The RC circuit, impulse response as a measure.** `ℒ[h] s = 1 / (τ s + 1)` on
+`re s > -1/τ`. -/
+example {τ : ℝ} (hτ : 0 < τ) {s : ℂ} (hs : -τ⁻¹ < s.re) :
+    (Measure.dirac (0 : ℝ) + volume).laplace (fun t => ((rc τ).impulseResponse t 0 0 : ℂ)) s =
+      1 / (τ * s + 1) := by
+  rw [laplace_impulseResponse (rc τ) (abs_exp_smul_rc_le τ) hs,
+    transferFunction_rc hτ.ne' (mul_add_one_ne_zero hτ hs)]
+
+/-- **The RC circuit, impulse input.** The response to a unit impulse at time `a ≥ 0`,
+`u = δ_a`, has transform `exp (-a s) / (τ s + 1)` on `re s > -1/τ`. -/
+example {τ : ℝ} (hτ : 0 < τ) {s : ℂ} (hs : -τ⁻¹ < s.re) {a : ℝ} (ha : 0 ≤ a) :
+    (Measure.dirac a).laplace (fun _ => ((((rc τ).D *ᵥ fun _ => (1 : ℝ)) 0 : ℝ) : ℂ)) s +
+        laplace (fun t => ∑ j, (Measure.dirac a).causalConvolution
+          (ContinuousLinearMap.mul ℂ ℂ) (fun _ => (1 : ℂ))
+          (fun σ => ((rc τ).responseKernel σ 0 j : ℂ)) t) s =
+      Complex.exp (-a * s) / (τ * s + 1) := by
+  have h := laplace_measureOutput (S := rc τ) (ν := Measure.dirac a)
+    (v := fun _ _ => 1) (Measure.laplaceConvergent_dirac _ _ _) (abs_exp_smul_rc_le τ) hs 0
+  simp only [Complex.ofReal_one] at h
+  rw [h, Measure.laplace_dirac ha]
+  simp only [mulVec, dotProduct, Fin.sum_univ_one]
+  rw [transferFunction_rc hτ.ne' (mul_add_one_ne_zero hτ hs)]
+  simp [mul_comm, div_eq_mul_inv]
 
 end CslibFrontierTests.LaplaceTransform

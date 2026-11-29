@@ -42,6 +42,9 @@ controllability or observability is assumed.
 * **The impulse response** (`LTISystem.laplace_responseKernel`,
   `LTISystem.laplace_responseKernel_eq_transferFunction_sub`): on `re s > ω`,
   `laplace (h i j) s = (C (s I - A)⁻¹ B) i j = H s i j - D i j`.
+  The feedthrough is an impulse `D δ₀`, which a function transform cannot see; the impulse
+  response as a measure, with transform exactly `H`, is in
+  `CslibFrontier.Foundations.Analysis.ODE.LaplaceImpulseResponse`.
 * **The transfer-function theorem** (`LTISystem.IsSolutionOn.laplace_output`): for a solution on
   `[0, ∞)` with zero initial state and an input continuous on `[0, ∞)` whose transform converges
   at `s`, with `re s > ω`, the output `y = C x + D u` has
