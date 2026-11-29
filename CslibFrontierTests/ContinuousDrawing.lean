@@ -7,6 +7,7 @@ Authors: Erik Demaine, OpenAI
 -- upstream: candidate
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
 import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
@@ -225,13 +226,14 @@ example :
     fun he => hne (cuts.contact_injective loopDrawing_embedding he),
     cuts.trimmedPath_injective loopDrawing_embedding e⟩
 
--- A loop closes at its declared vertex while its polygonal route remains simple.
-example : ∃ P : oneLoop.PolygonalDrawing, P.IsEmbedding ∧
-    ∀ e, (P.route e).start = (P.route e).finish := by
+-- The polygonal loop lifts back to an embedding with exactly the same edge support.
+example : ∃ P : oneLoop.PolygonalDrawing, P.IsEmbedding ∧ P.toContinuousDrawing.IsEmbedding ∧
+    ∀ e, (P.route e).start = (P.route e).finish ∧
+      (P.toContinuousDrawing.route e).extend '' Icc 0 1 = (P.route e).support := by
   have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
   obtain ⟨cuts⟩ := loopDrawing_embedding.exists_diskCuts hdecl
   obtain ⟨P, hP, _, _⟩ := cuts.exists_polygonal_embedding loopDrawing_embedding hdecl
-  refine ⟨P, hP, fun e => ?_⟩
+  refine ⟨P, hP, hP.toContinuousDrawing, fun e => ⟨?_, P.image_toContinuousDrawing_route_extend e⟩⟩
   have h : Graph.Dart.vertex (G := oneLoop) (e, false) =
       Graph.Dart.vertex (G := oneLoop) (e, true) := by
     fin_cases e

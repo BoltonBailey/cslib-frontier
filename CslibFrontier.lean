@@ -4017,6 +4017,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Halt
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Growth
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 public import CslibFrontier.Computability.Complexity.Problems.SharpThreeSAT
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 public import CslibFrontier.Computability.Complexity.Problems.XSAT
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Cleanup
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.NoPortsVolume
