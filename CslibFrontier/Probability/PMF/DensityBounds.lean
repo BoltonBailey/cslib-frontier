@@ -62,10 +62,7 @@ theorem bind_apply_le_mul_bind_apply_add_on_support (p : PMF α) {f g : α → P
     {b : β} (h : ∀ a ∈ p.support, f a b ≤ c * g a b + ε) :
     p.bind f b ≤ c * p.bind g b + ε := by
   simp only [PMF.bind_apply]
-  calc ∑' a, p a * f a b ≤ ∑' a, p a * (c * g a b + ε) := tsum_mul_mono_support p h
-    _ = c * ∑' a, p a * g a b + ε := by
-        simp only [mul_add, mul_left_comm _ c, tsum_add, ENNReal.tsum_mul_left,
-          ENNReal.tsum_mul_right, p.tsum_coe, one_mul]
+  exact (tsum_mul_mono_support p h).trans_eq (tsum_mul_affine p (fun a => g a b) c ε)
 
 /-- A bound by `c` times another continuation plus a constant `ε`, at one outcome, survives the
 same initial draw: the constant is averaged against a probability distribution, so it is not

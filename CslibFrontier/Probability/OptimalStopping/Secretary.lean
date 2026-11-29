@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.OptimalStopping.Basic
+import CslibFrontier.Probability.PMF.SupportTsum
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Algebra.BigOperators.Intervals
@@ -434,8 +435,8 @@ private theorem tsum_payoff_cutoffRule (n s : ℕ) :
           payoff (cutoffRule (s + 1)) winReward (x :: past) xs =
             ENNReal.ofReal (cutoffValue n (max (k + 1) s)) :=
         fun x => ih (k + 1) (by omega) (x :: past) (by simp [hpast])
-      simp only [hconst]
-      rw [tsum_pmf_mul_const, max_eq_right (by omega), max_eq_right (by omega)]
+      rw [Cslib.Probability.PMF.tsum_mul_eq_const_of_support (rankLaw k) (fun x _ => hconst x),
+        max_eq_right (by omega), max_eq_right (by omega)]
 
 /-- The cutoff rule `cutoffRule (s + 1)` wins with probability `cutoffValue n s`. -/
 theorem successProb_cutoffRule_succ (s n : ℕ) :

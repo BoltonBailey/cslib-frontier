@@ -65,8 +65,8 @@ theorem expect_pure (a : α) (f : α → ℝ≥0∞) : expect (pure a) f = f a :
 
 /-- The expected value of a constant function `c` is `c`. -/
 @[simp]
-theorem expect_const (m : ProbComp α) (c : ℝ≥0∞) : expect m (fun _ => c) = c := by
-  rw [expect, ENNReal.tsum_mul_right, (eval m).tsum_coe, one_mul]
+theorem expect_const (m : ProbComp α) (c : ℝ≥0∞) : expect m (fun _ => c) = c :=
+  Probability.PMF.tsum_mul_const (eval m) c
 
 /-- The expected value of the constant zero function is `0`. -/
 theorem expect_zero (m : ProbComp α) : expect m (fun _ => 0) = 0 :=

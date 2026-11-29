@@ -474,13 +474,6 @@ private theorem tsum_mul_add_const_length {Op : Type*} (dist : PMF (List Op))
       (g := fun ops => ov * (ops.length : ℝ≥0∞)) (f := cost) (c := ov * (L : ℝ≥0∞))
       fun _ hops => by rw [hlen hops]).trans (add_comm _ _)
 
-private theorem const_le_tsum_of_support {Op : Type*} (dist : PMF (List Op))
-    (cost : List Op → ℝ≥0∞) {L : ℝ≥0∞}
-    (hle : ∀ {ops}, ops ∈ dist.support → L ≤ cost ops) :
-    L ≤ ∑' ops, dist ops * cost ops :=
-  (show L = ∑' ops, dist ops * L by rw [ENNReal.tsum_mul_right, dist.tsum_coe, one_mul]).trans_le
-    (Cslib.Probability.PMF.tsum_mul_mono_support dist fun _ hops => hle hops)
-
 private theorem ofReal_div_pers_le_of_le_add_mul {B : ℝ} {p L : ℕ} {T : ℝ≥0∞}
     (hL : (L : ℝ≥0∞) ≤ T)
     (hB : ENNReal.ofReal B ≤ T + ((2 * p : ℕ) : ℝ≥0∞) * (L : ℝ≥0∞)) :
@@ -600,7 +593,7 @@ private theorem le_expectedFlatTime_mode_of_no_halt (withQueries : Bool)
   rw [tsum_mul_add_const_length dist bodyTime _
     fun hops => (modeDist_support_spec withQueries hU hV hops).2.1] at hraw
   have hL_le : (L : ℝ≥0∞) ≤ ∑' ops, dist ops * bodyTime ops :=
-    const_le_tsum_of_support dist bodyTime fun hops =>
+    Cslib.Probability.PMF.le_tsum_mul_of_support dist fun _ hops =>
       let ⟨_, _, hT_le, _, hex⟩ := hex_hard _ hops
       ((modeDist_support_spec withQueries hU hV hops).2.1 ▸
         length_le_execFlatProgramOps hno hex).trans hT_le

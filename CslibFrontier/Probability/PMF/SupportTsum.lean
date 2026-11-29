@@ -21,12 +21,16 @@ support, such as a pinned abstract state in the randomized state-transition cert
 
 * `Cslib.Probability.PMF.tsum_mul_congr_support`: expectations of functions agreeing on the
   support are equal.
+* `Cslib.Probability.PMF.tsum_mul_const`, `.tsum_mul_eq_const_of_support`: a score
+  constant on the support has expectation equal to that constant.
+* `Cslib.Probability.PMF.tsum_mul_affine`: affine functions of a score can be averaged by
+  averaging the score before scaling and adding the constant.
 * `Cslib.Probability.PMF.tsum_mul_add_of_support`: a summand that is constant on the support
   leaves the expectation as that constant.
 * `Cslib.Probability.PMF.tsum_mul_mono_support`: pointwise inequalities on the support preserve
   expectations.
-* `Cslib.Probability.PMF.tsum_mul_le_of_support`: an integrand bounded on the support has
-  expectation at most that bound.
+* `Cslib.Probability.PMF.tsum_mul_le_of_support`, `.le_tsum_mul_of_support`: pointwise upper
+  and lower bounds on the support give the same bounds on the expectation.
 * `Cslib.Probability.PMF.sum_toReal_mul_mono_support`,
   `.sum_toReal_mul_congr_support`: the same monotonicity and congruence for finite real scores.
 -/
@@ -47,14 +51,27 @@ theorem tsum_mul_congr_support (p : PMF α) {f g : α → ℝ≥0∞} (h : ∀ a
   · rw [h a ha]
   · rw [(PMF.apply_eq_zero_iff p a).mpr ha, zero_mul, zero_mul]
 
+/-- The expectation of a constant is that constant. -/
+theorem tsum_mul_const (p : PMF α) (c : ℝ≥0∞) : ∑' a, p a * c = c := by
+  rw [ENNReal.tsum_mul_right, p.tsum_coe, one_mul]
+
+/-- A score constant on the support has expectation equal to that constant. -/
+theorem tsum_mul_eq_const_of_support (p : PMF α) {f : α → ℝ≥0∞} {c : ℝ≥0∞}
+    (h : ∀ a ∈ p.support, f a = c) : ∑' a, p a * f a = c :=
+  (tsum_mul_congr_support p h).trans (tsum_mul_const p c)
+
+/-- The expectation of an affine function of a score is that function of its expectation. -/
+theorem tsum_mul_affine (p : PMF α) (f : α → ℝ≥0∞) (c b : ℝ≥0∞) :
+    (∑' a, p a * (c * f a + b)) = c * (∑' a, p a * f a) + b := by
+  simp only [mul_add, mul_left_comm _ c, tsum_add, ENNReal.tsum_mul_left, tsum_mul_const]
+
 /-- A summand equal to the constant `c` on the support contributes exactly `c` to the
 expectation. -/
 theorem tsum_mul_add_of_support (p : PMF α) {g f : α → ℝ≥0∞} {c : ℝ≥0∞}
     (hg : ∀ a ∈ p.support, g a = c) :
     ∑' a, p a * (g a + f a) = c + ∑' a, p a * f a := by
   rw [tsum_mul_congr_support p (g := fun a => c + f a) fun a ha => by rw [hg a ha]]
-  simp only [mul_add]
-  rw [tsum_add, ENNReal.tsum_mul_right, p.tsum_coe, one_mul]
+  simpa only [one_mul, add_comm c] using tsum_mul_affine p f 1 c
 
 /-- Pointwise inequalities on the support preserve `ℝ≥0∞`-valued expectations. -/
 theorem tsum_mul_mono_support (p : PMF α) {f g : α → ℝ≥0∞}
@@ -70,7 +87,12 @@ support-restricted form of `Cslib.Probability.PMF.tsum_mul_le_of_forall_le`. -/
 theorem tsum_mul_le_of_support (p : PMF α) {f : α → ℝ≥0∞} {c : ℝ≥0∞}
     (h : ∀ a ∈ p.support, f a ≤ c) :
     ∑' a, p a * f a ≤ c :=
-  (tsum_mul_mono_support p h).trans_eq (by rw [ENNReal.tsum_mul_right, p.tsum_coe, one_mul])
+  (tsum_mul_mono_support p h).trans_eq (tsum_mul_const p c)
+
+/-- An integrand bounded below by `c` on the support has expectation at least `c`. -/
+theorem le_tsum_mul_of_support (p : PMF α) {f : α → ℝ≥0∞} {c : ℝ≥0∞}
+    (h : ∀ a ∈ p.support, c ≤ f a) : c ≤ ∑' a, p a * f a :=
+  (tsum_mul_const p c).symm.trans_le (tsum_mul_mono_support p h)
 
 /-- Finite real expectations are monotone under pointwise inequalities on the support. -/
 theorem sum_toReal_mul_mono_support {α : Type*} [Fintype α] (p : PMF α) {f g : α → ℝ}

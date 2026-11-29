@@ -27,6 +27,7 @@ import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Languages.Probabilistic.Oracle.Transcript
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Oracle-model `IP[k]` and polynomial-round equivalence
@@ -1331,32 +1332,26 @@ private theorem execProg_acceptProb_le {enc : α ↪ List Bool} (g : ℕ → Lis
       rw [Finset.mul_sum]
       exact Finset.sum_congr rfl fun c hc => by rw [(Finset.mem_filter.1 hc).2]
     simp_rw [hterm]
-    calc ∑' ys : List Bool × P.State, (P.respond ((), List.ofFn m0)).run s ys * _
-        ≤ ∑' ys : List Bool × P.State, (P.respond ((), List.ofFn m0)).run s ys *
-            (IPGame.count ((.prover, np) :: g'') (fun t => #(S.filter fun c =>
-              (IPGame.agrees (fun j' p' => msg (a, List.ofFn c, j', p'))
-                ((.verifier, nv) :: (.prover, np) :: g'') j p (List.ofFn m0 ++ t) &&
-                dec (a, List.ofFn c, p ++ (List.ofFn m0 ++ t))) = true)) : ENNReal) := by
-          refine tsum_le_tsum fun ys => mul_le_mul_right ?_ _
-          refine (ih g'' (j + 2) (p ++ List.ofFn m0 ++ List.ofFn (BitString.ofList np ys.1))
-            _ ys.2 hg'' hget'').trans ?_
-          rw [IPGame.count_prover]
-          exact_mod_cast le_trans (le_of_eq (IPGame.count_congr_of_length g'' fun t _ => by
-            rw [Finset.filter_filter]
-            refine congrArg _ (Finset.filter_congr fun c _ => ?_)
-            rw [IPGame.agrees_verifier_ofFn, IPGame.agrees_prover_ofFn]
-            simp only [Bool.and_eq_true, decide_eq_true_eq, List.append_assoc,
-              show j + 1 + 1 = j + 2 by omega]
-            exact ⟨fun ⟨hm, ha, hd⟩ => ⟨⟨hm.symm, ha⟩, hd⟩,
-              fun ⟨⟨hm, ha⟩, hd⟩ => ⟨hm.symm, ha, hd⟩⟩))
-            (Finset.le_sup (f := fun y0 : BitString np => IPGame.count g'' fun t =>
-              #(S.filter fun c =>
-                (IPGame.agrees (fun j' p' => msg (a, List.ofFn c, j', p'))
-                  ((.verifier, nv) :: (.prover, np) :: g'') j p
-                  (List.ofFn m0 ++ (List.ofFn y0 ++ t)) &&
-                  dec (a, List.ofFn c, p ++ (List.ofFn m0 ++ (List.ofFn y0 ++ t)))) = true))
-              (mem_univ (BitString.ofList np ys.1)))
-      _ = _ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    refine Cslib.Probability.PMF.tsum_mul_le_of_forall_le ((P.respond ((), List.ofFn m0)).run s)
+      fun ys => ?_
+    refine (ih g'' (j + 2) (p ++ List.ofFn m0 ++ List.ofFn (BitString.ofList np ys.1))
+      _ ys.2 hg'' hget'').trans ?_
+    rw [IPGame.count_prover]
+    exact_mod_cast le_trans (le_of_eq (IPGame.count_congr_of_length g'' fun t _ => by
+      rw [Finset.filter_filter]
+      refine congrArg _ (Finset.filter_congr fun c _ => ?_)
+      rw [IPGame.agrees_verifier_ofFn, IPGame.agrees_prover_ofFn]
+      simp only [Bool.and_eq_true, decide_eq_true_eq, List.append_assoc,
+        show j + 1 + 1 = j + 2 by omega]
+      exact ⟨fun ⟨hm, ha, hd⟩ => ⟨⟨hm.symm, ha⟩, hd⟩,
+        fun ⟨⟨hm, ha⟩, hd⟩ => ⟨hm.symm, ha, hd⟩⟩))
+      (Finset.le_sup (f := fun y0 : BitString np => IPGame.count g'' fun t =>
+        #(S.filter fun c =>
+          (IPGame.agrees (fun j' p' => msg (a, List.ofFn c, j', p'))
+            ((.verifier, nv) :: (.prover, np) :: g'') j p
+            (List.ofFn m0 ++ (List.ofFn y0 ++ t)) &&
+            dec (a, List.ofFn c, p ++ (List.ofFn m0 ++ (List.ofFn y0 ++ t)))) = true))
+        (mem_univ (BitString.ofList np ys.1)))
 
 @[reducible] private noncomputable def proverOfIPGame (enc : α ↪ List Bool)
     (g : ℕ → List (IPMove × ℕ)) (a : α) (PGame : ℕ → List Bool → List Bool) : Prover Unit where

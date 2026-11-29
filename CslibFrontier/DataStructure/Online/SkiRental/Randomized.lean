@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Online.SkiRental
 public import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Randomized ski rental: the ratio `1 / (1 - (1 - 1/B)^B) ≤ e/(e-1)`, tight
@@ -494,16 +495,11 @@ private theorem pow_le_of_isCompetitive {B : ℕ} [NeZero B] {μ : RandStrategy 
   have hlow : ((B ^ B : ℕ) : ℝ≥0∞) ≤
       ∑ o, (advWeight B o : ℝ≥0∞) *
         RandStrategy.expectedCost μ false (List.replicate (advDays B o) ()) := by
-    calc ((B ^ B : ℕ) : ℝ≥0∞)
-        = ∑' A, μ A * ((B ^ B : ℕ) : ℝ≥0∞) := by
-            rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
-      _ ≤ ∑' A, μ A *
-            ∑ o, (advWeight B o : ℝ≥0∞) *
-              (A.cost false (List.replicate (advDays B o) ()) : ℝ≥0∞) := by
-            refine tsum_le_tsum fun A => ?_
-            gcongr
-            simpa only [Nat.cast_sum, Nat.cast_mul] using
-              (Nat.cast_le (α := ℝ≥0∞)).mpr (le_sum_advWeight_mul_cost B A)
+    calc ((B ^ B : ℕ) : ℝ≥0∞) ≤ ∑' A, μ A *
+          ∑ o, (advWeight B o : ℝ≥0∞) *
+            (A.cost false (List.replicate (advDays B o) ()) : ℝ≥0∞) := by
+          refine Cslib.Probability.PMF.le_tsum_mul_of_support μ fun A _ => ?_
+          exact_mod_cast le_sum_advWeight_mul_cost B A
       _ = ∑ o, (advWeight B o : ℝ≥0∞) *
             RandStrategy.expectedCost μ false (List.replicate (advDays B o) ()) := by
             simp only [RandStrategy.expectedCost, ← ENNReal.tsum_mul_left, Finset.mul_sum]

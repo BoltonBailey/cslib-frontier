@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Witness
 public import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -349,9 +350,9 @@ theorem exec_setup_resample_finish
         (∑' θ, μ_u θ * (inEpochPotential U w N_new base (zOf θ) : ℝ≥0∞)) ≤
         (finBound : ℝ≥0∞) := by
     rw [← CompleteLattice.summable.tsum_add CompleteLattice.summable]
-    calc _ ≤ ∑' θ, μ_u θ * (finBound : ℝ≥0∞) := tsum_le_tsum fun θ => by
-            rw [← mul_add]; exact mul_le_mul_right (by exact_mod_cast (hfin_res θ).2.2) _
-      _ = (finBound : ℝ≥0∞) := by rw [ENNReal.tsum_mul_right, μ_u.tsum_coe, one_mul]
+    simp_rw [← mul_add]
+    exact Cslib.Probability.PMF.tsum_mul_le_of_forall_le μ_u fun θ => by
+      exact_mod_cast (hfin_res θ).2.2
   refine ⟨zOf, _, hex_full, fun θ => (hfin_res θ).2.1, ?_⟩
   rw [htsum_fin, add_assoc, add_assoc]
   have hsw_b : ((5 * ReducedKWise.seedWords (qBits U N_new) (hashB N_new)

@@ -798,13 +798,12 @@ theorem EpochRep.prepare {U V w base : ℕ} {st : EpochState U} {ls : LatentSeed
 private theorem tsum_mul_le_of_le {α : Type*} (μ : PMF α) {f g p : α → ℝ≥0∞} {B c P : ℝ≥0∞}
     (h : ∀ a ∈ μ.support, f a ≤ g a + (B + c * p a)) (hp : ∑' a, μ a * p a ≤ P) :
     ∑' a, μ a * f a ≤ ∑' a, μ a * g a + (B + c * P) :=
-  calc ∑' a, μ a * f a ≤ ∑' a, (μ a * g a + (μ a * B + c * (μ a * p a))) :=
-        tsum_le_tsum fun a => by
-          by_cases ha : a ∈ μ.support
-          · exact (mul_le_mul_right (h a ha) _).trans_eq (by ring)
-          · simp [(PMF.apply_eq_zero_iff μ a).mpr ha]
+  calc ∑' a, μ a * f a ≤ ∑' a, μ a * (g a + (B + c * p a)) :=
+        Cslib.Probability.PMF.tsum_mul_mono_support μ h
     _ = ∑' a, μ a * g a + (B + c * ∑' a, μ a * p a) := by
-        rw [tsum_add, tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+        simp only [mul_add _ (g _), tsum_add]
+        congr 1
+        simpa only [add_comm B] using Cslib.Probability.PMF.tsum_mul_affine μ p c B
     _ ≤ _ := by gcongr
 
 private theorem insert_mig_dist_eq {U n N n_init : ℕ}
@@ -989,16 +988,15 @@ private theorem exec_migrate_then_inEpoch {U V w base overhead : ℕ}
           (((2 * migLinearFactor) * Nat.dist n' n : ℕ) : ℝ≥0∞) := by
       dsimp only [μ_out]
       rw [Cslib.Probability.PMF.tsum_map_mul]
-      have h1 : (∑' θ_new, μ_u θ_new *
-          (resizablePotential U w st'.cap n' st'.initCount base (zFin θ_new) : ℝ≥0∞)) =
-          ∑' θ_new, (μ_u θ_new * (inEpochPotential U w N_new base (zFin θ_new) : ℝ≥0∞) +
-            μ_u θ_new * (((2 * migLinearFactor) * Nat.dist n' n : ℕ) : ℝ≥0∞)) :=
-        tsum_congr fun θ_new => by
-          rw [hst'_cap, hst'_init]
-          unfold resizablePotential
-          rw [Nat.cast_add, mul_add]
-      rw [h1, CompleteLattice.summable.tsum_add CompleteLattice.summable,
-        ENNReal.tsum_mul_right, μ_u.tsum_coe, one_mul]
+      calc _ = ∑' θ_new, μ_u θ_new *
+            ((inEpochPotential U w N_new base (zFin θ_new) : ℝ≥0∞) +
+              (((2 * migLinearFactor) * Nat.dist n' n : ℕ) : ℝ≥0∞)) :=
+            tsum_congr fun θ_new => by rw [hst'_cap, hst'_init, resizablePotential, Nat.cast_add]
+        _ = _ := by
+            simpa only [one_mul] using
+              Cslib.Probability.PMF.tsum_mul_affine μ_u
+                (fun θ_new => (inEpochPotential U w N_new base (zFin θ_new) : ℝ≥0∞)) 1
+                (((2 * migLinearFactor) * Nat.dist n' n : ℕ) : ℝ≥0∞)
     rw [htsum_pot]
     set E_mid := ∑' θ_new, μ_u θ_new * (inEpochPotential U w N_new base (zMid θ_new) : ℝ≥0∞)
     set E_op := ∑' θ_new, μ_u θ_new * ((stepsOp θ_new : ℕ) : ℝ≥0∞)

@@ -51,8 +51,8 @@ theorem bind_apply_add_of_forall {α β : Type*} (μ : PMF α) {f g h : α → P
     μ.bind f b + μ.bind g b = μ.bind h b + c := by
   simp only [PMF.bind_apply]
   rw [← tsum_add]
-  simp_rw [← mul_add, hfg, mul_add]
-  rw [tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  simp_rw [← mul_add, hfg]
+  simpa only [one_mul] using tsum_mul_affine μ (fun a => h a b) 1 c
 
 -- Moved from `CslibFrontier/Crypto/Computational/Encryption/CCA.lean`, where it was
 -- `Cslib.Crypto.Encryption.bind_apply_add_eq_of_support`.
@@ -86,8 +86,7 @@ theorem bind_apply_le_add_of_ne {T β : Type*} (μ : PMF T) (F G : T → PMF β)
       ≤ ∑' t, (μ t * G t b + μ t * ε + if t = bad then μ bad else 0) :=
         tsum_le_tsum hpoint
     _ = ∑' t, μ t * G t b + ε + μ bad := by
-        rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
-          tsum_ite_eq]
+        rw [tsum_add, tsum_add, tsum_mul_const, tsum_ite_eq]
 
 -- Moved from `CslibFrontier/Crypto/Protocols/KEM/FujisakiOkamoto/NotBot/Challenge.lean`, where it
 -- was private.

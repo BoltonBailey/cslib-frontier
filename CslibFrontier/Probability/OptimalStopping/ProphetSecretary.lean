@@ -15,6 +15,7 @@ import CslibFrontier.Probability.OptimalStopping.ProphetSample
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.TailQuantile
+import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Pow
@@ -739,7 +740,7 @@ private theorem tsum_tiePayoff_list (τ : ℝ≥0) (coin : PMF Bool) :
         · simp only [payoff_cons, tieRule, h, Bool.false_eq_true, ↓reduceIte, zero_add, one_mul]
           exact tsum_congr fun os => by rw [hdrop [o] os]
         · simp only [payoff_cons, tieRule, h, ↓reduceIte, coinReward, Bool.true_eq_false,
-            zero_mul, add_zero, tsum_pmf_mul_const]
+            zero_mul, add_zero, tsum_mul_const]
       simp_rw [hconst, mul_add, tsum_add, ← mul_assoc, ENNReal.tsum_mul_right]
       congr 2
       rw [PMF.toOuterMeasure_apply]

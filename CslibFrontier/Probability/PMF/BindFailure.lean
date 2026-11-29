@@ -61,7 +61,7 @@ theorem toOuterMeasure_bind_le_add_of_le {γ : Type*} (μ : PMF α) (f : α → 
             exact (toOuterMeasure_le_one _ _).trans le_add_self
           · simpa [hb] using h x hx hb
        _ = _ := by
-          simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul,
-            PMF.toOuterMeasure_apply, Set.indicator_apply, mul_ite, mul_one, mul_zero]
+          rw [toOuterMeasure_eq_tsum_mul_indicator]
+          simp only [mul_add, tsum_add, tsum_mul_const, Set.indicator_apply, Pi.one_apply]
 
 end Cslib.Probability.PMF

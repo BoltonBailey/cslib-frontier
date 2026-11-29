@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.TailQuantile
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Probability.ProbabilityMassFunction.Constructions
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Algebra.Ring.GeomSum
 
 /-!
@@ -73,6 +74,7 @@ public section
 
 namespace Cslib.Probability.OptimalStopping.Prophet
 
+open Cslib.Probability.PMF (tsum_mul_const)
 open scoped ENNReal NNReal
 open Set
 
@@ -190,7 +192,7 @@ private theorem tsum_tiePayoff_replicate (τ : ℝ≥0) (ν : PMF (ℝ≥0 × Bo
         ← tsum_tiePayoff_replicate τ ν n, ← ENNReal.tsum_mul_right, ← tsum_add]
       refine tsum_congr fun o => ?_
       by_cases h : tieAccept τ o = true
-      · simp only [tiePayoff, h, ↓reduceIte, tsum_pmf_mul_const, mul_zero, zero_mul, add_zero]
+      · simp only [tiePayoff, h, ↓reduceIte, tsum_mul_const, mul_zero, zero_mul, add_zero]
       · have h' : tieAccept τ o = false := by simpa using h
         simp only [tiePayoff, h', Bool.false_eq_true, ↓reduceIte, mul_one, zero_add, mul_zero]
 
@@ -327,23 +329,19 @@ private theorem tsum_tiePayoff_le_valueFrom (τ : ℝ≥0) (coin : PMF Bool) :
       refine tsum_le_tsum fun x => ?_
       gcongr μ x * ?_
       have hstop : ∑' xs, jointLaw laws xs * reward (x :: past) xs = x :=
-        tsum_pmf_mul_const _ _
+        tsum_mul_const _ _
       have hle : ∀ b, ∑' os, jointLaw (laws.map (withCoin coin)) os * tiePayoff τ ((x, b) :: os) ≤
           max (∑' xs, jointLaw laws xs * reward (x :: past) xs)
             (valueFrom reward laws (x :: past)) := by
         intro b
         by_cases h : tieAccept τ (x, b) = true
-        · simp only [tiePayoff, h, ↓reduceIte, tsum_pmf_mul_const]
+        · simp only [tiePayoff, h, ↓reduceIte, tsum_mul_const]
           exact hstop.symm.le.trans (le_max_left _ _)
         · have h' : tieAccept τ (x, b) = false := by simpa using h
           simp only [tiePayoff, h', Bool.false_eq_true, ↓reduceIte]
           exact (tsum_tiePayoff_le_valueFrom τ coin laws (x :: past)).trans (le_max_right _ _)
-      calc coin true * _ + coin false * _
-          ≤ coin true * max (∑' xs, jointLaw laws xs * reward (x :: past) xs)
-              (valueFrom reward laws (x :: past)) +
-            coin false * max (∑' xs, jointLaw laws xs * reward (x :: past) xs)
-              (valueFrom reward laws (x :: past)) := by gcongr <;> exact hle _
-        _ = _ := by rw [← add_mul, PMF.apply_true_add_apply_false, one_mul]
+      simpa only [tsum_bool, add_comm] using
+        Cslib.Probability.PMF.tsum_mul_le_of_forall_le coin hle
 
 /-- A randomized threshold collects no more than the optimal deterministic gambler. -/
 theorem tieExpectedReward_le_valueFrom (τ : ℝ≥0) (coin : PMF Bool) (laws : List (PMF ℝ≥0)) :

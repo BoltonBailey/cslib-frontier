@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Semantics
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 
 /-!
@@ -119,10 +120,7 @@ theorem expectedCost_le_of_isCostBounded {cost : ι → ℕ} {program : OracleCo
   | pure => simp
   | liftBind q cont n _ ih =>
     rw [expectedCost_query_bind, Nat.cast_add, add_comm (n : ℝ≥0∞)]
-    gcongr
-    calc ∑' a, h q a * expectedCost h _ (cont a) ≤ ∑' a, h q a * n :=
-          tsum_le_tsum fun a => mul_le_mul_right (ih a) (h q a)
-      _ = n := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    exact add_le_add le_rfl (Cslib.Probability.PMF.tsum_mul_le_of_forall_le (h q) ih)
 
 /-- A program whose calls all cost nothing under one cost has zero expected cost under every cost
 that vanishes on the same calls. -/

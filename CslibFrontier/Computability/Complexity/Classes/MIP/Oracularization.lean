@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.QueryBounds
@@ -318,20 +319,13 @@ theorem tsum_logged_consistent_le (π : List Bool → Bool) (P : Prover Unit)
           PMF.pure ([π q.2], ()) := by
         exact Prover.run_query _ _ _
       rw [h1, h2, Probability.PMF.tsum_map_mul, PMF.pure_bind]
-      calc ∑' b, ((P.respond q).run s.prover) b *
-          (if Consistent π ((q.2, b.1.headD false) :: s.history)
-              then (PMF.map Prod.fst ((Prover.ofProof π).run (cont [b.1.headD false]) ())) true
-              else 0)
-          ≤ ∑' b, ((P.respond q).run s.prover) b * (if Consistent π s.history
-              then (PMF.map Prod.fst ((Prover.ofProof π).run (cont [π q.2]) ())) true else 0) :=
-            tsum_le_tsum fun (b : List Bool × P.State) => mul_le_mul' le_rfl (by
-              by_cases hb : Consistent π ((q.2, b.1.headD false) :: s.history)
-              · have h1 : b.1.headD false = π q.2 := hb _ (List.mem_cons_self ..)
-                have h2 : Consistent π s.history := fun e he => hb e (List.mem_cons_of_mem _ he)
-                rw [ite_eq_left hb, ite_eq_left h2, h1]
-              · rw [ite_eq_right hb]
-                exact zero_le)
-        _ = _ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+      refine Probability.PMF.tsum_mul_le_of_forall_le ((P.respond q).run s.prover) fun b => ?_
+      by_cases hb : Consistent π ((q.2, b.1.headD false) :: s.history)
+      · have h1 : b.1.headD false = π q.2 := hb _ (List.mem_cons_self ..)
+        have h2 : Consistent π s.history := fun e he => hb e (List.mem_cons_of_mem _ he)
+        rw [ite_eq_left hb, ite_eq_left h2, h1]
+      · rw [ite_eq_right hb]
+        exact zero_le
 
 /-- **Logs only grow**: every final log of a run against the logged prover extends the initial
 log by the queries of the run. -/

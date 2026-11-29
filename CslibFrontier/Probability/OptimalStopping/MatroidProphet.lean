@@ -13,6 +13,7 @@ public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Combinatorics.Matroid.Minor.Contract
 import CslibFrontier.Probability.OptimalStopping.ProphetSample
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Combinatorics.Matroid.Circuit
 import Mathlib.Combinatorics.Matroid.IndepAxioms
 
@@ -963,12 +964,11 @@ theorem expectedOpt_le_two_mul_expectedOnlineWeight (M : Matroid E) (μ : E → 
         = ∑' w, piFintype μ w * (2 * thresholdRev M τ w ∅ L +
             expectedResidualOpt M μ (onlineThresholdRun M τ w L)) :=
             tsum_congr fun w => by ring
-      _ = ∑' w, piFintype μ w * expectedResidualOpt M μ ∅ :=
-            tsum_congr fun w => by
-              rw [onlineThresholdRun,
-                two_mul_thresholdRev_add_expectedResidualOpt hOpt w L ∅ (by simp)]
       _ = expectedOpt M μ := by
-            rw [tsum_pmf_mul_const, expectedResidualOpt_empty]
+            rw [← expectedResidualOpt_empty]
+            refine tsum_mul_eq_const_of_support (piFintype μ) fun w _ => ?_
+            rw [onlineThresholdRun, two_mul_thresholdRev_add_expectedResidualOpt hOpt w L ∅
+              (by simp)]
   have hexcess :
       ∑' w, piFintype μ w * expectedResidualOpt M μ (onlineThresholdRun M τ w L) ≤
         2 * ∑' w, piFintype μ w * excessUtil M τ w w ∅ L := by
@@ -992,10 +992,7 @@ theorem expectedOpt_le_two_mul_expectedOnlineWeight (M : Matroid E) (μ : E → 
                 exact two_mul_residualOpt_le_excessUtil_add hOpt σ w w'
         _ = 2 * (∑' w', piFintype μ w' * excessUtil M τ w w' ∅ L) +
               expectedResidualOpt M μ (onlineThresholdRun M τ w L) := by
-              simp_rw [mul_add, tsum_add, tsum_pmf_mul_const]
-              congr 1
-              rw [← ENNReal.tsum_mul_left]
-              exact tsum_congr fun w' => by ring
+              exact tsum_mul_affine (piFintype μ) (fun w' => excessUtil M τ w w' ∅ L) 2 _
     have hcancel : expectedResidualOpt M μ (onlineThresholdRun M τ w L) ≤
         2 * ∑' w', piFintype μ w' * excessUtil M τ w w' ∅ L := by
       refine ENNReal.le_of_add_le_add_right hfinA ?_

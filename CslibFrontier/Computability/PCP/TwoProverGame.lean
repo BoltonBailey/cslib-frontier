@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.CorrelatedSampling.Embeddability
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.ToReal
@@ -128,14 +129,10 @@ theorem winProb_shared_le_value [Nonempty A] [Nonempty B] {R : Type*} (ρ : PMF 
         {z | G.accepts z.1.1 z.1.2 z.2.1 z.2.2}).toReal ≤ G.value := by
   refine ENNReal.toReal_le_of_le_ofReal G.value_nonneg ?_
   rw [PMF.toOuterMeasure_bind_apply]
-  calc ∑' r, ρ r * (G.questions.map fun q => (q, ha q.1 r, hb q.2 r)).toOuterMeasure
-        {z | G.accepts z.1.1 z.1.2 z.2.1 z.2.2}
-      ≤ ∑' r, ρ r * ENNReal.ofReal G.value := tsum_le_tsum fun r => mul_le_mul_right (by
-          rw [PMF.toOuterMeasure_map_apply,
-            ← ENNReal.ofReal_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)]
-          exact ENNReal.ofReal_le_ofReal (G.winProb_le_value (fun x => ha x r) (fun y => hb y r)))
-        (ρ r)
-    _ = ENNReal.ofReal G.value := by rw [ENNReal.tsum_mul_right, ρ.tsum_coe, one_mul]
+  refine Cslib.Probability.PMF.tsum_mul_le_of_forall_le ρ fun r => ?_
+  rw [PMF.toOuterMeasure_map_apply,
+    ← ENNReal.ofReal_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)]
+  exact ENNReal.ofReal_le_ofReal (G.winProb_le_value (fun x => ha x r) (fun y => hb y r))
 
 end Finite
 

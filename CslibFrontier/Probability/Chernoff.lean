@@ -79,10 +79,10 @@ private theorem exp_mul_le_one_add_mul {s : ℝ} (hs : s ∈ Set.Icc 0 1) (t : �
 private theorem mean_nonneg (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
     (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 1) :
     0 ≤ ∑ i, ∑ a, (p i a).toReal * score i a := by
-  refine Finset.sum_nonneg fun i _ => Finset.sum_nonneg fun a _ => ?_
-  by_cases ha : a ∈ (p i).support
-  · exact mul_nonneg ENNReal.toReal_nonneg (hscore i a ha).1
-  · rw [PMF.apply_eq_zero_iff _ _ |>.mpr ha, ENNReal.toReal_zero, zero_mul]
+  refine Finset.sum_nonneg fun i _ => ?_
+  simpa only [mul_zero, Finset.sum_const_zero] using
+    sum_toReal_mul_mono_support (p i) (f := fun _ => 0) (g := score i)
+      (fun a ha => (hscore i a ha).1)
 
 /-- **The Chernoff moment bound**: the moment generating function of a sum of independent scores
 in `[0, 1]` is at most `exp (mean * (exp t - 1))`. -/

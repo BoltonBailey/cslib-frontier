@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.SupportTsum
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
@@ -235,18 +236,15 @@ theorem hockeyStick_bind_pair_le {c₁ c₂ : ℝ≥0∞} (hc₁ : c₁ ≠ ⊤)
   simp only [_root_.PMF.toOuterMeasure_bind_apply, hsec]
   set A : α → ℝ≥0∞ := fun a => (K a).toOuterMeasure (Prod.mk a ⁻¹' S)
   set B : α → ℝ≥0∞ := fun a => (L a).toOuterMeasure (Prod.mk a ⁻¹' S)
-  have hA (a : α) : p a * A a ≤ p a * (min 1 (c₂ * B a) + δ₂) := by
-    by_cases h0 : p a = 0
-    · simp [h0]
+  have hA (a : α) (ha : a ∈ p.support) : A a ≤ min 1 (c₂ * B a) + δ₂ := by
     rw [← min_add_add_right]
-    exact mul_le_mul_of_nonneg_left (le_min ((toOuterMeasure_le_one _ _).trans le_self_add)
+    exact le_min ((toOuterMeasure_le_one _ _).trans le_self_add)
       ((toOuterMeasure_le_mul_add_hockeyStick c₂ (K a) (L a) _).trans
-        (add_le_add le_rfl (hKL a h0)))) zero_le
+        (add_le_add le_rfl (hKL a ha)))
   calc ∑' a, p a * A a
-      ≤ ∑' a, (p a * min 1 (c₂ * B a) + p a * δ₂) :=
-        tsum_le_tsum fun a => by rw [← mul_add]; exact hA a
+      ≤ ∑' a, p a * (min 1 (c₂ * B a) + δ₂) := tsum_mul_mono_support p hA
     _ = ∑' a, p a * min 1 (c₂ * B a) + δ₂ := by
-        rw [tsum_add, ENNReal.tsum_mul_right, p.tsum_coe, one_mul]
+        simpa only [one_mul] using tsum_mul_affine p (fun a => min 1 (c₂ * B a)) 1 δ₂
     _ ≤ (c₁ * ∑' a, q a * min 1 (c₂ * B a) + hockeyStick c₁ p q) + δ₂ :=
         add_le_add (tsum_mul_le_mul_tsum_mul_add_hockeyStick c₁ p q fun _ => min_le_left _ _) le_rfl
     _ ≤ (c₁ * ∑' a, q a * (c₂ * B a) + hockeyStick c₁ p q) + δ₂ := by

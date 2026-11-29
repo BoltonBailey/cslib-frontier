@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Combinatorics.Matroid.Rank.ENat
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Combinatorics.Matroid.Minor.Restrict
 import Mathlib.Combinatorics.Matroid.Rank.Finite
@@ -903,7 +904,7 @@ private theorem block_prob_max_eq_successProb (part : α → ι) (w : α → ℝ
           {π | Secretary.Wins (cutoffRule (optimalCutoff m)) π}) =
       (uniformOfFintype (Equiv.Perm (Fin m))).toOuterMeasure
         {π | Secretary.Wins (cutoffRule (optimalCutoff m)) π} := by
-    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    exact tsum_mul_const _ _
   have hrew2 :
       (∑' σ : Fin (Fintype.card α) ≃ α,
         (uniformOfFintype (Fin (Fintype.card α) ≃ α)) σ *

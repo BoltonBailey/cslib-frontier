@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Probability.PMF.Expect
 public import CslibFrontier.Probability.PMF.Uniform
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformBound
 import Mathlib.Data.Fintype.Perm
@@ -1085,24 +1086,21 @@ theorem expect_probeCount_of_eq_none_le {U V n_max m : ℕ} (hm : 0 < m) (hcap :
           rw [PMF.tsum_bind_mul]
           refine tsum_congr fun π₀ => congrArg (μ_all π₀ * ·) ?_
           exact PMF.tsum_map_mul μ_one (fun σ => Function.update π₀ u σ) _
-    _ ≤ ∑' π₀, μ_all π₀ * ((m : ℝ≥0∞) / ((m - (Dictionary.dom s).card : ℕ) : ℝ≥0∞)) := by
-          refine tsum_le_tsum fun π₀ => ?_
-          gcongr
-          have hrep := tableRep_runTable hm hcap π₀ hvh
-          have hcongr : ∀ σ,
-              probeCount (runTable hm (Function.update π₀ u σ) ops) u
-                ((Function.update π₀ u σ) u) =
-                unsuccessfulProbes (occupiedSlots (runTable hm π₀ ops)) σ := fun σ => by
-            dsimp only [runTable]
-            rw [runTableFrom_update_eq hm π₀ u σ (emptyTable U m) hno, Function.update_self]
-            exact congrArg (unsuccessfulProbes · σ)
-              (hrep.otherOccupiedSlots_eq_occupiedSlots_of_eq_none hu)
-          simp_rw [hcongr]
-          dsimp only [μ_one]
-          exact (expect_unsuccessfulProbes_le (hrep.card_occupiedSlots.symm ▸ hcard)).trans_eq
-            (by rw [hrep.card_occupiedSlots])
-    _ = (m : ℝ≥0∞) / ((m - (Dictionary.dom s).card : ℕ) : ℝ≥0∞) := by
-          rw [ENNReal.tsum_mul_right, μ_all.tsum_coe, one_mul]
+    _ ≤ _ := by
+        refine PMF.tsum_mul_le_of_forall_le μ_all fun π₀ => ?_
+        have hrep := tableRep_runTable hm hcap π₀ hvh
+        have hcongr : ∀ σ,
+            probeCount (runTable hm (Function.update π₀ u σ) ops) u
+              ((Function.update π₀ u σ) u) =
+              unsuccessfulProbes (occupiedSlots (runTable hm π₀ ops)) σ := fun σ => by
+          dsimp only [runTable]
+          rw [runTableFrom_update_eq hm π₀ u σ (emptyTable U m) hno, Function.update_self]
+          exact congrArg (unsuccessfulProbes · σ)
+            (hrep.otherOccupiedSlots_eq_occupiedSlots_of_eq_none hu)
+        simp_rw [hcongr]
+        dsimp only [μ_one]
+        exact (expect_unsuccessfulProbes_le (hrep.card_occupiedSlots.symm ▸ hcard)).trans_eq
+          (by rw [hrep.card_occupiedSlots])
 
 /-- **Half-load corollary of Theorem 11.6 & Corollary 11.7 ([CLRS2009], third edition, Section 11.4,
 pp. 274–276)**:

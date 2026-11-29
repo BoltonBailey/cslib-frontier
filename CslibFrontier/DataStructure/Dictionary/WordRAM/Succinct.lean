@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctDispatch
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -485,8 +486,6 @@ noncomputable def impl {U V w n_max base : ℕ}
               (nextSteps p + potential U V w n_max base p.1 (nextData p) : ℕ) := by
           intro p
           dsimp only [μ_step, T_step]
-          rw [tsum_eq_single (p.1, nextData p)
-            (fun q hq => by rw [PMF.pure_apply_of_ne _ _ hq, zero_mul])]
           simp
         simp_rw [hinner]
         have hptwise :
@@ -497,22 +496,19 @@ noncomputable def impl {U V w n_max base : ℕ}
                   ((8 * opFactor) *
                     probeExcess n_max (qStage1 U n_max p.1.1) (polyStage2 U n_max) p.1.2
                       (Dictionary.dom s) (opKey o) : ℕ)) := by
-          refine tsum_le_tsum fun p => ?_
-          by_cases hp : p ∈ ν.support
-          · refine mul_le_mul' le_rfl ?_
-            have hspec := Classical.choose_spec (Classical.choose_spec
-              (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2))
-            have hd_eq : nextData p =
-                Classical.choose
-                  (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2) :=
-              dite_eq_left hp
-            have hs_eq : nextSteps p =
-                Classical.choose (Classical.choose_spec
-                  (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2)) :=
-              dite_eq_left hp
-            rw [hd_eq, hs_eq]
-            exact_mod_cast hspec.2.2.2.2
-          · rw [(PMF.apply_eq_zero_iff _ _).mpr hp, zero_mul, zero_mul]
+          refine Cslib.Probability.PMF.tsum_mul_mono_support ν fun p hp => ?_
+          have hspec := Classical.choose_spec (Classical.choose_spec
+            (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2))
+          have hd_eq : nextData p =
+              Classical.choose
+                (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2) :=
+            dite_eq_left hp
+          have hs_eq : nextSteps p =
+              Classical.choose (Classical.choose_spec
+                (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2)) :=
+            dite_eq_left hp
+          rw [hd_eq, hs_eq]
+          exact_mod_cast hspec.2.2.2.2
         have hprobe_sum :=
           tsum_mul_probeExcess_le hnU (opKey o) ν hseed (fun p hp => (hsupp p hp).1)
         have hsplit :
@@ -528,7 +524,7 @@ noncomputable def impl {U V w n_max base : ℕ}
                   ((8 * opFactor) *
                     probeExcess n_max (qStage1 U n_max p.1.1) (polyStage2 U n_max) p.1.2
                       (Dictionary.dom s) (opKey o) : ℕ) := by
-          simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, ν.tsum_coe, one_mul]
+          simp only [mul_add, tsum_add, Cslib.Probability.PMF.tsum_mul_const]
         have hch_eq :
             (273 * opFactor + 284725 : ℝ≥0∞) +
               (40 * opFactor : ℝ≥0∞) =

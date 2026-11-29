@@ -643,12 +643,10 @@ private theorem tsum_expectedProbesFrom_cons_le {Op : Type*} {Result : Op → Ty
       (∑' a, ν a * ∑' b, μ_step a b * P_cp.expectedProbesFrom (memOf (stepState a b)) ops_rem) =
         ∑' a₁, (ν.bind fun a => (μ_step a).map (stepState a)) a₁ *
           P_cp.expectedProbesFrom (memOf a₁) ops_rem := by
-    rw [Probability.PMF.tsum_bind_mul]
-    refine tsum_congr fun a => congrArg (ν a * ·) (Probability.PMF.tsum_map_mul (μ_step a)
-      (stepState a) (fun a₁ => P_cp.expectedProbesFrom (memOf a₁) ops_rem)).symm
+    simp only [Probability.PMF.tsum_bind_mul, Probability.PMF.tsum_map_mul]
   refine (Probability.PMF.tsum_mul_mono_support ν hpt_supp).trans ?_
   simp only [mul_add, add_assoc]
-  rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, ν.tsum_coe, one_mul, hbind_eq, ← add_assoc]
+  rw [tsum_add, tsum_add, Probability.PMF.tsum_mul_const, hbind_eq, ← add_assoc]
   exact (add_le_add le_rfl hexp_rem).trans_eq (by
     simp only [List.length_cons, Nat.cast_add, Nat.cast_one]; ring)
 

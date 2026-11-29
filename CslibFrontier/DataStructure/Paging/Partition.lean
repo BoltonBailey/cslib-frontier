@@ -15,6 +15,7 @@ public import Mathlib.NumberTheory.Harmonic.Defs
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPowerset
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.FieldSimp
@@ -1814,17 +1815,7 @@ private theorem toOuterMeasure_levelsLaw_notMem {k : ℕ} {seen prev : Finset α
         obtain ⟨hMsub, hMcard⟩ := Finset.mem_powersetCard.mp hM
         have hMseen : M ⊆ b.pages ∪ seen := hMsub.trans (Finset.union_subset_union_right hprev)
         exact ih (hMcard.symm ▸ hbs.2.2.2.2) hMseen hp_seen'
-      calc (∑' M, uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne M *
-              ∑' rest, levelsLaw bs M rest *
-                if p ∈ lastMarksFrom M rest then (0 : ℝ≥0∞) else 1)
-          = ∑' M, uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne M *
-              ENNReal.ofReal (blocksMissProb p bs) := by
-            refine tsum_congr fun M => ?_
-            by_cases hM : M ∈ (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).support
-            · rw [hinner M hM]
-            · rw [(PMF.apply_eq_zero_iff _ _).mpr hM, zero_mul, zero_mul]
-        _ = ENNReal.ofReal (blocksMissProb p bs) := by
-            rw [ENNReal.tsum_mul_right, (uniformOfFinset _ hne).tsum_coe, one_mul]
+      exact Cslib.Probability.PMF.tsum_mul_eq_const_of_support _ hinner
 
 /-- Single-step expected fault cost of `partitionStrategy` under `partLaw tr` equals
 `ENNReal.ofReal (stepPartCost tr p)`. -/

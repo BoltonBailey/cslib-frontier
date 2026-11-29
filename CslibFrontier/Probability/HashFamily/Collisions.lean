@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.UniversalHash
 import CslibFrontier.Probability.PMF.Markov
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Expected collisions of universal hash families
@@ -169,8 +170,8 @@ theorem IsUniversalHash.tsum_sum_card_filter_sq_le [Fintype Y] {seed : PMF ι} {
     ∑' i, seed i * ((∑ j, (S.filter fun x => hash i x = j).card ^ 2 : ℕ) : ℝ≥0∞) ≤
       S.card + (S.card * (S.card - 1) : ℕ) * ε := by
   classical
-  simp only [sum_card_filter_sq, Nat.cast_add, mul_add]
-  rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  simp only [sum_card_filter_sq, Nat.cast_add]
+  rw [Cslib.Probability.PMF.tsum_mul_add_of_support seed (fun _ _ => rfl)]
   exact add_le_add le_rfl (hh.tsum_orderedCollisionCount_le S)
 
 omit [DecidableEq Y] in

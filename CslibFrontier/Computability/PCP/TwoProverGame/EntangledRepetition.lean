@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.TensorStrategy
 import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 
@@ -137,12 +138,10 @@ theorem quantumWinProb_pow_succ_le
   simp only [PMF.bind_map, Function.comp_def]
   change (G.questions.bind rounds).toOuterMeasure _ ≤ _
   rw [PMF.toOuterMeasure_bind_apply]
-  calc
-    _ ≤ ∑' q₀, G.questions q₀ * ENNReal.ofReal (G.pow n).quantumValue := by
-      refine tsum_le_tsum fun q₀ => mul_le_mul' le_rfl (le_trans ?_ (hbound q₀))
-      rw [PMF.toOuterMeasure_map_apply]
-      exact PMF.toOuterMeasure_mono _ fun _ hz i => hz.1 i.succ
-    _ = _ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  refine Cslib.Probability.PMF.tsum_mul_le_of_forall_le G.questions fun q₀ =>
+    le_trans ?_ (hbound q₀)
+  rw [PMF.toOuterMeasure_map_apply]
+  exact PMF.toOuterMeasure_mono _ fun _ hz i => hz.1 i.succ
 
 /-- Adding a repetition coordinate cannot increase the entangled value. -/
 theorem quantumValue_pow_succ_le (n : ℕ) :

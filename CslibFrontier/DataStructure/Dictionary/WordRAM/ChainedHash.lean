@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.HashFamily.WordRAM.MultiplyShift
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Data.Nat.Log
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
@@ -1279,8 +1280,9 @@ noncomputable def impl (U V n_max w base : ℕ)
         calc
           (∑' p, ν p * (55 + 9 * (collCount n_max s (opKey o) p.1 : ℝ≥0∞)))
             = 55 + 9 * ∑' p, ν p * (collCount n_max s (opKey o) p.1 : ℝ≥0∞) := by
-              simp_rw [mul_add, mul_left_comm _ (9 : ℝ≥0∞)]
-              rw [tsum_add, ENNReal.tsum_mul_right, ν.tsum_coe, one_mul, ENNReal.tsum_mul_left]
+              simpa only [add_comm (55 : ℝ≥0∞)] using
+                Cslib.Probability.PMF.tsum_mul_affine ν
+                  (fun p => (collCount n_max s (opKey o) p.1 : ℝ≥0∞)) 9 55
           _ = 55 + 9 * ∑' b, (ν.map Prod.fst) b * (collCount n_max s (opKey o) b : ℝ≥0∞) := by
               rw [Cslib.Probability.PMF.tsum_map_mul]
           _ ≤ 55 + 9 * ∑' b, seedLaw b * (collCount n_max s (opKey o) b : ℝ≥0∞) := by

@@ -158,12 +158,8 @@ theorem CloseTo.bind_right {α : Type*} {β : Type*} (μ : PMF α) {f g : α →
     (h : ∀ a ∈ μ.support, CloseTo (f a) (g a) ε) :
     CloseTo (μ.bind f) (μ.bind g) ε := fun event => by
   rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
-  calc
-    ∑' a, μ a * (f a).toOuterMeasure event
-      ≤ ∑' a, μ a * ((g a).toOuterMeasure event + ε) :=
-        PMF.tsum_mul_mono_support μ fun a ha => h a ha event
-    _ = ∑' a, μ a * (g a).toOuterMeasure event + ε := by
-        simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  exact (PMF.tsum_mul_mono_support μ fun a ha => h a ha event).trans_eq (by
+    simpa only [one_mul] using PMF.tsum_mul_affine μ (fun a => (g a).toOuterMeasure event) 1 ε)
 
 /-- Combining `CloseTo.bind_left` and `CloseTo.bind_right` adds the first-stage and continuation
 errors. -/

@@ -581,13 +581,9 @@ private theorem detStrategy_costFrom_append {P : Problem} (A : DetStrategy P) (m
 
 private theorem randStrategy_expectedCost_paging_le_length {k : ℕ}
     (μ : RandStrategy (problem α k)) (s₀ : Finset α) (rs : List α) :
-    μ.expectedCost s₀ rs ≤ rs.length := by
-  calc μ.expectedCost s₀ rs
-      ≤ ∑' A, μ A * (rs.length : ℝ≥0∞) := by
-        refine tsum_le_tsum fun A => ?_
-        gcongr
-        exact Nat.cast_le.mpr (scheduleCost_le_length k s₀ rs _)
-    _ = rs.length := by rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+    μ.expectedCost s₀ rs ≤ rs.length :=
+  Cslib.Probability.PMF.tsum_mul_le_of_support μ fun _ _ =>
+    Nat.cast_le.mpr (scheduleCost_le_length k s₀ rs _)
 
 /-- Every `RandStrategy (problem α k)` satisfies `ObliviousPagingCost` on any `(k + 1)`-page subset
 `S` from any admissible initial cache `s₀`. -/

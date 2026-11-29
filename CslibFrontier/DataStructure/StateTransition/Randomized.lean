@@ -237,10 +237,8 @@ theorem expectedCost_le_of_isCostBounded {cost : D.Op → ℕ} {p : OracleComp D
   | liftBind q cont n _ ih =>
     change D.expectedCost _ (.liftBind q cont) s ≤ _
     rw [expectedCost_liftBind, Nat.cast_add, add_comm (n : ℝ≥0∞)]
-    gcongr
-    calc ∑' x, D.law q s x * D.expectedCost (fun _ o => cost o) (cont x.1) x.2
-        ≤ ∑' x, D.law q s x * n := tsum_le_tsum fun x => by gcongr; exact ih _ _
-      _ = n := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    exact add_le_add le_rfl (Probability.PMF.tsum_mul_le_of_forall_le (D.law q s)
+      fun x => ih x.1 x.2)
 
 /-- Issue a fixed list of operations and return the transcript of operations and answers. -/
 def obliviousClient : List D.Op → OracleComp D.Result (List (Sigma D.Result))

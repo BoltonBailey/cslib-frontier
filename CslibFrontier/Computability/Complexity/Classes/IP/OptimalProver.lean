@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # The optimal prover against private coins
@@ -318,18 +319,12 @@ private theorem sum_acceptFrom_after_le (hF : IsBounded F D L) (P : Prover Unit)
     simp only [value, Nat.cast_add, Nat.cast_sum]
     gcongr with m _
     rw [← Summable.tsum_finsetSum fun r _ => CompleteLattice.summable]
-    calc ∑' ys : List Bool × P.State, ∑ r, (P.respond ((), m)).run s ys *
-          acceptFrom P ys.2 (after (F r) (h ++ [(m, ys.1)]))
-        ≤ ∑' ys : List Bool × P.State, (P.respond ((), m)).run s ys *
-          ((BitString.shortWords L).sup fun y => value F L n (h ++ [(m, y)]) : ℕ) := by
-          refine tsum_le_tsum fun ys => ?_
-          rw [← Finset.mul_sum]
-          refine mul_le_mul_right ?_ _
-          refine (ih (h ++ [(m, ys.1)]) (by simp; omega) ys.2).trans ?_
-          rw [value_take hF]
-          exact Nat.cast_le.mpr (Finset.le_sup (f := fun y => value F L n (h ++ [(m, y)]))
-            (BitString.mem_shortWords.mpr (List.length_take_le _ _)))
-      _ = _ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    simp_rw [← Finset.mul_sum]
+    refine Cslib.Probability.PMF.tsum_mul_le_of_forall_le ((P.respond ((), m)).run s) fun ys => ?_
+    refine (ih (h ++ [(m, ys.1)]) (by simp; omega) ys.2).trans ?_
+    rw [value_take hF]
+    exact Nat.cast_le.mpr (Finset.le_sup (f := fun y => value F L n (h ++ [(m, y)]))
+      (BitString.mem_shortWords.mpr (List.length_take_le _ _)))
 
 /-- **No prover beats the value**: for a bounded family, every prover makes the programs accept
 with probabilities summing to at most the value of the empty history. -/

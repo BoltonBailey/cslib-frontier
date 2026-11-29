@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Online.Basic
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
+import CslibFrontier.Probability.PMF.Expect
 
 /-!
 # Randomized online strategies against an oblivious adversary
@@ -153,19 +154,14 @@ theorem IsCompetitive.mono {μ : RandStrategy P} {c₁ c₂ b₁ b₂ : ℝ≥0�
 /-- Expected cost of a strategy `f a` drawn by first sampling the parameter `a` from `ν`. -/
 theorem expectedCost_map {α : Type*} (ν : PMF α) (f : α → DetStrategy P) (s₀ : P.State)
     (reqs : List P.Req) :
-    expectedCost (ν.map f) s₀ reqs = ∑' a, ν a * ((f a).cost s₀ reqs : ℝ≥0∞) := by
-  simp only [expectedCost, PMF.map_apply, ← ENNReal.tsum_mul_right]
-  rw [tsum_comm]
-  refine tsum_congr fun a => ?_
-  rw [tsum_eq_single (f a) fun _ hA => by simp [hA], ite_eq_left rfl]
+    expectedCost (ν.map f) s₀ reqs = ∑' a, ν a * ((f a).cost s₀ reqs : ℝ≥0∞) :=
+  Cslib.Probability.PMF.tsum_map_mul ν f (fun A => (A.cost s₀ reqs : ℝ≥0∞))
 
 /-- Expected cost of a mixture `ν.bind f` of randomized strategies. -/
 theorem expectedCost_bind {α : Type*} (ν : PMF α) (f : α → RandStrategy P) (s₀ : P.State)
     (reqs : List P.Req) :
-    expectedCost (ν.bind f) s₀ reqs = ∑' a, ν a * expectedCost (f a) s₀ reqs := by
-  simp only [expectedCost, PMF.bind_apply, ← ENNReal.tsum_mul_right, ← ENNReal.tsum_mul_left,
-    mul_assoc]
-  exact tsum_comm
+    expectedCost (ν.bind f) s₀ reqs = ∑' a, ν a * expectedCost (f a) s₀ reqs :=
+  Cslib.Probability.PMF.tsum_bind_mul ν f (fun A => (A.cost s₀ reqs : ℝ≥0∞))
 
 /-- **The easy direction of Yao's principle** [Yao1977] for online lower bounds against an
 oblivious adversary. Let `ν` be a distribution on indices `i`, each naming a request sequence

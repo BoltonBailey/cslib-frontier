@@ -14,6 +14,7 @@ import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.InformationTheory.Coding.Kraft
 
 /-!
@@ -96,11 +97,8 @@ theorem entropy_le_expected_length_of_isPrefixFree {α : Type*} [Fintype α]
     exact le_div_self (by positivity) hZ_pos hZ_le
   have hsupp : p.support ⊆ q.support := fun a ha => (PMF.mem_support_iff q a).mpr fun h0 =>
     not_le.mpr (by simp [h0]) (hmass_ge a ha)
-  refine (entropy_le_sum_mul_surprisal hsupp).trans (Finset.sum_le_sum fun a _ => ?_)
-  by_cases ha : a ∈ p.support
-  · exact mul_le_mul_of_nonneg_left (surprisal_le_of_mass_ge q a (hmass_ge a ha))
-      ENNReal.toReal_nonneg
-  · simp [(PMF.apply_eq_zero_iff p a).mpr ha]
+  exact (entropy_le_sum_mul_surprisal hsupp).trans <|
+    sum_toReal_mul_mono_support p fun a ha => surprisal_le_of_mass_ge q a (hmass_ge a ha)
 
 /-- **Conditional Kraft–Gibbs compression bound**: if for each observable `obs`, `enc obs` is
 injective on `(conditionalSnd joint obs).support` with prefix-free image, then

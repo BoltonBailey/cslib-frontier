@@ -1442,12 +1442,8 @@ private theorem expect_probeLinear_le {α : Type*} {c_exp : ℕ} (μ : PMF α)
     (f : α → ℕ) (B : ℝ≥0∞) (hB : (∑' a, μ a * (f a : ℝ≥0∞)) ≤ B) :
     (∑' a, μ a * ((13 * f a + hashEvalSteps c_exp + 8 : ℕ) : ℝ≥0∞)) ≤
       13 * B + (hashEvalSteps c_exp + 8 : ℝ≥0∞) := by
-  have hterm (a : α) :
-      μ a * ((13 * f a + hashEvalSteps c_exp + 8 : ℕ) : ℝ≥0∞) =
-        13 * (μ a * (f a : ℝ≥0∞)) + μ a * (hashEvalSteps c_exp + 8 : ℝ≥0∞) := by
-    push_cast; ring
-  simp_rw [hterm]
-  rw [tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, add_assoc]
+  rw [Cslib.Probability.PMF.tsum_mul_affine]
   gcongr
 
 private theorem tsum_probeCount_le {α : Type*} {c_exp U n_max : ℕ}

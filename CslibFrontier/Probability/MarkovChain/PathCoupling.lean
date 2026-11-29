@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.MarkovChain.Mixing
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.StatisticalDistance
 
 /-!
@@ -205,14 +206,12 @@ theorem lipschitz_sum_of_coupling_on {C : Set S} {f : S → ℝ} {L κ : ℝ} (h
     |∑ a, (P x a).toReal * f a - ∑ a, (P y a).toReal * f a| ≤ L * κ * ρ x y := by
   rw [← h1, ← h2, sum_map_mul, sum_map_mul, ← Finset.sum_sub_distrib]
   refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-  calc ∑ p, |(ω p).toReal * f p.1 - (ω p).toReal * f p.2|
-      ≤ ∑ p, (ω p).toReal * (L * ρ p.1 p.2) := Finset.sum_le_sum fun p _ => by
-        rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-        by_cases hp : p ∈ ω.support
-        · exact mul_le_mul_of_nonneg_left
-            (hf _ (hxC (h1 ▸ (PMF.mem_support_map_iff _ _ _).2 ⟨p, hp, rfl⟩))
-                _ (hyC (h2 ▸ (PMF.mem_support_map_iff _ _ _).2 ⟨p, hp, rfl⟩))) ENNReal.toReal_nonneg
-        · simp [(PMF.apply_eq_zero_iff _ _).2 hp]
+  simp_rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
+  calc ∑ p, (ω p).toReal * |f p.1 - f p.2|
+      ≤ ∑ p, (ω p).toReal * (L * ρ p.1 p.2) :=
+        sum_toReal_mul_mono_support ω fun p hp =>
+          hf _ (hxC (h1 ▸ (PMF.mem_support_map_iff _ _ _).2 ⟨p, hp, rfl⟩))
+            _ (hyC (h2 ▸ (PMF.mem_support_map_iff _ _ _).2 ⟨p, hp, rfl⟩))
     _ = L * ∑ p, (ω p).toReal * ρ p.1 p.2 := by
         rw [Finset.mul_sum]
         exact Finset.sum_congr rfl fun _ _ => by ring

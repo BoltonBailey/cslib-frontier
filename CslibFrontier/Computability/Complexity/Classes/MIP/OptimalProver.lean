@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Defs
 public import CslibFrontier.Computability.Complexity.Classes.IP.CoinFixing
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -507,16 +508,9 @@ private theorem le_bestOfList (g : α → ℝ≥0∞) (default : α) (l : List �
 
 private theorem tsum_mul_le_bestOfList (μ : PMF α) (g : α → ℝ≥0∞) (default : α) (l : List α)
     (hsupp : ∀ x ∈ μ.support, x ∈ l) :
-    ∑' x, μ x * g x ≤ g (bestOfList g default l) := by
-  calc ∑' x, μ x * g x
-      ≤ ∑' x, μ x * g (bestOfList g default l) := by
-        refine tsum_le_tsum fun x => ?_
-        by_cases hx : x ∈ μ.support
-        · exact mul_le_mul_right (le_bestOfList g default l (hsupp x hx)) (μ x)
-        · rw [PMF.mem_support_iff, not_not] at hx
-          simp [hx]
-    _ = g (bestOfList g default l) := by
-        rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    ∑' x, μ x * g x ≤ g (bestOfList g default l) :=
+  Cslib.Probability.PMF.tsum_mul_le_of_support μ fun x hx =>
+    le_bestOfList g default l (hsupp x hx)
 
 /-- **Deterministic prover optimality for bounded multi-channel families**: for any finite family
 `F : γ → WordQueryComp ι Bool` of `L`-bounded query programs of depth at most `d`, any weights

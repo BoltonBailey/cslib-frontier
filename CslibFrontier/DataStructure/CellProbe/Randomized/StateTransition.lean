@@ -860,8 +860,7 @@ private theorem steps_trace_amortized (C : StateTransitionImpl D P s₀)
             (D.totalCostTranscript C.charge s₀ u.trace : ℝ≥0∞) +
               (C.charge u.state o : ℝ≥0∞) := by
           simp [liftStep, D.totalCostTranscript_append C.charge (hsupp u hu).2.1]
-        simp only [PMF.tsum_map_mul, htot, ENNReal.tsum_mul_right,
-          (μ_step (traceToCoupled u)).tsum_coe, one_mul]
+        simp only [PMF.tsum_map_mul, htot, PMF.tsum_mul_const]
       rw [expectedSeqProbes_snoc P prefOps o, ← hmarg, PMF.tsum_map_mul, hcost₁, add_assoc]
       refine (add_le_add le_rfl hstep_u).trans ?_
       rw [add_comm (∑' u, ν u * (C.charge u.state o : ℝ≥0∞)), ← add_assoc, ← add_assoc]

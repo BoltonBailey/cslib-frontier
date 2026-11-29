@@ -686,13 +686,10 @@ private theorem tsum_expectedStepsWithin_le_of_step (w : ℕ) {p : Program B r}
     (hstep : ∀ y, stepRand w p (.running ⟨pc_from, y⟩) = pure (.running ⟨pc_to, y⟩))
     (μ : PMF (Data r)) (N : ℕ) :
     (∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc_from, y⟩)) ≤
-      1 + ∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc_to, y⟩) := by
-  calc
-    (∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc_from, y⟩))
-      ≤ ∑' y, μ y * (1 + expectedStepsWithin w p N (.running ⟨pc_to, y⟩)) :=
-        tsum_le_tsum fun y => mul_le_mul_right (expectedStepsWithin_le_of_step (hstep y) N) _
-    _ = 1 + ∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc_to, y⟩) := by
-        simp_rw [mul_add, tsum_add, mul_one, μ.tsum_coe]
+      1 + ∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc_to, y⟩) :=
+  (Cslib.Probability.PMF.tsum_mul_mono_support μ
+    fun y _ => expectedStepsWithin_le_of_step (hstep y) N).trans_eq
+      (Cslib.Probability.PMF.tsum_mul_add_of_support μ fun _ _ => rfl)
 
 private theorem evalRand_faulted_eq_zero_of_step {w : ℕ} {p : Program B r} {s s' : State r}
     (hstep : stepRand w p (.running s) = pure (.running s')) {T : ℕ}
@@ -1399,7 +1396,7 @@ private theorem expectedStepsWithin_loop_geometric {I Q : Data r → Prop}
               ∑' y, loopExitPMF cond μ_body z y * K_cont y :=
           (Cslib.Probability.PMF.tsum_mul_mono_support (μ_body z) fun u hu =>
             ihn (Nat.le_of_succ_le hn) u (hinv z hIz hcz u hu)).trans_eq <| by
-            simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, (μ_body z).tsum_coe, one_mul,
+            simp_rw [mul_add, tsum_add, Cslib.Probability.PMF.tsum_mul_const,
               loopExitPMF_of_holds hp_pos hp_top hinv hp_exit hIz hcz,
               Cslib.Probability.PMF.tsum_bind_mul]
         have hdrift := pmf_step_drift_bound (μ_body z) cond (C := B_body + 2)

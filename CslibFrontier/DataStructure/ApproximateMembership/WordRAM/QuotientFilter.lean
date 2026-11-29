@@ -15,6 +15,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
@@ -693,15 +694,11 @@ theorem tsum_opStepBound_le {U w₀ n : ℕ} (hw₀_pos : 0 < w₀) (hU : U ≤ 
   let B : ℝ≥0∞ := (clusterFactor * 14 + 236909 : ℕ)
   have hop (ℓ : ℕ) : (opStepBound ℓ : ℝ≥0∞) = A * ℓ + B := by
     dsimp only [opStepBound, A, B]; push_cast; ring
-  calc (∑' p : FilterSeed w₀ n,
-        (filterSeedLaw w₀ n) p * (opStepBound (seedClusterBound U w₀ n S u p.1) : ℝ≥0∞))
-      = ∑' p, ((filterSeedLaw w₀ n) p * (A * (seedClusterBound U w₀ n S u p.1 : ℝ≥0∞)) +
-          (filterSeedLaw w₀ n) p * B) := tsum_congr fun p => by rw [hop, mul_add]
-    _ = A * (∑' p, (filterSeedLaw w₀ n) p * (seedClusterBound U w₀ n S u p.1 : ℝ≥0∞)) + B := by
-        rw [Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
-          ENNReal.tsum_mul_right, (filterSeedLaw w₀ n).tsum_coe, one_mul, ← ENNReal.tsum_mul_left]
-        exact congrArg (· + B) (tsum_congr fun p => by ring)
-    _ ≤ A * 290 + B := by have := tsum_seedClusterBound_le hw₀_pos hU hS u; gcongr
+  simp_rw [hop]
+  rw [Cslib.Probability.PMF.tsum_mul_affine]
+  calc _ ≤ A * 290 + B := by
+        have := tsum_seedClusterBound_le hw₀_pos hU hS u
+        gcongr
     _ = (charge : ℝ≥0∞) := (hop 290).symm
 
 private theorem steps_exec_aux {U base w w₀ n k : ℕ}
