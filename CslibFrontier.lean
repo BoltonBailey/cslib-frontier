@@ -1897,6 +1897,7 @@ public import CslibFrontier.Computability.Machines.Turing.SingleTape.Decision
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Program
 public import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Modular
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCode
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash.Games
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase4Step
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildNumbering

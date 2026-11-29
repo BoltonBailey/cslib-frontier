@@ -58,7 +58,8 @@ one scratch word per line after it, in `[(layout C).top, workEnd C)`, and states
 their final values. `Stored L P` does not relate the sizes in `L` to the table lengths of `P`; a
 client uses it with `layout C` and the length facts of `Rep`. Its tables are fixed-stride record
 arrays `Cslib.WordRAM.Realization.HoldsRecords` (gate rows of three words, equation and parameter
-words of one, pair records of two), so the framing and slicing lemmas of that predicate apply.
+words of one, pair records of two), so the framing and slicing lemmas of that predicate apply;
+`Stored.of_words` builds it from the words of the state, row by row.
 
 **Width condition** (`FitsWidth`). `w ≥ n + C.size + 2` (the basis of `Rep.fits`) and `w ≥ 7`
 (the tags `16, 17`, and the workspace when `n + C.size < 5`). At these widths the input words fit
@@ -594,7 +595,7 @@ private theorem holdsRecords_one_of_words {base : ℕ} {xs : List ℕ} {mem : �
   rfl
 
 /-- `Stored` from its words, row by row. -/
-private theorem stored_of_words {L : Layout} {P : PackedState} {mem : ℕ → ℕ}
+theorem Stored.of_words {L : Layout} {P : PackedState} {mem : ℕ → ℕ}
     (h₀ : mem L.base = P.params) (h₁ : mem (L.base + 1) = P.aux)
     (h₂ : mem (L.base + 2) = P.gates) (h₃ : mem (L.base + 3) = P.out)
     (h₄ : mem (L.base + 4) = P.pairs.length)
@@ -1351,7 +1352,7 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
   refine ⟨y₆, (he₀.seq (he₁.seq (he₂.seq (he₃.seq (he₄.seq (he₅.seq he₆)))))).mono ?_, ?_,
     fun a ha => ?_⟩
   · rw [eI₀, hI₂]; simp only [initTime, Nat.sub_zero]; omega
-  · refine stored_of_words ?_ ?_ ?_ ?_ ?_ (fun J hJ => ?_) (fun e he => ?_) (fun i hi => ?_)
+  · refine Stored.of_words ?_ ?_ ?_ ?_ ?_ (fun J hJ => ?_) (fun e he => ?_) (fun i hi => ?_)
       (fun k hk => absurd hk (by simp [initialPacked]))
     · change y₆.mem base = maskOf (Finset.range n)
       rw [hmemo base (by omega) (by omega), hrest₀, maskOf_range]
