@@ -7701,6 +7701,7 @@ public import CslibFrontier.Algorithms.Lean.Submodular.Basic
 public import CslibFrontier.Computability.PCP.TwoProverGame.TensorStrategy
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.CatalogueWrite
 public import CslibFrontier.Crypto.Primitives.SLHDSA.WOTS.PublicKeyFromSignature
+public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuitSpace
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.Task
 public import CslibFrontier.GameTheory.Cooperative.Core

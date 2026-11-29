@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.AuxPDACompiler
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuitSpace
 
 /-!
 # Tests for the normal-form `AuxPDA → LayeredSemiUnboundedCircuit` compiler
@@ -311,5 +312,10 @@ example :
   obtain ⟨N, C, out, -, -, -, -, -, -, -, -, -, hpoly, hnorm, heval, -, hiso, -, -⟩ :=
     LogCFL.exists_normalForm_circuit_family_certified hmem
   exact ⟨N, C, out, hpoly, hnorm, heval, hiso⟩
+
+-- Even with no surfaces or rounds, the two constants and the output occupy three IDs.
+example : (balancedOutputGate 0 0).val = 2 := by
+  rw [balancedOutputGate_val]
+  decide
 
 end CslibFrontierTests.AuxPDACircuitCompiler
