@@ -6529,6 +6529,7 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Counti
 public import CslibFrontier.Foundations.Data.Finset.Expect
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games.PolyRounds
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Formula
+public import CslibFrontier.Logics.RealArithmetic.CircuitEquationEncoding
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Bounds
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.ConfigurationGraph
