@@ -75,8 +75,8 @@ Construction 15.28 and Theorem 15.29, locator not verified, #5578):
   with probability at least `1 - 1 / 2 ^ n` (`toOuterMeasure_not_exists_keyDesc_textbookKeyGen_le`,
   `closeTo_decrypt_encrypt_textbookKeyGen`, `closeTo_decryptWord_encryptWord_textbookKeyGen`).
 * **Single-bit and multi-bit IND-CPA steps from `QuadraticResiduosityHard` alone**: combining
-  `closeTo_textbookKeyGen_publicKeyLaw` with `advantage_publicKeyGame_le_qr` and
-  `advantage_publicKeyWordGame_le_qr` proves quantitative bounds with factor-`2` QR loss
+  `closeTo_textbookKeyGen_publicKeyLaw` with `advantage_idealPublicKeyGame_le_qr` and
+  `advantage_idealPublicKeyWordGame_le_qr` proves quantitative bounds with factor-`2` QR loss
   independent of message length (`advantage_textbookGame_le_qr`,
   `advantage_textbookWordGame_le_qr`), single-bit `Encryption.INDCPA`
   (`indcpa_textbookGoldwasserMicali`), and multi-bit `Encryption.WordINDCPA`
@@ -830,7 +830,8 @@ theorem advantage_textbookGame_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : �
     rw [Encryption.eval_game_eq_publicKeyGame]
     exact Game.advantage_bind_le_of_closeTo (closeTo_textbookKeyGen_publicKeyLaw gen n) _
   have h4 := Game.advantage_four_hop_le (hhop false) (hhop true)
-  exact (h4.trans (add_le_add (add_le_add le_rfl (advantage_publicKeyGame_le_qr hsize adversary))
+  exact (h4.trans (add_le_add
+    (add_le_add le_rfl (advantage_idealPublicKeyGame_le_qr hsize adversary))
     le_rfl)).trans_eq (by ring)
 
 /-- Single-bit IND-CPA step toward #5293 for textbook Goldwasser–Micali encryption
@@ -895,7 +896,7 @@ theorem advantage_textbookWordGame_le_qr (maxLen : ℕ → ℕ) {gen : ℕ → P
     exact Game.advantage_bind_le_of_closeTo (closeTo_textbookKeyGen_publicKeyLaw gen n) _
   have h4 := Game.advantage_four_hop_le (hhop false) (hhop true)
   refine (h4.trans (add_le_add (add_le_add le_rfl
-    (advantage_publicKeyWordGame_le_qr maxLen hsize adversary)) le_rfl)).trans_eq ?_
+    (advantage_idealPublicKeyWordGame_le_qr maxLen hsize adversary)) le_rfl)).trans_eq ?_
   ring
 
 /-- Multi-bit IND-CPA step toward #5293 for textbook bitwise Goldwasser–Micali encryption
