@@ -394,51 +394,6 @@ private theorem eval_exec_fsig_sigSim (S : WordSignatureScheme) (C : Finset (Fin
 
 /-! ### Agreement of the two resources -/
 
-private theorem mem_of_lookupVerify {tbl : List (Bool × List Bool × List Bool × List Bool)}
-    {pk msg sig : List Bool} {ok : Bool} (h : lookupVerify tbl pk msg sig = some ok) :
-    (ok, pk, msg, sig) ∈ tbl := by
-  induction tbl with
-  | nil => cases h
-  | cons e tbl ih =>
-    obtain ⟨ok₀, pk₀, msg₀, sig₀⟩ := e
-    by_cases he : pk₀ = pk ∧ msg₀ = msg ∧ sig₀ = sig
-    · obtain ⟨rfl, rfl, rfl⟩ := he
-      simp only [lookupVerify, and_self, ↓reduceIte, Option.some.injEq] at h
-      exact h ▸ List.mem_cons_self
-    · simp only [lookupVerify, he, ↓reduceIte] at h
-      exact List.mem_cons_of_mem _ (ih h)
-
-private theorem exists_mem_of_hasAcceptedPk {tbl : List (Bool × List Bool × List Bool × List Bool)}
-    {pk : List Bool} (h : hasAcceptedPk tbl pk = true) : ∃ msg sig, (true, pk, msg, sig) ∈ tbl := by
-  obtain ⟨⟨ok, pk₀, msg, sig⟩, hmem, he⟩ := List.any_eq_true.mp h
-  simp only [Bool.and_eq_true, beq_iff_eq] at he
-  obtain ⟨rfl, rfl⟩ := he
-  exact ⟨msg, sig, hmem⟩
-
-private theorem mem_of_hasSignedPair {pairs : List (List Bool × List Bool)} {msg sig : List Bool}
-    (h : hasSignedPair pairs msg sig = true) : (sig, msg) ∈ pairs := by
-  obtain ⟨⟨sig₀, msg₀⟩, hmem, he⟩ := List.any_eq_true.mp h
-  simp only [Bool.and_eq_true, beq_iff_eq] at he
-  obtain ⟨rfl, rfl⟩ := he
-  exact hmem
-
-/-- The four verification rules, one case each. -/
-private theorem verdict_cases (s : SigState) (pk msg sig : List Bool) (ok : Bool) :
-    (s.vk = some pk ∧ hasSignedPair s.signedPairs msg sig = true ∧
-        s.verdict pk msg sig ok = (true, s.verifyTable)) ∨
-      (s.vk = some pk ∧ s.signerCorrupt = false ∧ hasSignedMsg s.signedPairs msg = false ∧
-        s.verdict pk msg sig ok = (false, (false, pk, msg, sig) :: s.verifyTable)) ∨
-      (∃ r, lookupVerify s.verifyTable pk msg sig = some r ∧
-        s.verdict pk msg sig ok = (r, s.verifyTable)) ∨
-      s.verdict pk msg sig ok = (ok, (ok, pk, msg, sig) :: s.verifyTable) := by
-  unfold SigState.verdict
-  split_ifs with h1 h2
-  · exact Or.inl ⟨h1.1, h1.2, rfl⟩
-  · exact Or.inr (Or.inl ⟨h2.1, h2.2.1, h2.2.2, rfl⟩)
-  · rcases hl : lookupVerify s.verifyTable pk msg sig with _ | r
-    · exact Or.inr (Or.inr (Or.inr rfl))
-    · exact Or.inr (Or.inr (Or.inl ⟨r, rfl, rfl⟩))
-
 /-- Consistency of a joint state with the scheme and the key `pk`: `pk` is registered exactly
 when the resource released it; delivered signatures verify; signed messages have a delivered
 signature; nothing is signed before registration; recorded verdicts are those of the scheme; and,
@@ -536,7 +491,7 @@ private theorem sigJoint_inv (S : WordSignatureScheme) {κ : ℕ} {pk sk : List 
         rcases Bool.eq_false_or_eq_true c with hct | hcf
         · simp only [hc, hct, Bool.true_or]
         · rcases Bool.eq_false_or_eq_true (hasAcceptedPk ω.led.verifyTable pk) with hacc | hacc
-          · obtain ⟨m, s, hmem⟩ := exists_mem_of_hasAcceptedPk hacc
+          · obtain ⟨m, s, hmem⟩ := hasAcceptedPk_iff.mp hacc
             have hs := hgood.latched (hnl hcf) m s hmem
             rw [hgood.fresh hreg] at hs
             exact (List.not_mem_nil hs).elim
@@ -617,18 +572,19 @@ private theorem sigJoint_inv (S : WordSignatureScheme) {κ : ℕ} {pk sk : List 
         rw [he.2.2.1]
         exact ha he.1.symm he.2.1.symm
       · exact hgood.latched (hL0 hLn).1 m s h'
-    rcases verdict_cases ω.led pk' msg sig (S.verify pk' msg sig) with
-      ⟨h1, h2, e⟩ | ⟨h1, h2, h3, e⟩ | ⟨r, h1, e⟩ | e <;> rw [e]
+    rcases ω.led.verdict_spec pk' msg sig (S.verify pk' msg sig) with
+      ⟨h1, h2, e⟩ | ⟨h1, h2, h3, e⟩ | ⟨-, -, ⟨r, h1, e⟩ | ⟨-, e⟩⟩ <;> rw [e]
     · have hv : S.verify pk' msg sig = true := by
         rw [hvk pk' h1]
-        exact hgood.pairs sig msg (mem_of_hasSignedPair h2)
+        exact hgood.pairs sig msg h2
       exact key true _ (Or.inl ⟨hv, hgood.table, fun hLn => hgood.latched (hL0 hLn).1⟩)
     · have hpk := hvk pk' h1
       rcases Bool.eq_false_or_eq_true (S.verify pk' msg sig) with hv | hv
       · refine key false _ (Or.inr ⟨hc.symm.trans h2, Option.isSome_iff_ne_none.mpr fun hLn => ?_⟩)
-        have hs := hgood.logged msg ((hL0 hLn).2 hpk hv)
-        rw [h3] at hs
-        exact absurd hs (by decide)
+        obtain ⟨⟨σ, m⟩, hmem, hm⟩ := List.any_eq_true.mp (hgood.logged msg ((hL0 hLn).2 hpk hv))
+        simp only [beq_iff_eq] at hm
+        subst hm
+        exact h3 σ hmem
       · exact key false _ (Or.inl ⟨hv, tcons false hv.symm,
           fun hLn => lcons false hLn fun h _ => absurd h (by decide)⟩)
     · exact key r _ (Or.inl ⟨(hgood.table _ _ _ _ (mem_of_lookupVerify h1)).symm, hgood.table,
