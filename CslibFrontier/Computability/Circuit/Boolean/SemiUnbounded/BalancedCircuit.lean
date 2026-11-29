@@ -776,11 +776,52 @@ end Eval
 
 /-! ### Computable `Fin N` indexing of `BalancedGate (Fin S) R` -/
 
+/-- The payload widths and successive block boundaries of the balanced gate index. -/
+structure BalancedGateLayout where
+  /-- Payloads of two surface indices per round. -/
+  pairWidth : ℕ
+  /-- Payloads of four surface indices per round. -/
+  quadWidth : ℕ
+  /-- Payloads of five surface indices per round. -/
+  quintWidth : ℕ
+  /-- Payloads of six surface indices per round. -/
+  sextWidth : ℕ
+  /-- Start of the realizable-pair OR gates. -/
+  orPStart : ℕ
+  /-- Start of the context OR gates. -/
+  orQStart : ℕ
+  /-- Start of the AND gates plugging a pair into a context. -/
+  andPPlugStart : ℕ
+  /-- Start of the AND gates composing contexts. -/
+  andQCompStart : ℕ
+  /-- Start of the AND gates attaching a pair on the left. -/
+  andQLeftStart : ℕ
+  /-- Start of the AND gates attaching a pair on the right. -/
+  andQRightStart : ℕ
+  /-- Start of the AND gates for accepting endpoints. -/
+  andAcceptStart : ℕ
+  /-- Index of the final, single output gate. -/
+  outputStart : ℕ
+
+/-- Lay out the gate blocks in the order used by `balancedGateEquivFin`. -/
+def balancedGateLayout (S R : ℕ) : BalancedGateLayout :=
+  let pairs := S * S
+  let quads := pairs * pairs
+  let quints := quads * S
+  let sexts := quads * pairs
+  let orP := 1 + 1
+  let orQ := orP + (R + 1) * pairs
+  let andPPlug := orQ + (R + 1) * quads
+  let andQComp := andPPlug + R * quads
+  let andQLeft := andQComp + R * sexts
+  let andQRight := andQLeft + R * quints
+  let andAccept := andQRight + R * quints
+  ⟨pairs, quads, quints, sexts, orP, orQ, andPPlug, andQComp, andQLeft, andQRight, andAccept,
+    andAccept + S⟩
+
 /-- Exact number of gates in `balancedCircuit` over `Fin S` with `R` rounds. -/
 def balancedGateCount (S R : ℕ) : ℕ :=
-  ((((((((1 + 1) + (R + 1) * (S * S)) + (R + 1) * ((S * S) * (S * S))) +
-    R * ((S * S) * (S * S))) + R * (((S * S) * (S * S)) * (S * S))) +
-    R * (((S * S) * (S * S)) * S)) + R * (((S * S) * (S * S)) * S)) + S) + 1
+  (balancedGateLayout S R).outputStart + 1
 
 /-- Computable bijection indexing every gate of `BalancedGate (Fin S) R` into
 `Fin (balancedGateCount S R)`. -/
@@ -860,12 +901,12 @@ def balancedGateEquivFin (S R : ℕ) : BalancedGate (Fin S) R ≃ Fin (balancedG
   eSplit.trans c8
 
 theorem le_balancedGateCount (S R : ℕ) : S + 3 ≤ balancedGateCount S R := by
-  unfold balancedGateCount
+  simp only [balancedGateCount, balancedGateLayout]
   omega
 
 theorem balancedGateCount_le (S R : ℕ) :
     balancedGateCount S R ≤ 6 * (R + 1) * (S + 1) ^ 6 := by
-  unfold balancedGateCount
+  simp only [balancedGateCount, balancedGateLayout]
   have hpow (x d : ℕ) (hx : x = S ^ d) (hd6 : d ≤ 6) : x ≤ (S + 1) ^ 6 :=
     hx ▸ (Nat.pow_le_pow_left (Nat.le_succ S) d).trans (Nat.pow_le_pow_right (Nat.succ_pos S) hd6)
   nlinarith [hpow (S * S) 2 (by ring) (Nat.le_of_ble_eq_true rfl),
