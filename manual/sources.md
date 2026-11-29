@@ -1128,6 +1128,16 @@ SRC Research Report 124, Digital Systems Research Center, Palo Alto, 10 May 1994
 Openly hosted copy: https://www.cs.jhu.edu/~langmea/resources/burrows_wheeler.pdf . On 2026-11-08 UTC the worker checked the following against that copy: Section 2, Algorithm C (steps C1–C2, with `I` the first row equal to `S`, numbered from zero) and Algorithm D (steps D1–D3), the running example `S = abraca`, `L = caraab`, `I = 1`, `T = (4 0 5 1 2 3)`, the remark after D3 on periodic `S`, and Section 4.2 (the arrays `C` and `P`, with `T[i] = P[i] + C[L[i]]`).
 The HP Labs copy of the report could not be reached (connection failure), so it was not compared.
 
+<a id="canetti04"></a>
+## canetti04
+
+Ran Canetti.
+*Universally Composable Signature, Certification, and Authentication*.
+Cryptology ePrint Archive, Paper 2003/239, August 15, 2004 revision (preliminary version in CSFW 2004). https://eprint.iacr.org/2003/239 . Locators in [Protocols/UC/Constructions/UCSignature/ConverseEnv.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/ConverseEnv.lean) and [Protocols/UC/Constructions/UCSignature/Converse.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Converse.lean) refer to the August 15, 2004 revision: Sections 2.2 and 2.3, Definition 1 and Theorem 2 (pp. 12–13).
+`eufCma_of_emulatesOn` formalizes the unforgeability case (III) of the necessity direction of Theorem 2 in this library's typed, pull-based, profile-restricted, uniform strict polynomial-time `Computational.EmulatesOn` model (`sigSource` and `sigTarget` at `sigPartyPort` and `sigRealNetPort`), with the reduction proving that `sigForgerEnv` meets the reply-length cap (`SigReplyFit`) and `dummyAdversary` satisfies `Computational.AdversaryCap`.
+Whereas Canetti's Section 2.3 necessity proof also derives completeness and verification consistency from UC realization, `WordSignatureScheme` in Lean already supplies perfect completeness (`WordSignatureScheme.verify_sign`) and verification consistency (deterministic `WordSignatureScheme.verify`), and further restricts the class of schemes to stateless signing and uniform strict word-level PPT.
+No implication to or from interactive Turing machine UC security ([canetti20](#canetti20)) is claimed.
+
 <a id="canetti20"></a>
 ## canetti20
 
