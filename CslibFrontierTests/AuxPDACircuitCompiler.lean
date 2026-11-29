@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.AuxPDACompiler
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.CompilerParametersSpace
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuitSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 
@@ -256,6 +257,13 @@ private abbrev dyck1Circuit (w : List Bool) :=
 
 private abbrev dyck1Out (w : List Bool) :=
   compiledOutputGate 1 1 0 w.length 0 (w.length + 1)
+
+-- Read the two parameters of the Dyck compiler directly from its input.
+example : ComputableInSpace
+    (fun w : List Bool => (compiledSurfaceCount 1 1 0 w.length 0, compiledRounds (w.length + 1)))
+    encBits (encPair encNat encNat) (fun w => Nat.log2 w.length + 1) := by
+  simpa only [encBits_apply, Nat.zero_mul, pow_one, one_mul] using
+    compiledDimensions_inSpace encBits 1 1 0 0 1 1
 
 /-- For every word `w`, the compiled `dyck1AuxPDA` circuit is strictly in `InNormalForm`, agrees
 exactly with `dyck1Balance 0 w = true` and `dyck1AuxPDA.Accepts w`, and admits a min-isolating
