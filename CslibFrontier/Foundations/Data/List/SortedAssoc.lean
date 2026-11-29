@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.List.Sort
+import CslibFrontier.Foundations.Data.List.SortedCount
 
 /-!
 # Sorted association lists
@@ -607,12 +608,9 @@ theorem isSortedAssoc_range {lo hi : α} (h : l.IsSortedAssoc) :
 /-- On a sorted list, the rank is the length of the prefix of keys below `k`. -/
 theorem rank_eq_length_takeWhile (h : l.IsSortedAssoc) :
     rank k l = (l.takeWhile fun p => decide (p.1 < k)).length := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    rw [List.isSortedAssoc_cons_iff] at h
-    by_cases ha : a.1 < k
-    · simp [ha, ih h.2]
-    · simp [ha, rank_eq_zero_iff.2 fun q hq => (not_lt.1 ha).trans (h.1 q hq).le]
+  rw [rank_def]
+  congr 1
+  exact (h.pairwise.imp fun hab hb =>
+    decide_eq_true_eq.mpr (hab.trans (decide_eq_true_eq.mp hb))).filter_eq_takeWhile
 
 end Cslib.SortedAssoc

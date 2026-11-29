@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.FirstOrder.Raw.Interpret
 public import CslibFrontier.Logics.FirstOrder.Raw.Sentence
 public import Mathlib.Basic.Finite.Sum
 import Mathlib.Basic.Finite.Prod
+import Mathlib.Data.List.MinMax
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -327,15 +328,8 @@ private theorem realize_listRel_of_atoms {G : Type*} {J : ℕ → List G → Pro
 private def arityBound (φ : RawFormula) : ℕ := (φ.atoms.map Prod.snd).foldr max 0
 
 private theorem le_arityBound {φ : RawFormula} {a : ℕ × ℕ} (h : a ∈ φ.atoms) :
-    a.2 ≤ arityBound φ := by
-  unfold arityBound
-  generalize φ.atoms = l at h ⊢
-  induction l with
-  | nil => simp at h
-  | cons b l ih =>
-    simp only [List.map_cons, List.foldr_cons]
-    rcases List.mem_cons.1 h with rfl | h
-    exacts [le_max_left _ _, (ih h).trans (le_max_right _ _)]
+    a.2 ≤ arityBound φ :=
+  List.le_max_of_le' 0 (List.mem_map_of_mem (f := Prod.snd) h) le_rfl
 
 theorem finSat_toGraph {ψ : RawFormula} (hψ : ∀ a ∈ ψ.atoms, a.1 = 0 ∧ 0 < a.2) :
     FinSat (toGraph ψ.varBound ψ) ↔ FinSat ψ := by

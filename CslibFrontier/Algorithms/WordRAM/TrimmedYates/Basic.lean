@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates.TrieRep
+import Mathlib.Data.List.MinMax
+import Mathlib.Order.Nat
 
 /-!
 # Bitmasks, trie views, caller registers, and envelopes for trimmed Yates on the word RAM
@@ -216,21 +218,12 @@ theorem highCount_pos {m s : ℕ} (hs : s ≤ m) : 1 ≤ highCount m s := by
 
 theorem le_highPeak_of_mem {d : ℕ} (s : ℕ) {Cs : List (Finset (Fin d))} {C : Finset (Fin d)}
     (hC : C ∈ Cs) : highCount #C s ≤ highPeak s Cs := by
-  induction Cs with
-  | nil => simp at hC
-  | cons D Ds ih =>
-    simp only [highPeak, List.foldr_cons]
-    rcases List.mem_cons.mp hC with rfl | hDs
-    · exact le_max_left _ _
-    · exact (ih hDs).trans (le_max_right _ _)
+  simpa only [highPeak, List.foldr_map] using
+    List.le_max_of_le' 0 (List.mem_map_of_mem (f := fun D => highCount #D s) hC) le_rfl
 
 theorem highPeak_le_of_forall_card_eq {d : ℕ} (s m : ℕ) {Cs : List (Finset (Fin d))}
     (hCs : ∀ C ∈ Cs, #C = m) : highPeak s Cs ≤ highCount m s := by
-  induction Cs with
-  | nil => simp [highPeak]
-  | cons C Ds ih =>
-    simp only [highPeak, List.foldr_cons, max_le_iff]
-    rw [hCs C List.mem_cons_self]
-    exact ⟨le_rfl, ih fun D hD => hCs D (List.mem_cons_of_mem C hD)⟩
+  rw [highPeak, ← List.foldr_map (f := fun C => highCount #C s) (g := max)]
+  exact List.max_le_of_forall_le _ _ (List.forall_mem_map.mpr fun C hC => by rw [hCs C hC])
 
 end Cslib.Algorithms.WordRAM.TrimmedYates

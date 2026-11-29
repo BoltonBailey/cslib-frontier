@@ -953,39 +953,23 @@ section Main
 
 variable {n : ℕ}
 
-private theorem foldl_min_le (c : Fin n × Fin n → ℤ) (u : Fin n) :
-    ∀ (l : List (Fin n)) (a : ℤ),
-      l.foldl (fun a v => min a (c (u, v))) a ≤ a ∧
-        ∀ v ∈ l, l.foldl (fun a v => min a (c (u, v))) a ≤ c (u, v) := by
-  intro l
-  induction l with
-  | nil => intro a; simp
-  | cons x l ih =>
-    intro a
-    obtain ⟨h1, h2⟩ := ih (min a (c (u, x)))
-    simp only [List.foldl_cons, List.mem_cons]
-    refine ⟨h1.trans (min_le_left _ _), fun v hv => ?_⟩
-    rcases hv with rfl | hv
-    · exact h1.trans (min_le_right _ _)
-    · exact h2 v hv
-
-private theorem foldl_min_ge (c : Fin n × Fin n → ℤ) (u : Fin n) {B : ℤ}
-    (hB : ∀ v, B ≤ c (u, v)) :
-    ∀ (l : List (Fin n)) {a : ℤ}, B ≤ a → B ≤ l.foldl (fun a v => min a (c (u, v))) a := by
-  intro l
-  induction l with
-  | nil => exact id
-  | cons x l ih => exact fun ha => ih (le_min ha (hB x))
+private theorem hgRowMin_eq_min (c : Fin n × Fin n → ℤ) (u : Fin n) :
+    hgRowMin c u = (c (u, u) :: (List.finRange n).map fun v => c (u, v)).min
+      (List.cons_ne_nil _ _) := by
+  simp only [hgRowMin, List.min, List.foldl_map]
 
 theorem hgRowMin_le (c : Fin n × Fin n → ℤ) (u v : Fin n) :
-    hgRowMin c u ≤ c (u, v) :=
-  (foldl_min_le c u _ _).2 v (List.mem_finRange v)
+    hgRowMin c u ≤ c (u, v) := by
+  rw [hgRowMin_eq_min]
+  exact List.min_le_of_mem (List.mem_cons_of_mem _
+    (List.mem_map_of_mem (f := fun w => c (u, w)) (List.mem_finRange v)))
 
 theorem hgRowMin_bounds {c : Fin n × Fin n → ℤ} {W : ℕ}
     (hc : ∀ u v, 0 ≤ c (u, v) ∧ c (u, v) ≤ W) (u : Fin n) :
-    0 ≤ hgRowMin c u ∧ hgRowMin c u ≤ W :=
-  ⟨foldl_min_ge c u (fun v => (hc u v).1) _ (hc u u).1,
-    (hgRowMin_le c u u).trans (hc u u).2⟩
+    0 ≤ hgRowMin c u ∧ hgRowMin c u ≤ W := by
+  refine ⟨?_, (hgRowMin_le c u u).trans (hc u u).2⟩
+  rw [hgRowMin_eq_min, List.le_min_iff, List.forall_mem_cons, List.forall_mem_map]
+  exact ⟨(hc u u).1, fun v _ => (hc u v).1⟩
 
 theorem hgOuter_start (c : Fin n × Fin n → ℤ) :
     HgOuter c (Vector.ofFn (hgRowMin c)) (Vector.replicate n 0) (Vector.replicate n none) := by

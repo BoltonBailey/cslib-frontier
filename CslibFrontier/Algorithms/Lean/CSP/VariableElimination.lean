@@ -684,14 +684,15 @@ theorem peakLiveEntries_le [Semiring R] [DecidableEq V] {d : ℕ} (hd : 0 < d)
   let W := maxOutScopeLen d order init
   let B := max E (d ^ W)
   let M := init.live.length
-  have hgen : ∀ (ord : List V) (s : ElimState R V) (acc : ℕ),
-      acc ≤ M * B → s.live.length ≤ M → (∀ f ∈ s.live, f.entries.size ≤ B) →
+  have hgen : ∀ (ord : List V) (s : ElimState R V),
+      s.live.length ≤ M → (∀ f ∈ s.live, f.entries.size ≤ B) →
       (∀ st ∈ traceOrder d ord s, st.outScopeVars ≤ W) →
-      ((traceOrder d ord s).map ElimStepStats.liveEntriesAfter).foldl max acc ≤ M * B := by
-    intro ord; induction ord with
-    | nil => intro s acc hacc _ _ _; simpa [traceOrder] using hacc
+      ∀ st ∈ traceOrder d ord s, st.liveEntriesAfter ≤ M * B := by
+    intro ord
+    induction ord with
+    | nil => simp [traceOrder]
     | cons x xs ih =>
-        intro s acc hacc hlen hs hW
+        intro s hlen hs hW st hst
         have hs' : ∀ f ∈ (elimVar d x s).live, f.entries.size ≤ B :=
           elimVar_forall_le d x s (·.entries.size ≤ B) hs fun hx hb => by
             have hout : (bucketOutScope x (s.live.filter fun f => decide (x ∈ f.scope))).length ≤
@@ -699,17 +700,18 @@ theorem peakLiveEntries_le [Semiring R] [DecidableEq V] {d : ℕ} (hd : 0 < d)
               simpa [stepStats, hx, hb] using hW (stepStats d x s) (by simp [traceOrder])
             simp only [elimBucketTable, Array.size_ofFn]
             exact (Nat.pow_le_pow_right hd hout).trans (le_max_right _ _)
-        have hlen' : (elimVar d x s).live.length ≤ M := le_trans (length_elimVar_live_le d x s) hlen
-        have hlive_after : (stepStats d x s).liveEntriesAfter ≤ M * B := by
-          rw [stepStats_liveEntriesAfter]
-          exact le_trans (list_sum_map_le _ _ hs') (Nat.mul_le_mul_right B hlen')
-        simp only [traceOrder, List.map_cons, List.foldl_cons]
-        exact ih (elimVar d x s) (max acc (stepStats d x s).liveEntriesAfter)
-          (max_le hacc hlive_after) hlen' hs' fun st hst => hW st (by simp [traceOrder, hst])
+        have hlen' : (elimVar d x s).live.length ≤ M := (length_elimVar_live_le d x s).trans hlen
+        rw [traceOrder] at hst
+        rcases List.mem_cons.mp hst with rfl | hst
+        · rw [stepStats_liveEntriesAfter]
+          exact (list_sum_map_le _ _ hs').trans (Nat.mul_le_mul_right B hlen')
+        · exact ih (elimVar d x s) hlen' hs' (fun st hst => hW st (by simp [traceOrder, hst]))
+            st hst
   have hinit : ∀ f ∈ init.live, f.entries.size ≤ B := fun f hf =>
-    le_trans (each_mem_le_maxTableEntries f hf) (le_max_left E (d ^ W))
-  exact hgen order init (liveEntries init.live) (list_sum_map_le _ _ hinit) le_rfl hinit
-    fun st hst => mem_traceOrder_out_le d order init hst
+    (each_mem_le_maxTableEntries f hf).trans (le_max_left E (d ^ W))
+  exact List.foldl_max_le (list_sum_map_le _ _ hinit)
+    (List.forall_mem_map.mpr (hgen order init le_rfl hinit
+      (fun _ hst => mem_traceOrder_out_le d order init hst)))
 
 /-- At every prefix `order.take k`, live-table entry count is bounded by `peakLiveEntries`. -/
 theorem liveEntries_eliminateOrder_take_le [Semiring R] [DecidableEq V] (d : ℕ)

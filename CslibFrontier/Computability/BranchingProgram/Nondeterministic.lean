@@ -16,6 +16,7 @@ public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Prod
 import Batteries.Data.Vector.Lemmas
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Data.List.Fold
 import Mathlib.Data.List.MinMax
 import Mathlib.Data.List.Nodup
 
@@ -340,26 +341,29 @@ private theorem weightA_low (x : ι → α) {m : ℕ} (Q : NBP ι α m) (c : Arr
     rfl
 
 omit [DecidableEq α] in
-private theorem lowHead_le_self {m : ℕ} (lo : ℕ) : ∀ l : List (Wire ι α m),
-    l.foldr (fun w b => if w.head.val = 0 then b else min w.head.val b) lo ≤ lo
-  | [] => Nat.le_refl _
-  | w :: l => by
-    rw [List.foldr_cons]
-    have := lowHead_le_self lo l
-    split <;> omega
+private theorem lowHead_eq_min {m : ℕ} (lo : ℕ) (l : List (Wire ι α m)) :
+    l.foldr (fun w b => if w.head.val = 0 then b else min w.head.val b) lo =
+      (lo :: l.filterMap fun w => if w.head.val = 0 then none else some w.head.val).min
+        (List.cons_ne_nil _ _) := by
+  change _ = (l.filterMap fun w => if w.head.val = 0 then none else some w.head.val).foldl min lo
+  rw [List.foldl_eq_foldr, List.foldr_filterMap]
+  congr 1
+  funext w b
+  by_cases h : w.head.val = 0 <;> simp [h]
 
 omit [DecidableEq α] in
-private theorem lowHead_le_head {m : ℕ} (lo : ℕ) :
-    ∀ (l : List (Wire ι α m)) (w : Wire ι α m), w ∈ l → w.head.val ≠ 0 →
-      l.foldr (fun w b => if w.head.val = 0 then b else min w.head.val b) lo ≤ w.head.val
-  | [], _, hw, _ => by simp at hw
-  | v :: l, w, hw, h0 => by
-    rw [List.foldr_cons]
-    rcases List.mem_cons.mp hw with rfl | hw
-    · simp only [h0, ↓reduceIte]
-      omega
-    · have := lowHead_le_head lo l w hw h0
-      split <;> omega
+private theorem lowHead_le_self {m : ℕ} (lo : ℕ) (l : List (Wire ι α m)) :
+    l.foldr (fun w b => if w.head.val = 0 then b else min w.head.val b) lo ≤ lo := by
+  rw [lowHead_eq_min]
+  exact List.min_le_of_mem List.mem_cons_self
+
+omit [DecidableEq α] in
+private theorem lowHead_le_head {m : ℕ} (lo : ℕ) (l : List (Wire ι α m)) (w : Wire ι α m)
+    (hw : w ∈ l) (h0 : w.head.val ≠ 0) :
+    l.foldr (fun w b => if w.head.val = 0 then b else min w.head.val b) lo ≤ w.head.val := by
+  rw [lowHead_eq_min]
+  exact List.min_le_of_mem (List.mem_cons_of_mem _
+    (List.mem_filterMap.mpr ⟨w, hw, by simp [h0]⟩))
 
 omit [DecidableEq α] in
 private theorem getElem?_foldl_modify {m : ℕ} (a i : ℕ) :

@@ -26,6 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
@@ -788,35 +789,15 @@ theorem symAndSAT_eq_true_iff (q : SymAndInstance × SymOutParam) :
 private def maxNatLen (l : List ℕ) : ℕ :=
   l.foldl (fun acc z => max acc (encNat z).length) 0
 
-private theorem le_foldl_maxNatLen (l : List ℕ) (a : ℕ) :
-    a ≤ l.foldl (fun acc z => max acc (encNat z).length) a := by
-  induction l generalizing a with
-  | nil => exact le_rfl
-  | cons z zs ih => exact (le_max_left a _).trans (ih _)
-
 private theorem mem_le_maxNatLen {l : List ℕ} {z : ℕ} (hz : z ∈ l) :
     (encNat z).length ≤ maxNatLen l := by
-  suffices ∀ a, (encNat z).length ≤ l.foldl (fun acc w => max acc (encNat w).length) a from this 0
-  induction l with
-  | nil => exact absurd hz List.not_mem_nil
-  | cons w ws ih =>
-    intro a
-    simp only [List.foldl_cons]
-    rcases List.mem_cons.1 hz with rfl | hz'
-    · exact (le_max_right a _).trans (le_foldl_maxNatLen ws _)
-    · exact ih hz' _
+  simpa only [maxNatLen, List.foldl_map] using
+    (List.mem_le_foldl_max (a := 0) (List.mem_map_of_mem (f := fun w => (encNat w).length) hz))
 
 private theorem maxNatLen_le {l : List ℕ} {B : ℕ} (h : ∀ z ∈ l, (encNat z).length ≤ B) :
     maxNatLen l ≤ B := by
-  suffices ∀ a, a ≤ B → l.foldl (fun acc z => max acc (encNat z).length) a ≤ B from
-    this 0 (Nat.zero_le B)
-  induction l with
-  | nil => intro a ha; exact ha
-  | cons z zs ih =>
-    intro a ha
-    simp only [List.foldl_cons]
-    exact ih (fun w hw => h w (List.mem_cons_of_mem z hw)) _
-      (max_le ha (h z List.mem_cons_self))
+  simpa only [maxNatLen, List.foldl_map] using
+    List.foldl_max_le (Nat.zero_le B) (List.forall_mem_map.mpr h)
 
 private def streamAnyEval (r : SymOutParam × List ℕ) : List Bool :=
   r.2.flatMap fun z => if r.1.eval z then [true] else []

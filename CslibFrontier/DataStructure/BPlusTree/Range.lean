@@ -122,29 +122,23 @@ theorem range_node_cons (lo hi s : α) (first c : BPlusTree α β) (rest : List 
   by_cases h₁ : s ≤ lo <;> by_cases h₂ : s ≤ hi <;> simp [range, rangeM, leI, h₁, h₂]
 
 /-- Range restriction against the model under the search invariant. -/
-private theorem range_eq_of (lo hi : α) :
-    ∀ tr : BPlusTree α β, SearchInvariant t tr →
-      range lo hi tr = SortedAssoc.range lo hi tr.toList
-  | .leaf entries, h => by
+private theorem range_eq_of (lo hi : α) (tr : BPlusTree α β) (h : SearchInvariant t tr) :
+    range lo hi tr = SortedAssoc.range lo hi tr.toList := by
+  induction h using SearchInvariant.induction with
+  | leaf entries h =>
     rw [range_leaf, toList_leaf]
     exact SortedAssoc.idRun_rangeM (by simpa using h.sorted) lo hi
-  | .node first [], h => by
-    rw [range_node_nil, range_eq_of lo hi first (h.child List.mem_cons_self)]
-    simp
-  | .node first ((s, c) :: rest), h => by
-    rw [range_node_cons, toList_node_cons, SortedAssoc.range_append]
+  | node_nil first h ih => simpa using ih
+  | node_cons first s c rest h hlt hge ihFirst ihTail =>
+    rw [range_node_cons, toList_node_cons, SortedAssoc.range_append, ihFirst, ihTail]
     congr 1
     · split_ifs with h₁
-      · exact (SortedAssoc.range_eq_nil_iff.2 fun p hp => Or.inl
-          ((h.separated.lt_of_mem_first (e := (s, c)) List.mem_cons_self hp).trans_le h₁)).symm
-      · exact range_eq_of lo hi first (h.child List.mem_cons_self)
+      · exact (SortedAssoc.range_eq_nil_iff.2 fun p hp => Or.inl ((hlt p hp).trans_le h₁)).symm
+      · rfl
     · split_ifs with h₂
-      · exact range_eq_of lo hi (.node c rest) h.tail
-      · have hc := h.occupied c (by simp)
-        exact (SortedAssoc.range_eq_nil_iff.2 fun q hq => Or.inr
-          ((lt_of_not_ge h₂).trans_le
-            (h.separated.le_of_mem_tail h.sorted (hc.size_pos h.two_le) hq))).symm
-termination_by tr => sizeOf tr
+      · rfl
+      · exact (SortedAssoc.range_eq_nil_iff.2 fun q hq =>
+          Or.inr ((lt_of_not_ge h₂).trans_le (hge q hq))).symm
 
 /-- Model equation of range restriction on well-formed trees. -/
 theorem range_eq (h : IsWF t tr) (lo hi : α) :

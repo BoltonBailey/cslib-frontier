@@ -65,10 +65,7 @@ private theorem succ_cluster_ans {d m M x : ℕ} {s : Tree d}
   rcases hz with ⟨_, _, ⟨⟩, rfl | ⟨l, a, ha, rfl⟩⟩
   · exact (hm hxz).elim
   · obtain ⟨hkl, hab⟩ := hle l a ha hxz
-    rcases Nat.lt_or_eq_of_le hkl with hlt | hEq
-    · exact (index_lt_index ((ht.2.2.1 k).contains_lt hb) hlt).le
-    · obtain rfl : k = l := Fin.ext hEq
-      exact Nat.add_le_add_left (hab rfl) _
+    exact index_le_index ((ht.2.2.1 k).contains_lt hb) hkl fun heq => hab (Fin.ext heq)
 
 /-- A returned key is the least represented key strictly above the query; failure certifies
 that every represented key is at most the query. No bound on the query is required. -/

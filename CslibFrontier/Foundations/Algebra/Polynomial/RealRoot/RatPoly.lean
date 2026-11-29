@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.DivMod
 public import Mathlib.Data.List.SignVariations
 public import Mathlib.Data.Nat.Log
 
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Rat.Cast.Order
 
@@ -180,20 +181,25 @@ theorem sturmVariationsList_eq_sturmVariations (cs : List ℚ) (x : ℚ) :
   | [] => 0
   | a :: as => max |a| (maxAbsList as)
 
+/-- The recursive absolute maximum is the maximum fold over the mapped entries. -/
+theorem maxAbsList_eq_foldl (l : List ℚ) :
+    maxAbsList l = (l.map fun a => |a|).foldl max 0 := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    simp only [maxAbsList, ih, List.map_cons, List.foldl_cons, max_comm 0 |a|, List.foldl_assoc]
+
 /-- Nonnegativity of `maxAbsList l`. -/
 theorem maxAbsList_nonneg (l : List ℚ) : 0 ≤ maxAbsList l := by
-  induction l with
-  | nil => exact le_rfl
-  | cons a l ih => exact le_trans (abs_nonneg a) (le_max_left _ _)
+  rw [maxAbsList_eq_foldl]
+  exact List.le_foldl_max_self _ _
 
 /-- Every indexed entry `l.getD i 0` has absolute value at most `maxAbsList l`. -/
 theorem abs_getD_le_maxAbsList (l : List ℚ) (i : ℕ) : |l.getD i 0| ≤ maxAbsList l := by
-  induction l generalizing i with
-  | nil => simp only [List.getD_nil, abs_zero, maxAbsList, le_refl]
-  | cons a l ih =>
-    cases i with
-    | zero => simp only [List.getD_cons_zero, maxAbsList, le_max_left]
-    | succ i => simp only [List.getD_cons_succ, maxAbsList]; exact (ih i).trans (le_max_right _ _)
+  by_cases hi : i < l.length
+  · rw [List.getD_eq_getElem _ _ hi, maxAbsList_eq_foldl]
+    exact List.mem_le_foldl_max (List.mem_map_of_mem (f := fun a => |a|) (List.getElem_mem hi))
+  · simpa only [List.getD_eq_default _ _ (Nat.le_of_not_lt hi), abs_zero] using maxAbsList_nonneg l
 
 /-- Computable positive integer upper bound strictly greater than the absolute value of every
 real root of `ofCoeffList cs`. -/

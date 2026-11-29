@@ -17,6 +17,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 -- `parseOPBWith`, `parseOPBLabelled`, `isLabel`, `opbTokenLines`, `parseDIMACS`, `splitChars`,
 -- `tokens`, `int?`, `stdVar?`, `Names.var?` and `Names.nameChars`.
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.Text
+import Mathlib.Data.List.MinMax
 
 /-! # Printing OPB instances, with round-trip theorems
 
@@ -1074,20 +1075,13 @@ instance (N : Names) (I : Instance) : Decidable (N.Covers I) :=
     (N.WF ∧ (∀ v ∈ I.varList, v < N.next) ∧ ∀ v ∈ I.varList, isOPBName (N.name v) = true)
     ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
-private theorem lt_foldr_max {l : List ℕ} {v : ℕ} (h : v ∈ l) :
-    v < l.foldr (fun v m => max (v + 1) m) 0 := by
-  induction l with
-  | nil => cases h
-  | cons u l ih =>
-    rcases List.mem_cons.1 h with rfl | h
-    · exact lt_of_lt_of_le (Nat.lt_succ_self _) (le_max_left _ _)
-    · exact lt_of_lt_of_le (ih h) (le_max_right _ _)
-
 /-- The standard names cover the instance. -/
 theorem stdNames_covers (I : Instance) : (stdNames I).Covers I :=
   have hlt : ∀ v ∈ I.varList, v < (stdNames I).next := fun _ hv => by
-    simp only [Names.next, stdNames, List.length_nil, Nat.add_zero]
-    exact lt_foldr_max hv
+    simp only [Names.next, stdNames, List.length_nil, Nat.add_zero, opbVars]
+    exact Nat.lt_of_succ_le (by
+      simpa only [List.foldr_map, Function.comp_def] using
+        List.le_max_of_le' 0 (List.mem_map_of_mem (f := (· + 1)) hv) le_rfl)
   ⟨⟨List.nodup_nil, fun _ h => by simp [stdNames] at h, fun _ h => by simp [stdNames] at h⟩,
     hlt, fun v hv => Names.isOPBName_name (fun _ h => by simp [stdNames] at h) (hlt v hv)⟩
 

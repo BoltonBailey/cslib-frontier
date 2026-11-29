@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Algebra.BigOperators.Group.List.Basic
+import Mathlib.Order.Nat
 
 /-!
 # B+-trees
@@ -320,11 +322,16 @@ theorem heightRest_nil : heightRest ([] : List (Branch α β)) = 0 := rfl
 theorem heightRest_cons :
     heightRest ((k, c) :: rest) = max (c.height + 1) (heightRest rest) := rfl
 
+private theorem heightRest_eq_foldr :
+    heightRest rest = (rest.map fun e => e.child.height + 1).foldr max 0 := by
+  induction rest with
+  | nil => rfl
+  | cons e rest ih => exact congrArg (max (e.child.height + 1)) ih
+
 /-- A bound on the height contribution of a list of branches is a bound for every child. -/
 theorem heightRest_le_iff {n : ℕ} : heightRest rest ≤ n ↔ ∀ e ∈ rest, e.child.height + 1 ≤ n := by
-  induction rest with
-  | nil => simp [heightRest_nil]
-  | cons e _ ih => exact e.casesOn fun _ _ => by simp [heightRest_cons, ih]
+  rw [heightRest_eq_foldr]
+  exact List.foldr_map_max_le_iff fun e : Branch α β => e.child.height + 1
 
 /-- Mapping a leaf maps the values of its entries. -/
 @[simp] theorem map_leaf (f : β → γ) :
@@ -441,14 +448,8 @@ theorem height_eq_one_iff : tr.height = 1 ↔ ∃ entries, tr = .leaf entries :=
   induction tr with
   | leaf entries => simp
   | node first rest ih₁ ih₂ =>
-    have h : heightRest (mapRest f rest) = heightRest rest := by
-      induction rest with
-      | nil => rfl
-      | cons e _ ih =>
-        rcases e with ⟨k, c⟩
-        rw [mapRest, heightRest_cons, heightRest_cons, ih₂ (k, c) List.mem_cons_self,
-          ih fun e' he' => ih₂ e' (List.mem_cons_of_mem _ he')]
-    rw [map_node, height_node, height_node, ih₁, h]
+    simp only [map_node, height_node, heightRest_eq_foldr, mapRest_eq_map, ih₁, List.map_map]
+    exact congrArg _ (congrArg _ (List.map_congr_left fun e he => by simp [ih₂ e he]))
 
 private theorem mem_children_cases {P : Prop} {c : BPlusTree α β} (hc : c ∈ tr.children)
     (hfirst : ∀ fst rest, tr = .node fst rest → c = fst → P)

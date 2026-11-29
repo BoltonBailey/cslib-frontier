@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Subtree
 public import Mathlib.Data.Finset.Sort
+import Mathlib.Data.List.MinMax
 
 /-!
 # Nice tree decompositions
@@ -1268,13 +1269,6 @@ private theorem length_le_card_of_listSpec {toList : Finset V → List V} (hs : 
   rw [← List.toFinset_card_of_nodup (hs.nodup S), toFinset_of_listSpec hs]
 
 omit [DecidableEq V] in
-private theorem foldr_max_le_of_forall {α : Type*} (f : α → ℕ) (k : ℕ) :
-    ∀ (l : List α), (∀ x ∈ l, f x ≤ k) → (l.map f).foldr max 0 ≤ k
-  | [], _ => Nat.zero_le k
-  | x :: xs, hx => max_le (hx x List.mem_cons_self)
-      (foldr_max_le_of_forall f k xs fun y hy => hx y (List.mem_cons_of_mem _ hy))
-
-omit [DecidableEq V] in
 private theorem children_eq_empty_of_sort_nil {n : ℕ} {R : G.RootedTreeDecomposition n}
     {i : Fin (n + 1)} (hcs : (R.children i).sort (· ≤ ·) = []) : R.children i = ∅ :=
   Finset.eq_empty_of_forall_notMem fun _ hc => by simpa [hcs] using (Finset.mem_sort (· ≤ ·)).2 hc
@@ -1411,7 +1405,8 @@ private theorem joinBranches_props {n : ℕ} {R : G.RootedTreeDecomposition n}
     obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hu; exact (hbr c (hcs_mem hc)).2.2.1
   · refine (maxBagCard_joinTrees_le _ _ fun u hu =>
         (hbag_cs u hu).trans (hbr c₀ hc₀).1.symm).trans
-      (max_le (hbr c₀ hc₀).2.2.2.1 (foldr_max_le_of_forall maxBagCard _ _ fun _ hu => ?_))
+      (max_le (hbr c₀ hc₀).2.2.2.1
+        (List.max_le_of_forall_le _ _ (List.forall_mem_map.mpr fun _ hu => ?_)))
     obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hu; exact (hbr c (hcs_mem hc)).2.2.2.1
   · by_cases hji : j = i
     · subst hji; exact coversFinset_of_subset_bag (by rw [bag_joinTrees, (hbr c₀ hc₀).1])

@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Data.List.GetD
 
 /-!
@@ -460,14 +461,6 @@ end PolyTime
 
 /-! ### The child of the native parent packing -/
 
-/-- A left fold of `max` over numbers at most `n`, from at most `n`, is at most `n`. -/
-private theorem foldl_max_le {l : List ℕ} {m n : ℕ} (hm : m ≤ n) (hl : ∀ x ∈ l, x ≤ n) :
-    l.foldl max m ≤ n := by
-  induction l generalizing m with
-  | nil => exact hm
-  | cons x l ih =>
-    exact ih (max_le hm (hl x List.mem_cons_self)) fun y hy => hl y (List.mem_cons_of_mem _ hy)
-
 /-- **At most `M (2 ^ a) ^ 12` packets**: the native parent packing of a network with `M` edges
 has at most one block of `2 ^ a` slots per edge, times the `4096 ^ a` words of pairs of
 symbols. -/
@@ -480,7 +473,7 @@ theorem numPackets_nativeParentPacking_le (r a : ℕ) (D : DescribedNetwork (Ver
   have hlen : pairs.length = D.numEdges := by
     simp [hpairs, PacketPacking.edgeWordPairs, DescribedNetwork.edgeEnds]
   have hload : PacketPacking.maxLoadOf (PacketPacking.classIndices pairs) ≤ D.numEdges := by
-    refine foldl_max_le (Nat.zero_le _) fun x hx => ?_
+    refine List.foldl_max_le (Nat.zero_le _) fun x hx => ?_
     simp only [PacketPacking.classIndices, List.map_map, List.mem_map, List.mem_range,
       Function.comp_apply] at hx
     obtain ⟨j, hj, rfl⟩ := hx

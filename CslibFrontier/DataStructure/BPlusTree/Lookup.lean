@@ -39,7 +39,8 @@ introduces, so the children must not be empty. Occupancy at `2 ≤ t` provides t
 * `slotM`, `slot`: the within-node separator search.
 * `lookupM`, `containsM`: lookup and the membership test, polymorphic.
 * `lookup`, `contains`: the pure operations.
-* `SearchInvariant`: the premises shared by the ordered-list model proofs.
+* `SearchInvariant`, `SearchInvariant.induction`: the premises and induction shared by the
+  ordered-list model proofs.
 
 ## Main results
 
@@ -270,28 +271,42 @@ theorem SearchInvariant.tail {first c : BPlusTree α β} {s : α} {rest : List (
   simp only [children_node, List.map_cons, List.mem_cons] at hd ⊢
   exact Or.inr hd
 
+/-- Induction under the search invariant splits a node with separators at its first separator and
+supplies the key bounds for both parts. -/
+theorem SearchInvariant.induction
+    {motive : ∀ tr : BPlusTree α β, SearchInvariant t tr → Prop}
+    (leaf : ∀ entries (h : SearchInvariant t (.leaf entries)), motive _ h)
+    (node_nil : ∀ first (h : SearchInvariant t (.node first [])),
+      motive first (h.child List.mem_cons_self) → motive _ h)
+    (node_cons : ∀ first s c rest (h : SearchInvariant t (.node first ((s, c) :: rest))),
+      (∀ p ∈ first.toList, p.1 < s) → (∀ p ∈ (BPlusTree.node c rest).toList, s ≤ p.1) →
+      motive first (h.child List.mem_cons_self) → motive (.node c rest) h.tail → motive _ h) :
+    ∀ {tr : BPlusTree α β} (h : SearchInvariant t tr), motive tr h
+  | .leaf entries, h => leaf entries h
+  | .node first [], h =>
+    node_nil first h (induction leaf node_nil node_cons (h.child List.mem_cons_self))
+  | .node first ((s, c) :: rest), h =>
+    have hc := h.occupied c (by simp)
+    node_cons first s c rest h
+      (fun _ hp => h.separated.lt_of_mem_first (e := (s, c)) List.mem_cons_self hp)
+      (fun _ hp => h.separated.le_of_mem_tail h.sorted (hc.size_pos h.two_le) hp)
+      (induction leaf node_nil node_cons (h.child List.mem_cons_self))
+      (induction leaf node_nil node_cons h.tail)
+termination_by tr => sizeOf tr
+
 /-- Lookup against the model under the search invariant. -/
-private theorem lookup_eq_of (k : α) :
-    ∀ tr : BPlusTree α β, SearchInvariant t tr → lookup k tr = List.lookup k tr.toList
-  | .leaf entries, h => by
+private theorem lookup_eq_of (k : α) (tr : BPlusTree α β) (h : SearchInvariant t tr) :
+    lookup k tr = List.lookup k tr.toList := by
+  induction h using SearchInvariant.induction with
+  | leaf entries h =>
     rw [lookup_leaf, toList_leaf]
     exact SortedAssoc.idRun_lookupM (by simpa using h.sorted) k
-  | .node first [], h => by
-    rw [lookup_node_nil, lookup_eq_of k first (h.child List.mem_cons_self)]
-    simp
-  | .node first ((s, c) :: rest), h => by
-    rw [lookup_node_cons, toList_node_cons]
-    by_cases hk : s ≤ k
-    · simp only [hk, ↓reduceIte]
-      rw [List.lookup_append_of_forall_lt fun p hp =>
-        (h.separated.lt_of_mem_first (e := (s, c)) List.mem_cons_self hp).trans_le hk]
-      exact lookup_eq_of k (.node c rest) h.tail
-    · simp only [hk, ↓reduceIte]
-      have hc := h.occupied c (by simp)
-      rw [List.lookup_append_of_forall_gt fun q hq =>
-        (lt_of_not_ge hk).trans_le (h.separated.le_of_mem_tail h.sorted (hc.size_pos h.two_le) hq)]
-      exact lookup_eq_of k first (h.child List.mem_cons_self)
-termination_by tr => sizeOf tr
+  | node_nil first h ih => simpa using ih
+  | node_cons first s c rest h hlt hge ihFirst ihTail =>
+    rw [lookup_node_cons, toList_node_cons, ihFirst, ihTail]
+    split_ifs with hk
+    · rw [List.lookup_append_of_forall_lt fun p hp => (hlt p hp).trans_le hk]
+    · rw [List.lookup_append_of_forall_gt fun q hq => (lt_of_not_ge hk).trans_le (hge q hq)]
 
 /-- Model equation of lookup on well-formed trees. -/
 theorem lookup_eq (h : IsWF t tr) (k : α) : lookup k tr = List.lookup k tr.toList :=

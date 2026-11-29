@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.List.SplitLengths
 public import Mathlib.Data.Nat.Log
+import Mathlib.Data.List.MinMax
+import Mathlib.Order.Nat
 
 /-!
 # Static multiway predecessor trees
@@ -175,21 +177,13 @@ private theorem valid_buildAux {B h : ℕ} {xs : List ℕ} (hn : xs.length ≤ B
       have hm := chunks_mem hy
       exact ⟨ih hm.2, by simpa only [keys_buildAux hm.2] using hm.1⟩
 
-private theorem foldr_max_le {ns : List ℕ} {h : ℕ} (hs : ∀ n ∈ ns, n ≤ h) :
-    ns.foldr max 0 ≤ h := by
-  induction ns with
-  | nil => simp
-  | cons n ns ih =>
-    simp only [List.foldr_cons, max_le_iff]
-    exact ⟨hs n (by simp), ih (fun n hn => hs n (by simp [hn]))⟩
-
 private theorem height_join_le {cs : List Tree} {h : ℕ} (hc : ∀ t ∈ cs, t.height ≤ h) :
     (join cs).height ≤ h + 1 := by
   rcases cs with _ | ⟨t, _ | ⟨u, ts⟩⟩
   · simp [join, height]
   · exact (hc t (by simp)).trans (Nat.le_succ h)
   · simp only [join, height]
-    exact Nat.add_le_add_right (foldr_max_le (List.forall_mem_map.mpr hc)) 1
+    exact Nat.add_le_add_right (List.max_le_of_forall_le _ _ (List.forall_mem_map.mpr hc)) 1
 
 private theorem height_buildAux_le (B h : ℕ) (xs : List ℕ) : (buildAux B h xs).height ≤ h := by
   induction h generalizing xs with

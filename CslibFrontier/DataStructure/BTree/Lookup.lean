@@ -177,15 +177,6 @@ the query is below it, and otherwise move on to the remaining keys. -/
 /-- Membership is success of lookup. -/
 @[simp] theorem contains_eq_isSome_lookup (k : α) : contains k tr = (lookup k tr).isSome := (rfl)
 
-/-- The pure within-node search counts the keys below `k` before the first key not below it. -/
-theorem slot_eq_length_takeWhile (k : α) (rest : List (Triple α β)) :
-    slot k rest = (rest.takeWhile fun e => decide (e.1 < k)).length := by
-  induction rest with
-  | nil => rfl
-  | cons e rest ih =>
-    rcases e with ⟨k', _, _⟩
-    by_cases hk : k ≤ k' <;> simp [slot_cons, hk, not_lt.2, lt_of_not_ge, ih]
-
 /-- The pure within-node search is the index of the first key not below `k`; this is the form
 that insertion and rank will use. -/
 theorem slot_eq_findIdx (k : α) (rest : List (Triple α β)) :
@@ -195,6 +186,13 @@ theorem slot_eq_findIdx (k : α) (rest : List (Triple α β)) :
   | cons e rest ih =>
     rcases e with ⟨_, _, _⟩
     simp [slot_cons, List.findIdx_cons, ih]
+
+/-- The pure within-node search counts the keys below `k` before the first key not below it. -/
+theorem slot_eq_length_takeWhile (k : α) (rest : List (Triple α β)) :
+    slot k rest = (rest.takeWhile fun e => decide (e.1 < k)).length := by
+  rw [slot_eq_findIdx, List.takeWhile_eq_take_findIdx_not,
+    List.length_take_of_le List.findIdx_le_length]
+  simp only [← decide_not, not_lt]
 
 /-- The position found by the within-node search is at most the number of keys. -/
 theorem slot_le_length (k : α) (rest : List (Triple α β)) : slot k rest ≤ rest.length :=

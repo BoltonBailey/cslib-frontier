@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.List.SortedAssoc
 public import Cslib.Foundations.Control.Monad.IsMonadHom
+import CslibFrontier.Foundations.Data.List.SortedCount
 
 /-!
 # Comparator-polymorphic scans of sorted association lists
@@ -266,16 +267,11 @@ theorem idRun_succM (k : α) (l : List (α × β)) : Id.run (succM leI k l) = su
 keys up to `hi`. -/
 theorem range_eq_takeWhile (h : l.IsSortedAssoc) (hlo : ∀ p ∈ l, lo ≤ p.1) :
     range lo hi l = l.takeWhile fun p => decide (p.1 ≤ hi) := by
-  induction l with
-  | nil => rfl
-  | cons p l ih =>
-    rw [List.isSortedAssoc_cons_iff] at h
-    by_cases h₁ : p.1 ≤ hi
-    · simp [range_cons, hlo p List.mem_cons_self, h₁,
-        ih h.2 fun q hq => hlo q (List.mem_cons_of_mem _ hq)]
-    · simp only [range_cons, List.takeWhile_cons, h₁, and_false, ↓reduceIte, decide_false,
-        Bool.false_eq_true]
-      exact range_eq_nil_iff.2 fun q hq => Or.inr ((lt_of_not_ge h₁).trans (h.1 q hq))
+  calc
+    range lo hi l = l.filter (fun p => decide (p.1 ≤ hi)) :=
+      List.filter_congr fun p hp => by simp [hlo p hp]
+    _ = _ := (h.pairwise.imp fun hab hb =>
+      decide_eq_true_eq.mpr (hab.le.trans (decide_eq_true_eq.mp hb))).filter_eq_takeWhile
 
 /-- On a sorted list the pure range scan is `range`. -/
 theorem idRun_rangeM (h : l.IsSortedAssoc) (lo hi : α) :

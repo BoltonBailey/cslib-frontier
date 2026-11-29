@@ -22,6 +22,8 @@ such as the LF-mapping of the Burrows–Wheeler transform.
 
 * `List.getElem?_filter_countP_take`: among the entries satisfying `p`, entry `r` sits at the
   number of earlier entries satisfying `p`.
+* `List.Pairwise.filter_eq_takeWhile`: filtering by a predicate whose true entries precede
+  its false entries keeps a prefix.
 * `List.Pairwise.filter_key_eq`: in a list sorted by a key `f`, the entries with key `g` are the
   block that starts after the entries with smaller key.
 * `List.Pairwise.count_take_countP_lt_add`: in a sorted list, the prefix that ends `k` places
@@ -31,6 +33,18 @@ such as the LF-mapping of the Burrows–Wheeler transform.
 public section
 
 namespace List
+
+/-- Filtering keeps a prefix if every entry satisfying `p` forces earlier entries to satisfy it. -/
+theorem Pairwise.filter_eq_takeWhile {α : Type*} {p : α → Bool} {l : List α}
+    (h : l.Pairwise fun a b => p b → p a) : l.filter p = l.takeWhile p := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    rw [pairwise_cons] at h
+    by_cases ha : p a
+    · rw [filter_cons_of_pos ha, takeWhile_cons_of_pos ha, ih h.2]
+    · rw [filter_cons_of_neg ha, takeWhile_cons_of_neg ha]
+      exact filter_eq_nil_iff.mpr fun b hb hpb => ha (h.1 b hb hpb)
 
 /-- Among the entries satisfying `p`, entry `r` is preceded by exactly the matching entries of
 `l.take r`. -/

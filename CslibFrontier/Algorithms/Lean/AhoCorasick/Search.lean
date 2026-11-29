@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.AhoCorasick.Basic
+import Mathlib.Data.List.MinMax
 
 /-!
 # Aho–Corasick Multi-Pattern String Matching
@@ -201,11 +202,8 @@ private def maxLength (P : List (List α)) : ℕ :=
 omit [DecidableEq α] in
 private theorem length_le_maxLength {P : List (List α)} {p : List α} (hp : p ∈ P) :
     p.length ≤ maxLength P := by
-  induction P with
-  | nil => cases hp
-  | cons q P ih =>
-    exact (List.mem_cons.mp hp).elim (fun h => h ▸ Nat.le_max_left _ _) fun hp =>
-      (ih hp).trans (Nat.le_max_right _ _)
+  simpa only [maxLength, List.foldr_map] using
+    List.le_max_of_le' 0 (List.mem_map_of_mem (f := List.length) hp) le_rfl
 
 /-- The pattern matching machine of `P`, built level by level (`[AhoCorasick1975]`,
 Algorithm 3). -/

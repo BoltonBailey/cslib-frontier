@@ -210,10 +210,8 @@ private theorem valid_node_of_clusterMax {newMin : ℕ} {s' : Tree d}
     · refine ⟨(hexcl k y hy).le, ?_⟩
       have hk_le : k.val ≤ sM :=
         (hse.2.2.2.2 k.val ((ho' k).mpr ((hc' k).bounds_isSome_iff.mpr ⟨y, hy⟩))).2
-      rcases Nat.lt_or_eq_of_le hk_le with hlt | hEq
-      · exact (index_lt_index ((hc' k).contains_lt hy) hlt).le
-      · obtain rfl : k = j := Fin.ext hEq
-        exact Nat.add_le_add_left (hce.2.2.2.2 y hy).2 _
+      exact index_le_index ((hc' k).contains_lt hy) hk_le fun heq =>
+        (hce.2.2.2.2 y ((show k = j from Fin.ext heq) ▸ hy)).2
 
 private theorem update_cluster_erase_spec {c : Fin (universeSize d) → Tree d}
     (hc : ∀ k, (c k).Valid) {i : Fin (universeSize d)} {low : ℕ} {t : Tree d}

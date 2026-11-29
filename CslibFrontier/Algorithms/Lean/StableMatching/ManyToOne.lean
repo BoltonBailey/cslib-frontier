@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.RuralHospitals
+import Mathlib.Data.List.MinMax
 import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
@@ -202,15 +203,8 @@ instance (M : ManyToOneMatching m n) : Decidable (I.IsStable M) :=
 private def maxQuota : ℕ :=
   ((List.finRange n).map I.quota).foldr max 0
 
-private theorem le_foldr_max : ∀ {l : List ℕ} {a : ℕ}, a ∈ l → a ≤ l.foldr max 0
-  | [], _, h => nomatch h
-  | _ :: _, _, h => by
-    rcases List.mem_cons.1 h with rfl | hmem
-    · exact Nat.le_max_left _ _
-    · exact (le_foldr_max hmem).trans (Nat.le_max_right _ _)
-
 private theorem quota_le_maxQuota (h : Fin n) : I.quota h ≤ I.maxQuota :=
-  le_foldr_max (List.mem_map_of_mem (List.mem_finRange h))
+  List.le_max_of_le' 0 (List.mem_map_of_mem (f := I.quota) (List.mem_finRange h)) le_rfl
 
 /-- Active cloned seat `j : Fin (I.quota h)` of hospital `h` in `Fin (n * I.maxQuota)`. -/
 private def seat (h : Fin n) (j : Fin (I.quota h)) : Fin (n * I.maxQuota) :=

@@ -286,25 +286,25 @@ theorem Flow.pos_resCap_of_mem_isResCycle {f : M.Flow} {arcs : List (ResArc V)}
   | nil => exact h.elim
   | cons _ _ => exact pos_of_mem_isArcWalk ((isArcWalk_pos_resCap_iff f).mpr h.1) a ha
 
-theorem Flow.cycleBottleneck_le {f : M.Flow} :
-    ∀ {arcs : List (ResArc V)} {a : ResArc V}, a ∈ arcs →
-      f.cycleBottleneck arcs ≤ f.resCap a
-  | [], _, ha => by simp at ha
-  | x :: xs, a, ha => by
-    unfold Flow.cycleBottleneck
-    rcases List.mem_cons.mp ha with rfl | ha'
-    · exact foldl_min_le_init f.resCap xs (f.resCap a)
-    · exact foldl_min_le_mem f.resCap (f.resCap x) ha'
+private theorem Flow.cycleBottleneck_eq_min (f : M.Flow) {arcs : List (ResArc V)}
+    (hne : arcs ≠ []) :
+    f.cycleBottleneck arcs = (arcs.map f.resCap).min
+      (fun h => hne (List.map_eq_nil_iff.mp h)) := by
+  cases arcs with
+  | nil => exact absurd rfl hne
+  | cons a rest => exact (List.foldl_map (f := f.resCap) (g := min)).symm
+
+theorem Flow.cycleBottleneck_le {f : M.Flow} {arcs : List (ResArc V)} {a : ResArc V}
+    (ha : a ∈ arcs) : f.cycleBottleneck arcs ≤ f.resCap a := by
+  rw [f.cycleBottleneck_eq_min (List.ne_nil_of_mem ha)]
+  exact List.min_le_of_mem (List.mem_map_of_mem ha)
 
 theorem Flow.cycleBottleneck_pos {f : M.Flow} {arcs : List (ResArc V)}
     (hne : arcs ≠ []) (hpos : ∀ a ∈ arcs, 0 < f.resCap a) : 0 < f.cycleBottleneck arcs := by
-  cases arcs with
-  | nil => exact absurd rfl hne
-  | cons x xs =>
-    simp only [Flow.cycleBottleneck]
-    rcases foldl_min_eq_init_or_mem f.resCap xs (f.resCap x) with heq | ⟨a, ha, heq⟩
-    · exact heq.symm ▸ hpos x List.mem_cons_self
-    · exact heq.symm ▸ hpos a (List.mem_cons_of_mem x ha)
+  rw [f.cycleBottleneck_eq_min hne]
+  obtain ⟨a, ha, heq⟩ := List.mem_map.mp (List.min_mem (l := arcs.map f.resCap)
+    (fun h => hne (List.map_eq_nil_iff.mp h)))
+  exact heq ▸ hpos a ha
 
 private theorem sum_ite_mem_src [DecidableEq V] {arcs : List (ResArc V)} (hnodup : arcs.Nodup)
     (x : V) :

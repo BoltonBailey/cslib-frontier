@@ -175,39 +175,33 @@ separator introduces. -/
   by_cases h : s ≤ k <;>
     simp [succ?, succM, leI, h, min?_def, apply_ite Id.run, Option.or_eq_ite]
 
-private theorem neighbors_eq_of (k : α) :
-    ∀ tr : BPlusTree α β, SearchInvariant t tr →
-      pred? k tr = SortedAssoc.pred? k tr.toList ∧
-        succ? k tr = SortedAssoc.succ? k tr.toList
-  | .leaf entries, h => by
+private theorem neighbors_eq_of (k : α) (tr : BPlusTree α β) (h : SearchInvariant t tr) :
+    pred? k tr = SortedAssoc.pred? k tr.toList ∧ succ? k tr = SortedAssoc.succ? k tr.toList := by
+  induction h using SearchInvariant.induction with
+  | leaf entries h =>
     rw [pred?_leaf, succ?_leaf, toList_leaf]
     exact ⟨SortedAssoc.idRun_predM (by simpa using h.sorted) k, SortedAssoc.idRun_succM k entries⟩
-  | .node first [], h => by
-    simpa using neighbors_eq_of k first (h.child List.mem_cons_self)
-  | .node first ((s, c) :: rest), h => by
+  | node_nil first h ih => simpa using ih
+  | node_cons first s c rest h hlt hge ihFirst ihTail =>
     rw [pred?_node_cons, succ?_node_cons, toList_node_cons, SortedAssoc.pred?_append,
       SortedAssoc.succ?_append]
     by_cases hk : s ≤ k
-    · obtain ⟨hpred, hsucc⟩ := neighbors_eq_of k (.node c rest) h.tail
-      have hf := h.occupied first List.mem_cons_self
-      have hlt : ∀ p ∈ first.toList, p.1 < k := fun p hp =>
-        (h.separated.lt_of_mem_first (e := (s, c)) List.mem_cons_self hp).trans_le hk
-      simp only [hk, ↓reduceIte, hpred, hsucc]
+    · have hf := h.occupied first List.mem_cons_self
+      have hbelow (p) (hp : p ∈ first.toList) := (hlt p hp).trans_le hk
+      simp only [hk, ↓reduceIte, ihTail.1, ihTail.2]
       constructor
       · rw [hf.max?_eq h.two_le, SortedAssoc.pred?_def (l := first.toList),
-          List.filter_eq_self.2 fun p hp' => by simpa using hlt p hp']
-      · rw [SortedAssoc.succ?_eq_none_iff.2 (fun p hp' => (hlt p hp').le), Option.none_or]
-    · obtain ⟨hpred, hsucc⟩ := neighbors_eq_of k first (h.child List.mem_cons_self)
-      have hc := h.occupied c (by simp)
-      have hgt : ∀ q ∈ (BPlusTree.node c rest).toList, k < q.1 := fun q hq =>
-        (lt_of_not_ge hk).trans_le (h.separated.le_of_mem_tail h.sorted (hc.size_pos h.two_le) hq)
-      simp only [hk, ↓reduceIte, hpred, hsucc]
+          List.filter_eq_self.2 fun p hp => by simpa using hbelow p hp]
+      · rw [SortedAssoc.succ?_eq_none_iff.2 (fun p hp => (hbelow p hp).le), Option.none_or]
+    · have hc := h.occupied c (by simp)
+      have habove (q) (hq : q ∈ (BPlusTree.node c rest).toList) :=
+        (lt_of_not_ge hk).trans_le (hge q hq)
+      simp only [hk, ↓reduceIte, ihFirst.1, ihFirst.2]
       constructor
-      · rw [SortedAssoc.pred?_eq_none_iff.2 (fun q hq => (hgt q hq).le), Option.none_or]
+      · rw [SortedAssoc.pred?_eq_none_iff.2 (fun q hq => (habove q hq).le), Option.none_or]
       · rw [hc.min?_eq h.two_le, SortedAssoc.succ?_def (l := (BPlusTree.node c rest).toList),
-          List.filter_eq_self.2 fun q hq => by simpa using hgt q hq, toList_node,
+          List.filter_eq_self.2 fun q hq => by simpa using habove q hq, toList_node,
           List.head?_append_of_ne_nil _ (hc.toList_ne_nil h.two_le)]
-termination_by tr => sizeOf tr
 
 /-- Model equation of the predecessor on well-formed trees. -/
 theorem pred?_eq (h : IsWF t tr) (k : α) : pred? k tr = SortedAssoc.pred? k tr.toList :=

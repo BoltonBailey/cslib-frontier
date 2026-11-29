@@ -974,32 +974,12 @@ theorem sturmVariationsList_computableInPolyTime :
 
 /-! ### Polynomial-time Cauchy root bound and Mignotte bisection depth -/
 
-private theorem maxAbsList_eq_foldl (l : List ℚ) :
-    maxAbsList l = l.foldl (fun acc a => max acc |a|) 0 := by
-  have haux : ∀ (xs : List ℚ) (acc : ℚ), 0 ≤ acc →
-      xs.foldl (fun s a => max s |a|) acc = max acc (maxAbsList xs) := fun xs => by
-    induction xs with
-    | nil =>
-      intro acc hacc
-      simp [maxAbsList, max_eq_left hacc]
-    | cons a xs ih =>
-      intro acc hacc
-      simp only [List.foldl_cons, maxAbsList, ih _ (le_trans hacc (le_max_left _ _)), max_assoc]
-  rw [haux l 0 le_rfl, max_eq_right (maxAbsList_nonneg l)]
-
-private theorem maxAbsList_foldl_mem_or_zero :
-    ∀ (xs : List ℚ) (acc : ℚ),
-      xs.foldl (fun s a => max s |a|) acc = acc ∨
-        ∃ a ∈ xs, xs.foldl (fun s b => max s |b|) acc = |a|
-  | [], acc => Or.inl rfl
-  | x :: xs, acc => by
-    rw [List.foldl_cons]
-    rcases maxAbsList_foldl_mem_or_zero xs (max acc |x|) with heq | ⟨a, ha, heq⟩
-    · rw [heq]
-      rcases le_total acc |x| with hle | hge
-      · exact Or.inr ⟨x, List.mem_cons_self, max_eq_right hle⟩
-      · exact Or.inl (max_eq_left hge)
-    · exact Or.inr ⟨a, List.mem_cons_of_mem x ha, heq⟩
+private theorem maxAbsList_foldl_mem_or_zero (xs : List ℚ) (acc : ℚ) :
+    xs.foldl (fun s a => max s |a|) acc = acc ∨
+      ∃ a ∈ xs, xs.foldl (fun s b => max s |b|) acc = |a| := by
+  have hm := List.max_mem
+    (l := acc :: xs.map fun a => |a|) (List.cons_ne_nil _ _)
+  simpa only [List.mem_cons, List.mem_map, List.max, List.foldl_map, eq_comm] using hm
 
 private theorem rat_abs_polyTime : ComputableInPolyTime (fun q : ℚ => |q|) encRat encRat :=
   ((rat_lt' id' (const 0)).ite_decide rat_neg id').of_enc_eq fun q => by
@@ -1034,7 +1014,7 @@ private theorem maxAbsList_polyTime :
         omega
   exact hfold.of_enc_eq fun l => by
     dsimp only [id_eq]
-    exact congrArg encRat (maxAbsList_eq_foldl l)
+    simpa only [List.foldl_map] using congrArg encRat (maxAbsList_eq_foldl l)
 
 /-- `Cslib.RealRoot.cauchyBoundNat` is computable in polynomial time from `encRatPoly` to
 `encNat`. -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Nat.ToDigits
 public import CslibFrontier.Logics.Propositional.CNF.LRAT
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+import Mathlib.Data.List.MinMax
 
 /-!
 # A text front end for the VeriPB kernel-proof checker
@@ -1580,16 +1581,6 @@ theorem exists_checkRed_of_checkOPBOutput {opb pbp : String} {out : Option Strin
   obtain ⟨I, P, hI, hP, hc, -⟩ := of_checkOPBOutput h'
   exact ⟨I, P, hI, hP, hc⟩
 
-/-- Bounds from a maximum fold: it is at least its start and each folded value. -/
-private theorem le_foldr_max {α : Type} (g : α → ℕ) (b : ℕ) (l : List α) :
-    b ≤ l.foldr (fun x m => max (g x) m) b ∧ ∀ x ∈ l, g x ≤ l.foldr (fun x m => max (g x) m) b := by
-  induction l with
-  | nil => simp
-  | cons x l ih =>
-    simp only [List.foldr_cons, List.mem_cons, forall_eq_or_imp]
-    exact ⟨ih.1.trans (le_max_right _ _), le_max_left _ _,
-      fun y hy => (ih.2 y hy).trans (le_max_right _ _)⟩
-
 /-- **The names of an OPB text read each of its OPB names**: a standard name as its number. -/
 theorem opbNames_var? {s t : String} (ht : t ∈ (opbTokenLines s).flatten)
     (hn : isOPBName (bareName t) = true) :
@@ -1601,8 +1592,10 @@ theorem opbNames_var? {s t : String} (ht : t ∈ (opbTokenLines s).flatten)
   have hb : (opbNames s).base = b := rfl
   cases hv : stdVar? (bareName t) with
   | some v =>
-    have hlt : v < b :=
-      (le_foldr_max (fun v => v + 1) 0 _).2 v (List.mem_filterMap.2 ⟨_, hmem, hv⟩)
+    have hlt : v < b := Nat.lt_of_succ_le (by
+      simpa only [b, List.foldr_map, Function.comp_def] using
+        List.le_max_of_le' 0 (List.mem_map_of_mem (f := (· + 1))
+          (List.mem_filterMap.2 ⟨_, hmem, hv⟩)) (le_refl (v + 1)))
     exact ⟨v, by simp [Names.var?, hv, hb, hlt], fun _ h => Option.some.inj h⟩
   | none =>
     have hin : bareName t ∈ (opbNames s).others := by

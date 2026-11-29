@@ -158,14 +158,27 @@ theorem expectedReward_le_expectedMax (stop : List ℝ≥0 → Bool) (laws : Lis
     expectedReward stop laws ≤ expectedMax laws :=
   tsum_le_tsum fun xs => by gcongr; exact payoff_le_listMax stop [] xs
 
-theorem listMax_lt_iff {τ : ℝ≥0} (hτ : 0 < τ) :
-    ∀ xs : List ℝ≥0, listMax xs < τ ↔ ∀ x ∈ xs, x < τ
-  | [] => by simp [listMax, hτ]
-  | x :: xs => by simp [listMax, listMax_lt_iff hτ xs]
+private theorem listMax_eq_max (xs : List ℝ≥0) :
+    listMax xs = (0 :: xs).max (List.cons_ne_nil _ _) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+      change max x (listMax xs) = xs.foldl max (max 0 x)
+      rw [ih]
+      change max x (xs.foldl max 0) = xs.foldl max (max 0 x)
+      rw [max_comm 0 x, List.foldl_assoc]
 
-theorem listMax_le_iff (τ : ℝ≥0) : ∀ xs : List ℝ≥0, listMax xs ≤ τ ↔ ∀ x ∈ xs, x ≤ τ
-  | [] => by simp [listMax]
-  | x :: xs => by simp [listMax, listMax_le_iff τ xs]
+theorem listMax_lt_iff {τ : ℝ≥0} (hτ : 0 < τ) (xs : List ℝ≥0) :
+    listMax xs < τ ↔ ∀ x ∈ xs, x < τ := by
+  rw [listMax_eq_max]
+  refine ⟨fun h x hx => (List.le_max_of_mem (List.mem_cons_of_mem 0 hx)).trans_lt h, ?_⟩
+  intro h
+  exact (List.forall_mem_cons (p := (· < τ)) (a := 0)).mpr ⟨hτ, h⟩ _
+    (List.max_mem (List.cons_ne_nil 0 xs))
+
+theorem listMax_le_iff (τ : ℝ≥0) (xs : List ℝ≥0) :
+    listMax xs ≤ τ ↔ ∀ x ∈ xs, x ≤ τ := by
+  rw [listMax_eq_max, List.max_le_iff, List.forall_mem_cons, and_iff_right (zero_le : 0 ≤ τ)]
 
 private theorem listMax_le_add_excessSum (t : ℝ≥0) :
     ∀ xs, (listMax xs : ℝ≥0∞) ≤ t + excessSum t xs

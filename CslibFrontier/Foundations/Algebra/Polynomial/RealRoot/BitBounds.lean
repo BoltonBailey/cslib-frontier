@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.Isolation
 public import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Foundations.Data.List.FoldMax
 
 /-!
 # Coefficient Bit-Size and Dyadic Endpoint Bounds for Real-Root Isolation
@@ -66,30 +67,17 @@ open Polynomial
 @[expose] def coeffBitBound (cs : List ℚ) : ℕ :=
   cs.foldl (fun acc q => max acc (max (Int.natAbs q.num).size q.den.size)) 0
 
-private theorem foldl_coeffBitBound_ge (cs : List ℚ) (init : ℕ) :
-    init ≤ cs.foldl (fun acc q => max acc (max (Int.natAbs q.num).size q.den.size)) init := by
-  induction cs generalizing init with
-  | nil => exact le_rfl
-  | cons q qs ih => exact (le_max_left _ _).trans (ih _)
-
 /-- Every coefficient list `cs` satisfies `HasCoeffBitBound (coeffBitBound cs) cs`. -/
 theorem hasCoeffBitBound_coeffBitBound (cs : List ℚ) :
     HasCoeffBitBound (coeffBitBound cs) cs := by
-  suffices ∀ (init : ℕ), ∀ q ∈ cs,
-      let M := cs.foldl (fun acc r => max acc (max (Int.natAbs r.num).size r.den.size)) init
-      Int.natAbs q.num ≤ 2 ^ M ∧ q.den ≤ 2 ^ M from this 0
-  induction cs with
-  | nil => simp
-  | cons a as ih =>
-    rintro init q hq
-    rcases List.mem_cons.mp hq with rfl | hmem
-    · have hle := (le_max_right init (max (Int.natAbs q.num).size q.den.size)).trans
-        (foldl_coeffBitBound_ge as _)
-      have hpow {n : ℕ} (h : n.size ≤ max (Int.natAbs q.num).size q.den.size) :
-          n ≤ 2 ^ (q :: as).foldl (fun acc r => max acc (max r.num.natAbs.size r.den.size)) init :=
-        (Nat.lt_size_self n).le.trans (Nat.pow_le_pow_right zero_lt_two (h.trans hle))
-      exact ⟨hpow (le_max_left _ _), hpow (le_max_right _ _)⟩
-    · exact ih _ q hmem
+  intro q hq
+  have hmax : max q.num.natAbs.size q.den.size ≤ coeffBitBound cs := by
+    simpa only [coeffBitBound, List.foldl_map] using
+      List.mem_le_foldl_max (a := 0)
+        (List.mem_map_of_mem (f := fun r : ℚ => max r.num.natAbs.size r.den.size) hq)
+  have hpow {n : ℕ} (hn : n.size ≤ coeffBitBound cs) : n ≤ 2 ^ coeffBitBound cs :=
+    (Nat.lt_size_self n).le.trans (Nat.pow_le_pow_right zero_lt_two hn)
+  exact ⟨hpow ((le_max_left _ _).trans hmax), hpow ((le_max_right _ _).trans hmax)⟩
 
 /-- `HasCoeffBitBound B` is preserved by `CoeffList.trim`. -/
 theorem HasCoeffBitBound.trim {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
@@ -98,18 +86,17 @@ theorem HasCoeffBitBound.trim {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B
 
 private theorem maxAbsList_le_two_pow {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
     maxAbsList cs ≤ (2 : ℚ) ^ B := by
-  induction cs with
-  | nil => simp only [maxAbsList]; positivity
-  | cons q qs ih =>
-    simp only [maxAbsList]
-    refine max_le ?_ (ih fun r hr => hB r (List.mem_cons_of_mem q hr))
-    calc |q|
-        = |(q.num : ℚ) / (q.den : ℚ)| := by rw [Rat.num_div_den]
-      _ = (Int.natAbs q.num : ℚ) / q.den := by
-          rw [abs_div, ← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast, Nat.abs_cast]
-      _ ≤ (Int.natAbs q.num : ℚ) :=
-          div_le_self (Nat.cast_nonneg _) (Nat.one_le_cast.mpr q.den_pos)
-      _ ≤ (2 : ℚ) ^ B := by simpa using (Nat.cast_le (α := ℚ)).mpr (hB q List.mem_cons_self).1
+  rw [maxAbsList_eq_foldl]
+  apply List.foldl_max_le (by positivity)
+  rw [List.forall_mem_map]
+  intro q hq
+  calc |q|
+      = |(q.num : ℚ) / (q.den : ℚ)| := by rw [Rat.num_div_den]
+    _ = (Int.natAbs q.num : ℚ) / q.den := by
+        rw [abs_div, ← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast, Nat.abs_cast]
+    _ ≤ (Int.natAbs q.num : ℚ) :=
+        div_le_self (Nat.cast_nonneg _) (Nat.one_le_cast.mpr q.den_pos)
+    _ ≤ (2 : ℚ) ^ B := by simpa using (Nat.cast_le (α := ℚ)).mpr (hB q hq).1
 
 /-- Upper bound `cauchyBoundNat cs ≤ 2 ^ (2 * B) + 2` under `HasCoeffBitBound B cs`. -/
 theorem cauchyBoundNat_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :

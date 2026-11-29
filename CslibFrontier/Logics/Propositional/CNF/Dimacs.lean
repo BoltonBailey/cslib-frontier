@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.CNF.LRAT
 public import CslibFrontier.Foundations.Data.Nat.ToDigits
+import Mathlib.Data.List.MinMax
 
 /-! # Reading and writing DIMACS CNF
 
@@ -349,14 +350,8 @@ end Dimacs
 
 /-- The variables of a formula are below its number of variables. -/
 theorem CNF.lt_dimacsVars {φ : CNF ℕ} {v : ℕ} (h : v ∈ φ.vars) : v < φ.dimacsVars := by
-  unfold CNF.dimacsVars
-  generalize φ.vars = l at h ⊢
-  induction l with
-  | nil => simp at h
-  | cons w ws ih =>
-    rcases List.mem_cons.1 h with rfl | h
-    · exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (le_max_left _ _)
-    · exact (ih h).trans_le (le_max_right _ _)
+  rw [CNF.dimacsVars, ← List.foldr_map (f := (· + 1)) (g := max)]
+  exact (Nat.lt_succ_self v).trans_le (List.le_max_of_le' 0 (List.mem_map_of_mem h) le_rfl)
 
 open Dimacs in
 /-- **Reading what is written gives the formula back**, for every formula. -/

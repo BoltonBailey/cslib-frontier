@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Data.Finsupp.Weight
+import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import Mathlib.Data.Finsupp.Multiset
 
@@ -90,8 +91,7 @@ empty list. -/
 /-- A PC proof has degree at most `d` exactly when every line has total degree at most `d`. -/
 theorem degree_le_iff {ls : List (MvPolynomial V R)} {d : ℕ} :
     degree ls ≤ d ↔ ∀ p ∈ ls, p.totalDegree ≤ d :=
-  ⟨fun h p hp => (List.le_max_of_le (List.mem_map.mpr ⟨p, hp, rfl⟩) le_rfl).trans h,
-    fun h => List.max_le_of_forall_le _ _ (List.forall_mem_map.2 h)⟩
+  List.foldr_map_max_le_iff MvPolynomial.totalDegree
 
 /-! ### Proofs -/
 

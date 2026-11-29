@@ -252,6 +252,15 @@ theorem index_lt_index {u i j a b : ℕ} (ha : a < u) (hij : i < j) :
     _ ≤ j * u := Nat.mul_le_mul_right u hij
     _ ≤ j * u + b := Nat.le_add_right _ _
 
+/-- Packed keys are ordered when the first cluster index is at most the second and the low
+parts are ordered if the cluster indices coincide. -/
+theorem index_le_index {u i j a b : ℕ} (ha : a < u) (hij : i ≤ j) (hab : i = j → a ≤ b) :
+    i * u + a ≤ j * u + b := by
+  rcases lt_or_eq_of_le hij with hlt | heq
+  · exact (index_lt_index ha hlt).le
+  · rw [heq]
+    exact Nat.add_le_add_left (hab heq) _
+
 /-- Conversely, comparing two keys compares their clusters first, then their low parts: if
 `i * u + a < j * u + b` with `b < u`, then cluster `i` precedes cluster `j`, or they coincide and
 `a < b`. Predecessor and successor queries use this to locate the answer's cluster. -/

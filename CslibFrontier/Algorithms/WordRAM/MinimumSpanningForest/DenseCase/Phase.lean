@@ -14,6 +14,7 @@ import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Data.List.MinMax
 import Mathlib.Tactic.Ring
 
 /-!
@@ -818,33 +819,20 @@ theorem ftPhaseProg_spec {w n mRef : ℕ} {es : List (IndexedEdge n)}
           ∀ z ∈ Z, z ∉ A ∧ ∃ e ∈ es, (e.u ∈ A ∧ e.v = z) ∨ (e.v ∈ A ∧ e.u = z))) ∧
     memoryCost prog s ≤ 234 * es.length + 156 * n + 184 * mRef + 7 := by
   let K : ℕ := (es.map IndexedEdge.weight).foldr max 0
-  have hK_es : ∀ e ∈ es, e.weight ≤ K := by
-    intro e he
-    suffices h : ∀ l : List ℕ, ∀ w ∈ l, w ≤ l.foldr max 0 from
-      h (es.map IndexedEdge.weight) e.weight (List.mem_map.mpr ⟨e, he, rfl⟩)
-    intro l x hx
-    induction l with
-    | nil => simp at hx
-    | cons a t ih =>
-      simp only [List.foldr_cons, List.mem_cons] at hx ⊢
-      rcases hx with rfl | hx
-      · exact le_max_left _ _
-      · exact (ih hx).trans (le_max_right _ _)
+  have hK_es : ∀ e ∈ es, e.weight ≤ K := fun e he =>
+    List.le_max_of_le' 0 (List.mem_map_of_mem (f := IndexedEdge.weight) he) le_rfl
   have hK : Fits w K := by
-    suffices h : ∀ l : List ℕ, (∀ x ∈ l, Fits w x) → Fits w (l.foldr max 0) by
-      refine h (es.map IndexedEdge.weight) fun x hx => ?_
-      obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
+    have hm : K ∈ 0 :: es.map IndexedEdge.weight := by
+      dsimp only [K]
+      rw [List.foldr_eq_foldl]
+      exact List.max_mem (l := 0 :: es.map IndexedEdge.weight) (List.cons_ne_nil _ _)
+    rcases List.mem_cons.mp hm with hzero | hm
+    · rw [hzero]
+      exact h16.of_le (Nat.zero_le _)
+    · obtain ⟨e, he, hweight⟩ := List.mem_map.mp hm
       obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
-      rw [← (hin i hi).2.2.1]
+      rw [← hweight, ← (hin i hi).2.2.1]
       exact hwf.mem_fits _
-    intro l hl
-    induction l with
-    | nil => exact h16.of_le (by simp)
-    | cons a t ih =>
-      simp only [List.foldr_cons, Nat.max_def]
-      split_ifs with hle
-      · exact ih fun y hy => hl y (List.mem_cons_of_mem _ hy)
-      · exact hl a List.mem_cons_self
   have hfit_2m : Fits w (2 * es.length + 1) := by
     by_cases hm0 : es.length = 0
     · rw [hm0]; exact h16.of_le (by omega)

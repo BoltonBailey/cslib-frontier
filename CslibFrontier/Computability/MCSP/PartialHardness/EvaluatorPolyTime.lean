@@ -76,15 +76,6 @@ open Cslib.Complexity Cslib.Logic.PL Turing.MultiTapeTM
 
 /-! ### The seed width as a maximum -/
 
-private theorem foldr_max_eq_zero_or_mem (l : List ℕ) :
-    l.foldr max 0 = 0 ∨ l.foldr max 0 ∈ l := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    rw [List.foldr_cons]
-    rcases max_choice a (l.foldr max 0) with h | h <;>
-      simp only [h, List.mem_cons] <;> tauto
-
 /-- The largest weight of `I`, `0` when there is none. -/
 def maxWeight (I : CMMSAInstance) : ℕ := I.weights.foldr max 0
 
@@ -94,8 +85,9 @@ theorem le_maxWeight {I : CMMSAInstance} {w : ℕ} (hw : w ∈ I.weights) : w �
 
 /-- The largest weight is `0` or one of the weights. -/
 theorem maxWeight_eq_zero_or_mem (I : CMMSAInstance) :
-    maxWeight I = 0 ∨ maxWeight I ∈ I.weights :=
-  foldr_max_eq_zero_or_mem I.weights
+    maxWeight I = 0 ∨ maxWeight I ∈ I.weights := by
+  rw [maxWeight, List.foldr_eq_foldl]
+  exact List.mem_cons.mp (List.max_mem (l := 0 :: I.weights) (List.cons_ne_nil _ _))
 
 /-- The largest weight is at most any bound on the weights. -/
 theorem maxWeight_le {I : CMMSAInstance} {b : ℕ} (h : ∀ w ∈ I.weights, w ≤ b) :

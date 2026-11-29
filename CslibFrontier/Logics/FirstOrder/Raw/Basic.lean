@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Logic.Equiv.List
 public import Mathlib.Basic.Finite.Defs
+import Mathlib.Data.List.MinMax
 
 /-!
 # Raw first-order formulas with a primitive recursive coding
@@ -273,12 +274,8 @@ def quantifierDepth : RawFormula → ℕ
 
 /-- Every variable in `args` is strictly below the `varBound` expression of `rel r args`. -/
 theorem lt_varBound_of_mem {x : ℕ} {args : List ℕ} (h : x ∈ args) :
-    x < ((args.map (· + 1)).foldr max 0) := by
-  induction args with
-  | nil => simp at h
-  | cons a as ih =>
-    simp only [List.map_cons, List.foldr_cons, lt_max_iff]
-    exact (List.mem_cons.1 h).imp (by omega) ih
+    x < ((args.map (· + 1)).foldr max 0) :=
+  Nat.lt_of_succ_le (List.le_max_of_le' 0 (List.mem_map_of_mem (f := (· + 1)) h) le_rfl)
 
 /-! ### Semantics -/
 

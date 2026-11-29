@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Knapsack.ProfitDP
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Algebra.Order.BigOperators.Group.List
 
@@ -61,31 +62,17 @@ open scoped List
 /-- The largest value of an item, `0` for no items. -/
 @[expose] def maxValue (l : List (ℕ × ℕ)) : ℕ := l.foldl (fun m a => max m a.2) 0
 
-private theorem foldl_max_spec (l : List (ℕ × ℕ)) (m : ℕ) :
-    m ≤ l.foldl (fun m a => max m a.2) m ∧ ∀ a ∈ l, a.2 ≤ l.foldl (fun m a => max m a.2) m := by
-  induction l generalizing m with
-  | nil => simp
-  | cons b l ih =>
-    simp only [List.foldl_cons, List.mem_cons, forall_eq_or_imp]
-    obtain ⟨h1, h2⟩ := ih (max m b.2)
-    exact ⟨(le_max_left _ _).trans h1, (le_max_right _ _).trans h1, h2⟩
-
 /-- The running maximum is its start or the value of an item. -/
 theorem foldl_max_eq (l : List (ℕ × ℕ)) (m : ℕ) :
     l.foldl (fun m a => max m a.2) m = m ∨ ∃ a ∈ l, a.2 = l.foldl (fun m a => max m a.2) m := by
-  induction l generalizing m with
-  | nil => exact .inl rfl
-  | cons b l ih =>
-    simp only [List.foldl_cons, List.mem_cons, exists_eq_or_imp]
-    rcases ih (max m b.2) with h | h
-    · rw [h]
-      exact (le_total m b.2).elim
-        (fun hm => .inr (.inl (max_eq_right hm).symm)) (.inl ∘ max_eq_left)
-    · exact .inr (.inr h)
+  have hm : (l.map Prod.snd).foldl max m ∈ m :: l.map Prod.snd :=
+    List.max_mem (List.cons_ne_nil _ _)
+  simpa only [List.mem_cons, List.mem_map, List.foldl_map] using hm
 
 /-- Every value is at most the largest value. -/
-theorem le_maxValue {l : List (ℕ × ℕ)} {a : ℕ × ℕ} (ha : a ∈ l) : a.2 ≤ maxValue l :=
-  (foldl_max_spec l 0).2 a ha
+theorem le_maxValue {l : List (ℕ × ℕ)} {a : ℕ × ℕ} (ha : a ∈ l) : a.2 ≤ maxValue l := by
+  simpa only [maxValue, List.foldl_map] using
+    List.mem_le_foldl_max (a := 0) (List.mem_map_of_mem (f := Prod.snd) ha)
 
 /-- The largest value of a nonempty list is attained. -/
 theorem exists_maxValue_eq {l : List (ℕ × ℕ)} (hl : l ≠ []) :

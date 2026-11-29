@@ -107,28 +107,19 @@ and pass it; otherwise descend into that child. -/
   by_cases h : s ≤ k <;> simp [rank, rankM, leI, h]
 
 /-- Rank against the model under the search invariant. -/
-private theorem rank_eq_of (k : α) :
-    ∀ tr : BPlusTree α β, SearchInvariant t tr → rank k tr = SortedAssoc.rank k tr.toList
-  | .leaf entries, h => by
+private theorem rank_eq_of (k : α) (tr : BPlusTree α β) (h : SearchInvariant t tr) :
+    rank k tr = SortedAssoc.rank k tr.toList := by
+  induction h using SearchInvariant.induction with
+  | leaf entries h =>
     rw [rank_leaf, toList_leaf]
     exact SortedAssoc.idRun_rankM (by simpa using h.sorted) k
-  | .node first [], h => by
-    rw [rank_node_nil, rank_eq_of k first (h.child List.mem_cons_self)]
-    simp
-  | .node first ((s, c) :: rest), h => by
-    rw [rank_node_cons, toList_node_cons, SortedAssoc.rank_append]
-    by_cases hk : s ≤ k
-    · simp only [hk, ↓reduceIte]
-      rw [SortedAssoc.rank_eq_length_iff.2 fun p hp =>
-        (h.separated.lt_of_mem_first (e := (s, c)) List.mem_cons_self hp).trans_le hk,
-        length_toList, rank_eq_of k (.node c rest) h.tail]
-    · simp only [hk, ↓reduceIte]
-      have hc := h.occupied c (by simp)
-      rw [SortedAssoc.rank_eq_zero_iff.2 fun q hq =>
-        ((lt_of_not_ge hk).trans_le
-          (h.separated.le_of_mem_tail h.sorted (hc.size_pos h.two_le) hq)).le,
-        Nat.add_zero, rank_eq_of k first (h.child List.mem_cons_self)]
-termination_by tr => sizeOf tr
+  | node_nil first h ih => simpa using ih
+  | node_cons first s c rest h hlt hge ihFirst ihTail =>
+    rw [rank_node_cons, toList_node_cons, SortedAssoc.rank_append, ihFirst, ihTail]
+    split_ifs with hk
+    · rw [SortedAssoc.rank_eq_length_iff.2 fun p hp => (hlt p hp).trans_le hk, length_toList]
+    · rw [SortedAssoc.rank_eq_zero_iff.2 fun q hq => ((lt_of_not_ge hk).trans_le (hge q hq)).le,
+        Nat.add_zero]
 
 /-- Model equation of rank on well-formed trees. -/
 theorem rank_eq (h : IsWF t tr) (k : α) : rank k tr = SortedAssoc.rank k tr.toList :=

@@ -86,18 +86,12 @@ theorem le_of_mem_evalCode_depth_layer (cost : σ.Op → ℕ) (x : List ℕ)
   rcases List.mem_append.1 hv with hv | hv
   · exact (hx v hv).trans (Nat.le_add_right _ _)
   · obtain ⟨g, hg, rfl⟩ := List.mem_map.1 hv
-    have hargs : ∀ a : Fin (σ.Arity g.1),
-        g.2[a.val]?.elim 0 (x.getD · 0) ≤ (fun _ => D) a + 0 := fun a => by
-      rcases ha : g.2[a.val]? with _ | i
-      · exact Nat.zero_le _
-      · exact hx _ (List.getD_mem 0 (h g hg i (List.mem_of_getElem? ha)))
-    have := depthInterpretation_le_add cost g.1 hargs
-    simp only [depthInterpretation, Nat.add_zero] at this ⊢
-    have hfold : Fin.foldl (σ.Arity g.1) (fun depth k => max depth D) 0 ≤ D := by
-      rw [Fin.foldl_max_eq_max_sup]
-      exact max_le (Nat.zero_le _) (Finset.sup_le fun _ _ => le_rfl)
-    have := hc g hg
-    omega
+    rw [depthInterpretation, Fin.foldl_max_eq_max_sup]
+    apply Nat.add_le_add _ (hc g hg)
+    refine max_le (Nat.zero_le _) (Finset.sup_le fun a _ => ?_)
+    rcases ha : g.2[a.val]? with _ | i
+    · exact Nat.zero_le _
+    · exact hx _ (List.getD_mem 0 (h g hg i (List.mem_of_getElem? ha)))
 
 /-- The gate list of a circuit is a code from its inputs. -/
 theorem Circuit.isCodeFrom_code (c : Circuit σ n m) : Program.IsCodeFrom σ n 0 c.code.1 :=

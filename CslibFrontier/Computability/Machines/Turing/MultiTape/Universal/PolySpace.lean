@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import Mathlib.Data.List.GetD
+import Mathlib.Data.List.MinMax
 import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
@@ -280,12 +281,12 @@ theorem exists_budgetedUniversal_eq_true_iff (out : List ℕ) {T : ℕ} (hT : 2 
 
 private lemma listMax_le_length_encList_encUnary (x : List ℕ) :
     x.foldr max 0 ≤ (encList encUnary x).length := by
-  induction x with
-  | nil => rfl
-  | cons a x ih =>
-    simp only [List.foldr_cons, encList_cons, List.length_append, length_frame, encUnary_apply,
-      List.length_replicate]
-    omega
+  refine List.max_le_of_forall_le _ _ fun a ha => ?_
+  calc
+    a = (encUnary a).length := by simp [encUnary_apply]
+    _ ≤ (x.map fun k => (encUnary k).length).sum :=
+      List.le_sum_of_mem (List.mem_map_of_mem ha)
+    _ ≤ _ := sum_length_le_length_encList encUnary x
 
 /-- **`budgetedUniversal` is computable in polynomial space** (in fact linear space) with respect
 to `eInS` and `eOut`. -/

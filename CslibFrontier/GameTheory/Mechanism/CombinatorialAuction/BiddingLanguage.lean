@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.SingleMinded
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.GrossSubstitutes
 public import Mathlib.Data.Finset.Sum
+import Mathlib.Data.List.Fold
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.BigOperators
@@ -192,47 +193,41 @@ For nonnegative atomic bids, this equals `max_{i | Sᵢ ⊆ S} pᵢ` (and `0` if
     (bids : List (SingleMindedBid M)) (S : Finset M) :
     xorBidEval (bid :: bids) S = max (bid.eval S) (xorBidEval bids S) := rfl
 
+private theorem xorBidEval_eq_max [DecidableEq M] (bids : List (SingleMindedBid M))
+    (S : Finset M) :
+    xorBidEval bids S = (0 :: bids.map fun b => b.eval S).max (List.cons_ne_nil _ _) := by
+  change xorBidEval bids S = (bids.map fun b => b.eval S).foldl max 0
+  rw [xorBidEval, List.foldl_eq_foldr, List.foldr_map]
+
 /-- Every `XOR` bid evaluation is nonnegative. -/
 theorem xorBidEval_nonneg [DecidableEq M] (bids : List (SingleMindedBid M)) (S : Finset M) :
     0 ≤ xorBidEval bids S := by
-  induction bids with
-  | nil => exact le_rfl
-  | cons b bs ih => exact ih.trans (le_max_right _ _)
+  rw [xorBidEval_eq_max]
+  exact List.le_max_of_mem List.mem_cons_self
 
 /-- Every atomic bid in `bids` lower-bounds `xorBidEval bids S`. -/
 theorem le_xorBidEval_of_mem [DecidableEq M] {bids : List (SingleMindedBid M)}
     {b : SingleMindedBid M} (hb : b ∈ bids) (S : Finset M) :
     b.eval S ≤ xorBidEval bids S := by
-  induction bids with
-  | nil => exact (List.not_mem_nil hb).elim
-  | cons a bs ih =>
-    rcases List.mem_cons.mp hb with rfl | hb'
-    · exact le_max_left _ _
-    · exact (ih hb').trans (le_max_right _ _)
+  rw [xorBidEval_eq_max]
+  exact List.le_max_of_mem
+    (List.mem_cons_of_mem _ (List.mem_map_of_mem (f := fun b => b.eval S) hb))
 
 /-- Characterization of upper bounds on `xorBidEval bids S`. -/
 theorem xorBidEval_le_iff [DecidableEq M] {bids : List (SingleMindedBid M)} {S : Finset M}
     {c : ℝ} :
     xorBidEval bids S ≤ c ↔ 0 ≤ c ∧ ∀ b ∈ bids, b.eval S ≤ c := by
-  induction bids with
-  | nil => simp
-  | cons a bs ih =>
-    simp only [xorBidEval_cons, max_le_iff, ih, List.mem_cons, forall_eq_or_imp]
-    tauto
+  rw [xorBidEval_eq_max, List.max_le_iff, List.forall_mem_cons, List.forall_mem_map]
 
 /-- If `xorBidEval bids S > 0`, some atomic bid in `bids` attains it. -/
 private theorem exists_mem_xorBidEval_eq_of_pos [DecidableEq M] {bids : List (SingleMindedBid M)}
     {S : Finset M} (hpos : 0 < xorBidEval bids S) :
     ∃ b ∈ bids, b.eval S = xorBidEval bids S := by
-  induction bids with
-  | nil => simp at hpos
-  | cons a bs ih =>
-    rw [xorBidEval_cons] at hpos ⊢
-    rcases max_choice (a.eval S) (xorBidEval bs S) with h | h
-    · exact ⟨a, List.mem_cons_self .., h.symm⟩
-    · rw [h] at hpos ⊢
-      obtain ⟨b, hb, hbeq⟩ := ih hpos
-      exact ⟨b, List.mem_cons_of_mem a hb, hbeq⟩
+  rw [xorBidEval_eq_max] at hpos ⊢
+  rcases List.mem_cons.mp (List.max_mem (l := 0 :: bids.map fun b => b.eval S)
+    (List.cons_ne_nil _ _)) with hzero | hb
+  · exact (ne_of_gt hpos hzero).elim
+  · exact List.mem_map.mp hb
 
 /-- Every `XOR` bid defines a monotone valuation ("free disposal"). -/
 theorem xorBidEval_monotone [DecidableEq M] (bids : List (SingleMindedBid M)) :

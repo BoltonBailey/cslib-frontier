@@ -467,46 +467,6 @@ theorem sum_pathArcs_sign [Fintype V] [DecidableEq V] {p : List V} {s t : V}
 
 end PathLemmas
 
-section FoldMin
-
-/-- Folding `min ∘ w` over a list never exceeds the initial accumulator `init`. -/
-theorem foldl_min_le_init {α : Type*} (w : α → ℕ) (es : List α) (init : ℕ) :
-    es.foldl (fun acc a => min acc (w a)) init ≤ init := by
-  induction es generalizing init with
-  | nil => exact le_rfl
-  | cons a es' ih => exact le_trans (ih (min init (w a))) (Nat.min_le_left init (w a))
-
-/-- Folding `min ∘ w` over a list is at most `w x` for every element `x ∈ es`. -/
-theorem foldl_min_le_mem {α : Type*} (w : α → ℕ) {es : List α} (init : ℕ) {x : α}
-    (hx : x ∈ es) :
-    es.foldl (fun acc a => min acc (w a)) init ≤ w x := by
-  induction es generalizing init with
-  | nil => simp at hx
-  | cons a es' ih =>
-    rcases List.mem_cons.mp hx with rfl | hx'
-    · exact le_trans (foldl_min_le_init w es' (min init (w x))) (Nat.min_le_right init (w x))
-    · exact ih (min init (w a)) hx'
-
-/-- Folding `min ∘ w` over `es` from `init` equals either `init` or `w x` for some `x ∈ es`. -/
-theorem foldl_min_eq_init_or_mem {α : Type*} (w : α → ℕ) (es : List α) (init : ℕ) :
-    es.foldl (fun acc a => min acc (w a)) init = init ∨
-      ∃ x ∈ es, es.foldl (fun acc a => min acc (w a)) init = w x := by
-  induction es generalizing init with
-  | nil => exact .inl rfl
-  | cons a es' ih =>
-    simp only [List.foldl_cons]
-    by_cases hle : init ≤ w a
-    · rw [Nat.min_eq_left hle]
-      rcases ih init with hinit | ⟨x, hx, heq⟩
-      · exact .inl hinit
-      · exact .inr ⟨x, List.mem_cons_of_mem a hx, heq⟩
-    · rw [Nat.min_eq_right (Nat.le_of_not_le hle)]
-      rcases ih (w a) with hinit | ⟨x, hx, heq⟩
-      · exact .inr ⟨a, List.mem_cons_self, hinit⟩
-      · exact .inr ⟨x, List.mem_cons_of_mem a hx, heq⟩
-
-end FoldMin
-
 namespace Network
 
 variable {V : Type*}
@@ -695,29 +655,27 @@ instance instDecidableIsAugmentingPath [DecidableEq V] (f : N.Flow) (p : List V)
   | [] => 0
   | e :: es => es.foldl (fun acc b => min acc (f.resCap b.1 b.2)) (f.resCap e.1 e.2)
 
+private theorem bottleneck_eq_min (f : N.Flow) {p : List V} (hp : pathArcs p ≠ []) :
+    f.bottleneck p = ((pathArcs p).map fun e => f.resCap e.1 e.2).min
+      (fun h => hp (List.map_eq_nil_iff.mp h)) := by
+  unfold bottleneck
+  revert hp
+  cases pathArcs p with
+  | nil => exact fun hp => (hp rfl).elim
+  | cons e es =>
+    intro _
+    exact (List.foldl_map (f := fun b : V × V => f.resCap b.1 b.2) (g := min)).symm
+
 theorem bottleneck_le_resCap (f : N.Flow) {p : List V} {e : V × V} (he : e ∈ pathArcs p) :
     f.bottleneck p ≤ f.resCap e.1 e.2 := by
-  unfold bottleneck
-  rcases h : pathArcs p with _ | ⟨e₀, es⟩
-  · rw [h] at he
-    simp at he
-  · dsimp only
-    rw [h] at he
-    rcases List.mem_cons.mp he with rfl | he'
-    · exact foldl_min_le_init (fun b : V × V => f.resCap b.1 b.2) es (f.resCap e.1 e.2)
-    · exact foldl_min_le_mem (fun b : V × V => f.resCap b.1 b.2) (f.resCap e₀.1 e₀.2) he'
+  rw [bottleneck_eq_min f (List.ne_nil_of_mem he)]
+  exact List.min_le_of_mem (List.mem_map_of_mem he)
 
 theorem exists_mem_pathArcs_resCap_eq_bottleneck (f : N.Flow) {p : List V}
     (hp : pathArcs p ≠ []) :
     ∃ e ∈ pathArcs p, f.resCap e.1 e.2 = f.bottleneck p := by
-  unfold bottleneck
-  rcases h : pathArcs p with _ | ⟨e₀, es⟩
-  · exact absurd h hp
-  · dsimp only
-    rcases foldl_min_eq_init_or_mem (fun b : V × V => f.resCap b.1 b.2) es
-        (f.resCap e₀.1 e₀.2) with hinit | ⟨e, he, heq⟩
-    · exact ⟨e₀, List.mem_cons_self, hinit.symm⟩
-    · exact ⟨e, List.mem_cons_of_mem e₀ he, heq.symm⟩
+  rw [bottleneck_eq_min f hp]
+  exact List.mem_map.mp (List.min_mem _)
 
 theorem bottleneck_pos (f : N.Flow) (hst : N.s ≠ N.t) {p : List V} (hp : f.IsAugmentingPath p) :
     0 < f.bottleneck p := by

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.CNF
 public import Std.Data.HashMap.Lemmas
+import CslibFrontier.Foundations.Data.List.FoldMax
 
 /-! # Renaming the variables of a formula to `0, …, k - 1`, with a hash map
 
@@ -164,16 +165,7 @@ theorem toDense_lt {v : ℕ} (hv : v ∈ φ.vars) :
 
 theorem le_foldl_max (a : Array ℕ) (i : ℕ) (h : i < a.size) : a[i] ≤ a.foldl max 0 := by
   rw [← Array.foldl_toList]
-  have hle (l : List ℕ) : ∀ b, (∀ x ∈ l, x ≤ l.foldl max b) ∧ b ≤ l.foldl max b := by
-    induction l with
-    | nil => simp
-    | cons y l ih =>
-      intro b
-      simp only [List.foldl_cons]
-      exact ⟨fun x hx => (List.mem_cons.1 hx).elim
-        (fun h => h ▸ (le_max_right b y).trans (ih _).2) ((ih (max b y)).1 x),
-        (le_max_left b y).trans (ih _).2⟩
-  exact (hle a.toList 0).1 _ (Array.getElem_mem_toList h)
+  exact List.mem_le_foldl_max (Array.getElem_mem_toList h)
 
 /-- **The map back is injective.** -/
 theorem fromDense_injective (φ : CNF ℕ) : Function.Injective φ.denseRenaming.fromDense := by

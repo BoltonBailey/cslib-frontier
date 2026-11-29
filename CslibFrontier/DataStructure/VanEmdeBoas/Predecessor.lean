@@ -106,10 +106,7 @@ private theorem pred_cluster_ans {d m M x : ℕ} {s : Tree d}
   rcases hz with ⟨_, _, ⟨⟩, rfl | ⟨l, a, ha, rfl⟩⟩
   · exact (ht.2.2.2.2 k b hb).le
   · obtain ⟨hlk, hab⟩ := hle l a ha hzx
-    rcases Nat.lt_or_eq_of_le hlk with hlt | hEq
-    · exact (index_lt_index ((ht.2.2.1 l).contains_lt ha) hlt).le
-    · obtain rfl : l = k := Fin.ext hEq
-      exact Nat.add_le_add_left (hab rfl) _
+    exact index_le_index ((ht.2.2.1 l).contains_lt ha) hlk fun heq => hab (Fin.ext heq)
 
 /-- A returned key is the greatest represented key strictly below the query; failure certifies
 that every represented key is at least the query. No bound on the query is required. -/
