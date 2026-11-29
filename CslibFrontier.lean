@@ -714,6 +714,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorRelease
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Construction
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXofCoverage
 public import CslibFrontier.Crypto.Computational.MLDSA.ExpansionTrial
+public import CslibFrontier.Crypto.Game.Multiplicative
 public import CslibFrontier.Computability.StreamArithmetic.QueryTree
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Relation
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
