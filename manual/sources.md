@@ -3319,6 +3319,20 @@ Subhash Khot.
 *2010 IEEE 25th Annual Conference on Computational Complexity (CCC)*, 99–121, 2010. https://doi.org/10.1109/CCC.2010.19 . Author-hosted copy inspected: https://cs.nyu.edu/~khot/papers/UGCSurvey.pdf (Section 2.4, p. 6 of the author copy: the second paragraph after Definition 2.4, beginning "Let us return", on finding a satisfying labelling of a value-1 instance by trying every label for one vertex and propagating along each connected component, and the remark after Conjecture 2.5 that the conjecture would be false with `ε = 0`).
 The page range and DOI are from the bibliographic record and were not checked against the typeset proceedings.
 
+<a id="kimleeson2025"></a>
+## kimleeson2025
+
+Seongkwang Kim, Byeonghak Lee, and Mincheol Son.
+*Shorter VOLE-in-the-Head-based Signatures from Vector Semi-Commitment*, Cryptology ePrint Archive, Paper 2025/1077 (`KimLeeSon2025`), https://eprint.iacr.org/2025/1077 . Section 3.1, Lemma 1 (p. 11) credits its IC-VSC semi-binding bound to reference [19].
+Reference [19] is Kim, Lee, and Son, *Relaxed Vector Commitment for Shorter Signatures*.
+It is listed as [ePrint 2024/1004](https://eprint.iacr.org/2024/1004).
+Appendix B.1 restates the lemma (p. 38) and describes its query-list extractor (p. 39).
+Section 5.1, Lemma 3 (p. 20) proves extractable binding of ChosenVOLECommit.
+Section 5.2, Theorem 1 (p. 25) proves EUF-KO security for rVOLEitH.
+[ICMExtractor.lean](../CslibFrontier/Crypto/Protocols/VOLE/ICMExtractor.lean) uses the query-list idea for a different, flat two-block commitment with fixed counter inputs; its loss is not a theorem of Kim, Lee, and Son.
+The author names and title were checked against the paper's title page on 2026-11-28, and the section and theorem references were checked against the statements and Appendix B.1.
+The entry transcribes bibliographic facts rather than claiming to reproduce a publisher-generated BibTeX string byte for byte.
+
 <a id="kirshnersamorodnitsky21"></a>
 ## kirshnersamorodnitsky21
 
