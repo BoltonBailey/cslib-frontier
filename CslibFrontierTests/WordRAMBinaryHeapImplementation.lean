@@ -19,31 +19,6 @@ open Cslib.DataStructure.PriorityQueue.BinaryHeap (space)
 
 noncomputable section
 
-private def initial (n base : ℕ) (mem : ℕ → ℕ) : Data Program.registers :=
-  ⟨fun i => if i = Program.code.frontierReg then base else
-    if i = Program.code.nReg then n else 0, mem⟩
-
-private theorem initial_bounded {w n base : ℕ} (mem : ℕ → ℕ)
-    (hn : Fits w n) (hb : Fits w base) (hm : ∀ a, Fits w (mem a)) :
-    (initial n base mem).Bounded w := by
-  refine ⟨fun i => ?_, hm⟩
-  dsimp only [initial]
-  split_ifs
-  · exact hb
-  · exact hn
-  · exact fits_zero _
-
-private theorem initial_frontier (n base : ℕ) (mem : ℕ → ℕ) :
-    (initial n base mem).regs Program.code.frontierReg = base := by
-  simp only [initial, ite_true]
-
-private theorem initial_params (n base : ℕ) (mem : ℕ → ℕ) (i : Fin 1) :
-    (initial n base mem).regs (Program.code.initParams i) = (![n] : Fin 1 → ℕ) i := by
-  have hi : i = 0 := Subsingleton.elim _ _
-  subst i
-  simp only [Program.code.initParams_eq, Matrix.cons_val_zero,
-    initial, ite_eq_right Program.code.nReg_ne_frontier, ite_true]
-
 private def prepared {w n K base : ℕ} (hS : Fits w (base + space n)) (hK : Fits w K)
     (o : IndexedMinPQ.Op n) (x : Data Program.registers) : Data Program.registers :=
   ⟨(subroutineImpl hS hK).prepareRegs o x.regs, x.mem⟩
@@ -175,12 +150,13 @@ example : ∃ x y N,
   let hS : Fits 1 (0 + space 0) := by decide
   let hK : Fits 1 0 := by decide
   let I := subroutineImpl hS hK
-  have hx := initial_bounded zeroHeapMem (show Fits 1 0 by decide)
-    (show Fits 1 0 by decide) (fun a => by unfold zeroHeapMem; split <;> decide)
+  have hx := Program.code.initRegs_bounded (show Fits 1 0 by decide)
+    (show Fits 1 0 by decide) (mem₀ := zeroHeapMem)
+    (fun a => by unfold zeroHeapMem; split <;> decide)
   have hspace : I.space = space 0 := by
     rw [subroutineImpl_toBase, subroutineBase_space]
   obtain ⟨x, _, _, hr, _, hmInit⟩ := I.initFresh_exec hx
-    (initial_frontier _ _ _) (initial_params _ _ _) (by
+    (Program.code.initRegs_frontierReg 0 0) (Program.code.initRegs_params 0 0) (by
       rw [hspace]
       intro a ha
       rw [Block.mem_footprint] at ha
@@ -228,12 +204,13 @@ example : ∃ x₀ x₁ x₂ x₃ x₄ N₁ N₂ N₃ N₄,
   let hS : Fits 3 (3 + space 1) := by decide
   let hK : Fits 3 7 := by decide
   let I := subroutineImpl hS hK
-  have hx := initial_bounded shiftedMem (show Fits 3 1 by decide)
+  have hx := Program.code.initRegs_bounded (show Fits 3 1 by decide)
     (show Fits 3 3 by decide) shifted_bounded
   have hspace : I.space = space 1 := by
     rw [subroutineImpl_toBase, subroutineBase_space]
   obtain ⟨x₀, _, _, hr₀, _, hmInit⟩ := I.initFresh_exec hx
-    (initial_frontier _ _ _) (initial_params _ _ _) (by rw [hspace]; exact shifted_zero)
+    (Program.code.initRegs_frontierReg 1 3) (Program.code.initRegs_params 1 3)
+    (by rw [hspace]; exact shifted_zero)
   let s₁ := Function.update (IndexedMinPQ.empty 1) (0 : Fin 1) (some 7)
   let s₂ := Function.update s₁ (0 : Fin 1) (some 2)
   obtain ⟨x₁, N₁, he₁, _, hr₁, hm₁, hb₁⟩ := call hS hK (.insert 0 7) hr₀ ⟨rfl, le_rfl⟩

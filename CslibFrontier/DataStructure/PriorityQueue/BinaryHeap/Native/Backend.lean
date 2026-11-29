@@ -119,7 +119,7 @@ theorem implements {w n K : ℕ} (L : Memory.Layout n) (hL : L.Valid w K) :
       exact ⟨hl, K, hL, hs⟩
 
 /-- The original source bounds, keeping the read-only operations constant. -/
-def memoryBound {n : ℕ} : IndexedMinPQ.Op n → ℕ
+@[expose] def memoryBound {n : ℕ} : IndexedMinPQ.Op n → ℕ
   | .isEmpty => 1
   | .getKey _ => 2
   | .insert _ _ => 8 * Nat.log 2 n + 9

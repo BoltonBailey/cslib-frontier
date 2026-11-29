@@ -142,6 +142,7 @@ example : ∃ r, ∃ p : Program .exact r, ∃ K t steps,
   have hm : graph.m = 4 := by decide
   have hn : graph.n = 3 := rfl
   have hlog : Nat.log 2 graph.n = 1 := Nat.log_eq_of_pow_le_of_lt_pow (by decide) (by decide)
+  dsimp only at hle
   rw [hm, hlog, hn] at hle
   refine ⟨r, p, K, t, steps, hr, hh, hle, ?_⟩
   rw [hd]

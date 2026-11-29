@@ -52,12 +52,7 @@ Over capacity `n` (`n_max`) with concrete integer potential
 * `Cslib.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ.impl`,
   `MinPQ.dynamicProgram`, `MinPQ.certificate`, `MinPQ.run_client_exact_fresh`,
   `MinPQ.run_client_exact_reusable`: `StateTransitionImpl` and flat-program implementations of the
-  key–value
-  Fibonacci heap with handles (`Cslib.DataStructure.PriorityQueue.minPQSpec`).
-* `Cslib.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.initFreshProg`, `initClearProg`,
-  `opProg`,
-  `initRegs`, `prepareRegs`, `RunsOps`: compiled flat `Program .exact rFib` artifacts, register
-  calling conventions, and sequential execution predicate for standalone multi-operation execution.
+  key–value Fibonacci heap with handles (`Cslib.DataStructure.PriorityQueue.minPQSpec`).
 
 ## Main results
 
@@ -65,10 +60,11 @@ Over capacity `n` (`n_max`) with concrete integer potential
   standalone `Amortized` certificate and adaptive-client bound over `Basis.standard`.
 * `Cslib.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.run_ops_exact_fresh`,
   `run_ops_exact_reusable`: standalone end-to-end `Basis.exact` flat-program execution theorems
-  bounding initialization by `t_init + 1 ≤ 421` (`initFreshProg` on zeroed memory) or
-  `t_init + 1 ≤ 421 * (n + 1)` (`initClearProg` on arbitrary memory) and total operation
-  instructions for `m_q` queries, `m_ins` insertions, `m_dec` key decreases, and `m_ext` minimum
-  extractions by `t_ops ≤ 421 * (m_q + m_ins + m_dec + m_ext * (Nat.log 2 n + 1))`.
+  (instantiating `PQCode.run_ops_exact`) bounding initialization by `t_init + 1 ≤ 421`
+  (`code.initFreshProg` on zeroed memory) or `t_init + 1 ≤ 421 * (n + 1)` (`code.initClearProg` on
+  arbitrary memory) and total operation instructions for `m_q` queries, `m_ins` insertions,
+  `m_dec` key decreases, and `m_ext` minimum extractions by
+  `t_ops ≤ 421 * (m_q + m_ins + m_dec + m_ext * (Nat.log 2 n + 1))`.
 
 ## References
 
@@ -268,129 +264,23 @@ theorem run_client_amortized {n K_max w base : ℕ} (hS : Fits w (base + space n
 
 /-! ## Standalone end-to-end `Basis.exact` flat-program operation-sequence theorems -/
 
-/-- Compiled flat `Program .exact rFib` for `O(1)` fresh zeroed-memory initialization. -/
-def initFreshProg : Program .exact rFib := code.toSubroutineCode.initFresh.program outFlag
-
-/-- Compiled flat `Program .exact rFib` for `O(n)` dirty-memory reusable initialization. -/
-def initClearProg : Program .exact rFib := code.toSubroutineCode.initClear.program outFlag
-
-/-- Compiled flat `Program .exact rFib` serving all five priority-queue operations. -/
-def opProg : Program .exact rFib := dispatchCode.program outFlag
-
-/-- Initial register assignment supplying `n` in `nReg` (`R[0]`), `base` in `frontierReg` (`R[1]`),
-and `0` elsewhere. -/
-def initRegs (n base : ℕ) : Fin rFib → ℕ :=
-  fun i => if i = nReg then n else if i = frontierReg then base else 0
-
-/-- Deliver operation `o`'s 3-bit tag into `tag2..tag0` (`R[17..19]`) and its handle/key arguments
-into `argV, argK` (`R[20..21]`), leaving all other registers unchanged. -/
-def prepareRegs {n : ℕ} (o : IndexedMinPQ.Op n) (regs : Fin rFib → ℕ) : Fin rFib → ℕ :=
-  fun i =>
-    if i = tag2 ∨ i = tag1 ∨ i = tag0 ∨ i = argV ∨ i = argK then code.encode o i else regs i
-
-/-- Count `isEmpty` and `getKey` queries in an operation sequence. -/
-def numQueries {n : ℕ} : List (IndexedMinPQ.Op n) → ℕ
-  | [] => 0
-  | .isEmpty :: ops | .getKey _ :: ops => 1 + numQueries ops
-  | _ :: ops => numQueries ops
-
-/-- Count `insert` operations in an operation sequence. -/
-def numInserts {n : ℕ} : List (IndexedMinPQ.Op n) → ℕ
-  | [] => 0
-  | .insert _ _ :: ops => 1 + numInserts ops
-  | _ :: ops => numInserts ops
-
-/-- Count `decreaseKey` operations in an operation sequence. -/
-def numDecreaseKeys {n : ℕ} : List (IndexedMinPQ.Op n) → ℕ
-  | [] => 0
-  | .decreaseKey _ _ :: ops => 1 + numDecreaseKeys ops
-  | _ :: ops => numDecreaseKeys ops
-
-/-- Count `extractMin` operations in an operation sequence. -/
-def numExtractMins {n : ℕ} : List (IndexedMinPQ.Op n) → ℕ
-  | [] => 0
-  | .extractMin :: ops => 1 + numExtractMins ops
-  | _ :: ops => numExtractMins ops
-
-/-- Sequential flat-program execution of `ops` by repeated calls to `opProg`: each call prepares
-input registers via `prepareRegs`, runs `opProg` from `pc = 0` to `halt`, decodes the exact
-`IndexedMinPQ` result, modifies memory only within `[base, base + space n)`, and accumulates total
-instructions executed (each final `halt` included). -/
-inductive RunsOps {n K_max : ℕ} (w base : ℕ) :
-    IndexedMinPQ.State n → Data rFib → List (IndexedMinPQ.Op n) → Data rFib → ℕ → Prop
-  | nil {s x} : RunsOps w base s x [] x 0
-  | cons {s x o ops pc y z steps rest} :
-      Runs w opProg ⟨0, ⟨prepareRegs o x.regs, x.mem⟩⟩ ⟨pc, y⟩ steps →
-      (∃ out, step w opProg ⟨pc, y⟩ = .halt out) →
-      code.decode (n := n) (K_max := K_max) o y.regs =
-        some ((indexedMinPQSpec n K_max).stepFn s o).2 →
-      Modifies (Block.mk base (space n)).footprint x.mem y.mem →
-      RunsOps w base ((indexedMinPQSpec n K_max).stepFn s o).1 y ops z rest →
-      RunsOps w base s x (o :: ops) z ((steps + 1) + rest)
-
-private theorem step_program_halt {w : ℕ} (c : Code .exact rFib) (out : Fin rFib)
-    (y : Data rFib) : step w (c.program out) ⟨0 + c.size, y⟩ = .halt (y.regs out) :=
-  step_halt (by
-    simp only [Code.program, Nat.zero_add,
-      List.getElem?_append_right (Code.length_assemble c 0).le,
-      Code.length_assemble, Nat.sub_self, List.getElem?_cons_zero])
-
-private theorem seq_runsOps {n K_max w base : ℕ} (hS : Fits w (base + space n))
-    (hK : Fits w K_max) :
-    ∀ (ops : List (IndexedMinPQ.Op n)) {s : IndexedMinPQ.State n} {x : Data rFib},
-      FibInv n K_max w base s x → (indexedMinPQSpec n K_max).ValidHistory s ops →
-      ∃ z total, RunsOps (K_max := K_max) w base s x ops z total ∧
-        FibInv n K_max w base
-          (ops.foldl (fun st o => ((indexedMinPQSpec n K_max).stepFn st o).1) s) z ∧
-        total + potential z ≤
-          421 * (numQueries ops + numInserts ops + numDecreaseKeys ops +
-            numExtractMins ops * (Nat.log 2 n + 1)) + potential x
-  | [], _, x, hinv, _ =>
-    ⟨x, 0, .nil, hinv,
-      by simp only [numQueries, numInserts, numDecreaseKeys, numExtractMins]; omega⟩
-  | o :: ops, s, x, hinv, ⟨hv_o, hv_ops⟩ => by
-    let x' : Data rFib := ⟨prepareRegs o x.regs, x.mem⟩
-    have hb' : x'.Bounded w := by
-      refine ⟨fun i => ?_, hinv.1.2⟩
-      change Fits w (if _ then code.encode o i else x.regs i)
-      split_ifs
-      · exact code.arguments_fit (space_lower n) hS hK o hv_o i
-      · exact hinv.1.1 i
-    have hreg' : ∀ i, inputReg i = false → x'.regs i = x.regs i := fun i hi => by
-      have hne : ¬(i = tag2 ∨ i = tag1 ∨ i = tag0 ∨ i = argV ∨ i = argK) := by
-        rintro (rfl | rfl | rfl | rfl | rfl) <;> exact absurd hi (by decide)
-      simp only [x', prepareRegs, hne, ↓reduceIte]
-    have hinv' : FibInv n K_max w base s x' :=
-      FibInv.supported hreg' (fun _ _ => rfl) hb' hinv
-    have hpot' : potential x' = potential x := potential_supported hreg'
-    have harg' : code.argMatch o x'.regs := by
-      cases o <;> simp [x', prepareRegs, PQCode.argMatch, PQCode.encode, code,
-        tag2, tag1, tag0, argV, argK]
-    obtain ⟨y, m, he_op, hdec, hinv_y, hmod, hpot_m⟩ :=
-      dispatchCode_exec o hinv' hv_o harg'
-    rw [hpot'] at hpot_m
-    have hruns : Runs w opProg ⟨0, x'⟩ ⟨0 + dispatchCode.size, y⟩ m :=
-      he_op.runs (pc := 0) (p := opProg) (Program.Contains.self _).append_left
-    have hhalt : step w opProg ⟨0 + dispatchCode.size, y⟩ = .halt (y.regs outFlag) :=
-      step_program_halt dispatchCode outFlag y
-    obtain ⟨z, rest, hrest, hinv_z, hpot_rest⟩ := seq_runsOps hS hK ops hinv_y hv_ops
-    refine ⟨z, (m + 1) + rest, .cons hruns ⟨_, hhalt⟩ hdec hmod hrest, hinv_z, ?_⟩
-    have hce := charge_extractMin_le_tExt n s
-    cases o <;>
-      simp only [charge, tEmpty, tGet, tIns, tDec, tExt,
-        numQueries, numInserts, numDecreaseKeys, numExtractMins,
-        Nat.add_mul, Nat.one_mul] at hce hpot_m ⊢ <;>
-      omega
-
-private theorem initRegs_bounded {n base w : ℕ} (hS : Fits w (base + space n))
-    {mem₀ : ℕ → ℕ} (hmem : ∀ a, Fits w (mem₀ a)) :
-    (⟨initRegs n base, mem₀⟩ : Data rFib).Bounded w := by
-  refine ⟨fun i => ?_, hmem⟩
-  simp only [initRegs]
-  split_ifs
-  · exact hS.of_le (by wram_omega)
-  · exact hS.of_le (Nat.le_add_right base _)
-  · exact hS.of_le (Nat.zero_le _)
+private theorem totalCost_bound (n K_max : ℕ) (ops : List (IndexedMinPQ.Op n)) :
+    (indexedMinPQSpec n K_max).totalCost (fun st o => charge n st o + 1)
+      (IndexedMinPQ.empty n) ops ≤
+    421 * (IndexedMinPQ.numQueries ops + IndexedMinPQ.numInserts ops +
+      IndexedMinPQ.numDecreaseKeys ops +
+      IndexedMinPQ.numExtractMins ops * (Nat.log 2 n + 1)) := by
+  have h := IndexedMinPQ.totalCost_le (K_max := K_max) (fun st o => charge n st o + 1)
+    (cQ := 421) (cI := 421) (cD := 421) (cE := 421 * (Nat.log 2 n + 1))
+    (fun _ => by simp [charge, tEmpty])
+    (fun _ _ => by simp [charge, tGet])
+    (fun _ _ _ => by simp [charge, tIns])
+    (fun _ _ _ => by simp [charge, tDec])
+    (fun s => by have := charge_extractMin_le_tExt n s; simp only [tExt] at this; omega)
+    (IndexedMinPQ.empty n) ops
+  refine h.trans (le_of_eq ?_)
+  rw [Nat.mul_assoc 421, Nat.mul_comm (Nat.log 2 n + 1)]
+  simp only [Nat.mul_add]
 
 /-- Standalone `Basis.exact` operation-sequence theorem with `O(1)` fresh initialization on zeroed
 `[base, base + 9 * n + 1)`. -/
@@ -400,25 +290,22 @@ theorem run_ops_exact_fresh {n K_max w base : ℕ} (hS : Fits w (base + space n)
     (ops : List (IndexedMinPQ.Op n))
     (hv : (indexedMinPQSpec n K_max).ValidHistory (IndexedMinPQ.empty n) ops) :
     ∃ pc₀ x₀ t_init z t_ops,
-      Runs w initFreshProg ⟨0, ⟨initRegs n base, mem₀⟩⟩ ⟨pc₀, x₀⟩ t_init ∧
-      (∃ out, step w initFreshProg ⟨pc₀, x₀⟩ = .halt out) ∧
+      Runs w code.initFreshProg ⟨0, ⟨code.initRegs n base, mem₀⟩⟩ ⟨pc₀, x₀⟩ t_init ∧
+      (∃ out, step w code.initFreshProg ⟨pc₀, x₀⟩ = .halt out) ∧
       Modifies (Block.mk base (space n)).footprint mem₀ x₀.mem ∧
-      RunsOps (K_max := K_max) w base (IndexedMinPQ.empty n) x₀ ops z t_ops ∧
+      code.RunsOps (K_max := K_max) (space n) w base (IndexedMinPQ.empty n) x₀ ops z t_ops ∧
       t_init + 1 ≤ 421 ∧
       t_ops ≤
-        421 * (numQueries ops + numInserts ops + numDecreaseKeys ops +
-          numExtractMins ops * (Nat.log 2 n + 1)) := by
-  obtain ⟨x₀, ⟨t_init, ht_init, he_init⟩, _, hinv₀, hpot₀, hmod₀⟩ :=
-    (impl (K_max := K_max) hS hK).initFresh_exec (initRegs_bounded hS hmem) rfl
-      (Fin.forall_fin_one.2 rfl) hzero
-  obtain ⟨z, t_ops, hruns_ops, _, hbound⟩ := seq_runsOps hS hK ops hinv₀ hv
-  refine ⟨_, x₀, t_init, z, t_ops,
-    he_init.runs (pc := 0) (p := initFreshProg) (Program.Contains.self _).append_left,
-    ⟨_, step_program_halt code.toSubroutineCode.initFresh outFlag x₀⟩, hmod₀, hruns_ops, ?_, ?_⟩
-  · change t_init ≤ 26 at ht_init
-    omega
-  · change potential x₀ ≤ 0 at hpot₀
-    omega
+        421 * (IndexedMinPQ.numQueries ops + IndexedMinPQ.numInserts ops +
+          IndexedMinPQ.numDecreaseKeys ops +
+          IndexedMinPQ.numExtractMins ops * (Nat.log 2 n + 1)) := by
+  obtain ⟨pc₀, x₀, t_init, z, t_ops, hruns₀, hhalt₀, hmod₀, hruns_ops, _, ht_init, ht_ops⟩ :=
+    PQCode.run_ops_exact (impl (K_max := K_max) hS hK) (space_lower n) hS hK rfl rfl hmem
+      (fun hx hfr hpar => (impl (K_max := K_max) hS hK).initFresh_exec hx hfr hpar hzero) ops hv
+  exact ⟨pc₀, x₀, t_init, z, t_ops, hruns₀, hhalt₀, hmod₀, hruns_ops,
+    by change t_init ≤ 26 at ht_init; omega,
+    (Nat.le_add_right t_ops (potential z)).trans
+      ((Nat.add_zero _ ▸ ht_ops).trans (totalCost_bound n K_max ops))⟩
 
 /-- Standalone `Basis.exact` operation-sequence theorem with `O(n)` reusable initialization on
 arbitrary `w`-bounded memory `mem₀`. -/
@@ -427,24 +314,21 @@ theorem run_ops_exact_reusable {n K_max w base : ℕ} (hS : Fits w (base + space
     (ops : List (IndexedMinPQ.Op n))
     (hv : (indexedMinPQSpec n K_max).ValidHistory (IndexedMinPQ.empty n) ops) :
     ∃ pc₀ x₀ t_init z t_ops,
-      Runs w initClearProg ⟨0, ⟨initRegs n base, mem₀⟩⟩ ⟨pc₀, x₀⟩ t_init ∧
-      (∃ out, step w initClearProg ⟨pc₀, x₀⟩ = .halt out) ∧
+      Runs w code.initClearProg ⟨0, ⟨code.initRegs n base, mem₀⟩⟩ ⟨pc₀, x₀⟩ t_init ∧
+      (∃ out, step w code.initClearProg ⟨pc₀, x₀⟩ = .halt out) ∧
       Modifies (Block.mk base (space n)).footprint mem₀ x₀.mem ∧
-      RunsOps (K_max := K_max) w base (IndexedMinPQ.empty n) x₀ ops z t_ops ∧
+      code.RunsOps (K_max := K_max) (space n) w base (IndexedMinPQ.empty n) x₀ ops z t_ops ∧
       t_init + 1 ≤ 421 * (n + 1) ∧
       t_ops ≤
-        421 * (numQueries ops + numInserts ops + numDecreaseKeys ops +
-          numExtractMins ops * (Nat.log 2 n + 1)) := by
-  obtain ⟨x₀, ⟨t_init, ht_init, he_init⟩, _, hinv₀, hpot₀, hmod₀⟩ :=
-    (impl (K_max := K_max) hS hK).initClear_exec (initRegs_bounded hS hmem) rfl
-      (Fin.forall_fin_one.2 rfl)
-  obtain ⟨z, t_ops, hruns_ops, _, hbound⟩ := seq_runsOps hS hK ops hinv₀ hv
-  refine ⟨_, x₀, t_init, z, t_ops,
-    he_init.runs (pc := 0) (p := initClearProg) (Program.Contains.self _).append_left,
-    ⟨_, step_program_halt code.toSubroutineCode.initClear outFlag x₀⟩, hmod₀, hruns_ops, ?_, ?_⟩
-  · change t_init ≤ 26 + 4 * (9 * n + 1) + 6 at ht_init
-    omega
-  · change potential x₀ ≤ 0 at hpot₀
-    omega
+        421 * (IndexedMinPQ.numQueries ops + IndexedMinPQ.numInserts ops +
+          IndexedMinPQ.numDecreaseKeys ops +
+          IndexedMinPQ.numExtractMins ops * (Nat.log 2 n + 1)) := by
+  obtain ⟨pc₀, x₀, t_init, z, t_ops, hruns₀, hhalt₀, hmod₀, hruns_ops, _, ht_init, ht_ops⟩ :=
+    PQCode.run_ops_exact (impl (K_max := K_max) hS hK) (space_lower n) hS hK rfl rfl hmem
+      (impl (K_max := K_max) hS hK).initClear_exec ops hv
+  exact ⟨pc₀, x₀, t_init, z, t_ops, hruns₀, hhalt₀, hmod₀, hruns_ops,
+    by change t_init ≤ 26 + 4 * (9 * n + 1) + 6 at ht_init; omega,
+    (Nat.le_add_right t_ops (potential z)).trans
+      ((Nat.add_zero _ ▸ ht_ops).trans (totalCost_bound n K_max ops))⟩
 
 end Cslib.DataStructure.PriorityQueue.WordRAM.FibonacciHeap

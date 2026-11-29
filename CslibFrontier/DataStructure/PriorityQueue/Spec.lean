@@ -32,7 +32,8 @@ This file defines two abstract state-transition specifications
 ## Main definitions
 
 * `Cslib.DataStructure.PriorityQueue.IndexedMinPQ.Op`, `State`, `empty`, `dom`, `PrioLE`, `PrioLT`,
-  `findMin`: operations, state, priority orders, and minimum selector for indexed min-priority
+  `findMin`, `numQueries`, `numInserts`, `numDecreaseKeys`, `numExtractMins`: operations, state,
+  priority orders, minimum selector, and operation-sequence counters for indexed min-priority
   queues.
 * `Cslib.DataStructure.PriorityQueue.indexedMinPQSpec`: deterministic `StateTransitionSpec` for
   indexed min-priority queues with key bound `K_max`.
@@ -51,8 +52,8 @@ This file defines two abstract state-transition specifications
 * `Cslib.DataStructure.PriorityQueue.IndexedMinPQ.dom_empty`, `dom_insert`, `dom_decreaseKey`,
   `dom_extractMin`: domain evolution under each indexed priority-queue operation.
 * `Cslib.DataStructure.PriorityQueue.IndexedMinPQ.findMin_eq_none_iff`, `findMin_eq_some_iff`,
-  `findMin_mem_dom`, `findMin_le`, `findMin_key_le`: characterization and optimality of
-  `IndexedMinPQ.findMin`.
+  `findMin_mem_dom`, `findMin_le`, `findMin_key_le`, `totalCost_le`: characterization and
+  optimality of `IndexedMinPQ.findMin`, and per-kind history cost bounds.
 * `Cslib.DataStructure.PriorityQueue.MinPQ.instTotalSpec`: `minPQSpec n_max U V` is total
   (`StateTransitionSpec.Total`).
 * `Cslib.DataStructure.PriorityQueue.MinPQ.stepAlloc_refines_spec`: every valid `stepAlloc`
@@ -385,6 +386,63 @@ theorem dom_extractMin {n K_max : ℕ} {s : State n} {u : Fin n} {k : ℕ}
     (h : findMin s = some (u, k)) :
     dom ((indexedMinPQSpec n K_max).stepFn s .extractMin).1 = (dom s).erase u := by
   simp [indexedMinPQSpec, step, h]
+
+/-! ### Operation counts and per-kind cost bounds -/
+
+/-- Count `isEmpty` and `getKey` queries in an operation sequence. -/
+def numQueries {n : ℕ} : List (Op n) → ℕ
+  | [] => 0
+  | .isEmpty :: ops | .getKey _ :: ops => 1 + numQueries ops
+  | _ :: ops => numQueries ops
+
+/-- Count `insert` operations in an operation sequence. -/
+def numInserts {n : ℕ} : List (Op n) → ℕ
+  | [] => 0
+  | .insert _ _ :: ops => 1 + numInserts ops
+  | _ :: ops => numInserts ops
+
+/-- Count `decreaseKey` operations in an operation sequence. -/
+def numDecreaseKeys {n : ℕ} : List (Op n) → ℕ
+  | [] => 0
+  | .decreaseKey _ _ :: ops => 1 + numDecreaseKeys ops
+  | _ :: ops => numDecreaseKeys ops
+
+/-- Count `extractMin` operations in an operation sequence. -/
+def numExtractMins {n : ℕ} : List (Op n) → ℕ
+  | [] => 0
+  | .extractMin :: ops => 1 + numExtractMins ops
+  | _ :: ops => numExtractMins ops
+
+/-- Bound `totalCost` of an indexed priority-queue history by per-kind charge upper bounds. -/
+theorem totalCost_le {n K_max : ℕ} (cost : State n → Op n → ℕ) {cQ cI cD cE : ℕ}
+    (hEmpty : ∀ s, cost s .isEmpty ≤ cQ)
+    (hGet : ∀ s v, cost s (.getKey v) ≤ cQ)
+    (hIns : ∀ s v k, cost s (.insert v k) ≤ cI)
+    (hDec : ∀ s v k, cost s (.decreaseKey v k) ≤ cD)
+    (hExt : ∀ s, cost s .extractMin ≤ cE)
+    (s : State n) (ops : List (Op n)) :
+    (indexedMinPQSpec n K_max).totalCost cost s ops ≤
+      cQ * numQueries ops + cI * numInserts ops +
+        cD * numDecreaseKeys ops + cE * numExtractMins ops := by
+  induction ops generalizing s with
+  | nil => simp [numQueries, numInserts, numDecreaseKeys, numExtractMins]
+  | cons o ops ih =>
+    have hrest := ih ((indexedMinPQSpec n K_max).stepFn s o).1
+    have ho : cost s o ≤ match o with
+        | .isEmpty | .getKey _ => cQ
+        | .insert _ _ => cI
+        | .decreaseKey _ _ => cD
+        | .extractMin => cE := by
+      cases o with
+      | isEmpty => exact hEmpty s
+      | getKey v => exact hGet s v
+      | insert v k => exact hIns s v k
+      | decreaseKey v k => exact hDec s v k
+      | extractMin => exact hExt s
+    cases o <;>
+      simp only [StateTransitionSpec.totalCost_cons, numQueries, numInserts,
+        numDecreaseKeys, numExtractMins, Nat.mul_add, Nat.mul_one] at ho ⊢ <;>
+      omega
 
 end IndexedMinPQ
 

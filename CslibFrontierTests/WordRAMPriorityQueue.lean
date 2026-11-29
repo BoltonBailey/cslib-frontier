@@ -83,29 +83,8 @@ private theorem cleared_result : spec.clientResult (IndexedMinPQ.empty 4) cleare
 
 noncomputable section
 
-private def initial (base : ℕ) (mem : ℕ → ℕ) : Data Program.registers :=
-  ⟨fun i => if i = Program.code.frontierReg then base else
-    if i = Program.code.nReg then 4 else 0, mem⟩
-
-private theorem initial_bounded (base : ℕ) (mem : ℕ → ℕ)
-    (hb : Fits 10 base) (hm : ∀ a, Fits 10 (mem a)) : (initial base mem).Bounded 10 := by
-  refine ⟨fun i => ?_, hm⟩
-  dsimp only [initial]
-  split_ifs
-  · exact hb
-  · decide
-  · exact fits_zero _
-
-private theorem initial_frontier (base : ℕ) (mem : ℕ → ℕ) :
-    (initial base mem).regs Program.code.frontierReg = base := by
-  simp only [initial, ite_true]
-
-private theorem initial_dimension (base : ℕ) (mem : ℕ → ℕ) :
-    (initial base mem).regs Program.code.nReg = 4 := by
-  simp only [initial, ite_eq_right Program.code.nReg_ne_frontier, ite_true]
-
 example : ∃ y₀ y traces,
-    ExecWithin 10 Program.code.initFresh (initial 10 (fun _ => 0)) y₀
+    ExecWithin 10 Program.code.initFresh ⟨Program.code.initRegs 4 10, fun _ => 0⟩ y₀
       (2 * Initialize.realizes_reserve.factor + Initialize.realizes_metadata.factor) ∧
     Executes ((dynamicProgram 4 20).ExecOp 10) sequence y₀ sequenceResult y traces ∧
     Representation.Rep 10 (show Fits 10 4 by decide) (show Fits 10 20 by decide)
@@ -116,9 +95,9 @@ example : ∃ y₀ y traces,
   have hS : Fits 10 (10 + space 4) := by decide
   have hK : Fits 10 20 := by decide
   obtain ⟨y₀, he, _, _, hr₀⟩ := Representation.initFresh_rep
-    (show Fits 10 4 by decide) hK (initial 10 (fun _ => 0))
-    (initial_bounded _ _ (by decide) (fun _ => fits_zero _))
-    (initial_frontier _ _) (initial_dimension _ _) hS (fun _ _ => rfl)
+    (show Fits 10 4 by decide) hK ⟨Program.code.initRegs 4 10, fun _ => 0⟩
+    (Program.code.initRegs_bounded (by decide) (by decide) (fun _ => fits_zero _))
+    (Program.code.initRegs_frontierReg 4 10) (Program.code.initRegs_nReg 4 10) hS (fun _ _ => rfl)
   obtain ⟨y, tr, hex, hr, ht⟩ := run_client_bound hS hK sequence hr₀ sequence_valid
   have hempty : spec.clientState (IndexedMinPQ.empty 4) sequence = IndexedMinPQ.empty 4 :=
     by decide +kernel
@@ -129,7 +108,7 @@ example : ∃ y₀ y traces,
 private def dirtyMemory (a : ℕ) : ℕ := if a = 0 then 7 else if a = 100 then 9 else 42
 
 example : ∃ y₀ y traces,
-    ExecWithin 10 Program.code.initClear (initial 4 dirtyMemory) y₀
+    ExecWithin 10 Program.code.initClear ⟨Program.code.initRegs 4 4, dirtyMemory⟩ y₀
       (2 * Initialize.realizes_reserve.factor + Initialize.realizes_metadata.factor +
         4 * space 4 + 6) ∧
     Executes ((dynamicProgram 4 20).ExecOp 10) clearedClient y₀ (true, none, some (1, 7)) y
@@ -140,18 +119,13 @@ example : ∃ y₀ y traces,
   have hS : Fits 10 (4 + space 4) := by decide
   have hK : Fits 10 20 := by decide
   let C := subroutineImpl hS hK
-  have hp : ∀ i, (initial 4 dirtyMemory).regs (Program.code.initParams i) =
-      (![4] : Fin 1 → ℕ) i := by
-    intro i
-    have hi : i = 0 := Subsingleton.elim _ _
-    subst i
-    simpa only [Program.code.initParams_eq, Matrix.cons_val_zero] using initial_dimension 4 _
   have hm : ∀ a, Fits 10 (dirtyMemory a) := by
     intro a
     unfold dirtyMemory
     split_ifs <;> decide
   obtain ⟨y₀, he, _, hr₀, _, _⟩ := C.initClear_exec
-    (initial_bounded _ _ (by decide) hm) (initial_frontier _ _) hp
+    (Program.code.initRegs_bounded (by decide) (by decide) hm)
+    (Program.code.initRegs_frontierReg 4 4) (Program.code.initRegs_params 4 4)
   have hrep : Representation.Rep 4 (show Fits 10 4 by decide) hK (IndexedMinPQ.empty 4) y₀ := by
     rw [subroutineImpl_toBase] at hr₀
     exact (subroutineBase_rep_iff hS hK _ _).mp hr₀

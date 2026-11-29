@@ -60,33 +60,21 @@ namespace Cslib.Algorithms.WordRAM.Dijkstra
 
 open Cslib.WordRAM Cslib.Algorithms.Dijkstra
 
-/-- **Shortest paths in `O(m + min(n, m + 1) (⌊log₂ n⌋ + 1))` time.** At every word size `w` that
-holds `8 (n + m + 2) (W + 2)`, where `m` is the number of edges and `W` the largest weight, the
-flat program `p`, started on the input words of an adjacency-list instance, halts within
-`K (m + min(n, m + 1) (⌊log₂ n⌋ + 1))` instructions, the final `halt` included, and its memory
-then holds at `G.outAddr v` the encoded distance from the source to `v`, for every vertex `v`. -/
-def FibonacciSpec {r : ℕ} (p : Program .exact r) (K : ℕ) : Prop :=
-  ∀ (G : ListInstance) (w : ℕ), Fits w (8 * (G.n + G.m + 2) * (G.maxWeight + 2)) →
-    ∃ t steps, Runs w p (.init G.encode) t steps ∧ (∃ v, step w p t = .halt v) ∧
-      steps + 1 ≤ K * (G.m + min G.n (G.m + 1) * (Nat.log 2 G.n + 1)) ∧
-      ∀ v : Fin G.n, t.data.mem (G.outAddr v) = encodeDist (G.dist G.source v)
+/-- **Shortest paths in `O(m + min(n, m + 1) (⌊log₂ n⌋ + 1))` time.** Instantiation of
+`ShortestPathSpec` with the sharper reachable-vertex Fredman–Tarjan step bound. -/
+abbrev FibonacciSpec {r : ℕ} (p : Program .exact r) (K : ℕ) : Prop :=
+  ShortestPathSpec p fun G => K * (G.m + min G.n (G.m + 1) * (Nat.log 2 G.n + 1))
 
-/-- **Shortest paths in `O(m + n (⌊log₂ n⌋ + 1))` time.** Textbook Fredman–Tarjan running-time
-specification for a flat word-RAM program `p` over the exact basis. -/
-def FibonacciLinearSpec {r : ℕ} (p : Program .exact r) (K : ℕ) : Prop :=
-  ∀ (G : ListInstance) (w : ℕ), Fits w (8 * (G.n + G.m + 2) * (G.maxWeight + 2)) →
-    ∃ t steps, Runs w p (.init G.encode) t steps ∧ (∃ v, step w p t = .halt v) ∧
-      steps + 1 ≤ K * (G.m + G.n * (Nat.log 2 G.n + 1)) ∧
-      ∀ v : Fin G.n, t.data.mem (G.outAddr v) = encodeDist (G.dist G.source v)
+/-- **Shortest paths in `O(m + n (⌊log₂ n⌋ + 1))` time.** Instantiation of `ShortestPathSpec`
+with the textbook Fredman–Tarjan step bound. -/
+abbrev FibonacciLinearSpec {r : ℕ} (p : Program .exact r) (K : ℕ) : Prop :=
+  ShortestPathSpec p fun G => K * (G.m + G.n * (Nat.log 2 G.n + 1))
 
 /-- The sharper reachable-vertex specification `FibonacciSpec` implies the textbook specification
 `FibonacciLinearSpec` with the same constant `K`. -/
 theorem FibonacciSpec.toLinearSpec {r K : ℕ} {p : Program .exact r} (h : FibonacciSpec p K) :
-    FibonacciLinearSpec p K := by
-  intro G w hw
-  obtain ⟨t, steps, hr, hh, hle, hd⟩ := h G w hw
-  refine ⟨t, steps, hr, hh, hle.trans (Nat.mul_le_mul_left K ?_), hd⟩
-  exact Nat.add_le_add_left
+    FibonacciLinearSpec p K :=
+  h.mono fun G => Nat.mul_le_mul_left K <| Nat.add_le_add_left
     (Nat.mul_le_mul_right (Nat.log 2 G.n + 1) (Nat.min_le_left G.n (G.m + 1))) G.m
 
 /-- **Reachable-vertex Fibonacci-heap Dijkstra theorem (statement).** Some word-RAM program over

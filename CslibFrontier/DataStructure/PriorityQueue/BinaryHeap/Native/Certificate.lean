@@ -37,6 +37,8 @@ shared linear clear. The old instruction and register constants are not claimed.
 * `certificate_rep_iff`: the certificate retains the checked raw heap representation.
 * `instruction_bound`: each actual call pays its allowance, identity suffix and halt.
 * `run_client_bound`: an adaptive client retains observations and adds these call costs.
+* `run_ops_exact_fresh`, `run_ops_exact_reusable`: standalone `Basis.exact` flat-program
+  operation-sequence execution theorems instantiating `PQCode.run_ops_exact`.
 
 ## References
 
@@ -183,5 +185,118 @@ theorem run_client_bound {hn : Fits w n} {α : Type*} (p : (indexedMinPQSpec n K
     (indexedMinPQSpec n K).totalCost (fun s o => (subroutineImpl hS hK).charge s o + 2) s
       ((indexedMinPQSpec n K).clientHistory s p) at ht
   simpa only [projected_charge] using ht
+
+include hK
+
+private theorem projected_totalCost_bound (ops : List (IndexedMinPQ.Op n)) :
+    (indexedMinPQSpec n K).totalCost (fun st o => (subroutineImpl hS hK).charge st o + 1)
+      (IndexedMinPQ.empty n) ops ≤
+    (Backend.factor Program.family * 3 + 9) * IndexedMinPQ.numQueries ops +
+      (Backend.factor Program.family * (10 * Nat.log 2 n + 15) + 9) *
+        (IndexedMinPQ.numInserts ops + IndexedMinPQ.numDecreaseKeys ops +
+          IndexedMinPQ.numExtractMins ops) := by
+  have hstep {o : IndexedMinPQ.Op n} (m : ℕ) (hm : memoryBound o + 1 ≤ m) (s) :
+      (subroutineImpl hS hK).charge s o + 1 ≤ Backend.factor Program.family * m + 9 := by
+    rw [projected_charge, operationTime]
+    have := Nat.mul_le_mul_left (Backend.factor Program.family) hm
+    omega
+  refine (IndexedMinPQ.totalCost_le (K_max := K) _
+    (hstep 3 (by simp [memoryBound])) (fun s v => hstep 3 (by simp [memoryBound]) s)
+    (fun s v k => hstep (10 * Nat.log 2 n + 15) (by simp [memoryBound]; omega) s)
+    (fun s v k => hstep (10 * Nat.log 2 n + 15) (by simp [memoryBound]; omega) s)
+    (hstep (10 * Nat.log 2 n + 15) (by simp [memoryBound, Memory.opCost])) _ ops).trans
+    (le_of_eq ?_)
+  simp only [Nat.mul_add, Nat.add_assoc]
+
+private theorem projected_space : (subroutineImpl hS hK).space = space n :=
+  subroutineImpl_toBase hS hK ▸ subroutineBase_space hS hK
+
+private theorem projected_initTime : (subroutineImpl hS hK).initTime =
+    2 * Initialize.realizes_reserve.factor + Initialize.realizes_metadata.factor :=
+  subroutineImpl_toBase hS hK ▸ subroutineBase_initTime hS hK
+
+private theorem projected_initPotential : (subroutineImpl hS hK).initPotential = 0 :=
+  subroutineImpl_toBase hS hK ▸ subroutineBase_initPotential hS hK
+
+private theorem run_ops_exact_of_init {mem₀ : ℕ → ℕ} (hmem : ∀ a, Fits w (mem₀ a))
+    {c : Code .exact Program.registers} {t_bound : ℕ}
+    (hinit : (⟨Program.code.initRegs n base, mem₀⟩ : Data Program.registers).Bounded w →
+      Program.code.initRegs n base Program.code.frontierReg = base →
+      (∀ j, Program.code.initRegs n base (Program.code.initParams j) = ![n] j) →
+      ∃ x₀, ExecWithin w c ⟨Program.code.initRegs n base, mem₀⟩ x₀ t_bound ∧
+        x₀.regs Program.code.frontierReg = base + (subroutineImpl hS hK).space ∧
+        (subroutineImpl hS hK).rep (IndexedMinPQ.empty n) x₀ ∧
+        (subroutineImpl hS hK).potential x₀ ≤ (subroutineImpl hS hK).initPotential ∧
+        Modifies (Block.mk base (subroutineImpl hS hK).space).footprint mem₀ x₀.mem)
+    (ops : List (IndexedMinPQ.Op n))
+    (hv : (indexedMinPQSpec n K).ValidHistory (IndexedMinPQ.empty n) ops) :
+    ∃ pc₀ x₀ t_init z t_ops,
+      Runs w (c.program Program.code.output) ⟨0, ⟨Program.code.initRegs n base, mem₀⟩⟩
+        ⟨pc₀, x₀⟩ t_init ∧
+      (∃ out, step w (c.program Program.code.output) ⟨pc₀, x₀⟩ = .halt out) ∧
+      Modifies (Block.mk base (space n)).footprint mem₀ x₀.mem ∧
+      Program.code.RunsOps (K_max := K) (space n) w base (IndexedMinPQ.empty n) x₀ ops z t_ops ∧
+      t_init ≤ t_bound ∧
+      t_ops ≤
+        (Backend.factor Program.family * 3 + 9) * IndexedMinPQ.numQueries ops +
+          (Backend.factor Program.family * (10 * Nat.log 2 n + 15) + 9) *
+            (IndexedMinPQ.numInserts ops + IndexedMinPQ.numDecreaseKeys ops +
+              IndexedMinPQ.numExtractMins ops) := by
+  have hspace := projected_space hS hK
+  obtain ⟨pc₀, x₀, t_init, z, t_ops, hruns₀, hhalt₀, hmod₀, hruns_ops, _, ht_init, ht_ops⟩ :=
+    PQCode.run_ops_exact (subroutineImpl hS hK)
+      (by rw [hspace]; unfold space; omega) (hspace ▸ hS) hK
+      (funext fun o => subroutineImpl_toBase hS hK ▸ subroutineBase_argMatch hS hK o)
+      (funext fun o => subroutineImpl_toBase hS hK ▸ subroutineBase_decode hS hK o)
+      hmem hinit ops hv
+  rw [hspace] at hmod₀ hruns_ops
+  rw [projected_initPotential hS hK, Nat.add_zero] at ht_ops
+  exact ⟨pc₀, x₀, t_init, z, t_ops, hruns₀, hhalt₀, hmod₀, hruns_ops, ht_init,
+    (Nat.le_add_right t_ops _).trans (ht_ops.trans (projected_totalCost_bound hS hK ops))⟩
+
+/-- Standalone `Basis.exact` operation-sequence theorem with fresh initialization on zeroed
+`[base, base + 3 * n + 1)`, sharing `PQCode.run_ops_exact`. -/
+theorem run_ops_exact_fresh {mem₀ : ℕ → ℕ} (hmem : ∀ a, Fits w (mem₀ a))
+    (hzero : ∀ a ∈ (Block.mk base (space n)).footprint, mem₀ a = 0)
+    (ops : List (IndexedMinPQ.Op n))
+    (hv : (indexedMinPQSpec n K).ValidHistory (IndexedMinPQ.empty n) ops) :
+    ∃ pc₀ x₀ t_init z t_ops,
+      Runs w Program.code.initFreshProg ⟨0, ⟨Program.code.initRegs n base, mem₀⟩⟩ ⟨pc₀, x₀⟩
+        t_init ∧
+      (∃ out, step w Program.code.initFreshProg ⟨pc₀, x₀⟩ = .halt out) ∧
+      Modifies (Block.mk base (space n)).footprint mem₀ x₀.mem ∧
+      Program.code.RunsOps (K_max := K) (space n) w base (IndexedMinPQ.empty n) x₀ ops z t_ops ∧
+      t_init ≤ 2 * Initialize.realizes_reserve.factor + Initialize.realizes_metadata.factor ∧
+      t_ops ≤
+        (Backend.factor Program.family * 3 + 9) * IndexedMinPQ.numQueries ops +
+          (Backend.factor Program.family * (10 * Nat.log 2 n + 15) + 9) *
+            (IndexedMinPQ.numInserts ops + IndexedMinPQ.numDecreaseKeys ops +
+              IndexedMinPQ.numExtractMins ops) := by
+  simpa only [SubroutineCode.initFreshProg, projected_initTime hS hK] using
+    run_ops_exact_of_init hS hK hmem
+      (fun hx hfr hpar =>
+        (subroutineImpl hS hK).initFresh_exec hx hfr hpar (projected_space hS hK ▸ hzero))
+      ops hv
+
+/-- Standalone `Basis.exact` operation-sequence theorem with reusable initialization on arbitrary
+`w`-bounded memory `mem₀`, sharing `PQCode.run_ops_exact`. -/
+theorem run_ops_exact_reusable {mem₀ : ℕ → ℕ} (hmem : ∀ a, Fits w (mem₀ a))
+    (ops : List (IndexedMinPQ.Op n))
+    (hv : (indexedMinPQSpec n K).ValidHistory (IndexedMinPQ.empty n) ops) :
+    ∃ pc₀ x₀ t_init z t_ops,
+      Runs w Program.code.initClearProg ⟨0, ⟨Program.code.initRegs n base, mem₀⟩⟩ ⟨pc₀, x₀⟩
+        t_init ∧
+      (∃ out, step w Program.code.initClearProg ⟨pc₀, x₀⟩ = .halt out) ∧
+      Modifies (Block.mk base (space n)).footprint mem₀ x₀.mem ∧
+      Program.code.RunsOps (K_max := K) (space n) w base (IndexedMinPQ.empty n) x₀ ops z t_ops ∧
+      t_init ≤ 2 * Initialize.realizes_reserve.factor + Initialize.realizes_metadata.factor +
+        4 * space n + 6 ∧
+      t_ops ≤
+        (Backend.factor Program.family * 3 + 9) * IndexedMinPQ.numQueries ops +
+          (Backend.factor Program.family * (10 * Nat.log 2 n + 15) + 9) *
+            (IndexedMinPQ.numInserts ops + IndexedMinPQ.numDecreaseKeys ops +
+              IndexedMinPQ.numExtractMins ops) := by
+  simpa only [SubroutineCode.initClearProg, projected_initTime hS hK, projected_space hS hK] using
+    run_ops_exact_of_init hS hK hmem (subroutineImpl hS hK).initClear_exec ops hv
 
 end Cslib.DataStructure.PriorityQueue.BinaryHeap.Native
