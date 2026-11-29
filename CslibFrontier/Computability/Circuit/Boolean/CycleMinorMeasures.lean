@@ -94,8 +94,8 @@ tensors; those lower bounds are not formalized here.
 
 ## References
 
-* [Anonymous, *A Stretched-Exponential Lower Bound for Syntactically Multilinear Circuits*,
-  Section 4][Anonymous2026MultilinearCircuits]
+* [Anonymous, *An Exponential Lower Bound for Syntactically Multilinear Circuits*,
+  Sections 3.1 and 5.1][Anonymous2026MultilinearCircuits]
 * [M. Monet and D. Olteanu, *Towards Deterministic Decomposable Circuits for Safe
   Queries*][MonetOlteanu2018]
 * [B. L. Volk, *A Lower Bound for Read-Once Parity Branching Programs*][Volk2026]
