@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.VOLE.MaskedMulCheck
 public import CslibFrontier.Computability.Interactive.StrategyEffect
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Masked VOLE views against adaptive receivers
@@ -23,13 +23,26 @@ state and query its cached share after the reply. The simulator runs those same 
 This is an exact view experiment in the existing ideal world, without a new ZK predicate or an
 efficiency, reset, concurrent-session or VOLE-in-the-head claim.
 
+This module specializes the arbitrary-degree adaptive-receiver simulation
+`qsMaskedCheckReceiverView` / `qsMaskedCheckReceiverSimulate` from `VOLE.HigherDegreeCheck` to
+`d = 2` on `maskedMulCheckConstraints` by lifting `maskedMulCheckSpec` receiver strategies via
+`maskedToQsReceiver`.
+
 ## Main definitions
 
-* `maskedMulCheckReceiverView`: actual cached-world execution with an arbitrary receiver strategy.
-* `maskedMulCheckReceiverSimulate`: witness-free simulation with the same receiver program.
+* `maskedToQsReceiver`: lift a `maskedMulCheckSpec` receiver strategy to
+  `qsMaskedCheckSpec F ι n 2`.
+* `maskedMulCheckReceiverView`: actual cached-world execution with an arbitrary receiver strategy,
+  specializing `qsMaskedCheckReceiverView 2`.
+* `maskedMulCheckReceiverSimulate`: witness-free simulation with the same receiver program,
+  specializing `qsMaskedCheckReceiverSimulate 2`.
 
 ## Main results
 
+* `maskedMulCheckReceiverView_eq_run`: agreement with direct `runAgainst` execution of
+  `maskedMulCheck` in `voleWorld`.
+* `maskedMulCheckReceiverSimulate_eval_eq`: simplified scalar-slope evaluation law of the
+  simulator (identifying `Fin 1 → F` with `F`).
 * `maskedMulCheckReceiverView_eq_simulate`: exact equality of full adaptive receiver views.
 * `maskedMulCheckReceiverSimulate_accepts`: simulated transcripts satisfy the masked equation.
 
@@ -40,7 +53,7 @@ receiver-selected vector weights. The honest masking construction is described i
 Its compiled security theorem is not claimed.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.VOLE
 
@@ -48,198 +61,128 @@ open Probability Interactive Interactive.Spec
 open scoped BigOperators
 
 variable {F ι Aux View : Type} {n : ℕ}
+
+/-- Adapt a `maskedMulCheckSpec` receiver strategy to `qsMaskedCheckSpec F ι n 2` by converting
+the degree-`2` `Fin 2 → F` reply to its affine pair `(reply 1, reply 0)`. -/
+@[expose] def maskedToQsReceiver
+    (V : Aux → ProbOracleComp (voleReceiverSpec F (n + 1))
+      (VerifierStrategy (ProbOracleComp (voleReceiverSpec F (n + 1)))
+        (maskedMulCheckSpec F ι n) View))
+    (z : Aux) :
+    ProbOracleComp (voleReceiverSpec F (n + 1))
+      (VerifierStrategy (ProbOracleComp (voleReceiverSpec F (n + 1)))
+        (qsMaskedCheckSpec F ι n 2) View) := do
+  let v ← V z
+  return fun d => do
+    let challenge ← v d
+    return (show ProbOracleComp (voleReceiverSpec F (n + 1))
+      ((ι → F) × VerifierStrategy (ProbOracleComp (voleReceiverSpec F (n + 1)))
+        [.prover (Fin 2 → F) (OracleInterface.full (Fin 2 → F))] View) from do
+      let (r, continuation) ← challenge
+      return (r, fun reply => continuation (qsReplyPairEquiv reply)))
+
 variable [CommRing F] [Fintype F] [DecidableEq F] [Fintype ι] [DecidableEq ι]
 
-/-- The change of setup coordinates precedes the receiver's adaptive challenge. In particular,
-its fresh sender coordinate is still uniform conditional on the whole receiver-visible prefix. -/
-private def maskedPrefixEquiv (w : Fin n → F) (delta : F) :
-    ((Fin (n + 1) → F) × (Fin (n + 1) → F)) ≃
-      ((Fin (n + 1) → F) × (Fin n → F) × F) where
-  toFun uv := ((voleSample uv.1 uv.2 delta).w,
-    voleCommitWitness w (Fin.init uv.1), uv.1 (Fin.last n))
-  invFun qdb :=
-    let u := Fin.snoc (w - qdb.2.1) qdb.2.2
-    (u, fun j => qdb.1 j - u j * delta)
-  left_inv uv := by
-    rcases uv with ⟨u, v⟩
-    dsimp
-    simp only [voleCommitWitness, sub_sub_cancel, Fin.snoc_init_self]
-    congr 1 with j : 1
-    ring
-  right_inv qdb := by
-    rcases qdb with ⟨q, d, b⟩
-    apply Prod.ext
-    · funext j
-      dsimp [voleSample]
-      ring
-    · apply Prod.ext
-      · funext j
-        simp [voleCommitWitness]
-      · simp
-
-omit [DecidableEq F] in
-private theorem uniform_maskedPrefix {α : Type} (w : Fin n → F) (delta : F)
-    (f : (Fin (n + 1) → F) → (Fin (n + 1) → F) → PMF α) :
-    (do
-      let u ← PMF.uniformOfFintype (Fin (n + 1) → F)
-      let v ← PMF.uniformOfFintype (Fin (n + 1) → F)
-      f u v) = (do
-      let q ← PMF.uniformOfFintype (Fin (n + 1) → F)
-      let d ← PMF.uniformOfFintype (Fin n → F)
-      let b ← PMF.uniformOfFintype F
-      let uv := (maskedPrefixEquiv w delta).symm (q, d, b)
-      f uv.1 uv.2) := by
-  have h := congrArg (fun p => p.bind (fun uv => f uv.1 uv.2))
-    (PMF.uniformOfFintype_map_equiv (maskedPrefixEquiv w delta).symm)
-  simpa only [pmf_norm, ← PMF.uniformOfFintype_prod] using h.symm
-
-omit [DecidableEq F] [DecidableEq ι] in
-private theorem uniform_maskedReply {α : Type} (left right output : ι → Fin n)
-    (w : Fin n → F) (delta : F) (q : Fin (n + 1) → F) (d : Fin n → F) (r : ι → F)
-    (h : ∀ i, w (left i) * w (right i) = w (output i)) (f : F × F → PMF α) :
-    (do
-      let b ← PMF.uniformOfFintype F
-      let uv := (maskedPrefixEquiv w delta).symm (q, d, b)
-      f (maskedMulCheckReply left right output w uv.1 uv.2 r)) = (do
-      let a ← PMF.uniformOfFintype F
-      f (a, maskedMulCheckValue left right output delta q d r - a * delta)) := by
-  let zero := (maskedPrefixEquiv w delta).symm (q, d, 0)
-  let cross := (maskedMulCheckReply left right output w zero.1 zero.2 r).1
-  have hslope (b : F) :
-      (maskedMulCheckReply left right output w
-        ((maskedPrefixEquiv w delta).symm (q, d, b)).1
-        ((maskedPrefixEquiv w delta).symm (q, d, b)).2 r).1 = cross + b := by
-    simp [maskedPrefixEquiv, maskedMulCheckReply, cross, zero]
-  have hreply (b : F) :
-      maskedMulCheckReply left right output w
-        ((maskedPrefixEquiv w delta).symm (q, d, b)).1
-        ((maskedPrefixEquiv w delta).symm (q, d, b)).2 r =
-      (cross + b, maskedMulCheckValue left right output delta q d r - (cross + b) * delta) := by
-    let uv := (maskedPrefixEquiv w delta).symm (q, d, b)
-    have hp := (maskedPrefixEquiv w delta).apply_symm_apply (q, d, b)
-    have hc : maskedMulCheckValue left right output delta (voleSample uv.1 uv.2 delta).w
-        (voleCommitWitness w (Fin.init uv.1)) r =
-        (maskedMulCheckReply left right output w uv.1 uv.2 r).1 * delta +
-          (maskedMulCheckReply left right output w uv.1 uv.2 r).2 :=
-      maskedMulCheckReply_correct left right output w (voleSample uv.1 uv.2 delta)
-        (valid_voleSample _ _ _) r h
-    rw [show (voleSample uv.1 uv.2 delta).w = q from congrArg Prod.fst hp,
-      show voleCommitWitness w (Fin.init uv.1) = d from congrArg (·.2.1) hp, hslope b] at hc
-    exact Prod.ext (hslope b) (by rw [hc]; ring)
-  have he := congrArg
-    (fun p => p.bind fun a => f (a, maskedMulCheckValue left right output delta q d r - a * delta))
-    (PMF.uniformOfFintype_map_add_left cross)
-  simpa only [pmf_norm, hreply] using he
-
-/-- The full receiver view in one actual interaction. Receiver initialization runs after its
-setup share has been cached and before prover initialization; later effects run in protocol order.
-Only the role-local sender interface is supplied to the honest prover. Auxiliary input is fixed
-before this fresh setup is sampled. -/
-noncomputable def maskedMulCheckReceiverView (left right output : ι → Fin n)
+/-- The full receiver view in one actual interaction, specializing `qsMaskedCheckReceiverView 2`
+via `maskedToQsReceiver` and `qsTranscriptToMasked`. Receiver initialization runs after its setup
+share has been cached and before prover initialization; later effects run in protocol order. Only
+the role-local sender interface is supplied to the honest prover. Auxiliary input is fixed before
+this fresh setup is sampled. -/
+@[expose] noncomputable def maskedMulCheckReceiverView (left right output : ι → Fin n)
     (V : Aux → ProbOracleComp (voleReceiverSpec F (n + 1))
       (VerifierStrategy (ProbOracleComp (voleReceiverSpec F (n + 1)))
         (maskedMulCheckSpec F ι n) View))
     (w : Fin n → F) (z : Aux) :
     PMF ((F × (Fin (n + 1) → F)) × Transcript (maskedMulCheckSpec F ι n) × View) :=
-  (voleWorld F (n + 1)).eval do
-    let share ← ProbOracleComp.query (.inr ())
-    let v ← liftVerifier (V z)
-    let p ← liftProver ((maskedMulCheck left right output).prover () w)
-    let (transcript, _, view) ← runAgainst (maskedMulCheckSpec F ι n)
-      (ProverStrategy.hoist liftProver _ p) (VerifierStrategy.hoist liftVerifier _ v)
-    return (share, transcript, view)
+  (qsMaskedCheckReceiverView 2 (maskedMulCheckConstraints left right output)
+    (maskedToQsReceiver V) w z).map
+    fun (share, transcript, view) => (share, qsTranscriptToMasked transcript, view)
 
-/-- Simulate the private share and full public transcript, retaining all receiver effects and
-captured continuations. The constant share handler answers every later query identically; its
-private sampling calls remain fresh. Corrections are delivered before the receiver chooses weights,
-and the affine slope is sampled only after those weights and their continuation are fixed. -/
-noncomputable def maskedMulCheckReceiverSimulate (left right output : ι → Fin n)
+/-- `maskedMulCheckReceiverView` matches running `(maskedMulCheck left right output).prover`
+directly against `V z` via `runAgainst` in `voleWorld F (n + 1)`. -/
+theorem maskedMulCheckReceiverView_eq_run (left right output : ι → Fin n)
+    (V : Aux → ProbOracleComp (voleReceiverSpec F (n + 1))
+      (VerifierStrategy (ProbOracleComp (voleReceiverSpec F (n + 1)))
+        (maskedMulCheckSpec F ι n) View))
+    (w : Fin n → F) (z : Aux) :
+    maskedMulCheckReceiverView left right output V w z =
+      (voleWorld F (n + 1)).eval do
+        let share ← ProbOracleComp.query (.inr ())
+        let v ← liftVerifier (V z)
+        let p ← liftProver ((maskedMulCheck left right output).prover () w)
+        let (transcript, _, view) ← runAgainst (maskedMulCheckSpec F ι n)
+          (ProverStrategy.hoist liftProver _ p) (VerifierStrategy.hoist liftVerifier _ v)
+        return (share, transcript, view) := by
+  simp only [maskedMulCheckReceiverView, qsMaskedCheckReceiverView, voleWorld_eval, PMF.map_bind,
+    pmf_norm, interp_norm, VOLECorrelation.senderView, interpret_liftVerifier, maskedToQsReceiver]
+  congr 1 with c : 1
+  simp [maskedMulCheck, qsMaskedCheck, liftProver, ProbOracleComp.query, OracleComp.sumHandler,
+    runAgainst, ProverStrategy.hoist, VerifierStrategy.hoist, maskedMulCheckSpec,
+    qsMaskedCheckSpec, threeMoveSpec, qsTranscriptToMasked, interpret_liftVerifier, PMF.map,
+    Function.comp_def]
+
+/-- Simulate the private share and full public transcript, directly specializing
+`qsMaskedCheckReceiverSimulate 2` via `maskedToQsReceiver` and `qsTranscriptToMasked`. -/
+@[expose] noncomputable def maskedMulCheckReceiverSimulate (left right output : ι → Fin n)
     (V : Aux → ProbOracleComp (voleReceiverSpec F (n + 1))
       (VerifierStrategy (ProbOracleComp (voleReceiverSpec F (n + 1)))
         (maskedMulCheckSpec F ι n) View))
     (z : Aux) :
-    ProbComp ((F × (Fin (n + 1) → F)) × Transcript (maskedMulCheckSpec F ι n) × View) := do
-  let delta ← ProbComp.uniform F
-  let q ← ProbComp.uniform (Fin (n + 1) → F)
-  let run := fun {α : Type} (program : ProbOracleComp (voleReceiverSpec F (n + 1)) α) =>
-    OracleComp.interpret (OracleComp.sumHandler OracleComp.query (fun _ => pure (delta, q))) program
-  let v ← run (V z)
-  let d ← ProbComp.uniform (Fin n → F)
-  let challenge ← run (v d)
-  let (r, continuation) ← run challenge
-  let a ← ProbComp.uniform F
-  let reply := (a, maskedMulCheckValue left right output delta q d r - a * delta)
-  let terminal ← run (continuation reply)
-  let view ← run terminal
-  return ((delta, q), (d, r, reply, ()), view)
-
-private noncomputable def receiverLaw (share : F × (Fin (n + 1) → F)) {α : Type}
-    (program : ProbOracleComp (voleReceiverSpec F (n + 1)) α) : PMF α :=
-  OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
-    (fun _ => PMF.pure share)) program
-
-private theorem maskedMulCheckReceiverView_eq (left right output : ι → Fin n)
-    (V : Aux → ProbOracleComp (voleReceiverSpec F (n + 1))
-      (VerifierStrategy (ProbOracleComp (voleReceiverSpec F (n + 1)))
-        (maskedMulCheckSpec F ι n) View)) (w : Fin n → F) (z : Aux) :
-    maskedMulCheckReceiverView left right output V w z = (do
-      let c ← voleIdealDist F (n + 1)
-      let v ← receiverLaw c.receiverView (V z)
-      let d := voleCommitWitness w (Fin.init c.u)
-      let challenge ← receiverLaw c.receiverView (v d)
-      let (r, continuation) ← receiverLaw c.receiverView challenge
-      let reply := maskedMulCheckReply left right output w c.u c.v r
-      let terminal ← receiverLaw c.receiverView (continuation reply)
-      let view ← receiverLaw c.receiverView terminal
-      return (c.receiverView, (d, r, reply, ()), view)) := by
-  have hinit : (voleWorld F (n + 1)).impl (.inr ()) none =
-      (voleIdealDist F (n + 1)).map fun c => (c.receiverView, some c) := by
-    simp [voleWorld, PMF.map, Function.comp_def]
-  unfold maskedMulCheckReceiverView World.eval
-  change (ProbOracleComp.runWith (State := Option (VOLECorrelation F (n + 1)))
-    (voleWorld F (n + 1)).impl _ none).map Prod.fst = _
-  erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hinit,
-    PMF.bind_map, PMF.map_bind]
-  conv_lhs =>
-    arg 2
-    ext c
-    dsimp only [Function.comp_def]
-    erw [voleWorld_cached_run (F := F) (n := n + 1) c]
-  dsimp only [voleWorld]
-  simp only [pmf_norm]
-  congr 1 with c : 1
-  simp [interpret_liftVerifier, receiverLaw, maskedMulCheck, liftProver, ProbOracleComp.query,
-    OracleComp.sumHandler, runAgainst, ProverStrategy.hoist, VerifierStrategy.hoist,
-    maskedMulCheckSpec, threeMoveSpec, VOLECorrelation.senderView, PMF.map, Function.comp_def]
+    ProbComp ((F × (Fin (n + 1) → F)) × Transcript (maskedMulCheckSpec F ι n) × View) :=
+  (fun (share, transcript, view) => (share, qsTranscriptToMasked transcript, view)) <$>
+    qsMaskedCheckReceiverSimulate 2 (maskedMulCheckConstraints left right output)
+      (maskedToQsReceiver V) z
 
 omit [DecidableEq F] [DecidableEq ι] in
-private theorem maskedMulCheckReceiverSimulate_eq (left right output : ι → Fin n)
+/-- Evaluating `maskedMulCheckReceiverSimulate` agrees with sampling a single uniform slope
+`a : F` and computing the constant term via `maskedMulCheckValue`. -/
+theorem maskedMulCheckReceiverSimulate_eval_eq (left right output : ι → Fin n)
     (V : Aux → ProbOracleComp (voleReceiverSpec F (n + 1))
       (VerifierStrategy (ProbOracleComp (voleReceiverSpec F (n + 1)))
-        (maskedMulCheckSpec F ι n) View)) (z : Aux) :
+        (maskedMulCheckSpec F ι n) View))
+    (z : Aux) :
     ProbComp.eval (maskedMulCheckReceiverSimulate left right output V z) = (do
       let delta ← PMF.uniformOfFintype F
       let q ← PMF.uniformOfFintype (Fin (n + 1) → F)
-      let v ← receiverLaw (delta, q) (V z)
+      let run {α : Type} (program : ProbOracleComp (voleReceiverSpec F (n + 1)) α) : PMF α :=
+        OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
+          (fun _ => PMF.pure (delta, q))) program
+      let v ← run (V z)
       let d ← PMF.uniformOfFintype (Fin n → F)
-      let challenge ← receiverLaw (delta, q) (v d)
-      let (r, continuation) ← receiverLaw (delta, q) challenge
+      let challenge ← run (v d)
+      let (r, continuation) ← run challenge
       let a ← PMF.uniformOfFintype F
       let reply := (a, maskedMulCheckValue left right output delta q d r - a * delta)
-      let terminal ← receiverLaw (delta, q) (continuation reply)
-      let view ← receiverLaw (delta, q) terminal
+      let terminal ← run (continuation reply)
+      let view ← run terminal
       return ((delta, q), (d, r, reply, ()), view)) := by
-  have heval {α : Type} (share : F × (Fin (n + 1) → F))
-      (program : ProbOracleComp (voleReceiverSpec F (n + 1)) α) :
-      ProbComp.eval (OracleComp.interpret
-        (OracleComp.sumHandler OracleComp.query (fun _ => pure share)) program) =
-          receiverLaw share program := by
-    change ProbComp.eval (OracleComp.interpret
-      (OracleComp.sumHandler ProbComp.unifFin (fun _ => pure share)) program) = _
-    rw [ProbOracleComp.eval_interpret]
-    simp [receiverLaw]
-  simp [maskedMulCheckReceiverSimulate, ProbComp.eval_bind, ProbComp.eval_uniform,
-    heval, PMF.map, Function.comp_def]
+  simp only [maskedMulCheckReceiverSimulate, qsMaskedCheckReceiverSimulate, maskedToQsReceiver,
+    ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    eval_interpret_voleReceiver, interp_norm, pmf_norm, qsTranscriptToMasked]
+  congr 1 with delta : 1
+  congr 1 with q : 1
+  congr 1 with v : 1
+  congr 1 with d : 1
+  congr 1 with challenge : 1
+  congr 1 with pair : 1
+  rcases pair with ⟨r, continuation⟩
+  have hreply (hi : Fin 1 → F) :
+      qsReplyPairEquiv (qsConsReply 2
+        (qsMaskedCheckValue 2 (maskedMulCheckConstraints left right output) delta q d r -
+          ∑ k : Fin 1, hi k * delta ^ (k.val + 1)) hi) =
+      (hi 0, maskedMulCheckValue left right output delta q d r - hi 0 * delta) := by
+    simp [qsReplyPairEquiv, qsConsReply, maskedMulCheckValue_eq_qsMaskedCheckValue]
+  simp only [hreply]
+  have hfun := PMF.uniformOfFintype_map_equiv (Equiv.funUnique (Fin 1) F)
+  have hb := congrArg (fun p => p.bind fun a =>
+    (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun _ => PMF.pure (delta, q)))
+      (continuation (a, maskedMulCheckValue left right output delta q d r - a * delta))).bind
+      fun terminal =>
+        (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
+          (fun _ => PMF.pure (delta, q))) terminal).bind fun view =>
+          PMF.pure ((delta, q), (d, r,
+            (a, maskedMulCheckValue left right output delta q d r - a * delta), ()), view)) hfun
+  simpa only [pmf_norm, Equiv.funUnique_apply, Fin.default_eq_zero] using hb
 
 /-- Exact simulation against every receiver strategy in the fixed three-message schedule.
 The equality retains its private setup share, full transcript and arbitrary terminal view, including
@@ -249,40 +192,17 @@ no reset, concurrent-session, runtime or plain-model ZK conclusion is asserted. 
 theorem maskedMulCheckReceiverView_eq_simulate (left right output : ι → Fin n)
     (V : Aux → ProbOracleComp (voleReceiverSpec F (n + 1))
       (VerifierStrategy (ProbOracleComp (voleReceiverSpec F (n + 1)))
-        (maskedMulCheckSpec F ι n) View)) (w : Fin n → F) (z : Aux)
+        (maskedMulCheckSpec F ι n) View))
+    (w : Fin n → F) (z : Aux)
     (h : ∀ i, w (left i) * w (right i) = w (output i)) :
     maskedMulCheckReceiverView left right output V w z =
       ProbComp.eval (maskedMulCheckReceiverSimulate left right output V z) := by
-  rw [maskedMulCheckReceiverView_eq, maskedMulCheckReceiverSimulate_eq]
-  simp only [pmf_norm, voleIdealDist]
-  pmf_swap with delta
-  have hprefix := uniform_maskedPrefix w delta (fun u v => do
-    let c := voleSample u v delta
-    let verifier ← receiverLaw c.receiverView (V z)
-    let d := voleCommitWitness w (Fin.init c.u)
-    let challenge ← receiverLaw c.receiverView (verifier d)
-    let (r, continuation) ← receiverLaw c.receiverView challenge
-    let reply := maskedMulCheckReply left right output w c.u c.v r
-    let terminal ← receiverLaw c.receiverView (continuation reply)
-    let view ← receiverLaw c.receiverView terminal
-    return (c.receiverView, (d, r, reply, ()), view))
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] at hprefix
-  rw [hprefix]
-  have hshare (q : Fin (n + 1) → F) (d : Fin n → F) (b : F) :
-      (voleSample ((maskedPrefixEquiv w delta).symm (q, d, b)).1
-        ((maskedPrefixEquiv w delta).symm (q, d, b)).2 delta).receiverView = (delta, q) :=
-    congrArg (delta, ·) (congrArg Prod.fst ((maskedPrefixEquiv w delta).apply_symm_apply (q, d, b)))
-  have hcorr (q : Fin (n + 1) → F) (d : Fin n → F) (b : F) :
-      voleCommitWitness w (Fin.init ((maskedPrefixEquiv w delta).symm (q, d, b)).1) = d :=
-    congrArg (·.2.1) ((maskedPrefixEquiv w delta).apply_symm_apply (q, d, b))
-  simp_rw [hshare, voleSample, hcorr]
-  pmf_swap with q v d challenge pair
-  rcases pair with ⟨r, continuation⟩
-  simpa only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] using
-    uniform_maskedReply left right output w delta q d r h (fun reply => do
-      let terminal ← receiverLaw (delta, q) (continuation reply)
-      let view ← receiverLaw (delta, q) terminal
-      return ((delta, q), (d, r, reply, ()), view))
+  rw [maskedMulCheckReceiverView, maskedMulCheckReceiverSimulate, ProbComp.eval_map,
+    qsMaskedCheckReceiverView_eq_simulate (by decide : 1 ≤ 2)
+      (maskedMulCheckConstraints left right output)
+      (totalDegree_maskedMulCheckConstraints_le left right output)
+      (maskedToQsReceiver V) w z
+      fun i => (eval_maskedMulCheckConstraints_eq_zero_iff left right output w i).mpr (h i)]
 
 omit [DecidableEq F] [DecidableEq ι] in
 /-- Every simulated transcript satisfies the masked equation, even when its weights were chosen
@@ -290,16 +210,19 @@ adaptively. This concerns the equation, not an arbitrary receiver's terminal dec
 theorem maskedMulCheckReceiverSimulate_accepts (left right output : ι → Fin n)
     (V : Aux → ProbOracleComp (voleReceiverSpec F (n + 1))
       (VerifierStrategy (ProbOracleComp (voleReceiverSpec F (n + 1)))
-        (maskedMulCheckSpec F ι n) View)) (z : Aux)
+        (maskedMulCheckSpec F ι n) View))
+    (z : Aux)
     {share : F × (Fin (n + 1) → F)} {transcript : Transcript (maskedMulCheckSpec F ι n)}
     {view : View}
     (hv : (share, transcript, view) ∈
       (ProbComp.eval (maskedMulCheckReceiverSimulate left right output V z)).support) :
     MaskedMulCheckAccepts left right output share transcript := by
-  rw [maskedMulCheckReceiverSimulate_eq] at hv
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hv
-  rcases hv with ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _⟩, _, _, _, _, _, _, _, rfl, rfl, -⟩
-  dsimp only [MaskedMulCheckAccepts]; ring
+  rw [maskedMulCheckReceiverSimulate, ProbComp.eval_map, PMF.mem_support_map_iff] at hv
+  obtain ⟨⟨s, t, v⟩, ht, hEq⟩ := hv
+  simp only [Prod.mk.injEq] at hEq
+  rcases hEq with ⟨rfl, rfl, rfl⟩
+  exact (maskedMulCheckAccepts_iff_qsMaskedCheckAccepts left right output s t).mpr
+    (qsMaskedCheckReceiverSimulate_accepts (by decide : 1 ≤ 2)
+      (maskedMulCheckConstraints left right output) (maskedToQsReceiver V) z ht)
 
 end Cslib.Crypto.Protocols.VOLE

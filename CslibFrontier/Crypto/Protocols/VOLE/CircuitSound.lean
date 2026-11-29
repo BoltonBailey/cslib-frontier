@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.VOLE.Circuit
-public import CslibFrontier.Crypto.Protocols.VOLE.BatchMulCheck
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
@@ -158,13 +157,10 @@ theorem toOuterMeasure_circuitVerify_le (C : Circuit (arithSignature F) (p + k) 
         a (circuitMulInput C i 0) * a (circuitMulInput C i 1) ≠ a (circuitMulOutput C i) := by
       contrapose! hfalse
       exact exists_witness_of_circuitChecks C statement.1 statement.2 a hlinear hfalse
-    have hbound := toOuterMeasure_voleMulCheck_batch_le
-      (fun i => a (circuitMulInput C i 0)) (fun i => a (circuitMulInput C i 1))
-      (fun i => a (circuitMulOutput C i)) (fun i => v (circuitMulInput C i 0).castSucc)
-      (fun i => v (circuitMulInput C i 1).castSucc) (fun i => v (circuitMulOutput C i).castSucc)
-      (fun r => (reply r).map fun ab =>
-        (ab.1 - u (Fin.last _), ab.2 - v (Fin.last _))) hmul
-    simp only [pmf_norm] at hbound ⊢
+    have hbound := toOuterMeasure_maskedMulCheckValue_le (Function.Embedding.refl F)
+      (fun i => circuitMulInput C i 0) (fun i => circuitMulInput C i 1)
+      (circuitMulOutput C) u v first.1 hmul reply
+    simp only [pmf_norm, Function.Embedding.refl_apply] at hbound ⊢
     refine le_trans ?_ hbound
     rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
     refine tsum_le_tsum fun r => mul_le_mul_of_nonneg_left ?_ zero_le
@@ -173,8 +169,10 @@ theorem toOuterMeasure_circuitVerify_le (C : Circuit (arithSignature F) (p + k) 
     change ((PMF.uniformOfFintype F).map _).toOuterMeasure {true} ≤
       ((PMF.uniformOfFintype F).map _).toOuterMeasure {true}
     rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
-    exact MeasureTheory.measure_mono fun delta hdelta =>
-      decide_eq_true ((circuitVerify_sample_iff C statement u v first r ab delta).mp hdelta).2
+    refine MeasureTheory.measure_mono fun delta hdelta => ?_
+    simp only [Set.mem_preimage, Set.mem_singleton_iff, circuitVerify, decide_eq_true_eq,
+      VOLECorrelation.receiverView, voleSample] at hdelta ⊢
+    exact (of_decide_eq_true hdelta).2
   · refine le_trans ?_ (le_add_right le_rfl)
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
     refine PMF.toOuterMeasure_bind_le _ _ _ fun r =>

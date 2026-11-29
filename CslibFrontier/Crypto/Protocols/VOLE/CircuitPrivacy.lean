@@ -140,7 +140,8 @@ theorem circuitReceiverView_eq_expand (C : Circuit (arithSignature F) (p + k) m)
         (fun i => circuitMulInput C i 1) (circuitMulOutput C)
         (circuitReceiverAdapter C statement V) (circuitTrace C statement.1 w) z).map
           (circuitExpandView C statement) := by
-  unfold circuitReceiverView maskedMulCheckReceiverView
+  rw [maskedMulCheckReceiverView_eq_run]
+  unfold circuitReceiverView
   simp only [voleWorld_eval, PMF.monad_bind_eq_bind, PMF.map_bind]
   apply PMF.bind_congr_on_support
   intro c hc
@@ -149,11 +150,13 @@ theorem circuitReceiverView_eq_expand (C : Circuit (arithSignature F) (p + k) m)
   simp only [interp_norm, pmf_norm, VOLECorrelation.senderView, interpret_liftVerifier,
     circuitReceiverAdapter]
   congr 1 with verifier : 1
-  simp [circuitCheck, maskedMulCheck, liftProver, ProbOracleComp.query,
+  simp only [circuitCheck, maskedMulCheck, qsMaskedCheck, liftProver, ProbOracleComp.query,
     OracleComp.sumHandler, runAgainst, ProverStrategy.hoist, VerifierStrategy.hoist,
-    circuitCheckSpec, maskedMulCheckSpec, threeMoveSpec,
+    circuitCheckSpec, maskedMulCheckSpec, qsMaskedCheckSpec, threeMoveSpec,
     interpret_liftVerifier, PMF.map, Function.comp_def, circuitExpandView,
-    hfirst]
+    maskedMulCheckReply_eq_qsMaskedCheckReply, interp_norm, pmf_norm]
+  have hinit : (fun i => c.u (Fin.castAdd (2 - 1) i)) = Fin.init c.u := rfl
+  rw [hinit, hfirst]
 
 /-- Exact full-view simulation against every role-local receiver for a satisfying public circuit
 statement. Auxiliary input is fixed before the trusted fresh setup; arbitrary captured private

@@ -251,10 +251,10 @@ theorem eval_simulate {n m : ℕ} (left right output : Fin m → Fin n)
       (ProbComp.eval (maskedMulCheckReceiverSimulate left right output
         ((receiver.mapFirst first).strategy n List.ofFn (Fin.val (n := m))) input)).map
           viewToLists := by
-  simp only [simulate, hlayout, maskedMulCheckReceiverSimulate, Receiver.strategy,
-    Receiver.mapFirst, interp_norm, pmf_norm, ProbOracleComp.query,
-    OracleComp.interpret_query_eq_self, pure_bind, bind_assoc, ProbComp.eval_uniform, hsample,
-    eval_replicate_sample sample hsample, inputOfMaps, List.length_ofFn]
+  rw [maskedMulCheckReceiverSimulate_eval_eq]
+  simp only [simulate, hlayout, Receiver.strategy, Receiver.mapFirst, interp_norm, pmf_norm,
+    ProbOracleComp.query, hsample, eval_replicate_sample sample hsample, inputOfMaps,
+    List.length_ofFn]
   simp only [weights_eq_ofFn, viewToLists]
   have hv (delta : F) (q : Fin (n + 1) → F) (d : Fin n → F) (r : Fin m → F) :=
     checkValue_ofFn left right output delta q d r

@@ -8,10 +8,12 @@ module
 
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Crypto.Protocols.FAEST.Conversion
+import CslibFrontier.Crypto.Protocols.VOLE.AdaptiveMulCheck
 import CslibFrontier.Crypto.Protocols.VOLE.Circuit
 import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck
 import CslibFrontier.Crypto.Protocols.VOLE.MulCheck
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Tactic.FinCases
@@ -21,10 +23,11 @@ import Mathlib.Tactic.NormNum
 # Higher-degree QuickSilver, ACT Spend degree-9 parameters, and ACT V1 RLC clients
 
 Exercises `CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck` across:
-- Completeness and full honest-receiver view simulation at `d = 1`, `d = 2` (local `MulCheck`/
-  `Circuit` compatibility checks), and `d = actSpendDegree = 9` over prime fields (`ZMod 5`,
-  `ZMod 11`), binary fields (`BinaryField 2`, `BinaryField 4`), and a non-field ring with zero
-  divisors (`ZMod 4`).
+- Completeness, full honest-receiver view simulation, and adaptive-receiver simulation at
+  `d = 1`, `d = 2` (parity with `MaskedMulCheck`, `AdaptiveMulCheck`, `MulCheck`, and
+  `Circuit`), and `d = actSpendDegree = 9` over prime fields (`ZMod 5`, `ZMod 11`), binary
+  fields (`BinaryField 2`, `BinaryField 4`), and a non-field ring with zero divisors
+  (`ZMod 4`).
 - Negative ZK and completeness witnesses (unmasked view leakage separating valid witnesses at
   `d = 9`, and a non-vanishing witness diverging from the zero-knowledge simulator).
 - Sharpness of the Schwartz–Zippel bound `d / |F|` at `d = 9` (`9 / 11`) and small-field failure
@@ -580,188 +583,6 @@ private theorem mvTotalDegree_X_le {n : ℕ} (i : Fin n) :
     simp [this]
   · exact (MvPolynomial.totalDegree_X i).le
 
-private noncomputable def mulGatePoly {n : ℕ} (a b c : Fin n) : MvPolynomial (Fin n) R :=
-  MvPolynomial.X a * MvPolynomial.X b - MvPolynomial.X c
-
-private theorem totalDegree_mulGatePoly_le {n : ℕ} (a b c : Fin n) :
-    (mulGatePoly (R := R) a b c).totalDegree ≤ 2 := by
-  rw [mulGatePoly, sub_eq_add_neg]
-  refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
-  · exact (MvPolynomial.totalDegree_mul _ _).trans
-      (Nat.add_le_add (mvTotalDegree_X_le a) (mvTotalDegree_X_le b))
-  · rw [MvPolynomial.totalDegree_neg]
-    exact (mvTotalDegree_X_le c).trans (by omega)
-
-private theorem qsHomogVerifierValue_add {n : ℕ} (d : ℕ)
-    (F₁ F₂ : MvPolynomial (Fin n) R) (delta : R) (q' : Fin n → R) :
-    qsHomogVerifierValue d (F₁ + F₂) delta q' =
-      qsHomogVerifierValue d F₁ delta q' + qsHomogVerifierValue d F₂ delta q' := by
-  let term (F : MvPolynomial (Fin n) R) (m : Fin n →₀ ℕ) : R :=
-    F.coeff m * delta ^ (d - m.sum fun _ e => e) * ∏ i : Fin n, q' i ^ m i
-  have hzero : ∀ (F : MvPolynomial (Fin n) R) m, m ∉ F.support → term F m = 0 := by
-    intro F m hm
-    simp [term, MvPolynomial.notMem_support_iff.mp hm]
-  have h1 : qsHomogVerifierValue d (F₁ + F₂) delta q' =
-      (F₁.support ∪ F₂.support).sum (term (F₁ + F₂)) :=
-    Finset.sum_subset MvPolynomial.support_add fun m _ hm => hzero _ m hm
-  have h2 : qsHomogVerifierValue d F₁ delta q' =
-      (F₁.support ∪ F₂.support).sum (term F₁) :=
-    Finset.sum_subset Finset.subset_union_left fun m _ hm => hzero _ m hm
-  have h3 : qsHomogVerifierValue d F₂ delta q' =
-      (F₁.support ∪ F₂.support).sum (term F₂) :=
-    Finset.sum_subset Finset.subset_union_right fun m _ hm => hzero _ m hm
-  rw [h1, h2, h3, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun m _ => ?_
-  dsimp only [term]
-  rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
-  ring
-
-private theorem qsHomogVerifierValue_neg {n : ℕ} (d : ℕ)
-    (F : MvPolynomial (Fin n) R) (delta : R) (q' : Fin n → R) :
-    qsHomogVerifierValue d (-F) delta q' = -qsHomogVerifierValue d F delta q' := by
-  rw [qsHomogVerifierValue, qsHomogVerifierValue]
-  rw [MvPolynomial.support_neg (p := F), ← Finset.sum_neg_distrib]
-  refine Finset.sum_congr rfl fun m _ => ?_
-  rw [AddMonoidAlgebra.coeff_neg, Finsupp.neg_apply]
-  ring
-
-private theorem qsHomogVerifierValue_sub {n : ℕ} (d : ℕ)
-    (F₁ F₂ : MvPolynomial (Fin n) R) (delta : R) (q' : Fin n → R) :
-    qsHomogVerifierValue d (F₁ - F₂) delta q' =
-      qsHomogVerifierValue d F₁ delta q' - qsHomogVerifierValue d F₂ delta q' := by
-  rw [sub_eq_add_neg, qsHomogVerifierValue_add, qsHomogVerifierValue_neg, sub_eq_add_neg]
-
-private theorem qsHomogPoly_add {n : ℕ} (d : ℕ)
-    (F₁ F₂ : MvPolynomial (Fin n) R) (w v : Fin n → R) :
-    qsHomogPoly d (F₁ + F₂) w v = qsHomogPoly d F₁ w v + qsHomogPoly d F₂ w v := by
-  let term (F : MvPolynomial (Fin n) R) (m : Fin n →₀ ℕ) : Polynomial R :=
-    Polynomial.C (F.coeff m) * Polynomial.X ^ (d - m.sum fun _ e => e) *
-      ∏ i : Fin n, qsWirePoly w v i ^ m i
-  have hzero : ∀ (F : MvPolynomial (Fin n) R) m, m ∉ F.support → term F m = 0 := by
-    intro F m hm
-    simp [term, MvPolynomial.notMem_support_iff.mp hm]
-  have h1 : qsHomogPoly d (F₁ + F₂) w v = (F₁.support ∪ F₂.support).sum (term (F₁ + F₂)) :=
-    Finset.sum_subset MvPolynomial.support_add fun m _ hm => hzero _ m hm
-  have h2 : qsHomogPoly d F₁ w v = (F₁.support ∪ F₂.support).sum (term F₁) :=
-    Finset.sum_subset Finset.subset_union_left fun m _ hm => hzero _ m hm
-  have h3 : qsHomogPoly d F₂ w v = (F₁.support ∪ F₂.support).sum (term F₂) :=
-    Finset.sum_subset Finset.subset_union_right fun m _ hm => hzero _ m hm
-  rw [h1, h2, h3, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun m _ => ?_
-  dsimp only [term]
-  rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, map_add]
-  ring
-
-private theorem qsHomogPoly_neg {n : ℕ} (d : ℕ)
-    (F : MvPolynomial (Fin n) R) (w v : Fin n → R) :
-    qsHomogPoly d (-F) w v = -qsHomogPoly d F w v := by
-  rw [qsHomogPoly, qsHomogPoly, MvPolynomial.support_neg (p := F), ← Finset.sum_neg_distrib]
-  refine Finset.sum_congr rfl fun m _ => ?_
-  rw [AddMonoidAlgebra.coeff_neg, Finsupp.neg_apply, map_neg]
-  ring
-
-private theorem qsHomogPoly_sub {n : ℕ} (d : ℕ)
-    (F₁ F₂ : MvPolynomial (Fin n) R) (w v : Fin n → R) :
-    qsHomogPoly d (F₁ - F₂) w v = qsHomogPoly d F₁ w v - qsHomogPoly d F₂ w v := by
-  rw [sub_eq_add_neg, qsHomogPoly_add, qsHomogPoly_neg, sub_eq_add_neg]
-
-private theorem qsHomogPoly_monomial {n : ℕ} (d : ℕ) (m : Fin n →₀ ℕ) (c : R)
-    (w v : Fin n → R) :
-    qsHomogPoly d (MvPolynomial.monomial m c) w v =
-      Polynomial.C c * Polynomial.X ^ (d - m.sum fun _ e => e) *
-        ∏ i : Fin n, qsWirePoly w v i ^ m i := by
-  classical
-  by_cases hc : c = 0
-  · subst hc
-    simp [qsHomogPoly]
-  · rw [qsHomogPoly, MvPolynomial.support_monomial, ite_eq_right hc, Finset.sum_singleton,
-      MvPolynomial.coeff_monomial, ite_eq_left rfl]
-
-private theorem prod_pow_finsupp_single {n : ℕ} {M : Type} [CommMonoid M] (g : Fin n → M)
-    (a : Fin n) : (∏ j : Fin n, g j ^ (Finsupp.single a 1 : Fin n →₀ ℕ) j) = g a := by
-  rw [Finset.prod_eq_single a]
-  · simp
-  · intro j _ hj
-    simp [hj.symm]
-  · intro ha
-    exact (ha (Finset.mem_univ a)).elim
-
-private theorem prod_pow_finsupp_pair {n : ℕ} {M : Type} [CommMonoid M] (g : Fin n → M)
-    (a b : Fin n) :
-    (∏ j : Fin n, g j ^ ((Finsupp.single a 1 + Finsupp.single b 1 : Fin n →₀ ℕ) j)) =
-      g a * g b := by
-  calc (∏ j : Fin n, g j ^ ((Finsupp.single a 1 + Finsupp.single b 1 : Fin n →₀ ℕ) j))
-      = (∏ j : Fin n, g j ^ (Finsupp.single a 1 : Fin n →₀ ℕ) j *
-          g j ^ (Finsupp.single b 1 : Fin n →₀ ℕ) j) := by
-        refine Finset.prod_congr rfl fun j _ => ?_
-        simp only [Finsupp.add_apply, pow_add]
-    _ = (∏ j : Fin n, g j ^ (Finsupp.single a 1 : Fin n →₀ ℕ) j) *
-        (∏ j : Fin n, g j ^ (Finsupp.single b 1 : Fin n →₀ ℕ) j) := Finset.prod_mul_distrib
-    _ = g a * g b := by
-        rw [prod_pow_finsupp_single g a, prod_pow_finsupp_single g b]
-
-private theorem qsHomogVerifierValue_C_mul_X {n : ℕ} (d : ℕ)
-    (c : R) (i : Fin n) (delta : R) (q' : Fin n → R) :
-    qsHomogVerifierValue d (MvPolynomial.C c * MvPolynomial.X i) delta q' =
-      c * q' i * delta ^ (d - 1) := by
-  classical
-  by_cases hc : c = 0
-  · subst hc
-    simp [qsHomogVerifierValue]
-  · have hmon : MvPolynomial.C c * MvPolynomial.X i =
-        MvPolynomial.monomial (Finsupp.single i 1) c := by
-      rw [MvPolynomial.C_mul_X_eq_monomial]
-    rw [hmon, qsHomogVerifierValue, MvPolynomial.support_monomial, ite_eq_right hc,
-      Finset.sum_singleton, MvPolynomial.coeff_monomial, ite_eq_left rfl,
-      Finsupp.sum_single_index rfl, prod_pow_finsupp_single]
-    ring
-
-private theorem X_mul_X_eq_monomial {n : ℕ} (a b : Fin n) :
-    (MvPolynomial.X a * MvPolynomial.X b : MvPolynomial (Fin n) R) =
-      MvPolynomial.monomial (Finsupp.single a 1 + Finsupp.single b 1) 1 := by
-  rw [MvPolynomial.X, MvPolynomial.X, MvPolynomial.monomial_mul_monomial, one_mul]
-
-private theorem sum_single_add_single {n : ℕ} (a b : Fin n) :
-    (Finsupp.single a 1 + Finsupp.single b 1 : Fin n →₀ ℕ).sum (fun _ e => e) = 2 := by
-  rw [Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl),
-    Finsupp.sum_single_index rfl, Finsupp.sum_single_index rfl]
-
-private theorem qsHomogVerifierValue_X_mul_X {n : ℕ} (d : ℕ)
-    (a b : Fin n) (delta : R) (q' : Fin n → R) :
-    qsHomogVerifierValue d (MvPolynomial.X a * MvPolynomial.X b) delta q' =
-      q' a * q' b * delta ^ (d - 2) := by
-  classical
-  by_cases h1 : (1 : R) = 0
-  · have hzero : ∀ x : R, x = 0 := fun x => by rw [← one_mul x, h1, zero_mul]
-    rw [hzero (qsHomogVerifierValue _ _ _ _), hzero (_ * _ * _)]
-  · rw [X_mul_X_eq_monomial, qsHomogVerifierValue, MvPolynomial.support_monomial, ite_eq_right h1,
-      Finset.sum_singleton, MvPolynomial.coeff_monomial, ite_eq_left rfl,
-      sum_single_add_single, prod_pow_finsupp_pair q' a b, one_mul]
-    ring
-
-private theorem qsHomogVerifierValue_mulGatePoly {n : ℕ} (a b c : Fin n)
-    (delta : R) (q' : Fin n → R) :
-    qsHomogVerifierValue 2 (mulGatePoly a b c) delta q' = q' a * q' b - q' c * delta := by
-  rw [mulGatePoly, qsHomogVerifierValue_sub, qsHomogVerifierValue_X_mul_X 2,
-    show MvPolynomial.X c = MvPolynomial.C (1 : R) * MvPolynomial.X c by simp,
-    qsHomogVerifierValue_C_mul_X 2]
-  simp
-
-private theorem qsHomogPoly_mulGatePoly {n : ℕ} (a b c : Fin n) (w v : Fin n → R) :
-    qsHomogPoly 2 (mulGatePoly a b c) w v =
-      Polynomial.C (w a * w b - w c) * Polynomial.X ^ 2 +
-        Polynomial.C (voleMulCrossTerm (w a) (v a) (w b) (v b) (v c)) * Polynomial.X +
-        Polynomial.C (voleMulConstTerm (v a) (v b)) := by
-  classical
-  rw [mulGatePoly, qsHomogPoly_sub, X_mul_X_eq_monomial, qsHomogPoly_monomial,
-    sum_single_add_single, prod_pow_finsupp_pair (qsWirePoly w v) a b, MvPolynomial.X,
-    qsHomogPoly_monomial, Finsupp.sum_single_index rfl,
-    prod_pow_finsupp_single (qsWirePoly w v) c]
-  simp only [Nat.sub_self, pow_zero, map_one, one_mul, mul_one,
-    show 2 - 1 = 1 by rfl, pow_one, qsWirePoly, voleMulCrossTerm, voleMulConstTerm, map_sub,
-    map_add, map_mul]
-  ring
-
 private noncomputable def circuitLinearRowPoly {p k m : ℕ}
     (C_circ : Circuit (arithSignature R) (p + k) m) (x : Fin p → R) (y : Fin m → R)
     (row : Fin p ⊕ Fin C_circ.size ⊕ Fin m) : MvPolynomial (Fin ((p + k) + C_circ.size)) R :=
@@ -775,7 +596,7 @@ private noncomputable def circuitConstraintPoly {p k m : ℕ}
       MvPolynomial (Fin ((p + k) + C_circ.size)) R
   | .inl row => circuitLinearRowPoly C_circ x y row
   | .inr g =>
-    mulGatePoly (circuitMulInput C_circ g 0) (circuitMulInput C_circ g 1)
+    qsMulGatePoly (circuitMulInput C_circ g 0) (circuitMulInput C_circ g 1)
       (circuitMulOutput C_circ g)
 
 private theorem totalDegree_circuitConstraintPoly_le {p k m : ℕ}
@@ -790,7 +611,7 @@ private theorem totalDegree_circuitConstraintPoly_le {p k m : ℕ}
         simpa using (mvTotalDegree_X_le j).trans (by omega)
     · rw [MvPolynomial.totalDegree_neg]
       simp
-  · exact totalDegree_mulGatePoly_le _ _ _
+  · exact totalDegree_qsMulGatePoly_le _ _ _
 
 private theorem eval_circuitLinearRowPoly {p k m : ℕ}
     (C_circ : Circuit (arithSignature R) (p + k) m) (x : Fin p → R) (y : Fin m → R)
@@ -807,7 +628,7 @@ private theorem eval_circuitConstraintPoly_circuitTrace {p k m : ℕ}
   rcases idx with row | g
   · rw [circuitConstraintPoly, eval_circuitLinearRowPoly,
       circuitTrace_linear C_circ x w y hy, sub_self]
-  · simp [circuitConstraintPoly, mulGatePoly, circuitTrace_mul C_circ x w g]
+  · simp [circuitConstraintPoly, qsMulGatePoly, circuitTrace_mul C_circ x w g]
 
 private theorem exists_witness_of_eval_circuitConstraintPoly_eq_zero {p k m : ℕ}
     (C_circ : Circuit (arithSignature R) (p + k) m) (x : Fin p → R) (y : Fin m → R)
@@ -821,7 +642,7 @@ private theorem exists_witness_of_eval_circuitConstraintPoly_eq_zero {p k m : �
     exact hr
   · intro g
     have hg := h (.inr g)
-    simp only [circuitConstraintPoly, mulGatePoly, map_sub, map_mul, MvPolynomial.eval_X,
+    simp only [circuitConstraintPoly, qsMulGatePoly, map_sub, map_mul, MvPolynomial.eval_X,
       sub_eq_zero] at hg
     exact hg
 
@@ -880,12 +701,12 @@ private theorem faestConversionVOLE_u_binary {depth outputLength : ℕ}
 end Bridges
 
 example (w v : Fin 3 → ZMod 5) (q' : Fin 3 → ZMod 5) (delta : ZMod 5) :
-    qsHomogVerifierValue 2 (mulGatePoly 0 1 2) delta q' = q' 0 * q' 1 - q' 2 * delta ∧
-      qsHomogPoly 2 (mulGatePoly 0 1 2) w v =
+    qsHomogVerifierValue 2 (qsMulGatePoly 0 1 2) delta q' = q' 0 * q' 1 - q' 2 * delta ∧
+      qsHomogPoly 2 (qsMulGatePoly 0 1 2) w v =
         Polynomial.C (w 0 * w 1 - w 2) * Polynomial.X ^ 2 +
           Polynomial.C (voleMulCrossTerm (w 0) (v 0) (w 1) (v 1) (v 2)) * Polynomial.X +
           Polynomial.C (voleMulConstTerm (v 0) (v 1)) :=
-  ⟨qsHomogVerifierValue_mulGatePoly 0 1 2 delta q', qsHomogPoly_mulGatePoly 0 1 2 w v⟩
+  ⟨qsHomogVerifierValue_qsMulGatePoly 0 1 2 delta q', qsHomogPoly_qsMulGatePoly 0 1 2 w v⟩
 
 private def sqCirc : Circuit (arithSignature (ZMod 5)) (1 + 0) 1 :=
   Circuit.oneGate .mul (fun _ => 0)
@@ -1391,5 +1212,330 @@ example :
   · rw [ZMod.card, actSpendDegree, ENNReal.le_div_iff_mul_le (Or.inl (by norm_num))
       (Or.inl (by norm_num))]
     norm_num
+
+
+/-! ### Adaptive-Receiver Simulation (`d = 1`, `d = 2`, `d = 9`) and `MaskedMulCheck` Parity -/
+
+section AdaptiveAndParity
+
+private def deg2SharedWire : Fin 1 → Fin 1 := fun _ => 0
+
+-- Exact `d = 2` specialization parity between `MaskedMulCheck` and `HigherDegreeCheck`.
+example (delta : ZMod 5) (q u v : Fin 2 → ZMod 5) (w d : Fin 1 → ZMod 5) (r : Fin 1 → ZMod 5) :
+    maskedMulCheckValue deg2SharedWire deg2SharedWire deg2SharedWire delta q d r =
+      qsMaskedCheckValue 2
+        (maskedMulCheckConstraints deg2SharedWire deg2SharedWire deg2SharedWire) delta q d r ∧
+    maskedMulCheckReply deg2SharedWire deg2SharedWire deg2SharedWire w u v r =
+      qsReplyPairEquiv (qsMaskedCheckReply 2
+        (maskedMulCheckConstraints deg2SharedWire deg2SharedWire deg2SharedWire) w u v r) ∧
+    maskedMulCheckView deg2SharedWire deg2SharedWire deg2SharedWire w =
+      (qsMaskedCheckView 2
+        (maskedMulCheckConstraints deg2SharedWire deg2SharedWire deg2SharedWire) w).map
+        (fun (share, t) => (share, qsTranscriptToMasked t)) ∧
+    ProbComp.eval
+      (maskedMulCheckSimulate (F := ZMod 5) deg2SharedWire deg2SharedWire deg2SharedWire) =
+      (ProbComp.eval (qsMaskedCheckSimulate 2
+        (maskedMulCheckConstraints deg2SharedWire deg2SharedWire deg2SharedWire))).map
+        (fun (share, t) => (share, qsTranscriptToMasked t)) :=
+  ⟨maskedMulCheckValue_eq_qsMaskedCheckValue _ _ _ delta q d r,
+    maskedMulCheckReply_eq_qsMaskedCheckReply _ _ _ w u v r,
+    rfl,
+    ProbComp.eval_map _ _⟩
+
+-- Direct-execution parity for both honest and adaptive `d = 2` views.
+example (w : Fin 1 → ZMod 4) :
+    maskedMulCheckView deg2SharedWire deg2SharedWire deg2SharedWire w =
+      (voleWorld (ZMod 4) 2).eval do
+        let receiver ← ProbOracleComp.query (.inr ())
+        let result ← (maskedMulCheck deg2SharedWire deg2SharedWire deg2SharedWire).run () w
+        return (receiver, result.1) :=
+  maskedMulCheckView_eq_run _ _ _ w
+
+private def deg2AdaptiveReceiver (z : ZMod 4) :
+    ProbOracleComp (voleReceiverSpec (ZMod 4) 2)
+      (VerifierStrategy (ProbOracleComp (voleReceiverSpec (ZMod 4) 2))
+        (maskedMulCheckSpec (ZMod 4) (Fin 1) 1) (ZMod 4 × (ZMod 4 × ZMod 4))) := do
+  let share ← ProbOracleComp.query ()
+  return fun d => do
+    let r : Fin 1 → ZMod 4 := fun _ => share.1 + share.2 0 + d 0 + z
+    return (show ProbOracleComp (voleReceiverSpec (ZMod 4) 2)
+      ((Fin 1 → ZMod 4) × VerifierStrategy (ProbOracleComp (voleReceiverSpec (ZMod 4) 2))
+        [.prover (ZMod 4 × ZMod 4) (OracleInterface.full (ZMod 4 × ZMod 4))]
+        (ZMod 4 × (ZMod 4 × ZMod 4))) from
+      pure (r, fun reply => do
+        let again ← ProbOracleComp.query ()
+        return (show ProbOracleComp (voleReceiverSpec (ZMod 4) 2)
+          (ZMod 4 × (ZMod 4 × ZMod 4)) from pure (again.1 + again.2 1, reply))))
+
+example (z : ZMod 4) :
+    maskedMulCheckReceiverView deg2SharedWire deg2SharedWire deg2SharedWire
+        deg2AdaptiveReceiver (fun _ => 1) z =
+      (qsMaskedCheckReceiverView 2
+        (maskedMulCheckConstraints deg2SharedWire deg2SharedWire deg2SharedWire)
+        (maskedToQsReceiver deg2AdaptiveReceiver) (fun _ => 1) z).map
+        (fun (share, t, view) => (share, qsTranscriptToMasked t, view)) ∧
+    maskedMulCheckReceiverView deg2SharedWire deg2SharedWire deg2SharedWire
+        deg2AdaptiveReceiver (fun _ => 1) z =
+      ProbComp.eval (maskedMulCheckReceiverSimulate deg2SharedWire deg2SharedWire deg2SharedWire
+        deg2AdaptiveReceiver z) :=
+  ⟨rfl, maskedMulCheckReceiverView_eq_simulate _ _ _ _ _ _ (by decide)⟩
+
+-- Soundness specialization `toOuterMeasure_maskedMulCheckValue_le` at `d = 2` with nonzero masks.
+example (a : (Fin 1 → ZMod 11) → PMF (ZMod 11 × ZMod 11)) :
+    (do
+      let r ← PMF.uniformOfFintype (Fin 1 → ZMod 11)
+      let ab ← a r
+      let delta ← PMF.uniformOfFintype (ZMod 11)
+      let q : Fin 2 → ZMod 11 := fun j => ![1, 3] j * delta + ![2, 4] j
+      return decide (maskedMulCheckValue deg2SharedWire deg2SharedWire deg2SharedWire
+        delta q ![1] r = ab.1 * delta + ab.2)).toOuterMeasure {true} ≤
+      (11 : ℝ≥0∞)⁻¹ + (1 - (11 : ℝ≥0∞)⁻¹) * (2 / (11 : ℝ≥0∞)) := by
+  have h := toOuterMeasure_maskedMulCheckValue_le (Function.Embedding.refl (ZMod 11))
+    deg2SharedWire deg2SharedWire deg2SharedWire ![1, 3] ![2, 4] ![1]
+    ⟨0, by decide⟩ a
+  simpa only [ZMod.card, Nat.cast_ofNat, Function.Embedding.refl_apply] using h
+
+-- Adaptive-receiver simulation at `d = actSpendDegree = 9` (`n = 2`, `8` fresh VOLE masks,
+-- total setup length `10`): receiver chooses weights from its key, raw tags (including a mask
+-- tag), corrections, auxiliary input `z`, and a retained private coin, and re-reads its cached
+-- share after the reply and during termination.
+private abbrev SpendShare (R : Type) := R × (Fin (2 + (actSpendDegree - 1)) → R)
+private abbrev SpendProto (R : Type) := qsMaskedCheckSpec R (Fin 1) 2 actSpendDegree
+private abbrev SpendRecvM (R : Type) :=
+  ProbOracleComp (voleReceiverSpec R (2 + (actSpendDegree - 1)))
+private abbrev SpendCoinView (R : Type) := Bool × SpendShare R × SpendShare R × R × R
+
+private def spendAdaptiveWeight {R : Type} [Add R] (share : SpendShare R)
+    (d_corr : Fin 2 → R) (z : R) : R :=
+  share.1 + share.2 0 + share.2 9 + d_corr 0 + d_corr 1 + z
+
+private noncomputable def spendCoinReceiver {R : Type} [CommRing R] (z : R) :
+    SpendRecvM R (VerifierStrategy (SpendRecvM R) (SpendProto R) (SpendCoinView R)) := do
+  let share ← ProbOracleComp.query ()
+  return fun d_corr => do
+    let coin ← ProbOracleComp.sample (ProbComp.uniform Bool)
+    let r : Fin 1 → R := fun _ => if coin then spendAdaptiveWeight share d_corr z else 0
+    return (show SpendRecvM R ((Fin 1 → R) ×
+      VerifierStrategy (SpendRecvM R)
+        [.prover (Fin actSpendDegree → R) (OracleInterface.full (Fin actSpendDegree → R))]
+        (SpendCoinView R)) from
+      pure (r, fun reply => do
+        let afterReply ← ProbOracleComp.query ()
+        return (show SpendRecvM R (SpendCoinView R) from do
+          let terminal ← ProbOracleComp.query ()
+          return (coin, afterReply, terminal, r 0, reply 0 + reply 8))))
+
+-- Key, raw witness/mask tags, and corrections each influence the degree-9 adaptive challenge.
+example :
+    spendAdaptiveWeight ((1 : ZMod 5), 0) 0 0 ≠ spendAdaptiveWeight (0, 0) 0 0 ∧
+    spendAdaptiveWeight (0, fun j => if j = 9 then (1 : ZMod 5) else 0) 0 0 ≠
+      spendAdaptiveWeight (0, 0) 0 0 ∧
+    spendAdaptiveWeight (0, 0) ![1, 0] 0 ≠ spendAdaptiveWeight (0, 0) 0 0 := by decide
+
+-- Distinct valid degree-9 witnesses yield identical adaptive-receiver full views over `ZMod 5`.
+example (z : ZMod 5) :
+    qsMaskedCheckReceiverView actSpendDegree (fun _ : Fin 1 => (spendPoly (R := ZMod 5)))
+        spendCoinReceiver ![1, 1] z =
+      qsMaskedCheckReceiverView actSpendDegree (fun _ : Fin 1 => (spendPoly (R := ZMod 5)))
+        spendCoinReceiver ![2, 2] z := by
+  have h1 : ∀ _ : Fin 1, MvPolynomial.eval ![1, 1] (spendPoly (R := ZMod 5)) = 0 := fun _ => by
+    rw [spendPoly_eval_eq]; decide
+  have h2 : ∀ _ : Fin 1, MvPolynomial.eval ![2, 2] (spendPoly (R := ZMod 5)) = 0 := fun _ => by
+    rw [spendPoly_eval_eq]; decide
+  rw [qsMaskedCheckReceiverView_eq_simulate (by decide : 1 ≤ actSpendDegree) _
+      (fun _ => totalDegree_spendPoly_le) _ _ _ h1,
+    qsMaskedCheckReceiverView_eq_simulate (by decide : 1 ≤ actSpendDegree) _
+      (fun _ => totalDegree_spendPoly_le) _ _ _ h2]
+
+-- Adaptive-receiver simulation at `d = 9` over a non-field ring with zero divisors (`ZMod 4`).
+example (z : ZMod 4) :
+    qsMaskedCheckReceiverView actSpendDegree (fun _ : Fin 1 => (spendPoly (R := ZMod 4)))
+        spendCoinReceiver ![2, 0] z =
+      ProbComp.eval (qsMaskedCheckReceiverSimulate actSpendDegree
+        (fun _ : Fin 1 => (spendPoly (R := ZMod 4))) spendCoinReceiver z) := by
+  refine qsMaskedCheckReceiverView_eq_simulate (by decide : 1 ≤ actSpendDegree) _
+    (fun _ => totalDegree_spendPoly_le) _ _ _ fun _ => ?_
+  rw [spendPoly_eval_eq]
+  decide
+
+-- Boundary `d = 1` (`0` mask wires, `Fin 0 → F` higher reply) adaptive-receiver simulation.
+private def deg1Receiver (z : ZMod 5) :
+    ProbOracleComp (voleReceiverSpec (ZMod 5) 1)
+      (VerifierStrategy (ProbOracleComp (voleReceiverSpec (ZMod 5) 1))
+        (qsMaskedCheckSpec (ZMod 5) (Fin 1) 1 1) (ZMod 5)) := do
+  let share ← ProbOracleComp.query ()
+  return fun d_corr => pure (show ProbOracleComp (voleReceiverSpec (ZMod 5) 1)
+    ((Fin 1 → ZMod 5) × VerifierStrategy (ProbOracleComp (voleReceiverSpec (ZMod 5) 1))
+      [.prover (Fin 1 → ZMod 5) (OracleInterface.full (Fin 1 → ZMod 5))] (ZMod 5)) from
+    pure (fun _ => share.1 + d_corr 0 + z, fun reply =>
+      pure (show ProbOracleComp (voleReceiverSpec (ZMod 5) 1) (ZMod 5) from pure (reply 0))))
+
+example (z : ZMod 5) :
+    let linPoly : MvPolynomial (Fin 1) (ZMod 5) := MvPolynomial.X 0 - MvPolynomial.C 2
+    qsMaskedCheckReceiverView 1 (fun _ : Fin 1 => linPoly) deg1Receiver (fun _ => 2) z =
+      ProbComp.eval (qsMaskedCheckReceiverSimulate 1 (fun _ : Fin 1 => linPoly)
+        deg1Receiver z) := by
+  refine qsMaskedCheckReceiverView_eq_simulate (by decide : 1 ≤ 1) _ ?_ _ _ _ ?_
+  · intro _
+    rw [sub_eq_add_neg]
+    exact (MvPolynomial.totalDegree_add _ _).trans
+      (max_le (MvPolynomial.totalDegree_X 0).le (by simp))
+  · intro _
+    simp
+
+-- Negative adaptive-receiver test at `d = 1`: false witness `0` (`0 - 2 = 3 ≠ 0` in `ZMod 5`)
+-- produces a rejecting transcript excluded from `qsMaskedCheckReceiverSimulate`.
+example :
+    let linPoly : MvPolynomial (Fin 1) (ZMod 5) := MvPolynomial.X 0 - MvPolynomial.C 2
+    qsMaskedCheckReceiverView 1 (fun _ : Fin 1 => linPoly) deg1Receiver 0 0 ≠
+      ProbComp.eval (qsMaskedCheckReceiverSimulate 1 (fun _ : Fin 1 => linPoly)
+        deg1Receiver 0) := by
+  intro linPoly heq
+  have hdeg1 : linPoly.totalDegree ≤ 1 := by
+    dsimp only [linPoly]
+    rw [sub_eq_add_neg]
+    exact (MvPolynomial.totalDegree_add _ _).trans
+      (max_le (MvPolynomial.totalDegree_X 0).le (by simp))
+  let bad : ((ZMod 5) × (Fin 1 → ZMod 5)) ×
+      Transcript (qsMaskedCheckSpec (ZMod 5) (Fin 1) 1 1) × ZMod 5 :=
+    ((1, 0), (0, fun _ => 1, 0, ()), 0)
+  have hreal : bad ∈ (qsMaskedCheckReceiverView 1 (fun _ : Fin 1 => linPoly)
+      deg1Receiver 0 0).support := by
+    have hrun : qsMaskedCheckReceiverView 1 (fun _ : Fin 1 => linPoly)
+        deg1Receiver 0 0 = (voleIdealDist (ZMod 5) 1).map fun c =>
+          let d_corr := voleCommitWitness 0 (fun i => c.u (Fin.castAdd 0 i))
+          let r : Fin 1 → ZMod 5 := fun _ => c.delta + d_corr 0 + 0
+          let rep := qsMaskedCheckReply 1 (fun _ : Fin 1 => linPoly) 0 c.u c.v r
+          (c.receiverView, (d_corr, r, rep, ()), rep 0) := by
+      unfold qsMaskedCheckReceiverView
+      rw [voleWorld_eval]
+      simp [deg1Receiver, qsMaskedCheck, liftProver, liftVerifier, runAgainst,
+        ProverStrategy.hoist, VerifierStrategy.hoist, qsMaskedCheckSpec, threeMoveSpec,
+        ProbOracleComp.query, OracleComp.sumHandler, VOLECorrelation.senderView,
+        VOLECorrelation.receiverView, PMF.map, Function.comp_def]
+    rw [hrun, PMF.mem_support_map_iff]
+    refine ⟨voleSample 0 0 1, (mem_support_voleIdealDist_iff _).mpr (valid_voleSample _ _ _), ?_⟩
+    have hrep : qsMaskedCheckReply 1 (fun _ : Fin 1 => linPoly) 0
+        (0 : Fin 1 → ZMod 5) 0 (fun _ => 1) = 0 := by
+      funext j
+      simp only [qsMaskedCheckReply, Finset.univ_unique, Fin.default_eq_zero, Fin.isValue,
+        Finset.sum_singleton, one_mul, qsMaskCoeff, Pi.zero_apply]
+      split_ifs <;> simp only [add_zero] <;>
+        exact coeff_qsHomogPoly_zero_v_lt linPoly hdeg1 0 j.isLt
+    have hrec0 : (fun _ : Fin 1 => (0 : ZMod 5)) = 0 := rfl
+    simp [bad, voleSample, VOLECorrelation.receiverView, voleCommitWitness, hrec0, hrep]
+  rw [heq] at hreal
+  have hacc : qsHomogVerifierValue 1 linPoly 1 (voleAdjustReceiver (fun _ => 0) 0 1) = 0 := by
+    have h := qsMaskedCheckReceiverSimulate_accepts (by decide : 1 ≤ 1)
+      (fun _ : Fin 1 => linPoly) deg1Receiver 0 hreal
+    simpa [QSMaskedCheckAccepts, qsMaskedCheckValue, qsMaskValue, qsPolySum] using h
+  have hval : qsHomogVerifierValue 1 linPoly 1 (voleAdjustReceiver (fun _ => 0) 0 1) =
+      (-2 : ZMod 5) := by
+    let c0 : VOLECorrelation (ZMod 5) 1 := voleSample 0 0 1
+    have hzero0 : (qsHomogPoly 1 linPoly 0 c0.v).coeff 0 = 0 :=
+      coeff_qsHomogPoly_zero_v_lt linPoly hdeg1 0 (by decide)
+    have h := qsHomogVerifierValue_eq_eval hdeg1 0 c0 (valid_voleSample _ _ _)
+    simp only [qsPolySum, Fin.sum_univ_one, Fin.val_zero, pow_zero, mul_one, hzero0, add_zero] at h
+    simpa [c0, voleSample, voleCommitWitness, linPoly] using h
+  exact absurd (hval.symm.trans hacc) (by decide)
+
+-- Boundary `n = 0`, `ι = Fin 0` at `d = 9`: still consumes `8` fresh mask coordinates.
+private def emptyDeg9Receiver (_ : Unit) :
+    ProbOracleComp (voleReceiverSpec (ZMod 2) 8)
+      (VerifierStrategy (ProbOracleComp (voleReceiverSpec (ZMod 2) 8))
+        (qsMaskedCheckSpec (ZMod 2) (Fin 0) 0 actSpendDegree) (ZMod 2)) := do
+  let share ← ProbOracleComp.query ()
+  return fun _ => pure (show ProbOracleComp (voleReceiverSpec (ZMod 2) 8)
+    ((Fin 0 → ZMod 2) × VerifierStrategy (ProbOracleComp (voleReceiverSpec (ZMod 2) 8))
+      [.prover (Fin actSpendDegree → ZMod 2) (OracleInterface.full (Fin actSpendDegree → ZMod 2))]
+      (ZMod 2)) from
+    pure (Fin.elim0, fun reply => do
+      let again ← ProbOracleComp.query ()
+      return (show ProbOracleComp (voleReceiverSpec (ZMod 2) 8) (ZMod 2) from
+        pure (share.1 + again.2 7 + reply 8))))
+
+example :
+    qsMaskedCheckReceiverView actSpendDegree
+        (Fin.elim0 : Fin 0 → MvPolynomial (Fin 0) (ZMod 2)) emptyDeg9Receiver Fin.elim0 () =
+      ProbComp.eval (qsMaskedCheckReceiverSimulate actSpendDegree
+        (Fin.elim0 : Fin 0 → MvPolynomial (Fin 0) (ZMod 2)) emptyDeg9Receiver ()) :=
+  qsMaskedCheckReceiverView_eq_simulate (by decide : 1 ≤ actSpendDegree) _
+    (fun i => Fin.elim0 i) _ _ _ (fun i => Fin.elim0 i)
+
+-- Negative adaptive-receiver test at `d = 9`: false witness `![2, 0]` (`2 ^ 9 - 0 = 2 ≠ 0` in
+-- `ZMod 5`) produces a rejecting transcript excluded from `qsMaskedCheckReceiverSimulate`.
+private def spendConstReceiver (_ : Unit) :
+    SpendRecvM (ZMod 5) (VerifierStrategy (SpendRecvM (ZMod 5)) (SpendProto (ZMod 5)) Unit) :=
+  pure fun _ => pure (show SpendRecvM (ZMod 5) ((Fin 1 → ZMod 5) ×
+    VerifierStrategy (SpendRecvM (ZMod 5))
+      [.prover (Fin actSpendDegree → ZMod 5) (OracleInterface.full (Fin actSpendDegree → ZMod 5))]
+      Unit) from
+    pure (fun _ => 1, fun _ => pure (show SpendRecvM (ZMod 5) Unit from pure ())))
+
+example :
+    qsMaskedCheckReceiverView actSpendDegree (fun _ : Fin 1 => (spendPoly (R := ZMod 5)))
+        spendConstReceiver ![2, 0] () ≠
+      ProbComp.eval (qsMaskedCheckReceiverSimulate actSpendDegree
+        (fun _ : Fin 1 => (spendPoly (R := ZMod 5))) spendConstReceiver ()) := by
+  intro heq
+  have hdeg9 : (spendPoly (R := ZMod 5)).totalDegree ≤ 9 := totalDegree_spendPoly_le
+  have hreal : (badDeg9View.1, badDeg9View.2, ()) ∈
+      (qsMaskedCheckReceiverView actSpendDegree (fun _ : Fin 1 => (spendPoly (R := ZMod 5)))
+        spendConstReceiver ![2, 0] ()).support := by
+    have hrun : qsMaskedCheckReceiverView actSpendDegree
+        (fun _ : Fin 1 => (spendPoly (R := ZMod 5))) spendConstReceiver ![2, 0] () =
+        (voleIdealDist (ZMod 5) 10).map fun c =>
+          (c.receiverView, (voleCommitWitness ![2, 0] (fun i => c.u (Fin.castAdd 8 i)),
+            fun _ => 1,
+            qsMaskedCheckReply 9 (fun _ : Fin 1 => (spendPoly (R := ZMod 5))) ![2, 0] c.u c.v
+              (fun _ => 1), ()), ()) := by
+      unfold qsMaskedCheckReceiverView
+      rw [voleWorld_eval]
+      simp [spendConstReceiver, qsMaskedCheck, liftProver, liftVerifier, runAgainst,
+        ProverStrategy.hoist, VerifierStrategy.hoist, qsMaskedCheckSpec, threeMoveSpec,
+        ProbOracleComp.query, OracleComp.sumHandler, VOLECorrelation.senderView, PMF.map,
+        Function.comp_def, actSpendDegree]
+    rw [hrun, PMF.mem_support_map_iff]
+    refine ⟨voleSample 0 0 1,
+      (mem_support_voleIdealDist_iff _).mpr (valid_voleSample _ _ _), ?_⟩
+    have hrep : qsMaskedCheckReply 9 (fun _ : Fin 1 => (spendPoly (R := ZMod 5)))
+        ![2, 0] (0 : Fin 10 → ZMod 5) 0 (fun _ => 1) = fun _ => 0 := by
+      funext j
+      simp only [qsMaskedCheckReply, Finset.univ_unique, Fin.default_eq_zero, Fin.isValue,
+        Finset.sum_singleton, one_mul, qsMaskCoeff, Pi.zero_apply]
+      split_ifs <;> simp only [add_zero] <;>
+        exact coeff_qsHomogPoly_zero_v_lt spendPoly hdeg9 ![2, 0] j.isLt
+    simp only [badDeg9View, VOLECorrelation.receiverView, voleSample, Pi.zero_apply, zero_mul,
+      add_zero, voleCommitWitness, Prod.mk.injEq, true_and, and_true]
+    exact ⟨funext fun i => by simp, hrep⟩
+  rw [heq] at hreal
+  have hacc := qsMaskedCheckReceiverSimulate_accepts (by decide : 1 ≤ actSpendDegree)
+    (fun _ : Fin 1 => (spendPoly (R := ZMod 5))) spendConstReceiver () hreal
+  have hval : qsMaskedCheckValue 9 (fun _ : Fin 1 => (spendPoly (R := ZMod 5)))
+      1 (fun _ => 0) ![2, 0] (fun _ => 1) = 2 := by
+    let c0 : VOLECorrelation (ZMod 5) 2 := voleSample 0 0 1
+    have hcw : (fun _ : Fin 2 => (0 : ZMod 5)) = c0.w := funext fun _ => by simp [c0, voleSample]
+    have hcu : ![2, 0] = voleCommitWitness ![2, 0] c0.u :=
+      funext fun _ => by simp [c0, voleSample, voleCommitWitness]
+    rw [qsMaskedCheckValue]
+    simp only [Finset.univ_unique, Fin.default_eq_zero, Fin.isValue, Finset.sum_singleton,
+      one_mul, qsMaskValue, zero_mul, Finset.sum_const_zero, add_zero]
+    rw [hcw, hcu, show (1 : ZMod 5) = c0.delta from rfl,
+      qsHomogVerifierValue_eq_eval hdeg9 ![2, 0] c0 (valid_voleSample _ _ _)]
+    have hzero_poly : ∀ k : Fin 9, (qsHomogPoly 9 (spendPoly (R := ZMod 5)) ![2, 0] c0.v).coeff k =
+        0 := fun k => coeff_qsHomogPoly_zero_v_lt spendPoly hdeg9 ![2, 0] k.isLt
+    have hsum0 : qsPolySum 9 (fun k => (qsHomogPoly 9 spendPoly ![2, 0] c0.v).coeff k) c0.delta =
+        0 := by
+      simp [qsPolySum, hzero_poly]
+    rw [hsum0, add_zero, spendPoly_eval_eq]
+    change ((2 : ZMod 5) ^ 9 - 0) * (1 : ZMod 5) ^ 9 = 2
+    decide
+  dsimp only [QSMaskedCheckAccepts, badDeg9View, actSpendDegree] at hacc
+  rw [hval] at hacc
+  have hsum : qsPolySum 9 (fun _ : Fin 9 => (0 : ZMod 5)) 1 = 0 := by simp [qsPolySum]
+  rw [hsum] at hacc
+  exact absurd hacc (by decide)
+
+end AdaptiveAndParity
 
 end CslibFrontierTests.Crypto.VOLEHigherDegreeCheck
