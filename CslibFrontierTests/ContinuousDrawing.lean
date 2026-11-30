@@ -381,6 +381,31 @@ example : ∃ cuts : loopDrawing.DiskCuts, ∀ e,
   obtain ⟨H, hH⟩ := hs e
   exact ⟨H, fun st => ⟨fun he => hH st (Or.inl he), fun he => hH st (Or.inr he)⟩⟩
 
+private theorem joinedIn_loopDrawing_compl : JoinedIn loopDrawing.supportᶜ (2 : ℂ) 3 := by
+  rw [loopDrawing_support]
+  let U := {z : ℂ | 1 < z.re}
+  have hU : Convex ℝ U := (convex_Ioi 1).linear_preimage Complex.reLm
+  have h2U : (2 : ℂ) ∈ U := by norm_num [U]
+  have h3U : (3 : ℂ) ∈ U := by norm_num [U]
+  refine ((hU.isPathConnected ⟨2, h2U⟩).joinedIn _ h2U _ h3U).mono ?_
+  intro z hz hmem
+  exact (show 1 < z.re from hz).not_ge
+    ((Complex.re_le_norm z).trans (mem_sphere_zero_iff_norm.mp hmem).le)
+
+private theorem not_joinedIn_loopDrawing_compl_of_norm {w : ℂ} (hw : 1 ≤ ‖w‖) :
+    ¬ JoinedIn loopDrawing.supportᶜ (0 : ℂ) w := by
+  rw [loopDrawing_support]
+  intro hj
+  have hp := isPreconnected_range hj.somePath.continuous
+  obtain ⟨z, ⟨t, rfl⟩, hz⟩ := hp.intermediate_value
+    (⟨0, hj.somePath.source⟩ : (0 : ℂ) ∈ range hj.somePath)
+    (⟨1, hj.somePath.target⟩ : w ∈ range hj.somePath)
+    continuous_norm.continuousOn ⟨by rw [norm_zero]; exact zero_le_one, hw⟩
+  exact hj.somePath_mem t (mem_sphere_zero_iff_norm.mpr hz)
+
+private theorem not_joinedIn_loopDrawing_compl : ¬ JoinedIn loopDrawing.supportᶜ (0 : ℂ) 2 :=
+  not_joinedIn_loopDrawing_compl_of_norm (by norm_num)
+
 -- One choice of cuts preserves joins on the exterior circle and its separation from the origin.
 example : ∃ cuts : loopDrawing.DiskCuts, Disjoint cuts.support (insert 0 (sphere 0 2)) ∧
     (∀ z ∈ sphere (0 : ℂ) 2, ∀ w ∈ sphere (0 : ℂ) 2, JoinedIn cuts.supportᶜ z w) ∧
@@ -412,15 +437,29 @@ example : ∃ cuts : loopDrawing.DiskCuts, Disjoint cuts.support (insert 0 (sphe
       ((hcircle.joinedIn z hz w hw).mono houter)
   · intro z hz hjoin
     have horig := (hj 0 (mem_insert _ _) z (mem_insert_of_mem _ hz)).mp hjoin
-    have hp := isPreconnected_range horig.somePath.continuous
-    obtain ⟨w, ⟨t, rfl⟩, hw⟩ := hp.intermediate_value
-      (⟨0, horig.somePath.source⟩ : (0 : ℂ) ∈ range horig.somePath)
-      (⟨1, horig.somePath.target⟩ : z ∈ range horig.somePath)
-      continuous_norm.continuousOn
-      (show (1 : ℝ) ∈ Icc ‖(0 : ℂ)‖ ‖z‖ by rw [mem_sphere_zero_iff_norm.mp hz]; norm_num)
-    have hmem : horig.somePath t ∈ sphere (0 : ℂ) 1 := mem_sphere_zero_iff_norm.mpr hw
-    have hunit : sphere (0 : ℂ) 1 ⊆ loopDrawing.support := loopDrawing_support.ge
-    exact horig.somePath_mem t (hunit hmem)
+    exact not_joinedIn_loopDrawing_compl_of_norm
+      (by rw [mem_sphere_zero_iff_norm.mp hz]; norm_num) horig
+
+-- A single polygonal replacement preserves both a join and a separation of the original loop.
+example : ∃ P : oneLoop.PolygonalDrawing, P.IsEmbedding ∧
+    JoinedIn P.supportᶜ (2 : ℂ) 3 ∧ ¬ JoinedIn P.supportᶜ (0 : ℂ) 2 := by
+  let x : Fin 3 → ℂ := ![0, 2, 3]
+  let K := range x
+  have hK : IsClosed K := (finite_range x).isClosed
+  have hd : Disjoint loopDrawing.support K := by
+    apply Set.disjoint_left.mpr
+    rintro _ hz ⟨i, rfl⟩
+    have he := loopDrawing_norm _ hz
+    fin_cases i <;> norm_num [x] at he
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  obtain ⟨cuts, hdisj, hcut⟩ :=
+    loopDrawing_embedding.exists_diskCuts_preserving_joins_on_closed hdecl hK hd
+  obtain ⟨P, hP, _, _, _, hpoly⟩ :=
+    cuts.exists_polygonal_embedding_preserving_joins_on_closed loopDrawing_embedding hdecl hK hdisj
+  have hj (i j : Fin 3) := (hpoly _ (mem_range_self i) _ (mem_range_self j)).trans
+    (hcut _ (mem_range_self i) _ (mem_range_self j))
+  exact ⟨P, hP, (hj 1 2).mpr joinedIn_loopDrawing_compl,
+    fun h => not_joinedIn_loopDrawing_compl ((hj 0 1).mp h)⟩
 
 -- The middle replacement of the loop can be homotoped away from its center.
 example :

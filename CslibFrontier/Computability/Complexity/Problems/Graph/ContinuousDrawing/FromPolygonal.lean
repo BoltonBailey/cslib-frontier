@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
-import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
+public import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 
 /-!
 # Continuous drawings from polygonal drawings
@@ -30,7 +30,7 @@ open Cslib.Polygonal Set
 variable {G : Graph} (P : PolygonalDrawing G)
 
 /-- Traverse the listed segments of each edge on equal subintervals of its path time. -/
-noncomputable def toContinuousDrawing : ContinuousDrawing G where
+@[expose] noncomputable def toContinuousDrawing : ContinuousDrawing G where
   vertex := P.vertex
   route e := (P.route e).toPath.cast (P.endpoint_eq e false).symm (P.endpoint_eq e true).symm
 

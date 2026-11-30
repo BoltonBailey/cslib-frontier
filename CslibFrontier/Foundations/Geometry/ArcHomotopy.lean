@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Topology.Homotopy.Path
+import CslibFrontier.Foundations.Topology.PathHomotopy
 import Mathlib.Topology.Homotopy.Affine
 import Mathlib.Topology.TietzeExtension
 
@@ -71,14 +72,9 @@ theorem exists_open_forall_path_homotopy_of_injective {a b : ℂ}
         · obtain rfl := mem_singleton_iff.mp ht
           change AffineMap.lineMap (p (r (q 1))) (q 1) (s : ℝ) = (q' 1)
           rw [hr1, p.target, q.target, AffineMap.lineMap_same_apply, q'.target] }
-  refine ⟨H.trans J, fun st => ?_⟩
-  rw [Path.Homotopy.trans_apply]
-  split
-  · exact hsub (mem_range_self _)
-  · rename_i hs
-    by_contra hn
-    exact hq (mem_range_self st.2)
-      ⟨(⟨2 * (st.1 : ℝ) - 1, unitInterval.two_mul_sub_one_mem_iff.2
-        ⟨(not_le.mp hs).le, st.1.property.2⟩⟩, q st.2), hn, rfl⟩
+  refine ⟨H.trans J, H.trans_mem J (fun _ => hsub (mem_range_self _)) ?_⟩
+  intro st
+  by_contra hn
+  exact hq (mem_range_self st.2) ⟨(st.1, q st.2), hn, rfl⟩
 
 end Cslib

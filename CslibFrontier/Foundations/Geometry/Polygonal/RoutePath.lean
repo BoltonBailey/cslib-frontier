@@ -7,8 +7,10 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Polygonal.Route
-public import Mathlib.Topology.Path
+public import CslibFrontier.Foundations.Geometry.Polygonal.Join
+public import Mathlib.Topology.Homotopy.Path
+import CslibFrontier.Foundations.Topology.PathHomotopy
+public import Mathlib.Analysis.Convex.PathConnected
 import Mathlib.Algebra.Order.Floor.Semiring
 import Mathlib.Topology.Algebra.Affine
 import Mathlib.Topology.LocallyFinite
@@ -19,6 +21,8 @@ import Mathlib.Topology.LocallyFinite
 Each listed segment occupies one equal time interval. Adjacent pieces agree at their common
 endpoint, giving a continuous path with an exact evaluation formula for every closed piece.
 A simple route's path identifies only equal times or its two end times.
+After attaching segments to both ends, the equal-time traversal is homotopic
+within the route support to traversing the three pieces in sequence.
 -/
 
 public section
@@ -133,6 +137,107 @@ theorem image_toPath_extend : p.toPath.extend '' Icc 0 1 = p.support := by
     refine ⟨p.position i t / p.segments, ⟨div_nonneg hpos.1 p.segments_pos.le,
       (div_le_one p.segments_pos).mpr hpos.2⟩, ?_⟩
     exact (p.toPath_extend_eq_eval i ht).trans hz
+
+/-- Traversing the two attached segments and the old route in three stages is homotopic
+to traversing the resulting route at equal time per segment. The homotopy fixes the
+endpoints and stays in the resulting route's support. -/
+theorem exists_homotopy_toPath_attach (x y : ℂ) :
+    let r := (p.prepend x).append y
+    ∃ (hstart : x = r.start) (hfinish : y = r.finish)
+      (H : (((Path.segment x p.start).trans p.toPath).trans (Path.segment p.finish y)).Homotopy
+        (r.toPath.cast hstart hfinish)),
+      range H ⊆ r.support := by
+  intro r
+  let n : ℝ := r.segments
+  have hn : n = (p.segments : ℝ) + 2 := by
+    change (((p.segments + 1 + 1 : ℕ) : ℝ)) = _
+    simp only [Nat.cast_add, Nat.cast_one]
+    ring
+  have hp := p.segments_pos
+  have hn₀ : 0 < n := by linarith
+  have h₁ : 1 ≤ n := by linarith
+  let a : unitInterval := ⟨1 / n, (div_pos zero_lt_one hn₀).le, (div_le_one hn₀).mpr h₁⟩
+  let b : unitInterval := ⟨((p.segments : ℝ) + 1) / n,
+    div_nonneg (by linarith) hn₀.le, (div_le_one hn₀).mpr (by linarith)⟩
+  let q := r.toPath
+  have hstart : x = r.start := by
+    change x = ((p.prepend x).append y).endpoint false
+    rw [endpoint_append]
+    rfl
+  have hfinish : y = r.finish := by
+    change y = ((p.prepend x).append y).endpoint true
+    rw [endpoint_append]
+    rfl
+  have hsub (s u t : unitInterval) :
+      q.subpath s u t = q.extend ((1 - t.val) * s.val + t.val * u.val) :=
+    (q.extend_apply (Set.Icc.convexComb s u t).property).symm
+  have hzero : (0 : unitInterval).val = 0 := rfl
+  have hone : (1 : unitInterval).val = 1 := rfl
+  have hleft (t : unitInterval) :
+      q.subpath 0 a t = AffineMap.lineMap x p.start t.val := by
+    rw [hsub]
+    have htime : (1 - t.val) * (0 : unitInterval).val + t.val * a.val =
+        r.position (0 : Fin (p.prepend x).segments).castSucc t / n := by
+      simp only [hzero, a, position, Fin.val_castSucc, Fin.val_zero,
+        Nat.cast_zero]
+      ring
+    rw [htime]
+    exact (r.toPath_extend_eq_eval _ t.property).trans
+      ((eval_append_castSucc _ y _ _).trans (eval_prepend_zero x p _))
+  have hright (t : unitInterval) :
+      q.subpath b 1 t = AffineMap.lineMap p.finish y t.val := by
+    rw [hsub]
+    have htime : (1 - t.val) * b.val + t.val * (1 : unitInterval).val =
+        r.position (Fin.last (p.prepend x).segments) t / n := by
+      have hpos : r.position (Fin.last (p.prepend x).segments) t =
+          (p.segments : ℝ) + 1 + t.val := by
+        change (((p.prepend x).segments : ℕ) : ℝ) + t.val = _
+        rw [segments_prepend, Nat.cast_add, Nat.cast_one]
+      rw [hpos]
+      change (1 - t.val) * (((p.segments : ℝ) + 1) / n) + t.val * 1 = _
+      rw [hn]
+      field_simp
+      ring
+    rw [htime]
+    change r.toPath.extend (r.position _ t / (r.segments : ℝ)) = _
+    exact (r.toPath_extend_eq_eval (Fin.last (p.prepend x).segments) t.property).trans
+      ((eval_append_last _ y _).trans
+              (congrArg (fun z => AffineMap.lineMap z y t.val) (endpoint_prepend x p true)))
+  have hmiddle (t : unitInterval) : q.subpath a b t = p.toPath t := by
+    obtain ⟨i, u, hu, hpos, heval⟩ := p.exists_eval_toPath t
+    rw [hsub]
+    have htime : (1 - t.val) * a.val + t.val * b.val = r.position i.succ.castSucc u / n := by
+      have heq : r.position i.succ.castSucc u = 1 + p.position i u :=
+        (position_append_castSucc (p.prepend x) y i.succ u).trans (position_prepend_succ x p i u)
+      rw [heq, ← hpos]
+      change (1 - t.val) * (1 / n) + t.val * (((p.segments : ℝ) + 1) / n) =
+        (1 + (p.segments : ℝ) * t.val) / n
+      ring
+    rw [htime]
+    change r.toPath.extend (r.position i.succ.castSucc u / (r.segments : ℝ)) = _
+    exact (r.toPath_extend_eq_eval i.succ.castSucc hu).trans
+      ((eval_append_castSucc _ y _ _).trans ((eval_prepend_succ x p i u).trans heval.symm))
+  have ha : q a = p.start := by
+    have h := hleft 1
+    rwa [Path.target, hone, AffineMap.lineMap_apply_one] at h
+  have hb : q b = p.finish := by
+    have h := hright 0
+    rwa [Path.source, hzero, AffineMap.lineMap_apply_zero] at h
+  have hx : x = q 0 := hstart.trans q.source.symm
+  have hy : y = q 1 := hfinish.trans q.target.symm
+  have hL : (q.subpath 0 a).cast hx ha.symm = Path.segment x p.start := Path.ext (funext hleft)
+  have hM : (q.subpath a b).cast ha.symm hb.symm = p.toPath := Path.ext (funext hmiddle)
+  have hR : (q.subpath b 1).cast hb.symm hy = Path.segment p.finish y := Path.ext (funext hright)
+  obtain ⟨J, hJ⟩ := q.exists_homotopy_three_subpaths 0 a b 1
+  have hsource : (((q.subpath 0 a).trans (q.subpath a b)).trans (q.subpath b 1)).cast hx hy =
+      ((Path.segment x p.start).trans p.toPath).trans (Path.segment p.finish y) := by
+    rw [Path.cast_trans _ _ _ hb.symm, Path.cast_trans _ _ _ ha.symm, hL, hM, hR]
+  have htarget : (q.subpath 0 1).cast hx hy = q.cast hstart hfinish := by
+    rw [Path.subpath_zero_one]
+    rfl
+  refine ⟨hstart, hfinish, (J.pathCast hx hy).cast hsource htarget, ?_⟩
+  rw [← r.image_toPath_extend, r.toPath.image_extend_of_subset Subset.rfl]
+  exact hJ
 
 /-- A simple route's traversal identifies only equal times or the two end times. -/
 theorem IsSimple.eq_or_ends_of_toPath_extend_eq {p : Route} (hp : p.IsSimple)

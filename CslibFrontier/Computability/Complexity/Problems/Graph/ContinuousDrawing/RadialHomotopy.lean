@@ -7,9 +7,10 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ProtectedMiddle
 public import Mathlib.Topology.Homotopy.Path
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
+import CslibFrontier.Foundations.Topology.PathHomotopy
 import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Topology.Homotopy.Affine
 
@@ -19,6 +20,8 @@ import Mathlib.Topology.Homotopy.Affine
 Give the cut support a parametrization that preserves every middle arc at its
 original times. Interpolation to the radial ends then fixes the middle arcs and
 can be confined to convex neighborhoods at the endpoints.
+A homotopy of the protected middle then extends to the full route by
+attaching its unchanged radial ends.
 -/
 
 public section
@@ -91,6 +94,162 @@ noncomputable def DiskCuts.routeWithRadialEnds {D : ContinuousDrawing G} (cuts :
       div_self (cuts.start_mem e).1.ne', AffineMap.lineMap_apply_one])
     (by rw [cuts.radialExtend_of_finish_le e (cuts.finish_mem e).2.le,
       div_self (sub_pos.mpr (cuts.finish_mem e).2).ne', AffineMap.lineMap_apply_one])
+
+private theorem DiskCuts.radial_subpath_eq_segment {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (e : Fin G.edges.length) (x y : unitInterval)
+    (h : ((x : ℝ) ≤ cuts.start e ∧ (y : ℝ) ≤ cuts.start e) ∨
+      (cuts.finish e ≤ x ∧ cuts.finish e ≤ y)) :
+    let p := cuts.routeWithRadialEnds e
+    p.subpath x y = Path.segment (p x) (p y) := by
+  intro p
+  ext t
+  let z := Set.Icc.convexComb x y t
+  have hz : (z : ℝ) = AffineMap.lineMap (x : ℝ) (y : ℝ) (t : ℝ) := by
+    rw [Set.Icc.coe_convexComb, AffineMap.lineMap_apply_module]
+    ring
+  change cuts.radialExtend e z = AffineMap.lineMap (cuts.radialExtend e x)
+    (cuts.radialExtend e y) (t : ℝ)
+  have interpolate {S : Set ℝ} (hS : Convex ℝ S) (hx : (x : ℝ) ∈ S) (hy : (y : ℝ) ∈ S)
+      {a b : ℂ} (slope origin scale : ℝ)
+      (hformula : ∀ u ∈ S,
+        cuts.radialExtend e u = AffineMap.lineMap a b (slope * (u - origin) / scale)) :
+      cuts.radialExtend e z = AffineMap.lineMap (cuts.radialExtend e x)
+        (cuts.radialExtend e y) (t : ℝ) := by
+    have hzS : (z : ℝ) ∈ S := by
+      rw [hz]
+      exact hS.lineMap_mem hx hy t.property
+    rw [hformula z hzS, hformula x hx, hformula y hy, ← AffineMap.apply_lineMap]
+    congr 1
+    rw [hz]
+    simp only [AffineMap.lineMap_apply_module, smul_eq_mul]
+    ring
+  rcases h with ⟨hx, hy⟩ | ⟨hx, hy⟩
+  · refine interpolate (convex_Iic (cuts.start e)) hx hy
+      (a := cuts.contact (e, false)) (b := D.vertex (G.edgeEndpoint e false))
+      (-1) (cuts.start e) (cuts.start e) ?_
+    intro u hu
+    simpa only [neg_one_mul, neg_sub] using cuts.radialExtend_of_le_start e hu
+  · refine interpolate (convex_Ici (cuts.finish e)) hx hy
+      (a := cuts.contact (e, true)) (b := D.vertex (G.edgeEndpoint e true))
+      1 (cuts.finish e) (1 - cuts.finish e) ?_
+    intro u hu
+    simpa only [one_mul] using cuts.radialExtend_of_finish_le e hu
+
+/-- Replacing a protected middle path by an endpoint-fixed homotopy gives a homotopy
+of the full radial route after attachment of its two inner segments. The deformation
+stays in any set containing the radial route and the middle homotopy. -/
+theorem DiskCuts.exists_routeHomotopy_of_middle {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    (e : Fin G.edges.length)
+    {q : Path (cuts.innerContact (e, false)) (cuts.innerContact (e, true))}
+    (H : (cuts.middlePath e).Homotopy q) {U : Set ℂ}
+    (hroute : range (cuts.routeWithRadialEnds e) ⊆ U) (hH : ∀ st, H st ∈ U) :
+    ∃ J : (cuts.routeWithRadialEnds e).Homotopy
+        (((Path.segment (D.vertex (G.edgeEndpoint e false)) (cuts.innerContact (e, false))).trans
+          q).trans (Path.segment (cuts.innerContact (e, true)) (D.vertex (G.edgeEndpoint e true)))),
+      ∀ st, J st ∈ U := by
+  let p := cuts.routeWithRadialEnds e
+  have ha := (cuts.start_mem e).1
+  have hb := (cuts.finish_mem e).2
+  have hab := cuts.trimmedTime_lt e
+  have ha₁ : cuts.start e ≤ 1 := hab.le.trans hb.le
+  have hb₀ : 0 ≤ cuts.finish e := ha.le.trans hab.le
+  let a : unitInterval := ⟨cuts.start e, ha.le, ha₁⟩
+  let b : unitInterval := ⟨cuts.finish e, hb₀, hb.le⟩
+  let c : unitInterval := ⟨cuts.start e / 4, by positivity, by linarith⟩
+  let d : unitInterval := ⟨cuts.finish e + 3 * (1 - cuts.finish e) / 4,
+    by linarith, by linarith⟩
+  have hca : (c : ℝ) ≤ cuts.start e := by change cuts.start e / 4 ≤ _; linarith
+  have hbd : cuts.finish e ≤ (d : ℝ) := by change _ ≤ cuts.finish e + _; linarith
+  have hpa : p a = cuts.contact (e, false) := by
+    change cuts.radialExtend e (cuts.start e) = _
+    rw [cuts.radialExtend_of_mem_trimmedTimes e ⟨le_rfl, hab.le⟩]
+    rfl
+  have hpb : p b = cuts.contact (e, true) := by
+    change cuts.radialExtend e (cuts.finish e) = _
+    rw [cuts.radialExtend_of_mem_trimmedTimes e ⟨hab.le, le_rfl⟩]
+    rfl
+  have hpc : p c = cuts.innerContact (e, false) := by
+    change cuts.radialExtend e (cuts.start e / 4) = _
+    rw [cuts.radialExtend_of_le_start e hca, ContinuousDrawing.DiskCuts.innerContact]
+    rw [show (cuts.start e - cuts.start e / 4) / cuts.start e = 1 - 1 / 4 by
+      field_simp]
+    exact AffineMap.lineMap_apply_one_sub _ _ _
+  have hpd : p d = cuts.innerContact (e, true) := by
+    change cuts.radialExtend e (cuts.finish e + 3 * (1 - cuts.finish e) / 4) = _
+    rw [cuts.radialExtend_of_finish_le e hbd, ContinuousDrawing.DiskCuts.innerContact]
+    rw [show (cuts.finish e + 3 * (1 - cuts.finish e) / 4 - cuts.finish e) /
+        (1 - cuts.finish e) = 1 - 1 / 4 from by
+      field_simp; ring]
+    exact AffineMap.lineMap_apply_one_sub _ _ _
+  have htrim : p.subpath a b = (cuts.trimmedPath e).cast hpa hpb := by
+    ext t
+    let z := Set.Icc.convexComb a b t
+    have hz : (z : ℝ) = AffineMap.lineMap (cuts.start e) (cuts.finish e) (t : ℝ) := by
+      rw [Set.Icc.coe_convexComb, AffineMap.lineMap_apply_module]
+      rfl
+    change cuts.radialExtend e z = (D.route e).extend
+      (AffineMap.lineMap (cuts.start e) (cuts.finish e) (t : ℝ))
+    rw [← hz, cuts.radialExtend_of_mem_trimmedTimes e]
+    exact ⟨show a ≤ z from Set.Icc.le_convexComb hab.le t,
+      show z ≤ b from Set.Icc.convexComb_le hab.le t⟩
+  let L := Path.segment (D.vertex (G.edgeEndpoint e false)) (cuts.innerContact (e, false))
+  let R := Path.segment (cuts.innerContact (e, true)) (D.vertex (G.edgeEndpoint e true))
+  obtain ⟨M, hM⟩ := p.exists_homotopy_three_subpaths c a b d
+  obtain ⟨F, hF⟩ := p.exists_homotopy_three_subpaths 0 c d 1
+  let full := (((Path.Homotopy.refl (p.subpath 0 c)).hcomp M).hcomp
+    (Path.Homotopy.refl (p.subpath d 1))).trans F
+  let A := full.pathCast p.source.symm p.target.symm
+  have hsub (x y : unitInterval) (st : unitInterval × unitInterval) :
+      (Path.Homotopy.refl (p.subpath x y)) st ∈ U :=
+    hroute (mem_range_self (Set.Icc.convexComb x y st.2))
+  have hA (st : unitInterval × unitInterval) : A st ∈ U :=
+    Path.Homotopy.trans_mem _ _
+      (Path.Homotopy.hcomp_mem _ _
+        (Path.Homotopy.hcomp_mem _ _ (hsub 0 c) (fun st => hroute (hM (mem_range_self st))))
+        (hsub d 1))
+      (fun st => hroute (hF (mem_range_self st))) st
+  have castSegment (x y : unitInterval) {v w : ℂ} (hx : p x = v) (hy : p y = w)
+      (ht : ((x : ℝ) ≤ cuts.start e ∧ (y : ℝ) ≤ cuts.start e) ∨
+        (cuts.finish e ≤ x ∧ cuts.finish e ≤ y)) :
+      (p.subpath x y).cast hx.symm hy.symm = Path.segment v w := by
+    rw [cuts.radial_subpath_eq_segment e x y ht]
+    ext t
+    change AffineMap.lineMap (p x) (p y) (t : ℝ) = AffineMap.lineMap v w (t : ℝ)
+    rw [hx, hy]
+  have hL : (p.subpath 0 c).cast p.source.symm hpc.symm = L :=
+    castSegment 0 c p.source hpc (Or.inl ⟨ha.le, hca⟩)
+  have hR : (p.subpath d 1).cast hpd.symm p.target.symm = R :=
+    castSegment d 1 hpd p.target (Or.inr ⟨hbd, hb.le⟩)
+  have hleft := castSegment c a hpc hpa (Or.inl ⟨hca, le_rfl⟩)
+  have hright := castSegment b d hpb hpd (Or.inr ⟨le_rfl, hbd⟩)
+  have htrim' : (p.subpath a b).cast hpa.symm hpb.symm = cuts.trimmedPath e := by
+    rw [htrim]
+    rfl
+  have hmid : (((p.subpath c a).trans (p.subpath a b)).trans (p.subpath b d)).cast
+      hpc.symm hpd.symm = cuts.middlePath e := by
+    rw [Path.cast_trans _ _ _ hpb.symm, Path.cast_trans _ _ _ hpa.symm, hleft, htrim', hright]
+    rfl
+  have hstart : (((p.subpath 0 c).trans
+      (((p.subpath c a).trans (p.subpath a b)).trans (p.subpath b d))).trans
+        (p.subpath d 1)).cast p.source.symm p.target.symm =
+      (L.trans (cuts.middlePath e)).trans R := by
+    rw [Path.cast_trans _ _ _ hpd.symm, Path.cast_trans _ _ _ hpc.symm, hL, hmid, hR]
+  have hfinish : (p.subpath 0 1).cast p.source.symm p.target.symm = p := by
+    rw [Path.subpath_zero_one]
+    rfl
+  let A' := A.cast hstart hfinish
+  let B := ((Path.Homotopy.refl L).hcomp H).hcomp (Path.Homotopy.refl R)
+  refine ⟨A'.symm.trans B, Path.Homotopy.trans_mem _ _ ?_ ?_⟩
+  · intro st
+    exact hA (unitInterval.symm st.1, st.2)
+  · intro st
+    apply Path.Homotopy.hcomp_mem
+    · exact fun st => Path.Homotopy.hcomp_mem _ _
+        (fun st => hroute ⟨Set.Icc.convexComb (0 : unitInterval) c st.2, by
+          exact congrFun (congrArg DFunLike.coe hL) st.2⟩) hH st
+    · intro st
+      exact hroute ⟨Set.Icc.convexComb d (1 : unitInterval) st.2,
+        congrFun (congrArg DFunLike.coe hR) st.2⟩
 
 private theorem DiskCuts.radialExtend_mem_startSegment {D : ContinuousDrawing G}
     (cuts : D.DiskCuts) (e : Fin G.edges.length) {t : ℝ} (ht : t ∈ Icc 0 (cuts.start e)) :
