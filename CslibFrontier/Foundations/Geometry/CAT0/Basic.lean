@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.InnerProductSpace.Basic
 public import Mathlib.Analysis.Normed.Lp.PiLp
+public import CslibFrontier.Foundations.Analysis.Normed.PiLpDist
 public import Mathlib.Topology.MetricSpace.Pseudo.Defs
 import Mathlib.Geometry.Euclidean.Triangle
 
@@ -190,15 +191,6 @@ instance _root_.Cslib.CompleteCAT0Space.ofInnerProductSpace {E : Type*} [NormedA
     linarith⟩
 
 /-! ### Finite `ℓ²` products -/
-
-/-- The squared distance in a finite `ℓ²` product of metric spaces is the sum of the squared
-distances of the coordinates. (`PiLp.dist_sq_eq_of_L2` is the version for normed groups.) -/
-theorem _root_.PiLp.dist_sq_eq_sum {ι : Type*} [Fintype ι] {X : ι → Type*}
-    [∀ i, PseudoMetricSpace (X i)] (f g : PiLp 2 X) :
-    dist f g ^ 2 = ∑ i, dist (f i) (g i) ^ 2 := by
-  rw [PiLp.dist_eq_sum (by norm_num), ENNReal.toReal_ofNat, ← Real.rpow_natCast,
-    ← Real.rpow_mul (Finset.sum_nonneg fun i _ => by positivity)]
-  norm_num
 
 /-- A finite `ℓ²` product of CAT(0) spaces is CAT(0): the inequality of Bruhat and Tits adds up
 over the coordinates. -/
