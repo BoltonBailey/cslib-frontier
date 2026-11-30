@@ -947,6 +947,7 @@ public import CslibFrontier.Algorithms.Lean.EditDistance.Hirschberg
 public import CslibFrontier.Computability.Complexity.Problems.BipartitePerfectMatching.Membership
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Token
 public import CslibFrontier.Probability.Distributional.Search
+public import CslibFrontier.Computability.Complexity.Problems.InfluenceMaximization
 public import CslibFrontier.Computability.Complexity.Problems.FeedbackArcSet
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Basic
 public import CslibFrontier.Algorithms.Lean.Scheduling.Precedence
