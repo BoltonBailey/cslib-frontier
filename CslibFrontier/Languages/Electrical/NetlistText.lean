@@ -111,12 +111,26 @@ namespace Cslib.Electrical.Text
 /-- Whether `c` separates words: a space, a tab or a carriage return. -/
 def isBlank (c : Char) : Bool := c == ' ' || c == '\t' || c == '\r'
 
-/-- The pieces of `cs` between the characters satisfying `p` (with empty pieces). -/
+/-- The pieces of `cs` between the characters satisfying `p` (with empty pieces): core's
+`List.splitOnP` (`Cslib.Electrical.Text.splitBy_eq_splitOnP`), defined here by structural
+recursion because the bodies of `List.splitOnP` and `List.splitOnPTR` are not exposed to
+modules, so that the kernel can evaluate `parse` in a module that imports this one. -/
 def splitBy (p : Char → Bool) : List Char → List (List Char)
   | [] => [[]]
   | c :: cs =>
     let r := splitBy p cs
     if p c then [] :: r else (c :: r.headD []) :: r.tail
+
+/-- `splitBy` is core's `List.splitOnP`, so core's lemmas about it apply. -/
+theorem splitBy_eq_splitOnP (p : Char → Bool) : ∀ cs : List Char, splitBy p cs = cs.splitOnP p
+  | [] => List.splitOnP_nil.symm
+  | c :: cs => by
+    rw [splitBy, List.splitOnP_cons_eq_ite_modifyHead, splitBy_eq_splitOnP p cs]
+    split
+    · rfl
+    · cases h : cs.splitOnP p with
+      | nil => exact absurd h (List.splitOnP_ne_nil p cs)
+      | cons a r => rfl
 
 /-- The lines of a text. -/
 def lines (cs : List Char) : List (List Char) := splitBy (· == '\n') cs
