@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.BTree.Comparisons.Query
 public import CslibFrontier.DataStructure.BTree.Range
+import CslibFrontier.Foundations.Data.Nat.MulPred
 
 /-!
 # Comparison cost of B-tree closed-interval queries
@@ -80,10 +81,8 @@ private theorem two_mul_rootKeys_add_le {m : ℕ} (c : BTree α β) (hr : 2 * c.
   cases c with
   | leaf => simp
   | node first rest =>
-    obtain ⟨h, hh⟩ := Nat.exists_eq_succ_of_ne_zero (n := (node first rest).height)
+    exact Nat.add_mul_pred_le hr
       (by have := height_first_succ_le (first := first) (rest := rest); omega)
-    rw [hh, Nat.succ_sub_one, Nat.mul_succ]
-    omega
 
 /-- For an occupied first child of a node and per-level charge `m ≥ 4 * t - 2`, the child's
 budget fits below the root of its parent. -/
