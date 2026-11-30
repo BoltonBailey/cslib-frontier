@@ -10,13 +10,15 @@ module
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.Arith
 public import Mathlib.Algebra.Polynomial.FieldDivision
 import Mathlib.Data.List.GetD
+import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
 /-!
 # Computable Euclidean division and GCD on polynomial coefficient lists over a field
 
 Over a field `K` with decidable equality, this module defines computable polynomial long division
-(`Polynomial.CoeffList.divMod`, `div`, `mod`) and Euclidean greatest common divisor
+(`Polynomial.CoeffList.divMod`, `div`, `mod`), modular exponentiation
+(`Polynomial.CoeffList.powMod`) and Euclidean greatest common divisor
 (`Polynomial.CoeffList.gcd`) on little-endian coefficient lists (`List K`), and proves exact
 correspondence with Euclidean division and GCD in `K[X]`.
 
@@ -30,6 +32,7 @@ Division by an empty or all-zero divisor list returns `([], trim a)`, matching `
   coefficient lists over `K`.
 * `Polynomial.CoeffList.div`, `Polynomial.CoeffList.mod`, `Polynomial.CoeffList.negMod`: Euclidean
   quotient, remainder, and negated remainder lists.
+* `Polynomial.CoeffList.powMod`: binary modular exponentiation.
 * `Polynomial.CoeffList.gcdStep`, `Polynomial.CoeffList.gcd`: iterative Euclidean GCD on
   coefficient lists over `K`.
 
@@ -41,6 +44,7 @@ Division by an empty or all-zero divisor list returns `([], trim a)`, matching `
 * `Polynomial.CoeffList.length_mod_lt`: `(mod a b).length < (trim b).length` when
   `ofCoeffList b ≠ 0`.
 * `Polynomial.CoeffList.mod_eq_nil_iff_dvd`: `mod a b = [] ↔ ofCoeffList b ∣ ofCoeffList a`.
+* `Polynomial.CoeffList.ofCoeffList_powMod`: `powMod base e m` computes `base ^ e % m` in `K[X]`.
 * `Polynomial.CoeffList.ofCoeffList_gcd`, `Polynomial.CoeffList.ofCoeffList_gcd_dvd_left`,
   `Polynomial.CoeffList.ofCoeffList_gcd_dvd_right`, `Polynomial.CoeffList.dvd_ofCoeffList_gcd`:
   `gcd` computes `EuclideanDomain.gcd` in `K[X]` and satisfies the universal GCD divisibility laws.
@@ -313,6 +317,37 @@ theorem length_negMod_lt {a b : List K} (hb : ofCoeffList b ≠ 0) :
 @[simp] theorem ofCoeffList_negMod (a b : List K) :
     ofCoeffList (negMod a b) = -ofCoeffList a % ofCoeffList b := by
   rw [negMod, ofCoeffList_mod, ofCoeffList_neg]
+
+/-! ### Modular exponentiation -/
+
+omit [DecidableEq K] in
+/-- Reducing twice modulo the same polynomial is reducing once. -/
+theorem _root_.Polynomial.mod_mod (a m : K[X]) : a % m % m = a % m := by
+  rw [Polynomial.mod_eq_of_dvd_sub]
+  exact ⟨-(a / m), by linear_combination EuclideanDomain.div_add_mod a m⟩
+
+/-- Binary modular exponentiation `base ^ e mod m` on polynomial coefficient lists. -/
+@[expose] def powMod (base : List K) (e : ℕ) (m : List K) : List K :=
+  if e = 0 then mod [1] m
+  else
+    let half := powMod base (e / 2) m
+    let sq := mod (mul half half) m
+    if e % 2 = 0 then sq else mod (mul sq base) m
+termination_by e
+
+/-- `powMod base e m` represents `(ofCoeffList base) ^ e % ofCoeffList m`. -/
+theorem ofCoeffList_powMod (base : List K) (e : ℕ) (m : List K) :
+    ofCoeffList (powMod base e m) = (ofCoeffList base) ^ e % ofCoeffList m := by
+  induction e using Nat.strong_induction_on with
+  | _ e ih =>
+    rw [powMod]
+    split_ifs with he0 hev
+    · simp [he0, ofCoeffList_cons]
+    all_goals simp only [ofCoeffList_mod, ofCoeffList_mul,
+      ih (e / 2) (Nat.div_lt_self (Nat.pos_of_ne_zero he0) Nat.one_lt_two)]
+    · rw [← Polynomial.mul_mod, ← pow_add, show e / 2 + e / 2 = e by omega]
+    · rw [← Polynomial.mul_mod, Polynomial.mul_mod, Polynomial.mod_mod, ← Polynomial.mul_mod,
+        ← pow_add, ← pow_succ, show e / 2 + e / 2 + 1 = e by omega]
 
 /-! ### Euclidean greatest common divisor -/
 

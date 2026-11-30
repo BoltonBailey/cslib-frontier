@@ -14,9 +14,10 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Algebra.CharP.Frobenius
-import Mathlib.Data.Nat.Log
+import Mathlib.Data.List.Prime
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.FieldTheory.Finite.GaloisField
+import Mathlib.FieldTheory.Finite.Trace
 
 /-!
 # Characteristic-Independent Cantor–Zassenhaus Finite-Field Root Finding
@@ -31,9 +32,9 @@ Given a coefficient list `p : List F` representing a nonzero univariate polynomi
 most `d` over a finite field `F` of cardinality `q = Fintype.card F`:
 
 1. **Linear squarefree part (`linearPartCL`)**: computes `g₀ = gcd(p, X^q - X mod p)` using
-   binary modular exponentiation (`powModCL`), isolating the squarefree product of distinct linear
-   factors `X - r` (`r ∈ F`) and discarding irreducible factors of degree greater than `1` as well
-   as root multiplicities (`[vonZurGathenGerhard2013]`, §14.5).
+   binary modular exponentiation (`Polynomial.CoeffList.powMod`), isolating the squarefree product
+   of distinct linear factors `X - r` (`r ∈ F`) and discarding irreducible factors of degree greater
+   than `1` as well as root multiplicities (`[vonZurGathenGerhard2013]`, §14.5).
 2. **Degree-one characteristic-independent splitting (`czSplitPoly`, `czRefineList`)**:
    specializes equal-degree splitting to degree `1`:
    - In odd characteristic (`q % 2 = 1`), splits factors using `(X - a)^((q - 1)/2) - 1 mod g`
@@ -66,8 +67,6 @@ general equal-degree factors of degree greater than `1`.
 
 ## Main definitions
 
-- `Cslib.Algorithms.Algebra.CantorZassenhaus.powModCL`: binary modular exponentiation on
-  coefficient lists.
 - `Cslib.Algorithms.Algebra.CantorZassenhaus.tracePolyModCL`: Frobenius trace polynomial modulo a
   coefficient list for characteristic-2 splitting.
 - `Cslib.Algorithms.Algebra.CantorZassenhaus.linearPartCL`: squarefree linear part
@@ -78,8 +77,6 @@ general equal-degree factors of degree greater than `1`.
 
 ## Main results
 
-- `Cslib.Algorithms.Algebra.CantorZassenhaus.ofCoeffList_powModCL`: correctness of binary
-  modular exponentiation on coefficient lists.
 - `Cslib.Algorithms.Algebra.CantorZassenhaus.isQueryBounded_findRootsCZ`: `findRootsCZ` makes at
   most `rounds` uniform queries.
 - `Cslib.Algorithms.Algebra.CantorZassenhaus.findRootsCZ_sound`: every returned element is a root
@@ -103,62 +100,11 @@ namespace Cslib.Algorithms.Algebra.CantorZassenhaus
 open Polynomial Polynomial.CoeffList Cslib Cslib.OracleComp Cslib.Probability.PMF
 open scoped ENNReal
 
-section PolyModHelper
-
-universe u
-
-variable {F : Type u} [Field F]
-
-private theorem poly_mod_mod (a m : Polynomial F) : (a % m) % m = a % m :=
-  Polynomial.mod_eq_of_dvd_sub ⟨-(a / m), by
-    have ha := EuclideanDomain.div_add_mod a m; linear_combination ha⟩
-
-end PolyModHelper
-
 section Deterministic
 
 universe u
 
 variable {F : Type u} [Field F] [DecidableEq F]
-
-/-- Binary modular exponentiation `base ^ e mod m` on polynomial coefficient lists. -/
-@[expose]
-def powModCL (base : List F) (e : ℕ) (m : List F) : List F :=
-  if e = 0 then CoeffList.mod [1] m
-  else
-    let half := powModCL base (e / 2) m
-    let sq := CoeffList.mod (CoeffList.mul half half) m
-    if e % 2 = 0 then sq else CoeffList.mod (CoeffList.mul sq base) m
-termination_by e
-
-/-- `powModCL base e m` represents `(ofCoeffList base) ^ e % ofCoeffList m`. -/
-theorem ofCoeffList_powModCL (base : List F) (e : ℕ) (m : List F) :
-    ofCoeffList (powModCL base e m) = (ofCoeffList base) ^ e % ofCoeffList m := by
-  induction e using Nat.strong_induction_on with
-  | _ e ih =>
-    rw [powModCL]
-    split_ifs with he0 hev
-    · subst he0; simp [ofCoeffList_mod, ofCoeffList_cons, ofCoeffList_nil]
-    · have hlt : e / 2 < e := Nat.div_lt_self (Nat.pos_of_ne_zero he0) (by norm_num)
-      have hhalf := ih (e / 2) hlt
-      simp only [ofCoeffList_mod, ofCoeffList_mul, hhalf]
-      have heq : e = e / 2 + e / 2 := by omega
-      conv_rhs => rw [heq, pow_add]
-      exact (Polynomial.mul_mod _ _ _).symm
-    · have hlt : e / 2 < e := Nat.div_lt_self (Nat.pos_of_ne_zero he0) (by norm_num)
-      have hhalf := ih (e / 2) hlt
-      simp only [ofCoeffList_mod, ofCoeffList_mul, hhalf]
-      have heq : e = (e / 2 + e / 2) + 1 := by omega
-      conv_rhs => rw [heq, pow_add, pow_one, pow_add]
-      rw [← Polynomial.mul_mod ((ofCoeffList base) ^ (e / 2))
-        ((ofCoeffList base) ^ (e / 2)) (ofCoeffList m)]
-      have h1 := Polynomial.mul_mod
-        ((ofCoeffList base) ^ (e / 2) * (ofCoeffList base) ^ (e / 2))
-        (ofCoeffList base) (ofCoeffList m)
-      have h2 := Polynomial.mul_mod
-        ((ofCoeffList base) ^ (e / 2) * (ofCoeffList base) ^ (e / 2) % ofCoeffList m)
-        (ofCoeffList base) (ofCoeffList m)
-      rw [h1, h2, poly_mod_mod]
 
 /-- Trace polynomial `∑_{k=0}^{m-1} (a * X)^(2^k) mod g` for characteristic-2 degree-one splitting
 (`[vonZurGathenGerhard2013]`, Exercise 14.16). -/
@@ -187,7 +133,7 @@ private theorem ofCoeffList_tracePolyModCL (m : ℕ) (a : F) (g : List F) :
       dsimp only [step]
       have hsq : ofCoeffList (CoeffList.mod (CoeffList.mul cur cur) g) % ofCoeffList g =
           (Polynomial.C a * Polynomial.X) ^ (2 ^ (j + 1)) % ofCoeffList g := by
-        simp only [ofCoeffList_mod, ofCoeffList_mul, poly_mod_mod]
+        simp only [ofCoeffList_mod, ofCoeffList_mul, Polynomial.mod_mod]
         rw [pow_succ, pow_mul, sq]
         calc
           (ofCoeffList cur * ofCoeffList cur) % ofCoeffList g
@@ -212,7 +158,7 @@ private theorem ofCoeffList_tracePolyModCL (m : ℕ) (a : F) (g : List F) :
       rw [hsum, ← add_assoc]
       simp only [Polynomial.add_mod, hcur]
   have h0 := hgo m [] (CoeffList.mod [0, a] g) 0 (by
-    rw [ofCoeffList_mod, poly_mod_mod, ofCoeffList_cons, ofCoeffList_cons, ofCoeffList_nil]
+    rw [ofCoeffList_mod, Polynomial.mod_mod, ofCoeffList_cons, ofCoeffList_cons, ofCoeffList_nil]
     simp only [map_zero, zero_add, mul_zero, add_zero, pow_zero, pow_one]
     rw [mul_comm])
   simp only [ofCoeffList_nil, zero_add] at h0
@@ -222,7 +168,7 @@ private theorem ofCoeffList_tracePolyModCL (m : ℕ) (a : F) (g : List F) :
 (`[vonZurGathenGerhard2013]`, §14.5). -/
 @[expose]
 def linearPartCL (q : ℕ) (p : List F) : List F :=
-  CoeffList.gcd p (CoeffList.sub (powModCL [0, 1] q p) [0, 1])
+  CoeffList.gcd p (CoeffList.sub (powMod [0, 1] q p) [0, 1])
 
 /-- One degree-one Cantor–Zassenhaus splitting polynomial given field cardinality `q` and sample
 `a : F`: `(X - a)^((q - 1)/2) - 1 mod g` when `q` is odd (`[Rabin1980b]`,
@@ -232,7 +178,7 @@ Exercise 14.16). -/
 @[expose]
 def czSplitPoly (q : ℕ) (a : F) (g : List F) : List F :=
   if q % 2 = 1 then
-    CoeffList.sub (powModCL [-a, 1] ((q - 1) / 2) g) [1]
+    CoeffList.sub (powMod [-a, 1] ((q - 1) / 2) g) [1]
   else
     tracePolyModCL (Nat.log 2 q) a g
 
@@ -333,11 +279,11 @@ private theorem linearPartCL_spec [Fintype F] (p : List F) :
       (Polynomial.X - Polynomial.C r) ∣ ofCoeffList (linearPartCL (Fintype.card F) p) := by
   set q := Fintype.card F
   have h1 : ofCoeffList (linearPartCL q p) ∣ ofCoeffList p := ofCoeffList_gcd_dvd_left p _
-  have hsub_eq : ofCoeffList (CoeffList.sub (powModCL [0, 1] q p) [0, 1]) =
+  have hsub_eq : ofCoeffList (CoeffList.sub (powMod [0, 1] q p) [0, 1]) =
       (Polynomial.X ^ q % ofCoeffList p) - Polynomial.X := by
-    simp [ofCoeffList_sub, ofCoeffList_powModCL, ofCoeffList_cons, ofCoeffList_nil]
+    simp [ofCoeffList_sub, ofCoeffList_powMod, ofCoeffList_cons, ofCoeffList_nil]
   have h2 : ofCoeffList (linearPartCL q p) ∣ (Polynomial.X ^ q - Polynomial.X : Polynomial F) := by
-    have hgd := ofCoeffList_gcd_dvd_right p (CoeffList.sub (powModCL [0, 1] q p) [0, 1])
+    have hgd := ofCoeffList_gcd_dvd_right p (CoeffList.sub (powMod [0, 1] q p) [0, 1])
     rw [hsub_eq] at hgd
     have hmod_eq : (Polynomial.X ^ q - Polynomial.X : Polynomial F) =
         ((Polynomial.X ^ q % ofCoeffList p) - Polynomial.X) +
@@ -352,7 +298,7 @@ private theorem linearPartCL_spec [Fintype F] (p : List F) :
     have hdvd_p : Polynomial.X - Polynomial.C r ∣ ofCoeffList p :=
       Polynomial.dvd_iff_isRoot.mpr hr
     have hdvd_xq : Polynomial.X - Polynomial.C r ∣
-        ofCoeffList (CoeffList.sub (powModCL [0, 1] q p) [0, 1]) := by
+        ofCoeffList (CoeffList.sub (powMod [0, 1] q p) [0, 1]) := by
       rw [hsub_eq]
       have hxq_root : (Polynomial.X ^ q - Polynomial.X : Polynomial F).eval r = 0 := by
         simp only [Polynomial.eval_sub, Polynomial.eval_pow, Polynomial.eval_X, q,
@@ -501,7 +447,6 @@ private theorem card_cz_not_split_le [Fintype F] {r₁ r₂ : F} (hr : r₁ ≠ 
       ((ofCoeffList (czSplitPoly (Fintype.card F) a g)).eval r₁ = 0) ↔
       ((ofCoeffList (czSplitPoly (Fintype.card F) a g)).eval r₂ = 0)).card ≤
       2 * Fintype.card F := by
-  classical
   set q := Fintype.card F
   have hq2 : 2 ≤ q := Fintype.one_lt_card
   let same : F → Prop := fun a =>
@@ -512,59 +457,32 @@ private theorem card_cz_not_split_le [Fintype F] {r₁ r₂ : F} (hr : r₁ ≠ 
   suffices hsep : q ≤ 3 * (Finset.univ.filter fun a : F => ¬ same a).card by
     change 3 * (Finset.univ.filter same).card ≤ 2 * q
     omega
-  have hev_mod : ∀ (P : Polynomial F) (r : F), Polynomial.X - Polynomial.C r ∣ ofCoeffList g →
-      (P % ofCoeffList g).eval r = P.eval r := by
-    intro P r hrd
-    have hdiv := EuclideanDomain.div_add_mod P (ofCoeffList g)
-    have hr0 : (ofCoeffList g).eval r = 0 := Polynomial.dvd_iff_isRoot.mp hrd
-    have h1 := congr_arg (Polynomial.eval r) hdiv
-    simp only [Polynomial.eval_add, Polynomial.eval_mul, hr0, zero_mul, zero_add] at h1
-    exact h1
+  have hev_mod (P : Polynomial F) (r : F) (hrd : Polynomial.X - Polynomial.C r ∣ ofCoeffList g) :
+      (P % ofCoeffList g).eval r = P.eval r :=
+    Polynomial.eval_mod_eq_self_of_root (Polynomial.dvd_iff_isRoot.mp hrd)
   by_cases hodd : q % 2 = 1
   · have hq3 : 3 ≤ q := by omega
     set e := (q - 1) / 2
     have h2e : 2 * e = q - 1 := by omega
     have he_pos : 1 ≤ e := by omega
-    have hone_ne_neg : (1 : F) ≠ -1 := by
-      intro h12
-      have h20 : (2 : F) = 0 := by linear_combination h12
-      have hchar2 : CharP F 2 := (CharP.charP_iff_prime_eq_zero Nat.prime_two).mpr h20
-      obtain ⟨k, _, hcard⟩ := FiniteField.card F 2
-      have hk1 : 1 ≤ (k : ℕ) := k.property
-      have heven : 2 ∣ q := by
-        rw [show q = Fintype.card F from rfl, hcard]; exact dvd_pow_self 2 (by omega)
-      omega
+    have hchar : ringChar F ≠ 2 := fun h => by
+      have := FiniteField.even_card_iff_char_two.mp h; omega
+    have hone_ne_neg : (1 : F) ≠ -1 := (Ring.neg_one_ne_one_of_char_ne_two hchar).symm
+    have hdich {u : F} (hu : u ≠ 0) : u ^ e = 1 ∨ u ^ e = -1 := by
+      rw [show e = Fintype.card F / 2 by omega]; exact FiniteField.pow_dichotomy hchar hu
     have hcount_neg : e ≤ (Finset.univ.filter fun u : F => u ^ e = -1).card := by
       have hpos_le : (Finset.univ.filter fun u : F => u ^ e = 1).card ≤ e := by
-        have hpne : (Polynomial.X ^ e - 1 : Polynomial F) ≠ 0 := by
-          intro h0; have hc := congr_arg (fun P : Polynomial F => P.coeff e) h0
-          simp only [Polynomial.coeff_sub, Polynomial.coeff_X_pow_self, Polynomial.coeff_one,
-            show e ≠ 0 by omega, ↓reduceIte, sub_zero, Polynomial.coeff_zero] at hc
-          exact one_ne_zero hc
-        have hsub : (Finset.univ.filter fun u : F => u ^ e = 1).val ⊆
-            (Polynomial.X ^ e - 1 : Polynomial F).roots := by
-          intro u hu; rw [Finset.mem_val, Finset.mem_filter] at hu
-          rw [Polynomial.mem_roots hpne, Polynomial.IsRoot.def]; simp [hu.2]
-        have hle := Multiset.card_le_card
-          ((Multiset.le_iff_subset (Finset.univ.filter _).nodup).mpr hsub)
-        have hroots := (Polynomial.card_roots' _).trans
-          (Polynomial.natDegree_sub_le (Polynomial.X ^ e : Polynomial F) 1)
-        simp only [Polynomial.natDegree_X_pow, Polynomial.natDegree_one, Finset.card_val]
-          at hle hroots
-        omega
+        have : (Finset.univ.filter fun u : F => u ^ e = 1) = Polynomial.nthRootsFinset e 1 := by
+          ext; simp [Polynomial.mem_nthRootsFinset he_pos]
+        rw [this]
+        rw [Polynomial.nthRootsFinset_def]
+        exact (Multiset.toFinset_card_le _).trans (Polynomial.card_nthRoots e 1)
       have hcover : (Finset.univ.erase (0 : F)) ⊆
           (Finset.univ.filter fun u : F => u ^ e = 1) ∪
           (Finset.univ.filter fun u : F => u ^ e = -1) := by
         intro u hu
         have hu0 : u ≠ 0 := (Finset.mem_erase.mp hu).1
-        have hpow : (u ^ e) ^ 2 = 1 := by
-          rw [← pow_mul, mul_comm, h2e]; exact FiniteField.pow_card_sub_one_eq_one u hu0
-        have hfac : (u ^ e - 1) * (u ^ e + 1) = 0 := by linear_combination hpow
-        rcases mul_eq_zero.mp hfac with h1 | h2
-        · exact Finset.mem_union_left _
-            (Finset.mem_filter.mpr ⟨Finset.mem_univ _, sub_eq_zero.mp h1⟩)
-        · exact Finset.mem_union_right _
-            (Finset.mem_filter.mpr ⟨Finset.mem_univ _, eq_neg_of_add_eq_zero_left h2⟩)
+        simpa using hdich hu0
       have hcard := (Finset.card_le_card hcover).trans (Finset.card_union_le _ _)
       rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ] at hcard
       omega
@@ -573,7 +491,7 @@ private theorem card_cz_not_split_le [Fintype F] {r₁ r₂ : F} (hr : r₁ ≠ 
     have hev_odd : ∀ (a r : F), Polynomial.X - Polynomial.C r ∣ ofCoeffList g →
         (ofCoeffList (czSplitPoly q a g)).eval r = (r - a) ^ e - 1 := by
       intro a r hrd
-      simp only [czSplitPoly, hodd, ↓reduceIte, ofCoeffList_sub, ofCoeffList_powModCL,
+      simp only [czSplitPoly, hodd, ↓reduceIte, ofCoeffList_sub, ofCoeffList_powMod,
         ofCoeffList_cons, ofCoeffList_nil, Polynomial.eval_sub]
       rw [hev_mod _ r hrd]
       simp [Polynomial.eval_pow, Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_X,
@@ -589,13 +507,7 @@ private theorem card_cz_not_split_le [Fintype F] {r₁ r₂ : F} (hr : r₁ ≠ 
         have hr1a : r₁ - a = u * (r₂ - a) := by dsimp only [a]; field_simp [hu1]; ring
         have hr2a_ne : r₂ - a ≠ 0 := by
           rw [hr2a]; exact mul_ne_zero (sub_ne_zero.mpr hr.symm) (inv_ne_zero hu1)
-        have hpow_r2 : (r₂ - a) ^ e = 1 ∨ (r₂ - a) ^ e = -1 := by
-          have hsq : ((r₂ - a) ^ e) ^ 2 = 1 := by
-            rw [← pow_mul, mul_comm, h2e]; exact FiniteField.pow_card_sub_one_eq_one _ hr2a_ne
-          have hfac : ((r₂ - a) ^ e - 1) * ((r₂ - a) ^ e + 1) = 0 := by linear_combination hsq
-          rcases mul_eq_zero.mp hfac with h1 | h2
-          · left; exact sub_eq_zero.mp h1
-          · right; exact eq_neg_of_add_eq_zero_left h2
+        have hpow_r2 := hdich hr2a_ne
         rw [hev_odd a r₁ hr₁, hev_odd a r₂ hr₂, hr1a, mul_pow, hu]
         rcases hpow_r2 with h1 | h2
         · rw [h1]; simp [sub_eq_zero, hone_ne_neg.symm]
@@ -611,149 +523,42 @@ private theorem card_cz_not_split_le [Fintype F] {r₁ r₂ : F} (hr : r₁ ≠ 
         have hfac : (u₁ - u₂) * (r₁ - r₂) = 0 := by linear_combination hcross
         exact sub_eq_zero.mp ((mul_eq_zero.mp hfac).resolve_right (sub_ne_zero.mpr hr))
     omega
-  · obtain ⟨p, hcharp, k, hp_prime, hq_pk⟩ := FiniteField.card' F
-    have hp2 : p = 2 := by
-      have h2dvd : 2 ∣ p ^ (k : ℕ) := by rw [← hq_pk]; omega
-      have h2p : 2 ∣ p := Nat.Prime.dvd_of_dvd_pow Nat.prime_two h2dvd
-      exact (Nat.prime_dvd_prime_iff_eq Nat.prime_two hp_prime).mp h2p |>.symm
-    subst hp2
-    have h20 : (2 : F) = 0 := CharP.cast_eq_zero F 2
-    have hneg_eq : ∀ x : F, -x = x := fun x => by
-      have h : x + x = 0 := by
-        have : (2 : F) * x = 0 := by rw [h20, zero_mul]
-        linear_combination this
-      exact (eq_neg_of_add_eq_zero_left h).symm
+  · have : CharP F 2 := ringChar.of_eq (FiniteField.even_card_iff_char_two.mpr (by omega))
+    let _ : Algebra (ZMod 2) F := ZMod.algebra F 2
     set m := Nat.log 2 q
-    have hm_eq : m = (k : ℕ) := by
-      dsimp only [m, q]; rw [hq_pk, Nat.log_pow (by norm_num : 1 < 2)]
-    have hq_2m : q = 2 ^ m := by rw [hm_eq]; exact hq_pk
-    have hm_pos : 1 ≤ m := by rw [hm_eq]; exact k.property
-    let tr : F → F := fun x => ∑ j ∈ Finset.range m, x ^ (2 ^ j)
-    have hpow2_add : ∀ (j : ℕ) (x y : F), (x + y) ^ (2 ^ j) = x ^ (2 ^ j) + y ^ (2 ^ j) := by
-      intro j; induction j with
-      | zero => intro x y; simp
-      | succ j ih =>
-        intro x y
-        rw [pow_succ, pow_mul, ih, sq, add_mul, mul_add, mul_add, ← sq, ← sq]
-        have hmid : x ^ (2 ^ j) * y ^ (2 ^ j) + y ^ (2 ^ j) * x ^ (2 ^ j) = 0 := by
-          rw [mul_comm (y ^ (2 ^ j))]
-          have : (2 : F) * (x ^ (2 ^ j) * y ^ (2 ^ j)) = 0 := by rw [h20, zero_mul]
-          linear_combination this
-        linear_combination hmid
-    have htr_add : ∀ x y : F, tr (x + y) = tr x + tr y := fun x y => by
-      simp only [tr, ← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun j _ => hpow2_add j x y
-    have htr_sq : ∀ x : F, (tr x) ^ 2 + tr x = 0 := by
-      intro x
-      have hsq_sum : ∀ (t : ℕ) (f : ℕ → F), (∑ j ∈ Finset.range t, f j) ^ 2 =
-          ∑ j ∈ Finset.range t, (f j) ^ 2 := by
-        intro t f; induction t with
-        | zero => simp
-        | succ t iht =>
-          rw [Finset.sum_range_succ, Finset.sum_range_succ, ← iht]
-          simpa using hpow2_add 1 (∑ j ∈ Finset.range t, f j) (f t)
-      dsimp only [tr]; rw [hsq_sum]
-      have hshift : ∑ j ∈ Finset.range m, (x ^ (2 ^ j)) ^ 2 =
-          ∑ j ∈ Finset.range m, x ^ (2 ^ (j + 1)) :=
-        Finset.sum_congr rfl fun j _ => by rw [← pow_mul, ← pow_succ]
-      rw [hshift]
-      have htel : ∑ j ∈ Finset.range m, x ^ (2 ^ (j + 1)) +
-          ∑ j ∈ Finset.range m, x ^ (2 ^ j) = x ^ (2 ^ m) + x := by
-        have hcancel : ∀ u : F, u + u = 0 := fun u => by
-          have : (2 : F) * u = 0 := by rw [h20, zero_mul]
-          linear_combination this
-        have hmid := hcancel (∑ j ∈ Finset.range (m - 1), x ^ (2 ^ (j + 1)))
-        obtain ⟨m', hm'⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
-        have h1' : ∑ j ∈ Finset.range m, x ^ (2 ^ (j + 1)) =
-            (∑ j ∈ Finset.range (m - 1), x ^ (2 ^ (j + 1))) + x ^ (2 ^ m) := by
-          rw [hm', Nat.add_sub_cancel, Finset.sum_range_succ]
-        have h2' : ∑ j ∈ Finset.range m, x ^ (2 ^ j) =
-            (∑ j ∈ Finset.range (m - 1), x ^ (2 ^ (j + 1))) + x := by
-          rw [hm', Nat.add_sub_cancel, Finset.sum_range_succ']
-          simp
-        rw [h1', h2']; linear_combination hmid
-      rw [htel, ← hq_2m, FiniteField.pow_card]
-      have : (2 : F) * x = 0 := by rw [h20, zero_mul]
-      linear_combination this
-    have htr_01 : ∀ x : F, tr x = 0 ∨ tr x = 1 := by
-      intro x
-      have h := htr_sq x
-      have hfac : tr x * (tr x - 1) = 0 := by
-        have h1 : tr x + 1 = tr x - 1 := by rw [sub_eq_add_neg, hneg_eq]
-        linear_combination h - tr x * h1
-      rcases mul_eq_zero.mp hfac with h0 | h1
-      · left; exact h0
-      · right; exact sub_eq_zero.mp h1
-    have hex_tr1 : ∃ x₀ : F, tr x₀ = 1 := by
-      let trP : Polynomial F := ∑ j ∈ Finset.range m, Polynomial.X ^ (2 ^ j)
-      have htrP_ne : trP ≠ 0 := by
-        intro h0
-        have hc := congr_arg (fun P => P.coeff (2 ^ (m - 1))) h0
-        rw [Polynomial.coeff_zero] at hc
-        change (Polynomial.lcoeff F (2 ^ (m - 1))) trP = 0 at hc
-        rw [map_sum] at hc
-        rw [Finset.sum_eq_single (m - 1)] at hc
-        · simp [Polynomial.lcoeff_apply] at hc
-        · intro j hj hne
-          rw [Finset.mem_range] at hj
-          simp [Polynomial.lcoeff_apply, Polynomial.coeff_X_pow, Ne.symm hne]
-        · intro h; exact absurd (Finset.mem_range.mpr (by omega)) h
-      have htrP_deg : trP.natDegree ≤ 2 ^ (m - 1) := by
-        refine (Polynomial.natDegree_sum_le _ _).trans (Finset.sup_le fun j hj => ?_)
-        dsimp only [Function.comp_apply]
-        rw [Finset.mem_range] at hj; rw [Polynomial.natDegree_X_pow]
-        exact Nat.pow_le_pow_right (by norm_num) (by omega)
-      have hlt_q : trP.natDegree < q := by
-        have h1 : 2 ^ (m - 1) < 2 ^ m := Nat.pow_lt_pow_right (by norm_num) (by omega)
-        omega
-      by_contra hall; push Not at hall
-      have hroots : (Finset.univ : Finset F).val ⊆ trP.roots := by
-        intro x _
-        rw [Polynomial.mem_roots htrP_ne, Polynomial.IsRoot.def]
-        have hev : trP.eval x = tr x := by
-          dsimp only [trP, tr]; change (Polynomial.evalRingHom x) _ = _; rw [map_sum]; simp
-        rw [hev]; exact (htr_01 x).resolve_right (hall x)
-      have hle := Multiset.card_le_card ((Multiset.le_iff_subset Finset.univ.nodup).mpr hroots)
-      have hcr := Polynomial.card_roots' trP
-      rw [Finset.card_val, Finset.card_univ] at hle; omega
-    obtain ⟨x₀, hx₀⟩ := hex_tr1
-    have hev_tr : ∀ (a r : F), Polynomial.X - Polynomial.C r ∣ ofCoeffList g →
-        (ofCoeffList (czSplitPoly q a g)).eval r = tr (a * r) := by
-      intro a r hrd
+    -- The Frobenius sum is the absolute trace.
+    let tr : F →ₗ[ZMod 2] ZMod 2 := Algebra.trace (ZMod 2) F
+    have htr (x : F) : ∑ j ∈ Finset.range m, x ^ 2 ^ j = algebraMap (ZMod 2) F (tr x) := by
+      have hm : m = Module.finrank (ZMod 2) F := by
+        have hcard := Module.card_eq_pow_finrank (K := ZMod 2) (V := F)
+        rw [ZMod.card] at hcard
+        simp only [m, q, hcard, Nat.log_pow Nat.one_lt_two]
+      simpa [hm] using (FiniteField.algebraMap_trace_eq_sum_pow (ZMod 2) F x).symm
+    obtain ⟨x₀, hx₀⟩ : ∃ x₀, tr x₀ = 1 := Algebra.trace_surjective (ZMod 2) F 1
+    have hev_tr (a r : F) (hrd : Polynomial.X - Polynomial.C r ∣ ofCoeffList g) :
+        (ofCoeffList (czSplitPoly q a g)).eval r = algebraMap (ZMod 2) F (tr (a * r)) := by
       simp only [czSplitPoly, hodd, ↓reduceIte]
-      have h1 := hev_mod (ofCoeffList (tracePolyModCL m a g)) r hrd
-      rw [← h1, ofCoeffList_tracePolyModCL, hev_mod _ r hrd]
-      change (Polynomial.evalRingHom r) _ = _; rw [map_sum]
+      rw [← hev_mod (ofCoeffList (tracePolyModCL m a g)) r hrd, ofCoeffList_tracePolyModCL,
+        hev_mod _ r hrd, Polynomial.eval_finsetSum, ← htr]
       exact Finset.sum_congr rfl fun j _ => by simp
     have hcard_eq : (Finset.univ.filter same).card =
         (Finset.univ.filter fun a : F => ¬ same a).card := by
+      have hne : ∀ x : ZMod 2, x ≠ 0 ↔ x = 1 := by decide
+      have hiff_tr (a : F) : same a ↔ tr (a * (r₁ - r₂)) = 0 := by
+        have h : ∀ x y : ZMod 2, (x = 0 ↔ y = 0) ↔ x - y = 0 := by decide
+        simp only [same, hev_tr a r₁ hr₁, hev_tr a r₂ hr₂, map_eq_zero, h, mul_sub, map_sub]
       let δ : F := x₀ * (r₁ - r₂)⁻¹
       have hδ_tr : tr (δ * (r₁ - r₂)) = 1 := by
-        dsimp only [δ]; rw [mul_assoc, inv_mul_cancel₀ (sub_ne_zero.mpr hr), mul_one, hx₀]
-      have hδ2 : δ + δ = 0 := by
-        have : (2 : F) * δ = 0 := by rw [h20, zero_mul]
-        linear_combination this
-      have hiff_tr : ∀ a : F, same a ↔ tr (a * (r₁ - r₂)) = 0 := by
-        intro a
-        dsimp only [same]
-        rw [hev_tr a r₁ hr₁, hev_tr a r₂ hr₂]
-        have hdiff : tr (a * (r₁ - r₂)) = tr (a * r₁) + tr (a * r₂) := by
-          rw [mul_sub, sub_eq_add_neg, hneg_eq, htr_add]
-        rw [hdiff]
-        rcases htr_01 (a * r₁) with h1 | h1 <;> rcases htr_01 (a * r₂) with h2 | h2 <;>
-          simp [h1, h2]
-        have : (2 : F) = 0 := h20; linear_combination this
-      refine Finset.card_bij (fun a _ => a + δ) ?_ ?_ ?_
+        rw [inv_mul_cancel_right₀ (sub_ne_zero.mpr hr), hx₀]
+      refine Finset.card_bij (fun a _ => a + δ) ?_ (fun _ _ _ _ h => add_right_cancel h) ?_
       · intro a ha
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, hiff_tr] at ha ⊢
-        rw [add_mul, htr_add, ha, hδ_tr, zero_add]; exact one_ne_zero
-      · intro a₁ _ a₂ _ h; exact add_right_cancel h
+        simp only [Finset.mem_filter_univ, hiff_tr] at ha ⊢
+        simp [add_mul, ha, hδ_tr]
       · intro b hb
-        refine ⟨b + δ, ?_, by rw [add_assoc, hδ2, add_zero]⟩
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, hiff_tr] at hb ⊢
-        have h1 : tr (b * (r₁ - r₂)) = 1 := (htr_01 _).resolve_left hb
-        rw [add_mul, htr_add, h1, hδ_tr]
-        have : (2 : F) = 0 := h20; linear_combination this
+        refine ⟨b + δ, ?_, by rw [add_assoc, CharTwo.add_self_eq_zero, add_zero]⟩
+        simp only [Finset.mem_filter_univ, hiff_tr, hne] at hb ⊢
+        rw [add_mul, map_add, hb, hδ_tr]
+        decide
     omega
 
 /-- Completeness of `findRootsCZ`: if `ofCoeffList p ≠ 0` has degree at most `d`, then the
@@ -771,9 +576,7 @@ theorem findRootsCZ_complete [Fintype F] {d : ℕ} (rounds : ℕ)
     have hsub : Rset.val ⊆ (ofCoeffList p).roots := by
       intro r hr; rw [Finset.mem_val, Finset.mem_filter] at hr
       exact (Polynomial.mem_roots hp).mpr hr.2
-    have hle := Multiset.card_le_card ((Multiset.le_iff_subset Rset.nodup).mpr hsub)
-    have hcr := Polynomial.card_roots' (ofCoeffList p)
-    rw [Finset.card_val] at hle; omega
+    exact (Polynomial.card_le_degree_of_subset_roots hsub).trans hdeg
   have hxq_ne : (Polynomial.X ^ q - Polynomial.X : Polynomial F) ≠ 0 :=
     Polynomial.X_pow_sub_X_ne_zero Fintype.one_lt_card
   have hxq_splits : (Polynomial.X ^ q - Polynomial.X : Polynomial F).Splits := by
@@ -782,15 +585,13 @@ theorem findRootsCZ_complete [Fintype F] {d : ℕ} (rounds : ℕ)
     have hq2 : 2 ≤ q := Fintype.one_lt_card
     rw [Polynomial.natDegree_sub_eq_left_of_natDegree_lt (by simp; omega)]
     simp [q]
-  have hxq_sqfree : ∀ r : F, ¬ (Polynomial.X - Polynomial.C r) ^ 2 ∣
+  have hxq_sqfree (r : F) : ¬ (Polynomial.X - Polynomial.C r) ^ 2 ∣
       (Polynomial.X ^ q - Polynomial.X : Polynomial F) := by
-    intro r hdvd
-    have h2 : 2 ≤ Multiset.count r (Polynomial.X ^ q - Polynomial.X : Polynomial F).roots := by
-      rw [Polynomial.count_roots]
-      exact (Polynomial.le_rootMultiplicity_iff hxq_ne).mpr hdvd
-    rw [FiniteField.roots_X_pow_card_sub_X,
-      Multiset.count_eq_one_of_mem Finset.univ.nodup (Finset.mem_univ r)] at h2
-    omega
+    obtain ⟨c, _⟩ := CharP.exists F
+    have hsep : (Polynomial.X ^ q - Polynomial.X : Polynomial F).Separable :=
+      galois_poly_separable c q ((CharP.cast_eq_zero_iff F c q).mp (Nat.cast_card_eq_zero F))
+    exact fun hdvd => (Polynomial.prime_X_sub_C r).not_isUnit
+      (hsep.squarefree _ (by simpa only [sq] using hdvd))
   dsimp only [findRootsCZ]
   split_ifs with hlen0
   · have hR_emp : ∀ r : F, (ofCoeffList p).eval r ≠ 0 := by
@@ -819,36 +620,11 @@ theorem findRootsCZ_complete [Fintype F] {d : ℕ} (rounds : ℕ)
       intro facs hinv r i j hi hj
       by_contra hne
       have hprod_dvd : ofCoeffList facs[i] * ofCoeffList facs[j] ∣ (facs.map ofCoeffList).prod := by
-        have hmul_two : ∀ (l : List (Polynomial F)) (a b : Fin l.length), a ≠ b →
-            l[a] * l[b] ∣ l.prod := by
-          intro l
-          induction l with
-          | nil => intro a; exact a.elim0
-          | cons x xs ih =>
-            rintro ⟨a, ha⟩ ⟨b, hb⟩ hab
-            cases a with
-            | zero =>
-              cases b with
-              | zero => exact absurd rfl hab
-              | succ b =>
-                simp only [Fin.getElem_fin, List.getElem_cons_zero, List.getElem_cons_succ,
-                  List.prod_cons]
-                exact mul_dvd_mul_left x (List.dvd_prod (List.getElem_mem _))
-            | succ a =>
-              cases b with
-              | zero =>
-                simp only [Fin.getElem_fin, List.getElem_cons_zero, List.getElem_cons_succ,
-                  List.prod_cons]
-                rw [mul_comm]; exact mul_dvd_mul_left x (List.dvd_prod (List.getElem_mem _))
-              | succ b =>
-                simp only [Fin.getElem_fin, List.getElem_cons_succ, List.prod_cons]
-                have hab' : (⟨a, Nat.lt_of_succ_lt_succ ha⟩ : Fin xs.length) ≠
-                    ⟨b, Nat.lt_of_succ_lt_succ hb⟩ := fun h =>
-                  hab (Fin.ext (by simpa using congr_arg Fin.val h))
-                exact dvd_mul_of_dvd_right (ih _ _ hab') x
-        have h1 := hmul_two (facs.map ofCoeffList) ⟨i.val, by simp⟩ ⟨j.val, by simp⟩
-          (fun h => hne (Fin.ext (congr_arg (Fin.val : Fin (facs.map ofCoeffList).length → ℕ) h)))
-        simpa using h1
+        have h1 := Finset.prod_dvd_prod_of_subset {i, j} Finset.univ
+          (fun t : Fin facs.length => ofCoeffList facs[t]) (Finset.subset_univ _)
+        rw [Finset.prod_pair hne] at h1
+        simpa only [← List.prod_ofFn, Fin.getElem_fin,
+          List.ofFn_getElem_eq_map] using h1
       have hsq : (Polynomial.X - Polynomial.C r) ^ 2 ∣
           (Polynomial.X ^ q - Polynomial.X : Polynomial F) := by
         rw [sq]
@@ -860,21 +636,7 @@ theorem findRootsCZ_complete [Fintype F] {d : ℕ} (rounds : ℕ)
       intro facs hinv r hr
       have hdvd : Polynomial.X - Polynomial.C r ∣ (facs.map ofCoeffList).prod := by
         rw [hinv.2]; exact (linearPartCL_spec p).2.2 r |>.mp (Finset.mem_filter.mp hr).2
-      have hprime_list : ∀ (l : List (Polynomial F)),
-          Polynomial.X - Polynomial.C r ∣ l.prod → ∃ P ∈ l, Polynomial.X - Polynomial.C r ∣ P := by
-        intro l
-        induction l with
-        | nil =>
-          intro h1; exfalso
-          exact (Polynomial.prime_X_sub_C r).not_isUnit (isUnit_of_dvd_one h1)
-        | cons x xs ih =>
-          rw [List.prod_cons]
-          intro h1
-          rcases (Polynomial.prime_X_sub_C r).dvd_or_dvd h1 with hx | hxs
-          · exact ⟨x, List.mem_cons_self, hx⟩
-          · obtain ⟨P, hP, hPd⟩ := ih hxs
-            exact ⟨P, List.mem_cons_of_mem _ hP, hPd⟩
-      obtain ⟨P, hP_mem, hP_dvd⟩ := hprime_list _ hdvd
+      obtain ⟨P, hP_mem, hP_dvd⟩ := (Polynomial.prime_X_sub_C r).dvd_prod_iff.mp hdvd
       obtain ⟨g, hg_mem, rfl⟩ := List.mem_map.mp hP_mem
       exact ⟨g, hg_mem, hP_dvd⟩
     have hsep_ok : ∀ facs : List (List F), FactorsInv p facs →
@@ -1117,17 +879,7 @@ theorem findRootsCZ_complete [Fintype F] {d : ℕ} (rounds : ℕ)
       refine hsep_ok facs hfinv (fun r₁ hr₁ r₂ hr₂ hne ht => ?_) r
         (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hr0⟩)
       exact hnot_u (r₁, r₂) (Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hr₁, hr₂⟩, hne⟩) ht
-    have hmeas_inter : μ.toOuterMeasure (extractLinearRoots ⁻¹'
-        {roots | ∃ r : F, (ofCoeffList p).eval r = 0 ∧ r ∉ roots}) =
-        μ.toOuterMeasure ((extractLinearRoots ⁻¹'
-          {roots | ∃ r : F, (ofCoeffList p).eval r = 0 ∧ r ∉ roots}) ∩ μ.support) := by
-      rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-      refine tsum_congr fun facs => ?_
-      by_cases hs : facs ∈ μ.support
-      · simp [Set.indicator, hs]
-      · have hz : μ facs = 0 := by simpa only [PMF.mem_support_iff, not_not] using hs
-        simp [Set.indicator, hs, hz]
-    rw [hmeas_inter]
+    rw [← PMF.toOuterMeasure_apply_inter_support]
     calc
       μ.toOuterMeasure ((extractLinearRoots ⁻¹'
           {roots | ∃ r : F, (ofCoeffList p).eval r = 0 ∧ r ∉ roots}) ∩ μ.support)

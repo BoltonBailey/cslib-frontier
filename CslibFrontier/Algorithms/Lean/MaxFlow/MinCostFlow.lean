@@ -462,6 +462,15 @@ theorem sum_balance_smul_potential [AddCommGroup W] (f : M.Flow) (π : V → W) 
   refine Finset.sum_congr rfl fun u _ => ?_
   rw [← Finset.sum_smul, ← Finset.sum_smul, ← sub_smul, f.balance_eq u]
 
+/-- Flow conservation across a vertex set `S`: the flow out of `S` minus the flow into `S` is the
+sum of the balances on `S`. -/
+theorem Flow.sum_cut_sub_sum_cut [DecidableEq V] (f : M.Flow) (S : Finset V) :
+    (∑ u ∈ S, ∑ v ∈ Sᶜ, (f u v : ℤ)) - (∑ u ∈ S, ∑ v ∈ Sᶜ, (f v u : ℤ)) =
+      ∑ u ∈ S, M.balance u := by
+  simp only [← f.balance_eq, Finset.sum_sub_distrib, ← Finset.sum_add_sum_compl S,
+    Finset.sum_add_distrib]
+  rw [Finset.sum_comm (s := S) (t := S), add_sub_add_left_eq_sub]
+
 /-- **Complementary slackness implies minimum cost** ([Klein1967], [Schrijver2003], Chapter 12,
 locator not re-verified against primary PDF): any feasible flow admitting potentials `π` with
 `CompSlackness M f π` minimizes `totalCost` among all feasible flows of `M`. -/

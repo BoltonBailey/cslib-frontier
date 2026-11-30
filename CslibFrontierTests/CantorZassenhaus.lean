@@ -28,8 +28,7 @@ Ordinary-module client checks for `Cslib.Algorithms.Algebra.CantorZassenhaus`, c
   yields `[]`, both deterministically via `czRefineList` and in the support of 1-round
   `findRootsCZ`.
 - Boundary cases: zero-round schedule, already-linear input, irreducible quadratic input, and
-  nonzero constant input, together with concrete instantiations of `ofCoeffList_powModCL`,
-  `isQueryBounded_findRootsCZ`, `findRootsCZ_sound`, and `findRootsCZ_complete`.
+  nonzero constant input, together with `findRootsCZ_complete` on concrete inputs.
 -/
 
 set_option linter.privateModule false
@@ -118,19 +117,10 @@ example : ProbComp.eval (findRootsCZ (F := ZMod 5) 0 ([4, 1] : List (ZMod 5))) =
     decide +kernel
   simp [findRootsCZ, hlen, czLoopFacs, hex]
 
--- Concrete instantiations of public headline theorems on `pOdd` and `gOdd`.
-example : ofCoeffList (powModCL ([0, 1] : List (ZMod 5)) 5 gOdd) =
-    (ofCoeffList ([0, 1] : List (ZMod 5))) ^ 5 % ofCoeffList gOdd :=
-  ofCoeffList_powModCL [0, 1] 5 gOdd
+-- `X ^ 5 = X` modulo `(X - 1)(X - 2)` over `ZMod 5`.
+example : powMod ([0, 1] : List (ZMod 5)) 5 gOdd = [0, 1] := by decide +kernel
 
-example : (findRootsCZ (F := ZMod 5) 5 pOdd).IsQueryBounded 5 :=
-  isQueryBounded_findRootsCZ 5 pOdd
-
-example {roots : List (ZMod 5)}
-    (hmem : roots ∈ (ProbComp.eval (findRootsCZ (F := ZMod 5) 5 pOdd)).support) :
-    ∀ r ∈ roots, (ofCoeffList pOdd).eval r = 0 :=
-  findRootsCZ_sound 5 pOdd hmem
-
+-- The hypotheses of `findRootsCZ_complete` hold for `gOdd`.
 example : (ProbComp.eval (findRootsCZ (F := ZMod 5) 5 gOdd)).toOuterMeasure
     {roots | ∃ r : ZMod 5, (ofCoeffList gOdd).eval r = 0 ∧ r ∉ roots} ≤
     (2 ^ 2 : ℝ≥0∞) * ((2 : ℝ≥0∞) / 3) ^ 5 := by
@@ -212,15 +202,7 @@ private theorem even_retain_mem_support :
     decide +kernel
   simpa only [Cslib.F4.card, hret] using h
 
--- Concrete instantiations of public headline theorems on `gEven` over `GF(4)`.
-example : (findRootsCZ (F := F4) 5 gEven).IsQueryBounded 5 :=
-  isQueryBounded_findRootsCZ 5 gEven
-
-example {roots : List F4}
-    (hmem : roots ∈ (ProbComp.eval (findRootsCZ (F := F4) 5 gEven)).support) :
-    ∀ r ∈ roots, (ofCoeffList gEven).eval r = 0 :=
-  findRootsCZ_sound 5 gEven hmem
-
+-- The hypotheses of `findRootsCZ_complete` hold for `gEven`.
 example : (ProbComp.eval (findRootsCZ (F := F4) 5 gEven)).toOuterMeasure
     {roots | ∃ r : F4, (ofCoeffList gEven).eval r = 0 ∧ r ∉ roots} ≤
     (2 ^ 2 : ℝ≥0∞) * ((2 : ℝ≥0∞) / 3) ^ 5 := by
