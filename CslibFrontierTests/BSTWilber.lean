@@ -22,7 +22,7 @@ These kernel-checked tests (with no `native_decide`) verify:
    `UntouchedPreserved` on an explicit rotation.
 2. **Splay tree strategy (`splayStrategy`):** concrete `splayStrategy.execute` evaluation matching
    `splaySeq`, single-node and empty-sequence boundary cases, and exact cost comparison against
-   `splaySeqTime` (`touchedCost` and `stepCost`).
+   `splaySeqCost` (`touchedCost` and `stepCost`).
 3. **Wilber's First Lower Bound (`WilberFirst`):** exact evaluation of `completeBST`,
    `bitRevLeaves`, `bitRev`, and `wilberFirst` on concrete 7-node complete trees (depth `3`,
    including `bitRevLeaves 0 2 = [1, 5, 3, 7]` and 2 repetitions giving `wilberFirst = 13`),
@@ -111,17 +111,17 @@ example :
     have hxs : ∀ x ∈ xs, x ∈ elements tree7 := by decide
     let e := splayStrategy.execute ordered_tree7 hxs
     e.finalTree = (splaySeq xs tree7).1 ∧
-      splaySeqTime xs tree7 ≤ e.touchedCost ∧
-      e.touchedCost ≤ 2 * splaySeqTime xs tree7 ∧
-      splaySeqTime xs tree7 ≤ e.stepCost ∧
-      e.stepCost ≤ 4 * splaySeqTime xs tree7 ∧
+      splaySeqCost xs tree7 ≤ e.touchedCost ∧
+      e.touchedCost ≤ 2 * splaySeqCost xs tree7 ∧
+      splaySeqCost xs tree7 ≤ e.stepCost ∧
+      e.stepCost ≤ 4 * splaySeqCost xs tree7 ∧
       e.touchedCost ≤ e.stepCost ∧
       xs.length ≤ e.touchedCost := by
   intro xs hxs e
   exact ⟨splayStrategy_finalTree ordered_tree7 hxs,
-    splaySeqTime_le_splayStrategy_touchedCost ordered_tree7 hxs,
+    splaySeqCost_le_splayStrategy_touchedCost ordered_tree7 hxs,
     splayStrategy_touchedCost_le ordered_tree7 hxs,
-    splaySeqTime_le_splayStrategy_stepCost ordered_tree7 hxs,
+    splaySeqCost_le_splayStrategy_stepCost ordered_tree7 hxs,
     splayStrategy_stepCost_le ordered_tree7 hxs,
     e.touchedCost_le_stepCost,
     e.length_le_touchedCost⟩

@@ -16,12 +16,14 @@ import Mathlib.Analysis.PSeries
 # Splay-Tree Static Finger and Working-Set Theorems
 
 This module proves two locality bounds of Sleator and Tarjan for sequences of accesses to keys
-present in a splay tree, with explicit constants and the cost measure `splaySeqTime` (each access
-costs `splayTime = max rotations 1`, [SleatorTarjan1985b], Section 2, p. 658). Both follow from the
-Access Lemma with inverse-square weights. The static finger weights `1/(d + 1)²` total at most
-`2 + 1 = 3`: the keys at or below `f` have distinct distances `d ≥ 0` and contribute at most
-`∑_{k ≥ 1} 1/k² ≤ 2`, and the keys above `f` have distinct distances `d ≥ 1` and contribute at most
-`∑_{k ≥ 2} 1/k² ≤ 1`. The working-set weights `1/(t + 1)²` total at most `∑_{k ≥ 1} 1/k² ≤ 2`.
+present in a splay tree, with explicit constants in the rotation-plus-one access-cost model
+`splaySeqCost` (each access costs `splayCost = max rotations 1` BST rotations,
+[SleatorTarjan1985b], Section 2, p. 658, rather than Word-RAM or Turing-machine instructions). Both
+follow from the Access Lemma with inverse-square weights. The static finger weights `1/(d + 1)²`
+total at most `2 + 1 = 3`: the keys at or below `f` have distinct distances `d ≥ 0` and contribute
+at most `∑_{k ≥ 1} 1/k² ≤ 2`, and the keys above `f` have distinct distances `d ≥ 1` and contribute
+at most `∑_{k ≥ 2} 1/k² ≤ 1`. The working-set weights `1/(t + 1)²` total at most
+`∑_{k ≥ 1} 1/k² ≤ 2`.
 
 ## Main definitions
 
@@ -35,11 +37,11 @@ Access Lemma with inverse-square weights. The static finger weights `1/(d + 1)²
 
 ## Main results
 
-* `splaySeqTime_le_static_finger`: **Static Finger Theorem** ([SleatorTarjan1985b], Section 2,
-  Theorem 3, p. 659): for a fixed key `f ∈ t`, `m` accesses to present keys cost at most
-  `7m + 6 ∑ⱼ log₂(d(xⱼ) + 1) + n (2 + 2 log₂ n)`.
-* `splaySeqTime_le_working_set`: **Working Set Theorem** ([SleatorTarjan1985b], Section 2,
-  Theorem 4, pp. 659–660): `m` accesses to present keys cost at most
+* `splaySeqCost_le_static_finger`: **Static Finger Theorem** ([SleatorTarjan1985b], Section 2,
+  Theorem 3, p. 659): for a fixed key `f ∈ t`, `m` accesses to present keys have rotation-plus-one
+  access cost at most `7m + 6 ∑ⱼ log₂(d(xⱼ) + 1) + n (2 + 2 log₂ n)`.
+* `splaySeqCost_le_working_set`: **Working Set Theorem** ([SleatorTarjan1985b], Section 2,
+  Theorem 4, pp. 659–660): `m` accesses to present keys have rotation-plus-one access cost at most
   `4m + 6 ∑ⱼ log₂(t(j) + 1) + n (1 + 2 log₂ n)`. The proof reassigns the weights
   `1, 1/4, …, 1/n²` in move-to-front order after each access and charges the reassignment through
   `potential_reweight_root_le`.
@@ -156,19 +158,19 @@ private theorem logb_two_three_le_two : Real.logb 2 3 ≤ 2 :=
 
 /-- **Static Finger Theorem** ([SleatorTarjan1985b], Section 2, Theorem 3, p. 659): let `t` be an
 `Ordered` splay tree with `n = |t|` keys and `f ∈ t` a fixed key. A sequence `xs` of `m` accesses to
-keys of `t` has total splay time at most
+keys of `t` has total rotation-plus-one access cost (`splaySeqCost`) at most
 `7m + 6 ∑ⱼ log₂(d(xⱼ) + 1) + n (2 + 2 log₂ n)`, where `d = fingerDist (elements t) f` is the
 symmetric-order distance to `f`. The proof assigns static weights `1/(d(y) + 1)²`, with total
 at most `3`. -/
-theorem splaySeqTime_le_static_finger (xs : List α) {t : BinaryTree α} (ht : Ordered t)
+theorem splaySeqCost_le_static_finger (xs : List α) {t : BinaryTree α} (ht : Ordered t)
     (hxs : ∀ x ∈ xs, x ∈ elements t) {f : α} (hf : f ∈ elements t) :
-    (splaySeqTime xs t : ℝ) ≤ 7 * xs.length +
+    (splaySeqCost xs t : ℝ) ≤ 7 * xs.length +
       6 * (xs.map fun x => Real.logb 2 ((fingerDist (elements t) f x : ℝ) + 1)).sum +
       (elements t).card * (2 + 2 * Real.logb 2 (elements t).card) := by
   set s := elements t
   have hW : subtreeWeight (fingerWeight s f) t ≤ 3 :=
     (subtreeWeight_eq_sum_elements _ ht).symm ▸ sum_fingerWeight_le s f
-  have hmain := splaySeqTime_le_fixed_weights (fingerWeight_pos s f) xs ht hxs hW
+  have hmain := splaySeqCost_le_fixed_weights (fingerWeight_pos s f) xs ht hxs hW
   have hterm (y : α) : Real.logb 2 (3 / fingerWeight s f y) =
       Real.logb 2 3 + 2 * Real.logb 2 ((fingerDist s f y : ℝ) + 1) :=
     logb_div_inv_sq (by norm_num) (fingerDist s f y)
@@ -353,7 +355,7 @@ section WorkingSet
 
 variable {α : Type*} [LinearOrder α]
 
-/-- Amortized per-access charge `6 log₂(k + 1) + 4` for working-set number `k`. -/
+/-- Amortized per-access rotation-plus-one charge `6 log₂(k + 1) + 4` for working-set number `k`. -/
 private noncomputable def wsCharge (k : ℕ) : ℝ :=
   6 * Real.logb 2 ((k : ℝ) + 1) + 4
 
@@ -373,12 +375,12 @@ private theorem sum_mtfWeight_congr {l l' : List α} (h : l'.toFinset = l.toFins
 
 /-- Telescoping invariant for the Working Set Theorem. After the reversed history `h` and before
 the remaining accesses `F`, the weights are `mtfWeight (h ++ F ++ R)`: the move-to-front order
-initialized in order of first access, with the never-accessed keys `R` last. Each access costs at
-most `6 log₂(t(j) + 1) + 4` in amortized time, and the reassignment after it does not increase the
-potential (`potential_reweight_root_le`). -/
-private theorem splaySeqTime_mtf_telescoping (F : List α) {h R : List α} {t : BinaryTree α}
+initialized in order of first access, with the never-accessed keys `R` last. Each access has
+amortized rotation-plus-one cost at most `6 log₂(t(j) + 1) + 4`, and the reassignment after it does
+not increase the potential (`potential_reweight_root_le`). -/
+private theorem splaySeqCost_mtf_telescoping (F : List α) {h R : List α} {t : BinaryTree α}
     (ht : Ordered t) (hset : (h ++ F ++ R).toFinset = elements t) :
-    (splaySeqTime F t : ℝ) + potential (mtfWeight (F.reverse ++ h ++ R)) (splaySeq F t).1 -
+    (splaySeqCost F t : ℝ) + potential (mtfWeight (F.reverse ++ h ++ R)) (splaySeq F t).1 -
         potential (mtfWeight (h ++ F ++ R)) t ≤ ((wsAux h F).map wsCharge).sum := by
   induction F generalizing h t with
   | nil => simp [wsAux]
@@ -390,7 +392,7 @@ private theorem splaySeqTime_mtf_telescoping (F : List α) {h R : List α} {t : 
       rw [he', ← hset]; ext z
       simp only [List.mem_toFinset, List.mem_append, List.mem_cons]; tauto
     -- Access step: the Access Lemma with the current weights `mtfWeight (h ++ x :: F ++ R)`.
-    have hacc := splay_splayTime_amortized_le_of_mem (mtfWeight_pos (h ++ x :: F ++ R)) ht hx
+    have hacc := splay_splayCost_amortized_le_of_mem (mtfWeight_pos (h ++ x :: F ++ R)) ht hx
     have hlog : Real.logb 2 (subtreeWeight (mtfWeight (h ++ x :: F ++ R)) t /
         mtfWeight (h ++ x :: F ++ R) x) ≤ 1 + 2 * Real.logb 2 ((recencyRank x h : ℝ) + 1) := by
       have hW₀ : subtreeWeight (mtfWeight (h ++ x :: F ++ R)) t ≤ 2 := by
@@ -415,13 +417,14 @@ private theorem splaySeqTime_mtf_telescoping (F : List α) {h R : List α} {t : 
         unfold mtfWeight; gcongr
     have hrest := ih (h := x :: h) ho' hset₁
     have hrev : (x :: F).reverse ++ h ++ R = F.reverse ++ x :: h ++ R := by simp
-    simp only [splaySeqTime, splaySeq, wsAux, List.map_cons, List.sum_cons, wsCharge, hrev,
+    simp only [splaySeqCost, splaySeq, wsAux, List.map_cons, List.sum_cons, wsCharge, hrev,
       Nat.cast_add] at hrest ⊢
     linarith
 
 /-- **Working Set Theorem** ([SleatorTarjan1985b], Section 2, Theorem 4, pp. 659–660): let `t` be
 an `Ordered` splay tree with `n = |t|` keys. A sequence `xs` of `m` accesses to keys of `t` has
-total splay time at most `4m + 6 ∑ⱼ log₂(t(j) + 1) + n (1 + 2 log₂ n)`, where
+total rotation-plus-one access cost (`splaySeqCost`) at most
+`4m + 6 ∑ⱼ log₂(t(j) + 1) + n (1 + 2 log₂ n)`, where
 `t(j) = (workingSetNumbers xs)[j]` is the number of different keys accessed before access `j`
 since the last access of `xs[j]`, or since the beginning if access `j` is the first access of
 `xs[j]`.
@@ -431,15 +434,15 @@ order (initially in order of first access, never-accessed keys last), so the key
 `j` has weight `1/(t(j) + 1)²` and the total weight is at most `2`. After each access the weights
 are reassigned with the accessed key, now at the root, moved to the front; this reassignment keeps
 the root size and decreases every other size, so it does not increase the potential. -/
-theorem splaySeqTime_le_working_set (xs : List α) {t : BinaryTree α} (ht : Ordered t)
+theorem splaySeqCost_le_working_set (xs : List α) {t : BinaryTree α} (ht : Ordered t)
     (hxs : ∀ x ∈ xs, x ∈ elements t) :
-    (splaySeqTime xs t : ℝ) ≤ 4 * xs.length +
+    (splaySeqCost xs t : ℝ) ≤ 4 * xs.length +
       6 * ((workingSetNumbers xs).map fun k : ℕ => Real.logb 2 ((k : ℝ) + 1)).sum +
       (elements t).card * (1 + 2 * Real.logb 2 (elements t).card) := by
   let R := (elements t).toList
   have hset : ([] ++ xs ++ R).toFinset = elements t :=
     Finset.ext fun z => by simp [R, or_iff_right_iff_imp.mpr (hxs z)]
-  have htel := splaySeqTime_mtf_telescoping xs ht hset
+  have htel := splaySeqCost_mtf_telescoping xs ht hset
   rw [wsAux_nil, sum_map_wsCharge, length_workingSetNumbers] at htel
   obtain ⟨ho_end, he_end⟩ := splaySeq_ordered_and_elements xs ht
   have hW : subtreeWeight (mtfWeight ([] ++ xs ++ R)) t ≤ 2 := by

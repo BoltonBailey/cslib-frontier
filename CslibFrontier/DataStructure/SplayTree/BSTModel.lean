@@ -44,7 +44,7 @@ zipper structures `Frame`, `plug`, and `Focus` from `Cslib.DataStructure.SplayTr
    splaying (`SplayTree.splay`) is compiled explicitly to atomic `BSTStep` sequences (`splaySteps`),
    producing a computable stateless `OnlineBSTStrategy` whose final tree agrees identically with
    `splaySeq` and whose `touchedCost` and `stepCost` lie within explicit constant factors (`1..2`
-   and `1..4`) of Sleator–Tarjan's `splaySeqTime`.
+   and `1..4`) of Sleator–Tarjan's rotation-plus-one access cost `splaySeqCost`.
 
 4. **Dynamic Optimality Conjecture (`IsDynamicallyOptimal`, `DynamicOptimalityConjecture`):**
    States Sleator and Tarjan's conjectural dynamic optimality of splay trees against all offline
@@ -70,8 +70,8 @@ zipper structures `Frame`, `plug`, and `Focus` from `Cslib.DataStructure.SplayTr
 * `BSTExecution.toTouchedExecution`, `BSTExecution.touchedCost_le_stepCost`: every atomic
   pointer-and-rotation execution induces a valid `TouchedExecution` with
   `cost = touchedCost ≤ stepCost`.
-* `splayStrategy_finalTree`, `splaySeqTime_le_splayStrategy_touchedCost`,
-  `splayStrategy_touchedCost_le`, `splaySeqTime_le_splayStrategy_stepCost`,
+* `splayStrategy_finalTree`, `splaySeqCost_le_splayStrategy_touchedCost`,
+  `splayStrategy_touchedCost_le`, `splaySeqCost_le_splayStrategy_stepCost`,
   `splayStrategy_stepCost_le`: exact simulation of `SplayTree.splaySeq` by `splayStrategy` with
   explicit constant-factor cost equivalence.
 
@@ -1518,54 +1518,55 @@ theorem splayStrategy_finalTree {t₀ : BinaryTree α} (ht₀ : Ordered t₀) {x
     rw [splayStrategy_execute_cons, BSTExecution.finalTree, splaySeq]
     exact ih (ordered_splay ht₀ x) _
 
-/-- `splayStrategy`'s touched-node cost is lower-bounded by Sleator–Tarjan's `splaySeqTime`. -/
-theorem splaySeqTime_le_splayStrategy_touchedCost {t₀ : BinaryTree α} (ht₀ : Ordered t₀)
+/-- `splayStrategy`'s touched-node cost is lower-bounded by Sleator–Tarjan's rotation-plus-one
+access cost `splaySeqCost`. -/
+theorem splaySeqCost_le_splayStrategy_touchedCost {t₀ : BinaryTree α} (ht₀ : Ordered t₀)
     {xs : List α} (hxs : ∀ x ∈ xs, x ∈ elements t₀) :
-    splaySeqTime xs t₀ ≤ (splayStrategy.execute ht₀ hxs).touchedCost := by
+    splaySeqCost xs t₀ ≤ (splayStrategy.execute ht₀ hxs).touchedCost := by
   induction xs generalizing t₀ with
   | nil => exact le_rfl
   | cons x xs ih =>
-    rw [splayStrategy_execute_cons, BSTExecution.touchedCost, splaySeqTime_cons]
+    rw [splayStrategy_execute_cons, BSTExecution.touchedCost, splaySeqCost_cons]
     have hhead := splayAccess_touchedCost ht₀ (hxs x List.mem_cons_self)
-    have hst : splayTime (splay x t₀) ≤ (splay x t₀).rotations + 1 := by
-      simp only [splayTime]; omega
+    have hst : splayCost (splay x t₀) ≤ (splay x t₀).rotations + 1 := by
+      simp only [splayCost]; omega
     have htail := ih (ordered_splay ht₀ x)
       (fun y hy => (elements_splay x t₀).symm ▸ hxs y (List.mem_cons_of_mem x hy))
     omega
 
-/-- `splayStrategy`'s touched-node cost is at most `2 * splaySeqTime`. -/
+/-- `splayStrategy`'s touched-node cost is at most `2 * splaySeqCost`. -/
 theorem splayStrategy_touchedCost_le {t₀ : BinaryTree α} (ht₀ : Ordered t₀)
     {xs : List α} (hxs : ∀ x ∈ xs, x ∈ elements t₀) :
-    (splayStrategy.execute ht₀ hxs).touchedCost ≤ 2 * splaySeqTime xs t₀ := by
+    (splayStrategy.execute ht₀ hxs).touchedCost ≤ 2 * splaySeqCost xs t₀ := by
   induction xs generalizing t₀ with
   | nil => exact le_rfl
   | cons x xs ih =>
-    rw [splayStrategy_execute_cons, BSTExecution.touchedCost, splaySeqTime_cons]
+    rw [splayStrategy_execute_cons, BSTExecution.touchedCost, splaySeqCost_cons]
     have hhead := splayAccess_touchedCost ht₀ (hxs x List.mem_cons_self)
-    have hst : (splay x t₀).rotations + 1 ≤ 2 * splayTime (splay x t₀) := by
-      simp only [splayTime]; omega
+    have hst : (splay x t₀).rotations + 1 ≤ 2 * splayCost (splay x t₀) := by
+      simp only [splayCost]; omega
     have htail := ih (ordered_splay ht₀ x)
       (fun y hy => (elements_splay x t₀).symm ▸ hxs y (List.mem_cons_of_mem x hy))
     omega
 
-/-- `splayStrategy`'s atomic step cost is lower-bounded by `splaySeqTime`. -/
-theorem splaySeqTime_le_splayStrategy_stepCost {t₀ : BinaryTree α} (ht₀ : Ordered t₀)
+/-- `splayStrategy`'s atomic step cost is lower-bounded by `splaySeqCost`. -/
+theorem splaySeqCost_le_splayStrategy_stepCost {t₀ : BinaryTree α} (ht₀ : Ordered t₀)
     {xs : List α} (hxs : ∀ x ∈ xs, x ∈ elements t₀) :
-    splaySeqTime xs t₀ ≤ (splayStrategy.execute ht₀ hxs).stepCost :=
-  (splaySeqTime_le_splayStrategy_touchedCost ht₀ hxs).trans
+    splaySeqCost xs t₀ ≤ (splayStrategy.execute ht₀ hxs).stepCost :=
+  (splaySeqCost_le_splayStrategy_touchedCost ht₀ hxs).trans
     (splayStrategy.execute ht₀ hxs).touchedCost_le_stepCost
 
-/-- `splayStrategy`'s atomic step cost is at most `4 * splaySeqTime`. -/
+/-- `splayStrategy`'s atomic step cost is at most `4 * splaySeqCost`. -/
 theorem splayStrategy_stepCost_le {t₀ : BinaryTree α} (ht₀ : Ordered t₀)
     {xs : List α} (hxs : ∀ x ∈ xs, x ∈ elements t₀) :
-    (splayStrategy.execute ht₀ hxs).stepCost ≤ 4 * splaySeqTime xs t₀ := by
+    (splayStrategy.execute ht₀ hxs).stepCost ≤ 4 * splaySeqCost xs t₀ := by
   induction xs generalizing t₀ with
   | nil => exact le_rfl
   | cons x xs ih =>
-    rw [splayStrategy_execute_cons, BSTExecution.stepCost, splaySeqTime_cons]
+    rw [splayStrategy_execute_cons, BSTExecution.stepCost, splaySeqCost_cons]
     have hhead := (splayAccess_stepCost_bounds ht₀ (hxs x List.mem_cons_self)).2
-    have hst : 3 * (splay x t₀).rotations + 1 ≤ 4 * splayTime (splay x t₀) := by
-      simp only [splayTime]; omega
+    have hst : 3 * (splay x t₀).rotations + 1 ≤ 4 * splayCost (splay x t₀) := by
+      simp only [splayCost]; omega
     have htail := ih (ordered_splay ht₀ x)
       (fun y hy => (elements_splay x t₀).symm ▸ hxs y (List.mem_cons_of_mem x hy))
     omega
@@ -1591,9 +1592,9 @@ same key set, the strategy's step cost is at most `c * (e.stepCost + (elements t
 
 /-- **Dynamic Optimality Conjecture** for splay trees ([SleatorTarjan1985b]):
 bottom-up splay trees (`splayStrategy`) are dynamically optimal among all pointer-and-rotation
-BST executions. By `splaySeqTime_le_splayStrategy_stepCost` and `splayStrategy_stepCost_le`,
-this is equivalent up to a factor of `4` to comparing Sleator–Tarjan's `splaySeqTime xs t₀`
-against `e.stepCost + (elements t₀).card`. -/
+BST executions. By `splaySeqCost_le_splayStrategy_stepCost` and `splayStrategy_stepCost_le`,
+this is equivalent up to a factor of `4` to comparing Sleator–Tarjan's rotation-plus-one access
+cost `splaySeqCost xs t₀` against `e.stepCost + (elements t₀).card`. -/
 @[expose] def DynamicOptimalityConjecture : Prop :=
   IsDynamicallyOptimal (fun _ _ => splayStrategy)
 
