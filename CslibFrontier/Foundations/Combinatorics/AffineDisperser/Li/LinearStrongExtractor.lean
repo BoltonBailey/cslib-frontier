@@ -598,30 +598,27 @@ end WeakDesigns
 section RSHadamard
 
 /-- Number of `w`-bit chunks needed to hold an `n`-bit message: `⌈n / w⌉ = (n + w - 1) / w`. -/
-@[expose] def rsDeg (n w : ℕ) : ℕ :=
-  (n + w - 1) / w
+@[expose] def rsDeg (n w : ℕ) : ℕ := (n + w - 1) / w
 
-private theorem rsDeg_le (n w : ℕ) (hw : 0 < w) : rsDeg n w ≤ n := by
+/-- `rsDeg n w ≤ n` whenever `0 < w`. -/
+theorem rsDeg_le (n w : ℕ) (hw : 0 < w) : rsDeg n w ≤ n := by
   unfold rsDeg
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp [Nat.div_eq_of_lt (show w - 1 < w by omega)]
   · rw [Nat.div_le_iff_le_mul_add_pred hw]
-    have hmul : 1 * (w - 1) ≤ n * (w - 1) := Nat.mul_le_mul_right _ hn
-    have h1 : w * n = n * (w - 1) + n := by
-      rw [mul_comm]
-      conv_lhs => rw [show w = (w - 1) + 1 by omega, Nat.mul_add, mul_one]
+    have hmul : n ≤ w * n := Nat.le_mul_of_pos_left n hw
     omega
 
-/-- The `c`-th `w`-bit chunk of `x : BitString n`, viewed as an element of `BinaryField w`. -/
-private noncomputable def rsChunk (n w : ℕ) (hw : w ≠ 0) (x : BitString n)
-    (c : Fin (rsDeg n w)) : BinaryField w :=
-  (BinaryField.equivBits hw).symm fun j : Fin w =>
+/-- The `c`-th `w`-bit chunk of `x : BitString n`, mapped into `F` via `eqv : F ≃+ BitString w`. -/
+@[expose] noncomputable def rsChunkOf {F : Type*} [Field F] {w : ℕ} (eqv : F ≃+ BitString w)
+    (n : ℕ) (x : BitString n) (c : Fin (rsDeg n w)) : F :=
+  eqv.symm fun j : Fin w =>
     if h : c.val * w + j.val < n then x ⟨c.val * w + j.val, h⟩ else false
 
-private theorem rsChunk_add (n w : ℕ) (hw : w ≠ 0) (x y : BitString n)
-    (c : Fin (rsDeg n w)) :
-    rsChunk n w hw (x + y) c = rsChunk n w hw x c + rsChunk n w hw y c := by
-  unfold rsChunk
+theorem rsChunkOf_add {F : Type*} [Field F] {w : ℕ} (eqv : F ≃+ BitString w)
+    (n : ℕ) (x y : BitString n) (c : Fin (rsDeg n w)) :
+    rsChunkOf eqv n (x + y) c = rsChunkOf eqv n x c + rsChunkOf eqv n y c := by
+  unfold rsChunkOf
   rw [← map_add]
   congr 1
   funext j
@@ -629,8 +626,8 @@ private theorem rsChunk_add (n w : ℕ) (hw : w ≠ 0) (x y : BitString n)
   · simp [h]
   · simp [h, ← Bool.zero_eq_false]
 
-private theorem rsChunk_injective (n w : ℕ) (hw : w ≠ 0) :
-    Function.Injective (rsChunk n w hw) := by
+theorem rsChunkOf_injective {F : Type*} [Field F] {w : ℕ} (eqv : F ≃+ BitString w)
+    (n : ℕ) (hw : w ≠ 0) : Function.Injective (rsChunkOf eqv n) := by
   intro x y h
   funext i
   have hw0 : 0 < w := Nat.pos_of_ne_zero hw
@@ -647,8 +644,8 @@ private theorem rsChunk_injective (n w : ℕ) (hw : w ≠ 0) :
     have hi : i.val < n := i.isLt
     have hmul_comm : w * ((n + w - 1) / w) = (n + w - 1) / w * w := mul_comm _ _
     omega
-  have hc := congrArg (BinaryField.equivBits hw) (congrFun h ⟨i.val / w, hlt⟩)
-  simp only [rsChunk, AddEquiv.apply_symm_apply] at hc
+  have hc := congrArg eqv (congrFun h ⟨i.val / w, hlt⟩)
+  simp only [rsChunkOf, AddEquiv.apply_symm_apply] at hc
   have hj := congrFun hc ⟨i.val % w, Nat.mod_lt i.val hw0⟩
   have hidx : i.val / w * w + i.val % w = i.val := by
     rw [mul_comm]; exact Nat.div_add_mod i.val w
@@ -656,107 +653,103 @@ private theorem rsChunk_injective (n w : ℕ) (hw : w ≠ 0) :
   simp only [hbound, ↓reduceDIte] at hj
   simpa only [Fin.ext_iff, hidx] using hj
 
-/-- Reed–Solomon polynomial evaluation over `BinaryField w` of the `n`-bit message `x`. -/
-private noncomputable def rsEval (n w : ℕ) (hw : w ≠ 0) (x : BitString n)
-    (a : BinaryField w) : BinaryField w :=
-  ∑ c : Fin (rsDeg n w), rsChunk n w hw x c * a ^ c.val
+/-- Reed–Solomon polynomial evaluation over `F` of the `n`-bit message `x` via `eqv`. -/
+@[expose] noncomputable def rsEvalOf {F : Type*} [Field F] {w : ℕ} (eqv : F ≃+ BitString w)
+    (n : ℕ) (x : BitString n) (a : F) : F :=
+  ∑ c : Fin (rsDeg n w), rsChunkOf eqv n x c * a ^ c.val
 
-private theorem rsEval_add (n w : ℕ) (hw : w ≠ 0) (x y : BitString n) (a : BinaryField w) :
-    rsEval n w hw (x + y) a = rsEval n w hw x a + rsEval n w hw y a := by
-  simp only [rsEval, rsChunk_add, add_mul, Finset.sum_add_distrib]
+theorem rsEvalOf_add {F : Type*} [Field F] {w : ℕ} (eqv : F ≃+ BitString w)
+    (n : ℕ) (x y : BitString n) (a : F) :
+    rsEvalOf eqv n (x + y) a = rsEvalOf eqv n x a + rsEvalOf eqv n y a := by
+  simp only [rsEvalOf, rsChunkOf_add, add_mul, Finset.sum_add_distrib]
 
-/-- **Explicit `𝔽₂`-linear concatenated Reed–Solomon + Hadamard code**: encodes `x : BitString n`
-as a binary word on `BitString (w + w)` by evaluating the degree-`< rsDeg n w` polynomial of `x`
-over `BinaryField w` at the first `w` index bits and taking the Hadamard inner product with the
-second `w` index bits. -/
-noncomputable def rsHadamardCode (n w : ℕ) (hw : w ≠ 0) (x : BitString n)
-    (idx : BitString (w + w)) : Bool :=
-  let p := (Fin.appendEquiv w w).symm idx
-  BinaryField.equivBits hw (rsEval n w hw x ((BinaryField.equivBits hw).symm p.1)) ⬝ᵥ p.2
+/-- **Generic `𝔽₂`-linear concatenated Reed–Solomon + Hadamard code** over a finite field `F`
+equipped with an additive equivalence `eqv : F ≃+ BitString w`. -/
+@[expose] noncomputable def rsHadamardCodeOf {F : Type*} [Field F] {w : ℕ} (eqv : F ≃+ BitString w)
+    (n : ℕ) (x : BitString n) (idx : BitString (w + w)) : Bool :=
+  eqv (rsEvalOf eqv n x (eqv.symm (BitString.fstBits idx))) ⬝ᵥ BitString.sndBits idx
 
-/-- `rsHadamardCode` is `𝔽₂`-linear in the message `x`. -/
-theorem rsHadamardCode_add (n w : ℕ) (hw : w ≠ 0) (x y : BitString n)
-    (idx : BitString (w + w)) :
-    rsHadamardCode n w hw (x + y) idx =
-      rsHadamardCode n w hw x idx + rsHadamardCode n w hw y idx := by
-  simp only [rsHadamardCode, rsEval_add, map_add, add_dotProduct]
+/-- `rsHadamardCodeOf` is `𝔽₂`-linear in the message `x`. -/
+theorem rsHadamardCodeOf_add {F : Type*} [Field F] {w : ℕ} (eqv : F ≃+ BitString w)
+    (n : ℕ) (x y : BitString n) (idx : BitString (w + w)) :
+    rsHadamardCodeOf eqv n (x + y) idx =
+      rsHadamardCodeOf eqv n x idx + rsHadamardCodeOf eqv n y idx := by
+  simp only [rsHadamardCodeOf, rsEvalOf_add, map_add, add_dotProduct]
 
-/-- **Minimum relative distance of `rsHadamardCode`**: distinct messages `x ≠ y` have Hamming
+/-- **Minimum relative distance of `rsHadamardCodeOf`**: distinct messages `x ≠ y` have Hamming
 distance at least `(1 / 2 - rsDeg n w / (2 * 2 ^ w)) * 2 ^ (w + w)`. -/
-theorem hammingDist_rsHadamardCode_ge (n w : ℕ) (hw : w ≠ 0) {x y : BitString n} (hxy : x ≠ y) :
+theorem hammingDist_rsHadamardCodeOf_ge {F : Type*} [Field F]
+    {w : ℕ} (hw : w ≠ 0) (eqv : F ≃+ BitString w) (n : ℕ) {x y : BitString n} (hxy : x ≠ y) :
     ((1 / 2 : ℝ) - (rsDeg n w : ℝ) / (2 * (2 : ℝ) ^ w)) * (2 : ℝ) ^ (w + w) ≤
-      (hammingDist (rsHadamardCode n w hw x) (rsHadamardCode n w hw y) : ℝ) := by
-  -- Transport `hammingDist` along `BitString (w + w) ≃ BinaryField w × BitString w`.
-  let e : BinaryField w × BitString w ≃ BitString (w + w) :=
-    (Equiv.prodCongr (BinaryField.equivBits hw).toEquiv (Equiv.refl _)).trans (Fin.appendEquiv w w)
-  have hcode (m : BitString n) (p : BinaryField w × BitString w) :
-      rsHadamardCode n w hw m (e p) =
-        hadamardCode (BinaryField.equivBits hw (rsEval n w hw m p.1)) p.2 := by
-    simp only [rsHadamardCode, e, Equiv.trans_apply, Equiv.symm_apply_apply, Equiv.prodCongr_apply,
-      AddEquiv.toEquiv_eq_coe, EquivLike.coe_coe, hadamardCode_apply]
-    change BinaryField.equivBits hw
-      (rsEval n w hw m ((BinaryField.equivBits hw).symm (BinaryField.equivBits hw p.1))) ⬝ᵥ p.2 = _
+      (hammingDist (rsHadamardCodeOf eqv n x) (rsHadamardCodeOf eqv n y) : ℝ) := by
+  classical
+  let _ : Fintype F := Fintype.ofEquiv (BitString w) eqv.symm.toEquiv
+  have hcardF : Fintype.card F = 2 ^ w := by
+    rw [Fintype.card_congr eqv.toEquiv, Fintype.card_pi]
+    simp [Fintype.card_bool]
+  let e : F × BitString w ≃ BitString (w + w) :=
+    (Equiv.prodCongr eqv.toEquiv (Equiv.refl _)).trans (Fin.appendEquiv w w)
+  have hcode (m : BitString n) (p : F × BitString w) :
+      rsHadamardCodeOf eqv n m (e p) = hadamardCode (eqv (rsEvalOf eqv n m p.1)) p.2 := by
+    simp only [rsHadamardCodeOf, BitString.fstBits, BitString.sndBits, e, Equiv.trans_apply,
+      Equiv.symm_apply_apply, Equiv.prodCongr_apply, AddEquiv.toEquiv_eq_coe, EquivLike.coe_coe,
+      hadamardCode_apply]
+    change eqv (rsEvalOf eqv n m (eqv.symm (eqv p.1))) ⬝ᵥ p.2 = _
     rw [AddEquiv.symm_apply_apply]
-  have hdist_eq : hammingDist (rsHadamardCode n w hw x) (rsHadamardCode n w hw y) =
-      hammingDist (Code.concat (fun a : BinaryField w => hadamardCode (BinaryField.equivBits hw a))
-        (rsEval n w hw x))
-        (Code.concat (fun a : BinaryField w => hadamardCode (BinaryField.equivBits hw a))
-          (rsEval n w hw y)) := by
+  have hdist_eq : hammingDist (rsHadamardCodeOf eqv n x) (rsHadamardCodeOf eqv n y) =
+      hammingDist (Code.concat (fun a : F => hadamardCode (eqv a)) (rsEvalOf eqv n x))
+        (Code.concat (fun a : F => hadamardCode (eqv a)) (rsEvalOf eqv n y)) := by
     unfold hammingDist
     refine Finset.card_equiv e.symm fun idx => ?_
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    change rsHadamardCode n w hw x idx ≠ rsHadamardCode n w hw y idx ↔
-      hadamardCode (BinaryField.equivBits hw (rsEval n w hw x (e.symm idx).1)) (e.symm idx).2 ≠
-        hadamardCode (BinaryField.equivBits hw (rsEval n w hw y (e.symm idx).1)) (e.symm idx).2
+    change rsHadamardCodeOf eqv n x idx ≠ rsHadamardCodeOf eqv n y idx ↔
+      hadamardCode (eqv (rsEvalOf eqv n x (e.symm idx).1)) (e.symm idx).2 ≠
+        hadamardCode (eqv (rsEvalOf eqv n y (e.symm idx).1)) (e.symm idx).2
     rw [← hcode x (e.symm idx), ← hcode y (e.symm idx), e.apply_symm_apply]
   rw [hdist_eq]
-  have hinner : ∀ a b : BinaryField w, a ≠ b →
-      2 ^ (w - 1) ≤ hammingDist (hadamardCode (BinaryField.equivBits hw a))
-        (hadamardCode (BinaryField.equivBits hw b)) := by
+  have hinner : ∀ a b : F, a ≠ b →
+      2 ^ (w - 1) ≤ hammingDist (hadamardCode (eqv a)) (hadamardCode (eqv b)) := by
     intro a b hab
-    have hne : BinaryField.equivBits hw a ≠ BinaryField.equivBits hw b :=
-      fun h => hab ((BinaryField.equivBits hw).injective h)
+    have hne : eqv a ≠ eqv b := fun h => hab (eqv.injective h)
     have h2 := BitString.two_mul_hammingDist_hadamardCode hne
     rw [Fintype.card_fin] at h2
     have hpow : 2 ^ w = 2 * 2 ^ (w - 1) := by
       conv_lhs => rw [show w = (w - 1) + 1 by omega, pow_succ']
     omega
   have hconcat := Code.mul_hammingDist_le_hammingDist_concat hinner
-    (rsEval n w hw x) (rsEval n w hw y)
-  -- Bound the outer Reed–Solomon distance `hammingDist (rsEval x) (rsEval y)`.
-  have houter : 2 ^ w - rsDeg n w ≤ hammingDist (rsEval n w hw x) (rsEval n w hw y) := by
+    (rsEvalOf eqv n x) (rsEvalOf eqv n y)
+  have houter : 2 ^ w - rsDeg n w ≤ hammingDist (rsEvalOf eqv n x) (rsEvalOf eqv n y) := by
     by_cases hdeg : rsDeg n w ≤ 2 ^ w
-    · have heval (m : BitString n) (a : BinaryField w) :
-          (((Polynomial.degreeLTEquiv (BinaryField w) (rsDeg n w)).symm (rsChunk n w hw m) :
-            Polynomial (BinaryField w))).eval a = rsEval n w hw m a := by
+    · have heval (m : BitString n) (a : F) :
+          (((Polynomial.degreeLTEquiv F (rsDeg n w)).symm (rsChunkOf eqv n m) :
+            Polynomial F)).eval a = rsEvalOf eqv n m a := by
         rw [Polynomial.eval_eq_sum_degreeLTEquiv
-          ((Polynomial.degreeLTEquiv (BinaryField w) (rsDeg n w)).symm (rsChunk n w hw m)).property,
+          ((Polynomial.degreeLTEquiv F (rsDeg n w)).symm (rsChunkOf eqv n m)).property,
           Subtype.coe_eta, LinearEquiv.apply_symm_apply]
         rfl
       have hmem (m : BitString n) :
-          rsEval n w hw m ∈ Code.reedSolomon (id : BinaryField w → BinaryField w) (rsDeg n w) := by
+          rsEvalOf eqv n m ∈ Code.reedSolomon (id : F → F) (rsDeg n w) := by
         refine Code.mem_reedSolomon.mpr ?_
-        let P := (Polynomial.degreeLTEquiv (BinaryField w) (rsDeg n w)).symm (rsChunk n w hw m)
+        let P := (Polynomial.degreeLTEquiv F (rsDeg n w)).symm (rsChunkOf eqv n m)
         exact ⟨P.val, Polynomial.mem_degreeLT.mp P.property, funext fun a => heval m a⟩
-      have hne_eval : rsEval n w hw x ≠ rsEval n w hw y := by
+      have hne_eval : rsEvalOf eqv n x ≠ rsEvalOf eqv n y := by
         intro heq
-        let P := (Polynomial.degreeLTEquiv (BinaryField w) (rsDeg n w)).symm (rsChunk n w hw x)
-        let Q := (Polynomial.degreeLTEquiv (BinaryField w) (rsDeg n w)).symm (rsChunk n w hw y)
+        let P := (Polynomial.degreeLTEquiv F (rsDeg n w)).symm (rsChunkOf eqv n x)
+        let Q := (Polynomial.degreeLTEquiv F (rsDeg n w)).symm (rsChunkOf eqv n y)
         have hPQ : P.val = Q.val := by
           refine Polynomial.eq_of_degree_sub_lt_of_eval_finset_eq Finset.univ ?_ fun a _ => ?_
           · have hsub : (P.val - Q.val).degree < rsDeg n w :=
               Polynomial.mem_degreeLT.mp (Submodule.sub_mem _ P.property Q.property)
             refine hsub.trans_le ?_
-            rw [Finset.card_univ, BinaryField.card hw]
+            rw [Finset.card_univ, hcardF]
             exact_mod_cast hdeg
           · rw [heval x a, heval y a, heq]
         apply hxy
-        exact rsChunk_injective n w hw
-          ((Polynomial.degreeLTEquiv (BinaryField w) (rsDeg n w)).symm.injective (Subtype.ext hPQ))
-      have hmin := Code.le_minDist_reedSolomon (F := BinaryField w) Function.injective_id
-        (rsDeg n w)
+        exact rsChunkOf_injective eqv n hw
+          ((Polynomial.degreeLTEquiv F (rsDeg n w)).symm.injective (Subtype.ext hPQ))
+      have hmin := Code.le_minDist_reedSolomon (F := F) Function.injective_id (rsDeg n w)
       have hdist := Nat.cast_le.mp (Code.le_minDist_iff.mp hmin _ (hmem x) _ (hmem y) hne_eval)
-      rw [BinaryField.card hw] at hdist
+      rw [hcardF] at hdist
       omega
     · omega
   have h2w : (2 : ℝ) ^ (w - 1) * 2 = (2 : ℝ) ^ w := by
@@ -776,35 +769,65 @@ theorem hammingDist_rsHadamardCode_ge (n w : ℕ) (hw : w ≠ 0) {x y : BitStrin
         mul_le_mul_of_nonneg_left hsub_le (by positivity)
     _ ≤ _ := by exact_mod_cast (Nat.mul_le_mul_left _ houter).trans hconcat
 
-/-- **Binary Johnson list-decoding bound for `rsHadamardCode`**: whenever `0 ≤ δ` and
-`rsDeg n w / (2 * 2 ^ w) ≤ δ ^ 2`, every received word `recv : BitString (w + w) → Bool` agrees
-with strictly fewer than `1 / (2 * δ ^ 2)` codewords on at least a `1 / 2 + δ` fraction of
-coordinates. -/
+/-- **Binary Johnson list-decoding bound for `rsHadamardCodeOf`**: whenever `0 ≤ δ` and
+`rsDeg n w / (2 * 2 ^ w) ≤ δ ^ 2`, for every received word `recv : BitString (w + w) → Bool`
+the list of codewords agreeing with `recv` on at least `(1 / 2 + δ) * 2 ^ (w + w)` coordinates
+satisfies `(#list : ℝ) * (2 * δ ^ 2) < 1`. In particular, for `0 < δ`, the list has strictly
+fewer than `1 / (2 * δ ^ 2)` codewords. -/
+theorem card_filter_rsHadamardCodeOf_agree_mul_lt_one {F : Type*} [Field F]
+    {w : ℕ} (hw : w ≠ 0) (eqv : F ≃+ BitString w) (n : ℕ)
+    {δ : ℝ} (hδ : 0 ≤ δ) (hparam : (rsDeg n w : ℝ) / (2 * (2 : ℝ) ^ w) ≤ δ ^ 2)
+    (recv : BitString (w + w) → Bool) :
+    (#({x : BitString n |
+        (1 / 2 + δ) * (2 : ℝ) ^ (w + w) ≤
+          #{idx : BitString (w + w) | rsHadamardCodeOf eqv n x idx = recv idx}} :
+        Finset (BitString n)) : ℝ) * (2 * δ ^ 2) < 1 := by
+  have hcard : (Fintype.card (BitString (w + w)) : ℝ) = (2 : ℝ) ^ (w + w) := by
+    simp [Fintype.card_bool, Fintype.card_fin]
+  have hcorr : ∀ x y : BitString n, x ≠ y →
+      ∑ idx : BitString (w + w),
+        signVal (rsHadamardCodeOf eqv n x idx) * signVal (rsHadamardCodeOf eqv n y idx) ≤
+      2 * δ ^ 2 * Fintype.card (BitString (w + w)) := by
+    intro x y hxy
+    rw [BitString.sum_signVal_mul_signVal_eq_card_sub, hcard]
+    have hd := hammingDist_rsHadamardCodeOf_ge hw eqv n hxy
+    have hmul : ((1 / 2 : ℝ) - δ ^ 2) * (2 : ℝ) ^ (w + w) ≤
+        ((1 / 2 : ℝ) - (rsDeg n w : ℝ) / (2 * (2 : ℝ) ^ w)) * (2 : ℝ) ^ (w + w) :=
+      mul_le_mul_of_nonneg_right (by linarith) (by positivity)
+    linarith
+  exact Code.card_mul_two_mul_sq_lt_one (rsHadamardCodeOf eqv n) recv hδ
+    (fun x _ y _ hxy => hcorr x y hxy)
+    (fun x hx => by
+      rw [hcard]
+      exact (Finset.mem_filter.mp hx).2)
+
+/-- **Explicit `𝔽₂`-linear concatenated Reed–Solomon + Hadamard code** over `BinaryField w`. -/
+noncomputable def rsHadamardCode (n w : ℕ) (hw : w ≠ 0) : BitString n → BitString (w + w) → Bool :=
+  rsHadamardCodeOf (BinaryField.equivBits hw) n
+
+/-- `rsHadamardCode` is `𝔽₂`-linear in the message `x`. -/
+theorem rsHadamardCode_add (n w : ℕ) (hw : w ≠ 0) (x y : BitString n)
+    (idx : BitString (w + w)) :
+    rsHadamardCode n w hw (x + y) idx =
+      rsHadamardCode n w hw x idx + rsHadamardCode n w hw y idx :=
+  rsHadamardCodeOf_add (BinaryField.equivBits hw) n x y idx
+
+/-- **Minimum relative distance of `rsHadamardCode`**: distinct messages `x ≠ y` have Hamming
+distance at least `(1 / 2 - rsDeg n w / (2 * 2 ^ w)) * 2 ^ (w + w)`. -/
+theorem hammingDist_rsHadamardCode_ge (n w : ℕ) (hw : w ≠ 0) {x y : BitString n} (hxy : x ≠ y) :
+    ((1 / 2 : ℝ) - (rsDeg n w : ℝ) / (2 * (2 : ℝ) ^ w)) * (2 : ℝ) ^ (w + w) ≤
+      (hammingDist (rsHadamardCode n w hw x) (rsHadamardCode n w hw y) : ℝ) :=
+  hammingDist_rsHadamardCodeOf_ge hw (BinaryField.equivBits hw) n hxy
+
+/-- **Binary Johnson list-decoding bound for `rsHadamardCode`**. -/
 theorem card_filter_rsHadamardCode_agree_mul_lt_one (n w : ℕ) (hw : w ≠ 0)
     {δ : ℝ} (hδ : 0 ≤ δ) (hparam : (rsDeg n w : ℝ) / (2 * (2 : ℝ) ^ w) ≤ δ ^ 2)
     (recv : BitString (w + w) → Bool) :
     (#({x : BitString n |
         (1 / 2 + δ) * (2 : ℝ) ^ (w + w) ≤
           #{idx : BitString (w + w) | rsHadamardCode n w hw x idx = recv idx}} :
-        Finset (BitString n)) : ℝ) * (2 * δ ^ 2) < 1 := by
-  have hcard : (Fintype.card (BitString (w + w)) : ℝ) = (2 : ℝ) ^ (w + w) := by
-    simp [Fintype.card_bool, Fintype.card_fin]
-  have hcorr : ∀ x y : BitString n, x ≠ y →
-      ∑ idx : BitString (w + w),
-        signVal (rsHadamardCode n w hw x idx) * signVal (rsHadamardCode n w hw y idx) ≤
-      2 * δ ^ 2 * Fintype.card (BitString (w + w)) := by
-    intro x y hxy
-    rw [BitString.sum_signVal_mul_signVal_eq_card_sub, hcard]
-    have hd := hammingDist_rsHadamardCode_ge n w hw hxy
-    have hmul : ((1 / 2 : ℝ) - δ ^ 2) * (2 : ℝ) ^ (w + w) ≤
-        ((1 / 2 : ℝ) - (rsDeg n w : ℝ) / (2 * (2 : ℝ) ^ w)) * (2 : ℝ) ^ (w + w) :=
-      mul_le_mul_of_nonneg_right (by linarith) (by positivity)
-    linarith
-  exact Code.card_mul_two_mul_sq_lt_one (rsHadamardCode n w hw) recv hδ
-    (fun x _ y _ hxy => hcorr x y hxy)
-    (fun x hx => by
-      rw [hcard]
-      exact (Finset.mem_filter.mp hx).2)
+        Finset (BitString n)) : ℝ) * (2 * δ ^ 2) < 1 :=
+  card_filter_rsHadamardCodeOf_agree_mul_lt_one hw (BinaryField.equivBits hw) n hδ hparam recv
 
 end RSHadamard
 

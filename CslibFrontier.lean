@@ -3507,6 +3507,7 @@ public import CslibFrontier.Logics.Propositional.CNF.ExactDistinct
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Pathwidth
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Memory
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.TileChildren
+public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.TrinomialTrevisan
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ZeroOne
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyTaskMeans
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.SmoothSwitch
@@ -4101,6 +4102,7 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
 public import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 public import CslibFrontier.Computability.MCSP.PartialNP
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling.Resources
+public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.ZModTwoSubspace
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Pipeline.Circuit
 public import CslibFrontier.Algorithms.Lean.MaxCut.GoemansWilliamson
 public import CslibFrontier.Computability.MCSP.Magnification
