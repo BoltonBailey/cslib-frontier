@@ -5977,6 +5977,8 @@ Checked by implementation worker on 2026-11-28 against the 2007 CUP book PDF (`n
 Formalized in [EisenbergGale.lean](../CslibFrontier/GameTheory/Market/EisenbergGale.lean) (Section 5.2, Program `(5.1)`, and Theorem 5.1 parts 1–3), [BalancedFlow.lean](../CslibFrontier/GameTheory/Market/BalancedFlow.lean) (Sections 5.3, 5.6, 5.7, 5.9, Lemma 5.12, and Theorem 5.1 part 4), and [DPSVAlgorithm.lean](../CslibFrontier/GameTheory/Market/DPSVAlgorithm.lean) (Sections 5.8 and 5.10, Lemmas 5.13–5.21, and Theorem 5.22).
 Held for outside-authoring-fleet primary-source review.
 Checked firsthand on 2026-11-28 UTC against the university-hosted 2007 CUP book PDF (SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`): Section 5.13 (p. 125, Eq. (5.2) proportional fairness convex program, single-route specialization cited by [NetworkUtilityMax.lean](../CslibFrontier/GameTheory/ResourceAllocation/NetworkUtilityMax.lean)).
+Checked firsthand on 2026-11-29 UTC against the 2007 CUP book PDF (`nrtv-2007.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, printed pp. 121–124 = PDF pp. 142–145): Section 5.11 (pp. 121–122, `(m + 1)`-agent, `(n + 1)`-good money-good reduction from linear Fisher to linear Arrow–Debreu exchange markets; noting printed typo `a_i = ∑_{j=1}^m e_{ij}` for `n` goods on p. 122) and Section 5.12 (pp. 122–124, Garg–Kapoor `(1 + ε)`-auction algorithm: Lemmas 5.23–5.25 and Theorem 5.26; noting p. 122 writes `u_min, u_max` while p. 124 writes `v_min, v_max`, and the exact post-raise price bound is `p_max ≤ (1 + ε) · v_max / v_min`).
+Formalized in [Auction.lean](../CslibFrontier/GameTheory/Market/Auction.lean).
 
 <a id="vetta02"></a>
 ## vetta02
