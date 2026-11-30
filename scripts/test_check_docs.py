@@ -7,10 +7,14 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
 from unittest.mock import patch
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_docs
 
@@ -766,6 +770,234 @@ class CheckGuideLinksTests(unittest.TestCase):
         with self.assertRaises(ValueError) as error:
             check_docs.check_guide_links()
         self.assertEqual(str(error.exception), "Missing guide output")
+
+    def test_directory_and_subsite_links_resolve_index_and_anchors(self):
+        for sub in ("viz", "stats", "class-inclusions", "maps", "playground", "workflows"):
+            (self.docs / sub).mkdir(parents=True, exist_ok=True)
+            (self.docs / sub / "index.html").write_text(f'<section id="{sub}-sec"></section>')
+        (self.docs / "api.html").write_text('<main id="top"></main>')
+        (self.docs / "site-search.json").write_text("[]")
+        (self.docs / "site-shell.css").write_text("")
+        (self.docs / "site-shell.js").write_text("")
+        self.check(
+            "api.html#top",
+            "viz/",
+            "viz/#viz-sec",
+            "stats/",
+            "class-inclusions/",
+            "class-inclusions/#class-inclusions-sec",
+            "maps/",
+            "playground/",
+            "workflows/",
+            "workflows/#workflows-sec",
+        )
+        (self.docs / "empty-dir").mkdir()
+        self.assert_failure(
+            "Guide links to a missing documentation page: empty-dir/",
+            "empty-dir/",
+        )
+        self.assert_failure(
+            "Guide links to a missing documentation anchor: viz/#missing",
+            "viz/#missing",
+        )
+
+
+class CompactionAndSubsiteLinkTests(unittest.TestCase):
+    """Lossless doc-gen4 HTML compaction and assembled sub-site link validation."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.docs = self.root / "docbuild/.lake/build/doc"
+        root_patch = patch.object(check_docs, "ROOT", self.root)
+        root_patch.start()
+        self.addCleanup(root_patch.stop)
+        pub_patch = patch.object(
+            check_docs, "fetch_published_external_index",
+            return_value={
+                "modules": {"Init.Prelude": {}},
+                "declarations": {"Nat": {"docLink": "./Init/Prelude.html#Nat"}},
+            },
+        )
+        pub_patch.start()
+        self.addCleanup(pub_patch.stop)
+
+    def write(self, path, text=""):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def test_non_external_roots_and_shell_pages_cover_all_site_surfaces(self):
+        for rel in (
+            "api.html",
+            "index.html",
+            "404.html",
+            "site-search.json",
+            "site-shell.css",
+            "site-shell.js",
+            "viz/index.html",
+            "viz/results.html",
+            "stats/index.html",
+            "class-inclusions/index.html",
+            "maps/index.html",
+            "playground/sql.html",
+            "workflows/getting-started.html",
+            "guide/SQL-Query-Semantics/index.html",
+        ):
+            self.assertFalse(check_docs.is_external_doc_relpath(rel), rel)
+        self.assertTrue(check_docs.is_external_doc_relpath("Mathlib/Data/List.html"))
+        self.assertTrue(check_docs.is_external_doc_relpath("Init/Prelude.html"))
+
+    def test_check_internal_links_handles_verso_base_tag_site_path_and_scripts(self):
+        self.write(self.docs / "index.html", '<main id="top"></main>')
+        self.write(self.docs / "search.html", "<main></main>")
+        self.write(self.docs / "site-shell.css", "/* css */")
+        self.write(self.docs / "viz/index.html", (
+            '<link rel="stylesheet" href="../site-shell.css">'
+            '<script id="data" type="application/json">{"note":"<a href=\\"missing.html\\">x</a>"}</script>'
+        ))
+        self.write(self.docs / "guide/index.html", '<base href="./"/><a href="Sub/">sub</a>')
+        self.write(self.docs / "guide/Peer/index.html", '<base href="./../"/><main></main>')
+        self.write(self.docs / "guide/Sub/index.html", (
+            '<head><base href="./../"/><link rel="stylesheet" href="../site-shell.css"/></head>'
+            '<body><a href="Peer/#top">peer</a><a href="../viz/">viz</a><a href="../">home</a></body>'
+        ))
+        self.write(self.docs / "404.html", (
+            '<a href="/cslib-frontier/">Home</a>'
+            '<a href="/cslib-frontier/guide/">Guide</a>'
+            '<a href="/cslib-frontier/viz/">Viz</a>'
+            '<a href="/cslib-frontier/search.html">Search</a>'
+        ))
+        check_docs.check_internal_links(self.docs)
+
+        self.write(self.docs / "404.html", '<a href="/cslib-frontier/missing/">Gone</a>')
+        with self.assertRaises(ValueError) as error:
+            check_docs.check_internal_links(self.docs)
+        self.assertEqual(str(error.exception), "Broken internal link in 404.html: missing")
+
+    def test_trim_compacts_docgen_html_preserves_links_and_is_idempotent(self):
+        self.write(self.docs / "style.css", ":root { --header-height: 3em; }\n")
+        self.write(self.docs / "favicon.svg", "<svg/>")
+        self.write(self.docs / "search.html", '<html><head><script>const SITE_ROOT="./";</script></head><body></body></html>')
+        self.write(self.docs / "CslibFrontier/A/Peer.html", '<html lang="en"><body><div id="Peer.def"></div></body></html>')
+        sample_page = (
+            '<html lang="en"><head>'
+            '<link rel="stylesheet" href="../.././style.css"/>'
+            '<link rel="icon" href="../.././favicon.svg"/>'
+            '<link rel="prefetch" href="../.././/declarations/declaration-data.bmp" as="image"/>'
+            '<script defer="true" src="../.././mathjax-config.js"></script>'
+            '<script defer="true" src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>'
+            '<script defer="true" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>'
+            '<script>const SITE_ROOT="../.././";</script>'
+            '</head><body>'
+            '<header><h2 class="header_filename break_within"><span class="name">CslibFrontier</span>.<span class="name">A</span>.<span class="name">Mod</span></h2>'
+            '<form id="search_form"><input type="text" name="q"/>&#32;'
+            '<button id="search_button" onclick="javascript: form.action=\'../.././search.html\';">Search</button></form></header>'
+            '<nav class="internal_nav"><div class="nav_link"><a class="break_within" href="#My.thm"><span class="name">My</span>.<span class="name">thm</span></a></div></nav>'
+            '<main><div class="decl" id="My.thm"><div class="theorem">'
+            '<div class="gh_link"><a href="https://github.com/cslib-community/cslib-frontier/blob/abc/Mod.lean#L1">source</a></div>'
+            '<div class="decl_header"><span class="decl_kind">theorem</span>'
+            '<span class="decl_name"><a class="break_within" href="../.././CslibFrontier/A/Mod.html#My.thm"><span class="name">My</span>.<span class="name">thm</span></a></span>'
+            '<span class="impl_arg"><span class="decl_args"><span class="fn">{<span class="fn">n</span> : '
+            '<a href="../.././Init/Prelude.html#Nat">ℕ</a>}</span></span></span>'
+            '<div class="decl_type"><a href="../.././CslibFrontier/A/Peer.html#Peer.def">Peer.def</a></div></div>'
+            '<details id="instances-for-list-EmptyType" class="instances-for-list"><summary>Instances For</summary><ul class="instances-for-enum"></ul></details>'
+            '<details id="instances-for-list-KeptType" class="instances-for-list"><summary>Instances For</summary><ul class="instances-for-enum"></ul></details>'
+            '</div></div></main></body></html>'
+        )
+        math_page = (
+            '<html lang="en"><head>'
+            '<script defer="true" src="../.././mathjax-config.js"></script>'
+            '<script defer="true" src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>'
+            '<script defer="true" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>'
+            '</head><body><p>Inline math $x + 1$ stays active.</p></body></html>'
+        )
+        self.write(self.docs / "mathjax-config.js", "")
+        self.write(self.docs / "Init/Prelude.html", '<div id="Nat"></div>')
+        self.write(self.docs / "CslibFrontier/A/Mod.html", sample_page)
+        self.write(self.docs / "CslibFrontier/A/Math.html", math_page)
+        self.write(self.docs / "index.html", '<html data-site-shell="home"><body><span class="fn">keep</span></body></html>')
+        self.write(self.docs / "viz/index.html", '<html><body><span class="fn">keep viz</span></body></html>')
+        self.write(self.docs / "declarations/declaration-data.bmp", json.dumps({
+            "modules": {
+                "CslibFrontier.A.Mod": {},
+                "CslibFrontier.A.Peer": {},
+                "CslibFrontier.A.Math": {},
+                "Init.Prelude": {},
+            },
+            "declarations": {
+                "My.thm": {"docLink": "./CslibFrontier/A/Mod.html#My.thm", "kind": "theorem"},
+                "Nat": {"docLink": "./Init/Prelude.html#Nat", "kind": "inductive"},
+            },
+            "instancesFor": {
+                "KeptType": ["My.thm"],
+                "EmptyType": ["Nat"],
+            },
+        }))
+
+        with redirect_stdout(io.StringIO()):
+            check_docs.trim_output()
+
+        compacted = (self.docs / "CslibFrontier/A/Mod.html").read_text()
+        self.assertLess(len(compacted), len(sample_page))
+        self.assertIn('href="../../style.css"', compacted)
+        self.assertIn('href="Peer.html#Peer.def"', compacted)
+        self.assertIn('href="#My.thm"', compacted)
+        self.assertIn(f'href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Nat"', compacted)
+        self.assertIn('<u class=f>{<u class=f>n</u>', compacted)
+        self.assertIn('id="My.thm"', compacted)
+        self.assertIn('class="gh_link"', compacted)
+        self.assertNotIn("instances-for-list-EmptyType", compacted)
+        self.assertIn("instances-for-list-KeptType", compacted)
+        self.assertNotIn("mathjax", compacted)
+        self.assertIn("const SITE_ROOT=\"../../\";", compacted)
+
+        math_out = (self.docs / "CslibFrontier/A/Math.html").read_text()
+        self.assertIn("mathjax-config.js", math_out)
+        self.assertNotIn("polyfill.min.js", math_out)
+
+        # Homepage and sub-site pages are untouched; style.css receives compact alias rules once.
+        self.assertIn('<span class="fn">keep</span>', (self.docs / "index.html").read_text())
+        self.assertIn('<span class="fn">keep viz</span>', (self.docs / "viz/index.html").read_text())
+        css_once = (self.docs / "style.css").read_text()
+        self.assertEqual(css_once.count(check_docs.COMPACT_CSS_MARKER), 1)
+
+        check_docs.check_internal_links(self.docs)
+
+        # Re-running trim_output is byte-for-byte idempotent.
+        with redirect_stdout(io.StringIO()):
+            check_docs.trim_output()
+        self.assertEqual((self.docs / "CslibFrontier/A/Mod.html").read_text(), compacted)
+        self.assertEqual((self.docs / "style.css").read_text(), css_once)
+
+    def test_unbalanced_spans_fall_back_safely_and_trim_only_skips_check_output(self):
+        raw = '<div><span class="fn">x</span></span></div>'
+        self.assertEqual(check_docs.compact_docgen_spans(raw), raw)
+        # RFC 3986 §4.2: first relative segment containing `:` keeps `./` so it is not a scheme.
+        colon_short = check_docs.shorten_relative_attr(
+            "CslibFrontier/Mod.html", "href", ".././CslibFrontier/Foo:Bar.html#decl",
+        )
+        self.assertEqual(colon_short, "./Foo:Bar.html#decl")
+        self.assertEqual(
+            check_docs.resolve_relative_href("CslibFrontier/Mod.html", colon_short),
+            "CslibFrontier/Foo:Bar.html",
+        )
+        # `<base href>` outside `<head>` is ignored.
+        self.assertEqual(
+            check_docs.effective_page_dir(
+                "guide/Chap/index.html",
+                '<html><head><title>t</title></head><body><base href="./../"/></body></html>',
+            ),
+            "guide/Chap",
+        )
+        with patch.object(check_docs, "check_config") as cfg, \
+                patch.object(check_docs, "trim_output") as trim_fn, \
+                patch.object(check_docs, "check_output") as out_fn, \
+                patch("sys.argv", ["check_docs.py", "--trim-only"]):
+            check_docs.main()
+        cfg.assert_called_once_with()
+        trim_fn.assert_called_once_with()
+        out_fn.assert_not_called()
 
 
 class CheckConfigTests(unittest.TestCase):

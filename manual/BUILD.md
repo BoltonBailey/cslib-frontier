@@ -1,17 +1,19 @@
 # Build the documentation
 
-The repository has four kinds of documentation. The manuals are read as Markdown or built as
-PDFs. The **API documentation** workflow rebuilds the API reference, guide and source history
-dashboard from `main` nightly and publishes them on the
-[documentation site](https://www.cslib.io/cslib-frontier/). Run the commands below from the
-repository root.
+The manuals are read directly as Markdown or built as PDFs, and the **API documentation** workflow
+rebuilds and publishes the unified [project site](https://www.cslib.io/cslib-frontier/) from `main`
+nightly. Run the commands below from the repository root.
 
-| Output | Source | Build |
-|---|---|---|
-| Operator’s Manual and Agent Operator’s Manual | `manual/*.md` | [Build the manuals](#build-the-manuals) |
-| API reference | Module docstrings | [Build the API reference](#build-the-api-reference) |
-| Checked guide | `guide/` (Verso) | [Build the checked guide](#build-the-checked-guide) |
-| Source history dashboard | Git history | [Live repository source statistics](#live-repository-source-statistics) |
+| Output | Published path | Source | Build |
+|---|---|---|---|
+| Operator’s Manual and Agent Operator’s Manual | Local PDF/TeX | `manual/*.md` | [Build the manuals](#build-the-manuals) |
+| Landing page, shared navigation, search and workflow pages | `/`, `/site-search.json`, `/workflows/` | `scripts/site_shell.py`, maintained `manual/` pages, assembled site data | [Assemble the site shell](#build-the-api-reference) |
+| API reference and declaration search | `/api.html`, `/search.html`, `/CslibFrontier/`, `/Cslib/` | `docbuild/` and module docstrings | [Build the API reference](#build-the-api-reference) |
+| Checked guide | `/guide/` | `guide/` (Verso) | [Build the checked guide](#build-the-checked-guide) |
+| Codebase views, registered results and textbook audits | `/viz/` | `tools/viz/`, `CslibFrontierResults`, Git history | [Live repository source statistics](#live-repository-source-statistics) |
+| Complexity-class inclusion tables | `/class-inclusions/` | `tools/class_inclusions/` and trimmed `declaration-data.bmp` | [Build the API reference](#build-the-api-reference) |
+| Interactive domain maps and verified playgrounds | `/maps/`, `/playground/` (when present) | `tools/maps/`, `tools/playground/` | Activated automatically by `docs.yml` when `build.py` exists |
+| Source history dashboard | `/stats/` | `tools/stats/` and Git history | [Live repository source statistics](#live-repository-source-statistics) |
 
 ## Build the manuals
 
@@ -198,6 +200,23 @@ The named clean removes only `docbuild/.lake/build`, including HTML, per-module 
 SQLite database; deleting HTML alone leaves stale data behind. Library and dependency build
 outputs, package checkouts and Lake's artifact cache are retained. Documentation for all imported
 modules is regenerated, which can take substantial time even with warm library build outputs.
+
+In hosted builds, `python3 scripts/check_docs.py --trim-only` rewrites external dependency links to
+published Mathlib documentation, prunes the declaration index to `CslibFrontier` and `Cslib`, and
+applies lossless HTML compaction to the remaining API pages. After copying `guide/`, `stats/` and
+`viz/`, building [complexity-class inclusion tables](https://www.cslib.io/cslib-frontier/class-inclusions/)
+with [build.py](../tools/class_inclusions/build.py) (plus `tools/maps/` and `tools/playground/`
+when present), and copying [404.html](../docbuild/404.html), [site_shell.py](../scripts/site_shell.py)
+moves the stock `doc-gen4` index to `api.html`, generates the project landing page at `index.html`,
+renders the maintained [workflow and registry pages](https://www.cslib.io/cslib-frontier/workflows/)
+under `workflows/`, writes the unified search index `site-search.json` (absorbing any
+`<subsite>/search-index.json` files), and injects the shared navigation bar and Command/Control-K
+search palette. A final `python3 scripts/check_docs.py --guide` verifies every internal link
+across the assembled site and logs a per-directory size breakdown before uploading. Setting the
+repository variables `DOCS_DEPLOY_TARGET=s3` and `DOCS_S3_BUCKET` (with optional
+`DOCS_S3_ENDPOINT_URL`, `DOCS_AWS_REGION` and `DOCS_AWS_*` secrets) syncs the assembled site to
+object storage, and `DOCS_PAGES_DISABLE=true` turns off GitHub Pages deployment once the site
+outgrows the 1 GiB Pages limit.
 
 ## Build the checked guide
 

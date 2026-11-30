@@ -13,24 +13,47 @@ import shutil
 import sqlite3
 import tempfile
 import tomllib
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 import urllib.request
 
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL_DOC_ROOTS = ("CslibFrontier", "Cslib")
+SUBSITE_ROOTS = frozenset({
+    "class-inclusions",
+    "guide",
+    "maps",
+    "playground",
+    "stats",
+    "viz",
+    "workflows",
+})
 NON_EXTERNAL_ROOTS = frozenset({
     *LOCAL_DOC_ROOTS,
+    *SUBSITE_ROOTS,
     "declarations",
     "find",
-    "guide",
     "src",
 })
 SHELL_DOC_PAGES = frozenset({
     "404.html",
+    "api.html",
     "foundational_types.html",
     "index.html",
     "navbar.html",
+    "references.html",
+    "search.html",
+    "tactics.html",
+})
+SITE_SHELL_ASSETS = frozenset({
+    "site-search.json",
+    "site-shell.css",
+    "site-shell.js",
+})
+DOCGEN_COMPACT_SHELL_PAGES = frozenset({
+    "api.html",
+    "foundational_types.html",
+    "index.html",
     "references.html",
     "search.html",
     "tactics.html",
@@ -43,6 +66,7 @@ LOCAL_DECLARATION_PREFIXES = (
 )
 # Where the guide and trimmed API docs link declarations.
 API_DOCS_URL = "https://www.cslib.io/cslib-frontier/"
+API_DOCS_PATH = urlsplit(API_DOCS_URL).path  # "/cslib-frontier/"
 MATHLIB_DOCS_URL = "https://leanprover-community.github.io/mathlib4_docs/"
 PUBLISHED_INDEX_URL = f"{MATHLIB_DOCS_URL}declarations/declaration-data.bmp"
 EXTERNAL_TARGETS_FILE = "external-doc-targets.json"
@@ -66,7 +90,89 @@ GENERATED_RECURSOR_SUFFIXES = frozenset({
     "noConfusionType",
 })
 HREF_RE = re.compile(r'href="([^"]*)"')
+TAG_HREF_RE = re.compile(r'<(?!base\b)[a-zA-Z][^>]*?\bhref="([^"]*)"', re.IGNORECASE)
+REL_URL_ATTR_RE = re.compile(r'\b(href|src)="([^"]*)"')
+BASE_HREF_RE = re.compile(r'<base\b[^>]*?\bhref="([^"]*)"', re.IGNORECASE)
+NON_MARKUP_RE = re.compile(
+    r'<!--.*?-->|<(script|style)\b[^>]*>.*?</\1>',
+    re.IGNORECASE | re.DOTALL,
+)
 ID_ATTR_RE = re.compile(r'id="([^"]*)"')
+EMPTY_INSTANCES_FOR_RE = re.compile(
+    r'<details id="instances-for-list-([^"]*)" class="instances-for-list">'
+    r'<summary>Instances [Ff]or</summary><ul class="instances-for-enum"></ul></details>'
+)
+ES6_POLYFILL_SCRIPT_RE = re.compile(
+    r'<script defer="true" src="https://cdnjs\.cloudflare\.com/polyfill/v3/polyfill\.min\.js\?features=es6"></script>'
+)
+MATHJAX_SCRIPT_RE = re.compile(
+    r'<script defer="true" src="[^"]*mathjax-config\.js"></script>'
+    r'|<script defer="true" src="https://cdn\.jsdelivr\.net/npm/mathjax@3/es5/tex-mml-chtml\.js"></script>'
+)
+SITE_ROOT_SCRIPT_RE = re.compile(r'const SITE_ROOT="((?:\.\./)+)\./";')
+SEARCH_ACTION_RE = re.compile(r"form\.action='((?:\.\./|\./)+)search\.html';")
+SPAN_TOKEN_RE = re.compile(
+    r'<!--.*?-->|<(?:script|style)\b[^>]*>.*?</(?:script|style)>'
+    r'|(<span(?:\s[^>]*)?>)|(</span>)',
+    re.IGNORECASE | re.DOTALL,
+)
+COMPACT_SPAN_OPENERS = {
+    '<span class="fn">': '<u class=f>',
+    '<span class="name">': '<u class=n>',
+    '<span class="decl_args">': '<u class=a>',
+    '<span class="impl_arg">': '<u class=i>',
+}
+COMPACT_CLASS_RE = re.compile(
+    r'class="(break_within|header_filename break_within|decl_header|decl_kind|decl_name|decl_type|nav_link)"'
+)
+COMPACT_CLASS_MAP = {
+    "break_within": "class=bw",
+    "header_filename break_within": 'class="header_filename bw"',
+    "decl_header": "class=dh",
+    "decl_kind": "class=dk",
+    "decl_name": "class=dn",
+    "decl_type": "class=dt",
+    "nav_link": "class=nl",
+}
+COMPACT_CSS_MARKER = "/* cslib-frontier:compact-docgen */"
+COMPACT_CSS_BLOCK = (
+    f"\n{COMPACT_CSS_MARKER}\n"
+    "u.f,u.n,u.a,u.i{text-decoration:none}\n"
+    "u.f{display:inline-block;text-indent:-1ex;padding-left:1ex;white-space:pre-wrap;"
+    "vertical-align:top;--fn:1;transition:background-color 100ms ease-in-out}\n"
+    "u.f u.f{--fn:2}u.f u.f u.f{--fn:3}u.f u.f u.f u.f{--fn:4}"
+    "u.f u.f u.f u.f u.f{--fn:5}u.f u.f u.f u.f u.f u.f{--fn:6}"
+    "u.f u.f u.f u.f u.f u.f u.f{--fn:7}u.f u.f u.f u.f u.f u.f u.f u.f{--fn:8}\n"
+    ".def u.f:hover,.instance u.f:hover{background-color:hsla(var(--def-color-hsl-angle),61%,"
+    "calc(var(--starting-percentage) - 5%*var(--fn)));box-shadow:0 0 0 1px "
+    "hsla(var(--def-color-hsl-angle),61%,calc(var(--starting-percentage) - 5%*(var(--fn) + 1)));"
+    "border-radius:5px}\n"
+    ".theorem u.f:hover{background-color:hsla(var(--theorem-color-hsl-angle),62%,"
+    "calc(var(--starting-percentage) - 5%*var(--fn)));box-shadow:0 0 0 1px "
+    "hsla(var(--theorem-color-hsl-angle),62%,calc(var(--starting-percentage) - 5%*(var(--fn) + 1)));"
+    "border-radius:5px}\n"
+    ".axiom u.f:hover,.opaque u.f:hover{background-color:hsla(var(--axiom-and-constant-color-hsl-angle),"
+    "94%,calc(var(--starting-percentage) - 5%*var(--fn)));box-shadow:0 0 0 1px "
+    "hsla(var(--axiom-and-constant-color-hsl-angle),94%,"
+    "calc(var(--starting-percentage) - 5%*(var(--fn) + 1)));border-radius:5px}\n"
+    ".structure u.f:hover,.inductive u.f:hover,.class u.f:hover{background-color:"
+    "hsla(var(--structure-and-inductive-color-hsl-angle),98%,"
+    "calc(var(--starting-percentage) - 5%*var(--fn)));box-shadow:0 0 0 1px "
+    "hsla(var(--structure-and-inductive-color-hsl-angle),98%,"
+    "calc(var(--starting-percentage) - 5%*(var(--fn) + 1)));border-radius:5px}\n"
+    "u.a,.dt .decl_parent{font-weight:normal}\n"
+    "u.i{color:var(--text-color);white-space:normal;font-style:italic;"
+    "transition:opacity 300ms ease-in}\n"
+    ":is(.decl_header,.dh,.constructor,.structure_field_info):not(:hover) u.i{"
+    "opacity:30%;transition:opacity 1000ms ease-out}\n"
+    ".dk,.dn{font-weight:bold}\n"
+    '.dn{overflow-wrap:break-word}.dn::after{content:"\\A";white-space:pre}\n'
+    ".decl.sorried .dn{text-decoration:underline wavy #cca733}\n"
+    ".bw{word-break:break-all}:is(.break_within,.bw) :is(.name,u.n){word-break:normal}\n"
+    ".dh{text-indent:-8ex;padding-left:8ex;font-size:92%;font-family:'JuliaMono',monospace}\n"
+    ".dt{margin-top:2px;margin-left:4ex}\n"
+    ".nl{overflow-wrap:break-word}.internal_nav .nl{text-indent:-2ex;padding-left:2ex}\n"
+)
 DEP_BROKEN_LINK_RE = re.compile(
     r'<code><a href="([^"]+)">([^<]*\.lean)</a></code>'
     r'|<a href="([^"]+)">(<code>[^<]+</code>)</a>'
@@ -224,16 +330,46 @@ def checkpoint_cache():
         checkpoint_wal(db)
 
 
-def resolve_relative_href(rel_page, href):
+def strip_non_markup(text):
+    return NON_MARKUP_RE.sub("", text)
+
+
+def effective_page_dir(rel_page, markup):
+    """Return the directory against which browsers resolve relative links on `rel_page`."""
+    page_dir = posixpath.dirname(rel_page)
+    head_end = markup.lower().find("</head>")
+    head = markup[:head_end] if head_end != -1 else markup[:4096]
+    base_match = BASE_HREF_RE.search(head)
+    if base_match is None:
+        return page_dir
+    split = urlsplit(html.unescape(base_match.group(1)))
+    if split.scheme or split.netloc or not split.path:
+        return page_dir
+    raw_base = unquote(split.path)
+    if raw_base.startswith("/"):
+        return page_dir
+    joined = posixpath.join(page_dir, raw_base) if page_dir else raw_base
+    if raw_base.endswith("/"):
+        norm = posixpath.normpath(joined)
+    else:
+        norm = posixpath.normpath(posixpath.dirname(joined))
+    return "" if norm == "." else norm
+
+
+def resolve_relative_href(rel_page, href, base_dir=None):
     if not href:
         return None
     split = urlsplit(html.unescape(href))
     if split.scheme or split.netloc or not split.path:
         return None
-    page_dir = posixpath.dirname(rel_page)
+    page_dir = posixpath.dirname(rel_page) if base_dir is None else base_dir
     raw_path = unquote(split.path)
     joined = posixpath.join(page_dir, raw_path) if page_dir else raw_path
     return posixpath.normpath(joined)
+
+
+def is_subsite_relpath(rel_page):
+    return "/" in rel_page and rel_page.split("/", 1)[0] in SUBSITE_ROOTS
 
 
 def resolve_doc_target(docs, norm_path):
@@ -274,7 +410,12 @@ def normalize_doc_relpath(rel_path):
 
 
 def is_external_doc_relpath(norm):
-    if not norm or norm in SHELL_DOC_PAGES or not norm.endswith(".html"):
+    if (
+        not norm
+        or norm in SHELL_DOC_PAGES
+        or norm in SITE_SHELL_ASSETS
+        or not norm.endswith(".html")
+    ):
         return False
     top = norm.split("/", 1)[0]
     if "/" not in norm:
@@ -443,9 +584,15 @@ def rewrite_external_dependency_links(docs, index, external_pages):
         if not page.is_file():
             continue
         rel_page = page.relative_to(docs).as_posix()
-        if rel_page == "navbar.html" or rel_page in external_pages:
+        if (
+            rel_page in ("navbar.html", "404.html")
+            or rel_page in external_pages
+            or is_subsite_relpath(rel_page)
+        ):
             continue
         text = page.read_text()
+        if 'data-site-shell="home"' in text:
+            continue
 
         def resolve_published_target(norm, query, fragment, display_path):
             anchor = unquote(fragment) if fragment else None
@@ -588,12 +735,15 @@ def sanitize_dependency_code_links(docs, modules=(), pruned_pages=()):
             continue
         rel_page = page.relative_to(docs).as_posix()
         if (
-            rel_page in ("CslibFrontier.html", "navbar.html")
+            rel_page in ("CslibFrontier.html", "navbar.html", "404.html")
             or rel_page.startswith("CslibFrontier/")
             or rel_page in pruned_pages
+            or is_subsite_relpath(rel_page)
         ):
             continue
         text = page.read_text()
+        if 'data-site-shell="home"' in text:
+            continue
         if (
             ".lean" not in text
             and "><code>" not in text
@@ -617,6 +767,197 @@ def sanitize_dependency_code_links(docs, modules=(), pruned_pages=()):
         updated = DEP_BROKEN_LINK_RE.sub(replace_link, text)
         if updated != text:
             page.write_text(updated)
+
+
+def is_docgen_compactable_page(rel_page, text):
+    if 'data-site-shell="home"' in text:
+        return False
+    if rel_page in DOCGEN_COMPACT_SHELL_PAGES:
+        return "const SITE_ROOT=" in text
+    top = rel_page.split("/", 1)[0]
+    if "/" not in rel_page and top.endswith(".html"):
+        top = top[:-len(".html")]
+    return top in LOCAL_DOC_ROOTS and rel_page.endswith(".html")
+
+
+def ensure_compact_css(docs):
+    style_path = docs / "style.css"
+    if not style_path.is_file():
+        return False
+    css = style_path.read_text()
+    if COMPACT_CSS_MARKER not in css:
+        style_path.write_text(css.rstrip("\n") + COMPACT_CSS_BLOCK)
+    return True
+
+
+def shorten_relative_attr(rel_page, attr, raw_val, page_dir=None):
+    if not raw_val or raw_val.startswith(("https://", "http://", "#", "?", "/")):
+        return None
+    unescaped = html.unescape(raw_val) if "&" in raw_val else raw_val
+    if "://" in unescaped or unescaped.startswith(("#", "?", "/")):
+        return None
+    split = urlsplit(unescaped)
+    if split.scheme or split.netloc or not split.path or split.path.startswith("/"):
+        return None
+    path_part, query, fragment = split_href_target(unescaped)
+    if page_dir is None:
+        page_dir = posixpath.dirname(rel_page)
+    raw_path = unquote(path_part) if "%" in path_part else path_part
+    norm = posixpath.normpath(posixpath.join(page_dir, raw_path) if page_dir else raw_path)
+    if not norm or norm == ".." or norm.startswith(("/", "../")):
+        return None
+    if (
+        attr == "href"
+        and norm == rel_page
+        and fragment
+        and query is None
+        and not path_part.endswith("/")
+    ):
+        candidate = html.escape(f"#{fragment}", quote=True)
+        return candidate if len(candidate) < len(raw_val) else None
+    if norm == ".":
+        rel = "./" if not page_dir else posixpath.relpath(".", page_dir) + "/"
+    else:
+        raw_rel = posixpath.relpath(norm, page_dir or ".")
+        rel = "/".join(
+            seg if seg in (".", "..") else quote(seg, safe=":@!$&'()*+,;=-._~")
+            for seg in raw_rel.split("/")
+        )
+        if path_part.endswith("/") and not rel.endswith("/"):
+            rel += "/"
+        # RFC 3986 §4.2: a relative-path reference's first segment must not contain `:`.
+        if ":" in rel.split("/", 1)[0]:
+            rel = f"./{rel}"
+    q_suffix = f"?{query}" if query is not None else ""
+    f_suffix = f"#{fragment}" if fragment else ""
+    candidate = html.escape(f"{rel}{q_suffix}{f_suffix}", quote=True)
+    return candidate if len(candidate) < len(raw_val) else None
+
+
+TAG_OR_SKIP_RE = re.compile(
+    r'<!-- csf-shell-(?:head|bar) -->.*?<!-- /csf-shell-(?:head|bar) -->'
+    r'|<!--.*?-->|<(?:script|style)\b[^>]*>.*?</(?:script|style)>|(<[a-zA-Z][^>]*>)',
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def compact_docgen_spans(text):
+    if '<span class="' not in text:
+        return text
+    stack = []
+    out = []
+    pos = 0
+    changed = False
+    for match in SPAN_TOKEN_RE.finditer(text):
+        open_tag, close_tag = match.group(1), match.group(2)
+        if open_tag is not None:
+            replacement = COMPACT_SPAN_OPENERS.get(open_tag)
+            if replacement is not None:
+                out.append(text[pos:match.start()])
+                out.append(replacement)
+                pos = match.end()
+                stack.append("</u>")
+                changed = True
+            else:
+                stack.append(None)
+        elif close_tag is not None:
+            if not stack:
+                return text
+            closer = stack.pop()
+            if closer is not None:
+                out.append(text[pos:match.start()])
+                out.append(closer)
+                pos = match.end()
+    if stack or not changed:
+        return text
+    out.append(text[pos:])
+    return "".join(out)
+
+
+def compact_docgen_page(rel_page, text, *, alias_classes=False, instances_for=None):
+    """Apply lossless, link-preserving HTML compaction to a generated doc-gen4 page."""
+    updated = text
+    if instances_for is not None and "instances-for-list-" in updated:
+        updated = EMPTY_INSTANCES_FOR_RE.sub(
+            lambda m: m.group(0) if instances_for.get(html.unescape(m.group(1))) else "",
+            updated,
+        )
+    if "polyfill.min.js?features=es6" in updated:
+        updated = ES6_POLYFILL_SCRIPT_RE.sub("", updated)
+    if "mathjax-config.js" in updated:
+        body_markup = strip_non_markup(updated)
+        if not any(delim in body_markup for delim in ("$", r"\(", r"\[", r"\begin{")):
+            updated = MATHJAX_SCRIPT_RE.sub("", updated)
+    if "SITE_ROOT=" in updated:
+        updated = SITE_ROOT_SCRIPT_RE.sub(r'const SITE_ROOT="\1";', updated)
+    if "search.html';" in updated:
+        def shorten_action(match):
+            raw_prefix = match.group(1)
+            short = raw_prefix.replace("./", "") or "./"
+            return f"form.action='{short}search.html';"
+        updated = SEARCH_ACTION_RE.sub(shorten_action, updated)
+    updated = updated.replace('&#32;<button id="search_button"', ' <button id="search_button"')
+
+    page_dir = posixpath.dirname(rel_page)
+    shorten_urls = effective_page_dir(rel_page, strip_non_markup(updated)) == page_dir
+
+    def rewrite_tag(match):
+        tag = match.group(1)
+        if tag is None:
+            return match.group(0)
+        if shorten_urls and ('href="' in tag or 'src="' in tag):
+            def repl_attr(attr_match):
+                attr, val = attr_match.group(1), attr_match.group(2)
+                short = shorten_relative_attr(rel_page, attr, val, page_dir=page_dir)
+                return f'{attr}="{short}"' if short is not None else attr_match.group(0)
+            tag = REL_URL_ATTR_RE.sub(repl_attr, tag)
+        if alias_classes and 'class="' in tag:
+            tag = COMPACT_CLASS_RE.sub(lambda m: COMPACT_CLASS_MAP[m.group(1)], tag)
+        return tag
+
+    updated = TAG_OR_SKIP_RE.sub(rewrite_tag, updated)
+    if alias_classes:
+        updated = compact_docgen_spans(updated)
+    return updated
+
+
+def compact_docgen_site(docs, instances_for=None):
+    """Compact generated local doc-gen4 HTML pages in place; return (before, after, pages)."""
+    if not docs.is_dir():
+        return (0, 0, 0)
+    alias_classes = ensure_compact_css(docs)
+    bytes_before = 0
+    bytes_after = 0
+    compacted_pages = 0
+    candidates = []
+    for name in sorted(DOCGEN_COMPACT_SHELL_PAGES):
+        path = docs / name
+        if path.is_file():
+            candidates.append(path)
+    for root_name in LOCAL_DOC_ROOTS:
+        root_page = docs / f"{root_name}.html"
+        if root_page.is_file():
+            candidates.append(root_page)
+        root_dir = docs / root_name
+        if root_dir.is_dir():
+            candidates.extend(sorted(p for p in root_dir.rglob("*.html") if p.is_file()))
+    for page in candidates:
+        rel_page = page.relative_to(docs).as_posix()
+        text = page.read_text()
+        if not is_docgen_compactable_page(rel_page, text):
+            continue
+        raw_len = len(text.encode("utf-8"))
+        updated = compact_docgen_page(
+            rel_page, text, alias_classes=alias_classes, instances_for=instances_for,
+        )
+        bytes_before += raw_len
+        if updated != text:
+            page.write_text(updated)
+            bytes_after += len(updated.encode("utf-8"))
+            compacted_pages += 1
+        else:
+            bytes_after += raw_len
+    return (bytes_before, bytes_after, compacted_pages)
 
 
 def trim_output():
@@ -676,6 +1017,13 @@ def trim_output():
     if "instancesFor" in index:
         trimmed_index["instancesFor"] = kept_instances_for
     index_path.write_text(json.dumps(trimmed_index, ensure_ascii=False, separators=(",", ":")))
+    before, after, count = compact_docgen_site(
+        docs, instances_for=(kept_instances_for if "instancesFor" in index else None),
+    )
+    if count and before > after:
+        saved = before - after
+        pct = 100.0 * saved / before
+        print(f"Compacted {count} API HTML pages: saved {saved:,} bytes ({pct:.1f}%).")
 
 
 def verify_external_doc_target(raw_target, external_targets, *,
@@ -703,10 +1051,12 @@ def check_internal_links(docs):
     pages = sorted(page for page in docs.rglob("*.html") if page.is_file())
     checked_targets = {}
     external_targets = load_external_targets(docs)
+    site_path_root = API_DOCS_PATH.rstrip("/")
     for page in pages:
         rel_page = page.relative_to(docs).as_posix()
-        text = page.read_text()
-        for raw in HREF_RE.findall(text):
+        markup = strip_non_markup(page.read_text())
+        base_dir = effective_page_dir(rel_page, markup)
+        for raw in TAG_HREF_RE.findall(markup):
             unescaped = html.unescape(raw)
             if unescaped.startswith(MATHLIB_DOCS_URL):
                 verify_external_doc_target(
@@ -718,8 +1068,13 @@ def check_internal_links(docs):
                 path_part, _, _ = split_href_target(unescaped[len(API_DOCS_URL):])
                 rel_target = unquote(path_part) or "index.html"
                 norm = normalize_doc_relpath(rel_target)
+            elif unescaped == site_path_root or unescaped.startswith(API_DOCS_PATH):
+                suffix = unescaped[len(API_DOCS_PATH):] if unescaped.startswith(API_DOCS_PATH) else ""
+                path_part, _, _ = split_href_target(suffix)
+                rel_target = unquote(path_part) or "index.html"
+                norm = normalize_doc_relpath(rel_target)
             else:
-                norm = resolve_relative_href(rel_page, unescaped)
+                norm = resolve_relative_href(rel_page, unescaped, base_dir=base_dir)
                 if norm is None:
                     continue
                 rel_target = norm
@@ -804,20 +1159,24 @@ def check_guide_links():
     docs = ROOT / "docbuild/.lake/build/doc"
     pages = sorted((ROOT / "guide/.lake/build/site/html-multi").rglob("*.html"))
     require(pages, "Missing guide output")
-    local_link_re = re.compile(r'href="' + re.escape(API_DOCS_URL) + r'([^"]*)"')
-    external_link_re = re.compile(r'href="' + re.escape(MATHLIB_DOCS_URL) + r'([^"]*)"')
+    local_link_re = re.compile(r'<[a-zA-Z][^>]*?\bhref="' + re.escape(API_DOCS_URL) + r'([^"]*)"')
+    external_link_re = re.compile(
+        r'<[a-zA-Z][^>]*?\bhref="' + re.escape(MATHLIB_DOCS_URL) + r'([^"]*)"'
+    )
     anchors = {}
     local_links = set()
     external_links = set()
     for page in pages:
-        text = page.read_text()
-        local_links.update(html.unescape(target) for target in local_link_re.findall(text))
-        external_links.update(html.unescape(target) for target in external_link_re.findall(text))
+        markup = strip_non_markup(page.read_text())
+        local_links.update(html.unescape(target) for target in local_link_re.findall(markup))
+        external_links.update(html.unescape(target) for target in external_link_re.findall(markup))
     for target in sorted(local_links):
         path, _, fragment = split_href_target(target)
         rel_path = unquote(path) or "index.html"
-        file = docs / rel_path
-        require(file.is_file(), f"Guide links to a missing documentation page: {path}")
+        norm = normalize_doc_relpath(rel_path)
+        file = resolve_doc_target(docs, norm) if norm is not None else None
+        require(file is not None and file.is_file(),
+                f"Guide links to a missing documentation page: {path}")
         if fragment:
             if file not in anchors:
                 ids = re.findall(r'id="([^"]*)"', file.read_text())
@@ -844,7 +1203,9 @@ def main():
     parser.add_argument("--checkpoint-cache", action="store_true",
                         help="truncate-checkpoint api-docs.db WAL before caching")
     parser.add_argument("--trim", action="store_true",
-                        help="externalize dependency pages and trim declaration data before checking")
+                        help="externalize dependency pages, compact HTML and trim declaration data before checking")
+    parser.add_argument("--trim-only", action="store_true",
+                        help="externalize dependency pages, compact HTML and trim declaration data without checking")
     parser.add_argument("--guide", action="store_true",
                         help="also check the built guide's links into the built documentation")
     args = parser.parse_args()
@@ -856,6 +1217,8 @@ def main():
             prepare_cache(discard_corrupt=args.discard_corrupt)
         elif args.checkpoint_cache:
             checkpoint_cache()
+        elif args.trim_only:
+            trim_output()
         else:
             if args.trim:
                 trim_output()
