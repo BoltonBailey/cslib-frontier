@@ -2577,6 +2577,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.P
 public import CslibFrontier.Crypto.Computational.GenericGroup.Power
 public import CslibFrontier.Crypto.Computational.MLDSA.SparseDigestChallenges
 public import CslibFrontier.Languages.Probabilistic.Forking
+public import CslibFrontier.GameTheory.Strategic.CournotCompetition
 public import CslibFrontier.Probability.SmallBias.Code
 public import CslibFrontier.GameTheory.ResourceAllocation.WirelessScheduler
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ScalarActivity
