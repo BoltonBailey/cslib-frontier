@@ -7,12 +7,19 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Sparse.Conjunctive
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import Mathlib.Data.Finset.Card
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.EraseDupsBy
 
 /-!
 # Pruning a level along a Hausdorff decomposition
@@ -47,13 +54,15 @@ At depth `D` that would put the node at `h` in every `C j`, so outside `L`; the 
 
 The source's `SEARCH-RIGHT` and `SEARCH-LEFT` stop once more than `s` distinct queries have been
 collected, and its `PRUNE` returns the nodes before those that `SEARCH-LEFT` keeps. Here both scans
-are `Cslib.Complexity.Conjunctive.searchRight`, which reads the whole list and does not test its
+are `Cslib.Complexity.BTT.searchRight`, which reads the whole list and does not test its
 first node against the empty set of queries, so `SEARCH-LEFT` from `r` never keeps `r + 1`. The
 positions kept by `SEARCH-RIGHT` are collected as well, which covers the case `r = h`, where the
 source's `SEARCH-LEFT` keeps `r + 1`, possibly past the end of the level.
 
 ## Main definitions
 
+* `Cslib.Complexity.BTT.hasNewQuery`, `Cslib.Complexity.BTT.searchRight`: the base `SEARCH-RIGHT`
+  scan on an arbitrary list.
 * `Cslib.Complexity.BTT.queriesAt`: the queries of the node at a position.
 * `Cslib.Complexity.BTT.searchRightFrom`, `Cslib.Complexity.BTT.searchLeftFrom`: `SEARCH-RIGHT`
   and `SEARCH-LEFT` on positions.
@@ -62,6 +71,9 @@ source's `SEARCH-LEFT` keeps `r + 1`, possibly past the end of the level.
 
 ## Main results
 
+* `Cslib.Complexity.BTT.searchRight_sublist`, `Cslib.Complexity.BTT.length_searchRight_le`,
+  `Cslib.Complexity.BTT.mem_searchRight`: `SEARCH-RIGHT` keeps at most `s + 2` nodes and retains
+  the end of every initial run of nodes whose queries lie in a set of at most `s` members.
 * `Cslib.Complexity.BTT.mem_searchRightFrom`, `Cslib.Complexity.BTT.mem_searchLeftFrom`: the
   searches keep the ends of runs of nodes of a set with conjunctive queries (the source's Claims 1
   and 2).
@@ -82,7 +94,113 @@ source's `SEARCH-LEFT` keeps `r + 1`, possibly past the end of the level.
 
 namespace Cslib.Complexity.BTT
 
-open Conjunctive
+/-! ### `SEARCH-RIGHT` -/
+
+section SearchRight
+
+variable {α κ : Type*} [DecidableEq κ] (Q : α → List κ) (s : ℕ)
+
+/-- The test of `SEARCH-RIGHT` at the node `z` after the nodes `pre`, with the queries `Q` and the
+bound `s`: the queries of the nodes `pre` have at most `s` distinct values, and `z` has a query that
+is not among them. -/
+def hasNewQuery (pre : List α) (z : α) : Bool :=
+  decide (((pre.flatMap Q).eraseDupsBy fun u u' => decide (u = u')).length ≤ s) &&
+    (Q z).any fun u => decide (u ∉ pre.flatMap Q)
+
+/-- **`SEARCH-RIGHT`** with the queries `Q` and the bound `s`, on a level in increasing order: keep
+each node whose successor `z` passes `hasNewQuery` with the nodes up to the node, and keep the
+last node. -/
+def searchRight (l : List α) : List α :=
+  (((l.zip l.tail).zipIdx.filter fun ((_, z), j) => hasNewQuery Q s (l.take (j + 1)) z).map
+    fun ((y, _), _) => y) ++ l.drop (l.length - 1)
+
+variable {Q s}
+
+/-- The distinct queries of the nodes `pre` are as many as `hasNewQuery` counts. -/
+private theorem length_eraseDupsBy_flatMap (pre : List α) :
+    ((pre.flatMap Q).eraseDupsBy fun u u' => decide (u = u')).length =
+      (pre.flatMap Q).toFinset.card := by
+  rw [← List.toFinset_card_of_nodup (List.nodup_eraseDupsBy_eq _)]
+  exact congrArg Finset.card (Finset.ext fun _ => by simp [List.mem_eraseDupsBy_eq])
+
+/-- `SEARCH-RIGHT` keeps a sublist of its level. -/
+theorem searchRight_sublist (l : List α) : (searchRight Q s l).Sublist l := by
+  have hmap : (l.consecutivePairs.zipIdx.map fun ((y, _), _) => y) =
+      l.take (l.length - 1) := by
+    rw [← List.dropLast_eq_take, ← List.map_fst_consecutivePairs]
+    exact (List.map_map ..).symm.trans (congrArg (List.map Prod.fst) (List.zipIdx_map_fst 0 _))
+  conv_rhs => rw [← List.take_append_drop (l.length - 1) l]
+  exact (hmap ▸ List.filter_sublist.map _).append (List.Sublist.refl _)
+
+/-- A node passing the test of `SEARCH-RIGHT` raises the number of distinct queries seen: the nodes
+up to any later node have more distinct queries. -/
+private theorem card_lt_of_hasNewQuery {l : List α} {j j' : ℕ} {z : α} (hz : l[j + 1]? = some z)
+    (hnew : hasNewQuery Q s (l.take (j + 1)) z = true) (hjj' : j < j') :
+    ((l.take (j + 1)).flatMap Q).toFinset.card < ((l.take (j' + 1)).flatMap Q).toFinset.card := by
+  rw [hasNewQuery, Bool.and_eq_true, List.any_eq_true] at hnew
+  obtain ⟨-, u, hu, hnotin⟩ := hnew
+  refine Finset.card_lt_card (Finset.ssubset_iff_of_subset ?_ |>.2 ⟨u, ?_, ?_⟩)
+  · intro x hx
+    obtain ⟨y, hy, hxy⟩ := List.mem_flatMap.1 (List.mem_toFinset.1 hx)
+    exact List.mem_toFinset.2 (List.mem_flatMap.2
+      ⟨y, (List.take_prefix_take_left (Nat.succ_le_succ hjj'.le)).subset hy, hxy⟩)
+  · exact List.mem_toFinset.2 (List.mem_flatMap.2 ⟨z, List.mem_of_getElem? (i := j + 1)
+      (by simpa [List.getElem?_take, Nat.succ_lt_succ hjj'] using hz), hu⟩)
+  · simpa using of_decide_eq_true hnotin
+
+/-- **`SEARCH-RIGHT` keeps at most `s + 2` nodes**: the last one, and at most `s + 1` others,
+since each raises the number of distinct queries seen, which is at most `s` when it is kept. -/
+theorem length_searchRight_le (l : List α) : (searchRight Q s l).length ≤ s + 2 := by
+  set P := (l.zip l.tail).zipIdx
+  set F := P.filter fun ((_, z), j) => hasNewQuery Q s (l.take (j + 1)) z
+  set c : ℕ → ℕ := fun j => ((l.take (j + 1)).flatMap Q).toFinset.card
+  have hP : P.Pairwise fun p q => p.2 < q.2 := by
+    have := List.pairwise_lt_range' (s := 0) (n := (l.zip l.tail).length)
+    rwa [← List.zipIdx_map_snd 0, List.pairwise_map] at this
+  have hmemF {p} (hp : p ∈ F) :
+      l[p.2 + 1]? = some p.1.2 ∧ hasNewQuery Q s (l.take (p.2 + 1)) p.1.2 = true :=
+    ⟨List.getElem?_tail ▸
+      (List.getElem?_zip_eq_some.1 (List.mem_zipIdx_iff_getElem?.1 (List.mem_filter.1 hp).1)).2,
+      (List.mem_filter.1 hp).2⟩
+  have hsorted : (F.map fun p => c p.2).Pairwise (· < ·) :=
+    List.pairwise_map.2 ((hP.sublist List.filter_sublist).imp_of_mem
+      fun hp _ hlt => card_lt_of_hasNewQuery (hmemF hp).1 (hmemF hp).2 hlt)
+  have hsub : (F.map fun p => c p.2) ⊆ List.range (s + 1) := by
+    intro n hn
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hn
+    have hnew := (hmemF hp).2
+    rw [hasNewQuery, Bool.and_eq_true, decide_eq_true_iff, length_eraseDupsBy_flatMap] at hnew
+    exact List.mem_range.2 (Nat.lt_succ_of_le hnew.1)
+  have hF := List.Nodup.length_le_of_subset (hsorted.imp ne_of_lt) hsub
+  simp only [searchRight, F, P, List.length_append, List.length_map, List.length_drop,
+    List.length_range] at hF ⊢
+  omega
+
+/-- **`SEARCH-RIGHT` keeps the end of a run of nodes whose queries lie in a small set.** If every
+query of the nodes `A` and of `y` lies in a set `K` whose finite subsets have at most `s` members,
+and the node after `y`, if any, has a query outside `K`, then `SEARCH-RIGHT` keeps `y`. -/
+theorem mem_searchRight {K : Set κ} (hc : ∀ T : Finset κ, (∀ u ∈ T, u ∈ K) → T.card ≤ s)
+    {A B : List α} {y : α} (hA : ∀ x ∈ A ++ [y], ∀ u ∈ Q x, u ∈ K)
+    (hB : ∀ z ∈ B.head?, ∃ u ∈ Q z, u ∉ K) : y ∈ searchRight Q s (A ++ y :: B) := by
+  rw [searchRight, List.mem_append]
+  cases B with
+  | nil => exact .inr (by simp)
+  | cons z B =>
+    refine .inl (List.mem_map.2 ⟨((y, z), A.length), List.mem_filter.2 ⟨?_, ?_⟩, rfl⟩)
+    · rw [List.mem_zipIdx_iff_getElem?, List.getElem?_zip_eq_some, List.getElem?_tail]
+      simp
+    · obtain ⟨u, hu, huK⟩ := hB z (by simp)
+      have htake : (A ++ y :: z :: B).take (A.length + 1) = A ++ [y] := by
+        simp [List.take_append]
+      have hW : ∀ u ∈ (A ++ [y]).flatMap Q, u ∈ K := fun u hu => by
+        obtain ⟨x, hx, hux⟩ := List.mem_flatMap.1 hu; exact hA x hx u hux
+      change hasNewQuery Q s ((A ++ y :: z :: B).take (A.length + 1)) z = true
+      rw [htake, hasNewQuery, Bool.and_eq_true, decide_eq_true_iff, length_eraseDupsBy_flatMap,
+        List.any_eq_true]
+      exact ⟨hc _ fun u hu => hW u (List.mem_toFinset.1 hu),
+        u, hu, decide_eq_true fun h => huK (hW u h)⟩
+
+end SearchRight
 
 /-! ### `SEARCH-RIGHT` and `SEARCH-LEFT` on positions -/
 
@@ -95,13 +213,13 @@ def queriesAt (Q : α → List κ) (N : List α) (i : ℕ) : List κ :=
   (N.map Q).getD i []
 
 /-- **`SEARCH-RIGHT` from the position `l`**, with the queries `Q` and the bound `s`: the
-positions of `N` kept by `Cslib.Complexity.Conjunctive.searchRight` on the positions from `l` on,
+positions of `N` kept by `Cslib.Complexity.BTT.searchRight` on the positions from `l` on,
 in increasing order. -/
 def searchRightFrom (Q : α → List κ) (s : ℕ) (N : List α) (l : ℕ) : List ℕ :=
   searchRight (queriesAt Q N) s ((List.range N.length).drop l)
 
 /-- **`SEARCH-LEFT` from the position `r`**, with the queries `Q` and the bound `s`: the positions
-kept by `Cslib.Complexity.Conjunctive.searchRight` on the positions up to `r`, in decreasing
+kept by `Cslib.Complexity.BTT.searchRight` on the positions up to `r`, in decreasing
 order. -/
 def searchLeftFrom (Q : α → List κ) (s : ℕ) (N : List α) (r : ℕ) : List ℕ :=
   searchRight (queriesAt Q N) s (List.range (r + 1)).reverse
@@ -384,6 +502,32 @@ section PolyTime
 
 variable {γ α κ : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encK : κ ↪ List Bool}
   [DecidableEq κ]
+
+/-- The test of `SEARCH-RIGHT` is polynomial-time. -/
+theorem computableInPolyTime_hasNewQuery {Q : γ → α → List κ} {s : γ → ℕ}
+    {pre : γ → List α} {z : γ → α}
+    (hQ : ComputableInPolyTime (fun p : γ × α => Q p.1 p.2) (encPair encIn encA) (encList encK))
+    (hs : ComputableInPolyTime s encIn encUnary)
+    (hpre : ComputableInPolyTime pre encIn (encList encA))
+    (hz : ComputableInPolyTime z encIn encA) :
+    ComputableInPolyTime (fun x => hasNewQuery (Q x) (s x) (pre x) (z x)) encIn encBool := by
+  fun_prop [hasNewQuery]
+
+/-- **`SEARCH-RIGHT` is polynomial-time**, for polynomial-time queries, bound and level. -/
+theorem computableInPolyTime_searchRight {Q : γ → α → List κ} {s : γ → ℕ} {l : γ → List α}
+    (hQ : ComputableInPolyTime (fun p : γ × α => Q p.1 p.2) (encPair encIn encA) (encList encK))
+    (hs : ComputableInPolyTime s encIn encUnary)
+    (hl : ComputableInPolyTime l encIn (encList encA)) :
+    ComputableInPolyTime (fun x => searchRight (Q x) (s x) (l x)) encIn (encList encA) := by
+  have htest : ComputableInPolyTime (fun p : γ × ((α × α) × ℕ) =>
+      hasNewQuery (Q p.1) (s p.1) ((l p.1).take (p.2.2 + 1)) p.2.1.2)
+      (encPair encIn (encPair (encPair encA encA) encUnary)) encBool :=
+    computableInPolyTime_hasNewQuery
+      (encIn := encPair encIn (encPair (encPair encA encA) encUnary)) (encA := encA)
+      (Q := fun p : γ × ((α × α) × ℕ) => Q p.1) (s := fun p => s p.1)
+      (pre := fun p => (l p.1).take (p.2.2 + 1)) (z := fun p => p.2.1.2)
+      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  fun_prop [searchRight]
 
 omit [DecidableEq κ] in
 /-- The queries at a position are polynomial-time. -/
