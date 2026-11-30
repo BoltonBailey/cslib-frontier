@@ -10,8 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.BitsComputable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Rice
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RiceManyOne
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMNBounds
+import Mathlib.Computability.Primrec.List
 
 /-! Concrete machines that halt and loop, their descriptions inside and outside the halting and
 acceptance problems, the machines diverging on a verdict, the diagonal machine against candidate
@@ -267,6 +270,38 @@ example : ¬IsDecidable {w | ∀ x, behavior w x [eBit true]} encBits :=
 for partial recursive codes. -/
 example : ¬IsDecidable {w | (decodeDesc w).Halts (([] : List Bool).map eBit)} encBits :=
   not_isDecidable_halts []
+
+/-- Non-vacuity witnesses for `rice_manyOne` and `rice_undecidable` covering both branches
+(`∅ ∈ 𝔸` and `∅ ∉ 𝔸`), an `isRE_iff_exists_langOfDesc` witness, and a bit-vector computability
+witness via `isComputable_of_computable_enc`. -/
+example :
+    (MappingReducible (encPair encBits encBits) encBits haltingProblem (langPropertySet {∅}) ∨
+      MappingReducible (encPair encBits encBits) encBits haltingProblemᶜ (langPropertySet {∅})) ∧
+    (MappingReducible (encPair encBits encBits) encBits haltingProblem
+        (langPropertySet {Set.univ}) ∨
+      MappingReducible (encPair encBits encBits) encBits haltingProblemᶜ
+        (langPropertySet {Set.univ})) ∧
+    ¬IsDecidable (langPropertySet {Set.univ}) encBits ∧
+    (∃ w : List Bool, langOfDesc w = ∅) ∧
+    IsComputable (List.reverse : List Bool → List Bool) encBits encBits := by
+  have hne_empty : ({∅} : Set (Set (List Bool))) ≠ {L : Set (List Bool) | IsRE L encBits} :=
+    fun h => by
+      have huniv : (Set.univ : Set (List Bool)) ∈ ({∅} : Set (Set (List Bool))) :=
+        h ▸ IsRE.univ encBits
+      exact Set.empty_ne_univ (Set.mem_singleton_iff.mp huniv).symm
+  have hne_univ : ({Set.univ} : Set (Set (List Bool))) ≠ {L : Set (List Bool) | IsRE L encBits} :=
+    fun h => by
+      have hempty : (∅ : Set (List Bool)) ∈ ({Set.univ} : Set (Set (List Bool))) :=
+        h ▸ IsRE.empty encBits
+      exact Set.empty_ne_univ (Set.mem_singleton_iff.mp hempty)
+  exact ⟨rice_manyOne (Set.singleton_subset_iff.mpr (IsRE.empty encBits)) (Set.singleton_nonempty _)
+      hne_empty,
+    rice_manyOne (Set.singleton_subset_iff.mpr (IsRE.univ encBits)) (Set.singleton_nonempty _)
+      hne_univ,
+    rice_undecidable (Set.singleton_subset_iff.mpr (IsRE.univ encBits)) (Set.singleton_nonempty _)
+      hne_univ,
+    isRE_iff_exists_langOfDesc.mp (IsRE.empty encBits),
+    isComputable_of_computable_enc List.reverse Primrec.list_reverse.to_comp fun _ => rfl⟩
 
 end CslibFrontierTests.Halting
 

@@ -4550,6 +4550,17 @@ Moni Naor and Benny Pinkas.
 Bibliographic metadata checked against `references.bib` (`NaorPinkas2001`); cited only as general background for DDH-based oblivious transfer without internal SODA 2001 locators (the SODA text was not inspected).
 The formalized protocol is a variant of [bs23](#bs23), Section 23.5.7, Figure 23.17 with the Remark 23.6 check, known sender exponent, and per-branch `(rᵢ, sᵢ)` randomization, proved directly.
 
+<a id="odifreddi89"></a>
+## odifreddi89
+
+Piergiorgio Odifreddi.
+*Classical Recursion Theory: The Theory of Functions and Sets of Natural Numbers*.
+Studies in Logic and the Foundations of Mathematics 125, North-Holland, 1989.
+ISBN 978-0-444-87295-1 (bibliography key `Odifreddi1989`).
+Read in the author's open PDF, https://www.piergiorgioodifreddi.it/wp-content/uploads/2010/10/CRT1.pdf (680 PDF pp., SHA-256 `f5962054136b07251896f988ca3738e5c9ed92ab01e5fc883722a2c8292e7af9`), on 2026-11-29 UTC.
+Locators checked there, with printed book page numbers (PDF page numbers in parentheses): Theorem II.2.7 (unsolvability of the halting problem `K₀`, p. 150 / PDF p. 163); Definition II.2.8 (index sets and completely recursive classes, p. 150 / PDF p. 163); Theorem II.2.9 (Rice's Theorem and its two-case many-one reduction proof from `K` and `K̄`, pp. 150–151 / PDF pp. 163–164); Definition II.5.18 (index sets of classes of r.e. sets, pp. 228–229 / PDF pp. 241–242); and Definition III.2.1 (many-one reducibility `≤_m`, p. 257 / PDF p. 270).
+Cited by [RiceManyOne.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Halting/RiceManyOne.lean).
+
 <a id="odifreddi99"></a>
 ## odifreddi99
 

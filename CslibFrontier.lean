@@ -7952,6 +7952,7 @@ public import CslibFrontier.Algorithms.Lean.DFS.Dominance
 public import CslibFrontier.Algorithms.Lean.Query.Select.MinMax.LowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.SourceTransfer
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RiceManyOne
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Relational
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting
 public import CslibFrontier.Tactic.FirstOrder
@@ -9106,6 +9107,7 @@ public import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
 public import CslibFrontier.Computability.Complexity.Classes.IP.Guessing
 public import CslibFrontier.Foundations.Data.BitString.Agree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Marking
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.BitsComputable
 public import CslibFrontier.Computability.Complexity.Parameterized.Clique
 public import CslibFrontier.Foundations.Combinatorics.Janson
 public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli

@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -72,9 +73,8 @@ open Turing.MultiTapeTM
 def tallyCode (u : List Bool) : ℕ :=
   ofBits (u ++ [true])
 
-theorem bits_tallyCode (u : List Bool) : (tallyCode u).bits = u ++ [true] := by
-  rw [tallyCode, bits_ofBits]
-  simp
+theorem bits_tallyCode (u : List Bool) : (tallyCode u).bits = u ++ [true] :=
+  bits_ofBits_append_true u
 
 theorem tallyCode_lt (u : List Bool) : tallyCode u < 2 ^ (u.length + 1) := by
   simpa [tallyCode] using ofBits_lt_two_pow (u ++ [true])

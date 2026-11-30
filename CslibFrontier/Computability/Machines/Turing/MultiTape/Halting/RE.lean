@@ -30,6 +30,8 @@ computable (`Turing.MultiTapeTM.IsRE.rePred`).
 
 ## Main results
 
+* `Turing.MultiTapeTM.IsRE.empty`, `Turing.MultiTapeTM.IsRE.univ`: the empty and universal sets
+  are recursively enumerable under every encoding.
 * `Turing.MultiTapeTM.IsRE.rePred`, `Turing.MultiTapeTM.IsRE.rePred_bits`: the bridge to Mathlib's
   `REPred`.
 
@@ -49,6 +51,34 @@ alphabet and finitely many states halts on `enc a` exactly when `a ∈ L`. -/
 def IsRE (L : Set α) (enc : α ↪ List Bool) : Prop :=
   ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State),
     ∀ a, a ∈ L ↔ tm.Halts (enc a)
+
+/-- The empty set is recursively enumerable under every encoding. -/
+theorem IsRE.empty (enc : α ↪ List Bool) : IsRE (∅ : Set α) enc := by
+  let spin : MultiTapeTM 0 Bool Unit :=
+    MultiTapeTM.ofTr () fun _ _ _ =>
+      { inputTape := 0, workTapes := Fin.elim0, output := none, state := some () }
+  refine ⟨0, Unit, inferInstance, spin, fun a => ?_⟩
+  simp only [Set.mem_empty_iff_false, false_iff]
+  rintro ⟨t, ht⟩
+  have hstate : ∀ n, (spin.runFrom (spin.initCfg (enc a)) n).state = some () := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      rw [runFrom, Function.iterate_succ_apply', ← runFrom, MultiTapeTM.step_of_state ih]
+      simp [spin, Action.apply]
+  exact Option.some_ne_none () ((hstate t).symm.trans ht)
+
+/-- The universal set is recursively enumerable under every encoding. -/
+theorem IsRE.univ (enc : α ↪ List Bool) : IsRE (Set.univ : Set α) enc := by
+  let halt : MultiTapeTM 0 Bool Unit :=
+    MultiTapeTM.ofTr () fun _ _ _ =>
+      { inputTape := 0, workTapes := Fin.elim0, output := none, state := none }
+  refine ⟨0, Unit, inferInstance, halt, fun a => ?_⟩
+  simp only [Set.mem_univ, true_iff]
+  refine ⟨1, ?_⟩
+  rw [runFrom_one, MultiTapeTM.step_of_state (q := ()) rfl]
+  simp [halt, Action.apply]
 
 /-- A set that is recursively enumerable with respect to a computable encoding is recursively
 enumerable in Mathlib's sense. -/
