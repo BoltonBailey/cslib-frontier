@@ -1011,6 +1011,7 @@ public import CslibFrontier.Logics.FirstOrder.Locality.Reachability
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Registers
 public import CslibFrontier.Logics.Propositional.ParitySystem.Tseitin
 public import CslibFrontier.Computability.WordRAM.Signed.State
+public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.FirstPrice
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Pipeline.Packing
 public import CslibFrontier.Probability.UniformEmbedding
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser
