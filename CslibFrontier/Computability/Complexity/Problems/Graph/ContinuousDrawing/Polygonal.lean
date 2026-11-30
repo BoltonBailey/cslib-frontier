@@ -205,15 +205,16 @@ theorem DiskCuts.exists_polygonal_embedding {D : ContinuousDrawing G} (cuts : D.
     (h : D.IsEmbedding) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) :
     ∃ P : PolygonalDrawing G, P.IsEmbedding ∧ P.vertex = D.vertex ∧
       ∀ d, P.germ d = (1 / 4 : ℝ) • (cuts.contact d - D.vertex d.vertex) := by
-  obtain ⟨p, ends, sep, avoid, radial⟩ := cuts.exists_simple_middle_routes h hG
+  obtain ⟨p, ends, simple, _, sep, avoid, radial⟩ := cuts.exists_simple_middle_routes h hG
+    (fun _ => isOpen_univ) (fun _ => subset_univ _)
   let P := attach (D := D) p
-  have ep e := And.intro (ends e).2.1 (ends e).2.2
+  have ep e := And.intro (ends e false) (ends e true)
   have vertexContacts (e : Fin G.edges.length) (i : Fin (P.route e).segments)
       {t : ℝ} (ht : t ∈ Icc 0 1) {v : ℕ} (hv : v ∈ G.vertices)
       (he : (P.route e).eval i t = P.vertex v) :
       ∃ b, (P.route e).AtEnd i t b ∧ Dart.vertex (e, b) = v :=
     attach_vertex_contacts cuts hG p ep avoid e i ht hv he
-  refine ⟨P, ⟨h.vertices_injective, attach_simple cuts h hG p ep (fun e => (ends e).1) radial,
+  refine ⟨P, ⟨h.vertices_injective, attach_simple cuts h hG p ep simple radial,
     fun e i _ ht _ hv he => vertexContacts e i ht hv he, ?_⟩, rfl, ?_⟩
   · intro e f hne i j s t hs ht heq
     rcases eval_in_middle_or_radial cuts p ep e i hs with hm | ⟨b, hb⟩
