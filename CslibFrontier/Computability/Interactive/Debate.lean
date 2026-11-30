@@ -1076,7 +1076,6 @@ theorem Params.default_pos (hK : 0 < K) (T : ℕ) :
     0 < (Params.default K T).grid ∧ 0 < (Params.default K T).challengerSamples ∧
       0 < (Params.default K T).verifierSamples ∧ 0 < (Params.default K T).challengerTolerance ∧
         0 < (Params.default K T).verifierTolerance := by
-  have hK' : (0 : ℝ) < K := by exact_mod_cast hK
   exact ⟨sampleCount_pos (by positivity) (by positivity) (default_failure_lt_two T),
     sampleCount_pos (by positivity) (by positivity) (default_failure_lt_two T),
     sampleCount_pos (by positivity) (by norm_num) (by norm_num),
@@ -1487,7 +1486,6 @@ theorem soundness_of_lipschitzAt_stepLaw {K : ℝ≥0} (hK : 0 < K) (T : ℕ)
     OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
       (run (Params.default K T) A (honestChallenger (Params.default K T))) true ≤ 2 / 5 := by
   have : NeZero (Params.default K T).grid := ⟨(Params.default_pos hK T).1.ne'⟩
-  have hK' : (0 : ℝ) < K := by exact_mod_cast hK
   have hT : (0 : ℝ) < (T : ℝ) + 1 := by positivity
   have hq : ((T : ℝ) + 1) * (1 / (100 * ((T : ℝ) + 1))) = 1 / 100 := by field_simp
   have hrej := reject_run_toReal law (Params.default K T) A (n := T) rfl

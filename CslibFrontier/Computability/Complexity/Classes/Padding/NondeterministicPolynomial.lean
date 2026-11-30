@@ -160,9 +160,7 @@ theorem polynomialPadded_mem_NTIME {A : Set (List Bool)} {b k : ℕ} (hb : 2 ≤
         _ = 2 ^ (b * k + (c + 1)) * (m + 1) ^ (b * k) := by rw [pow_add]; ring
         _ ≤ _ := Nat.mul_le_mul_left _ (hpow.trans hpad)
     calc
-      _ ≤ 40 * (n + 1) ^ b + 8 * (2 ^ (b * k + (c + 1)) * (n + 1) ^ b) := by
-        have := hpow.trans hpad
-        omega
+      _ ≤ 40 * (n + 1) ^ b + 8 * (2 ^ (b * k + (c + 1)) * (n + 1) ^ b) := by omega
       _ = (40 + 8 * 2 ^ (b * k + (c + 1))) * (n + 1) ^ b := by ring
       _ ≤ _ := Nat.le_add_right _ _
   · simp only [hw, ℓ, guard, ← hn, ← hm, decide_eq_true_eq, hg, ↓reduceIte]
