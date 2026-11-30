@@ -201,7 +201,8 @@ theorem lookup_iterate_numbered {B : Type*} (H : RotationMap B D)
       Nat.mul_add_div_of_lt _ (numbering cloud).isLt, reindexRot, Equiv.trans_apply, Fin.eta,
       Equiv.symm_apply_apply, Equiv.symm_trans_apply, Equiv.apply_symm_apply]
     rw [ih, ih]
-    simp only [rot_zigzagTower_succ, zigzagRot, square_relabel_rotation, hstep]
+    simp only [rot_zigzagTower_succ, zigzagRot, Function.uncurry_apply_pair,
+      square_relabel_rotation, hstep]
 
 /-- The selected complete table has the exact cardinality used by the tower family. -/
 theorem length_build (H : RotationMap (Fin b) D) (e : Fin b ≃ (Fin 2 → D × D))

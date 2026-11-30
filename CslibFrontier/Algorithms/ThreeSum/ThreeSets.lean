@@ -29,6 +29,7 @@ positions. No native preprocessing or charged running-time bound is proved here.
 
 ## Main definitions
 
+* `ThreeSets`: a triple of collections forming a three-set 3SUM instance.
 * `HasThreeSetSolution`: zero-sum elements selected from three finite sets.
 * `Bdd`: an absolute-value bound on a finite set of integers.
 * `labelBits`: a sufficient number of binary label digits.
@@ -50,6 +51,16 @@ positions. No native preprocessing or charged running-time bound is proved here.
 namespace Cslib.Algorithms.ThreeSum
 
 open Finset
+
+/-- A three-set 3SUM instance: three collections from which one element each is selected. -/
+structure ThreeSets (α : Type*) where
+  /-- The first collection. -/
+  first : α
+  /-- The second collection. -/
+  second : α
+  /-- The third collection. -/
+  third : α
+  deriving DecidableEq
 
 /-- 3SUM on three sets (Definition 2.1 of [ChanHe2020]), without requiring equal sizes. -/
 def HasThreeSetSolution (S₁ S₂ S₃ : Finset ℤ) : Prop :=
@@ -322,18 +333,18 @@ theorem IsInput.bounds (hn : 1 ≤ n) (hx : ∀ i, |x i| ≤ (U : ℤ)) {T₁ T�
   | zero => exact ⟨(card_zeroSet_le x).trans hn, hc0, hc0, bdd_zeroSet _ x, bdd_zero _, bdd_zero _⟩
 
 /-- Enumerate all binary-digit splits and the two repeated-value inputs. -/
-def inputs (U : ℕ) (x : Fin n → ℤ) : List (Finset ℤ × Finset ℤ × Finset ℤ) :=
+def inputs (U : ℕ) (x : Fin n → ℤ) : List (ThreeSets (Finset ℤ)) :=
   ((List.range (labelBits (2 * U))).flatMap fun β =>
     (List.range (labelBits (2 * U))).flatMap fun β' => [false, true].map fun v =>
-      (splitA (2 * U) β v (univ.image x), splitB (2 * U) β β' v false (univ.image x),
-        splitB (2 * U) β β' v true (univ.image x))) ++
-    [(twiceSet x, {0}, univ.image x), (zeroSet x, {0}, {0})]
+      ⟨splitA (2 * U) β v (univ.image x), splitB (2 * U) β β' v false (univ.image x),
+        splitB (2 * U) β β' v true (univ.image x)⟩) ++
+    [⟨twiceSet x, {0}, univ.image x⟩, ⟨zeroSet x, {0}, {0}⟩]
 
 /-- Membership in the executable list is exactly the frontend input relation. -/
 theorem mem_inputs_iff {T₁ T₂ T₃ : Finset ℤ} :
-    (T₁, T₂, T₃) ∈ inputs U x ↔ IsInput U x T₁ T₂ T₃ := by
+    ⟨T₁, T₂, T₃⟩ ∈ inputs U x ↔ IsInput U x T₁ T₂ T₃ := by
   simp only [inputs, List.mem_append, List.mem_flatMap, List.mem_range, List.mem_map,
-    List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq]
+    List.mem_cons, List.not_mem_nil, or_false, ThreeSets.mk.injEq]
   exact ⟨by rintro (⟨_, hβ, _, hβ', v, -, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩)
             exacts [.split hβ hβ' v, .twice, .zero],
          by rintro (⟨hβ, hβ', v⟩ | _ | _)
@@ -347,8 +358,10 @@ theorem length_inputs (U : ℕ) (x : Fin n → ℤ) :
 
 /-- Distinct-position 3SUM is equivalent to a yes-instance in the finite frontend list. -/
 theorem threeSum_iff_exists_mem_inputs (hx : ∀ i, |x i| ≤ (U : ℤ)) :
-    HasSolution x ↔ ∃ T ∈ inputs U x, HasThreeSetSolution T.1 T.2.1 T.2.2 := by
-  simp [threeSum_iff_exists_input hx, Prod.exists, mem_inputs_iff]
+    HasSolution x ↔ ∃ T ∈ inputs U x, HasThreeSetSolution T.first T.second T.third := by
+  rw [threeSum_iff_exists_input hx]
+  exact ⟨fun ⟨T₁, T₂, T₃, hT, hs⟩ => ⟨⟨T₁, T₂, T₃⟩, mem_inputs_iff.mpr hT, hs⟩,
+    fun ⟨⟨T₁, T₂, T₃⟩, hT, hs⟩ => ⟨T₁, T₂, T₃, mem_inputs_iff.mp hT, hs⟩⟩
 
 
 end inputs

@@ -173,9 +173,11 @@ variable {m : ℕ}
 (`side = false`) or the right vertex `u` (`side = true`), coordinate `e` reads the port of the
 retained edge `emb e` if that edge is incident to the vertex. -/
 def shortRow (s : Fin d → Fin ℓ → Bool) (A : Fin c → Fin d → Bool)
-    (emb : Fin m ↪ (Fin ℓ → Bool) × Fin d) (r : Bool × (Fin ℓ → Bool) × Fin c) : Fin m → Bool :=
-  fun e => if (if r.1 then (emb e).1 + s (emb e).2 else (emb e).1) = r.2.1 then
-    A r.2.2 (emb e).2 else false
+    (emb : Fin m ↪ (Fin ℓ → Bool) × Fin d) :
+    Bool × (Fin ℓ → Bool) × Fin c → Fin m → Bool
+  | (side, u, i), e =>
+    if (if side then (emb e).1 + s (emb e).2 else (emb e).1) = u then
+      A i (emb e).2 else false
 
 /-- A left row of the shortened code checks the left word of the extension. -/
 theorem shortRow_dotProduct_left (s : Fin d → Fin ℓ → Bool) (A : Fin c → Fin d → Bool)
@@ -220,17 +222,19 @@ distinct ports. -/
 theorem weight_shortRow_le (s : Fin d → Fin ℓ → Bool) (A : Fin c → Fin d → Bool)
     (emb : Fin m ↪ (Fin ℓ → Bool) × Fin d) (r : Bool × (Fin ℓ → Bool) × Fin c) :
     weight (shortRow s A emb r) ≤ d := by
+  obtain ⟨side, u, i⟩ := r
   refine (Finset.card_le_card_of_injOn (t := (univ : Finset (Fin d))) (fun e => (emb e).2)
     (fun _ _ => mem_univ _) fun e he e' he' hee' => ?_).trans (by simp)
   have hvertex {x : Fin m}
-      (hx : x ∈ (Finset.filter (fun x => shortRow s A emb r x = true) univ : Set (Fin m))) :
-      (if r.1 then (emb x).1 + s (emb x).2 else (emb x).1) = r.2.1 := by
+      (hx : x ∈ (Finset.filter (fun x => shortRow s A emb (side, u, i) x = true) univ :
+        Set (Fin m))) :
+      (if side then (emb x).1 + s (emb x).2 else (emb x).1) = u := by
     by_contra h
     exact Bool.false_ne_true (by simpa [shortRow, h] using (Finset.mem_filter.mp hx).2)
   have hv := hvertex he
   have hv' := hvertex he'
   refine emb.injective (Prod.ext ?_ hee')
-  cases hr : r.1 <;> simp only [hr, Bool.false_eq_true, ↓reduceIte] at hv hv' hee'
+  cases side <;> simp only [Bool.false_eq_true, ↓reduceIte] at hv hv' hee'
   · exact hv.trans hv'.symm
   · rw [← add_add_cancel (emb e).1 (s (emb e).2), hv, hee', ← hv', add_add_cancel]
 

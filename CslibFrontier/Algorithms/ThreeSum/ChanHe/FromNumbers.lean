@@ -47,7 +47,7 @@ def Node.oneArray (ν : Node) (U : ℕ) : ℕ → ℤ :=
 
 /-- All recursion nodes for the distinct-position frontend's three-set inputs. -/
 def allNodes (n U : ℕ) (x : Fin n → ℤ) : List Node :=
-  (inputs U x).flatMap fun T => reduction n (2 * U) T.1 T.2.1 T.2.2
+  (inputs U x).flatMap fun T => reduction n (2 * U) T.first T.second T.third
 
 /-- The list of one-array convolution instances, each read at length `8 * mPar n (2U)^2`. -/
 def instances (n U : ℕ) (x : Fin n → ℤ) : List (ℕ → ℤ) :=
@@ -108,7 +108,9 @@ variable {n U : ℕ} {x : Fin n → ℤ}
 theorem mem_allNodes_iff {ν : Node} :
     ν ∈ allNodes n U x ↔ ∃ T₁ T₂ T₃, IsInput U x T₁ T₂ T₃ ∧
       ν ∈ reduction n (2 * U) T₁ T₂ T₃ := by
-  simp [allNodes, Prod.exists, mem_inputs_iff]
+  simp only [allNodes, List.mem_flatMap]
+  exact ⟨fun ⟨⟨T₁, T₂, T₃⟩, hT, hν⟩ => ⟨T₁, T₂, T₃, mem_inputs_iff.mp hT, hν⟩,
+    fun ⟨T₁, T₂, T₃, hT, hν⟩ => ⟨⟨T₁, T₂, T₃⟩, mem_inputs_iff.mpr hT, hν⟩⟩
 
 /-- Frontend bounds meet the recursion's cardinality and magnitude hypotheses. -/
 theorem admissible_of_input (hn : 1 ≤ n) (hx : ∀ i, |x i| ≤ (U : ℤ))

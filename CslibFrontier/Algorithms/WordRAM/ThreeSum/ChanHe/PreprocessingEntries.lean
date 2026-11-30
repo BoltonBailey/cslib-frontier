@@ -117,7 +117,8 @@ theorem entries_output {input : List ℤ} {rs : List (ℕ × ℕ)} {U : ℕ}
   calc Traversal.Math.output _ _ ((entries l U rs).map Traversal.Entry.task)
       = (((List.range l.count).map (Frontend.Math.root U l.digits rs)).map
           Frontend.Math.decodeRoot).flatMap fun T =>
-            Cslib.Algorithms.ThreeSum.ChanHe.reduction input.length (2 * U) T.1 T.2.1 T.2.2 := by
+            Cslib.Algorithms.ThreeSum.ChanHe.reduction input.length (2 * U)
+              T.first T.second T.third := by
         simp only [Traversal.Math.output, entries, List.flatMap_map, List.map_map,
           Function.comp_def]
         rfl

@@ -130,12 +130,13 @@ private theorem mul_add_le_one_sub_mul {μ ν a b A B : ℝ} (hμ : 0 ≤ μ) (h
 variable {V D E : Type*} (G : RotationMap V D) (H : RotationMap D E)
 
 /-- Execute a zig-zag rotation, retaining the return labels of the zig and zag. -/
-def zigzagRot (rotate : V × D → V × D) (cloud : D × E → D × E)
-    (p : (V × D) × (E × E)) : (V × D) × (E × E) :=
-  let a := cloud (p.1.2, p.2.1)
-  let b := rotate (p.1.1, a.1)
-  let c := cloud (b.2, p.2.2)
-  ((b.1, c.1), (c.2, a.2))
+def zigzagRot (rotate : V × D → V × D) (cloud : D × E → D × E) :
+    (V × D) × (E × E) → (V × D) × (E × E) :=
+  Function.uncurry fun u e =>
+    let a := cloud (u.2, e.1)
+    let b := rotate (u.1, a.1)
+    let c := cloud (b.2, e.2)
+    ((b.1, c.1), (c.2, a.2))
 
 /-- The **zig-zag product** `G ⓩ H`
 [Reingold, Vadhan and Wigderson, Definition 3.1][ReingoldVadhanWigderson2002]
@@ -148,7 +149,7 @@ edge `j` of `H` from `ℓ'` to `ℓ` inside the cloud of `w` ("zag"), ending at 
 @[reducible]
 def zigzag : RotationMap (V × D) (E × E) where
   rot := zigzagRot G.rot H.rot
-  rot_involutive p := by simp [zigzagRot]
+  rot_involutive := fun ⟨_, _⟩ => by simp [zigzagRot]
 
 /-- The rotation map of `G ⓩ H`
 [Reingold, Vadhan and Wigderson, Definition 3.1][ReingoldVadhanWigderson2002]: with

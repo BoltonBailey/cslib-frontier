@@ -51,8 +51,8 @@ open scoped BigOperators
 variable (K : Type*) [Field K]
 
 /-- The arithmetic program underlying the affine-plane rotation. -/
-def affinePlaneRot (p : (K × K) × K) : (K × K) × K :=
-  ((p.2, p.1.1 * p.2 - p.1.2), p.1.1)
+def affinePlaneRot : (K × K) × K → (K × K) × K :=
+  Function.uncurry fun u c => ((c, u.1 * c - u.2), u.1)
 
 /-- The affine-plane graph: `(a, b)` is adjacent to `(c, d)` when `a * c = b + d`.
 The edge to first coordinate `c` has label `c`, and its reverse has label `a`. -/
@@ -61,7 +61,7 @@ def affinePlane : RotationMap (K × K) K where
   rot := affinePlaneRot K
   rot_involutive p := by
     rcases p with ⟨⟨a, b⟩, c⟩
-    dsimp only [affinePlaneRot]
+    dsimp only [affinePlaneRot, Function.uncurry]
     congr 2
     ring
 
