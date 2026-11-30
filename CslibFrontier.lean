@@ -10156,6 +10156,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Insert
 public import CslibFrontier.Computability.PolyTime.FixedPointExp
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunWord
 public import CslibFrontier.Algorithms.WordRAM.StoerWagner
+public import CslibFrontier.GameTheory.Security.AdverseSelection
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds.Init
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Enumeration
 public import CslibFrontier.Crypto.Protocols.FRI.BatchSoundness
@@ -10346,6 +10347,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.NextBit
 public import CslibFrontier.Tactic.FinIndex
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxBatch.Exec
 public import CslibFrontier.Crypto.Computational.Encryption.Deterministic
+public import CslibFrontier.GameTheory.Security.ProtocolAdoption
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Update
 public import CslibFrontier.Computability.Complexity.FineGrained.CliqueGrouping

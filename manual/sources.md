@@ -158,6 +158,14 @@ Saeed Alaei.
 *SIAM Journal on Computing* 43(2), 930–972, 2014 (bibliography key `Alaei2014`). https://doi.org/10.1137/120878422 . Bibliographic metadata was checked via secondary search records on 2026-11-29 UTC; the full journal text was not inspected locally, so no internal theorem, lemma, or section locators are attributed here.
 Cited in [MultiProphet.lean](../CslibFrontier/Probability/OptimalStopping/MultiProphet.lean) for the `γ`-conservative magician and the `1 - 1 / √(k + 3)` multiple-choice `k`-prophet inequality.
 
+<a id="akerlof70"></a>
+## akerlof70
+
+George A. Akerlof.
+"The Market for 'Lemons': Quality Uncertainty and the Market Mechanism."
+*The Quarterly Journal of Economics* 84(3), 488–500, 1970. https://doi.org/10.2307/1879431 . Bibliographic metadata comes from the Chapter 25 bibliography of [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07) (printed p. 648); the journal PDF was not directly inspected.
+Cited by [Security/AdverseSelection.lean](../CslibFrontier/GameTheory/Security/AdverseSelection.lean) for the adverse-selection lemons-market unraveling model, whose 50-good / 50-lemon exposition was checked firsthand in [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07), §25.3.2, p. 638.
+
 <a id="albers1998"></a>
 ## albers1998
 
@@ -314,7 +322,8 @@ Ross Anderson, Tyler Moore, Shishir Nagaraja and Andy Ozment.
 Chapter 25 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 633–650. https://doi.org/10.1017/CBO9780511800481.027 ; author-hosted CUP page proofs (23 May 2007, 18 PDF pp., proof pp. 631–647 plus blank p. 18): https://www.cl.cam.ac.uk/archive/rja14/Papers/book-chapter-agt-1.pdf . In the published 2007 Cambridge University Press book, §25.2 ("Misaligned Incentives") and §25.2.1 ("Applications of Game Theory", printed p. 635; proof p. 633 / PDF p. 3 in the 23 May 2007 author-hosted page proofs, where proof p. 634 begins §25.2.2 "Network Effects and Deployment") provide a three-paragraph qualitative prose survey motivating the three Hirshleifer/Varian effort-aggregation models ([varian04](#varian04): total effort, weakest link, and best shot, together with opposite group-size comparative statics) and the Kunreuther–Heal interdependent security model ([kunreutherheal03](#kunreutherheal03), [healkunreuther07](#healkunreuther07): binary protection investment under peer contagion and tipping/cascading adoption).
 Cited as chapter survey motivation by [Security/SystemReliability.lean](../CslibFrontier/GameTheory/Security/SystemReliability.lean) and [Security/Interdependent.lean](../CslibFrontier/GameTheory/Security/Interdependent.lean) (part of [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789)), whose formal definitions and theorems follow [varian04](#varian04), [kunreutherheal03](#kunreutherheal03), and [healkunreuther07](#healkunreuther07).
 Checked firsthand on 2026-11-29 against the 2007 Cambridge University Press book PDF (SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, printed pp. 640–643 = PDF pp. 661–664) for §25.4.1–§25.4.2 Equations (25.1)–(25.11) (Red–Blue node utility, systemwide ratios, discretionary dominance, expected censorship utility, linear survival, optimal defense budgets `t_d` and `t_s`, positivity threshold, and aggregate censorship-cost dominance), formalized in [Security/CensorshipResistance.lean](../CslibFrontier/GameTheory/Security/CensorshipResistance.lean), noting the printed p. 642 typo in Eq. (25.10) (`2 U_i(r_c, b_c) < U_i(r_c, b_c)` for `2 U_i(r_c, b_c) < U_i(r_s, b_s)`), the convex sign reversal in Eq. (25.9) when `U_i(r_s, b_s) < U_i(r_c, b_c)`, and the boundary equality cases after Eq. (25.11) on p. 643.
-§§25.2.2–25.3 (network effects and informational asymmetries) and §25.5 (complex networks and topology) remain open in [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+Checked firsthand on 2026-11-29 against the 2007 Cambridge University Press book PDF (SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, printed pp. 636–638 = PDF pp. 657–659) for §25.2.2 (p. 636: network-effects bootstrapping barriers and SSH/IPsec/fax intraorganizational deployment, formalized in [Security/ProtocolAdoption.lean](../CslibFrontier/GameTheory/Security/ProtocolAdoption.lean)), §25.3.1 (pp. 636–637: three-regime hidden-action attack deterrence and deductible contracts), and §25.3.2 (p. 638: Akerlof 50-good / 50-lemon adverse-selection unraveling), formalized in [Security/AdverseSelection.lean](../CslibFrontier/GameTheory/Security/AdverseSelection.lean).
+§25.5 (complex networks and topology) remains open in [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
 
 <a id="andoniindyk08"></a>
 ## andoniindyk08
@@ -3494,6 +3503,15 @@ Other numbered locators outside these passages and the additional check below re
 Additional source check on 2026-11-23 against an online copy of the third-edition text (not the publisher's): §15.2.3, Definition 15.14 (printed pp. 537–538), requires exact agreement between the product of two independent encryptions and fresh encryption of their sum, as well as correctness under decryption.
 The `10 / 2 ^ n` bound in [Paillier.Statistical](../CslibFrontier/Crypto/Computational/Paillier/Statistical.lean) is an original statistical approximation for the implemented dyadic sampler; its fixed-ciphertext comparison is stronger than the independent-product bound at the same error, and is not the source definition.
 
+<a id="katzshapiro85"></a>
+## katzshapiro85
+
+Michael L. Katz and Carl Shapiro.
+"Network Externalities, Competition, and Compatibility."
+*American Economic Review* 75(3), 424–440, 1985.
+Bibliographic metadata comes from the Chapter 25 bibliography of [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07) (printed p. 648); the journal PDF was not directly inspected.
+Cited as background motivation by [Security/ProtocolAdoption.lean](../CslibFrontier/GameTheory/Security/ProtocolAdoption.lean), following the security-protocol bootstrapping exposition verified in [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07), §25.2.2, p. 636.
+
 <a id="kdw04"></a>
 ## kdw04
 
@@ -4462,6 +4480,15 @@ Definition 3 compares distinct predecessor gates, while the Lean conditions comp
 The two agree on circuits whose and- and or-gates have distinct predecessors, which removing repeated arguments achieves.
 The probability computation of Section 2 (PDF p. 4, checked 2026-11-26), a bottom-up pass evaluating and-gates using `×`, or-gates using `+` and not-gates using `1 - x`, is formalized in [DeterministicDecomposableArithmetic.lean](../CslibFrontier/Computability/Circuit/Boolean/DeterministicDecomposableArithmetic.lean): over every commutative ring a d-D with `s` gates has a syntactically multilinear circuit with at most `4s` gates computing the multilinear representative of its function (`Circuit.IsDeterministicDecomposable.exists_syntacticallyMultilinear`).
 
+<a id="moore05"></a>
+## moore05
+
+Tyler Moore.
+"Countering Hidden-Action Attacks on Networked Systems."
+*Proceedings of the Fourth Workshop on the Economics of Information Security (WEIS 2005)*, June 2005.
+Bibliographic metadata comes from the Chapter 25 bibliography of [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07) (printed p. 649); the workshop paper was not directly inspected.
+Cited as background motivation by [Security/AdverseSelection.lean](../CslibFrontier/GameTheory/Security/AdverseSelection.lean), following the hidden-action attack deterrence exposition verified in [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07), §25.3.1, pp. 636–637.
+
 <a id="mosertardos10"></a>
 ## mosertardos10
 
@@ -4982,6 +5009,15 @@ Asuman Ozdaglar and R. Srikant.
 Chapter 22 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 571–591 (bibliography key `OzdaglarSrikant2007`). https://doi.org/10.1017/CBO9780511800481.024 . Checked firsthand on 2026-11-24 UTC against the published book PDF (SHA-256 `e1591ad20619742a6b2d71a0380033aa086e4faef1391a16992836b545ab773f`, Chapter 22 on printed pp. 571–591): Section 22.2.1 (pp. 579–580: Example 22.1 two-link quadratic/linear latency comparison of social optimum, Wardrop equilibrium, monopoly pricing, and duopoly pricing), Section 22.2.2 (pp. 581–582: Eq. (22.22) priced Wardrop equilibrium, Eq. (22.23) social optimum, Eq. (22.24) Pigovian marginal-congestion tolls, and Eq. (22.25) consumer surplus and monopoly profit decomposition), Section 22.2.3 (p. 582: monopoly equilibrium efficiency `= 1`), Section 22.2.4 (p. 583: Eq. (22.26) oligopoly equilibrium, Eq. (22.27) interior oligopoly price characterization, and Eq. (22.28) worst-case oligopoly efficiency ratio), Section 22.2.5 (p. 584: Example 22.2 exact `5 / 6` witness and Theorem 22.3 tight `5 / 6` oligopoly efficiency bound), and Section 22.2.6 (pp. 585–586: Theorem 22.4 tight `2 / 3` oligopoly efficiency bound for elastic traffic with concave `u(x)` and concave marginal utility `u'(x)`, Figure 22.2 parallel-serial topology, and Theorem 22.5 tight `1 / 2` efficiency bound for full-demand strict oligopoly equilibria on parallel-serial networks).
 Checked firsthand on 2026-11-28 UTC against the university-hosted 2007 CUP book PDF (SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, printed pp. 572–578 and pp. 587–590): Section 22.1 (pp. 572–578: Eqs. (22.1)–(22.7) multi-link network utility maximization, KKT optimality, and shadow-price decentralization, noting the printed index typo `r : l ∈ r` for `l : l ∈ r` in Eqs. (22.6) and (22.9); Eqs. (22.8)–(22.12) weighted proportional fairness and myopic bid alignment; Eqs. (22.13)–(22.15) projected dual congestion control and quadratic Lyapunov stability under full row rank; and Eqs. (22.16)–(22.21) wireless NUM dual decomposition, Max-Weight corner-point identity, and wireless Lyapunov stability, noting the printed `max` for `min` on the outer dual problem on p. 577) and Section 22.3 (pp. 587–590: prose survey of alternative pricing approaches and future research directions; Chapter 22 has no Section 22.4).
 Cited by [NetworkUtilityMax.lean](../CslibFrontier/GameTheory/ResourceAllocation/NetworkUtilityMax.lean), [NUMTrajectoryExistence.lean](../CslibFrontier/GameTheory/ResourceAllocation/NUMTrajectoryExistence.lean), [WirelessScheduler.lean](../CslibFrontier/GameTheory/ResourceAllocation/WirelessScheduler.lean), [PricedWardrop.lean](../CslibFrontier/GameTheory/Congestion/Pricing/PricedWardrop.lean), [Oligopoly.lean](../CslibFrontier/GameTheory/Congestion/Pricing/Oligopoly.lean), and [ParallelSerial.lean](../CslibFrontier/GameTheory/Congestion/Pricing/ParallelSerial.lean).
+
+<a id="ozmentschechter06"></a>
+## ozmentschechter06
+
+Andy Ozment and Stuart E. Schechter.
+"Bootstrapping the Adoption of Internet Security Protocols."
+*Proceedings of the Fifth Workshop on the Economics of Information Security (WEIS 2006)*, June 2006.
+Bibliographic metadata comes from the Chapter 25 bibliography of [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07) (printed p. 649); the workshop paper was not directly inspected.
+Cited as background motivation by [Security/ProtocolAdoption.lean](../CslibFrontier/GameTheory/Security/ProtocolAdoption.lean), following the security-protocol deployment exposition verified in [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07), §25.2.2, p. 636.
 
 <a id="papadimitriou07"></a>
 ## papadimitriou07
