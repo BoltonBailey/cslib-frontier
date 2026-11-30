@@ -7557,6 +7557,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Program.Correctness
 public import CslibFrontier.Probability.OptimalStopping.TransversalSecretary
 public import CslibFrontier.Computability.Complexity.Classes.BQP.TensorContraction
+public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceRestriction
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SynodProtocolDelivery
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.CopyPartition
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingRouteContacts

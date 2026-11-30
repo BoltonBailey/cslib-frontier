@@ -143,6 +143,14 @@ either endpoint becomes isolated and when there are no remaining edges. -/
     change (retainedLastEdgeDart G u v a).vertex = (retainedLastEdgeDart G u v b).vertex ↔ _
     rw [vertex_retainedLastEdgeDart, vertex_retainedLastEdgeDart]
 
+private theorem removeNone_removeNone_of_step {α : Type}
+    (f : Perm (Option (Option α))) {a b : α}
+    (h : f (some (some a)) = some (some b)) : removeNone (removeNone f) a = b := by
+  classical
+  have h' : removeNone f (some a) = some b :=
+    Option.some_injective _ ((removeNone_some f ⟨_, h⟩).trans h)
+  exact Option.some_injective _ ((removeNone_some (removeNone f) ⟨_, h'⟩).trans h')
+
 /-- The successor of a retained dart after deleting a nonloop edge is its original
 successor, or the successor of the removed end that followed it. The two removed ends
 lie at different vertices, so at most one end is skipped. -/
@@ -159,10 +167,8 @@ theorem rotate_deleteLastEdge_eq_iff {G : Graph} {u v : ℕ}
     change e (r.rotate (e.symm x)) = y ↔ _
     exact e.eq_symm_apply.symm
   have direct (d : Dart G) (h : f (some (some a)) = some (some d)) :
-      r.deleteLastEdge.rotate a = d := by
-    have h₁ : removeNone f (some a) = some d :=
-      Option.some_injective _ ((removeNone_some f ⟨_, h⟩).trans h)
-    exact Option.some_injective _ ((removeNone_some (removeNone f) ⟨_, h₁⟩).trans h₁)
+      r.deleteLastEdge.rotate a = d :=
+    removeNone_removeNone_of_step f h
   have skipFalse (d : Dart G) (h₁ : f (some (some a)) = some none)
       (h₂ : f (some none) = some (some d)) : r.deleteLastEdge.rotate a = d := by
     have h₁' : removeNone f (some a) = none :=
@@ -229,6 +235,19 @@ theorem faceNext_deleteLastEdge {G : Graph} {u v : ℕ}
   change _ = (removeNone (removeNone
     (((lastEdgeDartEquiv G u v).permCongr r.rotate).symm))) * Dart.reversal G
   rw [← Equiv.removeNone_symm, ← Equiv.removeNone_symm]; rfl
+
+/-- Deleting the last edge leaves a face step between retained darts intact.
+This applies to deletion of a loop as well as to deletion of a nonloop edge. -/
+theorem faceNext_deleteLastEdge_of_step {G : Graph} {u v : ℕ}
+    (r : RotationSystem (lastEdgeGraph G u v)) (a b : Dart G)
+    (h : r.faceNext (retainedLastEdgeDart G u v a) = retainedLastEdgeDart G u v b) :
+    r.deleteLastEdge.faceNext a = b := by
+  rw [r.faceNext_deleteLastEdge]
+  apply removeNone_removeNone_of_step
+  rw [Perm.mul_apply, swap_apply_of_ne_of_ne (by simp) (by simp)]
+  change (lastEdgeDartEquiv G u v) (r.faceNext (retainedLastEdgeDart G u v a)) = _
+  rw [h]
+  exact (lastEdgeDartEquiv G u v).apply_symm_apply _
 
 /-- Exact accounting for faces lost at endpoints that become isolated. The old vertex
 orbit count exceeds the retained one by precisely the number of deleted singleton cycles
