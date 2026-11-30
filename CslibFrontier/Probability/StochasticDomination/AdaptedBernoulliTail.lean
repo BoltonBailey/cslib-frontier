@@ -9,15 +9,13 @@ module
 
 public import Cslib.Probability.PMF
 public import CslibFrontier.Probability.StochasticDomination.Adapted
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Azuma
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StochasticDomination.SequentialUpper
 import CslibFrontier.Probability.StochasticDomination.BernoulliAzuma
-import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Analysis.Calculus.MeanValue
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -113,35 +111,8 @@ theorem bernoulli_seqCount_lower_tail {α : Type*} [Finite α]
     rw [Real.exp_sub]
     exact hmarkov.trans (div_le_div_of_nonneg_right hmgf (Real.exp_pos _).le)
   refine hbound.trans (Real.exp_le_exp.mpr ?_)
-  have hexp_quad : Real.exp (-lam) ≤ 1 - lam + lam ^ 2 / 2 := by
-    let φ : ℝ → ℝ := fun t => 1 - t + t ^ 2 / 2 - Real.exp (-t)
-    have hφ_deriv : ∀ t : ℝ, HasDerivAt φ (-1 + t + Real.exp (-t)) t := by
-      intro t
-      have ha : HasDerivAt (fun s : ℝ => 1 - s) (-1) t := by
-        simpa [sub_eq_add_neg] using (hasDerivAt_id' t).neg.const_add (1 : ℝ)
-      have hb : HasDerivAt (fun s : ℝ => s ^ 2 / 2) t t := by
-        convert (hasDerivAt_pow 2 t).div_const (2 : ℝ) using 1
-        ring
-      have h1 : HasDerivAt (fun s : ℝ => 1 - s + s ^ 2 / 2) (-1 + t) t := ha.add hb
-      have h2 : HasDerivAt (fun s : ℝ => Real.exp (-s)) (-Real.exp (-t)) t := by
-        have hneg : HasDerivAt (fun s : ℝ => -s) (-1) t := (hasDerivAt_id' t).neg
-        simpa using hneg.exp
-      convert h1.sub h2 using 1
-      ring
-    have hmono : MonotoneOn φ (Set.Ici 0) := by
-      refine monotoneOn_of_deriv_nonneg (convex_Ici 0) ?_ ?_ ?_
-      · exact ((continuousOn_const.sub continuousOn_id).add
-          ((continuousOn_pow 2).div_const 2)).sub
-          (Real.continuous_exp.comp continuous_neg).continuousOn
-      · intro t _
-        exact (hφ_deriv t).differentiableAt.differentiableWithinAt
-      · intro t _
-        rw [(hφ_deriv t).deriv]
-        linarith [Real.add_one_le_exp (-t)]
-    have h0 := hmono Set.self_mem_Ici hlam0.le hlam0.le
-    simp only [φ, sub_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, zero_div,
-      add_zero, neg_zero, Real.exp_zero, sub_self] at h0
-    linarith
+  have hexp_quad : Real.exp (-lam) ≤ 1 - lam + lam ^ 2 / 2 :=
+    Real.exp_neg_le_one_sub_add_sq_div_two hlam0.le
   have hstep : μ * (Real.exp (-lam) - 1) - (-lam * (μ - Δ)) ≤
       μ * (-lam + lam ^ 2 / 2) + lam * (μ - Δ) := by
     nlinarith

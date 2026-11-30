@@ -29,7 +29,8 @@ public section
 
 namespace CslibFrontierTests.BinPackingApprox
 
-open Cslib.Algorithms.Lean.BinPacking
+open Cslib.Algorithms.Lean.BinPacking Cslib.Complexity Cslib.Complexity.BinPacking
+  Turing.MultiTapeTM
 
 /-! ### 1. Next Fit and First Fit -/
 
@@ -77,35 +78,43 @@ example : IsPacking 2 [1, 2, 1] [[1, 1], [2]] ∧ (nextFit 2 [1, 2, 1]).length =
 example : IsPacking 6 [1, 1, 5, 5] [[1, 5], [1, 5]] ∧ (firstFit 6 [1, 1, 5, 5]).length = 3 :=
   ⟨⟨by decide, by decide⟩, by decide⟩
 
-/-! ### 4. The hypotheses of the hardness theorem -/
+/-! ### 4. The hypotheses and encoding of the hardness theorem -/
+
+/-- `encBinPacking` preserves the former pair encoding `(items, capacity)` word-for-word. -/
+example (x : BinPackingInstance) :
+    encBinPacking x = encPair (encList encNat) encNat (x.items, x.capacity) := rfl
 
 open Classical in
 /-- An exact bin-packing algorithm: a packing with the fewest bins, when one exists. It is not
 claimed to be polynomial-time. -/
-noncomputable def exactPacking (x : List ℕ × ℕ) : List (List ℕ) :=
-  if h : ∃ m bins, IsPacking x.2 x.1 bins ∧ bins.length = m then
+noncomputable def exactPacking (x : BinPackingInstance) : List (List ℕ) :=
+  if h : ∃ m bins, IsPacking x.capacity x.items bins ∧ bins.length = m then
     Classical.choose (Nat.find_spec h)
   else []
 
 /-- The exact algorithm satisfies the validity and ratio hypotheses of
 `Cslib.Complexity.P_eq_NP_of_binPacking_approx`, so they are consistent. -/
-example : (∀ l C, (∀ a ∈ l, a ≤ C) → IsPacking C l (exactPacking (l, C))) ∧
-    ∀ l C Q, l ≠ [] → IsPacking C l Q → 2 * (exactPacking (l, C)).length < 3 * Q.length := by
+example :
+    (∀ x : BinPackingInstance, (∀ a ∈ x.items, a ≤ x.capacity) →
+      IsPacking x.capacity x.items (exactPacking x)) ∧
+    ∀ (x : BinPackingInstance) Q, x.items ≠ [] → IsPacking x.capacity x.items Q →
+      2 * (exactPacking x).length < 3 * Q.length := by
   classical
-  have hspec : ∀ l C (h : ∃ m bins, IsPacking C l bins ∧ bins.length = m),
-      IsPacking C l (exactPacking (l, C)) ∧ (exactPacking (l, C)).length = Nat.find h := by
-    intro l C h
+  have hspec : ∀ (x : BinPackingInstance) (h : ∃ m bins, IsPacking x.capacity x.items bins ∧
+      bins.length = m),
+      IsPacking x.capacity x.items (exactPacking x) ∧ (exactPacking x).length = Nat.find h := by
+    intro x h
     unfold exactPacking
     split
     next h' => exact Classical.choose_spec (Nat.find_spec h')
     next h' => exact absurd h h'
-  refine ⟨fun l C hl => ?_, fun l C Q hl hQ => ?_⟩
-  · obtain ⟨bins, hbins⟩ := exists_isPacking_iff.2 hl
-    exact (hspec l C ⟨_, bins, hbins, rfl⟩).1
-  · have h : ∃ m bins, IsPacking C l bins ∧ bins.length = m := ⟨_, Q, hQ, rfl⟩
+  refine ⟨fun x hx => ?_, fun x Q hx hQ => ?_⟩
+  · obtain ⟨bins, hbins⟩ := exists_isPacking_iff.2 hx
+    exact (hspec x ⟨_, bins, hbins, rfl⟩).1
+  · have h : ∃ m bins, IsPacking x.capacity x.items bins ∧ bins.length = m := ⟨_, Q, hQ, rfl⟩
     have hmin : Nat.find h ≤ Q.length := Nat.find_min' h ⟨Q, hQ, rfl⟩
-    have hQ0 : 0 < Q.length := List.length_pos_iff.2 (hQ.ne_nil hl)
-    rw [(hspec l C h).2]
+    have hQ0 : 0 < Q.length := List.length_pos_iff.2 (hQ.ne_nil hx)
+    rw [(hspec x h).2]
     omega
 
 /-- First Fit violates the ratio hypothesis of `Cslib.Complexity.P_eq_NP_of_binPacking_approx`. -/

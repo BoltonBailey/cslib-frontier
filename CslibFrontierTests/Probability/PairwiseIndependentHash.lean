@@ -8,13 +8,15 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Probability.BitString.AffineHash
+import CslibFrontier.Probability.PairwiseIndependentHash.Discrepancy
 import CslibFrontier.Probability.PairwiseIndependentHash.SetHitting
 import CslibFrontier.Probability.PairwiseIndependentHash.SupportSize
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
 
-/-! Checked singleton and multi-element target-set witnesses for
+/-! Checked singleton and multi-element target-set witnesses and sign-discrepancy bounds for
 `Cslib.Probability.IsPairwiseIndependentHash`. -/
 
 namespace CslibFrontierTests.Probability.PairwiseIndependentHash
@@ -65,5 +67,62 @@ example :
   dsimp only
   rw [h, hcardG]
   norm_num [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+
+/-! ### Boolean sign discrepancy (`PairwiseIndependentHash.Discrepancy`) -/
+
+private def xorHash (s : Bool × Bool) (a : Fin 3) : Bool :=
+  match a with
+  | 0 => s.1
+  | 1 => s.2
+  | 2 => s.1 ^^ s.2
+
+private theorem isPairwiseIndependentHash_xorHash : IsPairwiseIndependentHash xorHash where
+  dens_filter_apply_eq x y := by
+    rw [Finset.dens]
+    have hc : ({i : Bool × Bool | xorHash i x = y} : Finset (Bool × Bool)).card = 2 := by
+      fin_cases x <;> cases y <;> decide
+    rw [hc]
+    norm_num [Fintype.card_prod, Fintype.card_bool]
+  dens_filter_apply_eq_and_apply_eq {x₁ x₂} hx y₁ y₂ := by
+    rw [Finset.dens]
+    have hc : ({i : Bool × Bool | xorHash i x₁ = y₁ ∧ xorHash i x₂ = y₂} :
+        Finset (Bool × Bool)).card = 1 := by
+      fin_cases x₁ <;> fin_cases x₂ <;>
+        first | contradiction | (cases y₁ <;> cases y₂ <;> decide)
+    rw [hc]
+    norm_num [Fintype.card_prod, Fintype.card_bool]
+
+/-- Second-moment identity, heavy-weight exact discrepancy (`w 0 = 2 / 3 ≥ 1 / 2`, witnessing
+tightness of `≤ 2 / 3`), balanced weighted discrepancy (`w = (1/3, 1/3, 1/3)`), and uniform
+subset discrepancy (`|S| = 3`) on `xorHash`. -/
+example :
+    let wSq : Fin 3 → ℝ := ![1 / 2, 1 / 3, 1 / 6]
+    let wHeavy : Fin 3 → ℝ := ![2 / 3, 1 / 6, 1 / 6]
+    let wBal : Fin 3 → ℝ := ![1 / 3, 1 / 3, 1 / 3]
+    (Fintype.card (Bool × Bool) : ℝ)⁻¹ *
+        ∑ s : Bool × Bool, (∑ a : Fin 3, wSq a * signVal (xorHash s a)) ^ 2 = 7 / 18 ∧
+      (Fintype.card (Bool × Bool) : ℝ)⁻¹ *
+        ∑ s : Bool × Bool, |∑ a : Fin 3, wHeavy a * signVal (xorHash s a)| = 2 / 3 ∧
+      (Fintype.card (Bool × Bool) : ℝ)⁻¹ *
+        ∑ s : Bool × Bool, |∑ a : Fin 3, wBal a * signVal (xorHash s a)| ≤ 2 / 3 ∧
+      (Fintype.card (Bool × Bool) : ℝ)⁻¹ *
+        ∑ s : Bool × Bool, |∑ a ∈ (Finset.univ : Finset (Fin 3)), signVal (xorHash s a)| ≤
+          3 / 2 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · refine (expect_sq_weighted_sign_sum isPairwiseIndependentHash_xorHash
+      ![1 / 2, 1 / 3, 1 / 6]).trans ?_
+    simp only [Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+    norm_num
+  · exact weighted_discrepancy_eq_of_ge_half isPairwiseIndependentHash_xorHash
+      (fun a => by fin_cases a <;> norm_num)
+      (by simp [Fin.sum_univ_three]; norm_num)
+      (a₁ := 0) (by norm_num)
+  · exact weighted_discrepancy_le_two_thirds isPairwiseIndependentHash_xorHash
+      (fun a => by fin_cases a <;> norm_num)
+      (by simp [Fin.sum_univ_three]; norm_num)
+      (fun a => by fin_cases a <;> norm_num)
+  · simpa [Finset.card_univ, Fintype.card_fin] using
+      uniform_discrepancy_le_half isPairwiseIndependentHash_xorHash
+        (S := (Finset.univ : Finset (Fin 3))) (by decide)
 
 end CslibFrontierTests.Probability.PairwiseIndependentHash

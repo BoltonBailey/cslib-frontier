@@ -14,6 +14,7 @@ import CslibFrontier.Probability.Azuma
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.Renyi
 import CslibFrontier.Probability.StochasticDomination.Adapted
+import CslibFrontier.Probability.StochasticDomination.AdaptedBernoulliTail
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
@@ -268,6 +269,31 @@ example :
     (fun z _ => by split_ifs <;> norm_num) 8 (by norm_num : (0 : ℝ) ≤ 1 / 2)
   rw [hexp_ind] at hconc
   exact ⟨hcount_hi, hcount_lo, hconc.trans_eq (by congr 2; norm_num)⟩
+
+private noncomputable def adaptiveBernoulliStep (t : ℕ) (h : Fin t → Bool) : PMF Bool :=
+  if ∃ j : Fin t, h j = true then coin halfProb else coin quarterProb
+
+/- Multiplicative lower-tail inequality (`bernoulli_seqCount_lower_tail`) on a history-dependent
+Boolean process whose step success probability upgrades from `1 / 4` to `1 / 2` after the first
+success (`p = 1 / 4`, `N = 16`, `μ = 4`, `Δ = 2`, giving `exp (-1 / 2)` vs additive Hoeffding's
+`exp (-1 / 4)`). -/
+example :
+    ((seqProcess adaptiveBernoulliStep 16).toOuterMeasure
+      {h | (seqCount (fun _ _ => ({true} : Set Bool)) 16 h : ℝ) ≤ 2}).toReal ≤
+      Real.exp (-1 / 2) := by
+  have htail := bernoulli_seqCount_lower_tail adaptiveBernoulliStep
+    (fun _ _ => ({true} : Set Bool)) (N := 16) (by decide)
+    (p := 1 / 4) (Δ := 2) (by norm_num) (by norm_num) (by norm_num) fun t _ h _ => by
+      classical
+      dsimp only [adaptiveBernoulliStep]
+      split_ifs
+      · rw [_root_.PMF.toOuterMeasure_apply_singleton, coin_apply_toReal]
+        norm_num [halfProb]
+      · rw [_root_.PMF.toOuterMeasure_apply_singleton, coin_apply_toReal]
+        norm_num [quarterProb]
+  refine (le_of_eq_of_le ?_ htail).trans_eq (congrArg Real.exp (by norm_num))
+  congr 3
+  norm_num
 
 /-! ### 2. Rényi divergence & Rényi differential privacy (`Probability.Renyi`, `Privacy.Renyi`) -/
 

@@ -26,8 +26,8 @@ window is unbounded; [ZivLempel1977] with a finite window).
 The greedy (*exhaustive*) parse takes as each phrase the longest reproducible prefix of the rest
 of the input followed by one more symbol (or the whole rest, if it is reproducible). For example,
 with an unbounded window, `ABBABBABBBAABABAA` parses as `A, B, BA, BBABBB, AA, BABA, A`, and
-`aaaaaaaa` as `a, aaaaaaa` (an overlapping copy). Each phrase is encoded as a triple
-`(d, ℓ, a)`: copy `ℓ` symbols from distance `d`, then write `a`.
+`aaaaaaaa` as `a, aaaaaaa` (an overlapping copy). Each phrase is encoded as a `Phrase` codeword
+`⟨d, ℓ, a⟩`: copy `ℓ` symbols from distance `d`, then write `a`.
 
 Scope: the window bounds only how far back a copy may start. As in [LempelZiv1976], a copy may be
 arbitrarily long; the lookahead buffer of [ZivLempel1977], which also bounds the phrase length, and
@@ -36,6 +36,7 @@ implementations, and no running time is claimed.
 
 ## Main definitions
 
+* `Cslib.Algorithms.Lean.LempelZiv.LZ77.Phrase`: an LZ77 codeword `(offset, length, next)`.
 * `Cslib.Algorithms.Lean.LempelZiv.LZ77.Reproducible`: `u` is a copy from the text `h`, within the
   window `W`, possibly overlapping itself.
 * `Cslib.Algorithms.Lean.LempelZiv.LZ77.IsHistory`: a sequence of nonempty phrases, each
@@ -43,7 +44,7 @@ implementations, and no running time is claimed.
 * `Cslib.Algorithms.Lean.LempelZiv.LZ77.IsExhaustive`: no phrase but the last is reproducible.
 * `Cslib.Algorithms.Lean.LempelZiv.LZ77.parse`: the greedy parse.
 * `Cslib.Algorithms.Lean.LempelZiv.LZ77.encode`, `Cslib.Algorithms.Lean.LempelZiv.LZ77.decode`:
-  the (distance, length, symbol) code. The decoder copies symbol by symbol and does not depend on
+  the `(offset, length, next)` code. The decoder copies symbol by symbol and does not depend on
   the window.
 * `Cslib.Algorithms.Lean.LempelZiv.LZ77.complexity`: the Lempel–Ziv complexity, the number of
   phrases of the greedy parse with an unbounded window.
@@ -74,18 +75,34 @@ variable {α : Type*}
 
 /-! ## The decoder -/
 
+@[expose] section
+
+/-- An LZ77 codeword `(offset, length, next)`: copy `length` symbols starting `offset` positions
+before the end of the text written so far (`0` when `length = 0`), then append `next`. -/
+@[ext]
+structure Phrase (α : Type*) where
+  /-- Distance backward in the window where the match starts (`0` when `length = 0`). -/
+  offset : ℕ
+  /-- Number of symbols copied before the trailing symbol `next`. -/
+  length : ℕ
+  /-- Trailing symbol appended after the copied prefix. -/
+  next : α
+  deriving DecidableEq, Repr, Inhabited
+
+end
+
 /-- Append the symbol `d` positions before the end (nothing if there is none). -/
 @[expose] def copyStep (d : ℕ) (h : List α) : List α :=
   match h[h.length - d]? with
   | some a => h ++ [a]
   | none => h
 
-/-- Decode one triple: copy `ℓ` symbols from distance `d`, then write `a`. -/
-@[expose] def decodeStep (h : List α) (t : ℕ × ℕ × α) : List α :=
-  (copyStep t.1)^[t.2.1] h ++ [t.2.2]
+/-- Decode one codeword: copy `t.length` symbols from distance `t.offset`, then write `t.next`. -/
+@[expose] def decodeStep (h : List α) (t : Phrase α) : List α :=
+  (copyStep t.offset)^[t.length] h ++ [t.next]
 
-/-- Decode a sequence of (distance, length, symbol) triples. -/
-@[expose] def decode (ts : List (ℕ × ℕ × α)) : List α := ts.foldl decodeStep []
+/-- Decode a sequence of LZ77 `Phrase` codewords. -/
+@[expose] def decode (ts : List (Phrase α)) : List α := ts.foldl decodeStep []
 
 /-- Copying `|v|` symbols from distance `d` writes `v`, if `v` is a copy from that distance. -/
 theorem iterate_copyStep {d : ℕ} (hd : 0 < d) :
@@ -402,21 +419,22 @@ theorem bestDist_spec {W : ℕ} {h u : List α} {d : ℕ} (h0 : 0 < d) (hW : d �
     dsimp only [Option.getD_some]
     exact Or.inr ⟨hmem.1, by omega, of_decide_eq_true (List.find?_some hf :)⟩
 
-/-- Encode each nonempty phrase `u` after the text `h` as (distance, `|u| - 1`, last symbol of
-`u`). Empty phrases are skipped. -/
-@[expose] def encodeAux (W : ℕ) : List α → List (List α) → List (ℕ × ℕ × α)
+/-- Encode each nonempty phrase `u` after the text `h` as
+`⟨bestDist W h u.dropLast, |u| - 1, a⟩`, where `a` is the last symbol of `u`. Empty phrases are
+skipped. -/
+@[expose] def encodeAux (W : ℕ) : List α → List (List α) → List (Phrase α)
   | _, [] => []
   | h, u :: ws =>
     match u.getLast? with
-    | some a => (bestDist W h u.dropLast, u.length - 1, a) :: encodeAux W (h ++ u) ws
+    | some a => ⟨bestDist W h u.dropLast, u.length - 1, a⟩ :: encodeAux W (h ++ u) ws
     | none => encodeAux W (h ++ u) ws
 
 /-- The LZ77 code of `x` with window `W`. -/
-@[expose] def encode (W : ℕ) (x : List α) : List (ℕ × ℕ × α) := encodeAux W [] (parse W x)
+@[expose] def encode (W : ℕ) (x : List α) : List (Phrase α) := encodeAux W [] (parse W x)
 
 private theorem decodeStep_phrase {W : ℕ} {h u : List α} (hne : u ≠ [])
     (hrep : Reproducible W h u.dropLast) :
-    decodeStep h (bestDist W h u.dropLast, u.length - 1, u.getLast hne) = h ++ u := by
+    decodeStep h ⟨bestDist W h u.dropLast, u.length - 1, u.getLast hne⟩ = h ++ u := by
   have hcopy : (copyStep (bestDist W h u.dropLast))^[u.dropLast.length] h = h ++ u.dropLast := by
     obtain h0 | ⟨hpos, hle, hpre⟩ := Or.elim hrep Or.inl fun ⟨_, h0, hW, hh, hu⟩ =>
       bestDist_spec h0 hW hh hu

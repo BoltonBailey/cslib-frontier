@@ -31,7 +31,7 @@ public section
 
 namespace CslibFrontierTests.KCenterHardness
 
-open Cslib.Complexity Cslib.Complexity.KCenter Cslib.Algorithms.Lean.KCenter
+open Cslib.Complexity Cslib.Complexity.KCenter Cslib.Algorithms.Lean.KCenter Turing.MultiTapeTM
 
 /-! ### 1. The distance matrix of a graph -/
 
@@ -63,13 +63,17 @@ example : ¬ IsInstance [[0, 1], [1]] := fun h => by
   revert this
   decide
 
-/-! ### 2. The decider -/
+/-! ### 2. The decider and encoding -/
+
+/-- `encKCenter` preserves the former pair encoding `(dist, k)` word-for-word. -/
+example (x : KCenterInstance) :
+    encKCenter x = encPair encDistMatrix encNat (x.dist, x.k) := rfl
 
 /-- An algorithm that picks the middle point `1`, plus an out-of-range index. -/
-private def middle : List (List ℕ) × ℕ → List ℕ := fun _ => [1, 7]
+private def middle : KCenterInstance → List ℕ := fun _ => [1, 7]
 
 /-- An algorithm that picks the endpoint `0`: radius `2`, twice the optimum. -/
-private def endpoint : List (List ℕ) × ℕ → List ℕ := fun _ => [0]
+private def endpoint : KCenterInstance → List ℕ := fun _ => [0]
 
 example : centerLabels middle path3 1 = [20] := by decide
 
@@ -96,13 +100,13 @@ example : decideDominatingSet middle ⟨path3, 0⟩ = false ∧
 /-! ### 3. The hypotheses of the hardness theorem -/
 
 open Classical in
-/-- An exact k-center algorithm: a set of at most `k` centers of optimal radius, as indices. It is
-not claimed to be polynomial-time. -/
-noncomputable def exactCenters (x : List (List ℕ) × ℕ) : List ℕ :=
-  if h : x.1.length = 0 then []
+/-- An exact k-center algorithm: a set of at most `x.k` centers of optimal radius, as indices. It
+is not claimed to be polynomial-time. -/
+noncomputable def exactCenters (x : KCenterInstance) : List ℕ :=
+  if h : x.dist.length = 0 then []
   else
-    haveI : NeZero x.1.length := ⟨h⟩
-    ((exists_radius_eq_optRadius (fun i j => (TSP.finDist x.1 i j : ℝ)) x.2).choose.toList.map
+    haveI : NeZero x.dist.length := ⟨h⟩
+    ((exists_radius_eq_optRadius (fun i j => (TSP.finDist x.dist i j : ℝ)) x.k).choose.toList.map
       Fin.val)
 
 private theorem centers_map_val (D : List (List ℕ)) (S : Finset (Fin D.length)) :
@@ -113,36 +117,41 @@ private theorem centers_map_val (D : List (List ℕ)) (S : Finset (Fin D.length)
 
 /-- The exact algorithm satisfies the hypotheses of `Cslib.Complexity.P_eq_NP_of_kCenter_approx`
 with `ρ = 1`, so they are consistent. -/
-example : (∀ D k, IsInstance D → 0 < k → k ≤ D.length →
-      (centers D (exactCenters (D, k))).card ≤ k) ∧
-    ∀ D k [NeZero D.length], IsInstance D → 0 < k → k ≤ D.length → ∀ r : ℝ,
-      optRadius (fun i j => (TSP.finDist D i j : ℝ)) k ≤ r →
-        radius (fun i j => (TSP.finDist D i j : ℝ)) (centers D (exactCenters (D, k))) ≤
+example :
+    (∀ x : KCenterInstance, IsInstance x.dist → 0 < x.k → x.k ≤ x.dist.length →
+      (centers x.dist (exactCenters x)).card ≤ x.k) ∧
+    ∀ (x : KCenterInstance) [NeZero x.dist.length], IsInstance x.dist → 0 < x.k →
+      x.k ≤ x.dist.length → ∀ r : ℝ,
+      optRadius (fun i j => (TSP.finDist x.dist i j : ℝ)) x.k ≤ r →
+        radius (fun i j => (TSP.finDist x.dist i j : ℝ)) (centers x.dist (exactCenters x)) ≤
           ((1 * r : ℝ) : WithTop ℝ) := by
-  have hspec : ∀ D k [NeZero D.length], (centers D (exactCenters (D, k))).card ≤ k ∧
-      radius (fun i j => (TSP.finDist D i j : ℝ)) (centers D (exactCenters (D, k))) =
-        optRadius (fun i j => (TSP.finDist D i j : ℝ)) k := by
-    intro D k hD
-    have h0 : D.length ≠ 0 := NeZero.ne _
+  have hspec : ∀ (x : KCenterInstance) [NeZero x.dist.length],
+      (centers x.dist (exactCenters x)).card ≤ x.k ∧
+      radius (fun i j => (TSP.finDist x.dist i j : ℝ)) (centers x.dist (exactCenters x)) =
+        optRadius (fun i j => (TSP.finDist x.dist i j : ℝ)) x.k := by
+    intro x hD
+    have h0 : x.dist.length ≠ 0 := NeZero.ne _
     simp only [exactCenters, h0, ↓reduceDIte, centers_map_val]
-    exact (exists_radius_eq_optRadius _ k).choose_spec
-  refine ⟨fun D k _ _ _ => ?_, fun D k _ _ _ _ r hr => ?_⟩
-  · rcases Nat.eq_zero_or_pos D.length with h0 | h0
-    · refine le_of_eq_of_le (Finset.card_eq_zero.2 ?_) (Nat.zero_le k)
+    exact (exists_radius_eq_optRadius _ x.k).choose_spec
+  refine ⟨fun x _ _ _ => ?_, fun x _ _ _ _ r hr => ?_⟩
+  · rcases Nat.eq_zero_or_pos x.dist.length with h0 | h0
+    · refine le_of_eq_of_le (Finset.card_eq_zero.2 ?_) (Nat.zero_le x.k)
       exact Finset.eq_empty_of_forall_notMem fun i _ => absurd i.isLt (by omega)
-    · have : NeZero D.length := ⟨by omega⟩
-      exact (hspec D k).1
-  · rw [one_mul, (hspec D k).2]
+    · have : NeZero x.dist.length := ⟨by omega⟩
+      exact (hspec x).1
+  · rw [one_mul, (hspec x).2]
     exact hr
 
 open Classical in
-/-- Gonzalez's farthest-first traversal on the points of `D`, as indices. -/
-noncomputable def gonzalezCenters (x : List (List ℕ) × ℕ) : List ℕ :=
-  (gonzalez (fun i j => (TSP.finDist x.1 i j : ℝ)) (List.finRange x.1.length) x.2).map Fin.val
+/-- Gonzalez's farthest-first traversal on the points of `x.dist`, as indices. -/
+noncomputable def gonzalezCenters (x : KCenterInstance) : List ℕ :=
+  (gonzalez (fun i j => (TSP.finDist x.dist i j : ℝ)) (List.finRange x.dist.length) x.k).map
+    Fin.val
 
-private theorem centers_gonzalezCenters (D : List (List ℕ)) (k : ℕ) :
-    centers D (gonzalezCenters (D, k)) =
-      (gonzalez (fun i j => (TSP.finDist D i j : ℝ)) (List.finRange D.length) k).toFinset := by
+private theorem centers_gonzalezCenters (x : KCenterInstance) :
+    centers x.dist (gonzalezCenters x) =
+      (gonzalez (fun i j => (TSP.finDist x.dist i j : ℝ)) (List.finRange x.dist.length)
+        x.k).toFinset := by
   ext i
   simp only [mem_centers, gonzalezCenters, List.mem_map, List.mem_toFinset]
   exact ⟨fun ⟨j, hj, hji⟩ => Fin.val_injective hji ▸ hj, fun hi => ⟨i, hi, rfl⟩⟩
@@ -150,15 +159,17 @@ private theorem centers_gonzalezCenters (D : List (List ℕ)) (k : ℕ) :
 /-- Gonzalez's algorithm satisfies the hypotheses of `Cslib.Complexity.P_eq_NP_of_kCenter_approx`
 other than running time with `ρ = 2` ([WilliamsonShmoys2011], Theorem 2.3). So the threshold
 `ρ < 2` is sharp, up to certifying Gonzalez's polynomial running time, which is not done here. -/
-example : (∀ D k, IsInstance D → 0 < k → k ≤ D.length →
-      (centers D (gonzalezCenters (D, k))).card ≤ k) ∧
-    ∀ D k [NeZero D.length], IsInstance D → 0 < k → k ≤ D.length → ∀ r : ℝ,
-      optRadius (fun i j => (TSP.finDist D i j : ℝ)) k ≤ r →
-        radius (fun i j => (TSP.finDist D i j : ℝ)) (centers D (gonzalezCenters (D, k))) ≤
+example :
+    (∀ x : KCenterInstance, IsInstance x.dist → 0 < x.k → x.k ≤ x.dist.length →
+      (centers x.dist (gonzalezCenters x)).card ≤ x.k) ∧
+    ∀ (x : KCenterInstance) [NeZero x.dist.length], IsInstance x.dist → 0 < x.k →
+      x.k ≤ x.dist.length → ∀ r : ℝ,
+      optRadius (fun i j => (TSP.finDist x.dist i j : ℝ)) x.k ≤ r →
+        radius (fun i j => (TSP.finDist x.dist i j : ℝ)) (centers x.dist (gonzalezCenters x)) ≤
           ((2 * r : ℝ) : WithTop ℝ) := by
-  refine ⟨fun D k _ _ _ => ?_, fun D k _ hD _ _ r hr => ?_⟩
+  refine ⟨fun x _ _ _ => ?_, fun x _ hD _ _ r hr => ?_⟩
   · rw [centers_gonzalezCenters]
-    exact card_toFinset_gonzalez_le _ _ k
+    exact card_toFinset_gonzalez_le _ _ x.k
   · rw [centers_gonzalezCenters]
     refine radius_gonzalez_le_two_mul (fun i j => ?_) (fun i j l => ?_) (List.mem_finRange) hr
     · exact_mod_cast hD.isMetric.symm i i.isLt j j.isLt

@@ -2,7 +2,6 @@
  "CslibFrontier/Algorithms/Lean/Dijkstra/Native/Domain.lean": 2,
  "CslibFrontier/Algorithms/Lean/EdgeCSP/Forest/Events.lean": 1,
  "CslibFrontier/Algorithms/Lean/Knapsack/FPTAS.lean": 1,
- "CslibFrontier/Algorithms/Lean/LempelZiv/LZ77.lean": 2,
  "CslibFrontier/Algorithms/Lean/LubyMIS.lean": 2,
  "CslibFrontier/Algorithms/Matching/MVV.lean": 4,
  "CslibFrontier/Algorithms/Reachability/Reingold.lean": 2,
