@@ -155,7 +155,7 @@ def PadSimState.stepP (P : PadScheme) (C : Finset (Fin 2)) (s : PadSimState) :
 
 /-- Library infrastructure (no cited result): the simulator's step on its copies returns
 `PadSimState.stepP`. -/
-private theorem PadSimState.step_eq_pure (P : PadScheme) (C : Finset (Fin 2)) (s : PadSimState)
+theorem PadSimState.step_eq_pure (P : PadScheme) (C : Finset (Fin 2)) (s : PadSimState)
     (a : PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor) : s.step P C a = pure (s.stepP P C a) := by
   rcases a with a | b
   · simp only [PadSimState.step, PadSimState.stepP, fauth_routedStep_run]
