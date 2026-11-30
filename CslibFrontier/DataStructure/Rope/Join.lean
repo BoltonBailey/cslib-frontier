@@ -36,6 +36,7 @@ For well-formed inputs the result is well-formed and its height is between
   chunks, with no hypotheses.
 * `Rope.isWF_join`, `Rope.length_join`, `Rope.height_join`: well-formedness, length and the height
   effect of join.
+* `Rope.join_eq_mkNode`: join is `mkNode` when the heights differ by at most one.
 
 ## References
 
@@ -89,6 +90,17 @@ private theorem join_of_isEmpty_eq_false {l r : Rope α} (hl : l.isEmpty = false
     join l r = if r.height + 1 < l.height then joinRight l r
       else if l.height + 1 < r.height then joinLeft l r else mkNode l r := by
   cases l <;> cases r <;> simp_all [join]
+
+/-- Join makes a plain node when the heights already differ by at most one. -/
+theorem join_eq_mkNode {l r : Rope α} (h₁ : l.height ≤ r.height + 1)
+    (h₂ : r.height ≤ l.height + 1) : join l r = mkNode l r := by
+  cases hl : l.isEmpty
+  · cases hr : r.isEmpty
+    · rw [join_of_isEmpty_eq_false hl hr]
+      simp only [show ¬r.height + 1 < l.height by omega, show ¬l.height + 1 < r.height by omega,
+        ↓reduceIte]
+    · simp [isEmpty_iff.1 hr]
+  · simp [isEmpty_iff.1 hl]
 
 /-! ### The leaf chunks and the list model -/
 

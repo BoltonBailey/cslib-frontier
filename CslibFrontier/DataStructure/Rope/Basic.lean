@@ -17,8 +17,8 @@ A rope is a persistent sequence stored as a binary tree whose leaves hold non-em
 most `B` elements and whose internal nodes cache their length and height. This file defines the
 raw tree, its three independent well-formedness predicates and the basic API, and proves that
 every operation agrees with the `List` model given by `toList`. Bulk construction is
-well-formed. Rotations and the height bound are in `Rope.Balance`, and join is in `Rope.Join`.
-Split is an open objective of cslib-community/cslib-frontier#3670.
+well-formed. Rotations and the height bound are in `Rope.Balance`, join is in `Rope.Join` and
+split is in `Rope.Split`.
 
 `Rope α` is a plain inductive type with no proof fields, so malformed trees can be written down.
 Well-formedness `IsWF B t` is a hypothesis of theorems, never part of the type, and splits into

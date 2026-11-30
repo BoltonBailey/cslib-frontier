@@ -7,7 +7,7 @@ Authors: Paulo Matos
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.DataStructure.Rope.Join
+public import CslibFrontier.DataStructure.Rope.Split
 -- `import all` so that `decide +kernel` can evaluate `Rope.ofList` on concrete inputs through
 -- `List.toChunks`, whose body Batteries does not expose.
 import all Batteries.Data.List.Basic
@@ -20,7 +20,8 @@ of `IsWF` is shown failing on a tree that satisfies the other two parts: a stale
 stale height cache, an oversized leaf, an empty leaf, an empty internal child and a height
 imbalance. `balanceNode` is checked in each rotation case, on both sides, and with an empty side.
 `join` is checked on spines that need a rotation, on both sides, and on equal heights, empty sides
-and small chunks.
+and small chunks. `splitAt` is checked at `0`, at the length, past the length, inside a chunk and
+between chunks.
 The boundary conventions of the later edit operations are checked on core lists.
 -/
 
@@ -179,6 +180,38 @@ example : join rightSpine .empty = rightSpine := rfl
 example : (ofList 2 [1, 2, 3] ++ ofList 2 [4, 5, 6, 7, 8]).chunks =
       [[1, 2], [3], [4, 5], [6, 7], [8]] ∧
     IsWF 2 (ofList 2 [1, 2, 3] ++ ofList 2 [4, 5, 6, 7, 8]) := by decide +kernel
+
+/-! ### Split -/
+
+/-- `[1, 2, 3, 4, 5]` in the chunks `[1, 2]`, `[3, 4]` and `[5]`. -/
+abbrev fiveInPairs : Rope ℕ := ofList 2 [1, 2, 3, 4, 5]
+
+/-- A cut inside the chunk `[3, 4]` cuts that leaf, and both sides are well-formed. -/
+example : (splitAt fiveInPairs 3).1.chunks = [[1, 2], [3]] ∧
+    (splitAt fiveInPairs 3).2.chunks = [[4], [5]] ∧
+    IsWF 2 (splitAt fiveInPairs 3).1 ∧ IsWF 2 (splitAt fiveInPairs 3).2 := by decide +kernel
+
+/-- A cut between chunks leaves every leaf whole. -/
+example : (splitAt fiveInPairs 2).1.chunks = [[1, 2]] ∧
+    (splitAt fiveInPairs 2).2.chunks = [[3, 4], [5]] ∧
+    IsWF 2 (splitAt fiveInPairs 2).2 := by decide +kernel
+
+/-- A cut after the first element of the first chunk. -/
+example : (splitAt fiveInPairs 1).1.chunks = [[1]] ∧
+    (splitAt fiveInPairs 1).2.chunks = [[2], [3, 4], [5]] ∧
+    IsWF 2 (splitAt fiveInPairs 1).2 := by decide +kernel
+
+/-- The ends: at `0`, at the length and past the length, the split returns the input tree. -/
+example : splitAt rightSpine 0 = (.empty, rightSpine) := rfl
+example : splitAt rightSpine 5 = (rightSpine, .empty) := rfl
+example : splitAt rightSpine 9 = (rightSpine, .empty) := rfl
+example : splitAt (.empty : Rope ℕ) 2 = (.empty, .empty) := rfl
+
+/-- Splitting a rope of height `3` deep on its right spine: the left output is rebuilt with joins
+and stays well-formed, no taller than the input. -/
+example : (splitAt rightSpine 4).1.toList = [0, 1, 2, 3] ∧
+    (splitAt rightSpine 4).2.toList = [4] ∧
+    IsWF 1 (splitAt rightSpine 4).1 ∧ (splitAt rightSpine 4).1.height ≤ 3 := by decide
 
 /-! ### Boundary conventions of the edit operations, on core lists -/
 

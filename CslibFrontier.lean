@@ -677,6 +677,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Count
 public import CslibFrontier.Crypto.Protocols.Signature.OneMore
 public import CslibFrontier.DataStructure.VanEmdeBoas.Successor
 public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBound
+public import CslibFrontier.DataStructure.Rope.Split
 public import CslibFrontier.Computability.LogSpaceDerandomization.HeavyCount
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.Blocks
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.LeafStep
