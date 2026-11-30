@@ -2102,29 +2102,29 @@ with `scripts/build.sh CslibFrontierTests.OracleChannelDemand --wfail --iofail`.
 
 ## Derive adaptive decapsulation security
 
-Import [`KEMFromPKE/CCA.lean`](../../CslibFrontier/Crypto/Computational/Encryption/KEMFromPKE/CCA.lean) when the starting assumption is `WordINDCCA2 keyGen encrypt decrypt`. Apply `WordINDCCA2.indistinguishable_encryptKeyEncaps` with the unary polynomial-time certificate for `keyLen`. It proves security of the actual `encryptKeyEncaps` constructor against adaptive postchallenge queries, with exact loss one. The [complete checked client](../../CslibFrontierTests/Crypto/KEMFromPKECCA.lean) uses `keyLen n = 2 * n` and keeps `n` as the security parameter.
+Import [`KEMFromPKE/CCA.lean`](../../CslibFrontier/Crypto/Computational/Encryption/KEMFromPKE/CCA.lean) when the starting assumption is `WordINDCCA2` on a ciphertext space `ctSpace : ℕ → List Bool → Bool` (`WordINDCCA2 keyGen encrypt (fun n sk ct => if ctSpace n ct then decrypt n sk ct else none)`). Apply `WordINDCCA2.indistinguishable_encryptKeyEncaps` with the unary polynomial-time certificate for `keyLen`. It proves security of the actual `encryptKeyEncaps` constructor in `kemCCARealGame ctSpace` and `kemCCAIdealGame ctSpace` against adaptive postchallenge queries, with loss one. Both experiments answer queries equal to the challenge or outside `ctSpace` with `[]` (`encOption encBits none`) without invoking `decrypt`. The [complete checked client](../../CslibFrontierTests/Crypto/KEMFromPKECCA.lean) uses `keyLen n = 2 * n` and keeps `n` as the security parameter.
 
-For a runtime conclusion, use `isPPTOn_kemCCAGames_encryptKeyEncaps` with native key generation, encryption, decryption and adversary certificates. For correctness, apply `decrypt_encryptKeyEncaps_some` to a supported encapsulation and the original encryptor's supported-output correctness. These are separate contracts. The same test file checks a correct empty-key instance and distinguishes `none` from `some []`.
+For a runtime conclusion, use `isPPTOn_kemCCAGames_encryptKeyEncaps` with native ciphertext-space recognition, key generation, encryption, decryption and adversary certificates. For correctness, apply `decrypt_encryptKeyEncaps_some` to a supported encapsulation and the original encryptor's supported-output correctness. These are separate contracts. The same test file checks an out-of-space decapsulator rejected in both KEM and hybrid paths, a correct empty-key instance, and the distinction between `none` (`[]`) and `some []` (`[true]`).
 
 Check freshness against raw ciphertext words. The test's native `adaptiveTagDistinguisher` first observes rejection of the exact challenge, then flips a redundant tag and queries again. Because the malformed scheme ignores that tag, the distinct word reveals the key. Its exact advantage is `1 - 2^(-keyLen n)`; the comparison uses a bounded reply prefix, so its strict oracle runtime certificate holds even for arbitrarily long external replies.
 
 For hybrid ciphertexts, use [`hybridDecrypt`](../../CslibFrontier/Crypto/Computational/Encryption/Hybrid.lean)
-with Option-valued decapsulation and symmetric decryption. It first checks that re-encoding
-`(unframe ct, dropFrame ct)` gives exactly `ct`, then propagates either component's `none` result.
-Apply `hybridDecrypt_hybridEncrypt` with component correctness returning `some k` and `some msg`;
-`computableInPolyTime_hybridDecrypt` takes the corresponding certificates with `encOption` outputs.
-The [hybrid clients](../../CslibFrontierTests/Crypto/HybridEncryption.lean) show why the framing check
-matters: `[true, true]` and `[true, true, false]` have the same projections, but only the latter
-is a canonical pair. They also check accepted empty plaintext (`[true]` as an oracle reply),
+with a KEM ciphertext-space predicate `ctSpace` and Option-valued decapsulation and symmetric decryption. It first checks that re-encoding
+`(unframe ct, dropFrame ct)` gives `ct` and that `ctSpace n (unframe ct)` holds, then propagates either component's `none` result.
+Apply `hybridDecrypt_hybridEncrypt` with supported encapsulations in `ctSpace` and component correctness returning `some k` and `some msg`;
+`computableInPolyTime_hybridDecrypt` takes the polynomial-time certificate for `ctSpace` together with the component certificates with `encOption` outputs.
+The [hybrid clients](../../CslibFrontierTests/Crypto/HybridEncryption.lean) show why the framing and `ctSpace` checks
+matter: `[true, true]` and `[true, true, false]` have the same projections, only the latter
+is a canonical pair, and an out-of-space KEM projection is rejected even if raw `decaps` would accept it. They also check accepted empty plaintext (`[true]` as an oracle reply),
 rejection (`[]`), and exact challenge-word rejection.
 
 For the symmetric leg of CCA composition, import
 [`Hybrid/DEMCCA.lean`](../../CslibFrontier/Crypto/Computational/Encryption/Hybrid/DEMCCA.lean).
-`hybridDEMGame` uses the existing two-phase `cca2GameOn`: it retains the original joint KEM key
+`hybridDEMGame` uses the existing two-phase `cca2GameOn` on `ctSpace`: it retains the original joint KEM key
 and encapsulation distribution, samples the hidden key from `E.keyGen n`, and redirects the
-selected KEM component to that key in both phases. Challenge messages must each have length `n`.
+selected KEM component to that key in both phases when in `ctSpace`. Challenge messages must each have length `n`.
 `eval_hybridDEMGame` proves exact equality with the existing symmetric `ccaOneTimeGame`, and
-`OneTimeINDCCA.indistinguishable_hybridDEMGame` supplies the loss-one security conclusion.
+`OneTimeINDCCA.indistinguishable_hybridDEMGame` supplies the loss-one security conclusion given polynomial-time recognition of `ctSpace` and native KEM algorithms.
 The native reduction certificate charges both adaptive phases and bounds every external reply read;
 `isPPTOn_hybridDEMGame` also certifies the closed experiment.
 For ciphertext reply bounds, `SymmetricCipher.exists_ciphertext_length_bound` returns a native
@@ -2143,23 +2143,23 @@ encoded successful empty plaintext.
 
 For the complete `n`-bit-message composition, import
 [`Hybrid/CompositionCCA.lean`](../../CslibFrontier/Crypto/Computational/Encryption/Hybrid/CompositionCCA.lean)
-and apply `hybrid_indcca2On`. Supply the existing KEM CCA indistinguishability assumption,
-`E.OneTimeINDCCA`, native algorithms, supported KEM correctness, and a native postprocessor
+and apply `hybrid_indcca2On`. Supply the KEM CCA indistinguishability assumption on `ctSpace`,
+`E.OneTimeINDCCA`, polynomial-time recognition of `ctSpace`, native algorithms, supported KEM correctness, and a native postprocessor
 `F` satisfying `(uniformList (keyLen n)).map (F n) = eval (E.keyGen n)` for every `n`.
 Postprocess every successful decapsulation with `Option.map (F n)` too. The conclusion uses
 `INDCCA2On` with both challenge lengths equal to `n`, not unrestricted `WordINDCCA2`.
 `exists_hybridCCA_reductions` returns a `HybridCCAReductions` record: native KEM and symmetric
-adversaries `kem` and `dem` with the exact `2 * KEM advantage + symmetric advantage` bound
+adversaries `kem` and `dem` with the `2 * KEM advantage + symmetric advantage` bound
 `advantage_le`. Reply caps are derived from supported
 secret-key lengths and the native decryptor; external replies need no assumed length bound.
 
 The [complete composition clients](../../CslibFrontierTests/Crypto/HybridCompositionCCA.lean)
 use `IsPPTOn.exists_total_seeded_evaluator` for arbitrary actual key generators and split `3*n`
 uniform bits into the PRF Encrypt-then-MAC cipher's actual framed keys. Those keys have encoded
-length `4*n+1` and are not uniform words of that length. For perfect correctness, apply
-`hybridDecrypt_postprocessed_hybridEncrypt` with a supported-real-key premise: the total evaluator
+length `4*n+1` and are not uniform words of that length. For decryption correctness on supported ciphertexts, apply
+`hybridDecrypt_postprocessed_hybridEncrypt` with supported encapsulations in `ctSpace` and a supported-real-key premise: the total evaluator
 provides it for every seed, while the simple split map needs real keys of length `3*n`.
-The clients also distinguish failed decapsulation from accepted empty keys, detect omitted
+The clients also verify that a KEM leaking outside a proper `ctSpace` still composes securely on `ctSpace`, distinguish failed decapsulation from accepted empty keys, detect omitted
 postprocessing on forwarded replies, and exhibit a failed real hop without KEM correctness.
 
 For a concrete PKE that needs the generic explicit-coin interface but not an FO transform, import

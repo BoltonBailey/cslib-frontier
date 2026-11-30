@@ -110,39 +110,57 @@ example : unframe [true, true] = unframe [true, true, false] ∧
     dropFrame [true, true] = dropFrame [true, true, false] ∧
     ([true, true] : List Bool) ≠ [true, true, false] := by decide
 
-example : hybridDecrypt (fun _ _ _ => some []) (fun _ _ _ => some [])
+example : hybridDecrypt (fun _ _ => true) (fun _ _ _ => some []) (fun _ _ _ => some [])
     0 [] [true, true] = (none : Option (List Bool)) := rfl
 
-example : hybridDecrypt (fun _ _ _ => some []) (fun _ _ _ => some [])
+example : hybridDecrypt (fun _ _ => true) (fun _ _ _ => some []) (fun _ _ _ => some [])
     0 [] [true, true, false] = some ([] : List Bool) := rfl
 
-example : hybridDecrypt (fun _ _ _ => some []) (fun _ _ _ => some [])
+example : hybridDecrypt (fun _ _ => true) (fun _ _ _ => some []) (fun _ _ _ => some [])
     0 [] [] = (none : Option (List Bool)) := rfl
 
-example : hybridDecrypt (fun _ _ _ => some []) (fun _ _ _ => some [])
+example : hybridDecrypt (fun _ _ => true) (fun _ _ _ => some []) (fun _ _ _ => some [])
     0 [] [true] = (none : Option (List Bool)) := rfl
 
 -- The canonical empty pair is accepted, so an empty key/message is not a rejection.
-example : hybridDecrypt (fun _ _ _ => some []) (fun _ _ _ => some [])
+example : hybridDecrypt (fun _ _ => true) (fun _ _ _ => some []) (fun _ _ _ => some [])
     0 [] [false] = some ([] : List Bool) := rfl
 
-example : hybridDecrypt (fun _ _ _ => none) (fun _ _ _ => some [])
+example : hybridDecrypt (fun _ _ => true) (fun _ _ _ => none) (fun _ _ _ => some [])
     0 [] [false] = (none : Option (List Bool)) := rfl
 
-example : hybridDecrypt (fun _ _ _ => some []) (fun _ _ _ => none)
+example : hybridDecrypt (fun _ _ => true) (fun _ _ _ => some []) (fun _ _ _ => none)
     0 [] [false] = (none : Option (List Bool)) := rfl
+
+-- Out-of-space KEM projections reject even when raw `decaps` accepts them; an in-space
+-- ciphertext decapsulating to `some []` is accepted and preserved.
+example :
+    let ctSpace : ℕ → List Bool → Bool := fun _ ct => !ct.isEmpty && !ct.headD true
+    let rawDecaps : ℕ → List Bool → List Bool → Option (List Bool) :=
+      fun _ _ ct => if ct.headD false then some [true] else some []
+    rawDecaps 0 [] [true] = some [true] ∧
+    hybridDecrypt ctSpace rawDecaps (fun _ k _ => some k)
+      0 [] (encPair encBits encBits ([true], [])) = none ∧
+    hybridDecrypt ctSpace rawDecaps (fun _ k _ => some k)
+      0 [] (encPair encBits encBits ([false], [])) = some [] := by
+  decide
+
+example (n : ℕ) (sk ct : List Bool) :
+    hybridDecrypt (fun _ _ => false) (fun _ _ _ => some [true]) (fun _ _ _ => some [true])
+      n sk ct = none :=
+  hybridDecrypt_of_ctSpace_eq_false _ _ _ n sk ct rfl
 
 -- Actual CCA replies distinguish accepted empty plaintext from a malformed alias and the challenge.
 example : cca2Phase2Oracle encBits
-    (hybridDecrypt (fun _ _ _ => some []) (fun _ _ _ => some []))
+    (hybridDecrypt (fun _ _ => true) (fun _ _ _ => some []) (fun _ _ _ => some []))
     0 [] [false] ((), [true, true, false]) () = pure ([true], ()) := rfl
 
 example : cca2Phase2Oracle encBits
-    (hybridDecrypt (fun _ _ _ => some []) (fun _ _ _ => some []))
+    (hybridDecrypt (fun _ _ => true) (fun _ _ _ => some []) (fun _ _ _ => some []))
     0 [] [false] ((), []) () = pure ([], ()) := rfl
 
 example : cca2Phase2Oracle encBits
-    (hybridDecrypt (fun _ _ _ => some []) (fun _ _ _ => some []))
+    (hybridDecrypt (fun _ _ => true) (fun _ _ _ => some []) (fun _ _ _ => some []))
     0 [] [false] ((), [false]) () = pure ([], ()) := rfl
 
 example : IsPPTOn encUnary encBool
@@ -165,17 +183,20 @@ example : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
 
 example : ComputableInPolyTime
     (fun p : ℕ × List Bool × List Bool =>
-      hybridDecrypt leakingDecaps (fun n k ct => some (otpDecrypt n k ct)) p.1 p.2.1 p.2.2)
+      hybridDecrypt (fun _ _ => true) leakingDecaps
+        (fun n k ct => some (otpDecrypt n k ct)) p.1 p.2.1 p.2.2)
     (encPair encUnary (encPair encBits encBits)) (encOption encBool) :=
-  computableInPolyTime_hybridDecrypt leakingDecaps_polyTime
+  computableInPolyTime_hybridDecrypt (ComputableInPolyTime.const true) leakingDecaps_polyTime
     ((ComputableInPolyTime.optionSome encBool).comp computableInPolyTime_otpDecrypt)
 
 /-- Every ciphertext produced by `hybridEncrypt leakingEncaps otpEncrypt` decrypts to the original
-plaintext bit under `hybridDecrypt leakingDecaps (fun n k ct => some (otpDecrypt n k ct))`. -/
+plaintext bit under
+`hybridDecrypt (fun _ _ => true) leakingDecaps (fun n k ct => some (otpDecrypt n k ct))`. -/
 example (n : ℕ) (pk sk ct : List Bool) (bit : Bool)
     (hct : ct ∈ (ProbComp.eval (hybridEncrypt leakingEncaps otpEncrypt n pk bit)).support) :
-    hybridDecrypt leakingDecaps (fun n k ct => some (otpDecrypt n k ct)) n sk ct = some bit := by
-  refine hybridDecrypt_hybridEncrypt ?_ ?_ hct
+    hybridDecrypt (fun _ _ => true) leakingDecaps
+      (fun n k ct => some (otpDecrypt n k ct)) n sk ct = some bit := by
+  refine hybridDecrypt_hybridEncrypt (fun _ _ _ => rfl) ?_ ?_ hct
   · intro k ctKem hsupp
     simp only [leakingEncaps, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
     rcases hsupp with ⟨rfl, rfl⟩
@@ -187,7 +208,7 @@ example (n : ℕ) (pk sk ct : List Bool) (bit : Bool)
 
 /-- Concrete round-trip evaluation of `hybridDecrypt` on an encoded `(ctKem, ctDem)` pair. -/
 example (bit : Bool) :
-    hybridDecrypt leakingDecaps (fun n k ct => some (otpDecrypt n k ct)) 4 []
+    hybridDecrypt (fun _ _ => true) leakingDecaps (fun n k ct => some (otpDecrypt n k ct)) 4 []
       (encPair encBits encBits ([true, false], [true ^^ bit])) = some bit := by
   rw [hybridDecrypt_encPair]
   simp [leakingDecaps, otpDecrypt]
@@ -497,9 +518,9 @@ example (n : ℕ) (pk sk ct m : List Bool) (hm : m.length = 2 * n)
     (hct : ct ∈ (ProbComp.eval
       (hybridEncrypt sameLengthLeakingEncaps (otpKeyWordEncrypt (fun n => 2 * n))
         n pk m)).support) :
-    hybridDecrypt leakingDecaps
+    hybridDecrypt (fun _ _ => true) leakingDecaps
       (fun n k ct => some (otpKeyWordDecrypt (fun n => 2 * n) n k ct)) n sk ct = some m := by
-  refine hybridDecrypt_hybridEncrypt ?_ ?_ hct
+  refine hybridDecrypt_hybridEncrypt (fun _ _ _ => rfl) ?_ ?_ hct
   · intro k ctKem hsupp
     simp only [sameLengthLeakingEncaps, ProbComp.eval_pure, PMF.mem_support_pure_iff,
       Prod.mk.injEq] at hsupp

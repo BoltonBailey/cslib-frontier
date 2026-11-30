@@ -85,13 +85,17 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
     rw [h, eval_prfKeyGen_zero hprf] at hs
     simp at hs
 
-/-- Genuine end-to-end positive client: a CCA-secure PKE encapsulates 3n random bits, which
-produce the existing PRF EtM cipher's actual keys. The conclusion is n-bit INDCCA2On. -/
+/-- Genuine end-to-end positive client: a CCA-secure PKE on `ctSpace` encapsulates 3n random bits,
+which produce the existing PRF EtM cipher's actual keys. The conclusion is n-bit INDCCA2On. -/
 example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family)
+    {ctSpace : ℕ → List Bool → Bool}
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option (List Bool)}
-    (hsecure : WordINDCCA2 keyGen encrypt decrypt)
+    (hsecure : WordINDCCA2 keyGen encrypt
+      (fun n sk ct => if ctSpace n ct then decrypt n sk ct else none))
+    (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
+      (encPair encUnary encBits) encBool)
     (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBits)) encBits
       (fun p => encrypt p.1 p.2.1 p.2.2))
@@ -103,19 +107,22 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
     INDCCA2On (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits encBits keyGen
       (hybridEncrypt (fun n pk => (fun kc => (splitKey n kc.1, kc.2)) <$>
         encryptKeyEncaps (fun n => 3 * n) encrypt n pk) E.encrypt)
-      (hybridDecrypt (fun n sk ct => (decrypt n sk ct).map (splitKey n)) E.decrypt) := by
+      (hybridDecrypt ctSpace (fun n sk ct => (decrypt n sk ct).map (splitKey n)) E.decrypt) := by
   apply hybrid_indcca2On _ (hsecure.indistinguishable_encryptKeyEncaps (by fun_prop))
-    hprf.indcca_prfEncryptThenMAC.oneTimeINDCCA hkeyGen
+    hprf.indcca_prfEncryptThenMAC.oneTimeINDCCA hctSpace hkeyGen
     (isPPTOn_encryptKeyEncaps (by fun_prop) hencrypt) hdecrypt splitKey_polyTime (splitKey_law hprf)
   intro n keys hkeys kc hkc
   exact decrypt_encryptKeyEncaps_some decrypt (fun m ct _ hc => hcorrect n keys hkeys m ct hc) hkc
 
 /-- `HybridCCAReductions` is read by field and still yields the original unbundled statement of
 `exists_hybridCCA_reductions`: two oracle-PPT reductions with the factor-two bound at every `n`. -/
-example (E : SymmetricCipher) {keyLen : ℕ → ℕ} {F : ℕ → List Bool → List Bool}
+example (E : SymmetricCipher) {ctSpace : ℕ → List Bool → Bool}
+    {keyLen : ℕ → ℕ} {F : ℕ → List Bool → List Bool}
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
     {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
+    (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
+      (encPair encUnary encBits) encBool)
     (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
     (hencaps : IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
       (fun p => encaps p.1 p.2))
@@ -134,28 +141,37 @@ example (E : SymmetricCipher) {keyLen : ℕ → ℕ} {F : ℕ → List Bool → 
       Game.advantage
         (ProbComp.eval (cca2GameOn
           (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits keyGen
-          (hybridEncrypt encaps' E.encrypt) (hybridDecrypt decaps' E.decrypt) adversary false n))
+          (hybridEncrypt encaps' E.encrypt)
+          (hybridDecrypt ctSpace decaps' E.decrypt) adversary false n))
         (ProbComp.eval (cca2GameOn
           (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits keyGen
-          (hybridEncrypt encaps' E.encrypt) (hybridDecrypt decaps' E.decrypt) adversary true n)) ≤
-        2 * Game.advantage (ProbComp.eval (kemCCARealGame keyGen encaps decaps Bkem n))
-          (ProbComp.eval (kemCCAIdealGame keyLen keyGen encaps decaps Bkem n)) +
+          (hybridEncrypt encaps' E.encrypt)
+          (hybridDecrypt ctSpace decaps' E.decrypt) adversary true n)) ≤
+        2 * Game.advantage (ProbComp.eval (kemCCARealGame ctSpace keyGen encaps decaps Bkem n))
+          (ProbComp.eval (kemCCAIdealGame ctSpace keyLen keyGen encaps decaps Bkem n)) +
         Game.advantage (ProbComp.eval (E.ccaOneTimeGame Bs false n))
           (ProbComp.eval (E.ccaOneTimeGame Bs true n)) := by
-  obtain ⟨R⟩ := exists_hybridCCA_reductions E hkeyGen hencaps hdecaps hF hlaw hcorrect adversary hA
+  obtain ⟨R⟩ := exists_hybridCCA_reductions E hctSpace hkeyGen hencaps hdecaps hF hlaw hcorrect
+    adversary hA
   exact ⟨R.kem, R.dem, R.kem_isOraclePPT, R.dem_isOraclePPT, R.advantage_le⟩
 
-/-- The tight split map's correctness is checked on actual 3n-bit encapsulations. No real-key
-length is silently inferred from asymptotic KEM security. -/
+/-- The tight split map's correctness is checked on actual 3n-bit encapsulations over a proper
+KEM ciphertext space `properKemSpace`. No real-key length is silently inferred from asymptotic KEM
+security. -/
 example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family)
     (n : ℕ) (pk sk msg ct : List Bool) (hmsg : msg.length = n)
     (hct : ct ∈ (ProbComp.eval (hybridEncrypt
       (fun n pk => (fun kc => (splitKey n kc.1, kc.2)) <$>
         encryptKeyEncaps (fun n => 3 * n) tagEncrypt n pk)
       (prfEncryptThenMAC family hprf.polyTime hprf.length_eq).encrypt n pk msg)).support) :
-    hybridDecrypt (fun n sk ct => (tagDecrypt n sk ct).map (splitKey n))
+    hybridDecrypt properKemSpace (fun n sk ct => (tagDecrypt n sk ct).map (splitKey n))
       (prfEncryptThenMAC family hprf.polyTime hprf.length_eq).decrypt n sk ct = some msg := by
   apply hybridDecrypt_postprocessed_hybridEncrypt _ (hct := hct) (hmsg := hmsg)
+  · intro kc hkc
+    simp only [encryptKeyEncaps, tagEncrypt, ProbComp.eval_bind, ProbComp.eval_pure,
+      BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkc
+    obtain ⟨k, _, c, rfl, rfl⟩ := hkc
+    simp [properKemSpace]
   · intro kc hkc
     apply decrypt_encryptKeyEncaps_some tagDecrypt (fun m c _ hc => ?_) hkc
     simp only [tagEncrypt, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hc
@@ -173,42 +189,52 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
 query succeeds with an empty message, the exact challenge rejects, and the changed component
 is decapsulated through the external KEM oracle. -/
 example (bit : Bool) :
-    ProbComp.eval (kemCCARealGame fixedKeyGen fixedEncaps identityDecaps
-      (hybridToKEMCCA echoCipher (fun _ _ => []) (fun _ ct => ct.length + 1)
+    ProbComp.eval (kemCCARealGame (fun _ _ => true) fixedKeyGen fixedEncaps identityDecaps
+      (hybridToKEMCCA echoCipher (fun _ _ => true) (fun _ _ => []) (fun _ ct => ct.length + 1)
         phaseAdversary bit) 0) = PMF.pure true := by
   cases bit <;> rfl
 
 example (bit : Bool) :
-    ProbComp.eval (kemCCAIdealGame (fun _ => 0) fixedKeyGen fixedEncaps identityDecaps
-      (hybridToKEMCCA echoCipher (fun _ _ => []) (fun _ ct => ct.length + 1)
+    ProbComp.eval (kemCCAIdealGame (fun _ _ => true) (fun _ => 0) fixedKeyGen fixedEncaps
+      identityDecaps
+      (hybridToKEMCCA echoCipher (fun _ _ => true) (fun _ _ => []) (fun _ ct => ct.length + 1)
         phaseAdversary bit) 0) = PMF.pure true := by
   cases bit <;> rfl
 
-example : IsOraclePPT encBool (hybridToKEMCCAHiddenBit echoCipher (fun _ _ => [])
-    (fun _ ct => ct.length + 1) phaseAdversary) :=
-  isOraclePPT_hybridToKEMCCAHiddenBit echoCipher (by fun_prop) (by fun_prop) phaseAdversary_ppt
+example : IsOraclePPT encBool (hybridToKEMCCAHiddenBit echoCipher (fun _ _ => true)
+    (fun _ _ => []) (fun _ ct => ct.length + 1) phaseAdversary) :=
+  isOraclePPT_hybridToKEMCCAHiddenBit echoCipher (ComputableInPolyTime.const true)
+    (by fun_prop) (by fun_prop) phaseAdversary_ppt
 
 example (bit : Bool) : IsPPTOn encUnary encBool (cca2GameOn
     (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits fixedKeyGen
     (hybridEncrypt (fun n pk => (fun kc => (([] : List Bool), kc.2)) <$> fixedEncaps n pk)
       echoCipher.encrypt)
-    (hybridDecrypt (fun n sk ct => (identityDecaps n sk ct).map (fun _ => [])) echoCipher.decrypt)
+    (hybridDecrypt (fun _ _ => true)
+      (fun n sk ct => (identityDecaps n sk ct).map (fun _ => [])) echoCipher.decrypt)
     phaseAdversary bit) :=
-  isPPTOn_hybridCCAGame echoCipher fixedKeyGen_ppt fixedEncaps_ppt identityDecaps_polyTime
-    (by fun_prop) phaseAdversary_ppt bit
+  isPPTOn_hybridCCAGame echoCipher (ComputableInPolyTime.const true)
+    fixedKeyGen_ppt fixedEncaps_ppt identityDecaps_polyTime (by fun_prop) phaseAdversary_ppt bit
 
-/-- Malformed aliases reject before any external call. -/
-example : hybridKEMCCAHandler echoCipher (fun _ k => k) (fun _ ct => ct.length + 1)
-    0 [] [true] ((), [true, true]) = pure [] := rfl
+/-- Malformed aliases and out-of-space KEM components reject locally before any external call. -/
+example : hybridKEMCCAHandler echoCipher (fun _ _ => true)
+    (fun _ k => k) (fun _ ct => ct.length + 1) 0 [] [true] ((), [true, true]) = pure [] ∧
+  hybridKEMCCAHandler echoCipher properKemSpace
+    (fun _ k => k) (fun _ ct => ct.length + 1)
+    0 [] [true] ((), encPair encBits encBits ([true], [])) = pure [] ∧
+  hybridKEMCCAHandler echoCipher properKemSpace
+    (fun _ k => k) (fun _ ct => ct.length + 1)
+    0 [] [false] ((), encPair encBits encBits ([true], [])) = pure [] := by
+  refine ⟨rfl, rfl, rfl⟩
 
 /-- A returned `none` remains failure even though the underlying echo cipher accepts empty
 messages. A returned `some []` is accepted and encoded as `[true]`. -/
 example :
     (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin (fun _ => pure []))
-      (hybridKEMCCAHandler echoCipher (fun _ k => k) (fun _ ct => ct.length + 1)
+      (hybridKEMCCAHandler echoCipher (fun _ _ => true) (fun _ k => k) (fun _ ct => ct.length + 1)
         0 [] [] ((), encPair encBits encBits ([true], [])))) = pure [] ∧
     (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin (fun _ => pure [true]))
-      (hybridKEMCCAHandler echoCipher (fun _ k => k) (fun _ ct => ct.length + 1)
+      (hybridKEMCCAHandler echoCipher (fun _ _ => true) (fun _ k => k) (fun _ ct => ct.length + 1)
         0 [] [] ((), encPair encBits encBits ([true], [])))) = pure [true] := by
   constructor <;> rfl
 
@@ -230,16 +256,17 @@ example :
     ProbComp.eval (cca2GameOn
       (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits fixedKeyGen
       (hybridEncrypt fixedEncaps echoCipher.encrypt)
-      (hybridDecrypt (fun _ _ _ => none) echoCipher.decrypt) preOnlyAdversary false 0) =
-        PMF.pure false ∧
-    ProbComp.eval (kemCCARealGame fixedKeyGen fixedEncaps (fun _ _ _ => none)
-      (hybridToKEMCCA echoCipher (fun _ _ => []) (fun _ ct => ct.length + 1)
+      (hybridDecrypt (fun _ _ => true) (fun _ _ _ => none) echoCipher.decrypt)
+      preOnlyAdversary false 0) = PMF.pure false ∧
+    ProbComp.eval (kemCCARealGame (fun _ _ => true) fixedKeyGen fixedEncaps (fun _ _ _ => none)
+      (hybridToKEMCCA echoCipher (fun _ _ => true) (fun _ _ => []) (fun _ ct => ct.length + 1)
         preOnlyAdversary false) 0) = PMF.pure true := by
   constructor <;> rfl
 
 /-- An invalid n-bit challenge contributes false in both worlds. -/
-example (bit : Bool) : ProbComp.eval (kemCCARealGame fixedKeyGen fixedEncaps identityDecaps
-    (hybridToKEMCCA echoCipher (fun _ _ => []) (fun _ ct => ct.length + 1)
+example (bit : Bool) : ProbComp.eval (kemCCARealGame (fun _ _ => true)
+    fixedKeyGen fixedEncaps identityDecaps
+    (hybridToKEMCCA echoCipher (fun _ _ => true) (fun _ _ => []) (fun _ ct => ct.length + 1)
       phaseAdversary bit) 1) = PMF.pure false := rfl
 
 noncomputable def keyCheckedCipher : SymmetricCipher where
@@ -260,24 +287,31 @@ noncomputable def keyCheckedCipher : SymmetricCipher where
 key to `[]` succeeds, while omitting that map would fail in this key-sensitive cipher. -/
 example :
     (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin (fun _ => pure [true, true]))
-      (hybridKEMCCAHandler keyCheckedCipher (fun _ _ => []) (fun _ ct => ct.length + 1)
+      (hybridKEMCCAHandler keyCheckedCipher (fun _ _ => true)
+        (fun _ _ => []) (fun _ ct => ct.length + 1)
         0 [] [] ((), encPair encBits encBits ([true], [])))) = pure [true] ∧
     (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin (fun _ => pure [true, true]))
-      (hybridKEMCCAHandler keyCheckedCipher (fun _ k => k) (fun _ ct => ct.length + 1)
+      (hybridKEMCCAHandler keyCheckedCipher (fun _ _ => true)
+        (fun _ k => k) (fun _ ct => ct.length + 1)
         0 [] [] ((), encPair encBits encBits ([true], [])))) = pure [] := by
   constructor <;> rfl
 
-/-- A zero-width KEM has identical actual real/ideal experiments for every adaptive adversary. -/
+/-- A zero-width KEM whose underlying `decaps` accepts out-of-space words (`[true]`) still has
+identical real/ideal experiments on `properKemSpace` for every adaptive adversary (#5686). -/
 example : Game.Indistinguishable
-    (fun B n => ProbComp.eval (kemCCARealGame fixedKeyGen fixedEncaps identityDecaps B n))
-    (fun B n => ProbComp.eval (kemCCAIdealGame (fun _ => 0)
-      fixedKeyGen fixedEncaps identityDecaps B n)) (IsOraclePPT encBool) := by
+    (fun B n => ProbComp.eval (kemCCARealGame properKemSpace tagKeyGen
+      (encryptKeyEncaps (fun _ => 0) tagEncrypt) outOfSpaceAcceptingDecaps B n))
+    (fun B n => ProbComp.eval (kemCCAIdealGame properKemSpace (fun _ => 0)
+      tagKeyGen (encryptKeyEncaps (fun _ => 0) tagEncrypt) outOfSpaceAcceptingDecaps B n))
+    (IsOraclePPT encBool) := by
   intro B _
-  have h : ∀ n, ProbComp.eval (kemCCARealGame fixedKeyGen fixedEncaps identityDecaps B n) =
-      ProbComp.eval (kemCCAIdealGame (fun _ => 0) fixedKeyGen fixedEncaps identityDecaps B n) := by
+  have h : ∀ n, ProbComp.eval (kemCCARealGame properKemSpace tagKeyGen
+      (encryptKeyEncaps (fun _ => 0) tagEncrypt) outOfSpaceAcceptingDecaps B n) =
+      ProbComp.eval (kemCCAIdealGame properKemSpace (fun _ => 0) tagKeyGen
+        (encryptKeyEncaps (fun _ => 0) tagEncrypt) outOfSpaceAcceptingDecaps B n) := by
     intro n
     simp [kemCCARealGame, kemCCAIdealGame, kemIdealGameWith, kemRealGameWith,
-      fixedKeyGen, fixedEncaps, BitString.sampleList]
+      tagKeyGen, encryptKeyEncaps, tagEncrypt, BitString.sampleList]
   simpa only [h, Game.advantage_self] using negligible_zero
 
 /-- A perfect KEM alone does not secure the hybrid: the echo DEM reveals the message bit. -/
@@ -285,11 +319,13 @@ example (n : ℕ) : Game.advantage
     (ProbComp.eval (cca2GameOn
       (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits fixedKeyGen
       (hybridEncrypt fixedEncaps echoCipher.encrypt)
-      (hybridDecrypt identityDecaps echoCipher.decrypt) headAdversary false (n + 1)))
+      (hybridDecrypt (fun _ _ => true) identityDecaps echoCipher.decrypt)
+      headAdversary false (n + 1)))
     (ProbComp.eval (cca2GameOn
       (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits fixedKeyGen
       (hybridEncrypt fixedEncaps echoCipher.encrypt)
-      (hybridDecrypt identityDecaps echoCipher.decrypt) headAdversary true (n + 1))) = 1 := by
+      (hybridDecrypt (fun _ _ => true) identityDecaps echoCipher.decrypt)
+      headAdversary true (n + 1))) = 1 := by
   simp [cca2GameOn, fixedKeyGen, fixedEncaps, hybridEncrypt, echoCipher, headAdversary,
     ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, encPair_apply, encBits_apply,
     dropFrame, List.replicate_succ, Game.advantage, Game.succProbability]

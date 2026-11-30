@@ -45,13 +45,13 @@ PRF cipher and its actual encoded two-key sampler. No KEM security is claimed fo
 example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
     Game.Indistinguishable
       (fun A n => ProbComp.eval (hybridDEMGame
-        (prfEncryptThenMAC family hprf.polyTime hprf.length_eq)
+        (prfEncryptThenMAC family hprf.polyTime hprf.length_eq) (fun _ _ => true)
         fixedKeyGen fixedEncaps identityDecaps A false n))
       (fun A n => ProbComp.eval (hybridDEMGame
-        (prfEncryptThenMAC family hprf.polyTime hprf.length_eq)
+        (prfEncryptThenMAC family hprf.polyTime hprf.length_eq) (fun _ _ => true)
         fixedKeyGen fixedEncaps identityDecaps A true n)) WordCCA2Adversary.IsPPT :=
   hprf.indcca_prfEncryptThenMAC.oneTimeINDCCA.indistinguishable_hybridDEMGame
-    fixedKeyGen_ppt fixedEncaps_ppt identityDecaps_polyTime
+    (ComputableInPolyTime.const true) fixedKeyGen_ppt fixedEncaps_ppt identityDecaps_polyTime
 
 /-- The actual Encrypt-then-MAC key is a framed `n`-bit encryption key and a `2*n`-bit MAC key.
 Its encoded length is `4*n+1`; it is not a uniform word of that length. -/
@@ -87,19 +87,21 @@ theorem headAdversary_ppt : headAdversary.IsPPT := by
       (encPair encUnary (encPair encBits encBits)) encBool).isOraclePPTOn
 
 /-- Native reduction and closed-game certificates apply even to this insecure cipher. -/
-example : IsOraclePPT encBool (hybridToOneTimeCCAAdversary echoCipher fixedKeyGen fixedEncaps
-    identityDecaps id (fun _ ct => ct.length + 1) headAdversary) :=
-  isOraclePPT_hybridToOneTimeCCAAdversary echoCipher fixedKeyGen_ppt fixedEncaps_ppt
-    identityDecaps_polyTime (by fun_prop) (by fun_prop) headAdversary_ppt
+example : IsOraclePPT encBool (hybridToOneTimeCCAAdversary echoCipher (fun _ _ => true)
+    fixedKeyGen fixedEncaps identityDecaps id (fun _ ct => ct.length + 1) headAdversary) :=
+  isOraclePPT_hybridToOneTimeCCAAdversary echoCipher (ComputableInPolyTime.const true)
+    fixedKeyGen_ppt fixedEncaps_ppt identityDecaps_polyTime (by fun_prop) (by fun_prop)
+    headAdversary_ppt
 
 example (bit : Bool) : IsPPTOn encUnary encBool
-    (hybridDEMGame echoCipher fixedKeyGen fixedEncaps identityDecaps headAdversary bit) :=
-  isPPTOn_hybridDEMGame echoCipher fixedKeyGen_ppt fixedEncaps_ppt
-    identityDecaps_polyTime headAdversary_ppt bit
+    (hybridDEMGame echoCipher (fun _ _ => true)
+      fixedKeyGen fixedEncaps identityDecaps headAdversary bit) :=
+  isPPTOn_hybridDEMGame echoCipher (ComputableInPolyTime.const true)
+    fixedKeyGen_ppt fixedEncaps_ppt identityDecaps_polyTime headAdversary_ppt bit
 
 theorem eval_headAdversary (bit : Bool) (n : ℕ) :
-    ProbComp.eval (hybridDEMGame echoCipher fixedKeyGen fixedEncaps identityDecaps
-      headAdversary bit (n + 1)) = PMF.pure bit := by
+    ProbComp.eval (hybridDEMGame echoCipher (fun _ _ => true)
+      fixedKeyGen fixedEncaps identityDecaps headAdversary bit (n + 1)) = PMF.pure bit := by
   cases bit <;> simp [hybridDEMGame, fixedKeyGen, fixedEncaps, echoCipher, cca2GameOn,
     headAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, encPair_apply,
     encBits_apply, dropFrame_frame_append, List.replicate_succ]
@@ -107,10 +109,10 @@ theorem eval_headAdversary (bit : Bool) (n : ℕ) :
 /-- There is no unconditional security conclusion: the middle game of the echo cipher exposes
 the challenge bit at every positive security parameter. -/
 example (n : ℕ) : Game.advantage
-    (ProbComp.eval (hybridDEMGame echoCipher fixedKeyGen fixedEncaps identityDecaps
-      headAdversary false (n + 1)))
-    (ProbComp.eval (hybridDEMGame echoCipher fixedKeyGen fixedEncaps identityDecaps
-      headAdversary true (n + 1))) = 1 := by
+    (ProbComp.eval (hybridDEMGame echoCipher (fun _ _ => true)
+      fixedKeyGen fixedEncaps identityDecaps headAdversary false (n + 1)))
+    (ProbComp.eval (hybridDEMGame echoCipher (fun _ _ => true)
+      fixedKeyGen fixedEncaps identityDecaps headAdversary true (n + 1))) = 1 := by
   simp [eval_headAdversary, Game.advantage, Game.succProbability]
 
 /-- A prechallenge query on the distinguished component, followed by the challenge itself
@@ -149,22 +151,24 @@ theorem phaseAdversary_ppt : phaseAdversary.IsPPT := by
         (encPair (encPair I encBits) encBits) encBool := by polytime
     simpa only [phaseAdversary, bind_pure_comp] using hfirst.bind_with (hsecond.map_with hout)
 
-example : IsOraclePPT encBool (hybridToOneTimeCCAAdversary echoCipher fixedKeyGen fixedEncaps
-    identityDecaps id (fun _ ct => ct.length + 1) phaseAdversary) :=
-  isOraclePPT_hybridToOneTimeCCAAdversary echoCipher fixedKeyGen_ppt fixedEncaps_ppt
-    identityDecaps_polyTime (by fun_prop) (by fun_prop) phaseAdversary_ppt
+example : IsOraclePPT encBool (hybridToOneTimeCCAAdversary echoCipher (fun _ _ => true)
+    fixedKeyGen fixedEncaps identityDecaps id (fun _ ct => ct.length + 1) phaseAdversary) :=
+  isOraclePPT_hybridToOneTimeCCAAdversary echoCipher (ComputableInPolyTime.const true)
+    fixedKeyGen_ppt fixedEncaps_ppt identityDecaps_polyTime (by fun_prop) (by fun_prop)
+    phaseAdversary_ppt
 
 theorem eval_phaseAdversary_zero (bit : Bool) :
-    ProbComp.eval (hybridDEMGame echoCipher fixedKeyGen fixedEncaps identityDecaps
-      phaseAdversary bit 0) = PMF.pure true := by
+    ProbComp.eval (hybridDEMGame echoCipher (fun _ _ => true)
+      fixedKeyGen fixedEncaps identityDecaps phaseAdversary bit 0) = PMF.pure true := by
   cases bit <;> rfl
 
 /-- The actual symmetric experiment of the reduction has the same trace at width zero.
 The encryption query returns `[]`, while accepted empty plaintext replies are `[true]`. -/
 example (bit : Bool) : ProbComp.eval (echoCipher.ccaOneTimeGame
-    (hybridToOneTimeCCAAdversary echoCipher fixedKeyGen fixedEncaps identityDecaps
+    (hybridToOneTimeCCAAdversary echoCipher (fun _ _ => true)
+      fixedKeyGen fixedEncaps identityDecaps
       id (fun _ ct => ct.length + 1) phaseAdversary) bit 0) = PMF.pure true := by
-  rw [← eval_hybridDEMGame echoCipher fixedKeyGen fixedEncaps identityDecaps id
+  rw [← eval_hybridDEMGame echoCipher (fun _ _ => true) fixedKeyGen fixedEncaps identityDecaps id
     (fun _ ct => ct.length + 1) phaseAdversary bit 0]
   · exact eval_phaseAdversary_zero bit
   · intro k hk msg hmsg ct hct
@@ -173,11 +177,17 @@ example (bit : Bool) : ProbComp.eval (echoCipher.ccaOneTimeGame
     simp [echoCipher, encOption_some, encBits_apply]
 
 /-- Reject a noncanonical alias with a nonempty KEM projection before making an external call. -/
-example : hybridDEMHandler echoCipher identityDecaps (fun _ ct => ct.length + 1)
-    0 [] [true] ((), [true, true]) = pure [] := rfl
+example : hybridDEMHandler echoCipher (fun _ _ => true)
+    identityDecaps (fun _ ct => ct.length + 1) 0 [] [true] ((), [true, true]) = pure [] := rfl
+
+/-- Reject a canonical pair whose KEM projection lies outside `ctSpace` before querying. -/
+example : hybridDEMHandler echoCipher (fun _ ct => !ct.isEmpty && !ct.headD true)
+    identityDecaps (fun _ ct => ct.length + 1)
+    0 [] [true] ((), encPair encBits encBits ([true], [])) = pure [] := rfl
 
 /-- A failure of local decapsulation remains rejection, not an accepted empty plaintext. -/
-example : hybridDEMHandler echoCipher (fun _ _ _ => none) (fun _ ct => ct.length + 1)
+example : hybridDEMHandler echoCipher (fun _ _ => true)
+    (fun _ _ _ => none) (fun _ ct => ct.length + 1)
     0 [] [] ((), encPair encBits encBits ([true], [])) = pure [] := rfl
 
 /-- At width zero the real PRF Encrypt-then-MAC sampler returns the frame delimiter. A uniform
@@ -207,8 +217,8 @@ original decapsulator rejects the selected KEM component. -/
 example (E : SymmetricCipher) (n : ℕ) (k ctK sk msg ct : List Bool)
     (hk : k ∈ (ProbComp.eval (E.keyGen n)).support) (hm : msg.length = n)
     (hc : ct ∈ (ProbComp.eval (E.encrypt n k msg)).support) :
-    hybridDecrypt (fun _ _ q => if q == ctK then some k else none) E.decrypt n sk
-      (encPair encBits encBits (ctK, ct)) = some msg := by
+    hybridDecrypt (fun _ _ => true) (fun _ _ q => if q == ctK then some k else none)
+      E.decrypt n sk (encPair encBits encBits (ctK, ct)) = some msg := by
   rw [hybridDecrypt_encPair]
   simpa using E.decrypt_encrypt n k hk msg hm ct hc
 

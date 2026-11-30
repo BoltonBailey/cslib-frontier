@@ -9086,19 +9086,21 @@ register_result "kem-dem-hybrid-correctness" where
   ]
   scope := "The hybrid scheme of the exercise (p. 461): hybridEncrypt encaps encryptSym draws \
     (k, c_kem) ← encaps n pk and c ← encryptSym n k m and outputs the framed pair (c_kem, c); \
-    hybridDecrypt decaps decryptSym rejects a word that is not such a pair, then decapsulates \
-    and decrypts, propagating either rejection. The theorem fixes n, pk, sk and a message m. \
-    It assumes that decapsulation under sk recovers the key of every encapsulation in the \
-    support of encaps n pk, the KEM correctness requirement of p. 460 at that key pair, and \
-    that the DEM decrypts each of its ciphertexts of m under every key so encapsulated, cipher \
-    correctness (Definition 2.10, p. 31) at those keys. Conclusion: every ciphertext in the \
-    support of hybrid encryption of m under pk decrypts under sk to m. Applied to every key \
-    pair in the support of key generation, this is the correctness requirement of \
-    Definition 11.1 (p. 436) for the hybrid scheme; the hypotheses are needed only at the given \
-    key pair and its encapsulated keys. Messages may have any type. Part (b), semantic \
-    security, is not part of this entry: KEMINDCPA.hybrid_indcpaOn, in the same module, \
-    assumes a KEM notion whose distinguisher also receives pk, which the exercise's KEM game \
-    (p. 460) does not give it, and is registered as kem-dem-hybrid-ind-cpa-corrected."
+    hybridDecrypt ctSpace decaps decryptSym rejects a word that is not such a pair or whose \
+    first component fails ctSpace n (the KEM ciphertext space C_kem of p. 460), then \
+    decapsulates and decrypts, propagating either rejection. The theorem fixes n, pk, sk and a \
+    message m. It assumes that every encapsulation in the support of encaps n pk lies in \
+    ctSpace n and decapsulates under sk to its encapsulated key, the KEM typing and correctness \
+    requirements of p. 460 at that key pair, and that the DEM decrypts each of its ciphertexts \
+    of m under every key so encapsulated, cipher correctness (Definition 2.10, p. 31) at those \
+    keys. Conclusion: every ciphertext in the support of hybrid encryption of m under pk \
+    decrypts under sk to m. Applied to every key pair in the support of key generation, this is \
+    the correctness requirement of Definition 11.1 (p. 436) for the hybrid scheme; the \
+    hypotheses are needed only at the given key pair and its encapsulated keys. Messages may \
+    have any type. Part (b), semantic security, is not part of this entry: \
+    KEMINDCPA.hybrid_indcpaOn, in the same module, assumes a KEM notion whose distinguisher \
+    also receives pk, which the exercise's KEM game (p. 460) does not give it, and is \
+    registered as kem-dem-hybrid-ind-cpa-corrected."
 
 register_result "kem-dem-hybrid-ind-cpa-corrected" where
   title := "KEM–DEM hybrid encryption is semantically secure when the KEM is secure against \
