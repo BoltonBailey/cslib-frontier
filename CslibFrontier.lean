@@ -4701,6 +4701,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.FunctionRates
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Forms
 public import CslibFrontier.Algorithms.Reachability.Savitch
+public import CslibFrontier.Probability.FiniteSampleInformation.Estimation
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArgumentCorners
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceEntry
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.SlotPop
