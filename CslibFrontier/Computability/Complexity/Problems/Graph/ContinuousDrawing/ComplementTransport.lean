@@ -217,6 +217,43 @@ theorem IsEmbedding.exists_supportHomotopy_homeomorph {D : ContinuousDrawing G}
   have hhome : IsHomeomorph f := isHomeomorph_iff_continuous_bijective.mpr ⟨hf, hinj, hsurj⟩
   exact ⟨F, hhome.homeomorph f, h0, fun _ => rfl, hF, hv, he⟩
 
+/-- Choose radial cuts and a support homotopy that moves points only within
+one of the prescribed convex vertex neighborhoods. -/
+theorem IsEmbedding.exists_diskCuts_with_local_supportHomotopy {D : ContinuousDrawing G}
+    (h : D.IsEmbedding) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    (U : ℕ → Set ℂ) (hopen : ∀ v, IsOpen (U v)) (hconv : ∀ v, Convex ℝ (U v))
+    (hv : ∀ v ∈ G.vertices, D.vertex v ∈ U v) :
+    ∃ (cuts : D.DiskCuts) (F : C(unitInterval × ↥D.support, ℂ)) (E : ↥D.support ≃ₜ ↥cuts.support),
+      (∀ v ∈ G.vertices, Metric.closedBall (D.vertex v) (cuts.radius v) ⊆ U v) ∧
+      (∀ z : ↥D.support, F (0, z) = z) ∧ (∀ z : ↥D.support, F (1, z) = (E z).val) ∧
+      ∀ s (z : ↥D.support), F (s, z) = z ∨
+        ∃ v ∈ G.vertices, z.val ∈ U v ∧ F (s, z) ∈ U v := by
+  obtain ⟨cuts, hdisks, hstart, hfinish⟩ :=
+    h.exists_diskCuts_within_vertex_neighborhoods hG U hopen hv
+  choose H hmid hleft hright using
+    fun e => cuts.exists_routeHomotopy hG U hconv hdisks e (hstart e) (hfinish e)
+  obtain ⟨F, E, h0, h1, _, hvertex, hedge⟩ :=
+    h.exists_supportHomotopy_homeomorph hG (cuts.toContinuousDrawing_isEmbedding h hG) H
+  refine ⟨cuts, F, E.trans (Homeomorph.setCongr cuts.toContinuousDrawing_support),
+    hdisks, h0, h1, fun s z => ?_⟩
+  obtain ⟨z, hz⟩ := z
+  rcases D.support_eq_union_ranges ▸ hz with hpoint | hroute
+  · obtain ⟨v, hmem, rfl⟩ := hpoint
+    exact Or.inl (hvertex s v hmem)
+  · obtain ⟨e, t, rfl⟩ := mem_iUnion.mp hroute
+    rw [hedge s e t hz]
+    by_cases hl : (t : ℝ) < cuts.start e
+    · exact Or.inr ⟨G.edgeEndpoint e false, RotationSystem.vertex_mem hG (e, false),
+        by simpa only [(D.route e).extend_apply t.property] using
+          hstart e t ⟨t.property.1, hl.le⟩,
+        hleft e s t hl.le⟩
+    by_cases hr : cuts.finish e < (t : ℝ)
+    · exact Or.inr ⟨G.edgeEndpoint e true, RotationSystem.vertex_mem hG (e, true),
+        by simpa only [(D.route e).extend_apply t.property] using
+          hfinish e t ⟨hr.le, t.property.2⟩,
+        hright e s t hr.le⟩
+    exact Or.inl (hmid e s t ⟨le_of_not_gt hl, le_of_not_gt hr⟩)
+
 /-- When edge homotopies and the declared vertices avoid a set, all joins and
 separations between points of that set are preserved by the target embedding. -/
 theorem IsEmbedding.preserves_joins_of_routeHomotopy {D : ContinuousDrawing G}
