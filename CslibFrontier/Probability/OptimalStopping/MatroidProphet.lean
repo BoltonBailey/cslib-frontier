@@ -678,7 +678,7 @@ private theorem excessUtil_eq_sum_fin {E : Type*} [DecidableEq E]
 variable {E : Type*} [Fintype E]
 
 /-- Expected offline optimal weight in `M` under independent weights `μ`. -/
-noncomputable def expectedOpt (M : Matroid E) (μ : E → PMF ℝ≥0) : ℝ≥0∞ :=
+@[expose] noncomputable def expectedOpt (M : Matroid E) (μ : E → PMF ℝ≥0) : ℝ≥0∞ :=
   ∑' w, piFintype μ w * (optWeight M w : ℝ≥0∞)
 
 /-- Expected residual offline optimal weight in `M.contract A` under independent weights `μ`. -/

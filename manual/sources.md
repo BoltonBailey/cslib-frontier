@@ -150,6 +150,14 @@ Benny Applebaum, Yuval Ishai, Eyal Kushilevitz.
 *52nd Annual IEEE Symposium on Foundations of Computer Science (FOCS 2011)*, 120–129, 2011. https://doi.org/10.1109/FOCS.2011.40 . Checked on 2026-11-10 against the author-hosted copy of the FOCS version, https://bennyapplebaum.sites.tau.ac.il/_files/ugd/f706bf_ccb157901f504e32a79d89a666f56de3.pdf , which has no printed page numbers: Definition 4.2 (affinization gadget), Definition 4.5 (perfect privacy of a gadget) and Section 5, Fact 5.1.
 Cited for the framework of affine key encodings over a ring (with per-wire keys) and for the notion of an affinization gadget; the four-value multiplication gadget formalized here is an explicit instance derived in the Lean source, not the general compiler of the paper.
 
+<a id="alaei2014"></a>
+## alaei2014
+
+Saeed Alaei.
+"Bayesian Combinatorial Auctions: Expanding Single Buyer Mechanisms to Many Buyers."
+*SIAM Journal on Computing* 43(2), 930–972, 2014 (bibliography key `Alaei2014`). https://doi.org/10.1137/120878422 . Bibliographic metadata was checked via secondary search records on 2026-11-29 UTC; the full journal text was not inspected locally, so no internal theorem, lemma, or section locators are attributed here.
+Cited in [MultiProphet.lean](../CslibFrontier/Probability/OptimalStopping/MultiProphet.lean) for the `γ`-conservative magician and the `1 - 1 / √(k + 3)` multiple-choice `k`-prophet inequality.
+
 <a id="albers1998"></a>
 ## albers1998
 
@@ -2360,6 +2368,14 @@ Allan Gibbard.
 *Econometrica* 45(3), 665–681, 1977. https://doi.org/10.2307/1911681 . The primary paper was not inspected locally; no theorem, lemma, or page numbers are claimed.
 Cited in `CslibFrontier/GameTheory/SocialChoice/RandomSocialChoice.lean` for the characterization of stochastically-dominant strategy-proof random social choice functions as finite probability mixtures of unilateral and duple strategy-proof rules.
 
+<a id="gilbertmosteller1966"></a>
+## gilbertmosteller1966
+
+John P. Gilbert and Frederick Mosteller.
+"Recognizing the Maximum of a Sequence."
+*Journal of the American Statistical Association* 61(313), 35–73, 1966 (bibliography key `GilbertMosteller1966`). https://doi.org/10.2307/2283044 . Bibliographic metadata was checked via secondary search records on 2026-11-29 UTC; the full journal text was not inspected locally, so no internal theorem, equation, or page locators are attributed here.
+Cited in [FullInfoSecretary.lean](../CslibFrontier/Probability/OptimalStopping/FullInfoSecretary.lean) for the full-information secretary problem, its backward-induction threshold rule, and the asymptotic win-probability constant `c_GM ≈ 0.580164`.
+
 <a id="gilbertpollak68"></a>
 ## gilbertpollak68
 
@@ -3671,6 +3687,14 @@ Theorem 3.4 (equation (7)) was checked against the arXiv v4 PDF on 2026-11-07; t
 Vladimir Kolesnikov, Thomas Schneider.
 "Improved Garbled Circuit: Free XOR Gates and Applications."
 *Automata, Languages and Programming, 35th International Colloquium (ICALP 2008)*, Lecture Notes in Computer Science 5126, 486–498, 2008. https://doi.org/10.1007/978-3-540-70583-3_40 ; author's copy: https://www.cs.toronto.edu/~vlad/papers/XOR_ICALP08.pdf . Cited at paper level for the free-XOR technique, which it proves secure in the random oracle model; no theorem numbers are claimed.
+
+<a id="kuhn1953"></a>
+## kuhn1953
+
+Harold W. Kuhn.
+"Extensive Games and the Problem of Information."
+*Contributions to the Theory of Games, Volume II* (Annals of Mathematics Studies 28), 193–216, Princeton University Press, 1953 (bibliography key `Kuhn1953`). https://doi.org/10.1515/9781400881970-012 . Bibliographic metadata was checked via secondary search records on 2026-11-29 UTC; the full book chapter was not inspected locally, so no internal theorem or page locators are attributed here.
+Cited in [Mixtures.lean](../CslibFrontier/Probability/OptimalStopping/Mixtures.lean) for the behavioral-to-mixed equivalence (Kuhn's theorem for perfect-recall finite-horizon stopping).
 
 <a id="kuhnwattenhofer2006"></a>
 ## kuhnwattenhofer2006
