@@ -514,5 +514,57 @@ theorem DiskCuts.exists_polygonal_middle_routes {D : ContinuousDrawing G} (cuts 
   exact ⟨(Route.sampled_start _ _).trans (cuts.trimmedPath e).extend_zero,
     (Route.sampled_finish _ _).trans (cuts.trimmedPath e).extend_one⟩
 
+open RotationSystem in
+/-- Choose disjoint disk cuts so that each disk and the original end arcs it
+replaces stay in that vertex's prescribed open neighborhood. -/
+theorem IsEmbedding.exists_diskCuts_within_vertex_neighborhoods {D : ContinuousDrawing G}
+    (h : D.IsEmbedding) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    (U : ℕ → Set ℂ) (hU : ∀ v, IsOpen (U v)) (hV : ∀ v ∈ G.vertices, D.vertex v ∈ U v) :
+    ∃ cuts : D.DiskCuts,
+      (∀ v ∈ G.vertices, Metric.closedBall (D.vertex v) (cuts.radius v) ⊆ U v) ∧
+      (∀ e t, t ∈ Icc 0 (cuts.start e) → (D.route e).extend t ∈ U (G.edgeEndpoint e false)) ∧
+      ∀ e t, t ∈ Icc (cuts.finish e) 1 → (D.route e).extend t ∈ U (G.edgeEndpoint e true) := by
+  have near_ends (e : Fin G.edges.length) :
+      ∃ δ ∈ Ioc (0 : ℝ) (1 / 3),
+        (∀ t ∈ Icc 0 δ, (D.route e).extend t ∈ U (G.edgeEndpoint e false)) ∧
+        (∀ t ∈ Icc (1 - δ) 1, (D.route e).extend t ∈ U (G.edgeEndpoint e true)) := by
+    let p := (D.route e).extend
+    have hp : Continuous p := (D.route e).continuous_extend
+    have hp0 : p 0 ∈ U (G.edgeEndpoint e false) := by
+      change (D.route e).extend 0 ∈ U (G.edgeEndpoint e false)
+      rw [Path.extend_zero]
+      exact hV _ (vertex_mem hG (e, false))
+    have hp1 : p 1 ∈ U (G.edgeEndpoint e true) := by
+      change (D.route e).extend 1 ∈ U (G.edgeEndpoint e true)
+      rw [Path.extend_one]
+      exact hV _ (vertex_mem hG (e, true))
+    obtain ⟨a, ha, hnear0⟩ := Metric.isOpen_iff.mp ((hU _).preimage hp) 0 hp0
+    obtain ⟨b, hb, hnear1⟩ := Metric.isOpen_iff.mp ((hU _).preimage hp) 1 hp1
+    let δ := min (min a b / 2) (1 / 3)
+    have hab : 0 < min a b := lt_min ha hb
+    have hδa : δ < a := (min_le_left _ _).trans_lt
+      ((half_lt_self hab).trans_le (min_le_left _ _))
+    have hδb : δ < b := (min_le_left _ _).trans_lt
+      ((half_lt_self hab).trans_le (min_le_right _ _))
+    refine ⟨δ, ⟨lt_min (half_pos hab) (by norm_num), min_le_right _ _⟩, ?_, ?_⟩
+    · intro t ht
+      apply hnear0
+      rw [Metric.mem_ball, Real.dist_eq, sub_zero, abs_of_nonneg ht.1]
+      exact ht.2.trans_lt hδa
+    · intro t ht
+      apply hnear1
+      rw [Metric.mem_ball, Real.dist_eq, abs_of_nonpos (sub_nonpos.mpr ht.2)]
+      have hlt := ht.1.trans_lt' (sub_lt_sub_left hδb 1)
+      linarith
+  choose δ hδ hbegin hend using near_ends
+  obtain ⟨cuts, htimes, hclear⟩ := h.exists_diskCuts_within hG δ hδ (fun v => (U v)ᶜ)
+    (fun v => (hU v).isClosed_compl) (fun v hv hn => hn (hV v hv))
+  refine ⟨cuts, ?_, ?_, ?_⟩
+  · intro v hv z hz
+    by_contra hn
+    exact Set.disjoint_left.mp (hclear v hv) hz hn
+  · exact fun e t ht => hbegin e t ⟨ht.1, ht.2.trans (htimes e).1.le⟩
+  · exact fun e t ht => hend e t ⟨(htimes e).2.le.trans ht.1, ht.2⟩
+
 end ContinuousDrawing
 end Cslib.Complexity.Graph

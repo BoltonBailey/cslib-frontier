@@ -8301,6 +8301,7 @@ public import CslibFrontier.Logics.Propositional.SemanticDerivation
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.State
 public import CslibFrontier.Crypto.Computational.Encryption.CTRMode.Uniform
 public import CslibFrontier.Computability.Circuit.Quantum.EncodingSize
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.RadialHomotopy
 public import CslibFrontier.Algorithms.PlantedClique.Correctness
 public import CslibFrontier.Crypto.Computational.Kilian.Micali
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseDescriptorCertificate

@@ -9,6 +9,7 @@ Authors: Erik Demaine, OpenAI
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.RadialHomotopy
 import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
 import Mathlib.Analysis.SpecialFunctions.Complex.CircleMap
@@ -235,6 +236,33 @@ private theorem loopDrawing_embedding : loopDrawing.IsEmbedding where
     fin_cases e
     fin_cases f
     rfl
+
+-- The loop and its radial replacement are homotopic while avoiding a point on each side.
+example : ∃ cuts : loopDrawing.DiskCuts, ∀ e,
+    ∃ H : (loopDrawing.route e).Homotopy (cuts.routeWithRadialEnds e),
+      ∀ st, H st ≠ 0 ∧ H st ≠ 2 := by
+  let K : Set ℂ := {0, 2}
+  have hK : IsClosed K := ((Set.finite_singleton (2 : ℂ)).insert 0).isClosed
+  have hnorm (z : ℂ) (hz : z ∈ loopDrawing.support) : ‖z‖ = 1 := by
+    rcases hz with hz | hz
+    · obtain ⟨v, _, rfl⟩ := hz
+      change ‖(1 : ℂ)‖ = 1
+      exact norm_one
+    · obtain ⟨e, t, ht, rfl⟩ := mem_iUnion.mp hz
+      rw [loopDrawing_extend e ht, norm_circleMap_zero, abs_one]
+  have hdisj : Disjoint loopDrawing.support K := by
+    apply Set.disjoint_left.mpr
+    intro z hz hk
+    have hn := hnorm z hz
+    rcases hk with rfl | hk
+    · norm_num at hn
+    · obtain rfl := mem_singleton_iff.mp hk
+      norm_num at hn
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  obtain ⟨cuts, hs⟩ := loopDrawing_embedding.exists_diskCuts_homotopic_avoiding hdecl hK hdisj
+  refine ⟨cuts, fun e => ?_⟩
+  obtain ⟨H, hH⟩ := hs e
+  exact ⟨H, fun st => ⟨fun he => hH st (Or.inl he), fun he => hH st (Or.inr he)⟩⟩
 
 -- Both ends of the loop contact the same sphere at distinct points.
 example :
