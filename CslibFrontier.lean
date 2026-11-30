@@ -10528,6 +10528,7 @@ public import CslibFrontier.Logics.FirstOrder.Basic
 public import CslibFrontier.GameTheory.Congestion.Pricing.Oligopoly
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.FiniteChildTable
 public import CslibFrontier.Logics.FirstOrder.Operator.Definability.Finite
+public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalFaces
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.DataStructure.PrefixSums.Spec
 public import CslibFrontier.Crypto.Protocols.VOLE.Circuit
