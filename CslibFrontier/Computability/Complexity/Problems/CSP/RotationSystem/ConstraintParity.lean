@@ -58,10 +58,9 @@ theorem vertexParity_eq_sum_scope
     refine ⟨fun hd => ?_, fun hd => ?_⟩
     · obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hd
       exact (vertex_incidenceDart_eq_iff _ _ true true).mpr ⟨rfl, rfl⟩
-    · obtain ⟨⟨k, j⟩, hp⟩ := exists_incidenceDart d
-      have hv := (vertex_incidenceDart_eq_iff ⟨k, j⟩ o d.2 true).mp (hp ▸ hd)
-      obtain rfl : k = i := by simpa only [hv.1, ite_true] using hv.2
-      exact List.mem_ofFn.mpr ⟨j, hv.1 ▸ hp⟩
+    · obtain ⟨⟨k, j⟩, hk, hp⟩ := exists_constraint_incidenceDart o d hd
+      obtain rfl : k = i := hk.symm
+      exact List.mem_ofFn.mpr ⟨j, hp⟩
   rw [(incidenceGraph F).vertexParity_eq_sum_word x _ word hn hw]
   simp only [word, i, List.map_ofFn, Function.comp_def]
 

@@ -38,4 +38,15 @@ theorem vertex_incidenceDart_eq_iff {Rel V : Type} [DecidableEq V] {F : CSP Rel 
   · exact List.idxOf_inj (CSP.mem_distinctVars.mpr o.var_mem)
   all_goals omega
 
+/-- A dart at a constraint endpoint comes from an occurrence of that same constraint. -/
+theorem exists_constraint_incidenceDart {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
+    (o : F.Occurrence) (d : Graph.Dart (incidenceGraph F))
+    (hd : d.vertex = (incidenceDart o true).vertex) :
+    ∃ p : F.Occurrence, o.1 = p.1 ∧ incidenceDart p true = d := by
+  obtain ⟨p, hp⟩ := exists_incidenceDart d
+  have hvertex := (congrArg Graph.Dart.vertex hp).trans hd
+  have hf := (vertex_incidenceDart_eq_iff p o d.2 true).mp hvertex
+  have he : p.1 = o.1 := by simpa only [hf.1, ite_true] using hf.2
+  exact ⟨p, he.symm, by simpa only [hf.1] using hp⟩
+
 end Cslib.Complexity.CSP

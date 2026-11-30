@@ -369,6 +369,34 @@ theorem rotationDistance_le_iff_portRank_between (a b d : Dart G)
       (r.mem_rotationInterval_iff_portRank a d b had (had.symm.trans hab) (Ne.symm hda) hdb he)
   omega
 
+/-- A different dart at the same vertex is the successor exactly when its forward interval
+contains no third dart. -/
+theorem rotate_eq_iff_no_intermediate (a c : Dart G) (hac : a.vertex = c.vertex) (hne : a ≠ c) :
+    r.rotate a = c ↔
+      ∀ b, b.vertex = a.vertex → b ≠ a → b ≠ c → b ∉ r.rotationInterval a c := by
+  have hmove : r.rotate a ≠ a := fun h => hne (((r.sameCycle_iff a c).mpr hac).eq_of_left h)
+  have hone : r.rotationDistance a (r.rotate a) = 1 := by
+    rw [r.rotationDistance_rotate_of_ne a a rfl hmove, r.rotationDistance_self]
+  constructor
+  · intro he b hb hba hbc hm
+    have hlt := (r.mem_rotationInterval_iff_lt_distance a b c hb.symm hac
+      hba.symm hbc hne).mp hm
+    have hpos := r.rotationDistance_pos_of_ne a b hb.symm hba
+    rw [← he, hone] at hlt
+    omega
+  · intro hempty
+    by_contra hnc
+    have hpos := r.rotationDistance_pos_of_ne a c hac hne.symm
+    have hlt : 1 < r.rotationDistance a c := by
+      apply lt_of_le_of_ne (Nat.succ_le_of_lt hpos)
+      intro he
+      apply hnc
+      simpa only [← he, pow_one] using r.pow_rotationDistance a c hac
+    apply hempty (r.rotate a) (r.vertex_rotate a) hmove hnc
+    apply (r.mem_rotationInterval_iff_lt_distance a (r.rotate a) c (r.vertex_rotate a).symm
+      hac hmove.symm hnc hne).mpr
+    simpa only [hone] using hlt
+
 /-- The clockwise betweenness of distinct triples starting at a dart fixes its successor.
 This also covers endpoint fibers with fewer than three darts. -/
 theorem rotate_eq_of_same_incident_intervals (s : RotationSystem G) (a : Dart G)
@@ -384,16 +412,11 @@ theorem rotate_eq_of_same_incident_intervals (s : RotationSystem G) (a : Dart G)
   · exact hr.trans (fixed r s hr).symm
   by_cases hs : s.rotate a = a
   · exact (fixed s r hs).trans hs.symm
-  by_contra hne
-  have hpos := s.rotationDistance_pos_of_ne a (r.rotate a) (r.vertex_rotate a).symm hr
-  have hm : s.rotate a ∈ s.rotationInterval a (r.rotate a) :=
-    Finset.mem_image.mpr ⟨0, Finset.mem_range.mpr hpos, by simp only [zero_add, pow_one]⟩
-  have h := (horder (s.rotate a) (r.rotate a) (s.vertex_rotate a).symm
-    ((s.vertex_rotate a).trans (r.vertex_rotate a).symm)
-    (Ne.symm hs) (Ne.symm hne) (Ne.symm hr)).mpr hm
-  obtain ⟨k, hk, heq⟩ := Finset.mem_image.mp h
-  have hlt := Finset.mem_range.mp hk
-  rw [r.rotationDistance_rotate_of_ne a a rfl hr, r.rotationDistance_self] at hlt
-  exact hne (by simpa only [Nat.lt_one_iff.mp hlt, zero_add, pow_one] using heq)
+  have hv := (s.vertex_rotate a).symm
+  have hne : a ≠ s.rotate a := Ne.symm hs
+  apply (r.rotate_eq_iff_no_intermediate a (s.rotate a) hv hne).mpr
+  intro b hb hba hbs hm
+  exact (s.rotate_eq_iff_no_intermediate a (s.rotate a) hv hne).mp rfl b hb hba hbs
+    ((horder b _ hb.symm (hb.trans hv) hba.symm hbs hne).mp hm)
 
 end Cslib.Complexity.Graph.RotationSystem
