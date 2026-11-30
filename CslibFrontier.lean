@@ -9266,6 +9266,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.HalfCrossover
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 public import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
+public import CslibFrontier.GameTheory.Graphical.ExactTreeNash
 public import CslibFrontier.Foundations.Geometry.Polygonal.FiniteAngleOrder
 public import CslibFrontier.Computability.MCSP.MultiNPHard.Reduction
 public import CslibFrontier.Foundations.Data.Code.Varshamov
