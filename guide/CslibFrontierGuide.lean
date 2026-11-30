@@ -6,8 +6,13 @@ Authors: Samuel Schlesinger
 import VersoManual
 import CslibFrontierGuide.FirstSteps
 import CslibFrontierGuide.NPCompleteness
+import CslibFrontierGuide.ComplexityClasses
+import CslibFrontierGuide.Cryptography
+import CslibFrontierGuide.Algorithms
 import CslibFrontierGuide.Matching
 import CslibFrontierGuide.Streaming
+import CslibFrontierGuide.BooleanAnalysis
+import CslibFrontierGuide.GameTheoryAndLearning
 import CslibFrontierGuide.FirstOrderOperators
 import CslibFrontierGuide.SQL
 
@@ -21,28 +26,45 @@ shortTitle := "cslib-frontier guide"
 %%%
 
 cslib-frontier is the frontier formalization library for [CSLib][cslib], built on CSLib and
-Mathlib; its scope is computer science generally, from algorithms and data structures to
-complexity, cryptography and logic. This guide introduces the library one area at a time, in the
-order a newcomer needs it: what the objects are, how to state an ordinary claim, and how to prove
-one. Every Lean example is elaborated against the library when the guide is built, so an example
-that no longer matches the library fails the build.
+Mathlib; its scope spans computer science broadly, from algorithms, data structures and complexity
+to cryptography, Boolean analysis, game theory, machine learning and logic. This guide introduces
+the library one area at a time, in the order a newcomer needs it: what the objects are, how to
+state an ordinary claim, and how to prove one step by step. Every Lean example is elaborated
+against the library when the guide is built, so an example that no longer matches the library fails
+the build.
+
+After *First Steps*, the chapters follow four threads:
+
+* *Computational complexity and cryptography:* *NP-Completeness* (encodings, polynomial time,
+  Cook–Levin, reductions, Schaefer's dichotomy and a full `Clique` proof), *Complexity Beyond NP*
+  (space classes, Savitch, Immerman–Szelepcsényi, Reingold, randomized classes, Shamir's
+  `IP = PSPACE` and Dinur's PCP theorem), and *Probabilistic Programs and Cryptography*
+  (`ProbComp`, `ppt`, security games, explicit reductions and the assumptions inventory).
+* *Algorithms and data structures:* *Verified Algorithms* (pure executable algorithms, exact `FreeM`
+  query/comparison bounds and machine-certified Word-RAM specifications), *Unweighted Graph
+  Matching*, and *Streaming and Sketching* (the Count-Min sketch).
+* *Discrete analysis, economics and learning:* *Analysis of Boolean Functions* (Fourier expansion,
+  influences, noise stability, Kalai's proof of Arrow's theorem and Huang's sensitivity theorem)
+  and *Game Theory and Learning* (Nash equilibria, VCG and Myerson mechanisms, selfish routing
+  Price of Anarchy, VC dimension and the Fundamental Theorem of PAC Learning).
+* *Logic and programming languages:* *First-Order Logic with Operators* (FO(LFP), FO(TC) and the
+  Immerman–Vardi theorem) and *SQL Query Semantics* (three-valued bag semantics, equijoins and
+  verified query rewrites).
 
 Names in the examples link to the [API documentation][api], which lists every declaration with its
-docstring and source. Other entry points:
+type, docstring and source. Other entry points:
 
-* The [library map][map] links to reference chapters and examples by topic.
+* The [library map][map] links to module groups and worked test clients by topic.
 * The [results inventory][results] collects named results with their theorem names and sources.
+* The [assumptions inventory][assumptions] catalogues every cryptographic hardness assumption.
 * [ROADMAP.md][roadmap] records outstanding work, and [CONTRIBUTING.md][contributing] explains how
   to propose and review changes.
-
-The guide is new: after first steps, it has chapters on NP-completeness, unweighted graph matching,
-streaming, first-order logic with operators, and SQL query semantics. Further areas follow one at a
-time, and each chapter's friction points are fixed in the library rather than documented around.
 
 [cslib]: https://github.com/leanprover/cslib
 [api]: https://www.cslib.io/cslib-frontier/
 [map]: https://github.com/cslib-community/cslib-frontier/blob/main/manual/README.md#library-map
 [results]: https://github.com/cslib-community/cslib-frontier/blob/main/results/README.md
+[assumptions]: https://github.com/cslib-community/cslib-frontier/blob/main/manual/programs-crypto-and-probability/assumptions.md
 [roadmap]: https://github.com/cslib-community/cslib-frontier/blob/main/ROADMAP.md
 [contributing]: https://github.com/cslib-community/cslib-frontier/blob/main/CONTRIBUTING.md
 
@@ -50,9 +72,19 @@ time, and each chapter's friction points are fixed in the library rather than do
 
 {include 1 CslibFrontierGuide.NPCompleteness}
 
+{include 1 CslibFrontierGuide.ComplexityClasses}
+
+{include 1 CslibFrontierGuide.Cryptography}
+
+{include 1 CslibFrontierGuide.Algorithms}
+
 {include 1 CslibFrontierGuide.Matching}
 
 {include 1 CslibFrontierGuide.Streaming}
+
+{include 1 CslibFrontierGuide.BooleanAnalysis}
+
+{include 1 CslibFrontierGuide.GameTheoryAndLearning}
 
 {include 1 CslibFrontierGuide.FirstOrderOperators}
 
