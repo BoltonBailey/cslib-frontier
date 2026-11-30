@@ -21,6 +21,8 @@ Import [Notation.lean](../../CslibFrontier/Languages/Probabilistic/Notation.lean
 - **Standalone probabilities** have type `Pr[e] : ℝ` for one-sided bounds (`Pr[e] ≤ 1 / q`), exact
   values (`Pr[e] = 1 / 2`) and hop differences, rather than exposing `(ProbComp.eval e true).toReal`
   or `ℝ≥0∞` masses in public theorem signatures.
+- **Set events** use `Pr[μ, event]` for a distribution `μ : PMF α` and a set `event : Set α`.
+  This elaborates to `(μ.toOuterMeasure event).toReal` and accepts arbitrary sets.
 - **Exact game hops** stay distribution equalities (`ProbComp.eval G₁ = ProbComp.eval G₂`, or
   `G₁ = G₂` by `rfl`), which are stronger than `Pr[G₁] = Pr[G₂]` and rewrite directly with `rw`.
 - **`ℝ≥0∞` masses** stay inside internal `PMF` algebra (`eval_*`, `bind_apply_*` and private

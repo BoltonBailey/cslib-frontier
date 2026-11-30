@@ -26,10 +26,11 @@ Probabilities are real numbers so that advantages and biases are signed differen
 upper bound `Pr[e] ≤ 1` is `Cslib.Probability.PMF.toReal_apply_le_one`, from
 `CslibFrontier.Probability.PMF.ToReal`, which this module re-exports.
 
-Events are final returns. The probability that a sample of `μ : PMF α` lies in a set `s` is
-`Pr[(fun x => decide (x ∈ s)) <$> μ]`, and the probability of an outcome `a` is
-`Pr[(· == a) <$> μ]`; these are `(μ.toOuterMeasure s).toReal` and `(μ a).toReal`. A Boolean game,
-a set event and a single outcome therefore share one form.
+`Pr[μ, s]` is the real probability of the event `s : Set α` under `μ : PMF α`. It expands
+directly to `(μ.toOuterMeasure s).toReal` and works for any set. For a decidable event,
+`Pr[(fun x => decide (x ∈ s)) <$> μ]` has the same value by `PMF.probability_map_decide_mem`.
+The probability of a single outcome `a` can also be written `Pr[(· == a) <$> μ]` if equality
+is decidable.
 
 Uniform sampling is written `$ᵗ α`, the textbook `a ←$ α` (the notation follows VCVio): a program
 reads `let a ← $ᵗ ZMod q`. It is notation for `ProbComp.uniform α` and adds no constant, so
@@ -38,15 +39,16 @@ Its argument is an application at most, so `$ᵗ ZMod q` needs no parentheses an
 `$ᵗ (ZMod q × Bool)`.
 
 The notations are scoped: `open Cslib.Probability` enables them, as does `open Probability` inside
-the namespace `Cslib`. They then also print back: both forms of probability as `Pr[e]`, and
-`ProbComp.uniform α` as `$ᵗ α`.
+the namespace `Cslib`. Boolean probabilities print as `Pr[e]`, set-event probabilities as
+`Pr[μ, s]`, and `ProbComp.uniform α` as `$ᵗ α`.
 
 ## Main definitions
 
 * `Pr[e]`: the probability that the Boolean experiment `e` returns `true`, as a real number.
+* `Pr[μ, s]`: the real probability of a set event under a discrete distribution.
 * `$ᵗ α`: uniform sampling from the nonempty finite type `α`, as a program.
 * `Cslib.Probability.elabProbabilityTrue`, `Cslib.Probability.delabProbabilityTrue`: elaborator
-  and delaborator for `Pr[e]`.
+  for `Pr[e]` and delaborator for probability notation.
 
 ## Main results
 
@@ -86,9 +88,11 @@ meta def elabProbabilityTrue : TermElab := fun stx expectedType? => do
     \nAs a `ProbComp Bool`:{indentD programError.toMessageData}\
     \nAs a `PMF Bool`:{indentD distributionError.toMessageData}"
 
+/-- The real probability of a set event under a discrete distribution. -/
+scoped notation "Pr[" μ ", " event "]" => ENNReal.toReal (_root_.PMF.toOuterMeasure μ event)
+
 open Lean Meta PrettyPrinter Delaborator SubExpr in
-/-- Print `(ProbComp.eval e true).toReal` as `Pr[e]`, and `(μ true).toReal` for `μ : PMF Bool`
-as `Pr[μ]`. Unlike an unexpander, it checks that the argument is a `PMF Bool`. -/
+/-- Print real probabilities of Boolean outcomes and set events using `Pr` notation. -/
 @[scoped delab app.ENNReal.toReal]
 meta def delabProbabilityTrue : Delab := whenPPOption getPPNotation do
   let e ← getExpr
@@ -96,6 +100,10 @@ meta def delabProbabilityTrue : Delab := whenPPOption getPPNotation do
   let mass := e.appArg!
   guard <| mass.isAppOfArity ``DFunLike.coe 6
   let args := mass.getAppArgs
+  if args[4]!.isAppOfArity ``_root_.PMF.toOuterMeasure 2 then
+    let distribution ← withAppArg <| withNaryArg 4 <| withAppArg delab
+    let event ← withAppArg <| withAppArg delab
+    return ← `(Pr[$distribution, $event])
   guard <| args[5]!.isConstOf ``Bool.true
   let law ← whnfR args[0]!
   guard <| law.isAppOfArity ``PMF 1 && law.appArg!.isConstOf ``Bool

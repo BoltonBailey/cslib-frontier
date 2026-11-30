@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Languages.Probabilistic.Notation
 
 /-!
 # Fully polynomial randomized approximation schemes
@@ -96,8 +95,7 @@ def IsFPRAS (enc : α ↪ List Bool) (f : α → ℕ) (A : α → ℕ → ℕ �
   IsPPTOn (encPair enc (encPair encUnary encUnary)) (encPair encNat encNat)
       (Function.uncurry fun x => Function.uncurry (A x)) ∧
     ∀ x p t, 0 < p → 1 - (1 / 2 : ℝ) ^ t ≤
-      ((ProbComp.eval (A x p t)).toOuterMeasure
-        {out | ApproxWithin (f x) p out.1 out.2}).toReal
+      Pr[ProbComp.eval (A x p t), {out | ApproxWithin (f x) p out.1 out.2}]
 
 /-- The counting functions with a fully polynomial randomized approximation scheme, on instances
 encoded by `enc`. -/
@@ -110,8 +108,8 @@ probability at least `1 - δ`. Since `p < 1 / ε + 1`, and `t < log₂ (1 / δ) 
 running time is polynomial in `|x|`, `1 / ε` and `log (1 / δ)`. -/
 theorem IsFPRAS.approx {enc : α ↪ List Bool} {f : α → ℕ} {A : α → ℕ → ℕ → ProbComp (ℕ × ℕ)}
     (hA : IsFPRAS enc f A) (x : α) {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) :
-    1 - δ ≤ ((ProbComp.eval (A x ⌈ε⁻¹⌉₊ (Nat.clog 2 ⌈δ⁻¹⌉₊))).toOuterMeasure
-      {out | 0 < out.2 ∧ |(out.1 : ℝ) / out.2 - f x| ≤ ε * f x}).toReal := by
+    1 - δ ≤ Pr[ProbComp.eval (A x ⌈ε⁻¹⌉₊ (Nat.clog 2 ⌈δ⁻¹⌉₊)),
+      {out | 0 < out.2 ∧ |(out.1 : ℝ) / out.2 - f x| ≤ ε * f x}] := by
   have hp : 0 < ⌈ε⁻¹⌉₊ := Nat.ceil_pos.2 (inv_pos.2 hε)
   have hpow : (1 / 2 : ℝ) ^ Nat.clog 2 ⌈δ⁻¹⌉₊ ≤ δ := by
     have hle : (⌈δ⁻¹⌉₊ : ℝ) ≤ 2 ^ Nat.clog 2 ⌈δ⁻¹⌉₊ := by

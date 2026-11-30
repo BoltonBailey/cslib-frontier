@@ -6,14 +6,14 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Languages.Probabilistic.Notation
 
-/-! The scoped notation `Pr[e]`: its two elaborated forms, `do` blocks, display and API. -/
+/-! The scoped notations `Pr[e]` and `Pr[μ, s]`: elaboration, display and API. -/
 
 namespace CslibFrontierTests.ProbabilityNotation
 
 open Cslib Probability
 
 variable (program : ProbComp Bool) (next : Fin 2 → ProbComp Bool) (μ : PMF Bool)
-  (mass : Bool → ENNReal)
+  (mass : Bool → ENNReal) (event : Set Bool)
 
 section Elaboration
 
@@ -25,6 +25,7 @@ set_option linter.hashCommand false
 -- distribution to its own real probability of `true`. No new constant appears.
 #guard_expr Pr[program] =ₛ ENNReal.toReal (ProbComp.eval program true)
 #guard_expr Pr[μ] =ₛ ENNReal.toReal (μ true)
+#guard_expr Pr[μ, event] =ₛ (μ.toOuterMeasure event).toReal
 
 -- A `do` block or a chain of binds is read as a program, not as a distribution.
 #guard_expr Pr[do let b ← ProbComp.uniform Bool; return !b] =ₛ
@@ -41,6 +42,9 @@ end Elaboration
 /-- info: Pr[μ] : ℝ -/
 #guard_msgs in
 #check ENNReal.toReal (μ true)
+/-- info: Pr[μ, event] : ℝ -/
+#guard_msgs in
+#check (μ.toOuterMeasure event).toReal
 /-- info: (mass true).toReal : ℝ -/
 #guard_msgs in
 #check ENNReal.toReal (mass true)
@@ -67,11 +71,9 @@ example : Pr[ProbComp.uniform (Fin 2) >>= next] = (Pr[next 0] + Pr[next 1]) / 2 
 example : 0 ≤ Pr[program] ∧ Pr[program] ≤ 1 :=
   ⟨ENNReal.toReal_nonneg, PMF.toReal_apply_le_one _ _⟩
 
--- The event bound, through the set-event form of the notation.
-example (ν : PMF (Fin 3)) (s : Set (Fin 3)) [DecidablePred (· ∈ s)] :
-    Pr[(fun x => decide (x ∈ s)) <$> ν] ≤ 1 := by
-  rw [PMF.probability_map_decide_mem]
-  exact PMF.toOuterMeasure_toReal_le_one ν s
+-- The event bound applies without a decidability instance.
+example (ν : PMF (Fin 3)) (s : Set (Fin 3)) : Pr[ν, s] ≤ 1 :=
+  PMF.toOuterMeasure_toReal_le_one ν s
 
 example : Pr[pure true] = 1 := by
   rw [ProbComp.probability_pure]
