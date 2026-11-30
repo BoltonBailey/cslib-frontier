@@ -6370,6 +6370,7 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseGates
 public import CslibFrontier.Tactic.Space
 public import CslibFrontier.Probability.StatisticalDistance.XOR
+public import CslibFrontier.Foundations.Data.Array.QSort
 public import CslibFrontier.Crypto.Computational.Homomorphic.Layered.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayProviders
 public import CslibFrontier.Computability.Complexity.Problems.Graph.DirectedCycle
@@ -10101,6 +10102,7 @@ public import CslibFrontier.Computability.PCP.Encoded.CloudRotation
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
 public import CslibFrontier.Computability.Communication.Discrepancy.Transport
 public import CslibFrontier.Computability.QueryComplexity.Restriction
+public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Canonical
 public import CslibFrontier.GameTheory.Strategic.Potential
 public import CslibFrontier.Computability.PCP.LocalTest.Repetition
 public import CslibFrontier.Computability.Complexity.ProofSystem.Exhaustive

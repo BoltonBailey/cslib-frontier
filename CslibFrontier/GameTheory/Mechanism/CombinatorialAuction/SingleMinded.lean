@@ -539,26 +539,6 @@ private theorem losLe_antisymm {N M : Type*} [LinearOrder N] (b : N → SingleMi
     · exact ((losLe_iff_eq_or_losLt b j i).1 hji).elim Eq.symm
         fun h2 => (losLt_asymm b h1 h2).elim⟩
 
-private theorem list_eq_of_perm_of_pairwise_losLt {N M : Type*} [LinearOrder N]
-    {b : N → SingleMindedBid M} {l₁ l₂ : List N}
-    (hp : l₁.Perm l₂) (h₁ : l₁.Pairwise (losLt b)) (h₂ : l₂.Pairwise (losLt b)) :
-    l₁ = l₂ := by
-  induction l₁ generalizing l₂ with
-  | nil => exact hp.nil_eq
-  | cons a t₁ ih =>
-    cases l₂ with
-    | nil => exact (hp.symm.nil_eq ▸ rfl)
-    | cons c t₂ =>
-      rcases List.pairwise_cons.1 h₁ with ⟨ha, ht₁⟩
-      rcases List.pairwise_cons.1 h₂ with ⟨hc, ht₂⟩
-      obtain rfl : a = c := by
-        by_contra hne
-        have hac := (List.mem_cons.1 (hp.subset (List.mem_cons_self ..))).resolve_left hne
-        have hca :=
-          (List.mem_cons.1 (hp.symm.subset (List.mem_cons_self ..))).resolve_left (Ne.symm hne)
-        exact losLt_asymm b (ha c hca) (hc a hac)
-      rw [ih (hp.cons_inv) ht₁ ht₂]
-
 /-- Single step of the greedy loop: add `i` to `W` if its bundle is disjoint from all bundles
 already in `W`. -/
 @[expose] def greedyStep {N M : Type*} [DecidableEq N] [DecidableEq M]
@@ -680,7 +660,8 @@ private theorem losSort_eq_of_pairwise {N M : Type*} [LinearOrder N]
     {b : N → SingleMindedBid M} {s : Finset N} {l : List N}
     (hnd : l.Nodup) (hmem : ∀ i, i ∈ l ↔ i ∈ s) (hsort : l.Pairwise (losLt b)) :
     losSort b s = l := by
-  refine list_eq_of_perm_of_pairwise_losLt ?_ (losSort_pairwise_losLt b s) hsort
+  refine List.Perm.eq_of_pairwise (fun _ _ _ _ h1 h2 => (losLt_asymm b h1 h2).elim)
+    (losSort_pairwise_losLt b s) hsort ?_
   exact (List.perm_ext_iff_of_nodup (losSort_nodup b s) hnd).2 fun i =>
     (mem_losSort b s i).trans (hmem i).symm
 
