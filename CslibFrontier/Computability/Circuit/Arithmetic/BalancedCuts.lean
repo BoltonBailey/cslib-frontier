@@ -59,32 +59,7 @@ universe u
 
 variable {F : Type u} {τ K : Type*} [CommSemiring K] [DecidableEq τ] {n g : ℕ}
 
-/-! ### Scopes and padded cuts -/
-
-/-- The *scope* of a wire: the variables `V i` of the inputs `i` reaching it. -/
-private def Program.scope (V : Fin n → Finset τ) (p : Program (arithSignature F) n g)
-    (w : Wire n g) : Finset τ :=
-  (p.wireSupport w).biUnion V
-
-/-- Scopes are kept when a gate is appended. -/
-@[simp] private theorem Program.scope_gate_castSucc (V : Fin n → Finset τ)
-    (p : Program (arithSignature F) n g) (line : Line (arithSignature F) n g) (w : Wire n g) :
-    (p.gate line).scope V w.castSucc = p.scope V w := by
-  simp [scope]
-
-/-- The scope of the last gate is the union of the scopes of its arguments. -/
-private theorem Program.scope_gate_last (V : Fin n → Finset τ) (p : Program (arithSignature F) n g)
-    (line : Line (arithSignature F) n g) :
-    (p.gate line).scope V (Wire.gate (Fin.last g)) =
-      Finset.univ.biUnion fun a => p.scope V (line.wires a) := by
-  ext j
-  simp [scope, Line.inputSupport]
-  tauto
-
-/-- The scope of an input is its set of variables. -/
-@[simp] private theorem Program.scope_input (V : Fin n → Finset τ)
-    (p : Program (arithSignature F) n g) (i : Fin n) : p.scope V (Wire.input i) = V i := by
-  simp [scope]
+/-! ### Padded cuts -/
 
 variable (a : ℕ)
 

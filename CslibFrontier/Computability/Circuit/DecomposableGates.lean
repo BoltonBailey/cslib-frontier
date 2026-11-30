@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Composition
 public import Cslib.Computability.Circuit.Simulation
+import CslibFrontier.Computability.Circuit.Program
 
 /-!
 # Decomposable gates
@@ -35,11 +36,17 @@ union of the supports `S i` of the inputs `i` reaching it
 each replacement circuit decomposes over the supports of the arguments it is given
 (`Cslib.Circuits.Program.isDecomposableAt_simulateProgram`).
 
+When each input `i` carries a set `V i` of variables, the *scope* of a wire is the union of the sets
+of the inputs reaching it (`Cslib.Circuits.Program.scope`). With pairwise disjoint sets, distinct
+arguments of a decomposable gate have disjoint scopes
+(`Cslib.Circuits.Program.IsDecomposableAt.disjoint_scope`).
+
 ## Main definitions
 
 * `Cslib.Circuits.Program.IsDecomposableAt`: the gates of a given kind are decomposable.
 * `Cslib.Circuits.Program.DecomposesOver`: the gates of a given kind are decomposable when the
   inputs have given supports.
+* `Cslib.Circuits.Program.scope`: the variables of the inputs reaching a wire.
 
 ## Main results
 
@@ -80,6 +87,79 @@ instance (p : Program σ n g) (product : σ.Op → Prop) [DecidablePred product]
     (Program.empty : Program σ n 0).IsDecomposableAt product :=
   fun k => k.elim0
 
+/-- Distinct arguments of a decomposable gate are reached by disjoint sets of inputs. -/
+theorem Program.IsDecomposableAt.disjoint {p : Program σ n g} {product : σ.Op → Prop}
+    (hp : p.IsDecomposableAt product) {k : Fin g} (hk : product (p.lines k).op)
+    {a b : Fin (σ.Arity (p.lines k).op)} (hab : a ≠ b) :
+    Disjoint (p.wireSupport ((p.lines k).wires a)) (p.wireSupport ((p.lines k).wires b)) :=
+  hp k hk hab
+
+
+/-! ### Scopes -/
+
+section Scope
+
+variable {τ : Type*} [DecidableEq τ] (V : Fin n → Finset τ) (p : Program σ n g)
+
+/-- The *scope* of a wire when each input `i` carries the variables `V i`: the variables of the
+inputs reaching it. -/
+@[expose] def Program.scope (w : Wire n g) : Finset τ :=
+  (p.wireSupport w).biUnion V
+
+/-- The scope of an input is its set of variables. -/
+@[simp] theorem Program.scope_input (i : Fin n) : p.scope V (Wire.input i) = V i := by
+  simp [Program.scope]
+
+/-- Scopes are kept when a gate is appended. -/
+@[simp] theorem Program.scope_gate_castSucc (line : Line σ n g) (w : Wire n g) :
+    (p.gate line).scope V w.castSucc = p.scope V w := by
+  simp [Program.scope]
+
+/-- The scope of the last gate is the union of the scopes of its arguments. -/
+theorem Program.scope_gate_last (line : Line σ n g) :
+    (p.gate line).scope V (Wire.gate (Fin.last g)) =
+      Finset.univ.biUnion fun a => p.scope V (line.wires a) := by
+  ext j
+  simp [Program.scope, Line.inputSupport]
+  tauto
+
+/-- The scope of a gate is the union of the scopes of the wires it reads. -/
+theorem Program.scope_gate (k : Fin g) :
+    p.scope V (Wire.gate k) = Finset.univ.biUnion fun s => p.scope V ((p.lines k).wires s) := by
+  have h : p.wireSupport (Wire.gate k) =
+      Finset.univ.biUnion fun s => p.wireSupport ((p.lines k).wires s) :=
+    p.trace_gate (supportInterpretation _ n) (fun i => {i}) k
+  rw [Program.scope, h, Finset.biUnion_biUnion]
+  rfl
+
+/-- The scope of a wire read by a gate lies in the scope of the gate. -/
+theorem Program.scope_wires_subset (k : Fin g) (s : Fin (σ.Arity (p.lines k).op)) :
+    p.scope V ((p.lines k).wires s) ⊆ p.scope V (Wire.gate k) := by
+  rw [Program.scope_gate]
+  exact Finset.subset_biUnion_of_mem (fun s => p.scope V ((p.lines k).wires s))
+    (Finset.mem_univ s)
+
+variable {V p}
+
+/-- Wires reached by disjoint sets of inputs have disjoint scopes, when the inputs carry pairwise
+disjoint sets of variables. -/
+theorem Program.disjoint_scope (hV : Pairwise fun i j => Disjoint (V i) (V j)) {u v : Wire n g}
+    (h : Disjoint (p.wireSupport u) (p.wireSupport v)) : Disjoint (p.scope V u) (p.scope V v) := by
+  rw [Program.scope, Program.scope, Finset.disjoint_biUnion_left]
+  intro i hi
+  rw [Finset.disjoint_biUnion_right]
+  intro j hj
+  exact hV fun hij => Finset.disjoint_left.mp h hi (hij ▸ hj)
+
+/-- Distinct arguments of a decomposable gate have disjoint scopes, when the inputs carry pairwise
+disjoint sets of variables. -/
+theorem Program.IsDecomposableAt.disjoint_scope {product : σ.Op → Prop}
+    (hp : p.IsDecomposableAt product) (hV : Pairwise fun i j => Disjoint (V i) (V j)) {k : Fin g}
+    (hk : product (p.lines k).op) {a b : Fin (σ.Arity (p.lines k).op)} (hab : a ≠ b) :
+    Disjoint (p.scope V ((p.lines k).wires a)) (p.scope V ((p.lines k).wires b)) :=
+  Program.disjoint_scope hV (hp.disjoint hk hab)
+
+end Scope
 
 /-! ### Programs reading inputs with given supports -/
 
