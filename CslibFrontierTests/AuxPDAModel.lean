@@ -497,6 +497,42 @@ example :
     ((pushWorkWord (0 : Fin 1)).runBranch (transferCfg [false]) [0, 0, 0]).map
       (fun c => c.stack) = some [true, false, false] := rfl
 
+-- The trace pushes two bits and visits the blank at cell two before halting.
+example :
+    let M := pushWorkWord (0 : Fin 1)
+    let start := transferCfg []
+    ∀ p : M.toAuxPDA.RunPath [], p.head = start → p.space ≤ 7 := by
+  intro M start p hhead
+  have hClock : M.HaltsWithin 3 start :=
+    pushWorkWord_haltsWithin 0 start [false, true] rfl (by
+      intro j hj
+      change j ≤ 2 at hj
+      interval_cases j <;> rfl)
+  apply M.space_le_of_runBranch_headRadius p (fun _ => 0) 3
+  rw [hhead]
+  intro trace out h i
+  have hStart (j : Fin 1) : |start.tapes.workTapePos j| ≤ (0 : ℤ) := by
+    change |(0 : ℤ)| ≤ 0
+    decide
+  simpa only [sub_zero] using
+    abs_workTapePos_le_of_length_le h hStart (hClock.length_le h) i
+
+-- A stationary unlabelled step after a halt requires no occurrence in a replay.
+example :
+    let M := pushWorkWord (0 : Fin 1)
+    let stopped : AuxPDA.Cfg 1 Bool Bool Unit [] :=
+      ⟨(transferCfg []).tapes.withState none, []⟩
+    let p : M.toAuxPDA.RunPath [] := (RelSeries.singleton _ stopped).snoc stopped
+      ((M.toAuxPDA.step_of_halt (show stopped.Halted from rfl)).mpr rfl)
+    ∃ indices, indices = [] ∧ M.runBranch p.head indices = some p.last := by
+  intro M stopped p
+  obtain ⟨indices, h⟩ := M.exists_runBranch_of_runPath p
+  refine ⟨indices, ?_, h⟩
+  change M.runBranch stopped indices = some stopped at h
+  rw [M.runBranch_of_halted (show stopped.Halted from rfl)] at h
+  by_contra hne
+  simp [hne] at h
+
 example :
     ((popWorkWord (0 : Fin 1)).runBranch (transferCfg [true, false, true]) [0, 0, 0]).map
       (fun c => (c.tapes.workTapes 0 0, c.tapes.workTapes 0 1, c.stack)) =
