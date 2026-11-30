@@ -2334,6 +2334,7 @@ public import CslibFrontier.Logics.BooleanClone.Formula
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrIdentification
 public import CslibFrontier.Logics.Propositional.QBF
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.QuerySpan
+public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.DegreeBound
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.TimeBound
 public import CslibFrontier.Logics.FirstOrder.ProjectionFormula
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Core
