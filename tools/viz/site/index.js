@@ -33,12 +33,37 @@
   });
   tile("Commits, last 24 hours", rows.map((r) => r.commits), "touching Lean files; trend per UTC day",
     int, R.commits["1"], 0, 0, `<b>${int(R.commits["7"])}</b> in 7 days`);
-  Object.entries(data.audit_daily).forEach(([book, series]) => {
-    const now = series[last];
-    tile(`${book === "arora-barak" ? "Arora–Barak" : "Goldreich"} results covered`, series,
-      `of ${data.audit_totals[book]} audited`, int, now,
-      now - data.audit_at[`${book}@1`], now - data.audit_at[`${book}@7`]);
-  });
+  const auditBooks = data.audit_books || Object.keys(data.audit_daily).map((k) => ({
+    key: k,
+    short_title: k,
+    summary: { formalizable: data.audit_totals[k] || 0, total: data.audit_totals[k] || 0, not_reusable: 0 },
+  }));
+  if (auditBooks.length > 3) {
+    const combined = dates.map((_, i) => auditBooks.reduce((s, b) => s + ((data.audit_daily[b.key] || [])[i] || 0), 0));
+    const hasSummaryCovered = auditBooks.every((b) => b.summary && typeof b.summary.covered === "number");
+    const now = hasSummaryCovered
+      ? auditBooks.reduce((s, b) => s + b.summary.covered, 0)
+      : (combined[last] || 0);
+    const at1 = auditBooks.reduce((s, b) => s + (data.audit_at[`${b.key}@1`] || 0), 0);
+    const at7 = auditBooks.reduce((s, b) => s + (data.audit_at[`${b.key}@7`] || 0), 0);
+    const form = auditBooks.reduce((s, b) => s + (b.summary ? b.summary.formalizable : 0), 0);
+    const nr = auditBooks.reduce((s, b) => s + (b.summary ? b.summary.not_reusable : 0), 0);
+    const pct = form > 0 ? ` (${(100 * now / form).toFixed(1)}%)` : "";
+    tile(`Textbook items covered`, combined,
+      `of ${int(form)} formalizable${pct} across ${auditBooks.length} books · ${int(nr)} not reusable`,
+      int, now, now - at1, now - at7);
+  } else {
+    auditBooks.forEach((b) => {
+      const series = data.audit_daily[b.key] || [];
+      const sm = b.summary;
+      const now = sm && typeof sm.covered === "number" ? sm.covered : (series[last] || 0);
+      const note = sm && sm.formalizable > 0
+        ? `of ${int(sm.formalizable)} formalizable (${sm.covered_of_formalizable_pct != null ? sm.covered_of_formalizable_pct.toFixed(1) + "%" : "—"})${sm.not_reusable ? ` · ${int(sm.not_reusable)} not reusable` : ""}`
+        : `of ${int(data.audit_totals[b.key] || 0)} audited`;
+      tile(`${b.short_title || b.title} covered`, series, note, int, now,
+        now - (data.audit_at[`${b.key}@1`] || 0), now - (data.audit_at[`${b.key}@7`] || 0));
+    });
+  }
   if (data.headline.unused_imports != null) {
     const el = document.createElement("div");
     el.className = "card tile";

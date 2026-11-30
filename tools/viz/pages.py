@@ -77,12 +77,14 @@ its theorems, the library it rests on and the textbook audit rows that cite it.<
 <p class="small" id="count"></p>
 <div class="explorer"><div class="card list" id="list"></div><div class="card detail" id="detail"></div></div>
 """),
-    "textbooks": ("Textbooks", "How much of Arora–Barak and Goldreich cslib-frontier covers.", """
+    "textbooks": ("Textbooks", "Source-pinned textbook coverage across definitions, theorems, lemmas, and exercises — including formalizable progress and non-reusable items.", """
 <h1>Textbook coverage</h1>
-<p class="sub">The source-pinned audits under <code>results/</code> record a disposition for each
-numbered result of the 2007 drafts. Click a bar or chapter number to list its results; each links
-to its audit row and to the registered results that formalize it. The audits do not claim
-book-wide coverage.</p>
+<p class="sub">Source-pinned audits under <code>results/</code> track every audited definition,
+theorem, lemma, and exercise across each book. Headline percentages measure coverage out of
+<em>formalizable</em> (in-scope) items, while explicitly accounting for items classified as
+<strong>Not reusable</strong> (routine drills, prose remarks, or concrete illustrations) with
+per-item rationales. Click any book, kind, or chapter to inspect its items and Lean links.</p>
+<div id="scorecard"></div>
 <div id="books"></div>
 """),
     "areas": ("Areas", "Each area of cslib-frontier at a glance.", """
@@ -163,12 +165,37 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
     meta = {"sha": head.sha, "time": head.time, "repoUrl": repo_url, "apiRoot": "../",
             "libRoot": "CslibFrontier", "areas": style.ALL_AREAS, "lean": bool(report),
             "prs": pr_recs is not None, "agents": agents is not None}
+    audits_mod = __import__("audits")
     daily = sd.daily(H)
-    audit_rows = __import__("audits").load(H.repo)
+    audit_rows, chapter_titles = audits_mod.load_with_chapters(H.repo)
     audit_daily = sd.audit_daily(H, daily["dates"])
     modules = sd.modules(H, census)
     results = sd.results(H, census, audit_rows)
-    books = [{"key": k, "title": t, "path": p} for k, p, t in __import__("audits").BOOKS]
+    avail_books = audits_mod.available_books(H.repo)
+    books = [
+        {
+            "key": b.key,
+            "title": b.title,
+            "short_title": b.short_title,
+            "path": b.path,
+            "exercises_path": (
+                b.exercises_path
+                if (b.exercises_path and (H.repo / b.exercises_path).exists())
+                else None
+            ),
+        }
+        for b in avail_books
+    ]
+    audit_books = [
+        {
+            "key": b.key,
+            "title": b.title,
+            "short_title": b.short_title,
+            "path": b.path,
+            "summary": audits_mod.summarize_stats(audit_rows.get(b.key, [])),
+        }
+        for b in avail_books
+    ]
     titles = {r["id"]: r["title"] for r in results["results"]}
     changes = {"1": sd.changes(H, 1), "7": sd.changes(H, 7)}
     headline = {"theorems": None, "definitions": None, "unused_imports": None, "imports": None}
@@ -188,12 +215,13 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
                   "audit_daily": {k: v for k, v in audit_daily.items() if "@" not in k},
                   "audit_at": {k: v for k, v in audit_daily.items() if "@" in k},
                   "audit_totals": {k: len(v) for k, v in audit_rows.items()},
+                  "audit_books": audit_books,
                   "headline": headline, "changes": changes,
                   "census_changes": sd.census_changes(census[1], titles) if census else None,
                   "charts": charts, "sections": sections, "lean": bool(report)},
         "modules": {"modules": modules, "results": [[r["id"], r["title"]] for r in results["results"]]},
         "results": {"results": results, "books": books},
-        "textbooks": {"textbooks": sd.textbooks(H, audit_rows, results, audit_daily),
+        "textbooks": {"textbooks": sd.textbooks(H, audit_rows, results, audit_daily, chapter_titles),
                       "results": {"results": [{"id": r["id"], "title": r["title"]}
                                               for r in results["results"]]},
                       "daily": {"dates": daily["dates"]}},

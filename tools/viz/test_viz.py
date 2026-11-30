@@ -163,13 +163,20 @@ class Audits(unittest.TestCase):
     def test_dispositions(self):
         from plots_results import classify, parse
         self.assertEqual(classify("Covered in the native model."), "Covered")
+        self.assertEqual(classify("New formalization."), "Covered")
         self.assertEqual(classify("Source issue; corrected endpoint covered"),
                          "Covered, source corrected")
         self.assertEqual(classify("Covered (corrected statement); source issue"),
                          "Covered, source corrected")
+        self.assertEqual(classify("Covered, with a corrected definition."),
+                         "Covered, source corrected")
         self.assertEqual(classify("Partial (space measure)"), "Partial")
         self.assertEqual(classify("Endpoint not located; model convention needed"), "Not located")
         self.assertEqual(classify("Source issue"), "Source issue")
+        self.assertEqual(classify("Source specification needed"), "Source issue")
+        self.assertEqual(classify("Not reusable."), "Not reusable")
+        self.assertEqual(classify("Routine representation reformulation, outside implementation scope."),
+                         "Not reusable")
         self.assertEqual(classify("Unverified"), "Other")
         text = """| Draft result | Page | Disposition |
 |---|---|---|
@@ -179,6 +186,323 @@ class Audits(unittest.TestCase):
 | 2.3, $P\\subseteq NP$ | 41 / 57 | **Partial.** Rechecked later. |
 """
         self.assertEqual(sorted(parse(text)), [(1, "Not located"), (2, "Partial"), (3, "Partial")])
+
+    def test_kind_normalization(self):
+        import audits
+        cases = [
+            ("Definition", "Definition"),
+            ("Notation", "Definition"),
+            ("Model", "Definition"),
+            ("Construction", "Definition"),
+            ("Algorithm", "Definition"),
+            ("Theorem", "Theorem"),
+            ("Proposition", "Theorem"),
+            ("Corollary", "Theorem"),
+            ("Main Result", "Theorem"),
+            ("Lemma", "Lemma"),
+            ("Claim", "Lemma"),
+            ("Fact", "Lemma"),
+            ("Observation", "Lemma"),
+            ("Exercise", "Exercise"),
+            ("Problem", "Exercise"),
+            ("Routine", "Exercise"),
+        ]
+        for raw, expected in cases:
+            canon, _ = audits.normalize_kind(raw)
+            self.assertEqual(canon, expected, msg=f"normalize_kind({raw!r})")
+
+    def test_four_col_new_format_and_not_reusable_rationale(self):
+        import audits
+        text = """## Chapter 1: Strategic Games
+
+| Item | Kind | Page | Disposition & Lean Mapping |
+|---|---|---|---|
+| 1.1, Strategic game | Definition | 4 | **Covered.** `Cslib.GameTheory.CostGame` in [CostGame.lean](../CslibFrontier/GameTheory/CostGame.lean). |
+| 1.2, Nash's Theorem | Proposition | 6 | **Covered.** `Cslib.GameTheory.exists_isMixedNash`. |
+| 1.3, Best-response support | Claim | 7 | **Partial.** Proved for $|S| \\le 2$; finite general case open. |
+| 1.4, Notation check | Construction | 9 | **Not located.** Not yet formalized. |
+| Ex. 1.5, 2x2 payoff drill | Exercise | 24 | **Not reusable.** Routine numerical calculation on a fixed 2x2 matrix with no reusable theorem. |
+| 1.6, Typo in bound | Corollary | 12 | **Covered, source corrected.** Corrected strict inequality proved in `Cslib.GameTheory.bound_lt`. |
+"""
+        rows, titles = audits.parse_with_chapters(text, book="nrtv", source_path="results/nrtv-2007.md")
+        self.assertEqual(titles, {1: "Strategic Games"})
+        by_id = {r.id: r for r in rows}
+        self.assertEqual(len(by_id), 6)
+        self.assertEqual((by_id["1.1"].kind, by_id["1.1"].cls), ("Definition", "Covered"))
+        self.assertEqual(by_id["1.1"].theorems, ("Cslib.GameTheory.CostGame",))
+        self.assertEqual((by_id["1.2"].kind, by_id["1.2"].raw_kind), ("Theorem", "Proposition"))
+        self.assertEqual((by_id["1.3"].kind, by_id["1.3"].raw_kind, by_id["1.3"].cls),
+                         ("Lemma", "Claim", "Partial"))
+        self.assertIn("$|S|", by_id["1.3"].rationale)
+        self.assertEqual((by_id["1.4"].kind, by_id["1.4"].cls), ("Definition", "Not located"))
+        self.assertEqual((by_id["Ex. 1.5"].kind, by_id["Ex. 1.5"].cls), ("Exercise", "Not reusable"))
+        self.assertIn("Routine numerical calculation", by_id["Ex. 1.5"].rationale)
+        self.assertEqual(by_id["Ex. 1.5"].source_path, "results/nrtv-2007.md")
+        self.assertEqual(by_id["Ex. 1.5"].page, "24")
+        self.assertEqual((by_id["1.6"].kind, by_id["1.6"].cls),
+                         ("Theorem", "Covered, source corrected"))
+
+    def test_legacy_three_col_appendices_and_subparts(self):
+        import audits
+        text = """## Chapter 5: Space Complexity
+
+| Draft result | File / PDF page / printed page | Disposition and remaining endpoint |
+|---|---|---|
+| Lemma 5.1 | `r2.pdf` / 43 / 159 | **Covered.** `Cslib.Complexity.lemma_5_1`. |
+| Theorem 5.3 | `r2.pdf` / 46 / 162 | **Partial.** Missing bound $|S|/|Y|$. |
+| 14.7, determinant part | 258 / 274 | **Source issue.** Counterexample exists. |
+| 14.7, permanent part | 258 / 274 | **Partial.** Formula half done. |
+
+## Appendix B: Lower Bounds
+
+| Draft result | File / PDF page / printed page | Disposition and remaining endpoint |
+|---|---|---|
+| Theorem B.3, monotone CLIQUE | r6 / 13 / 521 | **Covered.** `Cslib.Circuits.monotone_clique`. |
+| No numbered results | r6 / 1 / 509 | Scope note only. |
+"""
+        rows, titles = audits.parse_with_chapters(text, book="goldreich",
+                                                  source_path="results/goldreich-2007.md")
+        by_id = {r.id: r for r in rows}
+        self.assertEqual(titles, {5: "Space Complexity", "B": "Lower Bounds"})
+        self.assertEqual(set(by_id), {
+            "5.1", "5.3", "14.7 (determinant part)", "14.7 (permanent part)", "B.3"
+        })
+        self.assertEqual(by_id["5.1"].kind, "Lemma")
+        self.assertEqual(by_id["5.3"].kind, "Theorem")
+        self.assertEqual(by_id["B.3"].chapter, "B")
+        self.assertEqual(by_id["B.3"].kind, "Theorem")
+
+    def test_companion_exercises_and_routine_blocks(self):
+        import audits
+        ex_text = """# Companion exercises
+
+| Chapter | Exercises | T rows | C rows | S items | Owned |
+|---|---|---|---|---|---|
+| 1 | 5 | 2 | 1 | 1 | — |
+
+## Chapter 1 exercises
+
+| Exercise | Printed / PDF page | Class | Endpoint and disposition |
+|---|---|---|---|
+| 1 §5 | 32 / 48 | **T** | Alphabet reduction. Not located. |
+| 1 §6 | 32 / 48 | **T** | Undirected HAMPATH. **Partial:** endpoint gap remains. |
+| 1 §7 | 33 / 49 | **C** | HALT is NP-hard. Covered: `Cslib.Complexity.haltingProblem_npHard`. |
+| 1 §8 | 34 / 50 | **S** | Rice's theorem. **False as stated:** needs nontriviality on computable functions. |
+| 1 §9 | 34 / 50 | **R** | Grade-school addition drill. |
+
+Routine (R): §1, §2 (asymptotic comparisons and recurrences); §3 (sculpture riddle beyond §10).
+
+## Chapter 7 exercises
+
+Routine (R):
+- §1: elementary summability, not reused.
+- §9(a): uniform distribution is stationary on regular graphs; direct computation.
+
+## Chapter 5 exercises
+
+Routine (R): 5.6(2) string equality, 5.6(3) pattern occurrences (see §5.4 and Theorem 5.1); 5.30(1) fits the §5.4 framework.
+"""
+        rows = audits.parse(ex_text, book="arora-barak",
+                            source_path="results/arora-barak-2007-exercises.md")
+        by_id = {r.id: r for r in rows}
+        self.assertEqual(by_id["Ex. 1 §5"].cls, "Not located")
+        self.assertEqual(by_id["Ex. 1 §6"].cls, "Partial")
+        self.assertEqual(by_id["Ex. 1 §7"].cls, "Covered")
+        self.assertEqual(by_id["Ex. 1 §7"].theorems, ("Cslib.Complexity.haltingProblem_npHard",))
+        self.assertEqual(by_id["Ex. 1 §8"].cls, "Source issue")
+        self.assertEqual(by_id["Ex. 1 §9"].cls, "Not reusable")
+        # Inline Routine (R) grouped & parenthesized rationales:
+        for rid in ("Ex. 1 §1", "Ex. 1 §2"):
+            self.assertEqual((by_id[rid].kind, by_id[rid].cls), ("Exercise", "Not reusable"))
+            self.assertIn("asymptotic comparisons", by_id[rid].rationale)
+        self.assertEqual(by_id["Ex. 1 §3"].cls, "Not reusable")
+        self.assertNotIn("Ex. 1 §10", by_id)  # §10 inside parens must not be split
+        # Bullet Routine (R) block:
+        self.assertEqual(by_id["Ex. 7 §1"].cls, "Not reusable")
+        self.assertEqual(by_id["Ex. 7 §9(a)"].cls, "Not reusable")
+        # Goldreich numbered Routine (R) containing an internal `§5.4` mention:
+        self.assertIn("Ex. 5.6(2)", by_id)
+        self.assertIn("Ex. 5.6(3)", by_id)
+        self.assertIn("Ex. 5.30(1)", by_id)
+        self.assertNotIn("Ex. 5 §5", by_id)
+        self.assertTrue(all(r.kind == "Exercise" for r in rows))
+        self.assertTrue(all(r.source_path == "results/arora-barak-2007-exercises.md" for r in rows))
+
+    def test_summarize_percentages_and_formalizable_zero_edge_cases(self):
+        import audits
+        mk = lambda rid, kind, cls: audits.Row(
+            book="b", id=rid, chapter=1, title="", cls=cls, status=cls, line=1,
+            theorems=(), kind=kind,
+        )
+        rows = [
+            mk("1.1", "Definition", "Covered"),
+            mk("1.2", "Theorem", "Covered, source corrected"),
+            mk("1.3", "Theorem", "Partial"),
+            mk("1.4", "Theorem", "Source issue"),
+            mk("1.5", "Lemma", "Not located"),
+            mk("Ex. 1.1", "Exercise", "Not reusable"),
+            mk("Ex. 1.2", "Exercise", "Not reusable"),
+        ]
+        res = audits.summarize(rows)
+        sm = res["summary"]
+        self.assertEqual(sm["total"], 7)
+        self.assertEqual(sm["not_reusable"], 2)
+        self.assertEqual(sm["formalizable"], 5)
+        self.assertEqual(sm["covered"], 2)
+        self.assertEqual(sm["covered_direct"], 1)
+        self.assertEqual(sm["source_corrected"], 1)
+        self.assertEqual(sm["partial"], 1)
+        self.assertEqual(sm["source_issue"], 1)
+        self.assertEqual(sm["not_located"], 1)
+        self.assertEqual(sm["remaining"], 3)
+        self.assertEqual(sum(sm["counts"].values()), 7)
+        self.assertEqual(sm["covered_of_formalizable_pct"], 40.0)
+        self.assertEqual(sm["covered_of_total_pct"], 28.6)
+        self.assertEqual(sm["partial_of_formalizable_pct"], 20.0)
+        self.assertEqual(sm["not_reusable_pct"], 28.6)
+        # Exercise bucket has formalizable == 0 (all Not reusable) -> formalizable pcts are None.
+        ex = res["by_kind"]["Exercise"]
+        self.assertEqual(ex["total"], 2)
+        self.assertEqual(ex["formalizable"], 0)
+        self.assertIsNone(ex["covered_of_formalizable_pct"])
+        self.assertIsNone(ex["partial_of_formalizable_pct"])
+        self.assertEqual(ex["covered_of_total_pct"], 0.0)
+        self.assertEqual(ex["not_reusable_pct"], 100.0)
+        # Empty bucket -> all percentages are None.
+        empty = audits.summarize([])["summary"]
+        self.assertEqual(empty["total"], 0)
+        self.assertIsNone(empty["covered_of_formalizable_pct"])
+        self.assertIsNone(empty["covered_of_total_pct"])
+        self.assertIsNone(empty["not_reusable_pct"])
+
+    def test_textbooks_payload_and_multi_book_plots_results(self):
+        import audits
+        import plots_results
+        import site_data as sd
+        import style
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            repo = tmp / "repo"
+            out = tmp / "out"
+            (repo / "results").mkdir(parents=True)
+            git = lambda *args: subprocess.run(
+                ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True,
+                env={"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@e",
+                     "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@e",
+                     "HOME": tmpdir, "PATH": "/usr/bin:/bin"})
+            git("init", "-q")
+            # Write 3 diverse books: legacy + exercises, new 4-col, and formalizable == 0 edge case.
+            (repo / "results/arora-barak-2007.md").write_text(
+                "## Chapter 1: Models\n\n"
+                "| Draft result | Page | Disposition |\n|---|---|---|\n"
+                "| Theorem 1.1, Halting | 25 | **Covered.** `Cslib.halting`. |\n"
+            )
+            (repo / "results/arora-barak-2007-exercises.md").write_text(
+                "## Chapter 1 exercises\n\n"
+                "| Exercise | Page | Class | Endpoint |\n|---|---|---|---|\n"
+                "| 1 §5 | 32 | **C** | Covered: `Cslib.ex5`. |\n\n"
+                "Routine (R): §1 (trivial calculation).\n"
+            )
+            (repo / "results/nrtv-2007.md").write_text(
+                "## Chapter 1: Games\n\n"
+                "| Item | Kind | Page | Disposition & Lean Mapping |\n|---|---|---|---|\n"
+                "| 1.1, Strategic game | Definition | 4 | **Covered.** `Cslib.Game`. |\n"
+                "| 1.2, Nash | Theorem | 6 | **Partial.** Two-player done. |\n"
+                "| Ex. 1.3 | Exercise | 20 | **Not reusable.** Concrete 2x2 drill. |\n"
+            )
+            (repo / "results/libkin-2004.md").write_text(
+                "## Chapter 2: FO\n\n"
+                "| Item | Kind | Page | Disposition & Lean Mapping |\n|---|---|---|---|\n"
+                "| Ex. 2.1 | Exercise | 30 | **Not reusable.** Textbook warmup only. |\n"
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "doc: add sample audits")
+            H = type("FakeHistory", (), {})()
+            H.repo = repo
+            H.commits = [h.Commit("1" * 40, 1795000000, "x", "doc: add sample audits", [])]
+
+            rows_by_book, ch_titles = audits.load_with_chapters(repo)
+            self.assertEqual(set(rows_by_book), {"arora-barak", "nrtv", "libkin"})
+            daily_audit = sd.audit_daily(H, ["2026-11-29"])
+            res_payload = {"results": [{"id": "halt", "title": "Halting",
+                                        "theorems": [["Cslib.halting", "M"]]}]}
+            tb = sd.textbooks(H, rows_by_book, res_payload, daily_audit, ch_titles)
+            self.assertEqual(tb["schema_version"], 2)
+            self.assertEqual(tb["kinds"], audits.KINDS)
+            self.assertEqual(tb["classes"], audits.CLASSES)
+            self.assertEqual(len(tb["row_fields"]), 13)
+            self.assertEqual([b["key"] for b in tb["books"]], ["arora-barak", "nrtv", "libkin"])
+            ab = tb["books"][0]
+            self.assertEqual(ab["exercises_path"], "results/arora-barak-2007-exercises.md")
+            self.assertEqual(ab["summary"]["covered"], 2)
+            self.assertEqual(ab["summary"]["not_reusable"], 1)
+            self.assertEqual(ab["summary"]["covered_of_formalizable_pct"], 100.0)
+            # Per-row source_path distinguishes main file vs exercises file.
+            row_by_id = {r[0]: r for r in ab["rows"]}
+            self.assertEqual(row_by_id["1.1"][11], "results/arora-barak-2007.md")
+            self.assertEqual(row_by_id["Ex. 1 §5"][11], "results/arora-barak-2007-exercises.md")
+            self.assertIn("trivial calculation", row_by_id["Ex. 1 §1"][10])
+            # formalizable == 0 book (libkin) has null formalizable pct.
+            libkin = tb["books"][2]
+            self.assertEqual(libkin["summary"]["formalizable"], 0)
+            self.assertIsNone(libkin["summary"]["covered_of_formalizable_pct"])
+
+            # Render static textbook-coverage in both light and dark themes and verify CSV.
+            for theme in (style.LIGHT, style.DARK):
+                style.setup(theme)
+                paths = plots_results.coverage(H, out)
+                self.assertTrue(all(p.exists() for p in paths))
+            style.setup(style.LIGHT)
+            with open(out / "textbook-coverage.csv", newline="") as f:
+                csv_rows = list(csv.reader(f))
+            self.assertEqual(csv_rows[0], ["book", "chapter", "kind", "disposition", "results"])
+            self.assertGreaterEqual(len(csv_rows), 7)
+
+            # Empty repo (0 books) must render cleanly without crashing.
+            empty_repo = tmp / "empty_repo"
+            empty_repo.mkdir()
+            H_empty = type("FakeHistory", (), {})()
+            H_empty.repo = empty_repo
+            H_empty.commits = []
+            self.assertTrue(all(p.exists() for p in plots_results.coverage(H_empty, tmp / "out_empty")))
+
+    def test_covered_history_respects_ref(self):
+        import audits
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            repo = tmp / "repo"
+            (repo / "results").mkdir(parents=True)
+            git = lambda *args: subprocess.run(
+                ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True,
+                env={"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@e",
+                     "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@e",
+                     "HOME": tmpdir, "PATH": "/usr/bin:/bin"}).stdout.strip()
+            git("init", "-q")
+            (repo / "results/nrtv-2007.md").write_text(
+                "## Chapter 1: Games\n\n"
+                "| Item | Kind | Page | Disposition & Lean Mapping |\n|---|---|---|---|\n"
+                "| 1.1, Game | Definition | 4 | **Covered.** `Cslib.Game`. |\n"
+                "| 1.2, Nash | Theorem | 6 | **Not located.** Open. |\n"
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "doc: initial audit")
+            sha1 = git("rev-parse", "HEAD")
+
+            (repo / "results/nrtv-2007.md").write_text(
+                "## Chapter 1: Games\n\n"
+                "| Item | Kind | Page | Disposition & Lean Mapping |\n|---|---|---|---|\n"
+                "| 1.1, Game | Definition | 4 | **Covered.** `Cslib.Game`. |\n"
+                "| 1.2, Nash | Theorem | 6 | **Covered.** `Cslib.Nash`. |\n"
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "doc: cover Nash")
+            sha2 = git("rev-parse", "HEAD")
+
+            book = audits.BOOKS_BY_KEY["nrtv"]
+            hist_earlier = audits.covered_history(repo, book, ref=sha1)
+            hist_head = audits.covered_history(repo, book, ref=sha2)
+            self.assertEqual([n for _, n in hist_earlier], [1])
+            self.assertEqual([n for _, n in hist_head], [1, 2])
 
 
 class UnusedImports(unittest.TestCase):

@@ -93,11 +93,13 @@ CHARTS = [
           "the series, which is exact from its first night onward; the chart above estimates the "
           "earlier history from source text.", plots_lean.declarations, lean=True),
     Chart("textbook-coverage", "Growth", "Textbook coverage",
-          "How much of Arora–Barak and Goldreich does the library cover?",
-          "Each numbered result of the 2007 drafts that the audits under results/ have checked, by "
-          "the audit's disposition: covered, covered after correcting a source defect, partial, a "
-          "source issue, or no endpoint located. Below, the same counts at every revision of the "
-          "audit.", plots_results.coverage),
+          "How much of each audited textbook does the library cover, by kind and formalizable scope?",
+          "Source-pinned audits under results/ classify every audited definition, theorem, lemma, "
+          "and exercise: covered, covered after correcting a source defect, partial, source issue, "
+          "not located, or explicitly not reusable (routine drills and remarks excluded from the "
+          "formalizable denominator). Top panels show per-book composition and per-kind coverage "
+          "percentages; bottom panels show the aggregate kind breakdown and covered items over time.",
+          plots_results.coverage),
     Chart("churn", "Growth", "Daily churn", "Was a given day growth or rework?",
           "Lines added above the axis and removed below, per UTC day, for library files. A tall "
           "orange bar is a cleanup or a rewrite; a day with both tall is a migration.",

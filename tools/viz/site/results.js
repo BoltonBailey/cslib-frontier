@@ -79,7 +79,12 @@
     }
     if (r.audit.length) {
       html += `<div class="section-title">Textbook audit rows citing it</div><ul style="margin:0;padding-left:18px">` +
-        r.audit.map(([book, id, cls, line]) => `<li class="small"><a href="${V.source(books[book].path, line)}">${esc(books[book].title)} ${esc(id)}</a> · ${esc(cls)}</li>`).join("") + `</ul>`;
+        r.audit.map(([book, id, cls, line, path]) => {
+          const b = books[book];
+          const href = V.source(path || (b ? b.path : ""), line);
+          const label = b ? (b.short_title || b.title) : book;
+          return `<li class="small"><a href="${href}">${esc(label)} ${esc(id)}</a> · ${esc(cls)}</li>`;
+        }).join("") + `</ul>`;
     }
     detail.innerHTML = html;
     listEl.querySelectorAll("tbody tr").forEach((tr) => tr.setAttribute("aria-selected", +tr.dataset.i === i));

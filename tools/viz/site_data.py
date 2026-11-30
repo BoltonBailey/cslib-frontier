@@ -11,7 +11,6 @@ their payload, so they work from a static host and from a local file alike.
 from __future__ import annotations
 
 import datetime as dt
-import subprocess
 from collections import Counter, defaultdict
 
 import audits
@@ -96,27 +95,21 @@ def audit_daily(H: h.History, dates: list[str]) -> dict[str, list[int]]:
     key `"<book>@<window>"` the count 24 hours and 7 days before the head commit."""
     out = {}
     end = H.commits[-1].time
-    for key, path, _ in audits.BOOKS:
-        log = subprocess.run(["git", "-C", str(H.repo), "log", "--first-parent", "--reverse",
-                              "--format=%H %ct", "--", path], capture_output=True, text=True,
-                             check=True).stdout.split()
+    for book in audits.available_books(H.repo):
         by_day: dict[str, int] = {}
         at = {"1": 0, "7": 0}
-        for sha, ct in zip(log[::2], log[1::2]):
-            text = subprocess.run(["git", "-C", str(H.repo), "show", f"{sha}:{path}"],
-                                  capture_output=True, text=True).stdout
-            day = dt.datetime.fromtimestamp(int(ct), dt.timezone.utc).date().isoformat()
-            n = sum(1 for r in audits.parse(text) if r.cls.startswith("Covered"))
+        for ct, n in audits.covered_history(H.repo, book):
+            day = dt.datetime.fromtimestamp(ct, dt.timezone.utc).date().isoformat()
             by_day[day] = n
             for k, span in (("1", DAY), ("7", 7 * DAY)):
-                if int(ct) <= end - span:
+                if ct <= end - span:
                     at[k] = n
-        out[f"{key}@1"], out[f"{key}@7"] = at["1"], at["7"]
+        out[f"{book.key}@1"], out[f"{book.key}@7"] = at["1"], at["7"]
         series, last = [], 0
         for d in dates:
             last = by_day.get(d, last)
             series.append(last)
-        out[key] = series
+        out[book.key] = series
     return out
 
 
@@ -311,7 +304,7 @@ def results(H: h.History, census, rows_by_book) -> dict:
         for t in r.get("theorems", []):
             for an, rs in audit_names.items():
                 if _matches(an, t):
-                    rows += [[x.book, x.id, x.cls, x.line] for x in rs]
+                    rows += [[x.book, x.id, x.cls, x.line, x.source_path] for x in rs]
         entry = {
             "id": r["id"], "title": r.get("title", r["id"]), "topic": r.get("topic", ""),
             "module": (r.get("module") or "").removeprefix("CslibFrontier."),
@@ -337,19 +330,111 @@ def results(H: h.History, census, rows_by_book) -> dict:
     return {"results": out, "lean": bool(census), "registry": lc.registry_available()}
 
 
-def textbooks(H: h.History, rows_by_book, results_payload, daily_audit) -> dict:
+ROW_FIELDS = [
+    "id",
+    "chapter",
+    "title",
+    "cls",
+    "status",
+    "line",
+    "theorems",
+    "results",
+    "kind",
+    "raw_kind",
+    "rationale",
+    "source_path",
+    "page",
+]
+
+
+def textbooks(
+    H: h.History,
+    rows_by_book,
+    results_payload,
+    daily_audit,
+    chapter_titles_by_book=None,
+) -> dict:
     by_theorem = defaultdict(list)
     for r in results_payload["results"]:
         for t, _ in r["theorems"]:
             by_theorem[t].append(r["id"])
+    titles_map = chapter_titles_by_book or {}
     books = []
-    for key, path, title in audits.BOOKS:
+    all_rows: list[audits.Row] = []
+    for book in audits.available_books(H.repo):
+        book_rows = rows_by_book.get(book.key, [])
+        all_rows.extend(book_rows)
+        ch_titles = titles_map.get(book.key, {})
+        sorted_rows = sorted(
+            book_rows,
+            key=lambda r: (
+                audits.chapter_sort_key(r.chapter),
+                1 if r.kind == "Exercise" else 0,
+                r.line,
+                r.id,
+            ),
+        )
         rows = []
-        for r in sorted(rows_by_book[key], key=lambda r: (r.chapter, r.line)):
+        by_ch: dict[int | str, list[audits.Row]] = defaultdict(list)
+        for r in sorted_rows:
+            by_ch[r.chapter].append(r)
             linked = sorted({rid for an in r.theorems for t, ids in by_theorem.items()
                              if _matches(an, t) for rid in ids})
-            rows.append([r.id, r.chapter, r.title, r.cls, r.status, r.line, list(r.theorems),
-                         linked])
-        books.append({"key": key, "title": title, "path": path, "rows": rows,
-                      "covered": daily_audit.get(key, [])})
-    return {"books": books, "classes": audits.CLASSES}
+            rows.append([
+                r.id,
+                r.chapter,
+                r.title,
+                r.cls,
+                r.status,
+                r.line,
+                list(r.theorems),
+                linked,
+                r.kind,
+                r.raw_kind,
+                r.rationale,
+                r.source_path or book.path,
+                r.page,
+            ])
+        chapters = []
+        for ch in sorted(by_ch, key=audits.chapter_sort_key):
+            ch_sum = audits.summarize(by_ch[ch])
+            chapters.append({
+                "chapter": ch,
+                "key": str(ch),
+                "label": audits.chapter_label(ch),
+                "title": ch_titles.get(ch, ""),
+                "summary": ch_sum["summary"],
+                "by_kind": ch_sum["by_kind"],
+            })
+        book_sum = audits.summarize(sorted_rows)
+        ex_path = (
+            book.exercises_path
+            if (book.exercises_path and (H.repo / book.exercises_path).exists())
+            else None
+        )
+        books.append({
+            "key": book.key,
+            "title": book.title,
+            "short_title": book.short_title,
+            "authors": book.authors,
+            "edition": book.edition,
+            "path": book.path,
+            "exercises_path": ex_path,
+            "summary": book_sum["summary"],
+            "by_kind": book_sum["by_kind"],
+            "chapters": chapters,
+            "covered": daily_audit.get(book.key, []),
+            "rows": rows,
+        })
+    agg = audits.summarize(all_rows)
+    return {
+        "schema_version": 2,
+        "kinds": audits.KINDS,
+        "classes": audits.CLASSES,
+        "class_descriptions": audits.CLASS_DESCRIPTIONS,
+        "class_tokens": audits.CLASS_TOKENS,
+        "row_fields": ROW_FIELDS,
+        "summary": agg["summary"],
+        "by_kind": agg["by_kind"],
+        "books": books,
+    }
