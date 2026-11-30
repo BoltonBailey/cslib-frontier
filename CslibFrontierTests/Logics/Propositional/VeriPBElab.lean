@@ -21,7 +21,8 @@ public meta import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate
 * a `red` step whose goal is autoproven by RUP, and `pbc` without a subproof;
 * `red` steps whose goals are autoproven by syntactic implication: by `¬C`, by `D` for the goal
   `D|ω`, by another constraint, and, with the propagated assignment substituted, VeriPB's
-  `autoproving` instance and a checked deletion whose goal `¬C` implies;
+  `autoproving` instance and a checked deletion whose goal `¬C` implies, followed by a hintless
+  `rup` that needs a derived constraint, which the core-only engine of the deletion lacks;
 * `core range` and `del range`;
 * a DIMACS formula with a hintless proof;
 * the names of an instance, `x01` apart from `x1`, and the standard name `x1099511627777` next to
@@ -240,6 +241,24 @@ end pseudo-Boolean proof;
 -- Without a subproof, `¬C₁` is not in VeriPB's database and is no candidate (VeriPB 3.0.2
 -- rejects it with `--force-checked-deletion`, and otherwise falls back to unchecked deletion).
 #guard checkAugmented implCore (delcX1 ";") == none
+
+/-- The checked deletion of `delcX1`, between a derived constraint `D = x₁ + ¬y₁ + ¬y₂ ≥ 1` (RUP
+from `C₁`) and a hintless `rup` that needs `D`. The goals of the deletion are derived by a
+propagation engine holding only the core set, which lacks `D`; the last `rup` succeeds only if the
+main engine, which holds `D`, is back in place after the deletion. -/
+def delcLive (d : String) : String := s!"pseudo-Boolean proof version 3.0
+f 3;
+{d}
+delc 1 : x1 -> 1 : subproof qed;
+rup 1 x1 1 ~y1 1 ~y2 1 ~y3 >= 1 ;
+output NONE;
+conclusion NONE;
+end pseudo-Boolean proof;
+"
+
+#guard checkAugmented implCore (delcLive "rup 1 x1 1 ~y1 1 ~y2 >= 1 ;") == some .noClaim
+-- Without `D`, the last `rup` fails: `C₂` and `C₃` alone do not refute its negation.
+#guard checkAugmented implCore (delcLive "") == none
 
 /-- A DIMACS formula, PHP(3, 2) as clauses, with a hintless proof that deletes by
 specification. -/
