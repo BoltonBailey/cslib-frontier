@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Reader
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelStreamTable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Codec
@@ -26,8 +27,6 @@ lengths along this particular fold. The per-round clock is the explicit construc
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.Internal.NativeCompiler.frameValueReader`: read the contents of one framed
-  list element without retaining its framing.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.streamFoldPairTable`: the explicit stream assembly
   from named callback tables.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.streamFoldPairRoundCost`, `.streamFoldPairTime`,
@@ -42,25 +41,6 @@ public section
 namespace Turing.MultiTapeTM.Internal.NativeCompiler
 
 open Encodings
-
-/-- Read one standard framed value, emitting its contents and stopping after its closing marker. -/
-@[expose] def frameValueReader : InputReader Bool Bool where
-  q₀ := false
-  step
-    | false, true => (some true, none)
-    | false, false => (none, none)
-    | true, bit => (some false, some bit)
-
-/-- `frameValueReader` removes exactly one layer of standard framing. -/
-theorem read_frameValueReader (word rest : List Bool) :
-    frameValueReader.read false (frame word ++ rest) = (word, (frame word).length) := by
-  induction word with
-  | nil => rfl
-  | cons bit word ih =>
-    rw [frame_cons, List.cons_append, List.cons_append,
-      frameValueReader.read_cons_of_some (q' := true) _ rfl,
-      frameValueReader.read_cons_of_some (q' := false) _ rfl, ih]
-    simp [frameValueReader, Nat.add_assoc]
 
 /-- The next-state callback followed by the retained framing transducer required by the explicit
 stream table. -/

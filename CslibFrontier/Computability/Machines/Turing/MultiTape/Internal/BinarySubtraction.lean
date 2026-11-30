@@ -27,6 +27,8 @@ leaves underflow to its caller rather than assigning a noncanonical natural-numb
 * `Turing.MultiTapeTM.BinarySub.length_run_zipTransducer`: exact raw output length.
 * `Turing.MultiTapeTM.BinarySub.ofBits_run_zipTransducer_of_le`: the raw digits encode natural
   subtraction when the right operand does not exceed the left.
+* `Turing.MultiTapeTM.BinarySub.sub_eq_ite_zipTransducer`: truncated subtraction, with underflow
+  selected by a comparison.
 -/
 
 @[expose] public section
@@ -140,5 +142,15 @@ theorem ofBits_run_zipTransducer_of_le (left right : List Bool)
   rw [hdigitsRun]
   change digits.foldr Nat.bit 0 = ofBits left - ofBits right
   omega
+
+/-- Truncated subtraction as the guarded transducer: zero on underflow, and otherwise the value of
+the raw difference digits. -/
+theorem sub_eq_ite_zipTransducer (a b : ℕ) :
+    a - b = if decide (a < b) then 0 else ofBits (zipTransducer.run false a.bits b.bits) := by
+  by_cases h : a < b
+  · simp [h, h.le]
+  · have := ofBits_run_zipTransducer_of_le a.bits b.bits
+    simp only [ofBits, Nat.foldr_bit_bits] at this
+    simp [h, ofBits, this (not_lt.mp h)]
 
 end Turing.MultiTapeTM.BinarySub

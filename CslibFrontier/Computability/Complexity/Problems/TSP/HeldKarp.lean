@@ -817,9 +817,9 @@ private theorem computableInO_lastRow :
     (g := fun p : Unit × List Row => p.2.foldl (fun _ r => r) [])
     (encIn := encPair encUnit (encList encRow)) (encOut := encRow)
     (encA := encRow) (encS := encRow) (encE := encUnit) (encF := encRow)
-    Internal.NativeCompiler.frameValueReader
+    frameValueReader
     (fun r => frame (encRow r)) (fun r => frame_ne_nil (encRow r))
-    (fun r rest => Internal.NativeCompiler.read_frameValueReader (encRow r) rest)
+    (fun r rest => read_frameValueReader (encRow r) rest)
     (fun _ => []) Prod.snd
     (fun p => by cases p.1; rfl)
     hnext he.computableTidilyInTimeAndSpace computableTidilyInTimeAndSpace_id

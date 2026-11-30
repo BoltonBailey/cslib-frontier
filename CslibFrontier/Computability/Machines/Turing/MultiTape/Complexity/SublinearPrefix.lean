@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Reader
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
@@ -22,165 +24,63 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Sublinear Framed-Prefix Extraction on Multi-Tape Turing Machines
+# Reading a prefix of a pair
 
-Multi-tape Turing machine complexity primitives for sublinear-time computation on framed pairs
-`encPair encA encBits (a, v) = frame (encA a) ++ v`. Unlike full-input frame transducers, these
-machines halt immediately after reading the framed header `frame (encA a)` or the requested prefix
-`v.take (L a)` without scanning the remainder of `v`.
+Projections of `encPair encA encBits (a, v) = frame (encA a) ++ v` whose bounds do not depend on the
+second component. `Turing.MultiTapeTM.ComputableInO.fst` and the linear list operations charge the
+whole input instead.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.fstAfterFrame`: extracts the framed first component `a` from
-  `encPair encA encBits (a, v)` in `O(|encA a|)` time and charged space `O(|encA a|)` (realized by
-  a zero-work-tape machine), without scanning `v`.
-* `Turing.MultiTapeTM.ComputableInO.takeAfterFrame`: computes a unary prefix length `L a` and
-  extracts `v.take (L a)` from `encPair encA encBits (a, v)` in `O(|encA a| + T_L a + L a)` time
-  and charged space `O(|encA a| + S_L a + L a)`, without scanning past the extracted prefix.
+* `Turing.MultiTapeTM.ComputableInO.fstAfterFrame`: the first component, in time and charged space
+  `O(|encA a|)`.
+* `Turing.MultiTapeTM.ComputableInO.takeAfterFrame`: `v.take (L a)`, in time `O(|encA a| + T_L a)`
+  and charged space `O(|encA a| + S_L a)`, where `L` is computed in unary within `T_L` and `S_L`.
 -/
 
 public section
 
 namespace Turing.MultiTapeTM
 
-private lemma frameMatch_append (u v : List Bool) :
-    ∀ j < (frame u).length, (frame u ++ v)[0 + j]? = (frame u)[j]? := by
-  intro j hj
-  simp only [zero_add]
-  exact List.getElem?_append_left hj
-
-private lemma frameMatch_nil {w : List Bool} {i : ℕ}
-    (hi : i + (frame ([] : List Bool)).length ≤ w.length)
-    (hmatch : ∀ j < (frame ([] : List Bool)).length, w[i + j]? = (frame ([] : List Bool))[j]?) :
-    ∃ h : i < w.length, w[i] = false := by
-  have hi_lt : i < w.length := by
-    have := length_frame ([] : List Bool)
-    omega
-  refine ⟨hi_lt, ?_⟩
-  have h0 := hmatch 0 (by simp)
-  simp only [Nat.add_zero] at h0
-  rw [List.getElem?_eq_getElem hi_lt] at h0
-  exact Option.some.inj h0
-
-private lemma frameMatch_cons {b : Bool} {u w : List Bool} {i : ℕ}
-    (hi : i + (frame (b :: u)).length ≤ w.length)
-    (hmatch : ∀ j < (frame (b :: u)).length, w[i + j]? = (frame (b :: u))[j]?) :
-    ∃ (hi0 : i < w.length) (hi1 : i + 1 < w.length),
-      w[i] = true ∧ w[i + 1] = b ∧ i + 2 + (frame u).length ≤ w.length ∧
-      ∀ j < (frame u).length, w[(i + 2) + j]? = (frame u)[j]? := by
-  have hlen : (frame (b :: u)).length = 2 * u.length + 3 := by
-    rw [length_frame]
-    simp only [List.length_cons]
-    omega
-  have hi0 : i < w.length := by omega
-  have hi1 : i + 1 < w.length := by omega
-  have hget0 : w[i] = true := by
-    have h0 := hmatch 0 (by omega)
-    simp only [Nat.add_zero] at h0
-    rw [List.getElem?_eq_getElem hi0] at h0
-    simpa using Option.some.inj h0
-  have hget1 : w[i + 1] = b := by
-    have h1 := hmatch 1 (by omega)
-    rw [List.getElem?_eq_getElem hi1] at h1
-    simpa using Option.some.inj h1
-  refine ⟨hi0, hi1, hget0, hget1, by rw [length_frame]; omega, ?_⟩
-  intro j hj
-  have hj' : j + 2 < (frame (b :: u)).length := by
-    rw [length_frame] at hj
-    omega
-  have hm := hmatch (j + 2) hj'
-  rw [show i + (j + 2) = i + 2 + j by omega] at hm
-  simpa [frame_cons] using hm
-
-private inductive FramePrefixState
-  | marker
-  | bit
-  deriving DecidableEq
-
-private instance : Finite FramePrefixState :=
-  Finite.of_surjective (fun b : Bool => if b then .marker else .bit) fun q => by
-    cases q; exacts [⟨true, rfl⟩, ⟨false, rfl⟩]
-
-/-- Zero-work-tape machine reading only `frame u` from `frame u ++ v` and halting immediately at
-the frame terminator, emitting `u` in `2 * u.length + 1` steps. -/
-private noncomputable def readFramePrefixTM : MultiTapeTM 0 Bool FramePrefixState :=
-  MultiTapeTM.ofTr .marker fun q inp _ =>
-    match q, inp with
-    | .marker, some true =>
-        { inputTape := 1, workTapes := Fin.elim0, output := none, state := some .bit }
-    | .marker, _ =>
-        { inputTape := 0, workTapes := Fin.elim0, output := none, state := none }
-    | .bit, some b =>
-        { inputTape := 1, workTapes := Fin.elim0, output := some b, state := some .marker }
-    | .bit, none =>
-        { inputTape := 0, workTapes := Fin.elim0, output := none, state := none }
-
-private def framePrefixCfg (input : List Bool) (st : Option FramePrefixState)
-    (pos : Fin (input.length + 2)) (o : List Bool) : Cfg 0 Bool FramePrefixState input :=
-  ⟨st, pos, fun _ _ => none, fun _ => 0, o⟩
-
-private theorem runFrom_readFramePrefixTM (u v : List Bool) (i : ℕ)
-    (hi : i + (frame u).length ≤ v.length)
-    (hmatch : ∀ j < (frame u).length, v[i + j]? = (frame u)[j]?)
-    (o : List Bool) :
-    readFramePrefixTM.runFrom
-      (framePrefixCfg v (some .marker) ⟨i + 1, by omega⟩ o) (2 * u.length + 1) =
-      framePrefixCfg v none ⟨i + 2 * u.length + 1, by
-        have := length_frame u; omega⟩ (o ++ u) := by
-  induction u generalizing i o with
-  | nil =>
-    obtain ⟨hi_lt, hget⟩ := frameMatch_nil hi hmatch
-    have hsym : (framePrefixCfg v (some .marker) ⟨i + 1, by omega⟩ o).inputSymbol = some false := by
-      rw [inputSymbolInner i (by simp [framePrefixCfg]; omega) hi_lt, hget]
-    conv_lhs => rw [show 2 * ([] : List Bool).length + 1 = 1 from rfl]
-    rw [runFrom_one, step_of_state rfl, hsym]
-    tm_step [framePrefixCfg, readFramePrefixTM]
-  | cons b u ih =>
-    obtain ⟨hi0, hi1, hget0, hget1, hi', hmatch'⟩ := frameMatch_cons hi hmatch
-    have hsym0 : (framePrefixCfg v (some .marker) ⟨i + 1, by omega⟩ o).inputSymbol = some true := by
-      rw [inputSymbolInner i (by simp [framePrefixCfg]; omega) hi0, hget0]
-    have hsym1 : (framePrefixCfg v (some .bit) ⟨i + 2, by omega⟩ o).inputSymbol = some b := by
-      rw [inputSymbolInner (i + 1) (by simp [framePrefixCfg]; omega) hi1, hget1]
-    have hstep0 : readFramePrefixTM.step (framePrefixCfg v (some .marker) ⟨i + 1, by omega⟩ o) =
-        framePrefixCfg v (some .bit) ⟨i + 2, by omega⟩ o := by
-      rw [step_of_state rfl, hsym0]
-      tm_step [framePrefixCfg, readFramePrefixTM]
-    have hstep1 : readFramePrefixTM.step (framePrefixCfg v (some .bit) ⟨i + 2, by omega⟩ o) =
-        framePrefixCfg v (some .marker) ⟨i + 3, by omega⟩ (o ++ [b]) := by
-      rw [step_of_state rfl, hsym1]
-      tm_step [framePrefixCfg, readFramePrefixTM]
-    conv_lhs =>
-      rw [show 2 * (b :: u).length + 1 = 1 + (1 + (2 * u.length + 1)) by
-        simp only [List.length_cons]; omega]
-    rw [runFrom_add, runFrom_one, hstep0, runFrom_add, runFrom_one, hstep1,
-      show (⟨i + 3, by omega⟩ : Fin (v.length + 2)) = ⟨i + 2 + 1, by omega⟩ from rfl,
-      ih (i + 2) hi' hmatch' (o ++ [b])]
-    congr 1
-    · ext; simp only [List.length_cons]; omega
-    · simp only [List.append_assoc, List.singleton_append]
-
-/-- Sublinear first projection from `encPair encA encBits`: reads `frame (encA a)` in time
-`O(|encA a|)` and charged space `O(|encA a|)` (realized by a zero-work-tape machine), without
-scanning the second component `v`. -/
-theorem ComputableInO.fstAfterFrame {α : Type} (encA : α ↪ List Bool) :
-    ComputableInO (fun p : α × List Bool => p.1) (encPair encA encBits) encA
+/-- The first component of a pair, in time and charged space linear in its own encoding: the
+machine appends what `frameValueReader` reads to a work tape and emits that tape, so the second
+component is not scanned. -/
+theorem ComputableInO.fstAfterFrame {α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
+    ComputableInO (fun p : α × β => p.1) (encPair encA encB) encA
       (fun p => (encA p.1).length) (fun p => (encA p.1).length) := by
-  refine ⟨2, ⟨0, FramePrefixState, inferInstance, readFramePrefixTM, fun ⟨a, v⟩ => ?_⟩,
+  refine ⟨30, ⟨2, _, inferInstance, (appendRead frameValueReader 0).seq
+    (emitWord (Function.Embedding.refl (Fin (0 + 2))) true).freezeInput, fun ⟨a, b⟩ => ?_⟩,
     fun ⟨a, _⟩ => by dsimp only; omega⟩
-  simp only [encPair_apply, encBits, Function.Embedding.refl_apply]
   set u := encA a
-  have hrun := runFrom_readFramePrefixTM u (frame u ++ v) 0 (by simp) (frameMatch_append u v) []
-  have hinit : readFramePrefixTM.initCfg (frame u ++ v) =
-      framePrefixCfg (frame u ++ v) (some .marker) ⟨0 + 1, by simp⟩ [] := by
-    tm_step [framePrefixCfg, readFramePrefixTM]
-  rw [← hinit, List.nil_append] at hrun
-  have hhalt : (readFramePrefixTM.runFrom (readFramePrefixTM.initCfg (frame u ++ v))
-      (2 * u.length + 1)).Halted := by rw [hrun]; rfl
-  have htime_le : 2 * u.length + 1 ≤ 2 * (u.length + 1) := by omega
-  refine ⟨⟨2 * u.length + 1, hhalt, by rw [hrun]; rfl⟩,
-    runsInTime_iff_halted.mpr (by
-      rw [runFrom_eq_of_halt _ _ htime_le hhalt]; exact hhalt),
-    MultiTapeNTM.runsInSpace_zero_tapes _ _ _⟩
+  set v := encB b
+  have hr : frameValueReader.read frameValueReader.q₀ (frame u ++ v) =
+      (u, (frame u).length) := read_frameValueReader u v
+  have h₁ := (transformsTapesAt_appendRead frameValueReader (0 : Fin 2) (frame u ++ v)
+    ⟨1, by simp⟩ (by simp) []).wordsAt (p := 1) (p' := 1 + (frame u).length) (ws := fun _ => [])
+    (ws' := Function.update (fun _ => []) 0 u) (e := [])
+    (fun q hq => ⟨rfl, hq, rfl⟩) (fun _ _ _ _ _ hQ => by
+      simpa only [Nat.sub_self, List.drop_zero, hr, List.nil_append] using hQ)
+  have h₂ := ((transformsTapes_emitWord (Function.Embedding.refl (Fin (0 + 2))) true u).words
+    (ws := Function.update (fun _ => []) 0 u) (ws' := Function.update (fun _ => []) 0 u) (e := u)
+    (fun _ => ⟨by simp, by simp⟩) (fun _ _ _ h => h)).freezeInput (frame u ++ v)
+    (1 + (frame u).length)
+  obtain ⟨p', ws', _, hrun, ⟨_, _, _, rfl⟩, hspace⟩ := ((h₁.seq h₂).mono
+    (t' := 30 * (u.length + 1)) (s' := 30 * (u.length + 1))
+    (by simp only [Nat.sub_self, List.drop_zero, hr, length_frame]; simp; omega)
+    (by simp only [Nat.sub_self, List.drop_zero, hr]; simp; omega)) _ ⟨1, by simp⟩ _ []
+    ⟨rfl, rfl, rfl⟩
+  obtain ⟨rp, h0, h1, h2, h3⟩ := (exists_runPath_iff_runFrom rfl).mpr
+    ⟨by simpa [wordsCfgAt, Cfg.init_eq_wordsCfg] using hrun,
+     by simpa [wordsCfgAt, Cfg.init_eq_wordsCfg] using hspace⟩
+  exact computesInTimeAndSpace_iff_exists_runPath.mpr
+    ⟨rp, h0, (congrArg Cfg.Halted h1).mpr rfl, (congrArg Cfg.output h1).trans rfl, h2, h3⟩
+
+private lemma symbol_of_drop {k : ℕ} {State : Type} {w rest : List Bool} {a : Bool} {i : ℕ}
+    (hd : w.drop i = a :: rest) (c : Cfg k Bool State w) (hc : c.inputPos.val = i + 1) :
+    c.inputSymbol = some a ∧ w.drop (i + 1) = rest := by
+  have hi : i < w.length := by by_contra h; simp [List.drop_of_length_le (not_lt.mp h)] at hd
+  obtain ⟨ha, hr⟩ := List.cons_eq_cons.mp ((List.drop_eq_getElem_cons hi).symm.trans hd)
+  exact ⟨by rw [inputSymbolInner i (by omega) hi, ha], hr⟩
 
 private inductive CopyAfterFrameState
   | skipMarker
@@ -231,51 +131,35 @@ private def copyCfg (input : List Bool) (st : Option CopyAfterFrameState)
     Cfg 1 Bool CopyAfterFrameState input :=
   ⟨st, pos, fun _ => tapeOfList w, fun _ => wp, o⟩
 
-private theorem runFrom_copyLenAfterFrame_skip (u w Lword : List Bool) (i : ℕ)
-    (hi : i + (frame u).length ≤ w.length)
-    (hmatch : ∀ j < (frame u).length, w[i + j]? = (frame u)[j]?) (o : List Bool) :
+private theorem runFrom_copyLenAfterFrame_skip (u rest w Lword : List Bool) (i : ℕ)
+    (hw : w.drop i = frame u ++ rest) (hi : i + 2 * u.length + 2 < w.length + 2) (o : List Bool) :
     copyLenAfterFrameTM.runFrom
       (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) (2 * u.length + 1) =
-      copyCfg w (some .copy) ⟨i + 2 * u.length + 2, by have := length_frame u; omega⟩
-        Lword 0 o := by
+      copyCfg w (some .copy) ⟨i + 2 * u.length + 2, hi⟩ Lword 0 o := by
   induction u generalizing i with
   | nil =>
-    obtain ⟨hi_lt, hget⟩ := frameMatch_nil hi hmatch
-    have hsym : (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o).inputSymbol =
-        some false := by
-      rw [inputSymbolInner i (by simp [copyCfg]; omega) hi_lt, hget]
-    conv_lhs => rw [show 2 * ([] : List Bool).length + 1 = 1 from rfl]
-    rw [runFrom_one]
-    have hst : copyLenAfterFrameTM.step
-        (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) =
-        copyCfg w (some .copy) ⟨i + 2, by omega⟩ Lword 0 o := by
-      rw [step_of_state rfl, hsym]
+    have h := (symbol_of_drop hw (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) rfl).1
+    have hs : copyLenAfterFrameTM.step (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) =
+        copyCfg w (some .copy) ⟨i + 2, by simpa using hi⟩ Lword 0 o := by
+      rw [step_of_state rfl, h]
       tm_step [copyCfg, copyLenAfterFrameTM]
-    exact hst
+    exact hs
   | cons b u ih =>
-    obtain ⟨hi0, hi1, hget0, hget1, hi', hmatch'⟩ := frameMatch_cons hi hmatch
-    have hsym0 : (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o).inputSymbol =
-        some true := by
-      rw [inputSymbolInner i (by simp [copyCfg]; omega) hi0, hget0]
-    have hsym1 : (copyCfg w (some .skipBit) ⟨i + 2, by omega⟩ Lword 0 o).inputSymbol =
-        some b := by
-      rw [inputSymbolInner (i + 1) (by simp [copyCfg]; omega) hi1, hget1]
-    have hstep0 : copyLenAfterFrameTM.step
-        (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) =
+    simp only [List.length_cons] at hi
+    rw [frame_cons] at hw
+    have h0 := symbol_of_drop hw (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) rfl
+    have h1 := symbol_of_drop h0.2 (copyCfg w (some .skipBit) ⟨i + 2, by omega⟩ Lword 0 o) rfl
+    have hs0 : copyLenAfterFrameTM.step (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) =
         copyCfg w (some .skipBit) ⟨i + 2, by omega⟩ Lword 0 o := by
-      rw [step_of_state rfl, hsym0]
+      rw [step_of_state rfl, h0.1]
       tm_step [copyCfg, copyLenAfterFrameTM]
-    have hstep1 : copyLenAfterFrameTM.step
-        (copyCfg w (some .skipBit) ⟨i + 2, by omega⟩ Lword 0 o) =
-        copyCfg w (some .skipMarker) ⟨i + 3, by omega⟩ Lword 0 o := by
-      rw [step_of_state rfl, hsym1]
+    have hs1 : copyLenAfterFrameTM.step (copyCfg w (some .skipBit) ⟨i + 2, by omega⟩ Lword 0 o) =
+        copyCfg w (some .skipMarker) ⟨i + 2 + 1, by omega⟩ Lword 0 o := by
+      rw [step_of_state rfl, h1.1]
       tm_step [copyCfg, copyLenAfterFrameTM]
-    conv_lhs =>
-      rw [show 2 * (b :: u).length + 1 = 1 + (1 + (2 * u.length + 1)) by
-        simp only [List.length_cons]; omega]
-    rw [runFrom_add, runFrom_one, hstep0, runFrom_add, runFrom_one, hstep1,
-      show (⟨i + 3, by omega⟩ : Fin (w.length + 2)) = ⟨i + 2 + 1, by omega⟩ from rfl,
-      ih (i + 2) hi' hmatch']
+    conv_lhs => rw [show 2 * (b :: u).length + 1 = 1 + (1 + (2 * u.length + 1)) by
+      simp only [List.length_cons]; omega]
+    rw [runFrom_add, runFrom_one, hs0, runFrom_add, runFrom_one, hs1, ih (i + 2) h1.2 (by omega)]
     congr 1
     ext; simp only [List.length_cons]; omega
 
@@ -345,8 +229,8 @@ private theorem exists_runPath_copyLenAfterFrame (u v : List Bool) (L : ℕ) :
         (fun _ => List.replicate L true) [] ∧
       p.last.Halted ∧ p.last.output = v.take L ∧
       p.time ≤ 2 * u.length + L + 2 ∧ p.space ≤ 2 * u.length + L + 3 := by
-  have hskip := runFrom_copyLenAfterFrame_skip u (frame u ++ v) (List.replicate L true) 0
-    (by simp) (frameMatch_append u v) []
+  have hskip := runFrom_copyLenAfterFrame_skip u v (frame u ++ v) (List.replicate L true) 0
+    (by simp) (by simp; omega) []
   obtain ⟨t, ht, pos, wp, hcopy⟩ := runFrom_copyLenAfterFrame_copy (frame u ++ v) L L
     (2 * u.length + 1) 0 (by simp) (by omega) []
   have hcomb : copyLenAfterFrameTM.runFrom
@@ -375,23 +259,22 @@ private theorem exists_runPath_copyLenAfterFrame (u v : List Bool) (L : ℕ) :
     have hpt : p.time = 2 * u.length + 1 + t := rfl
     omega
 
-/-- Sublinear prefix extraction: given `L : α → ℕ` computable from `encA` into unary in time
-`O(T_L a)` and charged space `O(S_L a)`, extracting `v.take (L a)` from
-`encPair encA encBits (a, v)` is computable in time `O(|encA a| + T_L a + L a)` and charged space
-`O(|encA a| + S_L a + L a)`, without reading past `v.take (L a)`. -/
+/-- Extracting `v.take (L a)` from `encPair encA encBits (a, v)`, for a length `L` computed in unary
+in time `T_L` and charged space `S_L`. The bounds do not depend on `v`; they cover `L a` itself, as
+computing `L a` in unary takes at least that long. -/
 theorem ComputableInO.takeAfterFrame {α : Type} {encA : α ↪ List Bool}
     {L T_L S_L : α → ℕ} (hL : ComputableInO L encA encUnary T_L S_L) :
     ComputableInO (fun p : α × List Bool => p.2.take (L p.1))
       (encPair encA encBits) encBits
-      (fun p => (encA p.1).length + T_L p.1 + L p.1)
-      (fun p => (encA p.1).length + S_L p.1 + L p.1) := by
+      (fun p => (encA p.1).length + T_L p.1) (fun p => (encA p.1).length + S_L p.1) := by
   have hcompL : ComputableInO (fun p : α × List Bool => L p.1)
       (encPair encA encBits) encUnary
       (fun p => (encA p.1).length + T_L p.1) (fun p => (encA p.1).length + S_L p.1) :=
-    hL.comp (ComputableInO.fstAfterFrame encA)
-  obtain ⟨c, ⟨k, Q, hfin, tmL, htmL⟩, -⟩ := Internal.NormalForm.inO hcompL
+    hL.comp (ComputableInO.fstAfterFrame encA encBits)
+  obtain ⟨c, ⟨k, Q, hfin, tmL, htmL⟩, hlen⟩ := Internal.NormalForm.inO hcompL
   let tm := tmL.outputToWord.seq (copyLenAfterFrameTM.extendTapes (tapeEmb (Fin.last k)))
-  let C : ℕ := c + 2 * k + 20
+  let C : ℕ := 6 * c + 2 * k + 20
+  have hC (n : ℕ) : C * n = 6 * (c * n) + 2 * k * n + 20 * n := by dsimp only [C]; ring
   refine ⟨C, ⟨k + 1, _, inferInstance, tm, fun ⟨a, v⟩ => ?_⟩, fun ⟨a, v⟩ => ?_⟩
   · simp only [encPair_apply, encBits, Function.Embedding.refl_apply]
     set u := encA a
@@ -428,43 +311,42 @@ theorem ComputableInO.takeAfterFrame {α : Type} {encA : α ↪ List Bool}
       rw [hq_last]
       simpa [p₁_ext, embedHom_apply, Cfg.mapState] using hp₁_out
     have hlen_u : (encUnary (L a)).length = L a := by simp
-    have hT_le : q.time ≤ C * (u.length + T_L a + L a + 1) := by
+    have hT_le : q.time ≤ C * (u.length + T_L a + 1) := by
       change q.length ≤ _
       change p₀.length ≤ c * (u.length + T_L a + 1) + (encUnary (L a)).length + 2 at hp₀_time
       change p₁.length ≤ 2 * u.length + L a + 2 at hp₁_time
       have hp₁_t : p₁_ext.length = p₁.length := rfl
       rw [hlen_u] at hp₀_time
-      have hmul1 := Nat.mul_le_mul_left c (show u.length + T_L a + 1 ≤ u.length + T_L a + L a + 1 by
-        omega)
-      have hCeq : C * (u.length + T_L a + L a + 1) =
-          c * (u.length + T_L a + L a + 1) + 2 * k * (u.length + T_L a + L a + 1) +
-            20 * (u.length + T_L a + L a + 1) := by dsimp only [C]; ring
+      have hL1 := (htmL (a, v)).length_output_le
+      rw [hlen_u] at hL1
+      change L a ≤ c * (u.length + T_L a + 1) at hL1
+      have hCeq := hC (u.length + T_L a + 1)
       omega
-    have hS_le : q.space ≤ C * (u.length + S_L a + L a + 1) := by
+    have hS_le : q.space ≤ C * (u.length + S_L a + 1) := by
       have hp₁_s : p₁_ext.space ≤ p₁.space + ((k + 1) - 1) := space_map_embedHom_le ..
       change p₀.space ≤ c * (u.length + S_L a + 1) + 2 * (encUnary (L a)).length + k + 4
         at hp₀_space
       rw [hlen_u] at hp₀_space
-      have hmul1 := Nat.mul_le_mul_left c (show u.length + S_L a + 1 ≤ u.length + S_L a + L a + 1 by
-        omega)
-      have hmulk : 2 * k ≤ 2 * k * (u.length + S_L a + L a + 1) :=
+      have hL1 := hlen (a, v)
+      rw [hlen_u] at hL1
+      change L a ≤ c * (u.length + S_L a + 1) at hL1
+      have hmulk : 2 * k ≤ 2 * k * (u.length + S_L a + 1) :=
         Nat.le_mul_of_pos_right (2 * k) (by omega)
-      have hCeq : C * (u.length + S_L a + L a + 1) =
-          c * (u.length + S_L a + L a + 1) + 2 * k * (u.length + S_L a + L a + 1) +
-            20 * (u.length + S_L a + L a + 1) := by dsimp only [C]; ring
+      have hCeq := hC (u.length + S_L a + 1)
       omega
     have hq_run : tm.runFrom (tm.initCfg (frame u ++ v)) q.time = q.last := by
       rw [← hq_init]; exact (runPath_last_eq_runFrom q).symm
     refine ⟨⟨q.time, by rw [hq_run]; exact hq_halt, by rw [hq_run]; exact hq_out⟩, ?_, ?_⟩
     · refine runsInTime_iff_halted.mpr ?_
       have hrunT : tm.runFrom (tm.initCfg (frame u ++ v))
-          (C * (u.length + T_L a + L a + 1)) = q.last := by
+          (C * (u.length + T_L a + 1)) = q.last := by
         rw [← hq_init]; exact runFrom_eq_of_runPath hq_halt hT_le
       rw [hrunT]; exact hq_halt
     · exact runsInSpace_of_runPath hq_init hq_halt hS_le
-  · simp only [encBits, Function.Embedding.refl_apply]
-    have h1 : (v.take (L a)).length ≤ L a := List.length_take_le _ _
-    have hC1 : 1 ≤ C := by dsimp only [C]; omega
-    nlinarith
+  · have hL1 := hlen (a, v)
+    rw [encUnary_apply, List.length_replicate] at hL1
+    rw [encBits_apply]
+    refine (List.length_take_le _ _).trans (hL1.trans (Nat.mul_le_mul_right _ ?_))
+    dsimp only [C]; omega
 
 end Turing.MultiTapeTM

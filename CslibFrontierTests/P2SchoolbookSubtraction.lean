@@ -9,16 +9,16 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryNormalization
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySubtraction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
-# Schoolbook subtraction: borrow execution, orientation and independent resources
+# Schoolbook subtraction: borrow execution, operand order and independent resources
 
-The word fold subtracts the second operand from the first. The quantitative `natSub` certificate
-instead consumes `(subtrahend, minuend)`, while the ordinary `binary_sub` facade uses the usual
-`(minuend, subtrahend)` order. Concrete asymmetric cases and pair-encoding lengths distinguish
-these conventions. The composed client reserves one unit after taking the truncated difference.
+The word fold subtracts the second operand from the first, as do the `natSub` certificates and the
+`binary_sub` facade. Asymmetric cases and pair-encoding lengths distinguish the operands. The
+composed client reserves one unit after taking the truncated difference.
 -/
 
 open Turing.MultiTapeTM
@@ -33,15 +33,19 @@ example :
     (run 10 3).1 = false ∧ (run 10 3).2.foldr Nat.bit 0 = 7 := by
   decide +kernel
 
--- Exercise the consuming realization itself, including both emptied cursors, long borrow,
--- and underflow. The padded output is decoded only when its final borrow is false.
+-- The zip transducer itself, on the digits of 65536 and 1: the borrow passes sixteen zeros, the
+-- missing subtrahend digits read as zero, and canonical output drops the leading zero.
 example :
-    let run (a b : ℕ) := (a.bits ++ b.bits).foldl BinarySub.cursorStep
-      ((a.bits, b.bits), (false, []));
-    run 65536 1 = (([], []), (false, List.replicate 16 true ++ [false, false])) ∧
-    run 3 10 = (([], []), (true, [true, false, false, true, true, true])) ∧
-    (if (run 65536 1).2.1 then 0 else ofBits (run 65536 1).2.2) = 65535 ∧
-    (if (run 3 10).2.1 then 0 else ofBits (run 3 10).2.2) = 0 := by
+    let run := BinarySub.zipTransducer.run false (65536 : ℕ).bits (1 : ℕ).bits;
+    run = List.replicate 16 true ++ [false] ∧ encNat (ofBits run) = List.replicate 16 true := by
+  have h₁ : (65536 : ℕ).bits = List.replicate 16 false ++ [true] := by decide +kernel
+  have h₂ : (1 : ℕ).bits = [true] := by decide +kernel
+  have hrun : BinarySub.zipTransducer.run false (65536 : ℕ).bits (1 : ℕ).bits =
+      List.replicate 16 true ++ [false] := by
+    rw [h₁, h₂]
+    simp [List.replicate, BinarySub.zipTransducer, BinarySub.subStep, BinarySub.borrow]
+  refine ⟨hrun, ?_⟩
+  rw [hrun, encNat_apply, bits_ofBits]
   decide +kernel
 
 -- Reuse the retained correctness law for the two decoded boundary results.
@@ -59,25 +63,25 @@ example :
     L (65536, 65537) = 52 ∧ (L (65536, 65537) + 1) ^ 2 = 2809 := by
   decide +kernel
 
--- The client reserves one unit after b-a. It consumes the new quantitative contract, keeps
--- linear space independently of quadratic time, and exercises the ordinary arithmetic facade.
+-- The client reserves one unit after a-b. It consumes the linear-time certificate and the
+-- ordinary arithmetic facade.
 example :
     let L (p : ℕ × ℕ) := (encPair encNat encNat p).length;
-    let remaining (p : ℕ × ℕ) := p.2 - p.1 - 1;
+    let remaining (p : ℕ × ℕ) := p.1 - p.2 - 1;
     ComputableInO remaining (encPair encNat encNat) encNat
       (fun p => (L p + 1) ^ 2) (fun p => L p + 1) ∧
     ComputableInSpace remaining (encPair encNat encNat) encNat (fun p => L p + 1) ∧
     ComputableInPolyTime remaining (encPair encNat encNat) encNat ∧
-    remaining (3, 10) = 6 ∧ remaining (10, 3) = 0 ∧ remaining (65536, 65537) = 0 := by
+    remaining (10, 3) = 6 ∧ remaining (3, 10) = 0 ∧ remaining (65537, 65536) = 0 := by
   dsimp only
-  have h := ComputableInO.natPred.comp ComputableInO.natSub
+  have h := ComputableInO.natPred.comp (ComputableInO.of_linear ComputableInDegree.natSub)
   have hlen (p : ℕ × ℕ) :
-      (encNat (p.2 - p.1)).length ≤ (encPair encNat encNat p).length := by
-    have hsize : (encNat (p.2 - p.1)).length ≤ (encNat p.2).length := by
+      (encNat (p.1 - p.2)).length ≤ (encPair encNat encNat p).length := by
+    have hsize : (encNat (p.1 - p.2)).length ≤ (encNat p.1).length := by
       simpa only [encNat_apply, Nat.size_eq_bits_len] using
-        Nat.size_le_size (Nat.sub_le p.2 p.1)
-    exact hsize.trans (length_le_encPair_right encNat encNat p)
-  have hremaining : ComputableInO (fun p : ℕ × ℕ => p.2 - p.1 - 1)
+        Nat.size_le_size (Nat.sub_le p.1 p.2)
+    exact hsize.trans (length_le_encPair_left encNat encNat p)
+  have hremaining : ComputableInO (fun p : ℕ × ℕ => p.1 - p.2 - 1)
       (encPair encNat encNat) encNat
       (fun p => ((encPair encNat encNat p).length + 1) ^ 2)
       (fun p => (encPair encNat encNat p).length + 1) := by
@@ -89,8 +93,8 @@ example :
   refine ⟨hremaining, ComputableInSpace.of_inO hremaining, ?_,
     by decide +kernel, by decide +kernel, by decide +kernel⟩
   exact ComputableInPolyTime.binary_sub'
-    (ComputableInPolyTime.binary_sub' (ComputableInPolyTime.snd encNat encNat)
-      (ComputableInPolyTime.fst encNat encNat)) (ComputableInPolyTime.const 1)
+    (ComputableInPolyTime.binary_sub' (ComputableInPolyTime.fst encNat encNat)
+      (ComputableInPolyTime.snd encNat encNat)) (ComputableInPolyTime.const 1)
 
 -- Consume the low normalizer in a numeric client. Malformed padding must not enlarge output
 -- or force the workspace budget to match the quadratic time of the following predecessor.

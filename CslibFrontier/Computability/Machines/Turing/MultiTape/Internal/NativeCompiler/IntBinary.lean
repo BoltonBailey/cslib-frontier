@@ -132,14 +132,8 @@ canonicalizes the resulting little-endian word. -/
   let less := boolToTest.comp natLtBool
   let zero := const (encPair encNat encNat) encNat 0
   let difference := bitsToNat.comp raw
-  exact (ite less zero difference).ofOutputEq fun input => by
-    apply congrArg encNat
-    by_cases h : input.1 < input.2
-    · simp [h, Nat.le_of_lt h]
-    · simp only [h, decide_false, id_eq, Bool.false_eq_true, ↓reduceIte]
-      rw [BinarySub.ofBits_run_zipTransducer_of_le input.1.bits input.2.bits]
-      · simp only [ofBits, Nat.foldr_bit_bits]
-      · simpa only [ofBits, Nat.foldr_bit_bits] using Nat.le_of_not_gt h
+  exact (ite less zero difference).ofOutputEq fun input =>
+    congrArg encNat (BinarySub.sub_eq_ite_zipTransducer input.1 input.2)
 
 /-- The magnitude of a canonical signed-binary integer, by dropping its first sign bit. -/
 @[expose] def intBinNatAbs :

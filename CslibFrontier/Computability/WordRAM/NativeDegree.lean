@@ -109,8 +109,7 @@ theorem checkedSub_degree :
     ComputableInDegree (Basis.standard.genericModel.checkedOp (.bin .sub))
       encWidthOperands (encOption encNat) 2 1 :=
   checkFits_degree (k := 2) (val := fun p : ℕ × (Fin 2 → ℕ) => p.2 0 - p.2 1)
-    ((degree_of_quadratic ComputableInO.natSub).comp
-      ((operand_degree 1).prod (operand_degree 0))).mono
+    (ComputableInDegree.natSub.comp ((operand_degree 0).prod (operand_degree 1))).mono
 
 /-- A literal is checked against the unary width in quadratic time. -/
 theorem checkedConstant_degree (B : Basis) (c : ℕ) :
