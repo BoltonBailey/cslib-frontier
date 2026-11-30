@@ -10,6 +10,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.RadialHomotopy
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
 import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
 import Mathlib.Analysis.SpecialFunctions.Complex.CircleMap
@@ -70,6 +71,28 @@ private theorem drawing_embedding : drawing.IsEmbedding where
     all_goals
       norm_num at hre
       linarith [ha.1, ha.2, hb.1, hb.2]
+
+-- At a leaf, the boundary walk reverses its dart and uses the unique open sector.
+example :
+    let b : twoEdges.Dart := (⟨0, by decide⟩, false)
+    ∃ (cuts : drawing.DiskCuts) (r : Graph.RotationSystem twoEdges) (θ : Real.Angle),
+      r.faceNext b.reverse = b ∧ cuts.InVertexSector r b θ ∧
+      ∃! d : twoEdges.Dart, d.vertex = b.vertex ∧ cuts.InVertexSector r d θ := by
+  let b : twoEdges.Dart := (⟨0, by decide⟩, false)
+  have hdecl : ∀ v ∈ twoEdges.incidenceVertices, v ∈ twoEdges.vertices := by decide
+  obtain ⟨cuts⟩ := drawing_embedding.exists_diskCuts hdecl
+  obtain ⟨r, _, hclock⟩ := cuts.exists_rotation drawing_embedding hdecl
+  let θ := cuts.direction b + (Real.pi : Real.Angle)
+  have hθ : θ ≠ cuts.direction b := fun he =>
+    Real.Angle.pi_ne_zero (add_left_cancel (he.trans (add_zero _).symm))
+  have hleaf : ∀ c : twoEdges.Dart, c.vertex = b.vertex → c = b := by decide
+  have hvertex : b.reverse.reverse.vertex = b.vertex := by rw [Graph.Dart.reverse_reverse]
+  have hturn := (cuts.faceNext_eq_and_inVertexSector_iff hclock (θ := θ) hvertex).mpr (by
+    rw [Graph.Dart.reverse_reverse, ite_eq_left rfl]
+    exact ⟨hleaf, hθ⟩)
+  exact ⟨cuts, r, θ, hturn.1, hturn.2,
+    cuts.existsUnique_vertexSector drawing_embedding hclock b (fun c hc => by
+      simpa only [hleaf c hc] using hθ)⟩
 
 -- Adjacent edges take different time windows and every disk avoids its prescribed point.
 example :
