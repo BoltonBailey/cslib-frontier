@@ -3346,6 +3346,7 @@ public import CslibFrontier.Computability.Circuit.SumOfTerms.Basic
 public import CslibFrontier.Probability.ProductConditioning.SideInformation
 public import CslibFrontier.Foundations.Algebra.GeometricTail
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RepeatUntilBlank
+public import CslibFrontier.Computability.Complexity.Problems.QuadraticGaussSum.Algorithm
 public import CslibFrontier.Crypto.Computational.MLDSA.KeyOnly
 public import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorLive
@@ -10745,6 +10746,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.Parity
 public import CslibFrontier.Logics.Propositional.CNF.Gadgets
 public import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 public import CslibFrontier.Foundations.NumberTheory.CRTFiniteSet
+public import CslibFrontier.Computability.Complexity.Problems.QuadraticGaussSum.PolyTime
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.CorrDigraph
 public import CslibFrontier.Foundations.Data.Code.ListDecoding
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialDerivatives
