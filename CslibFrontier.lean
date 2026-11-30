@@ -1280,6 +1280,7 @@ public import CslibFrontier.Computability.Machines.AuxPDA.Counting
 public import CslibFrontier.Computability.DecisionTree.Dual
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.SectionPairing
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PotentialLine
+public import CslibFrontier.GameTheory.Market.SpendingConstraint
 public import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Prune
 public import CslibFrontier.Crypto.Computational.IndexedSignature.Double
