@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Foundations.Control.Except
 import CslibFrontier.Languages.Electrical.NetlistCertificate
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
@@ -42,20 +43,10 @@ namespace CslibFrontierTests.NetlistText
 
 open Set Matrix Mathlib.Tactic.Matrix Cslib.LinearAlgebra Cslib.Electrical Cslib.Electrical.Text
 
-/-- The netlist read from a text, if it is accepted (kernel-decidable, unlike equality in
-`Except`). -/
-def okOf : Except String ParsedNetlist → Option ParsedNetlist
-  | .ok P => some P
-  | .error _ => none
-
 /-- The message of a rejected text. -/
 def errorOf : Except String ParsedNetlist → Option String
   | .ok _ => none
   | .error e => some e
-
-theorem eq_ok_of_okOf {e : Except String ParsedNetlist} {P : ParsedNetlist}
-    (h : okOf e = some P) : e = .ok P := by
-  cases e <;> simp_all [okOf]
 
 /-! ### RC low-pass filter -/
 
@@ -80,7 +71,7 @@ abbrev rcParsed : ParsedNetlist where
 
 /-- **The reading of the text.** -/
 theorem rcText_parse : parse rcText = .ok rcParsed :=
-  eq_ok_of_okOf (by decide +kernel)
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
 
 /-- The certificate of `rcText`. -/
 def rcCert : NetlistCert where
@@ -313,13 +304,14 @@ example : errorOf (parse "t\n.probe v b\nR1 a 0 1k\n.end\n") = some "probe of an
 
 /-- Accepted: comment lines (also indented), blank lines, trailing blanks, `\r\n` line ends, an
 upper-case `.END`, blank lines after it, and a text ending without a newline. -/
-example : okOf (parse "t\r\n* comment\r\n  * indented comment\r\n\r\nR1 a 0 1k \t\r\n.END\r\n \n") =
-    okOf (parse "t\nR1 a 0 1k\n.end") := by
+example :
+    (parse "t\r\n* comment\r\n  * indented comment\r\n\r\nR1 a 0 1k \t\r\n.END\r\n \n").toOption =
+      (parse "t\nR1 a 0 1k\n.end").toOption := by
   decide +kernel
-example : (okOf (parse "t\nR1 a 0 1k\n.end")).isSome = true := by decide +kernel
+example : (parse "t\nR1 a 0 1k\n.end").toOption.isSome = true := by decide +kernel
 
 /-- The first line is the title whatever it contains: here the netlist is empty. -/
-example : okOf (parse "R1 a 0 1k\n.end\n") =
+example : (parse "R1 a 0 1k\n.end\n").toOption =
     some ⟨⟨0, 0, []⟩, [], [], []⟩ := by
   decide +kernel
 
