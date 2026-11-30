@@ -4268,6 +4268,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cutting.
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedCompiler
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.WordRAM
 public import CslibFrontier.Foundations.BooleanAnalysis.DerandomizedBLR
+public import CslibFrontier.Computability.Communication.NIH.Protocol
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Defining
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialMeasurement
 public import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Arithmetic
@@ -9771,6 +9772,7 @@ public import CslibFrontier.Probability.HashFamily.Collisions
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep
 public import CslibFrontier.DataStructure.BTree.Comparisons.Range
 public import CslibFrontier.Probability.IID.Birthday
+public import CslibFrontier.Computability.Communication.NIH.ProductHellinger
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Failures
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.AndTree.Cell
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Blossom
@@ -11268,6 +11270,7 @@ public import CslibFrontier.Foundations.Quantum.Fourier
 public import CslibFrontier.DataStructure.Stack.Memory
 public import CslibFrontier.Foundations.Algebra.Covering.Duality
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.EXP3
+public import CslibFrontier.Probability.JensenShannon
 public import CslibFrontier.Computability.Complexity.Classes.Advice.LengthComparison
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Normal
 public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearLowerBound
