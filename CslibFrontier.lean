@@ -6803,6 +6803,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Lookup
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
 public import CslibFrontier.Computability.PCP.Approximation.MaxExactThreeSAT
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CharacteristicPorts
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CopyBlock
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Readback
 public import CslibFrontier.Computability.Communication.Lifting.DangerousProbability

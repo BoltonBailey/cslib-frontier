@@ -5014,6 +5014,8 @@ AI-authored, unrefereed preprints dated 24 November 2026.
 Bibliography keys `OpenAI2026HamiltonianPermanent` and `OpenAI2026EuclideanSpectrum`.
 The [graph obstruction](../CslibFrontier/Probability/MarkovChain/PortObstruction.lean) smooths a walk by barycentric averaging, realizes it with a finite set of labels and replaces each vertex by a copy of the candidate graph.
 This gives the explicit integer bound `n < (8d)^(2 ⌈7000(1+b)⌉)` on the order of a degree-`d` graph with uniform squared Poincaré constant `b` in a family of complete CAT(0) spaces without ports.
+[CharacteristicPorts.lean](../CslibFrontier/Computability/Circuit/Frontier/TensorNetwork/CharacteristicPorts.lean) states the library's ports predicate of a characteristic (`HasCharPorts`: the complete CAT(0) spaces whose distances are library prices over fields of that characteristic admit ports), proves that it is uniform library field ports over those fields, and so implies `HasPorts K` for each.
+It is not the predicate of Section 2.2, whose class is defined with spectral points additive on direct sums (Section 2.1): library ports give the paper's ports, but failure of the library test does not give the paper's no-ports case, and that comparison, like the paper's fact that the class depends only on the characteristic, is not formalized.
 [Graph amplification](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L54-L117).
 [Ports](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/port-graphs.tex#L10-L36).
 
