@@ -37,6 +37,8 @@ encoded tables, while its enormous fixed parameters prevent practical execution.
 * `Cslib.PCP.Encoded.Graph.exists_edge_bound_arithmeticAmplify`: polynomial edge growth.
 * `Cslib.PCP.Encoded.Graph.exists_arithmeticAmplification_of_gap_budget`: amplification with
   fewer rounds when the input already has a suitable gap.
+* `Cslib.PCP.Encoded.Graph.exists_nearLinear_arithmeticAmplification_of_gap_budget`: preservation
+  of a linear-times-polylogarithmic edge bound for a polylogarithmic gap budget.
 
 ## References
 
@@ -217,5 +219,45 @@ theorem exists_arithmeticAmplification_of_gap_budget {Input : Type} {input : Inp
       length_edges_amplifyIter _ _ _ _ _ _]
     exact Nat.mul_le_mul_right _ ((Nat.pow_le_pow_left (le_max_left factor 1) _).trans
       (Nat.pow_le_pow_right (le_max_right factor 1) (min_le_left _ _)))
+
+/-- If the starting graph has nearly linear edge count and its gap budget is polylogarithmic in
+the same size measure, amplification preserves a nearly linear edge count. The SAT-to-starting
+graph construction is supplied by the caller. -/
+theorem exists_nearLinear_arithmeticAmplification_of_gap_budget
+    {Input : Type} {input : Input ↪ List Bool} {graph : Input → Graph Constraint}
+    {budget size : Input → ℕ} {A B a b : ℕ}
+    (hgraph : ComputableInPolyTime graph input (encoding encConstraintTable))
+    (hwellFormed : ∀ x, (graph x).WellFormed)
+    (hbudget : ComputableInPolyTime budget input encUnary)
+    (hbudgetSize : ∀ x, budget x ≤ B * ((size x).size + 1) ^ b)
+    (hgraphSize : ∀ x, (graph x).edges.length ≤ A * (size x + 1) * ((size x).size + 1) ^ a) :
+    ∃ (f : Input → Graph Constraint) (C d : ℕ),
+      ComputableInPolyTime f input (encoding encConstraintTable) ∧
+      (∀ x, ((f x).toGraph id).Satisfiable ↔ ((graph x).toGraph id).Satisfiable) ∧
+      (∀ x, gap ≤ (budget x : ℝ) * ((graph x).toGraph id).unsatVal →
+        gap ≤ ((f x).toGraph id).unsatVal) ∧
+      ∀ x, (f x).edges.length ≤ C * (size x + 1) * ((size x).size + 1) ^ d := by
+  obtain ⟨f, factor, hf, hsat, hgap, hsize⟩ :=
+    exists_arithmeticAmplification_of_gap_budget hgraph hwellFormed hbudget
+  let k := Nat.clog 2 (max factor 1)
+  let K := 2 ^ k * (B + 1) ^ k
+  refine ⟨f, K * A, b * k + a, hf, hsat, hgap, fun x => ?_⟩
+  let L := (size x).size + 1
+  have hmul : factor ^ Nat.clog 2 (budget x) ≤ K * L ^ (b * k) := by
+    have hL : 1 ≤ L ^ b := Nat.one_le_pow _ _ (Nat.le_add_left _ _)
+    have hb1 : budget x + 1 ≤ (B + 1) * L ^ b := by
+      rw [Nat.add_mul, one_mul]
+      exact Nat.add_le_add (hbudgetSize x) hL
+    have hcr : factor ^ Nat.clog 2 (budget x) ≤ 2 ^ k * (budget x + 1) ^ k := by
+      calc _ ≤ max factor 1 ^ Nat.clog 2 (budget x) := Nat.pow_le_pow_left (le_max_left _ _) _
+        _ ≤ max factor 1 ^ Nat.clog 2 (budget x + 1) :=
+          Nat.pow_le_pow_right (Nat.zero_lt_one.trans_le (le_max_right _ _))
+            (Nat.clog_mono_right _ (Nat.le_succ _))
+        _ ≤ _ := Nat.pow_clog_le_pow_clog_mul_pow_clog Nat.one_lt_two _ (Nat.succ_ne_zero _)
+    exact hcr.trans <| (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hb1 k)).trans_eq
+      (by rw [mul_pow, Nat.pow_mul]; exact (Nat.mul_assoc _ _ _).symm)
+  calc (f x).edges.length ≤ (factor ^ Nat.clog 2 (budget x)) * (graph x).edges.length := hsize x
+    _ ≤ (K * L ^ (b * k)) * (A * (size x + 1) * L ^ a) := Nat.mul_le_mul hmul (hgraphSize x)
+    _ = K * A * (size x + 1) * L ^ (b * k + a) := by rw [pow_add]; ring
 
 end Cslib.PCP.Encoded.Graph
