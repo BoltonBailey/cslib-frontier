@@ -50,6 +50,15 @@ A failed replay at any selected gate disqualifies the transcript. -/
 private def LayerTranscript.toChoices (t : LayerTranscript C k) : LayerChoices C k :=
   fun g => (t g).map ProofTree.choices
 
+private theorem LayerTranscript.replay_toChoices [DecidableRel C.orChild]
+    (w : G → ℕ) (t : LayerTranscript C k) (g : {g // C.layer g = k}) :
+    (t.toChoices g).bind (replayAtLayerGate w g) = (t g).map (ProofTree.weight w) := by
+  cases h : t g with
+  | none => simp [LayerTranscript.toChoices, h]
+  | some p =>
+      simpa only [LayerTranscript.toChoices, h, Option.map_some, Option.bind_some,
+        replayAtLayerGate, g.property] using p.replay_choices_of_layer w
+
 open Classical in
 private theorem passes_toChoices [Fintype G] [DecidableRel C.orChild]
     (w : G → ℕ) (t : LayerTranscript C k) :
@@ -57,15 +66,7 @@ private theorem passes_toChoices [Fintype G] [DecidableRel C.orChild]
   have hsel : univ.filter (fun g => (t.toChoices g).isSome) = t.selected := by
     ext g
     simp [LayerTranscript.selected, LayerTranscript.toChoices]
-  have hr (g : {g // C.layer g = k}) :
-      (t.toChoices g).bind (replayAtLayerGate w g) =
-        (t g).map (ProofTree.weight w) := by
-    cases h : t g with
-    | none => simp [LayerTranscript.toChoices, h]
-    | some p =>
-        simpa only [LayerTranscript.toChoices, h, Option.map_some, Option.bind_some,
-          replayAtLayerGate, g.property] using p.replay_choices_of_layer w
-  simp only [LayerChoices.Passes, hsel, hr, LayerTranscript.weightAt]
+  simp only [LayerChoices.Passes, hsel, LayerTranscript.replay_toChoices, LayerTranscript.weightAt]
   exact ⟨fun g hg => by simpa [LayerTranscript.selected] using hg, trivial, trivial⟩
 
 open Classical in
@@ -115,6 +116,20 @@ private theorem exists_transcript_of_passes [Fintype G] [DecidableRel C.orChild]
   refine ⟨t, funext hchoices, hs ▸ hcount, ?_⟩
   simpa only [hweight, hs] using hsum
 
+private theorem eq_minimumChoices_of_passes [Fintype G] [DecidableRel C.orChild]
+    (w : G → ℕ) (branch : LayerChoices C k)
+    (hisolated : ∀ g : {g // C.layer g = k}, C.Eval g.val →
+      ∃! p : ProofTree C g.val, IsMinOn (ProofTree.weight w) Set.univ p)
+    (h : branch.Passes w (LayerTranscript.minimum C k w).selected.card
+      (∑ g ∈ (LayerTranscript.minimum C k w).selected,
+        (LayerTranscript.minimum C k w).weightAt w g)) :
+    branch = (LayerTranscript.minimum C k w).toChoices := by
+  obtain ⟨t, hchoices, hcount, hweight⟩ := exists_transcript_of_passes h
+  obtain ⟨ref, -, huniq⟩ := C.existsUnique_layerTranscript_of_min_isolation k w hisolated
+  have ht : t = ref := huniq t ⟨hcount, hweight⟩
+  have hmin : LayerTranscript.minimum C k w = ref := huniq _ ⟨rfl, rfl⟩
+  rw [← hchoices, ht, ← hmin]
+
 /-- Exactly one layer choice transcript passes at the reference count and weight sum
 when all true gates in the layer have a unique minimum tree. -/
 theorem existsUnique_layerChoices_of_min_isolation [Fintype G] [DecidableRel C.orChild]
@@ -125,10 +140,21 @@ theorem existsUnique_layerChoices_of_min_isolation [Fintype G] [DecidableRel C.o
       branch.Passes w (LayerTranscript.minimum C k w).selected.card
         (∑ g ∈ (LayerTranscript.minimum C k w).selected,
           (LayerTranscript.minimum C k w).weightAt w g) := by
-  obtain ⟨t, ht, huniq⟩ := C.existsUnique_layerTranscript_of_min_isolation k w hisolated
-  refine ⟨t.toChoices, ?_, fun branch hbranch => ?_⟩
-  · simpa only [ht.1, ht.2] using passes_toChoices w t
-  · obtain ⟨other, hchoices, hcount, hweight⟩ := exists_transcript_of_passes hbranch
-    rw [← hchoices, huniq other ⟨hcount, hweight⟩]
+  exact ⟨(LayerTranscript.minimum C k w).toChoices, passes_toChoices w _,
+    fun branch h => eq_minimumChoices_of_passes w branch hisolated h⟩
+
+/-- A passing transcript at the reference tally returns the minimum weight of its target,
+or `none` when the target is false, if the layer is min-isolated. -/
+theorem LayerChoices.replayAt_eq_minimum_of_passes [Fintype G] [DecidableRel C.orChild]
+    (w : G → ℕ) (branch : LayerChoices C k) (target : {g // C.layer g = k})
+    (hisolated : ∀ g : {g // C.layer g = k}, C.Eval g.val →
+      ∃! p : ProofTree C g.val, IsMinOn (ProofTree.weight w) Set.univ p)
+    (h : branch.Passes w (LayerTranscript.minimum C k w).selected.card
+      (∑ g ∈ (LayerTranscript.minimum C k w).selected,
+        (LayerTranscript.minimum C k w).weightAt w g)) :
+    (branch target).bind (replayAtLayerGate w target) =
+      (LayerTranscript.minimum C k w target).map (ProofTree.weight w) := by
+  rw [eq_minimumChoices_of_passes w branch hisolated h]
+  exact LayerTranscript.replay_toChoices w _ target
 
 end Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit

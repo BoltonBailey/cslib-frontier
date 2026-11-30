@@ -488,6 +488,47 @@ theorem isMinOn_andBinary_iff {g l r : G} (hkind : C.kind g = .and (.binary l r)
       exact Nat.add_le_add (Nat.add_le_add_left (hl tl') _) (hr tr')
     | _ => cases hkind.symm.trans ‹_›
 
+/-- A leaf gate has at most one proof tree. -/
+theorem ProofTree.subsingleton_of_leaf {g : G} {b : Bool} (hkind : C.kind g = .leaf b) :
+    Subsingleton (ProofTree C g) := by
+  constructor
+  intro p q
+  cases p with
+  | leaf _ =>
+    cases q with
+    | leaf _ => rfl
+    | _ => cases hkind.symm.trans ‹_›
+  | _ => cases hkind.symm.trans ‹_›
+
+/-- A unary AND gate is min-isolated whenever its child has a unique minimum tree. -/
+theorem existsUnique_isMinOn_andUnary {g c : G} (hkind : C.kind g = .and (.unary c))
+    (h : ∃! p : ProofTree C c, IsMinOn (ProofTree.weight w) Set.univ p) :
+    ∃! p : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ p := by
+  obtain ⟨t, ht, huniq⟩ := h
+  refine ⟨.andUnary hkind t, (isMinOn_andUnary_iff w hkind t).mpr ht, ?_⟩
+  intro p hp
+  cases p with
+  | andUnary h' sub =>
+    cases hkind.symm.trans h'
+    rw [huniq sub ((isMinOn_andUnary_iff w hkind sub).mp hp)]
+  | _ => cases hkind.symm.trans ‹_›
+
+/-- A binary AND gate is min-isolated whenever both children have unique minimum trees. -/
+theorem existsUnique_isMinOn_andBinary {g l r : G} (hkind : C.kind g = .and (.binary l r))
+    (hl : ∃! p : ProofTree C l, IsMinOn (ProofTree.weight w) Set.univ p)
+    (hr : ∃! p : ProofTree C r, IsMinOn (ProofTree.weight w) Set.univ p) :
+    ∃! p : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ p := by
+  obtain ⟨tl, htl, huniqL⟩ := hl
+  obtain ⟨tr, htr, huniqR⟩ := hr
+  refine ⟨.andBinary hkind tl tr, (isMinOn_andBinary_iff w hkind tl tr).mpr ⟨htl, htr⟩, ?_⟩
+  intro p hp
+  cases p with
+  | andBinary h' left right =>
+    cases hkind.symm.trans h'
+    obtain ⟨hl, hr⟩ := (isMinOn_andBinary_iff w hkind left right).mp hp
+    rw [huniqL left hl, huniqR right hr]
+  | _ => cases hkind.symm.trans ‹_›
+
 /-- An OR proof tree is minimum precisely when its chosen child tree is no heavier than
 any proof tree of any child. The root weight contributes equally to all the candidates. -/
 theorem isMinOn_orChoice_iff {g c : G} (hkind : C.kind g = .or) (hchild : C.orChild g c)
@@ -562,33 +603,17 @@ theorem isMinIsolating_of_separated (C : LayeredSemiUnboundedCircuit G)
     obtain ⟨p, hp⟩ := existsMin g hg
     refine ⟨p, hp, fun q hq => ?_⟩
     cases p with
-    | leaf h₁ =>
-      cases q with
-      | leaf _ => rfl
-      | _ => cases h₁.symm.trans ‹_›
-    | @andUnary _ c₁ h₁ sub₁ =>
-      cases q with
-      | @andUnary _ c₂ h₂ sub₂ =>
-        cases h₁.symm.trans h₂
-        obtain ⟨_, _, huniq⟩ := ih c₁ (Nat.lt_of_succ_le (C.layer_andUnary h₁).le)
-          ((C.eval_andUnary h₁).mp hg)
-        have hs₁ := (isMinOn_andUnary_iff w h₁ sub₁).mp hp
-        have hs₂ := (isMinOn_andUnary_iff w h₁ sub₂).mp hq
-        rw [(huniq _ hs₂).trans (huniq _ hs₁).symm]
-      | _ => cases h₁.symm.trans ‹_›
-    | @andBinary _ l₁ r₁ h₁ tl₁ tr₁ =>
-      cases q with
-      | @andBinary _ l₂ r₂ h₂ tl₂ tr₂ =>
-        cases h₁.symm.trans h₂
-        have hlayer := C.layer_andBinary h₁
-        have ⟨hevalL, hevalR⟩ := (C.eval_andBinary h₁).mp hg
-        obtain ⟨_, _, huniqL⟩ := ih l₁ (Nat.lt_of_succ_le hlayer.1.le) hevalL
-        obtain ⟨_, _, huniqR⟩ := ih r₁ (Nat.lt_of_succ_le hlayer.2.le) hevalR
-        obtain ⟨hl₁, hr₁⟩ := (isMinOn_andBinary_iff w h₁ tl₁ tr₁).mp hp
-        obtain ⟨hl₂, hr₂⟩ := (isMinOn_andBinary_iff w h₁ tl₂ tr₂).mp hq
-        rw [(huniqL _ hl₂).trans (huniqL _ hl₁).symm,
-          (huniqR _ hr₂).trans (huniqR _ hr₁).symm]
-      | _ => cases h₁.symm.trans ‹_›
+    | leaf hk => exact (ProofTree.subsingleton_of_leaf hk).elim q _
+    | @andUnary _ c hkind sub =>
+      have hchild := ih c (Nat.lt_of_succ_le (C.layer_andUnary hkind).le)
+        ((C.eval_andUnary hkind).mp hg)
+      exact (existsUnique_isMinOn_andUnary w hkind hchild).unique hq hp
+    | @andBinary _ l r hkind left right =>
+      obtain ⟨hlayer, hrlayer⟩ := C.layer_andBinary hkind
+      obtain ⟨hl, hr⟩ := (C.eval_andBinary hkind).mp hg
+      have hlmin := ih l (Nat.lt_of_succ_le hlayer.le) hl
+      have hrmin := ih r (Nat.lt_of_succ_le hrlayer.le) hr
+      exact (existsUnique_isMinOn_andBinary w hkind hlmin hrmin).unique hq hp
     | @orChoice _ c₁ h₁ hc₁ sub₁ =>
       cases q with
       | @orChoice _ c₂ h₂ hc₂ sub₂ =>

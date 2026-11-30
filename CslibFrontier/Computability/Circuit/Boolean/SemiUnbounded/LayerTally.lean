@@ -115,6 +115,32 @@ private theorem LayerTranscript.minimum_apply_of_eval {w : G → ℕ}
   · simp only [LayerTranscript.minimum, dite_eq_left hg]
   · exact isMinOn_univ_iff.mpr fun q => le_of_not_gt (Function.not_lt_argmin _ q)
 
+/-- The reference transcript returns a weight exactly when a minimum-weight tree attains it. -/
+theorem LayerTranscript.minimum_map_weight_eq_some_iff (w : G → ℕ)
+    (g : {g // C.layer g = k}) (n : ℕ) :
+    ((LayerTranscript.minimum C k w g).map (ProofTree.weight w) = some n) ↔
+      ∃ p : ProofTree C g.val, IsMinOn (ProofTree.weight w) Set.univ p ∧ p.weight w = n := by
+  by_cases hg : C.Eval g.val
+  · obtain ⟨p, hp, hmin⟩ := LayerTranscript.minimum_apply_of_eval (w := w) g hg
+    simp only [hp, Option.map_some, Option.some.injEq]
+    refine ⟨fun hw => ⟨p, hmin, hw⟩, ?_⟩
+    rintro ⟨q, hq, hw⟩
+    rw [← hw]
+    exact le_antisymm (isMinOn_univ_iff.mp hmin q) (isMinOn_univ_iff.mp hq p)
+  · simp only [LayerTranscript.minimum, dite_eq_right hg, Option.map_none, reduceCtorEq,
+      false_iff]
+    rintro ⟨q, -, -⟩
+    exact hg ((C.eval_iff_nonempty_proofTree _).mpr ⟨q⟩)
+
+/-- The reference weight is absent exactly when the gate is false. -/
+theorem LayerTranscript.minimum_map_weight_eq_none_iff (w : G → ℕ)
+    (g : {g // C.layer g = k}) :
+    (LayerTranscript.minimum C k w g).map (ProofTree.weight w) = none ↔ ¬ C.Eval g.val := by
+  by_cases hg : C.Eval g.val
+  · obtain ⟨p, hp, -⟩ := LayerTranscript.minimum_apply_of_eval (w := w) g hg
+    simp [hp, hg]
+  · simp [LayerTranscript.minimum, hg]
+
 open Classical in
 /-- The expected count counts exactly the true gates of the layer. -/
 theorem LayerTranscript.selected_minimum [Fintype G] (C : LayeredSemiUnboundedCircuit G)
