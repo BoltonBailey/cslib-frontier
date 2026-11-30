@@ -4583,6 +4583,17 @@ The publisher copy is paywalled and was not consulted, so its theorem numbering 
 The statement was checked against S. Vadhan, *Pseudorandomness* (2012), §8.2.1, and P. Hatami and W. Hoza, *Paradigms for Unconditional Pseudorandom Generators* (2024), Definition 1.5 and §3.2.
 The Lean proof is the library's own derivation of the hashing argument in expectation form.
 
+<a id="nisanroughgardentardosvazirani2007"></a>
+## nisanroughgardentardosvazirani2007
+
+Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.).
+*Algorithmic Game Theory*.
+Cambridge University Press, 2007 (bibliography key `NisanRoughgardenTardosVazirani2007`, ISBN 978-0-521-87282-9).
+DOI: [10.1017/CBO9780511800481](https://doi.org/10.1017/CBO9780511800481).
+Public PDF copy: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (775 PDF pages, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`).
+Throughout all 29 chapters (printed pp. 3–736, PDF pp. 24–757), PDF page numbers equal printed page numbers plus 21.
+Checked directly against this PDF on 2026-11-29 UTC for the full 29-chapter coverage audit in [results/nrtv-2007.md](../results/nrtv-2007.md), cross-referencing every numbered Definition, Theorem, Proposition, Corollary, Lemma, Claim, Fact, Observation, Algorithm, Example, Remark, and Exercise across Chapters 1–29 (together with unnumbered core models/theorems and per-chapter entries elsewhere in this file).
+
 <a id="nisanwigderson94"></a>
 ## nisanwigderson94
 
