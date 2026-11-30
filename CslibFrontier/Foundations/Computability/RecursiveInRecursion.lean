@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Computability.RecursiveInCode
 import CslibFrontier.Foundations.Computability.RecursiveInJoin
 import CslibFrontier.Foundations.Computability.RecursiveInSmn
 import CslibFrontier.Foundations.Computability.RecursiveInUniversalPartial
+import CslibFrontier.Foundations.Data.PFun
 
 /-!
 # The relativized recursion theorem, uniform in the oracle
@@ -81,7 +82,7 @@ theorem fixed_point {f : Code → Code} (hf : Computable f) :
   have eg : ∀ g x y, eval g cg (Nat.pair x y) =
       (eval g (ofNat Code x) x).bind fun b => eval g (ofNat Code b) y := by
     intro g x y
-    simp [cg, eval, Seq.seq, hu, bind_pfun, PFun.coe_val, Part.bind_some_eq_map, Part.bind_map,
+    simp [cg, eval, Seq.seq, hu, Part.bind_pfun, PFun.coe_val, Part.bind_some_eq_map, Part.bind_map,
       Part.bind_some]
   let F : ℕ → Code := fun x => f (curry cg x)
   have hF : Computable fun x => encode (F x) :=

@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Computability.RecursiveInEvalnPrimrec
 import CslibFrontier.Foundations.Computability.RecursiveInJoin
 import CslibFrontier.Foundations.Computability.RecursiveInSmn
 import CslibFrontier.Foundations.Computability.RecursiveInUniversal
+import CslibFrontier.Foundations.Data.PFun
 
 /-!
 # A universal oracle code for partial oracles
@@ -518,7 +519,7 @@ private theorem eval_toAsk (h : ℕ → Option ℕ) :
     induction m with
     | zero => exact eval_toAsk h cf a
     | succ m ih =>
-      simp only [bind_pfun, Part.bind_eq_bind] at ih ⊢
+      simp only [Part.bind_pfun, Part.bind_eq_bind] at ih ⊢
       rw [ih, Part.bind_map, askBind, Part.map_bind]
       congr 1
       funext s

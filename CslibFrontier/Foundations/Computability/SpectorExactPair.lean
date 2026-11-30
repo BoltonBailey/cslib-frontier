@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Computability.KleenePost
 public import CslibFrontier.Foundations.Computability.TuringJoin
 import CslibFrontier.Foundations.Computability.RecursiveInEvalnPrimrec
 import CslibFrontier.Foundations.Data.List.Primrec
+import CslibFrontier.Foundations.Data.PFun
 
 /-!
 # Spector's exact pair theorem for degrees of sets
@@ -74,8 +75,6 @@ namespace Nat.RecursiveIn
 
 /-! ### Helper combinators for total functions recursive in an oracle -/
 
-private theorem bind_pfun (x : Part ℕ) (f : ℕ →. ℕ) : x >>= f = x.bind fun y => f y := rfl
-
 private theorem recursiveIn_add {O : Set (ℕ →. ℕ)} :
     Nat.RecursiveIn O (fun n => n.unpair.1 + n.unpair.2 : ℕ → ℕ) :=
   Nat.Primrec.recursiveIn (_root_.Primrec.nat_iff.1
@@ -89,7 +88,7 @@ private theorem recursiveIn_ite_computable {O : Set (ℕ →. ℕ)} {c : ℕ →
   have hnot : Computable (fun n => !(c n)) := _root_.Primrec.not.to_comp.comp hc
   refine (recursiveIn_add.comp ((cond_const hc hf 0).pair (cond_const hnot hg 0))).of_eq fun n => ?_
   cases h : c n <;>
-    simp [h, Seq.seq, bind_pfun, PFun.coe_val, Part.bind_some_eq_map, Part.map_some]
+    simp [h, Seq.seq, Part.bind_pfun, PFun.coe_val, Part.bind_some_eq_map, Part.map_some]
 
 private theorem recursiveIn_of_eventually_eq {O : Set (ℕ →. ℕ)} {f g : ℕ → ℕ} {L : ℕ}
     (hfg : ∀ n, L ≤ n → f n = g n) (hg : Nat.RecursiveIn O (g : ℕ →. ℕ)) :
@@ -164,7 +163,7 @@ theorem turingReducible_prefixJoin (C : ℕ → Set ℕ) {k n : ℕ} (hk : k ≤
   refine RecursiveIn.iff_nat.2 <|
     ((Nat.RecursiveIn.oracle_self _).comp hpair).of_eq fun m => ?_
   by_cases hm : m ∈ C k <;>
-    simp [bind_pfun, PFun.coe_val, Part.bind_some, prefixJoin, hk, hm, Set.indicator]
+    simp [Part.bind_pfun, PFun.coe_val, Part.bind_some, prefixJoin, hk, hm, Set.indicator]
 
 /-- If every `C k` for `k ≤ n` is Turing reducible to `h`, then `prefixJoin C n` is reducible to
 `h`. -/
@@ -658,10 +657,10 @@ private theorem turingReducible_prefixJoin_of_no_splits {C : ℕ → Set ℕ} {f
       (fun q => checkUpTo P s σ₀.length (encode (witnessList q.unpair.2))
         (witnessList q.unpair.2).length : ℕ → ℕ) :=
     ((recursiveIn_checkUpTo P s σ₀.length).comp harg2).of_eq fun q => by
-      simp [bind_pfun, Nat.unpaired, PFun.coe_val, Part.bind_some]
+      simp [Part.bind_pfun, Nat.unpaired, PFun.coe_val, Part.bind_some]
   have htest : Nat.RecursiveIn {(P : ℕ →. ℕ)} (test : ℕ → ℕ) :=
     (recursiveIn_add.comp (htest1.pair htest2)).of_eq fun q => by
-      simp [test, Seq.seq, bind_pfun, PFun.coe_val, Part.bind_some_eq_map, Part.map_some]
+      simp [test, Seq.seq, Part.bind_pfun, PFun.coe_val, Part.bind_some_eq_map, Part.map_some]
   have htest_iff : ∀ x w, test (Nat.pair x w) = 0 ↔
       ∃ p : List Bool × ℕ × ℕ,
         decode (α := List Bool × ℕ × ℕ) w = some p ∧
@@ -827,7 +826,7 @@ theorem isSetDegree_iff_isTotalDegree {d : TuringDegree} : IsSetDegree d ↔ IsT
       have htest : Nat.RecursiveIn {(((G.indicator 1 : ℕ → ℕ) : ℕ →. ℕ))}
           (fun q => (decide (G.indicator 1 q = 0)).toNat : ℕ → ℕ) :=
         (hflip.comp (Nat.RecursiveIn.oracle_self _)).of_eq fun q => by
-          simp [bind_pfun, PFun.coe_val, Part.bind_some]
+          simp [Part.bind_pfun, PFun.coe_val, Part.bind_some]
       refine RecursiveIn.iff_nat.2 ((Nat.RecursiveIn.rfind htest).of_eq fun x => ?_)
       refine Part.eq_some_iff.2 (Nat.mem_rfind.2 ⟨?_, ?_⟩)
       · simp [PFun.coe_val, G, Set.indicator]
@@ -849,7 +848,7 @@ theorem isSetDegree_iff_isTotalDegree {d : TuringDegree} : IsSetDegree d ↔ IsT
               (_root_.Primrec.snd.comp _root_.Primrec.unpair)).decide))
       refine RecursiveIn.iff_nat.2 ((heq_ind.comp (hf1.pair hp2)).of_eq fun p => ?_)
       by_cases h : f p.unpair.1 = p.unpair.2 <;>
-        simp [Seq.seq, bind_pfun, PFun.coe_val, Part.bind_some_eq_map, Part.map_some, G,
+        simp [Seq.seq, Part.bind_pfun, PFun.coe_val, Part.bind_some_eq_map, Part.map_some, G,
           Set.indicator, h]
 
 /-- The Turing degree of `setJoin A B` is the join `setDegree A ⊔ setDegree B`. -/
