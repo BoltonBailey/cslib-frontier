@@ -611,6 +611,14 @@ In *Proof Complexity and Feasible Arithmetics*, DIMACS Series in Discrete Mathem
 [Definition 7.2, p. 14 of the authors’ version](https://homes.cs.washington.edu/~beame/papers/riis.pdf#page=14) gives the row and column sums and both families of pairwise collisions for `onto-PHP`.
 Lean’s `algOntoFPHP` reverses the signs of the linear equations, lists each unordered collision pair once and includes the Boolean axioms explicitly.
 
+<a id="beanehrenfeuchtmcnulty1979"></a>
+## beanehrenfeuchtmcnulty1979
+
+Dwight R. Bean, Andrzej Ehrenfeucht and George F. McNulty.
+"Avoidable patterns in strings of symbols."
+*Pacific Journal of Mathematics* 85(2), 261–294, 1979 (bibliography key `BeanEhrenfeuchtMcNulty1979`). https://doi.org/10.2140/pjm.1979.85.261 ; publisher PDF https://msp.org/pjm/1979/85-2/pjm-v85-n2-p02-s.pdf . Checked firsthand on 2026-11-30 UTC against the publisher PDF (SHA-256 `7087d67d945a9558395a77839f7fd8c081a39cca0d94bbbe556e3a44b3205c65`): Section 3, Theorem 3.13 (p. 280: on an `n`-letter alphabet, the set of words of length at least `2^n` is avoidable), Definition 3.18 (pp. 281–282: free letter via alternating `2`-factor chains), Lemmas 3.19–3.21 (pp. 282–284: free-letter deletion and letter identification preserve unavoidability backwards), and Theorem 3.22 (pp. 284–285: a word is unavoidable iff it reduces to a word of length one).
+Cited by [Avoidability.lean](../CslibFrontier/Foundations/Combinatorics/Words/Avoidability.lean) and [Zimin.lean](../CslibFrontier/Foundations/Combinatorics/Words/Zimin.lean), where `IsBEMReducible` stops at `[]` rather than a length-`1` word.
+
 <a id="beigelgill92"></a>
 ## beigelgill92
 
@@ -3838,6 +3846,15 @@ ISBN 978-3-540-52013-9.
 Bibliographic metadata and the locator Theorem 4.12 (pp. 112–114, Rademacher contraction principle for convex nondecreasing functions and centered contractions `φ_i(0) = 0`) were checked against secondary search summaries on 2026-11-11 UTC; the book text was not directly inspected.
 [Rademacher/Contraction](../CslibFrontier/MachineLearning/Rademacher/Contraction.lean) follows the uncentered expected-supremum proof of [mohrirostamizadehtalwalkar18](#mohrirostamizadehtalwalkar18), Section 5.4, Lemma 5.7.
 
+<a id="leech1957"></a>
+## leech1957
+
+John Leech.
+"2726.
+A problem on strings of beads."
+*The Mathematical Gazette* 41(338), 277–278, 1957 (bibliography key `Leech1957`). https://doi.org/10.2307/3610126 . Bibliographic metadata verified via Crossref on 2026-11-30 UTC; the paywalled full text was not locally inspected and no internal theorem numbers are attributed here.
+Cited by [SquareFree.lean](../CslibFrontier/Foundations/Combinatorics/Words/SquareFree.lean) for the `13`-uniform cyclic ternary square-free morphism (`leechBlock`, `IsSquareFree.flatMap_leechBlock`).
+
 <a id="lemkehowson64"></a>
 ## lemkehowson64
 
@@ -5318,6 +5335,14 @@ Michael Saks and Shiyu Zhou.
 Journal of Computer and System Sciences 58(2), 376–403, 1999. https://doi.org/10.1006/jcss.1998.1616 . The publisher copy is paywalled and was not consulted, so its internal numbering (including the Lemma 5.4 cited by Chattopadhyay–Liao) is unverified.
 The iteration is formalized from the presentation of Chattopadhyay and Liao (2020), Appendix A.1.
 
+<a id="sapir2014"></a>
+## sapir2014
+
+Mark V. Sapir.
+*Combinatorial Algebra: Syntax and Semantics*.
+Springer Monographs in Mathematics, Springer, 2014, ISBN 978-3-319-08030-7 (bibliography key `Sapir2014`). https://doi.org/10.1007/978-3-319-08031-4 . Bibliographic metadata verified via Crossref on 2026-11-30 UTC; Theorem 2.5.14 (equivalence of unavoidability, reflection in `Z_n` where `n` is the number of distinct letters, and free-set deletion to a 1-letter word) was checked against the author's draft PDF (`b2.pdf`) during PR #9392 review, while published Springer page numbers were not locally inspected.
+Cited by [Avoidability.lean](../CslibFrontier/Foundations/Combinatorics/Words/Avoidability.lean) and [Zimin.lean](../CslibFrontier/Foundations/Combinatorics/Words/Zimin.lean).
+
 <a id="saptharishi26survey"></a>
 ## saptharishi26survey
 
@@ -5828,6 +5853,16 @@ Mikkel Thorup.
 “Simple Tabulation, Fast Expanders, Double Tabulation, and High Independence.”
 *FOCS 2013*, 90–99. https://doi.org/10.1109/FOCS.2013.18 ; author preprint https://arxiv.org/abs/1311.3121v2 . Bibliographic record checked; the formalization's quantitative adaptation is grounded in the formal abstract at the pinned revision (since retired) and the library source.
 
+<a id="thue1906"></a>
+## thue1906
+
+Axel Thue.
+"Über unendliche Zeichenreihen."
+*Norske Videnskabers Selskabs Skrifter, I. Mat.-Nat.
+Kl.*, No. 7, 1–22, 1906 (bibliography key `Thue1906`).
+Bibliographic metadata comes from standard combinatorics-on-words references; the 1906 original text was not locally inspected, so no internal Satz or page locator is asserted here.
+Cited by [SquareFree.lean](../CslibFrontier/Foundations/Combinatorics/Words/SquareFree.lean) and [Avoidability.lean](../CslibFrontier/Foundations/Combinatorics/Words/Avoidability.lean) for the existence of arbitrarily long ternary square-free words (`exists_isSquareFree_length`).
+
 <a id="toda1991"></a>
 ## toda1991
 
@@ -6256,6 +6291,16 @@ Shengyu Zhang.
 "On the power of Ambainis's lower bounds."
 *Theoretical Computer Science* 339(2–3), 241–256, 2005. https://doi.org/10.1016/j.tcs.2005.01.019 ; open version arXiv:quant-ph/0311060v2, https://arxiv.org/abs/quant-ph/0311060 . Checked in arXiv:quant-ph/0311060v2 on 2026-11-11: Section 1 Definition 1 and Theorem 3 (the general weighted adversary `Alb₃`, proved in `WeightedAdversary.lean`), Section 2 Theorem 5 (`Alb₂ ≤ Alb₃`, realized via `WeightScheme.ofUnweighted` and used to prove `one_sub_mul_sqrt_le_two_mul_mul_sqrt` in `AmbainisAdversary.lean`), The `Alb₃ ≤ ADV` mapping (`WeightScheme.le_spectralAdversary`) is an original proof; the cited Theorem 6 maps `Alb₃` to `√(N C_-(f))` instead.
 Journal pagination was not inspected directly.
+
+<a id="zimin1984"></a>
+## zimin1984
+
+A. I. Zimin.
+"Blocking sets of terms."
+*Mathematics of the USSR-Sbornik* 47(2), 353–364, 1984 (English translation of *Mat.
+Sb.
+(N.S.)* 119(161), no. 3, 363–375, 1982; bibliography key `Zimin1984`). https://doi.org/10.1070/SM1984v047n02ABEH002647 . Bibliographic metadata verified via Crossref on 2026-11-30 UTC; Theorem 1 was checked against the Math-Net.Ru English translation PDF (`sm2889_eng.pdf`) during PR #9392 review, while exact internal page locators were not locally inspected.
+Cited by [Avoidability.lean](../CslibFrontier/Foundations/Combinatorics/Words/Avoidability.lean) and [Zimin.lean](../CslibFrontier/Foundations/Combinatorics/Words/Zimin.lean).
 
 <a id="zivlempel77"></a>
 ## zivlempel77

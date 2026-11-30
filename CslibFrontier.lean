@@ -4142,6 +4142,7 @@ public import CslibFrontier.Computability.MCSP.HardnessConsequences
 public import CslibFrontier.Logics.Propositional.QBF.Blocks
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ShortDesc
 public import CslibFrontier.Probability.SaksZhou.SweepNisan
+public import CslibFrontier.Foundations.Combinatorics.Words.SquareFree
 public import CslibFrontier.Probability.BitString.List.All
 public import CslibFrontier.Foundations.Analysis.CoerciveMinimum
 public import CslibFrontier.Computability.Streaming.Basic
@@ -4449,6 +4450,7 @@ public import CslibFrontier.Foundations.Data.List.SelfDelimiting
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.ConstDepth
 public import CslibFrontier.Logics.FirstOrder.Operator.TransitiveClosure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
+public import CslibFrontier.Foundations.Combinatorics.Words.Avoidability
 public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Geometry
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VariableCyclePartition
@@ -8827,6 +8829,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABP
 public import CslibFrontier.Computability.RandomizedCost
+public import CslibFrontier.Foundations.Combinatorics.Words.Zimin
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
 public import CslibFrontier.Algorithms.Lean.CombinatorialAuction.SingleMindedProcurement
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
