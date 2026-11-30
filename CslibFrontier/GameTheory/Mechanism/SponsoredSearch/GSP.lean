@@ -123,7 +123,7 @@ private theorem gspPerClickPrice_nonneg [Fintype ι] [DecidableEq ι]
 /-- Pigeonhole lower bound on the per-click price of slot `s` in any GSP outcome `σ'` of `b'`:
 if `x` sits in slot `s` and there is a set `T` of at least `s + 1` *other* bidders each bidding
 at least `c`, then the per-click price paid by slot `s` is at least `c` (any tie-breaking). -/
-private theorem le_gspPerClickPrice_of_card_le [Fintype ι] [DecidableEq ι]
+theorem le_gspPerClickPrice_of_card_le [Fintype ι] [DecidableEq ι]
     {b' : ι → ℝ} {σ' : Fin k ↪ ι} (hσ' : IsAssortative b' σ') {s : Fin k} {x : ι}
     (hsx : σ' s = x) {T : Finset ι} (hxT : x ∉ T) (hcard : s.val + 1 ≤ T.card)
     {c : ℝ} (hbid : ∀ y ∈ T, c ≤ b' y) :

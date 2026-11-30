@@ -4873,6 +4873,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.TseitinE
 public import CslibFrontier.Probability.PMF.PolynomialAgreement
 public import CslibFrontier.GameTheory.Graphical.MarkovNetwork
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Cost
+public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.WeightedGSP
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateTransport
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Coefficient
