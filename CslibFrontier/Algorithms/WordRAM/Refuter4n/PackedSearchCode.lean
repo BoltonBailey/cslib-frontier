@@ -43,6 +43,11 @@ a step or for the refuter.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exec_pairSearchCode`: `pairSearchCode` leaves that first
   candidate (or `8 N`) and, when there is one, its record within `8 N (12 k + 32) + 39`
   instructions, `k` the number of pair records.
+
+## Supporting lemmas
+
+* `Cslib.Algorithms.WordRAM.Refuter4n.fits_gateRowLoad`: the word bounds of a load of the three
+  words of a gate row, shared by `exec_rowLitCode_row` and the gate-row load of the pair steps.
 -/
 
 public section
@@ -165,6 +170,24 @@ private theorem exec_rlCore {w : ℕ} (y : Data 32) (r : GateRow) (hT : y.regs l
                | wram_simp)
           | (wram_simp; simp [rowLit, hl, hr, hi0, hi3, e0, e1])
 
+/-- **The word bounds of a gate-row load.** At a width `w ≥ max 4 (N + 2)` at which
+`b + 5 + 3 N` fits, for a gate name `J < N` and a row `r` within range (`RowLt N r`): the three
+words of `r`, the addresses `b + 5 + 3 J`, `+ 1`, `+ 2` of the three cells of row `J` with the
+partial sums of `b + 5 + 3 J`, and the constants `5`, `1`, `2` all fit. Shared by the loads of
+`exec_rowLitCode_row` and of the pair steps, which write different registers. -/
+theorem fits_gateRowLoad {w b N J : ℕ} {r : GateRow} (hrow : RowLt N r) (hJN : J < N)
+    (h4 : 4 ≤ w) (hw : N + 2 ≤ w) (haddr : Fits w (b + 5 + 3 * N)) :
+    Fits w r.tt ∧ Fits w r.left ∧ Fits w r.right ∧ Fits w (b + 5 + (J + J + J) + 1 + 1) ∧
+      Fits w (b + 5 + (J + J + J) + 1) ∧ Fits w (b + 5 + (J + J + J)) ∧ Fits w (J + J + J) ∧
+      Fits w (J + J) ∧ Fits w (b + 5) ∧ Fits w 5 ∧ Fits w 1 ∧ Fits w 2 := by
+  obtain ⟨rt, rl, rr⟩ := hrow
+  have hN2 : Fits w (N + 2) := (fits_self w).of_le hw
+  exact ⟨(Fits.mono (by decide : 15 < 2 ^ 4) h4).of_le (by omega), hN2.of_le (by omega),
+    hN2.of_le (by omega), haddr.of_le (by omega), haddr.of_le (by omega),
+    haddr.of_le (by omega), haddr.of_le (by omega), haddr.of_le (by omega),
+    haddr.of_le (by omega), haddr.of_le (by omega), haddr.of_le (by omega),
+    haddr.of_le (by omega)⟩
+
 /-- **The literal of a gate row from its three words.** With the base address `b` and a gate
 name `J < N` in `Reg.base` and `Reg.passVar`, and the three words of a row `r` within range
 (`RowLt N r`) at `b + 5 + 3 J` (`GateRowAt`), `rowLitCode` leaves `(rowLit r).1` in `Reg.argB`
@@ -179,22 +202,8 @@ theorem exec_rowLitCode_row {w b N J : ℕ} {r : GateRow} (x : Data 32)
       y.regs Reg.argB = (rowLit r).1 ∧ y.regs Reg.argC = (rowLit r).2 ∧
       ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argB → i ≠ Reg.argC → y.regs i = x.regs i := by
   obtain ⟨ht, hl, hrr⟩ := hrowAt.words
-  obtain ⟨rt, rl, rr⟩ := hrow
-  have hN2 : Fits w (N + 2) := Nat.lt_of_lt_of_le Nat.lt_two_pow_self
-    (Nat.pow_le_pow_right (by decide) hw)
-  have htt : Fits w r.tt := Nat.lt_of_lt_of_le rt (by
-    calc 16 = 2 ^ 4 := by decide
-      _ ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) h4)
-  have hfl : Fits w r.left := hN2.of_le (by omega)
-  have hfr : Fits w r.right := hN2.of_le (by omega)
-  have hf₁ : Fits w (b + 5 + (J + J + J) + 1 + 1) := haddr.of_le (by omega)
-  have hf₂ : Fits w (b + 5 + (J + J + J) + 1) := haddr.of_le (by omega)
-  have hf₃ : Fits w (b + 5 + (J + J + J)) := haddr.of_le (by omega)
-  have hf₄ : Fits w (J + J + J) := haddr.of_le (by omega)
-  have hf₅ : Fits w (J + J) := haddr.of_le (by omega)
-  have hf₆ : Fits w (b + 5) := haddr.of_le (by omega)
-  have hf₇ : Fits w 5 := haddr.of_le (by omega)
-  have hf₈ : Fits w 1 := haddr.of_le (by omega)
+  obtain ⟨htt, hfl, hfr, hf₁, hf₂, hf₃, hf₄, hf₅, hf₆, hf₇, hf₈, -⟩ :=
+    fits_gateRowLoad hrow hJN h4 hw haddr
   obtain ⟨y₁, e₁, m₁, t₁, l₁, r₁, o₁, k₁⟩ : ∃ y, ExecWithin w rlLoad x y 11 ∧ y.mem = x.mem ∧
       y.regs lT = r.tt ∧ y.regs lL = r.left ∧ y.regs lR = r.right ∧ y.regs lOne = 1 ∧
       ∀ i : Fin 32, 14 ≤ i.val → y.regs i = x.regs i := by
