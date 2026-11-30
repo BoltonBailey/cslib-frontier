@@ -7304,6 +7304,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalFrames
 public import CslibFrontier.MachineLearning.PACLearning.SRM
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
 public import CslibFrontier.Foundations.BooleanAnalysis.AffineDegree
+public import CslibFrontier.Foundations.Geometry.ComplementLogarithm
 public import CslibFrontier.Algorithms.Lean.StableMatching.Blocking
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.DeterministicSpace
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Simulation

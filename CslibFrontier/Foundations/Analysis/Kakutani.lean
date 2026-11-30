@@ -160,6 +160,35 @@ theorem exists_isFixedPt_of_isCompact_convex
     (fun _ _ => e.symm_apply_apply _)
     hf hc
 
+/-- A continuous map on a finite-dimensional real normed space which agrees with
+the identity outside a bounded set is surjective. -/
+theorem surjective_of_eq_id_off_bounded
+    {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
+    {K : Set E} (hK : Bornology.IsBounded K) {f : E → E} (hf : Continuous f)
+    (hfix : ∀ z ∉ K, f z = z) : Function.Surjective f := by
+  have hcompact := hK.isCompact_closure.image (continuous_id.sub hf)
+  obtain ⟨r, hr⟩ := hcompact.isBounded.subset_closedBall 0
+  intro y
+  let B := Metric.closedBall y (max 0 r)
+  let g (z : E) := z - f z + y
+  have hg : MapsTo g B B := by
+    intro z _
+    change dist (z - f z + y) y ≤ max 0 r
+    rw [dist_eq_norm, add_sub_cancel_right]
+    by_cases hz : z ∈ K
+    · exact (mem_closedBall_zero_iff.mp
+        (hr ⟨z, subset_closure hz, rfl⟩)).trans (le_max_right _ _)
+    · rw [hfix z hz, sub_self, norm_zero]
+      exact le_max_left _ _
+  obtain ⟨z, _, hz⟩ := exists_isFixedPt_of_isCompact_convex
+    ⟨y, Metric.mem_closedBall_self (le_max_left _ _)⟩ (isCompact_closedBall _ _)
+    (convex_closedBall _ _) hg (continuous_id.sub hf |>.add continuous_const).continuousOn
+  change z - f z + y = z at hz
+  refine ⟨z, ?_⟩
+  calc
+    f z = z + y - (z - f z + y) := by abel
+    _ = y := by rw [hz]; abel
+
 end BrouwerConvex
 
 end Cslib.Brouwer
