@@ -194,6 +194,12 @@ bits). -/
 @[expose] def offBtVals (c U V w n_max : ℕ) : ℕ :=
   offBtKeys c U V w n_max + packedWords (totalBTreeNodesWhp n_max) (keysWordBitsWhp n_max) w
 
+theorem mul_add_lt_mul_bound {A B a b : ℕ} (ha : a < A) (hb : b < B) :
+    a * B + b < A * B := by
+  calc a * B + b < a * B + B := Nat.add_lt_add_left hb _
+    _ = (a + 1) * B := (Nat.succ_mul a B).symm
+    _ ≤ A * B := Nat.mul_le_mul_right _ ha
+
 /-- Total child-pointer entries `maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max` per buffer
 trie. -/
 @[expose] def trieChildEntriesWhp (c n_max : ℕ) : ℕ :=
@@ -590,7 +596,8 @@ private theorem bufTrieMemRep_congr {base c U V w n_max ep : ℕ} {tr : BufTrie}
     (hrep : BufTrieMemRep base c U V w n_max ep tr mem₁) :
     BufTrieMemRep base c U V w n_max ep tr mem₂ := by
   have hch := largeOffsetChain c U V w n_max
-  let rp := @readPacked_eq_of_mem_eq base (largeSpaceWhp c U V w n_max)
+  let rp {off} := @readPacked_eq_of_mem_eq base (largeSpaceWhp c U V w n_max) off
+    (trieChildEntriesWhp c n_max)
   let rpM {off} := @readPacked_eq_of_mem_eq base (largeSpaceWhp c U V w n_max) off
     (6 * maxTrieNodesWhp c n_max)
   let rpQ {off} := @readPacked_eq_of_mem_eq base (largeSpaceWhp c U V w n_max) off
@@ -605,13 +612,7 @@ private theorem bufTrieMemRep_congr {base c U V w n_max ep : ℕ} {tr : BufTrie}
       (hmem _ (by omega) (by omega)).trans hhdr_na,
       (hmem _ (by omega) (by omega)).trans hhdr_ia,
       fun u hu ch hch_lt => ?_, fun u hu1 hu => ?_, fun u hu => ?_, fun id hid => ?_⟩
-    · have hidx : u * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max := by
-        unfold trieChildEntriesWhp
-        calc u * 2 ^ bCharWhp n_max + ch < u * 2 ^ bCharWhp n_max + 2 ^ bCharWhp n_max :=
-              Nat.add_lt_add_left hch_lt _
-          _ = (u + 1) * 2 ^ bCharWhp n_max := by ring
-          _ ≤ maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max := Nat.mul_le_mul_right _ hu
-      exact rp hw hmem (hch u hu ch hch_lt) hidx (by omega)
+    · exact rp hw hmem (hch u hu ch hch_lt) (mul_add_lt_mul_bound hu hch_lt) (by omega)
     · exact ⟨rpM hw hmem (hpar u hu1 hu).1 (by omega) (by omega),
         rpM hw hmem (hpar u hu1 hu).2 (by omega) (by omega)⟩
     · exact ⟨rpM hw hmem (hleaf u hu).1 (by omega) (by omega),

@@ -141,6 +141,10 @@ theorem uniformComputableInTime_csp_treeDecomposition :
   obtain ⟨w, hw_le, hin⟩ := InputFits.exists_width inst.encode inst.wordBound
   exact ⟨w, (fits_self inst.wordBound).mono hw_le, hin⟩
 
+private theorem steps_le_of_stepBound_le {steps C a b : ℕ} (hsteps : steps ≤ C * (a + 1) + 1)
+    (hab : a ≤ b) : steps ≤ C * (b + 1) + 1 :=
+  hsteps.trans (Nat.add_le_add_right (Nat.mul_le_mul_left C (Nat.add_le_add_right hab 1)) 1)
+
 open Classical in
 /-- **Word-RAM Extensional CSP Decision (Supplied Nice Tree Decomposition).** One fixed exact-basis
 Word-RAM program decides `CSP.Satisfiable sem F` (returning `1` if satisfiable, `0` otherwise) from
@@ -173,8 +177,8 @@ theorem exists_program_cspDecide_nice :
     rw [TreeCSPInstance.result_ofNiceTree_decide]
     exact if_congr (cspDecideNice_eq_true_iff hq sem N) rfl rfl
   rw [hres] at hexec
-  exact ⟨steps, hexec, hsteps.trans (Nat.add_le_add_right (Nat.mul_le_mul_left C
-    (Nat.add_le_add_right (TreeCSPInstance.stepBound_ofNice_le hq false e sem F N hk) 1)) 1)⟩
+  exact ⟨steps, hexec, steps_le_of_stepBound_le hsteps
+    (TreeCSPInstance.stepBound_ofNice_le hq false e sem F N hk)⟩
 
 /-- **Single-Word Wide-Word (`w > F.numVars · log₂ q`) Word-RAM Extensional CSP Exact Model
 Counting (Supplied Nice Tree Decomposition).** One fixed exact-basis Word-RAM program computes
@@ -207,8 +211,8 @@ theorem exists_program_cspCount_nice_singleWord :
   let inst := TreeCSPInstance.ofNice true q hq e sem F N
   obtain ⟨steps, hexec, hsteps⟩ := hcomp inst w hw (inputFits_encode inst hw)
   rw [TreeCSPInstance.result_ofNice_count hq e sem F N] at hexec
-  exact ⟨steps, hexec, hsteps.trans (Nat.add_le_add_right (Nat.mul_le_mul_left C
-    (Nat.add_le_add_right (TreeCSPInstance.stepBound_ofNice_le hq true e sem F N hk) 1)) 1)⟩
+  exact ⟨steps, hexec, steps_le_of_stepBound_le hsteps
+    (TreeCSPInstance.stepBound_ofNice_le hq true e sem F N hk)⟩
 
 open Classical in
 /-- Intermediate step (not a rooted-tree Word-RAM algorithm or a Word-RAM formalization of Cygan
@@ -239,9 +243,8 @@ theorem exists_program_cspDecide_of_toNiceTreePruned :
     rw [TreeCSPInstance.result_ofNiceTree_decide]
     exact if_congr (cspDecideNice_eq_true_iff hq sem R.toNiceTreePruned) rfl rfl
   rw [hres] at hexec
-  exact ⟨steps, hexec, hsteps.trans (Nat.add_le_add_right (Nat.mul_le_mul_left C
-    (Nat.add_le_add_right
-      (TreeCSPInstance.stepBound_ofToNiceTreePruned_le hq false e sem F R hk) 1)) 1)⟩
+  exact ⟨steps, hexec, steps_le_of_stepBound_le hsteps
+    (TreeCSPInstance.stepBound_ofToNiceTreePruned_le hq false e sem F R hk)⟩
 
 /-- Intermediate step (not a rooted-tree Word-RAM algorithm, not a Word-RAM formalization of Cygan
 et al., *Parameterized Algorithms*, Lemma 7.4, and not a logarithmic-word counting algorithm):
@@ -270,8 +273,7 @@ theorem exists_program_cspCount_of_toNiceTreePruned_singleWord :
   let inst := TreeCSPInstance.ofToNiceTreePruned true q hq e sem F R
   obtain ⟨steps, hexec, hsteps⟩ := hcomp inst w hw (inputFits_encode inst hw)
   rw [TreeCSPInstance.result_ofToNiceTreePruned_count hq e sem F R] at hexec
-  exact ⟨steps, hexec, hsteps.trans (Nat.add_le_add_right (Nat.mul_le_mul_left C
-    (Nat.add_le_add_right
-      (TreeCSPInstance.stepBound_ofToNiceTreePruned_le hq true e sem F R hk) 1)) 1)⟩
+  exact ⟨steps, hexec, steps_le_of_stepBound_le hsteps
+    (TreeCSPInstance.stepBound_ofToNiceTreePruned_le hq true e sem F R hk)⟩
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

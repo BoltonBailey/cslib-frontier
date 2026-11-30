@@ -139,12 +139,6 @@ theorem memoryCost_writePackedGen (d : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) �
     memoryCost (writePackedGenProg d) s = 4 := by
   rcases d with ⟨⟨⟨⟨base, offset⟩, ⟨k, w⟩⟩, idx⟩, val⟩; rfl
 
-theorem mul_add_lt_mul_bound {A B a b : ℕ} (ha : a < A) (hb : b < B) :
-    a * B + b < A * B := by
-  calc a * B + b < a * B + B := Nat.add_lt_add_left hb _
-    _ = (a + 1) * B := by ring
-    _ ≤ A * B := Nat.mul_le_mul_right _ ha
-
 theorem val_lt_two_pow_valBits {V v : ℕ} (hv : v < V) : v < 2 ^ valBits V :=
   hv.trans_le (Nat.le_pow_clog Nat.one_lt_two V)
 
