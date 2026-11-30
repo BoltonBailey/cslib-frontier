@@ -20,41 +20,51 @@ import Mathlib.Tactic.Ring
 # Peer-to-peer generosity equilibria, penalties, and welfare tradeoffs
 
 This module formalizes the equilibrium and welfare analysis of peer-to-peer sharing under free
-riding, service differentiation, and exclusion from [BabaioffChuangFeldman2007] (NRTV Chapter 23,
-§23.3):
+riding and service differentiation from [BabaioffChuangFeldman2007] (NRTV Chapter 23,
+Section 23.3, pp. 596–600, and Exercise 23.1, p. 610), together with a reduced-demand model
+motivated by Exercise 23.2 (p. 610; Exercise 23.2's type-based peer exclusion and stable
+equilibrium remain open in #7789):
 
-* **Minimalist generosity model (§23.3.1, Claim 23.1)**:
+* **Minimalist generosity model (Section 23.3.1, pp. 597–599; Claim 23.1, p. 599)**:
   `generosityEquilibrium`, `uniformTail`, `unifHighRoot`, `unifLowRoot`, complete threshold
   characterization `uniformEquilibrium_iff` (positive equilibria exist iff `4 ≤ θ_m`, collapsing
-  from `1 / 2` to `0` below `4`), `uniform_stability` (showing `unifHighRoot` is locally stable
-  while `unifLowRoot` is unstable), strict monotonicity `unifHighRoot_strictMono` and convergence
-  to `1` (`unifHighRoot_tendsto_one`), alongside linear welfare scaling
-  `minimalistWelfare α x = α * x - 1`.
-* **Mixture generosity distributions (NRTV Exercise 23.1)**:
+  from `1 / 2` to `0` below `4`), `uniform_stability` (showing for `θ_m > 4` that `unifHighRoot`
+  is locally two-sided stable while `unifLowRoot` is unstable, whereas at `θ_m = 4` the two roots
+  coincide at `1 / 2` with attraction from above and downward drift below), strict monotonicity
+  `unifHighRoot_strictMono` and convergence to `1` (`unifHighRoot_tendsto_one`), alongside linear
+  welfare scaling `minimalistWelfare α x = α * x - 1` (p. 599).
+* **Mixture generosity distributions (Exercise 23.1, p. 610)**:
   `mixtureTail θ_m φ` (mixing uniform `[0, θ_m]` with point masses at `0` and `θ_m`),
-  `mixLowRoot`, `mixHighRoot`, complete equilibrium characterization `mixtureEquilibrium_iff`, and
-  two-regime existence threshold `exists_mixtureEquilibrium_iff` (`16 * φ / (1 + φ) ^ 2 ≤ θ_m`
-  when `1 / 3 ≤ φ`, versus `2 / (1 - φ) ≤ θ_m` when `0 < φ < 1 / 3`), while capping equilibrium
-  cooperation at `(1 + φ) / 2 < 1` for `φ < 1` (`mixture_upper_bound`).
-* **Service differentiation and exclusion (§23.3.2, Claim 23.2, Exercise 23.2)**:
+  `mixLowRoot`, `mixHighRoot`, complete equilibrium characterization `mixtureEquilibrium_iff`
+  for `0 < φ ≤ 1`, and two-regime existence threshold `exists_mixtureEquilibrium_iff` for
+  `0 < φ ≤ 1` (`16 * φ / (1 + φ) ^ 2 ≤ θ_m` when `1 / 3 ≤ φ ≤ 1`, versus `2 / (1 - φ) ≤ θ_m`
+  when `0 < φ < 1 / 3`), while capping equilibrium cooperation at `(1 + φ) / 2 < 1` for
+  `0 ≤ φ < 1` (`mixture_upper_bound`).
+* **Service differentiation (Section 23.3.2, pp. 599–600; Claim 23.2, p. 600) and reduced-demand
+  model**:
   `requestLoad`, `serviceRate`, `penaltyThreshold`, `penaltyEquilibrium`, and Claim 23.2
   (`fullCooperation_penalty_threshold`: penalty `p ≥ 1 / α` sustains `x = 1` for every nonnegative
-  generosity distribution), together with uniform exclusion `exclEquilibrium`, threshold reduction
-  `4 * (1 - z) ≤ θ_m`, rescue of subcritical networks (`θ_m < 4`), and a concrete comparison
-  showing exclusion can strictly decrease social welfare (`excl_can_reduce_welfare`).
+  generosity distribution), together with the reduced-demand model (`exclEquilibrium`,
+  `exclHighRoot`, `exclWelfare`) that multiplies demand by `1 - z` while keeping the original
+  generosity tail (`0 < x ≤ 1`), yielding threshold reduction `4 * (1 - z) ≤ θ_m`, rescue of
+  subcritical networks (`θ_m < 4`), and a concrete comparison showing reduced demand can strictly
+  decrease scaled welfare (`excl_can_reduce_welfare`). This reduced-demand model does not remove
+  peers by generosity type; Exercise 23.2 (p. 610) on type-based peer exclusion and its stable
+  equilibrium remains open in #7789.
 
 ## References
 
 * [M. Babaioff, J. Chuang, and M. Feldman, *Incentives in Peer-to-Peer
-  Systems*][BabaioffChuangFeldman2007] (NRTV Chapter 23; exact source theorem/page locators
-  unverified against the printed book beyond #7789's chapter index).
+  Systems*][BabaioffChuangFeldman2007] (NRTV Chapter 23, pp. 593–612: Section 23.3, pp. 596–600;
+  Claim 23.1, p. 599; Claim 23.2, p. 600; Exercise 23.1, p. 610; Exercise 23.2, p. 610 is cited
+  for context only, with type-based peer exclusion left open in #7789).
 -/
 
 public section
 
 namespace Cslib.GameTheory.P2P
 
-/-! ### Minimalist generosity model (NRTV §23.3.1) -/
+/-! ### Minimalist generosity model (Section 23.3.1, pp. 597–599) -/
 
 /-- A positive equilibrium contribution fraction `x ∈ (0, 1]` under generosity tail distribution
 `tail` (fraction of peers willing to bear net cost at least `t`): `x = tail (1 / x)`. -/
@@ -110,7 +120,8 @@ theorem uniformTail_of_gt {θ_m t : ℝ} (ht0 : 0 < t) (htθ : θ_m < t) :
   simp [uniformTail, ht0.not_ge, htθ.not_ge]
 
 /-- Upper positive equilibrium contribution root `(θ_m + √(θ_m (θ_m - 4))) / (2 θ_m)` of the
-uniform generosity model (NRTV Claim 23.1). -/
+uniform generosity model ([BabaioffChuangFeldman2007], Section 23.3.1, p. 598; Claim 23.1,
+p. 599). -/
 noncomputable def unifHighRoot (θ_m : ℝ) : ℝ :=
   (θ_m + Real.sqrt (θ_m * (θ_m - 4))) / (2 * θ_m)
 
@@ -119,7 +130,8 @@ theorem unifHighRoot_eq (θ_m : ℝ) :
   rfl
 
 /-- Lower positive equilibrium contribution root `(θ_m - √(θ_m (θ_m - 4))) / (2 θ_m)` of the
-uniform generosity model (NRTV Claim 23.1). -/
+uniform generosity model ([BabaioffChuangFeldman2007], Section 23.3.1, p. 598; Claim 23.1,
+p. 599). -/
 noncomputable def unifLowRoot (θ_m : ℝ) : ℝ :=
   (θ_m - Real.sqrt (θ_m * (θ_m - 4))) / (2 * θ_m)
 
@@ -159,9 +171,10 @@ private theorem uniformEquilibrium_of_quad {θ_m x : ℝ} (hθ : 0 < θ_m) (hx�
   rw [uniformTail_of_pos_le (one_div_pos.mpr hx₀) hle_θm]
   field_simp [hx₀.ne', hθ.ne']; linarith
 
-/-- **Minimalist equilibrium characterization** (NRTV Claim 23.1): for a uniform generosity
-distribution on `[0, θ_m]` (`θ_m > 0`), positive equilibrium contribution fractions exist iff
-`θ_m ≥ 4`, and coincide with `{unifLowRoot θ_m, unifHighRoot θ_m}`. -/
+/-- **Minimalist equilibrium characterization** ([BabaioffChuangFeldman2007], Section 23.3.1,
+p. 598; Claim 23.1, p. 599): for a uniform generosity distribution on `[0, θ_m]` (`θ_m > 0`),
+positive equilibrium contribution fractions exist iff `θ_m ≥ 4`, and coincide with
+`{unifLowRoot θ_m, unifHighRoot θ_m}`. -/
 theorem uniformEquilibrium_iff {θ_m x : ℝ} (hθ : 0 < θ_m) :
     generosityEquilibrium (uniformTail θ_m) x ↔
       4 ≤ θ_m ∧ (x = unifLowRoot θ_m ∨ x = unifHighRoot θ_m) := by
@@ -191,7 +204,8 @@ theorem uniformEquilibrium_iff {θ_m x : ℝ} (hθ : 0 < θ_m) :
       fun h => by rw [h, unifHighRoot, ← hdisc_eq]
 
 /-- Critical point at `θ_m = 4`: the two equilibrium roots coalesce at `1 / 2`, and strictly below
-`θ_m = 4` positive generosity collapses completely (NRTV Claim 23.1). -/
+`θ_m = 4` positive generosity collapses completely ([BabaioffChuangFeldman2007], Claim 23.1,
+p. 599). -/
 theorem uniform_at_four_and_collapse :
     (unifLowRoot 4 = 1 / 2 ∧ unifHighRoot 4 = 1 / 2) ∧
       ∀ {θ_m : ℝ}, 0 < θ_m → θ_m < 4 → ¬ ∃ x, generosityEquilibrium (uniformTail θ_m) x := by
@@ -199,9 +213,13 @@ theorem uniform_at_four_and_collapse :
   · norm_num [unifHighRoot]
   · linarith [(uniformEquilibrium_iff hθ).mp hx]
 
-/-- **Best-response stability of `unifHighRoot` vs instability of `unifLowRoot`** (NRTV Claim 23.1):
-for `4 ≤ θ_m`, `uniformTail θ_m (1 / x) > x` strictly on `(unifLowRoot θ_m, unifHighRoot θ_m)`,
-and `uniformTail θ_m (1 / x) < x` strictly on `(0, unifLowRoot θ_m)` and `(unifHighRoot θ_m, ∞)`. -/
+/-- **Best-response drift signs around `unifLowRoot` and `unifHighRoot`**
+([BabaioffChuangFeldman2007], Section 23.3.1, p. 598; Claim 23.1, p. 599): for `4 ≤ θ_m`,
+`uniformTail θ_m (1 / x) > x` strictly on `(unifLowRoot θ_m, unifHighRoot θ_m)`, and
+`uniformTail θ_m (1 / x) < x` strictly on `(0, unifLowRoot θ_m)` and `(unifHighRoot θ_m, ∞)`.
+For `θ_m > 4`, this gives local two-sided stability of `unifHighRoot θ_m` and instability of
+`unifLowRoot θ_m`; at `θ_m = 4`, the two roots coincide at `1 / 2` with attraction from above and
+downward drift below. -/
 theorem uniform_stability {θ_m : ℝ} (hθ4 : 4 ≤ θ_m) {x : ℝ} (hx₀ : 0 < x) :
     (unifLowRoot θ_m < x → x < unifHighRoot θ_m → x < uniformTail θ_m (1 / x)) ∧
       ((x < unifLowRoot θ_m ∨ unifHighRoot θ_m < x) → uniformTail θ_m (1 / x) < x) := by
@@ -249,7 +267,7 @@ private theorem unifHighRoot_eq_half_add {θ_m : ℝ} (hθ : 0 < θ_m) :
     Real.sqrt_sq (mul_pos two_pos hθ).le, mul_comm 2 θ_m, div_mul_eq_div_div, div_self hθ.ne']
 
 /-- The stable equilibrium contribution fraction `unifHighRoot θ_m` is strictly increasing in
-`θ_m` on `[4, ∞)` (NRTV Claim 23.1). -/
+`θ_m` on `[4, ∞)` ([BabaioffChuangFeldman2007], Claim 23.1, p. 599). -/
 theorem unifHighRoot_strictMono {θ₁ θ₂ : ℝ} (hθ₁ : 4 ≤ θ₁) (hlt : θ₁ < θ₂) :
     unifHighRoot θ₁ < unifHighRoot θ₂ := by
   have h1 : 0 < θ₁ := by linarith
@@ -262,7 +280,7 @@ theorem unifHighRoot_strictMono {θ₁ θ₂ : ℝ} (hθ₁ : 4 ≤ θ₁) (hlt 
   linarith [Real.sqrt_lt_sqrt hnn hsub]
 
 /-- As the generosity range `θ_m → ∞`, the stable equilibrium `unifHighRoot θ_m` approaches `1`
-(NRTV Claim 23.1). -/
+([BabaioffChuangFeldman2007], Claim 23.1, p. 599). -/
 theorem unifHighRoot_tendsto_one :
     ∀ ε : ℝ, 0 < ε → ∃ Θ : ℝ, ∀ θ_m : ℝ, Θ ≤ θ_m →
       1 - ε < unifHighRoot θ_m ∧ unifHighRoot θ_m < 1 := by
@@ -288,7 +306,7 @@ theorem unifHighRoot_tendsto_one :
   rw [unifHighRoot_eq_half_add hθpos]
   linarith [min_le_left ε (1 / 2)]
 
-/-! ### Mixture generosity distributions (NRTV Exercise 23.1) -/
+/-! ### Mixture generosity distributions (Exercise 23.1, p. 610) -/
 
 /-- Mixture generosity survival function combining fraction `φ` of uniform `[0, θ_m]` peers,
 `(1 - φ) / 2` completely selfish peers (`θ = 0`), and `(1 - φ) / 2` maximal-generosity peers
@@ -312,7 +330,8 @@ theorem mixtureTail_of_gt {θ_m φ t : ℝ} (hθ : 0 < θ_m) (ht : θ_m < t) :
   simp [mixtureTail, uniformTail_of_gt ht₀ ht, ht₀.not_ge, ht.not_ge]
 
 /-- Lower root `(((1 + φ) / 2) θ_m - √((((1 + φ) / 2) θ_m)^2 - 4 θ_m φ)) / (2 θ_m)` of the
-interior quadratic fixed-point equation for `mixtureTail θ_m φ` (NRTV Exercise 23.1). -/
+interior quadratic fixed-point equation for `mixtureTail θ_m φ` ([BabaioffChuangFeldman2007],
+Exercise 23.1, p. 610). -/
 noncomputable def mixLowRoot (θ_m φ : ℝ) : ℝ :=
   ((1 + φ) / 2 * θ_m - Real.sqrt (((1 + φ) / 2 * θ_m) ^ 2 - 4 * θ_m * φ)) / (2 * θ_m)
 
@@ -322,7 +341,8 @@ theorem mixLowRoot_eq (θ_m φ : ℝ) :
   rfl
 
 /-- Upper root `(((1 + φ) / 2) θ_m + √((((1 + φ) / 2) θ_m)^2 - 4 θ_m φ)) / (2 θ_m)` of the
-interior quadratic fixed-point equation for `mixtureTail θ_m φ` (NRTV Exercise 23.1). -/
+interior quadratic fixed-point equation for `mixtureTail θ_m φ` ([BabaioffChuangFeldman2007],
+Exercise 23.1, p. 610). -/
 noncomputable def mixHighRoot (θ_m φ : ℝ) : ℝ :=
   ((1 + φ) / 2 * θ_m + Real.sqrt (((1 + φ) / 2 * θ_m) ^ 2 - 4 * θ_m * φ)) / (2 * θ_m)
 
@@ -353,7 +373,7 @@ theorem mixRoot_props {θ_m φ : ℝ} (hθ : 0 < θ_m) (hφ₀ : 0 < φ) (hφ₁
 
 /-- Upper bound `x ≤ (1 + φ) / 2` for any positive equilibrium under `mixtureTail θ_m φ`
 (`0 ≤ φ ≤ 1`, `θ_m > 0`), strictly capping equilibrium participation below `1` whenever `φ < 1`
-(NRTV Exercise 23.1). -/
+([BabaioffChuangFeldman2007], Exercise 23.1, p. 610). -/
 theorem mixture_upper_bound {θ_m φ x : ℝ} (hθ : 0 < θ_m) (hφ₀ : 0 ≤ φ) (hφ₁ : φ ≤ 1)
     (heq : generosityEquilibrium (mixtureTail θ_m φ) x) :
     x ≤ (1 + φ) / 2 := by
@@ -374,10 +394,10 @@ private theorem mixture_disc_nonneg_iff {θ_m φ : ℝ} (hθ : 0 < θ_m) (hφ₀
   have hcoeff : 0 < θ_m * (1 + φ) ^ 2 / 4 := by positivity
   rw [hid, mul_nonneg_iff_of_pos_left hcoeff, sub_nonneg]
 
-/-- **Mixture equilibrium characterization** (NRTV Exercise 23.1): for `0 < θ_m` and
-`0 < φ ≤ 1`, a fraction `x` is a positive generosity equilibrium under `mixtureTail θ_m φ` iff
-`16 * φ / (1 + φ) ^ 2 ≤ θ_m`, the active cost `1 / x` lies in `[0, θ_m]` (`1 / x ≤ θ_m`), and `x`
-is one of `{mixLowRoot θ_m φ, mixHighRoot θ_m φ}`. -/
+/-- **Mixture equilibrium characterization** ([BabaioffChuangFeldman2007], Exercise 23.1, p. 610):
+for `0 < θ_m` and `0 < φ ≤ 1`, a fraction `x` is a positive generosity equilibrium under
+`mixtureTail θ_m φ` iff `16 * φ / (1 + φ) ^ 2 ≤ θ_m`, the active cost `1 / x` lies in `[0, θ_m]`
+(`1 / x ≤ θ_m`), and `x` is one of `{mixLowRoot θ_m φ, mixHighRoot θ_m φ}`. -/
 theorem mixtureEquilibrium_iff {θ_m φ x : ℝ} (hθ : 0 < θ_m) (hφ₀ : 0 < φ) (hφ₁ : φ ≤ 1) :
     generosityEquilibrium (mixtureTail θ_m φ) x ↔
       16 * φ / (1 + φ) ^ 2 ≤ θ_m ∧ 1 / x ≤ θ_m ∧
@@ -407,11 +427,12 @@ theorem mixtureEquilibrium_iff {θ_m φ x : ℝ} (hθ : 0 < θ_m) (hφ₀ : 0 < 
     field_simp [hx₀.ne', hθ.ne']
     linarith
 
-/-- **Two-regime positive-equilibrium threshold for mixture generosity** (NRTV Exercise 23.1):
-for `0 < θ_m` and `0 < φ ≤ 1`, a positive generosity equilibrium exists under `mixtureTail θ_m φ`
-iff either `1 / 3 ≤ φ` and `16 * φ / (1 + φ) ^ 2 ≤ θ_m`, or `φ < 1 / 3` and `2 / (1 - φ) ≤ θ_m`
-(where `16 * φ / (1 + φ) ^ 2` alone does not suffice because both quadratic roots lie below
-`1 / θ_m` whenever `θ_m < 2 / (1 - φ)`). -/
+/-- **Two-regime positive-equilibrium threshold for mixture generosity**
+([BabaioffChuangFeldman2007], Exercise 23.1, p. 610): for `0 < θ_m` and `0 < φ ≤ 1`, a positive
+generosity equilibrium exists under `mixtureTail θ_m φ` iff either `1 / 3 ≤ φ` and
+`16 * φ / (1 + φ) ^ 2 ≤ θ_m`, or `φ < 1 / 3` and `2 / (1 - φ) ≤ θ_m` (where
+`16 * φ / (1 + φ) ^ 2` alone does not suffice because both quadratic roots lie below `1 / θ_m`
+whenever `θ_m < 2 / (1 - φ)`). -/
 theorem exists_mixtureEquilibrium_iff {θ_m φ : ℝ} (hθ : 0 < θ_m) (hφ₀ : 0 < φ) (hφ₁ : φ ≤ 1) :
     (∃ x, generosityEquilibrium (mixtureTail θ_m φ) x) ↔
       (1 / 3 ≤ φ ∧ 16 * φ / (1 + φ) ^ 2 ≤ θ_m) ∨
@@ -483,7 +504,7 @@ theorem mixture_threshold_le_four {φ : ℝ} (hφ₀ : 0 ≤ φ) :
   have hsq : 0 ≤ 4 * (1 - φ) ^ 2 := by positivity
   linarith
 
-/-! ### Service differentiation and exclusion (NRTV §23.3.2, Claim 23.2, Exercise 23.2) -/
+/-! ### Service differentiation (§23.3.2, pp. 599–600) and reduced-demand model -/
 
 /-- Aggregate request load per peer when contributors share `x` and free-rider requests suffer
 dropping probability `p`: `R(x, p) = 1 - (1 - x) * p`. -/
@@ -502,7 +523,8 @@ theorem serviceRate_eq (x p : ℝ) : serviceRate x p = x * requestLoad x p := by
   rfl
 
 /-- Net cost threshold `T(α, x, p) = R(x, p) / x - α * p * x` separating contributors from free
-riders under penalty `p ∈ [0, 1]` and sharing benefit `α` (NRTV §23.3.2). -/
+riders under penalty `p ∈ [0, 1]` and sharing benefit `α` ([BabaioffChuangFeldman2007],
+Section 23.3.2, p. 599). -/
 noncomputable def penaltyThreshold (α x p : ℝ) : ℝ :=
   requestLoad x p / x - α * p * x
 
@@ -535,9 +557,9 @@ theorem penaltyEquilibrium_zero (tail : ℝ → ℝ) (α x : ℝ) :
 theorem penaltyWelfare_zero (α x : ℝ) : penaltyWelfare α x 0 = minimalistWelfare α x := by
   simp [penaltyWelfare, serviceRate, requestLoad, minimalistWelfare]
 
-/-- **Full cooperation under penalties** (NRTV Claim 23.2): for ANY generosity distribution with
-nonnegative support (`∀ t ≤ 0, tail t = 1`), any benefit `α > 0`, and any penalty `p` with
-`1 / α ≤ p`, `x = 1` (100% contribution) is an equilibrium. -/
+/-- **Full cooperation under penalties** ([BabaioffChuangFeldman2007], Claim 23.2, p. 600): for ANY
+generosity distribution with nonnegative support (`∀ t ≤ 0, tail t = 1`), any benefit `α > 0`, and
+any penalty `p` with `1 / α ≤ p`, `x = 1` (100% contribution) is an equilibrium. -/
 theorem fullCooperation_penalty_threshold {tail : ℝ → ℝ} (htail : ∀ t ≤ 0, tail t = 1)
     {α p : ℝ} (hα : 0 < α) (hp : 1 / α ≤ p) :
     penaltyThreshold α 1 p ≤ 0 ∧ penaltyEquilibrium tail α p 1 := by
@@ -547,13 +569,15 @@ theorem fullCooperation_penalty_threshold {tail : ℝ → ℝ} (htail : ∀ t �
     linarith
   exact ⟨hthr, zero_lt_one, le_rfl, (htail _ hthr).symm⟩
 
-/-- **Minimalist equilibrium with uniform exclusion** (NRTV Exercise 23.2): excluding fraction
-`z ∈ [0, 1)` of incoming demand lowers per-contributor cost to `(1 - z) / x`, yielding fixed-point
-equation `x = tail ((1 - z) / x)` and active-population welfare `(1 - z) * (α * x - 1)`. -/
+/-- **Reduced-demand equilibrium model** (not Exercise 23.2's type-based peer exclusion in
+[BabaioffChuangFeldman2007], p. 610, which removes peers by generosity type and remains open in
+#7789): multiplying incoming demand by `1 - z` (`z ∈ [0, 1)`) while keeping the original
+generosity tail `tail` lowers per-contributor cost to `(1 - z) / x`, yielding fixed-point equation
+`x = tail ((1 - z) / x)` for `0 < x ≤ 1` and scaled welfare `(1 - z) * (α * x - 1)`. -/
 @[expose] def exclEquilibrium (tail : ℝ → ℝ) (z x : ℝ) : Prop :=
   0 < x ∧ x ≤ 1 ∧ x = tail ((1 - z) / x)
 
-/-- Upper positive equilibrium root under uniform exclusion fraction `z`:
+/-- Upper positive equilibrium root in the reduced-demand model with parameter `z`:
 `(θ_m + √(θ_m (θ_m - 4 (1 - z)))) / (2 θ_m)`. -/
 noncomputable def exclHighRoot (θ_m z : ℝ) : ℝ :=
   (θ_m + Real.sqrt (θ_m * (θ_m - 4 * (1 - z)))) / (2 * θ_m)
@@ -562,7 +586,8 @@ theorem exclHighRoot_eq (θ_m z : ℝ) :
     exclHighRoot θ_m z = (θ_m + Real.sqrt (θ_m * (θ_m - 4 * (1 - z)))) / (2 * θ_m) := by
   rfl
 
-/-- Total social welfare under uniform exclusion fraction `z`: `(1 - z) * (α * x - 1)`. -/
+/-- Scaled social welfare in the reduced-demand model with parameter `z`:
+`(1 - z) * (α * x - 1)`. -/
 def exclWelfare (α x z : ℝ) : ℝ :=
   (1 - z) * (α * x - 1)
 
@@ -572,9 +597,11 @@ theorem exclWelfare_eq (α x z : ℝ) : exclWelfare α x z = (1 - z) * (α * x -
 theorem exclHighRoot_zero (θ_m : ℝ) : exclHighRoot θ_m 0 = unifHighRoot θ_m := by
   simp [exclHighRoot, unifHighRoot]
 
-/-- Under uniform exclusion `z < 1`, the critical generosity threshold drops from `4` to
-`4 * (1 - z)`, and `exclHighRoot θ_m z` is an equilibrium whenever `4 * (1 - z) ≤ θ_m`
-(NRTV Exercise 23.2). -/
+/-- In the reduced-demand model with `z < 1` (multiplying demand by `1 - z` while keeping the
+original `uniformTail θ_m`), the critical generosity threshold drops from `4` to `4 * (1 - z)`,
+and `exclHighRoot θ_m z` satisfies `exclEquilibrium` whenever `4 * (1 - z) ≤ θ_m`. Exercise 23.2
+of [BabaioffChuangFeldman2007] (p. 610), which removes peers by generosity type, remains open in
+#7789. -/
 theorem exclHighRoot_equilibrium {θ_m z : ℝ} (hθ_pos : 0 < θ_m) (hz₁ : z < 1)
     (hthr : 4 * (1 - z) ≤ θ_m) :
     exclEquilibrium (uniformTail θ_m) z (exclHighRoot θ_m z) ∧
@@ -600,9 +627,11 @@ theorem exclHighRoot_equilibrium {θ_m z : ℝ} (hθ_pos : 0 < θ_m) (hz₁ : z 
   field_simp [hpos.ne', hθ_pos.ne']
   linarith
 
-/-- **Exclusion rescues subcritical sharing** (NRTV Exercise 23.2): at `θ_m = 3 < 4` and `α = 3`,
-no positive equilibrium exists without exclusion (`z = 0`), whereas `z = 1 / 2` sustains a
-positive equilibrium with strictly positive social welfare. -/
+/-- **Demand reduction rescues subcritical sharing** (reduced-demand model; Exercise 23.2's
+type-based peer exclusion in [BabaioffChuangFeldman2007], p. 610, remains open in #7789): at
+`θ_m = 3 < 4` and `α = 3`, no positive equilibrium exists at `z = 0`, whereas scaling demand by
+`1 - z = 1 / 2` while keeping `uniformTail 3` sustains a positive equilibrium
+`exclHighRoot 3 (1 / 2) > 1 / 2` with strictly positive scaled welfare. -/
 theorem excl_rescues_low_generosity :
     (¬ ∃ x, generosityEquilibrium (uniformTail 3) x) ∧
       exclEquilibrium (uniformTail 3) (1 / 2) (exclHighRoot 3 (1 / 2)) ∧
@@ -616,10 +645,11 @@ theorem excl_rescues_low_generosity :
   dsimp [exclWelfare]
   linarith
 
-/-- **Exclusion can reduce social welfare** (NRTV Exercise 23.2): at `θ_m = 5` and `α = 2`, the
-system already sustains high cooperation at `z = 0`, and imposing exclusion `z = 1 / 2` strictly
-lowers welfare: `exclWelfare 2 (exclHighRoot 5 (1 / 2)) (1 / 2) <
-minimalistWelfare 2 (unifHighRoot 5)`. -/
+/-- **Demand reduction can reduce scaled welfare** (reduced-demand model; Exercise 23.2's
+type-based peer exclusion in [BabaioffChuangFeldman2007], p. 610, remains open in #7789): at
+`θ_m = 5` and `α = 2`, the system already sustains high cooperation at `z = 0`, and scaling demand
+by `1 - z = 1 / 2` strictly lowers scaled welfare:
+`exclWelfare 2 (exclHighRoot 5 (1 / 2)) (1 / 2) < minimalistWelfare 2 (unifHighRoot 5)`. -/
 theorem excl_can_reduce_welfare :
     exclWelfare 2 (exclHighRoot 5 (1 / 2)) (1 / 2) < minimalistWelfare 2 (unifHighRoot 5) := by
   have r1 : (5 : ℝ) * (5 - 4) = 5 := by norm_num

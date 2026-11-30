@@ -24,30 +24,32 @@ import Mathlib.Tactic.Ring
 # Tighter optima characterizations, small-`α`, tree, and `3d - 1` bounds for local connection games
 
 Complements `CslibFrontier.GameTheory.NetworkFormation.LocalConnection` ([TardosWexler2007],
-Section 19.2; [FabrikantLuthraManevaPapadimitriouShenker2003]; all newly cited locators in this
-file unverified against primary PDFs) with:
+Section 19.2, pp. 489–494, and Exercises 19.1–19.3, p. 513;
+[FabrikantLuthraManevaPapadimitriouShenker2003]) with:
 
-* **Exact social-optimum characterizations** ([TardosWexler2007], Exercises 19.1–19.2):
+* **Exact social-optimum characterizations** ([TardosWexler2007], Exercises 19.1–19.2, p. 513):
   equality in `le_networkCost_of_preconnected` holds iff every pair of vertices has distance at most
   `2` (`networkCost_eq_iff_diam_le_two`), giving strict uniqueness of `⊤` for `0 ≤ α < 2`
   (`isOptimalNetwork_iff_eq_top_of_lt_two`), strict uniqueness of stars `SimpleGraph.starGraph r`
   for `α > 2` (`isOptimalNetwork_iff_exists_starGraph_of_two_lt`), and characterization of optimal
   networks at `α = 2` as connected diameter-`≤ 2` graphs (`isOptimalNetwork_two_iff`).
-* **Small-`α` Price of Anarchy** ([TardosWexler2007], Exercise 19.3): for `0 ≤ α < 1`, every pure
-  Nash equilibrium forms the complete graph `⊤` and has `PoA = 1`
-  (`IsPureNash.formedGraph_eq_top_of_lt_one`, `IsPureNash.isSocialOptimum_of_lt_one`); for
+* **Small-`α` Price of Anarchy** ([TardosWexler2007], Exercise 19.3, p. 513; Section 19.2.2,
+  p. 491): for `0 ≤ α < 1`, every pure Nash equilibrium forms the complete graph `⊤` and has
+  `PoA = 1` (`IsPureNash.formedGraph_eq_top_of_lt_one`, `IsPureNash.isSocialOptimum_of_lt_one`); for
   `0 ≤ α < 2`, every pure Nash equilibrium has diameter at most `2` and social cost at most
   `(4 / 3)` times optimal (`IsPureNash.socialECost_le_four_thirds_mul_of_lt_two`).
-* **Tree equilibria Price of Anarchy ≤ 5** ([FabrikantLuthraManevaPapadimitriouShenker2003],
-  Theorem 2): via a tree centroid and `SimpleGraph.edgeSide` cuts, every pure Nash equilibrium
-  whose formed graph is a tree satisfies `SC(s) ≤ 5 · OPT`
-  (`IsPureNash.socialCost_le_five_mul_of_isTree`, `IsPureNash.socialECost_le_five_mul_of_isTree`).
-* **Tighter `3d - 1` Lemma 19.4 factor and Theorem 19.5 corollaries**: using a shortest-path
-  spanning subgraph (`SimpleGraph.parentGraph`), strengthens `[TardosWexler2007]` Lemma 19.4's
-  `3d` factor to `3d - 1` for diameter `d ≥ 1` (`IsPureNash.socialCost_le_three_diam_sub_one_mul`,
+* **Tree equilibria Price of Anarchy ≤ 5** ([FabrikantLuthraManevaPapadimitriouShenker2003]): via a
+  tree centroid and `SimpleGraph.edgeSide` cuts, every pure Nash equilibrium whose formed graph is a
+  tree satisfies `SC(s) ≤ 5 · OPT` (`IsPureNash.socialCost_le_five_mul_of_isTree`,
+  `IsPureNash.socialECost_le_five_mul_of_isTree`).
+* **Tighter `3d - 1` Lemma 19.4 factor and Theorem 19.5 corollaries** ([TardosWexler2007],
+  Lemma 19.4, pp. 491–492, and Theorem 19.5, pp. 492–493): using a shortest-path spanning subgraph
+  (`SimpleGraph.parentGraph`), strengthens `LocalConnection`'s `3d` realization of Lemma 19.4's
+  `O(d)` bound to `3d - 1` for diameter `d ≥ 1` (`IsPureNash.socialCost_le_three_diam_sub_one_mul`,
   `IsPureNash.socialECost_le_three_diam_sub_one_mul`). Combining with `LocalConnection`'s sharp
   diameter bound `d ≤ √(4α + 1) ≤ 2√α + 1` (accounting for the odd-diameter `+ 1` parity gap
-  omitted by `[TardosWexler2007]`, Theorem 19.5) yields `PoA ≤ 3√(4α + 1) - 1 ≤ 6√α + 2`
+  omitted when `[TardosWexler2007]`, Theorem 19.5, p. 492 writes `2√α`) yields
+  `PoA ≤ 3√(4α + 1) - 1 ≤ 6√α + 2`
   (`IsPureNash.socialECost_le_three_mul_sqrt_four_add_one_sub_one_mul`,
   `IsPureNash.socialECost_le_six_mul_sqrt_add_two_mul`).
 
@@ -105,7 +107,7 @@ private theorem sum_sum_diamLowerTerm [DecidableEq V] (G : SimpleGraph V) [Decid
   rw [hne2, hadj1]
 
 /-- Equality holds in `le_networkCost_of_preconnected` iff every pair of vertices has distance at
-most `2` ([TardosWexler2007], Exercises 19.1–19.2, locator not re-verified against primary PDF). -/
+most `2` ([TardosWexler2007], Exercises 19.1–19.2, p. 513). -/
 theorem networkCost_eq_iff_diam_le_two {α : ℝ} {G : SimpleGraph V} (hc : G.Preconnected) :
     networkCost α G =
       (α - 2) * (G.edgeSet.ncard : ℝ) +
@@ -158,9 +160,8 @@ private theorem connected_of_isOptimalNetwork_of_preconnected [Nonempty V] {α :
   rw [networkECost_eq_top_iff.mpr hnc, networkECost_eq_ofReal_of_preconnected hα₀ hH] at hle
   exact absurd hle (by simp)
 
-/-- **Strict uniqueness of `K_n` for `0 ≤ α < 2`** ([TardosWexler2007], Exercise 19.1, locator not
-re-verified against primary PDF): a network minimizes `networkECost α` iff it is the complete
-graph `⊤`. -/
+/-- **Strict uniqueness of `K_n` for `0 ≤ α < 2`** ([TardosWexler2007], Exercise 19.1, p. 513):
+a network minimizes `networkECost α` iff it is the complete graph `⊤`. -/
 theorem isOptimalNetwork_iff_eq_top_of_lt_two {α : ℝ} (hα₀ : 0 ≤ α) (hα : α < 2)
     {G : SimpleGraph V} :
     IsOptimalNetwork α G ↔ G = ⊤ := by
@@ -211,9 +212,9 @@ private theorem exists_eq_starGraph_of_isTree_of_diam_le_two [Finite V] {G : Sim
       rw [mem_commonNeighbors] at hx
       exact hc_uniq x hx.1 ▸ hx.2.symm
 
-/-- **Strict uniqueness of star graphs for `α > 2`** ([TardosWexler2007], Exercise 19.1, locator not
-re-verified against primary PDF): on a nonempty vertex set, a network minimizes `networkECost α`
-iff it is `SimpleGraph.starGraph r` for some center `r : V`. -/
+/-- **Strict uniqueness of star graphs for `α > 2`** ([TardosWexler2007], Exercise 19.1, p. 513):
+on a nonempty vertex set, a network minimizes `networkECost α` iff it is `SimpleGraph.starGraph r`
+for some center `r : V`. -/
 theorem isOptimalNetwork_iff_exists_starGraph_of_two_lt [Nonempty V] {α : ℝ} (hα : 2 < α)
     {G : SimpleGraph V} :
     IsOptimalNetwork α G ↔ ∃ r : V, G = starGraph r := by
@@ -245,9 +246,8 @@ theorem isOptimalNetwork_iff_exists_starGraph_of_two_lt [Nonempty V] {α : ℝ} 
     exact isOptimalNetwork_starGraph hα.le r
 
 /-- **Diameter-`≤ 2` characterization of optimal networks at `α = 2`** ([TardosWexler2007],
-Exercise 19.2, locator not re-verified against primary PDF): on a nonempty vertex set, a network
-minimizes `networkECost 2` iff it is connected and every pair of vertices has distance at most
-`2`. -/
+Exercise 19.2, p. 513): on a nonempty vertex set, a network minimizes `networkECost 2` iff it is
+connected and every pair of vertices has distance at most `2`. -/
 theorem isOptimalNetwork_two_iff [Nonempty V] {G : SimpleGraph V} :
     IsOptimalNetwork 2 G ↔ G.Connected ∧ ∀ u v : V, G.dist u v ≤ 2 := by
   classical
@@ -346,9 +346,9 @@ theorem IsPureNash.dist_le_alpha_add_one {α : ℝ} (hα₀ : 0 ≤ α) {s : Pro
     rw [sum_singleton, dist_eq_one_iff_adj.mpr (adj_addLink huv), Nat.cast_one] at h
     linarith
 
-/-- **Uniqueness of `K_n` for `0 ≤ α < 1`** ([TardosWexler2007], Exercise 19.3, locator not
-re-verified against primary PDF): when `0 ≤ α < 1`, every pure Nash equilibrium forms the complete
-graph `⊤`. -/
+/-- **Uniqueness of `K_n` for `0 ≤ α < 1`** ([TardosWexler2007], Exercise 19.3, p. 513;
+Section 19.2.2, p. 491): when `0 ≤ α < 1`, every pure Nash equilibrium forms the complete graph
+`⊤`. -/
 theorem IsPureNash.formedGraph_eq_top_of_lt_one {α : ℝ} (hα₀ : 0 ≤ α) (hα : α < 1)
     {s : Profile V} (hs : IsPureNash α s) : formedGraph s = ⊤ := by
   ext u v
@@ -359,8 +359,8 @@ theorem IsPureNash.formedGraph_eq_top_of_lt_one {α : ℝ} (hα₀ : 0 ≤ α) (
   have hd_pos : 0 < (formedGraph s).dist u v := (hs.preconnected u v).pos_dist_of_ne huv
   exact dist_eq_one_iff_adj.mp (by omega)
 
-/-- **`PoA = 1` for `0 ≤ α < 1`** ([TardosWexler2007], Exercise 19.3, locator not re-verified
-against primary PDF): every pure Nash equilibrium for `0 ≤ α < 1` is socially optimal. -/
+/-- **`PoA = 1` for `0 ≤ α < 1`** ([TardosWexler2007], Exercise 19.3, p. 513; Section 19.2.2,
+p. 491): every pure Nash equilibrium for `0 ≤ α < 1` is socially optimal. -/
 theorem IsPureNash.isSocialOptimum_of_lt_one {α : ℝ} (hα₀ : 0 ≤ α) (hα : α < 1)
     {s : Profile V} (hs : IsPureNash α s) : IsSocialOptimum α s := fun s' => by
   rw [hs.socialECost_eq_networkECost hα₀, hs.formedGraph_eq_top_of_lt_one hα₀ hα]
@@ -513,9 +513,8 @@ private theorem exists_tree_centroid {T : SimpleGraph V} (hT : T.IsTree) :
   omega
 
 /-- **Tree equilibria Price of Anarchy ≤ 5** (real-valued, against connected profiles;
-[FabrikantLuthraManevaPapadimitriouShenker2003], Theorem 2, locator not re-verified against primary
-PDF): every pure Nash equilibrium (`0 ≤ α`) whose formed graph is a tree satisfies
-`socialCost α s ≤ 5 * socialCost α s'`. -/
+[FabrikantLuthraManevaPapadimitriouShenker2003]): every pure Nash equilibrium (`0 ≤ α`) whose
+formed graph is a tree satisfies `socialCost α s ≤ 5 * socialCost α s'`. -/
 theorem IsPureNash.socialCost_le_five_mul_of_isTree [DecidableEq V] {α : ℝ} (hα₀ : 0 ≤ α)
     {s : Profile V} (hs : IsPureNash α s) (hT : (formedGraph s).IsTree) {s' : Profile V}
     (hc' : (formedGraph s').Connected) :
@@ -628,8 +627,7 @@ theorem IsPureNash.socialCost_le_five_mul_of_isTree [DecidableEq V] {α : ℝ} (
       nlinarith
 
 /-- **Tree equilibria Price of Anarchy ≤ 5** (extended, for all strategy profiles `s'`;
-[FabrikantLuthraManevaPapadimitriouShenker2003], Theorem 2, locator not re-verified against primary
-PDF). -/
+[FabrikantLuthraManevaPapadimitriouShenker2003]). -/
 theorem IsPureNash.socialECost_le_five_mul_of_isTree [DecidableEq V] {α : ℝ} (hα₀ : 0 ≤ α)
     {s : Profile V} (hs : IsPureNash α s) (hT : (formedGraph s).IsTree) (s' : Profile V) :
     socialECost α s ≤ 5 * socialECost α s' := by
@@ -644,9 +642,9 @@ section DiameterStrengthening
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
 /-- **Diameter-`d` pure Nash equilibrium social-cost bound (`3d - 1`)** ([TardosWexler2007],
-Lemma 19.4, p. 491, locator not re-verified against primary PDF): strengthens `[TardosWexler2007]`
-Lemma 19.4's `3d` factor to `3d - 1` (for any distance upper bound `d ≥ 1`) via a shortest-path
-spanning subgraph built with `SimpleGraph.parentGraph`. -/
+Lemma 19.4, pp. 491–492): strengthens `LocalConnection`'s `3d` realization of Lemma 19.4's `O(d)`
+bound to `3d - 1` (for any distance upper bound `d ≥ 1`) via a shortest-path spanning subgraph built
+with `SimpleGraph.parentGraph`. -/
 theorem IsPureNash.socialCost_le_three_mul_sub_one_of_dist_le {α : ℝ} (hα₀ : 0 ≤ α)
     {s : Profile V} (hs : IsPureNash α s) {d : ℝ} (hd1 : 1 ≤ d)
     (hd : ∀ u v : V, ((formedGraph s).dist u v : ℝ) ≤ d) {s' : Profile V}
@@ -814,8 +812,8 @@ theorem IsPureNash.socialCost_le_three_mul_sub_one_of_dist_le {α : ℝ} (hα₀
       nlinarith
 
 /-- **Tightened Lemma 19.4 (real-valued, diameter `d ≥ 1`)** ([TardosWexler2007], Lemma 19.4,
-p. 491, locator not re-verified against primary PDF): strengthens `[TardosWexler2007]` Lemma 19.4's
-`3d` factor to `3d - 1` whenever `V` is nontrivial (so `(formedGraph s).diam ≥ 1`). -/
+pp. 491–492): strengthens `LocalConnection`'s `3d` realization of Lemma 19.4's `O(d)` bound to
+`3d - 1` whenever `V` is nontrivial (so `(formedGraph s).diam ≥ 1`). -/
 theorem IsPureNash.socialCost_le_three_diam_sub_one_mul [Nontrivial V] {α : ℝ} (hα₀ : 0 ≤ α)
     {s : Profile V} (hs : IsPureNash α s) {s' : Profile V} (hc' : (formedGraph s').Connected) :
     socialCost α s ≤ (3 * ((formedGraph s).diam : ℝ) - 1) * socialCost α s' := by
@@ -825,9 +823,8 @@ theorem IsPureNash.socialCost_le_three_diam_sub_one_mul [Nontrivial V] {α : ℝ
   exact hs.socialCost_le_three_mul_sub_one_of_dist_le hα₀ hd1
     (fun u v => by exact_mod_cast dist_le_diam hed (u := u) (v := v)) hc'
 
-/-- **Tightened Lemma 19.4 (extended, diameter `d ≥ 1`)** ([TardosWexler2007], Lemma 19.4, p. 491,
-locator not re-verified against primary PDF): strengthens `3d` to `3d - 1` whenever `V` is
-nontrivial. -/
+/-- **Tightened Lemma 19.4 (extended, diameter `d ≥ 1`)** ([TardosWexler2007], Lemma 19.4,
+pp. 491–492): strengthens `LocalConnection`'s `3d` bound to `3d - 1` whenever `V` is nontrivial. -/
 theorem IsPureNash.socialECost_le_three_diam_sub_one_mul [Nontrivial V] {α : ℝ} (hα₀ : 0 ≤ α)
     {s : Profile V} (hs : IsPureNash α s) (s' : Profile V) :
     socialECost α s ≤
@@ -839,11 +836,11 @@ theorem IsPureNash.socialECost_le_three_diam_sub_one_mul [Nontrivial V] {α : �
     hs.socialCost_le_three_diam_sub_one_mul hα₀ hc'
 
 /-- **Sharp `O(√α)` Price of Anarchy `(3√(4α + 1) - 1)`**
-([FabrikantLuthraManevaPapadimitriouShenker2003]; [TardosWexler2007], Theorem 19.5, p. 492,
-locator not re-verified against primary PDF): combines `LocalConnection`'s sharp diameter bound
-`d ≤ √(4α + 1)` with the `3d - 1` Lemma 19.4 tightening. This explicitly incorporates the
-odd-diameter `+ 1` parity term (`d = 2k + 1` satisfies `k(k + 1) ≤ α`, i.e., `d ≤ √(4α + 1)`)
-omitted when `[TardosWexler2007]` Theorem 19.5 writes `6√α`. -/
+([FabrikantLuthraManevaPapadimitriouShenker2003]; [TardosWexler2007], Theorem 19.5, pp. 492–493):
+combines `LocalConnection`'s sharp diameter bound `d ≤ √(4α + 1)` with the `3d - 1` Lemma 19.4
+tightening. This explicitly incorporates the odd-diameter `+ 1` parity term (`d = 2k + 1` satisfies
+`k(k + 1) ≤ α`, i.e., `d ≤ √(4α + 1)`) omitted when `[TardosWexler2007]` Theorem 19.5 (p. 492)
+states the diameter bound as `2√α` and the price of anarchy as `O(√α)`. -/
 theorem IsPureNash.socialECost_le_three_mul_sqrt_four_add_one_sub_one_mul {α : ℝ} (hα₀ : 0 ≤ α)
     {s : Profile V} (hs : IsPureNash α s) (s' : Profile V) :
     socialECost α s ≤ ENNReal.ofReal (3 * Real.sqrt (4 * α + 1) - 1) * socialECost α s' := by
@@ -857,12 +854,11 @@ theorem IsPureNash.socialECost_le_three_mul_sqrt_four_add_one_sub_one_mul {α : 
     hc'
 
 /-- **`O(√α)` Price of Anarchy `(6√α + 2)`**
-([FabrikantLuthraManevaPapadimitriouShenker2003]; [TardosWexler2007], Theorem 19.5, p. 492,
-locator not re-verified against primary PDF): tightens
-`IsPureNash.socialECost_le_six_mul_sqrt_add_three_mul` from `6√α + 3` to `6√α + 2` via
+([FabrikantLuthraManevaPapadimitriouShenker2003]; [TardosWexler2007], Theorem 19.5, pp. 492–493):
+tightens `IsPureNash.socialECost_le_six_mul_sqrt_add_three_mul` from `6√α + 3` to `6√α + 2` via
 `√(4α + 1) ≤ 2√α + 1` and the `3d - 1` bound. The additive `+ 2` constant reflects the
 odd-diameter `+ 1` parity term (`d ≤ 2√α + 1`, witnessed on `P₄` at `α = 2` with `d = 3 > 2√2`)
-omitted in `[TardosWexler2007]`'s informal `6√α` statement. -/
+omitted in `[TardosWexler2007]` Theorem 19.5's `2√α` diameter statement (p. 492). -/
 theorem IsPureNash.socialECost_le_six_mul_sqrt_add_two_mul {α : ℝ} (hα₀ : 0 ≤ α)
     {s : Profile V} (hs : IsPureNash α s) (s' : Profile V) :
     socialECost α s ≤ ENNReal.ofReal (6 * Real.sqrt α + 2) * socialECost α s' := by

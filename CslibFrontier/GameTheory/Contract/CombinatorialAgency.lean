@@ -32,10 +32,12 @@ import Mathlib.Tactic.Ring
 # Combinatorial agency, contracts, and the Price of Unaccountability
 
 This module formalizes the combinatorial principal-agent (moral-hazard in teams) framework from
-[BabaioffChuangFeldman2007] (NRTV Chapter 23, §23.5):
+[BabaioffChuangFeldman2007] (NRTV Chapter 23, Section 23.6, pp. 602–607, and Exercises 23.3–23.4
+and 23.6, pp. 610–611):
 
-* **Production technologies, marginal contributions, and Nash-inducing contracts**:
-  `marginalContrib` (discrete marginal contribution `Δ_i(a_{-i})`), `IsStrictlyMonotone`
+* **Production technologies, marginal contributions, and Nash-inducing contracts**
+  (Section 23.6.1, pp. 602–605; Definition 23.3, p. 604; Claims 23.4–23.5, p. 605; Exercise 23.6,
+  p. 611): `marginalContrib` (discrete marginal contribution `Δ_i(a_{-i})`), `IsStrictlyMonotone`
   (characterized pointwise via `isStrictlyMonotone_iff_marginalContrib_pos`), `contractCostGame`
   (embedding the agents' effort game into `Cslib.GameTheory.CostGame`), best-response thresholds
   (`bestResponse_true_iff`, `bestResponse_false_iff`, `isPureNash_iff_marginalContrib`), minimal
@@ -43,25 +45,28 @@ This module formalizes the combinatorial principal-agent (moral-hazard in teams)
   `optContract_le_of_isPureNash`), and coalition stability (`isStrongNash_optContract` and
   `isStrongEquilibrium_optContract` reusing `Cslib.GameTheory.CostGame.IsStrongNash` and
   `CostGame.IsStrongEquilibrium`).
-* **First-best welfare, hidden-action utility, Monotonicity Lemma, and POU**:
-  `firstBestWelfare`, `agencyPrincipalUtility`, `monotonicity_firstBest`, `monotonicity_agency`,
-  and `priceOfUnaccountability` (`POU(t, c) = ⨆ v > 0, SW_ns(v) / U_ag(v)`).
+* **First-best welfare, hidden-action utility, Monotonicity Lemma, and POU**
+  (Definition 23.6, pp. 605–606; Lemma 23.7, p. 606): `firstBestWelfare`, `agencyPrincipalUtility`,
+  `monotonicity_firstBest`, `monotonicity_agency`, and `priceOfUnaccountability`
+  (`POU(t, c) = ⨆ v > 0, SW_ns(v) / U_ag(v)`).
 * **Anonymous technologies and transition characterization**:
-  `countTrue` and general slope monotonicity criteria characterizing when optimal team size skips
-  intermediate cardinalities versus stepping through every `0, 1, …, n`.
-* **AND and OR technologies**:
-  For `andTech n γ` (`γ ∈ (0, 1 / 2)`), proves the single `0 → n` jump at `andThreshold n γ c`,
-  the exact formula `POU = (1 / γ - 1) ^ (n - 1) + (1 - γ / (1 - γ))` (`andTech_pou_eq`), and
-  unboundedness in both `n` and `1 / γ`. For `orTech n γ` (`γ ∈ (0, 1 / 2)`), proves `n`
-  strictly increasing transition thresholds through all `0, 1, …, n` (`orTech_transitions`) and
-  the uniform constant upper bound `POU ≤ 2` (`orTech_pou_le_two`, sharpening Theorem 23.9's
-  `≤ 5 / 2` bound).
+  `countTrue` and general slope monotonicity criteria (`strictly_decreasing_slope_skips`,
+  `strictly_increasing_slope_attains_all`) characterizing when optimal team size skips intermediate
+  cardinalities versus stepping through every `0, 1, …, n`.
+* **AND and OR technologies** (Section 23.6.1, pp. 603–604; Section 23.6.2, Theorems 23.8–23.9,
+  pp. 606–607; Exercises 23.3–23.4, p. 610): For `andTech n γ` (`γ ∈ (0, 1 / 2)`), proves the
+  single `0 → n` jump at `andThreshold n γ c`, the exact formula
+  `POU = (1 / γ - 1) ^ (n - 1) + (1 - γ / (1 - γ))` (`andTech_pou_eq`), and unboundedness in both
+  `n` and `1 / γ`. For `orTech n γ` (`γ ∈ (0, 1 / 2)`), proves `n` strictly increasing transition
+  thresholds through all `0, 1, …, n` (`orTech_transitions`) and the uniform constant upper bound
+  `POU ≤ 2` (`orTech_pou_le_two`, sharpening Theorem 23.9's `≤ 5 / 2` bound on p. 607).
 
 ## References
 
 * [M. Babaioff, J. Chuang, and M. Feldman, *Incentives in Peer-to-Peer
-  Systems*][BabaioffChuangFeldman2007] (NRTV Chapter 23; exact source theorem/page locators
-  unverified against the printed book beyond #7789's chapter index).
+  Systems*][BabaioffChuangFeldman2007] (NRTV Chapter 23, pp. 593–612: Section 23.6, pp. 602–607;
+  Definition 23.3, p. 604; Claims 23.4–23.5, p. 605; Definition 23.6, pp. 605–606; Lemma 23.7 and
+  Theorem 23.8, p. 606; Theorem 23.9, p. 607; Exercises 23.3–23.4, p. 610; Exercise 23.6, p. 611).
 -/
 
 public section
@@ -74,8 +79,9 @@ section CoreAgency
 
 variable {ι : Type*} [DecidableEq ι]
 
-/-- **Marginal contribution** (`Δ_i(a_{-i})`) of agent `i` under production technology `t` given
-the opponents' actions in `a`: `t(1, a_{-i}) - t(0, a_{-i})`. -/
+/-- **Marginal contribution** (`Δ_i(a_{-i})`, [BabaioffChuangFeldman2007], Definition 23.3,
+p. 604) of agent `i` under production technology `t` given the opponents' actions in `a`:
+`t(1, a_{-i}) - t(0, a_{-i})`. -/
 def marginalContrib (t : (ι → Bool) → ℝ) (i : ι) (a : ι → Bool) : ℝ :=
   t (Function.update a i true) - t (Function.update a i false)
 
@@ -187,8 +193,8 @@ theorem contractCostGame_cost (t : (ι → Bool) → ℝ) (c p : ι → ℝ) (i 
     (contractCostGame t c p).cost i a = (if a i then c i else 0) - p i * t a := by
   rfl
 
-/-- **Best-response effort threshold**: exerting effort (`true`) is weakly optimal for agent `i`
-given `a_{-i}` iff `p_i ≥ c_i / Δ_i(a_{-i})`. -/
+/-- **Best-response effort threshold** ([BabaioffChuangFeldman2007], Claim 23.4, p. 605): exerting
+effort (`true`) is weakly optimal for agent `i` given `a_{-i}` iff `p_i ≥ c_i / Δ_i(a_{-i})`. -/
 theorem bestResponse_true_iff (t : (ι → Bool) → ℝ) (c p : ι → ℝ) {i : ι} {a : ι → Bool}
     (hΔ : 0 < marginalContrib t i a) :
     (contractCostGame t c p).cost i (Function.update a i true) ≤
@@ -198,8 +204,9 @@ theorem bestResponse_true_iff (t : (ι → Bool) → ℝ) (c p : ι → ℝ) {i 
   rw [div_le_iff₀ hΔ, marginalContrib]
   constructor <;> intro h <;> linarith
 
-/-- **Best-response shirking threshold**: shirking (`false`) is weakly optimal for agent `i`
-given `a_{-i}` iff `p_i ≤ c_i / Δ_i(a_{-i})`. -/
+/-- **Best-response shirking threshold** ([BabaioffChuangFeldman2007], Claim 23.4, p. 605):
+shirking (`false`) is weakly optimal for agent `i` given `a_{-i}` iff
+`p_i ≤ c_i / Δ_i(a_{-i})`. -/
 theorem bestResponse_false_iff (t : (ι → Bool) → ℝ) (c p : ι → ℝ) {i : ι} {a : ι → Bool}
     (hΔ : 0 < marginalContrib t i a) :
     (contractCostGame t c p).cost i (Function.update a i false) ≤
@@ -322,9 +329,9 @@ theorem optPayment_le_of_isPureNash [Fintype ι] (t : (ι → Bool) → ℝ) (c 
   exact mul_le_mul_of_nonneg_left
     (Finset.sum_le_sum fun i _ => optContract_le_of_isPureNash t c a hΔ hp hnash i) ht0
 
-/-- **Optimality under two-outcome limited liability** (NRTV Claim 23.5): any limited-liability
-contract `(p, q)` (`0 ≤ p`, `0 ≤ q` on success and failure) under which `a` is a pure Nash
-equilibrium incurs expected total payment at least `optPayment t c a`. -/
+/-- **Optimality under two-outcome limited liability** ([BabaioffChuangFeldman2007], Claim 23.5,
+p. 605): any limited-liability contract `(p, q)` (`0 ≤ p`, `0 ≤ q` on success and failure) under
+which `a` is a pure Nash equilibrium incurs expected total payment at least `optPayment t c a`. -/
 theorem optPayment_le_of_limitedLiability [Fintype ι] (t : (ι → Bool) → ℝ) (c : ι → ℝ)
     (a : ι → Bool) (hΔ : ∀ i, 0 < marginalContrib t i a) (ht0 : 0 ≤ t a) (ht1 : t a ≤ 1)
     {p q : ι → ℝ} (hp : ∀ i, 0 ≤ p i) (hq : ∀ i, 0 ≤ q i)
@@ -402,8 +409,8 @@ private theorem cost_le_piecewise_of_subset [Finite ι] (t : (ι → Bool) → �
       nlinarith
 
 /-- Under any strictly monotone technology `t` and nonnegative costs `c`, the optimal contract
-`optContract t c a` implements `a` as a **strong equilibrium** (no nonempty coalition can
-strictly improve every member, NRTV Exercise 23.6). -/
+`optContract t c a` implements `a` as a **strong equilibrium** (no nonempty coalition can strictly
+improve every member; [BabaioffChuangFeldman2007], Exercise 23.6, p. 611). -/
 theorem isStrongEquilibrium_optContract [Finite ι] (t : (ι → Bool) → ℝ) (c : ι → ℝ)
     (a : ι → Bool) (ht : IsStrictlyMonotone t) (hc : ∀ i, 0 ≤ c i) :
     (contractCostGame t c (optContract t c a)).IsStrongEquilibrium a := by
@@ -431,8 +438,9 @@ theorem isStrongEquilibrium_optContract [Finite ι] (t : (ι → Bool) → ℝ) 
 
 /-- Under strictly positive effort costs `0 < c i`, `optContract t c a` implements `a` as a
 **strong Nash equilibrium** (no coalition can weakly improve all members and strictly improve one,
-NRTV Exercise 23.6). Notice strict positivity is necessary: with `c j = 0`, an agent with
-`a j = false` can weakly profitably raise `a_j` to help a coalitional partner. -/
+strengthening [BabaioffChuangFeldman2007], Exercise 23.6, p. 611). Notice strict positivity is
+necessary: with `c j = 0`, an agent with `a j = false` can weakly profitably raise `a_j` to help a
+coalitional partner. -/
 theorem isStrongNash_optContract [Finite ι] (t : (ι → Bool) → ℝ) (c : ι → ℝ) (a : ι → Bool)
     (ht : IsStrictlyMonotone t) (hc : ∀ i, 0 < c i) :
     (contractCostGame t c (optContract t c a)).IsStrongNash a := by
@@ -603,9 +611,9 @@ theorem agencyPrincipalUtility_mono (t : (ι → Bool) → ℝ) (c : ι → ℝ)
     agencyPrincipalUtility t c v₁ ≤ agencyPrincipalUtility t c v₂ :=
   affineSup_mono t (optPayment t c) ht0 hv
 
-/-- **Monotonicity Lemma** for first-best welfare (NRTV Lemma 23.7): as the principal's value `v`
-strictly increases (`0 ≤ v₁ < v₂`), any sequence of optimal profiles has nondecreasing success
-probability `t(a₁) ≤ t(a₂)` and nondecreasing effort cost. -/
+/-- **Monotonicity Lemma** for first-best welfare ([BabaioffChuangFeldman2007], Lemma 23.7,
+p. 606): as the principal's value `v` strictly increases (`0 ≤ v₁ < v₂`), any sequence of optimal
+profiles has nondecreasing success probability `t(a₁) ≤ t(a₂)` and nondecreasing effort cost. -/
 theorem monotonicity_firstBest (t : (ι → Bool) → ℝ) (c : ι → ℝ) {v₁ v₂ : ℝ}
     {a₁ a₂ : ι → Bool}
     (h₁ : profileWelfare t c a₁ v₁ = firstBestWelfare t c v₁)
@@ -621,9 +629,10 @@ theorem monotonicity_firstBest (t : (ι → Bool) → ℝ) (c : ι → ℝ) {v�
   exact ⟨affineSup_maximizer_mono (prob := t) (cost := costFn) hm₁ hm₂ hv,
     affineSup_maximizer_cost_mono (prob := t) (cost := costFn) hm₁ hm₂ hv₀ hv⟩
 
-/-- **Monotonicity Lemma** for hidden-action principal utility (NRTV Lemma 23.7): as the
-principal's value `v` strictly increases (`0 ≤ v₁ < v₂`), optimal contracts achieve nondecreasing
-success probability `t(a₁) ≤ t(a₂)` and incur nondecreasing expected payment `optPayment`. -/
+/-- **Monotonicity Lemma** for hidden-action principal utility ([BabaioffChuangFeldman2007],
+Lemma 23.7, p. 606): as the principal's value `v` strictly increases (`0 ≤ v₁ < v₂`), optimal
+contracts achieve nondecreasing success probability `t(a₁) ≤ t(a₂)` and incur nondecreasing
+expected payment `optPayment`. -/
 theorem monotonicity_agency (t : (ι → Bool) → ℝ) (c : ι → ℝ) {v₁ v₂ : ℝ}
     {a₁ a₂ : ι → Bool}
     (h₁ : principalUtility t c a₁ v₁ = agencyPrincipalUtility t c v₁)
@@ -638,9 +647,9 @@ theorem monotonicity_agency (t : (ι → Bool) → ℝ) (c : ι → ℝ) {v₁ v
   exact ⟨affineSup_maximizer_mono (cost := optPayment t c) hm₁ hm₂ hv,
     affineSup_maximizer_cost_mono (cost := optPayment t c) hm₁ hm₂ hv₀ hv⟩
 
-/-- **Price of Unaccountability** (`POU(t, c)`, NRTV Definition 23.6): worst-case ratio
-`sup_{v > 0} SW_ns(v) / U_ag(v)` measuring welfare loss from hidden action under limited
-liability. -/
+/-- **Price of Unaccountability** (`POU(t, c)`, [BabaioffChuangFeldman2007], Definition 23.6,
+pp. 605–606): worst-case ratio `sup_{v > 0} SW_ns(v) / U_ag(v)` measuring welfare loss from hidden
+action under limited liability. -/
 noncomputable def priceOfUnaccountability (t : (ι → Bool) → ℝ)
     (c : ι → ℝ) : ℝ :=
   ⨆ v : {v : ℝ // 0 < v}, firstBestWelfare t c v.val / agencyPrincipalUtility t c v.val
@@ -878,9 +887,10 @@ private theorem isStrictlyMonotone_of_anon {n : ℕ} {t : (Fin n → Bool) → �
     rw [Nat.sub_add_cancel hpos] at hlt
     exact sub_pos.mpr hlt
 
-/-- Slope-monotonicity criterion (NRTV Exercise 23.5, skipping case): if `f` is strictly
-increasing on `0..n` and marginal cost per marginal success probability strictly decreases around
-every interior team size `0 < k < n`, then no interior size `k` ever strictly maximizes
+/-- General slope-monotonicity criterion (skipping case, used for the AND single-transition proof
+of [BabaioffChuangFeldman2007], Theorem 23.8, p. 606 and Exercise 23.3, p. 610): if `f` is
+strictly increasing on `0..n` and marginal cost per marginal success probability strictly decreases
+around every interior team size `0 < k < n`, then no interior size `k` ever strictly maximizes
 `f k * v - cost k`, and the supremum reduces to `max (f 0 * v - cost 0) (f n * v - cost n)`. -/
 theorem strictly_decreasing_slope_skips {n : ℕ} (hn : 1 ≤ n) (f cost : ℕ → ℝ)
     (hf : ∀ k, k < n → f k < f (k + 1))
@@ -932,7 +942,8 @@ private theorem lt_of_forall_lt_succ {g : ℕ → ℝ} {a : ℕ} :
     · exact (lt_of_forall_lt_succ hab fun m h1 h2 => h m h1 (by omega)).trans
         (h b hab.le b.lt_succ_self)
 
-/-- Slope-monotonicity criterion (NRTV Exercise 23.5, stepping case): if `f` is strictly
+/-- General slope-monotonicity criterion (stepping case, used for the OR all-transitions proof of
+[BabaioffChuangFeldman2007], Theorem 23.9, p. 607 and Exercise 23.4, p. 610): if `f` is strictly
 increasing on `0..n` and marginal cost per marginal success probability strictly increases with
 each step (with positive initial slope), then every team size `k ≤ n` is uniquely optimal for
 some `v > 0`. -/
@@ -982,7 +993,7 @@ theorem strictly_increasing_slope_attains_all {n : ℕ} (hn : 1 ≤ n) (f cost :
   · exact neg_lt_neg_iff.mp (lt_of_forall_lt_succ (g := fun m => -(f m * v - cost m)) hkj
       fun m hm _ => neg_lt_neg (step_down v m (by omega) (hright m hm (by omega))))
 
-/-! ### AND technology (NRTV Theorem 23.8 and Exercise 23.3) -/
+/-! ### AND technology (Theorem 23.8, p. 606; Exercise 23.3, p. 610) -/
 
 /-- Success probability as a function of `k` active agents in the noisy `n`-agent AND
 technology: `(1 - γ) ^ k * γ ^ (n - k)`. -/
@@ -1054,7 +1065,8 @@ theorem and_anonOptPayment {n : ℕ} {γ : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1
     field_simp [h12γ, hq_ne, hg_ne]
 
 /-- Exact hidden-action value threshold at which the principal transitions directly from inducing
-`0` agents to inducing all `n` agents under `andTech n γ` (NRTV Theorem 23.8). -/
+`0` agents to inducing all `n` agents under `andTech n γ` ([BabaioffChuangFeldman2007],
+Theorem 23.8, p. 606). -/
 noncomputable def andThreshold (n : ℕ) (γ c : ℝ) : ℝ :=
   (n : ℝ) * c * (1 - γ) / ((1 - 2 * γ) * ((1 - γ) ^ n - γ ^ n))
 
@@ -1134,7 +1146,7 @@ theorem agencyPrincipalUtility_andTech {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (h�
 
 /-- In the noisy AND technology, optimal team size jumps directly from `0` to `n`, skipping all
 intermediate cardinalities `0 < k < n` in both first-best and hidden-action optima
-(NRTV Exercise 23.3 / Theorem 23.8). -/
+([BabaioffChuangFeldman2007], Theorem 23.8, p. 606; Exercise 23.3, p. 610). -/
 theorem andTech_skips_interior {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1 / 2)
     (hc : 0 < c) (v : ℝ) (k : ℕ) (hk0 : 0 < k) (hkn : k < n) :
     andProb n γ k * v - (k : ℝ) * c <
@@ -1166,7 +1178,8 @@ theorem andTech_skips_interior {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0
     and_anonOptPayment hγ₀ hγh c (by omega : k - 1 ≤ n),
     and_anonOptPayment hγ₀ hγh c (by omega : k + 1 ≤ n)] using hskip _ ha
 
-/-- **Price of Unaccountability for the noisy AND technology** (NRTV Theorem 23.8):
+/-- **Price of Unaccountability for the noisy AND technology** ([BabaioffChuangFeldman2007],
+Theorem 23.8, p. 606; Exercise 23.3, p. 610):
 `POU(andTech n γ, c) = (1 / γ - 1) ^ (n - 1) + (1 - γ / (1 - γ))`, attained at
 `v = andThreshold n γ c`. -/
 theorem andTech_pou_eq {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1 / 2)
@@ -1240,7 +1253,7 @@ theorem andTech_pou_eq {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < γ) (
         le_priceOfUnaccountability (andTech (m + 1) γ) (fun _ => c) htpos hc_nn hvStar_pos
 
 /-- `POU(andTech n γ, c)` is unbounded in `n` for any fixed `γ ∈ (0, 1 / 2)` and `c > 0`
-(NRTV Theorem 23.8). -/
+([BabaioffChuangFeldman2007], Theorem 23.8, p. 606). -/
 theorem andTech_pou_unbounded_in_n {γ c : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1 / 2) (hc : 0 < c)
     (B : ℝ) :
     ∃ n ≥ 1, B < priceOfUnaccountability (andTech n γ) (fun _ => c) := by
@@ -1274,7 +1287,7 @@ theorem andTech_pou_unbounded_in_n {γ c : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1
   linarith
 
 /-- `POU(andTech n γ, c)` is unbounded as `γ → 0⁺` for any fixed `n ≥ 2` and `c > 0`
-(NRTV Theorem 23.8). -/
+([BabaioffChuangFeldman2007], Theorem 23.8, p. 606). -/
 theorem andTech_pou_unbounded_in_gamma {n : ℕ} (hn : 2 ≤ n) {c : ℝ} (hc : 0 < c) (B : ℝ) :
     ∃ γ, 0 < γ ∧ γ < 1 / 2 ∧ B < priceOfUnaccountability (andTech n γ) (fun _ => c) := by
   let M : ℝ := max B 0 + 3
@@ -1302,7 +1315,7 @@ theorem andTech_pou_unbounded_in_gamma {n : ℕ} (hn : 2 ≤ n) {c : ℝ} (hc : 
     linarith
   linarith
 
-/-! ### OR technology (NRTV Theorem 23.9 and Exercise 23.4) -/
+/-! ### OR technology (Theorem 23.9, p. 607; Exercise 23.4, p. 610) -/
 
 /-- Success probability as a function of `k` active agents in the noisy `n`-agent OR
 technology: `1 - γ ^ k * (1 - γ) ^ (n - k)`. -/
@@ -1406,7 +1419,8 @@ private theorem orProb_diff_ratio {n : ℕ} {γ : ℝ} (hγ₀ : 0 < γ) (hγh :
   field_simp [h12γ, hgk, hq, hγ₀.ne']
 
 /-- Under the noisy OR technology, optimal hidden-action team size increases strictly through
-every cardinality `0, 1, …, n` at `n` strictly increasing value thresholds (NRTV Exercise 23.4). -/
+every cardinality `0, 1, …, n` at `n` strictly increasing value thresholds
+([BabaioffChuangFeldman2007], Theorem 23.9, p. 607; Exercise 23.4, p. 610). -/
 theorem orTech_transitions {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1 / 2)
     (hc : 0 < c) :
     ∀ k, k ≤ n → ∃ v : ℝ, 0 < v ∧
@@ -1467,7 +1481,8 @@ theorem orTech_transitions {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < �
       (orProb_diff_strictAnti hγ₀ hγh hk))
 
 /-- Under the noisy OR technology, first-best optimal team size also steps strictly through
-every cardinality `0, 1, …, n` (NRTV Exercise 23.4). -/
+every cardinality `0, 1, …, n` ([BabaioffChuangFeldman2007], Theorem 23.9, p. 607; Exercise 23.4,
+p. 610). -/
 theorem orTech_firstBest_transitions {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < γ)
     (hγh : γ < 1 / 2) (hc : 0 < c) :
     ∀ k, k ≤ n → ∃ v : ℝ, 0 < v ∧
@@ -1523,10 +1538,10 @@ private theorem orTech_pou_large_n_ineq {q : ℝ} {n : ℕ} (hn : 3 ≤ n) (hq�
     _ ≤ (2 * (2 * q - 1) ^ 2) * q ^ (2 * n - 2) :=
       mul_le_mul_of_nonneg_right hquad (pow_nonneg hq₀ _)
 
-/-- **Price of Unaccountability bound for the noisy OR technology** (NRTV Theorem 23.9):
-`POU(orTech n γ, c) ≤ 2` uniformly across all `n ≥ 1`, `γ ∈ (0, 1 / 2)`, and `c > 0`
-(sharpening `[BabaioffChuangFeldman2007]` Theorem 23.9's `≤ 5 / 2` bound), using only the
-`0`-agent and `1`-agent contracts. -/
+/-- **Price of Unaccountability bound for the noisy OR technology** ([BabaioffChuangFeldman2007],
+Theorem 23.9, p. 607): `POU(orTech n γ, c) ≤ 2` uniformly across all `n ≥ 1`, `γ ∈ (0, 1 / 2)`, and
+`c > 0` (sharpening Theorem 23.9's `≤ 5 / 2` bound on p. 607), using only the `0`-agent and
+`1`-agent contracts. -/
 theorem orTech_pou_le_two {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1 / 2)
     (hc : 0 < c) :
     priceOfUnaccountability (orTech n γ) (fun _ => c) ≤ 2 := by
