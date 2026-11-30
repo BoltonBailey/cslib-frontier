@@ -41,6 +41,7 @@ import CslibFrontierResults.Entries.ODonnellSpectralConcentration
 import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
 import CslibFrontierResults.Entries.HalfBlockPRPCCA
 import CslibFrontierResults.Entries.WordsAvoidability
+import CslibFrontierResults.Entries.Original
 import CslibFrontierResults.Entries.SergeevUniqueDisjointness
 import CslibFrontierResults.Entries.DFSWordRAM
 import CslibFrontierResults.Entries.ODonnellMargulisRusso

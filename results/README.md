@@ -8,11 +8,10 @@ Initial collection: Christian Reitwiessner, with Codex assistance.
 
 The collection includes the headline results that the curated formal abstracts selected until
 they were retired on 2026-11-08, registered against the library theorems that the abstracts'
-bridges applied, except the depth-two threshold bounds for Andreev's function: they are original
-results, which wait for a representation (see "Remaining collection work"). Their bibliography
-keys come from the library modules' citations; their source theorem numbers and locators are left
-`unverified`. The bibliography remains [references.bib](../references.bib); it is not copied
-into another authored manifest.
+bridges applied, except the depth-two threshold bounds for Andreev's function (an original result
+not yet registered). Their bibliography keys come from the library modules' citations; their source
+theorem numbers and locators are left `unverified`. The bibliography remains
+[references.bib](../references.bib); it is not copied into another authored manifest.
 
 The [Arora–Barak 2007 draft audit](arora-barak-2007.md) records a source-pinned chapter-level
 coverage comparison, including missing endpoints, partial matches and source/model problems.
@@ -83,6 +82,22 @@ Source identifiers come from recorded repository documentation, not a new primar
 Use `unverified` explicitly when a source theorem name/number or locator has not been collected.
 Do not guess an identifier or use a section number as if it were a theorem number.
 
+Four optional clauses extend `register_result` while keeping existing entries unchanged:
+
+- **`original := true`** (default `false`): marks a library-original result that does not claim a
+  cited external endpoint ([policy/statements.md](../policy/statements.md)). `sources` may then be
+  `[]` or omitted; cited entries (`original := false`) still require at least one source.
+- **`corollaries := [Decl₁, Decl₂]`**: optional public theorems related to or accompanying the
+  headline (such as cross-module optimality or scheme-correctness theorems), validated as public
+  theorems without relaxing the single-module ownership invariant on primary `theorems`.
+- **`review := .recorded | .agentReviewed | .externalAgentReviewed | .humanReviewed`** (default
+  `.recorded`) and **`reviewNote := "..."`**: explicit source-review provenance. Every tier above
+  `.recorded` requires a non-empty `reviewNote` naming who checked the statement and what source
+  version was read; agent reviews are never recorded as `.humanReviewed`.
+
+Elaboration also records the declaring registry file and 1-based line (`registry_file`,
+`registry_line`) so rendered catalogues and audit packets link straight to the entry.
+
 Ordinary Lean name resolution provides editor navigation and fails compilation for missing
 imports or renamed declarations. The command also rejects private names, non-propositions,
 repeated IDs/references and theorem lists spanning different defining modules. It derives fully
@@ -105,11 +120,44 @@ Run from the repository root:
 ```bash
 lake build CslibFrontierResults
 python3 scripts/results_registry.py                  # collection and bibliography checks
-python3 scripts/results_registry.py --markdown         # results grouped by topic
-python3 scripts/results_registry.py --papers           # grouped by cited bibliography key
-python3 scripts/results_registry.py --json             # generated combined inventory
-python3 scripts/results_registry.py --compiled         # original public-theorem metadata
+python3 scripts/results_registry.py --markdown       # results grouped by canonical topic
+python3 scripts/results_registry.py --papers         # grouped by cited bibliography key
+python3 scripts/results_registry.py --topics         # area taxonomy, topic merges and review counts
+python3 scripts/results_registry.py --warn-unmapped-topics  # warn on unmapped freeform topics
+python3 scripts/results_registry.py --json           # generated combined inventory
+python3 scripts/results_registry.py --compiled       # original public-theorem metadata
 ```
+
+Generated JSON preserves all legacy entry keys (`id`, `title`, `topic`, `module`, `theorems`,
+`sources`, `source_review`, `scope`) and adds `canonical_topic`, `area`, `original`,
+`review_status`, `review_note`, `corollaries` (with `corollary_modules` when non-empty),
+`registry_file`, `registry_line`, and `locators_verified`.
+
+## Human source-audit packets
+
+[audit_packet.py](../scripts/audit_packet.py) assembles self-contained Markdown (or `--json`)
+source-audit packets so a human mathematician or outside-fleet reviewer can verify a headline
+against its primary source without chasing definitions across modules:
+
+```bash
+python3 scripts/audit_packet.py --queue --top 15             # highest-impact unverified headlines
+python3 scripts/audit_packet.py --id subexponential-sat      # packet by registry slug
+python3 scripts/audit_packet.py --theorem GapIndependentSet_npHard --depth 2
+python3 scripts/audit_packet.py --module CslibFrontier.Computability.PCP.Approximation.IndependentSet
+python3 scripts/audit_packet.py --id accepted-certificate-measure --compiled  # include .olean types
+```
+
+Each packet combines (1) explicit human-versus-agent review status, module/registry `#L` links,
+and downstream library reach; (2) verbatim `references.bib` entries with DOI/arXiv/ePrint links,
+edition-pinning notes, matching [sources.md](../manual/sources.md) entries and textbook-audit rows;
+(3) theorem docstrings, signatures, active `variable` binders and a hypothesis table for
+[AGENTS.md](../AGENTS.md#review-cycle) `(i)`–`(iv)` classification; (4) opened `CslibFrontier/`
+definitions, structures and `enc_structure` declarations up to `--depth` (default `2`); (5) matched
+[assumptions.md](../manual/programs-crypto-and-probability/assumptions.md) rows, advisory baseline
+hits, nearby `CslibFrontierTests/` witnesses and `scope`; and (6) a pasteable checklist covering
+the six-point correspondence check of [policy/statements.md](../policy/statements.md). It falls
+back to reading `CslibFrontierResults/` from source when `--from-source` is passed or build outputs
+are absent.
 
 The generated Markdown contains declaration links into the API documentation, scope notes,
 recorded source theorem names or numbers, additional locators and bibliography links. Links
@@ -129,6 +177,12 @@ current bibliography by the Python validator, rather than frozen when a Lean mod
   identifier/locator from existing repository documentation. This is not a new independent
   check against the original paper. Generated `source_theorem` and `locator` fields are nullable;
   null corresponds to the explicit Lean `unverified` marker.
+- **`agent_reviewed`** / **`external_agent_reviewed`**: a non-author agent (within or outside the
+  authoring fleet) checked the statement and opened definitions against the cited source and
+  recorded the review link (either via `review` / `reviewNote` or legacy `Source check:` prose in
+  `scope`). Agent review is never classified as `human_reviewed`.
+- **`human_reviewed`**: a human reviewer verified the statement, opened definitions and locator
+  against the pinned primary source, recorded in `reviewNote`.
 
 Reference integrity proves neither mathematical correspondence nor completeness. A result's
 hypotheses and model limits remain authoritative. Probability bounds do not imply certified native
@@ -150,13 +204,13 @@ what was read ([review cycle](../AGENTS.md#review-cycle)).
 Collect precise paper-to-result correspondences and source theorem names/numbers, audit their
 sources, and expand coverage across the library. Algorithms, cryptography, proof complexity,
 circuit bounds, communication and descriptive complexity contain substantial additional results.
-Original results without external sources need an explicit representation before adding
-them. Publication and search are also tracked in #2012. Passing compilation and reference checks
+Publication and search are also tracked in #2012. Passing compilation and reference checks
 does not complete these objectives.
 
 The original [accepted-certificate measure example](../CslibFrontier/Computability/Circuit/Boolean/FormalComplexityMeasure/Certificate.lean)
-is also awaiting representation for source-free results. A singleton has measure `n` while at
-least half the truth tables have measure zero. This explains why the additive `-n` in
+is registered with `original := true` and `sources := []` as `accepted-certificate-measure` in
+[Original.lean](../CslibFrontierResults/Entries/Original.lean): a singleton has measure `n` while
+at least half the truth tables have measure zero, explaining why the additive `-n` in
 Razborov–Rudich Theorem 5.1(b) cannot simply be omitted as in the 2007 Arora–Barak draft's
 Theorem 22.3. It is not registered as a proof of either source theorem; the corrected density
 amplification endpoint remains open under [#4711](https://github.com/cslib-community/cslib-frontier/issues/4711).
