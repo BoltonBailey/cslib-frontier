@@ -432,6 +432,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Computability.Circuit.Boolean.AC0
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.PrunedCounts
 public import CslibFrontier.Computability.Circuit.Boolean.ReadOnce
+public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.Hardness
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Execute
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
 public import CslibFrontier.Computability.WordRAM.ExactLog
