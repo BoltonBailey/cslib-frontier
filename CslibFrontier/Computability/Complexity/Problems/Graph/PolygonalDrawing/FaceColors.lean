@@ -8,10 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SegmentArrangement
+public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalSectors
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Sectors
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Components
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceDartColors
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Geometry.Polygonal.RayParityTransport
 
 /-!
 # Right-side colors of polygonal drawings
@@ -20,7 +23,10 @@ The construction uses one internally chosen ray direction, actual segment endpoi
 and angular prefix sums. Segment interiors transport colors, the two bend germs transport
 them through each bend, and literal clockwise realization identifies the empty vertex sectors.
 `HasRegularContacts.exists_dart_colors` includes the indexed route crossing parity in
-the sum of the two endpoint colors.
+the sum of the two endpoint colors. For an embedding, ray parity is constant on each
+component of the plane complement and its jump across each edge is the edge label.
+Within an edge component, this identifies the complement component incident on a dart
+with its formal face orbit.
 `HasRegularContacts.exists_faceColors_of_pairwise_even_crossings` and
 `IsEmbedding.exists_faceColors` give colors on the actual face quotient.
 -/
@@ -29,7 +35,8 @@ public section
 
 namespace Cslib.Complexity.Graph.PolygonalDrawing
 
-open Polygonal
+open Polygonal Set Filter
+open scoped Topology
 
 variable {G : Graph} {D : PolygonalDrawing G}
 
@@ -426,5 +433,205 @@ theorem IsEmbedding.exists_faceColors {G : Graph} {D : PolygonalDrawing G}
   let color (d : Dart G) : Bool := F.color x (D.segmentEnd d)
   exact faceColors_of_route_and_sector_colors x color (F.color_route_ends hD hc x hx)
     (fun d => F.color_vertex hc hR x hx d (RotationSystem.vertex_mem hG d))
+
+private noncomputable def Frame.rayColor (F : Frame D) (x : Fin G.edges.length → Bool)
+    (z : ℂ) : Bool := rayParity F.a F.b (fun j => x j.1) (F.u * z)
+
+open Classical in
+private noncomputable def Frame.complementColor (F : Frame D) (x : Fin G.edges.length → Bool)
+    (face : Set ℂ) : Bool := if h : face.Nonempty then F.rayColor x h.some else false
+
+private theorem Frame.complementColor_eq (F : Frame D) (hD : D.IsEmbedding)
+    (x : Fin G.edges.length → Bool) (hx : G.VertexEven x) (z : ℂ) (hz : z ∉ D.support) :
+    F.complementColor x (connectedComponentIn D.supportᶜ z) = F.rayColor x z := by
+  classical
+  let C := connectedComponentIn D.supportᶜ z
+  have hmem : z ∈ C := mem_connectedComponentIn hz
+  have hC : C.Nonempty := ⟨z, hmem⟩
+  rw [Frame.complementColor, dite_eq_left hC]
+  refine isPreconnected_connectedComponentIn.constant ?_ hC.some_mem hmem
+  intro w hw
+  have havoid (i : D.SegmentIndex) (_ : x i.1 = true) :
+      F.u * w ∉ segment ℝ (F.a i) (F.b i) := by
+    rw [segment_eq_image_lineMap]
+    rintro ⟨t, ht, heq⟩
+    rw [F.lineMap] at heq
+    have hp := mul_left_cancel₀ F.nonzero heq
+    exact connectedComponentIn_subset _ _ hw (mem_union_right _
+      (mem_iUnion.mpr ⟨i.1, hp ▸ (D.route i.1).at_mem_support i.2 ht⟩))
+  have hloc := eventually_rayParity_eq_of_even F.a F.b (fun j => x j.1)
+    (F.height hD.simple) (F.even x hx) (F.u * w) havoid
+  exact ((continuousAt_const.congr_of_eventuallyEq hloc).comp
+    (show ContinuousAt (fun p : ℂ => F.u * p) w by fun_prop)).continuousWithinAt
+
+private theorem Frame.side_at_horizontal_shift (F : Frame D) (hD : D.IsEmbedding)
+    (i : D.SegmentIndex) (t s : ℝ) :
+    let z := (D.route i.1).eval i.2 t
+    let v := F.b i - F.a i
+    D.segmentSide i (z + (s : ℂ) / F.u) = -(s * v.im) / Complex.normSq v := by
+  let a := D.segmentStart i
+  let b := D.segmentFinish i
+  let z := (D.route i.1).eval i.2 t
+  let v := F.b i - F.a i
+  have hab := (hD.simple i.1).segment_ne i.2
+  have hzero := (D.mem_range_lineMap_iff_side_eq_zero i hab.symm z).mp ⟨t, rfl⟩
+  have hv : v = F.u * (b - a) := by simp only [v, Frame.a, Frame.b, mul_sub, a, b]
+  change (((z + (s : ℂ) / F.u) - a) / (b - a)).im = _
+  rw [show z + (s : ℂ) / F.u - a = (z - a) + (s : ℂ) / F.u by abel, add_div,
+    Complex.add_im, show ((z - a) / (b - a)).im = 0 from hzero, zero_add, div_div, ← hv]
+  change ((s : ℂ) / v).im = -(s * v.im) / Complex.normSq v
+  simp only [Complex.div_im, Complex.ofReal_re, Complex.ofReal_im, zero_mul, zero_div,
+    zero_sub, neg_div]
+
+private theorem Frame.side_colors (F : Frame D) (hD : D.IsEmbedding)
+    (x : Fin G.edges.length → Bool) (hx : G.VertexEven x)
+    (i : D.SegmentIndex) {left right : Set ℂ}
+    (hleft : D.IsSegmentSideComponent i 1 left)
+    (hright : D.IsSegmentSideComponent i (-1) right) :
+    F.complementColor x left + F.complementColor x right = x i.1 := by
+  let t : ℝ := 1 / 2
+  have ht : t ∈ Ioo (0 : ℝ) 1 := ⟨by norm_num [t], by norm_num [t]⟩
+  let z := (D.route i.1).eval i.2 t
+  let p (s : ℝ) := z + (s : ℂ) / F.u
+  let v := F.b i - F.a i
+  have hv : v.im ≠ 0 := sub_ne_zero.mpr (F.height hD.simple i).symm
+  obtain ⟨R, hR, hball⟩ := hD.exists_segment_ball_support_eq i ht
+  obtain ⟨L, hL, hl⟩ := hleft.2 t ht
+  obtain ⟨S, hS, hr⟩ := hright.2 t ht
+  let ε := min R (min L S)
+  have hε : 0 < ε := lt_min hR (lt_min hL hS)
+  have hpar := eventually_rayParity_add_horizontal F.a F.b (fun j => x j.1)
+    (F.height hD.simple) i t ht (F.u * z) (F.lineMap i t).symm
+    (fun j hj h => F.disjoint hD i j hj t ht ((F.lineMap i t).symm ▸ h))
+  have hp0 : p 0 = z := by simp only [p, Complex.ofReal_zero, zero_div, add_zero]
+  have hcont : Continuous p := by unfold p; fun_prop
+  have hdist : ∀ᶠ s in 𝓝 0, p s ∈ Metric.ball z ε := by
+    have he : Metric.ball z ε ∈ 𝓝 (p 0) :=
+      hp0 ▸ Metric.ball_mem_nhds z hε
+    exact hcont.continuousAt he
+  obtain ⟨δ, hδ, hsmall⟩ := Metric.eventually_nhds_iff.mp (hdist.and hpar)
+  let s := δ / 2
+  have hs : 0 < s := half_pos hδ
+  have hsδ : dist s 0 < δ := by rw [Real.dist_eq, sub_zero, abs_of_pos hs]; exact half_lt_self hδ
+  have hnsδ : dist (-s) 0 < δ := by
+    rw [Real.dist_eq, sub_zero, abs_neg, ← sub_zero (a := s), ← Real.dist_eq]
+    exact hsδ
+  obtain ⟨hp, hplus⟩ := hsmall hsδ
+  obtain ⟨hn, hminus⟩ := hsmall hnsδ
+  have hside (u : ℝ) : D.segmentSide i (p u) = -(u * v.im) / Complex.normSq v :=
+    F.side_at_horizontal_shift hD i t u
+  have hne : D.segmentSide i (p s) ≠ 0 := by
+    rw [hside]
+    exact div_ne_zero (neg_ne_zero.mpr (mul_ne_zero hs.ne' hv))
+      (Complex.normSq_pos.mpr (fun h => hv (congrArg Complex.im h))).ne'
+  have hopp : D.segmentSide i (p (-s)) = -D.segmentSide i (p s) := by
+    rw [hside, hside, neg_mul, neg_neg, neg_div]
+    simp only [neg_neg]
+  have havoid {u : ℝ} (hb : p u ∈ Metric.ball z ε)
+      (hside : D.segmentSide i (p u) ≠ 0) : p u ∉ D.support := by
+    intro hmem
+    have hreg := Metric.ball_subset_ball (min_le_left R (min L S)) hb
+    have hlin := (Set.ext_iff.mp hball (p u)).mp ⟨hreg, hmem⟩
+    exact hside ((D.mem_range_lineMap_iff_side_eq_zero i
+      ((hD.simple i.1).segment_ne i.2).symm (p u)).mp hlin.2)
+  have hpa := havoid hp hne
+  have hna := havoid hn (hopp ▸ neg_ne_zero.mpr hne)
+  have hscale (u : ℝ) : F.u * p u = F.u * z + (u : ℂ) := by
+    dsimp only [p]
+    rw [mul_add, mul_div_cancel₀ _ F.nonzero]
+  have hcp := F.complementColor_eq hD x hx (p s) hpa
+  have hcn := F.complementColor_eq hD x hx (p (-s)) hna
+  rw [Frame.rayColor, hscale, hplus, ite_eq_right hs.not_gt, add_zero] at hcp
+  rw [Frame.rayColor, hscale, hminus, ite_eq_left (neg_neg_of_pos hs)] at hcn
+  have hcolorLeft {u : ℝ} (hb : p u ∈ Metric.ball z ε) (ha : p u ∉ D.support)
+      (hpos : 0 < D.segmentSide i (p u)) :
+      connectedComponentIn D.supportᶜ (p u) = left :=
+    hl _ ⟨Metric.ball_subset_ball ((min_le_right R _).trans (min_le_left L S)) hb, ha⟩
+      (by simpa only [mul_one] using hpos)
+  have hcolorRight {u : ℝ} (hb : p u ∈ Metric.ball z ε) (ha : p u ∉ D.support)
+      (hneg : D.segmentSide i (p u) < 0) :
+      connectedComponentIn D.supportᶜ (p u) = right :=
+    hr _ ⟨Metric.ball_subset_ball ((min_le_right R _).trans (min_le_right L S)) hb, ha⟩
+      (by simpa only [mul_neg_one, neg_pos] using hneg)
+  rcases lt_or_gt_of_ne hne with h | h
+  · rw [hcolorRight hp hpa h] at hcp
+    rw [hcolorLeft hn hna (hopp ▸ neg_pos.mpr h)] at hcn
+    rw [hcp, hcn]
+    exact add_comm _ _ |>.trans (by rw [← add_assoc, BooleanRing.add_self, zero_add])
+  · rw [hcolorLeft hp hpa h] at hcp
+    rw [hcolorRight hn hna (hopp ▸ neg_neg_of_pos h)] at hcn
+    rw [hcp, hcn, ← add_assoc, BooleanRing.add_self, zero_add]
+
+/-- Each vertex-even edge selection is the jump of a color on the actual complement
+components. A dart's color is taken on the right of its entire route and is preserved by
+the face successor. -/
+private theorem IsEmbedding.exists_complement_component_colors (hD : D.IsEmbedding)
+    {r : RotationSystem G} (hR : D.Realizes r)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) :
+    ∃ comp : G.Dart → Set ℂ,
+      (∀ d (i : Fin (D.route d.1).segments),
+        D.IsSegmentSideComponent ⟨d.1, i⟩ (if d.2 then 1 else -1) (comp d)) ∧
+      (∀ d, comp (r.faceNext d) = comp d) ∧
+      ∀ x : Fin G.edges.length → Bool, G.VertexEven x →
+        ∃ color : Set ℂ → Bool,
+          ∀ e, color (comp (e, false)) + color (comp (e, true)) = x e := by
+  classical
+  obtain ⟨u, hu, hheight⟩ := exists_mul_im_injOn (endpointSet D)
+  let F : Frame D := ⟨u, hu, hheight⟩
+  obtain ⟨comp, hside, hnext⟩ := hD.exists_dart_components hR hG
+  refine ⟨comp, hside, hnext, fun x hx => ⟨F.complementColor x, fun e => ?_⟩⟩
+  rw [add_comm]
+  exact F.side_colors hD x hx ⟨e, 0⟩ (hside (e, true) 0) (hside (e, false) 0)
+
+/-- Within one graph component, two darts have the same adjacent plane-complement
+component exactly when they lie in the same orbit of the realized face successor. -/
+theorem IsEmbedding.exists_dart_components_sameFace_iff (hD : D.IsEmbedding)
+    {r : RotationSystem G} (hR : D.Realizes r)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) :
+    ∃ comp : G.Dart → Set ℂ,
+      (∀ d (i : Fin (D.route d.1).segments),
+        D.IsSegmentSideComponent ⟨d.1, i⟩ (if d.2 then 1 else -1) (comp d)) ∧
+      ∀ d e, RotationCertificate.SameComponent G d.vertex e.vertex →
+        (comp d = comp e ↔ r.faceNext.SameCycle d e) := by
+  classical
+  obtain ⟨comp, hside, hnext, hcolor⟩ := hD.exists_complement_component_colors hR hG
+  have hsem : Function.Semiconj comp r.faceNext (1 : Equiv.Perm (Set ℂ)) := hnext
+  have hconst {a b : G.Dart} (hab : r.faceNext.SameCycle a b) : comp a = comp b :=
+    Equiv.Perm.sameCycle_one.mp (hab.map_of_semiconj hsem)
+  refine ⟨comp, hside, fun d e hde => ⟨fun h => ?_, hconst⟩⟩
+  let q (F : r.Face) : Bool := decide (F = Quotient.mk _ d)
+  obtain ⟨color, hcolor⟩ := hcolor _ (r.vertexEven_faceBoundary q)
+  let diff (a : G.Dart) : Bool := color (comp a) + q (Quotient.mk _ a)
+  have hconst' {a b : G.Dart} (hab : r.faceNext.SameCycle a b) : diff a = diff b := by
+    unfold diff
+    rw [hconst hab, show (Quotient.mk _ a : r.Face) = Quotient.mk _ b from Quotient.sound hab]
+  have hreverse (a : G.Dart) : diff a = diff a.reverse := by
+    have hjump : color (comp a) + color (comp a.reverse) = r.faceBoundary q a.1 := by
+      rcases a with ⟨i, b⟩
+      cases b
+      · exact hcolor i
+      · rw [add_comm]
+        exact hcolor i
+    rw [r.faceBoundary_dart, ← Bool.add_eq_xor] at hjump
+    exact (by decide : ∀ a b c d : Bool, a + b = c + d → a + c = b + d) _ _ _ _ hjump
+  let f (a : r.dualGraph.Dart) := diff (r.dualDartEquiv.symm a)
+  have hv (a b : r.dualGraph.Dart) (hab : a.vertex = b.vertex) : f a = f b := by
+    obtain ⟨a, rfl⟩ := r.dualDartEquiv.surjective a
+    obtain ⟨b, rfl⟩ := r.dualDartEquiv.surjective b
+    simp only [RotationSystem.vertex_dualDartEquiv] at hab
+    simpa only [f, Equiv.symm_apply_apply] using hconst' ((r.faceId_eq_iff a b).mp hab)
+  have ha (a : r.dualGraph.Dart) : f a = f a.reverse := by
+    obtain ⟨a, rfl⟩ := r.dualDartEquiv.surjective a
+    simpa only [f, ← RotationSystem.dualDartEquiv_reverse, Equiv.symm_apply_apply] using hreverse a
+  have hdual := (r.sameComponent_dual_iff hG d e).mpr hde
+  have heq : diff d = diff e := by
+    simpa only [f, Equiv.symm_apply_apply] using Dart.eq_of_sameComponent f hv ha hdual
+  have hq : q (Quotient.mk _ d) = q (Quotient.mk _ e) := by
+    unfold diff at heq
+    rw [h] at heq
+    exact add_left_cancel heq
+  have he : (Quotient.mk _ e : r.Face) = Quotient.mk _ d := by
+    simpa only [q, decide_true, decide_eq_true_eq] using hq.symm
+  exact Quotient.exact he.symm
 
 end Cslib.Complexity.Graph.PolygonalDrawing

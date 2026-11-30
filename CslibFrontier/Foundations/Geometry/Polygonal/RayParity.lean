@@ -87,6 +87,14 @@ private theorem lineMap_re (a b : ℂ) (t : ℝ) :
     Complex.mul_re, Complex.ofReal_re, Complex.sub_re, Complex.ofReal_im, zero_mul, sub_zero]
   ring
 
+/-- The real coordinate of a point on a nonhorizontal line is its horizontal intercept. -/
+theorem lineMap_re_eq_horizontalIntercept {a b : ℂ} (hab : a.im ≠ b.im) (t : ℝ) :
+    (AffineMap.lineMap a b t).re = horizontalIntercept a b (AffineMap.lineMap a b t).im := by
+  rw [lineMap_im, lineMap_re]
+  unfold horizontalIntercept
+  rw [show a.im + t * (b.im - a.im) - a.im = t * (b.im - a.im) by ring,
+    mul_div_cancel_right₀ t (sub_ne_zero.mpr hab.symm)]
+
 /-- A crossing is an intersection at an actual real segment parameter. The final strict
 height inequality is exactly the exclusion of the upper endpoint. No generic-position or
 nonhorizontal assumption is hidden: horizontal segments make both sides false. -/

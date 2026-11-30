@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine, OpenAI
 -/
 
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Germs
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Neighborhood
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Points
@@ -163,7 +164,7 @@ private def loopRotation : RotationSystem loopGraph where
   sameCycle_iff := by decide
 
 -- The loop has two indexed germs and realizes the actual two-dart rotation.
-example : loopDrawing.Realizes loopRotation where
+private theorem loop_realizes : loopDrawing.Realizes loopRotation where
   nonzero := loop_embedding.germ_ne_zero
   directions_injective := loop_embedding.directions_injective
   clockwise := by
@@ -173,6 +174,20 @@ example : loopDrawing.Realizes loopRotation where
     · exact False.elim (hab h)
     · exact False.elim (hbc h)
     · exact False.elim (hac h)
+
+-- Both darts are at the same vertex, but their singleton face orbits stay distinct.
+example : ∃ comp : loopGraph.Dart → Set ℂ,
+    (∀ d (i : Fin (loopDrawing.route d.1).segments),
+      loopDrawing.IsSegmentSideComponent ⟨d.1, i⟩ (if d.2 then 1 else -1) (comp d)) ∧
+    comp (0, false) ≠ comp (0, true) := by
+  obtain ⟨comp, hside, horbit⟩ := loop_embedding.exists_dart_components_sameFace_iff
+    loop_realizes (by decide)
+  refine ⟨comp, hside, fun he => ?_⟩
+  have hc : RotationCertificate.SameComponent loopGraph
+      (Dart.vertex (G := loopGraph) (0, false)) (Dart.vertex (G := loopGraph) (0, true)) :=
+    .refl (by decide)
+  have hn := (horbit _ _ hc).mp he
+  exact Bool.false_ne_true (congrArg Prod.snd (hn.eq_of_left rfl))
 
 -- A bridge's one incident germ at each endpoint realizes its singleton rotations.
 private theorem bridge_realizes : (PolygonalDrawing.star 1).Realizes (starRotation 1) where
