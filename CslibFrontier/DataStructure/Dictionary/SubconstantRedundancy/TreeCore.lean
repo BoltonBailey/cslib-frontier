@@ -203,25 +203,26 @@ theorem LeafNode.query_ofFinset {P : TreeSchedule}
   rw [hfin]
   by_cases hk : k ∈ S <;> simp [hk]
 
-/-- Overwrite `(quot, val)` of an active key `k ∈ ln.dom` in place (`LeafNode`). -/
+/-- Overwrite `(quot, val)` of `k` in place when `k ∈ ln.dom`; an absent key `k ∉ ln.dom` is
+never inserted, leaving `ln.dom` and all queries unchanged. -/
 @[expose]
 def LeafNode.overwrite {P : TreeSchedule}
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (ln : P.LeafNode) (k : Fin (2 ^ P.idBits P.depth))
-    (qv : Fin (P.quotUniv P.depth) × Fin P.valBound) (hk : k ∈ ln.dom) : P.LeafNode :=
+    (qv : Fin (P.quotUniv P.depth) × Fin P.valBound) : P.LeafNode :=
   let packed := finProdFinEquiv qv
   LeafNode.ofFixedEncoded P ln.leafMeta.seed ln.leafMeta.wait
-    (Minimap.overwrite le_rfl scheme ln.toFixedEncoded k packed.val packed.isLt hk)
+    (Minimap.overwrite le_rfl scheme ln.toFixedEncoded k packed.val packed.isLt)
 
 @[simp]
 theorem LeafNode.dom_overwrite {P : TreeSchedule}
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (ln : P.LeafNode) (k : Fin (2 ^ P.idBits P.depth))
-    (qv : Fin (P.quotUniv P.depth) × Fin P.valBound) (hk : k ∈ ln.dom) :
-    (ln.overwrite scheme k qv hk).dom = ln.dom := by
+    (qv : Fin (P.quotUniv P.depth) × Fin P.valBound) :
+    (ln.overwrite scheme k qv).dom = ln.dom := by
   unfold LeafNode.dom LeafNode.overwrite
   rw [toFixedEncoded_ofFixedEncoded]
-  exact Minimap.activeSet_overwrite le_rfl scheme ln.toFixedEncoded k _ _ hk
+  exact Minimap.activeSet_overwrite le_rfl scheme ln.toFixedEncoded k _ _
 
 @[simp]
 theorem LeafNode.query_overwrite {P : TreeSchedule}
@@ -229,16 +230,16 @@ theorem LeafNode.query_overwrite {P : TreeSchedule}
     (ln : P.LeafNode) (k : Fin (2 ^ P.idBits P.depth))
     (qv : Fin (P.quotUniv P.depth) × Fin P.valBound) (hk : k ∈ ln.dom)
     (k' : Fin (2 ^ P.idBits P.depth)) :
-    (ln.overwrite scheme k qv hk).query scheme k' =
+    (ln.overwrite scheme k qv).query scheme k' =
       Function.update (ln.query scheme) k (some qv) k' := by
   let packed := finProdFinEquiv qv
-  have hfin : Minimap.queryFin scheme (ln.overwrite scheme k qv hk).toFixedEncoded k' =
+  have hfin : Minimap.queryFin scheme (ln.overwrite scheme k qv).toFixedEncoded k' =
       Function.update (Minimap.queryFin scheme ln.toFixedEncoded) k (some packed) k' := by
     apply (Option.map_inj_right fun _ _ => Fin.ext).mp
     unfold LeafNode.overwrite
     rw [toFixedEncoded_ofFixedEncoded]
     change Minimap.query scheme _ k' = _
-    rw [Minimap.query_overwrite]
+    rw [Minimap.query_overwrite _ _ _ _ _ _ hk]
     by_cases heq : k' = k <;> simp [heq, Minimap.query, packed]
   unfold LeafNode.query
   rw [hfin]

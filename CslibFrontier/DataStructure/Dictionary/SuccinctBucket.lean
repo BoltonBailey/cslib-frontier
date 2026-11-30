@@ -53,8 +53,8 @@ formalization's own micro-bucket chains and slab-hysteresis potential:
 3. **3-wise independent expected collision and overflow bounds (`expect_probeExcess_le_three_on`,
    `tsum_uniform_probeExcess_twoStage_le`):**
    A single 3-wise independent hash family `H : ι → Q → Fin (2 ^ totalMicroBits n_max)` provides
-   both the combined `(bucket, microBucket)` hash `feistelMicroHash` and (by bit-prefix projection
-   `projLowBits`) the 3-wise independent bucket hash `feistelBucketHash`. For any key set `S` and
+   both the combined `(bucket, microBucket)` hash `feistelMicroHash` and (by bit-prefix projection)
+   the 3-wise independent bucket hash `feistelBucketHash`. For any key set `S` and
    key `u` with `#(S.erase u) ≤ n_max`, when the first stage `qOf` is quotient-injective on
    `insert u (S.erase u)`, `expect_probeExcess_le_three_on` bounds the expected micro-bucket
    collisions with keys in `S.erase u` by `2` and the expected bucket overflow above
@@ -82,7 +82,7 @@ formalization's own micro-bucket chains and slab-hysteresis potential:
   `globalPtrBits_le_two_mul_slabScale`: exact bit-budget identities across all `n_max`.
 * `bucketPotential_pushBack_le`, `bucketPotential_popBack_le`: deterministic hysteresis
   amortization bounds.
-* `isKWiseIndependentHash_projLowBits`, `expect_microCollCount_le_two_on`,
+* `expect_microCollCount_le_two_on`,
   `expect_bucketOvfCount_le_one_on`, `expect_probeExcess_le_three_on`,
   `sum_probeExcess_le_three_mul_card_on`, `tsum_uniform_probeExcess_twoStage_le`: expected
   probe-excess bounds under 3-wise independence.
@@ -562,16 +562,15 @@ section ProbabilityBounds
 
 variable {ι Q : Type*} [Fintype ι]
 
-/-- Project an `m`-bit hash value in `Fin (2 ^ m)` onto its low `b ≤ m` bits in `Fin (2 ^ b)`. -/
-@[expose]
-def projLowBits {b m : ℕ} (_hbm : b ≤ m) (z : Fin (2 ^ m)) : Fin (2 ^ b) :=
+/-- Project an `m`-bit hash value in `Fin (2 ^ m)` onto its low `b` bits in `Fin (2 ^ b)`. -/
+private def projLowBits (b : ℕ) {m : ℕ} (z : Fin (2 ^ m)) : Fin (2 ^ b) :=
   ⟨z.val % 2 ^ b, Nat.mod_lt _ (Nat.two_pow_pos b)⟩
 
 /-- Projecting a `k`-wise independent hash family `H : ι → Q → Fin (2 ^ m)` onto its low `b ≤ m`
 bits via `projLowBits` preserves `k`-wise independence. -/
-theorem isKWiseIndependentHash_projLowBits {k b m : ℕ} (hbm : b ≤ m)
+private theorem isKWiseIndependentHash_projLowBits {k b m : ℕ} (hbm : b ≤ m)
     {H : ι → Q → Fin (2 ^ m)} (hh : IsKWiseIndependentHash k H) :
-    IsKWiseIndependentHash k (fun i q => projLowBits hbm (H i q)) := by
+    IsKWiseIndependentHash k (fun i q => projLowBits b (H i q)) := by
   have h3 := ((hh.map_equiv (BitString.equivFin m).symm).comp_surjective_addMonoidHom
     (BitString.restrictBitsAddHom hbm)
     (BitString.restrictBitsAddHom_surjective hbm)).map_equiv (BitString.equivFin b)
@@ -581,11 +580,11 @@ theorem isKWiseIndependentHash_projLowBits {k b m : ℕ} (hbm : b ≤ m)
 
 omit [Fintype ι] in
 /-- Projecting `feistelXor b m hbm qOf H i u` onto its low `b` bits agrees with `feistelXor`
-evaluated on the projected hash `fun i q => projLowBits hbm (H i q)`. -/
-theorem projLowBits_feistelXor {U b m : ℕ} (hbm : b ≤ m) (qOf : Fin U → Q)
+evaluated on the projected hash `fun i q => projLowBits b (H i q)`. -/
+private theorem projLowBits_feistelXor {U b m : ℕ} (hbm : b ≤ m) (qOf : Fin U → Q)
     (H : ι → Q → Fin (2 ^ m)) (i : ι) (u : Fin U) :
-    projLowBits hbm (feistelXor b m hbm qOf H i u) =
-      feistelXor b b le_rfl qOf (fun i q => projLowBits hbm (H i q)) i u := by
+    projLowBits b (feistelXor b m hbm qOf H i u) =
+      feistelXor b b le_rfl qOf (fun i q => projLowBits b (H i q)) i u := by
   apply Fin.ext
   dsimp only [projLowBits, feistelXor]
   rw [Nat.xor_mod_two_pow, Nat.mod_eq_of_lt (keyLow_lt b u.val)]
@@ -605,7 +604,8 @@ def feistelMicroHash {U : ℕ} (n_max : ℕ) (qOf : Fin U → Q)
 def feistelBucketHash {U : ℕ} (n_max : ℕ) (qOf : Fin U → Q)
     (H : ι → Q → Fin (2 ^ totalMicroBits n_max)) (i : ι) (u : Fin U) :
     Fin (2 ^ bucketBits n_max) :=
-  projLowBits (bucketBits_le_totalMicroBits n_max) (feistelMicroHash n_max qOf H i u)
+  ⟨(feistelMicroHash n_max qOf H i u).val % 2 ^ bucketBits n_max,
+    Nat.mod_lt _ (Nat.two_pow_pos _)⟩
 
 /-- Local micro-bucket index `(H i (qOf u)).val / 2 ^ bucketBits n_max < numMicroPerBucket n_max`
 within `u`'s Feistel bucket. -/
@@ -648,7 +648,7 @@ theorem feistelMicroHash_eq_iff {U : ℕ} (n_max : ℕ) (qOf : Fin U → Q)
     feistelMicroHash n_max qOf H i u₁ = feistelMicroHash n_max qOf H i u₂ ↔
       feistelBucketHash n_max qOf H i u₁ = feistelBucketHash n_max qOf H i u₂ ∧
         feistelLocalMicro n_max qOf H i u₁ = feistelLocalMicro n_max qOf H i u₂ := by
-  refine ⟨fun h => ⟨congrArg (projLowBits (bucketBits_le_totalMicroBits n_max)) h, Fin.ext ?_⟩,
+  refine ⟨fun h => ⟨congrArg (projLowBits (bucketBits n_max)) h, Fin.ext ?_⟩,
     fun ⟨hb, hm⟩ => Fin.ext (by rw [feistelMicroHash_val_eq, feistelMicroHash_val_eq, hb, hm])⟩
   rw [← feistelMicroHash_val_div n_max qOf H i u₁, ← feistelMicroHash_val_div n_max qOf H i u₂, h]
 
@@ -659,7 +659,7 @@ theorem feistelBucketHash_val_eq_feistelBucket {U : ℕ} (n_max : ℕ) (qOf : Fi
     (H : ι → Q → Fin (2 ^ totalMicroBits n_max)) (i : ι) (u : Fin U) :
     (feistelBucketHash n_max qOf H i u).val =
       feistelBucket (bucketBits n_max) (fun _ => (H i (qOf u)).val) u.val := by
-  dsimp only [feistelBucketHash, projLowBits, feistelMicroHash, feistelXor,
+  dsimp only [feistelBucketHash, feistelMicroHash, feistelXor,
     feistelBucket]
   rw [Nat.xor_mod_two_pow, Nat.mod_eq_of_lt (keyLow_lt (bucketBits n_max) u.val)]
 
@@ -717,7 +717,7 @@ theorem expect_bucketOvfCount_le_one_on {U n_max : ℕ}
     𝔼 i, (bucketOvfCount n_max qOf H i S u : ℚ) ≤ 1 := by
   classical
   let H_b : ι → Q → Fin (2 ^ bucketBits n_max) :=
-    fun i q => projLowBits (bucketBits_le_totalMicroBits n_max) (H i q)
+    fun i q => projLowBits (bucketBits n_max) (H i q)
   have hh_b : IsKWiseIndependentHash 3 H_b :=
     isKWiseIndependentHash_projLowBits (bucketBits_le_totalMicroBits n_max) hh
   let D : ℕ := 2 * numMicroPerBucket n_max
@@ -725,12 +725,14 @@ theorem expect_bucketOvfCount_le_one_on {U n_max : ℕ}
   have h2D : 2 * D = effBucketCap n_max := by dsimp only [D, effBucketCap]; ring
   have hSD : #(S.erase u) ≤ D * 2 ^ bucketBits n_max :=
     hS.trans (le_two_mul_numMicro_mul_numBuckets n_max)
+  have hfb (i : ι) (v : Fin U) : feistelBucketHash n_max qOf H i v =
+      feistelXor (bucketBits n_max) (bucketBits n_max) le_rfl qOf H_b i v :=
+    projLowBits_feistelXor (bucketBits_le_totalMicroBits n_max) qOf H i v
   have heq (i : ι) : bucketOvfCount n_max qOf H i S u =
       #{x ∈ S.erase u |
         feistelXor (bucketBits n_max) (bucketBits n_max) le_rfl qOf H_b i x =
           feistelXor (bucketBits n_max) (bucketBits n_max) le_rfl qOf H_b i u} - 2 * D := by
-    rw [h2D]
-    simp only [bucketOvfCount, feistelBucketHash, feistelMicroHash, H_b, projLowBits_feistelXor]
+    simp only [bucketOvfCount, hfb, h2D]
   simpa only [heq] using expect_feistelXor_overflow_le_on le_rfl hD hh_b S u hSD hq
 
 /-- **Master expected probe-excess bound:** under a 3-wise independent hash `H`, for any

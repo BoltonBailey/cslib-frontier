@@ -72,7 +72,7 @@ theorem NQP_eq_iUnion_NQTIME : NQP enc = ⋃ k : ℕ, NQTIME enc fun n => n ^ k 
 
 /-- The nonzero acceptance probability of an elementary circuit detects a nonzero GapP
 numerator in the exact path sum. -/
-theorem NQP_subset_coCeqP : NQP enc ⊆ coCeqP enc := by
+private theorem NQP_subset_coCeqP : NQP enc ⊆ coCeqP enc := by
   rintro A ⟨F, hF⟩
   refine mem_coCeqP_iff_exists_GapP.mpr ⟨_, acceptGap_mem_GapP F, fun a => ?_⟩
   rw [hF a]
@@ -148,7 +148,7 @@ theorem exists_uniformCircuitFamily_acceptProb_sq_of_mem_GapP {g : α → ℤ} (
 
 /-- A language with a GapP function nonzero exactly on its members is in nondeterministic
 quantum polynomial time. -/
-theorem coCeqP_subset_NQP : coCeqP enc ⊆ NQP enc := by
+private theorem coCeqP_subset_NQP : coCeqP enc ⊆ NQP enc := by
   intro A hA
   obtain ⟨g, hg, hA⟩ := mem_coCeqP_iff_exists_GapP.mp hA
   obtain ⟨F, p, hF⟩ := exists_uniformCircuitFamily_acceptProb_sq_of_mem_GapP hg

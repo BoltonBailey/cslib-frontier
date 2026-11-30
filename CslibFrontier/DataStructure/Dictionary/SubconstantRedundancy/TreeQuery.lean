@@ -193,8 +193,8 @@ private def overwriteLeafAt
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (u : Fin (P.numNodes P.depth)) (k : Fin (2 ^ P.idBits P.depth))
     (qv : Fin (P.quotUniv P.depth) × Fin P.valBound) : P.TreeState :=
-  if hk : k ∈ (st.leaves u).dom then
-    st.updateLeaf u ((st.leaves u).overwrite scheme k qv hk)
+  if k ∈ (st.leaves u).dom then
+    st.updateLeaf u ((st.leaves u).overwrite scheme k qv)
   else st
 
 /-- Overwrite `(quot, val)` of an ID `k` at `(L, uL)` (`1 ≤ L ≤ depth`), acting as identity if
@@ -256,8 +256,8 @@ private theorem overwriteAtNode_cases
     · obtain rfl : L = P.depth := by omega
       rw [dite_eq_right hL1, dite_eq_right (lt_irrefl _)]; dsimp only [overwriteLeafAt]
       split_ifs with hk
-      exacts [Or.inr (Or.inr (Or.inr ⟨rfl, (st.leaves uL).overwrite scheme k qv hk,
-        rfl, rfl, LeafNode.dom_overwrite scheme (st.leaves uL) k qv hk, rfl⟩)), Or.inl rfl]
+      exacts [Or.inr (Or.inr (Or.inr ⟨rfl, (st.leaves uL).overwrite scheme k qv,
+        rfl, rfl, LeafNode.dom_overwrite scheme (st.leaves uL) k qv, rfl⟩)), Or.inl rfl]
 
 theorem seeds_overwriteAtNode
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))

@@ -1895,7 +1895,6 @@ public import CslibFrontier.Crypto.Computational.MerkleTree
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation
 public import CslibFrontier.Computability.Automata.Weighted.Loop
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalRamp
-public import CslibFrontier.DataStructure.BPlusTree.TreeMap
 public import CslibFrontier.Computability.Complexity.Classes.Toda.SharpSAT
 public import CslibFrontier.Computability.Complexity.CookLevin.IndexBound
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionTransport
@@ -7786,7 +7785,6 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.Menger
 public import CslibFrontier.Foundations.Data.Array.SetGrow
 public import CslibFrontier.Algorithms.Lean.DFS.TopologicalSort
 public import CslibFrontier.Foundations.Data.Code.Multilinearity
-public import CslibFrontier.DataStructure.BTree.TreeMap
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.PoolLocSlices
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Compile
 public import CslibFrontier.Crypto.Protocols.FRI.Folding

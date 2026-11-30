@@ -141,4 +141,6 @@ example : Language.ofSlices majority ∉ AC0Mod 2 := Smolensky.majority_notMem_A
 
 example : AC0Mod 2 ⊂ TC0 := Smolensky.AC0Mod_ssubset_TC0
 
+example : ¬ TC0 ⊆ AC0Mod 2 := Smolensky.AC0Mod_ssubset_TC0.not_superset
+
 end CslibFrontierTests.Computability.Circuit.Boolean.Razborov

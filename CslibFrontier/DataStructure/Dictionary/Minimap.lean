@@ -511,10 +511,11 @@ def insertNew {U' n' X m : ℕ} (hm' : m + 1 ≤ n')
           · exact absurd rfl hau
           · exact hmem
 
-/-- Overwrite the value of an existing key `u ∈ activeSet e` with `v < X` in place. -/
+/-- Overwrite the value of `u` with `v < X` in place when `u ∈ activeSet e`; an absent key
+`u ∉ activeSet e` is never inserted, leaving `activeSet` and all queries unchanged. -/
 def overwrite {U' n' X m : ℕ} (hm : m ≤ n')
     (h : DynamicMatching.Scheme U' n') (e : Encoded U' n' X m) (u : Fin U') (v : ℕ)
-    (hv : v < X) (_hu : u ∈ activeSet e) : Encoded U' n' X m :=
+    (hv : v < X) : Encoded U' n' X m :=
   packPairs hm h (activeSet e) (card_activeSet e) fun a ha =>
     if a = u then Spillover.encode n' ⟨v, hv⟩ else unpackPair hm h e ha
 
@@ -556,8 +557,8 @@ theorem activeSet_insertNew {U' n' X m : ℕ} (hm' : m + 1 ≤ n')
 @[simp]
 theorem activeSet_overwrite {U' n' X m : ℕ} (hm : m ≤ n')
     (h : DynamicMatching.Scheme U' n') (e : Encoded U' n' X m) (u : Fin U') (v : ℕ)
-    (hv : v < X) (hu : u ∈ activeSet e) :
-    activeSet (overwrite hm h e u v hv hu) = activeSet e :=
+    (hv : v < X) :
+    activeSet (overwrite hm h e u v hv) = activeSet e :=
   activeSet_packPairs _ _ _ _ _
 
 @[simp]
@@ -593,22 +594,28 @@ theorem query_insertNew {U' n' X m : ℕ} (hm' : m + 1 ≤ n')
     · simp [hmem, heq]
     · simp [hmem, heq, queryFin_of_notMem h e hmem]
 
+/-- Off-key lookup in `overwrite` is unchanged, whether or not `u ∈ activeSet e`. -/
+theorem query_overwrite_of_ne {U' n' X m : ℕ} (hm : m ≤ n')
+    (h : DynamicMatching.Scheme U' n') (e : Encoded U' n' X m) (u : Fin U') (v : ℕ)
+    (hv : v < X) {u' : Fin U'} (hne : u' ≠ u) :
+    query h (overwrite hm h e u v hv) u' = query h e u' := by
+  dsimp only [query, overwrite]
+  rw [queryFin_packPairs]
+  by_cases hmem : u' ∈ activeSet e
+  · simp [hmem, hne]
+  · simp [hmem, queryFin_of_notMem h e hmem]
+
 @[simp]
 theorem query_overwrite {U' n' X m : ℕ} (hm : m ≤ n')
     (h : DynamicMatching.Scheme U' n') (e : Encoded U' n' X m) (u : Fin U') (v : ℕ)
     (hv : v < X) (hu : u ∈ activeSet e) (u' : Fin U') :
-    query h (overwrite hm h e u v hv hu) u' = Function.update (query h e) u (some v) u' := by
+    query h (overwrite hm h e u v hv) u' = Function.update (query h e) u (some v) u' := by
   by_cases heq : u' = u
   · subst heq
     dsimp only [query, overwrite]
     rw [queryFin_packPairs]
     simp [hu]
-  · rw [Function.update_of_ne heq]
-    dsimp only [query, overwrite]
-    rw [queryFin_packPairs]
-    by_cases hmem : u' ∈ activeSet e
-    · simp [hmem, heq]
-    · simp [hmem, queryFin_of_notMem h e hmem]
+  · rw [Function.update_of_ne heq, query_overwrite_of_ne hm h e u v hv heq]
 
 @[simp]
 theorem query_deleteMem {U' n' X m : ℕ} (hm' : m + 1 ≤ n')
@@ -680,7 +687,7 @@ def insert {U' n' X : ℕ} (h : DynamicMatching.Scheme U' n')
     (b : BoundedEncoded U' n' X) (u : Fin U') (v : ℕ) (hv : v < X)
     (hcap : b.size.val < n' ∨ u ∈ activeSet b.encoded) : BoundedEncoded U' n' X :=
   if hu : u ∈ activeSet b.encoded then
-    ⟨b.size, Minimap.overwrite (Nat.le_of_lt_succ b.size.isLt) h b.encoded u v hv hu⟩
+    ⟨b.size, Minimap.overwrite (Nat.le_of_lt_succ b.size.isLt) h b.encoded u v hv⟩
   else
     have hlt : b.size.val < n' := hcap.resolve_right hu
     ⟨⟨b.size.val + 1, Nat.succ_lt_succ hlt⟩,
@@ -708,7 +715,7 @@ private theorem insert_of_mem {U' n' X : ℕ} (h : DynamicMatching.Scheme U' n')
     (b : BoundedEncoded U' n' X) (u : Fin U') (v : ℕ) (hv : v < X)
     (hcap : b.size.val < n' ∨ u ∈ activeSet b.encoded) (hu : u ∈ activeSet b.encoded) :
     insert h b u v hv hcap =
-      ⟨b.size, Minimap.overwrite (Nat.le_of_lt_succ b.size.isLt) h b.encoded u v hv hu⟩ := by
+      ⟨b.size, Minimap.overwrite (Nat.le_of_lt_succ b.size.isLt) h b.encoded u v hv⟩ := by
   unfold insert
   simp only [hu, ↓reduceDIte]
 
@@ -931,8 +938,8 @@ theorem unusedSlotsZero_insertNew {U' n' X m : ℕ} (hm' : m + 1 ≤ n')
 
 theorem unusedSlotsZero_overwrite {U' n' X m : ℕ} (hm : m ≤ n')
     (h : DynamicMatching.Scheme U' n') (e : Encoded U' n' X m) (u : Fin U') (v : ℕ)
-    (hv : v < X) (hu : u ∈ activeSet e) :
-    UnusedSlotsZero h (overwrite hm h e u v hv hu) :=
+    (hv : v < X) :
+    UnusedSlotsZero h (overwrite hm h e u v hv) :=
   unusedSlotsZero_packPairs hm h _ _ _
 
 theorem unusedSlotsZero_deleteMem {U' n' X m : ℕ} (hm' : m + 1 ≤ n')
@@ -1025,15 +1032,17 @@ theorem wellFormed_insertNew {U' n' X m : ℕ} (hm' : m + 1 ≤ n')
 theorem wellFormed_overwrite {U' n' X m : ℕ} (hm : m ≤ n')
     (h : DynamicMatching.Scheme U' n') {e : Encoded U' n' X m}
     (hwf : WellFormed hm h e) (u : Fin U') (v : ℕ)
-    (hv : v < X) (hu : u ∈ activeSet e) :
-    WellFormed hm h (overwrite hm h e u v hv hu) := by
+    (hv : v < X) :
+    WellFormed hm h (overwrite hm h e u v hv) := by
   rw [wellFormed_iff_query_isSome]
   intro u' hu'
-  rw [query_overwrite]
+  rw [activeSet_overwrite] at hu'
   by_cases heq : u' = u
-  · subst heq; simp
-  · rw [Function.update_of_ne heq]
-    exact (wellFormed_iff_query_isSome hm h e).mp hwf u' (by simpa using hu')
+  · subst heq
+    rw [query_overwrite hm h e u' v hv hu']
+    simp
+  · rw [query_overwrite_of_ne hm h e u v hv heq]
+    exact (wellFormed_iff_query_isSome hm h e).mp hwf u' hu'
 
 theorem wellFormed_deleteMem {U' n' X m : ℕ} (hm' : m + 1 ≤ n')
     (h : DynamicMatching.Scheme U' n') {e : Encoded U' n' X (m + 1)}
@@ -1084,7 +1093,7 @@ theorem wellFormed_insert {U' n' X : ℕ} (h : DynamicMatching.Scheme U' n')
     WellFormed h (insert h b u v hv hcap) := by
   by_cases hu : u ∈ activeSet b.encoded
   · rw [insert_of_mem h b u v hv hcap hu]
-    exact Minimap.wellFormed_overwrite _ h hwf u v hv hu
+    exact Minimap.wellFormed_overwrite _ h hwf u v hv
   · rw [insert_of_notMem h b u v hv hcap hu]
     exact Minimap.wellFormed_insertNew (hcap.resolve_right hu) h hwf u v hv hu
 
@@ -1117,7 +1126,7 @@ theorem unusedSlotsZero_insert {U' n' X : ℕ} (h : DynamicMatching.Scheme U' n'
     UnusedSlotsZero h (insert h b u v hv hcap).encoded := by
   by_cases hu : u ∈ activeSet b.encoded
   · rw [insert_of_mem h b u v hv hcap hu]
-    exact Minimap.unusedSlotsZero_overwrite _ h b.encoded u v hv hu
+    exact Minimap.unusedSlotsZero_overwrite _ h b.encoded u v hv
   · rw [insert_of_notMem h b u v hv hcap hu]
     exact Minimap.unusedSlotsZero_insertNew (hcap.resolve_right hu) h b.encoded u v hv hu
 
@@ -1312,11 +1321,12 @@ theorem slotDiff_insertNew_le {U' n' X m : ℕ} (hm' : m + 1 ≤ n')
     dsimp only [DynamicMatching.relocDist] at hrel
     omega
 
-/-- Overwriting an existing key's value changes at most `2` slots (in fact only its own slot). -/
+/-- `overwrite` changes at most `2` slots (at most `u`'s matched slot when `u ∈ activeSet e`, and no
+slots when `u ∉ activeSet e`, since an absent key is never inserted). -/
 theorem slotDiff_overwrite_le {U' n' X m : ℕ} (hm : m ≤ n')
     (h : DynamicMatching.Scheme U' n') (e : Encoded U' n' X m) (hz : UnusedSlotsZero h e)
-    (u : Fin U') (v : ℕ) (hv : v < X) (hu : u ∈ activeSet e) :
-    slotDiff e (overwrite hm h e u v hv hu) ≤ 2 := by
+    (u : Fin U') (v : ℕ) (hv : v < X) :
+    slotDiff e (overwrite hm h e u v hv) ≤ 2 := by
   dsimp only [overwrite]
   refine (slotDiff_packPairs_le hm hm h e hz (activeSet e) (card_activeSet e) _ {u} ?_).trans ?_
   · intro a _ _ haV
