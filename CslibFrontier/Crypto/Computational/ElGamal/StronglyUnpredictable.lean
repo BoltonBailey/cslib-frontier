@@ -113,12 +113,12 @@ theorem ciphertextHitBound_elGamalEncryptProb (F : PrimeOrderGroupFamily)
   unfold elGamalEncryptProb
   refine F.eval_bind_sampleExp_apply_le n (d n)
     (fun b => pure (encPair encBits encBits
-      (F.encodeElGamalEncrypt (d n, dropFrame pk, encodeMsg (d n) m, b)))) c ?_
+      (F.encodeElGamalEncrypt (d n, dropDelimited pk, encodeMsg (d n) m, b)))) c ?_
   intro b₁ b₂ h₁ h₂
   simp only [ProbComp.eval_pure, PMF.pure_apply, ne_eq, ite_eq_right_iff, one_ne_zero, imp_false,
     not_not] at h₁ h₂
-  have hu₁ := (congrArg unframe h₁).trans (unframe_encPair_encBits _ _ _)
-  have hu₂ := (congrArg unframe h₂).trans (unframe_encPair_encBits _ _ _)
+  have hu₁ := (congrArg undelimit h₁).trans (undelimit_encPair_encBits _ _ _)
+  have hu₂ := (congrArg undelimit h₂).trans (undelimit_encPair_encBits _ _ _)
   have hsmul : F.smul (d n, b₁, F.encode (d n) (F.generator (d n))) =
       F.smul (d n, b₂, F.encode (d n) (F.generator (d n))) := by
     simpa [encodeElGamalEncrypt] using hu₁.symm.trans hu₂
@@ -155,16 +155,16 @@ theorem ciphertextHitBound_hybrid_hashedElGamal (F : PrimeOrderGroupFamily)
   rw [bind_assoc]
   refine F.eval_bind_sampleExp_apply_le n (d n)
     (fun b => do
-      let ctDem ← encryptSym n (H (d n, F.smul (d n, b, dropFrame pk))) m
+      let ctDem ← encryptSym n (H (d n, F.smul (d n, b, dropDelimited pk))) m
       return encPair encBits encBits
         (F.smul (d n, b, F.encode (d n) (F.generator (d n))), ctDem)) c ?_
   intro b₁ b₂ h₁ h₂
   have extract (b : ℕ)
       (hb : ProbComp.eval (do
-        let ctDem ← encryptSym n (H (d n, F.smul (d n, b, dropFrame pk))) m
+        let ctDem ← encryptSym n (H (d n, F.smul (d n, b, dropDelimited pk))) m
         return encPair encBits encBits
           (F.smul (d n, b, F.encode (d n) (F.generator (d n))), ctDem)) c ≠ 0) :
-      unframe c = F.encode (d n) ((b : ZMod (F.order (d n))) • F.generator (d n)) := by
+      undelimit c = F.encode (d n) ((b : ZMod (F.order (d n))) • F.generator (d n)) := by
     have hc := (PMF.mem_support_iff _ _).mpr hb
     supp_cases hc
     simp [F.smul_encode]

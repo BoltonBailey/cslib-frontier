@@ -1377,7 +1377,7 @@ def open_definitions(
             tags.append("noncomputable")
         if decl.is_private:
             tags.append("private")
-        if re.search(r"\b(?:encPair|encList|encFramed|encOption|encSum|encSigma)\b", decl.body_preview):
+        if re.search(r"\b(?:encPair|encList|encDelimited|encOption|encSum|encSigma)\b", decl.body_preview):
             tags.append("encoding")
         row = {
             "depth": d,

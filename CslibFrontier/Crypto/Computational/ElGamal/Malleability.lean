@@ -116,13 +116,13 @@ encoded group elements it maps `(v, e)` to `(v, e + g)`, combining the ciphertex
 randomness-free encryption `(0, g)` of `g` by the homomorphism of [BonehShoup2023],
 Exercise 11.5(c) (p. 459). -/
 @[expose] def elGamalMaulCiphertext (d : F.Desc) (ct : List Bool) : List Bool :=
-  encPair encBits encBits (unframe ct, F.add (d, dropFrame ct, F.encode d (F.generator d)))
+  encPair encBits encBits (undelimit ct, F.add (d, dropDelimited ct, F.encode d (F.generator d)))
 
 /-- On encoded group elements, `elGamalMaulCiphertext` maps `(v, e)` to `(v, e + g)`. -/
 theorem elGamalMaulCiphertext_encode (d : F.Desc) (v e : F.Carrier d) :
     F.elGamalMaulCiphertext d (encPair encBits encBits (F.encode d v, F.encode d e)) =
       encPair encBits encBits (F.encode d v, F.encode d (e + F.generator d)) := by
-  simp only [elGamalMaulCiphertext, unframe_encPair_encBits, dropFrame_encPair_encBits,
+  simp only [elGamalMaulCiphertext, undelimit_encPair_encBits, dropDelimited_encPair_encBits,
     F.add_encode]
 
 /-- The mauled ciphertext of an encoded ciphertext differs from it, since `g ≠ 0`. -/
@@ -143,8 +143,8 @@ theorem elGamalDecryptDet_elGamalMaulCiphertext (d : ℕ → F.Desc) (n a b : �
         (F.encodeElGamalEncrypt (d n, F.encodeElGamalPublicKey (d n, a), F.encode (d n) m, b)))) =
       F.encode (d n) (m + F.generator (d n)) := by
   simp only [encodeElGamalPublicKey_eq_encode, encodeElGamalEncrypt_encode,
-    elGamalMaulCiphertext_encode, elGamalDecryptDet, ofBits_encNat, unframe_encPair_encBits,
-    dropFrame_encPair_encBits, decodeElGamal_encode, elGamalDecrypt, elGamalEncrypt, smul_smul,
+    elGamalMaulCiphertext_encode, elGamalDecryptDet, ofBits_encNat, undelimit_encPair_encBits,
+    dropDelimited_encPair_encBits, decodeElGamal_encode, elGamalDecrypt, elGamalEncrypt, smul_smul,
     mul_comm (b : ZMod (F.order (d n)))]
   congr 1
   abel
@@ -156,7 +156,7 @@ theorem computableInPolyTime_elGamalMaulCiphertext :
   have hd := ComputableInPolyTime.fst F.encDesc encBits
   have hct := ComputableInPolyTime.snd F.encDesc encBits
   have hadd := F.computableInPolyTime_add.comp
-    (hd.prod ((ComputableInPolyTime.dropFrame.comp hct).prod
+    (hd.prod ((ComputableInPolyTime.dropDelimited.comp hct).prod
       (F.computableInPolyTime_generator.comp hd)))
   unfold elGamalMaulCiphertext
   fun_prop
@@ -263,7 +263,7 @@ private theorem elGamalMaul_conditions {Msg : Type} {encodeMsg : F.Desc → Msg 
       F.encode (d n) (xb + F.generator (d n)) := by
     supp_cases hkeys [elGamalKeyGenProb] with ⟨a, _, rfl⟩
     supp_cases hct' [elGamalEncryptProb] with ⟨b, _, rfl⟩
-    simp only [dropFrame_encPair_encBits]
+    simp only [dropDelimited_encPair_encBits]
     exact F.elGamalDecryptDet_elGamalMaulCiphertext d n a b xb
   simp only [elGamalDecryptOpt, hmauldec, hdec, hx₁, F.add_encode, ne_eq, Option.some.injEq,
     EmbeddingLike.apply_eq_iff_eq, (F.encode_injective (d n)).eq_iff, add_left_inj, hiff,

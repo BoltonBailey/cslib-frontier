@@ -111,7 +111,7 @@ def malformedRequest : Fin 1 × List Bool := (0, [true])
 theorem decode_malformedRequest : (wordCodec 1).decodeQuery malformedRequest = none := by
   simp [wordCodec, malformedRequest, PartialDecoder.ofDecoder, PartialDecoder.checked,
     unaryListDecoder, Decoder.list, Decoder.unary,
-    frames_of_ne_nil, unframe, dropFrame, encList_cons, encList_nil, encUnary_apply, frame]
+    frames_of_ne_nil, undelimit, dropDelimited, encList_cons, encList_nil, encUnary_apply, frame]
 
 /-- The malformed request is answered by `[]` without changing the typed handler state. -/
 theorem malformed_request_no_call (log : List (List ℕ)) :

@@ -180,8 +180,8 @@ end Typed
 and `none` when `v` does not begin with a complete frame. -/
 @[expose]
 def decodeFramed (v : List Bool) : Option (List Bool × List Bool) :=
-  let w := unframe v
-  let u := dropFrame v
+  let w := undelimit v
+  let u := dropDelimited v
   if frame w ++ u == v then some (w, u) else none
 
 /-- `decodeFramed` succeeds with `(w, u)` if and only if `frame w ++ u = v`. -/

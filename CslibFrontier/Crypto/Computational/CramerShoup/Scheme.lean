@@ -348,16 +348,16 @@ def encBits4 : (List Bool × List Bool × List Bool × List Bool) ↪ List Bool 
 
 /-- Unpack a canonically framed 4-tuple of bit strings. -/
 def decodeBits4 (w : List Bool) : List Bool × List Bool × List Bool × List Bool :=
-  let r1 := dropFrame w
-  let r2 := dropFrame r1
-  (unframe w, unframe r1, unframe r2, dropFrame r2)
+  let r1 := dropDelimited w
+  let r2 := dropDelimited r1
+  (undelimit w, undelimit r1, undelimit r2, dropDelimited r2)
 
 @[simp]
 theorem decodeBits4_encBits4 (p : List Bool × List Bool × List Bool × List Bool) :
     decodeBits4 (encBits4 p) = p := by
   rcases p with ⟨a, b, c, d⟩
-  simp only [encBits4, decodeBits4, encPair_apply, encBits_apply, unframe_frame_append,
-    dropFrame_frame_append]
+  simp only [encBits4, decodeBits4, encPair_apply, encBits_apply, undelimit_delimit_append,
+    dropDelimited_delimit_append]
 
 /-- Unpack a canonically framed 4-component `CramerShoupPublicKey (List Bool)`. -/
 def decodeCramerShoupPublicKeyWords (w : List Bool) : CramerShoupPublicKey (List Bool) :=
@@ -412,21 +412,21 @@ theorem extractCramerShoupTuple_encBits4 (v w e z' ad : List Bool) :
   extractCramerShoupTuple_encCramerShoupCiphertextWords ⟨v, w, e, z'⟩ ad
 
 /-- Unpack a decryption-oracle query `req` into `(ct, ad)`: when `hasAD = true`, unpack the framed
-pair `(unframe req, dropFrame req)`; when `hasAD = false`, treat `req` as `ct` with empty associated
-data `[]`. -/
+pair `(undelimit req, dropDelimited req)`; when `hasAD = false`, treat `req` as `ct` with empty
+associated data `[]`. -/
 def splitCramerShoupQuery (hasAD : Bool) (req : List Bool) : List Bool × List Bool :=
-  if hasAD then (unframe req, dropFrame req) else (req, [])
+  if hasAD then (undelimit req, dropDelimited req) else (req, [])
 
 /-- `decodeBits4` is computable in polynomial time. -/
 theorem computableInPolyTime_decodeBits4 :
     ComputableInPolyTime decodeBits4 encBits
       (encPair encBits (encPair encBits (encPair encBits encBits))) :=
-  let hr1 := ComputableInPolyTime.dropFrame
-  let hr2 := ComputableInPolyTime.dropFrame.comp' hr1
-  ComputableInPolyTime.unframe.prod
-    ((ComputableInPolyTime.unframe.comp' hr1).prod
-      ((ComputableInPolyTime.unframe.comp' hr2).prod
-        (ComputableInPolyTime.dropFrame.comp' hr2)))
+  let hr1 := ComputableInPolyTime.dropDelimited
+  let hr2 := ComputableInPolyTime.dropDelimited.comp' hr1
+  ComputableInPolyTime.undelimit.prod
+    ((ComputableInPolyTime.undelimit.comp' hr1).prod
+      ((ComputableInPolyTime.undelimit.comp' hr2).prod
+        (ComputableInPolyTime.dropDelimited.comp' hr2)))
 
 /-- `decodeCramerShoupPublicKeyWords` is computable in polynomial time. -/
 theorem computableInPolyTime_decodeCramerShoupPublicKeyWords :
@@ -457,7 +457,7 @@ theorem computableInPolyTime_splitCramerShoupQuery (hasAD : Bool) :
     ComputableInPolyTime (splitCramerShoupQuery hasAD) encBits (encPair encBits encBits) := by
   cases hasAD
   · exact (ComputableInPolyTime.of_eq fun _ => rfl).prod (.const [])
-  · exact ComputableInPolyTime.unframe.prod ComputableInPolyTime.dropFrame
+  · exact ComputableInPolyTime.undelimit.prod ComputableInPolyTime.dropDelimited
 
 variable (F : PrimeOrderGroupFamily)
 

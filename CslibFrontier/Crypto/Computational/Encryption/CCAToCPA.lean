@@ -95,7 +95,8 @@ private theorem map_runWith_cpaToCCAHandler (E : SymmetricCipher) (ctBound : ℕ
         E.encrypt n k bit request)).map (·, ()) := by
   simp only [cpaToCCAHandler, symmetricCPAReplyOn, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query, ccaOracle, Bool.false_eq_true, ↓reduceIte]
-  by_cases hlen : ((unframe request.2).length == n && (dropFrame request.2).length == n) = true
+  by_cases hlen : ((undelimit request.2).length == n && (dropDelimited request.2).length == n) =
+    true
   · simp only [hlen, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
       PMF.pure_map, Prod.map_apply]
     refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_

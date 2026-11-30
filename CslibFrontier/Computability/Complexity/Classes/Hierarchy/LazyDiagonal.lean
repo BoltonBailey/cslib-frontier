@@ -83,7 +83,7 @@ def lazyAccepts (β : List Bool → List Bool → ℕ) (c y v : List Bool) : Boo
 
 /-- **The verifier of the lazy diagonal** with step budget `β`, certificate length `L` and
 horizon `H`, on an input `x` of length `n` and a certificate `v`. The input carries a word `w`
-framed at its start, and `w` carries the description `unframe w` framed at its start. When the
+framed at its start, and `w` carries the description `undelimit w` framed at its start. When the
 description is short (`Cslib.Complexity.Diagonal.shortDesc w`), let `P = 2 * w.length + 1`; the
 lengths from `P` to `2 ^ H P - 1` form the interval of `w`.
 
@@ -95,12 +95,12 @@ lengths from `P` to `2 ^ H P - 1` form the interval of `w`.
 @[expose]
 def lazyVerifier (β : List Bool → List Bool → ℕ) (L H : ℕ → ℕ) (p : List Bool × List Bool) :
     Bool :=
-  if shortDesc (unframe p.1) then
-    if Nat.size (p.1.length + 1) ≤ H (2 * (unframe p.1).length + 1) then
-      lazyAccepts β (unframe (unframe p.1)) (p.1 ++ [false]) p.2
-    else if Nat.size p.1.length ≤ H (2 * (unframe p.1).length + 1) then
-      !(Cslib.BitString.enumList (L (2 * (unframe p.1).length + 1))).any
-        (lazyAccepts β (unframe (unframe p.1)) (frame (unframe p.1)))
+  if shortDesc (undelimit p.1) then
+    if Nat.size (p.1.length + 1) ≤ H (2 * (undelimit p.1).length + 1) then
+      lazyAccepts β (undelimit (undelimit p.1)) (p.1 ++ [false]) p.2
+    else if Nat.size p.1.length ≤ H (2 * (undelimit p.1).length + 1) then
+      !(Cslib.BitString.enumList (L (2 * (undelimit p.1).length + 1))).any
+        (lazyAccepts β (undelimit (undelimit p.1)) (frame (undelimit p.1)))
     else false
   else false
 
@@ -157,14 +157,14 @@ theorem exists_length_ge_lazyLanguage_disagree {β : List Bool → List Bool →
   have hxlen (m : ℕ) (hm : P ≤ m) : (x m).length = m := by
     simp only [x, List.length_append, length_frame, List.length_replicate]; omega
   have hshort : shortDesc w = true := by
-    rw [shortDesc, decide_eq_true_eq, unframe_frame_append, hwlen]; omega
+    rw [shortDesc, decide_eq_true_eq, undelimit_delimit_append, hwlen]; omega
   have hverifier (m : ℕ) (hm : P ≤ m) (v : List Bool) : lazyVerifier β L H (x m, v) =
       if Nat.size (m + 1) ≤ E then lazyAccepts β code (x m ++ [false]) v
       else if Nat.size m ≤ E then
         !(Cslib.BitString.enumList (L P)).any (lazyAccepts β code (frame w))
       else false := by
-    have hu : unframe (x m) = w := unframe_frame_append _ _
-    have hc : unframe w = code := unframe_frame_append _ _
+    have hu : undelimit (x m) = w := undelimit_delimit_append _ _
+    have hc : undelimit w = code := undelimit_delimit_append _ _
     simp only [lazyVerifier, hu, hc, hshort, hxlen m hm, ← hP, ← hE, ↓reduceIte]
   have hPE : P + 1 < 2 ^ E := hH P
   set U := 2 ^ E - 1 with hU

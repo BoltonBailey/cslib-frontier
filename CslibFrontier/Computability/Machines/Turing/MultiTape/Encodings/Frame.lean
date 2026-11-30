@@ -36,7 +36,7 @@ and overwrite the bit in place (`Turing.MultiTapeTM.set_frame_append_cons`).
 * `Turing.MultiTapeTM.getD_frame_two_mul`, `Turing.MultiTapeTM.getD_frame_two_mul_add_one`:
   indexed access to markers and input bits with default `false`.
 * `Turing.MultiTapeTM.length_flatMap_frame`: the length of a list of framed words.
-* `Turing.MultiTapeTM.length_unframe_le`: the word framed at the start of a word is no longer than
+* `Turing.MultiTapeTM.length_undelimit_le`: the word framed at the start of a word is no longer than
   the word.
 * `Turing.MultiTapeTM.frame_append_cons`: a frame split at a framed bit.
 * `Turing.MultiTapeTM.getElem?_frame_append_cons`: the tags of a frame followed by a word (see
@@ -211,9 +211,9 @@ theorem getD_frame_two_mul_add_one (w : List Bool) (i : ℕ) :
         List.getD_cons_succ, ih, List.getD_cons_succ]
 
 /-- The word framed at the start of a word is no longer than the word. -/
-theorem length_unframe_le : ∀ w : List Bool, (unframe w).length ≤ w.length
+theorem length_undelimit_le : ∀ w : List Bool, (undelimit w).length ≤ w.length
   | true :: _ :: v => by
-    have := length_unframe_le v
+    have := length_undelimit_le v
     simp; omega
   | [] | [true] | false :: _ => by simp
 

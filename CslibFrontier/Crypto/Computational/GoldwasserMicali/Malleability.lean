@@ -81,7 +81,7 @@ rejects and returns `decrypt sk ct`. -/
 /-- Multiply a ciphertext by the public nonresidue `z` of `pk = ⟨N, z⟩`, modulo `N`
 (`mulCiphertexts pk ct (encNat z)`), which flips the plaintext. -/
 @[expose] def flipCiphertext (pk ct : List Bool) : List Bool :=
-  mulCiphertexts pk ct (dropFrame pk)
+  mulCiphertexts pk ct (dropDelimited pk)
 
 /-- `flipCiphertext` is computable in polynomial time. -/
 theorem computableInPolyTime_flipCiphertext :
@@ -90,7 +90,7 @@ theorem computableInPolyTime_flipCiphertext :
   have hpk := ComputableInPolyTime.fst encBits encBits
   have hct := ComputableInPolyTime.snd encBits encBits
   exact computableInPolyTime_mulCiphertexts.comp
-    (hpk.prod (hct.prod (ComputableInPolyTime.dropFrame.comp hpk)))
+    (hpk.prod (hct.prod (ComputableInPolyTime.dropDelimited.comp hpk)))
 
 /-- **Flipping negates the plaintext**: for a valid key description `k`, every ciphertext in the
 support of `encrypt n ⟨N, z⟩ m` flips to a ciphertext that decrypts to `!m`. -/
@@ -109,8 +109,8 @@ theorem KeyDesc.decrypt_flipCiphertext (k : KeyDesc) {n : ℕ} {m : Bool} {ct : 
   have hr' : ((if m && true then k.z else 1) * r * 1).Coprime k.modulus := by
     rw [mul_one]
     exact Nat.Coprime.mul_left (by cases m; exacts [Nat.coprime_one_left _, k.coprime_z]) hr
-  rw [flipCiphertext, mulCiphertexts, dropFrame_encPair, unframe_encPair, ofBits_encNat,
-    ofBits_encNat, ofBits_encNat, hmul, decrypt, unframe_encPair, dropFrame_encPair,
+  rw [flipCiphertext, mulCiphertexts, dropDelimited_encPair, undelimit_encPair, ofBits_encNat,
+    ofBits_encNat, ofBits_encNat, hmul, decrypt, undelimit_encPair, dropDelimited_encPair,
     ofBits_encNat, ofBits_encNat, ofBits_encNat,
     k.decryptNat_ciphertext hr', Bool.xor_true]
 

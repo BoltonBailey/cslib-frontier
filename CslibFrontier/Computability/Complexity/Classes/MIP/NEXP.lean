@@ -569,9 +569,9 @@ def checkCert (c d : ℕ) (x : List Bool) (cert : Cert) : Bool :=
   decide (2 ^ t < 2 * cert.length)
 
 /-- Check a certificate on a padded instance `w`: require `(encCert cert).length ≤ w.length` and
-run `checkCert` on the unframed prefix `unframe w`. -/
+run `checkCert` on the unframed prefix `undelimit w`. -/
 def checkPaddedCert (c d : ℕ) (q : List Bool × Cert) : Bool :=
-  decide ((encCert q.2).length ≤ q.1.length) && checkCert M c d (unframe q.1) q.2
+  decide ((encCert q.2).length ≤ q.1.length) && checkCert M c d (undelimit q.1) q.2
 
 /-- The padded `NP` language associated to `M` and clock polynomial `c * (n + 1) ^ d`. -/
 def paddedMIP (c d : ℕ) : Set (List Bool) :=
@@ -815,7 +815,7 @@ theorem MIP_subset_NEXP : MIP enc ⊆ NEXP enc := by
     ext a
     simp only [Set.mem_preimage, MIP.paddedMIP, Set.mem_ofPred_eq, MIP.checkPaddedCert,
       Bool.and_eq_true, decide_eq_true_eq]
-    have hunf : unframe (g a) = enc a := by simp [g, unframe_frame_append]
+    have hunf : undelimit (g a) = enc a := by simp [g, undelimit_delimit_append]
     rw [hunf]
     set x := enc a
     set t := c * (x.length + 1) ^ d

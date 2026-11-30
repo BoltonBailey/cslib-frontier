@@ -56,7 +56,7 @@ example : firstTrueSystem (frame (encPair encBool encBool (true, false)) ++ [fal
 example : firstTrueSystem (frame (encPair encBool encBool (false, false)) ++ [false]) =
     (true, true) :=
   ProofSystem.exhaustive_eq_of_notMem _ _ _ _ (by
-    rw [ProofSystem.verifierInstance, unframe_frame_append, Decoder.decode_enc]
+    rw [ProofSystem.verifierInstance, undelimit_delimit_append, Decoder.decode_enc]
     decide)
 
 end CslibFrontierTests.ProofSystemExhaustive

@@ -25,7 +25,7 @@ import Mathlib.Tactic.Linarith
 
 If `A` is in `NTIME (2 ^ (n ^ k))` with `1 ≤ k`, its polynomially padded language with exponent
 `k + 1` (`Cslib.Complexity.polynomialPadded`) is in `NTIME (2 ^ n)`: on a word `x`, decode
-`y = unframe x`, test the padding in quadratic time, then guess a certificate for
+`y = undelimit x`, test the padding in quadratic time, then guess a certificate for
 `y` of length `2 ^ (|y| ^ k + O(1))`, which is at most a constant times `2 ^ (|x| / 2)` once
 `|x| ≥ (|y| + 1) ^ (k + 1)`. The proof guesses and verifies with the linear-time verifier of `A`
 (`Cslib.Complexity.setOf_exists_mem_NTIME`, `Cslib.Complexity.exists_verifier_of_mem_NTIME`), as
@@ -45,10 +45,10 @@ open Turing.MultiTapeTM
 
 /-- **Padding into nondeterministic time `2 ^ n`.** If `A` is in nondeterministic time
 `O(2 ^ (n ^ k))`, with `1 ≤ k`, then its padded language with exponent `k + 1` is in
-nondeterministic time `O(2 ^ n)`. Membership is decided through the total decoder `unframe`, which
+nondeterministic time `O(2 ^ n)`. Membership is decided through the total decoder `undelimit`, which
 reads pairs `true, b` from the start of a word and stops at the first other symbol or at the end,
-so every word decodes: `x` is in the padded language exactly when `unframe x ∈ A` and
-`((unframe x).length + 1) ^ (k + 1) ≤ x.length`. A word `frame y ++ 1 ^ L` is one such word; a
+so every word decodes: `x` is in the padded language exactly when `undelimit x ∈ A` and
+`((undelimit x).length + 1) ^ (k + 1) ≤ x.length`. A word `frame y ++ 1 ^ L` is one such word; a
 word with no terminating frame bit is another, e.g. `[true]` decodes to `[]` and lies in
 `polynomialPadded Set.univ 2`. -/
 theorem polynomialPadded_mem_NTIME_two_pow {A : Set (List Bool)} {k : ℕ} (hk : 1 ≤ k)
@@ -56,10 +56,10 @@ theorem polynomialPadded_mem_NTIME_two_pow {A : Set (List Bool)} {k : ℕ} (hk :
     polynomialPadded A (k + 1) ∈ NTIME encBits (fun n => 2 ^ n) := by
   classical
   obtain ⟨V, c, hV, hc⟩ := exists_verifier_of_mem_NTIME hA
-  let guard (x : List Bool) : Bool := decide (((unframe x).length + 1) ^ (k + 1) ≤ x.length)
-  let e (x : List Bool) : ℕ := (unframe x).length ^ k + (c + 1)
+  let guard (x : List Bool) : Bool := decide (((undelimit x).length + 1) ^ (k + 1) ≤ x.length)
+  let e (x : List Bool) : ℕ := (undelimit x).length ^ k + (c + 1)
   let ℓ (x : List Bool) : ℕ := if guard x then 2 ^ e x else 0
-  let V' (p : List Bool × List Bool) : Bool := if guard p.1 then V (unframe p.1, p.2) else false
+  let V' (p : List Bool × List Bool) : Bool := if guard p.1 then V (undelimit p.1, p.2) else false
   have hL (m : ℕ) : c * 2 ^ m ^ k + c ≤ 2 ^ (m ^ k + (c + 1)) := by
     have hc' : c ≤ 2 ^ c := Nat.lt_two_pow_self.le
     have h1 : 1 ≤ 2 ^ m ^ k := Nat.one_le_two_pow
@@ -78,7 +78,7 @@ theorem polynomialPadded_mem_NTIME_two_pow {A : Set (List Bool)} {k : ℕ} (hk :
   obtain ⟨C₂, hexp⟩ := hepoly.exists_computableInO_unary_two_pow
   have hguard := computableInO_polynomialPaddingGuard (k + 1)
   have hℓ := hguard.ite hexp (ComputableInO.const (encIn := encBits) (encMid := encUnary) 0)
-  have hpair := (ComputableInO.unframe.comp (ComputableInO.fst encBits encBits)).prod
+  have hpair := (ComputableInO.undelimit.comp (ComputableInO.fst encBits encBits)).prod
     (ComputableInO.snd encBits encBits)
   have hV' := (hguard.comp (ComputableInO.fst encBits encBits)).ite (hV.comp hpair)
     (ComputableInO.const (encIn := encPair encBits encBits) (encMid := encBool) false)
@@ -88,8 +88,8 @@ theorem polynomialPadded_mem_NTIME_two_pow {A : Set (List Bool)} {k : ℕ} (hk :
     (C := CQ + C₂ + 4 ^ (c + 1) + 4 * 2 ^ (c + 1)) fun x w hw => ?_
   simp only [Function.comp_apply, encBits_apply, length_encPair] at hw ⊢
   set n := x.length with hn
-  set m := (unframe x).length with hm
-  have hmn : m ≤ n := length_unframe_le x
+  set m := (undelimit x).length with hm
+  have hmn : m ≤ n := length_undelimit_le x
   have hQ : 14 * (n + 1) ^ 2 ≤ CQ * 2 ^ n := hCQ n
   by_cases hg : (m + 1) ^ (k + 1) ≤ n
   · simp only [ℓ, guard, ← hn, ← hm, decide_eq_true_eq, hg, ↓reduceIte] at hw ⊢

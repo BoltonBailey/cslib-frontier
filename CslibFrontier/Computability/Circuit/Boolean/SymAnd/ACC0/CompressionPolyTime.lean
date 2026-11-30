@@ -78,16 +78,16 @@ theorem computableInPolyTime_queryBit {J : List Bool → ℕ}
     (hJ : ComputableInPolyTime J encBits encUnary)
     (hF : ComputableInPolyTime F (encPair encBits encBits) encBits) :
     ComputableInPolyTime (queryBit J F) encBits encBool := by
-  have hx : ComputableInPolyTime _root_.Turing.MultiTapeTM.unframe encBits encBits :=
-    ComputableInPolyTime.unframe
-  have hd : ComputableInPolyTime _root_.Turing.MultiTapeTM.dropFrame encBits encBits :=
-    ComputableInPolyTime.dropFrame
-  have hJx : ComputableInPolyTime (fun w => J (_root_.Turing.MultiTapeTM.unframe w)) encBits
+  have hx : ComputableInPolyTime _root_.Cslib.Encoding.undelimit encBits encBits :=
+    ComputableInPolyTime.undelimit
+  have hd : ComputableInPolyTime _root_.Cslib.Encoding.dropDelimited encBits encBits :=
+    ComputableInPolyTime.dropDelimited
+  have hJx : ComputableInPolyTime (fun w => J (_root_.Cslib.Encoding.undelimit w)) encBits
       encUnary := hJ.comp hx
   have hi := bitsDropWithInput hd hJx
   have hF' := hF.comp (hx.prod hi)
-  have hc : ComputableInPolyTime (fun w => ((_root_.Turing.MultiTapeTM.dropFrame w).take
-      (J (_root_.Turing.MultiTapeTM.unframe w))).count true) encBits encUnary :=
+  have hc : ComputableInPolyTime (fun w => ((_root_.Cslib.Encoding.dropDelimited w).take
+      (J (_root_.Cslib.Encoding.undelimit w))).count true) encBits encUnary :=
     countWithInput (ComputableInPolyTime.bitsToList.comp (bitsTakeWithInput hd hJx))
       (ComputableInPolyTime.const true)
   exact bitsGetDWithInput hF' hc false
@@ -98,39 +98,39 @@ theorem computableInPolyTime_runBit {k : ℕ} {State : Type} [Fintype State]
     (hJ : ComputableInPolyTime J encBits encUnary)
     (hV : ComputableInPolyTime V encBits encUnary) :
     ComputableInPolyTime (runBit tm cT dT J V) encBits encBool := by
-  have hx : ComputableInPolyTime _root_.Turing.MultiTapeTM.unframe encBits encBits :=
-    ComputableInPolyTime.unframe
-  have hd : ComputableInPolyTime _root_.Turing.MultiTapeTM.dropFrame encBits encBits :=
-    ComputableInPolyTime.dropFrame
-  have hJx : ComputableInPolyTime (fun w => J (_root_.Turing.MultiTapeTM.unframe w)) encBits
+  have hx : ComputableInPolyTime _root_.Cslib.Encoding.undelimit encBits encBits :=
+    ComputableInPolyTime.undelimit
+  have hd : ComputableInPolyTime _root_.Cslib.Encoding.dropDelimited encBits encBits :=
+    ComputableInPolyTime.dropDelimited
+  have hJx : ComputableInPolyTime (fun w => J (_root_.Cslib.Encoding.undelimit w)) encBits
       encUnary := hJ.comp hx
-  have hVx : ComputableInPolyTime (fun w => V (_root_.Turing.MultiTapeTM.unframe w)) encBits
+  have hVx : ComputableInPolyTime (fun w => V (_root_.Cslib.Encoding.undelimit w)) encBits
       encUnary := hV.comp hx
-  have hj : ComputableInPolyTime (fun w => ((_root_.Turing.MultiTapeTM.dropFrame w).take
-      (J (_root_.Turing.MultiTapeTM.unframe w))).count true) encBits encUnary :=
+  have hj : ComputableInPolyTime (fun w => ((_root_.Cslib.Encoding.dropDelimited w).take
+      (J (_root_.Cslib.Encoding.undelimit w))).count true) encBits encUnary :=
     countWithInput (ComputableInPolyTime.bitsToList.comp (bitsTakeWithInput hd hJx))
       (ComputableInPolyTime.const true)
-  have hv : ComputableInPolyTime (fun w => (((_root_.Turing.MultiTapeTM.dropFrame w).drop
-      (J (_root_.Turing.MultiTapeTM.unframe w))).take
-        (V (_root_.Turing.MultiTapeTM.unframe w))).count true) encBits encUnary :=
+  have hv : ComputableInPolyTime (fun w => (((_root_.Cslib.Encoding.dropDelimited w).drop
+      (J (_root_.Cslib.Encoding.undelimit w))).take
+        (V (_root_.Cslib.Encoding.undelimit w))).count true) encBits encUnary :=
     countWithInput (ComputableInPolyTime.bitsToList.comp
       (bitsTakeWithInput (bitsDropWithInput hd hJx) hVx)) (ComputableInPolyTime.const true)
   have hrest := bitsDropWithInput hd (unary_add' hJx hVx)
-  have hu : ComputableInPolyTime (fun w => queryWord (J (_root_.Turing.MultiTapeTM.unframe w))
-      (_root_.Turing.MultiTapeTM.unframe w) (((_root_.Turing.MultiTapeTM.dropFrame w).take
-        (J (_root_.Turing.MultiTapeTM.unframe w))).count true)
-      ((_root_.Turing.MultiTapeTM.dropFrame w).drop (J (_root_.Turing.MultiTapeTM.unframe w) +
-        V (_root_.Turing.MultiTapeTM.unframe w)))) encBits encBits := by
+  have hu : ComputableInPolyTime (fun w => queryWord (J (_root_.Cslib.Encoding.undelimit w))
+      (_root_.Cslib.Encoding.undelimit w) (((_root_.Cslib.Encoding.dropDelimited w).take
+        (J (_root_.Cslib.Encoding.undelimit w))).count true)
+      ((_root_.Cslib.Encoding.dropDelimited w).drop (J (_root_.Cslib.Encoding.undelimit w) +
+        V (_root_.Cslib.Encoding.undelimit w)))) encBits encBits := by
     unfold queryWord
     exact ComputableInPolyTime.bitsAppend (ComputableInPolyTime.bitsAppend
       (ComputableInPolyTime.frame.comp hx) (computableInPolyTime_unaryWord hJx hj)) hrest
   have hlen := ComputableInPolyTime.length_bits_comp hu
   have hT : ComputableInPolyTime (fun w => cT * ((queryWord
-      (J (_root_.Turing.MultiTapeTM.unframe w)) (_root_.Turing.MultiTapeTM.unframe w)
-      (((_root_.Turing.MultiTapeTM.dropFrame w).take
-        (J (_root_.Turing.MultiTapeTM.unframe w))).count true)
-      ((_root_.Turing.MultiTapeTM.dropFrame w).drop (J (_root_.Turing.MultiTapeTM.unframe w) +
-        V (_root_.Turing.MultiTapeTM.unframe w)))).length + 1) ^ dT) encBits encUnary := by
+      (J (_root_.Cslib.Encoding.undelimit w)) (_root_.Cslib.Encoding.undelimit w)
+      (((_root_.Cslib.Encoding.dropDelimited w).take
+        (J (_root_.Cslib.Encoding.undelimit w))).count true)
+      ((_root_.Cslib.Encoding.dropDelimited w).drop (J (_root_.Cslib.Encoding.undelimit w) +
+        V (_root_.Cslib.Encoding.undelimit w)))).length + 1) ^ dT) encBits encUnary := by
     fun_prop
   have htv := (computableInPolyTime_trueVars tm).comp
     (((ComputableInPolyTime.const ([] : List Bool)).prod hu).prod hT)

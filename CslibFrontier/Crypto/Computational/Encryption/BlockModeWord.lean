@@ -49,8 +49,8 @@ request is answered with `[]` and no query. -/
 @[expose]
 def blockModeWordQuery (n : ℕ) (request : Unit × List Bool) :
     ProbOracleComp (BlockModeSpec n) (List Bool) :=
-  let m0 := unframe request.2
-  let m1 := dropFrame request.2
+  let m0 := undelimit request.2
+  let m1 := dropDelimited request.2
   if blockPairValid n m0 m1 then
     (fun answer : BitString n × List (BitString n) =>
         List.ofFn answer.1 ++ answer.2.flatMap List.ofFn) <$>

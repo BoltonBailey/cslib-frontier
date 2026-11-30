@@ -87,11 +87,11 @@ noncomputable def hybridDEMHandler (E : SymmetricCipher)
     (decaps : ℕ → List Bool → List Bool → Option (List Bool))
     (decBound : ℕ → List Bool → ℕ) (n : ℕ) (sk ctK : List Bool)
     (request : Unit × List Bool) : WordOracleComp Bool (List Bool) :=
-  if encPair encBits encBits (unframe request.2, dropFrame request.2) == request.2 &&
-      ctSpace n (unframe request.2) then
-    if unframe request.2 == ctK then
-      List.take (decBound n (dropFrame request.2)) <$>
-        ProbOracleComp.query (true, dropFrame request.2)
+  if encPair encBits encBits (undelimit request.2, dropDelimited request.2) == request.2 &&
+      ctSpace n (undelimit request.2) then
+    if undelimit request.2 == ctK then
+      List.take (decBound n (dropDelimited request.2)) <$>
+        ProbOracleComp.query (true, dropDelimited request.2)
     else
       pure (encOption encBits (hybridDecrypt ctSpace decaps E.decrypt n sk request.2))
   else pure []
@@ -146,8 +146,8 @@ theorem run_hybridDEMHandler_before (E : SymmetricCipher)
   simp only [hybridDEMHandler, hybridDecrypt]
   split_ifs with hcanonical hkem
   · simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query]
-    change (pure (List.take (decBound n (dropFrame request.2))
-      (encOption encBits (E.decrypt n k (dropFrame request.2))), []) :
+    change (pure (List.take (decBound n (dropDelimited request.2))
+      (encOption encBits (E.decrypt n k (dropDelimited request.2))), []) :
         ProbComp (List Bool × List (List Bool))) = _
     rw [List.take_of_length_le (hbound _)]
     rfl
@@ -171,28 +171,29 @@ theorem run_hybridDEMHandler_after (E : SymmetricCipher)
         encOption encBits (hybridDecrypt ctSpace
           (fun n sk ct => if ct == ctK then some k else decaps n sk ct)
           E.decrypt n sk request.2), [ctD]) := by
-  by_cases hc : (encPair encBits encBits (unframe request.2, dropFrame request.2) == request.2 &&
-      ctSpace n (unframe request.2)) = true
+  by_cases hc : (encPair encBits encBits (undelimit request.2, dropDelimited request.2) ==
+      request.2 &&
+      ctSpace n (undelimit request.2)) = true
   · have hc' := hc
     simp only [Bool.and_eq_true, beq_iff_eq] at hc'
     obtain ⟨hcPair, hctSpace⟩ := hc'
-    by_cases hk : unframe request.2 = ctK
+    by_cases hk : undelimit request.2 = ctK
     · have heq : request.2 = encPair encBits encBits (ctK, ctD) ↔
-          dropFrame request.2 = ctD := by
+          dropDelimited request.2 = ctD := by
         rw [← hcPair, (encPair encBits encBits).injective.eq_iff, Prod.mk.injEq, hk]
         simp
-      have hc' : encPair encBits encBits (ctK, dropFrame request.2) = request.2 := by
+      have hc' : encPair encBits encBits (ctK, dropDelimited request.2) = request.2 := by
         simpa only [hk] using hcPair
       have hs' : ctSpace n ctK = true := by
         simpa only [hk] using hctSpace
       simp only [hybridDEMHandler, hybridDecrypt, beq_iff_eq, hk, hc', hs', Bool.and_true,
         ↓reduceIte, OracleComp.interpret_map, ProbOracleComp.interpret_query, heq, StateT.run_map]
       dsimp only [StateT.run, SymmetricCipher.oneTimeCCAOracle]
-      by_cases hd : dropFrame request.2 = ctD
+      by_cases hd : dropDelimited request.2 = ctD
       · simp [hd]
       · simp [hd, List.take_of_length_le (hbound _)]
     · have hne : request.2 ≠ encPair encBits encBits (ctK, ctD) :=
-        fun h => hk ((congrArg unframe h).trans (unframe_encPair_encBits _ _ _))
+        fun h => hk ((congrArg undelimit h).trans (undelimit_encPair_encBits _ _ _))
       simp only [hybridDEMHandler, hybridDecrypt, hc, beq_iff_eq, hk, hne, ↓reduceIte,
         OracleComp.interpret_pure, StateT.run_pure]
   · simp only [Bool.not_eq_true] at hc
@@ -267,7 +268,7 @@ private theorem eval_run_hybridDEMContinuation (E : SymmetricCipher)
               (if bit then ChoiceOut.msg₁ choice.1 else ChoiceOut.msg₀ choice.1)
             return (ct, [ct])) := by
       simp [StateT.run, SymmetricCipher.oneTimeCCAOracle, encPair_apply, encBits_apply,
-        unframe_frame_append, dropFrame_frame_append, hvalid]
+        undelimit_delimit_append, dropDelimited_delimit_append, hvalid]
     rw [henc]
     simp only [pmf_norm]
     apply PMF.bind_congr_on_support
@@ -392,7 +393,7 @@ private theorem isOraclePPTOn_hybridDEMInterpret (E : SymmetricCipher)
         hybridDEMHandler E ctSpace decaps decBound (n p.1) (sk p.1) (ctK p.1) p.2) :=
     isOraclePPTOn_hybridDEMHandler E hctSpace hdecaps hdecBound
       (by polytime) (by polytime) (by polytime) (by polytime)
-  let resources := fun (a : α) (ct : List Bool) => decBound (n a) (dropFrame ct) +
+  let resources := fun (a : α) (ct : List Bool) => decBound (n a) (dropDelimited ct) +
     (encOption encBits (hybridDecrypt ctSpace decaps E.decrypt (n a) (sk a) ct)).length
   have hres : ComputableInPolyTime (fun p : α × List Bool => resources p.1 p.2)
       (encPair input encBits) encUnary := by

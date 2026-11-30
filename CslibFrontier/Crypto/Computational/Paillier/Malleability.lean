@@ -103,8 +103,8 @@ theorem decrypt_incrementCiphertext (d : Desc) {n m : ℕ} {ct : List Bool}
     push_cast
     ring
   rw [incrementCiphertext, addCiphertexts, ofBits_encNat, ofBits_encNat, ofBits_encNat, decrypt,
-    unframe_encPair, dropFrame_encPair, ofBits_encNat, ofBits_encNat, ofBits_encNat, d.totient_eq,
-    decryptNat_eq d.one_lt_modulus d.coprime_totient hr hc]
+    undelimit_encPair, dropDelimited_encPair, ofBits_encNat, ofBits_encNat, ofBits_encNat,
+    d.totient_eq, decryptNat_eq d.one_lt_modulus d.coprime_totient hr hc]
 
 /-- **The 1CCA increment adversary against Paillier**: choose `(0, 1)`, query the decryption
 oracle on `incrementCiphertext pk ct`, and output whether the reply is `some (2 mod N)`, which

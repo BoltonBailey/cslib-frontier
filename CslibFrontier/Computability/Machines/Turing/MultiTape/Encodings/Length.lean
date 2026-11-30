@@ -25,8 +25,8 @@ certificate, in terms of the input.
   than the encoded list.
 * `Turing.MultiTapeTM.length_encList_set_le`: bound on the encoded length after replacing a list
   element.
-* `Turing.MultiTapeTM.length_unframe_add_dropFrame_le`: the unframed prefix and remaining suffix
-  of any bit list satisfy `2 * (unframe v).length + (dropFrame v).length ≤ v.length`.
+* `Turing.MultiTapeTM.length_undelimit_add_dropDelimited_le`: the unframed prefix and remaining
+  suffix of any bit list satisfy `2 * (undelimit v).length + (dropDelimited v).length ≤ v.length`.
 -/
 
 public section
@@ -60,13 +60,13 @@ theorem length_encList_set_le (l : List α) (i : ℕ) (x : α) :
   | cons a l ih => cases i <;> grind [Cslib.Encoding.length_encList]
 
 /-- The unframed prefix and remaining suffix of any bit list satisfy
-`2 * (unframe v).length + (dropFrame v).length ≤ v.length`. -/
-theorem length_unframe_add_dropFrame_le :
-    ∀ v : List Bool, 2 * (unframe v).length + (dropFrame v).length ≤ v.length
+`2 * (undelimit v).length + (dropDelimited v).length ≤ v.length`. -/
+theorem length_undelimit_add_dropDelimited_le :
+    ∀ v : List Bool, 2 * (undelimit v).length + (dropDelimited v).length ≤ v.length
   | [] | [true] => by simp
   | false :: v => by simp
   | true :: b :: v => by
-    have ih := length_unframe_add_dropFrame_le v
+    have ih := length_undelimit_add_dropDelimited_le v
     simp; omega
 
 end Turing.MultiTapeTM

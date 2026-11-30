@@ -88,7 +88,7 @@ private theorem malformedClaimWord_not_codeword (claims : List WordClaim) :
       malformedClaimWord = [(0, [false])] := by
     simp only [Decoder.list, malformedClaimWord]
     rw [frames_of_ne_nil (by simp)]
-    simp [unframe, dropFrame, frames_nil, Decoder.pair, Decoder.nat, Decoder.bits, ofBits]
+    simp [undelimit, dropDelimited, frames_nil, Decoder.pair, Decoder.nat, Decoder.bits, ofBits]
   rw [hraw] at hdec
   change List.map (Decoder.pair Decoder.nat Decoder.bits).decode
       (frames (encWordClaimList claims)) = [(0, [false])] at hdec
@@ -159,7 +159,7 @@ example (n : ℕ) :
       [((0 : Fin 2).val, [false])] := by
     simp only [Decoder.list, malformedClaimWord]
     rw [frames_of_ne_nil (by simp)]
-    simp [unframe, dropFrame, frames_nil, Decoder.pair, Decoder.nat, Decoder.bits, ofBits]
+    simp [undelimit, dropDelimited, frames_nil, Decoder.pair, Decoder.nat, Decoder.bits, ofBits]
   have hdec : wordClaimListDecoder 2 malformedClaimWord = some [⟨0, [false]⟩] := by
     simpa using wordClaimListDecoder_eq_some_of_raw_eq (xs := [((0 : Fin 2), [false])]) hraw
   refine ⟨malformedClaimWord_not_codeword, hdec, ?_⟩

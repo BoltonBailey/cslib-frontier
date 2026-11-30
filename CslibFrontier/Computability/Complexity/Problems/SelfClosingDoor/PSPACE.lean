@@ -47,7 +47,7 @@ private def stateDecoder : Decoder encState :=
     (fun p => State.mk p.1 p.2) (fun s => (s.location, s.bits))
     (fun s => by cases s; rfl) (fun _ => rfl)
 
-private def decode (word : List Bool) : State := stateDecoder.decode (unframe word.tail)
+private def decode (word : List Bool) : State := stateDecoder.decode (undelimit word.tail)
 
 private def budget (I : Instance) : ℕ := 3 * (encInstance I).length + 1
 
@@ -60,7 +60,7 @@ private def accept (I : Instance) : List Bool :=
   true :: List.replicate (2 * budget I + 1) false
 
 private theorem decode_stateWord (I : Instance) (s : State) : decode (stateWord I s) = s := by
-  simp only [decode, stateWord, List.tail_cons, BitString.padWord, unframe_frame_append,
+  simp only [decode, stateWord, List.tail_cons, BitString.padWord, undelimit_delimit_append,
     stateDecoder.decode_enc]
 
 private theorem stateWord_ne_accept (I : Instance) (s : State) : stateWord I s ≠ accept I := by

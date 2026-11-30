@@ -208,7 +208,7 @@ private theorem eval_cpaGame_repeatToCPAAdversary_true {α : Type} (E : Symmetri
       unfold repeatWrapperStep at hstep
       by_cases hq : (q.2.length == n) = true
       · simp only [hq, ↓reduceIte, runWith_norm, BitString.eval_sampleList, symmetricCPAReplyOn,
-          unframe_encPair_encBits, dropFrame_encPair_encBits, pmf_norm,
+          undelimit_encPair_encBits, dropDelimited_encPair_encBits, pmf_norm,
           PMF.mem_support_bind_iff] at hstep
         obtain ⟨r, hr, hstep⟩ := hstep
         have hrLen : r.length = n := BitString.length_of_mem_support_uniformList hr
@@ -337,8 +337,8 @@ private theorem eval_cpaGame_repeatToCPAAdversary_false_eq {α : Type} (E : Symm
       by_cases hq : (q.2.length == n) = true
       · have hqLen : q.2.length = n := beq_iff_eq.mp hq
         simp only [hq, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, pairWithUniform,
-          runWith_norm, BitString.eval_sampleList, symmetricCPAReplyOn, unframe_encPair_encBits,
-          dropFrame_encPair_encBits, pmf_norm]
+          runWith_norm, BitString.eval_sampleList, symmetricCPAReplyOn, undelimit_encPair_encBits,
+          dropDelimited_encPair_encBits, pmf_norm]
         calc (ProbComp.eval (E.encrypt n k q.2)).bind
               (fun ct => (pairWithUniform n cs).bind fun seen =>
                 (BitString.uniformList n).bind fun r => PMF.pure (ct, (ct, r) :: seen))

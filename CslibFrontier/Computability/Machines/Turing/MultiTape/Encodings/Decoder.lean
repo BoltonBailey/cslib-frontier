@@ -22,11 +22,10 @@ On a malformed word it still returns a value, whose encoding has polynomial leng
 Decoders are built along the structure of an encoding: unary numbers by their length, binary
 numbers by reading their digits up to the last `true` (`Turing.MultiTapeTM.ofBits`), Booleans by
 their first symbol, options by testing for the empty word, pairs by reading the framed first
-component (`Turing.MultiTapeTM.unframe`) and what follows it (`Turing.MultiTapeTM.dropFrame`), and
-lists by splitting a word into framed words (`Turing.MultiTapeTM.frames`) and decoding each. The
+component (`Cslib.Encoding.undelimit`) and what follows it (`Cslib.Encoding.dropDelimited`),
+and lists by splitting a word into framed words (`Turing.MultiTapeTM.frames`) and decoding each. The
 splitting is done by a finite-state transducer that closes a final incomplete frame, so that every
-word yields a valid encoded list, and the framed words of an encoded list are its encoded
-elements.
+word yields a valid encoded list, and the framed words of an encoded list are its encoded elements.
 
 ## Main definitions
 
@@ -56,39 +55,39 @@ namespace Turing.MultiTapeTM
 /-! ### Framed words one after another -/
 
 /-- Dropping a frame does not lengthen a word. -/
-theorem length_dropFrame_le : ∀ w : List Bool, (dropFrame w).length ≤ w.length
+theorem length_dropDelimited_le : ∀ w : List Bool, (dropDelimited w).length ≤ w.length
   | [] | [true] => by simp
   | false :: w => by simp
   | true :: b :: w => by
-    have := length_dropFrame_le w
+    have := length_dropDelimited_le w
     simp; omega
 
 /-- Dropping a frame shortens a nonempty word. -/
-theorem length_dropFrame_lt : ∀ {w : List Bool}, w ≠ [] → (dropFrame w).length < w.length
+theorem length_dropDelimited_lt : ∀ {w : List Bool}, w ≠ [] → (dropDelimited w).length < w.length
   | [true], _ => by simp
   | false :: w, _ => by simp
   | true :: b :: w, _ => by
-    have := length_dropFrame_le w
+    have := length_dropDelimited_le w
     simp; omega
 
 /-- The words framed one after another in `w`. A final incomplete frame is closed. -/
 def frames (w : List Bool) : List (List Bool) :=
-  if _h : w = [] then [] else unframe w :: frames (dropFrame w)
+  if _h : w = [] then [] else undelimit w :: frames (dropDelimited w)
 termination_by w.length
-decreasing_by exact length_dropFrame_lt (by assumption)
+decreasing_by exact length_dropDelimited_lt (by assumption)
 
 @[simp] theorem frames_nil : frames [] = [] := by
   rw [frames]
   simp
 
 theorem frames_of_ne_nil {w : List Bool} (h : w ≠ []) :
-    frames w = unframe w :: frames (dropFrame w) := by
+    frames w = undelimit w :: frames (dropDelimited w) := by
   rw [frames]
   simp [h]
 
 /-- A framed word followed by another word. -/
 theorem frames_frame_append (u v : List Bool) : frames (frame u ++ v) = u :: frames v := by
-  rw [frames_of_ne_nil (by simp [frame]), unframe_frame_append, dropFrame_frame_append]
+  rw [frames_of_ne_nil (by simp [frame]), undelimit_delimit_append, dropDelimited_delimit_append]
 
 /-- **The framed words of an encoded list are its encoded elements.** -/
 theorem frames_encList {α : Type*} (enc : α ↪ List Bool) (l : List α) :
@@ -139,13 +138,13 @@ def framesT : Transducer Bool FramesState where
 /-- Inside a frame, the transducer completes the frame at the start of its input and continues
 with what follows. -/
 theorem framesT_run_symbol : ∀ v : List Bool, framesT.run .symbol v =
-    frame (unframe v) ++ framesT.run .between (dropFrame v)
+    frame (undelimit v) ++ framesT.run .between (dropDelimited v)
   | [] => rfl
   | [true] => rfl
   | false :: v => by simp
   | true :: b :: v => by
     simp only [Transducer.run_cons, framesT_step, List.nil_append,
-      unframe_true_cons_cons, dropFrame_true_cons_cons, frame_cons, List.cons_append,
+      undelimit_true_cons_cons, dropDelimited_true_cons_cons, frame_cons, List.cons_append,
       framesT_run_symbol v]
 
 /-- **The transducer emits the encoded list of framed words.** -/
@@ -161,7 +160,7 @@ theorem framesT_run (w : List Bool) :
     · rcases v with _ | ⟨b, v⟩
       · rfl
       · simp only [Transducer.run_cons, framesT_step, List.nil_append, framesT_run_symbol v,
-          unframe_true_cons_cons, dropFrame_true_cons_cons, frame_cons, List.cons_append,
+          undelimit_true_cons_cons, dropDelimited_true_cons_cons, frame_cons, List.cons_append,
           encBits_apply]
 
 /-- **Splitting a word into framed words is linear.** -/

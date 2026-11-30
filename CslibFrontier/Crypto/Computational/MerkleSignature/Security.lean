@@ -405,7 +405,7 @@ private theorem win_cases (hlen : ∀ k m, (H k m).length = k.length) {n : ℕ} 
       (List.range (2 ^ depth n)).any (fun i => otsWin S H n i k keys r) = true := by
   obtain ⟨⟨u, m, sig⟩, signed⟩ := r
   simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not,
-    verify, publicKey, encPair_apply, unframe_frame_append, dropFrame_frame_append,
+    verify, publicKey, encPair_apply, undelimit_delimit_append, dropDelimited_delimit_append,
     encBits_apply, hk] at hwin
   obtain ⟨hnot, hopen, hots⟩ := hwin
   have hu : u < 2 ^ depth n := (merkleVerify_eq_true_iff.mp hopen).2.1
@@ -820,10 +820,11 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
     rw [List.length_map]
     exact (length_le_length_encList _ keys).trans hkeysL
   have hpath (u : ℕ) := length_encList_merklePath_le (u := u) hlen hkL hvks
-  have hu := length_unframe_le w
-  have hm := length_dropFrame_le w
+  have hu := length_undelimit_le w
+  have hm := length_dropDelimited_le w
   have hdecode :
-      IndexedSignatureScheme.requestDecoder.decode w = ((unframe w).length, dropFrame w) := rfl
+      IndexedSignatureScheme.requestDecoder.decode w = ((undelimit w).length, dropDelimited w) :=
+        rfl
   have hpair (u : ℕ) (ots : List Bool) (hots : ots.length ≤ bound n + cs * (3 * L + 2) ^ ds) :
       (encodeSignature (keys.getD u ([], [])).1 ots
         (merklePath H k (keys.map Prod.fst) u)).length ≤

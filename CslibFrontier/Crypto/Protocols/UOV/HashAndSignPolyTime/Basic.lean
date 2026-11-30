@@ -105,18 +105,18 @@ not starting with `true` decode to `none`, while `true :: s` decodes to `some s`
   fun_prop
 
 /-- Canonical membership test for `encPair encBits encBits`: holds iff `w` equals the
-re-encoding of `(unframe w, dropFrame w)`. -/
+re-encoding of `(undelimit w, dropDelimited w)`. -/
 @[expose] def isValidWordPair (w : List Bool) : Bool :=
-  decide (encPair encBits encBits (unframe w, dropFrame w) = w)
+  decide (encPair encBits encBits (undelimit w, dropDelimited w) = w)
 
 theorem isValidWordPair_iff (w : List Bool) :
     isValidWordPair w = true ↔ ∃ a b, w = encPair encBits encBits (a, b) := by
   simp only [isValidWordPair, decide_eq_true_eq]
   constructor
   · intro h
-    exact ⟨unframe w, dropFrame w, h.symm⟩
+    exact ⟨undelimit w, dropDelimited w, h.symm⟩
   · rintro ⟨a, b, rfl⟩
-    simp [unframe_frame_append, dropFrame_frame_append]
+    simp [undelimit_delimit_append, dropDelimited_delimit_append]
 
 theorem isValidWordPair_encPair (a b : List Bool) :
     isValidWordPair (encPair encBits encBits (a, b)) = true :=
@@ -127,15 +127,15 @@ theorem isValidWordPair_encPair (a b : List Bool) :
   unfold isValidWordPair
   exact ComputableInPolyTime.decide_eq'
     (ComputableInPolyTime.encoding_comp
-      (ComputableInPolyTime.unframe.prod ComputableInPolyTime.dropFrame))
+      (ComputableInPolyTime.undelimit.prod ComputableInPolyTime.dropDelimited))
     .id'
 
 /-- Decode a candidate salted signature `w : List Bool` as raw salt bits and an optional preimage
 `(rBits, xOpt)`, rejecting malformed framings or salt lengths as `(List.replicate sLen false,
 none)`. -/
 @[expose] def parseSaltedSigWord (sLen : ℕ) (w : List Bool) : List Bool × Option (List Bool) :=
-  if isValidWordPair w && decide ((unframe w).length = sLen) then
-    (unframe w, decodePreimageWord (dropFrame w))
+  if isValidWordPair w && decide ((undelimit w).length = sLen) then
+    (undelimit w, decodePreimageWord (dropDelimited w))
   else
     (List.replicate sLen false, none)
 
@@ -148,8 +148,8 @@ none)`. -/
 /-- Decode a candidate salted signature `w : List Bool` into `BitString sLen × Option (List Bool)`,
 rejecting malformed framings, salt lengths, or option tags as `(fun _ => false, none)`. -/
 @[expose] def decodeSaltedSig (sLen : ℕ) (w : List Bool) : BitString sLen × Option (List Bool) :=
-  if isValidWordPair w && decide ((unframe w).length = sLen) then
-    (BitString.ofList sLen (unframe w), decodePreimageWord (dropFrame w))
+  if isValidWordPair w && decide ((undelimit w).length = sLen) then
+    (BitString.ofList sLen (undelimit w), decodePreimageWord (dropDelimited w))
   else
     (fun _ => false, none)
 
@@ -169,15 +169,15 @@ theorem decodeSaltedSig_encPair (sLen : ℕ) (r : BitString sLen) (xOpt : Option
     (r, xOpt)
   have hv : isValidWordPair (frame (List.ofFn r) ++ encOption encBits xOpt) = true :=
     isValidWordPair_encPair (List.ofFn r) (encOption encBits xOpt)
-  simp [decodeSaltedSig, hv, unframe_frame_append, dropFrame_frame_append,
+  simp [decodeSaltedSig, hv, undelimit_delimit_append, dropDelimited_delimit_append,
     decodePreimageWord_encOption]
 
 /-- Decode a raw hash query word `w` into `Option (List Bool × BitString sLen)`, returning `some`
 exactly on valid `encPair encBits encBits (m, encBitString sLen r)` encodings. -/
 @[expose] def parseSaltedQuery? (sLen : ℕ) (w : List Bool) :
     Option (List Bool × BitString sLen) :=
-  if isValidWordPair w && decide ((dropFrame w).length = sLen) then
-    some (unframe w, BitString.ofList sLen (dropFrame w))
+  if isValidWordPair w && decide ((dropDelimited w).length = sLen) then
+    some (undelimit w, BitString.ofList sLen (dropDelimited w))
   else
     none
 
@@ -186,7 +186,7 @@ theorem parseSaltedQuery?_encPair (sLen : ℕ) (m : List Bool) (r : BitString sL
   change parseSaltedQuery? sLen (encPair encBits encBits (m, List.ofFn r)) = some (m, r)
   have hv : isValidWordPair (frame m ++ List.ofFn r) = true :=
     isValidWordPair_encPair m (List.ofFn r)
-  simp [parseSaltedQuery?, hv, unframe_frame_append, dropFrame_frame_append]
+  simp [parseSaltedQuery?, hv, undelimit_delimit_append, dropDelimited_delimit_append]
 
 theorem parseSaltedQuery?_eq_some_iff (sLen : ℕ) (w : List Bool)
     (m : List Bool) (r : BitString sLen) :
@@ -195,11 +195,11 @@ theorem parseSaltedQuery?_eq_some_iff (sLen : ℕ) (w : List Bool)
   constructor
   · intro h
     dsimp only [parseSaltedQuery?] at h
-    by_cases hv : (isValidWordPair w && decide ((dropFrame w).length = sLen)) = true
+    by_cases hv : (isValidWordPair w && decide ((dropDelimited w).length = sLen)) = true
     · simp only [hv, ↓reduceIte] at h
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hv
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-      have hvw : encPair encBits encBits (unframe w, dropFrame w) = w :=
+      have hvw : encPair encBits encBits (undelimit w, dropDelimited w) = w :=
         of_decide_eq_true (by simpa [isValidWordPair] using hv.1)
       rw [encBitString_apply, BitString.ofFn_ofList hv.2]
       exact hvw.symm
@@ -211,7 +211,7 @@ theorem parseSaltedQuery?_eq_some_iff (sLen : ℕ) (w : List Bool)
 without rejecting malformed option encodings except as `none`. -/
 @[expose] def decodeWordPSReply (tLen : ℕ) (w : List Bool) :
     BitString tLen × Option (List Bool) :=
-  (BitString.ofList tLen (unframe w), decodePreimageWord (dropFrame w))
+  (BitString.ofList tLen (undelimit w), decodePreimageWord (dropDelimited w))
 
 theorem decodeWordPSReply_encPair (tLen : ℕ) (y : BitString tLen) (xOpt : Option (List Bool)) :
     decodeWordPSReply tLen (encWordOptPair (encBitString tLen y, xOpt)) =
@@ -219,7 +219,7 @@ theorem decodeWordPSReply_encPair (tLen : ℕ) (y : BitString tLen) (xOpt : Opti
   have heq : encWordOptPair (encBitString tLen y, xOpt) =
       encPair encBits encBits (List.ofFn y, encOption encBits xOpt) := rfl
   rw [heq]
-  simp [decodeWordPSReply, unframe_frame_append, dropFrame_frame_append,
+  simp [decodeWordPSReply, undelimit_delimit_append, dropDelimited_delimit_append,
     decodePreimageWord_encOption]
 
 /-! ### Word-level trapdoor preimage systems, `INV`, and `PS` -/
@@ -633,7 +633,7 @@ private theorem computableInPolyTime_wordPSReplayProjs {Entry : Type}
 
 /-- Decode a word-level `(y, xOpt)` oracle reply preserving raw target bits bounded by `tLen`. -/
 @[expose] def decodeWordPSReplyList (tLen : ℕ) (w : List Bool) : List Bool × Option (List Bool) :=
-  ((unframe w).take tLen, decodePreimageWord (dropFrame w))
+  ((undelimit w).take tLen, decodePreimageWord (dropDelimited w))
 
 @[fun_prop] theorem computableInPolyTime_decodeWordPSReplyList :
     ComputableInPolyTime (fun p : ℕ × List Bool => decodeWordPSReplyList p.1 p.2)
@@ -647,13 +647,13 @@ theorem decodeWordPSReplyList_encPair {tLen : ℕ} (p : List Bool × Option (Lis
   dsimp only [decodeWordPSReplyList]
   have heq : encWordOptPair p =
       encPair encBits encBits (p.1, encOption encBits p.2) := rfl
-  rw [heq, encPair_apply, encBits_apply, encBits_apply, unframe_frame_append,
-    dropFrame_frame_append, decodePreimageWord_encOption]
+  rw [heq, encPair_apply, encBits_apply, encBits_apply, undelimit_delimit_append,
+    dropDelimited_delimit_append, decodePreimageWord_encOption]
   exact Prod.ext (List.take_of_length_le hp.le) rfl
 
 /-- Boolean validity check matching `parseSaltedQuery? sLen w |>.isSome`. -/
 @[expose] def isValidSaltedQuery (sLen : ℕ) (w : List Bool) : Bool :=
-  isValidWordPair w && decide ((dropFrame w).length = sLen)
+  isValidWordPair w && decide ((dropDelimited w).length = sLen)
 
 @[fun_prop] theorem computableInPolyTime_isValidSaltedQuery :
     ComputableInPolyTime (fun p : ℕ × List Bool => isValidSaltedQuery p.1 p.2)
@@ -664,7 +664,7 @@ theorem decodeWordPSReplyList_encPair {tLen : ℕ} (p : List Bool × Option (Lis
 theorem parseSaltedQuery?_isSome_eq (sLen : ℕ) (w : List Bool) :
     (parseSaltedQuery? sLen w).isSome = isValidSaltedQuery sLen w := by
   dsimp only [parseSaltedQuery?, isValidSaltedQuery]
-  by_cases h : (isValidWordPair w && decide ((dropFrame w).length = sLen)) = true <;>
+  by_cases h : (isValidWordPair w && decide ((dropDelimited w).length = sLen)) = true <;>
     simp [h]
 
 private theorem eval_sampleList_map_ofFn {m : ℕ} {β : Type} (f : BitString m → β) :
@@ -1042,7 +1042,7 @@ private theorem decodeSaltedSig_snd_length_le (sLen : ℕ) (w : List Bool) {s : 
     (h : (decodeSaltedSig sLen w).2 = some s) : s.length ≤ w.length := by
   dsimp only [decodeSaltedSig] at h
   split_ifs at h with hv
-  exact (decodePreimageWord_length_le (dropFrame w) h).trans (length_dropFrame_le w)
+  exact (decodePreimageWord_length_le (dropDelimited w) h).trans (length_dropDelimited_le w)
 
 private theorem parseSaltedSigWord_snd_eq_decode (sLen : ℕ) (w : List Bool) :
     (parseSaltedSigWord sLen w).2 = (decodeSaltedSig sLen w).2 := by

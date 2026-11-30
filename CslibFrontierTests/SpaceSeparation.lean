@@ -38,12 +38,12 @@ example (A : Set (List Bool)) (hA : A ∈ DSPACE encBits fun n => (n + 1) ^ 3) :
 example (A : Set (List Bool)) (k : ℕ) (y v : List Bool)
     (hv : (y.length + 1) ^ k ≤ (frame y ++ v).length) :
     frame y ++ v ∈ polynomialPadded A k ↔ y ∈ A := by
-  rw [mem_polynomialPadded_iff, unframe_frame_append]
+  rw [mem_polynomialPadded_iff, undelimit_delimit_append]
   exact and_iff_right hv
 
 -- A framed word without padding is too short for exponent `2`.
 example (A : Set (List Bool)) : frame [true] ∉ polynomialPadded A 2 := by
-  rw [mem_polynomialPadded_iff, ← List.append_nil (frame [true]), unframe_frame_append]
+  rw [mem_polynomialPadded_iff, ← List.append_nil (frame [true]), undelimit_delimit_append]
   simp
 
 -- Any padding length at least `(|y| + 1) ^ k` works, as used by the unpadding direction.

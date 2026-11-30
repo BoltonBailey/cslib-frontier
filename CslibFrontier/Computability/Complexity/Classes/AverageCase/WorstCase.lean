@@ -176,8 +176,8 @@ theorem mem_E_of_mem_AvgP_uniform {L : Set (List Bool)}
 
 namespace PaddedFrame
 
-/-- The framed word at the start of `r`, framed again: `frame (unframe r)`. -/
-def header (r : List Bool) : List Bool := frame (unframe r)
+/-- The framed word at the start of `r`, framed again: `frame (undelimit r)`. -/
+def header (r : List Bool) : List Bool := frame (undelimit r)
 
 /-- A word **begins with a framed word** if `header r` is a prefix of it. -/
 def valid (r : List Bool) : Bool := decide (r.take (header r).length = header r)
@@ -186,7 +186,7 @@ theorem valid_iff (r : List Bool) : valid r = true ↔ header r <+: r := by
   rw [valid, decide_eq_true_eq, List.prefix_iff_eq_take, eq_comm]
 
 theorem header_frame_append (u s : List Bool) : header (frame u ++ s) = frame u := by
-  rw [header, unframe_frame_append]
+  rw [header, undelimit_delimit_append]
 
 theorem valid_frame_append (u s : List Bool) : valid (frame u ++ s) = true := by
   rw [valid_iff, header_frame_append]
@@ -196,7 +196,7 @@ theorem valid_frame_append (u s : List Bool) : valid (frame u ++ s) = true := by
 theorem valid_iff_exists (r : List Bool) : valid r = true ↔ ∃ u s, r = frame u ++ s := by
   refine ⟨fun h => ?_, fun ⟨u, s, h⟩ => h ▸ valid_frame_append u s⟩
   obtain ⟨s, hs⟩ := (valid_iff r).mp h
-  exact ⟨unframe r, s, hs.symm⟩
+  exact ⟨undelimit r, s, hs.symm⟩
 
 /-- The prefix code of framed words. -/
 def parser : HeaderParser where
@@ -208,7 +208,7 @@ def parser : HeaderParser where
     exact ⟨valid_frame_append _ _, header_frame_append _ _⟩
 
 theorem header_polyTime : ComputableInPolyTime header encBits encBits :=
-  ComputableInPolyTime.frame.comp ComputableInPolyTime.unframe
+  ComputableInPolyTime.frame.comp ComputableInPolyTime.undelimit
 
 theorem valid_polyTime : ComputableInPolyTime valid encBits encBool := by
   have hh := header_polyTime

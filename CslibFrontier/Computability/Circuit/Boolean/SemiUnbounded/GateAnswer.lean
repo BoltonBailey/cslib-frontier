@@ -124,8 +124,8 @@ private theorem answerProjection_run (part : GateAnswerPart) (kind : GateKind (L
         change (answerProjection (.inr left)).run (.inr (.inr .marker)) (frame l ++ r) = _
         rw [answerProjection_frame]
         cases left
-        · exact (readFrameT_run_false _).trans (dropFrame_frame_append l r)
-        · exact (readFrameT_run_true _).trans (unframe_frame_append l r)
+        · exact (readFrameT_run_false _).trans (dropDelimited_delimit_append l r)
+        · exact (readFrameT_run_true _).trans (undelimit_delimit_append l r)
 
 /-- Control for one projection of a buffered gate answer. -/
 abbrev GateAnswerState :=

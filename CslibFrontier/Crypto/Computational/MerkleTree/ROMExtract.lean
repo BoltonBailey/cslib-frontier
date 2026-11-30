@@ -38,12 +38,12 @@ without rewinding.
 
 The tree of `CslibFrontier.Crypto.Computational.MerkleTree` hashes a leaf `x` to `H k x` and pairs
 two
-child nodes `(l, r)` into `encPair encBits encBits (l, r) = frame l ++ r`, which `unframe` and
-`dropFrame` invert on every encoded pair:
+child nodes `(l, r)` into `encPair encBits encBits (l, r) = frame l ++ r`, which `undelimit` and
+`dropDelimited` invert on every encoded pair:
 
 * `findQueryInTrace tr digest` returns the first query `q` recorded in `tr` with answer `digest`.
-* `findPreimageInTrace tr digest` decodes that query into `(unframe q, dropFrame q)`, the candidate
-  left and right child digests of an internal node.
+* `findPreimageInTrace tr digest` decodes that query into `(undelimit q, dropDelimited q)`, the
+  candidate left and right child digests of an internal node.
 * `extractNodeFromTrace tr d rt i` walks `d` levels down from `rt` along the binary digits
   `(i / 2 ^ level) % 2` of position `i`, returning the level-`0` leaf digest.
 * `extractLeafFromTrace tr d rt i` inverts that level-`0` digest in `tr` to recover the leaf at
@@ -272,11 +272,12 @@ theorem PathQueriedInTrace.of_mem_map_fst {tr : List (List Bool × List Bool)} {
   rwa [hans]
 
 /-- Invert an internal-node digest `digest` in `tr` by finding the first query `q` with answer
-`digest` and splitting `q = encPair encBits encBits (left, right)` into `(unframe q, dropFrame q)`.
+`digest` and splitting `q = encPair encBits encBits (left, right)` into
+`(undelimit q, dropDelimited q)`.
 -/
 def findPreimageInTrace (tr : List (List Bool × List Bool)) (digest : List Bool) :
     Option (List Bool × List Bool) :=
-  (findQueryInTrace tr digest).map fun q => (unframe q, dropFrame q)
+  (findQueryInTrace tr digest).map fun q => (undelimit q, dropDelimited q)
 
 @[simp]
 theorem findPreimageInTrace_nil (digest : List Bool) :
@@ -362,11 +363,11 @@ theorem findPreimageInTrace_cons_of_ne (tr : List (List Bool × List Bool)) (q :
   simp [findPreimageInTrace, findQueryInTrace_cons_of_ne tr q hne]
 
 /-- If `extractNodeFromTrace tr d rt i = some digest`, then `digest` is either `rt` (when `d = 0`)
-or one of `unframe p.1`, `dropFrame p.1` for some entry `p ∈ tr`. -/
+or one of `undelimit p.1`, `dropDelimited p.1` for some entry `p ∈ tr`. -/
 theorem eq_or_mem_of_extractNodeFromTrace_eq_some {tr : List (List Bool × List Bool)} {d : ℕ}
     {rt : List Bool} {i : ℕ} {digest : List Bool}
     (h : extractNodeFromTrace tr d rt i = some digest) :
-    digest = rt ∨ ∃ p ∈ tr, digest = unframe p.1 ∨ digest = dropFrame p.1 := by
+    digest = rt ∨ ∃ p ∈ tr, digest = undelimit p.1 ∨ digest = dropDelimited p.1 := by
   induction d generalizing rt with
   | zero =>
     simp only [extractNodeFromTrace_zero, Option.some.injEq] at h
@@ -387,10 +388,10 @@ theorem eq_or_mem_of_extractNodeFromTrace_eq_some {tr : List (List Bool × List 
     · exact Or.inr ⟨p, hp, hchild⟩
 
 /-- Prepending `(q, ans)` to `tr` leaves `extractNodeFromTrace` at `rt` unchanged whenever
-`ans ≠ rt` and `ans` does not equal `unframe p.1` or `dropFrame p.1` for any `p ∈ tr`. -/
+`ans ≠ rt` and `ans` does not equal `undelimit p.1` or `dropDelimited p.1` for any `p ∈ tr`. -/
 theorem extractNodeFromTrace_cons_of_ne (tr : List (List Bool × List Bool)) (q : List Bool)
     {ans rt : List Bool} (d i : ℕ) (hrt : ans ≠ rt)
-    (hchildren : ∀ p ∈ tr, ans ≠ unframe p.1 ∧ ans ≠ dropFrame p.1) :
+    (hchildren : ∀ p ∈ tr, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) :
     extractNodeFromTrace ((q, ans) :: tr) d rt i = extractNodeFromTrace tr d rt i := by
   induction d generalizing rt with
   | zero => rfl
@@ -407,17 +408,17 @@ theorem extractNodeFromTrace_cons_of_ne (tr : List (List Bool × List Bool)) (q 
       rw [Prod.mk.injEq] at hpair
       obtain ⟨rfl, rfl⟩ := hpair
       have hmem : (q₀, rt) ∈ tr := mem_of_findQueryInTrace_eq_some hfind
-      have hne_child : ans ≠ (if (i / 2 ^ d) % 2 = 0 then unframe q₀ else dropFrame q₀) := by
+      have hne_child : ans ≠ (if (i / 2 ^ d) % 2 = 0 then undelimit q₀ else dropDelimited q₀) := by
         split_ifs
         · exact (hchildren (q₀, rt) hmem).1
         · exact (hchildren (q₀, rt) hmem).2
       exact ih hne_child
 
 /-- Prepending `(q, ans)` to `tr` leaves `extractLeafFromTrace` at `rt` unchanged whenever
-`ans ≠ rt` and `ans` does not equal `unframe p.1` or `dropFrame p.1` for any `p ∈ tr`. -/
+`ans ≠ rt` and `ans` does not equal `undelimit p.1` or `dropDelimited p.1` for any `p ∈ tr`. -/
 theorem extractLeafFromTrace_cons_of_ne (tr : List (List Bool × List Bool)) (q : List Bool)
     {ans rt : List Bool} (d i : ℕ) (hrt : ans ≠ rt)
-    (hchildren : ∀ p ∈ tr, ans ≠ unframe p.1 ∧ ans ≠ dropFrame p.1) :
+    (hchildren : ∀ p ∈ tr, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) :
     extractLeafFromTrace ((q, ans) :: tr) d rt i = extractLeafFromTrace tr d rt i := by
   unfold extractLeafFromTrace
   rw [extractNodeFromTrace_cons_of_ne tr q d i hrt hchildren]
@@ -433,10 +434,10 @@ theorem extractLeafFromTrace_cons_of_ne (tr : List (List Bool × List Bool)) (q 
     exact findQueryInTrace_cons_of_ne tr q hne
 
 /-- Prepending `(q, ans)` to `tr` leaves `extractTableFromTrace` at `rt` unchanged whenever
-`ans ≠ rt` and `ans` does not equal `unframe p.1` or `dropFrame p.1` for any `p ∈ tr`. -/
+`ans ≠ rt` and `ans` does not equal `undelimit p.1` or `dropDelimited p.1` for any `p ∈ tr`. -/
 theorem extractTableFromTrace_cons_of_ne (tr : List (List Bool × List Bool)) (q : List Bool)
     {ans rt : List Bool} (d : ℕ) (defaultLeaf : List Bool) (hrt : ans ≠ rt)
-    (hchildren : ∀ p ∈ tr, ans ≠ unframe p.1 ∧ ans ≠ dropFrame p.1) :
+    (hchildren : ∀ p ∈ tr, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) :
     extractTableFromTrace ((q, ans) :: tr) d rt defaultLeaf =
       extractTableFromTrace tr d rt defaultLeaf := by
   unfold extractTableFromTrace
@@ -854,8 +855,8 @@ theorem computableInPolyTime_findPreimageInTrace
       (encOption (encPair encBits encBits)) := by
   have hq := ComputableInPolyTime.snd encIn encBits
   exact (computableInPolyTime_findQueryInTrace htr hdigest).optionMapWithInput
-    (f := fun _ q => (unframe q, dropFrame q))
-    ((ComputableInPolyTime.unframe.comp hq).prod (ComputableInPolyTime.dropFrame.comp hq))
+    (f := fun _ q => (undelimit q, dropDelimited q))
+    ((ComputableInPolyTime.undelimit.comp hq).prod (ComputableInPolyTime.dropDelimited.comp hq))
 
 /-- Walking a fixed number of levels `d` down from `rt` in a Merkle trace takes polynomial time. -/
 @[program_certificate]

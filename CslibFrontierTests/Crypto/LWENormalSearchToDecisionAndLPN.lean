@@ -138,9 +138,9 @@ example : reduceNormalDecision (n := 1) (m := 0) (q := 2) (fun _ => pure true) [
     = pure false := by
   have h : Turing.MultiTapeTM.frames [false, false] = [[], []] := by
     rw [Turing.MultiTapeTM.frames]
-    dsimp [Turing.MultiTapeTM.unframe, Turing.MultiTapeTM.dropFrame]
+    dsimp [Cslib.Encoding.undelimit, Cslib.Encoding.dropDelimited]
     rw [Turing.MultiTapeTM.frames]
-    dsimp [Turing.MultiTapeTM.unframe, Turing.MultiTapeTM.dropFrame]
+    dsimp [Cslib.Encoding.undelimit, Cslib.Encoding.dropDelimited]
     rw [Turing.MultiTapeTM.frames]
     rfl
   simp [reduceNormalDecision, topBlock, decodeMatrix, gaussInv?, h]

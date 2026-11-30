@@ -21,7 +21,7 @@ import Mathlib.Data.Nat.Size
 # Short descriptions
 
 The time hierarchy theorems diagonalize only over inputs whose framed description is
-*short*: `2 ^ |unframe x| ≤ |x|` (`Cslib.Complexity.Diagonal.shortDesc`). Decoding a description
+*short*: `2 ^ |undelimit x| ≤ |x|` (`Cslib.Complexity.Diagonal.shortDesc`). Decoding a description
 of `L` bits then takes time polynomial in `L`, of a degree fixed by the decoder, hence `O(2 ^ L)`,
 which is `O(|x|)`. Padded descriptions are short. The space hierarchy theorem asks for tiny
 descriptions instead (`CslibFrontier.Computability.Complexity.Classes.Hierarchy.TinyDesc`), so that
@@ -51,13 +51,13 @@ namespace Cslib.Complexity.Diagonal
 
 open Turing Turing.MultiTapeTM
 
-/-- The description framed at the start of `x` is *short*: `2 ^ |unframe x| ≤ |x|`. -/
-def shortDesc (x : List Bool) : Bool := decide (2 ^ (unframe x).length ≤ x.length)
+/-- The description framed at the start of `x` is *short*: `2 ^ |undelimit x| ≤ |x|`. -/
+def shortDesc (x : List Bool) : Bool := decide (2 ^ (undelimit x).length ≤ x.length)
 
 /-- Shortness compares the length of the description with the number of binary digits of the
 length of the word. -/
 theorem shortDesc_eq_decide (x : List Bool) :
-    shortDesc x = decide ((unframe x).length + 1 ≤ (encNat x.length).length) := by
+    shortDesc x = decide ((undelimit x).length + 1 ≤ (encNat x.length).length) := by
   rw [shortDesc, encNat_apply, Nat.size_eq_bits_len]
   exact decide_eq_decide.mpr (Nat.lt_size.symm.trans Nat.lt_iff_add_one_le)
 
@@ -109,10 +109,10 @@ framed description are written in unary, and the first is halved once per bit of
 theorem computableInO_shortDesc :
     ComputableInO shortDesc encBits encBool (fun x => x.length) fun x => x.length := by
   refine (computableInO_two_pow_le.comp
-    (by fun_prop : ComputableInO (fun x : List Bool => (x.length, (unframe x).length))
+    (by fun_prop : ComputableInO (fun x : List Bool => (x.length, (undelimit x).length))
       encBits (encPair encUnary encUnary) _ _)).mono 8 (fun x => ?_) fun x => ?_
   all_goals
-    have h₁ := length_unframe_le x
+    have h₁ := length_undelimit_le x
     simp only [encBits_apply]
     omega
 

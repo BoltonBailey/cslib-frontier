@@ -69,8 +69,8 @@ existing Fiat–Shamir query. Restricting each Fiat–Shamir entry via `List.tak
 length independent of adversarial Fiat–Shamir root-list sizes. -/
 @[expose] def bcsForbiddenDigests (r : ℕ) {Stmt Chal : Type}
     (st : BCSTraceState Stmt Chal) : List (List Bool) :=
-  st.1.map Prod.snd ++ st.1.map (fun (q, _) => unframe q) ++
-    st.1.map (fun (q, _) => dropFrame q) ++
+  st.1.map Prod.snd ++ st.1.map (fun (q, _) => undelimit q) ++
+    st.1.map (fun (q, _) => dropDelimited q) ++
     st.2.flatMap (fun ((_, rts, _), _) => rts.take r)
 
 theorem length_bcsForbiddenDigests_le (r : ℕ) {Stmt Chal : Type}
@@ -88,7 +88,7 @@ private theorem mem_bcsForbiddenDigests_not_elim {r : ℕ} {Stmt Chal : Type}
     {tr_MT : List (List Bool × List Bool)} {tr_FS : List (BCSFSQuery Stmt Chal × Chal)}
     {ans : List Bool} (hnot : ans ∉ bcsForbiddenDigests r (tr_MT, tr_FS)) :
     (∀ p ∈ tr_MT, p.2 ≠ ans) ∧
-      (∀ p ∈ tr_MT, ans ≠ unframe p.1 ∧ ans ≠ dropFrame p.1) ∧
+      (∀ p ∈ tr_MT, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) ∧
       (ans ∉ tr_FS.flatMap (fun ((_, rts, _), _) => rts.take r)) := by
   simp only [bcsForbiddenDigests, List.mem_append, List.mem_map, not_or, not_exists,
     not_and] at hnot

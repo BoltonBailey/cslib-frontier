@@ -316,7 +316,7 @@ theorem cons' {γ α : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool
     (hhead : ComputableInPolyTime head encIn encA)
     (htail : ComputableInPolyTime tail encIn (encList encA)) :
     ComputableInPolyTime (fun x => head x :: tail x) encIn (encList encA) := by
-  have hframe : ComputableInPolyTime (fun a : α => a) encA (encFramed encA) :=
+  have hframe : ComputableInPolyTime (fun a : α => a) encA (encDelimited encA) :=
     ofTransducer Encodings.frameT fun a => (Encodings.frameT_run (encA a)).symm
   exact appendEncoded (hframe.comp hhead) htail fun _ => rfl
 

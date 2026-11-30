@@ -37,17 +37,17 @@ def formerDropFrame : List Bool → List Bool
   | _ => []
 
 -- Every word, including words that are not codes, is read as before.
-theorem unframe_eq_formerUnframe : ∀ w, unframe w = formerUnframe w
+theorem undelimit_eq_formerUnframe : ∀ w, undelimit w = formerUnframe w
   | [] | [true] | false :: _ => by simp [formerUnframe]
-  | true :: b :: v => by simp [formerUnframe, unframe_eq_formerUnframe v]
+  | true :: b :: v => by simp [formerUnframe, undelimit_eq_formerUnframe v]
 
-theorem dropFrame_eq_formerDropFrame : ∀ w, dropFrame w = formerDropFrame w
+theorem dropDelimited_eq_formerDropFrame : ∀ w, dropDelimited w = formerDropFrame w
   | [] | [true] | false :: _ => by simp [formerDropFrame]
-  | true :: b :: v => by simp [formerDropFrame, dropFrame_eq_formerDropFrame v]
+  | true :: b :: v => by simp [formerDropFrame, dropDelimited_eq_formerDropFrame v]
 
 example (w : List Bool) : frame w = w.flatMap (fun b => [true, b]) ++ [false] := rfl
 
-example (a : α) : encFramed e₁ a = frame (e₁ a) := rfl
+example (a : α) : encDelimited e₁ a = frame (e₁ a) := rfl
 
 example (p : α × β) : encPair e₁ e₂ p = frame (e₁ p.1) ++ e₂ p.2 := rfl
 
@@ -87,7 +87,7 @@ example (u : Unit) : encUnit u = [] := by dsimp only [encUnit_apply]
 example (a : α) (b : β) : encPair e₁ e₂ (a, b) = frame (e₁ a) ++ e₂ b := by
   dsimp only [encPair_apply]
 
-example (a : α) : encFramed e₁ a = frame (e₁ a) := by dsimp only [encFramed_apply]
+example (a : α) : encDelimited e₁ a = frame (e₁ a) := by dsimp only [encDelimited_apply]
 
 example (a : α) (c : γ a) : encSigma e₁ e ⟨a, c⟩ = frame (e₁ a) ++ e a c := by
   dsimp only [encSigma_apply]
@@ -108,7 +108,7 @@ example : encPair encNat encBool (2, true) = [true, false, true, true, false, tr
 
 example : encList encBool [true, false] = [true, true, false, true, false, false] := rfl
 
-example (w u : List Bool) : unframe (frame w ++ u) = w := unframe_frame_append w u
+example (w u : List Bool) : undelimit (frame w ++ u) = w := undelimit_delimit_append w u
 
 -- Binary successor can expose its raw output word with precisely the same time/space bounds.
 example : ComputableInTimeAndSpace (fun n : ℕ => encNat (n + 1)) encNat encBits

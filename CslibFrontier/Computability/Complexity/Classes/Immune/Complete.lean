@@ -74,7 +74,7 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Ladner
 
 /-- The run of the machine described at the start of `w` on `w` itself, for `N` steps. -/
 private noncomputable def simRun (w : List Bool) (N : ℕ) : List ℕ × Bool :=
-  universal (decodeDesc (unframe w), w.map eBit, N)
+  universal (decodeDesc (undelimit w), w.map eBit, N)
 
 /-- **Berman's test.** If the machine described at the start of `w` halts on `w` within `N` steps
 with an output `y` no longer than `w`, the test is the opposite of the answer of the machine `dA`
@@ -122,7 +122,7 @@ private theorem exists_infinite_subset_mem_P_of_reducible {A : Set (List Bool)}
     let M := max M₁ L
     have hsim (m : ℕ) (hm : M ≤ m) :
         simRun (pw m) (G (pw m).length) = ((f (pw m)).map eBit, true) := by
-      rw [simRun, decodeDesc_unframe_frame_append]
+      rw [simRun, decodeDesc_undelimit_delimit_append]
       exact universal_desc_of_halted_map eS tm (t := fun x => t x.length) hrun
         (hM₁ _ (by have := hpw m; omega))
     -- the reduction lengthens the padded descriptions

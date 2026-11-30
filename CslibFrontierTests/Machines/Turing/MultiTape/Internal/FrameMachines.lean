@@ -11,8 +11,8 @@ import Lean.Elab.Command
 open Turing.MultiTapeTM Internal.FrameMachines
 
 example (w u v : List Bool) :
-    (readFrameT true).toTM.ComputesInTimeAndSpace w (unframe w) (2 * w.length + 3) 0 ∧
-    (readFrameT false).toTM.ComputesInTimeAndSpace w (dropFrame w) (2 * w.length + 3) 0 ∧
+    (readFrameT true).toTM.ComputesInTimeAndSpace w (undelimit w) (2 * w.length + 3) 0 ∧
+    (readFrameT false).toTM.ComputesInTimeAndSpace w (dropDelimited w) (2 * w.length + 3) 0 ∧
     (readFrameT true).run .marker (frame u ++ v) = u ∧
     (readFrameT false).run .marker (frame u ++ v) = v ∧
     (readFrameT true).run .marker [] = [] ∧
@@ -26,8 +26,8 @@ example (w u v : List Bool) :
       (readFrameT true).computesInTimeAndSpace_toTM w
   · simpa only [show (readFrameT false).q₀ = .marker from rfl, readFrameT_run_false] using
       (readFrameT false).computesInTimeAndSpace_toTM w
-  · rw [readFrameT_run_true, unframe_frame_append]
-  · rw [readFrameT_run_false, dropFrame_frame_append]
+  · rw [readFrameT_run_true, undelimit_delimit_append]
+  · rw [readFrameT_run_false, dropDelimited_delimit_append]
   · simpa only [show Encodings.frameT.q₀ = () from rfl, Encodings.frameT_run] using
       Encodings.frameT.computesInTimeAndSpace_toTM w
 

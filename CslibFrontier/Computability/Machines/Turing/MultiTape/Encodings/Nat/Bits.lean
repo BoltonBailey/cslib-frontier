@@ -28,7 +28,7 @@ binary successor, independent of machine resource certificates.
 
 ## Main statements
 
-* `Cslib.Encoding.encNat_apply`: unfolding `encNat n` to `n.bits`.
+* `Turing.MultiTapeTM.encNat_apply`: unfolding `encNat n` to `n.bits`.
 * `Turing.MultiTapeTM.NatSucc.bits_succ`: `(n + 1).bits = incr true n.bits`.
 -/
 

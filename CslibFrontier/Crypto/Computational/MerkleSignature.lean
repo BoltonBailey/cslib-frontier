@@ -128,9 +128,9 @@ verification key opens leaf `u` of the depth-`depth k.length` tree with root `ro
 (`merkleVerify`, which checks the path length and `u < 2 ^ depth k.length`), and the one-time
 signature verifies on `H k msg`. -/
 def verify (pk : List Bool) (u : ℕ) (msg sig : List Bool) : Bool :=
-  let k := unframe pk
+  let k := undelimit pk
   let (vk, ots, path) := signatureDecoder.decode sig
-  merkleVerify H k (depth k.length) (dropFrame pk) u vk path && S.verify vk (H k msg) ots
+  merkleVerify H k (depth k.length) (dropDelimited pk) u vk path && S.verify vk (H k msg) ots
 
 /-! ### Completeness -/
 
@@ -171,7 +171,7 @@ theorem verify_sign (hlen : ∀ k m, (H k m).length = k.length) (n : ℕ)
   rw [hvk] at hopen
   have hverify := S.verify_sign n _ hkey (H k msg) (by rw [hlen, hk]) ots hots_sig
   simp only [verify, encodeSignature, signatureDecoder.decode_enc]
-  simp only [publicKey, encPair_apply, unframe_frame_append, dropFrame_frame_append,
+  simp only [publicKey, encPair_apply, undelimit_delimit_append, dropDelimited_delimit_append,
     encBits_apply, hk, hopen, hverify, Bool.and_self]
 
 /-! ### Efficiency -/
@@ -243,12 +243,12 @@ theorem computableInPolyTime_verify :
       (encPair encBits encIndexedSignedMessage) encBool := by
   have h1 := ComputableInPolyTime.fst encBits encIndexedSignedMessage
   have h2 := ComputableInPolyTime.snd encBits encIndexedSignedMessage
-  have hk := ComputableInPolyTime.unframe.comp h1
+  have hk := ComputableInPolyTime.undelimit.comp h1
   have hdec := signatureDecoder.computableInPolyTime.comp h2.snd'.snd'
   have hopen := (computableInPolyTime_merkleVerify hH hlen).comp
     ((hk.prod ((computableInPolyTime_depth hcap).comp
       (ComputableInPolyTime.length_bits.comp hk))).prod
-      (((ComputableInPolyTime.dropFrame.comp h1).prod h2.fst').prod
+      (((ComputableInPolyTime.dropDelimited.comp h1).prod h2.fst').prod
         (hdec.fst'.prod hdec.snd'.snd')))
   exact ComputableInPolyTime.bool_and.comp
     (hopen.prod (S.computableInPolyTime_verify_comp hdec.fst'

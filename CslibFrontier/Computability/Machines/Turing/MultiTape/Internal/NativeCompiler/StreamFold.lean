@@ -56,8 +56,8 @@ explicit stream table. -/
 @[expose] def streamUnframedFinish {Sigma Phi : Type*}
     {finish : Sigma → Phi} {encS : Sigma ↪ List Bool} {encF : Phi ↪ List Bool}
     (compiler : NativeCompiler finish encS encF) :
-    NativeCompiler finish (encFramed encS) encF :=
-  compiler.comp (unframeValue encS)
+    NativeCompiler finish (encDelimited encS) encF :=
+  compiler.comp (undelimitValue encS)
 
 /-- Exact clock of a tidy callback lifted to emit from a selected work tape. -/
 @[expose] def inputFromWordTime {Alpha Beta : Type*} {f : Alpha → Beta}

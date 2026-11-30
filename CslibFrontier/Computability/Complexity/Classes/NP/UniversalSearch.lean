@@ -112,15 +112,15 @@ variable {α : Type}
 halts and passes the verifier `V`. -/
 private def levinTry (enc : α ↪ List Bool) (V : α × List Bool → Bool) (a : α) (i t : ℕ) :
     Option (List Bool) :=
-  (runWord (decodeDesc (unframe (Ladner.word i))) (enc a) t).elim none fun w =>
+  (runWord (decodeDesc (undelimit (Ladner.word i))) (enc a) t).elim none fun w =>
     if V (a, w) then some w else none
 
 private theorem levinTry_eq_some_iff {enc : α ↪ List Bool} {V : α × List Bool → Bool}
     {a : α} {i t : ℕ} {w : List Bool} :
     levinTry enc V a i t = some w ↔
-      runWord (decodeDesc (unframe (Ladner.word i))) (enc a) t = some w ∧ V (a, w) = true := by
+      runWord (decodeDesc (undelimit (Ladner.word i))) (enc a) t = some w ∧ V (a, w) = true := by
   unfold levinTry
-  cases runWord (decodeDesc (unframe (Ladner.word i))) (enc a) t <;> simp
+  cases runWord (decodeDesc (undelimit (Ladner.word i))) (enc a) t <;> simp
   grind
 
 /-- **Stage `K` of Levin's universal search** for a verifier `V` on instances encoded by `enc`:
@@ -130,7 +130,7 @@ first halted output accepted by `V`. -/
 @[expose] def levinStage (enc : α ↪ List Bool) (V : α × List Bool → Bool) (a : α) (K : ℕ) :
     Option (List Bool) :=
   let tryOne (i : ℕ) : Option (List Bool) :=
-    (runWord (decodeDesc (unframe (Ladner.word i))) (enc a) K).elim none fun w =>
+    (runWord (decodeDesc (undelimit (Ladner.word i))) (enc a) K).elim none fun w =>
       if V (a, w) then some w else none
   ((List.range K).find? fun i => (tryOne i).isSome).elim none tryOne
 
@@ -174,7 +174,7 @@ a certificate accepted by `V`. -/
 theorem isSome_levinStage_iff {enc : α ↪ List Bool} {V : α × List Bool → Bool}
     {a : α} {K : ℕ} :
     (levinStage enc V a K).isSome ↔
-      ∃ i < K, ∃ w, runWord (decodeDesc (unframe (Ladner.word i))) (enc a) K = some w ∧
+      ∃ i < K, ∃ w, runWord (decodeDesc (undelimit (Ladner.word i))) (enc a) K = some w ∧
         V (a, w) = true := by
   rw [levinStage_eq_find]
   cases hf : (List.range K).find? (fun i => (levinTry enc V a i K).isSome) with
@@ -216,7 +216,7 @@ theorem exists_index_le_two_pow_levinStage_isSome {enc : α ↪ List Bool}
   refine ⟨i₀, ?_, fun a T K hhalt hv hK => ?_⟩
   · simpa only [i₀, length_frame] using Ladner.index_add_two_le (frame (eDesc d))
   · refine isSome_levinStage_iff.mpr ⟨i₀, by omega, _, ?_, hv⟩
-    simpa only [i₀, Ladner.word_index, unframe_frame, decodeDesc_eDesc] using
+    simpa only [i₀, Ladner.word_index, undelimit_delimit, decodeDesc_eDesc] using
       runWord_desc_of_halted eS M hhalt (by omega)
 
 /-- **Stage optimality against every finite-state machine.** For every finite-state binary
@@ -257,7 +257,7 @@ theorem computableInPolyTime_levinStage {enc : α ↪ List Bool} {V : α × List
       (encPair (encPair enc encUnary) encUnary) (encOption encBits) := by
     have hrun : ComputableInPolyTime
         (fun p : (α × ℕ) × ℕ =>
-          runWord (decodeDesc (unframe (Ladner.word p.2))) (enc p.1.1) p.1.2)
+          runWord (decodeDesc (undelimit (Ladner.word p.2))) (enc p.1.1) p.1.2)
         (encPair (encPair enc encUnary) encUnary) (encOption encBits) :=
       computableInPolyTime_runWord (by fun_prop)
         (encoding_comp ((fst enc encUnary).comp (fst _ _)))

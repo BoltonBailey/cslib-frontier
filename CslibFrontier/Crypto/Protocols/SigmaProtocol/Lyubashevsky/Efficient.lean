@@ -407,8 +407,8 @@ def lyubashevskyVerifyWord
     (inp : LyubashevskyParams × List Bool × List Bool × List Bool × List Bool) : Bool :=
   let (p, yw, ww, cw, zw) := inp
   lyubashevskyVerifyList p.n p.m p.k p.q p.γ p.β
-    (intMatrixDecoder.decode (unframe yw))
-    (intMatrixDecoder.decode (dropFrame yw))
+    (intMatrixDecoder.decode (undelimit yw))
+    (intMatrixDecoder.decode (dropDelimited yw))
     (intListDecoder.decode ww)
     cw
     (responseListDecoder.decode zw)
@@ -497,7 +497,7 @@ theorem verifierRealizedBy_lyubashevskyVerifyWord :
     VerifierRealizedBy lyubashevskyFamily lyubashevskyEncoding lyubashevskyVerifyWord := by
   intro p y w c oz
   dsimp only [lyubashevskyVerifyWord, lyubashevskyEncoding]
-  rw [unframe_encPair, dropFrame_encPair, decode_encZModMatrix, decode_encZModMatrix,
+  rw [undelimit_encPair, dropDelimited_encPair, decode_encZModMatrix, decode_encZModMatrix,
     decode_encZModVec, decode_encIntVecOption, encBitString_apply]
   cases oz with
   | none =>
@@ -553,8 +553,8 @@ def lyubashevskySimulatePostprocess
     some (
       encList encIntBin
         (lyubashevskySimCommitList p.n p.m p.k p.q
-          (intMatrixDecoder.decode (unframe yw))
-          (intMatrixDecoder.decode (dropFrame yw))
+          (intMatrixDecoder.decode (undelimit yw))
+          (intMatrixDecoder.decode (dropDelimited yw))
           z cw),
       encOption (encList encIntBin) (some z))
   else
@@ -576,8 +576,8 @@ theorem computableInPolyTime_lyubashevskySimulatePostprocess :
   have hw_list : ComputableInPolyTime
       (fun inp : (LyubashevskyParams × List Bool × List Bool) × List ℤ =>
         lyubashevskySimCommitList inp.1.1.n inp.1.1.m inp.1.1.k inp.1.1.q
-          (intMatrixDecoder.decode (unframe inp.1.2.1))
-          (intMatrixDecoder.decode (dropFrame inp.1.2.1))
+          (intMatrixDecoder.decode (undelimit inp.1.2.1))
+          (intMatrixDecoder.decode (dropDelimited inp.1.2.1))
           inp.2 inp.1.2.2)
       encIn (encList encIntBin) := by
     unfold lyubashevskySimCommitList encIn
@@ -654,7 +654,7 @@ theorem lyubashevskySimulatePostprocess_ofFn (p : LyubashevskyParams)
       else
         none := by
   dsimp only [lyubashevskySimulatePostprocess, lyubashevskyEncoding]
-  rw [unframe_encPair, dropFrame_encPair, decode_encZModMatrix, decode_encZModMatrix,
+  rw [undelimit_encPair, dropDelimited_encPair, decode_encZModMatrix, decode_encZModMatrix,
     encBitString_apply, inBoxList_ofFn, lyubashevskySimCommitList_ofFn]
   simp only [decide_eq_true_eq]
   split_ifs <;> rfl

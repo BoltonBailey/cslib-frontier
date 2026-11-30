@@ -468,7 +468,7 @@ inductive OnlinePhase where
   | parsing
   /-- Convert between retained encoded representations. -/
   | codec
-  /-- Frame, unframe or otherwise marshal an online word. -/
+  /-- Frame, undelimit or otherwise marshal an online word. -/
   | marshalling
   /-- Encode, decode or validate an operation or sum tag. -/
   | tags

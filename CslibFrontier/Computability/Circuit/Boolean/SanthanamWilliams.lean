@@ -126,7 +126,7 @@ private def dec (κ : ℕ) (a : Advice) (x : List Bool) : Bool :=
   evalOutput x go.1 go.2
 
 /-- The advice written at the start of an input. -/
-private def adviceOf (x : List Bool) : Advice := decAdvice.decode (unframe x)
+private def adviceOf (x : List Bool) : Advice := decAdvice.decode (undelimit x)
 
 /-- **The diagonal language**: the inputs that the decoder rejects under their own advice. -/
 private def diag (κ : ℕ) : Language Bool := {x | dec κ (adviceOf x) x = false}
@@ -134,7 +134,7 @@ private def diag (κ : ℕ) : Language Bool := {x | dec κ (adviceOf x) x = fals
 /-! ### Polynomial time -/
 
 private theorem polyTime_adviceOf : ComputableInPolyTime adviceOf encBits encAdvice :=
-  decAdvice.computableInPolyTime.comp ComputableInPolyTime.unframe
+  decAdvice.computableInPolyTime.comp ComputableInPolyTime.undelimit
 
 private theorem polyTime_cap (κ : ℕ) :
     ComputableInPolyTime (fun x : List Bool => cap κ x.length) encBits encUnary := by
@@ -416,7 +416,7 @@ theorem exists_mem_P_notMem_PUniformSIZE (k : ℕ) :
     (by rw [List.length_append, List.length_replicate]; omega)
   have hadv : adviceOf (List.ofFn x) =
       adviceFor (gatesOutputWord (C (bigN (k + 1) p))).length (E p) := by
-    rw [adviceOf, hx, unframe_frame_append, decAdvice.decode_enc]
+    rw [adviceOf, hx, undelimit_delimit_append, decAdvice.decode_enc]
   -- `C` decides the diagonal language at this length, and disagrees with itself.
   have hmem : List.ofFn x ∈ diag (k + 1) ↔
       (C (bigN (k + 1) p)).eval interpretation x 0 = false := by

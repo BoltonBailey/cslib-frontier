@@ -44,8 +44,9 @@ In Attack Game 6.2 (`MACScheme.sufCmaVqGame`), an adversary `VqForger` interacts
 * `(false, msg)` is a signing query: if `msg.length == M.msgLen n`, the challenger runs `M.sign sk
   msg`, prepends `(msg, tag)` to its query log, and returns `tag`; otherwise it returns `[]` without
   signing or logging (matching `MACScheme.signingPairOracle`).
-* `(true, raw)` is a verification query, decoding `(msg, tag) := (unframe raw, dropFrame raw)`: the
-  challenger evaluates `ok := (msg.length == M.msgLen n) && M.verify sk msg tag`, latches `won` when
+* `(true, raw)` is a verification query, decoding
+  `(msg, tag) := (undelimit raw, dropDelimited raw)`: the challenger evaluates
+  `ok := (msg.length == M.msgLen n) && M.verify sk msg tag`, latches `won` when
   `ok && !log.contains (msg, tag)` holds, and replies `[ok]`. As in
   `CslibFrontier.Crypto.Game.Forgery.VerificationQueries`, replaying a previously signed pair
   `(msg, tag) ∈ log` returns `[true]` (by `M.verify_sign`) without counting as a fresh forgery, and
@@ -169,7 +170,7 @@ theorem IsQueryBounded.of_word_signing_and_verification {α : Type}
 
 /-- Adapt a word-level `VqForger` at `(n, aux)` into a typed Attack Game 6.2 program over
 `forgeVqSpec (List Bool) (List Bool)`: `(false, msg)` becomes `Sum.inl msg`, and `(true, raw)`
-becomes `Sum.inr (unframe raw, dropFrame raw)` with its `Bool` verdict encoded as `[ok]`. -/
+becomes `Sum.inr (undelimit raw, dropDelimited raw)` with its `Bool` verdict encoded as `[ok]`. -/
 @[expose] def VqForger.toTyped (adversary : VqForger) (n : ℕ) (aux : List Bool) :
     ProbOracleComp (forgeVqSpec (List Bool) (List Bool)) Unit :=
   OracleComp.interpret
@@ -179,7 +180,7 @@ becomes `Sum.inr (unframe raw, dropFrame raw)` with its `Bool` verdict encoded a
         if req.1 then
           (fun ok : Bool => [ok]) <$>
             ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool))
-              (Sum.inr (unframe req.2, dropFrame req.2))
+              (Sum.inr (undelimit req.2, dropDelimited req.2))
         else
           ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool)) (Sum.inl req.2)))
     (adversary n aux)
@@ -192,7 +193,7 @@ theorem VqForger.isSigningQueryBounded_toTyped {adversary : VqForger} {n : ℕ} 
     | .inl k => ProbOracleComp.isCostBounded_sample _ (ProbComp.unifFin k)
     | .inr ⟨false, raw⟩ => IsSigningQueryBounded.query_sign raw
     | .inr ⟨true, raw⟩ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (IsSigningQueryBounded.query_verify (unframe raw, dropFrame raw))
+        (IsSigningQueryBounded.query_verify (undelimit raw, dropDelimited raw))
 
 /-- `VqForger.toTyped` preserves verification query budgets. -/
 theorem VqForger.isVerificationQueryBounded_toTyped {adversary : VqForger} {n : ℕ}
@@ -202,7 +203,7 @@ theorem VqForger.isVerificationQueryBounded_toTyped {adversary : VqForger} {n : 
     | .inl k => ProbOracleComp.isCostBounded_sample _ (ProbComp.unifFin k)
     | .inr ⟨false, raw⟩ => IsVerificationQueryBounded.query_sign raw
     | .inr ⟨true, raw⟩ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (IsVerificationQueryBounded.query_verify (unframe raw, dropFrame raw))
+        (IsVerificationQueryBounded.query_verify (undelimit raw, dropDelimited raw))
 
 /-- Multi-tape encoding of `VqOracleState (List Bool) (List Bool)` as the framed pair
 `encPair (encList (encPair encBits encBits)) encBool` of the chronological `(msg, tag)` signing
@@ -229,7 +230,7 @@ namespace MACScheme
 `sk` ([BonehShoup2023], Section 6.2, p. 221):
 * `(false, msg)`: if `msg.length == M.msgLen n`, signs `msg` under `sk`, prepends `(msg, tag)` to
   `st.log`, and returns `tag`; otherwise returns `[]` without signing or logging.
-* `(true, raw)`: decodes `(msg, tag) := (unframe raw, dropFrame raw)`, checks
+* `(true, raw)`: decodes `(msg, tag) := (undelimit raw, dropDelimited raw)`, checks
   `ok := (msg.length == M.msgLen n) && M.verify sk msg tag`, latches `st.won` when
   `ok && !st.log.contains (msg, tag)` holds, and replies `[ok]`. -/
 @[expose] noncomputable def sufCmaVqOracle (M : MACScheme) (n : ℕ) (sk : List Bool)
@@ -237,8 +238,8 @@ namespace MACScheme
     StateT (VqOracleState (List Bool) (List Bool)) ProbComp (List Bool) :=
   fun st =>
     if request.1 then
-      let msg := unframe request.2
-      let tag := dropFrame request.2
+      let msg := undelimit request.2
+      let tag := dropDelimited request.2
       let ok := (msg.length == M.msgLen n) && M.verify sk msg tag
       let fresh := !st.log.contains (msg, tag)
       pure ([ok], ⟨st.log, st.won || (ok && fresh)⟩)
@@ -337,8 +338,8 @@ theorem isPPT_sufCmaVqGame (M : MACScheme) {adversary : VqForger}
 Game 6.2, p. 221), on `M.msgLen n`-bit messages:
 * signing queries `(false, msg)` with `msg.length ≠ M.msgLen n` return `[]` without signing or
   recording `msg` in `log`;
-* verification queries `(true, raw)` decode `(msg, tag) := (unframe raw, dropFrame raw)`, return
-  `[false]` without latching `won` when `msg.length ≠ M.msgLen n`, and return `[true]` (by
+* verification queries `(true, raw)` decode `(msg, tag) := (undelimit raw, dropDelimited raw)`,
+  return `[false]` without latching `won` when `msg.length ≠ M.msgLen n`, and return `[true]` (by
   `M.verify_sign`) without latching `won` when `(msg, tag) ∈ log`. -/
 def SUFCMAVq (M : MACScheme) : Prop :=
   Game.Indistinguishable
@@ -387,7 +388,7 @@ theorem sufCmaVqGame_eq_vqForgeExperiment (M : MACScheme) (adversary : VqForger)
         (if req.1 then
           (fun ok : Bool => [ok]) <$>
             ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool))
-              (Sum.inr (unframe req.2, dropFrame req.2))
+              (Sum.inr (undelimit req.2, dropDelimited req.2))
         else
           ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool)) (Sum.inl req.2)))
     (oracle' := fun req st => ProbComp.eval (M.sufCmaVqOracle n sk req st))
@@ -511,8 +512,8 @@ theorem eval_sufCmaVqGame_sufToVqForger (M : MACScheme) {tagBound : ℕ → ℕ}
   refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨msg, tag⟩, pairs⟩ _ => ?_
   simp only [represent, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query, sufCmaVqOracle, ↓reduceIte, ProbOracleComp.runWith_pure,
-    Bool.false_or, encPair_apply, encBits_apply, unframe_frame_append, dropFrame_frame_append,
-    pmf_norm]
+    Bool.false_or, encPair_apply, encBits_apply, undelimit_delimit_append,
+    dropDelimited_delimit_append, pmf_norm]
   cases msg.length == M.msgLen n <;> cases !pairs.contains (msg, tag) <;>
     cases M.verify sk msg tag <;> rfl
 
@@ -537,7 +538,7 @@ private def vqToSufHandler (M : MACScheme) (n tagBound : ℕ) (request : Bool ×
       else
         pure ([], st)
     else if request.1 then
-      let cand := (unframe request.2, dropFrame request.2)
+      let cand := (undelimit request.2, dropDelimited request.2)
       if st.planted.rem == 0 then
         pure ([false], ⟨⟨0, true, cand⟩, st.oracleState⟩)
       else
@@ -594,7 +595,7 @@ theorem isOraclePPT_vqToSufForger (M : MACScheme) {tagBound width Qv : ℕ → �
             ((Bool × List Bool) ×
               ProbOracleComp.PlantedOracleState (List Bool × List Bool)
                 (List (List Bool × List Bool))) =>
-          pair.2.2.oracleState.contains (unframe pair.2.1.2, dropFrame pair.2.1.2))
+          pair.2.2.oracleState.contains (undelimit pair.2.1.2, dropDelimited pair.2.1.2))
         (encPair ECaller (encPair (encPair encBool encBits) encVqPlantedState))
         encBool := by
       simp only [List.contains_eq_mem]
@@ -625,7 +626,7 @@ theorem isOraclePPT_vqToSufForger (M : MACScheme) {tagBound width Qv : ℕ → �
       (fun _ _ => True) (fun _ => trivial) (by polytime)
     intro caller request st _ result hresult
     unfold vqToSufHandler at hresult
-    have hframe := length_unframe_add_dropFrame_le request.2
+    have hframe := length_undelimit_add_dropDelimited_le request.2
     split_ifs at hresult
     pick_goal 5
     · obtain ⟨tag, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
@@ -721,7 +722,7 @@ theorem eval_sufCmaGame_vqToSufForger_eq_forgeExperiment (M : MACScheme)
         (if req.1 then
           (fun ok : Bool => [ok]) <$>
             ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool))
-              (Sum.inr (unframe req.2, dropFrame req.2))
+              (Sum.inr (undelimit req.2, dropDelimited req.2))
         else
           ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool)) (Sum.inl req.2)))
     (oracle' := fun req state =>
@@ -879,8 +880,8 @@ private def vqMacToPrfStep (n : ℕ) (request : Bool × List Bool) :
     StateT (VqOracleState (List Bool) (List Bool)) (WordOracleComp Unit) (List Bool) :=
   fun st =>
     if request.1 then
-      let msg := unframe request.2
-      let tag := dropFrame request.2
+      let msg := undelimit request.2
+      let tag := dropDelimited request.2
       if (msg.length == n) && (tag.length == n) then
         if st.log.contains (msg, tag) then
           pure ([true], st)
@@ -926,7 +927,7 @@ theorem isOraclePPT_vqMacToPrfDistinguisher {adversary : VqForger}
     have hcontains : ComputableInPolyTime
         (fun pair : (ℕ × List Bool) ×
             ((Bool × List Bool) × VqOracleState (List Bool) (List Bool)) =>
-          pair.2.2.log.contains (unframe pair.2.1.2, dropFrame pair.2.1.2))
+          pair.2.2.log.contains (undelimit pair.2.1.2, dropDelimited pair.2.1.2))
         (encPair ECaller (encPair (encPair encBool encBits) encVqState))
         encBool := by
       simp only [List.contains_eq_mem]
@@ -975,7 +976,7 @@ theorem isQueryBounded_vqMacToPrfDistinguisher_of_wellFormed {adversary : VqForg
     (h : OracleComp.IsCostBounded
       (Sum.elim (fun _ => 0) fun req : Bool × List Bool =>
         if req.1 then
-          if (unframe req.2).length == n && (dropFrame req.2).length == n then 1 else 0
+          if (undelimit req.2).length == n && (dropDelimited req.2).length == n then 1 else 0
         else
           if req.2.length == n then 1 else 0)
       (adversary n []) Q) :
@@ -1012,8 +1013,8 @@ private def toBitStringVq (n : ℕ) (prog : WordOracleComp Bool Unit) :
       (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
       (fun req : Bool × List Bool =>
         if req.1 then
-          let msg := unframe req.2
-          let tag := dropFrame req.2
+          let msg := undelimit req.2
+          let tag := dropDelimited req.2
           if (msg.length == n) && (tag.length == n) then
             (fun ok : Bool => [ok]) <$>
               ProbOracleComp.query (spec := forgeVqSpec (BitString n) (BitString n))
@@ -1065,8 +1066,8 @@ private theorem eval_adapt_vqMacToPrfDistinguisher_run_pure (adversary : VqForge
   let handler : Bool × List Bool →
       ProbOracleComp (forgeVqSpec (BitString n) (BitString n)) (List Bool) := fun req =>
     if req.1 then
-      let msg := unframe req.2
-      let tag := dropFrame req.2
+      let msg := undelimit req.2
+      let tag := dropDelimited req.2
       if (msg.length == n) && (tag.length == n) then
         (fun ok : Bool => [ok]) <$>
           ProbOracleComp.query (spec := forgeVqSpec (BitString n) (BitString n))
@@ -1140,29 +1141,31 @@ private theorem eval_adapt_vqMacToPrfDistinguisher_run_pure (adversary : VqForge
             BitString.ofFn_ofList hmsg]
         · simp [beq_eq_false_iff_ne.mpr hmsg]
       · simp only [↓reduceIte]
-        by_cases hboth : ((unframe raw).length == n && (dropFrame raw).length == n) = true
-        · obtain ⟨hmsg, htag⟩ : (unframe raw).length = n ∧ (dropFrame raw).length = n := by
+        by_cases hboth : ((undelimit raw).length == n && (dropDelimited raw).length == n) = true
+        · obtain ⟨hmsg, htag⟩ : (undelimit raw).length = n ∧ (dropDelimited raw).length = n := by
             simpa [Bool.and_eq_true, beq_iff_eq] using hboth
           have hofFn_msg := BitString.ofFn_ofList hmsg
           have hofFn_tag := BitString.ofFn_ofList htag
           have hmem_iff :
-              ((BitString.ofList n (unframe raw), BitString.ofList n (dropFrame raw)) ∈ st.log) ↔
+              ((BitString.ofList n (undelimit raw), BitString.ofList n (dropDelimited raw)) ∈
+                st.log) ↔
                 ((st.log.map fun p => (List.ofFn p.1, List.ofFn p.2)).reverse.contains
-                  (unframe raw, dropFrame raw) = true) := by
+                  (undelimit raw, dropDelimited raw) = true) := by
             rw [List.contains_reverse, List.contains_iff_mem, List.mem_map]
             refine ⟨fun hm => ⟨_, hm, by simp [hofFn_msg, hofFn_tag]⟩, ?_⟩
             rintro ⟨⟨p1, p2⟩, hp, heq⟩
             rwa [← List.ofFn_injective ((Prod.mk.inj heq).1.trans hofFn_msg.symm),
               ← List.ofFn_injective ((Prod.mk.inj heq).2.trans hofFn_tag.symm)]
           by_cases hmem :
-              (BitString.ofList n (unframe raw), BitString.ofList n (dropFrame raw)) ∈ st.log
+              (BitString.ofList n (undelimit raw), BitString.ofList n (dropDelimited raw)) ∈ st.log
           · simp only [hmsg, htag, beq_self_eq_true, Bool.and_self, hmem_iff.mp hmem, ↓reduceIte,
               ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hmem,
               ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map]
             rfl
-          · have hbeq : (List.ofFn (table (BitString.ofList n (unframe raw))) == dropFrame raw) =
-                decide (table (BitString.ofList n (unframe raw)) =
-                  BitString.ofList n (dropFrame raw)) := by
+          · have hbeq : (List.ofFn (table (BitString.ofList n (undelimit raw))) ==
+              dropDelimited raw) =
+                decide (table (BitString.ofList n (undelimit raw)) =
+                  BitString.ofList n (dropDelimited raw)) := by
               rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq,
                 ← List.ofFn_injective.eq_iff, hofFn_tag]
             simp only [hmsg, htag, beq_self_eq_true, Bool.and_self,
@@ -1197,8 +1200,8 @@ theorem eval_prfRealGame_vqMacToPrfDistinguisher
   let validStep : Bool × List Bool → StateT ValidState PMF (List Bool) :=
     fun req s =>
       if req.1 then
-        let msg := unframe req.2
-        let tag := dropFrame req.2
+        let msg := undelimit req.2
+        let tag := dropDelimited req.2
         let ok := (msg.length == n) && (family sk msg == tag)
         let fresh := !s.val.log.contains (msg, tag)
         PMF.pure ([ok], ⟨⟨s.val.log, s.val.won || (ok && fresh)⟩, s.property⟩)
@@ -1242,12 +1245,12 @@ theorem eval_prfRealGame_vqMacToPrfDistinguisher
               List.take_of_length_le hfamLen.le]
           · simp [hmsg, beq_eq_false_iff_ne.mpr hmsg]
         · simp only [↓reduceIte]
-          by_cases hmsg : (unframe raw).length = n
-          · have hfamLen : (family sk (unframe raw)).length = n :=
-              hskLen ▸ hlen sk (unframe raw) (hmsg.trans hskLen.symm)
-            by_cases htag : (dropFrame raw).length = n
-            · by_cases hcont : s.val.log.contains (unframe raw, dropFrame raw) = true
-              · have heq : (family sk (unframe raw) == dropFrame raw) = true :=
+          by_cases hmsg : (undelimit raw).length = n
+          · have hfamLen : (family sk (undelimit raw)).length = n :=
+              hskLen ▸ hlen sk (undelimit raw) (hmsg.trans hskLen.symm)
+            by_cases htag : (dropDelimited raw).length = n
+            · by_cases hcont : s.val.log.contains (undelimit raw, dropDelimited raw) = true
+              · have heq : (family sk (undelimit raw) == dropDelimited raw) = true :=
                   beq_iff_eq.mpr (s.property _ (List.contains_iff_mem.mp hcont)).2.symm
                 simp only [hmsg, htag, beq_self_eq_true, Bool.and_self, ↓reduceIte, hcont, heq,
                   Bool.not_true, Bool.and_false, Bool.or_false,

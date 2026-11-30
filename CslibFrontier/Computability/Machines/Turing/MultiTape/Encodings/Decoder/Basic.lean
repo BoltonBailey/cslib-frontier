@@ -110,14 +110,14 @@ theorem option_computableInDegree (D : Decoder enc) {d e : ℕ}
 /-- Pairs are decoded from the framed first component and what follows it. -/
 def pair {β₁ β₂ : Type} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool} (D₁ : Decoder enc₁)
     (D₂ : Decoder enc₂) : Decoder (encPair enc₁ enc₂) where
-  decode w := (D₁.decode (unframe w), D₂.decode (dropFrame w))
+  decode w := (D₁.decode (undelimit w), D₂.decode (dropDelimited w))
   decode_enc p := by
-    simp [unframe_frame_append, dropFrame_frame_append, D₁.decode_enc, D₂.decode_enc]
+    simp [undelimit_delimit_append, dropDelimited_delimit_append, D₁.decode_enc, D₂.decode_enc]
   computable := by
     obtain ⟨d₁, e₁, h₁⟩ := D₁.computable
     obtain ⟨d₂, e₂, h₂⟩ := D₂.computable
-    exact ⟨_, _, (h₁.comp Internal.DecoderWords.unframe_degree).prod
-      (h₂.comp Internal.DecoderWords.dropFrame_degree)⟩
+    exact ⟨_, _, (h₁.comp Internal.DecoderWords.undelimit_degree).prod
+      (h₂.comp Internal.DecoderWords.dropDelimited_degree)⟩
 
 /-- Transport a decoder along an encoding equality and a right inverse. -/
 def map (D : Decoder enc) (f : α → β) (g : β → α) (hfg : ∀ b, f (g b) = b)

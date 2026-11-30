@@ -136,10 +136,10 @@ theorem reachesOut_clockedCoinTableProgram (hinput : (frame w).length ≤ S)
 /-- The entire clocked matrix payload is computed in native deterministic logarithmic space
 from the original framed word, with no preloaded length, clock or configuration IDs. -/
 theorem computableInLogSpace_clockedCoinTable :
-    ComputableInLogSpace (clockedCoinTable machine D d) (encFramed encBits) encBits := by
+    ComputableInLogSpace (clockedCoinTable machine D d) (encDelimited encBits) encBits := by
   refine (clockedCoinTableProgram machine D d).computableInLogSpace_of_reachesOut
     (D * Fintype.card (Register k) + d + 2) fun w => ?_
-  simp only [encFramed_apply, encBits_apply]
+  simp only [encDelimited_apply, encBits_apply]
   have hframe : (frame w).length + 1 = 2 * (w.length + 1) := by rw [length_frame]; omega
   have hN : clockedVertexBound (k := k) D d w.length + 1 ≤
       ((frame w).length + 1) ^ (D * Fintype.card (Register k) + d + 2) := by

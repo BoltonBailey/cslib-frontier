@@ -168,7 +168,7 @@ theorem kilianProverMsgDecoder_encPair_bits (root rawResp : List Bool) :
     kilianProverMsgDecoder.decode (encPair encBits encBits (root, rawResp)) =
       (root, kilianResponseDecoder.decode rawResp) := by
   simp [kilianProverMsgDecoder, Decoder.pair, Decoder.bits, encPair_apply,
-    unframe_frame_append, dropFrame_frame_append]
+    undelimit_delimit_append, dropDelimited_delimit_append]
 
 /-! ### Deterministic transcript length cap and bounded-prefix verifier -/
 

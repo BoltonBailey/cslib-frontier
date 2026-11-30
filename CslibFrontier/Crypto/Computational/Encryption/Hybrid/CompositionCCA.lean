@@ -91,15 +91,15 @@ noncomputable def hybridKEMCCAHandler (E : SymmetricCipher)
     (F : ℕ → List Bool → List Bool) (decBound : ℕ → List Bool → ℕ)
     (n : ℕ) (key ctK : List Bool) (request : Unit × List Bool) :
     WordOracleComp Unit (List Bool) :=
-  if encPair encBits encBits (unframe request.2, dropFrame request.2) == request.2 &&
-      ctSpace n (unframe request.2) then
-    if unframe request.2 == ctK then
-      pure (encOption encBits (E.decrypt n key (dropFrame request.2)))
+  if encPair encBits encBits (undelimit request.2, dropDelimited request.2) == request.2 &&
+      ctSpace n (undelimit request.2) then
+    if undelimit request.2 == ctK then
+      pure (encOption encBits (E.decrypt n key (dropDelimited request.2)))
     else do
-      let reply ← List.take (decBound n (unframe request.2)) <$>
-        ProbOracleComp.query ((), unframe request.2)
+      let reply ← List.take (decBound n (undelimit request.2)) <$>
+        ProbOracleComp.query ((), undelimit request.2)
       return encOption encBits (((Decoder.option Decoder.bits).decode reply).elim none
-        (fun k => E.decrypt n (F n k) (dropFrame request.2)))
+        (fun k => E.decrypt n (F n k) (dropDelimited request.2)))
   else pure []
 
 /-- Simulate the two public-key phases using the shown key and ciphertext. The same local
@@ -128,8 +128,8 @@ noncomputable def hybridToKEMCCA (E : SymmetricCipher)
     (ctSpace : ℕ → List Bool → Bool)
     (F : ℕ → List Bool → List Bool) (decBound : ℕ → List Bool → ℕ)
     (adversary : WordCCA2Adversary) (bit : Bool) : OracleDistinguisher := fun n input =>
-  hybridKEMCCAContinuation E ctSpace F decBound adversary bit n (unframe input)
-    (F n (unframe (dropFrame input))) (dropFrame (dropFrame input))
+  hybridKEMCCAContinuation E ctSpace F decBound adversary bit n (undelimit input)
+    (F n (undelimit (dropDelimited input))) (dropDelimited (dropDelimited input))
 
 /-- An actual decapsulation reply is fully read. Neither the `ctSpace` guard nor the source KEM
 challenge exclusion interferes, since out-of-space words and the distinguished component are
@@ -160,7 +160,7 @@ theorem run_hybridKEMCCAHandler (E : SymmetricCipher)
     simp only [hk, hctSpace, Bool.false_eq_true, ↓reduceIte, map_pure, pure_bind,
       List.take_of_length_le (hbound _),
       Decoder.decode_enc, OracleComp.interpret_pure]
-    cases decaps n sk (unframe request.2) <;> rfl
+    cases decaps n sk (undelimit request.2) <;> rfl
   · rfl
 
 private theorem interpret_substituted_unit {α : Type}
@@ -272,7 +272,7 @@ theorem eval_kemCCAIdealGame_hybridToKEMCCA (E : SymmetricCipher)
   simp only [BitString.eval_sampleList]
   congr 1 with raw : 1
   simp only [kemCCAContinuation, hybridToKEMCCA, encPair_apply, encBits_apply,
-    unframe_frame_append, dropFrame_frame_append]
+    undelimit_delimit_append, dropDelimited_delimit_append]
   exact congrArg ProbComp.eval
     (run_hybridKEMCCAContinuation E ctSpace F decaps decBound adversary bit n keys.1 keys.2
       (F n raw) kc.2 (hbound keys keys_mem))
@@ -312,7 +312,7 @@ theorem eval_kemCCARealGame_hybridToKEMCCA (E : SymmetricCipher)
         adversary bit n) := by
     intro kc hkc
     simp only [kemCCAContinuation, hybridToKEMCCA, encPair_apply, encBits_apply,
-      unframe_frame_append, dropFrame_frame_append]
+      undelimit_delimit_append, dropDelimited_delimit_append]
     rw [run_hybridKEMCCAContinuation E ctSpace F decaps decBound adversary bit n keys.1 keys.2
       (F n kc.1) kc.2 (hbound keys keys_mem)]
     have hdec : ∀ ct, hybridDecrypt ctSpace
@@ -321,9 +321,9 @@ theorem eval_kemCCARealGame_hybridToKEMCCA (E : SymmetricCipher)
         hybridDecrypt ctSpace (fun n sk ct => (decaps n sk ct).map (F n)) E.decrypt
           n keys.2 ct := by
       intro ct
-      have hk : (if unframe ct == kc.2 then some (F n kc.1)
-          else (decaps n keys.2 (unframe ct)).map (F n)) =
-          (decaps n keys.2 (unframe ct)).map (F n) := by
+      have hk : (if undelimit ct == kc.2 then some (F n kc.1)
+          else (decaps n keys.2 (undelimit ct)).map (F n)) =
+          (decaps n keys.2 (undelimit ct)).map (F n) := by
         split_ifs with hk
         · simp only [beq_iff_eq] at hk
           rw [hk, hcorrect keys keys_mem kc hkc]
@@ -439,8 +439,8 @@ private theorem isOraclePPTOn_hybridKEMCCAInterpret (E : SymmetricCipher)
   obtain ⟨c, d, hsize⟩ :=
     (computableInPolyTime_hybridKEMReply E hF).polyBounded_length.exists_le
   let resources := fun (a : α) (ct : List Bool) =>
-    (encOption encBits (E.decrypt (n a) (key a) (dropFrame ct))).length +
-      c * (2 * n a + 2 * (dropFrame ct).length + decBound (n a) (unframe ct) + 5) ^ d
+    (encOption encBits (E.decrypt (n a) (key a) (dropDelimited ct))).length +
+      c * (2 * n a + 2 * (dropDelimited ct).length + decBound (n a) (undelimit ct) + 5) ^ d
   have hres : ComputableInPolyTime (fun p : α × List Bool => resources p.1 p.2)
       (encPair input encBits) encUnary := by
     polytime [resources]
@@ -457,9 +457,9 @@ private theorem isOraclePPTOn_hybridKEMCCAInterpret (E : SymmetricCipher)
     · obtain ⟨raw, hraw, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hreply
       cases OracleComp.eq_of_mem_supportWith_pure hreply
       obtain ⟨full, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hraw
-      have hlen := List.length_take_le (decBound (n a) (unframe request.2)) full
-      have h := hsize (n a, dropFrame request.2,
-        full.take (decBound (n a) (unframe request.2)))
+      have hlen := List.length_take_le (decBound (n a) (undelimit request.2)) full
+      have h := hsize (n a, dropDelimited request.2,
+        full.take (decBound (n a) (undelimit request.2)))
       simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply] at h
       exact (h.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))).trans
         (Nat.le_add_left _ _)

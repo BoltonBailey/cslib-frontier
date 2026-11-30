@@ -133,7 +133,7 @@ theorem snoc {ε : Type} (enc : ε ↪ List Bool) :
   of_inO (((ComputableInO.fst (encList enc) enc).append
     ((ComputableInO.of_linear (.of_frame fun _ => rfl)).comp_linear
       (ComputableInO.snd (encList enc) enc))
-    (enc₂ := encFramed enc) fun _ => by simp).mono
+    (enc₂ := encDelimited enc) fun _ => by simp).mono
     (T' := fun p => (encPair (encList enc) enc p).length) 2
     (fun _ => by omega) (fun _ => by omega))
 

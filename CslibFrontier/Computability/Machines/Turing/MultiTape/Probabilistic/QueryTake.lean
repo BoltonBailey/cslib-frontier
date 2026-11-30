@@ -20,9 +20,9 @@ import CslibFrontier.Tactic.SuppCases
 # Fair-bit and bounded-prefix oracle query machines
 
 `coinMachine` emits a single fair bit in one step. `queryTakePTM op` realizes the primitive
-bounded-prefix oracle call on an encoded pair `encPair encBits encUnary (q, limit)`: it unframes `q`
-into channel `op`'s query buffer, submits the query once, copies at most `limit` reply bits while
-scanning the unary limit, and rewinds the input head.
+bounded-prefix oracle call on an encoded pair `encPair encBits encUnary (q, limit)`: it undelimits
+`q` into channel `op`'s query buffer, submits the query once, copies at most `limit` reply bits
+while scanning the unary limit, and rewinds the input head.
 
 ## Main definitions
 
@@ -99,7 +99,7 @@ instance : Finite QueryTakeState :=
       | .copyReply => 3)
     (fun a b h => by cases a <;> cases b <;> simp_all)
 
-/-- Unframe the query word from the input into channel `op`, submit the query, and copy at most
+/-- Undelimit the query word from the input into channel `op`, submit the query, and copy at most
 `limit` reply bits while scanning the unary suffix. -/
 def queryTakeCore (op : Operation) : MultiTapePTM 0 Bool QueryTakeState Operation where
   initial := .marker

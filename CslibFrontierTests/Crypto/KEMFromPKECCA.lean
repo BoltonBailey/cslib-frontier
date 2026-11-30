@@ -59,33 +59,33 @@ def tagDecrypt (_ : ℕ) (_ : List Bool) (ct : List Bool) : Option (List Bool) :
 /-- Query the flipped tag and compare its bounded reply to the shown key. Reading at most
 `shownKey.length + 1` bits gives a strict oracle-PPT adversary even for arbitrarily long replies. -/
 def tagDistinguisher : OracleDistinguisher := fun _ input => do
-  let key := unframe (dropFrame input)
-  let ct := dropFrame (dropFrame input)
+  let key := undelimit (dropDelimited input)
+  let ct := dropDelimited (dropDelimited input)
   let reply ← List.take (key.length + 1) <$>
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), true :: ct.tail)
   return reply == true :: key
 
 theorem tagDistinguisher_ppt : IsOraclePPT encBool tagDistinguisher := by
   have hquery : IsOraclePPTOn (encPair encUnary encBits) encBits
-      (fun p : ℕ × List Bool => List.take ((unframe (dropFrame p.2)).length + 1) <$>
+      (fun p : ℕ × List Bool => List.take ((undelimit (dropDelimited p.2)).length + 1) <$>
         ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), true :: (dropFrame (dropFrame p.2)).tail)) :=
+          ((), true :: (dropDelimited (dropDelimited p.2)).tail)) :=
     IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)
-  exact (hquery.map_with (f := fun p reply => reply == true :: unframe (dropFrame p.2))
+  exact (hquery.map_with (f := fun p reply => reply == true :: undelimit (dropDelimited p.2))
     (by fun_prop)).isOraclePPT
 
 /-- The second query is chosen only after observing rejection of the first, challenge query. -/
 def adaptiveTagDistinguisher : OracleDistinguisher := fun n input => do
   let reply ← List.take 1 <$>
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-      ((), dropFrame (dropFrame input))
+      ((), dropDelimited (dropDelimited input))
   if reply.isEmpty then tagDistinguisher n input else pure false
 
 theorem adaptiveTagDistinguisher_ppt : IsOraclePPT encBool adaptiveTagDistinguisher := by
   have hfirst : IsOraclePPTOn (encPair encUnary encBits) encBits
       (fun p : ℕ × List Bool => List.take 1 <$>
         ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), dropFrame (dropFrame p.2))) :=
+          ((), dropDelimited (dropDelimited p.2))) :=
     IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)
   apply IsOraclePPTOn.isOraclePPT
   exact hfirst.bind_with (IsOraclePPTOn.cond (by fun_prop)
@@ -98,7 +98,7 @@ private theorem eval_adaptiveContinuation (n : ℕ) (sk pk k ct : List Bool) :
       ProbComp.eval
         (kemCCAContinuation (fun _ _ => true) tagDecrypt tagDistinguisher n sk pk k ct) := by
   simp only [kemCCAContinuation, adaptiveTagDistinguisher, encPair_apply, encBits_apply,
-    dropFrame_frame_append]
+    dropDelimited_delimit_append]
   simp only [OracleComp.interpret_bind, OracleComp.interpret_map,
     ProbOracleComp.interpret_query, StateT.run_bind, StateT.run_map]
   simp [StateT.run, cca2Phase2Oracle]
@@ -171,7 +171,7 @@ private theorem eval_tagContinuation (n : ℕ) (k shown : List Bool)
       n [] [] shown (false :: k)) =
       PMF.pure (decide (shown = k)) := by
   simp only [kemCCAContinuation, tagDistinguisher, encPair_apply, encBits_apply,
-    unframe_frame_append, dropFrame_frame_append, List.tail_cons]
+    undelimit_delimit_append, dropDelimited_delimit_append, List.tail_cons]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure,
     OracleComp.interpret_bind, OracleComp.interpret_pure, OracleComp.interpret_map,
     ProbOracleComp.interpret_query, StateT.run_bind, StateT.run_pure, StateT.run_map]

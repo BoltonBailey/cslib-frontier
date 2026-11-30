@@ -1884,8 +1884,8 @@ noncomputable def signingPairOracle (M : NonceMACScheme) (n : ℕ) (sk : List Bo
     (request : Unit × List Bool) :
     StateT (List ((List Bool × List Bool) × List Bool)) ProbComp (List Bool) :=
   fun queriedTriples =>
-    let msg := unframe request.2
-    let nonce := dropFrame request.2
+    let msg := undelimit request.2
+    let nonce := dropDelimited request.2
     if (msg.length == M.msgLen n) && (nonce.length == M.nonceLen n) then do
       let tag ← M.sign sk msg nonce
       return (tag, ((msg, nonce), tag) :: queriedTriples)
@@ -1965,9 +1965,9 @@ theorem isPPTOn_run_signingPairOracle (M : NonceMACScheme) {adversary : NonceMAC
   · simp only [ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hresult
     obtain ⟨tag, htag, rfl⟩ := hresult
-    have htagLen := hlen (caller.2, unframe request.2, dropFrame request.2) tag htag
+    have htagLen := hlen (caller.2, undelimit request.2, dropDelimited request.2) tag htag
     simp only [encBits_apply, length_encPair] at htagLen
-    have hframe := length_unframe_add_dropFrame_le request.2
+    have hframe := length_undelimit_add_dropDelimited_le request.2
     have htag_le : tag.length ≤ c * (2 * caller.2.length + request.2.length + 3) ^ d :=
       htagLen.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
     refine ⟨trivial, by dsimp only; omega, ?_⟩

@@ -185,29 +185,29 @@ theorem PSPACE_subset_MA_of_PSPACE_subset_PPoly
     ⟨Polynomial.C c * (Polynomial.X + 1) ^ d, fun n => by simp⟩
   -- the prover computed from the advice
   obtain ⟨G', hG'def⟩ : ∃ G' : List Bool × (History × List Bool) → List Bool, G' = fun z =>
-      (G (dropFrame z.1, encReplyInput encBits (unframe z.1, z.2))).take
-        (c * ((unframe z.1).length + 1) ^ d) := ⟨_, rfl⟩
+      (G (dropDelimited z.1, encReplyInput encBits (undelimit z.1, z.2))).take
+        (c * ((undelimit z.1).length + 1) ^ d) := ⟨_, rfl⟩
   have hG'eval (w : List Bool) (h : History) (q : List Bool) : G' (w, (h, q)) =
-      (G (dropFrame w, encReplyInput encBits (unframe w, (h, q)))).take
-        (c * ((unframe w).length + 1) ^ d) := by rw [hG'def]
+      (G (dropDelimited w, encReplyInput encBits (undelimit w, (h, q)))).take
+        (c * ((undelimit w).length + 1) ^ d) := by rw [hG'def]
   have hG' : ComputableInPolyTime G' (encPair encBits (encPair encHistory encBits)) encBits := by
-    have hu : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => unframe z.1)
+    have hu : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => undelimit z.1)
         (encPair encBits (encPair encHistory encBits)) encBits :=
-      ComputableInPolyTime.unframe.comp (ComputableInPolyTime.fst _ _)
-    have hd : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => dropFrame z.1)
+      ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.fst _ _)
+    have hd : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => dropDelimited z.1)
         (encPair encBits (encPair encHistory encBits)) encBits :=
-      ComputableInPolyTime.dropFrame.comp (ComputableInPolyTime.fst _ _)
+      ComputableInPolyTime.dropDelimited.comp (ComputableInPolyTime.fst _ _)
     have hr : ComputableInPolyTime (fun z : List Bool × (History × List Bool) => z.2)
         (encPair encBits (encPair encHistory encBits)) (encPair encHistory encBits) :=
       ComputableInPolyTime.snd _ _
     have henc : ComputableInPolyTime
         (fun z : List Bool × (History × List Bool) =>
-          encReplyInput encBits (unframe z.1, z.2))
+          encReplyInput encBits (undelimit z.1, z.2))
         (encPair encBits (encPair encHistory encBits)) encBits :=
       (ComputableInPolyTime.of_eq (f := encReplyInput encBits) (encOut := encBits)
         fun _ => rfl).comp (hu.prod hr)
     have hcount : ComputableInPolyTime
-        (fun z : List Bool × (History × List Bool) => c * ((unframe z.1).length + 1) ^ d)
+        (fun z : List Bool × (History × List Bool) => c * ((undelimit z.1).length + 1) ^ d)
         (encPair encBits (encPair encHistory encBits)) encUnary :=
       ((ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp
         (ComputableInPolyTime.length_bits_comp hu)).of_enc_eq fun z => by simp
@@ -219,7 +219,7 @@ theorem PSPACE_subset_MA_of_PSPACE_subset_PPoly
   have hw : ∀ h q, G' (frame a ++ w₀, (h, q)) =
       (G (w₀, encReplyInput encBits (a, (h, q)))).take (c * ((encBits a).length + 1) ^ d) := by
     intro h q
-    rw [hG'eval, unframe_frame_append, dropFrame_frame_append]
+    rw [hG'eval, undelimit_delimit_append, dropDelimited_delimit_append]
     rfl
   have hρw (h : History) (q : List Bool) : (G' (frame a ++ w₀, (h, q))).length ≤
       c * ((encBits a).length + 1) ^ d := by

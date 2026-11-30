@@ -121,7 +121,7 @@ example :
     let sk : CramerShoupSK ℕ := ⟨1, 2, 3, 4, 5, 6⟩
     let u := (4 : ℕ).bits
     let pk := decodeCramerShoupPublicKeyWords
-      (dropFrame (schnorrGroups.encodeCramerShoupPublicKey d23 u sk))
+      (dropDelimited (schnorrGroups.encodeCramerShoupPublicKey d23 u sk))
     let m := (3 : ℕ).bits
     let ct := schnorrGroups.encodeCramerShoupEncrypt testHash d23 pk m [] 7
     let adHash (p : schnorrGroups.Desc × List Bool) : List Bool := p.2.reverse.take 3
@@ -146,7 +146,7 @@ example :
     let sk : CramerShoupSK ℕ := ⟨1, 0, 3, 0, 5, 0⟩
     let u := (4 : ℕ).bits
     let pk := decodeCramerShoupPublicKeyWords
-      (dropFrame (schnorrGroups.encodeCramerShoupPublicKey d23 u sk))
+      (dropDelimited (schnorrGroups.encodeCramerShoupPublicKey d23 u sk))
     let m := (3 : ℕ).bits
     let dhCt := schnorrGroups.encodeCramerShoupEncrypt testHash d23 pk m [] 1
     let nonDH_v := (2 : ℕ).bits
@@ -199,7 +199,7 @@ example :
     let sk : CramerShoupSK ℕ := ⟨1, 2, 3, 4, 5, 6⟩
     let u := (4 : ℕ).bits
     let pkWord := schnorrGroups.withKey.encodeCramerShoupPublicKey (d23, hk) u sk
-    let pk := decodeCramerShoupPublicKeyWords (dropFrame pkWord)
+    let pk := decodeCramerShoupPublicKeyWords (dropDelimited pkWord)
     let m := (3 : ℕ).bits
     let ct := schnorrGroups.withKey.encodeCramerShoupEncrypt testKeyedHash
       (d23, cramerShoupPkHashKey pkWord) pk m [] 7

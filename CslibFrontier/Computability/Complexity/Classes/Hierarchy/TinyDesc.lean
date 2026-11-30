@@ -21,7 +21,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 # Tiny descriptions
 
 The space hierarchy below linear space diagonalizes only over inputs whose framed description is
-*tiny*: `2 ^ |unframe x| ≤ Nat.size |x|`, that is, at most `log₂ |x| + 1`
+*tiny*: `2 ^ |undelimit x| ≤ Nat.size |x|`, that is, at most `log₂ |x| + 1`
 (`Cslib.Complexity.Diagonal.tinyDesc`). Decoding a description of `L` bits takes space polynomial
 in `L`, of a degree fixed by the decoder, hence `O(2 ^ L)`, which is `O(log |x|)`. So a diagonal
 reading its input in place decodes its description in logarithmic space
@@ -59,20 +59,20 @@ namespace Cslib.Complexity.Diagonal
 
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal
 
-/-- The description framed at the start of `x` is *tiny*: `2 ^ |unframe x| ≤ Nat.size |x|`, the
+/-- The description framed at the start of `x` is *tiny*: `2 ^ |undelimit x| ≤ Nat.size |x|`, the
 number of binary digits of the length of `x`. -/
-@[expose] def tinyDesc (x : List Bool) : Bool := decide (2 ^ (unframe x).length ≤ x.length.size)
+@[expose] def tinyDesc (x : List Bool) : Bool := decide (2 ^ (undelimit x).length ≤ x.length.size)
 
 /-- Tininess compares the length of the description with the binary length of the binary length of
 the word. -/
 theorem tinyDesc_eq_decide (x : List Bool) :
-    tinyDesc x = decide ((unframe x).length < x.length.size.size) :=
+    tinyDesc x = decide ((undelimit x).length < x.length.size.size) :=
   decide_eq_decide.mpr Nat.lt_size.symm
 
 /-- The description framed at the start of `x` when it is tiny, and the empty word otherwise. -/
-def tinyCut (x : List Bool) : List Bool := if tinyDesc x then unframe x else []
+def tinyCut (x : List Bool) : List Bool := if tinyDesc x then undelimit x else []
 
-theorem tinyCut_of_tinyDesc {x : List Bool} (h : tinyDesc x = true) : tinyCut x = unframe x := by
+theorem tinyCut_of_tinyDesc {x : List Bool} (h : tinyDesc x = true) : tinyCut x = undelimit x := by
   simp [tinyCut, h]
 
 /-- A cut description is tiny: `2 ^ |tinyCut x| ≤ log₂ |x| + 1`. -/
@@ -87,7 +87,7 @@ theorem two_pow_length_tinyCut_le (x : List Bool) :
 /-- **A description padded to doubly exponential length is tiny.** -/
 theorem tinyDesc_frame_append {w pad : List Bool} (h : 2 ^ 2 ^ w.length ≤ pad.length) :
     tinyDesc (frame w ++ pad) = true := by
-  rw [tinyDesc, unframe_frame_append, decide_eq_true_eq]
+  rw [tinyDesc, undelimit_delimit_append, decide_eq_true_eq]
   exact (Nat.lt_size.mpr (h.trans (by rw [List.length_append]; omega))).le
 
 /-! ### Tiny descriptions in logarithmic space -/
@@ -95,7 +95,7 @@ theorem tinyDesc_frame_append {w pad : List Bool} (h : 2 ^ 2 ^ w.length ≤ pad.
 /-- **Tininess is decided in logarithmic space**, by comparing unary numbers. -/
 theorem computableInLogSpace_tinyDesc : ComputableInLogSpace tinyDesc encBits encBool :=
   (by fun_prop :
-    ComputableInLogSpace (fun x : List Bool => decide ((unframe x).length < x.length.size.size))
+    ComputableInLogSpace (fun x : List Bool => decide ((undelimit x).length < x.length.size.size))
       encBits encBool).congr_fun tinyDesc_eq_decide
 
 /-- **Tiny descriptions are cut out in logarithmic space.** -/

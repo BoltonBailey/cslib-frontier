@@ -324,12 +324,12 @@ private theorem computableInPolyTime_extArity :
     congrArg encNat (extArity_eq op)
 
 /-- Decode a raw certificate bit string `w` into a valid `r`-input single-output `ACC⁰` witness
-circuit of depth at most `d`, reading the canonical framed code at the start of `w` via `unframe w`.
-Returns `none` on non-canonical words, malformed codes, wrong output count, out-of-range wires,
-or depth `> d`. -/
+circuit of depth at most `d`, reading the canonical framed code at the start of `w` via
+`undelimit w`. Returns `none` on non-canonical words, malformed codes, wrong output count,
+out-of-range wires, or depth `> d`. -/
 def decodeExtWitness (d r : ℕ) (w : List Bool) :
     Option (Circuit Unbounded.extSignature r 1) :=
-  let u := unframe w
+  let u := undelimit w
   let code := decExtCode.decode u
   if Circuit.encCode Unbounded.encExtOp code = u then
     match Circuit.ofCode (σ := Unbounded.extSignature) r 1 code with
@@ -342,7 +342,7 @@ padding bits. -/
 theorem decodeExtWitness_frame_append {d r : ℕ} (W : Circuit Unbounded.extSignature r 1)
     (hdepth : W.depth ≤ d) (pad : List Bool) :
     decodeExtWitness d r (frame (Circuit.encCode Unbounded.encExtOp W.code) ++ pad) = some W := by
-  simp only [decodeExtWitness, unframe_frame_append, decExtCode.decode_enc, ↓reduceIte,
+  simp only [decodeExtWitness, undelimit_delimit_append, decExtCode.decode_enc, ↓reduceIte,
     Circuit.ofCode_code, hdepth]
 
 /-- Decoding rejects a valid circuit whose depth exceeds the cap `d`. -/
@@ -350,13 +350,13 @@ theorem decodeExtWitness_eq_none_of_depth_gt {d r : ℕ} (W : Circuit Unbounded.
     (hdepth : d < W.depth) (pad : List Bool) :
     decodeExtWitness d r (frame (Circuit.encCode Unbounded.encExtOp W.code) ++ pad) = none := by
   have hnot : ¬ W.depth ≤ d := Nat.not_le.mpr hdepth
-  simp only [decodeExtWitness, unframe_frame_append, decExtCode.decode_enc, ↓reduceIte,
+  simp only [decodeExtWitness, undelimit_delimit_append, decExtCode.decode_enc, ↓reduceIte,
     Circuit.ofCode_code, hnot]
 
 /-- Decoding rejects the empty (non-canonical) certificate word. -/
 theorem decodeExtWitness_nil (d r : ℕ) : decodeExtWitness d r [] = none := by
   unfold decodeExtWitness
-  dsimp only [unframe]
+  dsimp only [undelimit]
   split_ifs with h
   · have := congrArg List.length h
     simp [Circuit.encCode] at this
@@ -370,14 +370,14 @@ theorem depth_and_codeLength_of_decodeExtWitness_eq_some {d r : ℕ} {w : List B
   unfold decodeExtWitness at h
   dsimp only at h
   split_ifs at h with hcan
-  rcases hof : Circuit.ofCode (σ := Unbounded.extSignature) r 1 (decExtCode.decode (unframe w))
+  rcases hof : Circuit.ofCode (σ := Unbounded.extSignature) r 1 (decExtCode.decode (undelimit w))
     with _ | W'
   · simp [hof] at h
   · simp only [hof] at h
     split_ifs at h with hd
     obtain rfl := Option.some.inj h
     rw [Circuit.code_of_ofCode_eq_some hof, hcan]
-    have := length_unframe_add_dropFrame_le w
+    have := length_undelimit_add_dropDelimited_le w
     exact ⟨hd, by omega⟩
 
 /-- The constant `true` circuit is always satisfiable. -/
@@ -552,13 +552,13 @@ theorem computableInPolyTime_decodeExtWitness {α : Type} {enc : α ↪ List Boo
       enc (encOption (Unbounded.encExtCircuit 1)) := by
   let encC := Circuit.encCode Unbounded.encExtOp
   let encRaw := encPair encUnary encC
-  let dec (a : α) := decExtCode.decode (unframe (w a))
+  let dec (a : α) := decExtCode.decode (undelimit (w a))
   have hrP : ComputableInPolyTime (fun a : α => r a) enc encUnary := hr
-  have hu : ComputableInPolyTime (fun a : α => unframe (w a)) enc encBits :=
-    Internal.DecoderWords.unframe_degree.computableInPolyTime.comp hw
+  have hu : ComputableInPolyTime (fun a : α => undelimit (w a)) enc encBits :=
+    Internal.DecoderWords.undelimit_degree.computableInPolyTime.comp hw
   have hcode : ComputableInPolyTime dec enc encC := decExtCode.computableInPolyTime.comp hu
   have hcan : ComputableInPolyTime
-      (fun a : α => decide (Circuit.encCode Unbounded.encExtOp (dec a) = unframe (w a)))
+      (fun a : α => decide (Circuit.encCode Unbounded.encExtOp (dec a) = undelimit (w a)))
       enc encBool :=
     ComputableInPolyTime.decide_eq' (hcode.of_enc_eq (encD := encBits) fun _ => rfl) hu
   have hck := Circuits.computableInPolyTime_codeCheck computableInPolyTime_extArity hrP hcode.fst'
@@ -579,14 +579,14 @@ theorem computableInPolyTime_decodeExtWitness {α : Type} {enc : α ↪ List Boo
   have hvalid := ComputableInPolyTime.bool_and' hcan
     (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and' hck hlen1) houtLt)
   let rawOpt (a : α) : Option (Σ n, Circuit Unbounded.extSignature n 1) :=
-    if Circuit.encCode Unbounded.encExtOp (dec a) = unframe (w a) then
+    if Circuit.encCode Unbounded.encExtOp (dec a) = undelimit (w a) then
       (Circuit.ofCode (σ := Unbounded.extSignature) (r a) 1 (dec a)).map fun W => ⟨r a, W⟩
     else none
   have hrawOpt : ComputableInPolyTime rawOpt enc (encOption (Unbounded.encExtCircuit 1)) := by
     refine (hvalid.ite ((ComputableInPolyTime.optionSome encRaw).comp (hrP.prod hcode))
       (.const none)).of_enc_eq fun a => ?_
     dsimp only [rawOpt, Function.comp_apply]
-    by_cases hcanp : Circuit.encCode Unbounded.encExtOp (dec a) = unframe (w a)
+    by_cases hcanp : Circuit.encCode Unbounded.encExtOp (dec a) = undelimit (w a)
     · have hval : (codeCheck Unbounded.extSignature (r a) (dec a).1 &&
           decide ((dec a).2.length = 1) &&
           decide ((dec a).2.getD 0 0 < r a + (dec a).1.length)) =
@@ -619,7 +619,7 @@ theorem computableInPolyTime_decodeExtWitness {α : Type} {enc : α ↪ List Boo
     dsimp only [witnessOpt, rawOpt, decodeExtWitness, dec]
     split_ifs with hcanp
     · cases hof : Circuit.ofCode (σ := Unbounded.extSignature) (r a) 1
-          (decExtCode.decode (unframe (w a))) with
+          (decExtCode.decode (undelimit (w a))) with
       | none => rfl
       | some W =>
         simp only [Option.map_some, Option.elim_some, decide_eq_true_eq]

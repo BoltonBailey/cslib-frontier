@@ -341,22 +341,23 @@ theorem mem_MA_of_adviceProver {verifier : α → WordOracleComp Unit Bool}
   have hT (a : α) : T.eval (enc a).length = c * ((enc a).length + 1) ^ d := by simp [hTdef]
   have hN (a : α) : N.eval (enc a).length = 2 * ℓ.eval (enc a).length + 1 := by simp [hNdef]
   obtain ⟨V, hVdef⟩ : ∃ V : α × List Bool → Bool, V = fun z =>
-    decide ((directRun M (fun h q => (G (unframe (z.2.take (N.eval (enc z.1).length)),
+    decide ((directRun M (fun h q => (G (undelimit (z.2.take (N.eval (enc z.1).length)),
       (h, q))).take (ρ.eval (enc z.1).length)) (enc z.1)
         (z.2.drop (N.eval (enc z.1).length))).tapes.output = [true]) := ⟨_, rfl⟩
   have hVeval (a : α) (y : Fin (N.eval (enc a).length) → Bool) (r : List Bool) :
       V (a, List.ofFn y ++ r) = decide ((directRun M (fun h q =>
-        (G (unframe (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) (enc a) r).tapes.output =
+        (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) (enc a)
+          r).tapes.output =
           [true]) := by
     simp only [hVdef, List.take_left' List.length_ofFn, List.drop_left' List.length_ofFn]
   have hcount (a : α) (y : Fin (N.eval (enc a).length) → Bool) :
       acceptProb (verifier a) (Prover.ofHistoryFun fun h q =>
-        (G (unframe (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) =
+        (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) =
         ((Finset.univ.filter fun r : Fin (T.eval (enc a).length) → Bool =>
           V (a, List.ofFn y ++ List.ofFn r) = true).card : ENNReal) /
           (2 ^ T.eval (enc a).length : ℕ) := by
     have h := acceptProb_ofHistoryFun M (fun S oracle s => hreal a S oracle s)
-      (fun h q => (G (unframe (List.ofFn y), (h, q))).take (ρ.eval (enc a).length))
+      (fun h q => (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length))
     rw [← hT a] at h
     simpa only [hVeval, decide_eq_true_eq] using h
   have hpos (a : α) : (2 ^ T.eval (enc a).length : ℕ) ≠ 0 := by positivity
@@ -384,23 +385,23 @@ theorem mem_MA_of_adviceProver {verifier : α → WordOracleComp Unit Bool}
       (ComputableInPolyTime.snd enc encBits) hlen
     have hall : ComputableInPolyTime (fun z : α × List Bool =>
         (enc z.1, z.2.drop (N.eval (enc z.1).length),
-          unframe (z.2.take (N.eval (enc z.1).length))))
+          undelimit (z.2.take (N.eval (enc z.1).length))))
         (encPair enc encBits) (encPair encBits (encPair encBits encBits)) :=
-      hx.prod (hdrop.prod (ComputableInPolyTime.unframe.comp htake))
+      hx.prod (hdrop.prod (ComputableInPolyTime.undelimit.comp htake))
     rw [hVdef]
     have hcomp := hAcc.comp hall
     exact hcomp
   · obtain ⟨w, hw, hρw, hacc⟩ := hcomplete a ha
     have hlen : (BitString.padWord (ℓ.eval (enc a).length) w).length = N.eval (enc a).length := by
       rw [BitString.length_padWord hw, hN]
-    obtain ⟨y, hy⟩ : ∃ y : Fin (N.eval (enc a).length) → Bool, unframe (List.ofFn y) = w :=
+    obtain ⟨y, hy⟩ : ∃ y : Fin (N.eval (enc a).length) → Bool, undelimit (List.ofFn y) = w :=
       ⟨BitString.ofList _ (BitString.padWord (ℓ.eval (enc a).length) w), by
         rw [BitString.ofFn_ofList hlen]
         simp [BitString.padWord]⟩
     subst hy
     refine ⟨y, ?_⟩
-    have hfun : (fun h q => (G (unframe (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) =
-        fun h q => G (unframe (List.ofFn y), (h, q)) :=
+    have hfun : (fun h q => (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) =
+        fun h q => G (undelimit (List.ofFn y), (h, q)) :=
       funext fun h => funext fun q => List.take_of_length_le (hρw h q)
     rw [← hfun, hcount a y,
       show (2 / 3 : ENNReal) = ((2 : ℕ) : ENNReal) / ((3 : ℕ) : ENNReal) by norm_num,
@@ -408,7 +409,7 @@ theorem mem_MA_of_adviceProver {verifier : α → WordOracleComp Unit Bool}
     unfold BoundedErrorAt
     exact hacc.trans_eq (Nat.mul_comm _ _)
   · have h := hsound a ha (Prover.ofHistoryFun fun h q =>
-      (G (unframe (List.ofFn y), (h, q))).take (ρ.eval (enc a).length))
+      (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length))
     rw [hcount a y,
       show (1 / 3 : ENNReal) = ((1 : ℕ) : ENNReal) / ((3 : ℕ) : ENNReal) by norm_num,
       ENNReal.natCast_div_le_natCast_div_iff (hpos a) (by norm_num)] at h

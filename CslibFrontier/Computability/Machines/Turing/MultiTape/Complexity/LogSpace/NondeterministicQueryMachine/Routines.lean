@@ -143,9 +143,9 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
   obtain ⟨TC, cC, hC, -⟩ := Internal.NormalForm.space (passCont_inSpace hhalted false)
   obtain ⟨TF, cF, hF, -⟩ := Internal.NormalForm.space (passFinish_inSpace haccept false)
   obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_frame (f := id)
-    (encIn := encPass encS) (encMid := encFramed (encPass encS)) fun _ => rfl
-  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_unframe (f := id)
-    (encIn := encFramed (encPass encS)) (encMid := encPass encS) fun s => by simp
+    (encIn := encPass encS) (encMid := encDelimited (encPass encS)) fun _ => rfl
+  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_undelimit (f := id)
+    (encIn := encDelimited (encPass encS)) (encMid := encPass encS) fun s => by simp
   obtain ⟨cfl, hfl⟩ := Internal.NormalForm.linear linear_flagWord
   obtain ⟨cI', hI'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hI
   obtain ⟨cN', hN'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hN
@@ -287,7 +287,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     have := hsmall a
     have := hk false
     have := hcIU a
-    simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame,
+    simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame,
       encBool_apply, encBits_apply, List.length_singleton]
     omega
   · intro a s hs b flag
@@ -329,7 +329,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
         have h₁ := hq (j + 1) hj
         have hu := hU_bounds h₁ false
         dsimp only [q] at ht h₀ h₁ hu
-        simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame,
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame,
           ← streamState_succ ((s, 0, none) : PassState σ) _ _ hj,
           encBool_apply, List.length_singleton]
         omega)
@@ -339,7 +339,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
         have hu := hU_bounds h₁ false
         have hn := hm₄ (a := a) (n := 2 * (encPass encS (q j)).length + 1 + 1) (by omega)
         dsimp only [q] at h₀ h₁ hu hn
-        simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame,
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame,
           ← streamState_succ ((s, 0, none) : PassState σ) _ _ hj,
           length_encPair, encBool_apply, List.length_singleton] at h₀ h₁ hu hn ⊢
         omega)
@@ -350,18 +350,18 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     have hEe := (hPE₀ (q (enc a).length)).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) le_rfl
       (show _ ≤ 10 * U a + 4 * L a + 3 * (m + 4) + 12 by
         have := hU_bounds hqn b
-        simp only [id_eq, encFramed_apply, length_frame]; omega)
+        simp only [id_eq, encDelimited_apply, length_frame]; omega)
     have hNe := (hPN₀ b (q (enc a).length)).imp (fun _ _ h => h)
       (fun _ _ _ _ _ h => by
-        simpa only [Function.comp_apply, id_eq, encFramed_apply, hend] using h) le_rfl
+        simpa only [Function.comp_apply, id_eq, encDelimited_apply, hend] using h) le_rfl
       (show _ ≤ 30 * U a + 4 * (m + 4) + 20 by
         have := hU_bounds hqn b; have := hU_bounds hq' b
-        simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame, hend]; omega)
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame, hend]; omega)
     have hCm := (hC₀ q').imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) le_rfl
       (show _ ≤ 30 * U a + 4 * (m + 4) + 20 by
         have := hU_bounds hq' b; have := hU_bounds (hL1 a) b
         have : (encBits (flagWord (passCont (M.withChoice false) q'))).length ≤ 1 := hflag _
-        simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame,
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame,
           encBool_apply, List.length_singleton]; omega)
     have h := transformsTapes_passTM hVN hVW hNW hVC (enc a)
       (frame (encPass encS ((s, 0, none) : PassState σ)))
@@ -397,7 +397,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     have := hflag flag
     have := hsmall a
     have := hk false
-    simp only [id_eq, encFramed_apply, length_frame]
+    simp only [id_eq, encDelimited_apply, length_frame]
     omega
 
 end Turing.NondeterministicQueryMachine

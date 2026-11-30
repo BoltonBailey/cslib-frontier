@@ -157,7 +157,7 @@ def micaliProofDecoder : Decoder encMicaliProof :=
 bits within its first `2 * σ + 1` bits. -/
 def micaliHasRootPrefix (σ : ℕ) (rawProof : List Bool) : Bool :=
   let pfx := rawProof.take (2 * σ + 1)
-  let root := unframe pfx
+  let root := undelimit pfx
   decide (root.length ≤ σ) && (pfx.take (2 * root.length + 1) == frame root)
 
 theorem micaliHasRootPrefix_encMicaliProof {σ : ℕ} (prf : MicaliProof)
@@ -168,29 +168,29 @@ theorem micaliHasRootPrefix_encMicaliProof {σ : ℕ} (prf : MicaliProof)
         (encKilianResponse prf.response).take (2 * σ + 1 - (frame prf.root).length) := by
     simp only [encMicaliProof_apply, encPair_apply, encBits_apply]
     rw [List.take_append, List.take_of_length_le (by rw [length_frame]; omega)]
-  simp only [micaliHasRootPrefix, hpfx, unframe_frame_append, hroot, decide_true, Bool.true_and,
+  simp only [micaliHasRootPrefix, hpfx, undelimit_delimit_append, hroot, decide_true, Bool.true_and,
     beq_iff_eq]
   rw [List.take_append, length_frame, Nat.sub_self, List.take_zero, List.append_nil,
     ← length_frame (w := prf.root), List.take_length]
 
-theorem unframe_take_of_micaliHasRootPrefix {σ : ℕ} {rawProof : List Bool}
+theorem undelimit_take_of_micaliHasRootPrefix {σ : ℕ} {rawProof : List Bool}
     (h : micaliHasRootPrefix σ rawProof = true) :
-    let root := unframe (rawProof.take (2 * σ + 1))
-    root.length ≤ σ ∧ frame root <+: rawProof ∧ unframe rawProof = root := by
+    let root := undelimit (rawProof.take (2 * σ + 1))
+    root.length ≤ σ ∧ frame root <+: rawProof ∧ undelimit rawProof = root := by
   simp only [micaliHasRootPrefix, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-  set root := unframe (rawProof.take (2 * σ + 1))
+  set root := undelimit (rawProof.take (2 * σ + 1))
   have htake : rawProof.take (2 * root.length + 1) = frame root := by
     simpa only [List.take_take,
       Nat.min_eq_left (Nat.add_le_add_right (Nat.mul_le_mul_left 2 h.1) 1)] using h.2
   have hraw : frame root ++ rawProof.drop (2 * root.length + 1) = rawProof :=
     htake ▸ List.take_append_drop (2 * root.length + 1) rawProof
-  exact ⟨h.1, ⟨_, hraw⟩, by rw [← hraw, unframe_frame_append]⟩
+  exact ⟨h.1, ⟨_, hraw⟩, by rw [← hraw, undelimit_delimit_append]⟩
 
-theorem unframe_take_encMicaliProof {σ : ℕ} (prf : MicaliProof) (hroot : prf.root.length ≤ σ) :
-    unframe ((encMicaliProof prf).take (2 * σ + 1)) = prf.root := by
+theorem undelimit_take_encMicaliProof {σ : ℕ} (prf : MicaliProof) (hroot : prf.root.length ≤ σ) :
+    undelimit ((encMicaliProof prf).take (2 * σ + 1)) = prf.root := by
   obtain ⟨-, -, heq⟩ :=
-    unframe_take_of_micaliHasRootPrefix (micaliHasRootPrefix_encMicaliProof prf hroot)
-  rw [← heq, encMicaliProof_apply, encPair_apply, encBits_apply, unframe_frame_append]
+    undelimit_take_of_micaliHasRootPrefix (micaliHasRootPrefix_encMicaliProof prf hroot)
+  rw [← heq, encMicaliProof_apply, encPair_apply, encBits_apply, undelimit_delimit_append]
 
 /-- Polynomial upper bound on `(encList encBits ρs).length` when `ρs` has length `m` and each
 challenge has at most `c * (Nat.log 2 (enc x).length + 1)` bits. -/
@@ -271,7 +271,7 @@ variable {α : Type}
 def micaliVerifyRawBoundedPure (hTree : List Bool → List Bool)
     (hFS : α × List Bool → List (List Bool)) (V : PCPVerifier α) (σ m : ℕ)
     (x : α) (rawProof : List Bool) : Bool :=
-  let root := unframe (rawProof.take (2 * σ + 1))
+  let root := undelimit (rawProof.take (2 * σ + 1))
   let ρs := hFS (x, root)
   micaliHasRootPrefix σ rawProof &&
     (ρs.length == m && ρs.all fun ρ => ρ.length == V.coins x) &&
@@ -285,7 +285,7 @@ theorem micaliVerifyRawBoundedPure_eq_false_of_maxCap_lt
     micaliVerifyRawBoundedPure hTree hFS V σ m x rawProof = false := by
   unfold micaliVerifyRawBoundedPure
   dsimp only
-  set ρs := hFS (x, unframe (rawProof.take (2 * σ + 1)))
+  set ρs := hFS (x, undelimit (rawProof.take (2 * σ + 1)))
   cases hch : (ρs.length == m && ρs.all fun ρ => ρ.length == V.coins x)
   · simp
   · simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hch
@@ -342,7 +342,7 @@ theorem micaliVerifyRawBoundedPure_enc_eq_of_root_le
   have hk := kilianVerifyRawBounded_enc_eq_of_root_le (fun _ => hTree) V
     ⟨List.replicate σ false, x, hFS (x, prf.root)⟩ prf.root prf.response
     (by simpa [List.length_replicate] using hroot)
-  rw [micaliVerifyRawBoundedPure, micaliVerifyPure, unframe_take_encMicaliProof prf hroot,
+  rw [micaliVerifyRawBoundedPure, micaliVerifyPure, undelimit_take_encMicaliProof prf hroot,
     micaliHasRootPrefix_encMicaliProof prf hroot, encMicaliProof_apply]
   dsimp only
   rw [hk]
@@ -395,7 +395,7 @@ private theorem computableInPolyTime_micaliHasRootPrefix :
         (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2)
           (ComputableInPolyTime.fst encUnary encBits))
         (ComputableInPolyTime.const 1))
-  have hroot := ComputableInPolyTime.unframe.comp hpfx
+  have hroot := ComputableInPolyTime.undelimit.comp hpfx
   exact ComputableInPolyTime.bool_and'
     (ComputableInPolyTime.unary_le.comp
       ((ComputableInPolyTime.length_bits.comp hroot).prod
@@ -477,12 +477,13 @@ theorem computableInPolyTime_micaliVerifyRawBoundedPure
   have hraw := ComputableInPolyTime.snd (encPair encUnary enc) encBits
   have hm := (ComputableInPolyTime.fst encUnary enc).comp hpars
   have hx := (ComputableInPolyTime.snd encUnary enc).comp hpars
-  have hroot : ComputableInPolyTime (fun p : (ℕ × α) × List Bool => unframe (p.2.take (2 * σ + 1)))
+  have hroot : ComputableInPolyTime (fun p : (ℕ × α) × List Bool =>
+    undelimit (p.2.take (2 * σ + 1)))
       E encBits :=
-    ComputableInPolyTime.unframe.comp
+    ComputableInPolyTime.undelimit.comp
       (ComputableInPolyTime.bitsTakeWithInput hraw (ComputableInPolyTime.const (2 * σ + 1)))
   have hρs : ComputableInPolyTime
-      (fun p : (ℕ × α) × List Bool => hFS (p.1.2, unframe (p.2.take (2 * σ + 1))))
+      (fun p : (ℕ × α) × List Bool => hFS (p.1.2, undelimit (p.2.take (2 * σ + 1))))
       E (encList encBits) :=
     hFSPoly.comp (hx.prod hroot)
   have hhas : ComputableInPolyTime (fun p : (ℕ × α) × List Bool => micaliHasRootPrefix σ p.2)
@@ -498,7 +499,7 @@ theorem computableInPolyTime_micaliVerifyRawBoundedPure
         let (m, x) := pars
         micaliVerifyRawBoundedPure hTree hFS V σ m x rawProof) =
       fun p : (ℕ × α) × List Bool =>
-        let root := unframe (p.2.take (2 * σ + 1))
+        let root := undelimit (p.2.take (2 * σ + 1))
         let ρs := hFS (p.1.2, root)
         (micaliHasRootPrefix σ p.2 &&
           (ρs.length == p.1.1 && ρs.all fun ρ => ρ.length == V.coins p.1.2)) &&
@@ -586,7 +587,7 @@ def micaliVerifyRawBounded (V : PCPVerifier α) (σ m : ℕ) (x : α)
     (rawProof : List Bool) : OracleComp (MicaliSpec α) Bool := do
   if !micaliHasRootPrefix σ rawProof then
     return false
-  let root := unframe (rawProof.take (2 * σ + 1))
+  let root := undelimit (rawProof.take (2 * σ + 1))
   let ρs ← OracleComp.liftRight (spec₁ := MerkleHashSpec)
     (OracleComp.query (spec := MicaliFSSpec α) (x, root))
   if !(ρs.length == m && ρs.all fun ρ => ρ.length == V.coins x) then
@@ -607,14 +608,14 @@ theorem evalPure_micaliVerifyRawBounded (hTree : List Bool → List Bool)
   unfold micaliVerifyRawBounded micaliVerifyRawBoundedPure
   dsimp only
   by_cases hhas : micaliHasRootPrefix σ rawProof = true
-  · obtain ⟨_, _, hunf⟩ := unframe_take_of_micaliHasRootPrefix hhas
+  · obtain ⟨_, _, hunf⟩ := undelimit_take_of_micaliHasRootPrefix hhas
     have hdec : kilianProverMsgDecoder.decode rawProof =
-        (unframe (rawProof.take (2 * σ + 1)), (micaliProofDecoder.decode rawProof).response) := by
+        (undelimit (rawProof.take (2 * σ + 1)), (micaliProofDecoder.decode rawProof).response) := by
       simp [micaliProofDecoder, Decoder.map, kilianProverMsgDecoder, Decoder.pair, Decoder.bits,
         hunf]
     simp only [hhas, Bool.not_true, Bool.false_eq_true, ↓reduceIte, OracleComp.evalPure_bind,
       OracleComp.evalPure_liftRight, OracleComp.evalPure_query]
-    set root := unframe (rawProof.take (2 * σ + 1))
+    set root := undelimit (rawProof.take (2 * σ + 1))
     set ρs := hFS (x, root)
     by_cases hch : (ρs.length == m && ρs.all fun ρ => ρ.length == V.coins x) = true
     · simp only [hch, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.true_and, gt_iff_lt]
@@ -776,7 +777,7 @@ def micaliVerifyRawWordCore (V : PCPVerifier α) (enc : α ↪ List Bool) (c : �
   let (inp, rawProof) := input
   if !micaliHasRootPrefix inp.sigma rawProof then
     return false
-  let root := unframe (rawProof.take (2 * inp.sigma + 1))
+  let root := undelimit (rawProof.take (2 * inp.sigma + 1))
   let fsCap := micaliFSReplyCap enc c inp.reps inp.stmt
   let fsWord ← List.take (fsCap + 1) <$> ProbOracleComp.query
     (spec := fun _ : MicaliWordOp × List Bool => List Bool)
@@ -995,7 +996,7 @@ theorem runWith_wordOracle_micaliVerifyRawWordCore {State : Type}
   dsimp only
   by_cases hhas : micaliHasRootPrefix σ rawProof = true
   · simp only [hhas, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    set root := unframe (rawProof.take (2 * σ + 1))
+    set root := undelimit (rawProof.take (2 * σ + 1))
     set fsCap := micaliFSReplyCap enc c m x
     have hqfs : ProbOracleComp.runWith ((micaliWordCodec enc).wordOracle oracle)
           (List.take (fsCap + 1) <$> ProbOracleComp.query
@@ -1050,7 +1051,7 @@ theorem runWith_wordOracle_micaliVerifyRawWord {State : Type}
     have hfalse (raw : List Bool) (hr : maxCap < raw.length) :
         OracleComp.runWith oracle (micaliVerifyRawBounded V σ m x raw) s =
           if micaliHasRootPrefix σ raw = true then
-            (oracle (.inr (x, unframe (raw.take (2 * σ + 1)))) s).bind
+            (oracle (.inr (x, undelimit (raw.take (2 * σ + 1)))) s).bind
               (fun p => PMF.pure (false, p.2))
           else PMF.pure (false, s) := by
       unfold micaliVerifyRawBounded
@@ -1372,9 +1373,9 @@ theorem isOraclePPTOn_micaliVerifyRawWordCore
   have hhas := computableInPolyTime_micaliHasRootPrefix.comp (hσ.prod hraw)
   have hcoinsU := computableInPolyTime_coins_unary hV hcoins
   have hroot : ComputableInPolyTime
-      (fun p : MicaliRawInput α × List Bool => unframe (p.2.take (2 * p.1.sigma + 1)))
+      (fun p : MicaliRawInput α × List Bool => undelimit (p.2.take (2 * p.1.sigma + 1)))
       E_in encBits :=
-    ComputableInPolyTime.unframe.comp (ComputableInPolyTime.bitsTakeWithInput hraw
+    ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.bitsTakeWithInput hraw
       (ComputableInPolyTime.unary_add'
         (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hσ)
         (ComputableInPolyTime.const 1)))
@@ -1392,7 +1393,7 @@ theorem isOraclePPTOn_micaliVerifyRawWordCore
         (ComputableInPolyTime.const 1))
   have hreq : ComputableInPolyTime
       (fun p : MicaliRawInput α × List Bool =>
-        encPair enc encBits (p.1.stmt, unframe (p.2.take (2 * p.1.sigma + 1))))
+        encPair enc encBits (p.1.stmt, undelimit (p.2.take (2 * p.1.sigma + 1))))
       E_in encBits :=
     (ComputableInPolyTime.of_eq (encIn := encPair enc encBits) (encOut := encBits)
       fun _ => rfl).comp (hx.prod hroot)
@@ -1400,14 +1401,14 @@ theorem isOraclePPTOn_micaliVerifyRawWordCore
       (fun p => List.take (micaliFSReplyCap enc c p.1.reps p.1.stmt + 1) <$>
         ProbOracleComp.query (spec := fun _ : MicaliWordOp × List Bool => List Bool)
           (MicaliWordOp.fs,
-            encPair enc encBits (p.1.stmt, unframe (p.2.take (2 * p.1.sigma + 1))))) :=
+            encPair enc encBits (p.1.stmt, undelimit (p.2.take (2 * p.1.sigma + 1))))) :=
     IsOraclePPTOn.query_take MicaliWordOp.fs hreq
       (ComputableInPolyTime.unary_add' hfsCap (ComputableInPolyTime.const 1))
   let cont : MicaliRawInput α × List Bool → List Bool → WordOracleComp MicaliWordOp Bool :=
     fun p fsWord =>
       let inp := p.1
       let rawProof := p.2
-      let root := unframe (rawProof.take (2 * inp.sigma + 1))
+      let root := undelimit (rawProof.take (2 * inp.sigma + 1))
       if fsWord.length > micaliFSReplyCap enc c inp.reps inp.stmt then return false
       else
         let ρs := (Decoder.list Decoder.bits).decode fsWord
@@ -1459,7 +1460,7 @@ theorem isOraclePPTOn_micaliVerifyRawWordCore
         ((isOraclePPTOn_kilianVerifyWord hV hcoins).preprocess
           (prepare := fun q : (MicaliRawInput α × List Bool) × List Bool =>
             ((q.1.1.sigma, q.1.1.stmt),
-              (unframe (q.1.2.take (2 * q.1.1.sigma + 1)),
+              (undelimit (q.1.2.take (2 * q.1.1.sigma + 1)),
                 (Decoder.list Decoder.bits).decode q.2,
                 (micaliProofDecoder.decode q.1.2).response)))
           ((hσ₂.prod hx₂).prod (hroot₂.prod (hρs.prod hresp)))))))
@@ -1524,7 +1525,7 @@ theorem isQueryBounded_micaliVerifyRawWordCore {V : PCPVerifier α} {enc : α �
         (List.take (micaliFSReplyCap enc c inp.reps inp.stmt + 1) <$> ProbOracleComp.query
           (spec := fun _ : MicaliWordOp × List Bool => List Bool)
           (MicaliWordOp.fs, encPair enc encBits
-            (inp.stmt, unframe (rawProof.take (2 * inp.sigma + 1))))) 1 :=
+            (inp.stmt, undelimit (rawProof.take (2 * inp.sigma + 1))))) 1 :=
       (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
     simpa only [Nat.mul_assoc] using
       hqfs.bind (m := inp.reps * (d * (kilianDepth V inp.stmt + 1))) fun fsWord => by
@@ -1673,7 +1674,7 @@ private noncomputable def sanitizeRaw (V : PCPVerifier α) (σ m d : ℕ)
       ∀ ans ∈ prf.response, ans.length ≤ d ∧ ∀ o ∈ ans, o.path.length = kilianDepth V x then
     prf
   else
-    ⟨unframe (rawProof.take (2 * σ + 1)), []⟩
+    ⟨undelimit (rawProof.take (2 * σ + 1)), []⟩
 
 private theorem isCostBounded_micaliMTCost_micaliVerify_sanitizeRaw (V : PCPVerifier α)
     (σ m d : ℕ) (x : α) (rawProof : List Bool) :
@@ -1722,9 +1723,9 @@ private theorem map_fst_runWith_micaliVerifyRawBounded_le {State : Type}
       ∀ ans ∈ (micaliProofDecoder.decode rawProof).response,
         ans.length ≤ d ∧ ∀ o ∈ ans, o.path.length = kilianDepth V x
   · have hroot : (micaliProofDecoder.decode rawProof).root =
-        unframe (rawProof.take (2 * σ + 1)) := by
+        undelimit (rawProof.take (2 * σ + 1)) := by
       simpa [micaliProofDecoder, Decoder.map, kilianProverMsgDecoder, Decoder.pair, Decoder.bits]
-        using (unframe_take_of_micaliHasRootPrefix hsan.1).2.2
+        using (undelimit_take_of_micaliHasRootPrefix hsan.1).2.2
     rw [sanitizeRaw, ite_eq_left hsan, micaliVerifyRawBounded, micaliVerify, hroot]
     simp only [hsan.1, Bool.not_true, Bool.false_eq_true, ↓reduceIte, OracleComp.runWith_bind,
       OracleComp.liftRight_query, OracleComp.runWith_query, PMF.map_bind, PMF.bind_apply]
@@ -1745,7 +1746,7 @@ private theorem map_fst_runWith_micaliVerifyRawBounded_le {State : Type}
       have ⟨hch', hle, hst'⟩ :
           (ρs.length = m ∧ ∀ ρ ∈ ρs, ρ.length = V.coins x) ∧
             rawProof.length ≤ kilianRawProverCap V (List.replicate σ false) x ρs ∧
-            kilianStructValid V x (unframe (rawProof.take (2 * σ + 1))) ρs
+            kilianStructValid V x (undelimit (rawProof.take (2 * σ + 1))) ρs
               (micaliProofDecoder.decode rawProof).response = true := by
         split_ifs at hrest with hch hgt hst
         iterate 3 · simp at hrest

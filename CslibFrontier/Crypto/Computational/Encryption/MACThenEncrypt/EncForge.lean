@@ -80,8 +80,8 @@ noncomputable def mteToMACForger (E : SymmetricCipher) (M : MACScheme) (ptLen ta
     (fun out : List Bool × Unit =>
       let dec := E.decrypt (ptLen n) ke out.1
       let pt := dec.getD []
-      let msg := unframe pt
-      let tag := dropFrame pt
+      let msg := undelimit pt
+      let tag := dropDelimited pt
       if dec.isSome && (encPair encBits encBits (msg, tag) == pt) &&
           (msg.length == M.msgLen n) then
         (msg, tag)
@@ -124,8 +124,8 @@ private theorem computableInPolyTime_mteMACPost {S : Type} (encS : S ↪ List Bo
       (fun p : ((ℕ × List Bool) × List Bool) × (List Bool × S) =>
         let dec := E.decrypt (ptLen p.1.1.1) p.1.2 p.2.1
         let pt := dec.getD []
-        let msg := unframe pt
-        let tag := dropFrame pt
+        let msg := undelimit pt
+        let tag := dropDelimited pt
         if dec.isSome && (encPair encBits encBits (msg, tag) == pt) &&
             (msg.length == M.msgLen p.1.1.1) then
           (msg, tag)
@@ -151,8 +151,8 @@ private theorem computableInPolyTime_mteMACPost {S : Type} (encS : S ↪ List Bo
       (fun p : ((ℕ × List Bool) × List Bool) × (List Bool × S) => M.msgLen p.1.1.1)
       EPost encUnary :=
     M.msgLen_polyTime.comp (by dsimp only [EPost, ECaller]; fun_prop)
-  have hmsg := ComputableInPolyTime.unframe.comp hpt
-  have htag := ComputableInPolyTime.dropFrame.comp hpt
+  have hmsg := ComputableInPolyTime.undelimit.comp hpt
+  have htag := ComputableInPolyTime.dropDelimited.comp hpt
   have hframeEq := (hmsg.prod htag).encoding_comp.beq hpt
   have hlenEq := ((by fun_prop : ComputableInPolyTime (fun x : List Bool => x.length)
     encBits encUnary).comp hmsg).beq hmsgLen
@@ -275,8 +275,8 @@ private theorem eval_run_mteToMACHandler_signingOracle_eq (E : SymmetricCipher) 
       unfold SymmetricCipher.encForgeOracle mteToMACHandler
       by_cases hlenEq : (msg.length == n) = true
       · have hmsgM : msg.length = M.msgLen n := by rw [hmsgLen]; exact beq_iff_eq.mp hlenEq
-        simp only [hlenEq, ↓reduceIte, macThenEncrypt, unframe_encPair_encBits,
-          dropFrame_encPair_encBits, ProbComp.eval_bind, ProbComp.eval_pure,
+        simp only [hlenEq, ↓reduceIte, macThenEncrypt, undelimit_encPair_encBits,
+          dropDelimited_encPair_encBits, ProbComp.eval_bind, ProbComp.eval_pure,
           OracleComp.interpret_bind, StateT.run_bind, OracleComp.interpret_map, StateT.run_map,
           ProbOracleComp.interpret_query, MACScheme.signingOracle, SignatureScheme.signingOracleOn,
           beq_iff_eq.mpr hmsgM, _root_.PMF.monad_map_eq_map, Probability.PMF.monad_bind_eq_bind,
@@ -335,7 +335,7 @@ theorem succProbability_encForgeGame_macThenEncrypt_le (E : SymmetricCipher) (M 
     PMF.bind_map]
   refine Probability.PMF.map_true_mono _ fun out _ hwin => ?_
   dsimp only [Function.comp_def, macThenEncrypt] at hwin ⊢
-  rw [unframe_encPair_encBits, dropFrame_encPair_encBits] at hwin
+  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits] at hwin
   cases hdec : E.decrypt (ptLen n) ke out.1 with
   | none => simp [hdec] at hwin
   | some pt =>

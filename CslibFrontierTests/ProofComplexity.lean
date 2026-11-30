@@ -69,8 +69,8 @@ example (w : List Bool) : satProofSystem (frame (encCNF ψ) ++ w) = φ := by
     cases h0 : σ 0 <;> simp [ψ, CNF.eval, Clause.eval, Literal.eval, h0] at h
   change (if _ then _ else _) = φ
   rw [ite_eq_right_iff]
-  simp only [ProofSystem.verifierAccepts, ProofSystem.verifierInstance, unframe_frame_append,
-    cnfDecoder.decode_enc, dropFrame_frame_append, Bool.and_eq_true]
+  simp only [ProofSystem.verifierAccepts, ProofSystem.verifierInstance, undelimit_delimit_append,
+    cnfDecoder.decode_enc, dropDelimited_delimit_append, Bool.and_eq_true]
   exact fun h => absurd ⟨_, h.1⟩ hψ
 
 /-- `SAT` has a polynomially bounded proof system. -/
@@ -115,7 +115,7 @@ example : ¬ ∃ a w : List Bool, frame a ++ w = [] := by
 private theorem decodedWordsProofSystem_nil : decodedWordsProofSystem [] = [] := by
   change (if ProofSystem.verifierAccepts bitsDecoder 0 (fun _ => true) [] then
     ProofSystem.verifierInstance bitsDecoder [] else [true]) = []
-  simp [ProofSystem.verifierAccepts, ProofSystem.verifierInstance, dropFrame, unframe,
+  simp [ProofSystem.verifierAccepts, ProofSystem.verifierInstance, dropDelimited, undelimit,
     bitsDecoder]
 
 /-- A malformed proof can prove the decoded instance instead of the default. -/

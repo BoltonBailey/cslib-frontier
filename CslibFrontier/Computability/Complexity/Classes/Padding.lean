@@ -46,7 +46,7 @@ deterministic exponential-padding lemma
 
 A nondeterministic machine `ntm` decides `A` within time `t`. The padded problem
 `Turing.MultiTapeNTM.padded ntm c` consists of the bit words `x` such that some `c * |x|` coins
-encode an accepting computation of `ntm` on the word `unframe x` framed at the start of `x`, read
+encode an accepting computation of `ntm` on the word `undelimit x` framed at the start of `x`, read
 as coins of the choice table (`Turing.MultiTapeNTM.checkChoices`). The general certificate
 characterization `Turing.MultiTapeNTM.DecidesInTime.mem_iff_exists_checkChoices` lives with
 `checkChoices` in `CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic`. The padded
@@ -140,17 +140,17 @@ choice table, replays a computation path of `ntm` on the word framed at the star
 that halts with output `[true]`; the rest of the instance is padding. -/
 noncomputable def checkPadded (ntm : MultiTapeNTM k Bool State) (x : List Bool × List Bool) :
     Bool :=
-  ntm.checkChoices encBits (unframe x.1, x.2)
+  ntm.checkChoices encBits (undelimit x.1, x.2)
 
 /-- Checking a padded instance is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_checkPadded (ntm : MultiTapeNTM k Bool State) :
     ComputableInPolyTime ntm.checkPadded (encPair encBits encBits) encBool := by
   exact ntm.computableInPolyTime_checkChoices.comp
-    ((ComputableInPolyTime.unframe.comp (.fst encBits encBits)).prod (.snd encBits encBits))
+    ((ComputableInPolyTime.undelimit.comp (.fst encBits encBits)).prod (.snd encBits encBits))
 
 /-- **The padded problem** of `ntm`: the bit words `x` such that some `c * |x|` coins encode an
-accepting computation of `ntm` on the word `unframe x` framed at the start of `x`. -/
+accepting computation of `ntm` on the word `undelimit x` framed at the start of `x`. -/
 def padded (ntm : MultiTapeNTM k Bool State) (c : ℕ) : Set (List Bool) :=
   {x | ∃ w : List Bool, w.length = c * x.length ∧ ntm.checkPadded (x, w) = true}
 
@@ -168,7 +168,7 @@ theorem DecidesInTime.frame_append_mem_padded_iff {ntm : MultiTapeNTM k Bool Sta
     (hc : Nat.card (Turing.Action k Bool State) * t a ≤ c * (frame (enc a) ++ u).length) :
     frame (enc a) ++ u ∈ ntm.padded c ↔ a ∈ A := by
   rw [h.mem_iff_exists_checkChoices hc]
-  simp only [padded, checkPadded, unframe_frame_append, Set.mem_ofPred_eq]
+  simp only [padded, checkPadded, undelimit_delimit_append, Set.mem_ofPred_eq]
   rfl
 
 end Turing.MultiTapeNTM
@@ -203,7 +203,7 @@ private theorem computableInO_frame_append_replicate {t : ℕ → ℕ} {T S : Li
     (hpad : ComputableInO (fun x : List Bool => t x.length) encBits encUnary T S) :
     ComputableInO (fun a => frame (enc a) ++ List.replicate (t (enc a).length) true) enc encBits
       (fun a => (enc a).length + T (enc a)) fun a => (enc a).length + S (enc a) :=
-  (ComputableInO.of_linear (.of_frame (f := id) (encMid := encFramed enc) fun _ => rfl)).append
+  (ComputableInO.of_linear (.of_frame (f := id) (encMid := encDelimited enc) fun _ => rfl)).append
     (hpad.comp_enc enc) fun _ => rfl
 
 /-- Writing `2 ^ f |x|` in unary, for `f` polynomial-time in unary: compute `f |x|`, then double

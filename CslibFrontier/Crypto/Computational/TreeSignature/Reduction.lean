@@ -123,8 +123,8 @@ theorem signInput_injective {p q : List Bool} {u v : ℕ} (h : signInput p u = s
 
 theorem keyInput_ne_signInput (p q : List Bool) (u : ℕ) : keyInput p ≠ signInput q u := by
   intro h
-  have hu := congrArg unframe h
-  simp only [keyInput, signInput, encPair_apply, unframe_frame_append] at hu
+  have hu := congrArg undelimit h
+  simp only [keyInput, signInput, encPair_apply, undelimit_delimit_append] at hu
   exact Bool.false_ne_true (encBool.injective hu)
 
 theorem padRequest_keyInput_injective {M d : ℕ} (hM : 2 * d + 4 ≤ M) {p q : List Bool}

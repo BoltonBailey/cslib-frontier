@@ -164,13 +164,14 @@ example (B : OracleDistinguisher) :
   refine ⟨succProbability_repeatCiphertextGame_expandingOtpCipher 0, ?_⟩
   have hsame : symmetricCPAReplyOn (fun n m₀ m₁ => (m₀.length == n) && (m₁.length == n))
       expandingOtpCipher.encrypt 0 = fun k _ request =>
-        if ((unframe request.2).length == 0) && ((dropFrame request.2).length == 0) then
+        if ((undelimit request.2).length == 0) && ((dropDelimited request.2).length == 0) then
           expandingOtpCipher.encrypt 0 k []
         else
           pure [] := by
     funext k bit request
     unfold symmetricCPAReplyOn
-    by_cases hv : ((unframe request.2).length == 0 && (dropFrame request.2).length == 0) = true
+    by_cases hv : ((undelimit request.2).length == 0 && (dropDelimited request.2).length == 0) =
+      true
     · simp only [hv, ↓reduceIte]
       simp only [Bool.and_eq_true, beq_iff_eq, List.length_eq_zero_iff] at hv
       rcases hv with ⟨hm0, hm1⟩

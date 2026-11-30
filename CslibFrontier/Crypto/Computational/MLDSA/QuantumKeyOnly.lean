@@ -144,11 +144,11 @@ private noncomputable def initial (m : ℕ) : DeviceState m Unit Unit :=
 by the signature bits. Non-byte-aligned context or signature fields decode to a rejecting
 empty signature. -/
 def readForgery (out : List Bool) : Forgery :=
-  let tail := dropFrame out
-  let ctx := unframe tail
-  let sig := dropFrame tail
+  let tail := dropDelimited out
+  let ctx := undelimit tail
+  let sig := dropDelimited tail
   if 8 ∣ ctx.length ∧ 8 ∣ sig.length then
-    ⟨(bitsToFixedBytesBE (ctx.length / 8) ctx).toList, unframe out,
+    ⟨(bitsToFixedBytesBE (ctx.length / 8) ctx).toList, undelimit out,
       (bitsToFixedBytesBE (sig.length / 8) sig).toList⟩
   else ⟨[], [], []⟩
 
@@ -170,8 +170,8 @@ theorem readForgery_encoded (f : Forgery) :
   rw [List.append_assoc]
   unfold readForgery
   dsimp only
-  rw [dropFrame_frame_append, unframe_frame_append, dropFrame_frame_append,
-    unframe_frame_append, length_bytesToBitsBE, length_bytesToBitsBE]
+  rw [dropDelimited_delimit_append, undelimit_delimit_append, dropDelimited_delimit_append,
+    undelimit_delimit_append, length_bytesToBitsBE, length_bytesToBitsBE]
   have div (n : ℕ) : 8 * n / 8 = n := by omega
   simp only [dvd_mul_right, and_self, ite_true, Forgery.mk.injEq, true_and]
   constructor <;> rw [div, decodeBytes_encode]

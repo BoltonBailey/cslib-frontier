@@ -20,7 +20,7 @@ which is in `P` and so in `NTIME (n ^ j)` for some `j`, hence in `NTIME (2 ^ n ^
   `NTIME (2 ^ n)`;
 * the padded language is neither empty nor everything: a word padded to the required length is
   in it, and the empty word is not;
-* membership goes through the total decoder `unframe` and a length test, not through well-formed
+* membership goes through the total decoder `undelimit` and a length test, not through well-formed
   frames: `[true]`, with no terminating frame bit, decodes to `[]` and is in the language.
 -/
 
@@ -50,7 +50,7 @@ theorem padded_univ_mem_NTIME :
 example : frame [true] ++ List.replicate 4 true ∈ polynomialPadded Set.univ (1 + 1) :=
   (frame_append_replicate_mem_polynomialPadded_iff (by norm_num)).2 trivial
 
-/-- The decoder is total: `[true]` has no terminating frame bit, yet `unframe [true] = []` and
+/-- The decoder is total: `[true]` has no terminating frame bit, yet `undelimit [true] = []` and
 `(0 + 1) ^ 2 ≤ 1`, so `[true]` is in the padded language of `univ`. -/
 example : [true] ∈ polynomialPadded Set.univ (1 + 1) :=
   mem_polynomialPadded_iff.2 ⟨by decide, trivial⟩
@@ -64,7 +64,7 @@ example :
     frame [true, true, true] ++ List.replicate 1 true ∉ polynomialPadded Set.univ (1 + 1) := by
   intro h
   have := (mem_polynomialPadded_iff.1 h).1
-  rw [unframe_frame_append] at this
+  rw [undelimit_delimit_append] at this
   simp at this
 
 end CslibFrontierTests.Computability.Complexity.Classes.Padding.NondeterministicExponential

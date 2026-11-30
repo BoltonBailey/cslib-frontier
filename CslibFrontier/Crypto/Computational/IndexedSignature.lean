@@ -216,22 +216,23 @@ theorem isPPTOn_run_indexedSigningOracle (S : IndexedSignatureScheme) {adversary
     (by fun_prop) hhandler (by fun_prop)
     (fun _ _ => True) (fun _ => trivial) (by fun_prop)
   intro caller request signed _ result hresult
-  have hu := length_unframe_le request.2
-  have hmsg := length_dropFrame_le request.2
+  have hu := length_undelimit_le request.2
+  have hmsg := length_dropDelimited_le request.2
   unfold indexedSigningOracle at hresult
   dsimp only at hresult
   rw [show requestDecoder.decode request.2 =
-      ((unframe request.2).length, dropFrame request.2) from rfl] at hresult
+      ((undelimit request.2).length, dropDelimited request.2) from rfl] at hresult
   split_ifs at hresult with hguard
   · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
       PMF.mem_support_pure_iff] at hresult
     obtain ⟨sig, hsig, rfl⟩ := hresult
-    have hsigLen := hlen (caller.2.2, (unframe request.2).length, dropFrame request.2) sig hsig
+    have hsigLen := hlen (caller.2.2, (undelimit request.2).length, dropDelimited request.2) sig
+      hsig
     simp only [encBits_apply, encUnary_apply, length_encPair, List.length_replicate] at hsigLen
     refine ⟨trivial, ?_, by enc_len⟩
     have hpow := Nat.mul_le_mul_left c (Nat.pow_le_pow_left
-      (show 2 * caller.2.2.length + 1 + (2 * (unframe request.2).length + 1 +
-          (dropFrame request.2).length) + 1 ≤
+      (show 2 * caller.2.2.length + 1 + (2 * (undelimit request.2).length + 1 +
+          (dropDelimited request.2).length) + 1 ≤
         2 * caller.2.2.length + 3 * request.2.length + 4 by omega) d)
     dsimp only; omega
   · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult

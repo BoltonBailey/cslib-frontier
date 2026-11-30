@@ -70,12 +70,13 @@ private theorem length_queryWord (j : ℕ) (x : List Bool) :
     (queryWord j x).length = 2 * j + 1 + x.length := by
   simp only [queryWord, List.length_append, length_frame, List.length_replicate]
 
-private theorem unframe_queryWord (j : ℕ) (x : List Bool) :
-    unframe (queryWord j x) = List.replicate j true :=
-  unframe_frame_append _ _
+private theorem undelimit_queryWord (j : ℕ) (x : List Bool) :
+    undelimit (queryWord j x) = List.replicate j true :=
+  undelimit_delimit_append _ _
 
-private theorem dropFrame_queryWord (j : ℕ) (x : List Bool) : dropFrame (queryWord j x) = x :=
-  dropFrame_frame_append _ _
+private theorem dropDelimited_queryWord (j : ℕ) (x : List Bool) :
+    dropDelimited (queryWord j x) = x :=
+  dropDelimited_delimit_append _ _
 
 /-- **The evaluator with advice**, given a Boolean evaluator `E` of circuit-code words. On the
 pair `(w, x)` it decodes `w` as a list `A` of pairs of codes and returns the list of the bits
@@ -200,27 +201,27 @@ private theorem adviceEval_encList (E : List Bool → Bool) (A : List (List Bool
 
 /-- The bit of `f x` selected by a query word `frame (replicate j true) ++ x`. -/
 private def outputBit (f : List Bool → List Bool) (y : List Bool) : Bool :=
-  (f (dropFrame y)).getD (unframe y).length false
+  (f (dropDelimited y)).getD (undelimit y).length false
 
 /-- Whether the length of `f x` exceeds the index `j` of a query word
 `frame (replicate j true) ++ x`. -/
 private def outputLong (f : List Bool → List Bool) (y : List Bool) : Bool :=
-  decide ((f (dropFrame y)).drop (unframe y).length ≠ [])
+  decide ((f (dropDelimited y)).drop (undelimit y).length ≠ [])
 
 private theorem outputBit_queryWord (f : List Bool → List Bool) (j : ℕ) (x : List Bool) :
     outputBit f (queryWord j x) = (f x).getD j false := by
-  simp only [outputBit, unframe_queryWord, dropFrame_queryWord, List.length_replicate]
+  simp only [outputBit, undelimit_queryWord, dropDelimited_queryWord, List.length_replicate]
 
 private theorem outputLong_queryWord (f : List Bool → List Bool) (j : ℕ) (x : List Bool) :
     outputLong f (queryWord j x) = true ↔ j < (f x).length := by
-  simp only [outputLong, unframe_queryWord, dropFrame_queryWord, List.length_replicate,
+  simp only [outputLong, undelimit_queryWord, dropDelimited_queryWord, List.length_replicate,
     decide_eq_true_eq, ne_eq, List.drop_eq_nil_iff, not_le]
 
 private theorem outputBit_computable {f : List Bool → List Bool}
     (hf : ComputableInPolySpace f encBits encBits) :
     ComputableInPolySpace (outputBit f) encBits encBool := by
-  have h2 := (hf.comp (ComputableInPolySpace.of_polyTime ComputableInPolyTime.dropFrame)).prod
-    (ComputableInPolySpace.of_polyTime ComputableInPolyTime.unframe)
+  have h2 := (hf.comp (ComputableInPolySpace.of_polyTime ComputableInPolyTime.dropDelimited)).prod
+    (ComputableInPolySpace.of_polyTime ComputableInPolyTime.undelimit)
   have h3 : ComputableInPolySpace (fun p : List Bool × List Bool => p.1.getD p.2.length false)
       (encPair encBits encBits) encBool :=
     .of_polyTime (ComputableInPolyTime.bitsGetDWithInput (ComputableInPolyTime.fst _ _)
@@ -230,8 +231,8 @@ private theorem outputBit_computable {f : List Bool → List Bool}
 private theorem outputLong_computable {f : List Bool → List Bool}
     (hf : ComputableInPolySpace f encBits encBits) :
     ComputableInPolySpace (outputLong f) encBits encBool := by
-  have h2 := (hf.comp (ComputableInPolySpace.of_polyTime ComputableInPolyTime.dropFrame)).prod
-    (ComputableInPolySpace.of_polyTime ComputableInPolyTime.unframe)
+  have h2 := (hf.comp (ComputableInPolySpace.of_polyTime ComputableInPolyTime.dropDelimited)).prod
+    (ComputableInPolySpace.of_polyTime ComputableInPolyTime.undelimit)
   have h3 : ComputableInPolySpace
       (fun p : List Bool × List Bool => decide (p.1.drop p.2.length ≠ []))
       (encPair encBits encBits) encBool :=

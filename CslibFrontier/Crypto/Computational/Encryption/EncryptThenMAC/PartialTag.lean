@@ -154,13 +154,15 @@ body and MAC tag unchanged. -/
 @[expose]
 def partialTagCIAdversary (ctBound : ℕ → ℕ) : CIAdversary :=
   SymmetricCipher.maulCIAdversary
-    (fun _ ct => encPair encBits encBits (flipHeadBit (unframe ct), dropFrame ct)) false ctBound
+    (fun _ ct => encPair encBits encBits (flipHeadBit (undelimit ct), dropDelimited ct)) false
+      ctBound
 
 /-- Flipping the first initial-value bit of a framed ciphertext and keeping its tag, on the second
 component, is polynomial-time. -/
 private theorem computableInPolyTime_partialTagMaul :
     ComputableInPolyTime
-      (fun p : ℕ × List Bool => encPair encBits encBits (flipHeadBit (unframe p.2), dropFrame p.2))
+      (fun p : ℕ × List Bool => encPair encBits encBits (flipHeadBit (undelimit p.2),
+        dropDelimited p.2))
       (encPair encUnary encBits) encBits := by
   polytime
 
@@ -190,15 +192,15 @@ private theorem malleate_prfCipherPartialTag_ciphertext
     (hmsg : msg.length = n)
     (hct : ct ∈ (ProbComp.eval ((prfCipherPartialTag family hpoly hlen M hmsgLen).encrypt n
       k msg)).support) :
-    encPair encBits encBits (flipHeadBit (unframe ct), dropFrame ct) ≠ ct ∧
+    encPair encBits encBits (flipHeadBit (undelimit ct), dropDelimited ct) ≠ ct ∧
     ((prfCipherPartialTag family hpoly hlen M hmsgLen).decrypt n k
-      (encPair encBits encBits (flipHeadBit (unframe ct), dropFrame ct))).isSome = true := by
+      (encPair encBits encBits (flipHeadBit (undelimit ct), dropDelimited ct))).isSome = true := by
   simp only [prfCipherPartialTag, encryptThenMAC, partialTagMAC, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hk
   obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
   simp only [prfCipherPartialTag, encryptThenMAC, partialTagMAC, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-    unframe_encPair_encBits, dropFrame_encPair_encBits] at hct
+    undelimit_encPair_encBits, dropDelimited_encPair_encBits] at hct
   obtain ⟨cFull, hcFull, tag, htag, rfl⟩ := hct
   have hcFullLen : cFull.length = 2 * n :=
     prfCipher_ciphertext_length family hpoly hlen n ke hke msg hmsg cFull hcFull
@@ -209,12 +211,12 @@ private theorem malleate_prfCipherPartialTag_ciphertext
     omega
   have hver : M.verify km (cFull.drop n) tag = true :=
     M.verify_sign n km hkm (cFull.drop n) hcBodyLen tag htag
-  rw [unframe_encPair_encBits, dropFrame_encPair_encBits]
+  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
   refine ⟨?_, ?_⟩
   · intro hEq
-    have hUnframe := congrArg unframe hEq
-    rw [unframe_encPair_encBits, unframe_encPair_encBits] at hUnframe
-    exact flipHeadBit_ne_self cFull hUnframe
+    have hUndelimit := congrArg undelimit hEq
+    rw [undelimit_encPair_encBits, undelimit_encPair_encBits] at hUndelimit
+    exact flipHeadBit_ne_self cFull hUndelimit
   · have hLenFlip : (flipHeadBit cFull).length = 2 * n := by
       rw [length_flipHeadBit (List.ne_nil_of_length_pos (by omega)), hcFullLen]
     simp [prfCipherPartialTag, encryptThenMAC, partialTagMAC, prfCipher, hLenFlip,

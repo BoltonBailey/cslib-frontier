@@ -566,7 +566,7 @@ given a polynomial-time message-length schedule `msgLen : ℕ → ℕ`, a strict
 `family : List Bool → List Bool → List Bool`:
 * `keyGen n` samples `k ← seed n` and `prfKey ← BitString.sampleList n`, returning the framed pair
   `encPair encBits encBits (k, prfKey)`.
-* `sign sk msg nonce` recovers `k := unframe sk`, `prfKey := dropFrame sk`, and
+* `sign sk msg nonce` recovers `k := undelimit sk`, `prfKey := dropDelimited sk`, and
   `n := prfKey.length`; if `msg.length == msgLen n` and `nonce.length == n`, it returns the `n`-bit
   Carter–Wegman tag `BitString.listXor n [hash n k msg, (prfOracle family n prfKey nonce).take n]`,
   and otherwise `[]`.
@@ -590,16 +590,16 @@ noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
   nonceLen_polyTime := by fun_prop
   keyGen := carterWegmanKeyGen seed
   sign sk msg nonce :=
-    let k := unframe sk
-    let prfKey := dropFrame sk
+    let k := undelimit sk
+    let prfKey := dropDelimited sk
     let n := prfKey.length
     pure (if (msg.length == msgLen n) && (nonce.length == n) then
       BitString.listXor n [hash n k msg, (prfOracle family n prfKey nonce).take n]
     else
       [])
   verify sk msg nonce tag :=
-    let k := unframe sk
-    let prfKey := dropFrame sk
+    let k := undelimit sk
+    let prfKey := dropDelimited sk
     let n := prfKey.length
     (msg.length == msgLen n) && (nonce.length == n) &&
       (BitString.listXor n [hash n k msg, (prfOracle family n prfKey nonce).take n] == tag)
@@ -607,7 +607,7 @@ noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
   sign_ppt := by
     have hh : ComputableInPolyTime
         (fun p : List Bool × List Bool × List Bool =>
-          hash (dropFrame p.1).length (unframe p.1) p.2.1)
+          hash (dropDelimited p.1).length (undelimit p.1) p.2.1)
         (encPair encBits (encPair encBits encBits)) encBits :=
       hhash.comp (ComputableInPolyTime.prod (by fun_prop)
         (ComputableInPolyTime.prod (by fun_prop) (by fun_prop)))
@@ -616,7 +616,7 @@ noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
   verify_polyTime := by
     have hh : ComputableInPolyTime
         (fun p : List Bool × List Bool × List Bool × List Bool =>
-          hash (dropFrame p.1).length (unframe p.1) p.2.1)
+          hash (dropDelimited p.1).length (undelimit p.1) p.2.1)
         (encPair encBits (encPair encBits (encPair encBits encBits))) encBits :=
       hhash.comp (ComputableInPolyTime.prod (by fun_prop)
         (ComputableInPolyTime.prod (by fun_prop) (by fun_prop)))
@@ -628,7 +628,7 @@ noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
       BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsk
     rcases hsk with ⟨k, -, prfKey, hprfKey, rfl⟩
     have hprfLen : prfKey.length = n := BitString.length_of_mem_support_uniformList hprfKey
-    simp only [encPair_apply, encBits_apply, dropFrame_frame_append,
+    simp only [encPair_apply, encBits_apply, dropDelimited_delimit_append,
       hprfLen, hmsg, hnonce, beq_self_eq_true, Bool.and_self, ↓reduceIte,
       ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag ⊢
     subst htag
@@ -638,8 +638,8 @@ private def cwNonceLogHandler (msgLen : ℕ → ℕ) (hash : ℕ → List Bool �
     (n : ℕ) (k : List Bool) (request : Unit × List Bool) :
     StateT (List ((List Bool × List Bool) × List Bool)) (WordOracleComp Unit) (List Bool) :=
   fun queriedTriples =>
-    let msg := unframe request.2
-    let nonce := dropFrame request.2
+    let msg := undelimit request.2
+    let nonce := dropDelimited request.2
     if (msg.length == msgLen n) && (nonce.length == n) then
       (fun pad =>
         let tag := BitString.listXor n [hash n k msg, pad]
@@ -688,7 +688,7 @@ theorem isOraclePPT_prfNonceToPrfDistinguisher
     (by dsimp only; simp only [List.contains_eq_mem]; fun_prop)
   intro np k request queriedTriples result hresult
   dsimp only [cwNonceLogHandler] at hresult
-  have hsplit := length_unframe_add_dropFrame_le request.2
+  have hsplit := length_undelimit_add_dropDelimited_le request.2
   split at hresult
   · supp_cases hresult with ⟨pad, -, rfl⟩
     exact ⟨by dsimp only; rw [BitString.length_listXor]; omega,
@@ -728,12 +728,12 @@ theorem eval_prfRealGame_prfNonceToPrfDistinguisher
         M.verify sk msg nonce tag) n ?_ ?_
   · intro k prfKey hprfLen request state
     simp only [cwNonceLogHandler, NonceMACScheme.signingPairOracle, M, carterWegmanNonceMAC,
-      encPair_apply, encBits_apply, unframe_frame_append, dropFrame_frame_append, hprfLen]
+      encPair_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, hprfLen]
     split <;>
       simp [OracleComp.interpret_map, ProbOracleComp.interpret_query, pmf_norm, Functor.map_map]
   · intro k prfKey hprfLen ⟨⟨⟨msg, nonce⟩, tag⟩, tr⟩
-    simp only [M, carterWegmanNonceMAC, encPair_apply, encBits_apply, unframe_frame_append,
-      dropFrame_frame_append, hprfLen]
+    simp only [M, carterWegmanNonceMAC, encPair_apply, encBits_apply, undelimit_delimit_append,
+      dropDelimited_delimit_append, hprfLen]
     cases msg.length == msgLen n <;> cases nonce.length == n <;> simp
 
 open scoped List
@@ -760,8 +760,8 @@ private def adaptNonceStep (msgLen : ℕ → ℕ) (n : ℕ) (request : Unit × L
     StateT (List ((List Bool × List Bool) × List Bool))
       (ProbOracleComp (fun _ : BitString (msgLen n) × BitString n => BitString n)) (List Bool) :=
   fun queriedTriples =>
-    let msg := unframe request.2
-    let nonce := dropFrame request.2
+    let msg := undelimit request.2
+    let nonce := dropDelimited request.2
     if (msg.length == msgLen n) && (nonce.length == n) then
       (fun t =>
         let tag := List.ofFn t
@@ -821,8 +821,8 @@ private theorem step_cwNonceLogHandler_randomFunctionOracle
       ∀ reply wstate' tstate', ((reply, wstate'), tstate') ∈ rhs.support →
         tstate'.map ofBitTriple <+ wstate'.reverse := by
   dsimp only [cwNonceLogHandler, adaptNonceStep]
-  set msg := unframe request.2
-  set nonce := dropFrame request.2
+  set msg := undelimit request.2
+  set nonce := dropDelimited request.2
   by_cases hcond : (msg.length == msgLen n && nonce.length == n) = true
   · simp only [hcond, ↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
       nonceFnHandler, PMF.pure_map, PMF.support_pure, Set.mem_singleton_iff]

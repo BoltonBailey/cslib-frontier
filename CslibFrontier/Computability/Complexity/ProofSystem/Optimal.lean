@@ -355,15 +355,15 @@ theorem exists_isOptimal_iff_of_paddable (D : Decoder enc) (hL : Paddable enc L)
   have hDpoly : ComputableInPolyTime D.decode encBits enc := hD.computableInPolyTime
   let unpadInst : α → α := fun b =>
     let y := unpad b
-    let a := D.decode (unframe y)
+    let a := D.decode (undelimit y)
     if decide (pad a y = b) then a else a₀
   have hunpadInst_poly : ComputableInPolyTime unpadInst enc enc := by
-    have ha : ComputableInPolyTime (fun b => D.decode (unframe (unpad b))) enc enc :=
-      hDpoly.comp (unframe.comp hunpad)
+    have ha : ComputableInPolyTime (fun b => D.decode (undelimit (unpad b))) enc enc :=
+      hDpoly.comp (undelimit.comp hunpad)
     exact (decide_eq' (hpad.comp (ha.prod hunpad)) id').ite' ha (const a₀)
   have hunpadInst_pad : ∀ a w, unpadInst (pad a (frame (enc a) ++ w)) = a := by
     intro a w
-    simp [unpadInst, hdec, unframe_frame_append, D.decode_enc]
+    simp [unpadInst, hdec, undelimit_delimit_append, D.decode_enc]
   have hunpadInst_mem : ∀ {b}, b ∈ L → unpadInst b ∈ L := by
     intro b hb
     dsimp only [unpadInst]
@@ -389,12 +389,12 @@ theorem exists_isOptimal_iff_of_paddable (D : Decoder enc) (hL : Paddable enc L)
     rintro _ ⟨w, rfl⟩
     exact (hmem _ _).2 (Q.mem w)
   have hX_NP : X ∈ NP enc := P_subset_NP ⟨
-    fun b => decide (embed (dropFrame (unpad b)) = b),
-    decide_eq' (hembed.comp (dropFrame.comp hunpad)) id',
+    fun b => decide (embed (dropDelimited (unpad b)) = b),
+    decide_eq' (hembed.comp (dropDelimited.comp hunpad)) id',
     fun b => by
       simp only [decide_eq_true_eq]
-      exact ⟨fun ⟨w, hw⟩ => by rw [← hw]; simp [embed, hdec, dropFrame_frame_append],
-        fun h => ⟨dropFrame (unpad b), h⟩⟩⟩
+      exact ⟨fun ⟨w, hw⟩ => by rw [← hw]; simp [embed, hdec, dropDelimited_delimit_append],
+        fun h => ⟨dropDelimited (unpad b), h⟩⟩⟩
   obtain ⟨p, hp⟩ := hP X hX_sub hX_NP
   obtain ⟨ce, de, hce⟩ := hembed.polyBounded_length.exists_le
   refine ⟨p.comp (.C ce * (.X + 1) ^ de), fun w => ?_⟩

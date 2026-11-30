@@ -53,12 +53,12 @@ lemma readFrameT_run_done (keep : Bool) (v : List Bool) :
     (readFrameT keep).run .done v = if keep then [] else v := by
   induction v <;> cases keep <;> simp_all
 
-lemma readFrameT_run_true : ∀ v, (readFrameT true).run .marker v = unframe v
+lemma readFrameT_run_true : ∀ v, (readFrameT true).run .marker v = undelimit v
   | [] | [true] => rfl
   | false :: v => by simp [readFrameT_run_done]
   | true :: b :: v => by simp [readFrameT_run_true v]
 
-lemma readFrameT_run_false : ∀ v, (readFrameT false).run .marker v = dropFrame v
+lemma readFrameT_run_false : ∀ v, (readFrameT false).run .marker v = dropDelimited v
   | [] | [true] => rfl
   | false :: v => by simp [readFrameT_run_done]
   | true :: b :: v => by simp [readFrameT_run_false v]

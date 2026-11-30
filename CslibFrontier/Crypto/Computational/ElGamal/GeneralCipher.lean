@@ -725,8 +725,8 @@ noncomputable def hashedElGamalCipherToDEMAdversary {Msg : Type}
     let choice ← adversary.choose n (encPair F.encDesc encBits (d, u))
     return (choice.1, encPair encBits encBits (v, choice.2))
   guess n state ctSym :=
-    adversary.guess n (dropFrame state)
-      (encPair encBits encBits (unframe state, ctSym))
+    adversary.guess n (dropDelimited state)
+      (encPair encBits encBits (undelimit state, ctSym))
 
 /-- `hashedElGamalCipherToDEMAdversary setupProb adversary` is an admissible uniform strict PPT
 `Encryption.AdversaryOf Msg` whenever `setupProb` and `adversary` are. -/
@@ -740,7 +740,8 @@ theorem isPPT_hashedElGamalCipherToDEMAdversary {Msg : Type} {encMsg : Msg ↪ L
   have := F.computableInPolyTime_encodeElGamalPublicKey
   exact ⟨by ppt [hashedElGamalCipherToDEMAdversary],
     hA.guess.preprocess (input := encGuessInput)
-      (prepare := fun x => (x.1, dropFrame x.2.1, encPair encBits encBits (unframe x.2.1, x.2.2)))
+      (prepare := fun x => (x.1, dropDelimited x.2.1, encPair encBits encBits
+        (undelimit x.2.1, x.2.2)))
       (by fun_prop)⟩
 
 /-- For each bit `bit : Bool` and any key-length function `keyLen : ℕ → ℕ`, the Game 2 distribution
@@ -794,8 +795,8 @@ theorem advantage_hashedElGamalCipherUniformKeyGameOn_demKeyGameOn_le {Msg : Typ
             k d (a : ZMod (F.order d)) (b : ZMod (F.order d)) := by
     simp only [pmf_norm, Encryption.demKeyGameOn, hashedElGamalCipherToDEMAdversary,
       Encryption.AdversaryOf.restrict, Cslib.BitString.eval_sampleList, apply_ite ProbComp.eval,
-      encPair_apply, encBits_apply, unframe_frame_append, dropFrame_frame_append, List.headD_cons,
-      List.tail_cons, encodeElGamalPublicKey_eq_encode, k]
+      encPair_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+      List.headD_cons, List.tail_cons, encodeElGamalPublicKey_eq_encode, k]
     pmf_swap with d a b choice
     by_cases hv :
         valid n (encPair F.encDesc encBits (d, F.encode d ((a : ZMod (F.order d)) • F.generator d)))

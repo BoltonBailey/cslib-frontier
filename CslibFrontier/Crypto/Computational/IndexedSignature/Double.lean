@@ -517,7 +517,7 @@ theorem isOraclePPT_doubleForger (S : IndexedSignatureScheme) {bound : ℕ → �
       (fun _ _ => True) (fun _ => trivial) (by growth_poly) ?_
     intro caller request signed _ result hresult
     have hmsg : (requestDecoder.decode request.2).2.length ≤ request.2.length :=
-      length_dropFrame_le request.2
+      length_dropDelimited_le request.2
     unfold doubleHandler at hresult; dsimp only at hresult
     by_cases hfresh :
         (requestDecoder.decode request.2).1 < 2 ∧

@@ -405,11 +405,12 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
             (encOption encBits yx.2).length ≤ psBound n + 1 := by
         intro yxWord
         dsimp only [decodeWordPSReplyList, encBits_apply]
-        have h1 : ((unframe (List.take (psBound n) yxWord)).take (sys.targetLen n)).length ≤
+        have h1 : ((undelimit (List.take (psBound n) yxWord)).take (sys.targetLen n)).length ≤
             sys.targetLen n := by
           simp [List.length_take]
-        have h2 := length_encOption_decodePreimageWord_le (dropFrame (List.take (psBound n) yxWord))
-        have h3 := length_dropFrame_le (List.take (psBound n) yxWord)
+        have h2 := length_encOption_decodePreimageWord_le (dropDelimited
+          (List.take (psBound n) yxWord))
+        have h3 := length_dropDelimited_le (List.take (psBound n) yxWord)
         have h4 : (List.take (psBound n) yxWord).length ≤ psBound n :=
           List.length_take_le (psBound n) yxWord
         omega

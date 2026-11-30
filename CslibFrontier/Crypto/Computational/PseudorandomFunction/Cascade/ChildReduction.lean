@@ -223,13 +223,13 @@ noncomputable def cascadeChildChallengeAtProgram
     program).run ⟨0, []⟩
 
 private def decodeChildRequest (word : List Bool) : ℕ × List Bool :=
-  ((unframe word).length, dropFrame word)
+  ((undelimit word).length, dropDelimited word)
 
 private theorem decodeChildRequest_encode (request : ℕ × List Bool) :
     decodeChildRequest (encCascadeChildRequest request) = request := by
   rcases request with ⟨channel, block⟩
-  simp only [decodeChildRequest, encCascadeChildRequest, unframe_encPair,
-    dropFrame_encPair_encBits, encUnary_apply, List.length_replicate]
+  simp only [decodeChildRequest, encCascadeChildRequest, undelimit_encPair,
+    dropDelimited_encPair_encBits, encUnary_apply, List.length_replicate]
 
 private def forwardChildRequest (request : ℕ × List Bool) : WordOracleComp Unit (List Bool) :=
   ProbOracleComp.query ((), encCascadeChildRequest request)
@@ -251,8 +251,8 @@ private theorem isOraclePPTOn_challengeAt {α : Type} {input : α ↪ List Bool}
   let hrequestState := ComputableInPolyTime.snd encCaller
     (encPair (encPair (encFinEnum Unit) encBits) encChallengeState)
   let hword := hrequestState.fst'.snd'
-  let hdecode := ((ComputableInPolyTime.unframe.comp hword).length_bits_comp).prod
-    (ComputableInPolyTime.dropFrame.comp hword)
+  let hdecode := ((ComputableInPolyTime.undelimit.comp hword).length_bits_comp).prod
+    (ComputableInPolyTime.dropDelimited.comp hword)
   let handler (x : α × ChallengeParameters) (request : Unit × List Bool) state :=
     cascadeChildChallengeHandler family x.2.width x.2.security x.2.count x.2.selected
       x.2.keys (decodeChildRequest request.2) state

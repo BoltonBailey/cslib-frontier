@@ -87,8 +87,8 @@ membership in `circuitEvalLanguage` equals `C.eval interpretation x 0`. -/
 
 /-- Total polynomial-time evaluator of a word `frame (enc (gates, o)) ++ x`. -/
 private def evalCircuitWord (w : List Bool) : Bool :=
-  let go := decGatesOutput.decode (unframe w)
-  evalOutput (dropFrame w) go.1 go.2
+  let go := decGatesOutput.decode (undelimit w)
+  evalOutput (dropDelimited w) go.1 go.2
 
 /-- The De Morgan circuit-evaluation language on words `frame (enc (gates, o)) ++ x`. -/
 def circuitEvalLanguage : Language Bool :=
@@ -107,7 +107,7 @@ theorem mem_circuitEvalLanguage_evalPrefix {n : ℕ} (C : Circuit signature n 1)
     (x : BitString n) :
     evalPrefix C ++ List.ofFn x ∈ circuitEvalLanguage ↔ C.eval interpretation x 0 = true := by
   change evalCircuitWord (evalPrefix C ++ List.ofFn x) = true ↔ _
-  rw [evalCircuitWord, evalPrefix, unframe_frame_append, dropFrame_frame_append,
+  rw [evalCircuitWord, evalPrefix, undelimit_delimit_append, dropDelimited_delimit_append,
     decode_gatesOutputWord, ← C.eval_eq_evalOutput x 0]
 
 /-! ### Tight `O((T + 1) log(n + T + 2))` prefix length bound -/

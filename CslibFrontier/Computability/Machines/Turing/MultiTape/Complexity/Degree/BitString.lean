@@ -35,9 +35,9 @@ open Internal
 public theorem bitsToList : ComputableInDegree (fun word => word)
     encBits (encList encBool) 1 1 := by
   have hframe : ComputableInDegree (fun word : List Bool => word)
-      encBits (encFramed encBits) 1 1 := of_frame fun _ => rfl
+      encBits (encDelimited encBits) 1 1 := of_frame fun _ => rfl
   have hconvert : ComputableInDegree (fun word : List Bool => word)
-      (encFramed encBits) (encList encBool) 1 1 :=
+      (encDelimited encBits) (encList encBool) 1 1 :=
     of_transducer bitsToBoolListT fun word => (bitsToBoolListT_run word).symm
   exact hconvert.comp hframe
 

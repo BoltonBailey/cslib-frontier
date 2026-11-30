@@ -119,9 +119,9 @@ open Filter _root_.Turing _root_.Turing.MultiTapeTM Circuits Circuits.Boolean
 
 /-! ### Pair decoding and lifting `EXP ⊆ P/poly` to pairs of bitstrings -/
 
-/-- Decode an encoded pair of bitstrings `frame u ++ v` into `(unframe w, dropFrame w)`. -/
+/-- Decode an encoded pair of bitstrings `frame u ++ v` into `(undelimit w, dropDelimited w)`. -/
 private def decodePair (w : List Bool) : List Bool × List Bool :=
-  (unframe w, dropFrame w)
+  (undelimit w, dropDelimited w)
 
 /-- `decodePair` is a left inverse of `encPair encBits encBits`. -/
 private theorem decodePair_encPair (p : List Bool × List Bool) :
@@ -131,7 +131,7 @@ private theorem decodePair_encPair (p : List Bool × List Bool) :
 /-- `decodePair` is computable in polynomial time. -/
 private theorem computableInPolyTime_decodePair :
     ComputableInPolyTime decodePair encBits (encPair encBits encBits) :=
-  ComputableInPolyTime.unframe.prod ComputableInPolyTime.dropFrame
+  ComputableInPolyTime.undelimit.prod ComputableInPolyTime.dropDelimited
 
 /-- Re-encoding `decodePair w` increases the word length by at most `1`. -/
 private theorem length_encPair_decodePair_le :
@@ -142,7 +142,7 @@ private theorem length_encPair_decodePair_le :
   | false :: b :: v => by simp [decodePair]
   | true :: b :: v => by
     have ih := length_encPair_decodePair_le v
-    enc_len [decodePair, unframe_true_cons_cons, dropFrame_true_cons_cons] at ih ⊢
+    enc_len [decodePair, undelimit_true_cons_cons, dropDelimited_true_cons_cons] at ih ⊢
 
 /-- If `EXP encBits ⊆ PPolyOn encBits`, then `EXP` on paired bitstrings `encPair encBits encBits`
 also lies in `PPolyOn (encPair encBits encBits)`. -/
@@ -448,18 +448,18 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
   let B_search : Set (List Bool × ℕ) :=
     {p : List Bool × ℕ |
       boundedMCSPSearch (List.ofFn (R p.1).table)
-        (min (s_bound (unframe p.1).length) (R p.1).threshold) p.2 = true}
+        (min (s_bound (undelimit p.1).length) (R p.1).threshold) p.2 = true}
   have hB_search : B_search ∈ P (encPair encBits encUnary) := by
     let encIn := encPair encBits encUnary
-    have hunframe_len : ComputableInPolyTime (fun p : List Bool × ℕ => (unframe p.1).length)
+    have hundelimit_len : ComputableInPolyTime (fun p : List Bool × ℕ => (undelimit p.1).length)
         encIn encUnary :=
       ComputableInPolyTime.length_bits.comp
-        (ComputableInPolyTime.unframe.comp (ComputableInPolyTime.fst encBits encUnary))
+        (ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.fst encBits encUnary))
     have hcap : ComputableInPolyTime
-        (fun p : List Bool × ℕ => s_bound (unframe p.1).length) encIn encUnary :=
-      hs_bound.comp hunframe_len
+        (fun p : List Bool × ℕ => s_bound (undelimit p.1).length) encIn encUnary :=
+      hs_bound.comp hundelimit_len
     have hS : ComputableInPolyTime
-        (fun p : List Bool × ℕ => min (s_bound (unframe p.1).length) (R p.1).threshold)
+        (fun p : List Bool × ℕ => min (s_bound (undelimit p.1).length) (R p.1).threshold)
         encIn encUnary :=
       ComputableInPolyTime.binary_min_unary' hcap
         (hR_thresh.comp (ComputableInPolyTime.fst encBits encUnary))
@@ -481,9 +481,9 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
     have hsearch_iff :
         (z x, 2 ^ g n) ∈ B_search ↔ R (z x) ∈ MCSP := by
       change boundedMCSPSearch (List.ofFn (R (z x)).table)
-        (min (s_bound (unframe (z x)).length) (R (z x)).threshold) (2 ^ g n) = true ↔
+        (min (s_bound (undelimit (z x)).length) (R (z x)).threshold) (2 ^ g n) = true ↔
         R (z x) ∈ MCSP
-      simp only [z, unframe_frame_append, n]
+      simp only [z, undelimit_delimit_append, n]
       rw [boundedMCSPSearch_ofFn_eq_true_iff (R (z x)) hcert_le, le_min_iff, MCSP.mem_iff]
       exact ⟨And.right, fun h => ⟨hcomp_le x, h⟩⟩
     have hpad_iff : a ∈ A ↔ z x ∈ Bpad := by

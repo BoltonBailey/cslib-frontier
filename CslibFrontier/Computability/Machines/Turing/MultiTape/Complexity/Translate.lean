@@ -290,7 +290,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold_translate {Q E σ γ
       (fun s => (encS s).length + (encS s).length) :=
     ComputableInO.append (enc₂ := encS) (f₂ := id) (g := fun s => (tr.q₀, s))
       (encOut := encPair encQ encS)
-      (.of_linear (.const (encMid := encFramed encQ) tr.q₀)) (.of_linear (.of_eq fun _ => rfl))
+      (.of_linear (.const (encMid := encDelimited encQ) tr.q₀)) (.of_linear (.of_eq fun _ => rfl))
       fun s => by simp
   have hsnd := ComputableInO.snd encQ encS
   obtain ⟨cI, hI : ComputableTidilyInTimeAndSpace (fun x => (tr.q₀, init x)) encIn

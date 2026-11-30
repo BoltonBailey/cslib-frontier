@@ -198,7 +198,7 @@ theorem mem_padSAT_congr {e e' : ℕ → ℕ} {y : List Bool} (h : ∀ m < y.len
 /-- The run of the machine with index `i` on `w` for `t` steps: the universal function on the
 description at the start of the `i`-th word, and `w` under the coding `false ↦ 0`, `true ↦ 1`. -/
 def runIndexed (i : ℕ) (w : List Bool) (t : ℕ) : List ℕ × Bool :=
-  universal (decodeDesc (unframe (word i)), w.map eBit, t)
+  universal (decodeDesc (undelimit (word i)), w.map eBit, t)
 
 open Turing in
 /-- A finite binary machine halting within time `t x` with output `f x`, simulated by the
@@ -228,9 +228,9 @@ theorem universal_desc_of_halted {k : ℕ} {State : Type} [Fintype State] (eS : 
 
 /-- **Every description is the description of machines with arbitrarily large indices.** -/
 theorem exists_index_ge (d : Desc) (B : ℕ) :
-    ∃ i, B ≤ i ∧ decodeDesc (unframe (word i)) = d := by
+    ∃ i, B ≤ i ∧ decodeDesc (undelimit (word i)) = d := by
   refine ⟨index (frame (eDesc d) ++ List.replicate B false), ?_, by
-    rw [word_index, decodeDesc_unframe_frame_append]⟩
+    rw [word_index, decodeDesc_undelimit_delimit_append]⟩
   have h₁ := two_pow_length_word_le (index (frame (eDesc d) ++ List.replicate B false))
   rw [word_index, List.length_append, List.length_replicate] at h₁
   have h₂ : B < 2 ^ ((frame (eDesc d)).length + B) :=

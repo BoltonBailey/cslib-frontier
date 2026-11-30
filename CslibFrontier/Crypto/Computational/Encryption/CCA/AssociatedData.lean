@@ -265,29 +265,29 @@ theorem CCA2AdversaryOf.IsQueryBounded.toADUnit {Msg : Type} {adversary : CCA2Ad
    hQ.2⟩
 
 /-- Phase 1 decryption oracle with associated data ([BonehShoup2023], Section 12.7,
-Definition 12.7, printed pp. 501–502): unpack `request.2` into ciphertext `unframe request.2` and
-associated data `dropFrame request.2`, and reply with
-`encOption encOut (decrypt n sk (unframe request.2) (dropFrame request.2))`. -/
+Definition 12.7, printed pp. 501–502): unpack `request.2` into ciphertext `undelimit request.2` and
+associated data `dropDelimited request.2`, and reply with
+`encOption encOut (decrypt n sk (undelimit request.2) (dropDelimited request.2))`. -/
 @[expose] def cca2ADPhase1Oracle {Out : Type} (encOut : Out ↪ List Bool)
     (decrypt : ℕ → List Bool → List Bool → List Bool → Option Out)
     (n : ℕ) (sk : List Bool) (request : Unit × List Bool) :
     StateT Unit ProbComp (List Bool) :=
-  fun s => pure (encOption encOut (decrypt n sk (unframe request.2) (dropFrame request.2)), s)
+  fun s => pure (encOption encOut (decrypt n sk (undelimit request.2) (dropDelimited request.2)), s)
 
 /-- Phase 2 decryption oracle with associated data ([BonehShoup2023], Section 12.7,
-Definition 12.7, printed pp. 501–502): unpack `request.2` into `(unframe request.2,
-dropFrame request.2)`, reject the challenge pair `(ct, ad)` with `[]` (`encOption encOut none`),
+Definition 12.7, printed pp. 501–502): unpack `request.2` into `(undelimit request.2,
+dropDelimited request.2)`, reject the challenge pair `(ct, ad)` with `[]` (`encOption encOut none`),
 and answer all other queries with
-`encOption encOut (decrypt n sk (unframe request.2) (dropFrame request.2))`. -/
+`encOption encOut (decrypt n sk (undelimit request.2) (dropDelimited request.2))`. -/
 @[expose] def cca2ADPhase2Oracle {Out : Type} (encOut : Out ↪ List Bool)
     (decrypt : ℕ → List Bool → List Bool → List Bool → Option Out)
     (n : ℕ) (sk ct ad : List Bool) (request : Unit × List Bool) :
     StateT Unit ProbComp (List Bool) :=
   fun s =>
-    if (unframe request.2 == ct) && (dropFrame request.2 == ad) then
+    if (undelimit request.2 == ct) && (dropDelimited request.2 == ad) then
       pure ([], s)
     else
-      pure (encOption encOut (decrypt n sk (unframe request.2) (dropFrame request.2)), s)
+      pure (encOption encOut (decrypt n sk (undelimit request.2) (dropDelimited request.2)), s)
 
 /-- Single-challenge 1CCA experiment with associated data ([BonehShoup2023], Section 12.7,
 Definition 12.7, printed pp. 501–502) and challenge-pair admissibility predicate

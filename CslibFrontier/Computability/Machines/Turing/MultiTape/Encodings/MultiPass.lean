@@ -130,9 +130,9 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
   -- the parts, on framed states
   obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <|
     ComputableInDegree.of_frame (f := id) (encIn := encS)
-    (encMid := encFramed encS) fun _ => rfl
-  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_unframe (f := id)
-    (encIn := encFramed encS) (encMid := encS) fun s => by simp
+    (encMid := encDelimited encS) fun _ => rfl
+  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_undelimit (f := id)
+    (encIn := encDelimited encS) (encMid := encS) fun s => by simp
   obtain ⟨cfl, hfl⟩ := Internal.NormalForm.linear linear_flagWord
   -- vendored: crei's `comp` is `comp_linear` here, as cslib #1111 restates `comp`
   obtain ⟨cI, hI'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hinit
@@ -239,7 +239,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
         have hm₁ := hmul cfr (by omega) _ h₁
         have hm₂ := hmul cN (by omega) _ h₁
         dsimp only [ms] at h₀ h₁ ht hm₁ hm₂
-        simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame,
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame,
           ← streamState_succ (ps i) next l hj]
         omega)
       (by
@@ -251,7 +251,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
         have hm₁ := hmul cfr (by omega) _ h₁
         have hm₂ := hmul cN (by omega) _ h₁
         dsimp only [ms] at h₀ h₁ hs hm₁ hm₂
-        simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame,
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame,
           ← streamState_succ (ps i) next l hj, encPair_apply, List.length_append]
         omega) (hmsS i hi) hAj
     simp only [Finset.sum_const, Finset.card_range, smul_eq_mul] at hloop
@@ -269,7 +269,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
       refine (hPE (ms i n)).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) ?_ ?_ <;>
       · have := hmul₂ cuf (by omega) _ hn₀
         have := hmul cPE (by omega) _ hn₀
-        simp only [id_eq, encFramed_apply, length_frame]
+        simp only [id_eq, encDelimited_apply, length_frame]
         omega
     have hNe : TransformsTapes ((tmPN.onWords true).extendTapes ePN)
         (fun _ ws => ws = Function.update (fun _ => []) V (frame (encS (ms i n))))
@@ -280,7 +280,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
         have := hmul cPN₁ (by omega) _ hn₀
         have := hmul cfr (by omega) _ hn₁
         have := hmul cPN (by omega) _ hn₁
-        simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame, hendS]
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame, hendS]
         omega
     have hCm : TransformsTapes ((tmC.onWords true).extendTapes eC)
         (fun _ ws => ws = Function.update (fun _ => []) V (frame (encS (ps (i + 1)))))
@@ -294,7 +294,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
         have := hmul cC₁ (by omega) _ hn₁
         have := hc2 cfl (by omega) 1 le_rfl
         have := hc2 cC (by omega) 1 le_rfl
-        simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame, encBool_apply,
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame, encBool_apply,
           List.length_singleton, encBits_apply]
         omega
     have hcs (i : ℕ) : (cs i).length ≤ 1 := by
@@ -323,7 +323,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
     refine (hI x).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) ?_ ?_ <;>
     · have := hmul cfr (by omega) _ hP0
       have := hmul cI (by omega) _ hP0
-      simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame]
+      simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame]
       omega
   have hF₀ : TransformsTapes ((tmF.inputFromWord true).extendTapes eF)
       (fun _ ws => ws = Function.update (fun _ => []) V (frame (encS (ps (passes x + 1)))))
@@ -333,7 +333,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
     refine (hF (ps (passes x + 1))).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) ?_ ?_ <;>
     · have := hmul₂ cuf (by omega) _ hPl
       have := hmul cF (by omega) _ hPl
-      simp only [id_eq, encFramed_apply, length_frame]
+      simp only [id_eq, encDelimited_apply, length_frame]
       omega
   have hcs : ∀ i < passes x, cs (i + 1) ≠ [] := fun i hi => by
     have : cont (ps (i + 1)) = decide (i < passes x) := hpasses x i hi.le

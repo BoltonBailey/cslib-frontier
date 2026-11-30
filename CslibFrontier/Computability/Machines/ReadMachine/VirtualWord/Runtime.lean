@@ -74,13 +74,13 @@ enc_structure encInput : Input where
 
 /-- Total decoding of the binary cut, literal suffix and binary address. -/
 @[expose] def decode (w : List Bool) : Data :=
-  ⟨ofBits (unframe w), unframe (dropFrame w), ofBits (dropFrame (dropFrame w))⟩
+  ⟨ofBits (undelimit w), undelimit (dropDelimited w), ofBits (dropDelimited (dropDelimited w))⟩
 
 /-- Decoding the supplied header recovers every runtime parameter. -/
 theorem decode_encData (d : Data) : decode (encData d) = d := by
   rcases d with ⟨cut, suffix, i⟩
-  simp only [decode, encData_apply, encDataFields, encPair_apply, unframe_frame_append,
-    dropFrame_frame_append, encBits_apply, encNat_apply, Data.mk.injEq, true_and]
+  simp only [decode, encData_apply, encDataFields, encPair_apply, undelimit_delimit_append,
+    dropDelimited_delimit_append, encBits_apply, encNat_apply, Data.mk.injEq, true_and]
   exact ⟨Nat.foldr_bit_bits cut, Nat.foldr_bit_bits i⟩
 
 /-- Encoding of the retained reversed header and binary cursor. -/
@@ -173,10 +173,10 @@ theorem output (d : Data) (x : List Bool) :
 
 /-- Header decoding has native space linear in the actual header, even for noncanonical bits. -/
 theorem decode_inSpace : ComputableInSpace decode encBits encData (fun w => w.length) := by
-  have hu : ComputableInSpace unframe encBits encBits (fun w => w.length) :=
-    of_inO (.of_linear (.of_unframe fun _ => rfl))
-  have hd : ComputableInSpace dropFrame encBits encBits (fun w => w.length) :=
-    of_inO (.of_linear (.of_dropFrame fun _ => rfl))
+  have hu : ComputableInSpace undelimit encBits encBits (fun w => w.length) :=
+    of_inO (.of_linear (.of_undelimit fun _ => rfl))
+  have hd : ComputableInSpace dropDelimited encBits encBits (fun w => w.length) :=
+    of_inO (.of_linear (.of_dropDelimited fun _ => rfl))
   have hn : ComputableInSpace ofBits encBits encNat (fun w => w.length) :=
     of_inO ComputableInO.bitsToNat
   exact encData_mk_budget (budget_comp_linear hn hu) (budget_comp_linear hu hd)

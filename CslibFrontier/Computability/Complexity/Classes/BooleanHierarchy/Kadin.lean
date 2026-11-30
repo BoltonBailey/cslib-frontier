@@ -462,17 +462,17 @@ theorem exists_mem_BH_encBits_and_polyTimeReducible {r : ℕ} {A : Set α} (hA :
       PolyTimeReducible.mem_NP
         ⟨cnfDecoder.decode, cnfDecoder.computableInPolyTime, fun _ => Iff.rfl⟩
         SAT.mem_NP
-    have hunframe : PolyTimeReducible encBits encBits {w | unframe w ∈ B₀} B₀ :=
-      ⟨unframe, ComputableInPolyTime.unframe, fun _ => Iff.rfl⟩
-    have hdrop : PolyTimeReducible encBits encBits {w | dropFrame w ∈ B₁} B₁ :=
-      ⟨dropFrame, ComputableInPolyTime.dropFrame, fun _ => Iff.rfl⟩
-    refine ⟨{w | unframe w ∈ B₀} \ {w | dropFrame w ∈ B₁},
-      ⟨_, hunframe.mem_NP hB₀, _, hdrop.mem_BH hB₁, rfl⟩,
+    have hundelimit : PolyTimeReducible encBits encBits {w | undelimit w ∈ B₀} B₀ :=
+      ⟨undelimit, ComputableInPolyTime.undelimit, fun _ => Iff.rfl⟩
+    have hdrop : PolyTimeReducible encBits encBits {w | dropDelimited w ∈ B₁} B₁ :=
+      ⟨dropDelimited, ComputableInPolyTime.dropDelimited, fun _ => Iff.rfl⟩
+    refine ⟨{w | undelimit w ∈ B₀} \ {w | dropDelimited w ∈ B₁},
+      ⟨_, hundelimit.mem_NP hB₀, _, hdrop.mem_BH hB₁, rfl⟩,
       fun a => encPair encBits encBits (encCNF (f₀ a), f₁ a),
       (hf₀.encoding_comp.prod hf₁).encoding_comp,
       fun a => ?_⟩
-    simp [B₀, unframe_frame_append, dropFrame_frame_append, cnfDecoder.decode_enc, hiff₀ a,
-      hiff₁ a]
+    simp [B₀, undelimit_delimit_append, dropDelimited_delimit_append, cnfDecoder.decode_enc,
+      hiff₀ a, hiff₁ a]
 
 /-- Collapse of the canonical bit-string Boolean hierarchy `coBH encBits k ⊆ BH encBits k`
 transfers to every instance encoding `enc`. -/

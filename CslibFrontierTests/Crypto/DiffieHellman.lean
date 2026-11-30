@@ -141,15 +141,17 @@ theorem schnorrGroups_encode_zero (d : schnorrGroups.Desc) :
   rw [Subgroup.coe_one, Units.val_one, ZMod.val_one_eq_one_mod,
     Nat.mod_eq_of_lt d.property.prime_modulus.one_lt]
 
-/-- From an encoded public key `encPair schnorrGroups.encDesc encBits (d, u)`, `dropFrame (dropFrame
-(unframe pk))` extracts the encoded generator `d.1.2.2.bits = schnorrGroups.encode d (generator d)`.
+/-- From an encoded public key `encPair schnorrGroups.encDesc encBits (d, u)`,
+`dropDelimited (dropDelimited (undelimit pk))` extracts the encoded generator
+`d.1.2.2.bits = schnorrGroups.encode d (generator d)`.
 -/
-theorem dropFrame_dropFrame_unframe_encPair_encDesc (d : schnorrGroups.Desc) (u : List Bool) :
-    dropFrame (dropFrame (unframe (encPair schnorrGroups.encDesc encBits (d, u)))) =
+theorem dropDelimited_dropDelimited_undelimit_encPair_encDesc (d : schnorrGroups.Desc)
+    (u : List Bool) :
+    dropDelimited (dropDelimited (undelimit (encPair schnorrGroups.encDesc encBits (d, u)))) =
       schnorrGroups.encode d (schnorrGroups.generator d) := by
-  change dropFrame (dropFrame (unframe
+  change dropDelimited (dropDelimited (undelimit
     (encPair (encPair encNat (encPair encNat encNat)) encBits (d.val, u)))) = _
-  rw [unframe_encPair, dropFrame_encPair, dropFrame_encPair]
+  rw [undelimit_encPair, dropDelimited_encPair, dropDelimited_encPair]
   exact (SchnorrGroup.encode_generator d).symm
 
 /-- An admissibility predicate for group-element ElGamal over Schnorr groups: both challenge words
@@ -157,17 +159,18 @@ must be the encoded identity `(1 : ℕ).bits` or the encoded generator, which is
 description inside the public key. It admits only group elements (`admitsGroupElements_twoElements`)
 and is computable in polynomial time (`computableInPolyTime_twoElements`). -/
 def twoElements (_ : ℕ) (pk m₀ m₁ : List Bool) : Bool :=
-  (decide (m₀ = (1 : ℕ).bits) || decide (m₀ = dropFrame (dropFrame (unframe pk)))) &&
-    (decide (m₁ = (1 : ℕ).bits) || decide (m₁ = dropFrame (dropFrame (unframe pk))))
+  (decide (m₀ = (1 : ℕ).bits) || decide (m₀ = dropDelimited (dropDelimited (undelimit pk)))) &&
+    (decide (m₁ = (1 : ℕ).bits) || decide (m₁ = dropDelimited (dropDelimited (undelimit pk))))
 
 /-- `twoElements` admits only encoded elements of the Schnorr group named in the public key. -/
 theorem admitsGroupElements_twoElements :
     schnorrGroups.AdmitsGroupElements (fun _ m => m) twoElements := by
   intro n d u m₀ m₁ h
-  have hg := dropFrame_dropFrame_unframe_encPair_encDesc d u
+  have hg := dropDelimited_dropDelimited_undelimit_encPair_encDesc d u
   have hmem (m : List Bool)
       (hm : decide (m = (1 : ℕ).bits) ||
-        decide (m = dropFrame (dropFrame (unframe (encPair schnorrGroups.encDesc encBits (d, u)))))
+        decide (m = dropDelimited (dropDelimited
+          (undelimit (encPair schnorrGroups.encDesc encBits (d, u)))))
           = true) :
       ∃ x : schnorrGroups.Carrier d, m = schnorrGroups.encode d x := by
     rw [hg] at hm
@@ -190,27 +193,27 @@ theorem computableInPolyTime_twoElements :
 description in the public key `pk`, chooses `(encode d 0, encode d g)`, and tests whether the second
 component of the ciphertext equals `encode d 0 = (1 : ℕ).bits`. -/
 noncomputable def groupWordAdversary : Encryption.WordAdversary where
-  choose _ pk := pure (((1 : ℕ).bits, dropFrame (dropFrame (unframe pk))), [])
-  guess _ _ ct := pure (decide (dropFrame ct = (1 : ℕ).bits))
+  choose _ pk := pure (((1 : ℕ).bits, dropDelimited (dropDelimited (undelimit pk))), [])
+  guess _ _ ct := pure (decide (dropDelimited ct = (1 : ℕ).bits))
 
 /-- `groupWordAdversary` is uniform strict PPT. -/
 theorem groupWordAdversary_isPPT : groupWordAdversary.IsPPT where
   choose := by
-    have hunf : ComputableInPolyTime unframe encBits encBits :=
-      ComputableInPolyTime.unframe
-    have hdrop : ComputableInPolyTime dropFrame encBits encBits :=
-      ComputableInPolyTime.dropFrame
+    have hunf : ComputableInPolyTime undelimit encBits encBits :=
+      ComputableInPolyTime.undelimit
+    have hdrop : ComputableInPolyTime dropDelimited encBits encBits :=
+      ComputableInPolyTime.dropDelimited
     have hg : ComputableInPolyTime
-        (fun p : ℕ × List Bool => dropFrame (dropFrame (unframe p.2)))
+        (fun p : ℕ × List Bool => dropDelimited (dropDelimited (undelimit p.2)))
         (encPair encUnary encBits) encBits :=
       hdrop.comp (hdrop.comp (hunf.comp (ComputableInPolyTime.snd _ _)))
     exact (((ComputableInPolyTime.const (1 : ℕ).bits).prod hg).prod
       (ComputableInPolyTime.const ([] : List Bool))).isPPTOn
   guess := by
-    have hdrop : ComputableInPolyTime dropFrame encBits encBits :=
-      ComputableInPolyTime.dropFrame
+    have hdrop : ComputableInPolyTime dropDelimited encBits encBits :=
+      ComputableInPolyTime.dropDelimited
     have hct : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool => dropFrame p.2.2)
+        (fun p : ℕ × List Bool × List Bool => dropDelimited p.2.2)
         (encPair encUnary (encPair encBits encBits)) encBits :=
       hdrop.comp ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
     exact (ComputableInPolyTime.decide_eq' (encB := encBits) hct
@@ -218,8 +221,8 @@ theorem groupWordAdversary_isPPT : groupWordAdversary.IsPPT where
 
 /-- Under DDH for any setup law `setup`, `groupWordAdversary` has negligible advantage in the
 group-element ElGamal IND-CPA game with admissibility predicate `twoElements`. The adversary's pair
-`((1 : ℕ).bits, dropFrame (dropFrame (unframe pk)))` is admissible, so the game does not reduce to
-the constant `false`. -/
+`((1 : ℕ).bits, dropDelimited (dropDelimited (undelimit pk)))` is admissible, so the game does not
+reduce to the constant `false`. -/
 example (setup : ℕ → PMF schnorrGroups.Desc) (hDDH : schnorrGroups.DDH setup) :
     Negligible fun n =>
       Game.advantage
@@ -230,7 +233,7 @@ example (setup : ℕ → PMF schnorrGroups.Desc) (hDDH : schnorrGroups.DDH setup
 
 /-- `groupWordAdversary`'s challenge pair is admissible under `twoElements` at every public key. -/
 example (n : ℕ) (pk : List Bool) :
-    twoElements n pk (1 : ℕ).bits (dropFrame (dropFrame (unframe pk))) = true := by
+    twoElements n pk (1 : ℕ).bits (dropDelimited (dropDelimited (undelimit pk))) = true := by
   simp [twoElements]
 
 /-- A word-message IND-CPA adversary that chooses 2-bit message words
@@ -793,21 +796,21 @@ noncomputable def identitySym (_ : ℕ) (_ m : List Bool) : ProbComp (List Bool)
   pure m
 
 /-- A uniform strict-PPT IND-CPA adversary that submits `([false], [true])` (equal length `1`) and
-returns the first bit of the symmetric ciphertext `dropFrame ct`. -/
+returns the first bit of the symmetric ciphertext `dropDelimited ct`. -/
 noncomputable def firstBitCipherAdversary : Encryption.WordAdversary where
   choose _ _ := pure (([false], [true]), [])
-  guess _ _ ct := pure ((dropFrame ct).headD false)
+  guess _ _ ct := pure ((dropDelimited ct).headD false)
 
 /-- `firstBitCipherAdversary` is uniform strict PPT. -/
 theorem firstBitCipherAdversary_isPPT : firstBitCipherAdversary.IsPPT where
   choose := (ComputableInPolyTime.const _).isPPTOn
   guess := by
-    have hdrop : ComputableInPolyTime dropFrame encBits encBits :=
-      ComputableInPolyTime.dropFrame
+    have hdrop : ComputableInPolyTime dropDelimited encBits encBits :=
+      ComputableInPolyTime.dropDelimited
     have hhead : ComputableInPolyTime (fun s : List Bool => s.headD false) encBits encBool :=
       by fun_prop
     have hct : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool => (dropFrame p.2.2).headD false)
+        (fun p : ℕ × List Bool × List Bool => (dropDelimited p.2.2).headD false)
         (encPair encUnary (encPair encBits encBits)) encBool :=
       hhead.comp (hdrop.comp (by fun_prop))
     exact hct.isPPTOn

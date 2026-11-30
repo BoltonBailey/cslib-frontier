@@ -25,7 +25,7 @@ or bridge participates in their statements or derivations.
 
 * `ComputableInPolyTime.comp`, `.trans`, `.pair`, `.ite`, `.foldl`: direct closure rules.
 * `ComputableInPolyTime.fst`, `.snd`: ordinary encoded-pair projections.
-* `ComputableInPolyTime.frame`, `.unframe`, `.dropFrame`: total word framing and parsers.
+* `ComputableInPolyTime.frame`, `.undelimit`, `.dropDelimited`: total word framing and parsers.
 -/
 
 public section
@@ -64,13 +64,13 @@ theorem frame : ComputableInPolyTime Turing.MultiTapeTM.frame encBits encBits :=
 
 /-- Read the first framed word, including incomplete or malformed inputs. -/
 @[fun_prop]
-theorem unframe : ComputableInPolyTime Turing.MultiTapeTM.unframe encBits encBits :=
-  (ComputableInDegree.of_unframe (fun _ => rfl)).computableInPolyTime
+theorem undelimit : ComputableInPolyTime Cslib.Encoding.undelimit encBits encBits :=
+  (ComputableInDegree.of_undelimit (fun _ => rfl)).computableInPolyTime
 
 /-- Drop the first framed word, including incomplete or malformed inputs. -/
 @[fun_prop]
-theorem dropFrame : ComputableInPolyTime Turing.MultiTapeTM.dropFrame encBits encBits :=
-  (ComputableInDegree.of_dropFrame (fun _ => rfl)).computableInPolyTime
+theorem dropDelimited : ComputableInPolyTime Cslib.Encoding.dropDelimited encBits encBits :=
+  (ComputableInDegree.of_dropDelimited (fun _ => rfl)).computableInPolyTime
 
 /-- **Composition**, through the machine-level composition of tidy machines. The intermediate word
 is no longer than the time of the inner machine. -/

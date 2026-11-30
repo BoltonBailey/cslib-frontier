@@ -39,7 +39,7 @@ of
 its input `x` on `x` for `J x.length` steps with the universal function, and negates the verdict;
 the diagonal function `Cslib.Complexity.diagonal` has the clock `2 ^ n`.
 `Cslib.Complexity.timeDiagonal J` applies it only when the framed description is short,
-`2 ^ |unframe x| ≤ |x|` (`Cslib.Complexity.Diagonal.shortDesc`, in
+`2 ^ |undelimit x| ≤ |x|` (`Cslib.Complexity.Diagonal.shortDesc`, in
 `CslibFrontier.Computability.Complexity.Classes.Hierarchy.ShortDesc`), and answers `false`
 otherwise.
 Decoding a description of `L` bits takes time polynomial in `L`, of a degree fixed by the decoder,
@@ -239,8 +239,8 @@ theorem computableInO_timeDiagonal {J : ℕ → ℕ} (hJ : TimeConstructible J) 
       (fun x => (x.length + 1) ^ 5 * (J x.length + 1) ^ 3)
       fun x => (x.length + 1) ^ 5 * (J x.length + 1) ^ 3 := by
   obtain ⟨dd, ed, hdec⟩ := exists_computableInDegree_decodeDesc
-  have hu : ComputableInO unframe encBits encBits (fun x => x.length) fun x => x.length :=
-    ComputableInO.of_linear (.of_unframe fun _ => rfl)
+  have hu : ComputableInO undelimit encBits encBits (fun x => x.length) fun x => x.length :=
+    ComputableInO.of_linear (.of_undelimit fun _ => rfl)
   have hdesc := hdec.inO.comp hu
   have hU := computableInO_universal.comp
     (hdesc.prod (Universal.computableInO_map_eBit.prod hJ.computableInO))
@@ -256,7 +256,7 @@ theorem computableInO_timeDiagonal {J : ℕ → ℕ} (hJ : TimeConstructible J) 
     have hD := hcD x
     have hE := hcO x
     dsimp only [Function.comp_apply, encBits_apply] at hD hE
-    exact hK (D := descLen (decodeDesc (unframe x)))
+    exact hK (D := descLen (decodeDesc (undelimit x)))
       ((hcA _).trans (Nat.mul_le_mul_left _ ((of_decide_eq_true hs).trans (Nat.le_succ _))))
       hD (length_encList_map_eBit_le x) (hC₂ _) (by rw [length_encPair, length_encPair]) hE
   have hW (x : List Bool) : x.length + 1 ≤ (x.length + 1) ^ 5 * (J x.length + 1) ^ 3 :=
@@ -292,7 +292,7 @@ theorem setOf_timeDiagonal_notMem_DTIME_of_frequently_le {f J : ℕ → ℕ}
   have hlen : (frame code ++ pad).length = n := by
     simp only [List.length_append, length_frame, pad, List.length_replicate]; omega
   have hshort : Diagonal.shortDesc (frame (eDesc (desc eS eBit tm)) ++ pad) = true := by
-    grind [Diagonal.shortDesc, unframe_frame_append]
+    grind [Diagonal.shortDesc, undelimit_delimit_append]
   have htime : c₁ * f (frame (eDesc (desc eS eBit tm)) ++ pad).length + c₂ ≤
       J (frame (eDesc (desc eS eBit tm)) ++ pad).length := by
     rw [hlen]

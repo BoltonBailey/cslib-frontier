@@ -46,8 +46,8 @@ public lemma encList_cons (a : α) (l : List α) :
 
 public instance : ListEncoding enc (encList enc) where
   headD d := .of_isEmpty_ite d (fun l hl => by cases l <;> simp_all)
-    (.of_unframe fun ⟨l, hl⟩ => by cases l <;> simp at hl ⊢)
-  tail := .of_dropFrame fun l => by cases l <;> simp
+    (.of_undelimit fun ⟨l, hl⟩ => by cases l <;> simp at hl ⊢)
+  tail := .of_dropDelimited fun l => by cases l <;> simp
   isEmpty := .of_isEmpty fun l => by cases l <;> simp
 
 /-- Lists of Booleans encoded as themselves. This is `Cslib.Encoding.encBits`, kept as a definition

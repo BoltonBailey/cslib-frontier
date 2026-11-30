@@ -127,7 +127,7 @@ private theorem leadingTrues_replicate_append (i : ℕ) (v : List Bool) :
 /-- The guessed words from index `i` of the universal block `v` on: the start `w₀`, then the words
 framed in the existential block `u` after the parameter. -/
 private def cvRest (w₀ u v : List Bool) : List (List Bool) :=
-  (w₀ :: frames (unframe (dropFrame u))).drop (leadingTrues v)
+  (w₀ :: frames (undelimit (dropDelimited u))).drop (leadingTrues v)
 
 /-- The position chosen by the universal block `v`: the `true`s after its first run. -/
 private def cvPos (v : List Bool) : ℕ := leadingTrues (v.drop (leadingTrues v + 1))
@@ -143,7 +143,7 @@ private def chainCheck (rF rG : List Bool × List Bool → List Bool) (pb w₀ u
     ((cvRest w₀ u v).tail.isEmpty &&
       decide (((rG (u, frame pb ++ (cvRest w₀ u v).headD [])).take 2) = [true])) ||
     (!(cvRest w₀ u v).tail.isEmpty &&
-      decide ((((rF (u, frame pb ++ (frame ((cvRest w₀ u v).headD []) ++ unframe u))).drop
+      decide ((((rF (u, frame pb ++ (frame ((cvRest w₀ u v).headD []) ++ undelimit u))).drop
           (cvPos v)).take 1) =
         (((frame ((cvRest w₀ u v).tail.headD []) ++ [true]).drop (cvPos v)).take 1)))
 
@@ -158,7 +158,7 @@ private theorem chainCheck_single {rF rG : List Bool × List Bool → List Bool}
 
 private theorem chainCheck_cons_cons {rF rG : List Bool × List Bool → List Bool}
     {pb w₀ u v w w' : List Bool} {r : List (List Bool)} (h : cvRest w₀ u v = w :: w' :: r) :
-    chainCheck rF rG pb w₀ u v = decide ((((rF (u, frame pb ++ (frame w ++ unframe u))).drop
+    chainCheck rF rG pb w₀ u v = decide ((((rF (u, frame pb ++ (frame w ++ undelimit u))).drop
         (cvPos v)).take 1) = (((frame w' ++ [true]).drop (cvPos v)).take 1)) := by
   simp [chainCheck, h]
 
@@ -194,21 +194,21 @@ private theorem add_two_mul_length_le_of_drop_frames {E : List Bool} {i : ℕ} {
   | zero =>
     have hE : E ≠ [] := by rintro rfl; simp at h
     rw [List.drop_zero, frames_of_ne_nil hE, List.cons.injEq] at h
-    have := h.1 ▸ length_unframe_add_dropFrame_le E
+    have := h.1 ▸ length_undelimit_add_dropDelimited_le E
     omega
   | succ i ih =>
     have hE : E ≠ [] := by rintro rfl; simp at h
     rw [frames_of_ne_nil hE, List.drop_succ_cons] at h
     have := ih h
-    have := length_dropFrame_lt hE
+    have := length_dropDelimited_lt hE
     omega
 
 /-- At most as many words are framed in `E` as `E` has bits. -/
 private theorem length_frames_le (E : List Bool) : (frames E).length ≤ E.length := by
   fun_induction frames E with
   | case1 => simp -- []
-  | case2 E hE ih => -- unframe E :: frames (dropFrame E)
-    have := length_dropFrame_lt hE
+  | case2 E hE ih => -- undelimit E :: frames (dropDelimited E)
+    have := length_dropDelimited_lt hE
     rw [frames_of_ne_nil hE, List.length_cons]
     omega
 
@@ -268,9 +268,9 @@ private theorem chainCheck_inO {rF rG : List Bool × List Bool → List Bool} {P
   have hpb : Lin enc (fun x => Pb x.1) encBits :=
     lin_comp hPb (ComputableInO.fst enc _)
   -- the guessed words from the chosen index on
-  have hws : Lin enc (fun x => w₀ :: frames (unframe (dropFrame x.2.1))) (encList encBits) :=
+  have hws : Lin enc (fun x => w₀ :: frames (undelimit (dropDelimited x.2.1))) (encList encBits) :=
     lin_pair (ComputableInO.cons' (enc := encBits)) (ComputableInO.const w₀)
-      (lin_comp computableInDegree_frames.inO_one hu.dropFrame'.unframe')
+      (lin_comp computableInDegree_frames.inO_one hu.dropDelimited'.undelimit')
   have hi : Lin enc (fun x => leadingTrues x.2.2) encUnary := lin_comp leadingTrues_inO hv
   have hR : Lin enc (fun x => cvRest w₀ x.2.1 x.2.2) (encList encBits) :=
     lin_pair (ComputableInDegree.dropUnary encBits).inO_one hws hi
@@ -291,14 +291,14 @@ private theorem chainCheck_inO {rF rG : List Bool × List Bool → List Bool} {P
     lin_comp (ComputableInDegree.listIsEmpty encBits).inO_one htail
   -- the replay of the step and the comparison at the chosen position
   have hinF : Lin enc (fun x => frame (Pb x.1) ++ (frame ((cvRest w₀ x.2.1 x.2.2).headD []) ++
-      unframe x.2.1)) encBits :=
-    (hpb.frame'.bitsAppend' (hw.frame'.bitsAppend' hu.unframe')).mono 3
+      undelimit x.2.1)) encBits :=
+    (hpb.frame'.bitsAppend' (hw.frame'.bitsAppend' hu.undelimit')).mono 3
       (fun _ => by omega) fun _ => by omega
   have hrFx : Lin enc (fun x => rF (x.2.1, frame (Pb x.1) ++
-      (frame ((cvRest w₀ x.2.1 x.2.2).headD []) ++ unframe x.2.1))) encBits :=
+      (frame ((cvRest w₀ x.2.1 x.2.2).headD []) ++ undelimit x.2.1))) encBits :=
     lin_pair hrF hu hinF
   have hlhs : Lin enc (fun x => ((rF (x.2.1, frame (Pb x.1) ++
-      (frame ((cvRest w₀ x.2.1 x.2.2).headD []) ++ unframe x.2.1))).drop (cvPos x.2.2)).take 1)
+      (frame ((cvRest w₀ x.2.1 x.2.2).headD []) ++ undelimit x.2.1))).drop (cvPos x.2.2)).take 1)
       encBits :=
     lin_pair ComputableInDegree.bitsTake.inO_one
       (lin_pair ComputableInDegree.bitsDrop.inO_one hrFx hj) (ComputableInO.const 1)
@@ -419,11 +419,11 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
       List.replicate (L - (2 * bw.length + 2 * (encList eS l).length + 2)) false) with hu_def
     have hlen : u.length = L := by
       enc_len [hu_def]
-    have hu₁ : unframe u = bw := unframe_frame_append _ _
-    have hws : eS s₀ :: frames (unframe (dropFrame u)) =
+    have hu₁ : undelimit u = bw := undelimit_delimit_append _ _
+    have hws : eS s₀ :: frames (undelimit (dropDelimited u)) =
         (List.range (m + 1)).map fun i => eS (step^[i] s₀) := by
-      rw [hu_def, dropFrame_frame_append, unframe_frame_append, frames_encList, hl, List.map_map,
-        List.range_succ_eq_map, List.map_cons, List.map_map]
+      rw [hu_def, dropDelimited_delimit_append, undelimit_delimit_append, frames_encList, hl,
+        List.map_map, List.range_succ_eq_map, List.map_cons, List.map_map]
       rfl
     refine ⟨u, hlen, fun v hv => ?_⟩
     change chainCheck rF rG (eP (P a)) (eS s₀) u v = true
@@ -444,12 +444,12 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
       simp [hx, Function.iterate_succ_apply', step]
   · -- soundness: the guessed words are the iterates, by induction
     rintro ⟨u, hu, hV⟩
-    set bw := unframe u with hbw
-    set E := unframe (dropFrame u) with hE
+    set bw := undelimit u with hbw
+    set E := undelimit (dropDelimited u) with hE
     set step := fun s => next (P a, (s, bw)) with hstep
     have hEL : 2 * E.length ≤ L := by
-      have := length_unframe_add_dropFrame_le (dropFrame u)
-      have := length_dropFrame_le u
+      have := length_undelimit_add_dropDelimited_le (dropDelimited u)
+      have := length_dropDelimited_le u
       dsimp only [E]; omega
     have hchain : ∀ k ≤ (frames E).length,
         (eS s₀ :: frames E).drop k = eS (step^[k] s₀) :: (frames E).drop k := by

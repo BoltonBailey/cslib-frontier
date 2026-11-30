@@ -66,7 +66,7 @@ noncomputable def kemToCCAAdversary (keyLen : ℕ → ℕ)
     (distinguisher : OracleDistinguisher) : CCA2AdversaryOf (List Bool) where
   choose n pk := ProbOracleComp.sample (kemToPKEChoose keyLen n pk)
   guess n state ct := distinguisher n
-    (encPair encBits (encPair encBits encBits) (unframe state, (dropFrame state, ct)))
+    (encPair encBits (encPair encBits encBits) (undelimit state, (dropDelimited state, ct)))
 
 /-- The source PKE experiment's prechallenge oracle is unused by this reduction. -/
 theorem kemToCCAAdversary_choose_isQueryBounded (keyLen : ℕ → ℕ)

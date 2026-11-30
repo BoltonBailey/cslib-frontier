@@ -384,8 +384,8 @@ theorem isCollision_extractMerkleCollision {leaf₁ leaf₂ : List Bool} {i : �
 (`isDigestPair_eq_true_iff`). For `ℓ` the digest length, these are the hash inputs of internal
 nodes, the pairs of digests `Y²` in the domain of the hash of [BonehShoup2023], Section 8.9. -/
 def isDigestPair (ℓ : ℕ) (x : List Bool) : Bool :=
-  (unframe x).length == ℓ && (dropFrame x).length == ℓ &&
-    encPair encBits encBits (unframe x, dropFrame x) == x
+  (undelimit x).length == ℓ && (dropDelimited x).length == ℓ &&
+    encPair encBits encBits (undelimit x, dropDelimited x) == x
 
 /-- A pairing is a digest pair exactly when both components have `ℓ` bits. -/
 theorem isDigestPair_encPair (ℓ : ℕ) (l r : List Bool) :

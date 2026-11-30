@@ -97,7 +97,7 @@ private theorem echoPrfPartialTag_ctBound (n : ℕ) :
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
     PMF.mem_support_pure_iff] at hk hct
   obtain ⟨ke, hke, km, _, rfl⟩ := hk
-  rw [unframe_encPair_encBits] at hct
+  rw [undelimit_encPair_encBits] at hct
   obtain ⟨cFull, hcFull, tag, htag, rfl⟩ := hct
   have hcFullLen : cFull.length = 2 * n :=
     prfCipher_ciphertext_length echoFamily echoFamily_polyTime echoFamily_length n ke hke
@@ -130,7 +130,7 @@ example :
   refine PMF.bind_eq_pure_of_forall_mem_support fun ct hct => ?_
   rw [List.take_of_length_le (echoPrfPartialTag_ctBound 0 _ hk [] rfl ct hct)]
   simp only [echoPrfPartialTag, prfCipherPartialTag, encryptThenMAC, partialTagMAC,
-    unframe_encPair_encBits, ProbComp.eval_bind, ProbComp.eval_pure,
+    undelimit_encPair_encBits, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
   obtain ⟨cFull, hcFull, tag, _, rfl⟩ := hct
   have hcFullLen : cFull.length = 2 * 0 :=
@@ -138,10 +138,10 @@ example :
       [] rfl cFull hcFull
   have hNil : cFull = [] := List.eq_nil_of_length_eq_zero (by omega)
   subst hNil
-  rw [unframe_encPair_encBits, dropFrame_encPair_encBits,
+  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits,
     show flipHeadBit [] = [true] from rfl]
   simp only [echoPrfPartialTag, prfCipherPartialTag, encryptThenMAC, partialTagMAC,
-    unframe_encPair_encBits, dropFrame_encPair_encBits]
+    undelimit_encPair_encBits, dropDelimited_encPair_encBits]
   simp
 
 -- When `ctBound` violates `CiphertextLengthLE` (`ctBound _ = 0` at `n = 2`), the reply is cut to
@@ -158,7 +158,7 @@ example :
     List.length_replicate, beq_self_eq_true, Bool.and_self, ↓reduceIte, pmf_norm]
   refine PMF.bind_eq_pure_of_forall_mem_support fun _ _ => ?_
   simp [echoPrfPartialTag, prfCipherPartialTag, encryptThenMAC, partialTagMAC, flipHeadBit,
-    unframe]
+    undelimit]
 
 -- For `n = 2 ≥ 1`, `partialTagCIAdversary` wins `ciOneTimeGame` with probability `1`, satisfies
 -- `IsOraclePPT` and 1-query boundedness, and yields an `IsPPT` closed game.

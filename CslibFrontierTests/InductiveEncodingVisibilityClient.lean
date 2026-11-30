@@ -38,7 +38,7 @@ example : ComputableInDegree eMessage_triple_field0? eMessage (encOption encUnar
   fun_prop
 example : ComputableInDegree eMessage_triple_field1? eMessage (encOption encBits) 1 1 := by
   fun_prop
--- Field 2 requires two dropFrame operations, unlike the two-field regression.
+-- Field 2 requires two dropDelimited operations, unlike the two-field regression.
 example : ComputableInDegree eMessage_triple_field2? eMessage (encOption encBool) 1 1 := by
   fun_prop
 example : ComputableInPolyTime (fun p : Unit × Message => eMessage_triple_field2? p.2)

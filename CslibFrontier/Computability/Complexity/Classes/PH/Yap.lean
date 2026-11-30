@@ -45,11 +45,11 @@ length `M n = 2 n + 1 + m n`. Since `Eᶜ ∈ coNP ⊆ NP/poly`, there are polyn
 A `Σ₃` verifier for `A` guesses a framed advice string `w` in its first existential block and
 checks two conditions on `(a, w)`:
 
-* **Soundness** (`Π₁ ⊆ Π₂`): no word `s` of length `m n` satisfies both `(unframe w, (a, s)) ∈ B`
+* **Soundness** (`Π₁ ⊆ Π₂`): no word `s` of length `m n` satisfies both `(undelimit w, (a, s)) ∈ B`
   and `(a, s) ∈ E`. Because both `B` and `E` lie in `NP`, the existence of a counterexample `s` is
   in `NP`, so soundness is in `coNP = Π₁`.
 * **Completeness on `a`** (`Π₂`): for every `u₁` of length `p₁ n`, there is `u₂` of length `p₂ n`
-  with `(unframe w, (a, u₁ ++ u₂)) ∈ B`. Because `B ∈ NP`, the inner check `∃ u₂, … ∈ B` stays in
+  with `(undelimit w, (a, u₁ ++ u₂)) ∈ B`. Because `B ∈ NP`, the inner check `∃ u₂, … ∈ B` stays in
   `NP = Σ₁ ⊆ Π₂`, and universal quantification over `u₁` keeps it in `Π₂`.
 
 Intersecting the two `Π₂` conditions (`Cslib.Complexity.inter_mem_PiP`) and existentially
@@ -162,14 +162,14 @@ theorem PiP_three_subset_SigmaP_three_of_coNP_subset_NPPoly
   obtain ⟨K, hK⟩ := (PolyBounded.of_polynomiallyBounded id
     (hadv.comp (PolynomiallyBounded.polynomial_eval M))).exists_polynomial
   let W : Polynomial ℕ := 2 * K + 1
-  -- Soundness: `unframe w` never accepts a word of length `m` belonging to `E`
+  -- Soundness: `undelimit w` never accepts a word of length `m` belonging to `E`
   let BadPair : Set ((α × List Bool) × List Bool) :=
-    {z | (unframe z.1.2, (z.1.1, z.2)) ∈ B ∧ (z.1.1, z.2) ∈ E}
+    {z | (undelimit z.1.2, (z.1.1, z.2)) ∈ B ∧ (z.1.1, z.2) ∈ E}
   have hBadB : PolyTimeReducible (encPair (encPair enc encBits) encBits)
       (encPair encBits (encPair enc encBits))
-      {z : (α × List Bool) × List Bool | (unframe z.1.2, (z.1.1, z.2)) ∈ B} B :=
-    ⟨fun z => (unframe z.1.2, (z.1.1, z.2)),
-      (unframe.comp (fst _ _).snd').prod ((fst _ _).fst'.prod (snd _ _)), fun _ => Iff.rfl⟩
+      {z : (α × List Bool) × List Bool | (undelimit z.1.2, (z.1.1, z.2)) ∈ B} B :=
+    ⟨fun z => (undelimit z.1.2, (z.1.1, z.2)),
+      (undelimit.comp (fst _ _).snd').prod ((fst _ _).fst'.prod (snd _ _)), fun _ => Iff.rfl⟩
   have hBadE : PolyTimeReducible (encPair (encPair enc encBits) encBits) (encPair enc encBits)
       {z : (α × List Bool) × List Bool | (z.1.1, z.2) ∈ E} E :=
     ⟨fun z => (z.1.1, z.2), (fst _ _).fst'.prod (snd _ _), fun _ => Iff.rfl⟩
@@ -183,7 +183,7 @@ theorem PiP_three_subset_SigmaP_three_of_coNP_subset_NPPoly
   have hSoundSet : SoundSet ∈ PiP 2 (encPair enc encBits) :=
     PiP_subset_PiP_succ 1
       (mem_PiP_of_forall_length le_rfl hNm (compl_mem_PiP_of_mem_SigmaP hBadPair))
-  -- Main check: for every `u₁`, some `u₂` has `(unframe w, (a, u₁ ++ u₂)) ∈ B`
+  -- Main check: for every `u₁`, some `u₂` has `(undelimit w, (a, u₁ ++ u₂)) ∈ B`
   have hNp₂ : ComputableInPolyTime
       (fun y : (α × List Bool) × List Bool => p₂.eval (enc y.1.1).length)
       (encPair (encPair enc encBits) encBits) encUnary :=
@@ -193,7 +193,7 @@ theorem PiP_three_subset_SigmaP_three_of_coNP_subset_NPPoly
     (unary_eval p₁).comp ((encoding_length enc).comp (fst enc encBits))
   let InnerSet : Set ((α × List Bool) × List Bool) :=
     {y | ∃ u₂ : List Bool, u₂.length = p₂.eval (enc y.1.1).length ∧
-      (y.1, y.2 ++ u₂) ∈ {z : (α × List Bool) × List Bool | (unframe z.1.2, (z.1.1, z.2)) ∈ B}}
+      (y.1, y.2 ++ u₂) ∈ {z : (α × List Bool) × List Bool | (undelimit z.1.2, (z.1.1, z.2)) ∈ B}}
   have hInner : InnerSet ∈ PiP 2 (encPair (encPair enc encBits) encBits) :=
     SigmaP_subset_PiP_succ 1
       (mem_SigmaP_of_exists_append le_rfl hNp₂ (SigmaP_one ▸ hBadB.mem_NP hB))
@@ -222,7 +222,7 @@ theorem PiP_three_subset_SigmaP_three_of_coNP_subset_NPPoly
       List.replicate (W.eval (enc a).length - (frame (adv (M.eval (enc a).length))).length) false
     have hw : w.length = W.eval (enc a).length := by
       simp only [w, List.length_append, List.length_replicate]; omega
-    have hunf : unframe w = adv (M.eval (enc a).length) := unframe_frame_append _ _
+    have hunf : undelimit w = adv (M.eval (enc a).length) := undelimit_delimit_append _ _
     refine ⟨w, hw, fun s hs ⟨hBs, hEs⟩ => ?_, fun u₁ hu₁ => ?_⟩
     · exact (hEB (a, s)).2 (by rwa [hlen a s hs, ← hunf]) hEs
     · obtain ⟨u₂, hu₂, hnotE⟩ := ha u₁ hu₁

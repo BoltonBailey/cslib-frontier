@@ -91,7 +91,7 @@ example (sLen : ℕ) (m : List Bool) (r : BitString sLen) :
 -- Salt words with wrong bit-length (`≠ sLen`) are rejected cleanly (`none`) by `parseSaltedQuery?`.
 example :
     parseSaltedQuery? 2 (encPair encBits encBits ([true], [false])) = none := by
-  simp [parseSaltedQuery?, encPair, isValidWordPair, unframe, dropFrame, frame]
+  simp [parseSaltedQuery?, encPair, isValidWordPair, undelimit, dropDelimited, frame]
 
 example (tLen : ℕ) (y : BitString tLen) (xOpt : Option (List Bool)) :
     decodeWordPSReply tLen (encPair encBits (encOption encBits) (encBitString tLen y, xOpt)) =
@@ -115,7 +115,7 @@ example (sLen : ℕ) (c : List Bool) (t : ℕ) (r : BitString sLen) :
 
 -- An unframed `[true]` without a stop bit is rejected cleanly (`none`) by `parseWordTag?`.
 example : parseWordTag? [true] = none := by
-  simp [parseWordTag?, isValidWordPair, unframe, dropFrame, frame]
+  simp [parseWordTag?, isValidWordPair, undelimit, dropDelimited, frame]
 
 /-! ### 2. Concrete trapdoor system (`WordPreimageSimulatable` vs `WordPreimageResistant`) -/
 

@@ -48,9 +48,9 @@ treating encoded tuple access as a semantic callback.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.isEmpty`, `.boolToTest`, `.unaryIsZero`,
   `.unaryIsZeroTest`, `.unaryPred`: retained empty-word testing, the explicit Boolean-to-branch
   tag conversion, unary zero testing and saturating unary predecessor.
-* `Turing.MultiTapeTM.Internal.NativeCompiler.unframeDecoder`,
-  `Turing.MultiTapeTM.Internal.NativeCompiler.unframeValue`,
-  `Turing.MultiTapeTM.Internal.NativeCompiler.dropFrameDecoder`,
+* `Turing.MultiTapeTM.Internal.NativeCompiler.undelimitDecoder`,
+  `Turing.MultiTapeTM.Internal.NativeCompiler.undelimitValue`,
+  `Turing.MultiTapeTM.Internal.NativeCompiler.dropDelimitedDecoder`,
   `Turing.MultiTapeTM.Internal.NativeCompiler.framesDecoder`: named total frame parsers.
 * `Turing.MultiTapeTM.Internal.NativeCompiler.unaryListDecoder`: split a raw word into frames and
   replace every frame by its unary length in one streaming pass.
@@ -138,7 +138,7 @@ theorem prefixBitT_run (tag : Bool) (input : List Bool) :
 
 /-- Retained standard framing with the semantic value type unchanged. -/
 @[expose] def framedValue {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler id enc (encFramed enc) :=
+    NativeCompiler id enc (encDelimited enc) :=
   (encodeFrame enc).ofOutputEq (g := id) fun _ => rfl
 
 /-- Drop the first bit of a raw word. -/
@@ -236,7 +236,7 @@ private lemma unaryListT_step_symbol_true :
 the remaining framed word. -/
 theorem unaryListT_run_symbol : ∀ word : List Bool,
     unaryListT.run .symbol word =
-      frame (encUnary (unframe word).length) ++ unaryListT.run .between (dropFrame word)
+      frame (encUnary (undelimit word).length) ++ unaryListT.run .between (dropDelimited word)
   | [] => rfl
   | [true] => rfl
   | false :: word => by
@@ -245,7 +245,7 @@ theorem unaryListT_run_symbol : ∀ word : List Bool,
   | true :: bit :: word => by
     rw [Transducer.run_cons, unaryListT_step_symbol_true, Transducer.run_cons,
       unaryListT_step_marker, unaryListT_run_symbol word]
-    simp only [List.nil_append, unframe_true_cons_cons, dropFrame_true_cons_cons,
+    simp only [List.nil_append, undelimit_true_cons_cons, dropDelimited_true_cons_cons,
       List.length_cons, encUnary_apply, List.replicate_succ, frame_cons, List.cons_append]
 
 /-- The streaming decoder emits the standard encoded list of all decoded unary lengths. -/
@@ -264,7 +264,7 @@ theorem unaryListT_run (word : List Bool) :
       · rfl
       · rw [Transducer.run_cons, unaryListT_step_between_true, Transducer.run_cons,
           unaryListT_step_marker, unaryListT_run_symbol rest]
-        simp only [List.nil_append, unframe_true_cons_cons, dropFrame_true_cons_cons,
+        simp only [List.nil_append, undelimit_true_cons_cons, dropDelimited_true_cons_cons,
           List.length_cons, encUnary_apply, List.replicate_succ, frame_cons, List.cons_append]
 
 /-- The first projection of the standard framed pair encoding, using the frame parser directly. -/
@@ -276,7 +276,7 @@ theorem unaryListT_run (word : List Bool) :
   exact ofTransducer (readFrameT true) frameStateEncoding fun input => by
     change (readFrameT true).run .marker (encPair encFirst encSecond input) = encFirst input.1
     rw [readFrameT_run_true]
-    exact unframe_encPair encFirst encSecond input.1 input.2
+    exact undelimit_encPair encFirst encSecond input.1 input.2
 
 /-- The second projection of the standard framed pair encoding, using the frame parser directly. -/
 @[expose] def second {Alpha : Type u} {Beta : Type v}
@@ -287,7 +287,7 @@ theorem unaryListT_run (word : List Bool) :
   exact ofTransducer (readFrameT false) frameStateEncoding fun input => by
     change (readFrameT false).run .marker (encPair encFirst encSecond input) = encSecond input.2
     rw [readFrameT_run_false]
-    exact dropFrame_encPair encFirst encSecond input.1 input.2
+    exact dropDelimited_encPair encFirst encSecond input.1 input.2
 
 /-- Total unary decoder: every input symbol contributes one unary output symbol. -/
 @[expose] def unaryDecoder :
@@ -353,22 +353,22 @@ machine, not the private proof-local predecessor transducer from the degree calc
     cases input <;> simp [encUnary_apply, List.replicate_succ]
 
 /-- Total first-frame decoder, including the existing incomplete-frame behavior. -/
-@[expose] def unframeDecoder : NativeCompiler unframe encBits encBits := by
+@[expose] def undelimitDecoder : NativeCompiler undelimit encBits encBits := by
   letI : Fintype FrameState := inferInstance
   exact ofTransducer (readFrameT true) frameStateEncoding readFrameT_run_true
 
 /-- Remove the frame around a typed encoded value. This retains the same parser as
-`unframeDecoder`, with no semantic decoding step. -/
-@[expose] def unframeValue {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler id (encFramed enc) enc := by
+`undelimitDecoder`, with no semantic decoding step. -/
+@[expose] def undelimitValue {Alpha : Type*} (enc : Alpha ↪ List Bool) :
+    NativeCompiler id (encDelimited enc) enc := by
   letI : Fintype FrameState := inferInstance
   exact ofTransducer (readFrameT true) frameStateEncoding fun input => by
-    change (readFrameT true).run .marker (encFramed enc input) = enc input
+    change (readFrameT true).run .marker (encDelimited enc input) = enc input
     rw [readFrameT_run_true]
-    exact unframe_frame (enc input)
+    exact undelimit_delimit (enc input)
 
 /-- Total decoder for the word following the first frame. -/
-@[expose] def dropFrameDecoder : NativeCompiler dropFrame encBits encBits := by
+@[expose] def dropDelimitedDecoder : NativeCompiler dropDelimited encBits encBits := by
   letI : Fintype FrameState := inferInstance
   exact ofTransducer (readFrameT false) frameStateEncoding readFrameT_run_false
 

@@ -837,20 +837,20 @@ theorem encodeCramerShoupEncrypt_publicKey_eq_challenge
 
 /-- Unpack a canonically framed 6-exponent secret key `CramerShoupSK ℕ`. -/
 def decodeCramerShoupSK (w : List Bool) : CramerShoupSK ℕ :=
-  let p1 := unframe w
-  let p2 := dropFrame w
-  let p21 := unframe p2
-  let p22 := dropFrame p2
-  ⟨ofBits (unframe p1), ofBits (dropFrame p1),
-    ofBits (unframe p21), ofBits (dropFrame p21),
-    ofBits (unframe p22), ofBits (dropFrame p22)⟩
+  let p1 := undelimit w
+  let p2 := dropDelimited w
+  let p21 := undelimit p2
+  let p22 := dropDelimited p2
+  ⟨ofBits (undelimit p1), ofBits (dropDelimited p1),
+    ofBits (undelimit p21), ofBits (dropDelimited p21),
+    ofBits (undelimit p22), ofBits (dropDelimited p22)⟩
 
 /-- `decodeCramerShoupSK` left-inverts `encCramerShoupSK`. -/
 theorem decodeCramerShoupSK_encCramerShoupSK (sk : CramerShoupSK ℕ) :
     decodeCramerShoupSK (encCramerShoupSK sk) = sk := by
   rcases sk with ⟨s, t, s₁, t₁, s₂, t₂⟩
   simp [encCramerShoupSK_apply, decodeCramerShoupSK, encPair_apply, encNat_apply,
-    unframe_frame_append, dropFrame_frame_append]
+    undelimit_delimit_append, dropDelimited_delimit_append]
 
 private theorem computableInPolyTime_decodeCramerShoupSK :
     ComputableInPolyTime decodeCramerShoupSK encBits encCramerShoupSK := by
@@ -889,14 +889,14 @@ theorem computableInPolyTime_isElemWithKey {isElem : F.Desc × List Bool → Boo
 /-- The hash key in a public key word of `cramerShoupKeyGenProb`: the key attached to the group
 parameters at the front of the word. -/
 def cramerShoupPkHashKey (pk : List Bool) : List Bool :=
-  dropFrame (unframe pk)
+  dropDelimited (undelimit pk)
 
 @[simp]
 theorem cramerShoupPkHashKey_encodeCramerShoupPublicKey (d : F.Desc) (hk u : List Bool)
     (sk : CramerShoupSK ℕ) :
     cramerShoupPkHashKey (F.withKey.encodeCramerShoupPublicKey (d, hk) u sk) = hk := by
-  simp [cramerShoupPkHashKey, encodeCramerShoupPublicKey, encPair_apply, unframe_frame_append,
-    dropFrame_frame_append]
+  simp [cramerShoupPkHashKey, encodeCramerShoupPublicKey, encPair_apply, undelimit_delimit_append,
+    dropDelimited_delimit_append]
 
 /-- Challenge-pair group-membership admissibility predicate for `Encryption.cca2ADGameOn` and
 `Encryption.cca2GameOn` ([BonehShoup2023], Section 12.5.3 & Exercise 12.27): both challenge words
@@ -930,7 +930,7 @@ noncomputable def cramerShoupADEncryptProb
     (n : ℕ) (pk m : List Bool) (ad : AD) : ProbComp (List Bool) := do
   let b ← F.withKey.sampleExp n (d n, cramerShoupPkHashKey pk)
   return F.withKey.encodeCramerShoupEncrypt H (d n, cramerShoupPkHashKey pk)
-    (decodeCramerShoupPublicKeyWords (dropFrame pk)) m (encAD ad) b
+    (decodeCramerShoupPublicKeyWords (dropDelimited pk)) m (encAD ad) b
 
 /-- Probabilistic polynomial-time Cramer–Shoup encryption with a keyed hash (associated-data-free
 specialization `ad = []`). -/
@@ -939,7 +939,7 @@ noncomputable def cramerShoupEncryptProb
     (n : ℕ) (pk m : List Bool) : ProbComp (List Bool) := do
   let b ← F.withKey.sampleExp n (d n, cramerShoupPkHashKey pk)
   return F.withKey.encodeCramerShoupEncrypt H (d n, cramerShoupPkHashKey pk)
-    (decodeCramerShoupPublicKeyWords (dropFrame pk)) m [] b
+    (decodeCramerShoupPublicKeyWords (dropDelimited pk)) m [] b
 
 /-- Deterministic polynomial-time Cramer–Shoup decryption with associated data and a keyed hash,
 for `Encryption.cca2ADGameOn`: read the hash key from the secret key and decrypt over the
@@ -948,8 +948,8 @@ def cramerShoupADDecryptOpt
     (H : F.withKey.Desc × List Bool → List Bool)
     (isElem : F.Desc × List Bool → Bool)
     (d : ℕ → F.Desc) (n : ℕ) (skBits ct ad : List Bool) : Option (List Bool) :=
-  F.withKey.decodeCramerShoup H (F.isElemWithKey isElem) (d n, unframe skBits)
-    (decodeCramerShoupSK (dropFrame skBits)) ct ad
+  F.withKey.decodeCramerShoup H (F.isElemWithKey isElem) (d n, undelimit skBits)
+    (decodeCramerShoupSK (dropDelimited skBits)) ct ad
 
 /-- Deterministic polynomial-time Cramer–Shoup decryption with a keyed hash, for
 `Encryption.cca2GameOn` (associated-data-free specialization `ad = []`). -/
@@ -1004,7 +1004,8 @@ private theorem computableInPolyTime_withKeyOfPk {d : ℕ → F.Desc}
     (hn : ComputableInPolyTime n encIn encUnary) (hpk : ComputableInPolyTime pk encIn encBits) :
     ComputableInPolyTime (fun a => ((d (n a), cramerShoupPkHashKey (pk a)) : F.withKey.Desc))
       encIn F.withKey.encDesc :=
-  (hd.comp hn).prod (ComputableInPolyTime.dropFrame.comp (ComputableInPolyTime.unframe.comp hpk))
+  (hd.comp hn).prod (ComputableInPolyTime.dropDelimited.comp (ComputableInPolyTime.undelimit.comp
+    hpk))
 
 /-- `cramerShoupADEncryptProb` is uniformly strict PPT whenever `H` and `d` are computable in
 polynomial time. -/
@@ -1022,7 +1023,7 @@ theorem isPPTOn_cramerShoupADEncryptProb
   have hct := (F.withKey.computableInPolyTime_encodeCramerShoupEncrypt hH).comp
     ((hD0.comp hp1.fst').prod
       ((computableInPolyTime_decodeCramerShoupPublicKeyWords.comp
-        (ComputableInPolyTime.dropFrame.comp hp1.fst'.snd'.fst')).prod
+        (ComputableInPolyTime.dropDelimited.comp hp1.fst'.snd'.fst')).prod
         (hp1.fst'.snd'.snd'.fst'.prod
           (hp1.fst'.snd'.snd'.snd'.encoding_comp.prod hp1.snd'))))
   exact (F.withKey.isPPTOn_sampleExp hp0.fst' hD0).bind_with hct.isPPTOn
@@ -1056,9 +1057,9 @@ theorem computableInPolyTime_cramerShoupADDecryptOpt
     (encIn := encPair encUnary (encPair encBits (encPair encBits encBits)))
   exact computableInPolyTime_decodeCramerShoup_comp F.withKey hH
     (F.computableInPolyTime_isElemWithKey hisElem)
-    ((hd.comp hp.fst').prod (ComputableInPolyTime.unframe.comp hp.snd'.fst'))
+    ((hd.comp hp.fst').prod (ComputableInPolyTime.undelimit.comp hp.snd'.fst'))
     (computableInPolyTime_decodeCramerShoupSK.comp
-      (ComputableInPolyTime.dropFrame.comp hp.snd'.fst'))
+      (ComputableInPolyTime.dropDelimited.comp hp.snd'.fst'))
     hp.snd'.snd'.fst' hp.snd'.snd'.snd'
 
 /-- `cramerShoupDecryptOpt` is computable in polynomial time whenever `H`, `isElem`, and `d`
@@ -1092,8 +1093,8 @@ theorem cca2ADPhase1Oracle_cramerShoupADDecryptOpt
       F.withKey.cramerShoupPhase1Oracle true H (F.isElemWithKey isElem) (d n, hk) sk := by
   rw [encPair_encCramerShoupSK]
   funext req s
-  simp only [cca2ADPhase1Oracle, cramerShoupADDecryptOpt, unframe_frame_append,
-    dropFrame_frame_append, decodeCramerShoupSK_encCramerShoupSK, cramerShoupPhase1Oracle,
+  simp only [cca2ADPhase1Oracle, cramerShoupADDecryptOpt, undelimit_delimit_append,
+    dropDelimited_delimit_append, decodeCramerShoupSK_encCramerShoupSK, cramerShoupPhase1Oracle,
     cramerShoupPhase1Reply, splitCramerShoupQuery, ↓reduceIte]
 
 /-- `cca2ADPhase2Oracle` for `cramerShoupADDecryptOpt` on a generated secret key word agrees with
@@ -1107,8 +1108,8 @@ theorem cca2ADPhase2Oracle_cramerShoupADDecryptOpt
       F.withKey.cramerShoupPhase2Oracle true H (F.isElemWithKey isElem) (d n, hk) sk ct ad := by
   rw [encPair_encCramerShoupSK]
   funext req s
-  simp only [cca2ADPhase2Oracle, cramerShoupADDecryptOpt, unframe_frame_append,
-    dropFrame_frame_append, decodeCramerShoupSK_encCramerShoupSK, cramerShoupPhase2Oracle,
+  simp only [cca2ADPhase2Oracle, cramerShoupADDecryptOpt, undelimit_delimit_append,
+    dropDelimited_delimit_append, decodeCramerShoupSK_encCramerShoupSK, cramerShoupPhase2Oracle,
     cramerShoupPhase2Reply, splitCramerShoupQuery, ↓reduceIte]
   split_ifs <;> rfl
 
@@ -1123,7 +1124,7 @@ theorem cca2Phase1Oracle_cramerShoupDecryptOpt
   rw [encPair_encCramerShoupSK]
   funext req s
   simp only [cca2Phase1Oracle, cramerShoupDecryptOpt, cramerShoupADDecryptOpt,
-    unframe_frame_append, dropFrame_frame_append,
+    undelimit_delimit_append, dropDelimited_delimit_append,
     decodeCramerShoupSK_encCramerShoupSK, cramerShoupPhase1Oracle, cramerShoupPhase1Reply,
     splitCramerShoupQuery, Bool.false_eq_true, ↓reduceIte]
 
@@ -1139,20 +1140,20 @@ theorem cca2Phase2Oracle_cramerShoupDecryptOpt
   rw [encPair_encCramerShoupSK]
   funext req s
   simp only [cca2Phase2Oracle, cramerShoupDecryptOpt, cramerShoupADDecryptOpt,
-    unframe_frame_append, dropFrame_frame_append,
+    undelimit_delimit_append, dropDelimited_delimit_append,
     decodeCramerShoupSK_encCramerShoupSK, cramerShoupPhase2Oracle, cramerShoupPhase2Reply,
     splitCramerShoupQuery, Bool.false_eq_true, ↓reduceIte, BEq.rfl, Bool.and_true]
   split_ifs <;> rfl
 
 /-- Extracting the 4-component public-key word record from `encodeCramerShoupPublicKey`. -/
 @[simp]
-theorem decodeCramerShoupPublicKeyWords_dropFrame_encodeCramerShoupPublicKey
+theorem decodeCramerShoupPublicKeyWords_dropDelimited_encodeCramerShoupPublicKey
     (d : F.Desc) (u : List Bool) (sk : CramerShoupSK ℕ) :
-    decodeCramerShoupPublicKeyWords (dropFrame (F.encodeCramerShoupPublicKey d u sk)) =
+    decodeCramerShoupPublicKeyWords (dropDelimited (F.encodeCramerShoupPublicKey d u sk)) =
       ⟨u, F.encodeProjHashAux d sk.s sk.t u,
         F.encodeProjHashAux d sk.s₁ sk.t₁ u,
         F.encodeProjHashAux d sk.s₂ sk.t₂ u⟩ := by
-  simp only [encodeCramerShoupPublicKey, encPair_apply, dropFrame_frame_append,
+  simp only [encodeCramerShoupPublicKey, encPair_apply, dropDelimited_delimit_append,
     decodeCramerShoupPublicKeyWords_encCramerShoupPublicKeyWords]
 
 /-- `encodeCramerShoupEncrypt` on the public-key words generated by `skNatOfZMod` agrees with

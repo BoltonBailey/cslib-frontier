@@ -224,8 +224,8 @@ private theorem jointOracle_eq {n : ℕ} {sk : List Bool} {bound : ℕ → ℕ �
   by_cases hj : (decide (j < 2 ^ M.nonceLen n) && w.length == M.msgLen n) = true
   · simp only [jointOracle, counterHandler, counterSigningOracle, StateT.run, hj, ↓reduceIte]
     simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query, hmapApply,
-      signingPairOracle, encPair_apply, encBits_apply, unframe_frame_append,
-      dropFrame_frame_append, ((Bool.and_eq_true _ _).mp hj).2, BitString.length_lowBits,
+      signingPairOracle, encPair_apply, encBits_apply, undelimit_delimit_append,
+      dropDelimited_delimit_append, ((Bool.and_eq_true _ _).mp hj).2, BitString.length_lowBits,
       beq_self_eq_true, Bool.and_self, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.map_bind, PMF.pure_map]
     exact PMF.bind_congr_on_support _ _ _ fun tag htag => by

@@ -94,16 +94,16 @@ theorem length_queryWord {J j : ℕ} (hj : j ≤ J) (x i : List Bool) :
 among the first `J x` bits after the frame. -/
 @[expose] def queryBit (J : List Bool → ℕ) (F : List Bool × List Bool → List Bool)
     (w : List Bool) : Bool :=
-  (F (unframe w, (dropFrame w).drop (J (unframe w)))).getD
-    (((dropFrame w).take (J (unframe w))).count true) false
+  (F (undelimit w, (dropDelimited w).drop (J (undelimit w)))).getD
+    (((dropDelimited w).take (J (undelimit w))).count true) false
 
 /-- On a query word, `queryBit` is bit `j` of `F (x, i)`. -/
 theorem queryBit_queryWord {J : List Bool → ℕ} {F : List Bool × List Bool → List Bool}
     {x : List Bool} {j : ℕ} (hj : j ≤ J x) (i : List Bool) :
     queryBit J F (queryWord (J x) x j i) = (F (x, i)).getD j false := by
   have hlen := length_unaryWord hj
-  simp only [queryBit, queryWord, List.append_assoc, unframe_frame_append, dropFrame_frame_append,
-    List.drop_left' hlen, List.take_left' hlen, count_unaryWord]
+  simp only [queryBit, queryWord, List.append_assoc, undelimit_delimit_append,
+    dropDelimited_delimit_append, List.drop_left' hlen, List.take_left' hlen, count_unaryWord]
 
 /-- The membership test of the intended circuit `G` for a machine `tm` running within
 `cT * (n + 1) ^ dT` steps, with `V` the width of variable numbers: on `frame x`, `j` and `v` in
@@ -111,10 +111,10 @@ unary and `i`, whether the variable numbered `v` is true along the run on the qu
 @[expose] noncomputable def runBit {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) (cT dT : ℕ) (J V : List Bool → ℕ) (w : List Bool) :
     Bool :=
-  let x := unframe w
-  let j := ((dropFrame w).take (J x)).count true
-  let v := (((dropFrame w).drop (J x)).take (V x)).count true
-  let u := queryWord (J x) x j ((dropFrame w).drop (J x + V x))
+  let x := undelimit w
+  let j := ((dropDelimited w).take (J x)).count true
+  let v := (((dropDelimited w).drop (J x)).take (V x)).count true
+  let u := queryWord (J x) x j ((dropDelimited w).drop (J x + V x))
   decide (v ∈ (trueVars tm [] u (cT * (u.length + 1) ^ dT)).map Var.index)
 
 /-- `runBit` on `frame x`, `j` and `v` in unary and `i`: membership of `v` among the numbers
@@ -130,7 +130,7 @@ theorem runBit_eq {k : ℕ} {State : Type} [Fintype State]
   have hV := length_unaryWord hv
   have hdrop : (unaryWord (J x) j ++ unaryWord (V x) v ++ i).drop (J x + V x) = i := by
     rw [List.drop_left' (by simp [hJ, hV])]
-  simp only [runBit, List.append_assoc, unframe_frame_append, dropFrame_frame_append,
+  simp only [runBit, List.append_assoc, undelimit_delimit_append, dropDelimited_delimit_append,
     List.take_left' hJ, count_unaryWord, List.drop_left' hJ, List.take_left' hV]
   rw [← List.append_assoc, hdrop]
 

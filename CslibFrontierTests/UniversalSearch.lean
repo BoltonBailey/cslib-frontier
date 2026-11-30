@@ -42,11 +42,11 @@ private lemma sat_levinStage_one (φ : CNF ℕ) :
     SAT.levinStage φ 1 = if SAT.verifier (φ, []) then some [] else none := by
   have hw0 : Ladner.word 0 = [] := by simp [Ladner.word]
   have hdec : Turing.MultiTapeTM.Universal.decodeDesc
-      (Turing.MultiTapeTM.unframe (Ladner.word 0)) = ⟨0, 0, []⟩ := by
+      (Cslib.Encoding.undelimit (Ladner.word 0)) = ⟨0, 0, []⟩ := by
     simp [hw0, Turing.MultiTapeTM.Universal.decodeDesc, Turing.MultiTapeTM.Universal.descDecoder,
       Turing.MultiTapeTM.Decoder.map, Turing.MultiTapeTM.Decoder.pair,
       Turing.MultiTapeTM.Decoder.unary, Turing.MultiTapeTM.Decoder.list,
-      Turing.MultiTapeTM.unframe, Turing.MultiTapeTM.dropFrame]
+      Cslib.Encoding.undelimit, Cslib.Encoding.dropDelimited]
   have hrun : Turing.MultiTapeTM.Universal.runWord ⟨0, 0, []⟩ (encCNF φ) 1 = some [] := rfl
   simp only [SAT.levinStage, Cslib.Complexity.levinStage, List.range_one, List.find?_cons,
     List.find?_nil, hdec, hrun, Option.elim_some]

@@ -226,7 +226,7 @@ theorem polynomiallyBounded_numGates_timeBound :
 
 /-- **The instances are computable in logarithmic space**, from the framed input. -/
 theorem computableInLogSpace_tableauInstance :
-    ComputableInLogSpace (tableauInstance tm C d) (encFramed encBits) encCircuitValue := by
+    ComputableInLogSpace (tableauInstance tm C d) (encDelimited encBits) encCircuitValue := by
   have hin : (fun p => (WriterSpec.encStepIn p).length) ≼ fun p => wBudget p.1 :=
     .of_le_linear 2 0 fun p => by
       simp only [length_encPair, encBool_apply, wBudget]
@@ -259,17 +259,18 @@ certified logarithmic-space writer and discards its dummy input assignment. -/
 theorem computableInPolyTime_tableauCode :
     ComputableInPolyTime (tableauCode tm C d) encUnary encCode := by
   have hwriter : ComputableInPolyTime
-      (fun w => encCircuitValue (tableauInstance tm C d w)) (encFramed encBits) encBits :=
+      (fun w => encCircuitValue (tableauInstance tm C d w)) (encDelimited encBits) encBits :=
     (computableInLogSpace_tableauInstance tm C d).computableInPolyTime.of_enc_eq fun _ => rfl
-  have hcode := ComputableInPolyTime.dropFrame.comp
-    (ComputableInPolyTime.unframe.comp hwriter)
+  have hcode := ComputableInPolyTime.dropDelimited.comp
+    (ComputableInPolyTime.undelimit.comp hwriter)
   have hframe : ComputableInPolyTime (fun w : List Bool => w)
-      encBits (encFramed encBits) :=
+      encBits (encDelimited encBits) :=
     (computableInLogSpace_frame encBits).computableInPolyTime
   refine (hcode.comp (hframe.comp (ComputableInPolyTime.bitsReplicate false))).of_enc_eq
     fun n => ?_
   simp [tableauCode, tableauInstance, encCircuitValue_apply, encPair_apply,
-    unframe_frame_append, dropFrame_frame_append, Tableau.code_circuit, List.length_replicate]
+    undelimit_delimit_append, dropDelimited_delimit_append, Tableau.code_circuit,
+    List.length_replicate]
 
 /-- **Correctness of the tableau.** If `tm` decides `f` within time `t ≤ C (n + 1) ^ d` on inputs
 of length `n`, the tableau circuit for `timeBound C d |enc a|` steps evaluates to `f a` on the

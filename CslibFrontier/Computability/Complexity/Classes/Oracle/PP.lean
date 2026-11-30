@@ -173,8 +173,8 @@ namespace BinarySearch
 where `n` is the length of the request: the code of `b` is read from the request without decoding
 `b`, and the position is read in binary and capped at `N`. -/
 def bitQuery (r : Polynomial ℕ) (q : Unit × List Bool) : WordQueryComp Unit (List Bool) :=
-  (fun lo => [lo.testBit (min (ofBits (dropFrame q.2)) (r.eval q.2.length + 1))]) <$>
-    search (unframe q.2) (r.eval q.2.length + 1)
+  (fun lo => [lo.testBit (min (ofBits (dropDelimited q.2)) (r.eval q.2.length + 1))]) <$>
+    search (undelimit q.2) (r.eval q.2.length + 1)
 
 open Classical in
 /-- Against an oracle agreeing with `{(b, k) | k ≤ f b}` on codes, `bitQuery` answers bit `i`
@@ -191,9 +191,10 @@ private theorem interpret_id_bitQuery {β : Type} {encβ : β ↪ List Bool} {f 
   unfold bitQuery
   rw [OracleComp.interpret_map]
   change [(OracleComp.interpret (m := Id) (languageOracle A)
-    (search (unframe (encPair encβ encNat (b, i))) N)).testBit
-      (min (ofBits (dropFrame (encPair encβ encNat (b, i)))) N)] = _
-  rw [unframe_encPair, dropFrame_encPair, show ofBits (encNat i) = i from Decoder.nat.decode_enc i,
+    (search (undelimit (encPair encβ encNat (b, i))) N)).testBit
+      (min (ofBits (dropDelimited (encPair encβ encNat (b, i)))) N)] = _
+  rw [undelimit_encPair, dropDelimited_encPair,
+    show ofBits (encNat i) = i from Decoder.nat.decode_enc i,
     interpret_id_search (F := f b) (fun k => hA (b, k)) hfN]
   rcases le_total i N with hi | hi
   · rw [Nat.min_eq_left hi]
@@ -215,19 +216,19 @@ theorem PWithSharpPOracle_subset_PWithPPOracle : PWithSharpPOracle enc ⊆ PWith
     fun a => OracleComp.interpret (bitQuery r) (program a), ?_, fun A hA a => ?_⟩
   · -- substitute the binary search for every bit request
     have hindex : ComputableInPolyTime
-        (fun pair : List Bool × ℕ => min (ofBits (dropFrame pair.1)) (r.eval pair.1.length + 1))
+        (fun pair : List Bool × ℕ => min (ofBits (dropDelimited pair.1)) (r.eval pair.1.length + 1))
         (encPair encBits encNat) encUnary :=
       (ComputableInPolyTime.binary_min_unary' (by fun_prop) (by fun_prop)).of_enc_eq
         fun _ => congrArg encUnary (Nat.min_comm _ _)
     have hlast : ComputableInPolyTime (fun pair : List Bool × ℕ =>
-        [pair.2.testBit (min (ofBits (dropFrame pair.1)) (r.eval pair.1.length + 1))])
+        [pair.2.testBit (min (ofBits (dropDelimited pair.1)) (r.eval pair.1.length + 1))])
         (encPair encBits encNat) encBits :=
       (ComputableInPolyTime.binary_testBit (ComputableInPolyTime.snd encBits encNat)
         hindex).of_enc_eq fun _ => (encBool_apply _).symm
     have hG : IsOraclePPTOn encBits encBits (fun w : List Bool =>
         OracleComp.interpret ProbOracleComp.query (bitQuery r ((), w))) := by
       simp only [bitQuery, OracleComp.interpret_map]
-      exact (isOraclePPTOn_search (u := unframe) (N := fun w => r.eval w.length + 1)
+      exact (isOraclePPTOn_search (u := undelimit) (N := fun w => r.eval w.length + 1)
         (by fun_prop) (by fun_prop)).map_with hlast
     have h := hcert.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
       (handler := fun _ q => OracleComp.interpret ProbOracleComp.query (bitQuery r q))

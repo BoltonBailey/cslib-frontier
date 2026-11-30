@@ -59,7 +59,7 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
     (n : ℕ) (k : List Bool)
     (hk : k ∈ (ProbComp.eval
       ((prfEncryptThenMAC family hprf.polyTime hprf.length_eq).keyGen n)).support) :
-    (unframe k).length = n ∧ (dropFrame k).length = 2 * n ∧ k.length = 4 * n + 1 := by
+    (undelimit k).length = n ∧ (dropDelimited k).length = 2 * n ∧ k.length = 4 * n + 1 := by
   change k ∈ (ProbComp.eval (do
     let ke ← BitString.sampleList n
     let km ← BitString.sampleList (2 * n)
@@ -69,12 +69,13 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
   obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
   have he := BitString.length_of_mem_support_uniformList hke
   have hm := BitString.length_of_mem_support_uniformList hkm
-  simp [encPair_apply, encBits_apply, unframe_frame_append, dropFrame_frame_append, he, hm]
+  simp [encPair_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, he,
+    hm]
   omega
 
 def headAdversary : WordCCA2Adversary where
   choose n _ := pure ((List.replicate n false, List.replicate n true), [])
-  guess _ _ ct := pure ((dropFrame ct).headD false)
+  guess _ _ ct := pure ((dropDelimited ct).headD false)
 
 theorem headAdversary_ppt : headAdversary.IsPPT := by
   constructor
@@ -83,7 +84,7 @@ theorem headAdversary_ppt : headAdversary.IsPPT := by
       (encPair encUnary encBits)
         (encPair (encPair encBits encBits) encBits)).isOraclePPTOn).isOraclePPT
   · exact (by polytime : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => (dropFrame p.2.2).headD false)
+      (fun p : ℕ × List Bool × List Bool => (dropDelimited p.2.2).headD false)
       (encPair encUnary (encPair encBits encBits)) encBool).isOraclePPTOn
 
 /-- Native reduction and closed-game certificates apply even to this insecure cipher. -/
@@ -104,7 +105,7 @@ theorem eval_headAdversary (bit : Bool) (n : ℕ) :
       fixedKeyGen fixedEncaps identityDecaps headAdversary bit (n + 1)) = PMF.pure bit := by
   cases bit <;> simp [hybridDEMGame, fixedKeyGen, fixedEncaps, echoCipher, cca2GameOn,
     headAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, encPair_apply,
-    encBits_apply, dropFrame_frame_append, List.replicate_succ]
+    encBits_apply, dropDelimited_delimit_append, List.replicate_succ]
 
 /-- There is no unconditional security conclusion: the middle game of the echo cipher exposes
 the challenge bit at every positive security parameter. -/
@@ -124,7 +125,7 @@ def phaseAdversary : WordCCA2Adversary where
   guess _ saved ct := do
     let rejected ← List.take 1 <$> ProbOracleComp.query ((), ct)
     let changed ← List.take 1 <$> ProbOracleComp.query
-      ((), encPair encBits encBits ([true], dropFrame ct))
+      ((), encPair encBits encBits ([true], dropDelimited ct))
     return saved == [true] && rejected == [] && changed == [true]
 
 theorem phaseAdversary_ppt : phaseAdversary.IsPPT := by
@@ -142,7 +143,7 @@ theorem phaseAdversary_ppt : phaseAdversary.IsPPT := by
       (ComputableInPolyTime.const 1)
     have hrequest : ComputableInPolyTime
         (fun p : (ℕ × List Bool × List Bool) × List Bool =>
-          encPair encBits encBits ([true], dropFrame p.1.2.2)) (encPair I encBits) encBits := by
+          encPair encBits encBits ([true], dropDelimited p.1.2.2)) (encPair I encBits) encBits := by
       polytime
     have hsecond := IsOraclePPTOn.query_take () hrequest (ComputableInPolyTime.const 1)
     have hout : ComputableInPolyTime

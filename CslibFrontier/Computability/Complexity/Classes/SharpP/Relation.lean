@@ -73,9 +73,9 @@ theorem NPRelation.searchCount_eq (R : NPRelation enc) (a : α) :
 private def paddedSolution (n : ℕ) (w : List Bool) : List Bool :=
   frame w ++ List.replicate (n - (frame w).length) false
 
-private theorem unframe_paddedSolution (n : ℕ) (w : List Bool) :
-    unframe (paddedSolution n w) = w :=
-  unframe_frame_append _ _
+private theorem undelimit_paddedSolution (n : ℕ) (w : List Bool) :
+    undelimit (paddedSolution n w) = w :=
+  undelimit_delimit_append _ _
 
 /-- Counts of polynomially balanced polynomial-time decidable relations are in #P.
 Framing and unique false padding reconcile arbitrary solution lengths with exact-length
@@ -85,17 +85,17 @@ theorem searchCount_mem_SharpP {R : α → List Bool → Prop} (hR : R ∈ FNP e
   obtain ⟨⟨p, hp⟩, V, hV, hRV⟩ := hR
   let q : Polynomial ℕ := 2 * p + 1
   let V' : α × List Bool → Bool := fun x =>
-    decide (paddedSolution (q.eval (enc x.1).length) (unframe x.2) = x.2) &&
-      V (x.1, unframe x.2)
-  have hf := frame.comp (unframe.comp (snd enc encBits))
+    decide (paddedSolution (q.eval (enc x.1).length) (undelimit x.2) = x.2) &&
+      V (x.1, undelimit x.2)
+  have hf := frame.comp (undelimit.comp (snd enc encBits))
   have hpad : ComputableInPolyTime
-      (fun x : α × List Bool => paddedSolution (q.eval (enc x.1).length) (unframe x.2))
+      (fun x : α × List Bool => paddedSolution (q.eval (enc x.1).length) (undelimit x.2))
       (encPair enc encBits) encBits :=
     bitsAppend hf ((bitsReplicate false).comp
       (unary_sub' ((unary_eval q).comp ((encoding_length enc).comp (fst enc encBits)))
         (length_bits.comp hf)))
   refine ⟨q, V', bool_and' (decide_eq' hpad (snd _ _))
-    (hV.comp ((fst _ _).prod (unframe.comp (snd _ _)))), fun a => ?_⟩
+    (hV.comp ((fst _ _).prod (undelimit.comp (snd _ _)))), fun a => ?_⟩
   let S : List Bool → Prop := fun w => w.length = q.eval (enc a).length ∧ V' (a, w) = true
   rw [← searchCount_eq_acceptCount (R := fun _ w => S w) (a := a) (fun _ => Iff.rfl)]
   unfold searchCount
@@ -107,14 +107,14 @@ theorem searchCount_mem_SharpP {R : α → List Bool → Prop} (hR : R ∈ FNP e
           Polynomial.eval_ofNat, Polynomial.eval_one]
         omega
       refine ⟨by simp only [paddedSolution, List.length_append, List.length_replicate]; omega, ?_⟩
-      simp only [V', unframe_paddedSolution, decide_true, Bool.true_and]
+      simp only [V', undelimit_paddedSolution, decide_true, Bool.true_and]
       exact (hRV a w.val).1 w.property⟩ : {w // S w})) ⟨fun u v h => Subtype.ext (by
-        simpa only [unframe_paddedSolution] using congrArg (fun w => unframe w.val) h), ?_⟩
+        simpa only [undelimit_paddedSolution] using congrArg (fun w => undelimit w.val) h), ?_⟩
   rintro ⟨w, -, hw⟩
-  obtain ⟨hpadw, hVw⟩ : paddedSolution (q.eval (enc a).length) (unframe w) = w ∧
-      V (a, unframe w) = true := by
+  obtain ⟨hpadw, hVw⟩ : paddedSolution (q.eval (enc a).length) (undelimit w) = w ∧
+      V (a, undelimit w) = true := by
     simpa only [V', Bool.and_eq_true, decide_eq_true_eq] using hw
-  exact ⟨⟨unframe w, (hRV a _).2 hVw⟩, Subtype.ext hpadw⟩
+  exact ⟨⟨undelimit w, (hRV a _).2 hVw⟩, Subtype.ext hpadw⟩
 
 /-- [Goldreich2007Draft], Theorem 6.18: if all balanced polynomial-time checkable search
 relations reduce parsimoniously to `R`, then its solution count is #P-complete. The reduction

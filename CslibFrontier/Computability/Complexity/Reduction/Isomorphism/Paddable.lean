@@ -143,9 +143,9 @@ theorem polyTimeInvertibleLengthIncreasingOneOneReducible (hA : Paddable encA A)
       (ComputableInPolyTime.frame.comp (ComputableInPolyTime.id'.of_enc_eq fun _ => rfl))
       (hk.of_enc_eq fun _ => rfl)
   refine ⟨fun b => pad (r b) (w b),
-    ⟨fun a => D.decode (unframe (unpad a)), hpad.comp (hr.prod hw),
-      D.computableInPolyTime.comp (ComputableInPolyTime.unframe.comp hunpad),
-      fun b => by simp only [hdec, w, unframe_frame_append, D.decode_enc], fun b => ?_⟩,
+    ⟨fun a => D.decode (undelimit (unpad a)), hpad.comp (hr.prod hw),
+      D.computableInPolyTime.comp (ComputableInPolyTime.undelimit.comp hunpad),
+      fun b => by simp only [hdec, w, undelimit_delimit_append, D.decode_enc], fun b => ?_⟩,
     fun b => (hrBA b).trans (hmem (r b) (w b)).symm⟩
   dsimp only
   refine Nat.lt_of_not_le fun hle => ?_

@@ -128,8 +128,9 @@ theorem mem_PPoly_of_exists_frame_append
   have hN (n : ℕ) : N.eval n = 2 * n + 1 + p.eval n := by
     simp [N, Polynomial.eval_add, Polynomial.eval_mul]
   let V : List Bool × List Bool → Bool := fun z =>
-    evalAdvice (S.eval (dropFrame z.1).length) (W.eval (dropFrame z.1).length) (unframe z.1)
-      (frame (dropFrame z.1) ++ z.2.take (p.eval (dropFrame z.1).length))
+    evalAdvice (S.eval (dropDelimited z.1).length) (W.eval (dropDelimited z.1).length)
+      (undelimit z.1)
+      (frame (dropDelimited z.1) ++ z.2.take (p.eval (dropDelimited z.1).length))
   have hV : ComputableInPolyTime V (encPair encBits encBits) encBool := by fun_prop
   let D : Language Bool := {z : List Bool | ∃ w : List Bool, w.length = p.eval z.length ∧
     V (z, w) = true}
@@ -144,7 +145,7 @@ theorem mem_PPoly_of_exists_frame_append
       frame x ++ w ∈ M ↔
         evalAdvice (S.eval x.length) (W.eval x.length) (α_adv x.length) (frame x ++ w) = true :=
     (h_eval x.length (frame x ++ w) (by simp [hN, hw])).symm
-  simp only [V, unframe_frame_append, dropFrame_frame_append]
+  simp only [V, undelimit_delimit_append, dropDelimited_delimit_append]
   exact (exists_congr fun w => and_congr_right (hV_frame w)).trans
     (List.exists_length_eq_take_iff (P := fun u =>
       evalAdvice (S.eval x.length) (W.eval x.length) (α_adv x.length) (frame x ++ u) = true)

@@ -188,7 +188,7 @@ theorem eval_sufCmaVqGame_twoTagMAC_flipSignedTagVqForger (n : ℕ) :
   dsimp only [MACScheme.sufCmaVqOracle, StateT.run]
   simp only [List.length_replicate, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, encPair_apply,
-    encBits_apply, unframe_frame_append, dropFrame_frame_append, Bool.false_or]
+    encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, Bool.false_or]
   have hcongr :
       PMF.bind (ProbComp.eval (BitString.sampleList 1))
         (fun tag : List Bool =>
@@ -271,7 +271,7 @@ example (n : ℕ) :
     ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_bind, PMF.bind_map,
     Function.comp_def]
   dsimp only [MACScheme.sufCmaVqOracle, StateT.run]
-  simp [encPair_apply, encBits_apply, show unframe [false] = [] from rfl]
+  simp [encPair_apply, encBits_apply, show undelimit [false] = [] from rfl]
 
 -- Wrong-length tag (`tag.length ≠ n`) on `vqMacToPrfDistinguisher` is rejected locally with `0`
 -- external PRF queries.

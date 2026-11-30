@@ -133,35 +133,35 @@ theorem mem_BH_iff {y : List Bool} : y ∈ BH ↔ ∃ c z t, y = encode c z t �
 /-! ### Parsing headers -/
 
 /-- The length of the input declared by a word: the framed binary number after the first frame. -/
-def declLen (r : List Bool) : ℕ := BitString.binaryValue (unframe (dropFrame r))
+def declLen (r : List Bool) : ℕ := BitString.binaryValue (undelimit (dropDelimited r))
 
 /-- What follows the first two frames. -/
-def rest (r : List Bool) : List Bool := dropFrame (dropFrame r)
+def rest (r : List Bool) : List Bool := dropDelimited (dropDelimited r)
 
 /-- The input of a word: as many bits after the first two frames as declared. -/
 def input (r : List Bool) : List Bool :=
   (rest r).take (min (rest r).length (declLen r))
 
 /-- The header parsed from the start of a word. -/
-def parseHeader (r : List Bool) : List Bool := header (unframe r) (input r)
+def parseHeader (r : List Bool) : List Bool := header (undelimit r) (input r)
 
 /-- A word **begins with a header** if the parsed header is a prefix of it. -/
 def valid (r : List Bool) : Bool := decide (r.take (parseHeader r).length = parseHeader r)
 
 /-- The program of a word beginning with a header. -/
-theorem unframe_header_append (c z s : List Bool) : unframe (header c z ++ s) = c := by
-  rw [header, List.append_assoc, List.append_assoc, unframe_frame_append]
+theorem undelimit_header_append (c z s : List Bool) : undelimit (header c z ++ s) = c := by
+  rw [header, List.append_assoc, List.append_assoc, undelimit_delimit_append]
 
 /-- The input of a word beginning with a header. -/
 theorem input_header_append (c z s : List Bool) : input (header c z ++ s) = z := by
-  simp only [input, declLen, rest, header, List.append_assoc, dropFrame_frame_append,
-    unframe_frame_append, binaryValue_lenWord, List.length_append,
+  simp only [input, declLen, rest, header, List.append_assoc, dropDelimited_delimit_append,
+    undelimit_delimit_append, binaryValue_lenWord, List.length_append,
     Nat.min_eq_right (Nat.le_add_right _ _), List.take_left' rfl]
 
 /-- A header is parsed from every word extending it. -/
 theorem parseHeader_header_append (c z s : List Bool) :
     parseHeader (header c z ++ s) = header c z := by
-  rw [parseHeader, unframe_header_append, input_header_append]
+  rw [parseHeader, undelimit_header_append, input_header_append]
 
 /-- A word is valid exactly when its parsed header is a prefix of it. -/
 theorem valid_iff (r : List Bool) : valid r = true ↔ parseHeader r <+: r := by
@@ -179,7 +179,7 @@ theorem valid_header_append (c z s : List Bool) : valid (header c z ++ s) = true
   header_isPrefix r hr := (valid_iff r).mp hr
   valid_of_isPrefix r r' hr hp := by
     obtain ⟨s, rfl⟩ := hp
-    have h := parseHeader_header_append (unframe r) (input r) s
+    have h := parseHeader_header_append (undelimit r) (input r) s
     exact ⟨valid_header_append _ _ _, h⟩
 
 /-- The validity test of `Cslib.Complexity.BoundedHalting.parser`. -/
@@ -189,8 +189,8 @@ theorem parser_valid : parser.valid = valid := rfl
 theorem parser_header : parser.header = parseHeader := rfl
 
 /-- The program of an instance. -/
-theorem unframe_encode (c z : List Bool) (t : ℕ) : unframe (encode c z t) = c :=
-  unframe_header_append c z _
+theorem undelimit_encode (c z : List Bool) (t : ℕ) : undelimit (encode c z t) = c :=
+  undelimit_header_append c z _
 
 /-- The input of an instance. -/
 theorem input_encode (c z : List Bool) (t : ℕ) : input (encode c z t) = z :=
@@ -230,7 +230,7 @@ theorem uniformBH_dist_encode (c z : List Bool) (t : ℕ) :
 /-- Instances determine their program, input and clock. -/
 theorem encode_injective {c z c' z' : List Bool} {t t' : ℕ}
     (h : encode c z t = encode c' z' t') : c = c' ∧ z = z' ∧ t = t' := by
-  obtain rfl : c = c' := by simpa only [unframe_encode] using congrArg unframe h
+  obtain rfl : c = c' := by simpa only [undelimit_encode] using congrArg undelimit h
   obtain rfl : z = z' := by simpa only [input_encode] using congrArg input h
   exact ⟨rfl, rfl, by simpa using congrArg List.length h⟩
 
@@ -254,13 +254,13 @@ theorem lenWord_polyTime : ComputableInPolyTime lenWord encUnary encBits := by
 /-- Parsing the input is computable in polynomial time. -/
 theorem input_polyTime : ComputableInPolyTime input encBits encBits := by
   have hr : ComputableInPolyTime rest encBits encBits :=
-    ComputableInPolyTime.dropFrame.comp ComputableInPolyTime.dropFrame
+    ComputableInPolyTime.dropDelimited.comp ComputableInPolyTime.dropDelimited
   unfold input
   exact ComputableInPolyTime.bitsTakeWithInput hr
     (ComputableInPolyTime.binary_min_unary' (ComputableInPolyTime.length_bits.comp hr)
       (show ComputableInPolyTime declLen encBits encNat from
         ComputableInPolyTime.bitsBinaryValue.comp
-          (ComputableInPolyTime.unframe.comp ComputableInPolyTime.dropFrame)))
+          (ComputableInPolyTime.undelimit.comp ComputableInPolyTime.dropDelimited)))
 
 /-- Forming headers is computable in polynomial time. -/
 theorem header_polyTime : ComputableInPolyTime (fun p : List Bool × List Bool => header p.1 p.2)
@@ -281,7 +281,7 @@ theorem encode_polyTime {α : Type} {enc : α ↪ List Bool} {c z : α → List 
 
 /-- Parsing headers is computable in polynomial time. -/
 theorem parseHeader_polyTime : ComputableInPolyTime parseHeader encBits encBits := by
-  exact header_polyTime.comp (ComputableInPolyTime.unframe.prod input_polyTime)
+  exact header_polyTime.comp (ComputableInPolyTime.undelimit.prod input_polyTime)
 
 /-- Recognizing words that begin with a header is computable in polynomial time. -/
 theorem valid_polyTime : ComputableInPolyTime valid encBits encBool := by
@@ -302,8 +302,8 @@ def steps (y : List Bool) : ℕ := y.length - (parseHeader y).length
 is a witness of length at most `t` on which the universal machine accepts within `t` steps. -/
 def verifier (yw : List Bool × List Bool) : Bool :=
   decide (yw.1 = parseHeader yw.1 ++ List.replicate (steps yw.1) true) &&
-    decide ((unframe yw.2).length ≤ steps yw.1) &&
-    decide (universalTMRunFor (frame (unframe yw.1) ++ (frame (input yw.1) ++ unframe yw.2))
+    decide ((undelimit yw.2).length ≤ steps yw.1) &&
+    decide (universalTMRunFor (frame (undelimit yw.1) ++ (frame (input yw.1) ++ undelimit yw.2))
       (steps yw.1) = some [true])
 
 /-- The verifier for `BH` is computable in polynomial time. -/
@@ -315,9 +315,9 @@ theorem verifier_polyTime : ComputableInPolyTime verifier (encPair encBits encBi
     polytime
   have hy := ComputableInPolyTime.fst encBits encBits
   have hsteps := hs.comp hy
-  have hcert := ComputableInPolyTime.unframe.comp (ComputableInPolyTime.snd encBits encBits)
+  have hcert := ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.snd encBits encBits)
   have hprogram := ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.frame.comp (ComputableInPolyTime.unframe.comp hy))
+    (ComputableInPolyTime.frame.comp (ComputableInPolyTime.undelimit.comp hy))
     (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.frame.comp (hi.comp hy)) hcert)
   have hrun := computableInPolyTime_universalTMRunFor.comp (hprogram.prod hsteps)
   have hheader : ComputableInPolyTime
@@ -344,7 +344,7 @@ theorem BH_mem_NP : BH ∈ NP encBits := by
   · intro y w _ hV
     simp only [verifier, Bool.and_eq_true, decide_eq_true_eq] at hV
     obtain ⟨⟨hy, hlen⟩, hrun⟩ := hV
-    refine ⟨unframe y, input y, steps y, ?_, unframe w, hlen, hrun⟩
+    refine ⟨undelimit y, input y, steps y, ?_, undelimit w, hlen, hrun⟩
     rw [encode, header]
     exact hy
   · rintro y ⟨c, z, t, rfl, v, hv, hrun⟩
@@ -354,7 +354,7 @@ theorem BH_mem_NP : BH ∈ NP encBits := by
         Polynomial.eval_one]
       omega
     · simp only [verifier, Bool.and_eq_true, decide_eq_true_eq, steps_encode,
-        unframe_frame_append, unframe_encode, input_encode, parseHeader_encode]
+        undelimit_delimit_append, undelimit_encode, input_encode, parseHeader_encode]
       exact ⟨⟨rfl, hv⟩, hrun⟩
 
 /-- **`(BH, U^BH) ∈ DistNP`.** -/

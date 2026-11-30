@@ -214,7 +214,7 @@ private theorem eval_ccaOneTimeGame_maulCCAAdversary_eq_bind (E : SymmetricCiphe
   have hbit : (if bit then List.replicate n true else List.replicate n false) =
       List.replicate n bit := by cases bit <;> rfl
   simp only [ccaOneTimeGame, maulCCAAdversary, oneTimeCCAOracle, encDist,
-    unframe_encPair_encBits, dropFrame_encPair_encBits, hbit, List.isEmpty_nil,
+    undelimit_encPair_encBits, dropDelimited_encPair_encBits, hbit, List.isEmpty_nil,
     List.length_replicate, beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ↓reduceIte,
     runWith_norm, pmf_norm]
   peel_binds k ct

@@ -81,18 +81,18 @@ theorem leakingDecaps_polyTime :
 /-- A uniform KEM distinguisher testing whether the encapsulated key equals the encapsulation
 ciphertext `ctKem`. -/
 def eqKemDistinguisher : Distinguisher := fun _ challenge =>
-  let rest := dropFrame challenge
-  let k := unframe rest
-  let ctKem := dropFrame rest
+  let rest := dropDelimited challenge
+  let k := undelimit rest
+  let ctKem := dropDelimited rest
   pure (decide (k = ctKem))
 
 theorem eqKemDistinguisher_ppt : IsPPT encBool eqKemDistinguisher := by
   have hk : ComputableInPolyTime
-      (fun challenge : List Bool => unframe (dropFrame challenge)) encBits encBits :=
-    ComputableInPolyTime.unframe.comp ComputableInPolyTime.dropFrame
+      (fun challenge : List Bool => undelimit (dropDelimited challenge)) encBits encBits :=
+    ComputableInPolyTime.undelimit.comp ComputableInPolyTime.dropDelimited
   have hct : ComputableInPolyTime
-      (fun challenge : List Bool => dropFrame (dropFrame challenge)) encBits encBits :=
-    ComputableInPolyTime.dropFrame.comp ComputableInPolyTime.dropFrame
+      (fun challenge : List Bool => dropDelimited (dropDelimited challenge)) encBits encBits :=
+    ComputableInPolyTime.dropDelimited.comp ComputableInPolyTime.dropDelimited
   unfold eqKemDistinguisher
   exact (hk.decide_eq' hct).isPPTOn.preprocess (ComputableInPolyTime.snd encUnary encBits)
 
@@ -106,8 +106,8 @@ example (k₀ k₁ c₀ c₁ : List Bool) :
   simp only [(encPair encBits encBits).injective.eq_iff, Prod.mk.injEq]
 
 -- Total frame projections alone admit noncanonical aliases, including a nonempty first component.
-example : unframe [true, true] = unframe [true, true, false] ∧
-    dropFrame [true, true] = dropFrame [true, true, false] ∧
+example : undelimit [true, true] = undelimit [true, true, false] ∧
+    dropDelimited [true, true] = dropDelimited [true, true, false] ∧
     ([true, true] : List Bool) ≠ [true, true, false] := by decide
 
 example : hybridDecrypt (fun _ _ => true) (fun _ _ _ => some []) (fun _ _ _ => some [])
@@ -219,7 +219,7 @@ theorem eval_kemRealGame_leaking (n : ℕ) :
       PMF.pure true := by
   simp only [kemRealGame, kemRealGameWith,
     toyKeyGen, leakingEncaps, eqKemDistinguisher, encPair_apply,
-    encBits_apply, unframe_frame_append, dropFrame_frame_append, ProbComp.eval_bind,
+    encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, ProbComp.eval_bind,
     ProbComp.eval_pure, BitString.eval_sampleList, PMF.pure_bind,
     decide_true, PMF.bind_const]
 
@@ -230,7 +230,7 @@ theorem eval_kemIdealGame_leaking (n : ℕ) :
       PMF.pure false := by
   simp only [kemIdealGame, kemIdealGameWith, kemRealGameWith,
     toyKeyGen, leakingEncaps, eqKemDistinguisher, encPair_apply,
-    encBits_apply, unframe_frame_append, dropFrame_frame_append, ProbComp.eval_bind,
+    encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, ProbComp.eval_bind,
     ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_bind, PMF.pure_bind]
   trans (BitString.uniformList n).bind (fun _ => PMF.pure false)
   · refine PMF.bind_congr_on_support _ _ _ fun pk hpk => ?_
@@ -298,7 +298,7 @@ theorem eval_kemRealGame_sameLengthLeaking (n : ℕ) :
       PMF.pure true := by
   simp only [kemRealGame, kemRealGameWith,
     toyKeyGen, sameLengthLeakingEncaps, eqKemDistinguisher, encPair_apply,
-    encBits_apply, unframe_frame_append, dropFrame_frame_append, ProbComp.eval_bind,
+    encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, ProbComp.eval_bind,
     ProbComp.eval_pure, BitString.eval_sampleList, PMF.pure_bind,
     decide_true, PMF.bind_const]
 
@@ -310,7 +310,7 @@ theorem eval_kemIdealGame_sameLengthLeaking_true (n : ℕ) :
       (2 ^ n)⁻¹ := by
   simp only [kemIdealGame, kemIdealGameWith, kemRealGameWith,
     toyKeyGen, sameLengthLeakingEncaps, eqKemDistinguisher, encPair_apply,
-    encBits_apply, unframe_frame_append, dropFrame_frame_append, ProbComp.eval_bind,
+    encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, ProbComp.eval_bind,
     ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_bind, PMF.pure_bind]
   rw [PMF.bind_apply]
   calc

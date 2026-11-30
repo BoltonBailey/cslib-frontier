@@ -1239,7 +1239,7 @@ private theorem cramerShoupCCA2InnerSK_false_eq
               isElem (d, choice.msg₁)) = true then do
             let b ← F.sampleExp n d
             let ct := F.encodeCramerShoupEncrypt H d
-              (decodeCramerShoupPublicKeyWords (dropFrame pk))
+              (decodeCramerShoupPublicKeyWords (dropDelimited pk))
               (if bit then choice.msg₁ else choice.msg₀)
               (encodeAD (d, choice.ad)) b
             let (guessBit, _) ← (OracleComp.interpret
@@ -1261,7 +1261,8 @@ private theorem cramerShoupCCA2InnerSK_false_eq
   refine congrArg _ (funext fun ⟨choice, _⟩ => ?_)
   by_cases h : (isElem (d, choice.msg₀) && isElem (d, choice.msg₁)) = true
   · simp only [pmf_norm, h, ↓reduceIte, Bool.false_eq_true,
-      F.decodeCramerShoupPublicKeyWords_dropFrame_encodeCramerShoupPublicKey, cramerShoupCCA2InnerB]
+      F.decodeCramerShoupPublicKeyWords_dropDelimited_encodeCramerShoupPublicKey,
+        cramerShoupCCA2InnerB]
     refine congrArg _ (funext fun b => ?_)
     rw [F.encodeCramerShoupEncrypt_skNatOfZMod,
       F.cramerShoupPhase2Oracle_eq_skNatOfZMod hasAD H isElem hmem d sk]

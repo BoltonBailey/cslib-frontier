@@ -188,16 +188,17 @@ private theorem mem_SigmaP_encBits_iff {k : ℕ} {A : Set (List Bool)} :
       hV.comp ((ComputableInPolyTime.fst encBits encBits).prod
         (computableInPolyTime_trimUniformBlocks ps (by fun_prop)
           ((unary_pow d).comp (by fun_prop)) (.snd encBits encBits)))
-    have hW : {u : List Bool | V' (unframe u, dropFrame u) = true} ∈ P encBits := by
-      have hunpairBits : ComputableInPolyTime (fun u : List Bool => (unframe u, dropFrame u))
+    have hW : {u : List Bool | V' (undelimit u, dropDelimited u) = true} ∈ P encBits := by
+      have hunpairBits : ComputableInPolyTime (fun u : List Bool => (undelimit u, dropDelimited u))
           encBits (encPair encBits encBits) := by fun_prop
-      exact ⟨fun u => V' (unframe u, dropFrame u), hV'.comp hunpairBits, fun _ => Iff.rfl⟩
+      exact ⟨fun u => V' (undelimit u, dropDelimited u), hV'.comp hunpairBits, fun _ => Iff.rfl⟩
     obtain ⟨i, -, hi⟩ := UniformDiagonalization.exists_setOf_pIndexed_eq hW 0
     refine ⟨d, i, fun a => ?_⟩
     rw [hA a, encBits_apply, ← alternation_trimUniformBlocks (fun p hp => hd p hp a.length), hk]
     refine alternation_congr fun w => ?_
     have hu := Set.ext_iff.mp hi (frame a ++ w)
-    simpa only [Set.mem_ofPred_eq, unframe_frame_append, dropFrame_frame_append] using hu.symm
+    simpa only [Set.mem_ofPred_eq, undelimit_delimit_append, dropDelimited_delimit_append] using
+      hu.symm
   · rintro ⟨d, i, h⟩
     obtain ⟨f, hf, hfi⟩ := UniformDiagonalization.setOf_pIndexed_mem_P i
     have hfeq : f = fun u => UniformDiagonalization.pIndexed (i, u) :=

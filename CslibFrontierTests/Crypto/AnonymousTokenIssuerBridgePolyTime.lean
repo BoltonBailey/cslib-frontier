@@ -135,8 +135,7 @@ example :
       enc_len
     have : (encDraftQuery (.agreeIssue ctx hint)).length = 1 := congrArg List.length h
     omega
-  · simp [draftQueryDecoder, Decoder.map, Decoder.sum, Decoder.pair, Decoder.bits,
-      unframe, dropFrame]
+  · simp [draftQueryDecoder, Decoder.map, Decoder.sum, Decoder.pair, Decoder.bits]
     rfl
 
 /-! ### 2. Concrete signature schemes, hashes, stateless & stateful policies, and adversaries -/

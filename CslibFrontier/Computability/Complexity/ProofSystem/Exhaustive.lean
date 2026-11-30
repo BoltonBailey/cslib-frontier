@@ -72,7 +72,7 @@ private theorem computableInPolyTime_exhaustiveAccepts (D : Decoder enc)
     (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
     ComputableInPolyTime (exhaustiveAccepts D p V) encBits encBool := by
   have hi : ComputableInPolyTime (verifierInstance D) encBits enc :=
-    D.computableInPolyTime.comp unframe
+    D.computableInPolyTime.comp undelimit
   have hlen : ComputableInPolyTime (certLength D p) encBits encUnary :=
     (unary_eval p).comp ((encoding_length enc).comp hi)
   have hlog : ComputableInPolyTime (fun π : List Bool => Nat.log 2 π.length) encBits encUnary :=
@@ -107,7 +107,7 @@ private theorem exhaustiveAccepts_frame_append_replicate (D : Decoder enc)
       (frame (enc a) ++ List.replicate (2 ^ p.eval (enc a).length) false) = true := by
   set m := p.eval (enc a).length
   have hi : verifierInstance D (frame (enc a) ++ List.replicate (2 ^ m) false) = a := by
-    rw [verifierInstance, unframe_frame_append, D.decode_enc]
+    rw [verifierInstance, undelimit_delimit_append, D.decode_enc]
   have hm : m ≤ Nat.log 2 (frame (enc a) ++ List.replicate (2 ^ m) false).length :=
     Nat.le_log_of_pow_le (by decide) (by simp)
   simp only [exhaustiveAccepts, certLength, hi, Bool.and_eq_true, decide_eq_true_eq,
@@ -126,7 +126,7 @@ def exhaustive (D : Decoder enc) (hV : ComputableInPolyTime V (encPair enc encBi
     (hVL : IsVerifier enc p V Lᶜ) {a₀ : α} (ha₀ : a₀ ∈ L) : ProofSystem enc L where
   toFun π := if exhaustiveAccepts D p V π then verifierInstance D π else a₀
   computable := (computableInPolyTime_exhaustiveAccepts D hV).ite'
-    (D.computableInPolyTime.comp unframe) (const a₀)
+    (D.computableInPolyTime.comp undelimit) (const a₀)
   range_eq := by
     refine Set.Subset.antisymm ?_ fun a ha => ?_
     · rintro _ ⟨π, rfl⟩
@@ -136,7 +136,7 @@ def exhaustive (D : Decoder enc) (hV : ComputableInPolyTime V (encPair enc encBi
       · exact ha₀
     · refine ⟨frame (enc a) ++ List.replicate (2 ^ p.eval (enc a).length) false, ?_⟩
       simp only [exhaustiveAccepts_frame_append_replicate D hVL ha, ↓reduceIte,
-        verifierInstance, unframe_frame_append, D.decode_enc]
+        verifierInstance, undelimit_delimit_append, D.decode_enc]
 
 /-- A member `a` of `L` is proved by its framed encoding followed by `2 ^ m` padding bits, for the
 certificate length `m = p (|enc a|)` of the verifier. -/
@@ -147,7 +147,7 @@ theorem exhaustive_frame_append_replicate (D : Decoder enc)
       (frame (enc a) ++ List.replicate (2 ^ p.eval (enc a).length) false) = a := by
   change (if _ then _ else _) = a
   simp only [exhaustiveAccepts_frame_append_replicate D hVL ha, ↓reduceIte, verifierInstance,
-    unframe_frame_append, D.decode_enc]
+    undelimit_delimit_append, D.decode_enc]
 
 /-- A word whose first frame decodes to an instance outside `L` proves the default member. -/
 theorem exhaustive_eq_of_notMem (D : Decoder enc)

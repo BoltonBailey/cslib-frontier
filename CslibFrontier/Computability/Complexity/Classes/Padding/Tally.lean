@@ -38,7 +38,7 @@ and conversely the padded word is short compared to it.
   `1^N` whose decoded word `Cslib.Complexity.tallyDecode N` is in `B`. It is in `NP`
   (`Cslib.Complexity.tallyOf_mem_NP`).
 * By hypothesis it is in `P`. The padded word `w` is mapped to `1^N` in polynomial time, where the
-  code of `unframe w` is capped at `2 * |w|` so that the map is polynomial on every word
+  code of `undelimit w` is capped at `2 * |w|` so that the map is polynomial on every word
   (`Cslib.Complexity.tallyEncode`). The preimage of the tally problem is in `P` and agrees with `B`
   on exponentially padded words.
 
@@ -91,8 +91,8 @@ theorem tallyDecode_pair_tallyCode (u : List Bool) (m : ℕ) :
 /-- The unary number of a word `w`, read as a padded word `frame u ++ 1^m`: the pair of the code of
 `u`, capped at `2 * |w|`, and `m`. -/
 def tallyEncode (w : List Bool) : ℕ :=
-  Nat.pair (min (2 * w.length) (tallyCode (unframe w)))
-    (w.length - (2 * (unframe w).length + 1))
+  Nat.pair (min (2 * w.length) (tallyCode (undelimit w)))
+    (w.length - (2 * (undelimit w).length + 1))
 
 /-- The tally problem of `B`: the words `1^N` such that `tallyDecode N ∈ B`. -/
 def tallyOf (B : Set (List Bool)) : Set (List Bool) :=
@@ -122,8 +122,8 @@ private theorem min_tallyCode_eq (L : ℕ) (u : List Bool) :
 theorem computableInPolyTime_tallyEncode :
     ComputableInPolyTime tallyEncode encBits encUnary := by
   have h : tallyEncode = fun w => Nat.pair
-      (BitString.boundedBinaryValue (2 * w.length) (unframe w ++ [true]).reverse)
-      (w.length - (2 * (unframe w).length + 1)) := by
+      (BitString.boundedBinaryValue (2 * w.length) (undelimit w ++ [true]).reverse)
+      (w.length - (2 * (undelimit w).length + 1)) := by
     funext w
     rw [tallyEncode, min_tallyCode_eq]
   rw [h]
@@ -153,7 +153,7 @@ theorem tallyEncode_frame_append {u : List Bool} {m : ℕ} (hm : 2 ^ u.length �
     tallyEncode (frame u ++ List.replicate m true) = Nat.pair (tallyCode u) m := by
   have hc := tallyCode_lt u
   rw [pow_succ] at hc
-  simp only [tallyEncode, unframe_frame_append, List.length_append, length_frame,
+  simp only [tallyEncode, undelimit_delimit_append, List.length_append, length_frame,
     List.length_replicate]
   congr 1
   · exact Nat.min_eq_right (by omega)

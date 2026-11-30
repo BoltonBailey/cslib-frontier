@@ -244,10 +244,10 @@ theorem isCollision_bcsExtractTraceCollision
     (by simp [hrej])
 
 /-- Prepending `(q, ans)` to `tr_MT` leaves `bcsExtractTable` at `rt` unchanged whenever `ans ≠ rt`
-and `ans` does not equal `unframe p.1` or `dropFrame p.1` for any `p ∈ tr_MT`. -/
+and `ans` does not equal `undelimit p.1` or `dropDelimited p.1` for any `p ∈ tr_MT`. -/
 theorem bcsExtractTable_cons_of_ne (decSym : List Bool → Sym) (defaultSym : Sym)
     (tr_MT : List (List Bool × List Bool)) (q : List Bool) {ans rt : List Bool}
-    (hrt : ans ≠ rt) (hchildren : ∀ p ∈ tr_MT, ans ≠ unframe p.1 ∧ ans ≠ dropFrame p.1) :
+    (hrt : ans ≠ rt) (hchildren : ∀ p ∈ tr_MT, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) :
     bcsExtractTable decSym defaultSym ((q, ans) :: tr_MT) d rt =
       bcsExtractTable decSym defaultSym tr_MT d rt := by
   funext idx
@@ -258,7 +258,7 @@ avoids all `roots j` and all left/right child digests of `tr_MT`. -/
 theorem bcsExtractOracles_cons_of_ne (decSym : List Bool → Sym) (defaultSym : Sym)
     (tr_MT : List (List Bool × List Bool)) (q : List Bool) {ans : List Bool}
     {roots : Fin r → List Bool} (hroots : ∀ j : Fin r, ans ≠ roots j)
-    (hchildren : ∀ p ∈ tr_MT, ans ≠ unframe p.1 ∧ ans ≠ dropFrame p.1) :
+    (hchildren : ∀ p ∈ tr_MT, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) :
     bcsExtractOracles decSym defaultSym ((q, ans) :: tr_MT) d roots =
       bcsExtractOracles decSym defaultSym tr_MT d roots :=
   funext fun j => bcsExtractTable_cons_of_ne decSym defaultSym tr_MT q (hroots j) hchildren

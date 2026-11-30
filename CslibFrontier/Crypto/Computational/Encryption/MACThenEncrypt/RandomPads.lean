@@ -77,8 +77,8 @@ open scoped NNReal ENNReal
 /-- The check `macThenEncrypt` applies to a decrypted plaintext `p`, as a Boolean: `p` is the
 canonical encoding of a pair, its message has `M.msgLen n` bits, and its tag verifies under `km`. -/
 @[expose] def mtePlaintextValid (M : MACScheme) (n : ℕ) (km p : List Bool) : Bool :=
-  (encPair encBits encBits (unframe p, dropFrame p) == p) &&
-    ((unframe p).length == M.msgLen n) && M.verify km (unframe p) (dropFrame p)
+  (encPair encBits encBits (undelimit p, dropDelimited p) == p) &&
+    ((undelimit p).length == M.msgLen n) && M.verify km (undelimit p) (dropDelimited p)
 
 /-! ## The PRF distinguisher -/
 
@@ -341,7 +341,7 @@ private theorem eval_prfRealGame_mteCIToPrfDistinguisher
     dsimp only [macThenEncrypt, prfCipher, StateT.run]
     by_cases hmsg : (msg.length == n) = true
     · simp only [hmsg, ↓reduceIte, runWith_norm, pmf_norm, BitString.eval_sampleList,
-        unframe_encPair_encBits, dropFrame_encPair_encBits]
+        undelimit_encPair_encBits, dropDelimited_encPair_encBits]
       refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
       refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
       have hrLen : r.length = ptLen n := BitString.length_of_mem_support_uniformList hr
@@ -351,7 +351,7 @@ private theorem eval_prfRealGame_mteCIToPrfDistinguisher
   rw [horacle]
   refine PMF.bind_congr_on_support _ _ _ fun out _ => ?_
   dsimp only [macThenEncrypt, prfCipher]
-  rw [unframe_encPair_encBits, dropFrame_encPair_encBits]
+  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
   by_cases hcond : (!out.2.contains out.1 && out.1.length == 2 * ptLen n) = true
   · obtain ⟨hfresh, hlenCt⟩ := Bool.and_eq_true_iff.mp hcond
     have htakeLen : (out.1.take (ptLen n)).length = ptLen n := by

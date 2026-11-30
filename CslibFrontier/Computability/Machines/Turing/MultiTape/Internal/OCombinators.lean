@@ -115,7 +115,7 @@ theorem prod {α β₁ β₂ : Type u} {encIn : α ↪ List Bool}
     (hf : ComputableInO f encIn enc₁ T₁ S₁) (hg : ComputableInO g encIn enc₂ T₂ S₂) :
     ComputableInO (fun a => (f a, g a)) encIn (encPair enc₁ enc₂)
       (fun a => T₁ a + T₂ a) (fun a => S₁ a + S₂ a) := by
-  have hframe : ComputableInO (fun x : β₁ => x) enc₁ (encFramed enc₁)
+  have hframe : ComputableInO (fun x : β₁ => x) enc₁ (encDelimited enc₁)
       (fun a => (enc₁ a).length) (fun a => (enc₁ a).length) :=
     of_linear (.of_frame fun _ => rfl)
   exact (hframe.comp_linear hf).append hg fun _ => rfl

@@ -153,7 +153,7 @@ noncomputable def encrypt (n : ℕ) (pk : List Bool) (m : ℕ) : ProbComp (List 
 /-- **Paillier decryption** ([KatzLindell2020], Construction 15.11) of `ct` under the secret key
 `sk = ⟨N, φ(N)⟩`. -/
 def decrypt (sk ct : List Bool) : List Bool :=
-  encNat (decryptNat (ofBits (unframe sk)) (ofBits (dropFrame sk)) (ofBits ct))
+  encNat (decryptNat (ofBits (undelimit sk)) (ofBits (dropDelimited sk)) (ofBits ct))
 
 /-- Homomorphic addition: multiply two ciphertexts modulo `N ^ 2`, for the public key `pk = N`. -/
 def addCiphertexts (pk ct₁ ct₂ : List Bool) : List Bool :=
@@ -234,8 +234,8 @@ theorem computableInPolyTime_decrypt :
   have hct := ComputableInPolyTime.snd encBits encBits
   unfold decrypt
   exact (computableInPolyTime_decryptNat
-    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.unframe.comp' hsk))
-    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.dropFrame.comp' hsk))
+    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.undelimit.comp' hsk))
+    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.dropDelimited.comp' hsk))
     (ComputableInPolyTime.bitsToNat.comp' hct)).encoding_comp
 
 /-- `addCiphertexts` is computable in polynomial time. -/
@@ -278,7 +278,7 @@ theorem exists_of_mem_support_encrypt {n N m : ℕ} {ct : List Bool}
 private theorem decrypt_encPair (d : Desc) (c : ℕ) :
     decrypt (encPair encNat encNat (d.modulus, d.totient)) (encNat c) =
       encNat (decryptNat d.modulus d.modulus.totient c) := by
-  rw [decrypt, unframe_encPair, dropFrame_encPair, ofBits_encNat, ofBits_encNat,
+  rw [decrypt, undelimit_encPair, dropDelimited_encPair, ofBits_encNat, ofBits_encNat,
     ofBits_encNat, d.totient_eq]
 
 /-- **Perfect correctness of Paillier encryption** ([KatzLindell2020], Construction 15.11): for

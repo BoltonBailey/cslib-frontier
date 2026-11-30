@@ -83,9 +83,9 @@ example :
       omega
   · have hf : frames [false] = [[]] := by
       rw [frames_of_ne_nil (by decide)]
-      simp [unframe, dropFrame]
+      simp [undelimit, dropDelimited]
     simp [wordClawClaimListDecoder, Decoder.list, hf, wordClawClaimDecoder, Decoder.map,
-      Decoder.pair, Decoder.bits, unframe, dropFrame]
+      Decoder.pair, Decoder.bits, undelimit, dropDelimited]
 
 /-! ### 2. Concrete signature scheme, `Unit` parameter, and `ℤ`-valued `WordActMQOps` -/
 

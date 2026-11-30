@@ -175,8 +175,8 @@ private theorem isCollision_noteCollisionToPair (H : List Bool → List Bool →
 /-- Checked parser for `AnonymousToken.Conservation.wordTag` words (`encPair encBits encNat`). -/
 @[expose] def parseWordTag? (w : List Bool) : Option (List Bool × ℕ) :=
   if isValidWordPair w &&
-      decide (encNat (Decoder.nat.decode (dropFrame w)) = dropFrame w) then
-    some (unframe w, Decoder.nat.decode (dropFrame w))
+      decide (encNat (Decoder.nat.decode (dropDelimited w)) = dropDelimited w) then
+    some (undelimit w, Decoder.nat.decode (dropDelimited w))
   else none
 
 @[fun_prop]
@@ -197,10 +197,10 @@ theorem parseWordTag?_wordTag (c : List Bool) (x : ℕ) :
   rw [hw]
   have hvp : isValidWordPair (encPair encBits encBits (c, encNat x)) = true :=
     isValidWordPair_encPair c (encNat x)
-  have huf : unframe (encPair encBits encBits (c, encNat x)) = c := by
-    simp [encPair_apply, encBits_apply, unframe_frame_append]
-  have hdf : dropFrame (encPair encBits encBits (c, encNat x)) = encNat x := by
-    simp [encPair_apply, encBits_apply, dropFrame_frame_append]
+  have huf : undelimit (encPair encBits encBits (c, encNat x)) = c := by
+    simp [encPair_apply, encBits_apply, undelimit_delimit_append]
+  have hdf : dropDelimited (encPair encBits encBits (c, encNat x)) = encNat x := by
+    simp [encPair_apply, encBits_apply, dropDelimited_delimit_append]
   simp only [parseWordTag?, hvp, Bool.true_and, huf, hdf, Decoder.nat.decode_enc,
     decide_true, ↓reduceIte]
 
@@ -210,7 +210,7 @@ theorem parseWordTag?_eq_some_iff (w c : List Bool) (x : ℕ) :
   · intro h
     cases hv :
         isValidWordPair w &&
-          decide (encNat (Decoder.nat.decode (dropFrame w)) = dropFrame w) with
+          decide (encNat (Decoder.nat.decode (dropDelimited w)) = dropDelimited w) with
     | false =>
       simp only [parseWordTag?, hv, Bool.false_eq_true, ↓reduceIte] at h
       cases h
@@ -219,16 +219,16 @@ theorem parseWordTag?_eq_some_iff (w c : List Bool) (x : ℕ) :
       rcases h with ⟨rfl, rfl⟩
       rcases Bool.and_eq_true _ _ |>.mp hv with ⟨hvp, hnat⟩
       unfold isValidWordPair at hvp
-      have hvp' : w = encPair encBits encBits (unframe w, dropFrame w) :=
+      have hvp' : w = encPair encBits encBits (undelimit w, dropDelimited w) :=
         (of_decide_eq_true hvp).symm
-      have hnat' : encNat (Decoder.nat.decode (dropFrame w)) = dropFrame w :=
+      have hnat' : encNat (Decoder.nat.decode (dropDelimited w)) = dropDelimited w :=
         of_decide_eq_true hnat
       calc
-        w = encPair encBits encBits (unframe w, dropFrame w) := hvp'
+        w = encPair encBits encBits (undelimit w, dropDelimited w) := hvp'
         _ = encPair encBits encBits
-              (unframe w, encNat (Decoder.nat.decode (dropFrame w))) := by rw [hnat']
-        _ = AnonymousToken.Conservation.wordTag (unframe w)
-              (Decoder.nat.decode (dropFrame w)) := rfl
+              (undelimit w, encNat (Decoder.nat.decode (dropDelimited w))) := by rw [hnat']
+        _ = AnonymousToken.Conservation.wordTag (undelimit w)
+              (Decoder.nat.decode (dropDelimited w)) := rfl
   · rintro rfl
     exact parseWordTag?_wordTag c x
 

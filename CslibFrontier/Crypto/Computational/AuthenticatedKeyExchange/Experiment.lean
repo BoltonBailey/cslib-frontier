@@ -32,7 +32,7 @@ query handler `challenger` for Experiments 0 and 1 ([BonehShoup2023], §21.9, pp
   identity or message longer than `P.sizeBound n` (`Protocol.TooLong`). Refusal and visible view
   depend only on `(honestIds, corruptIds, phases)` and the lengths of the request's words
   (`challenger_of_refused`, `view_of_mem_support`; game-level equivalence is unproved).
-* **(e)** Index-named instances (`(unframe req).length`); `.init` omits `user`.
+* **(e)** Index-named instances (`(undelimit req).length`); `.init` omits `user`.
 * **(f)** `PartnerFunction` receives security parameter `n`.
 * **(g)** Log-then-classify order: `.deliver` logs before `idl.partner` runs.
 * **(h)** Explicit `error` outcome (`none : Option (List Bool)`, distinct from every key).
@@ -264,10 +264,10 @@ noncomputable def challenger (P : Protocol) (n : ℕ) (ideal : Option Idealizati
         let out ← P.registerHonest ⟨n, s.ttp, req, []⟩
         pure ([], { s with ttp := out.ttp, honest := s.honest ++ [⟨req, out.output⟩] })
     | .registerCorrupt =>
-      let user := unframe req
-      if s.isHonest user ∨ P.TooLong n user ∨ P.TooLong n (dropFrame req) then pure ([], s)
+      let user := undelimit req
+      if s.isHonest user ∨ P.TooLong n user ∨ P.TooLong n (dropDelimited req) then pure ([], s)
       else do
-        let out ← P.registerCorrupt ⟨n, s.ttp, user, dropFrame req⟩
+        let out ← P.registerCorrupt ⟨n, s.ttp, user, dropDelimited req⟩
         pure (out.output,
           ⟨out.ttp, s.honest, s.corrupt ++ [user], s.instances, s.log ++ [.corruptUser user]⟩)
     | .init role =>
@@ -283,8 +283,8 @@ noncomputable def challenger (P : Protocol) (n : ℕ) (ideal : Option Idealizati
         let out ← P.ttpStep ⟨n, s.ttp, [], req⟩
         pure (out.output, { s with ttp := out.ttp, log := s.log ++ [.deliverTTP req out.output] })
     | .deliver =>
-      let i := (unframe req).length
-      let msg := dropFrame req
+      let i := (undelimit req).length
+      let msg := dropDelimited req
       match s.instances[i]? with
       | none => pure ([], s)
       | some inst =>
@@ -328,12 +328,13 @@ theorem challenger_registerHonest (P : Protocol) (n : ℕ) (ideal : Option Ideal
 theorem challenger_registerCorrupt (P : Protocol) (n : ℕ) (ideal : Option Idealization)
     (req : List Bool) (s : Challenger) :
     challenger P n ideal (.registerCorrupt, req) s =
-      (if s.isHonest (unframe req) ∨ P.TooLong n (unframe req) ∨ P.TooLong n (dropFrame req) then
+      (if s.isHonest (undelimit req) ∨ P.TooLong n (undelimit req) ∨
+        P.TooLong n (dropDelimited req) then
         pure ([], s)
       else do
-        let out ← P.registerCorrupt ⟨n, s.ttp, unframe req, dropFrame req⟩
-        pure (out.output, ⟨out.ttp, s.honest, s.corrupt ++ [unframe req], s.instances,
-          s.log ++ [.corruptUser (unframe req)]⟩)) := by
+        let out ← P.registerCorrupt ⟨n, s.ttp, undelimit req, dropDelimited req⟩
+        pure (out.output, ⟨out.ttp, s.honest, s.corrupt ++ [undelimit req], s.instances,
+          s.log ++ [.corruptUser (undelimit req)]⟩)) := by
   rfl
 
 /-- Query equation for `.init`. -/
@@ -359,32 +360,32 @@ theorem challenger_deliverTTP (P : Protocol) (n : ℕ) (ideal : Option Idealizat
 
 /-- Query equation for `.deliver` targeting a non-existent instance index. -/
 theorem challenger_deliver_of_getElem?_eq_none (P : Protocol) (n : ℕ) (ideal : Option Idealization)
-    (req : List Bool) (s : Challenger) (h : s.instances[(unframe req).length]? = none) :
+    (req : List Bool) (s : Challenger) (h : s.instances[(undelimit req).length]? = none) :
     challenger P n ideal (.deliver, req) s = pure ([], s) := by
   simp only [challenger, h]
 
 /-- Query equation for `.deliver` targeting a non-running instance. -/
 theorem challenger_deliver_of_not_running (P : Protocol) (n : ℕ) (ideal : Option Idealization)
     (req : List Bool) (s : Challenger) (inst : Instance)
-    (h : s.instances[(unframe req).length]? = some inst) (hphase : inst.phase ≠ .running) :
+    (h : s.instances[(undelimit req).length]? = some inst) (hphase : inst.phase ≠ .running) :
     challenger P n ideal (.deliver, req) s = pure ([], s) := by
   simp only [challenger, h, ne_eq, hphase, not_false_eq_true, true_or, ↓reduceIte]
 
 /-- Query equation for `.deliver` with a message longer than `P.sizeBound n`. -/
 theorem challenger_deliver_of_tooLong (P : Protocol) (n : ℕ) (ideal : Option Idealization)
-    (req : List Bool) (s : Challenger) (hlong : P.TooLong n (dropFrame req)) :
+    (req : List Bool) (s : Challenger) (hlong : P.TooLong n (dropDelimited req)) :
     challenger P n ideal (.deliver, req) s = pure ([], s) := by
-  cases h : s.instances[(unframe req).length]? <;> simp [challenger, h, hlong]
+  cases h : s.instances[(undelimit req).length]? <;> simp [challenger, h, hlong]
 
 /-- Query equation for `.deliver` of a message of at most `P.sizeBound n` bits to a running
 instance. -/
 theorem challenger_deliver_of_running (P : Protocol) (n : ℕ) (ideal : Option Idealization)
     (req : List Bool) (s : Challenger) (inst : Instance)
-    (h : s.instances[(unframe req).length]? = some inst) (hphase : inst.phase = .running)
-    (hlen : ¬ P.TooLong n (dropFrame req)) :
+    (h : s.instances[(undelimit req).length]? = some inst) (hphase : inst.phase = .running)
+    (hlen : ¬ P.TooLong n (dropDelimited req)) :
     challenger P n ideal (.deliver, req) s = (do
-      let i := (unframe req).length
-      let msg := dropFrame req
+      let i := (undelimit req).length
+      let msg := dropDelimited req
       let out ← P.step ⟨n, inst.user, inst.longTermKey, inst.role, inst.state, msg⟩
       let stepInst : Instance := ⟨inst.user, inst.longTermKey, inst.role, out.state,
         out.phase, out.partner, out.key, inst.classification, inst.effectiveKey⟩

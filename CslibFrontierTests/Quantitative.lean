@@ -38,8 +38,8 @@ example (f g : List Bool → List Bool)
 
 -- An alternative intermediate encoding and let spelling retain the same degrees.
 example (f g : List Bool → List Bool)
-    (hg : ComputableInDegree g encBits (encFramed encBits) 2 1)
-    (hf : ComputableInDegree f (encFramed encBits) encBits 3 1) :
+    (hg : ComputableInDegree g encBits (encDelimited encBits) 2 1)
+    (hf : ComputableInDegree f (encDelimited encBits) encBits 3 1) :
     ComputableInDegree (fun x => let y := g x; f y) encBits encBits 3 1 := by
   fun_prop (disch := lia)
 
@@ -74,10 +74,10 @@ example (f g : List Bool → List Bool)
 
 -- Sharing also works when the intermediate encoding differs from the input encoding.
 example (f g : List Bool → List Bool)
-    (hg : ComputableInDegree g encBits (encFramed encBits) 2 1)
-    (hf : ComputableInDegree f (encFramed encBits) encBits 3 1) :
+    (hg : ComputableInDegree g encBits (encDelimited encBits) 2 1)
+    (hf : ComputableInDegree f (encDelimited encBits) encBits 3 1) :
     ComputableInDegree (fun x => let y := g x; (f y, y)) encBits
-      (encPair encBits (encFramed encBits)) 3 1 := by
+      (encPair encBits (encDelimited encBits)) 3 1 := by
   fun_prop (disch := lia)
 
 -- Constructors, nested projections and branching infer their payload encodings. The element
@@ -122,7 +122,7 @@ example {σ : Type} [Finite σ] (enc : σ ↪ List Bool) (step : σ → Bool →
     ComputableInO (fun l : List Bool => l.foldl (· ^^ ·) false)
       encBits encBool List.length (fun _ => 0) ∧
     ComputableInO (List.foldl (fun state bit => state ^^ bit) false)
-      encBits (encFramed encBool) (fun l => l.length) (fun _ => 0) ∧
+      encBits (encDelimited encBool) (fun l => l.length) (fun _ => 0) ∧
     ComputableInO (fun l => l.foldl step init) encBits enc List.length (fun _ => 0) ∧
     ComputableInTimeAndSpace (fun l : List Bool => l.map f) encBits encBits
       (fun l => 4 * l.length + 8) (fun _ => 0) ∧
@@ -132,7 +132,7 @@ example {σ : Type} [Finite σ] (enc : σ ↪ List Bool) (step : σ → Bool →
   refine ⟨?_, ?_, ?_, by fun_prop, ?_⟩
   · exact ComputableInO.foldl_bits_finite encBool (· ^^ ·) false
   · exact ComputableInO.foldl_bits_finite
-      (encFramed encBool) (fun state bit => state ^^ bit) false
+      (encDelimited encBool) (fun state bit => state ^^ bit) false
   · exact ComputableInO.foldl_bits_finite enc step init
   · simpa only [List.foldl_append_eq_append, List.nil_append, ← List.flatMap_def,
       ← List.map_eq_flatMap] using ComputableInTimeAndSpace.map_bits f

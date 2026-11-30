@@ -170,7 +170,7 @@ def acceptCode (width : ℕ) : List Bool := List.replicate (2 * width + 2) true
 /-- Read the view of a code with a zero tag: decode its first frame by
 `Turing.MultiTapeTM.decodeFiniteCfg`. -/
 noncomputable def decodeView : List Bool → Option (FiniteCfg k Bool State)
-  | false :: code => some (decodeFiniteCfg (unframe code))
+  | false :: code => some (decodeFiniteCfg (undelimit code))
   | _ => none
 
 open scoped Classical in
@@ -194,7 +194,7 @@ variable {ntm}
 /-- The code of a view decodes to the view. -/
 theorem decodeView_viewCode (width : ℕ) (finite : FiniteCfg k Bool State) :
     decodeView (viewCode width finite) = some finite := by
-  simp only [decodeView, viewCode, Cslib.BitString.padWord, unframe_frame_append,
+  simp only [decodeView, viewCode, Cslib.BitString.padWord, undelimit_delimit_append,
     decodeFiniteCfg_encFiniteCfg]
 
 /-- The code of a view with an encoding of length at most `width` has `2 * width + 2` bits. -/
@@ -207,7 +207,7 @@ theorem length_viewCode {width : ℕ} {finite : FiniteCfg k Bool State}
 theorem codeEdge_viewCode {width : ℕ} {finite next : FiniteCfg k Bool State} :
     ntm.codeEdge (viewCode width finite) (viewCode width next) = true ↔
       ntm.ViewStep finite next := by
-  simp only [codeEdge, viewCode, decodeView, Cslib.BitString.padWord, unframe_frame_append,
+  simp only [codeEdge, viewCode, decodeView, Cslib.BitString.padWord, undelimit_delimit_append,
     decodeFiniteCfg_encFiniteCfg]
   exact ntm.viewStepB_iff
 
@@ -275,7 +275,7 @@ theorem accepts_iff_reflTransGen_codeStep {input : List Bool} {width : ℕ}
 /-- Reading the view of a code, by cases on its tag. -/
 theorem decodeView_eq (code : List Bool) :
     decodeView code = if code.headD true then none else
-      some (decodeFiniteCfg (k := k) (State := State) (unframe code.tail)) := by
+      some (decodeFiniteCfg (k := k) (State := State) (undelimit code.tail)) := by
   rcases code with _ | ⟨_ | _, code⟩ <;> rfl
 
 section Certificate
@@ -291,7 +291,7 @@ theorem computableInPolyTime_decodeView {code : α → List Bool}
   exact ComputableInPolyTime.ite' ((ComputableInPolyTime.headD (encA := encBool) true).comp hcode)
     (.const none)
     ((ComputableInPolyTime.optionSome _).comp
-      (ComputableInPolyTime.decodeFiniteCfg.comp (ComputableInPolyTime.unframe.comp
+      (ComputableInPolyTime.decodeFiniteCfg.comp (ComputableInPolyTime.undelimit.comp
       ((ComputableInPolyTime.tail (encA := encBool)).comp hcode))))
 
 /-- **The edge test of codes is polynomial-time.** -/

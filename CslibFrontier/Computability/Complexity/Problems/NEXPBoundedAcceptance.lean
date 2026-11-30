@@ -39,7 +39,7 @@ that some certificate `c : List Bool` of length `|c| ≤ T` makes the machine de
 
 * **Membership in `NE` and `NEXP`** (`Cslib.Complexity.NEXPBoundedAcceptance.mem_NE`,
   `Cslib.Complexity.NEXPBoundedAcceptance.mem_NEXP`): a certificate `c` with `|c| ≤ T` is carried
-  inside a fixed-length framed word `w` of length `2 * T + 1` via `unframe w = c` (padded with
+  inside a fixed-length framed word `w` of length `2 * T + 1` via `undelimit w = c` (padded with
   trailing `false` bits after `frame c`), and the deterministic verifier simulates the machine for
   `min |w| T` steps using `ComputableInPolyTime.binary_min_unary'`. Since `T < 2 ^ |enc a|`,
   `Cslib.Complexity.setOf_exists_mem_NTIME` places the language in `NE`, hence in `NEXP`.
@@ -175,17 +175,17 @@ theorem mem_iff {a : NEXPBoundedAcceptanceInstance} :
 
 /-! ### Membership in `NE` and `NEXP` -/
 
-/-- The framed-certificate verifier for `NEXPBoundedAcceptance`: decode `c = unframe w` from the
-certificate word `w` and simulate `a.machine` on `⟨a.input, unframe w⟩` for `min |w| a.steps`
-steps. When `|w| = 2 * a.steps + 1`, `min |w| a.steps = a.steps` and `unframe` ranges over all
+/-- The framed-certificate verifier for `NEXPBoundedAcceptance`: decode `c = undelimit w` from the
+certificate word `w` and simulate `a.machine` on `⟨a.input, undelimit w⟩` for `min |w| a.steps`
+steps. When `|w| = 2 * a.steps + 1`, `min |w| a.steps = a.steps` and `undelimit` ranges over all
 words `c` of length at most `a.steps`. -/
 def verifier (q : NEXPBoundedAcceptanceInstance × List Bool) : Bool :=
-  decide (universal (q.1.machine, (encPair encBits encBits (q.1.input, unframe q.2)).map eBit,
+  decide (universal (q.1.machine, (encPair encBits encBits (q.1.input, undelimit q.2)).map eBit,
     min q.2.length q.1.steps) = ([eBit true], true))
 
 theorem verifier_eq_true_iff (q : NEXPBoundedAcceptanceInstance × List Bool) :
     verifier q = true ↔
-      universal (q.1.machine, (encPair encBits encBits (q.1.input, unframe q.2)).map eBit,
+      universal (q.1.machine, (encPair encBits encBits (q.1.input, undelimit q.2)).map eBit,
         min q.2.length q.1.steps) = ([eBit true], true) := by
   rw [verifier, decide_eq_true_iff]
 
@@ -199,14 +199,14 @@ theorem mem_iff_exists_verifier (a : NEXPBoundedAcceptanceInstance) :
   · rintro ⟨c, hc, hacc⟩
     refine ⟨frame c ++ List.replicate (2 * a.steps - 2 * c.length) false,
       by simp only [List.length_append, length_frame, List.length_replicate]; omega, ?_⟩
-    simp only [verifier_eq_true_iff, unframe_frame_append, List.length_append, length_frame,
+    simp only [verifier_eq_true_iff, undelimit_delimit_append, List.length_append, length_frame,
       List.length_replicate]
     rwa [Nat.min_eq_right (by omega)]
   · rintro ⟨w, hw, hV⟩
     have hle : a.steps ≤ 2 * a.steps + 1 := by omega
     simp only [verifier_eq_true_iff, hw, Nat.min_eq_right hle] at hV
-    have hlen := length_unframe_add_dropFrame_le w
-    exact ⟨unframe w, by omega, hV⟩
+    have hlen := length_undelimit_add_dropDelimited_le w
+    exact ⟨undelimit w, by omega, hV⟩
 
 /-- `NEXPBoundedAcceptance.verifier` is computable in polynomial time because `min |w| a.steps` is
 computed in unary in polynomial time from the unary length `|w|` and the binary bound `a.steps`. -/
@@ -217,11 +217,11 @@ theorem computableInPolyTime_verifier :
     .of_eq fun _ => rfl
   have hinput : ComputableInPolyTime
       (fun q : NEXPBoundedAcceptanceInstance × List Bool =>
-        (encPair encBits encBits (q.1.input, unframe q.2)).map eBit)
+        (encPair encBits encBits (q.1.input, undelimit q.2)).map eBit)
       (encPair encNEXPBoundedAcceptanceInstance encBits) (encList encUnary) :=
     computableInPolyTime_map_eBit.comp
       (hpair.comp ((encNEXPBoundedAcceptanceInstance_input_polyTime (.fst _ _)).prod
-        (ComputableInPolyTime.unframe.comp (.snd _ _))))
+        (ComputableInPolyTime.undelimit.comp (.snd _ _))))
   have hmin : ComputableInPolyTime
       (fun q : NEXPBoundedAcceptanceInstance × List Bool => min q.2.length q.1.steps)
       (encPair encNEXPBoundedAcceptanceInstance encBits) encUnary :=
@@ -230,7 +230,7 @@ theorem computableInPolyTime_verifier :
       (encNEXPBoundedAcceptanceInstance_steps_polyTime (.fst _ _))
   have huniv : ComputableInPolyTime
       (fun q : NEXPBoundedAcceptanceInstance × List Bool =>
-        (q.1.machine, (encPair encBits encBits (q.1.input, unframe q.2)).map eBit,
+        (q.1.machine, (encPair encBits encBits (q.1.input, undelimit q.2)).map eBit,
           min q.2.length q.1.steps))
       (encPair encNEXPBoundedAcceptanceInstance encBits) eInUnary :=
     (encNEXPBoundedAcceptanceInstance_machine_polyTime (.fst _ _)).prod (hinput.prod hmin)

@@ -130,7 +130,7 @@ and return `false` exactly when it has halted with output `[true]`; answer `fals
 words. -/
 @[expose] def spaceDiagonal (G : ℕ → ℕ) (x : List Bool) : Bool :=
   if Diagonal.tinyDesc x then
-    Diagonal.verdict (budgetedUniversal (decodeDesc (unframe x), x.map eBit, 2 ^ G x.length,
+    Diagonal.verdict (budgetedUniversal (decodeDesc (undelimit x), x.map eBit, 2 ^ G x.length,
       G x.length))
   else false
 
@@ -267,7 +267,7 @@ theorem spaceDiagonal_desc {k : ℕ} {State : Type} [Fintype State] (eS : State 
       (2 ^ G (frame (eDesc (desc eS eBit tm)) ++ pad).length)).output = [b]) :
     spaceDiagonal G (frame (eDesc (desc eS eBit tm)) ++ pad) = !b := by
   rw [Cfg.Halted] at hhalt
-  simp only [spaceDiagonal, htiny, ↓reduceIte, decodeDesc_unframe_frame_append,
+  simp only [spaceDiagonal, htiny, ↓reduceIte, decodeDesc_undelimit_delimit_append,
     budgetedUniversal_desc eS eBit tm _ _ _ hbudget, hhalt, hout]
   cases b <;> rfl
 

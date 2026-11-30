@@ -80,9 +80,9 @@ certificate `w` from `v`, check that `z` is the code of `x` and `w` has the righ
 the verifier `V` of the source problem. -/
 def codeVerifier (num den : List Bool → ℕ) (q : Polynomial ℕ)
     (V : List Bool × List Bool → Bool) (zv : List Bool × List Bool) : Bool :=
-  decide (zv.1 = code num den (unframe zv.2)) &&
-    decide ((dropFrame zv.2).length = q.eval (unframe zv.2).length) &&
-    V (unframe zv.2, dropFrame zv.2)
+  decide (zv.1 = code num den (undelimit zv.2)) &&
+    decide ((dropDelimited zv.2).length = q.eval (undelimit zv.2).length) &&
+    V (undelimit zv.2, dropDelimited zv.2)
 
 /-- The code is computable in polynomial time. -/
 theorem code_polyTime (hnum : ComputableInPolyTime num encBits encNat)
@@ -99,8 +99,8 @@ theorem codeVerifier_polyTime (hnum : ComputableInPolyTime num encBits encNat)
     {V : List Bool × List Bool → Bool}
     (hV : ComputableInPolyTime V (encPair encBits encBits) encBool) :
     ComputableInPolyTime (codeVerifier num den q V) (encPair encBits encBits) encBool := by
-  have hx := ComputableInPolyTime.unframe.comp (.snd encBits encBits)
-  have hw := ComputableInPolyTime.dropFrame.comp (.snd encBits encBits)
+  have hx := ComputableInPolyTime.undelimit.comp (.snd encBits encBits)
+  have hw := ComputableInPolyTime.dropDelimited.comp (.snd encBits encBits)
   exact ComputableInPolyTime.bool_and'
     (.bool_and' (.decide_eq' (.fst encBits encBits) ((code_polyTime hnum hden).comp hx))
       (.decide_eq' (ComputableInPolyTime.length_bits.comp hw)
@@ -260,7 +260,7 @@ theorem distHard_problem : DistHard DistNP problem := by
       refine ⟨frame x ++ w, by enc_len, ?_⟩
       · rw [hc, hpair, runFor_eq_of_computesInTimeAndSpace (htm (code num den x, frame x ++ w))
           (hTb.trans hRle)]
-        simp only [codeVerifier, unframe_frame_append, dropFrame_frame_append, hw, hVw,
+        simp only [codeVerifier, undelimit_delimit_append, dropDelimited_delimit_append, hw, hVw,
           decide_true, Bool.and_self, encBool_apply]
     · rintro ⟨v, -, hrun⟩
       rw [hc, hpair] at hrun
@@ -268,7 +268,7 @@ theorem distHard_problem : DistHard DistNP problem := by
       simp only [encBool_apply, List.cons.injEq, and_true, codeVerifier, Bool.and_eq_true,
         decide_eq_true_eq] at hv
       rw [code_injective hcdf hden0 hv.1.1]
-      exact (hVer _).mpr ⟨dropFrame v, by simpa only [encBits_apply] using hv.1.2, hv.2⟩
+      exact (hVer _).mpr ⟨dropDelimited v, by simpa only [encBits_apply] using hv.1.2, hv.2⟩
   · -- domination
     by_cases hy : ∃ x ∈ (L.ens.dist n).support, f x = y
     · obtain ⟨x, hx, rfl⟩ := hy
