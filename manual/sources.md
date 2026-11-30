@@ -2093,6 +2093,20 @@ Chapter 14 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (ed
 Precision notes verified against the printed chapter: (a) under Footnote 6 (p. 374) allowing valuation ties on routes sharing the same next hop, Definition 14.3's relation condition `NoDisputeWheelRel` with strict preference `⊖₂` is exactly equivalent to `IsEmpty (DisputeWheel S)`; (b) in Case I of Lemma 14.8 (p. 379), suffix-closedness and preference-monotone extension closure (`IsSuffixClosed`, `IsExtensionMonotone`) are proved automatically from Gao–Rexford valley-freeness and prefer-customer (as well as for unrestricted simple paths), and in Case II peeling common prefixes to the first diverging hop discharges the strict inequality via `SPP.strict` without needing the global tie-free parenthetical on p. 379.
 Cited by [MulticastCostSharing.lean](../CslibFrontier/GameTheory/Cooperative/MulticastCostSharing.lean) alongside [FeigenbaumPapadimitriouShenker2001](#feigenbaumpapadimitrioushenker2001) and [MoulinShenker2001](#moulinshenker2001) (Ex. 14.2–14.4, Thm. 14.2 two-pass algorithm, deterministic Thm. 14.1), by [MulticastLowerBounds.lean](../CslibFrontier/GameTheory/Cooperative/MulticastLowerBounds.lean) (Theorems 14.1–14.2), by [StablePaths.lean](../CslibFrontier/GameTheory/InterdomainRouting/StablePaths.lean), [GaoRexford.lean](../CslibFrontier/GameTheory/InterdomainRouting/GaoRexford.lean), [WelfareHardness.lean](../CslibFrontier/GameTheory/InterdomainRouting/WelfareHardness.lean) (Exercise 14.8), and [PolicyConsistency.lean](../CslibFrontier/GameTheory/InterdomainRouting/PolicyConsistency.lean) (§14.2.1, Defs. 14.3–14.6, Fig. 14.5, Thm. 14.7, Lem. 14.8, Rems. 14.9–14.10, Ex. 14.6–14.7).
 
+<a id="feldmangrigorescureyzinvempalaxiao2017"></a>
+## feldmangrigorescureyzinvempalaxiao2017
+
+Vitaly Feldman, Elena Grigorescu, Lev Reyzin, Santosh S. Vempala and Ying Xiao.
+"Statistical Algorithms and a Lower Bound for Detecting Planted Cliques."
+*Journal of the ACM* 64(2), Article 8, 1–37, 2017. https://doi.org/10.1145/3046674 . Public-access manuscript at https://par.nsf.gov/servlets/purl/10074091 . Cited by [VStat.lean](../CslibFrontier/MachineLearning/StatisticalQuery/VStat.lean) for `VSTAT(N)`, statistical dimension with average correlation `SDA`, and the Bernoulli-variance decision lower bound (Theorem 3.7); the true-variance `vstatValid` bound is an adaptation with different hypotheses and constants.
+
+<a id="feldmanperkinsvempala2018"></a>
+## feldmanperkinsvempala2018
+
+Vitaly Feldman, Will Perkins and Santosh Vempala.
+"On the Complexity of Random Satisfiability Problems with Planted Solutions."
+*SIAM Journal on Computing* 47(4), 1294–1338, 2018. https://doi.org/10.1137/16M1078471 . Public-access manuscript at https://par.nsf.gov/servlets/purl/10113907 . Cited by [DistributionalLowerBound.lean](../CslibFrontier/MachineLearning/StatisticalQuery/DistributionalLowerBound.lean) for the discrimination norm, distributional statistical dimension `SDN` and `VSTAT` (§7.1), and the multivalued `MVSTAT` and `1-MSTAT` lower bounds (§7.2, Theorems 7.3 and 7.6); the Lean theorems prove finite-domain decision versions with explicit constants rather than the asymptotic source statements.
+
 <a id="fey04"></a>
 ## fey04
 
