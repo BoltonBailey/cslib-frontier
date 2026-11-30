@@ -7033,6 +7033,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Circuit.Arithmetic.Hessian.SourceComplexity
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.StartPrune
 public import CslibFrontier.Foundations.Data.Polynomial.RationalReconstruction
+public import CslibFrontier.Computability.Complexity.Classes.CeqP.Robustness
 public import CslibFrontier.Foundations.Combinatorics.LovaszSteinCover
 public import CslibFrontier.Computability.Complexity.Classes.Toda.Counting
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Sample
@@ -8117,6 +8118,7 @@ public import CslibFrontier.Computability.MCSP.Magnification.MergeTree.Circuit
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Form
 public import CslibFrontier.Crypto.Computational.NaorYungUOWHF
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Sparse
+public import CslibFrontier.Computability.Complexity.Classes.CeqP.Collapse
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Radix
 public import CslibFrontier.Crypto.Computational.ShoupComposition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sequential.CoinTape

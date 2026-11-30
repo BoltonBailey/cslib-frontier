@@ -2779,6 +2779,15 @@ Joseph M. Hellerstein.
 Journal pagination comes from DOI metadata; internal page locators follow UCB/EECS-2010-90.
 Cited in [CRDT/Monotonicity.lean](../CslibFrontier/Computability/Distributed/CRDT/Monotonicity.lean) as motivation for the semilattice irrevocable-emission monotonicity step toward [#7502](https://github.com/cslib-community/cslib-frontier/issues/7502).
 
+<a id="hemaspaandraetal2018"></a>
+## hemaspaandraetal2018
+
+Edith Hemaspaandra, Lane A. Hemaspaandra, Holger Spakowski and Osamu Watanabe.
+"The Robustness of LWPP and WPP, with an Application to Graph Reconstruction."
+*43rd International Symposium on Mathematical Foundations of Computer Science (MFCS 2018)*, LIPIcs 117, 51:1–51:14, 2018 (bibliography key `HemaspaandraEtAl2018`). https://doi.org/10.4230/LIPIcs.MFCS.2018.51 ; full version arXiv:1711.01250v2 (April 23, 2018), https://arxiv.org/pdf/1711.01250v2 . Checked against arXiv:1711.01250v2 (title page and §§2 and 5) on 2026-11-29 UTC: Definition 2.6 (`r-LWPP`), Definition 2.8 (`C=P` via accepting path counts), Theorem 2.9 (`C=P` via `GapP` zero sets), Theorem 2.10 (`r-LWPP ⊆ coC=P` for arbitrary `r`), Definition 5.1 (`Exp-LWPP`), Theorem 5.2 (`coC=P = Exp-LWPP`, p. 12), and Corollary 5.3 (`NP ⊆ Exp-LWPP`, p. 12).
+Published MFCS 2018 pagination comes from `references.bib`.
+Cited by [CeqP/Robustness.lean](../CslibFrontier/Computability/Complexity/Classes/CeqP/Robustness.lean), which generalizes the binary-word classes to arbitrary injective encodings `enc : α ↪ List Bool` (recovering `Σ*` at `encBits`) with verifier-based `SharpP`/`GapP` functions, unary input length `(enc a).length`, and binary target index `1 ≤ i ≤ r (enc a).length` (requiring total `f : ℕ × ℕ → ℤ` to be nonzero at `i = 0` as well, which is equivalent because `0` is excluded from the accepted range).
+
 <a id="hendlershavityerushalmi2004"></a>
 ## hendlershavityerushalmi2004
 
