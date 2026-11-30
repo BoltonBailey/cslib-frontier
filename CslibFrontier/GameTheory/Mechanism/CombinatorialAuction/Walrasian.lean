@@ -112,6 +112,10 @@ structure Allocation (N M : Type*) where
   /-- Distinct bidders receive disjoint bundles (`Sᵢ ∩ Sⱼ = ∅` for `i ≠ j`). -/
   disjoint : Pairwise (Function.onFun Disjoint bundle)
 
+instance {N M : Type*} [Finite N] [Finite M] : Finite (Allocation N M) :=
+  have := Fintype.ofFinite M
+  Finite.of_injective Allocation.bundle fun _ _ => Allocation.ext
+
 /-- The *social welfare* `∑ i, v i (a.bundle i)` obtained by allocation `a` under valuation
 profile `v` ([BlumrosenNisan2007], Definition 11.2, p. 268). -/
 @[expose] def welfare {N M : Type*} [Fintype N] (v : N → Finset M → ℝ)

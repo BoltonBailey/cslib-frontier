@@ -17,13 +17,18 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Strongly polynomial algorithm for 0/1 linear Fisher markets
+# A max-flow query bound for 0/1 linear Fisher markets
 
-This module formalizes Exercise 5.1 of [Vazirani2007] (Chapter 5, p. 133): a strongly polynomial
-combinatorial algorithm for computing exact market equilibria in linear Fisher markets with `0/1`
-utilities (`∀ i g, M.utility i g = 0 ∨ M.utility i g = 1`), using at most
-`n (n + 1) / 2 + 1 = O(n²)` max-flow oracle calls (`n = |G|`), completely independent of the
-magnitudes or bit-lengths of buyer budgets and good supplies.
+This module gives a max-flow oracle program for linear Fisher markets with `0/1` utilities
+(`∀ i g, M.utility i g = 0 ∨ M.utility i g = 1`). If the market is non-degenerate
+(`M.IsNonDegenerate`: positive budgets and supplies, every buyer desires some good and every good is
+desired by some buyer) and the oracle answers every query on nonnegative capacities with a maximum
+flow (`IsValidMaxFlowOracle`), then the program computes an exact equilibrium with at most
+`n (n + 1) / 2 + 1 = O(n²)` max-flow queries (`n = |G|`), independently of buyer budgets and good
+supplies. It is a step towards Exercise 5.1 of [Vazirani2007] (Chapter 5, p. 133), which asks for a
+strongly polynomial algorithm, and does not prove that running-time claim: a `FreeM` program is
+charged only for its queries, so its real arithmetic and other work are not bounded here. The
+running time remains open under #7789.
 
 ## Algorithm
 
@@ -47,18 +52,17 @@ recovers an exact equilibrium allocation by Lemma 5.2 (`isEquilibrium_of_isMaxRe
   = 0 ∨ M.utility i g = 1`.
 * `Cslib.GameTheory.Market.LinearFisherMarket.ZeroOneResult`: equilibrium allocation, equilibrium
   price vector, and number of peeling rounds executed.
-* `Cslib.GameTheory.Market.LinearFisherMarket.zeroOneFisherProgram`: strongly polynomial
-  `Cslib.FreeM (MaxFlowQuery I G)` algorithm for `0/1` linear Fisher markets.
+* `Cslib.GameTheory.Market.LinearFisherMarket.zeroOneFisherProgram`: tight-set
+  peeling program in `Cslib.FreeM (MaxFlowQuery I G)` for `0/1` linear Fisher markets.
 
 ## Main results
 
-* `Cslib.GameTheory.Market.LinearFisherMarket.zeroOneFisherProgram_spec`: **Exercise 5.1**
-  ([Vazirani2007], p. 133): for every non-degenerate `0/1` linear Fisher market (with arbitrary
-  positive real budgets and supplies) and every valid max-flow oracle `oracle`,
-  `zeroOneFisherProgram` computes an exact market equilibrium in at most `Fintype.card G` peeling
-  rounds and at most `Fintype.card G * (Fintype.card G + 1) / 2 + 1` max-flow oracle calls. Note
-  that this certifies an exact strongly polynomial `O(n²)` max-flow oracle query count in
-  `Cslib.FreeM` rather than a Word-RAM or Turing-machine bit-complexity bound.
+* `Cslib.GameTheory.Market.LinearFisherMarket.zeroOneFisherProgram_spec`: a step towards
+  Exercise 5.1 ([Vazirani2007], p. 133), not its running-time claim: for every non-degenerate `0/1`
+  linear Fisher market (with arbitrary positive real budgets and supplies) and every valid max-flow
+  oracle `oracle`, `zeroOneFisherProgram` computes an exact market equilibrium in at most
+  `Fintype.card G` peeling rounds and at most `Fintype.card G * (Fintype.card G + 1) / 2 + 1`
+  max-flow queries.
 
 ## References
 
@@ -83,7 +87,7 @@ marginal utility `M.utility i g` is either `0` or `1`. -/
 @[expose] def IsZeroOneUtilities (M : LinearFisherMarket I G) : Prop :=
   ∀ (i : I) (g : G), M.utility i g = 0 ∨ M.utility i g = 1
 
-/-- Output of the strongly polynomial `0/1` linear Fisher market algorithm. -/
+/-- Output of the `0/1` linear Fisher market program `zeroOneFisherProgram`. -/
 structure ZeroOneResult (I G : Type u) where
   /-- Exact equilibrium allocation. -/
   allocation : I → G → ℝ
@@ -120,7 +124,7 @@ private noncomputable def zeroOnePriceLoop (M : LinearFisherMarket I G) :
         let tail ← zeroOnePriceLoop M fuel (A \ res.2) p' newPrice
         pure (tail.1, tail.2 + 1)
 
-/-- **Strongly polynomial algorithm for `0/1` linear Fisher markets** ([Vazirani2007], Exercise 5.1,
+/-- Tight-set peeling program for `0/1` linear Fisher markets (after [Vazirani2007], Exercise 5.1,
 p. 133): iteratively peels tight subsets of goods via `findTightSetProgram` in at most `|G|` rounds
 and `|G| (|G| + 1) / 2` max-flow oracle calls, then runs one final max-flow call on
 `M.equalityNetwork p*` to compute an exact equilibrium allocation. -/
@@ -628,10 +632,12 @@ private theorem zeroOnePriceLoop_spec {M : LinearFisherMarket I G}
         omega
       exact ⟨hp_pos, hclear, hsat, by omega, le_trans (Nat.add_le_add hft_q hq_tail) htri⟩
 
-/-- **Exercise 5.1** ([Vazirani2007], Chapter 5, p. 133): for every non-degenerate `0/1` linear
-Fisher market `M` (with arbitrary positive real budgets and supplies) and any valid max-flow oracle
-`oracle`, `M.zeroOneFisherProgram` computes an exact market equilibrium in at most `|G|` peeling
-rounds and at most `|G| (|G| + 1) / 2 + 1 = O(|G|²)` max-flow oracle calls. -/
+/-- Step towards Exercise 5.1 of [Vazirani2007] (Chapter 5, p. 133), not its running-time claim: a
+bound on the max-flow queries of one program. For every non-degenerate `0/1` linear Fisher market
+`M` (with arbitrary positive real budgets and supplies) and any valid max-flow oracle `oracle`,
+`M.zeroOneFisherProgram` computes an exact market equilibrium in at most `|G|` peeling rounds and at
+most `|G| (|G| + 1) / 2 + 1 = O(|G|²)` max-flow queries. Only queries are counted; arithmetic and
+other work are not, and the running time remains open under #7789. -/
 theorem zeroOneFisherProgram_spec {M : LinearFisherMarket I G}
     (hnd : M.IsNonDegenerate) (h01 : M.IsZeroOneUtilities)
     {oracle : {ι : Type u} → MaxFlowQuery I G ι → ι}

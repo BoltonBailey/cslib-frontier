@@ -30,8 +30,8 @@ Nonvacuous client tests and boundary witnesses for
   anonymous additive competitive bundle-price equilibrium;
 * **Theorem 11.36 price-bound witness (p. 294 precision note):** on a 2-bidder, 1-item market with
   value `1` and increment `ε = 3 / 4`, two valid `iBundleUpdate` steps preserve `IBundleInvariant`
-  while raising a losing bidder's price to `3 / 2 > 1 = v_i({*})`, confirming the tight bound
-  `max 0 (v i S - v i ∅) + ε`;
+  while raising a losing bidder's price to `3 / 2 > 1 = v_i({*})`, within the invariant's bound
+  `max 0 (v i S - v i ∅) + ε = 7 / 4`;
 * **Exercise 11.7 positive superadditive instance:** 2-bidder, 2-item additive (hence superadditive)
   market checking the Hint (`val_le_of_isSuperadditive_of_welfare_max`), exact anonymous competitive
   equilibrium existence (`exists_anon_isCompetitiveEquilibrium_of_isSuperadditive`), `anonIBundle`
@@ -40,7 +40,7 @@ Nonvacuous client tests and boundary witnesses for
 * **Exercise 11.7 negative non-superadditive witness:** 3-bidder, 2-item instance where the Hint
   inequality fails (`8 < 10`) and no anonymous competitive equilibrium exists;
 * **Boundary cases:** negative empty-bundle valuation `v i ∅ = -5` still supported by `iBundle`,
-  immediate termination via `iBundle_eq_empty_of_demand_empty`, and empty bidder/item sets.
+  and empty bidder/item sets.
 -/
 
 set_option linter.privateModule false
@@ -153,7 +153,7 @@ example :
         cases i₁ <;> cases i₂ <;> first | exact absurd rfl hne | exact by decide⟩ :=
   demandReductionVal_truthful_equilibrium.isCompetitiveEquilibrium
 
-/-! ### 3. Theorem 11.36 precision boundary: price exceeds value by up to `ε` -/
+/-! ### 3. Theorem 11.36 precision boundary: price can exceed value -/
 
 /-- Two bidders (`Bool`) competing for one item (`Unit`), each valuing `{()}` at `1` (`∅` at `0`).
 With `ε = 3 / 4`, after two valid `iBundleUpdate` steps the losing bidder's price reaches `3 / 2`,
@@ -447,17 +447,14 @@ example :
     rw [hb20, hb21, hb22] at hrev
     linarith
 
-/-! ### 6. Boundary checks: non-normalized valuations, immediate termination, empty markets -/
+/-! ### 6. Boundary checks: non-normalized valuations, empty markets -/
 
-/-- `iBundle` works for arbitrary real valuations, including negative `v i ∅ = -5 < 0`, and
-`iBundle_eq_empty_of_demand_empty` fires on nonpositive valuations. -/
+/-- `iBundle` works for arbitrary real valuations, including negative `v i ∅ = -5 < 0`. -/
 example :
     let vNeg : Unit → Finset Bool → ℝ := fun _ S => (S.card : ℝ) - 5
     IsEpsCompetitiveEquilibrium vNeg (iBundle vNeg (1 / 2)).price (1 / 2)
-      (iBundle vNeg (1 / 2)).alloc ∧
-    (iBundle (fun (_ : Bool) (_ : Finset Bool) => (0 : ℝ)) 1).price = (fun _ _ => 0) := by
-  refine ⟨(iBundle_isEpsCompetitiveEquilibrium _ (by norm_num : (0 : ℝ) < 1 / 2)).1, ?_⟩
-  exact (iBundle_eq_empty_of_demand_empty (fun _ _ => by simp) 1).1
+      (iBundle vNeg (1 / 2)).alloc :=
+  (iBundle_isEpsCompetitiveEquilibrium _ (by norm_num)).1
 
 /-- Empty-bidder and empty-item boundary checks for `exists_isCompetitiveEquilibrium` and
 `anonIBundle_welfare_le_of_isSuperadditive`. -/

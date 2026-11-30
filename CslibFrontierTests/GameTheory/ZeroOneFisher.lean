@@ -14,11 +14,11 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
-# Strongly polynomial 0/1 linear Fisher market algorithm: checked client instances
+# Max-flow query bound for 0/1 linear Fisher markets: checked client instances
 
 This ordinary `module` test client imports only the public surface of
 `CslibFrontier.GameTheory.Market.ZeroOneFisher` (no `import all`), certifying non-vacuous
-witnesses for Exercise 5.1 of [Vazirani2007] (p. 133):
+witnesses for its query bound (a step towards Exercise 5.1 of [Vazirani2007], p. 133):
 
 1. **Multi-layer 0/1 Fisher market (`layeredZeroOneFisher`):**
    * `3` buyers (`budget = ![3, 6, 10]`), `2` unit-supply goods (`utility = ![![1, 0], ![1, 1],
@@ -107,7 +107,7 @@ private theorem layeredZeroOneFisher_exact_eq :
     · simp at hpos
     · rcases fin_two_cases g' with rfl | rfl <;> simp [layeredZeroOneFisher]
 
-/-- **Exercise 5.1 witness on `layeredZeroOneFisher`:** `zeroOneFisherProgram` evaluated with
+/-- Witness on `layeredZeroOneFisher`: `zeroOneFisherProgram` evaluated with
 `canonicalMaxFlowOracle` outputs an exact equilibrium with exact unique prices `![9, 10]`, in at
 most `2` rounds and at most `4` max-flow oracle calls. -/
 theorem layeredZeroOneFisher_program_witness :

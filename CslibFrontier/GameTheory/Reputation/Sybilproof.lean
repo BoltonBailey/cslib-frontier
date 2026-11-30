@@ -174,6 +174,10 @@ theorem relabel_weight {V V' : Type*} (e : V ≃ V') (G : TrustGraph V) (u' v' :
     · exact G₁.weight_diag _
     · exact G₂.weight_diag _
 
+theorem relabel_sumComm_disjointUnion {V₁ V₂ : Type*} (G₁ : TrustGraph V₁) (G₂ : TrustGraph V₂) :
+    (G₁.disjointUnion G₂).relabel (Equiv.sumComm V₁ V₂) = G₂.disjointUnion G₁ := by
+  ext (_ | _) (_ | _) <;> rfl
+
 /-- Contract a finite trust graph `G'` along `π : V' → V`, summing weights across distinct
 `π`-fibers and deleting induced self-loops [FriedmanResnickSami2007, Definition 27.2, p. 691;
 ChengFriedman2005, Definition 2, p. 129]. -/
@@ -556,10 +560,9 @@ theorem not_isKRankSybilproof_of_isSymmetric {K : ℕ} (hK : 1 ≤ K) {F : Globa
     funext fun i => Fin.ext (Nat.min_eq_left (by omega))
   have hHn : H n (by omega) = G := by simp [H, hclamp]
   rw [hHn] at hfinal
-  have hrelabel : (G.disjointUnion G).relabel (Equiv.sumComm _ _) = G.disjointUnion G := by
-    ext (_ | _) (_ | _) <;> rfl
   exact hfinal.ne
-    (by simpa [hrelabel] using hSym (G.disjointUnion G) (Equiv.sumComm _ _) (Sum.inl lastIdx))
+    (by simpa [TrustGraph.relabel_sumComm_disjointUnion] using
+      hSym (G.disjointUnion G) (Equiv.sumComm _ _) (Sum.inl lastIdx))
 
 /-- **Theorem 27.5** ([FriedmanResnickSami2007, p. 691];
 [ChengFriedman2005, Theorem 1, p. 130]): there is no nontrivial symmetric rank-sybilproof

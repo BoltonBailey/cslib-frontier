@@ -1132,8 +1132,6 @@ theorem exists_isWalrasianEquilibrium_of_isGrossSubstitutes {N M : Type*} [Finit
       IsEpsWalrasianEquilibrium v (ε k) (run k).price (run k).alloc ∧
         ∀ j : M, (run k).price j ≤ valuationBound v :=
     fun k => kelsoCrawford_isEpsWalrasianEquilibrium hgs (hε_pos k)
-  have hfin : Finite (Allocation N M) :=
-    Finite.of_injective Allocation.bundle fun _ _ h => Allocation.ext h
   obtain ⟨a, ha_inf⟩ := Finite.exists_infinite_fiber fun k : ℕ => (run k).alloc
   have ha_set_inf : Set.Infinite ((fun k : ℕ => (run k).alloc) ⁻¹' {a}) :=
     Set.infinite_coe_iff.1 ha_inf

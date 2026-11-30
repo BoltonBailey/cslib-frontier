@@ -30,7 +30,7 @@ This test module imports only the public surface of `CslibFrontier.GameTheory.Ma
    on `Fin 2` and an exact closed-form positive trajectory
    `p(t) = ![√(2 + exp (-t)), √(2 - exp (-t))]` solving
    `IsContinuousTatonnementOn quadWGSZ (fun g z => (![1/2, 1/2] : Fin 2 → ℝ) g * z) (Icc 0 1) p`,
-   verifying strict Lyapunov decay `tatonnementLyapunov_strictAnti_of_not_isWalrasianEquilibrium`
+   verifying strict Lyapunov decay `tatonnementLyapunov_strictAntiOn_of_not_isWalrasianEquilibrium`
    away from the equilibrium `![√2, √2]`.
 2. **§6.7 Ellipsoid WGS method (`O(|G|^2 log(|G| / ε))` iterations):**
    verifies the polynomial inner-radius lower bound `wgsEllipsoidRadius_ge` and instantiates
@@ -173,8 +173,9 @@ theorem quadTraj_strict_lyapunov_decay :
         ((1 / 2 : ℝ) * (((quadTraj t 0) ^ 2 - (quadTraj t 1) ^ 2) /
           (quadTraj t 1 * Real.sqrt ((quadTraj t 0) ^ 2 + (quadTraj t 1) ^ 2)))) t
       rwa [hval]
-  refine tatonnementLyapunov_strictAnti_of_not_isWalrasianEquilibrium hH hW hWGS heq
-    zero_lt_one hode (fun g => by fin_cases g <;> norm_num) hpos_traj fun t ht hq => ?_
+  refine tatonnementLyapunov_strictAntiOn_of_not_isWalrasianEquilibrium hH hW hWGS heq hode
+    (fun g => by fin_cases g <;> norm_num) hpos_traj (fun t ht hq => ?_)
+    (by simp) (by simp) zero_lt_one
   have htIcc : t ∈ Icc (0 : ℝ) 1 := Ioo_subset_Icc_self ht
   have hle0 := hq.2 1
   have h2p : 0 < 2 + Real.exp (-t) := by linarith [Real.exp_pos (-t)]

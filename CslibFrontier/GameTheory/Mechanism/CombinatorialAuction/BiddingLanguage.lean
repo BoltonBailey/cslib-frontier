@@ -161,24 +161,20 @@ disjoint bundles `S` and `T` ([BlumrosenNisan2007], §11.4.1, p. 280). -/
 @[expose] def IsSuperadditive [DecidableEq M] (v : Finset M → ℝ) : Prop :=
   ∀ ⦃S T : Finset M⦄, Disjoint S T → v S + v T ≤ v (S ∪ T)
 
-private theorem sum_le_of_isSuperadditive [DecidableEq M] {ι : Type*}
-    {v : Finset M → ℝ} (hv0 : v ∅ = 0) (hsup : IsSuperadditive v)
-    (W : Finset ι) {f : ι → Finset M} (hdisj : (W : Set ι).PairwiseDisjoint f) :
+/-- A superadditive valuation with `0 ≤ v ∅` (equivalently `v ∅ = 0`, since superadditivity forces
+`v ∅ ≤ 0`) is superadditive over finite families of pairwise disjoint bundles. -/
+theorem IsSuperadditive.sum_le_biUnion [DecidableEq M] {ι : Type*} {v : Finset M → ℝ}
+    (hsup : IsSuperadditive v) (hv0 : 0 ≤ v ∅) (W : Finset ι) {f : ι → Finset M}
+    (hdisj : (W : Set ι).PairwiseDisjoint f) :
     ∑ i ∈ W, v (f i) ≤ v (W.biUnion f) := by
   classical
   induction W using Finset.induction with
-  | empty => simp [hv0]
+  | empty => simpa using hv0
   | insert i W hiW ih =>
-    have hW_disj : (W : Set ι).PairwiseDisjoint f :=
-      hdisj.subset (Finset.coe_subset.mpr (subset_insert i W))
-    have hi_disj : Disjoint (f i) (W.biUnion f) := by
-      rw [Finset.disjoint_left]
-      intro x hxi hxW
-      obtain ⟨j, hjW, hxj⟩ := mem_biUnion.mp hxW
-      exact Finset.disjoint_left.mp
-        (hdisj (mem_insert_self i W) (mem_insert_of_mem hjW) (fun h => hiW (h ▸ hjW))) hxi hxj
     rw [sum_insert hiW, biUnion_insert]
-    exact (add_le_add le_rfl (ih hW_disj)).trans (hsup hi_disj)
+    refine (add_le_add le_rfl (ih (hdisj.subset (by simp)))).trans (hsup ?_)
+    exact (disjoint_biUnion_right _ _ _).2 fun j hj =>
+      hdisj (mem_insert_self i W) (mem_insert_of_mem hj) (ne_of_mem_of_not_mem hj hiW).symm
 
 /-- Evaluation of an `XOR` bid `(S₁, p₁) XOR ⋯ XOR (Sₖ, pₖ)` at bundle `S`: the maximum of `0`
 and all atomic bid valuations `b.eval S` for `b ∈ bids` ([BlumrosenNisan2007], §11.4.1, p. 280).
@@ -467,7 +463,7 @@ theorem exists_orBid_of_isSuperadditive [Fintype M] [DecidableEq M] {v : Finset 
       have hrewrite : ∑ i ∈ W, (bids[i]).value = ∑ i ∈ W, v (bids[i]).bundle :=
         sum_congr rfl fun i _ => hval_eq _ (List.getElem_mem i.isLt)
       rw [hrewrite]
-      exact (sum_le_of_isSuperadditive hv0 hsup W hW.1).trans
+      exact (hsup.sum_le_biUnion hv0.ge W hW.1).trans
         (hmono (biUnion_subset.mpr hW.2))
     · rcases S.eq_empty_or_nonempty with rfl | hSne
       · rw [hv0]
