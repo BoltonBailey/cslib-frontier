@@ -278,5 +278,35 @@ class CheckStateTests(unittest.TestCase):
         self.assertEqual(tr.ci_state([run, failed]), ("failure", ["ci-checks"]))
 
 
+class ImprovementShareTests(unittest.TestCase):
+    def test_counts_improvement_titles_and_labels_advisory_proxy(self):
+        log = "\n".join(["A\tfeat(X): add a theorem (#1)"] * 8
+                        + ["A\trefactor(X)!: share a lemma (#2)", "A\tperf: faster (#3)",
+                           "B\tfeat: one (#4)", "B\tstyle(Y): rename (#5)",
+                           "C\tfeat(Z): add (#6)"] + ["C\tfeat(Z): more (#7)"] * 9
+                        + ["D\trefactoring is not a type (#8)", "malformed line"])
+        rows = {r["author"]: r for r in tr.improvement_share(log)}
+        self.assertEqual((rows["A"]["merged"], rows["A"]["improvements"], rows["A"]["below"]),
+                         (10, 2, False))
+        self.assertEqual((rows["B"]["improvements"], rows["B"]["below"]), (1, False))
+        self.assertEqual((rows["C"]["merged"], rows["C"]["below"]), (10, True))
+        self.assertEqual(rows["D"]["improvements"], 0)
+        self.assertNotIn("malformed line", rows)
+        rendered = tr.render_share(list(rows.values()), "main", 7)
+        self.assertIn("Advisory, title-based per-author proxy", rendered)
+        self.assertIn("proxy below one in five", rendered)
+
+        out = io.StringIO()
+        fake_proc = mock.Mock(stdout=log)
+        with mock.patch.object(tr.subprocess, "run", return_value=fake_proc), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(tr.main(["--share", "--json"]), 0)
+        payload = json.loads(out.getvalue())
+        self.assertTrue(payload["advisory"])
+        self.assertIn("title-based per-author proxy", payload["basis"])
+        self.assertEqual(payload["exempt_below"], tr.SHARE_EXEMPT_BELOW)
+        self.assertEqual(len(payload["authors"]), 4)
+
+
 if __name__ == "__main__":
     unittest.main()
