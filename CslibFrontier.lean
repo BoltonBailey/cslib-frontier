@@ -9696,6 +9696,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AnticommutationTest
 public import CslibFrontier.Crypto.Computational.KeyExchange
 public import CslibFrontier.Computability.TreeEval.Space
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave.Reduce
+public import CslibFrontier.Algorithms.Lean.Huffman.Entropy
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Fan
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntervalOrder
 public import CslibFrontier.Logics.Propositional.CNF.SparseDesignCounter
