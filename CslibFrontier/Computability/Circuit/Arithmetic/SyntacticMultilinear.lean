@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Circuit.DecomposableGates
 public import Mathlib.Algebra.MvPolynomial.Variables
 public import Mathlib.RingTheory.MvPolynomial.Basic
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
+public import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 
@@ -58,6 +60,8 @@ so such lower bounds transfer to both models
 * `Cslib.Circuits.Circuit.IsSyntacticallyMultilinear`: a syntactically multilinear circuit.
 * `Cslib.Circuits.Circuit.ComputesMultilinear`: a circuit computing the multilinear representative
   of a Boolean function, the model of lower bounds for syntactically multilinear circuits.
+* `Cslib.Circuits.Circuit.mulConst`: an arithmetic circuit followed by a multiplication by a
+  constant, which keeps it syntactically multilinear.
 -/
 
 public section
@@ -212,5 +216,49 @@ theorem Circuit.computesMultilinear_iff {c : Circuit (arithSignature K) n 1}
   congr 1
   funext z
   exact h z
+
+/-! ### Multiplying a circuit by a constant -/
+
+section MulConst
+
+variable {R : Type*}
+
+/-- The arithmetic circuit `c` followed by a multiplication of its output by the constant `s`. -/
+@[expose] def Circuit.mulConst (c : Circuit (arithSignature R) n 1) (s : R) :
+    Circuit (arithSignature R) n 1 :=
+  ⟨(c.program.gate ⟨.const s, Fin.elim0⟩).gate
+    ⟨.mul, ![Wire.gate (Fin.last c.size), (c.outputs 0).castSucc]⟩, fun _ => Wire.gate (Fin.last _)⟩
+
+/-- Multiplying by a constant adds two gates. -/
+theorem Circuit.size_mulConst (c : Circuit (arithSignature R) n 1) (s : R) :
+    (c.mulConst s).size = c.size + 2 :=
+  rfl
+
+/-- Multiplying by a constant multiplies the output, for every interpretation `φ` of the
+constants. -/
+theorem Circuit.eval_mulConst (c : Circuit (arithSignature R) n 1) (s : R) {A : Type*}
+    [CommRing A] (φ : R → A) (x : Fin n → A) :
+    (c.mulConst s).eval (arithInterpretationWith R φ) x 0 =
+      φ s * c.eval (arithInterpretationWith R φ) x 0 := by
+  change ((c.program.gate _).gate _).trace _ x (Wire.gate (Fin.last _)) = _
+  rw [Program.trace_gate_last]
+  change (c.program.gate _).trace _ x (Wire.gate (Fin.last _)) *
+    (c.program.gate _).trace _ x (c.outputs 0).castSucc = _
+  rw [Program.trace_gate_last, Program.trace_gate_castSucc]
+  rfl
+
+/-- Multiplying a syntactically multilinear circuit by a constant keeps it syntactically
+multilinear. -/
+theorem Circuit.IsSyntacticallyMultilinear.mulConst {c : Circuit (arithSignature R) n 1}
+    (hc : c.IsSyntacticallyMultilinear) (s : R) : (c.mulConst s).IsSyntacticallyMultilinear := by
+  refine (Program.isDecomposableAt_gate_iff _ _ _).2
+    ⟨(Program.isDecomposableAt_gate_iff _ _ _).2 ⟨hc, fun h => by cases h⟩, fun _ a b hab => ?_⟩
+  have h0 : (c.program.gate ⟨.const s, Fin.elim0⟩).wireSupport (Wire.gate (Fin.last c.size)) =
+      ∅ := by
+    rw [Program.wireSupport_gate_last]
+    simp [Line.inputSupport]
+  fin_cases a <;> fin_cases b <;> simp_all
+
+end MulConst
 
 end Cslib.Circuits
