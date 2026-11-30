@@ -166,7 +166,8 @@ theorem inp_ne_out (C : RectifierCircuit α β V) (j : β) (i : α) : C.inp j �
   Set.disjoint_iff_forall_ne.mp C.disjoint_poles ⟨j, rfl⟩ ⟨i, rfl⟩
 
 /-- Reindex the vertex type of a rectifier circuit along an equivalence `e : V ≃ V'`. -/
-def reindexVertices (C : RectifierCircuit α β V) (e : V ≃ V') : RectifierCircuit α β V' where
+@[expose] def reindexVertices (C : RectifierCircuit α β V) (e : V ≃ V') :
+    RectifierCircuit α β V' where
   edges := C.edges.map (Equiv.prodCongr e e).toEmbedding
   inp := C.inp.trans e.toEmbedding
   out := C.out.trans e.toEmbedding
@@ -214,7 +215,7 @@ theorem HasDepthLE.reindexVertices {C : RectifierCircuit α β V} {d : ℕ}
   fun _ _ p => p.length_unmapEquiv e ▸ hC (p.unmapEquiv e)
 
 /-- Reindex the input and output pole types of a rectifier circuit along equivalences. -/
-def reindexPoles (C : RectifierCircuit α β V) (eα : α ≃ α') (eβ : β ≃ β') :
+@[expose] def reindexPoles (C : RectifierCircuit α β V) (eα : α ≃ α') (eβ : β ≃ β') :
     RectifierCircuit α' β' V where
   edges := C.edges
   inp := eβ.symm.toEmbedding.trans C.inp
@@ -258,7 +259,8 @@ theorem Computes.reindexPoles {C : RectifierCircuit α β V} {A : Matrix α β B
 
 /-- The canonical depth-`1` rectifier circuit for `A : Matrix α β Bool` on vertex set `β ⊕ α`,
 placing one directed edge `Sum.inl j → Sum.inr i` for each entry `A i j = true`. -/
-def direct [Fintype α] [Fintype β] (A : Matrix α β Bool) : RectifierCircuit α β (β ⊕ α) where
+@[expose] def direct [Fintype α] [Fintype β] (A : Matrix α β Bool) :
+    RectifierCircuit α β (β ⊕ α) where
   edges := ((univ : Finset (α × β)).filter fun p => A p.1 p.2 = true).map
     ⟨fun p => (Sum.inl p.2, Sum.inr p.1), fun p₁ p₂ h => by
       simp only [Prod.mk.injEq, Sum.inl.injEq, Sum.inr.injEq] at h
