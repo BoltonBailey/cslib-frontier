@@ -158,7 +158,7 @@ namespace Cslib.GameTheory
 
 /-! ### Private analysis helpers (concavity, Barbalat) -/
 
-private theorem strictAntiOn_derivWithin_of_strictConcaveOn {u : ℝ → ℝ}
+theorem strictAntiOn_derivWithin_of_strictConcaveOn {u : ℝ → ℝ}
     (hstrict : StrictConcaveOn ℝ (Ici 0) u) (hdiff : DifferentiableOn ℝ u (Ici 0)) :
     StrictAntiOn (derivWithin u (Ici 0)) (Ici 0) := by
   intro x hx y hy hxy
@@ -169,7 +169,7 @@ private theorem strictAntiOn_derivWithin_of_strictConcaveOn {u : ℝ → ℝ}
   simp only [Pi.neg_apply, ContinuousLinearMap.toSpanSingleton_apply, smul_eq_mul] at h1 h2
   nlinarith
 
-private theorem continuousWithinAt_derivWithin_of_admissible {u : ℝ → ℝ}
+theorem continuousWithinAt_derivWithin_of_admissible {u : ℝ → ℝ}
     (hu : IsAdmissibleUtility u) {x₀ : ℝ} (hx₀ : 0 ≤ x₀) :
     ContinuousWithinAt (derivWithin u (Ici 0)) (Ici 0) x₀ := by
   set g : ℝ → ℝ := derivWithin u (Ici 0)
@@ -241,7 +241,7 @@ private theorem continuousWithinAt_derivWithin_of_admissible {u : ℝ → ℝ}
 
 /-- Uniform continuity of the inverse of any strictly antitone function on a bounded interval
 `[0, X]`: small changes in `f a` force small changes in `a`. -/
-private theorem uniform_modulus_of_strictAntiOn {f : ℝ → ℝ} (hf : StrictAntiOn f (Ici 0))
+theorem uniform_modulus_of_strictAntiOn {f : ℝ → ℝ} (hf : StrictAntiOn f (Ici 0))
     {X : ℝ} (hX : 0 ≤ X) {ε : ℝ} (hε : 0 < ε) :
     ∃ η > 0, ∀ a ∈ Icc 0 X, ∀ b ∈ Icc 0 X, |f a - f b| < η → |a - b| < ε := by
   rcases eq_or_lt_of_le hX with rfl | hX_pos
@@ -496,7 +496,7 @@ theorem lyapunov_eq_zero_iff {L : Type*} [Fintype L] {pStar p : L → ℝ} :
   · rintro rfl
     simp [lyapunov]
 
-private theorem mul_projDrift_le {a p pStar : ℝ} (hp : 0 ≤ p) (hpStar : 0 ≤ pStar) :
+theorem mul_projDrift_le {a p pStar : ℝ} (hp : 0 ≤ p) (hpStar : 0 ≤ pStar) :
     (p - pStar) * projDrift a p ≤ (p - pStar) * a := by
   unfold projDrift
   split_ifs with hp0
@@ -508,13 +508,13 @@ private theorem mul_projDrift_le {a p pStar : ℝ} (hp : 0 ≤ p) (hpStar : 0 �
     · rw [max_eq_left ha]
   · exact le_rfl
 
-private theorem le_projDrift (a b : ℝ) : a ≤ projDrift a b := by
+theorem le_projDrift (a b : ℝ) : a ≤ projDrift a b := by
   unfold projDrift
   split_ifs
   · exact le_max_left a 0
   · exact le_rfl
 
-private theorem abs_projDrift_le (a b : ℝ) : |projDrift a b| ≤ |a| := by
+theorem abs_projDrift_le (a b : ℝ) : |projDrift a b| ≤ |a| := by
   unfold projDrift
   split_ifs
   · rcases le_total a 0 with ha | ha
@@ -522,7 +522,7 @@ private theorem abs_projDrift_le (a b : ℝ) : |projDrift a b| ≤ |a| := by
     · rw [max_eq_left ha]
   · exact le_rfl
 
-private theorem integral_traj_sub {p d : ℝ → ℝ}
+theorem integral_traj_sub {p d : ℝ → ℝ}
     (hp : ∀ t ∈ Ici (0 : ℝ), IntervalIntegrable d volume 0 t ∧ p t = p 0 + ∫ s in (0 : ℝ)..t, d s)
     {a b : ℝ} (ha : a ∈ Ici (0 : ℝ)) (hb : b ∈ Ici (0 : ℝ)) :
     IntervalIntegrable d volume a b ∧ p b - p a = ∫ s in a..b, d s := by
@@ -531,7 +531,7 @@ private theorem integral_traj_sub {p d : ℝ → ℝ}
   have hadd := intervalIntegral.integral_add_adjacent_intervals (hp a ha).1 hd_ab
   linarith [(hp a ha).2, (hp b hb).2]
 
-private theorem continuousOn_of_integral_traj {p d : ℝ → ℝ}
+theorem continuousOn_of_integral_traj {p d : ℝ → ℝ}
     (hp : ∀ t ∈ Ici (0 : ℝ), IntervalIntegrable d volume 0 t ∧ p t = p 0 + ∫ s in (0 : ℝ)..t, d s)
     {a b : ℝ} (ha : a ∈ Ici (0 : ℝ)) (hb : b ∈ Ici (0 : ℝ)) :
     ContinuousOn p (uIcc a b) := by
@@ -544,7 +544,7 @@ private theorem continuousOn_of_integral_traj {p d : ℝ → ℝ}
     exact hmin.trans ht.1
   linarith [(integral_traj_sub hp ha ht0).2]
 
-private theorem lyapunov_sub_eq_integral {L : Type*} [Fintype L]
+theorem lyapunov_sub_eq_integral {L : Type*} [Fintype L]
     {p d : ℝ → L → ℝ} {pStar : L → ℝ}
     (hp : ∀ l, ∀ t ∈ Ici (0 : ℝ),
       IntervalIntegrable (fun s => d s l) volume 0 t ∧
@@ -714,27 +714,27 @@ theorem sum_routePrice_mul_eq_sum_price_mul_linkLoad [Fintype R] [Fintype L] [De
           refine Finset.sum_congr rfl fun l _ => ?_
           rw [linkLoad, Finset.mul_sum]
 
-private theorem linkLoad_add [Fintype R] [DecidableEq L] (x y : R → ℝ) (l : L) :
+theorem linkLoad_add [Fintype R] [DecidableEq L] (x y : R → ℝ) (l : L) :
     M.linkLoad (fun r => x r + y r) l = M.linkLoad x l + M.linkLoad y l := by
   simp only [linkLoad, Finset.sum_add_distrib]
 
-private theorem linkLoad_smul [Fintype R] [DecidableEq L] (c : ℝ) (x : R → ℝ) (l : L) :
+theorem linkLoad_smul [Fintype R] [DecidableEq L] (c : ℝ) (x : R → ℝ) (l : L) :
     M.linkLoad (fun r => c * x r) l = c * M.linkLoad x l := by
   simp only [linkLoad, Finset.mul_sum]
 
-private theorem linkLoad_sub [Fintype R] [DecidableEq L] (x y : R → ℝ) (l : L) :
+theorem linkLoad_sub [Fintype R] [DecidableEq L] (x y : R → ℝ) (l : L) :
     M.linkLoad (fun r => x r - y r) l = M.linkLoad x l - M.linkLoad y l := by
   simp only [linkLoad, Finset.sum_sub_distrib]
 
-private theorem routePrice_sub (p q : L → ℝ) (r : R) :
+theorem routePrice_sub (p q : L → ℝ) (r : R) :
     M.routePrice (fun l => p l - q l) r = M.routePrice p r - M.routePrice q r := by
   simp only [routePrice, Finset.sum_sub_distrib]
 
-private theorem routePrice_add (p q : L → ℝ) (r : R) :
+theorem routePrice_add (p q : L → ℝ) (r : R) :
     M.routePrice (fun l => p l + q l) r = M.routePrice p r + M.routePrice q r := by
   simp only [routePrice, Finset.sum_add_distrib]
 
-private theorem routePrice_smul (c : ℝ) (p : L → ℝ) (r : R) :
+theorem routePrice_smul (c : ℝ) (p : L → ℝ) (r : R) :
     M.routePrice (fun l => c * p l) r = c * M.routePrice p r := by
   simp only [routePrice, Finset.mul_sum]
 
@@ -1319,7 +1319,7 @@ theorem IsKKT.isWeightedPropFairKKT_of_myopicBids [Fintype R] [Finite L] [Decida
 
 /-- Shared route-price lower barrier for any Carathéodory projected excess-demand trajectory with
 time-varying service rate `svc t l ≤ M.capacity l` (covering both wireline and wireless models). -/
-private theorem routePrice_ge_of_barrier [Fintype R] [DecidableEq L]
+theorem routePrice_ge_of_barrier [Fintype R] [DecidableEq L]
     {x : ℝ → R → ℝ} {svc : ℝ → L → ℝ} {p : ℝ → L → ℝ}
     (hp : ∀ l, ∀ t ∈ Ici (0 : ℝ),
       IntervalIntegrable (fun s => projDrift (M.linkLoad (x s) l - svc s l) (p s l)) volume 0 t ∧
@@ -1462,7 +1462,7 @@ private theorem myopic_derivWithin_eq_min {u : ℝ → ℝ} (hu : IsAdmissibleUt
     · exact min_le_right _ _
     · rw [heq hxpos]; exact min_le_left _ _
 
-private theorem myopic_rate_term_le {u : ℝ → ℝ} (hu : IsAdmissibleUtility u)
+theorem myopic_rate_term_le {u : ℝ → ℝ} (hu : IsAdmissibleUtility u)
     {x xStar q qStar : ℝ} (hx : 0 ≤ x) (hxStar : 0 ≤ xStar)
     (hle : derivWithin u (Ici 0) x ≤ q) (heq : 0 < x → derivWithin u (Ici 0) x = q)
     (hleStar : derivWithin u (Ici 0) xStar ≤ qStar)
@@ -2258,12 +2258,12 @@ theorem sum_price_mul_scheduledCapacity_eq [Fintype L] [Fintype S] [DecidableEq 
           refine Finset.sum_congr rfl fun s _ => ?_
           rw [scheduleWeight, Finset.mul_sum]
 
-private theorem scheduledCapacity_nonneg [Fintype S] [DecidableEq L]
+theorem scheduledCapacity_nonneg [Fintype S] [DecidableEq L]
     (hcap : ∀ l, 0 ≤ W.capacity l) {f : S → ℝ} (hf : IsScheduleDist f) (l : L) :
     0 ≤ W.scheduledCapacity f l :=
   Finset.sum_nonneg fun s _ => mul_nonneg (hf.1 s) (hcap l)
 
-private theorem scheduledCapacity_le_capacity [Fintype S] [DecidableEq L]
+theorem scheduledCapacity_le_capacity [Fintype S] [DecidableEq L]
     (hcap : ∀ l, 0 ≤ W.capacity l) {f : S → ℝ} (hf : IsScheduleDist f) (l : L) :
     W.scheduledCapacity f l ≤ W.capacity l := by
   calc W.scheduledCapacity f l
