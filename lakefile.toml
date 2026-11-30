@@ -52,6 +52,39 @@ leanOptions = {weak.linter.style.header = false}
 # `requiresModuleSystem`.
 allowNonModules = true
 
+# Lightweight domain slice targets for contributors and downstream users who want one self-contained
+# area without compiling the full `CslibFrontier` aggregate. None is in `defaultTargets` and none
+# overrides package options, so CI, `lake lint`, `mk_all` and artifact-cache keys are unchanged.
+[[lean_lib]]
+name = "CslibFrontierSQL"
+roots = []
+globs = ["CslibFrontier.Languages.SQL.+"]
+
+[[lean_lib]]
+name = "CslibFrontierSAT"
+roots = []
+globs = ["CslibFrontier.Algorithms.Lean.CDCL.+", "CslibFrontier.Logics.Propositional.CNF.*"]
+
+[[lean_lib]]
+name = "CslibFrontierStreaming"
+roots = []
+globs = ["CslibFrontier.DataStructure.CountMin.+", "CslibFrontier.Computability.Streaming.+"]
+
+[[lean_lib]]
+name = "CslibFrontierCryptoMLDSA"
+roots = []
+globs = ["CslibFrontier.Crypto.Computational.MLDSA.+"]
+
+[[lean_lib]]
+name = "CslibFrontierCryptoMLKEM"
+roots = []
+globs = ["CslibFrontier.Crypto.Computational.SIS.MLKEM.+"]
+
+[[lean_lib]]
+name = "CslibFrontierBooleanAnalysis"
+roots = []
+globs = ["CslibFrontier.Foundations.BooleanAnalysis.+"]
+
 # The verified CDCL solver on DIMACS files (`scripts/Cdcl.lean`); not a default target.
 [[lean_exe]]
 name = "cdcl"
@@ -82,6 +115,14 @@ allowNonModules = true
 name = "pb_graph"
 srcDir = "scripts"
 root = "PBGraph"
+allowNonModules = true
+
+# The verified SQL evaluator and query simplifier on JSON files (`scripts/SqlEval.lean`); not a
+# default target.
+[[lean_exe]]
+name = "sql_eval"
+srcDir = "scripts"
+root = "SqlEval"
 allowNonModules = true
 
 [[lean_exe]]

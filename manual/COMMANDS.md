@@ -8,6 +8,7 @@ which evidence is required. A zero exit status means that command's stated scope
 |---|---|---|
 | Cold editor checkout | `scripts/cache/ensure.sh` | Attempts cache restoration; if imports are still missing, build the affected target or follow the cache guide |
 | Check a complete named client | `scripts/build.sh CslibFrontierTests.NPCompleteness --wfail --iofail` | Builds that client and dependencies; inspect the first error before broadening the build |
+| Build one domain slice without the whole library | `scripts/build.sh CslibFrontierSQL --wfail --iofail` | Builds only a self-contained slice library declared in [`lakefile.toml`](../lakefile.toml) (`CslibFrontierSQL`, `CslibFrontierSAT`, `CslibFrontierStreaming`, `CslibFrontierCryptoMLDSA`, `CslibFrontierCryptoMLKEM`, `CslibFrontierBooleanAnalysis`); none is in `defaultTargets` |
 | Check library changes and importing clients | `scripts/check.sh --quick --no-full-fallback` | Checks manuals, changed sources and transitive importing clients; inspect the reported scope. Status 3 means quick mode cannot plan the change: run focused checks and use hosted CI for full validation |
 | Full local validation when explicitly requested or hosted CI is unavailable | `scripts/check.sh` | Runs the manuals and every locally runnable required CI step, including the six Lean gates; any failure prevents treating the run as full validation. Successful CI covering the final revision need not be repeated locally |
 | Add a library module | `lake exe mk_all` | Regenerates the library aggregate; inspect its diff and check the affected client |
@@ -29,6 +30,21 @@ which evidence is required. A zero exit status means that command's stated scope
 The full validation sequence is maintained in [AGENTS.md](../AGENTS.md#validation-sequence),
 and cache behavior in [the cache guide](../scripts/cache/README.md). Commands above call
 those same scripts; they do not define an independent validation policy.
+
+## Verified command-line tools and differential tests
+
+Non-default `[[lean_exe]]` targets in [`lakefile.toml`](../lakefile.toml) compile formalized
+solvers, proof checkers and evaluators; build a binary first with `lake build <name>`.
+
+| Tool or check | Command | Result and scope |
+|---|---|---|
+| Solve DIMACS CNF and emit LRAT | `lake exe cdcl [options] INPUT.cnf [PROOF.lrat]` | Runs the verified CDCL solver ([`scripts/Cdcl.lean`](../scripts/Cdcl.lean)); prints `s SATISFIABLE` with a model (exit `10`) or `s UNSATISFIABLE` and optional LRAT certificate (exit `20`) |
+| Check a DIMACS CNF + LRAT refutation | `lake exe lrat_check FORMULA.cnf PROOF.lrat` | Runs `CNF.checkDIMACSLRAT` on text or binary LRAT ([`scripts/LratCheck.lean`](../scripts/LratCheck.lean)); prints `s VERIFIED UNSAT` (exit `0`) or `s REJECTED` (exit `1`) |
+| Elaborate and kernel-check a VeriPB proof | `lake exe veripb_elab [--cnf] [--emit OUT.pbp] FORMULA PROOF` | Elaborates an augmented VeriPB proof and checks the resulting kernel proof ([`scripts/VeriPBElab.lean`](../scripts/VeriPBElab.lean)); exits `0` on `s VERIFIED` |
+| Encode or check subgraph isomorphism and clique | `lake exe pb_graph iso P.lad T.lad [PROOF.pbp]` | Prints the labelled OPB encoding, or checks a kernel VeriPB proof (`iso` or `clique`; [`scripts/PBGraph.lean`](../scripts/PBGraph.lean)) |
+| Evaluate and simplify a `Cslib.SQL` query | `lake exe sql_eval [--simplify] [--join-size] [INPUT.json]` | Evaluates a JSON-encoded typed schema and query or expression (`--batch` for JSONL) through `Cslib.SQL` and `Cslib.Streaming.joinSize` ([`scripts/SqlEval.lean`](../scripts/SqlEval.lean)); emits deterministic JSON with exact bag multiplicities |
+| Differential-test `Cslib.SQL` against SQLite | `python3 -B scripts/diff_test_sql.py --cases 300 --seed 42` | Compares `.lake/build/bin/sql_eval` (raw and `Query.simplify` outputs plus equijoin sizes) against in-memory `sqlite3` on curated edge cases and seeded random queries ([`scripts/diff_test_sql.py`](../scripts/diff_test_sql.py)) |
+| Differential-test `cdcl` and `lrat_check` | `python3 -B scripts/diff_test_sat.py --random 60 --seed 42` | Runs `.lake/build/bin/cdcl` across structured and phase-transition 3-SAT families, checks every `SAT` model independently, feeds every `UNSAT` proof to `.lake/build/bin/lrat_check`, and checks corrupted-proof rejection ([`scripts/diff_test_sat.py`](../scripts/diff_test_sat.py)) |
 
 ## Search before adding an API
 
