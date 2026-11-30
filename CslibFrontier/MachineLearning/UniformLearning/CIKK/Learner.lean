@@ -66,6 +66,7 @@ Gaps relative to [CarmosinoImpagliazzoKabanetsKolokolova2016] (tracked on
 
 ## Main definitions
 
+* `Cslib.MachineLearning.UniformLearning.CikkSeedType`: the seed type of `cikkLearner`.
 * `Cslib.MachineLearning.UniformLearning.cikkLearner`: the noncomputable query learner.
 * `Cslib.MachineLearning.UniformLearning.cikkSeed`: its seed distribution.
 
@@ -91,6 +92,16 @@ namespace Cslib.MachineLearning.UniformLearning
 open Finset PACLearning Cslib.Probability Cslib.Circuits.Boolean Cslib.Crypto.PRG
   Cslib.Crypto.PRG.NisanWigderson
 
+/-- The seed type of `cikkLearner n ℓ e g h`: `cikkRuns e g h` seeds of the amplification
+reconstruction (each a Nisan–Wigderson trial paired with an `AmpSeed`) together with
+`cikkSamples e g h` sample points in `BitString n`. -/
+abbrev CikkSeedType (n ℓ e g h : ℕ) :=
+  (Fin (cikkRuns e g h) →
+      Trial ((cikkK e g * n + cikkK e g) *
+        2 ^ binaryFieldDegree (cikkK e g * n + cikkK e g)) (2 ^ ℓ) ×
+      AmpSeed n (cikkK e g) (cikkFixed e g) (cikkTrials e g) (cikkMasks e g)) ×
+    (Fin (cikkSamples e g h) → BitString n)
+
 /-- **The CIKK learner** for `p = 2`: best-of selection over `cikkRuns e g h` runs and
 `cikkSamples e g h` sample points, over the reconstruction of `Amp(f) = glAmp f (cikkK e g)`
 (`cikkFixed e g` fixed positions, `cikkTrials e g` trials, `cikkMasks e g` masks), over the
@@ -99,7 +110,8 @@ negated test.
 
 A seed consists of `cikkRuns e g h` seeds of the reconstruction of `Amp(f)`, each a
 Nisan–Wigderson trial with an `AmpSeed`, and `cikkSamples e g h` sample points of `BitString n`. -/
-noncomputable def cikkLearner (n ℓ e g h : ℕ) (test : BitString (2 ^ ℓ) → Bool) :=
+noncomputable def cikkLearner (n ℓ e g h : ℕ) (test : BitString (2 ^ ℓ) → Bool) :
+    QueryLearner (Fin n) (CikkSeedType n ℓ e g h) :=
   QueryLearner.bestOf
     (ampLearner
       (nwLearner (Design.binaryPolynomial (cikkK e g * n + cikkK e g) ℓ) fun y => !test y)
@@ -121,7 +133,7 @@ theorem cikkLearner_def (n ℓ e g h : ℕ) (test : BitString (2 ^ ℓ) → Bool
 /-- The seed distribution of `cikkLearner`: `cikkRuns e g h` independent seeds of the
 reconstruction of `Amp(f)`, each a uniform Nisan–Wigderson trial with an independent uniform
 `AmpSeed`, and `cikkSamples e g h` independent uniform sample points. -/
-noncomputable def cikkSeed (n ℓ e g h : ℕ) :=
+noncomputable def cikkSeed (n ℓ e g h : ℕ) : PMF (CikkSeedType n ℓ e g h) :=
   QueryLearner.bestOfSeed (ι := Fin n)
     (ampSeed (n := n) (PMF.uniformOfFintype (Trial ((cikkK e g * n + cikkK e g) *
         2 ^ binaryFieldDegree (cikkK e g * n + cikkK e g)) (2 ^ ℓ)))
@@ -192,34 +204,7 @@ theorem queriesAtMost_cikkLearner (n ℓ e g h : ℕ) (test : BitString (2 ^ ℓ
 /-- **Closed form of the number of queries**: at most `(h + 1) 2 ^ (2ℓ + 10g + 6e + 59)`. The
 constant is this library's and is not tight. -/
 theorem queriesAtMost_cikkLearner_two_pow (n ℓ e g h : ℕ) (test : BitString (2 ^ ℓ) → Bool) :
-    (cikkLearner n ℓ e g h test).QueriesAtMost ((h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 59)) := by
-  refine fun ω => (queriesAtMost_cikkLearner n ℓ e g h test ω).trans ?_
-  have hR := cikkRuns_le e g h
-  have hK := cikkK_le_two_pow e g
-  have hS := cikkSamples_le e g h
-  have hℓ : 2 ^ ℓ * 2 ^ (ℓ - 1) ≤ 2 ^ (2 * ℓ) := by
-    rw [← pow_add]
-    exact Nat.pow_le_pow_right (by norm_num) (by omega)
-  -- the runs make at most half of the bound
-  have h1 : cikkRuns e g h * (2 ^ ℓ * 2 ^ (ℓ - 1) * cikkK e g) ≤
-      (h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 58) :=
-    calc cikkRuns e g h * (2 ^ ℓ * 2 ^ (ℓ - 1) * cikkK e g)
-        ≤ (h + 1) * 2 ^ (9 * g + 4 * e + 43) * (2 ^ (2 * ℓ) * 2 ^ (2 * e + g + 15)) := by
-          gcongr
-      _ = (h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 58) := by ring
-  -- and so do the sample points
-  have h2 : cikkSamples e g h ≤ (h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 58) := by
-    have hZ : 9 * g + 4 * e + 46 < 2 ^ (9 * g + 4 * e + 46) := Nat.lt_two_pow_self
-    have hZ2 : 2 ≤ 2 ^ (9 * g + 4 * e + 46) := by omega
-    have hmul : 9 * g + 4 * e + 2 * h + 46 ≤ (h + 1) * 2 ^ (9 * g + 4 * e + 46) := by
-      have := Nat.mul_le_mul_left h hZ2
-      rw [add_one_mul]
-      omega
-    calc cikkSamples e g h ≤ 2 ^ (2 * e + 3) * (9 * g + 4 * e + 2 * h + 46) := hS
-      _ ≤ 2 ^ (2 * e + 3) * ((h + 1) * 2 ^ (9 * g + 4 * e + 46)) := by gcongr
-      _ = (h + 1) * 2 ^ (9 * g + 6 * e + 49) := by ring
-      _ ≤ (h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 58) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) (by omega))
-  exact (Nat.add_le_add h1 h2).trans_eq (by ring)
+    (cikkLearner n ℓ e g h test).QueriesAtMost ((h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 59)) :=
+  fun ω => (queriesAtMost_cikkLearner n ℓ e g h test ω).trans (cikkQueries_le_two_pow ℓ e g h)
 
 end Cslib.MachineLearning.UniformLearning

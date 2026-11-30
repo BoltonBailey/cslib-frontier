@@ -113,8 +113,9 @@ theorem complexity_eval_cikkLearner_le (n ℓ e g h : ℕ) (test : BitString (2 
   have := complexity_not_le test
   omega
 
-/-- The Nisan–Wigderson term of `complexity_eval_cikkLearner_le` is at most `2 ^ (3 ℓ + 3)`. -/
-private theorem nwTerm_le (ℓ : ℕ) :
+/-- The Nisan–Wigderson overhead term `2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1)` is at most
+`2 ^ (3 ℓ + 3)`. -/
+theorem nwTerm_le (ℓ : ℕ) :
     2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1) ≤ 2 ^ (3 * ℓ + 3) := by
   have hu : 2 ^ ℓ ≤ 2 * 2 ^ (ℓ - 1) := by
     rcases ℓ with _ | ℓ
@@ -133,8 +134,8 @@ private theorem nwTerm_le (ℓ : ℕ) :
 
 /-- The arithmetic of `complexity_eval_cikkLearner_le_two_pow`, from the closed forms of the
 parameters. -/
-private theorem size_le_two_pow (c ℓ e g T F K : ℕ) (hT : T ≤ 2 ^ (4 * g + 2 * e + 24) * (e + 4))
-    (hF : F ≤ 2 ^ (e + 7) * (8 * g + 5 * e + 50)) (hK : K ≤ 3 * g + 2 * e + 17) :
+private theorem size_le_two_pow (c ℓ e g T F K : ℕ) (hTb : T ≤ 2 ^ (4 * g + 3 * e + 26))
+    (hFb : F + 1 ≤ 2 ^ (g + 2 * e + 13)) (hK : K ≤ 3 * g + 2 * e + 17) :
     T * (F + 1) * ((2 ^ K - 1) * (c + 2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1) + 3) +
         (8 + 2 * (2 ^ K - 1) * (2 ^ K + 1))) + 3 * T + 1 ≤
       2 ^ (11 * g + 9 * e + 3 * ℓ + 80) * (c + 1) := by
@@ -175,18 +176,6 @@ private theorem size_le_two_pow (c ℓ e g T F K : ℕ) (hT : T ≤ 2 ^ (4 * g +
       _ ≤ 2 ^ (6 * g + 4 * e + 34) * (8 * P * (c + 1)) := Nat.mul_le_mul hB2 hX
       _ = 2 ^ (6 * g + 4 * e + 3 * ℓ + 40) * (c + 1) := by rw [hP]; ring
   -- the trials and fixed positions
-  have hTb : T ≤ 2 ^ (4 * g + 3 * e + 26) := by
-    have he : e < 2 ^ e := Nat.lt_two_pow_self
-    calc T ≤ 2 ^ (4 * g + 2 * e + 24) * (e + 4) := hT
-      _ ≤ 2 ^ (4 * g + 2 * e + 24) * (4 * 2 ^ e) := by gcongr; omega
-      _ = 2 ^ (4 * g + 3 * e + 26) := by ring
-  have hFb : F + 1 ≤ 2 ^ (g + 2 * e + 13) := by
-    have hge : g + e < 2 ^ (g + e) := Nat.lt_two_pow_self
-    have h7 : 1 ≤ 2 ^ (e + 7) := Nat.one_le_two_pow
-    calc F + 1 ≤ 2 ^ (e + 7) * (8 * g + 5 * e + 50) + 2 ^ (e + 7) := by omega
-      _ = 2 ^ (e + 7) * (8 * g + 5 * e + 51) := by ring
-      _ ≤ 2 ^ (e + 7) * (64 * 2 ^ (g + e)) := by gcongr; omega
-      _ = 2 ^ (g + 2 * e + 13) := by ring
   have hTF : T * (F + 1) ≤ 2 ^ (5 * g + 5 * e + 39) :=
     calc T * (F + 1) ≤ 2 ^ (4 * g + 3 * e + 26) * 2 ^ (g + 2 * e + 13) := Nat.mul_le_mul hTb hFb
       _ = 2 ^ (5 * g + 5 * e + 39) := by ring
@@ -210,6 +199,7 @@ theorem complexity_eval_cikkLearner_le_two_pow (n ℓ e g h : ℕ) (test : BitSt
     complexity interpretation (single ((cikkLearner n ℓ e g h test ω).eval f)) ≤
       2 ^ (11 * g + 9 * e + 3 * ℓ + 80) * (complexity interpretation (single test) + 1) :=
   (complexity_eval_cikkLearner_le n ℓ e g h test f ω).trans
-    (size_le_two_pow _ ℓ e g _ _ _ (cikkTrials_le e g) (cikkFixed_le e g) (cikkMasks_le e g))
+    (size_le_two_pow _ ℓ e g _ _ _ (cikkTrials_le_two_pow e g) (cikkFixed_succ_le_two_pow e g)
+      (cikkMasks_le e g))
 
 end Cslib.MachineLearning.UniformLearning

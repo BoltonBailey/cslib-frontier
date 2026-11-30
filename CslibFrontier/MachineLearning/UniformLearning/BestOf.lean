@@ -99,6 +99,18 @@ section Selection
 def agreeCount (g h : (ι → Bool) → Bool) (x : Fin t → ι → Bool) : ℕ :=
   (Finset.univ.filter fun i => h (x i) = g (x i)).card
 
+/-- Unfolding of `agreeCount` as the cardinality of the agreeing sample indices. -/
+theorem agreeCount_eq_card (g h : (ι → Bool) → Bool) (x : Fin t → ι → Bool) :
+    agreeCount g h x = (Finset.univ.filter fun i => h (x i) = g (x i)).card := by
+  unfold agreeCount
+  rfl
+
+/-- The agreement count on `t` sample points is at most `t`. -/
+theorem agreeCount_le (g h : (ι → Bool) → Bool) (x : Fin t → ι → Bool) :
+    agreeCount g h x ≤ t := by
+  rw [agreeCount_eq_card]
+  exact (Finset.card_le_univ _).trans_eq (Fintype.card_fin t)
+
 /-- The index of a hypothesis among `hs` with the largest agreement count with `g` on the sample
 `x`; the first such index. -/
 def selectBest [NeZero k] (g : (ι → Bool) → Bool) (hs : Fin k → (ι → Bool) → Bool)
@@ -120,6 +132,50 @@ theorem selectBest_congr [NeZero k] {g g' : (ι → Bool) → Bool} (hs : Fin k 
     (x : Fin t → ι → Bool) (h : ∀ i, g (x i) = g' (x i)) :
     selectBest g hs x = selectBest g' hs x := by
   simp only [selectBest, agreeCount, h]
+
+/-- Tie-breaking characterization of `selectBest`: `j` is the selected index iff it has maximal
+agreement count and strictly beats every earlier index `j' < j`. -/
+theorem selectBest_eq_iff [NeZero k] (g : (ι → Bool) → Bool) (hs : Fin k → (ι → Bool) → Bool)
+    (x : Fin t → ι → Bool) (j : Fin k) :
+    selectBest g hs x = j ↔
+      ∀ j' : Fin k,
+        if j'.val < j.val then
+          agreeCount g (hs j') x < agreeCount g (hs j) x
+        else
+          agreeCount g (hs j') x ≤ agreeCount g (hs j) x := by
+  have hne : (List.finRange k).argmax (fun a => agreeCount g (hs a) x) ≠ none :=
+    mt List.argmax_eq_none.1 (List.ne_nil_of_mem (List.mem_finRange j))
+  obtain ⟨m, hm⟩ := Option.ne_none_iff_exists'.1 hne
+  have hsel : selectBest g hs x = m := by
+    simp only [selectBest, hm, Option.getD_some]
+  rw [hsel]
+  have hm_spec := List.argmax_eq_some_iff.1 hm
+  have hidx : ∀ a : Fin k, (List.finRange k).idxOf a = a.val := fun a => by
+    have h := List.Nodup.idxOf_getElem (List.nodup_finRange k) a.val (by simp)
+    simp only [List.getElem_finRange] at h
+    exact h
+  constructor
+  · rintro rfl j'
+    split_ifs with hlt
+    · by_contra hge
+      push Not at hge
+      have hle_idx := hm_spec.2.2 j' (List.mem_finRange j') hge
+      rw [hidx m, hidx j'] at hle_idx
+      omega
+    · exact hm_spec.2.1 j' (List.mem_finRange j')
+  · intro hj
+    by_contra hne_mj
+    rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne_mj) with hmlt | hjlt
+    · have h1 := hj m
+      simp only [hmlt, ↓reduceIte] at h1
+      have h2 := hm_spec.2.1 j (List.mem_finRange j)
+      omega
+    · have h1 := hj m
+      have hnot : ¬(m.val < j.val) := by omega
+      simp only [hnot, ↓reduceIte] at h1
+      have hle_idx := hm_spec.2.2 j (List.mem_finRange j) h1
+      rw [hidx m, hidx j] at hle_idx
+      omega
 
 /-- The number of agreements at the sample points, as a sum of indicators. -/
 private theorem sum_agree_eq (f h : (ι → Bool) → Bool) (x : Fin t → ι → Bool) :
