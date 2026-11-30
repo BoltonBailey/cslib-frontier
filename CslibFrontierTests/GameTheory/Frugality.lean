@@ -199,45 +199,32 @@ private theorem triangle_spanningTree_vcg_eq_two :
     rw [mem_spanningTreeFamily_iff]
     set S : Finset G.edgeSet :=
       {⟨s(a, b), (G.mem_edgeSet).2 hab⟩, ⟨s(b, d), (G.mem_edgeSet).2 hbd⟩}
-    refine ⟨fun _ _ h => by rw [spanningTreeSubgraph, SimpleGraph.fromEdgeSet_adj] at h; exact h.2,
-      ?_⟩
+    refine ⟨SimpleGraph.edgeSubgraph_le G S, ?_⟩
     rw [SimpleGraph.isTree_iff_connected_and_card, Nat.card_eq_fintype_card,
       Nat.card_eq_fintype_card, ← SimpleGraph.edgeFinset_card]
-    have hab_adj : (spanningTreeSubgraph S).Adj a b := by
-      rw [spanningTreeSubgraph, SimpleGraph.fromEdgeSet_adj]
-      exact ⟨⟨⟨s(a, b), (G.mem_edgeSet).2 hab⟩, by simp [S], rfl⟩, hab⟩
-    have hbd_adj : (spanningTreeSubgraph S).Adj b d := by
-      rw [spanningTreeSubgraph, SimpleGraph.fromEdgeSet_adj]
-      exact ⟨⟨⟨s(b, d), (G.mem_edgeSet).2 hbd⟩, by simp [S], rfl⟩, hbd⟩
-    have hconnS : (spanningTreeSubgraph S).Connected := by
+    have hab_adj : (G.edgeSubgraph S).Adj a b :=
+      (G.edgeSubgraph_adj S).2 ⟨⟨s(a, b), (G.mem_edgeSet).2 hab⟩, by simp [S], rfl⟩
+    have hbd_adj : (G.edgeSubgraph S).Adj b d :=
+      (G.edgeSubgraph_adj S).2 ⟨⟨s(b, d), (G.mem_edgeSet).2 hbd⟩, by simp [S], rfl⟩
+    have hconnS : (G.edgeSubgraph S).Connected := by
       refine ⟨fun x y => ?_⟩
-      have hreach_b : ∀ z : Fin 3, (spanningTreeSubgraph S).Reachable b z := fun z => by
+      have hreach_b : ∀ z : Fin 3, (G.edgeSubgraph S).Reachable b z := fun z => by
         have htri : z = a ∨ z = b ∨ z = d := by omega
         rcases htri with hz | hz | hz
         · rw [hz]; exact hab_adj.symm.reachable
         · rw [hz]
         · rw [hz]; exact hbd_adj.reachable
       exact (hreach_b x).symm.trans (hreach_b y)
-    have hcardS : (spanningTreeSubgraph S).edgeFinset.card + 1 = Fintype.card (Fin 3) := by
-      have hEq : (spanningTreeSubgraph S).edgeFinset = {s(a, b), s(b, d)} := by
-        rw [← Finset.coe_inj, SimpleGraph.coe_edgeFinset, spanningTreeSubgraph,
-          SimpleGraph.edgeSet_fromEdgeSet]
-        ext z
-        simp only [Set.mem_sdiff, Set.mem_image, Finset.mem_coe, S, Finset.mem_insert,
-          Finset.mem_singleton]
-        constructor
-        · rintro ⟨⟨w, rfl | rfl, rfl⟩, _⟩
-          · exact Or.inl rfl
-          · exact Or.inr rfl
-        · rintro (rfl | rfl)
-          · exact ⟨⟨⟨s(a, b), (G.mem_edgeSet).2 hab⟩, Or.inl rfl, rfl⟩, by simpa using hab⟩
-          · exact ⟨⟨⟨s(b, d), (G.mem_edgeSet).2 hbd⟩, Or.inr rfl, rfl⟩, by simpa using hbd⟩
-      have hne_ab_bd : s(a, b) ≠ s(b, d) := by
+    have hcardS : (G.edgeSubgraph S).edgeFinset.card + 1 = Fintype.card (Fin 3) := by
+      rw [SimpleGraph.card_edgeFinset_edgeSubgraph]
+      have hne_ab_bd : (⟨s(a, b), (G.mem_edgeSet).2 hab⟩ : G.edgeSet) ≠
+          ⟨s(b, d), (G.mem_edgeSet).2 hbd⟩ := by
         intro hEq'
-        rcases Sym2.eq_iff.1 hEq' with ⟨rfl, _⟩ | ⟨h1, _⟩
+        have hs := congrArg Subtype.val hEq'
+        rcases Sym2.eq_iff.1 hs with ⟨rfl, _⟩ | ⟨h1, _⟩
         · exact hab rfl
         · exact had h1
-      rw [hEq, Finset.card_pair hne_ab_bd, Fintype.card_fin]
+      rw [Finset.card_pair hne_ab_bd, Fintype.card_fin]
     exact ⟨hconnS, hcardS⟩
   have hS0 : S0 ∈ spanningTreeFamily G := htree_of_pair 0 1 2 (by decide) (by decide) (by decide)
   have hS1 : S1 ∈ spanningTreeFamily G := by

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSubgraph
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 public import CslibFrontier.GameTheory.Mechanism.VCG
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
@@ -1449,51 +1450,31 @@ section SpanningTree
 
 variable {V : Type*}
 
-/-- The spanning subgraph of `G` formed by a subset `S` of edges of `G`. -/
-@[expose] def spanningTreeSubgraph {G : SimpleGraph V} (S : Finset G.edgeSet) : SimpleGraph V :=
-  SimpleGraph.fromEdgeSet (Subtype.val '' (S : Set G.edgeSet))
-
-private theorem spanningTreeSubgraph_le {G : SimpleGraph V} (S : Finset G.edgeSet) :
-    spanningTreeSubgraph S ≤ G := by
-  intro u v huv
-  rw [spanningTreeSubgraph, SimpleGraph.fromEdgeSet_adj] at huv
-  obtain ⟨⟨⟨e, heG⟩, _, heq⟩, _⟩ := huv
-  exact G.mem_edgeSet.1 (heq ▸ heG)
-
-private theorem spanningTreeSubgraph_edgeSet {G : SimpleGraph V} (S : Finset G.edgeSet) :
-    (spanningTreeSubgraph S).edgeSet = Subtype.val '' (S : Set G.edgeSet) := by
-  unfold spanningTreeSubgraph
-  rw [SimpleGraph.edgeSet_fromEdgeSet]
-  ext e
-  simp only [Set.mem_sdiff, Set.mem_image, Finset.mem_coe, and_iff_left_iff_imp]
-  rintro ⟨⟨e', heG⟩, _, rfl⟩
-  exact G.not_isDiag_of_mem_edgeSet heG
-
 /-- The feasible family of spanning trees of a finite simple graph `G`, represented as subsets of
 its edge set `G.edgeSet` ([HartlineKarlin2007], Example 13.51, p. 351; Exercise 13.12, p. 361). -/
 @[expose] noncomputable def spanningTreeFamily (G : SimpleGraph V) [Fintype G.edgeSet] :
     Finset (Finset G.edgeSet) := by
   classical
-  exact Finset.univ.filter fun S => (spanningTreeSubgraph S).IsTree
+  exact Finset.univ.filter fun S => (G.edgeSubgraph S).IsTree
 
 theorem mem_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edgeSet]
     (S : Finset G.edgeSet) :
-    S ∈ spanningTreeFamily G ↔ SimpleGraph.IsSpanningTree G (spanningTreeSubgraph S) := by
+    S ∈ spanningTreeFamily G ↔ SimpleGraph.IsSpanningTree G (G.edgeSubgraph S) := by
   classical
   simp only [spanningTreeFamily, Finset.mem_filter, Finset.mem_univ, true_and,
-    SimpleGraph.IsSpanningTree, spanningTreeSubgraph_le, true_and]
+    SimpleGraph.IsSpanningTree, SimpleGraph.edgeSubgraph_le, true_and]
 
 private noncomputable def edgeFinsetOfSubgraph {G H : SimpleGraph V} [Fintype G.edgeSet] :
     Finset G.edgeSet := by
   classical
   exact Finset.univ.filter fun e : G.edgeSet => e.val ∈ H.edgeSet
 
-private theorem spanningTreeSubgraph_edgeFinsetOfSubgraph {G H : SimpleGraph V} (hHG : H ≤ G)
+private theorem edgeSubgraph_edgeFinsetOfSubgraph {G H : SimpleGraph V} (hHG : H ≤ G)
     [Fintype G.edgeSet] :
-    spanningTreeSubgraph (edgeFinsetOfSubgraph (G := G) (H := H)) = H := by
+    G.edgeSubgraph (edgeFinsetOfSubgraph (G := G) (H := H)) = H := by
   classical
   apply SimpleGraph.edgeSet_inj.1
-  rw [spanningTreeSubgraph_edgeSet]
+  rw [SimpleGraph.edgeSet_edgeSubgraph]
   ext e
   simp only [Set.mem_image, Finset.mem_coe, edgeFinsetOfSubgraph, Finset.mem_filter,
     Finset.mem_univ, true_and]
@@ -1508,7 +1489,7 @@ theorem spanningTreeFamily_nonempty {G : SimpleGraph V} [Fintype G.edgeSet] (hco
     (spanningTreeFamily G).Nonempty := by
   obtain ⟨T, hTG, hT⟩ := hconn.exists_isTree_le
   refine ⟨edgeFinsetOfSubgraph (G := G) (H := T), (mem_spanningTreeFamily_iff _).2 ?_⟩
-  rw [spanningTreeSubgraph_edgeFinsetOfSubgraph hTG]
+  rw [edgeSubgraph_edgeFinsetOfSubgraph hTG]
   exact ⟨hTG, hT⟩
 
 /-- A connected graph's spanning-tree family is monopoly-free if and only if `G` is bridgeless
@@ -1524,16 +1505,13 @@ theorem isMonopolyFree_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edg
       have heG : s(u, v) ∈ G.edgeSet := G.mem_edgeSet.2 (hbr.reachable_iff_adj.1 (hconn u v))
       obtain ⟨S, hSF, heS⟩ := hmono ⟨s(u, v), heG⟩
       have hST := (mem_spanningTreeFamily_iff S).1 hSF
-      have hsub : spanningTreeSubgraph S ≤ G.deleteEdges {s(u, v)} := by
+      have hsub : G.edgeSubgraph S ≤ G.deleteEdges {s(u, v)} := by
         intro x y hxy
         rw [SimpleGraph.deleteEdges_adj]
-        refine ⟨hST.1 hxy, fun heq => heS ?_⟩
-        have hmem : s(x, y) ∈ (spanningTreeSubgraph S).edgeSet :=
-          (spanningTreeSubgraph S).mem_edgeSet.2 hxy
-        rw [spanningTreeSubgraph_edgeSet] at hmem
-        obtain ⟨e', he'S, he'eq⟩ := hmem
-        have : e' = ⟨s(u, v), heG⟩ := Subtype.ext (he'eq.trans heq)
-        exact this ▸ he'S
+        refine ⟨hST.1 hxy, fun heq => heS ((G.mem_edgeSet_edgeSubgraph S ⟨s(u, v), heG⟩).1 ?_)⟩
+        change s(u, v) ∈ (G.edgeSubgraph S).edgeSet
+        rw [← heq]
+        exact (G.edgeSubgraph S).mem_edgeSet.2 hxy
       exact (SimpleGraph.isBridge_iff.1 hbr) ((hST.2.connected u v).mono hsub)
   · intro hnobridge e
     have hconn' : (G.deleteEdges {e.val}).Connected :=
@@ -1541,7 +1519,7 @@ theorem isMonopolyFree_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edg
     obtain ⟨T, hTle, hTree⟩ := hconn'.exists_isTree_le
     have hTG : T ≤ G := hTle.trans (SimpleGraph.deleteEdges_le _)
     refine ⟨edgeFinsetOfSubgraph (G := G) (H := T), (mem_spanningTreeFamily_iff _).2 ?_, ?_⟩
-    · rw [spanningTreeSubgraph_edgeFinsetOfSubgraph hTG]
+    · rw [edgeSubgraph_edgeFinsetOfSubgraph hTG]
       exact ⟨hTG, hTree⟩
     · simp only [edgeFinsetOfSubgraph, Finset.mem_filter, Finset.mem_univ, true_and]
       intro heT
@@ -1558,17 +1536,12 @@ theorem spanningTreeFamily_isMatroidBaseFamily [Finite V] {G : SimpleGraph V} [F
   classical
   refine ⟨spanningTreeFamily_nonempty hconn, fun S₁ hS₁ S₂ hS₂ e he => ?_⟩
   obtain ⟨he₁, he₂⟩ := Finset.mem_sdiff.1 he
-  set T₁ := spanningTreeSubgraph S₁
-  set T₂ := spanningTreeSubgraph S₂
+  set T₁ := G.edgeSubgraph S₁
+  set T₂ := G.edgeSubgraph S₂
   have hT₁ : SimpleGraph.IsSpanningTree G T₁ := (mem_spanningTreeFamily_iff S₁).1 hS₁
   have hT₂ : SimpleGraph.IsSpanningTree G T₂ := (mem_spanningTreeFamily_iff S₂).1 hS₂
-  have heT₁ : e.val ∈ T₁.edgeSet := by
-    rw [spanningTreeSubgraph_edgeSet]; exact ⟨e, he₁, rfl⟩
-  have heT₂ : e.val ∉ T₂.edgeSet := by
-    rw [spanningTreeSubgraph_edgeSet]
-    rintro ⟨e', he'S₂, he'eq⟩
-    have : e' = e := Subtype.ext he'eq
-    exact he₂ (this ▸ he'S₂)
+  have heT₁ : e.val ∈ T₁.edgeSet := (G.mem_edgeSet_edgeSubgraph S₁ e).2 he₁
+  have heT₂ : e.val ∉ T₂.edgeSet := mt (G.mem_edgeSet_edgeSubgraph S₂ e).1 he₂
   rcases e with ⟨e₀, he₀G⟩
   induction e₀ using Sym2.ind with
   | _ u v =>
@@ -1584,12 +1557,7 @@ theorem spanningTreeFamily_isMatroidBaseFamily [Finite V] {G : SimpleGraph V} [F
       SimpleGraph.exists_isOutgoingEdge hT₂.2.connected ⟨u, huC⟩ hCproper
     have hf₀G : s(a, b) ∈ G.edgeSet := SimpleGraph.edgeSet_mono hT₂.1 hf₀T₂
     let f : G.edgeSet := ⟨s(a, b), hf₀G⟩
-    have hfS₂ : f ∈ S₂ := by
-      have hf₀T₂' : s(a, b) ∈ T₂.edgeSet := hf₀T₂
-      rw [spanningTreeSubgraph_edgeSet] at hf₀T₂'
-      obtain ⟨f', hf'S₂, hf'eq⟩ := hf₀T₂'
-      have hEq : f' = f := Subtype.ext hf'eq
-      exact hEq ▸ hf'S₂
+    have hfS₂ : f ∈ S₂ := (G.mem_edgeSet_edgeSubgraph S₂ f).1 hf₀T₂
     have hf_not_T₁ : s(a, b) ∉ T₁.edgeSet := by
       intro hfT₁
       have hne_ef : s(a, b) ≠ s(u, v) := fun hEq =>
@@ -1597,16 +1565,16 @@ theorem spanningTreeFamily_isMatroidBaseFamily [Finite V] {G : SimpleGraph V} [F
       have hadj' : T₁'.Adj a b := (SimpleGraph.deleteEdges_adj).2 ⟨T₁.mem_edgeSet.1 hfT₁, hne_ef⟩
       exact hbC (Finset.mem_filter.2 ⟨Finset.mem_univ _,
         (Finset.mem_filter.1 haC).2.trans hadj'.reachable⟩)
-    have hfS₁ : f ∉ S₁ := fun hf₁ => hf_not_T₁ (by
-      rw [spanningTreeSubgraph_edgeSet]; exact ⟨f, hf₁, rfl⟩)
+    have hfS₁ : f ∉ S₁ := mt (G.mem_edgeSet_edgeSubgraph S₁ f).2 hf_not_T₁
     refine ⟨f, Finset.mem_sdiff.2 ⟨hfS₂, hfS₁⟩, (mem_spanningTreeFamily_iff _).2 ?_⟩
     set S₃ := insert f (S₁.erase ⟨s(u, v), he₀G⟩)
-    set T₃ := spanningTreeSubgraph S₃
+    set T₃ := G.edgeSubgraph S₃
     have hT₃_eq : T₃ = T₁' ⊔ SimpleGraph.edge a b := by
       apply SimpleGraph.edgeSet_inj.1
       have hab : a ≠ b := (T₂.mem_edgeSet.1 hf₀T₂).ne
-      rw [spanningTreeSubgraph_edgeSet, SimpleGraph.edgeSet_sup, SimpleGraph.edgeSet_deleteEdges,
-        SimpleGraph.edgeSet_edge, spanningTreeSubgraph_edgeSet]
+      rw [SimpleGraph.edgeSet_edgeSubgraph, SimpleGraph.edgeSet_sup,
+        SimpleGraph.edgeSet_deleteEdges, SimpleGraph.edgeSet_edge,
+        SimpleGraph.edgeSet_edgeSubgraph]
       ext z
       simp only [S₃, Finset.coe_insert, Finset.coe_erase, Set.image_insert_eq, Set.mem_insert_iff,
         Set.mem_image, Set.mem_sdiff, Set.mem_singleton_iff, Set.mem_union]
@@ -1652,21 +1620,13 @@ theorem spanningTreeFamily_isMatroidBaseFamily [Finite V] {G : SimpleGraph V} [F
           (fun h => huv_T₃.trans (h.mono le_sup_left))
       exact ⟨fun x y => (hall x).symm.trans (hall y)⟩
     have hT₃_card : T₃.edgeFinset.card + 1 = Fintype.card V := by
-      have hcard_fn : ∀ S : Finset G.edgeSet,
-          (spanningTreeSubgraph S).edgeFinset.card = S.card := by
-        intro S
-        have hEq : (spanningTreeSubgraph S).edgeFinset = S.image Subtype.val := by
-          ext z
-          simp only [SimpleGraph.mem_edgeFinset, spanningTreeSubgraph_edgeSet, Finset.mem_image,
-            Set.mem_image, Finset.mem_coe]
-        rw [hEq, Finset.card_image_of_injective _ Subtype.val_injective]
-      rw [hcard_fn S₃]
+      rw [SimpleGraph.card_edgeFinset_edgeSubgraph]
       have hf_not_er : f ∉ S₁.erase ⟨s(u, v), he₀G⟩ := fun h => hfS₁ (Finset.mem_of_mem_erase h)
       have hS₃card : S₃.card = S₁.card := by
         rw [Finset.card_insert_of_notMem hf_not_er, Finset.card_erase_of_mem he₁,
           Nat.sub_add_cancel (Finset.card_pos.2 ⟨_, he₁⟩)]
-      rw [hS₃card, ← hcard_fn S₁, hT₁.2.card_edgeFinset]
-    refine ⟨spanningTreeSubgraph_le S₃, ?_⟩
+      rw [hS₃card, ← SimpleGraph.card_edgeFinset_edgeSubgraph G S₁, hT₁.2.card_edgeFinset]
+    refine ⟨SimpleGraph.edgeSubgraph_le G S₃, ?_⟩
     rw [SimpleGraph.isTree_iff_connected_and_card, Nat.card_eq_fintype_card,
       Nat.card_eq_fintype_card, ← SimpleGraph.edgeFinset_card]
     exact ⟨hT₃_conn, hT₃_card⟩
