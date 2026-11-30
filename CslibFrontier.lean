@@ -723,6 +723,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.Foundations.Data.BitString.List.FinWord
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanBias
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Clause
+public import CslibFrontier.GameTheory.Mechanism.Online.SecretaryAuction
 public import CslibFrontier.Languages.SQL.Typing
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryDeletion
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.XorGadget
