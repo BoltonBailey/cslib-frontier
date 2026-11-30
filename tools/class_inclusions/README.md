@@ -1,39 +1,42 @@
-# Complexity-class inclusion tables
+# Complexity Zoo (interactive inclusion & separation atlas)
 
-The daily **API documentation** workflow publishes these tables at
-<https://www.cslib.io/cslib-frontier/class-inclusions/>, in the same Pages upload as the API docs,
-the guide and the [source statistics](../stats/README.md). Only runs on `main` deploy.
+The daily **API documentation** workflow builds and publishes the interactive Complexity Zoo at
+<https://www.cslib.io/cslib-frontier/class-inclusions/>, alongside the API docs, the guide, the
+[codebase visualizations](../viz/README.md), the [domain maps](../maps/README.md), and the
+[source statistics](../stats/README.md). Only runs on `main` deploy.
 
-The page is not committed. Each docs run builds it from that run's doc-gen4 declaration index, so
-it always describes the published library and nothing can go stale. Every ✓ and ✗ mark links to
-the theorem's API page by declaration name.
+Each run generates `index.html`, `zoo.js`, and `search-index.json` directly from that run's
+`doc-gen4` declaration index (`declarations/declaration-data.bmp`), with zero external Python or
+JavaScript dependencies:
 
-`build.py` combines two layers for every ordered pair of classes:
+* **Four curated grids:** *Uniform classes* (34 classes from `L = SL`, `RL`, `BPL`, `NL` through
+  `PCP[log,1]`, `NIPZK`/`NISZK`, `Σ₂ᵖ`/`Π₂ᵖ`, `⊕P`, `BQP`, `QMA`, `PP = PostBQP`, `P^PP = P^#P`,
+  `PSPACE = IP`, `EXP`, `NEXP = MIP`, `EXPSPACE`), *Nonuniform Boolean circuits* (`AC⁰`, `AC⁰[2]`,
+  `ACC⁰`, `TC⁰`, `Formula = NC¹`, `AC¹`, `NC²`, `P/poly`), *Total search (`TFNP`)* (`EOPL`, `SOPL`,
+  `PLS`, `PPAD`, `PPADS`, `PPA`, `PPP`, `TFNP`), and *Algebraic & fine-grained* (`VP`, border `VP̄`,
+  `VNP` with `VP ⊊ VNP`, plus formalized fine-grained `k`-SAT and `#k`-SAT hypothesis refutations
+  with exact model scope and source-review disclosures).
+* **Two-layer soundness guard with explicit witness chains.** Both library theorems and the
+  `LITERATURE` / `CO_CLOSED` / `COMPLEMENT` tables are closed under shortest-path transitivity and
+  outward non-inclusion propagation (`Z ⊄ Y` with `Z ⊆ A` and `B ⊆ Y` yields `A ⊄ B`). If the
+  library proves anything the literature layer considers open or false, `build.py` exits non-zero
+  and blocks publication.
+* **Client-side exploration (`zoo.js`):** coupled SVG Hasse diagram (quotient transitive reduction,
+  hover/click upward and downward cones), click-any-cell proof and literature derivation drawer,
+  open-target and separation filters, class search, and deep-linkable URL hashes
+  (`#tab=uniform&cell=L:PSPACE&filter=open-targets`).
 
-* **The library.** Theorems named `A_subset_B`, `A_ssubset_B`, `A_eq_B` or `A_not_subset_B`
-  between classes of a grid (`UNIFORM`, `CIRCUIT`) appear automatically. `EXTRA` adds instances
-  of parametric theorems such as `NC_subset_AC 1`. Proved inclusions are closed under chaining,
-  and proved non-inclusions propagate outward.
-* **The literature.** `LITERATURE` and `CO_CLOSED` record what is known unconditionally. A pair
-  they neither prove nor refute is shown as open.
+## Building and testing locally
 
-If the library proves something the literature layer calls open or false, the build fails, and so
-does that docs run, rather than publishing a contradiction. Fix whichever layer is wrong.
-
-To add a class, add it to a grid with the token used in theorem names, and add its known
-relations to `LITERATURE` (and `CO_CLOSED` or `COMPLEMENT`, for uniform classes).
-
-## Building locally
-
-The build needs only Python 3.9+ and a doc-gen4 declaration index. The published one is enough
-for a preview:
+Requires only Python 3.11+ and a `doc-gen4` declaration index:
 
 ```sh
 curl -fLo /tmp/declaration-data.bmp \
   https://www.cslib.io/cslib-frontier/declarations/declaration-data.bmp
 python3 tools/class_inclusions/build.py --index /tmp/declaration-data.bmp
 python3 -m unittest discover -s tools/class_inclusions -p 'test_*.py'
+node --check tools/class_inclusions/zoo.js
 ```
 
-This writes `tools/class_inclusions/_site/index.html`. Its theorem links are relative to the
-documentation root, so they resolve only once the page is published next to the API docs.
+This writes `tools/class_inclusions/_site/{index.html,zoo.js,search-index.json}`. API declaration
+links are relative (`../CslibFrontier/...`) so they resolve when served inside the published site.

@@ -1,0 +1,52 @@
+name: Domain maps
+
+on:
+  pull_request:
+    paths:
+      - 'tools/class_inclusions/**'
+      - 'tools/maps/**'
+      - '.github/workflows/maps.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  maps:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax
+        run: |
+          for f in tools/class_inclusions/*.js tools/maps/site/*.js; do
+            node --check "$f"
+          done
+      - name: Test complexity zoo generator
+        run: python3 -B -m unittest discover -s tools/class_inclusions -p 'test_*.py'
+      - name: Test domain maps generator
+        run: python3 -B -m unittest discover -s tools/maps -p 'test_*.py'
+      - name: Smoke-build full-repository domain maps
+        run: |
+          python3 -B tools/maps/build.py --output tools/maps/_site
+          test -f tools/maps/_site/index.html
+          test -f tools/maps/_site/reductions.html
+          test -f tools/maps/_site/crypto.html
+          test -f tools/maps/_site/algorithms.html
+          test -f tools/maps/_site/models.html
+          test -f tools/maps/_site/blueprints.html
+          test -f tools/maps/_site/errata.html
+          test -f tools/maps/_site/search-index.json
+          size=$(du -sb tools/maps/_site | cut -f1)
+          echo "Generated maps size: $size bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$size" -gt 5242880 ]; then
+            echo "::error::Generated maps directory exceeds 5 MB ($size bytes)"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: domain-maps
+          path: tools/maps/_site
+          if-no-files-found: error
