@@ -3943,6 +3943,19 @@ The paper's text was not inspected (it is paywalled).
 The definitions of reproduction, production, history and exhaustive history, and the statements that the exhaustive history is unique and has the fewest components (so that the complexity `c(S)` is its number of components), were taken from secondary summaries.
 No theorem numbers are cited.
 
+<a id="lerch1903"></a>
+## lerch1903
+
+Matyáš Lerch.
+"Sur un point de la théorie des fonctions génératrices d'Abel."
+*Acta Mathematica* 27, 339–351, 1903 (bibliography key `Lerch1903`).
+Open DML-CZ scan https://dml.cz/handle/10338.dmlcz/501554 (PDF `Lerch_01-0000-179_1.pdf`, 14 PDF pages: a DML-CZ cover page and printed pp. 339–351, SHA-256 `b5345ec197da5450baed3b8a1b8b977ab04cca6ad7e9dbf218bd53e72af87487`); MR 1554991, JFM 34.0424.03 as listed on the DML-CZ record.
+Journal, volume, year and pages were checked against the scan's cover page and running heads; no DOI was checked.
+Read on 2026-11-29: §II, pp. 345–347, equations (5), (5°) and (6) and the theorem stated on p. 347.
+For a real function `φ` on `(0, ∞)` whose integral `J(a) = ∫₀^∞ e^{-ax} φ(x) dx` exists, as an improper integral, at a real `a = c`, the integral exists for all `a > c`, and if `J` vanishes at the positive terms `b + μα` (`μ = 1, 2, 3, …`) of an arithmetic progression, the substitution `e^{-αx} = z` gives vanishing moments `∫₀¹ z^{μ-1} χ(z) dz = 0` of a continuous `χ` built from the primitive of `e^{-cz} φ(z)`; Weierstrass approximation then gives `χ = 0` and `φ = 0` except at most on "un certain ensemble intégrable".
+[Uniqueness.lean](../CslibFrontier/Foundations/Analysis/LaplaceTransform/Uniqueness.lean) cites it as the primary source for `ae_eq_zero_of_laplace_add_nat_mul_eq_zero`, which assumes absolute Bochner convergence at a possibly complex first term `s₀` of the progression `s₀ + n l`, `n = 0, 1, …`, for a function with values in a complex Banach space, and concludes `f = 0` Lebesgue-almost everywhere on `(0, ∞)`.
+The same module cites Widder, *The Laplace Transform* (1941), Chapter II, §6, as background; its detailed locators were not checked against a publicly accessible copy.
+
 <a id="leskovecrajaramanullman20"></a>
 ## leskovecrajaramanullman20
 

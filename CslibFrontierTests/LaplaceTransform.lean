@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests of Laplace transforms and transfer functions)
 
 import CslibFrontier.Foundations.Analysis.LaplaceTransform.Deriv
+import CslibFrontier.Foundations.Analysis.LaplaceTransform.Uniqueness
 import CslibFrontier.Foundations.Analysis.ODE.LaplaceImpulseResponse
 import CslibFrontierTests.TransferFunction
 import Mathlib.Analysis.Calculus.Deriv.Mul
@@ -39,9 +40,18 @@ A `module` client using the public statements only.
   measure cutoffs over `[0, R]` tend to it. `ℒ[δ_a] = exp (-a s)`; convolution with `δ_a` delays,
   `ℒ[δ_a ⋆ g] = exp (-a s) ℒ[g]`.
 * Impulse responses as measures: a pure gain `y = 2 u` has `h = 2 δ₀` and `ℒ[h] = H = 2`, while
-  the function transform of its response kernel is `0 = H - D`; for the RC circuit
-  `ℒ[h] = 1 / (τ s + 1)`, and the response to an impulse input at `a ≥ 0` has transform
-  `exp (-a s) / (τ s + 1)`.
+  the function transform of its response kernel is `0 = H - D`; for the RC circuit with `τ > 0`,
+  `ℒ[h] = 1 / (τ s + 1)` on `re s > -1/τ`, and on the same half-plane the response to an impulse
+  input at `a ≥ 0` has transform `exp (-a s) / (τ s + 1)`.
+* Uniqueness (Lerch's theorem), reusing the fixtures above: `exp (-t) ∗ exp (-t) = t exp (-t)`
+  a.e. on `(0, ∞)`, since both have transform `1 / (s + 1) ^ 2` on `re s > -1`; the continuous
+  form identifies `exp (-t)` with any continuous function of exponential order with transform
+  `1 / (s + 1)`; a function whose transform converges absolutely at `1` and vanishes at
+  `1, 3, 5, …` is `0` a.e. A second RC realization `rc'`, `A = -1/τ`, `B = 1`, `C = 1/τ`, has the
+  same transfer function as `rc` for every `τ`: for `τ > 0` it is `1 / (τ s + 1)` on
+  `re s > -1/τ` (`transferFunction_rc`), and for `τ = 0` both are `0`. So the two realizations
+  have the same impulse response on `[0, ∞)` and the same zero-state output for every continuous
+  input.
 -/
 
 set_option linter.privateModule false
@@ -69,6 +79,12 @@ theorem laplace_mul_exp_neg {s : ℂ} (hs : -1 < s.re) :
     laplace (fun t : ℝ => (t : ℂ) * Complex.exp (-t)) s = 1 / (s + 1) ^ 2 := by
   have h := laplace_mul_cexp (a := -1) (s := s) (by simpa using hs)
   simp only [neg_one_mul, sub_neg_eq_add] at h
+  exact h
+
+theorem laplaceConvergent_mul_exp_neg {s : ℂ} (hs : -1 < s.re) :
+    LaplaceConvergent (fun t : ℝ => (t : ℂ) * Complex.exp (-t)) s := by
+  have h := laplaceConvergent_mul_cexp (a := -1) (s := s) (by simpa using hs)
+  simp only [neg_one_mul] at h
   exact h
 
 theorem norm_exp_neg_le (t : ℝ) : ‖Complex.exp (-t)‖ ≤ 1 * Real.exp (-1 * t) := by
@@ -107,7 +123,7 @@ example {s : ℂ} (hs : 2 < s.re) :
   simp
 
 /-- The convolution theorem for `exp (-t) ∗ exp (-t)` (which is `t exp (-t)`). -/
-example {s : ℂ} (hs : -1 < s.re) :
+theorem laplace_causalConvolution_exp_neg {s : ℂ} (hs : -1 < s.re) :
     laplace (causalConvolution (ContinuousLinearMap.mul ℂ ℂ) (fun t : ℝ => Complex.exp (-t))
       (fun t : ℝ => Complex.exp (-t))) s = 1 / (s + 1) ^ 2 := by
   rw [laplace_causalConvolution _ (laplaceConvergent_exp_neg hs) (laplaceConvergent_exp_neg hs),
@@ -450,5 +466,67 @@ example {τ : ℝ} (hτ : 0 < τ) {s : ℂ} (hs : -τ⁻¹ < s.re) {a : ℝ} (ha
   simp only [mulVec, dotProduct, Fin.sum_univ_one]
   rw [transferFunction_rc hτ.ne' (mul_add_one_ne_zero hτ hs)]
   simp [mul_comm, div_eq_mul_inv]
+
+/-! ### Uniqueness (Lerch's theorem) -/
+
+/-- **The convolution `exp (-t) ∗ exp (-t)` is `t exp (-t)`**, a.e. on `(0, ∞)`, recovered from
+the two transforms by Lerch's theorem. -/
+example : causalConvolution (ContinuousLinearMap.mul ℂ ℂ) (fun t : ℝ => Complex.exp (-t))
+      (fun t : ℝ => Complex.exp (-t)) =ᵐ[volume.restrict (Ioi 0)]
+    fun t : ℝ => (t : ℂ) * Complex.exp (-t) := by
+  have h : -1 < ((-1 / 2 : ℝ) : ℂ).re := by simp; norm_num
+  refine ae_eq_of_laplace_eq (σ := -1 / 2) (laplaceConvergent_causalConvolution _
+    (laplaceConvergent_exp_neg h) (laplaceConvergent_exp_neg h)) (laplaceConvergent_mul_exp_neg h)
+    fun s hs => ?_
+  have hs' : -1 < (s : ℂ).re := by simp; linarith
+  rw [laplace_causalConvolution_exp_neg hs', laplace_mul_exp_neg hs']
+
+/-- **Identification by the continuous form.** A function continuous on `[0, ∞)`, bounded by
+`M exp (-t)`, with transform `1 / (s + 1)` at every real `s > -1`, is `exp (-t)` on `[0, ∞)`. -/
+example {f : ℝ → ℂ} {M : ℝ} (hf : ContinuousOn f (Ici 0))
+    (hM : ∀ t ∈ Ioi (0 : ℝ), ‖f t‖ ≤ M * Real.exp (-1 * t))
+    (hL : ∀ s : ℝ, -1 < s → laplace f s = 1 / (s + 1)) :
+    EqOn f (fun t : ℝ => Complex.exp (-t)) (Ici 0) :=
+  eqOn_of_laplace_eq_of_norm_le_exp hf (Continuous.continuousOn (by fun_prop)) hM
+    (fun t _ => norm_exp_neg_le t) fun s hs => by
+      rw [hL s hs, laplace_exp_neg (by simpa using hs)]
+
+/-- A function whose transform converges absolutely at `1` and vanishes at `1 + 2 n` is `0`
+a.e. -/
+example {f : ℝ → ℂ} (hf : LaplaceConvergent f 1) (h : ∀ n : ℕ, laplace f (1 + n * 2) = 0) :
+    f =ᵐ[volume.restrict (Ioi 0)] 0 :=
+  ae_eq_zero_of_laplace_add_nat_mul_eq_zero (l := 2) two_pos hf fun n => by
+    simpa using h n
+
+/-- A second realization of the RC transfer function, with the gain `1/τ` moved from `B` to
+`C`. -/
+noncomputable abbrev rc' (τ : ℝ) : LTISystem (Fin 1) (Fin 1) (Fin 1) :=
+  ⟨!![-τ⁻¹], !![1], !![τ⁻¹], !![0]⟩
+
+/-- The two RC realizations have the same transfer function, for every `τ` and `s`. -/
+theorem transferFunction_rc' (τ : ℝ) (s : ℂ) :
+    (rc' τ).transferFunction s = (rc τ).transferFunction s := by
+  unfold LTISystem.transferFunction
+  ext i j
+  fin_cases i
+  fin_cases j
+  simp [Matrix.mul_apply]
+  ring
+
+/-- **The RC circuit, impulse response.** The two realizations have the same response kernel on
+`[0, ∞)`, recovered from their transfer functions by Lerch's theorem. -/
+example (τ : ℝ) {t : ℝ} (ht : 0 ≤ t) : (rc τ).responseKernel t = (rc' τ).responseKernel t :=
+  LTISystem.responseKernel_eq_of_transferFunction_eq (ω := 0)
+    (fun s _ => (transferFunction_rc' τ s).symm) ht
+
+/-- **The RC circuit, zero-state response.** For every continuous input, the two realizations
+started at rest have the same output on `[0, ∞)`. -/
+example (τ : ℝ) {u : ℝ → Fin 1 → ℝ} {x x' : ℝ → Fin 1 → ℝ}
+    (hx : (rc τ).IsSolutionOn u x (Ici 0)) (hx₀ : x 0 = 0)
+    (hx' : (rc' τ).IsSolutionOn u x' (Ici 0)) (hx'₀ : x' 0 = 0) (hu : ContinuousOn u (Ici 0))
+    {t : ℝ} (ht : 0 ≤ t) :
+    (rc τ).C *ᵥ x t + (rc τ).D *ᵥ u t = (rc' τ).C *ᵥ x' t + (rc' τ).D *ᵥ u t :=
+  hx.output_eq_of_transferFunction_eq (ω := 0) (fun s _ => (transferFunction_rc' τ s).symm)
+    hx₀ hx' hx'₀ hu ht
 
 end CslibFrontierTests.LaplaceTransform
