@@ -5842,6 +5842,9 @@ Chapter 1 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds
 Cited by `CslibFrontier/GameTheory/Bimatrix/{CorrelatedPolytope,ZeroSum}.lean` and `CslibFrontier/GameTheory/Cooperative/{Basic,ShapleyValue,SpanningTreeCore}.lean`.
 Checked firsthand on 2026-11-29 against the 2007 CUP book PDF (`nrtv-2007.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`): Exercise 1.8 (printed p. 28, PDF p. 49: minimum spanning tree cost-sharing game on a complete graph with root `0`, and Bird's rooted-MST first-edge-to-root cost-sharing rule lying in the core; formalized for arbitrary real edge costs in [SpanningTreeCore.lean](../CslibFrontier/GameTheory/Cooperative/SpanningTreeCore.lean)).
 
+Cited by `CslibFrontier/GameTheory/Bimatrix/{CorrelatedPolytope,ZeroSum}.lean`, `CslibFrontier/GameTheory/Cooperative/{Basic,ShapleyValue}.lean`, and `CslibFrontier/GameTheory/Strategic/ThreePlayerZeroSum.lean`.
+Checked firsthand on 2026-11-29 against the 2007 CUP book PDF (`nrtv-2007.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`): Exercise 1.3 (printed p. 26, PDF p. 47: reduction from general two-player matrix games to three-player zero-sum games via a dummy third player with payoff `-(A_{ij} + B_{ij})`, establishing exact pure/mixed/approximate Nash correspondence and a polynomial-time search reduction on rational encodings; formalized in [ThreePlayerZeroSum.lean](../CslibFrontier/GameTheory/Strategic/ThreePlayerZeroSum.lean)).
+
 <a id="tardoswexler07"></a>
 ## tardoswexler07
 

@@ -5951,6 +5951,7 @@ public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension.Constant
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearSystemPerfect
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Simon
+public import CslibFrontier.GameTheory.Strategic.ThreePlayerZeroSum
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Chain
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Core
 public import CslibFrontier.Computability.PointerMachine.WordRAM.NaturalSimulation
