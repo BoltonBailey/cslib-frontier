@@ -67,6 +67,8 @@ class ScanTests(unittest.TestCase):
             5: [comment("Still working on it.", ago(48), AUTHOR),
                 comment("Ping?", ago(1), "someone")],
             6: [notice(ago(200)), commit(ago(180))],
+            7: [comment("RELEASED by=agy-7 reason=session stopped", ago(200), AUTHOR)],
+            8: [comment("RELEASED by=fake reason=unrelated", ago(200), "unrelated")],
         }
         changes = {
             10: [comment(f"**REQUEST_CHANGES** at {sha(10)} by `rev`", ago(72))],
@@ -82,6 +84,21 @@ class ScanTests(unittest.TestCase):
                  notice(ago(50), "changes"),
                  comment("> Changes were requested...\n> <!-- stale-notice:changes -->\n\n"
                          "Working on a fix now.", ago(40), AUTHOR)],
+            # Released by author BEFORE a later unanswered change request: must not be converted.
+            18: [comment("RELEASED by=agy-18 reason=session stopped", ago(96), AUTHOR),
+                 comment(f"**REQUEST_CHANGES** at {sha(18)} by `rev`", ago(72))],
+            # Released by author with an unverified TAKEOVER before a later change request: still excluded.
+            19: [comment("RELEASED by=agy-19 reason=session stopped", ago(96), AUTHOR),
+                 comment("TAKEOVER by=outsider", ago(84), "outsider", author_association="NONE"),
+                 comment(f"**REQUEST_CHANGES** at {sha(19)} by `rev`", ago(72))],
+            # Forged RELEASED from an unrelated account does not block stalled-change handling.
+            31: [comment("RELEASED by=fake reason=unrelated", ago(96), "unrelated"),
+                 comment(f"**REQUEST_CHANGES** at {sha(31)} by `rev`", ago(72))],
+            # Authorized collaborator TAKEOVER closes the release, so a later unanswered request counts.
+            32: [comment("RELEASED by=agy-32 reason=session stopped", ago(96), AUTHOR),
+                 comment("TAKEOVER by=coord-1", ago(84), "coord",
+                         author_association="COLLABORATOR"),
+                 comment(f"**REQUEST_CHANGES** at {sha(32)} by `rev`", ago(72))],
         }
         claims = {
             20: [],
@@ -117,7 +134,7 @@ class ScanTests(unittest.TestCase):
 
     def test_drafts_without_author_activity(self):
         drafts = self.kind("drafts")
-        self.assertEqual(sorted(drafts), [1, 3, 4, 6])
+        self.assertEqual(sorted(drafts), [1, 3, 4, 6, 8])
         self.assertEqual(drafts[1]["activity"], "2026-11-20T12:00Z")
         self.assertTrue(drafts[3]["skip"])
         self.assertEqual((drafts[4]["skip"], drafts[4]["window_passed"]), (True, True))
@@ -125,8 +142,23 @@ class ScanTests(unittest.TestCase):
 
     def test_unanswered_change_requests(self):
         changes = self.kind("changes")
-        self.assertEqual(sorted(changes), [10, 15])
+        self.assertEqual(sorted(changes), [10, 15, 31, 32])
         self.assertEqual((changes[10]["sha"], changes[10]["node_id"]), (sha(10), "N10"))
+
+    def test_draft_stalled_skips_released_pr_with_later_change_request(self):
+        released_pr = {**pr(18), "user": {"login": AUTHOR}}
+        events = [
+            comment("RELEASED by=agy-18 reason=session stopped", ago(96), AUTHOR),
+            comment(f"**REQUEST_CHANGES** at {sha(18)} by `rev`", ago(72)),
+        ]
+        gh = fake_github({
+            f"repos/{REPO}/pulls?state=open&per_page=100": [released_pr],
+            **timeline_routes({18: events}),
+        })
+        found = sn.scan(gh, {"changes"}, NOW, args(draft_stalled=True))
+        self.assertEqual(found, [])
+        self.assertTrue(sn.apply(gh, found, args(draft_stalled=True), sleep=lambda s: None))
+        self.assertEqual(gh._run.writes(), [])
 
     def test_claims_without_claimant_activity(self):
         claims = self.kind("claims")

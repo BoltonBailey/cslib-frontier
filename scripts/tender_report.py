@@ -5,7 +5,7 @@ Usage: python3 scripts/tender_report.py [--pr N ...] [--json] [--jobs 4] [--repo
 
 Read-only: it never comments, queues, pushes or restacks. It reads each open non-draft PR's
 timeline (comments, submitted reviews, pushes, base changes and merge-queue events) through the
-REST API and reports:
+REST API, and also checks open draft PRs for author-posted `RELEASED` lines, reporting:
 
 * **Ready to queue**: approved at the exact current head (a submitted approving review on that
   commit, or a verdict line `**APPROVE** at <sha>` naming it), with no request for changes after
@@ -29,13 +29,18 @@ REST API and reports:
 * **Expired HOLD lines** that no release line answered, for a coordinator to sweep after
   checking that the condition no longer applies or that the owner was notified.
 * **Expired review CLAIMs with no verdict** after them.
+* **Released to coordinators**: open PRs (draft or ready) whose PR author posted
+  `RELEASED by=<id> reason=<text>` with no later authorized `TAKEOVER by=<id>` (from a repository
+  collaborator, member or owner, or from the returning PR author), for a coordinator to take over
+  (policy/review.md, Release). Any unverified `TAKEOVER` line is noted rather than clearing the
+  release.
 
 The approval, holds and claims are read from PR bodies, comments and review bodies, not inline
 review comments or linked issues. "Approved" means agent or human review recorded in the PR; the
 report does not judge whether the review was sufficient, and the queueing reviewer still rereads
 the discussion. Mergeability is GitHub's cached answer for the current base.
 
-Cost: about one REST call per open non-draft PR (two for long timelines), plus two per approved
+Cost: about one REST call per open PR (two for long timelines), plus two per approved
 candidate. It refuses to start when the account has fewer than `--min-remaining` REST calls left.
 Exit status: 0 when the report was produced, 2 when GitHub could not be read.
 """
@@ -210,16 +215,20 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
         missing = wanted - {p["number"] for p in scan}
         if missing:
             raise gr.GitHubError("not open: " + ", ".join(f"#{n}" for n in sorted(missing)))
+        drafts = []
     else:
         scan = [p for p in pulls if not p.get("draft")]
+        drafts = [p for p in pulls if p.get("draft")]
     scan.sort(key=lambda p: p["number"])
-    timelines = gr.parallel(lambda p: gh.timeline(p["number"]), scan, jobs)
-    analyses = [analyze(p, events, maintainer) for p, events in zip(scan, timelines)]
+    drafts.sort(key=lambda p: p["number"])
+    timelines = gr.parallel(lambda p: gh.timeline(p["number"]), scan + drafts, jobs)
+    analyses = [analyze(p, events, maintainer) for p, events in zip(scan, timelines[:len(scan)])]
+    draft_items = [(p, gr.posts(p, events)) for p, events in zip(drafts, timelines[len(scan):])]
 
-    report = {"repo": gh.repo, "generated_at": gr.fmt_time(now), "scanned": len(scan),
-              "drafts_skipped": 0 if numbers else len(pulls) - len(scan),
+    report = {"repo": gh.repo, "generated_at": gr.fmt_time(now),
+              "scanned": len(scan) + len(drafts), "drafts_scanned": len(drafts),
               "ready": [], "needs_check": [], "blocked": [], "restack": [],
-              "expired_holds": [], "stale_claims": []}
+              "expired_holds": [], "stale_claims": [], "released": []}
 
     def row(a: Analysis, **extra) -> dict:
         approval = (a.other_approval if a.other_approval and not a.at_head
@@ -227,6 +236,24 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
         return {"number": a.number, "title": a.pr.get("title", ""), "url": a.pr.get("html_url", ""),
                 "head": a.head, "approval_url": approval.url if approval else "",
                 "approval_age": gr.fmt_age(now, approval.when) if approval else "", **extra}
+
+    def release_row(pr_data: dict, release: gr.Release, analysis: Analysis | None = None) -> dict:
+        extra = {
+            "draft": bool(pr_data.get("draft")),
+            "by": release.by,
+            "reason": release.reason,
+            "release_url": release.post.url,
+            "since": gr.fmt_age(now, release.post.when),
+            "unverified_takeovers": [
+                {"by": t.by, "author": t.post.author, "url": t.post.url}
+                for t in release.unverified_takeovers
+            ],
+        }
+        if analysis is not None:
+            return row(analysis, **extra)
+        return {"number": pr_data["number"], "title": pr_data.get("title", ""),
+                "url": pr_data.get("html_url", ""), "head": pr_data["head"]["sha"],
+                "approval_url": "", "approval_age": "", **extra}
 
     def restack(a: Analysis, where: str) -> None:
         approved = a.approval.sha
@@ -245,6 +272,9 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
 
     candidates = []
     for a in analyses:
+        pr_author = (a.pr.get("user") or {}).get("login", "")
+        if release := gr.open_release(a.posts, author=pr_author):
+            report["released"].append(release_row(a.pr, release, a))
         for hold in a.holds:
             if hold.state(now) == "expired":
                 report["expired_holds"].append({
@@ -323,6 +353,11 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
             report["needs_check"].append({**entry, "reasons": checks})
         else:
             report["ready"].append(entry)
+    for pr_data, items in draft_items:
+        pr_author = (pr_data.get("user") or {}).get("login", "")
+        if release := gr.open_release(items, author=pr_author):
+            report["released"].append(release_row(pr_data, release))
+    report["released"].sort(key=lambda e: e["number"])
     return report
 
 
@@ -333,6 +368,20 @@ def pr_cell(entry: dict) -> str:
     return f"[#{entry['number']}]({entry['url']}) {title}"
 
 
+def release_reason_cell(entry: dict) -> str:
+    text = gr.markdown_cell(gr.excerpt(entry["reason"], 100))
+    extra = entry.get("unverified_takeovers") or []
+    if not extra:
+        return text
+    notes = ", ".join(
+        f"[`{t['by']}`]({t['url']}) (`{t['author']}`)" if t.get("url")
+        else f"`{t['by']}` (`{t['author']}`)"
+        for t in extra
+    )
+    suffix = f"Unverified TAKEOVER: {notes}"
+    return f"{text}; {suffix}" if text else suffix
+
+
 def approval_cell(entry: dict) -> str:
     if not entry.get("approval_url"):
         return ""
@@ -340,10 +389,12 @@ def approval_cell(entry: dict) -> str:
 
 
 def render(report: dict) -> str:
+    n_drafts = report.get("drafts_scanned", 0)
+    drafts_note = (f" ({n_drafts} {'draft' if n_drafts == 1 else 'drafts'} checked for releases "
+                   "only)" if n_drafts else "")
     out = [f"# Tender report for {report['repo']} at {report['generated_at']}", "",
-           f"Scanned {report['scanned']} open PRs"
-           + (f" ({report['drafts_skipped']} drafts skipped)" if report["drafts_skipped"] else "")
-           + ". Read-only: nothing was queued or posted. Reread each PR before acting.", ""]
+           f"Scanned {report['scanned']} open PRs{drafts_note}"
+           ". Read-only: nothing was queued or posted. Reread each PR before acting.", ""]
 
     out += [f"## Ready to queue ({len(report['ready'])})", ""]
     if report["ready"]:
@@ -353,6 +404,14 @@ def render(report: dict) -> str:
         out += ["", "Queue commands, for a non-author, from a trusted checkout of current `main`:",
                 "", "```bash"] + [e["command"] for e in report["ready"]] + ["```"]
     out.append("")
+
+    out += [f"## Released to coordinators ({len(report['released'])})", ""]
+    if report["released"]:
+        out += ["| PR | Released by | Since | Reason |", "|---|---|---|---|"]
+        out += [f"| {pr_cell(e)}{' (draft)' if e.get('draft') else ''} | `{e['by']}` | "
+                f"[{e['since']} ago]({e['release_url']}) | {release_reason_cell(e)} |"
+                for e in report["released"]]
+        out.append("")
 
     sections = [("needs_check", "Needs a human-readable check", "reasons"),
                 ("blocked", "Approved at the head, not ready", "reasons")]

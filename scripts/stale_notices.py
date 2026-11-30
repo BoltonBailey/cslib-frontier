@@ -9,12 +9,14 @@ Dry run by default: it reads and reports. `--apply` posts the notices it lists, 
 also converts the stalled change requests to drafts, and nothing ever closes a PR or an issue.
 It finds:
 
-* **drafts**: open draft PRs with no author activity for `--draft-days` (default 7) days;
+* **drafts**: open draft PRs with no author activity for `--draft-days` (default 7) days (excluding
+  PRs currently released to coordinators via an author-posted `RELEASED` line);
 * **claims**: open issues with an `Owner:` or `Claimed by`/`Claiming` line (in the body or a
   comment, not answered by a later `Released`/`Unclaimed` line) whose claimant has shown no activity
   for `--claim-days` (default 3) days and that no open PR cross-references;
 * **changes**: open non-draft PRs whose latest verdict requests changes, with no push and no author
-  response for `--changes-hours` (default 48) hours.
+  response for `--changes-hours` (default 48) hours (excluding PRs currently released to
+  coordinators, which are taken over rather than converted to draft under policy/workflow.md).
 
 Author activity is the PR's creation, commits and force pushes, and the author's comments and
 reviews, leaving out verdict, `HOLD` and `CLAIM` lines and earlier notices. On the shared account
@@ -104,7 +106,14 @@ def author_activity(pr: dict, events: list[dict], items: list[gr.Post], marker: 
 
 def change_request(pr: dict, events: list[dict], items: list[gr.Post],
                    marker: str) -> gr.Verdict | None:
-    """The latest verdict when it requests changes and nothing has answered it."""
+    """The latest verdict when it requests changes and nothing has answered it.
+
+    PRs with an open author-posted `RELEASED` line are excluded so they are taken over rather
+    than noticed or converted to draft.
+    """
+    author = (pr.get("user") or {}).get("login", "")
+    if gr.open_release(items, author=author):
+        return None
     found = gr.verdicts(items)
     if not found or found[-1].decision != "REQUEST_CHANGES":
         return None
@@ -119,7 +128,6 @@ def change_request(pr: dict, events: list[dict], items: list[gr.Post],
                 return None
         elif event.get("event") in PUSH_EVENTS and gr.parse_time(event["created_at"]) > after:
             return None
-    author = (pr.get("user") or {}).get("login", "")
     if any(p.seq > request.post.seq and p.author == author and not is_notice(p, marker)
            and not is_record(p) for p in items):
         return None
@@ -200,7 +208,9 @@ def notice_text(entry: dict, converted: bool = False) -> str:
         return (f"This draft has had no author activity since {entry['activity']} "
                 f"({entry['idle']}): no push and no comment from its author. If it is still in "
                 "progress, a push or a one-line status comment is enough. If it is superseded, "
-                "please say so and link the successor. Nothing is closed automatically.")
+                "please say so and link the successor. If you have stopped work on it, post "
+                "`RELEASED by=<id> reason=<text>` so that a coordinator can finish it. Nothing is "
+                "closed automatically.")
     if entry["kind"] == "claims":
         return (f"The claim on this issue ({entry['detail']}) has had no visible activity since "
                 f"{entry['activity']} ({entry['idle']}), and no open PR references the issue. A "
@@ -209,7 +219,9 @@ def notice_text(entry: dict, converted: bool = False) -> str:
                 "automatically.")
     text = (f"Changes were requested at `{gr.short(entry['sha'])}` ({entry['request_url']}) on "
             f"{entry['activity']}, and there has been no push or author response for "
-            f"{entry['idle']}. Please push a fix or reply. Under AGENTS.md (Workers, item 3) a "
+            f"{entry['idle']}. Please push a fix or reply, or, if you have stopped, post "
+            "`RELEASED by=<id> reason=<text>` so that a coordinator can finish it. Under "
+            "AGENTS.md (Workers, item 3) a "
             "coordinator may reassign this PR 24 hours after this notice. Nothing is closed "
             "automatically.")
     if converted:
@@ -233,6 +245,9 @@ def scan(gh: gr.GitHub, kinds: set[str], now: datetime, args) -> list[dict]:
             items = gr.posts(pr, events)
             notice = last_notice(items, marker)
             if pr.get("draft"):
+                author = (pr.get("user") or {}).get("login", "")
+                if gr.open_release(items, author=author):
+                    continue
                 activity = author_activity(pr, events, items, marker)
                 if now - activity >= timedelta(days=args.draft_days):
                     found.append(item("drafts", pr, now, activity,
