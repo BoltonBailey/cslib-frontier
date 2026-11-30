@@ -7,11 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Algorithms.Lean.EditDistance.HirschbergBounds
-meta import CslibFrontier.Algorithms.Lean.EditDistance.HirschbergBounds
+import CslibFrontier.Algorithms.Lean.EditDistance.Hirschberg
+meta import CslibFrontier.Algorithms.Lean.EditDistance.Hirschberg
 
 /-!
-# Hirschberg reconstruction on directed costs and tied longest common subsequences
+# Pure divide-and-conquer Hirschberg correctness tests on directed costs and tied LCS witnesses
 -/
 
 -- Evaluate the compiled reconstruction on concrete input words.
@@ -38,6 +38,11 @@ private def directionalCosts : Costs Bool where
   let s := hirschbergAlign directionalCosts [true, true, true] [false]
   s.src == [true, true, true] && s.tgt == [false] && s.cost directionalCosts == 13
 
+example :
+    (hirschbergAlign directionalCosts [false] [true, true, true]).cost directionalCosts = 2 := by
+  rw [(hirschbergAlign_spec _ _ _).2.2]
+  decide
+
 -- Width zero and a long single-column alignment exercise the degenerate subproblems.
 #guard hirschbergAlign directionalCosts [] [true, false] == [.ins true, .ins false]
 #guard
@@ -49,10 +54,6 @@ example : (hirschbergLCS [0, 1, 0] [1, 0, 1]).length = 2 := by
   rw [(hirschbergLCS_spec _ _).2.2]
   decide
 
--- The empty side visits only the output letters. The unequal-length example transposes
--- before splitting and the equal-length one takes two singleton leaves.
-#guard hirschbergProfile Costs.unit [0, 1, 2, 3] ([] : List Nat) = ⟨4, 0⟩
-#guard hirschbergProfile Costs.unit [0] ([0, 1] : List Nat) = ⟨19, 6⟩
-#guard hirschbergProfile Costs.unit [0, 1] ([0, 1] : List Nat) = ⟨28, 9⟩
+#guard hirschbergLCS [0, 1, 0] [1, 0, 1] == [1, 0] || hirschbergLCS [0, 1, 0] [1, 0, 1] == [0, 1]
 
 end CslibFrontierTests.Hirschberg
