@@ -15,8 +15,8 @@ public import CslibFrontierTests.Trakhtenbrot
 Sentencehood on small examples, the existential closure, a concrete tuple gadget (a tuple of the
 interpreted relation and a non-tuple), argument padding from arity `2` to higher arities (along with
 non-binary and `l = 1` controls), the reduction to one relation symbol of arity `l ≥ 2` on a
-finitely satisfiable formula and on the axiom of infinity, and the headline theorems specialised to
-binary and ternary vocabularies. -/
+finitely satisfiable formula and on the axiom of infinity, and the fixed-vocabulary `RawFormula`
+undecidability and non-r.e. steps specialised to binary and ternary vocabularies. -/
 
 @[expose] public section
 
@@ -124,7 +124,7 @@ example :
   ⟨isSentenceOver_neg.2 (isSentenceOver_singleRel (by decide) infAx),
     (finValid_neg_iff _).2 fun h => not_finSat_infAx ((finSat_singleRel 5 3 infAx).1 h)⟩
 
-/-! ### The headline theorems for concrete vocabularies -/
+/-! ### Fixed-vocabulary `RawFormula` steps for concrete vocabularies -/
 
 /-- One binary and one unary relation symbol: finite satisfiability is undecidable. -/
 example : ¬∃ f : RawFormula → Bool, Computable f ∧

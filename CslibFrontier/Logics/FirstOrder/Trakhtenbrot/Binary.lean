@@ -13,21 +13,23 @@ public import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Undecidability
 import CslibFrontier.Foundations.Computability.ComputablePred
 
 /-!
-# Trakhtenbrot's theorem for a fixed vocabulary with a relation of arity at least two
+# Reduction of raw-formula finite satisfiability to a single relation symbol of arity at least two
 
-**Trakhtenbrot's theorem** for a fixed relational vocabulary (extending [Libkin2004], Theorem 9.2):
-for every relational vocabulary `σ` containing a relation symbol of arity `l ≥ 2`, finite
-satisfiability of first-order sentences over `σ` is undecidable
-(`Cslib.Logic.FO.RawFormula.not_exists_computable_finSat_of_mem`). Since finite satisfiability is
-r.e. (`Cslib.Logic.FO.RawFormula.rePred_finSat`), the finitely valid sentences over `σ` do not
-form an r.e. set (compare [Libkin2004], Corollary 9.3;
-`Cslib.Logic.FO.RawFormula.not_exists_rePred_finValid_of_mem`), so no effective proof system for
-sentences over `σ` is sound and complete for finite validity
-(`Cslib.Logic.FO.RawFormula.exists_isSentenceOver_finValid_unprovable`).
+Intermediate `Cslib.Logic.FO.RawFormula` vocabulary-compression step toward Trakhtenbrot's
+theorem (after [Libkin2004], Theorem 9.2 and Corollary 9.3), not the Mathlib
+`FirstOrder.Language.Sentence` endpoint: all formulas here use the library-local flat syntax
+`RawFormula`, where relation symbols are natural numbers and a vocabulary is a set `σ : Set (ℕ × ℕ)`
+of `(symbol, arity)` pairs. `CslibFrontier/Logics/FirstOrder/Trakhtenbrot/Sentence.lean` composes
+the primitive recursive reduction `Cslib.Logic.FO.RawFormula.singleRel` defined here with variable
+leveling and `BoundedFormula.fromRaw` to prove Trakhtenbrot's theorem and the monadic decidability
+dichotomy for Mathlib's `L.Sentence` over finite relational languages
+(`FirstOrder.Language.Sentence.not_computablePred_finSat`,
+`FirstOrder.Language.Sentence.not_rePred_finValid`,
+`FirstOrder.Language.Sentence.computablePred_finSat_iff`).
 
-The proof reduces finite satisfiability of arbitrary raw formulas, undecidable by
-`Cslib.Logic.FO.RawFormula.not_computablePred_finSat`, along the primitive recursive map
-`Cslib.Logic.FO.RawFormula.singleRel s l`, whose values for `2 ≤ l` are sentences over `{(s, l)}`:
+The reduction `Cslib.Logic.FO.RawFormula.singleRel s l` maps arbitrary raw formulas (whose finite
+satisfiability is undecidable by `Cslib.Logic.FO.RawFormula.not_computablePred_finSat`) to raw
+sentences over `{(s, l)}` for `2 ≤ l`:
 
 1. `uniformize` rewrites all relation symbols as the single symbol `0`, coding each symbol and
    arity in the length of a padded argument list
@@ -37,26 +39,22 @@ The proof reduces finite satisfiability of arbitrary raw formulas, undecidable b
 3. the existential closure turns the result into a sentence
    (`CslibFrontier/Logics/FirstOrder/Raw/Sentence.lean`), and `rename [s]` moves the binary symbol
    `0` to `s`;
-4. `padArgs l` pads each binary atom `R_s(x, y)` to arity `l` as `R_s(x, y, …, y)`.
+4. `padArgs l` pads each binary atom `R_s(x, y)` to arity `l` as `R_s(x, y, …, y)` (extending the
+   binary reduction of [Libkin2004], Theorem 9.2 and Corollary 9.3, to every arity `l ≥ 2`).
 
-[Libkin2004], Theorem 9.2 and Corollary 9.3, state the binary case `l = 2`; step 4 extends it to
-every arity `l ≥ 2`. Each step preserves finite satisfiability
-(`Cslib.Logic.FO.RawFormula.finSat_singleRel`).
-
-**Relation to `not_computablePred_finSat`.** `Cslib.Logic.FO.RawFormula.not_computablePred_finSat`
-rules out a decision procedure that is correct on all raw formulas. The theorems here only ask the
-procedure to be correct on sentences over `σ`, a set that may contain a single relation symbol of
-arity `l ≥ 2`, so they are strictly stronger statements.
-
-**Scope.** The sentences are library-local `Cslib.Logic.FO.RawFormula`s, with equality and
-relation symbols named by natural numbers; a vocabulary is a set of pairs (symbol, arity). The
-same theorems for Mathlib's `L.Sentence`, over a finite relational language with a relation symbol
-of arity at least `2`, are in `CslibFrontier/Logics/FirstOrder/Trakhtenbrot/Sentence.lean`.
+Each step preserves finite satisfiability (`Cslib.Logic.FO.RawFormula.finSat_singleRel`). For any
+raw vocabulary `σ : Set (ℕ × ℕ)` (finite or infinite) containing `(s, l)` with `2 ≤ l`, composing
+with `singleRel s l` rules out computable deciders for `FinSat` and r.e. characterizations of
+`FinValid` on `IsSentenceOver σ` (`not_exists_computable_finSat_of_mem`,
+`not_exists_rePred_finValid_of_mem`). These `RawFormula` statements strengthen
+`not_computablePred_finSat` by requiring correctness only on `IsSentenceOver σ`; for Mathlib's
+`L.Sentence`, finite relational languages are proved in `Sentence.lean`.
 
 ## Main definitions
 
 * `Cslib.Logic.FO.RawFormula.padArgs`: pad binary atoms `R(x, y)` to `R(x, y, …, y)` of arity `l`.
-* `Cslib.Logic.FO.RawFormula.singleRel`: the reduction to a single relation symbol `s` of arity `l`.
+* `Cslib.Logic.FO.RawFormula.singleRel`: the primitive recursive reduction to a single relation
+  symbol `s` of arity `l`.
 
 ## Main results
 
@@ -64,14 +62,13 @@ of arity at least `2`, are in `CslibFrontier/Logics/FirstOrder/Trakhtenbrot/Sent
   `Cslib.Logic.FO.RawFormula.primrec₂_padArgs`: argument padding from arity `2` to arity `l ≥ 2`.
 * `Cslib.Logic.FO.RawFormula.finSat_singleRel`,
   `Cslib.Logic.FO.RawFormula.isSentenceOver_singleRel`,
-  `Cslib.Logic.FO.RawFormula.primrec_singleRel`: the reduction.
-* `Cslib.Logic.FO.RawFormula.not_exists_computable_finSat_of_mem`: **Trakhtenbrot's theorem** for a
-  vocabulary containing a relation symbol of arity at least `2`.
-* `Cslib.Logic.FO.RawFormula.not_exists_rePred_finValid_of_mem`: finite validity of sentences over
-  such a vocabulary is not r.e.
-* `Cslib.Logic.FO.RawFormula.exists_isSentenceOver_finValid_not_of_rePred`,
-  `Cslib.Logic.FO.RawFormula.exists_isSentenceOver_finValid_unprovable`: no sound and complete
-  proof system for finite validity of sentences over such a vocabulary.
+  `Cslib.Logic.FO.RawFormula.primrec_singleRel`: properties of `singleRel`, consumed by
+  `FirstOrder.Language.Sentence.singleRel`.
+* `Cslib.Logic.FO.RawFormula.not_exists_computable_finSat_of_mem`,
+  `Cslib.Logic.FO.RawFormula.not_exists_rePred_finValid_of_mem`,
+  `Cslib.Logic.FO.RawFormula.exists_isSentenceOver_finValid_not_of_rePred`,
+  `Cslib.Logic.FO.RawFormula.exists_isSentenceOver_finValid_unprovable`: fixed-vocabulary
+  `RawFormula` undecidability and non-r.e. consequences on `IsSentenceOver σ`.
 
 ## References
 
@@ -208,8 +205,9 @@ private theorem finSat_rename_singleton {φ : RawFormula} (hφ : ∀ a ∈ φ.at
    fun ⟨M, hf, hn, I, v, h⟩ => ⟨M, hf, hn, fun _ => I 0, v, (realize_rename [s] _ φ v).2 <|
      (realize_congr_rel φ v fun _ _ hr => (Prod.mk.inj (hφ _ hr)).1 ▸ Iff.rfl).1 h⟩⟩
 
-/-- **The reduction to one relation symbol `s` of arity `l`** (for `2 ≤ l`): a sentence over
-`{(s, l)}` that is finitely satisfiable iff `φ` is. -/
+/-- Single-relation `RawFormula` reduction step (for `2 ≤ l`): maps an arbitrary `φ : RawFormula`
+to a raw sentence over `{(s, l)}` that is finitely satisfiable iff `φ` is, consumed by
+`FirstOrder.Language.Sentence.singleRel`. -/
 def singleRel (s l : ℕ) (φ : RawFormula) : RawFormula :=
   let ψ := uniformize φ.varBound φ
   padArgs l (rename [s] (exClosure (toGraph ψ.varBound ψ)))
@@ -238,11 +236,13 @@ theorem primrec_singleRel (s l : ℕ) : Primrec (singleRel s l) :=
   primrec₂_padArgs.comp (const l) (primrec₂_rename.comp (const [s])
     (primrec_exClosure.comp (primrec₂_toGraph.comp (primrec_varBound.comp hu) hu)))
 
-/-! ### Trakhtenbrot's theorem and its corollaries for a fixed vocabulary -/
+/-! ### Fixed-vocabulary `RawFormula` undecidability steps -/
 
-/-- **Trakhtenbrot's theorem** (extending [Libkin2004], Theorem 9.2): for every vocabulary `σ`
-containing a relation symbol of arity at least `2`, no computable procedure decides finite
-satisfiability of sentences over `σ`. -/
+/-- Intermediate fixed-vocabulary `RawFormula` undecidability step (after [Libkin2004],
+Theorem 9.2; the faithful Mathlib `FirstOrder.Language.Sentence` theorem for finite relational
+languages is `FirstOrder.Language.Sentence.not_computablePred_finSat`): for every raw vocabulary
+`σ : Set (ℕ × ℕ)` containing a `(symbol, arity)` pair `(s, l)` with `2 ≤ l`, no computable Boolean
+procedure decides `RawFormula.FinSat` on raw sentences satisfying `IsSentenceOver σ`. -/
 theorem not_exists_computable_finSat_of_mem {σ : Set (ℕ × ℕ)} {s l : ℕ} (hs : (s, l) ∈ σ)
     (hl : 2 ≤ l) :
     ¬∃ f : RawFormula → Bool, Computable f ∧
@@ -253,9 +253,11 @@ theorem not_exists_computable_finSat_of_mem {σ : Set (ℕ × ℕ)} {s l : ℕ} 
         have h := isSentenceOver_singleRel (s := s) hl φ
         rw [hfφ _ ⟨h.1, fun a ha => h.2 a ha ▸ hs⟩, finSat_singleRel]⟩
 
-/-- **Finite validity is not r.e.** (extending [Libkin2004], Corollary 9.3): for every vocabulary
-`σ` containing a relation symbol of arity at least `2`, the finitely valid sentences over `σ` do
-not form an r.e. set. -/
+/-- Intermediate fixed-vocabulary `RawFormula` non-r.e. step (after [Libkin2004], Corollary 9.3;
+the faithful Mathlib `FirstOrder.Language.Sentence` theorem for finite relational languages is
+`FirstOrder.Language.Sentence.not_rePred_finValid`): for every raw vocabulary `σ : Set (ℕ × ℕ)`
+containing `(s, l)` with `2 ≤ l`, no r.e. predicate on `RawFormula` agrees with
+`RawFormula.FinValid` on raw sentences satisfying `IsSentenceOver σ`. -/
 theorem not_exists_rePred_finValid_of_mem {σ : Set (ℕ × ℕ)} {s l : ℕ} (hs : (s, l) ∈ σ)
     (hl : 2 ≤ l) :
     ¬∃ S : RawFormula → Prop, REPred S ∧ ∀ φ, IsSentenceOver σ φ → (S φ ↔ FinValid φ) :=
@@ -267,18 +269,22 @@ theorem not_exists_rePred_finValid_of_mem {σ : Set (ℕ × ℕ)} {s l : ℕ} (h
         rw [hSφ _ (isSentenceOver_neg.2 ⟨h.1, fun a ha => h.2 a ha ▸ hs⟩),
           finValid_neg_iff, finSat_singleRel, finValid_iff_not_finSat_neg]
 
-/-- **Incompleteness for finite validity.** For every vocabulary `σ` containing a relation symbol of
-arity at least `2`, every r.e. set of finitely valid sentences misses some finitely valid sentence
-over `σ`. -/
+/-- Fixed-vocabulary `RawFormula` corollary of `not_exists_rePred_finValid_of_mem` (not the
+Mathlib `FirstOrder.Language.Sentence` theorem
+`FirstOrder.Language.Sentence.exists_finValid_not_of_rePred`): for every raw vocabulary
+`σ : Set (ℕ × ℕ)` containing `(s, l)` with `2 ≤ l`, every r.e. set of finitely valid raw formulas
+misses some finitely valid raw sentence satisfying `IsSentenceOver σ`. -/
 theorem exists_isSentenceOver_finValid_not_of_rePred {σ : Set (ℕ × ℕ)} {s l : ℕ} (hs : (s, l) ∈ σ)
     (hl : 2 ≤ l) {S : RawFormula → Prop} (hS : REPred S) (hsound : ∀ φ, S φ → FinValid φ) :
     ∃ φ, IsSentenceOver σ φ ∧ FinValid φ ∧ ¬S φ :=
   hS.exists_not_of_not_exists_rePred_iff (not_exists_rePred_finValid_of_mem hs hl) hsound
 
-/-- **No sound and complete proof system for finite validity.** If `P φ π` ("`π` is a proof of
-`φ`") is a decidable relation and only finitely valid sentences have proofs, then for every
-vocabulary `σ` containing a relation symbol of arity at least `2` some finitely valid sentence over
-`σ` has no proof. -/
+/-- Fixed-vocabulary `RawFormula` proof-system corollary of `not_exists_rePred_finValid_of_mem`
+(not the Mathlib `FirstOrder.Language.Sentence` theorem
+`FirstOrder.Language.Sentence.exists_finValid_unprovable`): for every raw vocabulary
+`σ : Set (ℕ × ℕ)` containing `(s, l)` with `2 ≤ l`, if `P : RawFormula → β → Prop` is decidable
+and sound for `RawFormula.FinValid`, some finitely valid raw sentence satisfying `IsSentenceOver σ`
+has no `P`-proof. -/
 theorem exists_isSentenceOver_finValid_unprovable {σ : Set (ℕ × ℕ)} {s l : ℕ} (hs : (s, l) ∈ σ)
     (hl : 2 ≤ l) {β : Type*} [Primcodable β] {P : RawFormula → β → Prop}
     (hP : ComputablePred (Function.uncurry P)) (hsound : ∀ φ π, P φ π → FinValid φ) :

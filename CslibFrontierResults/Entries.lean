@@ -424,9 +424,7 @@ import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Coloring
 import CslibFrontier.Logics.FirstOrder.Ordered.Problems.IndependentSetReduction
 import CslibFrontier.Logics.FirstOrder.Ordered.Problems.SizedGraph
 import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Reduction
-import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Binary
 import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Sentence
-import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Undecidability
 import CslibFrontier.Logics.FirstOrder.ZeroOneLaw
 import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.BinomialRandomGraph
 import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Infinitary
@@ -3934,51 +3932,6 @@ register_result "ordered-np-complete-problems" where
     queries and explicit bidirectional PolyTimeReducible bridges to Complexity.ThreeSAT, \
     Complexity.ThreeColoring, Complexity.IndependentSet, Complexity.Clique, and \
     Complexity.VertexCover."
-
-register_result "trakhtenbrot" where
-  title := "Trakhtenbrot: finite satisfiability is undecidable"
-  topic := "descriptive complexity"
-  sources := [
-    { paper := Trakhtenbrot1950, theorem := unverified, locator := unverified },
-    { paper := Libkin2004, theorem := "Theorem 9.2 and Corollary 9.3", locator := unverified }
-  ]
-  theorems := [
-    Cslib.Logic.FO.RawFormula.not_computablePred_finSat,
-    Cslib.Logic.FO.RawFormula.not_rePred_finValid,
-    Cslib.Logic.FO.RawFormula.not_rePred_not_finSat,
-    Cslib.Logic.FO.RawFormula.exists_finValid_not_of_rePred,
-    Cslib.Logic.FO.RawFormula.exists_finValid_unprovable
-  ]
-  scope := "Library-local raw relational formulas (RawFormula, with equality and relation \
-    symbols named by natural numbers), not Mathlib L.Sentence; the reduction uses unboundedly \
-    many symbols of arity at most three. FinSat asks for some, FinValid for every, finite \
-    nonempty structure and assignment. Decidability is Mathlib's ComputablePred/REPred; the \
-    reduction is from halting of Mathlib's Code.evaln, not from Turing machine runs. \
-    Corollaries: every r.e. set of finitely valid formulas misses one, so no sound proof \
-    system with a decidable proof relation proves every finitely valid formula. The \
-    sharpening to a fixed vocabulary containing a relation symbol of arity at least two and \
-    the transfer to Mathlib sentences are separate entries."
-
-register_result "trakhtenbrot-binary" where
-  title := "Trakhtenbrot's theorem for a vocabulary with a relation symbol of arity at least two"
-  topic := "descriptive complexity"
-  sources := [
-    { paper := Libkin2004, theorem := "Theorem 9.2 and Corollary 9.3", locator := unverified }
-  ]
-  theorems := [
-    Cslib.Logic.FO.RawFormula.not_exists_computable_finSat_of_mem,
-    Cslib.Logic.FO.RawFormula.not_exists_rePred_finValid_of_mem,
-    Cslib.Logic.FO.RawFormula.exists_isSentenceOver_finValid_not_of_rePred,
-    Cslib.Logic.FO.RawFormula.exists_isSentenceOver_finValid_unprovable
-  ]
-  scope := "For every vocabulary σ ⊆ ℕ × ℕ of (symbol, arity) pairs containing a symbol of \
-    arity at least two, no computable procedure is correct for finite satisfiability on the \
-    raw sentences over σ, and the finitely valid sentences over σ are not r.e.; hence every \
-    r.e. set of finitely valid sentences misses one over σ, and no sound proof system with a \
-    decidable proof relation proves them all. Libkin's Theorem 9.2 and Corollary 9.3 state \
-    the binary case; higher arities pad binary atoms by repeating the second argument. Raw \
-    library-local syntax with finite nonempty models; the form for Mathlib's L.Sentence is \
-    the entry trakhtenbrot-sentence."
 
 register_result "trakhtenbrot-sentence" where
   title := "Trakhtenbrot's theorem for Mathlib sentences"
