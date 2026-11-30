@@ -446,11 +446,8 @@ def tipdCert : NetlistCert where
 theorem tipdText_check : checkText tipdText tipdCert = true := by decide +kernel
 
 /-- **Certified exponential stability and realization of TIPD118** described by `tipdText`. -/
-theorem tipd_guarantee : tipdCert.Guarantee tipdParsed := by
-  obtain ⟨P, hP, g⟩ := exists_parse_of_checkText tipdText_check
-  rw [tipdText_parse] at hP
-  cases hP
-  exact g
+theorem tipd_guarantee : tipdCert.Guarantee tipdParsed :=
+  guarantee_of_checkText_of_parse tipdText_parse tipdText_check
 
 /-- The transposed state matrix of the realization of `tipdText`. -/
 def tipdAt : List (List (ℕ × ℚ)) := [[(0,

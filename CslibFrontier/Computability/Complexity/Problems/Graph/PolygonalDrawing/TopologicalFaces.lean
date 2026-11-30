@@ -83,17 +83,14 @@ private theorem first_contact_from_complement (hD : D.IsEmbedding) (i₀ : D.Seg
       · exact (hnP (Or.inl h)).elim
       · exact h
     obtain ⟨e, he⟩ := mem_iUnion.mp he
-    obtain ⟨i, hi⟩ := mem_iUnion.mp he
-    change p s ∈ segment ℝ ((D.route e).point i.castSucc) ((D.route e).point i.succ) at hi
-    rw [segment_eq_image_lineMap] at hi
-    obtain ⟨t, ht, hte⟩ := hi
+    obtain ⟨i, t, ht, hte⟩ := ((D.route e).mem_support_iff _).mp he
     have ht0 : t ≠ 0 := by
       rintro rfl
-      rw [AffineMap.lineMap_apply_zero] at hte
+      simp only [Route.eval, AffineMap.lineMap_apply_zero] at hte
       exact hnP (Or.inr ⟨(⟨e, i⟩, false), hte⟩)
     have ht1 : t ≠ 1 := by
       rintro rfl
-      rw [AffineMap.lineMap_apply_one] at hte
+      simp only [Route.eval, AffineMap.lineMap_apply_one] at hte
       exact hnP (Or.inr ⟨(⟨e, i⟩, true), hte⟩)
     exact ⟨⟨e, i⟩, t, ⟨ht.1.lt_of_ne ht0.symm, ht.2.lt_of_ne ht1⟩, hte⟩
   obtain ⟨i, t, ht, hti⟩ := hsec
@@ -120,11 +117,8 @@ private theorem IsEmbedding.exists_incident_dart_of_complement (hD : D.IsEmbeddi
   have hne := ((hD.simple i.1).segment_ne i.2).symm
   have hoff (u : ℝ) (hu : u < 1) : D.segmentSide i (p u) ≠ 0 := by
     intro he
-    have hm := (D.mem_range_lineMap_iff_side_eq_zero i hne (p u)).mpr he
-    have hp : p u ∈ S := by
-      obtain ⟨s, hs⟩ := hm
-      rw [← hs]
-      exact AffineMap.lineMap_mem_affineSpan_pair s _ _
+    have hp : p u ∈ S := mem_affineSpan_pair_iff_exists_lineMap_eq.mpr
+      ((D.mem_range_lineMap_iff_side_eq_zero i hne (p u)).mpr he)
     have hw' := AffineMap.lineMap_mem (1 / (1 - u)) hz hp
     change AffineMap.lineMap z (AffineMap.lineMap w' z u) (1 / (1 - u)) ∈ S at hw'
     rw [lineMap_from_right_eq_left w' z hu.ne] at hw'

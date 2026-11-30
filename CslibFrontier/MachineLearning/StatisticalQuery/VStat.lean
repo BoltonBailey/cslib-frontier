@@ -177,8 +177,8 @@ theorem pmfExpect_sub_sq (D : PMF X) (f : X → ℝ) (c : ℝ) :
     pmfExpect D (fun x => (f x - c) ^ 2) = varPMF D f + (pmfExpect D f - c) ^ 2 := by
   set μ := pmfExpect D f
   have hcross : ∑ x, (D x).toReal * (f x - μ) = 0 := by
-    simp only [mul_sub, sum_sub_distrib, ← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
-    exact sub_self μ
+    change pmfExpect D (fun x => f x - μ) = 0
+    simp only [pmfExpect_sub, pmfExpect_const, μ, sub_self]
   calc
     pmfExpect D (fun x => (f x - c) ^ 2)
         = ∑ x, (D x).toReal * (f x - μ) ^ 2 +
@@ -678,15 +678,7 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
     rw [le_div_iff₀ hTpos]
     have hsum : ∑ _i ∈ T, M ≤ ∑ i ∈ T, (pmfExpect (F i) g1 - pmfExpect D₀ g1) := by
       refine sum_le_sum fun i hi => ?_
-      have h1 : pmfExpect (F i) g1 = pmfExpect (F i) f - μ₀ := by
-        simp only [g1, pmfExpect, mul_sub, sum_sub_distrib, ← sum_mul,
-          Cslib.Probability.PMF.sum_toReal, one_mul]
-      have h0 : pmfExpect D₀ g1 = 0 := by
-        simp only [g1, pmfExpect, mul_sub, sum_sub_distrib, ← sum_mul,
-          Cslib.Probability.PMF.sum_toReal, one_mul]
-        exact sub_self μ₀
-      rw [h1, h0, sub_zero]
-      exact hTmin i hi
+      simpa only [g1, pmfExpect_sub, pmfExpect_const, sub_sub_sub_cancel_right] using hTmin i hi
     simpa [sum_const, nsmul_eq_mul, mul_comm] using hsum
   have hM_sq_le : M ^ 2 ≤ σ₀ * γ := by
     have hcs := avg_pmfExpect_sub_sq_le hD₀ F hTne g1
@@ -720,8 +712,8 @@ private def VStatQuery.flip (f : VStatQuery X) : VStatQuery X where
 
 private theorem pmfExpect_flip (D : PMF X) (f : VStatQuery X) :
     pmfExpect D f.flip = 1 - pmfExpect D f := by
-  simp only [pmfExpect, VStatQuery.flip, mul_sub, mul_one, sum_sub_distrib,
-    Cslib.Probability.PMF.sum_toReal]
+  change pmfExpect D (fun x => 1 - f x) = _
+  rw [pmfExpect_sub, pmfExpect_const]
 
 private theorem varPMF_flip (D : PMF X) (f : VStatQuery X) :
     varPMF D f.flip = varPMF D f := by
@@ -729,6 +721,42 @@ private theorem varPMF_flip (D : PMF X) (f : VStatQuery X) :
   refine sum_congr rfl fun x _ => ?_
   change (D x).toReal * ((1 - f x) - (1 - pmfExpect D f)) ^ 2 = _
   ring
+
+/-- A flip-invariant tolerance converts a uniform one-sided bound into a two-sided bound. -/
+private theorem card_bad_le_of_one_sided {ι : Type*} [Fintype ι]
+    (D₀ : PMF X) (F : ι → PMF X) (tol : ι → VStatQuery X → ℝ)
+    (htol : ∀ i g, tol i g.flip = tol i g) (f : VStatQuery X) (d : ℕ) {b : ℝ}
+    (hside : ∀ g : VStatQuery X,
+      ((@Finset.filter ι (fun i => tol i g < pmfExpect (F i) g - pmfExpect D₀ g)
+        (Classical.decPred _) univ).card : ℝ) * (d : ℝ) ≤ b) :
+    ((@Finset.filter ι (fun i => ¬ |pmfExpect D₀ f - pmfExpect (F i) f| ≤ tol i f)
+      (Classical.decPred _) univ).card : ℝ) * (d : ℝ) ≤ 2 * b := by
+  classical
+  let side (g : VStatQuery X) := @Finset.filter ι
+    (fun i => tol i g < pmfExpect (F i) g - pmfExpect D₀ g) (Classical.decPred _) univ
+  let bad := @Finset.filter ι (fun i => ¬ |pmfExpect D₀ f - pmfExpect (F i) f| ≤ tol i f)
+    (Classical.decPred _) univ
+  change (bad.card : ℝ) * (d : ℝ) ≤ 2 * b
+  have hcover : bad ⊆ side f ∪ side f.flip := by
+    intro i hi
+    rw [mem_union]
+    have hbad := (@Finset.mem_filter ι _ (Classical.decPred _) _ _).mp hi |>.2
+    rcases lt_abs.mp (not_le.mp hbad) with h | h
+    · right
+      rw [mem_filter]
+      refine ⟨mem_univ _, ?_⟩
+      rw [htol, pmfExpect_flip, pmfExpect_flip]
+      linarith
+    · left
+      rw [mem_filter]
+      exact ⟨mem_univ _, by linarith⟩
+  have hcard : (bad.card : ℝ) ≤ ((side f).card : ℝ) + ((side f.flip).card : ℝ) := by
+    exact_mod_cast (card_le_card hcover).trans (card_union_le (side f) (side f.flip))
+  have hmul := mul_le_mul_of_nonneg_right hcard (Nat.cast_nonneg (α := ℝ) d)
+  have hsum := add_le_add (hside f) (hside f.flip)
+  rw [add_mul] at hmul
+  rw [two_mul]
+  exact hmul.trans hsum
 
 /-- Single-query two-sided bad-set bound for variance-based `VSTAT(N)`: at most `4 m / d`
 distributions in `F` reject `pmfExpect D₀ f`. -/
@@ -738,36 +766,13 @@ theorem card_vstat_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
     (hsda : HasSignedSDA D₀ F γ d) (f : VStatQuery X) :
     ((@Finset.filter ι (fun i => ¬ vstatValid (F i) N f (pmfExpect D₀ f))
         (Classical.decPred _) univ).card : ℝ) * (d : ℝ) ≤ 4 * (Fintype.card ι : ℝ) := by
-  classical
-  set Spos := (univ : Finset ι).filter fun i =>
-    max (1 / N) (Real.sqrt (varPMF (F i) f / N)) < pmfExpect (F i) f - pmfExpect D₀ f
-  set Sneg := (univ : Finset ι).filter fun i =>
-    max (1 / N) (Real.sqrt (varPMF (F i) f.flip / N)) <
-      pmfExpect (F i) f.flip - pmfExpect D₀ f.flip
-  have hcov : (@Finset.filter ι (fun i => ¬ vstatValid (F i) N f (pmfExpect D₀ f))
-        (Classical.decPred _) univ) ⊆ Spos ∪ Sneg := by
-    intro i hi
-    have hnot := (@Finset.mem_filter _ _ (Classical.decPred _) _ _).mp hi |>.2
-    unfold vstatValid at hnot
-    push Not at hnot
-    rw [mem_union]
-    rcases lt_abs.mp hnot with h1 | h2
-    · right
-      rw [mem_filter]
-      refine ⟨mem_univ _, ?_⟩
-      rw [varPMF_flip, pmfExpect_flip, pmfExpect_flip]
-      linarith
-    · left
-      rw [mem_filter]
-      exact ⟨mem_univ _, by linarith⟩
-  have hcard_le :
-      ((@Finset.filter ι (fun i => ¬ vstatValid (F i) N f (pmfExpect D₀ f))
-          (Classical.decPred _) univ).card : ℝ) ≤ (Spos.card : ℝ) + (Sneg.card : ℝ) := by
-    exact_mod_cast (card_le_card hcov).trans (card_union_le Spos Sneg)
-  have hpos := card_vstat_bad_pos_le hD₀ F hγ hN hcond hsda f
-  have hneg := card_vstat_bad_pos_le hD₀ F hγ hN hcond hsda f.flip
-  have hmul := mul_le_mul_of_nonneg_right hcard_le (Nat.cast_nonneg (α := ℝ) d)
-  linarith
+  let tol (i : ι) (g : VStatQuery X) := max (1 / N) (Real.sqrt (varPMF (F i) g / N))
+  have htol (i : ι) (g : VStatQuery X) : tol i g.flip = tol i g := by
+    simp only [tol, varPMF_flip]
+  have h := card_bad_le_of_one_sided D₀ F tol htol f d
+    (card_vstat_bad_pos_le hD₀ F hγ hN hcond hsda)
+  rw [← mul_assoc, show (2 : ℝ) * 2 = 4 by norm_num] at h
+  exact h
 
 /-- Single-query bad-set bound for Bernoulli-variance `VSTAT(N)`: at most `2 m / d` distributions
 in `F` reject `pmfExpect D₀ f` whenever `2 N γ ≤ 1`. -/
@@ -861,14 +866,7 @@ theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
           (∑ i ∈ S, (pmfExpect (F i) g - μ₀)) / (S.card : ℝ) := by
       congr 1
       refine sum_congr rfl fun i _ => ?_
-      have h1 : pmfExpect (F i) (fun x => g x - μ₀) = pmfExpect (F i) g - μ₀ := by
-        simp only [pmfExpect, mul_sub, sum_sub_distrib, ← sum_mul,
-          Cslib.Probability.PMF.sum_toReal, one_mul]
-      have h0 : pmfExpect D₀ (fun x => g x - μ₀) = 0 := by
-        simp only [pmfExpect, mul_sub, sum_sub_distrib, ← sum_mul,
-          Cslib.Probability.PMF.sum_toReal, one_mul]
-        exact sub_self μ₀
-      rw [h1, h0, sub_zero]
+      simp only [pmfExpect_sub, pmfExpect_const, sub_sub_sub_cancel_right, μ₀]
     rw [heq_avg] at hcs
     have hsq_lt :
         μ₀ * (1 - μ₀) / (2 * N) <
@@ -888,40 +886,12 @@ theorem card_vstatBernoulli_bad_le {ι : Type*} [Fintype ι] [Nonempty ι]
       rw [le_div_iff₀ (by positivity)]
       nlinarith
     linarith
-  set Spos := (univ : Finset ι).filter fun i =>
-    max (1 / N) (Real.sqrt (pmfExpect (F i) f * (1 - pmfExpect (F i) f) / N)) <
-      pmfExpect (F i) f - pmfExpect D₀ f
-  set Sneg := (univ : Finset ι).filter fun i =>
-    max (1 / N) (Real.sqrt (pmfExpect (F i) f.flip * (1 - pmfExpect (F i) f.flip) / N)) <
-      pmfExpect (F i) f.flip - pmfExpect D₀ f.flip
-  have hcov : (@Finset.filter ι (fun i =>
-      ¬ vstatBernoulliValid (F i) N f (pmfExpect D₀ f))
-        (Classical.decPred _) univ) ⊆ Spos ∪ Sneg := by
-    intro i hi
-    have hnot := (@Finset.mem_filter _ _ (Classical.decPred _) _ _).mp hi |>.2
-    unfold vstatBernoulliValid vstatTol at hnot
-    change ¬ |pmfExpect D₀ f - pmfExpect (F i) f| ≤
-      max (1 / N) (Real.sqrt (pmfExpect (F i) f * (1 - pmfExpect (F i) f) / N)) at hnot
-    push Not at hnot
-    rw [mem_union]
-    rcases lt_abs.mp hnot with h1 | h2
-    · right
-      rw [mem_filter]
-      refine ⟨mem_univ _, ?_⟩
-      rw [pmfExpect_flip, pmfExpect_flip,
-        show (1 - pmfExpect (F i) f) * (1 - (1 - pmfExpect (F i) f)) =
-          pmfExpect (F i) f * (1 - pmfExpect (F i) f) by ring]
-      linarith
-    · left
-      rw [mem_filter]
-      exact ⟨mem_univ _, by linarith⟩
-  have hcard_le :
-      ((@Finset.filter ι (fun i =>
-          ¬ vstatBernoulliValid (F i) N f (pmfExpect D₀ f)) (Classical.decPred _) univ).card : ℝ) ≤
-        (Spos.card : ℝ) + (Sneg.card : ℝ) := by
-    exact_mod_cast (card_le_card hcov).trans (card_union_le Spos Sneg)
-  have hmul := mul_le_mul_of_nonneg_right hcard_le (Nat.cast_nonneg (α := ℝ) d)
-  linarith [hside f, hside f.flip]
+  let tol (i : ι) (g : VStatQuery X) := vstatTol (pmfExpect (F i) g) N
+  have htol (i : ι) (g : VStatQuery X) : tol i g.flip = tol i g := by
+    simp only [tol, vstatTol, pmfExpect_flip]
+    congr 3
+    ring
+  exact card_bad_le_of_one_sided D₀ F tol htol f d hside
 
 omit [Fintype X] in
 /-- Structural induction on a `ProbOracleComp`: if for every query `f`, at most `B` oracles

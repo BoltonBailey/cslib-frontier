@@ -48,6 +48,11 @@ theorem pmfExpect_const {X : Type*} [Fintype X] (D : PMF X) (c : ℝ) :
     pmfExpect D (fun _ ↦ c) = c := by
   simp only [pmfExpect, ← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
 
+/-- Expectation distributes over pointwise subtraction. -/
+theorem pmfExpect_sub {X : Type*} [Fintype X] (D : PMF X) (f g : X → ℝ) :
+    pmfExpect D (fun x ↦ f x - g x) = pmfExpect D f - pmfExpect D g := by
+  simp only [pmfExpect, mul_sub, Finset.sum_sub_distrib]
+
 /-- The `VSTAT(t)` / `MVSTAT(t, L)` tolerance $\tau(p, t) = \max\{1 / t, \sqrt{p(1 - p) / t}\}$. -/
 @[expose] noncomputable def vstatTol (p t : ℝ) : ℝ :=
   max (1 / t) (Real.sqrt (p * (1 - p) / t))

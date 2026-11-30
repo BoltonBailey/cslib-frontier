@@ -162,9 +162,7 @@ example {u : ℝ → Fin rcParsed.netlist.inputs → ℝ} (hu : ContinuousOn u (
     (fun o => (rcParsed.probes.get o).eval (φ t) (i t)) =
       ∫ s in 0..t, (of fun _ _ => 1000 * Real.exp (-1000 * (t - s)) :
         Matrix (Fin 1) (Fin 1) ℝ) *ᵥ u s := by
-  obtain ⟨P, hP, g⟩ := exists_parse_of_checkText rcText_check
-  rw [rcText_parse] at hP
-  cases hP
+  have g := guarantee_of_checkText_of_parse rcText_parse rcText_check
   have hx : realOfSparse rcCert.dec.k rcParsed.netlist.size rcCert.dec.Uᵢ *ᵥ
       (Fin.append (φ 0) (i 0) - realOfList rcParsed.netlist.size rcCert.z₀) = 0 := by
     funext l

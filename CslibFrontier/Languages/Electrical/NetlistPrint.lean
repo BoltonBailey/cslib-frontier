@@ -960,11 +960,8 @@ theorem parse_print {P : ParsedNetlist} (h : P.isPrintable = true) : parse (prin
 text of a printable netlist `P`, the guarantee holds for `P` itself: the reader is not in the
 statement. -/
 theorem guarantee_of_checkText_print {P : ParsedNetlist} {cert : NetlistCert}
-    (hP : P.isPrintable = true) (h : checkText (print P) cert = true) : cert.Guarantee P := by
-  obtain ⟨P', h1, h2⟩ := exists_parse_of_checkText h
-  rw [parse_print hP] at h1
-  cases h1
-  exact h2
+    (hP : P.isPrintable = true) (h : checkText (print P) cert = true) : cert.Guarantee P :=
+  guarantee_of_checkText_of_parse (parse_print hP) h
 
 end RoundTrip
 

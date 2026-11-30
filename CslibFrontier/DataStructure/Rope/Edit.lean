@@ -192,6 +192,15 @@ theorem length_set (hB : 1 ≤ B) (hw : IsWF B t) (i : ℕ) (x : α) :
 
 /-! ### Heights -/
 
+private theorem height_join_singleton_join_le {l r : Rope α} (hB : 1 ≤ B)
+    (hl : IsWF B l) (hr : IsWF B r) (x : α) :
+    (join (join l (singleton x)) r).height ≤ max l.height r.height + 2 := by
+  have hs := isWF_singleton hB x
+  have hleft := (height_join hl hs).2
+  have hright := (height_join (isWF_join hl hs) hr).2
+  have hsingle : (singleton x).height = 0 := rfl
+  omega
+
 /-- Insertion raises the height by at most two: one for each join. -/
 theorem height_insertAt_le (hB : 1 ≤ B) (hw : IsWF B t) (i : ℕ) (x : α) :
     (insertAt t i x).height ≤ t.height + 2 := by
@@ -200,10 +209,7 @@ theorem height_insertAt_le (hB : 1 ≤ B) (hw : IsWF B t) (i : ℕ) (x : α) :
     omega
   · obtain ⟨w₁, w₂⟩ := isWF_splitAt hw i
     obtain ⟨g₁, g₂⟩ := height_splitAt_le hw i
-    have hs := isWF_singleton hB x
-    have := (height_join w₁ hs).2
-    have := (height_join (isWF_join w₁ hs) w₂).2
-    have : (singleton x).height = 0 := rfl
+    have := height_join_singleton_join_le hB w₁ w₂ x
     simp only [insertAt, h, ↓reduceIte]
     omega
 
@@ -230,11 +236,8 @@ theorem height_set_le (hB : 1 ≤ B) (hw : IsWF B t) (i : ℕ) (x : α) :
     omega
   · obtain ⟨w₁, w₂⟩ := isWF_splitAt hw i
     obtain ⟨g₁, g₂⟩ := height_splitAt_le hw i
-    have hs := isWF_singleton hB x
     have := (height_splitAt_le w₂ 1).2
-    have := (height_join w₁ hs).2
-    have := (height_join (isWF_join w₁ hs) (isWF_splitAt w₂ 1).2).2
-    have : (singleton x).height = 0 := rfl
+    have := height_join_singleton_join_le hB w₁ (isWF_splitAt w₂ 1).2 x
     simp only [set, h, ↓reduceIte]
     omega
 

@@ -1412,7 +1412,9 @@ theorem oneMStat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L m d : �
   have href_acc : ∑ ω : Ω, (μ ω).toReal * (A ω).acceptProb D ≤ 1 / 3 := by
     have hsum1 : ∑ ω : Ω, (μ ω).toReal * (1 - (A ω).acceptProb D) =
         1 - ∑ ω : Ω, (μ ω).toReal * (A ω).acceptProb D := by
-      simp_rw [mul_sub, mul_one, Finset.sum_sub_distrib, Cslib.Probability.PMF.sum_toReal μ]
+      change pmfExpect μ (fun ω => 1 - (A ω).acceptProb D) =
+        1 - pmfExpect μ (fun ω => (A ω).acceptProb D)
+      rw [pmfExpect_sub, pmfExpect_const]
     linarith
   have havg_ge : (2 / 3 : ℝ) ≤
       (∑ D' ∈ 𝒟₀, ∑ ω : Ω, (μ ω).toReal * (A ω).acceptProb D') / (𝒟₀.card : ℝ) := by

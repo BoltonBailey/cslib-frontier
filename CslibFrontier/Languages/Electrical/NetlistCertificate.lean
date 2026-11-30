@@ -133,6 +133,12 @@ theorem NetlistCert.guarantee_of_check {cert : NetlistCert} {P : ParsedNetlist}
   exact ⟨h₁, h₂, h₃, fun u hu φ i hφ hx t ht =>
     hφ.probe_sub_eq_integral_sparse hc hd he hz P.probes hu hx ht⟩
 
+/-- An accepted certificate guarantees stability and the zero-state response of the parsed
+netlist. -/
+theorem guarantee_of_checkText_of_parse {s : String} {P : ParsedNetlist} {cert : NetlistCert}
+    (hP : parse s = .ok P) (h : checkText s cert = true) : cert.Guarantee P :=
+  NetlistCert.guarantee_of_check (by simpa only [checkText, hP] using h)
+
 /-- **Certified stability and input/output behaviour of the circuit described by a text.** If
 `checkText s cert` holds, then `s` parses to a netlist `P`, and the circuit `P.netlist` has the
 guarantee `cert.Guarantee P`: its operating point `cert.z₀` is exponentially stable, and its
