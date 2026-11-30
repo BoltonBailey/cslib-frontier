@@ -580,6 +580,18 @@ def rewrite_external_dependency_links(docs, index, external_pages):
             return parent_link.fragment
         return fragment
 
+    def is_published_target(norm, fragment):
+        anchor = unquote(fragment) if fragment else None
+        return (
+            is_external_doc_relpath(norm)
+            and norm in published_targets["pages"]
+            and (
+                not fragment
+                or anchor in published_targets["anchors"].get(norm, ())
+                or (norm, anchor) in KERNEL_RECURSOR_ANCHORS
+            )
+        )
+
     for page in sorted(docs.rglob("*.html")):
         if not page.is_file():
             continue
@@ -631,16 +643,7 @@ def rewrite_external_dependency_links(docs, index, external_pages):
                 norm = normalize_doc_relpath(rel_target)
                 require(norm is not None and is_external_doc_relpath(norm),
                         f"Broken dependency link in {rel_page}: {rel_target}")
-                anchor = unquote(fragment) if fragment else None
-                already_published = (
-                    norm in published_targets["pages"]
-                    and (
-                        not fragment
-                        or anchor in published_targets["anchors"].get(norm, ())
-                        or (norm, anchor) in KERNEL_RECURSOR_ANCHORS
-                    )
-                )
-                if not already_published:
+                if not is_published_target(norm, fragment):
                     require(norm in valid_local_pages,
                             f"Broken dependency link in {rel_page}: {rel_target}")
                     if (docs / norm).is_file():
@@ -671,16 +674,18 @@ def rewrite_external_dependency_links(docs, index, external_pages):
                 ):
                     return match.group(0)
 
-            require(norm in valid_local_pages,
-                    f"Broken dependency link in {rel_page}: {norm}")
-            if (docs / norm).is_file():
-                local_anchors_by_page[norm].update(page_anchors(docs / norm, anchor_cache))
-            fragment = recursor_parent_fragment(norm, fragment)
-            if fragment:
-                anchor = unquote(fragment)
-                if (norm, anchor) not in KERNEL_RECURSOR_ANCHORS:
-                    require(anchor in local_anchors_by_page[norm],
-                            f"Broken dependency anchor in {rel_page}: {norm}#{anchor}")
+            if norm in valid_local_pages:
+                if (docs / norm).is_file():
+                    local_anchors_by_page[norm].update(page_anchors(docs / norm, anchor_cache))
+                fragment = recursor_parent_fragment(norm, fragment)
+                if fragment:
+                    anchor = unquote(fragment)
+                    if (norm, anchor) not in KERNEL_RECURSOR_ANCHORS:
+                        require(anchor in local_anchors_by_page[norm],
+                                f"Broken dependency anchor in {rel_page}: {norm}#{anchor}")
+            else:
+                require(is_published_target(norm, fragment),
+                        f"Broken dependency link in {rel_page}: {norm}")
             return resolve_published_target(norm, query, fragment, norm)
 
         updated = HREF_RE.sub(replace_href, text)

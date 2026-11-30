@@ -684,6 +684,103 @@ class CheckOutputTests(unittest.TestCase):
         )
         self.assert_failure("Broken internal link in CslibFrontier.html: Mathlib/Data/List.html")
 
+    def test_trim_resolves_unimported_published_mathlib_module_and_anchor_links(self):
+        measure = "CslibFrontier.Foundations.Analysis.LaplaceTransform.Measure"
+        self.write(self.root / (measure.replace(".", "/") + ".lean"))
+        self.write(self.module_data(measure), "{}")
+        self.index["modules"][measure] = {}
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("INSERT INTO modules (name) VALUES (?)", (measure,))
+        self.published_index = {
+            "modules": {
+                "Init.Prelude": {},
+                "Mathlib.MeasureTheory.VectorMeasure.Integral": {},
+            },
+            "declarations": {
+                "MeasureTheory.VectorMeasure.integral": {
+                    "docLink": (
+                        "./Mathlib/MeasureTheory/VectorMeasure/Integral.html"
+                        "#MeasureTheory.VectorMeasure.integral"
+                    ),
+                },
+            },
+        }
+        self.write(
+            self.page(measure),
+            '<code><a href="../../../../Mathlib/MeasureTheory/VectorMeasure/Integral.html">'
+            'Mathlib/MeasureTheory/VectorMeasure/Integral.lean</a></code> '
+            '<a href="../../../.././Mathlib/MeasureTheory/VectorMeasure/Integral.html'
+            '#MeasureTheory.VectorMeasure.integral">integral</a> '
+            '<a href="../../../../Init/Prelude.html#Eq.rec">Eq.rec</a> '
+            f'<a href="{check_docs.API_DOCS_URL}Mathlib/MeasureTheory/VectorMeasure/Integral.html">'
+            'api-docs</a>',
+        )
+        self.write(self.docs / "declarations/declaration-data.bmp", json.dumps(self.index))
+
+        check_docs.trim_output()
+        with redirect_stdout(io.StringIO()):
+            check_docs.check_output()
+
+        expected = (
+            f'<code><a href="{check_docs.MATHLIB_DOCS_URL}'
+            'Mathlib/MeasureTheory/VectorMeasure/Integral.html">'
+            'Mathlib/MeasureTheory/VectorMeasure/Integral.lean</a></code> '
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}'
+            'Mathlib/MeasureTheory/VectorMeasure/Integral.html'
+            '#MeasureTheory.VectorMeasure.integral">integral</a> '
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Eq.rec">Eq.rec</a> '
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}'
+            'Mathlib/MeasureTheory/VectorMeasure/Integral.html">api-docs</a>'
+        )
+        self.assertEqual(self.page(measure).read_text(), expected)
+
+        # Re-trimming an already-trimmed tree is idempotent and stays valid.
+        check_docs.trim_output()
+        with redirect_stdout(io.StringIO()):
+            check_docs.check_output()
+        self.assertEqual(self.page(measure).read_text(), expected)
+
+    def test_trim_rejects_unimported_mathlib_missing_module_or_invalid_anchor(self):
+        self.published_index = {
+            "modules": {
+                "Init.Prelude": {},
+                "Mathlib.MeasureTheory.VectorMeasure.Integral": {},
+            },
+            "declarations": {
+                "Nat": {"docLink": "./Init/Prelude.html#Nat"},
+                "MeasureTheory.VectorMeasure.integral": {
+                    "docLink": (
+                        "./Mathlib/MeasureTheory/VectorMeasure/Integral.html"
+                        "#MeasureTheory.VectorMeasure.integral"
+                    ),
+                },
+            },
+        }
+        self.write(self.docs / "declarations/declaration-data.bmp", json.dumps(self.index))
+        for href, expected_norm in (
+            ("./Mathlib/NoSuchModule.html", "Mathlib/NoSuchModule.html"),
+            (
+                "./Mathlib/MeasureTheory/VectorMeasure/Integral.html#NoSuchAnchor",
+                "Mathlib/MeasureTheory/VectorMeasure/Integral.html",
+            ),
+            (
+                "./Mathlib/MeasureTheory/VectorMeasure/Integral.html#Nat",
+                "Mathlib/MeasureTheory/VectorMeasure/Integral.html",
+            ),
+            (
+                f"{check_docs.API_DOCS_URL}Mathlib/MeasureTheory/VectorMeasure/Integral.html#NoSuchAnchor",
+                "Mathlib/MeasureTheory/VectorMeasure/Integral.html",
+            ),
+        ):
+            with self.subTest(href=href):
+                self.write(self.page("CslibFrontier"), f'<a href="{href}">bad</a>')
+                with self.assertRaises(ValueError) as error:
+                    check_docs.trim_output()
+                self.assertEqual(
+                    str(error.exception),
+                    f"Broken dependency link in CslibFrontier.html: {expected_norm}",
+                )
+
 
 class CheckGuideLinksTests(unittest.TestCase):
     page = "CslibFrontier/Reduction.html"
