@@ -109,21 +109,42 @@ namespace CongestionCode
 /-- The number of players. -/
 def players (c : CongestionCode) : ℕ := c.playerStrategies.length
 
+theorem players_def (c : CongestionCode) : c.players = c.playerStrategies.length := by
+  rw [players]
+
 /-- The number of resources, one per cost table. -/
 def resources (c : CongestionCode) : ℕ := c.costTables.length
 
+theorem resources_def (c : CongestionCode) : c.resources = c.costTables.length := by
+  rw [resources]
+
 /-- The listed strategies of player `i`. -/
 def strategies (c : CongestionCode) (i : ℕ) : List (List ℕ) := c.playerStrategies.getD i []
+
+theorem strategies_def (c : CongestionCode) (i : ℕ) :
+    c.strategies i = c.playerStrategies.getD i [] := by
+  rw [strategies]
 
 /-- The number of strategies of player `i`: a player with no listed strategy gets one, the empty
 strategy. -/
 def numStrategies (c : CongestionCode) (i : ℕ) : ℕ := max 1 (c.strategies i).length
 
+theorem numStrategies_def (c : CongestionCode) (i : ℕ) :
+    c.numStrategies i = max 1 (c.strategies i).length := by
+  rw [numStrategies]
+
 /-- The resource indices of strategy `k` of player `i`. -/
 def strategy (c : CongestionCode) (i k : ℕ) : List ℕ := (c.strategies i).getD k []
 
+theorem strategy_def (c : CongestionCode) (i k : ℕ) :
+    c.strategy i k = (c.strategies i).getD k [] := by
+  rw [strategy]
+
 /-- The cost table of resource `e`. -/
 def costs (c : CongestionCode) (e : ℕ) : List ℕ := c.costTables.getD e []
+
+theorem costs_def (c : CongestionCode) (e : ℕ) : c.costs e = c.costTables.getD e [] := by
+  rw [costs]
 
 /-- The width of a player's block in a profile string; it is at least every strategy count. -/
 def width (c : CongestionCode) : ℕ := c.playerStrategies.flatten.length + 1
@@ -312,6 +333,16 @@ def toGame (c : CongestionCode) :
     CongestionGame (Fin c.players) (fun i => Fin (c.numStrategies i)) (Fin c.resources) where
   resources i a := Finset.univ.filter fun e => e.val ∈ c.strategy i a
   latency e k := ((c.costs e).getD (k - 1) 0 : ℝ)
+
+theorem toGame_resources (c : CongestionCode) (i : Fin c.players)
+    (a : Fin (c.numStrategies i)) :
+    c.toGame.resources i a =
+      Finset.univ.filter fun e : Fin c.resources => e.val ∈ c.strategy i a := by
+  rw [toGame]
+
+theorem toGame_latency (c : CongestionCode) (e : Fin c.resources) (k : ℕ) :
+    c.toGame.latency e k = ((c.costs e).getD (k - 1) 0 : ℝ) := by
+  rw [toGame]
 
 /-- The strategy profile of `c.toGame` decoded from a profile string. -/
 def decode (c : CongestionCode) (u : List Bool) : ∀ i : Fin c.players, Fin (c.numStrategies i) :=

@@ -121,7 +121,8 @@ private theorem productWeight_comp_perm (π : Equiv.Perm ι) (p : ι → A → �
   exact Equiv.prod_comp π fun k => p k (s k)
 
 omit [Fintype ι] [Fintype A] in
-private theorem update_comp_perm (π : Equiv.Perm ι) (s : ι → A) (i : ι) (a : A) :
+/-- Updating a permuted profile `s ∘ π` at `i` equals permuting the update of `s` at `π i`. -/
+theorem update_comp_perm (π : Equiv.Perm ι) (s : ι → A) (i : ι) (a : A) :
     update (s ∘ π) i a = (update s (π i) a) ∘ π := funext fun k => by
   rcases eq_or_ne k i with rfl | hk
   · simp

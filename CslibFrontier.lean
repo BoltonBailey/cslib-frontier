@@ -8608,6 +8608,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorre
 public import CslibFrontier.Computability.PointerMachine.Renaming
 public import CslibFrontier.Crypto.Computational.CollisionResistant.BruteForce
 public import CslibFrontier.Probability.OptimalStopping.MatroidProphet
+public import CslibFrontier.GameTheory.Succinct.OptimalCorrelated
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Pre
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMNBounds
 public import CslibFrontier.Probability.HashFamily.IntegerBox
@@ -8683,6 +8684,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Meyer
+public import CslibFrontier.GameTheory.Succinct.EllipsoidAgainstHope
 public import CslibFrontier.Crypto.Computational.Homomorphic.Layered.Correctness
 public import CslibFrontier.Algorithms.WordRAM.DFS.CSR
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Storage
