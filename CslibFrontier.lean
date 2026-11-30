@@ -2878,6 +2878,7 @@ public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.DecryptionCircuit.PolyTime
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct.Kernel
 public import CslibFrontier.Crypto.Primitives.PRG.ModThreeBias
+public import CslibFrontier.Computability.Communication.Discrepancy.GreaterThan
 public import CslibFrontier.Computability.Complexity.AffineDisperser.Program
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Matrix
 public import CslibFrontier.Computability.Complexity.Problems.SharpFormula
@@ -11340,6 +11341,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSour
 public import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Dispatch.Resource
 public import CslibFrontier.Foundations.Combinatorics.Expander.BoxProduct
+public import CslibFrontier.Computability.Communication.Discrepancy.LinearThreshold
 public import CslibFrontier.Computability.PolyTime.CSP.SortMetadata
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridgePolyTime
