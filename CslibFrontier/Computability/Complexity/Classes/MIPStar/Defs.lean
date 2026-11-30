@@ -1,18 +1,20 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.PCP.TwoProverGame.Quantum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Cslib.Probability.PMF
+import CslibFrontier.Foundations.Data.List.OfFnGetD
 
 /-!
 # Entangled two-prover one-round proofs: the class `MIP*`
@@ -42,6 +44,13 @@ This is the model in which `MIP* = RE` holds (not proved here; tracked in
 and the commuting-operator model (`Cslib.PCP.TwoProverGame.commutingValue`), in which the provers'
 measurements commute on a single algebra of observables, stays distinct.
 
+Every problem in `NP` is in `MIP*` (`Cslib.Complexity.NP_subset_MIPStar`): a polynomial-time
+certificate verifier becomes a game verifier that ignores its random seed, asks empty questions and
+checks the first prover's answer as a certificate. On members of the problem, a deterministic prover
+supplying a valid certificate wins with probability `1`; on non-members, every answer of the
+prescribed length is rejected, so the entangled value is `0` against all finite-dimensional
+tensor-product strategies.
+
 ## Main definitions
 
 * `Cslib.Complexity.GameVerifier`: a sampler, a decider and the polynomial length of seeds and
@@ -52,12 +61,11 @@ measurements commute on a single algebra of observables, stays distinct.
 
 ## Main results
 
-* `Cslib.Complexity.GameVerifier.quantumValue_game_eq_one_of_forall`: a verifier that accepts all
-  answers plays a game of entangled value `1`.
+* `Cslib.Complexity.NP_subset_MIPStar`: `NP ⊆ MIP*`.
+* `Cslib.Complexity.GameVerifier.quantumValue_game_eq_one_of_deterministic`: if some deterministic
+  strategy is accepted on every seed, the verifier's game has entangled value `1`.
 * `Cslib.Complexity.GameVerifier.quantumValue_game_eq_zero_of_forall`: a verifier that rejects all
-  answers plays a game of entangled value `0`.
-* `Cslib.Complexity.empty_mem_MIPStar`, `Cslib.Complexity.univ_mem_MIPStar`: the trivial problems
-  are in `MIP*`.
+  answers of the prescribed length plays a game of entangled value `0`.
 
 ## References
 
@@ -109,21 +117,28 @@ structure IsPolyTime : Prop where
   decide : ComputableInPolyTime V.decide
     (encPair enc (encPair (encPair encBits encBits) (encPair encBits encBits))) encBool
 
-/-- A verifier that accepts all answers plays a game of entangled value `1`. -/
-theorem quantumValue_game_eq_one_of_forall {a : α} (h : ∀ q w, V.decide (a, q, w) = true) :
+/-- If some deterministic strategy is accepted on every seed, the verifier's game has entangled
+value `1`. -/
+theorem quantumValue_game_eq_one_of_deterministic {a : α}
+    (ha : List Bool → Fin (V.bound enc a) → Bool)
+    (hb : List Bool → Fin (V.bound enc a) → Bool)
+    (h : ∀ r : Fin (V.bound enc a) → Bool,
+      let q := V.sample (a, List.ofFn r)
+      V.decide (a, q, (List.ofFn (ha q.1), List.ofFn (hb q.2))) = true) :
     (V.game enc a).quantumValue = 1 := by
   classical
   refine le_antisymm (TwoProverGame.quantumValue_le_one _) ?_
-  have hwin := (V.game enc a).quantumWinProb_le_quantumValue
-    (QuantumStrategy.ofDeterministic (X := List Bool) (Y := List Bool)
-      (A := Fin (V.bound enc a) → Bool) (B := Fin (V.bound enc a) → Bool)
-      (fun _ _ => false) (fun _ _ => false))
+  have hwin :=
+    (V.game enc a).quantumWinProb_le_quantumValue (QuantumStrategy.ofDeterministic ha hb)
   rw [TwoProverGame.quantumWinProb_ofDeterministic] at hwin
   refine le_trans (le_of_eq ?_) hwin
   simp [TwoProverGame.winProb, game, h]
 
-/-- A verifier that rejects all answers plays a game of entangled value `0`. -/
-theorem quantumValue_game_eq_zero_of_forall {a : α} (h : ∀ q w, V.decide (a, q, w) = false) :
+/-- A verifier that rejects all answers of the prescribed length plays a game of entangled value
+`0`. -/
+theorem quantumValue_game_eq_zero_of_forall {a : α}
+    (h : ∀ q (u v : Fin (V.bound enc a) → Bool),
+      V.decide (a, q, (List.ofFn u, List.ofFn v)) = false) :
     (V.game enc a).quantumValue = 0 := by
   refine le_antisymm ((V.game enc a).quantumValue_le le_rfl fun S => ?_)
     (TwoProverGame.quantumValue_nonneg _)
@@ -153,6 +168,27 @@ theorem mem_MIPStar {enc : α ↪ List Bool} {A : Set α} :
         (a ∉ A → (V.game enc a).quantumValue ≤ 1 / 2) :=
   Iff.rfl
 
+/-- **`NP ⊆ MIP*`**: a polynomial-time certificate verifier gives a two-prover one-round game
+verifier that asks empty questions and runs the certificate verifier on the first prover's answer.
+On members, a deterministic prover supplying a valid certificate wins with probability `1`; on
+non-members, every answer of the prescribed length is rejected, so the entangled value is `0`. -/
+theorem NP_subset_MIPStar {enc : α ↪ List Bool} : NP enc ⊆ MIPStar enc := by
+  rintro A ⟨p, V, hV, hA⟩
+  let Vg : GameVerifier α :=
+    { length := p
+      sample := fun _ => ([], [])
+      decide := fun (a, _, (u, _)) => V (a, u) }
+  refine ⟨Vg, ⟨ComputableInPolyTime.const _, by dsimp [Vg]; fun_prop⟩,
+    fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
+  · obtain ⟨w, hw, hVw⟩ := (hA a).1 ha
+    exact Vg.quantumValue_game_eq_one_of_deterministic enc
+      (fun _ i => w.getD i false) (fun _ _ => false) fun _ => by
+        dsimp [Vg]
+        rwa [List.ofFn_getD_eq_of_length false hw]
+  · rw [Vg.quantumValue_game_eq_zero_of_forall enc fun _ u _ =>
+      Bool.eq_false_iff.mpr fun hVu => ha ((hA a).2 ⟨List.ofFn u, List.length_ofFn, hVu⟩)]
+    norm_num
+
 /-- The verifier with constant questions and the constant decision `b`. -/
 noncomputable def GameVerifier.const (b : Bool) : GameVerifier α where
   length := 0
@@ -165,15 +201,16 @@ theorem GameVerifier.isPolyTime_const (enc : α ↪ List Bool) (b : Bool) :
 
 /-- The empty problem is in `MIP*`. -/
 theorem empty_mem_MIPStar (enc : α ↪ List Bool) : (∅ : Set α) ∈ MIPStar enc :=
-  ⟨.const false, GameVerifier.isPolyTime_const enc false, fun a =>
+  ⟨.const false, GameVerifier.isPolyTime_const enc false, fun _ =>
     ⟨fun h => h.elim, fun _ => by
-      rw [GameVerifier.quantumValue_game_eq_zero_of_forall _ _ fun _ _ => rfl]
+      rw [GameVerifier.quantumValue_game_eq_zero_of_forall _ _ fun _ _ _ => rfl]
       norm_num⟩⟩
 
 /-- The problem of all instances is in `MIP*`. -/
 theorem univ_mem_MIPStar (enc : α ↪ List Bool) : (Set.univ : Set α) ∈ MIPStar enc :=
   ⟨.const true, GameVerifier.isPolyTime_const enc true, fun _ =>
-    ⟨fun _ => GameVerifier.quantumValue_game_eq_one_of_forall _ _ fun _ _ => rfl,
+    ⟨fun _ => GameVerifier.quantumValue_game_eq_one_of_deterministic _ _
+      (fun _ _ => false) (fun _ _ => false) fun _ => rfl,
       fun h => (h trivial).elim⟩⟩
 
 end Cslib.Complexity
