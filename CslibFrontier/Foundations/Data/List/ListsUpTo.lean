@@ -20,7 +20,8 @@ import Mathlib.Tactic.Ring
 
 `List.listsUpTo l r` lists the lists of length at most `r` whose entries come from `l`
 (`List.mem_listsUpTo`). There are at most `(l.length + 1) ^ r` of them
-(`List.length_listsUpTo_le`), so for a fixed `r` the listing has polynomial length.
+(`List.length_listsUpTo_le`), and fewer than `l.length ^ (r + 1)` when `2 ≤ l.length`
+(`List.length_listsUpTo_lt_pow`), so for a fixed `r` the listing has polynomial length.
 
 ## Main definitions
 
@@ -30,6 +31,7 @@ import Mathlib.Tactic.Ring
 
 * `List.mem_listsUpTo`: membership in `List.listsUpTo l r`.
 * `List.length_listsUpTo_le`: there are at most `(l.length + 1) ^ r` such lists.
+* `List.length_listsUpTo_lt_pow`: fewer than `l.length ^ (r + 1)` such lists when `2 ≤ l.length`.
 * `List.nodup_listsUpTo`: over a list without duplicates, the listing has no duplicates.
 -/
 
@@ -76,6 +78,20 @@ theorem length_listsUpTo_le (l : List α) (r : ℕ) :
           gcongr
           exact Nat.one_le_pow _ _ (by omega)
       _ = (l.length + 1) ^ (r + 1) := by ring
+
+/-- With at least two entries to choose from, there are fewer than `l.length ^ (r + 1)` lists of
+length at most `r` (`List.length_listsUpTo_le` gives `(l.length + 1) ^ r` for every `l`). -/
+theorem length_listsUpTo_lt_pow {l : List α} (hl : 2 ≤ l.length) (r : ℕ) :
+    (listsUpTo l r).length < l.length ^ (r + 1) := by
+  induction r with
+  | zero => simp only [listsUpTo, length_singleton, zero_add, pow_one]; omega
+  | succ r ih =>
+    rw [listsUpTo, length_cons,
+      length_flatMap_of_forall_length_eq (fun _ _ => length_map _)]
+    calc l.length * (listsUpTo l r).length + 1
+        < l.length * ((listsUpTo l r).length + 1) := by rw [Nat.mul_add]; omega
+      _ ≤ l.length * l.length ^ (r + 1) := Nat.mul_le_mul_left _ ih
+      _ = l.length ^ (r + 1 + 1) := by ring
 
 /-- Over a list without duplicates, the short lists have no duplicates. -/
 theorem nodup_listsUpTo {l : List α} (hl : l.Nodup) (r : ℕ) : (l.listsUpTo r).Nodup := by

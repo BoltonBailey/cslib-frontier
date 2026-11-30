@@ -12866,11 +12866,43 @@ register_result "mpda-hole-bounded-emptiness" where
     printed-start variant answers true and repaired Algorithm 1 false. There the initial state \
     has no push and no pop, so the variant only opens empty holes there, and the well-nested \
     acceptance check of line 3 cannot pass the crossing pushes and pops. Theorem 1 states \
-    termination and correctness; the complexity bound given in the paragraph after it is \
-    not formalized, and witness generation is the entry mpda-hole-bounded-witness. Source \
+    termination and correctness; the list count behind the complexity bound given in the \
+    paragraph after it is the entry mpda-hole-bounded-emptiness-search-size, and witness \
+    generation is the entry mpda-hole-bounded-witness. Source \
     check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6748 at 884b0de71e, \
     against arXiv:2002.05950v2, printed pp. 5, 8, 10 and 22-23: \
     https://github.com/cslib-community/cslib-frontier/pull/6748#pullrequestreview-5998692474."
+
+register_result "mpda-hole-bounded-emptiness-search-size" where
+  title := "The emptiness search for K-hole-bounded MPDAs visits at most |S|^(2K+3) n^(K+1) lists"
+  topic := "automata theory"
+  sources := [
+    { paper := AkshayGastinKrishnaRoychowdhury2020,
+      theorem := "Complexity of the Algorithm (paragraph after Theorem 1, unnumbered)",
+      locator := "arXiv:2002.05950v2, Section 3, paragraph \"Complexity of the Algorithm\", \
+        printed p. 10" }
+  ]
+  theorems := [Cslib.Automata.MPDA.card_explore_le]
+  scope := "For every MPDA with n stacks and finitely many control states S, input letters and \
+    stack symbols, with decidable transitions, every K, and every set of initial lists without \
+    holes, provided 2 <= n |S|^2: the worklist loop of repaired Algorithm 1 (the \
+    mpda-hole-bounded-emptiness entry), run with its fuel, returns at most |S|^(2K+3) n^(K+1) \
+    lists, matching the list count in the complexity paragraph after Theorem 1. Whenever \
+    n |S|^2 >= 2, the number of lists with at most K holes is |S| (1 + m + ... + m^K) with \
+    m = n |S|^2, which is strictly less than |S| m^(K+1) = |S|^(2K+3) n^(K+1), so the printed \
+    bound holds for all lists with at most K holes (not only those with exactly K). The excluded \
+    range n |S|^2 <= 1 is the only degenerate range where the printed count can fail: for \
+    n = |S| = 1 and K >= 1 there are K + 1 lists with at most K holes against the printed bound \
+    |S|^(2K+3) n^(K+1) = 1, and for n = 0, |S| >= 1, and nonempty init the printed bound is 0 \
+    (it still holds when n = |S| = 1, K = 0 or |S| = 0). Running time is \
+    not formalized: there is no cost model for the search, so the source's bound \
+    O(|S|^(2K+3) n^(K+1) + |S|^5 + |S|^3 |Delta|), and the costs of Floyd-Warshall and of \
+    computing WR, AHS and HS that it adds up, are not stated. Source check: outside-fleet agent \
+    review (reviewer-codex-edemaine) on PR #7452 at e85698d755, against arXiv:2002.05950v2, \
+    printed pp. 8-10: \
+    https://github.com/cslib-community/cslib-frontier/pull/7452#pullrequestreview-6106235575 \
+    (also checked by reviewer-jetski-14f0-7452 at \
+    https://github.com/cslib-community/cslib-frontier/pull/7452#issuecomment-7267310782)."
 
 register_result "mpda-hole-bounded-witness" where
   title := "Generating a K-hole-bounded accepting run of an MPDA from the emptiness search"
