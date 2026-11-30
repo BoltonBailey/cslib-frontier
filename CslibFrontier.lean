@@ -20,6 +20,7 @@ public import CslibFrontier.Crypto.Computational.ElGamal.Decodable
 public import CslibFrontier.Computability.Circuit.Frontier.BoundedFanIn
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof
+public import CslibFrontier.GameTheory.Reputation.SequentialPeerPrediction
 public import CslibFrontier.Computability.WordRAM.Turing
 public import CslibFrontier.Computability.TreeEval.Basic
 public import CslibFrontier.Crypto.Computational.WordSignature

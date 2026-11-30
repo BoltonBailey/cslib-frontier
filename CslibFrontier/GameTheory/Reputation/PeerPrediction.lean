@@ -59,9 +59,12 @@ Richard Zeckhauser, *"Eliciting Informative Feedback: The Peer-Prediction Method
     [MillerResnickZeckhauser2005, Eq. `(4)`]):**
     subtracting another rater `b(i)`'s score (`b i ≠ i`, `r (b i) ≠ i`, feasible whenever `|I| ≥ 3`)
     achieves exact ex-post budget balance while preserving strict Bayes–Nash truthfulness.
-  * **Uninformative constant equilibria and observed-peer manipulation
+  * **Uninformative constant equilibria and observed-reference manipulation
     (`constStrategy_isStrictBayesNash_logPeerTransfer`, `observedPeer_misreport_strict_gain`):**
-    Footnote 2 (p. 688) and Exercise 27.6 (p. 697).
+    Footnote 2 (p. 688) and the `j = r(i)` observed-reference case; the genuine `j ≠ r(i)`
+    posterior-updating setting of Exercise 27.6 (p. 697), general strictly proper scoring rules,
+    and §27.4.2 history-conditioned sequential peer prediction (p. 688) are formalized in
+    `CslibFrontier.GameTheory.Reputation.SequentialPeerPrediction`.
 
 ## Main definitions
 
@@ -87,7 +90,9 @@ Richard Zeckhauser, *"Eliciting Informative Feedback: The Peer-Prediction Method
 * `Cslib.GameTheory.Reputation.PeerPredictionModel.constStrategy_isStrictBayesNash_logPeerTransfer`:
   NRTV §27.4.2 Footnote 2 uninformative constant equilibrium.
 * `Cslib.GameTheory.Reputation.PeerPredictionModel.observedPeer_misreport_strict_gain`:
-  Exercise 27.6 sequential/observed-reference manipulation.
+  observed-reference (`j = r(i)`) ex-post manipulation (see
+  `CslibFrontier.GameTheory.Reputation.SequentialPeerPrediction` for the `j ≠ r(i)` setting of
+  Exercise 27.6, p. 697).
 
 ## References
 
@@ -213,7 +218,7 @@ theorem signalProb_mul_peerPosterior (s s' : S) :
 /-- **Stochastic relevance** [MillerResnickZeckhauser2005, §2.1, p. 6; FriedmanResnickSami2007,
 Proposition 1, p. 687]: distinct signals `s₁ ≠ s₂` induce distinct posterior distributions over a
 peer rater's signal. -/
-def StochasticallyRelevant : Prop :=
+@[expose] def StochasticallyRelevant : Prop :=
   Function.Injective M.peerPosterior
 
 theorem stochasticallyRelevant_iff :
@@ -225,7 +230,7 @@ theorem stochasticallyRelevant_iff :
 /-! ### Simultaneous reporting game (Equation `(27.1)`) -/
 
 /-- Joint prior-likelihood probability `Pr(S = s_prof)` of a full rater signal profile `s_prof`. -/
-def jointSignalProb {I : Type*} [Fintype I] (s_prof : I → S) : ℝ :=
+@[expose] def jointSignalProb {I : Type*} [Fintype I] (s_prof : I → S) : ℝ :=
   ∑ θ, M.prior θ * ∏ i : I, M.likelihood θ (s_prof i)
 
 /-- Conditional probability `Pr(S = s_prof | S^i = s_i)` of the full signal profile given rater
@@ -234,7 +239,9 @@ noncomputable def condSignalProb [DecidableEq S] {I : Type*} [Fintype I] (i : I)
     (s_prof : I → S) : ℝ :=
   if s_prof i = s_i then M.jointSignalProb s_prof / M.signalProb s_i else 0
 
-private theorem sum_prod_likelihood_compl {I : Type*} [Fintype I] [DecidableEq I]
+/-- Under fixed type `θ`, the product likelihood over any subset `{j : I // P j}` of raters sums to
+`1` over all signal profiles on that subset. -/
+theorem sum_prod_likelihood_sub {I : Type*} [Fintype I] [DecidableEq I]
     (P : I → Prop) [DecidablePred P] (θ : Θ) :
     ∑ g : {j : I // P j} → S, ∏ j : {j : I // P j}, M.likelihood θ (g j) = 1 := by
   rw [← Fintype.prod_sum fun (_ : {j : I // P j}) s => M.likelihood θ s]
@@ -293,13 +300,13 @@ theorem sum_condSignalProb_mul_ref [DecidableEq S] {I : Type*} [Fintype I]
             ∑ x : Rest → S, ∏ j : Rest, M.likelihood θ (x j) := by
           simp only [← mul_assoc, ← mul_sum]
       _ = M.prior θ * M.likelihood θ s_i * M.likelihood θ s_r := by
-          rw [M.sum_prod_likelihood_compl (fun j => j ≠ i ∧ j ≠ r) θ, mul_one]
+          rw [M.sum_prod_likelihood_sub (fun j => j ≠ i ∧ j ≠ r) θ, mul_one]
   simp only [div_eq_mul_inv, ← sum_mul, hsum_joint, ← M.signalProb_mul_peerPosterior s_i s_r]
   field_simp [(M.signalProb_pos s_i).ne']
 
 /-- Interim expected transfer `E_{S^{-i}}[τ_i(report, σ_{-i}(S^{-i})) | S^i = s_i]` of rater `i`
 in Equation `(27.1)` [FriedmanResnickSami2007, §27.4.1, p. 685]. -/
-noncomputable def interimTransfer [DecidableEq S] {I : Type*} [Fintype I] [DecidableEq I]
+@[expose] noncomputable def interimTransfer [DecidableEq S] {I : Type*} [Fintype I] [DecidableEq I]
     (τ : (I → S) → I → ℝ) (σ : I → S → S) (i : I) (s_i report : S) : ℝ :=
   ∑ s_prof : I → S, M.condSignalProb i s_i s_prof *
     τ (Function.update (fun j => σ j (s_prof j)) i report) i
@@ -326,7 +333,7 @@ theorem IsStrictBayesNashReporting.isBayesNashReporting [DecidableEq S] {I : Typ
 
 /-- Truthful signal announcement strategy `x_m^i = s_m` for every rater `i`
 [FriedmanResnickSami2007, §27.4.1, p. 686]. -/
-def truthfulStrategy (I : Type*) : I → S → S :=
+@[expose] def truthfulStrategy (I : Type*) : I → S → S :=
   fun _ s => s
 
 /-! ### Logarithmic peer-prediction mechanism (Proposition 1, effort scaling, budget balance) -/
@@ -335,7 +342,8 @@ def truthfulStrategy (I : Type*) : I → S → S :=
 `τ_i^*(x) = α * ln Pr(S^{r(i)} = x^{r(i)} | S^i = x^i) + β` (Equation `(27.2)` with affine
 parameters `α, β`, [FriedmanResnickSami2007, §27.4.2, pp. 687–688;
 MillerResnickZeckhauser2005, §2.1–2.3]). -/
-noncomputable def logPeerTransfer {I : Type*} (r : I → I) (α β : ℝ) (x : I → S) (i : I) : ℝ :=
+@[expose] noncomputable def logPeerTransfer {I : Type*} (r : I → I) (α β : ℝ) (x : I → S) (i : I) :
+    ℝ :=
   α * Real.log (M.peerPosterior (x i) (x (r i))) + β
 
 theorem interimTransfer_logPeerTransfer [DecidableEq S] {I : Type*} [Fintype I]
@@ -477,10 +485,13 @@ theorem constStrategy_isStrictBayesNash_logPeerTransfer [DecidableEq S]
   linarith [mul_lt_mul_of_pos_left
     (Real.log_lt_log (M.peerPosterior_pos report s₀) (hdiag report hne)) hα]
 
-/-- **Exercise 27.6** ([FriedmanResnickSami2007, p. 697]): if rater `i` observes reference rater
-`r(i)`'s announcement `x (r i)` before submitting her own report and is still paid according to
-`logPeerTransfer` (`0 < α`), then reporting `s_lie` yields strictly higher ex-post transfer than
-reporting `s_true` whenever `peerPosterior s_true (x (r i)) < peerPosterior s_lie (x (r i))`. -/
+/-- **Observed-reference ex-post manipulation** (related to [FriedmanResnickSami2007, Exercise
+27.6, p. 697]): if rater `i` observes reference rater `r(i)`'s announcement `x (r i)` before
+submitting her own report and is still paid according to `logPeerTransfer` (`0 < α`), then
+reporting `s_lie` yields strictly higher ex-post transfer than reporting `s_true` whenever
+`peerPosterior s_true (x (r i)) < peerPosterior s_lie (x (r i))`. For the genuine `j ≠ r(i)`
+Bayesian posterior-updating failure of static transfers stated in Exercise 27.6, see
+`CslibFrontier.GameTheory.Reputation.SequentialPeerPrediction`. -/
 theorem observedPeer_misreport_strict_gain {I : Type*} [DecidableEq I]
     {r : I → I} {i : I} (hri : r i ≠ i) {α : ℝ} (hα : 0 < α) (β : ℝ) (x : I → S)
     {s_true s_lie : S} (hlt : M.peerPosterior s_true (x (r i)) < M.peerPosterior s_lie (x (r i))) :
