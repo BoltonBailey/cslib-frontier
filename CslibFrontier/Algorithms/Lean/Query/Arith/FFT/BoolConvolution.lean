@@ -9,39 +9,49 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Complex
-public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
-public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Defs
+public import Mathlib.Data.Nat.Log
+
+import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
+import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
+import Mathlib.Algebra.Polynomial.OfFn
 
 /-!
-# Linear Integer and Boolean Vector Convolution via FFT in the Arithmetic Query Model
+# Linear Vector Convolution via FFT and Algebraic Reduction of Boolean Convolution
 
-Following [Fischer and Paterson, §6, p. 16][FischerPaterson1974], Boolean vector convolution
-`c_k = ⋁_{l + m = k} (a_l ∧ b_m)` reduces to linear integer convolution
-`(p ⋆ q)_k = ∑_{l + m = k} p_l q_m` (`0 ≤ k < 2n - 1`) followed by a nonzero test. Here we
-implement the integer convolution over `ℂ` via `Cslib.Query.fftMul` of length
-`N = 2 ^ (k + 1) ≥ 2n - 1` (`N ≤ 4n`) using `Cslib.Query.eval_fftMul_coeff` and establish the
-exact `ArithQuery ℂ` oracle-operation bound.
+Defines polymorphic linear vector convolution `arithConv` (`(p ⋆ q)_k = ∑_{l + m = k} p_l * q_m`
+for `0 ≤ k < 2n - 1`) and implements it in the arithmetic query model `FreeM (ArithQuery α)` via
+zero-padded `Cslib.Query.fftMul` (`arithConvViaFFT`). Because `arithConvViaFFT` is polymorphic over
+`{α : Type} [Zero α] [One α]`, padding and output extraction can only index and place `0` or `1`;
+every ring addition, subtraction, and multiplication is charged as an `ArithQuery α` operation.
 
-Note on cost model: `countQueries_arithConvViaFFT_le` and `countQueries_boolConvViaFFT_le` count
-`ArithQuery ℂ` oracle operations only; the exact complex zero test `decide (res i ≠ 0)` in `pure`,
-as well as preprocessing and bit costs, are outside that count.
+Separately, this module formalizes the pure algebraic step of
+[Fischer and Paterson, §6, p. 16][FischerPaterson1974]: Boolean OR-AND vector convolution
+`c_k = ⋁_{l + m = k} (a_l ∧ b_m)` (`boolConv`) is recovered from linear convolution of `{0, 1}`
+indicator vectors over any characteristic-zero semiring by testing whether coordinate `k` is nonzero
+(`arithConv_boolIndicator`, `arithConv_bool_ne_zero_iff`, `boolConv_eq_decide_arithConv_ne_zero`).
+
+Note on cost model: `countQueries_arithConvViaFFT_le` counts `ArithQuery α` ring operations for
+`arithConvViaFFT` only. Zero testing is not an operation of `ArithQuery α`, and Fischer and
+Paterson's multi-tape Turing-machine bit-complexity reduction for Boolean convolution is not
+formalized here; no `ArithQuery` program or running-time bound is claimed for `boolConv`.
 
 ## Main definitions
 
-* `Cslib.Query.intArithConv`: linear arithmetic convolution of `p, q : Fin n → ℤ`.
-* `Cslib.Query.boolConv`: linear Boolean vector convolution of `a, b : Fin n → Bool`.
-* `Cslib.Query.arithConvViaFFT`: `FreeM (ArithQuery ℂ)` algorithm computing `intArithConv`.
-* `Cslib.Query.boolConvViaFFT`: `FreeM (ArithQuery ℂ)` algorithm computing `boolConv`.
+* `Cslib.Query.arithConv`: linear convolution of `p, q : Fin n → α` over `[Semiring α]`.
+* `Cslib.Query.boolConv`: linear Boolean OR-AND convolution of `a, b : Fin n → Bool`.
+* `Cslib.Query.fftConvExp`: exponent `k` with `2 * n - 1 ≤ 2 ^ (k + 1) ≤ 4 * n` for `0 < n`.
+* `Cslib.Query.arithConvViaFFT`: polymorphic `FreeM (ArithQuery α)` program computing `arithConv`.
 
 ## Main results
 
-
-* `Cslib.Query.eval_arithConvViaFFT`, `Cslib.Query.countQueries_arithConvViaFFT_le`:
-  exactness and `28 * n * (Nat.log 2 n + 2)` query bound for integer arithmetic convolution.
-* `Cslib.Query.eval_boolConvViaFFT`, `Cslib.Query.countQueries_boolConvViaFFT_le`:
-  exactness and `28 * n * (Nat.log 2 n + 2)` query bound for Boolean vector convolution.
+* `Cslib.Query.eval_arithConvViaFFT`, `Cslib.Query.eval_arithConvViaFFT_complex`: exactness of
+  `arithConvViaFFT` under `ArithQuery.honest` over `[CommRing α]` and its specialization to `ℂ`.
+* `Cslib.Query.countQueries_arithConvViaFFT_le`: bound `≤ 28 * n * (Nat.log 2 n + 2)` on
+  `ArithQuery α` operations under every oracle for `0 < n`.
+* `Cslib.Query.arithConv_boolIndicator`, `Cslib.Query.arithConv_bool_ne_zero_iff`,
+  `Cslib.Query.boolConv_eq_decide_arithConv_ne_zero`: algebraic pair-counting identity and nonzero
+  characterization reducing `boolConv` to linear convolution on `{0, 1}` indicators.
 
 ## References
 
@@ -57,7 +67,7 @@ open Cslib Cslib.FreeM Cslib.Query Polynomial
 
 /-- Valid index set `{l : Fin n | l ≤ k ∧ k - l < n}` for coordinate `k` of `n`-dimensional
 linear convolution. -/
-def convIndexSet (n : ℕ) (k : Fin (2 * n - 1)) : Finset (Fin n) :=
+@[expose] def convIndexSet (n : ℕ) (k : Fin (2 * n - 1)) : Finset (Fin n) :=
   Finset.univ.filter fun l : Fin n => l.val ≤ k.val ∧ k.val - l.val < n
 
 theorem mem_convIndexSet_iff {n : ℕ} {k : Fin (2 * n - 1)} {l : Fin n} :
@@ -65,15 +75,19 @@ theorem mem_convIndexSet_iff {n : ℕ} {k : Fin (2 * n - 1)} {l : Fin n} :
   simp [convIndexSet]
 
 /-- Mate index `k - l : Fin n` for `l ∈ convIndexSet n k`. -/
-def convMate {n : ℕ} {k : Fin (2 * n - 1)} {l : Fin n} (hl : l ∈ convIndexSet n k) : Fin n :=
+@[expose] def convMate {n : ℕ} {k : Fin (2 * n - 1)} {l : Fin n}
+    (hl : l ∈ convIndexSet n k) : Fin n :=
   ⟨k.val - l.val, (mem_convIndexSet_iff.mp hl).2⟩
 
-/-- Linear arithmetic convolution of two `n`-dimensional integer vectors. -/
-def intArithConv {n : ℕ} (p q : Fin n → ℤ) (k : Fin (2 * n - 1)) : ℤ :=
-  ∑ l : Fin n, if h : l.val ≤ k.val ∧ k.val - l.val < n then p l * q ⟨k.val - l.val, h.right⟩ else 0
+/-- Linear convolution `(p ⋆ q)_k = ∑_{l + m = k} p_l * q_m` of two `n`-dimensional vectors over a
+semiring `α`. -/
+@[expose] def arithConv {α : Type*} [Semiring α] {n : ℕ} (p q : Fin n → α)
+    (k : Fin (2 * n - 1)) : α :=
+  ∑ l : Fin n,
+    if h : l.val ≤ k.val ∧ k.val - l.val < n then p l * q ⟨k.val - l.val, h.right⟩ else 0
 
-/-- Linear Boolean vector convolution of two `n`-dimensional Boolean vectors. -/
-def boolConv {n : ℕ} (a b : Fin n → Bool) (k : Fin (2 * n - 1)) : Bool :=
+/-- Linear Boolean OR-AND vector convolution of two `n`-dimensional Boolean vectors. -/
+@[expose] def boolConv {n : ℕ} (a b : Fin n → Bool) (k : Fin (2 * n - 1)) : Bool :=
   decide (∃ (l : Fin n) (hl : l ∈ convIndexSet n k), a l = true ∧ b (convMate hl) = true)
 
 theorem boolConv_eq_true_iff {n : ℕ} (a b : Fin n → Bool) (k : Fin (2 * n - 1)) :
@@ -82,7 +96,7 @@ theorem boolConv_eq_true_iff {n : ℕ} (a b : Fin n → Bool) (k : Fin (2 * n - 
   simp [boolConv]
 
 /-- Exponent `k` such that `2 * n - 1 ≤ 2 ^ (k + 1) ≤ 4 * n` for `0 < n`. -/
-def fftConvExp (n : ℕ) : ℕ :=
+@[expose] def fftConvExp (n : ℕ) : ℕ :=
   Nat.clog 2 (2 * n - 1) - 1
 
 theorem two_pow_fftConvExp_ge {n : ℕ} (hn : 0 < n) : 2 * n - 1 ≤ 2 ^ (fftConvExp n + 1) := by
@@ -108,163 +122,113 @@ theorem two_pow_fftConvExp_le {n : ℕ} (hn : 0 < n) : 2 ^ (fftConvExp n + 1) �
       conv_lhs => rw [← Nat.sub_add_cancel hclog, pow_succ']
     omega
 
-/-- Linear arithmetic convolution of `n`-dimensional integer vectors via `Cslib.Query.fftMul`. -/
-noncomputable def arithConvViaFFT (n : ℕ) (p q : Fin n → ℤ) :
-    FreeM (ArithQuery ℂ) (Fin (2 * n - 1) → ℂ) := do
+/-- Linear convolution of `n`-dimensional vectors in `FreeM (ArithQuery α)` via zero-padded
+`Cslib.Query.fftMul` of length `2 ^ (fftConvExp n + 1)`. -/
+@[expose] def arithConvViaFFT {α : Type} [Zero α] [One α] (n : ℕ) (ω nInv : α)
+    (p q : Fin n → α) : FreeM (ArithQuery α) (Fin (2 * n - 1) → α) := do
   let k := fftConvExp n
-  let res ← fftMul k (complexRootPowTwo k) ((2 ^ (k + 1) : ℂ)⁻¹)
-    (zeroPad (2 ^ (k + 1)) fun l => (p l : ℂ))
-    (zeroPad (2 ^ (k + 1)) fun l => (q l : ℂ))
-  pure fun i => if h : i.val < 2 ^ (k + 1) then res ⟨i.val, h⟩ else 0
+  let res ← fftMul k ω nInv (zeroPad (2 ^ (k + 1)) p) (zeroPad (2 ^ (k + 1)) q)
+  return fun i =>
+    res ⟨i.val, lt_of_lt_of_le i.isLt (two_pow_fftConvExp_ge (by have := i.isLt; omega))⟩
 
-private noncomputable def finPoly {n : ℕ} (p : Fin n → ℤ) : Polynomial ℂ :=
-  ∑ l : Fin n, Polynomial.monomial l.val (p l : ℂ)
-
-private theorem coeff_finPoly {n : ℕ} (p : Fin n → ℤ) (m : ℕ) :
-    (finPoly p).coeff m = if h : m < n then (p ⟨m, h⟩ : ℂ) else 0 := by
-  have hsum : (finPoly p).coeff m = ∑ l : Fin n, (Polynomial.monomial l.val (p l : ℂ)).coeff m :=
-    map_sum (Polynomial.lcoeff ℂ m) _ _
-  rw [hsum]
-  simp only [Polynomial.coeff_monomial]
-  split_ifs with h
-  · rw [Finset.sum_eq_single ⟨m, h⟩]
-    · simp
-    · intro l _ hl
-      have : l.val ≠ m := fun heq => hl (Fin.ext heq)
-      simp [this]
-    · intro hm; exact absurd (Finset.mem_univ _) hm
-  · refine Finset.sum_eq_zero fun l _ => ?_
-    have : l.val ≠ m := fun heq => h (heq ▸ l.isLt)
-    simp [this]
-
-private theorem natDegree_finPoly_le {n : ℕ} (hn : 0 < n) (p : Fin n → ℤ) :
-    (finPoly p).natDegree ≤ n - 1 :=
-  Polynomial.natDegree_sum_le_of_forall_le Finset.univ _ fun l _ =>
-    (Polynomial.natDegree_monomial_le _).trans (by omega)
-
-/-- `arithConvViaFFT` computes `intArithConv` under `ArithQuery.honest`. -/
-theorem eval_arithConvViaFFT {n : ℕ} (p q : Fin n → ℤ) (i : Fin (2 * n - 1)) :
-    (arithConvViaFFT n p q).eval ArithQuery.honest i = (intArithConv p q i : ℂ) := by
-  have hn : 0 < n := by have := i.isLt; omega
-  have hi : i.val < 2 ^ (fftConvExp n + 1) := lt_of_lt_of_le i.isLt (two_pow_fftConvExp_ge hn)
-  have hinv : ((2 ^ (fftConvExp n + 1) : ℂ)⁻¹) * (2 ^ (fftConvExp n + 1) : ℂ) = 1 :=
-    inv_mul_cancel₀ (pow_ne_zero _ two_ne_zero)
-  have hdeg : (finPoly p).natDegree + (finPoly q).natDegree < 2 ^ (fftConvExp n + 1) := by
-    have h1 := natDegree_finPoly_le hn p
-    have h2 := natDegree_finPoly_le hn q
+/-- **Exact correctness of `arithConvViaFFT`**: over any commutative ring `α`, when
+`ω ^ 2 ^ fftConvExp n = -1` and `nInv * 2 ^ (fftConvExp n + 1) = 1`, `arithConvViaFFT` computes
+`arithConv p q` under `ArithQuery.honest`. -/
+theorem eval_arithConvViaFFT {α : Type} [CommRing α] {n : ℕ} {ω nInv : α}
+    (hω : ω ^ 2 ^ fftConvExp n = -1) (hnInv : nInv * 2 ^ (fftConvExp n + 1) = 1)
+    (p q : Fin n → α) :
+    (arithConvViaFFT n ω nInv p q).eval ArithQuery.honest = arithConv p q := by
+  classical
+  funext i
+  have hn : 1 ≤ n := by have := i.isLt; omega
+  have hdeg : (Polynomial.ofFn n p).natDegree + (Polynomial.ofFn n q).natDegree <
+      2 ^ (fftConvExp n + 1) := by
+    have h1 := Polynomial.ofFn_natDegree_lt hn p
+    have h2 := Polynomial.ofFn_natDegree_lt hn q
     have hN := two_pow_fftConvExp_ge hn
     omega
-  have hpad : ∀ (r : Fin n → ℤ),
-      zeroPad (2 ^ (fftConvExp n + 1)) (fun l => (r l : ℂ)) =
-        fun j : Fin (2 ^ (fftConvExp n + 1)) => (finPoly r).coeff j.val := by
+  have hpad : ∀ (r : Fin n → α),
+      zeroPad (2 ^ (fftConvExp n + 1)) r =
+        fun j : Fin (2 ^ (fftConvExp n + 1)) => (Polynomial.ofFn n r).coeff j.val := by
     intro r
     funext j
-    simp [zeroPad, coeff_finPoly]
+    by_cases hj : j.val < n
+    · simp [zeroPad, hj, Polynomial.ofFn_coeff_eq_val_of_lt]
+    · simp [zeroPad, hj, Polynomial.ofFn_coeff_eq_zero_of_ge r (Nat.le_of_not_lt hj)]
   simp only [arithConvViaFFT, FreeM.eval_bind, FreeM.eval_pure, hpad,
-    eval_fftMul_coeff (complexRootPowTwo_pow_eq_neg_one (fftConvExp n)) hinv hdeg,
-    hi, ↓reduceDIte]
-  rw [Polynomial.coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ
-    (fun a b => (finPoly p).coeff a * (finPoly q).coeff b) i.val]
-  rw [intArithConv, Int.cast_sum]
-  have hrange : ∑ l ∈ Finset.range (i.val + 1),
-        (finPoly p).coeff l * (finPoly q).coeff (i.val - l) =
-      ∑ l ∈ Finset.range (i.val + 1),
-        if h : l < n ∧ i.val - l < n then
-          (p ⟨l, h.left⟩ : ℂ) * (q ⟨i.val - l, h.right⟩ : ℂ)
-        else 0 := by
-    refine Finset.sum_congr rfl fun l _ => ?_
-    simp only [coeff_finPoly]
-    split_ifs <;> simp_all
-  rw [hrange]
-  have hfilt : ∑ l ∈ Finset.range (i.val + 1),
-      (if h : l < n ∧ i.val - l < n then
-        (p ⟨l, h.left⟩ : ℂ) * (q ⟨i.val - l, h.right⟩ : ℂ) else 0) =
-      ∑ l ∈ (Finset.range (i.val + 1)).filter (fun l => l < n),
-        if h : l < n ∧ i.val - l < n then
-          (p ⟨l, h.left⟩ : ℂ) * (q ⟨i.val - l, h.right⟩ : ℂ)
-        else 0 :=
-    (Finset.sum_subset (Finset.filter_subset _ _) fun l _ hl => by
-      have hnl : ¬l < n := fun h => hl (Finset.mem_filter.mpr ⟨‹_›, h⟩)
-      simp [hnl]).symm
-  rw [hfilt]
-  symm
-  have hfilt2 : ∑ l : Fin n,
-      (if h : l.val ≤ i.val ∧ i.val - l.val < n then
-        (p l : ℂ) * (q ⟨i.val - l.val, h.right⟩ : ℂ) else 0) =
-      ∑ l ∈ Finset.univ.filter (fun l : Fin n => l.val ≤ i.val),
-        if h : l.val ≤ i.val ∧ i.val - l.val < n then
-          (p l : ℂ) * (q ⟨i.val - l.val, h.right⟩ : ℂ)
-        else 0 :=
-    (Finset.sum_subset (Finset.filter_subset _ _) fun l _ hl => by
-      have hnl : ¬l.val ≤ i.val := fun h => hl (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
-      simp [hnl]).symm
-  have hcast : ∀ l : Fin n,
-      ((if h : l.val ≤ i.val ∧ i.val - l.val < n then
-        p l * q ⟨i.val - l.val, h.right⟩ else 0 : ℤ) : ℂ) =
-      if h : l.val ≤ i.val ∧ i.val - l.val < n then
-        (p l : ℂ) * (q ⟨i.val - l.val, h.right⟩ : ℂ)
-      else 0 := by
-    intro l; split_ifs <;> simp
-  simp_rw [hcast]
-  rw [hfilt2]
-  refine Finset.sum_bij (fun (l : Fin n) _ => l.val)
-    (fun l hl => Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by
-      have := (Finset.mem_filter.mp hl).2; omega), l.isLt⟩)
-    (fun _ _ _ _ h => Fin.ext h)
-    (fun m hm => ⟨⟨m, (Finset.mem_filter.mp hm).2⟩,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-        Nat.lt_succ_iff.mp (Finset.mem_range.mp (Finset.mem_filter.mp hm).1)⟩, rfl⟩)
-    (fun l hl => by
-      have hle : l.val ≤ i.val := (Finset.mem_filter.mp hl).2
-      simp [hle, l.isLt])
+    eval_fftMul_coeff hω hnInv hdeg]
+  simp only [Polynomial.ofFn_eq_sum_monomial p, Finset.sum_mul, Polynomial.finsetSum_coeff,
+    ← Polynomial.C_mul_X_pow_eq_monomial, mul_assoc, Polynomial.coeff_C_mul,
+    Polynomial.coeff_X_pow_mul', arithConv]
+  refine Finset.sum_congr rfl fun l _ => ?_
+  by_cases hle : l.val ≤ i.val
+  · by_cases hsub : i.val - l.val < n
+    · simp [hle, hsub, Polynomial.ofFn_coeff_eq_val_of_lt]
+    · simp [hle, hsub, Polynomial.ofFn_coeff_eq_zero_of_ge q (Nat.le_of_not_lt hsub)]
+  · simp [hle]
 
-/-- `arithConvViaFFT` makes at most `28 * n * (Nat.log 2 n + 2)` `ArithQuery ℂ` operations. -/
-theorem countQueries_arithConvViaFFT_le (oracle : {ι : Type} → ArithQuery ℂ ι → ι)
-    {n : ℕ} (hn : 0 < n) (p q : Fin n → ℤ) :
-    (arithConvViaFFT n p q).countQueries oracle ≤ 28 * n * (Nat.log 2 n + 2) := by
+/-- Complex instantiation of `eval_arithConvViaFFT` at `ω = complexRootPowTwo (fftConvExp n)` and
+`nInv = (2 ^ (fftConvExp n + 1))⁻¹`. -/
+theorem eval_arithConvViaFFT_complex {n : ℕ} (p q : Fin n → ℂ) :
+    (arithConvViaFFT n (complexRootPowTwo (fftConvExp n))
+      ((2 : ℂ) ^ (fftConvExp n + 1))⁻¹ p q).eval ArithQuery.honest = arithConv p q :=
+  eval_arithConvViaFFT (complexRootPowTwo_pow_eq_neg_one (fftConvExp n))
+    (inv_mul_cancel₀ (pow_ne_zero _ two_ne_zero)) p q
+
+/-- `arithConvViaFFT` makes at most `28 * n * (Nat.log 2 n + 2)` `ArithQuery α` operations under
+every oracle for `0 < n`. -/
+theorem countQueries_arithConvViaFFT_le {α : Type} [Zero α] [One α]
+    (oracle : {ι : Type} → ArithQuery α ι → ι) {n : ℕ} (hn : 0 < n)
+    (ω nInv : α) (p q : Fin n → α) :
+    (arithConvViaFFT n ω nInv p q).countQueries oracle ≤ 28 * n * (Nat.log 2 n + 2) := by
   simp only [arithConvViaFFT, FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero]
   exact countQueries_fftMul_le_of_le_four_mul oracle hn (two_pow_fftConvExp_le hn) _ _ _ _
 
-/-- Linear Boolean vector convolution reduced to `arithConvViaFFT` on `{0, 1}` vectors. -/
-noncomputable def boolConvViaFFT (n : ℕ) (a b : Fin n → Bool) :
-    FreeM (ArithQuery ℂ) (Fin (2 * n - 1) → Bool) := do
-  let res ← arithConvViaFFT n (fun l => if a l then 1 else 0) (fun l => if b l then 1 else 0)
-  pure fun i => decide (res i ≠ 0)
-
-/-- `boolConvViaFFT` computes `boolConv` under `ArithQuery.honest`. -/
-theorem eval_boolConvViaFFT {n : ℕ} (a b : Fin n → Bool) :
-    (boolConvViaFFT n a b).eval ArithQuery.honest = boolConv a b := by
-  classical
-  funext i
-  simp only [boolConvViaFFT, FreeM.eval_bind, FreeM.eval_pure]
-  rw [eval_arithConvViaFFT]
-  have hsum : intArithConv (fun l => if a l then (1 : ℤ) else 0)
-      (fun l => if b l then (1 : ℤ) else 0) i =
+/-- Exact pair-counting identity: over any semiring `α`, coordinate `k` of the linear convolution
+of the `{0, 1}` indicator vectors of `a` and `b` equals the cast of the number of contributing
+index pairs `(l, k - l)`. -/
+theorem arithConv_boolIndicator {α : Type*} [Semiring α] {n : ℕ}
+    (a b : Fin n → Bool) (k : Fin (2 * n - 1)) :
+    arithConv (fun l => if a l then (1 : α) else 0)
+      (fun l => if b l then (1 : α) else 0) k =
       ((Finset.univ.filter fun l : Fin n =>
-        ∃ hl : l ∈ convIndexSet n i, a l = true ∧ b (convMate hl) = true).card : ℤ) := by
-    rw [intArithConv, Finset.card_filter, Nat.cast_sum]
-    refine Finset.sum_congr rfl fun l _ => ?_
-    by_cases hl : l.val ≤ i.val ∧ i.val - l.val < n
-    · have hmem : l ∈ convIndexSet n i := mem_convIndexSet_iff.mpr hl
-      have hbeq : b ⟨i.val - l.val, hl.2⟩ = b (convMate hmem) := rfl
-      by_cases hal : a l = true
-      · by_cases hbl : b (convMate hmem) = true
-        · simp [hl, hbeq, hal, hbl, hmem]
-        · have hbf : b (convMate hmem) = false := Bool.eq_false_iff.mpr hbl
-          simp [hl, hbeq, hal, hbf]
-      · have haf : a l = false := Bool.eq_false_iff.mpr hal
-        simp [hl, haf]
-    · have hnot : l ∉ convIndexSet n i := fun hm => hl (mem_convIndexSet_iff.mp hm)
-      simp [hl, hnot]
-  rw [Bool.eq_iff_iff, decide_eq_true_eq, hsum, Int.cast_natCast, Nat.cast_ne_zero,
-    Finset.card_ne_zero, Finset.filter_nonempty_iff, boolConv_eq_true_iff]
+        ∃ hl : l ∈ convIndexSet n k, a l = true ∧ b (convMate hl) = true).card : α) := by
+  rw [arithConv, Finset.card_filter, Nat.cast_sum]
+  refine Finset.sum_congr rfl fun l _ => ?_
+  by_cases hl : l.val ≤ k.val ∧ k.val - l.val < n
+  · have hmem : l ∈ convIndexSet n k := mem_convIndexSet_iff.mpr hl
+    have hbeq : b ⟨k.val - l.val, hl.2⟩ = b (convMate hmem) := rfl
+    by_cases hal : a l = true
+    · by_cases hbl : b (convMate hmem) = true
+      · simp [hl, hbeq, hal, hbl, hmem]
+      · have hbf : b (convMate hmem) = false := Bool.eq_false_iff.mpr hbl
+        simp [hl, hbeq, hal, hbf]
+    · have haf : a l = false := Bool.eq_false_iff.mpr hal
+      simp [hl, haf]
+  · have hnot : l ∉ convIndexSet n k := fun hm => hl (mem_convIndexSet_iff.mp hm)
+    simp [hl, hnot]
+
+/-- Algebraic step of [Fischer and Paterson, §6, p. 16][FischerPaterson1974] (not their
+Turing-machine bit-complexity theorem): over any characteristic-zero semiring `α`, coordinate `k`
+of the linear convolution of the `{0, 1}` indicator vectors of `a` and `b` is nonzero if and only
+if `boolConv a b k = true`. -/
+theorem arithConv_bool_ne_zero_iff {α : Type*} [Semiring α] [CharZero α] {n : ℕ}
+    (a b : Fin n → Bool) (k : Fin (2 * n - 1)) :
+    arithConv (fun l => if a l then (1 : α) else 0)
+      (fun l => if b l then (1 : α) else 0) k ≠ 0 ↔
+      boolConv a b k = true := by
+  rw [arithConv_boolIndicator, Nat.cast_ne_zero, Finset.card_ne_zero,
+    Finset.filter_nonempty_iff, boolConv_eq_true_iff]
   simp only [Finset.mem_univ, true_and]
 
-/-- `boolConvViaFFT` makes at most `28 * n * (Nat.log 2 n + 2)` `ArithQuery ℂ` operations. -/
-theorem countQueries_boolConvViaFFT_le (oracle : {ι : Type} → ArithQuery ℂ ι → ι)
-    {n : ℕ} (hn : 0 < n) (a b : Fin n → Bool) :
-    (boolConvViaFFT n a b).countQueries oracle ≤ 28 * n * (Nat.log 2 n + 2) := by
-  simp only [boolConvViaFFT, FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero]
-  exact countQueries_arithConvViaFFT_le oracle hn _ _
+/-- Integer form of the algebraic step of [Fischer and Paterson, §6, p. 16][FischerPaterson1974]
+(a pure mathematical identity, not an `ArithQuery` program or running-time bound): Boolean OR-AND
+convolution equals the nonzero test on integer linear convolution of `{0, 1}` indicator vectors. -/
+theorem boolConv_eq_decide_arithConv_ne_zero {n : ℕ}
+    (a b : Fin n → Bool) (k : Fin (2 * n - 1)) :
+    boolConv a b k =
+      decide (arithConv (fun l => if a l then (1 : ℤ) else 0)
+        (fun l => if b l then (1 : ℤ) else 0) k ≠ 0) := by
+  rw [Bool.eq_iff_iff, decide_eq_true_eq, arithConv_bool_ne_zero_iff]
 
 end Cslib.Query

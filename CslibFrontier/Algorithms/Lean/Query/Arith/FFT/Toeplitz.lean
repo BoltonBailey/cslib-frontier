@@ -10,40 +10,42 @@ module
 public import CslibFrontier.Init
 public import Cslib.Algorithms.Lean.Query.Arith.Defs
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Complex
-public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Defs
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Toeplitz
-public import Mathlib.Basic.Complex.Basic
 public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
-import CslibFrontier.Algorithms.Lean.Query.Arith.Lemmas
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
 import Mathlib.Tactic.Ring
 
 /-!
 # FFT-Based Toeplitz Matrix-Vector Multiplication in the Arithmetic Query Model
 
-Reduces multiplication by an `n × n` complex Toeplitz matrix `T_{i,j} = τ(i - j)` to a single
-cyclic convolution of length `N = 2 ^ (fftLog n + 1) ≤ 4 * n` executed via `Cslib.Query.fftMul`
-in `Cslib.FreeM (ArithQuery ℂ)`.
+Reduces multiplication by an `n × n` Toeplitz matrix `T_{i,j} = τ(i - j)` over a commutative ring
+`α` to a single cyclic convolution of length `N = 2 ^ (fftLog n + 1) ≤ 4 * n` executed via
+`Cslib.Query.fftMul` in `Cslib.FreeM (ArithQuery α)`. Because `padToeplitz` and `toeplitzMulVec`
+are polymorphic over `{α : Type} [Zero α] [One α]`, padding and output extraction can only index
+and place `0` or `1`; every ring addition, subtraction, and multiplication goes through
+`ArithQuery α`.
 
-Note on cost model: `countQueries_toeplitzMulVec_le` counts `ArithQuery ℂ` oracle operations only;
-preprocessing and bit costs are outside that count.
+Note on cost model: `countQueries_toeplitzMulVec_le` counts `ArithQuery α` oracle operations only;
+index arithmetic, padding, and bit costs are outside that count, and no machine running-time claim
+is made here.
 
 ## Main definitions
 
-* `Cslib.Query.fftLog`: FFT exponent `Nat.log 2 (max 1 n) + 1` with `2 * n ≤ 2^(k+1) ≤ 4 * n`.
-* `Cslib.Query.padToeplitz`: wrap-around Toeplitz kernel padding.
-* `Cslib.Query.toeplitzMulVec`: `FreeM (ArithQuery ℂ)` Toeplitz matrix-vector product.
+* `Cslib.Query.fftLog`: FFT exponent `Nat.log 2 (max 1 n) + 1` with `2 * n ≤ 2 ^ (k + 1) ≤ 4 * n`.
+* `Cslib.Query.padToeplitz`: polymorphic wrap-around Toeplitz kernel padding over `[Zero α]`.
+* `Cslib.Query.toeplitzMulVec`: polymorphic `FreeM (ArithQuery α)` Toeplitz matrix-vector product.
 
 ## Main results
 
-* `Cslib.Query.eval_toeplitzMulVec`: exactness of `toeplitzMulVec` under `ArithQuery.honest`.
-* `Cslib.Query.eval_toeplitzMulVec_eq_mulVec`: exactness stated in terms of
-  `Cslib.Matrix.toeplitz` and `Matrix.mulVec`.
-* `Cslib.Query.countQueries_toeplitzMulVec_le`: query complexity bound
-  `≤ 28 * n * (Nat.log 2 n + 2)` for every `n ≥ 1`.
+* `Cslib.Query.eval_toeplitzMulVec`: exactness of `toeplitzMulVec` under `ArithQuery.honest` over
+  any `[CommRing α]` given `ω ^ 2 ^ fftLog n = -1` and `nInv * 2 ^ (fftLog n + 1) = 1`.
+* `Cslib.Query.eval_toeplitzMulVec_eq_mulVec`: exactness stated in terms of `Matrix.toeplitz` and
+  `Matrix.mulVec`, with complex instantiation `Cslib.Query.eval_toeplitzMulVec_complex`.
+* `Cslib.Query.countQueries_toeplitzMulVec_le`: arithmetic query bound
+  `≤ 28 * n * (Nat.log 2 n + 2)` under every oracle for `n ≥ 1`.
 -/
 
 public section
@@ -54,7 +56,7 @@ open Cslib Cslib.FreeM
 
 /-- FFT exponent `k = Nat.log 2 (max 1 n) + 1`, giving transform length `N = 2 ^ (k + 1)`
 satisfying `2 * n ≤ N ≤ 4 * n` for every `n ≥ 1`. -/
-def fftLog (n : ℕ) : ℕ :=
+@[expose] def fftLog (n : ℕ) : ℕ :=
   Nat.log 2 (max 1 n) + 1
 
 theorem two_mul_le_two_pow_fftLog (n : ℕ) : 2 * n ≤ 2 ^ (fftLog n + 1) := by
@@ -75,34 +77,34 @@ theorem two_pow_fftLog_le_four_mul {n : ℕ} (hn : 1 ≤ n) :
     rw [fftLog, hmax, pow_succ, pow_succ]; ring
   omega
 
-/-- Wrap-around Toeplitz kernel padding: places `τ(r)` at `0 ≤ r < n` and `τ(r - N)` at
-`N - n < r < N`, where `N = 2 ^ (fftLog n + 1)`. -/
-def padToeplitz (n : ℕ) (τ : ℤ → ℂ) : Fin (2 ^ (fftLog n + 1)) → ℂ :=
+/-- Wrap-around Toeplitz kernel padding over `[Zero α]`: places `τ(r)` at `0 ≤ r < n`,
+`τ(r - N)` at `N - n < r < N`, and `0` elsewhere, where `N = 2 ^ (fftLog n + 1)`. -/
+@[expose] def padToeplitz {α : Type*} [Zero α] (n : ℕ) (τ : ℤ → α) :
+    Fin (2 ^ (fftLog n + 1)) → α :=
   fun r =>
     if (r : ℕ) < n then τ (r : ℤ)
     else if 2 ^ (fftLog n + 1) - n < (r : ℕ) then τ ((r : ℤ) - (2 ^ (fftLog n + 1) : ℤ))
     else 0
 
-/-- **FFT-based Toeplitz matrix-vector product** `toeplitzMulVec n τ v` in `FreeM (ArithQuery ℂ)`:
-evaluates `i ↦ ∑ j : Fin n, τ(i - j) * v j` in `O(n log n)` arithmetic queries. -/
-noncomputable def toeplitzMulVec (n : ℕ) (τ : ℤ → ℂ) (v : Fin n → ℂ) :
-    FreeM (ArithQuery ℂ) (Fin n → ℂ) := do
-  let c ← fftMul (fftLog n) (complexRootPowTwo (fftLog n))
-    (((2 ^ (fftLog n + 1) : ℕ) : ℂ)⁻¹)
-    (zeroPad (2 ^ (fftLog n + 1)) v) (padToeplitz n τ)
+/-- **FFT-based Toeplitz matrix-vector product** `toeplitzMulVec n ω nInv τ v` in
+`FreeM (ArithQuery α)`: reduces `i ↦ ∑ j : Fin n, τ(i - j) * v j` to one
+length-`2 ^ (fftLog n + 1)` call to `Cslib.Query.fftMul` using `O(n log n)` arithmetic queries. -/
+@[expose] def toeplitzMulVec {α : Type} [Zero α] [One α] (n : ℕ) (ω nInv : α)
+    (τ : ℤ → α) (v : Fin n → α) : FreeM (ArithQuery α) (Fin n → α) := do
+  let c ← fftMul (fftLog n) ω nInv (zeroPad (2 ^ (fftLog n + 1)) v) (padToeplitz n τ)
   return fun i => c ⟨i.val, lt_of_lt_of_le i.isLt (by have := two_mul_le_two_pow_fftLog n; omega)⟩
 
-/-- **Exact correctness of `toeplitzMulVec`**: under the honest arithmetic oracle,
-`toeplitzMulVec n τ v` computes `∑ j, τ(i - j) * v j` exactly. -/
-theorem eval_toeplitzMulVec (n : ℕ) (τ : ℤ → ℂ) (v : Fin n → ℂ) :
-    (toeplitzMulVec n τ v).eval ArithQuery.honest =
+/-- **Exact correctness of `toeplitzMulVec`**: over any commutative ring `α`, when
+`ω ^ 2 ^ fftLog n = -1` and `nInv * 2 ^ (fftLog n + 1) = 1`, evaluating
+`toeplitzMulVec n ω nInv τ v` under `ArithQuery.honest` computes `∑ j, τ(i - j) * v j`. -/
+theorem eval_toeplitzMulVec {α : Type} [CommRing α] {n : ℕ} {ω nInv : α}
+    (hω : ω ^ 2 ^ fftLog n = -1) (hnInv : nInv * 2 ^ (fftLog n + 1) = 1)
+    (τ : ℤ → α) (v : Fin n → α) :
+    (toeplitzMulVec n ω nInv τ v).eval ArithQuery.honest =
       fun i : Fin n => ∑ j : Fin n, τ ((i : ℤ) - (j : ℤ)) * v j := by
   have hN : 2 * n ≤ 2 ^ (fftLog n + 1) := two_mul_le_two_pow_fftLog n
-  have hnInv : (((2 ^ (fftLog n + 1) : ℕ) : ℂ)⁻¹) * (2 : ℂ) ^ (fftLog n + 1) = 1 := by
-    have hne : (2 : ℂ) ^ (fftLog n + 1) ≠ 0 := pow_ne_zero _ two_ne_zero
-    rw [Nat.cast_pow, Nat.cast_ofNat, inv_mul_cancel₀ hne]
   simp only [toeplitzMulVec, FreeM.eval_bind, FreeM.eval_pure]
-  rw [eval_fftMul (complexRootPowTwo_pow_eq_neg_one (fftLog n)) hnInv]
+  rw [eval_fftMul hω hnInv]
   funext i
   simp only [Cslib.cyclicConv]
   set N := 2 ^ (fftLog n + 1)
@@ -148,13 +150,15 @@ theorem eval_toeplitzMulVec (n : ℕ) (τ : ℤ → ℂ) (v : Fin n → ℂ) :
     omega
 
 /-- **Exact correctness in terms of `Matrix.toeplitz` and `Matrix.mulVec`**:
-the signed kernel `τ(i - j)` corresponds to the diagonal vector
+over any commutative ring `α`, the signed kernel `τ(i - j)` corresponds to the diagonal vector
 `k ↦ τ(k - (n - 1))` on `Fin (n + n - 1)`. -/
-theorem eval_toeplitzMulVec_eq_mulVec (n : ℕ) (τ : ℤ → ℂ) (v : Fin n → ℂ) :
-    (toeplitzMulVec n τ v).eval ArithQuery.honest =
+theorem eval_toeplitzMulVec_eq_mulVec {α : Type} [CommRing α] {n : ℕ} {ω nInv : α}
+    (hω : ω ^ 2 ^ fftLog n = -1) (hnInv : nInv * 2 ^ (fftLog n + 1) = 1)
+    (τ : ℤ → α) (v : Fin n → α) :
+    (toeplitzMulVec n ω nInv τ v).eval ArithQuery.honest =
       Matrix.mulVec (Matrix.toeplitz (m := n) (n := n)
         (fun k : Fin (n + n - 1) => τ ((k : ℤ) - ((n - 1 : ℕ) : ℤ)))) v := by
-  rw [eval_toeplitzMulVec]
+  rw [eval_toeplitzMulVec hω hnInv]
   funext i
   simp only [Matrix.mulVec, dotProduct, Matrix.toeplitz_apply]
   refine Finset.sum_congr rfl fun j _ => ?_
@@ -163,14 +167,22 @@ theorem eval_toeplitzMulVec_eq_mulVec (n : ℕ) (τ : ℤ → ℂ) (v : Fin n �
   have hj : j.val < n := j.isLt
   omega
 
-/-- **Query complexity of `toeplitzMulVec`**: at most `28 * n * (Nat.log 2 n + 2)` `ArithQuery ℂ`
-operations for every `n ≥ 1`. -/
-theorem countQueries_toeplitzMulVec_le {n : ℕ} (hn : 1 ≤ n)
-    (oracle : {ι : Type} → ArithQuery ℂ ι → ι) (τ : ℤ → ℂ) (v : Fin n → ℂ) :
-    (toeplitzMulVec n τ v).countQueries oracle ≤ 28 * n * (Nat.log 2 n + 2) := by
-  rw [ArithQuery.countQueries_eq_cost_weight_one]
-  simp only [toeplitzMulVec, FreeM.cost_bind, FreeM.cost_pure, add_zero,
-    ← ArithQuery.countQueries_eq_cost_weight_one]
+/-- Complex instantiation of `eval_toeplitzMulVec_eq_mulVec` at `ω = complexRootPowTwo (fftLog n)`
+and `nInv = (2 ^ (fftLog n + 1))⁻¹`. -/
+theorem eval_toeplitzMulVec_complex (n : ℕ) (τ : ℤ → ℂ) (v : Fin n → ℂ) :
+    (toeplitzMulVec n (complexRootPowTwo (fftLog n)) ((2 : ℂ) ^ (fftLog n + 1))⁻¹ τ v).eval
+      ArithQuery.honest =
+      Matrix.mulVec (Matrix.toeplitz (m := n) (n := n)
+        (fun k : Fin (n + n - 1) => τ ((k : ℤ) - ((n - 1 : ℕ) : ℤ)))) v :=
+  eval_toeplitzMulVec_eq_mulVec (complexRootPowTwo_pow_eq_neg_one (fftLog n))
+    (inv_mul_cancel₀ (pow_ne_zero _ two_ne_zero)) τ v
+
+/-- **Arithmetic query count of `toeplitzMulVec`**: at most `28 * n * (Nat.log 2 n + 2)`
+`ArithQuery α` operations under every oracle for every `n ≥ 1`. -/
+theorem countQueries_toeplitzMulVec_le {α : Type} [Zero α] [One α] {n : ℕ} (hn : 1 ≤ n)
+    (oracle : {ι : Type} → ArithQuery α ι → ι) (ω nInv : α) (τ : ℤ → α) (v : Fin n → α) :
+    (toeplitzMulVec n ω nInv τ v).countQueries oracle ≤ 28 * n * (Nat.log 2 n + 2) := by
+  simp only [toeplitzMulVec, FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero]
   exact countQueries_fftMul_le_of_le_four_mul oracle hn (two_pow_fftLog_le_four_mul hn) _ _ _ _
 
 end Cslib.Query
