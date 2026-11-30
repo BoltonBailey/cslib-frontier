@@ -5732,7 +5732,8 @@ The proofs on pp. 10–11 give the equivalence of Conjectures 7.8 and 7.11 and d
 Éva Tardos and Vijay V. Vazirani.
 "Basic Solution Concepts and Computational Issues."
 Chapter 1 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 3–28. https://doi.org/10.1017/CBO9780511800481.003 . Checked firsthand on 2026-11-23 and 2026-11-24 against Section 1.3.6 and Example 1.10 (pp. 14–15: Traffic light `(-100, 1, 0)` game and correlated equilibrium definition), Section 1.4.2 and Theorem 1.11 (pp. 16–18: two-person zero-sum games, the row player's maximin and column player's minimax linear programs on p. 17, and Theorem 1.11 that optimal solutions to the pair of linear programs form a Nash equilibrium), and Section 1.7.2 (pp. 21–22: transferable-utility cooperative games, core allocations, and Example 1.14 defining the Shapley value as the expected marginal contribution under a uniformly random agent ordering).
-Cited by `CslibFrontier/GameTheory/Bimatrix/{CorrelatedPolytope,ZeroSum}.lean` and `CslibFrontier/GameTheory/Cooperative/{Basic,ShapleyValue}.lean`.
+Cited by `CslibFrontier/GameTheory/Bimatrix/{CorrelatedPolytope,ZeroSum}.lean` and `CslibFrontier/GameTheory/Cooperative/{Basic,ShapleyValue,SpanningTreeCore}.lean`.
+Checked firsthand on 2026-11-29 against the 2007 CUP book PDF (`nrtv-2007.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`): Exercise 1.8 (printed p. 28, PDF p. 49: minimum spanning tree cost-sharing game on a complete graph with root `0`, and Bird's rooted-MST first-edge-to-root cost-sharing rule lying in the core; formalized for arbitrary real edge costs in [SpanningTreeCore.lean](../CslibFrontier/GameTheory/Cooperative/SpanningTreeCore.lean)).
 
 <a id="tardoswexler07"></a>
 ## tardoswexler07
