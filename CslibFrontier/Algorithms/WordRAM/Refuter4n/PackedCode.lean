@@ -58,7 +58,9 @@ call of `XORSATDense.elimPass`, after six instructions that set its arguments.
 * `Cslib.Algorithms.WordRAM.Refuter4n.clearBitCode`, `setBitCode`, `argWordCode`, `litWordCode`,
   `substOutCode`: the word primitives `clearBit`, `setBit`, `argWord`, `litWordOf` and
   `substOut` of `PackedOps`, fixed `Code .standard 32`.
-* `Cslib.Algorithms.WordRAM.Refuter4n.GateRowAt`: a gate row in memory, as a row of a window.
+* `Cslib.Algorithms.WordRAM.Refuter4n.GateRowAt`: a gate row in memory, as a row of a window;
+  `GateRowAt.words` reads its three words at the addresses `G + (J + J + J)`, `+ 1`, `+ 1 + 1`
+  that the routines compute.
 * `Cslib.Algorithms.WordRAM.Refuter4n.substStateCode`: the packed substitution step
   `PackedState.subst` on the memory image, a fixed `Code .standard 32`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.gatePass`: rerouting of a name to a literal in every gate
@@ -461,6 +463,17 @@ def gatePass : Code .standard 32 := .seq gatePrep (.loop (.lt gK Reg.passLen) ga
 /-- The memory `mem` holds the three words of the gate row `r` as row `J` of the table at `G`. -/
 @[expose] def GateRowAt (G J : ℕ) (r : GateRow) (mem : ℕ → ℕ) : Prop :=
   mem (G + 3 * J) = r.tt ∧ mem (G + 3 * J + 1) = r.left ∧ mem (G + 3 * J + 2) = r.right
+
+/-- The three words of a gate row at the addresses `G + (J + J + J)`, `+ 1` and `+ 1 + 1` that the
+routines reading a row compute. -/
+theorem GateRowAt.words {G J : ℕ} {r : GateRow} {mem : ℕ → ℕ} (h : GateRowAt G J r mem) :
+    mem (G + (J + J + J)) = r.tt ∧ mem (G + (J + J + J) + 1) = r.left ∧
+      mem (G + (J + J + J) + 1 + 1) = r.right := by
+  obtain ⟨h₁, h₂, h₃⟩ := h
+  refine ⟨?_, ?_, ?_⟩
+  · rw [show G + (J + J + J) = G + 3 * J by omega]; exact h₁
+  · rw [show G + (J + J + J) + 1 = G + 3 * J + 1 by omega]; exact h₂
+  · rw [show G + (J + J + J) + 1 + 1 = G + 3 * J + 2 by omega]; exact h₃
 
 private theorem fits_15 {w : ℕ} (h4 : 4 ≤ w) : Fits w 15 :=
   Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right (by decide) h4)

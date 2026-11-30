@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.Schoening.Scan
 public import CslibFrontier.Computability.Complexity.FineGrained.PPZ
@@ -105,9 +106,6 @@ theorem forced_eq_ite (φ : CNF (Fin n)) (τ : Fin n → Option Bool) (x : Fin n
   have key (b : Bool) : (∃ c ∈ φ, IsUnitOn τ x b c) ↔ φ.any (unitTest τ x b) = true := by
     simp only [isUnitOn_iff, unitTest, List.any_eq_true, Bool.and_eq_true]
   simp only [forced, key]
-
-private theorem toNat_and (a b : Bool) : a.toNat &&& b.toNat = (a && b).toNat := by
-  cases a <;> cases b <;> rfl
 
 /-- The partial-assignment test of `litOk`: `τ v` is `some (!s)` exactly when its word is
 `1 - s`. -/
@@ -245,11 +243,12 @@ theorem litBody_spec (τ : Fin n → Option Bool) (x : Fin n) (b : Bool) (l : Li
       rw [one_sub_toNat_xor, toNat_or]; have := Bool.toNat_le (h || (l.2 == b)); have := hf.pos
       omega)
     have : Fits w (o.toNat &&& (1 - (l.2.toNat ^^^ b.toNat))) := hf.fits.of_le (by
-      rw [one_sub_toNat_xor, toNat_and]; have := Bool.toNat_le (o && (l.2 == b)); have := hf.pos
+      rw [one_sub_toNat_xor, Bool.toNat_and_toNat]
+      have := Bool.toNat_le (o && (l.2 == b)); have := hf.pos
       omega)
     wram_exec [hl, hf.one_eq, litCode_shiftRight, litCode_and_one, hf.x_eq, hb, hh, ho]
     exact ⟨rfl, by wram_simp; simp +decide [one_sub_toNat_xor, toNat_or, litHas],
-      by wram_simp; simp +decide [one_sub_toNat_xor, toNat_and, litOk], by wram_simp⟩
+      by wram_simp; simp +decide [one_sub_toNat_xor, Bool.toNat_and_toNat, litOk], by wram_simp⟩
   · have hvx' : l.1.val ≠ x.val := fun h' => hvx (Fin.ext h')
     have hbx : (l.1 == x) = false := beq_eq_false_iff_ne.mpr hvx
     have : Fits w (y.regs tBase + l.1.val) := hf.fits.of_le (by omega)
@@ -331,10 +330,10 @@ theorem clauseLoop_spec (τ : Fin n → Option Bool) (x : Fin n) (b : Bool) (ψ 
     obtain ⟨hlen, hlits⟩ := holdsList_cons_iff.mp (encodeClause_eq c ▸ hpc)
     simp only [List.length_append, length_encodeClause] at he hpψ
     have hu : Fits w ((c.any (litHas x b)).toNat &&& (c.all (litOk τ x b)).toNat) :=
-      hfit.of_le (by rw [toNat_and]; have := Bool.toNat_le (c.any (litHas x b) &&
+      hfit.of_le (by rw [Bool.toNat_and_toNat]; have := Bool.toNat_le (c.any (litHas x b) &&
         c.all (litOk τ x b)); omega)
     have hu' : Fits w (f'.toNat ||| ((c.any (litHas x b)).toNat &&& (c.all (litOk τ x b)).toNat)) :=
-      hfit.of_le (by rw [toNat_and, toNat_or]; have := Bool.toNat_le (f' ||
+      hfit.of_le (by rw [Bool.toNat_and_toNat, toNat_or]; have := Bool.toNat_le (f' ||
         (c.any (litHas x b) && c.all (litOk τ x b))); omega)
     refine ⟨by omega, ?_⟩
     unfold clauseBody clauseInit clauseDone
@@ -345,7 +344,8 @@ theorem clauseLoop_spec (τ : Fin n → Option Bool) (x : Fin n) (b : Bool) (ψ 
     refine ⟨f' || unitTest τ x b c, ?_⟩
     wram_simp
     exact ⟨by omega, (show v ptr + (c.length + 1) = v ptr + 1 + c.length by omega) ▸ hpψ,
-      by simp [unitTest, toNat_and, toNat_or], by rw [← hfa, List.any_cons, Bool.or_assoc]⟩
+      by simp [unitTest, Bool.toNat_and_toNat, toNat_or],
+      by rw [← hfa, List.any_cons, Bool.or_assoc]⟩
   case post =>
     rintro v m ⟨f', rfl, he, -, hfnd', hfa⟩
     simp only [List.any_nil, Bool.or_false] at hfa

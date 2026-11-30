@@ -68,8 +68,10 @@ theorem findPair_spec {S : State n} {x : ℕ} {pr : ZeroPair} (h : findPair S x 
   have hmem := List.mem_of_find?_eq_some hr
   have hp := List.find?_some hr
   refine ⟨by simpa using hp, ?_⟩
-  simp only [pairCandidates, List.mem_cons, List.not_mem_nil, or_false] at hmem
-  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
+  simp only [pairCandidates, List.mem_map] at hmem
+  obtain ⟨t, -, rfl⟩ := hmem
+  unfold pairCandidate
+  split <;> simp
 
 /-- A gate found by `findReader S G` is a gate of `S` other than `G` that reads `G`. -/
 theorem findReader_spec {S : State n} {G K : ℕ} (h : findReader S G = some K) :
@@ -87,10 +89,12 @@ theorem findPair_isSome {f : BooleanFunction n} {S : State n} (hS : S.Valid f)
   obtain ⟨fst, b₁, snd, b₂⟩ := pr
   rcases hx with hx | hx <;> simp only at hx <;> subst hx
   · exact List.findSome?_isSome_iff.2 ⟨snd, (Finset.mem_sort _).2 hmem.2.1,
-      List.find?_isSome.2 ⟨⟨fst, b₁, snd, b₂⟩, by cases b₁ <;> cases b₂ <;> simp [pairCandidates],
+      List.find?_isSome.2 ⟨⟨fst, b₁, snd, b₂⟩, by
+        cases b₁ <;> cases b₂ <;> simp [pairCandidates, pairCandidate, List.range_succ],
         by simpa using hpr⟩⟩
   · exact List.findSome?_isSome_iff.2 ⟨fst, (Finset.mem_sort _).2 hmem.1,
-      List.find?_isSome.2 ⟨⟨fst, b₁, snd, b₂⟩, by cases b₁ <;> cases b₂ <;> simp [pairCandidates],
+      List.find?_isSome.2 ⟨⟨fst, b₁, snd, b₂⟩, by
+        cases b₁ <;> cases b₂ <;> simp [pairCandidates, pairCandidate, List.range_succ],
         by simpa using hpr⟩⟩
 
 private theorem eq_of_findPair_eq_some {f : BooleanFunction n} {S : State n} (hS : S.Valid f)

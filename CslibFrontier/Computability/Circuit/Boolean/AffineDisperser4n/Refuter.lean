@@ -38,8 +38,9 @@ computed by dense `XORSAT` elimination, `evaluateAux`).
   `Cslib.Circuits.Boolean.AffineDisperser4n.applyStep`: choosing and performing a step.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.findReader`: the reader search of `applyStep`, the
   least other gate reading a gate.
-* `Cslib.Circuits.Boolean.AffineDisperser4n.pairCandidates`: the ordered candidate pairs tried by
-  `findPair`.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.pairCandidate`,
+  `Cslib.Circuits.Boolean.AffineDisperser4n.pairCandidates`: a candidate pair by its local index,
+  and the ordered candidate pairs tried by `findPair`.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.refuterRun`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.refuterLoop`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.candidateFamily`,
@@ -207,14 +208,15 @@ def findAffineRep {n} (S : State n) (a : ℕ) : Bool × Finset ℕ :=
   let T := S.params.filter fun y => evaluateAux S a (fun j => j == y) != c
   (c, T)
 
+/-- Candidate `t` of the pairs of `p` with the partner `r`, by the low bits of `t`: bit `2` puts
+`r` first, bits `1` and `0` are the biases of the first and the second name. -/
+def pairCandidate (p r t : ℕ) : ZeroPair :=
+  if t / 4 % 2 = 0 then ⟨p, decide (t / 2 % 2 = 1), r, decide (t % 2 = 1)⟩
+  else ⟨r, decide (t / 2 % 2 = 1), p, decide (t % 2 = 1)⟩
+
 /-- The candidate pairs of `p` with the partner `r`, in the order in which `findPair` tries them:
-`p` first with the four choices of biases, then `r` first. -/
-def pairCandidates (p r : ℕ) : List ZeroPair := [
-  ⟨p, false, r, false⟩, ⟨p, false, r, true⟩,
-  ⟨p, true, r, false⟩, ⟨p, true, r, true⟩,
-  ⟨r, false, p, false⟩, ⟨r, false, p, true⟩,
-  ⟨r, true, p, false⟩, ⟨r, true, p, true⟩
-]
+`p` first with the four choices of biases, then `r` first (candidates `0` to `7`). -/
+def pairCandidates (p r : ℕ) : List ZeroPair := (List.range 8).map (pairCandidate p r)
 
 /-- The pair of `S` containing `p`, found by searching the possible partners in `S.params`. -/
 def findPair {n} (S : State n) (p : ℕ) : Option ZeroPair :=

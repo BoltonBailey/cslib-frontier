@@ -856,7 +856,7 @@ theorem exec_moveAffineCode {w J e : ℕ} {L : Layout} {P : PackedState} (x : Da
   obtain ⟨b, N, E, n⟩ := L
   dsimp only [Layout.phiAddr, Nat.add_zero] at *
   set r := P.gateRows.getD J ⟨0, 0, 0⟩ with hrdef
-  obtain ⟨g₁, g₂, g₃⟩ : GateRowAt (b + 5) J r x.mem := hI.gateRow (by omega)
+  have hrowAt : GateRowAt (b + 5) J r x.mem := hI.gateRow (by omega)
   have hn1 : Fits w (2 ^ (N + 1) - 1) :=
     Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.pow_lt_pow_right (by decide) (by omega))
   -- read the row
@@ -864,12 +864,7 @@ theorem exec_moveAffineCode {w J e : ℕ} {L : Layout} {P : PackedState} (x : Da
       y.regs Reg.argD = r.tt ∧ y.regs Reg.argA = r.left ∧ y.regs Reg.tmp₂ = r.right ∧
       ∀ j : Fin 32, 14 ≤ j.val → j ≠ Reg.argA → j ≠ Reg.argD → j ≠ Reg.tmp₂ →
         y.regs j = x.regs j := by
-    have a₁ : x.mem (b + 5 + (J + J + J)) = r.tt := by
-      rw [show b + 5 + (J + J + J) = b + 5 + 3 * J by omega]; exact g₁
-    have a₂ : x.mem (b + 5 + (J + J + J) + 1) = r.left := by
-      rw [show b + 5 + (J + J + J) + 1 = b + 5 + 3 * J + 1 by omega]; exact g₂
-    have a₃ : x.mem (b + 5 + (J + J + J) + 1 + 1) = r.right := by
-      rw [show b + 5 + (J + J + J) + 1 + 1 = b + 5 + 3 * J + 2 by omega]; exact g₃
+    obtain ⟨a₁, a₂, a₃⟩ := hrowAt.words
     have hf : Fits w (b + 5 + (J + J + J) + 1 + 1) := haddr.of_le (by omega)
     refine WP.exists_execWithin ?_
     wram_exec [maRead, hb, hJ, a₁, a₂, a₃, hf]
