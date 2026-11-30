@@ -3625,6 +3625,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Select.LowerBound.Certificate
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Caller
 public import CslibFrontier.Computability.Automata.MPDA.Holes
 public import CslibFrontier.Foundations.Data.BitString.ParityTestBounds
+public import CslibFrontier.GameTheory.Congestion.WeightedPolynomial
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.AuxClock
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedSemantics
@@ -10252,6 +10253,7 @@ public import CslibFrontier.Foundations.Data.List.ToChunks
 public import CslibFrontier.Foundations.Combinatorics.Expander.Contraction
 public import CslibFrontier.Logics.Propositional.CSP.Permanent
 public import CslibFrontier.Foundations.Data.Nat.ChineseRemainder
+public import CslibFrontier.GameTheory.Strategic.SinkEquilibrium
 public import CslibFrontier.Computability.Complexity.Problems.Graph.SpanningTrees
 public import CslibFrontier.Algorithms.Lean.CDCL.Phase
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Count

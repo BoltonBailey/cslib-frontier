@@ -27,9 +27,9 @@ For weighted atomic congestion games (`Cslib.GameTheory.WeightedCongestionGame`)
 weights and nonnegative affine latencies `latency e x = a e * x + b e`, Awerbuch, Azar, and
 Epstein [AwerbuchAzarEpstein2005] proved that the price of anarchy of pure and mixed Nash
 equilibria is `(3 + √5) / 2 = φ² ≈ 2.618`, strictly larger than the unweighted bound `5 / 2` of
-`CslibFrontier.GameTheory.Congestion.Affine` (see also Nisan–Roughgarden–Tardos–Vazirani
-[NisanRoughgardenTardosVazirani2007], Chapter 18, Theorem 18.23, Lemmas 18.24–18.25, Example 18.6,
-and Exercise 18.2; locators not re-verified against primary PDF).
+`CslibFrontier.GameTheory.Congestion.Affine` (see also [Roughgarden2007Routing], §18.2.2 Example
+18.6 and Figure 18.3, pp. 466–467; §18.4.2 Theorem 18.23 and Lemmas 18.24–18.25, pp. 476–477; and
+Exercise 18.2, pp. 484–485).
 
 We organize the theory around smoothness (`Cslib.GameTheory.CostGame.IsSmooth`):
 
@@ -105,6 +105,7 @@ We organize the theory around smoothness (`Cslib.GameTheory.CostGame.IsSmooth`):
 * [AwerbuchAzarEpstein2005]
 * [ChristodoulouKoutsoupias2005]
 * [NisanRoughgardenTardosVazirani2007]
+* [Roughgarden2007Routing]
 * [Roughgarden2015]
 -/
 
@@ -174,9 +175,8 @@ theorem unitCost_update_le {a b : E → ℝ} (ha : ∀ e, 0 ≤ a e)
   simp only [unitCost, Function.update_self]
   exact Finset.sum_le_sum fun e _ => by rw [hl]; nlinarith [ha e, W.load_update_le (s := s) hi a' e]
 
-/-- **Equilibrium condition for weighted affine congestion games**
-([NisanRoughgardenTardosVazirani2007], Chapter 18, Lemma 18.24; locator not re-verified against
-primary PDF): at any pure Nash equilibrium `s` with `0 < weight i`,
+/-- **Equilibrium condition for weighted affine congestion games** ([Roughgarden2007Routing],
+§18.4.2, Lemma 18.24, Eq. (18.8), p. 476): at any pure Nash equilibrium `s` with `0 < weight i`,
 `∑ e ∈ resources i (s i), (a e * load s e + b e) ≤
   ∑ e ∈ resources i a', (a e * (load s e + weight i) + b e)`. -/
 theorem unitCost_le_of_isPureNash {a b : E → ℝ} (ha : ∀ e, 0 ≤ a e)
@@ -232,9 +232,8 @@ theorem sum_cost_update_le_socialCost_add [Fintype E] {a b : E → ℝ} (ha : �
           rw [W.socialCost_toCostGame s', ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
           exact Finset.sum_congr rfl fun e _ => by rw [hl]; ring
 
-/-- **Equilibrium inequality for weighted affine congestion games**
-([NisanRoughgardenTardosVazirani2007], Chapter 18, Lemma 18.25; locator not re-verified against
-primary PDF): at any pure Nash equilibrium `s`,
+/-- **Equilibrium inequality for weighted affine congestion games** ([Roughgarden2007Routing],
+§18.4.2, Lemma 18.25, Eq. (18.9), pp. 476–477): at any pure Nash equilibrium `s`,
 `socialCost s ≤ socialCost s' + ∑ e, a e * load s e * load s' e`. -/
 theorem socialCost_le_add_sum_mul_load_of_isPureNash [Fintype E] {a b : E → ℝ}
     (ha : ∀ e, 0 ≤ a e) (hl : ∀ e x, W.latency e x = a e * x + b e) (hw : ∀ i, 0 ≤ W.weight i)
@@ -273,8 +272,7 @@ theorem isSmooth_of_hasAffineLatencies (h : W.HasAffineLatencies) (hw : ∀ i, 0
             Finset.mul_sum, Finset.mul_sum]
 
 /-- **Awerbuch–Azar–Epstein theorem: pure Price of Anarchy at most `(3 + √5) / 2`**
-([AwerbuchAzarEpstein2005]; [NisanRoughgardenTardosVazirani2007], Chapter 18, Theorem 18.23;
-locator not re-verified against primary PDF). -/
+([AwerbuchAzarEpstein2005]; [Roughgarden2007Routing], §18.4.2, Theorem 18.23, pp. 476–477). -/
 theorem socialCost_le_of_isPureNash (h : W.HasAffineLatencies) (hw : ∀ i, 0 ≤ W.weight i)
     {s : ∀ i, S i} (hs : W.toCostGame.IsPureNash s) (s' : ∀ i, S i) :
     W.toCostGame.socialCost s ≤ (3 + Real.sqrt 5) / 2 * W.toCostGame.socialCost s' := by
@@ -309,8 +307,8 @@ end SmoothAndPoA
 section TightnessWitnesses
 
 /-- Simple paths of the four players on Awerbuch–Azar–Epstein's three-vertex bidirected triangle
-`{u, v, w}` ([NisanRoughgardenTardosVazirani2007], Chapter 18, Example 18.6 and Exercise 18.2(a);
-locators not re-verified against primary PDF). The six directed arcs are
+`{u, v, w}` ([Roughgarden2007Routing], §18.2.2, Example 18.6 and Figure 18.3, pp. 466–467, and
+Exercise 18.2(a), p. 484). The six directed arcs are
 `0 : u → w`, `1 : v → w`, `2 : u → v`, `3 : v → u` (each of latency `x`) and
 `4 : w → v`, `5 : w → u` (each of latency `0`). Strategy `true` is the direct `1`-hop edge and
 strategy `false` is the unique `2`-hop simple path. -/
@@ -348,10 +346,9 @@ private lemma aaeTriangleLoad_eq (wH wL : ℝ) (s : Fin 4 → Bool) (e : Fin 6) 
   rw [load, Finset.sum_filter, Fin.sum_univ_four]
   norm_num [aaeTriangleGame, Fin.isValue]
 
-/-- **Unweighted bidirected-triangle `5 / 2` witness** ([NisanRoughgardenTardosVazirani2007],
-Chapter 18, Example 18.6; locator not re-verified against primary PDF): at unit weights `(1, 1)`,
-both the `1`-hop profile (social cost `4`) and the `2`-hop profile (social cost `10`) are pure Nash
-equilibria, achieving `10 = 5 / 2 * 4`. -/
+/-- **Unweighted bidirected-triangle `5 / 2` witness** ([Roughgarden2007Routing], §18.2.2,
+Example 18.6, pp. 466–467): at unit weights `(1, 1)`, both the `1`-hop profile (social cost `4`)
+and the `2`-hop profile (social cost `10`) are pure Nash equilibria, achieving `10 = 5 / 2 * 4`. -/
 theorem aaeTriangleGame_unweighted_five_halves :
     (aaeTriangleGame 1 1).toCostGame.IsPureNash (fun _ => true) ∧
       (aaeTriangleGame 1 1).toCostGame.IsPureNash (fun _ => false) ∧
@@ -367,9 +364,9 @@ theorem aaeTriangleGame_unweighted_five_halves :
     norm_num [aaeTriangleGame, aaeTrianglePaths, Fin.isValue]
 
 /-- **Weighted bidirected-triangle `(3 + √5) / 2` tightness** ([AwerbuchAzarEpstein2005];
-[NisanRoughgardenTardosVazirani2007], Chapter 18, Exercise 18.2(a); locator not re-verified against
-primary PDF): with heavy weight `φ = (1 + √5) / 2` and light weight `1`, the `2`-hop profile is a
-pure Nash equilibrium whose social cost equals `(3 + √5) / 2` times the `1`-hop social cost. -/
+[Roughgarden2007Routing], Exercise 18.2(a), p. 484): with heavy weight `φ = (1 + √5) / 2` and light
+weight `1`, the `2`-hop profile is a pure Nash equilibrium whose social cost equals `(3 + √5) / 2`
+times the `1`-hop social cost. -/
 theorem aaeTriangleGame_weighted_golden :
     let φ := (1 + Real.sqrt 5) / 2
     (aaeTriangleGame φ 1).toCostGame.IsPureNash (fun _ => false) ∧
@@ -398,8 +395,7 @@ theorem aaeTriangleGame_weighted_golden :
             nlinarith [hφ_sq]
 
 /-- Resource sets of a **three-player** weighted game attaining `(3 + √5) / 2`
-([NisanRoughgardenTardosVazirani2007], Chapter 18, Exercise 18.2(b); locator not re-verified
-against primary PDF). -/
+([Roughgarden2007Routing], Exercise 18.2(b), p. 484). -/
 private def threePlayerGoldenPaths : Fin 3 → Bool → Finset (Fin 4)
   | 0, true => {0, 1}
   | 0, false => {2, 3}
@@ -408,9 +404,8 @@ private def threePlayerGoldenPaths : Fin 3 → Bool → Finset (Fin 4)
   | 2, true => {3}
   | 2, false => {1, 2}
 
-/-- **Three-player weighted tightness of `(3 + √5) / 2`**
-([NisanRoughgardenTardosVazirani2007], Chapter 18, Exercise 18.2(b); locator not re-verified
-against primary PDF): there is a three-player weighted congestion game with strictly positive
+/-- **Three-player weighted tightness of `(3 + √5) / 2`** ([Roughgarden2007Routing],
+Exercise 18.2(b), p. 484): there is a three-player weighted congestion game with strictly positive
 weights `(1, φ, φ)` and identity latencies `latency e x = x` admitting a pure Nash equilibrium `s`
 and a profile `s'` with `0 < socialCost s'` and
 `socialCost s = (3 + √5) / 2 * socialCost s'`. -/
@@ -593,8 +588,7 @@ private def twoPlayerTightPaths : Fin 2 → Bool → Finset (Fin 3)
 
 /-- Three-resource two-player affine congestion game with demand weights `(w₀, w₁)` and latencies
 `(w₀ + w₁) x`, `w₁ x`, and `w₀² + w₀ w₁ + w₁²`, attaining `twoPlayerRatio w₀ w₁` for all
-`0 < w₀` and `0 < w₁` ([NisanRoughgardenTardosVazirani2007], Chapter 18, Exercise 18.2(c); locator
-not re-verified against primary PDF). -/
+`0 < w₀` and `0 < w₁` ([Roughgarden2007Routing], Exercise 18.2(c), p. 485). -/
 def twoPlayerTightGame (w₀ w₁ : ℝ) :
     WeightedCongestionGame (Fin 2) (fun _ => Bool) (Fin 3) where
   resources := twoPlayerTightPaths
@@ -659,8 +653,7 @@ variable {ι : Type*} {S : ι → Type*} {E : Type*} [Fintype ι] [DecidableEq �
   [Finite E] (C : CongestionGame ι S E)
 
 /-- Every unweighted affine congestion game with at most two players is **`(2, 0)`-smooth**
-([NisanRoughgardenTardosVazirani2007], Chapter 18, Exercise 18.2(c); locator not re-verified
-against primary PDF). -/
+([Roughgarden2007Routing], Exercise 18.2(c), p. 485). -/
 theorem isSmooth_two_zero_of_card_le_two (hcard : Fintype.card ι ≤ 2) (h : C.HasAffineLatencies) :
     C.toCostGame.IsSmooth 2 0 := by
   have := Fintype.ofFinite E
@@ -684,9 +677,8 @@ theorem isSmooth_two_zero_of_card_le_two (hcard : Fintype.card ι ≤ 2) (h : C.
     _ = 2 * C.toCostGame.socialCost s' + 0 * C.toCostGame.socialCost s := by
           rw [C.socialCost_toCostGame s', Finset.mul_sum, zero_mul, add_zero]
 
-/-- **Unweighted two-player affine Price of Anarchy is at most `2`**
-([NisanRoughgardenTardosVazirani2007], Chapter 18, Exercise 18.2(c); locator not re-verified
-against primary PDF). -/
+/-- **Unweighted two-player affine Price of Anarchy is at most `2`** ([Roughgarden2007Routing],
+Exercise 18.2(c), p. 485). -/
 theorem socialCost_le_two_mul_of_card_le_two (hcard : Fintype.card ι ≤ 2)
     (h : C.HasAffineLatencies) {s : ∀ i, S i} (hs : C.toCostGame.IsPureNash s) (s' : ∀ i, S i) :
     C.toCostGame.socialCost s ≤ 2 * C.toCostGame.socialCost s' := by
@@ -703,10 +695,9 @@ theorem expected_socialCost_le_two_mul_of_card_le_two (hcard : Fintype.card ι �
   simpa only [sub_zero, div_one] using
     (C.isSmooth_two_zero_of_card_le_two hcard h).expected_socialCost_le zero_lt_one hσ s'
 
-/-- **Tightness of the unweighted two-player bound `2`**
-([NisanRoughgardenTardosVazirani2007], Chapter 18, Exercise 18.2(c); locator not re-verified
-against primary PDF): derived directly from `WeightedCongestionGame.twoPlayerTightGame 1 1` via
-`toUniformCongestionGame`. -/
+/-- **Tightness of the unweighted two-player bound `2`** ([Roughgarden2007Routing],
+Exercise 18.2(c), p. 485): derived directly from `WeightedCongestionGame.twoPlayerTightGame 1 1`
+via `toUniformCongestionGame`. -/
 theorem exists_two_player_socialCost_eq_two_mul :
     ∃ (C : CongestionGame (Fin 2) (fun _ => Bool) (Fin 3)) (s s' : Fin 2 → Bool),
       C.HasAffineLatencies ∧ C.toCostGame.IsPureNash s ∧ 0 < C.toCostGame.socialCost s' ∧
