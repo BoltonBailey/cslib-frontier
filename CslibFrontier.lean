@@ -613,6 +613,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Keep
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.WordSum.LayerWeight
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.UnboundedSearch
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingSetup
 public import CslibFrontier.Logics.Propositional.CNF.LRATKernel
 public import CslibFrontier.GameTheory.Market.EllipsoidWGS
@@ -2050,6 +2051,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Combinators
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion.Converse
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.UnaryDivision
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.LinearClock
 public import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 public import CslibFrontier.DataStructure.BTree.Erase.Basic

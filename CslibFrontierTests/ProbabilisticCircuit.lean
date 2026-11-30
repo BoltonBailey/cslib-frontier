@@ -4,11 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Vincent Liew
 -/
 
-import CslibFrontier.Computability.Circuit.Probabilistic
+module
+
+public import CslibFrontier.Computability.Circuit.Probabilistic
 
 /-! Tests for decomposable probabilistic circuits, through an ordinary import: a circuit computing
 `2 (x 0 ∧ x 1)` with a negative weight, its decomposability, and its simulation by a syntactically
 multilinear circuit computing the multilinear representative of `x 0 ∧ x 1`. -/
+
+public section
 
 namespace CslibFrontierTests.ProbabilisticCircuit
 

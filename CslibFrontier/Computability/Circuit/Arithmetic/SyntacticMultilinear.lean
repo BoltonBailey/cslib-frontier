@@ -51,6 +51,8 @@ so such lower bounds transfer to both models
 * `Cslib.Circuits.Program.trace_mem_restrictDegree`: it computes multilinear polynomials.
 * `Cslib.Circuits.Program.trace_eq_multilinearExtension`: the polynomial at a wire is the
   multilinear extension of the values of the wire on the Boolean cube.
+* `Cslib.Circuits.Circuit.IsSyntacticallyMultilinear.eval_X`: the polynomial at an output of a
+  syntactically multilinear circuit is the multilinear extension of its values.
 * `Cslib.Circuits.Circuit.computesMultilinear_iff`: a syntactically multilinear circuit computes
   the multilinear representative of a Boolean function exactly when it computes the function on
   the Boolean cube.
@@ -191,6 +193,14 @@ def Circuit.ComputesMultilinear (c : Circuit (arithSignature K) n 1)
   c.eval (arithInterpretationWith K C) X 0 =
     BitString.multilinearExtension fun z => BitString.bitVal K (f z)
 
+/-- **A syntactically multilinear circuit computes multilinear extensions.** The polynomial at each
+output is the multilinear extension of the values of the output on the Boolean cube. -/
+theorem Circuit.IsSyntacticallyMultilinear.eval_X {c : Circuit (arithSignature K) n m}
+    (hc : c.IsSyntacticallyMultilinear) (j : Fin m) :
+    c.eval (arithInterpretationWith K C) X j = BitString.multilinearExtension
+      fun x => c.eval (arithInterpretation K) (BitString.bitPoint x) j :=
+  c.program.trace_eq_multilinearExtension hc id (c.outputs j)
+
 /-- A circuit computing the multilinear representative of `f` computes `f` on the Boolean cube. -/
 theorem Circuit.ComputesMultilinear.eval_bitPoint {c : Circuit (arithSignature K) n 1}
     {f : (Fin n → Bool) → Bool} (h : c.ComputesMultilinear f) (z : Fin n → Bool) :
@@ -210,12 +220,7 @@ theorem Circuit.computesMultilinear_iff {c : Circuit (arithSignature K) n 1}
     c.ComputesMultilinear f ↔
       ∀ z, c.eval (arithInterpretation K) (BitString.bitPoint z) 0 = BitString.bitVal K (f z) := by
   refine ⟨fun h => h.eval_bitPoint, fun h => ?_⟩
-  have := c.program.trace_eq_multilinearExtension hc (id : K → K) (c.outputs 0)
-  rw [Circuit.ComputesMultilinear]
-  refine this.trans ?_
-  congr 1
-  funext z
-  exact h z
+  rw [Circuit.ComputesMultilinear, hc.eval_X, funext h]
 
 /-! ### Multiplying a circuit by a constant -/
 

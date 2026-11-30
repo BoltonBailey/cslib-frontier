@@ -191,24 +191,25 @@ universe w
 
 variable {τ : Signature.{w}}
 
-/-- Replacing every gate by a circuit that, as a function of input supports, unions the supports of
-all its arguments keeps the support of every original wire. -/
+/-- Replacing every gate by a circuit whose output is reached by all its inputs keeps the support
+of every original wire. -/
 theorem Program.wireSupport_simulateRenaming (p : Program σ n g)
     (impl : ∀ op : σ.Op, Circuit τ (σ.Arity op) 1)
-    (h : ∀ op, (impl op).Computes (supportInterpretation τ n)
-      (single (supportInterpretation σ n op))) (w : Wire n g) :
-    (p.simulateProgram impl).wireSupport (p.simulateRenaming impl w) = p.wireSupport w :=
-  congrFun (p.trace_simulate impl h fun i => {i}) w
+    (h : ∀ op, (impl op).program.wireSupport ((impl op).outputs 0) = Finset.univ) (w : Wire n g) :
+    (p.simulateProgram impl).wireSupport (p.simulateRenaming impl w) = p.wireSupport w := by
+  refine congrFun (p.trace_simulate impl (I := supportInterpretation σ n)
+    (J := supportInterpretation τ n) (fun op S => funext fun j => ?_) fun i => {i}) w
+  rw [Subsingleton.elim j 0]
+  exact ((impl op).program.trace_supportInterpretation S _).trans (by rw [h]; rfl)
 
 /-- **Simulation keeps programs decomposable.** Replace every gate of a program decomposable at
-`product` by a circuit that unions the supports of all its arguments. If each replacement circuit
+`product` by a circuit whose output is reached by all its inputs. If each replacement circuit
 decomposes at `product'` over any supports of its arguments, pairwise disjoint when the replaced
 gate is of kind `product`, then the simulated program is decomposable at `product'`. -/
 theorem Program.isDecomposableAt_simulateProgram (p : Program σ n g)
     (impl : ∀ op : σ.Op, Circuit τ (σ.Arity op) 1) {product : σ.Op → Prop}
     {product' : τ.Op → Prop}
-    (hsupport : ∀ op, (impl op).Computes (supportInterpretation τ n)
-      (single (supportInterpretation σ n op)))
+    (hsupport : ∀ op, (impl op).program.wireSupport ((impl op).outputs 0) = Finset.univ)
     (himpl : ∀ op (S : Fin (σ.Arity op) → Finset (Fin n)),
       (product op → Pairwise fun a b => Disjoint (S a) (S b)) →
         (impl op).program.DecomposesOver product' S)

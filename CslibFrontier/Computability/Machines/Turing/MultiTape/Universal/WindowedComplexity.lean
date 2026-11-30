@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedI
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.DivConq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.UnaryDivision
 import CslibFrontier.Tactic.Degree
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -172,7 +173,8 @@ lemma mid_inO :
   have ho1 := (snd eWin (encList encUnary)).comp_linear (snd eProb eSol)
   have hfh := firstHalf_inO.comp_linear hn
   have hres := restore_inO.comp (hfh.prod (hw.prod hw1))
-  have hh := half_inO.comp_linear hn
+  have hh := ((computableInO_unary_div_const one_le_two).mono 1 (fun n => by simp)
+    (fun n => by simp)).comp_linear hn
   have hex := extract_inO.comp (hh.prod hres)
   refine (((hd.prod (hh.prod hex)).prod (hh.prod (hres.prod ho1))).mono 16 (fun p => ?_)
     (fun p => ?_)).of_enc_eq fun p => rfl

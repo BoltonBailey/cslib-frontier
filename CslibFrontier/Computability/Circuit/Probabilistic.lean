@@ -29,7 +29,8 @@ Here a probabilistic circuit over a commutative ring `R` is a circuit over
 * a weighted sum `sum a b` of two wires, `a * u + b * v`.
 
 Products and weighted sums of larger fan-in are trees of binary units, so a circuit with `s` edges
-has at most `s` units. In the manuscript the leaves read input variables; here a leaf may read any
+whose units all reach its output needs at most `2 s + 1` units: at most `s` products and sums, and
+at most `s + 1` leaves. In the manuscript the leaves read input variables; here a leaf may read any
 wire, which only strengthens the simulation. The circuit computes a function on the Boolean cube
 (`Cslib.Circuits.Probabilistic.interpretation` at the Boolean points).
 
@@ -138,11 +139,6 @@ its function on the cube. -/
 abbrev interpretation : Interpretation (signature R) R :=
   interpretationIn R
 
-/-- A leaf at a Boolean point takes the value of its function. -/
-theorem interpretation_leaf_bitVal (g : Bool → R) (b : Bool) :
-    interpretation R (.leaf g) ![bitVal R b] = g b := by
-  cases b <;> simp [bitVal]
-
 /-! ### The arithmetic circuit -/
 
 variable (R) in
@@ -180,29 +176,10 @@ private theorem computes_arithImpl (A : Type*) [CommRing A] [Algebra R A] (op : 
   | mul => rfl
   | sum a b => rfl
 
-/-- Each replacement circuit unions the supports of its arguments. -/
-private theorem computes_arithImpl_support (op : Op R) :
-    (arithImpl R op).Computes (supportInterpretation (arithSignature R) n)
-      (single (supportInterpretation (signature R) n op)) := by
-  intro S
-  funext j
-  cases op with
-  | leaf g =>
-    change Finset.univ.biUnion ![Finset.univ.biUnion (Fin.elim0 : Fin 0 → Finset (Fin n)),
-      Finset.univ.biUnion ![Finset.univ.biUnion (Fin.elim0 : Fin 0 → Finset (Fin n)), S 0]] =
-        Finset.univ.biUnion S
-    ext
-    simp [Fin.exists_fin_two]
-  | mul =>
-    change Finset.univ.biUnion ![S 0, S 1] = Finset.univ.biUnion S
-    ext
-    simp [Fin.exists_fin_two]
-  | sum a b =>
-    change Finset.univ.biUnion ![Finset.univ.biUnion ![Finset.univ.biUnion
-      (Fin.elim0 : Fin 0 → Finset (Fin n)), S 0], Finset.univ.biUnion ![Finset.univ.biUnion
-      (Fin.elim0 : Fin 0 → Finset (Fin n)), S 1]] = Finset.univ.biUnion S
-    ext
-    simp [Fin.exists_fin_two]
+/-- The output of each replacement circuit is reached by all its inputs. -/
+private theorem wireSupport_arithImpl (op : Op R) :
+    (arithImpl R op).program.wireSupport ((arithImpl R op).outputs 0) = Finset.univ := by
+  cases op <;> rfl
 
 /-- The multiplications of each replacement circuit are decomposable over the supports of its
 arguments, when these are disjoint for a product. -/
@@ -260,7 +237,7 @@ multilinear**: its multiplications come from decomposable products and from mult
 constants. -/
 theorem isSyntacticallyMultilinear_toArith {c : Circuit (signature R) n m}
     (hc : c.program.IsDecomposableAt (· = .mul)) : (toArith R c).IsSyntacticallyMultilinear :=
-  c.program.isDecomposableAt_simulateProgram _ computes_arithImpl_support
+  c.program.isDecomposableAt_simulateProgram _ wireSupport_arithImpl
     (fun op S hS => decomposesOver_arithImpl op S hS) hc
 
 /-- **A decomposable probabilistic circuit computes the multilinear extension of its function.**
@@ -270,14 +247,10 @@ theorem eval_toArith_X {c : Circuit (signature R) n m}
     (hc : c.program.IsDecomposableAt (· = .mul)) (j : Fin m) :
     (toArith R c).eval (arithInterpretationWith R C) X j =
       multilinearExtension fun x => c.eval (interpretation R) (bitPoint x) j := by
-  refine ((toArith R c).program.trace_eq_multilinearExtension
-    (isSyntacticallyMultilinear_toArith hc) id ((toArith R c).outputs j)).trans ?_
+  rw [(isSyntacticallyMultilinear_toArith hc).eval_X]
   congr 1
   funext x
-  have := congrFun (congrFun (eval_toArith c R) (bitPoint x)) j
-  simp only [Circuit.eval, Function.comp_apply, Algebra.algebraMap_self] at this
-  rw [show arithInterpretationWith R id = arithInterpretationWith R (RingHom.id R) from rfl, this]
-  rfl
+  exact congrFun (congrFun (eval_toArith c R) (bitPoint x)) j
 
 /-- **Syntactically multilinear circuits simulate decomposable probabilistic circuits.** Over a
 field, if a decomposable probabilistic circuit with `s` units computes on the cube a nonzero

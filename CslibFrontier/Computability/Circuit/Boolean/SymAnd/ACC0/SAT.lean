@@ -14,12 +14,12 @@ import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
@@ -1190,22 +1190,13 @@ private theorem computableInPolyTime_acc0Guard (d q : ℕ) :
   exact ((computableInPolyTime_acc0GuardRaw d q).comp ((hdep.prod hlen).prod hn)).of_enc_eq fun c =>
     congrArg encBool (by unfold acc0Guard; simp only [Function.comp_apply, encC])
 
-private theorem computableInPolyTime_nthRoot_nat_unary (p_root : ℕ) (hp : 0 < p_root) :
-    ComputableInPolyTime (fun n : ℕ => Nat.nthRoot p_root n) encUnary encUnary := by
-  have hroot := ComputableInPolyTime.binary_nthRoot'
-    (ComputableInPolyTime.const (encIn := encUnary) p_root)
-    ComputableInPolyTime.unary_to_binary
-  exact ComputableInPolyTime.binary_to_unary_bounded hroot ComputableInPolyTime.id'
-    (nthRoot_le_self hp)
-
-private theorem computableInPolyTime_nthRoot_unary (p_root : ℕ) (hp : 0 < p_root) :
+private theorem computableInPolyTime_nthRoot_unary (p_root : ℕ) :
     ComputableInPolyTime
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 => Nat.nthRoot p_root c.1)
       (Unbounded.encExtCircuit 1) encUnary :=
-  ((computableInPolyTime_nthRoot_nat_unary p_root hp).comp
+  .unary_nthRoot' (.const p_root)
     (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-      Unbounded.encExtOp 1).fst').of_enc_eq fun _ =>
-    congrArg encUnary (by simp only [Function.comp_apply])
+      Unbounded.encExtOp 1).fst'
 
 end GuardPolyTime
 
@@ -1750,9 +1741,8 @@ private theorem computableInO_acc0Decider (d : ℕ) {m : ℕ} (hm : 0 < m) :
   set K := 5 ^ ((d + 2) * (m + 2)) + 1
   set p_root := 2 * K + 2
   set q_root := 4 * K + 4
-  have hp_pos : 0 < p_root := by omega
   obtain ⟨dg, _, hguardDeg⟩ := (computableInPolyTime_acc0Guard d q_root).exists_degree
-  obtain ⟨dr, _, hrootDeg⟩ := (computableInPolyTime_nthRoot_unary p_root hp_pos).exists_degree
+  obtain ⟨dr, _, hrootDeg⟩ := (computableInPolyTime_nthRoot_unary p_root).exists_degree
   obtain ⟨C_exp, hexp⟩ := computableInO_orExpand
   have hpairRoot : ComputableInO
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 => (c, Nat.nthRoot p_root c.1))

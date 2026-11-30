@@ -113,26 +113,10 @@ private theorem computes_arithImpl (A : Type*) [CommRing A] [Algebra R A] (op : 
   | and => rfl
   | or => rfl
 
-/-- Each replacement circuit unions the supports of its arguments. -/
-private theorem computes_arithImpl_support (op : Op) :
-    (arithImpl R op).Computes (supportInterpretation (arithSignature R) n)
-      (single (supportInterpretation signature n op)) := by
-  intro S
-  funext j
-  cases op with
-  | const b =>
-    change Finset.univ.biUnion (Fin.elim0 : Fin 0 → Finset (Fin n)) = Finset.univ.biUnion S
-    simp
-  | not =>
-    change Finset.univ.biUnion ![Finset.univ.biUnion (Fin.elim0 : Fin 0 → Finset (Fin n)),
-      Finset.univ.biUnion ![Finset.univ.biUnion (Fin.elim0 : Fin 0 → Finset (Fin n)), S 0]] =
-        Finset.univ.biUnion S
-    ext
-    simp [Fin.exists_fin_two]
-  | and | or =>
-    change Finset.univ.biUnion ![S 0, S 1] = Finset.univ.biUnion S
-    ext
-    simp [Fin.exists_fin_two]
+/-- The output of each replacement circuit is reached by all its inputs. -/
+private theorem wireSupport_arithImpl (op : Op) :
+    (arithImpl R op).program.wireSupport ((arithImpl R op).outputs 0) = Finset.univ := by
+  cases op <;> rfl
 
 /-- The multiplications of each replacement circuit are decomposable over the supports of its
 arguments, when these are disjoint for an AND. -/
@@ -230,7 +214,7 @@ variable {R} {c : Circuit Boolean.signature n m}
 decomposable ANDs and from multiplications by the constant `-1`. -/
 theorem isDecomposableAt_arithmetize (hc : c.IsDeterministicDecomposable) :
     (c.arithmetize R).program.IsDecomposableAt (· = .mul) :=
-  c.program.isDecomposableAt_simulateProgram _ (Boolean.computes_arithImpl_support R)
+  c.program.isDecomposableAt_simulateProgram _ (Boolean.wireSupport_arithImpl R)
     (fun op S hS => Boolean.decomposesOver_arithImpl R op S hS) hc.decomposable
 
 /-- **A d-D computes the multilinear extension of its function.** The polynomial computed by its
@@ -239,15 +223,11 @@ that output, with values `0` and `1` in `R`. -/
 theorem eval_arithmetize_X (hc : c.IsDeterministicDecomposable) (j : Fin m) :
     (c.arithmetize R).eval (arithInterpretationWith R C) X j =
       multilinearExtension fun x => bitVal R (c.eval Boolean.interpretation x j) := by
-  have h := (c.arithmetize R).program.trace_eq_multilinearExtension hc.isDecomposableAt_arithmetize
-    id ((c.arithmetize R).outputs j)
-  refine h.trans ?_
+  rw [Circuit.IsSyntacticallyMultilinear.eval_X hc.isDecomposableAt_arithmetize]
   congr 1
   funext x
-  have := congrFun (congrFun (c.eval_arithmetize R R) (bitPoint x)) j
-  simp only [Circuit.eval, Function.comp_apply, Algebra.algebraMap_self] at this
-  rw [show arithInterpretationWith R id = arithInterpretationWith R (RingHom.id R) from rfl, this]
-  exact c.program.trace_ringInterpretation_bitPoint R hc.deterministic x (c.outputs j)
+  exact (congrFun (congrFun (c.eval_arithmetize R R) (bitPoint x)) j).trans
+    (c.program.trace_ringInterpretation_bitPoint R hc.deterministic x (c.outputs j))
 
 /-- The arithmetic circuit of a d-D computes the multilinear representative of its function. -/
 theorem computesMultilinear_arithmetize {c : Circuit Boolean.signature n 1}

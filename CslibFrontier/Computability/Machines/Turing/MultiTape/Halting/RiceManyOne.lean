@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.IterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMN
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
@@ -110,70 +109,6 @@ private theorem computableInPolyTime_universal_halted {α : Type} {encIn : α �
   (ComputableInPolyTime.snd (encList encUnary) encBool).comp
     (computableInPolyTime_universal.comp hf)
 
-private theorem exists_machine_halts_iff_exists {α : Type} {encIn : α ↪ List Bool}
-    {P : α → ℕ → Bool}
-    (hP : ComputableInPolyTime (fun p : α × ℕ => P p.1 p.2) (encPair encIn encUnary) encBool) :
-    ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State),
-      ∀ a, tm.Halts (encIn a) ↔ ∃ t, P a t = true := by
-  let encState : Option (α × ℕ) ↪ List Bool := encOption (encPair encIn encUnary)
-  let stepSome : Option (α × ℕ) → α × ℕ → Option (α × ℕ) :=
-    fun _ p => if P p.1 p.2 then none else some (p.1, p.2 + 1)
-  let step : Option (α × ℕ) → Option (α × ℕ)
-    | none => none
-    | some p => stepSome none p
-  have hnext : ComputableInPolyTime (fun p : α × ℕ => (some (p.1, p.2 + 1) : Option (α × ℕ)))
-      (encPair encIn encUnary) encState := by
-    fun_prop
-  have hstep : ComputableInPolyTime step encState encState := by
-    have hsome : ComputableInPolyTime (fun p : Option (α × ℕ) × (α × ℕ) => stepSome p.1 p.2)
-        (encPair encState (encPair encIn encUnary)) encState :=
-      (ComputableInPolyTime.ite hP (.const none) hnext).comp
-        (ComputableInPolyTime.snd encState (encPair encIn encUnary))
-    exact (ComputableInPolyTime.optionElimWithInput (body := stepSome)
-      ComputableInPolyTime.id' (.const none) hsome).of_enc_eq fun s => by cases s <;> rfl
-  let init : α → Option (α × ℕ) := fun a => some (a, 0)
-  have hinit : ComputableInPolyTime init encIn encState := by
-    unfold init
-    fun_prop
-  have hfin : ComputableInPolyTime (fun _ : Option (α × ℕ) => ([] : List Bool))
-      encState encBits := .const []
-  obtain ⟨k, State, hfinState, tm, _, _, hterm, hdiv⟩ :=
-    exists_partial_iterateWhile hinit hstep hfin
-  have hiter_not_done (a : α) : ∀ n : ℕ,
-      (∀ t < n, P a t = false) → step^[n] (init a) = some (a, n) := by
-    intro n
-    induction n with
-    | zero => intro _; rfl
-    | succ n ih =>
-      intro h
-      rw [Function.iterate_succ_apply', ih fun t ht => h t (Nat.lt_succ_of_lt ht)]
-      simp [step, stepSome, h n (Nat.lt_succ_self n)]
-  refine ⟨k, State, hfinState, tm, fun a => ?_⟩
-  by_cases hex : ∃ t, P a t = true
-  · classical
-    let r := Nat.find hex
-    have hr : P a r = true := Nat.find_spec hex
-    have hmin : ∀ t < r, P a t ≠ true := fun t ht => Nat.find_min hex ht
-    have hiter (n : ℕ) (hn : n ≤ r) : step^[n] (init a) = some (a, n) :=
-      hiter_not_done a n fun t ht => Bool.eq_false_iff.mpr (hmin t (lt_of_lt_of_le ht hn))
-    have hnil : encState (step^[r + 1] (init a)) = [] := by
-      rw [Function.iterate_succ_apply', hiter r le_rfl]
-      simp [step, stepSome, hr, encState]
-    have hne : ∀ n < r, encState (step^[n + 1] (init a)) ≠ [] := fun n hn => by
-      rw [hiter (n + 1) hn]
-      simp [encState]
-    let l := (encState (some (a, r))).length
-    have hl : ∀ n ≤ r, (encState (step^[n] (init a))).length ≤ l := fun n hn => by
-      rw [hiter n hn]
-      simp only [l, encState, encOption_some, List.length_cons, length_encPair,
-        encUnary_apply, List.length_replicate]
-      omega
-    exact ⟨fun _ => hex, fun _ => (hterm a r l hl hne hnil).1.halts⟩
-  · have hne : ∀ n, encState (step^[n + 1] (init a)) ≠ [] := fun n => by
-      rw [hiter_not_done a (n + 1) fun t _ => Bool.eq_false_iff.mpr fun ht => hex ⟨t, ht⟩]
-      simp [encState]
-    exact ⟨fun h => absurd h (hdiv a hne), fun h => absurd h hex⟩
-
 private theorem simulate_snd_mono {d : Desc} {x : List ℕ} {t₁ t₂ : ℕ} (ht : t₁ ≤ t₂)
     (h : (simulate d x t₁).2 = true) : (simulate d x t₂).2 = true := by
   have hsim : simulate d x t₁ = ((simulate d x t₁).1, true) := Prod.ext rfl h
@@ -195,8 +130,7 @@ theorem isRE_iff_exists_langOfDesc {L : Set (List Bool)} :
     have hP : ComputableInPolyTime (fun p : List Bool × ℕ => P p.1 p.2)
         (encPair encBits encUnary) encBool :=
       computableInPolyTime_universal_halted (by fun_prop)
-    obtain ⟨k, State, hfin, tm, htm⟩ := exists_machine_halts_iff_exists (P := P) hP
-    exact ⟨k, State, hfin, tm, fun x => (htm x).symm⟩
+    exact isRE_setOf_exists hP
 
 private theorem exists_jointHalt_reduction (w₁ : List Bool) :
     ∃ f : List Bool × List Bool → List Bool,
@@ -218,7 +152,7 @@ private theorem exists_jointHalt_reduction (w₁ : List Bool) :
       (encPair (encPair (encPair encBits encBits) encBits) encUnary) encBool :=
     computableInPolyTime_universal_halted (by fun_prop)
   obtain ⟨k, State, _, tm, htm⟩ :=
-    exists_machine_halts_iff_exists (P := P) (ComputableInPolyTime.bool_and' h1 h2)
+    isRE_setOf_exists (P := P) (ComputableInPolyTime.bool_and' h1 h2)
   have := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
   let tmDesc : Desc := desc eS eBit tm
@@ -243,7 +177,7 @@ private theorem exists_jointHalt_reduction (w₁ : List Bool) :
     rw [decodeDesc_eDesc, Desc.halts_hardwire, Desc.halts_desc]
     have heq : frame (encPair encBits encBits p) ++ x =
         encPair (encPair encBits encBits) encBits (p, x) := rfl
-    rw [heq, htm (p, x)]
+    rw [heq, ← htm (p, x)]
     constructor
     · rintro ⟨t, ht⟩
       simp only [P, Bool.and_eq_true] at ht

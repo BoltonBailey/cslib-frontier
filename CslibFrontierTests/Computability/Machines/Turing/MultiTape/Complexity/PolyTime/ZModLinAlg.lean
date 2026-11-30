@@ -139,10 +139,6 @@ example : ¬ IsPivotBasis 5 2 [{ index := 0, row := [1, 1] }, { index := 1, row 
   have hzero := (hpair.1 _ (List.mem_singleton_self _)).2
   exact absurd hzero (by decide)
 
-/-- Coordinatewise product and sum (dot product) over `ZMod 5`. -/
-example : vecMulMod 5 [2, 3] [4, 2] = [3, 1] := rfl
-example : vecSumMod 5 (vecMulMod 5 [2, 3] [4, 2]) = 4 := rfl
-
 /-! ### Polynomial-time certificates from ordinary imports -/
 
 example :

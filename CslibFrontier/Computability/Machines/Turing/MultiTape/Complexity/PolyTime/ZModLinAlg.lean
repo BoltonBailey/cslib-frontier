@@ -44,7 +44,7 @@ the pivot-basis invariant, updates the span by adjoining `toZModVec p N v`, keep
   `Cslib.Complexity.ZModLinAlg.encPivotBasis`, `Cslib.Complexity.ZModLinAlg.encPivotBasisVec`:
   encodings for binary-entry vectors, pivot rows, pivot-reduced bases, and `(p, B, v)` triples.
 * `Cslib.Complexity.ZModLinAlg.modVec`, `subScaledMod`, `reduceVec`, `firstNonzero`, `scaleMod`,
-  `insertBasis`, `inSpanBool`, `vecMulMod`, `vecSumMod`, `vecListInsert`.
+  `insertBasis`, `inSpanBool`, `vecListInsert`.
 * `Cslib.Complexity.ZModLinAlg.toZModVec`, `spanOfBasis`, `IsPivotBasis`.
 
 ## Main results
@@ -139,14 +139,6 @@ abbrev encPivotBasisVec : ((ℕ × PivotBasis) × List ℕ) ↪ List Bool :=
 @[expose] def inSpanBool (p : ℕ) (B : PivotBasis) (v : List ℕ) : Bool :=
   (firstNonzero (reduceVec p B v)).isNone
 
-/-- Coordinatewise (Hadamard / Schur) product of two vectors modulo `p`. -/
-@[expose] def vecMulMod (p : ℕ) (u v : List ℕ) : List ℕ :=
-  (u.zip v).map fun ab => (ab.1 * ab.2) % p
-
-/-- Sum of coordinates of a vector modulo `p`. -/
-@[expose] def vecSumMod (p : ℕ) (v : List ℕ) : ℕ :=
-  v.sum % p
-
 /-- Insert a list of candidate vectors sequentially into a pivot basis modulo `p`. -/
 @[expose] def vecListInsert (p : ℕ) (B : PivotBasis) (vs : List (List ℕ)) : PivotBasis :=
   vs.foldl (insertBasis p) B
@@ -228,18 +220,6 @@ lemma scaleMod_mem_lt {p : ℕ} (hp : 0 < p) (c : ℕ) (v : List ℕ)
     {x : ℕ} (hx : x ∈ scaleMod p c v) : x < p := by
   rcases List.mem_map.mp hx with ⟨a, _, rfl⟩
   exact Nat.mod_lt _ hp
-
-lemma vecMulMod_length (p : ℕ) (u v : List ℕ) :
-    (vecMulMod p u v).length = min u.length v.length := by
-  simp [vecMulMod]
-
-lemma vecMulMod_getD {p : ℕ} {u v : List ℕ} {i : ℕ}
-    (hu : i < u.length) (hv : i < v.length) :
-    (vecMulMod p u v).getD i 0 = (u.getD i 0 * v.getD i 0) % p := by
-  simp [vecMulMod, hu, hv]
-
-lemma vecSumMod_lt {p : ℕ} (hp : 0 < p) (v : List ℕ) : vecSumMod p v < p :=
-  Nat.mod_lt _ hp
 
 private lemma foldl_reduce_length_le (p : ℕ) (B : PivotBasis) (cur : List ℕ) :
     (B.foldl (fun c pr => subScaledMod p (c.getD pr.index 0) c pr.row) cur).length ≤
@@ -353,23 +333,6 @@ lemma toZModVec_scaleMod (p N c : ℕ) (v : List ℕ) :
   ext i
   simp only [toZModVec_apply, Pi.smul_apply, smul_eq_mul, scaleMod_getD, ZMod.natCast_mod,
     Nat.cast_mul]
-
-lemma toZModVec_vecMulMod (p N : ℕ) {u v : List ℕ} (hu : u.length = N) (hv : v.length = N) :
-    toZModVec p N (vecMulMod p u v) = toZModVec p N u * toZModVec p N v := by
-  ext i
-  have hui : i.val < u.length := hu ▸ i.isLt
-  have hvi : i.val < v.length := hv ▸ i.isLt
-  simp only [toZModVec_apply, Pi.mul_apply, vecMulMod_getD hui hvi, ZMod.natCast_mod, Nat.cast_mul]
-
-lemma toZModVec_sum (p N : ℕ) {v : List ℕ} (hv : v.length = N) :
-    (vecSumMod p v : ZMod p) = ∑ i : Fin N, toZModVec p N v i := by
-  simp only [vecSumMod, ZMod.natCast_mod, toZModVec_apply]
-  subst hv
-  induction v with
-  | nil => simp
-  | cons a l ih =>
-    rw [List.sum_cons, Nat.cast_add, ih, List.length_cons, Fin.sum_univ_succ]
-    simp
 
 lemma spanOfBasis_nil (p N : ℕ) : spanOfBasis p N [] = ⊥ := by
   simp [spanOfBasis]
@@ -1021,31 +984,6 @@ theorem computableInPolyTime_inSpanBool :
   funext x
   cases firstNonzero (reduceVec x.1.1 x.1.2 x.2) <;> rfl
 
-/-- Coordinatewise product of two vectors modulo `p` is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_vecMulMod :
-    ComputableInPolyTime (fun x : (ℕ × List ℕ) × List ℕ => vecMulMod x.1.1 x.1.2 x.2)
-      (encPair (encPair encNat encZModVec) encZModVec) encZModVec := by
-  unfold vecMulMod
-  have hzip := (zip encNat encNat).comp
-    ((fst (encPair encNat encZModVec) encZModVec).snd'.prod (snd _ _))
-  refine mapWithInput hzip ?_
-  have hp := (fst (encPair (encPair encNat encZModVec) encZModVec)
-    (encPair encNat encNat)).fst'.fst'
-  have ha := (snd (encPair (encPair encNat encZModVec) encZModVec)
-    (encPair encNat encNat)).fst'
-  have hb := (snd (encPair (encPair encNat encZModVec) encZModVec)
-    (encPair encNat encNat)).snd'
-  exact binary_mod' (binary_mul' ha hb) hp
-
-/-- Sum of entries of a vector modulo `p` is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_vecSumMod :
-    ComputableInPolyTime (fun x : ℕ × List ℕ => vecSumMod x.1 x.2)
-      (encPair encNat encZModVec) encNat := by
-  unfold vecSumMod
-  exact binary_mod' (binary_sum.comp (snd encNat encZModVec)) (fst encNat encZModVec)
-
 private lemma encNat_length_le_of_mem_scaleMod_modInv (p x : ℕ) (r : List ℕ)
     {a : ℕ} (ha : a ∈ scaleMod p (BinaryGcd.modInv x p) r) :
     (encNat a).length ≤ (encNat p).length := by
@@ -1126,53 +1064,5 @@ theorem computableInPolyTime_vecListInsert :
       (encIn ((p, B₀), vs)).length * (2 * (encIn ((p, B₀), vs)).length + 1) :=
     Nat.mul_le_mul hv_le (by omega)
   exact (enc_length_insertBasis_le p B v).trans (by omega)
-
-lemma insertBasis_mem_bound {p N : ℕ} {B : PivotBasis} {v : List ℕ}
-    (hB : ∀ pr ∈ B, pr.index ≤ N ∧ pr.row.length ≤ N ∧
-      ∀ a ∈ pr.row, (encNat a).length ≤ (encNat p).length)
-    (hv : v.length ≤ N) :
-    ∀ pr ∈ insertBasis p B v, pr.index ≤ N ∧ pr.row.length ≤ N ∧
-      ∀ a ∈ pr.row, (encNat a).length ≤ (encNat p).length := by
-  unfold insertBasis
-  dsimp only
-  set r := reduceVec p B v
-  cases hfn : firstNonzero r with
-  | none => exact hB
-  | some piv =>
-    intro pr hpr
-    rcases List.mem_append.mp hpr with hprB | hprS
-    · exact hB pr hprB
-    · rw [List.mem_singleton] at hprS
-      subst hprS
-      obtain ⟨hpiv_lt, _⟩ := of_firstNonzero_eq_some hfn
-      have hrlen : r.length ≤ N := (reduceVec_length_le p B v).trans hv
-      exact ⟨hpiv_lt.le.trans hrlen, by rw [scaleMod_length]; exact hrlen,
-        fun _ ha => encNat_length_le_of_mem_scaleMod_modInv p (r.getD piv 0) r ha⟩
-
-lemma vecListInsert_mem_bound {p N : ℕ} {B : PivotBasis} {vs : List (List ℕ)}
-    (hB : ∀ pr ∈ B, pr.index ≤ N ∧ pr.row.length ≤ N ∧
-      ∀ a ∈ pr.row, (encNat a).length ≤ (encNat p).length)
-    (hvs : ∀ v ∈ vs, v.length ≤ N) :
-    ∀ pr ∈ vecListInsert p B vs, pr.index ≤ N ∧ pr.row.length ≤ N ∧
-      ∀ a ∈ pr.row, (encNat a).length ≤ (encNat p).length := by
-  unfold vecListInsert
-  induction vs generalizing B with
-  | nil => exact hB
-  | cons v vs ih =>
-    simp only [List.foldl_cons]
-    exact ih (insertBasis_mem_bound hB (hvs v (List.mem_cons_self ..)))
-      (fun u hu => hvs u (List.mem_cons_of_mem _ hu))
-
-lemma insertBasis_nil_length_le (p : ℕ) (v : List ℕ) :
-    (insertBasis p [] v).length ≤ v.length := by
-  unfold insertBasis
-  dsimp only
-  cases hfn : firstNonzero (reduceVec p [] v) with
-  | none => simp
-  | some piv =>
-    obtain ⟨hpiv, _⟩ := of_firstNonzero_eq_some hfn
-    have hrlen := reduceVec_length_le p [] v
-    simp only [List.nil_append, List.length_singleton]
-    omega
 
 end Cslib.Complexity.ZModLinAlg

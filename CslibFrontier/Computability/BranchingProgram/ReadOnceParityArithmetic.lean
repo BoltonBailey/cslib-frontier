@@ -566,13 +566,10 @@ of switched-on paths. -/
 theorem eval_toArith_X (P : NBP (Fin N) Bool n) (hP : P.IsReadOnce) :
     (P.toArith R).eval (arithInterpretationWith R C) X 0 =
       multilinearExtension fun x => (P.pathCount x : R) := by
-  refine ((P.toArith R).program.trace_eq_multilinearExtension
-    (isSyntacticallyMultilinear_toArith P) id ((P.toArith R).outputs 0)).trans ?_
+  rw [(isSyntacticallyMultilinear_toArith P).eval_X]
   congr 1
   funext x
-  have := P.eval_toArith_bitPoint (R := R) hP R x
-  rw [Algebra.algebraMap_self] at this
-  exact this
+  exact P.eval_toArith_bitPoint (R := R) hP R x
 
 /-- In characteristic two a natural number is its parity. -/
 private theorem natCast_eq_bitVal_odd [CharP R 2] (k : ℕ) :

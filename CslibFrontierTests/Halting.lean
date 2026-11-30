@@ -303,6 +303,11 @@ example :
     isRE_iff_exists_langOfDesc.mp (IsRE.empty encBits),
     isComputable_of_computable_enc List.reverse Primrec.list_reverse.to_comp fun _ => rfl⟩
 
+/-- The projection of a polynomial-time predicate is recursively enumerable: the perfect squares,
+by searching for a root. -/
+example : IsRE {n : ℕ | ∃ t, (t * t == n) = true} encUnary :=
+  isRE_setOf_exists (by fun_prop)
+
 end CslibFrontierTests.Halting
 
 -- General description lookup remains available through the public Rice facade.
