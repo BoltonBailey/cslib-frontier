@@ -15,30 +15,31 @@ import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
 import Mathlib.MeasureTheory.Measure.Real
 
 /-!
-# Approximate near neighbours for probability-measure LSH families
+# Probabilistic query-failure step for probability-measure LSH families
 
-`CslibFrontier.DataStructure.NearNeighbor.LSH` establishes the `(c, r)`-approximate near-neighbour
-structure (`candidates`, `query`, `queryRepeat`, and parameters `rho`, `numHashes`, `numTables`)
-over discrete seed laws `PMF ι`. This module extends the failure bounds to arbitrary
-probability measures `ν : Measure ι` drawn independently across tables via `Measure.pi`, assuming
-only that each pairwise collision event `{i | g i x = g i q}` is measurable.
+This module formalizes the probabilistic candidate-collision and query-failure step on unbucketed
+point-set filtering over arbitrary probability-measure seed laws `ν : Measure ι` (after
+[IndykMotwani1998] and [HarPeledIndykMotwani2012], Section 3; not a bucketed sublinear approximate
+near-neighbour data structure, tracked in #3361).
 
-All structural definitions (`candidates`, `query`, `queryRepeat`) and parameter lemmas (`rho`,
-`numHashes`, `numTables`, `mul_pow_numHashes_le`, `one_le_numTables_mul_pow`) are reused directly
-from `CslibFrontier.DataStructure.NearNeighbor.LSH`.
+`CslibFrontier.DataStructure.NearNeighbor.LSH` proves the discrete `PMF ι` query-failure bounds on
+the unbucketed `candidates`, `query`, and `queryRepeat` definitions with parameter functions `rho`,
+`numHashes`, and `numTables`. Here the failure bounds are extended to independent table seeds drawn
+via `Measure.pi` under the measurability assumption `{i | g i x = g i q}`; Word-RAM hash buckets,
+seed storage, and sublinear `O(n ^ ρ)` query running time remain open in #3361.
 
 ## Main results
 
-* `Cslib.DataStructure.NearNeighbor.lintegral_pi_countP_candidates_le`: expected far candidates over
-  `L` independent tables is at most `L |P| P₂`.
-* `Cslib.DataStructure.NearNeighbor.measureReal_query_eq_none_le`: the failure bound
-  `(1 - P₁) ^ L + L |P| P₂ / T` for probability-measure table seeds.
-* `Cslib.DataStructure.NearNeighbor.measureReal_query_andHash_eq_none_le`: the AND-table bound
-  `(1 - p₁ ^ k) ^ L + L |P| p₂ ^ k / T`.
-* `Cslib.DataStructure.NearNeighbor.measureReal_query_numTables_eq_none_le`: failure at most
-  `e⁻¹ + 1 / 3` with parameters `numHashes`, `numTables`, and `3 L`.
+* `Cslib.DataStructure.NearNeighbor.lintegral_pi_countP_candidates_le`: expected far colliding
+  candidates over `L` independent tables is at most `L |P| P₂`.
+* `Cslib.DataStructure.NearNeighbor.measureReal_query_eq_none_le`: probabilistic query-failure step
+  `(1 - P₁) ^ L + L |P| P₂ / T` on unbucketed `candidates` for probability-measure table seeds.
+* `Cslib.DataStructure.NearNeighbor.measureReal_query_andHash_eq_none_le`: AND-table query-failure
+  step `(1 - p₁ ^ k) ^ L + L |P| p₂ ^ k / T`.
+* `Cslib.DataStructure.NearNeighbor.measureReal_query_numTables_eq_none_le`: explicit-parameter
+  query-failure step `≤ e⁻¹ + 1 / 3` with `numHashes`, `numTables`, and `3 L`.
 * `Cslib.DataStructure.NearNeighbor.measureReal_queryRepeat_numTables_eq_none_le`: `R` independent
-  repetitions fail with probability at most `(e⁻¹ + 1 / 3) ^ R`.
+  repetitions all fail with probability at most `(e⁻¹ + 1 / 3) ^ R`.
 
 ## References
 
@@ -84,8 +85,9 @@ private theorem measurable_and_lintegral_table_le {far : X → X → Prop} [Deci
       (ENNReal.ofReal_le_ofReal (hfar x hx hxf))
   · simp [hxf]
 
-/-- **The far candidates are few on average**: over `L` independent probability-measure table
-seeds, the expected number of far candidates is at most `L * |P| * P₂`. -/
+/-- Expected far-candidate step for probability-measure seeds on unbucketed `candidates` (#3361):
+over `L` independent table seeds, the expected number of far colliding candidates is at most
+`L * |P| * P₂`. -/
 theorem lintegral_pi_countP_candidates_le {far : X → X → Prop} [DecidableRel far]
     (ν : Measure ι) [IsProbabilityMeasure ν] (g : ι → X → Y) (L : ℕ) (P : List X) (q : X)
     {P₂ : ℝ} (hmeas : ∀ x ∈ P, MeasurableSet {i | g i x = g i q})
@@ -100,9 +102,10 @@ theorem lintegral_pi_countP_candidates_le {far : X → X → Prop} [DecidableRel
   rw [lintegral_finsetSum _ fun j _ => (htab j).1]
   exact (Finset.sum_le_sum fun j _ => (htab j).2).trans_eq (by simp)
 
-/-- **The LSH failure bound for probability-measure seeds**: with `L` independent tables drawn
-from `ν` and stop rule `T > 0`, `query` returns `none` with probability at most
-`(1 - P₁) ^ L + L * |P| * P₂ / T`. -/
+/-- Probabilistic query-failure step for probability-measure seeds on unbucketed point-set filtering
+(after [IndykMotwani1998]; not a bucketed sublinear near-neighbour data structure, #3361): with `L`
+independent tables drawn from `ν` and stop limit `T > 0`, `query` returns `none` with probability at
+most `(1 - P₁) ^ L + L * |P| * P₂ / T`. -/
 theorem measureReal_query_eq_none_le {far : X → X → Prop} [DecidableRel far]
     (ν : Measure ι) [IsProbabilityMeasure ν] (g : ι → X → Y) (L : ℕ) {T : ℕ} (hT : 0 < T)
     {P : List X} {q x₀ : X} (hx₀ : x₀ ∈ P) (hnf : ¬ far x₀ q) {P₁ P₂ : ℝ}
@@ -143,8 +146,9 @@ theorem measureReal_query_eq_none_le {far : X → X → Prop} [DecidableRel far]
   have h1 := sub_nonneg.2 (measureCollisionProb_le_one ν g x₀ q)
   gcongr
 
-/-- **The failure bound for AND tables under probability-measure seeds**: `(1 - p₁ ^ k) ^ L +
-L * |P| * p₂ ^ k / T`. -/
+/-- Probabilistic AND-table query-failure step for probability-measure seeds on unbucketed
+point-set filtering (after [IndykMotwani1998]; #3361):
+`(1 - p₁ ^ k) ^ L + L * |P| * p₂ ^ k / T`. -/
 theorem measureReal_query_andHash_eq_none_le {near far : X → X → Prop} [DecidableRel far]
     {seed : Measure ι} [IsProbabilityMeasure seed] {hash : ι → X → Y} {p₁ p₂ : ℝ}
     (h : IsLocalitySensitive (measureCollisionProb seed hash) near far p₁ p₂) (hp₂ : 0 ≤ p₂)
@@ -158,9 +162,11 @@ theorem measureReal_query_andHash_eq_none_le {near far : X → X → Prop} [Deci
     (fun x hx => measurableSet_andHash_eq hash k (hmeas x hx))
     (hk.le_of_near x₀ q hnear) (pow_nonneg hp₂ k) fun x _ hx => hk.le_of_far x q hx
 
-/-- **The `(c, r)`-near-neighbour guarantee with explicit parameters** for probability-measure
-seeds: with `k = numHashes |P| p₂`, `L = numTables |P| p₁ p₂`, and stop limit `T = 3 * L`, the
-query fails with probability at most `exp (-1) + 1 / 3`. -/
+/-- Probabilistic query-failure step with explicit parameters for probability-measure seeds on
+unbucketed point-set filtering (after [HarPeledIndykMotwani2012], Theorem 3.4; not a bucketed
+sublinear near-neighbour data structure, #3361): with `k = numHashes |P| p₂`,
+`L = numTables |P| p₁ p₂`, and stop limit `T = 3 * L`, `query` returns `none` with probability at
+most `exp (-1) + 1 / 3`. -/
 theorem measureReal_query_numTables_eq_none_le {near far : X → X → Prop} [DecidableRel far]
     {seed : Measure ι} [IsProbabilityMeasure seed] {hash : ι → X → Y} {p₁ p₂ : ℝ}
     (h : IsLocalitySensitive (measureCollisionProb seed hash) near far p₁ p₂) (hp₂ : 0 < p₂)
@@ -175,8 +181,9 @@ theorem measureReal_query_numTables_eq_none_le {near far : X → X → Prop} [De
     (numTables P.length p₁ p₂) (by omega) hx₀ hmeas hnear).trans ?_
   simpa only [Nat.cast_mul, Nat.cast_ofNat] using hnum
 
-/-- `R` independent repetitions of a probability-measure query structure all fail with probability
-the `R`-th power of a single structure's failure probability. -/
+/-- Under product probability-measure seeds, `R` independent instances of the unbucketed `query`
+model all return `none` with the `R`-th power of a single instance's failure probability
+(#3361). -/
 theorem measureReal_queryRepeat_eq_none {far : X → X → Prop} [DecidableRel far]
     (ν : Measure ι) [IsProbabilityMeasure ν] (g : ι → X → Y) (R L T : ℕ) (P : List X) (q : X) :
     (Measure.pi fun _ : Fin R => Measure.pi fun _ : Fin L => ν).real
@@ -188,8 +195,9 @@ theorem measureReal_queryRepeat_eq_none {far : X → X → Prop} [DecidableRel f
   rw [measureReal_def, hset, Measure.pi_pi, Finset.prod_const, Finset.card_univ,
     Fintype.card_fin, ENNReal.toReal_pow, ← measureReal_def]
 
-/-- **Amplification by repetition for probability-measure seeds**: `R` independent structures fail
-with probability at most `(e⁻¹ + 1 / 3) ^ R`. -/
+/-- Probabilistic repetition step for probability-measure seeds on unbucketed point-set filtering
+(#3361): `R` independent instances of `query` all return `none` with probability at most
+`(e⁻¹ + 1 / 3) ^ R`. -/
 theorem measureReal_queryRepeat_numTables_eq_none_le {near far : X → X → Prop} [DecidableRel far]
     {seed : Measure ι} [IsProbabilityMeasure seed] {hash : ι → X → Y} {p₁ p₂ : ℝ}
     (h : IsLocalitySensitive (measureCollisionProb seed hash) near far p₁ p₂) (hp₂ : 0 < p₂)

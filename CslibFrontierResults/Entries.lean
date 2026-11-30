@@ -381,8 +381,6 @@ import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.StableSet
 import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.TSP
 import CslibFrontier.DataStructure.BTree.Comparisons.LowerBound
 import CslibFrontier.DataStructure.Dictionary.UniformProbing
-import CslibFrontier.DataStructure.NearNeighbor.Angular
-import CslibFrontier.DataStructure.NearNeighbor.PStable
 import CslibFrontier.DataStructure.Paging.Marking
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RootBound
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.Sturm
@@ -5283,23 +5281,6 @@ register_result "simhash" where
     Proves exact collision probability `1 - angle u v / pi` on nonzero vectors, cosine-similarity \
     sensitivity on unit vectors, and Charikar's triangle inequality for measurable collision laws."
 
-register_result "angular-near-neighbor" where
-  title := "Approximate near neighbours in angular distance via SimHash"
-  topic := "algorithms"
-  sources := [
-    { paper := Charikar2002, theorem := unverified, locator := unverified },
-    { paper := IndykMotwani1998, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    Cslib.DataStructure.NearNeighbor.rho_simHash_le,
-    Cslib.DataStructure.NearNeighbor.measureReal_query_simHash_eq_none_le
-  ]
-  scope := "Static `(c, theta)`-approximate near-neighbour query bound over `Measure.pi` tables of \
-    `k = numHashes` AND-composed SimHash bits (`L = numTables`, stopping rule `T = 3 * L`). \
-    Proves exponent `rho <= 1 / c` and failure probability at most `exp (-1) + 1 / 3` whenever \
-    `0 < theta`, `1 < c`, and `c * theta < pi`. Probabilistic query failure only; word-RAM hash \
-    buckets, seed storage, dynamic updates, and query runtime are not formalized."
-
 register_result "p-stable-lsh" where
   title := "p-stable LSH collision probabilities for p = 1 and p = 2"
   topic := "algorithms"
@@ -5318,25 +5299,6 @@ register_result "p-stable-lsh" where
     Cauchy) collision formulas including Datar et al.'s integral representation and closed \
     forms, strict positivity, and strict monotonicity. General `p` in `(0, 2) \\ {1, 2}` is \
     not formalized."
-
-register_result "p-stable-near-neighbor" where
-  title := "Approximate near neighbours in l_2 and l_1 via p-stable LSH"
-  topic := "algorithms"
-  sources := [
-    { paper := DatarImmorlicaIndykMirrokni2004, theorem := unverified, locator := unverified },
-    { paper := HarPeledIndykMotwani2012, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    Cslib.DataStructure.NearNeighbor.rho_p2Stable_lt_one,
-    Cslib.DataStructure.NearNeighbor.measureReal_query_p2Stable_eq_none_le,
-    Cslib.DataStructure.NearNeighbor.rho_p1Stable_lt_one,
-    Cslib.DataStructure.NearNeighbor.measureReal_query_p1Stable_eq_none_le
-  ]
-  scope := "Static `(c, d)`-approximate near-neighbour guarantees over `Measure.pi` AND tables \
-    for Euclidean distance (`p = 2`, `stdGaussian E`) and `l_1` distance (`p = 1`, product \
-    `cauchyMeasure 0 1`), proving sublinear `rho < 1` and query failure at most `exp (-1) + 1 / 3` \
-    when `0 < w`, `0 < d`, and `1 < c`. Probabilistic query failure only; word-RAM hash buckets, \
-    seed storage, dynamic updates, and query runtime are not formalized."
 
 register_result "goemans-williamson-max2sat" where
   title := "Goemans–Williamson α-approximation rounding for MAX-2SAT (α > 0.87856)"
