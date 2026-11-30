@@ -3756,6 +3756,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.NisanWigderson
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseReplacementDesign
 public import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.Fooling
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle
+public import CslibFrontier.Computability.Circuit.Tropical
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 public import CslibFrontier.Computability.Distributed.RoundRobin
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.BitMap
