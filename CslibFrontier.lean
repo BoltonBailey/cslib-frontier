@@ -650,6 +650,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substit
 public import CslibFrontier.Foundations.BooleanAnalysis.CondorcetLimits
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Normal
 public import CslibFrontier.Probability.StatisticalDistance.CouplingBind
+public import CslibFrontier.Algorithms.Lean.CombinatorialAuction.DynamicProgramming
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.FiniteEnvelopePayment
 public import CslibFrontier.Crypto.Primitives.PRG.Parallel
 public import CslibFrontier.Foundations.Analysis.ODE.Descriptor
@@ -7356,6 +7357,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier.Encod
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Envelope
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Exchange
+public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.ItemPriceImpossibility
 public import CslibFrontier.Crypto.Computational.Encryption.Cipher
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.StatisticalROM
 public import CslibFrontier.Probability.BitString.BinarySymmetricChannel.Capacity
@@ -8825,6 +8827,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABP
 public import CslibFrontier.Computability.RandomizedCost
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
+public import CslibFrontier.Algorithms.Lean.CombinatorialAuction.SingleMindedProcurement
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 public import CslibFrontier.Logics.Propositional.Frege.Resolution
 public import CslibFrontier.Computability.WordRAM.Admission
