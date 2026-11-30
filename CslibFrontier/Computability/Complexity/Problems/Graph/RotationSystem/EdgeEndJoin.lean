@@ -36,13 +36,9 @@ private theorem faceNext_reverse {G : Graph} (r : RotationSystem G) (d : Dart G)
     r.faceNext d.reverse = r.rotate.symm d :=
   congrArg r.rotate.symm (Dart.reverse_reverse d)
 
-private theorem vertex_rotate_symm {G : Graph} (r : RotationSystem G) (d : Dart G) :
-    (r.rotate.symm d).vertex = d.vertex := by
-  rw [← r.vertex_rotate (r.rotate.symm d), r.rotate.apply_symm_apply]
-
 private theorem faceNext_reverse_vertex {G : Graph} (r : RotationSystem G) (d : Dart G) :
     (r.faceNext d.reverse).vertex = d.vertex := by
-  rw [faceNext_reverse, vertex_rotate_symm]
+  rw [faceNext_reverse, r.vertex_rotate_symm]
 
 private theorem mergeDartEquiv_reverse_vertices {G : Graph} (r : RotationSystem G)
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (a b : Dart G)
@@ -341,7 +337,7 @@ theorem exists_numericalGenusZero_glueMarkerEdges {G : Graph} (r : RotationSyste
   have beforeMem (d : Dart G) (hd : front d) : front (before d) := by
     simpa only [before, Perm.mul_apply, front, r.vertex_rotate] using
       hswapMem front d (r.rotate.symm a) (r.rotate.symm b)
-        (Or.inl (vertex_rotate_symm r a)) (Or.inr (vertex_rotate_symm r b)) hd
+        (Or.inl (r.vertex_rotate_symm a)) (Or.inr (r.vertex_rotate_symm b)) hd
   have afterMem (d : Dart G) (hd : back d) : back (after d) := by
     simpa only [after, Perm.mul_apply, back, r.vertex_rotate] using
       hswapMem back d a.reverse b.reverse (Or.inl rfl) (Or.inr rfl) hd

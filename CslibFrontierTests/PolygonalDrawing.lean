@@ -175,13 +175,28 @@ example : loopDrawing.Realizes loopRotation where
     · exact False.elim (hac h)
 
 -- A bridge's one incident germ at each endpoint realizes its singleton rotations.
-example : (PolygonalDrawing.star 1).Realizes (starRotation 1) where
+private theorem bridge_realizes : (PolygonalDrawing.star 1).Realizes (starRotation 1) where
   nonzero := (PolygonalDrawing.star_isEmbedding 1).germ_ne_zero
   directions_injective := (PolygonalDrawing.star_isEmbedding 1).directions_injective
   clockwise := by
     intro a b _ hv _ hab _ _
     have h : ∀ a b : Dart (starGraph 1), a.vertex = b.vertex → a = b := by decide
     exact False.elim (hab (h a b hv))
+
+-- Walking around a bridge follows both directions along the same component.
+example : ∃ face : Set ℂ, ∀ d : (starGraph 1).Dart,
+    (PolygonalDrawing.star 1).IsSegmentSideComponent ⟨d.1, 0⟩
+      (if d.2 then 1 else -1) face := by
+  obtain ⟨comp, hside, hnext⟩ := (PolygonalDrawing.star_isEmbedding 1).exists_dart_components
+    bridge_realizes (starGraph_endpoints_declared 1)
+  let start : (starGraph 1).Dart := (⟨0, by decide⟩, false)
+  refine ⟨comp start, fun d => ?_⟩
+  have h : d = start ∨ d = (starRotation 1).faceNext start :=
+    (by decide : ∀ a : (starGraph 1).Dart, a = start ∨ a = (starRotation 1).faceNext start) d
+  rcases h with rfl | rfl
+  · exact hside _ _
+  · rw [← hnext start]
+    exact hside _ _
 
 private def bowed (upper : Bool) : Route where
   bends := 1
@@ -254,9 +269,8 @@ private def digonRotation : RotationSystem digonGraph where
   sameCycle_iff := by decide
 
 -- Equal listed endpoint pairs remain two different edge routes and four different germs.
-example : digonDrawing.IsEmbedding ∧ digonDrawing.Realizes digonRotation := by
-  refine ⟨digon_embedding, digon_embedding.germ_ne_zero,
-    digon_embedding.directions_injective, ?_⟩
+private theorem digon_realizes : digonDrawing.Realizes digonRotation := by
+  refine ⟨digon_embedding.germ_ne_zero, digon_embedding.directions_injective, ?_⟩
   intro a b c hv hw hab hbc hac
   have h : ∀ a b c : Dart digonGraph, a.vertex = b.vertex → b.vertex = c.vertex →
       a = b ∨ b = c ∨ a = c := by decide
@@ -264,6 +278,17 @@ example : digonDrawing.IsEmbedding ∧ digonDrawing.Realizes digonRotation := by
   · exact False.elim (hab h)
   · exact False.elim (hbc h)
   · exact False.elim (hac h)
+
+-- The upper and lower routes meet at a corner with distinct rays.
+example : ∃ face : Set ℂ, digonDrawing.IsSegmentSideComponent ⟨0, 1⟩ (-1) face ∧
+    digonDrawing.IsSegmentSideComponent ⟨1, 1⟩ 1 face := by
+  obtain ⟨comp, hside, hnext⟩ :=
+    digon_embedding.exists_dart_components digon_realizes (by decide)
+  let incoming : Dart digonGraph := (0, false)
+  let outgoing : Dart digonGraph := (1, true)
+  have hstep : digonRotation.faceNext incoming = outgoing := by decide
+  have hsame : comp outgoing = comp incoming := hstep ▸ hnext incoming
+  exact ⟨comp incoming, hside incoming 1, hsame ▸ hside outgoing 1⟩
 
 -- Loop germs are separated by the proved geometric contact argument.
 example : loopDrawing.direction ((0 : Fin 1), false) ≠
