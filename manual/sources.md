@@ -2669,6 +2669,7 @@ The notes apply the lemma to Rademacher projection matrices.
 Venkatesan Guruswami, Atri Rudra and Madhu Sudan.
 *Essential Coding Theory*.
 Draft book, version of 26 August 2025. https://cse.buffalo.edu/faculty/atri/courses/coding-theory/book/ ; open PDF https://cse.buffalo.edu/faculty/atri/courses/coding-theory/book/web-coding-book.pdf . The library's key is `GuruswamiRudraSudan2019`.
+A full chapter-by-chapter primary-source coverage audit across Chapters 1–24 was checked on 2026-11-30 against that open PDF (566 PDF pages, `PDF page = printed page + 15`, SHA-256 `4777d44223362430b0e2c0097633158879875c47928b40d764cab0daf1e1904c`) in [guruswami-rudra-sudan-2025.md](../results/guruswami-rudra-sudan-2025.md).
 Read in the open PDF on 2026-11-08 for Chapter 6:
 
 - §6.2 (the binary symmetric channel) and §6.2.2 (capacity: reliable communication is possible below it and impossible above it);
@@ -3410,6 +3411,15 @@ Jake Januzelli, Mike Rosulek, Lawrence Roy.
 *Advances in Cryptology – CRYPTO 2025*, 2025.
 Full version: Cryptology ePrint Archive, Paper 2025/876, https://eprint.iacr.org/2025/876 . Bibliographic metadata from the ePrint record; the paper's numbered lemmas were not checked against the full text.
 Cited at topic level as motivation for the generic one-world conditional-entropy transfer and Fano size bound; the paper's multi-world gate-specific Shannon-type inequalities and single-gate random-oracle model are not formalized.
+
+<a id="jukna2012"></a>
+## jukna2012
+
+Stasys Jukna.
+*Boolean Function Complexity: Advances and Frontiers*.
+Springer, 2012 (Algorithms and Combinatorics 27). https://doi.org/10.1007/978-3-642-24508-4 ; author early draft PDF (`bool-V7.pdf`) https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf (587 PDF pages, `PDF page = printed page + 7` throughout Chapters 1–20, SHA-256 `c8eef12631c393e1947a82b088670da8445d1a438e2a1b95de2c51d577f1ded7`), cross-checked against published Chapter 1 (`chapter1.pdf`, 52 pp., SHA-256 `5b670dcb681e3e9e4e57d66fd7c416bc25bb06b4125b49d46ecfb57c71ac9554`), Chapter 9 (`Chapter9.pdf`, 40 pp., SHA-256 `36e464d86d2f240bfa139fbf791258c96ae5793d6cf84a7a1216b63502e40aff`), and published Table of Contents (`TOC.pdf`, 7 pp., SHA-256 `cafcdf29fdfb3a08cbc70ee4b0f16ab41cba4f586743f6d0aae95a43ef7215c2`).
+The library's key is `Jukna2012`.
+A full chapter-by-chapter primary-source coverage audit across Chapters 1–20 of `bool-V7.pdf` was checked against this PDF on 2026-11-30 in [jukna-2012.md](../results/jukna-2012.md).
 
 <a id="juknasergeev2013"></a>
 ## juknasergeev2013
