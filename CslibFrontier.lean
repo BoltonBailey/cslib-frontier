@@ -5751,6 +5751,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedStage
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSAT.Tractable
 public import CslibFrontier.Computability.WangTile.Undecidable
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.StepFacts
+public import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.TseitinExpander
 public import CslibFrontier.Computability.WordRAM.Invariance
 public import CslibFrontier.MachineLearning.LossMinimization.StochasticGradientDescent
@@ -8949,6 +8950,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildCu
 public import CslibFrontier.Foundations.Analysis.Fourier.ZModMultiples
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci.Cost
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryIdentifyAt
+public import CslibFrontier.Computability.Circuit.Arithmetic.VNPFormula.Slice
 public import CslibFrontier.Foundations.GroupTheory.Perm.InvariantPredicate
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Preprocessing
 public import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
@@ -10575,6 +10577,7 @@ public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Computability.Complexity.Classes.QMA.Amplification
 public import CslibFrontier.Algorithms.WordRAM.Manacher
 public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPi
+public import CslibFrontier.Computability.Circuit.Arithmetic.VNPFormula.Comb
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.CycleCover
 public import CslibFrontier.Foundations.Data.List.Flatten
 public import CslibFrontier.MachineLearning.Boosting.AdaBoost

@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 module
 -- upstream: candidate
+import CslibFrontier.Computability.Circuit.WireNumber
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 public import Cslib.Computability.Circuit.Simulation
@@ -244,12 +245,6 @@ private theorem State.adjointSum_accumulate (s : State C n g m) (w : Wire n g)
   rw [State.adjointSum, State.adjointSum, Finset.sum_congr rfl fun u _ => h u,
     Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ w, ite_eq_left (Finset.mem_univ w)]
 
-private theorem sum_wire_succ {N : Type*} [AddCommMonoid N] (f : Wire n (g + 1) → N) :
-    ∑ w, f w = ∑ w : Wire n g, f w.castSucc + f (.gate (Fin.last g)) := by
-  rw [← (Wire.equiv n (g + 1)).symm.sum_comp, ← (Wire.equiv n g).symm.sum_comp,
-    Fintype.sum_sum_type, Fintype.sum_sum_type, Fin.sum_univ_castSucc, add_assoc]
-  rfl
-
 private theorem sum_wire_zero {N : Type*} [AddCommMonoid N] (f : Wire n 0 → N) :
     ∑ w, f w = ∑ i, f (.input i) := by
   rw [← (Wire.equiv n 0).symm.sum_comp, Fintype.sum_sum_type, Fin.sum_univ_zero, add_zero]
@@ -259,7 +254,7 @@ private theorem State.adjointSum_restrict (s : State C n (g + 1) m) (v : Wire n 
     s.adjointSum constant x D v =
       s.restrict.adjointSum constant x D (v ∘ Wire.castSucc) +
         s.program.trace I x (s.adjoint (.gate (Fin.last g))) • D (v (.gate (Fin.last g))) :=
-  sum_wire_succ _
+  Wire.sum_succ _
 
 private theorem State.represents_restrict {s : State C n (g + 1) m} {v : Wire n (g + 1) → R}
     {out : Fin m → R} (h : s.Represents constant x v out) :

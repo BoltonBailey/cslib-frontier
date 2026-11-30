@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 public import CslibFrontier.Computability.Circuit.Pi
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 
 /-!
 # Homogeneous components of arithmetic circuits
@@ -47,25 +48,6 @@ namespace Cslib.Circuits
 open MvPolynomial
 
 variable {K : Type*} [CommSemiring K] {n : ℕ}
-
-/-! ### The product rule for homogeneous components -/
-
-/-- The component of degree `e` of a product is the sum of the products of the components of
-degrees adding up to `e`. -/
-private theorem homogeneousComponent_mul_eq_sum {σ : Type*} (P Q : MvPolynomial σ K) (e : ℕ) :
-    homogeneousComponent e (P * Q) =
-      ∑ ab ∈ Finset.antidiagonal e, homogeneousComponent ab.1 P * homogeneousComponent ab.2 Q := by
-  classical
-  let _ := MvPolynomial.gradedAlgebra (σ := σ) (R := K)
-  have key (φ : MvPolynomial σ K) (i : ℕ) :
-      ((DirectSum.decompose (homogeneousSubmodule σ K) φ i : MvPolynomial σ K)) =
-        homogeneousComponent i φ :=
-    decomposition.decompose'_apply φ i
-  have h := DirectSum.coe_mul_apply_eq_sum_antidiagonal (homogeneousSubmodule σ K)
-    (DirectSum.decompose (homogeneousSubmodule σ K) P)
-    (DirectSum.decompose (homogeneousSubmodule σ K) Q) e
-  rw [← DirectSum.decompose_mul] at h
-  simpa only [key] using h
 
 /-! ### Small circuits -/
 
