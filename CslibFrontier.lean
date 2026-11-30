@@ -2285,6 +2285,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.LeastFixedPoint
 public import CslibFrontier.Logics.Propositional.CNF.Parity
 public import CslibFrontier.Computability.Distributed.SelfStabilization.Basic
 public import CslibFrontier.Logics.SecondOrder.Reduction
+public import CslibFrontier.Computability.Catalytic.PrefixSemimeasureCoding
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Additive
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.Unsymmetrize
 public import CslibFrontier.Languages.SQL.Expr
@@ -11102,6 +11103,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Tseitin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.IterateUntil
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PlaceExec
 public import CslibFrontier.Probability.Minimax.Assouad
+public import CslibFrontier.Computability.Catalytic.InPlaceArithmeticCoding
 public import CslibFrontier.Foundations.Data.Polynomial.BinaryDigits
 public import CslibFrontier.GameTheory.Bimatrix.FNP
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Tree
