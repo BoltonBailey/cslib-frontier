@@ -11250,6 +11250,7 @@ public import CslibFrontier.Computability.Distributed.Paxos.Liveness.StepFacts
 public import CslibFrontier.Crypto.Computational.Paillier.Algebra
 public import CslibFrontier.Crypto.Computational.GenericGroup.BabyStepGiantStep
 public import CslibFrontier.Computability.Complexity.Classes.PH.BoundedConjunction
+public import CslibFrontier.Computability.Circuit.Arithmetic.KoiranSequence
 public import CslibFrontier.Computability.Complexity.Problems.TQBF.QuantifierFree
 public import CslibFrontier.Algorithms.WordRAM.PushRelabel
 public import CslibFrontier.Crypto.Computational.GGM.Evaluation
