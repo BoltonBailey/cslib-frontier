@@ -43,7 +43,8 @@ For the unbiased case `p = 1 / 2` in counting form on `ι → Bool`, see
 
 ## Main results
 
-* `Cslib.one_sub_mul_exp_add_mul_exp_le`: Hoeffding's lemma for a biased Bernoulli trial.
+* `Cslib.one_sub_mul_exp_add_mul_exp_le`, `Cslib.one_sub_add_mul_exp_le`: Hoeffding's lemma for a
+  biased Bernoulli trial (centered and uncentered forms).
 * `Cslib.sum_choose_mul_pow_eq_one`: binomial probability weights sum to `1`.
 * `Cslib.choose_mul_pow_le_mode`: the binomial weight is largest at the mode `n p` when that is an
   integer.
@@ -79,6 +80,22 @@ theorem one_sub_mul_exp_add_mul_exp_le {p : ℝ} (hp₀ : 0 ≤ p) (hp₁ : p �
     Bool.false_eq_true, sub_zero, one_pow, mul_one, mul_zero, add_zero] at h
   convert h using 1
   rw [show s * (0 - p) = -s * p by ring]; ring
+
+/-- **Uncentered Bernoulli moment generating function bound** `[Hoeffding1963]`: for `p ∈ [0, 1]`
+and every `s : ℝ`, `1 - p + p * exp s ≤ exp (p * s + s² / 8)`. Obtained from
+`one_sub_mul_exp_add_mul_exp_le` by multiplying by `exp (p * s)`. -/
+theorem one_sub_add_mul_exp_le {p : ℝ} (hp₀ : 0 ≤ p) (hp₁ : p ≤ 1) (s : ℝ) :
+    1 - p + p * exp s ≤ exp (p * s + s ^ 2 / 8) := by
+  have h := mul_le_mul_of_nonneg_left (one_sub_mul_exp_add_mul_exp_le hp₀ hp₁ s)
+    (exp_pos (p * s)).le
+  have hlhs : exp (p * s) * ((1 - p) * exp (-s * p) + p * exp (s * (1 - p))) =
+      1 - p + p * exp s := by
+    rw [mul_add, ← mul_assoc, mul_comm (exp (p * s)) (1 - p), mul_assoc, ← exp_add,
+      show p * s + -s * p = 0 by ring, exp_zero, mul_one,
+      ← mul_assoc, mul_comm (exp (p * s)) p, mul_assoc, ← exp_add,
+      show p * s + s * (1 - p) = s by ring]
+  rw [hlhs, ← exp_add] at h
+  exact h
 
 /-- The binomial weights `C(Q, k) p^k (1 - p)^(Q - k)` sum to `1`. -/
 theorem sum_choose_mul_pow_eq_one (Q : ℕ) (p : ℝ) :

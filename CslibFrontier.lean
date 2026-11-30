@@ -1918,6 +1918,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Swit
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantDeriv
 public import CslibFrontier.Foundations.Quantum.Measurement.Classical
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg
+public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.LowerTail
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AffineSource
 public import CslibFrontier.Computability.QueryComplexity.AdjacentPair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryCounter
@@ -10982,6 +10983,7 @@ public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Update
 public import CslibFrontier.Computability.Streaming.JoinSize
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.RowOrder
 public import CslibFrontier.Logics.FirstOrder.Ordered.QFNumeric
+public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Chernoff
 public import CslibFrontier.DataStructure.Memory.Record
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Spectrum
 public import CslibFrontier.Privacy.DifferentialPrivacy.AboveThreshold
@@ -11334,6 +11336,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.LinearProbing
 public import CslibFrontier.Foundations.Data.List.Perm
 public import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Arrays
+public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Hoeffding
 public import CslibFrontier.Foundations.Analysis.Asymptotics.RecursiveAmplification
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Postponed
 public import CslibFrontier.Computability.Complexity.Classes.BQP.TruthTable

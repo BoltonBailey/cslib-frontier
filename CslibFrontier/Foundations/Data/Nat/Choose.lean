@@ -8,6 +8,7 @@ module
 -- upstream: candidate (to Mathlib's `Mathlib/Combinatorics/Choose/Bounds.lean` or cslib)
 
 public import CslibFrontier.Init
+public import Mathlib.Basic.Real.Basic
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
@@ -42,9 +43,9 @@ the Kővári–Sós–Turán bound.
   size scales the binomial coefficient.
 * `Nat.pow_mul_choose_le_choose_mul_pow`: shrinking the ground set shrinks the binomial
   coefficient by at most a power.
-* `Nat.descFactorial_mul_pow_le`, `Nat.choose_mul_pow_le`, `Nat.choose_mul_sub_mul_pow_le`,
-  `Nat.two_mul_pred_pow_le`, `Nat.two_pow_mul_choose_sub_le`: power comparisons and the
-  block-avoidance binomial estimate.
+* `Nat.descFactorial_mul_pow_le`, `Nat.choose_mul_pow_le`, `Nat.choose_div_choose_le_pow`,
+  `Nat.choose_mul_sub_mul_pow_le`, `Nat.two_mul_pred_pow_le`, `Nat.two_pow_mul_choose_sub_le`:
+  power comparisons and the block-avoidance binomial estimate.
 * `Nat.choose_le_two_pow_mul_choose_sub`, `Nat.choose_le_two_pow_mul_choose_sub_of_two_mul_le`:
   shrinking the ground set by `d` scales `U.choose k` by at most `2 ^ k * (U - d).choose k` (when
   `2 * d + k ≤ U + 1`) or `2 ^ d * (U - d).choose k` (when `2 * k ≤ U - d + 1`).
@@ -274,5 +275,17 @@ theorem prod_choose_partition_mul_pow_factorial (F m : ℕ) :
           (m.factorial ^ F * m.factorial)
         = ((F + 1) * m).choose m * m.factorial * (F * m).factorial := by rw [← ih]; ring
       _ = ((F + 1) * m).factorial := hchoose
+
+/-- Sampling-without-replacement containment bound: for `M ≤ q` and `0 < q`,
+`C(M, j) / C(q, j) ≤ (M / q) ^ j` for all `j ≤ q`. Derived from `Nat.choose_mul_pow_le`. -/
+theorem choose_div_choose_le_pow {M q : ℕ} (hMq : M ≤ q) (hq : 0 < q) (j : ℕ) (hj : j ≤ q) :
+    (M.choose j : ℝ) / (q.choose j : ℝ) ≤ ((M : ℝ) / (q : ℝ)) ^ j := by
+  have hnat : M.choose j * q ^ j ≤ q.choose j * M ^ j := Nat.choose_mul_pow_le hMq j
+  have hreal : (M.choose j : ℝ) * (q : ℝ) ^ j ≤ (q.choose j : ℝ) * (M : ℝ) ^ j := by
+    exact_mod_cast hnat
+  have hqj : (0 : ℝ) < (q.choose j : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hj)
+  have hqp : (0 : ℝ) < (q : ℝ) ^ j := pow_pos (Nat.cast_pos.mpr hq) j
+  rw [div_pow, div_le_div_iff₀ hqj hqp]
+  linarith
 
 end Nat
