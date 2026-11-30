@@ -8,6 +8,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Ge
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Neighborhood
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Points
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalSectors
 import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.Loop
 import Mathlib.Tactic.FinCases
 
@@ -146,6 +147,16 @@ private theorem loop_embedding : loopDrawing.IsEmbedding where
     exact False.elim (hef (Subsingleton.elim (α := Fin 1) _ _))
 
 example : loopDrawing.IsEmbedding := loop_embedding
+
+-- The triangle's first backward ray points west. Its right-hand sector crosses
+-- the principal argument cut before reaching the next segment.
+example : ∃ face : Set ℂ, loopDrawing.IsSegmentSideComponent ⟨0, 0⟩ (-1) face ∧
+    loopDrawing.IsSegmentSideComponent ⟨0, 1⟩ (-1) face :=
+  loop_embedding.exists_component_at_bend 0 0 1 (by decide) false
+
+example : ∃ face : Set ℂ, ∀ i : Fin (loopDrawing.route 0).segments,
+    loopDrawing.IsSegmentSideComponent ⟨0, i⟩ 1 face :=
+  loop_embedding.exists_component_along_route_side 0 true
 
 private def loopRotation : RotationSystem loopGraph where
   rotate := Dart.reversal loopGraph

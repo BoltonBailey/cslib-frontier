@@ -248,17 +248,6 @@ theorem cutPort_segment_subset_closedBall {G : Graph} (D : PolygonalDrawing G)
   apply (convex_closedBall _ _).segment_subset (Metric.mem_closedBall_self hρ)
   rw [Metric.mem_closedBall, D.dist_cutPort hρ d hd]
 
-private theorem arg_sub_of_mem_segment {a b z : ℂ} (hz : z ∈ segment ℝ a b) (hne : z ≠ a) :
-    (z - a).arg = (b - a).arg := by
-  rw [segment_eq_image_lineMap] at hz
-  obtain ⟨r, hr, rfl⟩ := hz
-  have hpos : 0 < r := by
-    by_contra h
-    have hr0 : r = 0 := le_antisymm (le_of_not_gt h) hr.1
-    exact hne (by rw [hr0, AffineMap.lineMap_apply_zero])
-  rw [AffineMap.lineMap_apply_module', add_sub_cancel_right, Complex.real_smul,
-    Complex.arg_ofReal_mul hpos _]
-
 /-- Distinct cut stubs can meet only at their common declared endpoint. The
 original drawing may have crossings away from the vertex disks. -/
 theorem eq_vertex_of_mem_cutPort_segments {G : Graph} (D : PolygonalDrawing G)
@@ -278,8 +267,8 @@ theorem eq_vertex_of_mem_cutPort_segments {G : Graph} (D : PolygonalDrawing G)
       (D.cutPort_segment_subset_closedBall hρ.le b (hgerm b) hb)
   refine ⟨hv, ?_⟩
   by_contra hz
-  have hza := (arg_sub_of_mem_segment ha hz).trans (D.arg_cutPort_sub hρ a (hgerm a))
-  have hzb := (arg_sub_of_mem_segment hb (hv ▸ hz)).trans (D.arg_cutPort_sub hρ b (hgerm b))
+  have hza := (arg_sub_eq_of_mem_segment_left ha hz).trans (D.arg_cutPort_sub hρ a (hgerm a))
+  have hzb := (arg_sub_eq_of_mem_segment_left hb (hv ▸ hz)).trans (D.arg_cutPort_sub hρ b (hgerm b))
   apply hne (hdirections a b hv ?_)
   exact congrArg (fun x : ℝ => (x : Real.Angle))
     (hza.symm.trans ((by rw [hv] : (z - D.vertex a.vertex).arg =
@@ -317,7 +306,7 @@ theorem eq_vertex_of_mem_cutPort_segment_and_route {G : Graph} (D : PolygonalDra
     rfl
   have hpos : 0 < u := lt_of_le_of_ne (Route.endTime_mem b ht).1 (fun hu => hz (by
     rwa [← hu, zero_smul, sub_eq_zero] at hpoint))
-  have harg := (arg_sub_of_mem_segment ha hz).trans (D.arg_cutPort_sub hρ a hgerm)
+  have harg := (arg_sub_eq_of_mem_segment_left ha hz).trans (D.arg_cutPort_sub hρ a hgerm)
   rw [hpoint, Complex.real_smul, Complex.arg_ofReal_mul hpos _] at harg
   exact hne (congrArg Prod.fst (hdirections a (e, b) hv.symm
     (congrArg (fun x : ℝ => (x : Real.Angle)) harg.symm)))
