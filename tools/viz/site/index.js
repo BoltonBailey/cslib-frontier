@@ -1,38 +1,65 @@
-// Briefing: headline numbers with trends, what changed, growth, and the chart gallery.
+// Observatory briefing: clickable headline tiles, exact Tokei breakdown, change digest,
+// growth by area across all 12 top-level areas, and the static chart gallery.
 "use strict";
 (() => {
   const { data, meta, int, human, signed, date, esc, key, sparkline } = V;
   V.header("Briefing");
   const D = data.daily, rows = D.rows, dates = D.dates, last = rows.length - 1;
+  const tokei = data.tokei || null;
 
-  // ---- headline tiles -------------------------------------------------------------------------
-  // Values are now; changes are over the same rolling 24 hours and 7 days as the digest below;
-  // the trend line shows the end of each UTC day.
+  // ---- headline tiles (every tile links onward) ------------------------------------------------
   const R = data.rolling;
+  const H = data.headline || {};
   const tiles = [
-    ["Lines of Lean", (r) => r.lean_lines, "repository, tests included", human],
-    ["Library code", (r) => r.lib_code, "lines, not comments or blank", human],
-    ["Library modules", (r) => r.modules, "", int],
-    ["Theorems", (r) => r.theorems, data.lean ? "value from the Lean census; changes and trend from source text" : "source text", human, data.headline.theorems],
-    ["Definitions", (r) => r.definitions, data.lean ? "value from the Lean census; changes and trend from source text" : "source text", human, data.headline.definitions],
-    ["Longest import chain", (r) => r.chain, "modules; bounds build time", int],
+    ["Lines of Lean", (r) => r.lean_lines,
+      tokei ? "exact Tokei breakdown below" : "repository, tests included",
+      human, tokei ? tokei.totals.lines : null, tokei ? "#tokei" : "modules.html#sort=code"],
+    ["Library code", (r) => r.lib_code, "lines, not comments or blank", human, null, "areas.html"],
+    ["Library modules", (r) => r.modules, "explore modules or atlas", int, null, "modules.html"],
+    ["Theorems", (r) => r.theorems,
+      data.lean ? "value from the Lean census; changes and trend from source text" : "source text",
+      human, H.theorems, "modules.html#sort=theorems"],
+    ["Definitions", (r) => r.definitions,
+      data.lean ? "value from the Lean census; changes and trend from source text" : "source text",
+      human, H.definitions, "modules.html#sort=code"],
+    ["Longest import chain", (r) => r.chain, "modules; bounds build time", int, null, "modules.html#sort=depth"],
   ];
+
   const tileRoot = document.getElementById("tiles");
-  function tile(label, series, note, fmt, value, d1, d7, deltaText) {
-    const el = document.createElement("div");
-    el.className = "card tile";
-    el.innerHTML = `<div class="label">${esc(label)}</div><div class="value">${fmt(value)}</div>` +
-      `<div class="delta">${deltaText || `<b>${signed(d1, fmt)}</b> 24 h · <b>${signed(d7, fmt)}</b> 7 days`}</div>` +
-      `<svg aria-hidden="true"></svg>` + (note ? `<div class="note">${esc(note)}</div>` : "");
+  function tile(label, series, note, fmt, value, d1, d7, deltaText, href) {
+    const el = document.createElement(href ? "a" : "div");
+    el.className = href ? "card tile tile-link" : "card tile";
+    if (href) el.href = href;
+    const go = href ? `<span class="tile-go" aria-hidden="true">→</span>` : "";
+    el.innerHTML =
+      `<div class="label"><span>${esc(label)}</span>${go}</div>` +
+      `<div class="value num">${fmt(value)}</div>` +
+      `<div class="delta num">${deltaText || `<b>${signed(d1, fmt)}</b> 24 h · <b>${signed(d7, fmt)}</b> 7 days`}</div>` +
+      (series && series.length >= 2 ? `<svg aria-hidden="true"></svg>` : "") +
+      (note ? `<div class="note">${esc(note)}</div>` : "");
     tileRoot.appendChild(el);
-    sparkline(el.querySelector("svg"), dates, series, fmt);
+    const svg = el.querySelector("svg");
+    if (svg) sparkline(svg, dates, series, fmt);
   }
-  tiles.forEach(([label, f, note, fmt, value]) => {
+
+  tiles.forEach(([label, f, note, fmt, value, href]) => {
     const now = f(R["0"]);
-    tile(label, rows.map(f), note, fmt, value != null ? value : now, now - f(R["1"]), now - f(R["7"]));
+    tile(label, rows.map(f), note, fmt, value != null ? value : now,
+      now - f(R["1"]), now - f(R["7"]), null, href);
   });
+
+  if (H.results != null && H.results > 0) {
+    tile("Registered results", null,
+      H.registry_source === "elaborated"
+        ? "CslibFrontierResults · statements, citations & DAG"
+        : "scanned from CslibFrontierResults · statements & citations",
+      int, H.results, 0, 0, "explore statements &amp; trust badges", "results.html");
+  }
+
   tile("Commits, last 24 hours", rows.map((r) => r.commits), "touching Lean files; trend per UTC day",
-    int, R.commits["1"], 0, 0, `<b>${int(R.commits["7"])}</b> in 7 days`);
+    int, R.commits["1"], 0, 0, `<b>${int(R.commits["7"])}</b> in 7 days`,
+    meta.prs ? "prs.html" : "#what-changed");
+
   const auditBooks = data.audit_books || Object.keys(data.audit_daily).map((k) => ({
     key: k,
     short_title: k,
@@ -49,9 +76,9 @@
     const form = auditBooks.reduce((s, b) => s + (b.summary ? b.summary.formalizable : 0), 0);
     const nr = auditBooks.reduce((s, b) => s + (b.summary ? b.summary.not_reusable : 0), 0);
     const pct = form > 0 ? ` (${(100 * now / form).toFixed(1)}%)` : "";
-    tile(`Textbook items covered`, combined,
+    tile("Textbook items covered", combined,
       `of ${int(form)} formalizable${pct} across ${auditBooks.length} books · ${int(nr)} not reusable`,
-      int, now, now - at1, now - at7);
+      int, now, now - at1, now - at7, null, "textbooks.html");
   } else {
     auditBooks.forEach((b) => {
       const series = data.audit_daily[b.key] || [];
@@ -61,22 +88,63 @@
         ? `of ${int(sm.formalizable)} formalizable (${sm.covered_of_formalizable_pct != null ? sm.covered_of_formalizable_pct.toFixed(1) + "%" : "—"})${sm.not_reusable ? ` · ${int(sm.not_reusable)} not reusable` : ""}`
         : `of ${int(data.audit_totals[b.key] || 0)} audited`;
       tile(`${b.short_title || b.title} covered`, series, note, int, now,
-        now - (data.audit_at[`${b.key}@1`] || 0), now - (data.audit_at[`${b.key}@7`] || 0));
+        now - (data.audit_at[`${b.key}@1`] || 0), now - (data.audit_at[`${b.key}@7`] || 0),
+        null, `textbooks.html#book=${encodeURIComponent(b.key)}`);
     });
   }
-  if (data.headline.unused_imports != null) {
-    const el = document.createElement("div");
-    el.className = "card tile";
-    el.innerHTML = `<div class="label">Unused imports</div><div class="value">${int(data.headline.unused_imports)}</div>` +
-      `<div class="delta">of ${int(data.headline.imports)} imports</div>` +
-      `<div class="note">by what declarations mention (Lean census)</div>`;
-    tileRoot.appendChild(el);
+
+  if (H.unused_imports != null) {
+    tile("Candidate unused imports", null,
+      "by what declarations mention (Lean census)", int, H.unused_imports, 0, 0,
+      `of ${int(H.imports || 0)} checked imports`, "modules.html#sort=unused_imports");
+  }
+
+  // ---- exact Tokei source-history breakdown (when tools/stats data.json is present) -----------
+  const tokeiRoot = document.getElementById("tokei-section");
+  if (tokeiRoot && tokei && Array.isArray(tokei.categories) && tokei.categories.length) {
+    const catColors = ["var(--s1)", "var(--s3)", "var(--s4)", "var(--s7)", "var(--other)"];
+    const tot = tokei.totals;
+    const d1 = tokei.delta_1d || {}, d7 = tokei.delta_7d || {};
+    const bar = V.meter(
+      tokei.categories.map((c, i) => [c.label, c.code, catColors[i % catColors.length]]),
+      tot.code,
+    );
+    const bodyRows = tokei.categories.map((c, i) =>
+      `<tr><td><span class="key" style="background:${catColors[i % catColors.length]}"></span>${esc(c.label)}</td>` +
+      `<td class="r">${int(c.code)}</td><td class="r">${int(c.comments)}</td>` +
+      `<td class="r">${int(c.blanks)}</td><td class="r">${int(c.lines)}</td>` +
+      `<td class="r">${int(c.files)}</td></tr>`
+    ).join("");
+    const footRow =
+      `<tfoot><tr><td>All tracked Lean files</td>` +
+      `<td class="r">${int(tot.code)}</td><td class="r">${int(tot.comments)}</td>` +
+      `<td class="r">${int(tot.blanks)}</td><td class="r">${int(tot.lines)}</td>` +
+      `<td class="r">${int(tot.files)}</td></tr></tfoot>`;
+    const headShort = tokei.head ? ` · <code>${esc(tokei.head.slice(0, 10))}</code>` : "";
+    tokeiRoot.innerHTML =
+      `<section class="card tokei-card" id="tokei" aria-label="Exact Tokei source breakdown">` +
+      `<div class="tokei-head"><div><h2>Exact Lean source breakdown (${esc(tokei.tokei)})</h2>` +
+      `<div class="small num">Snapshot ${esc(tokei.date)} UTC${headShort} · Code: <b>${signed(d1.code || 0, human)}</b> 1d, <b>${signed(d7.code || 0, human)}</b> 7d across ${int(tokei.days)} daily snapshots</div></div>` +
+      `<div class="tokei-links">` +
+      `<a href="${esc(tokei.csv_url)}" download>Download CSV</a>` +
+      `<a href="${esc(tokei.json_url)}">JSON</a>` +
+      `<a href="${esc(tokei.dashboard_url)}">Full daily series →</a>` +
+      `</div></div>` +
+      `${bar}` +
+      `<div class="tokei-table-wrap"><table><thead><tr>` +
+      `<th scope="col">Category</th><th scope="col" class="r">Code</th>` +
+      `<th scope="col" class="r">Comments</th><th scope="col" class="r">Blanks</th>` +
+      `<th scope="col" class="r">Total lines</th><th scope="col" class="r">Files</th>` +
+      `</tr></thead><tbody>${bodyRows}</tbody>${footRow}</table></div>` +
+      `</section>`;
   }
 
   // ---- what changed -------------------------------------------------------------------------
   const digest = document.getElementById("digest");
   const lede = document.getElementById("lede");
-  const modLink = (m) => `<a href="modules.html#m=${encodeURIComponent(m.replace(/^CslibFrontier\./, ""))}">${esc(m.replace(/^CslibFrontier\./, ""))}</a>`;
+  const bookByKey = new Map(auditBooks.map((b) => [b.key, b.short_title || b.title || b.key]));
+  const shortMod = (m) => m.replace(/^CslibFrontier\./, "");
+  const modLink = (m) => `<a href="modules.html#m=${encodeURIComponent(shortMod(m))}">${esc(shortMod(m))}</a>`;
   function list(items, render, empty = "Nothing in this window.") {
     return items.length ? `<ol>${items.map(render).join("")}</ol>` : `<p class="empty">${empty}</p>`;
   }
@@ -85,48 +153,82 @@
     const subj = esc(p.subject.replace(/\s*\(#\d+\)\s*$/, ""));
     return `<li><span class="grow" title="${subj}">${label}${subj}</span><span class="right">${signed(p.code, human)}</span></li>`;
   }
-  function renderChanges(days) {
+
+  let currentDays = "1";
+  function renderChanges(days, updateUrl = false) {
+    if (!Object.hasOwn(data.changes, days)) days = "1";
+    currentDays = days;
+    seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.days === days)));
     const c = data.changes[days];
     const span = days === "1" ? "the last 24 hours" : "the last 7 days";
     const areas = Object.entries(c.area_code).sort((a, b) => b[1] - a[1]);
-    const lead = areas.length ? areas[0][0] : null;
-    lede.innerHTML = `In ${span}, <b>${int(c.commits)}</b> commits reached <code>main</code>: ` +
+    const lead = areas.length && areas[0][1] > 0 ? areas[0][0] : null;
+    lede.innerHTML =
+      `In ${span}, <b>${int(c.commits)}</b> commits reached <code>main</code>: ` +
       `<b>${signed(c.code, human)}</b> lines of library code, <b>${signed(c.theorems, int)}</b> theorems ` +
       `(source text), <b>${int(c.added_count)}</b> new modules and <b>${int(c.removed_count)}</b> removed` +
-      (lead ? `. Most growth was in <b>${esc(lead)}</b>.` : ".");
+      (lead ? `. Most growth was in <a href="areas.html#area=${encodeURIComponent(lead)}"><b>${esc(lead)}</b></a>.` : ".");
     const maxArea = Math.max(1, ...areas.map(([, v]) => Math.abs(v)));
     let html = "";
     html += `<div class="card"><h3>Largest changes <span class="small">lines of code</span></h3>${list(c.largest, prLine)}</div>`;
     html += `<div class="card"><h3>New modules <span class="small">${int(c.added_count)}</span></h3>` +
-      list(c.added.slice(0, 12), ([m, n]) => `<li><span class="grow">${modLink(m)}</span><span class="right">${human(n)}</span></li>`) + `</div>`;
-    html += `<div class="card"><h3>Growth by area</h3><ol>` + areas.map(([a, v]) =>
-      `<li><span class="grow">${key(a)}${esc(a)}</span><span style="flex:1.2;display:flex;align-items:center"><span style="display:block;height:8px;border-radius:2px;width:${(100 * Math.abs(v) / maxArea).toFixed(1)}%;background:${V.areaColor(a)};opacity:${v < 0 ? 0.45 : 1}"></span></span><span class="right">${signed(v, human)}</span></li>`).join("") + `</ol></div>`;
+      list(c.added.slice(0, 12), ([m, n]) => `<li><span class="grow">${modLink(m)}</span><span class="right">+${human(n)}</span></li>`) + `</div>`;
+    if (c.removed_count > 0 && Array.isArray(c.removed) && c.removed.length) {
+      html += `<div class="card"><h3>Removed modules <span class="small">${int(c.removed_count)}</span></h3>` +
+        list(c.removed.slice(0, 12), ([m, n]) =>
+          `<li><span class="grow" title="${esc(shortMod(m))}"><code class="small">${esc(shortMod(m))}</code></span><span class="right">−${human(n)}</span></li>`) +
+        `</div>`;
+    }
+    html += `<div class="card"><h3>Growth by area</h3>` +
+      (areas.length ? `<ol>` + areas.map(([a, v]) =>
+        `<li><span class="grow"><a href="areas.html#area=${encodeURIComponent(a)}">${key(a)}${esc(a)}</a></span>` +
+        `<span style="flex:1.1;display:flex;align-items:center"><span style="display:block;height:8px;border-radius:2px;width:${(100 * Math.abs(v) / maxArea).toFixed(1)}%;background:${V.areaColor(a)};opacity:${v < 0 ? 0.45 : 1}"></span></span>` +
+        `<span class="right">${signed(v, human)}</span></li>`).join("") + `</ol>`
+        : `<p class="empty">No area changes in this window.</p>`) + `</div>`;
     html += `<div class="card"><h3>Grew the most</h3>` +
       list(c.grown, ([m, n]) => `<li><span class="grow">${modLink(m)}</span><span class="right">${signed(n, human)}</span></li>`) + `</div>`;
+    if (Array.isArray(c.shrunk) && c.shrunk.length) {
+      html += `<div class="card"><h3>Shrunk / consolidated</h3>` +
+        list(c.shrunk, ([m, n]) => `<li><span class="grow">${modLink(m)}</span><span class="right">${signed(n, human)}</span></li>`) + `</div>`;
+    }
     const cc = data.census_changes;
     if (cc) {
       let inner = `<p class="small">Since the census of ${esc(cc.since)}: <b>${signed(cc.theorems)}</b> theorems, <b>${signed(cc.definitions)}</b> definitions.</p>`;
-      if (cc.results_added) inner += `<div class="section-title">New registered results</div>` +
-        list(cc.results_added, ([id, t]) => `<li><span class="grow"><a href="results.html#r=${encodeURIComponent(id)}">${esc(t)}</a></span></li>`, "None.");
-      if (cc.audit) inner += `<div class="section-title">Audit rows that changed</div>` +
-        list(cc.audit, ([book, id, from, to]) => `<li><span class="grow">${esc(book)} ${esc(id)}</span><span class="right">${esc(from || "new")} → ${esc(to)}</span></li>`, "None.");
+      if (cc.results_added) {
+        inner += `<div class="section-title">New registered results (${int(cc.results_added.length)})</div>` +
+          list(cc.results_added.slice(0, 12), ([id, t]) =>
+            `<li><span class="grow"><a href="results.html#r=${encodeURIComponent(id)}">${esc(t)}</a></span></li>`, "None.");
+      }
+      if (cc.results_removed && cc.results_removed.length) {
+        inner += `<div class="section-title">Removed or renamed results (${int(cc.results_removed.length)})</div>` +
+          list(cc.results_removed.slice(0, 8), (id) => `<li><span class="grow"><code class="small">${esc(id)}</code></span></li>`);
+      }
+      if (cc.audit) {
+        inner += `<div class="section-title">Audit rows that changed (${int(cc.audit.length)})</div>` +
+          list(cc.audit.slice(0, 12), ([book, id, from, to]) => {
+            const bLabel = bookByKey.get(book) || book;
+            const href = `textbooks.html#book=${encodeURIComponent(book)}&q=${encodeURIComponent(id)}`;
+            return `<li><span class="grow"><a href="${href}">${esc(bLabel)} ${esc(id)}</a></span>` +
+              `<span class="right">${esc(from || "new")} → ${esc(to)}</span></li>`;
+          }, "None.");
+      }
       html += `<div class="card"><h3>Lean census, night over night</h3>${inner}</div>`;
     } else {
       html += `<div class="card"><h3>Lean census, night over night</h3><p class="empty">The census compares two nightly runs; this appears once the series has a second night.</p></div>`;
     }
     html += `<div class="card"><h3>Most recent</h3>${list(c.recent.slice(0, 10), prLine)}</div>`;
     digest.innerHTML = html;
+    if (updateUrl) {
+      V.setHash({ days: days === "1" ? "" : days });
+    }
   }
+
   const seg = document.getElementById("window");
   seg.querySelectorAll("button").forEach((b) => {
-    b.onclick = () => {
-      seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
-      renderChanges(b.dataset.days);
-    };
+    b.onclick = () => renderChanges(b.dataset.days, true);
   });
-  renderChanges("1");
 
-  // ---- growth -------------------------------------------------------------------------------
+  // ---- growth by area -----------------------------------------------------------------------
   V.stackedArea(document.getElementById("growth"), dates, meta.areas, rows.map((r) => r.area_code),
     { label: "Library code by area over time", height: 340 });
   const tbl = document.getElementById("growth-table");
@@ -135,7 +237,8 @@
     tbl.hidden = !open;
     ev.target.textContent = open ? "Hide table" : "Show as table";
     if (open && !tbl.innerHTML) {
-      tbl.innerHTML = `<table><thead><tr><th>Date</th>${meta.areas.map((a) => `<th class="r">${esc(a)}</th>`).join("")}<th class="r">Total</th></tr></thead><tbody>` +
+      tbl.innerHTML =
+        `<table><thead><tr><th>Date</th>${meta.areas.map((a) => `<th class="r">${esc(a)}</th>`).join("")}<th class="r">Total</th></tr></thead><tbody>` +
         rows.map((r, i) => `<tr><td>${date(dates[i])}</td>${r.area_code.map((v) => `<td class="r">${int(v)}</td>`).join("")}<td class="r">${int(r.area_code.reduce((s, v) => s + v, 0))}</td></tr>`).join("") +
         `</tbody></table>`;
     }
@@ -143,11 +246,11 @@
 
   // ---- chart gallery ------------------------------------------------------------------------
   const gal = document.getElementById("gallery");
-  let html = "";
+  let ghtml = "";
   data.sections.forEach((sec) => {
     const charts = data.charts.filter((c) => c.section === sec);
     if (!charts.length) return;
-    html += `<h3 style="margin:22px 0 10px">${esc(sec)}</h3><div class="gallery">`;
+    ghtml += `<h3 style="margin:22px 0 10px">${esc(sec)}</h3><div class="gallery">`;
     charts.forEach((c) => {
       const f = c.files;
       let media;
@@ -157,13 +260,16 @@
         media = `<a href="${esc(f.png)}"><picture>${f.dark ? `<source srcset="${esc(f.dark)}" media="(prefers-color-scheme: dark)">` : ""}<img src="${esc(f.png)}" alt="${esc(c.title)}: ${esc(c.question)}" loading="lazy" data-light="${esc(f.png)}" data-dark="${esc(f.dark || f.png)}"></picture></a>`;
       }
       const files = Object.entries(f).filter(([k]) => k !== "dark").map(([k, v]) => `<a href="${esc(v)}">${k.toUpperCase()}</a>`).join("");
-      html += `<figure id="${esc(c.name)}" class="${c.wide ? "wide" : ""}">${media}<figcaption><b>${esc(c.title)}</b>` +
-        `<div class="q">${esc(c.question)}</div><div class="how">${esc(c.reading)}</div><div class="files">${files}</div></figcaption></figure>`;
+      const atlasCta = (c.name === "atlas" || c.name === "atlas-poster")
+        ? ` <a href="atlas.html"><b>Interactive Atlas →</b></a>`
+        : "";
+      ghtml += `<figure id="${esc(c.name)}" class="${c.wide ? "wide" : ""}">${media}<figcaption><b>${esc(c.title)}</b>` +
+        `<div class="q">${esc(c.question)}</div><div class="how">${esc(c.reading)}</div><div class="files">${files}${atlasCta}</div></figcaption></figure>`;
     });
-    html += `</div>`;
+    ghtml += `</div>`;
   });
-  gal.innerHTML = html;
-  // Respect an explicit theme choice, which <picture> media queries cannot see.
+  gal.innerHTML = ghtml;
+
   function syncImages() {
     const t = document.documentElement.dataset.theme;
     gal.querySelectorAll("img[data-dark]").forEach((img) => {
@@ -175,5 +281,21 @@
   }
   document.addEventListener("themechange", syncImages);
   syncImages();
-  if (location.hash === "#charts") document.getElementById("charts").scrollIntoView();
+
+  // ---- URL-hash state & anchor navigation ---------------------------------------------------
+  const ANCHORS = new Set(["charts", "tokei", "what-changed", "growth-section", "growth"]);
+  function applyHash() {
+    const raw = location.hash.slice(1);
+    if (ANCHORS.has(raw) || (raw && document.getElementById(raw) && !raw.includes("="))) {
+      const el = document.getElementById(raw);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (currentDays !== "1") renderChanges("1", false);
+      return;
+    }
+    const h = V.getHash();
+    const wantDays = Object.hasOwn(data.changes, h.days) ? h.days : "1";
+    renderChanges(wantDays, false);
+  }
+  applyHash();
+  window.addEventListener("hashchange", applyHash);
 })();

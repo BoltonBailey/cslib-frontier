@@ -29,10 +29,26 @@ const V = (() => {
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  // ---- colours: CSS tokens, so they follow the theme -----------------------------------
+  // Safe syntax highlight for short Lean declaration signatures (escapes HTML first).
+  const LEAN_KW = /\b(theorem|lemma|def|abbrev|opaque|structure|class|inductive|instance|noncomputable|protected|public|private|where|forall|fun|let|have|in|match|with|if|then|else|do|return|by)\b/g;
+  const LEAN_TY = /\b(Prop|Type|Sort|Bool|Nat)\b/g;
+  function highlightLean(sig) {
+    return esc(sig)
+      .replace(LEAN_KW, '<span class="kw">$1</span>')
+      .replace(LEAN_TY, '<span class="ty">$1</span>');
+  }
+
+  // ---- colours: CSS tokens across all 12 first-class areas + fallback Other ------------
+  const MAX_SERIES = 12;
+  const areaSlot = {};
   const areaVar = {};
-  meta.areas.forEach((a, i) => { areaVar[a] = i < 7 ? `var(--s${i + 1})` : "var(--other)"; });
+  meta.areas.forEach((a, i) => {
+    const token = a !== "Other" && i < MAX_SERIES ? `--s${i + 1}` : "--other";
+    areaSlot[a] = token;
+    areaVar[a] = `var(${token})`;
+  });
   const areaColor = (a) => areaVar[a] || "var(--other)";
+  const areaToken = (a) => areaSlot[a] || "--other";
   const key = (a) => `<span class="key" style="background:${areaColor(a)}"></span>`;
 
   // ---- links ---------------------------------------------------------------------------
@@ -40,7 +56,10 @@ const V = (() => {
   const apiModule = (m) => `${meta.apiRoot}${modPath(m)}.html`;
   const apiDecl = (module, name) =>
     `${meta.apiRoot}${module.replace(/\./g, "/")}.html#${encodeURIComponent(name)}`;
-  const source = (path, line) => `${meta.repoUrl}/blob/${meta.sha}/${path}${line ? "#L" + line : ""}`;
+  const apiRef = (bibKey) => `${meta.apiRoot}references.html#ref_${encodeURIComponent(bibKey)}`;
+  const siteUrl = (rel) => `${meta.apiRoot}${rel}`;
+  const source = (path, line) =>
+    meta.repoUrl ? `${meta.repoUrl}/blob/${meta.sha}/${path}${line ? "#L" + line : ""}` : path;
   const pr = (n) => `${meta.repoUrl}/pull/${n}`;
 
   // ---- tooltip ---------------------------------------------------------------------------
@@ -61,7 +80,6 @@ const V = (() => {
   const hideTip = () => { tip.style.display = "none"; };
 
   // ---- sparkline -------------------------------------------------------------------------
-  // A single-series trend with a hover readout; the value stays readable without hovering.
   function sparkline(el, dates, values, fmt = int) {
     const W = 200, H = 34, n = values.length;
     if (n < 2) { el.innerHTML = ""; return; }
@@ -86,8 +104,6 @@ const V = (() => {
   }
 
   // ---- stacked area chart ----------------------------------------------------------------
-  // Areas stacked over time with a crosshair tooltip listing every visible series, legend
-  // toggles that keep each area's colour, and an optional table view.
   function stackedArea(root, dates, names, rows, opts = {}) {
     const on = names.map(() => true);
     const wrap = document.createElement("div");
@@ -96,7 +112,10 @@ const V = (() => {
     legend.className = "legend";
     root.append(wrap, legend);
     names.forEach((nm, k) => {
+      // Omit empty fallback "Other" from legend if always zero.
+      if (nm === "Other" && rows.every((r) => !r[k])) { on[k] = false; return; }
       const b = document.createElement("button");
+      b.type = "button";
       b.setAttribute("aria-pressed", "true");
       b.innerHTML = key(nm) + esc(nm);
       b.onclick = () => { on[k] = !on[k]; b.setAttribute("aria-pressed", on[k]); draw(); };
@@ -125,7 +144,7 @@ const V = (() => {
         const top = base.map((b, i) => b + rows[i][k]);
         const d = top.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("") +
           base.map((v, i) => [i, v]).reverse().map(([i, v]) => `L${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("") + "Z";
-        svg += `<path d="${d}" fill="${areaColor(nm)}" stroke="var(--surface)" stroke-width="1"/>`;
+        svg += `<path d="${d}" fill="${areaColor(nm)}" stroke="var(--surface)" stroke-width="0.9"/>`;
         top.forEach((v, i) => { base[i] = v; });
       });
       svg += `<line class="hair" y1="${m.t}" y2="${m.t + ih}" stroke="var(--ink2)" visibility="hidden"/>`;
@@ -138,7 +157,7 @@ const V = (() => {
         const i = Math.max(0, Math.min(n - 1, Math.round(((px - m.l) / iw) * (n - 1))));
         hair.setAttribute("x1", x(i)); hair.setAttribute("x2", x(i)); hair.setAttribute("visibility", "visible");
         let html = `<div class="t">${date(dates[i])}</div>`;
-        names.map((nm, k) => [nm, k]).filter(([, k]) => on[k]).reverse().forEach(([nm, k]) => {
+        names.map((nm, k) => [nm, k]).filter(([, k]) => on[k] && rows[i][k] > 0).reverse().forEach(([nm, k]) => {
           html += `<div class="row"><span>${key(nm)}${esc(nm)}</span><span>${int(rows[i][k])}</span></div>`;
         });
         html += `<div class="row"><span><b>Total</b></span><span><b>${int(tot[i])}</b></span></div>`;
@@ -154,7 +173,6 @@ const V = (() => {
 
   // ---- stacked horizontal meter ------------------------------------------------------------
   function meter(parts, total) {
-    // parts: [[label, value, colour]]; segments separated by a 2px surface gap.
     const sum = total || parts.reduce((s, p) => s + p[1], 0) || 1;
     return `<div class="meter">` + parts.filter((p) => p[1] > 0).map((p) =>
       `<span style="width:${(100 * p[1] / sum).toFixed(2)}%;background:${p[2]}" data-tip="${esc(p[0])}: ${int(p[1])}"></span>`).join("") + `</div>`;
@@ -162,24 +180,56 @@ const V = (() => {
   document.addEventListener("mousemove", (ev) => {
     const t = ev.target.closest && ev.target.closest("[data-tip]");
     if (t) showTip(esc(t.dataset.tip), ev.clientX, ev.clientY);
-    else if (!ev.target.closest || !ev.target.closest("svg")) hideTip();
+    else if (!ev.target.closest || !ev.target.closest("svg:not([data-dag]), canvas")) hideTip();
   });
 
-  // ---- header: navigation and theme toggle ---------------------------------------------------
-  function header(active) {
-    const pages = [["index.html", "Briefing"], ["modules.html", "Modules"], ["results.html", "Results"],
-      ["textbooks.html", "Textbooks"], ["areas.html", "Areas"], ["prs.html", "Pull requests"],
-      ["agents.html", "Worker activity"], ["index.html#charts", "Charts"]];
+  // ---- header: Explore vs. Observatory split + sibling links + theme toggle -----------------
+  const ACTIVE_ALIASES = { "Textbooks": "Books", "Worker activity": "Workers" };
+  function header(rawActive) {
+    const active = ACTIVE_ALIASES[rawActive] || rawActive;
+    const explore = [
+      ["results.html", "Results"],
+      ["textbooks.html", "Books"],
+      ["modules.html", "Modules"],
+      ["areas.html", "Areas"],
+      ["atlas.html", "Atlas"],
+    ];
+    const observatory = [
+      ["index.html", "Briefing"],
+      ["prs.html", "Pull requests"],
+      ["agents.html", "Workers"],
+      ["index.html#charts", "Charts"],
+    ].filter(([href]) => (href !== "prs.html" || meta.prs) && (href !== "agents.html" || meta.agents));
+    const siblings = [
+      [`${meta.apiRoot}`, "Home"],
+      [`${meta.apiRoot}guide/`, "Guide"],
+      [`${meta.apiRoot}class-inclusions/`, "Classes"],
+      [`${meta.apiRoot}search.html`, "Search"],
+    ];
+    const renderLinks = (items) => items.map(([href, label]) =>
+      `<a href="${href}"${label === active ? ' aria-current="page"' : ""}>${label}</a>`
+    ).join("");
+
     const h = document.createElement("header");
     h.className = "top";
-    h.innerHTML = `<div class="bar"><a class="brand" href="index.html">cslib-frontier · views</a><nav>` +
-      pages.filter(([href]) => (href !== "prs.html" || meta.prs) && (href !== "agents.html" || meta.agents)).map(([href, label]) => `<a href="${href}"${label === active ? ' aria-current="page"' : ""}>${label}</a>`).join("") +
-      `</nav><button class="theme-toggle" type="button" aria-label="Switch light or dark theme">◐ Theme</button></div>`;
+    h.innerHTML =
+      `<div class="bar">` +
+      `<a class="brand" href="index.html">cslib-frontier</a>` +
+      `<nav class="nav-split" aria-label="Codebase views">` +
+      `<span class="nav-group" role="group" aria-label="Mathematical exploration"><span class="nav-group-label">Explore</span>${renderLinks(explore)}</span>` +
+      `<span class="nav-sep" aria-hidden="true"></span>` +
+      `<span class="nav-group" role="group" aria-label="Repository observatory"><span class="nav-group-label">Observatory</span>${renderLinks(observatory)}</span>` +
+      `</nav>` +
+      `<div class="nav-right">` +
+      `<span class="nav-siblings" aria-label="Documentation sections">${siblings.map(([href, lbl]) => `<a href="${href}">${lbl}</a>`).join("")}</span>` +
+      `<button class="theme-toggle" type="button" aria-label="Switch light or dark theme">◐ Theme</button>` +
+      `</div></div>`;
     document.body.prepend(h);
+
     const btn = h.querySelector(".theme-toggle");
     let saved = null;
     try { saved = localStorage.getItem("viz-theme"); } catch (e) { /* storage may be blocked */ }
-    if (saved) document.documentElement.dataset.theme = saved;
+    if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
     btn.onclick = () => {
       const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
       const next = dark ? "light" : "dark";
@@ -187,10 +237,18 @@ const V = (() => {
       try { localStorage.setItem("viz-theme", next); } catch (e) { /* ignore */ }
       document.dispatchEvent(new Event("themechange"));
     };
+
     const f = document.createElement("footer");
     f.className = "page";
-    f.innerHTML = `Built from <a href="${meta.repoUrl}/commit/${meta.sha}"><code>${meta.sha.slice(0, 12)}</code></a> ` +
-      `(${when(meta.time)}) by <code>tools/viz/build.py</code>. ${meta.lean ? "Declaration counts come from the Lean census of the built library." : "No library build was available, so declaration counts come from source text."}`;
+    const commitLink = meta.repoUrl
+      ? `<a href="${meta.repoUrl}/commit/${meta.sha}"><code>${meta.sha.slice(0, 12)}</code></a>`
+      : `<code>${meta.sha.slice(0, 12)}</code>`;
+    f.innerHTML =
+      `Built from ${commitLink} (${when(meta.time)}) by <code>tools/viz/build.py</code>. ` +
+      (meta.lean
+        ? "Declaration counts and dependency cones come from the Lean census of the built library."
+        : "No library build was available, so declaration counts and signatures come from source text.") +
+      " Lean checks proofs; source badges distinguish recorded citations, agent checks (not human review), and human source checks.";
     document.body.appendChild(f);
   }
 
@@ -207,19 +265,23 @@ const V = (() => {
     return out;
   }
   function setHash(obj) {
-    const s = Object.entries(obj).filter(([, v]) => v !== "" && v != null)
+    const s = Object.entries(obj).filter(([, v]) => v !== "" && v != null && v !== false)
       .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
-    history.replaceState(null, "", s ? "#" + s : location.pathname + location.search);
+    const target = s ? "#" + s : location.pathname + location.search;
+    if (s ? location.hash !== "#" + s : location.hash !== "") {
+      history.replaceState(null, "", target);
+    }
   }
 
   function percentile(sorted, v) {
-    // Share of values strictly below v.
     let lo = 0, hi = sorted.length;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid] < v) lo = mid + 1; else hi = mid; }
     return sorted.length ? lo / sorted.length : 0;
   }
 
-  return { data, meta, human, int, niceTicks, signed, date, when, esc, areaColor, key, apiModule, apiDecl,
-    source, pr, modPath, showTip, hideTip, sparkline, stackedArea, meter, header, getHash,
-    setHash, percentile };
+  return {
+    data, meta, human, int, niceTicks, signed, date, when, esc, highlightLean,
+    areaColor, areaToken, key, apiModule, apiDecl, apiRef, siteUrl, source, pr, modPath,
+    showTip, hideTip, sparkline, stackedArea, meter, header, getHash, setHash, percentile,
+  };
 })();

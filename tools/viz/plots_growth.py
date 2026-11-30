@@ -22,22 +22,29 @@ def _date_axis(ax):
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %-d"))
 
 
-def _spread(ys, gap):
+def _spread(ys, gap, hi_cap=None):
     """Nudge label positions apart (keeping order) so that neighbours are at least `gap` apart."""
+    if not ys:
+        return []
     order = sorted(range(len(ys)), key=lambda i: ys[i])
     out = list(ys)
     for k in range(1, len(order)):
         i, j = order[k - 1], order[k]
         out[j] = max(out[j], out[i] + gap)
+    if hi_cap is not None and out[order[-1]] > hi_cap:
+        out[order[-1]] = hi_cap
+        for k in range(len(order) - 2, -1, -1):
+            i, j = order[k], order[k + 1]
+            out[i] = min(out[i], out[j] - gap)
     return out
 
 
-def _end_label(ax, x, y, text, color, pad=10):
+def _end_label(ax, x, y, text, color, pad=10, fontsize=9.5):
     """A coloured square key and an ink label just right of the plot at data height `y`."""
     base = transforms.offset_copy(ax.transData, fig=ax.figure, x=pad, y=0, units="points")
-    ax.plot([x], [y], marker="s", ms=8, color=color, transform=base, clip_on=False, zorder=6)
+    ax.plot([x], [y], marker="s", ms=7.5, color=color, transform=base, clip_on=False, zorder=6)
     txt = transforms.offset_copy(ax.transData, fig=ax.figure, x=pad + 9, y=0, units="points")
-    ax.text(x, y, text, transform=txt, va="center", fontsize=10, color=s.theme().ink)
+    ax.text(x, y, text, transform=txt, va="center", fontsize=fontsize, color=s.theme().ink)
 
 
 def growth_by_area(H: h.History, out):
@@ -53,23 +60,26 @@ def growth_by_area(H: h.History, out):
         for a in s.ALL_AREAS:
             series[a].append(tot[a])
     colors = s.area_colors()
-    fig, ax = plt.subplots(figsize=(12, 6.5))
-    fig.subplots_adjust(left=0.07, right=0.83, top=0.86, bottom=0.08)
+    fig, ax = plt.subplots(figsize=(13.0, 7.0))
+    fig.subplots_adjust(left=0.068, right=0.79, top=0.86, bottom=0.08)
     ys = [series[a] for a in s.ALL_AREAS]
     stacks = ax.stackplot(dates, ys, colors=[colors[a] for a in s.ALL_AREAS],
-                          edgecolor=s.theme().surface, linewidth=0.8)
+                          edgecolor=s.theme().surface, linewidth=0.7)
     del stacks
-    # Direct labels at the right edge, centred in each band.
+    # Direct labels at the right edge, centred in each non-empty band.
     cum = np.cumsum(np.array(ys), axis=0)
     last = cum[:, -1]
     lows = np.concatenate([[0], last[:-1]])
-    total = last[-1]
-    ys_lab = _spread([(lo + hi) / 2 for lo, hi in zip(lows, last)], total * 0.04)
-    for a, lo, hi, y in zip(s.ALL_AREAS, lows, last, ys_lab):
-        _end_label(ax, dates[-1], y, f"{a}  {s.human(hi - lo)}", colors[a])
+    total = float(last[-1]) if len(last) else 0.0
+    shown = [(a, lo, hi) for a, lo, hi in zip(s.ALL_AREAS, lows, last)
+             if hi - lo > 0 or a != h.OTHER]
+    gap = max(total * 0.036, 1e-6)
+    ys_lab = _spread([(lo + hi) / 2 for _, lo, hi in shown], gap, hi_cap=total * 1.02)
+    for (a, lo, hi), y in zip(shown, ys_lab):
+        _end_label(ax, dates[-1], y, f"{a}  {s.human(hi - lo)}", colors[a], fontsize=9.2)
     ax.yaxis.set_major_formatter(s.HUMAN)
     ax.set_xlim(dates[0], dates[-1])
-    ax.set_ylim(0, total * 1.03)
+    ax.set_ylim(0, max(total * 1.04, 1.0))
     ax.set_ylabel("Lines of code (excluding comments and blanks)")
     _date_axis(ax)
     s.clean_axes(ax)

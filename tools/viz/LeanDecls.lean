@@ -307,7 +307,15 @@ unsafe def main (args : List String) : IO UInt32 := do
   let top := (ranked.extract 0 400).map fun i =>
     jsonDecl modNames nodes[i]! [("refs", toJson refCount[i]!)]
   IO.eprintln s!"census: unused and top {(← IO.monoMsNow) - t0} ms"
-  -- The library constants each registered result rests on.
+  -- The library constants each registered result rests on, and which other registered results'
+  -- headline theorems appear inside its transitive dependency cone.
+  let mut headlineOwners : Std.HashMap Nat (Array String) := {}
+  for (id, names) in headlines do
+    for n in names do
+      if let some i := index[n]? then
+        let cur := headlineOwners.getD i #[]
+        unless cur.contains id do
+          headlineOwners := headlineOwners.insert i (cur.push id)
   let mut cones : Array (String × Json) := #[]
   for (id, names) in headlines do
     let roots := names.filterMap (index[·]?)
@@ -316,11 +324,20 @@ unsafe def main (args : List String) : IO UInt32 := do
     let mut written := 0
     let mut usesSorry := false
     let mut perModule : Std.HashMap Nat Nat := {}
+    let mut depResults : Std.HashSet String := {}
     while !stack.isEmpty do
       let i := stack.back!
       stack := stack.pop
       if seen.contains i then continue
       seen := seen.insert i
+      if let some rids := headlineOwners[i]? then
+        for rid in rids do
+          if rid != id then depResults := depResults.insert rid
+      let oi := ownerOf[i]!
+      if oi != i then
+        if let some rids := headlineOwners[oi]? then
+          for rid in rids do
+            if rid != id then depResults := depResults.insert rid
       let n := nodes[i]!
       if n.kind.isSome then
         written := written + 1
@@ -334,6 +351,7 @@ unsafe def main (args : List String) : IO UInt32 := do
         ("name", toJson (privateToUserName nodes[i]!.name).toString),
         ("module", toJson modNames[nodes[i]!.module]!)])),
       ("constants", toJson seen.size), ("declarations", toJson written), ("sorry", toJson usesSorry),
+      ("depends_on_results", toJson (depResults.toArray.qsort (· < ·))),
       ("modules", Json.mkObj (perModule.toList.map fun (mi, c) => (modNames[mi]!, toJson c)))])
   IO.eprintln s!"census: cones {(← IO.monoMsNow) - t0} ms"
   IO.println (Json.mkObj [("modules", Json.mkObj out.toList), ("missing", Json.arr missing),

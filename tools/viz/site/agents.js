@@ -6,7 +6,7 @@
 (() => {
   const { activity } = V.data;
   const { esc, int, sparkline, when } = V;
-  V.header("Worker activity");
+  V.header("Workers");
   const tiles = document.getElementById("tiles");
   const table = document.getElementById("accounts");
   const buttons = [...document.querySelectorAll("#window button")];

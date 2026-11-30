@@ -7,7 +7,9 @@
   --line: #e1e0d9; --axis: #c3c2b7; --hover: rgba(11, 11, 11, 0.05);
   --link: #256abf; --focus: #2a78d6;
   --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
-  --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948; --other: #a8a7a0;
+  --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  --s9: #0891b2; --s10: #9c36b5; --s11: #8c5a2b; --s12: #5f8d08;
+  --other: #a8a7a0;
   --neutral: #c3c2b7;
   --not-reusable: #7d8896; --not-reusable-stripe: rgba(255, 255, 255, 0.32);
   --not-reusable-bg: repeating-linear-gradient(-45deg, #7d8896 0 3px, #9aa4b1 3px 6px);
@@ -23,7 +25,9 @@
     --line: #2c2c2a; --axis: #383835; --hover: rgba(255, 255, 255, 0.06);
     --link: #86b6ef; --focus: #3987e5;
     --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
-    --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767; --other: #6b6a64;
+    --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+    --s9: #22d3ee; --s10: #c77dff; --s11: #c89666; --s12: #94d82d;
+    --other: #6b6a64;
     --neutral: #55544f;
     --not-reusable: #636e7c; --not-reusable-stripe: rgba(0, 0, 0, 0.34);
     --not-reusable-bg: repeating-linear-gradient(-45deg, #636e7c 0 3px, #4d5663 3px 6px);
@@ -38,7 +42,9 @@
   --line: #2c2c2a; --axis: #383835; --hover: rgba(255, 255, 255, 0.06);
   --link: #86b6ef; --focus: #3987e5;
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
-  --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767; --other: #6b6a64;
+  --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+  --s9: #22d3ee; --s10: #c77dff; --s11: #c89666; --s12: #94d82d;
+  --other: #6b6a64;
   --neutral: #55544f;
   --not-reusable: #636e7c; --not-reusable-stripe: rgba(0, 0, 0, 0.34);
   --not-reusable-bg: repeating-linear-gradient(-45deg, #636e7c 0 3px, #4d5663 3px 6px);
@@ -59,7 +65,7 @@ code, .mono { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, mono
 
 /* Header and navigation */
 header.top {
-  position: sticky; top: 0; z-index: 20; background: var(--surface);
+  position: sticky; top: var(--csf-bar-h, 0px); z-index: 20; background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 header.top .bar {
@@ -144,7 +150,10 @@ input[type="search"] { flex: 1; min-width: 220px; }
 .explorer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 16px; align-items: start; }
 @media (max-width: 900px) { .explorer { grid-template-columns: minmax(0, 1fr); } }
 .list { max-height: 78vh; overflow: auto; padding: 0; }
-.detail { position: sticky; top: 72px; max-height: calc(100vh - 90px); overflow: auto; }
+.detail {
+  position: sticky; top: calc(72px + var(--csf-bar-h, 0px));
+  max-height: calc(100vh - 90px - var(--csf-bar-h, 0px)); overflow: auto;
+}
 @media (max-width: 900px) { .detail { position: static; max-height: none; } }
 
 table { width: 100%; border-collapse: collapse; }
@@ -290,7 +299,10 @@ footer.page { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; color: va
 .bk-nr-badge .dot { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 
 /* Per-book card */
-.bk-card { margin-bottom: 20px; scroll-margin-top: 68px; transition: box-shadow 0.25s ease; }
+.bk-card {
+  margin-bottom: 20px; scroll-margin-top: calc(68px + var(--csf-bar-h, 0px));
+  transition: box-shadow 0.25s ease;
+}
 .bk-card.bk-flash { box-shadow: 0 0 0 2px var(--focus), var(--shadow); }
 .bk-head {
   display: flex; justify-content: space-between; gap: 12px 18px; flex-wrap: wrap;
@@ -464,3 +476,239 @@ footer.page { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; color: va
   padding: 8px 10px; text-align: center; border-top: 1px solid var(--line);
   background: var(--plane);
 }
+.bk-decls a.bk-decl-link { text-decoration: none; }
+.bk-decls a.bk-decl-link code {
+  color: var(--link); border-color: color-mix(in srgb, var(--link) 32%, var(--line));
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.bk-decls a.bk-decl-link:hover code {
+  background: var(--hover); border-color: var(--link); text-decoration: underline;
+}
+
+/* Split Explore / Observatory navigation + sibling site links */
+header.top .bar { gap: 10px 14px; padding: 8px 16px; }
+header.top nav.nav-split {
+  display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; flex: 1;
+}
+.nav-group { display: inline-flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.nav-group-label {
+  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--muted); padding: 0 5px 0 2px; user-select: none;
+}
+.nav-sep {
+  width: 1px; height: 18px; background: var(--line); display: inline-block; flex: none;
+}
+header.top nav a { font-size: 13.5px; padding: 4px 8px; }
+.nav-right { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.nav-siblings { display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; }
+.nav-siblings a {
+  color: var(--muted); padding: 3px 6px; border-radius: 5px; white-space: nowrap;
+}
+.nav-siblings a:hover { color: var(--ink); background: var(--hover); text-decoration: none; }
+@media (max-width: 780px) {
+  .nav-sep { display: none; }
+  .nav-right { margin-left: 0; }
+}
+
+.eyebrow {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--muted); margin: 0 0 3px;
+}
+
+/* Clickable briefing stat tiles */
+a.tile-link {
+  color: inherit; text-decoration: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease;
+}
+a.tile-link:hover {
+  text-decoration: none; border-color: var(--axis); box-shadow: var(--shadow);
+  transform: translateY(-1px);
+}
+a.tile-link .label { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+a.tile-link .tile-go {
+  color: var(--muted); font-size: 12px; opacity: 0.65; transition: opacity 0.14s ease, transform 0.14s ease;
+}
+a.tile-link:hover .tile-go { opacity: 1; color: var(--link); transform: translateX(2px); }
+
+/* Exact Tokei source-history card in Briefing */
+.tokei-card { margin-top: 14px; }
+.tokei-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px 16px;
+  flex-wrap: wrap; margin-bottom: 10px;
+}
+.tokei-head h2 { font-size: 16px; margin: 0; font-weight: 650; }
+.tokei-links { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12.5px; }
+.tokei-table-wrap { overflow-x: auto; margin-top: 10px; }
+.tokei-table-wrap tbody tr { cursor: default; }
+.tokei-table-wrap tfoot td {
+  border-top: 2px solid var(--axis); border-bottom: 0; font-weight: 600; background: var(--plane);
+}
+
+/* Honest Trust & Assurance Badges */
+.trust-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; align-items: center; }
+.tbadge {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 550;
+  line-height: 1.35; padding: 2px 9px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--plane); color: var(--ink);
+  white-space: nowrap;
+}
+.tbadge-sm { font-size: 11px; padding: 1px 6px; font-weight: 500; }
+.tb-good {
+  background: color-mix(in srgb, var(--s3) 13%, var(--surface));
+  border-color: color-mix(in srgb, var(--s3) 42%, var(--line));
+}
+.tb-info {
+  background: color-mix(in srgb, var(--s1) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--s1) 40%, var(--line));
+}
+.tb-agent {
+  background: color-mix(in srgb, var(--s7) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--s7) 40%, var(--line));
+}
+.tb-warn {
+  background: color-mix(in srgb, var(--s4) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--s4) 45%, var(--line));
+}
+.tb-crit {
+  background: color-mix(in srgb, var(--s8) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--s8) 48%, var(--line));
+}
+.tb-model {
+  background: var(--plane); border-color: var(--axis); color: var(--ink2);
+}
+.tb-muted { background: transparent; border-color: var(--line); color: var(--ink2); font-weight: 450; }
+.res-row-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; align-items: center; }
+
+/* Statement-first theorem signature cards */
+.stmt-list { display: flex; flex-direction: column; gap: 10px; }
+.stmt-card {
+  border: 1px solid var(--line); border-radius: 8px; background: var(--plane);
+  padding: 10px 12px; min-width: 0;
+}
+.stmt-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 6px 12px;
+  flex-wrap: wrap; margin-bottom: 4px;
+}
+.stmt-name { font-weight: 600; overflow-wrap: anywhere; }
+.stmt-actions { display: inline-flex; gap: 10px; font-size: 12px; white-space: nowrap; }
+.stmt-doc {
+  font-size: 13px; color: var(--ink2); margin: 4px 0 6px; line-height: 1.45;
+  white-space: pre-line; max-width: 78ch;
+}
+pre.stmt-code {
+  margin: 4px 0 0; padding: 8px 10px; border-radius: 6px;
+  background: var(--surface); border: 1px solid var(--line);
+  font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink);
+}
+pre.stmt-code .kw { color: var(--s1); font-weight: 600; }
+pre.stmt-code .ty { color: var(--s7); }
+
+/* Formatted bibliography citations & cryptographic assumptions */
+.cite-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cite-item {
+  border: 1px solid var(--line); border-radius: 8px; background: var(--plane);
+  padding: 8px 11px; font-size: 13px; line-height: 1.45;
+}
+.cite-pin { font-weight: 600; color: var(--ink); }
+.cite-work { color: var(--ink); margin-top: 2px; }
+.cite-venue { color: var(--ink2); font-style: italic; }
+.cite-note {
+  font-size: 12px; color: var(--muted); margin-top: 2px;
+  border-left: 2px solid var(--axis); padding-left: 7px;
+}
+.cite-links { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 12px; margin-top: 4px; }
+.cite-links a {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line);
+  background: var(--surface);
+}
+.cite-links a:hover { border-color: var(--link); text-decoration: none; }
+
+/* Inline SVG dependency DAG & module neighbourhood graph */
+.dag-wrap {
+  border: 1px solid var(--line); border-radius: 8px; background: var(--plane);
+  padding: 8px; overflow-x: auto;
+}
+.dag-wrap svg { display: block; width: 100%; height: auto; min-width: 420px; }
+.dag-node { cursor: pointer; }
+.dag-node rect.dag-box { transition: stroke 0.12s ease, fill 0.12s ease; }
+.dag-node:hover rect.dag-box { stroke: var(--focus); stroke-width: 1.8; }
+.dag-meta {
+  display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  font-size: 12px; color: var(--muted); margin-bottom: 5px;
+}
+
+/* Module headline declarations */
+.decl-list { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.decl-row {
+  display: flex; align-items: baseline; gap: 7px; min-width: 0;
+  padding: 3px 0; border-bottom: 1px solid var(--line);
+}
+.decl-row:last-child { border-bottom: 0; }
+.decl-kind {
+  font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.03em;
+  padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line);
+  background: var(--plane); color: var(--ink2); flex: none; min-width: 38px; text-align: center;
+}
+.decl-kind.dk-t { color: var(--s1); border-color: color-mix(in srgb, var(--s1) 35%, var(--line)); }
+.decl-kind.dk-s, .decl-kind.dk-c, .decl-kind.dk-i {
+  color: var(--s7); border-color: color-mix(in srgb, var(--s7) 35%, var(--line));
+}
+.decl-row .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.decl-row .src-ln { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.mod-doc { font-size: 13.5px; color: var(--ink2); margin: 6px 0 10px; line-height: 1.45; max-width: 75ch; }
+
+/* Area card upgrades */
+.area-card { scroll-margin-top: calc(68px + var(--csf-bar-h, 0px)); transition: box-shadow 0.25s ease; }
+.area-card.area-flash { box-shadow: 0 0 0 2px var(--focus), var(--shadow); }
+.subarea-list { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.subarea-row {
+  display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(50px, 0.8fr) auto;
+  gap: 8px; align-items: center;
+}
+.subarea-row a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subarea-bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.subarea-bar > span { display: block; height: 100%; border-radius: 3px; }
+.area-footer {
+  display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px;
+  margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line);
+}
+
+/* Interactive Codebase Atlas */
+.atlas-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.atlas-stage {
+  display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 14px; align-items: start;
+}
+@media (max-width: 960px) { .atlas-stage { grid-template-columns: minmax(0, 1fr); } }
+.atlas-canvas-card { position: relative; padding: 0; overflow: hidden; }
+#atlas-canvas {
+  display: block; width: 100%; height: min(74vh, 720px); min-height: 440px;
+  cursor: grab; touch-action: none; border-radius: 9px;
+}
+#atlas-canvas:active { cursor: grabbing; }
+.atlas-zoom {
+  position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column;
+  border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  background: color-mix(in srgb, var(--surface) 90%, transparent); box-shadow: var(--shadow);
+}
+.atlas-zoom button {
+  border: 0; background: transparent; color: var(--ink); width: 32px; height: 30px;
+  font: 600 16px/1 system-ui, sans-serif; cursor: pointer;
+}
+.atlas-zoom button + button { border-top: 1px solid var(--line); }
+.atlas-zoom button:hover { background: var(--hover); }
+.atlas-scale {
+  position: absolute; left: 10px; bottom: 10px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px;
+  font-size: 11.5px; color: var(--ink2); pointer-events: none;
+  display: flex; align-items: center; gap: 7px; max-width: calc(100% - 20px);
+}
+.atlas-scale:empty { display: none; }
+.atlas-ramp { width: 110px; height: 8px; border-radius: 4px; border: 1px solid var(--line); flex: none; }
+.atlas-inspector {
+  position: sticky; top: calc(68px + var(--csf-bar-h, 0px));
+  max-height: calc(100vh - 86px - var(--csf-bar-h, 0px)); overflow: auto;
+}
+@media (max-width: 960px) { .atlas-inspector { position: static; max-height: none; } }

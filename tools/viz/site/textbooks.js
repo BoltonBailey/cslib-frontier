@@ -3,9 +3,10 @@
 "use strict";
 (() => {
   const { data, int, esc, date } = V;
-  V.header("Textbooks");
+  V.header("Books");
 
   const TB = data.textbooks || {};
+  const DECL_LINKS = TB.decl_links || {};
   const KINDS = TB.kinds && TB.kinds.length ? TB.kinds : ["Definition", "Theorem", "Lemma", "Exercise"];
   const KIND_PLURAL = {
     Definition: "Definitions",
@@ -267,6 +268,21 @@
     return `<div class="bk-bar${sizeCls}">${segs}</div>`;
   }
 
+  // ---- per-book controller registry for URL hash deep-linking -------------------------------
+  const bookControllers = new Map();
+
+  function syncBookHash(bookKey, st) {
+    V.setHash({
+      book: bookKey,
+      ch: st.ch != null ? st.ch : "",
+      disp: st.cls || "",
+      kind: st.kind || "",
+      scope: st.scope === "all" ? "" : st.scope,
+      mode: st.mode === "pct" ? "" : st.mode,
+      q: st.qRaw || "",
+    });
+  }
+
   // ---- smooth jump to book card -------------------------------------------------------------
   function jumpToBook(key, updateHash = true) {
     const el = document.getElementById(`book-${key}`);
@@ -276,7 +292,11 @@
     void el.offsetWidth;
     el.classList.add("bk-flash");
     setTimeout(() => el.classList.remove("bk-flash"), 1300);
-    if (updateHash) V.setHash({ book: key });
+    if (updateHash) {
+      const ctrl = bookControllers.get(key);
+      if (ctrl) syncBookHash(key, ctrl.st);
+      else V.setHash({ book: key });
+    }
   }
 
   // ---- 1. Top-level Aggregate + All-Books Comparison Scorecard ------------------------------
@@ -478,6 +498,7 @@
       ch: null,          // null | chapter key string
       cls: null,         // null | canonical class
       q: "",             // lowercase search query
+      qRaw: "",          // trimmed search query as entered
       showAll: false,
     };
 
@@ -631,7 +652,7 @@
       st.kind = st.kind === k ? null : k;
       st.showAll = false;
       syncControls();
-      renderAll();
+      renderAll(true);
     }
 
     sec.querySelectorAll("button[data-mode]").forEach((b) => {
@@ -639,6 +660,7 @@
         st.mode = b.dataset.mode;
         syncControls();
         renderChart();
+        syncBookHash(book.key, st);
       };
     });
     sec.querySelectorAll("button[data-scope]").forEach((b) => {
@@ -647,7 +669,7 @@
         if (st.scope === "formalizable" && isNR(st.cls)) st.cls = null;
         st.showAll = false;
         syncControls();
-        renderAll();
+        renderAll(true);
       };
     });
     sec.querySelectorAll("button[data-kchip]").forEach((b) => {
@@ -655,16 +677,18 @@
         st.kind = b.dataset.kchip || null;
         st.showAll = false;
         syncControls();
-        renderAll();
+        renderAll(true);
       };
     });
     sec.querySelectorAll("button.bk-kind-row").forEach((b) => {
       b.onclick = () => setKind(b.dataset.kind);
     });
     searchEl.oninput = () => {
-      st.q = searchEl.value.trim().toLowerCase();
+      st.qRaw = searchEl.value.trim();
+      st.q = st.qRaw.toLowerCase();
       st.showAll = false;
       renderTable();
+      syncBookHash(book.key, st);
     };
 
     function chapterStats(chObj) {
@@ -819,7 +843,7 @@
           st.cls = cls;
         }
         st.showAll = false;
-        renderAll();
+        renderAll(true);
       });
     }
 
@@ -857,7 +881,7 @@
             }
           }
           st.showAll = false;
-          renderAll();
+          renderAll(true);
         };
       });
     }
@@ -916,14 +940,14 @@
           else if (w === "kind") st.kind = null;
           else if (w === "cls") st.cls = null;
           else if (w === "scope") st.scope = "all";
-          else if (w === "q") { st.q = ""; searchEl.value = ""; }
+          else if (w === "q") { st.q = ""; st.qRaw = ""; searchEl.value = ""; }
           else if (w === "all") {
             st.ch = null; st.kind = null; st.cls = null; st.scope = "all";
-            st.q = ""; searchEl.value = "";
+            st.q = ""; st.qRaw = ""; searchEl.value = "";
           }
           st.showAll = false;
           syncControls();
-          renderAll();
+          renderAll(true);
         };
       });
 
@@ -961,8 +985,15 @@
           ? `<div class="bk-results-links">${r.results.map((rid) =>
               `<a href="${safeHref("results.html#r=" + encodeURIComponent(rid))}">${esc(resultTitle.get(rid) || rid)}</a>`).join("")}</div>`
           : "";
+        const renderDeclCode = (t) => {
+          const hit = DECL_LINKS[`${book.key}:${r.id}:${t}`] || DECL_LINKS[t];
+          if (!hit || !hit[0]) return `<code>${esc(t)}</code>`;
+          const [mod, full] = hit;
+          const shortM = mod.replace(/^CslibFrontier\./, "");
+          return `<a class="bk-decl-link" href="${safeHref(V.apiDecl(mod, full || t))}"${tipAttr(`${full || t}\nModule: ${shortM}`)}><code>${esc(t)}</code></a>`;
+        };
         const declHtml = r.theorems.length
-          ? `<div class="bk-decls">${r.theorems.slice(0, 5).map((t) => `<code>${esc(t)}</code>`).join("")}` +
+          ? `<div class="bk-decls">${r.theorems.slice(0, 5).map(renderDeclCode).join("")}` +
             (r.theorems.length > 5
               ? `<span class="muted small"${tipAttr(r.theorems.slice(5).join("\n"))}>+${int(r.theorems.length - 5)} more</span>`
               : "") +
@@ -1001,21 +1032,57 @@
       }
     }
 
-    function renderAll() {
+    function renderAll(updateUrl = false) {
       renderChart();
       renderLegend();
       renderTable();
+      if (updateUrl) syncBookHash(book.key, st);
     }
 
+    bookControllers.set(book.key, {
+      st,
+      applyParams(h) {
+        st.mode = h.mode === "count" ? "count" : "pct";
+        st.scope = h.scope === "formalizable" ? "formalizable" : "all";
+        const wantKind = h.kind && KINDS.find((k) => k.toLowerCase() === h.kind.toLowerCase());
+        st.kind = wantKind || null;
+        st.ch = h.ch != null && h.ch !== "" && book.chapterByKey.has(h.ch) ? h.ch : null;
+        const rawDisp = h.disp || h.cls || "";
+        const wantCls = rawDisp && CLASSES.find((c) => c.toLowerCase() === rawDisp.toLowerCase());
+        st.cls = wantCls || null;
+        if (isNR(st.cls) && st.scope === "formalizable") st.scope = "all";
+        st.qRaw = (h.q || "").trim();
+        st.q = st.qRaw.toLowerCase();
+        searchEl.value = st.qRaw;
+        st.showAll = false;
+        syncControls();
+        renderAll(false);
+      },
+    });
+
     syncControls();
-    renderAll();
+    renderAll(false);
   });
 
-  // ---- initial hash deep-link ---------------------------------------------------------------
-  const hash = V.getHash();
-  const rawHash = location.hash.slice(1);
-  const initialBook = hash.book || (rawHash.startsWith("book-") ? rawHash.slice(5) : null);
-  if (initialBook && document.getElementById(`book-${initialBook}`)) {
-    setTimeout(() => jumpToBook(initialBook, false), 0);
+  // ---- URL-hash deep-linking (`#book=...&ch=...&disp=...&kind=...&q=...`) + hashchange ------
+  function applyHash() {
+    const h = V.getHash();
+    const rawHash = location.hash.slice(1);
+    if (rawHash === "scorecard" && scorecardRoot) {
+      scorecardRoot.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    let targetBook = h.book || (rawHash.startsWith("book-") ? rawHash.slice(5) : null);
+    if (!targetBook && (h.q || h.disp || h.cls || h.kind || h.ch) && books.length) {
+      targetBook = books[0].key;
+    }
+    if (!targetBook) return;
+    const ctrl = bookControllers.get(targetBook);
+    if (ctrl) ctrl.applyParams(h);
+    if (document.getElementById(`book-${targetBook}`)) {
+      setTimeout(() => jumpToBook(targetBook, false), 0);
+    }
   }
+  applyHash();
+  window.addEventListener("hashchange", applyHash);
 })();

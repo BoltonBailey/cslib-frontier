@@ -66,7 +66,9 @@ class Paths(unittest.TestCase):
 
     def test_areas(self):
         self.assertEqual(h.area_of("CslibFrontier/Crypto/Primitives/A.lean"), "Crypto")
-        self.assertEqual(h.area_of("CslibFrontier/GameTheory/A.lean"), h.OTHER)
+        for promoted in ("GameTheory", "MachineLearning", "Languages", "Tactic", "Privacy"):
+            self.assertEqual(h.area_of(f"CslibFrontier/{promoted}/A.lean"), promoted)
+        self.assertEqual(h.area_of("CslibFrontier/UnlistedFutureRoot/A.lean"), h.OTHER)
         self.assertEqual(h.area_of("CslibFrontier/Init.lean"), h.OTHER)
         self.assertEqual(h.subarea_of("CslibFrontier/Crypto/Primitives/A.lean"), "Crypto/Primitives")
         self.assertEqual(h.subarea_of("CslibFrontier/Probability/A.lean"), "Probability")
@@ -120,10 +122,12 @@ class Census(unittest.TestCase):
             "CslibFrontier.Crypto.A": {"kinds": {"theorem": 3, "abbrev": 2}, "generated": 7,
                                        "uses": []},
             "CslibFrontier.GameTheory.B": {"kinds": {"structure": 1, "instance": 4},
-                                           "generated": 1, "uses": []}}}
+                                           "generated": 1, "uses": []},
+            "CslibFrontier.Init": {"kinds": {"def": 1}, "generated": 0, "uses": []}}}
         summary = lc.summarize(report)
         self.assertEqual(summary["by_area"]["Crypto"], {"Theorems": 3, "Definitions": 2})
-        self.assertEqual(summary["by_area"][h.OTHER], {"Types": 1, "Instances": 4})
+        self.assertEqual(summary["by_area"]["GameTheory"], {"Types": 1, "Instances": 4})
+        self.assertEqual(summary["by_area"][h.OTHER], {"Definitions": 1})
         self.assertEqual(summary["generated"], 8)
         c1 = h.Commit("a" * 40, 1795000000, "x", "s", [])
         c2 = h.Commit("b" * 40, 1795000000 + 3600, "x", "s", [])  # same UTC day
@@ -837,6 +841,474 @@ class AtlasLayout(unittest.TestCase):
             with mock.patch("networkx.spring_layout", side_effect=AssertionError("uncached")):
                 pos2 = atlas.nested_layout(H)
             self.assertEqual(pos1, pos2)
+
+
+class AreaPaletteAndTokens(unittest.TestCase):
+    def test_twelve_areas_match_style_and_css_tokens(self):
+        import re
+        import style
+        expected = [
+            "Computability", "Foundations", "Algorithms", "Crypto", "Logics",
+            "DataStructure", "Probability", "GameTheory", "MachineLearning",
+            "Languages", "Tactic", "Privacy",
+        ]
+        self.assertEqual(h.AREAS, expected)
+        self.assertEqual(len(style.LIGHT.series), len(expected))
+        self.assertEqual(len(style.DARK.series), len(expected))
+        self.assertEqual(len(set(style.LIGHT.series)), len(expected))
+        self.assertEqual(len(set(style.DARK.series)), len(expected))
+        lc_map = style.area_colors(style.LIGHT)
+        dc_map = style.area_colors(style.DARK)
+        self.assertEqual(set(lc_map), set(expected) | {h.OTHER})
+        self.assertEqual(set(dc_map), set(expected) | {h.OTHER})
+        css = (Path(__file__).resolve().parent / "site" / "viz.css").read_text()
+        for idx, (lhex, dhex) in enumerate(zip(style.LIGHT.series, style.DARK.series), 1):
+            self.assertRegex(css, rf"--s{idx}:\s*{re.escape(lhex)}\b")
+            self.assertRegex(css, rf"--s{idx}:\s*{re.escape(dhex)}\b")
+
+
+class RepoMetadataAndTrust(unittest.TestCase):
+    def test_bib_parsing_citations_links_and_edition_notes(self):
+        import repo_meta as rm
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir)
+            (repo / "references.bib").write_text(
+                "@article{Regev2009,\n"
+                "  author = {Regev, Oded},\n"
+                "  title = {On Lattices, Learning with Errors, and {Quantum} Computation},\n"
+                "  journal = {Journal of the {ACM}},\n"
+                "  year = {2009},\n"
+                "  doi = {10.1145/1568318.1568324},\n"
+                "  eprint = {quant-ph/0505123},\n"
+                "  archivePrefix = {arXiv},\n"
+                "  note = {Locators follow author's version of May 2, 2009}\n"
+                "}\n\n"
+                "@inproceedings{Goles1985,\n"
+                "  author = {Goles, Eric and Fogelman-Souli{\\'e}, Fran{\\c{c}}oise and Pellegrin, Didier},\n"
+                "  title = {Decreasing Energy Functions--A Survey},\n"
+                "  booktitle = {CRYPTO},\n"
+                "  year = {1985},\n"
+                "  note = {Locators follow ePrint 2020/123, https://example.org/paper.pdf}\n"
+                "}\n"
+            )
+            bib = rm.parse_bib(repo)
+            self.assertEqual(set(bib), {"Regev2009", "Goles1985"})
+            r = bib["Regev2009"]
+            self.assertEqual(r["line"], 1)
+            self.assertEqual(r["authors"], "Oded Regev")
+            self.assertEqual(r["year"], "2009")
+            self.assertEqual(r["venue"], "Journal of the ACM")
+            self.assertEqual(r["doi"], "10.1145/1568318.1568324")
+            self.assertEqual(r["arxiv"], "quant-ph/0505123")
+            self.assertEqual(r["ref"], "ref_Regev2009")
+            self.assertIn("May 2, 2009", r["note"])
+            g = bib["Goles1985"]
+            self.assertEqual(g["authors"], "Goles, Fogelman-Soulié & Pellegrin")
+            self.assertIn("–", g["title"])
+            self.assertEqual(g["iacr"], "2020/123")
+
+    def test_bib_corporate_authors_tex_math_boundaries_and_live_bib(self):
+        import repo_meta as rm
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir)
+            (repo / "references.bib").write_text(
+                "@techreport{NIST203,\n"
+                "  author = {{National Institute of Standards and Technology}},\n"
+                "  title = {Module-Lattice {KEM} \\texttt{ML-KEM}},\n"
+                "  year = {2024}\n}\n"
+                "@article{MITHardness,\n"
+                "  author = {{MIT Hardness Group} and Brunner, Josh and Demaine, Erik D. and Frei, Fabian},\n"
+                "  title = {Tree Evaluation in {$O(\\log n \\cdot \\log\\log n)$} and {$\\omega \\le 9/4$}},\n"
+                "  year = {2026}\n}\n"
+                "@article{BoruvkaLupanov,\n"
+                "  author = {Bor{\\r{u}}vka, Otakar and {\\L}ukasiewicz, Jan and Erd{\\H{o}}s, P{\\'a}l},\n"
+                "  title = {Basis $\\wedge$, $\\vee$, $\\neg$, {NP}$^A \\cap$ co{NP}$^A$, "
+                "$\\exists\\mathbb{R}$, $\\{0, \\ldots, n\\}$, and \\mathcal{P}\\textsubscript{2}\\textsuperscript{n}},\n"
+                "  year = {1926}\n}\n"
+            )
+            bib = rm.parse_bib(repo)
+            self.assertEqual(
+                bib["NIST203"]["authors"],
+                "National Institute of Standards and Technology",
+            )
+            self.assertEqual(bib["NIST203"]["title"], "Module-Lattice KEM ML-KEM")
+            self.assertEqual(
+                bib["MITHardness"]["authors"],
+                "MIT Hardness Group, Brunner, Demaine et al.",
+            )
+            self.assertEqual(
+                bib["MITHardness"]["title"],
+                "Tree Evaluation in O(log n · log log n) and ω ≤ 9/4",
+            )
+            self.assertEqual(bib["BoruvkaLupanov"]["authors"], "Borůvka, Łukasiewicz & Erdős")
+            self.assertEqual(
+                bib["BoruvkaLupanov"]["title"],
+                "Basis ∧, ∨, ¬, NP^A ∩ coNP^A, ∃ℝ, {0, …, n}, and P₂ⁿ",
+            )
+        # Verify the repository's entire `references.bib` parses with zero corrupted macros.
+        live_repo = Path(__file__).resolve().parents[2]
+        if (live_repo / "references.bib").is_file():
+            live_bib = rm.parse_bib(live_repo)
+            self.assertGreater(len(live_bib), 100)
+            for key, entry in live_bib.items():
+                for fld in ("authors", "title", "venue", "note"):
+                    val = entry.get(fld, "")
+                    self.assertNotIn("\\", val, f"uncleaned TeX command in {key}.{fld}: {val!r}")
+                    for bad in ("łog", "ømega", "łdots", "łambda", "Standards & Technology"):
+                        self.assertNotIn(bad, val, f"corrupted TeX in {key}.{fld}: {val!r}")
+
+    def test_registry_source_scan_assumptions_and_honest_badges(self):
+        import repo_meta as rm
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir)
+            (repo / "CslibFrontierResults" / "Entries").mkdir(parents=True)
+            (repo / "CslibFrontierResults" / "Entries" / "Sample.lean").write_text(
+                "import CslibFrontierResults.Registry\n"
+                "import CslibFrontier.Crypto.Sample\n\n"
+                'register_result "dh-kem" where\n'
+                '  title := "DH-KEM is \\\n    IND-CCA secure"\n'
+                '  topic := "cryptography"\n'
+                "  sources := [\n"
+                '    { paper := KL20, theorem := "Theorem 12.22", locator := "p. 435" }\n'
+                "  ]\n"
+                "  theorems := [Cslib.Crypto.GapCDH.dhKEM]\n"
+                "  corollaries := [Cslib.Crypto.dhKEM_cor]\n"
+                "  review := .externalAgentReviewed\n"
+                '  reviewNote := "Checked by external reviewer"\n'
+                '  scope := "Standard ROM."\n\n'
+                'register_result "orig-thm" where\n'
+                '  title := "Original separation"\n'
+                '  topic := "circuit complexity"\n'
+                "  original := true\n"
+                "  sources := []\n"
+                "  theorems := [Cslib.Circuits.orig]\n"
+                '  scope := "BooleanCircuit bound."\n'
+            )
+            reg = rm.scan_registry_sources(repo)
+            self.assertEqual(set(reg), {"dh-kem", "orig-thm"})
+            dh = reg["dh-kem"]
+            self.assertEqual(dh["title"], "DH-KEM is IND-CCA secure")
+            self.assertEqual(dh["registry_file"], "CslibFrontierResults/Entries/Sample.lean")
+            self.assertEqual(dh["registry_line"], 4)
+            self.assertEqual(dh["review_status"], "external_agent_reviewed")
+            self.assertEqual(dh["review_note"], "Checked by external reviewer")
+            self.assertEqual(dh["corollaries"], ["Cslib.Crypto.dhKEM_cor"])
+            # Agent checks are NEVER classified as human review (AGENTS.md).
+            srcs = [["KL20", "Theorem 12.22", "p. 435"]]
+            self.assertEqual(rm.classify_review(dh, srcs), "external_agent")
+            self.assertEqual(rm.classify_review({"review_status": "agent_reviewed"}, srcs), "agent")
+            self.assertEqual(rm.classify_review({"review_status": "human_reviewed"}, srcs), "human")
+            self.assertEqual(rm.classify_review({"review_status": "recorded"}, srcs), "recorded_located")
+            self.assertEqual(
+                rm.classify_review({"review_status": "recorded"}, [["KL20", "", ""]]),
+                "recorded_unverified",
+            )
+            self.assertEqual(rm.classify_review(reg["orig-thm"], []), "original")
+
+            # Assumptions parsing: dot-notation match in Crypto vs. zero false positive on "SIS" epidemic!
+            ass_dir = repo / "manual" / "programs-crypto-and-probability"
+            ass_dir.mkdir(parents=True)
+            (ass_dir / "assumptions.md").write_text(
+                "## Group\n\n"
+                "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
+                "|---|---|---|---|---|\n"
+                "| `DecodablePrimeOrderGroupFamily.GapCDH` | standard | [KL20] p. 434 | Any setup. | "
+                "[GapTest.lean](../../CslibFrontierTests/Crypto/GapTest.lean) `not_gapCDH` |\n"
+                "| `SIS` | standard | [Ajtai1996] p. 4 (locator not verified) | l_inf. | — |\n"
+                "| `TotientHard` | novel | — | Equivalent to factoring. | — |\n"
+            )
+            ass = rm.parse_assumptions(repo)
+            self.assertEqual(len(ass), 3)
+            matched = rm.match_assumptions(
+                ass, "Crypto.Sample", "cryptography", "Standard ROM.",
+                ["theorem dhKEM {F : DecodablePrimeOrderGroupFamily} (h : F.GapCDH setup) : Secure"],
+            )
+            self.assertEqual([m["name"] for m in matched], ["DecodablePrimeOrderGroupFamily.GapCDH"])
+            self.assertTrue(matched[0]["locator_verified"])
+            self.assertEqual(matched[0]["nonvacuity_file"], "CslibFrontierTests/Crypto/GapTest.lean")
+            self.assertEqual(matched[0]["nonvacuity_decl"], "not_gapCDH")
+            # Non-crypto epidemic paper mentioning "SIS" must NOT match lattice `Cslib.Crypto.SIS`.
+            false_pos = rm.match_assumptions(
+                ass, "GameTheory.NetworkContagion", "game theory",
+                "SIS contagion model threshold.", ["theorem sis_eq (SIS : Nat) : SIS = SIS"],
+            )
+            self.assertEqual(false_pos, [])
+
+            # All 7 execution models classify cleanly.
+            self.assertEqual(rm.classify_model("Algorithms.WordRAM.DFS", "algorithms", "", []), "Word RAM")
+            self.assertEqual(rm.classify_model("Crypto.Sample", "cryptography", "", []), "ProbComp / Crypto")
+            self.assertEqual(rm.classify_model("Computability.QueryComplexity.A", "query complexity", "", []), "FreeM Query")
+            self.assertEqual(rm.classify_model("Computability.Circuit.A", "circuit complexity", "", []), "Circuit")
+            self.assertEqual(rm.classify_model("Computability.Complexity.CookLevin", "NP-completeness", "", []), "Multi-tape TM")
+            self.assertEqual(rm.classify_model("Algorithms.Lean.Sort", "algorithms", "", []), "Executable Lean")
+            self.assertEqual(rm.classify_model("GameTheory.Nash", "game theory", "", []), "Mathematical")
+
+    def test_api_docs_db_overlay_and_end_to_end_pages_build(self):
+        import json
+        import re
+        import sqlite3
+        import pages
+        import site_data as sd
+        import style
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            repo = tmp / "repo"
+            out = tmp / "site"
+            git = lambda *args: subprocess.run(
+                ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True,
+                env={"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@e",
+                     "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@e",
+                     "HOME": tmpdir, "PATH": "/usr/bin:/bin"})
+            (repo / "CslibFrontier" / "GameTheory" / "Auction").mkdir(parents=True)
+            (repo / "CslibFrontier" / "Algorithms" / "WordRAM").mkdir(parents=True)
+            (repo / "CslibFrontierTests" / "GameTheory" / "Auction").mkdir(parents=True)
+            (repo / "CslibFrontierResults" / "Entries").mkdir(parents=True)
+            (repo / "guide" / "CslibFrontierGuide").mkdir(parents=True)
+            (repo / "results").mkdir(parents=True)
+            git("init", "-q")
+
+            (repo / "CslibFrontier" / "GameTheory" / "Auction" / "VCG.lean").write_text(
+                "/-!\n# VCG mechanism\n\nVickrey–Clarke–Groves truthfulness for finite auctions.\n-/\n"
+                "namespace Cslib.GameTheory\n\n"
+                "/-- **VCG truthfulness:** truthful bidding is dominant. -/\n"
+                "theorem vcg_truthful (n : Nat := 1) : n = n := rfl\n\n"
+                "end Cslib.GameTheory\n"
+            )
+            (repo / "CslibFrontier" / "Algorithms" / "WordRAM" / "BidSort.lean").write_text(
+                "import CslibFrontier.GameTheory.Auction.VCG\n"
+                "/-!\n# Bid sorting on the word RAM\n\nLinear-time bucket sort for auction bids.\n-/\n"
+                "namespace Cslib.Algorithms.WordRAM\n\n"
+                "/-- Sorts bids in O(n) word-RAM steps. -/\n"
+                "theorem bidSort_spec : True := trivial\n\n"
+                "end Cslib.Algorithms.WordRAM\n"
+            )
+            (repo / "CslibFrontierTests" / "GameTheory" / "Auction" / "VCG.lean").write_text(
+                "import CslibFrontier.GameTheory.Auction.VCG\n"
+            )
+            (repo / "guide" / "CslibFrontierGuide" / "Auctions.lean").write_text(
+                "import VersoManual\n"
+                "import CslibFrontier.GameTheory.Auction.VCG\n"
+                '#doc (Manual) "Auction Mechanisms" =>\n%%%\ntag := "auction-mechanisms"\n%%%\n'
+                "See {name}`Cslib.GameTheory.vcg_truthful`.\n"
+            )
+            (repo / "references.bib").write_text(
+                "@book{NRTV2007,\n  author = {Nisan, Noam and Roughgarden, Tim},\n"
+                "  title = {Algorithmic Game Theory},\n  year = {2007},\n  publisher = {CUP}\n}\n"
+            )
+            (repo / "CslibFrontierResults" / "Entries" / "VCG.lean").write_text(
+                "import CslibFrontierResults.Registry\n"
+                "import CslibFrontier.GameTheory.Auction.VCG\n"
+                'register_result "vcg-truthful" where\n'
+                '  title := "VCG is dominant-strategy truthful"\n'
+                '  topic := "mechanism design"\n'
+                '  sources := [{ paper := NRTV2007, theorem := "Theorem 9.18", locator := "p. 217" }]\n'
+                "  theorems := [Cslib.GameTheory.vcg_truthful]\n"
+                '  scope := "Finite bidder set."\n'
+            )
+            (repo / "CslibFrontierResults" / "Entries" / "BidSort.lean").write_text(
+                "import CslibFrontierResults.Registry\n"
+                "import CslibFrontier.Algorithms.WordRAM.BidSort\n"
+                'register_result "bid-sort" where\n'
+                '  title := "Word-RAM bid sort"\n'
+                '  topic := "algorithms"\n'
+                '  sources := [{ paper := NRTV2007, theorem := unverified, locator := unverified }]\n'
+                "  theorems := [Cslib.Algorithms.WordRAM.bidSort_spec]\n"
+                '  scope := "WordRAM linear time."\n'
+            )
+            # Add an ambiguous short name `gap_pos` across both modules to test disambiguation.
+            with (repo / "CslibFrontier" / "GameTheory" / "Auction" / "VCG.lean").open("a") as fh:
+                fh.write("\ntheorem gap_pos : 0 < 1 := Nat.zero_lt_one\n")
+            with (repo / "CslibFrontier" / "Algorithms" / "WordRAM" / "BidSort.lean").open("a") as fh:
+                fh.write("\ntheorem gap_pos : 0 < 2 := Nat.zero_lt_succ 1\n")
+            (repo / "results" / "nrtv-2007.md").write_text(
+                "## Chapter 9: Mechanism Design\n\n"
+                "| Item | Kind | Page | Disposition & Lean Mapping |\n|---|---|---|---|\n"
+                "| 9.18, VCG | Theorem | 217 | **Covered.** `vcg_truthful`, `gap_pos`. |\n"
+                "| 9.19, Ambiguous | Lemma | 218 | **Covered.** `gap_pos`. |\n"
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "feat: add VCG and BidSort (#1)")
+
+            # Optional read-only `api-docs.db` with a docstring override check.
+            from contextlib import closing
+            db_path = repo / "docbuild" / ".lake" / "build" / "api-docs.db"
+            db_path.parent.mkdir(parents=True)
+            with closing(sqlite3.connect(db_path)) as db, db:
+                db.executescript(
+                    "CREATE TABLE modules (name TEXT PRIMARY KEY, source_url TEXT);"
+                    "CREATE TABLE name_info (module_name TEXT, position INT, kind TEXT, name TEXT, render INT);"
+                    "CREATE TABLE declaration_ranges (module_name TEXT, position INT, start_line INT);"
+                    "CREATE TABLE declaration_markdown_docstrings (module_name TEXT, position INT, text TEXT);"
+                )
+                db.execute("INSERT INTO modules VALUES ('CslibFrontier.GameTheory.Auction.VCG', 'u')")
+                db.execute("INSERT INTO name_info VALUES ('CslibFrontier.GameTheory.Auction.VCG', 0, 'theorem', 'Cslib.GameTheory.vcg_truthful', 1)")
+                db.execute("INSERT INTO declaration_ranges VALUES ('CslibFrontier.GameTheory.Auction.VCG', 0, 8)")
+                db.execute("INSERT INTO declaration_markdown_docstrings VALUES ('CslibFrontier.GameTheory.Auction.VCG', 0, 'VCG is dominant-strategy truthful.')")
+
+            H = h.History(repo, cache=tmp / "blobs.json")
+            stats_sample = {
+                "schema": 1,
+                "tokei": "tokei 12.1.2",
+                "head": H.commits[-1].sha,
+                "categories": [
+                    {"id": "library", "label": "Library"},
+                    {"id": "tests", "label": "Tests"},
+                ],
+                "snapshots": [{
+                    "date": "2026-11-30",
+                    "commit": H.commits[-1].sha,
+                    "categories": {
+                        "library": {"code": 12, "comments": 8, "blanks": 4, "files": 2},
+                        "tests": {"code": 1, "comments": 0, "blanks": 0, "files": 1},
+                    },
+                }],
+            }
+            style.setup(style.LIGHT)
+            written = pages.build(
+                out, H, None, [], ["Growth"], "https://github.com/o/r",
+                stats_data=stats_sample,
+            )
+            names = {p.name for p in written}
+            self.assertEqual(
+                names,
+                {"index.html", "modules.html", "results.html", "textbooks.html",
+                 "areas.html", "atlas.html", "search-index.json"},
+            )
+            load_payload = lambda fn: json.loads(
+                re.search(r'<script id="data" type="application/json">(.*?)</script>',
+                          (out / fn).read_text(), re.S).group(1)
+            )
+            # Verify index Tokei summary.
+            idx_p = load_payload("index.html")
+            self.assertEqual(idx_p["tokei"]["totals"]["code"], 13)
+            self.assertEqual(idx_p["tokei"]["totals"]["lines"], 25)
+            self.assertEqual(idx_p["headline"]["results"], 2)
+
+            # Verify results: signatures (with nested `:=` intact!), api-docs.db docstring,
+            # bib, guide, test, review, model, and module-import fallback DAG.
+            res_p = load_payload("results.html")["results"]
+            by_id = {r["id"]: r for r in res_p["results"]}
+            vcg = by_id["vcg-truthful"]
+            self.assertEqual(vcg["area"], "GameTheory")
+            self.assertEqual(vcg["review"], "recorded_located")
+            self.assertEqual(vcg["registry_file"], "CslibFrontierResults/Entries/VCG.lean")
+            self.assertEqual(vcg["registry_line"], 3)
+            self.assertIn("theorem vcg_truthful (n : Nat := 1) : n = n", vcg["theorem_details"][0]["sig"])
+            self.assertEqual(vcg["theorem_details"][0]["doc"], "VCG is dominant-strategy truthful.")
+            self.assertEqual(res_p["bib"]["NRTV2007"]["ref"], "ref_NRTV2007")
+            self.assertEqual(res_p["guides"][vcg["guides"][0]]["url"],
+                             "guide/Auction-Mechanisms/#auction-mechanisms")
+            self.assertEqual(vcg["tests"], ["CslibFrontierTests/GameTheory/Auction/VCG.lean"])
+            self.assertEqual(vcg["used_by"], ["bid-sort"])
+            bs = by_id["bid-sort"]
+            self.assertEqual(bs["model"], "Word RAM")
+            self.assertEqual(bs["review"], "recorded_unverified")
+            self.assertEqual(bs["deps"], ["vcg-truthful"])
+
+            # Verify textbooks declaration link mapping: unique global link works, ambiguous
+            # short name `gap_pos` is NOT globally guessed (so 9.19 stays safely unlinked), while
+            # 9.18 disambiguates `gap_pos` through its linked VCG result module!
+            tb_p = load_payload("textbooks.html")["textbooks"]
+            self.assertEqual(
+                tb_p["decl_links"]["vcg_truthful"],
+                ["CslibFrontier.GameTheory.Auction.VCG", "Cslib.GameTheory.vcg_truthful"],
+            )
+            self.assertNotIn("gap_pos", tb_p["decl_links"])
+            self.assertNotIn("nrtv:9.19:gap_pos", tb_p["decl_links"])
+            self.assertEqual(
+                tb_p["decl_links"]["nrtv:9.18:gap_pos"],
+                ["CslibFrontier.GameTheory.Auction.VCG", "gap_pos"],
+            )
+
+            # Verify atlas compact representation round-trips module names and cross-subarea arcs.
+            at_p = load_payload("atlas.html")["atlas"]
+            self.assertEqual(len(at_p["mods"]), 2)
+            self.assertEqual(len(at_p["arcs"]), 1)
+
+            # Verify search-index.json uses root-relative `viz/...` URLs and supported kinds
+            # (area entries emit `"kind": "Page"`, never `"Area"`).
+            sidx = json.loads((out / "search-index.json").read_text())
+            self.assertTrue(all(row["url"].startswith("viz/") for row in sidx))
+            self.assertNotIn("Area", {row["kind"] for row in sidx})
+            gt_entry = next(r for r in sidx if r["url"] == "viz/areas.html#area=GameTheory")
+            self.assertEqual(gt_entry["kind"], "Page")
+            self.assertIn("viz/atlas.html", {row["url"] for row in sidx})
+            self.assertIn("viz/textbooks.html#book=nrtv", {row["url"] for row in sidx})
+
+
+class ResultDependencyDAG(unittest.TestCase):
+    def test_transitive_reduction_and_reverse_dependents(self):
+        import site_data as sd
+        # Diamond + chain: d -> {c, b, a}, c -> {b, a}, b -> {a}, a -> {}; plus mutual cycle x <-> y.
+        raw = {
+            "a": [],
+            "b": ["a"],
+            "c": ["a", "b"],
+            "d": ["a", "b", "c", "d"],
+            "x": ["y"],
+            "y": ["x"],
+        }
+        d_deps, d_used, t_deps, t_used = sd.transitive_reduction(raw)
+        self.assertEqual(d_deps["a"], [])
+        self.assertEqual(d_deps["b"], ["a"])
+        self.assertEqual(d_deps["c"], ["b"])
+        self.assertEqual(d_deps["d"], ["c"])
+        self.assertEqual(d_used["a"], ["b"])
+        self.assertEqual(d_used["b"], ["c"])
+        self.assertEqual(d_used["c"], ["d"])
+        self.assertEqual(d_used["d"], [])
+        self.assertEqual((t_deps["d"], t_used["a"]), (3, 3))
+        # Mutual cycle keeps both edges; long 6-cycle also reaches full transitive closure.
+        self.assertEqual((d_deps["x"], d_deps["y"]), (["y"], ["x"]))
+        cyc6 = {f"c{i}": [f"c{(i + 1) % 6}"] for i in range(6)}
+        _, _, t6_deps, t6_used = sd.transitive_reduction(cyc6)
+        self.assertTrue(all(v == 5 for v in t6_deps.values()))
+        self.assertTrue(all(v == 5 for v in t6_used.values()))
+
+    def test_lean_decls_records_depends_on_results(self):
+        import os
+        import shutil
+        import lean_census as lc
+        if not shutil.which("lake"):
+            self.skipTest("lake not installed (PR workflow skips Lean)")
+        repo = Path(__file__).resolve().parents[2]
+        if not (repo / ".lake" / "packages").is_dir():
+            self.skipTest("Lake packages not materialized")
+        exe = lc.compile_census(repo)
+        lean_bin = subprocess.run(
+            ["lake", "env", "which", "lean"], cwd=repo, check=True, capture_output=True, text=True
+        ).stdout.strip()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fix = Path(tmpdir)
+            (fix / "Fix").mkdir()
+            (fix / "Fix" / "A.lean").write_text("theorem thmA : True := trivial\n")
+            (fix / "Fix" / "B.lean").write_text(
+                "import Fix.A\ntheorem helper : True := thmA\ntheorem thmB : True := helper\n"
+            )
+            (fix / "Fix" / "C.lean").write_text("import Fix.B\ntheorem thmC : True := thmB\n")
+            env = {**os.environ, "LEAN_PATH": str(fix)}
+            for name in ("A", "B", "C"):
+                subprocess.run(
+                    [lean_bin, "-R", str(fix), "-o", str(fix / "Fix" / f"{name}.olean"),
+                     str(fix / "Fix" / f"{name}.lean")],
+                    check=True, env=env, capture_output=True,
+                )
+            reqs = "Fix.A\nFix.B\nFix.C\nheadline r-a thmA\nheadline r-b thmB\nheadline r-c thmC\n"
+            proc = subprocess.run(
+                [str(exe), str(fix)], input=reqs, check=True, capture_output=True, text=True,
+            )
+            import json
+            import site_data as sd
+            cones = json.loads(proc.stdout.strip().splitlines()[-1])["cones"]
+            self.assertEqual(cones["r-a"]["depends_on_results"], [])
+            self.assertEqual(cones["r-b"]["depends_on_results"], ["r-a"])
+            self.assertEqual(cones["r-c"]["depends_on_results"], ["r-a", "r-b"])
+            d_deps, d_used, t_deps, t_used = sd.transitive_reduction(
+                {k: v["depends_on_results"] for k, v in cones.items()}
+            )
+            self.assertEqual(d_deps, {"r-a": [], "r-b": ["r-a"], "r-c": ["r-b"]})
+            self.assertEqual(d_used, {"r-a": ["r-b"], "r-b": ["r-c"], "r-c": []})
+            self.assertEqual((t_deps["r-c"], t_used["r-a"]), (2, 2))
 
 
 class Squarify(unittest.TestCase):
