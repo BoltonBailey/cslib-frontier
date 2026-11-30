@@ -3809,6 +3809,7 @@ public import CslibFrontier.Computability.Complexity.Problems.MaxTwoSAT
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Dual
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.TickStages
 public import CslibFrontier.Foundations.Analysis.ODE.LaplaceImpulseResponse
+public import CslibFrontier.GameTheory.Bimatrix.SymmetricLemkeHowson
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.EmbeddingNecessity
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Tableau
