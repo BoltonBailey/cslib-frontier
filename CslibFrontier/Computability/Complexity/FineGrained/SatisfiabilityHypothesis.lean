@@ -73,12 +73,7 @@ theorem SAT.exists_linear_size_reduction_toKSAT {k : ℕ} (hk : 3 ≤ k) :
       fun hφ => (mem_ThreeSAT_toThreeSAT_iff φ).mp ⟨width_toThreeSAT φ, hφ.2⟩⟩
   · rw [Real.rpow_one]
     have hclauses : (toThreeSAT φ).length ≤ φ.length + φ.vars.length := by
-      rw [toThreeSAT, CNF.relabel, List.length_map, CNF.length_to3CNF, CNF.length_vars]
-      induction φ with
-      | nil => simp
-      | cons c φ ih =>
-        simp only [List.map_cons, List.sum_cons, List.length_cons]
-        omega
+      simpa only [toThreeSAT, CNF.relabel, List.length_map] using φ.length_to3CNF_le
     have hn := CNF.numVars_le_mul_length (width_toThreeSAT φ)
     exact_mod_cast (by omega : (toThreeSAT φ).numVars + (toThreeSAT φ).length + 1 ≤
       (3 + 1) * (φ.numVars + φ.length + φ.vars.length + 1))

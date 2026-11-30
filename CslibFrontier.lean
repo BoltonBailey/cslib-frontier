@@ -1597,6 +1597,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdvers
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Nisan
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Computability.Complexity.FineGrained.GapSatisfiabilityHypothesis
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Computability.Circuit.Rational.CyclotomicGrid
 public import CslibFrontier.MachineLearning.PACLearning.FundamentalTheorem

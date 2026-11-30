@@ -37,7 +37,7 @@ with clauses of width at most three that is satisfiable exactly when the origina
   `Cslib.Logic.PL.CNF.eval_comp_inl_of_eval_to3CNF`: satisfying assignments of the formula and of
   its split, mapped explicitly in both directions.
 * `Cslib.Logic.PL.CNF.satisfiable_to3CNF`: splitting preserves satisfiability.
-* `Cslib.Logic.PL.CNF.length_to3CNF`,
+* `Cslib.Logic.PL.CNF.length_to3CNF`, `Cslib.Logic.PL.CNF.length_to3CNF_le`,
   `Cslib.Logic.PL.CNF.countUnsat_comp_inl_le_countUnsat_to3CNF`: splitting replaces a clause of
   width `w ≥ 3` by `w - 2` clauses and keeps every falsified clause falsified.
 
@@ -227,6 +227,15 @@ theorem CNF.length_to3CNF (φ : CNF V) :
   conv_rhs => rw [← List.zipIdx_map_fst 0 φ, List.map_map]
   exact congrArg List.sum (List.map_congr_left fun _ _ => by
     rw [Clause.length_split3, Function.comp_apply, Clause.length_relabel])
+
+/-- Width-three splitting uses at most one clause per input clause and literal occurrence. -/
+theorem CNF.length_to3CNF_le (φ : CNF V) : φ.to3CNF.length ≤ φ.length + φ.vars.length := by
+  rw [CNF.length_to3CNF, CNF.length_vars]
+  induction φ with
+  | nil => simp
+  | cons c φ ih =>
+    simp only [List.map_cons, List.sum_cons, List.length_cons]
+    omega
 
 /-- **Splitting keeps falsified clauses falsified**: an assignment of the split formula falsifies
 at least as many clauses as its restriction to the original variables falsifies in the original
