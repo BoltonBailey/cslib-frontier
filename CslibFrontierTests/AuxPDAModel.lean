@@ -587,4 +587,98 @@ example :
   simpa only [hrun, hstack] using existsUnique_runBranch_ofDeterministic readTransferBit
     (transferCfg [true, false]) 1 (by rw [hrun])
 
+private def drainGuard (_ : Option Bool) (_ : Fin 0 → Option Bool) (top : Option Unit) : Bool :=
+  top.isSome
+
+private def drainTestCfg : AuxPDA.Cfg 0 Bool Unit Unit [] :=
+  ⟨Turing.Cfg.init () [], [(), (), ()]⟩
+
+-- Each nonempty test invokes one pop. The next test halts when the stack is empty.
+example :
+    ((underflowMachine.repeatWhile drainGuard).runBranch (Loop.check drainTestCfg)
+      (List.replicate 7 0)).map (fun c => (c.tapes.state, c.stack)) = some (none, []) := rfl
+
+example :
+    ((underflowMachine.repeatWhile drainGuard).branches 7 (Loop.check drainTestCfg)).card =
+      1 := by decide
+
+private theorem drain_step (cfg : AuxPDA.Cfg 0 Bool Unit Unit [])
+    (bit : Unit) (rest : List Unit) (hs : cfg.stack = bit :: rest) :
+    underflowMachine.step? (Loop.enter underflowMachine cfg) 0 =
+      some ⟨{cfg.tapes with state := none, output := cfg.tapes.output ++ [true]}, rest⟩ := by
+  simp only [CountingAuxPDA.step?, CountingAuxPDA.actions, Loop.enter, underflowMachine,
+    Turing.Cfg.withState, List.getElem?_cons_zero, Option.bind_some, AuxPDA.Action.apply?, hs,
+    AuxPDA.StackOp.apply?_pop_cons, Option.map_some, Turing.Action.apply, moveInputPos_zero]
+  congr 3 <;> exact funext fun i => i.elim0
+
+private theorem drain_body_run (cfg : AuxPDA.Cfg 0 Bool Unit Unit [])
+    (bit : Unit) (tail : List Unit) (hs : cfg.stack = bit :: tail) :
+    underflowMachine.runBranch (Loop.enter underflowMachine cfg) [0] =
+      some ⟨{cfg.tapes with state := none, output := cfg.tapes.output ++ [true]}, tail⟩ := by
+  simp [CountingAuxPDA.runBranch, drain_step cfg bit tail hs]
+
+private theorem drain_body_deterministic (cfg : AuxPDA.Cfg 0 Bool Unit Unit []) :
+    (underflowMachine.actions cfg).length ≤ 1 := by
+  cases h : cfg.tapes.state <;> simp [CountingAuxPDA.actions, underflowMachine, h]
+
+private theorem drain_body_trace (cfg out : AuxPDA.Cfg 0 Bool Unit Unit [])
+    (bit : Unit) (tail : List Unit) (hs : cfg.stack = bit :: tail) (indices : List ℕ)
+    (hrun : underflowMachine.runBranch (Loop.enter underflowMachine cfg) indices = some out)
+    (hh : out.Halted) : indices = [0] ∧ out.stack = tail := by
+  have hcanonical := drain_body_run cfg bit tail hs
+  have he := underflowMachine.runBranch_unique_of_actions_length_le_one
+    drain_body_deterministic hrun hcanonical hh rfl
+  rw [he, hcanonical, Option.some.injEq] at hrun
+  exact ⟨he, congrArg AuxPDA.Cfg.stack hrun.symm⟩
+
+example : (underflowMachine.repeatWhile drainGuard).HaltsWithin 7 (Loop.check drainTestCfg) := by
+  let rank (c : AuxPDA.Cfg 0 Bool Unit Unit []) := c.stack.length
+  refine Loop.haltsWithin_of_rank underflowMachine drainGuard (fun _ => True) rank 1
+    ?_ ?_ drainTestCfg trivial
+  · intro cfg _ htest
+    cases hs : cfg.stack with
+    | nil => simp [Loop.test, drainGuard, Cfg.topSym, hs] at htest
+    | cons bit rest =>
+      exact underflowMachine.haltsWithin_of_runBranch_of_actions_length_le_one
+        drain_body_deterministic (drain_body_run cfg bit rest hs) rfl
+  · intro cfg _ htest indices out hrun hh
+    cases hs : cfg.stack with
+    | nil => simp [Loop.test, drainGuard, Cfg.topSym, hs] at htest
+    | cons bit rest =>
+      have hstack := (drain_body_trace cfg out bit rest hs indices hrun hh).2
+      simp [rank, hs, hstack]
+
+-- Every halted execution, including those considered at larger clocks, uses the same trace.
+example (cfg : AuxPDA.Cfg 0 Bool Unit Unit []) (indices : List ℕ)
+    (out : AuxPDA.Cfg 0 Bool Unit (Option Unit) [])
+    (hrun : (underflowMachine.repeatWhile drainGuard).runBranch (Loop.check cfg) indices =
+      some out) (hh : out.Halted) :
+    indices = List.replicate (2 * cfg.stack.length + 1) 0 := by
+  generalize hs : cfg.stack = stack
+  induction stack generalizing cfg indices with
+  | nil =>
+    have ht : Loop.test drainGuard cfg = false := by simp [Loop.test, drainGuard, Cfg.topSym, hs]
+    have he := (Loop.runBranch_eq_some_iff_of_test_false underflowMachine drainGuard
+      cfg out hh indices ht).mp hrun
+    simpa only [hs, List.length_nil, Nat.mul_zero, Nat.zero_add, List.replicate_one] using he.1
+  | cons bit tail ih =>
+    have ht : Loop.test drainGuard cfg = true := by simp [Loop.test, drainGuard, Cfg.topSym, hs]
+    obtain ⟨before, ⟨middle, after, rfl, hfirst, hmid, hafter⟩, -⟩ :=
+      (Loop.runBranch_eq_some_iff_of_test_true underflowMachine drainGuard cfg out hh indices
+        ht).mp hrun
+    obtain ⟨rfl, hstack⟩ := drain_body_trace cfg middle bit tail hs before hfirst hmid
+    rw [ih middle after hafter hstack]
+    simp only [List.singleton_append, List.length_cons, Nat.mul_succ]
+    rfl
+
+-- Two identical pop transitions retain distinct occurrence indices through the loop.
+private def twoPopChoices : CountingAuxPDA 0 Bool Unit Unit :=
+  { underflowMachine with tr := fun q inp work top =>
+      let pop := underflowMachine.tr q inp work top
+      pop ++ pop }
+
+example :
+    ((twoPopChoices.repeatWhile drainGuard).branches 3
+      (Loop.check { drainTestCfg with stack := [()] })).card = 2 := by decide
+
 end CslibFrontierTests.AuxPDAModel
