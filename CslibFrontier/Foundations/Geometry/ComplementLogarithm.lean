@@ -27,6 +27,8 @@ complement gives a logarithm of the ratio by lifting through the complex
 exponential. Conversely, a logarithm extends off the compact set. If the points
 were separated, exponentiating the extension inside a bounded component would
 remove a zero of a map that agrees with the identity outside a bounded set.
+This criterion also transports complement connections along a homotopy from
+the inclusion of the compact set to a homeomorphism onto its replacement.
 -/
 
 public section
@@ -184,5 +186,55 @@ theorem joinedIn_compl_iff_exists_log_ratio {A : Set ℂ} (hA : IsCompact A)
     intro z
     change Complex.exp (-g z) = _
     rw [Complex.exp_neg, hg, inv_div]
+
+private theorem exists_log_ratio_at_one {X : Type*} [TopologicalSpace X]
+    (F : C(unitInterval × X, ℂ)) {a b : ℂ} (ha : ∀ p, F p ≠ a) (hb : ∀ p, F p ≠ b)
+    (g : C(X, ℂ)) (hg : ∀ z, Complex.exp (g z) = (F (0, z) - a) / (F (0, z) - b)) :
+    ∃ g' : C(X, ℂ), ∀ z, Complex.exp (g' z) = (F (1, z) - a) / (F (1, z) - b) := by
+  let ratio : C(unitInterval × X, ℂ) := ⟨fun z => (F z - a) / (F z - b),
+    (F.continuous.sub continuous_const).div (F.continuous.sub continuous_const)
+      (fun z => sub_ne_zero.mpr (hb z))⟩
+  exact exists_log_at_one_of_exists_log_at_zero ratio
+    (fun z => div_ne_zero (sub_ne_zero.mpr (ha z)) (sub_ne_zero.mpr (hb z))) g hg
+
+/-- A homotopy from the inclusion of a compact plane set to a homeomorphism onto
+another one preserves whether any two points avoided throughout are joined in
+the complements. -/
+theorem joinedIn_compl_iff_of_homotopy_homeomorph {A B : Set ℂ} (hA : IsCompact A)
+    (E : ↥A ≃ₜ ↥B) (F : C(unitInterval × ↥A, ℂ))
+    (h0 : ∀ z : ↥A, F (0, z) = z) (h1 : ∀ z : ↥A, F (1, z) = (E z).val)
+    {a b : ℂ} (ha : ∀ p, F p ≠ a) (hb : ∀ p, F p ≠ b) :
+    JoinedIn Aᶜ a b ↔ JoinedIn Bᶜ a b := by
+  have hnotA {x : ℂ} (hx : ∀ p, F p ≠ x) : x ∉ A := fun hxA =>
+    hx (0, ⟨x, hxA⟩) (h0 ⟨x, hxA⟩)
+  have hnotB {x : ℂ} (hx : ∀ p, F p ≠ x) : x ∉ B := fun hxB =>
+    hx (1, E.symm ⟨x, hxB⟩)
+      ((h1 _).trans (congrArg Subtype.val (E.apply_symm_apply ⟨x, hxB⟩)))
+  let : CompactSpace ↥A := isCompact_iff_compactSpace.mp hA
+  let : CompactSpace ↥B := E.compactSpace
+  have hB : IsCompact B := isCompact_iff_compactSpace.mpr inferInstance
+  rw [joinedIn_compl_iff_exists_log_ratio hA (hnotA ha) (hnotA hb),
+    joinedIn_compl_iff_exists_log_ratio hB (hnotB ha) (hnotB hb)]
+  constructor
+  · rintro ⟨g, hg⟩
+    obtain ⟨g', hg'⟩ := exists_log_ratio_at_one F ha hb g (fun z => by rw [h0]; exact hg z)
+    refine ⟨g'.comp ⟨E.symm, E.symm.continuous⟩, fun z => ?_⟩
+    change Complex.exp (g' (E.symm z)) = _
+    rw [hg', h1, E.apply_symm_apply]
+  · rintro ⟨g, hg⟩
+    let R : C(unitInterval × ↥A, ℂ) :=
+      F.comp ⟨fun st => (unitInterval.symm st.1, st.2), by fun_prop⟩
+    obtain ⟨g', hg'⟩ := exists_log_ratio_at_one R
+      (fun st => ha (unitInterval.symm st.1, st.2)) (fun st => hb (unitInterval.symm st.1, st.2))
+      (g.comp ⟨E, E.continuous⟩) (fun z => by
+        change Complex.exp (g (E z)) =
+          (F (unitInterval.symm 0, z) - a) / (F (unitInterval.symm 0, z) - b)
+        rw [unitInterval.symm_zero, h1]
+        exact hg (E z))
+    refine ⟨g', fun z => ?_⟩
+    have hz := hg' z
+    change Complex.exp (g' z) =
+      (F (unitInterval.symm 1, z) - a) / (F (unitInterval.symm 1, z) - b) at hz
+    rwa [unitInterval.symm_one, h0] at hz
 
 end Cslib
