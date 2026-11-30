@@ -3321,6 +3321,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.KeyedSort
 public import CslibFrontier.Algorithms.Lean.Matroid.Intersection
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Isolation
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.SearchToDecision
+public import CslibFrontier.GameTheory.Congestion.InhomogeneousPigou
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Slices
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Insert
 public import CslibFrontier.Logics.Propositional.CNF.Planar.Crossover

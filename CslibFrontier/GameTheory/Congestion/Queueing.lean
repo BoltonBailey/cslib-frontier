@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Congestion.Nonatomic
+public import CslibFrontier.GameTheory.Congestion.InhomogeneousPigou
 public import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -41,12 +41,13 @@ every routing theorem in this module keeps the capacity constraint `edgeFlow < u
 (either edgewise or via total demand `∑ k, rate k ≤ R_max < u_min ≤ u e`).
 
 Because neither class contains constant functions ([Roughgarden2003], Remark 5.4, p. 20), matching
-lower bounds cannot use two-link Pigou networks with a constant edge. Instead, we construct
-explicit single-commodity **union-of-paths** networks (`NonatomicCongestionGame.unionOfPaths`,
-following [Roughgarden2003], Lemma 4.8 and Theorem 4.9, pp. 16–17) in which every edge carries the
-same queueing latency function `ℓ`, giving exact `iff` characterizations of the worst-case price
-of anarchy for both M/M/1 (Proposition 5.3) and arbitrary M/G/1 families
-(Proposition 5.5).
+lower bounds cannot use two-link Pigou networks with a constant edge. Instead, we instantiate the
+single-commodity **union-of-paths** construction (`NonatomicCongestionGame.unionOfPaths` and
+`NonatomicCongestionGame.exists_unionOfPaths_lt_cost` from
+`CslibFrontier.GameTheory.Congestion.InhomogeneousPigou`, following [Roughgarden2003], Lemma 4.8
+and Theorem 4.9, pp. 16–17) with the same queueing latency function `ℓ` on every edge, giving exact
+`iff` characterizations of the worst-case price of anarchy for both M/M/1 (Proposition 5.3) and
+arbitrary M/G/1 families (Proposition 5.5).
 
 ## Main definitions
 
@@ -54,8 +55,6 @@ of anarchy for both M/M/1 (Proposition 5.3) and arbitrary M/G/1 families
   functions.
 * `Cslib.GameTheory.mm1Bound`, `Cslib.GameTheory.mg1Bound`: the exact price-of-anarchy bounds of
   [Roughgarden2003], Propositions 5.3 and 5.5.
-* `Cslib.GameTheory.NonatomicCongestionGame.unionOfPaths`: single-commodity union of disjoint paths
-  with a common edge latency function.
 
 ## Main results
 
@@ -568,218 +567,6 @@ end UpperBounds
 
 section Tightness
 
-/-- A single-commodity **union-of-paths network** ([Roughgarden2003], Section 4.3, p. 16):
-path `0` consists of `q` edges in series, and each of the `n` parallel alternative paths
-`1, ..., n` consists of `p` edges in series, all pairwise edge-disjoint and sharing the same edge
-latency function `ℓ`, with total demand rate `r`. -/
-@[expose] def unionOfPaths (q n p : ℕ) (ℓ : ℝ → ℝ) (r : ℝ) :
-    NonatomicCongestionGame Unit (Fin (n + 1)) (Fin q ⊕ Fin n × Fin p) where
-  commodity _ := ()
-  resources x :=
-    Fin.cases (Finset.univ.image Sum.inl)
-      (fun k => Finset.univ.image fun j : Fin p => Sum.inr (k, j)) x
-  rate _ := r
-  latency _ := ℓ
-
-/-- In `unionOfPaths`, all `n + 1` paths are edge-disjoint, so path `0` has latency
-`q * ℓ (f 0)` and path `k.succ` has latency `p * ℓ (f k.succ)`. -/
-private theorem unionOfPaths_pathLatency (q n p : ℕ) (ℓ : ℝ → ℝ) (r : ℝ) (f : Fin (n + 1) → ℝ) :
-    (unionOfPaths q n p ℓ r).pathLatency f 0 = q * ℓ (f 0) ∧
-      ∀ k : Fin n, (unionOfPaths q n p ℓ r).pathLatency f k.succ = p * ℓ (f k.succ) := by
-  have hmem0 : ∀ (j : Fin q) (x : Fin (n + 1)),
-      Sum.inl j ∈ (unionOfPaths q n p ℓ r).resources x ↔ x = 0 := by
-    intro j x
-    refine Fin.cases ?_ (fun k => ?_) x <;> simp [unionOfPaths]
-  have hmemS : ∀ (k : Fin n) (j : Fin p) (x : Fin (n + 1)),
-      Sum.inr (k, j) ∈ (unionOfPaths q n p ℓ r).resources x ↔ x = k.succ := by
-    intro k j x
-    refine Fin.cases ?_ (fun m => ?_) x
-    · simp [unionOfPaths, Ne.symm (Fin.succ_ne_zero k)]
-    · simp [unionOfPaths]
-  have hef0 : ∀ j : Fin q, (unionOfPaths q n p ℓ r).edgeFlow f (Sum.inl j) = f 0 := by
-    intro j
-    rw [edgeFlow, Finset.filter_congr (fun x _ => hmem0 j x), Finset.filter_eq']
-    simp
-  have hefS : ∀ (k : Fin n) (j : Fin p),
-      (unionOfPaths q n p ℓ r).edgeFlow f (Sum.inr (k, j)) = f k.succ := by
-    intro k j
-    rw [edgeFlow, Finset.filter_congr (fun x _ => hmemS k j x), Finset.filter_eq']
-    simp
-  refine ⟨?_, fun k => ?_⟩
-  · change ∑ e ∈ Finset.univ.image Sum.inl, ℓ ((unionOfPaths q n p ℓ r).edgeFlow f e) = _
-    rw [Finset.sum_image (fun _ _ _ _ h => Sum.inl.inj h)]
-    simp [hef0]
-  · change ∑ e ∈ Finset.univ.image (fun j : Fin p => Sum.inr (k, j)),
-      ℓ ((unionOfPaths q n p ℓ r).edgeFlow f e) = _
-    rw [Finset.sum_image (fun _ _ _ _ h => (Prod.mk.inj (Sum.inr.inj h)).2)]
-    simp [hefS]
-
-/-- Routing all demand `r` along path `0` in `unionOfPaths q n p ℓ r` is a Wardrop equilibrium
-whenever `0 ≤ r` and `q * ℓ r ≤ p * ℓ 0`. -/
-private theorem unionOfPaths_isWardrop_allZero {q n p : ℕ} {ℓ : ℝ → ℝ} {r : ℝ}
-    (hr : 0 ≤ r) (hlat : (q : ℝ) * ℓ r ≤ (p : ℝ) * ℓ 0) :
-    let f : Fin (n + 1) → ℝ := Fin.cases r (fun _ => 0)
-    (unionOfPaths q n p ℓ r).IsWardrop f := by
-  intro f
-  have hfeas : (unionOfPaths q n p ℓ r).IsFeasible f := by
-    refine ⟨fun x => ?_, fun _ => ?_⟩
-    · refine Fin.cases hr (fun _ => le_rfl) x
-    · simp [unionOfPaths, Fin.sum_univ_succ, f]
-  refine ⟨hfeas, fun x y _ hpos => ?_⟩
-  have hx0 : x = 0 := by
-    revert hpos
-    refine Fin.cases (fun _ => rfl) (fun k hpos => ?_) x
-    simp only [f, Fin.cases_succ] at hpos
-    exact absurd hpos (lt_irrefl 0)
-  subst hx0
-  obtain ⟨hl0, hlS⟩ := unionOfPaths_pathLatency q n p ℓ r f
-  rw [hl0]
-  refine Fin.cases (by rw [hl0]) (fun k => ?_) y
-  rw [hlS k]
-  simpa [f] using hlat
-
-/-- Routing `y` on path `0` and splitting `r - y` evenly across the `n` parallel paths `1, ..., n`
-is feasible in `unionOfPaths q n p ℓ r` when `0 < n` and `0 ≤ y ≤ r`. -/
-private theorem unionOfPaths_isFeasible_split {q n p : ℕ} {ℓ : ℝ → ℝ} {r y : ℝ}
-    (hn : 0 < n) (hy : 0 ≤ y) (hyr : y ≤ r) :
-    let g : Fin (n + 1) → ℝ := Fin.cases y (fun _ => (r - y) / n)
-    (unionOfPaths q n p ℓ r).IsFeasible g := by
-  intro g
-  refine ⟨fun x => ?_, fun _ => ?_⟩
-  · refine Fin.cases hy (fun _ => div_nonneg (sub_nonneg.2 hyr) (Nat.cast_nonneg n)) x
-  · have hnR : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hn.ne'
-    simp [unionOfPaths, Fin.sum_univ_succ, g, mul_div_cancel₀ _ hnR]
-
-/-- Union-of-paths lower bound for any latency `ℓ` positive and right-continuous at `0`
-(following [Roughgarden2003], Lemma 4.8, p. 17): every `β` strictly below the Pigou ratio
-`r * ℓ r / (y * ℓ y + (r - y) * ℓ r)` is exceeded by `cost f / cost g` in a union-of-paths
-network whose every edge has latency `ℓ` itself. -/
-private theorem exists_unionOfPaths_lt_cost {ℓ : ℝ → ℝ} {r y β : ℝ}
-    (hr : 0 < r) (hy : 0 ≤ y) (hyr : y < r)
-    (hℓ0 : 0 < ℓ 0) (hℓr : ℓ 0 ≤ ℓ r) (hℓ_pos : ∀ z, 0 ≤ z → z ≤ r → 0 < ℓ z)
-    (hcont : ∀ ε > 0, ∃ δ > 0, ∀ z, 0 ≤ z → z < δ → ℓ z < ℓ 0 + ε)
-    (hβ : β < r * ℓ r / (y * ℓ y + (r - y) * ℓ r)) :
-    ∃ (q n p : ℕ) (f g : Fin (n + 1) → ℝ),
-      (unionOfPaths q n p ℓ r).IsWardrop f ∧ (unionOfPaths q n p ℓ r).IsFeasible g ∧
-        0 < (unionOfPaths q n p ℓ r).cost g ∧
-        β * (unionOfPaths q n p ℓ r).cost g < (unionOfPaths q n p ℓ r).cost f := by
-  have hℓr_pos : 0 < ℓ r := lt_of_lt_of_le hℓ0 hℓr
-  have hℓy_pos : 0 < ℓ y := hℓ_pos y hy hyr.le
-  have hry_pos : 0 < r - y := sub_pos.2 hyr
-  have hD_pos : 0 < y * ℓ y + (r - y) * ℓ r := by positivity
-  by_cases hβ0 : β ≤ 0
-  · obtain ⟨p, hp⟩ := exists_nat_gt (ℓ r / ℓ 0)
-    have hlat : ((1 : ℕ) : ℝ) * ℓ r ≤ (p : ℝ) * ℓ 0 := by
-      have h1 := (div_lt_iff₀ hℓ0).1 hp
-      simp only [Nat.cast_one, one_mul]
-      linarith
-    let f : Fin (1 + 1) → ℝ := Fin.cases r (fun _ => 0)
-    have hw := unionOfPaths_isWardrop_allZero (q := 1) (n := 1) (p := p) (ℓ := ℓ) hr.le hlat
-    have hcost_f : (unionOfPaths 1 1 p ℓ r).cost f = r * ℓ r := by
-      obtain ⟨hl0, hlS⟩ := unionOfPaths_pathLatency 1 1 p ℓ r f
-      simp [cost, Fin.sum_univ_succ, hl0, hlS, f]
-    have hcf_pos : 0 < (unionOfPaths 1 1 p ℓ r).cost f := by rw [hcost_f]; positivity
-    refine ⟨1, 1, p, f, f, hw, hw.1, hcf_pos, ?_⟩
-    have hneg : β * (unionOfPaths 1 1 p ℓ r).cost f ≤ 0 :=
-      mul_nonpos_of_nonpos_of_nonneg hβ0 hcf_pos.le
-    linarith
-  · push Not at hβ0
-    have hβD : β * (y * ℓ y + (r - y) * ℓ r) < r * ℓ r := (lt_div_iff₀ hD_pos).1 hβ
-    set gap := r * ℓ r - β * (y * ℓ y + (r - y) * ℓ r)
-    have hgap : 0 < gap := sub_pos.2 hβD
-    set ε := gap / (2 * β * (r - y))
-    have hε : 0 < ε := by positivity
-    set c := ℓ r / ℓ 0
-    have hc : 1 ≤ c := (one_le_div hℓ0).2 hℓr
-    set ε₂ := ε / (2 * ℓ 0)
-    have hε₂ : 0 < ε₂ := by positivity
-    obtain ⟨q, hq_gt⟩ := exists_nat_gt (1 / ε₂)
-    have hq_pos : 0 < q := by
-      by_contra hq0
-      have hq' : q = 0 := Nat.eq_zero_of_not_pos hq0
-      subst hq'
-      have : (0 : ℝ) < 1 / ε₂ := by positivity
-      linarith
-    have hqR : (0 : ℝ) < q := Nat.cast_pos.2 hq_pos
-    have h1q : 1 / (q : ℝ) < ε₂ :=
-      (div_lt_iff₀ hqR).2 (by linarith [(div_lt_iff₀ hε₂).1 hq_gt])
-    set p : ℕ := Nat.ceil ((q : ℝ) * c)
-    have hp_ge : (q : ℝ) * c ≤ (p : ℝ) := Nat.le_ceil _
-    have hp_lt : (p : ℝ) < (q : ℝ) * c + 1 := Nat.ceil_lt_add_one (by positivity)
-    have hlat : (q : ℝ) * ℓ r ≤ (p : ℝ) * ℓ 0 := by
-      have h1 : (q : ℝ) * (ℓ r / ℓ 0) * ℓ 0 ≤ (p : ℝ) * ℓ 0 :=
-        mul_le_mul_of_nonneg_right hp_ge hℓ0.le
-      rwa [mul_assoc, div_mul_cancel₀ _ hℓ0.ne'] at h1
-    have hpq_lt : (p : ℝ) / q < c + ε₂ := by
-      rw [div_lt_iff₀ hqR]
-      have : 1 < (q : ℝ) * ε₂ := by linarith [(div_lt_iff₀ hqR).1 h1q]
-      linarith
-    set ε₁ := ε / (2 * (c + ε₂))
-    have hε₁ : 0 < ε₁ := by positivity
-    obtain ⟨δ, hδ, hδ_bound⟩ := hcont ε₁ hε₁
-    obtain ⟨n, hn_gt⟩ := exists_nat_gt ((r - y) / δ)
-    have hn_pos : 0 < n := by
-      by_contra hn0
-      have hn' : n = 0 := Nat.eq_zero_of_not_pos hn0
-      subst hn'
-      have : (0 : ℝ) < (r - y) / δ := by positivity
-      linarith
-    have hnR : (0 : ℝ) < n := Nat.cast_pos.2 hn_pos
-    have hz_lt : (r - y) / n < δ :=
-      (div_lt_iff₀ hnR).2 (by linarith [(div_lt_iff₀ hδ).1 hn_gt])
-    have hz_nonneg : 0 ≤ (r - y) / n := by positivity
-    have hz_le_r : (r - y) / n ≤ r := by
-      have h1 : (1 : ℝ) ≤ n := Nat.one_le_cast.2 hn_pos
-      have h2 : (r - y) / n ≤ r - y := div_le_self hry_pos.le h1
-      linarith
-    have hℓz_lt : ℓ ((r - y) / n) < ℓ 0 + ε₁ := hδ_bound _ hz_nonneg hz_lt
-    have hℓz_pos : 0 < ℓ ((r - y) / n) := hℓ_pos _ hz_nonneg hz_le_r
-    let f : Fin (n + 1) → ℝ := Fin.cases r (fun _ => 0)
-    let g : Fin (n + 1) → ℝ := Fin.cases y (fun _ => (r - y) / n)
-    have hw := unionOfPaths_isWardrop_allZero (q := q) (n := n) (p := p) (ℓ := ℓ) hr.le hlat
-    have hg := unionOfPaths_isFeasible_split (q := q) (n := n) (p := p) (ℓ := ℓ) hn_pos hy hyr.le
-    obtain ⟨hlf0, hlfS⟩ := unionOfPaths_pathLatency q n p ℓ r f
-    obtain ⟨hlg0, hlgS⟩ := unionOfPaths_pathLatency q n p ℓ r g
-    have hcost_f : (unionOfPaths q n p ℓ r).cost f = q * (r * ℓ r) := by
-      simp only [cost, Fin.sum_univ_succ, hlf0, hlfS, Fin.cases_zero, Fin.cases_succ, f, zero_mul,
-        Finset.sum_const_zero, add_zero]
-      ring
-    have hcost_g : (unionOfPaths q n p ℓ r).cost g =
-        q * (y * ℓ y + (r - y) * ((p : ℝ) / q) * ℓ ((r - y) / n)) := by
-      simp only [cost, Fin.sum_univ_succ, hlg0, hlgS, Fin.cases_zero, Fin.cases_succ, g,
-        Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-      field_simp [hqR.ne', hnR.ne']
-    have hprod_lt : ((p : ℝ) / q) * ℓ ((r - y) / n) < ℓ r + ε := by
-      have hpq_nonneg : 0 ≤ (p : ℝ) / q := by positivity
-      have h1 : ((p : ℝ) / q) * ℓ ((r - y) / n) ≤ ((p : ℝ) / q) * (ℓ 0 + ε₁) :=
-        mul_le_mul_of_nonneg_left hℓz_lt.le hpq_nonneg
-      have h2 : ((p : ℝ) / q) * (ℓ 0 + ε₁) < (c + ε₂) * (ℓ 0 + ε₁) :=
-        mul_lt_mul_of_pos_right hpq_lt (by positivity)
-      have h3 : (c + ε₂) * (ℓ 0 + ε₁) = ℓ r + ε := by
-        simp only [c, ε₁, ε₂]
-        have hcε₂ : ℓ r / ℓ 0 + ε / (2 * ℓ 0) ≠ 0 := by positivity
-        field_simp [hℓ0.ne', hcε₂]
-        ring
-      linarith
-    have hp_pos : (0 : ℝ) < p := lt_of_lt_of_le (by positivity) hp_ge
-    have hcg_pos : 0 < (unionOfPaths q n p ℓ r).cost g := by
-      rw [hcost_g]
-      positivity
-    refine ⟨q, n, p, f, g, hw, hg, hcg_pos, ?_⟩
-    rw [hcost_g, hcost_f]
-    have hstep1 : y * ℓ y + (r - y) * ((p : ℝ) / q) * ℓ ((r - y) / n) <
-        y * ℓ y + (r - y) * (ℓ r + ε) := by
-      have := mul_lt_mul_of_pos_left hprod_lt hry_pos
-      linarith
-    have hstep2 : β * (y * ℓ y + (r - y) * (ℓ r + ε)) = r * ℓ r - gap / 2 := by
-      simp only [ε, gap]
-      field_simp [hβ0.ne', hry_pos.ne']
-      ring
-    have hstep3 : β * (y * ℓ y + (r - y) * ((p : ℝ) / q) * ℓ ((r - y) / n)) < r * ℓ r := by
-      have := mul_lt_mul_of_pos_left hstep1 hβ0
-      linarith
-    nlinarith
-
 /-- Right upper semicontinuity of `mg1Latency u σ` at `0`. -/
 private theorem mg1Latency_right_cont_zero {u σ : ℝ} (hu : 0 < u) :
     ∀ ε > 0, ∃ δ > 0, ∀ z, 0 ≤ z → z < δ → mg1Latency u σ z < mg1Latency u σ 0 + ε := by
@@ -810,11 +597,11 @@ single-commodity union-of-paths network of rate `R_max` whose every edge has lat
 theorem exists_mg1_lt_cost {u σ R_max β : ℝ} (hR : 0 < R_max) (hRu : R_max < u)
     (hβ : β < mg1Bound u σ R_max) :
     ∃ (q n p : ℕ) (f g : Fin (n + 1) → ℝ),
-      (unionOfPaths q n p (mg1Latency u σ) R_max).IsWardrop f ∧
-      (unionOfPaths q n p (mg1Latency u σ) R_max).IsFeasible g ∧
-      0 < (unionOfPaths q n p (mg1Latency u σ) R_max).cost g ∧
-      β * (unionOfPaths q n p (mg1Latency u σ) R_max).cost g <
-        (unionOfPaths q n p (mg1Latency u σ) R_max).cost f := by
+      (unionOfPaths q n p (mg1Latency u σ) (mg1Latency u σ) R_max).IsWardrop f ∧
+      (unionOfPaths q n p (mg1Latency u σ) (mg1Latency u σ) R_max).IsFeasible g ∧
+      0 < (unionOfPaths q n p (mg1Latency u σ) (mg1Latency u σ) R_max).cost g ∧
+      β * (unionOfPaths q n p (mg1Latency u σ) (mg1Latency u σ) R_max).cost g <
+        (unionOfPaths q n p (mg1Latency u σ) (mg1Latency u σ) R_max).cost f := by
   have hu : 0 < u := lt_trans hR hRu
   obtain ⟨hy0, hyR, heq⟩ := mg1_pigou_eq (σ := σ) hu hR.le hRu
   set y := u - Real.sqrt (u * (u - R_max))
@@ -826,15 +613,9 @@ theorem exists_mg1_lt_cost {u σ R_max β : ℝ} (hR : 0 < R_max) (hRu : R_max <
     simp only [y]
     linarith
   have hℓ0 : 0 < mg1Latency u σ 0 := mg1Latency_pos hu le_rfl hu
-  have hℓr : mg1Latency u σ 0 ≤ mg1Latency u σ R_max := by
-    simp only [mg1Latency, zero_mul, zero_div, add_zero]
-    have hterm : 0 ≤ R_max * (1 + σ ^ 2 * u ^ 2) / (2 * u * (u - R_max)) := by
-      have : 0 < u - R_max := sub_pos.2 hRu
-      positivity
-    linarith
+  have hℓy : 0 < mg1Latency u σ y := mg1Latency_pos hu hy0 (lt_trans hy_lt hRu)
+  have hℓR : 0 < mg1Latency u σ R_max := mg1Latency_pos hu hR.le hRu
   have hD_pos : 0 < y * mg1Latency u σ y + (R_max - y) * mg1Latency u σ R_max := by
-    have hℓy : 0 < mg1Latency u σ y := mg1Latency_pos hu hy0 (lt_trans hy_lt hRu)
-    have hℓR : 0 < mg1Latency u σ R_max := mg1Latency_pos hu hR.le hRu
     have hry : 0 < R_max - y := sub_pos.2 hy_lt
     positivity
   have hratio : mg1Bound u σ R_max =
@@ -842,7 +623,7 @@ theorem exists_mg1_lt_cost {u σ R_max β : ℝ} (hR : 0 < R_max) (hRu : R_max <
         (y * mg1Latency u σ y + (R_max - y) * mg1Latency u σ R_max) := by
     rw [eq_div_iff hD_pos.ne']
     exact heq.symm
-  exact exists_unionOfPaths_lt_cost hR hy0 hy_lt hℓ0 hℓr
+  exact exists_unionOfPaths_lt_cost hR hy0 hy_lt hℓR hℓy.le hℓ0
     (fun z hz hzr => mg1Latency_pos hu hz (lt_of_le_of_lt hzr hRu))
     (mg1Latency_right_cont_zero hu) (hratio ▸ hβ)
 
@@ -868,8 +649,9 @@ theorem mg1Bound_le_iff {u_min R_max β : ℝ} (hR : 0 < R_max) (hRu : R_max < u
     obtain ⟨q, n, p', f, g, hw, hg, -, hgt⟩ :=
       exists_mg1_lt_cost (σ := p.2) hR (lt_of_lt_of_le hRu (hL p hp)) (not_le.1 hlt)
     have hbound := hall Unit (Fin (n + 1)) (Fin q ⊕ Fin n × Fin p')
-      (unionOfPaths q n p' (mg1Latency p.1 p.2) R_max) (fun _ => p.1) (fun _ => p.2) f g
-      (fun _ => hp) (fun _ => rfl) (by simp [unionOfPaths]) hw hg
+      (unionOfPaths q n p' (mg1Latency p.1 p.2) (mg1Latency p.1 p.2) R_max)
+      (fun _ => p.1) (fun _ => p.2) f g
+      (fun _ => hp) (fun e => by cases e <;> rfl) (by simp [unionOfPaths]) hw hg
     linarith
 
 /-- **Union-of-paths tightness for M/M/1 queueing latencies** ([Roughgarden2003], Proposition 5.3,
@@ -880,18 +662,21 @@ single-commodity union-of-paths network of rate `R_max` whose every edge has lat
 theorem exists_mm1_lt_cost {u_min R_max β : ℝ} (hR : 0 < R_max) (hRu : R_max < u_min)
     (hβ : β < mm1Bound u_min R_max) :
     ∃ (q n p : ℕ) (f g : Fin (n + 1) → ℝ),
-      (unionOfPaths q n p (mm1Latency u_min) R_max).IsWardrop f ∧
-      (unionOfPaths q n p (mm1Latency u_min) R_max).IsFeasible g ∧
-      0 < (unionOfPaths q n p (mm1Latency u_min) R_max).cost g ∧
-      β * (unionOfPaths q n p (mm1Latency u_min) R_max).cost g <
-        (unionOfPaths q n p (mm1Latency u_min) R_max).cost f := by
+      (unionOfPaths q n p (mm1Latency u_min) (mm1Latency u_min) R_max).IsWardrop f ∧
+      (unionOfPaths q n p (mm1Latency u_min) (mm1Latency u_min) R_max).IsFeasible g ∧
+      0 < (unionOfPaths q n p (mm1Latency u_min) (mm1Latency u_min) R_max).cost g ∧
+      β * (unionOfPaths q n p (mm1Latency u_min) (mm1Latency u_min) R_max).cost g <
+        (unionOfPaths q n p (mm1Latency u_min) (mm1Latency u_min) R_max).cost f := by
   have hu : 0 < u_min := lt_trans hR hRu
   have hβ' : β < mg1Bound u_min u_min⁻¹ R_max := by rwa [mg1Bound_inv_eq_mm1Bound hu]
   obtain ⟨q, n, p, f, g, hw, hg, hcg, hgt⟩ := exists_mg1_lt_cost hR hRu hβ'
   have hlat_eq : ∀ {h : Fin (n + 1) → ℝ},
-      (unionOfPaths q n p (mg1Latency u_min u_min⁻¹) R_max).IsFeasible h →
-      ∀ x, (unionOfPaths q n p (mg1Latency u_min u_min⁻¹) R_max).pathLatency h x =
-        (unionOfPaths q n p (mm1Latency u_min) R_max).pathLatency h x := by
+      (unionOfPaths q n p (mg1Latency u_min u_min⁻¹)
+        (mg1Latency u_min u_min⁻¹) R_max).IsFeasible h →
+      ∀ x,
+        (unionOfPaths q n p (mg1Latency u_min u_min⁻¹)
+          (mg1Latency u_min u_min⁻¹) R_max).pathLatency h x =
+        (unionOfPaths q n p (mm1Latency u_min) (mm1Latency u_min) R_max).pathLatency h x := by
     intro h hh x
     have hle_all : ∀ z : Fin (n + 1), h z < u_min := by
       intro z
@@ -901,15 +686,19 @@ theorem exists_mm1_lt_cost {u_min R_max β : ℝ} (hR : 0 < R_max) (hRu : R_max 
         rw [← hsum]
         exact Finset.single_le_sum (fun y _ => hh.1 y) (Finset.mem_univ z)
       exact lt_of_le_of_lt hz_le hRu
-    obtain ⟨hl10, hl1S⟩ := unionOfPaths_pathLatency q n p (mg1Latency u_min u_min⁻¹) R_max h
-    obtain ⟨hl20, hl2S⟩ := unionOfPaths_pathLatency q n p (mm1Latency u_min) R_max h
+    obtain ⟨hl10, hl1S⟩ := unionOfPaths_pathLatency q n p
+      (mg1Latency u_min u_min⁻¹) (mg1Latency u_min u_min⁻¹) R_max h
+    obtain ⟨hl20, hl2S⟩ := unionOfPaths_pathLatency q n p
+      (mm1Latency u_min) (mm1Latency u_min) R_max h
     refine Fin.cases ?_ (fun k => ?_) x
     · rw [hl10, hl20, mg1Latency_inv_eq_mm1Latency hu.ne' (hle_all 0).ne]
     · rw [hl1S k, hl2S k, mg1Latency_inv_eq_mm1Latency hu.ne' (hle_all k.succ).ne]
   have hcost_eq : ∀ {h : Fin (n + 1) → ℝ},
-      (unionOfPaths q n p (mg1Latency u_min u_min⁻¹) R_max).IsFeasible h →
-      (unionOfPaths q n p (mg1Latency u_min u_min⁻¹) R_max).cost h =
-        (unionOfPaths q n p (mm1Latency u_min) R_max).cost h := fun hh =>
+      (unionOfPaths q n p (mg1Latency u_min u_min⁻¹)
+        (mg1Latency u_min u_min⁻¹) R_max).IsFeasible h →
+      (unionOfPaths q n p (mg1Latency u_min u_min⁻¹)
+        (mg1Latency u_min u_min⁻¹) R_max).cost h =
+        (unionOfPaths q n p (mm1Latency u_min) (mm1Latency u_min) R_max).cost h := fun hh =>
     Finset.sum_congr rfl fun x _ => by rw [hlat_eq hh x]
   refine ⟨q, n, p, f, g, ⟨hw.1, fun x y hxy hpos => ?_⟩, hg, ?_, ?_⟩
   · rw [← hlat_eq hw.1 x, ← hlat_eq hw.1 y]
@@ -943,8 +732,8 @@ theorem mm1Bound_le_iff {u_min R_max β : ℝ} (hR : 0 < R_max) (hRu : R_max < u
     by_contra hlt
     obtain ⟨q, n, p, f, g, hw, hg, -, hgt⟩ := exists_mm1_lt_cost hR hRu (not_le.1 hlt)
     have hbound := hall Unit (Fin (n + 1)) (Fin q ⊕ Fin n × Fin p)
-      (unionOfPaths q n p (mm1Latency u_min) R_max) (fun _ => u_min) f g
-      (fun _ => le_rfl) (fun _ => rfl) (by simp [unionOfPaths]) hw hg
+      (unionOfPaths q n p (mm1Latency u_min) (mm1Latency u_min) R_max) (fun _ => u_min) f g
+      (fun _ => le_rfl) (fun e => by cases e <;> rfl) (by simp [unionOfPaths]) hw hg
     linarith
 
 end Tightness

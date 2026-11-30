@@ -100,17 +100,17 @@ example :
 (`4 / 3 < 15 / 11`). -/
 example :
     (∃ (q n p : ℕ) (f g : Fin (n + 1) → ℝ),
-      (unionOfPaths q n p (mm1Latency 4) 3).IsWardrop f ∧
-      (unionOfPaths q n p (mm1Latency 4) 3).IsFeasible g ∧
-      0 < (unionOfPaths q n p (mm1Latency 4) 3).cost g ∧
-      (14 / 10 : ℝ) * (unionOfPaths q n p (mm1Latency 4) 3).cost g <
-        (unionOfPaths q n p (mm1Latency 4) 3).cost f) ∧
+      (unionOfPaths q n p (mm1Latency 4) (mm1Latency 4) 3).IsWardrop f ∧
+      (unionOfPaths q n p (mm1Latency 4) (mm1Latency 4) 3).IsFeasible g ∧
+      0 < (unionOfPaths q n p (mm1Latency 4) (mm1Latency 4) 3).cost g ∧
+      (14 / 10 : ℝ) * (unionOfPaths q n p (mm1Latency 4) (mm1Latency 4) 3).cost g <
+        (unionOfPaths q n p (mm1Latency 4) (mm1Latency 4) 3).cost f) ∧
     (∃ (q n p : ℕ) (f g : Fin (n + 1) → ℝ),
-      (unionOfPaths q n p (mg1Latency 4 0) 3).IsWardrop f ∧
-      (unionOfPaths q n p (mg1Latency 4 0) 3).IsFeasible g ∧
-      0 < (unionOfPaths q n p (mg1Latency 4 0) 3).cost g ∧
-      (4 / 3 : ℝ) * (unionOfPaths q n p (mg1Latency 4 0) 3).cost g <
-        (unionOfPaths q n p (mg1Latency 4 0) 3).cost f) := by
+      (unionOfPaths q n p (mg1Latency 4 0) (mg1Latency 4 0) 3).IsWardrop f ∧
+      (unionOfPaths q n p (mg1Latency 4 0) (mg1Latency 4 0) 3).IsFeasible g ∧
+      0 < (unionOfPaths q n p (mg1Latency 4 0) (mg1Latency 4 0) 3).cost g ∧
+      (4 / 3 : ℝ) * (unionOfPaths q n p (mg1Latency 4 0) (mg1Latency 4 0) 3).cost g <
+        (unionOfPaths q n p (mg1Latency 4 0) (mg1Latency 4 0) 3).cost f) := by
   have hsqrt4 : Real.sqrt 4 = 2 := by
     rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
   refine ⟨exists_mm1_lt_cost (by norm_num) (by norm_num) ?_,
