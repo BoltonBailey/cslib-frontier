@@ -3442,6 +3442,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamirNIZK
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Gate
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Perturbation
 public import CslibFrontier.Computability.Complexity.Classes.NP
+public import CslibFrontier.Algorithms.Algebra.CantorZassenhaus
 public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint.Tuple.Semantics
 public import CslibFrontier.DataStructure.BTree.NodeAccess.Basic
 public import CslibFrontier.Logics.Propositional.CNF.KWiseIndependent
