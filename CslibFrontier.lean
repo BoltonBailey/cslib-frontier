@@ -6063,6 +6063,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.SpectralSample
 public import CslibFrontier.Crypto.Protocols.UC.DistributedProtocol
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRouting
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
+public import CslibFrontier.Algorithms.Lean.StableMatching.Roommates
 public import CslibFrontier.Computability.Complexity.Classes.PP.TruthTable
 public import CslibFrontier.Computability.Complexity.Problems.TQBF
 public import CslibFrontier.Logics.Propositional.CNF.ImplicationCycle
