@@ -1438,6 +1438,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.GameTheory.Bimatrix.CostGame
 public import CslibFrontier.DataStructure.Dictionary.Spillover
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.Run
+public import CslibFrontier.GameTheory.Security.CensorshipResistance
 public import CslibFrontier.Foundations.Control.Except
 public import CslibFrontier.Computability.LocallyDecodable.Smoothing
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Guarded
