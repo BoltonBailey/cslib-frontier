@@ -8,8 +8,8 @@ import CslibFrontier.Computability.Circuit.Boolean.AC0
 import CslibFrontier.MachineLearning.UniformLearning.AC0
 import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour
 
-/-! Nonvacuity checks for learning from uniform random examples and the low-degree algorithm, and
-for learning with membership queries and the Kushilevitz–Mansour algorithm. -/
+/-! Nonvacuity checks for the sample-complexity and query-count steps on the noncomputable
+`lowDegreeLearner` and `kmLearner` (machine running time stays open on #2131). -/
 
 namespace CslibFrontierTests.FourierLearning
 
