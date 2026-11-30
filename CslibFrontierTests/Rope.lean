@@ -7,7 +7,7 @@ Authors: Paulo Matos
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.DataStructure.Rope.Split
+public import CslibFrontier.DataStructure.Rope.Edit
 -- `import all` so that `decide +kernel` can evaluate `Rope.ofList` on concrete inputs through
 -- `List.toChunks`, whose body Batteries does not expose.
 import all Batteries.Data.List.Basic
@@ -21,8 +21,8 @@ stale height cache, an oversized leaf, an empty leaf, an empty internal child an
 imbalance. `balanceNode` is checked in each rotation case, on both sides, and with an empty side.
 `join` is checked on spines that need a rotation, on both sides, and on equal heights, empty sides
 and small chunks. `splitAt` is checked at `0`, at the length, past the length, inside a chunk and
-between chunks.
-The boundary conventions of the later edit operations are checked on core lists.
+between chunks. The derived edits are checked inside a chunk, at the length, past the length, on
+reversed ranges and on the empty rope.
 -/
 
 public section
@@ -213,16 +213,46 @@ example : (splitAt rightSpine 4).1.toList = [0, 1, 2, 3] ∧
     (splitAt rightSpine 4).2.toList = [4] ∧
     IsWF 1 (splitAt rightSpine 4).1 ∧ (splitAt rightSpine 4).1.height ≤ 3 := by decide
 
-/-! ### Boundary conventions of the edit operations, on core lists -/
+/-! ### Derived edits -/
 
-example : [1, 2, 3].splitAt 5 = ([1, 2, 3], []) := rfl
-example : [1, 2, 3].insertIdx 3 0 = [1, 2, 3, 0] := rfl
-example : [1, 2, 3].insertIdx 4 0 = [1, 2, 3] := rfl
-example : [1, 2, 3].set 3 0 = [1, 2, 3] := rfl
-example : [1, 2, 3, 4].extract 1 3 = [2, 3] := rfl
-example : [1, 2, 3, 4].extract 3 1 = [] := rfl
-example : [1, 2, 3, 4].take 1 ++ [1, 2, 3, 4].drop 3 = [1, 4] := rfl
-/-- Reversed erase endpoints would duplicate elements, so erase guards on `i ≤ j`. -/
-example : [1, 2, 3, 4].take 3 ++ [1, 2, 3, 4].drop 1 = [1, 2, 3, 2, 3, 4] := rfl
+/-- Insertion inside the chunk `[3, 4]`, at the length (an append) and past the length (the
+identity). -/
+example : (insertAt fiveInPairs 3 9).toList = [1, 2, 3, 9, 4, 5] ∧
+    IsWF 2 (insertAt fiveInPairs 3 9) ∧
+    (insertAt fiveInPairs 5 9).toList = [1, 2, 3, 4, 5, 9] ∧
+    (insertAt fiveInPairs 6 9).toList = [1, 2, 3, 4, 5] := by decide +kernel
+
+example : insertAt rightSpine 6 9 = rightSpine := rfl
+example : insertAt (.empty : Rope ℕ) 0 9 = singleton 9 := rfl
+
+/-- Extraction across a chunk boundary, past the length, and on a reversed range. -/
+example : (extract fiveInPairs 1 4).toList = [2, 3, 4] ∧ IsWF 2 (extract fiveInPairs 1 4) ∧
+    (extract fiveInPairs 3 9).toList = [4, 5] := by decide +kernel
+
+example : extract rightSpine 3 1 = .empty := rfl
+example : extract (.empty : Rope ℕ) 0 2 = .empty := rfl
+
+/-- Erasure across a chunk boundary and up to past the length. A reversed range is the identity:
+the list `take 3 ++ drop 1` would duplicate elements. -/
+example : (erase fiveInPairs 1 4).toList = [1, 5] ∧ IsWF 2 (erase fiveInPairs 1 4) ∧
+    (erase fiveInPairs 2 9).toList = [1, 2] := by decide +kernel
+
+example : erase rightSpine 3 1 = rightSpine := rfl
+example : erase (.empty : Rope ℕ) 0 2 = .empty := rfl
+
+/-- Replacement inside a chunk and of the last element. At or past the length it is the
+identity. -/
+example : (set fiveInPairs 2 9).toList = [1, 2, 9, 4, 5] ∧ IsWF 2 (set fiveInPairs 2 9) ∧
+    (set fiveInPairs 4 9).toList = [1, 2, 3, 4, 9] := by decide +kernel
+
+example : set rightSpine 5 9 = rightSpine := rfl
+example : set (.empty : Rope ℕ) 0 9 = .empty := rfl
+
+/-- Edits deep on the right spine of a rope of height `3` stay well-formed and within the height
+bounds. -/
+example : (insertAt rightSpine 4 9).toList = [0, 1, 2, 3, 9, 4] ∧
+    IsWF 1 (insertAt rightSpine 4 9) ∧ (insertAt rightSpine 4 9).height ≤ 5 ∧
+    (erase rightSpine 1 4).toList = [0, 4] ∧ IsWF 1 (erase rightSpine 1 4) ∧
+    (set rightSpine 3 9).toList = [0, 1, 2, 9, 4] ∧ IsWF 1 (set rightSpine 3 9) := by decide
 
 end CslibFrontierTests.Rope

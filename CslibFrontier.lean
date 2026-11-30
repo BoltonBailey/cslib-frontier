@@ -446,6 +446,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.WordRAM.ExactLog
 public import CslibFrontier.DataStructure.Queue.Memory.Transfer
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledSigns
+public import CslibFrontier.DataStructure.Rope.Edit
 public import CslibFrontier.Foundations.Algebra.Shear
 public import CslibFrontier.Computability.StreamArithmetic.Primitives
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SplitFeasibility
@@ -7461,6 +7462,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.D
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Ring
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationHardness
 public import CslibFrontier.Computability.Complexity.Problems.TQBF.Closed
+public import CslibFrontier.Foundations.Data.List.InsertIdx
 public import CslibFrontier.Algorithms.Lean.MaxFlow.HopcroftKarp
 public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier.Encoding
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
