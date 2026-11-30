@@ -47,6 +47,11 @@ trail is a list. It agrees with `checkLRATRat` on every formula and certificate
 accepts every certificate of the RUP-only checker `Cslib.Logic.PL.CNF.checkLRUP`
 (`Cslib.Logic.PL.CNF.checkLRATRat_of_checkLRUP`).
 
+With PR steps, `Cslib.Logic.PL.CNF.checkLPRKernel` checks LPR certificates
+[Tan et al.][TanHeuleMyreen2021] as `Cslib.Logic.PL.CNF.checkLPR` does
+(`Cslib.Logic.PL.CNF.checkLPRKernel_eq_checkLPR`): a PR step runs the check
+`Cslib.Logic.PL.CNF.prWith` on the trie, as a RAT step runs `ratWith`.
+
 It is the checker for kernel reduction. In compiled and interpreted code the array-based
 `Cslib.Logic.PL.CNF.checkLRATFast` is faster, by 4.8 to 6.5 times compiled on SATLIB-scale
 certificates and by 1.8 to 4 times interpreted on `lrat_tauto`'s; in the kernel this checker is
@@ -57,17 +62,22 @@ measurements are in the module docstring of `checkLRATFast`.
 
 * `Cslib.Logic.PL.CNF.ClauseTrie`: the clause database.
 * `Cslib.Logic.PL.CNF.checkLRATKernel`: the checker.
+* `Cslib.Logic.PL.CNF.checkLPRKernel`: the checker with PR steps.
 
 ## Main results
 
 * `Cslib.Logic.PL.CNF.ClauseTrie.get_insert`, `Cslib.Logic.PL.CNF.ClauseTrie.get_erase`: reading
   the trie after storing or deleting a clause.
 * `Cslib.Logic.PL.CNF.checkLRATKernel_eq_checkLRATRat`: the checker agrees with `checkLRATRat`.
+* `Cslib.Logic.PL.CNF.checkLPRKernel_eq_checkLPR`: the checker with PR steps agrees with
+  `checkLPR`.
 
 ## References
 
 * [L. Cruz-Filipe, M. J. H. Heule, W. A. Hunt, Jr., M. Kaufmann and P. Schneider-Kamp,
   *Efficient Certified RAT Verification*][CruzFilipeHeuleHuntKaufmannSchneiderKamp2017]
+* [Y. K. Tan, M. J. H. Heule and M. O. Myreen, *cake_lpr: Verified Propagation Redundancy
+  Checking in CakeML*][TanHeuleMyreen2021]
 -/
 
 @[expose] public section
@@ -330,18 +340,28 @@ private theorem propagateKernel_eq (db : ClauseTrie) (hs : List ℕ) :
         rw [testBit_or_litCode, hmask]
         by_cases hl : l' = l <;> simp [hl]
 
-/-- The checker on a clause database. -/
-def checkLRATKernelAux : ClauseTrie → List LRAT.IntAction → Bool
+/-- The checker on a clause database, with PR steps if `lpr`. -/
+def checkLRATKernelAux (lpr : Bool) : ClauseTrie → List LRAT.IntAction → Bool
   | _, [] => false
   | db, .addEmpty _ hints :: _ => propagateKernel db 0 hints.toList
   | db, .addRup id c hints :: rest =>
-    propagateKernel db (litMask ((Clause.ofDIMACS c.toList).map Std.Sat.Literal.negate))
-        hints.toList &&
-      checkLRATKernelAux (db.insert id (some (Clause.ofDIMACS c.toList))) rest
+    match readWitness lpr (Clause.ofDIMACS c.toList) with
+    | some (cl, w) =>
+      prWith db.get db.all cl w hints.toList [] &&
+        checkLRATKernelAux lpr (db.insert id (some cl)) rest
+    | none =>
+      propagateKernel db (litMask ((Clause.ofDIMACS c.toList).map Std.Sat.Literal.negate))
+          hints.toList &&
+        checkLRATKernelAux lpr (db.insert id (some (Clause.ofDIMACS c.toList))) rest
   | db, .addRat id c _ rup rat :: rest =>
-    ratWith db.get db.all (Clause.ofDIMACS c.toList) rup.toList (ratHintList rat) &&
-      checkLRATKernelAux (db.insert id (some (Clause.ofDIMACS c.toList))) rest
-  | db, .del ids :: rest => checkLRATKernelAux (db.eraseAll ids.toList) rest
+    match readWitness lpr (Clause.ofDIMACS c.toList) with
+    | some (cl, w) =>
+      prWith db.get db.all cl w rup.toList (ratHintList rat) &&
+        checkLRATKernelAux lpr (db.insert id (some cl)) rest
+    | none =>
+      ratWith db.get db.all (Clause.ofDIMACS c.toList) rup.toList (ratHintList rat) &&
+        checkLRATKernelAux lpr (db.insert id (some (Clause.ofDIMACS c.toList))) rest
+  | db, .del ids :: rest => checkLRATKernelAux lpr (db.eraseAll ids.toList) rest
 
 /-- **The LRAT checker for kernel reduction**: it accepts exactly the certificates that
 `CNF.checkLRATRat` accepts (`CNF.checkLRATKernel_eq_checkLRATRat`), RAT steps included, with the
@@ -349,38 +369,65 @@ clauses of `φ` numbered from `1`. Clauses are looked up in a binary trie keyed 
 literals assumed true in a RUP step are the bits set in a natural number. It is for kernel
 reduction (`decide`); compiled and interpreted code should use the faster `CNF.checkLRATFast`. -/
 def checkLRATKernel (φ : CNF ℕ) (cert : Array LRAT.IntAction) : Bool :=
-  checkLRATKernelAux (ClauseTrie.ofList φ.lratDB) cert.toList
+  checkLRATKernelAux false (ClauseTrie.ofList φ.lratDB) cert.toList
+
+/-- **The LPR checker for kernel reduction**: it accepts exactly the certificates that
+`CNF.checkLPR` accepts (`CNF.checkLPRKernel_eq_checkLPR`), on the trie and the bitmasks of
+`CNF.checkLRATKernel`. -/
+def checkLPRKernel (φ : CNF ℕ) (cert : Array LRAT.IntAction) : Bool :=
+  checkLRATKernelAux true (ClauseTrie.ofList φ.lratDB) cert.toList
 
 /-! ### Agreement with the reference checker -/
 
-private theorem checkLRATKernelAux_eq {db : ClauseTrie} {L : List (ℕ × Clause ℕ)}
+private theorem checkLRATKernelAux_eq (lpr : Bool) {db : ClauseTrie} {L : List (ℕ × Clause ℕ)}
     (hdb : ∀ n, db.get n = L.lookup n) (cert : List LRAT.IntAction) :
-    checkLRATKernelAux db cert = checkLRATRatAux L cert := by
+    checkLRATKernelAux lpr db cert = checkLRATRatAux lpr L cert := by
   induction cert generalizing db L with
   | nil => rfl
   | cons a cert ih =>
     have hp : propagateWith db.get = propagateHints L := by rw [funext hdb]; rfl
+    have hins (id : ℕ) (cl : Clause ℕ) (n : ℕ) :
+        (db.insert id (some cl)).get n = ((id, cl) :: L).lookup n := by
+      rw [ClauseTrie.get_insert, hdb, List.lookup_cons_eq_ite]
+    have hall : db.all = allLookup L := all_eq_of_forall_lookup (lookup := (L.lookup ·))
+      (fun f => (ClauseTrie.all_eq_true db f).trans (by simp only [hdb]))
+      (fun _ => allLookup_eq_true)
     cases a with
     | addEmpty _ hints =>
       simp only [checkLRATKernelAux, checkLRATRatAux, ← hp]
       exact propagateKernel_eq db hints.toList (by simp)
     | addRup id c hints =>
-      simp only [checkLRATKernelAux, checkLRATRatAux, ← hp,
-        propagateKernel_eq db _ (testBit_litMask _)]
-      exact congrArg _ (ih fun n => by rw [ClauseTrie.get_insert, hdb, List.lookup_cons_eq_ite])
+      simp only [checkLRATKernelAux, checkLRATRatAux]
+      cases readWitness lpr (Clause.ofDIMACS c.toList) with
+      | some p =>
+        dsimp only
+        rw [ih (hins _ _), show db.get = (L.lookup ·) from funext hdb, hall]
+      | none =>
+        dsimp only
+        simp only [← hp, propagateKernel_eq db _ (testBit_litMask _)]
+        exact congrArg _ (ih (hins _ _))
     | addRat id c _ rup rat =>
       simp only [checkLRATKernelAux, checkLRATRatAux]
-      rw [ih fun n => by rw [ClauseTrie.get_insert, hdb, List.lookup_cons_eq_ite],
-        show db.get = (L.lookup ·) from funext hdb,
-        ratWith_congr (fun f => (ClauseTrie.all_eq_true db f).trans (by simp only [hdb]))
-          (fun _ => allLookup_eq_true)]
+      cases readWitness lpr (Clause.ofDIMACS c.toList) with
+      | some p =>
+        dsimp only
+        rw [ih (hins _ _), show db.get = (L.lookup ·) from funext hdb, hall]
+      | none =>
+        dsimp only
+        rw [ih (hins _ _), show db.get = (L.lookup ·) from funext hdb, hall]
     | del ids =>
       exact ih fun n => by rw [ClauseTrie.get_eraseAll, hdb, List.lookup_filter_not_contains]
 
 /-- **The kernel checker agrees with the reference checker** on every formula and certificate. -/
 theorem checkLRATKernel_eq_checkLRATRat (φ : CNF ℕ) (cert : Array LRAT.IntAction) :
     checkLRATKernel φ cert = checkLRATRat φ cert :=
-  checkLRATKernelAux_eq (ClauseTrie.get_ofList _) cert.toList
+  checkLRATKernelAux_eq false (ClauseTrie.get_ofList _) cert.toList
+
+/-- **The kernel LPR checker agrees with the reference LPR checker** on every formula and
+certificate. -/
+theorem checkLPRKernel_eq_checkLPR (φ : CNF ℕ) (cert : Array LRAT.IntAction) :
+    checkLPRKernel φ cert = checkLPR φ cert :=
+  checkLRATKernelAux_eq true (ClauseTrie.get_ofList _) cert.toList
 
 end CNF
 

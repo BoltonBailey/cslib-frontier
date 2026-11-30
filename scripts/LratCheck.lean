@@ -11,8 +11,10 @@ import CslibFrontier.Logics.Propositional.CNF.LRATFile
 `lake exe lrat_check FORMULA.cnf PROOF.lrat` reads a DIMACS CNF file and an LRAT proof, text or
 binary, and checks the proof with `Cslib.Logic.PL.CNF.checkDIMACSLRAT`: Lean core's LRAT parser
 and the array checker `Cslib.Logic.PL.CNF.checkLRATFast`, which checks RUP and RAT steps and
-deletions. Both files are read as bytes; the formula must be valid UTF-8 and is decoded with
-`String.fromUTF8?`.
+deletions. With `--lpr` before the files it reads the proof as an LPR proof, whose clause lines
+may carry a PR witness after a repeated first literal, and checks it with
+`Cslib.Logic.PL.CNF.checkLPRFast`. Both files are read as bytes; the formula must be valid UTF-8
+and is decoded with `String.fromUTF8?`.
 
 Standard output is exactly one verdict line. It is `s VERIFIED UNSAT`, as `cake_lpr` prints, with
 exit code `0` when the proof is accepted, and `s REJECTED` with the reason and exit code `1`
@@ -30,8 +32,11 @@ not verified.
 open Cslib.Logic.PL
 
 def main (args : List String) : IO UInt32 := do
-  let [cnfPath, proofPath] := args
-    | IO.eprintln "usage: lrat_check FORMULA.cnf PROOF.lrat"; return 2
+  let (lpr, files) := match args with
+    | "--lpr" :: files => (true, files)
+    | files => (false, files)
+  let [cnfPath, proofPath] := files
+    | IO.eprintln "usage: lrat_check [--lpr] FORMULA.cnf PROOF.lrat"; return 2
   let t₀ ← IO.monoMsNow
   let mut cnfBytes := ByteArray.empty
   let mut proof := ByteArray.empty
@@ -44,7 +49,7 @@ def main (args : List String) : IO UInt32 := do
   let t₁ ← IO.monoMsNow
   let verdict : Except String Unit := match String.fromUTF8? cnfBytes with
     | none => .error "cannot read the formula: it is not valid UTF-8"
-    | some cnf => CNF.checkDIMACSLRAT cnf proof
+    | some cnf => CNF.checkDIMACSLRAT cnf proof lpr
   match verdict with
   | .ok () =>
     let t₂ ← IO.monoMsNow
