@@ -617,7 +617,6 @@ def conjunctionDAG : DecomposableDAG (Fin 2) Bool (Option (Fin 2)) where
     | none => univ
     | some i => {i}
   root := none
-  scope_root := rfl
   gate
     | none => .product (some 0) (some 1)
     | some _ => .leaf

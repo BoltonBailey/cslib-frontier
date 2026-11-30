@@ -75,6 +75,35 @@ def andNot3 : NNF (Fin 3) (Fin 3) where
 example : coverNumberFun true andNot3.toFun ≤ 3 :=
   NNF.coverNumberFun_le_size (by unfold NNF.IsDecomposable; decide) (by decide)
 
+/-! ### Embedding `NNF` into `DecomposableDAG` -/
+
+private theorem andNot_isDecomposable : andNot.IsDecomposable := by
+  unfold NNF.IsDecomposable; decide
+
+private theorem andNot_isDeterministic : andNot.IsDeterministic := by
+  unfold NNF.IsDeterministic; decide
+
+private theorem andNot3_isDecomposable : andNot3.IsDecomposable := by
+  unfold NNF.IsDecomposable; decide
+
+example : andNot_isDecomposable.toDecomposableDAG.accepted = andNot.toFun ⁻¹' {true} :=
+  andNot_isDecomposable.accepted_toDecomposableDAG
+
+example : andNot_isDecomposable.toDecomposableDAG.IsDeterministic :=
+  andNot_isDecomposable.isDeterministic_toDecomposableDAG andNot_isDeterministic
+
+example : andNot_isDecomposable.toDecomposableDAG.size ≤ 2 * andNot.size :=
+  andNot_isDecomposable.size_toDecomposableDAG_le
+
+/-- `andNot3` omits coordinate `2` from its root scope, so its `DecomposableDAG` is not smooth. -/
+example : ¬ andNot3_isDecomposable.toDecomposableDAG.IsSmooth := by
+  intro hs
+  have hmem : (2 : Fin 3) ∈ andNot3_isDecomposable.toDecomposableDAG.scope andNot3.root :=
+    hs.scope_root ▸ Set.mem_univ 2
+  have hmem' : (2 : Fin 3) ∈ andNot3.vars andNot3.root := hmem
+  revert hmem'
+  decide
+
 /-! ### A read-once program as a d-DNNF -/
 
 /-- Parity of three bits as a read-once branching program. -/

@@ -8,8 +8,10 @@ module
 
 public import CslibFrontier.Computability.BranchingProgram.ReadOnceParityArithmetic
 public import CslibFrontier.Computability.Circuit.Boolean.DeterministicDecomposableArithmetic
+public import CslibFrontier.Computability.Circuit.NNF.ReadOnce
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Algebra.Field.ZMod
+import Mathlib.Tactic.FinCases
 
 /-! Concrete `module` clients for the arithmetization of deterministic decomposable circuits and of
 read-once parity branching programs: sizes, syntactic multilinearity, values at the Boolean points
@@ -138,5 +140,65 @@ example : ∃ A : Circuit (arithSignature (ZMod 2)) 3 1, A.IsSyntacticallyMultil
     (A.ComputesMultilinear fun z => decide (twoOrders.AcceptsParity z)) ∧
     A.size ≤ 2 + 5 * twoOrders.wireCount :=
   twoOrders.exists_syntacticallyMultilinear twoOrders_isReadOnce
+
+/-! ### 4. Bridging d-DNNFs (`NNF`) and `ReadOnceProgram` into d-Ds and arithmetization -/
+
+/-- `(x 0 ∧ ¬x 1) ∨ (¬x 0 ∧ x 1)` as a 7-node d-DNNF (`NNF`). -/
+def xorNNF : NNF (Fin 2) (Fin 7) where
+  gate := ![.lit 0 true, .lit 1 false, .lit 0 false, .lit 1 true, .and 0 1, .and 2 3, .or 4 5]
+  rank := ![0, 0, 0, 0, 1, 1, 2]
+  and_lt v l r h := by fin_cases v <;> cases h <;> decide
+  or_lt v l r h := by fin_cases v <;> cases h; decide
+  root := 6
+
+theorem xorNNF_isDecomposable : xorNNF.IsDecomposable := by
+  unfold NNF.IsDecomposable; decide
+
+theorem xorNNF_isDeterministic : xorNNF.IsDeterministic := by
+  unfold NNF.IsDeterministic; decide
+
+example : xorNNF.toCircuit.IsDeterministicDecomposable :=
+  xorNNF.isDeterministicDecomposable_toCircuit xorNNF_isDecomposable xorNNF_isDeterministic
+
+example : xorNNF.toCircuit.size ≤ xorNNF.size :=
+  xorNNF.size_toCircuit_le
+
+example (x : Fin 2 → Bool) : xorNNF.toCircuit.eval Boolean.interpretation x 0 = (x 0 ^^ x 1) := by
+  rw [xorNNF.eval_toCircuit]
+  revert x
+  decide
+
+example : (xorNNF.toCircuit.arithmetize ℤ).eval (arithInterpretationWith ℤ C) X 0 =
+    multilinearExtension fun x => bitVal ℤ (x 0 ^^ x 1) := by
+  rw [(xorNNF.isDeterministicDecomposable_toCircuit xorNNF_isDecomposable
+    xorNNF_isDeterministic).eval_arithmetize_X]
+  congr 1
+  funext x
+  rw [xorNNF.eval_toCircuit]
+  congr 1
+  revert x
+  decide
+
+example : ∃ A : Circuit (arithSignature ℤ) 2 1, A.IsSyntacticallyMultilinear ∧
+    A.ComputesMultilinear xorNNF.toFun ∧ A.size ≤ 4 * xorNNF.size :=
+  NNF.exists_syntacticallyMultilinear ℤ xorNNF_isDecomposable xorNNF_isDeterministic
+
+/-- Full pipeline: a Boolean `ReadOnceProgram` (3-bit parity in reverse order) compiles to a d-DNNF
+via `ReadOnceProgram.toNNF`, then to a d-D (`Circuit.IsDeterministicDecomposable`) via
+`NNF.toCircuit`, and finally to a syntactically multilinear arithmetic circuit over `ℤ`. -/
+def parity3Prog : ReadOnceProgram 3 Bool Bool where
+  start := false
+  step _ q b := q ^^ b
+  accept q := q
+
+example : ∃ A : Circuit (arithSignature ℤ) 3 1, A.IsSyntacticallyMultilinear ∧
+    A.ComputesMultilinear (fun x => parity3Prog.eval (x ∘ Fin.rev)) ∧
+    A.size ≤ 4 * (parity3Prog.toNNF Fin.rev).size := by
+  have hfun : (parity3Prog.toNNF Fin.rev).toFun = fun x => parity3Prog.eval (x ∘ Fin.rev) :=
+    funext (parity3Prog.toFun_toNNF Fin.rev)
+  rw [← hfun]
+  exact NNF.exists_syntacticallyMultilinear ℤ
+    (parity3Prog.isDecomposable_toNNF Fin.rev Fin.rev_injective)
+    (parity3Prog.isDeterministic_toNNF Fin.rev)
 
 end CslibFrontierTests.MultilinearArithmetization

@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Computability.Circuit.Decomposable.Peeling
+public import CslibFrontier.Computability.Circuit.NNF.ReadOnce
 import Mathlib.Tactic.FinCases
 
 /-!
-# Checked clients and sharpness witnesses for `Decomposable.Peeling`
+# Checked clients and sharpness witnesses for `Decomposable` and `Decomposable.Peeling`
 
 1. **Sharpness of `+(K - 1)` on a single-leaf d-DNNF** (`singleLeafDAG`): on `Fin 1 → Bool`, every
    `2 × 2` rectangle is impossible, so `S = {fun _ => true}` satisfies `RectangleBias S 2 0`, while
@@ -20,11 +21,15 @@ import Mathlib.Tactic.FinCases
    deterministic DAG on `Fin 2 → Bool` where two product branches (`5` and `6`) share a common
    union node (`4`) on coordinate `1`. Deleting branch `5` removes `{x | x 0 = false}` while
    keeping `{x | x 0 = true}` intact.
+3. **Unsmoothed non-Boolean `DecomposableDAG` and BCMS cover** (`unsmoothedFin3DAG` on `Fin 3 →
+   Fin 3`): an unsmoothed DAG (`¬ unsmoothedFin3DAG.IsSmooth`) over the 3-element alphabet `Fin 3`
+   with `coverNumber ≤ 3`, plus a 3-valued `ReadOnceProgram` compiled to a smooth deterministic MDD
+   via `ReadOnceProgram.toDecomposableDAG`.
 -/
 
 public section
 
-open Set Cslib.Circuits Cslib.Circuits.Frontier
+open Set Cslib.Circuits Cslib.Circuits.Frontier Cslib.Communication.MultiPartition
 
 namespace CslibFrontierTests.DecomposablePeeling
 
@@ -35,7 +40,6 @@ zero product nodes. -/
 def singleLeafDAG : DecomposableDAG (Fin 1) Bool Unit where
   scope _ := univ
   root := ()
-  scope_root := rfl
   gate _ := .leaf
   rank _ := 0
   values _ := {fun _ => true}
@@ -48,7 +52,10 @@ def singleLeafDAG : DecomposableDAG (Fin 1) Bool Unit where
   rank_product _ _ _ hg := by cases hg
   values_product _ _ _ hg := by cases hg
 
-private theorem singleLeafDAG_disjointUnions : singleLeafDAG.DisjointUnions := by
+private theorem singleLeafDAG_isSmooth : singleLeafDAG.IsSmooth :=
+  ⟨rfl, fun _ _ hg => by cases hg⟩
+
+private theorem singleLeafDAG_isDeterministic : singleLeafDAG.IsDeterministic := by
   intro _ _ hg
   cases hg
 
@@ -77,8 +84,8 @@ private theorem rectangleBias_two_zero_fin1 (S : Set (Fin 1 → Bool)) :
 exercising the `+(K - 1)` term where `unionEdges = products = 0`. -/
 theorem abs_signedCount_singleLeafDAG_le_one :
     |signedCount singleLeafDAG.accepted singleLeafDAG.accepted| ≤ 1 := by
-  have h := singleLeafDAG.abs_signedCount_accepted_le singleLeafDAG_disjointUnions
-    le_rfl (rectangleBias_two_zero_fin1 singleLeafDAG.accepted)
+  have h := singleLeafDAG.abs_signedCount_accepted_le singleLeafDAG_isSmooth
+    singleLeafDAG_isDeterministic le_rfl (rectangleBias_two_zero_fin1 singleLeafDAG.accepted)
   have hu : singleLeafDAG.unionEdges = 0 := rfl
   have hp : singleLeafDAG.products = 0 := rfl
   rw [hu, hp] at h
@@ -120,7 +127,6 @@ private def dValues : (v : Fin 8) → Set (dScope v → Bool)
 def sharedDAG : DecomposableDAG (Fin 2) Bool (Fin 8) where
   scope := dScope
   root := 7
-  scope_root := rfl
   gate := dGate
   rank := dRank
   values := dValues
@@ -132,11 +138,11 @@ def sharedDAG : DecomposableDAG (Fin 2) Bool (Fin 8) where
     · injection hg with hc
       subst hc
       simp only [Finset.mem_insert, Finset.mem_singleton] at hu
-      rcases hu with rfl | rfl <;> rfl
+      rcases hu with rfl | rfl <;> exact Subset.rfl
     · injection hg with hc
       subst hc
       simp only [Finset.mem_insert, Finset.mem_singleton] at hu
-      rcases hu with rfl | rfl <;> rfl
+      rcases hu with rfl | rfl <;> exact Subset.rfl
   rank_union v c hg u hu := by
     fin_cases v <;> simp only [dGate, reduceCtorEq] at hg
     · injection hg with hc
@@ -200,7 +206,7 @@ def sharedDAG : DecomposableDAG (Fin 2) Bool (Fin 8) where
       exact ⟨fun h => funext fun ⟨i, hi⟩ => mem_singleton_iff.mp hi ▸ h,
         fun h => congrFun h ⟨0, mem_singleton 0⟩⟩
 
-private theorem sharedDAG_disjointUnions : sharedDAG.DisjointUnions := by
+private theorem sharedDAG_isDeterministic : sharedDAG.IsDeterministic := by
   intro v c hg u₁ hu₁ u₂ hu₂ hne
   fin_cases v <;> simp only [sharedDAG, dGate, reduceCtorEq] at hg
   · injection hg with hc
@@ -236,7 +242,7 @@ private theorem sharedDAG_disjointUnions : sharedDAG.DisjointUnions := by
 `{x | x 0 = true}`, despite branches `5` and `6` sharing union node `4`. -/
 theorem accepted_eraseNode_branch5 :
     (sharedDAG.eraseNode 5).accepted = {x : Fin 2 → Bool | x 0 = true} := by
-  rw [sharedDAG.accepted_eraseNode sharedDAG_disjointUnions 5]
+  rw [sharedDAG.accepted_eraseNode sharedDAG_isDeterministic 5]
   ext x
   simp only [mem_sdiff, mem_ofPred_eq]
   have hroot_acc : x ∈ sharedDAG.accepted := trivial
@@ -252,5 +258,143 @@ theorem accepted_eraseNode_branch5 :
     change x 0 = false at hxF
     rw [hx0] at hxF
     cases hxF
+
+/-! ### 3. Unsmoothed `DecomposableDAG` and BCMS cover over `Fin 3` -/
+
+private def uScope : Fin 5 → Set (Fin 3)
+  | 0 => {0}
+  | 1 => {1}
+  | 2 => {2}
+  | 3 => {1, 2}
+  | 4 => univ
+
+private def uGate : Fin 5 → DecomposableDAG.Gate (Fin 5)
+  | 0 => .leaf
+  | 1 => .leaf
+  | 2 => .leaf
+  | 3 => .product 1 2
+  | 4 => .union {0, 3}
+
+private def uRank : Fin 5 → ℕ
+  | 0 => 0
+  | 1 => 0
+  | 2 => 0
+  | 3 => 1
+  | 4 => 2
+
+private def uValues : (v : Fin 5) → Set (uScope v → Fin 3)
+  | 0 => {fun _ => 0}
+  | 1 => {fun _ => 1}
+  | 2 => {fun _ => 2}
+  | 3 => {a | a ⟨1, Or.inl rfl⟩ = 1 ∧ a ⟨2, Or.inr rfl⟩ = 2}
+  | 4 => {a | a ⟨0, mem_univ 0⟩ = 0 ∨ (a ⟨1, mem_univ 1⟩ = 1 ∧ a ⟨2, mem_univ 2⟩ = 2)}
+
+/-- Unsmoothed 5-node decomposable DAG over the 3-element alphabet `Fin 3` accepting
+`x 0 = 0 ∨ (x 1 = 1 ∧ x 2 = 2)`: the root union's children have scopes `{0}` and `{1, 2}`. -/
+def unsmoothedFin3DAG : DecomposableDAG (Fin 3) (Fin 3) (Fin 5) where
+  scope := uScope
+  root := 4
+  gate := uGate
+  rank := uRank
+  values := uValues
+  values_subsingleton v hg := by
+    fin_cases v <;> simp only [uGate, reduceCtorEq] at hg
+    all_goals exact subsingleton_singleton
+  scope_union v c hg u hu := by
+    fin_cases v <;> simp only [uGate, reduceCtorEq] at hg
+    injection hg with hc
+    subst hc
+    exact subset_univ _
+  rank_union v c hg u hu := by
+    fin_cases v <;> simp only [uGate, reduceCtorEq] at hg
+    injection hg with hc
+    subst hc
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hu
+    rcases hu with rfl | rfl <;> decide
+  values_union v c hg x := by
+    fin_cases v <;> simp only [uGate, reduceCtorEq] at hg
+    injection hg with hc
+    subst hc
+    simp only [uValues, Finset.mem_insert, Finset.mem_singleton]
+    constructor
+    · rintro (h0 | ⟨h1, h2⟩)
+      · refine ⟨0, Or.inl rfl, ?_⟩
+        simp only [mem_singleton_iff]
+        funext ⟨i, hi⟩
+        change x i = 0
+        rw [mem_singleton_iff.mp hi]
+        exact h0
+      · exact ⟨3, Or.inr rfl, h1, h2⟩
+    · rintro ⟨u, rfl | rfl, hu⟩
+      · left
+        exact congrFun hu ⟨0, mem_singleton 0⟩
+      · right
+        exact hu
+  scope_product v l r hg := by
+    fin_cases v <;> simp only [uGate, reduceCtorEq] at hg
+    injection hg with hl hr
+    subst hl hr
+    ext i
+    simp [uScope, or_comm]
+  disjoint_product v l r hg := by
+    fin_cases v <;> simp only [uGate, reduceCtorEq] at hg
+    injection hg with hl hr
+    subst hl hr
+    simp [uScope]
+  rank_product v l r hg := by
+    fin_cases v <;> simp only [uGate, reduceCtorEq] at hg
+    injection hg with hl hr
+    subst hl hr
+    decide
+  values_product v l r hg x := by
+    fin_cases v <;> simp only [uGate, reduceCtorEq] at hg
+    injection hg with hl hr
+    subst hl hr
+    simp only [uValues, mem_singleton_iff]
+    constructor
+    · rintro ⟨h1, h2⟩
+      exact ⟨funext fun ⟨i, hi⟩ => mem_singleton_iff.mp hi ▸ h1,
+        funext fun ⟨i, hi⟩ => mem_singleton_iff.mp hi ▸ h2⟩
+    · rintro ⟨h1, h2⟩
+      exact ⟨congrFun h1 ⟨1, mem_singleton 1⟩, congrFun h2 ⟨2, mem_singleton 2⟩⟩
+
+/-- `unsmoothedFin3DAG` is unsmoothed: child `0` of the root union has scope `{0} ≠ univ`. -/
+theorem not_isSmooth_unsmoothedFin3DAG : ¬ unsmoothedFin3DAG.IsSmooth := by
+  intro hs
+  have h0 : unsmoothedFin3DAG.scope 0 = unsmoothedFin3DAG.scope 4 :=
+    hs.scope_union 4 {0, 3} rfl 0 (by simp)
+  have h1 : (1 : Fin 3) ∈ unsmoothedFin3DAG.scope 0 := h0 ▸ mem_univ 1
+  simp [unsmoothedFin3DAG, uScope] at h1
+
+/-- The BCMS balanced multi-partition cover bound applies to the unsmoothed 3-valued DAG. -/
+theorem coverNumber_unsmoothedFin3DAG_le :
+    coverNumber unsmoothedFin3DAG.accepted ≤ 3 := by
+  have h := unsmoothedFin3DAG.coverNumber_accepted_le_size (by decide)
+  have hsize : unsmoothedFin3DAG.size = 3 := rfl
+  simpa [hsize] using h
+
+/-- A 3-valued read-once branching program (sum mod 3 of 3 letters in `Fin 3`) compiled directly to
+a smooth deterministic `DecomposableDAG` (MDD) with BCMS cover bound. -/
+def sumMod3 : Cslib.BranchingPrograms.ReadOnceProgram 3 (Fin 3) (Fin 3) where
+  start := 0
+  step _ q a := q + a
+  accept q := decide (q = 0)
+
+example : (sumMod3.toDecomposableDAG id Function.injective_id).IsDeterministic :=
+  sumMod3.isDeterministic_toDecomposableDAG id Function.injective_id
+
+example : (sumMod3.toDecomposableDAG id Function.injective_id).IsSmooth :=
+  sumMod3.isSmooth_toDecomposableDAG id Function.injective_id Function.surjective_id
+
+example : (sumMod3.toDecomposableDAG id Function.injective_id).size = 54 := by
+  rw [sumMod3.size_toDecomposableDAG id Function.injective_id]
+  simp
+
+example : coverNumber {x : Fin 3 → Fin 3 | sumMod3.eval x = true} ≤ 54 := by
+  have h := (sumMod3.toDecomposableDAG id Function.injective_id).coverNumber_accepted_le_size
+    (by decide)
+  rw [sumMod3.accepted_toDecomposableDAG id Function.injective_id,
+    sumMod3.size_toDecomposableDAG id Function.injective_id] at h
+  simpa using h
 
 end CslibFrontierTests.DecomposablePeeling

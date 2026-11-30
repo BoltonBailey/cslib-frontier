@@ -47,6 +47,8 @@ multilinear circuits transfer to d-Ds.
   multilinear extension of the function of the d-D.
 * `Cslib.Circuits.Circuit.IsDeterministicDecomposable.exists_syntacticallyMultilinear`:
   syntactically multilinear circuits simulate d-Ds with four gates per gate.
+* `Cslib.Circuits.NNF.exists_syntacticallyMultilinear`: syntactically multilinear circuits
+  simulate d-DNNFs (`NNF`) with at most four gates per node via `NNF.toCircuit`.
 
 ## References
 
@@ -264,5 +266,19 @@ theorem exists_syntacticallyMultilinear {c : Circuit Boolean.signature n 1}
     c.size_arithmetize_le R⟩
 
 end Circuit.IsDeterministicDecomposable
+
+/-- **Syntactically multilinear circuits simulate d-DNNFs.** Compiling a d-DNNF `C : NNF (Fin n) N`
+to a d-D via `NNF.toCircuit` and arithmetizing yields a syntactically multilinear arithmetic circuit
+over every commutative ring `R`, with at most `4 * C.size` gates, computing the multilinear
+representative of `C.toFun`. -/
+theorem NNF.exists_syntacticallyMultilinear {N : Type*} [Fintype N] {C : NNF (Fin n) N}
+    (hdec : C.IsDecomposable) (hdet : C.IsDeterministic) :
+    ∃ A : Circuit (arithSignature R) n 1, A.IsSyntacticallyMultilinear ∧
+      A.ComputesMultilinear C.toFun ∧ A.size ≤ 4 * C.size := by
+  obtain ⟨A, hml, hcomp, hsize⟩ :=
+    (C.isDeterministicDecomposable_toCircuit hdec hdet).exists_syntacticallyMultilinear (R := R)
+  have hfun : (fun z => C.toCircuit.eval Boolean.interpretation z 0) = C.toFun :=
+    funext C.eval_toCircuit
+  exact ⟨A, hml, hfun ▸ hcomp, hsize.trans (Nat.mul_le_mul_left 4 C.size_toCircuit_le)⟩
 
 end Cslib.Circuits
