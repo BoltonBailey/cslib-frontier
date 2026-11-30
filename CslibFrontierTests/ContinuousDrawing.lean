@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.R
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
 import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
+import Mathlib.Analysis.Normed.Affine.AddTorsor
 import Mathlib.Analysis.Normed.Module.Connected
 import Mathlib.Analysis.SpecialFunctions.Complex.CircleMap
 import Mathlib.LinearAlgebra.Complex.FiniteDimensional
@@ -440,9 +441,12 @@ example : ∃ cuts : loopDrawing.DiskCuts, Disjoint cuts.support (insert 0 (sphe
     exact not_joinedIn_loopDrawing_compl_of_norm
       (by rw [mem_sphere_zero_iff_norm.mp hz]; norm_num) horig
 
--- A single polygonal replacement preserves both a join and a separation of the original loop.
-example : ∃ P : oneLoop.PolygonalDrawing, P.IsEmbedding ∧
-    JoinedIn P.supportᶜ (2 : ℂ) 3 ∧ ¬ JoinedIn P.supportᶜ (0 : ℂ) 2 := by
+-- One replacement preserves both complement relations and keeps an interior point on each germ.
+example : ∃ (cuts : loopDrawing.DiskCuts) (P : oneLoop.PolygonalDrawing), P.IsEmbedding ∧
+    JoinedIn P.supportᶜ (2 : ℂ) 3 ∧ ¬ JoinedIn P.supportᶜ (0 : ℂ) 2 ∧
+    (∀ z ∈ ball (1 : ℂ) (cuts.radius 0 / 4), z ∈ P.support ↔ z ∈ cuts.support) ∧
+    ∀ d : oneLoop.Dart, ∃ z ∈ ball (1 : ℂ) (cuts.radius 0 / 4),
+      z ≠ 1 ∧ z ∈ cuts.radialSegment d ∧ z ∈ P.support := by
   let x : Fin 3 → ℂ := ![0, 2, 3]
   let K := range x
   have hK : IsClosed K := (finite_range x).isClosed
@@ -454,12 +458,35 @@ example : ∃ P : oneLoop.PolygonalDrawing, P.IsEmbedding ∧
   have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
   obtain ⟨cuts, hdisj, hcut⟩ :=
     loopDrawing_embedding.exists_diskCuts_preserving_joins_on_closed hdecl hK hd
-  obtain ⟨P, hP, _, _, _, hpoly⟩ :=
+  obtain ⟨P, hP, _, _, _, hpoly, hlocal⟩ :=
     cuts.exists_polygonal_embedding_preserving_joins_on_closed loopDrawing_embedding hdecl hK hdisj
   have hj (i j : Fin 3) := (hpoly _ (mem_range_self i) _ (mem_range_self j)).trans
     (hcut _ (mem_range_self i) _ (mem_range_self j))
-  exact ⟨P, hP, (hj 1 2).mpr joinedIn_loopDrawing_compl,
-    fun h => not_joinedIn_loopDrawing_compl ((hj 0 1).mp h)⟩
+  have hagree := hlocal 0 (by decide)
+  refine ⟨cuts, P, hP, (hj 1 2).mpr joinedIn_loopDrawing_compl,
+    fun h => not_joinedIn_loopDrawing_compl ((hj 0 1).mp h), hagree, fun d => ?_⟩
+  have hvertices : ∀ a : oneLoop.Dart, a.vertex = 0 := by decide
+  let z := AffineMap.lineMap (loopDrawing.vertex d.vertex) (cuts.contact d) (1 / 8 : ℝ)
+  have hsegment : z ∈ cuts.radialSegment d := by
+    rw [Graph.ContinuousDrawing.DiskCuts.radialSegment, segment_eq_image_lineMap]
+    exact ⟨1 / 8, by norm_num, rfl⟩
+  have hcontact : dist (cuts.contact d) 1 = cuts.radius 0 := by
+    change dist (cuts.contact d) (loopDrawing.vertex 0) = cuts.radius 0
+    simpa only [hvertices d] using mem_sphere.mp (cuts.contact_mem_sphere d)
+  have hdist : dist z 1 = cuts.radius 0 / 8 := by
+    change dist (AffineMap.lineMap (1 : ℂ) (cuts.contact d) (1 / 8 : ℝ)) 1 = _
+    rw [dist_lineMap_left, Real.norm_of_nonneg (by norm_num), dist_comm 1, hcontact]
+    ring
+  have hpos := cuts.radius_pos 0 (by decide)
+  have hball : z ∈ ball (1 : ℂ) (cuts.radius 0 / 4) := by
+    rw [mem_ball, hdist]
+    linarith
+  have hne : z ≠ 1 := by
+    intro he
+    rw [he, dist_self] at hdist
+    linarith
+  exact ⟨z, hball, hne, hsegment,
+    (hagree z hball).mpr (Or.inr (mem_iUnion.mpr ⟨d, hsegment⟩))⟩
 
 -- The middle replacement of the loop can be homotoped away from its center.
 example :
