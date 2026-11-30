@@ -49,7 +49,8 @@ model (`#7068`), including:
 Non-black-box `G8 → G8.5` CRT witness-reuse decoupling lives in
 `CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecoupling`. As in `CRTHazard.lean` and
 `CRTDecoupling.lean`, all games and reductions here are finite query-bounded constructions
-(`#7068`); asymptotic polynomial-time certificates are outside this module's scope.
+(`#7068`); the certified word-level PPT reductions (`zkDistinguisherWord`,
+`unlinkHidingReductionWord`) and asymptotic theorem live in `UnlinkabilityPolyTime`.
 
 ## Main definitions
 
@@ -1067,7 +1068,8 @@ private def NoteInv
 section SimHybrid
 
 /-- Explicit multi-instance ZK distinguisher for the adaptive unlinkability reduction (concrete
-query-bounded step, `#7068`): draws a uniform challenge bit `b ← Bool`, runs `unlinkOracleProgram`
+query-bounded step, `#7068`; certified word-level witness `zkDistinguisherWord` in
+`UnlinkabilityPolyTime`): draws a uniform challenge bit `b ← Bool`, runs `unlinkOracleProgram`
 on `b`, and tests whether the adversary's output equals `b` (giving the factor of `2` via
 `Game.advantage_le_two_mul_uniform_bool_xor`). -/
 noncomputable def zkDistinguisher
@@ -2038,10 +2040,11 @@ private lemma pmfBind_push3_2 {α₁ α₂ β₁ β₂ β₃ γ : Type} (p₁ : 
   exact pmfBind_comm2 _ _ _ _
 
 /-- Explicit `TwoStage` commitment-hiding reduction for the adaptive unlinkability reduction
-(concrete query-bounded step, `#7068`): samples `dummyNf ← nfGen`, uniform challenge bit
-`b ← Bool`, and random commitment hybrid slot `hop ← Fin (2 + preRounds + challengeSpends)`, runs
-the simulator up to `hop`, submits `(msgReal, msgDummy)` to `Com.toScheme`, and tests whether the
-resumed adversary guesses `b`. -/
+(concrete query-bounded step, `#7068`; certified word-level witness `unlinkHidingReductionWord`
+in `UnlinkabilityPolyTime`): samples `dummyNf ← nfGen`, uniform challenge bit `b ← Bool`, and
+random commitment hybrid slot `hop ← Fin (2 + preRounds + challengeSpends)`, runs the simulator
+up to `hop`, submits `(msgReal, msgDummy)` to `Com.toScheme`, and tests whether the resumed
+adversary guesses `b`. -/
 noncomputable def unlinkHidingReduction {preRounds challengeSpends : ℕ}
     (Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O)
     (nfGen : ProbComp Nullifier)
@@ -2309,7 +2312,7 @@ The leading factor of `2` converts the `[0, 1]` two-world `Game.advantage` into 
 bit-guessing bias via `Game.advantage_le_two_mul_uniform_bool_xor`, and replacing all
 `2 + preRounds + challengeSpends` emitted commitments sequentially via
 `Game.advantage_hybrid_average` avoids guessing which pre-challenge spend terminates each client's
-branch under adaptive `choosePre` (asymptotic certificates remain open under `#7068`). -/
+branch under adaptive `choosePre` (certified in `UnlinkabilityPolyTime`). -/
 theorem unlinkabilityExperiment_advantage_le [DecidableEq C] {preRounds challengeSpends : ℕ}
     (Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O)
     (nfGen : ProbComp Nullifier)
