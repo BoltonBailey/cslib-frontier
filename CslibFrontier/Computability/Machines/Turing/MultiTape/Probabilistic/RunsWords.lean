@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sequential
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Simulation
@@ -64,11 +65,6 @@ open Cslib Cslib.Probability MultiTapeMachine MultiTapeMachine.Sequential MultiT
 
 variable {k : ℕ} {Symbol State State₀ State₁ Operation OracleState : Type}
   {input : List Symbol} [DecidableEq Operation]
-
-/-- `tapeOfList` is injective on words. -/
-theorem tapeOfList_injective : Function.Injective (@tapeOfList Symbol) := by
-  intro u v h
-  exact List.ext_getElem? fun n => congrFun h n
 
 /-- A `wordsCfg` uniquely determines its work-tape words and the suffix appended to `out₀`. -/
 theorem wordsCfg_injective {q : Option State} {ws₁ ws₂ : Fin k → List Symbol}

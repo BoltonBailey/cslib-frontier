@@ -19,7 +19,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import Mathlib.Data.Nat.Log
 
 /-!
@@ -27,11 +29,12 @@ import Mathlib.Data.Nat.Log
 
 A query runs a deterministic machine on an input split between a stored prefix and the
 physical input. The counting auxiliary pushdown automaton preserves its stack throughout
-the query. `exists_prefixQuery_of_inSpace` gives a polynomial clock and a logarithmic
+the query. `exists_logspaceWordWriter` writes a logarithmically bounded result from physical input,
+preserving the stack and output and returning the input head to the left sentinel.
+`exists_prefixQuery_of_inSpace` gives a polynomial clock and a logarithmic
 visited-cell bound starting with the prefix prepared. The answer is buffered on a rewound
 work tape. Framing the register has its own linear clock and visited-cell bound. The
 composed framing and query theorem certifies the clock and unique occurrence trace.
-Two raw work words can be packed and framed as a live pair before the same query runs.
 -/
 
 public section
@@ -95,6 +98,44 @@ theorem prefixQuery_runBranch {Q : Type} {m : ℕ} (tm : MultiTapeTM k Symbol Q)
   · simpa only [hr, prefixQuery, embedded, body, start, final] using
       (CountingAuxPDA.existsUnique_runBranch_ofDeterministic embedded
         (⟨embed layout start tapes heads, stack⟩ : AuxPDA.Cfg m Symbol StackSym _ input) _ hhalt)
+
+open MultiTapeTM in
+/-- A bound on the simulator's visited cells adds to a bound on the starting head coordinates
+to bound every occurrence prefix of the query. -/
+theorem prefixQuery_abs_workTapePos_le_of_space {Q : Type} {m : ℕ} {input : List Symbol}
+    (tm : MultiTapeTM k Symbol Q) (layout : Fin (k + 1) ↪ Fin m)
+    {cfg out : AuxPDA.Cfg m Symbol StackSym (InputPrefix.Control Q) input}
+    {fuel r s : ℕ} {indices : List ℕ}
+    (hclock : (prefixQuery tm layout).HaltsWithin fuel cfg)
+    (hspace : (MultiTapeNTM.RunPath.ofDeterministic
+      ((InputPrefix.machine tm).extendTapes layout) cfg.tapes fuel).space ≤ s)
+    (h : (prefixQuery tm layout).runBranch cfg indices = some out) (i : Fin m)
+    (hpos : |cfg.tapes.workTapePos i| ≤ (r : ℤ)) :
+    |out.tapes.workTapePos i| ≤ (r + s : ℕ) := by
+  have hb := ofDeterministic_abs_workTapePos_sub_le_space _ cfg out hclock hspace h i
+  have ht := abs_add_le (out.tapes.workTapePos i - cfg.tapes.workTapePos i)
+    (cfg.tapes.workTapePos i)
+  rw [sub_add_cancel] at ht
+  push_cast
+  omega
+
+open MultiTapeTM in
+/-- Starting a query puts the stored-prefix head at one and the other selected heads at zero.
+Unselected work heads retain their starting positions. -/
+theorem prefixQuery_initial_abs_workTapePos_le {Q : Type} {m : ℕ}
+    (tm : MultiTapeTM k Symbol Q) (pre : List Symbol) (hpre : pre ≠ [])
+    (layout : Fin (k + 1) ↪ Fin m) (tapes : Fin m → ℤ → Option Symbol) (heads : Fin m → ℤ)
+    {r : ℕ} (hr : ∀ i, |heads i| ≤ (r : ℤ)) (i : Fin m) :
+    |(embed layout (InputPrefix.config pre (tm.initCfg (pre ++ input)))
+      tapes heads).workTapePos i| ≤ (max 1 r : ℕ) := by
+  by_cases hi : i ∈ Set.range layout
+  · obtain ⟨j, rfl⟩ := hi
+    rw [embed_workTapePos_embed, tm.initCfg_eq_wordsCfg, InputPrefix.config_wordsCfg pre hpre]
+    cases j using Fin.lastCases with
+    | last => simp
+    | cast j => simp
+  · rw [embed_workTapePos_of_notMem_range _ _ _ _ hi]
+    exact (hr i).trans (Int.ofNat_le.mpr (le_max_right _ _))
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace in
 /-- A workspace certificate for a query on registers and read-only input gives a reusable
@@ -251,6 +292,139 @@ theorem exists_prefixQuery_of_inSpace {ρ α β : Type}
       simpa only [hend, start] using
         prefixQuery_runBranch tm pre start layout tapes heads stack hhalt
 
+private def moveWriterInput (k : ℕ) (d : SignType) : MultiTapeTM k Bool Unit :=
+  MultiTapeTM.ofTr () fun _ _ _ => ⟨d, fun _ => (none, 0), none, none⟩
+
+open MultiTapeTM in
+private theorem runsBetween_moveWriterInput {input : List Bool} {k : ℕ}
+    (c c' : Cfg k Bool Unit input) (d : SignType)
+    (hp : moveInputPos c.inputPos d = c'.inputPos)
+    (ht : c.workTapes = c'.workTapes) (hh : c.workTapePos = c'.workTapePos)
+    (ho : c.output = c'.output) :
+    RunsBetween (moveWriterInput k d) c c' 1 (k * (1 + 1)) := by
+  apply RunsBetween.of_runFrom
+  rw [runFrom_one, step_of_state rfl]
+  simp only [moveWriterInput, MultiTapeTM.tr_ofTr]
+  refine Cfg.ext rfl hp ht ?_ ?_
+  · simpa only [Turing.Action.apply, Cfg.withState, Int.add_zero, SignType.coe_zero] using hh
+  · simpa only [Turing.Action.apply, Cfg.withState, Option.toList_none, List.append_nil] using ho
+
+open MultiTapeTM in
+/-- Compile a logarithmic-space function into a deterministic auxiliary tape routine.
+It reads the physical input directly, preserves the existing stack and output, and leaves
+the encoded result on its last tape with every work head rewound and the other tapes blank. -/
+theorem exists_logspaceWordWriter {A B Stack : Type}
+    {encA : A ↪ List Bool} {encB : B ↪ List Bool} {f : A → B}
+    (hf : ComputableInSpace f encA encB (fun a => (encA a).length.log2)) :
+    ∃ (scratch : ℕ) (Q : Type) (writer : CountingAuxPDA (scratch + 1) Bool Stack Q)
+      (clock : ℕ → ℕ) (spaceFactor : ℕ),
+      Finite Q ∧ Cslib.PolynomiallyBounded clock ∧
+      (∀ {input : List Bool} (cfg : AuxPDA.Cfg (scratch + 1) Bool Stack Q input),
+        (writer.actions cfg).length ≤ 1) ∧
+      ∀ a (stack : List Stack) (out : List Bool),
+        let input := encA a
+        let start : AuxPDA.Cfg (scratch + 1) Bool Stack Q input :=
+          ⟨wordsCfgAt input 0 (some writer.q₀) (fun _ => []) out, stack⟩
+        let done : AuxPDA.Cfg (scratch + 1) Bool Stack Q input :=
+          ⟨wordsCfgAt input 0 none
+            (Function.update (fun _ => []) (Fin.last scratch) (encB (f a))) out, stack⟩
+        writer.HaltsWithin (clock input.length) start ∧
+          (∃ trace, writer.runBranch start trace = some done) ∧
+          ∀ trace reached, writer.runBranch start trace = some reached →
+            ∀ i, |reached.tapes.workTapePos i| ≤ (spaceFactor * (input.length.log2 + 1) : ℕ) := by
+  obtain ⟨originalTime, wordFactor, hOriginal, hLength⟩ := hf
+  have hLog : ComputableInLogSpace f encA encB := ⟨originalTime, wordFactor, hOriginal⟩
+  obtain ⟨time, workFactor, ⟨budget, hBudgetPoly, hBudget⟩, hmachine⟩ :=
+    hLog.exists_polyBounded_time
+  obtain ⟨constant, _, scratch, Q, hFinite, tm, hTidy⟩ :=
+    Internal.NormalForm.exactBounds hmachine
+  let _ : Finite Q := hFinite
+  let copy := tm.outputToWord
+  let program := ((moveWriterInput (scratch + 1) 1).seq copy).seq
+    (moveWriterInput (scratch + 1) (-1))
+  let writer := ofMultiTapeCTM (StackSym := Stack) (MultiTapeCTM.ofDeterministic program)
+  let clock (n : ℕ) := constant * (budget n + 1) + wordFactor * (n.log2 + 1) + 4
+  let overhead := scratch + 4 + 4 * (scratch + 1)
+  let spaceFactor := constant * (workFactor + 1) + 2 * wordFactor + overhead
+  have hClockPoly : Cslib.PolynomiallyBounded clock :=
+    (((Cslib.PolynomiallyBounded.const constant).mul
+      (hBudgetPoly.add (Cslib.PolynomiallyBounded.const 1))).add
+      (Cslib.polynomiallyBounded_mul_log2_add_one wordFactor)).add
+      (Cslib.PolynomiallyBounded.const 4)
+  have hDet {input : List Bool} (c) := ofDeterministic_actions_length_le_one
+    (Stack := Stack) (input := input) program c
+  refine ⟨scratch, _, writer, clock, spaceFactor, inferInstance, hClockPoly, hDet, ?_⟩
+  intro a stack out input start done
+  let L := input.length.log2 + 1
+  let copyFuel := constant * (time a + 1) + (encB (f a)).length + 2
+  let copySpace := constant * (workFactor * L + 1) + 2 * (encB (f a)).length + scratch + 4
+  obtain ⟨_, _, he, ⟨rfl, rfl⟩, hs⟩ :=
+    transformsTapes_iff_runFrom.mp (hTidy a).outputToWord input (fun _ => []) out ⟨rfl, rfl⟩
+  let entry : Cfg (scratch + 1) Bool Unit input :=
+    wordsCfgAt input 0 none (fun _ => []) out
+  let before : Cfg (scratch + 1) Bool Unit input :=
+    wordsCfg input none (fun _ => []) out
+  let after : Cfg (scratch + 1) Bool Unit input :=
+    wordsCfg input none (Function.update (fun _ => []) (Fin.last scratch) (encB (f a))) out
+  let exit : Cfg (scratch + 1) Bool Unit input :=
+    wordsCfgAt input 0 none (Function.update (fun _ => []) (Fin.last scratch) (encB (f a))) out
+  have hCopy : RunsBetween copy before after copyFuel copySpace := by
+    rw [List.append_nil] at he
+    exact ⟨he, hs⟩
+  have hIn : RunsBetween (moveWriterInput (scratch + 1) 1) entry before 1
+      ((scratch + 1) * (1 + 1)) :=
+    runsBetween_moveWriterInput entry before 1 (by
+      apply Fin.ext
+      simp [entry, before, wordsCfgAt, wordsCfg, val_moveInputPos_pos]) rfl rfl rfl
+  have hOut : RunsBetween (moveWriterInput (scratch + 1) (-1)) after exit 1
+      ((scratch + 1) * (1 + 1)) :=
+    runsBetween_moveWriterInput after exit (-1) (by
+      apply Fin.ext
+      simp [after, exit, wordsCfgAt, wordsCfg]) rfl rfl rfl
+  let fuel := 1 + copyFuel + 1
+  let space := (scratch + 1) * (1 + 1) + copySpace + (scratch + 1) * (1 + 1)
+  have hRun := (hIn.seq hCopy).seq hOut
+  have hRun' : program.runFrom start.tapes fuel = done.tapes := hRun.1
+  have hStop : (program.runFrom start.tapes fuel).Halted := hRun'.symm ▸ (show done.Halted from rfl)
+  obtain ⟨trace, ⟨hLen, hTrace⟩, _⟩ :=
+    existsUnique_runBranch_ofDeterministic program start fuel hStop
+  rw [hRun'] at hTrace
+  have hTrace' : writer.runBranch start trace = some done := hTrace
+  have hFuel : writer.HaltsWithin fuel start :=
+    (haltsWithin_of_runBranch_of_actions_length_le_one writer hDet hTrace' rfl).mono hLen
+  have hWord : (encB (f a)).length ≤ wordFactor * L := hLength a
+  have hTime : fuel ≤ clock input.length := by
+    have h := Nat.mul_le_mul_left constant (Nat.add_le_add_right (hBudget a) 1)
+    have h' : constant * (time a + 1) + (encB (f a)).length ≤
+        constant * (budget input.length + 1) + wordFactor * L :=
+      Nat.add_le_add h hWord
+    change 1 + (constant * (time a + 1) + (encB (f a)).length + 2) + 1 ≤
+      constant * (budget input.length + 1) + wordFactor * L + 4
+    omega
+  have hSpace : space ≤ spaceFactor * L := by
+    have hL : 1 ≤ L := Nat.succ_pos _
+    have h₁ : constant * (workFactor * L + 1) ≤ constant * (workFactor + 1) * L := by
+      rw [Nat.mul_assoc, Nat.add_mul, Nat.one_mul]
+      exact Nat.mul_le_mul_left constant (Nat.add_le_add_left hL _)
+    have h₂ := Nat.mul_le_mul_left 2 hWord
+    have h₃ := Nat.mul_le_mul_left overhead hL
+    calc
+      space = constant * (workFactor * L + 1) + 2 * (encB (f a)).length + overhead := by
+        dsimp only [space, copySpace, overhead]
+        simp only [Nat.mul_succ]
+        omega
+      _ ≤ constant * (workFactor + 1) * L + 2 * (wordFactor * L) + overhead * L :=
+        Nat.add_le_add (Nat.add_le_add h₁ h₂) (by rwa [Nat.mul_one] at h₃)
+      _ = spaceFactor * L := by simp only [spaceFactor, Nat.add_mul, Nat.mul_assoc]
+  refine ⟨hFuel.mono hTime, ⟨trace, hTrace'⟩, ?_⟩
+  intro trace reached hr i
+  have hVisits : (MultiTapeNTM.RunPath.ofDeterministic program start.tapes fuel).space ≤ space :=
+    hRun.2
+  have hb :=
+    ofDeterministic_abs_workTapePos_sub_le_space program start reached hFuel hVisits hr i
+  change |reached.tapes.workTapePos i - 0| ≤ (space : ℤ) at hb
+  simpa only [sub_zero] using hb.trans (Int.ofNat_le.mpr hSpace)
+
 end Turing.CountingAuxPDA
 
 namespace Turing.MultiTapeTM
@@ -392,12 +566,56 @@ namespace Turing.CountingAuxPDA
 
 open MultiTapeTM
 
-variable {k m : ℕ} {StackSym : Type} {input : List Bool}
+variable {k m : ℕ} {Symbol StackSym : Type}
+
+/-- Rewind the selected work word while leaving the auxiliary stack in place. -/
+noncomputable def rewindAuxWorkWord (tape : Fin k) :
+    CountingAuxPDA k Symbol StackSym RewindWorkState :=
+  ofMultiTapeCTM (MultiTapeCTM.ofDeterministic ((rewindWork Symbol).extendTapes (tapeEmb tape)))
+
+/-- The word rewind is deterministic at the level of transition occurrences. -/
+theorem rewindAuxWorkWord_actions_length_le_one {input : List Symbol} (tape : Fin k)
+    (cfg : AuxPDA.Cfg k Symbol StackSym RewindWorkState input) :
+    ((rewindAuxWorkWord tape).actions cfg).length ≤ 1 :=
+  ofDeterministic_actions_length_le_one _ cfg
+
+/-- The selected word head returns to zero. All tape contents, the physical input cursor,
+the output, and the stack are preserved. -/
+theorem rewindAuxWorkWord_runBranch {State : Type} {input : List Symbol} (tape : Fin k)
+    (cfg : AuxPDA.Cfg k Symbol StackSym State input) (word : List Symbol) (p : ℕ)
+    (hword : cfg.tapes.workTapes tape = tapeOfList word)
+    (hpos : cfg.tapes.workTapePos tape = p) (hp : p ≤ word.length) :
+    let phase := rewindAuxWorkWord (Symbol := Symbol) (StackSym := StackSym) tape
+    let finish : AuxPDA.Cfg k Symbol StackSym RewindWorkState input :=
+      ⟨{ cfg.tapes.withState none with
+        workTapePos := Function.update cfg.tapes.workTapePos tape 0 }, cfg.stack⟩
+    ∃! trace, trace.length ≤ p + 2 ∧
+      phase.runBranch (Sequential.start phase cfg) trace = some finish := by
+  let tm := (rewindWork Symbol).extendTapes (tapeEmb tape)
+  let start := cfg.tapes.withState (some tm.q₀)
+  have hsmall : oneTapeCfg tape start =
+      ⟨some (rewindWork Symbol).q₀, cfg.tapes.inputPos, fun _ => tapeOfList word,
+        fun _ => (p : ℤ), cfg.tapes.output⟩ := by
+    exact Cfg.ext rfl rfl (funext fun _ => hword) (funext fun _ => hpos) rfl
+  have hrun : tm.runFrom start (p + 2) =
+      { cfg.tapes.withState none with
+        workTapePos := Function.update cfg.tapes.workTapePos tape 0 } := by
+    dsimp only [tm]
+    rw [runFrom_tapeEmb, hsmall, runFrom_rewindWork_none _ _ _ rfl hp, embed_tapeEmb]
+    simp [start, Cfg.withState, ← hword]
+  have hhalt : (tm.runFrom start (p + 2)).Halted := by rw [hrun]; rfl
+  simpa only [rewindAuxWorkWord, tm, Sequential.start, hrun, start, ofMultiTapeCTM,
+    MultiTapeCTM.ofDeterministic] using
+    existsUnique_runBranch_ofDeterministic tm
+      (⟨start, cfg.stack⟩ : AuxPDA.Cfg k Symbol StackSym _ input) (p + 2) hhalt
+
+variable {input : List Bool}
 
 /-- Frame a live register on the selected prefix tape and then run the query on that prefix.
 The framing and query share the prefix tape, and the query's other selected tapes start blank.
 The live register begins at `origin` with its head on the first cell. The two phases have a
-single complete occurrence trace and leave the auxiliary stack unchanged. -/
+single complete occurrence trace and leave the auxiliary stack unchanged. The work heads
+stay within the larger of the query bound and the entry bound plus the framing clock. -/
 theorem frameWorkWord_prefixQuery_runBranch {Q : Type}
     (tm : MultiTapeTM k Bool Q) (layout : Fin (k + 1) ↪ Fin m)
     (e : Fin 3 ↪ Fin m) (hshared : e 0 = layout (Fin.last k))
@@ -411,14 +629,21 @@ theorem frameWorkWord_prefixQuery_runBranch {Q : Type}
     let prep := ofMultiTapeCTM (MultiTapeCTM.ofDeterministic (frameWorkWord.extendTapes e))
     let query := prefixQuery tm layout
     let init := InputPrefix.config (frame word) (tm.initCfg (frame word ++ input))
-    let entry := Sequential.left query
+    let starting : AuxPDA.Cfg m Bool StackSym _ input :=
       ⟨(embed e before tapes heads).withState (some prep.q₀), stack⟩
+    let entry := Sequential.left query starting
     ∀ {indices out},
       query.runBranch ⟨embed layout init ready.workTapes ready.workTapePos, stack⟩ indices =
         some ⟨out, stack⟩ → out.Halted →
       (prep.seq query).HaltsWithin (6 * word.length + 15 + indices.length) entry ∧
-        ∃! trace, (prep.seq query).runBranch entry trace =
-          some (Sequential.right (⟨out, stack⟩ : AuxPDA.Cfg m Bool StackSym _ input)) := by
+        (∃! trace, (prep.seq query).runBranch entry trace =
+          some (Sequential.right (⟨out, stack⟩ : AuxPDA.Cfg m Bool StackSym _ input))) ∧
+        ∀ {r q : ℕ}, (∀ i, |starting.tapes.workTapePos i| ≤ (r : ℤ)) →
+          (∀ choices result,
+            query.runBranch ⟨embed layout init ready.workTapes ready.workTapePos, stack⟩
+              choices = some result → ∀ i, |result.tapes.workTapePos i| ≤ (q : ℤ)) →
+          ∀ choices result, (prep.seq query).runBranch entry choices = some result →
+            ∀ i, |result.tapes.workTapePos i| ≤ (max (r + (6 * word.length + 15)) q : ℕ) := by
   let before := (wordsCfgAt input 0 (some ()) ![[], word, []] []).shift ![1, origin, 0]
   let after := (wordsCfgAt input 0 (some ()) ![frame word, word, []] []).shift ![1, origin, 0]
   let laden := embed e before tapes heads
@@ -433,10 +658,7 @@ theorem frameWorkWord_prefixQuery_runBranch {Q : Type}
     dsimp only [init]
     rw [initCfg_eq_wordsCfg, InputPrefix.config_wordsCfg _ (frame_ne_nil word)]
     simp only [tapeOfList_nil, Option.map_some]
-  have hview : viewCfg e laden = before := by
-    refine Cfg.ext rfl rfl (funext fun i => ?_) (funext fun i => ?_) rfl
-    · exact embed_workTapes_embed e before tapes heads i
-    · exact embed_workTapePos_embed e before tapes heads i
+  have hview : viewCfg e laden = before := viewCfg_embed e before tapes heads
   have hf : RunsBetween frameTM laden ready (6 * word.length + 15)
       (6 * word.length + 20 + (m - 3)) := by
     have h : RunsBetween frameWorkWord before after (6 * word.length + 15)
@@ -495,10 +717,17 @@ theorem frameWorkWord_prefixQuery_runBranch {Q : Type}
     seq_actions_length_le_one prep query (ofDeterministic_actions_length_le_one frameTM)
       (prefixQuery_actions_length_le_one tm layout) cfg
   have hclock := haltsWithin_of_runBranch_of_actions_length_le_one _ hdet hfull hh'
-  refine ⟨hclock.mono ?_, trace ++ indices, hfull, ?_⟩
+  refine ⟨hclock.mono ?_, ⟨trace ++ indices, hfull, ?_⟩, ?_⟩
   · simp only [List.length_append]
     omega
   · exact fun other hr => runBranch_unique_of_actions_length_le_one _ hdet hr hfull hh' hh'
+  · intro r q hstart hqueryBound choices result hr
+    apply Sequential.abs_workTapePos_le_of_deterministic_first prep query
+      (ofDeterministic_actions_length_le_one frameTM) hprep rfl htrace hstart _ hr
+    intro after out ho
+    change query.runBranch ⟨ready.withState (some query.q₀), stack⟩ after = some out at ho
+    rw [← hentry] at ho
+    exact hqueryBound after out ho
 
 /-- Use the packing tapes for the prefix, packed register and framing scratch, in that order. -/
 private def pairPrefixTapes (e : Fin 4 ↪ Fin m) : Fin 3 ↪ Fin m :=
@@ -537,6 +766,91 @@ def packedPrefixQueryReady (e : Fin 4 ↪ Fin m) (first second : List Bool)
     ((wordsCfgAt input 0 (some ()) ![frame word, word, []] []).shift ![1, origin, 0])
     packed.workTapes packed.workTapePos
 
+/-- The packer changes only its four selected work tapes. -/
+theorem packedPrefixQueryReady_preserves {i : Fin m} (e : Fin 4 ↪ Fin m)
+    (first second : List Bool) (tapes : Fin m → ℤ → Option Bool) (heads : Fin m → ℤ)
+    (hi : i ∉ Set.range e) :
+    let c := packedPrefixQueryReady (input := input) e first second tapes heads
+    c.workTapes i = tapes i ∧ c.workTapePos i = heads i := by
+  have hprefix : i ∉ Set.range (pairPrefixTapes e) := by
+    rintro ⟨j, hj⟩
+    apply hi
+    exact ⟨(⟨![0, 3, 2], by decide⟩ : Fin 3 ↪ Fin 4) j, hj⟩
+  dsimp only [packedPrefixQueryReady]
+  rw [embed_workTapes_of_notMem_range _ _ _ _ hprefix,
+    embed_workTapePos_of_notMem_range _ _ _ _ hprefix,
+    embed_workTapes_of_notMem_range _ _ _ _ hi, embed_workTapePos_of_notMem_range _ _ _ _ hi]
+  exact ⟨rfl, rfl⟩
+
+open MultiTapeTM in
+/-- The packed register begins just to the left of the original second word, whose letters
+start at cell zero. The first word and the blank framing scratch are retained at cell zero. -/
+theorem packedPrefixQueryReady_registers (e : Fin 4 ↪ Fin m) (first second : List Bool)
+    (tapes : Fin m → ℤ → Option Bool) (heads : Fin m → ℤ) :
+    let c := packedPrefixQueryReady (input := input) e first second tapes heads
+    c.workTapes (e 3) = (fun z => tapeOfList (frame first ++ second) (z + (frame first).length)) ∧
+      c.workTapePos (e 3) = -(frame first).length ∧
+      c.workTapes (e 2) = tapeOfList [] ∧ c.workTapePos (e 2) = 0 ∧
+      c.workTapes (e 1) = tapeOfList first ∧ c.workTapePos (e 1) = 0 := by
+  have hfirst : e 1 ∉ Set.range (pairPrefixTapes e) := by
+    rintro ⟨i, hi⟩
+    have ht := e.injective (show e ((⟨![0, 3, 2], by decide⟩ : Fin 3 ↪ Fin 4) i) = e 1
+      from hi)
+    fin_cases i
+    · exact (by decide : (0 : Fin 4) ≠ 1) ht
+    · exact (by decide : (3 : Fin 4) ≠ 1) ht
+    · exact (by decide : (2 : Fin 4) ≠ 1) ht
+  dsimp only [packedPrefixQueryReady]
+  rw [embed_workTapes_of_notMem_range _ _ _ _ hfirst,
+    embed_workTapePos_of_notMem_range _ _ _ _ hfirst, embed_workTapes_embed,
+    embed_workTapePos_embed]
+  rw [show e 3 = pairPrefixTapes e 1 from rfl, show e 2 = pairPrefixTapes e 2 from rfl,
+    embed_workTapes_embed, embed_workTapePos_embed, embed_workTapes_embed, embed_workTapePos_embed]
+  refine ⟨funext fun z => ?_, zero_add _, funext fun z => ?_, rfl,
+    funext fun z => ?_, rfl⟩
+  · change tapeOfList (frame first ++ second) (z - -(frame first).length) = _
+    rw [sub_neg_eq_add]
+  · change tapeOfList [] (z - 0) = tapeOfList [] z
+    rw [sub_zero]
+  · change tapeOfList first (z - 0) = tapeOfList first z
+    rw [sub_zero]
+
+/-- Packing only adds a leftward offset of at most the first frame's length.
+Unselected heads still satisfy the background radius. -/
+theorem packedPrefixQueryReady_abs_workTapePos_le (e : Fin 4 ↪ Fin m)
+    (first second : List Bool) (tapes : Fin m → ℤ → Option Bool) (heads : Fin m → ℤ)
+    {r : ℕ} (hr : ∀ i, |heads i| ≤ (r : ℤ)) (i : Fin m) :
+    |(packedPrefixQueryReady (input := input) e first second tapes heads).workTapePos i| ≤
+      (max r (frame first).length : ℕ) := by
+  let c := packedPrefixQueryReady (input := input) e first second tapes heads
+  by_cases hi : i ∈ Set.range e
+  · obtain ⟨j, rfl⟩ := hi
+    have hs := packedPrefixQueryReady_registers (input := input) e first second tapes heads
+    have hprefix : c.workTapePos (e 0) = 1 := by
+      dsimp only [c, packedPrefixQueryReady]
+      rw [show e 0 = pairPrefixTapes e 0 from rfl, embed_workTapePos_embed]
+      rfl
+    change |c.workTapePos (e j)| ≤ _
+    fin_cases j
+    · change |c.workTapePos (e 0)| ≤ _
+      rw [hprefix, abs_one, ← Int.natCast_one, Int.ofNat_le]
+      exact (Nat.succ_le_of_lt (List.length_pos_of_ne_nil (frame_ne_nil first))).trans
+        (le_max_right _ _)
+    · change |(packedPrefixQueryReady (input := input) e first second tapes heads).workTapePos
+        (e 1)| ≤ _
+      rw [hs.2.2.2.2.2, abs_zero]
+      exact Int.natCast_nonneg _
+    · change |(packedPrefixQueryReady (input := input) e first second tapes heads).workTapePos
+        (e 2)| ≤ _
+      rw [hs.2.2.2.1, abs_zero]
+      exact Int.natCast_nonneg _
+    · change |(packedPrefixQueryReady (input := input) e first second tapes heads).workTapePos
+        (e 3)| ≤ _
+      rw [hs.2.1, abs_neg, abs_of_nonneg (Int.natCast_nonneg _), Int.ofNat_le]
+      exact le_max_right _ _
+  · rw [(packedPrefixQueryReady_preserves (input := input) e first second tapes heads hi).2]
+    exact (hr i).trans (Int.ofNat_le.mpr (le_max_left _ _))
+
 /-- The packed query starts on two raw words on tapes `e 1` and `e 3` at cell zero.
 It uses `e 0` as the prefix tape, `e 2` as blank scratch, and leaves the existing stack intact.
 The linear preparation cost adds to the query's occurrence clock. -/
@@ -561,9 +875,17 @@ theorem packedPrefixQuery_runBranch {Q : Type} (tm : MultiTapeTM k Bool Q)
       query.runBranch ⟨embed layout init ready.workTapes ready.workTapePos, stack⟩ indices =
         some ⟨out, stack⟩ → out.Halted →
       machine.HaltsWithin (packSteps + (6 * word.length + 15 + indices.length)) cfg ∧
-        ∃! trace, ∃ final, machine.runBranch cfg trace = some final ∧ final.Halted ∧
+        (∃! trace, ∃ final, machine.runBranch cfg trace = some final ∧ final.Halted ∧
           final.tapes.workTapes = out.workTapes ∧ final.tapes.workTapePos = out.workTapePos ∧
-          final.stack = stack := by
+          final.stack = stack ∧ final.tapes.inputPos = out.inputPos ∧
+          final.tapes.output = out.output) ∧
+        ∀ {r q : ℕ}, (∀ i, |cfg.tapes.workTapePos i| ≤ (r : ℤ)) →
+          (∀ choices result,
+            query.runBranch ⟨embed layout init ready.workTapes ready.workTapePos, stack⟩
+              choices = some result → ∀ i, |result.tapes.workTapePos i| ≤ (q : ℤ)) →
+          ∀ choices result, machine.runBranch cfg choices = some result →
+            ∀ i, |result.tapes.workTapePos i| ≤
+              (max (r + packSteps + (6 * word.length + 15)) q : ℕ) := by
   dsimp only
   intro indices out hquery hhalt
   let word := encPair encBits encBits (first, second)
@@ -591,10 +913,7 @@ theorem packedPrefixQuery_runBranch {Q : Type} (tm : MultiTapeTM k Bool Q)
     dsimp only at h
     rw [hp] at h
     exact h
-  have hview : viewCfg e entry = startData := by
-    refine Cfg.ext rfl rfl (funext fun i => ?_) (funext fun i => ?_) rfl
-    · exact embed_workTapes_embed e startData tapes heads i
-    · exact embed_workTapePos_embed e startData tapes heads i
+  have hview : viewCfg e entry = startData := viewCfg_embed e startData tapes heads
   rw [← hview] at hpack
   have hembed : embed e packedData entry.workTapes entry.workTapePos = packed := by
     refine Cfg.ext rfl rfl ?_ ?_ rfl <;> funext i <;>
@@ -625,7 +944,7 @@ theorem packedPrefixQuery_runBranch {Q : Type} (tm : MultiTapeTM k Bool Q)
       fin_cases i <;>
         rw [show fr _ = e _ from rfl, embed_workTapePos_embed] <;>
         first | rfl | exact (zero_add origin).symm
-  obtain ⟨hframeClock, tail, htail, _⟩ := frameWorkWord_prefixQuery_runBranch
+  obtain ⟨hframeClock, ⟨tail, htail, _⟩, hframeBound⟩ := frameWorkWord_prefixQuery_runBranch
     tm layout fr hshared hfr word origin packed.workTapes packed.workTapePos
     hb hh stack hquery hhalt
   have htailLen := hframeClock.length_le htail
@@ -654,10 +973,30 @@ theorem packedPrefixQuery_runBranch {Q : Type} (tm : MultiTapeTM k Bool Q)
   have hdet := packedPrefixQuery_actions_length_le_one
     (StackSym := StackSym) (input := input) tm layout e
   have hclock := haltsWithin_of_runBranch_of_actions_length_le_one _ hdet hseq hstop
-  refine ⟨hclock.mono ?_, preTrace ++ tail, ⟨_, hseq, hstop, rfl, rfl, rfl⟩, ?_⟩
+  refine ⟨hclock.mono ?_, ⟨preTrace ++ tail, ⟨_, hseq, hstop, rfl, rfl, rfl, rfl, rfl⟩, ?_⟩, ?_⟩
   · rw [List.length_append]
     exact Nat.add_le_add hpreLen htailLen
   · rintro other ⟨_, hr, ht, _⟩
     exact runBranch_unique_of_actions_length_le_one _ hdet hr hseq ht hstop
+  · intro r q hstarts hqueryBound choices result hr i
+    rw [← hentry] at hr
+    have hStarts (i : Fin m) : |entry.workTapePos i| ≤ (r : ℤ) := hstarts i
+    have hPacked (i : Fin m) : |packed.workTapePos i| ≤ (r + packSteps : ℕ) :=
+      abs_workTapePos_le_of_length_le hpre hStarts hpreLen i
+    have hFrameStart (i : Fin m) :
+        |(embed fr raw packed.workTapes packed.workTapePos).workTapePos i| ≤
+          (r + packSteps : ℕ) := by
+      rw [hp]
+      exact hPacked i
+    have hnext (js out) (ho : (framing.seq query).runBranch
+        (Sequential.start (framing.seq query) ⟨packed, stack⟩) js = some out) :
+        ∀ i, |out.tapes.workTapePos i| ≤
+          (max (r + packSteps + (6 * word.length + 15)) q : ℕ) := by
+      rw [← hstart, ← hp] at ho
+      exact hframeBound (r := r + packSteps) (q := q) hFrameStart hqueryBound js out ho
+    have hb := Sequential.abs_workTapePos_le_of_deterministic_first pack (framing.seq query)
+      (ofDeterministic_actions_length_le_one packTM) hpre rfl hpreLen hStarts hnext hr i
+    exact hb.trans (Int.ofNat_le.mpr
+      (max_le ((Nat.le_add_right _ _).trans (le_max_left _ _)) le_rfl))
 
 end Turing.CountingAuxPDA

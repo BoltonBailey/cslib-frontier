@@ -13,7 +13,9 @@ public import Cslib.Foundations.Data.Fin.Tuple
 public import Mathlib.Data.Fin.VecNotation
 
 /-!
-# Appended tape words in `wordsCfg`
+# Work-tape words in `wordsCfg`
+
+`Turing.tapeOfList_injective` recovers a word from its tape.
 
 `Turing.wordsCfg_append_words` writes out `Turing.wordsCfg` when the work-tape words end with an
 input word `w` and a blank flag tape `[]`, the layout in which virtual-input wrappers start and
@@ -25,6 +27,11 @@ public section
 namespace Turing
 
 variable {k : ℕ} {State Symbol : Type*}
+
+/-- `tapeOfList` is injective on words. -/
+theorem tapeOfList_injective : Function.Injective (@tapeOfList Symbol) := by
+  intro u v h
+  exact List.ext_getElem? fun n => congrFun h n
 
 /-- A `wordsCfg` configuration whose last two words are `w` and the empty word, written out. -/
 lemma wordsCfg_append_words {outer : List Symbol} (q : Option State)
