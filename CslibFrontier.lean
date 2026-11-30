@@ -486,6 +486,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.StageStep
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Sort.Runs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.OuterSearchParameters
 public import CslibFrontier.Computability.Probabilistic.Retry
+public import CslibFrontier.GameTheory.UtilityGame.ElasticRouting
 public import CslibFrontier.Foundations.Combinatorics.FunctionPlaces
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceCommutativity
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.ShadowDegeneracy
@@ -2297,6 +2298,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.KP800Layout
 public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Origin
+public import CslibFrontier.GameTheory.Congestion.GeneralCostSharing
 public import CslibFrontier.Computability.Circuit.NNF.Rectangle
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.ProfileArithmetic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Terms
