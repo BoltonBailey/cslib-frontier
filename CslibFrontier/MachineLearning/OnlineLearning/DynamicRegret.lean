@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.OnlineLearning.OnlineGradientDescent
-import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.FieldSimp
@@ -28,8 +27,10 @@ set `K` of a real inner product space [Zinkevich2003, Hazan2022]. The *path leng
 
 The dynamic regret over `T` rounds is `∑ t < T, (f t (x t) - f t (u t))`, generalizing static
 regret (`pathLength (fun _ => u₀) T = 0`). Because `ogd` runs unchanged, the per-round triangle
-estimate `‖x - u'‖ ^ 2 - ‖x - u‖ ^ 2 ≤ 2 * D * ‖u' - u‖` telescopes against `ogd_two_mul_inner_le`
-to separate the comparator drift `pathLength u T` from the static diameter term `D`.
+estimate `‖x - u'‖ ^ 2 - ‖x - u‖ ^ 2 ≤ 2 * D * ‖u' - u‖` combines directly with the dynamic
+Bregman telescoping theorems of `OnlineMirrorDescent` (`bregman_scaled_dynamic_sum_inner_le` and
+`bregman_dynamic_regret_le`) to separate the comparator drift `pathLength u T` from the static
+diameter term `D`.
 
 ## Main definitions
 
@@ -137,28 +138,30 @@ theorem ogd_dynamic_sum_inner_le (hP : IsPythagoreanProjection K proj) (hx₀ : 
       D ^ 2 / (2 * η T) + D * (∑ t ∈ range T, ‖u (t + 1) - u t‖ / η t) +
         (∑ t ∈ range (T + 1), η t * ‖grad t (ogd proj η grad x₀ t)‖ ^ 2) / 2 := by
   set x := ogd proj η grad x₀
-  let a (t : ℕ) := ‖x t - u t‖ ^ 2
-  let b (t : ℕ) := ‖x (t + 1) - u t‖ ^ 2
-  let w (t : ℕ) := 1 / η t
   have hd (t s : ℕ) : ‖x t - u s‖ ≤ D := hD _ (ogd_mem hP hx₀ t) _ (hu s)
-  have hcap (t : ℕ) : a t ≤ D ^ 2 := pow_le_pow_left₀ (norm_nonneg _) (hd t t) 2
-  have htel := Fin.sum_range_mul_sub_le_of_adjacent w a b
-    (fun t => 2 * D * (‖u (t + 1) - u t‖ / η t)) (D ^ 2) T
-    (fun t _ => mul_le_mul_of_nonneg_right
-      (one_div_le_one_div_of_le (hη (t + 1)) (hanti (Nat.le_succ t))) (sub_nonneg.mpr (hcap _)))
+  have hbase := bregman_scaled_dynamic_sum_inner_le
+    (ψ₀ := fun z : E => ‖z‖ ^ 2 / 2) (gradψ₀ := id) (w := fun t => 1 / η t)
+    (g := fun t => grad t (x t)) (x := x) (u := u)
+    (stab := fun t => η t * ‖grad t (x t)‖ ^ 2 / 2)
+    (drift := fun t => D * (‖u (t + 1) - u t‖ / η t))
+    (D := D ^ 2 / 2) T
+    (div_nonneg zero_le_one (hη 0).le)
+    (fun t _ => one_div_le_one_div_of_le (hη (t + 1)) (hanti (Nat.le_succ t)))
+    (by rw [bregmanDiv_sq_norm_half]; positivity)
     (fun t _ => by
-      dsimp only [w, a, b]
-      rw [one_div_mul_eq_div, ← mul_div_assoc]
-      exact div_le_div_of_nonneg_right (norm_sub_sq_sub_le (hd (t + 1) t) (hd (t + 1) (t + 1)))
-        (hη t).le)
-  have hsum := sum_le_sum (s := range (T + 1)) fun t _ =>
-    ogd_two_mul_inner_le (x₀ := x₀) (grad := grad) hP (hu t) t (hη t)
-  rw [← mul_sum, sum_add_distrib] at hsum
-  have hinitial := div_nonneg (sub_nonneg.mpr (hcap 0)) (hη 0).le
-  have hfinal := div_nonneg (sq_nonneg ‖x (T + 1) - u T‖) (hη T).le
-  simp only [a, b, w, one_div_mul_eq_div, sub_div, ← mul_sum] at htel hinitial hsum
-  rw [mul_comm 2 (η T), ← div_div]
-  linarith only [hsum, htel, hinitial, hfinal]
+      rw [bregmanDiv_sq_norm_half, norm_sub_rev]
+      exact div_le_div_of_nonneg_right (pow_le_pow_left₀ (norm_nonneg _) (hd t t) 2) zero_le_two)
+    (fun t _ => by
+      simp only [bregmanDiv_sq_norm_half, norm_sub_rev _ (x (t + 1)), ← sub_div]
+      have hsq := norm_sub_sq_sub_le (hd (t + 1) t) (hd (t + 1) (t + 1))
+      have hmul := mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right hsq zero_le_two)
+        (div_nonneg zero_le_one (hη t).le)
+      refine hmul.trans_eq ?_
+      ring)
+    (fun t _ => ogd_step_bregman_le (x₀ := x₀) (grad := grad) hP (hu t) t (hη t))
+  refine hbase.trans_eq ?_
+  rw [← mul_sum, ← sum_div]
+  ring
 
 /-- Bounding the weighted drift in `ogd_dynamic_sum_inner_le` by the terminal step size `η T`
 exposes the comparator path length `pathLength u (T + 1)`. -/
@@ -188,31 +191,31 @@ theorem ogd_dynamic_sum_inner_le_of_const (hP : IsPythagoreanProjection K proj) 
       ‖x₀ - u 0‖ ^ 2 / (2 * c) + D / c * pathLength u T +
         c * (∑ t ∈ range T, ‖grad t (ogd proj (fun _ => c) grad x₀ t)‖ ^ 2) / 2 := by
   set x := ogd proj (fun _ => c) grad x₀
-  cases T with
-  | zero =>
-    simpa using div_nonneg (sq_nonneg ‖x₀ - u 0‖) (mul_nonneg zero_le_two hc.le)
-  | succ T =>
-    let a (t : ℕ) := ‖x t - u t‖ ^ 2
-    let b (t : ℕ) := ‖x (t + 1) - u t‖ ^ 2
-    have hd (t s : ℕ) : ‖x t - u s‖ ≤ D := hD _ (ogd_mem hP hx₀ t) _ (hu s)
-    have htel := Fin.sum_range_mul_sub_le_of_adjacent (fun _ => 1 / c) a b
-      (fun t => 2 * D / c * ‖u (t + 1) - u t‖) 0 T (fun _ _ => le_rfl) (fun t _ => by
-        dsimp only [a, b]
-        rw [one_div_mul_eq_div, div_mul_eq_mul_div]
-        exact div_le_div_of_nonneg_right
-          (norm_sub_sq_sub_le (hd (t + 1) t) (hd (t + 1) (t + 1))) hc.le)
-    have hsum := sum_le_sum (s := range (T + 1)) fun t _ =>
-      ogd_two_mul_inner_le (η := fun _ => c) (x₀ := x₀) (grad := grad) hP (hu t) t hc
-    rw [← mul_sum, sum_add_distrib, ← mul_sum] at hsum
-    have hfinal := div_nonneg (sq_nonneg ‖x (T + 1) - u T‖) hc.le
-    change _ ≤ ‖x₀ - u 0‖ ^ 2 / (2 * c) + D / c * pathLength u (T + 1) + _
-    rw [mul_comm 2 c, ← div_div]
-    have hpath : (∑ t ∈ range T, ‖u (t + 1) - u t‖) = pathLength u (T + 1) := by
-      simp only [pathLength, Nat.add_sub_cancel]
-    simp only [a, b, one_div_mul_eq_div, zero_sub, neg_div, neg_sub_neg,
-      ← mul_sum, hpath, show x 0 = x₀ from ogd_zero] at htel
-    rw [mul_div_assoc (2 : ℝ) D c, mul_assoc] at htel
-    linarith only [hsum, htel, hfinal]
+  have hd (t s : ℕ) : ‖x t - u s‖ ≤ D := hD _ (ogd_mem hP hx₀ t) _ (hu s)
+  have hbase := bregman_dynamic_regret_le
+    (ψ := fun _ z => (1 / c) * (‖z‖ ^ 2 / 2)) (gradψ := fun _ z => (1 / c) • z)
+    (μ := fun _ _ _ => 0) (f := fun t z => ⟪grad t (x t), z⟫)
+    (g := fun t => grad t (x t)) (x := x) (u := u)
+    (stab := fun t => c * ‖grad t (x t)‖ ^ 2 / 2) T
+    (fun _ => by rw [bregmanDiv_smul_sq_norm_half]; positivity)
+    (fun _ => by rw [bregmanDiv_smul_sq_norm_half]; positivity)
+    (fun t _ => by rw [← inner_sub_right, sub_zero])
+    (fun t _ => ogd_step_bregman_le (η := fun _ => c) (x₀ := x₀) (grad := grad) hP (hu t) t hc)
+  have hdrift : ∑ t ∈ range (T - 1),
+      (1 / c * (‖u (t + 1) - x (t + 1)‖ ^ 2 / 2) - 1 / c * (‖u t - x (t + 1)‖ ^ 2 / 2)) ≤
+      D / c * pathLength u T := by
+    rw [pathLength, mul_sum]
+    refine sum_le_sum fun t _ => ?_
+    rw [norm_sub_rev (u (t + 1)), norm_sub_rev (u t)]
+    have hsq := norm_sub_sq_sub_le (hd (t + 1) t) (hd (t + 1) (t + 1))
+    have hmul := mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right hsq zero_le_two)
+      (div_nonneg zero_le_one hc.le)
+    linarith [show 1 / c * (2 * D * ‖u (t + 1) - u t‖ / 2) = D / c * ‖u (t + 1) - u t‖ by ring]
+  simp only [← inner_sub_right, sum_const_zero, sub_zero, bregmanDiv_smul_sq_norm_half,
+    show x 0 = x₀ from ogd_zero] at hbase
+  rw [norm_sub_rev (u 0) x₀, ← sum_div, ← mul_sum] at hbase
+  have hinit : 1 / c * (‖x₀ - u 0‖ ^ 2 / 2) = ‖x₀ - u 0‖ ^ 2 / (2 * c) := by ring
+  linarith
 
 private theorem sum_ogd_grad_norm_sq_le (hP : IsPythagoreanProjection K proj) (hx₀ : x₀ ∈ K)
     {G : ℝ} (hG : ∀ t, ∀ x ∈ K, ‖grad t x‖ ≤ G) (η : ℕ → ℝ) (T : ℕ) :

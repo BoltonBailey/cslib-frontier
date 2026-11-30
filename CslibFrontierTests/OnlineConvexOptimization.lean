@@ -192,14 +192,17 @@ example : ¬ IsExpConcaveOn (Set.Icc (0 : ℝ) 2) 1 (fun x : ℝ => x ^ 2) := fu
 
 /-- Anisotropic diagonal Mahalanobis projection check on `EuclideanSpace ℝ (Fin 2)`: with
 `A = diagonal ![1, 4]` and the closed unit ball, `mahalanobisProj` lands in the ball, uniquely
-minimizes `mahalanobisSq A (z - y)`, and satisfies the generalized Pythagorean inequality. -/
-example (y u : EuclideanSpace ℝ (Fin 2))
+minimizes `mahalanobisSq A (z - y)`, satisfies the generalized Pythagorean inequality, and
+satisfies the adaptive OMD optimality condition `isAdaptiveOMDStep_mahalanobisProj`. -/
+example (y u g : EuclideanSpace ℝ (Fin 2))
     (hu : u ∈ Metric.closedBall (0 : EuclideanSpace ℝ (Fin 2)) 1) :
     let A : Matrix (Fin 2) (Fin 2) ℝ := Matrix.diagonal ![1, 4]
     let p := mahalanobisProj (Metric.closedBall 0 1) A y
     p ∈ Metric.closedBall 0 1 ∧
       IsMinOn (fun z => mahalanobisSq A (z - y)) (Metric.closedBall 0 1) p ∧
-      mahalanobisSq A (p - u) ≤ mahalanobisSq A (y - u) := by
+      mahalanobisSq A (p - u) ≤ mahalanobisSq A (y - u) ∧
+      IsAdaptiveOMDStep (Metric.closedBall 0 1) (fun z => (1 : ℝ) • A.toEuclideanLin z) g u
+        (mahalanobisProj (Metric.closedBall 0 1) A (u - (1 / (1 : ℝ)) • A⁻¹.toEuclideanLin g)) := by
   intro A p
   have hA : A.PosDef := Matrix.posDef_diagonal_iff.mpr fun i => by fin_cases i <;> norm_num
   have hne : (Metric.closedBall (0 : EuclideanSpace ℝ (Fin 2)) 1).Nonempty :=
@@ -210,7 +213,8 @@ example (y u : EuclideanSpace ℝ (Fin 2))
     convex_closedBall 0 1
   exact ⟨mahalanobisProj_mem hne hcl hcvx hA y,
     mahalanobisProj_isMinOn hne hcl hcvx hA y,
-    mahalanobisProj_pythagorean hcl hcvx hA y hu⟩
+    mahalanobisProj_pythagorean hcl hcvx hA y hu,
+    isAdaptiveOMDStep_mahalanobisProj hne hcl hcvx hA one_pos g u⟩
 
 /-- Non-vacuous instantiation of `ons_regret_le_log`: squared losses `f t x = ‖x - c t‖ ^ 2` with
 `‖c t‖ ≤ 1` on the closed unit ball `K = closedBall 0 1 ⊆ EuclideanSpace ℝ (Fin 2)` (`D = 2`,
