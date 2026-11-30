@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.GameTheory.LoadBalancing.MixedPoA
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Algebra.Ring.GeomSum
 import CslibFrontier.GameTheory.LoadBalancing.PurePoA
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -27,8 +26,8 @@ import Mathlib.Tactic.Ring
 
 This module formalizes the Czumaj–Vöcking `O(log m / log log log m)` upper bound on the mixed
 Nash price of anarchy for selfish load balancing on `m ≥ 16` uniformly related machines
-([CzumajVocking2002]; [Vocking2007], Theorem 20.15, Lemma 20.16, and Lemma 20.17; locator not
-re-verified against primary PDF), matching the `Ω(log m / log log log m)` lower bound in
+([CzumajVocking2002]; [Vocking2007], §20.5, Theorem 20.15, Lemma 20.16, and Lemma 20.17,
+pp. 533–536), matching the `Ω(log m / log log log m)` lower bound in
 `CslibFrontier.GameTheory.LoadBalancing.RelatedMixedLower`.
 
 ## Proof overview
@@ -105,7 +104,7 @@ variable {ι M : Type*} [Fintype ι] [DecidableEq ι] [Fintype M] [DecidableEq M
 
 /-- The **expected-load speed-sorted prefix** `L_k` of machines all of whose at-least-as-fast peers
 have expected load at least `k * optMakespan` under mixed profile `p` ([CzumajVocking2002];
-[Vocking2007], §20.4.2). -/
+[Vocking2007], §20.5, pp. 533–534). -/
 @[expose] noncomputable def expectedSpeedPrefix (G : LoadBalancingGame ι M) (p : ι → M → ℝ)
     (k : ℕ) : Finset M :=
   open scoped Classical in
@@ -265,8 +264,8 @@ section SpeedDoublingAndJobCap
 
 variable {ι M : Type*} [Fintype ι] [DecidableEq ι] [Fintype M] [DecidableEq M] [Nonempty M]
 
-/-- Core speed-doubling step ([Vocking2007], Lemma 20.16; locator not re-verified against primary
-PDF): if `0 < optMakespan`, machine `b` has `expectedLoad p b < (k + 1) * optMakespan`, and
+/-- Core speed-doubling step ([Vocking2007], §20.5, Lemma 20.16, pp. 534–535): if
+`0 < optMakespan`, machine `b` has `expectedLoad p b < (k + 1) * optMakespan`, and
 `expectedSpeedPrefix G p (k + 3)` is nonempty, then `G_{k + 2} = L_{k + 2} \ L_{k + 3}` contains a
 machine strictly faster than `2 * speed b`. -/
 private theorem exists_mem_expectedGroup_speed_gt_two_mul (G : LoadBalancingGame ι M)
@@ -322,10 +321,10 @@ private theorem exists_mem_expectedGroup_speed_gt_two_mul (G : LoadBalancingGame
   have hk3 : (3 : ℝ) ≤ ((k + 3 : ℕ) : ℝ) := by exact_mod_cast (by omega : 3 ≤ k + 3)
   nlinarith
 
-/-- **Speed doubling across expected-load groups** ([CzumajVocking2002]; [Vocking2007],
-Lemma 20.16; locator not re-verified against primary PDF): for `G_r = L_r \ L_{r + 1}`, if
-`0 < optMakespan`, `G_k` is nonempty, and `L_{k + 3}` is nonempty, then `G_{k + 2}` is nonempty
-and its maximum machine speed strictly exceeds twice the maximum machine speed of `G_k`. -/
+/-- **Speed doubling across expected-load groups** ([CzumajVocking2002]; [Vocking2007], §20.5,
+Lemma 20.16, pp. 534–535): for `G_r = L_r \ L_{r + 1}`, if `0 < optMakespan`, `G_k` is nonempty,
+and `L_{k + 3}` is nonempty, then `G_{k + 2}` is nonempty and its maximum machine speed strictly
+exceeds twice the maximum machine speed of `G_k`. -/
 theorem speed_doubling_expectedGroup (G : LoadBalancingGame ι M) {p : ι → M → ℝ}
     (hp : G.toCostGame.IsMixedNash p) (hopt : 0 < G.optMakespan) {k : ℕ}
     (hGk : (G.expectedSpeedPrefix p k \ G.expectedSpeedPrefix p (k + 1)).Nonempty)
@@ -362,10 +361,9 @@ private theorem exists_faster_expectedLoad_lt (G : LoadBalancingGame ι M) {p : 
   obtain ⟨j', hsj', hEj'⟩ := hj₂_not
   exact ⟨j', hsp₂.trans_le hsj', hEj'⟩
 
-/-- **Small-probability job-size cap** ([CzumajVocking2002]; [Vocking2007], Lemma 20.17; locator
-not re-verified against primary PDF): in any mixed Nash equilibrium `p` on uniformly related
-machines, every machine `j` and job `i` with `0 < p i j < 1 / 4` satisfies
-`weight i ≤ 12 * speed j * optMakespan`. -/
+/-- **Small-probability job-size cap** ([CzumajVocking2002]; [Vocking2007], §20.5, Lemma 20.17,
+p. 535): in any mixed Nash equilibrium `p` on uniformly related machines, every machine `j` and
+job `i` with `0 < p i j < 1 / 4` satisfies `weight i ≤ 12 * speed j * optMakespan`. -/
 theorem weight_le_twelve_mul_speed_mul_optMakespan (G : LoadBalancingGame ι M) {p : ι → M → ℝ}
     (hp : G.toCostGame.IsMixedNash p) (j : M) (i : ι) (hpos : 0 < p i j)
     (hlt : p i j < 1 / 4) :
@@ -425,47 +423,9 @@ section RelatedMixedPoAUpper
 
 variable {ι M : Type*} [Fintype ι] [DecidableEq ι] [Fintype M] [DecidableEq M] [Nonempty M]
 
-/-- Finite layer-cake upper bound: for any `x ≥ 0`, `u > 0`, and `S : ℕ` with
-`x ≤ (S + 1) * u`, `x ≤ u + u * ∑ r ∈ range S, 1_{(r + 1) * u ≤ x}`. -/
-private theorem le_layer_cake_sum {x u : ℝ} (hu : 0 < u) {S : ℕ}
-    (hx : x ≤ ((S + 1 : ℕ) : ℝ) * u) :
-    x ≤ u + u * ∑ r ∈ range S, if ((r + 1 : ℕ) : ℝ) * u ≤ x then (1 : ℝ) else 0 := by
-  by_cases hlt : x < u
-  · have hnn : 0 ≤ ∑ r ∈ range S, if ((r + 1 : ℕ) : ℝ) * u ≤ x then (1 : ℝ) else 0 :=
-      sum_nonneg fun _ _ => by split_ifs <;> norm_num
-    nlinarith
-  · push Not at hlt
-    set q : ℕ := ⌊x / u⌋₊
-    have hq : (q : ℝ) * u ≤ x :=
-      (le_div_iff₀ hu).mp (Nat.floor_le (div_nonneg (by linarith) hu.le))
-    have hlt_q1 : x < ((q : ℝ) + 1) * u := (div_lt_iff₀ hu).mp (Nat.lt_floor_add_one (x / u))
-    -- The first `min q S` indicators are all `1`.
-    have hge : ((min q S : ℕ) : ℝ) ≤
-        ∑ r ∈ range S, if ((r + 1 : ℕ) : ℝ) * u ≤ x then (1 : ℝ) else 0 :=
-      calc ((min q S : ℕ) : ℝ)
-          = ∑ r ∈ range (min q S), if ((r + 1 : ℕ) : ℝ) * u ≤ x then (1 : ℝ) else 0 := by
-            rw [sum_ite_of_true fun r hr => (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr
-              ((mem_range.mp hr).trans_le (min_le_left q S))) hu.le).trans hq]
-            simp
-        _ ≤ _ := sum_le_sum_of_subset_of_nonneg (range_mono (min_le_right q S))
-            fun _ _ _ => by split_ifs <;> norm_num
-    have hx_le : x ≤ u + u * ((min q S : ℕ) : ℝ) := by
-      rcases min_cases q S with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> push_cast at hx ⊢ <;> linarith
-    calc x ≤ u + u * ((min q S : ℕ) : ℝ) := hx_le
-      _ ≤ u + u * ∑ r ∈ range S, if ((r + 1 : ℕ) : ℝ) * u ≤ x then (1 : ℝ) else 0 := by
-          nlinarith [hge]
-
-/-- Geometric sum bound `∑ r ∈ range S, (1 / 2) ^ (r + 1) ≤ 1`. -/
-private theorem sum_half_pow_succ_le_one (S : ℕ) :
-    ∑ r ∈ range S, (1 / 2 : ℝ) ^ (r + 1) ≤ 1 := by
-  have hsum := geom_sum_mul_neg (1 / 2 : ℝ) S
-  rw [show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num] at hsum
-  simp only [pow_succ, ← sum_mul, hsum]
-  exact sub_le_self _ (by positivity)
-
 /-- **Uniformly related mixed price of anarchy upper bound** ([CzumajVocking2002]; [Vocking2007],
-Theorem 20.15; locator not re-verified against primary PDF): for every load-balancing game on
-`m = |M| ≥ 16` uniformly related machines and every mixed Nash equilibrium `p`,
+§20.5, Theorem 20.15, pp. 533–536): for every load-balancing game on `m = |M| ≥ 16` uniformly
+related machines and every mixed Nash equilibrium `p`,
 `expectedMakespan p ≤ (120 * log m / log (log (log m))) * optMakespan`. -/
 theorem expectedMakespan_le_log_div_log_log_log (G : LoadBalancingGame ι M)
     (hm : 16 ≤ Fintype.card M) {p : ι → M → ℝ} (hp : G.toCostGame.IsMixedNash p) :

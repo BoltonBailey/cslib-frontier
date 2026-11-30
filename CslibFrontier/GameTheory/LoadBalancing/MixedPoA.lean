@@ -26,11 +26,11 @@ import Mathlib.Tactic.Ring
 # Mixed Nash price of anarchy upper bounds and weighted Chernoff tail
 
 This module formalizes the weighted Chernoff tail lemma for load-balancing mixed profiles
-([Vocking2007], Lemma 20.14; locator not re-verified against primary PDF), the
-`O(log m / log log m)` upper bound on the mixed Nash price of anarchy for selfish load balancing
-on `m ≥ 3` identical machines ([KoutsoupiasPapadimitriou1999]; [CzumajVocking2002]; [Vocking2007],
-Theorem 20.13), and the constant-factor `O(optMakespan)` upper bound when all job weights on
-identical machines are at most `optMakespan / log m` ([Vocking2007], Exercise 20.6(b)).
+([Vocking2007], §20.4.2, Lemma 20.14, p. 532), the `O(log m / log log m)` upper bound on the mixed
+Nash price of anarchy for selfish load balancing on `m ≥ 3` identical machines
+([KoutsoupiasPapadimitriou1999]; [CzumajVocking2002]; [Vocking2007], §20.4.2, Theorem 20.13,
+pp. 531–533), and the constant-factor `O(optMakespan)` upper bound when all job weights on
+identical machines are at most `optMakespan / log m` ([Vocking2007], Exercise 20.6(b), p. 542).
 
 ## Proof overview
 
@@ -113,11 +113,11 @@ private theorem pi_mixedStrategyToPMF_toReal {ι M : Type*} [Fintype ι] [Fintyp
 
 variable {ι M : Type*} [Fintype ι] [DecidableEq ι] [Fintype M] [DecidableEq M]
 
-/-- **Weighted Chernoff upper tail on a subset of jobs** ([Vocking2007], Lemma 20.14; locator not
-re-verified against primary PDF): under a product of mixed strategies `p`, for any machine `j`,
-subset of jobs `S`, per-job load cap `z > 0` on jobs in `S` with positive probability on `j`,
-mean upper bound `0 < μ`, and threshold `t ≥ μ`, the probability that the jobs in `S` assigned to
-`j` contribute load at least `t` is at most `exp ((t - μ - t * log (t / μ)) / z)`. -/
+/-- **Weighted Chernoff upper tail on a subset of jobs** ([Vocking2007], §20.4.2, Lemma 20.14,
+p. 532): under a product of mixed strategies `p`, for any machine `j`, subset of jobs `S`,
+per-job load cap `z > 0` on jobs in `S` with positive probability on `j`, mean upper bound
+`0 < μ`, and threshold `t ≥ μ`, the probability that the jobs in `S` assigned to `j` contribute
+load at least `t` is at most `exp ((t - μ - t * log (t / μ)) / z)`. -/
 theorem prob_subset_load_ge_le_exp (G : LoadBalancingGame ι M) {p : ι → M → ℝ}
     (hp : ∀ i, IsMixedStrategy (p i)) (j : M) (S : Finset ι) {z μ t : ℝ}
     (hz : 0 < z) (hμ_pos : 0 < μ) (ht : μ ≤ t)
@@ -219,9 +219,9 @@ theorem IsIdentical.expectedLoad_le_two_mul_optMakespan {G : LoadBalancingGame �
       rw [le_antisymm (hpos i) ((hp.1 i).nonneg j), zero_mul]]
     linarith [G.optMakespan_nonneg]
 
-/-- **Weighted Chernoff upper tail on a single machine's load** ([Vocking2007], Lemma 20.14;
-locator not re-verified against primary PDF): for any mixed Nash equilibrium `p` on identical
-machines with `0 < optMakespan`, any machine `j`, and any `c ≥ 2`,
+/-- **Weighted Chernoff upper tail on a single machine's load** ([Vocking2007], §20.4.2,
+Lemma 20.14, p. 532): for any mixed Nash equilibrium `p` on identical machines with
+`0 < optMakespan`, any machine `j`, and any `c ≥ 2`,
 `Pr[load A j ≥ c * optMakespan] ≤ exp (c - 2 - c * log (c / 2))`. -/
 theorem IsIdentical.prob_load_ge_le_exp_chernoff {G : LoadBalancingGame ι M} (hId : G.IsIdentical)
     {p : ι → M → ℝ} (hp : G.toCostGame.IsMixedNash p) (hopt : 0 < G.optMakespan) (j : M)
@@ -321,9 +321,8 @@ private theorem IsIdentical.expectedMakespan_le_add_one_of_machine_tail
         field_simp [hm_pos.ne']
 
 /-- **Identical-machine mixed price of anarchy upper bound** ([KoutsoupiasPapadimitriou1999];
-[CzumajVocking2002]; [Vocking2007], Theorem 20.13; locator not re-verified against primary PDF):
-for every load-balancing game on `m = |M| ≥ 3` identical machines and every mixed Nash equilibrium
-`p`,
+[CzumajVocking2002]; [Vocking2007], §20.4.2, Theorem 20.13, pp. 531–533): for every load-balancing
+game on `m = |M| ≥ 3` identical machines and every mixed Nash equilibrium `p`,
 `expectedMakespan p ≤ (12 * log m / log (log m) + 1) * optMakespan = O(log m / log log m) * OPT`.
 -/
 theorem IsIdentical.expectedMakespan_le_log_div_log_log
@@ -381,10 +380,9 @@ theorem IsIdentical.expectedMakespan_le_log_div_log_log
             show (2 : ℝ) * x = ((2 : ℕ) : ℝ) * Real.log (m : ℝ) by simp only [x]; norm_num,
             Real.exp_natCast_mul, Real.exp_log hm_pos, one_div]
 
-/-- **Small-weight identical-machine mixed PoA** ([Vocking2007], Exercise 20.6(b); locator not
-re-verified against primary PDF): on `m = |M| ≥ 2` identical machines, if every job has weight at
-most `optMakespan / log m`, then every mixed Nash equilibrium `p` satisfies
-`expectedMakespan p ≤ 7 * optMakespan = O(optMakespan)`. -/
+/-- **Small-weight identical-machine mixed PoA** ([Vocking2007], Exercise 20.6(b), p. 542): on
+`m = |M| ≥ 2` identical machines, if every job has weight at most `optMakespan / log m`, then every
+mixed Nash equilibrium `p` satisfies `expectedMakespan p ≤ 7 * optMakespan = O(optMakespan)`. -/
 theorem IsIdentical.expectedMakespan_le_seven_mul_optMakespan_of_weight_le
     {G : LoadBalancingGame ι M} (hId : G.IsIdentical) (hm : 2 ≤ Fintype.card M)
     {p : ι → M → ℝ} (hp : G.toCostGame.IsMixedNash p)
@@ -426,5 +424,42 @@ theorem IsIdentical.expectedMakespan_le_seven_mul_optMakespan_of_weight_le
             Real.exp_natCast_mul, Real.exp_log hm_pos, one_div]
 
 end IdenticalMixedPoA
+
+section LayerCake
+
+/-- Finite layer-cake upper bound shared by `GeneralBallsIntoBins` and `RelatedMixedPoA`: for any
+`x : ℝ`, `u > 0`, and `S : ℕ` with `x ≤ (S + 1) * u`,
+`x ≤ u + u * ∑ r ∈ range S, if (r + 1) * u ≤ x then 1 else 0`. -/
+theorem le_layer_cake_sum {x u : ℝ} (hu : 0 < u) {S : ℕ}
+    (hx : x ≤ ((S + 1 : ℕ) : ℝ) * u) :
+    x ≤ u + u * ∑ r ∈ range S, if ((r + 1 : ℕ) : ℝ) * u ≤ x then (1 : ℝ) else 0 := by
+  induction S with
+  | zero => simpa using hx
+  | succ k ih =>
+    by_cases hge : ((k + 1 : ℕ) : ℝ) * u ≤ x
+    · have hall : ∑ r ∈ range (k + 1),
+          (if ((r + 1 : ℕ) : ℝ) * u ≤ x then (1 : ℝ) else 0) = ((k + 1 : ℕ) : ℝ) := by
+        rw [sum_ite_of_true fun r hr =>
+          (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.succ_le_of_lt (mem_range.mp hr)))
+            hu.le).trans hge]
+        simp
+      rw [hall]
+      push_cast at hx ⊢
+      linarith
+    · rw [sum_range_succ, ite_eq_right hge, add_zero]
+      exact ih (le_of_not_ge hge)
+
+/-- Geometric sum bound `∑ r ∈ range S, (1 / 2) ^ (r + 1) ≤ 1`. -/
+theorem sum_half_pow_succ_le_one (S : ℕ) :
+    ∑ r ∈ range S, (1 / 2 : ℝ) ^ (r + 1) ≤ 1 := by
+  have heq : ∀ k : ℕ, ∑ r ∈ range k, (1 / 2 : ℝ) ^ (r + 1) = 1 - (1 / 2 : ℝ) ^ k := by
+    intro k
+    induction k with
+    | zero => simp
+    | succ k ih => rw [sum_range_succ, ih]; ring
+  rw [heq]
+  exact sub_le_self _ (by positivity)
+
+end LayerCake
 
 end Cslib.GameTheory.LoadBalancingGame

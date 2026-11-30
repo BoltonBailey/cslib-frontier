@@ -2166,6 +2166,14 @@ In *Proceedings of the Fourth Annual ACM Symposium on Principles of Distributed 
 Cited by [Byzantine/NodeBound.lean](../CslibFrontier/Computability/Distributed/Byzantine/NodeBound.lean), [ByzantineGraph/Basic.lean](../CslibFrontier/Computability/Distributed/ByzantineGraph/Basic.lean) and [ByzantineGraph/Connectivity.lean](../CslibFrontier/Computability/Distributed/ByzantineGraph/Connectivity.lean), which restrict to deterministic synchronous protocols on undirected `SimpleGraph P` deciding at a uniform fixed round `R` (`GraphProtocol.not_solvesByzantineAgreement_of_isVertexSeparator`).
 Sections 4–7 (weak agreement, Byzantine firing squad, approximate agreement and clock synchronization) are not formalized in `ByzantineGraph/`.
 
+<a id="fischervocking05"></a>
+## fischervocking05
+
+Simon Fischer and Berthold Vöcking.
+"On the Structure and Complexity of Worst-Case Equilibria."
+*Internet and Network Economics (WINE 2005)*, Lecture Notes in Computer Science 3828, 151–160, Springer, 2005 (bibliography key `FischerVocking2005`). https://doi.org/10.1007/11600930_16 . Bibliographic metadata from [vocking07](#vocking07) (§20.7, p. 539 and Bibliography, p. 541); the conference PDF was not inspected firsthand, so no internal theorem numbers from WINE 2005 are claimed.
+Cited via [vocking07](#vocking07), §20.4.1 (p. 531), for the `m = 2^(2k)` identical-machine counterexample to the Fully Mixed Nash Equilibrium Conjecture formalized in [LoadBalancing/UtilitarianAndFMNE.lean](../CslibFrontier/GameTheory/LoadBalancing/UtilitarianAndFMNE.lean).
+
 <a id="fishburn70"></a>
 ## fishburn70
 
@@ -5332,7 +5340,7 @@ Journal of the ACM 49(2), 236–259, 2002. https://doi.org/10.1145/506147.506153
 Tim Roughgarden and Éva Tardos.
 "Introduction to the Inefficiency of Equilibria."
 Chapter 17 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 443–459.
-A university-hosted PDF of the book (SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`) was consulted on 2026-11-08 for §17.1.3 (the definitions of the price of anarchy and the price of stability) and Example 17.3 with Figure 17.3 (the `H_k` lower bound for Shapley network design games), and re-verified on 2026-11-28 for Example 17.1 (Section 17.2.1, pp. 447–448 in CUP 2007; p. 445 in the author-hosted chapter PDF `agtchap17.pdf`, uniqueness of the Wardrop equilibrium on Pigou's linear network so `PoS = 4/3`).
+A university-hosted PDF of the book (SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`) was consulted on 2026-11-08 for §17.1.3 (the definitions of the price of anarchy and the price of stability) and Example 17.3 with Figure 17.3 (the `H_k` lower bound for Shapley network design games), re-verified on 2026-11-28 for Example 17.1 (Section 17.2.1, pp. 447–448 in CUP 2007; p. 445 in the author-hosted chapter PDF `agtchap17.pdf`, uniqueness of the Wardrop equilibrium on Pigou's linear network so `PoS = 4/3`), and checked on 2026-11-29 against the same CUP 2007 PDF (printed pp. 450–452 and 459, PDF pp. 471–473 and 480) for §17.2.3 Example 17.4 (Balls and Bins scheduling game with `m` unit jobs on `m` identical machines, `m!` bijective pure Nash equilibria of makespan `1` and utilitarian cost `m`, uniform mixed Nash equilibrium with player expected cost `2 - 1 / m`, utilitarian social cost `2m - 1`, and expected makespan `Θ(log m / log log m)`) and Exercise 17.3 (utilitarian mixed price of anarchy equals `2 - 1 / m`, formalized in [LoadBalancing/UtilitarianAndFMNE.lean](../CslibFrontier/GameTheory/LoadBalancing/UtilitarianAndFMNE.lean)).
 
 <a id="rubinsteinwangweinberg20"></a>
 ## rubinsteinwangweinberg20
@@ -6068,6 +6076,14 @@ Adrian Vetta.
 "Nash Equilibria in Competitive Societies, with Applications to Facility Location, Traffic Routing and Auctions."
 *43rd Annual IEEE Symposium on Foundations of Computer Science (FOCS 2002)*, 416–425, IEEE, 2002 (bibliography key `Vetta2002`). https://doi.org/10.1109/SFCS.2002.1181966 . Bibliographic metadata from `references.bib` and the Chapter 19 bibliography of [Tardos and Wexler](#tardoswexler07) (p. 513); the full text was not inspected firsthand, so no internal section or theorem locator in this paper is claimed (`unverified` in [Entries/UtilityGame.lean](../CslibFrontierResults/Entries/UtilityGame.lean)).
 Cited via [Tardos and Wexler](#tardoswexler07), §19.4 and §19.5.3 (pp. 502–505, 511), for competitive facility location, valid and basic utility games, and the price-of-anarchy bound of `2` for pure and mixed Nash equilibria in monotone utility games ([UtilityGame/Basic.lean](../CslibFrontier/GameTheory/UtilityGame/Basic.lean), [UtilityGame/CompetitiveFacilityLocation.lean](../CslibFrontier/GameTheory/UtilityGame/CompetitiveFacilityLocation.lean)).
+
+<a id="vocking07"></a>
+## vocking07
+
+Berthold Vöcking.
+"Selfish Load Balancing."
+Chapter 20 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 517–542 (ISBN 978-0-521-87282-9; bibliography key `Vocking2007`). https://doi.org/10.1017/CBO9780511800481.022 . Checked on 2026-11-29 against the 2007 Cambridge University Press book PDF (SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, printed pp. 517–542, PDF pp. 538–563) for: §20.1.1 (pp. 518–520: KP load-balancing model, Eq. (20.1), Proposition 20.1 mixed NE characterization, Proposition 20.2 pure NE characterization, Proposition 20.3 pure NE existence via lexicographic descent on sorted loads and `PoS = 1`), §20.1.2 (pp. 520–521, Figure 20.1: four-task `{2, 2, 1, 1}` instance on two identical machines with `opt = 3`, worst pure NE `4`, and uniform mixed NE `17 / 4 = 4.25`), §20.1.3 (pp. 521–522: Definition 20.4 price of anarchy), §20.2.1 (pp. 522–523: Theorem 20.5 identical-machine pure PoA `2 - 2 / (m + 1)`), §20.2.2 (pp. 523–524: Theorem 20.6 `≤ n`-step max-weight best-response convergence on identical machines), §20.3.1 (pp. 524–528: Theorem 20.7 uniformly related pure PoA `O(log m / log log m)`, Lemma 20.8 prefix-list inclusion `A(i) ∈ L_{k+1} → A*(i) ∈ L_k`, and Theorem 20.9 matching `Ω(log m / log log m)` lower bound with `n ≤ m` tasks), §20.3.2 (pp. 528–529: Theorem 20.10 LPT computes a pure NE on uniformly related machines), §20.4.1 (pp. 529–531: Proposition 20.11 general `(n, m)` balls-into-bins expected maximum occupancy `Θ(ln m / ln(1 + (m / n) ln m))`, Theorem 20.12 `Ω(log m / log log m)` identical-machine mixed PoA lower bound, and the Fischer–Vöcking `m = 2^(2k)` counterexample to the Fully Mixed Nash Equilibrium Conjecture), §20.4.2 (pp. 531–533: Theorem 20.13 `O(log m / log log m)` identical-machine mixed PoA upper bound and Lemma 20.14 weighted Chernoff bound), §20.5 (pp. 533–537: Theorem 20.15 `O(log m / log log log m)` uniformly related mixed PoA upper bound, Lemma 20.16 speed doubling `s(k + 2) ≥ 2 s(k)`, Lemma 20.17 `w_i ≤ 12 s_j` on `0 < p_i^j < 1 / 4`, and Theorem 20.18 matching `Ω(log m / log log log m)` lower bound with `n ≤ m` tasks), and Exercises 20.1–20.6 (p. 542: 3-task 2-machine optimality, `2m`-task tight Finn–Horowitz family, golden-ratio 2-machine related pure PoA, 2-unit-task `(1 / 2, 2)` fully mixed window, uniqueness of fully mixed NE requiring `|ι| ≠ 1` and `w_i > 0`, and bounded-weight pure `< (1 + α) OPT` and mixed `O(OPT)` PoA).
+Formalized across `CslibFrontier/GameTheory/LoadBalancing/` (`Basic`, `PureNash`, `PurePoA`, `RelatedPureLower`, `MixedNash`, `MixedPoA`, `BallsIntoBins`, `GeneralBallsIntoBins`, `UtilitarianAndFMNE`, `RelatedMixedPoA`, `RelatedMixedLower`).
 
 <a id="voleact26"></a>
 ## voleact26

@@ -31,10 +31,12 @@ import Mathlib.Tactic.Ring
 # Balls-into-bins lower bound and identical-machine mixed PoA
 
 This module formalizes the classical balls-into-bins lower bound on the expected maximum load of
-`m` balls thrown independently and uniformly into `m` bins ([Vocking2007], Proposition 20.11;
-locator not re-verified against primary PDF) and applies it to obtain the `Ω(log m / log log m)`
-lower bound on the mixed Nash price of anarchy for `m` identical machines
-([KoutsoupiasPapadimitriou1999]; [CzumajVocking2002]; [Vocking2007], Theorem 20.12).
+`m` balls thrown independently and uniformly into `m` bins ([Vocking2007], §20.4.1,
+Proposition 20.11, p. 530) and applies it to obtain the `Ω(log m / log log m)` lower bound on the
+mixed Nash price of anarchy for `m` identical machines ([KoutsoupiasPapadimitriou1999];
+[CzumajVocking2002]; [Vocking2007], §20.4.1, Theorem 20.12, p. 530). The full two-sided general
+`(n, m)` version of Proposition 20.11 lives in
+`CslibFrontier.GameTheory.LoadBalancing.GeneralBallsIntoBins`.
 
 ## Proof overview
 
@@ -70,15 +72,16 @@ bins receiving exact load `k`:
 * `Cslib.GameTheory.LoadBalancingGame.isTotallyMixedNash_uniformMixedProfile`,
   `Cslib.GameTheory.LoadBalancingGame.isMixedNash_uniformMixedProfile`: the uniform profile is a
   totally mixed Nash equilibrium.
-* `Cslib.GameTheory.LoadBalancingGame.ballsIntoBins_mul_tail_ge_half`,
+* `Cslib.GameTheory.LoadBalancingGame.ballsIntoBins_tail_ge_half_of_one_le`,
+  `Cslib.GameTheory.LoadBalancingGame.ballsIntoBins_mul_tail_ge_half`,
   `Cslib.GameTheory.LoadBalancingGame.ballsIntoBins_tail_ge_half`,
   `Cslib.GameTheory.LoadBalancingGame.ballsIntoBins_expectedMakespan_ge_half_of_factorial`
-  ([Vocking2007], Proposition 20.11): lower tail `Pr[max_j L_j ≥ d] ≥ 1 / 2` for `n = a * B` balls
-  into `B` bins (when `3 ^ a * 2 ^ d * d! ≤ B * a ^ d`), specialized to `n = m` bins and
-  expectation bound `E[max_j L_j] ≥ k / 2`.
+  ([Vocking2007], §20.4.1, Proposition 20.11, p. 530): Paley–Zygmund lower tail
+  `Pr[max_j L_j ≥ d] ≥ 1 / 2` for general `(n, B)` balls and bins (with `2 * n ≤ d * B`,
+  `2 * d ≤ n`, and `E[Y_d] ≥ 1`), specialized to `n = a * B` and `n = m` bins.
 * `Cslib.GameTheory.LoadBalancingGame.expectedMakespan_uniformMixedProfile_ge_log_div_log_log`
-  ([KoutsoupiasPapadimitriou1999]; [CzumajVocking2002]; [Vocking2007], Proposition 20.11 and
-  Theorem 20.12): for every `m ≥ 3`,
+  ([KoutsoupiasPapadimitriou1999]; [CzumajVocking2002]; [Vocking2007], §20.4.1, Proposition 20.11
+  and Theorem 20.12, p. 530): for every `m ≥ 3`,
   `expectedMakespan ≥ (1 / 20) * (log m / log (log m)) * optMakespan`.
 
 ## References
@@ -95,7 +98,7 @@ namespace Cslib.GameTheory.LoadBalancingGame
 open Finset
 
 /-- `m` unit-weight jobs on `m` identical machines (balls-into-bins instance; [Vocking2007],
-§20.3.1). -/
+§20.4.1, p. 530). -/
 def unitIdenticalGame (m : ℕ) : LoadBalancingGame (Fin m) (Fin m) :=
   LoadBalancingGame.identical (fun _ => 1) (fun _ => zero_le_one)
 
@@ -157,7 +160,7 @@ private theorem productWeight_uniformMixedProfile (m : ℕ) (A : Fin m → Fin m
   rw [productWeight_def]
   simp only [uniformMixedProfile, prod_const, card_univ, Fintype.card_fin]
 
-private theorem load_unitIdenticalGame_eq_card (m : ℕ) (A : Fin m → Fin m) (j : Fin m) :
+theorem load_unitIdenticalGame_eq_card (m : ℕ) (A : Fin m → Fin m) (j : Fin m) :
     (unitIdenticalGame m).load A j = (#(univ.filter fun i : Fin m => A i = j) : ℝ) := by
   rw [LoadBalancingGame.load_eq_sum_div]
   simp only [unitIdenticalGame, identical, div_one, sum_const, nsmul_eq_mul, mul_one]
@@ -365,11 +368,11 @@ private theorem card_filter_binLoad_pair_eq (n B d : ℕ) {j₁ j₂ : Fin B} (h
       smul_eq_mul]
   rw [sum_congr rfl hfib_card, sum_const, smul_eq_mul, hcard_pairs]
 
-/-- Negative correlation of exact-load events for two distinct bins when `n = a * B` balls are
-thrown uniformly into `B ≥ 2` bins, with `2 * a ≤ d` and `2 * d ≤ n`:
+/-- Negative correlation of exact-load events for two distinct bins when `n` balls are thrown
+uniformly into `B ≥ 2` bins, with `2 * n ≤ d * B` and `2 * d ≤ n`:
 `Pr[L_{j₁} = d ∧ L_{j₂} = d] ≤ Pr[L_j = d] ^ 2`. -/
-private theorem pair_prob_le_sq_single_prob {n a B d : ℕ} (hn : n = a * B)
-    (hB : 2 ≤ B) (hd : 2 * a ≤ d) (h2d : 2 * d ≤ n) :
+private theorem pair_prob_le_sq_single_prob {n B d : ℕ} (hB : 2 ≤ B) (hd : 2 * n ≤ d * B)
+    (h2d : 2 * d ≤ n) :
     ((n.choose d : ℝ) * ((n - d).choose d : ℝ) * ((B - 2 : ℕ) : ℝ) ^ (n - 2 * d)) /
         (B : ℝ) ^ n ≤
       (((n.choose d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (n - d)) / (B : ℝ) ^ n) ^ 2 := by
@@ -408,11 +411,11 @@ private theorem pair_prob_le_sq_single_prob {n a B d : ℕ} (hn : n = a * B)
     rw [Nat.cast_sub (by omega : i ≤ n - d), Nat.cast_sub (by omega : d ≤ n),
       Nat.cast_sub (by omega : i ≤ n), Nat.cast_sub (by omega : 1 ≤ B)]
     push_cast
-    have h2a_r : (2 : ℝ) * (a : ℝ) ≤ (d : ℝ) := by exact_mod_cast hd
-    have hn_r : (n : ℝ) = (a : ℝ) * (B : ℝ) := by exact_mod_cast hn
+    have hd_r : (2 : ℝ) * (n : ℝ) ≤ (d : ℝ) * (B : ℝ) := by exact_mod_cast hd
     have hB_r : (2 : ℝ) ≤ (B : ℝ) := by exact_mod_cast hB
     have hi_nn : (0 : ℝ) ≤ (i : ℝ) := Nat.cast_nonneg i
-    -- RHS - LHS = (d - 2a) * B^2 + n + i * (2B - 1) ≥ 0.
+    have hn_nn : (0 : ℝ) ≤ (n : ℝ) := Nat.cast_nonneg n
+    -- RHS - LHS = (d * B - 2 * n) * B + n + i * (2 * B - 1) ≥ 0.
     nlinarith
   -- Combine Step 1 and Step 2.
   have hexp_n : n - 2 * d + 2 * d = n := by omega
@@ -461,6 +464,21 @@ private theorem pair_prob_le_sq_single_prob {n a B d : ℕ} (hn : n = a * B)
   rw [hcancel]
   exact mul_le_mul_of_nonneg_right hnum (by positivity)
 
+/-- Falling-factorial lower bound: whenever `2 * d ≤ n` (`1 ≤ n`),
+`(1 / 2) ^ d ≤ (n)_d / n ^ d`. -/
+theorem half_pow_le_descFactorial_div_pow {n d : ℕ} (hn : 1 ≤ n) (h2d : 2 * d ≤ n) :
+    (1 / 2 : ℝ) ^ d ≤ (n.descFactorial d : ℝ) / (n : ℝ) ^ d := by
+  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
+  rw [Nat.descFactorial_eq_prod_range, Nat.cast_prod]
+  have hhalf : (1 / 2 : ℝ) ^ d = ∏ _i ∈ range d, (1 / 2 : ℝ) := by rw [prod_const, card_range]
+  have hpow_n : (n : ℝ) ^ d = ∏ _i ∈ range d, (n : ℝ) := by rw [prod_const, card_range]
+  rw [hhalf, hpow_n, ← Finset.prod_div_distrib]
+  refine Finset.prod_le_prod₀ (fun _ _ => by positivity) fun i hi => ?_
+  rw [mem_range] at hi
+  rw [div_le_div_iff₀ (by norm_num) hn_pos, Nat.cast_sub (by omega : i ≤ n)]
+  have h2i : (2 : ℝ) * (i : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 2 * i ≤ n)
+  linarith
+
 /-- Lower bound on `B * p_d` for `n = a * B` balls thrown uniformly into `B ≥ 2` bins: whenever
 `1 ≤ a`, `2 * a ≤ d`, `2 * d ≤ n`, and `3 ^ a * 2 ^ d * d! ≤ B * a ^ d`, the expected number of
 bins receiving exact load `d` is at least `1`. -/
@@ -470,9 +488,8 @@ private theorem one_le_expected_count_exact {n a B d : ℕ} (hn : n = a * B)
     1 ≤ (B : ℝ) * (((n.choose d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (n - d)) / (B : ℝ) ^ n) := by
   have hB_pos : (0 : ℝ) < (B : ℝ) := by exact_mod_cast (by omega : 0 < B)
   have ha_pos : (0 : ℝ) < (a : ℝ) := by exact_mod_cast (by omega : 0 < a)
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by
-    have : 0 < n := by rw [hn]; exact Nat.mul_pos (by omega) (by omega)
-    exact_mod_cast this
+  have hn_pos_nat : 0 < n := by rw [hn]; exact Nat.mul_pos (by omega) (by omega)
+  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn_pos_nat
   -- `((B - 1) / B)^(n - d) ≥ ((B - 1) / B)^(a * (B - 1)) = ((1 - B⁻¹)^(B - 1))^a ≥ (1 / 3)^a`.
   have hpow_ge : (1 / 3 : ℝ) ^ a ≤ (((B - 1 : ℕ) : ℝ) / (B : ℝ)) ^ (n - d) := by
     have hdiv_eq : ((B - 1 : ℕ) : ℝ) / (B : ℝ) = 1 - (B : ℝ)⁻¹ := by
@@ -506,16 +523,8 @@ private theorem one_le_expected_count_exact {n a B d : ℕ} (hn : n = a * B)
       _ = (1 - (B : ℝ)⁻¹) ^ (a * (B - 1)) := by rw [← pow_mul, mul_comm]
       _ ≤ (1 - (B : ℝ)⁻¹) ^ (n - d) := hmono
   -- `(n)_d / n^d ≥ (1 / 2)^d`, since `i < d ≤ n / 2`.
-  have hdesc_ge : (1 / 2 : ℝ) ^ d ≤ (n.descFactorial d : ℝ) / (n : ℝ) ^ d := by
-    rw [Nat.descFactorial_eq_prod_range, Nat.cast_prod]
-    have hhalf : (1 / 2 : ℝ) ^ d = ∏ _i ∈ range d, (1 / 2 : ℝ) := by rw [prod_const, card_range]
-    have hpow_n : (n : ℝ) ^ d = ∏ _i ∈ range d, (n : ℝ) := by rw [prod_const, card_range]
-    rw [hhalf, hpow_n, ← Finset.prod_div_distrib]
-    refine Finset.prod_le_prod₀ (fun _ _ => by positivity) fun i hi => ?_
-    rw [mem_range] at hi
-    rw [div_le_div_iff₀ (by norm_num) hn_pos, Nat.cast_sub (by omega : i ≤ n)]
-    have h2i : (2 : ℝ) * (i : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 2 * i ≤ n)
-    linarith
+  have hdesc_ge : (1 / 2 : ℝ) ^ d ≤ (n.descFactorial d : ℝ) / (n : ℝ) ^ d :=
+    half_pow_le_descFactorial_div_pow hn_pos_nat h2d
   have hchoose_eq : (n.choose d : ℝ) = (n.descFactorial d : ℝ) / (d.factorial : ℝ) := by
     rw [eq_div_iff (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero d)), mul_comm]
     exact_mod_cast (Nat.descFactorial_eq_factorial_mul_choose n d).symm
@@ -550,14 +559,13 @@ private theorem one_le_expected_count_exact {n a B d : ℕ} (hn : n = a * B)
           (((B - 1 : ℕ) : ℝ) / (B : ℝ)) ^ (n - d)) :=
         mul_le_mul_of_nonneg_left hprod_ge hB_pos.le
 
-/-- **General balls-into-bins lower tail for `n = a * B` balls in `B` bins** ([Vocking2007],
-Proposition 20.11; locator not re-verified against primary PDF): when `n = a * B` balls (`a ≥ 1`)
-are thrown independently and uniformly into `B ≥ 2` bins, if `2 * a ≤ d`, `2 * d ≤ n`, and
-`3 ^ a * 2 ^ d * d! ≤ B * a ^ d`, then some bin receives at least `d` balls with probability at
-least `1 / 2`. -/
-theorem ballsIntoBins_mul_tail_ge_half {n a B d : ℕ} [NeZero B] (hn : n = a * B)
-    (ha : 1 ≤ a) (hB : 2 ≤ B) (hd : 2 * a ≤ d) (h2d : 2 * d ≤ n)
-    (hcond : 3 ^ a * 2 ^ d * d.factorial ≤ B * a ^ d) :
+/-- **General Paley–Zygmund balls-into-bins lower tail** ([Vocking2007], §20.4.1, Proposition 20.11,
+p. 530): when `n` balls are thrown independently and uniformly into `B ≥ 2` bins, if
+`2 * n ≤ d * B`, `2 * d ≤ n`, and the expected number of bins with exact occupancy `d` is at
+least `1`, then some bin receives at least `d` balls with probability at least `1 / 2`. -/
+theorem ballsIntoBins_tail_ge_half_of_one_le {n B d : ℕ} [NeZero B]
+    (hB : 2 ≤ B) (hd : 2 * n ≤ d * B) (h2d : 2 * d ≤ n)
+    (hBp_ge1 : 1 ≤ (B : ℝ) * (((n.choose d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (n - d)) / (B : ℝ) ^ n)) :
     (1 / 2 : ℝ) ≤
       ∑ A : Fin n → Fin B,
         if ∃ j : Fin B, d ≤ #(univ.filter fun i : Fin n => A i = j) then
@@ -652,8 +660,7 @@ theorem ballsIntoBins_mul_tail_ge_half {n a B d : ℕ} [NeZero B] (hn : n = a * 
       _ ≤ (∑ A ∈ good, w) * (∑ A : Fin n → Fin B, w * (Y A) ^ 2) :=
           mul_le_mul_of_nonneg_left hEY2_mono (sum_nonneg fun _ _ => hw_nn)
       _ = (∑ A ∈ good, w) * ((B : ℝ) * p + (B : ℝ) * ((B : ℝ) - 1) * q) := by rw [hEY2]
-  have hq_le : q ≤ p ^ 2 := pair_prob_le_sq_single_prob hn hB hd h2d
-  have hBp_ge1 : 1 ≤ (B : ℝ) * p := one_le_expected_count_exact hn ha hB hd h2d hcond
+  have hq_le : q ≤ p ^ 2 := pair_prob_le_sq_single_prob hB hd h2d
   have hEY2_le : (B : ℝ) * p + (B : ℝ) * ((B : ℝ) - 1) * q ≤ 2 * ((B : ℝ) * p) ^ 2 := by
     have hB1_nn : 0 ≤ (B : ℝ) - 1 := by
       linarith [(Nat.one_le_cast.mpr (NeZero.pos B) : (1 : ℝ) ≤ B)]
@@ -684,10 +691,25 @@ theorem ballsIntoBins_mul_tail_ge_half {n a B d : ℕ} [NeZero B] (hn : n = a * 
         · exact hw_nn
         · exact le_rfl
 
-/-- **Balls-into-bins lower tail** ([Vocking2007], Proposition 20.11; locator not re-verified
-against primary PDF): when `m` balls are thrown uniformly and independently into `m` bins, if
-`2 ≤ k` and `3 * 2 ^ k * k! ≤ m`, then the maximum bin load is at least `k` with probability at
-least `1 / 2`. -/
+/-- **Balls-into-bins lower tail for `n = a * B` balls in `B` bins** ([Vocking2007], §20.4.1,
+Proposition 20.11, p. 530): when `n = a * B` balls (`a ≥ 1`) are thrown independently and uniformly
+into `B ≥ 2` bins, if `2 * a ≤ d`, `2 * d ≤ n`, and `3 ^ a * 2 ^ d * d! ≤ B * a ^ d`, then some
+bin receives at least `d` balls with probability at least `1 / 2`. -/
+theorem ballsIntoBins_mul_tail_ge_half {n a B d : ℕ} [NeZero B] (hn : n = a * B)
+    (ha : 1 ≤ a) (hB : 2 ≤ B) (hd : 2 * a ≤ d) (h2d : 2 * d ≤ n)
+    (hcond : 3 ^ a * 2 ^ d * d.factorial ≤ B * a ^ d) :
+    (1 / 2 : ℝ) ≤
+      ∑ A : Fin n → Fin B,
+        if ∃ j : Fin B, d ≤ #(univ.filter fun i : Fin n => A i = j) then
+          (1 / (B : ℝ)) ^ n
+        else 0 :=
+  ballsIntoBins_tail_ge_half_of_one_le hB
+    (by rw [hn, ← Nat.mul_assoc]; exact Nat.mul_le_mul_right B hd) h2d
+    (one_le_expected_count_exact hn ha hB hd h2d hcond)
+
+/-- **Balls-into-bins lower tail** ([Vocking2007], §20.4.1, Proposition 20.11, p. 530): when `m`
+balls are thrown uniformly and independently into `m` bins, if `2 ≤ k` and `3 * 2 ^ k * k! ≤ m`,
+then the maximum bin load is at least `k` with probability at least `1 / 2`. -/
 theorem ballsIntoBins_tail_ge_half {m k : ℕ} [NeZero m] (hk : 2 ≤ k)
     (hm : 3 * 2 ^ k * k.factorial ≤ m) :
     (1 / 2 : ℝ) ≤
@@ -765,10 +787,9 @@ theorem one_le_expectedMakespan_unitIdenticalGame (m : ℕ) [NeZero m] :
     _ = (unitIdenticalGame m).expectedMakespan (uniformMixedProfile m) := rfl
 
 /-- **Balls-into-bins & identical-machine mixed PoA lower bound** ([KoutsoupiasPapadimitriou1999];
-[CzumajVocking2002]; [Vocking2007], Proposition 20.11 and Theorem 20.12; locator not re-verified
-against primary PDF): for every `m ≥ 3`, the uniform totally mixed Nash equilibrium on `m` unit
-jobs and `m` identical machines achieves expected makespan at least
-`(1 / 20) * (log m / log (log m)) * optMakespan`. -/
+[CzumajVocking2002]; [Vocking2007], §20.4.1, Proposition 20.11 and Theorem 20.12, p. 530): for
+every `m ≥ 3`, the uniform totally mixed Nash equilibrium on `m` unit jobs and `m` identical
+machines achieves expected makespan at least `(1 / 20) * (log m / log (log m)) * optMakespan`. -/
 theorem expectedMakespan_uniformMixedProfile_ge_log_div_log_log {m : ℕ} [NeZero m] (hm : 3 ≤ m) :
     (1 / 20 : ℝ) * (Real.log (m : ℝ) / Real.log (Real.log (m : ℝ))) *
       (unitIdenticalGame m).optMakespan ≤
