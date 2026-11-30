@@ -61,12 +61,10 @@ import CslibFrontier.Computability.Complexity.Classes.Advice.OneBit
 import CslibFrontier.Computability.Complexity.Classes.Advice.LengthComparison
 import CslibFrontier.Computability.Circuit.Boolean.Advice.Hierarchy
 import CslibFrontier.Algorithms.Lean.Arborescence.PolyTime
-import CslibFrontier.Algorithms.Lean.DFS.SCC
 import CslibFrontier.Algorithms.Lean.DyadicRecovery
 import CslibFrontier.Algorithms.Lean.MaxDicut.GoemansWilliamson
 import CslibFrontier.Algorithms.Lean.MaxTwoSAT.GoemansWilliamson
 import CslibFrontier.Algorithms.Lean.MaxTwoSAT.GoemansWilliamsonMaxTwoSAT
-import CslibFrontier.Algorithms.Lean.TwoSAT
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates
 import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
 import CslibFrontier.Algorithms.WordRAM.Schoening.Amplify
@@ -5574,8 +5572,8 @@ register_result "bareiss-rational-elimination" where
     and denominator bit-length bounds via stageEntryBound). Local adaptation: clears row \
     denominators upfront and tracks fraction-free minor-scaled Jordan updates with a \
     factorial/Hadamard bound rather than Schrijver's normalized rational elimination \
-    (Section 3.3, pp. 32–35). Bounded milestone of Issue #3672 (circulant spectra and fibre-sum \
-    bounds remain open there)."
+    (Section 3.3, pp. 32–35). Bounded milestone of Issue #3672; see that issue for the \
+    remaining exact-exponential algorithm objectives."
 
 register_result "bareiss-rational-elimination-polytime" where
   title := "Polynomial-time multi-tape Turing certificates for rational Gaussian elimination"
@@ -5599,46 +5597,8 @@ register_result "bareiss-rational-elimination-polytime" where
     enc_structure codecs with explicit unary matrix dimensions and framed signed-binary/rational \
     entries to certify native multi-tape time and workspace bounds unconditionally (including on \
     ragged or oversized-header inputs), whereas Schrijver Section 3.3 analyzes normalized \
-    rational elimination in binary input encoding size. Bounded milestone of Issue #3672 \
-    (circulant spectra and fibre-sum bounds remain open there)."
-
-register_result "topological-sort" where
-  title := "Depth-first-search topological sort iff acyclic"
-  topic := "algorithms"
-  sources := [
-    { paper := CLRS2009, theorem := "§22.4 TOPOLOGICAL-SORT and Theorem 22.12",
-      locator := "3rd ed., §22.4 TOPOLOGICAL-SORT & cost paragraph (printed p. 613) and \
-        Theorem 22.12 (p. 614)" }
-  ]
-  theorems := [
-    Cslib.Algorithms.Lean.DFS.isTopologicalOrder_topologicalSort_iff,
-    Cslib.Algorithms.Lean.DFS.acyclic_iff_exists_isTopologicalOrder
-  ]
-  scope := "Pure reverse-DFS-finishing-order topological sort on adjacency lists adj : V → List V, \
-    requiring a supplied vertex list vs covering all vertices (∀ v, v ∈ vs). Whereas CLRS proves \
-    correctness on DAGs, Lean returns reverse DFS finishing order on every graph and proves it is \
-    a topological order if and only if the graph is acyclic. Linear-time standard-basis Word-RAM \
-    execution is registered separately in topological-sort-wordram."
-
-register_result "kosaraju-scc" where
-  title := "Kosaraju's strongly connected components and condensation order"
-  topic := "algorithms"
-  sources := [
-    { paper := CLRS2009, theorem := "§22.5 STRONGLY-CONNECTED-COMPONENTS and Theorem 22.16",
-      locator := "3rd ed., §22.5 STRONGLY-CONNECTED-COMPONENTS & cost paragraph (p. 617), \
-        Theorem 22.16 (pp. 619–620), and condensation-order paragraph (p. 620)" }
-  ]
-  theorems := [
-    Cslib.Algorithms.Lean.DFS.isSCCCondensation_sccs,
-    Cslib.Algorithms.Lean.DFS.IsSCCCondensation.indexComponents_eq_iff,
-    Cslib.Algorithms.Lean.DFS.IsSCCCondensation.indexComponents_le_of_edge
-  ]
-  scope := "Pure two-pass Kosaraju SCC decomposition on adjacency lists adj : V → List V, \
-    requiring the supplied vertex list vs to cover all vertices (∀ v, v ∈ vs), as required by \
-    isSCCCondensation_sccs. Returns duplicate-free mutual-reachability components in forward \
-    condensation topological order, together with the component-label partition and condensation \
-    monotonicity bridges (indexComponents_eq_iff, indexComponents_le_of_edge). Linear-time \
-    standard-basis Word-RAM execution is registered separately in kosaraju-scc-wordram."
+    rational elimination in binary input encoding size. Bounded milestone of Issue #3672; see \
+    that issue for the remaining exact-exponential algorithm objectives."
 
 register_result "selected-entries-subset-convolution" where
   title := "Selected entries of ranked subset convolution by the trimmed fast zeta transform"
@@ -5673,26 +5633,6 @@ register_result "selected-entries-subset-convolution" where
     Cs.length (highCount (t₁ + t₂) s)) and Fits w (valueEnvelope d W). Pure commutative-ring \
     correctness is in CslibFrontier.Algorithms.Lean.TrimmedYates; Theorem 2.3 (3SUM hashing) \
     remains open (#4667)."
-
-register_result "twosat-linear-timem" where
-  title := "Aspvall–Plass–Tarjan implication-graph 2-SAT solver and witness construction"
-  topic := "algorithms"
-  sources := [
-    { paper := AspvallPlassTarjan1979, theorem := "Theorem 1 and \"Two-satisfiability algorithm\"",
-      locator := "1979 journal scan, printed p. 121 steps 1(i)–(ii) and p. 122" }
-  ]
-  theorems := [
-    Cslib.Algorithms.Lean.TwoSAT.solve_eq_some,
-    Cslib.Algorithms.Lean.TwoSAT.isSome_solve_iff,
-    Cslib.Algorithms.Lean.TwoSAT.solveFin_eq_some,
-    Cslib.Algorithms.Lean.TwoSAT.isSome_solveNat_iff
-  ]
-  scope := "Pure 2-SAT decision and satisfying-assignment construction on CNF V and CNF (Fin n), \
-    together with variable compaction connecting solveNat to Cslib.Complexity.TwoSAT. Implements \
-    the paper's implication-graph SCC characterization via Kosaraju's SCC pass (this \
-    formalization's own refinement; the paper uses Tarjan's SCC algorithm and also studies \
-    quantified 2-CNF). Linear-time standard-basis Word-RAM execution is registered separately in \
-    twosat-linear-wordram."
 
 register_result "twosat-polytime" where
   title := "Native multi-tape polynomial-time 2-SAT decision and witness construction"
