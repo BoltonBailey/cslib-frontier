@@ -116,6 +116,7 @@ no witness and is reported `inconclusive`.
   `‖H (ω * I) i j‖² = N (ω²) / Q (ω²)` wherever `iωI - A` is invertible.
 * `RatLTI.sq_norm_le_of_gainLe`, `RatLTI.norm_le_of_gainLe`, `RatLTI.le_sq_norm_of_gainGe`,
   `RatLTI.le_norm_of_gainGe`: gain bounds on a band.
+* `RatLTI.isUnit_of_gainGe`: no pole on the band of an accepted lower gain check.
 * `RatLTI.norm_le_db_of_gainLe`, `RatLTI.rpow_le_norm_of_gainGe`, `RatLTI.db_le_of_gainGe`:
   decibel forms.
 * `Cslib.LinearAlgebra.dbLe_eq_true_iff`, `Cslib.LinearAlgebra.dbGe_eq_true_iff`: the decibel
@@ -583,6 +584,19 @@ private theorem eval_real (cs : List ℚ) (x : ℝ) :
     ((ofCoeffList cs).map (algebraMap ℚ ℝ)).eval x = aeval x (ofCoeffList cs) :=
   eval_map_algebraMap _ _
 
+/-- The root-free denominator: on a band where `Q` has no root, `Q (ω²) > 0` and `i ω I - A` is
+invertible. -/
+private theorem rootFree_facts (hc : G.resolventOk = true) {B : FreqBand} (hlo : 0 ≤ B.lo)
+    (hQ : rootFreeOn G.gainDen (B.lo * B.lo) B.sqHi = true) {ω : ℝ} (hω : B.Mem ω) :
+    0 < aeval (ω ^ 2) (ofCoeffList G.gainDen) ∧
+      IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
+        G.toSystem.A.map (algebraMap ℝ ℂ)) := by
+  have hne := eval_ne_zero_of_rootFreeOn hQ (FreqBand.sq_mem_bandSet hlo hω)
+  rw [eval_real] at hne
+  refine ⟨lt_of_le_of_ne ?_ hne.symm, (G.gainDen_ne_zero_iff hc ω).1 hne⟩
+  rw [gainDen, ← normSq_aeval]
+  exact normSq_nonneg _
+
 /-- The common part of the gain checks: on the band, `Q (ω²) > 0`,
 `‖H (ω * I) i j‖² = N (ω²) / Q (ω²)`, and the checked polynomial `P` is nonnegative at `ω²`. -/
 private theorem band_facts (hc : G.resolventOk = true) {B : FreqBand} (hlo : 0 ≤ B.lo)
@@ -593,13 +607,8 @@ private theorem band_facts (hc : G.resolventOk = true) {B : FreqBand} (hlo : 0 �
       ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ ^ 2 =
         aeval (ω ^ 2) (ofCoeffList (G.gainNum i j)) / aeval (ω ^ 2) (ofCoeffList G.gainDen) ∧
       0 ≤ aeval (ω ^ 2) (ofCoeffList P) := by
-  have hne := eval_ne_zero_of_rootFreeOn hQ (FreqBand.sq_mem_bandSet hlo hω)
-  rw [eval_real] at hne
-  have hQpos : 0 < aeval (ω ^ 2) (ofCoeffList G.gainDen) := by
-    refine lt_of_le_of_ne ?_ hne.symm
-    rw [gainDen, ← normSq_aeval]
-    exact normSq_nonneg _
-  refine ⟨hQpos, G.sq_norm_transferFunction hc i j ((G.gainDen_ne_zero_iff hc ω).1 hne), ?_⟩
+  obtain ⟨hQpos, hunit⟩ := G.rootFree_facts hc hlo hQ hω
+  refine ⟨hQpos, G.sq_norm_transferFunction hc i j hunit, ?_⟩
   rw [← eval_real]
   exact eval_nonneg_of_nonnegOn hP (FreqBand.sq_mem_bandSet hlo hω)
 
@@ -626,6 +635,16 @@ theorem le_sq_norm_of_gainGe {i : Fin p} {j : Fin m} {B : FreqBand} {γsq : ℚ}
     eq_ratCast, sub_nonneg] at hP'
   rw [hH, le_div_iff₀ hQpos]
   exact hP'
+
+/-- **The lower gain check excludes poles from the band**: `i ω I - A` is invertible at every `ω`
+of the band, so the transfer function there is not a junk value. -/
+theorem isUnit_of_gainGe {i : Fin p} {j : Fin m} {B : FreqBand} {γsq : ℚ}
+    (h : G.gainGe i j B γsq = true) {ω : ℝ} (hω : B.Mem ω) :
+    IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
+      G.toSystem.A.map (algebraMap ℝ ℂ)) := by
+  simp only [gainGe, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨hc, hlo⟩, hQ⟩, -⟩ := h
+  exact (G.rootFree_facts hc hlo hQ hω).2
 
 /-- **Upper gain bound** `‖H (ω * I) i j‖ ≤ γ` on the band, from `gainLe` with `γ²`. -/
 theorem norm_le_of_gainLe {i : Fin p} {j : Fin m} {B : FreqBand} {γ : ℚ} (hγ : 0 ≤ γ)

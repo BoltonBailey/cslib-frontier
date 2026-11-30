@@ -133,6 +133,7 @@ public import CslibFrontier.Foundations.Data.Finset.Quotient
 public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 public import CslibFrontier.DataStructure.ListUpdate.LowerBound
 public import CslibFrontier.Foundations.Data.Polynomial.TaperedHermite
+public import CslibFrontier.Algorithms.LinearAlgebra.BlockDiagonalCertificate
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andreev
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Layout
 public import CslibFrontier.GameTheory.Congestion.Basic
@@ -1639,6 +1640,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Search
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Fortune
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog.Shifted
+public import CslibFrontier.Languages.Electrical.SeriesBranch
 public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.GmPopSlab

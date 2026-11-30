@@ -10,6 +10,8 @@ module
 import CslibFrontier.Languages.Electrical.NetlistCertificate
 import CslibFrontier.Algorithms.LinearAlgebra.SparseLyapunovCertificate
 import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
+import CslibFrontier.Algorithms.LinearAlgebra.BlockDiagonalCertificate
+import CslibFrontier.Languages.Electrical.SeriesBranch
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-! # A power-delivery network against a banded target impedance, from netlist text
@@ -21,12 +23,13 @@ revised October 2025), written as netlist text that `Cslib.Electrical.Text.parse
 checked by the kernel (`decide +kernel`). Every certificate below was produced by an untrusted
 exact generator.
 
-**Scope.** Two different netlists carry the two results. The flattened baseline `pdnText`, one
-branch per capacitor (49 states), is certified **stable** (`pdn_guarantee`). The three impedance
-bounds of the banded target (`lump_impedance_le`) are about the separately parsed **lumped**
-netlist `lumpText` (9 states), in which each group of identical capacitors is one branch. This
-file does not prove that the two netlists have the same port impedance, so the banded
-certificate covers `lumpText`, not `pdnText`.
+**Scope.** Both results are about the flattened baseline `pdnText`, one branch per capacitor
+(49 states): it is certified **stable** (`pdn_guarantee`), and it **meets the banded target**,
+with the three impedance bounds of `pdn_impedance_le`. The band certificates themselves are
+checked on the separately parsed **lumped** netlist `lumpText` (9 states, `lump_impedance_le`),
+in which each group of identical capacitors is one branch; the parallel sum proves that the two
+netlists have the same port impedance on the bands (`impedance_pdn_eq`), which carries the
+bounds over to `pdnText`.
 
 ## The target (SPRAC76H, Table 7-9, p. 37)
 
@@ -72,12 +75,19 @@ are assumptions, not measurements. The theorems are about the circuits the texts
   with the port shorted, and the zero-state response of the checked realization), through the
   sparse decoupling and a sparse Lyapunov certificate (`pdnSLyap_check`). With the port shorted
   the branches decouple, so the Lyapunov matrix is block diagonal and the residual is `I`.
+* `pdn_impedance_le`: **the flattened baseline meets the banded target**, `|Z| ≤ 10.7, 9.5,
+  26.3 mΩ` on the three bands, for the port impedance of the checked realization of `pdnText`.
+  The route avoids the dense resolvent of the 49-state matrix. `pdn_groupCheck` checks that the
+  realization `pdnLTI` is block diagonal by branch, with each block one of the branch models
+  `Cslib.Electrical.seriesRL` and `Cslib.Electrical.seriesRLC`, so its transfer function is
+  `D + Σ_g m_g H_g` (`Cslib.LinearAlgebra.RatLTI.transferFunction_eq_sum_groups`). The identity
+  `m • H(R, L, C) = H(R / m, L / m, m C)` (`Cslib.Electrical.nsmul_seriesRLC_transferFunction`)
+  turns this into the transfer function of `lumpText`'s realization (`pdn_transferFunction_eq`),
+  so the band certificates of `lumpText` apply. `pdn_mispaired_rejected` checks that a partition
+  with a valid state coverage but an off-block entry of `A` is rejected.
 * `lumpText`: the lumped equivalent of the baseline, each group of `m` identical capacitors as
   one branch with `ESR / m`, `(ESL + loop) / m` and `m C` (9 states).
-  `lump_impedance_le`: `|Z| ≤ 10.7, 9.5, 26.3 mΩ` on the three bands, within the targets. That
-  `m` identical branches in parallel have the admittance of the lumped branch is the elementary
-  identity `m / (R + sL + 1/(sC)) = 1 / (R/m + sL/m + 1/(s m C))`, which is **not formalized
-  here**, so this is a theorem about `lumpText`, not about `pdnText`.
+  `lump_impedance_le`: the same bounds for `lumpText`.
 * `halfText` (8 instead of 16 parts of `1 µF`): `half_impedance_le`, `|Z| ≤ 11.2, 15.1,
   38.6 mΩ`: under these models, halving the `1 µF` count breaks no band.
 * `no10Text` (no `10 µF` parts): `no10_band1_violated`, `no10_impedance_gt`: a violation witness
@@ -91,7 +101,11 @@ The bands are checked in rad/s on rational bands slightly wider than the Table 7
 
 Measured on this file: the reading of `pdnText` 4.0 s, the structural checks of the sparse route
 7.1 s, the sparse Lyapunov check 2.6 s (the dense `LyapunovCert` route through `checkText` takes
-19.9 s in all); each band check of a lumped instance 4–7 s; about 52 s and 3.1 GB for the file.
+19.9 s in all); each band check of a lumped instance 4–7 s. The parallel-sum route for
+`pdnText` adds the realization rows `pdn_rows` (0.5 s) and the two group checks
+`pdn_groupCheck` (0.5 s) and `lump_groupCheck` (under 0.05 s); it reuses the band checks of
+`lumpText`. The rejected partition `pdn_mispaired_rejected` takes 0.13 s. About 50 s and
+3.1 GB for the file.
 
 The monolithic band check on flattened netlists, one band, by the number of states `n` (the
 Sturm checks see polynomials of degree `n` in `ω²`):
@@ -106,8 +120,13 @@ Sturm checks see polynomials of degree `n` in `ω²`):
 | 24 (baseline) | 49 | not attempted | |
 
 The cost is dominated by the Faddeev–LeVerrier resolvent of the dense state matrix, so the
-monolithic route stops being practical at about 11 capacitor branches; the flattened baseline
-is checked for stability only.
+monolithic route stops being practical at about 11 capacitor branches. The parallel sum avoids
+it for the flattened baseline because its branches are of only four types: the band checks see
+the 9-state lumped model. With `d` *distinct* capacitor branches the lumped model has `2 d + 1`
+states (its denominator is the product of the branch denominators), and one lumped band check
+measured on synthetic models with distinct values costs 3.0 s and 3.1 GB (`d = 4`), 9.4 s and
+4.4 GB (`d = 6`), 21.9 s and 7.0 GB (`d = 8`), 56.4 s and 11.5 GB (`d = 10`), and runs out of
+memory at 14 GB for `d = 12`: the same growth in the state count as the monolithic route.
 -/
 
 set_option linter.privateModule false
@@ -1270,6 +1289,156 @@ theorem half_impedance_le {f : ℝ} (hf : 0 ≤ f) :
     half_band2 half_band3 hf
   push_cast at h
   exact h
+
+/-! ### The flattened network meets the banded target: the parallel sum -/
+
+/-- The checked realization of `pdnText` as a rational model (49 states). -/
+def pdnLTI : RatLTI 49 1 1 where
+  A := pdnCert.dec.A
+  B := [[0], [(10000000000/23 : ℚ)], [(10000000000/21 : ℚ)], [(10000000000/21 : ℚ)],
+    [(10000000000/21 : ℚ)], [(10000000000/21 : ℚ)], [(10000000000/21 : ℚ)],
+    [(10000000000/21 : ℚ)], [(10000000000/21 : ℚ)], [(10000000000/21 : ℚ)],
+    [(10000000000/21 : ℚ)], [(10000000000/21 : ℚ)], [(10000000000/21 : ℚ)],
+    [(10000000000/21 : ℚ)], [(10000000000/21 : ℚ)], [(10000000000/21 : ℚ)],
+    [(10000000000/21 : ℚ)], [(10000000000/21 : ℚ)], [(10000000000/23 : ℚ)], [0], [0], [0], [0],
+    [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0],
+    [0], [500000000], [500000000], [500000000], [500000000], [500000000], [400000000], [400000000]]
+  C := [[0, (-1), (-1), (-1), (-1), (-1), (-1), (-1), (-1), (-1), (-1), (-1), (-1), (-1), (-1),
+    (-1), (-1), (-1), (-1), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    (-1), (-1), (-1), (-1), (-1), (-1), (-1)]]
+  D := [[0]]
+
+/-- The computed input, output and feedthrough rows of the realization of `pdnText`
+agree with `pdnLTI`. -/
+theorem pdn_rows :
+    eqSparse pdnCert.real.B (sparseOfRows pdnLTI.B) = true ∧
+      eqSparse (SparseRealizationCert.outputRows pdnCert.dec
+        (pdnParsed.netlist.probeSparse pdnParsed.probes)) (sparseOfRows pdnLTI.C) = true ∧
+      eqSparse (pdnCert.real.feedthroughRows pdnCert.dec
+        (pdnParsed.netlist.probeSparse pdnParsed.probes)) (sparseOfRows pdnLTI.D) =
+        true := by
+  decide +kernel
+
+/-- **The checked realization of `pdnText` is the rational model `pdnLTI`.** -/
+theorem pdn_realization :
+    pdnParsed.netlist.sparseRealization pdnCert.dec pdnCert.real pdnParsed.probes =
+      pdnLTI.toSystem := by
+  simp only [Netlist.sparseRealization, RatLTI.toSystem, realOfSparse_eq_of_eqSparse pdn_rows.1,
+    realOfSparse_eq_of_eqSparse pdn_rows.2.1, realOfSparse_eq_of_eqSparse pdn_rows.2.2,
+    realOfSparse_sparseOfRows]
+  rfl
+
+/-- The blocks of `pdnLTI`, one per branch, grouped by branch type: the `2.2 µF` part, the VRM
+and static path (`REFF + RVRM = 5 mΩ`, `LVRM = 2.3 nH`), the sixteen `1 µF` parts, the five
+`0.1 µF` parts and the two `10 µF` parts. Each part lists the capacitor voltage, then the
+inductor current; the order of the states of `pdnLTI` is the decoupling's, not this one. -/
+def pdnGroups : List (RatLTI.BlockGroup 49 1 1) :=
+  [⟨2, seriesRLC (3/200) (23/10000000000) (99/50000000), [[0, 18]]⟩,
+    ⟨1, seriesRL (1/200) (23/10000000000), [[1]]⟩,
+    ⟨2, seriesRLC (1/50) (21/10000000000) (9/10000000), [[24, 2], [25, 3], [26, 4], [27, 5],
+      [28, 6], [29, 7], [30, 8], [31, 9], [32, 10], [33, 11], [34, 12], [35, 13], [36, 14],
+      [37, 15], [38, 16], [39, 17]]⟩,
+    ⟨2, seriesRLC (1/25) (1/500000000) (9/100000000), [[19, 42], [20, 43], [21, 44], [22, 45],
+      [23, 46]]⟩,
+    ⟨2, seriesRLC (1/100) (1/400000000) (9/1000000), [[40, 47], [41, 48]]⟩]
+
+/-- **`pdnLTI` is block diagonal by branch**, and its blocks are the branch models of
+`pdnGroups`. -/
+theorem pdn_groupCheck : pdnLTI.groupCheck pdnGroups = true := by decide +kernel
+
+/-- The parts of `pdnGroups` with the inductor currents of the first two `1 µF` branches swapped:
+`[24, 3]` and `[25, 2]` in place of `[24, 2]` and `[25, 3]`. Every state still occurs exactly
+once, but the row of the capacitor voltage `24` has a nonzero entry in the column of its own
+current `2`, which is now in another part. -/
+def pdnMispaired : List (List (Fin 49)) :=
+  [[24, 3], [25, 2]] ++
+    (pdnGroups.flatMap RatLTI.BlockGroup.parts).filter fun b => b != [24, 2] && b != [25, 3]
+
+/-- **`blockCheck` rejects an off-block entry when the state coverage is valid**: the partition
+`pdnMispaired` covers every state exactly once, so the rejection comes from the block
+condition on the rows of `A`. -/
+theorem pdn_mispaired_rejected :
+    (List.finRange 49).all (fun i => pdnMispaired.flatten.count i == 1) = true ∧
+      pdnLTI.blockCheck pdnMispaired = false := by
+  decide +kernel
+
+/-- The blocks of `lumpLTI`, in the order of `pdnGroups`: each group of `pdnGroups` lumped into
+one branch. -/
+def lumpGroups : List (RatLTI.BlockGroup 9 1 1) :=
+  [⟨2, seriesRLC (3/200) (23/10000000000) (99/50000000), [[0, 3]]⟩,
+    ⟨1, seriesRL (1/200) (23/10000000000), [[1]]⟩,
+    ⟨2, seriesRLC (1/800) (21/160000000000) (9/625000), [[5, 2]]⟩,
+    ⟨2, seriesRLC (1/125) (1/2500000000) (9/20000000), [[4, 7]]⟩,
+    ⟨2, seriesRLC (1/200) (1/800000000) (9/500000), [[6, 8]]⟩]
+
+/-- `lumpLTI` is block diagonal by branch, with the blocks of `lumpGroups`. -/
+theorem lump_groupCheck : lumpLTI.groupCheck lumpGroups = true := by decide +kernel
+
+/-- **The flattened and the lumped baselines have the same transfer function**, wherever neither
+has a pole: by the parallel sum, `H = D + Σ_g m_g H_g` for `pdnLTI` and `H = D + Σ_g H'_g` for
+`lumpLTI`, and `m_g H_g = H'_g` because `m` equal R–L–C branches in parallel are one branch with
+`R / m`, `L / m` and `m C` (`nsmul_seriesRLC_transferFunction`). -/
+theorem pdn_transferFunction_eq {s : ℂ}
+    (h₁ : IsUnit (s • (1 : Matrix (Fin 49) (Fin 49) ℂ) - pdnLTI.toSystem.A.map (algebraMap ℝ ℂ)))
+    (h₂ : IsUnit (s • (1 : Matrix (Fin 9) (Fin 9) ℂ) - lumpLTI.toSystem.A.map (algebraMap ℝ ℂ))) :
+    pdnLTI.toSystem.transferFunction s = lumpLTI.toSystem.transferFunction s := by
+  rw [pdnLTI.transferFunction_eq_sum_groups pdn_groupCheck h₁,
+    lumpLTI.transferFunction_eq_sum_groups lump_groupCheck h₂]
+  simp only [pdnGroups, lumpGroups, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+    List.length_cons, List.length_nil]
+  rw [nsmul_seriesRLC_transferFunction (k := 16) (by norm_num) _ _ _ (by norm_num) (by norm_num),
+    nsmul_seriesRLC_transferFunction (k := 5) (by norm_num) _ _ _ (by norm_num) (by norm_num),
+    nsmul_seriesRLC_transferFunction (k := 2) (by norm_num) _ _ _ (by norm_num) (by norm_num)]
+  norm_num
+  rfl
+
+/-- If `ẋ = A x` is exponentially stable, `i ω I - A` is invertible at every real `ω`. -/
+theorem isUnit_of_isExponentiallyStable {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
+    (hA : (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable) (ω : ℝ) :
+    IsUnit (((ω : ℂ) * Complex.I) • (1 : Matrix (Fin n) (Fin n) ℂ) - A.map (algebraMap ℝ ℂ)) := by
+  obtain ⟨_, α, hα, h⟩ := hA
+  by_contra hu
+  have hmem : (ω : ℂ) * Complex.I ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)) := by
+    rwa [spectrum.mem_iff, Algebra.algebraMap_eq_smul_one]
+  have := re_le_of_forall_norm_le h hmem
+  simp only [Complex.mul_re, Complex.ofReal_re, Complex.I_re, mul_zero, Complex.ofReal_im,
+    Complex.I_im, mul_one, sub_zero] at this
+  linarith
+
+/-- The flattened network is exponentially stable with the port shorted (`pdnSLyap_check`). -/
+theorem pdnLTI_isExponentiallyStable :
+    (toEuclideanCLM (𝕜 := ℝ) pdnLTI.toSystem.A).IsExponentiallyStable := by
+  have hA := SparseLyapunovCert.isExponentiallyStable_of_check pdnSLyap_check
+  rw [show (ofSparse 49 49 (sparseOfRows pdnCert.dec.A)).map ((↑) : ℚ → ℝ) =
+    realOfRows 49 49 pdnCert.dec.A from realOfSparse_sparseOfRows _ _ _] at hA
+  exact hA
+
+/-- On a band where the lumped admittance check accepts, the port impedances of the flattened
+and the lumped baselines agree. -/
+theorem impedance_pdn_eq {B : FreqBand} {γsq : ℚ} (h : lumpLTI.gainGe 0 0 B γsq = true) {f : ℝ}
+    (hf : B.Mem (2 * π * f)) : impedance pdnLTI.toSystem f = impedance lumpLTI.toSystem f := by
+  unfold impedance
+  rw [pdn_transferFunction_eq (isUnit_of_isExponentiallyStable pdnLTI_isExponentiallyStable _)
+    (lumpLTI.isUnit_of_gainGe h hf)]
+
+/-- **The flattened baseline meets the banded target of Table 7-9**, with the certified bounds
+`10.7 mΩ ≤ 12 mΩ` up to `1 MHz`, `9.5 mΩ ≤ 20 mΩ` on `1–20 MHz` and `26.3 mΩ ≤ 40 mΩ` on
+`20–50 MHz`, for the port impedance of the checked realization of the circuit read from
+`pdnText` (49 states, one branch per capacitor; `pdnText_guarantee`). The band certificates are
+those of `lumpText`, transferred by `impedance_pdn_eq`. -/
+theorem pdn_impedance_le {f : ℝ} (hf : 0 ≤ f) :
+    (f ≤ 10 ^ 6 → ‖impedance (pdnParsed.netlist.sparseRealization pdnCert.dec pdnCert.real
+        pdnParsed.probes) f‖ ≤ 107 / 10000) ∧
+      (10 ^ 6 ≤ f → f ≤ 2 * 10 ^ 7 → ‖impedance (pdnParsed.netlist.sparseRealization
+        pdnCert.dec pdnCert.real pdnParsed.probes) f‖ ≤ 19 / 2000) ∧
+      (2 * 10 ^ 7 ≤ f → f ≤ 5 * 10 ^ 7 → ‖impedance (pdnParsed.netlist.sparseRealization
+        pdnCert.dec pdnCert.real pdnParsed.probes) f‖ ≤ 263 / 10000) := by
+  have h := lump_impedance_le hf
+  rw [lump_realization] at h
+  rw [pdn_realization]
+  exact ⟨fun h₁ => impedance_pdn_eq lump_band1 (mem_band₁ hf h₁) ▸ h.1 h₁,
+    fun h₁ h₂ => impedance_pdn_eq lump_band2 (mem_band₂ h₁ h₂) ▸ h.2.1 h₁ h₂,
+    fun h₁ h₂ => impedance_pdn_eq lump_band3 (mem_band₃ h₁ h₂) ▸ h.2.2 h₁ h₂⟩
 
 /-- If `x ≥ 0` and `x² = q` with `0 < q < (1 / c)²` and `c > 0`, then `c < x⁻¹`. -/
 theorem lt_inv_of_sq_eq {x q c : ℝ} (hx : 0 ≤ x) (h : x ^ 2 = q) (h0 : 0 < q)
