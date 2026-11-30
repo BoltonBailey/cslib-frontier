@@ -41,7 +41,10 @@ Rows are reached through a zipper (`Cslib.LinearAlgebra.zget`): while row `i` is
 rows before it are kept reversed and the rows from it on in order, so that reaching row `k`
 costs `|i - k|` steps instead of `k`. The sparse product `Cslib.LinearAlgebra.sparseMul` and
 the transpose check `Cslib.LinearAlgebra.isTransposeOf` thus cost about the number of stored
-entries times their distance from the diagonal.
+entries times their distance from the diagonal. A symmetry check needs one of the two passes of
+`isTransposeOf A A` (`Cslib.LinearAlgebra.isSymm`). The module
+`CslibFrontier.Algorithms.LinearAlgebra.SparseLDLRowRanges` splits these checks by ranges of rows,
+so that the kernel can check a large certificate in several declarations.
 
 ## Envelope certificates with a remainder
 
@@ -98,8 +101,8 @@ linear time. The kernel evaluates `mkRat` like the division it replaces.
 * `Cslib.LinearAlgebra.sparseGet`, `Cslib.LinearAlgebra.ofSparse`,
   `Cslib.LinearAlgebra.isSparseShape`: the sparse format.
 * `Cslib.LinearAlgebra.sparseMul`, `Cslib.LinearAlgebra.isTransposeOf`,
-  `Cslib.LinearAlgebra.sparseNormalize`, `Cslib.LinearAlgebra.subRows`,
-  `Cslib.LinearAlgebra.ddGo`: operations that the kernel evaluates.
+  `Cslib.LinearAlgebra.isSymm`, `Cslib.LinearAlgebra.sparseNormalize`,
+  `Cslib.LinearAlgebra.subRows`, `Cslib.LinearAlgebra.ddGo`: operations that the kernel evaluates.
 * `Cslib.LinearAlgebra.EnvLDLCert`, `EnvLDLCert.factors`, `EnvLDLCert.checkPosDef`,
   `EnvLDLCert.checkPosSemidef`: envelope certificates for sparse symmetric matrices.
 * `Cslib.LinearAlgebra.sparseResidual`, `Cslib.LinearAlgebra.SparseLyapunovCert`,
@@ -383,6 +386,20 @@ theorem ofSparse_eq_transpose_of_isTransposeOf [AddMonoid α] [BEq α] [LawfulBE
     ofSparse n m B = (ofSparse m n A)ᵀ := by
   ext i j
   rw [transpose_apply, ofSparse_apply, ofSparse_apply, sparseGet_eq_of_isTransposeOf h]
+
+/-- Whether `A` is symmetric: every stored entry agrees with the transposed entry. It is
+`isTransposeOf A A` in one pass instead of two. -/
+@[expose] def isSymm [Add α] [Zero α] [BEq α] (A : List (List (ℕ × α))) : Bool :=
+  transGo 0 [] A A
+
+theorem isTransposeOf_self [Add α] [Zero α] [BEq α] (A : List (List (ℕ × α))) :
+    isTransposeOf A A = isSymm A :=
+  Bool.and_self _
+
+/-- An accepted symmetry check gives a symmetric matrix. -/
+theorem ofSparse_eq_transpose_of_isSymm [AddMonoid α] [BEq α] [LawfulBEq α] {n : ℕ}
+    {A : List (List (ℕ × α))} (h : isSymm A = true) : ofSparse n n A = (ofSparse n n A)ᵀ :=
+  ofSparse_eq_transpose_of_isTransposeOf ((isTransposeOf_self A).trans h)
 
 /-! #### Normalization -/
 
@@ -745,12 +762,12 @@ entries agree with `L * diagonal d * Lᵀ`. Neither symmetry nor `c.rem` is used
 `rows`: `R` (`c.rem`) is symmetric and diagonally dominant, and `c` factors `M - R` exactly.
 The symmetry of `M` is not checked here. -/
 @[expose] def factorsWith (n : ℕ) (rows : List (List (ℕ × ℚ))) : Bool :=
-  isTransposeOf c.rem c.rem && ddGo 0 c.rem && c.factorsLower n (subRows rows c.rem)
+  isSymm c.rem && ddGo 0 c.rem && c.factorsLower n (subRows rows c.rem)
 
 /-- Whether `c` is a certificate for the `n × n` matrix with sparse rows `rows`: they have the
 shape of an `n × n` matrix and are symmetric, and `factorsWith` accepts. -/
 @[expose] def factors (n : ℕ) (rows : List (List (ℕ × ℚ))) : Bool :=
-  isSparseShape n n rows && isTransposeOf rows rows && c.factorsWith n rows
+  isSparseShape n n rows && isSymm rows && c.factorsWith n rows
 
 /-- Whether `c` certifies `ofSparse n n rows ≻ 0`: it factors the matrix and every `d i` is
 positive. -/
@@ -950,7 +967,7 @@ theorem eq_add_of_factorsWith {rows : List (List (ℕ × ℚ))} (hlen : rows.len
     rw [Matrix.sub_apply, ofSparse_apply, ofSparse_apply, ofSparse_apply,
       sparseGet_subRows rows c.rem i j (by omega)]
   have hRs : (ofSparse n n c.rem)ᵀ = ofSparse n n c.rem :=
-    (ofSparse_eq_transpose_of_isTransposeOf hR).symm
+    (ofSparse_eq_transpose_of_isSymm hR).symm
   exact sub_eq_iff_eq_add.1
     (hsub ▸ c.eq_of_factorsLower (by rw [hsub, transpose_sub, hsymm, hRs]) hf)
 
@@ -960,7 +977,7 @@ theorem posSemidef_rem {rows : List (List (ℕ × ℚ))} (h : c.factorsWith n ro
   simp only [factorsWith, Bool.and_eq_true] at h
   obtain ⟨⟨hR, hdd⟩, -⟩ := h
   refine posSemidef_of_diagDominant (by
-    rw [← transpose_map, ← ofSparse_eq_transpose_of_isTransposeOf hR]) fun i => ?_
+    rw [← transpose_map, ← ofSparse_eq_transpose_of_isSymm hR]) fun i => ?_
   have h2 := (Rat.cast_le (K := ℝ)).2 (diagDominant_of_ddGo (n := n) hdd i)
   rw [Rat.cast_sum] at h2
   simp only [map_apply]
@@ -988,7 +1005,7 @@ theorem posSemidef_of_factorsWith {rows : List (List (ℕ × ℚ))} (hlen : rows
 private theorem symm_of_factors {rows : List (List (ℕ × ℚ))} (h : c.factors n rows = true) :
     rows.length = n ∧ (ofSparse n n rows)ᵀ = ofSparse n n rows ∧ c.factorsWith n rows = true := by
   simp only [factors, Bool.and_eq_true] at h
-  exact ⟨length_of_isSparseShape h.1.1, (ofSparse_eq_transpose_of_isTransposeOf h.1.2).symm, h.2⟩
+  exact ⟨length_of_isSparseShape h.1.1, (ofSparse_eq_transpose_of_isSymm h.1.2).symm, h.2⟩
 
 /-- **Soundness for `≻ 0`.** An accepted certificate proves the matrix positive definite over
 `ℝ`. -/
@@ -1037,6 +1054,12 @@ their denominators. -/
 @[expose] def sparseResidual (A At P : List (List (ℕ × ℚ))) : List (List (ℕ × ℚ)) :=
   let σ := sparseLyapunovScale A At P
   (sparseScaledResidual A At P).map (sparseMap fun z : ℤ => (z : ℚ) / σ)
+
+/-- The sparse residual has a row for each row of `At` and of `P`, as many as the shorter of the
+two has. -/
+theorem length_sparseResidual (A At P : List (List (ℕ × ℚ))) :
+    (sparseResidual A At P).length = min At.length P.length := by
+  simp [sparseResidual, sparseScaledResidual, length_sparseMul]
 
 /-- The rational sparse residual reads as `-(Aᵀ * P + P * A)`. -/
 theorem ofSparse_sparseResidual {n : ℕ} {A At P : List (List (ℕ × ℚ))} (hAl : A.length = n)
@@ -1101,7 +1124,7 @@ private theorem sparseResidual_spec (hAl : A.length = n) (hAtl : At.length = n)
         -(((ofSparse n n A).map ((↑) : ℚ → ℝ))ᵀ * (ofSparse n n P).map ((↑) : ℚ → ℝ) +
           (ofSparse n n P).map ((↑) : ℚ → ℝ) * (ofSparse n n A).map ((↑) : ℚ → ℝ)) := by
   have hR := ofSparse_sparseResidual hAl hAtl hPl hT
-  refine ⟨by simp [sparseResidual, sparseScaledResidual, length_sparseMul, hAtl, hPl], ?_, ?_⟩
+  refine ⟨by rw [length_sparseResidual, hAtl, hPl, min_self], ?_, ?_⟩
   · rw [hR, transpose_neg, transpose_add, transpose_mul, transpose_mul, transpose_transpose,
       hPs, add_comm]
   · rw [hR, Matrix.map_neg _ Rat.cast_neg, Matrix.map_add _ Rat.cast_add,
@@ -1168,7 +1191,7 @@ theorem posDef_of_check {c : SparseLyapunovCert} {n : ℕ} {A P : List (List (�
   simp only [EnvLDLCert.checkPosDef, EnvLDLCert.factors, Bool.and_eq_true] at hP
   exact c.Q.posDef_of_factorsSparseResidual (length_of_isSparseShape hA)
     (length_of_isSparseShape hAt) (length_of_isSparseShape hP.1.1.1) hT
-    (ofSparse_eq_transpose_of_isTransposeOf (m := n) (n := n) hP.1.1.2).symm hQ hd
+    (ofSparse_eq_transpose_of_isSymm (n := n) hP.1.1.2).symm hQ hd
 
 end SparseLyapunovCert
 
@@ -1279,7 +1302,7 @@ namespace SparseInstabilityCert
 residual is recomputed by `sparseResidual` from `sparseShift ε A`, `c.At` and `P`, and checked
 by `EnvLDLCert.factorsWith`, as in `SparseLyapunovCert.check`. -/
 @[expose] def check (c : SparseInstabilityCert) (n : ℕ) (A P : List (List (ℕ × ℚ))) : Bool :=
-  isSparseShape n n A && isSparseShape n n P && isSparseShape n n c.At && isTransposeOf P P &&
+  isSparseShape n n A && isSparseShape n n P && isSparseShape n n c.At && isSymm P &&
     c.x₀.length == n && decide (sparseQuadForm P c.x₀ < 0) &&
     isTransposeOf (sparseShift c.rate A) c.At &&
     c.Q.factorsWith n (sparseResidual (sparseShift c.rate A) c.At P) && c.Q.diag.all (0 ≤ ·)
@@ -1301,7 +1324,7 @@ theorem sound_of_check {c : SparseInstabilityCert} {n : ℕ} {A P : List (List (
   rw [← map_ratCast_sub_smul_one, ← ofSparse_sparseShift _ hAl]
   exact c.Q.posSemidef_of_factorsSparseResidual ((length_sparseShift _ _).trans hAl)
     (length_of_isSparseShape hAt) (length_of_isSparseShape hP) hT
-    (ofSparse_eq_transpose_of_isTransposeOf (m := n) (n := n) hPs).symm hQ hd
+    (ofSparse_eq_transpose_of_isSymm (n := n) hPs).symm hQ hd
 
 end SparseInstabilityCert
 

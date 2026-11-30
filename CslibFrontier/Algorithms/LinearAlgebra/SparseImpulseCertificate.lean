@@ -145,10 +145,6 @@ private theorem lengths (h : G.check = true) :
 private theorem length_gram (h : G.check = true) : G.gram.length = n := by
   rw [gram, length_sparseMul, (lengths h).2.2.2.2.2.2.2.1]
 
-private theorem length_sparseResidual (h : G.check = true) {P : List (List (ℕ × ℚ))}
-    (hP : P.length = n) : (sparseResidual G.A G.At P).length = n := by
-  simp [sparseResidual, sparseScaledResidual, length_sparseMul, (lengths h).2.1, hP]
-
 /-- The rational sparse residual of `G` and `P` reads as `-(Aᵀ P + P A)` over `ℝ`. -/
 private theorem map_ofSparse_sparseResidual (h : G.check = true) {P : List (List (ℕ × ℚ))}
     (hP : P.length = n) :
@@ -251,7 +247,8 @@ theorem decayInequalities (h : c.check G = true) :
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hG, hP⟩, hα⟩, hlo⟩, hlh⟩, hγ⟩, hβ⟩, hd⟩, hl⟩, hh⟩, ho⟩, hi⟩ := h
   have hPl := length_of_isSparseShape hP
-  have hRl := SparseRatLTI.length_sparseResidual hG hPl
+  have hRl : (sparseResidual G.A G.At c.P).length = n := by
+    rw [length_sparseResidual, (SparseRatLTI.lengths hG).2.1, hPl, min_self]
   have hd := c.decayW.posSemidef_of_checkPosSemidef hd
   have hl := c.loW.posSemidef_of_checkPosSemidef hl
   have hh := c.hiW.posSemidef_of_checkPosSemidef hh
@@ -314,7 +311,8 @@ theorem integrableOn_Ioi_and_integral_le (h : c.check G = true) :
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨hG, hWs⟩, hW⟩, hR⟩, hb⟩ := h
   have hWl := length_of_isSparseShape hWs
-  have hRl := SparseRatLTI.length_sparseResidual hG hWl
+  have hRl : (sparseResidual G.A G.At c.W).length = n := by
+    rw [length_sparseResidual, (SparseRatLTI.lengths hG).2.1, hWl, min_self]
   have hR := c.dissipationW.posSemidef_of_checkPosSemidef hR
   rw [map_ofSparse_sparseLin _ _ hRl, SparseRatLTI.map_ofSparse_sparseResidual hG hWl,
     SparseRatLTI.map_ofSparse_gram hG] at hR

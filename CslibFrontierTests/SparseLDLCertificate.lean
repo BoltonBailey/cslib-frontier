@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
+public import CslibFrontier.Algorithms.LinearAlgebra.SparseLDLRowRanges
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseLyapunovCertificate
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
@@ -19,7 +20,8 @@ checker. The cases mirror those of the dense checker's tests: the positive-defin
 `P = !![5/4, 1/4; 1/4, 1/4]` in sparse form, exactly and with a diagonally dominant remainder,
 corrupted certificates, an envelope that misses a nonzero entry, unsorted columns, a remainder
 that is not diagonally dominant, a nonsymmetric matrix, the empty dimension, the Lyapunov client
-for `A = !![0, 1; -2, -3]`, and generated regression certificates for RLC ladders and an RC tree.
+for `A = !![0, 1; -2, -3]`, generated regression certificates for RLC ladders and an RC tree, and
+the check of the 32-state ladder by ranges of rows.
 -/
 
 public section
@@ -783,5 +785,38 @@ theorem lad8_ok : lad8_c.check 8 lad8_A lad8_P = true := by decide +kernel
 theorem lad32_ok : lad32_c.check 32 lad32_A lad32_P = true := by decide +kernel
 
 theorem tree15_ok : tree15_c.check 15 tree15_A tree15_P = true := by decide +kernel
+
+/-! ### Checking by row ranges
+
+The 32-state ladder, checked as a head and four ranges of eight rows, each its own declaration,
+and assembled into `lad32_c.check` by `SparseLyapunovCert.check_of_checkRows`. A corrupted pivot
+in row 20 is rejected by the range of rows 16–23, and the head and the range of rows 0–15 still
+accept it. The rows 24–31 are not checked against it: their envelope rows may read pivot 20. -/
+
+theorem lad32_head : lad32_c.checkHead 32 lad32_A lad32_P = true := by decide +kernel
+
+theorem lad32_rows₀ : lad32_c.checkRows lad32_A lad32_P 0 8 = true := by decide +kernel
+
+theorem lad32_rows₁ : lad32_c.checkRows lad32_A lad32_P 8 8 = true := by decide +kernel
+
+theorem lad32_rows₂ : lad32_c.checkRows lad32_A lad32_P 16 8 = true := by decide +kernel
+
+theorem lad32_rows₃ : lad32_c.checkRows lad32_A lad32_P 24 8 = true := by decide +kernel
+
+example : lad32_c.check 32 lad32_A lad32_P = true :=
+  SparseLyapunovCert.check_of_checkRows lad32_head
+    (SparseLyapunovCert.checkRows_add
+      (SparseLyapunovCert.checkRows_add
+        (SparseLyapunovCert.checkRows_add lad32_rows₀ lad32_rows₁) lad32_rows₂) lad32_rows₃)
+
+/-- `lad32_c` with the pivot of row 20 of the residual's factor changed. -/
+def lad32_bad : SparseLyapunovCert :=
+  { lad32_c with Q := { lad32_c.Q with diag := lad32_c.Q.diag.set 20 1 } }
+
+example : lad32_bad.checkRows lad32_A lad32_P 16 8 = false := by decide +kernel
+
+example : lad32_bad.checkRows lad32_A lad32_P 0 16 = true := by decide +kernel
+
+example : lad32_bad.checkHead 32 lad32_A lad32_P = true := by decide +kernel
 
 end Cslib.LinearAlgebra.SparseLDLCertificateTests
