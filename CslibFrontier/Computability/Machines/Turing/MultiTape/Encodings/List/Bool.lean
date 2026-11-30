@@ -19,11 +19,6 @@ namespace Turing.MultiTapeTM
 /-- The framed list representation of a Boolean word uses exactly three bits per element. -/
 public theorem length_encList_encBool (word : List Bool) :
     (encList encBool word).length = 3 * word.length := by
-  induction word with
-  | nil => rfl
-  | cons bit word ih =>
-    simp only [encList_cons, List.length_append, length_frame, encBool_apply,
-      List.length_nil, List.length_cons, ih]
-    omega
+  simp; omega
 
 end Turing.MultiTapeTM

@@ -191,7 +191,7 @@ private theorem eval_run_frame (input rest : List Bool) (fuel : ℕ) (y : List B
     have hget : input[pre.length] = true := by subst hin; simp [frame]
     have hget' : input[pre.length + 1] = b := by
       subst hin
-      simp only [frame, List.flatMap_cons, List.append_assoc]
+      simp only [frame, List.append_assoc]
       rw [List.getElem_append_right (by simp)]
       simp
     have hlen : (frame (b :: y)).length + fuel = ((frame y).length + fuel + 1) + 1 := by

@@ -2378,10 +2378,11 @@ theorem isPPT_unlinkHidingReductionWord
             (ComputableInPolyTime.fst Encryption.encGuessInput encBool))
       exact (ComputableInPolyTime.snd Encryption.encGuessInput encBool).decide_eq'
         (encWordUnlinkHidingState_b_polyTime hdec)
-    exact (hres.bind_with (second := fun p g =>
-        pure (decide (g = (wordUnlinkHidingStateDecoder.decode p.2.1).b))) hfin.isPPTOn).congr
+    exact (hres.map_with (f := fun p g =>
+        decide (g = (wordUnlinkHidingStateDecoder.decode p.2.1).b)) hfin).congr
       fun p => by
-        simp only [unlinkHidingReductionWord, ProbComp.eval_bind, ProbComp.eval_pure]
+        simp only [← bind_pure_comp, unlinkHidingReductionWord,
+          ProbComp.eval_bind, ProbComp.eval_pure]
 
 /-- Exact scaled hiding-advantage correspondence between `Unlinkability.unlinkHidingReduction`
 and `unlinkHidingReductionWord` at security parameter `n`. -/

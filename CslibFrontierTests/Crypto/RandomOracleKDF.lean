@@ -356,7 +356,7 @@ theorem negligible_roAdvantage_uniform_unit {outLen : ℕ → ℕ}
       roAdvantage (uniformOfFintype (BitString n)) (fun _ => ())
         (toBitStringRODistinguisher id outLen D n) :=
   secretGuessHard_uniform_unit.negligible_roAdvantage_bitString .id' hout
-    ⟨0, 0, fun _ _ _ => by simp [encUnit]; rfl⟩ hD
+    ⟨0, 0, fun _ _ _ => by simp⟩ hD
 
 /-- **Satisfying instance with growing side information** ([BonehShoup2023], §8.10.1 third example,
 pp. 325–326, and Theorem 8.10, pp. 331–332): on a uniform `(n + n)`-bit secret leaking its first `n`

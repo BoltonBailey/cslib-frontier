@@ -1019,7 +1019,7 @@ theorem runWith_wordOracle_micaliVerifyRawWordCore {State : Type}
       exact runWith_kilianVerifyWord_eq oracle hMT V x root ρs
         (micaliProofDecoder.decode rawProof).response s₁
     · have hgt : ((encList encBits ρs).take (fsCap + 1)).length > fsCap := by
-        simp [List.length_take]; omega
+        rw [List.length_take]; omega
       have hbad : (ρs.length == m && ρs.all fun ρ => ρ.length == V.coins x) = false :=
         Bool.eq_false_iff.mpr fun htrue => by
           simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at htrue

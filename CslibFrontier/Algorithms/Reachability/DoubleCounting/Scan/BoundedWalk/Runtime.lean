@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.BoundedWalk
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sigma
 
 /-!
 # Retained dimensions for bounded same-input walks
@@ -43,17 +43,10 @@ structure State (κ τ : Type) where
 variable {κ τ : Type}
 
 /-- Frame the adjacency context and binary vertex count, then write the existing walk state. -/
-def encState (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool) : State κ τ ↪ List Bool where
-  toFun s := frame (encContext s.context) ++
-    (frame (encNat s.size) ++ BoundedWalk.encState encCallee s.walk)
-  inj' := by
-    rintro ⟨a, n, hn, s⟩ ⟨b, m, hm, t⟩ h
-    obtain ⟨hab, hrest⟩ := frame_append_inj h
-    obtain ⟨hnm, hst⟩ := frame_append_inj hrest
-    cases encContext.injective hab
-    cases encNat.injective hnm
-    cases (BoundedWalk.encState encCallee).injective hst
-    rfl
+def encState (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool) : State κ τ ↪ List Bool :=
+  (⟨fun s => (s.context, ⟨s.size, s.walk⟩), by rintro ⟨⟩ ⟨⟩ h; cases h; rfl⟩ :
+      State κ τ ↪ κ × (n : ℕ) × BoundedWalk.State n τ).trans
+    (encPair encContext (encSigma encNat fun _ => BoundedWalk.encState encCallee))
 
 /-- The framing overhead charges both retained fields and the unchanged inner encoding. -/
 theorem length_encState (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool)

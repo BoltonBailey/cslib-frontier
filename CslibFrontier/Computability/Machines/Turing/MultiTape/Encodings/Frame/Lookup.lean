@@ -34,7 +34,7 @@ theorem getElem?_frame_append (u v : List Bool) {i : ℕ} (hi : i < u.length) :
   | nil => simp at hi
   | cons b u ih =>
     rcases i with _ | i
-    · simp [frame_cons]
+    · simp
     · obtain ⟨h₁, h₂⟩ := ih (i := i) (by simpa using hi)
       have e₁ : 2 * (i + 1) = 2 * i + 1 + 1 := by omega
       simp only [frame_cons, List.cons_append, e₁, List.getElem?_cons_succ,
@@ -42,14 +42,13 @@ theorem getElem?_frame_append (u v : List Bool) {i : ℕ} (hi : i < u.length) :
       exact ⟨h₁, h₂⟩
 
 private theorem frame_append_eq_flatMap (u v : List Bool) :
-    frame u ++ v = (u.flatMap fun b => [true, b]) ++ false :: v := by simp [frame]
+    frame u ++ v = (u.flatMap fun b => [true, b]) ++ false :: v := by
+  simp [Cslib.Encoding.delimit]
 
 /-- The pairs of a frame have twice the length of the word. -/
 theorem length_flatMap_pair (u : List Bool) :
     (u.flatMap fun b => [true, b]).length = 2 * u.length := by
-  have := length_frame u
-  simp only [frame, List.length_append, List.length_singleton] at this
-  omega
+  simp [Nat.mul_comm]
 
 /-- After the pairs of a frame comes its terminator `false`. -/
 theorem getElem?_frame_append_length (u v : List Bool) :

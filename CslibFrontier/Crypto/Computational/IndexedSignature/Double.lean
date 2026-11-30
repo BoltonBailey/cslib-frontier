@@ -323,7 +323,7 @@ private theorem map_run_doubleJointOracle {S : IndexedSignatureScheme}
           (S.double hcap).sign bundledSk (requestDecoder.decode w).1 (requestDecoder.decode w).2 =
             S.sign challengeSk 0 (requestDecoder.decode w).2 := by
         cases b <;> simp [bundledSk, double, doubleSign, doubleKeyDecoder.decode_enc, hslot,
-          -encPair_apply]
+          -encPair_apply, -Cslib.Encoding.encProd_apply]
       simp only [indexedSigningOracle, capacity_double, hfresh.1, hfresh.2, not_false_eq_true,
         and_self, ↓reduceIte, hdouble, pmf_norm]
       refine PMF.bind_congr_on_support _ _ _ fun σ hσ => ?_
@@ -335,7 +335,7 @@ private theorem map_run_doubleJointOracle {S : IndexedSignatureScheme}
           (S.double hcap).sign bundledSk (requestDecoder.decode w).1 (requestDecoder.decode w).2 =
             S.sign otherSk 0 (requestDecoder.decode w).2 := by
         cases b <;> simp [bundledSk, double, doubleSign, doubleKeyDecoder.decode_enc, hob,
-          -encPair_apply]
+          -encPair_apply, -Cslib.Encoding.encProd_apply]
       simp only [indexedSigningOracle, capacity_double, hfresh.1, hfresh.2, not_false_eq_true,
         and_self, ↓reduceIte, hdouble, pmf_norm]
   · rw [doubleJointOracle_refused hfresh]
@@ -439,7 +439,7 @@ theorem succProbability_indexedEufCmaGame_double_le {S : IndexedSignatureScheme}
     cases !out.2.contains (out.1.1, out.1.2.1)
     · simp
     · rcases out with ⟨⟨_ | _ | u, msg, σ⟩, signed⟩ <;>
-        simp [doubleKeyDecoder.decode_enc, -encPair_apply]
+        simp [doubleKeyDecoder.decode_enc, -encPair_apply, -Cslib.Encoding.encProd_apply]
   have hne : (2 : ℝ≥0∞) *
       (ProbComp.eval (S.indexedEufCmaGame (S.doubleForger bound adversary) n)) true ≠ ⊤ :=
     ENNReal.mul_ne_top ENNReal.ofNat_ne_top (PMF.apply_ne_top _ _)

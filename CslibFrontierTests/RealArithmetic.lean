@@ -452,7 +452,7 @@ example : encPair encUnary encBits (1, encFormula 1 (.eqZero (.var 0)) ++ [true]
     | cons t ts ih =>
       rw [encList_cons, List.getLast?_append] at hlast
       cases hs : (encList (encFormulaTokenEncoding _) ts).getLast? with
-      | none => simp [hs, frame, List.getLast?_append] at hlast
+      | none => simp [hs, frame_eq, List.getLast?_append] at hlast
       | some val => exact ih (by simpa [hs] using hlast)
   rw [mem_ExistsForallTheory_iff_decode, existsForallWordDecoder.decode_enc]
   simp [existsForallWordMatrix_of_not_valid 1 h, Formula.existsForallSolutionSet,

@@ -477,7 +477,7 @@ theorem exists_computableInO_toOV : ∃ e, ComputableInO toOV encCNF encOV
     | cons v L ih => rw [encList_cons, ih]; rfl
   have h := h₁.append h₂ (g := toOV) (encOut := encOV) fun φ => by
     rw [encOV, encPair_apply, hencList, hencList]
-    simp only [toOV, encBits_apply, List.append_nil, Turing.MultiTapeTM.frame,
+    simp only [toOV, encBits_apply, List.append_nil, Turing.MultiTapeTM.frame_eq,
       hfm, List.map_map]
     rfl
   refine ⟨e₁ + e₂, h.mono 2 (fun φ => ?_) fun φ => ?_⟩ <;>

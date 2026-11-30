@@ -288,8 +288,7 @@ arity `n`, the sample count `S.card`, and the threshold `s`. -/
 
 private theorem card_samples_le_length_encList (x : Instance) :
     x.samples.card ≤ (encList (encPair encBits encBool) (rawSamples x)).length := by
-  simpa using SizedListEncoding.length_le (encA := encPair encBits encBool)
-    (encL := encList (encPair encBits encBool)) (rawSamples x)
+  simp
 
 private theorem arity_and_card_le_length_enc_of_encT (encT : ℕ ↪ List Bool) (x : Instance) :
     x.arity ≤

@@ -113,7 +113,7 @@ theorem tupleReg_ne {d m m' i i' : ℕ} (h : m ≠ m') (hi : i < d) (hi' : i' < 
 theorem flatMap_range_pair_append_false (N : ℕ) (f : Fin N → Bool) :
     ((List.range N).flatMap fun t => [true, if h : t < N then f ⟨t, h⟩ else false]) ++ [false] =
       MultiTapeTM.frame (List.ofFn f) := by
-  rw [MultiTapeTM.frame, ← List.map_coe_finRange_eq_range, List.flatMap_map, List.ofFn_eq_map,
+  rw [MultiTapeTM.frame_eq, ← List.map_coe_finRange_eq_range, List.flatMap_map, List.ofFn_eq_map,
     List.flatMap_map]
   congr 1
   refine List.flatMap_congr fun i _ => ?_

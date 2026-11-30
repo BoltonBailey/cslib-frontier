@@ -68,7 +68,8 @@ example : decodeIntBin [true, false, false] = 0 := by decide
 example : (Decoder.list Decoder.nat).decode [true, true] = [1] := by
   change (frames [true, true]).map Decoder.nat.decode = [1]
   rw [frames_of_ne_nil (by decide)]
-  simp only [unframe, dropFrame, frames_nil, List.map_cons, List.map_nil]
+  change Decoder.nat.decode [true] :: (frames []).map Decoder.nat.decode = [1]
+  rw [frames_nil]
   rfl
 
 end CslibFrontierTests.Crypto.ModuleKeyGenNative

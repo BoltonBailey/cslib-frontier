@@ -23,12 +23,12 @@ certificates for pairs apply to its view as a pair
 (`Turing.MultiTapeTM.ComputableInPolyTime.sigmaView`). Conversely, a plain pair is a dependent
 pair with a constant family (`encPair_eq_encSigma`).
 
-The layout is that of `Cslib.Encoding.encSigma` in leanprover/cslib#1213, which frames the index
-with `delimit`, the same map as `frame`.
+The encoding itself is `Cslib.Encoding.encSigma`; this module adds the length bounds and the view
+as a plain pair that machines use.
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.encSigma`: the framed encoding of dependent pairs.
+* `Cslib.Encoding.encSigma`: the framed encoding of dependent pairs.
 
 ## Main results
 
@@ -37,32 +37,22 @@ with `delimit`, the same map as `frame`.
 * `Turing.MultiTapeTM.encPair_eq_encSigma`: a plain pair is a dependent pair with a constant family.
 -/
 
+attribute [simp low] Cslib.Encoding.encSigma_apply
+
 namespace Turing.MultiTapeTM
 
 universe u v w
 
 variable {ι : Type u} {β : ι → Type v}
 
-/-- Dependent pairs encoded as the framed index followed by the second component, encoded by the
-encoding that the index selects. -/
-@[expose] public def encSigma (encI : ι ↪ List Bool) (enc : ∀ i, β i ↪ List Bool) :
-    (Σ i, β i) ↪ List Bool :=
-  ⟨fun x => frame (encI x.1) ++ enc x.1 x.2, by
-    rintro ⟨i, b⟩ ⟨j, b'⟩ h
-    obtain ⟨hi, hb⟩ := frame_append_inj h
-    obtain rfl : i = j := encI.injective hi
-    exact congrArg (Sigma.mk i) ((enc i).injective hb)⟩
+export Cslib.Encoding (encSigma length_encSigma)
 
 variable {encI : ι ↪ List Bool} {enc : ∀ i, β i ↪ List Bool}
 
-@[simp]
+@[simp, nolint simpNF]
 public lemma encSigma_apply (x : Σ i, β i) :
     encSigma encI enc x = frame (encI x.1) ++ enc x.1 x.2 :=
   rfl
-
-public lemma length_encSigma (x : Σ i, β i) :
-    (encSigma encI enc x).length = 2 * (encI x.1).length + 1 + (enc x.1 x.2).length := by
-  simp
 
 public lemma length_le_encSigma_fst (encI : ι ↪ List Bool) (enc : ∀ i, β i ↪ List Bool)
     (x : Σ i, β i) : (encI x.1).length ≤ (encSigma encI enc x).length := by

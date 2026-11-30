@@ -504,7 +504,7 @@ lemma fBranch_inO : ComputableInO (fun s : CSt =>
   refine ((((hc.fst'.fst').prod (hc.fst'.snd'.fst'.prod stepF_inO.fst')).prod hnew).of_enc_eq
     fun s => ?_).mono 100 (fun s => ?_) fun s => ?_
   · simp only [Function.comp_apply, emitScan_eq]
-    split_ifs <;> simp_all
+    split_ifs <;> simp_all [-Cslib.Encoding.length_encList]
   all_goals
     have hkL : (encNat s.1.2.1).length ≤ (eCSt s).length := by
       simp only [length_encPair]
