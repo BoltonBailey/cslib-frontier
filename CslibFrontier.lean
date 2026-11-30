@@ -1302,6 +1302,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered
 public import CslibFrontier.DataStructure.Memory.Triple
 public import CslibFrontier.Computability.Complexity.Problems.CountingSAT
+public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.DirectProduct
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered.Projection
 public import CslibFrontier.Computability.WangTile.Robinson.FreeGrid.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
@@ -8423,6 +8424,7 @@ public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Resolve
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.OuterSearchSpace
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.ScriptSize
 public import CslibFrontier.Computability.Circuit.Arithmetic.Waring
+public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty.Useful
 public import CslibFrontier.Foundations.Data.MvPolynomial.ParameterCoeffNorm
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.Incidence
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveOne
@@ -10211,6 +10213,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Allocation
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Native
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
+public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty
 public import CslibFrontier.Computability.Complexity.Classes.NP.Advice
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StreamFold
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Subgraph

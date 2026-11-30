@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.ConstDepth
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.MiddleSlice
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty.Useful
 
 /-!
 # The rank property is useful against AC⁰[2]
@@ -80,50 +80,23 @@ open Filter NaturalProof
 
 /-- **The rank property is useful against AC⁰[2]** [RazborovRudich1997]
 [CarmosinoImpagliazzoKabanetsKolokolova2016]: along the level `sliceLevel`, the slices of every
-language in AC⁰[2] eventually fail the rank test. -/
+language in AC⁰[2] eventually fail the rank test, specializing
+`Smolensky.isUseful_AC0Mod_rankPropertyMod` to `p = 2`. -/
 theorem isUseful_AC0Mod_two_rankProperty : IsUseful (AC0Mod 2) (rankProperty sliceLevel) := by
-  refine IsUseful.of_eventually_constDepth (I := Unbounded.extInterpretation (modGate 2))
-    fun d s hs => ?_
-  obtain ⟨c, k, hsk⟩ := polynomiallyBounded_iff_le.1 hs
-  -- the size bound in terms of `ℓ`, where `m + 1 ≤ 100 ((ℓ + 1) ^ (d + 1) + 1) ^ 2 + 1`
-  have hpoly : PolynomiallyBounded fun ℓ =>
-      5 * (100 * ((ℓ + 1) ^ (d + 1) + 1) ^ 2 + 1) *
-        (c * (100 * ((ℓ + 1) ^ (d + 1) + 1) ^ 2 + 1) ^ k) := by
-    fun_prop
-  obtain ⟨L, hL⟩ := eventually_atTop.1
-    (hpoly.eventually_lt_two_pow.and (eventually_ge_atTop 1))
-  filter_upwards [eventually_ge_atTop (100 * (L ^ (d + 1) + 1) ^ 2 + L)] with m hm Cm hCd hCs f hf
-    hCc
-  -- the largest `ℓ ≤ m` with `100 (ℓ ^ (d + 1) + 1) ^ 2 ≤ m + 1`
-  set j := Nat.findGreatest (fun ℓ => 100 * (ℓ ^ (d + 1) + 1) ^ 2 ≤ m + 1) m with hj
-  have hPL : 100 * (L ^ (d + 1) + 1) ^ 2 ≤ m + 1 := by omega
-  have hLj : L ≤ j := Nat.le_findGreatest (by omega) hPL
-  have hjm : 100 * (j ^ (d + 1) + 1) ^ 2 ≤ m + 1 := by
-    rw [hj]
-    exact Nat.findGreatest_spec (P := fun ℓ => 100 * (ℓ ^ (d + 1) + 1) ^ 2 ≤ m + 1) (m := L)
-      (by omega) hPL
-  -- maximality: `m + 1 ≤ Q`
-  have hQ : m + 1 ≤ 100 * ((j + 1) ^ (d + 1) + 1) ^ 2 + 1 := by
-    rcases Nat.lt_or_ge j m with hlt | hge
-    · have := Nat.findGreatest_is_greatest (P := fun ℓ => 100 * (ℓ ^ (d + 1) + 1) ^ 2 ≤ m + 1)
-        (n := m) (k := j + 1) (by rw [← hj]; omega) (by omega)
-      simp only [not_le] at this
-      omega
-    · have : j + 1 ≤ (j + 1) ^ (d + 1) := Nat.le_self_pow (by omega) _
-      have : (j + 1) ^ (d + 1) + 1 ≤ ((j + 1) ^ (d + 1) + 1) ^ 2 :=
-        Nat.le_self_pow (by omega) _
-      omega
-  obtain ⟨hlt, hj1⟩ := hL j hLj
-  rw [rankProperty_apply] at hf
-  have htrade := two_mul_two_pow_le_size_of_mem_rankTest_sliceLevel hj1 hjm hf hCc
-    (hCd.trans (Nat.le_succ d))
-  have hsize : Cm.size ≤ c * (100 * ((j + 1) ^ (d + 1) + 1) ^ 2 + 1) ^ k :=
-    hCs.trans ((hsk m).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left hQ k)))
-  have : 5 * (m + 1) * Cm.size ≤
-      5 * (100 * ((j + 1) ^ (d + 1) + 1) ^ 2 + 1) *
-        (c * (100 * ((j + 1) ^ (d + 1) + 1) ^ 2 + 1) ^ k) := by
-    gcongr
-  omega
+  have heq : rankProperty sliceLevel = Smolensky.rankPropertyMod 2 := by
+    funext n
+    ext f
+    rw [rankProperty_apply, Smolensky.rankPropertyMod_apply, sliceLevel_eq, mem_rankTest,
+      Smolensky.mem_rankTestMod]
+    have hM : zeroSumMatrix ((n + 1) / 2 - Nat.sqrt (n + 1) / 10)
+        (fun x => BitString.bitVal (ZMod 2) (f x)) =
+      Smolensky.zeroSumMatrixMod 2 ((n + 1) / 2 - Nat.sqrt (n + 1) / 10)
+        (fun x => BitString.bitVal (ZMod 2) (f x)) := by
+      ext I J
+      simp [zeroSumMatrix_apply, Smolensky.zeroSumMatrixMod_apply, CharTwo.neg_one_eq_one]
+    rw [hM]
+  rw [heq]
+  exact Smolensky.isUseful_AC0Mod_rankPropertyMod 2
 
 /-- **The rank property is a natural property useful against AC⁰[2]**
 [RazborovRudich1997] [CarmosinoImpagliazzoKabanetsKolokolova2016]: along the level `sliceLevel`,
