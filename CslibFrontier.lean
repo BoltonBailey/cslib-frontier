@@ -2086,6 +2086,7 @@ public import CslibFrontier.Algorithms.ShortestPaths.Tripartite
 public import CslibFrontier.DataStructure.VanEmdeBoas.Predecessor
 public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.CRT
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.BoundedCap
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ComplementTransport
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Separate
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Completeness
 public import CslibFrontier.Foundations.Data.MvPolynomial.Bihomogeneous

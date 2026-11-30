@@ -153,6 +153,170 @@ theorem DiskCuts.range_routeWithRadialEnds {D : ContinuousDrawing G} (cuts : D.D
       congr 1
       exact (div_eq_iff hb.ne').2 (by dsimp only [t]; ring)
 
+private noncomputable def DiskCuts.timeAtRadialParameter {D : ContinuousDrawing G}
+    (cuts : D.DiskCuts) (d : G.Dart) (r : ℝ) : ℝ :=
+  if d.2 then cuts.finish d.1 + r * (1 - cuts.finish d.1)
+  else cuts.start d.1 - r * cuts.start d.1
+
+private theorem DiskCuts.radialExtend_open_piece {D : ContinuousDrawing G}
+    (cuts : D.DiskCuts) (e : Fin G.edges.length) {t : ℝ} (ht : t ∈ Ioo 0 1) :
+    (t ∈ Icc (cuts.start e) (cuts.finish e) ∧
+      cuts.radialExtend e t = (D.route e).extend t) ∨
+    ∃ b r, r ∈ Ioo (0 : ℝ) 1 ∧ t = cuts.timeAtRadialParameter (e, b) r ∧
+      cuts.radialExtend e t =
+        AffineMap.lineMap (cuts.contact (e, b)) (D.vertex (G.edgeEndpoint e b)) r := by
+  by_cases hl : t < cuts.start e
+  · have ha := (cuts.start_mem e).1
+    refine Or.inr ⟨false, _,
+      ⟨div_pos (sub_pos.mpr hl) ha, (div_lt_one ha).mpr (by linarith [ht.1])⟩,
+      ?_, cuts.radialExtend_of_le_start e hl.le⟩
+    change t = cuts.start e - (cuts.start e - t) / cuts.start e * cuts.start e
+    rw [div_mul_cancel₀ _ ha.ne']
+    ring
+  by_cases hr : cuts.finish e < t
+  · have hb := sub_pos.mpr (cuts.finish_mem e).2
+    refine Or.inr ⟨true, _, ⟨div_pos (sub_pos.mpr hr) hb, (div_lt_one hb).mpr (by linarith [ht.2])⟩,
+      ?_, cuts.radialExtend_of_finish_le e hr.le⟩
+    change t = cuts.finish e + (t - cuts.finish e) / (1 - cuts.finish e) * (1 - cuts.finish e)
+    rw [div_mul_cancel₀ _ hb.ne']
+    ring
+  exact Or.inl ⟨⟨le_of_not_gt hl, le_of_not_gt hr⟩,
+    cuts.radialExtend_of_mem_trimmedTimes e ⟨le_of_not_gt hl, le_of_not_gt hr⟩⟩
+
+private theorem DiskCuts.radialInterior {D : ContinuousDrawing G} (cuts : D.DiskCuts)
+    {d : G.Dart} (hd : d.vertex ∈ G.vertices) {r : ℝ} (hr : r ∈ Ioo 0 1) :
+    let z := AffineMap.lineMap (cuts.contact d) (D.vertex d.vertex) r
+    z ∈ cuts.radialSegment d ∧ z ≠ cuts.contact d ∧ z ≠ D.vertex d.vertex := by
+  dsimp only
+  have hne := cuts.contact_ne_vertex d hd
+  refine ⟨?_, ?_, ?_⟩
+  · rw [radialSegment, segment_symm ℝ, segment_eq_image_lineMap ℝ]
+    exact ⟨r, ⟨hr.1.le, hr.2.le⟩, rfl⟩
+  · intro he
+    exact hr.1.ne' ((AffineMap.lineMap_injective ℝ hne)
+      (he.trans (AffineMap.lineMap_apply_zero _ _).symm))
+  · intro he
+    exact hr.2.ne ((AffineMap.lineMap_injective ℝ hne)
+      (he.trans (AffineMap.lineMap_apply_one _ _).symm))
+
+open RotationSystem in
+private theorem DiskCuts.radialExtend_avoids_vertices {D : ContinuousDrawing G}
+    (cuts : D.DiskCuts) (h : D.IsEmbedding) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    (e : Fin G.edges.length) {t : ℝ} (ht : t ∈ Ioo 0 1) (v : ℕ) (hv : v ∈ G.vertices) :
+    cuts.radialExtend e t ≠ D.vertex v := by
+  rcases cuts.radialExtend_open_piece e ht with ⟨_, hm⟩ | ⟨b, r, hr, _, he⟩
+  · rw [hm]
+    exact h.vertex_contacts e t ht v hv
+  · let d : G.Dart := (e, b)
+    have hd := vertex_mem hG d
+    obtain ⟨hseg, _, hcenter⟩ := cuts.radialInterior hd hr (d := d)
+    rw [he]
+    intro hc
+    have hsame : d.vertex = v := by
+      by_contra hne
+      exact Set.disjoint_left.mp (cuts.disks_disjoint _ hd v hv hne)
+        (hc ▸ cuts.radialSegment_subset_disk d hd hseg)
+        (Metric.mem_closedBall_self (cuts.radius_pos v hv).le)
+    exact hcenter (hc.trans (congrArg D.vertex hsame).symm)
+
+open RotationSystem in
+private theorem DiskCuts.radialExtend_eq_of_open {D : ContinuousDrawing G}
+    (cuts : D.DiskCuts) (h : D.IsEmbedding) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    {e f : Fin G.edges.length} {t u : ℝ} (ht : t ∈ Ioo 0 1) (hu : u ∈ Ioo 0 1)
+    (heq : cuts.radialExtend e t = cuts.radialExtend f u) : e = f ∧ t = u := by
+  have radial_not_mem_trimmed (d : G.Dart) {r : ℝ} (hr : r ∈ Ioo 0 1)
+      (k : Fin G.edges.length) :
+      AffineMap.lineMap (cuts.contact d) (D.vertex d.vertex) r ∉ cuts.trimmed k := by
+    obtain ⟨hseg, hcontact, _⟩ := cuts.radialInterior (vertex_mem hG d) hr
+    exact fun hmid => hcontact (cuts.eq_contact_of_mem_trimmed_radialSegment h hG hmid hseg).2
+  rcases cuts.radialExtend_open_piece e ht with ⟨htm, he⟩ | ⟨b, r, hr, ht', he⟩
+  · rcases cuts.radialExtend_open_piece f hu with ⟨_, hf⟩ | ⟨c, s, hs, _, hf⟩
+    · have heq' := he.symm.trans (heq.trans hf)
+      have he' : e = f := by
+        by_contra hn
+        exact h.edge_contacts e f hn t u ht hu heq'
+      subst f
+      exact ⟨rfl, h.simple e ht hu heq'⟩
+    · exact (radial_not_mem_trimmed (f, c) hs e ⟨t, htm, he.symm.trans (heq.trans hf)⟩).elim
+  · rcases cuts.radialExtend_open_piece f hu with ⟨hum, hf⟩ | ⟨c, s, hs, hu', hf⟩
+    · exact (radial_not_mem_trimmed (e, b) hr f ⟨u, hum, hf.symm.trans (heq.symm.trans he)⟩).elim
+    · obtain ⟨hseg, _, hcenter⟩ := cuts.radialInterior (vertex_mem hG (e, b)) hr
+      obtain ⟨hseg', _, _⟩ := cuts.radialInterior (vertex_mem hG (f, c)) hs
+      have heq' := he.symm.trans (heq.trans hf)
+      have hends : ((e, b) : G.Dart) = (f, c) := by
+        by_contra hn
+        exact hcenter (cuts.eq_vertex_of_mem_radialSegments h hG hn hseg (heq'.symm ▸ hseg')).2
+      have hef : e = f := congrArg Prod.fst hends
+      have hbc : b = c := congrArg Prod.snd hends
+      subst f
+      subst c
+      have hrs := (AffineMap.lineMap_injective ℝ
+        (cuts.contact_ne_vertex (e, b) (vertex_mem hG (e, b)))) heq'
+      exact ⟨rfl, ht'.trans (hrs.symm ▸ hu'.symm)⟩
+
+/-- The continuous drawing obtained by replacing the ends of each path with
+radial segments and keeping every original vertex. -/
+@[expose] noncomputable def DiskCuts.toContinuousDrawing {D : ContinuousDrawing G}
+    (cuts : D.DiskCuts) : ContinuousDrawing G :=
+  ⟨D.vertex, cuts.routeWithRadialEnds⟩
+
+private theorem DiskCuts.toContinuousDrawing_extend {D : ContinuousDrawing G}
+    (cuts : D.DiskCuts) (e : Fin G.edges.length) {t : ℝ} (ht : t ∈ Ioo 0 1) :
+    (cuts.toContinuousDrawing.route e).extend t = cuts.radialExtend e t :=
+  (cuts.routeWithRadialEnds e).extend_apply ⟨ht.1.le, ht.2.le⟩
+
+/-- Radial replacement preserves the embedding, including at loops and at
+vertices with several incident darts. -/
+theorem DiskCuts.toContinuousDrawing_isEmbedding {D : ContinuousDrawing G}
+    (cuts : D.DiskCuts) (h : D.IsEmbedding) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) :
+    cuts.toContinuousDrawing.IsEmbedding where
+  vertices_injective := h.vertices_injective
+  simple e := by
+    intro t ht u hu he
+    exact (cuts.radialExtend_eq_of_open h hG ht hu
+      ((cuts.toContinuousDrawing_extend e ht).symm.trans
+        (he.trans (cuts.toContinuousDrawing_extend e hu)))).2
+  vertex_contacts e t ht v hv he :=
+    cuts.radialExtend_avoids_vertices h hG e ht v hv
+      ((cuts.toContinuousDrawing_extend e ht).symm.trans he)
+  edge_contacts e f hne t u ht hu he :=
+    hne (cuts.radialExtend_eq_of_open h hG ht hu
+      ((cuts.toContinuousDrawing_extend e ht).symm.trans
+        (he.trans (cuts.toContinuousDrawing_extend f hu)))).1
+
+-- The support includes isolated vertices as well as the ranges of the radial routes.
+private theorem DiskCuts.support_eq_union_routes {D : ContinuousDrawing G} (cuts : D.DiskCuts) :
+    cuts.support = D.vertex '' {v | v ∈ G.vertices} ∪ ⋃ e, range (cuts.routeWithRadialEnds e) := by
+  ext z
+  constructor
+  · rintro ((hv | hm) | hr)
+    · exact Or.inl hv
+    · obtain ⟨e, he⟩ := mem_iUnion.mp hm
+      exact Or.inr (mem_iUnion.mpr ⟨e, (cuts.range_routeWithRadialEnds e).symm ▸
+        Or.inl (Or.inl he)⟩)
+    · obtain ⟨⟨e, b⟩, he⟩ := mem_iUnion.mp hr
+      apply Or.inr
+      refine mem_iUnion.mpr ⟨e, ?_⟩
+      rw [cuts.range_routeWithRadialEnds e]
+      cases b
+      · exact Or.inl (Or.inr he)
+      · exact Or.inr he
+  · rintro (hv | hroute)
+    · exact Or.inl (Or.inl hv)
+    obtain ⟨e, he⟩ := mem_iUnion.mp hroute
+    rw [cuts.range_routeWithRadialEnds e] at he
+    rcases he with (hm | hl) | hr
+    · exact Or.inl (Or.inr (mem_iUnion.mpr ⟨e, hm⟩))
+    · exact Or.inr (mem_iUnion.mpr ⟨(e, false), hl⟩)
+    · exact Or.inr (mem_iUnion.mpr ⟨(e, true), hr⟩)
+
+/-- The parametrized continuous drawing of the radial replacement has exactly
+the support of the cut drawing. -/
+theorem DiskCuts.toContinuousDrawing_support {D : ContinuousDrawing G} (cuts : D.DiskCuts) :
+    cuts.toContinuousDrawing.support = cuts.support := by
+  rw [support_eq_union_ranges, cuts.support_eq_union_routes]
+  rfl
+
 open RotationSystem in
 /-- Replacing the ends of an edge by radial segments gives a path homotopy
 confined to the respective endpoint neighborhoods and fixed on the trimmed interval. -/

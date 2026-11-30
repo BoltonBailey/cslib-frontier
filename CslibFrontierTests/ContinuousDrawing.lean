@@ -7,17 +7,20 @@ Authors: Erik Demaine, OpenAI
 -- upstream: candidate
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ComplementTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.RadialHomotopy
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
 import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
+import Mathlib.Analysis.Normed.Module.Connected
 import Mathlib.Analysis.SpecialFunctions.Complex.CircleMap
+import Mathlib.LinearAlgebra.Complex.FiniteDimensional
 
 /-! # Continuous disk cuts for a nonempty drawing -/
 
-open Cslib.Complexity Cslib.Polygonal Set
+open Cslib.Complexity Cslib.Polygonal Metric Set
 
 private abbrev twoEdges : Graph := ⟨[0, 1, 2, 3], [(0, 1), (1, 2)]⟩
 
@@ -260,23 +263,51 @@ private theorem loopDrawing_embedding : loopDrawing.IsEmbedding where
     fin_cases f
     rfl
 
+private theorem loopDrawing_support : loopDrawing.support = Metric.sphere (0 : ℂ) 1 := by
+  ext z
+  constructor
+  · rintro (hz | hz)
+    · obtain ⟨v, _, rfl⟩ := hz
+      exact mem_sphere_zero_iff_norm.mpr norm_one
+    · obtain ⟨e, t, ht, rfl⟩ := mem_iUnion.mp hz
+      rw [loopDrawing_extend e ht, mem_sphere_zero_iff_norm, norm_circleMap_zero, abs_one]
+  · intro hz
+    let θ := if z.arg < 0 then z.arg + 2 * Real.pi else z.arg
+    have hθ : θ ∈ Icc (0 : ℝ) (2 * Real.pi) := by
+      unfold θ
+      split_ifs with h
+      · constructor <;> linarith [Complex.neg_pi_lt_arg z, Real.pi_pos]
+      · constructor <;> linarith [Complex.arg_le_pi z, Real.pi_pos]
+    have hcircle : circleMap 0 1 θ = z := by
+      have he := circleMap_zero_norm_arg z
+      rw [mem_sphere_zero_iff_norm.mp hz] at he
+      unfold θ
+      split_ifs
+      · exact (periodic_circleMap 0 1 z.arg).trans he
+      · exact he
+    let e : Fin oneLoop.edges.length := ⟨0, by decide⟩
+    let t := θ / (2 * Real.pi)
+    have hp : 0 < 2 * Real.pi := by positivity
+    have ht : t ∈ Icc 0 1 := ⟨div_nonneg hθ.1 hp.le, (div_le_one hp).mpr hθ.2⟩
+    apply Or.inr
+    refine mem_iUnion.mpr ⟨e, t, ht, ?_⟩
+    rw [loopDrawing_extend e ht, show 2 * Real.pi * t = θ by
+      exact mul_div_cancel₀ _ hp.ne']
+    exact hcircle
+
+private theorem loopDrawing_norm (z : ℂ) (hz : z ∈ loopDrawing.support) : ‖z‖ = 1 :=
+  mem_sphere_zero_iff_norm.mp (loopDrawing_support ▸ hz)
+
 -- The loop and its radial replacement are homotopic while avoiding a point on each side.
 example : ∃ cuts : loopDrawing.DiskCuts, ∀ e,
     ∃ H : (loopDrawing.route e).Homotopy (cuts.routeWithRadialEnds e),
       ∀ st, H st ≠ 0 ∧ H st ≠ 2 := by
   let K : Set ℂ := {0, 2}
   have hK : IsClosed K := ((Set.finite_singleton (2 : ℂ)).insert 0).isClosed
-  have hnorm (z : ℂ) (hz : z ∈ loopDrawing.support) : ‖z‖ = 1 := by
-    rcases hz with hz | hz
-    · obtain ⟨v, _, rfl⟩ := hz
-      change ‖(1 : ℂ)‖ = 1
-      exact norm_one
-    · obtain ⟨e, t, ht, rfl⟩ := mem_iUnion.mp hz
-      rw [loopDrawing_extend e ht, norm_circleMap_zero, abs_one]
   have hdisj : Disjoint loopDrawing.support K := by
     apply Set.disjoint_left.mpr
     intro z hz hk
-    have hn := hnorm z hz
+    have hn := loopDrawing_norm z hz
     rcases hk with rfl | hk
     · norm_num at hn
     · obtain rfl := mem_singleton_iff.mp hk
@@ -286,6 +317,47 @@ example : ∃ cuts : loopDrawing.DiskCuts, ∀ e,
   refine ⟨cuts, fun e => ?_⟩
   obtain ⟨H, hH⟩ := hs e
   exact ⟨H, fun st => ⟨fun he => hH st (Or.inl he), fun he => hH st (Or.inr he)⟩⟩
+
+-- One choice of cuts preserves joins on the exterior circle and its separation from the origin.
+example : ∃ cuts : loopDrawing.DiskCuts, Disjoint cuts.support (insert 0 (sphere 0 2)) ∧
+    (∀ z ∈ sphere (0 : ℂ) 2, ∀ w ∈ sphere (0 : ℂ) 2, JoinedIn cuts.supportᶜ z w) ∧
+    ∀ z ∈ sphere (0 : ℂ) 2, ¬ JoinedIn cuts.supportᶜ 0 z := by
+  let K : Set ℂ := insert 0 (sphere 0 2)
+  have hK : IsClosed K := by
+    simpa only [singleton_union] using
+      (isClosed_singleton (x := (0 : ℂ))).union (isCompact_sphere (0 : ℂ) 2).isClosed
+  have hdisj : Disjoint loopDrawing.support K := by
+    apply Set.disjoint_left.mpr
+    intro z hz hzK
+    have hn := loopDrawing_norm z hz
+    rcases hzK with hz₀ | hz₂
+    · rw [hz₀, norm_zero] at hn
+      exact zero_ne_one hn
+    · have he := mem_sphere_zero_iff_norm.mp hz₂
+      linarith
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  obtain ⟨cuts, hc, hj⟩ :=
+    loopDrawing_embedding.exists_diskCuts_preserving_joins_on_closed hdecl hK hdisj
+  refine ⟨cuts, hc, ?_, ?_⟩
+  · intro z hz w hw
+    have hcircle : IsPathConnected (sphere (0 : ℂ) 2) :=
+      isPathConnected_sphere (by rw [Complex.rank_real_complex]; exact Cardinal.one_lt_two)
+        0 (by norm_num)
+    have houter : sphere (0 : ℂ) 2 ⊆ loopDrawing.supportᶜ :=
+      fun _ hp hs => Set.disjoint_left.mp hdisj hs (mem_insert_of_mem _ hp)
+    exact (hj z (mem_insert_of_mem _ hz) w (mem_insert_of_mem _ hw)).mpr
+      ((hcircle.joinedIn z hz w hw).mono houter)
+  · intro z hz hjoin
+    have horig := (hj 0 (mem_insert _ _) z (mem_insert_of_mem _ hz)).mp hjoin
+    have hp := isPreconnected_range horig.somePath.continuous
+    obtain ⟨w, ⟨t, rfl⟩, hw⟩ := hp.intermediate_value
+      (⟨0, horig.somePath.source⟩ : (0 : ℂ) ∈ range horig.somePath)
+      (⟨1, horig.somePath.target⟩ : z ∈ range horig.somePath)
+      continuous_norm.continuousOn
+      (show (1 : ℝ) ∈ Icc ‖(0 : ℂ)‖ ‖z‖ by rw [mem_sphere_zero_iff_norm.mp hz]; norm_num)
+    have hmem : horig.somePath t ∈ sphere (0 : ℂ) 1 := mem_sphere_zero_iff_norm.mpr hw
+    have hunit : sphere (0 : ℂ) 1 ⊆ loopDrawing.support := loopDrawing_support.ge
+    exact horig.somePath_mem t (hunit hmem)
 
 -- Both ends of the loop contact the same sphere at distinct points.
 example :
