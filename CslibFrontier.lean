@@ -10758,6 +10758,7 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP.Metric
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwo
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.AffineController
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ConverseEnv
+public import CslibFrontier.GameTheory.PredictionMarket.BayesianNetworkMarket
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.ImageCollision
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.ParameterBounds
 public import CslibFrontier.GameTheory.Strategic.Dominance
