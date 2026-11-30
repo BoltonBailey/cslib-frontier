@@ -243,7 +243,7 @@ private theorem eq_of_isChoice_rank_eq (S : SPP V) {π : V → Option (List V)}
     rfl
 
 /-- In a stable assignment, any path `π u = some p` follows `π` at every suffix along `p`. -/
-private theorem IsStable.suffix_eq_some {S : SPP V} {π : V → Option (List V)} (hπ : S.IsStable π) :
+theorem IsStable.suffix_eq_some {S : SPP V} {π : V → Option (List V)} (hπ : S.IsStable π) :
     ∀ {p : List V} {u : V}, π u = some p →
       ∀ {q x t}, p = q ++ x :: t → π x = some (x :: t) := by
   intro p
