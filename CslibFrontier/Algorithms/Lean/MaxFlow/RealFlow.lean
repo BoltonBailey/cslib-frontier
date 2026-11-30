@@ -48,6 +48,8 @@ reachability relation would increase the value.
 * `Cslib.Algorithms.Lean.MaxFlow.realNetOut`: net outflow at a vertex; the value at the source.
 * `Cslib.Algorithms.Lean.MaxFlow.IsMaxRealFlow`: the greatest value of a feasible flow.
 * `Cslib.Algorithms.Lean.MaxFlow.Residual`: positive-residual-capacity arcs of a flow.
+* `Cslib.Algorithms.Lean.MaxFlow.maxMinCut`: vertices that cannot reach the sink in the residual
+  graph (the unique maximal minimum `s`–`t` cut for a maximum flow).
 
 ## Main results
 
@@ -59,6 +61,9 @@ reachability relation would increase the value.
   no residual path from `s` to `t`.
 * `Cslib.Algorithms.Lean.MaxFlow.isMaxRealFlow_minRealCutBetween`: the **max-flow min-cut
   theorem**, the maximum flow value is `minRealCutBetween W s t`.
+* `Cslib.Algorithms.Lean.MaxFlow.cutWeight_maxMinCut`,
+  `Cslib.Algorithms.Lean.MaxFlow.subset_maxMinCut_of_minCut`: for any maximum `s`–`t` flow `f`,
+  `maxMinCut W f t` is a minimum `s`–`t` cut containing every minimum `s`–`t` cut.
 
 ## References
 
@@ -342,5 +347,103 @@ theorem isMaxRealFlow_minRealCutBetween (hW : ∀ u v, 0 ≤ W u v) (hst : s ≠
     sum_congr rfl fun u hu => sum_congr rfl fun v hv => (hsat u hu v hv).1,
     sum_eq_zero fun u hu => sum_eq_zero fun v hv => (hsat u hu v hv).2, sub_zero, ← cutWeight]
   exact minRealCutBetween_le_cutWeight W hsX htX
+
+/-! ### Maximal minimum `s`–`t` cut from the residual graph -/
+
+omit [DecidableEq V] [IsStrictOrderedRing K] in
+/-- The **unique maximal `s`–`t` minimum cut** induced by a maximum flow `f` on `W`: all vertices
+that cannot reach `t` in the residual graph of `f` ([FordFulkerson1962]). -/
+noncomputable def maxMinCut (W : V → V → K) (f : V × V → K) (t : V) : Finset V :=
+  open scoped Classical in
+  univ.filter fun v => ¬ Relation.ReflTransGen (Residual W f) v t
+
+omit [DecidableEq V] [IsStrictOrderedRing K] in
+theorem mem_maxMinCut {v : V} :
+    v ∈ maxMinCut W f t ↔ ¬ Relation.ReflTransGen (Residual W f) v t := by
+  classical
+  simp [maxMinCut]
+
+omit [DecidableEq V] in
+theorem source_mem_maxMinCut (hf : IsFeasibleRealFlow W s t f)
+    (hmax : IsMaxRealFlow W s t (realNetOut f s)) (hst : s ≠ t) :
+    s ∈ maxMinCut W f t :=
+  mem_maxMinCut.2 (not_resReachable_of_isMaxRealFlow hf hmax hst)
+
+omit [DecidableEq V] [IsStrictOrderedRing K] in
+theorem sink_notMem_maxMinCut (W : V → V → K) (f : V × V → K) (t : V) :
+    t ∉ maxMinCut W f t := by
+  rw [mem_maxMinCut]
+  exact fun h => h .refl
+
+omit [DecidableEq V] [IsStrictOrderedRing K] in
+theorem sat_of_maxMinCut (hf : IsFeasibleRealFlow W s t f) {u v : V}
+    (hu : u ∈ maxMinCut W f t) (hv : v ∉ maxMinCut W f t) :
+    f (u, v) = W u v ∧ f (v, u) = 0 := by
+  rw [mem_maxMinCut] at hu hv
+  push Not at hv
+  have hnr : ¬ Residual W f u v := fun h => hu (Relation.ReflTransGen.head h hv)
+  simp only [Residual, not_or, not_lt] at hnr
+  exact ⟨le_antisymm (hf.2.1 u v) hnr.1, le_antisymm hnr.2 (hf.1 v u)⟩
+
+/-- For any maximum `s`–`t` flow `f`, `maxMinCut W f t` is a minimum `s`–`t` cut. -/
+theorem cutWeight_maxMinCut (hW : ∀ u v, 0 ≤ W u v) (hst : s ≠ t)
+    (hf : IsFeasibleRealFlow W s t f) (hmax : IsMaxRealFlow W s t (realNetOut f s)) :
+    cutWeight W (maxMinCut W f t) = minRealCutBetween W s t := by
+  have hs := source_mem_maxMinCut hf hmax hst
+  have ht := sink_notMem_maxMinCut W f t
+  have hval : realNetOut f s = cutWeight W (maxMinCut W f t) := by
+    rw [hf.realNetOut_eq_sub hs ht,
+      sum_congr rfl fun u hu => sum_congr rfl fun v hv =>
+        (sat_of_maxMinCut hf hu (mem_sdiff.1 hv).2).1,
+      sum_eq_zero fun u hu => sum_eq_zero fun v hv =>
+        (sat_of_maxMinCut hf hu (mem_sdiff.1 hv).2).2,
+      sub_zero, ← cutWeight]
+  rw [← hval]
+  exact IsGreatest.unique hmax (isMaxRealFlow_minRealCutBetween hW hst)
+
+/-- **Maximality of `maxMinCut`**: for any maximum `s`–`t` flow `f`, every minimum `s`–`t` cut `X`
+is contained in `maxMinCut W f t`. -/
+theorem subset_maxMinCut_of_minCut (hW : ∀ u v, 0 ≤ W u v) (hst : s ≠ t)
+    (hf : IsFeasibleRealFlow W s t f) (hmax : IsMaxRealFlow W s t (realNetOut f s))
+    {X : Finset V} (hs : s ∈ X) (ht : t ∉ X)
+    (hX : cutWeight W X = minRealCutBetween W s t) :
+    X ⊆ maxMinCut W f t := by
+  have hval_eq : realNetOut f s = cutWeight W X := by
+    rw [hX]
+    exact IsGreatest.unique hmax (isMaxRealFlow_minRealCutBetween hW hst)
+  have hno_cross : ∀ u ∈ X, ∀ v ∉ X, ¬ Residual W f u v := by
+    intro u hu v hv hres
+    have hv_sd : v ∈ univ \ X := mem_sdiff.2 ⟨mem_univ _, hv⟩
+    have hdiff_zero :
+        (∑ x ∈ X, ∑ y ∈ univ \ X, (W x y - f (x, y))) +
+        (∑ x ∈ X, ∑ y ∈ univ \ X, f (y, x)) = 0 := by
+      have hsub := hf.realNetOut_eq_sub hs ht
+      rw [hval_eq, cutWeight] at hsub
+      simp only [sum_sub_distrib]
+      linarith
+    have hnn1 : 0 ≤ ∑ x ∈ X, ∑ y ∈ univ \ X, (W x y - f (x, y)) :=
+      sum_nonneg fun x _ => sum_nonneg fun y _ => sub_nonneg.2 (hf.2.1 x y)
+    have hnn2 : 0 ≤ ∑ x ∈ X, ∑ y ∈ univ \ X, f (y, x) :=
+      sum_nonneg fun x _ => sum_nonneg fun y _ => hf.1 y x
+    have hz1 : ∑ x ∈ X, ∑ y ∈ univ \ X, (W x y - f (x, y)) = 0 := by linarith
+    have hz2 : ∑ x ∈ X, ∑ y ∈ univ \ X, f (y, x) = 0 := by linarith
+    have h1 := (sum_eq_zero_iff_of_nonneg fun y _ => sub_nonneg.2 (hf.2.1 u y)).1
+      ((sum_eq_zero_iff_of_nonneg fun x _ =>
+        sum_nonneg fun y _ => sub_nonneg.2 (hf.2.1 x y)).1 hz1 u hu) v hv_sd
+    have h2 := (sum_eq_zero_iff_of_nonneg fun y _ => hf.1 y u).1
+      ((sum_eq_zero_iff_of_nonneg fun x _ =>
+        sum_nonneg fun y _ => hf.1 y x).1 hz2 u hu) v hv_sd
+    rcases hres with hlt | hpos <;> linarith
+  intro u hu
+  rw [mem_maxMinCut]
+  intro hreach
+  have hnot : ∀ w, Relation.ReflTransGen (Residual W f) w t → w ∉ X := by
+    intro w hw
+    induction hw using Relation.ReflTransGen.head_induction_on with
+    | refl => exact ht
+    | @head a b hab _ ih =>
+      intro ha
+      exact hno_cross a ha b ih hab
+  exact hnot u hreach hu
 
 end Cslib.Algorithms.Lean.MaxFlow

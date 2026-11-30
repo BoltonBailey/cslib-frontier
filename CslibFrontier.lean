@@ -390,6 +390,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.RegularQuotient
 public import CslibFrontier.Foundations.Analysis.Berge
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Constants
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ScheduleCount
+public import CslibFrontier.GameTheory.Market.UniformFisher
 public import CslibFrontier.Foundations.Probability.InvarianceSums
 public import CslibFrontier.Computability.PCP.TwoProverGame.CHSH
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterMetadata

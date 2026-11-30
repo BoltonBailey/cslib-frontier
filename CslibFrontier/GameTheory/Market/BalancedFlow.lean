@@ -138,7 +138,7 @@ private def bigM (A : Finset G) (B : Finset I) (a : G → ℝ) (b : I → ℝ) :
 /-- Capacity matrix on `FlowVertex I G` for a bipartite subnetwork on active goods `A ⊆ G`, active
 buyers `B ⊆ I`, source-to-good capacities `a`, buyer-to-sink capacities `b`, and bipartite edge
 relation `E : G → I → Prop`. -/
-private noncomputable def bipCap (A : Finset G) (B : Finset I)
+noncomputable def bipCap (A : Finset G) (B : Finset I)
     (a : G → ℝ) (b : I → ℝ) (E : G → I → Prop) :
     FlowVertex I G → FlowVertex I G → ℝ :=
   open scoped Classical in fun u v =>
@@ -148,7 +148,7 @@ private noncomputable def bipCap (A : Finset G) (B : Finset I)
     | .buyer i, .sink => if i ∈ B then b i else 0
     | _, _ => 0
 
-private theorem bipCap_nonneg {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ}
+theorem bipCap_nonneg {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ}
     {E : G → I → Prop} (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
     (u v : FlowVertex I G) : 0 ≤ bipCap A B a b E u v := by
   have hM : 0 ≤ bigM A B a b := by
@@ -166,49 +166,49 @@ private theorem bipCap_nonneg {A : Finset G} {B : Finset I} {a : G → ℝ} {b :
     · exact le_rfl
 
 /-- Active goods placed on the source side of cut `X`. -/
-private def cutGoods [DecidableEq I] [DecidableEq G] (A : Finset G)
+@[expose] def cutGoods [DecidableEq I] [DecidableEq G] (A : Finset G)
     (X : Finset (FlowVertex I G)) : Finset G :=
   A.filter fun g => .good g ∈ X
 
 /-- Active buyers placed on the source side of cut `X`. -/
-private def cutBuyers [DecidableEq I] [DecidableEq G] (B : Finset I)
+@[expose] def cutBuyers [DecidableEq I] [DecidableEq G] (B : Finset I)
     (X : Finset (FlowVertex I G)) : Finset I :=
   B.filter fun i => .buyer i ∈ X
 
 /-- Build the `s`–`t` cut `{.source} ∪ A₁ ∪ B₁`. -/
-private def mkCut [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I) :
+def mkCut [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I) :
     Finset (FlowVertex I G) :=
   insert .source (A₁.image .good ∪ B₁.image .buyer)
 
-private theorem source_mem_mkCut [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I) :
+theorem source_mem_mkCut [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I) :
     FlowVertex.source ∈ mkCut A₁ B₁ :=
   Finset.mem_insert_self _ _
 
-private theorem sink_notMem_mkCut [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I) :
+theorem sink_notMem_mkCut [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I) :
     FlowVertex.sink ∉ mkCut A₁ B₁ := by
   simp [mkCut]
 
-private theorem good_mem_mkCut_iff [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I)
+theorem good_mem_mkCut_iff [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I)
     (g : G) : FlowVertex.good g ∈ mkCut A₁ B₁ ↔ g ∈ A₁ := by
   simp [mkCut]
 
-private theorem buyer_mem_mkCut_iff [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I)
+theorem buyer_mem_mkCut_iff [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I)
     (i : I) : FlowVertex.buyer i ∈ mkCut A₁ B₁ ↔ i ∈ B₁ := by
   simp [mkCut]
 
 /-- Bipartite neighborhood `Γ_B(S)` of `S` inside `B` under edge relation `E`. -/
-private noncomputable def bipNbr (B : Finset I) (E : G → I → Prop) (S : Finset G) : Finset I :=
+noncomputable def bipNbr (B : Finset I) (E : G → I → Prop) (S : Finset G) : Finset I :=
   open scoped Classical in B.filter fun i => ∃ g ∈ S, E g i
 
-private theorem mem_bipNbr {B : Finset I} {E : G → I → Prop} {S : Finset G} {i : I} :
+theorem mem_bipNbr {B : Finset I} {E : G → I → Prop} {S : Finset G} {i : I} :
     i ∈ bipNbr B E S ↔ i ∈ B ∧ ∃ g ∈ S, E g i := by
   classical
   simp [bipNbr]
 
-private theorem bipNbr_empty (B : Finset I) (E : G → I → Prop) : bipNbr B E ∅ = ∅ := by
+theorem bipNbr_empty (B : Finset I) (E : G → I → Prop) : bipNbr B E ∅ = ∅ := by
   ext i; simp [mem_bipNbr]
 
-private theorem bipNbr_union [DecidableEq I] [DecidableEq G] (B : Finset I) (E : G → I → Prop)
+theorem bipNbr_union [DecidableEq I] [DecidableEq G] (B : Finset I) (E : G → I → Prop)
     (S₁ S₂ : Finset G) :
     bipNbr B E (S₁ ∪ S₂) = bipNbr B E S₁ ∪ bipNbr B E S₂ := by
   ext i
@@ -221,7 +221,7 @@ private theorem bipNbr_union [DecidableEq I] [DecidableEq G] (B : Finset I) (E :
     · exact ⟨hiB, g, Or.inl hg, hE⟩
     · exact ⟨hiB, g, Or.inr hg, hE⟩
 
-private theorem bipNbr_inter_subset [DecidableEq I] [DecidableEq G] (B : Finset I)
+theorem bipNbr_inter_subset [DecidableEq I] [DecidableEq G] (B : Finset I)
     (E : G → I → Prop) (S₁ S₂ : Finset G) :
     bipNbr B E (S₁ ∩ S₂) ⊆ bipNbr B E S₁ ∩ bipNbr B E S₂ := by
   intro i hi
@@ -316,7 +316,7 @@ private theorem cutWeight_bipCap [DecidableEq I] [DecidableEq G] {A : Finset G} 
     simp [ht]
   rw [hsrc, hgoods, hbuyers, hsink, add_zero]
 
-private theorem cutWeight_bipCap_source [DecidableEq I] [DecidableEq G] (A : Finset G)
+theorem cutWeight_bipCap_source [DecidableEq I] [DecidableEq G] (A : Finset G)
     (B : Finset I) (a : G → ℝ) (b : I → ℝ) (E : G → I → Prop) :
     cutWeight (bipCap A B a b E) ({.source} : Finset (FlowVertex I G)) = ∑ g ∈ A, a g := by
   rw [cutWeight_bipCap (Finset.mem_singleton_self _) (by simp)]
@@ -335,7 +335,7 @@ private theorem cutWeight_bipCap_sink [DecidableEq I] [DecidableEq G] (A : Finse
     ext i; simp [cutBuyers]
   simp [hg, hb]
 
-private theorem cutWeight_bipCap_of_no_cross [DecidableEq I] [DecidableEq G]
+theorem cutWeight_bipCap_of_no_cross [DecidableEq I] [DecidableEq G]
     {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
     {X : Finset (FlowVertex I G)} (hs : FlowVertex.source ∈ X) (ht : FlowVertex.sink ∉ X)
     (hnc : ∀ g ∈ cutGoods A X, ∀ i ∈ B \ cutBuyers B X, ¬ E g i) :
@@ -384,7 +384,7 @@ private theorem sum_lt_cutWeight_bipCap_of_cross [DecidableEq I] [DecidableEq G]
 
 /-- Any `s`–`t` cut crossing an active bipartite arc `(g, i)` has weight strictly exceeding both
 `∑ g ∈ A, a g` and `∑ i ∈ B, b i`, hence cannot be a minimum `s`–`t` cut. -/
-private theorem no_cross_of_minCut [DecidableEq I] [DecidableEq G] {A : Finset G} {B : Finset I}
+theorem no_cross_of_minCut [DecidableEq I] [DecidableEq G] {A : Finset G} {B : Finset I}
     {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
     (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
     {X : Finset (FlowVertex I G)} (hs : FlowVertex.source ∈ X) (ht : FlowVertex.sink ∉ X)
@@ -401,7 +401,7 @@ private theorem no_cross_of_minCut [DecidableEq I] [DecidableEq G] {A : Finset G
 /-- **Generic Lemma 5.3 on any bipartite subnetwork**: `{.source}` is a min-cut in
 `bipCap A B a b E` if and only if every `S ⊆ A` satisfies `∑ g ∈ S, a g ≤ ∑ i ∈ bipNbr B E S, b i`.
 -/
-private theorem source_minCut_bipCap_iff [DecidableEq I] [DecidableEq G]
+theorem source_minCut_bipCap_iff [DecidableEq I] [DecidableEq G]
     {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
     (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i) :
     cutWeight (bipCap A B a b E) ({.source} : Finset (FlowVertex I G)) =
@@ -457,7 +457,7 @@ private theorem source_minCut_bipCap_iff [DecidableEq I] [DecidableEq G]
       linarith
 
 /-- Bipartite money flow feasibility predicate on a subnetwork `(A, B, a, b, E)`. -/
-private def IsBipFlow (A : Finset G) (B : Finset I)
+@[expose] def IsBipFlow (A : Finset G) (B : Finset I)
     (a : G → ℝ) (b : I → ℝ) (E : G → I → Prop) (f : G → I → ℝ) : Prop :=
   (∀ g i, 0 ≤ f g i) ∧
   (∀ g i, 0 < f g i → g ∈ A ∧ i ∈ B ∧ E g i) ∧
@@ -469,13 +469,13 @@ private def IsBipFlow (A : Finset G) (B : Finset I)
   F (.good g, .buyer i)
 
 /-- Lift a bipartite money flow `f : G → I → ℝ` to a flow on `FlowVertex I G`. -/
-private def toRealFlow (f : G → I → ℝ) : FlowVertex I G × FlowVertex I G → ℝ
+def toRealFlow (f : G → I → ℝ) : FlowVertex I G × FlowVertex I G → ℝ
   | (.source, .good g) => ∑ i : I, f g i
   | (.good g, .buyer i) => f g i
   | (.buyer i, .sink) => ∑ g : G, f g i
   | _ => 0
 
-private theorem isFeasibleRealFlow_toRealFlow {A : Finset G} {B : Finset I}
+theorem isFeasibleRealFlow_toRealFlow {A : Finset G} {B : Finset I}
     {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop} {f : G → I → ℝ}
     (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
     (hf : IsBipFlow A B a b E f) :
@@ -527,12 +527,12 @@ private theorem isFeasibleRealFlow_toRealFlow {A : Finset G} {B : Finset I}
       rw [sum_flowVertex, sum_flowVertex]
       simp [toRealFlow]
 
-private theorem realNetOut_toRealFlow (f : G → I → ℝ) :
+theorem realNetOut_toRealFlow (f : G → I → ℝ) :
     realNetOut (toRealFlow f) .source = ∑ g : G, ∑ i : I, f g i := by
   rw [realNetOut, sum_flowVertex, sum_flowVertex]
   simp [toRealFlow]
 
-private theorem isBipFlow_ofRealFlow {A : Finset G} {B : Finset I}
+theorem isBipFlow_ofRealFlow {A : Finset G} {B : Finset I}
     {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
     {F : FlowVertex I G × FlowVertex I G → ℝ}
     (hF : IsFeasibleRealFlow (bipCap A B a b E) .source .sink F) :
@@ -1876,107 +1876,6 @@ private theorem residual_bipCap_good_buyer_of_edge {A : Finset G} {B : Finset I}
   unfold bigM
   linarith
 
-/-- The **unique maximal `s`–`t` minimum cut** induced by a maximum flow `F` on `W`: all vertices
-that cannot reach `.sink` in the residual graph of `F` ([Vazirani2007], Section 5.7.1, p. 113). -/
-private noncomputable def maxMinCut (W : FlowVertex I G → FlowVertex I G → ℝ)
-    (F : FlowVertex I G × FlowVertex I G → ℝ) : Finset (FlowVertex I G) :=
-  open scoped Classical in
-  Finset.univ.filter fun v => ¬ Relation.ReflTransGen (Residual W F) v .sink
-
-private theorem mem_maxMinCut {W : FlowVertex I G → FlowVertex I G → ℝ}
-    {F : FlowVertex I G × FlowVertex I G → ℝ} {v : FlowVertex I G} :
-    v ∈ maxMinCut W F ↔ ¬ Relation.ReflTransGen (Residual W F) v .sink := by
-  classical
-  simp [maxMinCut]
-
-private theorem source_mem_maxMinCut {W : FlowVertex I G → FlowVertex I G → ℝ}
-    {F : FlowVertex I G × FlowVertex I G → ℝ}
-    (hF : IsFeasibleRealFlow W .source .sink F)
-    (hFmax : IsMaxRealFlow W .source .sink (realNetOut F .source)) :
-    FlowVertex.source ∈ maxMinCut W F :=
-  mem_maxMinCut.2 (not_resReachable_of_isMaxRealFlow hF hFmax (by simp))
-
-private theorem sink_notMem_maxMinCut (W : FlowVertex I G → FlowVertex I G → ℝ)
-    (F : FlowVertex I G × FlowVertex I G → ℝ) :
-    FlowVertex.sink ∉ maxMinCut W F := by
-  rw [mem_maxMinCut]
-  exact fun h => h .refl
-
-private theorem sat_of_maxMinCut {W : FlowVertex I G → FlowVertex I G → ℝ}
-    {F : FlowVertex I G × FlowVertex I G → ℝ}
-    (hF : IsFeasibleRealFlow W .source .sink F) {u v : FlowVertex I G}
-    (hu : u ∈ maxMinCut W F) (hv : v ∉ maxMinCut W F) :
-    F (u, v) = W u v ∧ F (v, u) = 0 := by
-  rw [mem_maxMinCut] at hu hv
-  push Not at hv
-  have hnr : ¬ Residual W F u v := fun h => hu (Relation.ReflTransGen.head h hv)
-  simp only [Residual, not_or, not_lt] at hnr
-  exact ⟨le_antisymm (hF.2.1 u v) hnr.1, le_antisymm hnr.2 (hF.1 v u)⟩
-
-private theorem cutWeight_maxMinCut [DecidableEq I] [DecidableEq G]
-    {W : FlowVertex I G → FlowVertex I G → ℝ} (hW : ∀ u v, 0 ≤ W u v)
-    {F : FlowVertex I G × FlowVertex I G → ℝ}
-    (hF : IsFeasibleRealFlow W .source .sink F)
-    (hFmax : IsMaxRealFlow W .source .sink (realNetOut F .source)) :
-    cutWeight W (maxMinCut W F) = minRealCutBetween W .source .sink := by
-  have hs := source_mem_maxMinCut hF hFmax
-  have ht := sink_notMem_maxMinCut W F
-  have hval : realNetOut F .source = cutWeight W (maxMinCut W F) := by
-    rw [hF.realNetOut_eq_sub hs ht,
-      Finset.sum_congr rfl fun u hu => Finset.sum_congr rfl fun v hv =>
-        (sat_of_maxMinCut hF hu (Finset.mem_sdiff.1 hv).2).1,
-      Finset.sum_eq_zero fun u hu => Finset.sum_eq_zero fun v hv =>
-        (sat_of_maxMinCut hF hu (Finset.mem_sdiff.1 hv).2).2,
-      sub_zero, ← cutWeight]
-  rw [← hval]
-  exact IsGreatest.unique hFmax (isMaxRealFlow_minRealCutBetween hW (by simp))
-
-private theorem subset_maxMinCut_of_minCut [DecidableEq I] [DecidableEq G]
-    {W : FlowVertex I G → FlowVertex I G → ℝ} (hW : ∀ u v, 0 ≤ W u v)
-    {F : FlowVertex I G × FlowVertex I G → ℝ}
-    (hF : IsFeasibleRealFlow W .source .sink F)
-    (hFmax : IsMaxRealFlow W .source .sink (realNetOut F .source))
-    {X : Finset (FlowVertex I G)} (hs : FlowVertex.source ∈ X) (ht : FlowVertex.sink ∉ X)
-    (hX : cutWeight W X = minRealCutBetween W .source .sink) :
-    X ⊆ maxMinCut W F := by
-  have hval_eq : realNetOut F .source = cutWeight W X := by
-    rw [hX]
-    exact IsGreatest.unique hFmax (isMaxRealFlow_minRealCutBetween hW (by simp))
-  have hno_cross : ∀ u ∈ X, ∀ v ∉ X, ¬ Residual W F u v := by
-    intro u hu v hv hres
-    have hv_sd : v ∈ Finset.univ \ X := Finset.mem_sdiff.2 ⟨Finset.mem_univ _, hv⟩
-    have hdiff_zero :
-        (∑ x ∈ X, ∑ y ∈ Finset.univ \ X, (W x y - F (x, y))) +
-        (∑ x ∈ X, ∑ y ∈ Finset.univ \ X, F (y, x)) = 0 := by
-      have hsub := hF.realNetOut_eq_sub hs ht
-      rw [hval_eq, cutWeight] at hsub
-      simp only [Finset.sum_sub_distrib]
-      linarith
-    have hnn1 : 0 ≤ ∑ x ∈ X, ∑ y ∈ Finset.univ \ X, (W x y - F (x, y)) :=
-      Finset.sum_nonneg fun x _ => Finset.sum_nonneg fun y _ => sub_nonneg.2 (hF.2.1 x y)
-    have hnn2 : 0 ≤ ∑ x ∈ X, ∑ y ∈ Finset.univ \ X, F (y, x) :=
-      Finset.sum_nonneg fun x _ => Finset.sum_nonneg fun y _ => hF.1 y x
-    have hz1 : ∑ x ∈ X, ∑ y ∈ Finset.univ \ X, (W x y - F (x, y)) = 0 := by linarith
-    have hz2 : ∑ x ∈ X, ∑ y ∈ Finset.univ \ X, F (y, x) = 0 := by linarith
-    have h1 := (Finset.sum_eq_zero_iff_of_nonneg fun y _ => sub_nonneg.2 (hF.2.1 u y)).1
-      ((Finset.sum_eq_zero_iff_of_nonneg fun x _ =>
-        Finset.sum_nonneg fun y _ => sub_nonneg.2 (hF.2.1 x y)).1 hz1 u hu) v hv_sd
-    have h2 := (Finset.sum_eq_zero_iff_of_nonneg fun y _ => hF.1 y u).1
-      ((Finset.sum_eq_zero_iff_of_nonneg fun x _ =>
-        Finset.sum_nonneg fun y _ => hF.1 y x).1 hz2 u hu) v hv_sd
-    rcases hres with hlt | hpos <;> linarith
-  intro u hu
-  rw [mem_maxMinCut]
-  intro hreach
-  have hnot : ∀ w, Relation.ReflTransGen (Residual W F) w .sink → w ∉ X := by
-    intro w hw
-    induction hw using Relation.ReflTransGen.head_induction_on with
-    | refl => exact ht
-    | @head a b hab _ ih =>
-      intro ha
-      exact hno_cross a ha b ih hab
-  exact hnot u hreach hu
-
 end ResidualCuts
 
 end MaxFlowOracle
@@ -2267,10 +2166,10 @@ private theorem batch_restrict {a : G → ℝ} {b : I → ℝ} {E : G → I → 
     let WP := bipCap P.goods P.buyers a (reducedCap a b P) E
     IsFeasibleRealFlow WP .source .sink (toRealFlow fP) ∧
       IsMaxRealFlow WP .source .sink (realNetOut (toRealFlow fP) .source) ∧
-      cutGoods P.goods (maxMinCut (batchCap a b E ps) F) =
-        cutGoods P.goods (maxMinCut WP (toRealFlow fP)) ∧
-      cutBuyers P.buyers (maxMinCut (batchCap a b E ps) F) =
-        cutBuyers P.buyers (maxMinCut WP (toRealFlow fP)) := by
+      cutGoods P.goods (maxMinCut (batchCap a b E ps) F .sink) =
+        cutGoods P.goods (maxMinCut WP (toRealFlow fP) .sink) ∧
+      cutBuyers P.buyers (maxMinCut (batchCap a b E ps) F .sink) =
+        cutBuyers P.buyers (maxMinCut WP (toRealFlow fP) .sink) := by
   classical
   intro fP WP
   obtain ⟨hfAll, hFsrc, hFsink, hFval⟩ := isBipFlow_ofRealFlow hF
@@ -2510,9 +2409,9 @@ private theorem isPieceBalanced_case1 {a : G → ℝ} {b : I → ℝ} {E : G →
     (hF' : IsFeasibleRealFlow (bipCap P.goods P.buyers a (reducedCap a b P) E) .source .sink F')
     (hF'max : IsMaxRealFlow (bipCap P.goods P.buyers a (reducedCap a b P) E) .source .sink
       (realNetOut F' .source))
-    (hA : cutGoods P.goods (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F') =
+    (hA : cutGoods P.goods (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F' .sink) =
       P.goods)
-    (hB : cutBuyers P.buyers (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F') =
+    (hB : cutBuyers P.buyers (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F' .sink) =
       P.buyers) :
     IsPieceBalanced a b E P (ofRealFlow F') := by
   classical
@@ -2525,9 +2424,9 @@ private theorem isPieceBalanced_case1 {a : G → ℝ} {b : I → ℝ} {E : G →
   have hW'_nn : ∀ u v, 0 ≤ W' u v := bipCap_nonneg (fun g _ => ha g) (fun i _ => le_max_left _ _)
   obtain ⟨hf'_bip, -, -, hF'val⟩ := isBipFlow_ofRealFlow hF'
   have hval_eq : ∑ g ∈ P.goods, ∑ i ∈ P.buyers, ofRealFlow F' g i = ∑ g ∈ P.goods, a g := by
-    have hmc := cutWeight_maxMinCut hW'_nn hF' hF'max
-    have hs := source_mem_maxMinCut hF' hF'max
-    have ht := sink_notMem_maxMinCut W' F'
+    have hmc := cutWeight_maxMinCut hW'_nn (by simp) hF' hF'max
+    have hs := source_mem_maxMinCut hF' hF'max (by simp)
+    have ht := sink_notMem_maxMinCut W' F' .sink
     have hnc := no_cross_of_minCut (A := P.goods) (B := P.buyers) (a := a)
       (b := reducedCap a b P) (E := E) (fun g _ => ha g) (fun i _ => le_max_left _ _) hs ht hmc
     have hcw := cutWeight_bipCap_of_no_cross (A := P.goods) (B := P.buyers) (a := a)
@@ -2595,10 +2494,10 @@ private theorem case2_split_and_combine {a : G → ℝ} {b : I → ℝ} {E : G �
     (hF'max : IsMaxRealFlow (bipCap P.goods P.buyers a (reducedCap a b P) E) .source .sink
       (realNetOut F' .source))
     (hcase2 : ¬ (cutGoods P.goods
-        (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F') = P.goods ∧
+        (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F' .sink) = P.goods ∧
       cutBuyers P.buyers
-        (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F') = P.buyers)) :
-    let S := maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F'
+        (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F' .sink) = P.buyers)) :
+    let S := maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F' .sink
     let A₁ := cutGoods P.goods S
     let B₁ := cutBuyers P.buyers S
     let A₂ := P.goods \ A₁
@@ -2619,10 +2518,10 @@ private theorem case2_split_and_combine {a : G → ℝ} {b : I → ℝ} {E : G �
       (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun i _ _ => hb i)
   have hX := uniformShift_spec (fun i _ => hb i) (Finset.sum_nonneg fun g _ => ha g) hInvA
   have hW'_nn : ∀ u v, 0 ≤ W' u v := bipCap_nonneg (fun g _ => ha g) (fun i _ => le_max_left _ _)
-  have hsS : FlowVertex.source ∈ S := source_mem_maxMinCut hF' hF'max
-  have htS : FlowVertex.sink ∉ S := sink_notMem_maxMinCut W' F'
+  have hsS : FlowVertex.source ∈ S := source_mem_maxMinCut hF' hF'max (by simp)
+  have htS : FlowVertex.sink ∉ S := sink_notMem_maxMinCut W' F' .sink
   have hmc : cutWeight W' S = minRealCutBetween W' .source .sink :=
-    cutWeight_maxMinCut hW'_nn hF' hF'max
+    cutWeight_maxMinCut hW'_nn (by simp) hF' hF'max
   have hnc : ∀ g ∈ A₁, ∀ i ∈ B₂, ¬ E g i :=
     no_cross_of_minCut (fun g _ => ha g) (fun i _ => le_max_left _ _) hsS htS hmc
   have hA₁_sub : A₁ ⊆ P.goods := Finset.filter_subset _ _
@@ -2713,7 +2612,8 @@ private theorem case2_split_and_combine {a : G → ℝ} {b : I → ℝ} {E : G �
     have hsink_min : cutWeight W' (Finset.univ \ ({.sink} : Finset (FlowVertex I G))) =
         minRealCutBetween W' .source .sink := by
       rw [← hmc]; linarith
-    have hsub := subset_maxMinCut_of_minCut hW'_nn hF' hF'max (by simp) (by simp) hsink_min
+    have hsub := subset_maxMinCut_of_minCut hW'_nn (by simp) hF' hF'max (by simp) (by simp)
+      hsink_min
     obtain ⟨g, hgA₂⟩ := hA₂_ne
     have hgIn : FlowVertex.good g ∈ S := hsub (by simp)
     have : g ∈ A₁ := Finset.mem_filter.2 ⟨(Finset.mem_sdiff.1 hgA₂).1, hgIn⟩
@@ -3254,7 +3154,7 @@ private noncomputable def balancedFlowLoop (a : G → ℝ) (b : I → ℝ) (E : 
   | k + 1, ps => do
       let W := batchCap a b E ps
       let F ← FreeM.lift (.maxFlow W)
-      let S := maxMinCut W F
+      let S := maxMinCut W F .sink
       let nextPs : List (BipPiece I G) := ps.flatMap fun P =>
         let A₁ := cutGoods P.goods S
         let B₁ := cutBuyers P.buyers S
@@ -3320,7 +3220,7 @@ private theorem balancedFlowLoop_spec {a : G → ℝ} {b : I → ℝ} {E : G →
       have hF_spec := horacle W (batchCap_nonneg ha)
       have hF : IsFeasibleRealFlow W .source .sink F := hF_spec.1
       have hFmax : IsMaxRealFlow W .source .sink (realNetOut F .source) := hF_spec.2
-      set S := maxMinCut W F
+      set S := maxMinCut W F .sink
       let nextStep : BipPiece I G → List (BipPiece I G) := fun P =>
         let A₁ := cutGoods P.goods S
         let B₁ := cutBuyers P.buyers S
@@ -3347,11 +3247,13 @@ private theorem balancedFlowLoop_spec {a : G → ℝ} {b : I → ℝ} {E : G →
         · simp at hQP
         · have hc' : ¬ (cutGoods P.goods
               (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E)
-                (toRealFlow fun g i => if g ∈ P.goods ∧ i ∈ P.buyers then ofRealFlow F g i else 0))
+                (toRealFlow fun g i =>
+                  if g ∈ P.goods ∧ i ∈ P.buyers then ofRealFlow F g i else 0) .sink)
               = P.goods ∧
             cutBuyers P.buyers
               (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E)
-                (toRealFlow fun g i => if g ∈ P.goods ∧ i ∈ P.buyers then ofRealFlow F g i else 0))
+                (toRealFlow fun g i =>
+                  if g ∈ P.goods ∧ i ∈ P.buyers then ofRealFlow F g i else 0) .sink)
               = P.buyers) := by
             rwa [← hcutG, ← hcutB]
           obtain ⟨hP₁_v, hP₂_v, hlt₁, hlt₂, -, -, -⟩ :=
@@ -3451,11 +3353,13 @@ private theorem balancedFlowLoop_spec {a : G → ℝ} {b : I → ℝ} {E : G →
         · -- Case 2: `P` split into `P₁` and `P₂` in `nextPs`; `fDone` is 0 on `P`.
           have hc' : ¬ (cutGoods P.goods
               (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E)
-                (toRealFlow fun g i => if g ∈ P.goods ∧ i ∈ P.buyers then ofRealFlow F g i else 0))
+                (toRealFlow fun g i =>
+                  if g ∈ P.goods ∧ i ∈ P.buyers then ofRealFlow F g i else 0) .sink)
               = P.goods ∧
             cutBuyers P.buyers
               (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E)
-                (toRealFlow fun g i => if g ∈ P.goods ∧ i ∈ P.buyers then ofRealFlow F g i else 0))
+                (toRealFlow fun g i =>
+                  if g ∈ P.goods ∧ i ∈ P.buyers then ofRealFlow F g i else 0) .sink)
               = P.buyers) := by
             rwa [← hcutG, ← hcutB]
           obtain ⟨-, -, -, -, -, -, hcomb⟩ :=
@@ -4012,7 +3916,7 @@ private noncomputable def findTightSetLoop (M : LinearFisherMarket I G) (p : G �
       if realNetOut F .source = x * M.goodValue p A then
         pure (x, A)
       else
-        findTightSetLoop M p k (cutGoods A (maxMinCut W F))
+        findTightSetLoop M p k (cutGoods A (maxMinCut W F .sink))
 
 /-- **Tight-set search program** ([Vazirani2007], Section 5.9, Lemma 5.11, p. 118): finds the
 minimum tight ratio `x*` and maximal tight set `S*` on `(A, Γ(A))` using at most `A.card` max-flow
@@ -4092,16 +3996,18 @@ theorem findTightSetProgram_spec {M : LinearFisherMarket I G} {p : G → ℝ}
           refine lt_of_le_of_ne hx_ge fun heq => hmin ?_
           rw [hF_val, ← hsrc_cw]
           exact (minCut_scaledSubnetwork_of_le_minTightRatio hB hpB hx0 heq.ge).symm
-        set S := maxMinCut W F
+        set S := maxMinCut W F .sink
         set A₁ := cutGoods B S
         have hS_min : cutWeight W S = minRealCutBetween W .source .sink :=
-          cutWeight_maxMinCut hW_nn hF_spec.1 hF_spec.2
+          cutWeight_maxMinCut hW_nn (by simp) hF_spec.1 hF_spec.2
         have hSStar_sub_A₁ : M.tightSetAtMinRatio p B hB ⊆ A₁ :=
           (not_minCut_and_subset_of_minTightRatio_lt hB hpB hx_gt).2 S
-            (source_mem_maxMinCut hF_spec.1 hF_spec.2) (sink_notMem_maxMinCut W F) hS_min
+            (source_mem_maxMinCut hF_spec.1 hF_spec.2 (by simp))
+            (sink_notMem_maxMinCut W F .sink) hS_min
         have hA₁_ssub : A₁ ⊂ B :=
           ssubset_of_minCut_at_avgRatio hB hpB hx_gt
-            (source_mem_maxMinCut hF_spec.1 hF_spec.2) (sink_notMem_maxMinCut W F) hS_min
+            (source_mem_maxMinCut hF_spec.1 hF_spec.2 (by simp))
+            (sink_notMem_maxMinCut W F .sink) hS_min
         obtain ⟨-, hSStar_ne, hSStar_tight, hSStar_max⟩ := tightSetAtMinRatio_spec hB hpB
         have hA₁_ne : A₁.Nonempty := hSStar_ne.mono hSStar_sub_A₁
         have hpA₁ : ∀ g ∈ A₁, 0 < p g * M.supply g := fun g hg => hpB g (hA₁_ssub.1 hg)
