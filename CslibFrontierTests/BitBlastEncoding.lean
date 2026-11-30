@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner
 -/
 
 -- upstream: candidate
-import CslibFrontier.Computability.Circuit.Arithmetic.BitBlast
+import CslibFrontier.Computability.Circuit.Arithmetic
 import CslibFrontier.Computability.Circuit.Boolean.BitBlastCompiler
 import CslibFrontier.Computability.Circuit.Boolean.FiniteSimulation
 import CslibFrontier.Computability.Circuit.Pi
@@ -39,11 +39,13 @@ example (φ : Fin 2 → (Fin 1 → Bool) → ZMod 3) :
       (Set.range fun oj : Fin 1 × Fin 2 =>
         bitsOf enc3 (fun x => φ 0 x + φ 1 x) oj.2)
       (bitBlastCost 2) := by
-  have h := Synthesis.bitBlast_arithmetic
+  let c : Circuit (fullSignature 2 (ZMod 3)) 2 1 :=
+    Circuit.oneGate (.fn fun v => v 0 + v 1) id
+  refine (Synthesis.bitBlast
     (s := Set.range fun ij : Fin 2 × Fin 2 => bitsOf enc3 (φ ij.1) ij.2)
-    enc3 dec3 dec3_enc3 ternaryAdd φ
-    (fun i j => ⟨(i, j), rfl⟩)
-  simpa [ternaryAdd, arithInterpretation, arithInterpretationWith] using h
+    enc3 dec3 dec3_enc3 c φ (fun i j => ⟨(i, j), rfl⟩)).mono .rfl ?_ (Nat.one_mul _).le
+  rintro _ ⟨⟨o, j⟩, rfl⟩
+  exact ⟨(o, j), rfl⟩
 
 -- A concrete input pair exercises reduction modulo three, with both output bits retained.
 example : enc3 ((2 : ZMod 3) + 2) = ![true, false] := by decide

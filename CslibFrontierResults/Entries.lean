@@ -105,7 +105,6 @@ import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Efficient
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Sound
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.UniqueResponses
 import CslibFrontier.Computability.Complexity.ProofSystem
-import CslibFrontier.Computability.Circuit.Arithmetic.BitBlast
 import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.LowerBound
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.UpperBound
@@ -121,9 +120,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Sparse
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SparseOrbit
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQuarters
 import CslibFrontier.Computability.Circuit.Boolean.ArithmeticRing
-import CslibFrontier.Computability.Circuit.Boolean.Arithmetic
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched
-import CslibFrontier.Computability.Circuit.Boolean.BitBlastCompiler
 import CslibFrontier.Computability.Circuit.Boolean.FiniteSimulation
 import CslibFrontier.Computability.Circuit.Boolean.BarringtonClass
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.AgreementLimit
@@ -1536,23 +1533,6 @@ register_result "adjacent-pair-block-bounds" where
     adjacent true bits: sensitivity is at most max(3k, M) for k blocks of at most M bits, and \
     the sum over blocks of half their sizes (rounded down) is at most the block sensitivity."
 
-register_result "boolean-two-element-arithmetic-simulation" where
-  title := "Boolean and two-element arithmetic circuits have linearly related sizes"
-  topic := "circuit complexity"
-  sources := [
-    { paper := AroraBarak07, theorem := "Chapter 14, Exercise 1 (two-element case)",
-      locator := "Web draft 2007-01-08, printed p. 265; PDF p. 281" }
-  ]
-  theorems := [
-    Cslib.Circuits.Boolean.exists_arithmetic_simulation,
-    Cslib.Circuits.Boolean.exists_boolean_simulation
-  ]
-  scope := "Bool's Boolean ring, with XOR addition and AND multiplication. All outputs and \
-    all inputs are preserved; arithmetic simulates De Morgan circuits with size factor 3, \
-    and De Morgan circuits simulate arithmetic with factor 4. Constants count as gates; \
-    input/output wires are free. Nonuniform existence, not compiler runtime or formal \
-    polynomial equality. This does not complete the arbitrary fixed finite-field exercise."
-
 register_result "von-neumann-fair-bit-extraction" where
   title := "Von Neumann extraction: an exact fair bit from a biased coin"
   topic := "randomized complexity"
@@ -1744,34 +1724,6 @@ register_result "boolean-ring-arithmetic-simulation" where
     The zero/one representation is injective for nontrivial rings. No arbitrary ring-input \
     agreement, reverse simulation, formal polynomial identity or compiler-runtime claim."
 
-register_result "arithmetic-bit-synthesis-injective-encoding" where
-  title := "Arithmetic bit-synthesis with injective fixed-width encodings"
-  topic := "circuit complexity"
-  sources := [
-    { paper := AroraBarak07, theorem := "Chapter 14, Exercise 1 (synthesis-direction milestone)",
-      locator := "Web draft 2007-01-08, printed p. 265; PDF p. 281" }
-  ]
-  theorems := [Cslib.Circuits.Synthesis.bitBlast_arithmetic]
-  scope := "Arithmetic circuits on a semiring with supplied w-bit encoding and total decoder \
-    satisfying a left-inverse law. Given already-available encoded input functions, all output \
-    bits cost at most size * bitBlastCost w additional De Morgan gates. The encoding need not \
-    be surjective, admitting odd fields. No free-input compiler, reverse simulation, encoding \
-    construction or runtime claim; the full finite-field exercise remains open."
-
-register_result "encoded-circuit-boolean-simulation" where
-  title := "Boolean circuits for left-invertibly encoded bounded-arity computations"
-  topic := "circuit complexity"
-  sources := [
-    { paper := AroraBarak07, theorem := "Chapter 14, Exercise 1 (forward circuit milestone)",
-      locator := "Web draft 2007-01-08, printed p. 265; PDF p. 281" }
-  ]
-  theorems := [Cslib.Circuits.Circuit.exists_encoded_boolean]
-  scope := "Any interpreted circuit of arity at most two, with a supplied w-bit encoding and \
-    decoder left inverse, has a Boolean circuit on N*w free inputs with M*w outputs, costing \
-    at most size * bitBlastCost w gates. Correctness holds on valid encoded inputs, packed \
-    wire-major by blocksEquiv.symm. Constants count as gates and wiring is free. No encoding \
-    construction, reverse general-field simulation or compiler-runtime claim."
-
 register_result "exact-advice-strict-hierarchy" where
   title := "Strict exact-advice hierarchy"
   topic := "complexity theory"
@@ -1817,10 +1769,12 @@ register_result "finite-carrier-boolean-simulation" where
   theorems := [Cslib.Circuits.Circuit.exists_finite_boolean]
   scope := "Any arity-at-most-two interpreted circuit over finite nonempty F is simulated \
     on valid encoded inputs by a Boolean circuit with all outputs and at most \
-    size * bitBlastCost (Nat.clog 2 (Fintype.card F)) gates. The fixed encoding \
-    fintypeEncoding uses a finite enumeration and least-significant-bit-first indexBits. \
-    Constants count; wiring is free. No supplied encoding hypothesis, reverse simulation, \
-    formal polynomial identity or uniform runtime claim; the enumeration is noncomputable."
+    size * bitBlastCost (Nat.clog 2 (Fintype.card F)) gates: a constant per gate for a fixed \
+    finite carrier F (Θ(|F|² log² |F|) in carrier size via fintypeEncoding, rather than \
+    poly(log |F|) finite-field arithmetic). The fixed encoding fintypeEncoding uses a finite \
+    enumeration and least-significant-bit-first indexBits. Constants count; wiring is free. \
+    No supplied encoding hypothesis, reverse simulation, formal polynomial identity or \
+    uniform runtime claim; the enumeration is noncomputable."
 
 register_result "exact-advice-length-comparison-qualification" where
   title := "Unbounded nonnegative gaps do not imply exact-advice containment"

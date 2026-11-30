@@ -22,14 +22,16 @@ The construction lifts the source operations to whole bit strings, simulates tha
 in the full binary basis, and bit-blasts with the identity encoding. Carrier homomorphisms
 supply correctness on the original carrier. This avoids an extra per-input decoding budget.
 
-This advances the arithmetic-to-Boolean direction of [Arora–Barak, web draft 2007-01-08,
-Chapter 14 Exercise 1, printed p. 265/PDF p. 281][AroraBarak07]. No reverse simulation,
-encoding-construction theorem or compiler-runtime bound is claimed.
+This module provides an intermediate helper for
+`CslibFrontier.Computability.Circuit.Boolean.FiniteSimulation`, which instantiates the encoding
+with `BitString.fintypeEncoding` to establish the arithmetic-to-Boolean direction of
+[Arora–Barak, web draft 2007-01-08, Chapter 14 Exercise 1,
+printed p. 265/PDF p. 281][AroraBarak07] without a caller-supplied encoding hypothesis.
 
-## Main results
+## Main declarations
 
-* `Cslib.Circuits.Circuit.exists_encoded_boolean`: Boolean simulation on valid encoded inputs,
-  with unchanged per-gate bit-blasting cost.
+* `Cslib.Circuits.Circuit.exists_encoded_boolean`: intermediate helper constructing a Boolean
+  simulation on valid encoded inputs from a caller-supplied left-invertible encoding.
 -/
 
 public section
@@ -44,9 +46,11 @@ private def encodedInterpretation {σ : Signature.{v}} (I : Interpretation σ F)
     (enc : F → BitString w) (decode : BitString w → F) : Interpretation σ (BitString w) :=
   fun op input => enc (I op (decode ∘ input))
 
-/-- A circuit on a left-invertibly encoded carrier has a Boolean circuit on free input bits.
-All encoded outputs are preserved on valid encoded inputs; constants count as gates, wires are
-free, and no additive input-size overhead is charged. -/
+/-- Intermediate helper for `Cslib.Circuits.Circuit.exists_finite_boolean` (not the
+finite-carrier simulation result itself): given a caller-supplied `w`-bit encoding `enc` and left
+inverse `decode`, a circuit whose operations have arity at most two has a Boolean circuit on free
+input bits. All encoded outputs are preserved on valid encoded inputs; constants count as gates,
+wires are free, and no additive input-size overhead is charged. -/
 theorem Circuit.exists_encoded_boolean {σ : Signature.{v}} (I : Interpretation σ F)
     (hArity : ∀ op, σ.Arity op ≤ 2) (enc : F → BitString w) (decode : BitString w → F)
     (hdecode : Function.LeftInverse decode enc) {N M : ℕ} (c : Circuit σ N M) :
