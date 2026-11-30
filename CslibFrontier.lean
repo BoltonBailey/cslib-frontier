@@ -2966,6 +2966,7 @@ public import CslibFrontier.Algorithms.Lean.OptimalBST.Knuth
 public import CslibFrontier.Computability.Circuit.ReedMullerDecoding
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WitnessScan.Program
 public import CslibFrontier.DataStructure.Paging.LRU
+public import CslibFrontier.Algorithms.Lean.SubproductTree
 public import CslibFrontier.Computability.PCP.TwoProverGame.Linearity
 public import CslibFrontier.Computability.Program.WP
 public import CslibFrontier.Probability.UniversalHash
@@ -10624,6 +10625,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSide
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicPolynomial
 public import CslibFrontier.Computability.PolyTime.GreedySlotScore
+public import CslibFrontier.Foundations.Algebra.Polynomial.Div
 public import CslibFrontier.Probability.PMF.ToMeasure
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Callee
