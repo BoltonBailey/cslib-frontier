@@ -506,4 +506,84 @@ example :
     norm_num
   exact ⟨hreg, havg, happ, hgap⟩
 
+open Classical in
+/-- Per-day convergence checks ([BlumMansour2007AGT], Section 4.7, pp. 97–98) on `linearPigou`:
+(a) on `![3 / 4, 1 / 4]` (`(1 / 16)`-Wardrop), `sum_within_excessLatency_ge_of_isApproxWardrop_unit`
+    at `β = 1 / 4` guarantees at least `3 / 4` of users within `1 / 4` of the best path;
+(b) at zero average regret (`f t = ![1, 0]`), `isWardrop_of_hasAvgRegretLe_zero` certifies every
+    daily flow is exact Wardrop and `card_daily_user_approx_wardrop_ge_of_lipschitz` applies at
+    `δ = 1 / 2`. -/
+example :
+    (let f0 : Fin 2 → ℝ := ![3 / 4, 1 / 4];
+      linearPigou.IsApproxWardrop (1 / 16) f0 ∧
+      (3 / 4 : ℝ) ≤ ∑ p ∈ linearPigou.approxBestPaths (1 / 4) f0, f0 p) ∧
+    (let fconst : ℕ → Fin 2 → ℝ := fun _ => ![1, 0];
+      linearPigou.HasAvgRegretLe fconst 4 0 ∧
+      (∀ t < 4, linearPigou.IsWardrop (fconst t)) ∧
+      (1 / 2 : ℝ) ≤ (((Finset.range 4).filter fun t =>
+          (1 / 2 : ℝ) ≤ ∑ p ∈ linearPigou.approxBestPaths (1 / 2) (fconst t),
+            fconst t p).card : ℝ) / (4 : ℕ)) := by
+  have hm : ∀ e, MonotoneOn (linearPigou.latency e) (Set.Ici 0) := fun e x _ y _ hxy => by
+    fin_cases e
+    · exact hxy
+    · exact le_rfl
+  have hlip : ∀ e x y, 0 ≤ x → x ≤ y →
+      linearPigou.latency e y - linearPigou.latency e x ≤ 1 * (y - x) := fun e x y _ hxy => by
+    fin_cases e
+    · simp [linearPigou, pigouNetwork]
+    · simp [linearPigou, pigouNetwork]; linarith
+  refine ⟨?_, ?_⟩
+  · dsimp only
+    have hf0 : linearPigou.IsApproxWardrop (1 / 16) ![3 / 4, 1 / 4] := by
+      rw [isApproxWardrop_unit_iff rfl]
+      refine ⟨?_, fun p => ?_⟩
+      · have h34 : (![3 / 4, (1 : ℝ) - 3 / 4] : Fin 2 → ℝ) = ![3 / 4, 1 / 4] := by
+          ext i; fin_cases i <;> norm_num
+        rw [← h34]
+        exact pigouNetwork_isFeasible (fun x => x) (by norm_num) (by norm_num)
+      · rw [linearPigou, pigouNetwork_cost, pathLatency]
+        fin_cases p
+        · change (3 / 4 : ℝ) * (3 / 4) + (1 / 4) * 1 ≤
+            (∑ e ∈ ({0} : Finset (Fin 2)),
+              linearPigou.latency e (linearPigou.edgeFlow ![3 / 4, 1 / 4] e)) + 1 / 16
+          rw [Finset.sum_singleton, pigouNetwork_edgeFlow]
+          norm_num [linearPigou, pigouNetwork]
+        · change (3 / 4 : ℝ) * (3 / 4) + (1 / 4) * 1 ≤
+            (∑ e ∈ ({1} : Finset (Fin 2)),
+              linearPigou.latency e (linearPigou.edgeFlow ![3 / 4, 1 / 4] e)) + 1 / 16
+          rw [Finset.sum_singleton, pigouNetwork_edgeFlow]
+          norm_num [linearPigou, pigouNetwork]
+    refine ⟨hf0, ?_⟩
+    have husr := sum_within_excessLatency_ge_of_isApproxWardrop_unit (G := linearPigou) rfl
+      (η := 1 / 16) (β := 1 / 4) (by norm_num) hf0
+    rwa [show (1 : ℝ) - (1 / 16) / (1 / 4) = 3 / 4 by norm_num] at husr
+  · dsimp only
+    have hfeas10 : linearPigou.IsFeasible ![1, 0] := by
+      have h10 : (![1, (1 : ℝ) - 1] : Fin 2 → ℝ) = ![1, 0] := by
+        ext i; fin_cases i <;> norm_num
+      rw [← h10]
+      exact pigouNetwork_isFeasible (fun x => x) zero_le_one le_rfl
+    have hreg0 : linearPigou.HasAvgRegretLe (fun _ => ![1, 0]) 4 0 := by
+      rw [hasAvgRegretLe_unit_iff rfl]
+      refine ⟨fun _ _ => hfeas10, fun p => ?_⟩
+      simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul, add_zero, linearPigou,
+        pigouNetwork_cost, pathLatency]
+      fin_cases p
+      · change ((4 : ℕ) : ℝ) * ((1 : ℝ) * 1 + 0 * 1) / (4 : ℕ) ≤
+          ((4 : ℕ) : ℝ) * (∑ e ∈ ({0} : Finset (Fin 2)),
+            linearPigou.latency e (linearPigou.edgeFlow ![1, 0] e)) / (4 : ℕ)
+        rw [Finset.sum_singleton, pigouNetwork_edgeFlow]
+        norm_num [linearPigou, pigouNetwork]
+      · change ((4 : ℕ) : ℝ) * ((1 : ℝ) * 1 + 0 * 1) / (4 : ℕ) ≤
+          ((4 : ℕ) : ℝ) * (∑ e ∈ ({1} : Finset (Fin 2)),
+            linearPigou.latency e (linearPigou.edgeFlow ![1, 0] e)) / (4 : ℕ)
+        rw [Finset.sum_singleton, pigouNetwork_edgeFlow]
+        norm_num [linearPigou, pigouNetwork]
+    refine ⟨hreg0, fun t ht => isWardrop_of_hasAvgRegretLe_zero zero_le_one hm hlip (by decide)
+      hreg0 ht, ?_⟩
+    have hdaily := card_daily_user_approx_wardrop_ge_of_lipschitz (G := linearPigou) rfl
+      zero_le_one hm hlip (by decide : 0 < 4) (δ := 1 / 2) (by norm_num) (by norm_num) hreg0
+    have h12 : (1 : ℝ) - 1 / 2 = 1 / 2 := by norm_num
+    simpa only [h12] using hdaily
+
 end CslibFrontierTests.GameTheory.RoutingBeckmann
