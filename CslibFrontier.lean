@@ -9005,6 +9005,7 @@ public import CslibFrontier.Computability.Complexity.Problems.PlanarPositiveOneI
 public import CslibFrontier.Foundations.Quantum.Measurement.ReadoutOverlap
 public import CslibFrontier.Algorithms.LatticeReduction.RationalGramSchmidt
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.LovaszTheta
+public import CslibFrontier.GameTheory.Congestion.AtomicSplittable
 public import CslibFrontier.Foundations.Data.Finset.OffDiag
 public import CslibFrontier.Foundations.Data.List.CommonPrefix
 public import CslibFrontier.Computability.Machines.Turing.TM2.Simulation
