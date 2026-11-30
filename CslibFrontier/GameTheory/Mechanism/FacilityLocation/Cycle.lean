@@ -18,30 +18,33 @@ import Mathlib.Topology.Connected.Basic
 import Mathlib.Tactic.Linarith
 
 /-!
-# Shortest-cycle dictatorship step on metric graphs
+# Shortest-cycle dictatorship step and dictatorship lifting on metric graphs
 
-Shortest-cycle and pure-cycle-graph step after [SchummerVohra2002], Theorem 2 (Section 4, p. 21
-of the January 2001 author preprint): this module does not prove Theorem 2 itself, which quantifies
-over every cycle `c.IsCycle` in a finite connected metric graph (and remains open under #4327).
-Instead, it proves that any deterministic strategyproof and onto facility-location mechanism on a
-finite metric graph `MetricGraph W` acts as a dictatorship on the points of any **shortest** cycle
-`c` (`IsShortestCycle W c`, without assuming the range stays in the cycle or assuming group
-strategyproofness). As corollaries, every finite non-acyclic metric graph has a shortest cycle on
-which every such mechanism is dictatorial, and when `W.graph` is isomorphic to a pure cycle graph
-`cycleGraph (n + 3)`, every deterministic strategyproof onto mechanism is globally a dictatorship.
+Shortest-cycle and pure-cycle-graph step toward [SchummerVohra2002], Theorem 2 (Section 4, p. 21
+of the January 2001 author preprint); the full arbitrary-cycle statement of Theorem 2 is proved on
+top of these results in `CslibFrontier.GameTheory.Mechanism.FacilityLocation.GeneralCycle`.
+
+This module proves that any deterministic strategyproof facility-location mechanism on a finite
+metric graph `MetricGraph W` that is unanimous on a shortest cycle `c` (`IsShortestCycle W c`) has
+a dictator on `c` (for two agents via `finTwo_cycleDictator_of_isShortestCycle`, and for arbitrary
+finite nonempty electorates via the general lifting theorem `exists_dictator_on_of_finTwo`). As
+corollaries, every finite non-acyclic metric graph has a shortest cycle on which every such
+mechanism is dictatorial, and on a pure cycle graph `cycleGraph (n + 3)`, every deterministic
+strategyproof onto mechanism is globally a dictatorship.
 
 ## Main results
 
-* `Cslib.GameTheory.FacilityLocation.exists_cycleDictator_of_isShortestCycle`: intermediate
-  shortest-cycle step after [SchummerVohra2002], Theorem 2 (not Theorem 2 itself, which covers
-  arbitrary cycles and remains open under #4327): cycle dictatorship on an explicit shortest
-  cycle `c`.
-* `Cslib.GameTheory.FacilityLocation.exists_cycleDictator_of_not_isAcyclic`: corollary of the
-  shortest-cycle step: any finite non-acyclic metric graph has a shortest cycle on which every
-  deterministic strategyproof onto rule is dictatorial.
+* `Cslib.GameTheory.FacilityLocation.finTwo_cycleDictator_of_isShortestCycle`: two-agent
+  shortest-cycle dictatorship assuming unanimity only on `Set.range (circleMap hs.1)`.
+* `Cslib.GameTheory.FacilityLocation.exists_dictator_on_of_finTwo`: general ultrafilter and strong
+  induction lifting of two-agent dictatorship on any subset `C ⊆ G` with at least two points to
+  arbitrary finite nonempty agent sets.
+* `Cslib.GameTheory.FacilityLocation.exists_cycleDictator_of_isShortestCycle`: shortest-cycle step
+  consumed by `GeneralCycle.exists_cycleDictator` ([SchummerVohra2002], Theorem 2).
+* `Cslib.GameTheory.FacilityLocation.exists_cycleDictator_of_not_isAcyclic`: shortest-cycle
+  corollary on any finite non-acyclic metric graph.
 * `Cslib.GameTheory.FacilityLocation.exists_dictatorship_of_cycleGraph`: pure-cycle-graph
-  corollary after [SchummerVohra2002], Theorem 2: on `cycleGraph (n + 3)`, every deterministic
-  strategyproof onto rule is a global dictatorship.
+  corollary on `cycleGraph (n + 3)`.
 
 ## References
 
@@ -1432,9 +1435,9 @@ private theorem finTwo_cycleDictator_dir_contra {V : Type*} (W : WeightedGraph V
   rw [show σ * (L / 2 - ε) + σ * (2 * ε) = σ * (L / 2 + ε) by ring] at hd2
   dsimp only [ε] at hd1 hd2; linarith
 
-/-- Two-agent cycle dictatorship: every strategyproof deterministic mechanism that is unanimous on
-a shortest cycle `c` has a dictator `k : Fin 2` on the points of `c`. -/
-private theorem finTwo_cycleDictator {V : Type*} (W : WeightedGraph V) [Finite V]
+/-- Two-agent shortest-cycle dictatorship: every strategyproof deterministic mechanism that is
+unanimous on a shortest cycle `c` has a dictator `k : Fin 2` on the points of `c`. -/
+theorem finTwo_cycleDictator_of_isShortestCycle {V : Type*} (W : WeightedGraph V) [Finite V]
     [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
     {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
     {f : (Fin 2 → MetricGraph W) → MetricGraph W}
@@ -1488,54 +1491,39 @@ private theorem finTwo_cycleDictator {V : Type*} (W : WeightedGraph V) [Finite V
 
 end Fin2CycleDictator
 
-/-! ### Decisive coalitions and ultrafilter reduction -/
+/-! ### Decisive coalitions, ultrafilter reduction, and general dictatorship lifting -/
 
 section CycleDictator
 
-/-- A coalition `S` is **decisive** on the shortest cycle `c` if forcing every member of `S` to `a`
-and every non-member to `b` always returns `a`. -/
-private def IsDecisive {V : Type*} {W : WeightedGraph V} {v₀ : V}
-    {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c) {ι : Type*} [DecidableEq ι]
-    (f : (ι → MetricGraph W) → MetricGraph W) (S : Finset ι) : Prop :=
-  ∀ a ∈ Set.range (circleMap hs.1), ∀ b ∈ Set.range (circleMap hs.1),
-    f (fun i => if i ∈ S then a else b) = a
+/-- A coalition `S` is **decisive** on a set `C ⊆ G` if forcing every member of `S` to `a ∈ C`
+and every non-member to `b ∈ C` always returns `a`. -/
+private def IsDecisiveOn {G : Type*} (C : Set G) {ι : Type*} [DecidableEq ι]
+    (f : (ι → G) → G) (S : Finset ι) : Prop :=
+  ∀ a ∈ C, ∀ b ∈ C, f (fun i => if i ∈ S then a else b) = a
 
-private theorem exists_two_distinct_on_cycle {V : Type*} (W : WeightedGraph V) [Finite V]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c) :
-    ∃ p₀ p₁ : MetricGraph W, p₀ ∈ Set.range (circleMap hs.1) ∧
-      p₁ ∈ Set.range (circleMap hs.1) ∧ p₀ ≠ p₁ := by
-  let L := walkLength W.weight c
-  have hL : 0 < L := walkLength_pos_of_not_nil hs.1.not_nil
-  refine ⟨circleMap hs.1 0, circleMap hs.1 (L / 4), ⟨0, rfl⟩, ⟨L / 4, rfl⟩, fun h => ?_⟩
-  have hd : dist (circleMap hs.1 0) (circleMap hs.1 (L / 4)) = L / 4 := by
-    simpa only [zero_add, one_mul] using
-      dist_circleMap_add_mul_dir hs (Or.inl rfl) 0 (L / 4) (by positivity) (by linarith)
-  rw [h, _root_.dist_self] at hd; linarith
-
-private theorem exists_ne_on_cycle {V : Type*} (W : WeightedGraph V) [Finite V]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c) (b : MetricGraph W) :
-    ∃ c' ∈ Set.range (circleMap hs.1), c' ≠ b := by
-  obtain ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩ := exists_two_distinct_on_cycle W hs
+private theorem exists_ne_on_set {G : Type*} {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁) (b : G) :
+    ∃ c' ∈ C, c' ≠ b := by
+  obtain ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩ := hC
   by_cases he : p₀ = b
   · exact ⟨p₁, hp₁, he ▸ hp₀₁.symm⟩
   · exact ⟨p₀, hp₀, he⟩
 
-private theorem isDecisive_or_compl {V : Type*} (W : WeightedGraph V) [Finite V]
-    [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
-    {ι : Type*} [Fintype ι] [DecidableEq ι] {f : (ι → MetricGraph W) → MetricGraph W}
+private theorem isDecisiveOn_or_compl {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (h2 : ∀ g : (Fin 2 → G) → G, (Mechanism.deterministic g).IsStrategyProof →
+      (∀ p ∈ C, g (fun _ => p) = p) → ∃ k : Fin 2, ∀ a ∈ C, ∀ b ∈ C, g ![a, b] = ![a, b] k)
+    {ι : Type*} [Fintype ι] [DecidableEq ι] {f : (ι → G) → G}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof)
-    (hf_unam : ∀ p ∈ Set.range (circleMap hs.1), f (fun _ => p) = p) (S : Finset ι) :
-    IsDecisive hs f S ∨ IsDecisive hs f Sᶜ := by
+    (hf_unam : ∀ p ∈ C, f (fun _ => p) = p) (S : Finset ι) :
+    IsDecisiveOn C f S ∨ IsDecisiveOn C f Sᶜ := by
   let sel : ι → Fin 2 := fun i => if i ∈ S then 0 else 1
   have hg_sp := merge_isStrategyProof hf_sp sel
-  have hg_unam : ∀ p ∈ Set.range (circleMap hs.1),
-      (fun y : Fin 2 → MetricGraph W => f (fun i => y (sel i))) (fun _ => p) = p :=
+  have hg_unam : ∀ p ∈ C, (fun y : Fin 2 → G => f (fun i => y (sel i))) (fun _ => p) = p :=
     fun p hp => hf_unam p hp
-  obtain ⟨k, hk⟩ := finTwo_cycleDictator W hs hg_sp hg_unam
-  have hfun (a b : MetricGraph W) :
-      (fun i => (![a, b] : Fin 2 → MetricGraph W) (sel i)) =
-        fun i => if i ∈ S then a else b := by
+  obtain ⟨k, hk⟩ := h2 _ hg_sp hg_unam
+  have hfun (a b : G) :
+      (fun i => (![a, b] : Fin 2 → G) (sel i)) = fun i => if i ∈ S then a else b := by
     ext i; dsimp only [sel]; split_ifs <;> rfl
   fin_cases k
   · exact Or.inl fun a ha b hb => by
@@ -1548,14 +1536,14 @@ private theorem isDecisive_or_compl {V : Type*} (W : WeightedGraph V) [Finite V]
     have h := hk b hb a ha; dsimp only at h
     rw [hcm]; rwa [hfun b a] at h
 
-private theorem not_isDecisive_disjoint {V : Type*} (W : WeightedGraph V) [Finite V]
-    [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
-    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → MetricGraph W) → MetricGraph W}
+private theorem not_isDecisiveOn_disjoint {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁)
+    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → G) → G}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof) {S₁ S₂ : Finset ι}
-    (hdisj : Disjoint S₁ S₂) (h1 : IsDecisive hs f S₁) (h2 : IsDecisive hs f S₂) : False := by
+    (hdisj : Disjoint S₁ S₂) (h1 : IsDecisiveOn C f S₁) (h2 : IsDecisiveOn C f S₂) : False := by
   let _ := Fintype.ofFinite ι
-  obtain ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩ := exists_two_distinct_on_cycle W hs
+  obtain ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩ := hC
   let x := fun i => if i ∈ S₂ then p₁ else p₀
   have hfun : (fun i => if i ∈ (S₁ ∪ S₂)ᶜ then p₁ else x i) =
       fun i => if i ∈ S₁ then p₀ else p₁ := by
@@ -1568,44 +1556,48 @@ private theorem not_isDecisive_disjoint {V : Type*} (W : WeightedGraph V) [Finit
   rw [hfun, h2 p₁ hp₁ p₀ hp₀, h1 p₀ hp₀ p₁ hp₁, _root_.dist_self] at hcoal
   exact hp₀₁ (dist_eq_zero.mp (le_antisymm hcoal dist_nonneg))
 
-private theorem isDecisive_mono {V : Type*} (W : WeightedGraph V) [Finite V]
-    [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
-    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → MetricGraph W) → MetricGraph W}
+private theorem isDecisiveOn_mono {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁)
+    (h2 : ∀ g : (Fin 2 → G) → G, (Mechanism.deterministic g).IsStrategyProof →
+      (∀ p ∈ C, g (fun _ => p) = p) → ∃ k : Fin 2, ∀ a ∈ C, ∀ b ∈ C, g ![a, b] = ![a, b] k)
+    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → G) → G}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof)
-    (hf_unam : ∀ p ∈ Set.range (circleMap hs.1), f (fun _ => p) = p)
-    {A B : Finset ι} (hAB : A ⊆ B) (hA : IsDecisive hs f A) : IsDecisive hs f B :=
+    (hf_unam : ∀ p ∈ C, f (fun _ => p) = p)
+    {A B : Finset ι} (hAB : A ⊆ B) (hA : IsDecisiveOn C f A) : IsDecisiveOn C f B :=
   let _ := Fintype.ofFinite ι
-  (isDecisive_or_compl W hs hf_sp hf_unam B).resolve_right fun hBc =>
-    not_isDecisive_disjoint W hs hf_sp
+  (isDecisiveOn_or_compl h2 hf_sp hf_unam B).resolve_right fun hBc =>
+    not_isDecisiveOn_disjoint hC hf_sp
       (Finset.disjoint_left.mpr fun _ hi hc => (Finset.mem_compl.mp hc) (hAB hi)) hA hBc
 
-private theorem isDecisive_inter {V : Type*} (W : WeightedGraph V) [Finite V]
-    [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
-    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → MetricGraph W) → MetricGraph W}
+private theorem isDecisiveOn_inter {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁)
+    (h2 : ∀ g : (Fin 2 → G) → G, (Mechanism.deterministic g).IsStrategyProof →
+      (∀ p ∈ C, g (fun _ => p) = p) → ∃ k : Fin 2, ∀ a ∈ C, ∀ b ∈ C, g ![a, b] = ![a, b] k)
+    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → G) → G}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof)
-    (hf_unam : ∀ p ∈ Set.range (circleMap hs.1), f (fun _ => p) = p)
-    {S₁ S₂ : Finset ι} (h1 : IsDecisive hs f S₁) (h2 : IsDecisive hs f S₂) :
-    IsDecisive hs f (S₁ ∩ S₂) := by
+    (hf_unam : ∀ p ∈ C, f (fun _ => p) = p)
+    {S₁ S₂ : Finset ι} (h1 : IsDecisiveOn C f S₁) (h2S : IsDecisiveOn C f S₂) :
+    IsDecisiveOn C f (S₁ ∩ S₂) := by
   let _ := Fintype.ofFinite ι
   intro a ha b hb
   let P₂ := S₁ \ S₂; let P₃ := S₁ ∩ S₂
-  let g (y : Fin 2 → MetricGraph W) := f fun i => if i ∈ P₂ then y 0 else if i ∈ P₃ then y 1 else b
+  let g (y : Fin 2 → G) := f fun i => if i ∈ P₂ then y 0 else if i ∈ P₃ then y 1 else b
   have hg_sp : (Mechanism.deterministic g).IsStrategyProof :=
     restrictTwo_isStrategyProof hf_sp
       (disjoint_sdiff_self_left.mono_right Finset.inter_subset_right) (fun _ => b)
-  have hg_unam : ∀ p ∈ Set.range (circleMap hs.1), g (fun _ => p) = p := fun p hp => by
+  have hg_unam : ∀ p ∈ C, g (fun _ => p) = p := fun p hp => by
     have hfun : (fun i => if i ∈ P₂ then p else if i ∈ P₃ then p else b) =
         fun i => if i ∈ S₁ then p else b := by
       ext i; by_cases hi1 : i ∈ S₁ <;> by_cases hi2 : i ∈ S₂ <;> simp [P₂, P₃, hi1, hi2]
     simpa only [g, hfun] using h1 p hp b hb
-  obtain ⟨k, hk⟩ := finTwo_cycleDictator W hs hg_sp hg_unam
+  obtain ⟨k, hk⟩ := h2 g hg_sp hg_unam
   fin_cases k
   · exfalso
-    obtain ⟨c', hc', hne⟩ := exists_ne_on_cycle W hs b
-    have hP₂c : IsDecisive hs f P₂ᶜ := isDecisive_mono W hs hf_sp hf_unam
-      (fun i hi2 => by simp [P₂, hi2]) h2
+    obtain ⟨c', hc', hne⟩ := exists_ne_on_set hC b
+    have hP₂c : IsDecisiveOn C f P₂ᶜ := isDecisiveOn_mono hC h2 hf_sp hf_unam
+      (fun i hi2 => by simp [P₂, hi2]) h2S
     have hfun : (fun i => if i ∈ P₂ then c' else if i ∈ P₃ then b else b) =
         fun i => if i ∈ P₂ᶜ then b else c' := by
       ext i; by_cases hi : i ∈ P₂ <;> simp [hi]
@@ -1620,85 +1612,84 @@ private theorem isDecisive_inter {V : Type*} (W : WeightedGraph V) [Finite V]
     dsimp only [g, Matrix.cons_val_zero, Matrix.cons_val_one] at hval
     rwa [hfun] at hval
 
-/-- Ultrafilter lemma: the decisive coalitions contain a singleton `{i₀}`. -/
-private theorem exists_singleton_isDecisive {V : Type*} (W : WeightedGraph V) [Finite V]
-    [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
-    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → MetricGraph W) → MetricGraph W}
+/-- Ultrafilter lemma: the decisive coalitions on `C` contain a singleton `{i₀}`. -/
+private theorem exists_singleton_isDecisiveOn {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁)
+    (h2 : ∀ g : (Fin 2 → G) → G, (Mechanism.deterministic g).IsStrategyProof →
+      (∀ p ∈ C, g (fun _ => p) = p) → ∃ k : Fin 2, ∀ a ∈ C, ∀ b ∈ C, g ![a, b] = ![a, b] k)
+    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → G) → G}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof)
-    (hf_unam : ∀ p ∈ Set.range (circleMap hs.1), f (fun _ => p) = p) :
-    ∃ i₀ : ι, IsDecisive hs f {i₀} := by
+    (hf_unam : ∀ p ∈ C, f (fun _ => p) = p) :
+    ∃ i₀ : ι, IsDecisiveOn C f {i₀} := by
   classical
   let _ := Fintype.ofFinite ι
-  obtain ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩ := exists_two_distinct_on_cycle W hs
-  have hU_univ : IsDecisive hs f (Finset.univ : Finset ι) := fun a ha _ _ => by
+  rcases hC with ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩
+  have hC' : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁ := ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩
+  have hU_univ : IsDecisiveOn C f (Finset.univ : Finset ι) := fun a ha _ _ => by
     simpa only [Finset.mem_univ, ↓reduceIte] using hf_unam a ha
-  have hU_empty : ¬ IsDecisive hs f (∅ : Finset ι) := fun h => by
+  have hU_empty : ¬ IsDecisiveOn C f (∅ : Finset ι) := fun h => by
     have h1 := h p₀ hp₀ p₁ hp₁
     simp only [Finset.notMem_empty, ↓reduceIte] at h1
     rw [hf_unam p₁ hp₁] at h1
     exact hp₀₁ h1.symm
-  let F : Finset (Finset ι) := Finset.univ.filter fun S => IsDecisive hs f S
+  let F : Finset (Finset ι) := Finset.univ.filter fun S => IsDecisiveOn C f S
   obtain ⟨S₀, hS₀_mem, hS₀_min⟩ := F.exists_min_image Finset.card
     ⟨Finset.univ, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hU_univ⟩⟩
-  have hS₀ : IsDecisive hs f S₀ := (Finset.mem_filter.mp hS₀_mem).2
+  have hS₀ : IsDecisiveOn C f S₀ := (Finset.mem_filter.mp hS₀_mem).2
   have hS₀_ne : S₀.Nonempty := Finset.ne_empty_iff_nonempty.mp fun h => hU_empty (h ▸ hS₀)
   obtain ⟨i₀, hi₀⟩ := hS₀_ne
-  refine ⟨i₀, (isDecisive_or_compl W hs hf_sp hf_unam {i₀}).resolve_right fun hic => ?_⟩
+  refine ⟨i₀, (isDecisiveOn_or_compl h2 hf_sp hf_unam {i₀}).resolve_right fun hic => ?_⟩
   have hF_in : S₀ ∩ ({i₀} : Finset ι)ᶜ ∈ F := Finset.mem_filter.mpr
-    ⟨Finset.mem_univ _, isDecisive_inter W hs hf_sp hf_unam hS₀ hic⟩
+    ⟨Finset.mem_univ _, isDecisiveOn_inter hC' h2 hf_sp hf_unam hS₀ hic⟩
   have hlt : (S₀ ∩ ({i₀} : Finset ι)ᶜ).card < S₀.card :=
     Finset.card_lt_card ⟨Finset.inter_subset_left, fun h => by simpa using h hi₀⟩
   linarith [hS₀_min _ hF_in]
 
-/-! ### Lifting dictatorship to finitely many agents -/
-
-/-- Any merged mechanism `y ↦ f (y ∘ m)` that is a dictatorship of `k` must have `k = m i₀`
-whenever `{i₀}` is decisive for `f`. -/
-private theorem dictator_merge_eq {V : Type*} (W : WeightedGraph V) [Finite V]
-    [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
-    {ι ι' : Type*} [Finite ι] [DecidableEq ι]
-    {f : (ι → MetricGraph W) → MetricGraph W}
+/-- Any merged mechanism `y ↦ f (y ∘ m)` that is a dictatorship of `k` on `C` must have `k = m i₀`
+whenever `{i₀}` is decisive on `C` for `f`. -/
+private theorem dictator_merge_eq_on {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁)
+    (h2 : ∀ g : (Fin 2 → G) → G, (Mechanism.deterministic g).IsStrategyProof →
+      (∀ p ∈ C, g (fun _ => p) = p) → ∃ k : Fin 2, ∀ a ∈ C, ∀ b ∈ C, g ![a, b] = ![a, b] k)
+    {ι ι' : Type*} [Finite ι] [DecidableEq ι] {f : (ι → G) → G}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof)
-    (hf_unam : ∀ p ∈ Set.range (circleMap hs.1), f (fun _ => p) = p)
-    {i₀ : ι} (hi₀ : IsDecisive hs f {i₀}) (m : ι → ι') {k : ι'}
-    (hk : ∀ y : ι' → MetricGraph W, (∀ j, y j ∈ Set.range (circleMap hs.1)) →
-      f (fun i => y (m i)) = y k) : k = m i₀ := by
+    (hf_unam : ∀ p ∈ C, f (fun _ => p) = p)
+    {i₀ : ι} (hi₀ : IsDecisiveOn C f {i₀}) (m : ι → ι') {k : ι'}
+    (hk : ∀ y : ι' → G, (∀ j, y j ∈ C) → f (fun i => y (m i)) = y k) : k = m i₀ := by
   classical
   let _ := Fintype.ofFinite ι
   by_contra hne
-  obtain ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩ := exists_two_distinct_on_cycle W hs
-  let y : ι' → MetricGraph W := fun j => if j = m i₀ then p₁ else p₀
-  have hyC : ∀ j, y j ∈ Set.range (circleMap hs.1) := fun j => by
-    dsimp only [y]; split_ifs <;> assumption
+  rcases hC with ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩
+  have hC' : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁ := ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩
+  let y : ι' → G := fun j => if j = m i₀ then p₁ else p₀
+  have hyC : ∀ j, y j ∈ C := fun j => by dsimp only [y]; split_ifs <;> assumption
   let S : Finset ι := Finset.univ.filter fun i => m i = m i₀
-  have hS : IsDecisive hs f S :=
-    isDecisive_mono W hs hf_sp hf_unam (fun i hi => by
+  have hS : IsDecisiveOn C f S :=
+    isDecisiveOn_mono hC' h2 hf_sp hf_unam (fun i hi => by
       rw [Finset.mem_singleton.mp hi]; simp [S]) hi₀
   have hfun : (fun i => y (m i)) = fun i => if i ∈ S then p₁ else p₀ := by ext i; simp [y, S]
   have hval := hk y hyC
   rw [hfun, hS p₁ hp₁ p₀ hp₀] at hval
   exact hp₀₁ (by simpa [y, hne] using hval.symm)
 
-/-- Strong induction on `n = Fintype.card ι` lifting the two-agent cycle dictatorship and singleton
-decisive coalition to arbitrary finite agent profiles on the shortest cycle `c`. -/
-private theorem cycleDictator_of_unanimous_aux {V : Type*} (W : WeightedGraph V) [Finite V]
-    [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c) :
+private theorem dictator_on_of_finTwo_aux {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁)
+    (h2 : ∀ g : (Fin 2 → G) → G, (Mechanism.deterministic g).IsStrategyProof →
+      (∀ p ∈ C, g (fun _ => p) = p) → ∃ k : Fin 2, ∀ a ∈ C, ∀ b ∈ C, g ![a, b] = ![a, b] k) :
     ∀ n : ℕ, ∀ {ι : Type*} [Fintype ι] [Nonempty ι] [DecidableEq ι],
       Fintype.card ι = n →
-      ∀ {f : (ι → MetricGraph W) → MetricGraph W},
+      ∀ {f : (ι → G) → G},
         (Mechanism.deterministic f).IsStrategyProof →
-        (∀ p ∈ Set.range (circleMap hs.1), f (fun _ => p) = p) →
-        ∃ i₀ : ι, ∀ x : ι → MetricGraph W,
-          (∀ i, x i ∈ Set.range (circleMap hs.1)) → f x = x i₀ := by
+        (∀ p ∈ C, f (fun _ => p) = p) →
+        ∃ i₀ : ι, ∀ x : ι → G, (∀ i, x i ∈ C) → f x = x i₀ := by
   intro n
   induction n using Nat.strong_induction_on with
   | ind n ih =>
     intro ι _ _ _ hcard f hf_sp hf_unam
-    let C := Set.range (circleMap hs.1)
-    obtain ⟨i₀, hi₀_U⟩ := exists_singleton_isDecisive W hs hf_sp hf_unam
+    obtain ⟨i₀, hi₀_U⟩ := exists_singleton_isDecisiveOn hC h2 hf_sp hf_unam
     refine ⟨i₀, ?_⟩
     rcases lt_trichotomy n 2 with hn_lt | rfl | hn_gt
     · intro x hx
@@ -1706,24 +1697,23 @@ private theorem cycleDictator_of_unanimous_aux {V : Type*} (W : WeightedGraph V)
       have hx_c : x = fun _ => x i₀ := funext fun i => congrArg x (Subsingleton.elim i i₀)
       exact hx_c ▸ hf_unam (x i₀) (hx i₀)
     · let e : ι ≃ Fin 2 := Fintype.equivFinOfCardEq hcard
-      obtain ⟨k, hk⟩ := finTwo_cycleDictator W hs (merge_isStrategyProof hf_sp e)
-        (fun p hp => hf_unam p hp)
-      have hk_fun : ∀ y : Fin 2 → MetricGraph W, (∀ j, y j ∈ C) → f (fun i => y (e i)) = y k :=
+      obtain ⟨k, hk⟩ := h2 _ (merge_isStrategyProof hf_sp e) (fun p hp => hf_unam p hp)
+      have hk_fun : ∀ y : Fin 2 → G, (∀ j, y j ∈ C) → f (fun i => y (e i)) = y k :=
         fun y hy => by
-          simpa only [show (![y 0, y 1] : Fin 2 → MetricGraph W) = y by ext j; fin_cases j <;> rfl]
+          simpa only [show (![y 0, y 1] : Fin 2 → G) = y by ext j; fin_cases j <;> rfl]
             using hk (y 0) (hy 0) (y 1) (hy 1)
-      have hk_eq : k = e i₀ := dictator_merge_eq W hs hf_sp hf_unam hi₀_U e hk_fun
+      have hk_eq : k = e i₀ := dictator_merge_eq_on hC h2 hf_sp hf_unam hi₀_U e hk_fun
       intro x hx
       simpa only [hk_eq, Equiv.symm_apply_apply] using
         hk_fun (fun j => x (e.symm j)) fun j => hx (e.symm j)
-    · have hagree {j₁ j₂ : ι} (hne : j₁ ≠ j₂) (x : ι → MetricGraph W) (hx : ∀ i, x i ∈ C)
+    · have hagree {j₁ j₂ : ι} (hne : j₁ ≠ j₂) (x : ι → G) (hx : ∀ i, x i ∈ C)
           (hx12 : x j₁ = x j₂) : f x = x i₀ := by
         let ι' := { i : ι // i ≠ j₂ }
         have : Nonempty ι' := ⟨⟨j₁, hne⟩⟩
         let m : ι → ι' := fun i => if h : i = j₂ then ⟨j₁, hne⟩ else ⟨i, h⟩
         obtain ⟨k', hk'⟩ := ih (n - 1) (by omega) (ι := ι') (by simp [ι', hcard])
           (merge_isStrategyProof hf_sp m) fun p hp => hf_unam p hp
-        have hk'_eq : k' = m i₀ := dictator_merge_eq W hs hf_sp hf_unam hi₀_U m hk'
+        have hk'_eq : k' = m i₀ := dictator_merge_eq_on hC h2 hf_sp hf_unam hi₀_U m hk'
         have hfun : (fun i => x (m i).val) = x := funext fun i => by
           by_cases h : i = j₂ <;> simp [m, h, hx12]
         have hval := hk' (fun i' => x i'.val) fun i' => hx i'.val
@@ -1735,7 +1725,7 @@ private theorem cycleDictator_of_unanimous_aux {V : Type*} (W : WeightedGraph V)
       obtain ⟨j₁, hj₁, j₂, hj₂, hj₁₂⟩ := Finset.one_lt_card.mp hcard_e
       have hj₁_ne : j₁ ≠ i₀ := Finset.ne_of_mem_erase hj₁
       have hj₂_ne : j₂ ≠ i₀ := Finset.ne_of_mem_erase hj₂
-      let h (z : Fin 2 → MetricGraph W) :=
+      let h (z : Fin 2 → G) :=
         f fun i => if i ∈ ({i₀} : Finset ι) then z 0 else if i ∈ ({j₁} : Finset ι) then z 1 else x i
       have hh_sp := restrictTwo_isStrategyProof hf_sp (Finset.disjoint_singleton.mpr hj₁_ne.symm) x
       have hh_unam : ∀ p ∈ C, h (fun _ => p) = p := fun p hp => by
@@ -1743,7 +1733,7 @@ private theorem cycleDictator_of_unanimous_aux {V : Type*} (W : WeightedGraph V)
         have heq := hagree hj₁_ne.symm (fun i => if i = i₀ then p else if i = j₁ then p else x i)
           (fun i => by split_ifs <;> first | exact hp | exact hx i) (by simp [hj₁_ne])
         simpa only [Finset.mem_singleton, ↓reduceIte] using heq
-      obtain ⟨k, hk⟩ := finTwo_cycleDictator W hs hh_sp hh_unam
+      obtain ⟨k, hk⟩ := h2 h hh_sp hh_unam
       fin_cases k
       · have hfun : (fun i => if i ∈ ({i₀} : Finset ι) then x i₀
             else if i ∈ ({j₁} : Finset ι) then x j₁ else x i) = x := by
@@ -1752,23 +1742,51 @@ private theorem cycleDictator_of_unanimous_aux {V : Type*} (W : WeightedGraph V)
         dsimp only [h, Matrix.cons_val_zero, Matrix.cons_val_one] at hval
         rwa [hfun] at hval
       · exfalso
-        obtain ⟨b, hb, hab⟩ := exists_ne_on_cycle W hs (x j₂)
+        obtain ⟨b, hb, hab⟩ := exists_ne_on_set hC (x j₂)
         have hag := hagree hj₂_ne.symm
           (fun i => if i = i₀ then x j₂ else if i = j₁ then b else x i)
           (fun i => by split_ifs <;> first | exact hx j₂ | exact hb | exact hx i)
           (by simp [hj₂_ne, hj₁₂.symm])
         have hval := hk (x j₂) (hx j₂) b hb
-        simp only [Finset.mem_singleton, Matrix.cons_val_zero, Matrix.cons_val_one] at hval
+        dsimp only [h, Matrix.cons_val_zero, Matrix.cons_val_one] at hval
+        simp only [Finset.mem_singleton] at hval
         exact hab (hval.symm.trans (by simpa only [↓reduceIte] using hag))
+
+/-- **General dictatorship lifting**: if every deterministic strategyproof two-agent mechanism
+unanimous on a subset `C ⊆ G` (containing at least two distinct points) has a dictator on `C`,
+then every deterministic strategyproof finite-agent mechanism unanimous on `C` has a dictator on
+`C`. -/
+theorem exists_dictator_on_of_finTwo {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁)
+    (h2 : ∀ g : (Fin 2 → G) → G, (Mechanism.deterministic g).IsStrategyProof →
+      (∀ p ∈ C, g (fun _ => p) = p) → ∃ k : Fin 2, ∀ a ∈ C, ∀ b ∈ C, g ![a, b] = ![a, b] k)
+    {ι : Type*} [Finite ι] [Nonempty ι] [DecidableEq ι]
+    {f : (ι → G) → G}
+    (hf_sp : (Mechanism.deterministic f).IsStrategyProof)
+    (hf_unam : ∀ p ∈ C, f (fun _ => p) = p) :
+    ∃ i₀ : ι, ∀ x : ι → G, (∀ i, x i ∈ C) → f x = x i₀ :=
+  let _ := Fintype.ofFinite ι
+  dictator_on_of_finTwo_aux hC h2 (Fintype.card ι) rfl hf_sp hf_unam
+
+private theorem exists_two_distinct_on_cycle {V : Type*} (W : WeightedGraph V) [Finite V]
+    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c) :
+    ∃ p₀ p₁ : MetricGraph W, p₀ ∈ Set.range (circleMap hs.1) ∧
+      p₁ ∈ Set.range (circleMap hs.1) ∧ p₀ ≠ p₁ := by
+  let L := walkLength W.weight c
+  have hL : 0 < L := walkLength_pos_of_not_nil hs.1.not_nil
+  refine ⟨circleMap hs.1 0, circleMap hs.1 (L / 4), ⟨0, rfl⟩, ⟨L / 4, rfl⟩, fun h => ?_⟩
+  have hd : dist (circleMap hs.1 0) (circleMap hs.1 (L / 4)) = L / 4 := by
+    simpa only [zero_add, one_mul] using
+      dist_circleMap_add_mul_dir hs (Or.inl rfl) 0 (L / 4) (by positivity) (by linarith)
+  rw [h, _root_.dist_self] at hd; linarith
 
 /-! ### Shortest-cycle dictatorship theorems -/
 
-/-- Intermediate shortest-cycle step after [SchummerVohra2002], Theorem 2 (Section 4, p. 21 of
-the January 2001 author preprint), not Theorem 2 itself (which quantifies over every cycle
-`c.IsCycle` and remains open under #4327): every deterministic strategyproof and onto
-facility-location mechanism on a finite metric graph `MetricGraph W` acts as a dictatorship on
-the points of any shortest cycle `c` (`IsShortestCycle W c`, without assuming the image on `C^ι`
-lies in `C`, and without assuming group strategyproofness). -/
+/-- Shortest-cycle dictatorship step consumed by `GeneralCycle.exists_cycleDictator` (which proves
+the full arbitrary-cycle statement of [SchummerVohra2002], Theorem 2): every deterministic
+strategyproof and onto facility-location mechanism on a finite metric graph `MetricGraph W` acts as
+a dictatorship on the points of any shortest cycle `c` (`IsShortestCycle W c`). -/
 theorem exists_cycleDictator_of_isShortestCycle {V : Type*} (W : WeightedGraph V) [Finite V]
     [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
     {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
@@ -1778,15 +1796,15 @@ theorem exists_cycleDictator_of_isShortestCycle {V : Type*} (W : WeightedGraph V
     (hf_onto : Function.Surjective f) :
     ∃ i₀ : ι, ∀ x : ι → MetricGraph W,
       (∀ i, x i ∈ Set.range (circleMap hs.1)) → f x = x i₀ :=
-  let _ := Fintype.ofFinite ι
-  cycleDictator_of_unanimous_aux W hs (Fintype.card ι) rfl hf_sp
-    (fun p _ => unanimous_of_surjective_isStrategyProof hf_sp hf_onto p)
+  exists_dictator_on_of_finTwo (exists_two_distinct_on_cycle W hs)
+    (fun _ hg_sp hg_unam => finTwo_cycleDictator_of_isShortestCycle W hs hg_sp hg_unam)
+    hf_sp (fun p _ => unanimous_of_surjective_isStrategyProof hf_sp hf_onto p)
 
-/-- Corollary of the shortest-cycle step `exists_cycleDictator_of_isShortestCycle` (after
-[SchummerVohra2002], Theorem 2; not the arbitrary-cycle statement of Theorem 2, which remains
-open under #4327): on any finite non-acyclic metric graph `MetricGraph W`, there exists a
-shortest cycle `c` on which every deterministic strategyproof onto mechanism acts as a
-dictatorship. -/
+/-- Shortest-cycle corollary of `exists_cycleDictator_of_isShortestCycle`: on any finite
+non-acyclic metric graph `MetricGraph W`, there exists a shortest cycle `c` on which every
+deterministic strategyproof onto mechanism acts as a dictatorship. See
+`GeneralCycle.exists_cycleDictator` for the arbitrary-cycle statement of [SchummerVohra2002],
+Theorem 2. -/
 theorem exists_cycleDictator_of_not_isAcyclic {V : Type*} (W : WeightedGraph V) [Finite V]
     [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
     (hc : ¬ W.graph.IsAcyclic)
@@ -1800,11 +1818,9 @@ theorem exists_cycleDictator_of_not_isAcyclic {V : Type*} (W : WeightedGraph V) 
   obtain ⟨i₀, hi₀⟩ := exists_cycleDictator_of_isShortestCycle W hs hf_sp hf_onto
   exact ⟨v₀, c, hs, i₀, hi₀⟩
 
-/-- Pure-cycle-graph corollary of the shortest-cycle step
-`exists_cycleDictator_of_isShortestCycle` (after [SchummerVohra2002], Theorem 2; not the general
-arbitrary-cycle statement of Theorem 2 on graphs with multiple cycles, which remains open under
-#4327): every deterministic strategyproof onto facility-location mechanism on a finite cycle
-graph `cycleGraph (n + 3)` is a global dictatorship. -/
+/-- Pure-cycle-graph corollary of `exists_cycleDictator_of_isShortestCycle`: every deterministic
+strategyproof onto facility-location mechanism on a finite cycle graph `cycleGraph (n + 3)` is a
+global dictatorship. -/
 theorem exists_dictatorship_of_cycleGraph {V : Type*} (W : WeightedGraph V) [Finite V]
     [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
     {n : ℕ} (e : W.graph ≃g SimpleGraph.cycleGraph (n + 3))

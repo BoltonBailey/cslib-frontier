@@ -5501,7 +5501,7 @@ Section 3 (pp. 9–16) defines generalized median voter schemes on paths, their 
 Section 4 proves Theorem 2 (p. 21): every strategy-proof onto rule has a dictator on each cycle.
 `TreeEMVS` represents extended median voter schemes by branch-winning coalitions rather than by consistent path schemes; see its docstring for the correspondence.
 Strong group strategyproofness of these rules is proved in the library and is not stated in the paper.
-[FacilityLocation/Cycle.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/Cycle.lean) formalizes only the shortest-cycle and pure-cycle-graph step after Theorem 2; arbitrary-cycle dictatorship remains open ([#4327](https://github.com/cslib-community/cslib-frontier/issues/4327)).
+[FacilityLocation/Cycle.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/Cycle.lean) formalizes the shortest-cycle and pure-cycle-graph step plus the ultrafilter-and-induction lifting to arbitrary finite electorates (`exists_dictator_on_of_finTwo`), and [FacilityLocation/GeneralCycle.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/GeneralCycle.lean) proves Theorem 2 in full generality for any arbitrary cycle `c.IsCycle` (`exists_cycleDictator`) together with simultaneous dictatorship across all cycles (`exists_cycleDictator_forall`) and on the entire cycle core (`exists_cycleCoreDictator`), closing [#4327](https://github.com/cslib-community/cslib-frontier/issues/4327).
 
 <a id="schummervohra07"></a>
 ## schummervohra07
