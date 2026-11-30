@@ -80,6 +80,6 @@ example {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} {keyLen : ℕ �
 
 -- The hash key published by key generation is read back from the public key word.
 example {F : PrimeOrderGroupFamily} (d : F.Desc) (hk u : List Bool)
-    (sk : (ℕ × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))) :
+    (sk : CramerShoupSK ℕ) :
     cramerShoupPkHashKey (F.withKey.encodeCramerShoupPublicKey (d, hk) u sk) = hk := by
   simp

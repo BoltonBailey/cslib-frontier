@@ -91,7 +91,7 @@ queries and decryption queries in arbitrary order:
   `Cslib.Crypto.Encryption.InterleavedCCA2AdversaryOf.IsQueryBounded`:
   adaptive interleaved-query multi-challenge CCA adversaries, uniform strict PPT certificates, and
   per-stage query bounds.
-* `Cslib.Crypto.Encryption.interleavedCca2Exp`, `Cslib.Crypto.Encryption.interleavedCca2GameOn`,
+* `Cslib.Crypto.Encryption.interleavedCca2GameOn`,
   `Cslib.Crypto.Encryption.interleavedCca2Game`: the interleaved-query multi-challenge CCA
   experiment and `Game`.
 * `Cslib.Crypto.Encryption.INDCCA2InterleavedOn`, `Cslib.Crypto.Encryption.INDCCA2InterleavedOf`,
@@ -484,7 +484,7 @@ queries, and `finish` makes at most `qFinish n` inner decryption queries. -/
   (∀ n pk state lastReply,
     ProbOracleComp.IsQueryBounded (adversary.finish n pk state lastReply) (qFinish n))
 
-/-- Loop state `(state, lastReply, S)` carried between adaptive rounds of `interleavedCca2Exp`:
+/-- Loop state `(state, lastReply, S)` carried between adaptive rounds of `interleavedCca2GameOn`:
 * `state : List Bool` is the adversary's saved state word,
 * `lastReply : List Bool` is the encoded oracle response from the previous round, and
 * `S : List (List Bool)` is the list of challenge ciphertexts generated so far. -/
@@ -522,21 +522,20 @@ abbrev InterleavedLoopState.forbidden (st : InterleavedLoopState) : List (List B
     (adversary : InterleavedCCA2AdversaryOf Msg)
     (n : ℕ) (pk sk : List Bool) (roundBit : Bool)
     (st : InterleavedLoopState) : ProbComp InterleavedLoopState := do
-  let stepRun ← (OracleComp.interpret
+  let ((query, nextState), _) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
       (cca2MultiPhase2Oracle encOut decrypt n sk st.forbidden))
     (adversary.step n pk st.state st.lastReply)).run ()
-  let stepOut := stepRun.1
-  let orcOut ← interleavedCcaWordOracle valid encOut encrypt decrypt n pk sk roundBit
-    stepOut.1 st.forbidden
-  return (stepOut.2, orcOut.1, orcOut.2)
+  let (reply, forbidden') ← interleavedCcaWordOracle valid encOut encrypt decrypt n pk sk roundBit
+    query st.forbidden
+  return (nextState, reply, forbidden')
 
 /-- The fully adaptive interleaved-query multi-challenge CCA experiment
 ([BonehShoup2023], Section 12.1, Attack Game 12.1 and Definition 12.1, printed pp. 467–468):
 sample `(pk, sk) ← keyGen n`, iterate `interleavedRoundStep` for `adversary.numRounds n` rounds
 from `([], [], [])`, and run `adversary.finish` against `cca2MultiPhase2Oracle` with the final
 forbidden challenge-ciphertext set `S`. -/
-@[expose] noncomputable def interleavedCca2Exp {Msg Out : Type}
+@[expose] noncomputable def interleavedCca2GameOn {Msg Out : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encOut : Out ↪ List Bool)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
@@ -552,17 +551,6 @@ forbidden challenge-ciphertext set `S`. -/
       (cca2MultiPhase2Oracle encOut decrypt n keys.2 finalSt.forbidden))
     (adversary.finish n keys.1 finalSt.state finalSt.lastReply)).run ()
   return guessOut.1
-
-/-- Alias for `interleavedCca2Exp` matching the `cca2GameOn` / `cca2MultiGameOn` naming
-convention. -/
-noncomputable abbrev interleavedCca2GameOn {Msg Out : Type}
-    (valid : ℕ → List Bool → Msg → Msg → Bool)
-    (encOut : Out ↪ List Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (decrypt : ℕ → List Bool → List Bool → Option Out)
-    (adversary : InterleavedCCA2AdversaryOf Msg) (bit : Bool) (n : ℕ) : ProbComp Bool :=
-  interleavedCca2Exp valid encOut keyGen encrypt decrypt adversary bit n
 
 /-- Unrestricted interleaved-query multi-challenge CCA experiment
 (`valid := fun _ _ _ _ => true`). -/
@@ -685,7 +673,7 @@ theorem eval_interleavedCca2GameOn_toInterleaved {Msg Out : Type}
       (interleavedCca2GameOn valid encOut keyGen encrypt decrypt adversary.toInterleaved bit n) =
     ProbComp.eval
       (cca2GameOn valid encOut keyGen encrypt decrypt adversary bit n) := by
-  simp only [interleavedCca2GameOn, interleavedCca2Exp, cca2GameOn, CCA2AdversaryOf.toInterleaved,
+  simp only [interleavedCca2GameOn, cca2GameOn, CCA2AdversaryOf.toInterleaved,
     OracleComp.iterate_succ, OracleComp.iterate_zero, initInterleavedLoopState,
     interleavedRoundStep, interleavedCcaWordOracle, interleavedCcaOracle,
     InterleavedLoopState.state, InterleavedLoopState.lastReply, InterleavedLoopState.forbidden,
@@ -862,7 +850,7 @@ Theorem 12.1, printed p. 468): run the first `min split (adversary.numRounds n)`
       (interleavedHybridGameOn valid encOut keyGen encrypt decrypt adversary 0 n) =
     ProbComp.eval
       (interleavedCca2GameOn valid encOut keyGen encrypt decrypt adversary false n) := by
-  simp [interleavedHybridGameOn, interleavedCca2GameOn, interleavedCca2Exp]
+  simp [interleavedHybridGameOn, interleavedCca2GameOn]
 
 /-- Whenever `adversary.numRounds n ≤ split`, `interleavedHybridGameOn` at `split` coincides with
 `interleavedCca2GameOn ... true`. -/
@@ -878,7 +866,7 @@ theorem eval_interleavedHybridGameOn_of_le {Msg Out : Type}
       (interleavedHybridGameOn valid encOut keyGen encrypt decrypt adversary split n) =
     ProbComp.eval
       (interleavedCca2GameOn valid encOut keyGen encrypt decrypt adversary true n) := by
-  simp [interleavedHybridGameOn, interleavedCca2GameOn, interleavedCca2Exp,
+  simp [interleavedHybridGameOn, interleavedCca2GameOn,
     Nat.min_eq_right hle, Nat.sub_eq_zero_of_le hle]
 
 /-- Single-challenge `CCA2AdversaryOf Msg` reduction at fixed hybrid round index `split : ℕ`
