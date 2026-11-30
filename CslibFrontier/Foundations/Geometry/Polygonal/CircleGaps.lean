@@ -25,18 +25,6 @@ namespace Cslib.Polygonal
 
 open Set
 
-/-- Cutting before two real representatives in one turn turns their circular order
-into their strict linear order. Equal representatives give no strict betweenness. -/
-theorem sbtw_angle_cut_iff_lt {cut a b : ℝ}
-    (ha : a ∈ Set.Ioo cut (cut + 2 * Real.pi))
-    (hb : b ∈ Set.Ioo cut (cut + 2 * Real.pi)) :
-    sbtw (cut : Real.Angle) (a : Real.Angle) (b : Real.Angle) ↔ a < b := by
-  refine ⟨fun h => ?_, fun hab => sbtw_angle_of_lt_of_span_lt ha.1 hab (by linarith [hb.2])⟩
-  by_contra hn
-  rcases lt_or_eq_of_le (le_of_not_gt hn) with hba | rfl
-  · exact h.not_sbtw (sbtw_angle_of_lt_of_span_lt hb.1 hba (by linarith [ha.2])).cyclic_left
-  · exact sbtw_irrefl_right h
-
 /-- Two finite linearly ordered blocks in one open turn admit an intervening cut,
 even when either block is empty. The original cut is retained. -/
 theorem exists_gap_between_finite_blocks (A B : Finset ℂ) (θ : ℂ → ℝ) (cut : ℝ)
