@@ -220,10 +220,11 @@ theorem makespan_le_of_reflTransGen [Fintype M] [Nonempty M] (G : LoadBalancingG
     G.makespan B ≤ G.makespan A :=
   G.toUnrelated.makespan_le_of_reflTransGen h
 
-/-- **Finite improvement property** ([Vocking2007]): every uniformly related
-load-balancing game has the finite improvement property (even when zero-weight jobs are present).
-Positive-weight improving moves strictly decrease the descending sorted load vector; zero-weight
-improving moves leave all machine loads unchanged and strictly decrease `CostGame.socialCost`. -/
+/-- **Finite improvement property** ([Vocking2007], §20.1.1, Proposition 20.3, pp. 519–520): every
+uniformly related load-balancing game has the finite improvement property (even when zero-weight
+jobs are present). Positive-weight improving moves strictly decrease the descending sorted load
+vector; zero-weight improving moves leave all machine loads unchanged and strictly decrease
+`CostGame.socialCost`. -/
 theorem hasFIP [Finite M] (G : LoadBalancingGame ι M) : G.toCostGame.HasFIP := by
   have : Fintype M := Fintype.ofFinite M
   rw [CostGame.hasFIP_iff_wellFounded]
@@ -262,13 +263,14 @@ theorem hasFIP [Finite M] (G : LoadBalancingGame ι M) : G.toCostGame.HasFIP := 
       rw [G.load_update_of_ne A i hne] at hlt'; linarith [div_pos hwpos (G.speed_pos b)]
     exact lexDesc_of_two_below hla hlt' hlb fun j h1 h2 => G.load_update_other A i h1 h2
 
-/-- **Existence of pure Nash equilibria** ([Vocking2007]): every uniformly
-related load-balancing game with at least one machine admits a pure Nash equilibrium. -/
+/-- **Existence of pure Nash equilibria** ([Vocking2007], §20.1.1, Proposition 20.3, pp. 519–520):
+every uniformly related load-balancing game with at least one machine admits a pure Nash
+equilibrium. -/
 theorem exists_isPureNash [Finite M] [Nonempty M] (G : LoadBalancingGame ι M) :
     ∃ A : ι → M, G.toCostGame.IsPureNash A :=
   G.hasFIP.exists_isPureNash
 
-/-- **Price of stability equals `1`** ([Vocking2007]): every uniformly related
+/-- **Price of stability equals `1`** ([Vocking2007], §20.1.1, p. 520): every uniformly related
 load-balancing game admits a pure Nash equilibrium whose makespan equals `optMakespan`. -/
 theorem exists_isPureNash_makespan_eq_optMakespan [Fintype M] [Nonempty M]
     (G : LoadBalancingGame ι M) :
@@ -339,9 +341,9 @@ private theorem isSatisfied_after_bestResponse {G : LoadBalancingGame ι M} (hId
     linarith [hload_ge k]
 
 /-- **Max-weight best-response convergence (job-uniqueness and step bound)**
-([EvenDarKesselmanMansour2003]; [Vocking2007]): along any sequence of `T` max-weight
-best-response steps on identical machines, each job is activated at most once (`Function.Injective
-move`), and hence `T ≤ Fintype.card ι`. -/
+([EvenDarKesselmanMansour2003]; [Vocking2007], §20.2.2, Theorem 20.6, p. 524): along any sequence
+of `T` max-weight best-response steps on identical machines, each job is activated at most once
+(`Function.Injective move`), and hence `T ≤ Fintype.card ι`. -/
 theorem IsIdentical.maxWeightBestResponse_injective {G : LoadBalancingGame ι M}
     (hId : G.IsIdentical) {T : ℕ} (γ : Fin (T + 1) → (ι → M)) (move : Fin T → ι)
     (hγ : ∀ t : Fin T, G.IsMaxWeightBestResponseStep (γ t.succ) (γ t.castSucc) (move t)) :
@@ -469,9 +471,10 @@ private theorem prefixLoad_le_load (G : LoadBalancingGame (Fin n) M) (A : Fin n 
     fun r _ _ => div_nonneg (G.weight_nonneg r) (G.speed_pos j).le
 
 /-- **LPT produces a pure Nash equilibrium on uniformly related machines**
-([FotakisKontogiannisKoutsoupiasMavronicolasSpirakis2002]; [Vocking2007]): if jobs
-are ordered by non-increasing weight (`Antitone G.weight`) and `A` places each job greedily on a
-machine minimizing its post-insertion load, then `A` is a pure Nash equilibrium. -/
+([FotakisKontogiannisKoutsoupiasMavronicolasSpirakis2002]; [Vocking2007], §20.3.2, Theorem 20.10,
+pp. 528–529): if jobs are ordered by non-increasing weight (`Antitone G.weight`) and `A` places
+each job greedily on a machine minimizing its post-insertion load, then `A` is a pure Nash
+equilibrium. -/
 theorem IsRelatedLPT.isPureNash {G : LoadBalancingGame (Fin n) M} {A : Fin n → M}
     (hanti : Antitone G.weight) (hlpt : G.IsRelatedLPT A) :
     G.toCostGame.IsPureNash A := by

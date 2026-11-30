@@ -54,8 +54,8 @@ expected makespan (for mixed profiles, in `CslibFrontier.GameTheory.LoadBalancin
 
 * `Cslib.GameTheory.UnrelatedLoadBalancingGame.isPureNash_iff`: pure Nash characterization for
   unrelated machines.
-* `Cslib.GameTheory.LoadBalancingGame.isPureNash_iff` ([Vocking2007]): pure Nash
-  characterization for uniformly related machines.
+* `Cslib.GameTheory.LoadBalancingGame.isPureNash_iff` ([Vocking2007], §20.1.1, Proposition 20.2,
+  p. 519): pure Nash characterization for uniformly related machines.
 * `Cslib.GameTheory.LoadBalancingGame.sum_weight_le_sum_speed_mul_optMakespan`,
   `Cslib.GameTheory.LoadBalancingGame.weight_div_speed_le_makespan`: volume and single-job lower
   bounds on makespan and optimal makespan.
@@ -283,9 +283,9 @@ theorem load_update_other [DecidableEq ι] (A : ι → M) (i : ι) {k j : M}
     G.load (Function.update A i k) j = G.load A j :=
   G.toUnrelated.load_update_other A i h1 h2
 
-/-- **Pure Nash equilibrium characterization** ([Vocking2007]): an assignment `A`
-is a pure Nash equilibrium if and only if no job `i` can strictly lower its load by switching to
-another machine `k`. -/
+/-- **Pure Nash equilibrium characterization** ([Vocking2007], §20.1.1, Proposition 20.2, p. 519):
+an assignment `A` is a pure Nash equilibrium if and only if no job `i` can strictly lower its load
+by switching to another machine `k`. -/
 theorem isPureNash_iff [DecidableEq ι] (A : ι → M) :
     G.toCostGame.IsPureNash A ↔
       ∀ i k, k ≠ A i → G.load A (A i) ≤ G.load A k + G.weight i / G.speed k :=
@@ -309,8 +309,8 @@ variable [Fintype M] [Nonempty M]
 @[expose] noncomputable def makespan (A : ι → M) : ℝ :=
   G.toUnrelated.makespan A
 
-/-- The **optimal makespan** `OPT(G)` ([Vocking2007]): the minimum makespan over
-all pure assignments. -/
+/-- The **optimal makespan** `OPT(G)` ([Vocking2007], §20.1.3, Definition 20.4, pp. 521–522): the
+minimum makespan over all pure assignments. -/
 @[expose] noncomputable def optMakespan [DecidableEq ι] : ℝ :=
   G.toUnrelated.optMakespan
 

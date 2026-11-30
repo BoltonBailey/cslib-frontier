@@ -115,10 +115,10 @@ private theorem IsIdentical.card_mul_load_sub_le_card_mul_optMakespan
     exact hId.sum_weight_le_card_mul_optMakespan
   linarith
 
-/-- **Identical-machine pure price of anarchy** ([FinnHorowitz1979]; [Vocking2007]):
-every pure Nash equilibrium `A` on `m = |M| ≥ 1` identical machines satisfies
-`makespan A ≤ (2 * m / (m + 1)) * optMakespan` (equivalently `(2 - 2 / (m + 1)) * optMakespan`).
--/
+/-- **Identical-machine pure price of anarchy** ([FinnHorowitz1979]; [Vocking2007], §20.2.1,
+Theorem 20.5, pp. 522–523): every pure Nash equilibrium `A` on `m = |M| ≥ 1` identical machines
+satisfies `makespan A ≤ (2 * m / (m + 1)) * optMakespan` (equivalently
+`(2 - 2 / (m + 1)) * optMakespan`). -/
 theorem IsIdentical.makespan_le_of_isPureNash {G : LoadBalancingGame ι M} (hId : G.IsIdentical)
     {A : ι → M} (hA : G.toCostGame.IsPureNash A) :
     G.makespan A ≤
@@ -264,16 +264,17 @@ theorem optMakespan_finnHorowitzTight (m : ℕ) [NeZero m] :
     rw [Fintype.card_fin, hsum] at hvol
     nlinarith [(Nat.cast_pos.mpr hm_pos : (0 : ℝ) < m)]
 
-/-- **Tightness of the `2m / (m + 1)` pure price of anarchy** ([FinnHorowitz1979]; [Vocking2007]):
-for every `m ≥ 1`, `finnHorowitzTightNE m` attains exact equality. -/
+/-- **Tightness of the `2m / (m + 1)` pure price of anarchy** ([FinnHorowitz1979]; [Vocking2007],
+§20.2.1 & Exercise 20.2, pp. 523, 542): for every `m ≥ 1`, `finnHorowitzTightNE m` attains exact
+equality. -/
 theorem makespan_finnHorowitzTightNE_eq_ratio (m : ℕ) [NeZero m] :
     (finnHorowitzTight m).makespan (finnHorowitzTightNE m) =
       (2 * (m : ℝ) / ((m : ℝ) + 1)) * (finnHorowitzTight m).optMakespan := by
   rw [makespan_finnHorowitzTightNE, optMakespan_finnHorowitzTight]
   field_simp
 
-/-- **Three jobs on two identical machines** ([Vocking2007]): every pure Nash
-equilibrium of `3` jobs on `2` identical machines is makespan-optimal. -/
+/-- **Three jobs on two identical machines** ([Vocking2007], Exercise 20.1, p. 542): every pure
+Nash equilibrium of `3` jobs on `2` identical machines is makespan-optimal. -/
 theorem IsIdentical.makespan_eq_opt_of_three_jobs_two_machines
     {G : LoadBalancingGame (Fin 3) (Fin 2)} (hId : G.IsIdentical) {A : Fin 3 → Fin 2}
     (hA : G.toCostGame.IsPureNash A) :
@@ -350,8 +351,8 @@ theorem IsIdentical.makespan_eq_opt_of_three_jobs_two_machines
       rw [hload_jstar]
       rcases hpig with h | h | h <;> linarith [hpair_le (by assumption) h]
 
-/-- **Small-job pure Nash bound on identical machines** ([Vocking2007]): if
-every job has weight at most `B`, then every pure Nash equilibrium `A` satisfies
+/-- **Small-job pure Nash bound on identical machines** ([Vocking2007], Exercise 20.6(a), p. 542):
+if every job has weight at most `B`, then every pure Nash equilibrium `A` satisfies
 `makespan A ≤ optMakespan + (1 - 1 / |M|) * B`. In particular, if `weight i ≤ α * optMakespan`
 with `0 < α` and `0 < optMakespan`, then `makespan A < (1 + α) * optMakespan`. -/
 theorem IsIdentical.makespan_le_optMakespan_add_of_weight_le {G : LoadBalancingGame ι M}
@@ -376,9 +377,9 @@ section TwoRelatedGoldenRatio
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- **Two uniformly related machines: golden-ratio pure price of anarchy** ([Vocking2007], proved
-here for an arbitrary finite number of jobs): every pure Nash equilibrium
-`A` on `2` uniformly related machines satisfies
+/-- **Two uniformly related machines: golden-ratio pure price of anarchy** ([Vocking2007],
+Exercise 20.3(b), p. 542, proved here for an arbitrary finite number of jobs): every pure Nash
+equilibrium `A` on `2` uniformly related machines satisfies
 `makespan A ≤ ((1 + √5) / 2) * optMakespan`. -/
 theorem makespan_le_goldenRatio_mul_optMakespan (G : LoadBalancingGame ι (Fin 2)) {A : ι → Fin 2}
     (hA : G.toCostGame.IsPureNash A) :
@@ -454,8 +455,8 @@ theorem makespan_le_goldenRatio_mul_optMakespan (G : LoadBalancingGame ι (Fin 2
       by_cases hst : 2 * t ≤ s <;> nlinarith [G.load_nonneg A jother]
     nlinarith
 
-/-- **Golden-ratio tightness witness** ([Vocking2007]): two jobs of weights
-`1` and `φ = (1 + √5) / 2` on two machines of speeds `1` and `φ`. -/
+/-- **Golden-ratio tightness witness** ([Vocking2007], Exercise 20.3(a), p. 542): two jobs of
+weights `1` and `φ = (1 + √5) / 2` on two machines of speeds `1` and `φ`. -/
 @[expose] noncomputable def goldenRatioTight : LoadBalancingGame (Fin 2) (Fin 2) where
   weight := ![1, (1 + √5) / 2]
   speed := ![1, (1 + √5) / 2]
@@ -654,9 +655,10 @@ theorem mem_prefix_of_nash_load_ge (G : LoadBalancingGame ι M) {Aopt : ι → M
   push_cast at hge
   linarith [hNE j', hAopt ▸ G.weight_div_speed_le_makespan Aopt i]
 
-/-- **Prefix-list inclusion lemma** ([CzumajVocking2002]; [Vocking2007]): if `A` is a
-pure Nash equilibrium and `Aopt` is an optimal assignment, then any job whose `A`-machine has load
-at least `(k + 1) * optMakespan` is assigned by `Aopt` to a machine in `speedPrefix G A k`. -/
+/-- **Prefix-list inclusion lemma** ([CzumajVocking2002]; [Vocking2007], §20.3.1, Lemma 20.8,
+p. 526): if `A` is a pure Nash equilibrium and `Aopt` is an optimal assignment, then any job whose
+`A`-machine has load at least `(k + 1) * optMakespan` is assigned by `Aopt` to a machine in
+`speedPrefix G A k`. -/
 theorem mem_speedPrefix_of_load_ge (G : LoadBalancingGame ι M) {A Aopt : ι → M}
     (hA : G.toCostGame.IsPureNash A) (hAopt : G.makespan Aopt = G.optMakespan)
     {k : ℕ} {i : ι} (hi : ((k + 1 : ℕ) : ℝ) * G.optMakespan ≤ G.load A (A i)) :
@@ -768,9 +770,9 @@ theorem le_log_div_log_log_add_three_mul_of_factorial_le {m : ℕ} (hm : 3 ≤ m
     rw [mul_div_assoc] at hr_lt ⊢
     nlinarith
 
-/-- **Asymptotic pure PoA for uniformly related machines** ([CzumajVocking2002]; [Vocking2007]):
-for every load-balancing game on `m = |M| ≥ 3` uniformly related machines and every
-pure Nash equilibrium `A`,
+/-- **Asymptotic pure PoA for uniformly related machines** ([CzumajVocking2002]; [Vocking2007],
+§20.3.1, Theorem 20.7, pp. 525–527): for every load-balancing game on `m = |M| ≥ 3` uniformly
+related machines and every pure Nash equilibrium `A`,
 `makespan A ≤ (4 * log m / log (log m) + 3) * optMakespan = O(log m / log log m) * optMakespan`.
 -/
 theorem makespan_le_log_div_log_log_mul_optMakespan (G : LoadBalancingGame ι M)

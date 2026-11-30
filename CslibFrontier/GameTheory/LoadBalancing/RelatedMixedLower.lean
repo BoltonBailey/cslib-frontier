@@ -30,8 +30,8 @@ import Mathlib.Tactic.Ring
 
 This module formalizes the Czumaj–Vöcking `Ω(log m / log log log m)` lower bound on the mixed
 Nash price of anarchy for selfish load balancing on uniformly related machines
-([CzumajVocking2002]; [Vocking2007], Theorem 20.18; locator not re-verified against primary PDF),
-matching the `O(log m / log log log m)` upper bound in
+([CzumajVocking2002]; [Vocking2007], §20.5, Theorem 20.18, pp. 536–537), matching the
+`O(log m / log log log m)` upper bound in
 `CslibFrontier.GameTheory.LoadBalancing.RelatedMixedPoA`.
 
 ## Construction
@@ -835,9 +835,9 @@ private theorem le_card_relatedMixedLowerMachine_rep {k : ℕ} (hk : 1 ≤ k) :
     (card_relatedMixedLowerMachine k _ ▸ Nat.le_mul_of_pos_left _ Fintype.card_pos)
 
 /-- **Uniformly related mixed price of anarchy lower bound for all `m ≥ 16`**
-([CzumajVocking2002]; [Vocking2007], Theorem 20.18; locator not re-verified against primary PDF):
-for every `m ≥ 16`, there exist `n ≤ m`, a uniformly related load-balancing game on `Fin n` jobs
-and `Fin m` machines with `0 < optMakespan`, and a mixed Nash equilibrium `p` attaining
+([CzumajVocking2002]; [Vocking2007], §20.5, Theorem 20.18, pp. 536–537): for every `m ≥ 16`, there
+exist `n ≤ m`, a uniformly related load-balancing game on `Fin n` jobs and `Fin m` machines with
+`0 < optMakespan`, and a mixed Nash equilibrium `p` attaining
 `expectedMakespan p ≥ (1 / 3200) * (log m / log (log (log m))) * optMakespan`. -/
 theorem exists_relatedMixedNash_makespan_ge_log_div_log_log_log {m : ℕ} [NeZero m]
     (hm : 16 ≤ m) :

@@ -111,9 +111,9 @@ theorem expectedMakespan_eq_zero_of_optMakespan_eq_zero [Nonempty M] (G : LoadBa
     (hopt0 : G.optMakespan = 0) (p : ι → M → ℝ) : G.expectedMakespan p = 0 := by
   simp [expectedMakespan, G.makespan_eq_zero_of_optMakespan_eq_zero hopt0]
 
-/-- **Closed-form expected deviation cost** ([Vocking2007]): when player `i` deviates
-to machine `j` against a profile `p` of probability vectors, its expected cost is
-`expectedLoad p j + (1 - p i j) * (weight i / speed j)`. -/
+/-- **Closed-form expected deviation cost** ([Vocking2007], §20.1.1, Eq. (20.1), p. 519): when
+player `i` deviates to machine `j` against a profile `p` of probability vectors, its expected cost
+is `expectedLoad p j + (1 - p i j) * (weight i / speed j)`. -/
 theorem deviationCost_toCostGame (G : LoadBalancingGame ι M) {p : ι → M → ℝ}
     (hp : ∀ k, ∑ m, p k m = 1) (i : ι) (j : M) :
     G.toCostGame.deviationCost p i j =
@@ -135,10 +135,10 @@ theorem deviationCost_toCostGame (G : LoadBalancingGame ι M) {p : ι → M → 
   simp_rw [hrest, expectedLoad, ← add_sum_erase _ _ (mem_univ i)]
   ring
 
-/-- **Mixed Nash characterization** ([Vocking2007]): a profile `p` is a mixed
-Nash equilibrium of `G` if and only if each `p i` is a mixed strategy and for every player `i` and
-machine `j` in the support of `p i`, no machine `k` has a strictly smaller expected deviation cost
-`expectedLoad p k + (1 - p i k) * (weight i / speed k)`. -/
+/-- **Mixed Nash characterization** ([Vocking2007], §20.1.1, Proposition 20.1, p. 519): a profile
+`p` is a mixed Nash equilibrium of `G` if and only if each `p i` is a mixed strategy and for every
+player `i` and machine `j` in the support of `p i`, no machine `k` has a strictly smaller expected
+deviation cost `expectedLoad p k + (1 - p i k) * (weight i / speed k)`. -/
 theorem isMixedNash_iff (G : LoadBalancingGame ι M) (p : ι → M → ℝ) :
     G.toCostGame.IsMixedNash p ↔
       (∀ i, IsMixedStrategy (p i)) ∧
@@ -165,9 +165,9 @@ theorem isMixedNash_iff (G : LoadBalancingGame ι M) (p : ι → M → ℝ) :
 
 section TotallyMixedUniqueness
 
-/-- **Uniqueness of totally mixed Nash equilibria** ([MavronicolasSpirakis2001]; [Vocking2007]):
-if every job has strictly positive weight and `|ι| ≠ 1`, then a uniformly related
-load-balancing game admits at most one totally mixed Nash equilibrium.
+/-- **Uniqueness of totally mixed Nash equilibria** ([MavronicolasSpirakis2001]; [Vocking2007],
+Exercise 20.5, p. 542): if every job has strictly positive weight and `|ι| ≠ 1`, then a uniformly
+related load-balancing game admits at most one totally mixed Nash equilibrium.
 
 (The hypothesis `|ι| ≠ 1` is necessary: a single positive-weight job on two identical machines has
 a continuum of totally mixed Nash equilibria.) -/
@@ -259,9 +259,9 @@ private theorem isTotallyMixedNash_twoUnitRelated_profile {s : ℝ} (hs : 0 < s)
         ring
     rw [hval a, hval b]
 
-/-- **Two unit jobs on two related machines** ([Vocking2007]): a totally mixed Nash
-equilibrium exists if and only if `1 / 2 < s < 2`, in which case it is uniquely given by
-`p i 0 = (2 - s) / (s + 1)` and `p i 1 = (2 * s - 1) / (s + 1)`. -/
+/-- **Two unit jobs on two related machines** ([Vocking2007], Exercise 20.4(a)–(b), p. 542): a
+totally mixed Nash equilibrium exists if and only if `1 / 2 < s < 2`, in which case it is uniquely
+given by `p i 0 = (2 - s) / (s + 1)` and `p i 1 = (2 * s - 1) / (s + 1)`. -/
 theorem exists_isTotallyMixedNash_twoUnitRelated_iff {s : ℝ} (hs : 0 < s) :
     (∃ p, (twoUnitRelated s hs).toCostGame.IsTotallyMixedNash p) ↔ 1 / 2 < s ∧ s < 2 := by
   let G := twoUnitRelated s hs
