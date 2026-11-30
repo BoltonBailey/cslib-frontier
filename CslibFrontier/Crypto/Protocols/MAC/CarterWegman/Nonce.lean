@@ -396,6 +396,22 @@ theorem checkNonceEUF_imp_checkNonceSUF (hash : K → M → Y) (k : K) (padFn : 
   rintro ⟨⟨hnodup, hnotm⟩, hv⟩
   refine ⟨⟨hnodup, fun hout => hnotm ⟨out, hout, rfl⟩⟩, hv⟩
 
+/-- After reconstructing the pad from a transcript with distinct nonces, an accepted forgery
+at a previously used nonce predicts the digest difference between two distinct messages. -/
+theorem difference_of_checkNonceSUF_reusedNonce (hash : K → M → Y) (k : K)
+    (tr : List ((M × N) × Y)) (table : N → Y) {m m' : M} {x : N} {t t' : Y}
+    (he : ((m, x), t) ∈ tr)
+    (hcheck : checkNonceSUF hash k (reconstructPadFn hash k tr table) tr ((m', x), t') = true) :
+    m' ≠ m ∧ hash k m' - hash k m = t' - t := by
+  simp only [checkNonceSUF, Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
+    decide_eq_false_iff_not, decide_eq_true_iff, verify_eq_true_iff] at hcheck
+  obtain ⟨⟨hnodup, hfresh⟩, htag⟩ := hcheck
+  rw [reconstructPadFn_apply_of_mem_of_nodup hash k he hnodup] at htag
+  refine ⟨?_, (add_recovered_offset_eq_iff (hash k m) (hash k m') t t').mp htag⟩
+  rintro rfl
+  obtain rfl : t = t' := by simpa only [add_neg_cancel_left] using htag
+  exact hfresh he
+
 /-- The nonce-based Carter–Wegman SUF-CMA experiment under an arbitrary pad-function distribution
 `rfDist : PMF (N → Y)`. -/
 noncomputable def maskedNonceStrongGame (seed : PMF K) (rfDist : PMF (N → Y))
@@ -430,6 +446,26 @@ theorem maskedNonceGame_le_maskedNonceStrongGame (seed : PMF K) (rfDist : PMF (N
 
 variable [Fintype N] [Fintype Y] [Nonempty Y]
 
+/-- A candidate at an unused nonce must guess the independent uniform pad. This bound on the
+ideal verification step uses no assumption on the hash family. -/
+theorem seed_uniform_checkNonceSUF_freshNonce_le (seed : PMF K) (hash : K → M → Y)
+    (tr : List ((M × N) × Y)) {m : M} {x : N} {t : Y}
+    (hx : x ∉ tr.map (fun ((_, nonce), _) => nonce)) :
+    (seed.bind fun k =>
+      (PMF.uniformOfFintype (N → Y)).bind fun table =>
+        PMF.pure (checkNonceSUF hash k (reconstructPadFn hash k tr table) tr ((m, x), t))) true ≤
+      (Fintype.card Y : ℝ≥0∞)⁻¹ := by
+  rw [PMF.bind_apply]
+  refine tsum_mul_le_of_forall_le seed fun k => ?_
+  refine (bind_apply_mono_on_support (PMF.uniformOfFintype (N → Y))
+    (g := fun table => PMF.pure (verify hash k (table x) m t)) true
+    fun table _ => ?_).trans_eq ?_
+  · simp only [checkNonceSUF, reconstructPadFn_apply_of_not_mem hash k hx]
+    cases decide (tr.map (fun e => e.1.2)).Nodup && !tr.contains ((m, x), t) <;> simp
+  · rw [PMF.bind_uniformOfFintype_update x]
+    simpa only [Function.update_self, PMF.bind_const] using
+      uniform_bind_verify_apply_true hash k m t
+
 /-- Under `IsDeltaUniversalHash seed hash ε`, for any fixed transcript `tr` and candidate forgery
 `out = ((m', x'), t')`, the probability over `k ← seed` and `table ← PMF.uniformOfFintype (N → Y)`
 that `checkNonceSUF hash k (reconstructPadFn hash k tr table) tr out = true` is at most
@@ -445,29 +481,16 @@ theorem seed_uniform_checkNonceSUF_le {seed : PMF K} {hash : K → M → Y} {ε 
   by_cases hnodup : (tr.map (fun e => e.1.2)).Nodup
   · by_cases hx : out.1.2 ∈ tr.map (fun e => e.1.2)
     · rcases List.mem_map.mp hx with ⟨⟨⟨m, x⟩, t⟩, he, rfl⟩
-      simp only [checkNonceSUF, fun k => reconstructPadFn_apply_of_mem_of_nodup hash k he hnodup,
-        PMF.bind_const]
-      refine ((map_true_mono seed fun k _ hcheck => ?_).trans
-        (hh.bind_recovered_offset_le m out.1.1 t out.2)).trans (le_max_left _ _)
-      simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
-        decide_eq_false_iff_not, decide_eq_true_iff] at hcheck
-      rcases hcheck with ⟨⟨-, hnotmem⟩, hv⟩
-      have valid := (verify_eq_true_iff _ _ _ _ _).mp hv
-      have hne : out.1.1 ≠ m := by
-        rintro rfl
-        obtain rfl : t = out.2 := by simpa only [add_neg_cancel_left] using valid
-        exact hnotmem he
-      simp [hne, valid]
-    · rw [PMF.bind_apply]
-      refine (tsum_mul_le_of_forall_le seed fun k => ?_).trans (le_max_right _ _)
-      refine (bind_apply_mono_on_support (PMF.uniformOfFintype (N → Y))
-        (g := fun table => PMF.pure (verify hash k (table out.1.2) out.1.1 out.2)) true
-        fun table _ => ?_).trans_eq ?_
-      · simp only [checkNonceSUF, reconstructPadFn_apply_of_not_mem hash k hx]
-        cases decide (tr.map (fun e => e.1.2)).Nodup && !tr.contains out <;> simp
-      rw [PMF.bind_uniformOfFintype_update out.1.2]
-      simpa only [Function.update_self, PMF.bind_const] using
-        uniform_bind_verify_apply_true hash k out.1.1 out.2
+      refine (bind_apply_mono_on_support seed true fun k _ => ?_).trans
+        ((hh.bind_recovered_offset_le m out.1.1 t out.2).trans (le_max_left _ _))
+      have hpoint := map_true_mono (PMF.uniformOfFintype (N → Y))
+        (E := fun table => checkNonceSUF hash k (reconstructPadFn hash k tr table) tr out)
+        (F := fun _ => decide (out.1.1 ≠ m) &&
+          decide (hash k out.1.1 + (-hash k m + t) = out.2)) fun table _ hcheck => by
+        obtain ⟨hne, hdiff⟩ := difference_of_checkNonceSUF_reusedNonce hash k tr table he hcheck
+        simp [hne, (add_recovered_offset_eq_iff (hash k m) (hash k out.1.1) t out.2).mpr hdiff]
+      simpa only [PMF.map, Function.comp_def, PMF.bind_const] using hpoint
+    · exact (seed_uniform_checkNonceSUF_freshNonce_le seed hash tr hx).trans (le_max_right _ _)
   · simp [checkNonceSUF, hnodup]
 
 /-- The ideal nonce-based Carter–Wegman SUF-CMA experiment ([BonehShoup2023], Section 7.5.1,
