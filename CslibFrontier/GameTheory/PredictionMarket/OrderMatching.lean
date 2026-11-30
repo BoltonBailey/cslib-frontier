@@ -248,22 +248,22 @@ theorem hasDivisibleMatch_iff_exists_unit_sum (O : List CompoundOrder) :
 /-! ### Finite-variable projection, Farkas duality, and small integer certificates -/
 
 /-- All variable occurrences across all event and conditioning formulas of `O`. -/
-private def orderVars (O : List CompoundOrder) : List ℕ :=
+@[expose] def orderVars (O : List CompoundOrder) : List ℕ :=
   O.flatMap fun o => o.event.vars ++ o.condition.vars
 
 /-- Assignment described by a certificate bit-list `bits` along the variable occurrences
 `orderVars O` (analogous to `SAT.assignment`). -/
-private def orderAssignment (O : List CompoundOrder) (bits : List Bool) (v : ℕ) : Bool :=
+@[expose] def orderAssignment (O : List CompoundOrder) (bits : List Bool) (v : ℕ) : Bool :=
   bits.getD ((orderVars O).idxOf v) false
 
 /-- Integer-scaled trader payoff `(q.den * p.den) * orderPayoff o ω`, avoiding rational division
 during certificate verification. -/
-private def intOrderPayoff (o : CompoundOrder) (ω : ℕ → Bool) : ℤ :=
+@[expose] def intOrderPayoff (o : CompoundOrder) (ω : ℕ → Bool) : ℤ :=
   if o.condition.eval ω then
     o.quantity.num * ((if o.event.eval ω then (o.price.den : ℤ) else 0) - o.price.num)
   else 0
 
-private theorem intOrderPayoff_cast_eq (o : CompoundOrder) (ω : ℕ → Bool) :
+theorem intOrderPayoff_cast_eq (o : CompoundOrder) (ω : ℕ → Bool) :
     (intOrderPayoff o ω : ℝ) =
       (o.quantity.den : ℝ) * (o.price.den : ℝ) * orderPayoff o ω := by
   have hqd : (o.quantity.den : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr o.quantity.den_nz
@@ -283,7 +283,7 @@ private theorem intOrderPayoff_cast_eq (o : CompoundOrder) (ω : ℕ → Bool) :
     ring
   · simp
 
-private theorem orderPayoff_congr {o : CompoundOrder} {ω₁ ω₂ : ℕ → Bool}
+theorem orderPayoff_congr {o : CompoundOrder} {ω₁ ω₂ : ℕ → Bool}
     (h : ∀ v ∈ o.event.vars ++ o.condition.vars, ω₁ v = ω₂ v) :
     orderPayoff o ω₁ = orderPayoff o ω₂ := by
   have he : o.event.eval ω₁ = o.event.eval ω₂ :=
@@ -292,7 +292,7 @@ private theorem orderPayoff_congr {o : CompoundOrder} {ω₁ ω₂ : ℕ → Boo
     CNF.eval_congr fun v hv => h v (List.mem_append_right _ hv)
   simp only [orderPayoff, he, hc]
 
-private theorem orderAssignment_vars_map (O : List CompoundOrder) (ω : ℕ → Bool) {v : ℕ}
+theorem orderAssignment_vars_map (O : List CompoundOrder) (ω : ℕ → Bool) {v : ℕ}
     (hv : v ∈ orderVars O) :
     orderAssignment O ((orderVars O).map ω) v = ω v := by
   simp [orderAssignment, List.getD_eq_getElem?_getD, List.idxOf_lt_length_iff.mpr hv]
@@ -315,7 +315,7 @@ private theorem exists_evalState_eq_orderPayoff (O : List CompoundOrder) (ω : �
   have hvO : v ∈ orderVars O := List.mem_flatMap.mpr ⟨o, ho, hv⟩
   rw [evalState, hofFn, orderAssignment_vars_map O ω hvO]
 
-private theorem length_orderVars_le (O : List CompoundOrder) :
+theorem length_orderVars_le (O : List CompoundOrder) :
     (orderVars O).length ≤ (encOrderList O).length := by
   have h1 : (orderVars O).length =
       (O.map fun o => o.event.vars.length + o.condition.vars.length).sum := by
@@ -831,14 +831,14 @@ private theorem exists_farkasCertCheck_of_notMem {O : List CompoundOrder}
       omega
     · exact Nat.mul_le_mul_right _ hcert_len
 
-@[local fun_prop]
-private theorem computableInPolyTime_orderVars :
+@[fun_prop]
+theorem computableInPolyTime_orderVars :
     ComputableInPolyTime orderVars encOrderList (encList encNat) := by
   unfold orderVars
   fun_prop
 
-@[local fun_prop]
-private theorem computableInPolyTime_orderAssignment :
+@[fun_prop]
+theorem computableInPolyTime_orderAssignment :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × ℕ => orderAssignment p.1.1 p.1.2 p.2)
       (encPair (encPair encOrderList encBits) encNat) encBool := by
@@ -849,8 +849,8 @@ private theorem computableInPolyTime_orderAssignment :
     (ComputableInPolyTime.snd (encPair encOrderList encBits) encNat)
   exact ComputableInPolyTime.bitsGetDWithInput (by fun_prop) hidx false
 
-@[local fun_prop]
-private theorem computableInPolyTime_intOrderPayoff :
+@[fun_prop]
+theorem computableInPolyTime_intOrderPayoff :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × CompoundOrder =>
         intOrderPayoff p.2 (orderAssignment p.1.1 p.1.2))

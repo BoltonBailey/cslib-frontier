@@ -3678,6 +3678,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Con
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Sound
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.CircuitPRG
 public import CslibFrontier.Algorithms.Lean.StableMatching.DeferredAcceptance
+public import CslibFrontier.GameTheory.PredictionMarket.IndivisibleMatching
 public import CslibFrontier.Probability.Entropy.Fano
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Bareiss
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.BuildEntries
