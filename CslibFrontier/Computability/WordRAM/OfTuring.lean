@@ -254,10 +254,8 @@ section Exec
 
 variable {w : ℕ} {x : Data (regs k)}
 
-private theorem execWithin_skip : ExecWithin w (skip (k := k)) x x 1 := by
-  have h := ExecWithin.copy (B := .additive) (w := w) (x := x) (d := rZero) (s := rZero)
-  have hx : x.set rZero (x.regs rZero) = x := by ext <;> simp [Data.set]
-  rwa [hx] at h
+private theorem execWithin_skip : ExecWithin w (skip (k := k)) x x 1 :=
+  ExecWithin.copy_self
 
 private theorem execWithin_add {d i j : Fin (regs k)} (h : Fits w (x.regs i + x.regs j)) :
     ExecWithin w (addC d i j) x (x.set d (x.regs i + x.regs j)) 1 :=

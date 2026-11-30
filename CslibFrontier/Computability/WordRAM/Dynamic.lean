@@ -256,11 +256,7 @@ def ofCanonical {State : Type u} {O : Type v} {Result : O → Type}
   ready _ _ := True
   time := 1
   execute {s x} o a hr _ _ hd := by
-    have hs : (x : Data r).set i (x.regs i) = x := by
-      cases x
-      simp only [Data.set, Function.update_eq_self]
-    refine ⟨x, ?_, canonical o a hr hd, hr, rfl, rfl⟩
-    simpa only [hs] using (ExecWithin.copy (B := B) (w := w) (x := x) (d := i) (s := i))
+    exact ⟨x, ExecWithin.copy_self, canonical o a hr hd, hr, rfl, rfl⟩
 
 end NativeResultRecoding
 

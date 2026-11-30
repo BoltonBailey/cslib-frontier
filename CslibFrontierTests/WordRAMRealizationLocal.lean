@@ -161,13 +161,8 @@ private noncomputable def cellBase (w : ℕ) (h1 : Fits w 1) :
     · simp [program, y, Data.set]
   setup_exec := by
     intro x hx _ hfront _ hzero
-    have hself : x.set (reg 2) (x.regs (reg 2)) = x := by
-      apply Data.ext
-      · exact Function.update_eq_self _ _
-      · rfl
-    have he : ExecWithin (B := .exact) w (.op (.copy (reg 2) (reg 2))) x x 1 := by
-      simpa only [hself] using
-        (ExecWithin.copy (B := .exact) (w := w) (d := reg 2) (s := reg 2) (x := x))
+    have he : ExecWithin (B := .exact) w (.op (.copy (reg 2) (reg 2))) x x 1 :=
+      ExecWithin.copy_self
     exact ⟨x, he, hfront, ⟨hx, hzero 0 (by simp [Block.mem_footprint, Block.Owns]), hfront⟩,
       le_rfl, Modifies.refl _ _⟩
 

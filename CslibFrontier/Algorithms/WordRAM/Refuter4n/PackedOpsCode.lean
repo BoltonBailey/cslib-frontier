@@ -383,9 +383,8 @@ private theorem exec_copyArgB {w : ℕ} (src : Fin 32) (x : Data 32) :
     ∃ y, ExecWithin w (.op (.copy Reg.argB src) : Code .standard 32) x y 1 ∧ y.mem = x.mem ∧
       y.regs Reg.argB = x.regs src ∧
       ∀ j : Fin 32, j ≠ Reg.argB → y.regs j = x.regs j := by
-  refine ⟨x.set Reg.argB (x.regs src), ⟨1, le_rfl, .op rfl⟩, rfl, ?_, fun j hj => ?_⟩
-  · simp [Data.set]
-  · simp [Data.set, Function.update_of_ne hj]
+  exact ⟨_, ExecWithin.copy, Data.set_mem .., by simp,
+    fun j hj => by rw [Data.set_regs, Function.update_of_ne hj]⟩
 
 open Reg in
 /-- `PackedState.dropTrivialEqn` on the image: the equation word `Reg.eqnIdx` becomes `0`
@@ -714,7 +713,7 @@ theorem exec_swapCode {w x Q u : ℕ} {L : Layout} {P : PackedState} (y₀ : Dat
     (B₃.trans ((r₂ _ (by decide) (by decide)).trans ((r₁ _ (by decide)).trans hQ))) hf0
     (by
       rw [m₃, Nat.add_zero, hI₂.params]
-      exact Nat.xor_lt_two_pow hpar (Nat.lt_of_le_of_lt Nat.and_le_left hpar)) hfQ
+      exact clearBit_lt hpar) hfQ
   have hI₄ : Stored ⟨b, N, E, n⟩ { P with params := setBit (clearBit P.params x) Q } y₄.mem := by
     rw [m₄, m₃, Nat.add_zero, hI₂.params]; exact hI₂.withParams _
   obtain ⟨y₅, e₅, m₅, r₅⟩ := exec_clearMaskAt (k := 1) y₄
@@ -735,7 +734,7 @@ theorem exec_swapCode {w x Q u : ℕ} {L : Layout} {P : PackedState} (y₀ : Dat
       ((hk₆ _ (by decide) (by decide) (by decide)).trans hx))) hf1
     (by
       rw [m₆, hI₅.aux]
-      exact Nat.xor_lt_two_pow haux (Nat.lt_of_le_of_lt Nat.and_le_left haux)) hfx
+      exact clearBit_lt haux) hfx
   have hI₇ : Stored ⟨b, N, E, n⟩
       { P with params := setBit (clearBit P.params x) Q, aux := setBit (clearBit P.aux Q) x }
       y₇.mem := by

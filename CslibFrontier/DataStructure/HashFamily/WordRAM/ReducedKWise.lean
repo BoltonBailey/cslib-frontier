@@ -870,9 +870,8 @@ private theorem seqAsc_exec {w : ℕ} (f : ℕ → Code .exact 240) (step : ℕ)
     ∃ y, Exec w (seqAsc f n) x y (n * step + 1) ∧ P n y := by
   induction n with
   | zero =>
-    have hxself : x.set 0 (x.regs 0) = x := by cases x; simp [Data.set]
-    exact ⟨x, by simpa only [seqAsc, Nat.zero_mul, Nat.zero_add, hxself] using
-      (Exec.copy (B := .exact) (w := w) (d := 0) (s := 0) (x := x)), hx⟩
+    exact ⟨x, by simpa only [seqAsc, Nat.zero_mul, Nat.zero_add] using
+      (Exec.copy_self (B := .exact) (w := w) (d := 0) (x := x)), hx⟩
   | succ n ih =>
     obtain ⟨y, hy_exec, hy_P⟩ := ih fun i hi => hstep i (Nat.lt_succ_of_lt hi)
     obtain ⟨z, hz_exec, hz_P⟩ := hstep n (Nat.lt_succ_self n) y hy_P

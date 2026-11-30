@@ -49,6 +49,9 @@ is below `N`, so the extra columns are zero and the answer is the same
 
 * `Cslib.Algorithms.WordRAM.Refuter4n.unitWord_eq`, `swapWord_eq`: the words are packed dense
   rows.
+* `Cslib.Algorithms.WordRAM.Refuter4n.sum_map_two_pow_filter_range_lt`: a sum of `2 ^ i` over
+  the indices `i < j` that pass a test is below `2 ^ j`; hence `pFindAffineRep_snd_lt`: the mask
+  of `pFindAffineRep` is below `2 ^ N`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.pEvaluateAux_eq`, `Rep.pFindAffineRep_eq`: on a
   bounded well-formed represented state, the packed oracle is `evaluateAux` and `findAffineRep` at
   every auxiliary variable.
@@ -123,6 +126,18 @@ unit assignment changes the value. -/
   let c := pEvaluateAux N E a P (fun _ => false)
   (c, (((List.range N).filter fun y =>
     P.params.testBit y && (pEvaluateAux N E a P (fun j => j == y) != c)).map (2 ^ ·)).sum)
+
+/-- A sum of the powers `2 ^ i` over the indices `i < j` that pass a test is below `2 ^ j`. -/
+theorem sum_map_two_pow_filter_range_lt (j : ℕ) (q : ℕ → Bool) :
+    (((List.range j).filter q).map (2 ^ ·)).sum < 2 ^ j := by
+  rw [← List.sum_toFinset (fun i => 2 ^ i) (List.nodup_range.filter _)]
+  exact maskOf_lt fun i hi => List.mem_range.1 (List.mem_of_mem_filter (List.mem_toFinset.1 hi))
+
+/-- The mask of `pFindAffineRep` is below `2 ^ N`. -/
+theorem pFindAffineRep_snd_lt (N E a : ℕ) (P : PackedState) :
+    (pFindAffineRep N E a P).2 < 2 ^ N := by
+  dsimp only [pFindAffineRep]
+  exact sum_map_two_pow_filter_range_lt N _
 
 /-! ### Correctness of the oracle -/
 

@@ -68,10 +68,7 @@ theorem oneRoot_zero {w capacity : ℕ} (x : Data 128) (hx : x.Bounded w)
     simpa only [Data.comap_regs, List.length_append, List.length_cons, List.length_nil,
       Nat.reduceAdd] using hrb.length_eq
   have hclen : c.regs (registers WordStack.len) = 0 := hrc.length_eq
-  have hcopy : Exec (B := .standard) w (.op (.copy (slot 0) (slot 0))) c c 1 := by
-    convert (Exec.copy (B := Basis.standard) (w := w) (x := c)
-      (d := slot 0) (s := slot 0)) using 1
-    ext i <;> simp [Data.set]
+  have hcopy : Exec (B := .standard) w (.op (.copy (slot 0) (slot 0))) c c 1 := Exec.copy_self
   have hbody : Exec w body b c 101 :=
     hc.seq (Exec.branch_pos (by change c.regs (slot 0) = c.regs zero; omega) hcopy)
   have hl : Exec w loop b c 105 := Exec.loop_once

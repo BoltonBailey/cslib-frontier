@@ -158,10 +158,7 @@ theorem exec_indexedChildren {w F n k c u e p cp : ℕ} (ds : List (Fin 9))
       (∀ i, ¬IndexedPushLocal i → y.regs i = x.regs i) := by
   induction ds generalizing n x with
   | nil =>
-    let y := x.set Reg.temporary (x.regs Reg.temporary)
-    have hy : ExecWithin w (indexedChildren []) x y 1 := ExecWithin.copy
-    exact ⟨y, hy, by simpa [y, Reg.top, Reg.temporary] using hn, rfl,
-      fun i hi => hy.regs_eq (indexedChildren_preserves [] i hi)⟩
+    exact ⟨x, ExecWithin.copy_self, by simpa using hn, rfl, fun _ _ => rfl⟩
   | cons d ds ih =>
     obtain ⟨a, ha, ac, au, ae, am, af⟩ := exec_indexedSetup d x hc hu he hp h1
       (hfit.of_le (by omega))

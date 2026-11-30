@@ -86,13 +86,8 @@ noncomputable def resultRecoding :
     (subroutineImpl hS hK).toStandard.decode o x.regs
   time := 1
   execute {s x} o a hr _ hready hd := by
-    have hs : x.set Program.code.output (x.regs Program.code.output) = x := by
-      cases x
-      simp only [Data.set, Function.update_eq_self]
-    refine ⟨x, ?_, (nativeObservation_eq_some_iff o x.regs a).mp (hready.trans hd), hr, rfl, rfl⟩
-    simpa only [hs] using
-      (ExecWithin.copy (B := Basis.standard) (w := w) (x := x)
-        (d := Program.code.output) (s := Program.code.output))
+    exact ⟨x, ExecWithin.copy_self,
+      (nativeObservation_eq_some_iff o x.regs a).mp (hready.trans hd), hr, rfl, rfl⟩
 
 private theorem result_ready {s : (indexedMinPQSpec n K).State}
     {x y : Data Program.registers} {o : IndexedMinPQ.Op n} {N : ℕ}

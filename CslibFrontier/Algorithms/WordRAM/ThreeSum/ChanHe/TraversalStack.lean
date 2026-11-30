@@ -218,8 +218,7 @@ theorem pushRecord_exec (reg : Fin 9 → Fin r) (hi : Function.Injective reg)
   induction n generalizing x vs with
   | zero =>
     refine ⟨x, ?_, hr, fun _ _ => rfl, fun _ _ => rfl⟩
-    simpa [pushRecord, Data.set] using
-      (Exec.copy (B := .standard) (w := w) (x := x) (d := idle) (s := idle))
+    simpa [pushRecord] using Exec.copy_self (B := .standard) (w := w) (x := x) (d := idle)
   | succ n ih =>
     let q := (x.set (reg tag) 0).set (reg arg) (x.regs (src (Fin.last n)))
     have hp : Exec (B := .standard) w
@@ -265,8 +264,7 @@ theorem popRecord_exec (reg : Fin 9 → Fin r) (hi : Function.Injective reg)
   induction n generalizing x with
   | zero =>
     refine ⟨x, ?_, hr, fun i => Fin.elim0 i, fun _ _ => rfl, fun _ _ _ => rfl⟩
-    simpa [popRecord, Data.set] using
-      (Exec.copy (B := .standard) (w := w) (x := x) (d := idle) (s := idle))
+    simpa [popRecord] using Exec.copy_self (B := .standard) (w := w) (x := x) (d := idle)
   | succ n ih =>
     rw [List.ofFn_succ, List.cons_append] at hr
     let q := (x.set (reg tag) 1).set (reg arg) 0

@@ -1889,7 +1889,7 @@ private theorem pushBody_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.word
     unfold pushTail
     by_cases hvs : v = inst.s
     · wram_exec [hx₁_cur, hx₁_ctx.hrs, congrArg Fin.val hvs]
-      rw [show x₁.set rVal (x₁.regs rVal) = x₁ from Data.ext (Function.update_eq_self _ _) rfl]
+      rw [Data.set_eq_self]
       obtain ⟨hca, hframe⟩ := hpost_push x₁.mem (fun _ _ => rfl) fun w hw_ne => by
         rcases eq_or_ne w u with rfl | hwu
         · rw [hx₁_mem, Function.update_self]
@@ -2621,7 +2621,7 @@ private theorem cutAndOutputCode_spec (inst : Instance) {w : ℕ} (hw : Fits w i
           Nat.sub_lt hk_pos Nat.one_pos⟩
       · have hne_emp : ¬ EmptyLevel k := fun ⟨_, _, hne⟩ => hne v hvk
         wram_exec [hr1, hy₂_ctx.hzero, hy₂_cur, hk_pos, hy₂_ctx.hone, hf_km1]
-        rw [show y₂.set rVal (y₂.regs rVal) = y₂ from Data.ext (Function.update_eq_self _ _) rfl]
+        rw [Data.set_eq_self]
         refine ⟨⟨hy₂_ctx.set (by decide), hy₂_mem, hy₂_acc,
           (Nat.sub_le k 1).trans_lt hycur_lt, hy₂_min.symm ▸ hymin_le,
           fun (hm : y₂.regs rMinH = inst.n) j (hj₁ : k - 1 < j) => ?_,

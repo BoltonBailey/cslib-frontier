@@ -146,12 +146,8 @@ theorem exec_moves (w : ℕ) (xs : List (Fin registers × Fin registers)) (x : D
     Exec w (moves xs) x (moved xs x) (xs.length + 1) := by
   induction xs generalizing x with
   | nil =>
-    have he : x.set 39 (x.regs 39) = x := by
-      ext i
-      · simp only [Data.set_regs, Function.update_eq_self]
-      · rfl
-    simpa only [moves, moved, List.foldl_nil, List.length_nil, Nat.zero_add, he] using
-      (Exec.copy (B := .standard) (w := w) (d := 39) (s := 39) (x := x))
+    simpa only [moves, moved, List.foldl_nil, List.length_nil, Nat.zero_add] using
+      (Exec.copy_self (B := .standard) (w := w) (d := 39) (x := x))
   | cons p xs ih =>
     simpa only [moves, moved, List.foldl_cons, List.length_cons, Nat.add_comm,
       Nat.add_left_comm, Nat.add_assoc] using

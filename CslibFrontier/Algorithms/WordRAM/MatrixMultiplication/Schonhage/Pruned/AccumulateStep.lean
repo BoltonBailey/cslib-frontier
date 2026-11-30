@@ -56,7 +56,7 @@ theorem exec_accumulateDispatch {w : ℕ} {a b : ℤ}
       by simpa only [hsel, ↓reduceIte] using hmem, fun i hi => hyr i (fun h => hi (Or.inl h))⟩
   · exact ⟨x.set temporary (x.regs temporary),
       (exec_selectDigit_skip hd h9 hsel).mono (by decide), by simp [hsel],
-      fun i _ => by simp only [Data.set_regs, Function.update_eq_self]⟩
+      fun i _ => by rw [Data.set_eq_self]⟩
 
 /-- Registers changed by loading, dispatching and advancing one parent query. -/
 def AccumulateStepLocal (i : Fin registers) : Prop :=

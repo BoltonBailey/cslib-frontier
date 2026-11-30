@@ -215,10 +215,8 @@ private abbrev rTmp1 : Fin 18 := 17
 private def nop : Code .standard 18 :=
   ram[ rZero ← rZero ]
 
-private theorem exec_nop {w : ℕ} (s : Data 18) : ExecWithin w nop s s 1 := by
-  have he : Exec w nop s (s.set rZero (s.regs rZero)) 1 := Exec.copy
-  convert he.within
-  ext i <;> simp [Data.set]
+private theorem exec_nop {w : ℕ} (s : Data 18) : ExecWithin w nop s s 1 :=
+  ExecWithin.copy_self
 
 private def dpBaseStep : Code .standard 18 :=
   ram[ rDpBase ← rDpBase + rN; rT ← rT + rOne ]

@@ -28,7 +28,8 @@ bounds added along sequences:
 
 * `Cslib.WordRAM.ExecWithin.const`, `….alu`, `….copy`, `….load`, `….store`: forward rules for
   the data instructions, with the resulting data in closed form, and `….bin`, `….width` for the
-  operations of the standard basis;
+  operations of the standard basis; `….copy_self` (from `Cslib.WordRAM.Exec.copy_self` at the
+  exact clock): a register copied into itself changes nothing;
 * `Cslib.WordRAM.ExecWithin.seq`, `….branch_pos`, `….branch_neg`: sequencing and conditionals;
 * `Cslib.WordRAM.ExecWithin.loop`: a loop through an explicit family of states, and
   `Cslib.WordRAM.ExecWithin.loop_invariant`: a loop with an invariant and a decreasing measure,
@@ -253,6 +254,11 @@ theorem alu {f : B.Op} {args : Fin (B.Arity f) → Fin r} {v : ℕ}
 /-- Copying register `s` into register `d` takes one instruction. -/
 theorem copy : Exec (B := B) w (.op (.copy d s)) x (x.set d (x.regs s)) 1 := .op rfl
 
+/-- Copying a register into itself takes one instruction and leaves the data unchanged. -/
+theorem copy_self : Exec (B := B) w (.op (.copy d d)) x x 1 := by
+  have h := copy (B := B) (w := w) (x := x) (d := d) (s := d)
+  rwa [Data.set_eq_self] at h
+
 /-- Loading the memory cell at register `a` into register `d` takes one instruction. -/
 theorem load : Exec (B := B) w (.op (.load d a)) x (x.set d (x.mem (x.regs a))) 1 := .op rfl
 
@@ -429,6 +435,11 @@ theorem alu {f : B.Op} {args : Fin (B.Arity f) → Fin r} {v : ℕ}
 /-- Copying register `s` into register `d` executes within one instruction. -/
 theorem copy : ExecWithin (B := B) w (.op (.copy d s)) x (x.set d (x.regs s)) 1 :=
   Exec.copy.within
+
+/-- Copying a register into itself executes within one instruction and leaves the data
+unchanged. -/
+theorem copy_self {d : Fin r} : ExecWithin (B := B) w (.op (.copy d d)) x x 1 :=
+  Exec.copy_self.within
 
 /-- Loading the memory cell at register `a` into register `d` executes within one instruction. -/
 theorem load : ExecWithin (B := B) w (.op (.load d a)) x (x.set d (x.mem (x.regs a))) 1 :=

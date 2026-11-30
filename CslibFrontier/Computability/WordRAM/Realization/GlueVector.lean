@@ -226,10 +226,8 @@ def Witness.glueVectorOfScalars (input : δ ↪ (Fin k → ℕ)) (output : α �
             ∀ j, (∀ z, scratch z ≠ j) → (∀ i ∈ is, dst i ≠ j) → b.regs j = a.regs j := by
         induction is generalizing a with
         | nil =>
-          have hself : ExecWithin (B := B) w (.op (.copy (scratch 0) (scratch 0))) a a 1 := by
-            convert (ExecWithin.copy (B := B) (w := w) (d := scratch 0) (s := scratch 0)
-              (x := a)) using 1
-            apply Data.ext <;> simp [Data.set]
+          have hself : ExecWithin (B := B) w (.op (.copy (scratch 0) (scratch 0))) a a 1 :=
+            ExecWithin.copy_self
           exact ⟨a, hself, rfl, ha, by simp, fun _ _ _ => rfl⟩
         | cons i is ih =>
           obtain ⟨b, hb, hbm, hbs, hbo, hbf⟩ := hruni i a ha

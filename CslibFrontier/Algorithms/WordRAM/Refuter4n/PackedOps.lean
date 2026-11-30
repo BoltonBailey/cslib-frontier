@@ -53,6 +53,8 @@ packed rows. A literal `ℓ` enters as its argument code `argCode ℓ.arg` and n
 
 ## Main results
 
+* `Cslib.Algorithms.WordRAM.Refuter4n.clearBit_lt`: clearing a bit keeps a mask below a power of
+  two.
 * `Cslib.Algorithms.WordRAM.Refuter4n.testBit_eqnWord`, `argCode_eq_node`: the bits of an
   equation word, and the codes of nodes.
 * `Cslib.Algorithms.WordRAM.Refuter4n.maskOf_erase`, `maskOf_insert`, `substRow_rowOf`,
@@ -90,6 +92,10 @@ variable {n : ℕ}
 /-- Clear bit `i` of the mask `m`. -/
 @[expose] def clearBit (m i : ℕ) : ℕ :=
   m ^^^ (m &&& 2 ^ i)
+
+/-- Clearing a bit keeps a mask below a power of two. -/
+theorem clearBit_lt {m w i : ℕ} (hm : m < 2 ^ w) : clearBit m i < 2 ^ w :=
+  Nat.xor_lt_two_pow hm (Nat.lt_of_le_of_lt Nat.and_le_left hm)
 
 /-- Set bit `i` of the mask `m`. -/
 @[expose] def setBit (m i : ℕ) : ℕ :=

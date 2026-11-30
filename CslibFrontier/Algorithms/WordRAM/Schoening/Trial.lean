@@ -232,9 +232,8 @@ theorem flip_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ} (hw : Fits w
     have hneg := ExecRandLaw.branch_neg (pos := ram[ len ← len - one; var ← rand len; ⟪flipRest⟫ ])
       hc (ExecRandLaw.of_execWithin (f := fun y => assignmentAt y.mem A n)
         (P := fun y => Frame φ C A M y ∧ ∀ i < n, y.mem (A + i) ≤ 1)
-        (ExecWithin.copy (B := .standard) (w := w) (d := len) (s := len)
-          (x := x.set len c.length))
-        ⟨hx₁.set (by decide) _, by simpa using hbits⟩)
+        (ExecWithin.copy_self (B := .standard) (w := w) (d := len) (x := x.set len c.length))
+        ⟨hx₁, by simpa using hbits⟩)
     rw [hℓ] at hload
     refine ((ExecRandLaw.seq_det hload (by rw [← hℓ]; exact hneg)).congr_law ?_).mono
       (fun _ h => h) (by omega) (by omega)
@@ -356,12 +355,12 @@ theorem stepBody_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ}
     simp only [hfu] at hr₁
     have hc : ¬(Cond.eq found one).Holds y₁ := by simp [Cond.holds_eq, hr₁, hx₁.one_eq]
     have hrun := hy₁.seq ((ExecWithin.branch_neg (pos := flip) hc
-      (ExecWithin.copy (B := .standard) (w := w) (d := found) (s := found) (x := y₁))).seq
+      (ExecWithin.copy_self (B := .standard) (w := w) (d := found) (x := y₁))).seq
       (hinc _ (by simpa +decide using hx₁.one_eq) (by simpa +decide using hc₁)))
     have h := ExecRandLaw.of_execWithin (f := fun y => assignmentAt y.mem A n)
       (P := fun y => (Frame φ C A M y ∧ ∀ i < n, y.mem (A + i) ≤ 1) ∧
         y.regs cnt = x.regs cnt + 1 ∧ y.regs steps = x.regs steps) hrun
-      ⟨⟨(hx₁.set (by decide) _).set (by decide) _, by simpa [hm₁] using hbits⟩,
+      ⟨⟨hx₁.set (by decide) _, by simpa [hm₁] using hbits⟩,
         by simp, by simpa +decide using hs₁⟩
     refine (h.congr_law ?_).mono (fun _ h => h) (by omega) (by omega)
     simp only [stepLaw, hfu, Data.set_mem, hm₁]

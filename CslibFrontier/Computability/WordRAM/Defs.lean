@@ -297,6 +297,11 @@ theorem set_regs (x : Data r) (i : Fin r) (v : ℕ) :
 @[simp]
 theorem set_mem (x : Data r) (i : Fin r) (v : ℕ) : (x.set i v).mem = x.mem := rfl
 
+/-- Setting a register to its own value leaves the data unchanged. -/
+theorem set_eq_self (x : Data r) (i : Fin r) : x.set i (x.regs i) = x := by
+  cases x
+  simp only [set, Function.update_eq_self]
+
 /-- Setting a register twice keeps the second value. -/
 theorem set_set (x : Data r) (i : Fin r) (u v : ℕ) : (x.set i u).set i v = x.set i v := by
   simp only [set, Function.update_idem]

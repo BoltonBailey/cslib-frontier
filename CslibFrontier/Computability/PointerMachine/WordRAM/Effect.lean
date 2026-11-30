@@ -28,9 +28,8 @@ variable {M : Model} {L : Layout}
 namespace Scalars
 
 private theorem nop_spec {w : ℕ} (y : Cslib.WordRAM.Data (regCount L)) :
-    ExecWithin w (.op (.copy (zeroReg L) (zeroReg L)) : Code .standard _) y y 1 := by
-  simpa [Cslib.WordRAM.Data.set] using
-    (ExecWithin.copy (B := .standard) (w := w) (x := y) (d := zeroReg L) (s := zeroReg L))
+    ExecWithin w (.op (.copy (zeroReg L) (zeroReg L)) : Code .standard _) y y 1 :=
+  ExecWithin.copy_self
 
 private theorem access_spec {e : M.Value ↪ ℕ} {w : ℕ} {x target : State M L}
     {y : Cslib.WordRAM.Data (regCount L)} (h : Repr e x y) (hv : x.Valid)

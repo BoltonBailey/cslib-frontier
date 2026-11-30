@@ -130,7 +130,7 @@ theorem exec_scanDispatch {w : ℕ} (child : Bool) (x : Data registers) (q : ℕ
   · obtain rfl : child = true := by cases child <;> simp_all [selected]
     refine ⟨x.set temporary (x.regs temporary),
       (exec_selectDigit_skip hdigit h9 hsel).mono (by decide), ?_, by simp [hsel],
-      fun _ _ => by simp only [Data.set_regs, Function.update_eq_self]⟩
+      fun _ _ => by rw [Data.set_eq_self]⟩
     wram_simp
     simp [hsel]
 

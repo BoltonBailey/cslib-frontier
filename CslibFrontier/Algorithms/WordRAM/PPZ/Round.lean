@@ -479,13 +479,14 @@ theorem roundBodyWith_law {φ : CNF (Fin n)} {C Tb w T : ℕ} {M : ℕ → ℕ}
       · rw [hfo] at hzr
         have hc : ¬(Cond.eq res two).Holds z := by
           cases b <;> simp [Cond.holds_eq, hzr, hfz.two_eq, optCode]
-        have hcp := ExecWithin.copy (B := .standard) (w := w) (d := res) (s := res) (x := z)
-        rw [hzr] at hcp
+        have hcp := ExecWithin.copy_self (B := .standard) (w := w) (d := res) (x := z)
+        have hb : z = z.set res b.toNat := by
+          rw [show b.toNat = z.regs res by simp [hzr, optCode], Data.set_eq_self]
         refine ((ExecRandLaw.branch_neg (pos := ram[ res ← rand one ]) hc
-          (ExecRandLaw.of_execWithin (f := F) hcp ⟨b, by simp [optCode]⟩)).congr_law ?_).mono
+          (ExecRandLaw.of_execWithin (f := F) hcp ⟨b, hb⟩)).congr_law ?_).mono
           (fun _ h => h) le_rfl (Nat.zero_le _)
         rw [stepWith_of_eq_some hfo, PMF.pure_map]
-        simp +decide [F, hjz, optCode]
+        simp +decide [F, hjz, hzr, optCode]
     have hall := ExecRandLaw.seq_det hswap (ExecRandLaw.seq_det hz
       (ExecRandLaw.seq_det_right hbit fun z' ⟨b, hz'⟩ => hz' ▸ hstore b))
     refine (hall.congr_law ?_).mono (fun _ h => h) (by omega) le_rfl

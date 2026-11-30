@@ -68,8 +68,8 @@ private theorem inputLoads_exec {r k w : ℕ} (ptr : Fin r) (src : Fin k → Fin
       ∀ j, j ≠ ptr → (∀ i, src i ≠ j) → y.regs j = x.regs j := by
   induction k generalizing offset x with
   | zero =>
-    exact ⟨x, by simpa [inputLoads, Data.set] using
-        ExecWithin.copy (B := .exact) (w := w) (x := x) (d := ptr) (s := ptr),
+    exact ⟨x, by simpa [inputLoads] using
+        ExecWithin.copy_self (B := .exact) (w := w) (x := x) (d := ptr),
       rfl, fun i => i.elim0, fun _ _ _ => rfl⟩
   | succ k ih =>
     let x₁ := x.set ptr (offset + 1)

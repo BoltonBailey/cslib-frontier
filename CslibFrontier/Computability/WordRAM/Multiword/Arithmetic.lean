@@ -245,7 +245,8 @@ theorem exec_truncating {w : ℕ} (hw : 2 ≤ w) (bs ds : List (Fin (r + 4)))
       hyf.1.trans hzf.1, fun i hi hid => (hyf.digit_regs hi hid).trans (hzf.2 i hi hid)⟩
   case neg =>
     have hc0 : z.regs borrow = 0 := by omega
-    have hyi (i : Fin (r + 4)) : (z.set borrow (z.regs borrow)).regs i = z.regs i := by simp
+    have hyi (i : Fin (r + 4)) : (z.set borrow (z.regs borrow)).regs i = z.regs i := by
+      rw [Data.set_eq_self]
     refine ⟨fun i hi => hyi i ▸ hzd i hi, ?_, hzf.1,
       fun i hi hid => (hyi i).trans (hzf.2 i hi hid)⟩
     rw [Multiword.value_congr fun i _ => hyi i]

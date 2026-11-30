@@ -115,9 +115,8 @@ theorem exec_run
       Bank.Encodes w y («prefix» v (k + fuel)) ∧ y.mem = x.mem := by
   induction fuel generalizing k x with
   | zero =>
-    exact ⟨x, by simpa [run, nop, Data.set] using
-      (ExecWithin.copy (B := .standard) (w := w) (x := x)
-        (d := Workspace.carry) (s := Workspace.carry)),
+    exact ⟨x, by simpa [run, nop] using
+      (ExecWithin.copy_self (B := .standard) (w := w) (x := x) (d := Workspace.carry)),
       by simpa only [Nat.add_zero] using hx, rfl⟩
   | succ fuel ih =>
     have hk : k < n := by omega

@@ -55,15 +55,6 @@ theorem pop_entry {r w base capacity : ℕ} (x : Data (registerCount r))
   exact ⟨y, hy, hs, hl, hm, hf,
     fun j => hframe _ (fun i => (controller_ne_preprocessing j i).symm)⟩
 
-private theorem copy_self {r w : ℕ} (x : Data (registerCount r)) :
-    Exec (B := .standard) w (.op (.copy
-      (preprocessingRegisters r (ChanHe.Traversal.slot 0))
-      (preprocessingRegisters r (ChanHe.Traversal.slot 0)))) x x 1 := by
-  convert (Exec.copy (B := Basis.standard) (w := w) (x := x)
-    (d := preprocessingRegisters r (ChanHe.Traversal.slot 0))
-    (s := preprocessingRegisters r (ChanHe.Traversal.slot 0))) using 1
-  ext i <;> simp [Data.set]
-
 /-- The actual dispatch preserves the pop result when fuel or any source column is empty. -/
 theorem body_skip {r w : ℕ} {x y : Data (registerCount r)} {e : ChanHe.Traversal.Entry}
     (solver : Code .standard (r + 7))
@@ -73,6 +64,9 @@ theorem body_skip {r w : ℕ} {x y : Data (registerCount r)} {e : ChanHe.Travers
     (hskip : e.fuel = 0 ∨ (e.data 0).length = 0 ∨
       (e.data 1).length = 0 ∨ (e.data 2).length = 0) :
     ExecWithin w (body solver) x y 107 := by
+  have hself : Exec (B := .standard) w (.op (.copy
+      (preprocessingRegisters r (ChanHe.Traversal.slot 0))
+      (preprocessingRegisters r (ChanHe.Traversal.slot 0)))) y y 1 := Exec.copy_self
   have hf : y.regs (preprocessingRegisters r (ChanHe.Traversal.slot 0)) = e.fuel := hl.1
   have hn₀ : y.regs (preprocessingRegisters r (ChanHe.Traversal.slot 2)) =
       (e.data 0).length := hl.2.2 0
@@ -82,25 +76,25 @@ theorem body_skip {r w : ℕ} {x y : Data (registerCount r)} {e : ChanHe.Travers
       (e.data 2).length := hl.2.2 2
   by_cases h₀ : e.fuel = 0
   · exact (hp.seq (Exec.branch_pos
-      (by change y.regs _ = y.regs _; omega) (copy_self y))).within.mono (by omega)
+      (by change y.regs _ = y.regs _; omega) hself)).within.mono (by omega)
   · by_cases h₁ : (e.data 0).length = 0
     · exact (hp.seq (Exec.branch_neg
         (by change ¬y.regs _ = y.regs _; omega)
         (Exec.branch_pos (by change y.regs _ = y.regs _; omega)
-          (copy_self y)))).within.mono (by omega)
+          hself))).within.mono (by omega)
     · by_cases h₂ : (e.data 1).length = 0
       · exact (hp.seq (Exec.branch_neg
           (by change ¬y.regs _ = y.regs _; omega)
           (Exec.branch_neg (by change ¬y.regs _ = y.regs _; omega)
             (Exec.branch_pos (by change y.regs _ = y.regs _; omega)
-              (copy_self y))))).within.mono (by omega)
+              hself)))).within.mono (by omega)
       · have h₃ : (e.data 2).length = 0 := by omega
         exact (hp.seq (Exec.branch_neg
           (by change ¬y.regs _ = y.regs _; omega)
           (Exec.branch_neg (by change ¬y.regs _ = y.regs _; omega)
             (Exec.branch_neg (by change ¬y.regs _ = y.regs _; omega)
               (Exec.branch_pos (by change y.regs _ = y.regs _; omega)
-                (copy_self y)))))).within.mono (by omega)
+                hself))))).within.mono (by omega)
 
 /-- A live descriptor takes all four actual negative guards before its complete visit. -/
 theorem body_live {r w T : ℕ} {x a y : Data (registerCount r)}

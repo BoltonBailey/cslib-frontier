@@ -113,11 +113,11 @@ theorem exec_expand {w L t F : ℕ} (η : OutStr L) (xs : List Term)
           fun q hq => by
             rw [bm, writeIndexedChildren_frame]
             simpa only [mid, ite_eq_left hspare, List.length_ofFn] using hq, bf⟩
-      · refine ⟨a.set Reg.temporary (a.regs Reg.temporary),
-          (ExecWithin.copy.branch_neg
+      · refine ⟨a,
+          (ExecWithin.copy_self.branch_neg
             (by simpa only [Cond.holds_lt, au, athreshold] using hspare)).mono (by decide),
           by simp [mid, hspare, an], by simpa [mid, hspare] using arest,
-          fun _ _ => rfl, fun i hi => Data.set_regs_of_ne (fun h => hi (Or.inl (Or.inl h))) _⟩
+          fun _ _ => rfl, fun _ _ => rfl⟩
     obtain ⟨b, hb', bn, bs, bframe, bf⟩ := hmid
     obtain ⟨bF, bk, bc, bu, be, bp, bcp, b5, b1, b9, b0⟩ :
         b.regs Reg.stack = F ∧ b.regs Reg.depth = xs.length + 1 ∧ b.regs Reg.code = prefixCode xs ∧

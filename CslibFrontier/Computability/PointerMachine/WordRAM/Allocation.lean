@@ -42,9 +42,8 @@ private theorem initialize_spec (base : Fin (regCount L))
   induction fields generalizing y with
   | nil =>
     refine ⟨y, ?_, fun _ _ => rfl, by simp, fun _ _ => rfl⟩
-    have he := ExecWithin.copy (B := .standard) (w := w) (x := y)
-      (d := zeroReg L) (s := zeroReg L)
-    simpa [initializeFields, Cslib.WordRAM.Data.set] using he
+    simpa [initializeFields] using
+      ExecWithin.copy_self (B := .standard) (w := w) (x := y) (d := zeroReg L)
   | cons field rest ih =>
     obtain ⟨offset, value⟩ := field
     obtain ⟨haddr, hvalue, hval⟩ := hfields offset value (by simp)

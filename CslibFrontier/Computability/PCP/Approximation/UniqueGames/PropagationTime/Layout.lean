@@ -208,10 +208,8 @@ theorem edges_lt_wordBound {L : ℕ} (g : Graph (Fin L → Fin L)) :
 
 /-- Self-copy instruction `r ← r` executes in 1 step as a no-op. -/
 theorem exec_nop {w : ℕ} (r : Fin 34) (x : Data 34) :
-    Exec (B := .standard) w (.op (.copy r r)) x x 1 := by
-  have h : x.set r (x.regs r) = x := by cases x; simp only [Data.set, Function.update_eq_self]
-  simpa only [h] using
-    (Exec.copy : Exec (B := .standard) w (.op (.copy r r)) x (x.regs r |> x.set r) 1)
+    Exec (B := .standard) w (.op (.copy r r)) x x 1 :=
+  Exec.copy_self
 
 /-- Distinct slots `u ≠ w` occupy disjoint `L`-word rows in `tabBase g`. -/
 theorem not_in_tabRow {L u w a : ℕ} {g : Graph (Fin L → Fin L)}

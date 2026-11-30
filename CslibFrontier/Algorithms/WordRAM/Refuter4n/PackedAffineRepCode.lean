@@ -947,11 +947,7 @@ theorem exec_findAffineRepCode {w b N E n a : ℕ} {P : PackedState} (x : Data 3
     rw [htop] at n₁
     have hc₁ : z₁.regs Reg.tmp₁ = cst.toNat := by
       rw [k₁ _ (by decide), hr _ (by decide) (by decide) (by decide), t₃]
-    have hMj : M j < 2 ^ j := by
-      change (((List.range j).filter q).map (2 ^ ·)).sum < 2 ^ j
-      rw [← List.sum_toFinset (fun i => 2 ^ i) (List.nodup_range.filter _)]
-      exact maskOf_lt fun i hi =>
-        List.mem_range.1 (List.mem_of_mem_filter (List.mem_toFinset.1 hi))
+    have hMj : M j < 2 ^ j := sum_map_two_pow_filter_range_lt j q
     have h2 : 2 ^ (j + 1) ≤ 2 ^ N := Nat.pow_le_pow_right (by decide) hlt
     have hfit : Fits w (M j + 2 ^ j) := hNw.of_le (by rw [Nat.pow_succ] at h2; omega)
     obtain ⟨z₂, f₂, m₂', c₂, S₂, k₂⟩ := exec_farTail (y := j) (S := M j)

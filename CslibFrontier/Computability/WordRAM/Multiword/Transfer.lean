@@ -69,7 +69,8 @@ theorem exec_copy {w : ℕ} (as ds : List (Fin (r + 4)))
   induction as generalizing ds x with
   | nil =>
     obtain rfl : ds = [] := by simpa using hlen.symm
-    exact ⟨x.set carry (x.regs carry), Exec.copy, rfl, frame_set_carry x _ [], fun _ _ => by simp⟩
+    exact ⟨x, Exec.copy_self, rfl,
+      by simpa only [Data.set_eq_self] using frame_set_carry x (x.regs carry) [], fun _ _ => rfl⟩
   | cons a as ih =>
     cases ds with
     | nil => simp_all
@@ -124,8 +125,8 @@ theorem exec_constants {w : ℕ} (ds : List (Fin (r + 4))) (cs : List ℕ)
     cases cs with
     | cons => simp_all
     | nil =>
-      exact ⟨x.set carry (x.regs carry), Exec.copy, rfl,
-        frame_set_carry x (x.regs carry) [], fun i _ => by simp⟩
+      exact ⟨x, Exec.copy_self, rfl,
+        by simpa only [Data.set_eq_self] using frame_set_carry x (x.regs carry) [], fun _ _ => rfl⟩
   | cons d ds ih =>
     cases cs with
     | nil => simp_all

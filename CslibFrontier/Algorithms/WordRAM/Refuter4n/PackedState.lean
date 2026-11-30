@@ -69,6 +69,8 @@ client is the `(D1)` search: `pFindD1` scans the gate mask and reads only packed
   `Cslib.Algorithms.WordRAM.Refuter4n.PhiWords`: explicit rows of the parameter map.
 * `Cslib.Algorithms.WordRAM.Refuter4n.PackedState`, `PackedState.Fits`, `Rep`: the packed state,
   its word-width condition and the representation relation.
+* `Cslib.Algorithms.WordRAM.Refuter4n.CodeOK`: width-free bounds of a packed state (table
+  lengths, rows within range, words below their bit ranges), the hypothesis of the step programs.
 * `Cslib.Algorithms.WordRAM.Refuter4n.nameBound`, `eqnBound`: the table sizes of the layout.
 * `Cslib.Algorithms.WordRAM.Refuter4n.isDegenerateRow`, `pFindD1`: `(D1)` on the packed state.
 * `Cslib.Algorithms.WordRAM.Refuter4n.initialPacked`: the packed initial state.
@@ -90,6 +92,12 @@ client is the `(D1)` search: `pFindD1` scans the gate mask and reads only packed
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.lt_of_mem_nameSet`, `Rep.lt_of_mem_params`,
   `Rep.lt_of_mem_aux`, `Rep.lt_of_mem_gates`, `Rep.terms_lt`, `Rep.out_lt`, `Rep.pairs_lt`: names
   of a represented state, and names read by a valid one, are below `N`.
+* `Cslib.Algorithms.WordRAM.Refuter4n.Rep.codeOK`, `Rep.pairCode_lt`: a valid represented state
+  satisfies `CodeOK` (its pair records are codes below `2 N`).
+* `Cslib.Algorithms.WordRAM.Refuter4n.CodeOK.fits`, `CodeOK.fits_out`, `CodeOK.fits_tt`,
+  `CodeOK.fits_eqn`, `CodeOK.fits_pairs`: under `CodeOK` every word fits at `w ≥ N + 2`,
+  `w ≥ 4` (the output code, equation words and pair records at `w ≥ N + 2`, the truth tables
+  at `w ≥ 4`), through `two_mul_add_four_le` (`2 N + 4 ≤ 2 ^ (N + 2)`).
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.fits`, `Rep.length_pairs`, `Rep.length_pairs_le`:
   every word fits at `w ≥ N + 2`, `w ≥ 4`; the pair list has one record per pair and at most `N`
   records.
@@ -471,6 +479,86 @@ structure PackedState where
     (∀ x ∈ P.eqnRows, x < 2 ^ w) ∧ (∀ c ∈ P.pairs, c.1 < 2 ^ w ∧ c.2 < 2 ^ w) ∧
     ∀ r ∈ P.phiRows, r < 2 ^ w
 
+/-- The width-free bounds of a packed state with `N` names, `E` equation words and `n` parameter
+rows that the step programs need: the table lengths, gate rows within range, equation words below
+`2 ^ (N + 2)`, parameter rows below `2 ^ (N + 1)`, masks below `2 ^ N`, the output code below
+`2 N + 4` and pair records below `2 N`. -/
+structure CodeOK (N E n : ℕ) (P : PackedState) : Prop where
+  /-- The gate table has `N` rows. -/
+  gateRows_length : P.gateRows.length = N
+  /-- The equation table has `E` words. -/
+  eqnRows_length : P.eqnRows.length = E
+  /-- There are `n` parameter rows. -/
+  phiRows_length : P.phiRows.length = n
+  /-- Every gate row is within range. -/
+  gateRow_lt : ∀ r ∈ P.gateRows, RowLt N r
+  /-- Every equation word fits in `N + 2` bits. -/
+  eqnRow_lt : ∀ x ∈ P.eqnRows, x < 2 ^ (N + 2)
+  /-- Every parameter row fits in `N + 1` bits. -/
+  phiRow_lt : ∀ r ∈ P.phiRows, r < 2 ^ (N + 1)
+  /-- The parameter mask. -/
+  params_lt : P.params < 2 ^ N
+  /-- The auxiliary mask. -/
+  aux_lt : P.aux < 2 ^ N
+  /-- The gate mask. -/
+  gates_lt : P.gates < 2 ^ N
+  /-- The output code. -/
+  out_lt : P.out < 2 * N + 4
+  /-- The pair records. -/
+  pair_lt : ∀ c ∈ P.pairs, c.1 < 2 * N ∧ c.2 < 2 * N
+
+/-- `2 N + 4 ≤ 2 ^ (N + 2)`. -/
+theorem two_mul_add_four_le (N : ℕ) : 2 * N + 4 ≤ 2 ^ (N + 2) := by
+  have h1 : N < 2 ^ N := Nat.lt_two_pow_self
+  have h2 : 2 ^ (N + 2) = 2 ^ N * 2 * 2 := by rw [Nat.pow_succ, Nat.pow_succ]
+  omega
+
+namespace CodeOK
+
+variable {N E : ℕ} {P : PackedState}
+
+/-- The output code fits at every width `w ≥ N + 2`. -/
+theorem fits_out (h : CodeOK N E n P) {w : ℕ} (hw : N + 2 ≤ w) : P.out < 2 ^ w :=
+  (h.out_lt.trans_le (two_mul_add_four_le N)).trans_le (Nat.pow_le_pow_right (by decide) hw)
+
+/-- The truth tables fit at every width `w ≥ 4`. -/
+theorem fits_tt (h : CodeOK N E n P) {w : ℕ} (h4 : 4 ≤ w) : ∀ r ∈ P.gateRows, r.tt < 2 ^ w :=
+  fun r hr => (h.gateRow_lt r hr).1.trans_le (by
+    calc 16 = 2 ^ 4 := by decide
+      _ ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) h4)
+
+/-- The equation words fit at every width `w ≥ N + 2`. -/
+theorem fits_eqn (h : CodeOK N E n P) {w : ℕ} (hw : N + 2 ≤ w) :
+    ∀ e < E, P.eqnRows.getD e 0 < 2 ^ w := fun e he => by
+  have hlt : e < P.eqnRows.length := h.eqnRows_length ▸ he
+  rw [List.getD_eq_getElem _ _ hlt]
+  exact (h.eqnRow_lt _ (List.getElem_mem hlt)).trans_le (Nat.pow_le_pow_right (by decide) hw)
+
+/-- The pair records fit at every width `w ≥ N + 2`. -/
+theorem fits_pairs (h : CodeOK N E n P) {w : ℕ} (hw : N + 2 ≤ w) :
+    ∀ c ∈ P.pairs, c.1 < 2 ^ w ∧ c.2 < 2 ^ w := fun c hc => by
+  have hle : 2 * N ≤ 2 ^ w :=
+    (by omega : 2 * N ≤ 2 * N + 4).trans ((two_mul_add_four_le N).trans
+      (Nat.pow_le_pow_right (by decide) hw))
+  obtain ⟨h1, h2⟩ := h.pair_lt c hc
+  exact ⟨h1.trans_le hle, h2.trans_le hle⟩
+
+/-- **Word width.** Under `CodeOK`, every word of the packed state fits at `w ≥ N + 2` and
+`w ≥ 4`. -/
+theorem fits (h : CodeOK N E n P) {w : ℕ} (hw : N + 2 ≤ w) (h4 : 4 ≤ w) : P.Fits w := by
+  have hN0 : 2 ^ N ≤ 2 ^ w := Nat.pow_le_pow_right two_pos (by omega)
+  have hN1 : 2 ^ (N + 1) ≤ 2 ^ w := Nat.pow_le_pow_right two_pos (by omega)
+  have hNw : 2 ^ (N + 2) ≤ 2 ^ w := Nat.pow_le_pow_right two_pos hw
+  have h2N := two_mul_add_four_le N
+  refine ⟨h.params_lt.trans_le hN0, h.aux_lt.trans_le hN0, h.gates_lt.trans_le hN0, h.fits_out hw,
+    fun r hr => ⟨h.fits_tt h4 r hr, ?_, ?_⟩, fun x hx => (h.eqnRow_lt x hx).trans_le hNw,
+    h.fits_pairs hw, fun r hr => (h.phiRow_lt r hr).trans_le hN1⟩
+  all_goals
+    obtain ⟨-, h1, h2⟩ := h.gateRow_lt r hr
+    omega
+
+end CodeOK
+
 /-- `P` represents the state `S`, with names below `N` and equation names below `E`. -/
 structure Rep (N E : ℕ) (P : PackedState) (S : State n) : Prop where
   /-- Parameters, auxiliary variables and gates are named below `N`. -/
@@ -557,35 +645,36 @@ theorem length_pairs_le (h : Rep N E P S) {f : BooleanFunction n} (hS : S.Valid 
     _ ≤ (range N).card := Finset.card_le_card fun i hi => h.names (by simp [nameSet, hi])
     _ = N := Finset.card_range N
 
+/-- The pair records of a valid represented state are codes below `2 N`. -/
+theorem pairCode_lt (h : Rep N E P S) {f : BooleanFunction n} (hS : S.Valid f) :
+    ∀ c ∈ P.pairs, c.1 < 2 * N ∧ c.2 < 2 * N := by
+  intro c hc
+  obtain ⟨l, -, hl, hP⟩ := h.pairs
+  rw [hP] at hc
+  obtain ⟨pr, hpr, rfl⟩ := List.mem_map.1 hc
+  obtain ⟨h1, h2⟩ := h.pairs_lt hS (hl ▸ List.mem_toFinset.2 hpr)
+  have := Bool.toNat_le pr.fstBias
+  have := Bool.toNat_le pr.sndBias
+  exact ⟨by simp only [pairCode]; omega, by simp only [pairCode]; omega⟩
+
+/-- **A valid represented state satisfies `CodeOK`.** -/
+theorem codeOK (h : Rep N E P S) {f : BooleanFunction n} (hS : S.Valid f) : CodeOK N E n P where
+  gateRows_length := h.gateRows_length
+  eqnRows_length := h.eqnRows_length
+  phiRows_length := h.phi.length
+  gateRow_lt := h.gateRow_lt
+  eqnRow_lt := h.eqnRow_lt
+  phiRow_lt := h.phi.lt
+  params_lt := by rw [h.params]; exact maskOf_lt fun i => h.lt_of_mem_params
+  aux_lt := by rw [h.aux]; exact maskOf_lt fun i => h.lt_of_mem_aux
+  gates_lt := by rw [h.gates]; exact maskOf_lt fun i => h.lt_of_mem_gates
+  out_lt := by rw [h.out]; exact litCode_lt fun i hi => h.out_lt hS hi
+  pair_lt := h.pairCode_lt hS
+
 /-- **Word width.** At `w ≥ N + 2` and `w ≥ 4`, every word of a valid represented state fits. -/
 theorem fits (h : Rep N E P S) {f : BooleanFunction n} (hS : S.Valid f) {w : ℕ}
-    (hw : N + 2 ≤ w) (h4 : 4 ≤ w) : P.Fits w := by
-  have hNw : 2 ^ (N + 2) ≤ 2 ^ w := Nat.pow_le_pow_right two_pos hw
-  have hN1 : 2 ^ (N + 1) ≤ 2 ^ w := Nat.pow_le_pow_right two_pos (by omega)
-  have hN0 : 2 ^ N ≤ 2 ^ w := Nat.pow_le_pow_right two_pos (by omega)
-  have h16 : 16 ≤ 2 ^ w := (Nat.pow_le_pow_right two_pos h4 :)
-  have hlt : N < 2 ^ N := Nat.lt_two_pow_self
-  have hpow : 2 ^ (N + 2) = 4 * 2 ^ N := by rw [pow_add]; ring
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [h.params]; exact (maskOf_lt fun i => h.lt_of_mem_params).trans_le hN0
-  · rw [h.aux]; exact (maskOf_lt fun i => h.lt_of_mem_aux).trans_le hN0
-  · rw [h.gates]; exact (maskOf_lt fun i => h.lt_of_mem_gates).trans_le hN0
-  · rw [h.out]
-    have := litCode_lt (ℓ := S.out) fun i hi => h.out_lt hS hi
-    omega
-  · intro r hr
-    obtain ⟨h1, h2, h3⟩ := h.gateRow_lt r hr
-    exact ⟨by omega, by omega, by omega⟩
-  · exact fun x hx => (h.eqnRow_lt x hx).trans_le hNw
-  · intro c hc
-    obtain ⟨l, -, hl, hP⟩ := h.pairs
-    rw [hP] at hc
-    obtain ⟨pr, hpr, rfl⟩ := List.mem_map.1 hc
-    obtain ⟨h1, h2⟩ := h.pairs_lt hS (hl ▸ List.mem_toFinset.2 hpr)
-    have := Bool.toNat_le pr.fstBias
-    have := Bool.toNat_le pr.sndBias
-    exact ⟨by simp only [pairCode]; omega, by simp only [pairCode]; omega⟩
-  · exact fun r hr => (h.phi.lt r hr).trans_le hN1
+    (hw : N + 2 ≤ w) (h4 : 4 ≤ w) : P.Fits w :=
+  (h.codeOK hS).fits hw h4
 
 end Rep
 

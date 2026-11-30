@@ -7,10 +7,10 @@ Authors: Ryan Anderson
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedAffineRepCode
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStepCode
 -- `import all`: runs the private `pairFilterCode` (the filter of the pair records) on its own
 import all CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOpsCode
-public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedAffineRepCode
+public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStepCode
 
 /-!
 # Tests for the Word-RAM code of the packed state of the `4n - 9d` refuter
@@ -50,7 +50,12 @@ equation words, and on a state with a nonzero mask) against `pFindAffineRep`; `p
 also run with a set parameter bit but no record. Module client `example`s decode the first child,
 compute the constant of `pFindAffineRep` from `exec_evalAuxCode` through `pEvaluateAux_eq_N`, read
 the representation of `findAffineRep` off `findAffineRepCode` and apply `exec_rowLitCode` on the
-image. Module client `example`s apply
+image. The step programs (`pDeleteEqnCode`, `deleteConstraintCode`, `deleteDeadGateCode`,
+`moveAffineStepCode`, `pUnitDeleteCode`) are run on the image for every equation name, child code,
+gate name and parameter and compared with `pDeleteEqn`, `pDeleteConstraint` and `pApplyStep`; module
+clients perform `.deleteConstantGate J`, `.deleteShortEqn e`, `.moveAffine J` and
+`.deleteUnitParam x e` from `Rep` and chain two steps through `CodeOK`. Module client
+`example`s apply
 `exec_substPass`, the execution theorems of the word primitives, `exec_gatePass`, the word lemmas of
 `Stored`, the execution theorems of the state operations at any layout (`exec_dropTrivialEqnCode`,
 `exec_dropEqnCode`, `exec_deleteGateCode`, `exec_deleteEqnCode`, `exec_addPairCode`,
@@ -721,6 +726,83 @@ def okFar (E : ℕ) (P : PackedState) (a : ℕ) : Bool :=
     okFar 0 { P₀ with params := m, eqnRows := [] } a
 #guard (List.range 16).any fun m => (pFindAffineRep 4 3 2 { P₃ with params := m }).2 != 0
 
+/-! ### The step programs -/
+
+/-- Run a step program on the image of `P` (the registers of `opRegs` with the name `v` and the
+equation name `e`, and the child code `K` in `Reg.tmp₁`) and check the image of `P'`, the
+instruction count, the registers from `14` on outside `changed`, and every cell below `b = 10` or
+from the end `30` of the equation table on. -/
+def okStep (P : PackedState) (code : Code .standard 32) (T : ℕ) (P' : PackedState)
+    (changed : List (Fin 32)) (v e K : ℕ) : Bool :=
+  let x : Data 32 := ⟨fun i => if i = Reg.tmp₁ then K else opRegs v 0 0 e 0 0 i,
+    imageMem 10 4 3 2 P⟩
+  match code.eval 16 50 x with
+  | some (y, t) => t ≤ T && isImage 10 4 3 2 P' y.mem &&
+      (List.finRange 32).all (fun i => i.val < 14 || changed.contains i || y.regs i == x.regs i) &&
+      (List.range 70).all fun c => (10 ≤ c && c < 30) || y.mem c == x.mem c
+  | none => false
+
+/-- The registers that `pDeleteEqnCode` may change. -/
+def chEqn : List (Fin 32) := [Reg.passBase, Reg.passLen, Reg.passVar, Reg.passWord, Reg.argA,
+  Reg.argB, Reg.argC, Reg.argD, Reg.tmp₂]
+
+/-- `P₀` with a one-term equation `x₂ = 0` and two equations with right-hand side `1`. -/
+def P₄ : PackedState := { P₀ with eqnRows := [0b100100, 0b110011, 0b110101] }
+
+-- `pDeleteEqn` for every equation name and auxiliary mask, on `P₀` and `P₃`
+#guard (List.range 16).all fun m => (List.range 3).all fun e =>
+  okStep { P₀ with aux := m } pDeleteEqnCode (pDeleteEqnTime 4 3)
+      (pDeleteEqn 4 e { P₀ with aux := m }) chEqn 0 e 0 &&
+    okStep { P₃ with aux := m } pDeleteEqnCode (pDeleteEqnTime 4 3)
+      (pDeleteEqn 4 e { P₃ with aux := m }) chEqn 0 e 0 &&
+    okStep { P₄ with aux := m } pDeleteEqnCode (pDeleteEqnTime 4 3)
+      (pDeleteEqn 4 e { P₄ with aux := m }) chEqn 0 e 0
+-- the one-term branch (no other term) and a right-hand side `1` occur
+#guard pDeleteEqn 4 0 { P₄ with aux := 0b0100 } =
+    { P₄ with aux := 0b0100 }.deleteEqn 4 0 2 0 0 &&
+  pDeleteEqn 4 1 { P₄ with aux := 0b0001 } = { P₄ with aux := 0b0001 }.deleteEqn 4 1 0 3 1
+-- both branches occur: a deletion through an auxiliary term, and a plain drop
+#guard pDeleteEqn 4 0 { P₀ with aux := 0b0001 } ≠ ({ P₀ with aux := 0b0001 }.dropTrivialEqn 0) &&
+  pDeleteEqn 4 0 { P₀ with aux := 0b0100 } = ({ P₀ with aux := 0b0100 }.dropTrivialEqn 0)
+-- `pDeleteConstraint` for every child code `K < N + E`
+#guard (List.range 7).all fun K =>
+  okStep P₀ deleteConstraintCode (deleteConstraintTime 4 3)
+      (pDeleteConstraint 4 P₀ (childOfCode 4 K)) (Reg.eqnIdx :: chEqn) 0 0 K &&
+    okStep P₃ deleteConstraintCode (deleteConstraintTime 4 3)
+      (pDeleteConstraint 4 P₃ (childOfCode 4 K)) (Reg.eqnIdx :: chEqn) 0 0 K &&
+    okStep P₄ deleteConstraintCode (deleteConstraintTime 4 3)
+      (pDeleteConstraint 4 P₄ (childOfCode 4 K)) (Reg.eqnIdx :: chEqn) 0 0 K
+-- the steps `.deleteDeadGate J` and `.moveAffine J` for every gate name
+#guard pFreshEqn 4 3 P₀ = 2
+#guard (List.range 4).all fun J =>
+  okStep P₀ deleteDeadGateCode (37 * 4 + 14 * 3 + 62) (pApplyStep 4 3 P₀ (.deleteDeadGate J))
+      [Reg.passBase, Reg.passLen, Reg.passWord, Reg.argA, Reg.argB, Reg.argC, Reg.argD] J 0 0 &&
+    okStep P₀ moveAffineStepCode (13 * 3 + 87) (pApplyStep 4 3 P₀ (.moveAffine J))
+      [Reg.passBase, Reg.passLen, Reg.passWord, Reg.eqnIdx, Reg.argA, Reg.argB, Reg.argD,
+        Reg.tmp₁, Reg.tmp₂] J 0 0
+
+/-- Run `pUnitDeleteCode` for the parameter `x` and the equation `e` on the image of `P` and check
+the image of `pApplyStep 4 3 P (.deleteUnitParam x e)`, the instruction count, the registers from
+`14` on outside the changed ones, and every cell below `b = 10` or from the end `48` of the
+scratch window of the oracle on. -/
+def okUnit (P : PackedState) (x e : ℕ) : Bool :=
+  let x₀ : Data 32 := ⟨opRegs x 0 0 e 0 0, imageMem 10 4 3 2 P⟩
+  match pUnitDeleteCode.eval 16 50 x₀ with
+  | some (y, t) => t ≤ pUnitDeleteTime 4 3 2 &&
+      isImage 10 4 3 2 (pApplyStep 4 3 P (.deleteUnitParam x e)) y.mem &&
+      (List.finRange 32).all (fun i => i.val < 14 || [Reg.passBase, Reg.passLen, Reg.passWord,
+        Reg.argQ, Reg.argA, Reg.argB, Reg.argC, Reg.argD, Reg.tmp₁, Reg.tmp₂].contains i ||
+        y.regs i == x₀.regs i) &&
+      (List.range 70).all fun c => (10 ≤ c && c < 48) || y.mem c == x₀.mem c
+  | none => false
+
+-- `(D4)` for every parameter and equation name, on `P₀` and on `P₃` with every auxiliary mask
+#guard (List.range 4).all fun x => (List.range 3).all fun e =>
+  okUnit P₀ x e && (List.range 16).all fun m => okUnit { P₃ with aux := m } x e
+-- a hit (the auxiliary name `2` of `P₃` follows parameter `0`) and a miss both occur
+#guard pApplyStep 4 3 P₃ (.deleteUnitParam 0 0) ≠ P₃ &&
+  pApplyStep 4 3 P₃ (.deleteUnitParam 1 0) = P₃
+
 /-- Module client: the first child of `p` from the children search, decoded back with
 `childOfCode`, is the head of `pGetChildren` when `p` has a child. -/
 example {w b N E n p : ℕ} {P : PackedState} (x : Data 32) (hb : x.regs Reg.base = b)
@@ -816,6 +898,91 @@ example {n w b N E a : ℕ} {S : Cslib.Circuits.Boolean.AffineDisperser4n.State 
       hR.eqnRows_length hR.phi.length.le hk hpar heq
   refine ⟨z, hz, ?_⟩
   rw [h₂, hR.pFindAffineRep_eq hB hwf ha]
+
+/-- Module client: the step `.deleteConstantGate J` of a valid represented state on the memory
+image, every bound of the packed state from `Rep.codeOK`. -/
+example {n w b N E J : ℕ} {f : _} {S : Cslib.Circuits.Boolean.AffineDisperser4n.State n}
+    {P : PackedState} (x : Data 32) (hR : Rep N E P S) (hS : S.Valid f)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hK : x.regs Reg.tmp₁ = J) (hJ : J < N) (h4 : 4 ≤ w) (hw : N + 2 ≤ w)
+    (haddr : Fits w (b + 5 + 3 * N + E)) (hI : Stored ⟨b, N, E, n⟩ P x.mem) :
+    ∃ y, ExecWithin w deleteConstraintCode x y (deleteConstraintTime N E) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.deleteConstantGate J)) y.mem := by
+  obtain ⟨y, hy, hI', -, -⟩ :=
+    exec_deleteConstraintCode (L := ⟨b, N, E, n⟩) x hb hN hE hK (by dsimp only; omega) h4 hw haddr
+      hI (hR.codeOK hS)
+  exact ⟨y, hy, by rw [pApplyStep_deleteConstantGate P hJ]; exact hI'⟩
+
+/-- Module client: the step `.deleteShortEqn e` of a valid represented state on the memory image,
+through the equation branch of `deleteConstraintCode` (the child code `N + e`). -/
+example {n w b N E e : ℕ} {f : _} {S : Cslib.Circuits.Boolean.AffineDisperser4n.State n}
+    {P : PackedState} (x : Data 32) (hR : Rep N E P S) (hS : S.Valid f)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hK : x.regs Reg.tmp₁ = N + e) (he : e < E) (h4 : 4 ≤ w) (hw : N + 2 ≤ w)
+    (haddr : Fits w (b + 5 + 3 * N + E)) (hI : Stored ⟨b, N, E, n⟩ P x.mem) :
+    ∃ y, ExecWithin w deleteConstraintCode x y (deleteConstraintTime N E) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.deleteShortEqn e)) y.mem := by
+  obtain ⟨y, hy, hI', -, -⟩ :=
+    exec_deleteConstraintCode (L := ⟨b, N, E, n⟩) x hb hN hE hK (by dsimp only; omega) h4 hw haddr
+      hI (hR.codeOK hS)
+  exact ⟨y, hy, by rw [pApplyStep_deleteShortEqn P]; exact hI'⟩
+
+/-- Module client: the step `.moveAffine J` of a valid represented state on the memory image, with
+a fresh equation name below `E`. -/
+example {n w b N E J : ℕ} {f : _} {S : Cslib.Circuits.Boolean.AffineDisperser4n.State n}
+    {P : PackedState} (x : Data 32) (hR : Rep N E P S) (hS : S.Valid f)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hv : x.regs Reg.passVar = J) (hJ : J < N) (hfresh : pFreshEqn N E P < E) (h4 : 4 ≤ w)
+    (hw : N + 2 ≤ w) (haddr : Fits w (b + 5 + 3 * N + E + 1))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) :
+    ∃ y, ExecWithin w moveAffineStepCode x y (13 * E + 87) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.moveAffine J)) y.mem := by
+  obtain ⟨y, hy, hI', -, -⟩ := exec_moveAffineStepCode (L := ⟨b, N, E, n⟩) x hb hN hE hv hJ
+    hfresh h4 hw haddr hI (hR.codeOK hS)
+  exact ⟨y, hy, hI'⟩
+
+/-- Module client: two steps chained through `CodeOK`, `.deleteDeadGate J` and then
+`.deleteConstantGate K`, the second on the image left by the first, with the bounds of the
+intermediate state from `CodeOK.deleteGate`. -/
+example {n w b N E J K : ℕ} {P : PackedState} (x : Data 32) (hP : CodeOK N E n P)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hv : x.regs Reg.passVar = J) (hK : x.regs Reg.tmp₁ = K) (hJ : J < N) (hKN : K < N)
+    (h4 : 4 ≤ w) (hw : N + 2 ≤ w) (haddr : Fits w (b + 5 + 3 * N + E))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) :
+    ∃ y z, ExecWithin w deleteDeadGateCode x y (37 * N + 14 * E + 62) ∧
+      ExecWithin w deleteConstraintCode y z (deleteConstraintTime N E) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E (pApplyStep N E P (.deleteDeadGate J))
+        (.deleteConstantGate K)) z.mem := by
+  obtain ⟨y, hy, hIy, ry, -⟩ :=
+    exec_deleteDeadGateCode (L := ⟨b, N, E, n⟩) x hb hN hE hv hJ h4 hw haddr hI hP
+  have hPy : CodeOK N E n (pApplyStep N E P (.deleteDeadGate J)) :=
+    hP.deleteGate hJ (by omega) (by omega)
+  obtain ⟨z, hz, hIz, -, -⟩ := exec_deleteConstraintCode (L := ⟨b, N, E, n⟩) y
+    ((ry _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by decide)).trans hb)
+    ((ry _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by decide)).trans hN)
+    ((ry _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by decide)).trans hE)
+    ((ry _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by decide)).trans hK) (by dsimp only; omega) h4 hw haddr hIy hPy
+  exact ⟨y, z, hy, hz, by rw [pApplyStep_deleteConstantGate _ hKN]; exact hIz⟩
+
+/-- Module client: the step `.deleteUnitParam x e` of a valid represented state on the memory
+image, the bounds from `Rep.codeOK` and `Rep.length_pairs_le`. -/
+example {n w b N E x e : ℕ} {f : _} {S : Cslib.Circuits.Boolean.AffineDisperser4n.State n}
+    {P : PackedState} (y₀ : Data 32) (hR : Rep N E P S) (hS : S.Valid f)
+    (hb : y₀.regs Reg.base = b) (hN : y₀.regs Reg.argN = N) (hE : y₀.regs Reg.numE = E)
+    (hn : y₀.regs Reg.numIn = n) (hx : y₀.regs Reg.passVar = x) (he : y₀.regs Reg.eqnIdx = e)
+    (hxN : x < N) (heE : e < E) (hw : N + 2 ≤ w)
+    (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1))
+    (hI : Stored ⟨b, N, E, n⟩ P y₀.mem) :
+    ∃ y, ExecWithin w pUnitDeleteCode y₀ y (pUnitDeleteTime N E n) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.deleteUnitParam x e)) y.mem := by
+  obtain ⟨y, hy, hI', -, -⟩ :=
+    exec_pUnitDeleteCode (L := ⟨b, N, E, n⟩) y₀ hb hN hE hn hx he hxN heE hw haddr hI
+    (hR.codeOK hS) (hR.length_pairs_le hS)
+  exact ⟨y, hy, hI'⟩
 
 /-- Module client: the literal of a row given by its three words. -/
 example {w b N J : ℕ} {r : GateRow} (x : Data 32) (hb : x.regs Reg.base = b)

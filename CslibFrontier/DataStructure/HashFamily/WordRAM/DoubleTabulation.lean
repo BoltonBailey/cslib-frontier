@@ -969,9 +969,7 @@ over `Basis.exact` with `0` initialization parameters. -/
   evalCode := evalCode c d b
   evalSteps := evalSteps c d
   initTable_exec {x} _ hbase _ _ := by
-    refine ⟨x.set 0 (x.regs 0),
-      (Exec.copy (B := .exact) (w := w) (d := 0) (s := 0) (x := x)).within,
-      by simp [hbase], trivial, Modifies.refl _ _⟩
+    exact ⟨x, ExecWithin.copy_self, by simp [hbase], trivial, Modifies.refl _ _⟩
   resample_exec {x} _ hbase _ := by
     refine Impl.resample_exec_of_execRand
       (base := base) (space := space c d b) (baseReg := 0)
@@ -1247,9 +1245,7 @@ shares the exact register signature of `kWiseImpl`. -/
   evalCode := (evalCode c d b).rename cast12To18
   evalSteps := evalSteps c d
   initTable_exec {x} _ hbase _ _ := by
-    refine ⟨x.set 0 (x.regs 0),
-      (Exec.copy (B := .exact) (w := w) (d := 0) (s := 0) (x := x)).within,
-      by simp [hbase], trivial, Modifies.refl _ _⟩
+    exact ⟨x, ExecWithin.copy_self, by simp [hbase], trivial, Modifies.refl _ _⟩
   resample_exec {x} _ hbase _ := by
     have hfit_mask_M : Fits w (2 ^ M - 1) := by fits
     have hfit_1 : Fits w 1 := by fits

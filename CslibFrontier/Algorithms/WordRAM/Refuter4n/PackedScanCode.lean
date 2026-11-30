@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOpsCode
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStep
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Ring
@@ -80,18 +81,6 @@ open Reg (wT wQ wS)
 leaves `p K` (as `0` or `1`) in `Reg.result`. The scan leaves the first `K` with `p K` (or the
 bound if there is none, `List.find?`) in `Reg.wT`, and the last such `K` plus one (or `0`,
 a `List.foldl`) in `Reg.wQ`. The searches of the packed step are scans. -/
-
-/-- The first hit below `k + 1` (or the bound `N`) from the first hit below `k`. -/
-private theorem find?_range_succ_getD (p : ℕ → Bool) {k N : ℕ} (hk : k < N) :
-    ((List.range (k + 1)).find? p).getD N =
-      if p k && (((List.range k).find? p).getD N == N) then k
-      else ((List.range k).find? p).getD N := by
-  rw [List.range_succ, List.find?_append]
-  cases h : (List.range k).find? p with
-  | none => cases hp : p k <;> simp [hp]
-  | some j =>
-    have hj : j < k := List.mem_range.1 (List.mem_of_find?_eq_some h)
-    simp [show j ≠ N by omega]
 
 private theorem foldl_range_succ (p : ℕ → Bool) (k : ℕ) :
     (List.range (k + 1)).foldl (fun a K => if p K then K + 1 else a) 0 =
@@ -190,7 +179,7 @@ theorem exec_scanCode {w N T : ℕ} (test : Code .standard 32) (p : ℕ → Bool
         fun h => by subst h; exact absurd hi (by decide)⟩, r₁ i (.inr (.inr (.inr (.inr hi)))),
         hr i hi]
     · rw [r₂ _ ⟨by decide, by decide, by decide⟩, r₁ _ (by decide)]; exact ho
-    · rw [F₂, find?_range_succ_getD p hlt]
+    · rw [F₂, List.find?_range_succ_getD p hlt]
     · rw [L₂, foldl_range_succ]
   obtain ⟨y₁, e₁, ⟨m₁, r₁, -, F₁, L₁⟩, -⟩ := ExecWithin.loop_count (index := Reg.scanIdx)
     (limit := Reg.passLen) Inv (fun z hz => (hz.2.1 _ (by decide)).trans hN) hbody

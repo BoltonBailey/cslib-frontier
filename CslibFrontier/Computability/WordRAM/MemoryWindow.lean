@@ -262,8 +262,7 @@ private theorem exec_normalizeBankList {w W : ℕ} (is : List (Fin r)) (x : Data
         if j ∈ is then x.regs (j.castAdd 3) % 2 ^ w else x.regs (j.castAdd 3)) := by
   induction is generalizing x with
   | nil =>
-    exact ⟨x.set Reg.address (x.regs Reg.address), ExecWithin.copy, rfl, by wram_simp,
-      by wram_simp [hm], fun j => by wram_simp [List.not_mem_nil]⟩
+    exact ⟨x, ExecWithin.copy_self, rfl, rfl, hm, fun j => by simp⟩
   | cons i is ih =>
     let z := x.set (i.castAdd 3) (x.regs (i.castAdd 3) % 2 ^ w)
     have hfit : Fits W (x.regs (i.castAdd 3) % 2 ^ w) :=
