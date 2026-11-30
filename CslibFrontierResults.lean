@@ -111,6 +111,7 @@ import CslibFrontierResults.Entries.BooleanAggregation
 import CslibFrontierResults.Entries.LupanovRectifier
 import CslibFrontierResults.Entries.CBCMAC
 import CslibFrontierResults.Entries.BiddingLanguage
+import CslibFrontierResults.Entries.TallyEquiv
 import CslibFrontierResults.Entries.LogspaceUniformNC
 import CslibFrontierResults.Entries.ODonnellHammingBall
 import CslibFrontierResults.Entries.AlmostSynchronous

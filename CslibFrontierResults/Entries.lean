@@ -9925,7 +9925,9 @@ register_result "tally-np-exp-nexp" where
   sources := [
     { paper := AroraBarak07, theorem := "Chapter 2, Exercise 23",
       locator := "2007 public draft, printed p. 64 / PDF p. 80" },
-    { paper := HartmanisImmermanSewelson1985, theorem := unverified, locator := unverified }
+    { paper := HartmanisImmermanSewelson1985,
+      theorem := "Corollary (one direction: easy tally NP implies E = NE)",
+      locator := "Information and Control 65(2–3), 1985, printed p. 162 / PDF p. 5" }
   ]
   theorems := [
     Cslib.Complexity.EXP_eq_NEXP_of_tally,
@@ -9933,8 +9935,11 @@ register_result "tally-np-exp-nexp" where
     Cslib.Complexity.expPaddedNPEasy_of_tally
   ]
   scope := "(∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits) → EXP enc = NEXP enc and E enc = NE enc \
-    for every encoding enc; TALLY is the set of bit-languages of all-true words. Only this \
-    direction of Hartmanis–Immerman–Sewelson is proved."
+    for every encoding enc; TALLY is the set of bit-languages of all-true words. This entry \
+    retains the separate EXP/NEXP and arbitrary-encoding E/NE one-way padding implications; the \
+    full unrelativized tally equivalence E encBits = NE encBits ↔ ∀ L ∈ TALLY, \
+    L ∈ NP encBits → L ∈ P encBits is proved in Padding/TallyEquiv.lean and registered as \
+    tally-np-e-ne."
 
 register_result "uniform-probing-expected-probes" where
   title :=

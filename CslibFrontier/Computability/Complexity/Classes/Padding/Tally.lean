@@ -129,17 +129,25 @@ theorem computableInPolyTime_tallyEncode :
   rw [h]
   fun_prop
 
+/-- Polynomial-time recognizer for all-ones words. -/
+theorem computableInPolyTime_allTrue :
+    ComputableInPolyTime (fun x : List Bool => decide (x = List.replicate x.length true))
+      encBits encBool := by
+  fun_prop
+
+/-- The set of all-ones words lies in `P`. -/
+theorem allTrue_mem_P : {x : List Bool | ∀ b ∈ x, b = true} ∈ P encBits :=
+  ⟨fun x => decide (x = List.replicate x.length true), computableInPolyTime_allTrue, fun x => by
+    simp [List.eq_replicate_iff]⟩
+
 /-- The tally problem of a problem in `NP` is in `NP`: check that the word is all ones, and decode
 it in polynomial time. -/
 theorem tallyOf_mem_NP {B : Set (List Bool)} (hB : B ∈ NP encBits) : tallyOf B ∈ NP encBits := by
-  have hones : {x : List Bool | ∀ b ∈ x, b = true} ∈ P encBits :=
-    ⟨fun x => decide (x = List.replicate x.length true), by fun_prop, fun x => by
-      simp [List.eq_replicate_iff]⟩
   have hdec : PolyTimeReducible encBits encBits
       {x : List Bool | tallyDecode x.length ∈ B} B := by
     have := computableInPolyTime_tallyDecode
     exact ⟨fun x => tallyDecode x.length, by fun_prop, fun _ => Iff.rfl⟩
-  exact inter_mem_NP (P_subset_NP hones) (hdec.mem_NP hB)
+  exact inter_mem_NP (P_subset_NP allTrue_mem_P) (hdec.mem_NP hB)
 
 theorem tallyEncode_frame_append {u : List Bool} {m : ℕ} (hm : 2 ^ u.length ≤ m) :
     tallyEncode (frame u ++ List.replicate m true) = Nat.pair (tallyCode u) m := by
@@ -168,8 +176,12 @@ theorem EXP_eq_NEXP_of_tally {α : Type} {enc : α ↪ List Bool}
     (h : ∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits) : EXP enc = NEXP enc :=
   EXP_subset_NEXP.antisymm (NEXP_subset_EXP_of_expPaddedNPEasy (expPaddedNPEasy_of_tally h))
 
-/-- **If every tally problem in `NP` is in `P`, then `E = NE`** [Hartmanis, Immerman and
-Sewelson][HartmanisImmermanSewelson1985]. -/
+/-- **If every tally problem in `NP` is in `P`, then `E = NE`**, one direction of the unrelativized
+tally equivalence in [Hartmanis, Immerman and Sewelson, Corollary, printed
+p. 162][HartmanisImmermanSewelson1985] (for every encoding `enc`; see
+`Cslib.Complexity.E_eq_NE_iff_tally` in
+`CslibFrontier.Computability.Complexity.Classes.Padding.TallyEquiv` for the full equivalence on
+`encBits`). -/
 theorem E_eq_NE_of_tally {α : Type} {enc : α ↪ List Bool}
     (h : ∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits) : E enc = NE enc :=
   E_subset_NE.antisymm (NE_subset_E_of_expPaddedNPEasy (expPaddedNPEasy_of_tally h))

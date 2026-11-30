@@ -2722,6 +2722,17 @@ Juris Hartmanis.
 *Journal of the ACM* 15(2), 325–339, 1968. https://doi.org/10.1145/321450.321464 . Bibliographic metadata checked through Crossref; the article body was not inspected in this pass.
 The manual cites it for the `n log n` lower bound on one-tape recognition of nonregular languages, as attributed in [Pighizzini 2009](#pighizzini2009), §1 and §4.
 
+<a id="hartmanisimmermansewelson1985"></a>
+## hartmanisimmermansewelson1985
+
+Juris Hartmanis, Neil Immerman and Vivian Sewelson.
+"Sparse Sets in NP-P: EXPTIME versus NEXPTIME."
+*Information and Control* 65(2–3), 158–181, 1985 (bibliography key `HartmanisImmermanSewelson1985`).
+DOI: https://doi.org/10.1016/S0019-9958(85)80004-8 ; author-hosted PDF: https://people.cs.umass.edu/~immerman/HIS85.pdf . Inspected on 2026-11-29 UTC against the author-hosted PDF (24 pages, SHA-256 `d52cc6fc89ef514503f801ec62654a5b20d130289d6f50b66faab98d1286a4e4`): the unnumbered Corollary at the end of "Introduction and Outline of Results" on printed p. 162 (PDF p. 5) states that for any oracle `A`, there are sparse sets in `NP^A - P^A` iff there are tally sets in `NP^A - P^A` iff `EXPTIME^A ≠ NEXPTIME^A`.
+On the same printed p. 162 (opening of "Sparseness Results"), the paper defines `EXPTIME = ⋃_{c > 0} TIME[2^{cn}]` and `NEXPTIME = ⋃_{c > 0} NTIME[2^{cn}]`, which correspond to `Cslib.Complexity.E` and `Cslib.Complexity.NE` rather than `EXP` and `NEXP`.
+In [Padding/Tally.lean](../CslibFrontier/Computability/Complexity/Classes/Padding/Tally.lean), `Cslib.Complexity.E_eq_NE_of_tally` proves the one-way implication from easy tally `NP` to `E enc = NE enc` for every encoding `enc` (alongside `Cslib.Complexity.EXP_eq_NEXP_of_tally` for Arora–Barak Exercise 2.23).
+In [Padding/TallyEquiv.lean](../CslibFrontier/Computability/Complexity/Classes/Padding/TallyEquiv.lean), `Cslib.Complexity.E_eq_NE_iff_tally` (and its unary-encoding form `Cslib.Complexity.P_encUnary_eq_NP_encUnary_iff_E_eq_NE`) formalizes the collapse (contrapositive) form of the unrelativized instance of the printed p. 162 Corollary, restricted to the tally-language equivalence without the sparse-set equivalence (Theorem 1, printed p. 163) or oracle relativization.
+
 <a id="hartmascolell00"></a>
 ## hartmascolell00
 

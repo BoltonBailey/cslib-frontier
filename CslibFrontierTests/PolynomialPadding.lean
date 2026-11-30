@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 module
 
+import CslibFrontier.Computability.Complexity.Classes.Padding.BPTIME
 import CslibFrontier.Computability.Complexity.Classes.Padding.Polynomial
 import CslibFrontier.Computability.Complexity.Classes.Padding.Translation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -88,5 +89,19 @@ open Cslib.Complexity in
 example (h : DTIME encBits (fun n => (n + 1) ^ 2) ⊆ DTIME encBits (fun n => (n + 1) ^ 1)) :
     DTIME encBits (fun n => (n + 1) ^ (2 * 3)) ⊆ DTIME encBits (fun n => (n + 1) ^ (1 * 3)) :=
   DTIME_pow_mul_subset_of_subset le_rfl (by omega) (by omega) h
+
+open Cslib.Complexity in
+/-- Bounded-error probabilistic translation along `2 * n + 1`, plus shared prefix padding laws. -/
+example (h : BPTIME encBits (fun n => (n + 1) ^ 2) ⊆ BPTIME encBits (fun n => n + 1)) :
+    BPTIME encBits ((fun n => (n + 1) ^ 2) ∘ fun n => 2 * n + 1) ⊆
+      BPTIME encBits ((fun n => n + 1) ∘ fun n => 2 * n + 1) :=
+  BPTIME_comp_subset_of_subset (fun _ _ hmn => Nat.pow_le_pow_left (by omega) 2)
+    (fun n => by nlinarith) (fun n => by omega) (by fun_prop) (fun n => by omega) h
+
+open Cslib.Complexity in
+example (x : List Bool) :
+    Translation.unpad (Translation.pad (2 * x.length + 1) x) = x ∧
+    (Translation.pad (2 * x.length + 1) x).length = 2 * x.length + 1 :=
+  ⟨Translation.unpad_pad _ x, Translation.length_pad (by omega)⟩
 
 end CslibFrontierTests.PolynomialPadding

@@ -8,13 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Time
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
 # Translation of deterministic time collapses
@@ -48,27 +49,29 @@ namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
 
+namespace Translation
+
 /-- The word `x` padded to length `L`: `L - |x| - 1` ones, a zero, then `x`. -/
-private def pad (L : ℕ) (x : List Bool) : List Bool :=
+def pad (L : ℕ) (x : List Bool) : List Bool :=
   List.replicate (L - x.length - 1) true ++ false :: x
 
 /-- Removes the leading ones and one zero. -/
-private def unpad (y : List Bool) : List Bool :=
+def unpad (y : List Bool) : List Bool :=
   (y.dropWhile (· = true)).tail
 
-private theorem unpad_pad (L : ℕ) (x : List Bool) : unpad (pad L x) = x := by
+theorem unpad_pad (L : ℕ) (x : List Bool) : unpad (pad L x) = x := by
   suffices ∀ k, unpad (List.replicate k true ++ false :: x) = x from this _
   intro k
   induction k with
   | zero => rfl
   | succ k _ => simp [unpad, List.replicate_succ]
 
-private theorem length_pad {L : ℕ} {x : List Bool} (h : x.length < L) :
+theorem length_pad {L : ℕ} {x : List Bool} (h : x.length < L) :
     (pad L x).length = L := by
   simp only [pad, List.length_append, List.length_replicate, List.length_cons]
   omega
 
-private theorem length_unpad_le (y : List Bool) : (unpad y).length ≤ y.length := by
+theorem length_unpad_le (y : List Bool) : (unpad y).length ≤ y.length := by
   simp only [unpad, List.length_tail]
   have := (List.dropWhile_suffix (· = true) (l := y)).length_le
   omega
@@ -95,7 +98,7 @@ private theorem run_unpadT (y : List Bool) : unpadT.run false y = unpad y := by
     · exact run_unpadT_true y
     · simpa [unpad, unpadT, Transducer.run_cons] using ih
 
-private theorem computableInO_unpad :
+theorem computableInO_unpad :
     ComputableInO unpad encBits encBits (fun y => y.length) fun y => y.length := by
   refine ComputableInO.of_bounds
     (unpadT.computableInTimeAndSpace fun y => (run_unpadT y).symm) 12
@@ -107,7 +110,7 @@ private theorem computableInO_unpad :
 variable {G : ℕ → ℕ}
 
 /-- The padding writer, within time `O(G |x|)`. -/
-private theorem computableInO_pad (hG : ComputableInPolyTime G encNat encNat)
+theorem computableInO_pad (hG : ComputableInPolyTime G encNat encNat)
     (hlt : ∀ n, n < G n) :
     ComputableInO (fun x => pad (G x.length) x) encBits encBits (fun x => G x.length)
       fun x => G x.length := by
@@ -126,29 +129,39 @@ private theorem computableInO_pad (hG : ComputableInPolyTime G encNat encNat)
     simp only [Function.comp_apply]
     omega
 
+/-- The linear-time guard checking `G |unpad y| ≤ |y|`. -/
+theorem computableInO_guard (hG : ComputableInPolyTime G encNat encNat) :
+    ComputableInO (fun y : List Bool => decide (G (unpad y).length ≤ y.length))
+      encBits encBool (fun y => y.length) fun y => y.length := by
+  have hle : ComputableInPolyTime (fun p : ℕ × ℕ => decide (G p.1 ≤ p.2))
+      (encPair encNat encNat) encBool :=
+    ComputableInPolyTime.binary_le.comp
+      ((hG.comp (.fst encNat encNat)).prod (.snd encNat encNat))
+  have hlens := (ComputableInO.lengthNat.comp computableInO_unpad).prod ComputableInO.lengthNat
+  refine (hle.natPair_inO.comp hlens).mono 5 (fun y => ?_) fun y => ?_
+  all_goals
+    have := length_unpad_le y
+    simp only [Function.comp_apply]
+    omega
+
+end Translation
+
 /-- **Translation of deterministic time collapses.** If `DTIME f₁ ⊆ DTIME f₂`, then the collapse
 transfers along every padding function `G` computable in polynomial time in binary with
 `n < G n`: `DTIME (f₁ ∘ G) ⊆ DTIME (f₂ ∘ G)`. Pad an input of length `m` to length `G m`. -/
-theorem DTIME_comp_subset_of_subset {f₁ f₂ : ℕ → ℕ} (hf₁ : Monotone f₁) (hf₁n : ∀ n, n ≤ f₁ n)
+theorem DTIME_comp_subset_of_subset {G f₁ f₂ : ℕ → ℕ} (hf₁ : Monotone f₁) (hf₁n : ∀ n, n ≤ f₁ n)
     (hf₂n : ∀ n, n ≤ f₂ n) (hG : ComputableInPolyTime G encNat encNat) (hlt : ∀ n, n < G n)
     (h : DTIME encBits f₁ ⊆ DTIME encBits f₂) :
     DTIME encBits (f₁ ∘ G) ⊆ DTIME encBits (f₂ ∘ G) := by
   intro A hA
   classical
-  let guard (y : List Bool) := decide (G (unpad y).length ≤ y.length)
-  let B : Set (List Bool) := {y | (if guard y then indicator A (unpad y) else false) = true}
-  have hguard : ComputableInO guard encBits encBool (fun y => y.length) fun y => y.length := by
-    have hle : ComputableInPolyTime (fun p : ℕ × ℕ => decide (G p.1 ≤ p.2))
-        (encPair encNat encNat) encBool :=
-      ComputableInPolyTime.binary_le.comp
-        ((hG.comp (.fst encNat encNat)).prod (.snd encNat encNat))
-    have hlens := (ComputableInO.lengthNat.comp computableInO_unpad).prod ComputableInO.lengthNat
-    refine (hle.natPair_inO.comp hlens).mono 5 (fun y => ?_) fun y => ?_
-    all_goals
-      have := length_unpad_le y
-      simp only [Function.comp_apply]
-      omega
-  have hdec := hguard.ite ((computableInO_indicator_of_mem_DTIME hA).comp computableInO_unpad)
+  let guard (y : List Bool) := decide (G (Translation.unpad y).length ≤ y.length)
+  let B : Set (List Bool) :=
+    {y | (if guard y then indicator A (Translation.unpad y) else false) = true}
+  have hguard : ComputableInO guard encBits encBool (fun y => y.length) fun y => y.length :=
+    Translation.computableInO_guard hG
+  have hdec := hguard.ite
+    ((computableInO_indicator_of_mem_DTIME hA).comp Translation.computableInO_unpad)
     (ComputableInO.const (encMid := encBool) false)
   have hB : B ∈ DTIME encBits f₁ := by
     refine setOf_mem_DTIME_of_computableInO
@@ -156,21 +169,21 @@ theorem DTIME_comp_subset_of_subset {f₁ f₂ : ℕ → ℕ} (hf₁ : Monotone 
         (fun y => ?_) fun y => ?_) fun _ => le_rfl
     all_goals
       have hy := hf₁n y.length
-      have hu := length_unpad_le y
+      have hu := Translation.length_unpad_le y
       simp only [Function.comp_apply, encBits_apply]
       split_ifs with hg
       · have := hf₁ (of_decide_eq_true hg)
         omega
       · omega
-  have hpre : A = (fun x => pad (G x.length) x) ⁻¹' B := by
+  have hpre : A = (fun x => Translation.pad (G x.length) x) ⁻¹' B := by
     ext x
-    simp only [Set.mem_preimage, B, Set.mem_ofPred_eq, guard, unpad_pad, length_pad (hlt x.length),
-      le_refl, decide_true, ↓reduceIte]
+    simp only [Set.mem_preimage, B, Set.mem_ofPred_eq, guard, Translation.unpad_pad,
+      Translation.length_pad (hlt x.length), le_refl, decide_true, ↓reduceIte]
     simp [indicator]
   rw [hpre]
-  refine preimage_mem_DTIME (C := 2) (h hB) (computableInO_pad hG hlt) fun x => ?_
+  refine preimage_mem_DTIME (C := 2) (h hB) (Translation.computableInO_pad hG hlt) fun x => ?_
   have := hf₂n (G x.length)
-  simp only [encBits_apply, length_pad (hlt x.length), Function.comp_apply]
+  simp only [encBits_apply, Translation.length_pad (hlt x.length), Function.comp_apply]
   omega
 
 end Cslib.Complexity
