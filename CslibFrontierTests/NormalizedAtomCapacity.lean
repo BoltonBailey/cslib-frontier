@@ -64,7 +64,7 @@ theorem compatible_zero_start_nonzero_output (HP : FourthRootHierarchyParams 16 
   change 0 < output HP ζ (a.row () 0) (a.row () 1) (firstRank univ HP.K a.defaultValue a.row)
   rw [heq, href]
   simp only [w, Fin.isValue, ↓reduceIte, one_ne_zero, firstRank,
-    unit_rank_zero HP, max_self, output, HP.ρ_one 0 HP.η_pos.le, mul_one]
+    unit_rank_zero HP, max_self, output, entryOutput, HP.ρ_one 0 HP.η_pos.le, mul_one]
   have hQ : 0 < HP.toHierarchyParams.atomCutoff 1 := by
     rw [HP.toHierarchyParams.atomCutoff_eq (by norm_num) (by
       have := Nat.cast_nonneg (α := ℝ) HP.k

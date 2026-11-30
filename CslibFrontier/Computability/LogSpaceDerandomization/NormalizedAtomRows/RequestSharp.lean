@@ -58,7 +58,8 @@ theorem normalizedRequest_sharp_noOverflow
           trueRaw truePrep σ x y ^ (4⁻¹ : ℝ)| ≤
         Cpre*∑ i ∈ range m, dyadicFloor δ m i * ε i + Cfinal * εfinal := by
   classical
-  obtain ⟨Cf, hCf, hf⟩ := sharp_noOverflow HP ζ hζ hs hmargin
+  obtain ⟨_, hfun⟩ := exists_rowFunction HP hζ
+  obtain ⟨Cf, hCf, hf⟩ := hfun.sharp_noOverflow (rank_pos HP) hs hmargin
   refine ⟨Cf, hCf, fun δ hδ hδs => ?_⟩
   obtain ⟨Cp, hCp, hp⟩ := hf δ hδ hδs
   refine ⟨Cp, hCp, fun D ident r hr raw prep trueRaw truePrep σ x n Δ m
@@ -134,7 +135,8 @@ theorem normalizedRequest_sharp_firstOverflow
           trueRaw truePrep σ x y ^ (4⁻¹ : ℝ)| ≤
         Cpre*∑ i ∈ range j, dyadicFloor δ m i * ε i + Ctail*∑ i ∈ Ico j m, 28^(m - i) * ε i := by
   classical
-  obtain ⟨Ct, hCt, ht⟩ := sharp_firstOverflow HP ζ hζ hs hmargin hcapscale
+  obtain ⟨_, hfun⟩ := exists_rowFunction HP hζ
+  obtain ⟨Ct, hCt, ht⟩ := hfun.sharp_firstOverflow (rank_pos HP) hs hmargin hcapscale
   refine ⟨Ct, hCt, fun δ hδ hδs => ?_⟩
   obtain ⟨Cp, hCp, hp⟩ := ht δ hδ hδs
   refine ⟨Cp, hCp, fun D ident r hr raw prep trueRaw truePrep σ x n Δ m j hj

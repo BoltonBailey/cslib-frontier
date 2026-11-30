@@ -10,6 +10,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipe
 public import CslibFrontier.Computability.LogSpaceDerandomization.FourthRootHierarchyParams
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyAtomCutoff
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Reference
+public import CslibFrontier.Computability.LogSpaceDerandomization.RowEntry
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -88,9 +89,14 @@ private lemma denominatorRoot_dist (v w : ℝ) :
   rw [hid, abs_sub_comm, div_le_iff₀ hc0]
   nlinarith [clip_dist v w, abs_nonneg (v - w), show 1 / 4 ≤ clip v * clip w by nlinarith]
 
+/-- The decoder for a general entry function: the entry, the core rank gate and the clipped
+second signal. -/
+@[expose] noncomputable def entryOutput (φ : ℝ → ℝ) (scale x v q : ℝ) : ℝ :=
+  φ x * HP.ρ q / clip (v / scale)
+
 /-- Actual uncentered decoder: bounded atom cutoff, core rank gate and clipped second signal. -/
 @[expose] noncomputable def output (scale x v q : ℝ) : ℝ :=
-  HP.toHierarchyParams.atomCutoff x * HP.ρ q / clip (v / scale)
+  entryOutput HP HP.toHierarchyParams.atomCutoff scale x v q
 
 /-- The actual scalar normalized output is nonnegative on arbitrary real signals. -/
 lemma output_nonneg (ζ d v r : ℝ) : 0 ≤ output HP ζ d v r :=
@@ -99,7 +105,7 @@ lemma output_nonneg (ζ d v r : ℝ) : 0 ≤ output HP ζ d v r :=
 /-- Scalar range is uniform in both signals and the raw padded rank. -/
 lemma output_le (ζ d v r : ℝ) :
     output HP ζ d v r ≤ 2 * HP.Q HP.toHierarchyParams.atomCap := by
-  rw [output, div_le_iff₀ (by linarith [clip_bounds (v / ζ)])]
+  rw [output, entryOutput, div_le_iff₀ (by linarith [clip_bounds (v / ζ)])]
   nlinarith [clip_bounds (v / ζ), HP.Q_nonneg HP.toHierarchyParams.atomCap,
     mul_le_mul (HP.toHierarchyParams.atomCutoff_le d) (HP.ρ_le_one r)
       (HP.ρ_nonneg r) (HP.Q_nonneg HP.toHierarchyParams.atomCap)]
@@ -108,14 +114,15 @@ lemma output_le (ζ d v r : ℝ) :
 lemma entry_zero {scale x v q : ℝ} (hx : x ≤ HP.θ) : output HP scale x v q = 0 := by
   have hQ : HP.Q x = 0 := le_antisymm
     (by simpa only [max_eq_right (sub_nonpos.mpr hx)] using HP.Q_le x) (HP.Q_nonneg x)
-  simp only [output, HP.toHierarchyParams.atomCutoff_eq_zero_of_Q_eq_zero hQ, zero_mul, zero_div]
+  simp only [output, entryOutput, HP.toHierarchyParams.atomCutoff_eq_zero_of_Q_eq_zero hQ, zero_mul,
+    zero_div]
 /-- The actual closed rank gate annihilates the output. -/
 lemma gate_zero {scale x v q : ℝ} (hq : HP.η₂ ≤ q) : output HP scale x v q = 0 := by
-  simp only [output, HP.ρ_zero _ hq, mul_zero, zero_div]
+  simp only [output, entryOutput, HP.ρ_zero _ hq, mul_zero, zero_div]
 /-- Ranks in the full-gate region give the same scalar output. -/
 lemma gate_flat {scale x v q q' : ℝ} (hq : q ≤ HP.η) (hq' : q' ≤ HP.η) :
     output HP scale x v q = output HP scale x v q' := by
-  simp only [output, HP.ρ_one _ hq, HP.ρ_one _ hq']
+  simp only [output, entryOutput, HP.ρ_one _ hq, HP.ρ_one _ hq']
 
 private lemma cutoff_root_dist : ∃ L : ℝ, 0 ≤ L ∧ ∀ x x',
     |HP.toHierarchyParams.atomCutoff x ^ (4⁻¹ : ℝ) -
@@ -129,39 +136,43 @@ private lemma cutoff_root_dist : ∃ L : ℝ, 0 ≤ L ∧ ∀ x x',
   refine (abs_min_sub_min_le_max _ _ _ _).trans (max_le (by simp) ?_)
   exact (abs_max_sub_max_le_max _ _ _ _).trans (by simp)
 
-private lemma output_root (scale x v q : ℝ) :
-    output HP scale x v q ^ (4⁻¹ : ℝ) =
-      HP.toHierarchyParams.atomCutoff x ^ (4⁻¹ : ℝ) * HP.ρ q ^ (4⁻¹ : ℝ) *
+section EntryOutput
+
+variable {φ : ℝ → ℝ} {e T B Lq : ℝ} (hφ : RowEntry φ e T B Lq)
+include hφ
+
+private lemma entryOutput_root (scale x v q : ℝ) :
+    entryOutput HP φ scale x v q ^ (4⁻¹ : ℝ) =
+      φ x ^ (4⁻¹ : ℝ) * HP.ρ q ^ (4⁻¹ : ℝ) *
         denominatorRoot (v/scale) := by
   have hc : 0 ≤ clip (v / scale) := by linarith [clip_bounds (v / scale)]
-  rw [output, Real.div_rpow (by positivity) hc,
-    Real.mul_rpow (HP.toHierarchyParams.atomCutoff_nonneg _) (HP.ρ_nonneg _),
+  rw [entryOutput, Real.div_rpow (mul_nonneg (hφ.nonneg _) (HP.ρ_nonneg _)) hc,
+    Real.mul_rpow (hφ.nonneg _) (HP.ρ_nonneg _),
     denominatorRoot, Real.rpow_neg hc, div_eq_mul_inv]
 
-/-- Global fourth-root regularity in the entry, second signal and raw rank. -/
-lemma root_dist {scale : ℝ} (hs : 0 < scale) :
-    ∃ L : ℝ, 0 ≤ L ∧ ∀ x v q x' v' q',
-      |output HP scale x v q ^ (4⁻¹ : ℝ) - output HP scale x' v' q' ^ (4⁻¹ : ℝ)| ≤
-        L * (|x-x'| + |v-v'| + |q-q'|) := by
-  obtain ⟨Lq,hLq,hq⟩ := cutoff_root_dist HP
-  obtain ⟨⟨Lr,hr⟩,_⟩ := HP.cutoff_roots HP.ρ (by simp)
-  let B := HP.Q HP.toHierarchyParams.atomCap ^ (4⁻¹ : ℝ)
-  have hB : 0 ≤ B := Real.rpow_nonneg (HP.Q_nonneg _) _
-  have hbound (x : ℝ) : |HP.toHierarchyParams.atomCutoff x ^ (4⁻¹ : ℝ)| ≤ B := by
-    rw [abs_of_nonneg (Real.rpow_nonneg (HP.toHierarchyParams.atomCutoff_nonneg _) _)]
-    exact Real.rpow_le_rpow (HP.toHierarchyParams.atomCutoff_nonneg _)
-      (HP.toHierarchyParams.atomCutoff_le _) (by norm_num)
+/-- Fourth-root regularity in the entry, second signal and raw rank, with the constant explicit in
+those of the entry function and of the gate. -/
+lemma entryOutput_root_dist {scale : ℝ} (hs : 0 < scale) {Lr : NNReal}
+    (hr : LipschitzWith Lr fun t => HP.ρ t ^ (4⁻¹ : ℝ)) (x v q x' v' q' : ℝ) :
+    |entryOutput HP φ scale x v q ^ (4⁻¹ : ℝ) - entryOutput HP φ scale x' v' q' ^ (4⁻¹ : ℝ)| ≤
+      (2*Lq + 4*B/scale + 2*B*Lr) * (|x-x'| + |v-v'| + |q-q'|) := by
+  have hq := hφ.root_dist
+  have hLq : 0 ≤ Lq := by
+    have := (abs_nonneg _).trans (hq 0 1)
+    simpa using this
+  have hB : 0 ≤ B := (Real.rpow_nonneg (hφ.nonneg 0) _).trans (hφ.root_le 0)
+  have hbound (x : ℝ) : |φ x ^ (4⁻¹ : ℝ)| ≤ B := by
+    rw [abs_of_nonneg (Real.rpow_nonneg (hφ.nonneg _) _)]
+    exact hφ.root_le _
   have hrbound (q : ℝ) : |HP.ρ q ^ (4⁻¹ : ℝ)| ≤ 1 := by
     rw [abs_of_nonneg (Real.rpow_nonneg (HP.ρ_nonneg _) _)]
     exact Real.rpow_le_one (HP.ρ_nonneg _) (HP.ρ_le_one _) (by norm_num)
   have hc (v : ℝ) : |denominatorRoot (v/scale)| ≤ 2 :=
     (abs_of_nonneg (by linarith [denominatorRoot_bounds (v/scale)])).trans_le
       (denominatorRoot_bounds _).2
-  refine ⟨2*Lq + 4*B/scale + 2*B*Lr, by positivity, ?_⟩
-  intro x v q x' v' q'
-  rw [output_root, output_root]
-  let a := HP.toHierarchyParams.atomCutoff x ^ (4⁻¹ : ℝ)
-  let a' := HP.toHierarchyParams.atomCutoff x' ^ (4⁻¹ : ℝ)
+  rw [entryOutput_root HP hφ, entryOutput_root HP hφ]
+  let a := φ x ^ (4⁻¹ : ℝ)
+  let a' := φ x' ^ (4⁻¹ : ℝ)
   let b := HP.ρ q ^ (4⁻¹ : ℝ)
   let b' := HP.ρ q' ^ (4⁻¹ : ℝ)
   let c := denominatorRoot (v/scale)
@@ -192,6 +203,52 @@ lemma root_dist {scale : ℝ} (hs : 0 < scale) :
   refine ((abs_add_le _ _).trans (add_le_add (abs_add_le _ _) le_rfl)).trans ?_
   linarith [h1, h2, h3, hnn]
 
+/-- The decoder is nonnegative. -/
+lemma entryOutput_nonneg (scale x v q : ℝ) : 0 ≤ entryOutput HP φ scale x v q :=
+  div_nonneg (mul_nonneg (hφ.nonneg _) (HP.ρ_nonneg _)) (by linarith [clip_bounds (v / scale)])
+
+/-- The fourth root has a uniform range. -/
+lemma entryOutput_root_range (scale x v q : ℝ) :
+    0 ≤ entryOutput HP φ scale x v q ^ (4⁻¹ : ℝ) ∧
+    entryOutput HP φ scale x v q ^ (4⁻¹ : ℝ) ≤ 2 * B := by
+  have hc := denominatorRoot_bounds (v / scale)
+  have ha := Real.rpow_nonneg (hφ.nonneg x) (4⁻¹ : ℝ)
+  have hb := Real.rpow_nonneg (HP.ρ_nonneg q) (4⁻¹ : ℝ)
+  have hb1 := Real.rpow_le_one (HP.ρ_nonneg q) (HP.ρ_le_one q) (by norm_num : (0 : ℝ) ≤ 4⁻¹)
+  rw [entryOutput_root HP hφ]
+  have hab := mul_nonneg ha hb
+  refine ⟨mul_nonneg hab (by linarith), ?_⟩
+  have h₁ := (mul_le_of_le_one_right ha hb1).trans (hφ.root_le x)
+  nlinarith
+
+end EntryOutput
+
+/-- The atom cutoff of the hierarchy is an entry function. -/
+lemma exists_rowEntry_atomCutoff : ∃ L : ℝ,
+    RowEntry HP.toHierarchyParams.atomCutoff HP.θ HP.toHierarchyParams.atomCap
+      (HP.Q HP.toHierarchyParams.atomCap ^ (4⁻¹ : ℝ)) L := by
+  obtain ⟨L, hL, h⟩ := cutoff_root_dist HP
+  refine ⟨L, ⟨HP.toHierarchyParams.atomCutoff_nonneg, fun d hd => ?_, fun d d' hd hd' => ?_,
+    fun d => ?_, h⟩⟩
+  · exact HP.toHierarchyParams.atomCutoff_eq_zero_of_Q_eq_zero (le_antisymm
+      (by simpa only [max_eq_right (sub_nonpos.mpr hd)] using HP.Q_le d) (HP.Q_nonneg d))
+  · grind [HierarchyParams.atomCutoff]
+  · exact Real.rpow_le_rpow (HP.toHierarchyParams.atomCutoff_nonneg _)
+      (HP.toHierarchyParams.atomCutoff_le _) (by norm_num)
+
+/-- Global fourth-root regularity in the entry, second signal and raw rank. -/
+lemma root_dist {scale : ℝ} (hs : 0 < scale) :
+    ∃ L : ℝ, 0 ≤ L ∧ ∀ x v q x' v' q',
+      |output HP scale x v q ^ (4⁻¹ : ℝ) - output HP scale x' v' q' ^ (4⁻¹ : ℝ)| ≤
+        L * (|x-x'| + |v-v'| + |q-q'|) := by
+  obtain ⟨L, h⟩ := exists_rowEntry_atomCutoff HP
+  obtain ⟨⟨Lr, hr⟩, _⟩ := HP.cutoff_roots HP.ρ (by simp)
+  have hL : 0 ≤ L := by
+    have := (abs_nonneg _).trans (h.root_dist 0 1)
+    simpa using this
+  have hB : 0 ≤ HP.Q HP.toHierarchyParams.atomCap ^ (4⁻¹ : ℝ) := Real.rpow_nonneg (HP.Q_nonneg _) _
+  exact ⟨_, by positivity, entryOutput_root_dist HP h hs hr⟩
+
 /-- The actual hierarchy rank is positive. -/
 lemma rank_pos : 0 < HP.K := by
   have hh : 0 ≤ 32 * (HP.k : ℝ) / HP.η := by positivity
@@ -202,15 +259,8 @@ lemma root_range (scale x v q : ℝ) :
     0 ≤ output HP scale x v q ^ (4⁻¹ : ℝ) ∧
     output HP scale x v q ^ (4⁻¹ : ℝ) ≤
       2 * HP.Q HP.toHierarchyParams.atomCap ^ (4⁻¹ : ℝ) := by
-  refine ⟨Real.rpow_nonneg (output_nonneg HP scale x v q) _, ?_⟩
-  calc
-    output HP scale x v q ^ (4⁻¹ : ℝ)
-        ≤ (2 * HP.Q HP.toHierarchyParams.atomCap) ^ (4⁻¹ : ℝ) :=
-      Real.rpow_le_rpow (output_nonneg HP scale x v q) (output_le HP scale x v q) (by norm_num)
-    _ ≤ 2 * HP.Q HP.toHierarchyParams.atomCap ^ (4⁻¹ : ℝ) := by
-      rw [Real.mul_rpow zero_le_two (HP.Q_nonneg _)]
-      gcongr
-      exact Real.rpow_le_self_of_one_le one_le_two (by norm_num)
+  obtain ⟨_, h⟩ := exists_rowEntry_atomCutoff HP
+  exact entryOutput_root_range HP h scale x v q
 
 /-- The actual entry threshold is separated from the closed rank gate. -/
 lemma threshold_margin : 3*HP.η₂ < HP.θ := by
@@ -221,23 +271,6 @@ lemma threshold_margin : 3*HP.η₂ < HP.θ := by
 lemma rank_gt_one : 1 < HP.K := by
   have hh : 0 ≤ 32 * (HP.k : ℝ) / HP.η := by positivity
   exact_mod_cast (by linarith [HP.gate] : (1 : ℝ) < HP.K)
-
-/-- All actual normalized compressed states have fewer than K nonzero retained endpoints,
-including arbitrary defaults and arbitrary second signals. -/
-lemma support {ι : Type*} (s : Finset ι) (a : State ι) (scale : ℝ) :
-    #{y ∈ s | output HP scale (a.row y 0) (a.row y 1)
-      (firstRank s HP.K a.defaultValue a.row) ≠ 0} < HP.K := by
-  classical
-  by_contra h
-  have hq : HP.θ < kthLargest HP.K s (fun y => a.row y 0) :=
-    (lt_kthLargest_iff (rank_pos HP) HP.θ_pos.le).mpr <| (not_lt.mp h).trans <|
-      card_le_card fun y hy => mem_filter.mpr
-        ⟨(mem_filter.mp hy).1, not_le.mp fun hx => (mem_filter.mp hy).2 (entry_zero HP hx)⟩
-  obtain ⟨y,hy⟩ := card_pos.mp ((rank_pos HP).trans_le (not_lt.mp h))
-  exact (mem_filter.mp hy).2 (gate_zero HP (by
-    linarith [threshold_margin HP, HP.η_pos, HP.η_lt_η₂,
-      kthLargest_le_firstRank (s := s) (K := HP.K) (z := a.defaultValue) (w := a.row)]))
-
 
 /-- Only the denominator signal is masked; the raw first signal and its rank are intact. -/
 lemma recipe_identity {V Γ Ω : Type*} [Fintype V] [Fintype Γ] [Fintype Ω]
@@ -251,8 +284,8 @@ lemma recipe_identity {V Γ Ω : Type*} [Fintype V] [Fintype Γ] [Fintype Ω]
         (firstRank {z | Y σ.2 z} HP.K 0 (fun z ν => if ν=0 then raw x z/b else 0)) else 0 := by
   by_cases hy : Yt σ.2 y <;>
     simp only [DenseRowRecipe.normalized, CorrectionRowRecipe.secondChannel, hy, ↓reduceIte,
-      output, clip, mul_div_cancel_left₀ _ hζ.ne', firstRank, max_eq_right kthLargest_nonneg,
-      rowGate]
+      output, entryOutput, clip, mul_div_cancel_left₀ _ hζ.ne', firstRank,
+      max_eq_right kthLargest_nonneg, rowGate]
 
 
 /-- Core scalar reduction, valid also where the preparatory mean is zero. -/

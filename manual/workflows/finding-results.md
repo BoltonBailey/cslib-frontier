@@ -106,13 +106,13 @@ rank domain or adding a cap. These deterministic lemmas do not supply integrated
 moments, recursive estimator budgets or a native class endpoint.
 
 For the actual hierarchy decoder, import
-[NormalizedAtomRows/BoundedLoss](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/BoundedLoss.lean)
+[NormalizedAtomRows/Sharp](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/Sharp.lean)
 and open `Matrix.FourthRootHierarchyParams.NormalizedRow`. `output HP ζ d v r` uses the
 actual bounded atom cutoff, core rank gate and `clip (v / ζ)`.
-`boundedLoss_root_bound` derives normalized fourth-root error from raw clipped error,
-nonnegative truth on the full rank set and common first loss bounded by `atomCap`.
-There is no upper bound on true first entries. Its exact saturation identities concern
-only output arguments. For a single full H4 environment,
+`exists_rowFunction` shows that it is a `Cslib.RowCompression.RowFunction`, and
+`RowFunction.sharp_compression` bounds the fourth-root error of the compressed row by the raw
+clipped errors, for nonnegative truth on the full rank set and outside false first overflow.
+There is no upper bound on true first entries. For a single full H4 environment,
 [NormalizedAtomRows/Request](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/Request.lean)'s
 `normalizedRequest_eq_output` identifies the existing request, preserving the narrower
 usage mask and full terminal rank. The [actual-output regressions](../../CslibFrontierTests/NormalizedAtomRows.lean)
@@ -123,9 +123,10 @@ recursive/native RL remains open.
 For sharp no-overflow and first-overflow comparisons, import
 [NormalizedAtomRows/Sharp](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/Sharp.lean).
 `fixed_shape` supplies positive shape and denominator scales. Choose those first, then
-use `sharp_noOverflow` or `sharp_firstOverflow`: final/tail coefficients precede the later
+apply `sharp_noOverflow` or `sharp_firstOverflow` of `Cslib.RowCompression.RowFunction` to
+`exists_rowFunction`: final/tail coefficients precede the later
 positive dyadic floor, while the weighted preloss coefficient may depend on it.
-`sharp_compression` keeps the complementary false-first-overflow exclusion explicit.
+`RowFunction.sharp_compression` keeps the complementary false-first-overflow exclusion explicit.
 [RequestSharp](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/RequestSharp.lean)
 applies both comparisons to the existing single-environment request; its first-overflow
 client derives the preparation mean range from bounded preparation values, even on empty
@@ -194,6 +195,15 @@ The explicit allocation depends on the positive prefix horizon; recursive reserv
 copy routing and parameter/workspace growth remain open. See the module documentation and
 [ReserveOutput tests](../../CslibFrontierTests/ReserveOutput.lean) for the exact reserve and
 amplification.
+For a row function other than the normalized atom, such as the bins of the copies (instances for
+scores and preparations are still missing), use `rowFunction_fourth_moment` of
+[ActualMoment](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/ActualMoment.lean):
+it takes any `RowCompression.RowFunction` and any denominator in `[0, 1]` that vanishes at light
+entries, its conclusion is on the full rank mask, and its constant does not depend on the row
+function. `rowFunction_fourth_moment_oneSignal` needs no denominator. Both rest on
+`RowFunction.exists_moment_le` of
+[RowFunctionMoment](../../CslibFrontier/Computability/LogSpaceDerandomization/RowCompression/RowFunctionMoment.lean),
+which knows nothing of the hierarchy environment.
 `actual_normalized_fourth_moment_capacity` bounds the row fourth moment of the difference
 of output fourth roots by `C*ε^4`. Its output evaluates the actual compression iterate,
 unchanged initial default, raw increments and dyadic floor; its first rank is full terminal

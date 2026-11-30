@@ -138,6 +138,7 @@ lemma normalized_factorization (HP : FourthRootHierarchyParams 16 1 16 32 8)
       (normalizer Xs Zt prep x y) (kthLargest HP.K {w | Z σ.2 w} (fun w => A x w / f)) *
       incomingGate I τ HP.K Kc f A {w | Xs σ.1 w} {w | Z σ.2 w} y * HP.γ (maximum y) := by
   simp only [normalized, hy, ↓reduceIte, FourthRootHierarchyParams.NormalizedRow.output,
+    FourthRootHierarchyParams.NormalizedRow.entryOutput,
     FourthRootHierarchyParams.NormalizedRow.clip, div_one, rowGate]
   ring
 

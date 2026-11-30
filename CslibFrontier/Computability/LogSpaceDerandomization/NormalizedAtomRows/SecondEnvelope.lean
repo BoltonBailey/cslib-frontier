@@ -172,7 +172,8 @@ theorem actualSelectedSecondSignal_mean_le_envelope {E : Type*} [Fintype E] [Non
     let T := fun j σ x y => selectedPreparation HP D R st k (A j) σ x y
     let H := fun j => conditionalWalk (retainedMask R.source (side P ks) D ss)
       (retainedMask R.terminal (side P kt) D st) (graphs j) (times j) (T j)
-    actualClippedMean HP R.source R.terminal (side P ks) (side P k) (side P kt) D ss st k G ζ
+    actualClippedMean R.source R.terminal (side P ks) (side P k) (side P kt) D ss st k G
+      (genuineMean HP R.source R.terminal (side P ks) (side P kt) D ss st k G) ζ
       (firstSignalIncrement F k (secondSignalIncrement H ζ)) (fun _ _ _ _ => 0) 1 i x y ≤
       secondMeanEnvelope R D ss st ks k kt Lh Lρ ζ (A (i + 1)) G x y := by
   exact actualSelectedSecondSignal_mean_bias_le HP hK D R ks k kt _husage ss st A graphs
@@ -312,7 +313,8 @@ theorem actualCompletedSecondSignal_mean_le_envelope {q : ℕ} {E : Type*} [Fint
     let T := fun j σ x y => selectedPreparation HP D R st k (A j) σ x y
     let H := fun j => conditionalWalk (retainedMask R.source (side P ks) D ss)
       (retainedMask R.terminal (side P kt) D st) (graphs j) (times j) (T j)
-    actualClippedMean HP R.source R.terminal (side P ks) (side P k) (side P kt) D ss st k G ζ
+    actualClippedMean R.source R.terminal (side P ks) (side P k) (side P kt) D ss st k G
+      (genuineMean HP R.source R.terminal (side P ks) (side P kt) D ss st k G) ζ
       (firstSignalIncrement A k (secondSignalIncrement H ζ)) (fun _ _ _ _ => 0) 1 i x y ≤
       secondMeanEnvelope R D ss st ks k kt Lh Lρ ζ (A (i + 1)) G x y := by
   exact actualCompletedSecondSignal_mean_bias_le HP hK D R ks k kt _husage ss st

@@ -92,9 +92,8 @@ theorem actualEstimatedResidual_output_from_cost_reserves
           (side P ctx.sourceExponent) (side P ctx.usageExponent) ctx.direction ctx.sourceSuffix
           ctx.terminalSuffix ctx.terminalExponent ctx.residual σ x y ^ (4⁻¹ : ℝ)) ≤
       Cbound * ε ^ 4 := by
-  obtain ⟨_, _, hfloorbound⟩ := actual_normalized_fourth_moment_compatible HP hζ hs hmargin
-    hsmall hcapscale
-  obtain ⟨Cbound, hCbound, hout⟩ := hfloorbound floor hfloor hfloors hfloor1 hfloorθ
+  obtain ⟨Cbound, hCbound, hout⟩ := actual_normalized_fourth_moment_compatible HP hζ hs hmargin
+    hsmall hcapscale hfloor hfloors hfloor1 hfloorθ
   refine ⟨Cbound, hCbound, ?_⟩
   intro P J inst ctx children ε hε _ _ hreserve
   have hHPK : 0 < HP.K := FourthRootHierarchyParams.NormalizedRow.rank_pos HP

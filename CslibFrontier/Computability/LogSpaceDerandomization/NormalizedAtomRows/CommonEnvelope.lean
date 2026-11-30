@@ -138,25 +138,27 @@ theorem actualTwoSignal_mean_le_common
       (graph R.source R.terminal R.source_terminal (side P ks) (side P ku)
         (side_le P ks) (side_le P ku) (fun x => CopyPadding.identifier D ss x)
         (fun y => CopyPadding.identifier D st y)) (fun _ _ => prepSteps j) (T j)
-    |actualClippedMean HP R.source R.terminal (side P ks) (side P k) (side P ku)
-      D ss st k G ζ (firstSignalIncrement A k (secondSignalIncrement W ζ))
+    |actualClippedMean R.source R.terminal (side P ks) (side P k) (side P ku)
+      D ss st k G
+      (genuineMean HP R.source R.terminal (side P ks) (side P ku) D ss st k G) ζ
+      (firstSignalIncrement A k (secondSignalIncrement W ζ))
       (fun _ _ _ _ => 0) ν i x y| ≤
       commonMeanEnvelope R D ss st ks k ku m Lh Lρ ζ input A G ν x y * 2 ^ dyadicSlack m i := by
   extract_lets A T W
   refine le_trans ?_ (le_finiteEnvelope_mul (range m) (fun i => (2 : ℝ) ^ dyadicSlack m i)
     (twoSignalMeanEnvelope R D ss st ks k ku Lh Lρ ζ input A G ν)
     (mem_range.mpr hi) (by positivity) x y)
+  let M (ν : Fin 2) := actualClippedMean R.source R.terminal (side P ks) (side P k) (side P ku)
+    D ss st k G (genuineMean HP R.source R.terminal (side P ks) (side P ku) D ss st k G) ζ
+    (firstSignalIncrement A k (secondSignalIncrement W ζ)) (fun _ _ _ _ => 0) ν i x y
   fin_cases ν
-  · change |actualClippedMean HP R.source R.terminal (side P ks) (side P k) (side P ku)
-      D ss st k G ζ (firstSignalIncrement A k (secondSignalIncrement W ζ))
-      (fun _ _ _ _ => 0) 0 i x y| ≤ |firstMeanEnvelope R D ss st ks k (input (i + 1)) G x y|
+  · change |M 0| ≤ |firstMeanEnvelope R D ss st ks k (input (i + 1)) G x y|
+    dsimp only [M]
     rw [actualClippedMean_first_eq]
     exact le_rfl
-  · change |actualClippedMean HP R.source R.terminal (side P ks) (side P k) (side P ku)
-      D ss st k G ζ (firstSignalIncrement A k (secondSignalIncrement W ζ))
-      (fun _ _ _ _ => 0) 1 i x y| ≤ |secondMeanEnvelope R D ss st ks k ku Lh Lρ ζ (A (i + 1)) G x y|
+  · change |M 1| ≤ |secondMeanEnvelope R D ss st ks k ku Lh Lρ ζ (A (i + 1)) G x y|
     rw [abs_of_nonneg (by
-      simp only [actualClippedMean, Fin.isValue, one_ne_zero, ↓reduceIte]; positivity)]
+      simp only [M, actualClippedMean, Fin.isValue, one_ne_zero, ↓reduceIte]; positivity)]
     exact (actualSelectedSecondSignal_mean_le_envelope HP hK D R ks k ku husage ss st A
       (fun _ => graph R.source R.terminal R.source_terminal (side P ks) (side P ku)
         (side_le P ks) (side_le P ku) (fun x => CopyPadding.identifier D ss x)
