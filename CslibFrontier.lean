@@ -4291,6 +4291,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTic
 public import CslibFrontier.Crypto.Computational.ModulusGeneration
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.Templates
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TimeLayer
+public import CslibFrontier.Algorithms.Lean.BestFirstPrefixSearch
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ClauseNetwork
 public import CslibFrontier.Foundations.Combinatorics.Expander.AveragedPower
 public import CslibFrontier.Computability.Complexity.Classes.QMA.Counting
