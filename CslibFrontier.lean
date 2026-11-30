@@ -1056,6 +1056,7 @@ public import CslibFrontier.Foundations.RingTheory.GaloisRing
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
 public import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitRestriction
 public import CslibFrontier.MachineLearning.UniformLearning.Reduction
+public import CslibFrontier.GameTheory.NetworkFormation.LocalConnection.Exercises
 public import CslibFrontier.Probability.Entropy.Continuity
 public import CslibFrontier.Foundations.Data.Code.JustesenFamily
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Machine
@@ -8253,6 +8254,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.SimonSearch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.InputFromTape
 public import CslibFrontier.Foundations.Analysis.ENNRealGeomSum
 public import CslibFrontier.Computability.Communication.NOF.TwoParty
+public import CslibFrontier.GameTheory.NetworkFormation.PairwiseStable
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.ShiftAndFactor
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumCommitment
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.ForestQuerySynthesis
