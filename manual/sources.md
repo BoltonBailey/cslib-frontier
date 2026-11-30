@@ -3148,6 +3148,16 @@ Neil Immerman.
 DOI: https://doi.org/10.1137/0217058.
 Author copy inspected: https://people.cs.umass.edu/~immerman/pub/space.pdf (Theorem 1; inspected 2026-11-01).
 
+<a id="immerman1999"></a>
+## immerman1999
+
+Neil Immerman.
+*Descriptive Complexity*.
+Graduate Texts in Computer Science, Springer, 1999. https://doi.org/10.1007/978-1-4612-0539-5 (bibliography key `Immerman1999`).
+Checked firsthand on 2026-11-29 UTC against the author-hosted open chapter PDFs and table of contents: `tableOfContents.pdf` (https://people.cs.umass.edu/~immerman/book/tableOfContents.pdf , 8 pages, SHA-256 `bdf1eeeb40d2caaba833b2b616a1335f803c1fdd89d4908637f8f063743cf01b`), `ch0_1_2.pdf` (https://people.cs.umass.edu/~immerman/book/ch0_1_2.pdf , February 25, 2015 author recompile of Chapters 0–2 and bibliography, 86 pages, SHA-256 `f59c173a8b126df3fdae71a1384ddc96a536bf3e1d12f8ccc8a7105a4f1ec4d6`), `ch3.pdf` (https://people.cs.umass.edu/~immerman/book/ch3.pdf , 14 pages, printed pp. 57–70, SHA-256 `df1b08946e1cf0b6507ebd482c4440934725881af7b288f2d6ff7673f363ce4e`), `ch5.pdf` (https://people.cs.umass.edu/~immerman/book/ch5.pdf , 30 pages, printed pp. 89–118, SHA-256 `a694f037034368891e46ef8145f62705525f3cd00e7c08d761feedee5a718e15`), `ch6.pdf` (https://people.cs.umass.edu/~immerman/book/ch6.pdf , 28 pages, printed pp. 117–144, SHA-256 `c9c8150378d60cc559ec73526f94f3735e352fc2862192786b9bc9793fd215ef`), `ch7.pdf` (https://people.cs.umass.edu/~immerman/book/ch7.pdf , 14 pages, printed pp. 143–156, SHA-256 `7cd62b24789fa73893a0e80d22263eaa15b5c8cd3dcde1ff77ede7402cd6a4de`), and `ch13.pdf` (https://people.cs.umass.edu/~immerman/book/ch13.pdf , 24 pages, printed pp. 257–280, SHA-256 `357c04577ec87b3de0382e32f7f4f1ee6079fba4a4035c51112bc94ce2f0e570`).
+Chapters 4, 8, 9, 10, 11, 12, 14, and 15 are not available as open chapter PDFs and remain unverified at the item level.
+Statement-level coverage audit of the eight verified chapters (Chapters 0, 1, 2, 3, 5, 6, 7, and 13): [results/immerman-1999.md](../results/immerman-1999.md).
+
 <a id="impagliazzo01"></a>
 ## impagliazzo01
 
@@ -3885,6 +3895,16 @@ FOCS 2023, 1271–1281. https://doi.org/10.1109/FOCS57990.2023.00075 . `SumsetBr
 Formalizing that construction remains the [explicit frontier extractor objective](../roadmap/circuits.md).
 The fixed-error statement alone does not provide one family with vanishing error.
 Other numbered locators in `AffineSource.lean`, previously taken from secondary descriptions, remain unverified against the typeset FOCS version.
+
+<a id="libkin2004"></a>
+## libkin2004
+
+Leonid Libkin.
+*Elements of Finite Model Theory*.
+Texts in Theoretical Computer Science, An EATCS Series, Springer, 2004 (bibliography key `Libkin2004`).
+Author's complete PDF dated February 7, 2012: https://homepages.inf.ed.ac.uk/libkin/fmt/fmt.pdf (326 PDF pages; printed page equals PDF page minus 12 across Chapters 1–14; SHA-256 `dac2cdd4073f02322abea44e9ccbbb1a5afec576e99edb2483ac138d10853921`).
+Checked firsthand on 2026-11-29 UTC across all 14 chapters (278 numbered definitions, theorems, propositions, lemmas, corollaries, and claims plus 208 end-of-chapter exercises including all 10 starred open problems).
+Statement-level coverage audit: [results/libkin-2004.md](../results/libkin-2004.md).
 
 <a id="liliangyuzhou2023"></a>
 ## liliangyuzhou2023
