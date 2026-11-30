@@ -59,11 +59,10 @@ private theorem length_lt_primeFor {ℓ v : ℕ} (hv : v ≤ primeFor ℓ) : (en
 
 private theorem length_encFrame_le {fr : Frame} {P : ℕ} (h : (encNat fr.round).length ≤ P) :
     (encFrame fr).length ≤ 2 * P + 25 := by
-  rw [encFrame_apply, length_encPair]
+  rw [encFrame_apply, length_encPair, show (Frame.equiv fr).1 = fr.round from rfl]
   have := length_encFinEnum_lt (Frame.equiv fr).2
   simp only [Nat.card_eq_fintype_card, Fintype.card_prod, Fintype.card_fin, Fintype.card_bool]
     at this
-  simp only [Frame.equiv, Equiv.coe_fn_mk] at this ⊢
   omega
 
 private theorem length_encList_frames_le {st : List Frame} {P : ℕ}
@@ -80,17 +79,26 @@ private theorem length_encTag_lt (t : Fin 7) : (encFinEnum (Fin 7) t).length < 7
 
 /-- The bounds on the components of a state that satisfies the invariant. -/
 structure Bounds (ℓ H : ℕ) (s : State) : Prop where
+  /-- Bound on the value length `ℓ`. -/
   ell : s.ell ≤ ℓ
+  /-- Bound on the tree height. -/
   height : s.height ≤ H
+  /-- Binary length bound on the prime modulus `p`. -/
   p : (encNat s.p).length ≤ (encNat ℓ).length + 3
+  /-- Length and encoded-word bounds on each of the three registers. -/
   regs : ∀ r, (s.regs.get r).length ≤ ℓ ∧
     (encList encNat (s.regs.get r)).length ≤ ℓ * (2 * ((encNat ℓ).length + 3) + 1)
+  /-- Stack depth bound. -/
   stack : s.stack.length ≤ H
+  /-- Binary length bound on the round counter of each frame in the stack. -/
   rounds : ∀ fr ∈ s.stack, (encNat fr.round).length ≤ (encNat ℓ).length + 3
-  n₁ : (encNat s.ctl.toTuple.2.1).length ≤ (encNat ℓ).length + H + 3 * ℓ + 4
-  n₂ : (encNat s.ctl.toTuple.2.2.1).length ≤ (encNat ℓ).length + 3
-  acc : s.ctl.toTuple.2.2.2.length ≤ ℓ ∧
-    (encList encNat s.ctl.toTuple.2.2.2).length ≤ ℓ * (2 * ((encNat ℓ).length + 3) + 1)
+  /-- Binary length bound on the first control counter. -/
+  n₁ : (encNat s.ctl.toTuple.n₁).length ≤ (encNat ℓ).length + H + 3 * ℓ + 4
+  /-- Binary length bound on the second control counter. -/
+  n₂ : (encNat s.ctl.toTuple.n₂).length ≤ (encNat ℓ).length + 3
+  /-- Length and encoded-word bounds on the control accumulator list. -/
+  acc : s.ctl.toTuple.acc.length ≤ ℓ ∧
+    (encList encNat s.ctl.toTuple.acc).length ≤ ℓ * (2 * ((encNat ℓ).length + 3) + 1)
 
 private theorem bounds_regs_wf {ℓ p : ℕ} {R : Regs} (hR : R.WF p ℓ) (hp : p ≤ primeFor ℓ)
     (r : Fin 3) :
@@ -170,17 +178,17 @@ theorem stateBudget_le {ℓ H : ℕ} {s : State} (hb : Bounds ℓ H s) :
     · simp
     · exact hrd fr (List.mem_cons_self ..)
   have hm := length_encMode_lt m
-  have ht := length_encTag_lt c.toTuple.1
+  have ht := length_encTag_lt c.toTuple.tag
   obtain ⟨hacc₁, hacc₂⟩ := hacc
   have hstk' : st.length * (4 * (L + 3) + 51) ≤ H * (4 * (L + 3) + 51) := by gcongr
   have hX : regLen (State.toTuple ⟨e, h, p, R, st, m, c⟩) + e + 1 ≤ 5 * ℓ + 1 := by
-    simp only [regLen, State.toTuple, Tuple.regs, Tuple.acc]; omega
+    simp only [regLen, State.toTuple, Regs.get]; omega
   have hY : (encNat p).length + (encNat (st.headD dfr).round).length + (encNat e).length + 4 ≤
       3 * L + 10 := by omega
   have hXY := Nat.mul_le_mul hX hY
-  simp only [stateBudget, stepBudget, encStepInT, encTuple, encRegs, encCtlTuple, length_encPair,
-    State.toTuple, Tuple.ell, Tuple.height, Tuple.p, Tuple.stack, spaceBound, encBool_apply,
-    List.length_singleton] at hXY ⊢
+  simp only [stateBudget, stepBudget, encStepInT, encTuple_apply, encTupleFields, Tuple.equiv,
+    Equiv.coe_fn_mk, encRegs, encCtlTuple_apply, encCtlTupleFields, length_encPair, State.toTuple,
+    spaceBound, encBool_apply, List.length_singleton] at hXY ⊢
   nlinarith
 
 end Reader
