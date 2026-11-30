@@ -64,7 +64,7 @@ order here, so it does not apply.
 * `LaplaceConvergent.of_re_le`: convergence at `s` gives convergence on `re s' ≥ re s`.
 * `laplaceConvergent_of_norm_le_exp`, `laplaceConvergent_of_isBigO_exp`: convergence for
   exponential order `σ` on `re s > σ`; `tendsto_cexp_smul_of_norm_le_exp`: the damped integrand
-  tends to `0`.
+  tends to `0`; `norm_laplace_le_of_norm_le_exp`: the bound `‖laplace f s‖ ≤ M / (re s - σ)`.
 * `hasDerivAt_laplace`, `differentiableOn_laplace`: holomorphy on `re s > σ`, with
   `deriv (laplace f) s = -laplace (t • f) s`; `laplaceConvergent_ofReal_smul_of_norm_le_exp`:
   the transform of `t • f` converges there.
@@ -261,6 +261,17 @@ theorem LaplaceConvergent.of_re_le (hf : LaplaceConvergent f s) {s' : ℂ} (h : 
     LaplaceConvergent f s' :=
   Measure.laplaceConvergent_volume_iff.1 ((Measure.laplaceConvergent_volume_iff.2 hf).of_re_le h)
 
+/-- The damped integrand inherits an exponential bound: if `‖f t‖ ≤ M exp (σ t)` at `t`, then
+`‖exp (-s t) • f t‖ ≤ M exp ((σ - re s) t)`. -/
+private theorem norm_cexp_smul_le {M σ t : ℝ} (h : ‖f t‖ ≤ M * Real.exp (σ * t)) :
+    ‖Complex.exp (-s * t) • f t‖ ≤ M * Real.exp ((σ - s.re) * t) := by
+  rw [norm_smul, norm_cexp_neg_mul]
+  calc Real.exp (-s.re * t) * ‖f t‖ ≤ Real.exp (-s.re * t) * (M * Real.exp (σ * t)) := by
+        gcongr
+    _ = M * Real.exp ((σ - s.re) * t) := by
+        rw [mul_left_comm, ← Real.exp_add]
+        ring_nf
+
 /-- **Convergence for exponential order.** If `f` is a.e.-strongly measurable on `(0, ∞)` and
 `‖f t‖ ≤ M exp (σ t)` for `t > 0`, the Laplace transform of `f` converges at every `s` with
 `σ < re s`. -/
@@ -270,14 +281,8 @@ theorem laplaceConvergent_of_norm_le_exp {M σ : ℝ}
     LaplaceConvergent f s := by
   refine Integrable.mono' ((integrableOn_exp_mul_Ioi (a := σ - s.re) (by linarith) 0).const_mul M)
     ((Continuous.aestronglyMeasurable (by fun_prop)).smul hf)
-    ((ae_restrict_iff' measurableSet_Ioi).2 <| ae_of_all _ fun t ht => ?_)
-  rw [norm_smul, norm_cexp_neg_mul]
-  calc Real.exp (-s.re * t) * ‖f t‖ ≤ Real.exp (-s.re * t) * (M * Real.exp (σ * t)) := by
-        gcongr
-        exact hM t ht
-    _ = M * Real.exp ((σ - s.re) * t) := by
-        rw [mul_left_comm, ← Real.exp_add]
-        ring_nf
+    ((ae_restrict_iff' measurableSet_Ioi).2 <| ae_of_all _ fun t ht =>
+      norm_cexp_smul_le (hM t ht))
 
 /-- **Convergence for exponential order, asymptotic form.** If `f` is locally integrable on
 `[0, ∞)` and `f = O(exp (σ t))` as `t → ∞`, the Laplace transform of `f` converges at every `s`
@@ -301,6 +306,20 @@ theorem laplaceConvergent_of_isBigO_exp {σ : ℝ} (hf : LocallyIntegrableOn f (
   exact (hloc.integrableOn_of_isBigO_atTop ho' ⟨Ioi 0, Ioi_mem_atTop 0,
     integrableOn_exp_mul_Ioi (by linarith) 0⟩).mono_set Ioi_subset_Ici_self
 
+/-- **A bound on the transform for exponential order.** If `‖f t‖ ≤ M exp (σ t)` for `t > 0`,
+then `‖laplace f s‖ ≤ M / (re s - σ)` for every `s` with `σ < re s`. -/
+theorem norm_laplace_le_of_norm_le_exp {M σ : ℝ}
+    (hM : ∀ t ∈ Ioi (0 : ℝ), ‖f t‖ ≤ M * Real.exp (σ * t)) (hs : σ < s.re) :
+    ‖laplace f s‖ ≤ M / (s.re - σ) := by
+  have hint := (integrableOn_exp_mul_Ioi (a := σ - s.re) (by linarith) 0).const_mul M
+  calc ‖laplace f s‖ ≤ ∫ t in Ioi 0, M * Real.exp ((σ - s.re) * t) :=
+        norm_integral_le_of_norm_le hint
+          ((ae_restrict_iff' measurableSet_Ioi).2 <| ae_of_all _ fun t ht =>
+            norm_cexp_smul_le (hM t ht))
+    _ = M / (s.re - σ) := by
+        rw [integral_const_mul, integral_exp_mul_Ioi (by linarith), mul_zero, Real.exp_zero,
+          show σ - s.re = -(s.re - σ) by ring, div_neg, neg_div, neg_neg, mul_one_div]
+
 /-- **The damped integrand vanishes at infinity.** If `‖f t‖ ≤ M exp (σ t)` for `t > 0` and
 `σ < re s`, then `exp (-s t) • f t → 0` as `t → ∞`. -/
 theorem tendsto_cexp_smul_of_norm_le_exp {M σ : ℝ}
@@ -311,13 +330,7 @@ theorem tendsto_cexp_smul_of_norm_le_exp {M σ : ℝ}
       (tendsto_id.const_mul_atTop_of_neg (sub_neg.2 hs))).const_mul M
   refine squeeze_zero_norm' ?_ h0
   filter_upwards [eventually_gt_atTop 0] with t ht
-  rw [norm_smul, norm_cexp_neg_mul]
-  calc Real.exp (-s.re * t) * ‖f t‖ ≤ Real.exp (-s.re * t) * (M * Real.exp (σ * t)) := by
-        gcongr
-        exact hM t ht
-    _ = M * Real.exp ((σ - s.re) * t) := by
-        rw [mul_left_comm, ← Real.exp_add]
-        ring_nf
+  exact norm_cexp_smul_le (hM t ht)
 
 /-! ### Holomorphy -/
 
