@@ -57,9 +57,9 @@ example (S : WordSignatureScheme) (pk msg sig msg' : List Bool) (hv : S.verify p
     ((sigForgeMachine S pk).handle (.sign msg')).run
       { reg := true, signed := [], latch := some (msg, sig) } =
       pure (none, { reg := true, signed := [], latch := some (msg, sig) }) := by
-  simp only [sigForgeMachine, sigResDefault, hv, StateT.run, Option.isSome_none,
-    Option.isSome_some, beq_self_eq_true, List.contains_nil, Bool.not_false, Bool.and_self,
-    Bool.false_eq_true, ↓reduceIte, and_self]
+  simp only [sigForgeMachine, ForgeState.verify, hv, StateT.run, Option.isSome_none,
+    Option.isSome_some, beq_self_eq_true, List.contains_nil, Bool.not_false, Bool.not_true,
+    Bool.and_self, Bool.false_and, Bool.false_eq_true, ↓reduceIte, and_self]
 
 /-- The comparison theorems apply at the corruption sets `{0}` (corrupted signer) and `∅`. -/
 example (S : WordSignatureScheme) {AdvQ AdvR : Type}

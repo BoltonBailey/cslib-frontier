@@ -84,7 +84,9 @@ operation that replaces many sessions in one step.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.corruptRouter_comp`: routing in front of a composition routes the outer
+* `Cslib.Crypto.Protocols.UC.routeCorrupt_comp`,
+  `Cslib.Crypto.Protocols.UC.routeCorrupt_comp_handle`,
+  `Cslib.Crypto.Protocols.UC.corruptRouter_comp`: routing in front of a composition routes the outer
   machine.
 * `Cslib.Crypto.Protocols.UC.exec_compose_dummy`,
   `Cslib.Crypto.Protocols.UC.eval_exec_compose_hybridSim`,
@@ -207,17 +209,35 @@ private theorem prodAssoc_runFrom_run_map {ιI ιJ : Type} {I : ιI → Type} {J
   rw [StateT.run_map, Machine.runFrom_map, Functor.map_map, Functor.map_map]
   rfl
 
+/-- Corruption routing in front of a composition routes the outer machine, activation by
+activation. -/
+theorem routeCorrupt_comp_handle {ιI ιJ : Type} {I : ιI → Type} {J : ιJ → Type}
+    (C : Finset (Fin n)) (M : Machine J (protocolSpec n In Out NetQ NetR)) (P : Machine I J)
+    (q : (Fin n × In) ⊕ RoutedNetQ n In NetQ) (s : M.State × P.State) :
+    ((routeCorrupt C (M.comp P)).handle q).run s =
+      (((routeCorrupt C M).comp P).handle q).run s := by
+  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q
+  · by_cases hi : i ∈ C <;> simp only [routeCorrupt, Machine.comp, hi, ↓reduceIte]
+    rfl
+  · by_cases hi : i ∈ C <;> simp only [routeCorrupt, routeNet, Machine.comp, hi, ↓reduceIte]
+    exacts [(StateT.run_map _ _ _).trans (prodAssoc_runFrom_run_map P _ _ _ _).symm, rfl]
+  · simp only [routeCorrupt, routeNet, Machine.comp]
+    exact (StateT.run_map _ _ _).trans (prodAssoc_runFrom_run_map P _ _ _ _).symm
+
+/-- Corruption routing in front of a composition routes the outer machine, for an open inner
+machine `P`. -/
+theorem routeCorrupt_comp {ιI ιJ : Type} {I : ιI → Type} {J : ιJ → Type} (C : Finset (Fin n))
+    (M : Machine J (protocolSpec n In Out NetQ NetR)) (P : Machine I J) :
+    routeCorrupt C (M.comp P) = (routeCorrupt C M).comp P := by
+  simp only [routeCorrupt, Machine.comp]
+  congr 1 with q s : 2
+  exact routeCorrupt_comp_handle C M P q s
+
 /-- Corruption routing in front of a composition routes the outer machine. -/
 theorem corruptRouter_comp {ιJ : Type} {J : ιJ → Type} (C : Finset (Fin n))
     (M : Machine J (protocolSpec n In Out NetQ NetR)) (P : Machine OracleSpec.empty J) :
-    corruptRouter C (M.comp P) = (routeCorrupt C M).comp P := by
-  simp only [corruptRouter, routeCorrupt, routeNet, Machine.comp]
-  congr 1 with q s : 2
-  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q
-  · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] <;> rfl
-  · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    exacts [(StateT.run_map _ _ _).trans (prodAssoc_runFrom_run_map P _ _ _ _).symm, rfl]
-  · exact (StateT.run_map _ _ _).trans (prodAssoc_runFrom_run_map P _ _ _ _).symm
+    corruptRouter C (M.comp P) = (routeCorrupt C M).comp P :=
+  routeCorrupt_comp C M P
 
 /-! ### The subroutine's environment -/
 

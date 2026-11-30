@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 
@@ -40,6 +41,8 @@ they are tracked in #6043, #5293 and #8377.
   network port of `sigProtocol`, alone and behind static-corruption routing.
 * `Cslib.Crypto.Protocols.UC.sigBackPort`, `Cslib.Crypto.Protocols.UC.sigIdealNetPort`: the
   backdoor of `fsig`, alone and behind static-corruption routing.
+* `Cslib.Crypto.Protocols.UC.encSigSlots`, `Cslib.Crypto.Protocols.UC.sigSlotsDecoder`: the
+  framed tuple encoding and total decoder of the protocol slots `SigSlots`.
 
 ## References
 
@@ -201,5 +204,27 @@ corrupted party or a backdoor query. -/
 abbrev sigIdealNetPort :
     WordPort (RoutedNetQ 2 SigInput SigBackQ) (RoutedNetR SigOutput SigBackR) :=
   WordPort.sum sigPartyPort sigBackPort
+
+/-! ### Slot state encoding and decoder -/
+
+/-- The framed tuple encoding of the protocol slots `SigSlots` in declaration order:
+`keyGenPending` (Boolean, framed), `pendingSign` (optional bits, framed), `sigOut` (optional bits,
+framed), `pendingVerify` (optional triple of bits, framed), and `verifyOut` (optional Boolean). -/
+enc_structure encSigSlots : SigSlots where
+  keyGenPending : encBool,
+  pendingSign : (encOption encBits),
+  sigOut : (encOption encBits),
+  pendingVerify : (encOption (encPair encBits (encPair encBits encBits))),
+  verifyOut : (encOption encBool)
+
+/-- Total decoder for `encSigSlots`, decoding each framed slot component in declaration order. -/
+def sigSlotsDecoder : Decoder encSigSlots :=
+  (Decoder.bool.pair ((Decoder.option Decoder.bits).pair ((Decoder.option Decoder.bits).pair
+    ((Decoder.option (Decoder.bits.pair (Decoder.bits.pair Decoder.bits))).pair
+      (Decoder.option Decoder.bool))))).map
+    (fun (keyGenPending, pendingSign, sigOut, pendingVerify, verifyOut) =>
+      { keyGenPending, pendingSign, sigOut, pendingVerify, verifyOut })
+    (fun s => (s.keyGenPending, s.pendingSign, s.sigOut, s.pendingVerify, s.verifyOut))
+    (fun _ => rfl) fun _ => rfl
 
 end Cslib.Crypto.Protocols.UC

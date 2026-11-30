@@ -198,6 +198,26 @@ structure ForgeState : Type where
   /-- The first accepted `(msg, sig)` under the challenge key with `msg` never sent for signing. -/
   latch : Option (List Bool × List Bool) := none
 
+/-- The public key visible from `f`: `some pk` once registered and before any forgery is recorded,
+otherwise `none`. -/
+def ForgeState.getKey (pk : List Bool) (f : ForgeState) : Option (List Bool) :=
+  if f.latch.isSome then none else if f.reg then some pk else none
+
+/-- Key-registration step on `f`: returns whether this call registered the key together with the
+next state. Once a forgery is recorded, answers `false` without changing `f`. -/
+def ForgeState.register (f : ForgeState) : Bool × ForgeState :=
+  if f.latch.isSome then (false, f) else (!f.reg, { f with reg := true })
+
+/-- Verification step on `f`: returns the verdict and latches `(msg, sig)` if it is the first
+accepted verification under `pk` for an unsigned message. Once a forgery is recorded, answers
+`false` without changing `f`. -/
+def ForgeState.verify (S : WordSignatureScheme) (pk pk' msg sig : List Bool) (f : ForgeState) :
+    Bool × ForgeState :=
+  if f.latch.isSome then (false, f)
+  else (S.verify pk' msg sig,
+    if pk' == pk && S.verify pk' msg sig && !f.signed.contains msg then
+      { f with latch := some (msg, sig) } else f)
+
 /-- The forger's machine. It answers the calls of the signature protocol as `sigResource` does,
 with the challenge key `pk` and with the signing oracle in place of the secret key, until a
 verification call accepts under `pk` a message that was not sent to the signing oracle. It
@@ -206,20 +226,15 @@ def sigForgeMachine (S : WordSignatureScheme) (pk : List Bool) :
     Machine (fun _ : Unit × List Bool => List Bool) sigResSpec where
   State := ForgeState
   init := pure {}
-  handle q := fun f =>
-    if f.latch.isSome then pure (sigResDefault q, f) else
-    match q with
-    | .getKey => pure (if f.reg then some pk else none, f)
-    | .register => pure (!f.reg, { f with reg := true })
-    | .sign msg =>
-      if f.reg then do
+  handle
+    | .getKey => fun f => pure (f.getKey pk, f)
+    | .register => fun f => pure f.register
+    | .sign msg => fun f =>
+      if !f.latch.isSome && f.reg then do
         let sig ← ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), msg)
         return (some sig, { f with signed := msg :: f.signed })
       else pure (none, f)
-    | .verify pk' msg sig =>
-      pure (S.verify pk' msg sig,
-        if pk' == pk && S.verify pk' msg sig && !f.signed.contains msg then
-          { f with latch := some (msg, sig) } else f)
+    | .verify pk' msg sig => fun f => pure (f.verify S pk pk' msg sig)
 
 /-- The forger extracted from a corruption set `C`, an environment `Z` for the dummy adversary
 and a sampler `draw` of auxiliary inputs. Given the challenge key, it samples the auxiliary input,
@@ -640,8 +655,10 @@ private def forgeWins (S : WordSignatureScheme) (pk : List Bool) (f : ForgeState
 
 /-- Unfold one call to `sigForgeMachine` and to the frozen joint run. -/
 local macro "forge_step" : tactic => `(tactic|
-  simp only [frozenStep, realStep, sigJoint, sigForgeMachine, StateT.run, Option.isSome_none,
-    Option.isSome_some, Option.isNone_none, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
+  simp only [frozenStep, realStep, sigJoint, sigForgeMachine, ForgeState.getKey,
+    ForgeState.register, ForgeState.verify, sigResDefault, StateT.run, Option.isSome_none,
+    Option.isSome_some, Option.isNone_none, Bool.not_false, Bool.not_true, Bool.true_and,
+    Bool.false_and, Bool.false_eq_true, ↓reduceIte,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, PMF.bind_const,
     PMF.bind_bind, PMF.pure_bind, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_query, WordSignatureScheme.signingOracle,
@@ -668,7 +685,7 @@ private theorem runWith_runFrom_sigForgeMachine (S : WordSignatureScheme) (pk sk
       · cases reg <;> forge_step
       · rcases Bool.eq_false_or_eq_true (pk' == pk && S.verify pk' msg sig &&
           !signed.contains msg) with hX | hX <;> forge_step
-    · forge_step
+    · rcases q with _ | _ | msg | ⟨pk', msg, sig⟩ <;> forge_step
   exact (ProbOracleComp.runWith_run_interpret (Hidden := ForgeState) (sigForgeMachine S pk).handle
     _ P {} []).trans ((congrArg (PMF.map _) (ProbOracleComp.runWith_map_state (frozenStep S pk sk)
       _ (fun ω : Joint => (ω.toForgeState, ω.signed)) step P (jointInit false)).symm).trans
