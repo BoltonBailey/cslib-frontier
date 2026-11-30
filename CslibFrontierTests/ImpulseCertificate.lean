@@ -352,4 +352,16 @@ theorem hiddenUnstable_no_lyapunov (c : LyapunovCert) (P : List (List ℚ)) :
     Matrix.mul_apply] at h₁ h₂
   linarith
 
+/-- **Not Hurwitz, from the absence of certificates.** By completeness
+(`LyapunovCert.exists_check_iff_isHurwitz`), `hiddenUnstable_no_lyapunov` says that
+`A = diag (1, -1)` is not Hurwitz. -/
+theorem not_isHurwitz_hiddenUnstable : ¬ hiddenUnstable.toSystem.A.IsHurwitz := fun hH =>
+  let ⟨P, c, h⟩ := LyapunovCert.exists_check_iff_isHurwitz.2 ⟨by decide +kernel, hH⟩
+  Bool.false_ne_true ((hiddenUnstable_no_lyapunov c P).symm.trans h)
+
+/-- Hence no exact energy certificate exists for `hiddenUnstable`
+(`EnergyCert.exists_check_iff_isHurwitz`), although its energy bound `1/2` is certified. -/
+example : ¬ ∃ c : EnergyCert, c.check hiddenUnstable = true := fun h =>
+  not_isHurwitz_hiddenUnstable (EnergyCert.exists_check_iff_isHurwitz.1 h).2
+
 end CslibFrontierTests.ImpulseCertificate

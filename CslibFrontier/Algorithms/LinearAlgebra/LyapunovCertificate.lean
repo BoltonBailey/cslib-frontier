@@ -30,11 +30,20 @@ from `A` and `P`, and prove `c.check n A P = true` by `decide +kernel`. Then
 covers every coordinate solution `x : ℝ → Fin n → ℝ` of `x' = A *ᵥ x`, measured in the Euclidean
 norm of `WithLp.toLp 2 (x t)` (not the supremum norm of `Fin n → ℝ`).
 
-## Rejection is not instability
+## Completeness, and why a rejection is not instability
 
-The checker is sound, not complete. It rejects a stable system whenever the supplied `P` or one of
-the two witnesses is wrong, for example after rounding, so rejection says nothing about `A`.
-Instability needs a certificate of its own, below.
+The checker is complete. For a given `P`, some witnesses are accepted exactly when `A` and `P`
+are both lists of `n` rows of `n` entries, `P ≻ 0` and `-(Aᵀ * P + P * A) ≻ 0` over `ℝ`
+(`Cslib.LinearAlgebra.LyapunovCert.exists_check_iff`). With `P` free, a rational `A` of `n` rows
+of `n` entries has an accepted certificate exactly when it is Hurwitz over `ℝ`
+(`Cslib.LinearAlgebra.LyapunovCert.exists_check_iff_isHurwitz`): the solution of
+`Aᵀ P + P A = -1` is rational (`Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`) and positive
+definite (`Matrix.IsHurwitz.posDef_of_lyapunov_eq`), and both of its inequalities have exact
+`LDLᵀ` witnesses. Completeness is a statement of existence: no solver is formalized.
+
+A single rejection still says nothing about `A`: the checker rejects a stable system whenever the
+supplied `P` or one of the two witnesses is wrong, for example after rounding. Only the absence of
+every certificate refutes stability, and instability is better certified directly, below.
 
 ## Instability certificates
 
@@ -91,6 +100,8 @@ matrix with `P = -1`, but it never proves an unbounded trajectory.
 
 * `Cslib.LinearAlgebra.LyapunovCert.isExponentiallyStable_of_check`: acceptance gives exponential
   stability of `ẋ = A x` on `EuclideanSpace ℝ (Fin n)`.
+* `Cslib.LinearAlgebra.LyapunovCert.exists_check_iff_isHurwitz`: soundness and completeness, a
+  rational `A` has an accepted certificate iff it is Hurwitz.
 * `Cslib.LinearAlgebra.InstabilityCert.exists_mem_spectrum_le_re_of_check`: an accepted
   instability certificate gives an eigenvalue `μ` of `A` with `ε ≤ re μ`.
 * `Cslib.LinearAlgebra.InstabilityCert.sqrt_mul_exp_le_norm_of_check`: the explicit growth bound
@@ -133,6 +144,28 @@ theorem re_lt_of_check_shiftRows {σ : ℚ} (h : c.check n (shiftRows n σ A) P 
   have hS := isHurwitz_of_isExponentiallyStable (isExponentiallyStable_of_check h)
   rw [ofLists_shiftRows, map_ratCast_sub_smul_one] at hS
   exact IsHurwitz.re_lt_of_sub hS
+
+/-- **Soundness and completeness.** A rational `A`, given by its rows, has an accepted Lyapunov
+certificate for some `P` exactly when it lists `n` rows of `n` entries and, read over `ℝ`, is
+Hurwitz. The witness `P` is the solution of `Aᵀ P + P A = -1`, which is rational
+(`Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`) and positive definite, and its two
+inequalities have exact `LDLᵀ` witnesses (`LyapunovCert.exists_check_iff`). -/
+theorem exists_check_iff_isHurwitz {n : ℕ} {A : List (List ℚ)} :
+    (∃ (P : List (List ℚ)) (c : LyapunovCert), c.check n A P = true) ↔
+      isShape n n A = true ∧ ((ofLists n n A).map ((↑) : ℚ → ℝ)).IsHurwitz := by
+  constructor
+  · rintro ⟨P, c, h⟩
+    exact ⟨(exists_check_iff.1 ⟨c, h⟩).1,
+      isHurwitz_of_isExponentiallyStable (isExponentiallyStable_of_check h)⟩
+  · rintro ⟨hA, hH⟩
+    obtain ⟨P, hP⟩ := hH.exists_lyapunov_eq_of_map_ratCast 1
+    obtain ⟨rows, hshape, rfl⟩ := exists_isShape_ofLists_eq P
+    have hP' : ((ofLists n n A).map ((↑) : ℚ → ℝ))ᵀ * (ofLists n n rows).map ((↑) : ℚ → ℝ) +
+        (ofLists n n rows).map ((↑) : ℚ → ℝ) * (ofLists n n A).map ((↑) : ℚ → ℝ) = -1 := by
+      simpa only [map_add, map_mul, map_neg, map_one, RingHom.mapMatrix_apply, Rat.coe_castHom,
+        transpose_map] using congrArg (Rat.castHom ℝ).mapMatrix hP
+    exact ⟨rows, exists_check_iff.2 ⟨hA, hshape, hH.posDef_of_lyapunov_eq PosDef.one hP',
+      by rw [hP', neg_neg]; exact PosDef.one⟩⟩
 
 end Cslib.LinearAlgebra.LyapunovCert
 

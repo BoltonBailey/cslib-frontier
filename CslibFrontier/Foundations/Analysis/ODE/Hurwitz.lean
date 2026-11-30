@@ -79,6 +79,11 @@ semigroup property gives the rate `log 2 / T`
   indefinite `P` puts an eigenvalue in `re μ ≥ ε`
 * `Matrix.IsHurwitz.re_lt_of_sub`: if `A - σ • 1` is Hurwitz, the spectrum lies in `re μ < σ`
 * `Matrix.IsHurwitz.existsUnique_lyapunov_eq`, `Matrix.IsHurwitz.posDef_of_lyapunov_eq`
+* `Matrix.existsUnique_lyapunov_eq_of_injective`, `Matrix.transpose_eq_of_lyapunov_eq`: over any
+  field, an injective Lyapunov map is bijective, with symmetric solutions for symmetric data
+* `Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast`: for rational `A` and `Q` the solution is
+  rational (`Matrix.eq_zero_of_lyapunov_eq_zero_of_map_ratCast`)
+* `Matrix.PosSemidef.posDef_of_lyapunov`: `P ⪰ 0` with `Aᵀ P + P A ≺ 0` is `≻ 0`
 * `Matrix.IsHurwitz.existsUnique_isHermitian_lyapunov_eq`,
   `Matrix.IsHurwitz.existsUnique_posDef_lyapunov_eq`
 * `Matrix.isHurwitz_iff_forall_posDef_exists_posDef`,
@@ -458,33 +463,99 @@ theorem IsHurwitz.eq_zero_of_lyapunov_eq_zero {A X : Matrix n n ℝ} (hA : A.IsH
   exact tendsto_nhds_unique (tendsto_const_nhds.congr fun t => (hF t).symm)
     (by simpa only [zero_mul] using (hET.mul_const X).mul hE)
 
-/-- **Existence and uniqueness for the Lyapunov equation.** If `A` is Hurwitz, then for every
-real matrix `Q` the Lyapunov equation `Aᵀ P + P A = -Q` has exactly one solution `P` among all
-real matrices: the linear map `P ↦ Aᵀ P + P A` is injective
-(`Matrix.IsHurwitz.eq_zero_of_lyapunov_eq_zero`), hence bijective. -/
-theorem IsHurwitz.existsUnique_lyapunov_eq {A : Matrix n n ℝ} (hA : A.IsHurwitz)
-    (Q : Matrix n n ℝ) : ∃! P : Matrix n n ℝ, Aᵀ * P + P * A = -Q := by
-  let L : Matrix n n ℝ →ₗ[ℝ] Matrix n n ℝ :=
+omit [DecidableEq n] in
+/-- **Injective Lyapunov maps are bijective.** Over a field, if `Aᵀ X + X A = 0` only for
+`X = 0`, then for every `Q` the Lyapunov equation `Aᵀ P + P A = -Q` has exactly one solution: the
+linear map `P ↦ Aᵀ P + P A` on the finite-dimensional space of matrices is injective, hence
+bijective. -/
+theorem existsUnique_lyapunov_eq_of_injective {K : Type*} [Field K] {A : Matrix n n K}
+    (hA : ∀ X : Matrix n n K, Aᵀ * X + X * A = 0 → X = 0) (Q : Matrix n n K) :
+    ∃! P : Matrix n n K, Aᵀ * P + P * A = -Q := by
+  let L : Matrix n n K →ₗ[K] Matrix n n K :=
     { toFun := fun P => Aᵀ * P + P * A
       map_add' := fun P P' => by rw [mul_add, add_mul]; abel
       map_smul' := fun c P => by
         rw [RingHom.id_apply, mul_smul_comm, smul_mul_assoc, smul_add] }
   have hinj : Function.Injective L := by
     rw [← LinearMap.ker_eq_bot, LinearMap.ker_eq_bot']
-    exact fun X hX => hA.eq_zero_of_lyapunov_eq_zero hX
+    exact hA
   obtain ⟨P, hP⟩ := LinearMap.injective_iff_surjective.1 hinj (-Q)
   exact ⟨P, hP, fun P' hP' => hinj (hP'.trans hP.symm)⟩
+
+omit [DecidableEq n] in
+/-- **Symmetric data give a symmetric solution.** If the Lyapunov map of `A` is injective and
+`Qᵀ = Q`, every solution of `Aᵀ P + P A = -Q` is symmetric: `Pᵀ` solves the same equation. -/
+theorem transpose_eq_of_lyapunov_eq {K : Type*} [Field K] {A P Q : Matrix n n K}
+    (hA : ∀ X : Matrix n n K, Aᵀ * X + X * A = 0 → X = 0) (hQ : Qᵀ = Q)
+    (hP : Aᵀ * P + P * A = -Q) : Pᵀ = P := by
+  have hPt : Aᵀ * Pᵀ + Pᵀ * A = -Q := by
+    simpa only [transpose_add, transpose_mul, transpose_transpose, transpose_neg, hQ, add_comm]
+      using congrArg transpose hP
+  exact (existsUnique_lyapunov_eq_of_injective hA Q).unique hPt hP
+
+/-- **Existence and uniqueness for the Lyapunov equation.** If `A` is Hurwitz, then for every
+real matrix `Q` the Lyapunov equation `Aᵀ P + P A = -Q` has exactly one solution `P` among all
+real matrices: the linear map `P ↦ Aᵀ P + P A` is injective
+(`Matrix.IsHurwitz.eq_zero_of_lyapunov_eq_zero`), hence bijective. -/
+theorem IsHurwitz.existsUnique_lyapunov_eq {A : Matrix n n ℝ} (hA : A.IsHurwitz)
+    (Q : Matrix n n ℝ) : ∃! P : Matrix n n ℝ, Aᵀ * P + P * A = -Q :=
+  existsUnique_lyapunov_eq_of_injective (fun _ => hA.eq_zero_of_lyapunov_eq_zero) Q
+
+omit [DecidableEq n] in
+/-- **Injectivity descends to `ℚ`.** If the Lyapunov map of the real cast of a rational matrix
+`A` is injective, so is that of `A`: a rational solution of `Aᵀ X + X A = 0` casts to a real
+one. -/
+theorem eq_zero_of_lyapunov_eq_zero_of_map_ratCast {A X : Matrix n n ℚ}
+    (hA : ∀ X : Matrix n n ℝ,
+      (A.map ((↑) : ℚ → ℝ))ᵀ * X + X * A.map ((↑) : ℚ → ℝ) = 0 → X = 0)
+    (hX : Aᵀ * X + X * A = 0) : X = 0 := by
+  classical
+  have hX' := congrArg (Rat.castHom ℝ).mapMatrix hX
+  simp only [map_add, map_mul, map_zero, RingHom.mapMatrix_apply, Rat.coe_castHom,
+    transpose_map] at hX'
+  have h0 := hA _ hX'
+  ext i j
+  simpa using congrFun (congrFun h0 i) j
+
+/-- **Rational data give a rational Lyapunov solution.** If a rational matrix `A` is Hurwitz over
+`ℝ`, then for every rational `Q` the Lyapunov equation `Aᵀ P + P A = -Q` has a rational solution
+`P`: the `ℚ`-linear map `P ↦ Aᵀ P + P A` is injective, because its real form is
+(`Matrix.IsHurwitz.eq_zero_of_lyapunov_eq_zero`), hence bijective. Read over `ℝ`, `P` is the
+unique real solution of `Matrix.IsHurwitz.existsUnique_lyapunov_eq`. -/
+theorem IsHurwitz.exists_lyapunov_eq_of_map_ratCast {A : Matrix n n ℚ}
+    (hA : (A.map ((↑) : ℚ → ℝ)).IsHurwitz) (Q : Matrix n n ℚ) :
+    ∃ P : Matrix n n ℚ, Aᵀ * P + P * A = -Q :=
+  (existsUnique_lyapunov_eq_of_injective (fun _ =>
+    eq_zero_of_lyapunov_eq_zero_of_map_ratCast fun _ => hA.eq_zero_of_lyapunov_eq_zero) Q).exists
 
 /-- If `A` is Hurwitz and `Q` is symmetric, the solution of `Aᵀ P + P A = -Q` is symmetric: `Pᵀ`
 solves the same equation. -/
 theorem IsHurwitz.isHermitian_of_lyapunov_eq {A P Q : Matrix n n ℝ} (hA : A.IsHurwitz)
     (hQ : Q.IsHermitian) (hP : Aᵀ * P + P * A = -Q) : P.IsHermitian := by
-  have hQ' : Qᵀ = Q := (conjTranspose_eq_transpose_of_trivial (A := Q)).symm.trans hQ
-  have hPt : Aᵀ * Pᵀ + Pᵀ * A = -Q := by
-    simpa only [transpose_add, transpose_mul, transpose_transpose, transpose_neg, hQ', add_comm]
-      using congrArg transpose hP
   rw [IsHermitian, conjTranspose_eq_transpose_of_trivial]
-  exact (hA.existsUnique_lyapunov_eq Q).unique hPt hP
+  exact transpose_eq_of_lyapunov_eq (fun _ => hA.eq_zero_of_lyapunov_eq_zero)
+    ((conjTranspose_eq_transpose_of_trivial (A := Q)).symm.trans hQ) hP
+
+omit [DecidableEq n] in
+/-- **Semidefinite with a strict Lyapunov inequality is definite.** If `P ⪰ 0` and
+`-(Aᵀ P + P A) ≻ 0`, then `P ≻ 0`: `yᵀ P y = 0` gives `P y = 0`, hence
+`yᵀ (Aᵀ P + P A) y = 0`, so `y = 0`. -/
+theorem PosSemidef.posDef_of_lyapunov {A P : Matrix n n ℝ} (hP : P.PosSemidef)
+    (hR : (-(Aᵀ * P + P * A)).PosDef) : P.PosDef := by
+  refine .of_dotProduct_mulVec_pos hP.isHermitian fun y hy => ?_
+  have hnn := hP.dotProduct_mulVec_nonneg y
+  rw [star_trivial] at hnn
+  rcases hnn.lt_or_eq with h | h
+  · simpa using h
+  exfalso
+  have hPy : P *ᵥ y = 0 := hP.dotProduct_mulVec_zero_iff.1 (by simpa using h.symm)
+  have hPt : Pᵀ = P := by rw [← conjTranspose_eq_transpose_of_trivial]; exact hP.isHermitian
+  have h0 : y ⬝ᵥ (Aᵀ * P + P * A) *ᵥ y = 0 := by
+    rw [add_mulVec, dotProduct_add, ← mulVec_mulVec, ← mulVec_mulVec, hPy, mulVec_zero,
+      dotProduct_zero, zero_add, dotProduct_mulVec, ← mulVec_transpose, hPt, hPy, zero_dotProduct]
+  have hpos := hR.dotProduct_mulVec_pos hy
+  rw [star_trivial, neg_mulVec, dotProduct_neg, h0, neg_zero] at hpos
+  exact lt_irrefl _ hpos
 
 /-- **The Lyapunov solution is positive definite.** If `A` is Hurwitz, `Q ≻ 0` and
 `Aᵀ P + P A = -Q`, then `P ≻ 0`. Along `x t = exp (t A) y` the energy `xᵀ P x` is nonincreasing
@@ -508,17 +579,7 @@ theorem IsHurwitz.posDef_of_lyapunov_eq {A P Q : Matrix n n ℝ} (hA : A.IsHurwi
         (tendsto_exp_smul_mulVec hA.isExponentiallyStable y)
     exact le_of_tendsto hlim (eventually_atTop.2 ⟨0, hle⟩)
   have hpsd : P.PosSemidef := .of_dotProduct_mulVec_nonneg hH (by simpa using hnonneg)
-  refine .of_dotProduct_mulVec_pos hH fun y hy => ?_
-  rcases (hnonneg y).lt_or_eq with h | h
-  · simpa using h
-  exfalso
-  have hPy : P *ᵥ y = 0 := hpsd.dotProduct_mulVec_zero_iff.1 (by simpa using h.symm)
-  have hPt : Pᵀ = P := by rw [← conjTranspose_eq_transpose_of_trivial]; exact hH
-  have h0 : y ⬝ᵥ (Aᵀ * P + P * A) *ᵥ y = 0 := by
-    rw [add_mulVec, dotProduct_add, ← mulVec_mulVec, ← mulVec_mulVec, hPy, mulVec_zero,
-      dotProduct_zero, zero_add, dotProduct_mulVec, ← mulVec_transpose, hPt, hPy, zero_dotProduct]
-  rw [hP, neg_mulVec, dotProduct_neg, neg_eq_zero] at h0
-  exact (lt_irrefl (0 : ℝ)) (by simpa only [star_trivial, h0] using hQ.dotProduct_mulVec_pos hy)
+  exact hpsd.posDef_of_lyapunov (by rw [hP, neg_neg]; exact hQ)
 
 /-- **The unique symmetric solution.** If `A` is Hurwitz and `Q` is symmetric, the Lyapunov
 equation `Aᵀ P + P A = -Q` has exactly one symmetric solution. It is in fact the only solution

@@ -21,10 +21,14 @@ rows (`Cslib.LinearAlgebra.ofSparse`), an accepted certificate proves that `ẋ 
 read over `ℝ`, is exponentially stable in the Euclidean norm. Acceptance is a Boolean computation
 that the kernel evaluates (`decide +kernel`).
 
-The checker is sound, not complete: rejection says nothing about `A`. Instability has its own
-certificate, `Cslib.LinearAlgebra.SparseInstabilityCert`, the sparse form of the dense
-`Cslib.LinearAlgebra.InstabilityCert`; its clients below have the statements of the dense ones in
-`CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate`.
+The checker is sound, and no completeness is proved for it: rejection says nothing about `A`.
+Completeness can hold only relative to the sparsity pattern of `P`, since a Hurwitz matrix need
+not have a Lyapunov matrix in a given band: the companion matrix of `(s + 1) (s² + s + 1)` has
+none that is tridiagonal (`CslibFrontierTests.LyapunovCompleteness`), although the dense
+certificate is complete (`Cslib.LinearAlgebra.LyapunovCert.exists_check_iff_isHurwitz`).
+Instability has its own certificate, `Cslib.LinearAlgebra.SparseInstabilityCert`, the sparse
+form of the dense `Cslib.LinearAlgebra.InstabilityCert`; its clients below have the statements
+of the dense ones in `CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate`.
 
 ## Main results
 
