@@ -1408,6 +1408,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.DeMorgan
 public import CslibFrontier.Computability.PCP.Encoded.Verifier.Soundness
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle
+public import CslibFrontier.GameTheory.Extensive.DelayedInfoTree
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.AndTree
 public import CslibFrontier.Computability.GenericRAM.Native.ExpTimePolySpace.Iteration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Certificate
@@ -6391,6 +6392,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.PointCount
 public import CslibFrontier.Computability.Complexity.Classes.IP.CoinFixing
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered.Reachability
+public import CslibFrontier.GameTheory.Extensive.SubgamePerfect
 public import CslibFrontier.Computability.Kolmogorov.MINKTStar
 public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Basic
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.Fixed

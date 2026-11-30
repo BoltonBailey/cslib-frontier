@@ -334,6 +334,69 @@ private theorem isRealizationPlan_max_iff_dual [DecidableEq ι] [∀ j h, Fintyp
 
 end SequenceLP
 
+section BehaviorNash
+
+variable {ι : Type u} {H : ι → Type v} {Act : ∀ i, H i → Type}
+
+/-- A behavioral strategy profile `β` is a **behavioral Nash equilibrium** if every player plays
+a valid behavior strategy and no unilateral deviation to another behavior strategy strictly
+increases expected payoff. -/
+@[expose] def ExtensiveTree.IsBehaviorNash [DecidableEq ι] [∀ i h, Fintype (Act i h)]
+    (T : ExtensiveTree ι H Act) (β : ∀ i, ∀ h : H i, Act i h → ℝ) : Prop :=
+  (∀ i, IsBehaviorStrategy (β i)) ∧
+    ∀ i (β' : ∀ h : H i, Act i h → ℝ), IsBehaviorStrategy β' →
+      T.evalBehavior (Function.update β i β') i ≤ T.evalBehavior β i
+
+/-- Existence of a behavioral Nash equilibrium in any finite extensive game with perfect recall
+(via Nash's theorem on `T.toCostGame` and Kuhn's theorem). -/
+theorem exists_isBehaviorNash [Finite ι] [DecidableEq ι] [∀ i, Finite (H i)]
+    [∀ i h, Fintype (Act i h)] [∀ i h, Nonempty (Act i h)] {T : ExtensiveTree ι H Act}
+    (hpr : ∀ i, T.PerfectRecall i) :
+    ∃ β : ∀ i, ∀ h : H i, Act i h → ℝ, T.IsBehaviorNash β := by
+  classical
+  let _ : Fintype ι := Fintype.ofFinite ι
+  let _ : ∀ i, Fintype (H i) := fun i => Fintype.ofFinite (H i)
+  obtain ⟨μ, hμ⟩ := CostGame.exists_isMixedNash (G := T.toCostGame)
+  let β : ∀ i, ∀ h : H i, Act i h → ℝ := fun i =>
+    T.realizationPlanToBehavior i (hpr i) (T.mixedToRealizationPlan i (μ i))
+  have hplan (i : ι) : T.IsRealizationPlan i (T.mixedToRealizationPlan i (μ i)) :=
+    isRealizationPlan_mixedToRealizationPlan (hpr i) (hμ.1 i)
+  have hbeh (i : ι) : IsBehaviorStrategy (β i) :=
+    isBehaviorStrategy_realizationPlanToBehavior (hpr i) (hplan i)
+  have hreal (i : ι) (z : Terminal T) :
+      realizationProbBehavior (β i) (z.seq i) = realizationProbMixed (μ i) (z.seq i) := by
+    have heq := congrFun (behaviorToRealizationPlan_realizationPlanToBehavior (hpr i) (hplan i))
+      ⟨z.seq i, z, List.prefix_rfl⟩
+    simpa [β, ExtensiveTree.behaviorToRealizationPlan_apply,
+      ExtensiveTree.mixedToRealizationPlan_def] using heq
+  have heval (k : ι) : T.evalBehavior β k = T.evalMixed μ k := by
+    rw [T.evalBehavior_eq_sum_terminal, T.evalMixed_eq_sum_terminal]
+    refine sum_congr rfl fun z _ => ?_
+    rw [terminalProbBehavior_eq, terminalProbMixed_eq]
+    congr 2
+    exact prod_congr rfl fun j _ => hreal j z
+  refine ⟨β, hbeh, fun i β' hβ' => ?_⟩
+  have hdev_eq : T.evalBehavior (Function.update β i β') i =
+      T.evalMixed (Function.update μ i (behaviorToMixed β')) i := by
+    rw [T.evalBehavior_eq_sum_terminal, T.evalMixed_eq_sum_terminal]
+    refine sum_congr rfl fun z _ => ?_
+    rw [terminalProbBehavior_eq, terminalProbMixed_eq]
+    congr 2
+    refine prod_congr rfl fun j _ => ?_
+    by_cases hji : j = i
+    · subst hji
+      simp only [Function.update_self]
+      exact (realizationProbMixed_behaviorToMixed hβ' ((hpr j).noRepeatedInfoSet z)).symm
+    · simp only [Function.update_of_ne hji]
+      exact hreal j z
+  rw [hdev_eq, heval i]
+  have hcost :=
+    CostGame.IsMixedNash.expectedCost_le_update hμ i (isMixedStrategy_behaviorToMixed hβ')
+  rw [T.toCostGame_expectedCost, T.toCostGame_expectedCost] at hcost
+  linarith
+
+end BehaviorNash
+
 section TwoPlayerEquilibrium
 
 variable {H : Bool → Type v} {Act : ∀ i, H i → Type}
@@ -363,16 +426,6 @@ other. -/
 @[expose] noncomputable def ExtensiveTree.IsSeqNash [∀ i h, Fintype (Act i h)]
     (T : ExtensiveTree Bool H Act) (x : SeqVar T false → ℝ) (y : SeqVar T true → ℝ) : Prop :=
   T.IsSeqBestResponseFalse x y ∧ T.IsSeqBestResponseTrue y x
-
-open Classical in
-/-- A behavioral strategy profile `β` is a **behavioral Nash equilibrium** if every player plays
-a valid behavior strategy and no unilateral deviation to another behavior strategy strictly
-increases expected payoff. -/
-@[expose] def ExtensiveTree.IsBehaviorNash [∀ i h, Fintype (Act i h)]
-    (T : ExtensiveTree Bool H Act) (β : ∀ i, ∀ h : H i, Act i h → ℝ) : Prop :=
-  (∀ i, IsBehaviorStrategy (β i)) ∧
-    ∀ i (β' : ∀ h : H i, Act i h → ℝ), IsBehaviorStrategy β' →
-      T.evalBehavior (Function.update β i β') i ≤ T.evalBehavior β i
 
 open Classical in
 /-- **Complementarity / KKT characterization of sequence-form best response** for player `false`
@@ -548,16 +601,6 @@ private theorem isBehaviorNash_of_isSeqNash [∀ i h, Fintype (Act i h)]
   · rw [hx_eq, hy_eq]
     exact hnash
   · rw [evalBehavior_eq_seqPayoffMat, hx_eq, hy_eq]
-
-/-- Existence of a behavioral Nash equilibrium in any finite two-player extensive game with
-perfect recall. -/
-theorem exists_isBehaviorNash [∀ i, Finite (H i)] [∀ i h, Fintype (Act i h)]
-    [∀ i h, Nonempty (Act i h)] {T : ExtensiveTree Bool H Act}
-    (hpr : ∀ i, T.PerfectRecall i) :
-    ∃ β : ∀ i, ∀ h : H i, Act i h → ℝ, T.IsBehaviorNash β := by
-  obtain ⟨_, _, hseq⟩ := exists_isSeqNash hpr
-  obtain ⟨β, hβ, _⟩ := isBehaviorNash_of_isSeqNash hpr hseq
-  exact ⟨β, hβ⟩
 
 end TwoPlayerEquilibrium
 
