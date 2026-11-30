@@ -22,6 +22,8 @@ These kernel-checked examples (using no `native_decide`) exercise
    `[0, 3, 1, 2]` of length `202`, while the tour `[0, 1, 2, 3]` has length `4`. So the metric
    hypothesis of `tourLength_approxTour_le_two_mul` cannot be dropped.
 3. Edge cases: no cities, and one city, whose tour costs its diagonal entry.
+4. Polynomial-time computability: `fun_prop` synthesizes multi-tape Turing-machine certificates for
+   `approxTour` on binary distance matrices, on `encTSP` instances, and composed with `tourLength`.
 
 `List.mergeSort` does not reduce in the kernel, so each run first pins the sorted edge list with
 `simp [sortEdges_cons_cons]`, as in `CslibFrontierTests/Kruskal.lean`; the remaining computation is
@@ -118,5 +120,24 @@ example : approxTour [[5]] = [0] ∧ tourLength [[5]] (approxTour [[5]]) = 5 := 
     decide +kernel
   rw [h]
   exact ⟨rfl, by decide +kernel⟩
+
+/-! ### 4. Polynomial-time computability -/
+
+section PolyTime
+
+open Turing.MultiTapeTM
+
+example : ComputableInPolyTime approxTour (encList (encList encNat)) (encList encNat) := by
+  fun_prop
+
+example : ComputableInPolyTime (fun x : TSPInstance => approxTour x.dist) encTSP
+    (encList encNat) := by
+  fun_prop
+
+example : ComputableInPolyTime (fun x : TSPInstance => tourLength x.dist (approxTour x.dist))
+    encTSP encNat := by
+  fun_prop
+
+end PolyTime
 
 end CslibFrontierTests.TSPApproximation
