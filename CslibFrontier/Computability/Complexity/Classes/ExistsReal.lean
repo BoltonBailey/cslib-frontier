@@ -78,7 +78,7 @@ private theorem mem_solutionSet_cnfFormula {n : ℕ} (ρ : ℕ → Fin n) (φ : 
   have hl (l : Literal ℕ) : x ∈ (literalFormula ρ l).solutionSet ↔
       Literal.eval (fun v => decide (x (ρ v) = 0)) l = true := by
     obtain ⟨v, b⟩ := l
-    cases b <;> simp [literalFormula, Formula.solutionSet, Term.eval]
+    cases b <;> simp [literalFormula, Formula.solutionSet, Logic.RealArithmetic.Term.eval]
   induction φ with
   | nil => simp [cnfFormula, Formula.solutionSet]
   | cons c φ ih =>

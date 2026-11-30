@@ -8762,6 +8762,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pr
 public import CslibFrontier.Crypto.Computational.LWE.Regev
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeInsert
 public import CslibFrontier.Computability.Complexity.FineGrained.PPZ.LazyOrder
+public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.WidthThree
 public import CslibFrontier.Foundations.Data.Nat.Choose.Real
 public import CslibFrontier.Foundations.Data.List.Boole
 public import CslibFrontier.Computability.Complexity.Problems.CSP.SelfDualThreeSAT
@@ -10015,6 +10016,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.UnivariateDer
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Cross
 public import CslibFrontier.Foundations.Data.List.OfFnGetD
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
+public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.TableauDNF
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.AgreementLimit
 public import CslibFrontier.Crypto.Protocols.VOLE.PRGLeafEquivocation
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
