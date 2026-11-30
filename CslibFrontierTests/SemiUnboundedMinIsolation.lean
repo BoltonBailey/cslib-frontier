@@ -10,6 +10,7 @@ import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.GateAnswer
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerScan
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTreeReplay
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ReplayQuery
 
 /-!
 # Tests for min-isolation of proof trees in layered semi-unbounded circuits
@@ -292,6 +293,24 @@ private instance : DecidableRel exCircuit.orChild := fun
   | ⟨8, _⟩, c => inferInstanceAs (Decidable (c = 7))
   | ⟨0, _⟩, _ | ⟨1, _⟩, _ | ⟨2, _⟩, _ | ⟨3, _⟩, _ | ⟨4, _⟩, _ | ⟨5, _⟩, _ |
     ⟨7, _⟩, _ => inferInstanceAs (Decidable False)
+
+open Cslib.BitString in
+-- The stored OR query validates both IDs and returns the child's reversed push word.
+example :
+    exCircuit.replayOrWords (finWord (N := 9) 6, finWord (N := 9) 3) =
+      some (finWord (3 : Fin 9)).reverse ∧
+    exCircuit.replayOrWords (finWord (N := 9) 6, finWord (N := 9) 2) = none ∧
+    exCircuit.replayOrWords ([], finWord (N := 9) 3) = none ∧
+    exCircuit.replayOrWords (finWord (N := 9) 6, [true, true, true, true]) = none := by decide
+
+open Cslib.BitString in
+-- AND frames preserve left and right order. A malformed word reads as a false leaf.
+example : exCircuit.replayGateKind (finWord (N := 9) 3) =
+      .and (.binary (finWord (0 : Fin 9)).reverse (finWord (1 : Fin 9)).reverse) ∧
+    exCircuit.replayGateKind [] = .leaf false := by
+  refine ⟨?_, rfl⟩
+  rw [replayGateKind_binaryWord]
+  rfl
 
 -- The online replay chooses one OR child and visits the remaining gates deterministically.
 example :
