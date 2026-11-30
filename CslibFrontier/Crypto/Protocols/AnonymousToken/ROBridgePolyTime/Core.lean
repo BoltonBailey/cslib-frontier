@@ -25,6 +25,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridge
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
@@ -450,35 +451,6 @@ private theorem computableInPolyTime_beq_of_enc {K : Type} [BEq K] [LawfulBEq K]
     ((ComputableInPolyTime.of_eq (f := encK) (encOut := encBits) fun _ => rfl).comp
       (ComputableInPolyTime.snd encK encK)))
 
-
-private theorem computableInPolyTime_listLookup_of_enc {K V : Type} [BEq K] [LawfulBEq K]
-    (encK : K ↪ List Bool) (encV : V ↪ List Bool) :
-    ComputableInPolyTime (fun p : K × List (K × V) => p.2.lookup p.1)
-      (encPair encK (encList (encPair encK encV))) (encOption encV) := by
-  have heq : (fun p : K × List (K × V) => p.2.lookup p.1) =
-      fun p : K × List (K × V) =>
-        (p.2.find? fun e => e.1 == p.1).map Prod.snd := by
-    funext ⟨k, l⟩
-    induction l with
-    | nil => rfl
-    | cons kv rest ih =>
-      by_cases heq' : kv.1 = k
-      · subst heq'
-        simp [List.lookup, List.find?]
-      · have hb1 : (kv.1 == k) = false := beq_false_of_ne heq'
-        have hb2 : (k == kv.1) = false := beq_false_of_ne (Ne.symm heq')
-        simp [List.lookup, List.find?, hb1, hb2, ih]
-  rw [heq]
-  have hbeq : ComputableInPolyTime (fun p : (K × List (K × V)) × (K × V) => p.2.1 == p.1.1)
-      (encPair (encPair encK (encList (encPair encK encV))) (encPair encK encV)) encBool := by
-    have hp := computableInPolyTime_beq_of_enc encK
-    exact hp.comp
-      (((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)).prod
-       ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)))
-  have hfind := ComputableInPolyTime.findWithInput (test := fun x e => e.1 == x.1)
-    (ComputableInPolyTime.snd encK (encList (encPair encK encV))) hbeq
-  fun_prop
-
 private theorem computableInPolyTime_canonicalizeFSQuery {d : ℕ}
     {α : Type} {encIn : α ↪ List Bool}
     {comLen rowLen : α → ℕ} {normStmt : List Bool → List Bool} {q : α → WordFSQuery}
@@ -710,14 +682,14 @@ private theorem computableInPolyTime_lookupWordLeaf (d : ℕ) :
     ComputableInPolyTime
       (fun p : LeafQuery d (List Bool) (List Bool) × WordLeafTrace d => p.2.lookup p.1)
       (encPair (encWordLeafQuery d) (encWordLeafTrace d)) (encOption encWordPair) :=
-  computableInPolyTime_listLookup_of_enc (encWordLeafQuery d) encWordPair
+  Turing.MultiTapeTM.ComputableInPolyTime.listLookup (encWordLeafQuery d) encWordPair
 
 attribute [local fun_prop] computableInPolyTime_lookupWordLeaf
 
 private theorem computableInPolyTime_lookupWordFS :
     ComputableInPolyTime (fun p : WordFSQuery × WordFSTrace => p.2.lookup p.1)
       (encPair encWordFSQuery encWordFSTrace) (encOption encBits) :=
-  computableInPolyTime_listLookup_of_enc encWordFSQuery encBits
+  Turing.MultiTapeTM.ComputableInPolyTime.listLookup encWordFSQuery encBits
 
 attribute [local fun_prop] computableInPolyTime_lookupWordFS
 

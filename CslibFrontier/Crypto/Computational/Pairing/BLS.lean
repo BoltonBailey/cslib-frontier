@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Presample
@@ -164,23 +165,6 @@ abbrev ofDecodable (F₀ : DecodablePrimeOrderGroupFamily)
 end DecodablePairingGroupFamily
 
 /-! ### Shared memoize preservation and unique-signature helpers -/
-
-private theorem list_lookup_beq_congr {α β : Type} (inst₁ : BEq α) [hL₁ : LawfulBEq α]
-    (inst₂ : BEq α) [hL₂ : LawfulBEq α] (k : α) (l : List (α × β)) :
-    @List.lookup α β inst₁ k l = @List.lookup α β inst₂ k l := by
-  induction l with
-  | nil => rfl
-  | cons hd tl ih =>
-    have hbeq : @BEq.beq α inst₁ k hd.1 = @BEq.beq α inst₂ k hd.1 :=
-      Bool.eq_iff_iff.mpr
-        ((@beq_iff_eq α inst₁ hL₁ k hd.1).trans (@beq_iff_eq α inst₂ hL₂ k hd.1).symm)
-    simp only [List.lookup, hbeq, ih]
-
-private theorem list_contains_beq_congr {α : Type} (inst₁ : BEq α) [LawfulBEq α]
-    (inst₂ : BEq α) [LawfulBEq α] (l : List α) (x : α) :
-    @List.contains α inst₁ l x = @List.contains α inst₂ l x :=
-  Bool.eq_iff_iff.mpr ((@List.contains_iff_mem α inst₁ _ _ _).trans
-    (@List.contains_iff_mem α inst₂ _ _ _).symm)
 
 private theorem list_lookup_map_snd {α β γ : Type} [BEq α] (f : β → γ)
     (l : List (α × β)) (q : α) :
@@ -611,7 +595,7 @@ private theorem interpret_online_bankStep_eq_oracle (d : P.G₀.Desc) [Fintype (
         (interpret (oracle (P.G₀.Carrier d)) (OracleComp.query q >>= cont)).run _
     simp only [StateT.run_bind, interpret_bind, interpret_query,
       PMF.monad_bind_eq_bind, PMF.map_bind]
-    have hlook := (list_lookup_beq_congr List.instBEq instBEqOfDecidableEq q _).symm.trans
+    have hlook := (List.lookup_beq_congr List.instBEq instBEqOfDecidableEq q _).symm.trans
       (list_lookup_map_snd Prod.fst table q)
     cases htab : table.lookup q with
     | some entry =>
@@ -1065,7 +1049,7 @@ theorem succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked
     have hcontainsMsg : ∀ msgs msg,
         @List.contains (List Bool) List.instBEq msgs msg =
           @List.contains (List Bool) instBEqOfDecidableEq msgs msg :=
-      @list_contains_beq_congr (List Bool) List.instBEq _ instBEqOfDecidableEq _
+      @List.contains_beq_congr (List Bool) List.instBEq _ instBEqOfDecidableEq _
     simp only [← hcontainsMsg]
     have hcore := P.run_interpret_blsRunCore d α (A.forge (α • P.G₁.generator d) s) []
     simp only [PMF.monad_bind_eq_bind] at hcore
@@ -1661,10 +1645,10 @@ theorem wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame (n : ℕ) (d : P.G�
     PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys
   obtain ⟨α, _, rfl⟩ := hkeys
   change ZMod (P.G₀.order d) at α
-  have hcontains := @list_contains_beq_congr (List Bool × List Bool)
+  have hcontains := @List.contains_beq_congr (List Bool × List Bool)
     (@instBEqProd _ _ List.instBEq List.instBEq) _
     (@instBEqProd _ _ instBEqOfDecidableEq instBEqOfDecidableEq) _
-  have hcontainsMsg := @list_contains_beq_congr (List Bool) List.instBEq _ instBEqOfDecidableEq _
+  have hcontainsMsg := @List.contains_beq_congr (List Bool) List.instBEq _ instBEqOfDecidableEq _
   simpa only [hcontains, hcontainsMsg] using sufCma_worldRealize_eq_eufCma_of_unique
     (P.blsNativeROMScheme n d) (P.G₁.encode d (α • P.G₁.generator d)) (P.G₁.toFamily.encScalar d α)
     (fun h sig => P.isElem₀ (d, sig) &&

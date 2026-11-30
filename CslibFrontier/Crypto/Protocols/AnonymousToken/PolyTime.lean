@@ -2081,17 +2081,48 @@ private theorem eval_eufCmaGame_sampledConservationForger_eq (S : WordSignatureS
             (noteForgerWord sigBound (wordNoteCom H) wordTag S A) m (spk, ck)) n) :=
   eval_eufCmaGame_sampleList_bind_eq S _ n
 
+/-- Maps a commitment binding collision `(m₀, r₀, m₁, r₁)` to the framed `ComInput` word pair
+`(encComInput ..., encComInput ...)` for `wordNoteCom`. -/
+def noteCollisionToPair
+    (col : Crypto.Commitment.BindingCollision (List Bool × List Bool × ℕ) (List Bool) (List Bool)) :
+    List Bool × List Bool :=
+  let (nf₀, ctx₀, cr₀) := col.msg₀
+  let (nf₁, ctx₁, cr₁) := col.msg₁
+  (encComInput ⟨nf₀, ctx₀, cr₀, col.opening₀⟩,
+    encComInput ⟨nf₁, ctx₁, cr₁, col.opening₁⟩)
+
+/-- `noteCollisionToPair` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_noteCollisionToPair :
+    ComputableInPolyTime noteCollisionToPair
+      encWordBindingCollision (encPair encBits encBits) := by
+  unfold noteCollisionToPair
+  have hmk :
+      ∀ {msg : Crypto.Commitment.BindingCollision (List Bool × List Bool × ℕ)
+          (List Bool) (List Bool) → List Bool × List Bool × ℕ}
+        {op : Crypto.Commitment.BindingCollision (List Bool × List Bool × ℕ)
+          (List Bool) (List Bool) → List Bool},
+        ComputableInPolyTime msg encWordBindingCollision encWordComMessage →
+        ComputableInPolyTime op encWordBindingCollision encBits →
+        ComputableInPolyTime
+          (fun col => encComInput ⟨(msg col).1, (msg col).2.1, (msg col).2.2, op col⟩)
+          encWordBindingCollision encBits := by
+    intro msg op hmsg hop
+    exact (ComputableInPolyTime.of_eq (f := encComInput) (encOut := encBits) fun _ => rfl).comp
+      (encComInput_mk_polyTime hmsg.fst' hmsg.snd'.fst' hmsg.snd'.snd' hop)
+  exact (hmk
+    (encWordBindingCollision_msg₀_polyTime ComputableInPolyTime.id')
+    (encWordBindingCollision_opening₀_polyTime ComputableInPolyTime.id')).prod
+    (hmk
+      (encWordBindingCollision_msg₁_polyTime ComputableInPolyTime.id')
+      (encWordBindingCollision_opening₁_polyTime ComputableInPolyTime.id'))
+
 /-- Collision finder extracted from `commitmentBindingReductionWord` by mapping each commitment
-binding collision `(c, m₀, r₀, m₁, r₁)` to the framed `ComInput` word pair
-`(encComInput ..., encComInput ...)`. -/
+binding collision `(c, m₀, r₀, m₁, r₁)` via `noteCollisionToPair`. -/
 def noteCollisionFinder (sigBound : ℕ → ℕ → ℕ) (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) (A : WordExtractedAdversary) : CollisionFinder :=
   fun n ck =>
-    (fun col =>
-      let (nf₀, ctx₀, cr₀) := col.msg₀
-      let (nf₁, ctx₁, cr₁) := col.msg₁
-      (encComInput ⟨nf₀, ctx₀, cr₀, col.opening₀⟩,
-       encComInput ⟨nf₁, ctx₁, cr₁, col.opening₁⟩)) <$>
+    noteCollisionToPair <$>
       commitmentBindingReductionWord sigBound (wordNoteCom H) wordTag S A n ck
 
 /-- `noteCollisionFinder` is uniform strict PPT whenever `sigBound`, `H`, and `A` are
@@ -2107,22 +2138,7 @@ theorem isPPT_noteCollisionFinder {sigBound : ℕ → ℕ → ℕ}
     IsPPT (encPair encBits encBits) (noteCollisionFinder sigBound S H A) := by
   have hbr := isPPTOn_commitmentBindingReductionWord hsigBound
     (computableInPolyTime_wordNoteCom hH) computableInPolyTime_wordTag S hA
-  have hmk (msg : Crypto.Commitment.BindingCollision
-        (List Bool × List Bool × ℕ) (List Bool) (List Bool) → List Bool × List Bool × ℕ)
-      (op : Crypto.Commitment.BindingCollision
-        (List Bool × List Bool × ℕ) (List Bool) (List Bool) → List Bool)
-      (hmsg : ComputableInPolyTime msg encWordBindingCollision encWordComMessage)
-      (hop : ComputableInPolyTime op encWordBindingCollision encBits) :
-      ComputableInPolyTime
-        (fun col => encComInput ⟨(msg col).1, (msg col).2.1, (msg col).2.2, op col⟩)
-        encWordBindingCollision encBits :=
-    (ComputableInPolyTime.of_eq (f := encComInput) (encOut := encBits) fun _ => rfl).comp
-      (encComInput_mk_polyTime hmsg.fst' hmsg.snd'.fst' hmsg.snd'.snd' hop)
-  have hpair0 := hmk _ _ (encWordBindingCollision_msg₀_polyTime ComputableInPolyTime.id')
-    (encWordBindingCollision_opening₀_polyTime ComputableInPolyTime.id')
-  have hpair1 := hmk _ _ (encWordBindingCollision_msg₁_polyTime ComputableInPolyTime.id')
-    (encWordBindingCollision_opening₁_polyTime ComputableInPolyTime.id')
-  exact (hbr.map (hpair0.prod hpair1)).isPPT
+  exact (hbr.map computableInPolyTime_noteCollisionToPair).isPPT
 
 private noncomputable def wordNoteCommitmentScheme
     (H : List Bool → List Bool → List Bool) (n : ℕ) (ck : List Bool) :
@@ -2188,8 +2204,8 @@ theorem negligible_extractedConservationWordGame (S : WordSignatureScheme) (hS :
     (wordNoteCom H) wordTag wordTag_injective A n ck] at hle_enn
   refine hle_enn.trans (add_le_add le_rfl ?_)
   simp only [Crypto.Commitment.Scheme.bindingExperiment, wordNoteCommitmentScheme,
-    noteCollisionFinder, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-    PMF.pure_bind, ← eval_commitmentBindingReductionWord_eq S sigBound
+    noteCollisionFinder, noteCollisionToPair, ProbComp.eval_bind, ProbComp.eval_map,
+    ProbComp.eval_pure, PMF.pure_bind, ← eval_commitmentBindingReductionWord_eq S sigBound
       (fun m pk sk hkeys msg sig hsig => hsigBound m (pk, sk) hkeys msg sig hsig)
       (wordNoteCom H) wordTag wordTag_injective A n ck ck, PMF.bind_map, Function.comp_def]
   refine Cslib.Probability.PMF.map_true_mono _ fun col _ hcol => ?_
