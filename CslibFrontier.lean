@@ -4840,6 +4840,7 @@ public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Lookup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierInit
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.FirstMeanError
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.CoreProg
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.AccessSectors
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.DeleteLast
 public import CslibFrontier.GameTheory.Mechanism.Taxation
