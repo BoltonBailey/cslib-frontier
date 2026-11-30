@@ -2691,6 +2691,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Randomiz
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.EdgeTransport
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TimeLayer.Fin
 public import CslibFrontier.Languages.Probabilistic.Iteration.Reachable
+public import CslibFrontier.Computability.Communication.BSM.PolynomialDegree
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.InputLevel
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.FirstMatch
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized.Correctness
@@ -7037,6 +7038,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalJacob
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterExecution
 public import CslibFrontier.Computability.Machines.AuxPDA.Surface
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.TailRemove
+public import CslibFrontier.Computability.Communication.BSM.Computability
 public import CslibFrontier.Computability.Complexity.Fagin.Witness
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 public import CslibFrontier.Algorithms.Lean.Query.Arith.Lemmas
