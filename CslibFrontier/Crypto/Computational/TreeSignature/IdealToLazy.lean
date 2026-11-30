@@ -51,18 +51,18 @@ open scoped NNReal ENNReal
 
 namespace TreeSignature
 
-private def treeBad {σ : Type} (s : TreeState σ) : Prop := s.2.bad = true
+private def treeBad {σ : Type} (s : TreeState σ) : Prop := s.log.bad = true
 
 private noncomputable def unguardedTreeHandler {σ : Type} (depth : ℕ → ℕ) (n : ℕ)
     (body : TreeBody σ) (req : Unit × List Bool) : StateT (TreeState σ) PMF (List Bool) :=
-  fun (inner, ⟨queried, seenLeaves, bad⟩) =>
+  fun ⟨inner, ⟨queried, seenLeaves, bad⟩⟩ =>
     if req.2.length = n then
       (BitString.uniformList (depth n)).bind fun leaf =>
         let bad' := bad || seenLeaves.contains leaf
         let seen' := if bad' then seenLeaves else leaf :: seenLeaves
         (body leaf req.2 inner).map fun (sig, inner') =>
-          (sig, (inner', ⟨req.2 :: queried, seen', bad'⟩))
-    else PMF.pure ([], (inner, ⟨req.2 :: queried, seenLeaves, bad⟩))
+          (sig, ⟨inner', ⟨req.2 :: queried, seen', bad'⟩⟩)
+    else PMF.pure ([], ⟨inner, ⟨req.2 :: queried, seenLeaves, bad⟩⟩)
 
 private theorem identicalUntilBad_treeHandler {σ : Type} (depth : ℕ → ℕ) (n : ℕ)
     (body : TreeBody σ) :
@@ -98,12 +98,12 @@ private theorem toOuterMeasure_bad_guardedTreeHandler_le {α σ : Type} (depth :
     (queried : List (List Bool)) :
     ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-        (guardedTreeHandler depth n body)) prog).run (inner, ⟨queried, [], false⟩)).toOuterMeasure
+        (guardedTreeHandler depth n body)) prog).run ⟨inner, ⟨queried, [], false⟩⟩).toOuterMeasure
         {x | treeBad x.2} ≤
       (((Q ^ 2 : ℝ≥0) / 2 ^ (depth n + 1) : ℝ≥0) : ℝ≥0∞) := by
   have hstep : ∀ req (s : TreeState σ), ¬treeBad s →
       (guardedTreeHandler depth n body req s).toOuterMeasure {x | treeBad x.2} ≤
-        (s.2.seenLeaves.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ depth n) := by
+        (s.log.seenLeaves.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ depth n) := by
     rintro req ⟨inner₀, ⟨q₀, seen, bad⟩⟩ hs
     obtain rfl : bad = false := Bool.eq_false_iff.mpr hs
     simp only [guardedTreeHandler, Bool.false_eq_true, ↓reduceIte]
@@ -123,7 +123,7 @@ private theorem toOuterMeasure_bad_guardedTreeHandler_le {α σ : Type} (depth :
     · simp [PMF.toOuterMeasure_pure_apply, treeBad]
   have hgrow : ∀ req (s : TreeState σ), ¬treeBad s → ∀ x ∈
       (guardedTreeHandler depth n body req s).support, ¬treeBad x.2 →
-      x.2.2.seenLeaves.length ≤ s.2.seenLeaves.length + 1 := by
+      x.2.log.seenLeaves.length ≤ s.log.seenLeaves.length + 1 := by
     rintro req ⟨inner₀, ⟨q₀, seen, bad⟩⟩ hs x hx hxbad
     obtain rfl : bad = false := Bool.eq_false_iff.mpr hs
     simp only [guardedTreeHandler, Bool.false_eq_true, ↓reduceIte] at hx
@@ -133,8 +133,8 @@ private theorem toOuterMeasure_bad_guardedTreeHandler_le {α σ : Type} (depth :
     · supp_cases hx; exact Nat.le_succ _
   have hbad := ProbOracleComp.toOuterMeasure_bad_choose_two_le
     (handler := guardedTreeHandler depth n body) (bad := treeBad)
-    (fun s => s.2.seenLeaves.length) ((1 : ℝ≥0∞) / 2 ^ depth n) hstep hgrow hq
-    (s := (inner, ⟨queried, [], false⟩)) Bool.false_ne_true
+    (fun s => s.log.seenLeaves.length) ((1 : ℝ≥0∞) / 2 ^ depth n) hstep hgrow hq
+    (s := ⟨inner, ⟨queried, [], false⟩⟩) Bool.false_ne_true
   rw [ProbOracleComp.runWith_eq_run_interpret] at hbad
   have htwo : (1 : ℝ≥0∞) / 2 ^ depth n = 2 * ((1 : ℝ≥0∞) / 2 ^ (depth n + 1)) := by
     simp only [one_div, pow_succ']
@@ -234,11 +234,15 @@ private noncomputable def coinSignBody (S : IndexedSignatureScheme) (T : S.Seede
     (OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k)) (lazyCoinHandler M))
       (do
-        let (node, (_, sk), certs) ← certifyO S T depth n leaf
+        let ⟨node, (_, sk), certs⟩ ← certifyO S T depth n leaf
         let σ ← signAtO S T node sk (leaf.getLastD false).toNat msg
         return encodeSignature leaf certs σ)).run cc
 
-private abbrev JointInner := CoinCache × (NodeKeyCache × EdgeSigCache)
+/-- Combined state of the ideal-to-lazy coupling: lazy random-function coin table paired with the
+lazy node-key and edge-signature caches. -/
+private structure JointInner where
+  coins : CoinCache
+  caches : LazyCaches
 
 private noncomputable def jointNodeKey (S : IndexedSignatureScheme) (T : S.Seeded) (M n : ℕ)
     (path : List Bool) (st : CoinCache × NodeKeyCache) :
@@ -259,31 +263,31 @@ private noncomputable def jointSignAt (S : IndexedSignatureScheme) (T : S.Seeded
 
 private noncomputable def jointCertifyStep (S : IndexedSignatureScheme) (T : S.Seeded) (M n : ℕ)
     (leaf : List Bool) (st : CoinCache × LazyCertState) : PMF (CoinCache × LazyCertState) := do
-  let (cc, ((node, (_, sk), certs), (nodes, edges))) := st
+  let (cc, ⟨⟨node, (_, sk), certs⟩, ⟨nodes, edges⟩⟩) := st
   let bit := leaf.getD node.length false
   let childPath := node ++ [bit]
   let (child, (cc', nodes')) ← jointNodeKey S T M n childPath (cc, nodes)
   (jointSignAt S T M node sk bit.toNat child.1 (cc', edges)).map fun (σ, (cc'', edges')) =>
-    (cc'', ((childPath, child, certs ++ [(child.1, σ)]), (nodes', edges')))
+    (cc'', ⟨⟨childPath, child, certs ++ [(child.1, σ)]⟩, ⟨nodes', edges'⟩⟩)
 
 private noncomputable def jointCertify (S : IndexedSignatureScheme) (T : S.Seeded)
     (depth : ℕ → ℕ) (M n : ℕ) (leaf : List Bool) (st : JointInner) :
     PMF (CoinCache × LazyCertState) := do
-  let (root, (cc₀, nodes₀)) ← jointNodeKey S T M n [] (st.1, st.2.1)
+  let (root, (cc₀, nodes₀)) ← jointNodeKey S T M n [] (st.coins, st.caches.nodes)
   Nat.iterate (fun m => m.bind (jointCertifyStep S T M n leaf)) (depth n - 1)
-    (PMF.pure (cc₀, (([], root, []), (nodes₀, st.2.2))))
+    (PMF.pure (cc₀, ⟨⟨[], root, []⟩, ⟨nodes₀, st.caches.edges⟩⟩))
 
 private noncomputable def jointCoinBody (S : IndexedSignatureScheme) (T : S.Seeded)
     (depth : ℕ → ℕ) (M n : ℕ) : TreeBody JointInner :=
   fun leaf msg st =>
     (jointCertify S T depth M n leaf st).bind fun
-      (cc', ((node, (_, sk), certs), (nodes', edges'))) =>
+      (cc', ⟨⟨node, (_, sk), certs⟩, ⟨nodes', edges'⟩⟩) =>
         (jointSignAt S T M node sk (leaf.getLastD false).toNat msg (cc', edges')).map
-          fun (σ, (cc'', edges'')) => (encodeSignature leaf certs σ, (cc'', (nodes', edges'')))
+          fun (σ, (cc'', edges'')) => (encodeSignature leaf certs σ, ⟨cc'', ⟨nodes', edges''⟩⟩)
 
 private theorem map_dropCaches_jointNodeKey (S : IndexedSignatureScheme) (T : S.Seeded)
     (M n : ℕ) (path : List Bool) (cc : CoinCache) (ns : NodeKeyCache) :
-    (jointNodeKey S T M n path (cc, ns)).map (fun out => (out.1, out.2.1)) =
+    (jointNodeKey S T M n path (cc, ns)).map (fun (k, c, _) => (k, c)) =
       (OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
           (lazyCoinHandler M))
@@ -294,7 +298,7 @@ private theorem map_dropCaches_jointNodeKey (S : IndexedSignatureScheme) (T : S.
 private theorem map_dropCaches_jointSignAt (S : IndexedSignatureScheme) (T : S.Seeded)
     (M : ℕ) (path sk : List Bool) (u : ℕ) (msg : List Bool) (cc : CoinCache)
     (es : EdgeSigCache) :
-    (jointSignAt S T M path sk u msg (cc, es)).map (fun out => (out.1, out.2.1)) =
+    (jointSignAt S T M path sk u msg (cc, es)).map (fun (σ, c, _) => (σ, c)) =
       (OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
           (lazyCoinHandler M))
@@ -304,18 +308,18 @@ private theorem map_dropCaches_jointSignAt (S : IndexedSignatureScheme) (T : S.S
 
 private theorem map_dropCaches_jointCertify (S : IndexedSignatureScheme) (T : S.Seeded)
     (depth : ℕ → ℕ) (M n : ℕ) (leaf : List Bool) (st : JointInner) :
-    (jointCertify S T depth M n leaf st).map (fun out => (out.2.1, out.1)) =
+    (jointCertify S T depth M n leaf st).map (fun (cc, cert) => (cert.chain, cc)) =
       (OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
           (lazyCoinHandler M))
-        (certifyO S T depth n leaf)).run st.1 := by
+        (certifyO S T depth n leaf)).run st.coins := by
   apply PMF.RepInv.map_eq (inv := fun _ => True)
   dsimp only [jointCertify, certifyO]
   simp only [OracleComp.run_interpret_bind, OracleComp.run_interpret_iterate_pmf, pmf_norm]
-  refine (PMF.RepInv.of_eq (map_dropCaches_jointNodeKey S T M n [] st.1 st.2.1)).bind
+  refine (PMF.RepInv.of_eq (map_dropCaches_jointNodeKey S T M n [] st.coins st.caches.nodes)).bind
     fun ⟨root, cc₀, nodes₀⟩ _ _ =>
       PMF.RepInv.iterate (fun _ _ => True) rfl trivial
-        fun _ _ ⟨c, ⟨node, ⟨_, sk⟩, certs⟩, ns, es⟩ _ => ?_
+        fun _ _ ⟨c, ⟨⟨node, ⟨_, sk⟩, certs⟩, ⟨ns, es⟩⟩⟩ _ => ?_
   dsimp only [jointCertifyStep, certifyStepO]
   simp only [OracleComp.run_interpret_bind, OracleComp.run_interpret_pure, pmf_norm]
   exact (PMF.RepInv.of_eq (map_dropCaches_jointNodeKey S T M n _ c ns)).bind
@@ -325,13 +329,13 @@ private theorem map_dropCaches_jointCertify (S : IndexedSignatureScheme) (T : S.
 
 private theorem map_dropCaches_jointCoinBody (S : IndexedSignatureScheme) (T : S.Seeded)
     (depth : ℕ → ℕ) (M n : ℕ) (leaf msg : List Bool) (st : JointInner) :
-    (jointCoinBody S T depth M n leaf msg st).map (fun (sig, st') => (sig, st'.1)) =
-      coinSignBody S T depth M n leaf msg st.1 := by
+    (jointCoinBody S T depth M n leaf msg st).map (fun (sig, st') => (sig, st'.coins)) =
+      coinSignBody S T depth M n leaf msg st.coins := by
   apply PMF.RepInv.map_eq (inv := fun _ => True)
   dsimp only [jointCoinBody, coinSignBody]
   simp only [OracleComp.run_interpret_bind, OracleComp.run_interpret_pure, pmf_norm]
   exact (PMF.RepInv.of_eq (map_dropCaches_jointCertify S T depth M n leaf st)).bind
-    fun ⟨cc', ⟨node, ⟨_, sk⟩, certs⟩, _, es'⟩ _ _ =>
+    fun ⟨cc', ⟨⟨node, ⟨_, sk⟩, certs⟩, ⟨_, es'⟩⟩⟩ _ _ =>
       (PMF.RepInv.of_eq (map_dropCaches_jointSignAt S T M node sk _ msg cc' es')).map
         fun _ _ _ => ⟨rfl, trivial⟩
 
@@ -344,33 +348,35 @@ private theorem take_sub_one_append_getLastD {l : List Bool} {d : ℕ} (hd : 1 �
   rw [hlast, ← List.take_succ_eq_append_getElem hlt, show d - 1 + 1 = l.length by omega,
     List.take_length]
 
-/-- Coupling invariant linking the lazy random-function coin table `cc` to the lazy node-key and
-edge-signature caches `(nodes, edges)` for depth-`d` binary tree signing. -/
+/-- Coupling invariant linking the lazy random-function coin table `coins` to the lazy node-key and
+edge-signature caches `caches` for depth-`d` binary tree signing. -/
 private structure JointLazyInv (S : IndexedSignatureScheme) (T : S.Seeded) (M d n : ℕ)
     (root : List Bool × List Bool) (s : TreeState JointInner) : Prop where
-  root_lookup : s.1.2.1.lookup [] = some root
-  nodes_mem : ∀ p k, (p, k) ∈ s.1.2.1 → p.length < d ∧ k ∈ (ProbComp.eval (S.keyGen n)).support
+  root_lookup : s.inner.caches.nodes.lookup [] = some root
+  nodes_mem : ∀ p k, (p, k) ∈ s.inner.caches.nodes →
+    p.length < d ∧ k ∈ (ProbComp.eval (S.keyGen n)).support
   nodes_eq_coin : ∀ p, p.length < d →
-    s.1.2.1.lookup p =
-      (s.1.1.lookup (padRequest M (keyInput p))).map
+    s.inner.caches.nodes.lookup p =
+      (s.inner.coins.lookup (padRequest M (keyInput p))).map
         (fun w => T.keyGenWith n (w.take (T.keyGenBudget n)))
-  edges_mem : ∀ q v σ, ((q, v), σ) ∈ s.1.2.2 →
+  edges_mem : ∀ q v σ, ((q, v), σ) ∈ s.inner.caches.edges →
     q.length < d ∧ v ≤ 1 ∧
-      (q.length = d - 1 → ∃ l ∈ s.2.seenLeaves, l.length = d ∧ q = l.take (d - 1) ∧
+      (q.length = d - 1 → ∃ l ∈ s.log.seenLeaves, l.length = d ∧ q = l.take (d - 1) ∧
         v = (l.getLastD false).toNat)
-  edges_none_coin_none : ∀ p u, p.length < d → u ≤ 1 → s.1.2.2.lookup (p, u) = none →
-    s.1.1.lookup (padRequest M (signInput p u)) = none
+  edges_none_coin_none : ∀ p u, p.length < d → u ≤ 1 → s.inner.caches.edges.lookup (p, u) = none →
+    s.inner.coins.lookup (padRequest M (signInput p u)) = none
   edges_some_internal : ∀ p (b : Bool) σ, p.length + 1 < d →
-    s.1.2.2.lookup (p, b.toNat) = some σ →
-    ∃ kp kc w, s.1.2.1.lookup p = some kp ∧ s.1.2.1.lookup (p ++ [b]) = some kc ∧
-      s.1.1.lookup (padRequest M (signInput p b.toNat)) = some w ∧
+    s.inner.caches.edges.lookup (p, b.toNat) = some σ →
+    ∃ kp kc w, s.inner.caches.nodes.lookup p = some kp ∧
+      s.inner.caches.nodes.lookup (p ++ [b]) = some kc ∧
+      s.inner.coins.lookup (padRequest M (signInput p b.toNat)) = some w ∧
       σ = T.signWith kp.2 b.toNat kc.1 (w.take (T.signBudget kp.2 b.toNat kc.1))
 
 private theorem jointLazyInv_insert_sign (S : IndexedSignatureScheme) (T : S.Seeded)
     {M d n : ℕ} (hwidth : 2 * d + 4 ≤ M) {root : List Bool × List Bool}
     {cc : CoinCache} {ns : NodeKeyCache} {es : EdgeSigCache}
     {q₀ q₁ sl₀ sl₁ : List (List Bool)} {b₀ b₁ : Bool}
-    (hinv : JointLazyInv S T M d n root ((cc, ns, es), ⟨q₀, sl₀, b₀⟩))
+    (hinv : JointLazyInv S T M d n root ⟨⟨cc, ⟨ns, es⟩⟩, ⟨q₀, sl₀, b₀⟩⟩)
     (hsub : ∀ l ∈ sl₀, l ∈ sl₁) {node : List Bool} {u : ℕ} (hnode_lt : node.length < d)
     (hu : u ≤ 1) (w σ : List Bool)
     (hleaf : node.length = d - 1 →
@@ -379,8 +385,8 @@ private theorem jointLazyInv_insert_sign (S : IndexedSignatureScheme) (T : S.See
       ∃ kp kc, ns.lookup node = some kp ∧ ns.lookup (node ++ [b]) = some kc ∧
         σ = T.signWith kp.2 b.toNat kc.1 (w.take (T.signBudget kp.2 b.toNat kc.1))) :
     JointLazyInv S T M d n root
-      (((padRequest M (signInput node u), w) :: cc, ns, ((node, u), σ) :: es),
-        ⟨q₁, sl₁, b₁⟩) := by
+      ⟨⟨(padRequest M (signInput node u), w) :: cc, ⟨ns, ((node, u), σ) :: es⟩⟩,
+        ⟨q₁, sl₁, b₁⟩⟩ := by
   refine ⟨hinv.root_lookup, hinv.nodes_mem, fun p hp => ?_, fun q v σ' hmem => ?_,
     fun p u' hp hu' he => ?_, fun p b σ' hp he => ?_⟩
   · rw [List.lookup_cons_of_ne (padRequest_keyInput_ne_signInput hwidth hp hnode_lt hu)]
@@ -412,14 +418,14 @@ private theorem jointNodeKey_spec (S : IndexedSignatureScheme) (T : S.Seeded) {M
     (hwidth : 2 * d + 4 ≤ M) (hkgBudget : T.keyGenBudget n ≤ M)
     {root : List Bool × List Bool} {s : TreeState JointInner}
     (hinv : JointLazyInv S T M d n root s) {path : List Bool} (hpath : path.length < d) :
-    PMF.RepInv (jointNodeKey S T M n path (s.1.1, s.1.2.1))
-      (ProbComp.eval (memoize (fun _ => S.keyGen n) path s.1.2.1))
+    PMF.RepInv (jointNodeKey S T M n path (s.inner.coins, s.inner.caches.nodes))
+      (ProbComp.eval (memoize (fun _ => S.keyGen n) path s.inner.caches.nodes))
       (fun (k, (_, ns')) => (k, ns'))
       (fun (k, (cc', ns')) =>
-        JointLazyInv S T M d n root ((cc', ns', s.1.2.2), s.2) ∧
+        JointLazyInv S T M d n root ⟨⟨cc', ⟨ns', s.inner.caches.edges⟩⟩, s.log⟩ ∧
         ns'.lookup path = some k ∧ k ∈ (ProbComp.eval (S.keyGen n)).support ∧
-        ∀ q v, s.1.2.1.lookup q = some v → q ≠ path → ns'.lookup q = some v) := by
-  obtain ⟨⟨cc, nodes, edges⟩, log⟩ := s
+        ∀ q v, s.inner.caches.nodes.lookup q = some v → q ≠ path → ns'.lookup q = some v) := by
+  obtain ⟨⟨cc, ⟨nodes, edges⟩⟩, log⟩ := s
   have hrel := hinv.nodes_eq_coin path hpath
   simp only [jointNodeKey, lazyCoinRequest, memoize]
   cases hcc : cc.lookup (padRequest M (keyInput path)) with
@@ -465,7 +471,7 @@ private theorem jointSignAt_none_spec (S : IndexedSignatureScheme) (T : S.Seeded
     {sk msg : List Bool} {u : ℕ} (hbud : T.signBudget sk u msg ≤ M)
     {root : List Bool × List Bool} {cc : CoinCache} {ns : NodeKeyCache} {es : EdgeSigCache}
     {q₀ q₁ sl₀ sl₁ : List (List Bool)} {b₀ b₁ : Bool}
-    (hinv : JointLazyInv S T M d n root ((cc, ns, es), ⟨q₀, sl₀, b₀⟩))
+    (hinv : JointLazyInv S T M d n root ⟨⟨cc, ⟨ns, es⟩⟩, ⟨q₀, sl₀, b₀⟩⟩)
     (hsub : ∀ l ∈ sl₀, l ∈ sl₁) {node : List Bool} (hnode_lt : node.length < d)
     (hu : u ≤ 1) (hes : es.lookup (node, u) = none)
     (hleaf : node.length = d - 1 →
@@ -477,7 +483,7 @@ private theorem jointSignAt_none_spec (S : IndexedSignatureScheme) (T : S.Seeded
       (ProbComp.eval (memoize (fun _ => S.sign sk u msg) (node, u) es))
       (fun (σ, (_, es')) => (σ, es'))
       (fun (_, (cc', es')) =>
-        JointLazyInv S T M d n root ((cc', ns, es'), ⟨q₁, sl₁, b₁⟩)) := by
+        JointLazyInv S T M d n root ⟨⟨cc', ⟨ns, es'⟩⟩, ⟨q₁, sl₁, b₁⟩⟩) := by
   have hcc := hinv.edges_none_coin_none node u hnode_lt hu hes
   simp only [jointSignAt, lazyCoinRequest, memoize, hes, hcc, bind_pure_comp, pmf_norm]
   refine ⟨?_, fun _ hm => ?_⟩
@@ -494,7 +500,7 @@ private theorem jointSignAt_internal_spec (S : IndexedSignatureScheme) (T : S.Se
     (hsgBudget : ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ u ≤ 1, ∀ msg,
       TreeMsg S n msg → T.signBudget keys.2 u msg ≤ M)
     {root kp kc : List Bool × List Bool} {cc : CoinCache} {ns : NodeKeyCache} {es : EdgeSigCache}
-    {log : TreeLog} (hinv : JointLazyInv S T M d n root ((cc, ns, es), log))
+    {log : TreeLog} (hinv : JointLazyInv S T M d n root ⟨⟨cc, ⟨ns, es⟩⟩, log⟩)
     {node : List Bool} {bit : Bool} (hnode_lt : node.length + 1 < d)
     (hkp : ns.lookup node = some kp) (hkp_supp : kp ∈ (ProbComp.eval (S.keyGen n)).support)
     (hkc : ns.lookup (node ++ [bit]) = some kc)
@@ -502,7 +508,7 @@ private theorem jointSignAt_internal_spec (S : IndexedSignatureScheme) (T : S.Se
     PMF.RepInv (jointSignAt S T M node kp.2 bit.toNat kc.1 (cc, es))
       (ProbComp.eval (memoize (fun _ => S.sign kp.2 bit.toNat kc.1) (node, bit.toNat) es))
       (fun (σ, (_, es')) => (σ, es'))
-      (fun (_, (cc', es')) => JointLazyInv S T M d n root ((cc', ns, es'), log)) := by
+      (fun (_, (cc', es')) => JointLazyInv S T M d n root ⟨⟨cc', ⟨ns, es'⟩⟩, log⟩) := by
   cases hes : es.lookup (node, bit.toNat) with
   | some σ₀ =>
     obtain ⟨kp', kc', w, hkp', hkc', hw, hσ₀⟩ := hinv.edges_some_internal node bit σ₀ hnode_lt hes
@@ -525,13 +531,13 @@ private theorem jointCertify_spec (S : IndexedSignatureScheme) (T : S.Seeded) (d
     {root : List Bool × List Bool} {s : TreeState JointInner}
     (hinv : JointLazyInv S T M (depth n) n root s) {leaf : List Bool}
     (hleaf : leaf.length = depth n) :
-    PMF.RepInv (jointCertify S T depth M n leaf s.1)
-      (ProbComp.eval (certifyLazy S depth n root leaf s.1.2)) Prod.snd
-      (fun (cc', cert, ns', es') =>
-        JointLazyInv S T M (depth n) n root ((cc', ns', es'), s.2) ∧
-        cert.1 = leaf.take (depth n - 1) ∧ ns'.lookup cert.1 = some cert.2.1 ∧
-        cert.2.1 ∈ (ProbComp.eval (S.keyGen n)).support) := by
-  obtain ⟨⟨cc, nodes, edges⟩, log⟩ := s
+    PMF.RepInv (jointCertify S T depth M n leaf s.inner)
+      (ProbComp.eval (certifyLazy S depth n root leaf s.inner.caches)) Prod.snd
+      (fun (cc', ⟨cert, caches'⟩) =>
+        JointLazyInv S T M (depth n) n root ⟨⟨cc', caches'⟩, s.log⟩ ∧
+        cert.node = leaf.take (depth n - 1) ∧ caches'.nodes.lookup cert.node = some cert.keyPair ∧
+        cert.keyPair ∈ (ProbComp.eval (S.keyGen n)).support) := by
+  obtain ⟨⟨cc, ⟨nodes, edges⟩⟩, log⟩ := s
   have hrootLen : ([] : List Bool).length < depth n := by simp; omega
   have hnk0 : jointNodeKey S T M n [] (cc, nodes) = PMF.pure (root, (cc, nodes)) := by
     have hrel := hinv.root_lookup ▸ hinv.nodes_eq_coin [] hrootLen
@@ -543,13 +549,14 @@ private theorem jointCertify_spec (S : IndexedSignatureScheme) (T : S.Seeded) (d
         Option.some.inj hrel.symm]
   simp only [jointCertify, hnk0, certifyLazy, ProbComp.eval_iterate, pmf_norm]
   apply PMF.RepInv.iterate fun m (out : CoinCache × LazyCertState) =>
-    JointLazyInv S T M (depth n) n root ((out.1, out.2.2.1, out.2.2.2), log) ∧
-    out.2.1.1 = leaf.take m ∧ out.2.2.1.lookup out.2.1.1 = some out.2.1.2.1 ∧
-    out.2.1.2.1 ∈ (ProbComp.eval (S.keyGen n)).support
+    JointLazyInv S T M (depth n) n root ⟨⟨out.1, out.2.caches⟩, log⟩ ∧
+    out.2.chain.node = leaf.take m ∧ out.2.caches.nodes.lookup out.2.chain.node =
+      some out.2.chain.keyPair ∧
+    out.2.chain.keyPair ∈ (ProbComp.eval (S.keyGen n)).support
   · rfl
   · exact ⟨hinv, rfl, hinv.root_lookup,
       (hinv.nodes_mem [] root (List.mem_of_lookup_eq_some hinv.root_lookup)).2⟩
-  rintro m hm ⟨c, ⟨node, ⟨pk, sk⟩, certs⟩, ns, es⟩ ⟨hinv_c, hnode_eq, hns_node, hkey_supp⟩
+  rintro m hm ⟨c, ⟨⟨node, ⟨pk, sk⟩, certs⟩, ⟨ns, es⟩⟩⟩ ⟨hinv_c, hnode_eq, hns_node, hkey_supp⟩
   dsimp only at hinv_c hnode_eq hns_node hkey_supp
   have hnode_len : node.length = m := by
     rw [hnode_eq, List.length_take, hleaf, Nat.min_eq_left (by omega)]
@@ -574,12 +581,12 @@ private theorem jointCoinBody_step_lazy (S : IndexedSignatureScheme) (T : S.Seed
     (root : List Bool × List Bool) (req : Unit × List Bool) (s : TreeState JointInner)
     (hinv : JointLazyInv S T M (depth n) n root s) :
     PMF.RepInv (guardedTreeHandler depth n (jointCoinBody S T depth M n) req s)
-      (ProbComp.eval (lazySignHandler S depth n root req (s.1.2, s.2)))
-      (fun (a, s') => (a, s'.1.2, s'.2))
+      (ProbComp.eval (lazySignHandler S depth n root req ⟨s.inner.caches, s.log⟩))
+      (fun (a, s') => (a, ⟨s'.inner.caches, s'.log⟩))
       (fun (_, s') => JointLazyInv S T M (depth n) n root s') := by
   obtain ⟨inner, ⟨queried, seen, bad⟩⟩ := s
   rw [eval_lazySignHandler_eq]
-  apply guardedTreeHandler_map depth n Prod.snd (JointLazyInv S T M (depth n) n root) req
+  apply guardedTreeHandler_map depth n JointInner.caches (JointLazyInv S T M (depth n) n root) req
     inner queried seen bad
     (fun _ => ⟨hinv.root_lookup, hinv.nodes_mem, hinv.nodes_eq_coin, hinv.edges_mem,
       hinv.edges_none_coin_none, hinv.edges_some_internal⟩)
@@ -587,7 +594,7 @@ private theorem jointCoinBody_step_lazy (S : IndexedSignatureScheme) (T : S.Seed
   have hleaf_len := BitString.length_of_mem_support_uniformList hleaf_supp
   dsimp only [jointCoinBody, lazySignBody]
   exact (jointCertify_spec S T depth hdepth_pos hwidth hkgBudget hsgBudget hinv hleaf_len).bind
-    fun ⟨cc', ⟨node, ⟨pk, sk⟩, certs⟩, ns', es'⟩ _ ⟨hinv_c', hnode_eq, _, hkey_supp⟩ => by
+    fun ⟨cc', ⟨⟨node, ⟨pk, sk⟩, certs⟩, ⟨ns', es'⟩⟩⟩ _ ⟨hinv_c', hnode_eq, _, hkey_supp⟩ => by
       dsimp only at hnode_eq hkey_supp ⊢
       have hnode_len : node.length = depth n - 1 := by
         rw [hnode_eq, List.length_take, hleaf_len, Nat.min_eq_left (by omega)]
@@ -596,8 +603,9 @@ private theorem jointCoinBody_step_lazy (S : IndexedSignatureScheme) (T : S.Seed
         cases hlk : es'.lookup (node, uLast) with
         | none => rfl
         | some σ₀ =>
-          obtain ⟨l, hl_mem, hl_len, hq_eq, hv_eq⟩ :=
-            (hinv_c'.edges_mem node uLast σ₀ (List.mem_of_lookup_eq_some hlk)).2.2 hnode_len
+          obtain ⟨_, _, hexLeaf⟩ :=
+            hinv_c'.edges_mem node uLast σ₀ (List.mem_of_lookup_eq_some hlk)
+          obtain ⟨l, hl_mem, hl_len, hq_eq, hv_eq⟩ := hexLeaf hnode_len
           have hlast_eq : leaf.getLastD false = l.getLastD false := by
             rw [← Bool.ofNat_toNat (leaf.getLastD false), ← Bool.ofNat_toNat (l.getLastD false),
               show (leaf.getLastD false).toNat = (l.getLastD false).toNat from hv_eq]
@@ -618,10 +626,10 @@ private noncomputable def coinGameWith (S : IndexedSignatureScheme) (T : S.Seede
     PMF Bool :=
   let root := T.keyGenWith n (w₀.take (T.keyGenBudget n))
   let pk := encPair encUnary encBits (n, root.1)
-  let init : TreeState CoinCache := ([(padRequest M (keyInput []), w₀)], ⟨[], [], false⟩)
+  let init : TreeState CoinCache := ⟨[(padRequest M (keyInput []), w₀)], ⟨[], [], false⟩⟩
   ((OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k)) h)
-    (adversary n pk)).run init).map fun (msig, (_, log)) =>
+    (adversary n pk)).run init).map fun (msig, ⟨_, log⟩) =>
       (msig.1.length == n) && !log.queried.contains msig.1 && verify S depth pk msig.1 msig.2
 
 private theorem eval_treeIdealGame_eq_unguarded (S : IndexedSignatureScheme) (T : S.Seeded)
@@ -648,11 +656,12 @@ private theorem eval_treeIdealGame_eq_unguarded (S : IndexedSignatureScheme) (T 
   set cc₀ : CoinCache := [(padRequest M (keyInput []), w₀)]
   have hstep : ∀ req (s : TreeState CoinCache),
       ((unguardedTreeHandler depth n (coinSignBody S T depth M n) req s).map
-        fun (a, s') => (a, (s'.2.queried, s'.1))) =
+        fun (a, s') => (a, (s'.log.queried, s'.inner))) =
       (((OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
           (lazyCoinHandler M))
-        (signHandler S T depth n req s.2.queried)).run s.1).map fun ((a, b), c) => (a, b, c)) := by
+        (signHandler S T depth n req s.log.queried)).run s.inner).map
+          fun ((a, b), c) => (a, b, c)) := by
     rintro req ⟨cc, ⟨queried, seen, bad⟩⟩
     simp only [unguardedTreeHandler, signHandler, signO]
     split_ifs with hmsg
@@ -670,8 +679,8 @@ private theorem eval_treeIdealGame_eq_unguarded (S : IndexedSignatureScheme) (T 
       ((OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k)) (lazyCoinHandler M))
         (signHandler S T depth n q st.1)).run st.2).map fun ((a, b), c) => (a, b, c))
-    (fun s : TreeState CoinCache => (s.2.queried, s.1)) hstep
-    (adversary n pk) (cc₀, TreeLog.mk [] [] false)
+    (fun s : TreeState CoinCache => (s.log.queried, s.inner)) hstep
+    (adversary n pk) ⟨cc₀, ⟨[], [], false⟩⟩
   have hcomb := congrArg (PMF.map fun ((msig, queried), _) =>
       (msig.1.length == n) && !queried.contains msig.1 && verify S depth pk msig.1 msig.2)
     (hflat.trans (congrArg (PMF.map fun (a, b, c) => ((a, b), c)) hunguard.symm))
@@ -695,7 +704,7 @@ private theorem eval_lazyTreeGame_eq_guarded (S : IndexedSignatureScheme) (T : S
   set root := T.keyGenWith n (w₀.take (T.keyGenBudget n))
   set pk := encPair encUnary encBits (n, root.1)
   set jInit : TreeState JointInner :=
-    (([(padRequest M (keyInput []), w₀)], [([], root)], []), ⟨[], [], false⟩)
+    ⟨⟨[(padRequest M (keyInput []), w₀)], ⟨[([], root)], []⟩⟩, ⟨[], [], false⟩⟩
   have hrootLen : ([] : List Bool).length < depth n := by simp; omega
   have hjInv : JointLazyInv S T M (depth n) n root jInit := by
     refine ⟨by simp [jInit], ?_, ?_, ?_, ?_, ?_⟩
@@ -715,21 +724,21 @@ private theorem eval_lazyTreeGame_eq_guarded (S : IndexedSignatureScheme) (T : S
   have hstep := jointCoinBody_step_lazy S T depth hdepth_pos hwidth hkgBudget hsgBudget root
   have hprojLazy := ProbOracleComp.run_interpret_map_state_of_invariant _
     (fun q s => ProbComp.eval (lazySignHandler S depth n root q s))
-    (fun s => (s.1.2, s.2)) _
+    (fun s => ⟨s.inner.caches, s.log⟩) _
     (fun q s hs a s' hm => (hstep q s hs).support_inv (a, s') hm)
     (fun q s hs => (hstep q s hs).map_eq) (adversary n pk) jInit hjInv
   have hprojGuard := ProbOracleComp.run_interpret_map_state _
-    (guardedTreeHandler depth n (coinSignBody S T depth M n)) (fun s => (s.1.1, s.2))
+    (guardedTreeHandler depth n (coinSignBody S T depth M n)) (fun s => ⟨s.inner.coins, s.log⟩)
     (fun q ⟨inner, ⟨queried, seen, bad⟩⟩ => (guardedTreeHandler_map depth n
-      (body₂ := coinSignBody S T depth M n) Prod.fst (fun _ => True) q inner queried seen bad
-      (fun _ => trivial)
+      (body₂ := coinSignBody S T depth M n) JointInner.coins (fun _ => True) q inner queried
+      seen bad (fun _ => trivial)
       fun _ _ leaf _ _ => .of_eq (map_dropCaches_jointCoinBody S T depth M n leaf q.2
           inner)).map_eq)
     (adversary n pk) jInit
-  have hwinL := congrArg (PMF.map fun (msig, (_, log)) =>
+  have hwinL := congrArg (PMF.map fun (msig, ⟨_, log⟩) =>
     (msig.1.length == n) && !log.queried.contains msig.1 && verify S depth pk msig.1 msig.2)
     hprojLazy.symm
-  have hwinG := congrArg (PMF.map fun (msig, (_, log)) =>
+  have hwinG := congrArg (PMF.map fun (msig, ⟨_, log⟩) =>
     (msig.1.length == n) && !log.queried.contains msig.1 && verify S depth pk msig.1 msig.2)
     hprojGuard
   dsimp only [coinGameWith]
@@ -761,8 +770,8 @@ theorem succProbability_treeIdealGame_le_lazy (S : IndexedSignatureScheme) (T : 
     set pk := encPair encUnary encBits (n, root.1)
     have hiub := identicalUntilBad_treeHandler depth n (coinSignBody S T depth (N n) n)
     have hdiff := OracleComp.IdenticalUntilBad.bind_apply_le hiub (adversary n pk)
-      ([(padRequest (N n) (keyInput []), w₀)], ⟨[], [], false⟩)
-      (fun (msig, (_, log)) => PMF.pure
+      ⟨[(padRequest (N n) (keyInput []), w₀)], ⟨[], [], false⟩⟩
+      (fun (msig, ⟨_, log⟩) => PMF.pure
         ((msig.1.length == n) && !log.queried.contains msig.1 &&
           verify S depth pk msig.1 msig.2)) true
     rw [OracleComp.IdenticalUntilBad.bad_eq hiub] at hdiff

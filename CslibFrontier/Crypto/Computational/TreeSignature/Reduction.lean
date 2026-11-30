@@ -30,16 +30,18 @@ private imports.
   `n`-bit user messages or supported node verification keys from `S.keyGen n`).
 * `Cslib.Crypto.TreeSignature.NodeSlotCache`, `Cslib.Crypto.TreeSignature.NodeKeyCache`,
   `Cslib.Crypto.TreeSignature.EdgeSigCache`: association-list caches keyed by tree paths and edges.
-* `Cslib.Crypto.TreeSignature.TreeLog`: named record pairing the queried-message list, sampled-leaf
-  list, and leaf-collision abort flag (`queried`, `seenLeaves`, `bad`).
-* `Cslib.Crypto.TreeSignature.LazyTreeState`, `Cslib.Crypto.TreeSignature.LazyCertState`,
-  `Cslib.Crypto.TreeSignature.certifyStepLazy`, `Cslib.Crypto.TreeSignature.certifyLazy`,
-  `Cslib.Crypto.TreeSignature.lazySignHandler`, `Cslib.Crypto.TreeSignature.lazyTreeGame`:
-  intermediate tree forging game with lazy node keys, lazy edge signatures, and leaf-collision
-  abort.
-* `Cslib.Crypto.TreeSignature.PlantedState`, `Cslib.Crypto.TreeSignature.initPlantedState`,
-  `Cslib.Crypto.TreeSignature.plantNodeKeys`, `Cslib.Crypto.TreeSignature.visitNodeM`,
-  `Cslib.Crypto.TreeSignature.signEdgeRaw`, `Cslib.Crypto.TreeSignature.signEdgeM`,
+* `Cslib.Crypto.TreeSignature.TreeLog`, `Cslib.Crypto.TreeSignature.TreeState`: named records for
+  the signing query/leaf/abort log (`queried`, `seenLeaves`, `bad`) and the full handler state
+  pairing an algorithm-specific cache `inner` with `log : TreeLog`.
+* `Cslib.Crypto.TreeSignature.LazyCaches`, `Cslib.Crypto.TreeSignature.LazyTreeState`,
+  `Cslib.Crypto.TreeSignature.LazyCertState`, `Cslib.Crypto.TreeSignature.certifyStepLazy`,
+  `Cslib.Crypto.TreeSignature.certifyLazy`, `Cslib.Crypto.TreeSignature.lazySignHandler`,
+  `Cslib.Crypto.TreeSignature.lazyTreeGame`: intermediate tree forging game with lazy node keys,
+  lazy edge signatures, and leaf-collision abort.
+* `Cslib.Crypto.TreeSignature.PlantedCaches`, `Cslib.Crypto.TreeSignature.PlantedState`,
+  `Cslib.Crypto.TreeSignature.initPlantedState`, `Cslib.Crypto.TreeSignature.plantNodeKeys`,
+  `Cslib.Crypto.TreeSignature.visitNodeM`, `Cslib.Crypto.TreeSignature.signEdgeRaw`,
+  `Cslib.Crypto.TreeSignature.signEdgeM`, `Cslib.Crypto.TreeSignature.SlotCertState`,
   `Cslib.Crypto.TreeSignature.PlantedCertState`, `Cslib.Crypto.TreeSignature.certifyStepPlanted`,
   `Cslib.Crypto.TreeSignature.certifyPlanted`, `Cslib.Crypto.TreeSignature.plantedTreeHandler`,
   `Cslib.Crypto.TreeSignature.extractForgery`, `Cslib.Crypto.TreeSignature.indexedForgerAt`,
@@ -199,6 +201,7 @@ abbrev EdgeSigCache := List ((List Bool × ℕ) × List Bool)
 
 /-- Per-game signing query log shared by the lazy and planted tree handlers: queried messages,
 sampled leaves, and the leaf-collision abort flag. -/
+@[ext]
 structure TreeLog where
   /-- Messages submitted to the signing oracle (most recent first). -/
   queried : List (List Bool)
@@ -206,30 +209,55 @@ structure TreeLog where
   seenLeaves : List (List Bool)
   /-- Sticky abort flag set once a sampled leaf repeats a member of `seenLeaves`. -/
   bad : Bool
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Full signing-handler state pairing an algorithm-specific cache `inner : σ` with `TreeLog`. -/
+@[ext]
+structure TreeState (σ : Type) where
+  /-- Algorithm-specific key and signature cache state. -/
+  inner : σ
+  /-- Shared signing-query, sampled-leaf, and collision-abort log. -/
+  log : TreeLog
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Lazily populated node-key and edge-signature caches of `lazyTreeGame`. -/
+@[ext]
+structure LazyCaches where
+  /-- Memoized `(pk, sk)` node key pairs indexed by tree path. -/
+  nodes : NodeKeyCache
+  /-- Memoized edge signatures indexed by `(path, u)`. -/
+  edges : EdgeSigCache
+  deriving DecidableEq, Repr, Inhabited
 
 /-- State of the lazy tree signing handler: node keys, edge signatures, and signing log
 `TreeLog`. -/
-abbrev LazyTreeState := (NodeKeyCache × EdgeSigCache) × TreeLog
+abbrev LazyTreeState := TreeState LazyCaches
 
-/-- Chain state during `certifyLazy`. -/
-abbrev LazyCertState := CertState × (NodeKeyCache × EdgeSigCache)
+/-- Chain state during `certifyLazy`: active certification chain paired with `LazyCaches`. -/
+@[ext]
+structure LazyCertState where
+  /-- Active certification chain along the leaf prefix. -/
+  chain : CertState
+  /-- Lazily populated node-key and edge-signature caches. -/
+  caches : LazyCaches
+  deriving DecidableEq, Repr, Inhabited
 
 /-- One step of lazy certification along `leaf`: memoize the child's key from `S.keyGen n` and
 memoize the parent's signature on the child's public key from `S.sign`. -/
 @[expose] noncomputable def certifyStepLazy (S : IndexedSignatureScheme) (n : ℕ)
     (leaf : List Bool) (state : LazyCertState) : ProbComp LazyCertState := do
-  let ((node, (_, sk), certs), (nodes, edges)) := state
+  let ⟨⟨node, (_, sk), certs⟩, ⟨nodes, edges⟩⟩ := state
   let bit := leaf.getD node.length false
   let childPath := node ++ [bit]
   let (child, nodes') ← memoize (fun _ => S.keyGen n) childPath nodes
   let (σ, edges') ← memoize (fun _ => S.sign sk bit.toNat child.1) (node, bit.toNat) edges
-  return ((childPath, child, certs ++ [(child.1, σ)]), (nodes', edges'))
+  return ⟨⟨childPath, child, certs ++ [(child.1, σ)]⟩, ⟨nodes', edges'⟩⟩
 
 /-- Lazily certify the path along `leaf` from `root` for `depth n - 1` steps. -/
 @[expose] noncomputable def certifyLazy (S : IndexedSignatureScheme) (depth : ℕ → ℕ) (n : ℕ)
-    (root : List Bool × List Bool) (leaf : List Bool) (caches : NodeKeyCache × EdgeSigCache) :
+    (root : List Bool × List Bool) (leaf : List Bool) (caches : LazyCaches) :
     ProbComp LazyCertState :=
-  OracleComp.iterate (depth n - 1) (certifyStepLazy S n leaf) (([], root, []), caches)
+  OracleComp.iterate (depth n - 1) (certifyStepLazy S n leaf) ⟨⟨[], root, []⟩, caches⟩
 
 /-- Signing handler of `lazyTreeGame`: check `msg.length = n`, sample a uniform leaf, abort with
 `[]` if a leaf collision occurs (or has already occurred), and otherwise lazily certify the path
@@ -238,24 +266,24 @@ and sign `msg`. -/
     (root : List Bool × List Bool) (request : Unit × List Bool) :
     StateT LazyTreeState ProbComp (List Bool) := fun state =>
   let msg := request.2
-  let ((nodes, edges), ⟨queried, seenLeaves, bad⟩) := state
+  let ⟨⟨nodes, edges⟩, ⟨queried, seenLeaves, bad⟩⟩ := state
   if msg.length = n then
     if bad then
-      pure ([], ((nodes, edges), ⟨msg :: queried, seenLeaves, true⟩))
+      pure ([], ⟨⟨nodes, edges⟩, ⟨msg :: queried, seenLeaves, true⟩⟩)
     else do
       let leaf ← BitString.sampleList (depth n)
       if seenLeaves.contains leaf then
-        pure ([], ((nodes, edges), ⟨msg :: queried, seenLeaves, true⟩))
+        pure ([], ⟨⟨nodes, edges⟩, ⟨msg :: queried, seenLeaves, true⟩⟩)
       else do
-        let ((node, (_, sk), certs), (nodes', edges')) ←
-          certifyLazy S depth n root leaf (nodes, edges)
+        let ⟨⟨node, (_, sk), certs⟩, ⟨nodes', edges'⟩⟩ ←
+          certifyLazy S depth n root leaf ⟨nodes, edges⟩
         let (σ, edges'') ←
           memoize (fun _ => S.sign sk (leaf.getLastD false).toNat msg)
             (node, (leaf.getLastD false).toNat) edges'
         return (encodeSignature leaf certs σ,
-          ((nodes', edges''), ⟨msg :: queried, leaf :: seenLeaves, false⟩))
+          ⟨⟨nodes', edges''⟩, ⟨msg :: queried, leaf :: seenLeaves, false⟩⟩)
   else
-    pure ([], ((nodes, edges), ⟨msg :: queried, seenLeaves, bad⟩))
+    pure ([], ⟨⟨nodes, edges⟩, ⟨msg :: queried, seenLeaves, bad⟩⟩)
 
 /-- Intermediate tree forging game ([BonehShoup2023], proof of Theorem 14.6): node keys and
 internal/leaf signatures are sampled lazily from `S.keyGen` and `S.sign`, and signing returns `[]`
@@ -264,22 +292,31 @@ once any leaf is sampled twice. -/
     (adversary : Forger) (n : ℕ) : ProbComp Bool := do
   let root ← S.keyGen n
   let pk := encPair encUnary encBits (n, root.1)
-  let init : LazyTreeState := (([([], root)], []), ⟨[], [], false⟩)
+  let init : LazyTreeState := ⟨⟨[([], root)], []⟩, ⟨[], [], false⟩⟩
   let (msig, state) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
       (lazySignHandler S depth n root)) (adversary n pk)).run init
   let (msg, sig) := msig
-  return (msg.length == n) && !state.2.queried.contains msg && verify S depth pk msg sig
+  return (msg.length == n) && !state.log.queried.contains msg && verify S depth pk msg sig
 
 /-! ### The planted-node reduction (`indexedForger`) -/
 
+/-- Visited node-to-slot and edge-signature caches of `plantedTreeHandler`. -/
+@[ext]
+structure PlantedCaches where
+  /-- Memoized slot assignments `(path, slotIdx)` for visited tree nodes. -/
+  visited : NodeSlotCache
+  /-- Memoized edge signatures indexed by `(path, u)`. -/
+  edges : EdgeSigCache
+  deriving DecidableEq, Repr, Inhabited
+
 /-- State of `plantedTreeHandler`: visited node-to-slot cache, edge-signature cache, and signing
 log `TreeLog`. -/
-abbrev PlantedState := (NodeSlotCache × EdgeSigCache) × TreeLog
+abbrev PlantedState := TreeState PlantedCaches
 
 /-- Initial state of `plantedTreeHandler`: the root `[]` occupies slot `0`. -/
 @[expose] def initPlantedState : PlantedState :=
-  (([([], 0)], []), ⟨[], [], false⟩)
+  ⟨⟨[([], 0)], []⟩, ⟨[], [], false⟩⟩
 
 /-- Pre-sample `dyadicSize (slotBound n)` node key pairs, planting `(vk, [])` at `min target
 (dyadicSize (slotBound n) - 1)`. -/
@@ -314,28 +351,44 @@ bits. -/
     WordOracleComp Unit (List Bool × EdgeSigCache) :=
   memoize (fun _ => signEdgeRaw S keys target sigCap idx u msg) (path, u) edges
 
-/-- Chain state during `certifyPlanted`: `(path, slotIdx, certs)` paired with `(visited, edges)`. -/
-abbrev PlantedCertState :=
-  (List Bool × ℕ × List (List Bool × List Bool)) × (NodeSlotCache × EdgeSigCache)
+/-- Certification-chain prefix state referencing node keys by their slot index `slot`. -/
+@[ext]
+structure SlotCertState where
+  /-- Current tree node path from the root. -/
+  node : List Bool
+  /-- Pre-sampled key-table slot assigned to `node`. -/
+  slot : ℕ
+  /-- Certified child public keys and their signatures `(childPk, sig)` along `node`. -/
+  certificates : List (List Bool × List Bool)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Chain state during `certifyPlanted`: `SlotCertState` paired with `PlantedCaches`. -/
+@[ext]
+structure PlantedCertState where
+  /-- Active slot-indexed certification chain along the leaf prefix. -/
+  chain : SlotCertState
+  /-- Visited node-to-slot and edge-signature caches. -/
+  caches : PlantedCaches
+  deriving DecidableEq, Repr, Inhabited
 
 /-- One step of planted certification along `leaf`. -/
 @[expose] noncomputable def certifyStepPlanted (S : IndexedSignatureScheme)
     (keys : List (List Bool × List Bool)) (target sigCap : ℕ) (leaf : List Bool)
     (state : PlantedCertState) : WordOracleComp Unit PlantedCertState := do
-  let ((node, idx, certs), (visited, edges)) := state
+  let ⟨⟨node, idx, certs⟩, ⟨visited, edges⟩⟩ := state
   let bit := leaf.getD node.length false
   let childPath := node ++ [bit]
   let (childIdx, visited') ← visitNodeM keys.length childPath visited
   let childPk := (keys.getD childIdx ([], [])).1
   let (σ, edges') ← signEdgeM S keys target sigCap node idx bit.toNat childPk edges
-  return ((childPath, childIdx, certs ++ [(childPk, σ)]), (visited', edges'))
+  return ⟨⟨childPath, childIdx, certs ++ [(childPk, σ)]⟩, ⟨visited', edges'⟩⟩
 
 /-- Certify `depth n - 1` steps from the root `[]` at slot `0` using planted keys. -/
 @[expose] noncomputable def certifyPlanted (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (keys : List (List Bool × List Bool)) (target sigCap n : ℕ) (leaf : List Bool)
-    (caches : NodeSlotCache × EdgeSigCache) : WordOracleComp Unit PlantedCertState :=
+    (caches : PlantedCaches) : WordOracleComp Unit PlantedCertState :=
   OracleComp.iterate (depth n - 1) (certifyStepPlanted S keys target sigCap leaf)
-    (([], 0, []), caches)
+    ⟨⟨[], 0, []⟩, caches⟩
 
 /-- Signing handler of `indexedForgerAt`: answer `n`-bit signing queries along uniform leaves,
 aborting with `[]` on leaf collisions, and delegating signatures at slot `target` to the external
@@ -344,23 +397,23 @@ indexed signing oracle. -/
     (keys : List (List Bool × List Bool)) (target sigCap n : ℕ) (request : Unit × List Bool) :
     StateT PlantedState (WordOracleComp Unit) (List Bool) := fun state =>
   let msg := request.2
-  let ((visited, edges), ⟨queried, seenLeaves, bad⟩) := state
+  let ⟨⟨visited, edges⟩, ⟨queried, seenLeaves, bad⟩⟩ := state
   if msg.length = n then
     if bad then
-      pure ([], ((visited, edges), ⟨msg :: queried, seenLeaves, true⟩))
+      pure ([], ⟨⟨visited, edges⟩, ⟨msg :: queried, seenLeaves, true⟩⟩)
     else do
       let leaf ← ProbOracleComp.sample (BitString.sampleList (depth n))
       if seenLeaves.contains leaf then
-        pure ([], ((visited, edges), ⟨msg :: queried, seenLeaves, true⟩))
+        pure ([], ⟨⟨visited, edges⟩, ⟨msg :: queried, seenLeaves, true⟩⟩)
       else do
-        let ((node, idx, certs), (visited', edges')) ←
-          certifyPlanted S depth keys target sigCap n leaf (visited, edges)
+        let ⟨⟨node, idx, certs⟩, ⟨visited', edges'⟩⟩ ←
+          certifyPlanted S depth keys target sigCap n leaf ⟨visited, edges⟩
         let (σ, edges'') ←
           signEdgeM S keys target sigCap node idx (leaf.getLastD false).toNat msg edges'
         return (encodeSignature leaf certs σ,
-          ((visited', edges''), ⟨msg :: queried, leaf :: seenLeaves, false⟩))
+          ⟨⟨visited', edges''⟩, ⟨msg :: queried, leaf :: seenLeaves, false⟩⟩)
   else
-    pure ([], ((visited, edges), ⟨msg :: queried, seenLeaves, bad⟩))
+    pure ([], ⟨⟨visited, edges⟩, ⟨msg :: queried, seenLeaves, bad⟩⟩)
 
 /-- Extract a candidate indexed forgery `(u, m, σ)` for the key planted at `target` from a tree
 forgery `(msg, sig)` and the visited-node cache `visited`: look up the unique path assigned to
@@ -388,9 +441,8 @@ final message signature `(u, msg, last)` (when at depth `d - 1`). -/
       (OracleComp.sumHandler (fun j => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin j)))
         (plantedTreeHandler S depth keys target (sigCap n) n))
       (adversary n pk)).run initPlantedState
-    let ((visited, _), _) := state
     let (msg, sig) := msig
-    return extractForgery (depth n) target visited msg sig
+    return extractForgery (depth n) target state.inner.visited msg sig
 
 /-- The indexed forger: sample a uniform dyadic slot `target < dyadicSize (slotBound n)` and run
 `indexedForgerAt`. -/

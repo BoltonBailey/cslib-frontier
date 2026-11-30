@@ -51,22 +51,30 @@ open scoped NNReal ENNReal
 
 namespace TreeSignature
 
-/-- Full log entry `(path, slotIdx, u, msg)` recorded on every fresh edge signature in the
-pre-sampled tree experiment. -/
-private abbrev AllSignedLog := List (List Bool × ℕ × ℕ × List Bool)
+/-- Full log entry recorded on every fresh edge signature in the pre-sampled tree experiment. -/
+private structure SignedEdge where
+  path : List Bool
+  slot : ℕ
+  index : ℕ
+  msg : List Bool
+
+private abbrev AllSignedLog := List SignedEdge
 
 /-- Inner state of the pre-sampled tree handler: `(visited, edges, allSigned)`. -/
-private abbrev PresampledInner := NodeSlotCache × EdgeSigCache × AllSignedLog
+private structure PresampledInner where
+  visited : NodeSlotCache
+  edges : EdgeSigCache
+  allSigned : AllSignedLog
 
 /-- State of the pre-sampled tree signing handler. -/
 private abbrev PresampledState := TreeState PresampledInner
 
 private def initPresampledState : PresampledState :=
-  (([([], 0)], [], []), ⟨[], [], false⟩)
+  ⟨⟨[([], 0)], [], []⟩, ⟨[], [], false⟩⟩
 
 /-- Extract the indexed signing oracle log `(u, msg)` at slot `target` from `allSigned`. -/
 private def signedLogOf (target : ℕ) (allSigned : AllSignedLog) : List (ℕ × List Bool) :=
-  (allSigned.filter fun e => e.2.1 == target).map fun e => (e.2.2.1, e.2.2.2)
+  (allSigned.filter fun e => e.slot == target).map fun e => (e.index, e.msg)
 
 /-- Pure counterpart of `visitNodeM`. -/
 private def visitNodePure (cap : ℕ) (path : List Bool) (visited : NodeSlotCache) :
@@ -116,7 +124,7 @@ private theorem fst_getD_splice (front back : List (List Bool × List Bool))
   · rw [List.getD_append_cons_of_ne front back (x.1, []) x ([], []) h]
 
 /-- Local edge-signing step on pre-sampled `keys`, truncating fresh signatures to `sigCap` bits and
-recording `(path, idx, u, msg)` in `allSigned`. -/
+recording `⟨path, idx, u, msg⟩` in `allSigned`. -/
 private noncomputable def localSignEdge (S : IndexedSignatureScheme)
     (keys : List (List Bool × List Bool)) (sigCap : ℕ) (path : List Bool) (idx u : ℕ)
     (msg : List Bool) (ea : EdgeSigCache × AllSignedLog) :
@@ -126,7 +134,7 @@ private noncomputable def localSignEdge (S : IndexedSignatureScheme)
   | none =>
     (ProbComp.eval (S.sign (keys.getD idx ([], [])).2 u msg)).map fun raw =>
       let σ := raw.take sigCap
-      (σ, (((path, u), σ) :: ea.1, (path, idx, u, msg) :: ea.2))
+      (σ, (((path, u), σ) :: ea.1, ⟨path, idx, u, msg⟩ :: ea.2))
 
 private theorem mem_support_localSignEdge {S : IndexedSignatureScheme}
     {keys : List (List Bool × List Bool)} {sigCap : ℕ} {path : List Bool} {idx u : ℕ}
@@ -135,83 +143,91 @@ private theorem mem_support_localSignEdge {S : IndexedSignatureScheme}
     (hm : (σ, edges', allSigned') ∈
       (localSignEdge S keys sigCap path idx u msg (edges, allSigned)).support) :
     (edges' = edges ∧ allSigned' = allSigned) ∨
-      (edges' = ((path, u), σ) :: edges ∧ allSigned' = (path, idx, u, msg) :: allSigned) := by
+      (edges' = ((path, u), σ) :: edges ∧ allSigned' = ⟨path, idx, u, msg⟩ :: allSigned) := by
   simp only [localSignEdge] at hm
   cases hlk : edges.lookup (path, u) with
   | some σ₀ => rw [hlk] at hm; supp_cases hm; exact Or.inl ⟨rfl, rfl⟩
   | none => rw [hlk] at hm; supp_cases hm with ⟨raw, -, rfl, rfl, rfl⟩; exact Or.inr ⟨rfl, rfl⟩
 
-private abbrev LocalCertState :=
-  (List Bool × ℕ × List (List Bool × List Bool)) × PresampledInner
+private structure LocalCertState where
+  chain : SlotCertState
+  inner : PresampledInner
 
 private noncomputable def localCertifyStep (S : IndexedSignatureScheme)
     (keys : List (List Bool × List Bool)) (sigCap : ℕ) (leaf : List Bool)
     (state : LocalCertState) : PMF LocalCertState :=
-  let ((node, idx, certs), (visited, edges, allSigned)) := state
+  let ⟨⟨node, idx, certs⟩, ⟨visited, edges, allSigned⟩⟩ := state
   let bit := leaf.getD node.length false
   let childPath := node ++ [bit]
   let (childIdx, visited') := visitNodePure keys.length childPath visited
   let childPk := (keys.getD childIdx ([], [])).1
   (localSignEdge S keys sigCap node idx bit.toNat childPk (edges, allSigned)).map
     fun (σ, (edges', allSigned')) =>
-      ((childPath, childIdx, certs ++ [(childPk, σ)]), (visited', edges', allSigned'))
+      ⟨⟨childPath, childIdx, certs ++ [(childPk, σ)]⟩, ⟨visited', edges', allSigned'⟩⟩
 
 private noncomputable def localCertify (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (keys : List (List Bool × List Bool)) (sigCap n : ℕ) (leaf : List Bool)
     (caches : PresampledInner) : PMF LocalCertState :=
   Nat.iterate (fun d => d.bind (localCertifyStep S keys sigCap leaf)) (depth n - 1)
-    (PMF.pure (([], 0, []), caches))
+    (PMF.pure ⟨⟨[], 0, []⟩, caches⟩)
 
 private noncomputable def localSignBody (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (keys : List (List Bool × List Bool)) (sigCap n : ℕ) : TreeBody PresampledInner :=
   fun leaf msg caches =>
     (localCertify S depth keys sigCap n leaf caches).bind fun
-      ((node, idx, certs), (visited', edges', allSigned')) =>
+      ⟨⟨node, idx, certs⟩, ⟨visited', edges', allSigned'⟩⟩ =>
         (localSignEdge S keys sigCap node idx (leaf.getLastD false).toNat msg
           (edges', allSigned')).map fun (σ, (edges'', allSigned'')) =>
-            (encodeSignature leaf certs σ, (visited', edges'', allSigned''))
+            (encodeSignature leaf certs σ, ⟨visited', edges'', allSigned''⟩)
 
 private noncomputable def localTreeHandler (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (keys : List (List Bool × List Bool)) (sigCap n : ℕ) :
     Unit × List Bool → StateT PresampledState PMF (List Bool) :=
   guardedTreeHandler depth n (localSignBody S depth keys sigCap n)
 
+/-- Outcome of `presampledExp`: pre-sampled node keys, candidate forgery `(msg, sig)`, and final
+handler state. -/
+private structure PresampledOut where
+  keys : List (List Bool × List Bool)
+  forgery : List Bool × List Bool
+  state : PresampledState
+
 /-- Pre-sampled tree experiment: sample `dyadicSize (slotBound n)` key pairs of `S`, then run
 `adversary` against `localTreeHandler`. -/
 private noncomputable def presampledExp (S : IndexedSignatureScheme)
     (depth slotBound sigCap : ℕ → ℕ) (adversary : Forger) (n : ℕ) :
-    PMF (List (List Bool × List Bool) × (List Bool × List Bool) × PresampledState) := do
+    PMF PresampledOut := do
   let keys ← ProbComp.eval (OracleComp.replicate (dyadicSize (slotBound n)) (S.keyGen n))
   let pk := encPair encUnary encBits (n, (keys.getD 0 ([], [])).1)
   ((OracleComp.interpret
     (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
       (localTreeHandler S depth keys (sigCap n) n))
-    (adversary n pk)).run initPresampledState).map fun (msig, st) => (keys, msig, st)
+    (adversary n pk)).run initPresampledState).map fun (msig, st) => ⟨keys, msig, st⟩
 
 /-- Whether `indexedForgerAt` at `target` wins on a pre-sampled outcome. -/
 private def plantedWin (S : IndexedSignatureScheme) (depth : ℕ → ℕ) (n target : ℕ)
-    (out : List (List Bool × List Bool) × (List Bool × List Bool) × PresampledState) : Bool :=
-  let (keys, msig, ((visited, _, allSigned), _)) := out
-  let cand := extractForgery (depth n) target visited msig.1 msig.2
-  !(signedLogOf target allSigned).contains (cand.1, cand.2.1) &&
-    S.verify (keys.getD target ([], [])).1 cand.1 cand.2.1 cand.2.2
+    (out : PresampledOut) : Bool :=
+  let ⟨keys, (msg, sig), ⟨⟨visited, _, allSigned⟩, _⟩⟩ := out
+  let (u, m, σ) := extractForgery (depth n) target visited msg sig
+  !(signedLogOf target allSigned).contains (u, m) &&
+    S.verify (keys.getD target ([], [])).1 u m σ
 
 /-- Whether `adversary` wins `lazyTreeGame` on a pre-sampled outcome. -/
 private def treeWinOfPresampled (S : IndexedSignatureScheme) (depth : ℕ → ℕ) (n : ℕ)
-    (out : List (List Bool × List Bool) × (List Bool × List Bool) × PresampledState) : Bool :=
-  let (keys, msig, (_, log)) := out
+    (out : PresampledOut) : Bool :=
+  let ⟨keys, (msg, sig), ⟨_, log⟩⟩ := out
   let pk := encPair encUnary encBits (n, (keys.getD 0 ([], [])).1)
-  (msig.1.length == n) && !log.queried.contains msig.1 && verify S depth pk msig.1 msig.2
+  (msg.length == n) && !log.queried.contains msg && verify S depth pk msg sig
 
 /-! ### Simulation of `plantedTreeHandler` + `indexedSigningOracle` by `localTreeHandler` -/
 
 /-- Uniqueness and edge-log invariant for `localTreeHandler` with slot capacity `K`. -/
 private structure SlotEdgeInv (K : ℕ) (st : PresampledInner) : Prop where
-  root_mem : ([], 0) ∈ st.1
-  slots_lt : ∀ e ∈ st.1, e.2 < K → e.2 < st.1.length
-  slots_unique : ∀ e₁ ∈ st.1, ∀ e₂ ∈ st.1, e₁.2 < K → e₁.2 = e₂.2 → e₁ = e₂
-  allSigned_ok : ∀ p idx u m, (p, idx, u, m) ∈ st.2.2 →
-    (p, idx) ∈ st.1 ∧ st.2.1.lookup (p, u) ≠ none
+  root_mem : ([], 0) ∈ st.visited
+  slots_lt : ∀ e ∈ st.visited, e.2 < K → e.2 < st.visited.length
+  slots_unique : ∀ e₁ ∈ st.visited, ∀ e₂ ∈ st.visited, e₁.2 < K → e₁.2 = e₂.2 → e₁ = e₂
+  allSigned_ok : ∀ p idx u m, ⟨p, idx, u, m⟩ ∈ st.allSigned →
+    (p, idx) ∈ st.visited ∧ st.edges.lookup (p, u) ≠ none
 
 /-- Output invariant of `visitNodePure` parameterized by a path predicate `P`. -/
 private structure VisitNodePureSpec (P : List Bool → Prop) (K : ℕ) (path : List Bool)
@@ -253,7 +269,7 @@ private theorem localSignEdge_planted_spec (S : IndexedSignatureScheme)
     (hslotLt : front.length < (front ++ x :: back).length)
     (huniq : ∀ e₁ ∈ visited, ∀ e₂ ∈ visited,
       e₁.2 < (front ++ x :: back).length → e₁.2 = e₂.2 → e₁ = e₂)
-    (hall : ∀ p₀ idx₀ u₀ m₀, (p₀, idx₀, u₀, m₀) ∈ allSigned →
+    (hall : ∀ p₀ idx₀ u₀ m₀, ⟨p₀, idx₀, u₀, m₀⟩ ∈ allSigned →
       (p₀, idx₀) ∈ visited ∧ edges.lookup (p₀, u₀) ≠ none)
     {path : List Bool} {idx u : ℕ} (hvis : (path, idx) ∈ visited) (hu : u ≤ 1)
     (msg : List Bool) :
@@ -265,7 +281,7 @@ private theorem localSignEdge_planted_spec (S : IndexedSignatureScheme)
         (signedLogOf front.length allSigned))
       (fun (σ, (edges', allSigned')) => ((σ, edges'), signedLogOf front.length allSigned'))
       (fun (_, (edges', allSigned')) =>
-        ∀ p₀ idx₀ u₀ m₀, (p₀, idx₀, u₀, m₀) ∈ allSigned' →
+        ∀ p₀ idx₀ u₀ m₀, ⟨p₀, idx₀, u₀, m₀⟩ ∈ allSigned' →
           (p₀, idx₀) ∈ visited ∧ edges'.lookup (p₀, u₀) ≠ none) := by
   refine ⟨?_, fun ⟨σ, edges', allSigned'⟩ hm p₀ idx₀ u₀ m₀ hm_all => ?_⟩
   · simp only [localSignEdge, signEdgeM, memoize]
@@ -282,7 +298,7 @@ private theorem localSignEdge_planted_spec (S : IndexedSignatureScheme)
           exact hp₀_lk (congrArg (fun p => edges.lookup (p, u₀))
             (Prod.mk.inj (huniq _ hp₀_vis _ hvis hslotLt rfl)).1 |>.trans hes)
         have huLt : u < S.capacity n := by omega
-        have hlog : signedLogOf front.length ((path, front.length, u, msg) :: allSigned) =
+        have hlog : signedLogOf front.length (⟨path, front.length, u, msg⟩ :: allSigned) =
             (u, msg) :: signedLogOf front.length allSigned := by simp [signedLogOf]
         simp only [↓reduceIte, List.getD_append_cons_length, OracleComp.run_interpret_bind,
           OracleComp.interpret_map, ProbOracleComp.interpret_query, OracleComp.run_interpret_pure,
@@ -313,10 +329,11 @@ private theorem localCertify_planted_spec (S : IndexedSignatureScheme) (depth : 
       ((OracleComp.interpret
         (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
           (fun q s => ProbComp.eval (S.indexedSigningOracle n x.2 q s)))
-        (certifyPlanted S depth keys' front.length sigCap n leaf (caches.1, caches.2.1))).run
-        (signedLogOf front.length caches.2.2))
-      (fun (c, (v, e, a)) => ((c, (v, e)), signedLogOf front.length a))
-      (fun (c, (v, e, a)) => (c.1, c.2.1) ∈ v ∧ SlotEdgeInv keys.length (v, e, a)) := by
+        (certifyPlanted S depth keys' front.length sigCap n leaf
+          ⟨caches.visited, caches.edges⟩)).run
+        (signedLogOf front.length caches.allSigned))
+      (fun ⟨c, ⟨v, e, a⟩⟩ => (⟨c, ⟨v, e⟩⟩, signedLogOf front.length a))
+      (fun ⟨c, ⟨v, e, a⟩⟩ => (c.node, c.slot) ∈ v ∧ SlotEdgeInv keys.length ⟨v, e, a⟩) := by
   obtain ⟨visited, edges, allSigned⟩ := caches
   intro keys keys'
   have hslotLt : front.length < keys.length := by simp [keys]
@@ -324,9 +341,10 @@ private theorem localCertify_planted_spec (S : IndexedSignatureScheme) (depth : 
   dsimp only [localCertify, certifyPlanted]
   rw [OracleComp.run_interpret_iterate_pmf]
   refine PMF.RepInv.iterate
-    (fun (_ : ℕ) (x : LocalCertState) => (x.1.1, x.1.2.1) ∈ x.2.1 ∧ SlotEdgeInv keys.length x.2)
+    (fun (_ : ℕ) (x : LocalCertState) =>
+      (x.chain.node, x.chain.slot) ∈ x.inner.visited ∧ SlotEdgeInv keys.length x.inner)
     rfl ⟨hinv.root_mem, hinv⟩
-    fun _ _ ⟨⟨node, idx, certs⟩, v, e, a⟩ ⟨hnode_v, hinv_v⟩ => ?_
+    fun _ _ ⟨⟨node, idx, certs⟩, ⟨v, e, a⟩⟩ ⟨hnode_v, hinv_v⟩ => ?_
   set bit := leaf.getD node.length false
   set childPath := node ++ [bit]
   have hvp := visitNodePure_inv (P := fun _ => True) childPath trivial
@@ -347,16 +365,17 @@ private theorem localTreeHandler_planted_step (S : IndexedSignatureScheme) (dept
     {n sigCap : ℕ} (hcap : 2 ≤ S.capacity n)
     {front back : List (List Bool × List Bool)} {x : List Bool × List Bool}
     (req : Unit × List Bool) (st : PresampledState)
-    (hinv : SlotEdgeInv (front ++ x :: back).length st.1) :
+    (hinv : SlotEdgeInv (front ++ x :: back).length st.inner) :
     PMF.RepInv (localTreeHandler S depth (front ++ x :: back) sigCap n req st)
       (((OracleComp.interpret
         (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
           (fun q s => ProbComp.eval (S.indexedSigningOracle n x.2 q s)))
         (plantedTreeHandler S depth (front ++ (x.1, []) :: back) front.length sigCap n req
-          ((st.1.1, st.1.2.1), st.2))).run (signedLogOf front.length st.1.2.2)).map
+          ⟨⟨st.inner.visited, st.inner.edges⟩, st.log⟩)).run
+          (signedLogOf front.length st.inner.allSigned)).map
         fun ((ans, ps'), sg') => (ans, ps', sg'))
-      (fun (ans, (v, e, a), log) => (ans, ((v, e), log), signedLogOf front.length a))
-      (fun (_, st') => SlotEdgeInv (front ++ x :: back).length st'.1) := by
+      (fun (ans, ⟨⟨v, e, a⟩, log⟩) => (ans, ⟨⟨v, e⟩, log⟩, signedLogOf front.length a))
+      (fun (_, st') => SlotEdgeInv (front ++ x :: back).length st'.inner) := by
   obtain ⟨⟨visited, edges, allSigned⟩, ⟨queried, seen, bad⟩⟩ := st
   simp only [localTreeHandler, guardedTreeHandler, plantedTreeHandler]
   split_ifs with hmsg hbad
@@ -371,7 +390,7 @@ private theorem localTreeHandler_planted_step (S : IndexedSignatureScheme) (dept
       exact .pure rfl hinv
     · simp only [OracleComp.run_interpret_bind, OracleComp.run_interpret_pure, pmf_norm]
       exact (localCertify_planted_spec S depth hcap leaf hinv).bind
-        fun ⟨⟨node, idx, certs⟩, v', e', a'⟩ _ ⟨hnode_v', hinv'⟩ =>
+        fun ⟨⟨node, idx, certs⟩, ⟨v', e', a'⟩⟩ _ ⟨hnode_v', hinv'⟩ =>
           (localSignEdge_planted_spec S hcap (by simp) hinv'.slots_unique hinv'.allSigned_ok
             hnode_v' (Bool.toNat_le _) req.2).map
             fun _ _ hedg => ⟨rfl, ⟨hinv'.root_mem, hinv'.slots_lt, hinv'.slots_unique, hedg⟩⟩
@@ -381,11 +400,12 @@ private theorem localTreeHandler_planted_step (S : IndexedSignatureScheme) (dept
 /-- The index of an extracted forgery is a bit, so it lies below every capacity of at least `2`. -/
 private theorem extractForgery_fst_lt (d target : ℕ) (visited : NodeSlotCache)
     (msg sig : List Bool) {cap : ℕ} (hcap : 2 ≤ cap) :
-    (extractForgery d target visited msg sig).1 < cap := by
+    let (u, _, _) := extractForgery d target visited msg sig
+    decide (u < cap) = true := by
   unfold extractForgery
   rcases signatureDecoder.decode sig with ⟨leaf, certs, last⟩
   dsimp only
-  split_ifs <;> exact (Bool.toNat_le _).trans_lt (by omega)
+  split_ifs <;> exact decide_eq_true ((Bool.toNat_le _).trans_lt (by omega))
 
 private theorem map_plantedWin_presampledExp (S : IndexedSignatureScheme)
     (depth slotBound sigCap : ℕ → ℕ) {n : ℕ} (hcap : 2 ≤ S.capacity n)
@@ -407,7 +427,7 @@ private theorem map_plantedWin_presampledExp (S : IndexedSignatureScheme)
   set keys := front ++ x :: back
   set keys' := front ++ (x.1, []) :: back
   set pk := encPair encUnary encBits (n, (keys.getD 0 ([], [])).1)
-  have hinitInv : SlotEdgeInv keys.length initPresampledState.1 :=
+  have hinitInv : SlotEdgeInv keys.length initPresampledState.inner :=
     ⟨List.mem_singleton.mpr rfl,
       fun e he _ => by rw [List.mem_singleton.mp he]; simp [initPresampledState],
       fun e₁ he₁ e₂ he₂ _ _ => by rw [List.mem_singleton.mp he₁, List.mem_singleton.mp he₂],
@@ -424,25 +444,31 @@ private theorem map_plantedWin_presampledExp (S : IndexedSignatureScheme)
           (fun q s => ProbComp.eval (S.indexedSigningOracle n x.2 q s)))
         (plantedTreeHandler S depth keys' front.length (sigCap n) n q st.1)).run st.2).map
         fun ((a, b), c) => (a, b, c))
-    (fun ((v, e, a), log) => (((v, e), log), signedLogOf front.length a)) _
+    (fun ⟨⟨v, e, a⟩, log⟩ => (⟨⟨v, e⟩, log⟩, signedLogOf front.length a)) _
     (fun q st hst ans st' hm =>
       (localTreeHandler_planted_step S depth hcap q st hst).support_inv (ans, st') hm)
     (fun q st hst => (localTreeHandler_planted_step S depth hcap q st hst).map_eq)
     (adversary n pk) initPresampledState hinitInv
   rw [fst_getD_splice front back x 0]
   have hwin := congrArg (PMF.map fun ((msig, ps), sg) =>
-    let cand := extractForgery (depth n) front.length ps.1.1 msig.1 msig.2
-    decide (cand.1 < S.capacity n) && !sg.contains (cand.1, cand.2.1) &&
-      S.verify x.1 cand.1 cand.2.1 cand.2.2)
+    let (u, m, σ) := extractForgery (depth n) front.length ps.inner.visited msig.1 msig.2
+    decide (u < S.capacity n) && !sg.contains (u, m) &&
+      S.verify x.1 u m σ)
     ((congrArg (PMF.map fun (a, b, c) => ((a, b), c)) hsim).trans hflat.symm)
   simpa only [pmf_norm, PMF.map, plantedWin, keys, List.getD_append_cons_length,
-    extractForgery_fst_lt _ _ _ _ _ hcap, decide_true, Bool.true_and] using hwin
+    extractForgery_fst_lt _ _ _ _ _ hcap, Bool.true_and] using hwin
 
 /-! ### Equivalence between `lazyTreeGame` and `presampledExp` -/
 
-private abbrev JointKeysInner := List (List Bool × List Bool) × PresampledInner
+private structure JointKeysInner where
+  usedKeys : List (List Bool × List Bool)
+  presampled : PresampledInner
+
 private abbrev JointKeysState := TreeState JointKeysInner
-private abbrev JointKeysCertState := List (List Bool × List Bool) × LocalCertState
+
+private structure JointKeysCertState where
+  usedKeys : List (List Bool × List Bool)
+  cert : LocalCertState
 
 private def nodesOf (usedKeys : List (List Bool × List Bool)) (visited : NodeSlotCache) :
     NodeKeyCache :=
@@ -459,27 +485,27 @@ private noncomputable def jointVisitKey (S : IndexedSignatureScheme) (n : ℕ) (
 
 private noncomputable def jointKeysCertifyStep (S : IndexedSignatureScheme) (sigCap n : ℕ)
     (leaf : List Bool) (st : JointKeysCertState) : PMF JointKeysCertState := do
-  let (usedKeys, ((node, idx, certs), (visited, edges, allSigned))) := st
+  let ⟨usedKeys, ⟨⟨node, idx, certs⟩, ⟨visited, edges, allSigned⟩⟩⟩ := st
   let bit := leaf.getD node.length false
   let childPath := node ++ [bit]
   let (childIdx, (usedKeys', visited')) ← jointVisitKey S n childPath (usedKeys, visited)
   let childPk := (usedKeys'.getD childIdx ([], [])).1
   (localSignEdge S usedKeys' sigCap node idx bit.toNat childPk (edges, allSigned)).map
     fun (σ, (edges', allSigned')) =>
-      (usedKeys', ((childPath, childIdx, certs ++ [(childPk, σ)]), (visited', edges', allSigned')))
+      ⟨usedKeys', ⟨⟨childPath, childIdx, certs ++ [(childPk, σ)]⟩, ⟨visited', edges', allSigned'⟩⟩⟩
 
 private noncomputable def jointKeysCertify (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (sigCap n : ℕ) (leaf : List Bool) (init : JointKeysInner) : PMF JointKeysCertState :=
   Nat.iterate (fun d => d.bind (jointKeysCertifyStep S sigCap n leaf)) (depth n - 1)
-    (PMF.pure (init.1, (([], 0, []), init.2)))
+    (PMF.pure ⟨init.usedKeys, ⟨⟨[], 0, []⟩, init.presampled⟩⟩)
 
 private noncomputable def jointKeysBody (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (sigCap n : ℕ) : TreeBody JointKeysInner :=
   fun leaf msg st =>
     (jointKeysCertify S depth sigCap n leaf st).bind fun
-      (uk', ((node, idx, certs), (vis', edg', all'))) =>
+      ⟨uk', ⟨⟨node, idx, certs⟩, ⟨vis', edg', all'⟩⟩⟩ =>
         (localSignEdge S uk' sigCap node idx (leaf.getLastD false).toNat msg (edg', all')).map
-          fun (σ, (edg'', all'')) => (encodeSignature leaf certs σ, (uk', (vis', edg'', all'')))
+          fun (σ, (edg'', all'')) => (encodeSignature leaf certs σ, ⟨uk', ⟨vis', edg'', all''⟩⟩)
 
 private noncomputable def jointKeysHandler (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (sigCap n : ℕ) : Unit × List Bool → StateT JointKeysState PMF (List Bool) :=
@@ -488,11 +514,11 @@ private noncomputable def jointKeysHandler (S : IndexedSignatureScheme) (depth :
 /-- Invariant linking dynamically grown `usedKeys` with `visited` slots for the lazy/eager hop. -/
 private structure JointKeysInv (S : IndexedSignatureScheme) (n : ℕ) (root : List Bool × List Bool)
     (st : JointKeysInner) : Prop where
-  len_eq : st.1.length = st.2.1.length
-  root_lookup : st.2.1.lookup [] = some 0
-  root_key : st.1.getD 0 ([], []) = root
-  keys_supp : ∀ k ∈ st.1, k ∈ (ProbComp.eval (S.keyGen n)).support
-  slots_lt : ∀ e ∈ st.2.1, e.2 < st.2.1.length
+  len_eq : st.usedKeys.length = st.presampled.visited.length
+  root_lookup : st.presampled.visited.lookup [] = some 0
+  root_key : st.usedKeys.getD 0 ([], []) = root
+  keys_supp : ∀ k ∈ st.usedKeys, k ∈ (ProbComp.eval (S.keyGen n)).support
+  slots_lt : ∀ e ∈ st.presampled.visited, e.2 < st.presampled.visited.length
 
 private theorem nodesOf_append_singleton (usedKeys : List (List Bool × List Bool))
     (visited : NodeSlotCache) (hvis : ∀ e ∈ visited, e.2 < usedKeys.length)
@@ -561,19 +587,20 @@ private theorem jointKeysCertify_lazy_spec (S : IndexedSignatureScheme) (depth :
     {root : List Bool × List Bool} {st : JointKeysInner}
     (hinv : JointKeysInv S n root st) (leaf : List Bool) :
     PMF.RepInv (jointKeysCertify S depth sigCap n leaf st)
-      (ProbComp.eval (certifyLazy S depth n root leaf (nodesOf st.1 st.2.1, st.2.2.1)))
-      (fun (uk', ((node, idx, certs), (vis', edg', _))) =>
-        ((node, uk'.getD idx ([], []), certs), (nodesOf uk' vis', edg')))
-      (fun (uk', ((_, idx, _), p)) => JointKeysInv S n root (uk', p) ∧ idx < uk'.length) := by
-  obtain ⟨usedKeys, visited, edges, allSigned⟩ := st
+      (ProbComp.eval (certifyLazy S depth n root leaf
+        ⟨nodesOf st.usedKeys st.presampled.visited, st.presampled.edges⟩))
+      (fun ⟨uk', ⟨⟨node, idx, certs⟩, ⟨vis', edg', _⟩⟩⟩ =>
+        ⟨⟨node, uk'.getD idx ([], []), certs⟩, ⟨nodesOf uk' vis', edg'⟩⟩)
+      (fun ⟨uk', ⟨⟨_, idx, _⟩, p⟩⟩ => JointKeysInv S n root ⟨uk', p⟩ ∧ idx < uk'.length) := by
+  obtain ⟨usedKeys, ⟨visited, edges, allSigned⟩⟩ := st
   have hpos0 : 0 < usedKeys.length :=
     hinv.len_eq ▸ hinv.slots_lt _ (List.mem_of_lookup_eq_some hinv.root_lookup)
   dsimp only [jointKeysCertify, certifyLazy]; rw [ProbComp.eval_iterate]
   apply PMF.RepInv.iterate
     (fun (_ : ℕ) (x : JointKeysCertState) =>
-      JointKeysInv S n root (x.1, x.2.2) ∧ x.2.1.2.1 < x.1.length)
+      JointKeysInv S n root ⟨x.usedKeys, x.cert.inner⟩ ∧ x.cert.chain.slot < x.usedKeys.length)
     (by simp only [hinv.root_key]) ⟨hinv, hpos0⟩
-  rintro _ _ ⟨uk, ⟨node, idx, certs⟩, vis, edg, all⟩ ⟨hinv_m, hidx⟩
+  rintro _ _ ⟨uk, ⟨⟨node, idx, certs⟩, ⟨vis, edg, all⟩⟩⟩ ⟨hinv_m, hidx⟩
   set bit := leaf.getD node.length false
   set childPath := node ++ [bit]
   have hpos : 0 < uk.length := Nat.lt_of_le_of_lt (Nat.zero_le _) hidx
@@ -581,7 +608,7 @@ private theorem jointKeysCertify_lazy_spec (S : IndexedSignatureScheme) (depth :
       (ProbComp.eval (memoize (fun _ => S.keyGen n) childPath (nodesOf uk vis)))
       (fun (i, (uk', vis')) => (uk'.getD i ([], []), nodesOf uk' vis'))
       (fun (cIdx, (uk', vis')) =>
-        JointKeysInv S n root (uk', vis', edg, all) ∧ cIdx < uk'.length ∧
+        JointKeysInv S n root ⟨uk', ⟨vis', edg, all⟩⟩ ∧ cIdx < uk'.length ∧
         uk'.getD idx ([], []) = uk.getD idx ([], []) ∧ idx < uk'.length) := by
     refine ⟨?_, fun ⟨cIdx, uk', vis'⟩ hm => ?_⟩
     · simp only [jointVisitKey, memoize]
@@ -618,20 +645,24 @@ private theorem jointKeysHandler_lazy_step (S : IndexedSignatureScheme) (depth :
     (hsigCap : ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ u ≤ 1, ∀ msg,
       TreeMsg S n msg → ∀ σ ∈ (ProbComp.eval (S.sign keys.2 u msg)).support, σ.length ≤ sigCap)
     {root : List Bool × List Bool} (req : Unit × List Bool) (st : JointKeysState)
-    (hinv : JointKeysInv S n root st.1) :
+    (hinv : JointKeysInv S n root st.inner) :
     PMF.RepInv (jointKeysHandler S depth sigCap n req st)
       (ProbComp.eval (lazySignHandler S depth n root req
-        ((nodesOf st.1.1 st.1.2.1, st.1.2.2.1), st.2)))
-      (fun (ans, st') => (ans, (nodesOf st'.1.1 st'.1.2.1, st'.1.2.2.1), st'.2))
-      (fun (_, st') => JointKeysInv S n root st'.1) := by
+        ⟨⟨nodesOf st.inner.usedKeys st.inner.presampled.visited,
+          st.inner.presampled.edges⟩, st.log⟩))
+      (fun (ans, st') => (ans,
+        ⟨⟨nodesOf st'.inner.usedKeys st'.inner.presampled.visited,
+          st'.inner.presampled.edges⟩, st'.log⟩))
+      (fun (_, st') => JointKeysInv S n root st'.inner) := by
   obtain ⟨inner, ⟨queried, seen, bad⟩⟩ := st
   rw [eval_lazySignHandler_eq]
-  refine guardedTreeHandler_map depth n (fun (uk, vis, edg, _) => (nodesOf uk vis, edg))
-    (fun s => JointKeysInv S n root s.1) req inner queried seen bad (fun _ => hinv)
+  refine guardedTreeHandler_map depth n
+    (fun ⟨uk, ⟨vis, edg, _⟩⟩ => (⟨nodesOf uk vis, edg⟩ : LazyCaches))
+    (fun s => JointKeysInv S n root s.inner) req inner queried seen bad (fun _ => hinv)
     fun hmsg _ leaf _ _ => ?_
   dsimp only [jointKeysBody, lazySignBody]
   exact (jointKeysCertify_lazy_spec S depth hsigCap hinv leaf).bind
-    fun ⟨uk', ⟨node, idx, certs⟩, vis', edg', all'⟩ _ ⟨hi', hidx'⟩ =>
+    fun ⟨uk', ⟨⟨node, idx, certs⟩, ⟨vis', edg', all'⟩⟩⟩ _ ⟨hi', hidx'⟩ =>
       (PMF.RepInv.of_eq (localSignEdge_notrunc S hsigCap hi'.keys_supp hidx'
         (Bool.toNat_le _) (Or.inl hmsg) edg' all')).map
         fun _ _ _ => ⟨rfl,
@@ -646,7 +677,7 @@ private theorem jointVisitKey_expandKeys (S : IndexedSignatureScheme) (n K : ℕ
     (hlen : uk.length = vis.length) (hpos : 0 < uk.length)
     (hvis : ∀ e ∈ vis, e.2 < vis.length) (hlt : vis.length < K) (path : List Bool) :
     PMF.HiddenCoupling (jointVisitKey S n path (uk, vis)) (expandKeys S n K uk)
-      (fun x => expandKeys S n K x.2.1) (fun x => (x.1, x.2.2))
+      (fun (_, uk', _) => expandKeys S n K uk') (fun (i, _, vis') => (i, vis'))
       (fun keys => PMF.pure (visitNodePure keys.length path vis))
       (fun (idx, uk', vis') => uk'.length = vis'.length ∧ 0 < uk'.length ∧
         (∀ e ∈ vis', e.2 < vis'.length) ∧ idx < uk'.length ∧
@@ -693,21 +724,21 @@ private theorem jointKeysCertify_expandKeys (S : IndexedSignatureScheme) (depth 
     (hlen0 : uk.length = vis.length) (hpos0 : 0 < uk.length)
     (hvis0 : ∀ e ∈ vis, e.2 < vis.length) (hbound : vis.length + (depth n - 1) ≤ K)
     (leaf : List Bool) (edg : EdgeSigCache) (all : AllSignedLog) :
-    PMF.HiddenCoupling (jointKeysCertify S depth sigCap n leaf (uk, vis, edg, all))
-      (expandKeys S n K uk) (fun x => expandKeys S n K x.1) Prod.snd
-      (fun keys => localCertify S depth keys sigCap n leaf (vis, edg, all))
-      (fun (uk', cs) => uk'.length = cs.2.1.length ∧ 0 < uk'.length ∧
-        (∀ e ∈ cs.2.1, e.2 < cs.2.1.length) ∧
-        cs.1.2.1 < uk'.length ∧ cs.2.1.length ≤ vis.length + (depth n - 1)) := by
+    PMF.HiddenCoupling (jointKeysCertify S depth sigCap n leaf ⟨uk, ⟨vis, edg, all⟩⟩)
+      (expandKeys S n K uk) (fun x => expandKeys S n K x.usedKeys) JointKeysCertState.cert
+      (fun keys => localCertify S depth keys sigCap n leaf ⟨vis, edg, all⟩)
+      (fun ⟨uk', cs⟩ => uk'.length = cs.inner.visited.length ∧ 0 < uk'.length ∧
+        (∀ e ∈ cs.inner.visited, e.2 < cs.inner.visited.length) ∧
+        cs.chain.slot < uk'.length ∧ cs.inner.visited.length ≤ vis.length + (depth n - 1)) := by
   dsimp only [jointKeysCertify, localCertify]
   apply PMF.HiddenCoupling.iterate fun m (st : JointKeysCertState) =>
-    st.1.length = st.2.2.1.length ∧ 0 < st.1.length ∧
-    (∀ e ∈ st.2.2.1, e.2 < st.2.2.1.length) ∧
-    st.2.1.2.1 < st.1.length ∧ st.2.2.1.length ≤ vis.length + m
+    st.usedKeys.length = st.cert.inner.visited.length ∧ 0 < st.usedKeys.length ∧
+    (∀ e ∈ st.cert.inner.visited, e.2 < st.cert.inner.visited.length) ∧
+    st.cert.chain.slot < st.usedKeys.length ∧ st.cert.inner.visited.length ≤ vis.length + m
   · rfl
   · exact fun _ _ => rfl
   · exact ⟨hlen0, hpos0, hvis0, hpos0, Nat.le_add_right _ _⟩
-  rintro m hm ⟨uk_m, ⟨node, idx, certs⟩, vis_m, edg_m, all_m⟩
+  rintro m hm ⟨uk_m, ⟨⟨node, idx, certs⟩, ⟨vis_m, edg_m, all_m⟩⟩⟩
     ⟨hlen_m, hpos_m, hvis_m, hidx_m, hgrow_m⟩
   dsimp only at hlen_m hpos_m hvis_m hidx_m hgrow_m
   dsimp only [jointKeysCertifyStep, localCertifyStep]
@@ -715,10 +746,11 @@ private theorem jointKeysCertify_expandKeys (S : IndexedSignatureScheme) (depth 
   set bit := leaf.getD node.length false
   set childPath := node ++ [bit]
   apply PMF.HiddenCoupling.bind_pure
-    (f₂ := fun keys vp =>
+    (f₂ := fun keys (vp : ℕ × NodeSlotCache) =>
       let childPk := (keys.getD vp.1 ([], [])).1
       (localSignEdge S keys sigCap node idx bit.toNat childPk (edg_m, all_m)).map
-        fun x => ((childPath, vp.1, certs ++ [(childPk, x.1)]), vp.2, x.2.1, x.2.2))
+        fun x =>
+          (⟨⟨childPath, vp.1, certs ++ [(childPk, x.1)]⟩, ⟨vp.2, x.2.1, x.2.2⟩⟩ : LocalCertState))
     (jointVisitKey_expandKeys S n K hlen_m hpos_m hvis_m (by omega) childPath)
   rintro ⟨cIdx, uk', vis'⟩ - ⟨hl1, hp1, hv1, hcLt, hleU, hg1⟩
   have hget : ∀ keys ∈ (expandKeys S n K uk').support,
@@ -734,31 +766,36 @@ private theorem jointKeysCertify_expandKeys (S : IndexedSignatureScheme) (depth 
 
 /-- Query-budgeted capacity invariant for the `expandKeys` hidden-coupling step. -/
 private structure JointExpandInv (K budget : ℕ) (st : JointKeysInner) : Prop where
-  len_eq : st.1.length = st.2.1.length
-  len_pos : 0 < st.1.length
-  slots_lt : ∀ e ∈ st.2.1, e.2 < st.2.1.length
-  cap_ok : st.2.1.length + budget ≤ K
+  len_eq : st.usedKeys.length = st.presampled.visited.length
+  len_pos : 0 < st.usedKeys.length
+  slots_lt : ∀ e ∈ st.presampled.visited, e.2 < st.presampled.visited.length
+  cap_ok : st.presampled.visited.length + budget ≤ K
 
 private theorem jointKeysHandler_expandKeys (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (sigCap n K : ℕ) (req : Unit × List Bool) (st : JointKeysState)
-    (hinv : JointExpandInv K (depth n - 1) st.1) :
+    (hinv : JointExpandInv K (depth n - 1) st.inner) :
     PMF.HiddenCoupling (jointKeysHandler S depth sigCap n req st)
-      (expandKeys S n K st.1.1) (fun x => expandKeys S n K x.2.1.1)
-      (fun (ans, st') => (ans, st'.1.2, st'.2))
-      (fun keys => localTreeHandler S depth keys sigCap n req (st.1.2, st.2))
-      (fun (_, st') => st'.1.1.length = st'.1.2.1.length ∧ 0 < st'.1.1.length ∧
-        (∀ e ∈ st'.1.2.1, e.2 < st'.1.2.1.length) ∧
-        st'.1.2.1.length ≤ st.1.2.1.length + (depth n - 1)) := by
-  obtain ⟨⟨uk, vis, edg, allSigned⟩, ⟨queried, seen, bad⟩⟩ := st
-  apply guardedTreeHandler_bind_comm depth n (fun x => expandKeys S n K x.1) Prod.snd
-    (fun s => s.1.1.length = s.1.2.1.length ∧ 0 < s.1.1.length ∧
-      (∀ e ∈ s.1.2.1, e.2 < s.1.2.1.length) ∧ s.1.2.1.length ≤ vis.length + (depth n - 1))
-    req (uk, vis, edg, allSigned) queried seen bad
+      (expandKeys S n K st.inner.usedKeys) (fun (_, st') => expandKeys S n K st'.inner.usedKeys)
+      (fun (ans, st') => (ans, ⟨st'.inner.presampled, st'.log⟩))
+      (fun keys => localTreeHandler S depth keys sigCap n req ⟨st.inner.presampled, st.log⟩)
+      (fun (_, st') => st'.inner.usedKeys.length = st'.inner.presampled.visited.length ∧
+        0 < st'.inner.usedKeys.length ∧
+        (∀ e ∈ st'.inner.presampled.visited, e.2 < st'.inner.presampled.visited.length) ∧
+        st'.inner.presampled.visited.length ≤
+          st.inner.presampled.visited.length + (depth n - 1)) := by
+  obtain ⟨⟨uk, ⟨vis, edg, allSigned⟩⟩, ⟨queried, seen, bad⟩⟩ := st
+  apply guardedTreeHandler_bind_comm depth n
+    (fun x : JointKeysInner => expandKeys S n K x.usedKeys) JointKeysInner.presampled
+    (fun s => s.inner.usedKeys.length = s.inner.presampled.visited.length ∧
+      0 < s.inner.usedKeys.length ∧
+      (∀ e ∈ s.inner.presampled.visited, e.2 < s.inner.presampled.visited.length) ∧
+      s.inner.presampled.visited.length ≤ vis.length + (depth n - 1))
+    req ⟨uk, ⟨vis, edg, allSigned⟩⟩ queried seen bad
     (fun _ => ⟨hinv.len_eq, hinv.len_pos, hinv.slots_lt, Nat.le_add_right _ _⟩)
   intro _ _ leaf _ _
   dsimp only [jointKeysBody, localSignBody]
   exact (jointKeysCertify_expandKeys S depth sigCap n K hinv.len_eq hinv.len_pos hinv.slots_lt
-    hinv.cap_ok leaf edg allSigned).bind fun ⟨uk', ⟨node, idx, certs⟩, vis', edg', all'⟩ _
+    hinv.cap_ok leaf edg allSigned).bind fun ⟨uk', ⟨⟨node, idx, certs⟩, ⟨vis', edg', all'⟩⟩⟩ _
       ⟨hl1, hp1, hv1, hidx', hg1⟩ =>
       (localSignEdge_expandKeys S n K sigCap hidx' node (leaf.getLastD false).toNat req.2
         (edg', all')).map fun _ _ _ => ⟨rfl, fun _ _ => rfl, hl1, hp1, hv1, hg1⟩
@@ -785,15 +822,16 @@ private theorem eval_lazyTreeGame_eq_presampled (S : IndexedSignatureScheme)
     pmf_norm]
   apply PMF.bind_congr_on_support; intro root hroot
   set pk := encPair encUnary encBits (n, root.1)
-  set initJ : JointKeysState := (([root], initPresampledState.1), initPresampledState.2)
-  have hjInv : JointKeysInv S n root initJ.1 :=
+  set initJ : JointKeysState := ⟨⟨[root], initPresampledState.inner⟩, initPresampledState.log⟩
+  have hjInv : JointKeysInv S n root initJ.inner :=
     ⟨rfl, rfl, rfl, fun k hk => List.mem_singleton.mp hk ▸ hroot,
       fun e he => by
         rw [List.mem_singleton.mp he]
         simp [initJ, initPresampledState]⟩
   have hproj := ProbOracleComp.run_interpret_map_state_of_invariant _
     (fun q s => ProbComp.eval (lazySignHandler S depth n root q s))
-    (fun s => ((nodesOf s.1.1 s.1.2.1, s.1.2.2.1), s.2)) _
+    (fun s => ⟨⟨nodesOf s.inner.usedKeys s.inner.presampled.visited,
+      s.inner.presampled.edges⟩, s.log⟩) _
     (fun q s hs a s' hm =>
       (jointKeysHandler_lazy_step S depth hsigCap q s hs).support_inv (a, s') hm)
     (fun q s hs => (jointKeysHandler_lazy_step S depth hsigCap q s hs).map_eq)
@@ -801,8 +839,8 @@ private theorem eval_lazyTreeGame_eq_presampled (S : IndexedSignatureScheme)
   have hexpRun := (ProbOracleComp.IsQueryBounded.run_interpret_bind_comm_of_invariant
     (jointKeysHandler S depth (sigCap n) n)
     (fun keys => localTreeHandler S depth keys (sigCap n) n)
-    (fun st => expandKeys S n K st.1.1) (fun st => (st.1.2, st.2))
-    (fun rem st => JointExpandInv K (rem * (depth n - 1)) st.1)
+    (fun st => expandKeys S n K st.inner.usedKeys) (fun st => ⟨st.inner.presampled, st.log⟩)
+    (fun rem st => JointExpandInv K (rem * (depth n - 1)) st.inner)
     (fun r s h =>
       ⟨h.len_eq, h.len_pos, h.slots_lt,
         le_trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.le_succ r)) _) h.cap_ok⟩)
@@ -820,20 +858,22 @@ private theorem eval_lazyTreeGame_eq_presampled (S : IndexedSignatureScheme)
       fun e he => by rw [List.mem_singleton.mp he]; simp [initJ, initPresampledState],
       by simpa [initJ, initPresampledState] using hslotLt.le⟩).1
   refine Eq.trans ?_
-    ((congrArg (PMF.map (treeWinOfPresampled S depth n)) hexpRun).trans ?_)
-  · rw [show (([([], root)], []), ⟨[], [], false⟩) =
-      ((nodesOf initJ.1.1 initJ.1.2.1, initJ.1.2.2.1), initJ.2) from rfl, ← hproj]
+    ((congrArg (PMF.map fun (k, msig, st) => treeWinOfPresampled S depth n ⟨k, msig, st⟩)
+      hexpRun).trans ?_)
+  · rw [show (⟨⟨[([], root)], []⟩, ⟨[], [], false⟩⟩ : LazyTreeState) =
+      ⟨⟨nodesOf initJ.inner.usedKeys initJ.inner.presampled.visited,
+        initJ.inner.presampled.edges⟩, initJ.log⟩ from rfl, ← hproj]
     simp only [pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨msig, st'⟩ hm_run => ?_
     have hjInv' := ProbOracleComp.run_interpret_invariant
-      (jointKeysHandler S depth (sigCap n) n) (fun s => JointKeysInv S n root s.1)
+      (jointKeysHandler S depth (sigCap n) n) (fun s => JointKeysInv S n root s.inner)
       (fun q s hs a s' hm =>
         (jointKeysHandler_lazy_step S depth hsigCap q s hs).support_inv (a, s') hm)
       (adversary n pk) initJ hjInv msig st' hm_run
-    have hpos' : 0 < st'.1.1.length :=
+    have hpos' : 0 < st'.inner.usedKeys.length :=
       hjInv'.len_eq ▸ hjInv'.slots_lt ([], 0) (List.mem_of_lookup_eq_some hjInv'.root_lookup)
     symm
-    rw [← PMF.map_const (expandKeys S n K st'.1.1)]
+    rw [← PMF.map_const (expandKeys S n K st'.inner.usedKeys)]
     refine PMF.map_congr_on_support _ _ _ fun keys hkeys => ?_
     supp_cases hkeys [expandKeys] with ⟨_, -, rfl⟩
     simp only [treeWinOfPresampled, List.getD_append _ _ _ _ hpos', hjInv'.root_key, pk]; rfl
@@ -845,7 +885,7 @@ private theorem eval_lazyTreeGame_eq_presampled (S : IndexedSignatureScheme)
 
 private def allSignedInv (d : ℕ) (keys : List (List Bool × List Bool))
     (visited : NodeSlotCache) (queried : List (List Bool)) (allSigned : AllSignedLog) : Prop :=
-  ∀ p idx u m, (p, idx, u, m) ∈ allSigned →
+  ∀ p idx u m, ⟨p, idx, u, m⟩ ∈ allSigned →
     (p, idx) ∈ visited ∧
     ((p.length + 1 < d ∧ ∃ (b : Bool) (childIdx : ℕ),
         b.toNat = u ∧ (p ++ [b], childIdx) ∈ visited ∧ m = (keys.getD childIdx ([], [])).1) ∨
@@ -882,11 +922,11 @@ private theorem allSignedInv_localSignEdge {S : IndexedSignatureScheme}
 /-- Query-bounded invariant tying visited tree paths, slot allocations, and signed edge logs. -/
 private structure PresampledBoundedInv (d : ℕ) (keys : List (List Bool × List Bool)) (rem : ℕ)
     (st : PresampledState) : Prop where
-  root_mem : ([], 0) ∈ st.1.1
-  cap_ok : st.1.1.length + rem * (d - 1) ≤ keys.length
-  visited_ok : ∀ e ∈ st.1.1, e.1.length < d ∧ e.2 < st.1.1.length
-  visited_unique : ∀ e₁ ∈ st.1.1, ∀ e₂ ∈ st.1.1, e₁.2 = e₂.2 → e₁ = e₂
-  allSigned_ok : allSignedInv d keys st.1.1 st.2.queried st.1.2.2
+  root_mem : ([], 0) ∈ st.inner.visited
+  cap_ok : st.inner.visited.length + rem * (d - 1) ≤ keys.length
+  visited_ok : ∀ e ∈ st.inner.visited, e.1.length < d ∧ e.2 < st.inner.visited.length
+  visited_unique : ∀ e₁ ∈ st.inner.visited, ∀ e₂ ∈ st.inner.visited, e₁.2 = e₂.2 → e₁ = e₂
+  allSigned_ok : allSignedInv d keys st.inner.visited st.log.queried st.inner.allSigned
 
 private theorem localCertify_bounded_inv (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (keys : List (List Bool × List Bool)) (sigCap n : ℕ) (hd : 1 ≤ depth n)
@@ -897,23 +937,23 @@ private theorem localCertify_bounded_inv (S : IndexedSignatureScheme) (depth : �
     (huniq : ∀ e₁ ∈ visited, ∀ e₂ ∈ visited, e₁.2 = e₂.2 → e₁ = e₂)
     (hall : allSignedInv (depth n) keys visited queried allSigned) :
     ∀ node idx certs v' e' a',
-      ((node, idx, certs), (v', e', a')) ∈
-        (localCertify S depth keys sigCap n leaf (visited, edges, allSigned)).support →
+      ⟨⟨node, idx, certs⟩, ⟨v', e', a'⟩⟩ ∈
+        (localCertify S depth keys sigCap n leaf ⟨visited, edges, allSigned⟩).support →
       node.length + 1 = depth n ∧ (node, idx) ∈ v' ∧ ([], 0) ∈ v' ∧
       v'.length ≤ visited.length + (depth n - 1) ∧
       (∀ e ∈ v', e.1.length < depth n ∧ e.2 < v'.length) ∧
       (∀ e₁ ∈ v', ∀ e₂ ∈ v', e₁.2 = e₂.2 → e₁ = e₂) ∧
       allSignedInv (depth n) keys v' queried a' := by
   let inv (k : ℕ) (cs : LocalCertState) : Prop :=
-    cs.1.1.length = k ∧ (cs.1.1, cs.1.2.1) ∈ cs.2.1 ∧ ([], 0) ∈ cs.2.1 ∧
-    cs.2.1.length ≤ visited.length + k ∧
-    (∀ e ∈ cs.2.1, e.1.length < depth n ∧ e.2 < cs.2.1.length) ∧
-    (∀ e₁ ∈ cs.2.1, ∀ e₂ ∈ cs.2.1, e₁.2 = e₂.2 → e₁ = e₂) ∧
-    allSignedInv (depth n) keys cs.2.1 queried cs.2.2.2
+    cs.chain.node.length = k ∧ (cs.chain.node, cs.chain.slot) ∈ cs.inner.visited ∧
+    ([], 0) ∈ cs.inner.visited ∧ cs.inner.visited.length ≤ visited.length + k ∧
+    (∀ e ∈ cs.inner.visited, e.1.length < depth n ∧ e.2 < cs.inner.visited.length) ∧
+    (∀ e₁ ∈ cs.inner.visited, ∀ e₂ ∈ cs.inner.visited, e₁.2 = e₂.2 → e₁ = e₂) ∧
+    allSignedInv (depth n) keys cs.inner.visited queried cs.inner.allSigned
   have hmain := PMF.iterate_bind_invariant (localCertifyStep S keys sigCap leaf) inv (depth n - 1)
-    (([], 0, []), (visited, edges, allSigned))
+    ⟨⟨[], 0, []⟩, ⟨visited, edges, allSigned⟩⟩
     ⟨rfl, hroot, hroot, Nat.le_add_right _ _, hvis, huniq, hall⟩
-    fun k hk ⟨⟨node, idx, certs⟩, v, e, a⟩
+    fun k hk ⟨⟨node, idx, certs⟩, ⟨v, e, a⟩⟩
         ⟨hnLen, hnode_v, hroot_v, hgrow_v, hvis_v, huniq_v, hall_v⟩ cs' hm_step => by
       dsimp only at hnLen hnode_v hroot_v hgrow_v hvis_v huniq_v hall_v
       have hvLt : v.length < keys.length := by omega
@@ -951,11 +991,11 @@ private theorem localTreeHandler_bounded_inv (S : IndexedSignatureScheme) (depth
   have hmul : (rem + 1) * (depth n - 1) = rem * (depth n - 1) + (depth n - 1) :=
     Nat.succ_mul rem (depth n - 1)
   refine guardedTreeHandler_support_inv depth n (localSignBody S depth keys sigCap n)
-    (PresampledBoundedInv (depth n) keys rem) req (visited, edges, allSigned) queried seen bad
+    (PresampledBoundedInv (depth n) keys rem) req ⟨visited, edges, allSigned⟩ queried seen bad
     (fun _ => ⟨hroot, show visited.length + rem * (depth n - 1) ≤ keys.length by omega, hvis_ok,
       huniq, allSignedInv_mono (fun _ h => h) (fun _ => List.mem_cons_of_mem _) hall_ok⟩)
     fun _ _ leaf _ _ sig ⟨v', e'', a''⟩ hm => ?_
-  supp_cases hm [localSignBody] with ⟨⟨⟨node, idx, certs⟩, v₁, e₁, a₁⟩, hm_cert, ⟨σ, e₃, a₃⟩,
+  supp_cases hm [localSignBody] with ⟨⟨⟨node, idx, certs⟩, ⟨v₁, e₁, a₁⟩⟩, hm_cert, ⟨σ, e₃, a₃⟩,
     hm_edge, rfl, rfl, rfl, rfl⟩
   obtain ⟨hnLen, hnode_v', hroot_v', hgrow_v', hvis_v', huniq_v', hall_v'⟩ :=
     localCertify_bounded_inv S depth keys sigCap n hd leaf hroot (by omega) hvis_ok huniq hall_ok
@@ -993,21 +1033,30 @@ private theorem foldl_verifyStep_spec (S : IndexedSignatureScheme) (pk₀ : List
     rw [List.take_succ_eq_append_getElem hm, List.take_succ_eq_append_getElem (hlen ▸ hm),
       List.zip_append (by simp [hlen]), List.zip_cons_cons, List.zip_nil_right, List.foldl_append,
       List.foldl_cons, List.foldl_nil]
-    simp only [verifyStep, ih_pk, Bool.and_eq_true, ih_ok,
-      ← List.getD_eq_getElem bits false hm, ← List.getD_eq_getElem certs ([], []) (hlen ▸ hm)]
-    exact ⟨by simp [chainPk],
-      ⟨fun ⟨ha, hl⟩ j hj => (Nat.lt_succ_iff_lt_or_eq.mp hj).elim (ha j) (· ▸ hl),
-        fun h => ⟨fun j hj => h j (Nat.lt_succ_of_lt hj), h m (Nat.lt_succ_self m)⟩⟩⟩
+    rcases hgetC : certs.getD m ([], []) with ⟨childPk, childSig⟩
+    rw [List.getD_eq_getElem certs ([], []) (hlen ▸ hm)] at hgetC
+    simp only [verifyStep, hgetC, ih_pk, Bool.and_eq_true, ih_ok,
+      ← List.getD_eq_getElem bits false hm,
+      ← hgetC ▸ List.getD_eq_getElem certs ([], []) (hlen ▸ hm)]
+    exact ⟨by
+        simp only [chainPk, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
+          Nat.add_sub_cancel, List.getD_eq_getElem certs ([], []) (hlen ▸ hm), hgetC],
+      ⟨fun ⟨ha, hl⟩ j hj => (Nat.lt_succ_iff_lt_or_eq.mp hj).elim (ha j) fun hje => by
+          subst hje
+          simpa only [List.getD_eq_getElem certs ([], []) (hlen ▸ hm), hgetC] using hl,
+        fun h => ⟨fun j hj => h j (Nat.lt_succ_of_lt hj), by
+          simpa only [List.getD_eq_getElem certs ([], []) (hlen ▸ hm), hgetC] using
+            h m (Nat.lt_succ_self m)⟩⟩⟩
 
 private theorem win_implies_any_plantedWin (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     {n K : ℕ} (hd : 1 ≤ depth n)
-    {out : List (List Bool × List Bool) × (List Bool × List Bool) × PresampledState}
-    (hkeysLen : out.1.length = K)
-    (hinv : PresampledBoundedInv (depth n) out.1 0 out.2.2)
+    {out : PresampledOut}
+    (hkeysLen : out.keys.length = K)
+    (hinv : PresampledBoundedInv (depth n) out.keys 0 out.state)
     (hwin : treeWinOfPresampled S depth n out = true) :
     ((List.range K).any fun j => plantedWin S depth n j out) = true := by
   classical
-  obtain ⟨keys, ⟨msgStar, sigStar⟩, ⟨visited, edges, allSigned⟩, ⟨queried, seen, bad⟩⟩ := out
+  obtain ⟨keys, ⟨msgStar, sigStar⟩, ⟨⟨visited, edges, allSigned⟩, ⟨queried, seen, bad⟩⟩⟩ := out
   have hbound : visited.length ≤ keys.length := by simpa using hinv.cap_ok
   simp only [treeWinOfPresampled, Bool.and_eq_true, Bool.not_eq_true', Bool.eq_false_iff,
     ne_eq, List.contains_iff_mem, beq_iff_eq] at hwin
@@ -1055,14 +1104,18 @@ private theorem win_implies_any_plantedWin (S : IndexedSignatureScheme) (depth :
   simp only [plantedWin, extractForgery, hdec, Bool.and_eq_true, Bool.not_eq_true',
     Bool.eq_false_iff, ne_eq, List.contains_iff_mem, hpathEq, hpathLen]
   split_ifs with hjLt
-  · refine ⟨fun hm => ?_, hpkT ▸ hcertsVer jStar (by omega)⟩
+  · rcases hgetJ : certs.getD jStar ([], []) with ⟨cPk, cSig⟩
+    have hcertJ := hpkT ▸ hcertsVer jStar (by omega)
+    rw [hgetJ] at hcertJ
+    refine ⟨fun hm => ?_, hcertJ⟩
     rcases hlogMem hm with ⟨_, b, childIdx, hbu, hcVis, hcmEq⟩ | ⟨hbadLen, _⟩
     · obtain rfl : b = leaf.getD jStar false :=
         (Bool.ofNat_toNat b).symm.trans (hbu ▸ Bool.ofNat_toNat _)
       have hjLeaf : jStar < leaf.length := by omega
       rw [List.getD_eq_getElem _ _ hjLeaf, ← List.take_succ_eq_append_getElem hjLeaf] at hcVis
       exact Nat.findGreatest_is_greatest (lt_add_one jStar) (by omega)
-        ⟨childIdx, hcVis, by simpa [chainPk] using hcmEq.symm⟩
+        ⟨childIdx, hcVis, by simp only [chainPk, Nat.add_eq_zero_iff, one_ne_zero, and_false,
+          ↓reduceIte, Nat.add_sub_cancel, hgetJ] at hcmEq ⊢; exact hcmEq.symm⟩
     · rw [hpathLen] at hbadLen; omega
   · obtain hje : jStar = depth n - 1 := by omega
     refine ⟨fun hm => ?_, by rwa [hpkT, hje]⟩
@@ -1103,7 +1156,7 @@ theorem succProbability_lazyTreeGame_le (S : IndexedSignatureScheme)
   set X := presampledExp S depth slotBound sigCap adversary n
   have hslotLt : 1 + Q * (depth n - 1) < K := slot_bound_lt_dyadicSize hdepth_pos hslot
   have hsupp : ∀ out ∈ X.support,
-      out.1.length = K ∧ PresampledBoundedInv (depth n) out.1 0 out.2.2 := by
+      out.keys.length = K ∧ PresampledBoundedInv (depth n) out.keys 0 out.state := by
     intro out hout
     supp_cases hout [X, presampledExp] with ⟨keys, hkeys, ⟨msig, st⟩, hrun, rfl⟩
     obtain ⟨hkLen, hkSupp⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hkeys

@@ -185,8 +185,8 @@ private theorem lazySignHandler_depth_one {msg r : List Bool} {s s' : LazyTreeSt
     (hmsg : msg.length = 2)
     (hs : (r, s') ∈
       (ProbComp.eval (lazySignHandler echo (fun _ => 1) 2 ([], []) ((), msg) s)).support) :
-    (r = [] ∧ s'.2.bad = true ∧ s'.2.seenLeaves = s.2.seenLeaves) ∨
-      ∃ b : Bool, [b] ∉ s.2.seenLeaves ∧ s'.2.seenLeaves = [b] :: s.2.seenLeaves := by
+    (r = [] ∧ s'.log.bad = true ∧ s'.log.seenLeaves = s.log.seenLeaves) ∨
+      ∃ b : Bool, [b] ∉ s.log.seenLeaves ∧ s'.log.seenLeaves = [b] :: s.log.seenLeaves := by
   rcases s with ⟨caches, ⟨queried, seenLeaves, bad⟩⟩
   unfold lazySignHandler at hs
   simp only [hmsg, ↓reduceIte] at hs
@@ -208,7 +208,7 @@ private theorem lazySignHandler_depth_one {msg r : List Bool} {s s' : LazyTreeSt
       exact Or.inr ⟨b, fun hm => hseen (List.contains_iff_mem.mpr hm), rfl⟩
 
 -- At depth `1`, `threeQueryForger` has exact success probability `0` in `lazyTreeGame` because the
--- 3rd query always hits a leaf collision (`s₃.2.bad = true`) and returns `r₃ = []`.
+-- 3rd query always hits a leaf collision (`s₃.log.bad = true`) and returns `r₃ = []`.
 example :
     Game.succProbability (ProbComp.eval (lazyTreeGame echo (fun _ => 1) threeQueryForger 2)) =
       0 := by
@@ -234,7 +234,7 @@ example :
           · unfold lazySignHandler at hs₂
             simp only [List.length_cons, List.length_nil, hb₁, ↓reduceIte, ProbComp.eval_pure,
               PMF.mem_support_pure_iff] at hs₂
-            have hb₂ : s₂.2.bad = true := by
+            have hb₂ : s₂.log.bad = true := by
               obtain ⟨_, rfl⟩ := Prod.mk.inj hs₂.symm
               rfl
             unfold lazySignHandler at hs₃
@@ -363,10 +363,19 @@ example : IsOraclePPT (encPair encUnary (encPair encBits encBits))
   isOraclePPT_indexedForger echo (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 0)
     (by polytime) isOraclePPT_zeroQueryEchoForger
 
--- `TreeLog` named fields on `initPlantedState` and `TreeMsg` definitional reducibility.
-example : initPlantedState.2.queried = [] ∧ initPlantedState.2.seenLeaves = [] ∧
-    initPlantedState.2.bad = false :=
-  ⟨rfl, rfl, rfl⟩
+-- Named fields and `Inhabited` defaults on `TreeState`, `PlantedCaches`, `LazyCaches`,
+-- `LazyCertState`, `SlotCertState`, `PlantedCertState`, and `TreeLog`.
+example : initPlantedState.inner.visited = [([], 0)] ∧ initPlantedState.inner.edges = [] ∧
+    initPlantedState.log.queried = [] ∧ initPlantedState.log.seenLeaves = [] ∧
+    initPlantedState.log.bad = false :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+example : (default : LazyTreeState) = ⟨⟨[], []⟩, ⟨[], [], false⟩⟩ ∧
+    (default : LazyCertState) = ⟨⟨[], ([], []), []⟩, ⟨[], []⟩⟩ ∧
+    (default : PlantedState) = ⟨⟨[], []⟩, ⟨[], [], false⟩⟩ ∧
+    (default : SlotCertState) = ⟨[], 0, []⟩ ∧
+    (default : PlantedCertState) = ⟨⟨[], 0, []⟩, ⟨[], []⟩⟩ :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 example (n : ℕ) (msg : List Bool) :
     TreeMsg echo n msg =
