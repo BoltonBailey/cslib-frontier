@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Tape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Radix
 public import Mathlib.Data.Nat.Bits
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.StateCode
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -54,10 +55,6 @@ inductive Register (k : ℕ)
   deriving DecidableEq, Fintype
 
 variable {k : ℕ} {State : Type} [Fintype State]
-
-/-- A fixed finite control tag, including a distinct halting tag. -/
-noncomputable def stateCode (q : Option State) : ℕ :=
-  (Fintype.equivFin (Option State) q).val
 
 /-- Empty output is zero; the singleton true is one; everything else is rejecting. -/
 def outputCode (w : List Bool) : ℕ :=

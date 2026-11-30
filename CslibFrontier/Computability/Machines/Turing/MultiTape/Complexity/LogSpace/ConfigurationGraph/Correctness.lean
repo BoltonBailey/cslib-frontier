@@ -45,9 +45,6 @@ theorem radix_pos (D n : ℕ) : 0 < radix D n := pow_pos (by omega) _
 theorem pos_of_fits {r : Register k → ℕ} (hf : Fits B r) : 0 < B :=
   (Nat.zero_le _).trans_lt (hf .inputPos)
 
-theorem stateCode_injective : Function.Injective (stateCode (State := State)) :=
-  fun _ _ h => (Fintype.equivFin (Option State)).injective (Fin.ext h)
-
 theorem outputCode_lt (w : List Bool) : outputCode w < 3 := by
   unfold outputCode
   split_ifs <;> decide

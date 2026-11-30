@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Boolean.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Feature
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.StateCode
 public import Mathlib.Tactic.DeriveFintype
 import CslibFrontier.Foundations.Data.Nat.Div
 
@@ -294,7 +295,7 @@ def globWidth (k : ℕ) (State : Type) [Fintype State] : ℕ :=
 
 /-- The number of a global feature. -/
 noncomputable def GFeat.idx : GFeat State → ℕ
-  | .state q => Fintype.equivFin (Option State) q
+  | .state q => stateCode q
   | .out o => Fintype.card (Option State) + o.index
 
 /-- The number of a column feature. -/
@@ -411,7 +412,7 @@ noncomputable def GlobLoc.ofIdx (m : ℕ) : GlobLoc k State :=
 /-- The global feature with a number. -/
 noncomputable def GFeat.ofIdx (m : ℕ) : GFeat State :=
   if h : m < Fintype.card (Option State) then
-    .state ((Fintype.equivFin (Option State)).symm ⟨m, h⟩)
+    .state (stateOfCode m h)
   else .out (OutView.ofIndex (m - Fintype.card (Option State)))
 
 /-- The column feature with a number. -/
@@ -516,13 +517,13 @@ theorem GlobLoc.ofIdx_idx (l : GlobLoc k State) : GlobLoc.ofIdx l.idx = l := by
 /-- The index of a global feature is strictly less than `Fintype.card (Option State) + 4`. -/
 theorem GFeat.idx_lt (f : GFeat State) : f.idx < Fintype.card (Option State) + 4 := by
   rcases f with q | o <;> simp only [GFeat.idx]
-  · exact Nat.lt_add_right 4 (Fintype.equivFin (Option State) q).isLt
+  · exact Nat.lt_add_right 4 (stateCode_lt q)
   · exact Nat.add_lt_add_left o.index_lt _
 
 /-- Decoding the index of a global feature recovers the feature. -/
 theorem GFeat.ofIdx_idx (f : GFeat State) : GFeat.ofIdx f.idx = f := by
   rcases f with q | o
-  · simp only [GFeat.idx, GFeat.ofIdx, Fin.is_lt, ↓reduceDIte, Fin.eta, Equiv.symm_apply_apply]
+  · simp only [GFeat.idx, GFeat.ofIdx, stateCode_lt, ↓reduceDIte, stateOfCode_stateCode]
   · simp [GFeat.ofIdx, GFeat.idx]; omega
 
 /-- The index of a column feature is strictly less than `1 + 4 * k`. -/
