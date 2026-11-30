@@ -876,7 +876,7 @@ private theorem firstFresh_notMem (L : List (List Bool)) : firstFresh L ∉ L :=
     have hsub : (Cslib.BitString.enumList L.length).toFinset ⊆ L.toFinset := fun s hs =>
       List.mem_toFinset.mpr (hall s (List.mem_toFinset.mp hs))
     have hnodup : (Cslib.BitString.enumList L.length).Nodup :=
-      (Cslib.BitString.nodup_enum L.length).map List.ofFn_injective
+      Cslib.BitString.nodup_enumList L.length
     have hcard : 2 ^ L.length ≤ L.length := by
       calc 2 ^ L.length
         _ = (Cslib.BitString.enumList L.length).length :=
@@ -1370,7 +1370,7 @@ private theorem mlExpand_spec (w : List Bool) (seen : List (List Bool)) :
     omega
   have hnodup : (mlExpand w seen).Nodup := by
     refine nodup_foldr_filter ?_ seen
-    exact ((Cslib.BitString.nodup_enum (L - w.length)).map List.ofFn_injective).map
+    exact (Cslib.BitString.nodup_enumList (L - w.length)).map
       (List.append_right_injective w)
   have hpair : (mlExpand w seen).Pairwise PrefixDisjoint := by
     have hpair_eq : ∀ L0 : List (List Bool), L0.Nodup → (∀ a ∈ L0, a.length = L) →
@@ -1510,7 +1510,7 @@ private theorem mlLevelTrace_nodup_snd (e : Code) (k j : ℕ) :
   | none => simp
   | some w =>
     exact nodup_foldr_filter
-      (((Cslib.BitString.nodup_enum _).map List.ofFn_injective).map
+      ((Cslib.BitString.nodup_enumList _).map
         (List.append_right_injective w)) _
 
 private theorem mlLevelTrace_level_bound (T : MartinLofTest) {e : Code}

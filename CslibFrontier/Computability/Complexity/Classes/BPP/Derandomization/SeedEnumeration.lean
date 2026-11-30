@@ -94,8 +94,8 @@ def seedDecider (V : α × List Bool → Bool) (gen : α → List Bool → List 
 private theorem listStrictMajority_map_enumList (ℓ : ℕ) (vote : List Bool → Bool) :
     BitString.listStrictMajority ((BitString.enumList ℓ).map vote) =
       decide (2 ^ ℓ / 2 < #{z : Fin ℓ → Bool | vote (List.ofFn z) = true}) := by
-  rw [BitString.enumList, List.map_map, BitString.listStrictMajority_map _ (BitString.nodup_enum ℓ),
-    BitString.strictMajorityOn]
+  rw [BitString.enumList_eq_map_ofFn, List.map_map,
+    BitString.listStrictMajority_map _ (BitString.nodup_enum ℓ), BitString.strictMajorityOn]
   have huniv : (BitString.enum ℓ).toFinset = univ := by ext; simp
   simp only [huniv, card_univ, BitString.card, Function.comp_apply]
 

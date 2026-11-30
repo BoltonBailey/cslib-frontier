@@ -647,7 +647,7 @@ theorem sum_branch_count_eq_rootCount
     cases hout : prepareBranch n S vals sys with
     | contradiction | tautology _ => rfl
     | reduced n' sys' => exact hsolver vals (BitString.length_of_mem_enumList hvals) n' sys' hout
-  have hnd : (enumList S.length).Nodup := (BitString.nodup_enum S.length).map List.ofFn_injective
+  have hnd : (enumList S.length).Nodup := BitString.nodup_enumList S.length
   rw [hmap, List.map_congr_left horacle, ← List.sum_toFinset _ hnd]
   let roots := Finset.univ.filter fun σ : BitString n => evalSystem sys (extendAssignment σ) = true
   have hpart := Finset.card_eq_sum_card_fiberwise

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Implements
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 
 /-!
 # Static contracts of diagrams
@@ -176,23 +177,14 @@ end Holds
   (List.finRange a.length).map (fun i : Fin a.length => (.inl i, x.getD i false)) ++
     (List.finRange b.length).map (fun j : Fin b.length => (D.bottom j, y.getD j false))
 
-/-- The lists of directions of `n` wires. -/
-@[expose] def allLists : ℕ → List (List Bool)
-  | 0 => [[]]
-  | n + 1 => (allLists n).flatMap fun l => [false :: l, true :: l]
-
-private theorem mem_allLists : ∀ {n : ℕ} {l : List Bool}, l.length = n → l ∈ allLists n
-  | 0, [], _ => List.mem_singleton_self _
-  | n + 1, x :: l, h =>
-    List.mem_flatMap.2 ⟨l, mem_allLists (Nat.succ_injective h), by cases x <;> simp⟩
-
 /-- **The contract of a gadget, checked on its boundary**: every boundary configuration either
 satisfies the contract or is refuted by `n` rounds of propagation. -/
 theorem Holds.of_check {D : Diagram Γ a b} {C : List Bool → List Bool → Prop} (n : ℕ)
-    (h : ∀ x ∈ allLists a.length, ∀ y ∈ allLists b.length, C x y ∨
+    (h : ∀ x ∈ BitString.enumList a.length, ∀ y ∈ BitString.enumList b.length, C x y ∨
       Refutation.conflict.check (numVertexList I D) n (D.numOrient (D.boundaryOf x y)) = true) :
     Holds I D C := fun t ht => by
-  refine (h _ (mem_allLists (length_topList ..)) _ (mem_allLists (length_botList ..))).resolve_right
+  refine (h _ (BitString.mem_enumList.2 (length_topList ..)) _
+    (BitString.mem_enumList.2 (length_botList ..))).resolve_right
     fun hr => not_extends_of_refutes ((Refutation.conflict).refutes hr) ht fun p hp => ?_
   simp only [boundaryOf, List.mem_append, List.mem_map, List.mem_finRange, true_and] at hp
   rcases hp with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp [topList, botList]

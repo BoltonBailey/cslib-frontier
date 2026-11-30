@@ -122,6 +122,7 @@ theorem nonemptySymbol_eq_true_iff (arity : Rel → ℕ)
   · intro h
     obtain ⟨word, hword⟩ := List.exists_mem_of_ne_nil _ (by simpa [nonemptySymbol] using h)
     obtain ⟨hw, hs⟩ := List.mem_filter.mp hword
+    rw [enumList_eq_map_ofFn] at hw
     obtain ⟨x, _, rfl⟩ := List.mem_map.mp hw
     exact ⟨x, hs⟩
   · rintro ⟨x, hx⟩

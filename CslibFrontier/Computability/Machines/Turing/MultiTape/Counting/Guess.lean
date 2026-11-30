@@ -368,7 +368,7 @@ theorem count_interpret_output (input word : List Bool) :
   refine (hp.count_eq word).trans ?_
   by_cases h : word.length = input.length
   · rw [ite_eq_left h]
-    exact List.count_eq_one_of_mem ((BitString.nodup_enum _).map List.ofFn_injective)
+    exact List.count_eq_one_of_mem (BitString.nodup_enumList _)
       (BitString.mem_enumList.mpr h)
   · simp [h, List.count_eq_zero]
 

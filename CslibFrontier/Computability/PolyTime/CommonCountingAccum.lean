@@ -773,8 +773,8 @@ theorem toJetTable_streamGroupJetSum_eq_sum (J ℓ d : ℕ) (ctx : α) :
       (List.foldl_keep_fst (fun (par : (ℕ × ℕ) × α) acc w =>
         addJet par.1.1 par.1.2 acc (evalGroupProd (par.2, (d, w))))
         ((J, ℓ), ctx) (enumList d) (zeroJet J ℓ)))
-  rw [hfold, toJetTable_foldl_addJet, toJetTable_zeroJet, zero_add, enumList, List.map_map,
-    Function.comp_def, ← List.sum_toFinset _ (nodup_enum d),
+  rw [hfold, toJetTable_foldl_addJet, toJetTable_zeroJet, zero_add, enumList_eq_map_ofFn,
+    List.map_map, Function.comp_def, ← List.sum_toFinset _ (nodup_enum d),
     show (enum d).toFinset = Finset.univ by ext; simp only [List.mem_toFinset, mem_enum,
       Finset.mem_univ]]
 theorem isTableShape_streamGroupJetSumPrefix (J ℓ d j : ℕ) (ctx : α) :

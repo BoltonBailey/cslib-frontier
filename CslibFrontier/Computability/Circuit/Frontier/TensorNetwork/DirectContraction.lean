@@ -192,7 +192,7 @@ private theorem foldl_sumStep (P n : ℕ) (d : ExplicitTensorNetwork ℕ) (words
 private theorem sum_enumList (n : ℕ) (g : List Bool → ℕ) :
     ((enumList n).map g).sum = ∑ σ : BitString n, g (List.ofFn σ) := by
   have hall : (enum n).toFinset = Finset.univ := by ext; simp
-  rw [enumList, List.map_map, ← List.sum_toFinset _ (nodup_enum n), hall]
+  rw [enumList_eq_map_ofFn, List.map_map, ← List.sum_toFinset _ (nodup_enum n), hall]
   rfl
 
 /-- **Direct summation computes the contraction modulo `2 ^ P`**, on every input. -/

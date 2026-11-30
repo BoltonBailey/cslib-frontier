@@ -170,7 +170,7 @@ private theorem fieldOfBits_lagrangeNum (hw : w ≠ 0) {b : ℕ} (hbw : b ≤ w)
     fieldOfBits (𝔅 hw) (lagrangeNum (fieldTable w) w (BitString.enumList b) (List.ofFn a) t) =
       ∏ a' ∈ univ.erase a, (fieldOfBits (𝔅 hw) t - BinaryField.embed hw hbw a') := by
   classical
-  rw [lagrangeNum, BitString.enumList, List.foldl_map]
+  rw [lagrangeNum, BitString.enumList_eq_map_ofFn, List.foldl_map]
   simp only [List.ofFn_inj]
   rw [fieldOfBits_foldl_ite (isMulTable_fieldTable hw) (· = a), fieldOfBits_one, one_mul,
     ← List.prod_toFinset _ ((BitString.nodup_enum b).filter _)]
@@ -222,7 +222,7 @@ theorem fieldOfBits_ldeVal (hw : 2 ≤ w) {M b : ℕ} (hbw : b ≤ w) {L : Langu
   set e := BinaryField.embed hw0 hbw
   set x : Fin M → BinaryField w := fun i => fieldOfBits (𝔅 hw0) (xs.getD i [])
   rw [ldeVal, fieldOfBits_listXor, List.map_map,
-    show BitString.enumList (M * b) = (BitString.enum (M * b)).map List.ofFn from rfl,
+    BitString.enumList_eq_map_ofFn (M * b),
     List.filter_map, List.map_map]
   have hfilter : ((fun z : List Bool => gL (z.take (M * b))) ∘ List.ofFn) =
       fun z : BitString (M * b) => gL (List.ofFn z) := by

@@ -424,9 +424,6 @@ end MaxCSPInstance
 
 namespace MaxCSP
 
-private theorem nodup_enumList (n : ℕ) : (enumList n).Nodup :=
-  (nodup_enum n).map List.ofFn_injective
-
 /-- For every Boolean constraint `c` and assignment `σ`, `c.toCNF sem` has all clauses satisfied
 when `c` holds under `σ`, and all-but-one clauses satisfied when `c` fails under `σ`. -/
 theorem countP_eval_constraintToCNF_add_one {Rel V : Type*} (sem : Rel → List Bool → Bool)
@@ -448,7 +445,7 @@ theorem countP_eval_constraintToCNF_add_one {Rel V : Type*} (sem : Rel → List 
   have hlen : (c.toCNF sem).length = forb.length := List.length_map _
   rw [hcount, hlen]
   cases hev : Constraint.eval sem σ c
-  · rw [List.count_eq_one_of_mem ((nodup_enumList _).filter _) (hmem.mpr hev)] at hsplit
+  · rw [List.count_eq_one_of_mem ((BitString.nodup_enumList _).filter _) (hmem.mpr hev)] at hsplit
     simp only [Bool.cond_false, Bool.not_eq_true, Bool.decide_eq_false] at hsplit ⊢; omega
   · rw [List.count_eq_zero_of_not_mem (by simp [hmem, hev])] at hsplit
     simp only [Bool.cond_true, Bool.not_eq_true, Bool.decide_eq_false] at hsplit ⊢; omega
