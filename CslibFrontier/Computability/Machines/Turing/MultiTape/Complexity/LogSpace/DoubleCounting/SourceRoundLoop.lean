@@ -42,7 +42,7 @@ public section
 namespace Turing.DoubleCounting.SourceRoundLoop
 
 open Cslib.DoubleCounting MultiTapeTM ComputableInSpace
-open NondeterministicQueryMachine (encReadChoice exists_firstHalting_prefix_with_next readReply
+open NondeterministicQueryMachine (encReadChoice HaltsFrom.mono haltsFrom_call readReply
   successful_call_iff)
 variable {κ ρ μ : Type}
 
@@ -570,72 +570,41 @@ theorem haltsWithin (P : Registers κ → Prop) (hp : P initial)
     (hround : ∀ r, P r → (round.withInit (roundStart r)).HaltsWithin input roundClock)
     (hmember : ∀ r, P r → (member.withInit (memberStart r)).HaltsWithin input memberClock) :
     (M).HaltsWithin input (initial.fuel * (roundClock + 1) + memberClock + 1) := by
-  have hhalted (v : Option ControllerVerdict) (s : List Bool) :
-      (M).halted ((M).replay input s (.inr v)) = true := by
-    rw [(M).replay_of_halted input rfl]
-    rfl
-  have memberHalts (r : Registers κ) (hr : P r) (bits : List Bool)
-      (hlen : memberClock < bits.length) :
-      (M).halted ((M).replay input bits (memberState r (memberStart r))) = true := by
-    obtain ⟨callBits, selector, rest, rfl, _, hfirst⟩ :=
-      exists_firstHalting_prefix_with_next member input bits (memberStart r) memberClock
-        (hmember r hr) hlen
-    rw [(M).replay_append,
-      (M).replay_map_of_live input member (memberState r)
-        (member_step initial round roundStart roundReply member memberStart memberReply input r)
-        callBits (memberStart r) hfirst.2,
-      (M).replay_cons, member_return _ _ _ _ _ _ _ _ _ _ _ hfirst.1]
-    exact hhalted _ rest
-  have roundHalts (r : Registers κ) (hr : P r) (bits : List Bool)
-      (hlen : r.fuel * (roundClock + 1) + memberClock + 1 ≤ bits.length) :
-      (M).halted ((M).replay input bits (enterRound roundStart r)) = true := by
-    induction hfuel : r.fuel using Nat.strongRecOn generalizing r bits with
-    | ind fuel ih =>
-      by_cases hzero : r.fuel = 0
-      · rw [enterRound, ite_eq_left hzero]
-        exact hhalted none bits
-      · have hfuel_mul :
-            (r.fuel - 1) * (roundClock + 1) + (roundClock + 1) = r.fuel * (roundClock + 1) := by
-          rw [← Nat.add_one_mul, Nat.sub_add_cancel (Nat.pos_of_ne_zero hzero)]
-        obtain ⟨callBits, selector, rest, rfl, hcl, hfirst⟩ :=
-          exists_firstHalting_prefix_with_next round input bits (roundStart r) roundClock
-            (hround r hr) (by omega)
-        let t := round.replay input callBits (roundStart r)
-        have hentry : enterRound (μ := μ) roundStart r = roundState r (roundStart r) := by
-          simp only [enterRound, ite_eq_right hzero, roundState]
-        rw [hentry, (M).replay_append,
-          (M).replay_map_of_live input round (roundState r)
-            (round_step initial round roundStart roundReply member memberStart memberReply input r)
-            callBits (roundStart r) hfirst.2,
-          (M).replay_cons, round_return _ _ _ _ _ _ _ _ _ _ _ hfirst.1]
-        simp only [List.length_append, List.length_cons] at hlen
-        cases selector
-        · change (M).halted ((M).replay input rest (returnRound roundStart memberStart r
-            (roundReply t))) = true
-          cases hret : roundReply t with
-          | none => exact hhalted none rest
-          | some a =>
-            by_cases hbad : a.bad = true
-            · rw [returnRound, ite_eq_left hbad]
-              exact hhalted _ rest
-            · by_cases hstable : (a.tally.count == r.tally.count) = true
-              · rw [returnRound, ite_eq_right hbad, ite_eq_left hstable]
-                exact memberHalts r hr rest (by omega)
-              · rw [returnRound, ite_eq_right hbad, ite_eq_right hstable]
-                have hadv : (r.advance a.tally).fuel = r.fuel - 1 := rfl
-                have hlt : (r.advance a.tally).fuel < fuel := by
-                  rw [hadv]
-                  omega
-                have hp' : P (r.advance a.tally) :=
-                  hclosed r hr (Nat.pos_of_ne_zero hzero) callBits a hfirst hret
-                    (Bool.eq_false_iff.mpr hbad)
-                    (by simpa only [beq_iff_eq] using hstable)
-                refine ih _ hlt (r.advance a.tally) hp' rest ?_ rfl
-                rw [hadv]
-                omega
-        · exact hhalted none rest
-  intro bits hb
-  exact roundHalts initial hp bits hb.ge
+  have terminal (v : Option ControllerVerdict) (t : ℕ) : (M).HaltsFrom input (.inr v) t :=
+    (M).haltsFrom_of_halted input rfl t
+  have memberHalts (r : Registers κ) (hr : P r) :
+      (M).HaltsFrom input (memberState r (memberStart r)) (memberClock + 1) :=
+    haltsFrom_call (M) member input (memberState r)
+      (member_step initial round roundStart roundReply member memberStart memberReply input r)
+      _ (rest := 0) (hmember r hr) fun _ _ hfirst => by
+        rw [member_return _ _ _ _ _ _ _ _ _ _ _ hfirst.1]
+        exact terminal _ _
+  have roundHalts (fuel : ℕ) (r : Registers κ) (hr : P r) (hf : r.fuel = fuel) :
+      (M).HaltsFrom input (enterRound roundStart r)
+        (fuel * (roundClock + 1) + memberClock + 1) := by
+    induction fuel generalizing r with
+    | zero =>
+      rw [enterRound, ite_eq_left hf]
+      exact terminal _ _
+    | succ fuel ih =>
+      rw [enterRound, ite_eq_right (by omega)]
+      refine HaltsFrom.mono (haltsFrom_call (M) round input (roundState r)
+        (round_step initial round roundStart roundReply member memberStart memberReply input r)
+        _ (rest := fuel * (roundClock + 1) + memberClock + 1) (hround r hr)
+        fun bits bit hfirst => ?_) (by rw [Nat.succ_mul]; omega)
+      rw [round_return _ _ _ _ _ _ _ _ _ _ _ hfirst.1]
+      cases bit
+      · cases hret : roundReply (round.replay input bits (roundStart r)) with
+        | none => exact terminal _ _
+        | some a =>
+          simp only [Bool.false_eq_true, ite_false, returnRound]
+          split_ifs with hbad hstable
+          · exact terminal _ _
+          · exact (memberHalts r hr).mono (by omega)
+          · exact ih _ (hclosed r hr (by omega) bits a hfirst hret (Bool.eq_false_iff.mpr hbad)
+              (by simpa only [beq_iff_eq] using hstable)) (by simp [Registers.advance, hf])
+      · exact terminal _ _
+  exact roundHalts _ initial hp rfl
 
 private def Invariant (P : Registers κ → Prop) : State κ ρ μ → Prop
   | .inl (.inl (r, s)) => P r ∧ 0 < r.fuel ∧ r.fuel + r.radius = initial.fuel + initial.radius ∧

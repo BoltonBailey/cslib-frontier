@@ -1176,71 +1176,38 @@ theorem haltsWithin {τ : Type} (ctx : Context)
     (hclock : ∀ req, req.InRange ctx.size → N.HaltsFrom input (start ctx req) clock) :
     (machine ctx N start finish).HaltsWithin input (roundClock ctx.size clock) := by
   let M := machine ctx N start finish
-  let rank (q : MachineState τ) :=
-    if halted q.controller then 0 else remainingReplies q.controller * (clock + 2) +
-      q.callee.elim (clock + 1) (N.remainingSteps input)
-  have hpos (q : MachineState τ) (h : M.halted q = false) : 0 < rank q := by
-    change halted q.controller = false at h
-    have := Nat.mul_pos (remainingReplies_pos h) (by omega : 0 < clock + 2)
-    simp only [rank, h, Bool.false_eq_true, ite_false]; omega
-  have hadvance (pre : List Bool) (choice : Bool) (hlive : M.halted (M.run input pre) = false) :
-      rank (M.step input (M.run input pre) choice) < rank (M.run input pre) := by
-    obtain ⟨hctx, _, _, _, hpre⟩ := run_scalarInvariant ctx N start finish input pre
-    set q := M.run input pre
-    change halted q.controller = false at hlive
-    change PredecessorBounded q.controller at hpre
-    change q.controller.context = ctx at hctx
-    have hreturn (r : Option Bool) : rank ⟨advance q.controller r, none⟩ < rank q := by
-      by_cases hh : halted (advance q.controller r) = true
-      · simpa only [rank, hh, ite_true] using hpos q hlive
-      · have hlt := remainingReplies_advance_lt hpre hlive r
-        have hm := Nat.mul_le_mul_right (clock + 2) (Nat.succ_le_of_lt hlt)
-        rw [Nat.succ_mul] at hm
-        simp only [rank, hh, ite_false, hlive, Bool.false_eq_true, Option.elim_none]
-        omega
-    change rank (M.step input q choice) < rank q
-    cases hq : q.callee with
-    | none =>
-      cases choice
-      · have hv : (request q.controller).InRange ctx.size :=
-          hctx ▸ request_inRange hlive hpre
-        have hcallee := N.remainingSteps_le input (hclock (request q.controller) hv)
-        simpa [rank, M, NondeterministicQueryMachine.step, machine, hlive, hq, hctx] using
-          Nat.lt_succ_of_le hcallee
-      · simpa [M, NondeterministicQueryMachine.step, machine, hlive, hq] using hreturn none
-    | some s =>
-      cases hs : N.halted s
-      · obtain ⟨req, bits, hv, hbits⟩ :=
-          run_callee_replay ctx N start finish input pre s (by change s ∈ q.callee; simp [hq])
-        have hstart : (N.withInit (start ctx req)).HaltsWithin input clock := fun coins hc => by
-          rw [NondeterministicQueryMachine.run_withInit]; exact hclock req hv coins hc
-        have ht := (N.withInit (start ctx req)).haltsFrom_of_reachable input hstart
-          ⟨bits, by rw [NondeterministicQueryMachine.run_withInit, hbits]⟩
-        simpa [rank, M, NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
-          machine, hlive, hq, hs] using N.remainingSteps_step_lt input ⟨clock, ht⟩ hs choice
-      · cases choice <;>
-          simpa [M, NondeterministicQueryMachine.step, machine, hlive, hq, hs] using hreturn _
-  have hbound (bits : List Bool) (h : M.halted (M.run input bits) = false) :
-      rank (M.run input bits) + bits.length ≤ rank M.init := by
-    induction bits using List.reverseRecOn with
-    | nil => simp [NondeterministicQueryMachine.run]
-    | append_singleton pre choice ih =>
-      have hrun : M.run input (pre ++ [choice]) = M.step input (M.run input pre) choice := by
-        simp [NondeterministicQueryMachine.run_append, NondeterministicQueryMachine.replay_cons]
-      rw [hrun] at h ⊢
-      have hlive : M.halted (M.run input pre) = false := by
-        cases hh : M.halted (M.run input pre)
-        · rfl
-        · rw [M.step_of_halted input hh, hh] at h; contradiction
-      have := ih hlive; have := hadvance pre choice hlive
-      simp only [List.length_append, List.length_singleton]; omega
-  have hinit : rank M.init ≤ roundClock ctx.size clock := by
-    unfold roundClock
-    by_cases h : ctx.size = 0 <;> simp [rank, M, machine, entry, initial, halted, h,
-      remainingReplies, Nat.add_mul, Nat.mul_add, Nat.add_assoc]; omega
-  intro bits hlen
-  by_contra hh
-  have hlive := Bool.eq_false_iff.mpr hh
-  have := hpos (M.run input bits) hlive; have := hbound bits hlive; omega
+  have fromIdle (n : ℕ) (q : State) (hctx : q.context = ctx) (hp : PredecessorBounded q)
+      (hn : remainingReplies q ≤ n) : M.HaltsFrom input ⟨q, none⟩ (n * (clock + 2)) := by
+    induction n generalizing q with
+    | zero =>
+      refine M.haltsFrom_of_halted input (Bool.eq_true_of_not_eq_false fun hh => ?_) _
+      exact (remainingReplies_pos hh).not_ge hn
+    | succ n ih =>
+      cases hlive : halted q
+      · have hreturn (r : Option Bool) :
+            M.HaltsFrom input ⟨advance q r, none⟩ (n * (clock + 2)) :=
+          ih _ ((advance_context _ _).trans hctx) (advance_predecessorBounded hlive hp r)
+            (by have := remainingReplies_advance_lt hp hlive r; omega)
+        refine NondeterministicQueryMachine.HaltsFrom.mono
+          (M.haltsFrom_succ input (t := clock + 1 + n * (clock + 2)) ?_)
+          (by rw [Nat.succ_mul]; omega)
+        rintro (_ | _)
+        · have hstep : M.step input ⟨q, none⟩ false = ⟨q, some (start ctx (request q))⟩ := by
+            simp [M, machine, NondeterministicQueryMachine.step, hlive, hctx]
+          rw [hstep]
+          refine NondeterministicQueryMachine.haltsFrom_call M N input (fun s => ⟨q, some s⟩)
+            (step_active ctx N start finish input q hlive) _
+            (hclock _ (hctx ▸ request_inRange hlive hp)) fun bits bit hfirst => ?_
+          cases bit <;> simpa [M, machine, NondeterministicQueryMachine.step, hlive, hfirst.1]
+            using hreturn _
+        · have hstep : M.step input ⟨q, none⟩ true = ⟨advance q none, none⟩ := by
+            simp [M, machine, NondeterministicQueryMachine.step, hlive]
+          rw [hstep]
+          exact (hreturn none).mono (by omega)
+      · exact M.haltsFrom_of_halted input (s := ⟨q, none⟩) hlive _
+  refine NondeterministicQueryMachine.HaltsFrom.mono
+    (fromIdle _ (initial ctx) rfl (by simp [PredecessorBounded, initial]) le_rfl) ?_
+  refine le_add_right (Nat.mul_le_mul_right _ ?_)
+  by_cases h : ctx.size = 0 <;> simp [initial, halted, h, remainingReplies, Nat.succ_mul]
 
 end Turing.DoubleCounting.SourceRound

@@ -265,14 +265,33 @@ theorem Reachable.step {s : σ} (h : M.Reachable input s) (choice : Bool) :
   obtain ⟨choices, rfl⟩ := h
   exact ⟨choices ++ [choice], by simp [run_append, replay]⟩
 
+/-- Every branch of `t` steps from the supplied abstract state has halted. -/
+def HaltsFrom (s : σ) (t : ℕ) : Prop :=
+  ∀ choices : List Bool, choices.length = t → M.halted (M.replay input choices s) = true
+
+variable {M input} in
+/-- A common clock from a state also bounds every longer branch from it. -/
+theorem HaltsFrom.mono {s : σ} {t t' : ℕ} (h : M.HaltsFrom input s t) (ht : t ≤ t') :
+    M.HaltsFrom input s t' := by
+  intro choices hlen
+  have hp := h (choices.take t) (by simp [List.length_take, hlen, Nat.min_eq_left ht])
+  rw [← List.take_append_drop t choices, M.replay_append, M.replay_of_halted input hp]
+  exact hp
+
+/-- A halted state has halted on every branch. -/
+theorem haltsFrom_of_halted {s : σ} (hs : M.halted s = true) (t : ℕ) : M.HaltsFrom input s t :=
+  fun choices _ => by rwa [M.replay_of_halted input hs]
+
+/-- A common clock of both successors, and one step more, is a clock of the state. -/
+theorem haltsFrom_succ {s : σ} {t : ℕ} (h : ∀ choice, M.HaltsFrom input (M.step input s choice) t) :
+    M.HaltsFrom input s (t + 1)
+  | [], hlen => by cases hlen
+  | choice :: choices, hlen => h choice choices (Nat.succ.inj hlen)
+
 /-- A common all-branches clock also bounds every longer branch. -/
 theorem HaltsWithin.mono {t t' : ℕ} (h : M.HaltsWithin input t) (ht : t ≤ t') :
-    M.HaltsWithin input t' := by
-  intro choices hlen
-  have hp : M.halted (M.run input (choices.take t)) = true :=
-    h _ (by simp [List.length_take, hlen, Nat.min_eq_left ht])
-  rw [← List.take_append_drop t choices, M.run_append_of_halted input hp]
-  exact hp
+    M.HaltsWithin input t' :=
+  HaltsFrom.mono h ht
 
 /-- Acceptance can be tested at the common clock: short branches are padded by halted self-loops,
 and longer branches already halted at the clock. The padding is proof-level data only. -/
@@ -314,10 +333,6 @@ theorem exists_bound_on_reachable {t : ℕ} (h : M.HaltsWithin input t) (cost : 
   have hlen : (coins.take t).length < t + 1 := by simp [List.length_take]
   simpa only [value, List.ofFn_get, M.run_take_of_haltsWithin input h coins] using
     Finset.le_sup (f := value) (Finset.mem_univ ⟨⟨(coins.take t).length, hlen⟩, (coins.take t).get⟩)
-
-/-- Every branch of `t` steps from the supplied abstract state has halted. -/
-def HaltsFrom (s : σ) (t : ℕ) : Prop :=
-  ∀ choices : List Bool, choices.length = t → M.halted (M.replay input choices s) = true
 
 /-- A clock for the initial state is also a clock from every reachable state. The extra history
 only makes the complete branch longer than the original clock. -/
