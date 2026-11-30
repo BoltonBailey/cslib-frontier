@@ -53,10 +53,10 @@ uniform strict PPT whenever `Q` is polynomial-time computable (`isPPT_lorDisting
 * `Regev.typedAdversary`: a word-level adversary at one parameter, as a typed two-stage adversary
   on public matrices and ciphertexts through their canonical encodings.
 * `Regev.hidingError`: the explicit statistical term.
-* `Regev.typedLoRAdversary`, `Regev.lorStepSerialized`, `Regev.lorRunSerialized`,
-  `Regev.lorDistinguisherSerialized`, `Regev.lorLweDistinguisher`, `Regev.lorGameSerialized`,
-  `Regev.LoRINDCPA`: word-level adaptive `Q`-query left-or-right experiments, `DecisionLWE`
-  reductions, and asymptotic security notion over `Encryption.LoRAdversary`.
+* `Regev.typedLoRAdversary`, `Regev.lorDistinguisherSerialized`, `Regev.lorLweDistinguisher`,
+  `Regev.lorGameSerialized`, `Regev.LoRINDCPA`: word-level adaptive `Q`-query left-or-right
+  experiments, `DecisionLWE` reductions, and asymptotic security notion over
+  `Encryption.LoRAdversary`.
 
 ## Main results
 
@@ -439,22 +439,6 @@ noncomputable def typedLoRAdversary {n m w : ℕ} (adversary : Encryption.LoRAdv
   receive st c := (st.1, serializeCiphertext c :: st.2)
   guess st := ProbComp.eval (adversary.guess security st.1 st.2)
 
-/-- One adaptive query step: ask `adversary.query` on the current state word and reverse
-ciphertext transcript, encrypt the selected bit under `publicWord`, and return the updated state
-word paired with the extended ciphertext transcript. -/
-noncomputable abbrev lorStepSerialized (n m w : ℕ → ℕ) (adversary : Encryption.LoRAdversary)
-    (security : ℕ) (publicWord : List Bool) (bit : Bool)
-    (loopState : List Bool × List (List Bool)) : ProbComp (List Bool × List (List Bool)) :=
-  Encryption.lorStep (fun k => encryptSerialized (n k) (m k) (w k)) adversary
-    security publicWord bit loopState
-
-/-- Answer `q` adaptive queries starting from `loopState = (state, transcript)`. -/
-noncomputable abbrev lorRunSerialized (n m w : ℕ → ℕ) (adversary : Encryption.LoRAdversary)
-    (security : ℕ) (publicWord : List Bool) (bit : Bool) (q : ℕ)
-    (loopState : List Bool × List (List Bool)) : ProbComp (List Bool × List (List Bool)) :=
-  Encryption.lorRun (fun k => encryptSerialized (n k) (m k) (w k)) adversary
-    security publicWord bit q loopState
-
 /-- The serialized `Q`-query decision-LWE distinguisher for challenge bit `bit`, directly realizing
 `Regev.lorDistinguisher`. -/
 noncomputable abbrev lorDistinguisherSerialized (n m w Q : ℕ → ℕ)
@@ -474,20 +458,19 @@ noncomputable abbrev lorGameSerialized (n m w η Q : ℕ → ℕ)
   Encryption.lorGame (fun k => LWE.keyGenSerialized (n k) (m k) (w k) (η k))
     (fun k => encryptSerialized (n k) (m k) (w k)) Q adversary bit security
 
-/-- On canonical public-matrix words, `lorRunSerialized` has the exact distribution of typed
-`Regev.lorRun` on `typedLoRAdversary`. -/
-theorem eval_lorRunSerialized_toBinary (n m w : ℕ → ℕ) (adversary : Encryption.LoRAdversary)
-    (security : ℕ) (A : PublicKey (n security) (m security) (w security)) (bit : Bool) (q : ℕ)
+private theorem eval_lorRun_encryptSerialized_toBinary (n m w : ℕ → ℕ)
+    (adversary : Encryption.LoRAdversary) (security : ℕ)
+    (A : PublicKey (n security) (m security) (w security)) (bit : Bool) (q : ℕ)
     (loopState : List Bool × List (List Bool)) :
-    ProbComp.eval (lorRunSerialized n m w adversary security (Cslib.Matrix.toBinary A)
-        bit q loopState) =
+    ProbComp.eval (Encryption.lorRun (fun k => encryptSerialized (n k) (m k) (w k))
+        adversary security (Cslib.Matrix.toBinary A) bit q loopState) =
       lorRun (m := m security) (fun μ => ProbComp.eval (encrypt A μ))
         (typedLoRAdversary adversary security) bit q loopState := by
   induction q generalizing loopState with
   | zero =>
-    simp [lorRunSerialized, Encryption.lorRun, Encryption.lorRunOn, lorRun]
+    simp [Encryption.lorRun, Encryption.lorRunOn, lorRun]
   | succ q ih =>
-    unfold lorRunSerialized Encryption.lorRun Encryption.lorRunOn
+    unfold Encryption.lorRun Encryption.lorRunOn
     rw [OracleComp.iterate_succ_bind]
     simp only [Encryption.lorStepOn, ↓reduceIte, lorRun, typedLoRAdversary,
       bind_assoc, ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.bind_map,
@@ -505,7 +488,7 @@ theorem eval_lorDistinguisherSerialized_toBinary (n m w Q : ℕ → ℕ)
         (Cslib.Matrix.toBinary A)) =
       lorDistinguisher (Q security) (typedLoRAdversary adversary security) bit A := by
   simp [lorDistinguisherSerialized, Encryption.lorDistinguisher, Encryption.lorDistinguisherOn,
-    eval_lorRunSerialized_toBinary, lorDistinguisher, lorGame, typedLoRAdversary,
+    eval_lorRun_encryptSerialized_toBinary, lorDistinguisher, lorGame, typedLoRAdversary,
     PMF.bind_map, Function.comp_def]
 
 /-- On canonical public-matrix words, the hidden-bit reduction `lorLweDistinguisher` draws a fair

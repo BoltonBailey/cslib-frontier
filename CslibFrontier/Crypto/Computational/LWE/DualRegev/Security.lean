@@ -87,13 +87,14 @@ open scoped BigOperators _root_.Matrix NNReal Cslib.Probability.PMF
 `(m + 1) × n` binary matrix modulo `2 ^ w`. -/
 def serializePublicKey {n m w : ℕ} (pk : PublicKey n m w) : List Bool :=
   Cslib.Matrix.toBinary
-    (_root_.Matrix.of (Fin.cons (α := fun _ => Fin n → ZMod (2 ^ w)) pk.2 (fun r => pk.1 r)))
+    (_root_.Matrix.of
+      (Fin.cons (α := fun _ => Fin n → ZMod (2 ^ w)) pk.syndrome (fun r => pk.matrix r)))
 
 /-- Total public-key decoder reading the first `n` entries as `u` and the next `m × n` entries as
 `A`, padding absent bits with zero. -/
 def decodePublicKey (n m w : ℕ) (word : List Bool) : PublicKey n m w :=
   let M := Cslib.Matrix.ofBinary (m + 1) n w word
-  (_root_.Matrix.of (fun i j => M i.succ j), fun j => M 0 j)
+  ⟨_root_.Matrix.of (fun i j => M i.succ j), fun j => M 0 j⟩
 
 /-- Canonical public-key words roundtrip through `decodePublicKey`. -/
 @[simp] theorem decodePublicKey_serializePublicKey {n m w : ℕ} (pk : PublicKey n m w) :
@@ -107,12 +108,12 @@ def decodePublicKey (n m w : ℕ) (word : List Bool) : PublicKey n m w :=
 
 /-- Canonical ciphertexts write `c₀` followed by the `m` entries of `b` modulo `2 ^ w`. -/
 def serializeCiphertext {m w : ℕ} (c : Ciphertext m w) : List Bool :=
-  Cslib.Matrix.toBinary (_root_.Matrix.of fun _ : Fin 1 => Fin.cons c.2 c.1)
+  Cslib.Matrix.toBinary (_root_.Matrix.of fun _ : Fin 1 => Fin.cons c.scalar c.vector)
 
 /-- Total ciphertext decoder reading `c₀` from index `0` and `b` from indices `1..m`. -/
 def decodeCiphertext (m w : ℕ) (word : List Bool) : Ciphertext m w :=
   let row := Cslib.Matrix.ofBinary 1 (m + 1) w word 0
-  (fun i => row i.succ, row 0)
+  ⟨fun i => row i.succ, row 0⟩
 
 /-- Canonical ciphertext words roundtrip through `decodeCiphertext`. -/
 @[simp] theorem decodeCiphertext_serializeCiphertext {m w : ℕ} (c : Ciphertext m w) :
@@ -296,23 +297,23 @@ noncomputable def encryptSerialized (n m w η : ℕ) (publicWord : List Bool) (m
   let coins ← sampleEncCoinsSerialized n m w η
   return encryptWithCoinsSerialized n m w publicWord message coins
 
-private def decodeEncCoins (n m w : ℕ) (coins : SerializedEncCoins) :
-    (Fin n → ZMod (2 ^ w)) × (Fin m → ℤ) × ℤ :=
-  (fun j => (coins.secret.getD j.val 0 : ZMod (2 ^ w)),
-    fun i => coins.error.getD i.val 0, coins.scalarError)
+private def decodeEncSecret (n w : ℕ) (coins : SerializedEncCoins) : Fin n → ZMod (2 ^ w) :=
+  fun j => (coins.secret.getD j.val 0 : ZMod (2 ^ w))
+
+private def decodeEncError (m : ℕ) (coins : SerializedEncCoins) : Fin m → ℤ :=
+  fun i => coins.error.getD i.val 0
 
 private theorem encryptEntry_eq (n m w : ℕ) (publicWord : List Bool) (message : Bool)
     (coins : SerializedEncCoins) (idx : Fin (m + 1)) :
     encryptEntry n w publicWord message coins idx.val =
       (Fin.cons (α := fun _ => ZMod (2 ^ w))
         (encryptWithCoins (decodePublicKey n m w publicWord) message
-          (decodeEncCoins n m w coins).1 (decodeEncCoins n m w coins).2.1
-          (decodeEncCoins n m w coins).2.2).2
+          (decodeEncSecret n w coins) (decodeEncError m coins) coins.scalarError).scalar
         (encryptWithCoins (decodePublicKey n m w publicWord) message
-          (decodeEncCoins n m w coins).1 (decodeEncCoins n m w coins).2.1
-          (decodeEncCoins n m w coins).2.2).1 idx).val := by
+          (decodeEncSecret n w coins) (decodeEncError m coins)
+          coins.scalarError).vector idx).val := by
   rcases coins with ⟨s, x, x₀⟩
-  unfold encryptEntry decodeEncCoins encryptWithCoins decodePublicKey
+  unfold encryptEntry decodeEncSecret decodeEncError encryptWithCoins decodePublicKey
   dsimp only
   rw [List.map_range_eq_ofFn, List.sum_ofFn]
   have hcast := congrArg Int.toNat (ZMod.val_intCast (n := 2 ^ w)
@@ -331,8 +332,7 @@ private theorem encryptWithCoinsSerialized_eq (n m w : ℕ) (publicWord : List B
     (message : Bool) (coins : SerializedEncCoins) :
     encryptWithCoinsSerialized n m w publicWord message coins = serializeCiphertext
       (encryptWithCoins (decodePublicKey n m w publicWord) message
-        (decodeEncCoins n m w coins).1 (decodeEncCoins n m w coins).2.1
-        (decodeEncCoins n m w coins).2.2) := by
+        (decodeEncSecret n w coins) (decodeEncError m coins) coins.scalarError) := by
   unfold encryptWithCoinsSerialized serializeCiphertext
   rw [Cslib.Matrix.toBinary_eq]
   simp only [List.ofFn_succ, List.ofFn_zero, List.flatten_cons, List.flatten_nil,
@@ -353,7 +353,7 @@ theorem eval_encryptSerialized (n m w η : ℕ) (publicWord : List Bool) (messag
   congr 1 with x : 1
   congr 1 with x₀ : 1
   refine congrArg (PMF.pure ∘ serializeCiphertext) ?_
-  congr 1 <;> ext k <;> simp [decodeEncCoins]
+  congr 1 <;> ext k <;> simp [decodeEncSecret, decodeEncError]
 
 /-- On canonical public-key words, serialized encryption matches typed `DualRegev.encrypt`. -/
 theorem eval_encryptSerialized_serializePublicKey {n m w η : ℕ} (pk : PublicKey n m w)
@@ -387,18 +387,18 @@ def decryptSerialized (m w : ℕ) (secretWord ciphertextWord : List Bool) : Bool
 secret and ciphertext. -/
 theorem decryptResidue_eq (m w : ℕ) (secretWord ciphertextWord : List Bool) :
     decryptResidue m w secretWord ciphertextWord =
-      ((decodeCiphertext m w ciphertextWord).2 -
+      ((decodeCiphertext m w ciphertextWord).scalar -
         castVector w (decodeSecret m secretWord) ⬝ᵥ
-          (decodeCiphertext m w ciphertextWord).1).val := by
+          (decodeCiphertext m w ciphertextWord).vector).val := by
   let value : ℤ := (Cslib.Matrix.binaryEntry (m + 1) w ciphertextWord 0 0 : ℤ) -
     ((∑ i : Fin m,
       if secretWord.getD i.val false then
         Cslib.Matrix.binaryEntry (m + 1) w ciphertextWord 0 (i.val + 1)
       else 0 : ℕ) : ℤ)
   have hcast : (value : ZMod (2 ^ w)) =
-      (decodeCiphertext m w ciphertextWord).2 -
+      (decodeCiphertext m w ciphertextWord).scalar -
         castVector w (decodeSecret m secretWord) ⬝ᵥ
-          (decodeCiphertext m w ciphertextWord).1 := by
+          (decodeCiphertext m w ciphertextWord).vector := by
     simp only [value, Int.cast_sub, Int.cast_sum, Int.cast_natCast, Nat.cast_sum, decodeCiphertext,
       decodeSecret, castVector, dotProduct, Cslib.Matrix.ofBinary_apply, Fin.val_zero,
       Fin.val_succ]
@@ -669,7 +669,7 @@ def lweExtractChallenge (m n w : ℕ) (lweWord : List Bool) (message : Bool) : L
 private theorem lweExtractPublicKey_toBinary {n m w : ℕ}
     (M : _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) :
     lweExtractPublicKey n m w (Cslib.Matrix.toBinary M) =
-      serializePublicKey (fun i j => M i.succ j.succ, fun j => M 0 j.succ) := by
+      serializePublicKey ⟨fun i j => M i.succ j.succ, fun j => M 0 j.succ⟩ := by
   unfold lweExtractPublicKey
   conv_rhs => unfold serializePublicKey; rw [Cslib.Matrix.toBinary_eq]
   simp only [List.flatMap_def, List.map_range_eq_ofFn, _root_.Matrix.of_apply]
@@ -682,7 +682,7 @@ private theorem lweExtractPublicKey_toBinary {n m w : ℕ}
 private theorem lweExtractChallenge_toBinary {n m w : ℕ}
     (M : _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) (message : Bool) :
     lweExtractChallenge m n w (Cslib.Matrix.toBinary M) message =
-      serializeCiphertext (fun i => M i.succ 0, M 0 0 + LWE.encodeBit w message) := by
+      serializeCiphertext ⟨fun i => M i.succ 0, M 0 0 + LWE.encodeBit w message⟩ := by
   unfold lweExtractChallenge
   conv_rhs => unfold serializeCiphertext; rw [Cslib.Matrix.toBinary_eq]
   simp only [List.ofFn_succ, List.ofFn_zero, List.flatten_cons, List.flatten_nil,
@@ -783,34 +783,36 @@ private noncomputable def idealCipherGame (n m w : ℕ) (adversary : Encryption.
 
 private theorem uniform_split_publicKey {m n w : ℕ} :
     (PMF.uniformOfFintype (_root_.Matrix (Fin (m + 1)) (Fin n) (ZMod (2 ^ w)))).map
-      (fun B => (((fun i j => B i.succ j, fun j => B 0 j) : PublicKey n m w))) =
+      (fun B => (⟨fun i j => B i.succ j, fun j => B 0 j⟩ : PublicKey n m w)) =
         PMF.uniformOfFintype (PublicKey n m w) := by
   relabel_uniform (fun (B : _root_.Matrix (Fin (m + 1)) (Fin n) (ZMod (2 ^ w))) =>
-    (((fun i j => B i.succ j, fun j => B 0 j) : PublicKey n m w)))
+    (⟨fun i j => B i.succ j, fun j => B 0 j⟩ : PublicKey n m w))
   · intro B₁ B₂ h
     ext i j
-    refine Fin.cases (congrFun (Prod.mk.inj h).2 j)
-      (fun k => congrFun (congrFun (Prod.mk.inj h).1 k) j) i
-  · simp only [Fintype.card_prod]
+    refine Fin.cases (congrFun (congrArg PublicKey.syndrome h) j)
+      (fun k => congrFun (congrFun (congrArg PublicKey.matrix h) k) j) i
+  · simp only [Fintype.ofEquiv_card, Fintype.card_prod]
     rw [Fintype.card_congr Matrix.of.symm, Fintype.card_congr Matrix.of.symm]
     simp [pow_succ]
 
 private theorem uniform_split_lweMatrix {m n w : ℕ} :
     (PMF.uniformOfFintype (_root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)))).map
-      (fun M => (((fun i j => M i.succ j.succ, fun j => M 0 j.succ) : PublicKey n m w),
-        ((fun i => M i.succ 0, M 0 0) : Ciphertext m w))) =
+      (fun M => ((⟨fun i j => M i.succ j.succ, fun j => M 0 j.succ⟩ : PublicKey n m w),
+        (⟨fun i => M i.succ 0, M 0 0⟩ : Ciphertext m w))) =
       (PMF.uniformOfFintype (PublicKey n m w)).bind fun pk =>
         (PMF.uniformOfFintype (Ciphertext m w)).map fun c => (pk, c) := by
   relabel_uniform (fun (M : _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) =>
-    ((((fun i j => M i.succ j.succ, fun j => M 0 j.succ) : PublicKey n m w),
-      ((fun i => M i.succ 0, M 0 0) : Ciphertext m w))))
+    ((⟨fun i j => M i.succ j.succ, fun j => M 0 j.succ⟩ : PublicKey n m w),
+      (⟨fun i => M i.succ 0, M 0 0⟩ : Ciphertext m w)))
   · intro M₁ M₂ h
-    obtain ⟨⟨hA, hu⟩, hb, hc₀⟩ := (Prod.mk.inj h).imp Prod.mk.inj Prod.mk.inj
+    obtain ⟨hpk, hc⟩ := Prod.mk.inj h
     ext i j
     refine Fin.cases
-      (Fin.cases hc₀ (fun c => congrFun hu c) j)
-      (fun r => Fin.cases (congrFun hb r) (fun c => congrFun (congrFun hA r) c) j) i
-  · simp only [Fintype.card_prod]
+      (Fin.cases (congrArg Ciphertext.scalar hc)
+        (fun c => congrFun (congrArg PublicKey.syndrome hpk) c) j)
+      (fun r => Fin.cases (congrFun (congrArg Ciphertext.vector hc) r)
+        (fun c => congrFun (congrFun (congrArg PublicKey.matrix hpk) r) c) j) i
+  · simp only [Fintype.card_prod, Fintype.ofEquiv_card]
     rw [Fintype.card_congr Matrix.of.symm, Fintype.card_congr Matrix.of.symm]
     simp
     ring
@@ -855,9 +857,9 @@ private theorem distinguishingGame_uniformEnsemble (n m w : ℕ → ℕ)
           (ProbComp.eval (adversary.choose security (serializePublicKey p.1))).bind fun choice =>
             (PMF.uniformOfFintype Bool).bind fun bit =>
               (ProbComp.eval (adversary.guess security (Encryption.ChoiceOut.state choice)
-                (serializeCiphertext (p.2.1, p.2.2 + LWE.encodeBit (w security)
+                (serializeCiphertext ⟨p.2.vector, p.2.scalar + LWE.encodeBit (w security)
                   (if bit then Encryption.ChoiceOut.msg₁ choice
-                    else Encryption.ChoiceOut.msg₀ choice))))).bind fun guess =>
+                    else Encryption.ChoiceOut.msg₀ choice)⟩))).bind fun guess =>
                 PMF.pure (guess ^^ bit)) := by
       rw [← uniform_split_lweMatrix, PMF.bind_map]
       rfl
@@ -865,10 +867,14 @@ private theorem distinguishingGame_uniformEnsemble (n m w : ℕ → ℕ)
       simp only [PMF.bind_map, PMF.bind_bind, Function.comp_def]
       pmf_swap with bit pk choice
       let msg := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
-      relabel_uniform (Equiv.addRight ((0, LWE.encodeBit (w security) msg) :
-        Ciphertext (m security) (w security)))
-      simp only [Equiv.coe_addRight, Prod.add_def, add_zero, msg]
-      rfl
+      let pad := LWE.encodeBit (w security) msg
+      let shiftEquiv :
+          Ciphertext (m security) (w security) ≃ Ciphertext (m security) (w security) :=
+        { toFun := fun c => ⟨c.vector, c.scalar + pad⟩
+          invFun := fun c => ⟨c.vector, c.scalar - pad⟩
+          left_inv := fun _ => by ext <;> simp
+          right_inv := fun _ => by ext <;> simp }
+      relabel_uniform shiftEquiv
 
 /-- The statistical hiding error `sqrt(2 ^ (w * n) / 2 ^ m)` from replacing `(A, eᵀ A)` by uniform
 `(A, u)`. -/
@@ -921,8 +927,7 @@ theorem advantage_game_le (n m w η : ℕ → ℕ) (adversary : Encryption.Adver
         ((Probability.PMF.dist_bind_le _ _ cont).trans
           (dist_keyGen_uniform_le (n security) (m security) (w security)))
       · simp only [distinguishingGame_eq_bind, realPK, cont, pmf_norm]
-      · simp only [unifPK, uniformPublicKeyWord, distinguishingGame_eq_bind, cont,
-          ← PMF.uniformOfFintype_prod, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, pmf_norm]
+      · simp only [unifPK, uniformPublicKeyWord, distinguishingGame_eq_bind, cont, pmf_norm]
     linarith
   refine hhop1.trans ((add_comm _ _).le.trans (add_le_add ?_ (by exact_mod_cast hdistPK)))
   rw [distinguishingGame_realEnsemble, distinguishingGame_uniformEnsemble]

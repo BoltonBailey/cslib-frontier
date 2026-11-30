@@ -109,7 +109,7 @@ operations on its canonical bit representation. The accuracy parameter controls 
 error; the ideal law remains `pedersenScheme.commitDist`. -/
 @[expose] noncomputable def pedersenCommitProb (n : ℕ) (key : F.PedersenKey) (message : List Bool) :
     ProbComp (List Bool × List Bool) := do
-  let r ← F.sampleExp n key.1
+  let r ← F.sampleExp n key.desc
   return F.pedersenPublicOperations.commit key message r.bits
 
 /-- Pedersen commitment sampling is uniformly strict PPT in the unary accuracy parameter, actual
@@ -119,11 +119,10 @@ theorem isPPTOn_pedersenCommitProb :
       (encPair encBits encBits)
       (fun ((n, key, msg) : ℕ × F.PedersenKey × List Bool) => F.pedersenCommitProb n key msg) := by
   let E := encPair encUnary (encPair F.pedersenScheme.encodeKey encBits)
-  have hkey : ComputableInPolyTime
-      (fun k : F.PedersenKey => (k.1, F.encode k.1 k.2))
-      F.pedersenScheme.encodeKey (encPair F.encDesc encBits) := .of_eq fun _ => rfl
-  have hd : ComputableInPolyTime (fun x : ℕ × F.PedersenKey × List Bool => x.2.1.1) E F.encDesc :=
-    (hkey.comp (by fun_prop)).fst'
+  have hd : ComputableInPolyTime
+      (fun x : ℕ × F.PedersenKey × List Bool => x.2.1.desc) E F.encDesc := by
+    dsimp only [E, pedersenScheme]
+    fun_prop
   have hr := (ComputableInPolyTime.snd E encNat).encoding_comp
   have heval := F.pedersenPublicOperations.computableInPolyTime_commit
     (key := fun p : (ℕ × F.PedersenKey × List Bool) × ℕ => p.1.2.1)
@@ -135,18 +134,19 @@ theorem isPPTOn_pedersenCommitProb :
 approximately uniform residue law. -/
 theorem eval_pedersenCommitProb (n : ℕ) (key : F.PedersenKey) (message : List Bool) :
     ProbComp.eval (F.pedersenCommitProb n key message) =
-      ((ProbComp.eval (F.sampleExp n key.1)).map
-        (Nat.cast : ℕ → ZMod (F.order key.1))).map
+      ((ProbComp.eval (F.sampleExp n key.desc)).map
+        (Nat.cast : ℕ → ZMod (F.order key.desc))).map
         (fun r =>
-          (F.encode key.1 (F.pedersenCommit key.1 key.2 (ofBits message) r), r.val.bits)) := by
+          (F.encode key.desc (F.pedersenCommit key.desc key.element (ofBits message) r),
+            r.val.bits)) := by
   simp only [pedersenCommitProb, ProbComp.eval_bind, ProbComp.eval_pure]
-  change (ProbComp.eval (F.sampleExp n key.1)).map
+  change (ProbComp.eval (F.sampleExp n key.desc)).map
       (fun r => F.pedersenPublicOperations.commit key message r.bits) = _
   rw [PMF.map_comp]
   apply PMF.map_congr_on_support
   intro r hr
-  have hlt := ProbComp.lt_of_mem_support_sampleModNat (F.prime_order key.1).pos hr
-  have hval : (r : ZMod (F.order key.1)).val = r := ZMod.val_natCast_of_lt hlt
+  have hlt := ProbComp.lt_of_mem_support_sampleModNat (F.prime_order key.desc).pos hr
+  have hval : (r : ZMod (F.order key.desc)).val = r := ZMod.val_natCast_of_lt hlt
   simp only [pedersenPublicOperations, encodePedersenCommit_encode, ofBits_bits,
     Function.comp_apply, hval]
 
@@ -158,9 +158,9 @@ theorem advantage_bind_pedersenCommitProb_le (n : ℕ) (key : F.PedersenKey)
       ((F.pedersenScheme.commitDist key message).bind continuation) ≤ 1 / 2 ^ n := by
   rw [F.eval_pedersenCommitProb]
   simpa only [pedersenScheme, pedersenCommitPairLaw, PMF.bind_map, Function.comp_def] using
-    F.advantage_bind_sampleExp_le n key.1
+    F.advantage_bind_sampleExp_le n key.desc
       (fun r => continuation
-        (F.encode key.1 (F.pedersenCommit key.1 key.2 (ofBits message) r), r.val.bits))
+        (F.encode key.desc (F.pedersenCommit key.desc key.element (ofBits message) r), r.val.bits))
 
 /-- A sampled commitment and opening verify whenever the message is valid. -/
 theorem pedersenVerify_of_mem_support_pedersenCommitProb (n : ℕ) (key : F.PedersenKey)
@@ -178,7 +178,7 @@ theorem pedersenVerify_of_mem_support_pedersenCommitProb (n : ℕ) (key : F.Pede
 theorem length_opening_pedersenCommitProb_le (n : ℕ) (key : F.PedersenKey)
     {message : List Bool} {co : List Bool × List Bool}
     (hco : co ∈ (ProbComp.eval (F.pedersenCommitProb n key message)).support) :
-    co.2.length ≤ (encNat (F.order key.1)).length := by
+    co.2.length ≤ (encNat (F.order key.desc)).length := by
   rw [F.eval_pedersenCommitProb, PMF.support_map] at hco
   obtain ⟨r, _, rfl⟩ := hco
   simpa only [encNat_apply, ← Nat.size_eq_bits_len] using
@@ -197,17 +197,12 @@ Pedersen commitment key `⟨d, (α : ZMod (F.order d)) • F.generator d⟩`. -/
 theorem isPPTOn_pedersenKeyGenProb :
     IsPPTOn (encPair encUnary F.encDesc) F.pedersenScheme.encodeKey
       (fun p : ℕ × F.Desc => F.pedersenKeyGenProb p.1 p.2) := by
-  have hpair : ComputableInPolyTime
-      (fun q : (ℕ × F.Desc) × ℕ =>
-        (q.1.2, F.smul (q.1.2, q.2, F.encode q.1.2 (F.generator q.1.2))))
-      (encPair (encPair encUnary F.encDesc) encNat) (encPair F.encDesc encBits) := by
-    fun_prop
   have hmk : ComputableInPolyTime
       (fun q : (ℕ × F.Desc) × ℕ =>
         (⟨q.1.2, (q.2 : ZMod (F.order q.1.2)) • F.generator q.1.2⟩ : F.PedersenKey))
-      (encPair (encPair encUnary F.encDesc) encNat) F.pedersenScheme.encodeKey :=
-    ComputableInPolyTime.of_enc_eq hpair fun q => by
-      simp only [pedersenScheme_encodeKey, F.smul_encode]
+      (encPair (encPair encUnary F.encDesc) encNat) F.pedersenScheme.encodeKey := by
+    dsimp only [pedersenScheme]
+    fun_prop
   unfold pedersenKeyGenProb
   exact (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).bind_with hmk.isPPTOn
 
@@ -255,38 +250,37 @@ theorem advantage_bind_pedersenKeyDistProb_le (setup : ℕ → PMF F.Desc) (n : 
 commitment using `F.pedersenCommitProb n key msg` instead of the ideal `commitDist`. -/
 noncomputable def pedersenHidingProbForKey (key : F.PedersenKey)
     (adversary : Encryption.WordAdversary) (bit : Bool) (n : ℕ) : Game := do
-  let choice ← ProbComp.eval (adversary.choose n (F.pedersenScheme.encodeKey key))
-  let msgs := choice.1
+  let ⟨⟨m₀, m₁⟩, state⟩ ← ProbComp.eval (adversary.choose n (F.pedersenScheme.encodeKey key))
   let msg :=
-    if bit && F.validPedersenMessageBool key.1 msgs.1 &&
-        F.validPedersenMessageBool key.1 msgs.2 then msgs.2
-    else msgs.1
-  let co ← ProbComp.eval (F.pedersenCommitProb n key msg)
-  ProbComp.eval (adversary.guess n choice.2 co.1)
+    if bit && F.validPedersenMessageBool key.desc m₀ &&
+        F.validPedersenMessageBool key.desc m₁ then m₁
+    else m₀
+  let ⟨commitment, _⟩ ← ProbComp.eval (F.pedersenCommitProb n key msg)
+  ProbComp.eval (adversary.guess n state commitment)
 
 private theorem advantage_pedersenHidingProbForKey_hidingForKey_le (key : F.PedersenKey)
     (adversary : Encryption.WordAdversary) (bit : Bool) (n : ℕ) :
     Game.advantage (F.pedersenHidingProbForKey key adversary bit n)
       (F.pedersenScheme.hidingForKey key adversary bit n) ≤ 1 / 2 ^ n := by
-  have hmsg (msgs : List Bool × List Bool) :
-      (if bit && F.validPedersenMessageBool key.1 msgs.1 &&
-          F.validPedersenMessageBool key.1 msgs.2 then msgs.2 else msgs.1) =
+  have hmsg (m₀ m₁ : List Bool) :
+      (if bit && F.validPedersenMessageBool key.desc m₀ &&
+          F.validPedersenMessageBool key.desc m₁ then m₁ else m₀) =
         open Classical in
-        if bit ∧ F.pedersenScheme.ValidMessage key msgs.1 ∧
-            F.pedersenScheme.ValidMessage key msgs.2 then msgs.2 else msgs.1 := by
+        if bit ∧ F.pedersenScheme.ValidMessage key m₀ ∧
+            F.pedersenScheme.ValidMessage key m₁ then m₁ else m₀ := by
     have hcond :
-        ((bit && F.validPedersenMessageBool key.1 msgs.1 &&
-            F.validPedersenMessageBool key.1 msgs.2) = true) ↔
-          (bit = true ∧ F.pedersenScheme.ValidMessage key msgs.1 ∧
-            F.pedersenScheme.ValidMessage key msgs.2) := by
+        ((bit && F.validPedersenMessageBool key.desc m₀ &&
+            F.validPedersenMessageBool key.desc m₁) = true) ↔
+          (bit = true ∧ F.pedersenScheme.ValidMessage key m₀ ∧
+            F.pedersenScheme.ValidMessage key m₁) := by
       simp only [Bool.and_eq_true, F.validPedersenMessageBool_eq_true_iff, pedersenScheme,
         and_assoc]
     classical
     exact if_ctx_congr hcond (fun _ => rfl) (fun _ => rfl)
   simp only [pedersenHidingProbForKey, CommitmentScheme.hidingForKey, PMF.monad_bind_eq_bind, hmsg]
-  exact Game.advantage_bind_le_nnreal _ _ _ fun choice =>
+  exact Game.advantage_bind_le_nnreal _ _ _ fun ⟨⟨_, _⟩, state⟩ =>
     F.advantage_bind_pedersenCommitProb_le n key _
-      (fun co => ProbComp.eval (adversary.guess n choice.2 co.1))
+      (fun ⟨commitment, _⟩ => ProbComp.eval (adversary.guess n state commitment))
 
 /-- For any non-identity commitment key `h ≠ 0`, any (even computationally unbounded)
 `Encryption.WordAdversary` has distinguishing advantage at most `2 / 2 ^ n` between `bit = false`
@@ -379,14 +373,13 @@ theorem negligible_advantage_pedersenHidingProbGame (setup : ℕ → PMF F.Desc)
 noncomputable def pedersenHidingProbExperiment (adversary : Encryption.WordAdversary)
     (bit : Bool) (n : ℕ) (d : F.Desc) : ProbComp Bool := do
   let key ← F.pedersenKeyGenProb n d
-  let choice ← adversary.choose n (F.pedersenScheme.encodeKey key)
-  let msgs := choice.1
+  let ⟨⟨m₀, m₁⟩, state⟩ ← adversary.choose n (F.pedersenScheme.encodeKey key)
   let msg :=
-    if bit && F.validPedersenMessageBool key.1 msgs.1 &&
-        F.validPedersenMessageBool key.1 msgs.2 then msgs.2
-    else msgs.1
-  let co ← F.pedersenCommitProb n key msg
-  adversary.guess n choice.2 co.1
+    if bit && F.validPedersenMessageBool key.desc m₀ &&
+        F.validPedersenMessageBool key.desc m₁ then m₁
+    else m₀
+  let ⟨commitment, _⟩ ← F.pedersenCommitProb n key msg
+  adversary.guess n state commitment
 
 /-- Evaluating `pedersenHidingProbExperiment` at a fixed group description `d` runs
 `pedersenKeyGenProb n d` followed by `pedersenHidingProbForKey`. -/
@@ -417,9 +410,6 @@ theorem isPPTOn_pedersenHidingProbExperiment {adversary : Encryption.WordAdversa
   let E1 := encPair E0 F.pedersenScheme.encodeKey
   let E2 := encPair E1 (Encryption.encChoiceOut encBits)
   let E3 := encPair E2 (encPair encBits encBits)
-  have hkey_pair : ComputableInPolyTime
-      (fun k : F.PedersenKey => (k.1, F.encode k.1 k.2))
-      F.pedersenScheme.encodeKey (encPair F.encDesc encBits) := .of_eq fun _ => rfl
   have henc : ComputableInPolyTime
       (fun k : F.PedersenKey => F.pedersenScheme.encodeKey k)
       F.pedersenScheme.encodeKey encBits := .of_eq fun _ => rfl
@@ -432,25 +422,23 @@ theorem isPPTOn_pedersenHidingProbExperiment {adversary : Encryption.WordAdversa
       (by fun_prop) (henc.comp (by fun_prop))
   have hmsg : ComputableInPolyTime
       (fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) =>
-        if bit && F.validPedersenMessageBool q.1.2.1 q.2.1.1 &&
-            F.validPedersenMessageBool q.1.2.1 q.2.1.2 then q.2.1.2
+        if bit && F.validPedersenMessageBool q.1.2.desc q.2.1.1 &&
+            F.validPedersenMessageBool q.1.2.desc q.2.1.2 then q.2.1.2
         else q.2.1.1)
       E2 encBits := by
-    have hd : ComputableInPolyTime
-        (fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) => q.1.2.1)
-        E2 F.encDesc := (hkey_pair.comp (by fun_prop)).fst'
+    dsimp only [E2, E1, pedersenScheme]
     fun_prop
   have hcommit : IsPPTOn E2 (encPair encBits encBits)
       (fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) =>
         F.pedersenCommitProb q.1.1.1 q.1.2
-          (if bit && F.validPedersenMessageBool q.1.2.1 q.2.1.1 &&
-              F.validPedersenMessageBool q.1.2.1 q.2.1.2 then q.2.1.2
+          (if bit && F.validPedersenMessageBool q.1.2.desc q.2.1.1 &&
+              F.validPedersenMessageBool q.1.2.desc q.2.1.2 then q.2.1.2
           else q.2.1.1)) :=
     F.isPPTOn_pedersenCommitProb.preprocess
       (prepare := fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) =>
         (q.1.1.1, q.1.2,
-          if bit && F.validPedersenMessageBool q.1.2.1 q.2.1.1 &&
-              F.validPedersenMessageBool q.1.2.1 q.2.1.2 then q.2.1.2
+          if bit && F.validPedersenMessageBool q.1.2.desc q.2.1.1 &&
+              F.validPedersenMessageBool q.1.2.desc q.2.1.2 then q.2.1.2
           else q.2.1.1))
       ((by fun_prop : ComputableInPolyTime _ E2 encUnary).prod
         ((by fun_prop : ComputableInPolyTime _ E2 F.pedersenScheme.encodeKey).prod hmsg))

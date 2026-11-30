@@ -57,7 +57,7 @@ certificates, and the IND-CPA security reduction to decision LWE with `m + 1` sa
 * `DualRegev.GPVTrapdoor.decrypt_encryptWithCoins_extract`: zero decryption error for keys
   extracted with a short-preimage sampler.
 * `DualRegev.dist_keyGen_uniform_le`: the generated public key is within
-  `sqrt(2 ^ (w * n) / 2 ^ m) / 2` of a uniform pair.
+  `sqrt(2 ^ (w * n) / 2 ^ m) / 2` of uniform.
 
 ## References
 
@@ -75,10 +75,46 @@ open Probability Probability.PMF
 open scoped _root_.Matrix
 
 /-- A public key `(A, u)`: `m` rows of `n` residues and a syndrome in `n` residues. -/
-abbrev PublicKey (n m w : ℕ) := Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) × (Fin n → ZMod (2 ^ w))
+@[ext]
+structure PublicKey (n m w : ℕ) where
+  /-- Public matrix `A` with `m` rows of `n` residues modulo `2 ^ w`. -/
+  matrix : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))
+  /-- Syndrome `u = eᵀ A` in `n` residues modulo `2 ^ w`. -/
+  syndrome : Fin n → ZMod (2 ^ w)
 
-/-- A ciphertext `(b, c₀)`: `m` residues and one padded residue. -/
-abbrev Ciphertext (m w : ℕ) := (Fin m → ZMod (2 ^ w)) × ZMod (2 ^ w)
+instance (n m w : ℕ) : DecidableEq (PublicKey n m w) := fun a b =>
+  decidable_of_iff (a.matrix = b.matrix ∧ a.syndrome = b.syndrome)
+    ⟨fun ⟨h₁, h₂⟩ => PublicKey.ext h₁ h₂, fun h => ⟨congrArg _ h, congrArg _ h⟩⟩
+
+instance (n m w : ℕ) : Fintype (PublicKey n m w) :=
+  Fintype.ofEquiv (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) × (Fin n → ZMod (2 ^ w)))
+    { toFun := fun p => ⟨p.1, p.2⟩
+      invFun := fun pk => (pk.matrix, pk.syndrome)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+
+instance (n m w : ℕ) : Inhabited (PublicKey n m w) := ⟨⟨0, 0⟩⟩
+
+/-- A ciphertext `(b, c₀)`: `m` vector residues and one message-carrying scalar residue. -/
+@[ext]
+structure Ciphertext (m w : ℕ) where
+  /-- Ciphertext vector `b = A s + x` in `m` residues modulo `2 ^ w`. -/
+  vector : Fin m → ZMod (2 ^ w)
+  /-- Message-carrying scalar `c₀ = ⟨u, s⟩ + x₀ + μ * 2 ^ (w - 1)` modulo `2 ^ w`. -/
+  scalar : ZMod (2 ^ w)
+
+instance (m w : ℕ) : DecidableEq (Ciphertext m w) := fun a b =>
+  decidable_of_iff (a.vector = b.vector ∧ a.scalar = b.scalar)
+    ⟨fun ⟨h₁, h₂⟩ => Ciphertext.ext h₁ h₂, fun h => ⟨congrArg _ h, congrArg _ h⟩⟩
+
+instance (m w : ℕ) : Fintype (Ciphertext m w) :=
+  Fintype.ofEquiv ((Fin m → ZMod (2 ^ w)) × ZMod (2 ^ w))
+    { toFun := fun p => ⟨p.1, p.2⟩
+      invFun := fun c => (c.vector, c.scalar)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+
+instance (m w : ℕ) : Inhabited (Ciphertext m w) := ⟨⟨0, 0⟩⟩
 
 /-- Integer vectors reduced modulo `2 ^ w`. -/
 def castVector {m : ℕ} (w : ℕ) (v : Fin m → ℤ) : Fin m → ZMod (2 ^ w) :=
@@ -87,17 +123,17 @@ def castVector {m : ℕ} (w : ℕ) (v : Fin m → ℤ) : Fin m → ZMod (2 ^ w) 
 /-- The public key `(A, eᵀ A)` of a secret `e`. -/
 def publicKeyOf {n m w : ℕ} (A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) (e : Fin m → ℤ) :
     PublicKey n m w :=
-  (A, castVector w e ᵥ* A)
+  ⟨A, castVector w e ᵥ* A⟩
 
 /-- Encrypt `μ` with secret `s` and integer errors `x`, `x₀` as
 `(A s + x, ⟨u, s⟩ + x₀ + μ * 2 ^ (w - 1))`. -/
 def encryptWithCoins {n m w : ℕ} (pk : PublicKey n m w) (μ : Bool) (s : Fin n → ZMod (2 ^ w))
     (x : Fin m → ℤ) (x₀ : ℤ) : Ciphertext m w :=
-  (pk.1 *ᵥ s + castVector w x, pk.2 ⬝ᵥ s + (x₀ : ZMod (2 ^ w)) + LWE.encodeBit w μ)
+  ⟨pk.matrix *ᵥ s + castVector w x, pk.syndrome ⬝ᵥ s + (x₀ : ZMod (2 ^ w)) + LWE.encodeBit w μ⟩
 
 /-- Decrypt by rounding `c₀ - ⟨e, b⟩`. -/
 def decrypt {m w : ℕ} (e : Fin m → ℤ) (c : Ciphertext m w) : Bool :=
-  LWE.decode w (c.2 - castVector w e ⬝ᵥ c.1)
+  LWE.decode w (c.scalar - castVector w e ⬝ᵥ c.vector)
 
 /-- The integer decryption noise `x₀ - ⟨e, x⟩`. -/
 def noise {m : ℕ} (e x : Fin m → ℤ) (x₀ : ℤ) : ℤ :=
@@ -106,8 +142,8 @@ def noise {m : ℕ} (e x : Fin m → ℤ) (x₀ : ℤ) : ℤ :=
 /-- The decryption residual: `c₀ - ⟨e, b⟩ = μ * 2 ^ (w - 1) + x₀ - ⟨e, x⟩` modulo `2 ^ w`. -/
 theorem encryptWithCoins_residual {n m w : ℕ} (A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
     (e : Fin m → ℤ) (μ : Bool) (s : Fin n → ZMod (2 ^ w)) (x : Fin m → ℤ) (x₀ : ℤ) :
-    (encryptWithCoins (publicKeyOf A e) μ s x x₀).2 -
-        castVector w e ⬝ᵥ (encryptWithCoins (publicKeyOf A e) μ s x x₀).1 =
+    (encryptWithCoins (publicKeyOf A e) μ s x x₀).scalar -
+        castVector w e ⬝ᵥ (encryptWithCoins (publicKeyOf A e) μ s x x₀).vector =
       (((μ.toNat : ℤ) * 2 ^ (w - 1) + noise e x x₀ : ℤ) : ZMod (2 ^ w)) := by
   simp only [encryptWithCoins, publicKeyOf, dotProduct_add, ← Matrix.dotProduct_mulVec]
   simp [noise, LWE.encodeBit, castVector, dotProduct]
@@ -155,7 +191,7 @@ noncomputable def encrypt {n m w : ℕ} (η : ℕ) (pk : PublicKey n m w) (μ : 
 /-- Generated keys have the form `(A, eᵀ A)` with a binary secret. -/
 theorem mem_support_keyGen {n m w : ℕ} {pk : PublicKey n m w} {e : Fin m → ℤ}
     (hkeys : (pk, e) ∈ (ProbComp.eval (keyGen n m w)).support) :
-    pk = publicKeyOf pk.1 e ∧ ∀ i, (e i).natAbs ≤ 1 := by
+    pk = publicKeyOf pk.matrix e ∧ ∀ i, (e i).natAbs ≤ 1 := by
   simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
     PMF.mem_support_pure_iff, Prod.mk.injEq] at hkeys
   obtain ⟨A, -, bits, -, rfl, rfl⟩ := hkeys
@@ -182,20 +218,27 @@ theorem keyGen_encrypt_correct {n m w η : ℕ} (hw : 0 < w) (hmargin : 4 * (m *
   rw [hpk]
   exact decrypt_encryptWithCoins _ _ μ s x x₀ hw he hx hx₀ (by simpa using hmargin)
 
-/-- The public key of a uniform binary secret is statistically close to a uniform pair. -/
+/-- The public key of a uniform binary secret is statistically close to uniform. -/
 theorem dist_keyGen_uniform_le (n m w : ℕ) :
     dist ((ProbComp.eval (keyGen n m w)).map Prod.fst)
-        (do
-          let A ← PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
-          let u ← PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))
-          return (A, u)) ≤
+        (PMF.uniformOfFintype (PublicKey n m w)) ≤
       Real.sqrt ((2 : ℝ) ^ (w * n) / (2 : ℝ) ^ m) / 2 := by
   classical
   let rowEquiv (k : ℕ) (α : Type) : (Fin k → α) ≃ Matrix (Fin 1) (Fin k) α :=
     (Equiv.funUnique (Fin 1) (Fin k → α)).symm.trans Matrix.of
+  let pkEquiv :
+      (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) × Matrix (Fin 1) (Fin n) (ZMod (2 ^ w))) ≃
+        PublicKey n m w :=
+    { toFun := fun p => ⟨p.1, p.2 0⟩
+      invFun := fun pk => (pk.matrix, rowEquiv n (ZMod (2 ^ w)) pk.syndrome)
+      left_inv := fun p => by
+        ext i j
+        · rfl
+        · simp [rowEquiv, Fin.eq_zero i]
+      right_inv := fun _ => by ext <;> rfl }
   let cont : Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) →
       Matrix (Fin 1) (Fin n) (ZMod (2 ^ w)) → PMF (PublicKey n m w) :=
-    fun A r => PMF.pure (A, r 0)
+    fun A r => PMF.pure ⟨A, r 0⟩
   have hL : (ProbComp.eval (keyGen n m w)).map Prod.fst =
       (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
         (PMF.uniformOfFintype (Matrix (Fin 1) (Fin m) Bool)).bind fun r =>
@@ -207,20 +250,17 @@ theorem dist_keyGen_uniform_le (n m w : ℕ) :
     congr 1 with A : 1
     simp only [Function.comp_def]
     congr 1 with b : 1
-    refine congrArg PMF.pure (Prod.ext rfl ?_)
+    refine congrArg PMF.pure (PublicKey.ext rfl ?_)
     funext j
     simp only [publicKeyOf, castVector, Matrix.mul_apply, Matrix.vecMul, dotProduct,
       Int.cast_natCast, Matrix.map_apply]
     rfl
-  have hR : (do
-        let A ← PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
-        let u ← PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))
-        return ((A, u) : PublicKey n m w)) =
+  have hR : PMF.uniformOfFintype (PublicKey n m w) =
       (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
         (PMF.uniformOfFintype (Matrix (Fin 1) (Fin n) (ZMod (2 ^ w)))).bind (cont A) := by
-    rw [← PMF.uniformOfFintype_map_equiv (rowEquiv n (ZMod (2 ^ w)))]
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map]
-    congr 1 with A : 1
+    rw [← PMF.uniformOfFintype_map_equiv pkEquiv, ← PMF.uniformOfFintype_prod]
+    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+    rfl
   rw [hL, hR]
   simpa [pow_mul] using
     BitString.SubsetSum.dist_bind_mul_le (q := 2 ^ w) (m := m) (d := n) (Rows := Fin 1) cont
@@ -265,7 +305,7 @@ theorem decrypt_encryptWithCoins_extract {bound η : ℕ} (T : GPVTrapdoor n m w
     (μ : Bool) (s : Fin n → ZMod (2 ^ w)) (x : Fin m → ℤ) (x₀ : ℤ) (hw : 0 < w)
     (hx : ∀ i, (x i).natAbs ≤ η) (hx₀ : x₀.natAbs ≤ η)
     (hmargin : 4 * (m * (bound * η) + η) < 2 ^ w) :
-    decrypt e (encryptWithCoins (keys.1, u) μ s x x₀) = μ := by
+    decrypt e (encryptWithCoins ⟨keys.1, u⟩ μ s x x₀) = μ := by
   obtain ⟨hu, hshort⟩ := hT keys hkeys u e he
   simpa only [publicKeyOf, hu] using decrypt_encryptWithCoins keys.1 e μ s x x₀ hw hshort hx hx₀
     hmargin
