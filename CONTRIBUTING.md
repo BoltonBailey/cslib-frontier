@@ -48,7 +48,10 @@ the lines of each entry three ways, so edits to different lines of one entry mer
 `git config merge.sourcesmd.driver 'python3 scripts/resolve_sources_conflict.py --driver %O %A %B'`.
 That file has one sentence per line, so that such edits touch different lines;
 `python3 scripts/sources_format.py --write` writes it so, and `scripts/check_operator_manual.py`
-reports lines that are not.
+reports lines that are not. `references.bib` is canonical for citations; `python3
+scripts/check_bib_sources.py --check` validates its field and identifier hygiene and cross-indexes
+`manual/sources.md` against it (`--report` prints an alignment summary and `--export-json FILE`
+writes the unified JSON index).
 The `mk_all` import aggregates list their imports in hash order rather than alphabetically, so
 branches adding modules to one directory rarely conflict (#8486). Their opt-in driver merges the
 import lines as sets and writes them in that order:
@@ -227,7 +230,8 @@ entry is a note that a hit is known (an algebraic helper whose name and docstrin
 premise that the rule allows but the scan cannot tell apart, or a misformalization tracked under
 #5293). It is not a clearance, and the number of entries does not measure progress.
 `--update-baseline` records the hits of the changed modules, each with a `why`; `--list` shows
-every hit; `--base REF` without `--advisory` enforces the baseline locally.
+every hit; `--base REF` without `--advisory` enforces the baseline locally; `--json FILE` and
+`--summary-json` emit structured hit and stale-baseline metrics.
 
 The scan supplements review: a clean run is not evidence that a security theorem is right. It
 does not judge vacuous or misdefined notions, games and assumptions; a wrong or nonstandard
@@ -249,23 +253,25 @@ theorem concludes an efficiency certificate that mentions it (`IsPPT…`, `IsOra
 `ComputableIn…` and similar; a query bound does not count), when it is an `abbrev` of certified
 reductions, or when a certified definition such as its word-level program applies it.
 
-The scan is advisory, as the premise scan is: it points a reviewer at reductions with no
-efficiency certificate, and CI prints the differences from
-`scripts/reduction_witnesses_baseline.json` in the changed modules without failing. An uncertified
-reduction is a prompt to look, not a debt. A hardness assumption stated for a fixed efficient
-adversary class cannot be applied to it without a certificate, so what the reviewer checks is the
-theorem that uses it. The baseline notes the known ones, one per line: a `gap` has no witness and
-names the issue that tracks it; an `exempt` entry needs none (an information-theoretic bound, or
-a definition that is not a reduction, such as a scheme built from a component); a
-`via_certified_program` entry names a certified program that runs the reduction, the program's
-witness, an equation between the two laws and the headline that applies the assumption to the
-program, which the Lean pass looks up and `--report` lists. The script's docstring gives the
-fields and what the pass does and does not verify. An entry is not a clearance, and the counts by
-kind do not measure progress: do not open a pull request whose purpose is to move entries between
-kinds. `--list` shows every reduction with its certificate. The scan does not see a reduction
-written inline in a bound, a bound without an advantage-named constant, a simulator or extractor
-on the bounded side, or an attack, and it does not judge whether a witness assumes only the
-adversary's certificate; review covers these.
+Pull requests enforce `scripts/reduction_witnesses_baseline.json` in the changed modules (`--base
+REF`), while merge groups do not enforce the step and pushes to `main` print a full `--report`
+without failing (`--advisory` prints differences without failing locally). When a reduction gains an
+efficiency witness, drop its stale baseline entry in the same PR with `--update-baseline` so the
+witness cannot silently regress; when a PR introduces an uncertified reduction, prove `isPPT_…` or
+`isOraclePPT_…` for it (or for the word-level program that runs it), or record a justified entry if
+none applies. A `gap` has no witness and names the issue that tracks it; an `exempt` entry needs
+none (an information-theoretic bound, or a definition that is not a reduction, such as a scheme
+built from a component); a `via_certified_program` entry names a certified program that runs the
+reduction, the program's witness, an equation between the two laws and the headline that applies
+the assumption to the program, which the Lean pass looks up and `--report` lists. The script's
+docstring gives the fields and what the pass does and does not verify. An entry is a record that
+the item is known, not a security clearance, and the counts by kind do not measure progress: do not
+open a pull request whose purpose is to move entries between kinds. `--list` shows every reduction
+with its certificate; `--json FILE` and `--summary-json` emit machine-readable reduction, witness
+and stale-baseline data. The scan does not see a reduction written inline in a bound, a bound
+without an advantage-named constant, a simulator or extractor on the bounded side, or an attack,
+and it does not judge whether a witness assumes only the adversary's certificate; review covers
+these.
 
 **Named assumptions** ([#5578](https://github.com/cslib-community/cslib-frontier/issues/5578)). Each
 named assumption that a Crypto theorem takes belongs in the
@@ -290,7 +296,8 @@ fails as well. The check covers the whole library, so pull requests and merge gr
 it, and a merge group in which two pull requests conflict only in meaning (say, both register the
 same assumption) ejects the later one instead of landing it; pushes to `main` only report. To
 register a new assumption, add its row, cite its source in its docstring, and link a nonvacuity test
-where one is easy; `--list` prints the theorems that rest on each assumption. A row drops "locator
+where one is easy; `--list` prints the theorems that rest on each assumption, and `--json FILE` /
+`--summary-json` export the full assumption-to-theorem graph and baseline metrics. A row drops "locator
 not verified" only in a pull request whose body records the source check, confirmed by its reviewer.
 The check does not judge whether a definition matches its source, whether a locator is right, or
 whether a theorem that claims a cited result rests on the source's assumption with the source's

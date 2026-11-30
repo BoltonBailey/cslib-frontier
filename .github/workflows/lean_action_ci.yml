@@ -99,6 +99,12 @@ jobs:
         run: python3 -B scripts/check_operator_manual.py
       - name: "Source hygiene"
         run: python3 -B scripts/check_hygiene.py --check-simp
+      # Cross-index references.bib (canonical) with manual/sources.md: reject malformed entries,
+      # unsorted or duplicate keys, duplicate DOIs/arXiv/IACR IDs, broken key references, and new
+      # manual/sources.md literature entries without a matching references.bib entry (#9550).
+      # Sources only: no Lean.
+      - name: "Bibliography cross-index"
+        run: python3 -B scripts/check_bib_sources.py --check
       # `TimeM` annotations are unchecked, so all running-time bounds must use checked machine
       # models and `TimeM` is permanently forbidden (policy/statements.md#running-time-claims;
       # #7636, #6301). Sources only: no Lean.
@@ -469,12 +475,14 @@ jobs:
         continue-on-error: true
         run: python3 -B scripts/check_security_premises.py --report
       # Each explicit reduction needs an efficiency witness (AGENTS.md, "Security theorems";
-      # #5293). scripts/check_reduction_witnesses.py reads the built .olean files, finds the
-      # reductions that public theorems state advantage bounds with, and compares those without
-      # an efficiency certificate with the known ones in scripts/reduction_witnesses_baseline.json.
-      # It is advisory, with the scope, events and failure conditions of the security premise
-      # report above.
-      - name: "Reduction witness report (changed modules)"
+      # #5293, #9550). scripts/check_reduction_witnesses.py reads the built .olean files, finds the
+      # reductions that public theorems state advantage bounds with, and compares those without an
+      # efficiency certificate with scripts/reduction_witnesses_baseline.json. Pull requests
+      # enforce the baseline in the modules they change (or across the library when the checker or
+      # its baseline changes), dropping stale entries when reductions are certified so resolved
+      # gaps do not regress; merge groups stay non-blocking so queued PRs do not collide on lowered
+      # entries, and pushes to `main` print the full report.
+      - name: "Reduction witness ratchet (changed modules)"
         if: github.event_name == 'pull_request'
         env:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
@@ -483,7 +491,7 @@ jobs:
           BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_reduction_witnesses.py --base "$BASE" --advisory
+          python3 -B scripts/check_reduction_witnesses.py --base "$BASE"
       - name: "Reduction witness report"
         if: github.event_name == 'push'
         continue-on-error: true

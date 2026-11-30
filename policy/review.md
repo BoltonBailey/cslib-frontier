@@ -66,10 +66,11 @@ orâ€”when the conditional statement is a useful, non-vacuous intermediate stepâ€
 [Faithful headlines](statements.md#faithful-headlines): such a helper is permitted provided the published
 theorem stays open and the helper never occupies its name, PR title or
 [results inventory](../results/README.md) entry. Also check that the change removes or demotes any
-stand-in it supersedes (rule 4). In `Cslib.Crypto`, read what the advisory reports of
-`scripts/check_security_premises.py` and `scripts/check_reduction_witnesses.py` print for the
-changed modules ([Security theorems](statements.md#security-theorems)): each item is a prompt to
-open a statement, a baseline entry does not clear one, and a clean report is not evidence.
+stand-in it supersedes (rule 4). In `Cslib.Crypto`, read what the advisory report of
+`scripts/check_security_premises.py` and the reduction-witness check
+`scripts/check_reduction_witnesses.py` report for the changed modules and baseline
+([Security theorems](statements.md#security-theorems)): each item is a prompt to open a statement,
+a baseline entry does not clear one, and a clean report is not evidence.
 
 **Ask what should not exist.** For each new public declaration, definition, file and test, ask
 whether the library is better with it ([taste.md](taste.md)). Is it used by a caller in this PR, by

@@ -42,6 +42,7 @@ SOURCE_CHECK_NAMES = frozenset({
     "Test Python tooling",
     "Operator manual links and excerpts",
     "Source hygiene",
+    "Bibliography cross-index",
     "Forbid TimeM",
     "Encoding readability ratchet (changed modules)",
     "Encoding readability report",

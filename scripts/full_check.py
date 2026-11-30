@@ -65,6 +65,7 @@ STEPS = (
     # runs first.
     Step("Test Python tooling", ("python3 -m unittest discover -s scripts -p 'test_*.py'",)),
     Step("Source hygiene", ("python3 -B scripts/check_hygiene.py --check-simp",)),
+    Step("Bibliography cross-index", ("python3 -B scripts/check_bib_sources.py --check",)),
     Step("Forbid TimeM", ("python3 -B scripts/check_timem.py --report",)),
     Step("Encoding readability ratchet (changed modules)",
          ('python3 -B scripts/check_encoding_readability.py --base "$BASE"',)),
@@ -98,12 +99,12 @@ STEPS = (
           "python3 -B -m unittest scripts/test_parallel_defs.py",
           "python3 -B -m unittest scripts/test_check_init_imports.py")),
     Step("Tidy statement ratchet", ("python3 -B scripts/check_tidy_surface.py",)),
-    # Advisory: these two fail when the scan cannot run or the baseline is malformed, never on
-    # what the scan finds. Run the command by hand to read that.
+    # Advisory: fails when the scan cannot run or the baseline is malformed, never on what the
+    # scan finds. Run the command by hand to read that.
     Step("Security premise report (changed modules)",
          ('python3 -B scripts/check_security_premises.py --base "$BASE" --advisory',)),
-    Step("Reduction witness report (changed modules)",
-         ('python3 -B scripts/check_reduction_witnesses.py --base "$BASE" --advisory',)),
+    Step("Reduction witness ratchet (changed modules)",
+         ('python3 -B scripts/check_reduction_witnesses.py --base "$BASE"',)),
     Step("Named assumptions (whole library)",
          ("python3 -B scripts/check_hardness_assumptions.py",)),
     Step("Result registry references", ("python3 -B scripts/results_registry.py --compiled",)),

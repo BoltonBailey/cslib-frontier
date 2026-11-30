@@ -19,7 +19,9 @@ groups.
 
 - Registries are kept current: the
   [assumptions inventory](programs-crypto-and-probability/assumptions.md), the
-  [bibliography](sources.md) and the [results inventory](../results/README.md). A change to a
+  [bibliography](sources.md) (companion reading and provenance notes cross-indexed against the
+  canonical citation database [references.bib](../references.bib) by
+  `scripts/check_bib_sources.py`) and the [results inventory](../results/README.md). A change to a
   fact one of them records updates it in the same PR.
 - Procedure pages are updated only when a procedure or role changes: the
   [workflows](workflows/index.md), [README.md](README.md), [BUILD.md](BUILD.md),
@@ -65,7 +67,16 @@ with the untracked book products.
    locators inside citation link labels (which the PDF drops), that `sources.md` has one
    sentence per line (`python3 scripts/sources_format.py --write`),
    the book's chapter lists, excerpt registration and unique exact excerpt matches in
-   current source; its controls exercise failure and recovery. In a frozen page it checks the
+   current source; its controls exercise failure and recovery. When editing [references.bib](../references.bib)
+   or [sources.md](sources.md), also run `python3 scripts/check_bib_sources.py --check`, which CI's
+   `source-checks` job runs: [references.bib](../references.bib) is the single canonical citation
+   database (kept sorted by key), while [sources.md](sources.md) holds companion inspection and
+   provenance notes whose literature entries must each match a `references.bib` key (by explicit
+   ``bibliography key `Key` `` note, DOI, arXiv/IACR/ECCC identifier, URL, ISBN or normalized
+   title, author and year). Pass `--report` for a Markdown alignment and citation-coverage report,
+   or `--export-json FILE` to emit the unified bibliography JSON joining BibTeX metadata, edition
+   and locator notes, matched `sources.md` prose notes and citing module and result counts.
+   In a frozen page `check_operator_manual.py` checks the
    page's own markup and its links to other frozen pages, but not its links to Lean source or
    to maintained pages, and `--fix-anchors` leaves frozen pages alone. Links from maintained
    pages into frozen ones are checked.

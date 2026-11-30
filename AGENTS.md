@@ -145,8 +145,8 @@ or *vocabulary*. A row says "locator not verified" until a reviewer has confirme
 the source. A theorem claiming a cited result rests on the source's assumption, on one review
 accepts as the same in another formal setting, or on one the source's implies; otherwise it is a
 stand-in. A novel assumption may support a result presented as original and named for it.
-`scripts/check_hardness_assumptions.py` checks the inventory; the premise and reduction-witness
-scans are advisory. None replaces semantic review.
+`scripts/check_hardness_assumptions.py` checks the inventory; PRs ratchet reduction witnesses;
+the premise scan is advisory. None replaces review.
 
 ## Review cycle
 

@@ -323,10 +323,11 @@ to an honestly named and documented helper, and updates its ROADMAP, maintained 
 [results inventory](../results/README.md) mentions ([Faithful headlines](#faithful-headlines); #5293).
 
 `scripts/check_hardness_assumptions.py` checks that named assumptions are listed in the inventory
-and documented. `scripts/check_security_premises.py` and `scripts/check_reduction_witnesses.py`
-are advisory searches: after a build they point a reviewer at premises about a constructed object
-and at reductions with no efficiency certificate, and CI prints what they find in a pull request's
-changed modules without failing ([details](../CONTRIBUTING.md#library-quality-standard)). A
+and documented. After a build, `scripts/check_security_premises.py` points a reviewer at premises
+about a constructed object (printed as an advisory report in a pull request's changed modules
+without failing), and `scripts/check_reduction_witnesses.py` enforces the reduction-witness
+baseline in a pull request's changed modules while keeping merge groups non-blocking and printing
+the full report on pushes to `main` ([details](../CONTRIBUTING.md#library-quality-standard)). A
 flagged item is a prompt to open the statement, not a debt. An entry in either baseline is a note
 that the item is known, not a clearance, and the number of entries is not a measure of progress.
 Do not open a pull request whose purpose is to move entries between kinds; the work is on the
