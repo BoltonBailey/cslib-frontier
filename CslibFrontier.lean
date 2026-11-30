@@ -9217,6 +9217,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.DeutschJozsa
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Asymptotics
 public import CslibFrontier.Crypto.Computational.ElGamal.StronglyUnpredictable
 public import CslibFrontier.Computability.Complexity.Classes.NP.UniversalSearch
+public import CslibFrontier.Algorithms.Lean.MaxCut.GoemansWilliamsonCurve
 public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
 public import CslibFrontier.Computability.Automata.MPDA.Basic
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.ForestIntervals
