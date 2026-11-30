@@ -33,6 +33,8 @@ whose critical bid is the highest other bid. Consequently the Vickrey payment is
 * `SingleParameter.Vickrey.highestOtherBid`: `max(0, maxⱼ≠ᵢ bⱼ)`.
 * `SingleParameter.Vickrey.mechanism`: the Vickrey auction.
 * `SingleParameter.Vickrey.singleItemFeasible`: 0-1 allocations with at most one winner.
+* `SingleParameter.Vickrey.singleItemSimplex`: randomized single-item allocations in the
+  probability simplex (`0 ≤ yᵢ` and `∑ᵢ yᵢ ≤ 1`).
 
 ## Main results
 
@@ -58,7 +60,29 @@ public section
 
 namespace Cslib.GameTheory.SingleParameter.Vickrey
 
-variable {ι : Type*} [LinearOrder ι]
+variable {ι : Type*}
+
+/-- Feasible allocations of a single item: 0-1 vectors with at most one winner. -/
+@[expose] def singleItemFeasible [Fintype ι] : Set (ι → ℝ) :=
+  {y | (∀ i, y i = 0 ∨ y i = 1) ∧ ∑ i, y i ≤ 1}
+
+/-- Randomized single-item feasible allocations (the probability simplex
+`{y | (∀ i, 0 ≤ y i) ∧ ∑ i, y i ≤ 1}`): bidder `i` receives the item with probability `y i ≥ 0`
+and the total allocation probability is at most `1` ([Myerson1981], §3 eq. (3.3);
+[HartlineKarlin2007], §13.1.2, p. 334). -/
+@[expose] def singleItemSimplex [Fintype ι] : Set (ι → ℝ) :=
+  {y | (∀ i, 0 ≤ y i) ∧ ∑ i, y i ≤ 1}
+
+theorem singleItemFeasible_subset_singleItemSimplex [Fintype ι] :
+    (singleItemFeasible : Set (ι → ℝ)) ⊆ singleItemSimplex := fun _ hy =>
+  ⟨fun i => by rcases hy.1 i with h | h <;> simp [h], hy.2⟩
+
+theorem abs_le_one_of_mem_singleItemSimplex [Fintype ι] {y : ι → ℝ}
+    (hy : y ∈ singleItemSimplex) (i : ι) : |y i| ≤ 1 := by
+  rw [abs_of_nonneg (hy.1 i)]
+  exact (Finset.single_le_sum (fun j _ => hy.1 j) (Finset.mem_univ i)).trans hy.2
+
+variable [LinearOrder ι]
 
 /-- Bidder `i` wins the Vickrey auction on bids `b`: no bid exceeds `bᵢ`, and bidders with a
 smaller index bid strictly less (ties go to the smallest index). -/
@@ -67,10 +91,6 @@ smaller index bid strictly less (ties go to the smallest index). -/
 open Classical in
 /-- The Vickrey allocation rule: the winner gets the item. -/
 @[expose] noncomputable def allocation (b : ι → ℝ) (i : ι) : ℝ := if Wins b i then 1 else 0
-
-/-- Feasible allocations of a single item: 0-1 vectors with at most one winner. -/
-@[expose] def singleItemFeasible [Fintype ι] : Set (ι → ℝ) :=
-  {y | (∀ i, y i = 0 ∨ y i = 1) ∧ ∑ i, y i ≤ 1}
 
 /-- The winner is unique. -/
 theorem Wins.unique {b : ι → ℝ} {i j : ι} (hi : Wins b i) (hj : Wins b j) : i = j := by

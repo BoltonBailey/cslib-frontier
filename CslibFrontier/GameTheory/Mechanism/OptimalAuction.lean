@@ -310,14 +310,16 @@ theorem reserveAllocation_mem_singleItemFeasible (φ : ℝ → ℝ) (b : ι → 
       (allocation_mem_singleItemFeasible b).2⟩
 
 /-- For i.i.d. bidders with a common virtual valuation `φ`, nondecreasing on `(0, ∞)` with
-`φ(0) ≤ 0` (which holds for every `virtualValue` by `virtualValue_le`), awarding the item to the
-highest bidder when its bid is positive and its virtual valuation is nonnegative maximizes virtual
-welfare ([Roughgarden2013CS364A], Lecture 5, §3.1). -/
+`φ(0) ≤ 0` (which holds for every `virtualValue` by `virtualValue_le`), awarding the item
+deterministically to the highest bidder when its bid is positive and its virtual valuation is
+nonnegative maximizes virtual welfare over all (possibly randomized) single-item allocations in
+`singleItemSimplex` ([Myerson1981], §3 eq. (3.3); [Roughgarden2013CS364A], Lecture 5, §3.1). -/
 theorem isVirtualWelfareMaximizing_reserveAllocation {φ : ℝ → ℝ} (hφ : MonotoneOn φ (Ioi 0))
     (hφ0 : φ 0 ≤ 0) :
-    IsVirtualWelfareMaximizing (fun _ => φ) singleItemFeasible (reserveAllocation (ι := ι) φ) := by
+    IsVirtualWelfareMaximizing (fun _ => φ) singleItemSimplex (reserveAllocation (ι := ι) φ) := by
   intro b hb
-  refine ⟨reserveAllocation_mem_singleItemFeasible φ b, fun y hy => ?_⟩
+  refine ⟨singleItemFeasible_subset_singleItemSimplex
+      (reserveAllocation_mem_singleItemFeasible φ b), fun y hy => ?_⟩
   rcases isEmpty_or_nonempty ι with hι | hι
   · simp only [Finset.univ_eq_empty, Finset.sum_empty, le_refl]
   obtain ⟨w, hw⟩ := exists_wins b
@@ -328,10 +330,9 @@ theorem isVirtualWelfareMaximizing_reserveAllocation {φ : ℝ → ℝ} (hφ : M
       · exact le_max_right _ _
       · have hbw : b j ≤ b w := (hw j hj).1
         exact (hφ hjpos (hjpos.trans_le hbw) hbw).trans (le_max_right _ _)
-  have hy0 (j : ι) : 0 ≤ y j := by rcases hy.1 j with h | h <;> simp [h]
   have hL : ∑ j, φ (b j) * y j ≤ max 0 (φ (b w)) :=
     calc ∑ j, φ (b j) * y j ≤ ∑ j, max 0 (φ (b w)) * y j :=
-          Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_right (hle j) (hy0 j)
+          Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_right (hle j) (hy.1 j)
       _ = max 0 (φ (b w)) * ∑ j, y j := (Finset.mul_sum _ _ _).symm
       _ ≤ max 0 (φ (b w)) * 1 := mul_le_mul_of_nonneg_left hy.2 (le_max_left _ _)
       _ = max 0 (φ (b w)) := mul_one _
@@ -345,25 +346,27 @@ theorem isVirtualWelfareMaximizing_reserveAllocation {φ : ℝ → ℝ} (hφ : M
       rw [reserveAllocation_eq_zero_iff.2 fun h => h0 h.2, mul_zero, max_eq_left hφle]
   exact hR ▸ hL
 
-/-- **Myerson's optimal single-item auction** ([Roughgarden2013CS364A], Lecture 5, §3.1).
+/-- **Myerson's optimal single-item auction** ([Myerson1981], §3; [Roughgarden2013CS364A],
+Lecture 5, §3.1).
 
 Setting: bidders are i.i.d. with a regular distribution `μ` that has density `f` on `[0, h]`.
 
-Conclusion: every DSIC, individually rational single-item mechanism has expected revenue at most
-that of awarding the item to the highest bidder when its bid is positive and its virtual valuation
-is nonnegative, and charging Myerson's payments (which is itself DSIC by
-`isMonotone_reserveAllocation` and `myerson_isDSIC`, and individually rational by `myerson_isIR`).
-By `myersonPayment_reserveAllocation` and `IsRegular.isReserveThreshold` this is the Vickrey
-auction with reserve price `reservePrice (virtualValue μ f)`. -/
+Conclusion: every DSIC, individually rational (possibly randomized) single-item mechanism with
+allocations in the probability simplex `singleItemSimplex` (`0 ≤ xᵢ`, `∑ᵢ xᵢ ≤ 1`) has expected
+revenue at most that of deterministically awarding the item to the highest bidder when its bid is
+positive and its virtual valuation is nonnegative, and charging Myerson's payments (which is itself
+DSIC by `isMonotone_reserveAllocation` and `myerson_isDSIC`, and individually rational by
+`myerson_isIR`). By `myersonPayment_reserveAllocation` and `IsRegular.isReserveThreshold` this is
+the Vickrey auction with reserve price `reservePrice (virtualValue μ f)`. -/
 theorem integral_sum_payment_le_reserve {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal}
     {h : ℝ} (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) {M : Mechanism ι}
-    (hM : M.IsDSIC) (hIR : M.IsIR) (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemFeasible)
+    (hM : M.IsDSIC) (hIR : M.IsIR) (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
     (hMm : ∀ i, Measurable fun v => M.allocation v i) :
     ∫ v, ∑ i, M.payment v i ∂Measure.pi (fun _ : ι => μ) ≤
       ∫ v, ∑ i, (myerson (reserveAllocation (virtualValue μ f))).payment v i
         ∂Measure.pi (fun _ : ι => μ) :=
-  integral_sum_payment_le_myerson (fun _ => hμ)
-    (fun y hy i => by rcases hy.1 i with h | h <;> rw [h] <;> norm_num)
+  integral_sum_payment_le_myerson (X := singleItemSimplex) (fun _ => hμ)
+    (fun _ hy i => ⟨hy.1 i, (abs_le.1 (abs_le_one_of_mem_singleItemSimplex hy i)).2⟩)
     (isVirtualWelfareMaximizing_reserveAllocation (hreg.strictMonoOn_Ioi hμ).monotoneOn
       (virtualValue_le μ f 0))
     (fun i => measurable_reserveAllocation hμ.measurable_virtualValue i) hM hIR hMX hMm
@@ -391,15 +394,16 @@ theorem myersonPayment_reserveAllocation {φ : ℝ → ℝ} (hφ : MonotoneOn φ
   rw [← criticalBid_mul_eq_myersonPayment (isMonotone_reserveAllocation hφ)
     (isBinary_reserveAllocation φ) hb i, criticalBid_reserveAllocation hr]
 
-/-- **The second-price auction with reserve price `r` is optimal** ([Roughgarden2013CS364A],
-Lecture 5, §3.1). Bidders are i.i.d. with a regular distribution `μ` that has density `f` on
-`[0, h]`, and `r = reservePrice (virtualValue μ f)`. Every DSIC, individually rational
-single-item mechanism has expected revenue at most that of selling to the highest bidder, if its
-bid is positive with nonnegative virtual valuation, at price `max(r, highest other bid)`. -/
+/-- **The second-price auction with reserve price `r` is optimal** ([Myerson1981], §3;
+[Roughgarden2013CS364A], Lecture 5, §3.1). Bidders are i.i.d. with a regular distribution `μ` that
+has density `f` on `[0, h]`, and `r = reservePrice (virtualValue μ f)`. Every DSIC, individually
+rational (possibly randomized) single-item mechanism with allocations in `singleItemSimplex` has
+expected revenue at most that of deterministically selling to the highest bidder, if its bid is
+positive with nonnegative virtual valuation, at price `max(r, highest other bid)`. -/
 theorem integral_sum_payment_le_secondPriceReserve {μ : Measure ℝ} [IsProbabilityMeasure μ]
     {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h)
     {M : Mechanism ι} (hM : M.IsDSIC) (hIR : M.IsIR)
-    (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemFeasible)
+    (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
     (hMm : ∀ i, Measurable fun v => M.allocation v i) :
     ∫ v, ∑ i, M.payment v i ∂Measure.pi (fun _ : ι => μ) ≤
       ∫ v, ∑ i, max (reservePrice (virtualValue μ f)) (highestOtherBid v i) *

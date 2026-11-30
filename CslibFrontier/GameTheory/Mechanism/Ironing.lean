@@ -32,49 +32,47 @@ implemented truthfully ([HartlineKarlin2007], Lemma 13.12, p. 337). Myerson's ir
 monotone *ironed virtual valuation* `φ̄ᵢ` whose cumulative tail integrals dominate those of `φᵢ`,
 with equality at `0` and local constancy wherever cumulative slack is positive.
 
-This module develops five parts extending `CslibFrontier/GameTheory/Mechanism/OptimalAuction.lean`:
+This module develops five parts extending `CslibFrontier/GameTheory/Mechanism/OptimalAuction.lean`
+(see `CslibFrontier/GameTheory/Mechanism/ConstructiveIroning.lean` for the unconditional
+concave-envelope construction of continuous and discrete ironed virtual valuations and the
+unconditional DSIC and Bayes–Nash / BIC irregular optimal auction theorems):
 
-1. **Continuous Myerson ironing and conditional optimality step** (`IsIronedVirtualValue`,
+1. **Continuous Myerson ironing inequalities** (`IsIronedVirtualValue`,
    `IsIronedVirtualValue.integral_virtualValue_mul_le`,
    `IsIronedVirtualValue.integral_virtualValue_mul_eq`,
-   `integral_sum_payment_le_ironed_myerson_of_isIronedVirtualValue`,
-   `Vickrey.integral_sum_payment_le_ironed_of_isIronedVirtualValue`): via a layer-cake and Fubini
-   representation of arbitrary measurable monotone allocation curves, every monotone curve has
-   expected virtual surplus at most its expected ironed virtual surplus, with equality whenever the
-   allocation rule is constant across pooled intervals. Given caller-supplied ironed virtual
-   valuations `φBarᵢ` (constructive convex-hull existence of `IsIronedVirtualValue` from arbitrary
-   `HasValueDensity` is tracked in #7789), maximizing ironed virtual welfare with
-   ironed-bid-dependent tie-breaking is monotone, DSIC, individually rational, and maximizes
-   expected seller revenue among all DSIC, IR mechanisms.
+   `Mechanism.IsDSIC.integral_sum_payment_le_ironed`,
+   `integral_sum_myersonPayment_eq_ironed`): via a layer-cake and Fubini representation of
+   arbitrary measurable monotone allocation curves, every monotone curve has expected virtual
+   surplus at most its expected ironed virtual surplus, with equality whenever the allocation rule
+   is constant across pooled intervals.
 2. **Necessity of monotone virtual valuations** (`isMonotone_virtualSurplusMaximizer_iff`,
    `not_isImplementable_of_isVirtualWelfareMaximizing`,
    `not_isImplementable_iid_of_virtualValue_gt`): the converse direction of
    [HartlineKarlin2007], Lemma 13.12 (p. 337), both across linear seller-cost environments and in
    zero-cost single-item auctions.
 3. **Seller production costs and reservation value `v₀ ≥ 0`**
-   (`Mechanism.IsDSIC.integral_profit_le_virtualSurplus_sub_cost`,
-   `Vickrey.integral_profit_le_sellerReserve`,
-   `Vickrey.integral_profit_le_ironed_sellerReserve_of_isIronedVirtualValue`):
+   (`Mechanism.IsDSIC.integral_profit_eq_virtualSurplus_sub_cost`,
+   `Mechanism.IsDSIC.integral_profit_le_virtualSurplus_sub_cost`,
+   `Vickrey.integral_profit_le_sellerReserve`):
    [HartlineKarlin2007], Definition 13.9, Theorem 13.10 (p. 336), and Exercise 13.1 (p. 360),
    showing that for i.i.d. regular bidders and seller valuation `v₀ ≥ 0`, `VA_{φ⁻¹(v₀)}` maximizes
-   expected seller profit, together with the conditional irregular optimality step given ironed
-   virtual valuations.
+   expected seller profit. For the unconditional irregular and BIC seller-reserve theorems, see
+   `CslibFrontier/GameTheory/Mechanism/ConstructiveIroning.lean`.
 4. **Monopoly pricing `opt(F)` and optimal Bayesian digital goods without regularity**
    (`IsMonopolyPrice`, `postedPriceDigitalGoods`,
    `integral_sum_payment_le_postedPriceDigitalGoods`): [HartlineKarlin2007], Definition 13.17 and
    Theorem 13.18 (p. 338), proved for arbitrary probability measures concentrated on `[0, hᵢ]`
    without regularity or density assumptions, together with `opt(F) = φ⁻¹(0)` for regular
    densities (`IsRegular.isMonopolyPrice_reservePrice`).
-5. **Discrete finite-support virtual valuations, discrete ironing, `DOP`, and single-item `EM`**
-   (`DiscretePrior`, `DiscretePrior.virtualValue`, `IsDiscreteIronedVirtualValue`,
-   `expectedDiscreteSumPayment_le_ironed_of_isDiscreteIronedVirtualValue`,
-   `empiricalMonopolyPrice`, `dopMechanism`, `dopBadBids`, `empiricalSingleItemMechanism`):
-   [HartlineKarlin2007], Exercise 13.3 (p. 360) via summation by parts, discrete ironing inequality
-   and conditional optimality step via Abel summation (discrete concave-envelope existence tracked
-   in #7789), Definitions 13.19–13.21 and the parametric `k²`-bidder generalization of
-   Example 13.23 (pp. 339–340) proving unbounded `k` vs. `k²` gap for `DOP`, and Exercise 13.4
-   (p. 360) showing that single-item `EM` (`VA_{opt(F_{b₋ᵢ})}`) collapses identically to the
-   reserve-free Vickrey auction.
+5. **Discrete finite-support virtual valuations, discrete ironing inequalities, `DOP`, and
+   single-item `EM`** (`DiscretePrior`, `DiscretePrior.virtualValue`,
+   `IsDiscreteIronedVirtualValue`, `empiricalMonopolyPrice`, `dopMechanism`, `dopBadBids`,
+   `empiricalSingleItemMechanism`):
+   [HartlineKarlin2007], Exercise 13.3 (p. 360) via summation by parts, discrete ironing
+   inequality and pooling equality via Abel summation, Definitions 13.19–13.21 and the parametric
+   `k²`-bidder generalization of Example 13.23 (pp. 339–340) proving unbounded `k` vs. `k²` gap
+   for `DOP`, and Exercise 13.4 (p. 360) showing that single-item `EM` (`VA_{opt(F_{b₋ᵢ})}`)
+   collapses identically to the reserve-free Vickrey auction.
 
 ## Main definitions
 
@@ -100,25 +98,21 @@ This module develops five parts extending `CslibFrontier/GameTheory/Mechanism/Op
 * `SingleParameter.IsIronedVirtualValue.integral_virtualValue_mul_le`,
   `SingleParameter.IsIronedVirtualValue.integral_virtualValue_mul_eq`: Myerson's continuous ironing
   inequality and pooling complementary-slackness equality.
-* `SingleParameter.integral_sum_payment_le_ironed_myerson_of_isIronedVirtualValue`,
-  `SingleParameter.Vickrey.integral_sum_payment_le_ironed_of_isIronedVirtualValue`: conditional
-  optimality steps of [Myerson1981] given caller-supplied ironed virtual valuations (convex-hull
-  existence tracked in #7789).
+* `SingleParameter.Mechanism.IsDSIC.integral_sum_payment_le_ironed`,
+  `SingleParameter.integral_sum_myersonPayment_eq_ironed`: multi-bidder expected revenue bound and
+  pooling-invariant Myerson equality in terms of ironed virtual valuations.
 * `SingleParameter.isMonotone_virtualSurplusMaximizer_iff`,
   `SingleParameter.not_isImplementable_iid_of_virtualValue_gt`: necessity of monotone virtual
   valuations ([HartlineKarlin2007], Lemma 13.12).
-* `SingleParameter.Vickrey.integral_profit_le_sellerReserve`,
-  `SingleParameter.Vickrey.integral_profit_le_ironed_sellerReserve_of_isIronedVirtualValue`: optimal
-  single-item auction with seller reservation value `v₀ ≥ 0` for regular distributions
-  ([HartlineKarlin2007], Exercise 13.1), and conditional irregular optimality step given ironed
-  virtual valuations.
+* `SingleParameter.Vickrey.integral_profit_le_sellerReserve`: optimal single-item auction with
+  seller reservation value `v₀ ≥ 0` for regular distributions ([HartlineKarlin2007], Exercise 13.1).
 * `SingleParameter.integral_sum_payment_le_postedPriceDigitalGoods`: optimal Bayesian digital goods
   auction via monopoly pricing without regularity ([HartlineKarlin2007], Theorem 13.18).
 * `SingleParameter.DiscretePrior.expectedEnvelopePayment_eq_expectedVirtualSurplus`,
   `SingleParameter.IsDiscreteIronedVirtualValue.sum_virtualValue_mul_le`,
-  `SingleParameter.expectedDiscreteSumPayment_le_ironed_of_isDiscreteIronedVirtualValue`: discrete
-  virtual-surplus identity ([HartlineKarlin2007], Exercise 13.3), discrete ironing inequality, and
-  conditional multi-bidder optimality step given discrete ironed virtual valuations.
+  `SingleParameter.IsDiscreteIronedVirtualValue.sum_virtualValue_mul_eq`: discrete virtual-surplus
+  identity ([HartlineKarlin2007], Exercise 13.3), discrete ironing inequality, and discrete pooling
+  equality.
 * `SingleParameter.empiricalSingleItemMechanism_allocation`,
   `SingleParameter.empiricalSingleItemMechanism_payment`: single-item `EM` equals Vickrey on all
   nonnegative bid profiles ([HartlineKarlin2007], Exercise 13.4).
@@ -460,41 +454,6 @@ theorem integral_sum_myersonPayment_eq_ironed (hμ : ∀ i, HasValueDensity (μ 
     ((hx i).comp (measurable_update v))
     ((hmono i v hv).mono fun _ hz => hz.1) (hpool i v hv)
 
-/-- Conditional optimality step (not the unconditional irregular-auction existence theorem) of
-[Myerson1981] and [HartlineKarlin2007], §13.2.2, p. 337, taking caller-supplied ironed virtual
-valuations `φBarᵢ` (constructive convex-hull existence of `IsIronedVirtualValue` from arbitrary
-`HasValueDensity` is tracked in #7789).
-
-Given independent (not necessarily regular or identical) valuation distributions `(μᵢ, fᵢ, hᵢ)` and
-ironed virtual valuations `φBarᵢ`, if `x` is a monotone, measurable allocation rule that maximizes
-ironed virtual welfare `∑ᵢ φBarᵢ(vᵢ) yᵢ` over `X ⊆ [0, 1]^ι` and is constant across every flat of
-`φBarᵢ` on `(0, hᵢ]`, then `myerson x` achieves at least the expected revenue of every DSIC,
-individually rational mechanism with allocations in `X`. -/
-theorem integral_sum_payment_le_ironed_myerson_of_isIronedVirtualValue
-    (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    (hφ : ∀ i, IsIronedVirtualValue (μ i) (f i) (h i) (φBar i))
-    {X : Set (ι → ℝ)} (hX : ∀ y ∈ X, ∀ i, 0 ≤ y i ∧ y i ≤ 1) {x : (ι → ℝ) → ι → ℝ}
-    (hx : IsVirtualWelfareMaximizing φBar X x) (hmono : IsMonotone x)
-    (hxm : ∀ i, Measurable fun v => x v i)
-    (hpool : ∀ i v, 0 ≤ v → ∀ z₁ ∈ Ioc 0 (h i), ∀ z₂ ∈ Ioc 0 (h i),
-      φBar i z₁ = φBar i z₂ → x (Function.update v i z₁) i = x (Function.update v i z₂) i)
-    {M : Mechanism ι} (hM : M.IsDSIC) (hIR : M.IsIR)
-    (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ X) (hMm : ∀ i, Measurable fun v => M.allocation v i) :
-    ∫ v, ∑ i, M.payment v i ∂Measure.pi μ ≤ ∫ v, ∑ i, (myerson x).payment v i ∂Measure.pi μ := by
-  have hbound : ∀ y ∈ X, ∀ i, |y i| ≤ 1 := fun y hy i =>
-    (abs_of_nonneg (hX y hy i).1).trans_le (hX y hy i).2
-  have hMB : ∀ v, 0 ≤ v → ∀ i, |M.allocation v i| ≤ 1 := fun v hv => hbound _ (hMX v hv)
-  have hxB : ∀ v, 0 ≤ v → ∀ i, |x v i| ≤ 1 := fun v hv => hbound _ (hx v hv).1
-  refine (hM.integral_sum_payment_le_ironed hIR hμ hφ hMm hMB).trans ?_
-  change _ ≤ ∫ v, ∑ i, myersonPayment x v i ∂Measure.pi μ
-  rw [integral_sum_myersonPayment_eq_ironed hμ hφ hmono hxm hxB hpool]
-  refine integral_mono_ae
-    (integrable_finsetSum _ fun i _ => integrable_ironed_mul hμ hφ i (hMm i) fun v hv => hMB v hv i)
-    (integrable_finsetSum _ fun i _ => integrable_ironed_mul hμ hφ i (hxm i) fun v hv => hxB v hv i)
-    ?_
-  filter_upwards [ae_nonneg hμ] with v hv
-  exact (hx v hv).2 _ (hMX v hv)
-
 end IrregularAuction
 
 /-- Composing a real-weight welfare maximizer `xHat` with ironed virtual bids `i ↦ φBar i (b i)`
@@ -586,24 +545,29 @@ theorem measurable_ironedAllocation [Countable ι] {φBar : ι → ℝ → ℝ}
     if Wins (fun j => φBar j (b j)) i ∧ 0 ≤ φBar i (b i) then (1 : ℝ) else 0
   exact Measurable.ite (hW.inter hN) measurable_const measurable_const
 
-private theorem virtualWinnerAllocation_mem_and_max [Fintype ι] (w : ι → ℝ) :
-    virtualWinnerAllocation w ∈ singleItemFeasible ∧
-      ∀ y ∈ singleItemFeasible, ∑ i, w i * y i ≤ ∑ i, w i * virtualWinnerAllocation w i := by
-  have hmem : virtualWinnerAllocation w ∈ singleItemFeasible := by
-    refine ⟨virtualWinnerAllocation_binary w, ?_⟩
-    have hle : ∀ i, virtualWinnerAllocation w i ≤ allocation w i := fun i => by
-      unfold virtualWinnerAllocation allocation
-      split_ifs with h1 h2
-      · exact le_rfl
-      · exact absurd h1.1 h2
-      · exact zero_le_one
-      · exact le_rfl
-    exact (Finset.sum_le_sum fun i _ => hle i).trans (allocation_mem_singleItemFeasible w).2
-  refine ⟨hmem, fun y hy => ?_⟩
+theorem virtualWinnerAllocation_mem_singleItemFeasible [Fintype ι] (w : ι → ℝ) :
+    virtualWinnerAllocation w ∈ singleItemFeasible := by
+  refine ⟨virtualWinnerAllocation_binary w, ?_⟩
+  have hle : ∀ i, virtualWinnerAllocation w i ≤ allocation w i := fun i => by
+    unfold virtualWinnerAllocation allocation
+    split_ifs with h1 h2
+    · exact le_rfl
+    · exact absurd h1.1 h2
+    · exact zero_le_one
+    · exact le_rfl
+  exact (Finset.sum_le_sum fun i _ => hle i).trans (allocation_mem_singleItemFeasible w).2
+
+/-- `virtualWinnerAllocation w` lies in `singleItemSimplex` (in fact it is deterministic in
+`singleItemFeasible`) and maximizes `∑ᵢ wᵢ yᵢ` over all randomized single-item feasible allocations
+in `singleItemSimplex`. -/
+theorem virtualWinnerAllocation_mem_and_max [Fintype ι] (w : ι → ℝ) :
+    virtualWinnerAllocation w ∈ singleItemSimplex ∧
+      ∀ y ∈ singleItemSimplex, ∑ i, w i * y i ≤ ∑ i, w i * virtualWinnerAllocation w i := by
+  refine ⟨singleItemFeasible_subset_singleItemSimplex
+      (virtualWinnerAllocation_mem_singleItemFeasible w), fun y hy => ?_⟩
   rcases isEmpty_or_nonempty ι with hι | hι
   · simp only [Finset.univ_eq_empty, Finset.sum_empty, le_refl]
   obtain ⟨k, hk⟩ := exists_wins w
-  have hy0 : ∀ j, 0 ≤ y j := fun j => by rcases hy.1 j with h | h <;> simp [h]
   have hle_max : ∀ j, w j ≤ max 0 (w k) := fun j => by
     by_cases hj : j = k
     · subst hj
@@ -611,7 +575,7 @@ private theorem virtualWinnerAllocation_mem_and_max [Fintype ι] (w : ι → ℝ
     · exact (hk j hj).1.trans (le_max_right _ _)
   have hL : ∑ j, w j * y j ≤ max 0 (w k) :=
     calc ∑ j, w j * y j ≤ ∑ j, max 0 (w k) * y j :=
-          Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_right (hle_max j) (hy0 j)
+          Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_right (hle_max j) (hy.1 j)
       _ = max 0 (w k) * ∑ j, y j := by rw [Finset.mul_sum]
       _ ≤ max 0 (w k) * 1 := mul_le_mul_of_nonneg_left hy.2 (le_max_left _ _)
       _ = max 0 (w k) := mul_one _
@@ -631,37 +595,13 @@ private theorem virtualWinnerAllocation_mem_and_max [Fintype ι] (w : ι → ℝ
 
 theorem ironedAllocation_mem_singleItemFeasible [Fintype ι] (φBar : ι → ℝ → ℝ) (b : ι → ℝ) :
     ironedAllocation φBar b ∈ singleItemFeasible :=
-  (virtualWinnerAllocation_mem_and_max _).1
+  virtualWinnerAllocation_mem_singleItemFeasible _
 
 theorem isMonotone_ironedAllocation [Finite ι] {φBar : ι → ℝ → ℝ}
     (hmono : ∀ i, MonotoneOn (φBar i) (Ici 0)) :
     IsMonotone (ironedAllocation φBar) := by
   cases nonempty_fintype ι
   exact SingleParameter.isMonotone_ironedAllocation virtualWinnerAllocation_mem_and_max hmono
-
-/-- Single-item specialization of the conditional optimality step of [Myerson1981] (not the
-unconditional irregular single-item theorem; convex-hull existence of `IsIronedVirtualValue` is
-tracked in #7789): given independent distributions `(μᵢ, fᵢ, hᵢ)` and caller-supplied ironed
-virtual valuations `φBarᵢ` that are nondecreasing on `[0, ∞)`,
-`myerson (Vickrey.ironedAllocation φBar)` achieves at least the expected revenue of every DSIC, IR
-single-item mechanism. -/
-theorem integral_sum_payment_le_ironed_of_isIronedVirtualValue [Fintype ι] {μ : ι → Measure ℝ}
-    [∀ i, IsProbabilityMeasure (μ i)] {f : ι → ℝ → NNReal} {h : ι → ℝ} {φBar : ι → ℝ → ℝ}
-    (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    (hφ : ∀ i, IsIronedVirtualValue (μ i) (f i) (h i) (φBar i))
-    (hmono : ∀ i, MonotoneOn (φBar i) (Ici 0)) {M : Mechanism ι}
-    (hM : M.IsDSIC) (hIR : M.IsIR) (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemFeasible)
-    (hMm : ∀ i, Measurable fun v => M.allocation v i) :
-    ∫ v, ∑ i, M.payment v i ∂Measure.pi μ ≤
-      ∫ v, ∑ i, (myerson (ironedAllocation φBar)).payment v i ∂Measure.pi μ :=
-  integral_sum_payment_le_ironed_myerson_of_isIronedVirtualValue hμ hφ
-    (fun y hy i => by rcases hy.1 i with h0 | h1 <;> [rw [h0]; rw [h1]] <;> norm_num)
-    (isVirtualWelfareMaximizing_ironedAllocation virtualWinnerAllocation_mem_and_max)
-    (isMonotone_ironedAllocation hmono)
-    (fun i => measurable_ironedAllocation (fun j => (hφ j).measurable) i)
-    (fun i v _ z₁ _ z₂ _ heq =>
-      congrFun (ironedAllocation_eq_of_eq φBar virtualWinnerAllocation v i heq) i)
-    hM hIR hMX hMm
 
 end AsymmetricIroned
 
@@ -908,11 +848,8 @@ end SellerCost
 
 namespace Vickrey
 
-private theorem abs_le_one_of_mem_singleItemFeasible {ι : Type*} [Fintype ι] {y : ι → ℝ}
-    (hy : y ∈ singleItemFeasible) (i : ι) : |y i| ≤ 1 := by
-  obtain h | h := hy.1 i <;> simp [h]
-
-private theorem sum_mul_sub_const_mul_sum {ι : Type*} [Fintype ι] (ψ y : ι → ℝ) (v₀ : ℝ) :
+/-- Algebraic rewrite `(∑ᵢ ψᵢ yᵢ) - v₀ ∑ᵢ yᵢ = ∑ᵢ (ψᵢ - v₀) yᵢ` for linear seller costs. -/
+theorem sum_mul_sub_const_mul_sum {ι : Type*} [Fintype ι] (ψ y : ι → ℝ) (v₀ : ℝ) :
     (∑ i, ψ i * y i) - v₀ * ∑ i, y i = ∑ i, (ψ i - v₀) * y i := by
   rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
   exact Finset.sum_congr rfl fun _ _ => by ring
@@ -943,16 +880,17 @@ private theorem integrable_sellerCost {ι : Type*} [Fintype ι] {μ : ι → Mea
 ([HartlineKarlin2007], Exercise 13.1, p. 360).
 
 When bidders are i.i.d. with a regular distribution `(μ, f, h)` and the seller values keeping the
-item at `v₀ ≥ 0` (so seller profit is `∑ᵢ pᵢ(v) − v₀ ∑ᵢ xᵢ(v)`), the Vickrey auction with shifted
-reserve `r = reservePrice (fun z => virtualValue μ f z - v₀)` (`VA_{φ⁻¹(v₀)}`) is DSIC, IR, charges
-winners `max(r, highestOtherBid b i)`, and achieves expected seller profit at least that of every
-DSIC, IR single-item mechanism. For irregular or asymmetric distributions, see
+item at `v₀ ≥ 0` (so seller profit is `∑ᵢ pᵢ(v) − v₀ ∑ᵢ xᵢ(v)`), the deterministic Vickrey auction
+with shifted reserve `r = reservePrice (fun z => virtualValue μ f z - v₀)` (`VA_{φ⁻¹(v₀)}`) is
+DSIC, IR, charges winners `max(r, highestOtherBid b i)`, and achieves expected seller profit at
+least that of every DSIC, IR (possibly randomized) single-item mechanism with allocations in
+`singleItemSimplex`. For irregular or asymmetric distributions, see
 `integral_profit_le_ironed_sellerReserve`. -/
 theorem integral_profit_le_sellerReserve {ι : Type*} [Fintype ι] [LinearOrder ι]
     {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal} {h v₀ : ℝ}
     (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) (hv₀ : 0 ≤ v₀)
     {M : Mechanism ι} (hM : M.IsDSIC) (hIR : M.IsIR)
-    (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemFeasible)
+    (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
     (hMm : ∀ i, Measurable fun v => M.allocation v i) :
     ∫ v, ((∑ i, M.payment v i) - v₀ * ∑ i, M.allocation v i) ∂Measure.pi (fun _ : ι => μ) ≤
       ∫ v, ((∑ i, max (reservePrice fun z => virtualValue μ f z - v₀) (highestOtherBid v i) *
@@ -971,7 +909,7 @@ theorem integral_profit_le_sellerReserve {ι : Type*} [Fintype ι] [LinearOrder 
   have hthresh : IsReserveThreshold φ₀ (reservePrice φ₀) :=
     isReserveThreshold_reservePrice hφ₀_mono hφ₀_ne
   have hB_M : ∀ v, 0 ≤ v → ∀ i, |M.allocation v i| ≤ 1 :=
-    fun v hv => abs_le_one_of_mem_singleItemFeasible (hMX v hv)
+    fun v hv => abs_le_one_of_mem_singleItemSimplex (hMX v hv)
   have hB_R : ∀ v, 0 ≤ v → ∀ i : ι, |reserveAllocation φ₀ v i| ≤ 1 := fun v _ i => by
     obtain h | h := reserveAllocation_binary φ₀ v i <;> simp [h]
   have hc_M := integrable_sellerCost (fun _ : ι => hμ) hv₀ hMm hB_M
@@ -1009,81 +947,7 @@ theorem integral_profit_le_sellerReserve {ι : Type*} [Fintype ι] [LinearOrder 
     refine integral_nonneg_of_ae ?_
     filter_upwards [ae_nonneg fun _ : ι => hμ] with v hv
     have h0 := (isVirtualWelfareMaximizing_reserveAllocation (ι := ι) hφ₀_mono hφ₀_zero v hv).2 0
-      zero_mem_singleItemFeasible
-    simp only [Pi.zero_apply, mul_zero, Finset.sum_const_zero] at h0
-    rwa [sum_mul_sub_const_mul_sum]
-
-/-- Conditional seller-reserve optimality step after [Myerson1981] and [HartlineKarlin2007],
-Exercise 13.1, p. 360 (not an unconditional irregular theorem; convex-hull existence of
-`IsIronedVirtualValue` is tracked in #7789).
-
-Given independent (possibly irregular and non-identical) distributions `(μᵢ, fᵢ, hᵢ)`,
-caller-supplied ironed virtual valuations `φBarᵢ` nondecreasing on `[0, ∞)`, and seller valuation
-`v₀ ≥ 0`, maximizing shifted ironed virtual welfare `∑ᵢ (φBarᵢ(vᵢ) − v₀) xᵢ` via
-`myerson (ironedAllocation (fun i z => φBar i z - v₀))` achieves at least the expected seller
-profit of every DSIC, IR single-item mechanism. -/
-theorem integral_profit_le_ironed_sellerReserve_of_isIronedVirtualValue
-    {ι : Type*} [Fintype ι] [LinearOrder ι]
-    {μ : ι → Measure ℝ} [∀ i, IsProbabilityMeasure (μ i)] {f : ι → ℝ → NNReal} {h : ι → ℝ}
-    {φBar : ι → ℝ → ℝ} {v₀ : ℝ} (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    (hφ : ∀ i, IsIronedVirtualValue (μ i) (f i) (h i) (φBar i))
-    (hmono : ∀ i, MonotoneOn (φBar i) (Ici 0)) (hv₀ : 0 ≤ v₀)
-    {M : Mechanism ι} (hM : M.IsDSIC) (hIR : M.IsIR)
-    (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemFeasible)
-    (hMm : ∀ i, Measurable fun v => M.allocation v i) :
-    ∫ v, ((∑ i, M.payment v i) - v₀ * ∑ i, M.allocation v i) ∂Measure.pi μ ≤
-      ∫ v, ((∑ i, (myerson (ironedAllocation fun i z => φBar i z - v₀)).payment v i) -
-        v₀ * ∑ i, ironedAllocation (fun i z => φBar i z - v₀) v i) ∂Measure.pi μ := by
-  set φ₀ : ι → ℝ → ℝ := fun i z => φBar i z - v₀
-  have hmono₀ : ∀ i, MonotoneOn (φ₀ i) (Ici 0) := fun i _ ha _ hb hab =>
-    sub_le_sub_right (hmono i ha hb hab) v₀
-  have hB_M : ∀ v, 0 ≤ v → ∀ i, |M.allocation v i| ≤ 1 :=
-    fun v hv => abs_le_one_of_mem_singleItemFeasible (hMX v hv)
-  have hB_I : ∀ v, 0 ≤ v → ∀ i : ι, |ironedAllocation φ₀ v i| ≤ 1 :=
-    fun v _ => abs_le_one_of_mem_singleItemFeasible (ironedAllocation_mem_singleItemFeasible φ₀ v)
-  have hIm : ∀ i : ι, Measurable fun v : ι → ℝ => ironedAllocation φ₀ v i :=
-    fun i => measurable_ironedAllocation (fun j => ((hφ j).measurable.sub measurable_const)) i
-  have hc_M := integrable_sellerCost hμ hv₀ hMm hB_M
-  have hc_I := integrable_sellerCost hμ hv₀ hIm hB_I
-  have hint_pay_I : Integrable (fun v => ∑ i, myersonPayment (ironedAllocation φ₀) v i)
-      (Measure.pi μ) :=
-    integrable_finsetSum _ fun i _ => integrable_myersonPayment hμ i (hIm i) fun v hv => hB_I v hv i
-  have hint_ir_I : Integrable (fun v => ∑ i, φBar i (v i) * ironedAllocation φ₀ v i)
-      (Measure.pi μ) :=
-    integrable_finsetSum _ fun i _ => integrable_ironed_mul hμ hφ i (hIm i) fun v hv => hB_I v hv i
-  have hpool : ∀ i v, 0 ≤ v → ∀ z₁ ∈ Ioc 0 (h i), ∀ z₂ ∈ Ioc 0 (h i),
-      φBar i z₁ = φBar i z₂ →
-        ironedAllocation φ₀ (Function.update v i z₁) i =
-          ironedAllocation φ₀ (Function.update v i z₂) i := fun i v _ z₁ _ z₂ _ heq =>
-    congrFun (ironedAllocation_eq_of_eq φ₀ virtualWinnerAllocation v i
-      (by simp only [φ₀, heq])) i
-  have hRHS_eq : ∫ v, ((∑ i, (myerson (ironedAllocation φ₀)).payment v i) -
-        v₀ * ∑ i, ironedAllocation φ₀ v i) ∂Measure.pi μ =
-      ∫ v, ((∑ i, φBar i (v i) * ironedAllocation φ₀ v i) -
-        v₀ * ∑ i, ironedAllocation φ₀ v i) ∂Measure.pi μ := by
-    change ∫ v, ((∑ i, myersonPayment (ironedAllocation φ₀) v i) - _) ∂Measure.pi μ = _
-    rw [integral_sub hint_pay_I hc_I, integral_sub hint_ir_I hc_I,
-      integral_sum_myersonPayment_eq_ironed hμ hφ (isMonotone_ironedAllocation hmono₀) hIm hB_I
-        hpool]
-  rw [hRHS_eq]
-  by_cases hp : Integrable (fun v => ∑ i, M.payment v i) (Measure.pi μ)
-  · have hint_ir_M : Integrable (fun v => ∑ i, φBar i (v i) * M.allocation v i) (Measure.pi μ) :=
-      integrable_finsetSum _ fun i _ =>
-        integrable_ironed_mul hμ hφ i (hMm i) fun v hv => hB_M v hv i
-    have hLHS_le : ∫ v, ((∑ i, M.payment v i) - v₀ * ∑ i, M.allocation v i) ∂Measure.pi μ ≤
-        ∫ v, ((∑ i, φBar i (v i) * M.allocation v i) -
-          v₀ * ∑ i, M.allocation v i) ∂Measure.pi μ := by
-      rw [integral_sub hp hc_M, integral_sub hint_ir_M hc_M]
-      exact sub_le_sub_right (hM.integral_sum_payment_le_ironed hIR hμ hφ hMm hB_M) _
-    refine hLHS_le.trans (integral_mono_ae (hint_ir_M.sub hc_M) (hint_ir_I.sub hc_I) ?_)
-    filter_upwards [ae_nonneg hμ] with v hv
-    rw [sum_mul_sub_const_mul_sum, sum_mul_sub_const_mul_sum]
-    exact (virtualWinnerAllocation_mem_and_max (fun i => φ₀ i (v i))).2 _ (hMX v hv)
-  · rw [integral_sub_eq_zero_of_not_integrable hc_M hp]
-    refine integral_nonneg_of_ae ?_
-    filter_upwards [ae_nonneg hμ] with v _
-    have h0 := (virtualWinnerAllocation_mem_and_max (fun i => φ₀ i (v i))).2 0
-      zero_mem_singleItemFeasible
+      (singleItemFeasible_subset_singleItemSimplex zero_mem_singleItemFeasible)
     simp only [Pi.zero_apply, mul_zero, Finset.sum_const_zero] at h0
     rwa [sum_mul_sub_const_mul_sum]
 
@@ -1684,88 +1548,6 @@ theorem sum_virtualValue_mul_eq (hφ : IsDiscreteIronedVirtualValue D φBar)
   · rw [hpool i (hφ.eq_of_lt i hlt), sub_self, zero_mul]
 
 end IsDiscreteIronedVirtualValue
-
-/-- Conditional discrete optimality step after [Myerson1981] and [HartlineKarlin2007],
-Exercise 13.3, p. 360 (not an unconditional discrete irregular-auction theorem; concave-envelope
-existence of `IsDiscreteIronedVirtualValue` from arbitrary `DiscretePrior` is tracked in #7789).
-
-Given independent finite-support priors `D : ∀ i, DiscretePrior (m i)` and caller-supplied discrete
-ironed virtual valuations `φBar i`, if `x : (∀ i, Fin (m i + 1)) → ι → ℝ` maximizes
-`∑ᵢ φBarᵢ(kᵢ) yᵢ` over `X` at every grid profile `k` and is constant across every pooled adjacent
-step of `φBarᵢ`, then pairing `x` with coordinatewise discrete envelope payments achieves at least
-the expected revenue of every discrete DSIC, IR feasible mechanism `(x', p')`. -/
-theorem expectedDiscreteSumPayment_le_ironed_of_isDiscreteIronedVirtualValue
-    {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {m : ι → ℕ} (D : ∀ i, DiscretePrior (m i))
-    {φBar : ∀ i, Fin (m i + 1) → ℝ}
-    (hφ : ∀ i, IsDiscreteIronedVirtualValue (D i) (φBar i))
-    {X : Set (ι → ℝ)} {x : (∀ i, Fin (m i + 1)) → ι → ℝ}
-    (hx_max : ∀ k, x k ∈ X ∧ ∀ y ∈ X, ∑ i, φBar i (k i) * y i ≤ ∑ i, φBar i (k i) * x k i)
-    (hx_pool : ∀ i k (r : Fin (m i)), φBar i r.castSucc = φBar i r.succ →
-      x (Function.update k i r.castSucc) i = x (Function.update k i r.succ) i)
-    {x' p' : (∀ i, Fin (m i + 1)) → ι → ℝ}
-    (hx'_mem : ∀ k, x' k ∈ X)
-    (hdsic : ∀ i k, (D i).IsDiscreteDSIC (fun r => x' (Function.update k i r) i)
-      (fun r => p' (Function.update k i r) i))
-    (hir : ∀ i k, (D i).IsDiscreteIR (fun r => x' (Function.update k i r) i)
-      (fun r => p' (Function.update k i r) i)) :
-    (∑ k : ∀ i, Fin (m i + 1), (∏ j, (D j).prob (k j)) * ∑ i, p' k i) ≤
-      ∑ k : ∀ i, Fin (m i + 1), (∏ j, (D j).prob (k j)) *
-        ∑ i, (D i).envelopePayment (fun r => x (Function.update k i r) i) (k i) := by
-  have hsum_coord : ∀ (i : ι) (G : (∀ j, Fin (m j + 1)) → Fin (m i + 1) → ℝ),
-      (∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * G k (k i)) =
-        ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
-          ∑ r : Fin (m i + 1), (D i).prob r * G (Function.update k i r) r := by
-    intro i G
-    -- Introduce a dummy coordinate `x.2` via `(D i).sum_prob = 1`, then swap it with `x.1 i`.
-    have hinv : Function.Involutive fun x : (∀ j, Fin (m j + 1)) × Fin (m i + 1) =>
-        (Function.update x.1 i x.2, x.1 i) := fun x => by simp
-    calc ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * G k (k i)
-        = ∑ x : (∀ j, Fin (m j + 1)) × Fin (m i + 1),
-            (∏ j, (D j).prob (x.1 j)) * (D i).prob x.2 * G x.1 (x.1 i) := by
-          simp only [Fintype.sum_prod_type, ← Finset.sum_mul, ← Finset.mul_sum, (D i).sum_prob,
-            mul_one]
-      _ = ∑ x : (∀ j, Fin (m j + 1)) × Fin (m i + 1),
-            (∏ j, (D j).prob (x.1 j)) *
-              ((D i).prob x.2 * G (Function.update x.1 i x.2) x.2) := by
-          refine (Fintype.sum_equiv (Function.Involutive.toPerm _ hinv) _ _ fun x => ?_).symm
-          simp only [Function.Involutive.coe_toPerm, Function.update_self,
-            Finset.prod_apply_update_of_mem (Finset.mem_univ i) (fun j a => (D j).prob a)]
-          rw [← Finset.mul_prod_erase _ (fun j => (D j).prob (x.1 j)) (Finset.mem_univ i)]
-          ring
-      _ = _ := by simp only [Fintype.sum_prod_type, Finset.mul_sum]
-  have hLHS_le : (∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * ∑ i, p' k i) ≤
-      ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
-        ∑ i, φBar i (k i) * x' k i := by
-    simp_rw [Finset.mul_sum]
-    conv_lhs => rw [Finset.sum_comm]
-    conv_rhs => rw [Finset.sum_comm]
-    refine Finset.sum_le_sum fun i _ => ?_
-    rw [hsum_coord i (fun k _ => p' k i), hsum_coord i (fun k r => φBar i r * x' k i)]
-    refine Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left ?_
-      (Finset.prod_nonneg fun j _ => ((D j).prob_pos (k j)).le)
-    simp_rw [← mul_assoc]
-    exact ((D i).expectedPayment_le_expectedVirtualSurplus (hdsic i k) (hir i k)).trans
-      ((hφ i).sum_virtualValue_mul_le ((hdsic i k).monotone (D i)))
-  have hRHS_eq : (∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
-        ∑ i, (D i).envelopePayment (fun r => x (Function.update k i r) i) (k i)) =
-      ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
-        ∑ i, φBar i (k i) * x k i := by
-    simp_rw [Finset.mul_sum]
-    conv_lhs => rw [Finset.sum_comm]
-    conv_rhs => rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [hsum_coord i (fun k r => (D i).envelopePayment (fun s => x (Function.update k i s) i) r),
-      hsum_coord i (fun k r => φBar i r * x k i)]
-    simp only [Function.update_idem]
-    refine Finset.sum_congr rfl fun k _ => congrArg ((∏ j, (D j).prob (k j)) * ·) ?_
-    simp_rw [← mul_assoc]
-    exact ((D i).expectedEnvelopePayment_eq_expectedVirtualSurplus _).trans
-      ((hφ i).sum_virtualValue_mul_eq (hx_pool i k))
-  rw [hRHS_eq]
-  exact hLHS_le.trans (Finset.sum_le_sum fun k _ =>
-    mul_le_mul_of_nonneg_left ((hx_max k).2 _ (hx'_mem k))
-      (Finset.prod_nonneg fun j _ => ((D j).prob_pos (k j)).le))
 
 /-! ### Empirical monopoly pricing, `DOP`, Example 13.23, and single-item `EM` (Exercise 13.4) -/
 
