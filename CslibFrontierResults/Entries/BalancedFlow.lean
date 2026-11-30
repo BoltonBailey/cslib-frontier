@@ -64,10 +64,11 @@ register_result "fisher-balanced-flows-and-divide-and-conquer" where
     balanced max-flows by Property 1: no residual path in R(f) - {s, t} from smaller to strictly \
     larger surplus). Formalizes the divide-and-conquer algorithm of Section 5.7.1 as a Cslib.FreeM \
     query program balancedFlowProgram over MaxFlowQuery (batched level-by-level on pairwise \
-    disjoint subnetworks with isolated buyers pruned from N₁), proving Lemmas 5.6–5.7 and \
-    Theorem 5.8 (outputs a balanced max-flow in at most Fintype.card G max-flow oracle calls; \
-    uniform shift X is chosen noncomputably via IVT, while max-flow queries are counted \
-    explicitly)."
+    disjoint subnetworks with isolated buyers pruned from N₁, computing each piece's uniform \
+    buyer-capacity shift X explicitly as the maximum sorted-prefix average after sorting buyer \
+    capacities in nonincreasing order), proving Lemmas 5.6–5.7 and Theorem 5.8 (outputs a \
+    balanced max-flow in at most Fintype.card G max-flow oracle calls; states the max-flow oracle \
+    query count in Cslib.FreeM rather than a machine-level bit-complexity runtime)."
 
 register_result "fisher-finding-tight-sets" where
   title := "Finding the minimum tight-set price scale and maximal tight set via max-flow"
