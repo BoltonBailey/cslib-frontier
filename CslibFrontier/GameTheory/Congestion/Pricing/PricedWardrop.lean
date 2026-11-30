@@ -37,8 +37,8 @@ For smooth convex nondecreasing latencies with `latency i 0 = 0`:
 
 1. **Pigovian marginal-congestion pricing** ([Ozdaglar and Srikant, Section 22.2.2, Eq. (22.24),
    p. 581][OzdaglarSrikant2007]): charging `pigovianPrice latencyDeriv xS i = xS i *
-   latencyDeriv i (xS i)` decentralizes every social-surplus-maximizing flow `xS` when full demand
-   `d` is routed.
+   latencyDeriv i (xS i)` decentralizes every social-surplus-maximizing flow `xS` (whether full or
+   partial demand is routed).
 2. **Monopoly efficiency** ([Ozdaglar and Srikant, Section 22.2.3, p. 582][OzdaglarSrikant2007];
    [Acemoglu and Ozdaglar, Proposition 3.2, p. 7][AcemogluOzdaglar2007MOR]): a flow vector `x` is
    supported by a two-stage Monopoly Equilibrium `(p, x)` if and only if `x` maximizes social
@@ -68,8 +68,10 @@ For smooth convex nondecreasing latencies with `latency i 0 = 0`:
 * `Cslib.GameTheory.exists_isSocialOptimum`: existence of a social-surplus-maximizing flow.
 * `Cslib.GameTheory.SmoothConvexLatencies.isSocialOptimum_iff_kkt`: first-order KKT
   characterization of social optima.
-* `Cslib.GameTheory.SmoothConvexLatencies.isPricedWardrop_pigovianPrice_of_sum_eq`: Pigovian
-  marginal-congestion tolls decentralize full-demand social optima ([OzdaglarSrikant2007],
+* `Cslib.GameTheory.IsPricedWardrop.eq_of_strictMonoOn`: uniqueness of priced Wardrop equilibria
+  under strictly increasing latencies.
+* `Cslib.GameTheory.SmoothConvexLatencies.isPricedWardrop_pigovianPrice`: Pigovian
+  marginal-congestion tolls decentralize social optima ([OzdaglarSrikant2007],
   Eq. (22.24), p. 581).
 * `Cslib.GameTheory.IsMonopolyEquilibrium.price_eq_sub_latency`,
   `Cslib.GameTheory.IsMonopolyEquilibrium.consumerSurplus_eq_zero`,
@@ -288,6 +290,15 @@ theorem isPricedWardrop_iff_isWardrop_of_sum_eq [DecidableEq Link] {d R : ℝ}
     refine ⟨⟨hw.1.1, hsum.le⟩, fun i j hi => ?_, hR, fun _ => hsum⟩
     simpa using hw.2 i j rfl hi
 
+/-- A feasible flow with uniform effective cost `K ≤ R` is a priced Wardrop flow, provided it
+routes full demand whenever `K < R`. -/
+theorem isPricedWardrop_of_effectiveCost_eq {d R K : ℝ} {latency : Link → ℝ → ℝ}
+    {p x : Link → ℝ} (hx : IsFeasiblePricedFlow d x)
+    (hcost : ∀ k, latency k (x k) + p k = K) (hKR : K ≤ R) (hd : K < R → ∑ k, x k = d) :
+    IsPricedWardrop d R latency p x :=
+  ⟨hx, fun a b _ => ((hcost a).trans (hcost b).symm).le, fun a _ => (hcost a).trans_le hKR,
+    fun ⟨a, ha⟩ => hd ((hcost a).symm.trans_lt ha)⟩
+
 /-- Any two links carrying positive flow at a priced Wardrop equilibrium have equal effective
 cost. -/
 theorem IsPricedWardrop.effectiveCost_eq_of_pos {d R : ℝ} {latency : Link → ℝ → ℝ}
@@ -329,6 +340,61 @@ theorem IsPricedWardrop.socialSurplus_nonneg {d R : ℝ} {latency : Link → ℝ
   rw [socialSurplus_eq_consumerSurplus_add_monopolyProfit R latency p x]
   exact add_nonneg hw.consumerSurplus_nonneg
     (Finset.sum_nonneg fun i _ => mul_nonneg (hp i) (hw.1.1 i))
+
+/-- **Uniqueness of priced Wardrop equilibrium** for strictly increasing latencies on `[0, ∞)`:
+if every `latency i` is strictly monotone on `[0, ∞)`, any two priced Wardrop flows at the same
+price vector `p` coincide. -/
+theorem IsPricedWardrop.eq_of_strictMonoOn {d R : ℝ} {latency : Link → ℝ → ℝ}
+    (hmono : ∀ i, StrictMonoOn (latency i) (Set.Ici 0)) {p x y : Link → ℝ}
+    (hx : IsPricedWardrop d R latency p x) (hy : IsPricedWardrop d R latency p y) :
+    x = y := by
+  have hsum_le : ∀ {a b : Link → ℝ},
+      IsPricedWardrop d R latency p a → IsPricedWardrop d R latency p b →
+        ∑ i, a i ≤ ∑ i, b i := by
+    intro a b ha hb
+    by_contra hgt
+    push Not at hgt
+    have hlt_d : ∑ i, b i < d := hgt.trans_le ha.1.2
+    have hex : ∃ k, b k < a k := by
+      by_contra hall
+      push Not at hall
+      exact hgt.not_ge (Finset.sum_le_sum fun k _ => hall k)
+    obtain ⟨k, hbk⟩ := hex
+    have hak_pos : 0 < a k := (hb.1.1 k).trans_lt hbk
+    have hR_le : R ≤ latency k (b k) + p k := hb.le_effectiveCost_of_sum_lt hlt_d k
+    have hle_R : latency k (a k) + p k ≤ R := ha.2.2.1 k hak_pos
+    have hlat_lt : latency k (b k) < latency k (a k) := hmono k (hb.1.1 k) (ha.1.1 k) hbk
+    linarith
+  have hsum_eq : ∑ i, x i = ∑ i, y i := le_antisymm (hsum_le hx hy) (hsum_le hy hx)
+  by_contra hne
+  have hex_lt : ∃ i, x i < y i := by
+    by_contra hall
+    push Not at hall
+    have hge : ∀ i, y i ≤ x i := fun i => hall i
+    have heq_all : ∀ i, y i = x i := fun i => by
+      by_contra hne_i
+      have hlt_i : y i < x i := lt_of_le_of_ne (hge i) hne_i
+      have hsum_lt : ∑ k, y k < ∑ k, x k :=
+        Finset.sum_lt_sum (fun k _ => hge k) ⟨i, Finset.mem_univ i, hlt_i⟩
+      linarith
+    exact hne (funext fun i => (heq_all i).symm)
+  have hex_gt : ∃ j, y j < x j := by
+    by_contra hall
+    push Not at hall
+    have hle : ∀ j, x j ≤ y j := fun j => hall j
+    obtain ⟨i, hi⟩ := hex_lt
+    have hsum_lt : ∑ k, x k < ∑ k, y k :=
+      Finset.sum_lt_sum (fun k _ => hle k) ⟨i, Finset.mem_univ i, hi⟩
+    linarith
+  obtain ⟨i, hi⟩ := hex_lt
+  obtain ⟨j, hj⟩ := hex_gt
+  have hyi_pos : 0 < y i := (hx.1.1 i).trans_lt hi
+  have hxj_pos : 0 < x j := (hy.1.1 j).trans_lt hj
+  have h1 : latency i (y i) + p i ≤ latency j (y j) + p j := hy.2.1 i j hyi_pos
+  have h2 : latency j (x j) + p j ≤ latency i (x i) + p i := hx.2.1 j i hxj_pos
+  have h3 : latency i (x i) < latency i (y i) := hmono i (hx.1.1 i) (hy.1.1 i) hi
+  have h4 : latency j (y j) < latency j (x j) := hmono j (hy.1.1 j) (hx.1.1 j) hj
+  linarith
 
 end BasicProperties
 
@@ -657,16 +723,20 @@ theorem SmoothConvexLatencies.isSocialOptimum_iff_kkt {d R : ℝ}
     linarith [mul_nonpos_of_nonneg_of_nonpos hμ0 (sub_nonpos.mpr hy.2)]
 
 /-- **Pigovian marginal-congestion decentralization** ([Ozdaglar and Srikant, Section 22.2.2,
-Eq. (22.24), p. 581][OzdaglarSrikant2007]): for smooth convex latencies, any social optimum `xS`
-routing full demand `d` is a priced Wardrop equilibrium under `pigovianPrice latencyDeriv xS`. -/
-theorem SmoothConvexLatencies.isPricedWardrop_pigovianPrice_of_sum_eq {d R : ℝ}
+Eq. (22.24), p. 581][OzdaglarSrikant2007]): for smooth convex latencies, every social optimum `xS`
+(whether routing full or partial demand) is a priced Wardrop equilibrium under
+`pigovianPrice latencyDeriv xS`. -/
+theorem SmoothConvexLatencies.isPricedWardrop_pigovianPrice {d R : ℝ}
     {latency latencyDeriv : Link → ℝ → ℝ} (h : SmoothConvexLatencies latency latencyDeriv)
-    {xS : Link → ℝ} (hopt : IsSocialOptimum d R latency xS) (hsum : ∑ i, xS i = d) :
+    {xS : Link → ℝ} (hopt : IsSocialOptimum d R latency xS) :
     IsPricedWardrop d R latency (pigovianPrice latencyDeriv xS) xS := by
-  obtain ⟨hfeas, μ, hμ0, _, hle, heq⟩ := h.isSocialOptimum_iff_kkt.mp hopt
-  refine ⟨hfeas, fun i j hi => ?_, fun i hi => ?_, fun _ => hsum⟩
+  obtain ⟨hfeas, μ, hμ0, hcomp, hle, heq⟩ := h.isSocialOptimum_iff_kkt.mp hopt
+  refine ⟨hfeas, fun i j hi => ?_, fun i hi => ?_, fun ⟨j, hj⟩ => ?_⟩
   · simp only [pigovianPrice]; linarith [heq i hi, hle j]
   · simp only [pigovianPrice]; linarith [heq i hi]
+  · simp only [pigovianPrice] at hj
+    have hμ_pos : 0 < μ := by linarith [hle j]
+    linarith [(mul_eq_zero.mp hcomp).resolve_left hμ_pos.ne']
 
 end ExistenceAndPigou
 

@@ -175,6 +175,25 @@ theorem serialPathPrice_updateSerialPrice_self [DecidableEq Path]
   simp only [serialPathPrice, updateSerialPrice, Function.update_self,
     Finset.sum_update_of_mem (Finset.mem_univ j), Finset.sdiff_singleton_eq_erase]
 
+/-- Updating serial link `(i, j)` to price `q` replaces `p i j` by `q` in `serialPathPrice p i`. -/
+theorem serialPathPrice_updateSerialPrice_self_eq_sub [DecidableEq Path]
+    [∀ i, DecidableEq (SerialLink i)] (p : (i : Path) → SerialLink i → ℝ)
+    (i : Path) (j : SerialLink i) (q : ℝ) :
+    serialPathPrice (updateSerialPrice p i j q) i = q + (serialPathPrice p i - p i j) := by
+  rw [serialPathPrice_updateSerialPrice_self,
+    eq_sub_of_add_eq (Finset.sum_erase_add Finset.univ (p i) (Finset.mem_univ j))]
+  rfl
+
+/-- Strict quadratic best-response inequality for linear-demand pricing: if `c > 0`, `p > 0`,
+`0 ≤ p'`, `p' ≠ p`, `0 ≤ x`, and `0 < x → x ≤ c * (2 * p - p')`, then `p' * x < p * (c * p)`. -/
+theorem mul_lt_mul_of_linear_demand_bound {c p p' x : ℝ} (hc : 0 < c) (hp : 0 < p)
+    (hp' : 0 ≤ p') (hne : p' ≠ p) (hx : 0 ≤ x) (hbound : 0 < x → x ≤ c * (2 * p - p')) :
+    p' * x < p * (c * p) := by
+  rcases hx.eq_or_lt with hzero | hpos
+  · rw [← hzero, mul_zero]; positivity
+  · nlinarith [mul_le_mul_of_nonneg_left (hbound hpos) hp',
+      mul_pos hc (sq_pos_of_ne_zero (sub_ne_zero.mpr hne))]
+
 @[simp]
 theorem serialPathPrice_updateSerialPrice_of_ne [DecidableEq Path]
     [∀ i, DecidableEq (SerialLink i)] (p : (i : Path) → SerialLink i → ℝ)
@@ -489,39 +508,29 @@ theorem serialTightness_isStrongSerialOligopolyEquilibrium (n : ℕ) :
     ring
   have hc_lt_one : ((n : ℝ) + 2) / ((n : ℝ) + 4) < 1 := (div_lt_one hn4).mpr (by linarith)
   have hw : IsPricedWardrop 1 1 (serialPathLatency (serialTightnessLatency n))
-      (serialPathPrice (serialTightnessPrice n)) (serialTightnessFlow n) := by
-    refine ⟨⟨fun i => ?_, hsum.le⟩, fun a b _ => ?_, fun a _ => ?_, fun _ => hsum⟩
-    · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
-        simp only [serialTightnessFlow, ↓reduceIte, one_ne_zero] <;> positivity
-    · rcases Fin.exists_fin_two.mp ⟨a, rfl⟩ with rfl | rfl <;>
-        rcases Fin.exists_fin_two.mp ⟨b, rfl⟩ with rfl | rfl <;>
-        linarith [heff0, heff1]
-    · rcases Fin.exists_fin_two.mp ⟨a, rfl⟩ with rfl | rfl <;>
-        linarith [heff0, heff1, hc_lt_one]
+      (serialPathPrice (serialTightnessPrice n)) (serialTightnessFlow n) :=
+    isPricedWardrop_of_effectiveCost_eq
+      ⟨fun i => by
+        rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
+          simp only [serialTightnessFlow, ↓reduceIte, one_ne_zero] <;> positivity,
+        hsum.le⟩
+      (fun k => by rcases Fin.exists_fin_two.mp ⟨k, rfl⟩ with rfl | rfl <;> assumption)
+      hc_lt_one.le (fun _ => hsum)
   refine ⟨⟨fun i _ => ?_, hw, fun i j p' x' hp' hne hw' => ?_⟩, hsum⟩
   · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;>
       simp only [serialTightnessPrice, ↓reduceIte, one_ne_zero] <;> positivity
-  · have hprofit {p x : ℝ} (hp : 0 < p) (hne : p' ≠ p) (hx : 0 ≤ x)
-        (hbound : 0 < x → x ≤ 2 * (2 * p - p')) : p' * x < p * (2 * p) := by
-      rcases hx.eq_or_lt with hzero | hpos
-      · rw [← hzero, mul_zero]; positivity
-      · nlinarith [mul_le_mul_of_nonneg_left (hbound hpos) hp',
-          sq_pos_of_ne_zero (sub_ne_zero.mpr hne)]
-    have hremaining (a : Fin 2) (k : SerialTightnessLink n a) :
-        ∑ l ∈ Finset.univ.erase k, serialTightnessPrice n a l =
-          serialPathPrice (serialTightnessPrice n) a - serialTightnessPrice n a k :=
-      eq_sub_of_add_eq (Finset.sum_erase_add _ _ (Finset.mem_univ k))
-    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
+  · rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
     · -- Deviation by a link j on path 0:
       have htwice : 2 * serialTightnessPrice n 0 j = 2 / ((n : ℝ) + 4) := mul_one_div 2 _
       rw [serialTightnessFlow, ite_eq_left rfl, ← htwice]
-      refine hprofit (by simp only [serialTightnessPrice, ↓reduceIte]; positivity) hne
+      refine mul_lt_mul_of_linear_demand_bound (by norm_num)
+        (by simp only [serialTightnessPrice, ↓reduceIte]; positivity) hp' hne
         (hw'.1.1 0) fun hx0_pos => ?_
       have hcost0 : serialPathLatency (serialTightnessLatency n) 0 (x' 0) +
           serialPathPrice (updateSerialPrice (serialTightnessPrice n) 0 j p') 0 =
           p' + ((n : ℝ) + 1) / ((n : ℝ) + 4) := by
-        rw [serialTightness_pathLatency_zero, serialPathPrice_updateSerialPrice_self,
-          hremaining, serialTightness_pathPrice_zero, zero_add]
+        rw [serialTightness_pathLatency_zero, serialPathPrice_updateSerialPrice_self_eq_sub,
+          serialTightness_pathPrice_zero, zero_add]
         simp only [serialTightnessPrice, ↓reduceIte]; ring
       have hcost1 : serialPathLatency (serialTightnessLatency n) 1 (x' 1) +
           serialPathPrice (updateSerialPrice (serialTightnessPrice n) 0 j p') 1 =
@@ -537,7 +546,8 @@ theorem serialTightness_isStrongSerialOligopolyEquilibrium (n : ℕ) :
         simp only [serialTightnessPrice, one_ne_zero, ↓reduceIte]
         field_simp
       rw [serialTightnessFlow, ite_eq_right one_ne_zero, ← htwice]
-      refine hprofit (by simp only [serialTightnessPrice, one_ne_zero, ↓reduceIte]; positivity)
+      refine mul_lt_mul_of_linear_demand_bound (by norm_num)
+        (by simp only [serialTightnessPrice, one_ne_zero, ↓reduceIte]; positivity) hp'
         hne (hw'.1.1 1) fun hx1_pos => ?_
       have hcost0 : serialPathLatency (serialTightnessLatency n) 0 (x' 0) +
           serialPathPrice (updateSerialPrice (serialTightnessPrice n) 1 j p') 0 =
@@ -548,8 +558,8 @@ theorem serialTightness_isStrongSerialOligopolyEquilibrium (n : ℕ) :
       have hcost1 : serialPathLatency (serialTightnessLatency n) 1 (x' 1) +
           serialPathPrice (updateSerialPrice (serialTightnessPrice n) 1 j p') 1 =
           x' 1 / 2 + p' := by
-        rw [serialTightness_pathLatency_one, serialPathPrice_updateSerialPrice_self,
-          hremaining, serialTightness_pathPrice_one]
+        rw [serialTightness_pathLatency_one, serialPathPrice_updateSerialPrice_self_eq_sub,
+          serialTightness_pathPrice_one]
         simp only [serialTightnessPrice, one_ne_zero, ↓reduceIte, sub_self, add_zero]
       linarith [hcost0 ▸ hcost1 ▸ hw'.2.1 1 0 hx1_pos, htwice]
 

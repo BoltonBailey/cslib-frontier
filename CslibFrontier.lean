@@ -4724,6 +4724,7 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeof
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.NativeROM
 public import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.PlanarGeometry
+public import CslibFrontier.GameTheory.Congestion.Pricing.Examples
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
 public import CslibFrontier.Computability.Complexity.Problems.BoundedSTCON
 public import CslibFrontier.GameTheory.Mechanism.AllPay
