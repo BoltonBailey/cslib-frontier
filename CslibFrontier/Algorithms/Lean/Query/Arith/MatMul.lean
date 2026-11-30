@@ -16,15 +16,16 @@ import Mathlib.Tactic.Ring
 /-!
 # Schoolbook matrix multiplication as an arithmetic query program
 
-`Cslib.Query.schoolbookMatMul n A B` multiplies two `n × n` matrices in the arithmetic query model
+`Cslib.Query.schoolbookMatMul n m p A B` multiplies an `n × m` matrix and an `m × p` matrix
+in the arithmetic query model
 `FreeM (ArithQuery S)`: each entry is the dot product `∑ k, A i k * B k j`, computed by
-`Cslib.Query.schoolbookDot` with `n` multiplication queries and `n - 1` addition queries. The
+`Cslib.Query.schoolbookDot` with `m` multiplication queries and `m - 1` addition queries. The
 program is generic in `S` with only `[Zero S]` (for the empty dot product), so it can combine
 entries only by asking the oracle, and its control flow does not depend on the answers: it makes
-`n ^ 2 * n` multiplications and `n ^ 2 * (n - 1)` additions under every oracle.
+`n * p * m` multiplications and `n * p * (m - 1)` additions under every oracle.
 
 Over `MinTropical R` an addition query is a comparison (a minimum) and a multiplication query is
-an addition of weights, so this is the cubic (min,+) product.
+an addition of weights, so in the square case (`n = m = p`) this is the cubic (min,+) product.
 
 ## Main definitions
 
@@ -37,7 +38,7 @@ an addition of weights, so this is the cubic (min,+) product.
   answers additions and multiplications honestly, the programs compute `∑ k, a k * b k` and
   `A * B`, over any non-unital non-associative semiring.
 * `Cslib.Query.cost_schoolbookDot`, `Cslib.Query.cost_schoolbookMatMul`: the exact weighted costs
-  `n * cMul + (n - 1) * cAdd` and `n ^ 2 * (n * cMul + (n - 1) * cAdd)` under every oracle.
+  `n * cMul + (n - 1) * cAdd` and `n * p * (m * cMul + (m - 1) * cAdd)` under every oracle.
 
 ## References
 
@@ -82,24 +83,26 @@ theorem cost_schoolbookDot [Zero S] (oracle : {ι : Type} → ArithQuery S ι �
     rw [show n + 2 - 1 = n + 1 from rfl, Nat.add_sub_cancel]
     ring
 
-/-- The schoolbook matrix product: every entry is a `schoolbookDot`. Over `MinTropical R` this is
-the (min,+) product with `n ^ 3` additions of weights and `n ^ 2 * (n - 1)` comparisons. -/
-@[expose] def schoolbookMatMul [Zero S] (n : ℕ) (A B : Matrix (Fin n) (Fin n) S) :
-    FreeM (ArithQuery S) (Matrix (Fin n) (Fin n) S) :=
-  FreeM.tabulateMatrix n fun i j => schoolbookDot n (A i) (fun k => B k j)
+/-- Schoolbook multiplication of an `n × m` matrix and an `m × p` matrix: `n * p` inner
+products of length `m` in row-major order. -/
+@[expose] def schoolbookMatMul [Zero S] (n m p : ℕ)
+    (A : Matrix (Fin n) (Fin m) S) (B : Matrix (Fin m) (Fin p) S) :
+    FreeM (ArithQuery S) (Matrix (Fin n) (Fin p) S) :=
+  FreeM.tabulateMatrix n p fun i j => schoolbookDot m (A i) (fun k => B k j)
 
 theorem eval_schoolbookMatMul [NonUnitalNonAssocSemiring S]
     (oracle : {ι : Type} → ArithQuery S ι → ι)
     (hadd : ∀ a b, oracle (.add a b) = a + b) (hmul : ∀ a b, oracle (.mul a b) = a * b)
-    (n : ℕ) (A B : Matrix (Fin n) (Fin n) S) : (schoolbookMatMul n A B).eval oracle = A * B := by
+    (n m p : ℕ) (A : Matrix (Fin n) (Fin m) S) (B : Matrix (Fin m) (Fin p) S) :
+    (schoolbookMatMul n m p A B).eval oracle = A * B := by
   rw [schoolbookMatMul, FreeM.eval_tabulateMatrix]
   ext i j
   rw [Matrix.of_apply, eval_schoolbookDot oracle hadd hmul, Matrix.mul_apply]
 
 theorem cost_schoolbookMatMul [Zero S] (oracle : {ι : Type} → ArithQuery S ι → ι)
-    (cAdd cMul n : ℕ) (A B : Matrix (Fin n) (Fin n) S) :
-    (schoolbookMatMul n A B).cost oracle (ArithQuery.weight cAdd cMul) =
-      n ^ 2 * (n * cMul + (n - 1) * cAdd) := by
+    (cAdd cMul n m p : ℕ) (A : Matrix (Fin n) (Fin m) S) (B : Matrix (Fin m) (Fin p) S) :
+    (schoolbookMatMul n m p A B).cost oracle (ArithQuery.weight cAdd cMul) =
+      n * p * (m * cMul + (m - 1) * cAdd) := by
   simp only [schoolbookMatMul, FreeM.cost_tabulateMatrix, cost_schoolbookDot, Finset.sum_const,
     Finset.card_univ, Fintype.card_fin, smul_eq_mul]
   ring

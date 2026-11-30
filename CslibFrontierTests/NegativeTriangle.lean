@@ -80,17 +80,17 @@ example : ¬ FiniteEntriesBounded P₂ 4 := fun h => by
 /-! ### Runs and query counts -/
 
 /-- The schoolbook detector: one schoolbook product, `8` multiplications and `4` additions. -/
-example : (negTriViaMinPlus (schoolbookMatMul 2) A₂ B₂ Cyes).eval oracle = true := by
+example : (negTriViaMinPlus (schoolbookMatMul 2 2 2) A₂ B₂ Cyes).eval oracle = true := by
   decide +kernel
-example : (negTriViaMinPlus (schoolbookMatMul 2) A₂ B₂ Cno).eval oracle = false := by
+example : (negTriViaMinPlus (schoolbookMatMul 2 2 2) A₂ B₂ Cno).eval oracle = false := by
   decide +kernel
-example : (negTriViaMinPlus (schoolbookMatMul 2) A₂ B₂ Cyes).countQueries oracle = 12 := by
+example : (negTriViaMinPlus (schoolbookMatMul 2 2 2) A₂ B₂ Cyes).countQueries oracle = 12 := by
   decide +kernel
 
 /-- The schoolbook detector on parts of every size. -/
 def det : (m : ℕ) → Matrix (Fin m) (Fin m) T → Matrix (Fin m) (Fin m) T →
     Matrix (Fin m) (Fin m) T → FreeM (ArithQuery T) Bool :=
-  fun m => negTriViaMinPlus (schoolbookMatMul m)
+  fun m => negTriViaMinPlus (schoolbookMatMul m m m)
 
 /-- Finding by halving (`L = 1`) finds the unique negative triangle with `8 + 1` calls of the
 detector on parts of size `1`, one multiplication each. -/

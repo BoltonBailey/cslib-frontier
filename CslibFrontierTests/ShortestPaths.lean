@@ -61,11 +61,11 @@ example : ¬ NoNegCycle Wneg := by decide +kernel
 example : (floydWarshall 3 W₃).eval oracle = D₃ := by decide +kernel
 example : (floydWarshall 3 W₃).countQueries oracle = 54 := by decide +kernel
 
-example : (apspBySquaring (schoolbookMatMul 3) W₃).eval oracle = D₃ := by decide +kernel
+example : (apspBySquaring (schoolbookMatMul 3 3 3) W₃).eval oracle = D₃ := by decide +kernel
 /-- One squaring (`⌈log₂ 2⌉ = 1`) of `27` multiplications and `18` additions. -/
-example : (apspBySquaring (schoolbookMatMul 3) W₃).countQueries oracle = 45 := by decide +kernel
+example : (apspBySquaring (schoolbookMatMul 3 3 3) W₃).countQueries oracle = 45 := by decide +kernel
 
-example : (schoolbookMatMul 3 W₃ W₃).eval oracle = W₃ * W₃ := by decide +kernel
+example : (schoolbookMatMul 3 3 3 W₃ W₃).eval oracle = W₃ * W₃ := by decide +kernel
 /-- The (min,+) product through Floyd–Warshall on the `9`-vertex tripartite graph. -/
 example : (minPlusViaAPSP (floydWarshall (3 * 3)) W₃ Wneg).eval oracle = W₃ * Wneg := by
   decide +kernel
@@ -81,7 +81,7 @@ example : IsShortestDistances W₃ ((1 + W₃) ^ 2) :=
   isShortestDistances_one_add_pow (by decide +kernel) (by simp)
 
 example (n : ℕ) (W : Matrix (Fin n) (Fin n) T) (hW : NoNegCycle W) :
-    IsShortestDistances W ((apspBySquaring (schoolbookMatMul n) W).eval oracle) :=
+    IsShortestDistances W ((apspBySquaring (schoolbookMatMul n n n) W).eval oracle) :=
   isShortestDistances_apspBySquaring_schoolbook oracle oracle_add oracle_mul hW
 
 example (n : ℕ) (A B : Matrix (Fin n) (Fin n) T) :
@@ -95,7 +95,7 @@ example (n : ℕ) (A B : Matrix (Fin n) (Fin n) T) :
   ring
 
 example (W : Matrix (Fin 9) (Fin 9) T) :
-    (apspBySquaring (schoolbookMatMul 9) W).cost oracle (ArithQuery.weight 1 1) = 3 * 1377 := by
+    (apspBySquaring (schoolbookMatMul 9 9 9) W).cost oracle (ArithQuery.weight 1 1) = 3 * 1377 := by
   rw [cost_apspBySquaring_schoolbook]
   decide
 

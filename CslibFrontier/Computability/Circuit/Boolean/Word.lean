@@ -265,6 +265,39 @@ theorem selectBits (index : BitString n → BitVec k) (values : Fin R → BitStr
             simp only [Bool.and_eq_false_imp, decide_eq_true_eq]
             omega
 
+
+private theorem word_ult_mux (a b tBranch fBranch : BitString n → BitVec w)
+    (ha : ∀ i : Fin w, (fun x => (a x).getLsbD i.val) ∈ s)
+    (hb : ∀ i : Fin w, (fun x => (b x).getLsbD i.val) ∈ s)
+    (ht : ∀ i : Fin w, (fun x => (tBranch x).getLsbD i.val) ∈ s)
+    (hf : ∀ i : Fin w, (fun x => (fBranch x).getLsbD i.val) ∈ s) :
+    Synthesis interpretation s
+      (Boolean.wordWires fun x => if (a x).ult (b x) then tBranch x else fBranch x)
+      (9 * w + 2) := by
+  let flag : BooleanFunction n := fun x => (a x).ult (b x)
+  have hult := word_ult a b ha hb
+  have hmux := word_mux (s := s ∪ {flag}) tBranch fBranch flag (Or.inr rfl)
+    (fun i => Or.inl (ht i)) (fun i => Or.inl (hf i))
+  exact (hult.trans hmux).mono Set.Subset.rfl Set.Subset.rfl (by omega)
+
+/-- De Morgan Boolean circuit synthesis for unsigned `w`-bit word maximum in `9 * w + 2` gates. -/
+theorem word_umax (a b : BitString n → BitVec w)
+    (ha : ∀ i : Fin w, (fun x => (a x).getLsbD i.val) ∈ s)
+    (hb : ∀ i : Fin w, (fun x => (b x).getLsbD i.val) ∈ s) :
+    Synthesis interpretation s
+      (Boolean.wordWires fun x => if (a x).ult (b x) then b x else a x)
+      (9 * w + 2) :=
+  word_ult_mux a b b a ha hb hb ha
+
+/-- De Morgan Boolean circuit synthesis for unsigned `w`-bit word minimum in `9 * w + 2` gates. -/
+theorem word_umin (a b : BitString n → BitVec w)
+    (ha : ∀ i : Fin w, (fun x => (a x).getLsbD i.val) ∈ s)
+    (hb : ∀ i : Fin w, (fun x => (b x).getLsbD i.val) ∈ s) :
+    Synthesis interpretation s
+      (Boolean.wordWires fun x => if (a x).ult (b x) then a x else b x)
+      (9 * w + 2) :=
+  word_ult_mux a b a b ha hb ha hb
+
 end Synthesis
 
 end Cslib.Circuits

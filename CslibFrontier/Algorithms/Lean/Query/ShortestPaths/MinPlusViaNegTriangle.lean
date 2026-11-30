@@ -362,16 +362,18 @@ theorem eval_negTriViaMinPlus_schoolbook
     (oracle : {ι : Type} → ArithQuery (MinTropical R) ι → ι)
     (hadd : ∀ a b, oracle (.add a b) = a + b) (hmul : ∀ a b, oracle (.mul a b) = a * b) (n : ℕ)
     (A B C : Matrix (Fin n) (Fin n) (MinTropical R)) :
-    (negTriViaMinPlus (schoolbookMatMul n) A B C).eval oracle = decide (HasNegTriangle A B C) :=
-  eval_negTriViaMinPlus oracle (eval_schoolbookMatMul oracle hadd hmul n A B) C
+    (negTriViaMinPlus (schoolbookMatMul n n n) A B C).eval oracle =
+      decide (HasNegTriangle A B C) :=
+  eval_negTriViaMinPlus oracle (eval_schoolbookMatMul oracle hadd hmul n n n A B) C
 
 /-- The schoolbook detector costs `n ^ 2 (n cMul + (n - 1) cAdd)` under every oracle. -/
 theorem cost_negTriViaMinPlus_schoolbook
     (oracle : {ι : Type} → ArithQuery (MinTropical R) ι → ι) (cAdd cMul n : ℕ)
     (A B C : Matrix (Fin n) (Fin n) (MinTropical R)) :
-    (negTriViaMinPlus (schoolbookMatMul n) A B C).cost oracle (ArithQuery.weight cAdd cMul) =
+    (negTriViaMinPlus (schoolbookMatMul n n n) A B C).cost oracle
+        (ArithQuery.weight cAdd cMul) =
       n ^ 2 * (n * cMul + (n - 1) * cAdd) := by
-  rw [cost_negTriViaMinPlus, cost_schoolbookMatMul]
+  rw [cost_negTriViaMinPlus, cost_schoolbookMatMul, sq]
 
 end Converse
 
