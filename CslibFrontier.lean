@@ -971,6 +971,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Update
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Tagged
 public import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog.Factor
+public import CslibFrontier.Logics.SecondOrder.Horn.PebbleGame
 public import CslibFrontier.Foundations.Computability.ContextFreeGrammar
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Interval
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Basic
@@ -7985,6 +7986,7 @@ public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Model
 public import CslibFrontier.Computability.Circuit.Boolean.Propagation
 public import CslibFrontier.Languages.Probabilistic.Clocked.Subst
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.EigenvectorPerturbation
+public import CslibFrontier.Logics.SecondOrder.Horn.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryPrimitives
 public import CslibFrontier.Probability.MoserTardos.Parallel
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Challenge
@@ -9383,6 +9385,7 @@ public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Child
 public import CslibFrontier.Computability.WordRAM.Realization.Result
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Instance
 public import CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessFlattening
+public import CslibFrontier.Logics.SecondOrder.Horn.BoundedTreewidth
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Evaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Wozencraft
