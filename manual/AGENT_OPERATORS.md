@@ -94,7 +94,8 @@ Assign review to an agent that did not design or implement the change. For examp
 > declaration, whether it has a caller and is more than a restatement of its neighbour. For each
 > new definition or transcribed algorithm, name its first non-trivial property and say whether
 > the change proves it.
-> Check public API usability in a representative `module` client with ordinary imports of the API.
+> Check public API usability in a representative `module` client with ordinary imports of the API,
+> preferably a library module; do not ask for a test client when one exists.
 > Read new and changed proofs against the rest of
 > their files, and report any substantial argument the change repeats that another proof or an
 > existing lemma already makes. Follow a representative caller: check whether named accessors,

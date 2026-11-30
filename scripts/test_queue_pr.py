@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import datetime
 import importlib.util
 import io
 import json
@@ -25,14 +26,17 @@ COMMIT_ID = "COMMIT_1"
 
 
 REAL_FETCH_REVIEW_POSTS = queue_pr.fetch_review_posts
+REAL_CHANGES_LIBRARY = queue_pr.changes_library
 
 
 def setUpModule() -> None:
     # `main` reads review records over REST on every run; tests that do not exercise them see a
     # PR without any, and never reach the network. ReviewRecordTests patch their own.
-    patcher = patch.object(queue_pr, "fetch_review_posts", return_value=[])
-    patcher.start()
-    unittest.addModuleCleanup(patcher.stop)
+    # Likewise for the changed files, which `main` reads once review records are required.
+    for target, value in (("fetch_review_posts", []), ("changes_library", False)):
+        patcher = patch.object(queue_pr, target, return_value=value)
+        patcher.start()
+        unittest.addModuleCleanup(patcher.stop)
 
 
 def check_run(name: str = "ci-checks", status: str = "COMPLETED",
@@ -714,6 +718,98 @@ class ReviewRecordMainTests(unittest.TestCase):
     def test_malformed_reviewer_is_rejected(self) -> None:
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             queue_pr.main(["12", SHA, "--reviewer", "two words"])
+
+
+class RecordRefusalTests(unittest.TestCase):
+    OLD, OLDER = "b" * 40, "c" * 40
+    AFTER = "2026-12-08T04:00:00Z"
+    ANSWERS = "\n".join(f"{label}: checked `x`" for label in queue_pr.RECORD_LABELS)
+
+    def verdict(self, sha: str, text: str, kind: str = "APPROVE", posted: str = AFTER):
+        return queue_pr.ReviewPost(f"u-{sha[0]}", posted,
+                                   f"**{kind}** at {sha} by rev-a\n\n{text}")
+
+    def check(self, *posts: queue_pr.ReviewPost) -> str | None:
+        return queue_pr.record_refusal(list(posts), SHA)
+
+    def test_a_whole_approval_needs_every_answer(self) -> None:
+        self.assertIsNone(self.check(self.verdict(SHA, f"Scope: whole\n{self.ANSWERS}")))
+        self.assertIn("no valid `Scope:`", self.check(self.verdict(SHA, self.ANSWERS)))
+        for label in queue_pr.RECORD_LABELS:
+            for value in ("", " ..."):
+                with self.subTest(label=label, value=value):
+                    text = self.ANSWERS.replace(f"{label}: checked `x`", f"{label}:{value}")
+                    refusal = self.check(self.verdict(SHA, f"Scope: whole\n{text}"))
+                    self.assertIn(f"does not answer {label} (u-a)", refusal)
+
+    def test_markdown_labels_and_answers_below_the_label_are_read(self) -> None:
+        text = "Scope: whole\n" + "\n".join(
+            form.format(label) for form, label in zip(
+                ("**{}:** a", "**{}**: a", "- {}: a", "1. **{}:** a", "{}:\n- a"),
+                queue_pr.RECORD_LABELS))
+        self.assertIsNone(self.check(self.verdict(SHA, text)))
+
+    def test_fenced_examples_and_unapproved_heads_do_not_count(self) -> None:
+        fenced = self.verdict(SHA, f"```\nScope: whole\n{self.ANSWERS}\n```")
+        self.assertIn("no valid `Scope:`", self.check(fenced))
+        for posts in ((), (self.verdict(self.OLD, f"Scope: whole\n{self.ANSWERS}"),),
+                      (self.verdict(SHA, f"Scope: whole\n{self.ANSWERS}", "REQUEST_CHANGES"),)):
+            self.assertIn("no **APPROVE**", self.check(*posts))
+
+    def test_delta_and_restack_lead_back_to_a_whole_verdict(self) -> None:
+        whole = self.verdict(self.OLDER, f"Scope: whole\n{self.ANSWERS}", "REQUEST_CHANGES")
+        delta = self.verdict(self.OLD, f"Scope: delta from {self.OLDER[:12]}")
+        restack = self.verdict(SHA, f"Scope: restack of `{self.OLD}`")
+        self.assertIsNone(self.check(whole, delta, restack))
+        self.assertIn(f"no verdict at {self.OLDER[:12]}", self.check(delta, restack))
+        self.assertIn("no **APPROVE**", self.check(
+            whole, self.verdict(SHA, f"Scope: restack of {self.OLDER}")))
+        partial = self.verdict(self.OLDER, "Scope: whole\nCallers: a")
+        self.assertIn("does not answer Nearest results", self.check(partial, delta, restack))
+
+    def test_scopes_that_refer_back_to_themselves_are_refused(self) -> None:
+        self.assertIn("already visited",
+                      self.check(self.verdict(SHA, f"Scope: delta from {SHA[:9]}")))
+        self.assertIn("already visited", self.check(
+            self.verdict(SHA, f"Scope: delta from {self.OLD}"),
+            self.verdict(self.OLD, f"Scope: delta from {SHA}")))
+
+    def test_verdicts_before_the_rule_are_accepted(self) -> None:
+        before = "2026-12-06T23:59:59Z"
+        self.assertIsNone(self.check(self.verdict(SHA, "Fine.", posted=before)))
+        self.assertIsNone(self.check(self.verdict(self.OLD, "Fine.", posted=before),
+                                     self.verdict(SHA, f"Scope: delta from {self.OLD}")))
+
+    def test_main_refuses_only_library_changes_after_the_rule(self) -> None:
+        late = datetime.datetime(2026, 12, 8, 5, tzinfo=datetime.timezone.utc)
+        bare = self.verdict(SHA, "Fine.")
+        for now, library, expected in ((late, True, 1), (late, False, 0), (NOW, True, 0)):
+            with self.subTest(now=now, library=library), \
+                 patch.object(queue_pr, "fetch_pr", return_value=pr(check_run())), \
+                 patch.object(queue_pr, "fetch_review_posts", return_value=[bare]), \
+                 patch.object(queue_pr, "check_queue_prefix", return_value=None), \
+                 patch.object(queue_pr, "changes_library", return_value=library), \
+                 patch.object(queue_pr, "utc_now", return_value=now), \
+                 patch.object(queue_pr, "gh_graphql", return_value={
+                     "enqueuePullRequest": {"mergeQueueEntry": {"position": 1}}}) as api, \
+                 contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(queue_pr.main(["12", SHA]), expected, out.getvalue())
+                self.assertEqual(api.called, expected == 0)
+                self.assertEqual("lacks a complete review record" in out.getvalue(), expected == 1)
+
+    def test_changes_library_reads_file_names_and_fails_closed(self) -> None:
+        for items, expected in (([{"filename": "policy/review.md"}], False),
+                                ([{"filename": "CslibFrontier.lean"}], False),
+                                ([{"filename": "CslibFrontierTests/A.lean"}], False),
+                                ([{"filename": "CslibFrontier/A.lean"}], True),
+                                ([{"filename": "x.md",
+                                   "previous_filename": "CslibFrontier/A.lean"}], True)):
+            with self.subTest(items=items), \
+                 patch.object(queue_pr, "gh_rest_items", return_value=items):
+                self.assertIs(REAL_CHANGES_LIBRARY("o", "r", 12), expected)
+        with patch.object(queue_pr, "gh_rest_items", return_value=[{}]), \
+             self.assertRaises(queue_pr.GhError):
+            REAL_CHANGES_LIBRARY("o", "r", 12)
 
 
 class FetchReviewPostsTests(unittest.TestCase):

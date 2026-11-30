@@ -156,10 +156,9 @@ avoidable complexity or duplication affecting the PR; reserve nits for optional 
 Use inline comments for local findings, explain the problem and a concrete change or question,
 and group related points. Authors may disagree: discuss the technical reason and settle the point.
 
-After fixes, review the delta and affected reasoning. Revisit more of the code when a change
-invalidates earlier conclusions. Reuse existing reviews after verifying their scope and source
-identity; do not repeat a full review of unchanged code. Before merging, confirm that the current
-revision is covered and required validation passes.
+After a small fix, review the delta and affected reasoning; after a substantial one, the PR needs a
+[fresh whole review](#fresh-review-after-substantial-change). Before merging, confirm that the
+current revision is covered and required validation passes.
 
 A coordinator may fix conflicts and review findings directly when authorized to edit the branch.
 Check its head and coordinate ownership first; add commits on top, or announce a necessary rebase.
@@ -182,9 +181,99 @@ or human review. Add expertise for uncovered questions, not an approval count or
 
 Every review ends in a verdict for the head it read: a short approval or a clear request for
 changes, written as below. A request to split the PR is a request for changes. A substantive
-concern may need a long explanation; a clean review does not need a checklist of everything
-inspected. Record the reviewed revision, meaningful findings and resolutions once in the PR,
+concern may need a long explanation; a clean approval needs the [review record](#review-record)
+and no other checklist. Record the reviewed revision, meaningful findings and resolutions once in the PR,
 following [CONTRIBUTING.md](../CONTRIBUTING.md#ai-assistance-and-review).
+
+### Review record
+
+Approvals on recent PRs missed duplicates, hand-built constructions, callerless API and overclaims
+that the rules above already cover: the questions had gone unanswered, or a clean scan or a list of
+earlier requests had stood in for the answer. An approval of library changes therefore records,
+for the whole PR and in a few lines each, with declaration names:
+
+1. **Callers.** Each new public declaration's library caller, the issue naming its next use, or the
+   cited result it states; related declarations may be grouped. Interface lemmas count with their
+   definition. Otherwise ask for it to be removed, made private or landed with its first user. The
+   declaring file, its tests and "reusable primitive" are not callers.
+2. **Nearest results.** For each headline and each hand-built object (machine, program, circuit,
+   reduction, invariant), the closest results in the library, CSLib and Mathlib and what they
+   lack. Search by meaning: the conclusion's predicate and object, weaker, stronger and
+   differently encoded forms, and private lemmas of imported and neighbouring files. For a
+   hand-built object, name the closest composition of existing results and the step where it
+   fails; if none fails, request the composition. Also ask what on `main` the PR can now replace.
+   "None found" names the searches; a scan's empty report is not a search.
+3. **Strength.** What the statement adds over those results and who needs the difference. Try to
+   meet it cheaply, by a degenerate witness or a program that ignores its input, and check that
+   each hypothesis is used. Disclosing a gap does not close it.
+4. **Proofs.** For the three longest new proofs and any over 60 lines, the idea in one sentence and
+   whether the length lies in the idea or in plumbing: facts the libraries have, parallel cases, a
+   lower layer than needed. Elaborate a shorter route before requesting it where that is cheap.
+5. **Removals.** What should not exist: the declarations, files and tests asked to be deleted, merged
+   or made private, or that none were found. Ask to delete a test that no rule requires and that
+   would still pass if the declaration it covers were removed or wrong, that only restates or instantiates a statement, or
+   that repeats what a library client or another test already exercises.
+
+The verdict gives its scope and each answer on labelled lines, which may continue below the label:
+
+```text
+**APPROVE** at <sha> by <reviewer-id>
+Scope: whole
+Callers: ...
+Nearest results: ...
+Strength: ...
+Proofs: ...
+Removals: ...
+```
+
+A whole review that requests changes carries the same lines. A later verdict at a new head says
+`Scope: delta from <sha>` or, after a check that [a restack](#restacks) preserves the change,
+`Scope: restack of <sha>`, naming a head with such a verdict; a restack names an approved head. A
+rollup's verdict is `Scope: whole`, and its answers may link the records of the layers. For PRs that
+change library modules, `scripts/queue_pr.py` refuses a head whose approval does not lead back to a
+whole verdict with every answer; approvals posted before 2026-12-07 are exempt. The script reads
+labels, not their quality.
+
+**Do not ask for tests by default.** Tests that another rule requires, listed in
+[criterion 8](../CONTRIBUTING.md#library-quality-standard), stay required; the rest of this paragraph is
+about all others. The proof checks the statement, and a library caller is the best
+client. Request a test only for a specific risk that neither covers: whether a definition means what
+it should at a boundary, what an executable program, tactic or instance does, or whether clients can
+use an API that no library module uses yet and whose access is in doubt. Name that risk, and ask for
+one test. None is needed for a refactor, a migrated client, a removed declaration or a certificate
+that a machine or bound exists. Checks the reviewer makes for this record, such as a degenerate
+witness, stay in the review. Absence of a test that no rule requires does not block approval.
+
+Say what was not read. While a new statement or proof is unread, the verdict is not an approval.
+Read one PR per review context, and post the claim before reading, not with the verdict.
+
+### Fresh review after substantial change
+
+A change made after a review began is *substantial* when it adds or strengthens, weakens or
+otherwise changes a public statement or definition, replaces a construction, or adds or replaces
+a proof of more than 30 lines. The next review then covers the PR's
+whole contribution against its actual base: `main`, or for a stacked layer the verified lower head,
+so lower layers keep their own reviews. It is done by a reviewer who took no part in earlier rounds
+or in the change, in a context that has not seen them. Before starting, that reviewer checks the
+live head, ownership, claims and holds, for example with
+`gh api --paginate repos/OWNER/NAME/issues/N/comments --jq '.[].body | split("\n")[] |
+select(test("CLAIM|HOLD|RELEASED|TAKEOVER"))'` and the same for `pulls/N/reviews`, without reading
+earlier findings. The record is drafted first; then the reviewer reads those findings and checks
+that each is resolved or no longer applies.
+
+Deletions, privatizations, renames, moves, documentation, tests, and shorter proofs of unchanged
+statements get a delta review, which may be by the same reviewer. A delta review asks the questions of the
+record about the new lines, not only whether the request was met. It completes an earlier review and
+cannot replace one: if earlier rounds left parts unread, those are read before approval.
+
+To keep rounds finite, a fresh reviewer blocks only on what this file, [taste.md](taste.md),
+[statements.md](statements.md) or the library quality standard requires, and reports everything
+found in one verdict. A preference that the author may decline is marked as such. If a third whole
+review would be needed, the coordinator splits or rescopes the PR.
+
+A reviewer says what is wrong and what must hold, and may name an existing result to use. A reviewer
+who supplies the construction, statement or proof has taken part in its design and does not approve
+the result.
 
 ### Verdicts, claims and holds
 

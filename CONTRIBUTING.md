@@ -108,11 +108,15 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
 6. **Placement.** No duplicates; small topic modules; clients import what they use.
 7. **Documentation.** Definitions and theorems are documented, citing sources; module docstrings
    list the actual public API; each area has a chapter in the guide.
-8. **Tests.** Checked, nonvacuous examples exercise concrete inputs, runs, counterexamples or
-   meaningful client behavior such as inference, imports and automation. Merely restating a
-   signature adds no behavioral coverage.
-   Preserve existing guarantees when rewriting tests: exact bounds or probabilities must not
-   become weaker inequalities, and regression cases must not become tautologies.
+8. **Tests.** Tests that another rule requires stay required, such as
+   [boundary witnesses](policy/statements.md#new-statements-and-definitions), the layout equality
+   of an [encoding migration](policy/statements.md#encodings-in-statements) and the nonvacuity test
+   of an assumption. A structure that bundles bounds needs an instance, in a test only if the library
+   has none. Any other test is optional and has to earn its place: it checks a specific risk that
+   neither the proof nor a library caller covers, such as what an executable program, tactic or
+   instance does. Merely restating a signature adds no behavioral coverage. Delete an optional test
+   that a proof, a library caller or another test makes redundant, rather than rewriting it. A test
+   that stays must not be weakened.
 
 For changed APIs and reuse refactors, authors and reviewers
 [check the API through its callers](AGENTS.md#check-the-api-through-its-callers): inspect named
@@ -349,12 +353,14 @@ file even when `f` is private (Lean v4.36; `unfold f`, `dsimp only [f]` and `rfl
 tests, [#4243](https://github.com/cslib-community/cslib-frontier/issues/4243)). `import all` also
 loads private information, so such edits do reach its clients.
 
-Evidence that a public API is usable must include a representative `module` client with ordinary
-imports of that API, exercising intended operations through exposed bodies or public equations.
-[QuantumOracleModule.lean](CslibFrontierTests/QuantumOracleModule.lean) is an example.
-A test without `module`, or using `import all` for that API, has broader access and cannot
+A public API is usable when a `module` client with ordinary imports of it can perform the intended
+operations through exposed bodies or public equations. A library module that does so is the
+preferred evidence, and then no test client is needed. A test client such as
+[QuantumOracleModule.lean](CslibFrontierTests/QuantumOracleModule.lean) is for an API that no library
+module uses yet and whose access is in doubt.
+A client without `module`, or using `import all` for that API, has broader access and cannot
 establish usability for ordinary clients. Intentional internal, metaprogramming and axiom tests
-keep their documented access and supplement this representative evidence.
+keep their documented access.
 
 - **What is a helper.** A helper is proof plumbing: a step meaningful only inside one proof, or a
   fact about a module-local construction, encoding or intermediate quantity. Helpers are `private`

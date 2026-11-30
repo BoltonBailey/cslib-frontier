@@ -36,7 +36,12 @@ records, each a whole line outside fenced code blocks:
   `**REQUEST_CHANGES** at SHA`, naming the reviewer as ` by ID`.
 It refuses while a hold is in force, while another reviewer's claim on the head is unexpired, or
 when a `**REQUEST_CHANGES**` at the head is not followed by a later `**APPROVE**` there.
-`--reviewer ID` exempts your own claim. Free-text holds cannot be parsed: comments since the
+`--reviewer ID` exempts your own claim.
+When the PR changes modules under `CslibFrontier/`, it also refuses unless an `**APPROVE**` at the
+head has a `Scope:` line that leads, through verdicts with `Scope: delta from SHA` or
+`Scope: restack of SHA` (an approved head), to one with `Scope: whole` and all `RECORD_LABELS` filled in
+(policy/review.md, "Review record"). Verdicts posted before `RECORD_REQUIRED_SINCE` are accepted
+without these lines. Free-text holds cannot be parsed: comments since the
 approval that say "hold" or "holding" outside a record are listed as an advisory.
 
 It does not judge the approval itself or a free-text hold; the reviewer checks those before
@@ -613,6 +618,77 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
     return refusals, advisories
 
 
+# The review record (policy/review.md): labelled lines of a verdict on a library change.
+RECORD_LABELS = ("Callers", "Nearest results", "Strength", "Proofs", "Removals")
+RECORD_REQUIRED_SINCE = "2026-12-07T00:00:00Z"  # compares as a string with `ReviewPost.posted`
+RECORD_LABEL_LINE = re.compile(
+    rf"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?({'|'.join(RECORD_LABELS)}|Scope)"
+    r"(?::\*\*|\*\*:|:)(.*)")
+SCOPE_VALUE = re.compile(r"whole|(delta from|restack of) `?([0-9a-f]{7,40})`?")
+
+
+def _record_fields(body: str) -> dict[str, str]:
+    """The text after each record label in `body`, up to the next label; the first of each wins."""
+    fields: dict[str, str] = {}
+    current = None
+    for line in _unfenced_lines(body):
+        if match := RECORD_LABEL_LINE.match(line):
+            current = match[1] if match[1] not in fields else None
+            if current is not None:
+                fields[current] = match[2].strip()
+        elif current is not None and current != "Scope":
+            fields[current] = f"{fields[current]} {line.strip()}".strip()
+    return fields
+
+
+def record_refusal(posts: list[ReviewPost], sha: str) -> str | None:
+    """Why no approval of `sha` in `posts` leads to a whole verdict with a complete record."""
+    verdicts = [(post, verdict) for post in posts if (verdict := _verdict(post)) is not None]
+
+    def follow(head: str, seen: frozenset[str], approval: bool) -> str | None:
+        problem = f"no {'**APPROVE**' if approval else 'verdict'} at {head[:12]}"
+        for post, verdict in reversed(verdicts):
+            if not (head.startswith(verdict[1]) or verdict[1].startswith(head)):
+                continue
+            if approval and verdict[0] != "APPROVE":
+                continue
+            if post.posted < RECORD_REQUIRED_SINCE:
+                return None
+            fields = _record_fields(post.body)
+            scope = SCOPE_VALUE.fullmatch(fields.get("Scope", ""))
+            if scope is None:
+                problem = f"its verdict has no valid `Scope:` line ({post.url})"
+            elif scope[2] is None:
+                missing = [label for label in RECORD_LABELS
+                           if not fields.get(label, "").strip(" .")]
+                if not missing:
+                    return None
+                problem = f"its whole verdict does not answer {', '.join(missing)} ({post.url})"
+            elif any(scope[2].startswith(old) or old.startswith(scope[2]) for old in seen):
+                problem = f"its scope refers back to an already visited head ({post.url})"
+            elif (deeper := follow(scope[2], seen | {scope[2]}, scope[1] == "restack of")) is None:
+                return None
+            else:
+                problem = deeper
+        return problem
+
+    problem = follow(sha, frozenset({sha}), True)
+    return None if problem is None else (
+        f"the approval of {sha[:12]} lacks a complete review record: {problem}; see "
+        "policy/review.md#review-record")
+
+
+def changes_library(owner: str, name: str, number: int) -> bool:
+    """Whether the PR adds, changes, moves or removes a module under `CslibFrontier/`."""
+    files = gh_rest_items(f"repos/{owner}/{name}/pulls/{number}/files?per_page=100")
+    for item in files:
+        if not isinstance(item, dict) or not isinstance(item.get("filename"), str):
+            raise GhError("GitHub returned a malformed file entry")
+    return any(path.startswith("CslibFrontier/") and path.endswith(".lean")
+               for item in files
+               for path in (item["filename"], item.get("previous_filename") or ""))
+
+
 QUEUE_PREFIX_QUERY = """
 query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
   repository(owner: $owner, name: $name) {
@@ -1011,10 +1087,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"#{args.pr} not queued: its review discussion changed while waiting; "
                   "reread the PR and any review holds, then rerun the helper.")
             return 1
+        posts, now = fetch_review_posts(owner, name, args.pr), utc_now()
         refusals, advisories = review_record_check(
-            fetch_review_posts(owner, name, args.pr), args.sha,
-            now=utc_now(), reviewer=args.reviewer,
+            posts, args.sha, now=now, reviewer=args.reviewer,
             since=pr["commits"]["nodes"][0]["commit"]["committedDate"])
+        if now.strftime("%Y-%m-%dT%H:%M:%SZ") >= RECORD_REQUIRED_SINCE:
+            missing = record_refusal(posts, args.sha)
+            if missing is not None and changes_library(owner, name, args.pr):
+                refusals.append(missing)
         if advisories:
             print(f"Advisory: comments since the approval of {args.sha[:12]} mention a hold "
                   "that is not a HOLD line; check that none is still in force:")
