@@ -102,75 +102,9 @@ theorem f16_modulus_code : leastIrreducible 4 = polyOfCode 19 := by
 theorem f16_modulus : leastIrreducible 4 = X ^ 4 + X + 1 := by
   rw [f16_modulus_code, polyOfCode_nineteen]
 
-private def codeRange (start count : ℕ) : List ℕ :=
-  (List.range count).map (start + ·)
-
-private theorem codeRange_add (start first second : ℕ) :
-    codeRange start (first + second) =
-      codeRange start first ++ codeRange (start + first) second := by
-  simp only [codeRange, List.range_add, List.map_append, List.map_map, Function.comp_def,
-    Nat.add_assoc]
-
-private theorem find?_codeRange_split_none {p : ℕ → Bool} {res : Option ℕ}
-    (start first second : ℕ)
-    (hfirst : (codeRange start first).find? p = none)
-    (hrest : (codeRange (start + first) second).find? p = res) :
-    (codeRange start (first + second)).find? p = res := by
-  rw [codeRange_add, List.find?_append, hfirst, Option.none_or, hrest]
-
-private theorem leastIrreducibleCode_eight : leastIrreducibleCode 512 8 = 283 := by
-  let pred : ℕ → Bool := fun m => Nat.log 2 m == 8 && isIrreducibleCode m
-  have hlow : (List.range 256).find? pred = none := by
-    rw [List.find?_eq_none]
-    intro m hm hpred
-    have hm_lt : m < 256 := List.mem_range.mp hm
-    have hlog : Nat.log 2 m = 8 := beq_iff_eq.mp (Bool.and_eq_true_iff.mp hpred).1
-    rcases eq_or_ne m 0 with rfl | hm0
-    · norm_num at hlog
-    · exact (Nat.log_lt_of_lt_pow hm0 (by simpa using hm_lt)).ne hlog
-  have h283_log : Nat.log 2 283 = 8 := by
-    decide
-  have h283_irreducible : isIrreducibleCode 283 = true := by
-    unfold isIrreducibleCode
-    rw [Bool.and_eq_true]
-    refine ⟨by decide, ?_⟩
-    rw [List.all_eq_true]
-    intro d _
-    by_cases hd32 : d < 32
-    · interval_cases d <;> decide
-    · have hlog : 5 ≤ Nat.log 2 d := Nat.le_log_of_pow_le one_lt_two (by omega)
-      simp only [divisorPasses, Bool.or_eq_true, decide_eq_true_eq, h283_log]
-      omega
-  have h283 : (codeRange 283 1).find? pred = some 283 := by
-    simp [pred, codeRange, h283_irreducible, h283_log]
-  have hwindow : (codeRange 256 28).find? pred = some 283 :=
-    find?_codeRange_split_none 256 4 24 (by decide) <|
-    find?_codeRange_split_none 260 4 20 (by decide) <|
-    find?_codeRange_split_none 264 4 16 (by decide) <|
-    find?_codeRange_split_none 268 4 12 (by decide) <|
-    find?_codeRange_split_none 272 4 8 (by decide) <|
-    find?_codeRange_split_none 276 4 4 (by decide) <|
-    find?_codeRange_split_none 280 1 3 (by decide) <|
-    find?_codeRange_split_none 281 1 2 (by decide) <|
-    find?_codeRange_split_none 282 1 1 (by decide) h283
-  have hhigh : (codeRange 256 256).find? pred = some 283 := by
-    rw [codeRange_add 256 28 228, List.find?_append, hwindow, Option.some_or]
-  unfold leastIrreducibleCode
-  rw [show List.range 512 =
-      List.range 256 ++ codeRange 256 256 by
-        unfold codeRange
-        simpa using (List.range_add (n := 256) (m := 256)),
-    List.find?_append, hlow, Option.none_or, hhigh, Option.getD_some]
-
-/-- The least-code degree-eight irreducible binary polynomial has code
-`283 = 0b100011011`. -/
-theorem f256_modulus_code : leastIrreducible 8 = polyOfCode 283 := by
-  rw [← polyOfCode_leastIrreducibleCode (B := 512) (by norm_num) (by norm_num),
-    leastIrreducibleCode_eight]
-
 /-- `BinaryField 8` uses UOV's modulus `X ^ 8 + X ^ 4 + X ^ 3 + X + 1`. -/
 theorem f256_modulus : leastIrreducible 8 = X ^ 8 + X ^ 4 + X ^ 3 + X + 1 := by
-  rw [f256_modulus_code, polyOfCode_two_hundred_eighty_three]
+  rw [leastIrreducible_eight, polyOfCode_two_hundred_eighty_three]
 
 /-- UOV's polynomial-basis encoding of an `F16` element as one nibble.  Coordinate zero is the
 constant coefficient. -/

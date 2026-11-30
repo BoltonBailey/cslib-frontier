@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import Mathlib.RingTheory.AdjoinRoot
 import Mathlib.Data.List.GetD
@@ -46,6 +47,7 @@ an exhaustive search over codes finds the irreducible polynomial of least code
 * `Cslib.modBits_all_false_iff`: the divisibility test.
 * `Cslib.isIrreducibleCode_iff`: trial division decides irreducibility.
 * `Cslib.polyOfCode_leastIrreducibleCode`: the search finds `leastIrreducible p`.
+* `Cslib.leastIrreducible_eight`: the degree-eight least irreducible polynomial has code `283`.
 * `Cslib.pow_eq_sum_powerTable`: powers of a root in the power basis.
 
 ## References
@@ -71,6 +73,17 @@ theorem polyOfBits_nil : polyOfBits [] = 0 := rfl
 theorem polyOfBits_cons (b : Bool) (l : List Bool) :
     polyOfBits (b :: l) = C (bitEquiv.symm b) + X * polyOfBits l := rfl
 
+/-- Coefficient `i` of `polyOfBits l` is the `i`-th supplied bit, or zero past the list. -/
+theorem coeff_polyOfBits (l : List Bool) (i : ℕ) :
+    (polyOfBits l).coeff i = bitEquiv.symm (l.getD i false) := by
+  induction l generalizing i with
+  | nil => simp
+  | cons b l ih =>
+    rw [polyOfBits_cons, coeff_add, coeff_C]
+    cases i with
+    | zero => simp
+    | succ k => simp [coeff_X_mul, ih k]
+
 /-- Concatenating coefficient lists shifts the upper polynomial by `X ^ l.length`. -/
 theorem polyOfBits_append (l l' : List Bool) :
     polyOfBits (l ++ l') = polyOfBits l + X ^ l.length * polyOfBits l' := by
@@ -91,7 +104,8 @@ private theorem polyOfBits_replicate_append_true (k : ℕ) :
     polyOfBits (List.replicate k false ++ [true]) = X ^ k := by
   simp [polyOfBits_append, bitEquiv_symm_true]
 
-private theorem polyOfBits_zipWith_xor {l l' : List Bool} (h : l.length = l'.length) :
+/-- Equal-length coefficient lists add by pointwise XOR. -/
+theorem polyOfBits_zipWith_xor {l l' : List Bool} (h : l.length = l'.length) :
     polyOfBits (l.zipWith xor l') = polyOfBits l + polyOfBits l' := by
   induction l generalizing l' with
   | nil => cases l' <;> simp_all
@@ -166,6 +180,18 @@ theorem polyOfBits_bits (m : ℕ) : polyOfBits m.bits = polyOfCode m := by
     rw [Nat.bits_append_bit _ _ hn, polyOfBits_cons, ih, Nat.bit_val]
     have hb : (bitEquiv.symm b).val = b.toNat := by cases b <;> rfl
     rw [← hb, ← polyOfCode_two_mul_add, add_comm]
+
+/-- A fixed-width little-endian word represents the same binary polynomial as its bounded code. -/
+theorem polyOfBits_lowBits {width code : ℕ} (hcode : code < 2 ^ width) :
+    polyOfBits (lowBits width code) = polyOfCode code := by
+  ext i
+  rw [coeff_polyOfBits, coeff_polyOfCode]
+  by_cases hi : i < width
+  · simp [lowBits, hi]
+  · have hpow : code < 2 ^ i :=
+      hcode.trans_le (Nat.pow_le_pow_right Nat.two_pos (Nat.le_of_not_gt hi))
+    rw [Nat.testBit_lt_two_pow hpow]
+    simp [lowBits, hi, bitEquiv_symm_false]
 
 /-- The binary digits of a nonzero number end with a one. -/
 theorem exists_bits_eq_append_true {m : ℕ} (hm : m ≠ 0) : ∃ l, m.bits = l ++ [true] := by
@@ -417,6 +443,72 @@ theorem polyOfCode_leastIrreducibleCode {B p : ℕ} (hp : p ≠ 0) (hB : 2 ^ (p 
     rw [List.getElem_range, Bool.not_eq_true']
     exact Bool.eq_false_iff.2 fun h => hmin j hj ((hP j).1 h)
   rw [leastIrreducibleCode, hfind, Option.getD_some, hm3]
+
+private def codeRange (start count : ℕ) : List ℕ :=
+  (List.range count).map (start + ·)
+
+private theorem codeRange_add (start first second : ℕ) :
+    codeRange start (first + second) =
+      codeRange start first ++ codeRange (start + first) second := by
+  simp only [codeRange, List.range_add, List.map_append, List.map_map, Function.comp_def,
+    Nat.add_assoc]
+
+private theorem find?_codeRange_split_none {p : ℕ → Bool} {res : Option ℕ}
+    (start first second : ℕ)
+    (hfirst : (codeRange start first).find? p = none)
+    (hrest : (codeRange (start + first) second).find? p = res) :
+    (codeRange start (first + second)).find? p = res := by
+  rw [codeRange_add, List.find?_append, hfirst, Option.none_or, hrest]
+
+private theorem leastIrreducibleCode_eight : leastIrreducibleCode 512 8 = 283 := by
+  let pred : ℕ → Bool := fun m => Nat.log 2 m == 8 && isIrreducibleCode m
+  have hlow : (List.range 256).find? pred = none := by
+    rw [List.find?_eq_none]
+    intro m hm hpred
+    have hm_lt : m < 256 := List.mem_range.mp hm
+    have hlog : Nat.log 2 m = 8 := beq_iff_eq.mp (Bool.and_eq_true_iff.mp hpred).1
+    rcases eq_or_ne m 0 with rfl | hm0
+    · norm_num at hlog
+    · exact (Nat.log_lt_of_lt_pow hm0 (by simpa using hm_lt)).ne hlog
+  have h283_log : Nat.log 2 283 = 8 := by
+    decide
+  have h283_irreducible : isIrreducibleCode 283 = true := by
+    unfold isIrreducibleCode
+    rw [Bool.and_eq_true]
+    refine ⟨by decide, ?_⟩
+    rw [List.all_eq_true]
+    intro d _
+    by_cases hd32 : d < 32
+    · interval_cases d <;> decide
+    · have hlog : 5 ≤ Nat.log 2 d := Nat.le_log_of_pow_le one_lt_two (by omega)
+      simp only [divisorPasses, Bool.or_eq_true, decide_eq_true_eq, h283_log]
+      omega
+  have h283 : (codeRange 283 1).find? pred = some 283 := by
+    simp [pred, codeRange, h283_irreducible, h283_log]
+  have hwindow : (codeRange 256 28).find? pred = some 283 :=
+    find?_codeRange_split_none 256 4 24 (by decide) <|
+    find?_codeRange_split_none 260 4 20 (by decide) <|
+    find?_codeRange_split_none 264 4 16 (by decide) <|
+    find?_codeRange_split_none 268 4 12 (by decide) <|
+    find?_codeRange_split_none 272 4 8 (by decide) <|
+    find?_codeRange_split_none 276 4 4 (by decide) <|
+    find?_codeRange_split_none 280 1 3 (by decide) <|
+    find?_codeRange_split_none 281 1 2 (by decide) <|
+    find?_codeRange_split_none 282 1 1 (by decide) h283
+  have hhigh : (codeRange 256 256).find? pred = some 283 := by
+    rw [codeRange_add 256 28 228, List.find?_append, hwindow, Option.some_or]
+  unfold leastIrreducibleCode
+  rw [show List.range 512 =
+      List.range 256 ++ codeRange 256 256 by
+        unfold codeRange
+        simpa using (List.range_add (n := 256) (m := 256)),
+    List.find?_append, hlow, Option.none_or, hhigh, Option.getD_some]
+
+/-- The least-code degree-eight irreducible binary polynomial has code `283 = 0b100011011`
+(`X ^ 8 + X ^ 4 + X ^ 3 + X + 1`). -/
+theorem leastIrreducible_eight : leastIrreducible 8 = polyOfCode 283 := by
+  rw [← polyOfCode_leastIrreducibleCode (B := 512) (by norm_num) (by norm_num),
+    leastIrreducibleCode_eight]
 
 /-! ### Remainders of powers -/
 
