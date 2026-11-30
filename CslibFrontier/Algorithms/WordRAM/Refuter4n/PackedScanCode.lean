@@ -38,6 +38,8 @@ refuter.
 * `Cslib.Algorithms.WordRAM.Refuter4n.bothBitsCode`, `otherBitCode`: the least common bit of two
   words and the least bit of a word other than a given name (the term searches of `pDeleteEqn`),
   fixed `Code .standard 32`.
+* `Cslib.Algorithms.WordRAM.Refuter4n.gateReadsCode`: the live-gate reader test of one gate, shared
+  by the reader search and the children search.
 * `Cslib.Algorithms.WordRAM.Refuter4n.readerCode`: the reader search `pFindReader` on the memory
   image, a fixed `Code .standard 32`.
 
@@ -50,6 +52,8 @@ refuter.
   within `13 E + 12` instructions.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exec_bothBitsCode`, `exec_otherBitCode`: the term searches
   leave their `List.find?` results within `13 N + 6` and `15 N + 6` instructions.
+* `Cslib.Algorithms.WordRAM.Refuter4n.exec_gateReadsCode`: `gateReadsCode` leaves
+  `(gates.testBit K && rowReads r p).toNat` within `18` instructions.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exec_readerCode`: `readerCode` leaves
   `(pFindReader N G P).getD N` within `28 N + 12` instructions.
 -/
@@ -355,15 +359,64 @@ private abbrev t₄ : Fin 32 := 4
 private abbrev t₅ : Fin 32 := 5
 
 open Reg in
-/-- Whether the gate `Reg.scanIdx` is a gate other than `Reg.argB` that reads `Reg.argB`, from the
-gate mask in `Reg.argA` and the gate table at `Reg.passBase`. -/
-private def readerTest : Code .standard 32 := ram[
+/-- Whether the gate `Reg.scanIdx` is live (its bit of the gate mask in `Reg.argA`) and reads the
+name `Reg.argB` (`rowReads` of its row in the gate table at `Reg.passBase`), into `Reg.result`
+(`exec_gateReadsCode`). The reader search and the children search share it. -/
+def gateReadsCode : Code .standard 32 := ram[
   tA ← argA >>> scanIdx; tA ← tA &&& wS;
   tV ← scanIdx + scanIdx; tV ← tV + scanIdx; tV ← passBase + tV; tV ← tV + wS; tS ← *tV;
   tV ← tV + wS; tV ← *tV;
   t₄ ← wS + wS; t₄ ← argB + t₄;
   t₅ ← #0; if tS = t₄ then [ t₅ ← #1 ] else [ if tV = t₄ then [ t₅ ← #1 ] else [ t₅ ← t₅ ] ];
-  if scanIdx = argB then [ result ← #0 ] else [ result ← tA &&& t₅ ] ]
+  result ← tA &&& t₅ ]
+
+/-- **The live-gate reader test.** For the gate `K` in `Reg.scanIdx`, a gate mask in `Reg.argA`,
+a gate table at `G` in `Reg.passBase` with the row `r` of `K`, and a name `p` in `Reg.argB`,
+`gateReadsCode` leaves `(gates.testBit K && rowReads r p).toNat` in `Reg.result` within `18`
+instructions, at every width at which `G + 3 K + 2`, `p + 2` and the mask fit. It keeps the memory
+and the registers `Reg.scanIdx`, `Reg.wS`, `Reg.wQ`, `Reg.wT` and every register from `14` on. -/
+theorem exec_gateReadsCode {w G K p gates : ℕ} {r : GateRow} (z : Data 32)
+    (hK : z.regs Reg.scanIdx = K) (ho : z.regs Reg.wS = 1) (hA : z.regs Reg.argA = gates)
+    (hG : z.regs Reg.passBase = G) (hp : z.regs Reg.argB = p) (hrow : GateRowAt G K r z.mem)
+    (hf : Fits w (G + 3 * K + 2)) (hfp : Fits w (p + 2)) (hgates : Fits w gates) :
+    ∃ z', ExecWithin w gateReadsCode z z' 18 ∧ z'.mem = z.mem ∧
+      z'.regs Reg.result = (gates.testBit K && rowReads r p).toNat ∧
+      ∀ i : Fin 32, (i = Reg.scanIdx ∨ i = Reg.wS ∨ i = Reg.wQ ∨
+        i = Reg.wT ∨ 14 ≤ i.val) → z'.regs i = z.regs i := by
+  obtain ⟨-, hl, hr⟩ := hrow.words
+  have hf₁ : Fits w (G + (K + K + K) + 1 + 1) := hf.of_le (by omega)
+  have hf₂ : Fits w (G + (K + K + K) + 1) := hf.of_le (by omega)
+  have hf₃ : Fits w (G + (K + K + K)) := hf.of_le (by omega)
+  have hf₄ : Fits w (K + K + K) := hf.of_le (by omega)
+  have hf₅ : Fits w (K + K) := hf.of_le (by omega)
+  have h1 : Fits w 1 := hfp.of_le (by omega)
+  have h2 : Fits w 2 := hfp.of_le (by omega)
+  have h11 : (1 : ℕ) + 1 = 2 := rfl
+  have hb : ∀ c : Bool, Fits w c.toNat := fun c => h1.of_le (Bool.toNat_le c)
+  have hand1 : ∀ a : Bool, a.toNat &&& 1 = a.toNat := fun a => by
+    simpa using Bool.toNat_and_toNat a true
+  have ht : (gates.testBit K && rowReads r p) =
+      (gates.testBit K && (decide (r.left = p + 2) || decide (r.right = p + 2))) := by
+    simp only [rowReads]
+  rw [ht]
+  refine WP.exists_execWithin ?_
+  unfold gateReadsCode
+  by_cases hL : r.left = p + 2 <;> by_cases hR : r.right = p + 2 <;>
+    wram_exec [hK, hA, hG, hp, ho, hl, hr, hf₁, hf₂, hf₃, hf₄, hf₅, hfp, h1, h2, h11, hb, hgates,
+      hL, hR, Nat.shiftRight_and_one, Bool.toNat_and_toNat, hand1, Nat.and_zero,
+      Bool.toNat_le] <;>
+    refine ⟨rfl, ?_, fun i hi => ?_⟩ <;>
+    first
+      | (rcases hi with rfl | rfl | rfl | rfl | hi
+         all_goals first | wram_simp |
+           (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp))
+      | (wram_simp; simp_all)
+
+open Reg in
+/-- Whether the gate `Reg.scanIdx` is a gate other than `Reg.argB` that reads `Reg.argB`: `0` for
+the gate `Reg.argB` itself, the live-gate reader test otherwise. -/
+private def readerTest : Code .standard 32 :=
+  .branch (.eq scanIdx argB) (ram[ result ← #0 ]) gateReadsCode
 
 open Reg in
 /-- `pFindReader` on the image: the gate mask, the gate table, then the scan; the reader (or `N`)
@@ -410,39 +463,29 @@ theorem exec_readerCode {w b N E n G : ℕ} {P : PackedState} (x : Data 32)
       have hAz : z.regs Reg.argA = P.gates := (hr _ (by decide)).trans a₀
       have hPz : z.regs Reg.passBase = b + 5 := (hr _ (by decide)).trans p₀
       have hGz : z.regs Reg.argB = G := (hr _ (by decide)).trans hG₀
-      obtain ⟨-, g₂, g₃⟩ := (show GateRowAt (b + 5) (z.regs Reg.scanIdx)
-          (P.gateRows.getD (z.regs Reg.scanIdx) ⟨0, 0, 0⟩) x.mem from hI.gateRow (by omega)).words
-      have hl : ∀ K, z.regs Reg.scanIdx = K →
-          z.mem (b + 5 + (K + K + K) + 1) = (P.gateRows.getD K ⟨0, 0, 0⟩).left := by
-        rintro K rfl; rw [hm, m₀]; exact g₂
-      have hr' : ∀ K, z.regs Reg.scanIdx = K →
-          z.mem (b + 5 + (K + K + K) + 1 + 1) = (P.gateRows.getD K ⟨0, 0, 0⟩).right := by
-        rintro K rfl; rw [hm, m₀]; exact g₃
-      have hl := hl _ rfl
-      have hr' := hr' _ rfl
-      have hf : ∀ K, z.regs Reg.scanIdx = K → Fits w (b + 5 + (K + K + K) + 1 + 1) := by
-        rintro K rfl; exact haddr.of_le (by omega)
-      have hf := hf _ rfl
-      have hfG : Fits w (G + 2) := hNw.of_le (by omega)
-      have h2 : Fits w 2 := hNw.of_le (by omega)
-      have h11 : (1 : ℕ) + 1 = 2 := rfl
-      have h1 : Fits w 1 := hNw.of_le (by omega)
-      have hb : ∀ c : Bool, Fits w c.toNat := fun c => h1.of_le (Bool.toNat_le c)
-      refine WP.exists_execWithin ?_
-      have hand1 : ∀ a : Bool, a.toNat &&& 1 = a.toNat := fun a => by
-        simpa using Bool.toNat_and_toNat a true
-      unfold readerTest
-      by_cases hK : z.regs Reg.scanIdx = G <;>
-        by_cases hL : (P.gateRows.getD (z.regs Reg.scanIdx) ⟨0, 0, 0⟩).left = G + 2 <;>
-        by_cases hR : (P.gateRows.getD (z.regs Reg.scanIdx) ⟨0, 0, 0⟩).right = G + 2 <;>
-        wram_exec [hAz, hPz, hGz, ho, hl, hr', hf, hfG, h1, h2, h11, hb, hgates, hK, hL, hR,
-          Nat.shiftRight_and_one, hand1, Nat.and_zero] <;>
-        refine ⟨rfl, ?_, fun i hi => ?_⟩ <;>
-        first
-          | (rcases hi with rfl | rfl | rfl | rfl | hi
-             all_goals first | wram_simp |
-               (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp))
-          | (wram_simp; simp_all))
+      have hrow : GateRowAt (b + 5) (z.regs Reg.scanIdx)
+          (P.gateRows.getD (z.regs Reg.scanIdx) ⟨0, 0, 0⟩) z.mem := by
+        rw [hm, m₀]; exact hI.gateRow (by omega)
+      by_cases hKG : z.regs Reg.scanIdx = G
+      · have hc : (Cond.eq Reg.scanIdx Reg.argB).Holds z := by rw [Cond.holds_eq, hKG, hGz]
+        have h0 : Fits w 0 := fits_zero w
+        obtain ⟨z', e, m, t, k⟩ : ∃ y, ExecWithin w (ram[ Reg.result ← #0 ] : Code .standard 32) z
+            y 1 ∧ y.mem = z.mem ∧ y.regs Reg.result = 0 ∧
+            ∀ i : Fin 32, i ≠ Reg.result → y.regs i = z.regs i := by
+          refine WP.exists_execWithin ?_
+          wram_exec [h0]
+          exact ⟨rfl, by wram_simp, fun i h₁ => by
+            fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
+        refine ⟨z', (ExecWithin.branch_pos hc e).mono (by omega), m, ?_, fun i hi => k i ?_⟩
+        · rw [t, hKG]; simp
+        · rintro rfl
+          rcases hi with h | h | h | h | h <;> exact absurd h (by decide)
+      · have hc : ¬ (Cond.eq Reg.scanIdx Reg.argB).Holds z := by
+          rw [Cond.holds_eq, hGz]; exact hKG
+        obtain ⟨z', e, m, t, k⟩ := exec_gateReadsCode z rfl ho hAz hPz hGz hrow
+          (haddr.of_le (by omega)) (hNw.of_le (by omega)) hgates
+        refine ⟨z', (ExecWithin.branch_neg hc e).mono (by omega), m, ?_, k⟩
+        rw [t]; simp [hKG, rowReads])
   refine ⟨y₁, (e₀.seq e₁).mono (by omega), by rw [m₁, m₀], F₁, fun i hi h₁ h₂ h₃ => ?_⟩
   rw [r₁ i hi, r₀ i hi h₁ h₂ h₃]
 

@@ -35,8 +35,8 @@ is below `N`, so the extra columns are zero and the answer is the same
 
 ## Main definitions
 
-* `Cslib.Algorithms.WordRAM.Refuter4n.unitWord`, `auxWords`: the packed rows queried by
-  `evaluateAux`.
+* `Cslib.Algorithms.WordRAM.Refuter4n.unitWord`, `eqnAuxRow`, `paramAuxRow`, `auxWords`: the
+  packed rows queried by `evaluateAux`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.pEvaluateAux`, `pFindAffineRep`: `evaluateAux` and
   `findAffineRep` on the packed state.
 * `Cslib.Algorithms.WordRAM.Refuter4n.swapWord`: the substitution word of the affine
@@ -97,13 +97,19 @@ theorem unitWord_eq {N p : ℕ} (hp : p < N) (b : Bool) :
   rw [← maskOf_or_rhs (T := {p}) (fun j hj => Finset.mem_singleton.1 hj ▸ hp) b]
   simp [unitWord, maskOf]
 
+/-- The packed row of the equation word `e`, if it is alive: the word below its alive flag. -/
+@[expose] def eqnAuxRow (N : ℕ) (P : PackedState) (e : ℕ) : Option ℕ :=
+  if (P.eqnRows.getD e 0).testBit (N + 1) then some (P.eqnRows.getD e 0 % 2 ^ (N + 1)) else none
+
+/-- The packed row `x_p = val p` of the name `p`, if it is a parameter. -/
+@[expose] def paramAuxRow (N : ℕ) (P : PackedState) (val : ℕ → Bool) (p : ℕ) : Option ℕ :=
+  if P.params.testBit p then some (unitWord N p (val p)) else none
+
 /-- The packed rows of the system queried by `evaluateAux S a val`, at width `N`: the alive
-equation words below their alive flag, the rows `x_p = val p` of the parameters, and `x_a = 0`. -/
+equation words below their alive flag (`eqnAuxRow`), the rows `x_p = val p` of the parameters
+(`paramAuxRow`), and `x_a = 0`. -/
 @[expose] def auxWords (N E a : ℕ) (P : PackedState) (val : ℕ → Bool) : List ℕ :=
-  (List.range E).filterMap (fun e => if (P.eqnRows.getD e 0).testBit (N + 1) then
-      some (P.eqnRows.getD e 0 % 2 ^ (N + 1)) else none) ++
-    (List.range N).filterMap (fun p => if P.params.testBit p then some (unitWord N p (val p))
-      else none) ++
+  (List.range E).filterMap (eqnAuxRow N P) ++ (List.range N).filterMap (paramAuxRow N P val) ++
     [unitWord N a false]
 
 /-- `evaluateAux` on the packed state: `false` exactly when the packed elimination
@@ -191,7 +197,7 @@ variable {N E : ℕ} {P : PackedState} {S : State n} {f : BooleanFunction n}
 
 private theorem auxWords_eq (h : Rep N E P S) {a : ℕ} (ha : a < N)
     (val : ℕ → Bool) : auxWords N E a P val = (auxRows N E a S val).map rowWord := by
-  unfold auxWords auxRows
+  unfold auxWords auxRows eqnAuxRow paramAuxRow
   rw [List.map_append, List.map_append, List.map_filterMap, List.map_filterMap,
     List.map_singleton, unitWord_eq ha]
   refine congrArg₂ (· ++ ·) (congrArg₂ (· ++ ·) ?_ ?_) rfl

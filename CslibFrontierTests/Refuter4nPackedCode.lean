@@ -7,10 +7,10 @@ Authors: Ryan Anderson
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSearchCode
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedAffineRepCode
 -- `import all`: runs the private `pairFilterCode` (the filter of the pair records) on its own
 import all CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOpsCode
-public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSearchCode
+public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedAffineRepCode
 
 /-!
 # Tests for the Word-RAM code of the packed state of the `4n - 9d` refuter
@@ -41,12 +41,21 @@ gate name and several gate masks against `pFindReader`. The searches of `PackedS
 the same way: `rowLitCode` on every row with a truth table below `16` and argument codes below `6`
 against `rowLit`, and `pairSearchCode` for every name and parameter mask on a state with four pair
 records (and without records) against `pFindPair`. Module client `example`s derive `pFindPair` from
-the pair search and apply `exec_freshEqnCode` and `exec_readerCode` on an image. Module client
-`example`s apply `exec_substPass`, the execution theorems of the word primitives, `exec_gatePass`,
-the word lemmas of `Stored`, the execution theorems of the state operations at any layout
-(`exec_dropTrivialEqnCode`, `exec_dropEqnCode`, `exec_deleteGateCode`, `exec_deleteEqnCode`,
-`exec_addPairCode`, `exec_swapCode`, `exec_moveAffineCode`), and `exec_substStateCode` and
-`exec_restrictCode` on the image `Stored` of a represented state.
+the pair search and apply `exec_freshEqnCode` and `exec_readerCode` on an image. `childrenCode` is
+run for every name and gate mask (and for a state where no name has a child) against the first two
+children of `pGetChildren`, `evalAuxCode` for every parameter mask, auxiliary name and unit
+assignment against `pEvaluateAux` (also with no equation words), with the memory outside its scratch
+window, and `findAffineRepCode` for every parameter mask and auxiliary name (with and without
+equation words, and on a state with a nonzero mask) against `pFindAffineRep`; `pairSearchCode` is
+also run with a set parameter bit but no record. Module client `example`s decode the first child,
+compute the constant of `pFindAffineRep` from `exec_evalAuxCode` through `pEvaluateAux_eq_N`, read
+the representation of `findAffineRep` off `findAffineRepCode` and apply `exec_rowLitCode` on the
+image. Module client `example`s apply
+`exec_substPass`, the execution theorems of the word primitives, `exec_gatePass`, the word lemmas of
+`Stored`, the execution theorems of the state operations at any layout (`exec_dropTrivialEqnCode`,
+`exec_dropEqnCode`, `exec_deleteGateCode`, `exec_deleteEqnCode`, `exec_addPairCode`,
+`exec_swapCode`, `exec_moveAffineCode`), and `exec_substStateCode` and `exec_restrictCode` on the
+image `Stored` of a represented state.
 -/
 
 set_option linter.hashCommand false
@@ -632,6 +641,103 @@ def okPair (P : PackedState) (p : ℕ) : Bool :=
 #guard (pFindPair 4 3 { P₂ with params := 15 }).isSome &&
   (pFindPair 4 0 { P₂ with params := 15 }).isSome
 
+/-- Run `childrenCode` for the name `p` on the image of `P` and compare with the first two
+children of `pGetChildren`, the instruction count, the register frame and the memory. -/
+def okChildren (P : PackedState) (p : ℕ) : Bool :=
+  let x : Data 32 := ⟨opRegs 0 p 0 0 0 0, imageMem 10 4 3 2 P⟩
+  match childrenCode.eval 16 20 x with
+  | some (y, t) =>
+    let L := (pGetChildren 4 3 p P).map (childCode 4)
+    t ≤ 61 * 7 + 21 && y.regs Reg.argC == L.head?.getD 7 &&
+      y.regs Reg.wT == L.tail.head?.getD 7 &&
+      (List.finRange 32).all (fun i => i.val < 14 ||
+        [Reg.argA, Reg.argC, Reg.argD, Reg.passBase, Reg.passLen].contains i ||
+        y.regs i == x.regs i) &&
+      (List.range 70).all fun c => y.mem c == x.mem c
+  | none => false
+
+-- every gate mask and every name; the equations of `P₀` have the terms `0, 1` and `2, 3`, the
+-- third is dead; the state with every equation dead
+#guard (List.range 16).all fun m => (List.range 4).all fun p => okChildren { P₀ with gates := m } p
+#guard (List.range 4).all fun p => okChildren { P₀ with gates := 15, eqnRows := [0, 3, 0b11] } p
+#guard (pGetChildren 4 3 1 { P₀ with gates := 15 }).length ≥ 2
+-- no gates and no alive equations: no name has a child
+#guard (List.range 4).all fun p => okChildren { P₀ with gates := 0, eqnRows := [0, 3, 0b11] } p
+#guard (pGetChildren 4 3 0 { P₀ with gates := 0, eqnRows := [0, 3, 0b11] }).isEmpty
+-- a parameter bit set but no record of the name: no pair
+#guard (pFindPair 4 1 { P₂ with params := 0b0001, pairs := [(4, 7)] }).isNone &&
+  okPair { P₂ with params := 0b0001, pairs := [(4, 7)] } 1
+
+/-- Run `evalAuxCode` for the auxiliary name `a` and the unit assignment of `y` with `E` equation
+words (`N = 4`, `n = 2`, base `10`) on the image of `P` and compare with `pEvaluateAux`, the
+instruction count, the register frame and the memory outside the scratch window
+`[37 + E, 42 + 2 E)`. -/
+def okEvalAt (E : ℕ) (P : PackedState) (a y : ℕ) : Bool :=
+  let x : Data 32 := ⟨fun i => if i = Reg.numE then E else opRegs 0 0 y 0 a 0 i,
+    imageMem 10 4 E 2 P⟩
+  match evalAuxCode.eval 16 50 x with
+  | some (z, t) =>
+    t ≤ evalAuxTime 4 E && z.regs Reg.result == (pEvaluateAux 4 E a P (fun j => j == y)).toNat &&
+      (List.finRange 32).all (fun i => i.val < 14 || z.regs i == x.regs i) &&
+      (List.range 70).all fun c => (37 + E ≤ c && c < 42 + 2 * E) || z.mem c == x.mem c
+  | none => false
+
+-- every parameter mask, auxiliary name and unit assignment (`y = 4`: none), on `P₀` and on `P₀`
+-- with an unsatisfiable pair of equations
+#guard (List.range 16).all fun m => (List.range 4).all fun a => (List.range 5).all fun y =>
+  okEvalAt 3 { P₀ with params := m } a y
+#guard (List.range 4).all fun a => (List.range 5).all fun y =>
+  okEvalAt 3 { P₀ with eqnRows := [0b100011, 0b110011, 0] } a y
+#guard pEvaluateAux 4 3 0 { P₀ with eqnRows := [0b100011, 0b110011, 0] } (fun _ => false) &&
+  !pEvaluateAux 4 3 2 { P₀ with params := 0 } (fun _ => false)
+
+-- no equation words (`E = 0`): only the parameter rows and the row of `a`
+#guard (List.range 16).all fun m => (List.range 4).all fun a => (List.range 5).all fun y =>
+  okEvalAt 0 { P₀ with params := m, eqnRows := [] } a y
+
+/-- `P₀` with the alive equation `x₀ + x₂ = 0`, so the auxiliary name `2` follows parameter `0`. -/
+def P₃ : PackedState := { P₀ with eqnRows := [0b100101, 0b101100, 0] }
+
+#guard pFindAffineRep 4 3 2 P₃ == (false, 1)
+
+/-- Run `findAffineRepCode` for the auxiliary name `a` with `E` equation words on the image of `P`
+and compare with `pFindAffineRep`, the instruction count, `Reg.argC = N`, the other registers
+from `14` on and the memory outside the scratch window. -/
+def okFar (E : ℕ) (P : PackedState) (a : ℕ) : Bool :=
+  let x : Data 32 := ⟨fun i => if i = Reg.numE then E else opRegs 0 0 0 0 a 0 i,
+    imageMem 10 4 E 2 P⟩
+  match findAffineRepCode.eval 16 50 x with
+  | some (z, t) =>
+    t ≤ findAffineRepTime 4 E && z.regs Reg.tmp₁ == (pFindAffineRep 4 E a P).1.toNat &&
+      z.regs Reg.tmp₂ == (pFindAffineRep 4 E a P).2 && z.regs Reg.argC == 4 &&
+      (List.finRange 32).all (fun i => i.val < 14 || [Reg.argC, Reg.tmp₁, Reg.tmp₂].contains i ||
+        z.regs i == x.regs i) &&
+      (List.range 70).all fun c => (37 + E ≤ c && c < 42 + 2 * E) || z.mem c == x.mem c
+  | none => false
+
+-- every parameter mask and auxiliary name, on `P₀`, on `P₃` (a nonzero mask) and with `E = 0`
+#guard (List.range 16).all fun m => (List.range 4).all fun a =>
+  okFar 3 { P₀ with params := m } a && okFar 3 { P₃ with params := m } a &&
+    okFar 0 { P₀ with params := m, eqnRows := [] } a
+#guard (List.range 16).any fun m => (pFindAffineRep 4 3 2 { P₃ with params := m }).2 != 0
+
+/-- Module client: the first child of `p` from the children search, decoded back with
+`childOfCode`, is the head of `pGetChildren` when `p` has a child. -/
+example {w b N E n p : ℕ} {P : PackedState} (x : Data 32) (hb : x.regs Reg.base = b)
+    (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E) (hp : x.regs Reg.argB = p)
+    (hpN : p < N) (hw : N + 2 ≤ w) (haddr : Fits w (b + 5 + 3 * N + E + 1))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) (hgl : P.gateRows.length = N)
+    (hel : P.eqnRows.length = E) (hgates : Fits w P.gates)
+    (heq : ∀ e < E, Fits w (P.eqnRows.getD e 0)) {c : ℕ ⊕ ℕ} {L : List (ℕ ⊕ ℕ)}
+    (hL : pGetChildren N E p P = c :: L) :
+    ∃ y, ExecWithin w childrenCode x y ((N + E) * 61 + 21) ∧
+      childOfCode N (y.regs Reg.argC) = c := by
+  obtain ⟨y, hy, -, hC, -, -⟩ := exec_childrenCode x hb hN hE hp hpN hw haddr hI hgl hel hgates
+    heq
+  refine ⟨y, hy, ?_⟩
+  rw [hC, hL, List.map_cons, List.head?_cons, Option.getD_some,
+    childOfCode_childCode (hL ▸ List.mem_cons_self)]
+
 /-- Module client: the pair search gives `pFindPair` through `pFindPair_eq_getD`. -/
 example {w b N E n p k : ℕ} {P : PackedState} (x : Data 32)
     (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
@@ -643,6 +749,30 @@ example {w b N E n p k : ℕ} {P : PackedState} (x : Data 32)
         some (pairCand p (y.regs Reg.wT)) else none := by
   obtain ⟨y, hy, -, hQ, -, -⟩ := exec_pairSearchCode x hb hN hE hn hp hpN hk h4 h8 haddr hI hpar
   exact ⟨y, hy, by rw [hQ]; exact pFindPair_eq_getD N p P⟩
+
+/-- Module client: the oracle code for the unit assignment of `N` computes the constant of
+`pFindAffineRep`, through `pEvaluateAux_eq_N`. -/
+example {w b N E n a : ℕ} {P : PackedState} (x : Data 32)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hn : x.regs Reg.numIn = n) (hy : x.regs Reg.argC = N) (ha : x.regs Reg.argQ = a)
+    (haN : a < N) (hw : N + 2 ≤ w)
+    (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) (hel : P.eqnRows.length = E) (hpar : Fits w P.params)
+    (heq : ∀ e < E, Fits w (P.eqnRows.getD e 0)) :
+    ∃ z, ExecWithin w evalAuxCode x z (evalAuxTime N E) ∧
+      z.regs Reg.result = (pFindAffineRep N E a P).1.toNat := by
+  obtain ⟨z, hz, hr, -, -⟩ := exec_evalAuxCode x hb hN hE hn hy ha haN hw haddr hI hel hpar heq
+  exact ⟨z, hz, by rw [hr, pEvaluateAux_eq_N]; rfl⟩
+
+/-- Module client: the literal of a gate row of the image. -/
+example {w b N E n J : ℕ} {P : PackedState} (x : Data 32)
+    (hb : x.regs Reg.base = b) (hJ : x.regs Reg.passVar = J) (hJN : J < N) (h4 : 4 ≤ w)
+    (hw : N + 2 ≤ w) (haddr : Fits w (b + 5 + 3 * N)) (hI : Stored ⟨b, N, E, n⟩ P x.mem)
+    (hgl : P.gateRows.length = N) (hrow : RowLt N (P.gateRows.getD J ⟨0, 0, 0⟩)) :
+    ∃ y, ExecWithin w rowLitCode x y 25 ∧
+      (y.regs Reg.argB, y.regs Reg.argC) = rowLit (P.gateRows.getD J ⟨0, 0, 0⟩) := by
+  obtain ⟨y, hy, -, h₁, h₂, -⟩ := exec_rowLitCode x hb hJ hJN h4 hw haddr hI hgl hrow
+  exact ⟨y, hy, by rw [h₁, h₂]⟩
 
 section RepClient
 
@@ -667,6 +797,25 @@ example {n w b N E x la ln : ℕ} {f : _} {S : Cslib.Circuits.Boolean.AffineDisp
   have hy' : ExecWithin w restrictCode y₀ y
       (37 * N + 14 * E + 14 * n + 20 * P.pairs.length + 93) := hy
   exact ⟨y, hy'.mono (by omega), hI'⟩
+
+/-- Module client: on a represented bounded well-formed state, the mask left by
+`findAffineRepCode` is `maskOf` of the representation of `findAffineRep`. -/
+example {n w b N E a : ℕ} {S : Cslib.Circuits.Boolean.AffineDisperser4n.State n}
+    {P : PackedState} (x : Data 32) (hR : Rep N E P S) (hB : Bounded N S) (hwf : S.WellFormed)
+    (ha : a ∈ S.aux) (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N)
+    (hE : x.regs Reg.numE = E) (hn : x.regs Reg.numIn = n) (hQ : x.regs Reg.argQ = a)
+    (haN : a < N) (hw : N + 2 ≤ w)
+    (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) (hk : P.pairs.length ≤ N) (hpar : Fits w P.params)
+    (heq : ∀ e < E, Fits w (P.eqnRows.getD e 0)) :
+    ∃ z, ExecWithin w findAffineRepCode x z (findAffineRepTime N E) ∧
+      z.regs Reg.tmp₂ = Cslib.Algorithms.WordRAM.Refuter4n.maskOf
+        (Cslib.Circuits.Boolean.AffineDisperser4n.findAffineRep S a).2 := by
+  obtain ⟨z, hz, -, h₂, -⟩ :=
+    exec_findAffineRepCode x hb hN hE hn hQ haN hw haddr hI hR.gateRows_length.le
+      hR.eqnRows_length hR.phi.length.le hk hpar heq
+  refine ⟨z, hz, ?_⟩
+  rw [h₂, hR.pFindAffineRep_eq hB hwf ha]
 
 /-- Module client: the literal of a row given by its three words. -/
 example {w b N J : ℕ} {r : GateRow} (x : Data 32) (hb : x.regs Reg.base = b)

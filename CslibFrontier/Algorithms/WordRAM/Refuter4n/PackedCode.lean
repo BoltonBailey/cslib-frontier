@@ -36,7 +36,9 @@ predicate `Stored` of `InputLayout`, the one that `exec_initCode` establishes. `
 relate the sizes of the layout to the table lengths of the state, so the execution theorems take
 the lengths they need as separate hypotheses. `Stored.gateRow`, `Stored.eqnRow`, `Stored.phiRow`
 and `Stored.pair` read the words of a stored state, row by row; `Stored.of_words` of `InputLayout`
-is the other direction.
+is the other direction. `Stored.of_eq_below` keeps a stored state with at most `L.N` gate rows,
+`L.E` equation words, `L.n` parameter rows and `L.N` pair records over a memory that agrees with
+it below `L.top`.
 
 **Row substitution.** Substituting the name `v` by the row `u` in a row `r` (`substWord v u r`) is
 the elimination step `elimWord v (2 ^ v ^^^ u) r` with pivot word `2 ^ v ^^^ u`
@@ -759,6 +761,22 @@ theorem Stored.pair (h : Stored L P mem) {k : ℕ} (hk : k < P.pairs.length) :
     (congrArg mem (by unfold Layout.pairAddr; omega)).trans
       (cell_of_holdsRecords h.pairs hk (0, 0) c)
   exact ⟨key 0, key 1⟩
+
+/-- The image of a state with at most `L.N` gate rows, `L.E` equation words, `L.n` parameter rows
+and `L.N` pair records reads only the cells below `L.top`. -/
+theorem Stored.of_eq_below {mem' : ℕ → ℕ} (h : Stored L P mem) (hgl : P.gateRows.length ≤ L.N)
+    (hel : P.eqnRows.length ≤ L.E) (hpl : P.phiRows.length ≤ L.n) (hk : P.pairs.length ≤ L.N)
+    (hm : ∀ c < L.top, mem' c = mem c) : Stored L P mem' := by
+  have hb : ∀ k < 5, L.base + k < L.top := fun k hk => by unfold Layout.top; omega
+  refine ⟨(hm _ (by simpa using hb 0 (by omega))).trans h.params,
+    (hm _ (hb 1 (by omega))).trans h.aux, (hm _ (hb 2 (by omega))).trans h.gates,
+    (hm _ (hb 3 (by omega))).trans h.out, (hm _ (hb 4 (by omega))).trans h.pairCount,
+    h.gateRows.congr fun a _ ha => hm a ?_, h.eqnRows.congr fun a _ ha => hm a ?_,
+    h.phiRows.congr fun a _ ha => hm a ?_, h.pairs.congr fun a _ ha => hm a ?_⟩
+  · simp only [Layout.rowAddr, List.length_map] at ha; unfold Layout.top; omega
+  · simp only [Layout.eqnAddr, List.length_map] at ha; unfold Layout.top; omega
+  · simp only [Layout.phiAddr, List.length_map] at ha; unfold Layout.top; omega
+  · simp only [Layout.pairAddr, List.length_map] at ha; unfold Layout.top; omega
 
 /-- Substitution in the gate and equation tables and the output code gives the image of
 `PackedState.subst`, when every other cell is kept. -/
