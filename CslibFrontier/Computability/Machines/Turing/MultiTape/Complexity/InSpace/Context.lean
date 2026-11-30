@@ -37,6 +37,8 @@ with these two summands, `space` proves it.
 * `Turing.MultiTapeTM.ComputableInSpace.budget_ofInput`: a function of the input alone.
 * `Turing.MultiTapeTM.ComputableInSpace.budget_subst`: a certified function of other registers
   and the input, on registers computed from the stored ones by a logspace map.
+* `Turing.MultiTapeTM.ComputableInSpace.budget_let`: a certified function of a stored value and the
+  input, where the value is any function of the registers and the input within the budget.
 * `Turing.MultiTapeTM.ComputableInSpace.assoc_context`: registers next to the registers of an
   enclosing rule.
 * `Turing.MultiTapeTM.ComputableInSpace.inputLength`,
@@ -121,27 +123,42 @@ theorem budget_inputLength (h : CoversContext encR encA Bs) :
   budget_ofInput (inputLength encA) h
     (BigOLe.trans (.of_le fun _ => Nat.le_add_left _ _) h)
 
+/-- **A stored intermediate value next to stored registers and the input.** The value is any
+function of the registers and the input within the budget; it is stored
+(`Turing.MultiTapeTM.ComputableInSpace.bindWith`), and a function of it and the input is
+applied. -/
+theorem budget_let {g : σ × α → γ} {f : ρ × α → σ} {S : α → ℕ}
+    (hf : ComputableInSpace f (encPair encR encA) encS Bs)
+    (hg : ComputableInSpace g (encPair encS encA) encC fun q => (encS q.1).length + S q.2)
+    (h : CoversContext encR encA Bs) (hS : (fun p : ρ × α => S p.2) ≼ Bs) :
+    ComputableInSpace (fun p : ρ × α => g (f p, p.2)) (encPair encR encA) encC Bs := by
+  have hg' := hg.comp_logSpace_context (encR := encS) (encA := encPair encR encA)
+    (f := fun q : σ × ρ × α => (q.1, q.2.2))
+    (S := fun p => S p.2 + 2 * (encR p.1).length + Nat.log2 (encA p.2).length + 2)
+    (.pair (.fst encS _) ((ComputableInLogSpace.snd encR encA).comp' (.snd encS _)))
+    (.of_le fun q => by dsimp only; omega)
+    fun p => (log2_length_encPair_le encR encA p).trans (by omega)
+  obtain ⟨c, hc⟩ := h
+  obtain ⟨c', hc'⟩ := hS
+  refine (bindWith (g := fun q : σ × ρ × α => g (q.1, q.2.2))
+    (Sg := fun p => S p.2 + 2 * (encR p.1).length + Nat.log2 (encA p.2).length + 2)
+    hf hg').weaken ⟨4 * c + c' + 5, fun p => ?_⟩
+  have h₁ := log2_length_encPair_le encR encA p
+  have h₂ := hc p
+  have h₃ := hc' p
+  have h₄ : (4 * c + c' + 5) * (Bs p + 1) =
+      4 * (c * (Bs p + 1)) + c' * (Bs p + 1) + 5 * (Bs p + 1) := by ring
+  dsimp only at h₂ h₃ ⊢
+  omega
+
 /-- **The bit of the input at a computed position**, `none` past its end: the position is any
 function of the registers and the input within the budget; it is stored, and the input is read
-there (`Turing.MultiTapeTM.ComputableInSpace.bindWith`,
-`Turing.MultiTapeTM.ComputableInSpace.inputBit`). -/
+there (`Turing.MultiTapeTM.ComputableInSpace.inputBit`). -/
 theorem budget_inputBit {i : ρ × α → ℕ} (hi : ComputableInSpace i (encPair encR encA) encNat Bs)
     (h : CoversContext encR encA Bs) :
     ComputableInSpace (fun p : ρ × α => (encA p.2)[i p]?) (encPair encR encA)
-      (encOption encBool) Bs := by
-  have hread := (inputBit encA).comp_logSpace_context (encR := encNat)
-    (encA := encPair encR encA) (f := fun q : ℕ × ρ × α => (q.1, q.2.2))
-    (S := fun p => 2 * (encR p.1).length + Nat.log2 (encA p.2).length + 2)
-    (.pair (.fst encNat _) ((ComputableInLogSpace.snd encR encA).comp' (.snd encNat _)))
-    (.of_le fun q => by dsimp only; omega) (log2_length_encPair_le encR encA)
-  obtain ⟨c, hc⟩ := h
-  refine (bindWith (g := fun q : ℕ × ρ × α => (encA q.2.2)[q.1]?)
-    (Sg := fun p => 2 * (encR p.1).length + Nat.log2 (encA p.2).length + 2) hi hread).weaken
-    ⟨4 * c + 5, fun p => ?_⟩
-  have h₁ := log2_length_encPair_le encR encA p
-  have h₂ := hc p
-  have h₃ : (4 * c + 5) * (Bs p + 1) = 4 * (c * (Bs p + 1)) + 5 * (Bs p + 1) := by ring
-  dsimp only at h₂ ⊢
-  omega
+      (encOption encBool) Bs :=
+  budget_let (S := fun a => Nat.log2 (encA a).length) hi (inputBit encA) h
+    (BigOLe.trans (.of_le fun _ => Nat.le_add_left _ _) h)
 
 end Turing.MultiTapeTM.ComputableInSpace

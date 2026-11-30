@@ -55,8 +55,8 @@ Across all `64` excursions the caller retains only the phase in `Fin 64` and one
 whenever `n ≤ C_N * B` (`card_vertexCatState`, `vertexCatBits_le`).
 
 Like `Catalytic.Comparison`, this module formalizes the stepwise single-endpoint excursion contract,
-nested-excursion restoration invariance, and exact state-cardinality bit budgets; it is not a native
-Turing-machine space certificate.
+nested-excursion restoration invariance, and exact state-cardinality bit budgets. A
+Turing-machine space bound for nested tests is `Cslib.Catalytic.nestedVertexEq_inSpace`.
 
 ## Main definitions
 
