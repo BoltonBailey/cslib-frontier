@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Gadgets
+public import CslibFrontier.Computability.Circuit.Boolean.Decoding
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.P
@@ -76,50 +77,13 @@ namespace Cslib.Circuits.Boolean
 
 open Turing.MultiTapeTM Cslib.Complexity
 
-/-! ### Total polynomial-time decoder for De Morgan circuit codes -/
-
-/-- Total left inverse of `Boolean.Op.toNat`, saturating values `≥ 4` to `.or`. -/
-private def opOfNat : ℕ → Op
-  | 0 => .const false
-  | 1 => .const true
-  | 2 => .not
-  | 3 => .and
-  | _ => .or
-
-private theorem opOfNat_toNat (op : Op) : opOfNat op.toNat = op := by
-  cases op with
-  | const b => cases b <;> rfl
-  | _ => rfl
-
-private theorem toNat_opOfNat (n : ℕ) : (opOfNat n).toNat = min n 4 := by
-  rcases n with _ | _ | _ | _ | n <;> simp only [opOfNat, Op.toNat] <;> omega
-
-/-- Total polynomial-time decoder for `Boolean.encOp`. -/
-private def decOp : Decoder encOp where
-  decode w := opOfNat w.length
-  decode_enc op := by
-    simp only [encOp, Function.Embedding.coeFn_mk, encUnary_apply, List.length_replicate,
-      opOfNat_toNat]
-  computable := by
-    have hmin : ComputableInPolyTime (fun w : List Bool => min w.length 4) encBits encUnary := by
-      have hlen : ComputableInPolyTime (fun w : List Bool => w.length) encBits encUnary :=
-        ComputableInPolyTime.of_enc_eq (f := fun w : List Bool => w.length)
-          Decoder.unary.computableInPolyTime (fun _ => rfl)
-      fun_prop
-    exact (hmin.of_enc_eq (encD := encOp) (g := fun w : List Bool => opOfNat w.length) fun w => by
-      simp only [encOp, Function.Embedding.coeFn_mk, toNat_opOfNat]).exists_degree
-
-/-- Total polynomial-time decoder for `(gates, outputWire)` pairs. -/
-private def decGatesOutput : Decoder (encPair (encList encGate) encNat) :=
-  Decoder.pair (Decoder.list (Decoder.pair decOp (Decoder.list Decoder.nat))) Decoder.nat
-
 /-! ### The `CircuitEval` language in `P` -/
 
 /-- The framed prefix encoding a single-output De Morgan circuit's gate list and output wire
 number. Appending `List.ofFn x` yields a word of length `(evalPrefix C).length + n` whose
 membership in `circuitEvalLanguage` equals `C.eval interpretation x 0`. -/
 @[expose] def evalPrefix {n : ℕ} (C : Circuit signature n 1) : List Bool :=
-  frame (encPair (encList encGate) encNat (C.code.1, (C.outputs 0).toNat))
+  frame (gatesOutputWord C)
 
 /-- Total polynomial-time evaluator of a word `frame (enc (gates, o)) ++ x`. -/
 private def evalCircuitWord (w : List Bool) : Bool :=
@@ -144,7 +108,7 @@ theorem mem_circuitEvalLanguage_evalPrefix {n : ℕ} (C : Circuit signature n 1)
     evalPrefix C ++ List.ofFn x ∈ circuitEvalLanguage ↔ C.eval interpretation x 0 = true := by
   change evalCircuitWord (evalPrefix C ++ List.ofFn x) = true ↔ _
   rw [evalCircuitWord, evalPrefix, unframe_frame_append, dropFrame_frame_append,
-    decGatesOutput.decode_enc, ← C.eval_eq_evalOutput x 0]
+    decode_gatesOutputWord, ← C.eval_eq_evalOutput x 0]
 
 /-! ### Tight `O((T + 1) log(n + T + 2))` prefix length bound -/
 
@@ -154,23 +118,8 @@ theorem length_evalPrefix_le {n : ℕ} (C : Circuit signature n 1) :
     (evalPrefix C).length ≤ 124 * (C.size + 1) * (Nat.log 2 (n + C.size + 1) + 1) := by
   set L := Nat.log 2 (n + C.size + 1) + 1 with hLdef
   have hL1 : 1 ≤ L := Nat.le_add_left 1 _
-  have hwire (w : Wire n C.size) : (encNat w.toNat).length ≤ L := by
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    have hsz : w.toNat.size ≤ (n + C.size).size := Nat.size_le_size (Wire.toNat_lt w).le
-    have hlog : (n + C.size).size ≤ L := by
-      rw [hLdef]
-      exact (Nat.size_le_size (Nat.le_succ _)).trans (by
-        have hlt := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (n + C.size + 1)
-        exact Nat.size_le.2 hlt)
-    exact hsz.trans hlog
-  have hgates : (encList encGate C.code.1).length ≤ C.size * (23 + 8 * L) :=
-    length_encList_encGate_le C hwire
-  have hout : (encNat (C.outputs 0).toNat).length ≤ L := hwire (C.outputs 0)
-  have hpair : (encPair (encList encGate) encNat (C.code.1, (C.outputs 0).toNat)).length ≤
-      2 * (C.size * (23 + 8 * L)) + 1 + L := by
-    rw [length_encPair]
-    dsimp only
-    omega
+  have hpair : (gatesOutputWord C).length ≤ 2 * (C.size * (23 + 8 * L)) + 1 + L :=
+    length_gatesOutputWord_le C
   have hframe : (evalPrefix C).length ≤ 4 * (C.size * (23 + 8 * L)) + 3 + 2 * L := by
     rw [evalPrefix, length_frame]
     omega

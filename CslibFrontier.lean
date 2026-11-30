@@ -1168,6 +1168,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import CslibFrontier.Computability.Complexity.Classes.PCP.Oracle
 public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding
 public import CslibFrontier.Foundations.Computability.RecursiveInClockedJoin
+public import CslibFrontier.Computability.Circuit.Boolean.Decoding
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.ImmRank
 public import CslibFrontier.MachineLearning.PACLearning.ERM
 public import CslibFrontier.Crypto.Computational.DiscreteLog
@@ -1349,6 +1350,7 @@ public import CslibFrontier.Languages.Probabilistic.Rational
 public import CslibFrontier.Tactic.PPT.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Rigidity
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.CoeffNorm
+public import CslibFrontier.Computability.Circuit.Boolean.SanthanamWilliams
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Tick
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordMoves
 public import CslibFrontier.Foundations.Combinatorics.Digraph.MatrixTree
@@ -11222,6 +11224,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andr
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerScan
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Plinko
 public import CslibFrontier.Computability.Circuit.Rational.Deformation
+public import CslibFrontier.Computability.Circuit.Boolean.PUniform
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Request
 public import CslibFrontier.Probability.HoeffdingStep
