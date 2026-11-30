@@ -8393,6 +8393,7 @@ public import CslibFrontier.Computability.Complexity.Reduction.LogSpaceBoundedTr
 public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
 public import CslibFrontier.Algorithms.Lean.MaxFlow.WeightedMatching
 public import CslibFrontier.Foundations.Data.Matrix.PairChunks
+public import CslibFrontier.GameTheory.Mechanism.MultiParamRevenueEquivalence
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.Rotation
 public import CslibFrontier.Crypto.Computational.Encryption.CBCMode
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Dinitz
