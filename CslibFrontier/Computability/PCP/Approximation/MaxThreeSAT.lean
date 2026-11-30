@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Propositional.CNF.UnsatVal
 import CslibFrontier.Computability.PCP.Encoded.Count
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 import CslibFrontier.Foundations.Data.List.Filter
 
@@ -49,6 +50,9 @@ Arora, Lund, Motwani, Sudan and Szegedy [AroraLundMotwaniSudanSzegedy1998].
   runs in polynomial time and produces at most a constant number of clauses per edge.
 * `Cslib.Complexity.exists_polynomial_clause_reduction_SAT_GapThreeSAT`: the full arithmetic
   gap construction with a polynomial bound on its output clause count.
+* `Cslib.Complexity.exists_nearLinear_clause_reduction_GapThreeSAT_of_initial_graph`: a
+  nearly linear constant-gap clause bound given a nearly linear graph with an inverse
+  polylogarithmic gap.
 * `Cslib.Complexity.GapThreeSAT_npHard`: distinguishing satisfiable 3CNF formulas from those in
   which every assignment satisfies at most the proportion `1 - 1 / (3 * 2 ^ 77)` of the clauses is
   NP-hard.
@@ -307,6 +311,23 @@ theorem exists_linear_clause_reduction_GapTwoCSP_GapThreeSAT {α : Type} [Fintyp
   · rw [← hlen]
     exact Graph.length_toThreeSAT_toCNF_le e pairs g
 
+private theorem exists_arithmetic_clause_reduction :
+    ∃ f : Graph (SelectedAlphabet → SelectedAlphabet → Bool) → CNF ℕ,
+      ComputableInPolyTime f (Graph.encoding encConstraintTable) encCNF ∧
+      Set.MapsTo f (GapTwoCSP SelectedAlphabet (1 - 1 / 2 ^ 61)).yes
+        (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))).yes ∧
+      Set.MapsTo f (GapTwoCSP SelectedAlphabet (1 - 1 / 2 ^ 61)).no
+        (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))).no ∧
+      ∀ g, (f g).length ≤ g.edges.length * (3 * 2 ^ 16) := by
+  have hred := exists_linear_clause_reduction_GapTwoCSP_GapThreeSAT
+    (Fin.consEquiv fun _ : Fin 7 => Bool)
+    (by norm_num : (1 - 1 / 2 ^ 61 : ℝ) < 1)
+  rw [show Fintype.card (Bool × (Fin 6 → Bool)) = 128 by simp [Fintype.card_prod],
+    show 1 - (1 - (1 - 1 / 2 ^ 61 : ℝ)) / (128 ^ 2 * max 1 (2 * (6 + 1) - 2) : ℕ) =
+      1 - 1 / (3 * 2 ^ 77) by norm_num,
+    show (128 ^ 2 * max 1 (2 * (6 + 1) - 2) : ℕ) = 3 * 2 ^ 16 by norm_num] at hred
+  exact hred
+
 /-- The arithmetic construction reduces SAT to constant-gap MAX-3SAT with polynomial clause
 growth in the clause count after width-three splitting. -/
 theorem exists_polynomial_clause_reduction_SAT_GapThreeSAT :
@@ -315,21 +336,62 @@ theorem exists_polynomial_clause_reduction_SAT_GapThreeSAT :
       Set.MapsTo f SAT (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))).yes ∧
       Set.MapsTo f SATᶜ (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))).no ∧
       ∀ φ, (f φ).length ≤ C * (φ.to3CNF.length + 1) ^ d := by
-  have hred := exists_linear_clause_reduction_GapTwoCSP_GapThreeSAT
-    (Fin.consEquiv fun _ : Fin 7 => Bool)
-    (by norm_num : (1 - 1 / 2 ^ 61 : ℝ) < 1)
-  rw [show Fintype.card (Bool × (Fin 6 → Bool)) = 128 by simp [Fintype.card_prod],
-    show 1 - (1 - (1 - 1 / 2 ^ 61 : ℝ)) / (128 ^ 2 * max 1 (2 * (6 + 1) - 2) : ℕ) =
-      1 - 1 / (3 * 2 ^ 77) by norm_num] at hred
-  obtain ⟨f, hf, hyes, hno, hlen⟩ := hred
+  obtain ⟨f, hf, hyes, hno, hlen⟩ := exists_arithmetic_clause_reduction
   obtain ⟨C, d, hsize⟩ := exists_edge_bound_gapGraph
-  let K := 128 ^ 2 * max 1 (2 * (6 + 1) - 2)
+  let K := 3 * 2 ^ 16
   refine ⟨f ∘ gapGraph, K * C, d, hf.comp (isPolyTime_gapGraph .id'),
     hyes.comp gapGraph_mapsTo_GapTwoCSP.1, hno.comp gapGraph_mapsTo_GapTwoCSP.2, fun φ => ?_⟩
   calc (f (gapGraph φ)).length ≤ (gapGraph φ).edges.length * K := hlen _
     _ ≤ K * (C * (φ.to3CNF.length + 1) ^ d) :=
       (Nat.mul_comm _ _).le.trans (Nat.mul_le_mul_left _ (hsize φ))
     _ = (K * C) * (φ.to3CNF.length + 1) ^ d := (Nat.mul_assoc _ _ _).symm
+
+/-- Amplification and clause translation given an initial graph, as used after Lemma 8.3
+of [Dinur2007]. The caller supplies the graph with a nearly linear edge bound and inverse
+polylogarithmic unsatisfiability on no-instances. The algorithm computes the round budget from
+the binary size measure and produces a nearly linear number of constant-gap clauses. -/
+theorem exists_nearLinear_clause_reduction_GapThreeSAT_of_initial_graph
+    {Input : Type} {input : Input ↪ List Bool} {Q : PromiseProblem Input}
+    {graph : Input → Graph (SelectedAlphabet → SelectedAlphabet → Bool)}
+    {size : Input → ℕ} {A B a b : ℕ}
+    (hgraph : ComputableInPolyTime graph input (Graph.encoding encConstraintTable))
+    (hwellFormed : ∀ x, (graph x).WellFormed)
+    (hsize : ComputableInPolyTime size input encNat)
+    (hedges : ∀ x, (graph x).edges.length ≤ A * (size x + 1) * ((size x).size + 1) ^ a)
+    (hyes : ∀ x ∈ Q.yes, ((graph x).toGraph id).Satisfiable)
+    (hno : ∀ x ∈ Q.no, 1 ≤ (B * ((size x).size + 1) ^ b : ℕ) *
+      ((graph x).toGraph id).unsatVal) :
+    ∃ (f : Input → CNF ℕ) (C d : ℕ),
+      ComputableInPolyTime f input encCNF ∧
+      Set.MapsTo f Q.yes (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))).yes ∧
+      Set.MapsTo f Q.no (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))).no ∧
+      ∀ x, (f x).length ≤ C * (size x + 1) * ((size x).size + 1) ^ d := by
+  let budget x := B * ((size x).size + 1) ^ b
+  have hbits : ComputableInPolyTime (fun x => (size x).size) input encUnary :=
+    ComputableInPolyTime.binary_size.comp hsize
+  have hpow : ComputableInPolyTime (fun x => ((size x).size + 1) ^ b) input encUnary :=
+    (ComputableInPolyTime.unary_pow b).comp
+      (ComputableInPolyTime.unary_add.comp (hbits.prod (.const 1)))
+  have hbudget : ComputableInPolyTime budget input encUnary :=
+    ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const B).prod hpow)
+  obtain ⟨amplify, C, d, hamp, hsat, hgap, hlen⟩ :=
+    Graph.exists_nearLinear_arithmeticAmplification_of_gap_budget hgraph hwellFormed hbudget
+      (fun _ => le_rfl) hedges
+  obtain ⟨translate, htranslate, htranslateYes, htranslateNo, htranslateLen⟩ :=
+    exists_arithmetic_clause_reduction
+  let K := 3 * 2 ^ 16
+  refine ⟨translate ∘ amplify, K * C, d, htranslate.comp hamp, ?_, ?_, ?_⟩
+  · intro x hx
+    exact htranslateYes (mem_yes_GapTwoCSP.2 ((hsat x).2 (hyes x hx)))
+  · intro x hx
+    apply htranslateNo
+    refine (mem_no_GapTwoCSP (by norm_num)).2 ?_
+    have hg := hgap x (ConstraintGraph.Amplification.Arithmetic.gap_le_one.trans (hno x hx))
+    rwa [sub_sub_cancel, ← ConstraintGraph.Amplification.Arithmetic.gap]
+  · intro x
+    calc (translate (amplify x)).length ≤ (amplify x).edges.length * K := htranslateLen _
+      _ ≤ (C * (size x + 1) * ((size x).size + 1) ^ d) * K := Nat.mul_le_mul_right _ (hlen x)
+      _ = K * C * (size x + 1) * ((size x).size + 1) ^ d := by ac_rfl
 
 /-- **MAX-3SAT is NP-hard to approximate** [AroraLundMotwaniSudanSzegedy1998], [Arora and Barak,
 Chapter 11][AroraBarak09]: distinguishing satisfiable formulas with at most three literals per
