@@ -8,13 +8,15 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/MeasureTheory/Integral/IntervalIntegral/`)
 
 public import CslibFrontier.Init
+public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.MeasureTheory.Integral.Prod
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
-# Integrating a primitive against a measure
+# Integrating and differentiating a primitive
 
-This file proves two facts about the primitive `v ↦ ∫ z in 0..v, g z`.
+This file proves three facts about the primitive `v ↦ ∫ z in 0..v, g z`.
 
 * **Measurability in a parameter.** If `G` is jointly measurable and `c`, `d` are measurable, then
   `a ↦ ∫ z in c a..d a, G a z` is measurable.
@@ -24,11 +26,15 @@ This file proves two facts about the primitive `v ↦ ∫ z in 0..v, g z`.
   layer-cake formula `E[v] = ∫ P(v ≥ z) dz` on `[0, h]`. Mathlib's layer-cake theorem
   `MeasureTheory.lintegral_comp_eq_lintegral_meas_le_mul` is the nonnegative `lintegral` relative.
   Here `g` is a signed integrable function and the integrals are Bochner integrals.
+* **Fundamental theorem of calculus on `[0, ∞)`.** If `u` is continuous on `[0, ∞)`, then
+  `t ↦ ∫ z in 0..t, u z` has derivative `u x` within `[0, ∞)` at every `x ≥ 0`.
 
 ## Main results
 
 * `MeasureTheory.measurable_intervalIntegral`: measurability of parametric interval integrals.
 * `MeasureTheory.integral_intervalIntegral_eq_integral_measureReal_Ici_mul`: the tail formula.
+* `MeasureTheory.hasDerivWithinAt_integral_Ici_of_continuousOn`: FTC on `[0, ∞)` for a continuous
+  integrand.
 -/
 
 open Set
@@ -101,5 +107,22 @@ theorem integral_intervalIntegral_eq_integral_measureReal_Ici_mul {μ : Measure 
   rw [measureReal_def, measure_mono_null (s := Ici z) (t := {v | v ∉ Icc 0 h})
     (fun v (hv : z ≤ v) (hv' : v ∈ Icc 0 h) => absurd (hv'.2.trans_lt hzh) (not_lt.2 hv))
     (ae_iff.1 hμ), ENNReal.toReal_zero, zero_mul]
+
+/-- Fundamental theorem of calculus on `[0, ∞)` for a function continuous on `[0, ∞)`: the
+primitive `t ↦ ∫ z in 0..t, u z` has derivative `u x` within `[0, ∞)` at every `x ≥ 0`. -/
+theorem hasDerivWithinAt_integral_Ici_of_continuousOn {u : ℝ → ℝ} {x : ℝ}
+    (hu : ContinuousOn u (Ici 0)) (hx : 0 ≤ x) :
+    HasDerivWithinAt (fun t => ∫ z in (0 : ℝ)..t, u z) (u x) (Ici 0) x := by
+  have : Fact (x ∈ Icc 0 (x + 1)) := ⟨⟨hx, le_of_lt (lt_add_one x)⟩⟩
+  have hcont : ContinuousOn u (Icc 0 (x + 1)) := hu.mono Icc_subset_Ici_self
+  have hint : IntervalIntegrable u volume 0 x :=
+    (hu.mono fun _ hz => le_trans (le_min le_rfl hx) (mem_Icc.1 hz).1).intervalIntegrable
+  have hd : HasDerivWithinAt (fun t => ∫ z in (0 : ℝ)..t, u z) (u x) (Icc 0 (x + 1)) x :=
+    intervalIntegral.integral_hasDerivWithinAt_right hint
+      (hcont.stronglyMeasurableAtFilter_nhdsWithin measurableSet_Icc x)
+      (hcont x ⟨hx, le_of_lt (lt_add_one x)⟩)
+  exact hd.mono_of_mem_nhdsWithin <|
+    Filter.inter_mem self_mem_nhdsWithin
+      (mem_nhdsWithin_of_mem_nhds (Iic_mem_nhds (lt_add_one x)))
 
 end MeasureTheory

@@ -11,11 +11,11 @@ public import CslibFrontier.GameTheory.Congestion.PigouBound
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Topology.Algebra.Monoid
 import Mathlib.Topology.Compactness.Compact
 import Mathlib.Topology.Order.Compact
@@ -334,20 +334,6 @@ private theorem mul_sub_le_integral_sub_and_le {c : ℝ → ℝ} (hc : Continuou
     rw [integral_const, smul_eq_mul] at hlo hhi
     constructor <;> linarith
 
-/-- By the Fundamental Theorem of Calculus, `u ↦ ∫ x in 0..u, c x` has derivative `c a` within
-`[0, ∞)` at every `a ≥ 0` when `c` is continuous on `[0, ∞)`. -/
-private theorem hasDerivWithinAt_primitive_Ici {c : ℝ → ℝ} (hc : ContinuousOn c (Ici 0))
-    {a : ℝ} (ha : 0 ≤ a) :
-    HasDerivWithinAt (fun u => ∫ x in (0 : ℝ)..u, c x) (c a) (Ici 0) a := by
-  have : Fact (a ∈ Icc 0 (a + 1)) := ⟨⟨ha, by linarith⟩⟩
-  have hcont : ContinuousOn c (Icc 0 (a + 1)) := hc.mono Icc_subset_Ici_self
-  have hd : HasDerivWithinAt (fun u => ∫ x in (0 : ℝ)..u, c x) (c a) (Icc 0 (a + 1)) a :=
-    integral_hasDerivWithinAt_right (intervalIntegrable_of_continuousOn_Ici hc le_rfl ha)
-      (hcont.stronglyMeasurableAtFilter_nhdsWithin measurableSet_Icc a)
-      (hcont a ⟨ha, by linarith⟩)
-  exact hd.mono_of_mem_nhdsWithin <|
-    Filter.inter_mem self_mem_nhdsWithin (mem_nhdsWithin_of_mem_nhds (Iic_mem_nhds (by linarith)))
-
 /-- First-order variational inequality for a separable edge-flow objective: if `f` is feasible and
 minimizes `g ↦ ∑ e, H e (G.edgeFlow g e)` over `{g | G.IsFeasible g}`, and each `H e` has
 derivative `d e` within `[0, ∞)` at `G.edgeFlow f e`, then
@@ -421,7 +407,8 @@ theorem continuousOn_beckmannPotential (hc : ∀ e, ContinuousOn (G.latency e) (
   have hef : Continuous (fun f : P → ℝ => G.edgeFlow f e) :=
     continuous_finsetSum _ fun p _ => continuous_apply p
   have hprim : ContinuousOn (fun u => ∫ x in (0 : ℝ)..u, G.latency e x) (Ici 0) :=
-    fun _ hu => (hasDerivWithinAt_primitive_Ici (hc e) hu).continuousWithinAt
+    fun _ hu =>
+      (MeasureTheory.hasDerivWithinAt_integral_Ici_of_continuousOn (hc e) hu).continuousWithinAt
   exact hprim.comp hef.continuousOn fun f hf => G.edgeFlow_nonneg hf e
 
 /-- `beckmannPotential` is convex on the feasible flow polytope when resource latencies are
@@ -481,7 +468,8 @@ theorem IsFeasible.isWardrop_of_isMinOn_beckmannPotential [DecidableEq K]
     G.IsWardrop f :=
   isWardrop_iff_variationalInequality.2 ⟨hf, fun _ hg =>
     hf.sum_mul_edgeFlow_le_of_isMinOn (H := fun e u => ∫ x in (0 : ℝ)..u, G.latency e x)
-      hmin (fun e => hasDerivWithinAt_primitive_Ici (hc e) (G.edgeFlow_nonneg hf.1 e)) hg⟩
+      hmin (fun e => MeasureTheory.hasDerivWithinAt_integral_Ici_of_continuousOn (hc e)
+        (G.edgeFlow_nonneg hf.1 e)) hg⟩
 
 /-- **Beckmann's potential characterization** ([Roughgarden2007Routing], Proposition 18.11): for
 continuous nondecreasing latencies on `[0, ∞)`, a feasible flow is a Wardrop equilibrium if and

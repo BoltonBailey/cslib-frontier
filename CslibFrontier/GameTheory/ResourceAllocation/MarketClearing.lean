@@ -111,16 +111,24 @@ which is strictly decreasing on `[1, ∞)` from `3 / 4` at `c = 1`.
 * `Cslib.GameTheory.IsRegularMarketClearing.efficiencyRatio_eq_three_fourths_iff`: equality
   `efficiencyRatio D = 3 / 4` holds iff `D(p, θ) = Δ * θ / p` for some `Δ > 0` ([Johari2007],
   Theorem 21.10(iii); [JohariTsitsiklis2009]).
+* `Cslib.GameTheory.IsRegularMarketClearing.le_efficiencyRatio`,
+  `Cslib.GameTheory.IsRegularMarketClearing.exists_nash_welfare_ratio_lt`: lower-bound and
+  upper-witness interface for `efficiencyRatio`.
 * `Cslib.GameTheory.isSmoothMarketClearing_powerElasticity`,
   `Cslib.GameTheory.isRegularMarketClearing_powerElasticity`,
   `Cslib.GameTheory.clearingPrice_powerElasticity`: smoothness for `c > 0`, membership in `𝒟` for
-  `c ≥ 1`, and clearing price of `θ * p ^ (-1 / c)` ([Johari2007], Example 21.9).
+  `c ≥ 1`, and clearing price of `θ * p ^ (-1 / c)` ([Johari2007], Example 21.9, pp. 553–554).
+* `Cslib.GameTheory.isMarketNashEquilibrium_powerElasticity_iff_kkt`: explicit first-order Nash
+  equilibrium conditions (21.31)–(21.32) for `powerElasticityMechanism c` ([Johari2007],
+  Exercise 21.1(a), p. 567).
 * `Cslib.GameTheory.elasticityEfficiencyBound_strictAntiOn`,
   `Cslib.GameTheory.elasticityEfficiencyBound_eq_of_one_lt`: strict decrease and Eq. (21.38) form
-  of `G(c)` on `[1, ∞)`.
-* `Cslib.GameTheory.IsMarketNashEquilibrium.elasticityEfficiencyBound_mul_welfare_le`,
-  `Cslib.GameTheory.efficiencyRatio_powerElasticity`: exact worst-case efficiency
-  `ρ(D_c) = G(c)` of `D_c(p, θ) = θ * p ^ (-1 / c)` for `c ≥ 1` ([Johari2007], Exercises 21.1–21.2).
+  of `G(c)` on `[1, ∞)` ([Johari2007], p. 558).
+* `Cslib.GameTheory.pointwise_powerElasticity_bound`,
+  `Cslib.GameTheory.IsMarketNashEquilibrium.elasticityEfficiencyBound_mul_welfare_le`,
+  `Cslib.GameTheory.efficiencyRatio_powerElasticity`: pointwise efficiency inequality and exact
+  worst-case efficiency `ρ(D_c) = G(c)` of `D_c(p, θ) = θ * p ^ (-1 / c)` for `c ≥ 1`
+  ([Johari2007], Exercises 21.1–21.2, pp. 567–568).
 
 ## References
 
@@ -1074,77 +1082,6 @@ private theorem monotoneOn_and_continuousOn_deriv_of_convexOn_Ioi {f : ℝ → �
   rw [Real.dist_eq, abs_lt]
   exact ⟨by linarith, by linarith⟩
 
-/-- Every admissible utility has a continuous derivative within `[0, ∞)` on `[0, ∞)`. -/
-private theorem IsAdmissibleUtility.continuousOn_derivWithin {u : ℝ → ℝ}
-    (hu : IsAdmissibleUtility u) :
-    ContinuousOn (derivWithin u (Ici 0)) (Ici 0) := by
-  intro x hx
-  rw [Metric.continuousWithinAt_iff]
-  intro ε hε
-  have hx0 : 0 ≤ x := mem_Ici.mp hx
-  have hsl : Tendsto (slope u x) (𝓝[>] x) (𝓝 (derivWithin u (Ici 0) x)) := by
-    have hsub : Ioi x ⊆ Ici 0 := fun y hy => mem_Ici.mpr (le_trans hx0 (mem_Ioi.mp hy).le)
-    have h1 := hasDerivWithinAt_iff_tendsto_slope.mp ((hu.hasDerivWithinAt hx0).mono hsub)
-    simpa only [Set.sdiff_singleton_eq_self (notMem_Ioi.mpr le_rfl)] using h1
-  have hR_ev : ∀ᶠ y in 𝓝[>] x, derivWithin u (Ici 0) x - ε / 2 < slope u x y :=
-    hsl.eventually (Ioi_mem_nhds (by linarith))
-  obtain ⟨x₂, hx₂_sl, hx₂_gt⟩ := (hR_ev.and self_mem_nhdsWithin).exists
-  have hx₂_0 : 0 ≤ x₂ := le_trans hx0 (le_of_lt (mem_Ioi.mp hx₂_gt))
-  set uR : ℝ → ℝ := fun t => (u x₂ - u t) / (x₂ - t)
-  have huR_cont : ContinuousWithinAt uR (Ici 0) x :=
-    (continuousWithinAt_const.sub (hu.continuousOn x hx)).div
-      (continuousWithinAt_const.sub continuousWithinAt_id) (by linarith [mem_Ioi.mp hx₂_gt])
-  have huR_x : derivWithin u (Ici 0) x - ε / 2 < uR x := by
-    simpa only [uR, slope_def_field] using hx₂_sl
-  have hge {t : ℝ} (ht_mem : t ∈ Ici 0) (ht_lt : t < x₂) : uR t ≤ derivWithin u (Ici 0) t := by
-    dsimp only [uR]
-    rw [div_le_iff₀ (by linarith)]
-    linarith [hu.le_add_derivWithin ht_mem hx₂_0]
-  rcases eq_or_lt_of_le hx0 with rfl | hx_pos
-  · have hnhds : {t : ℝ | t < x₂ ∧ derivWithin u (Ici 0) 0 - ε < uR t} ∈ 𝓝[Ici 0] 0 :=
-      Filter.inter_mem (nhdsWithin_le_nhds (Iio_mem_nhds hx₂_gt))
-        (huR_cont.eventually (Ioi_mem_nhds (by linarith)))
-    obtain ⟨δ, hδ_pos, hδ_sub⟩ := Metric.mem_nhdsWithin_iff.mp hnhds
-    refine ⟨δ, hδ_pos, fun t ht_mem ht_dist => ?_⟩
-    obtain ⟨ht_lt, ht_uR⟩ := hδ_sub ⟨ht_dist, ht_mem⟩
-    have hle : derivWithin u (Ici 0) t ≤ derivWithin u (Ici 0) 0 :=
-      hu.derivWithin_antitoneOn le_rfl ht_mem ht_mem
-    have := hge ht_mem ht_lt
-    rw [Real.dist_eq, abs_lt]
-    exact ⟨by linarith, by linarith⟩
-  · have hhd : HasDerivAt u (derivWithin u (Ici 0) x) x :=
-      (hu.hasDerivWithinAt hx0).hasDerivAt (Ici_mem_nhds hx_pos)
-    have hslL : Tendsto (slope u x) (𝓝[<] x) (𝓝 (derivWithin u (Ici 0) x)) :=
-      (hasDerivAt_iff_tendsto_slope.mp hhd).mono_left (nhdsLT_le_nhdsNE x)
-    have hL_ev : ∀ᶠ y in 𝓝[<] x, slope u x y < derivWithin u (Ici 0) x + ε / 2 :=
-      hslL.eventually (Iio_mem_nhds (by linarith))
-    obtain ⟨x₁, ⟨hx₁_sl, hx₁_pos⟩, hx₁_lt⟩ :=
-      ((hL_ev.and (Ioo_mem_nhdsLT hx_pos)).and self_mem_nhdsWithin).exists
-    set uL : ℝ → ℝ := fun t => (u t - u x₁) / (t - x₁)
-    have huL_cont : ContinuousWithinAt uL (Ici 0) x :=
-      ((hu.continuousOn x hx).sub continuousWithinAt_const).div
-        (continuousWithinAt_id.sub continuousWithinAt_const) (by linarith [mem_Iio.mp hx₁_lt])
-    have huL_x : uL x < derivWithin u (Ici 0) x + ε / 2 := by
-      have : slope u x x₁ = uL x := by rw [slope_comm, slope_def_field]
-      linarith
-    have hnhds : {t : ℝ | x₁ < t ∧ t < x₂ ∧ derivWithin u (Ici 0) x - ε < uR t ∧
-        uL t < derivWithin u (Ici 0) x + ε} ∈ 𝓝[Ici 0] x :=
-      Filter.Eventually.and (nhdsWithin_le_nhds (Ioi_mem_nhds hx₁_lt))
-        (Filter.Eventually.and (nhdsWithin_le_nhds (Iio_mem_nhds hx₂_gt))
-          ((huR_cont.eventually (Ioi_mem_nhds (by linarith))).and
-            (huL_cont.eventually (Iio_mem_nhds (by linarith)))))
-    obtain ⟨δ, hδ_pos, hδ_sub⟩ := Metric.mem_nhdsWithin_iff.mp hnhds
-    refine ⟨δ, hδ_pos, fun t ht_mem ht_dist => ?_⟩
-    obtain ⟨ht_gt, ht_lt, ht_uR, ht_uL⟩ := hδ_sub ⟨ht_dist, ht_mem⟩
-    have hle : derivWithin u (Ici 0) t ≤ uL t := by
-      have h := hu.le_add_derivWithin ht_mem hx₁_pos.1.le
-      dsimp only [uL]
-      rw [le_div_iff₀ (by linarith)]
-      linarith
-    have := hge ht_mem ht_lt
-    rw [Real.dist_eq, abs_lt]
-    exact ⟨by linarith, by linarith⟩
-
 /-- Transport of `concaveOn_payoff_nonneg` from `Fin R` to any `[Fintype ι] [DecidableEq ι]`. -/
 private theorem IsRegularMarketClearing.concaveOn_payoff_nonneg_fintype
     {ι : Type*} [Fintype ι] [DecidableEq ι] {D : ℝ → ℝ → ℝ} (hD : IsRegularMarketClearing D)
@@ -1838,6 +1775,38 @@ private theorem nonempty_efficiencyRatioSet {D : ℝ → ℝ → ℝ} (hD : IsRe
   obtain ⟨θ, hne, _⟩ := hD.existsUnique_isMarketNashEquilibrium (G := G) (by decide) zero_lt_one hU
   exact ⟨_, 2, le_rfl, G, d, θ, zero_lt_one, hU, fun _ => by simp [G], hd, hne, rfl⟩
 
+/-- Lower bound on `efficiencyRatio D`: if every admissible nonnegative instance with `R ≥ 2` and
+`C > 0` satisfies `b * G.welfare d ≤ G.welfare (marketAllocation D G.capacity θ)` at Nash
+equilibrium `θ`, then `b ≤ efficiencyRatio D`. -/
+theorem IsRegularMarketClearing.le_efficiencyRatio {D : ℝ → ℝ → ℝ}
+    (hD : IsRegularMarketClearing D) {b : ℝ}
+    (hb : ∀ (R : ℕ), 2 ≤ R → ∀ (G : KellyGame (Fin R)) (d θ : Fin R → ℝ),
+      0 < G.capacity → (∀ r, IsAdmissibleUtility (G.utility r)) → (∀ r, 0 ≤ G.utility r 0) →
+      G.IsSocialOptimum d → IsMarketNashEquilibrium D G θ →
+      b * G.welfare d ≤ G.welfare (marketAllocation D G.capacity θ)) :
+    b ≤ efficiencyRatio D := by
+  refine le_csInf (nonempty_efficiencyRatioSet hD) ?_
+  rintro ρ ⟨R, hR, G, d, θ, hC, hU, hU0, hd, hne, rfl⟩
+  have : Nonempty (Fin R) := Fin.pos_iff_nonempty.mp (by omega)
+  rw [le_div_iff₀ (welfare_pos_of_isSocialOptimum hd hC hU hU0)]
+  exact hb R hR G d θ hC hU hU0 hd hne
+
+/-- Upper-witness extraction from `efficiencyRatio D`: for any `t > efficiencyRatio D`, there
+exists a finite admissible nonnegative instance whose Nash-to-optimum welfare ratio is strictly
+below `t`. -/
+theorem IsRegularMarketClearing.exists_nash_welfare_ratio_lt {D : ℝ → ℝ → ℝ}
+    (hD : IsRegularMarketClearing D) {t : ℝ} (ht : efficiencyRatio D < t) :
+    ∃ (R : ℕ) (_ : 2 ≤ R) (G : KellyGame (Fin R)) (d θ : Fin R → ℝ),
+      0 < G.capacity ∧
+      (∀ r, IsAdmissibleUtility (G.utility r)) ∧
+      (∀ r, 0 ≤ G.utility r 0) ∧
+      G.IsSocialOptimum d ∧
+      IsMarketNashEquilibrium D G θ ∧
+      G.welfare (marketAllocation D G.capacity θ) / G.welfare d < t := by
+  obtain ⟨ρ, ⟨R, hR, G, d, θ, hC, hU, hU0, hd, hne, rfl⟩, hlt⟩ :=
+    (csInf_lt_iff (bddBelow_efficiencyRatioSet D hD.smooth) (nonempty_efficiencyRatioSet hD)).mp ht
+  exact ⟨R, hR, G, d, θ, hC, hU, hU0, hd, hne, hlt⟩
+
 /-- Step 7 of Theorem 21.10 ([Johari2007], p. 557): for every `D ∈ 𝒟` and `μ > 0`,
 `efficiencyRatio D ≤ elasticityEfficiencyBound (μ * deriv Λ μ / Λ μ)`. -/
 private theorem IsRegularMarketClearing.efficiencyRatio_le_elasticityEfficiencyBound
@@ -2419,7 +2388,7 @@ private theorem deriv_invPriceScale_powerElasticity {c μ : ℝ} (hc : 1 ≤ c) 
 /-- Pointwise bound for Exercise 21.2(b) ([Johari2007], p. 567): for admissible nonnegative `u`,
 `c ≥ 1`, and `d, x ∈ [0, C]`,
 `G(c) * u x ≤ u d + u'(d) * ((1 - d / C) / (1 + (c - 1) * (d / C))) * (x - d)`. -/
-private theorem pointwise_powerElasticity_bound {u : ℝ → ℝ} (hu : IsAdmissibleUtility u)
+theorem pointwise_powerElasticity_bound {u : ℝ → ℝ} (hu : IsAdmissibleUtility u)
     (hu0 : 0 ≤ u 0) {c C d x : ℝ} (hc : 1 ≤ c) (hC : 0 < C)
     (hd : d ∈ Icc 0 C) (hx : x ∈ Icc 0 C) :
     elasticityEfficiencyBound c * u x ≤
@@ -2497,6 +2466,57 @@ private theorem pointwise_powerElasticity_bound {u : ℝ → ℝ} (hu : IsAdmiss
     have hstep3 := mul_le_mul_of_nonneg_right hG_le_F hux_nonneg
     linarith
 
+/-- **First-order Nash equilibrium conditions for `powerElasticityMechanism c`** ([Johari2007],
+Exercise 21.1(a), p. 567, specializing Eqs. (21.31)–(21.32) on p. 556 to `Λ(μ) = μ^c` and
+`μ Λ'(μ) = c μ^c`): for `c ≥ 1`, `2 ≤ Fintype.card ι`, positive capacity, and admissible utilities,
+`θ` is a Nash equilibrium iff `θ ≥ 0`, every user faces positive competing bids, and with
+`μ = (∑ j, θ j) / C` and `d = G.allocation θ`,
+`U_i'(d_i) (1 - d_i / C) ≤ μ^c (1 + (c - 1) (d_i / C))` for all `i`, with equality whenever
+`d_i > 0` (at `d_i = 0`, this reduces to `U_i'(0) ≤ μ^c`, Eq. (21.32)). -/
+theorem isMarketNashEquilibrium_powerElasticity_iff_kkt
+    {ι : Type*} [Fintype ι] [DecidableEq ι] {c : ℝ} (hc : 1 ≤ c)
+    (hcard : 2 ≤ Fintype.card ι) {G : KellyGame ι} (hC : 0 < G.capacity)
+    (hU : ∀ i, IsAdmissibleUtility (G.utility i)) {θ : ι → ℝ} :
+    IsMarketNashEquilibrium (powerElasticityMechanism c) G θ ↔
+      (∀ i, 0 ≤ θ i) ∧
+      (∀ i, 0 < ∑ j ∈ Finset.univ.erase i, θ j) ∧
+      (∀ i, derivWithin (G.utility i) (Ici 0) (G.allocation θ i) *
+          (1 - G.allocation θ i / G.capacity) ≤
+        ((∑ j, θ j) / G.capacity) ^ c * (1 + (c - 1) * (G.allocation θ i / G.capacity))) ∧
+      (∀ i, 0 < G.allocation θ i →
+        derivWithin (G.utility i) (Ici 0) (G.allocation θ i) *
+          (1 - G.allocation θ i / G.capacity) =
+        ((∑ j, θ j) / G.capacity) ^ c * (1 + (c - 1) * (G.allocation θ i / G.capacity))) := by
+  have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
+  have hreg := isRegularMarketClearing_powerElasticity hc
+  rw [hreg.isMarketNashEquilibrium_iff_kkt hcard hC hU]
+  have hrhs_eq : ∀ (hθ0 : ∀ i, 0 ≤ θ i) (her : ∀ i, 0 < ∑ j ∈ Finset.univ.erase i, θ j) (y : ℝ),
+      invPriceScale (powerElasticityMechanism c) ((∑ j, θ j) / G.capacity) * (1 - y / G.capacity) +
+        ((∑ j, θ j) / G.capacity) *
+          deriv (invPriceScale (powerElasticityMechanism c)) ((∑ j, θ j) / G.capacity) *
+          (y / G.capacity) =
+      ((∑ j, θ j) / G.capacity) ^ c * (1 + (c - 1) * (y / G.capacity)) := by
+    intro hθ0 her y
+    obtain ⟨i₀⟩ := ‹Nonempty ι›
+    have hW_pos : 0 < ∑ j, θ j := by
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
+      linarith [hθ0 i₀, her i₀]
+    set μ := (∑ j, θ j) / G.capacity
+    have hμ_pos : 0 < μ := div_pos hW_pos hC
+    rw [invPriceScale_powerElasticity hc hμ_pos, deriv_invPriceScale_powerElasticity hc hμ_pos]
+    have hmul_pow : μ * (c * μ ^ (c - 1)) = c * μ ^ c :=
+      calc μ * (c * μ ^ (c - 1)) = c * (μ * μ ^ (c - 1)) := by ring
+        _ = c * μ ^ c := by rw [mul_comm μ, ← Real.rpow_add_one hμ_pos.ne', sub_add_cancel]
+    rw [hmul_pow]
+    ring
+  constructor
+  · rintro ⟨hθ0, her, hle, heq⟩
+    exact ⟨hθ0, her, fun i => by rw [← hrhs_eq hθ0 her]; exact hle i,
+      fun i hi => by rw [← hrhs_eq hθ0 her]; exact heq i hi⟩
+  · rintro ⟨hθ0, her, hle, heq⟩
+    exact ⟨hθ0, her, fun i => by rw [hrhs_eq hθ0 her]; exact hle i,
+      fun i hi => by rw [hrhs_eq hθ0 her]; exact heq i hi⟩
+
 /-- **Instance-wise welfare guarantee of `powerElasticityMechanism c`** ([Johari2007],
 Exercises 21.1 and 21.2(a, b), p. 567): for every `c ≥ 1`, `2 ≤ Fintype.card ι`, positive
 capacity, and nonnegative admissible utilities, every Nash equilibrium `θ` of
@@ -2512,7 +2532,8 @@ theorem IsMarketNashEquilibrium.elasticityEfficiencyBound_mul_welfare_le
       G.welfare (marketAllocation (powerElasticityMechanism c) G.capacity θ) := by
   have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
   have hreg := isRegularMarketClearing_powerElasticity hc
-  obtain ⟨hθ0, herase, hle, heq⟩ := (hreg.isMarketNashEquilibrium_iff_kkt hcard hC hU).mp hne
+  obtain ⟨hθ0, herase, hle, heq⟩ :=
+    (isMarketNashEquilibrium_powerElasticity_iff_kkt hc hcard hC hU).mp hne
   have halloc_eq := hreg.marketAllocation_eq_kellyAllocation hcard hC hθ0 hne.exists_ne_zero
   rw [halloc_eq]
   set C := G.capacity
@@ -2527,18 +2548,6 @@ theorem IsMarketNashEquilibrium.elasticityEfficiencyBound_mul_welfare_le
   have hd_feas : G.IsFeasibleAllocation d := G.isFeasibleAllocation_allocation hC.le hθ0
   set lam := μ ^ c
   have hlam_pos : 0 < lam := Real.rpow_pos_of_pos hμ_pos c
-  have hrhs_pow : ∀ y : ℝ,
-      invPriceScale (powerElasticityMechanism c) μ * (1 - y / C) +
-        μ * deriv (invPriceScale (powerElasticityMechanism c)) μ * (y / C) =
-      lam * (1 + (c - 1) * (y / C)) := by
-    intro y
-    rw [invPriceScale_powerElasticity hc hμ_pos, deriv_invPriceScale_powerElasticity hc hμ_pos]
-    have hmul_pow : μ * (c * μ ^ (c - 1)) = c * μ ^ c :=
-      calc μ * (c * μ ^ (c - 1)) = c * (μ * μ ^ (c - 1)) := by ring
-        _ = c * μ ^ c := by rw [mul_comm μ, ← Real.rpow_add_one hμ_pos.ne', sub_add_cancel]
-    rw [hmul_pow]
-    dsimp only [lam]
-    ring
   set modDeriv : ι → ℝ := fun i =>
     derivWithin (G.utility i) (Ici 0) (d i) * ((1 - d i / C) / (1 + (c - 1) * (d i / C)))
   have hden_pos : ∀ i, 0 < 1 + (c - 1) * (d i / C) := fun i => by
@@ -2547,11 +2556,11 @@ theorem IsMarketNashEquilibrium.elasticityEfficiencyBound_mul_welfare_le
   have hkkt_le : ∀ i, modDeriv i ≤ lam := fun i => by
     dsimp only [modDeriv]
     rw [← mul_div_assoc, div_le_iff₀ (hden_pos i)]
-    linarith [hle i, hrhs_pow (d i)]
+    linarith [hle i]
   have hkkt_eq : ∀ i, 0 < d i → modDeriv i = lam := fun i hdi => by
     dsimp only [modDeriv]
     rw [← mul_div_assoc, div_eq_iff (hden_pos i).ne']
-    linarith [heq i hdi, hrhs_pow (d i)]
+    linarith [heq i hdi]
   have hvi : ∑ i, modDeriv i * (x i - d i) ≤ 0 := by
     calc ∑ i, modDeriv i * (x i - d i)
         ≤ ∑ i, lam * (x i - d i) := Finset.sum_le_sum fun i _ => by
@@ -2577,16 +2586,12 @@ pp. 567–568): for every `c ≥ 1`, `efficiencyRatio (powerElasticityMechanism 
 theorem efficiencyRatio_powerElasticity {c : ℝ} (hc : 1 ≤ c) :
     efficiencyRatio (powerElasticityMechanism c) = elasticityEfficiencyBound c := by
   have hreg := isRegularMarketClearing_powerElasticity hc
-  refine le_antisymm ?_ ?_
-  · have h1 := hreg.efficiencyRatio_le_elasticityEfficiencyBound (μ := 1) zero_lt_one
-    rw [invPriceScale_powerElasticity hc zero_lt_one,
-      deriv_invPriceScale_powerElasticity hc zero_lt_one] at h1
-    simpa only [Real.one_rpow, one_mul, mul_one, div_one] using h1
-  · refine le_csInf (nonempty_efficiencyRatioSet hreg) ?_
-    rintro ρ ⟨R, hR, G, d, θ, hC, hU, hU0, hd, hne, rfl⟩
-    have : Nonempty (Fin R) := Fin.pos_iff_nonempty.mp (by omega)
-    rw [le_div_iff₀ (welfare_pos_of_isSocialOptimum hd hC hU hU0)]
-    exact hne.elasticityEfficiencyBound_mul_welfare_le hc (by simpa using hR) hC hU hU0 hd.1
+  refine le_antisymm ?_ (hreg.le_efficiencyRatio fun R hR G d θ hC hU hU0 hd hne =>
+    hne.elasticityEfficiencyBound_mul_welfare_le hc (by simpa using hR) hC hU hU0 hd.1)
+  have h1 := hreg.efficiencyRatio_le_elasticityEfficiencyBound (μ := 1) zero_lt_one
+  rw [invPriceScale_powerElasticity hc zero_lt_one,
+    deriv_invPriceScale_powerElasticity hc zero_lt_one] at h1
+  simpa only [Real.one_rpow, one_mul, mul_one, div_one] using h1
 
 end PowerElasticity
 

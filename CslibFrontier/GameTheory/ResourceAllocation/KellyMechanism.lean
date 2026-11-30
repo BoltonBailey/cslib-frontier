@@ -18,6 +18,7 @@ public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 public import Mathlib.Order.Monotone.Basic
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -27,7 +28,6 @@ import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.FDeriv.Basic
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.Analysis.Convex.Deriv
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -40,34 +40,42 @@ import Mathlib.Topology.Order.Compact
 # Kelly's proportional allocation mechanism and the `3/4` efficiency theorem
 
 A single infinitely divisible resource of capacity `C > 0` is shared among a finite set `ι` of
-users with utility functions `U_i : [0, ∞) → ℝ` ([Johari2007], §21.2; [Kelly1997];
-[JohariTsitsiklis2004]). Under **Kelly's proportional allocation mechanism**, each user `i` submits
-a nonnegative bid `w_i ≥ 0`, the market-clearing price is `p = (∑_j w_j) / C`, and user `i`
-receives allocation `d_i = C · w_i / (∑_j w_j)` (with `d_i = 0` when `∑_j w_j = 0`) and quasilinear
-payoff `U_i(d_i) - w_i`.
+users with utility functions `U_i : [0, ∞) → ℝ` ([RoughgardenTardos2007], §17.2.4, pp. 452–454;
+[Johari2007], §21.2, pp. 544–551; [Kelly1997]; [JohariTsitsiklis2004]). Under **Kelly's
+proportional allocation mechanism**, each user `i` submits a nonnegative bid `w_i ≥ 0`, the
+market-clearing price is `p = (∑_j w_j) / C` ([Johari2007], Eq. (21.4), p. 545), and user `i`
+receives allocation `d_i = C · w_i / (∑_j w_j)` (with `d_i = 0` when `∑_j w_j = 0`;
+[RoughgardenTardos2007], Eq. (17.1), p. 452) and quasilinear payoff `U_i(d_i) - w_i`
+([RoughgardenTardos2007], Eq. (17.2), p. 453; [Johari2007], Eq. (21.11), p. 547).
 
 When users are **price-taking**, a competitive equilibrium `(w, μ)` always exists for admissible
-concave strictly increasing utilities (`IsAdmissibleUtility`) and maximizes aggregate social
-welfare `∑_i U_i(d_i)` over feasible allocations `SYSTEM` ([Johari2007], Theorem 21.1;
-[Kelly1997]). When users are **price-anticipating** and `|ι| ≥ 2`, the resulting strategic game
-admits a unique Nash equilibrium `w`, whose allocation `d` uniquely solves the strictly concave
-potential problem `GAME` maximizing `∑_i Û_i(d_i)` where
-`Û_i(d_i) = (1 - d_i / C) U_i(d_i) + (1 / C) ∫_0^{d_i} U_i(z) dz` ([Johari2007], Theorem 21.2;
-[JohariTsitsiklis2004]) and satisfies the corresponding variational inequality ([Johari2007],
-Corollary 21.3).
+concave strictly increasing utilities (`IsAdmissibleUtility`, [Johari2007], Assumption 1, p. 545)
+and maximizes aggregate social welfare `∑_i U_i(d_i)` over feasible allocations `SYSTEM`
+([Johari2007], Theorem 21.1, pp. 546–547; [Kelly1997]). When users are **price-anticipating**
+([RoughgardenTardos2007], Definition 17.5, p. 453) and `|ι| ≥ 2`, each user's single-variable
+payoff is strictly concave and continuously differentiable whenever competing bids are positive
+([RoughgardenTardos2007], Exercise 17.4, p. 459), every Nash equilibrium has at least two strictly
+positive bids ([RoughgardenTardos2007], Exercise 17.5, p. 459), and the game admits a unique Nash
+equilibrium `w`, whose allocation `d` uniquely solves the strictly concave potential problem `GAME`
+maximizing `∑_i Û_i(d_i)` where
+`Û_i(d_i) = (1 - d_i / C) U_i(d_i) + (1 / C) ∫_0^{d_i} U_i(z) dz` ([Johari2007], Theorem 21.2,
+pp. 547–548; [JohariTsitsiklis2004]) and satisfies the corresponding variational inequality
+([Johari2007], Corollary 21.3, p. 549).
 
 The headline efficiency theorem of Johari and Tsitsiklis ([JohariTsitsiklis2004]; [Johari2007],
-Theorem 21.4) shows that if each admissible utility satisfies `U_i(0) ≥ 0`, then every Nash
-equilibrium achieves at least `3/4` of the maximum feasible aggregate utility (efficiency loss at
-most `1/4`, i.e., price of anarchy at most `4/3`). Moreover, this constant `3/4` is tight: an
-explicit family of `(n + 1)`-user linear-utility instances has unique Nash equilibrium achieving
-exact welfare `3/4 + 1 / (4 (2 n - 1))` against optimal welfare `1`, approaching `3/4` arbitrarily
+Theorem 21.4, pp. 549–551) shows that if each admissible utility satisfies `U_i(0) ≥ 0`, then every
+Nash equilibrium achieves at least `3/4` of the maximum feasible aggregate utility (efficiency loss
+at most `1/4`, i.e., price of anarchy at most `4/3`). Moreover, this constant `3/4` is tight: both
+the `n`-user fixed-slope family `twoToOneLinearGame n` (`U_0(x) = 2x`, `U_i(x) = x`,
+[RoughgardenTardos2007], Example 17.6, pp. 453–454, where user `0` gets allocation `n / (2n - 1)`
+and Nash welfare `(3n - 1) / (2n - 1)` against optimal welfare `2`) and the `(n + 1)`-user family
+`kellyTightGame n` achieve welfare ratio `3/4 + 1 / (4 (2 n - 1))`, approaching `3/4` arbitrarily
 closely as `n → ∞`.
 
 `IsAdmissibleUtility` requires concavity, strict monotonicity, and differentiability within
 `[0, ∞)` (i.e., differentiability on `(0, ∞)` with a finite right derivative at `0`). This matches
-Assumption 1 of [Johari2007], §21.2, without needing an explicit continuity assumption on the
-derivative (which is automatic for differentiable concave functions on `(0, ∞)`).
+Assumption 1 of [Johari2007], §21.2, p. 545, because continuity of the derivative on `[0, ∞)` is
+automatic for differentiable concave functions (`IsAdmissibleUtility.continuousOn_derivWithin`).
 
 `KellyGame.IsNashEquilibrium` maximizes quasilinear payoffs directly over nonnegative real bids
 on `ι → ℝ` rather than wrapping `CostGame ι (fun _ => {t : ℝ // 0 ≤ t})`
@@ -77,42 +85,62 @@ convex calculus over `ℝ` subtype-free.
 ## Main definitions
 
 * `Cslib.GameTheory.IsAdmissibleUtility`: concave, strictly increasing utilities differentiable on
-  `[0, ∞)` (Assumption 1 of [Johari2007], §21.2).
+  `[0, ∞)` (Assumption 1 of [Johari2007], §21.2, p. 545).
 * `Cslib.GameTheory.KellyGame`: a single-resource divisible allocation instance with fields
   `capacity` and `utility`.
 * `Cslib.GameTheory.KellyGame.IsFeasibleAllocation`, `welfare`, `IsSocialOptimum`: the `SYSTEM`
-  problem.
+  problem ([Johari2007], Eqs. (21.1)–(21.3), p. 545).
 * `Cslib.GameTheory.KellyGame.price`, `allocation`, `payoff`: Kelly's proportional allocation rule.
-* `Cslib.GameTheory.KellyGame.IsCompetitiveEquilibrium`: price-taking competitive equilibrium.
-* `Cslib.GameTheory.KellyGame.IsNashEquilibrium`: price-anticipating Nash equilibrium.
+* `Cslib.GameTheory.KellyGame.IsCompetitiveEquilibrium`: price-taking competitive equilibrium
+  ([Johari2007], §21.2.1, p. 546).
+* `Cslib.GameTheory.KellyGame.IsNashEquilibrium`: price-anticipating Nash equilibrium
+  ([RoughgardenTardos2007], Definition 17.5, p. 453; [Johari2007], §21.2.2, p. 547).
 * `Cslib.GameTheory.KellyGame.modifiedUtility`, `modifiedWelfare`, `IsGameOptimum`: the `GAME`
-  optimization problem.
-* `Cslib.GameTheory.KellyGame.kellyTightGame`: explicit `(n + 1)`-user linear tightness instances.
+  optimization problem ([Johari2007], Eqs. (21.14)–(21.17), p. 548).
+* `Cslib.GameTheory.KellyGame.kellyTightGame`, `Cslib.GameTheory.KellyGame.twoToOneLinearGame`:
+  explicit linear tightness families approaching efficiency ratio `3/4` ([RoughgardenTardos2007],
+  Example 17.6, pp. 453–454; [Johari2007], Theorem 21.4, pp. 549–551).
 
 ## Main results
 
+* `Cslib.GameTheory.IsAdmissibleUtility.continuousOn_derivWithin`: automatic `C¹` continuity of
+  admissible concave utilities on `[0, ∞)`.
 * `Cslib.GameTheory.KellyGame.IsCompetitiveEquilibrium.isSocialOptimum`: every competitive
   equilibrium maximizes aggregate welfare (First Welfare Theorem).
 * `Cslib.GameTheory.KellyGame.exists_isCompetitiveEquilibrium`: existence of a price-taking
-  competitive equilibrium solving `SYSTEM` ([Johari2007], Theorem 21.1; [Kelly1997]), and
-  `existsUnique_isCompetitiveEquilibrium_of_strictConcaveOn` for uniqueness under strict concavity.
+  competitive equilibrium solving `SYSTEM` ([Johari2007], Theorem 21.1, pp. 546–547; [Kelly1997]),
+  and `existsUnique_isCompetitiveEquilibrium_of_strictConcaveOn` for uniqueness under strict
+  concavity.
+* `Cslib.GameTheory.KellyGame.strictConcaveOn_payoff`,
+  `Cslib.GameTheory.KellyGame.hasDerivWithinAt_payoff`,
+  `Cslib.GameTheory.KellyGame.continuousOn_derivWithin_payoff`: strict concavity and continuous
+  differentiability of a user's payoff in its own bid when competing bids are positive
+  ([RoughgardenTardos2007], §17.2.4, p. 453 and Exercise 17.4, p. 459).
+* `Cslib.GameTheory.KellyGame.IsNashEquilibrium.exists_two_pos_bids`: every Nash equilibrium has
+  at least two strictly positive bids ([RoughgardenTardos2007], Exercise 17.5, p. 459;
+  [Johari2007], Theorem 21.2, p. 548).
 * `Cslib.GameTheory.KellyGame.isNashEquilibrium_iff_kkt`: first-order KKT characterization of
-  price-anticipating Nash equilibria.
+  price-anticipating Nash equilibria ([Johari2007], Eqs. (21.18)–(21.19), p. 548).
 * `Cslib.GameTheory.KellyGame.existsUnique_isNashEquilibrium`: existence and uniqueness of the
   price-anticipating Nash equilibrium and equivalence with the unique maximizer of `GAME`
-  ([Johari2007], Theorem 21.2; [JohariTsitsiklis2004]).
+  ([Johari2007], Theorem 21.2, pp. 547–548; [JohariTsitsiklis2004]).
 * `Cslib.GameTheory.KellyGame.IsNashEquilibrium.variational_inequality`: variational inequality
-  characterizing the Nash allocation ([Johari2007], Corollary 21.3).
+  characterizing the Nash allocation ([Johari2007], Corollary 21.3, p. 549).
 * `Cslib.GameTheory.KellyGame.IsNashEquilibrium.three_fourths_welfare_le`: the Johari–Tsitsiklis
-  `3/4` worst-case efficiency guarantee ([JohariTsitsiklis2004]; [Johari2007], Theorem 21.4).
-* `Cslib.GameTheory.KellyGame.exists_nash_welfare_lt_three_fourths_add`: tightness of `3/4` to
-  within every `ε > 0` on linear utilities ([JohariTsitsiklis2004]; [Johari2007], Theorem 21.4).
+  `3/4` worst-case efficiency guarantee ([JohariTsitsiklis2004]; [Johari2007], Theorem 21.4,
+  pp. 549–551).
+* `Cslib.GameTheory.KellyGame.twoToOneLinearGame_spec`,
+  `Cslib.GameTheory.KellyGame.exists_nash_welfare_lt_three_fourths_add`: exact `n / (2n - 1)`
+  equilibrium analysis of Example 17.6 ([RoughgardenTardos2007], pp. 453–454) and tightness of `3/4`
+  to within every `ε > 0` on linear utilities ([JohariTsitsiklis2004]; [Johari2007], Theorem 21.4,
+  pp. 549–551).
 
 ## References
 
 * [Johari2007]
 * [JohariTsitsiklis2004]
 * [Kelly1997]
+* [RoughgardenTardos2007]
 -/
 
 public section
@@ -177,6 +205,77 @@ theorem derivWithin_pos {u : ℝ → ℝ} (hu : IsAdmissibleUtility u) {x : ℝ}
     0 < derivWithin u (Ici 0) x := by
   have hx1 : (0 : ℝ) ≤ x + 1 := by linarith
   linarith [hu.strictMonoOn hx hx1 (by linarith), hu.le_add_derivWithin hx hx1]
+
+/-- Every admissible utility has a continuous derivative within `[0, ∞)` on `[0, ∞)` (automatic `C¹`
+regularity for differentiable concave functions). -/
+theorem continuousOn_derivWithin {u : ℝ → ℝ} (hu : IsAdmissibleUtility u) :
+    ContinuousOn (derivWithin u (Ici 0)) (Ici 0) := by
+  intro x hx
+  rw [Metric.continuousWithinAt_iff]
+  intro ε hε
+  have hx0 : 0 ≤ x := mem_Ici.mp hx
+  have hsl : Tendsto (slope u x) (𝓝[>] x) (𝓝 (derivWithin u (Ici 0) x)) := by
+    have hsub : Ioi x ⊆ Ici 0 := fun y hy => mem_Ici.mpr (le_trans hx0 (mem_Ioi.mp hy).le)
+    have h1 := hasDerivWithinAt_iff_tendsto_slope.mp ((hu.hasDerivWithinAt hx0).mono hsub)
+    simpa only [Set.sdiff_singleton_eq_self (notMem_Ioi.mpr le_rfl)] using h1
+  have hR_ev : ∀ᶠ y in 𝓝[>] x, derivWithin u (Ici 0) x - ε / 2 < slope u x y :=
+    hsl.eventually (Ioi_mem_nhds (by linarith))
+  obtain ⟨x₂, hx₂_sl, hx₂_gt⟩ := (hR_ev.and self_mem_nhdsWithin).exists
+  have hx₂_0 : 0 ≤ x₂ := le_trans hx0 (le_of_lt (mem_Ioi.mp hx₂_gt))
+  set uR : ℝ → ℝ := fun t => (u x₂ - u t) / (x₂ - t)
+  have huR_cont : ContinuousWithinAt uR (Ici 0) x :=
+    (continuousWithinAt_const.sub (hu.continuousOn x hx)).div
+      (continuousWithinAt_const.sub continuousWithinAt_id) (by linarith [mem_Ioi.mp hx₂_gt])
+  have huR_x : derivWithin u (Ici 0) x - ε / 2 < uR x := by
+    simpa only [uR, slope_def_field] using hx₂_sl
+  have hge {t : ℝ} (ht_mem : t ∈ Ici 0) (ht_lt : t < x₂) : uR t ≤ derivWithin u (Ici 0) t := by
+    dsimp only [uR]
+    rw [div_le_iff₀ (by linarith)]
+    linarith [hu.le_add_derivWithin ht_mem hx₂_0]
+  rcases eq_or_lt_of_le hx0 with rfl | hx_pos
+  · have hnhds : {t : ℝ | t < x₂ ∧ derivWithin u (Ici 0) 0 - ε < uR t} ∈ 𝓝[Ici 0] 0 :=
+      Filter.inter_mem (nhdsWithin_le_nhds (Iio_mem_nhds hx₂_gt))
+        (huR_cont.eventually (Ioi_mem_nhds (by linarith)))
+    obtain ⟨δ, hδ_pos, hδ_sub⟩ := Metric.mem_nhdsWithin_iff.mp hnhds
+    refine ⟨δ, hδ_pos, fun t ht_mem ht_dist => ?_⟩
+    obtain ⟨ht_lt, ht_uR⟩ := hδ_sub ⟨ht_dist, ht_mem⟩
+    have hle : derivWithin u (Ici 0) t ≤ derivWithin u (Ici 0) 0 :=
+      hu.derivWithin_antitoneOn le_rfl ht_mem ht_mem
+    have := hge ht_mem ht_lt
+    rw [Real.dist_eq, abs_lt]
+    exact ⟨by linarith, by linarith⟩
+  · have hhd : HasDerivAt u (derivWithin u (Ici 0) x) x :=
+      (hu.hasDerivWithinAt hx0).hasDerivAt (Ici_mem_nhds hx_pos)
+    have hslL : Tendsto (slope u x) (𝓝[<] x) (𝓝 (derivWithin u (Ici 0) x)) :=
+      (hasDerivAt_iff_tendsto_slope.mp hhd).mono_left (nhdsLT_le_nhdsNE x)
+    have hL_ev : ∀ᶠ y in 𝓝[<] x, slope u x y < derivWithin u (Ici 0) x + ε / 2 :=
+      hslL.eventually (Iio_mem_nhds (by linarith))
+    obtain ⟨x₁, ⟨hx₁_sl, hx₁_pos⟩, hx₁_lt⟩ :=
+      ((hL_ev.and (Ioo_mem_nhdsLT hx_pos)).and self_mem_nhdsWithin).exists
+    set uL : ℝ → ℝ := fun t => (u t - u x₁) / (t - x₁)
+    have huL_cont : ContinuousWithinAt uL (Ici 0) x :=
+      ((hu.continuousOn x hx).sub continuousWithinAt_const).div
+        (continuousWithinAt_id.sub continuousWithinAt_const) (by linarith [mem_Iio.mp hx₁_lt])
+    have huL_x : uL x < derivWithin u (Ici 0) x + ε / 2 := by
+      have : slope u x x₁ = uL x := by rw [slope_comm, slope_def_field]
+      linarith
+    have hnhds : {t : ℝ | x₁ < t ∧ t < x₂ ∧ derivWithin u (Ici 0) x - ε < uR t ∧
+        uL t < derivWithin u (Ici 0) x + ε} ∈ 𝓝[Ici 0] x :=
+      Filter.Eventually.and (nhdsWithin_le_nhds (Ioi_mem_nhds hx₁_lt))
+        (Filter.Eventually.and (nhdsWithin_le_nhds (Iio_mem_nhds hx₂_gt))
+          ((huR_cont.eventually (Ioi_mem_nhds (by linarith))).and
+            (huL_cont.eventually (Iio_mem_nhds (by linarith)))))
+    obtain ⟨δ, hδ_pos, hδ_sub⟩ := Metric.mem_nhdsWithin_iff.mp hnhds
+    refine ⟨δ, hδ_pos, fun t ht_mem ht_dist => ?_⟩
+    obtain ⟨ht_gt, ht_lt, ht_uR, ht_uL⟩ := hδ_sub ⟨ht_dist, ht_mem⟩
+    have hle : derivWithin u (Ici 0) t ≤ uL t := by
+      have h := hu.le_add_derivWithin ht_mem hx₁_pos.1.le
+      dsimp only [uL]
+      rw [le_div_iff₀ (by linarith)]
+      linarith
+    have := hge ht_mem ht_lt
+    rw [Real.dist_eq, abs_lt]
+    exact ⟨by linarith, by linarith⟩
 
 end IsAdmissibleUtility
 
@@ -641,25 +740,6 @@ end CompetitiveEquilibrium
 
 section ModifiedUtility
 
-private theorem hasDerivWithinAt_integral_of_continuousOn {u : ℝ → ℝ} {C x : ℝ}
-    (hu : ContinuousOn u (Ici 0)) (hx : x ∈ Icc 0 C) :
-    HasDerivWithinAt (fun t => ∫ z in (0 : ℝ)..t, u z) (u x) (Icc 0 C) x := by
-  have hint : IntervalIntegrable u volume 0 x :=
-    (hu.mono (by rw [uIcc_of_le hx.1]; exact fun _ hz => hz.1)).intervalIntegrable
-  rcases eq_or_lt_of_le hx.1 with hx0 | hx_pos
-  · subst hx0
-    have hmeas : StronglyMeasurableAtFilter u (𝓝[>] (0 : ℝ)) :=
-      (hu.stronglyMeasurableAtFilter_nhdsWithin measurableSet_Ici 0).filter_mono
-        (nhdsWithin_mono 0 Ioi_subset_Ici_self)
-    have hcont : ContinuousWithinAt u (Ioi 0) 0 := (hu 0 le_rfl).mono Ioi_subset_Ici_self
-    exact (intervalIntegral.integral_hasDerivWithinAt_right (s := Ici 0) (t := Ioi 0)
-      hint hmeas hcont).mono fun _ hz => hz.1
-  · have hmeas : StronglyMeasurableAtFilter u (𝓝 x) :=
-      nhdsWithin_eq_nhds.mpr (Ici_mem_nhds hx_pos) ▸
-        hu.stronglyMeasurableAtFilter_nhdsWithin measurableSet_Ici x
-    have hcont : ContinuousAt u x := hu.continuousAt (Ici_mem_nhds hx_pos)
-    exact (intervalIntegral.integral_hasDerivAt_right hint hmeas hcont).hasDerivWithinAt
-
 /-- Derivative of `modifiedUtility G i` on `[0, C]`: `Û_i'(x) = (1 - x / C) U_i'(x)`. -/
 theorem hasDerivWithinAt_modifiedUtility {G : KellyGame ι} {i : ι}
     (hu : IsAdmissibleUtility (G.utility i)) {x : ℝ} (hx : x ∈ Icc 0 G.capacity) :
@@ -669,7 +749,8 @@ theorem hasDerivWithinAt_modifiedUtility {G : KellyGame ι} {i : ι}
       (Icc 0 G.capacity) x :=
     (((hasDerivAt_id' x).div_const G.capacity).const_sub (1 : ℝ)).hasDerivWithinAt
   exact (((h1.mul ((hu.hasDerivWithinAt hx.1).mono fun _ hz => hz.1)).add
-    ((hasDerivWithinAt_integral_of_continuousOn hu.continuousOn hx).const_mul
+    (((hasDerivWithinAt_integral_Ici_of_continuousOn hu.continuousOn hx.1).mono
+      (Icc_subset_Ici_self : Icc 0 G.capacity ⊆ Ici 0)).const_mul
       (1 / G.capacity))).congr (fun _ _ => rfl) rfl).congr_deriv (by ring)
 
 /-- Each modified utility `Û_i` is strictly concave on `[0, C]` whenever `U_i` is concave and
@@ -749,6 +830,25 @@ theorem IsNashEquilibrium.sum_erase_pos {G : KellyGame ι} (hC : 0 < G.capacity)
     simp only [payoff, Function.update_self, hupd_alloc _ (half_pos hwi_pos), halloc_wi] at hle
     linarith
 
+/-- **At least two positive equilibrium bids** ([RoughgardenTardos2007], Exercise 17.5, p. 459;
+[Johari2007], Theorem 21.2, p. 548): in any Nash equilibrium of a resource allocation game with
+positive capacity and strictly increasing utilities, at least two distinct users submit strictly
+positive bids. -/
+theorem IsNashEquilibrium.exists_two_pos_bids [Nonempty ι] {G : KellyGame ι}
+    (hC : 0 < G.capacity) (hmono : ∀ i, StrictMonoOn (G.utility i) (Ici 0)) {w : ι → ℝ}
+    (hne : G.IsNashEquilibrium w) :
+    ∃ i j, i ≠ j ∧ 0 < w i ∧ 0 < w j := by
+  obtain ⟨i₀⟩ := ‹Nonempty ι›
+  have h1 : 0 < ∑ j ∈ Finset.univ.erase i₀, w j := hne.sum_erase_pos hC hmono i₀
+  obtain ⟨i, _, hi⟩ : ∃ i ∈ Finset.univ.erase i₀, 0 < w i := by
+    by_contra! hall
+    linarith [Finset.sum_nonpos (s := Finset.univ.erase i₀) hall]
+  have h2 : 0 < ∑ j ∈ Finset.univ.erase i, w j := hne.sum_erase_pos hC hmono i
+  obtain ⟨j, hj_mem, hj⟩ : ∃ j ∈ Finset.univ.erase i, 0 < w j := by
+    by_contra! hall
+    linarith [Finset.sum_nonpos (s := Finset.univ.erase i) hall]
+  exact ⟨i, j, (Finset.ne_of_mem_erase hj_mem).symm, hi, hj⟩
+
 theorem IsNashEquilibrium.price_pos [Nonempty ι] {G : KellyGame ι} (hC : 0 < G.capacity)
     (hmono : ∀ i, StrictMonoOn (G.utility i) (Ici 0)) {w : ι → ℝ} (hne : G.IsNashEquilibrium w) :
     0 < G.price w := by
@@ -773,11 +873,11 @@ theorem IsNashEquilibrium.allocation_lt_capacity {G : KellyGame ι} (hC : 0 < G.
   rw [allocation, div_lt_iff₀ (by linarith [hne.1 i])]
   nlinarith
 
-/-- Concavity of a user's single-variable allocation response `t ↦ C · t / (t + s)` on `[0, ∞)`
-when other users' aggregate bid `s` is strictly positive. -/
-private theorem concaveOn_propAlloc {C s : ℝ} (hC : 0 < C) (hs : 0 < s) :
-    ConcaveOn ℝ (Ici (0 : ℝ)) (fun t => C * t / (t + s)) := by
-  refine ⟨convex_Ici 0, fun x hx y hy a b ha hb hab => ?_⟩
+/-- Strict concavity of a user's single-variable allocation response `t ↦ C · t / (t + s)` on
+`[0, ∞)` when other users' aggregate bid `s` is strictly positive. -/
+private theorem strictConcaveOn_propAlloc {C s : ℝ} (hC : 0 < C) (hs : 0 < s) :
+    StrictConcaveOn ℝ (Ici (0 : ℝ)) (fun t => C * t / (t + s)) := by
+  refine ⟨convex_Ici 0, fun x hx y hy hxy a b ha hb hab => ?_⟩
   have hx0 : 0 ≤ x := hx
   have hy0 : 0 ≤ y := hy
   have hxs : 0 < x + s := by linarith
@@ -791,25 +891,34 @@ private theorem concaveOn_propAlloc {C s : ℝ} (hC : 0 < C) (hs : 0 < s) :
     field_simp
     rw [eq_sub_of_add_eq hab]
     ring
-  rw [← sub_nonneg, hdiff]
-  positivity
+  have hsq : 0 < (x - y) ^ 2 := sq_pos_of_ne_zero (sub_ne_zero.mpr hxy)
+  have hpos : 0 < C * s * a * b * (x - y) ^ 2 / ((a * x + b * y + s) * (x + s) * (y + s)) := by
+    positivity
+  linarith
 
-private theorem concaveOn_userPayoff {C s : ℝ} {u : ℝ → ℝ} (hC : 0 < C) (hs : 0 < s)
+private theorem strictConcaveOn_userPayoff {C s : ℝ} {u : ℝ → ℝ} (hC : 0 < C) (hs : 0 < s)
     (hu : IsAdmissibleUtility u) :
-    ConcaveOn ℝ (Ici (0 : ℝ)) (fun t => u (C * t / (t + s)) - t) := by
-  refine ⟨convex_Ici 0, fun x hx y hy a b ha hb hab => ?_⟩
-  have hx0 : 0 ≤ x := mem_Ici.mp hx
-  have hy0 : 0 ≤ y := mem_Ici.mp hy
-  have hfx : 0 ≤ C * x / (x + s) := div_nonneg (mul_nonneg hC.le hx0) (by linarith)
-  have hfy : 0 ≤ C * y / (y + s) := div_nonneg (mul_nonneg hC.le hy0) (by linarith)
-  have haxby : 0 ≤ a * x + b * y := add_nonneg (mul_nonneg ha hx0) (mul_nonneg hb hy0)
-  have hmono := hu.strictMonoOn.monotoneOn
-    (add_nonneg (mul_nonneg ha hfx) (mul_nonneg hb hfy))
-    (div_nonneg (mul_nonneg hC.le haxby) (by simp only [smul_eq_mul]; linarith))
-    ((concaveOn_propAlloc hC hs).2 hx hy ha hb hab)
-  have hconc := hu.concaveOn.2 hfx hfy ha hb hab
+    StrictConcaveOn ℝ (Ici (0 : ℝ)) (fun t => u (C * t / (t + s)) - t) := by
+  refine ⟨convex_Ici 0, fun x hx y hy hxy a b ha hb hab => ?_⟩
+  have hmem : ∀ z : ℝ, 0 ≤ z → 0 ≤ C * z / (z + s) :=
+    fun z hz => div_nonneg (mul_nonneg hC.le hz) (by linarith)
+  have hfx := hmem x hx
+  have hfy := hmem y hy
+  have hcomb : 0 ≤ a * x + b * y := add_nonneg (mul_nonneg ha.le hx) (mul_nonneg hb.le hy)
+  have hmono := hu.strictMonoOn
+    (add_nonneg (mul_nonneg ha.le hfx) (mul_nonneg hb.le hfy)) (hmem _ hcomb)
+    ((strictConcaveOn_propAlloc hC hs).2 hx hy hxy ha hb hab)
+  have hconc := hu.concaveOn.2 hfx hfy ha.le hb.le hab
   simp only [smul_eq_mul] at hmono hconc ⊢
   linarith
+
+private theorem payoff_update_eq (G : KellyGame ι) (w : ι → ℝ) (i : ι) (t : ℝ) :
+    G.payoff (Function.update w i t) i =
+      G.utility i (G.capacity * t / (t + ∑ j ∈ Finset.univ.erase i, w j)) - t := by
+  have hsum : ∑ j, Function.update w i t j = t + ∑ j ∈ Finset.univ.erase i, w j := by
+    have := Finset.add_sum_erase Finset.univ w (Finset.mem_univ i)
+    rw [sum_comp_update_eq (fun _ z => z)]; linarith
+  simp only [payoff, allocation, Function.update_self, hsum]
 
 private theorem hasDerivWithinAt_userPayoff {C s t : ℝ} {u : ℝ → ℝ} (hC : 0 < C) (hs : 0 < s)
     (ht : 0 ≤ t) (hu : IsAdmissibleUtility u) :
@@ -823,6 +932,57 @@ private theorem hasDerivWithinAt_userPayoff {C s t : ℝ} {u : ℝ → ℝ} (hC 
     div_nonneg (mul_nonneg hC.le hx) (by linarith [mem_Ici.mp hx])
   exact ((hu.hasDerivWithinAt (hmaps ht)).comp t hfrac hmaps).sub
     (hasDerivAt_id' t).hasDerivWithinAt
+
+/-- **Strict concavity of single-user payoff** ([RoughgardenTardos2007], §17.2.4, p. 453 and
+Exercise 17.4, p. 459): for `C > 0`, an admissible utility `G.utility i`, and competing bids with
+positive total `0 < ∑ j ≠ i, w j` (in particular, any nonnegative `w_{-i}` with at least one
+strictly positive component), user `i`'s payoff `t ↦ G.payoff (Function.update w i t) i` is
+strictly concave on `[0, ∞)`. -/
+theorem strictConcaveOn_payoff {G : KellyGame ι} (hC : 0 < G.capacity) {i : ι}
+    (hu : IsAdmissibleUtility (G.utility i)) {w : ι → ℝ}
+    (hs : 0 < ∑ j ∈ Finset.univ.erase i, w j) :
+    StrictConcaveOn ℝ (Ici (0 : ℝ)) (fun t => G.payoff (Function.update w i t) i) :=
+  (strictConcaveOn_userPayoff hC hs hu).congr fun t _ => (G.payoff_update_eq w i t).symm
+
+/-- **Derivative of single-user payoff** ([RoughgardenTardos2007], §17.2.4, p. 453 and
+Exercise 17.4, p. 459): when `C > 0`, `G.utility i` is admissible, and competing bids satisfy
+`0 < ∑ j ≠ i, w j`, user `i`'s payoff is differentiable within `[0, ∞)` at every `t ≥ 0` with
+explicit derivative `U_i'(C t / (t + s)) * (C s / (t + s)^2) - 1`. -/
+theorem hasDerivWithinAt_payoff {G : KellyGame ι} (hC : 0 < G.capacity) {i : ι}
+    (hu : IsAdmissibleUtility (G.utility i)) {w : ι → ℝ}
+    (hs : 0 < ∑ j ∈ Finset.univ.erase i, w j) {t : ℝ} (ht : 0 ≤ t) :
+    HasDerivWithinAt (fun x => G.payoff (Function.update w i x) i)
+      (derivWithin (G.utility i) (Ici 0)
+          (G.capacity * t / (t + ∑ j ∈ Finset.univ.erase i, w j)) *
+        (G.capacity * (∑ j ∈ Finset.univ.erase i, w j) /
+          (t + ∑ j ∈ Finset.univ.erase i, w j) ^ 2) - 1)
+      (Ici 0) t :=
+  (hasDerivWithinAt_userPayoff hC hs ht hu).congr (fun x _ => G.payoff_update_eq w i x)
+    (G.payoff_update_eq w i t)
+
+/-- **Continuous differentiability of single-user payoff** ([RoughgardenTardos2007], §17.2.4, p. 453
+and Exercise 17.4, p. 459): when `C > 0`, `G.utility i` is admissible, and competing bids satisfy
+`0 < ∑ j ≠ i, w j`, the derivative of `t ↦ G.payoff (Function.update w i t) i` within `[0, ∞)` is
+continuous on `[0, ∞)`. -/
+theorem continuousOn_derivWithin_payoff {G : KellyGame ι} (hC : 0 < G.capacity) {i : ι}
+    (hu : IsAdmissibleUtility (G.utility i)) {w : ι → ℝ}
+    (hs : 0 < ∑ j ∈ Finset.univ.erase i, w j) :
+    ContinuousOn (derivWithin (fun x => G.payoff (Function.update w i x) i) (Ici 0)) (Ici 0) := by
+  set s := ∑ j ∈ Finset.univ.erase i, w j
+  have hmaps : MapsTo (fun x : ℝ => G.capacity * x / (x + s)) (Ici 0) (Ici 0) := fun x hx =>
+    div_nonneg (mul_nonneg hC.le hx) (by linarith [mem_Ici.mp hx])
+  have hfrac_cont : ContinuousOn (fun x : ℝ => G.capacity * x / (x + s)) (Ici 0) :=
+    (continuousOn_const.mul continuousOn_id).div (continuousOn_id.add continuousOn_const)
+      fun x hx => by linarith [mem_Ici.mp hx]
+  have hwt_cont : ContinuousOn (fun x : ℝ => G.capacity * s / (x + s) ^ 2) (Ici 0) :=
+    continuousOn_const.div ((continuousOn_id.add continuousOn_const).pow 2)
+      fun x hx => pow_ne_zero 2 (by linarith [mem_Ici.mp hx])
+  have hcont : ContinuousOn
+      (fun x : ℝ => derivWithin (G.utility i) (Ici 0) (G.capacity * x / (x + s)) *
+        (G.capacity * s / (x + s) ^ 2) - 1) (Ici 0) :=
+    ((hu.continuousOn_derivWithin.comp hfrac_cont hmaps).mul hwt_cont).sub continuousOn_const
+  exact hcont.congr fun t ht =>
+    (G.hasDerivWithinAt_payoff hC hu hs ht).derivWithin (uniqueDiffOn_Ici 0 t ht)
 
 /-- **First-order KKT characterization of price-anticipating Nash equilibria** ([Johari2007],
 §21.2): a nonnegative bid profile `w` is a Nash equilibrium iff every user faces a positive sum
@@ -908,8 +1068,9 @@ theorem isNashEquilibrium_iff_kkt {G : KellyGame ι} (hC : 0 < G.capacity)
     obtain ⟨hμpos, halloc_eq, hfac⟩ := hfactor i (hw i) (herase i)
     have hd := hasDerivWithinAt_userPayoff hC (herase i) (hw i) (hU i)
     rw [halloc_eq, hfac] at hd
-    have htan := (concaveOn_userPayoff hC (herase i) (hU i)).le_add_mul_of_hasDerivWithinAt
-      (hw i) ht hd
+    have htan :=
+      (strictConcaveOn_userPayoff hC (herase i) (hU i)).concaveOn.le_add_mul_of_hasDerivWithinAt
+        (hw i) ht hd
     have hterm :
         (derivWithin (G.utility i) (Ici 0) (G.allocation w i) *
           ((1 - G.allocation w i / G.capacity) / G.price w) - 1) * (t - w i) ≤ 0 := by
@@ -1259,6 +1420,148 @@ theorem exists_nash_welfare_lt_three_fourths_add {ε : ℝ} (hε : 0 < ε) :
   rw [hopt_w, hne_w, mul_one, add_lt_add_iff_left, div_lt_iff₀ (by linarith)]
   have h2 : 1 < ((n : ℝ) - 1) * (8 * ε) := (div_lt_iff₀ (by positivity)).mp (by linarith)
   nlinarith
+
+/-- The `n`-user fixed-slope linear resource allocation game of [RoughgardenTardos2007],
+Example 17.6 (pp. 453–454): capacity `1`, user `0` has utility `U_0(x) = 2 * x`, and all other
+`n - 1` users have utility `U_i(x) = x`. -/
+@[expose] def twoToOneLinearGame (n : ℕ) : KellyGame (Fin n) where
+  capacity := 1
+  utility := fun i x => if i.val = 0 then 2 * x else x
+
+/-- The unique Nash equilibrium bid vector for `twoToOneLinearGame n` (`n ≥ 2`):
+`b_0 = 2 n (n - 1) / (2 n - 1)^2` and `b_i = 2 (n - 1) / (2 n - 1)^2` for `i ≠ 0`
+([RoughgardenTardos2007], Example 17.6, pp. 453–454). -/
+@[expose] noncomputable def twoToOneLinearBid (n : ℕ) : Fin n → ℝ :=
+  fun i =>
+    if i.val = 0 then 2 * (n : ℝ) * ((n : ℝ) - 1) / (2 * (n : ℝ) - 1) ^ 2
+    else 2 * ((n : ℝ) - 1) / (2 * (n : ℝ) - 1) ^ 2
+
+/-- **Exact equilibrium and efficiency analysis of Example 17.6** ([RoughgardenTardos2007],
+§17.2.4, pp. 453–454): for `n ≥ 2` users with `C = 1`, `U_0(x) = 2 x`, and `U_i(x) = x` (`i ≠ 0`),
+the unique Nash equilibrium `twoToOneLinearBid n` allocates `n / (2n - 1)` to user `0` and
+`1 / (2n - 1)` to each remaining user, attaining welfare `(3n - 1) / (2n - 1)` against optimal
+welfare `2` (efficiency ratio `3 / 4 + 1 / (4 (2n - 1)) → 3 / 4`). -/
+theorem twoToOneLinearGame_spec {n : ℕ} (hn : 2 ≤ n) :
+    let i₀ : Fin n := ⟨0, by omega⟩
+    (∀ i, IsAdmissibleUtility ((twoToOneLinearGame n).utility i)) ∧
+    (twoToOneLinearGame n).IsNashEquilibrium (twoToOneLinearBid n) ∧
+    (∀ w, (twoToOneLinearGame n).IsNashEquilibrium w → w = twoToOneLinearBid n) ∧
+    (twoToOneLinearGame n).allocation (twoToOneLinearBid n) i₀ = (n : ℝ) / (2 * (n : ℝ) - 1) ∧
+    (∀ i : Fin n, i ≠ i₀ →
+      (twoToOneLinearGame n).allocation (twoToOneLinearBid n) i = 1 / (2 * (n : ℝ) - 1)) ∧
+    (twoToOneLinearGame n).IsSocialOptimum (Pi.single (M := fun _ => ℝ) i₀ 1) ∧
+    (twoToOneLinearGame n).welfare (Pi.single (M := fun _ => ℝ) i₀ 1) = 2 ∧
+    (twoToOneLinearGame n).welfare
+        ((twoToOneLinearGame n).allocation (twoToOneLinearBid n)) =
+      (3 * (n : ℝ) - 1) / (2 * (n : ℝ) - 1) := by
+  intro i₀
+  have hnr : (2 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
+  have hden : (0 : ℝ) < 2 * (n : ℝ) - 1 := by linarith
+  have hnm1 : (0 : ℝ) < (n : ℝ) - 1 := by linarith
+  have hi0_iff (i : Fin n) : i.val = 0 ↔ i = i₀ := by
+    simp [i₀, Fin.ext_iff]
+  have hU : ∀ i : Fin n, IsAdmissibleUtility ((twoToOneLinearGame n).utility i) := fun i => by
+    by_cases h : i.val = 0
+    · simpa only [twoToOneLinearGame, h, ↓reduceIte] using isAdmissibleUtility_linear two_pos
+    · simpa only [twoToOneLinearGame, h, ↓reduceIte, one_mul] using
+        isAdmissibleUtility_linear zero_lt_one
+  have hcard_er : (Finset.univ.erase i₀).card = n - 1 := by
+    rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_fin]
+  have hcard_cast : ((Finset.univ.erase i₀).card : ℝ) = (n : ℝ) - 1 := by
+    rw [hcard_er, Nat.cast_sub (by omega), Nat.cast_one]
+  have hB : ∑ j : Fin n, twoToOneLinearBid n j = 2 * ((n : ℝ) - 1) / (2 * (n : ℝ) - 1) := by
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
+    have hrest : ∑ j ∈ Finset.univ.erase i₀, twoToOneLinearBid n j =
+        ((n : ℝ) - 1) * (2 * ((n : ℝ) - 1) / (2 * (n : ℝ) - 1) ^ 2) := by
+      rw [Finset.sum_eq_card_nsmul (b := 2 * ((n : ℝ) - 1) / (2 * (n : ℝ) - 1) ^ 2) fun j hj => by
+        have hne : j.val ≠ 0 := mt (hi0_iff j).mp (Finset.ne_of_mem_erase hj)
+        simp [twoToOneLinearBid, hne], nsmul_eq_mul, hcard_cast]
+    rw [hrest]
+    simp only [twoToOneLinearBid, i₀, ↓reduceIte]
+    field_simp [hden.ne']
+    ring
+  have hB_pos : 0 < ∑ j : Fin n, twoToOneLinearBid n j := by rw [hB]; positivity
+  have halloc0 : (twoToOneLinearGame n).allocation (twoToOneLinearBid n) i₀ =
+      (n : ℝ) / (2 * (n : ℝ) - 1) := by
+    rw [KellyGame.allocation, hB]
+    simp only [twoToOneLinearGame, twoToOneLinearBid, i₀, ↓reduceIte, one_mul]
+    field_simp [hden.ne', hnm1.ne']
+  have halloc_ne : ∀ i : Fin n, i ≠ i₀ →
+      (twoToOneLinearGame n).allocation (twoToOneLinearBid n) i = 1 / (2 * (n : ℝ) - 1) := by
+    intro i hi
+    have hne : i.val ≠ 0 := mt (hi0_iff i).mp hi
+    rw [KellyGame.allocation, hB]
+    simp only [twoToOneLinearGame, twoToOneLinearBid, hne, ↓reduceIte, one_mul]
+    field_simp [hden.ne', hnm1.ne']
+  have hne : (twoToOneLinearGame n).IsNashEquilibrium (twoToOneLinearBid n) := by
+    rw [isNashEquilibrium_iff_kkt (by simp [twoToOneLinearGame]) hU]
+    have hnn : ∀ i, 0 ≤ twoToOneLinearBid n i := fun i => by
+      dsimp only [twoToOneLinearBid]; split_ifs <;> positivity
+    have her : ∀ i, 0 < ∑ j ∈ Finset.univ.erase i, twoToOneLinearBid n j := fun i => by
+      have hlt : twoToOneLinearBid n i < ∑ j : Fin n, twoToOneLinearBid n j := by
+        rw [hB]; dsimp only [twoToOneLinearBid]; split_ifs
+        · rw [div_lt_div_iff₀ (pow_pos hden 2) hden]; nlinarith
+        · rw [div_lt_div_iff₀ (pow_pos hden 2) hden]; nlinarith
+      linarith [Finset.add_sum_erase Finset.univ (twoToOneLinearBid n) (Finset.mem_univ i)]
+    have hfoc : ∀ i,
+        derivWithin ((twoToOneLinearGame n).utility i) (Ici 0)
+            ((twoToOneLinearGame n).allocation (twoToOneLinearBid n) i) *
+          (1 - (twoToOneLinearGame n).allocation (twoToOneLinearBid n) i /
+            (twoToOneLinearGame n).capacity) =
+          (twoToOneLinearGame n).price (twoToOneLinearBid n) := fun i => by
+      have hpr : (twoToOneLinearGame n).price (twoToOneLinearBid n) =
+          2 * ((n : ℝ) - 1) / (2 * (n : ℝ) - 1) := by
+        simp [KellyGame.price, twoToOneLinearGame, hB]
+      rw [hpr]
+      rcases eq_or_ne i i₀ with rfl | hi
+      · rw [halloc0]
+        have hu0 : (twoToOneLinearGame n).utility i₀ = fun x => 2 * x := by
+          funext x; simp [twoToOneLinearGame, i₀]
+        rw [hu0, derivWithin_linear (by positivity)]
+        simp only [twoToOneLinearGame, div_one]
+        field_simp [hden.ne']; ring
+      · rw [halloc_ne i hi]
+        have hne : i.val ≠ 0 := mt (hi0_iff i).mp hi
+        have hui : (twoToOneLinearGame n).utility i = fun x => 1 * x := by
+          funext x; simp [twoToOneLinearGame, hne]
+        rw [hui, derivWithin_linear (by positivity)]
+        simp only [twoToOneLinearGame, div_one]
+        field_simp [hden.ne']; ring
+    exact ⟨hnn, her, fun i => (hfoc i).le, fun i _ => hfoc i⟩
+  have huniq : ∀ w, (twoToOneLinearGame n).IsNashEquilibrium w → w = twoToOneLinearBid n := by
+    obtain ⟨wStar, _, hwStar_uniq⟩ :=
+      (existsUnique_isNashEquilibrium (G := twoToOneLinearGame n) (by simpa using hn)
+        (by simp [twoToOneLinearGame]) hU).1
+    intro w hw
+    rw [hwStar_uniq w hw, hwStar_uniq _ hne]
+  have hopt_w : (twoToOneLinearGame n).welfare (Pi.single (M := fun _ => ℝ) i₀ 1) = 2 := by
+    rw [KellyGame.welfare, ← Finset.add_sum_erase _ _ (Finset.mem_univ i₀),
+      Finset.sum_eq_zero fun i hi => by
+        have hne_i := Finset.ne_of_mem_erase hi
+        simp [twoToOneLinearGame, Pi.single_eq_of_ne hne_i, mt (hi0_iff i).mp hne_i]]
+    simp [twoToOneLinearGame, i₀]
+  have hopt : (twoToOneLinearGame n).IsSocialOptimum (Pi.single (M := fun _ => ℝ) i₀ 1) := by
+    refine ⟨⟨fun i => by by_cases hi : i = i₀ <;> simp [hi],
+      by simp [twoToOneLinearGame]⟩, fun x hx => ?_⟩
+    rw [hopt_w]
+    calc (twoToOneLinearGame n).welfare x
+        ≤ ∑ i, 2 * x i := Finset.sum_le_sum fun i _ => by
+          dsimp only [twoToOneLinearGame]; split_ifs <;> linarith [hx.1 i]
+      _ = 2 * ∑ i, x i := (Finset.mul_sum ..).symm
+      _ ≤ 2 * 1 := mul_le_mul_of_nonneg_left hx.2 two_pos.le
+      _ = 2 := mul_one 2
+  have hne_w : (twoToOneLinearGame n).welfare
+      ((twoToOneLinearGame n).allocation (twoToOneLinearBid n)) =
+      (3 * (n : ℝ) - 1) / (2 * (n : ℝ) - 1) := by
+    rw [KellyGame.welfare, ← Finset.add_sum_erase _ _ (Finset.mem_univ i₀), halloc0,
+      Finset.sum_eq_card_nsmul (b := 1 / (2 * (n : ℝ) - 1)) fun i hi => by
+        have hne_i := Finset.ne_of_mem_erase hi
+        rw [halloc_ne i hne_i]
+        simp [twoToOneLinearGame, mt (hi0_iff i).mp hne_i],
+      nsmul_eq_mul, hcard_cast]
+    simp only [twoToOneLinearGame, i₀, ↓reduceIte]
+    field_simp [hden.ne']; ring
+  exact ⟨hU, hne, huniq, halloc0, halloc_ne, hopt, hopt_w, hne_w⟩
 
 end Tightness
 

@@ -4425,6 +4425,7 @@ public import CslibFrontier.Computability.MCSP.CommunicationCut
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateCycles
 public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Transfer
+public import CslibFrontier.GameTheory.ResourceAllocation.PowerElasticity
 public import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
 public import CslibFrontier.Computability.Complexity.Classes.IP.Games.Emulation
 public import CslibFrontier.Computability.LocallyDecodable.Hadamard
