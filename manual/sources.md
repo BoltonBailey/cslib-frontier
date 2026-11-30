@@ -4991,6 +4991,9 @@ Checked firsthand on 2026-11-27 against the PDF (`SHA-256 83084d9996024ca92f313c
 Checked firsthand on 2026-11-29 against the 2007 Cambridge University Press PDF (`SHA-256 83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, printed p. 31 = PDF p. 52 and printed pp. 47–48 = PDF pp. 68–69): Section 2.1.1 (p. 31: three-player integer-utility games can have only irrational Nash equilibria, citing Nash 1951's three-player poker example without printing its payoffs) and Section 2.7.1 (pp. 47–48: for three or more players, any integer-utility game with only irrational Nash equilibria has no Nash equilibrium as a vertex of the correlated-equilibrium polytope).
 Cited by `CslibFrontier/GameTheory/Strategic/{ApproxNash,Correlated,IrrationalNash,Symmetric}.lean` and `CslibFrontier/GameTheory/Bimatrix/{CorrelatedPolytope,NashHardness,Symmetric}.lean`.
 
+Checked firsthand on 2026-11-29 against the 2007 Cambridge University Press PDF (`SHA-256 83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, printed p. 32 = PDF p. 53): Section 2.2 (p. 32: universal-property reduction from satisfiability to Nash implies `NP = coNP`; the surrounding paragraph cites Beame et al. 1998, Johnson et al. 1988, and Papadimitriou 1994).
+Cited by `CslibFrontier/GameTheory/Strategic/{ApproxNash,Correlated,Symmetric}.lean`, `CslibFrontier/GameTheory/Bimatrix/{CoNPBarrier,CorrelatedPolytope,NashHardness,Symmetric}.lean`, and `CslibFrontier/Computability/Complexity/Classes/TFNP/CoNP.lean`.
+
 <a id="papadimitriou94ppad"></a>
 ## papadimitriou94ppad
 

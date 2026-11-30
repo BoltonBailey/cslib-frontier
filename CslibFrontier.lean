@@ -1462,6 +1462,7 @@ public import CslibFrontier.Computability.Complexity.Reduction.OneOne
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.BlockNetworks
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.InputLayout
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
+public import CslibFrontier.GameTheory.Bimatrix.CoNPBarrier
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
 public import CslibFrontier.Computability.GenericRAM.Signed.Fits
 public import CslibFrontier.Computability.Circuit.Fusion.Encoding
@@ -4607,6 +4608,7 @@ public import CslibFrontier.Crypto.Protocols.Commitment.World
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.ExtractMin
 public import CslibFrontier.Foundations.Data.Code.AsymptoticallyGood
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Layered.Subdivision
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.CoNP
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexJoinComponents
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Circuit
