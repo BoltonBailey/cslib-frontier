@@ -8176,6 +8176,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingExec
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.BlockBounds
 public import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdversary.Tribes
 public import CslibFrontier.Logics.Propositional.Resolution.Interpolation.Extraction
+public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.PathMaxima.ChainMaxima
 public import CslibFrontier.DataStructure.CountMin.Basic
 public import CslibFrontier.Foundations.Geometry.Polygonal.ComplexMul
 public import CslibFrontier.MachineLearning.PACLearning.Compression.Order
