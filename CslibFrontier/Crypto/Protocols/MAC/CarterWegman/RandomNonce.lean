@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Nonce
+public import CslibFrontier.Crypto.Primitives.UHF.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
@@ -62,6 +63,9 @@ hashing) live in `CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Instantiations
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceStrongGame`,
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceGame`: randomized Carter–Wegman handlers,
   verification predicates, and experiments (Boneh–Shoup Section 7.4, Theorem 7.9).
+* `Cslib.Crypto.Protocols.CarterWegman.randomNonceDifferenceGuess`,
+  `Cslib.Crypto.Protocols.CarterWegman.checkRandomNonceDifference`: predict and check the digest
+  difference associated with a reused nonce.
 * `Cslib.Crypto.Protocols.CarterWegman.carterWegmanRandomMAC`,
   `Cslib.Crypto.Protocols.CarterWegman.prfRandomNonceToPrfDistinguisher`: word-level `MACScheme`
   packaging and `OracleDistinguisher` PRF reduction.
@@ -78,6 +82,9 @@ hashing) live in `CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Instantiations
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceStrongGame_le`,
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceGame_le`: birthday collision and ideal
   random-function bounds (after Boneh–Shoup Section 7.4, Theorem 7.9, p. 270).
+* The ideal-game lemma `seed_uniform_probOracleComp_checkRandomNonceSUF_le_add_prediction`
+  bounds acceptance by nonce collisions, fresh-pad guessing, and the success of the difference
+  prediction from an independently simulated signing transcript.
 * `Cslib.Crypto.Protocols.CarterWegman.isOraclePPT_prfRandomNonceToPrfDistinguisher`,
   `Cslib.Crypto.Protocols.CarterWegman.eval_prfRealGame_prfRandomNonceToPrfDistinguisher`,
   `Cslib.Crypto.Protocols.CarterWegman.eval_prfIdealGame_prfRandomNonceToPrfDistinguisher_le`,
@@ -306,6 +313,20 @@ private def checkRandomNonceOrCollision (hash : K → M → Y) (k : K) (padFn : 
     (tr : List ((M × N) × Y)) (out : (M × N) × Y) : Bool :=
   !decide (tr.map (fun e => e.1.2)).Nodup || checkNonceSUF hash k padFn tr out
 
+/-- Read the signing response at the candidate nonce and predict the digest difference from the
+two tags. An unused nonce yields no prediction. -/
+@[expose] def randomNonceDifferenceGuess (tr : List ((M × N) × Y)) :
+    (M × N) × Y → Option (UHF.DifferenceGuess M Y)
+  | ((msg, nonce), tag) =>
+    (tr.find? fun ((_, priorNonce), _) => priorNonce == nonce).map fun ((priorMsg, _), priorTag) =>
+      { first := priorMsg, second := msg, difference := tag - priorTag }
+
+/-- Check a transcript prediction against the keyed hash, requiring distinct messages. -/
+@[expose] def checkRandomNonceDifference (hash : K → M → Y) (k : K) (tr : List ((M × N) × Y))
+    (out : (M × N) × Y) : Bool :=
+  (randomNonceDifferenceGuess tr out).any fun g =>
+    decide (g.first ≠ g.second ∧ hash k g.second - hash k g.first = g.difference)
+
 /-- Randomized Carter–Wegman EUF-CMA implies SUF-CMA (`checkRandomNonceSUF`), since a fresh message
 `m'` cannot appear in any issued transcript triple `((mᵢ, xᵢ), tᵢ) ∈ tr`. -/
 theorem checkRandomNonceEUF_imp_checkRandomNonceSUF (hash : K → M → Y) (k : K) (padFn : N → Y)
@@ -381,21 +402,22 @@ theorem randomNonceGame_le_randomNonceStrongGame (seed : PMF K) (hash : K → M 
   maskedRandomNonceGame_le_maskedRandomNonceStrongGame seed (PMF.uniformOfFintype (N → Y))
     hash forger
 
-private theorem seed_uniform_probOracleComp_checkRandomNonceSUF_le_sum_add_max {α : Type}
-    {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0∞}
-    (hh : IsDeltaUniversalHash seed hash ε)
-    {prog : ProbOracleComp (fun _ : M => N × Y) α} {Q : ℕ}
-    (hprog : prog.IsQueryBounded Q) (out : α → (M × N) × Y) :
+private theorem seed_uniform_probOracleComp_checkRandomNonceSUF_le_simulated {α : Type}
+    (seed : PMF K) (hash : K → M → Y)
+    (prog : ProbOracleComp (fun _ : M => N × Y) α) (out : α → (M × N) × Y) :
     (seed.bind fun k =>
       (PMF.uniformOfFintype (N → Y)).bind fun rf =>
         (ProbOracleComp.runWith (randomNonceFnHandler hash k rf) prog []).bind
           fun res => PMF.pure (checkRandomNonceSUF hash k rf res.2 (out res.1))) true ≤
-      ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / Fintype.card N +
-        max ε (Fintype.card Y : ℝ≥0∞)⁻¹ := by
+      ((ProbOracleComp.runWith randomNonceSimHandler prog []).bind fun res =>
+        seed.bind fun k =>
+          (PMF.uniformOfFintype (N → Y)).bind fun table =>
+            PMF.pure (checkRandomNonceOrCollision hash k
+              (reconstructPadFn hash k res.2 table) res.2 (out res.1))) true := by
   refine (bind_apply_mono_on_support seed true fun k _ =>
     bind_apply_mono_on_support (PMF.uniformOfFintype (N → Y)) true fun rf _ =>
       map_true_mono (ProbOracleComp.runWith (randomNonceFnHandler hash k rf) prog []) fun res _ =>
-        checkRandomNonceSUF_imp_checkRandomNonceOrCollision hash k rf res.2 (out res.1)).trans ?_
+        checkRandomNonceSUF_imp_checkRandomNonceOrCollision hash k rf res.2 (out res.1)).trans_eq ?_
   have hsim (k : K) :
       ((PMF.uniformOfFintype (N → Y)).bind fun rf =>
         (ProbOracleComp.runWith (randomNonceFnHandler hash k rf) prog []).bind
@@ -410,9 +432,45 @@ private theorem seed_uniform_probOracleComp_checkRandomNonceSUF_le_sum_add_max {
         (fun a tr' padFn => PMF.pure (checkRandomNonceOrCollision hash k padFn tr' (out a)))
         (PMF.pure true)
         (fun a tr' padFn hnot => by simp [checkRandomNonceOrCollision, hnot])
+  congr 1
   simp only [PMF.map, Function.comp_def, hsim]
   let simPMF := ProbOracleComp.runWith randomNonceSimHandler prog []
   pmf_hoist simPMF
+
+omit [Fintype N] [Nonempty N] [Fintype Y] [Nonempty Y] in
+private theorem checkNonceSUF_imp_checkRandomNonceDifference {hash : K → M → Y} {k : K}
+    {tr : List ((M × N) × Y)} {out : (M × N) × Y} {table : N → Y}
+    (hx : out.1.2 ∈ tr.map (fun e => e.1.2))
+    (hcheck : checkNonceSUF hash k (reconstructPadFn hash k tr table) tr out = true) :
+    checkRandomNonceDifference hash k tr out = true := by
+  obtain ⟨⟨m', x'⟩, t'⟩ := out
+  cases hfind : tr.find? (fun ((_, priorNonce), _) => priorNonce == x') with
+  | none =>
+    obtain ⟨entry, hmem, hnonce⟩ := List.mem_map.mp hx
+    exact False.elim ((List.find?_eq_none.mp hfind entry hmem) (beq_iff_eq.mpr hnonce))
+  | some entry =>
+    have hmem := List.mem_of_find?_eq_some hfind
+    have hselected := List.find?_some hfind
+    have hnonce : entry.1.2 = x' := beq_iff_eq.mp hselected
+    obtain ⟨⟨m, x⟩, t⟩ := entry
+    change x = x' at hnonce
+    subst x'
+    obtain ⟨hne, hdiff⟩ := difference_of_checkNonceSUF_reusedNonce hash k tr table hmem hcheck
+    simp [checkRandomNonceDifference, randomNonceDifferenceGuess, hfind, Ne.symm hne, hdiff]
+
+private theorem seed_uniform_probOracleComp_checkRandomNonceSUF_le_sum_add_max {α : Type}
+    {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0∞}
+    (hh : IsDeltaUniversalHash seed hash ε)
+    {prog : ProbOracleComp (fun _ : M => N × Y) α} {Q : ℕ}
+    (hprog : prog.IsQueryBounded Q) (out : α → (M × N) × Y) :
+    (seed.bind fun k =>
+      (PMF.uniformOfFintype (N → Y)).bind fun rf =>
+        (ProbOracleComp.runWith (randomNonceFnHandler hash k rf) prog []).bind
+          fun res => PMF.pure (checkRandomNonceSUF hash k rf res.2 (out res.1))) true ≤
+      ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / Fintype.card N +
+        max ε (Fintype.card Y : ℝ≥0∞)⁻¹ := by
+  refine (seed_uniform_probOracleComp_checkRandomNonceSUF_le_simulated seed hash prog out).trans ?_
+  let simPMF := ProbOracleComp.runWith randomNonceSimHandler prog []
   have hpoint (res : α × List ((M × N) × Y)) :
       (seed.bind fun k =>
         (PMF.uniformOfFintype (N → Y)).bind fun table =>
@@ -503,6 +561,58 @@ theorem seed_uniform_probOracleComp_checkRandomNonceSUF_le {α : Type}
       (Q : ℝ≥0∞) ^ 2 / (2 * Fintype.card N) + (Fintype.card Y : ℝ≥0∞)⁻¹ + ε :=
   (seed_uniform_probOracleComp_checkRandomNonceSUF_le_sum_add_max hh hprog out).trans
     (sum_range_div_add_max_le _ _ _ _)
+
+/-- In the ideal randomized Carter–Wegman game, the collision-free simulation bounds acceptance
+by the nonce collision term, the chance of guessing a fresh pad, and the probability that the
+simulated transcript predicts a hash difference under an independently sampled key. This is
+the ideal-game step toward Theorem 7.9 of [BonehShoup2023], v0.6, §7.4, pp. 271–272. -/
+theorem seed_uniform_probOracleComp_checkRandomNonceSUF_le_add_prediction {α : Type}
+    (seed : PMF K) (hash : K → M → Y)
+    {prog : ProbOracleComp (fun _ : M => N × Y) α} {Q : ℕ}
+    (hprog : prog.IsQueryBounded Q) (out : α → (M × N) × Y) :
+    (seed.bind fun k =>
+      (PMF.uniformOfFintype (N → Y)).bind fun rf =>
+        (ProbOracleComp.runWith (randomNonceFnHandler hash k rf) prog []).bind
+          fun res => PMF.pure (checkRandomNonceSUF hash k rf res.2 (out res.1))) true ≤
+      ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / Fintype.card N +
+        (Fintype.card Y : ℝ≥0∞)⁻¹ +
+        ((ProbOracleComp.runWith randomNonceSimHandler prog []).bind fun res =>
+          seed.bind fun k => PMF.pure (checkRandomNonceDifference hash k res.2 (out res.1)))
+          true := by
+  let sim := ProbOracleComp.runWith randomNonceSimHandler prog []
+  let collision (res : α × List ((M × N) × Y)) := !decide (res.2.map (fun e => e.1.2)).Nodup
+  let predicts (res : α × List ((M × N) × Y)) (k : K) :=
+    checkRandomNonceDifference hash k res.2 (out res.1)
+  refine (seed_uniform_probOracleComp_checkRandomNonceSUF_le_simulated seed hash prog out).trans
+    ((bind_apply_le_add_const_on_support sim
+      (c := (Fintype.card Y : ℝ≥0∞)⁻¹)
+      (g := fun res => seed.bind fun k => PMF.pure (collision res || predicts res k)) true
+      fun res _ => ?_).trans ?_)
+  · by_cases hnodup : (res.2.map (fun e => e.1.2)).Nodup
+    · simp only [collision, checkRandomNonceOrCollision, decide_eq_true hnodup, Bool.not_true,
+        Bool.false_or]
+      by_cases hx : (out res.1).1.2 ∈ res.2.map (fun e => e.1.2)
+      · refine (bind_apply_mono_on_support seed true fun k _ => ?_).trans le_self_add
+        have h := map_true_mono (PMF.uniformOfFintype (N → Y))
+          (E := fun table => checkNonceSUF hash k (reconstructPadFn hash k res.2 table)
+            res.2 (out res.1)) (F := fun _ => predicts res k) fun _ _ =>
+          checkNonceSUF_imp_checkRandomNonceDifference hx
+        simpa only [PMF.map, Function.comp_def, PMF.bind_const] using h
+      · exact (seed_uniform_checkNonceSUF_freshNonce_le seed hash res.2 hx).trans
+          le_add_self
+    · simpa only [collision, decide_eq_false hnodup, Bool.not_false, Bool.true_or, PMF.bind_const,
+        PMF.pure_apply, ↓reduceIte] using (PMF.coe_le_one _ _).trans le_self_add
+  · have hsplit := bind_apply_le_add_on_support sim
+      (f := fun res => seed.bind fun k => PMF.pure (collision res || predicts res k))
+      (g₁ := fun res => PMF.pure (collision res))
+      (g₂ := fun res => seed.bind fun k => PMF.pure (predicts res k)) true fun res _ => by
+        cases collision res <;> simp [PMF.bind_const, PMF.pure_apply]
+    have hcollision : (sim.bind fun res => PMF.pure (collision res)) true ≤
+        ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / Fintype.card N := by
+      simpa only [sim, collision, List.map_nil, List.nodup_nil, ↓reduceIte, List.length_nil,
+        zero_add] using probOracleComp_randomNonceSimHandler_not_nodup_le hprog []
+    exact (add_le_add (hsplit.trans (add_le_add hcollision le_rfl))
+      (le_rfl : (Fintype.card Y : ℝ≥0∞)⁻¹ ≤ _)).trans_eq (add_right_comm _ _ _)
 
 /-! #### Word-level `MACScheme` packaging and `IsOraclePPT` PRF reduction (Theorem 7.9) -/
 
