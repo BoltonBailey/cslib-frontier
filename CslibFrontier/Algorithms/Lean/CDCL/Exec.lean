@@ -2082,33 +2082,8 @@ theorem ExecL.forget_inv {S : ExecL φ} (hS : S.Inv) {ids : List ℕ}
     fun r hr => by
       obtain ⟨R, hR⟩ := hS.reasons_db r hr
       exact ⟨R, hmem' _ hR (hreasons r hr)⟩
-  have hrun := hS.run
-  refine ⟨⟨fun σ => ?_, fun ρ hρ c hc => ?_, hrun.nodup, hrun.subset,
-    fun c hc => hrun.db_vars c (hsub c hc), hrun.entailed⟩, hS.reasons.delete hreasons,
-    fun e he => ?_, fun N d M₀ hN c hc => hS.below N d M₀ hN c (hsub c hc), hkeep, hreasons_db⟩
-  · apply Bool.eq_iff_iff.2
-    rw [CNF.eval_eq_true_iff, CNF.eval_eq_true_iff]
-    refine ⟨fun h c hc => ?_, fun h c hc => ?_⟩
-    · -- the root holds, so the clauses of `φ` it satisfies do too
-      have hroot : ∀ l ∈ Trail.lits (XTrail.trail (XTrail.root S.trail)),
-          Literal.eval σ l = true := by
-        obtain ⟨A, hA⟩ := XTrail.root_suffix S.trail
-        have hR := hS.reasons
-        rw [hA] at hR
-        exact Reasons.eval_of_no_decision (db := (S.forget ids).db)
-          (fun e he => hS.db_log e (hmem e he).1)
-          (fun e he => h e.2 (List.mem_map.2 ⟨e, he, rfl⟩)) hR.append_right
-          (XTrail.root_no_decision _)
-          (fun r hr => hreasons_db r (XTrail.mem_reasonIds_root hr))
-      obtain ⟨e, he, rfl⟩ := exists_mem_lratDB hc
-      rcases hkeep e he with h' | ⟨l, hl, hlr⟩
-      · exact h e.2 (List.mem_map.2 ⟨e, h', rfl⟩)
-      · exact (Clause.eval_eq_true_iff σ e.2).2
-          ⟨l, hl, (Literal.eval_eq_true_iff σ l).1 (hroot l hlr)⟩
-    · have hall := (CNF.eval_eq_true_iff σ S.clauses).1
-        (by rw [hrun.models]; exact (CNF.eval_eq_true_iff σ φ).2 h)
-      exact hall c (hsub c hc)
-  · -- a partial model of the remaining clauses makes the root true, so it satisfies the
+  have hpmodels : ∀ ρ, PModels ρ (S.forget ids).clauses → PModels ρ φ := fun ρ hρ c hc => by
+    -- a partial model of the remaining clauses makes the root true, so it satisfies the
     -- clauses of `φ` that the root satisfies
     have hroot : ∀ l ∈ Trail.lits (XTrail.trail (XTrail.root S.trail)), ρ l.1 = some l.2 := by
       obtain ⟨A, hA⟩ := XTrail.root_suffix S.trail
@@ -2123,8 +2098,16 @@ theorem ExecL.forget_inv {S : ExecL φ} (hS : S.Inv) {ids : List ℕ}
     rcases hkeep e he with h' | ⟨l, hl, hlr⟩
     · exact hρ e.2 (List.mem_map.2 ⟨e, h', rfl⟩)
     · exact ⟨l, hl, hroot l hlr⟩
-  · obtain ⟨he, hid⟩ := hmem e he
-    exact (LRATLog.clause?_delete hid).trans (hS.db_log e he)
+  have hrun := hS.run
+  refine ⟨⟨fun σ => ?_, hpmodels, hrun.nodup, hrun.subset,
+    fun c hc => hrun.db_vars c (hsub c hc), hrun.entailed⟩, hS.reasons.delete hreasons,
+    fun e he => (LRATLog.clause?_delete (hmem e he).2).trans (hS.db_log e (hmem e he).1),
+    fun N d M₀ hN c hc => hS.below N d M₀ hN c (hsub c hc), hkeep, hreasons_db⟩
+  apply Bool.eq_iff_iff.2
+  refine ⟨fun h => (CNF.eval_eq_true_iff σ φ).2 fun c hc =>
+      PEntails.eval (fun ρ hρ => hpmodels ρ hρ c hc) σ h,
+    fun h => (CNF.eval_eq_true_iff σ _).2 fun c hc =>
+      (CNF.eval_eq_true_iff σ S.clauses).1 (hrun.models σ ▸ h) c (hsub c hc)⟩
 
 /-- Forgetting leaves the trail, hence the rank, unchanged. -/
 theorem ExecL.rank_forget (S : ExecL φ) (ids : List ℕ) :
