@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.List.Sort
+import CslibFrontier.Foundations.Data.List.Perm
 
 /-!
 # Stable binary radix sorting: mathematical specification
@@ -72,14 +73,13 @@ theorem select_append (b t : ℕ) (xs ys : List ℕ) :
 
 /-- A stable bit partition is a permutation of the input, including repeated words. -/
 theorem partition_perm (b : ℕ) (xs : List ℕ) : (partition b xs).Perm xs := by
-  have h (v : ℕ) : decide (digit b v = 1) = !decide (digit b v = 0) := by
-    have := digit_lt_two b v
-    by_cases hz : digit b v = 0
-    · simp [hz]
-    · have ho : digit b v = 1 := by omega
-      simp [ho]
-  simpa only [partition, select, h] using
-    List.filter_append_perm (fun v => decide (digit b v = 0)) xs
+  have hcover (v : ℕ) : digit b v ∈ ([0, 1] : List ℕ) := by
+    have hlt := digit_lt_two b v
+    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    omega
+  simpa [partition, select] using
+    List.flatMap_filter_key_perm (xs := xs) (digit b) (keys := [0, 1]) (by decide)
+      (fun v _ => hcover v)
 
 /-- Each pass keeps exactly the same number of words. -/
 theorem length_partition (b : ℕ) (xs : List ℕ) : (partition b xs).length = xs.length :=
@@ -98,20 +98,15 @@ theorem partition_pairwise {b : ℕ} {xs : List ℕ}
   have he (v : ℕ) : v % 2 ^ (b + 1) = v % 2 ^ b + 2 ^ b * digit b v := by
     rw [Nat.pow_succ, Nat.mod_mul, digit]
   have hp (t : ℕ) :
-      (select b t xs).Pairwise (fun u v => u % 2 ^ (b + 1) ≤ v % 2 ^ (b + 1)) := by
-    apply (hs.filter _).imp_of_mem
-    intro u v hu hv huv
-    change u ∈ select b t xs at hu
-    change v ∈ select b t xs at hv
-    rw [mem_select] at hu hv
-    rw [he, he, hu.2, hv.2]
-    omega
-  apply List.pairwise_append.mpr
-  refine ⟨hp 0, hp 1, ?_⟩
-  intro u hu v hv
+      (select b t xs).Pairwise (fun u v => u % 2 ^ (b + 1) ≤ v % 2 ^ (b + 1)) :=
+    (hs.filter _).imp_of_mem fun {u v} hu hv huv => by
+      simp only [select, List.mem_filter, decide_eq_true_eq] at hu hv
+      rw [he, he, hu.2, hv.2]
+      omega
+  refine List.pairwise_append.mpr ⟨hp 0, hp 1, fun u hu v hv => ?_⟩
   rw [mem_select] at hu hv
+  have := Nat.mod_lt u (Nat.two_pow_pos b)
   rw [he, he, hu.2, hv.2]
-  have hmod := Nat.mod_lt u (Nat.two_pow_pos b)
   omega
 
 /-- The output is sorted on the low `bits` bits. -/
@@ -124,11 +119,9 @@ theorem passes_pairwise (bits : ℕ) (xs : List ℕ) :
 /-- Keys strictly below `2^bits` are sorted in unsigned order after `bits` passes. -/
 theorem passes_correct (bits : ℕ) (xs : List ℕ)
     (hbound : ∀ v ∈ xs, v < 2 ^ bits) :
-    (passes bits xs).Perm xs ∧ (passes bits xs).Pairwise (· ≤ ·) := by
-  refine ⟨passes_perm bits xs, (passes_pairwise bits xs).imp_of_mem ?_⟩
-  intro u v hu hv huv
-  have hu' := hbound u ((passes_perm bits xs).mem_iff.mp hu)
-  have hv' := hbound v ((passes_perm bits xs).mem_iff.mp hv)
-  simpa only [Nat.mod_eq_of_lt hu', Nat.mod_eq_of_lt hv'] using huv
+    (passes bits xs).Perm xs ∧ (passes bits xs).Pairwise (· ≤ ·) :=
+  ⟨passes_perm bits xs, (passes_pairwise bits xs).imp_of_mem fun {u v} hu hv => by
+    simp [Nat.mod_eq_of_lt (hbound u ((passes_perm bits xs).mem_iff.mp hu)),
+      Nat.mod_eq_of_lt (hbound v ((passes_perm bits xs).mem_iff.mp hv))]⟩
 
 end Cslib.Algorithms.WordRAM.RadixSort

@@ -98,12 +98,8 @@ theorem ScanResult.found_eq {σ : Fin n → Bool} {φ : CNF (Fin n)} {mem : ℕ 
   unfold ScanResult at h
   rcases hfu : firstUnsat φ σ with _ | c <;> simp only [hfu] at h
   · simp [h, (firstUnsat_eq_none_iff _ _).mp hfu]
-  · have : φ.eval σ = false := by
-      rcases he : φ.eval σ
-      · rfl
-      · rw [← firstUnsat_eq_none_iff] at he; rw [he] at hfu; cases hfu
-    rw [h.1, this]
-    rfl
+  · have hf : φ.eval σ ≠ true := mt (firstUnsat_eq_none_iff _ _).mpr (by simp [hfu])
+    simp [h.1, Bool.eq_false_iff.mpr hf]
 
 /-- On the initial machine data for `encode φ`, the encoded clauses start at address `2`. -/
 theorem holdsList_encodeClauses_init {r : ℕ} (φ : CNF (Fin n)) :
@@ -236,9 +232,8 @@ theorem flip_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ} (hw : Fits w
     have hneg := ExecRandLaw.branch_neg (pos := ram[ len ← len - one; var ← rand len; ⟪flipRest⟫ ])
       hc (ExecRandLaw.of_execWithin (f := fun y => assignmentAt y.mem A n)
         (P := fun y => Frame φ C A M y ∧ ∀ i < n, y.mem (A + i) ≤ 1)
-        (ExecWithin.copy (B := .standard) (w := w) (d := len) (s := len)
-          (x := x.set len c.length))
-        ⟨hx₁.set (by decide) _, by simpa using hbits⟩)
+        (ExecWithin.copy_self (B := .standard) (w := w) (d := len) (x := x.set len c.length))
+        ⟨hx₁, by simpa using hbits⟩)
     rw [hℓ] at hload
     refine ((ExecRandLaw.seq_det hload (by rw [← hℓ]; exact hneg)).congr_law ?_).mono
       (fun _ h => h) (by omega) (by omega)
@@ -271,25 +266,21 @@ theorem flip_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ} (hw : Fits w
       have : Fits w (A + l.1.val) := hw.of_le (by omega)
       have : Fits w (1 - (σ l.1).toNat) := hw.of_le (by omega)
       refine WP.exists_execWithin ?_
-      unfold flipRest
-      wram_exec [x₂, hx.one_eq, hx.aBase_eq, hlit, litCode_shiftRight, hσ l.1]
+      wram_exec [flipRest, x₂, hx.one_eq, hx.aBase_eq, hlit, litCode_shiftRight, hσ l.1]
       refine ⟨⟨by dsimp only [x₂]; struct_frame hx, fun i hi => ?_⟩, ?_⟩
-      · dsimp only [x₂]
-        simp only [Data.set_mem, Data.write_mem, Function.update_apply]
+      · simp only [x₂, Data.set_mem, Data.write_mem, Function.update_apply]
         split_ifs
         · omega
         · exact hbits i hi
-      · dsimp only [x₂]
-        simp only [Data.set_mem, Data.write_mem,
-          show assignmentAt (Function.update x.mem (A + l.1.val) (1 - (σ l.1).toNat)) A n =
-              Function.update (assignmentAt x.mem A n) l.1 (decide (1 - (σ l.1).toNat = 1)) from
-            bitsAt_update_self x.mem A l.1 (1 - (σ l.1).toNat),
+      · have hupd : assignmentAt (Function.update x.mem (A + l.1.val) (1 - (σ l.1).toNat)) A n =
+            Function.update (assignmentAt x.mem A n) l.1 (decide (1 - (σ l.1).toNat = 1)) :=
+          bitsAt_update_self x.mem A l.1 (1 - (σ l.1).toNat)
+        simp only [x₂, Data.set_mem, Data.write_mem, hupd,
           assignmentAt_eq hσ, F, hk, ↓reduceDIte, ← hl]
         funext i
-        rw [flipOn_apply, Function.update_apply]
-        by_cases hi : i = l.1
-        · subst hi; cases σ l.1 <;> simp
-        · simp [hi]
+        rcases eq_or_ne i l.1 with rfl | hi
+        · cases hb : σ l.1 <;> simp [flipOn_apply, hb]
+        · simp [flipOn_apply, hi]
     choose y hy hpost hlaw using hrest
     have hrand := ExecRandLaw.rand_seq (w := w) (f := fun y => assignmentAt y.mem A n)
       (P := fun y => Frame φ C A M y ∧ ∀ i < n, y.mem (A + i) ≤ 1) (dst := var) (src := len)
@@ -364,12 +355,12 @@ theorem stepBody_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ}
     simp only [hfu] at hr₁
     have hc : ¬(Cond.eq found one).Holds y₁ := by simp [Cond.holds_eq, hr₁, hx₁.one_eq]
     have hrun := hy₁.seq ((ExecWithin.branch_neg (pos := flip) hc
-      (ExecWithin.copy (B := .standard) (w := w) (d := found) (s := found) (x := y₁))).seq
+      (ExecWithin.copy_self (B := .standard) (w := w) (d := found) (x := y₁))).seq
       (hinc _ (by simpa +decide using hx₁.one_eq) (by simpa +decide using hc₁)))
     have h := ExecRandLaw.of_execWithin (f := fun y => assignmentAt y.mem A n)
       (P := fun y => (Frame φ C A M y ∧ ∀ i < n, y.mem (A + i) ≤ 1) ∧
         y.regs cnt = x.regs cnt + 1 ∧ y.regs steps = x.regs steps) hrun
-      ⟨⟨(hx₁.set (by decide) _).set (by decide) _, by simpa [hm₁] using hbits⟩,
+      ⟨⟨hx₁.set (by decide) _, by simpa [hm₁] using hbits⟩,
         by simp, by simpa +decide using hs₁⟩
     refine (h.congr_law ?_).mono (fun _ h => h) (by omega) (by omega)
     simp only [stepLaw, hfu, Data.set_mem, hm₁]
@@ -474,16 +465,11 @@ theorem trialCore_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ}
       split_ifs <;> rfl
     have hrest := ExecRandLaw.seq_det hpre (ExecRandLaw.seq_det_right hwalk hpost)
     simpa [y₃] using hrest
-  have hR : n + 3 * n ≤ 4 * n := by omega
   have hT : 6 * n + 3 + (3 + (3 * n * (12 * (encodeClauses φ).length + 20) + 2 +
       (12 * (encodeClauses φ).length + 5))) ≤ trialCoreTime n (encodeClauses φ).length := by
     simp only [trialCoreTime]
-    ring_nf
-    omega
-  have hlaw : (Probability.PMF.uniformOfFintype (Fin n → Bool)).bind (walk φ (3 * n)) =
-      trial φ := by
-    simp only [trial, Fintype.card_fin]
-  exact (h.congr_law hlaw).mono (fun _ h => h) hT hR
+    linarith
+  exact (h.congr_law (by simp only [trial, Fintype.card_fin])).mono (fun _ h => h) hT (by omega)
 
 /-! ### The program -/
 

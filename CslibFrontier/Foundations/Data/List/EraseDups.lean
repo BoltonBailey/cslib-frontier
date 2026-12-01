@@ -24,6 +24,7 @@ distinct entries.
 
 * `List.eraseDups_sublist`, `List.nodup_eraseDups`, `List.eraseDups_eq_self`.
 * `List.find?_eraseDups`: the first entry satisfying a predicate is that of the list.
+* `List.eraseDups_eq_map_fst_filter_zipIdx`: keeping the positions returned by `idxOf`.
 * `List.toFinset_eraseDups`, `List.length_eraseDups`.
 -/
 
@@ -44,34 +45,41 @@ theorem nodup_eraseDups [BEq α] [LawfulBEq α] (l : List α) : l.eraseDups.Nodu
 /-- `eraseDups` fixes exactly the duplicate-free lists. -/
 theorem eraseDups_eq_self [BEq α] [LawfulBEq α] {l : List α} : l.eraseDups = l ↔ l.Nodup := by
   refine ⟨fun h => h ▸ nodup_eraseDups l, fun h => ?_⟩
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    obtain ⟨ha, hl⟩ := nodup_cons.1 h
-    have hfilter : (l.filter fun b => !b == a) = l :=
-      filter_eq_self.2 fun b hb => by
-        have hba : b ≠ a := fun hba => ha (hba ▸ hb)
-        simpa using hba
-    rw [eraseDups_cons, hfilter, ih hl]
+  have hp := (List.perm_ext_iff_of_nodup (nodup_eraseDups l) h).mpr fun _ => List.mem_eraseDups
+  exact (eraseDups_sublist l).eq_of_length hp.length_eq
 
 /-- `eraseDups` keeps first occurrences, so its first entry satisfying `p` is that of the list. -/
 theorem find?_eraseDups [BEq α] [LawfulBEq α] (p : α → Bool) (l : List α) :
     l.eraseDups.find? p = l.find? p := by
-  induction hn : l.length using Nat.strong_induction_on generalizing l with
-  | _ n ih =>
-    cases l with
-    | nil => rfl
-    | cons a l =>
-      rw [eraseDups_cons, find?_cons, find?_cons]
-      cases hp : p a with
-      | true => rfl
-      | false =>
-        subst hn
-        rw [ih _ (Nat.lt_succ_of_le (length_filter_le _ _)) _ rfl, find?_filter]
-        refine find?_congr fun x _ => ?_
-        by_cases hx : x = a
-        · subst hx; simp [hp]
-        · simp [hx]
+  induction l using (measure List.length).wf.induction
+  rename_i l ih
+  cases l with
+  | nil => rfl
+  | cons a l =>
+    rw [eraseDups_cons, find?_cons, find?_cons]
+    cases hp : p a with
+    | true => rfl
+    | false =>
+      rw [ih _ (Nat.lt_succ_of_le (length_filter_le _ _)), find?_filter]
+      refine find?_congr rfl fun x _ => ?_
+      by_cases hx : x = a
+      · subst hx; simp [hp]
+      · simp [hx]
+
+/-- Filtering the indexed entries to their first positions computes `eraseDups`. -/
+theorem eraseDups_eq_map_fst_filter_zipIdx [BEq α] [LawfulBEq α] (l : List α) :
+    l.eraseDups = (l.zipIdx.filter fun p => l.idxOf p.1 == p.2).map Prod.fst := by
+  induction l using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton l a ih =>
+    rw [eraseDups_append, ih, zipIdx_append, Nat.zero_add, filter_append, map_append]
+    have hprefix : (l.zipIdx.filter fun p => (l ++ [a]).idxOf p.1 == p.2) =
+        l.zipIdx.filter fun p => l.idxOf p.1 == p.2 :=
+      filter_congr fun p hp => by rw [idxOf_append_of_mem (fst_mem_of_mem_zipIdx hp)]
+    rw [hprefix, zipIdx_singleton]
+    by_cases ha : a ∈ l
+    · simp [removeAll, ha, idxOf_append_of_mem ha, (idxOf_lt_length_of_mem ha).ne]
+    · simp [removeAll, eraseDups_cons, ha, idxOf_append_of_notMem ha]
 
 variable [DecidableEq α]
 

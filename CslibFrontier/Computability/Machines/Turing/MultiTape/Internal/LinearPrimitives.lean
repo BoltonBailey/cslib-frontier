@@ -49,13 +49,13 @@ theorem of_frame {f : α → β} (h : ∀ a, encMid (f a) = frame (encIn a)) :
   of_transducer Encodings.frameT fun a => (h a).trans (Encodings.frameT_run _).symm
 
 /-- Read the first framed word, including the prescribed behavior on incomplete frames. -/
-theorem of_unframe {f : α → β} (h : ∀ a, encMid (f a) = unframe (encIn a)) :
+theorem of_undelimit {f : α → β} (h : ∀ a, encMid (f a) = undelimit (encIn a)) :
     ComputableInDegree f encIn encMid 1 1 :=
   of_transducer (Internal.FrameMachines.readFrameT true) fun a =>
     (h a).trans (Internal.FrameMachines.readFrameT_run_true _).symm
 
 /-- Drop the first framed word using the same shared parser. -/
-theorem of_dropFrame {f : α → β} (h : ∀ a, encMid (f a) = dropFrame (encIn a)) :
+theorem of_dropDelimited {f : α → β} (h : ∀ a, encMid (f a) = dropDelimited (encIn a)) :
     ComputableInDegree f encIn encMid 1 1 :=
   of_transducer (Internal.FrameMachines.readFrameT false) fun a =>
     (h a).trans (Internal.FrameMachines.readFrameT_run_false _).symm

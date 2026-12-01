@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalCoercive
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValuePolynomial
+import CslibFrontier.Foundations.Analysis.CoerciveMinimum
 import Mathlib.Topology.Algebra.MvPolynomial
 
 /-!
@@ -17,10 +18,13 @@ import Mathlib.Topology.Algebra.MvPolynomial
 A global minimizer of the real deformation satisfies the normalized critical equations.
 Cayley–Hamilton in the pure-power quotient then gives a characteristic root at its value.
 For nonnegative parameters, the attained minimum is continuous and nondecreasing, and has
-a uniform upper bound exactly when the input polynomial has a real zero.
+a uniform upper bound exactly when the input polynomial has a real zero. For a continuous family
+of nonnegative inputs, the minimum is jointly continuous in the family parameter and penalty.
+It diverges as the penalty tends to infinity exactly on fibers with no real zero.
 
 Adapted from `CriticalMinimum`, `CoerciveMinimumValue`, and `CriticalMinimumValue` in lean-canny at
-`970f28a5ecefc1327402ade16c068aa4b1b2c183`.
+`970f28a5ecefc1327402ade16c068aa4b1b2c183`. Joint continuity and divergence adapt
+`FiberCoerciveMinimum` at the same revision.
 -/
 
 public section
@@ -82,41 +86,42 @@ theorem monotoneOn_criticalMinimumValue {ell : ℕ} (hell : 1 ≤ ell) (he : Eve
     criticalMinimumValue_eq_of_isMinOn ell a F v hy]
   exact (hx (mem_univ y)).trans (monotone_eval_deformedPolynomial ell a y F (hF y) huv)
 
-/-- On the nonnegative half-line the minimum is continuous. Locally all minimizers lie
-in one compact sublevel of the potential. -/
+/-- The critical minimum is jointly continuous in the parameter of the input family and the
+nonnegative penalty. Continuity of the input family is required for joint evaluation. -/
+theorem continuous_criticalMinimumValue {A : Type*} [TopologicalSpace A] {ell : ℕ}
+    (hell : 1 ≤ ell) (he : Even (ell + 1)) (a : Fin n → ℝ) (ha : ∀ i, 0 ≤ a i)
+    (F : A → MvPolynomial (Fin n) ℝ)
+    (hF : Continuous (fun q : A × (Fin n → ℝ) => eval q.2 (F q.1)))
+    (hFn : ∀ p x, 0 ≤ eval x (F p)) :
+    Continuous (fun q : A × Ici (0 : ℝ) => criticalMinimumValue ell a (F q.1) q.2.val) := by
+  unfold criticalMinimumValue
+  apply continuous_sInf_range_of_compact_sublevels
+    (G := fun x => eval x (potentialPolynomial ell a))
+  · simp only [eval_deformedPolynomial]
+    let Domain := (A × Ici (0 : ℝ)) × (Fin n → ℝ)
+    have hu : Continuous (fun q : Domain => (q.fst.snd : ℝ)) :=
+      continuous_subtypeVal.comp (continuous_snd.comp continuous_fst)
+    have hv : Continuous (fun q : Domain => eval q.snd (F q.fst.fst)) :=
+      hF.comp ((continuous_fst.comp continuous_fst).prodMk continuous_snd)
+    exact ((continuous_eval (potentialPolynomial ell a)).comp continuous_snd).add
+      (hu.mul (continuous_const.mul hv))
+  · intro q x
+    rw [eval_deformedPolynomial]
+    exact le_add_of_nonneg_right (mul_nonneg q.2.property (mul_nonneg (by positivity) (hFn _ _)))
+  · exact isCompact_sublevel_eval_potentialPolynomial ell hell he a ha
+
+/-- The minimum of a fixed input is continuous on the nonnegative penalty half-line. -/
 theorem continuousOn_criticalMinimumValue {ell : ℕ} (hell : 1 ≤ ell) (he : Even (ell + 1))
     (a : Fin n → ℝ) (ha : ∀ i, 0 ≤ a i) (F : MvPolynomial (Fin n) ℝ)
     (hF : ∀ x, 0 ≤ eval x F) : ContinuousOn (criticalMinimumValue ell a F) (Ici 0) := by
-  let G (x : Fin n → ℝ) := eval x (potentialPolynomial ell a)
-  let f (u : ℝ) (x : Fin n → ℝ) := eval x (deformedPolynomial ell a u F)
-  have hf : Continuous (fun z : ℝ × (Fin n → ℝ) => f z.1 z.2) := by
-    simp only [f, eval_deformedPolynomial]
-    exact ((continuous_eval _).comp continuous_snd).add
-      (continuous_fst.mul (continuous_const.mul ((continuous_eval F).comp continuous_snd)))
-  have hparam (x : Fin n → ℝ) : Monotone (fun u => f u x) :=
-    monotone_eval_deformedPolynomial ell a x F (hF x)
-  have hlocal (U : ℝ) : ContinuousOn (criticalMinimumValue ell a F) (Icc 0 U) := by
-    let K := {x | G x ≤ f U 0}
-    have hK : IsCompact K :=
-      isCompact_sublevel_eval_potentialPolynomial ell hell he a ha (f U 0)
-    apply (hK.continuous_sInf (f := f) hf).continuousOn.congr
-    intro u hu
-    obtain ⟨x, hx⟩ := exists_isMinOn_eval_deformedPolynomial ell hell he a ha F hF u hu.1
-    have hxK : x ∈ K := by
-      have hle : G x ≤ f u x := by
-        simpa only [G, f, eval_deformedPolynomial ell a x 0 F, zero_mul, add_zero] using
-          hparam x hu.1
-      exact hle.trans ((hx (mem_univ 0)).trans (hparam 0 hu.2))
-    rw [criticalMinimumValue_eq_of_isMinOn ell a F u hx]
-    symm
-    apply IsLeast.csInf_eq
-    refine ⟨mem_image_of_mem _ hxK, ?_⟩
-    rintro _ ⟨y, _, rfl⟩
-    exact hx (mem_univ y)
-  intro u hu
-  have hlt : u < u + 1 := lt_add_of_pos_right u zero_lt_one
-  exact (hlocal (u + 1) u ⟨hu, hlt.le⟩).mono_of_mem_nhdsWithin
-    (inter_mem self_mem_nhdsWithin (mem_nhdsWithin_of_mem_nhds (Iic_mem_nhds hlt)))
+  rw [continuousOn_iff_continuous_domRestrict]
+  change Continuous (fun u : Ici (0 : ℝ) => criticalMinimumValue ell a F u)
+  have h : Continuous (fun q : ℝ × Ici (0 : ℝ) => criticalMinimumValue ell a F q.2.val) :=
+    continuous_criticalMinimumValue hell he a ha (fun _ : ℝ => F)
+      ((continuous_eval F).comp continuous_snd) (fun _ => hF)
+  have hcomp := h.comp' (Continuous.prodMk_right (Y := Ici (0 : ℝ)) (0 : ℝ))
+  change Continuous (fun u : Ici (0 : ℝ) => criticalMinimumValue ell a F u) at hcomp
+  exact hcomp
 
 /-- The nonnegative input has a real zero exactly when the deformation minima
 have a uniform upper bound for all nonnegative parameters. -/
@@ -130,5 +135,25 @@ theorem exists_zero_iff_bounded_criticalMinimumValue {ell : ℕ} (hell : 1 ≤ e
   obtain ⟨x, hx⟩ := exists_isMinOn_eval_deformedPolynomial ell hell he a ha F hF u hu
   rw [criticalMinimumValue_eq_of_isMinOn ell a F u hx]
   exact ⟨fun ⟨y, hy⟩ => (hx (mem_univ y)).trans hy, fun h => ⟨x, h⟩⟩
+
+/-- A nonnegative input has no real zero exactly when its critical minima tend to infinity
+as the penalty tends to infinity. -/
+theorem not_exists_zero_iff_tendsto_criticalMinimumValue {ell : ℕ} (hell : 1 ≤ ell)
+    (he : Even (ell + 1)) (a : Fin n → ℝ) (ha : ∀ i, 0 ≤ a i)
+    (F : MvPolynomial (Fin n) ℝ) (hF : ∀ x, 0 ≤ eval x F) :
+    (¬∃ x, eval x F = 0) ↔ Tendsto (criticalMinimumValue ell a F) atTop atTop := by
+  rw [exists_zero_iff_bounded_criticalMinimumValue hell he a ha F hF]
+  constructor
+  · intro h
+    apply tendsto_atTop.mpr
+    intro B
+    obtain ⟨u, hu, hBu⟩ : ∃ u : ℝ, 0 ≤ u ∧ B < criticalMinimumValue ell a F u := by
+      by_contra hlarge
+      exact h ⟨B, fun u hu => le_of_not_gt fun hBu => hlarge ⟨u, hu, hBu⟩⟩
+    exact (eventually_ge_atTop u).mono fun v hv =>
+      hBu.le.trans (monotoneOn_criticalMinimumValue hell he a ha F hF hu (hu.trans hv) hv)
+  · rintro h ⟨B, hB⟩
+    obtain ⟨u, hu, hBu⟩ := ((eventually_ge_atTop (0 : ℝ)).and (h.eventually_gt_atTop B)).exists
+    exact (not_lt_of_ge (hB u hu)) hBu
 
 end MvPolynomial.CriticalSystem

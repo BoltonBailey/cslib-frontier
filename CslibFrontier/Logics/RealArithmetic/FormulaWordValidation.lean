@@ -283,13 +283,13 @@ theorem formulaWordTokens_polyTime :
 
 /-- Read a prefix token by position. Positions beyond the stream return the falsity token. -/
 @[expose] def formulaWordTokenAt (word : List Bool) (index : ℕ) : FormulaToken :=
-  (formulaWordTokens word).getD index (.inl ())
+  (formulaWordTokens word).getD index FormulaToken.false
 
 /-- Token lookup takes polynomial time in the raw word and binary index. -/
 theorem formulaWordTokenAt_polyTime :
     ComputableInPolyTime (fun p : List Bool × ℕ => formulaWordTokenAt p.1 p.2)
       (encPair encBits encNat) encFormulaToken :=
-  listGetD_binary (encA := encFormulaToken) (.inl ())
+  listGetD_binary (encA := encFormulaToken) FormulaToken.false
     (formulaWordTokens_polyTime.comp (fst encBits encNat)) (snd encBits encNat)
 
 private theorem formulaWordTokenAt_append {word : List Bool} {before rest : List FormulaToken}
@@ -422,8 +422,8 @@ enc_structure encFormulaComparisonRequest : FormulaComparisonRequest where
   if request.isStrict then -1 else 0
 
 private def comparisonRequest : FormulaToken → Option FormulaComparisonRequest
-  | .inr (.inl term) => some ⟨term, false⟩
-  | .inr (.inr (.inl term)) => some ⟨term, true⟩
+  | FormulaToken.eqZero term => some ⟨term, false⟩
+  | FormulaToken.ltZero term => some ⟨term, true⟩
   | _ => none
 
 /-- Read the comparison request at a binary index of the total formula view.
@@ -505,7 +505,8 @@ private theorem comparisonRequest_polyTime :
   have hcompare : ComputableInPolyTime readComparison comparisonTail
       (encOption encFormulaComparisonRequest) :=
     (ComputableInO.getLeft?_deg encBits strictTail).computableInPolyTime
-      |>.optionElimWithInput (body := fun _ term => some ⟨term, false⟩) hright
+      |>.optionElimWithInput
+        (body := fun _ term => some (FormulaComparisonRequest.mk term false)) hright
         ((optionSome encFormulaComparisonRequest).comp (heq.comp (snd comparisonTail encBits)))
   have h := (ComputableInO.getRight?_deg encUnit comparisonTail).computableInPolyTime
     |>.optionElimWithInput (body := fun _ payload => readComparison payload) (const none)
@@ -718,18 +719,14 @@ theorem formulaWordComparisonRequest_of_prefix {n : ℕ} {word : List Bool} (p :
   unfold formulaWordComparisonRequest
   cases p <;> rw [formulaWordTokenAt_append h] <;> rfl
 
-private abbrev notToken : FormulaToken := .inr (.inr (.inr (.inl ())))
-private abbrev andToken : FormulaToken := .inr (.inr (.inr (.inr (.inl ()))))
-private abbrev orToken : FormulaToken := .inr (.inr (.inr (.inr (.inr ()))))
-
 private def gateValueWithAnswer (token : FormulaToken) (children : List ℕ)
     (answer : Bool) (value : ℕ → Bool) : Bool :=
   let left := value (children.getD 0 0)
   let right := value (children.getD 1 0)
   if (comparisonRequest token).isSome then answer
-  else if token = notToken then children.length == 1 && !left
-  else if token = andToken then children.length == 2 && (left && right)
-  else if token = orToken then children.length == 2 && (left || right)
+  else if token = FormulaToken.not then children.length == 1 && !left
+  else if token = FormulaToken.and then children.length == 2 && (left && right)
+  else if token = FormulaToken.or then children.length == 2 && (left || right)
   else false
 
 /-- Evaluate an indexed gate with a supplied comparison answer. Connectives read the
@@ -738,6 +735,25 @@ def formulaWordGateValueWithAnswer (word : List Bool) (index : ℕ)
     (answer : Bool) (value : ℕ → Bool) : Bool :=
   gateValueWithAnswer (formulaWordTokenAt word index) (formulaWordChildIndices word index)
     answer value
+
+/-- The Boolean gate reads its value function only at the two child lookup positions. -/
+theorem formulaWordGateValueWithAnswer_congr_children (word : List Bool) (index : ℕ)
+    (answer : Bool) {v w : ℕ → Bool}
+    (hl : v ((formulaWordChildIndices word index).getD 0 0) =
+      w ((formulaWordChildIndices word index).getD 0 0))
+    (hr : v ((formulaWordChildIndices word index).getD 1 0) =
+      w ((formulaWordChildIndices word index).getD 1 0)) :
+    formulaWordGateValueWithAnswer word index answer v =
+      formulaWordGateValueWithAnswer word index answer w := by
+  simp only [formulaWordGateValueWithAnswer, gateValueWithAnswer, hl, hr]
+
+/-- Comparison gates use the supplied answer. -/
+theorem formulaWordGateValueWithAnswer_of_request {word : List Bool} {index : ℕ}
+    {request : FormulaComparisonRequest} (h : formulaWordComparisonRequest word index =
+      some request) (answer : Bool) (value : ℕ → Bool) :
+    formulaWordGateValueWithAnswer word index answer value = answer := by
+  change comparisonRequest (formulaWordTokenAt word index) = some request at h
+  simp [formulaWordGateValueWithAnswer, gateValueWithAnswer, h]
 
 /-- Two supplied answers give the same gate value if they agree whenever the gate requests
 a comparison. -/
@@ -773,9 +789,9 @@ theorem formulaWordGateValueWithAnswer_polyTime {α : Type} {input : α ↪ List
   have hand := bool_and' htwo (bool_and' hl hr)
   have hor := bool_and' htwo (bool_or' hl hr)
   have hcomparison := optionIsSome (comparisonRequest_polyTime.comp ht)
-  have hnotTag := ht.decide_eq' (const notToken)
-  have handTag := ht.decide_eq' (const andToken)
-  have horTag := ht.decide_eq' (const orToken)
+  have hnotTag := ht.decide_eq' (const FormulaToken.not)
+  have handTag := ht.decide_eq' (const FormulaToken.and)
+  have horTag := ht.decide_eq' (const FormulaToken.or)
   exact hcomparison.ite' hanswer
     (ite_decide hnotTag hnot (ite_decide handTag hand (ite_decide horTag hor (const false))))
 

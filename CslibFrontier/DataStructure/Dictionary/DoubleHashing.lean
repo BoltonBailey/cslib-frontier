@@ -10,10 +10,12 @@ module
 public import CslibFrontier.DataStructure.Dictionary.UniformProbing
 public import CslibFrontier.Foundations.Data.Nat.OddMulMod
 public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation.Parameters
 import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Probability.PMF.UniformBound
+import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.Pi
@@ -201,18 +203,17 @@ theorem OrderedTableRep.tableInsert {U m : ℕ} (hm : 0 < m) {π : Fin U → Equ
     by_cases hw_dom : w ∈ Dictionary.dom s
     · rw [hrep.toTableRep.missedProbes_tableInsert_of_isSome hm u v hO
         (Dictionary.mem_dom_iff_isSome.mp hw_dom)] at hi
-      obtain ⟨y, hy_erase, vy, hTwi, hlt_rank⟩ := hrank w hw_dom i hi
-      obtain ⟨hyw, hy_dom⟩ := Finset.mem_erase.mp hy_erase
+      obtain ⟨y, hy, vy, hTwi, hlt_rank⟩ := hrank w hw_dom i hi
       obtain ⟨vy', h⟩ := hval hTwi
-      exact ⟨y, by simp [hyw, hy_dom], vy', h, by simpa [hy_dom, hw_dom] using hlt_rank⟩
+      exact ⟨y, Finset.erase_subset_erase w (Finset.subset_insert u _) hy, vy', h,
+        by simpa [Finset.mem_of_mem_erase hy, hw_dom] using hlt_rank⟩
     · obtain rfl : w = u := by simpa [hw_dom] using hw
       rw [otherOccupiedSlots_tableInsert_self hm hrep.toTableRep w v hO] at hi
       obtain ⟨y, vy, hTwi, hyw⟩ := mem_otherOccupiedSlots_iff.mp (mem_of_lt_probeSlotIndex hO hi)
-      have hy_dom : y ∈ Dictionary.dom s :=
-        Dictionary.mem_dom_iff.mpr ⟨vy, (hrep.toTableRep.slot_spec _ y vy hTwi).1⟩
+      have hy_dom := Dictionary.mem_dom_iff.mpr ⟨vy, (hrep.toTableRep.slot_spec _ y vy hTwi).1⟩
       obtain ⟨vy', h⟩ := hval hTwi
-      exact ⟨y, by simp [hyw, hy_dom], vy', h, by
-        simpa [hy_dom, hw_dom, Nat.lt_succ_iff] using Finset.le_sup hy_dom⟩
+      exact ⟨y, by simp [hyw, hy_dom], vy', h,
+        by simpa [hy_dom, hw_dom, Nat.lt_succ_iff] using Finset.le_sup hy_dom⟩
 
 /-- Convenience wrapper for `OrderedTableRep.tableInsert` when `(Dictionary.dom s).card < m`. -/
 theorem OrderedTableRep.tableInsert_of_card_lt {U m : ℕ} {π : Fin U → Equiv.Perm (Fin m)}
@@ -348,11 +349,10 @@ private theorem extRank_blocker_spec {U m : ℕ} {π : Fin U → Equiv.Perm (Fin
     ∃ y ∈ (Dictionary.dom s).erase x, ∃ vy : ℕ,
       T (π x i) = some (y, vy) ∧ extRank s rank u y < extRank s rank u x := by
   classical
-  have hmem_eq : ∀ {z : Fin U}, z ∈ Dictionary.dom s → extRank s rank u z = rank z :=
-    fun {z} hz => by
-      unfold extRank
-      split_ifs with hu
-      exacts [rfl, Function.update_of_ne (fun h : z = u => hu (h ▸ hz)) _ _]
+  have hmem_eq {z : Fin U} (hz : z ∈ Dictionary.dom s) : extRank s rank u z = rank z := by
+    unfold extRank
+    split_ifs with hu
+    exacts [rfl, Function.update_of_ne (fun h : z = u => hu (h ▸ hz)) _ _]
   by_cases hx_dom : x ∈ Dictionary.dom s
   · obtain ⟨y, hy, vy, hT, hlt⟩ := hrank x hx_dom i hi
     exact ⟨y, hy, vy, hT, by rwa [hmem_eq (Finset.mem_erase.mp hy).2, hmem_eq hx_dom]⟩
@@ -394,8 +394,7 @@ private theorem depSet_eq {U m : ℕ} (T : Table U m) (π : Fin U → Equiv.Perm
     (r_ext : Fin U → ℕ) (x : Fin U) :
     depSet T π r_ext x = insert x (partialDepSet T π r_ext x m) := by
   rw [depSet, partialDepSet]
-  ext z
-  simp
+  simp [Finset.ext_iff]
 
 private theorem self_mem_depSet {U m : ℕ} (T : Table U m) (π : Fin U → Equiv.Perm (Fin m))
     (r_ext : Fin U → ℕ) (x : Fin U) :
@@ -445,15 +444,15 @@ private theorem rank_le_and_depSet_subset_of_mem_depSet {U m : ℕ} (T : Table U
     (π : Fin U → Equiv.Perm (Fin m)) (r_ext : Fin U → ℕ) (x : Fin U) :
     ∀ {z : Fin U}, z ∈ depSet T π r_ext x →
       r_ext z ≤ r_ext x ∧ depSet T π r_ext z ⊆ depSet T π r_ext x := by
-  induction hx : r_ext x using Nat.strong_induction_on generalizing x with
-  | _ n ih =>
+  induction x using (_root_.measure r_ext).wf.induction with
+  | h x ih =>
     intro z hz
     rw [depSet_eq, Finset.mem_insert, partialDepSet, Finset.mem_biUnion] at hz
     obtain rfl | ⟨y, hy_dir, hzy⟩ := hz
-    · exact ⟨hx.le, subset_rfl⟩
-    · have hy_lt : r_ext y < n := hx ▸ (Finset.mem_filter.mp hy_dir).2.1
-      obtain ⟨hzy_le, hsub_zy⟩ := ih (r_ext y) hy_lt y rfl hzy
-      exact ⟨by omega, hsub_zy.trans fun w hw => depSet_eq T π r_ext x ▸
+    · exact ⟨le_rfl, subset_rfl⟩
+    · have hy_lt := (Finset.mem_filter.mp hy_dir).2.1
+      obtain ⟨hzy_le, hsub_zy⟩ := ih y hy_lt hzy
+      exact ⟨hzy_le.trans hy_lt.le, hsub_zy.trans fun w hw => depSet_eq T π r_ext x ▸
         Finset.mem_insert_of_mem (Finset.mem_biUnion.mpr ⟨y, hy_dir, hw⟩)⟩
 
 private theorem rank_lt_and_depSet_subset_of_mem_partialDepSet {U m : ℕ} (T : Table U m)
@@ -481,13 +480,13 @@ private theorem depSet_subset_of_directBlockers_closed {U m : ℕ} (T : Table U 
     (π : Fin U → Equiv.Perm (Fin m)) (r_ext : Fin U → ℕ) {C : Finset (Fin U)}
     (hclosed : ∀ z ∈ C, directBlockers T π r_ext z m ⊆ C) {y : Fin U} (hy : y ∈ C) :
     depSet T π r_ext y ⊆ C := by
-  induction hn : r_ext y using Nat.strong_induction_on generalizing y with
-  | _ n ih =>
+  induction y using (_root_.measure r_ext).wf.induction with
+  | h y ih =>
     intro w hw
     rw [depSet_eq, Finset.mem_insert, partialDepSet, Finset.mem_biUnion] at hw
     obtain rfl | ⟨z, hz_dir, hwz⟩ := hw
     · exact hy
-    · exact ih (r_ext z) (hn ▸ (Finset.mem_filter.mp hz_dir).2.1) (hclosed y hy hz_dir) rfl hwz
+    · exact ih z (Finset.mem_filter.mp hz_dir).2.1 (hclosed y hy hz_dir) hwz
 
 private theorem mem_dom_of_mem_directBlockers {U m : ℕ} {π : Fin U → Equiv.Perm (Fin m)}
     {s : Dictionary.State U} {T : Table U m} (hrep : TableRep π s T)
@@ -554,9 +553,8 @@ private theorem missedProbes_lt_card_of_mem_partialDepSet {U m : ℕ}
     (hz : z ∈ partialDepSet T π (extRank s rank u) x r) :
     missedProbes (otherOccupiedSlots T z) (π z) <
       (partialDepSet T π (extRank s rank u) x r).card := by
-  have hcard_le := Finset.card_le_card
+  have hcard_le := card_depSet_eq T π (extRank s rank u) z ▸ Finset.card_le_card
     (rank_lt_and_depSet_subset_of_mem_partialDepSet T π (extRank s rank u) x r hz).2
-  rw [card_depSet_eq] at hcard_le
   have hge := card_partialDepSet_ge hrep hrank u (Finset.mem_insert_of_mem
     (mem_dom_of_mem_partialDepSet hrep (extRank s rank u) x r hz)) le_rfl
   omega
@@ -649,11 +647,9 @@ private theorem dichotomy_partialDepSet {U m : ℕ} {π : Fin U → Equiv.Perm (
     obtain ⟨z, hz_erase, hlt_z, hsub_step⟩ := partialDepSet_succ_subset_union hrep hrank u
       hx₀_ins (r := Nat.find hex_r - 1) (by omega)
     rw [Nat.sub_add_cancel hr₀_pos] at hsub_step
-    have hz_ins := Finset.mem_insert_of_mem (b := u) (Finset.mem_erase.mp hz_erase).2
-    have hz_lt := (key z hz_ins <| by
-      by_contra hge_z
-      exact (hmin_x₀ z (Finset.mem_filter.mpr
-        ⟨hz_ins, (hlt_z.trans_le hx₀_le_u).le, not_lt.mp hge_z⟩)).not_gt hlt_z).2
+    have hz_ins := Finset.mem_insert_of_mem (b := u) (Finset.mem_of_mem_erase hz_erase)
+    have hz_lt := (key z hz_ins <| not_le.mp fun hge_z => (hmin_x₀ z (Finset.mem_filter.mpr
+      ⟨hz_ins, (hlt_z.trans_le hx₀_le_u).le, hge_z⟩)).not_gt hlt_z).2
     have hdep_z := card_depSet_eq T π (extRank s rank u) z
     have hle_union := (Finset.card_le_card hsub_step).trans (Finset.card_union_le _ _)
     exact ⟨x₀, hx₀_ins, hx₀_le_u, _, hr₀_pos, hr₀_le, hr₀_ge, by omega⟩
@@ -677,11 +673,11 @@ private theorem length_probePrefix {m : ℕ} (hm : 0 < m) (σ : Equiv.Perm (Fin 
   simp [probePrefix]
 
 private theorem nodup_probePrefix {m : ℕ} (hm : 0 < m) (σ : Equiv.Perm (Fin m)) {l : ℕ}
-    (hl : l ≤ m) : (probePrefix hm σ l).Nodup := by
-  refine List.nodup_range.map_on fun i hi j hj heq => ?_
-  rw [List.mem_range] at hi hj
-  rw [probeAt_eq_of_lt hm σ (hi.trans_le hl), probeAt_eq_of_lt hm σ (hj.trans_le hl)] at heq
-  exact Fin.mk.inj (σ.injective heq)
+    (hl : l ≤ m) : (probePrefix hm σ l).Nodup :=
+  List.nodup_range.map_on fun i hi j hj heq => by
+    rw [probeAt_eq_of_lt hm σ ((List.mem_range.mp hi).trans_le hl),
+      probeAt_eq_of_lt hm σ ((List.mem_range.mp hj).trans_le hl)] at heq
+    exact Fin.mk.inj (σ.injective heq)
 
 private theorem take_probePrefix {m : ℕ} (hm : 0 < m) (σ : Equiv.Perm (Fin m)) {k w : ℕ}
     (hkw : k ≤ w) : (probePrefix hm σ w).take k = probePrefix hm σ k := by
@@ -713,8 +709,7 @@ private def bfsQueue {U m : ℕ} (hm : 0 < m) (π : Fin U → Equiv.Perm (Fin m)
 private theorem sum_fin_succ_eq {w : ℕ} (h : Fin (w + 1) → ℕ) :
     h 0 + (∑ i ∈ Finset.range w, if hi : i < w then h ⟨i + 1, Nat.succ_lt_succ hi⟩ else 0) =
       ∑ a : Fin (w + 1), h a := by
-  rw [Fin.sum_univ_succ, Finset.sum_range]
-  simp [Fin.succ]
+  simp [Fin.sum_univ_succ, Finset.sum_range, Fin.succ]
 
 /-- Local BFS step event at vertex `x b` (`b : Fin w`) given `q = bfsQueue hm π x₀ w h x b.val`
 and `slot_b = q.getD b.val ⟨0, hm⟩`. -/
@@ -901,23 +896,20 @@ private theorem rawQueue_spec {U m : ℕ} (hm : 0 < m)
   intro b
   induction b using Nat.strong_induction_on with
   | _ b ih =>
-    intro hbw
-    cases b with
-    | zero =>
-      exact ⟨h0 ▸ Finset.image_subset_image fun y hy =>
+    rcases b with _ | c
+    · exact fun _ => ⟨h0 ▸ Finset.image_subset_image fun y hy =>
         mem_partialDepSet_of_mem_directBlockers T π r_ext hy,
         by simp only [rawQueue, length_probePrefix]; omega⟩
-    | succ c =>
+    · intro hbw
       obtain ⟨hsub_c, hlen_c⟩ := ih c (Nat.lt_succ_self c) (by omega)
       obtain ⟨hxc_W, -⟩ :=
         keyAt_getD_mem_of_toFinset_subset hm hrep x₀ hW_dom hsub_c (i := c) (by omega)
       refine ⟨fun j hj => ?_, ?_⟩
       · simp only [rawQueue, List.toFinset_append, Finset.mem_union, List.mem_toFinset,
           List.mem_filter] at hj
-        obtain hj_c | ⟨hj_new, -⟩ := hj
-        · exact hsub_c (List.mem_toFinset.mpr hj_c)
-        · obtain ⟨y, hy_dir, rfl⟩ := (hpref _ hxc_W j).mp hj_new
-          exact Finset.mem_image_of_mem _ (hdirW _ hxc_W hy_dir)
+        refine hj.elim (fun hj_c => hsub_c (List.mem_toFinset.mpr hj_c)) fun ⟨hj_new, _⟩ => ?_
+        obtain ⟨y, hy_dir, rfl⟩ := (hpref _ hxc_W j).mp hj_new
+        exact Finset.mem_image_of_mem _ (hdirW _ hxc_W hy_dir)
       -- Otherwise every enqueued slot has been expanded, so the keys landing in the queue are
       -- closed under direct blockers and contain all of `W`, which is larger than the queue.
       by_contra hlt_succ
@@ -941,15 +933,11 @@ private theorem rawQueue_spec {U m : ℕ} (hm : 0 < m)
           (rawQueue_prefix hm T π x₀ r₀ (b := c + 1) (by omega)).subset
             (mem_rawQueue_succ_of_mem_probePrefix hm T π x₀ r₀ a
               (hkey_a ▸ (hpref z hzW _).mpr ⟨y, hy_dir, rfl⟩))⟩
-      have hW_sub_C : W ⊆ C := fun w hw => by
-        obtain ⟨y, hy_dir, hwy⟩ := Finset.mem_biUnion.mp hw
-        exact depSet_subset_of_directBlockers_closed T π r_ext hclosed_C (hdir0_C hy_dir) hwy
-      have hcard : W.card ≤ q'.toFinset.card := by
-        rw [← Finset.card_image_of_injOn ((landingSlot_injOn_dom hm hrep).mono hW_dom)]
-        exact Finset.card_le_card fun j hj => by
-          obtain ⟨y, hyW, rfl⟩ := Finset.mem_image.mp hj
-          exact List.mem_toFinset.mpr (Finset.mem_filter.mp (hW_sub_C hyW)).2
-      have := List.toFinset_card_le q'
+      have hW_sub_C : W ⊆ C := Finset.biUnion_subset.mpr fun y hy_dir =>
+        depSet_subset_of_directBlockers_closed T π r_ext hclosed_C (hdir0_C hy_dir)
+      have hcard := (Finset.card_le_card_of_injOn (landingSlot hm T π)
+        (fun y hy => List.mem_toFinset.mpr (Finset.mem_filter.mp (hW_sub_C hy)).2)
+        ((landingSlot_injOn_dom hm hrep).mono hW_dom)).trans (List.toFinset_card_le q')
       omega
 
 /-- **BFS Spanning-Tree Witness Extraction ([SchmidtSiegel1990], Appendix A, Lemma A)**:
@@ -982,9 +970,7 @@ private theorem hasBFSWitness_of_partialDepSet {U m : ℕ} (hm : 0 < m)
       (missedProbes (otherOccupiedSlots T (x b)) (π (x b)))).filter
         (· ∉ rawQueue hm T π x₀ r₀ b.val)).length
   have hlen_lt (b : Fin w) : b.val < (rawQueue hm T π x₀ r₀ b.val).length := by
-    have := (hspec b.val b.isLt.le).2
-    have := b.isLt
-    omega
+    have := (hspec b.val b.isLt.le).2; have := b.isLt; omega
   have hxb_spec : ∀ b : Fin w, x b ∈ W ∧
       landingSlot hm T π (x b) = (rawQueue hm T π x₀ r₀ b.val).getD b.val ⟨0, hm⟩ := fun b =>
     keyAt_getD_mem_of_toFinset_subset hm hrep x₀ hW_dom (hspec b.val b.isLt.le).1 (hlen_lt b)
@@ -1003,11 +989,9 @@ private theorem hasBFSWitness_of_partialDepSet {U m : ℕ} (hm : 0 < m)
       obtain ⟨ih_q, ih_len⟩ := ih hb_lt.le
       have htake := take_filter_probePrefix_eq hm (π (x ⟨b, hb_lt⟩)) (hk_lt ⟨b, hb_lt⟩).le
         (· ∉ rawQueue hm T π x₀ r₀ b) (d := h ⟨b + 1, Nat.succ_lt_succ hb_lt⟩) rfl
-      refine ⟨?_, ?_⟩
-      · simp only [bfsQueue, hb_lt, ↓reduceDIte, ih_q, htake]
-        rfl
-      · rw [Finset.sum_range_succ, dite_eq_left hb_lt, ← Nat.add_assoc, ← ih_len]
-        exact List.length_append
+      refine ⟨by simp only [bfsQueue, hb_lt, ↓reduceDIte, ih_q, htake]; rfl, ?_⟩
+      rw [Finset.sum_range_succ, dite_eq_left hb_lt, ← Nat.add_assoc, ← ih_len]
+      exact List.length_append
   have hnodup_w := nodup_rawQueue hm T π x₀ (hr₀_mp.trans (missedProbes_le _ _)) w
   have hlen_w : (rawQueue hm T π x₀ r₀ w).length = w := by
     obtain ⟨hsub_w, hlen_w_ge⟩ := hspec w le_rfl
@@ -1035,12 +1019,10 @@ private theorem hasBFSWitness_of_partialDepSet {U m : ℕ} (hm : 0 < m)
     rcases eq_or_lt_of_le hhb_le with hhb_eq_kb | hhb_lt_kb
     · exact .inl (by rw [hhb_eq_kb, hslot_eq])
     · obtain ⟨j, hj_pref, hj_q⟩ := List.length_filter_lt_length_iff_exists.mp
-        (show ((probePrefix hm (π (x b)) k_b).filter (· ∉ q)).length <
-          (probePrefix hm (π (x b)) k_b).length by rwa [length_probePrefix])
+        (hhb_lt_kb.trans_eq (length_probePrefix hm (π (x b)) k_b).symm)
       obtain ⟨j₁, hj₁_lt, rfl⟩ := List.mem_map.mp hj_pref
-      rw [List.mem_range] at hj₁_lt
-      exact .inr ⟨⟨k_b, hk_lt b⟩, ⟨j₁, hj₁_lt.trans (hk_lt b)⟩, hj₁_lt,
-        List.mem_toFinset.mpr (by simpa using hj_q), hslot_eq⟩
+      exact .inr ⟨⟨k_b, hk_lt b⟩, ⟨j₁, (List.mem_range.mp hj₁_lt).trans (hk_lt b)⟩,
+        List.mem_range.mp hj₁_lt, List.mem_toFinset.mpr (by simpa using hj_q), hslot_eq⟩
 
 open scoped Classical in
 /-- **Pointwise Probe-Count Decomposition via Minimal Overflow Dichotomy and BFS Witnesses**:
@@ -1062,8 +1044,7 @@ private theorem probeCount_le_sum_hasBFSWitness {U m n_max : ℕ} (hm : 0 < m)
             if HasBFSWitness hm π ((Dictionary.dom s).erase u) x₀ w then 1 else 0) := by
   have hpc_eq : probeCount T u (π u) = 1 + missedProbes (otherOccupiedSlots T u) (π u) := rfl
   rcases Nat.eq_zero_or_pos (missedProbes (otherOccupiedSlots T u) (π u)) with hk0 | hk_pos
-  · rw [hpc_eq, hk0]
-    omega
+  · omega
   · obtain ⟨rank, hrank⟩ := hrep.exists_rank
     rcases dichotomy_partialDepSet hrep.toTableRep hrank u hL with
       ⟨hku_lt, hcard_lt⟩ | ⟨x₀, hx₀_ins, hx₀_le, r₀, hr₀_pos, hr₀_le_min, hw_ge_L, hw_lt_2L⟩
@@ -1074,7 +1055,6 @@ private theorem probeCount_le_sum_hasBFSWitness {U m n_max : ℕ} (hm : 0 < m)
         (fun _ _ => Nat.zero_le _) (Finset.mem_Ico.mpr ⟨by omega, hcard_lt⟩)
       rw [ite_eq_left (hasBFSWitness_of_partialDepSet hm hrep.toTableRep hrank u
         (Finset.mem_insert_self u _) le_rfl hk_pos le_rfl)] at hle_sum
-      rw [hpc_eq]
       omega
     · have hle_inner := Finset.single_le_sum
         (f := fun w' => if HasBFSWitness hm π ((Dictionary.dom s).erase u) x₀ w' then 1 else 0)
@@ -1167,13 +1147,12 @@ private theorem card_stepFiber_le (M : ℕ) {w : ℕ} (hw : w ≤ 2 ^ M) (q : Li
     simpa only [Finset.card_univ, Fintype.card_fin] using
       card_filter_prod_probeAt_le M d slot_b (S := Finset.univ) fun ps hps =>
         ⟨Finset.mem_univ _, (Finset.mem_filter.mp hps).2⟩
-  have hP_le : ∀ (k_b j₁ : Fin w) (slot₁ : Fin (2 ^ M)), (P k_b j₁ slot₁).card ≤ w :=
-    fun k_b j₁ slot₁ => by
-      by_cases hlt : j₁.val < k_b.val
-      · simp only [P, hlt, true_and]
-        exact (card_filter_two_probes_eq_le M hlt (k_b.isLt.trans_le hw) slot₁ slot_b).trans
-          (by have := k_b.isLt; omega)
-      · simp [P, show ¬j₁ < k_b from hlt]
+  have hP_le (k_b j₁ : Fin w) (slot₁ : Fin (2 ^ M)) : (P k_b j₁ slot₁).card ≤ w := by
+    by_cases hlt : j₁.val < k_b.val
+    · simp only [P, hlt, true_and]
+      exact (card_filter_two_probes_eq_le M hlt (k_b.isLt.trans_le hw) slot₁ slot_b).trans
+        ((Nat.sub_le _ _).trans k_b.isLt.le)
+    · simp [P, mt Fin.val_fin_lt.mpr hlt]
   calc (stepFiber M w q slot_b d).card
       ≤ F₁.card + _ := (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
     _ ≤ 2 ^ (M - 1) + Fintype.card (Fin w) * (Fintype.card (Fin w) * (q.toFinset.card * w)) :=
@@ -1216,12 +1195,10 @@ private theorem card_toFinset_tupleQueue_le (M w : ℕ) (h : Fin (w + 1) → ℕ
     (hsum : ∑ a : Fin (w + 1), h a = w) {b : ℕ} (hb : b ≤ w)
     (ps : Fin (b + 1) → Fin (2 ^ M) × Fin (2 ^ (M - 1))) :
     (tupleQueue M w h b hb ps).toFinset.card ≤ w := by
-  have h1 := List.toFinset_card_le (tupleQueue M w h b hb ps)
-  have h2 := length_tupleQueue_le M w h b hb ps
   have hsub := Finset.sum_le_sum_of_subset (Finset.range_mono hb)
     (f := fun i => if hi : i < w then h ⟨i + 1, Nat.succ_lt_succ hi⟩ else 0)
-  have h3 := sum_fin_succ_eq h
-  omega
+  linarith [List.toFinset_card_le (tupleQueue M w h b hb ps), length_tupleQueue_le M w h b hb ps,
+    sum_fin_succ_eq h]
 
 /-- Prefix tuples `ps : Fin (b + 1) → Fin (2 ^ M) × Fin (2 ^ (M - 1))` satisfying the first `b`
 BFS step constraints. -/
@@ -1235,27 +1212,23 @@ private noncomputable def validTuples (M w : ℕ) (h : Fin (w + 1) → ℕ) :
         let d_b := h ⟨b + 1, Nat.succ_lt_succ hb⟩
         (stepFiber M w q slot_b d_b).map
           ⟨fun p_last => Fin.snoc ps p_last, fun p₁ p₂ hp => by
-            have := congrFun hp (Fin.last (b + 1))
-            simpa [Fin.snoc_last] using this⟩
+            simpa [Fin.snoc_last] using congrFun hp (Fin.last (b + 1))⟩
 
 private theorem card_validTuples_le (M : ℕ) {w : ℕ} (hw : w ≤ 2 ^ M)
     (h : Fin (w + 1) → ℕ) (hsum : (∑ a : Fin (w + 1), h a) = w) :
     ∀ (b : ℕ) (hb : b ≤ w),
       (validTuples M w h b hb).card ≤
         (2 ^ M * 2 ^ (M - 1)) * (2 ^ (M - 1) + w ^ 4) ^ b
-  | 0, _ => by
-      simp [validTuples, Fintype.card_pi]
+  | 0, _ => by simp [validTuples, Fintype.card_pi]
   | b + 1, hb => by
       have ih := card_validTuples_le M hw h hsum b (Nat.le_of_succ_le hb)
       calc (validTuples M w h (b + 1) hb).card
           ≤ (validTuples M w h b (Nat.le_of_succ_le hb)).card * (2 ^ (M - 1) + w ^ 4) :=
-            Finset.card_biUnion_le_card_mul _ _ _ fun ps _ => by
-              rw [Finset.card_map]
-              exact card_stepFiber_le M hw _
+            Finset.card_biUnion_le_card_mul _ _ _ fun ps _ =>
+              (Finset.card_map _).trans_le <| card_stepFiber_le M hw _
                 (card_toFinset_tupleQueue_le M w h hsum (Nat.le_of_succ_le hb) ps) _ _
         _ ≤ (2 ^ M * 2 ^ (M - 1)) * (2 ^ (M - 1) + w ^ 4) ^ (b + 1) := by
-            rw [pow_succ (2 ^ (M - 1) + w ^ 4), ← mul_assoc]
-            gcongr
+            rw [pow_succ (2 ^ (M - 1) + w ^ 4), ← mul_assoc]; gcongr
 
 private def restrictTuple {α : Type*} {w : ℕ} (f : Fin (w + 1) → α) (b : ℕ) (hb : b ≤ w) :
     Fin (b + 1) → α :=
@@ -1286,8 +1259,8 @@ private theorem tupleQueue_restrictTuple_eq_bfsQueue {U M w : ℕ}
   induction b with
   | zero => rfl
   | succ b ih =>
-      have hbw : b < w := hb
-      simp only [tupleQueue, init_restrictTuple, ih hbw.le, bfsQueue, hbw, ↓reduceDIte]
+      simp only [tupleQueue, init_restrictTuple, ih (Nat.le_of_succ_le hb), bfsQueue,
+        Nat.lt_of_succ_le hb, ↓reduceDIte]
       rfl
 
 private theorem mem_validTuples_of_bfsStepEvent {U M w : ℕ}
@@ -1303,13 +1276,12 @@ private theorem mem_validTuples_of_bfsStepEvent {U M w : ℕ}
   induction b with
   | zero => exact Finset.mem_univ _
   | succ b ih =>
-      have hbw : b < w := hb
-      have hev_b := hev ⟨b, hbw⟩
-      dsimp only [bfsStepEvent] at hev_b
-      rw [← tupleQueue_restrictTuple_eq_bfsQueue x₀ h x p s b hbw.le] at hev_b
-      exact Finset.mem_biUnion.mpr ⟨restrictTuple f b hbw.le, ih hbw.le, Finset.mem_map.mpr
-        ⟨f ⟨b + 1, Nat.succ_lt_succ hbw⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hev_b⟩,
+      have hbw := Nat.le_of_succ_le hb
+      refine Finset.mem_biUnion.mpr ⟨restrictTuple f b hbw, ih hbw, Finset.mem_map.mpr
+        ⟨f ⟨b + 1, Nat.succ_lt_succ hb⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩,
           snoc_restrictTuple f b hb⟩⟩
+      dsimp only [bfsStepEvent]
+      exact tupleQueue_restrictTuple_eq_bfsQueue x₀ h x p s b hbw ▸ hev ⟨b, hb⟩
 
 open scoped Classical in
 /-- **Fixed-Tuple BFS Event Bound under `k`-Wise Independence**:
@@ -1388,18 +1360,14 @@ private theorem card_degSeqFinset_le_four_pow (w : ℕ) :
     let g (f : Fin (w + 1) → Fin (w + 1)) (b : Fin w) : Fin (2 * w) :=
       if h : degPrefSum w f b.val < 2 * w then ⟨degPrefSum w f b.val, h⟩
       else ⟨0, by have := b.isLt; omega⟩
-    have hg : ∀ f ∈ degSeqFinset w, ∀ b, (g f b).val = degPrefSum w f b.val := fun f hf b => by
-      have hle := (Finset.sum_le_univ_sum_of_nonneg (f := fun a => (f a).val)
-        (s := Finset.univ.filter fun a : Fin (w + 1) => a.val ≤ b.val)
-        fun _ => Nat.zero_le _).trans (Finset.mem_filter.mp hf).2.le
-      have hlt : degPrefSum w f b.val < 2 * w := by
-        have := b.isLt
-        dsimp only [degPrefSum]
-        omega
+    have hg (f) (hf : f ∈ degSeqFinset w) (b : Fin w) : (g f b).val = degPrefSum w f b.val := by
+      have hle := (Finset.sum_le_univ_sum_of_nonneg
+        (s := Finset.univ.filter (·.val ≤ b.val)) fun _ => Nat.zero_le _).trans
+        (Finset.mem_filter.mp hf).2.le
+      have hlt : degPrefSum w f b.val < 2 * w := by have := b.isLt; dsimp only [degPrefSum]; omega
       simp only [g, hlt, ↓reduceDIte]
     have hg_mono : ∀ f ∈ degSeqFinset w, StrictMono (g f) := fun f hf b₁ b₂ hb => by
-      rw [Fin.lt_def] at hb ⊢
-      rw [hg f hf, hg f hf]
+      rw [Fin.lt_def, hg f hf, hg f hf]
       have := Finset.sum_le_sum_of_subset (f := fun a : Fin (w + 1) => (f a).val)
         (Finset.monotone_filter_right Finset.univ fun a _ (h : a.val ≤ b₁.val) => h.trans hb.le)
       dsimp only [degPrefSum]
@@ -1413,27 +1381,22 @@ private theorem card_degSeqFinset_le_four_pow (w : ℕ) :
       rcases hb.eq_or_lt with rfl | hlt_b
       · rw [Finset.filter_true_of_mem fun a _ => Nat.le_of_lt_succ a.isLt,
           (Finset.mem_filter.mp hf₁).2, (Finset.mem_filter.mp hf₂).2]
-      · have hval := congrArg Fin.val (congrFun hg_eq ⟨b, hlt_b⟩)
-        rw [hg f₁ hf₁, hg f₂ hf₂] at hval
-        exact Nat.add_left_cancel hval
+      · simpa only [hg f₁ hf₁, hg f₂ hf₂, degPrefSum, add_right_inj] using
+          congrArg Fin.val (congrFun hg_eq ⟨b, hlt_b⟩)
     -- Equal prefix sums give equal entries, by strong induction on the index.
-    have key : ∀ n, ∀ a : Fin (w + 1), a.val = n → f₁ a = f₂ a := fun n => by
-      induction n using Nat.strong_induction_on with
-      | _ n ih =>
-        intro a ha
-        have hmem : a ∈ Finset.univ.filter (fun c : Fin (w + 1) => c.val ≤ n) := by simp [ha]
-        have h := hpref_eq n (ha ▸ Nat.le_of_lt_succ a.isLt)
-        have hrest := Finset.sum_congr
-          (rfl : (Finset.univ.filter (fun c : Fin (w + 1) => c.val ≤ n)).erase a = _)
-          fun c hc => congrArg Fin.val (ih c.val (by simp [Fin.ext_iff] at hc; omega) c rfl)
-        rw [← Finset.add_sum_erase _ _ hmem, ← Finset.add_sum_erase _ _ hmem, hrest] at h
-        exact Fin.ext (Nat.add_right_cancel h)
-    exact funext fun a => key a.val a rfl
+    refine funext fun a => ?_
+    induction a using (_root_.measure fun a : Fin (w + 1) => a.val).wf.induction with
+    | h a ih =>
+      have hmem : a ∈ Finset.univ.filter (fun c : Fin (w + 1) => c.val ≤ a.val) := by simp
+      have h := hpref_eq a.val (Nat.le_of_lt_succ a.isLt)
+      have hrest := Finset.sum_congr
+        (rfl : (Finset.univ.filter (fun c : Fin (w + 1) => c.val ≤ a.val)).erase a = _)
+        fun c hc => congrArg Fin.val (ih c (show c.val < a.val by simp [Fin.ext_iff] at hc; omega))
+      rw [← Finset.add_sum_erase _ _ hmem, ← Finset.add_sum_erase _ _ hmem, hrest] at h
+      exact Fin.ext (Nat.add_right_cancel h)
   calc (degSeqFinset w).card ≤ (Finset.univ : Finset (Fin (2 * w))).powerset.card :=
       Finset.card_le_card_of_injOn (degPrefImage w) (fun f _ => by simp) hinj
-    _ = 4 ^ w := by
-      rw [Finset.card_powerset, Finset.card_univ, Fintype.card_fin, pow_mul]
-      rfl
+    _ = 4 ^ w := by simp [pow_mul]
 
 open scoped Classical in
 /-- **Union Bound over BFS Witnesses of Size `w`**:
@@ -1450,9 +1413,7 @@ private theorem four_pow_mul_card_hasBFSWitness_le
     4 ^ w * (Finset.univ.filter fun θ : Θ₁ × Θ₂ =>
       HasBFSWitness (Nat.two_pow_pos M) (oddStridePerm (h₁ θ.1) (h₂ θ.2)) D x₀ w).card ≤
       Fintype.card (Θ₁ × Θ₂) := by
-  have hwM : w ≤ 2 ^ M := by
-    have := Nat.le_self_pow (show 4 ≠ 0 by norm_num) w
-    omega
+  have hwM : w ≤ 2 ^ M := (Nat.le_self_pow (n := 4) (by norm_num) w).trans (by omega)
   let X_set : Finset (Fin w → Fin U) :=
     (Fintype.piFinset fun _ : Fin w => D.erase x₀).filter Function.Injective
   have hX_card : X_set.card ≤ n_max ^ w := (Finset.card_filter_le _ _).trans <| by
@@ -1505,9 +1466,8 @@ private theorem four_pow_mul_card_hasBFSWitness_le
     _ ≤ 4 ^ w * (4 ^ w * (n_max ^ w * ((2 ^ (M - 1) + w ^ 4) ^ w * Fintype.card (Θ₁ × Θ₂)))) :=
         Nat.mul_le_mul_left _ hsum_bi
     _ = (16 * n_max * (2 ^ (M - 1) + w ^ 4)) ^ w * Fintype.card (Θ₁ × Θ₂) := by
-        simp only [mul_pow]
-        rw [show (16 : ℕ) = 4 * 4 from rfl, mul_pow]
-        ring
+        have h16 : (16 : ℕ) ^ w = 4 ^ w * 4 ^ w := mul_pow 4 4 w
+        simp only [mul_pow, h16]; ring
     _ ≤ (2 ^ M * 2 ^ (M - 1)) ^ w * Fintype.card (Θ₁ × Θ₂) :=
         Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hstep_base w)
     _ = Fintype.card (Θ₁ × Θ₂) * (2 ^ M * 2 ^ (M - 1)) ^ w := Nat.mul_comm _ _
@@ -1520,40 +1480,30 @@ private theorem mul_two_pow_succ_le_four_pow : ∀ w : ℕ, w * 2 ^ (w + 1) ≤ 
       rw [pow_succ 4, pow_succ 2 (w + 2)]
       nlinarith [Nat.zero_le (w * 2 ^ (w + 2))]
 
-/-- Geometric-decay summation with the slack kept explicit: if `2 ^ (w - a + 1) * f w ≤ B` on
-`[a, a + n)`, then `2 ^ n * ∑ f + B ≤ 2 ^ n * B`. -/
-private theorem two_pow_mul_sum_Ico_add_le {a B : ℕ} {f : ℕ → ℕ} : ∀ n : ℕ,
-    (∀ w ∈ Finset.Ico a (a + n), 2 ^ (w - a + 1) * f w ≤ B) →
-      2 ^ n * ∑ w ∈ Finset.Ico a (a + n), f w + B ≤ 2 ^ n * B
-  | 0, _ => by simp
-  | n + 1, h => by
-      have ih := two_pow_mul_sum_Ico_add_le n fun w hw =>
-        h w (Finset.Ico_subset_Ico_right (by omega) hw)
-      have hn := h (a + n) (by simp)
-      rw [Nat.add_sub_cancel_left, pow_succ] at hn
-      rw [← Nat.add_assoc, Finset.sum_Ico_succ_top (Nat.le_add_right a n), pow_succ]
-      linarith
-
 /-- If `f w ≤ B / 2 ^ (w - a + 1)` on `[a, b)`, then `∑ w ∈ [a, b), f w ≤ B`. -/
 private theorem sum_Ico_le_of_two_pow_mul_le {a b B : ℕ} {f : ℕ → ℕ}
     (h : ∀ w ∈ Finset.Ico a b, 2 ^ (w - a + 1) * f w ≤ B) : ∑ w ∈ Finset.Ico a b, f w ≤ B := by
   rcases le_total b a with hba | hab
   · simp [Finset.Ico_eq_empty_of_le hba]
   · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le hab
-    exact Nat.le_of_mul_le_mul_left ((Nat.le_add_right _ B).trans
-      (two_pow_mul_sum_Ico_add_le n h)) (Nat.two_pow_pos n)
+    have hsum : ∑ i ∈ Finset.range n, f (a + i) = ∑ w ∈ Finset.Ico a (a + n), f w := by
+      simpa only [Nat.Ico_zero_eq_range, zero_add, Nat.add_comm n a] using
+        Finset.sum_Ico_add f 0 n a
+    rw [← hsum]
+    refine (Nat.sum_range_le_of_pow_mul_le (b := 2) (c := B) (d := 1)
+      (by decide) ?_).trans (by
+        simpa only [pow_one, Nat.reduceSub, Nat.div_one] using Nat.div_mul_le_self B 2)
+    intro i hi
+    simpa only [Nat.add_sub_cancel_left] using
+      h (a + i) (Finset.mem_Ico.mpr ⟨Nat.le_add_right a i, Nat.add_lt_add_left hi a⟩)
 
 private theorem four_mul_n_max_sq_le_four_pow_maxProbeCutoff (n_max : ℕ) :
     4 * n_max * (n_max + 1) ≤ 4 ^ maxProbeCutoff n_max := by
   have hclog := Nat.le_pow_clog (b := 2) (by decide) (max n_max 4)
-  have h1 := le_max_left n_max 4
-  have h2 := le_max_right n_max 4
   calc 4 * n_max * (n_max + 1)
       ≤ (16 * 2 ^ Nat.clog 2 (max n_max 4)) * (16 * 2 ^ Nat.clog 2 (max n_max 4)) :=
         Nat.mul_le_mul (by omega) (by omega)
-    _ = (2 * 2) ^ maxProbeCutoff n_max := by
-        rw [mul_pow, maxProbeCutoff, pow_add]
-        ring
+    _ = (2 * 2) ^ maxProbeCutoff n_max := by rw [mul_pow, maxProbeCutoff, pow_add]; ring
 
 open scoped Classical in
 /-- **Seed-Sum Probe-Count Bound under `(2 * L + 1)`-Wise Independence**:
@@ -1596,8 +1546,7 @@ theorem sum_probeCount_oddStride_le_of_kWiseIndependent
     refine sum_Ico_le_of_two_pow_mul_le fun w hw => ?_
     obtain ⟨hw1, hwL⟩ := Finset.mem_Ico.mp hw
     calc 2 ^ (w - 1 + 1) * (2 * (w * C u w)) = (w * 2 ^ (w + 1)) * C u w := by
-          rw [Nat.sub_add_cancel hw1]
-          ring
+          rw [Nat.sub_add_cancel hw1]; ring
       _ ≤ 4 ^ w * C u w := Nat.mul_le_mul_right _ (mul_two_pow_succ_le_four_pow w)
       _ ≤ Fintype.card (Θ₁ × Θ₂) := hC_bound u (by omega)
   have hov_x₀ (x₀ : Fin U) :
@@ -1606,9 +1555,7 @@ theorem sum_probeCount_oddStride_le_of_kWiseIndependent
     refine sum_Ico_le_of_two_pow_mul_le fun w hw => ?_
     obtain ⟨hwL, hw2L⟩ := Finset.mem_Ico.mp hw
     calc 2 ^ (w - L + 1) * (4 ^ L * C x₀ w) = 2 * ((2 ^ (w - L) * 4 ^ L) * C x₀ w) := by ring
-      _ ≤ 2 * ((4 ^ (w - L) * 4 ^ L) * C x₀ w) := by
-          gcongr
-          decide
+      _ ≤ 2 * ((4 ^ (w - L) * 4 ^ L) * C x₀ w) := by gcongr; decide
       _ = 2 * (4 ^ w * C x₀ w) := by rw [← pow_add, Nat.sub_add_cancel hwL]
       _ ≤ 2 * Fintype.card (Θ₁ × Θ₂) := Nat.mul_le_mul_left 2 (hC_bound x₀ hw2L)
   have hov_two :
@@ -1617,11 +1564,9 @@ theorem sum_probeCount_oddStride_le_of_kWiseIndependent
     have hsum_4L := (Finset.sum_le_card_nsmul _ _ _ fun x₀ _ => hov_x₀ x₀).trans
       (Nat.mul_le_mul_right _ ((Finset.card_insert_le u _).trans (Nat.add_le_add_right hdom 1)))
     rw [← Finset.mul_sum] at hsum_4L
-    have h4L : 4 * n_max * (n_max + 1) ≤ 4 ^ L :=
-      four_mul_n_max_sq_le_four_pow_maxProbeCutoff n_max
-    refine Nat.le_of_mul_le_mul_left ?_ (Nat.pow_pos (n := L) (show 0 < 4 by decide))
-    linarith [Nat.mul_le_mul_left (2 * n_max) hsum_4L,
-      Nat.mul_le_mul_right (Fintype.card (Θ₁ × Θ₂)) h4L]
+    refine Nat.le_of_mul_le_mul_left ?_ (Nat.pow_pos (n := L) (by decide : 0 < 4))
+    linarith [Nat.mul_le_mul_left (2 * n_max) hsum_4L, Nat.mul_le_mul_right (Fintype.card (Θ₁ × Θ₂))
+      (four_mul_n_max_sq_le_four_pow_maxProbeCutoff n_max)]
   have hpt :
       (∑ θ : Θ₁ × Θ₂, probeCount (T θ) u (oddStridePerm (h₁ θ.1) (h₂ θ.2) u)) ≤
         Fintype.card (Θ₁ × Θ₂) +
@@ -1632,12 +1577,9 @@ theorem sum_probeCount_oddStride_le_of_kWiseIndependent
     simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one,
       ← Finset.mul_sum]
     congr 2
-    · rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun w _ => hC_sum u w w
-    · rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun x₀ _ => ?_
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun w _ => (hC_sum x₀ w 1).trans (one_mul _)
+    · exact Finset.sum_comm.trans (Finset.sum_congr rfl fun w _ => hC_sum u w w)
+    · exact Finset.sum_comm.trans (Finset.sum_congr rfl fun x₀ _ => Finset.sum_comm.trans
+        (Finset.sum_congr rfl fun w _ => (hC_sum x₀ w 1).trans (one_mul _)))
   omega
 
 /-- **Expected Probe-Count Bound under `(2 * L + 1)`-Wise Independence**:
@@ -1718,11 +1660,9 @@ theorem sum_probeCount_oddStride_of_whp_kWiseIndependent
           (oddStridePerm (H₁ top₁ bot.1) (H₂ top₂ bot.2) u)) ≤
         (2 + b₁ top₁ + b₂ top₂) * B_card := by
     by_cases h : Good₁ top₁ ∧ Good₂ top₂
-    · have hgood := sum_probeCount_oddStride_le_of_kWiseIndependent
+    · simpa [b₁, b₂, h.1, h.2, B_card] using sum_probeCount_oddStride_le_of_kWiseIndependent
         (hk₁ top₁ h.1) (hk₂ top₂ h.2) hM hload hw4
-        (T := fun bot : Θ_bot₁ × Θ_bot₂ => T ((top₁, bot.1), (top₂, bot.2)))
         (fun bot => hrep ((top₁, bot.1), (top₂, bot.2))) hdom u
-      simpa [b₁, b₂, h.1, h.2, B_card] using hgood
     · -- Deterministic fallback for a bad top seed: every probe count is at most `n_max + 1`.
       calc _ ≤ ∑ _bot : Θ_bot₁ × Θ_bot₂, (n_max + 1) :=
             Finset.sum_le_sum fun bot _ =>
@@ -1742,9 +1682,7 @@ theorem sum_probeCount_oddStride_of_whp_kWiseIndependent
     _ ≤ (3 * (Fintype.card Θ_top₁ * Fintype.card Θ_top₂)) * B_card := by
         simp only [b₁, b₂, ← Finset.sum_mul, Finset.sum_add_distrib, Finset.sum_const,
           Finset.card_univ, smul_eq_mul, ← Finset.mul_sum, Finset.sum_boole, Nat.cast_id]
-        have h1 := Nat.mul_le_mul_right (Fintype.card Θ_top₂) hbad₁
-        have h2 := Nat.mul_le_mul_left (Fintype.card Θ_top₁) hbad₂
-        exact Nat.mul_le_mul_right _ (by ring_nf at h1 h2 ⊢; omega)
+        exact Nat.mul_le_mul_right _ (by nlinarith)
     _ = 3 * Fintype.card ((Θ_top₁ × Θ_bot₁) × (Θ_top₂ × Θ_bot₂)) := by
         simp only [B_card, Fintype.card_prod]; ring
 
@@ -1874,10 +1812,8 @@ theorem sum_probeCount_oddStride_doubleTab_le
       3 * Fintype.card (DoubleHashSeed c_exp n_max M) := by
   let c := 2 * max c_exp 1
   let b := (1 + Nat.clog 2 (max n_max 4)) / 2
-  have hc1 : 1 ≤ c := by omega
   have hM : 1 ≤ M := by grind
-  obtain ⟨hU_cb, hb_ge, hmax_le_2b⟩ : U ≤ 2 ^ (c * b) ∧ doubleTabMinB c_exp ≤ b ∧
-      max n_max 4 ≤ 2 ^ (2 * b) := doubleTab_canonical_params hge hU
+  obtain ⟨hU_cb, hb_ge, hmax_le_2b⟩ := doubleTab_canonical_params hge hU
   have hb_min_def : doubleTabMinB c_exp = 4 * (24 * c + 8) ^ 2 := doubleTabMinB_eq c_exp
   have hb_64 : 64 ≤ b := ((by decide : 64 ≤ 4 * 8 ^ 2).trans
     (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left (by omega) 2))).trans (hb_min_def ▸ hb_ge)
@@ -1896,7 +1832,7 @@ theorem sum_probeCount_oddStride_doubleTab_le
       _ ≤ b ^ (24 * c + 8) := Nat.pow_le_pow_right (by omega) (by omega)
       _ ≤ 2 ^ b := Nat.pow_le_two_pow (by omega) (hb_min_def ▸ hb_ge)
       _ ≤ 2 ^ M := Nat.pow_le_pow_right (by decide) (by omega)
-  exact sum_probeCount_oddStride_doubleTab_of_codeBound_le hc1 hU_cb hM hm hw4
+  exact sum_probeCount_oddStride_doubleTab_of_codeBound_le (by omega) hU_cb hM hm hw4
     (mul_doubleTabCodeBound_le hb_ge h2cut_sq h2n_le) hrep hdom u
 
 /-- **`O(1)` Expected Probes (`≤ 3`) for Double Tabulation Odd-Stride Double Hashing above
@@ -1937,11 +1873,8 @@ theorem expect_probeCount_oddStride_unconditional_le
         (probeCount (T θ) u (doubleHashOddStridePerm c_exp n_max U M θ u) : ℝ≥0∞)) ≤
       max (doubleTabThreshold c_exp : ℝ≥0∞) 3 := by
   by_cases hge : doubleTabThreshold c_exp ≤ n_max
-  · exact (expect_probeCount_oddStride_doubleTab_le hge hU hm hrep hdom u).trans
-      (le_max_right _ 3)
-  · have hle : (n_max + 1 : ℝ≥0∞) ≤ (doubleTabThreshold c_exp : ℝ≥0∞) := by
-      exact_mod_cast (by omega : n_max + 1 ≤ doubleTabThreshold c_exp)
-    exact ((expect_probeCount_le_add_one (fun θ => (hrep θ).toTableRep) hdom u).trans hle).trans
-      (le_max_left _ 3)
+  · exact (expect_probeCount_oddStride_doubleTab_le hge hU hm hrep hdom u).trans (le_max_right _ 3)
+  · exact ((expect_probeCount_le_add_one (fun θ => (hrep θ).toTableRep) hdom u).trans
+      (mod_cast (by omega : n_max + 1 ≤ doubleTabThreshold c_exp))).trans (le_max_left _ 3)
 
 end Cslib.DataStructure.Dictionary.DoubleHashing

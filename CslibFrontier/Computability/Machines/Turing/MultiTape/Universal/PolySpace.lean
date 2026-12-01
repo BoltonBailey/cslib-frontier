@@ -18,6 +18,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import Mathlib.Data.List.GetD
+import Mathlib.Data.List.MinMax
+import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
 # Polynomial-space simulation and configuration-count clocks
@@ -79,10 +81,9 @@ variable (d : Desc) (x : List ℕ) (b : ℕ)
 /-- Iterating `fun c => (step d x c).1` from `run d x j` advances `run d x` by `m` steps. -/
 theorem step_fst_iterate_run (j m : ℕ) :
     (fun c => (step d x c).1)^[m] (run d x j) = run d x (j + m) := by
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-    rw [Function.iterate_succ_apply', ih, ← Nat.add_assoc, ← run_succ]
+  have h : Function.Semiconj Prod.fst (stepOut d x) (fun c => (step d x c).1) := fun _ => rfl
+  simpa only [run, Nat.add_comm j m, Function.iterate_add_apply] using
+    (h.iterate_right m ((stepOut d x)^[j] (init d, []))).symm
 
 /-- A halted simulated configuration is a fixed point of `step`, emitting no output. -/
 theorem step_of_state_eq_none {c : SCfg} (h : c.state = none) :
@@ -94,14 +95,11 @@ theorem stepOut_iterate_eq_of_state_eq_none {t T : ℕ}
     (hhalt : (run d x t).state = none) (hT : t ≤ T) :
     (stepOut d x)^[T] (init d, []) = (stepOut d x)^[t] (init d, []) := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hT
-  clear hT
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [← Nat.add_assoc, Function.iterate_succ_apply', ih]
-    have hcfg : ((stepOut d x)^[t] (init d, [])).1 = run d x t := rfl
-    simp only [stepOut, hcfg, step_of_state_eq_none d x hhalt, Option.toList_none, List.append_nil]
-    exact Prod.mk.eta
+  rw [Nat.add_comm t k, Function.iterate_add_apply]
+  refine Function.iterate_fixed ?_ k
+  rcases hp : ((stepOut d x)^[t] (init d, [])) with ⟨c, out⟩
+  have hc : c.state = none := by simpa only [run, hp] using hhalt
+  simp only [stepOut, step_of_state_eq_none d x hc, Option.toList_none, List.append_nil]
 
 /-- Once `run d x t` has halted, `run d x T = run d x t` for all `T ≥ t`. -/
 theorem run_eq_of_state_eq_none {t T : ℕ}
@@ -126,8 +124,7 @@ theorem visited_eq_of_state_eq_none {t T : ℕ}
     obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hz
     rcases le_or_gt j t with hjt | hjt
     · exact Finset.mem_image.mpr ⟨j, Finset.mem_range.mpr (by omega), rfl⟩
-    · have hrun : run d x j = run d x t := run_eq_of_state_eq_none d x hhalt hjt.le
-      rw [headAt, hrun, ← headAt]
+    · rw [headAt, run_eq_of_state_eq_none d x hhalt hjt.le, ← headAt]
       exact headAt_mem d x t i
   · exact visited_mono d x hT i
 
@@ -135,9 +132,7 @@ theorem visited_eq_of_state_eq_none {t T : ℕ}
 theorem simSpace_eq_of_state_eq_none {t T : ℕ}
     (hhalt : (run d x t).state = none) (hT : t ≤ T) :
     simSpace d x T = simSpace d x t := by
-  unfold simSpace
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [visited_eq_of_state_eq_none d x hhalt hT i]
+  simp only [simSpace, visited_eq_of_state_eq_none d x hhalt hT]
 
 private lemma le_two_pow_of_first_halt {t₀ : ℕ}
     (ht₀ : (run d x t₀).state.isNone = true)
@@ -149,8 +144,7 @@ private lemma le_two_pow_of_first_halt {t₀ : ℕ}
     have hshift : run d x (i + 1 + (t₀ - (j + 1))) = run d x t₀ := by
       rw [← step_fst_iterate_run d x (i + 1), hcfg, step_fst_iterate_run d x (j + 1),
         Nat.add_sub_of_le (by omega)]
-    refine hmin (i + 1 + (t₀ - (j + 1))) (by omega) ?_
-    rwa [hshift]
+    exact hmin _ (by omega) (hshift ▸ ht₀)
   have hinj : Set.InjOn (fun k => eCfg (run d x (k + 1))) ↑(Finset.range t₀) := by
     intro i hi j hj hij
     simp only [Finset.coe_range, Set.mem_Iio] at hi hj
@@ -158,10 +152,8 @@ private lemma le_two_pow_of_first_halt {t₀ : ℕ}
     · exact False.elim (hlt_false hlt hj (eCfg.injective hij))
     · rfl
     · exact False.elim (hlt_false hgt hi (eCfg.injective hij.symm))
-  have hsub : (Finset.range t₀).image (fun k => eCfg (run d x (k + 1))) ⊆ shortWords b := by
-    intro w hw
-    obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hw
-    exact mem_shortWords.mpr (hcfg_le k (Finset.mem_range.mp hk))
+  have hsub : (Finset.range t₀).image (fun k => eCfg (run d x (k + 1))) ⊆ shortWords b :=
+    Finset.image_subset_iff.mpr fun k hk => mem_shortWords.mpr (hcfg_le k (Finset.mem_range.mp hk))
   calc t₀ = (Finset.range t₀).card := (Finset.card_range t₀).symm
     _ = ((Finset.range t₀).image (fun k => eCfg (run d x (k + 1)))).card :=
       (Finset.card_image_of_injOn hinj).symm
@@ -186,12 +178,9 @@ theorem exists_simSpace_le_and_universal_le_two_pow {t s b : ℕ}
   have hcfg_le : ∀ k < t₀, (eCfg (run d x (k + 1))).length ≤ b := by
     intro k hk
     have hk_sp : simSpace d x (k + 1) ≤ s := (simSpace_mono d x (by omega)).trans ht₀_sp
-    have hlen := length_eCfg_le_space d x (k + 1)
-    have hbound : cfgSpaceBound (descLen d) x.length d.tapes (simSpace d x (k + 1)) ≤
-        cfgSpaceBound (descLen d) x.length d.tapes s := by
-      unfold cfgSpaceBound
-      gcongr
-    exact hlen.trans (hbound.trans hb)
+    refine (length_eCfg_le_space d x (k + 1)).trans (le_trans ?_ hb)
+    unfold cfgSpaceBound
+    gcongr
   exact ⟨t₀, le_two_pow_of_first_halt d x b ht₀ (fun _ hm => Nat.find_min hex hm) hcfg_le,
     ht₀_sp, (universal_eq_of_snd d x ht₀ ht₀_le).symm⟩
 
@@ -204,16 +193,12 @@ theorem exists_simSpace_le_and_universal_eq_true_iff (s : ℕ) (out : List ℕ) 
     (∃ t, simSpace d x t ≤ s ∧ universal (d, x, t) = (out, true)) ↔
       (simSpace d x T ≤ s ∧ universal (d, x, T) = (out, true)) := by
   refine ⟨fun ⟨t, hsp, ht⟩ => ?_, fun h => ⟨T, h⟩⟩
-  have hhalt : (universal (d, x, t)).2 = true := by rw [ht]
   obtain ⟨t₀, ht₀_le, ht₀_sp, ht₀_eq⟩ :=
-    exists_simSpace_le_and_universal_le_two_pow d x hsp hhalt hb
+    exists_simSpace_le_and_universal_le_two_pow d x hsp (by rw [ht]) hb
   have ht₀_halt : (universal (d, x, t₀)).2 = true := by rw [ht₀_eq, ht]
-  have ht₀_state : (run d x t₀).state = none := Option.isNone_iff_eq_none.mp ht₀_halt
   have hT_le : t₀ ≤ T := ht₀_le.trans hT
-  refine ⟨?_, ?_⟩
-  · rw [simSpace_eq_of_state_eq_none d x ht₀_state hT_le]
-    exact ht₀_sp
-  · rw [universal_eq_of_snd d x ht₀_halt hT_le, ht₀_eq, ht]
+  exact ⟨simSpace_eq_of_state_eq_none d x (Option.isNone_iff_eq_none.mp ht₀_halt) hT_le ▸ ht₀_sp,
+    (universal_eq_of_snd d x ht₀_halt hT_le).trans (ht₀_eq.trans ht)⟩
 
 /-! ### Configuration-count clock and polynomial-space certificate for `budgetedUniversal` -/
 
@@ -232,15 +217,11 @@ theorem budgetStep_iterate_eq_of_le {t T : ℕ}
     (hhalt : ((budgetStep d x b)^[t] (init d, [])).1.state.isNone = true) (hT : t ≤ T) :
     (budgetStep d x b)^[T] (init d, []) = (budgetStep d x b)^[t] (init d, []) := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hT
-  clear hT
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [← Nat.add_assoc, Function.iterate_succ_apply', ih]
-    refine budgetStep_of_state_eq_none d x b (Option.isNone_iff_eq_none.mp hhalt) ?_
-    obtain ⟨j, -, heq, -⟩ := budgetStep_iterate d x b t
-    rw [heq, List.length_take]
-    exact min_le_left _ _
+  rw [Nat.add_comm t k, Function.iterate_add_apply]
+  obtain ⟨_, -, heq, -⟩ := budgetStep_iterate d x b t
+  exact Function.iterate_fixed
+    (budgetStep_of_state_eq_none d x b (Option.isNone_iff_eq_none.mp hhalt)
+      (by simpa only [heq] using List.length_take_le _ _)) k
 
 /-- Once `budgetedUniversal (d, x, t, b)` reports halting, increasing the step count `t ≤ T` leaves
 its result unchanged. -/
@@ -262,37 +243,23 @@ theorem exists_budgetedUniversal_le_two_pow {t : ℕ}
   let t₀ := Nat.find hex
   have ht₀ : ((budgetStep d x b)^[t₀] (init d, [])).1.state.isNone = true := Nat.find_spec hex
   have ht₀_le : t₀ ≤ t := Nat.find_min' hex hhalt
-  have hstep :
-      ∀ k < t₀, (eCfg (step d x ((budgetStep d x b)^[k] (init d, [])).1).1).length ≤ b := by
-    intro k hk
+  have hstep (k : ℕ) (hk : k < t₀) :
+      (eCfg (step d x ((budgetStep d x b)^[k] (init d, [])).1).1).length ≤ b := by
     by_contra hnot
-    have hfix : budgetStep d x b ((budgetStep d x b)^[k] (init d, [])) =
-        (budgetStep d x b)^[k] (init d, []) := by
-      unfold budgetStep
-      split_ifs with h
-      · exact absurd h hnot
-      · rfl
-    have hstay : (budgetStep d x b)^[t₀] (init d, []) =
-        (budgetStep d x b)^[k] (init d, []) := by
-      rw [← Nat.sub_add_cancel hk.le, Function.iterate_add_apply,
-        Function.iterate_fixed hfix (t₀ - k)]
-    have hk_halt : ((budgetStep d x b)^[k] (init d, [])).1.state.isNone = true := by
-      rwa [← hstay]
-    exact Nat.find_min hex hk hk_halt
+    have hfix : Function.IsFixedPt (budgetStep d x b) ((budgetStep d x b)^[k] (init d, [])) := by
+      simp only [Function.IsFixedPt, budgetStep, hnot, ↓reduceIte]
+    rw [← Nat.sub_add_cancel hk.le, Function.iterate_add_apply, hfix.iterate (t₀ - k)] at ht₀
+    exact Nat.find_min hex hk ht₀
   have hfst : ∀ k ≤ t₀, ((budgetStep d x b)^[k] (init d, [])).1 = run d x k := by
-    intro k hk
+    intro k
     induction k with
-    | zero => rfl
+    | zero => exact fun _ => rfl
     | succ k ih =>
-      have hk_lt : k < t₀ := Nat.lt_of_succ_le hk
-      have hle := hstep k hk_lt
-      rw [Function.iterate_succ_apply', budgetStep]
-      split_ifs
-      rw [ih hk_lt.le, run_succ]
-  have hb : ∀ k < t₀, (eCfg (run d x (k + 1))).length ≤ b := by
-    intro k hk
-    have hle := hstep k hk
-    rwa [hfst k hk.le, ← run_succ] at hle
+      intro hk
+      rw [Function.iterate_succ_apply', budgetStep, ite_eq_left (hstep k (Nat.lt_of_succ_le hk)),
+        ih (Nat.le_of_succ_le hk), run_succ]
+  have hb : ∀ k < t₀, (eCfg (run d x (k + 1))).length ≤ b := fun k hk => by
+    simpa only [hfst k hk.le, ← run_succ] using hstep k hk
   exact ⟨t₀,
     le_two_pow_of_first_halt d x b (hfst t₀ le_rfl ▸ ht₀)
       (fun m hm h => Nat.find_min hex hm (hfst m hm.le ▸ h)) hb,
@@ -305,19 +272,18 @@ theorem exists_budgetedUniversal_eq_true_iff (out : List ℕ) {T : ℕ} (hT : 2 
     (∃ t, budgetedUniversal (d, x, t, b) = (out, true)) ↔
       budgetedUniversal (d, x, T, b) = (out, true) := by
   refine ⟨fun ⟨t, ht⟩ => ?_, fun h => ⟨T, h⟩⟩
-  have hhalt : (budgetedUniversal (d, x, t, b)).2 = true := by rw [ht]
-  obtain ⟨t₀, ht₀_le, ht₀_eq⟩ := exists_budgetedUniversal_le_two_pow d x b hhalt
-  rw [← ht, ← ht₀_eq]
-  exact budgetedUniversal_eq_of_le_of_snd d x b (by rw [ht₀_eq, ht]) (ht₀_le.trans hT)
+  obtain ⟨t₀, ht₀_le, ht₀_eq⟩ := exists_budgetedUniversal_le_two_pow d x b (by rw [ht])
+  exact (budgetedUniversal_eq_of_le_of_snd d x b (by rw [ht₀_eq, ht])
+    (ht₀_le.trans hT)).trans (ht₀_eq.trans ht)
 
 private lemma listMax_le_length_encList_encUnary (x : List ℕ) :
     x.foldr max 0 ≤ (encList encUnary x).length := by
-  induction x with
-  | nil => rfl
-  | cons a x ih =>
-    simp only [List.foldr_cons, encList_cons, List.length_append, length_frame, encUnary_apply,
-      List.length_replicate]
-    omega
+  refine List.max_le_of_forall_le _ _ fun a ha => ?_
+  calc
+    a = (encUnary a).length := by simp [encUnary_apply]
+    _ ≤ (x.map fun k => (encUnary k).length).sum :=
+      List.le_sum_of_mem (List.mem_map_of_mem ha)
+    _ ≤ _ := sum_length_le_length_encList encUnary x
 
 /-- **`budgetedUniversal` is computable in polynomial space** (in fact linear space) with respect
 to `eInS` and `eOut`. -/
@@ -365,14 +331,6 @@ theorem boundsSpace_eq_sum_map (bounds : List (ℕ × ℕ)) :
     boundsSpace bounds = (bounds.map fun p => p.1 + p.2 + 1).sum := by
   simp [boundsSpace, List.length_flatMap]
 
-private lemma sum_map_eq_sum_range {α : Type} (defVal : α) (l : List α) (f : α → ℕ) :
-    (l.map f).sum = ∑ i ∈ Finset.range l.length, f (l.getD i defVal) := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    rw [List.map_cons, List.sum_cons, ih, List.length_cons, Finset.sum_range_succ']
-    simp [Nat.add_comm]
-
 theorem length_boundsAt (j : ℕ) : (boundsAt d x j).length = d.tapes := by
   induction j with
   | zero => simp [boundsAt, initBounds]
@@ -409,37 +367,22 @@ theorem visited_eq_Icc_boundsAt (j : ℕ) {i : ℕ} (hi : i < d.tapes) :
       -(((boundsAt d x j).getD i (0, 0)).1 : ℤ) ≤ headAt d x j i ∧
       headAt d x j i ≤ (((boundsAt d x j).getD i (0, 0)).2 : ℤ) := by
   induction j with
-  | zero =>
-    have hget : (boundsAt d x 0).getD i (0, 0) = (0, 0) := by
-      simp [boundsAt, initBounds, hi]
-    rw [hget, headAt_zero]
-    simp [visited, headAt_zero]
+  | zero => simp [boundsAt, initBounds, hi, visited, headAt_zero]
   | succ j ih =>
     obtain ⟨hvis, hlo, hhi⟩ := ih
-    have hlen_tapes : (run d x (j + 1)).workTapes.length = d.tapes :=
-      length_run_workTapes d x (j + 1)
-    have hlen_bounds : (boundsAt d x j).length = d.tapes := length_boundsAt d x j
-    have hi_tapes : i < (run d x (j + 1)).workTapes.length := hlen_tapes ▸ hi
-    have hi_bounds : i < (boundsAt d x j).length := hlen_bounds ▸ hi
-    have hget : (boundsAt d x (j + 1)).getD i (0, 0) =
-        (max ((boundsAt d x j).getD i (0, 0)).1 (-(headAt d x (j + 1) i)).toNat,
-          max ((boundsAt d x j).getD i (0, 0)).2 (headAt d x (j + 1) i).toNat) := by
-      rw [boundsAt_succ, getD_updateBounds _ _ hi_tapes hi_bounds, headAt]
-    obtain ⟨a, ha⟩ := step_tape d x (run d x j) i
-    have hstep : headAt d x (j + 1) i = headAt d x j i - 1 ∨
-        headAt d x (j + 1) i = headAt d x j i ∨
-        headAt d x (j + 1) i = headAt d x j i + 1 := by
-      simp only [headAt, run_succ, ha]
-      exact head_apply _ a
     set l := ((boundsAt d x j).getD i (0, 0)).1
     set r := ((boundsAt d x j).getD i (0, 0)).2
+    have hget : (boundsAt d x (j + 1)).getD i (0, 0) =
+        (max l (-(headAt d x (j + 1) i)).toNat, max r (headAt d x (j + 1) i).toNat) := by
+      rw [boundsAt_succ, getD_updateBounds _ _ ((length_run_workTapes d x (j + 1)).symm ▸ hi)
+        ((length_boundsAt d x j).symm ▸ hi), headAt]
     set h' := headAt d x (j + 1) i
-    have hl' : -((max l (-h').toNat : ℕ) : ℤ) = min (-(l : ℤ)) h' := by omega
-    have hr' : ((max r h'.toNat : ℕ) : ℤ) = max (r : ℤ) h' := by omega
-    rw [hget]
-    dsimp only
-    rw [visited_succ, hvis, insert_Icc_of_step ⟨hlo, hhi⟩ hstep, hl', hr']
-    exact ⟨rfl, by omega, by omega⟩
+    obtain ⟨a, ha⟩ := step_tape d x (run d x j) i
+    have hstep : h' = headAt d x j i - 1 ∨ h' = headAt d x j i ∨ h' = headAt d x j i + 1 := by
+      simpa only [h', headAt, run_succ, ha] using head_apply _ a
+    rw [hget, visited_succ, hvis, insert_Icc_of_step ⟨hlo, hhi⟩ hstep]
+    refine ⟨?_, by omega, by omega⟩
+    congr 1 <;> omega
 
 theorem card_visited_eq_boundsAt (j : ℕ) {i : ℕ} (hi : i < d.tapes) :
     (visited d x j i).card =
@@ -449,10 +392,10 @@ theorem card_visited_eq_boundsAt (j : ℕ) {i : ℕ} (hi : i < d.tapes) :
 
 /-- **`boundsSpace (boundsAt d x j)` equals `simSpace d x j`.** -/
 theorem boundsSpace_boundsAt (j : ℕ) : boundsSpace (boundsAt d x j) = simSpace d x j := by
-  rw [boundsSpace_eq_sum_map, sum_map_eq_sum_range (0, 0),
+  rw [boundsSpace_eq_sum_map, ← List.sum_range_getD_eq_sum_map _ (0, 0),
     length_boundsAt, simSpace]
-  refine Finset.sum_congr rfl fun i hi => ?_
-  exact (card_visited_eq_boundsAt d x j (Finset.mem_range.mp hi)).symm
+  exact Finset.sum_congr rfl fun i hi =>
+    (card_visited_eq_boundsAt d x j (Finset.mem_range.mp hi)).symm
 
 /-- At step `0`, `simSpace d x 0 = d.tapes`. -/
 theorem simSpace_zero : simSpace d x 0 = d.tapes := by
@@ -541,30 +484,23 @@ theorem spaceLoopStep_iterate (t s k : ℕ) :
   induction k with
   | zero =>
     rw [simSpace_zero]
-    refine ⟨fun h => ?_, fun h => ⟨0, le_rfl, Or.inl rfl, ?_⟩⟩
-    · simp [spaceLoopInit, run, h]
-    · simp [spaceLoopInit, run, h]
+    refine ⟨fun h => ?_, fun h => ⟨0, le_rfl, Or.inl rfl, ?_⟩⟩ <;> simp [spaceLoopInit, run, h]
   | succ k ih =>
     obtain ⟨ih_le, ih_gt⟩ := ih
     refine ⟨fun hle => ?_, fun hgt => ?_⟩
     · have hk : simSpace d x k ≤ s := (simSpace_mono d x (Nat.le_succ k)).trans hle
       rw [Function.iterate_succ_apply', ih_le hk]
-      have hb : boundsSpace (boundsAt d x (k + 1)) ≤ s := by
-        rw [boundsSpace_boundsAt]
-        exact hle
+      have hb : boundsSpace (boundsAt d x (k + 1)) ≤ s := (boundsSpace_boundsAt d x _).trans_le hle
       simp only [spaceLoopStep, ↓reduceIte, decide_eq_true_eq, stepOut_iterate_succ,
         take_two_append_take_two, ← run_succ, ← boundsAt_succ, hb]
     · by_cases hk : simSpace d x k ≤ s
       · refine ⟨k, Nat.le_succ k, Or.inr hk, ?_⟩
         rw [Function.iterate_succ_apply', ih_le hk]
-        have hb : ¬ boundsSpace (boundsAt d x (k + 1)) ≤ s := by
-          rw [boundsSpace_boundsAt]
-          exact hgt
+        have hb : ¬ boundsSpace (boundsAt d x (k + 1)) ≤ s := by rwa [boundsSpace_boundsAt]
         simp only [spaceLoopStep, ↓reduceIte, decide_eq_true_eq, ← run_succ, ← boundsAt_succ, hb]
       · obtain ⟨j, hj, hj_sp, heq⟩ := ih_gt hk
-        refine ⟨j, hj.trans (Nat.le_succ k), hj_sp, ?_⟩
-        rw [Function.iterate_succ_apply', heq]
-        rfl
+        exact ⟨j, hj.trans (Nat.le_succ k), hj_sp,
+          (Function.iterate_succ_apply' _ _ _).trans (congrArg spaceLoopStep heq)⟩
 
 /-- Every reachable state of `spaceLoopStep` from `spaceLoopInit (d, x, t, s)` is at some step
 `j ≤ k` of `run d x` with `j = 0 ∨ simSpace d x j ≤ s`. -/
@@ -582,9 +518,7 @@ symbols of `universal (d, x, t)` and whether it has halted. -/
 theorem spaceBoundedUniversal_eq_of_simSpace_le {t s : ℕ} (hsp : simSpace d x t ≤ s) :
     spaceBoundedUniversal (d, x, t, s) =
       ((universal (d, x, t)).1.take 2, (universal (d, x, t)).2) := by
-  simp only [spaceBoundedUniversal, (spaceLoopStep_iterate d x t s t).1 hsp, Bool.true_and,
-    universal, simulate]
-  rfl
+  simp [spaceBoundedUniversal, (spaceLoopStep_iterate d x t s t).1 hsp, universal, simulate, run]
 
 /-- When `¬ simSpace d x t ≤ s`, `spaceBoundedUniversal (d, x, t, s)` reports `false` in its second
 component. -/
@@ -604,10 +538,8 @@ theorem spaceBoundedUniversal_eq_true_iff (t s : ℕ) (out : List ℕ) :
   by_cases hsp : simSpace d x t ≤ s
   · rw [spaceBoundedUniversal_eq_of_simSpace_le d x hsp, Prod.mk.injEq]
     exact ⟨fun h => ⟨hsp, h⟩, fun h => h.2⟩
-  · refine ⟨fun h => ?_, fun h => absurd h.1 hsp⟩
-    have hsnd := spaceBoundedUniversal_snd_eq_false_of_gt d x hsp
-    rw [h] at hsnd
-    cases hsnd
+  · exact ⟨fun h => absurd (spaceBoundedUniversal_snd_eq_false_of_gt d x hsp) (by simp [h]),
+      fun h => absurd h.1 hsp⟩
 
 /-- Taking the first `2` elements of a list equals a singleton `[a]` if and only if the list itself
 equals `[a]`. -/
@@ -664,16 +596,14 @@ theorem computableInPolyTime_keepTwo :
 @[fun_prop]
 theorem computableInPolyTime_initBounds :
     ComputableInPolyTime initBounds eDesc eBounds := by
-  unfold initBounds eBounds
-  fun_prop
+  fun_prop [initBounds, eBounds]
 
 /-- `updateBounds` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_updateBounds :
     ComputableInPolyTime (fun p : List Tape × List (ℕ × ℕ) => updateBounds p.1 p.2)
       (encPair (encList eTape) eBounds) eBounds := by
-  unfold updateBounds eBounds
-  fun_prop
+  fun_prop [updateBounds, eBounds]
 
 /-- `boundsSpace` is computable in polynomial time. -/
 @[fun_prop]
@@ -686,76 +616,32 @@ theorem computableInPolyTime_boundsSpace :
 @[fun_prop]
 theorem computableInPolyTime_spaceLoopInit :
     ComputableInPolyTime spaceLoopInit eInS eSpaceLoopState := by
-  unfold spaceLoopInit
-  fun_prop
+  fun_prop [spaceLoopInit]
 
 /-- `spaceLoopStep` is computable in polynomial time on `eSpaceLoopState`. -/
 @[fun_prop]
 theorem computableInPolyTime_spaceLoopStep :
     ComputableInPolyTime spaceLoopStep eSpaceLoopState eSpaceLoopState := by
-  have hid : ComputableInPolyTime (fun st : SpaceLoopState => st)
-      eSpaceLoopState eSpaceLoopState := .id'
-  have hdesc := eSpaceLoopState_desc_polyTime hid
-  have hinput := eSpaceLoopState_input_polyTime hid
-  have hspace := eSpaceLoopState_space_polyTime hid
-  have hcfg := eSpaceLoopState_cfg_polyTime hid
-  have houtput := eSpaceLoopState_output_polyTime hid
-  have hbounds := eSpaceLoopState_bounds_polyTime hid
-  have hwithin := eSpaceLoopState_withinSpace_polyTime hid
-  have hstep : ComputableInPolyTime
-      (fun st : SpaceLoopState => step st.desc st.input st.cfg)
+  have hstep : ComputableInPolyTime (fun st : SpaceLoopState => step st.desc st.input st.cfg)
       eSpaceLoopState (encPair eCfg eSym) :=
-    (computableInPolyTime_step.comp ((hdesc.prod hinput).prod hcfg)).of_enc_eq fun _ => rfl
-  have hnextCfg : ComputableInPolyTime
-      (fun st : SpaceLoopState => (step st.desc st.input st.cfg).1)
-      eSpaceLoopState eCfg :=
-    (ComputableInPolyTime.fst eCfg eSym).comp hstep
-  have hnextOut : ComputableInPolyTime
-      (fun st : SpaceLoopState => (step st.desc st.input st.cfg).2)
-      eSpaceLoopState eSym :=
-    (ComputableInPolyTime.snd eCfg eSym).comp hstep
-  have hbounds' : ComputableInPolyTime
-      (fun st : SpaceLoopState =>
-        updateBounds (step st.desc st.input st.cfg).1.workTapes st.bounds)
-      eSpaceLoopState (encList (encPair encUnary encUnary)) :=
-    computableInPolyTime_updateBounds.comp ((eCfg_workTapes_polyTime hnextCfg).prod hbounds)
-  have hout' : ComputableInPolyTime
-      (fun st : SpaceLoopState =>
-        (st.output ++ (step st.desc st.input st.cfg).2.toList).take 2)
+    (computableInPolyTime_step.comp (g := fun st : SpaceLoopState => ((st.desc, st.input), st.cfg))
+      (by fun_prop)).of_enc_eq fun _ => rfl
+  have hout : ComputableInPolyTime
+      (fun st : SpaceLoopState => (st.output ++ (step st.desc st.input st.cfg).2.toList).take 2)
       eSpaceLoopState (encList encUnary) :=
-    computableInPolyTime_keepTwo.comp (houtput.prod hnextOut)
-  have hcond : ComputableInPolyTime
-      (fun st : SpaceLoopState =>
-        decide (boundsSpace (updateBounds (step st.desc st.input st.cfg).1.workTapes st.bounds) ≤
-          st.space))
-      eSpaceLoopState encBool :=
-    ComputableInPolyTime.unary_le' (computableInPolyTime_boundsSpace.comp hbounds') hspace
-  have hbranch1 : ComputableInPolyTime
-      (fun st : SpaceLoopState =>
-        ({ st with
-          cfg := (step st.desc st.input st.cfg).1
-          output := (st.output ++ (step st.desc st.input st.cfg).2.toList).take 2
-          bounds := updateBounds (step st.desc st.input st.cfg).1.workTapes st.bounds } :
-          SpaceLoopState))
-      eSpaceLoopState eSpaceLoopState :=
-    eSpaceLoopState_mk_polyTime hdesc hinput hspace hnextCfg hout' hbounds' hwithin
-  have hbranch2 : ComputableInPolyTime
-      (fun st : SpaceLoopState => ({ st with withinSpace := false } : SpaceLoopState))
-      eSpaceLoopState eSpaceLoopState :=
-    eSpaceLoopState_mk_polyTime hdesc hinput hspace hcfg houtput hbounds (.const false)
-  exact hwithin.ite (hcond.ite hbranch1 hbranch2) hid
+    computableInPolyTime_keepTwo.comp
+      (g := fun st : SpaceLoopState => (st.output, (step st.desc st.input st.cfg).2)) (by fun_prop)
+  unfold spaceLoopStep
+  dsimp only
+  fun_prop
 
 private lemma le_of_mem_boundsAt {j s : ℕ} (hsp : j = 0 ∨ simSpace d x j ≤ s)
     {p : ℕ × ℕ} (hp : p ∈ boundsAt d x j) : p.1 ≤ s ∧ p.2 ≤ s := by
   rcases hsp with rfl | hsp
-  · have hp0 : p = (0, 0) := List.eq_of_mem_replicate hp
-    subst hp0
-    exact ⟨Nat.zero_le _, Nat.zero_le _⟩
-  · have hmem : p.1 + p.2 + 1 ∈ (boundsAt d x j).map (fun q => q.1 + q.2 + 1) :=
-      List.mem_map_of_mem hp
-    have hle : p.1 + p.2 + 1 ≤ s :=
-      (List.le_sum_of_mem hmem).trans
-        (by rw [← boundsSpace_eq_sum_map, boundsSpace_boundsAt]; exact hsp)
+  · simp [List.eq_of_mem_replicate hp]
+  · have hle : p.1 + p.2 + 1 ≤ s :=
+      (List.le_sum_of_mem (List.mem_map_of_mem (f := fun q => q.1 + q.2 + 1) hp)).trans
+        (((boundsSpace_eq_sum_map _).symm.trans (boundsSpace_boundsAt d x j)).trans_le hsp)
     omega
 
 private lemma length_boundsAt_le {j s : ℕ} (hsp : j = 0 ∨ simSpace d x j ≤ s) :
@@ -767,11 +653,7 @@ private lemma length_boundsAt_le {j s : ℕ} (hsp : j = 0 ∨ simSpace d x j ≤
       simp only [length_encPair, encUnary_apply, List.length_replicate]
       omega
   rw [length_boundsAt] at hlen
-  have htapes := tapes_le d
-  exact hlen.trans (by
-    calc d.tapes * (2 * (3 * s + 1) + 1)
-      _ = d.tapes * (6 * s + 3) := by ring
-      _ ≤ descLen d * (6 * s + 3) := Nat.mul_le_mul_right _ htapes)
+  exact hlen.trans (Nat.mul_le_mul (tapes_le d) (by omega))
 
 private lemma length_eSpaceLoopState_iterate_le (i : Desc × List ℕ × ℕ × ℕ) (k : ℕ) :
     (eSpaceLoopState (spaceLoopStep^[k] (spaceLoopInit i))).length ≤
@@ -792,31 +674,23 @@ private lemma length_eSpaceLoopState_iterate_le (i : Desc × List ℕ × ℕ × 
   have htapes : d.tapes ≤ N := (tapes_le d).trans hd
   have hcfg : (eCfg (run d x j)).length ≤ 12 * N ^ 2 + 41 * N + 6 := by
     rcases hsp with rfl | hsp'
-    · have hinit := length_eCfg_init_le d
-      change (eCfg (init d)).length ≤ _
-      nlinarith
+    · exact (length_eCfg_init_le d).trans (by nlinarith)
     · have hsp_le := length_eCfg_le_space d x j
-      have hmul : 3 * (2 * descLen d + 5) * 2 * simSpace d x j ≤ 6 * (2 * N + 5) * N := by
-        calc 3 * (2 * descLen d + 5) * 2 * simSpace d x j
-          _ = 6 * (2 * descLen d + 5) * simSpace d x j := by ring
-          _ ≤ 6 * (2 * N + 5) * N :=
-            Nat.mul_le_mul (Nat.mul_le_mul_left 6 (by omega)) (hsp'.trans hs)
+      have hmul : (2 * descLen d + 5) * simSpace d x j ≤ (2 * N + 5) * N :=
+        Nat.mul_le_mul (by omega) (hsp'.trans hs)
       nlinarith
-  have hout_len : (((stepOut d x)^[j] (init d, [])).2.take 2).length ≤ 2 :=
-    List.length_take_le 2 _
   have hout : (encList encUnary (((stepOut d x)^[j] (init d, [])).2.take 2)).length ≤
       4 * N + 2 := by
-    have h₁ := length_encList_le encUnary (((stepOut d x)^[j] (init d, [])).2.take 2)
+    have h₁ := (length_encList_le encUnary (((stepOut d x)^[j] (init d, [])).2.take 2)
       (b := descLen d) fun o ho => by
         rw [encUnary_apply, List.length_replicate]
-        exact (inv_iterate d x j).2.2 o (List.mem_of_mem_take ho)
-    have h₂ := Nat.mul_le_mul_right (2 * descLen d + 1) hout_len
+        exact (inv_iterate d x j).2.2 o (List.mem_of_mem_take ho)).trans
+      (Nat.mul_le_mul_right (2 * descLen d + 1) (List.length_take_le 2 _))
     nlinarith
   have hbounds : (encList (encPair encUnary encUnary) (boundsAt d x j)).length ≤
       6 * N ^ 2 + 3 * N := by
-    have h₁ := length_boundsAt_le d x hsp
-    have h₂ : descLen d * (6 * s + 3) ≤ N * (6 * N + 3) :=
-      Nat.mul_le_mul hd (by omega)
+    have h₁ := (length_boundsAt_le d x hsp).trans
+      (Nat.mul_le_mul hd (show 6 * s + 3 ≤ 6 * N + 3 by omega))
     nlinarith
   simp only [eSpaceLoopState_apply, length_encPair, encUnary_apply, List.length_replicate,
     encBool_apply, List.length_singleton, descLen] at *
@@ -836,20 +710,16 @@ theorem computableInPolySpace_spaceBoundedUniversal :
       (ComputableInPolySpace.of_polyTime computableInPolyTime_spaceLoopStep)
       (PolyBounded.of_forall_le 1200 2 fun _ => le_rfl)
       (fun i k _ => length_eSpaceLoopState_iterate_le i k)
-  have hisNone : ComputableInPolyTime (fun o : Option ℕ => o.isNone) eSym encBool := by
-    have hisSome : ComputableInPolyTime (fun o : Option ℕ => o.isSome) eSym encBool :=
-      ComputableInPolyTime.optionIsSome .id'
-    refine (ComputableInPolyTime.bool_not.comp hisSome).of_enc_eq fun o => ?_
-    cases o <;> rfl
-  have hid : ComputableInPolyTime (fun st : SpaceLoopState => st)
-      eSpaceLoopState eSpaceLoopState := .id'
+  have hisNone : ComputableInPolyTime (fun o : Option ℕ => o.isNone) eSym encBool :=
+    (ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.optionIsSome .id')).of_enc_eq
+      fun o => by cases o <;> rfl
   have hfinish : ComputableInPolyTime
       (fun st : SpaceLoopState => (st.output, st.withinSpace && st.cfg.state.isNone))
       eSpaceLoopState eOut :=
-    (eSpaceLoopState_output_polyTime hid).prod
+    (eSpaceLoopState_output_polyTime .id').prod
       (ComputableInPolyTime.bool_and.comp
-        ((eSpaceLoopState_withinSpace_polyTime hid).prod
-          (hisNone.comp (eCfg_state_polyTime (eSpaceLoopState_cfg_polyTime hid)))))
+        ((eSpaceLoopState_withinSpace_polyTime .id').prod
+          (hisNone.comp (eCfg_state_polyTime (eSpaceLoopState_cfg_polyTime .id')))))
   exact (ComputableInPolySpace.of_polyTime hfinish).comp hiter
 
 end Turing.MultiTapeTM.Universal

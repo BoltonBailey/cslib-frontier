@@ -31,21 +31,19 @@ open Cslib.Logic.PL Graph.RotationCertificate
 variable {Rel V : Type} [DecidableEq V] {F : CSP Rel V}
 
 private theorem polygon_declared (o : F.Occurrence) :
-    F.distinctVars.idxOf o.var ∈ (polygonGraph F).1 := by
+    F.distinctVars.idxOf o.var ∈ (polygonGraph F).vertices := by
   change F.distinctVars.idxOf o.var ∈ List.range F.numVars
   rw [List.mem_range, ← CSP.length_distinctVars]
   exact List.idxOf_lt_length_of_mem (CSP.mem_distinctVars.mpr o.var_mem)
 
 /-- All endpoints in the flattened polygon list are declared dense vertices. -/
 theorem polygon_endpoints_declared :
-    ∀ v ∈ (polygonGraph F).incidenceVertices, v ∈ (polygonGraph F).1 := by
+    ∀ v ∈ (polygonGraph F).incidenceVertices, v ∈ (polygonGraph F).vertices := by
   intro v hv
   obtain ⟨edge, he, hv⟩ := List.mem_flatMap.mp hv
   rcases List.mem_cons.mp hv with rfl | hv
   · exact (polygonGraph_endpoints he).1
-  · have h := List.mem_singleton.mp hv
-    subst v
-    exact (polygonGraph_endpoints he).2
+  · exact List.mem_singleton.mp hv ▸ (polygonGraph_endpoints he).2
 
 /-- Consecutive scope positions are connected by their actual listed polygon edge,
 including when its endpoints coincide. -/
@@ -88,26 +86,19 @@ private theorem polygon_sameComponent_incidence_vertex (o p : F.Occurrence) (b c
     exact .refl (polygon_declared p)
   · omega
   · omega
-  · apply polygon_sameComponent_constraint
-    omega
+  · exact polygon_sameComponent_constraint o p (by omega)
 
 private theorem incidence_adj_occurrence {u v : ℕ}
     (h : (incidenceGraph F).toSimpleGraph.Adj u v) :
     ∃ o : F.Occurrence, ∃ b : Bool,
       (incidenceDart o b).vertex = u ∧ (incidenceDart o (!b)).vertex = v := by
-  rcases (Graph.toSimpleGraph_adj.mp h).2 with h | h
-  · rw [incidenceGraph_edges] at h
-    obtain ⟨record, hr, he⟩ := List.mem_map.mp h
+  rcases (Graph.toSimpleGraph_adj.mp h).2 with h | h <;>
+    obtain ⟨_, hr, he⟩ := List.mem_map.mp (incidenceGraph_edges F ▸ h) <;>
     obtain ⟨o, rfl⟩ := CSP.mem_occurrences.mp hr
-    refine ⟨o, false, ?_, ?_⟩
-    · exact (vertex_incidenceDart o false).trans (congrArg Prod.fst he)
-    · exact (vertex_incidenceDart o true).trans (congrArg Prod.snd he)
-  · rw [incidenceGraph_edges] at h
-    obtain ⟨record, hr, he⟩ := List.mem_map.mp h
-    obtain ⟨o, rfl⟩ := CSP.mem_occurrences.mp hr
-    refine ⟨o, true, ?_, ?_⟩
-    · exact (vertex_incidenceDart o true).trans (congrArg Prod.snd he)
-    · exact (vertex_incidenceDart o false).trans (congrArg Prod.fst he)
+  · exact ⟨o, false, (vertex_incidenceDart o false).trans (congrArg Prod.fst he),
+      (vertex_incidenceDart o true).trans (congrArg Prod.snd he)⟩
+  · exact ⟨o, true, (vertex_incidenceDart o true).trans (congrArg Prod.snd he),
+      (vertex_incidenceDart o false).trans (congrArg Prod.fst he)⟩
 
 /-- Every incidence path between occurring variables becomes a polygon path. -/
 theorem polygon_sameComponent_of_incidence (o p : F.Occurrence)
@@ -118,14 +109,14 @@ theorem polygon_sameComponent_of_incidence (o p : F.Occurrence)
   let P (v : ℕ) : Prop := ∃ q : F.Occurrence, ∃ b : Bool,
     (incidenceDart q b).vertex = v ∧ SameComponent (polygonGraph F)
       (F.distinctVars.idxOf o.var) (F.distinctVars.idxOf q.var)
-  have step {u v : {v // v ∈ (incidenceGraph F).1}}
+  have step {u v : {v // v ∈ (incidenceGraph F).vertices}}
       (hadj : (incidenceGraph F).induced.Adj u v) (hu : P u.val) : P v.val := by
     obtain ⟨q, b, hq, hu⟩ := hu
     obtain ⟨t, c, ht, hv⟩ := incidence_adj_occurrence hadj
     exact ⟨t, !c, hv, hu.trans
       (polygon_sameComponent_incidence_vertex q t b c (hq.trans ht.symm))⟩
   obtain ⟨hu, hv, ⟨w⟩⟩ := h
-  have transport {u v : {v // v ∈ (incidenceGraph F).1}}
+  have transport {u v : {v // v ∈ (incidenceGraph F).vertices}}
       (w : (incidenceGraph F).induced.Walk u v) : P u.val → P v.val := by
     induction w with
     | nil => exact id
@@ -147,8 +138,8 @@ theorem incidence_sameComponent_polygonEdge (o : F.Occurrence) :
     simpa only [vertex_incidenceDart, Bool.false_eq_true, ↓reduceIte] using h
   exact (h o).trans (h (argumentSuccessor o)).symm
 
-private theorem polygon_vertex_incidence_declared {v : ℕ} (h : v ∈ (polygonGraph F).1) :
-    v ∈ (incidenceGraph F).1 := by
+private theorem polygon_vertex_incidence_declared {v : ℕ} (h : v ∈ (polygonGraph F).vertices) :
+    v ∈ (incidenceGraph F).vertices := by
   rw [incidenceGraph_vertices, List.mem_range]
   have hv : v < F.numVars := List.mem_range.mp h
   omega
@@ -157,35 +148,21 @@ private theorem polygon_vertex_incidence_declared {v : ℕ} (h : v ∈ (polygonG
 each listed polygon edge. -/
 theorem incidence_sameComponent_of_polygon {u v : ℕ}
     (h : SameComponent (polygonGraph F) u v) : SameComponent (incidenceGraph F) u v := by
-  have step {u v : {v // v ∈ (polygonGraph F).1}}
-      (hadj : (polygonGraph F).induced.Adj u v) :
-      SameComponent (incidenceGraph F) u.val v.val := by
-    rcases (Graph.toSimpleGraph_adj.mp hadj).2 with he | he
-    · obtain ⟨record, hr, he⟩ := List.mem_map.mp he
-      obtain ⟨o, rfl⟩ := CSP.mem_occurrences.mp hr
-      have hu := congrArg Prod.fst he
-      have hv := congrArg Prod.snd he
-      change F.distinctVars.idxOf o.var = u.val at hu
-      change polygonNext F o.1 o.2 o.var = v.val at hv
-      rw [polygonNext_occurrence] at hv
-      rw [← hu, ← hv]
-      exact incidence_sameComponent_polygonEdge o
-    · obtain ⟨record, hr, he⟩ := List.mem_map.mp he
-      obtain ⟨o, rfl⟩ := CSP.mem_occurrences.mp hr
-      have hu := congrArg Prod.fst he
-      have hv := congrArg Prod.snd he
-      change F.distinctVars.idxOf o.var = v.val at hu
-      change polygonNext F o.1 o.2 o.var = u.val at hv
-      rw [polygonNext_occurrence] at hv
-      rw [← hu, ← hv]
-      exact (incidence_sameComponent_polygonEdge o).symm
-  obtain ⟨hu, hv, ⟨w⟩⟩ := h
-  have lift {u v : {v // v ∈ (polygonGraph F).1}}
-      (w : (polygonGraph F).induced.Walk u v) :
-      SameComponent (incidenceGraph F) u.val v.val := by
+  have edge {x y : ℕ} (he : (x, y) ∈ (polygonGraph F).edges) :
+      SameComponent (incidenceGraph F) x y := by
+    obtain ⟨_, hr, he⟩ := List.mem_map.mp he
+    obtain ⟨o, rfl⟩ := CSP.mem_occurrences.mp hr
+    have hu : F.distinctVars.idxOf o.var = x := congrArg Prod.fst he
+    have hv : F.distinctVars.idxOf (argumentSuccessor o).var = y :=
+      (polygonNext_occurrence o).symm.trans (congrArg Prod.snd he)
+    exact hu ▸ hv ▸ incidence_sameComponent_polygonEdge o
+  have lift {x y : {v // v ∈ (polygonGraph F).vertices}} (w : (polygonGraph F).induced.Walk x y) :
+      SameComponent (incidenceGraph F) x.val y.val := by
     induction w with
     | @nil v => exact .refl (polygon_vertex_incidence_declared v.property)
-    | cons hadj w ih => exact (step hadj).trans ih
+    | cons hadj _ ih =>
+      exact ((Graph.toSimpleGraph_adj.mp hadj).2.elim edge fun he => (edge he).symm).trans ih
+  obtain ⟨_, _, ⟨w⟩⟩ := h
   exact lift w
 
 /-- Every dense variable vertex has an actual occurrence, even with enormous sparse source
@@ -193,21 +170,17 @@ names. No finite universe of source variables is required. -/
 theorem exists_occurrence_dense (v : ℕ) (hv : v < F.numVars) :
     ∃ o : F.Occurrence, F.distinctVars.idxOf o.var = v := by
   have hv' : v < F.distinctVars.length := by rwa [CSP.length_distinctVars]
-  obtain ⟨o, ho⟩ := CSP.exists_occurrence_iff (F.distinctVars[v]) |>.mpr
+  obtain ⟨o, ho⟩ := (CSP.exists_occurrence_iff F.distinctVars[v]).mpr
     (CSP.mem_distinctVars.mp (List.getElem_mem hv'))
-  refine ⟨o, ?_⟩
-  rw [ho]
-  have hn : F.distinctVars.Nodup := nodup_selectDistinct _ _
-  exact hn.idxOf_getElem v hv'
+  exact ⟨o, ho ▸ (nodup_selectDistinct _ _).idxOf_getElem v hv'⟩
 
 /-- Exact component correspondence on all dense variable vertices. -/
 theorem sameComponent_polygon_iff {u v : ℕ} (hu : u < F.numVars) (hv : v < F.numVars) :
     SameComponent (polygonGraph F) u v ↔ SameComponent (incidenceGraph F) u v := by
-  constructor
-  · exact incidence_sameComponent_of_polygon
-  · obtain ⟨o, rfl⟩ := exists_occurrence_dense u hu
-    obtain ⟨p, rfl⟩ := exists_occurrence_dense v hv
-    exact polygon_sameComponent_of_incidence o p
+  refine ⟨incidence_sameComponent_of_polygon, ?_⟩
+  obtain ⟨o, rfl⟩ := exists_occurrence_dense u hu
+  obtain ⟨p, rfl⟩ := exists_occurrence_dense v hv
+  exact polygon_sameComponent_of_incidence o p
 
 /-- The inclusion of dense variable vertices induces the actual map of graph components. -/
 noncomputable def polygonComponentMap (F : CSP Rel V) :
@@ -220,43 +193,30 @@ noncomputable def polygonComponentMap (F : CSP Rel V) :
 /-- Distinct polygon components remain distinct incidence components. -/
 theorem polygonComponentMap_injective (F : CSP Rel V) :
     Function.Injective (polygonComponentMap F) := by
-  intro x y
-  induction x using SimpleGraph.ConnectedComponent.ind with
-  | h u =>
-    induction y using SimpleGraph.ConnectedComponent.ind with
-    | h v =>
-      intro h
-      apply SimpleGraph.ConnectedComponent.sound
-      have h' := SimpleGraph.ConnectedComponent.exact h
-      exact ((sameComponent_polygon_iff (F := F) (List.mem_range.mp u.property)
-        (List.mem_range.mp v.property)).mpr ⟨_, _, h'⟩).2.2
+  refine SimpleGraph.ConnectedComponent.ind fun u =>
+    SimpleGraph.ConnectedComponent.ind fun v h => SimpleGraph.ConnectedComponent.sound ?_
+  exact ((sameComponent_polygon_iff (List.mem_range.mp u.property)
+    (List.mem_range.mp v.property)).mpr ⟨_, _, SimpleGraph.ConnectedComponent.exact h⟩).2.2
 
 /-- Positive scopes ensure that no incidence component consists of a deleted nullary
 constraint vertex. Thus every incidence component contains a polygon vertex. -/
 theorem polygonComponentMap_surjective (F : CSP Rel V)
     (hPos : ∀ i : Fin F.length, 0 < F[i.val].scope.length) :
     Function.Surjective (polygonComponentMap F) := by
-  intro c
-  induction c using SimpleGraph.ConnectedComponent.ind with
-  | h v =>
-    by_cases hv : v.val < F.numVars
-    · exact ⟨(polygonGraph F).induced.connectedComponentMk ⟨v.val, List.mem_range.mpr hv⟩, rfl⟩
-    · have hb : v.val < F.numVars + F.length := by
-        exact List.mem_range.mp (incidenceGraph_vertices F ▸ v.property)
-      let i : Fin F.length := ⟨v.val - F.numVars, by omega⟩
-      let o : F.Occurrence := ⟨i, ⟨0, hPos i⟩⟩
-      refine ⟨(polygonGraph F).induced.connectedComponentMk
-        ⟨F.distinctVars.idxOf o.var, polygon_declared o⟩, ?_⟩
-      apply SimpleGraph.ConnectedComponent.sound
-      have hc := Graph.RotationSystem.sameComponent_reverse (incidenceVertices_declared F)
-        (incidenceDart o false)
-      have hvo : (incidenceDart o true).vertex = v.val := by
-        rw [vertex_incidenceDart]
-        dsimp [o, i]
-        omega
-      change SameComponent _ (incidenceDart o false).vertex (incidenceDart o true).vertex at hc
-      rw [vertex_incidenceDart, hvo] at hc
-      exact hc.2.2
+  refine SimpleGraph.ConnectedComponent.ind fun v => ?_
+  if hv : v.val < F.numVars then
+    exact ⟨(polygonGraph F).induced.connectedComponentMk ⟨v.val, List.mem_range.mpr hv⟩, rfl⟩
+  else
+    have hb : v.val < F.numVars + F.length := by simpa [incidenceGraph_vertices] using v.property
+    let o : F.Occurrence := ⟨⟨v.val - F.numVars, by omega⟩, ⟨0, hPos _⟩⟩
+    refine ⟨(polygonGraph F).induced.connectedComponentMk
+      ⟨F.distinctVars.idxOf o.var, polygon_declared o⟩, SimpleGraph.ConnectedComponent.sound ?_⟩
+    have hc := Graph.RotationSystem.sameComponent_reverse (incidenceVertices_declared F)
+      (incidenceDart o false)
+    change SameComponent _ (incidenceDart o false).vertex (incidenceDart o true).vertex at hc
+    rw [vertex_incidenceDart, vertex_incidenceDart] at hc
+    exact (show SameComponent (incidenceGraph F) (F.distinctVars.idxOf o.var) v.val by
+      simpa [o, show F.numVars + (v.val - F.numVars) = v.val by omega] using hc).2.2
 
 /-- Exact component bijection for positive scopes, including disconnected and empty bodies. -/
 noncomputable def polygonComponentEquiv (F : CSP Rel V)

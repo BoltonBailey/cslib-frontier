@@ -106,8 +106,7 @@ theorem exec {w : ℕ} (x : Data 29) {a b t r n A₀ : ℕ} (ha : x.regs R = a) 
     obtain ⟨V, hV⟩ : ∃ V, y.regs av = V := ⟨_, rfl⟩
     have hVA : V ≤ A₀ := by rw [hV] at hlt; omega
     rw [hV] at hv1 hyiff
-    unfold body cong
-    wram_exec
+    wram_exec [body, cong]
     wram_call (Congruence.exec (y.comap congMap) hyR hyB hyT hyr hyn hV hr0 hn0 hab hta htb
       hfa hfb hft hf2 hfn (hfA.of_le (by omega)))
       renamed congMap_injective with y₁ ⟨⟨hle, hiff, hkeep⟩, hout₁⟩
@@ -121,13 +120,9 @@ theorem exec {w : ℕ} (x : Data 29) {a b t r n A₀ : ℕ} (ha : x.regs R = a) 
     have hy₁ok : y₁.regs ok = y.regs ok := hout₁ ok (by decide)
     have hy₁1 : y₁.regs c1 = 1 := (hout₁ c1 (by decide)).trans hy1
     have hall_iff : (∀ v, 1 ≤ v → v < V + 1 → Congruence n r v) ↔
-        (∀ v, 1 ≤ v → v < V → Congruence n r v) ∧ Congruence n r V := by
-      constructor
-      · intro h; exact ⟨fun v hv1' hv => h v hv1' (by omega), h V hv1 (by omega)⟩
-      · rintro ⟨h, hC⟩ v hv1' hv
-        rcases Nat.lt_succ_iff_lt_or_eq.mp hv with hv | rfl
-        · exact h v hv1' hv
-        · exact hC
+        (∀ v, 1 ≤ v → v < V → Congruence n r v) ∧ Congruence n r V :=
+      ⟨fun h => ⟨fun v hv1' hv => h v hv1' (by omega), h V hv1 (by omega)⟩,
+       fun ⟨h, hC⟩ v hv1' hv => (Nat.lt_succ_iff_lt_or_eq.mp hv).elim (h v hv1') (· ▸ hC)⟩
     by_cases hC : Congruence n r V
     · have hf1 : y₁.regs flag = 1 := hiff.mpr hC
       wram_exec [hf1, hy₁1, hy₁ok, hy₁v]
@@ -137,8 +132,7 @@ theorem exec {w : ℕ} (x : Data 29) {a b t r n A₀ : ℕ} (ha : x.regs R = a) 
       wram_exec [hf1, hy₁1, hy₁v]
       wram_simp [P, hy₁R, hy₁B, hy₁T, hy₁r, hy₁n, hy₁l, hy₁1, hV, hall_iff]
       simp [hC]
-  unfold program
-  wram_exec [hA]
+  wram_exec [program, hA]
   refine WP.name fun x₀ hx₀ => ?_
   have hv₀ : x₀.regs av = 1 := by subst hx₀; wram_simp
   have hx₀P : P (x₀.regs av) x₀ := by
@@ -150,11 +144,7 @@ theorem exec {w : ℕ} (x : Data 29) {a b t r n A₀ : ℕ} (ha : x.regs R = a) 
     ExecWithin.loop_count P (fun _ ⟨_, _, _, _, _, hlim, _⟩ => hlim) hstep
       (by omega) hx₀P
   refine WP.of_execWithin hrun ⟨?_, hyok, ?_, hyR, hyB, hyT, hyr, hyn⟩
-  · rw [hv₀, show A₀ + 1 - 1 = A₀ by omega, show Congruence.time r n + 4 + 2 =
-      Congruence.time r n + 6 by ring]
-    unfold time
-    omega
-  · rw [hyiff]
-    exact ⟨fun h v hv1 hv => h v hv1 (by omega), fun h v hv1 hv => h v hv1 (by omega)⟩
+  · rw [hv₀, Nat.add_sub_cancel, time]
+  · simp only [hyiff, Nat.lt_succ_iff]
 
 end Cslib.Algorithms.WordRAM.AKS.CongruenceLoop

@@ -121,7 +121,7 @@ theorem fill_inSpace :
     ComputableInSpace fill (encPair encBool (encList encBool)) (encList encBool)
       fun p => 8 * ((encPair encBool (encList encBool) p).length + 1) := by
   have hlen (xs : List Bool) : (encList encBool xs).length = 3 * xs.length := by
-    simp [length_encList, encBool_apply, Nat.mul_comm]
+    simp; omega
   apply (ComputableInSpace.mapWith (ComputableInSpace.fst encBool encBool)
     (ComputableInSpace.fst encBool (encList encBool))
     (ComputableInSpace.snd encBool (encList encBool))).mono_le

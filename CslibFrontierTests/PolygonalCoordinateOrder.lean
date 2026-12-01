@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.RadialOrder
 public import CslibFrontier.Foundations.Geometry.Polygonal.Join
 public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.Polygonal.Reverse
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import Mathlib.Order.Fin.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
@@ -72,6 +73,15 @@ example (i j : Fin bent.reverse.segments) (s t : ℝ)
   constructor <;> intro h <;> linarith
 
 example : bent.reverse.IsSimple := (isSimple_of_strictMono_re bent_increasing).reverse
+
+-- Both adjacent segment parameters describe the knot at half the traversal time.
+example : bent.toPath.extend (1 / 2) = bent.eval 0 1 ∧
+    bent.toPath.extend (1 / 2) = bent.eval 1 0 := by
+  constructor
+  · convert bent.toPath_extend_eq_eval 0 (t := 1) (by norm_num) using 2
+    norm_num [Route.position, bent, Route.segments, Route.append, Route.line]
+  · convert bent.toPath_extend_eq_eval 1 (t := 0) (by norm_num) using 2
+    norm_num [Route.position, bent, Route.segments, Route.append, Route.line]
 
 -- A single nonvertical segment is the no-patch case, not a zero-segment route.
 example : (line (0 : ℂ) ⟨2, 5⟩).IsSimple := by

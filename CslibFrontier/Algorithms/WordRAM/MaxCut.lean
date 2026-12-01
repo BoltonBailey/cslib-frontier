@@ -239,23 +239,13 @@ private theorem sum_belowVertex_succ {F₀ F₁ : List WeightedEdge → ℕ}
   | [] => by simp [hnil₀, hnil₁]
   | e :: es => by
     have ih := sum_belowVertex_succ z hnil₀ hnil₁ hcons₀ hcons₁ hbelow hnew habove es
-    simp only [List.map_cons, List.sum_cons]
-    by_cases hlt : e.u < z ∧ e.v < z
+    simp only [List.filter_cons, List.map_cons, List.sum_cons, belowVertex, decide_eq_true_eq]
+    split_ifs with hlt1 hlt
     · obtain ⟨hf, hg⟩ := hbelow e hlt
-      have hb0 : belowVertex z e = true := decide_eq_true hlt
-      have hb1 : belowVertex (z + 1) e = true := decide_eq_true ⟨by omega, by omega⟩
-      rw [List.filter_cons_of_pos hb0, List.filter_cons_of_pos hb1, hcons₁, hcons₀, ih, hf, hg]
-      omega
-    · have hb0 : ¬belowVertex z e = true := by simp [belowVertex, hlt]
-      rw [List.filter_cons_of_neg hb0]
-      by_cases hlt1 : e.u < z + 1 ∧ e.v < z + 1
-      · have hb1 : belowVertex (z + 1) e = true := decide_eq_true hlt1
-        rw [List.filter_cons_of_pos hb1, hcons₁, ih, hnew e hlt hlt1]
-        omega
-      · have hb1 : ¬belowVertex (z + 1) e = true := by
-          simp only [belowVertex, decide_eq_true_eq]; exact hlt1
-        rw [List.filter_cons_of_neg hb1, ih, habove e hlt1]
-        omega
+      rw [hcons₁, hcons₀, ih, hf, hg]; omega
+    · rw [hcons₁, ih, hnew e hlt hlt1]; omega
+    · omega
+    · rw [ih, habove e hlt1]; omega
 
 private theorem nonLoop_belowVertex_succ (side : ℕ → Bool) (z : ℕ) (edges : List WeightedEdge) :
     nonLoopWeight (edges.filter (belowVertex (z + 1))) =
@@ -539,8 +529,7 @@ private theorem edgeScanLoop_spec {w n z : ℕ} {edges : List WeightedEdge} {x :
         have : Fits w (3 + 3 * i + 3) := hw.of_le (by unfold wordBound; omega)
         have : Fits w (i + 1) := hw.of_le (by unfold wordBound; omega)
         refine WP.exists_execWithin (w := w) (c := edgeScanBody) ?_
-        unfold edgeScanBody
-        wram_exec [hyf_y.one_eq, hePtr_y, hu_y, hv_y, hw_y]
+        wram_exec [edgeScanBody, hyf_y.one_eq, hePtr_y, hu_y, hv_y, hw_y]
         wram_call (selectOtherCode_spec (w := w) (z := z) edges[i]) [hvIdx_y] with
           y₁ ⟨hy₁_mem, hy₁_sVal⟩
         wram_simp at hy₁_mem
@@ -657,8 +646,7 @@ private theorem vertexLoop_spec {w n : ℕ} (edges : List WeightedEdge) {x : Dat
         have : Fits w (sBase + z) := hw.of_le (by unfold wordBound; omega)
         have : Fits w (z + 1) := hw.of_le (by unfold wordBound; omega)
         refine WP.exists_execWithin (w := w) (c := vertexBody) ?_
-        unfold vertexBody
-        wram_exec [hyf_y.zero_eq, hyf_y.three_eq]
+        wram_exec [vertexBody, hyf_y.zero_eq, hyf_y.three_eq]
         have hy₁_frame : Frame n edges ((((y.set w0 0).set w1 0).set eIdx 0).set ePtr 3) := by
           struct_frame hyf_y
         wram_call (edgeScanLoop_spec (w := w) (n := n) (z := z) (edges := edges) hy₁_frame hz)
@@ -716,8 +704,7 @@ private theorem setupCode_spec {w n : ℕ} (edges : List WeightedEdge)
   have : Fits w (3 * edges.length) := hw.of_le (by unfold wordBound; omega)
   have : Fits w (3 + 3 * edges.length) := hw.of_le (by unfold wordBound; omega)
   refine WP.exists_execWithin (w := w) (c := setupCode) ?_
-  unfold setupCode
-  wram_exec [hm1, hm2]
+  wram_exec [setupCode, hm1, hm2]
   refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩, rfl, rfl⟩
   simpa only [Data.set_mem] using hedges
 

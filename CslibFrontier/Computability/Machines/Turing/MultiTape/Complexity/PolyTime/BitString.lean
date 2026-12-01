@@ -85,7 +85,7 @@ theorem ofBits_reverse (w : List Bool) : ofBits w.reverse = Cslib.BitString.bina
 theorem length_encList_enumList (count : ℕ) :
     (encList encBits (Cslib.BitString.enumList count)).length =
       2 ^ count * (2 * count + 1) := by
-  simp [encList, Cslib.BitString.enumList, List.length_flatMap, List.map_map,
+  simp [encList, Cslib.BitString.enumList_eq_map_ofFn, List.length_flatMap, List.map_map,
     Function.comp_def]
 
 namespace ComputableInPolyTime

@@ -76,18 +76,26 @@ private theorem prop_gauge_minimal {p₀ : M → ℝ} (h₀ : IsUpperFunctional 
   obtain ⟨m, hm0, hmax⟩ := zorn_le_nonempty₀ Q (by
     intro c hcQ hchain y hy
     have : Nonempty c := ⟨⟨y, hy⟩⟩
-    obtain ⟨h1, h2, h3⟩ := prop_gauge_chain (D := D) (P := fun i : c => OrderDual.ofDual i.1) (by
+    obtain ⟨h1, h2, h3⟩ := prop_gauge_chain (D := D) (P := fun i : c => OrderDual.ofDual i.val) (by
       intro i j
-      rcases hchain.total i.2 j.2 with hij | hij
+      rcases hchain.total i.property j.property with hij | hij
       · exact ⟨j, hij, le_refl _⟩
-      · exact ⟨i, le_refl _, hij⟩) fun i => (hcQ i.2).1
-    exact ⟨OrderDual.toDual (fun t => ⨅ i : c, (OrderDual.ofDual i.1) t),
-      ⟨h1, fun x y c hc hk => h3 x y c hc fun i => (hcQ i.2).2 x y c hc hk⟩,
+      · exact ⟨i, le_refl _, hij⟩) fun i => (hcQ i.property).1
+    exact ⟨OrderDual.toDual (fun t => ⨅ i : c, (OrderDual.ofDual i.val) t),
+      ⟨h1, fun x y c hc hk => h3 x y c hc fun i => (hcQ i.property).2 x y c hc hk⟩,
           fun z hz t => h2 ⟨z, hz⟩ t⟩)
     (OrderDual.toDual p₀) ⟨h₀, fun _ _ _ _ hk => hk⟩
   refine ⟨OrderDual.ofDual m, hmax.1.1, hm0, hmax.1.2, fun q h1 h2 h3 t => ?_⟩
   have h4 : OrderDual.ofDual m ≤ q := hmax.2 (y := OrderDual.toDual q) ⟨h1, h2⟩ h3
   exact le_antisymm (h3 t) (h4 t)
+
+private theorem prod_pow_ite_add_one {α β : Type*} [DecidableEq α] [CommMonoid β] {S : Finset α}
+    {y : α} (hy : y ∈ S) (f : α → β) (e : α → ℕ) :
+    ∏ z ∈ S, f z ^ (if z = y then e z + 1 else e z) = f y * ∏ z ∈ S, f z ^ e z := by
+  rw [← Finset.mul_prod_erase S _ hy, ← Finset.mul_prod_erase S (fun z => f z ^ e z) hy,
+    ite_eq_left rfl, pow_succ', mul_assoc]
+  congr 2
+  exact Finset.prod_congr rfl fun z hz => by rw [ite_eq_right (Finset.ne_of_mem_erase hz)]
 
 /-- Proof of Proposition A.5: the spectral radius `r` is at most the sum of its values along a
 cover. If `s` is covered by `t_1, …, t_l`, then `sⁿ` is covered by their words of length `n`, and
@@ -118,36 +126,18 @@ private theorem prop_gauge_radius_cover (h : IsUpperFunctional D p) {κ : Type} 
     | zero => intro e; simpa using h.map_prod_pow_le S a C ha0 hC e
     | succ n ih =>
       intro e
-      have h1 := h.le_sum _ _ (D.mul ((∏ y ∈ S, y ^ e y) * t ^ n) hb)
-      have h2 : t * ((∏ y ∈ S, y ^ e y) * t ^ n) = (∏ y ∈ S, y ^ e y) * t ^ (n + 1) := by
-        rw [pow_succ', mul_left_comm]
-      rw [h2] at h1
-      refine h1.trans ?_
+      rw [show (∏ y ∈ S, y ^ e y) * t ^ (n + 1) = t * ((∏ y ∈ S, y ^ e y) * t ^ n) by
+        rw [pow_succ', mul_left_comm]]
+      refine (h.le_sum _ _ (D.mul ((∏ y ∈ S, y ^ e y) * t ^ n) hb)).trans ?_
       have h3 : ∀ k, p (b k * ((∏ y ∈ S, y ^ e y) * t ^ n)) ≤
           (∏ y ∈ S, C y) * (∏ y ∈ S, a y ^ e y) * A ^ n * a (b k) := by
         intro k
         set y := b k with hy
         have hyS : y ∈ S := Finset.mem_image_of_mem _ (Finset.mem_univ _)
         have h4 := ih (fun z => if z = y then e z + 1 else e z)
-        have e1 : ∏ z ∈ S, z ^ (if z = y then e z + 1 else e z) =
-            y * ∏ z ∈ S, z ^ e z := by
-          rw [← Finset.mul_prod_erase S _ hyS, ← Finset.mul_prod_erase S (fun z => z ^ e z) hyS]
-          rw [ite_eq_left rfl, pow_succ', mul_assoc]
-          congr 2
-          refine Finset.prod_congr rfl fun z hz => ?_
-          rw [ite_eq_right (Finset.ne_of_mem_erase hz)]
-        have e2 : ∏ z ∈ S, a z ^ (if z = y then e z + 1 else e z) =
-            a y * ∏ z ∈ S, a z ^ e z := by
-          rw [← Finset.mul_prod_erase S _ hyS,
-            ← Finset.mul_prod_erase S (fun z => a z ^ e z) hyS]
-          rw [ite_eq_left rfl, pow_succ', mul_assoc]
-          congr 2
-          refine Finset.prod_congr rfl fun z hz => ?_
-          rw [ite_eq_right (Finset.ne_of_mem_erase hz)]
-        rw [e1, e2] at h4
+        rw [prod_pow_ite_add_one hyS (fun z => z) e, prod_pow_ite_add_one hyS a e] at h4
         rw [← mul_assoc]
-        refine h4.trans (le_of_eq ?_)
-        ring
+        exact h4.trans_eq (by ring)
       refine (Finset.sum_le_sum fun k _ => h3 k).trans (le_of_eq ?_)
       rw [← Finset.mul_sum, ← hA]
       ring
@@ -176,8 +166,7 @@ private theorem prop_gauge_radius (h : IsUpperFunctional D p) : IsUpperFunctiona
     simpa [h.map_one] using h.add_mem_radiusSet 1 hδ
   · refine le_csInf ⟨_, h.add_mem_radiusSet 1 one_pos⟩ ?_
     rintro a ⟨ha, C, hC⟩
-    by_contra hlt
-    rw [not_le] at hlt
+    by_contra! hlt
     have hC1 := h.one_le_of_map_pow_le hC
     obtain ⟨m, hm⟩ := exists_pow_lt_of_lt_one (show (0 : ℝ) < 1 / C by positivity) hlt
     have := hC m
@@ -233,12 +222,10 @@ private theorem prop_gauge_radius_respects (h : IsUpperFunctional D p) {x y : M}
       _ ≤ C * (c * a + δ) ^ m := by gcongr; linarith
   rcases hc.eq_or_lt with rfl | hc
   · simpa using h2 _ (h.add_mem_radiusSet _ one_pos)
-  · have h3 : sInf (radiusSet p (t * x)) / c ≤ sInf (radiusSet p (t * y)) := by
-      refine le_csInf ⟨_, h.add_mem_radiusSet _ one_pos⟩ fun a ha => ?_
-      rw [div_le_iff₀ hc]
-      exact (h2 a ha).trans (mul_comm _ _).le
-    rw [div_le_iff₀ hc] at h3
-    exact h3.trans (mul_comm _ _).le
+  · have h3 : sInf (radiusSet p (t * x)) / c ≤ sInf (radiusSet p (t * y)) :=
+      le_csInf ⟨_, h.add_mem_radiusSet _ one_pos⟩ fun a ha =>
+        (div_le_iff₀ hc).2 ((h2 a ha).trans_eq (mul_comm _ _))
+    exact ((div_le_iff₀ hc).1 h3).trans_eq (mul_comm _ _)
 
 /-- If p((tⁿ)ᵐ) ≤ C·aᵐ for all m, then p(tᵐ) ≤ C′·bᵐ for all m, with bⁿ = a. -/
 private theorem prop_gauge_radius_root (h : IsUpperFunctional D p) {t : M} {n : ℕ} (hn : 0 < n)
@@ -262,9 +249,7 @@ private theorem prop_gauge_radius_root (h : IsUpperFunctional D p) {t : M} {n : 
     calc p (t ^ (m % n)) ≤ p t ^ (m % n) := h.map_pow_le _ _
       _ ≤ (E * b) ^ (m % n) := pow_le_pow_left₀ (h.nonneg t) h3 _
       _ = E ^ (m % n) * b ^ (m % n) := mul_pow _ _ _
-      _ ≤ E ^ n * b ^ (m % n) := by
-        gcongr
-        exact (Nat.mod_lt _ hn).le
+      _ ≤ E ^ n * b ^ (m % n) := by gcongr; exact (Nat.mod_lt _ hn).le
   rw [h1, h2]
   calc _ ≤ p ((t ^ n) ^ (m / n)) * p (t ^ (m % n)) := h.map_mul_le _ _
     _ ≤ (C * a ^ (m / n)) * (E ^ n * b ^ (m % n)) :=
@@ -290,9 +275,7 @@ theorem IsUpperFunctional.sInf_radiusSet_eq (h : IsUpperFunctional D p) (t : M) 
         (nhds (p (t ^ (n + 1)) ^ (((n + 1 : ℕ) : ℝ)⁻¹))) := by
       have h3 : Continuous fun δ : ℝ => (p (t ^ (n + 1)) + δ) ^ (((n + 1 : ℕ) : ℝ)⁻¹) :=
         (Real.continuous_rpow_const (by positivity)).comp (continuous_const.add continuous_id)
-      have h4 := h3.tendsto 0
-      rw [add_zero] at h4
-      exact h4.mono_left nhdsWithin_le_nhds
+      simpa only [add_zero] using (h3.tendsto 0).mono_left nhdsWithin_le_nhds
     exact ge_of_tendsto h2 (Filter.eventually_of_mem self_mem_nhdsWithin fun δ hδ => h1 δ hδ)
   · -- p(tⁿ)^(1/n) ≤ C^(1/n)·a, and C^(1/n) tends to 1
     rintro a ⟨ha, C, hC⟩
@@ -361,9 +344,7 @@ theorem IsUpperFunctional.exists_localize (h : IsUpperFunctional D p) {f : M} (h
     simp only [hP]
     rw [div_mul_div_comm, ← pow_add]
     gcongr
-    have : s * t * f ^ (n + n) = (s * f ^ n) * (t * f ^ n) := by
-      rw [pow_add]; exact mul_mul_mul_comm _ _ _ _
-    rw [this]
+    rw [pow_add, mul_mul_mul_comm]
     exact h.map_mul_le _ _
   · intro n κ _ t b hb
     have h1 := h.le_sum _ _ (D.mul (f ^ n) hb)
@@ -408,7 +389,6 @@ theorem IsUpperFunctional.exists_map_mul {p₀ : M → ℝ} (h₀ : IsUpperFunct
         IsUpperFunctional.exists_localize hp hf (prop_gauge_radius_pow hp hrad f)
     have hqp := hmin q hq (fun x y c hc hk => hqkeep x y c hc (hkeep x y c hc hk)) hqle
     have h1 := hqk s
-    rw [hqp, hqp, mul_one, inv_mul_eq_div, le_div_iff₀ hf] at h1
-    exact h1
+    rwa [hqp, hqp, mul_one, inv_mul_eq_div, le_div_iff₀ hf] at h1
 
 end Cslib.Covering

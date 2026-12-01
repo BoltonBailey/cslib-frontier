@@ -86,13 +86,13 @@ enc_structure encLyubashevskyExtractInput : LyubashevskyExtractInput where
 /-- Parse every input word with the existing framing conventions; malformed fields have total
 zero/default interpretations. -/
 def decodeLyubashevskyExtractInput (word : List Bool) : LyubashevskyExtractInput :=
-  let dimensions := unframe word
-  let rows := dropFrame word
+  let dimensions := undelimit word
+  let rows := dropDelimited word
   let response (w : List Bool) : Option (List ℤ) :=
     if w.isEmpty then none else some ((frames w.tail).map decodeIntBin)
-  let row (w : List Bool) : LyubashevskyExtractRow := ⟨unframe w, response (dropFrame w)⟩
-  ⟨⟨(unframe dimensions).length, (dropFrame dimensions).length⟩,
-    row (unframe rows), row (dropFrame rows)⟩
+  let row (w : List Bool) : LyubashevskyExtractRow := ⟨undelimit w, response (dropDelimited w)⟩
+  ⟨⟨(undelimit dimensions).length, (dropDelimited dimensions).length⟩,
+    row (undelimit rows), row (dropDelimited rows)⟩
 
 private theorem extractInput_decoder :
     ∃ D : Decoder encLyubashevskyExtractInput, D.decode = decodeLyubashevskyExtractInput := by

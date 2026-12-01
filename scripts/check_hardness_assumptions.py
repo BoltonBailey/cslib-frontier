@@ -2,7 +2,7 @@
 """Keep the named assumptions of security theorems cited, or documented as novel (#5578).
 
 Usage: python3 scripts/check_hardness_assumptions.py [--report | --list] [--update-baseline]
-           [--no-build-check] [--baseline FILE]
+           [--json FILE] [--summary-json] [--no-build-check] [--baseline FILE]
 
 This checks the rule on named assumptions in AGENTS.md, "Security theorems". A security theorem
 may assume named hardness assumptions: Prop-valued definitions documented as assumptions, such as
@@ -76,6 +76,7 @@ assumption. The known cases (#5578 finding 9) are `Cslib.Complexity.MildlyHardOn
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 import json
@@ -423,14 +424,122 @@ def report(problems: Problems, baseline: dict[str, dict[str, str]]) -> str:
     return "\n".join(out)
 
 
-def listing(rows: list[Row], reading: Reading) -> str:
+def _used_by(reading: Reading) -> dict[str, list[str]]:
     used: dict[str, list[str]] = {}
     for theorem, (_, _, _, heads) in reading.theorems.items():
         for h in heads:
             used.setdefault(h, []).append(theorem)
+    return {h: sorted(ts) for h, ts in used.items()}
+
+
+def summary_data(rows: list[Row], reading: Reading, problems: Problems | None = None,
+                 baseline: dict[str, dict[str, str]] | None = None,
+                 results: set[str] | None = None) -> dict:
+    """Machine-readable assumption, theorem, baseline, and stale-entry counts."""
+    counts = Counter(row.status for row in rows)
+    data: dict = {
+        "registered_assumptions": len(rows),
+        "scanned_assumptions": len(reading.assumptions),
+        "status_counts": {s: counts[s] for s in STATUSES},
+        "theorems_with_assumptions": len(reading.theorems),
+        "scanned_theorems": reading.summary.get("theorems", len(reading.theorems)),
+    }
+    if results is not None:
+        data["registered_result_theorems"] = len(results)
+    if problems is not None and baseline is not None:
+        new, stale, unjustified = problems.baseline_differences(baseline)
+        by_section = {s: len(baseline.get(s, {})) for s in SECTIONS}
+        data.update({
+            "baseline_total": sum(by_section.values()),
+            "baseline_by_section": by_section,
+            "errors_count": len(problems.errors),
+            "new_gaps_count": len(new),
+            "stale_baseline_count": len(stale),
+            "stale_baseline": [
+                {"section": s, "name": n, "short_name": short(n)} for s, n in stale
+            ],
+            "unjustified_baseline_count": len(unjustified),
+            "ok": not (problems.errors or new or stale or unjustified),
+        })
+    return data
+
+
+def json_report(mode: str, rows: list[Row], reading: Reading, keys: set[str],
+                problems: Problems | None = None,
+                baseline: dict[str, dict[str, str]] | None = None,
+                results: set[str] | None = None) -> dict:
+    """Full structured export joining inventory rows, theorems, baseline, and drift."""
+    used = _used_by(reading)
+    assumptions = []
+    for row in rows:
+        mod, line, _ = reading.assumptions.get(row.name, ("", 0, ""))
+        row_gaps = (
+            [s for s in ("docstrings", "locators") if row.name in baseline.get(s, {})]
+            if baseline is not None else []
+        )
+        theorems = used.get(row.name, [])
+        assumptions.append({
+            "name": row.name,
+            "short_name": short(row.name),
+            "status": row.status,
+            "module": csp.module_path(mod) if mod else None,
+            "line": line,
+            "inventory_line": row.line,
+            "source": row.source,
+            "cited_keys": cited_keys(row.source, keys),
+            "relation": row.relation,
+            "nonvacuity": row.nonvacuity,
+            "locator_verified": UNVERIFIED not in row.source.lower(),
+            "baseline_sections": row_gaps,
+            "theorem_count": len(theorems),
+            "theorems": theorems,
+        })
+    theorems_out = []
+    for tname in sorted(reading.theorems):
+        mod, line, _, heads = reading.theorems[tname]
+        entry: dict = {
+            "name": tname,
+            "short_name": short(tname),
+            "module": csp.module_path(mod) if mod else None,
+            "line": line,
+            "assumptions": sorted(heads),
+        }
+        if results is not None:
+            entry["in_results_registry"] = tname in results
+        theorems_out.append(entry)
+    payload: dict = {
+        "schema_version": 1,
+        "tool": "check_hardness_assumptions",
+        "mode": mode,
+        "summary": summary_data(rows, reading, problems, baseline, results),
+        "assumptions": assumptions,
+        "theorems": theorems_out,
+    }
+    if problems is not None and baseline is not None:
+        new, stale, unjustified = problems.baseline_differences(baseline)
+        payload["baseline"] = {s: dict(sorted(baseline.get(s, {}).items())) for s in SECTIONS}
+        payload["differences"] = {
+            "errors": list(problems.errors),
+            "new_gaps": [
+                {"section": s, "name": n, "short_name": short(n), "description": d}
+                for s, n, d in new
+            ],
+            "stale_baseline": [
+                {"section": s, "name": n, "short_name": short(n), "why": baseline[s][n]}
+                for s, n in stale
+            ],
+            "unjustified_baseline": [
+                {"section": s, "name": n, "short_name": short(n)} for s, n in unjustified
+            ],
+        }
+    return payload
+
+
+def listing(rows: list[Row], reading: Reading) -> str:
+    used = _used_by(reading)
     out = []
     for row in rows:
-        users = sorted(used.get(row.name, []))
+        users = used.get(row.name, [])
         out.append(f"{short(row.name)} [{row.status}]: {len(users)} theorem(s)")
         out += [f"  {short(u)}" for u in users]
     return "\n".join(out)
@@ -446,22 +555,36 @@ def main(argv: list[str] | None = None) -> int:
                       help="print the inventory with the theorems that rest on each assumption")
     parser.add_argument("--update-baseline", action="store_true",
                         help="record the current gaps, keeping existing justifications")
+    parser.add_argument("--json", metavar="FILE",
+                        help="write structured assumption, theorem, and baseline JSON to FILE "
+                             "(or `-` for stdout)")
+    parser.add_argument("--summary-json", action="store_true",
+                        help="print compact JSON metrics and stale-baseline entries to stdout")
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
     parser.add_argument("--baseline", type=Path, default=BASELINE)
     args = parser.parse_args(argv)
-    if (args.report or args.list) and args.update_baseline:
-        parser.error("--report and --list do not combine with --update-baseline")
+    if (args.report or args.list or args.json or args.summary_json) and args.update_baseline:
+        parser.error("--report, --list, --json and --summary-json do not combine with "
+                     "--update-baseline")
+    if args.json == "-" and args.summary_json:
+        parser.error("--json - and --summary-json both write JSON to stdout")
     targets = ("CslibFrontier",) if args.list else ("CslibFrontier", "CslibFrontierResults")
     if not args.no_build_check and not lo.lake_outputs_current(targets):
         sys.exit(f"build outputs are missing or stale; run `lake build {' '.join(targets)}` "
                  "(or pass --no-build-check)")
     reading = scan(ROOT, lo.DEFAULT_BUILD_DIR, UPSTREAM_BUILD)
     rows, format_errors = parse_inventory(INVENTORY.read_text(encoding="utf-8"))
-    if args.list:
-        print(listing(rows, reading))
-        return 0
     keys = bibliography_keys(BIBLIOGRAPHY.read_text(encoding="utf-8"))
+    stdout_json = args.json == "-" or args.summary_json
+    if args.list:
+        if args.json:
+            csp.write_json(args.json, json_report("list", rows, reading, keys))
+        if args.summary_json:
+            csp.write_json("-", summary_data(rows, reading))
+        elif not stdout_json:
+            print(listing(rows, reading))
+        return 0
     results = registered_result_theorems(ROOT, check_build=not args.no_build_check)
     problems = check(rows, format_errors, reading, keys, results, INVENTORY.parent)
     baseline = load_baseline(args.baseline) if args.baseline.exists() else \
@@ -472,16 +595,24 @@ def main(argv: list[str] | None = None) -> int:
         empty = [f"{s}: {n}" for s in SECTIONS for n, w in updated[s].items() if not w.strip()]
         print(f"Wrote {args.baseline}." + (f" Fill in: {', '.join(empty)}." if empty else ""))
         return 0 if not problems.errors else 1
+    mode_name = "report" if args.report else "enforce"
+    if args.json:
+        csp.write_json(args.json, json_report(mode_name, rows, reading, keys, problems, baseline,
+                                              results))
+    if args.summary_json:
+        csp.write_json("-", summary_data(rows, reading, problems, baseline, results))
     text = report(problems, baseline)
     status = (f"{len(rows)} registered assumption(s), {len(reading.theorems)} theorem(s) resting "
               f"on named assumptions, {sum(len(v) for v in baseline.values())} baseline entries")
     if args.report:
-        print((text + "\n\n" if text else "") + f"{status}; report only, nothing is enforced.")
+        if not stdout_json:
+            print((text + "\n\n" if text else "") + f"{status}; report only, nothing is enforced.")
         return 0
     if text:
         print(text, file=sys.stderr)
         return 1
-    print(f"{status}; every named assumption is registered and documented.")
+    if not stdout_json:
+        print(f"{status}; every named assumption is registered and documented.")
     return 0
 
 

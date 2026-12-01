@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.List.Nodup
@@ -18,7 +20,8 @@ import Mathlib.Tactic.Ring
 
 `List.listsUpTo l r` lists the lists of length at most `r` whose entries come from `l`
 (`List.mem_listsUpTo`). There are at most `(l.length + 1) ^ r` of them
-(`List.length_listsUpTo_le`), so for a fixed `r` the listing has polynomial length.
+(`List.length_listsUpTo_le`), and fewer than `l.length ^ (r + 1)` when `2 ≤ l.length`
+(`List.length_listsUpTo_lt_pow`), so for a fixed `r` the listing has polynomial length.
 
 ## Main definitions
 
@@ -28,6 +31,7 @@ import Mathlib.Tactic.Ring
 
 * `List.mem_listsUpTo`: membership in `List.listsUpTo l r`.
 * `List.length_listsUpTo_le`: there are at most `(l.length + 1) ^ r` such lists.
+* `List.length_listsUpTo_lt_pow`: fewer than `l.length ^ (r + 1)` such lists when `2 ≤ l.length`.
 * `List.nodup_listsUpTo`: over a list without duplicates, the listing has no duplicates.
 -/
 
@@ -67,24 +71,35 @@ theorem length_listsUpTo_le (l : List α) (r : ℕ) :
   induction r with
   | zero => simp [listsUpTo]
   | succ r ih =>
-    simp only [listsUpTo, length_cons, length_flatMap, length_map, map_const', sum_replicate,
-      smul_eq_mul]
+    rw [listsUpTo, length_cons,
+      length_flatMap_of_forall_length_eq (fun _ _ => length_map _)]
     calc l.length * (listsUpTo l r).length + 1
         ≤ l.length * (l.length + 1) ^ r + (l.length + 1) ^ r := by
           gcongr
           exact Nat.one_le_pow _ _ (by omega)
       _ = (l.length + 1) ^ (r + 1) := by ring
 
+/-- With at least two entries to choose from, there are fewer than `l.length ^ (r + 1)` lists of
+length at most `r` (`List.length_listsUpTo_le` gives `(l.length + 1) ^ r` for every `l`). -/
+theorem length_listsUpTo_lt_pow {l : List α} (hl : 2 ≤ l.length) (r : ℕ) :
+    (listsUpTo l r).length < l.length ^ (r + 1) := by
+  induction r with
+  | zero => simp only [listsUpTo, length_singleton, zero_add, pow_one]; omega
+  | succ r ih =>
+    rw [listsUpTo, length_cons,
+      length_flatMap_of_forall_length_eq (fun _ _ => length_map _)]
+    calc l.length * (listsUpTo l r).length + 1
+        < l.length * ((listsUpTo l r).length + 1) := by rw [Nat.mul_add]; omega
+      _ ≤ l.length * l.length ^ (r + 1) := Nat.mul_le_mul_left _ ih
+      _ = l.length ^ (r + 1 + 1) := by ring
+
 /-- Over a list without duplicates, the short lists have no duplicates. -/
 theorem nodup_listsUpTo {l : List α} (hl : l.Nodup) (r : ℕ) : (l.listsUpTo r).Nodup := by
   induction r with
   | zero => simp [listsUpTo]
   | succ r ih =>
-    rw [listsUpTo, nodup_cons, nodup_flatMap]
-    refine ⟨by simp, fun a _ => ih.map cons_injective, ?_⟩
-    refine hl.pairwise_of_forall_ne fun a _ b _ hab P hPa hPb => ?_
-    obtain ⟨Q, -, rfl⟩ := mem_map.1 hPa
-    obtain ⟨Q', -, h⟩ := mem_map.1 hPb
-    exact hab (cons.inj h).1.symm
+    rw [listsUpTo, nodup_cons]
+    exact ⟨by simp, nodup_flatMap_map hl (fun _ => ih)
+      (f := List.cons) fun _ _ _ _ h => List.cons.inj h⟩
 
 end List

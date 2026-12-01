@@ -89,11 +89,9 @@ variable {n : ℕ}
 
 @[ext]
 theorem ext {p q : Partition n} (h : ∀ x y, p.rel x y = q.rel x y) : p = q := by
-  cases p
-  cases q
-  simp only [mk.injEq]
-  funext x y
-  exact h x y
+  rcases p with ⟨rp, _, _, _⟩
+  rcases q with ⟨rq, _, _, _⟩
+  simpa only [mk.injEq] using funext₂ h
 
 instance instDecidableEq (n : ℕ) : DecidableEq (Partition n) := fun p q =>
   if h : ∀ x y : Fin n, p.rel x y = q.rel x y then
@@ -106,12 +104,8 @@ theorem rel_refl (p : Partition n) (x : Fin n) : p.rel x x = true :=
   p.refl x
 
 /-- Boolean symmetry of `p.rel`. -/
-theorem rel_comm (p : Partition n) (x y : Fin n) : p.rel x y = p.rel y x := by
-  cases hxy : p.rel x y <;> cases hyx : p.rel y x
-  · rfl
-  · exact absurd (p.symm hyx) (by simp [hxy])
-  · exact absurd (p.symm hxy) (by simp [hyx])
-  · rfl
+theorem rel_comm (p : Partition n) (x y : Fin n) : p.rel x y = p.rel y x :=
+  Bool.eq_iff_iff.mpr ⟨p.symm, p.symm⟩
 
 /-- View a `Partition n` as a `Setoid (Fin n)`. -/
 @[expose] def toSetoid (p : Partition n) : Setoid (Fin n) where
@@ -157,22 +151,16 @@ theorem classOf_nonempty (p : Partition n) (x : Fin n) : (p.classOf x).Nonempty 
 /-- Two elements have the same equivalence class iff they are related in `p`. -/
 theorem classOf_eq_iff {p : Partition n} {x y : Fin n} :
     p.classOf x = p.classOf y ↔ p.rel x y = true := by
-  constructor
-  · intro h
-    have hy : y ∈ p.classOf x := h ▸ p.self_mem_classOf y
-    exact mem_classOf.mp hy
-  · intro hxy
-    ext z
-    simp only [mem_classOf]
-    exact ⟨fun hxz => p.trans (p.symm hxy) hxz, fun hyz => p.trans hxy hyz⟩
+  refine ⟨fun h => mem_classOf.mp (h ▸ p.self_mem_classOf y : y ∈ p.classOf x), fun hxy => ?_⟩
+  ext z
+  simp only [mem_classOf]
+  exact ⟨fun hxz => p.trans (p.symm hxy) hxz, fun hyz => p.trans hxy hyz⟩
 
 /-- Unrelated elements have disjoint equivalence classes. -/
 theorem disjoint_classOf_of_rel_eq_false {p : Partition n} {x y : Fin n}
-    (h : p.rel x y = false) : Disjoint (p.classOf x) (p.classOf y) := by
-  refine Finset.disjoint_left.mpr fun z hzx hzy => ?_
-  have hxy : p.rel x y = true := p.trans (mem_classOf.mp hzx) (p.symm (mem_classOf.mp hzy))
-  rw [h] at hxy
-  cases hxy
+    (h : p.rel x y = false) : Disjoint (p.classOf x) (p.classOf y) :=
+  Finset.disjoint_left.mpr fun _ hzx hzy =>
+    Bool.eq_false_iff.mp h (p.trans (mem_classOf.mp hzx) (p.symm (mem_classOf.mp hzy)))
 
 /-- The finite set of equivalence classes (connected components) of `p`. -/
 @[expose] def components (p : Partition n) : Finset (Finset (Fin n)) :=
@@ -206,11 +194,8 @@ theorem numComponents_pos (hn : 0 < n) (p : Partition n) : 0 < p.numComponents :
 /-- The discrete partition on `Fin n` has `n` components. -/
 @[simp]
 theorem numComponents_discrete (n : ℕ) : (discrete n).numComponents = n := by
-  unfold numComponents components
-  rw [Finset.card_image_of_injective]
-  · exact Finset.card_fin n
-  · intro x y h
-    exact rel_discrete_eq_true.mp (classOf_eq_iff.mp h)
+  simpa [numComponents, components] using Finset.card_image_of_injective Finset.univ
+    fun x y h => rel_discrete_eq_true.mp (classOf_eq_iff.mp h)
 
 /-- Merge the equivalence classes of `x` and `y` in `p`. -/
 @[expose] def merge (p : Partition n) (x y : Fin n) : Partition n where
@@ -253,55 +238,33 @@ theorem rel_merge_eq_true {p : Partition n} {x y a b : Fin n} :
 theorem rel_merge_iff_eqvGen {p : Partition n} {x y a b : Fin n} :
     (p.merge x y).rel a b = true ↔
       Relation.EqvGen (fun u v => p.rel u v = true ∨ (u = x ∧ v = y)) a b := by
-  constructor
-  · intro h
-    rcases rel_merge_eq_true.mp h with hab | ⟨hax, hyb⟩ | ⟨hay, hxb⟩
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · rcases rel_merge_eq_true.mp h with hab | ⟨hax, hyb⟩ | ⟨hay, hxb⟩
     · exact .rel _ _ (.inl hab)
     · exact .trans _ x _ (.rel _ _ (.inl hax))
         (.trans _ y _ (.rel _ _ (.inr ⟨rfl, rfl⟩)) (.rel _ _ (.inl hyb)))
     · exact .trans _ y _ (.rel _ _ (.inl hay))
         (.trans _ x _ (.symm _ _ (.rel _ _ (.inr ⟨rfl, rfl⟩))) (.rel _ _ (.inl hxb)))
-  · intro h
-    induction h with
-    | rel u v huv =>
-      rcases huv with huv | ⟨rfl, rfl⟩
-      · exact rel_merge_eq_true.mpr (.inl huv)
-      · exact rel_merge_eq_true.mpr (.inr (.inl ⟨p.refl u, p.refl v⟩))
-    | refl u => exact (p.merge x y).refl u
-    | symm u v _ ih => exact (p.merge x y).symm ih
-    | trans u v w _ _ ih₁ ih₂ => exact (p.merge x y).trans ih₁ ih₂
-
-@[simp]
-theorem merge_self (p : Partition n) (x : Fin n) : p.merge x x = p := by
-  ext a b
-  cases h : p.rel a b
-  · simp only [rel_merge, h, Bool.false_or, Bool.or_self, Bool.and_eq_false_imp]
-    intro hax
-    cases hxb : p.rel x b
-    · rfl
-    · exact absurd (p.trans hax hxb) (by simp [h])
-  · simp [rel_merge, h]
+  · refine (p.merge x y).toSetoid.iseqv.eqvGen_iff.mp (h.mono ?_)
+    rintro u v (huv | ⟨rfl, rfl⟩)
+    exacts [rel_merge_eq_true.mpr (.inl huv),
+      rel_merge_eq_true.mpr (.inr (.inl ⟨p.refl u, p.refl v⟩))]
 
 theorem merge_comm (p : Partition n) (x y : Fin n) : p.merge x y = p.merge y x := by
   ext a b
-  simp only [rel_merge]
-  cases p.rel a b <;> cases p.rel a x <;> cases p.rel y b <;>
-    cases p.rel a y <;> cases p.rel x b <;> rfl
+  simp only [rel_merge, Bool.or_assoc, Bool.or_comm (x := p.rel a x && p.rel y b)]
 
 /-- Merging two already-equivalent elements leaves the partition unchanged. -/
 theorem merge_of_rel {p : Partition n} {x y : Fin n} (h : p.rel x y = true) :
     p.merge x y = p := by
   ext a b
-  cases hab : p.rel a b
-  · simp only [rel_merge, hab, Bool.false_or, Bool.or_eq_false_iff, Bool.and_eq_false_imp]
-    refine ⟨fun hax => ?_, fun hay => ?_⟩
-    · cases hyb : p.rel y b
-      · rfl
-      · exact absurd (p.trans (p.trans hax h) hyb) (by simp [hab])
-    · cases hxb : p.rel x b
-      · rfl
-      · exact absurd (p.trans (p.trans hay (p.symm h)) hxb) (by simp [hab])
-  · simp [rel_merge, hab]
+  refine Bool.eq_iff_iff.mpr ⟨fun hm => ?_, fun hab => rel_merge_eq_true.mpr (.inl hab)⟩
+  rcases rel_merge_eq_true.mp hm with hab | ⟨hax, hyb⟩ | ⟨hay, hxb⟩
+  exacts [hab, p.trans (p.trans hax h) hyb, p.trans (p.trans hay (p.symm h)) hxb]
+
+@[simp]
+theorem merge_self (p : Partition n) (x : Fin n) : p.merge x x = p :=
+  merge_of_rel (p.refl x)
 
 /-- Redundant merges preserve the number of components. -/
 theorem numComponents_merge_of_rel {p : Partition n} {x y : Fin n} (h : p.rel x y = true) :
@@ -313,23 +276,15 @@ private theorem classOf_merge_eq_union {p : Partition n} {x y z : Fin n}
     (p.merge x y).classOf z = p.classOf x ∪ p.classOf y := by
   ext w
   simp only [mem_classOf, Finset.mem_union, rel_merge_eq_true]
-  rcases hz with hzx | hzy
-  · constructor
-    · rintro (hzw | ⟨_, hyw⟩ | ⟨_, hxw⟩)
-      · exact .inl (p.trans (p.symm hzx) hzw)
-      · exact .inr hyw
-      · exact .inl hxw
-    · rintro (hxw | hyw)
-      · exact .inl (p.trans hzx hxw)
-      · exact .inr (.inl ⟨hzx, hyw⟩)
-  · constructor
-    · rintro (hzw | ⟨_, hyw⟩ | ⟨_, hxw⟩)
-      · exact .inr (p.trans (p.symm hzy) hzw)
-      · exact .inr hyw
-      · exact .inl hxw
-    · rintro (hxw | hyw)
-      · exact .inr (.inr ⟨hzy, hxw⟩)
-      · exact .inl (p.trans hzy hyw)
+  rcases hz with hzx | hzy <;> constructor
+  · rintro (hzw | ⟨_, hyw⟩ | ⟨_, hxw⟩)
+    exacts [.inl (p.trans (p.symm hzx) hzw), .inr hyw, .inl hxw]
+  · rintro (hxw | hyw)
+    exacts [.inl (p.trans hzx hxw), .inr (.inl ⟨hzx, hyw⟩)]
+  · rintro (hzw | ⟨_, hyw⟩ | ⟨_, hxw⟩)
+    exacts [.inr (p.trans (p.symm hzy) hzw), .inr hyw, .inl hxw]
+  · rintro (hxw | hyw)
+    exacts [.inr (.inr ⟨hzy, hxw⟩), .inl (p.trans hzy hyw)]
 
 private theorem classOf_merge_of_not_rel {p : Partition n} {x y z : Fin n}
     (hzx : p.rel z x = false) (hzy : p.rel z y = false) :
@@ -347,32 +302,15 @@ private theorem components_merge (p : Partition n) (x y : Fin n) :
   · rintro ⟨z, rfl⟩
     cases hzx : p.rel z x
     · cases hzy : p.rel z y
-      · right
-        rw [classOf_merge_of_not_rel hzx hzy]
-        refine ⟨?_, ?_, z, rfl⟩
-        · intro heq
-          have h := classOf_eq_iff.mp heq
-          rw [hzy] at h
-          cases h
-        · intro heq
-          have h := classOf_eq_iff.mp heq
-          rw [hzx] at h
-          cases h
-      · left
-        exact classOf_merge_eq_union (.inr hzy)
-    · left
-      exact classOf_merge_eq_union (.inl hzx)
+      · rw [classOf_merge_of_not_rel hzx hzy]
+        exact .inr ⟨fun heq => by simp [classOf_eq_iff.mp heq] at hzy,
+          fun heq => by simp [classOf_eq_iff.mp heq] at hzx, z, rfl⟩
+      · exact .inl (classOf_merge_eq_union (.inr hzy))
+    · exact .inl (classOf_merge_eq_union (.inl hzx))
   · rintro (rfl | ⟨hcy, hcx, z, rfl⟩)
     · exact ⟨x, classOf_merge_eq_union (.inl (p.refl x))⟩
-    · have hzx : p.rel z x = false := by
-        cases h : p.rel z x
-        · rfl
-        · exact absurd (classOf_eq_iff.mpr h) hcx
-      have hzy : p.rel z y = false := by
-        cases h : p.rel z y
-        · rfl
-        · exact absurd (classOf_eq_iff.mpr h) hcy
-      exact ⟨z, classOf_merge_of_not_rel hzx hzy⟩
+    · exact ⟨z, classOf_merge_of_not_rel (Bool.eq_false_iff.mpr fun h => hcx (classOf_eq_iff.mpr h))
+        (Bool.eq_false_iff.mpr fun h => hcy (classOf_eq_iff.mpr h))⟩
 
 /-- Merging two distinct equivalence classes decreases the number of components by exactly `1`. -/
 theorem numComponents_merge_of_not_rel {p : Partition n} {x y : Fin n}
@@ -381,31 +319,17 @@ theorem numComponents_merge_of_not_rel {p : Partition n} {x y : Fin n}
   unfold numComponents
   rw [components_merge]
   have hne : p.classOf y ≠ p.classOf x := fun heq => by
-    have hyx := classOf_eq_iff.mp heq
-    rw [p.symm hyx] at h
-    cases h
-  have hunion_not_mem : p.classOf x ∪ p.classOf y ∉ p.components := by
-    intro hm
-    obtain ⟨z, hz⟩ := mem_components.mp hm
-    have hzx : p.rel z x = true := by
-      have hx : x ∈ p.classOf z := hz ▸ Finset.mem_union_left _ (p.self_mem_classOf x)
-      exact mem_classOf.mp hx
-    have hzy : p.rel z y = true := by
-      have hy : y ∈ p.classOf z := hz ▸ Finset.mem_union_right _ (p.self_mem_classOf y)
-      exact mem_classOf.mp hy
-    have hxy := p.trans (p.symm hzx) hzy
-    rw [h] at hxy
-    cases hxy
+    simp [p.symm (classOf_eq_iff.mp heq)] at h
   have hunion_not_erase :
-      p.classOf x ∪ p.classOf y ∉ (p.components.erase (p.classOf x)).erase (p.classOf y) :=
-    fun hm => hunion_not_mem (Finset.erase_subset _ _ (Finset.erase_subset _ _ hm))
-  rw [Finset.card_insert_of_notMem hunion_not_erase]
-  have hy_mem : p.classOf y ∈ p.components.erase (p.classOf x) :=
-    Finset.mem_erase.mpr ⟨hne, p.classOf_mem_components y⟩
-  have hx_mem : p.classOf x ∈ p.components := p.classOf_mem_components x
-  have hcard₁ := Finset.card_erase_add_one hy_mem
-  have hcard₂ := Finset.card_erase_add_one hx_mem
-  omega
+      p.classOf x ∪ p.classOf y ∉ (p.components.erase (p.classOf x)).erase (p.classOf y) := by
+    intro hm
+    obtain ⟨z, hz⟩ := mem_components.mp (Finset.erase_subset _ _ (Finset.erase_subset _ _ hm))
+    have hzx := mem_classOf.mp (hz ▸ Finset.mem_union_left _ (p.self_mem_classOf x))
+    have hzy := mem_classOf.mp (hz ▸ Finset.mem_union_right _ (p.self_mem_classOf y))
+    simp [p.trans (p.symm hzx) hzy] at h
+  rw [Finset.card_insert_of_notMem hunion_not_erase,
+    Finset.card_erase_add_one (Finset.mem_erase.mpr ⟨hne, p.classOf_mem_components y⟩),
+    Finset.card_erase_add_one (p.classOf_mem_components x)]
 
 end Partition
 
@@ -464,9 +388,8 @@ theorem runClient_connectIfNew {n : ℕ} (x y : Fin n) (p : Partition n) :
       else
         (true, p.merge x y, [.same x y, .union x y]) := by
   unfold connectIfNew same union
-  cases h : p.rel x y
-  · simp [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.runClient_lift, spec, h]
-  · simp [StateTransitionSpec.runClient_lift_bind', spec, h]
+  cases h : p.rel x y <;>
+    simp [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.runClient_lift, spec, h]
 
 /-- Single-pass spanning-forest client (the cycle-filtering loop shared with Kruskal's algorithm)
 parameterized over an arbitrary edge type `E` with endpoint map `endpts : E → Fin n × Fin n`: scan
@@ -492,11 +415,7 @@ theorem eval_spanningForestEdges_cons {n : ℕ} {E : Type} (endpts : E → Fin n
       let rest := eval (spec n) (spanningForestEdges endpts es) (p.merge (endpts e).1 (endpts e).2)
       (if !p.rel (endpts e).1 (endpts e).2 then e :: rest.1 else rest.1, rest.2) := by
   simp only [spanningForestEdges, union, eval_lift_bind', spec]
-  change eval (spec n)
-      ((spanningForestEdges endpts es).bind fun rest =>
-        pure (if !p.rel (endpts e).1 (endpts e).2 then e :: rest else rest))
-      (p.merge (endpts e).1 (endpts e).2) = _
-  rw [eval_bind, eval_pure']
+  rw [← PFunctor.FreeM.bind_eq_bind, eval_bind, eval_pure']
 
 /-- Exact operation history issued by `spanningForestEdges endpts es`: one `Op.union` call per input
 edge in order. -/
@@ -507,15 +426,10 @@ theorem runClient_spanningForestEdges_history {n : ℕ} {E : Type} (endpts : E �
   induction es generalizing p with
   | nil => rfl
   | cons e es ih =>
-    simp only [spanningForestEdges, union, spec, List.map_cons]
-    change Op.union (endpts e).1 (endpts e).2 ::
-        (spec n).clientHistory (p.merge (endpts e).1 (endpts e).2)
-          ((spanningForestEdges endpts es) >>= fun rest =>
-            pure (if !p.rel (endpts e).1 (endpts e).2 then e :: rest else rest)) =
-      Op.union (endpts e).1 (endpts e).2 ::
-        List.map (fun e => Op.union (endpts e).1 (endpts e).2) es
-    rw [StateTransitionSpec.clientHistory_bind, ih, StateTransitionSpec.clientHistory_pure,
+    rw [spanningForestEdges, StateTransitionSpec.clientHistory_bind,
+      StateTransitionSpec.clientHistory_bind, ih, StateTransitionSpec.clientHistory_pure,
       List.append_nil]
+    rfl
 
 /-- `spanningForestEdges endpts es` issues `es.length` operations. -/
 theorem runClient_spanningForestEdges_length {n : ℕ} {E : Type} (endpts : E → Fin n × Fin n)
@@ -531,10 +445,9 @@ theorem spanningForestEdges_sublist {n : ℕ} {E : Type} (endpts : E → Fin n �
   | nil => simp
   | cons e es ih =>
     rw [eval_spanningForestEdges_cons]
-    dsimp only
     split
-    · exact List.Sublist.cons_cons e (ih (p.merge (endpts e).1 (endpts e).2))
-    · exact List.Sublist.cons e (ih (p.merge (endpts e).1 (endpts e).2))
+    · exact .cons_cons e (ih _)
+    · exact .cons e (ih _)
 
 /-- Exact conservation law: the final component count plus the number of accepted forest edges
 equals the initial component count. -/
@@ -546,15 +459,10 @@ theorem spanningForestEdges_numComponents_add_length {n : ℕ} {E : Type}
   | nil => simp
   | cons e es ih =>
     rw [eval_spanningForestEdges_cons]
-    dsimp only
     have hrec := ih (p.merge (endpts e).1 (endpts e).2)
     cases hrel : p.rel (endpts e).1 (endpts e).2
-    · simp only [Bool.not_false, ↓reduceIte, List.length_cons]
-      have hmerge := Partition.numComponents_merge_of_not_rel hrel
-      omega
-    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      have hmerge := Partition.numComponents_merge_of_rel hrel
-      omega
+    · simp [← Partition.numComponents_merge_of_not_rel hrel, ← hrec, Nat.add_assoc]
+    · simpa [Partition.numComponents_merge_of_rel hrel] using hrec
 
 /-- The final partition after `spanningForestEdges endpts es` is the exact equivalence closure of
 `p` together with all endpoint pairs in `es`. -/
@@ -566,40 +474,21 @@ theorem spanningForestEdges_rel_iff_eqvGen {n : ℕ} {E : Type} (endpts : E → 
   induction es generalizing p with
   | nil =>
     simp only [eval_spanningForestEdges_nil, List.not_mem_nil, false_and, exists_false, or_false]
-    constructor
-    · exact fun h => .rel _ _ h
-    · intro h
-      induction h with
-      | rel _ _ huv => exact huv
-      | refl u => exact p.refl u
-      | symm _ _ _ ih => exact p.symm ih
-      | trans _ _ _ _ _ ih₁ ih₂ => exact p.trans ih₁ ih₂
+    exact p.toSetoid.iseqv.eqvGen_iff.symm
   | cons e es ih =>
     rw [eval_spanningForestEdges_cons, ih (p.merge (endpts e).1 (endpts e).2)]
-    clear ih
-    constructor
-    · intro h
-      induction h with
-      | rel u v huv =>
-        rcases huv with huv | ⟨f, hf, rfl, rfl⟩
-        · exact (Partition.rel_merge_iff_eqvGen.mp huv).mono fun w z hwz =>
-            hwz.elim .inl fun ⟨hw, hz⟩ => .inr ⟨e, List.mem_cons_self, hw, hz⟩
-        · exact .rel _ _ (.inr ⟨f, List.mem_cons_of_mem e hf, rfl, rfl⟩)
-      | refl u => exact .refl u
-      | symm _ _ _ ih' => exact .symm _ _ ih'
-      | trans _ _ _ _ _ ih₁ ih₂ => exact .trans _ _ _ ih₁ ih₂
-    · intro h
-      induction h with
-      | rel u v huv =>
-        rcases huv with huv | ⟨f, hf, rfl, rfl⟩
-        · exact .rel _ _ (.inl (Partition.rel_merge_eq_true.mpr (.inl huv)))
-        · rcases List.mem_cons.mp hf with rfl | hmem
-          · exact .rel _ _ (.inl (Partition.rel_merge_eq_true.mpr
-              (.inr (.inl ⟨p.refl (endpts f).1, p.refl (endpts f).2⟩))))
-          · exact .rel _ _ (.inr ⟨f, hmem, rfl, rfl⟩)
-      | refl u => exact .refl u
-      | symm _ _ _ ih' => exact .symm _ _ ih'
-      | trans _ _ _ _ _ ih₁ ih₂ => exact .trans _ _ _ ih₁ ih₂
+    refine ⟨fun h => (Relation.EqvGen.equivalence _).eqvGen_iff.mp (h.mono ?_),
+      fun h => h.mono ?_⟩
+    · rintro u v (huv | ⟨f, hf, rfl, rfl⟩)
+      · exact (Partition.rel_merge_iff_eqvGen.mp huv).mono fun w z hwz =>
+          hwz.elim .inl fun ⟨hw, hz⟩ => .inr ⟨e, List.mem_cons_self, hw, hz⟩
+      · exact .rel _ _ (.inr ⟨f, List.mem_cons_of_mem e hf, rfl, rfl⟩)
+    · rintro u v (huv | ⟨f, hf, rfl, rfl⟩)
+      · exact .inl (Partition.rel_merge_eq_true.mpr (.inl huv))
+      · rcases List.mem_cons.mp hf with rfl | hmem
+        · exact .inl (Partition.rel_merge_eq_true.mpr
+            (.inr (.inl ⟨p.refl (endpts f).1, p.refl (endpts f).2⟩)))
+        · exact .inr ⟨f, hmem, rfl, rfl⟩
 
 /-- Discarding cycle edges preserves connectivity: running `spanningForestEdges` on the retained
 forest edges reaches the exact same partition as running it on `es`. -/
@@ -612,12 +501,8 @@ theorem spanningForestEdges_idempotent_partition {n : ℕ} {E : Type} (endpts : 
   | nil => rfl
   | cons e es ih =>
     rw [eval_spanningForestEdges_cons]
-    dsimp only
     cases hrel : p.rel (endpts e).1 (endpts e).2
-    · simp only [Bool.not_false, ↓reduceIte, eval_spanningForestEdges_cons]
-      exact ih (p.merge (endpts e).1 (endpts e).2)
-    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      rw [Partition.merge_of_rel hrel]
-      exact ih p
+    · simpa [hrel] using ih (p.merge (endpts e).1 (endpts e).2)
+    · simpa [hrel, Partition.merge_of_rel hrel] using ih p
 
 end Cslib.DataStructure.DisjointSet

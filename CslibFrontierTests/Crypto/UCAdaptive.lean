@@ -14,8 +14,10 @@ protocol `P_coin`, ideal functionality `F_coin` (`F_coin_toStatic_eq`), and corr
 `F_corrTrack`:
 
 * Router unit tests checking `.static` vs `.adaptive`, `.nonErasing` vs `.erasing`, and `.status`.
-* Concrete `corruptAdv` witness (`PolyBounded`, `.status` reports `{0, 1}` in `.adaptive` mode)
-  and `.corrupt` branch check for `adaptiveExec_static_eq_adaptive_of_noCorrupt`
+* Concrete `corruptAdv` witness (`PolyBounded`, `.status` reports `{0, 1}` in `.adaptive` mode),
+  a reply-dependent adaptive corruption witness (`replyCorruptAdv`, `replyCorrupt_adaptiveExec`)
+  that corrupts party `0` or party `1` depending on the polled coin and checks `.status` and the
+  reported state, and a `.corrupt` branch check for `adaptiveExec_static_eq_adaptive_of_noCorrupt`
   (`corruptPre_static_eq_adaptive`).
 * Static embedding checks (`static_embedding_check`, `staticCheckEnv_toAdaptive_polyBounded`,
   `static_adaptive_embedding_check`) via `AdaptiveAdversary.ofStatic` and `Environment.toAdaptive`.
@@ -224,6 +226,357 @@ theorem corruptAdv_adaptiveExec_status (κ : ℕ) (z : List Bool) :
       AdaptiveProtocol.corruptionReport]; rfl
   simpa using h
 
+/-! ### Reply-dependent adaptive corruption witness -/
+
+/-- Adaptive adversary with empty initial corruptions that chooses which party to corrupt based on
+a coin reply supplied by the environment: `true` corrupts party `0`, while `false` corrupts party
+`1`. -/
+def replyCorruptAdv :
+    AdaptiveAdversary 2 CoinIn Bool Unit Unit (Option Bool)
+      Bool (AdaptiveNetR Bool Unit (Option Bool)) where
+  initial _ := ∅
+  machine _ := {
+    State := Unit
+    init := pure ()
+    handle b _ := do
+      let r ← ProbOracleComp.query
+        (spec := netSpec (AdaptiveNetQ 2 CoinIn Unit) (AdaptiveNetR Bool Unit (Option Bool)))
+        (.corrupt (if b then 0 else 1))
+      pure (r, ()) }
+
+/-- Environment that triggers `(0, .go)` to sample a coin, erases party `0`'s view via
+`(0, .erase)`, reads the coin via `(1, .poll)`, rejects a dropped `none` reply with `false`, and
+on `some b` forwards `b` to `replyCorruptAdv` so it adaptively corrupts party `0` (on `true`) or
+party `1` (on `false`), queries `.status`, and evaluates `check`. -/
+def replyCorruptEnv
+    (check : Bool → AdaptiveNetR Bool Unit (Option Bool) → Finset (Fin 2) → Bool) :
+    AdaptiveEnvironment 2 CoinIn Bool Bool (AdaptiveNetR Bool Unit (Option Bool)) :=
+  fun _ _ => do
+    let _ ← ProbOracleComp.query
+      (spec := adaptiveExecSpec 2 CoinIn Bool Bool (AdaptiveNetR Bool Unit (Option Bool)))
+      (.inl (.party 0 .go))
+    let _ ← ProbOracleComp.query
+      (spec := adaptiveExecSpec 2 CoinIn Bool Bool (AdaptiveNetR Bool Unit (Option Bool)))
+      (.inl (.party 0 .erase))
+    let polled ← ProbOracleComp.query
+      (spec := adaptiveExecSpec 2 CoinIn Bool Bool (AdaptiveNetR Bool Unit (Option Bool)))
+      (.inl (.party 1 .poll))
+    match polled with
+    | none => pure false
+    | some b =>
+      let rep ← ProbOracleComp.query
+        (spec := adaptiveExecSpec 2 CoinIn Bool Bool (AdaptiveNetR Bool Unit (Option Bool)))
+        (.inr b)
+      let C ← ProbOracleComp.query
+        (spec := adaptiveExecSpec 2 CoinIn Bool Bool (AdaptiveNetR Bool Unit (Option Bool)))
+        (.inl .status)
+      pure (check b rep C)
+
+private def replyCorruptTail
+    (check : Bool → AdaptiveNetR Bool Unit (Option Bool) → Finset (Fin 2) → Bool) (κ : ℕ) :
+    ProbOracleComp (adaptiveProtocolSpec 2 CoinIn Bool Unit Unit (Option Bool))
+      (Bool × (liftAdaptiveAdversary (n := 2) (In := CoinIn) (Out := Bool)
+        (replyCorruptAdv.machine κ)).State) :=
+  ProbOracleComp.query
+      (spec := adaptiveProtocolSpec 2 CoinIn Bool Unit Unit (Option Bool))
+      (.inl (.party 0 .erase)) >>= fun _ =>
+  ProbOracleComp.query
+      (spec := adaptiveProtocolSpec 2 CoinIn Bool Unit Unit (Option Bool))
+      (.inl (.party 1 .poll)) >>= fun (polled : Option Bool) =>
+  match polled with
+  | none => pure (false, ())
+  | some b =>
+    ProbOracleComp.query
+        (spec := adaptiveProtocolSpec 2 CoinIn Bool Unit Unit (Option Bool))
+        (.inr (.corrupt (if b then 0 else 1))) >>=
+      fun (rep : AdaptiveNetR Bool Unit (Option Bool)) =>
+    ProbOracleComp.query
+        (spec := adaptiveProtocolSpec 2 CoinIn Bool Unit Unit (Option Bool))
+        (.inl .status) >>= fun (C : Finset (Fin 2)) =>
+    pure (check b rep C, ())
+
+private theorem replyCorrupt_runA
+    (check : Bool → AdaptiveNetR Bool Unit (Option Bool) → Finset (Fin 2) → Bool)
+    (κ : ℕ) (z : List Bool) :
+    (liftAdaptiveAdversary (n := 2) (In := CoinIn) (Out := Bool)
+        (replyCorruptAdv.machine κ)).runFrom (replyCorruptEnv check κ z) () =
+      ProbOracleComp.query
+        (spec := adaptiveProtocolSpec 2 CoinIn Bool Unit Unit (Option Bool))
+        (.inl (.party 0 .go)) >>= fun _ => replyCorruptTail check κ := by
+  let A := liftAdaptiveAdversary (n := 2) (In := CoinIn) (Out := Bool)
+    (replyCorruptAdv.machine κ)
+  let sA : A.State := ()
+  have hA_inl (q : AdaptivePartyQ 2 CoinIn)
+      (k : adaptivePartySpec 2 CoinIn Bool q →
+        ProbOracleComp (adaptiveExecSpec 2 CoinIn Bool Bool
+          (AdaptiveNetR Bool Unit (Option Bool))) Bool) :
+      A.runFrom (ProbOracleComp.query
+          (spec := adaptiveExecSpec 2 CoinIn Bool Bool
+            (AdaptiveNetR Bool Unit (Option Bool))) (.inl q) >>= k) sA =
+        ProbOracleComp.query
+          (spec := adaptiveProtocolSpec 2 CoinIn Bool Unit Unit (Option Bool)) (.inl q) >>=
+          fun r => A.runFrom (k r) sA := by
+    rw [Machine.runFrom_bind, Machine.runFrom_query]
+    have hstep : (A.handle (.inl q)).run sA =
+        (fun r => (r, sA)) <$> ProbOracleComp.query
+          (spec := adaptiveProtocolSpec 2 CoinIn Bool Unit Unit (Option Bool)) (.inl q) := by
+      dsimp only [A, sA, liftAdaptiveAdversary, Machine.liftRight, replyCorruptAdv, StateT.lift,
+        StateT.run]
+      simp only [bind_pure_comp]
+    rw [hstep, bind_map_left]
+  have hA_inr (b : Bool)
+      (k : AdaptiveNetR Bool Unit (Option Bool) →
+        ProbOracleComp (adaptiveExecSpec 2 CoinIn Bool Bool
+          (AdaptiveNetR Bool Unit (Option Bool))) Bool) :
+      A.runFrom (ProbOracleComp.query
+          (spec := adaptiveExecSpec 2 CoinIn Bool Bool
+            (AdaptiveNetR Bool Unit (Option Bool))) (.inr b) >>= k) sA =
+        ProbOracleComp.query
+          (spec := adaptiveProtocolSpec 2 CoinIn Bool Unit Unit (Option Bool))
+          (.inr (.corrupt (if b then 0 else 1))) >>= fun r => A.runFrom (k r) sA := by
+    rw [Machine.runFrom_bind, Machine.runFrom_query]
+    have hstep : (A.handle (.inr b)).run sA =
+        (fun r => (r, sA)) <$> ProbOracleComp.query
+          (spec := adaptiveProtocolSpec 2 CoinIn Bool Unit Unit (Option Bool))
+          (.inr (.corrupt (if b then 0 else 1))) := by
+      dsimp only [A, sA, liftAdaptiveAdversary, Machine.liftRight, replyCorruptAdv, liftAdaptiveNet,
+        Machine.liftRightProgram, StateT.run]
+      simp only [bind_pure_comp, OracleComp.interpret_map]
+      rfl
+    rw [hstep, bind_map_left]
+  dsimp only [replyCorruptEnv, replyCorruptTail]
+  rw [hA_inl]
+  refine bind_congr fun _ => ?_
+  rw [hA_inl]
+  refine bind_congr fun _ => ?_
+  rw [hA_inl]
+  refine bind_congr fun polled => ?_
+  cases polled with
+  | none => exact Machine.runFrom_pure _ _ _
+  | some b =>
+    rw [hA_inr]
+    refine bind_congr fun rep => ?_
+    rw [hA_inl]
+    exact bind_congr fun _ => Machine.runFrom_pure _ _ _
+
+private def replyCorruptMidState (κ : ℕ) (b : Bool) (tr : Fin 2 → List (Option Bool)) :
+    (adaptiveRouter .adaptive (P_coin .erasing) κ ∅).State :=
+  ⟨{ party0 := some b, delivered1 := some b }, ∅, tr⟩
+
+private theorem replyCorrupt_tail
+    (check : Bool → AdaptiveNetR Bool Unit (Option Bool) → Finset (Fin 2) → Bool)
+    (κ : ℕ) (b : Bool) (tr : Fin 2 → List (Option Bool)) :
+    Prod.fst <$> (Equiv.prodAssoc Bool
+        (liftAdaptiveAdversary (n := 2) (In := CoinIn) (Out := Bool)
+          (replyCorruptAdv.machine κ)).State
+        (adaptiveRouter .adaptive (P_coin .erasing) κ ∅).State <$>
+      (adaptiveRouter .adaptive (P_coin .erasing) κ ∅).runFrom
+        (replyCorruptTail check κ) (replyCorruptMidState κ b tr)) =
+      pure (check b (.corrupt (some { current := if b then none else some false, history := none }))
+        (if b then {0} else {1})) := by
+  let A := liftAdaptiveAdversary (n := 2) (In := CoinIn) (Out := Bool)
+    (replyCorruptAdv.machine κ)
+  let sA : A.State := ()
+  let M := adaptiveRouter .adaptive (P_coin .erasing) κ ∅
+  let sM (st : CoinState) (C : Finset (Fin 2)) (tr : Fin 2 → List (Option Bool)) : M.State :=
+    ⟨st, C, tr⟩
+  have hM_step {q : AdaptivePartyQ 2 CoinIn ⊕ AdaptiveNetQ 2 CoinIn Unit}
+      {r : adaptiveProtocolSpec 2 CoinIn Bool Unit Unit (Option Bool) q} {s s' : M.State}
+      (h : (M.handle q).run s = pure (r, s'))
+      (k : adaptiveProtocolSpec 2 CoinIn Bool Unit Unit (Option Bool) q →
+        ProbOracleComp (adaptiveProtocolSpec 2 CoinIn Bool Unit Unit (Option Bool))
+          (Bool × A.State)) :
+      M.runFrom (ProbOracleComp.query q >>= k) s = M.runFrom (k r) s' :=
+    (Machine.runFrom_bind M _ _ s).trans <|
+      (congrArg (· >>= fun x => M.runFrom (k x.1) x.2)
+        ((Machine.runFrom_query M q s).trans h)).trans (pure_bind _ _)
+  have hM_erase (b : Bool) (tr : Fin 2 → List (Option Bool)) :
+      (M.handle (.inl (.party 0 .erase))).run
+          (sM { party0 := some b, delivered1 := some b } ∅ tr) =
+        pure ((none : Option Bool), sM { party0 := none, delivered1 := some b } ∅
+          (fun j => tr j ++ [if j.val = 0 then none else some b])) := by
+    simp only [M, sM, adaptiveRouter, P_coin, StateT.run, Finset.notMem_empty, ↓reduceIte,
+      Fin.val_zero, pure_bind, AdaptiveProtocol.recordSnapshot]
+    rfl
+  have hM_poll (b : Bool) (tr : Fin 2 → List (Option Bool)) :
+      (M.handle (.inl (.party 1 .poll))).run
+          (sM { party0 := none, delivered1 := some b } ∅ tr) =
+        pure ((some b : Option Bool), sM { party0 := none, delivered1 := some b } ∅
+          (fun j => tr j ++ [if j.val = 0 then none else some b])) := by
+    simp only [M, sM, adaptiveRouter, P_coin, StateT.run, Finset.notMem_empty, ↓reduceIte,
+      Fin.val_one, pure_bind, AdaptiveProtocol.recordSnapshot]
+    rfl
+  have hM_corrupt0 (b : Bool) (tr : Fin 2 → List (Option Bool)) :
+      (M.handle (.inr (.corrupt 0))).run
+          (sM { party0 := none, delivered1 := some b } ∅ tr) =
+        pure ((.corrupt (some { current := none, history := none }) :
+            AdaptiveNetR Bool Unit (Option Bool)),
+          sM { party0 := none, delivered1 := some b } {0} tr) := by
+    simp only [M, sM, adaptiveRouter, P_coin, StateT.run, Finset.notMem_empty, ↓reduceIte,
+      AdaptiveProtocol.corruptionReport, Fin.val_zero]
+    rfl
+  have hM_corrupt1 (b : Bool) (tr : Fin 2 → List (Option Bool)) :
+      (M.handle (.inr (.corrupt 1))).run
+          (sM { party0 := none, delivered1 := some b } ∅ tr) =
+        pure ((.corrupt (some { current := some b, history := none }) :
+            AdaptiveNetR Bool Unit (Option Bool)),
+          sM { party0 := none, delivered1 := some b } {1} tr) := by
+    simp only [M, sM, adaptiveRouter, P_coin, StateT.run, Finset.notMem_empty, ↓reduceIte,
+      AdaptiveProtocol.corruptionReport, Fin.val_one, Nat.one_ne_zero]
+    rfl
+  have hM_status (st : CoinState) (C : Finset (Fin 2)) (tr : Fin 2 → List (Option Bool)) :
+      (M.handle (.inl .status)).run (sM st C tr) = pure (C, sM st C tr) := rfl
+  cases b
+  · dsimp only [replyCorruptMidState]
+    have hrun : M.runFrom (replyCorruptTail check κ)
+        (sM { party0 := some false, delivered1 := some false } ∅ tr) =
+        pure ((check false (.corrupt (some { current := some false, history := none })) {1}, sA),
+          sM { party0 := none, delivered1 := some false } {1}
+            (fun j => (tr j ++ [if j.val = 0 then none else some false]) ++
+              [if j.val = 0 then none else some false])) :=
+      (hM_step (hM_erase false tr) _).trans <|
+        (hM_step (hM_poll false _) _).trans <|
+        (hM_step (hM_corrupt1 false _) _).trans <|
+        (hM_step (hM_status _ _ _) _).trans <|
+        Machine.runFrom_pure _ _ _
+    rw [hrun]
+    simp only [map_pure, Equiv.prodAssoc_apply, Bool.false_eq_true, ↓reduceIte]
+  · dsimp only [replyCorruptMidState]
+    have hrun : M.runFrom (replyCorruptTail check κ)
+        (sM { party0 := some true, delivered1 := some true } ∅ tr) =
+        pure ((check true (.corrupt (some { current := none, history := none })) {0}, sA),
+          sM { party0 := none, delivered1 := some true } {0}
+            (fun j => (tr j ++ [if j.val = 0 then none else some true]) ++
+              [if j.val = 0 then none else some true])) :=
+      (hM_step (hM_erase true tr) _).trans <|
+        (hM_step (hM_poll true _) _).trans <|
+        (hM_step (hM_corrupt0 true _) _).trans <|
+        (hM_step (hM_status _ _ _) _).trans <|
+        Machine.runFrom_pure _ _ _
+    rw [hrun]
+    simp only [map_pure, Equiv.prodAssoc_apply, ↓reduceIte]
+
+private def replyCorruptInitState (κ : ℕ) :
+    (adaptiveRouter .adaptive (P_coin .erasing) κ ∅).State :=
+  ⟨{ party0 := none, delivered1 := none }, ∅, fun _ => [none]⟩
+
+private theorem replyCorrupt_Minit (κ : ℕ) :
+    (adaptiveRouter .adaptive (P_coin .erasing) κ ∅).init = pure (replyCorruptInitState κ) := by
+  have hfold : ∀ s : CoinState,
+      List.foldl (fun acc (_ : Fin 2) => acc) s (List.finRange 2) = s := fun _ => rfl
+  simp only [replyCorruptInitState, adaptiveRouter, P_coin,
+    AdaptiveProtocol.applyInitialCorruptions, Finset.notMem_empty, ↓reduceIte, hfold, pure_bind]
+  congr 1; congr 1; funext i; fin_cases i <;> rfl
+
+private theorem replyCorrupt_Mgo
+    (check : Bool → AdaptiveNetR Bool Unit (Option Bool) → Finset (Fin 2) → Bool) (κ : ℕ) :
+    (adaptiveRouter .adaptive (P_coin .erasing) κ ∅).runFrom
+        (ProbOracleComp.query
+          (spec := adaptiveProtocolSpec 2 CoinIn Bool Unit Unit (Option Bool))
+          (.inl (.party 0 .go)) >>= fun _ => replyCorruptTail check κ)
+        (replyCorruptInitState κ) =
+      ProbOracleComp.sample (ProbComp.unifFin 1) >>= fun c =>
+        (adaptiveRouter .adaptive (P_coin .erasing) κ ∅).runFrom (replyCorruptTail check κ)
+          (replyCorruptMidState κ (decide (c = 0)) (fun _ => [none, some (decide (c = 0))])) := by
+  let M := adaptiveRouter .adaptive (P_coin .erasing) κ ∅
+  rw [Machine.runFrom_bind, Machine.runFrom_query]
+  have hstep : (M.handle (.inl (.party 0 .go))).run (replyCorruptInitState κ) =
+      (fun c : Fin 2 =>
+        ((none : Option Bool),
+          replyCorruptMidState κ (decide (c = 0)) (fun _ => [none, some (decide (c = 0))]))) <$>
+        ProbOracleComp.sample (ProbComp.unifFin 1) := by
+    simp only [M, replyCorruptInitState, replyCorruptMidState, adaptiveRouter, P_coin, StateT.run,
+      Finset.notMem_empty, ↓reduceIte, Fin.val_zero, Option.isNone_none, Bool.and_self, and_self,
+      bind_pure_comp, Functor.map_map, AdaptiveProtocol.recordSnapshot, ite_self]
+    rfl
+  exact (congrArg (· >>= fun x => M.runFrom (replyCorruptTail check κ) x.2) hstep).trans
+    (bind_map_left _ _ _)
+
+private theorem replyCorruptEnv_eq
+    (check : Bool → AdaptiveNetR Bool Unit (Option Bool) → Finset (Fin 2) → Bool)
+    (κ : ℕ) (z : List Bool) :
+    adaptiveExec .adaptive (P_coin .erasing) replyCorruptAdv (replyCorruptEnv check) κ z =
+      (ProbComp.unifFin 1 >>= fun c =>
+        pure (check (decide (c = 0))
+          (.corrupt (some ⟨if decide (c = 0) then none else some false, none⟩))
+          (if decide (c = 0) then {0} else {1}))) := by
+  let A := liftAdaptiveAdversary (n := 2) (In := CoinIn) (Out := Bool)
+    (replyCorruptAdv.machine κ)
+  let sA : A.State := ()
+  let M := adaptiveRouter .adaptive (P_coin .erasing) κ ∅
+  rw [adaptiveExec, Machine.run]
+  change Machine.closeProgram (do
+    let s ← ProbOracleComp.sample (A.comp M).init
+    Prod.fst <$> (A.comp M).runFrom (replyCorruptEnv check κ z) s) = _
+  let sAM : (A.comp M).State := (sA, replyCorruptInitState κ)
+  have hinit : (A.comp M).init = pure sAM := by
+    rw [Machine.comp_init, replyCorrupt_Minit κ]
+    have hinitA : A.init = pure sA := rfl
+    rw [hinitA]
+    simp only [pure_bind]
+    rfl
+  rw [hinit, ProbOracleComp.sample_pure, pure_bind]
+  dsimp only [sAM]
+  rw [Machine.runFrom_comp, replyCorrupt_runA check κ z, replyCorrupt_Mgo check κ, map_bind]
+  change Machine.closeProgram ((Prod.fst : Bool × A.State × M.State → Bool) <$> _) = _
+  rw [map_bind, Machine.closeProgram_bind, Machine.closeProgram_sample]
+  refine bind_congr fun c => ?_
+  rw [replyCorrupt_tail check κ (decide (c = 0)) _, Machine.closeProgram_pure]
+
+private theorem replyCorruptEnv_eval
+    (check : Bool → AdaptiveNetR Bool Unit (Option Bool) → Finset (Fin 2) → Bool)
+    (κ : ℕ) (z : List Bool) :
+    (adaptiveExec .adaptive (P_coin .erasing) replyCorruptAdv (replyCorruptEnv check) κ z).eval
+        true =
+      (if check true (.corrupt (some { current := none, history := none })) {0} then 1 else 0) *
+          (1 / 2) +
+        (if check false (.corrupt (some { current := some false, history := none })) {1}
+          then 1 else 0) * (1 / 2) := by
+  rw [replyCorruptEnv_eq]
+  simp only [ProbComp.eval_bind, ProbComp.eval_unifFin, ProbComp.eval_pure]
+  rw [PMF.bind_apply, tsum_fintype, Fin.sum_univ_two]
+  simp only [decide_true, Fin.isValue, Fin.one_eq_zero_iff, Nat.reduceEqDiff, decide_false,
+    PMF.pure_apply, Probability.PMF.uniformOfFintype_apply, ↓reduceIte, Bool.false_eq_true,
+    Fintype.card_fin, one_div]
+  cases check true (.corrupt (some { current := none, history := none })) {0} <;>
+    cases check false (.corrupt (some { current := some false, history := none })) {1} <;>
+    simp
+
+/-- In `.adaptive` mode, `replyCorruptAdv` corrupts party `0` (reporting erased view `none` and
+status `{0}`) when the polled coin is `true`, and party `1` (reporting retained view `some false`
+and status `{1}`) when the polled coin is `false`. Both branches occur with probability `1 / 2`,
+and the joint status-and-report check succeeds with probability `1`. -/
+theorem replyCorrupt_adaptiveExec (κ : ℕ) (z : List Bool) :
+    (adaptiveExec .adaptive (P_coin .erasing) replyCorruptAdv
+        (replyCorruptEnv fun b rep C =>
+          if b then
+            decide (C = ({0} : Finset (Fin 2)) ∧
+              rep = .corrupt (some { current := none, history := none }))
+          else
+            decide (C = ({1} : Finset (Fin 2)) ∧
+              rep = .corrupt (some { current := some false, history := none })))
+        κ z).eval true = 1 ∧
+      (adaptiveExec .adaptive (P_coin .erasing) replyCorruptAdv
+        (replyCorruptEnv fun _ rep C =>
+          decide (C = ({0} : Finset (Fin 2)) ∧
+            rep = .corrupt (some { current := none, history := none })))
+        κ z).eval true = 1 / 2 ∧
+      (adaptiveExec .adaptive (P_coin .erasing) replyCorruptAdv
+        (replyCorruptEnv fun _ rep C =>
+          decide (C = ({1} : Finset (Fin 2)) ∧
+            rep = .corrupt (some { current := some false, history := none })))
+        κ z).eval true = 1 / 2 := by
+  have hne : ({0} : Finset (Fin 2)) ≠ ({1} : Finset (Fin 2)) := by decide
+  refine ⟨?_, ?_, ?_⟩
+  · rw [replyCorruptEnv_eval]
+    simp only [and_self, decide_true, Bool.false_eq_true, ↓reduceIte, one_mul, ENNReal.add_halves]
+  · rw [replyCorruptEnv_eval]
+    simp only [and_self, decide_true, ↓reduceIte, one_mul, hne.symm, false_and, decide_false,
+      Bool.false_eq_true, zero_mul, add_zero]
+  · rw [replyCorruptEnv_eval]
+    simp only [and_self, decide_true, ↓reduceIte, one_mul, hne, false_and, decide_false,
+      Bool.false_eq_true, zero_mul, zero_add]
+
 /-- Adversary that initially corrupts `{1}` and sends only `.corrupt 1` (`NoNewCorrupt`). -/
 def corruptPreAdv :
     AdaptiveAdversary 2 CoinIn Bool Unit Unit (Option Bool)
@@ -359,7 +712,7 @@ theorem static_embedding_check (κ : ℕ) (z : List Bool) :
       ↓reduceIte, Fin.val_zero, Option.isNone_none, Bool.and_self, and_self, bind_pure_comp]
   have hM1 (s : CoinState) : (M.handle (.inr (.inl (1, .poll)))).run s =
       pure (.inl s.delivered1, s) := by
-    simp only [M, corruptRouter, AdaptiveProtocol.toStatic, P_coin, hmem, ↓reduceIte,
+    simp only [M, corruptRouter, routeNet, AdaptiveProtocol.toStatic, P_coin, hmem, ↓reduceIte,
       StateT.run, Fin.val_one]; rfl
   have htail (b' : Bool) : Prod.fst <$> (Equiv.prodAssoc Bool A.State M.State <$> M.runFrom
       (ProbOracleComp.query

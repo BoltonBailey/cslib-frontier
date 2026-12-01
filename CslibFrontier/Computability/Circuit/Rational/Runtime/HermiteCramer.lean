@@ -136,9 +136,7 @@ theorem length_hermiteRows (nodes : List ℤ) (J : ℕ) :
 /-- Every row of `hermiteRows nodes J` has length `nodes.length * J`. -/
 theorem length_of_mem_hermiteRows {nodes : List ℤ} {J : ℕ} {row : List ℤ}
     (hrow : row ∈ hermiteRows nodes J) : row.length = nodes.length * J := by
-  rw [hermiteRows, List.mem_flatMap] at hrow
-  obtain ⟨_, -, hmem⟩ := hrow
-  obtain ⟨_, -, rfl⟩ := List.mem_map.mp hmem
+  obtain ⟨_, -, _, -, rfl⟩ := by simpa [hermiteRows] using hrow
   simp
 
 /-- `cramerColZeroRows mat rhs` preserves the number of rows of `mat`. -/
@@ -152,15 +150,10 @@ has length `mat.length`. -/
 theorem length_of_mem_cramerColZeroRows {mat : List (List ℤ)} {rhs : List ℤ}
     (hmat : ∀ r ∈ mat, r.length = mat.length) {row : List ℤ}
     (hrow : row ∈ cramerColZeroRows mat rhs) : row.length = mat.length := by
-  rw [cramerColZeroRows, List.mem_map] at hrow
-  obtain ⟨⟨r, k⟩, hmem, rfl⟩ := hrow
+  obtain ⟨⟨r, k⟩, hmem, rfl⟩ := List.mem_map.mp hrow
   have hr_mem : r ∈ mat := (List.mem_zipIdx hmem).2.2 ▸ List.getElem_mem _
-  have hr_len : r.length = mat.length := hmat r hr_mem
-  have hpos : 0 < mat.length := by
-    rcases mat with _ | ⟨_, _⟩
-    · simp at hr_mem
-    · simp
-  simp only [List.length_cons, List.length_tail, hr_len]
+  have := List.length_pos_of_mem hr_mem
+  simp only [List.length_cons, List.length_tail, hmat r hr_mem]
   omega
 
 /-- Every row of `cramerColZeroRows (hermiteRows nodes J) rhs` has length `nodes.length * J`. -/
@@ -197,10 +190,9 @@ theorem rowEntry_hermiteRows (nodes : List ℤ) (J : ℕ)
       Polynomial.hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J r c := by
   obtain ⟨i, j⟩ := r
   have hr_eq : (finProdFinEquiv (i, j) : ℕ) = j.val + J * i.val := rfl
-  have hc_lt : (finProdFinEquiv c : ℕ) < nodes.length * J := (finProdFinEquiv c).isLt
   rw [rowEntry, hermiteRows, hr_eq,
     getD_flatMap_uniform nodes J _ (fun _ _ => by simp) [] i j]
-  simp only [List.getD_eq_getElem?_getD, j.isLt, hc_lt, List.getElem?_map,
+  simp only [List.getD_eq_getElem?_getD, j.isLt, (finProdFinEquiv c).isLt, List.getElem?_map,
     List.getElem?_range, Option.map_some, Option.getD_some, Polynomial.hermiteMatrix_apply]
 
 /-- `ofRows (hermiteRows nodes J)` is `Polynomial.hermiteMatrix` reindexed along
@@ -214,10 +206,9 @@ theorem ofRows_hermiteRows (nodes : List ℤ) (J : ℕ) :
   ext k m
   obtain ⟨r, rfl⟩ := e.surjective k
   obtain ⟨c, rfl⟩ := e.surjective m
-  have her : (e r : ℕ) = (finProdFinEquiv r : ℕ) := rfl
-  have hec : (e c : ℕ) = (finProdFinEquiv c : ℕ) := rfl
-  simp only [ofRows, Matrix.of_apply, Matrix.reindex_apply, Matrix.submatrix_apply,
-    Equiv.symm_apply_apply, her, hec, rowEntry_hermiteRows]
+  rw [ofRows, Matrix.of_apply, Matrix.reindex_apply, Matrix.submatrix_apply,
+    e.symm_apply_apply, e.symm_apply_apply]
+  simp only [e, Equiv.trans_apply, finCongr_apply, Fin.val_cast, rowEntry_hermiteRows]
 
 /-- `detRows (hermiteRows nodes J)` equals the determinant of `Polynomial.hermiteMatrix`. -/
 theorem detRows_hermiteRows (nodes : List ℤ) (J : ℕ) :
@@ -227,10 +218,9 @@ theorem detRows_hermiteRows (nodes : List ℤ) (J : ℕ) :
 
 /-- At distinct integer nodes (`nodes.Nodup`), `detRows (hermiteRows nodes J)` is nonzero. -/
 theorem detRows_hermiteRows_ne_zero {nodes : List ℤ} (hnodup : nodes.Nodup) (J : ℕ) :
-    detRows (hermiteRows nodes J) ≠ 0 := by
-  rw [detRows_hermiteRows]
-  refine Polynomial.det_hermiteMatrix_ne_zero fun i j hij => Fin.ext ?_
-  exact (hnodup.getElem_inj_iff (hi := i.isLt) (hj := j.isLt)).mp hij
+    detRows (hermiteRows nodes J) ≠ 0 :=
+  detRows_hermiteRows nodes J ▸ Polynomial.det_hermiteMatrix_ne_zero fun i j hij =>
+    Fin.ext ((hnodup.getElem_inj_iff (hi := i.isLt) (hj := j.isLt)).mp hij)
 
 /-- Looking up entry `(i, j)` of `cramerColZeroRows mat rhs` for `i < mat.length` returns
 `rhs.getD i 0` in column `0` and `rowEntry mat i j` in columns `j > 0`. -/
@@ -238,8 +228,7 @@ theorem rowEntry_cramerColZeroRows (mat : List (List ℤ)) (rhs : List ℤ)
     {i : ℕ} (hi : i < mat.length) (j : ℕ) :
     rowEntry (cramerColZeroRows mat rhs) i j =
       if j = 0 then rhs.getD i 0 else rowEntry mat i j := by
-  have hi' : i < (cramerColZeroRows mat rhs).length := by simpa using hi
-  rw [rowEntry, List.getD_eq_getElem _ _ hi']
+  rw [rowEntry, List.getD_eq_getElem (cramerColZeroRows mat rhs) [] (by simpa using hi)]
   simp only [cramerColZeroRows, List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
   cases j with
   | zero => simp
@@ -281,27 +270,21 @@ theorem detRows_cramerColZeroRows_hermiteRows (nodes : List ℤ) (J : ℕ) (jets
     detRows (cramerColZeroRows (hermiteRows nodes J) jets.flatten) =
       ((Polynomial.hermiteMatrix (fun i : Fin nodes.length => nodes[i]) J).updateCol
         (⟨0, hQ⟩, ⟨0, hJ⟩) fun r => rowEntry jets r.1 r.2).det := by
-  have hpos : 0 < (hermiteRows nodes J).length := by
-    rw [length_hermiteRows]
-    exact Nat.mul_pos hQ hJ
+  have hpos : 0 < (hermiteRows nodes J).length :=
+    (length_hermiteRows nodes J).symm ▸ Nat.mul_pos hQ hJ
   set e : Fin nodes.length × Fin J ≃ Fin (hermiteRows nodes J).length :=
     finProdFinEquiv.trans (finCongr (length_hermiteRows nodes J).symm)
-  have he0 : e.symm ⟨0, hpos⟩ = (⟨0, hQ⟩, ⟨0, hJ⟩) := by
-    apply e.injective
-    rw [Equiv.apply_symm_apply]
-    ext
-    simp [e]
+  have he0 : e.symm ⟨0, hpos⟩ = (⟨0, hQ⟩, ⟨0, hJ⟩) :=
+    e.symm_apply_eq.mpr (Fin.ext (by simp [e]))
   have hrhs : (fun r : Fin nodes.length × Fin J => jets.flatten.getD (e r) 0) =
       fun r => rowEntry jets r.1 r.2 := by
     funext ⟨i, j⟩
-    have her : (e (i, j) : ℕ) = j.val + J * i.val := rfl
-    rw [her]
+    change jets.flatten.getD (j.val + J * i.val) 0 = rowEntry jets i j
     by_cases hi' : i.val < jets.length
     · exact getD_flatten_eq_rowEntry hjets_row ⟨i.val, hi'⟩ j
     · -- Rows past the end of `jets` read as zero on both sides.
       have hlen : jets.flatten.length = jets.length * J := by
-        rw [List.length_flatten, List.map_eq_replicate_iff.2 hjets_row, List.sum_replicate,
-          smul_eq_mul]
+        simp [List.length_flatten, List.map_eq_replicate_iff.2 hjets_row]
       rw [rowEntry, List.getD_eq_default _ _ (not_lt.1 hi'), List.getD_nil,
         List.getD_eq_default _ _ ?_]
       calc jets.flatten.length = jets.length * J := hlen
@@ -324,43 +307,24 @@ theorem detRows_cramerColZeroRows_eq_mul_eval_zero {nodes : List ℤ} {J : ℕ} 
       (rowEntry jets i j : ℚ) = (Ω : ℚ) * (Polynomial.taylor (nodes[i] : ℚ) H).coeff j) :
     detRows (cramerColZeroRows (hermiteRows nodes J) jets.flatten) =
       (Ω * detRows (hermiteRows nodes J)) * H_zero := by
-  have hN : 0 < nodes.length * J := Nat.zero_lt_of_lt hdeg
-  have hQ : 0 < nodes.length := Nat.pos_of_mul_pos_right hN
-  have hJ : 0 < J := Nat.pos_of_mul_pos_left hN
+  have hQ : 0 < nodes.length := Nat.pos_of_mul_pos_right (Nat.zero_lt_of_lt hdeg)
+  have hJ : 0 < J := Nat.pos_of_mul_pos_left (Nat.zero_lt_of_lt hdeg)
   let t : Fin nodes.length → ℤ := fun i => nodes[i]
   let c0 : Fin nodes.length × Fin J := (⟨0, hQ⟩, ⟨0, hJ⟩)
   set p : Polynomial ℚ := (Ω : ℚ) • H
-  have hp_deg : p.degree < ↑(nodes.length * J) := by
-    rw [Polynomial.degree_lt_iff_coeff_zero]
-    intro m hm
-    simp only [p, AddMonoidAlgebra.coeff_smul_apply, smul_eq_mul,
-      Polynomial.coeff_eq_zero_of_natDegree_lt (hdeg.trans_le hm), mul_zero]
+  have hp_deg : p.degree < ↑(nodes.length * J) :=
+    (Polynomial.degree_lt_iff_coeff_zero p _).mpr fun m hm => by
+      simp [p, Polynomial.coeff_eq_zero_of_natDegree_lt (hdeg.trans_le hm)]
   have hp_c0 : p.coeff (finProdFinEquiv c0) = (Ω : ℚ) * (H_zero : ℚ) := by
-    have hc0_val : (finProdFinEquiv c0 : ℕ) = 0 := by simp [c0]
-    rw [hc0_val, AddMonoidAlgebra.coeff_smul_apply, smul_eq_mul,
-      Polynomial.coeff_zero_eq_eval_zero, hH0]
+    simp [p, c0, Polynomial.coeff_zero_eq_eval_zero, hH0]
   have hjet_eq : Polynomial.taylorJet (fun i => (t i : ℚ)) J p =
-      fun r => (rowEntry jets r.1 r.2 : ℚ) := by
-    funext ⟨i, j⟩
-    simp only [p, map_smul, Polynomial.taylorJet_apply, t]
-    exact (hjets i j).symm
+      (Int.cast : ℤ → ℚ) ∘ fun r => rowEntry jets r.1 r.2 :=
+    funext fun ⟨i, j⟩ => by simpa [p, Polynomial.taylorJet_apply, t] using (hjets i j).symm
   have hcramer := Polynomial.det_hermiteMatrix_mul_coeff t hp_deg c0
-  rw [hp_c0, hjet_eq] at hcramer
-  have hmap_update :
-      ((Polynomial.hermiteMatrix t J).map (Int.cast : ℤ → ℚ)).updateCol c0
-        (fun r => (rowEntry jets r.1 r.2 : ℚ)) =
-      (((Polynomial.hermiteMatrix t J).updateCol c0
-        fun r => rowEntry jets r.1 r.2).map (Int.cast : ℤ → ℚ)) := by
-    ext r c
-    simp only [Matrix.map_apply, Matrix.updateCol_apply]
-    split_ifs <;> rfl
-  rw [hmap_update, ← Int.cast_det] at hcramer
-  rw [detRows_cramerColZeroRows_hermiteRows nodes J jets hQ hJ hjets_row,
-    detRows_hermiteRows]
-  apply Int.cast_injective (α := ℚ)
-  rw [← hcramer]
-  push_cast
-  ring
+  rw [hp_c0, hjet_eq, ← Matrix.map_updateCol, ← Int.cast_det] at hcramer
+  rw [detRows_cramerColZeroRows_hermiteRows nodes J jets hQ hJ hjets_row, detRows_hermiteRows]
+  exact Int.cast_injective (α := ℚ)
+    (by simpa only [Int.cast_mul, mul_assoc, mul_left_comm (Ω : ℚ)] using hcramer.symm)
 
 /-- **Exact confluent Hermite Cramer recovery (`rowEntry` form).** When `nodes` are distinct,
 `Ω ≠ 0`, `H ∈ ℚ[X]` has `natDegree < nodes.length * J` and integer value `H(0) = H_zero`, and
@@ -396,10 +360,8 @@ theorem hermiteRecoverZero_eq {nodes : List ℤ} {J : ℕ} {Ω H_zero : ℤ}
     hermiteRecoverZero nodes J Ω jets = H_zero := by
   refine hermiteRecoverZero_eq_of_rowEntry hnodup hΩ hdeg hH0 hjets_row fun i j => ?_
   have hi : i.val < jets.length := by omega
-  have hj : j.val < (jets[i.val]'hi).length := by
-    rw [hjets_row _ (List.getElem_mem hi)]; exact j.isLt
-  rw [rowEntry, List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj]
-  exact hjets i j
+  have hj : j.val < jets[i.val].length := j.isLt.trans_eq (hjets_row _ (List.getElem_mem hi)).symm
+  simpa only [rowEntry, List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj] using hjets i j
 
 /-- Modular recovery of a count `count ∈ [0, 2 ^ ℓ)` congruent to `H(0)` modulo `2 ^ ℓ`. -/
 theorem hermiteRecoverModPowTwo_eq {nodes : List ℤ} {J ℓ : ℕ} {Ω H_zero count : ℤ}
@@ -437,15 +399,12 @@ theorem modPowTwo_sum_hermiteRecoverZero_eq {nodes : List ℤ} {J ℓ : ℕ} {Ω
     (hcount₀ : 0 ≤ count) (hcount₁ : count < (2 : ℤ) ^ ℓ)
     (hdvd : (2 : ℤ) ^ ℓ ∣ H_zeros.sum - count) :
     ((coordJets.map (hermiteRecoverZero nodes J Ω)).sum).modPowTwo ℓ = count := by
-  have hmap : coordJets.map (hermiteRecoverZero nodes J Ω) = H_zeros := by
-    apply List.ext_getElem (by simp [hlen_Z])
-    intro s hs hs'
-    simp only [List.length_map] at hs
-    obtain ⟨hdeg, hH0, hjrow, hj⟩ := hcoord ⟨s, hs⟩
-    simp only [List.getElem_map]
-    exact hermiteRecoverZero_eq_of_rowEntry hnodup hΩ hdeg hH0 hjrow hj
-  rw [hmap]
-  exact Int.modPowTwo_eq_of_dvd_sub hcount₀ hcount₁ hdvd
+  have hmap : coordJets.map (hermiteRecoverZero nodes J Ω) = H_zeros :=
+    List.ext_getElem (by simp [hlen_Z])
+      fun s hs _ => by
+        obtain ⟨hdeg, hH0, hjrow, hj⟩ := hcoord ⟨s, by simpa using hs⟩
+        simpa using hermiteRecoverZero_eq_of_rowEntry hnodup hΩ hdeg hH0 hjrow hj
+  exact hmap ▸ Int.modPowTwo_eq_of_dvd_sub hcount₀ hcount₁ hdvd
 
 /-! ### Entry magnitude and bit-length bounds -/
 
@@ -471,11 +430,8 @@ theorem intBits_emod_le_add_one_of_ne_zero (a : ℤ) {b : ℤ} (hb : b ≠ 0) :
 /-- Unconditionally on `b` (including `b = 0`),
 `intBits (a.emod b) ≤ max (intBits a) (intBits b)`. -/
 theorem intBits_emod_le_max (a b : ℤ) : intBits (a.emod b) ≤ max (intBits a) (intBits b) := by
-  by_cases hb : b = 0
-  · subst hb
-    change intBits (a % 0) ≤ _
-    rw [Int.emod_zero]
-    exact le_max_left _ _
+  rcases eq_or_ne b 0 with rfl | hb
+  · exact le_of_eq_of_le (congrArg intBits (Int.emod_zero a)) (le_max_left _ _)
   · exact (intBits_emod_le_of_ne_zero a hb).trans (le_max_right _ _)
 
 /-- Reducing modulo `2 ^ ℓ` produces an integer of sign-magnitude bit length at most `ℓ + 1`. -/
@@ -488,9 +444,8 @@ theorem natAbs_lt_of_mem_hermiteRows {nodes : List ℤ} {J b : ℕ}
     (hnodes : ∀ t ∈ nodes, t.natAbs < 2 ^ b) {row : List ℤ} (hrow : row ∈ hermiteRows nodes J)
     {z : ℤ} (hz : z ∈ row) :
     z.natAbs < 2 ^ ((nodes.length * J) * (b + 1)) := by
-  rw [hermiteRows, List.mem_flatMap] at hrow
-  obtain ⟨t, ht, hrow_map⟩ := hrow
-  obtain ⟨j, -, rfl⟩ := List.mem_map.mp hrow_map
+  obtain ⟨t, ht, j, -, rfl⟩ := by
+    simpa only [hermiteRows, List.mem_flatMap, List.mem_map] using hrow
   obtain ⟨m, hm_mem, rfl⟩ := List.mem_map.mp hz
   have hm : m < nodes.length * J := List.mem_range.mp hm_mem
   have hchoose : m.choose j < 2 ^ (nodes.length * J) :=
@@ -505,13 +460,10 @@ theorem natAbs_lt_of_mem_hermiteRows {nodes : List ℤ} {J b : ℕ}
           Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_left b (by omega))
   rw [Int.natAbs_mul, Int.natAbs_natCast]
   calc m.choose j * (t ^ (m - j)).natAbs
-      < 2 ^ (nodes.length * J) * 2 ^ (b * (nodes.length * J)) := by
-        exact (Nat.mul_le_mul_left (m.choose j) hpow).trans_lt
-          (Nat.mul_lt_mul_of_pos_right hchoose (by positivity))
-    _ = 2 ^ ((nodes.length * J) * (b + 1)) := by
-        rw [← pow_add]
-        congr 1
-        ring
+      < 2 ^ (nodes.length * J) * 2 ^ (b * (nodes.length * J)) :=
+        (Nat.mul_le_mul_left (m.choose j) hpow).trans_lt
+          (Nat.mul_lt_mul_of_pos_right hchoose (Nat.two_pow_pos _))
+    _ = 2 ^ ((nodes.length * J) * (b + 1)) := by rw [← pow_add]; ring_nf
 
 /-- Entry bit-length bound for `hermiteRows`: if every node has `intBits t ≤ b + 1`, then every
 entry `z` of `hermiteRows nodes J` satisfies `intBits z ≤ (nodes.length * J) * (b + 1) + 1`. -/
@@ -529,15 +481,13 @@ theorem intBits_le_of_mem_cramerColZeroRows {mat : List (List ℤ)} {rhs : List 
     (hrhs : ∀ w ∈ rhs, intBits w ≤ B + 1)
     {row : List ℤ} (hrow : row ∈ cramerColZeroRows mat rhs) {z : ℤ} (hz : z ∈ row) :
     intBits z ≤ B + 1 := by
-  rw [cramerColZeroRows, List.mem_map] at hrow
-  obtain ⟨⟨r, k⟩, hmem, rfl⟩ := hrow
+  obtain ⟨⟨r, k⟩, hmem, rfl⟩ := List.mem_map.mp hrow
   have hr_mem : r ∈ mat := (List.mem_zipIdx hmem).2.2 ▸ List.getElem_mem _
   rcases List.mem_cons.mp hz with rfl | htail
   · rcases Nat.lt_or_ge k rhs.length with hk | hk
-    · rw [List.getD_eq_getElem _ _ hk]
-      exact hrhs _ (List.getElem_mem hk)
-    · rw [List.getD_eq_default _ _ hk, intBits_le_iff]
-      exact Nat.two_pow_pos B
+    · exact List.getD_eq_getElem rhs 0 hk ▸ hrhs _ (List.getElem_mem hk)
+    · simpa only [List.getD_eq_default _ _ hk, intBits_le_iff, Int.natAbs_zero] using
+        Nat.two_pow_pos B
   · exact hmat r hr_mem z (List.mem_of_mem_tail htail)
 
 /-! ### Plain polynomial-time certificates -/
@@ -546,22 +496,20 @@ open Turing MultiTapeTM
 
 private theorem nat_choose_eq_ite (m j : ℕ) :
     m.choose j = if j ≤ m then m.factorial / (j.factorial * (m - j).factorial) else 0 := by
-  by_cases h : j ≤ m
-  · rw [ite_eq_left h]
-    exact Nat.choose_eq_factorial_div_factorial h
-  · rw [ite_eq_right h]
-    exact Nat.choose_eq_zero_of_lt (Nat.lt_of_not_ge h)
+  split_ifs with h
+  · exact Nat.choose_eq_factorial_div_factorial h
+  · exact Nat.choose_eq_zero_of_lt (not_le.mp h)
 
-private theorem unary_choose_intBin :
-    ComputableInPolyTime (fun p : ℕ × ℕ => (p.1.choose p.2 : ℤ))
-      (encPair encUnary encUnary) encIntBin := by
-  have hle : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.2 ≤ p.1))
-      (encPair encUnary encUnary) encBool := by fun_prop
+@[local fun_prop]
+private theorem computableInPolyTime_choose_intBin {α : Type} {encIn : α ↪ List Bool}
+    {m j : α → ℕ} (hm : ComputableInPolyTime m encIn encUnary)
+    (hj : ComputableInPolyTime j encIn encUnary) :
+    ComputableInPolyTime (fun x => ((m x).choose (j x) : ℤ)) encIn encIntBin := by
+  have hle : ComputableInPolyTime (fun x => decide (j x ≤ m x)) encIn encBool := by fun_prop
   have hdiv : ComputableInPolyTime
-      (fun p : ℕ × ℕ => ((p.1.factorial / (p.2.factorial * (p.1 - p.2).factorial) : ℕ) : ℤ))
-      (encPair encUnary encUnary) encIntBin := by fun_prop
-  have h := hle.ite_decide hdiv (.const 0)
-  refine h.of_enc_eq fun ⟨m, j⟩ => congrArg encIntBin ?_
+      (fun x => (((m x).factorial / ((j x).factorial * (m x - j x).factorial) : ℕ) : ℤ))
+      encIn encIntBin := by fun_prop
+  refine (hle.ite_decide hdiv (.const 0)).of_enc_eq fun x => congrArg encIntBin ?_
   simp only [nat_choose_eq_ite]
   split_ifs <;> rfl
 
@@ -579,41 +527,7 @@ theorem computableInPolyTime_hermiteRows {nodes : α → List ℤ} {J : α → �
     (hnodes : ComputableInPolyTime nodes encIn (encList encIntBin))
     (hJ : ComputableInPolyTime J encIn encUnary) :
     ComputableInPolyTime (fun x => hermiteRows (nodes x) (J x)) encIn encIntTable := by
-  have hdim : ComputableInPolyTime (fun x => (nodes x).length * J x) encIn encUnary := by
-    fun_prop
-  have hentry : ComputableInPolyTime
-      (fun q : ((α × ℤ) × ℕ) × ℕ => (q.2.choose q.1.2 : ℤ) * q.1.1.2 ^ (q.2 - q.1.2))
-      (encPair (encPair (encPair encIn encIntBin) encUnary) encUnary) encIntBin := by
-    have hchoose : ComputableInPolyTime
-        (fun q : ((α × ℤ) × ℕ) × ℕ => (q.2.choose q.1.2 : ℤ))
-        (encPair (encPair (encPair encIn encIntBin) encUnary) encUnary) encIntBin :=
-      unary_choose_intBin.comp ((ComputableInPolyTime.snd _ _).prod
-        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)))
-    have hpow : ComputableInPolyTime
-        (fun q : ((α × ℤ) × ℕ) × ℕ => q.1.1.2 ^ (q.2 - q.1.2))
-        (encPair (encPair (encPair encIn encIntBin) encUnary) encUnary) encIntBin := by fun_prop
-    exact ComputableInPolyTime.intBin_mul' hchoose hpow
-  have hrow : ComputableInPolyTime
-      (fun p : (α × ℤ) × ℕ =>
-        (List.range ((nodes p.1.1).length * J p.1.1)).map fun m =>
-          (m.choose p.2 : ℤ) * p.1.2 ^ (m - p.2))
-      (encPair (encPair encIn encIntBin) encUnary) (encList encIntBin) :=
-    ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp
-        (hdim.comp ((ComputableInPolyTime.fst _ _).comp
-          (ComputableInPolyTime.fst _ _))))
-      hentry
-  have hblock : ComputableInPolyTime
-      (fun p : α × ℤ =>
-        (List.range (J p.1)).map fun j =>
-          (List.range ((nodes p.1).length * J p.1)).map fun m =>
-            (m.choose j : ℤ) * p.2 ^ (m - j))
-      (encPair encIn encIntBin) (encList (encList encIntBin)) :=
-    ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp
-        (hJ.comp (ComputableInPolyTime.fst _ _)))
-      hrow
-  exact ComputableInPolyTime.flatMapWithInput hnodes hblock
+  fun_prop [hermiteRows]
 
 /-- `hermiteRows` is computable in polynomial time on `encHermiteNodes`. -/
 theorem hermiteRows_polytime :
@@ -627,8 +541,7 @@ theorem computableInPolyTime_cramerColZeroRows
     (hmat : ComputableInPolyTime mat encIn encIntTable)
     (hrhs : ComputableInPolyTime rhs encIn (encList encIntBin)) :
     ComputableInPolyTime (fun x => cramerColZeroRows (mat x) (rhs x)) encIn encIntTable := by
-  unfold cramerColZeroRows
-  fun_prop
+  fun_prop [cramerColZeroRows]
 
 /-- `cramerColZeroRows` is computable in polynomial time on pairs of integer matrix and RHS. -/
 theorem cramerColZeroRows_polytime :
@@ -670,8 +583,7 @@ theorem computableInPolyTime_hermiteRecoverModPowTwo
     ComputableInPolyTime
       (fun x => hermiteRecoverModPowTwo (nodes x) (J x) (ℓ x) (Ω x) (jets x))
       encIn encIntBin := by
-  unfold hermiteRecoverModPowTwo
-  fun_prop
+  fun_prop [hermiteRecoverModPowTwo]
 
 /-- Direct tuple certificate for `hermiteRecoverModPowTwo`. -/
 theorem hermiteRecoverModPowTwo_polytime :

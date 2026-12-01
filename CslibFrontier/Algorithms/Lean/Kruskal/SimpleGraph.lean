@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Kruskal.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 
 /-!
 # SimpleGraph Bridge for Kruskal's Algorithm
@@ -102,17 +103,7 @@ theorem toSimpleGraph_cons {n : ℕ} {W : Type} (e : WeightedEdge n W)
     toSimpleGraph (e :: es) = SimpleGraph.edge e.u e.v ⊔ toSimpleGraph es := by
   ext x y
   simp only [toSimpleGraph_adj, List.map_cons, List.mem_cons, WeightedEdge.sym2_eq,
-    SimpleGraph.sup_adj, SimpleGraph.edge_adj]
-  constructor
-  · rintro ⟨hmem | hmem, hne⟩
-    · rcases Sym2.eq_iff.mp hmem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact .inl ⟨.inl ⟨rfl, rfl⟩, hne⟩
-      · exact .inl ⟨.inr ⟨rfl, rfl⟩, hne⟩
-    · exact .inr ⟨hmem, hne⟩
-  · rintro (⟨⟨rfl, rfl⟩ | ⟨rfl, rfl⟩, hne⟩ | ⟨hmem, hne⟩)
-    · exact ⟨.inl rfl, hne⟩
-    · exact ⟨.inl Sym2.eq_swap, hne⟩
-    · exact ⟨.inr hmem, hne⟩
+    SimpleGraph.sup_adj, SimpleGraph.edge_adj, Sym2.eq_iff, or_and_right]
 
 theorem toSimpleGraph_append {n : ℕ} {W : Type}
     (es₁ es₂ : List (WeightedEdge n W)) :
@@ -148,25 +139,22 @@ theorem rel_edgePartition_iff_reachable {n : ℕ} {W : Type}
     (es : List (WeightedEdge n W)) (x y : Fin n) :
     (edgePartition es).rel x y = true ↔ (toSimpleGraph es).Reachable x y := by
   rw [rel_edgePartition_iff_eqvGen]
-  constructor
-  · intro h
-    induction h with
+  refine ⟨fun h => ?_, ?_⟩
+  · induction h with
     | rel u v huv =>
       obtain ⟨e, he, rfl, rfl⟩ := huv
       rcases eq_or_ne e.u e.v with heq | hne
       · rw [heq]
-      · refine SimpleGraph.Adj.reachable ?_
-        rw [toSimpleGraph_adj]
-        exact ⟨List.mem_map_of_mem he, hne⟩
-    | refl u => exact SimpleGraph.Reachable.rfl
+      · exact SimpleGraph.Adj.reachable ((toSimpleGraph_adj es e.u e.v).mpr
+          ⟨List.mem_map_of_mem he, hne⟩)
+    | refl _ => exact SimpleGraph.Reachable.rfl
     | symm _ _ _ ih => exact ih.symm
     | trans _ _ _ _ _ ih₁ ih₂ => exact ih₁.trans ih₂
   · rintro ⟨w⟩
     induction w with
     | nil => exact .refl _
     | @cons a b c hadj _ ih =>
-      rw [toSimpleGraph_adj] at hadj
-      obtain ⟨e, he, hsym⟩ := List.mem_map.mp hadj.1
+      obtain ⟨e, he, hsym⟩ := List.mem_map.mp ((toSimpleGraph_adj es a b).mp hadj).1
       rcases Sym2.eq_iff.mp hsym with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · exact .trans _ _ _ (.rel _ _ ⟨e, he, rfl, rfl⟩) ih
       · exact .trans _ _ _ (.symm _ _ (.rel _ _ ⟨e, he, rfl, rfl⟩)) ih
@@ -177,13 +165,9 @@ theorem edgePartition_eq_iff_reachable_eq {n : ℕ} {W₁ W₂ : Type}
     (es₁ : List (WeightedEdge n W₁)) (es₂ : List (WeightedEdge n W₂)) :
     edgePartition es₁ = edgePartition es₂ ↔
       (toSimpleGraph es₁).Reachable = (toSimpleGraph es₂).Reachable := by
-  constructor
-  · intro h
-    ext x y
-    rw [← rel_edgePartition_iff_reachable, ← rel_edgePartition_iff_reachable, h]
-  · intro h
-    ext x y
-    rw [Bool.eq_iff_iff, rel_edgePartition_iff_reachable, rel_edgePartition_iff_reachable, h]
+  refine ⟨fun h => ?_, fun h => ?_⟩ <;> ext x y
+  · rw [← rel_edgePartition_iff_reachable, ← rel_edgePartition_iff_reachable, h]
+  · rw [Bool.eq_iff_iff, rel_edgePartition_iff_reachable, rel_edgePartition_iff_reachable, h]
 
 /-- `edgePartition es` has a single connected component iff `toSimpleGraph es` is `Connected`
 (including the empty-graph boundary `n = 0`, where both sides are false). -/
@@ -192,58 +176,33 @@ theorem numComponents_edgePartition_eq_one_iff_connected {n : ℕ} {W : Type}
     (edgePartition es).numComponents = 1 ↔ (toSimpleGraph es).Connected := by
   constructor
   · intro hcomp
-    have hn : 0 < n := by
-      rcases Nat.eq_zero_or_pos n with rfl | hpos
-      · simp at hcomp
-      · exact hpos
-    have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
-    refine ⟨fun x y => ?_⟩
-    rw [← rel_edgePartition_iff_reachable]
-    obtain ⟨c, hc⟩ := Finset.card_eq_one.mp hcomp
-    have hx : (edgePartition es).classOf x = c :=
-      Finset.mem_singleton.mp (hc ▸ (edgePartition es).classOf_mem_components x)
-    have hy : (edgePartition es).classOf y = c :=
-      Finset.mem_singleton.mp (hc ▸ (edgePartition es).classOf_mem_components y)
-    exact Partition.classOf_eq_iff.mp (hx.trans hy.symm)
+    rcases Nat.eq_zero_or_pos n with rfl | hn
+    · simp at hcomp
+    · have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
+      exact ⟨fun x y => (rel_edgePartition_iff_reachable es x y).mp
+        (Partition.classOf_eq_iff.mp (Finset.card_le_one.mp hcomp.le
+          _ ((edgePartition es).classOf_mem_components x)
+          _ ((edgePartition es).classOf_mem_components y)))⟩
   · intro hconn
     obtain ⟨v₀⟩ := hconn.nonempty
     have hcomp : (edgePartition es).components = {(edgePartition es).classOf v₀} := by
       ext c
       simp only [Partition.mem_components, Finset.mem_singleton]
-      constructor
-      · rintro ⟨x, rfl⟩
-        exact Partition.classOf_eq_iff.mpr
-          ((rel_edgePartition_iff_reachable es x v₀).mpr (hconn x v₀))
-      · rintro rfl
-        exact ⟨v₀, rfl⟩
-    unfold Partition.numComponents
-    rw [hcomp, Finset.card_singleton]
+      exact ⟨fun ⟨x, hx⟩ => hx.symm.trans (Partition.classOf_eq_iff.mpr
+        ((rel_edgePartition_iff_reachable es x v₀).mpr (hconn x v₀))), fun hc => ⟨v₀, hc.symm⟩⟩
+    rw [Partition.numComponents, hcomp, Finset.card_singleton]
 
 private theorem isAcyclic_append_singleton {n : ℕ} {W : Type}
     (F : List (WeightedEdge n W)) (e : WeightedEdge n W) :
     IsAcyclic (F ++ [e]) ↔ IsAcyclic F ∧ (edgePartition F).rel e.u e.v = false := by
-  rw [isAcyclic_iff, isAcyclic_iff]
-  have hep : edgePartition (F ++ [e]) = (edgePartition F).merge e.u e.v := by
-    simp [edgePartition]
-  rw [hep, List.length_append, List.length_singleton]
+  have hep : edgePartition (F ++ [e]) = (edgePartition F).merge e.u e.v := by simp [edgePartition]
   have hlow : n ≤ (edgePartition F).numComponents + F.length := by
-    simpa [edgePartition] using
-      numComponents_le_edgePartitionFrom_add_length (Partition.discrete n) F
+    simpa [edgePartition] using numComponents_le_edgePartitionFrom_add_length (.discrete n) F
+  rw [isAcyclic_iff, isAcyclic_iff, hep, List.length_append, List.length_singleton]
   cases hrel : (edgePartition F).rel e.u e.v
   · have hm := Partition.numComponents_merge_of_not_rel hrel
-    simp only [and_true]
-    omega
-  · rw [Partition.merge_of_rel hrel]
-    simp only [Bool.true_eq_false, and_false, iff_false]
-    omega
-
-private theorem nodup_append_singleton {α : Type} (l : List α) (a : α) :
-    (l ++ [a]).Nodup ↔ l.Nodup ∧ a ∉ l := by
-  induction l with
-  | nil => simp
-  | cons x xs ih =>
-    simp only [List.cons_append, List.nodup_cons, List.mem_append, not_or, ih, List.mem_cons]
-    grind
+    simp only [and_true]; omega
+  · simp only [Partition.merge_of_rel hrel, Bool.true_eq_false, and_false, iff_false]; omega
 
 /-- Exact equivalence between edge-list acyclicity `IsAcyclic F` and simple-graph acyclicity
 `(toSimpleGraph F).IsAcyclic` without parallel edges or self-loops. -/
@@ -256,33 +215,25 @@ theorem isAcyclic_iff_toSimpleGraph {n : ℕ} {W : Type} (F : List (WeightedEdge
   | nil => simp
   | append_singleton F₀ e ih =>
     rw [isAcyclic_append_singleton, ih, toSimpleGraph_append, toSimpleGraph_singleton,
-      List.map_append, List.map_singleton, nodup_append_singleton]
+      List.map_append, List.map_singleton,
+      (List.perm_append_singleton e.sym2 _).nodup_iff, List.nodup_cons, and_comm (a := _ ∉ _)]
     constructor
     · rintro ⟨⟨hacyc, hnodup, hloop⟩, hrel⟩
       have hnreach : ¬(toSimpleGraph F₀).Reachable e.u e.v := by
-        rw [← rel_edgePartition_iff_reachable, hrel]
-        decide
+        simpa only [← rel_edgePartition_iff_reachable, hrel] using Bool.false_ne_true
       have hne : e.u ≠ e.v := fun heq => hnreach (heq ▸ SimpleGraph.Reachable.rfl)
-      have hnot_mem : e.sym2 ∉ F₀.map WeightedEdge.sym2 := fun hmem =>
-        hnreach (SimpleGraph.Adj.reachable ((toSimpleGraph_adj F₀ e.u e.v).mpr ⟨hmem, hne⟩))
-      refine ⟨hacyc.sup_edge_of_not_reachable hnreach, ⟨hnodup, hnot_mem⟩, ?_⟩
-      intro f hf
-      rcases List.mem_append.mp hf with hf₀ | hfe
-      · exact hloop f hf₀
-      · rwa [List.mem_singleton.mp hfe]
+      refine ⟨hacyc.sup_edge_of_not_reachable hnreach,
+        ⟨hnodup, fun hmem =>
+          hnreach (SimpleGraph.Adj.reachable ((toSimpleGraph_adj F₀ e.u e.v).mpr ⟨hmem, hne⟩))⟩,
+        fun f hf => (List.mem_append.mp hf).elim (hloop f) fun hfe =>
+          List.mem_singleton.mp hfe ▸ hne⟩
     · rintro ⟨hacyc_sup, ⟨hnodup, hnot_mem⟩, hloop⟩
-      have hne : e.u ≠ e.v := hloop e (by simp)
-      have hloop₀ : ∀ f ∈ F₀, f.u ≠ f.v := fun f hf => hloop f (List.mem_append_left _ hf)
-      have hnadj : ¬(toSimpleGraph F₀).Adj e.u e.v := fun hadj =>
-        hnot_mem ((toSimpleGraph_adj F₀ e.u e.v).mp hadj).1
       obtain ⟨hacyc₀, hreach_imp⟩ := SimpleGraph.isAcyclic_sup_fromEdgeSet_iff.mp hacyc_sup
       have hnreach : ¬(toSimpleGraph F₀).Reachable e.u e.v := fun hr =>
-        (hreach_imp hr).elim hne hnadj
-      have hrel : (edgePartition F₀).rel e.u e.v = false := by
-        cases h : (edgePartition F₀).rel e.u e.v
-        · rfl
-        · exact absurd ((rel_edgePartition_iff_reachable F₀ e.u e.v).mp h) hnreach
-      exact ⟨⟨hacyc₀, hnodup, hloop₀⟩, hrel⟩
+        (hreach_imp hr).elim (hloop e (by simp)) fun hadj =>
+          hnot_mem ((toSimpleGraph_adj F₀ e.u e.v).mp hadj).1
+      exact ⟨⟨hacyc₀, hnodup, fun f hf => hloop f (List.mem_append_left _ hf)⟩,
+        Bool.eq_false_iff.mpr (mt (rel_edgePartition_iff_reachable F₀ e.u e.v).mp hnreach)⟩
 
 theorem IsAcyclic.toSimpleGraph_isAcyclic {n : ℕ} {W : Type} {F : List (WeightedEdge n W)}
     (hF : IsAcyclic F) : (toSimpleGraph F).IsAcyclic :=
@@ -296,16 +247,11 @@ theorem IsAcyclic.nodup_map_sym2 {n : ℕ} {W : Type} {F : List (WeightedEdge n 
 theorem edgeFinset_toSimpleGraph_of_no_loops {n : ℕ} {W : Type}
     {es : List (WeightedEdge n W)} (hloop : ∀ e ∈ es, e.u ≠ e.v) :
     (toSimpleGraph es).edgeFinset = (es.map WeightedEdge.sym2).toFinset := by
-  ext z
-  induction z using Sym2.ind with
-  | _ x y =>
-    simp only [SimpleGraph.mem_edgeFinset, SimpleGraph.mem_edgeSet, toSimpleGraph_adj,
-      List.mem_toFinset, and_iff_left_iff_imp]
-    intro hmem
-    obtain ⟨e, he, hsym⟩ := List.mem_map.mp hmem
-    rcases Sym2.eq_iff.mp hsym with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact hloop e he
-    · exact (hloop e he).symm
+  refine Finset.ext (Sym2.ind fun x y => ?_)
+  simp only [SimpleGraph.mem_edgeFinset, SimpleGraph.mem_edgeSet, toSimpleGraph_adj,
+    List.mem_toFinset, and_iff_left_iff_imp, List.mem_map, WeightedEdge.sym2_eq, Sym2.eq_iff]
+  rintro ⟨e, he, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩
+  exacts [hloop e he, (hloop e he).symm]
 
 /-- An acyclic edge list `F` has `(toSimpleGraph F).edgeFinset.card = F.length`. -/
 theorem IsAcyclic.card_edgeFinset_toSimpleGraph {n : ℕ} {W : Type}
@@ -315,16 +261,6 @@ theorem IsAcyclic.card_edgeFinset_toSimpleGraph {n : ℕ} {W : Type}
   rw [edgeFinset_toSimpleGraph_of_no_loops hloop, List.toFinset_card_of_nodup hnodup,
     List.length_map]
 
-private theorem sum_toFinset_of_nodup {α W : Type} [DecidableEq α] [AddCommMonoid W]
-    (f : α → W) {l : List α} (hl : l.Nodup) :
-    (∑ x ∈ l.toFinset, f x) = (l.map f).sum := by
-  induction l with
-  | nil => simp
-  | cons a as ih =>
-    obtain ⟨ha, has⟩ := List.nodup_cons.mp hl
-    rw [List.toFinset_cons, Finset.sum_insert (List.mem_toFinset.not.mpr ha), ih has,
-      List.map_cons, List.sum_cons]
-
 /-- When `F` is acyclic and every edge in `F` carries weight `w e.sym2`, `totalWeight F` equals
 `∑ z ∈ (toSimpleGraph F).edgeFinset, w z`. -/
 theorem IsAcyclic.sum_edgeFinset_toSimpleGraph {n : ℕ} {W : Type} [AddCommMonoid W]
@@ -332,10 +268,9 @@ theorem IsAcyclic.sum_edgeFinset_toSimpleGraph {n : ℕ} {W : Type} [AddCommMono
     (hw : ∀ e ∈ F, e.weight = w e.sym2) :
     (∑ z ∈ (toSimpleGraph F).edgeFinset, w z) = totalWeight F := by
   obtain ⟨_, hnodup, hloop⟩ := (isAcyclic_iff_toSimpleGraph F).mp hF
-  rw [edgeFinset_toSimpleGraph_of_no_loops hloop, sum_toFinset_of_nodup w hnodup, List.map_map,
+  rw [edgeFinset_toSimpleGraph_of_no_loops hloop, List.sum_toFinset w hnodup, List.map_map,
     totalWeight]
-  congr 1
-  exact List.map_congr_left fun e he => (hw e he).symm
+  exact congrArg List.sum (List.map_congr_left fun e he => (hw e he).symm)
 
 /-- Every `IsSpanningForest es F` projects to a Mathlib maximal acyclic subgraph of
 `toSimpleGraph es`. -/
@@ -359,12 +294,9 @@ theorem toSimpleGraph_kruskalEdges_isTree {n : ℕ} {W : Type} [LE W] [Decidable
     {es : List (WeightedEdge n W)} (hconn : (toSimpleGraph es).Connected) :
     (toSimpleGraph (kruskalEdges es)).IsTree ∧ (kruskalEdges es).length + 1 = n := by
   have hmax := toSimpleGraph_kruskalEdges_maximal_isAcyclic es
-  have hle : toSimpleGraph (kruskalEdges es) ≤ toSimpleGraph es := hmax.prop.1
-  have htree : (toSimpleGraph (kruskalEdges es)).IsTree :=
-    (hconn.maximal_le_isAcyclic_iff_isTree hle).mp hmax
-  have hcard := htree.card_edgeFinset
-  rw [(kruskalEdges_isAcyclic es).card_edgeFinset_toSimpleGraph, Fintype.card_fin] at hcard
-  exact ⟨htree, hcard⟩
+  have htree := (hconn.maximal_le_isAcyclic_iff_isTree hmax.prop.1).mp hmax
+  exact ⟨htree, by simpa only [(kruskalEdges_isAcyclic es).card_edgeFinset_toSimpleGraph,
+    Fintype.card_fin] using htree.card_edgeFinset⟩
 
 /-! ### Canonical Kruskal runner on weighted `SimpleGraph (Fin n)` -/
 
@@ -381,62 +313,42 @@ pairs `(u, v)` with `u < v` and `G.Adj u v`, weighted by `w s(u, v)`. Each undir
 theorem mem_graphEdges {n : ℕ} {W : Type} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (w : Sym2 (Fin n) → W) (e : WeightedEdge n W) :
     e ∈ graphEdges G w ↔ e.u < e.v ∧ G.Adj e.u e.v ∧ e.weight = w s(e.u, e.v) := by
+  cases e
   simp only [graphEdges, List.mem_flatMap, List.mem_finRange, true_and, List.mem_map,
-    List.mem_filter, Bool.and_eq_true, decide_eq_true_eq]
-  constructor
-  · rintro ⟨u, v, ⟨hlt, hadj⟩, rfl⟩
-    exact ⟨hlt, hadj, rfl⟩
-  · rintro ⟨hlt, hadj, hw⟩
-    refine ⟨e.u, e.v, ⟨hlt, hadj⟩, ?_⟩
-    cases e
-    simp_all
+    List.mem_filter, Bool.and_eq_true, decide_eq_true_eq, WeightedEdge.mk.injEq]
+  exact ⟨fun ⟨_, _, ⟨hlt, hadj⟩, rfl, rfl, hw⟩ => ⟨hlt, hadj, hw.symm⟩,
+    fun ⟨hlt, hadj, hw⟩ => ⟨_, _, ⟨hlt, hadj⟩, rfl, rfl, hw.symm⟩⟩
 
 /-- `(graphEdges G w)` contains no duplicate edges. -/
 theorem nodup_graphEdges {n : ℕ} {W : Type} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (w : Sym2 (Fin n) → W) : (graphEdges G w).Nodup := by
   unfold graphEdges
-  rw [List.nodup_flatMap]
-  refine ⟨fun u _ => ?_, ?_⟩
-  · refine List.Nodup.map (fun v₁ v₂ h => ?_) ((List.nodup_finRange n).filter _)
-    exact congrArg WeightedEdge.v h
-  · refine (List.nodup_finRange n).imp ?_
-    intro u₁ u₂ hne e he₁ he₂
-    simp only [List.mem_map, List.mem_filter] at he₁ he₂
-    obtain ⟨_, _, heq₁⟩ := he₁
-    obtain ⟨_, _, heq₂⟩ := he₂
-    exact hne ((congrArg WeightedEdge.u heq₁).trans (congrArg WeightedEdge.u heq₂).symm)
+  exact List.nodup_flatMap_map (List.nodup_finRange n)
+    (fun _ => (List.nodup_finRange n).filter _)
+    (fun _ _ _ _ h => ⟨congrArg WeightedEdge.u h, congrArg WeightedEdge.v h⟩)
 
 /-- Unordered endpoint pairs in `graphEdges G w` have no duplicates. -/
 theorem nodup_map_sym2_graphEdges {n : ℕ} {W : Type} (G : SimpleGraph (Fin n))
     [DecidableRel G.Adj] (w : Sym2 (Fin n) → W) :
     ((graphEdges G w).map WeightedEdge.sym2).Nodup := by
-  refine (nodup_graphEdges G w).map_on fun e₁ he₁ e₂ he₂ hsym => ?_
-  obtain ⟨hlt₁, _, hw₁⟩ := (mem_graphEdges G w e₁).mp he₁
-  obtain ⟨hlt₂, _, hw₂⟩ := (mem_graphEdges G w e₂).mp he₂
-  rcases Sym2.eq_iff.mp hsym with ⟨hu, hv⟩ | ⟨hu, hv⟩
-  · cases e₁
-    cases e₂
-    dsimp only at hu hv hw₁ hw₂
-    subst hu hv
-    rw [hw₁, hw₂]
-  · exfalso
-    rw [hu, hv] at hlt₁
-    exact lt_asymm hlt₁ hlt₂
+  refine (nodup_graphEdges G w).map_on fun ⟨u₁, v₁, w₁⟩ he₁ ⟨u₂, v₂, w₂⟩ he₂ hsym => ?_
+  obtain ⟨hlt₁, _, hw₁⟩ := (mem_graphEdges G w _).mp he₁
+  obtain ⟨hlt₂, _, hw₂⟩ := (mem_graphEdges G w _).mp he₂
+  rcases Sym2.eq_iff.mp hsym with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact congrArg (WeightedEdge.mk u₁ v₁) (hw₁.trans hw₂.symm)
+  · exact absurd hlt₁ (lt_asymm hlt₂)
 
 /-- `s(x, y)` appears in `(graphEdges G w).map sym2` iff `G.Adj x y`. -/
 theorem mem_map_sym2_graphEdges {n : ℕ} {W : Type} (G : SimpleGraph (Fin n))
     [DecidableRel G.Adj] (w : Sym2 (Fin n) → W) (x y : Fin n) :
     s(x, y) ∈ (graphEdges G w).map WeightedEdge.sym2 ↔ G.Adj x y := by
   simp only [List.mem_map, mem_graphEdges, WeightedEdge.sym2_eq]
-  constructor
-  · rintro ⟨e, ⟨_, hadj, _⟩, hsym⟩
-    rcases Sym2.eq_iff.mp hsym with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact hadj
-    · exact hadj.symm
-  · intro hadj
-    rcases lt_or_gt_of_ne (G.ne_of_adj hadj) with hlt | hgt
-    · exact ⟨⟨x, y, w s(x, y)⟩, ⟨hlt, hadj, rfl⟩, rfl⟩
-    · exact ⟨⟨y, x, w s(y, x)⟩, ⟨hgt, hadj.symm, rfl⟩, Sym2.eq_swap⟩
+  refine ⟨fun ⟨e, ⟨_, hadj, _⟩, hsym⟩ => ?_, fun hadj => ?_⟩
+  · exact (Sym2.eq_iff.mp hsym).elim (fun ⟨hx, hy⟩ => hx ▸ hy ▸ hadj)
+      fun ⟨hx, hy⟩ => hx ▸ hy ▸ hadj.symm
+  · exact (lt_or_gt_of_ne (G.ne_of_adj hadj)).elim
+      (fun hlt => ⟨⟨x, y, w s(x, y)⟩, ⟨hlt, hadj, rfl⟩, rfl⟩)
+      fun hgt => ⟨⟨y, x, w s(y, x)⟩, ⟨hgt, hadj.symm, rfl⟩, Sym2.eq_swap⟩
 
 /-- `toSimpleGraph (graphEdges G w)` recovers `G` exactly. -/
 @[simp]
@@ -479,9 +391,8 @@ theorem totalWeight_graphEdges {n : ℕ} {W : Type} [AddCommMonoid W]
     (F : SimpleGraph (Fin n)) [DecidableRel F.Adj] [Fintype F.edgeSet] (w : Sym2 (Fin n) → W) :
     totalWeight (graphEdges F w) = ∑ z ∈ F.edgeFinset, w z := by
   rw [edgeFinset_eq_toFinset_graphEdges F w,
-    sum_toFinset_of_nodup w (nodup_map_sym2_graphEdges F w), List.map_map, totalWeight]
-  congr 1
-  exact List.map_congr_left fun e he => ((mem_graphEdges F w e).mp he).2.2
+    List.sum_toFinset w (nodup_map_sym2_graphEdges F w), List.map_map, totalWeight]
+  exact congrArg List.sum (List.map_congr_left fun e he => ((mem_graphEdges F w e).mp he).2.2)
 
 /-- Every Mathlib maximal acyclic subgraph `F` of `G` corresponds to an `IsSpanningForest` of
 `graphEdges G w`. -/
@@ -489,19 +400,13 @@ theorem isSpanningForest_graphEdges_of_maximal_isAcyclic {n : ℕ} {W : Type}
     {F G : SimpleGraph (Fin n)} [DecidableRel F.Adj] [DecidableRel G.Adj]
     (w : Sym2 (Fin n) → W) (hF : Maximal (fun H => H ≤ G ∧ H.IsAcyclic) F) :
     IsSpanningForest (graphEdges G w) (graphEdges F w) := by
-  have hle : F ≤ G := hF.prop.1
-  have hacyc : F.IsAcyclic := hF.prop.2
-  have hreach : F.Reachable = G.Reachable :=
-    (SimpleGraph.maximal_isAcyclic_iff_reachable_eq hle hacyc).mp hF
-  have hloop : ∀ e ∈ graphEdges F w, e.u ≠ e.v :=
-    fun e he => ne_of_lt ((mem_graphEdges F w e).mp he).1
-  have hacyc_list : IsAcyclic (graphEdges F w) := by
-    rw [isAcyclic_iff_toSimpleGraph, toSimpleGraph_graphEdges]
-    exact ⟨hacyc, nodup_map_sym2_graphEdges F w, hloop⟩
-  have hpart : edgePartition (graphEdges F w) = edgePartition (graphEdges G w) := by
-    rw [edgePartition_eq_iff_reachable_eq, toSimpleGraph_graphEdges, toSimpleGraph_graphEdges]
-    exact hreach
-  exact ⟨graphEdges_subperm_of_le hle w, hacyc_list, hpart⟩
+  obtain ⟨hle, hacyc⟩ := hF.prop
+  refine ⟨graphEdges_subperm_of_le hle w, ?_, ?_⟩
+  · rw [isAcyclic_iff_toSimpleGraph, toSimpleGraph_graphEdges]
+    exact ⟨hacyc, nodup_map_sym2_graphEdges F w,
+      fun e he => ne_of_lt ((mem_graphEdges F w e).mp he).1⟩
+  · rw [edgePartition_eq_iff_reachable_eq, toSimpleGraph_graphEdges, toSimpleGraph_graphEdges]
+    exact (SimpleGraph.maximal_isAcyclic_iff_reachable_eq hle hacyc).mp hF
 
 /-- Pure Kruskal runner on a weighted `SimpleGraph (Fin n)`. -/
 @[expose] def kruskalGraph {n : ℕ} {W : Type} [LE W] [DecidableLE W]
@@ -523,11 +428,9 @@ theorem sum_edgeFinset_toSimpleGraph_kruskalGraph {n : ℕ} {W : Type}
     [AddCommMonoid W] [LE W] [DecidableLE W]
     (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (w : Sym2 (Fin n) → W) :
     (∑ z ∈ (toSimpleGraph (kruskalGraph G w)).edgeFinset, w z) =
-      totalWeight (kruskalGraph G w) := by
-  refine (kruskalEdges_isAcyclic (graphEdges G w)).sum_edgeFinset_toSimpleGraph w ?_
-  intro e he
-  have he_mem : e ∈ graphEdges G w := (kruskalEdges_subperm (graphEdges G w)).subset he
-  exact ((mem_graphEdges G w e).mp he_mem).2.2
+      totalWeight (kruskalGraph G w) :=
+  (kruskalEdges_isAcyclic (graphEdges G w)).sum_edgeFinset_toSimpleGraph w fun e he =>
+    ((mem_graphEdges G w e).mp ((kruskalEdges_subperm (graphEdges G w)).subset he)).2.2
 
 /-- **Simple-graph Kruskal spanning-forest optimality** (generalizing [Cormen et al., Section 23.2,
 `MST-KRUSKAL`, p. 631][CLRS2009] from connected real-weighted graphs to arbitrary finite simple
@@ -542,20 +445,17 @@ theorem sum_edgeFinset_kruskalGraph_le_of_maximal_isAcyclic {n : ℕ} {W : Type}
     (∑ z ∈ (toSimpleGraph (kruskalGraph G w)).edgeFinset, w z) ≤
       ∑ z ∈ F.edgeFinset, w z := by
   classical
-  have hsf := isSpanningForest_graphEdges_of_maximal_isAcyclic w hF
-  have hmin := (kruskalEdges_isMinSpanningForest (graphEdges G w)).2 (graphEdges F w) hsf
   rw [sum_edgeFinset_toSimpleGraph_kruskalGraph, kruskalGraph, ← totalWeight_graphEdges F w]
-  exact hmin
+  exact (kruskalEdges_isMinSpanningForest (graphEdges G w)).2 (graphEdges F w)
+    (isSpanningForest_graphEdges_of_maximal_isAcyclic w hF)
 
 /-- When `G` is connected, `toSimpleGraph (kruskalGraph G w)` is a `SimpleGraph.IsTree` with
 `n - 1` edges (`(kruskalGraph G w).length + 1 = n`). -/
 theorem kruskalGraph_isTree {n : ℕ} {W : Type} [LE W] [DecidableLE W]
     {G : SimpleGraph (Fin n)} [DecidableRel G.Adj] (hconn : G.Connected)
     (w : Sym2 (Fin n) → W) :
-    (toSimpleGraph (kruskalGraph G w)).IsTree ∧ (kruskalGraph G w).length + 1 = n := by
-  have hconn' : (toSimpleGraph (graphEdges G w)).Connected := by
-    rwa [toSimpleGraph_graphEdges]
-  exact toSimpleGraph_kruskalEdges_isTree hconn'
+    (toSimpleGraph (kruskalGraph G w)).IsTree ∧ (kruskalGraph G w).length + 1 = n :=
+  toSimpleGraph_kruskalEdges_isTree (by rwa [toSimpleGraph_graphEdges])
 
 /-- **Simple-graph Kruskal minimum spanning tree optimality** ([Cormen et al., Section 23.2,
 p. 631][CLRS2009]): on a connected graph `G`, `toSimpleGraph (kruskalGraph G w)` minimizes
@@ -578,10 +478,10 @@ theorem kruskalGraph_isMST {n : ℕ} {W : Type}
     (w : Sym2 (Fin n) → W) :
     G.IsMST w (toSimpleGraph (kruskalGraph G w)) := by
   classical
-  refine ⟨⟨(kruskalGraph_maximal_isAcyclic G w).prop.1, (kruskalGraph_isTree hconn w).1⟩, ?_⟩
-  rintro T' ⟨hle', hT'⟩
-  rw [SimpleGraph.edgeWeightSum_eq_sum_edgeFinset, SimpleGraph.edgeWeightSum_eq_sum_edgeFinset]
-  exact sum_edgeFinset_kruskalGraph_le_of_isTree hconn w T' hle' hT'
+  refine ⟨⟨(kruskalGraph_maximal_isAcyclic G w).prop.1, (kruskalGraph_isTree hconn w).1⟩,
+    fun T' ⟨hle', hT'⟩ => ?_⟩
+  simpa only [SimpleGraph.edgeWeightSum_eq_sum_edgeFinset] using
+    sum_edgeFinset_kruskalGraph_le_of_isTree hconn w T' hle' hT'
 
 /-- **Distinct-weight uniqueness on simple graphs** (generalizing [Kruskal, Opening paragraph,
 Construction A, and uniqueness proof, pp. 48–50][Kruskal1956]): when `w` is injective on
@@ -598,28 +498,17 @@ theorem eq_toSimpleGraph_kruskalGraph_of_injOn {n : ℕ} {W : Type}
     F = toSimpleGraph (kruskalGraph G w) := by
   classical
   have hnodup_w : ((graphEdges G w).map WeightedEdge.weight).Nodup := by
-    have hmap : (graphEdges G w).map WeightedEdge.weight =
-        ((graphEdges G w).map WeightedEdge.sym2).map w := by
-      rw [List.map_map]
-      exact List.map_congr_left fun e he => ((mem_graphEdges G w e).mp he).2.2
-    rw [hmap]
+    rw [List.map_congr_left (g := w ∘ WeightedEdge.sym2)
+      (fun e he => ((mem_graphEdges G w e).mp he).2.2), ← List.map_map]
     refine (nodup_map_sym2_graphEdges G w).map_on fun z₁ hz₁ z₂ hz₂ hwz => ?_
-    have hm₁ : z₁ ∈ G.edgeSet := by
-      obtain ⟨e₁, he₁, rfl⟩ := List.mem_map.mp hz₁
-      simpa using ((mem_graphEdges G w e₁).mp he₁).2.1
-    have hm₂ : z₂ ∈ G.edgeSet := by
-      obtain ⟨e₂, he₂, rfl⟩ := List.mem_map.mp hz₂
-      simpa using ((mem_graphEdges G w e₂).mp he₂).2.1
-    exact hinj hm₁ hm₂ hwz
-  have hsf_F : IsSpanningForest (graphEdges G w) (graphEdges F w) :=
-    isSpanningForest_graphEdges_of_maximal_isAcyclic w hF
-  have hmin_F : IsMinSpanningForest (graphEdges G w) (graphEdges F w) := by
-    refine ⟨hsf_F, fun H hH => ?_⟩
-    have hk := (kruskalEdges_isMinSpanningForest (graphEdges G w)).2 H hH
-    have hle_k : totalWeight (graphEdges F w) ≤ totalWeight (kruskalGraph G w) := by
-      rw [totalWeight_graphEdges F w, ← sum_edgeFinset_toSimpleGraph_kruskalGraph]
-      exact hopt
-    exact hle_k.trans hk
+    have hm : ∀ z ∈ (graphEdges G w).map WeightedEdge.sym2, z ∈ G.edgeSet :=
+      Sym2.ind fun x y h => (mem_map_sym2_graphEdges G w x y).mp h
+    exact hinj (hm z₁ hz₁) (hm z₂ hz₂) hwz
+  have hmin_F : IsMinSpanningForest (graphEdges G w) (graphEdges F w) :=
+    ⟨isSpanningForest_graphEdges_of_maximal_isAcyclic w hF, fun H hH =>
+      (by rwa [totalWeight_graphEdges F w, ← sum_edgeFinset_toSimpleGraph_kruskalGraph] :
+        totalWeight (graphEdges F w) ≤ totalWeight (kruskalGraph G w)).trans
+        ((kruskalEdges_isMinSpanningForest (graphEdges G w)).2 H hH)⟩
   have hperm := perm_kruskalEdges_of_isMinSpanningForest_of_nodup_weights hnodup_w hmin_F
   calc
     F = toSimpleGraph (graphEdges F w) := (toSimpleGraph_graphEdges F w).symm
@@ -648,13 +537,8 @@ theorem eq_toSimpleGraph_kruskalGraph_of_isTree_of_injOn {n : ℕ} {W : Type}
     (hle : T ≤ G) (hT : T.IsTree)
     (hopt : (∑ z ∈ T.edgeFinset, w z) ≤
       ∑ z ∈ (toSimpleGraph (kruskalGraph G w)).edgeFinset, w z) :
-    T = toSimpleGraph (kruskalGraph G w) := by
-  have hK := kruskalGraph_isMST hconn w
-  have hTMST : G.IsMST w T := ⟨⟨hle, hT⟩, fun T' hT' => by
-    rw [SimpleGraph.edgeWeightSum_eq_sum_edgeFinset]
-    exact hopt.trans (by
-      rw [← SimpleGraph.edgeWeightSum_eq_sum_edgeFinset]
-      exact hK.2 T' hT')⟩
-  exact hTMST.eq_of_injOn hinj hK
+    T = toSimpleGraph (kruskalGraph G w) :=
+  eq_toSimpleGraph_kruskalGraph_of_injOn G w hinj
+    ((hconn.maximal_le_isAcyclic_iff_isTree hle).mpr hT) hopt
 
 end Cslib.Algorithms.Lean.Kruskal

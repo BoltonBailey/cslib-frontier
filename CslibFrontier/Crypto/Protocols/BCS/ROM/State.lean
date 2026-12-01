@@ -114,7 +114,7 @@ theorem bcsExtractTranscript_cons_of_ne {Sym Chal : Type} (decSym : List Bool �
     (defaultSym : Sym) (d : ℕ) (tr_MT : List (List Bool × List Bool)) (q : List Bool)
     {ans : List Bool} {rts : List (List Bool)} (chals : List Chal)
     (hrts : ∀ rt ∈ rts, ans ≠ rt)
-    (hchildren : ∀ p ∈ tr_MT, ans ≠ unframe p.1 ∧ ans ≠ dropFrame p.1) :
+    (hchildren : ∀ p ∈ tr_MT, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) :
     bcsExtractTranscript decSym defaultSym d ((q, ans) :: tr_MT) rts chals =
       bcsExtractTranscript decSym defaultSym d tr_MT rts chals :=
   List.map_congr_left fun ⟨rt, _⟩ hmem =>

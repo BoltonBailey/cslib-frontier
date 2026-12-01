@@ -38,18 +38,21 @@ table returning the corresponding bit of `y`, and pairs this circuit with `0^n`.
 shape `(n, m, q)` and `y`, `mSize` wires every gate to the first two input wires `A(g) = 1`,
 `B(g) = 2` (which is well-formed because `2 ≤ n` and `m ≤ q` for every valid circuit) and applies
 `mTopo`. These are the inverters of the proof of Proposition 1; the proposition says they run in
-linear time, and no running-time bound for them is proved here (#5293).
+linear time. `CslibFrontier.Crypto.Primitives.Garbling.CircuitInvertersPPT` certifies strict
+polynomial time on multi-tape Turing machines; the linear-time bound remains open (#5293).
 
 Combining these inverters with the reductions of
 `CslibFrontier.Crypto.Primitives.Garbling.Foundations` gives, at a fixed security parameter, the
 advantage relations behind Corollaries 1 and 2 of [BellareHoangRogaway2012], Sections 4.2 and 4.3,
 for `phiTopo`, `phiSize` and `phiCirc`. They are steps, not the corollaries. Each corollary is an
 equality between sets of garbling schemes that are secure against every polynomial-time adversary,
-with a polynomial-time simulator for the simulation notions (Section 3.7). The library has no
-asymptotic `prv.ind`, `obv.ind` or `obv.sim` notion (only `Scheme.PrvSimSecure`), and it proves
-neither that the reductions `prvIndToSim`, `prvSimToInd`, `obvIndToSim` and `obvSimToInd` run in
-polynomial time nor that the simulators built from the inverters do. The corollaries stay open
-(#5293); the reductions' missing certificates are entries of the reduction-witness baseline.
+with a polynomial-time simulator for the simulation notions (Section 3.7).
+`CslibFrontier.Crypto.Primitives.Garbling.FoundationsAsymptotic` defines the asymptotic notions and
+proves Propositions 2 and 3, certifying the reductions `prvIndToSim`, `prvSimToInd`, `obvIndToSim`
+and `obvSimToInd` and the simulators built from any polynomial-time inverter as strict PPT. The
+corollaries stay open (#5293): they also need polynomial-time certificates for the inverters
+`mTopo`, `mSize`, `mTopoInv` and `mSizeInv` and for the side information `phiSize`, which are not
+proved.
 
 ## Main definitions
 
@@ -72,7 +75,9 @@ polynomial time nor that the simulators built from the inverters do. The corolla
 * `Cslib.Crypto.Garbling.phiTopo_isEvInverter`, `Cslib.Crypto.Garbling.phiSize_isEvInverter`,
   `Cslib.Crypto.Garbling.phiTopo_isInverter`, `Cslib.Crypto.Garbling.phiSize_isInverter`,
   `Cslib.Crypto.Garbling.phiCirc_isInverter`: the inverters of the proof of Proposition 1 of
-  [BellareHoangRogaway2012] are correct (their running time is not bounded, #5293).
+  [BellareHoangRogaway2012] are correct. Their strict polynomial running time on multi-tape
+  Turing machines is certified in `CslibFrontier.Crypto.Primitives.Garbling.CircuitInvertersPPT`;
+  Proposition 1's linear-time bound remains open (#5293).
 
 ## Steps toward Corollaries 1 and 2
 
@@ -198,13 +203,10 @@ def wires (f : ConventionalCircuit) (x : List Bool) : ℕ → List Bool
 theorem length_wires (f : ConventionalCircuit) (x : List Bool) {s : ℕ} (hs : s ≤ f.q) :
     (f.wires x s).length = f.n + s := by
   induction s with
-  | zero =>
-    simp [wires]
-    omega
+  | zero => simp [wires]; omega
   | succ s ih =>
     have hsq : s < f.q := Nat.lt_of_succ_le hs
-    rw [wires, dite_eq_left hsq, List.length_append, ih (Nat.le_of_lt hsq)]
-    simp [Nat.add_assoc]
+    simp [wires, hsq, ih hsq.le, Nat.add_assoc]
 
 /-- Plaintext evaluation `ev_circ(f, x)` of a conventional circuit ([BellareHoangRogaway2012],
 Section 2.3): evaluate all `q` gates and return the values on the final `m` output wires. -/
@@ -225,8 +227,8 @@ abbrev ValidCircuit := {f : ConventionalCircuit // f.IsValid}
 return `(n, m, q)` and its semantics `ev` is `ConventionalCircuit.evalCirc`
 ([BellareHoangRogaway2012], Section 3.1). -/
 def Scheme.IsCircuitScheme (G : Scheme ValidCircuit) : Prop :=
-  (∀ f : ValidCircuit, G.inLen f = f.1.n ∧ G.outLen f = f.1.m ∧ G.size f = f.1.q) ∧
-    ∀ (f : ValidCircuit) (x : List Bool), G.ev f x = f.1.evalCirc x
+  (∀ f : ValidCircuit, G.inLen f = f.val.n ∧ G.outLen f = f.val.m ∧ G.size f = f.val.q) ∧
+    ∀ (f : ValidCircuit) (x : List Bool), G.ev f x = f.val.evalCirc x
 
 /-- Assemble a conventional circuit from a topology `t` and gate truth tables `G`. -/
 def ofTopo (t : Topo) (G : Fin t.q → Bool → Bool → Bool) : ConventionalCircuit :=
@@ -262,15 +264,16 @@ structure ValidShape where
 /-- `Φ_topo(f) = (n, m, q, A, B)`: side information revealing the circuit topology
 ([BellareHoangRogaway2012], Section 3.3). -/
 def phiTopo : SideInfo ValidCircuit ValidTopo where
-  phi f := ⟨f.1.topo, f.2⟩
-  inLen t := t.1.n
-  outLen t := t.1.m
-  size t := t.1.q
+  phi f := ⟨f.val.topo, f.property⟩
+  inLen t := t.val.n
+  outLen t := t.val.m
+  size t := t.val.q
 
 /-- `Φ_size(f) = (n, m, q)`: side information revealing only the input count, output count and
 gate count ([BellareHoangRogaway2012], Section 3.3). -/
 def phiSize : SideInfo ValidCircuit ValidShape where
-  phi f := ⟨f.1.n, f.1.m, f.1.q, f.2.two_le_n, f.2.one_le_m, f.2.one_le_q, f.2.m_le_q⟩
+  phi f := ⟨f.val.n, f.val.m, f.val.q, f.property.two_le_n, f.property.one_le_m,
+    f.property.one_le_q, f.property.m_le_q⟩
   inLen s := s.n
   outLen s := s.m
   size s := s.q
@@ -279,24 +282,24 @@ def phiSize : SideInfo ValidCircuit ValidShape where
 ([BellareHoangRogaway2012], Section 3.3). -/
 def phiCirc : SideInfo ValidCircuit ValidCircuit where
   phi := id
-  inLen f := f.1.n
-  outLen f := f.1.m
-  size f := f.1.q
+  inLen f := f.val.n
+  outLen f := f.val.m
+  size f := f.val.q
 
 theorem phiTopo_compatible {G : Scheme ValidCircuit} (hG : G.IsCircuitScheme) :
-    phiTopo.Compatible G := fun f => by
-  obtain ⟨h1, h2, h3⟩ := hG.1 f
-  exact ⟨h1.symm, h2.symm, h3.symm⟩
+    phiTopo.Compatible G := fun f =>
+  let ⟨h1, h2, h3⟩ := hG.1 f
+  ⟨h1.symm, h2.symm, h3.symm⟩
 
 theorem phiSize_compatible {G : Scheme ValidCircuit} (hG : G.IsCircuitScheme) :
-    phiSize.Compatible G := fun f => by
-  obtain ⟨h1, h2, h3⟩ := hG.1 f
-  exact ⟨h1.symm, h2.symm, h3.symm⟩
+    phiSize.Compatible G := fun f =>
+  let ⟨h1, h2, h3⟩ := hG.1 f
+  ⟨h1.symm, h2.symm, h3.symm⟩
 
 theorem phiCirc_compatible {G : Scheme ValidCircuit} (hG : G.IsCircuitScheme) :
-    phiCirc.Compatible G := fun f => by
-  obtain ⟨h1, h2, h3⟩ := hG.1 f
-  exact ⟨h1.symm, h2.symm, h3.symm⟩
+    phiCirc.Compatible G := fun f =>
+  let ⟨h1, h2, h3⟩ := hG.1 f
+  ⟨h1.symm, h2.symm, h3.symm⟩
 
 /-! ## Explicit side-information inverters -/
 
@@ -312,7 +315,7 @@ def mTopoGates (t : Topo) (y : List Bool) : Fin t.q → Bool → Bool → Bool :
 from a valid topology `t` and output string `y`, build the circuit with topology `t` and constant
 gates `mTopoGates t y` paired with the all-zero input `0^n`. -/
 def mTopo (t : ValidTopo) (y : List Bool) : Query ValidCircuit :=
-  ⟨⟨ofTopo t.1 (mTopoGates t.1 y), t.2⟩, List.replicate t.1.n false⟩
+  ⟨⟨ofTopo t.val (mTopoGates t.val y), t.property⟩, List.replicate t.val.n false⟩
 
 /-- The canonical wiring for a shape `(n, m, q)` ([BellareHoangRogaway2012], Section 4.1,
 Proposition 1): every gate takes wires `A(g) = 1` and `B(g) = 2`. -/
@@ -335,7 +338,7 @@ def mSize (s : ValidShape) (y : List Bool) : Query ValidCircuit :=
   mTopo ⟨sizeTopo s, sizeTopo_isValid s⟩ y
 
 /-- The `Φ_topo`-inverter built from `mTopo` by setting `y = 0^m`. -/
-def mTopoInv (t : ValidTopo) : ValidCircuit := (mTopo t (List.replicate t.1.m false)).fn
+def mTopoInv (t : ValidTopo) : ValidCircuit := (mTopo t (List.replicate t.val.m false)).fn
 
 /-- The `Φ_size`-inverter built from `mSize` by setting `y = 0^m`. -/
 def mSizeInv (s : ValidShape) : ValidCircuit := (mSize s (List.replicate s.m false)).fn
@@ -347,11 +350,13 @@ def mSizeInv (s : ValidShape) : ValidCircuit := (mSize s (List.replicate s.m fal
     phiSize.phi (mSize s y).fn = s := rfl
 
 /-- `mTopoInv` is a `Φ_topo`-inverter (proof of [BellareHoangRogaway2012], Section 4.1,
-Proposition 1; its running time is not bounded here, #5293). -/
+Proposition 1). Strict polynomial running time is certified in `CircuitInvertersPPT`;
+Proposition 1's linear-time bound remains open (#5293). -/
 theorem phiTopo_isInverter : phiTopo.IsInverter mTopoInv := fun _ => rfl
 
 /-- `mSizeInv` is a `Φ_size`-inverter (proof of [BellareHoangRogaway2012], Section 4.1,
-Proposition 1; its running time is not bounded here, #5293). -/
+Proposition 1). Strict polynomial running time is certified in `CircuitInvertersPPT`;
+Proposition 1's linear-time bound remains open (#5293). -/
 theorem phiSize_isInverter : phiSize.IsInverter mSizeInv := fun _ => rfl
 
 /-- The identity is a `Φ_circ`-inverter (proof of [BellareHoangRogaway2012], Section 4.1,
@@ -365,13 +370,11 @@ theorem wires_ofTopo_const (t : Topo) (c : Fin t.q → Bool) (x : List Bool) (hx
     (ofTopo t (fun i _ _ => c i)).wires x s =
       x ++ List.ofFn (fun i : Fin s => c ⟨i.val, Nat.lt_of_lt_of_le i.isLt hs⟩) := by
   induction s with
-  | zero =>
-    simp [ConventionalCircuit.wires, ofTopo, hx, List.take_of_length_le (le_of_eq hx)]
+  | zero => simp [ConventionalCircuit.wires, ofTopo, hx, List.take_of_length_le hx.le]
   | succ s ih =>
     have hsq : s < (ofTopo t (fun i _ _ => c i)).q := Nat.lt_of_succ_le hs
-    rw [ConventionalCircuit.wires, dite_eq_left hsq, ih (Nat.le_of_lt hsq)]
-    rw [List.append_assoc, List.ofFn_succ' (f := fun i : Fin (s + 1) =>
-      c ⟨i.val, Nat.lt_of_lt_of_le i.isLt hs⟩)]
+    rw [ConventionalCircuit.wires, dite_eq_left hsq, ih hsq.le, List.append_assoc,
+      List.ofFn_succ' (f := fun i : Fin (s + 1) => c ⟨i.val, i.isLt.trans_le hs⟩)]
     simp [List.concat_eq_append, ofTopo]
 
 /-- Because `mTopoGates t y` ignores gate wire inputs, `(ofTopo t (mTopoGates t y)).evalCirc x = y`
@@ -380,19 +383,15 @@ theorem evalCirc_ofTopo_mTopoGates_any (t : Topo) (hm : t.m ≤ t.q) (y x : List
     (hy : y.length = t.m) (hx : x.length = t.n) :
     (ofTopo t (mTopoGates t y)).evalCirc x = y := by
   unfold ConventionalCircuit.evalCirc
-  have hw := wires_ofTopo_const t (fun i => mTopoGates t y i false false) x hx t.q le_rfl
   change ((ofTopo t (fun i _ _ => mTopoGates t y i false false)).wires x t.q).drop
     (t.n + t.q - t.m) = y
-  rw [hw]
-  apply List.ext_getElem
-  · simp [hy, hx]
-    omega
-  · intro j h1 h2
-    rw [List.getElem_drop, List.getElem_append_right (by simp [hx]; omega)]
-    simp only [hx, List.getElem_ofFn, mTopoGates]
-    have hgt : ¬ (t.n + 1 + (t.n + t.q - t.m + j - t.n) ≤ t.n + t.q - t.m) := by omega
-    have hidx : t.n + 1 + (t.n + t.q - t.m + j - t.n) - (t.n + t.q - t.m) - 1 = j := by omega
-    simp only [hgt, ↓reduceIte, hidx, List.getElem?_eq_getElem h2, Option.getD_some]
+  rw [wires_ofTopo_const t _ x hx t.q le_rfl]
+  refine List.ext_getElem (by simp [hy, hx]; omega) fun j h1 h2 => ?_
+  rw [List.getElem_drop, List.getElem_append_right (by simp [hx]; omega)]
+  simp only [hx, List.getElem_ofFn, mTopoGates,
+    show ¬ (t.n + 1 + (t.n + t.q - t.m + j - t.n) ≤ t.n + t.q - t.m) by omega, ↓reduceIte,
+    show t.n + 1 + (t.n + t.q - t.m + j - t.n) - (t.n + t.q - t.m) - 1 = j by omega,
+    List.getElem?_eq_getElem h2, Option.getD_some]
 
 /-- Evaluating `ofTopo t (mTopoGates t y)` on `0^n` returns `y` whenever `t.m ≤ t.q` and
 `y.length = t.m`. -/
@@ -402,7 +401,8 @@ theorem evalCirc_ofTopo_mTopoGates (t : Topo) (hm : t.m ≤ t.q) (y : List Bool)
   evalCirc_ofTopo_mTopoGates_any t hm y (List.replicate t.n false) hy List.length_replicate
 
 /-- `mTopo` is a `(Φ_topo, ev)`-inverter for every circuit garbling scheme (proof of
-[BellareHoangRogaway2012], Section 4.1, Proposition 1; its running time is not bounded, #5293). -/
+[BellareHoangRogaway2012], Section 4.1, Proposition 1). Strict polynomial running time is certified
+in `CircuitInvertersPPT`; Proposition 1's linear-time bound remains open (#5293). -/
 theorem phiTopo_isEvInverter {G : Scheme ValidCircuit} (hG : G.IsCircuitScheme) :
     phiTopo.IsEvInverter G mTopo := by
   intro f x _
@@ -410,11 +410,12 @@ theorem phiTopo_isEvInverter {G : Scheme ValidCircuit} (hG : G.IsCircuitScheme) 
   · rw [(hG.1 _).1]
     exact List.length_replicate
   · rw [hG.2, hG.2]
-    exact evalCirc_ofTopo_mTopoGates f.1.topo f.2.m_le_q (f.1.evalCirc x)
-      (f.1.length_evalCirc x f.2.m_le_q)
+    exact evalCirc_ofTopo_mTopoGates f.val.topo f.property.m_le_q (f.val.evalCirc x)
+      (f.val.length_evalCirc x f.property.m_le_q)
 
 /-- `mSize` is a `(Φ_size, ev)`-inverter for every circuit garbling scheme (proof of
-[BellareHoangRogaway2012], Section 4.1, Proposition 1; its running time is not bounded, #5293). -/
+[BellareHoangRogaway2012], Section 4.1, Proposition 1). Strict polynomial running time is certified
+in `CircuitInvertersPPT`; Proposition 1's linear-time bound remains open (#5293). -/
 theorem phiSize_isEvInverter {G : Scheme ValidCircuit} (hG : G.IsCircuitScheme) :
     phiSize.IsEvInverter G mSize := by
   intro f x _
@@ -422,8 +423,8 @@ theorem phiSize_isEvInverter {G : Scheme ValidCircuit} (hG : G.IsCircuitScheme) 
   · rw [(hG.1 _).1]
     exact List.length_replicate
   · rw [hG.2, hG.2]
-    exact evalCirc_ofTopo_mTopoGates (sizeTopo (phiSize.phi f)) f.2.m_le_q (f.1.evalCirc x)
-      (f.1.length_evalCirc x f.2.m_le_q)
+    exact evalCirc_ofTopo_mTopoGates (sizeTopo (phiSize.phi f)) f.property.m_le_q (f.val.evalCirc x)
+      (f.val.length_evalCirc x f.property.m_le_q)
 
 /-! ## Indistinguishability and simulation advantages for circuit side information -/
 

@@ -5,7 +5,7 @@ Authors: Jonathan Katz
 -/
 
 module
--- upstream: local-only (tests of stream arithmetic and estimator recipes)
+-- upstream: local-only (tests of stream arithmetic and estimator schedules)
 
 public import CslibFrontier.Computability.StreamArithmetic.EstimatorRecipes
 import Mathlib.Data.Rat.Floor
@@ -15,11 +15,12 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Stream arithmetic, conditional query programs, and estimator recipes
+# Stream arithmetic, uncompiled conditional query trees, and estimator schedules
 
-Concrete evaluations and non-vacuous end-to-end semantic/resource checks across the signed-digit
-stream representation, conditional query programs, primitive stream operations, smooth estimator
-recipes, and two-coordinate row-compression recipes.
+Concrete evaluations and non-vacuous semantic, lookahead, and boundary checks across the
+signed-digit stream representation, uncompiled conditional query trees, standalone `AllowanceBound`
+arithmetic helpers, primitive stream schedules, smooth estimator schedules, and two-coordinate
+row-compression schedules.
 -/
 
 @[expose] public section
@@ -130,10 +131,10 @@ example : bufferedTest 2 3 (ratStream (1 / 8)) (ratStream (1 / 8)) = false := by
 
 end ConcreteStreamChecks
 
-section ConditionalQueryTreeChecks
+section ConditionalQueryTreeAndBoundaryChecks
 
-/-- Conditional circuit selecting between operand `false` at place `2` and operand `true` at
-place `9` based on a clock-zero structural bit. -/
+/-- Conditional tree selecting between operand `false` at place `2` and operand `true` at
+place `9` based on a structural bit. -/
 def branchCircuit : CondBoolTree Bool Unit :=
   .condGate (.structLeaf ()) (.digitBit false 2 (0 < ·)) (.digitBit true 9 (0 < ·))
 
@@ -142,38 +143,62 @@ def sampleBoolEnv : Bool → ℕ → ℤ
   | false, j => if j = 2 then 3 else 0
   | true, j => if j = 9 then -4 else 0
 
-example : (branchCircuit.toQueryProg 8).eval sampleBoolEnv (fun _ => true) = true := by
+example : branchCircuit.toQueryProg.eval sampleBoolEnv (fun _ => true) = true := by
   decide
 
-example : (branchCircuit.toQueryProg 8).eval sampleBoolEnv (fun _ => false) = false := by
+example : branchCircuit.toQueryProg.eval sampleBoolEnv (fun _ => false) = false := by
   decide
 
 /-- Predicate checking that a query event never touches operand `true` at place `9`. -/
 def avoidsUnselectedBranch : QueryEvent Bool Unit → Bool
-  | .digit op j _ => !(op && decide (j = 9))
-  | .struct _ _ => true
+  | .digit op j => !(op && decide (j = 9))
+  | .struct _ => true
 
 /-- When the structural selector is `true`, the unselected `false` branch at `(true, 9)` is never
-queried in `activeQueries`. -/
+queried in `activeQueries`, and the short-circuiting query-count bound `≤ 2 ^ depth` holds with
+exact trace length `2`. -/
 example :
-    ((branchCircuit.toQueryProg 8).activeQueries sampleBoolEnv (fun _ => true)).all
-      avoidsUnselectedBranch = true := by
-  decide
+    (branchCircuit.toQueryProg.activeQueries sampleBoolEnv (fun _ => true)).all
+        avoidsUnselectedBranch = true ∧
+      (branchCircuit.toQueryProg.activeQueries sampleBoolEnv (fun _ => true)).length = 2 ∧
+      (branchCircuit.toQueryProg.activeQueries sampleBoolEnv (fun _ => true)).length ≤
+        2 ^ branchCircuit.depth := by
+  refine ⟨by decide, by decide, ?_⟩
+  exact CondBoolTree.length_activeQueries_toQueryProg_le branchCircuit sampleBoolEnv (fun _ => true)
 
-example {ev : QueryEvent Bool Unit}
-    (hev : ev ∈ (branchCircuit.toQueryProg 8).activeQueries sampleBoolEnv (fun _ => true)) :
-    ev.retained ≤ 2 ∧
-      (branchCircuit.toQueryProg 8).maxIntrinsicBits sampleBoolEnv (fun _ => true) ≤ 10 := by
-  have hdepth : branchCircuit.depth = 1 := rfl
-  refine ⟨?_, ?_⟩
-  · simpa [hdepth] using
-      CondBoolTree.toQueryProg_retainedBits_le 8 branchCircuit sampleBoolEnv (fun _ => true) hev
-  · simpa [hdepth] using
-      CondBoolTree.toQueryProg_intrinsic_le 8 branchCircuit sampleBoolEnv (fun _ => true)
+/-- Non-vacuity and boundary witness for `StreamSchedule.lookahead`: querying place
+`t + c * d + 1` genuinely violates the lookahead predicate `j ≤ t + c * d` (cannot be bypassed by
+changing an annotation). -/
+example :
+    let prog : QueryProg Unit Unit ℤ := .queryDigit () 12 .ret
+    QueryEvent.digit () 12 ∈ prog.activeQueries (fun _ _ => 0) (fun _ => false) ∧
+      ¬ (12 ≤ 5 + 3 * 2) := by
+  refine ⟨List.mem_cons_self, by omega⟩
 
-end ConditionalQueryTreeChecks
+/-- Positive non-vacuous witness for the standalone algebraic `AllowanceBound` telescoping helpers
+(`mono_coeff` and `comp_child`). -/
+example :
+    AllowanceBound 2 (4 + (3 - 1) * 2) 3 2 5 (some 8) 3 ∧
+      AllowanceBound 2 (4 + 2 + 4) 1 (2 + 1) 5 (some 9) (5 + 4 + 2) := by
+  have hBase : AllowanceBound 2 4 1 2 5 (some 8) 3 := by
+    simp only [AllowanceBound]; omega
+  have hChild : AllowanceBound 2 2 1 1 8 (some 9) 2 := by
+    simp only [AllowanceBound]; omega
+  exact ⟨hBase.mono_coeff (b := 3) (by decide),
+    AllowanceBound.comp_child (d := 2) (a₁ := 4) (a₂ := 2) (b := 1) (c₁ := 2) (c₂ := 1)
+      (t := 5) (u := 8) (w := 5) (by decide) 4 (by omega) (by omega) hChild⟩
 
-section CertifiedPrimitiveChecks
+/-- Negative boundary witness for `AllowanceBound`: violating either the lookahead inequality
+`j ≤ t + c * d` or the linear allowance inequality `L ≤ a * d + b * (t - j)` makes
+`AllowanceBound` false. -/
+example :
+    ¬ AllowanceBound 2 4 1 3 5 (some 12) 0 ∧
+      ¬ AllowanceBound 2 4 1 3 5 (some 5) 9 := by
+  simp only [AllowanceBound]; omega
+
+end ConditionalQueryTreeAndBoundaryChecks
+
+section SchedulePrimitiveChecks
 
 theorem isNormSignedStream_ratStream {q : ℚ} (hq : |q| ≤ 1) :
     IsNormSignedStream (ratStream q) := by
@@ -197,72 +222,74 @@ theorem streamVal_pairRatEnv_zero : streamVal (pairRatEnv 0) = 1 / 2 := by
 theorem streamVal_pairRatEnv_one : streamVal (pairRatEnv 1) = -1 / 4 := by
   simpa [pairRatEnv] using streamVal_ratStream (r := -1 / 4) (by norm_num)
 
-/-- End-to-end check for `varRecipe`, `ratRecipe`, `.neg`, `.abs`, `.pairAvg`, `.max`, `.min`,
-`.shiftClip`, `.mul`, and `.recip64` at slack `d = 2`. -/
+/-- End-to-end check for `varSchedule`, `ratSchedule`, `.neg`, `.abs`, `.pairAvg`, `.max`, `.min`,
+`.shiftClip`, `.mul`, and `.recip64` at slack `d = 2`, including a concrete lookahead check. -/
 example :
-    let v0 := varRecipe (Struct := Unit) 2 (by decide) (0 : Fin 2)
-    let v1 := varRecipe (Struct := Unit) 2 (by decide) (1 : Fin 2)
-    let cQuarter := ratRecipe (Op := Fin 2) (Struct := Unit) 2 (by decide) (1 / 4) (by norm_num)
+    let v0 := varSchedule (Struct := Unit) 2 (by decide) (0 : Fin 2)
+    let v1 := varSchedule (Struct := Unit) 2 (by decide) (1 : Fin 2)
+    let cQuarter := ratSchedule (Op := Fin 2) (Struct := Unit) 2 (by decide) (1 / 4) (by norm_num)
     let sEnv : Unit → Bool := fun _ => false
-    let rAbs := v1.abs
-    let rAvg := v0.pairAvg v1.neg rfl
-    let rMax := v0.max v1 rfl
-    let rMin := v0.min cQuarter rfl
-    let rClip := v0.shiftClip 2 1 (by decide)
-    let rMul := v0.mul v1 rfl
-    let rRecip := v0.recip64
-    streamVal (fun t => (rAbs.digitProg t).eval pairRatEnv sEnv) = 1 / 4 ∧
-      streamVal (fun t => (rAvg.digitProg t).eval pairRatEnv sEnv) = 3 / 8 ∧
-      streamVal (fun t => (rMax.digitProg t).eval pairRatEnv sEnv) = 1 / 2 ∧
-      streamVal (fun t => (rMin.digitProg t).eval pairRatEnv sEnv) = 1 / 4 ∧
-      streamVal (fun t => (rClip.digitProg t).eval pairRatEnv sEnv) = 1 ∧
-      streamVal (fun t => (rMul.digitProg t).eval pairRatEnv sEnv) = -1 / 8 ∧
-      streamVal (fun t => (rRecip.digitProg t).eval pairRatEnv sEnv) = 1 / 32 ∧
-      IsSignedStream (fun t => (rRecip.digitProg t).eval pairRatEnv sEnv) ∧
-      (rRecip.digitProg 3).maxIntrinsicBits pairRatEnv sEnv ≤ rRecip.intrinsicCoeff * 5 := by
-  intro v0 v1 cQuarter sEnv rAbs rAvg rMax rMin rClip rMul rRecip
+    let sAbs := v1.abs
+    let sAvg := v0.pairAvg v1.neg rfl
+    let sMax := v0.max v1 rfl
+    let sMin := v0.min cQuarter rfl
+    let sClip := v0.shiftClip 2 1 (by decide)
+    let sMul := v0.mul v1 rfl
+    let sRecip := v0.recip64
+    streamVal (fun t => (sAbs.digitProg t).eval pairRatEnv sEnv) = 1 / 4 ∧
+      streamVal (fun t => (sAvg.digitProg t).eval pairRatEnv sEnv) = 3 / 8 ∧
+      streamVal (fun t => (sMax.digitProg t).eval pairRatEnv sEnv) = 1 / 2 ∧
+      streamVal (fun t => (sMin.digitProg t).eval pairRatEnv sEnv) = 1 / 4 ∧
+      streamVal (fun t => (sClip.digitProg t).eval pairRatEnv sEnv) = 1 ∧
+      streamVal (fun t => (sMul.digitProg t).eval pairRatEnv sEnv) = -1 / 8 ∧
+      streamVal (fun t => (sRecip.digitProg t).eval pairRatEnv sEnv) = 1 / 32 ∧
+      IsSignedStream (fun t => (sRecip.digitProg t).eval pairRatEnv sEnv) ∧
+      (∀ op j, QueryEvent.digit op j ∈ (sRecip.digitProg 3).activeQueries pairRatEnv sEnv →
+        j ≤ 3 + sRecip.lookaheadCoeff * 2) := by
+  intro v0 v1 cQuarter sEnv sAbs sAvg sMax sMin sClip sMul sRecip
   have hv0 : v0.ValidEnv pairRatEnv sEnv := pairRatEnv_norm 0
   have hv1 : v1.ValidEnv pairRatEnv sEnv := pairRatEnv_norm 1
   have hcQ : cQuarter.ValidEnv pairRatEnv sEnv := trivial
-  have hRecipV : rRecip.ValidEnv pairRatEnv sEnv := by
+  have hRecipV : sRecip.ValidEnv pairRatEnv sEnv := by
     refine ⟨hv0, ?_⟩
     change streamVal (pairRatEnv 0) ∈ Set.Icc (1 / 4 : ℝ) 1
     rw [streamVal_pairRatEnv_zero]
     exact ⟨by norm_num, by norm_num⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, rRecip.emits_signed hRecipV, rRecip.intrinsic_bound 3 _ _⟩
-  · rw [rAbs.emits_exact hv1]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, sRecip.emits_signed hRecipV,
+    fun _ _ hev => sRecip.lookahead 3 pairRatEnv sEnv hev⟩
+  · rw [sAbs.emits_exact hv1]
     change |streamVal (pairRatEnv 1)| = 1 / 4
     rw [streamVal_pairRatEnv_one]
     norm_num
-  · rw [rAvg.emits_exact ⟨hv0, hv1⟩]
+  · rw [sAvg.emits_exact ⟨hv0, hv1⟩]
     change (streamVal (pairRatEnv 0) + -streamVal (pairRatEnv 1)) / 2 = 3 / 8
     rw [streamVal_pairRatEnv_zero, streamVal_pairRatEnv_one]
     norm_num
-  · rw [rMax.emits_exact ⟨hv0, hv1⟩]
+  · rw [sMax.emits_exact ⟨hv0, hv1⟩]
     change max (streamVal (pairRatEnv 0)) (streamVal (pairRatEnv 1)) = 1 / 2
     rw [streamVal_pairRatEnv_zero, streamVal_pairRatEnv_one]
     norm_num
-  · rw [rMin.emits_exact ⟨hv0, hcQ⟩]
+  · rw [sMin.emits_exact ⟨hv0, hcQ⟩]
     change min (streamVal (pairRatEnv 0)) ((1 / 4 : ℚ) : ℝ) = 1 / 4
     rw [streamVal_pairRatEnv_zero]
     push_cast
     norm_num
-  · rw [rClip.emits_exact hv0]
+  · rw [sClip.emits_exact hv0]
     change shiftClipVal 2 (streamVal (pairRatEnv 0)) = 1
     rw [streamVal_pairRatEnv_zero]
     unfold shiftClipVal
     norm_num
-  · rw [rMul.emits_exact ⟨hv0, hv1⟩]
+  · rw [sMul.emits_exact ⟨hv0, hv1⟩]
     change streamVal (pairRatEnv 0) * streamVal (pairRatEnv 1) = -1 / 8
     rw [streamVal_pairRatEnv_zero, streamVal_pairRatEnv_one]
     norm_num
-  · rw [rRecip.emits_exact hRecipV]
+  · rw [sRecip.emits_exact hRecipV]
     change 1 / (64 * streamVal (pairRatEnv 0)) = 1 / 32
     rw [streamVal_pairRatEnv_zero]
     norm_num
 
-/-- Four-operand rational environment `(1 / 2, -1 / 4, 1 / 4, 3 / 4)` for `balancedAvgRecipe` and
-`zeroPaddedRankFinsetRecipe`. -/
+/-- Four-operand rational environment `(1 / 2, -1 / 4, 1 / 4, 3 / 4)` for `balancedAvgSchedule`
+and `zeroPaddedRankFinsetSchedule`. -/
 def quadRat : Fin 4 → ℚ
   | 0 => 1 / 2
   | 1 => -1 / 4
@@ -277,32 +304,31 @@ theorem quadRatEnv_norm (i : Fin 4) : IsNormSignedStream (quadRatEnv i) := by
 theorem streamVal_quadRatEnv (i : Fin 4) : streamVal (quadRatEnv i) = (quadRat i : ℝ) := by
   fin_cases i <;> exact streamVal_ratStream (by unfold quadRat; norm_num)
 
-/-- End-to-end check for `balancedAvgRecipe` over `2 ^ 2 = 4` streams, producing exact average
+/-- End-to-end check for `balancedAvgSchedule` over `2 ^ 2 = 4` streams, producing exact average
 `5 / 16`. -/
 example :
-    let children : Fin (2 ^ 2) → UniformStreamRecipe (Fin 4) Unit :=
-      fun i => varRecipe 2 (by decide) i
-    let avgR := balancedAvgRecipe 2 (by decide) 2 1 (by decide) children 4 0 0 4
-      (fun _ => rfl) (fun _ => le_rfl) (fun _ => le_rfl) (fun _ => le_rfl) (fun _ => le_rfl)
-    streamVal (fun t => (avgR.digitProg t).eval quadRatEnv (fun _ => false)) = 5 / 16 := by
-  intro children avgR
-  have hV : avgR.ValidEnv quadRatEnv (fun _ => false) := fun i => quadRatEnv_norm i
-  rw [avgR.emits_exact hV]
+    let children : Fin (2 ^ 2) → StreamSchedule (Fin 4) Unit :=
+      fun i => varSchedule 2 (by decide) i
+    let avgS := balancedAvgSchedule 2 (by decide) 2 1 (by decide) children 0
+      (fun _ => rfl) (fun _ => le_rfl)
+    streamVal (fun t => (avgS.digitProg t).eval quadRatEnv (fun _ => false)) = 5 / 16 := by
+  intro children avgS
+  have hV : avgS.ValidEnv quadRatEnv (fun _ => false) := fun i => quadRatEnv_norm i
+  rw [avgS.emits_exact hV]
   change (∑ i : Fin 4, streamVal (quadRatEnv i)) / (2 : ℝ) ^ 2 = 5 / 16
   rw [Fin.sum_univ_four]
   simp only [streamVal_quadRatEnv, quadRat]
   push_cast
   norm_num
 
-/-- End-to-end check for `zeroPaddedRankFinsetRecipe` computing the 2nd largest value of
+/-- End-to-end check for `zeroPaddedRankFinsetSchedule` computing the 2nd largest value of
 `{1 / 2, -1 / 4, 1 / 4, 3 / 4}`, which equals `1 / 2`. -/
 example :
-    let rankR := zeroPaddedRankFinsetRecipe (Op := Fin 4) (Struct := Unit) 2 (by decide) 2 univ 1
-      (by decide)
-    streamVal (fun t => (rankR.digitProg t).eval quadRatEnv (fun _ => false)) = 1 / 2 := by
-  intro rankR
-  have hV : rankR.ValidEnv quadRatEnv (fun _ => false) := fun i _ => quadRatEnv_norm i
-  rw [rankR.emits_exact hV]
+    let rankS := zeroPaddedRankFinsetSchedule (Op := Fin 4) (Struct := Unit) 2 (by decide) 2 univ
+    streamVal (fun t => (rankS.digitProg t).eval quadRatEnv (fun _ => false)) = 1 / 2 := by
+  intro rankS
+  have hV : rankS.ValidEnv quadRatEnv (fun _ => false) := fun i _ => quadRatEnv_norm i
+  rw [rankS.emits_exact hV]
   change kthLargest 2 (univ : Finset (Fin 4)) (fun i => streamVal (quadRatEnv i)) = 1 / 2
   have hcongr : kthLargest 2 (univ : Finset (Fin 4)) (fun i => streamVal (quadRatEnv i)) =
       kthLargest 2 (univ : Finset (Fin 4)) (fun i => (quadRat i : ℝ)) :=
@@ -334,20 +360,19 @@ example :
     exact (by decide : 2 ≤ #({0, 3} : Finset (Fin 4))).trans (card_le_card hsub)
 
 /-- Regression check for zero-padded detector-rank clamping: when all candidates are negative
-(`{-1 / 2, -3 / 4}` at `k = 1 ≤ 2`), both `zeroPaddedRankListRecipe` and
-`zeroPaddedRankFinsetRecipe` clamp the selected value up to `0` (`Finset.kthLargest`) rather than
-returning `-1 / 2`. -/
+(`{-1 / 2, -3 / 4}` at `k = 1 ≤ 2`), both `zeroPaddedRankListSchedule` and
+`zeroPaddedRankFinsetSchedule` clamp the selected value up to `0` (`Finset.kthLargest`) rather
+than returning `-1 / 2`. -/
 example :
     let negEnv : Fin 2 → ℕ → ℤ := fun i =>
       if i = 0 then ratStream (-1 / 2) else ratStream (-3 / 4)
     let sEnv : Unit → Bool := fun _ => false
-    let listR := zeroPaddedRankListRecipe (Op := Fin 2) (Struct := Unit) 2 (by decide) 1 [0, 1]
-      (by decide) 1 (by decide)
-    let finsetR := zeroPaddedRankFinsetRecipe (Op := Fin 2) (Struct := Unit) 2 (by decide) 1 univ
-      1 (by decide)
-    streamVal (fun t => (listR.digitProg t).eval negEnv sEnv) = 0 ∧
-      streamVal (fun t => (finsetR.digitProg t).eval negEnv sEnv) = 0 := by
-  intro negEnv sEnv listR finsetR
+    let listS := zeroPaddedRankListSchedule (Op := Fin 2) (Struct := Unit) 2 (by decide) 1 [0, 1]
+      (by decide)
+    let finsetS := zeroPaddedRankFinsetSchedule (Op := Fin 2) (Struct := Unit) 2 (by decide) 1 univ
+    streamVal (fun t => (listS.digitProg t).eval negEnv sEnv) = 0 ∧
+      streamVal (fun t => (finsetS.digitProg t).eval negEnv sEnv) = 0 := by
+  intro negEnv sEnv listS finsetS
   have hNorm : ∀ i : Fin 2, IsNormSignedStream (negEnv i) := fun i => by
     fin_cases i
     · exact isNormSignedStream_ratStream (by norm_num)
@@ -361,23 +386,24 @@ example :
       rw [streamVal_ratStream (by norm_num)]
       norm_num
   refine ⟨?_, ?_⟩
-  · rw [listR.emits_exact (fun i _ => hNorm i)]
+  · rw [listS.emits_exact (fun i _ => hNorm i)]
     exact le_antisymm (kthLargest_le le_rfl fun i _ => hValLe i) kthLargest_nonneg
-  · rw [finsetR.emits_exact (fun i _ => hNorm i)]
+  · rw [finsetS.emits_exact (fun i _ => hNorm i)]
     exact le_antisymm (kthLargest_le le_rfl fun i _ => hValLe i) kthLargest_nonneg
 
-/-- End-to-end check for `bufferedTestRecipe` completeness (`sVal > 2 * uVal`) and soundness
-(`sVal ≤ uVal`) with `AllowanceBound` verification. -/
+/-- End-to-end check for `bufferedTestSchedule` completeness (`sVal > 2 * uVal`), soundness
+(`sVal ≤ uVal`), and digit-query lookahead. -/
 example :
     let bEnv : Fin 2 → ℕ → ℤ := fun i => if i = 0 then ratStream (3 / 8) else ratStream (1 / 8)
     let sEnv : Unit → Bool := fun _ => false
-    let testAcc := bufferedTestRecipe (Op := Fin 2) (Struct := Unit) 3 (by decide) 0 1 2 3 2
+    let testAcc := bufferedTestSchedule (Op := Fin 2) (Struct := Unit) 3 (by decide) 0 1 2 3 2
       (by decide)
-    let testRej := bufferedTestRecipe (Op := Fin 2) (Struct := Unit) 3 (by decide) 1 1 2 3 2
+    let testRej := bufferedTestSchedule (Op := Fin 2) (Struct := Unit) 3 (by decide) 1 1 2 3 2
       (by decide)
     testAcc.prog.eval bEnv sEnv = true ∧
       testRej.prog.eval bEnv sEnv = false ∧
-      testAcc.prog.maxIntrinsicBits bEnv sEnv ≤ testAcc.intrinsicCoeff * testAcc.slack := by
+      (∀ op j, QueryEvent.digit op j ∈ testAcc.prog.activeQueries bEnv sEnv →
+        j ≤ testAcc.lookaheadCoeff * testAcc.slack) := by
   intro bEnv sEnv testAcc testRej
   have hs0 : IsSignedStream (bEnv 0) := ratStream_isSignedStream (by norm_num)
   have hs1 : IsSignedStream (bEnv 1) := ratStream_isSignedStream (by norm_num)
@@ -389,17 +415,17 @@ example :
     change (1 / 2 : ℝ) = (2 : ℝ) ^ 2 * streamVal (ratStream (1 / 8))
     rw [streamVal_ratStream (by norm_num)]
     norm_num
-  refine ⟨?_, ?_, testAcc.intrinsic_bound bEnv sEnv⟩
-  · exact bufferedTestRecipe_true_of_two_mul_lt 3 (by decide) 0 1 (by decide) sEnv hs0 hs1
+  refine ⟨?_, ?_, fun _ _ hev => testAcc.lookahead bEnv sEnv hev⟩
+  · exact bufferedTestSchedule_true_of_two_mul_lt 3 (by decide) 0 1 (by decide) sEnv hs0 hs1
       hv0 hv1 (ρ := 1 / 8) (by norm_num) (by norm_num) (by norm_num)
-  · exact bufferedTestRecipe_false_of_le 3 (by decide) 1 1 (by decide) sEnv hs1 hs1
+  · exact bufferedTestSchedule_false_of_le 3 (by decide) 1 1 (by decide) sEnv hs1 hs1
       hv1 hv1 (ρ := 1 / 8) (by norm_num) (by norm_num) le_rfl
 
-/-- Check structural short-circuiting of `UniformStreamRecipe.guardStruct` on an invalid operand
+/-- Check structural short-circuiting of `StreamSchedule.guardStruct` on an invalid operand
 environment when the structural flag is `false`, plus clamped prefix accuracy via
 `clippedUnitPrefixProg`. -/
 example :
-    let guarded := (varRecipe (Op := Unit) (Struct := Unit) 1 le_rfl ()).guardStruct ()
+    let guarded := (varSchedule (Op := Unit) (Struct := Unit) 1 le_rfl ()).guardStruct ()
     let badEnv : Unit → ℕ → ℤ := fun _ _ => 99
     let goodEnv : Unit → ℕ → ℤ := fun _ => ratStream (3 / 4)
     streamVal (fun t => (guarded.digitProg t).eval badEnv (fun _ => false)) = 0 ∧
@@ -419,28 +445,28 @@ example :
   · rw [eval_clippedUnitPrefixProg]
     exact clipUnitPrefix_le_two_pow 4 _
 
-end CertifiedPrimitiveChecks
+end SchedulePrimitiveChecks
 
 section EstimatorAndRowCompressionChecks
 
-/-- End-to-end exact evaluation of `clippedAtomInvRecipe`, `polynomialTransition4Recipe`,
-`dyadicSwitchNormRecipe`, `dyadicWeightNormRecipe`, `invOneAddScaledRecipe`, and
-`rationalRamp4NormRecipe` on concrete rational inputs. -/
+/-- End-to-end exact evaluation of `clippedAtomInvSchedule`, `polynomialTransition4Schedule`,
+`dyadicSwitchNormSchedule`, `dyadicWeightNormSchedule`, `invOneAddScaledSchedule`, and
+`rationalRamp4NormSchedule` on concrete rational inputs. -/
 example :
     let sEnv : Unit → Bool := fun _ => false
-    let rThreeQuarters :=
-      ratRecipe (Op := Unit) (Struct := Unit) 2 (by decide) (3 / 4) (by norm_num)
-    let rQuarter := ratRecipe (Op := Unit) (Struct := Unit) 2 (by decide) (1 / 4) (by norm_num)
-    let rHalf := ratRecipe (Op := Unit) (Struct := Unit) 2 (by decide) (1 / 2) (by norm_num)
-    let rThreeSixteenths :=
-      ratRecipe (Op := Unit) (Struct := Unit) 2 (by decide) (3 / 16) (by norm_num)
-    let atom34 := clippedAtomInvRecipe rThreeQuarters
-    let atom14 := clippedAtomInvRecipe rQuarter
-    let polyHalf := polynomialTransition4Recipe rHalf
-    let dySw := dyadicSwitchNormRecipe 2 1 rThreeSixteenths (by decide) 0 (by decide)
-    let dyWt := dyadicWeightNormRecipe 2 1 rThreeSixteenths (by decide) 0
-    let invOne := invOneAddScaledRecipe 2 1 rQuarter (by decide)
-    let ramp := rationalRamp4NormRecipe 2 1 rQuarter (by decide)
+    let sThreeQuarters :=
+      ratSchedule (Op := Unit) (Struct := Unit) 2 (by decide) (3 / 4) (by norm_num)
+    let sQuarter := ratSchedule (Op := Unit) (Struct := Unit) 2 (by decide) (1 / 4) (by norm_num)
+    let sHalf := ratSchedule (Op := Unit) (Struct := Unit) 2 (by decide) (1 / 2) (by norm_num)
+    let sThreeSixteenths :=
+      ratSchedule (Op := Unit) (Struct := Unit) 2 (by decide) (3 / 16) (by norm_num)
+    let atom34 := clippedAtomInvSchedule sThreeQuarters
+    let atom14 := clippedAtomInvSchedule sQuarter
+    let polyHalf := polynomialTransition4Schedule sHalf
+    let dySw := dyadicSwitchNormSchedule 2 1 sThreeSixteenths (by decide) 0 (by decide)
+    let dyWt := dyadicWeightNormSchedule 2 1 sThreeSixteenths (by decide) 0
+    let invOne := invOneAddScaledSchedule 2 1 sQuarter (by decide)
+    let ramp := rationalRamp4NormSchedule 2 1 sQuarter (by decide)
     let uEnv : Unit → ℕ → ℤ := fun _ _ => 0
     streamVal (fun t => (atom34.digitProg t).eval uEnv sEnv) = 2 / 3 ∧
       streamVal (fun t => (atom14.digitProg t).eval uEnv sEnv) = 1 ∧
@@ -449,7 +475,7 @@ example :
       streamVal (fun t => (dyWt.digitProg t).eval uEnv sEnv) = 1 / 2 ∧
       streamVal (fun t => (invOne.digitProg t).eval uEnv sEnv) = 1 / 2 ∧
       streamVal (fun t => (ramp.digitProg t).eval uEnv sEnv) = 1 / 32 := by
-  intro sEnv rThreeQuarters rQuarter rHalf rThreeSixteenths atom34 atom14 polyHalf dySw dyWt invOne
+  intro sEnv sThreeQuarters sQuarter sHalf sThreeSixteenths atom34 atom14 polyHalf dySw dyWt invOne
     ramp uEnv
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [atom34.emits_exact trivial]
@@ -561,57 +587,48 @@ theorem rowNewDefault_eq :
   rw [hkth]
   norm_num
 
-/-- End-to-end check for `rowCompressionNewDefaultRecipe` and `rowCompressionUpdateRecipe`:
+/-- End-to-end check for `rowCompressionNewDefaultSchedule` and `rowCompressionUpdateSchedule`:
 * `newDefault` evaluates to `1 / 8`,
 * large entry `(0, 1)` (`-1 / 4`) is preserved unchanged (`= -1 / 4`),
 * small entry `(1, 1)` (`1 / 16`) is compressed to the default second coordinate `0`. -/
 example :
     let uEnv : Unit → ℕ → ℤ := fun _ _ => 0
     let sEnv : Unit → Bool := fun _ => false
-    let floorR := ratRecipe (Op := Unit) (Struct := Unit) 2 (by decide) (1 / 8) (by norm_num)
-    let defR := ratRecipe (Op := Unit) (Struct := Unit) 2 (by decide) (1 / 8) (by norm_num)
-    let entryR : Fin 2 → Fin 2 → UniformStreamRecipe Unit Unit := fun x μ =>
-      ratRecipe 2 (by decide) (rowRatVal x μ) (by fin_cases x <;> fin_cases μ <;>
+    let floorS := ratSchedule (Op := Unit) (Struct := Unit) 2 (by decide) (1 / 8) (by norm_num)
+    let defS := ratSchedule (Op := Unit) (Struct := Unit) 2 (by decide) (1 / 8) (by norm_num)
+    let entryS : Fin 2 → Fin 2 → StreamSchedule Unit Unit := fun x μ =>
+      ratSchedule 2 (by decide) (rowRatVal x μ) (by fin_cases x <;> fin_cases μ <;>
         (unfold rowRatVal; norm_num))
     let items : List (Fin 2) := [0, 1]
     let hNodup : items.Nodup := by decide
-    let newDefR := rowCompressionNewDefaultRecipe 2 (by decide) items hNodup 1 (by decide) 2 2
-      floorR defR entryR 0 0 0 8 rfl rfl (fun _ _ _ => rfl)
+    let newDefS := rowCompressionNewDefaultSchedule 2 (by decide) items hNodup 2 2
+      floorS defS entryS 0 rfl rfl (fun _ _ _ => rfl)
       le_rfl le_rfl (fun _ _ _ => le_rfl)
+    let updLargeS := rowCompressionUpdateSchedule 2 (by decide) items hNodup 2 2 0 1
+      floorS defS entryS 0 rfl rfl (fun _ _ _ => rfl)
       le_rfl le_rfl (fun _ _ _ => le_rfl)
+    let updSmallS := rowCompressionUpdateSchedule 2 (by decide) items hNodup 2 2 1 1
+      floorS defS entryS 0 rfl rfl (fun _ _ _ => rfl)
       le_rfl le_rfl (fun _ _ _ => le_rfl)
-      le_rfl le_rfl (fun _ _ _ => le_rfl)
-    let updLargeR := rowCompressionUpdateRecipe 2 (by decide) items hNodup 1 (by decide) 2 2 0 1
-      floorR defR entryR 0 0 0 8 rfl rfl (fun _ _ _ => rfl)
-      le_rfl le_rfl (fun _ _ _ => le_rfl)
-      le_rfl le_rfl (fun _ _ _ => le_rfl)
-      le_rfl le_rfl (fun _ _ _ => le_rfl)
-      le_rfl le_rfl (fun _ _ _ => le_rfl)
-    let updSmallR := rowCompressionUpdateRecipe 2 (by decide) items hNodup 1 (by decide) 2 2 1 1
-      floorR defR entryR 0 0 0 8 rfl rfl (fun _ _ _ => rfl)
-      le_rfl le_rfl (fun _ _ _ => le_rfl)
-      le_rfl le_rfl (fun _ _ _ => le_rfl)
-      le_rfl le_rfl (fun _ _ _ => le_rfl)
-      le_rfl le_rfl (fun _ _ _ => le_rfl)
-    streamVal (fun t => (newDefR.digitProg t).eval uEnv sEnv) = 1 / 8 ∧
-      streamVal (fun t => (updLargeR.digitProg t).eval uEnv sEnv) = -1 / 4 ∧
-      streamVal (fun t => (updSmallR.digitProg t).eval uEnv sEnv) = 0 := by
-  intro uEnv sEnv floorR defR entryR items hNodup newDefR updLargeR updSmallR
+    streamVal (fun t => (newDefS.digitProg t).eval uEnv sEnv) = 1 / 8 ∧
+      streamVal (fun t => (updLargeS.digitProg t).eval uEnv sEnv) = -1 / 4 ∧
+      streamVal (fun t => (updSmallS.digitProg t).eval uEnv sEnv) = 0 := by
+  intro uEnv sEnv floorS defS entryS items hNodup newDefS updLargeS updSmallS
   have hItems : items.toFinset = ({0, 1} : Finset (Fin 2)) := by decide
-  have hVDef : newDefR.ValidEnv uEnv sEnv := ⟨trivial, trivial, fun _ _ _ => trivial⟩
-  have hVLarge : updLargeR.ValidEnv uEnv sEnv :=
+  have hVDef : newDefS.ValidEnv uEnv sEnv := ⟨trivial, trivial, fun _ _ _ => trivial⟩
+  have hVLarge : updLargeS.ValidEnv uEnv sEnv :=
     ⟨trivial, trivial, fun _ => trivial, fun _ _ _ => trivial⟩
-  have hVSmall : updSmallR.ValidEnv uEnv sEnv :=
+  have hVSmall : updSmallS.ValidEnv uEnv sEnv :=
     ⟨trivial, trivial, fun _ => trivial, fun _ _ _ => trivial⟩
   set wReal : Fin 2 → Fin 2 → ℝ := fun x μ => (rowRatVal x μ : ℝ)
   refine ⟨?_, ?_, ?_⟩
-  · rw [newDefR.emits_exact hVDef]
+  · rw [newDefS.emits_exact hVDef]
     change RowCompression.newDefault items.toFinset 2 2
       ((1 / 8 : ℚ) : ℝ) ((1 / 8 : ℚ) : ℝ) wReal = 1 / 8
     rw [hItems]
     push_cast
     exact rowNewDefault_eq
-  · rw [updLargeR.emits_exact hVLarge]
+  · rw [updLargeS.emits_exact hVLarge]
     change RowCompression.update items.toFinset 2 2
       ((1 / 8 : ℚ) : ℝ) ((1 / 8 : ℚ) : ℝ) wReal 0 1 = -1 / 4
     rw [hItems]
@@ -628,7 +645,7 @@ example :
     rw [hpres]
     simp only [wReal, rowRatVal]
     norm_num
-  · rw [updSmallR.emits_exact hVSmall]
+  · rw [updSmallS.emits_exact hVSmall]
     change RowCompression.update items.toFinset 2 2
       ((1 / 8 : ℚ) : ℝ) ((1 / 8 : ℚ) : ℝ) wReal 1 1 = 0
     rw [hItems]

@@ -163,16 +163,7 @@ theorem isOraclePPT_ciToCCAAdversary {ctBound Q : ℕ → ℕ}
   have hres : ComputableInPolyTime
       (fun pair : ((ℕ × List Bool) × List Bool) × List Bool =>
         ctBound pair.1.1.1 + 2 * pair.2.length + 4) (encPair ECaller encBits) encUnary := by
-    dsimp only [ECaller]
-    have hct : ComputableInPolyTime
-        (fun pair : ((ℕ × List Bool) × List Bool) × List Bool => ctBound pair.1.1.1)
-        (encPair (encPair (encPair encUnary encBits) encBits) encBits) encUnary :=
-      hctBound.comp (by fun_prop)
-    have hqlen : ComputableInPolyTime
-        (fun pair : ((ℕ × List Bool) × List Bool) × List Bool => 2 * pair.2.length + 4)
-        (encPair (encPair (encPair encUnary encBits) encBits) encBits) encUnary := by
-      fun_prop
-    exact ComputableInPolyTime.unary_add.comp (hct.prod hqlen)
+    dsimp only [ECaller]; fun_prop
   have hrun : IsOraclePPTOn (Operation := Bool) ECaller (encPair encBits EState)
       (fun caller : (ℕ × List Bool) × List Bool =>
         (OracleComp.interpret
@@ -193,14 +184,13 @@ theorem isOraclePPT_ciToCCAAdversary {ctBound Q : ℕ → ℕ}
     split_ifs at hresult with hlenEq
     · obtain ⟨ct, hct, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
       obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hct
-      have hresEq := OracleComp.eq_of_mem_supportWith_pure hresult
-      subst hresEq
+      rcases OracleComp.eq_of_mem_supportWith_pure hresult with rfl
       refine ⟨trivial, (List.length_take_le _ _).trans (by lia), ?_⟩
       have hcl : (BitString.listRow caller.1.1 state.1 caller.2).length = request.2.length :=
         (BitString.length_listRow _ _ _).trans (beq_iff_eq.mp hlenEq).symm
-      dsimp only [EState]; enc_len
-    · have hresEq := OracleComp.eq_of_mem_supportWith_pure hresult
-      subst hresEq
+      dsimp only [EState]
+      enc_len
+    · rcases OracleComp.eq_of_mem_supportWith_pure hresult with rfl
       exact ⟨trivial, by simp, by simp⟩
   ppt [ciToCCAAdversary]
 
@@ -225,9 +215,7 @@ theorem isOraclePPT_ciToRandEncForgeAdversary {ctBound Q : ℕ → ℕ}
   have hres : ComputableInPolyTime
       (fun pair : ((ℕ × List Bool) × List Bool) × List Bool => ctBound pair.1.1.1 + 1)
       (encPair ECaller encBits) encUnary := by
-    dsimp only [ECaller]
-    exact ComputableInPolyTime.unary_add.comp
-      ((hctBound.comp (by fun_prop)).prod (ComputableInPolyTime.const 1))
+    dsimp only [ECaller]; fun_prop
   have hrun : IsOraclePPTOn (Operation := Unit) ECaller (encPair encBits encUnary)
       (fun caller : (ℕ × List Bool) × List Bool =>
         (OracleComp.interpret
@@ -246,11 +234,9 @@ theorem isOraclePPT_ciToRandEncForgeAdversary {ctBound Q : ℕ → ℕ}
     split_ifs at hresult
     · obtain ⟨ct, hct, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
       obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hct
-      have hresEq := OracleComp.eq_of_mem_supportWith_pure hresult
-      subst hresEq
+      rcases OracleComp.eq_of_mem_supportWith_pure hresult with rfl
       exact ⟨trivial, (List.length_take_le _ _).trans (by lia), by enc_len⟩
-    · have hresEq := OracleComp.eq_of_mem_supportWith_pure hresult
-      subst hresEq
+    · rcases OracleComp.eq_of_mem_supportWith_pure hresult with rfl
       exact ⟨trivial, by simp, by simp⟩
   ppt [ciToRandEncForgeAdversary]
 
@@ -317,12 +303,11 @@ private theorem length_le_of_mem_support_runWith_ciPairOracle (E : SymmetricCiph
     unfold SymmetricCipher.ciPairOracle at hstep
     split_ifs at hstep
     · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff] at hstep
-      obtain ⟨ct, _, hstepEq⟩ := hstep
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hstepEq
+        PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
+      rcases hstep with ⟨_, _, rfl, rfl⟩
       simp only [List.length_cons]; omega
-    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hstep
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hstep
+    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
+      rcases hstep with ⟨rfl, rfl⟩
       omega
 
 /-- The first `k` random chunks of `rawBits`, most recent first. -/
@@ -365,7 +350,7 @@ private theorem eval_run_ciToCCAHandler_false (E : SymmetricCipher) (n ctBound :
       BitString.length_listRow n pairs.length rawBits
     simp only [StateT.run, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, SymmetricCipher.ccaOracle,
-      Bool.false_eq_true, unframe_encPair_encBits, dropFrame_encPair_encBits, hlen, hchunkLen,
+      Bool.false_eq_true, undelimit_encPair_encBits, dropDelimited_encPair_encBits, hlen, hchunkLen,
       beq_self_eq_true, Bool.and_self, Prod.map_apply, id_eq, pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
     simp only [List.take_of_length_le (hctBound k hk msg hlen ct hct),
@@ -406,27 +391,14 @@ private theorem map_true_le_bind_add {α β : Type} (run : PMF α) (u : PMF β)
     (himp : ∀ r, ∀ a ∈ run.support, W a = true → B r a = true ∨ Bad r a = true)
     (hbad : ∀ a ∈ run.support, (u.map fun r => Bad r a) true ≤ ε) :
     (run.map W) true ≤ (u.bind fun r => run.map (B r)) true + ε := by
-  have hswap : ∑' r, u r * (run.map (Bad r)) true =
-      (run.bind fun a => u.map fun r => Bad r a) true := by
-    rw [← PMF.bind_apply]
-    congr 1
-    simp only [PMF.map]
-    exact PMF.bind_comm _ _ _
-  have hbadSum : ∑' r, u r * (run.map (Bad r)) true ≤ ε := by
-    rw [hswap, PMF.bind_apply, ← (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul] :
-      ∑' a, run a * ε = ε)]
-    exact tsum_le_tsum fun a => by
-      by_cases ha : a ∈ run.support
-      · exact mul_le_mul_of_nonneg_left (hbad a ha) zero_le
-      · simp [not_not.mp ((PMF.mem_support_iff _ _).not.mp ha)]
-  rw [← PMF.bind_const u (run.map W), PMF.bind_apply, PMF.bind_apply]
-  calc ∑' r, u r * (run.map W) true
-      ≤ ∑' r, u r * ((run.map (B r)) true + (run.map (Bad r)) true) :=
-        tsum_le_tsum fun r => mul_le_mul_of_nonneg_left
-          (Cslib.Probability.PMF.map_true_le_add run (himp r)) zero_le
-    _ = ∑' r, u r * (run.map (B r)) true + ∑' r, u r * (run.map (Bad r)) true := by
-        simp_rw [mul_add]; exact tsum_add
-    _ ≤ ∑' r, u r * (run.map (B r)) true + ε := add_le_add le_rfl hbadSum
+  have hbadBind : (u.bind fun r => run.map (Bad r)) true ≤ ε := by
+    change (u.bind fun r => run.bind fun a => PMF.pure (Bad r a)) true ≤ ε
+    rw [PMF.bind_comm]
+    exact Cslib.Probability.PMF.bind_apply_le_on_support run hbad
+  rw [← PMF.bind_const u (run.map W)]
+  exact (Cslib.Probability.PMF.bind_apply_le_add_on_support u true
+    fun r _ => Cslib.Probability.PMF.map_true_le_add run (himp r)).trans
+      (add_le_add le_rfl hbadBind)
 
 private theorem eval_runWith_ccaFalse_ciToCCAAdversary (E : SymmetricCipher)
     (ctBound Q : ℕ → ℕ) (adversary : CIAdversary) (n : ℕ) (k : List Bool)
@@ -537,7 +509,7 @@ private theorem length_of_mem_support_ccaTruePairOracle (E : SymmetricCipher) (n
   split_ifs at hstep
   · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
       PMF.mem_support_pure_iff] at hstep
-    obtain ⟨ct, _, hstepEq⟩ := hstep
+    obtain ⟨_, _, hstepEq⟩ := hstep
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hstepEq
     intro r hr
     rcases List.mem_cons.mp hr with rfl | hr'
@@ -567,7 +539,7 @@ private theorem eval_run_ccaTruePairOracle_proj_cca (E : SymmetricCipher) (n ctB
   · have hchunkLen : (BitString.listRow n idx rawBits).length = n :=
       BitString.length_listRow n idx rawBits
     simp only [StateT.run, ↓reduceIte, SymmetricCipher.ccaOracle, Bool.false_eq_true,
-      unframe_encPair_encBits, dropFrame_encPair_encBits, hlen, hchunkLen, beq_self_eq_true,
+      undelimit_encPair_encBits, dropDelimited_encPair_encBits, hlen, hchunkLen, beq_self_eq_true,
       Bool.and_self, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, Prod.map_apply, id_eq, pmf_norm]
   · simp only [StateT.run, beq_false_of_ne hlen, Bool.false_eq_true, ↓reduceIte,

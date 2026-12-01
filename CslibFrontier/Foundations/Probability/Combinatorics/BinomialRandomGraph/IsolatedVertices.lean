@@ -86,24 +86,25 @@ theorem isIsolated_iff_disjoint_incident [Fintype V] [DecidableEq V] (G : Simple
       exact G.irrefl hw_edge
     · exact h ⟨w, hw, rfl⟩ hw_edge
 
+/-- The possible edges at `v` are not diagonal. -/
+private theorem not_isDiag_of_mem_incident [Fintype V] [DecidableEq V] {v : V} {e : Sym2 V}
+    (he : e ∈ (Finset.univ.erase v).image (Sym2.mk v)) : ¬e.IsDiag := by
+  obtain ⟨w, hw, rfl⟩ := Finset.mem_image.1 he
+  simpa using (Finset.ne_of_mem_erase hw).symm
+
+/-- There are `|V| - 1` possible edges at `v`. -/
+private theorem card_incident [Fintype V] [DecidableEq V] (v : V) :
+    #((Finset.univ.erase v).image (Sym2.mk v)) = Fintype.card V - 1 := by
+  rw [Finset.card_image_of_injective _ (fun _ _ h => Sym2.congr_right.1 h),
+    Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
+
 /-- A fixed vertex of `G(V, p)` is isolated with probability `(1 - p) ^ (|V| - 1)`. -/
 theorem binomialRandom_real_isIsolated [Fintype V] (p : I) (v : V) :
     G(V, p).real {G | G.IsIsolated v} = (1 - p : ℝ) ^ (Fintype.card V - 1) := by
   classical
-  let t : Finset (Sym2 V) := (Finset.univ.erase v).image (Sym2.mk v)
-  have hset : {G : SimpleGraph V | G.IsIsolated v} =
-      {G | Disjoint (t : Set (Sym2 V)) G.edgeSet} := by
-    ext G
-    exact isIsolated_iff_disjoint_incident G v
-  have hdiag : ∀ e ∈ t, ¬e.IsDiag := by
-    intro e he
-    simp only [t, Finset.mem_image, Finset.mem_erase, Finset.mem_univ, and_true] at he
-    obtain ⟨w, hw, rfl⟩ := he
-    simpa using Ne.symm hw
-  have hcard : #t = Fintype.card V - 1 := by
-    rw [Finset.card_image_of_injective _ (fun _ _ h => Sym2.congr_right.1 h),
-      Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
-  rw [hset, binomialRandom_real_disjoint_edgeSet p _ hdiag, hcard]
+  simp_rw [isIsolated_iff_disjoint_incident]
+  rw [binomialRandom_real_disjoint_edgeSet p _ fun _ => not_isDiag_of_mem_incident,
+    card_incident]
 
 /-- The possible edges at two distinct vertices share only the edge between them. -/
 private theorem incidentPairs_inter [Fintype V] [DecidableEq V] {u v : V} (huv : u ≠ v) :
@@ -134,26 +135,12 @@ theorem binomialRandom_real_isIsolated_and [Fintype V] (p : I) {u v : V} (huv : 
     simp only [tu, tv, Set.mem_ofPred_eq, isIsolated_iff_disjoint_incident, Finset.coe_union,
       Set.disjoint_union_left]
   have h2 : 2 ≤ Fintype.card V := Fintype.one_lt_card_iff.2 ⟨u, v, huv⟩
-  have hdiag : ∀ e ∈ tu ∪ tv, ¬e.IsDiag := by
-    intro e he
-    simp only [tu, tv, Finset.mem_union, Finset.mem_image, Finset.mem_erase, Finset.mem_univ,
-      and_true] at he
-    rcases he with ⟨w, hw, rfl⟩ | ⟨w, hw, rfl⟩
-    · simpa using Ne.symm hw
-    · simpa using Ne.symm hw
-  rw [hset, binomialRandom_real_disjoint_edgeSet p _ hdiag]
+  rw [hset, binomialRandom_real_disjoint_edgeSet p (tu ∪ tv) fun e he =>
+    (Finset.mem_union.1 he).elim not_isDiag_of_mem_incident not_isDiag_of_mem_incident]
   have hc := Finset.card_union_add_card_inter tu tv
-  rw [incidentPairs_inter huv, Finset.card_singleton] at hc
-  have hcard_tu : #tu = Fintype.card V - 1 := by
-    rw [Finset.card_image_of_injective _ (fun _ _ h => Sym2.congr_right.1 h),
-      Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
-  have hcard_tv : #tv = Fintype.card V - 1 := by
-    rw [Finset.card_image_of_injective _ (fun _ _ h => Sym2.congr_right.1 h),
-      Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
-  rw [hcard_tu, hcard_tv] at hc
+  rw [incidentPairs_inter huv, Finset.card_singleton, card_incident, card_incident] at hc
   congr 1
   omega
-
 
 /-! ### Moments of the number of isolated vertices -/
 
@@ -182,9 +169,8 @@ theorem integral_natCard_isIsolated_sq [Fintype V] (p : I) :
       Fintype.card V * (1 - p : ℝ) ^ (Fintype.card V - 1) +
         Fintype.card V * (Fintype.card V - 1) * (1 - p : ℝ) ^ (2 * Fintype.card V - 3) := by
   classical
-  have hmul : ∀ (s t : Set (SimpleGraph V)) (G : SimpleGraph V),
+  have hmul (s t : Set (SimpleGraph V)) (G : SimpleGraph V) :
       s.indicator (1 : SimpleGraph V → ℝ) G * t.indicator 1 G = (s ∩ t).indicator 1 G := by
-    intro s t G
     rw [Set.inter_indicator_one, Pi.mul_apply]
   simp_rw [natCard_isIsolated_eq_sum, sq, sum_mul_sum, hmul]
   rw [integral_finsetSum _ fun u _ => integrable_finsetSum _ fun v _ => Integrable.of_finite]
@@ -211,10 +197,7 @@ theorem integral_natCard_isIsolated_sq [Fintype V] (p : I) :
 theorem binomialRandom_real_exists_isIsolated_le [Fintype V] (p : I) :
     G(V, p).real {G | ∃ v, G.IsIsolated v} ≤
       Fintype.card V * (1 - p : ℝ) ^ (Fintype.card V - 1) := by
-  have : {G : SimpleGraph V | ∃ v, G.IsIsolated v} = ⋃ v, {G | G.IsIsolated v} := by
-    ext G
-    simp
-  rw [this]
+  rw [Set.ofPred_exists]
   refine (measureReal_iUnion_fintype_le _).trans_eq ?_
   simp_rw [binomialRandom_real_isIsolated]
   simp
@@ -267,7 +250,7 @@ theorem binomialRandom_real_forall_not_isIsolated_le [Fintype V] [Nonempty V] (p
     intro G hG
     have : X G = 0 := by
       simp only [hX, Nat.cast_eq_zero]
-      exact Nat.card_eq_zero.2 (Or.inl ⟨fun v => hG v.1 v.2⟩)
+      exact Nat.card_eq_zero.2 (Or.inl ⟨fun v => hG v.val v.property⟩)
     simp only [Set.mem_ofPred_eq, this, hE, zero_sub, abs_neg, abs_of_pos hμ0, le_refl]
   have hvar : variance X G(V, p) = n * (n - 1) * (1 - p : ℝ) ^ (2 * n - 3) + μ - μ ^ 2 := by
     rw [variance_eq_sub hmem, ← hE]
@@ -319,7 +302,7 @@ private theorem one_div_mul_one_sub_pow_le {n : ℕ} (hn : 0 < n) {p : ℝ} (hp0
     have hr : 0 ≤ p / (1 - p) := div_nonneg hp0 hq.le
     calc Real.exp (-(n * (p / (1 - p)))) ≤ Real.exp (-((n - 1 : ℕ) * (p / (1 - p)))) :=
           Real.exp_le_exp.2 (by cast_nlinarith [Nat.sub_le n 1])
-      _ = Real.exp (-(p / (1 - p))) ^ (n - 1) := by rw [← Real.exp_nat_mul]; ring_nf
+      _ = Real.exp (-(p / (1 - p))) ^ (n - 1) := by rw [← Real.exp_natCast_mul]; ring_nf
       _ ≤ (1 - p) ^ (n - 1) := pow_le_pow_left₀ (Real.exp_pos _).le h1' _
   have h5 : Real.exp (-(n * p + 2 * (Real.log n ^ 2 / n))) ≤ (1 - p) ^ (n - 1) := by
     refine le_trans (Real.exp_le_exp.2 ?_) h4
@@ -361,7 +344,7 @@ theorem tendsto_binomialRandom_real_exists_isIsolated_atTop {p : ℕ → I}
   have h1 : (1 - p n : ℝ) ^ (n - 1) ≤ Real.exp (-(p n * ((n : ℝ) - 1))) := by
     calc (1 - p n : ℝ) ^ (n - 1) ≤ Real.exp (-(p n : ℝ)) ^ (n - 1) :=
           pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg _) _
-      _ = _ := by rw [← Real.exp_nat_mul, Nat.cast_sub hn, Nat.cast_one]; congr 1; ring
+      _ = _ := by rw [← Real.exp_natCast_mul, Nat.cast_sub hn, Nat.cast_one]; congr 1; ring
   have h2 : Real.exp (-(p n * ((n : ℝ) - 1))) ≤ Real.exp 1 * Real.exp (-(n * p n)) := by
     rw [← Real.exp_add]
     exact Real.exp_le_exp.2 (by nlinarith)
@@ -379,13 +362,11 @@ theorem tendsto_binomialRandom_real_forall_not_isIsolated {p : ℕ → I}
     filter_upwards [hp.eventually (eventually_le_atBot 0)] with n hn
     linarith
   have hlog1 : Tendsto (fun n : ℕ => Real.log n / n) atTop (𝓝 0) := by
-    have := (Real.tendsto_pow_log_div_mul_add_atTop 1 0 1 one_ne_zero).comp
-      tendsto_natCast_atTop_atTop
-    simpa [Function.comp_def] using this
+    simpa [Function.comp_def] using (Real.tendsto_pow_log_div_mul_add_atTop 1 0 1
+      one_ne_zero).comp tendsto_natCast_atTop_atTop
   have hlog2 : Tendsto (fun n : ℕ => Real.log n ^ 2 / n) atTop (𝓝 0) := by
-    have := (Real.tendsto_pow_log_div_mul_add_atTop 1 0 2 one_ne_zero).comp
-      tendsto_natCast_atTop_atTop
-    simpa [Function.comp_def] using this
+    simpa [Function.comp_def] using (Real.tendsto_pow_log_div_mul_add_atTop 1 0 2
+      one_ne_zero).comp tendsto_natCast_atTop_atTop
   have hp0 : Tendsto (fun n => (p n : ℝ)) atTop (𝓝 0) := by
     refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hlog1
       (Eventually.of_forall fun n => unitInterval.nonneg (p n)) ?_
@@ -396,14 +377,11 @@ theorem tendsto_binomialRandom_real_forall_not_isIsolated {p : ℕ → I}
   have hhalf : ∀ᶠ n in atTop, (p n : ℝ) ≤ 1 / 2 :=
     hp0.eventually (eventually_le_nhds (by norm_num))
   have hratio : Tendsto (fun n => (p n : ℝ) / (1 - p n)) atTop (𝓝 0) := by
-    have := hp0.div ((tendsto_const_nhds : Tendsto (fun _ : ℕ => (1 : ℝ)) atTop (𝓝 1)).sub hp0)
-      (by norm_num)
-    rw [sub_zero, div_one] at this
-    exact this
+    simpa only [sub_zero, div_one, Pi.div_def] using
+      hp0.div (tendsto_const_nhds (x := (1 : ℝ)).sub hp0) (by norm_num)
   have hexp : Tendsto (fun n : ℕ => n * (p n : ℝ) - Real.log n + 2 * (Real.log n ^ 2 / n))
       atTop atBot := by
-    have := hp.atBot_add (hlog2.const_mul 2)
-    simpa using this
+    simpa using hp.atBot_add (hlog2.const_mul 2)
   have hinv : Tendsto (fun n : ℕ => 1 / (n * (1 - p n : ℝ) ^ (n - 1))) atTop (𝓝 0) := by
     refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
       (Real.tendsto_exp_atBot.comp hexp) ?_ ?_

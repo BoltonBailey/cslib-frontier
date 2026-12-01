@@ -7,14 +7,14 @@ Authors: Jesse Alama
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.DataStructure.BPlusTree.TreeMap
+public import CslibFrontier.DataStructure.BPlusTree.OfSortedList
 
 /-!
 # B+-tree bulk loading examples
 
 Checked examples for bulk loading of `Cslib.DataStructure.BPlusTree`: the sizes of the leaves,
 loads of one, two and three levels at minimum degree `2` and of two levels at minimum degree `3`,
-the empty list, minimum degrees below `2`, a list that is not sorted, and the two output bridges.
+the empty list, minimum degrees below `2`, and a list that is not sorted.
 -/
 
 public section
@@ -71,15 +71,5 @@ example : (ofSortedList 2 (unit 7).reverse).height ≤ Nat.log 2 (unit 7).revers
 /-- Lookup needs no bound on the minimum degree. -/
 example : lookup 4 (ofSortedList 0 (unit 7)) = (unit 7).lookup 4 :=
   lookup_ofSortedList isSortedAssoc_unit_seven 4
-
-/-! ### Bridges -/
-
-example : (ofSortedList 2 (unit 7)).toList = (BTree.ofSortedList 2 (unit 7)).toList := by decide
-
-example : (ofSortedList 2 (unit 7)).toList = (BTree.ofSortedList 2 (unit 7)).toList :=
-  toList_ofSortedList_eq_btree 2 (unit 7)
-
-example : (ofSortedList 2 (unit 7)).toList = (Std.TreeMap.ofList (unit 7) compare).toList :=
-  toList_ofSortedList_eq_treeMap 2 isSortedAssoc_unit_seven
 
 end CslibFrontierTests.BPlusTreeBulk

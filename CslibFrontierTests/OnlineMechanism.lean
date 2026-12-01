@@ -12,6 +12,7 @@ import CslibFrontier.GameTheory.Mechanism.Online.DynamicVCG
 public import CslibFrontier.GameTheory.Mechanism.Online.ExpiringItems
 import CslibFrontier.GameTheory.Mechanism.Online.PostedPrice
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
@@ -33,9 +34,12 @@ Concrete non-vacuous witnesses and negative boundary cases for `Cslib.GameTheory
 * **Non-monotone policies in departure and arrival dimensions**: policies monotone in value yet
   violating departure or arrival monotonicity are provably non-implementable.
 * **Lemma 16.14 `IsNPT` boundary**: dropping `IsNPT` breaks critical-payment uniqueness.
-* **Dynamic VCG 2-period ice-cream MDP ([Parkes2007], Example 16.27)**: exact Bellman values
-  (`11.5`, `10`, `11`), marginal-externality payment (`3.5` for Agent 1), expected utilities
-  (`1.5` and `0.5`), and explicit proof that Agent 0 overbidding drops utility to `1`.
+* **Dynamic Pivot 2-period Markovian private-type ice-cream witness ([Parkes2007], Example 16.27;
+  [BergemannValimaki2010])**: multi-type private valuations (`{0, 5, 9}`, `{0, 4}`, `{2, 10}`),
+  stochastic Markovian private-type transition, exact Bellman values (`11.5`, `10`, `11`),
+  mechanism actions and marginal-externality payments (`3.5` for Agent 1, `4` when Agent 0
+  overbids), truthful expected utilities (`1.5` and `0.5`), strict utility loss from private-type
+  overbidding (`1 < 1.5`), underbidding (`0 < 1.5`), and arrival delay (`0 < 0.5`).
 * **Posted-price & geometric threshold witnesses**: critical value formula and `2m`-competitive
   strongly truthful single-item online auction witness.
 -/
@@ -509,89 +513,169 @@ theorem npt_necessary_for_payment_uniqueness :
 
 end NonMonotoneCounterexamples
 
-/-! ### 3. Dynamic VCG 2-Period Ice-Cream MDP ([Parkes2007], Example 16.27) -/
+/-! ### 3. Dynamic Pivot 2-Period Markovian Private-Type Witness ([Parkes2007], Ex. 16.27) -/
 
 section DynamicVCGWitness
 
-/-- State of the 2-period ice-cream MDP ([Parkes2007], Example 16.27, locator not verified against
-primary PDF): whether Agent 0 (Parkes's Agent 1) was already served at `t = 0`, and whether
-Agent 2 (Parkes's Agent 3) has high value (`10`) vs low value (`2`) at `t = 1`. -/
-private structure IceCreamState where
-  /-- Whether Agent 0 was already allocated at `t = 0`. -/
-  agent0Served : Bool
-  /-- Whether Agent 2 has high value (`10`) vs low value (`2`) at `t = 1`. -/
-  agent2High : Bool
-  deriving DecidableEq, Fintype
+/-- Private Markovian agent types for the 2-period ice-cream environment ([Parkes2007],
+Example 16.27; [BergemannValimaki2010], locators not verified against primary PDF):
+* Agent `0`: persistent private valuation tier `Fin 3` (`0 ↦ 0`, `1 ↦ 5`, `2 ↦ 9`) for receiving at
+  most one unit across `t ∈ {0, 1}`.
+* Agent `1`: period-`0` private demand `Bool` (`false ↦ 0`, `true ↦ 4`).
+* Agent `2`: period-`1` stochastic Markovian demand `Bool` (`false ↦ 2`, `true ↦ 10`), evolving
+  uniformly from `t = 0` to `t = 1`. -/
+private abbrev IceCreamType : Fin 3 → Type
+  | 0 => Fin 3
+  | 1 => Bool
+  | 2 => Bool
 
-private abbrev IceCreamAction := Fin 3
+private instance (i : Fin 3) : Fintype (IceCreamType i) :=
+  match i with | 0 => inferInstance | 1 => inferInstance | 2 => inferInstance
 
-private noncomputable def iceCreamTrans (_s : IceCreamState) (k : IceCreamAction) :
-    PMF IceCreamState :=
-  (Cslib.Probability.PMF.uniformOfFintype Bool).map fun b => ⟨decide (k = 1), b⟩
+private def agent0TierVal : Fin 3 → ℝ
+  | 0 => 0
+  | 1 => 5
+  | 2 => 9
 
-private def iceCreamVal : Fin 3 → ℕ → IceCreamState → IceCreamAction → ℝ
-  | 0, 0, s, k => if !s.agent0Served ∧ k = 1 then 5 else 0
-  | 0, 1, s, k => if !s.agent0Served ∧ k = 1 then 5 else 0
-  | 1, 0, _, k => if k = 2 then 4 else 0
-  | 2, 1, s, k => if k = 2 then (if s.agent2High then 10 else 2) else 0
-  | _, _, _, _ => 0
+private def mkIceCreamProfile (θ₀ : Fin 3) (θ₁ θ₂ : Bool) : (j : Fin 3) → IceCreamType j
+  | 0 => θ₀
+  | 1 => θ₁
+  | 2 => θ₂
 
-private noncomputable def iceCreamEnv : DynamicEnv (Fin 3) IceCreamState IceCreamAction where
+/-- Public center transition tracking whether Agent `0` has already been served (`k = 1`). -/
+private noncomputable def iceCreamCenterTrans (served : Bool) (k : Fin 3) : PMF Bool :=
+  PMF.pure (served || decide (k = 1))
+
+/-- Conditionally independent private type transitions: Agents `0` and `1` keep persistent types,
+while Agent `2`'s period-`1` private demand is drawn uniformly over `Bool`. -/
+private noncomputable def iceCreamTypeTrans :
+    (i : Fin 3) → Bool → IceCreamType i → Fin 3 → PMF (IceCreamType i)
+  | 0, _, θ₀, _ => PMF.pure θ₀
+  | 1, _, θ₁, _ => PMF.pure θ₁
+  | 2, _, _, _ => Cslib.Probability.PMF.uniformOfFintype Bool
+
+private def iceCreamVal : (i : Fin 3) → ℕ → Bool → IceCreamType i → Fin 3 → ℝ
+  | 0, 0, served, θ₀, k => if !served && k = 1 then agent0TierVal θ₀ else 0
+  | 0, 1, served, θ₀, k => if !served && k = 1 then agent0TierVal θ₀ else 0
+  | 1, 0, _, θ₁, k => if θ₁ && k = 2 then 4 else 0
+  | 2, 1, _, θ₂, k => if k = 2 then (if θ₂ then 10 else 2) else 0
+  | _, _, _, _, _ => 0
+
+private noncomputable def iceCreamEnv : DynamicEnv (Fin 3) Bool IceCreamType (Fin 3) where
   discount := 1
   discount_nonneg := by norm_num
-  trans := iceCreamTrans
+  centerTrans := iceCreamCenterTrans
+  typeTrans := iceCreamTypeTrans
   val := iceCreamVal
 
-private lemma iceCreamTrans_toReal (s : IceCreamState) (k : IceCreamAction)
-    (s' : IceCreamState) :
-    (iceCreamTrans s k s').toReal =
-      if s'.agent0Served = decide (k = 1) then (1 / 2 : ℝ) else 0 := by
-  classical
-  unfold iceCreamTrans
-  rw [PMF.map_apply, tsum_fintype]
-  cases s' with
-  | mk served high =>
-    cases served <;> cases high <;> fin_cases k <;>
-      simp [Cslib.Probability.PMF.uniformOfFintype]
+@[simp] private lemma iceCreamEnv_discount : iceCreamEnv.discount = 1 := rfl
+@[simp] private lemma iceCreamEnv_centerTrans : iceCreamEnv.centerTrans = iceCreamCenterTrans := rfl
+@[simp] private lemma iceCreamEnv_val : iceCreamEnv.val = iceCreamVal := rfl
 
-private lemma iceCream_val_nonneg (i : Fin 3) (t : ℕ) (s : IceCreamState) (k : IceCreamAction) :
-    0 ≤ iceCreamEnv.val i t s k := by
-  fin_cases i
-  · cases t with
-    | zero => simp [iceCreamEnv, iceCreamVal]; split_ifs <;> norm_num
+private lemma sum_iceCreamCenterTrans (served : Bool) (k : Fin 3) (f : Bool → ℝ) :
+    ∑ s₀' : Bool, (iceCreamCenterTrans served k s₀').toReal * f s₀' =
+      f (served || decide (k = 1)) :=
+  Cslib.Probability.PMF.sum_pure_toReal_mul (Finset.mem_univ _) f
+
+private lemma iceCream_profileTrans_eq (served : Bool) (θ : (j : Fin 3) → IceCreamType j)
+    (k : Fin 3) :
+    iceCreamEnv.profileTrans served θ k =
+      (Cslib.Probability.PMF.uniformOfFintype Bool).map (mkIceCreamProfile (θ 0) (θ 1)) := by
+  ext θ'
+  simp only [DynamicEnv.profileTrans, iceCreamEnv, iceCreamTypeTrans,
+    Cslib.Probability.PMF.pi_apply, Fin.prod_univ_three, PMF.map_apply, tsum_fintype,
+    Fintype.sum_bool, Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_bool]
+  by_cases h0 : θ' 0 = θ 0 <;> by_cases h1 : θ' 1 = θ 1
+  · have hmk : ∀ b : Bool, (θ' = mkIceCreamProfile (θ 0) (θ 1) b) ↔ θ' 2 = b := by
+      intro b
+      refine ⟨fun h => by simpa only [mkIceCreamProfile] using congrFun h 2, fun h => ?_⟩
+      ext j
+      match j with
+      | 0 => exact h0
+      | 1 => exact h1
+      | 2 => exact h
+    cases h2 : θ' 2 <;> simp [h0, h1, h2, hmk, PMF.pure_apply]
+  · have hne : ∀ b : Bool, θ' ≠ mkIceCreamProfile (θ 0) (θ 1) b := fun b h =>
+      h1 (by simpa only [mkIceCreamProfile] using congrFun h 1)
+    simp [h0, h1, hne, PMF.pure_apply]
+  · have hne : ∀ b : Bool, θ' ≠ mkIceCreamProfile (θ 0) (θ 1) b := fun b h =>
+      h0 (by simpa only [mkIceCreamProfile] using congrFun h 0)
+    simp [h0, hne, PMF.pure_apply]
+  · have hne : ∀ b : Bool, θ' ≠ mkIceCreamProfile (θ 0) (θ 1) b := fun b h =>
+      h0 (by simpa only [mkIceCreamProfile] using congrFun h 0)
+    simp [h0, hne, PMF.pure_apply]
+
+private lemma sum_iceCream_profileTrans (served : Bool) (θ : (j : Fin 3) → IceCreamType j)
+    (k : Fin 3) (f : ((j : Fin 3) → IceCreamType j) → ℝ) :
+    ∑ θ', (iceCreamEnv.profileTrans served θ k θ').toReal * f θ' =
+      (1 / 2 : ℝ) * f (mkIceCreamProfile (θ 0) (θ 1) false) +
+        (1 / 2 : ℝ) * f (mkIceCreamProfile (θ 0) (θ 1) true) := by
+  rw [iceCream_profileTrans_eq, Cslib.Probability.PMF.sum_map_mul, Fintype.sum_bool]
+  simp only [Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+    ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+  ring
+
+private lemma iceCream_val_nonneg (i : Fin 3) (t : ℕ) (served : Bool) (θᵢ : IceCreamType i)
+    (k : Fin 3) :
+    0 ≤ iceCreamEnv.val i t served θᵢ k := by
+  match i with
+  | 0 =>
+    have htier : 0 ≤ agent0TierVal θᵢ := by fin_cases θᵢ <;> simp [agent0TierVal]
+    cases t with
+    | zero => simp only [iceCreamEnv_val, iceCreamVal]; split_ifs <;> linarith
     | succ t =>
       cases t with
-      | zero => simp [iceCreamEnv, iceCreamVal]; split_ifs <;> norm_num
-      | succ _ => simp [iceCreamEnv, iceCreamVal]
-  · cases t with
-    | zero => simp [iceCreamEnv, iceCreamVal]; split_ifs <;> norm_num
-    | succ _ => simp [iceCreamEnv, iceCreamVal]
-  · cases t with
-    | zero => simp [iceCreamEnv, iceCreamVal]
+      | zero => simp only [iceCreamEnv_val, iceCreamVal]; split_ifs <;> linarith
+      | succ _ => simp [iceCreamEnv_val, iceCreamVal]
+  | 1 =>
+    cases t with
+    | zero => simp only [iceCreamEnv_val, iceCreamVal]; split_ifs <;> norm_num
+    | succ _ => simp [iceCreamEnv_val, iceCreamVal]
+  | 2 =>
+    cases t with
+    | zero => simp [iceCreamEnv_val, iceCreamVal]
     | succ t =>
       cases t with
-      | zero => simp [iceCreamEnv, iceCreamVal]; split_ifs <;> norm_num
-      | succ _ => simp [iceCreamEnv, iceCreamVal]
+      | zero => simp only [iceCreamEnv_val, iceCreamVal]; split_ifs <;> norm_num
+      | succ _ => simp [iceCreamEnv_val, iceCreamVal]
 
-/-- Checked Bellman values, Dynamic VCG marginal-externality payments, utilities, and truthfulness
-on the 2-period ice-cream MDP ([Parkes2007], Example 16.27, locator not verified against primary
-PDF):
-* Total optimal expected welfare from `s₀ = ⟨false, false⟩` is `23 / 2` (`11.5`).
-* Without Agent 0, optimal welfare is `10`; without Agent 1, optimal welfare is `11`.
-* Agent 1's marginal externality payment at `t = 0` under efficient action `k = 2` is `7 / 2`
-  (`3.5`), giving utility `1 / 2` (`0.5`).
-* Agent 0's truthful expected utility is `3 / 2` (`1.5`), whereas forcing early service at `t = 0`
-  (`k = 1`) yields strictly lower expected utility `1 < 3 / 2`. -/
-theorem iceCream_dynamicVCG_witness :
-    let s₀ : IceCreamState := ⟨false, false⟩
-    iceCreamEnv.optimalValue 0 2 s₀ = 23 / 2 ∧
-    iceCreamEnv.optimalValueWithout 0 0 2 s₀ = 10 ∧
-    iceCreamEnv.optimalValueWithout 1 0 2 s₀ = 11 ∧
-    iceCreamEnv.pivotPayment 1 0 1 s₀ 2 = 7 / 2 ∧
-    iceCreamEnv.agentUtility 0 (iceCreamEnv.optimalPolicy 0 2 0) 0 2 [] s₀ = 3 / 2 ∧
-    iceCreamEnv.agentUtility 1 (iceCreamEnv.optimalPolicy 0 2 0) 0 2 [] s₀ = 1 / 2 ∧
-    iceCreamEnv.agentUtility 0 (fun hs => if hs.length = 1 then 1 else 2) 0 2 [] s₀ = 1 := by
-  intro s₀
+/-- Checked Bellman values, Dynamic Pivot Mechanism actions, marginal-externality payments,
+expected utilities, private-type misreports (`θRep₀ ≠ θ₀`), and arrival-delay witnesses on the
+2-period Markovian private-type ice-cream environment ([Parkes2007], Example 16.27;
+[BergemannValimaki2010], locators not verified against primary PDF):
+* On true profile `θ_true = (1 [val 5], true [val 4], false)`, optimal welfare is `23 / 2` (`11.5`),
+  without Agent `0` is `10`, and without Agent `1` is `11`.
+* Under truthful reports, `dynamicPivotMechanism` selects `k = 2` at `t = 0`, charging Agent `1`
+  `7 / 2` (`3.5`, expected utility `1 / 2`) and Agent `0` `0` (expected utility `3 / 2`).
+* When Agent `0` overbids its private type (`2 [val 9] ≠ 1 [val 5]`), the mechanism switches to
+  `k = 1` at `t = 0` and charges Agent `0` `4`, strictly lowering Agent `0`'s expected true utility
+  from `3 / 2` to `1`.
+* When Agent `0` underbids its private type (`0 [val 0] ≠ 1 [val 5]`), expected utility drops to
+  `0 < 3 / 2`.
+* When Agent `1` delays arrival by `d = 1` period (`delayedUtility`), the mechanism serves Agent `0`
+  at `t = 0` and Agent `1`'s expected utility drops from `1 / 2` to `0`. -/
+theorem iceCream_dynamicPivot_witness :
+    let θ_true : (j : Fin 3) → IceCreamType j := mkIceCreamProfile 1 true false
+    let overbid0 : ReportStrategy (Fin 3) Bool IceCreamType (Fin 3) 0 := fun _ _ _ => 2
+    let underbid0 : ReportStrategy (Fin 3) Bool IceCreamType (Fin 3) 0 := fun _ _ _ => 0
+    iceCreamEnv.optimalValue 0 2 false θ_true = 23 / 2 ∧
+    iceCreamEnv.optimalValueWithout 0 0 2 false (omitAgent 0 θ_true) = 10 ∧
+    iceCreamEnv.optimalValueWithout 1 0 2 false (omitAgent 1 θ_true) = 11 ∧
+    iceCreamEnv.dynamicPivotMechanism.action 0 1 false θ_true = 2 ∧
+    iceCreamEnv.dynamicPivotMechanism.payment 0 1 false θ_true 1 = 7 / 2 ∧
+    iceCreamEnv.dynamicPivotMechanism.payment 0 1 false θ_true 0 = 0 ∧
+    iceCreamEnv.expectedUtility iceCreamEnv.dynamicPivotMechanism 0 truthfulProfile
+      0 2 [] false θ_true = 3 / 2 ∧
+    iceCreamEnv.expectedUtility iceCreamEnv.dynamicPivotMechanism 1 truthfulProfile
+      0 2 [] false θ_true = 1 / 2 ∧
+    iceCreamEnv.dynamicPivotMechanism.action 0 1 false (Function.update θ_true 0 2) = 1 ∧
+    iceCreamEnv.dynamicPivotMechanism.payment 0 1 false (Function.update θ_true 0 2) 0 = 4 ∧
+    iceCreamEnv.expectedUtility iceCreamEnv.dynamicPivotMechanism 0
+      (Function.update truthfulProfile 0 overbid0) 0 2 [] false θ_true = 1 ∧
+    iceCreamEnv.expectedUtility iceCreamEnv.dynamicPivotMechanism 0
+      (Function.update truthfulProfile 0 underbid0) 0 2 [] false θ_true = 0 ∧
+    iceCreamEnv.delayedUtility 1 (truthfulStrategy 1) 1 0 2 [] false θ_true = 0 := by
+  intro θ_true overbid0 underbid0
   have hsup3 : ∀ f : Fin 3 → ℝ,
       Finset.univ.sup' Finset.univ_nonempty f = max (max (f 0) (f 1)) (f 2) := by
     intro f
@@ -603,149 +687,397 @@ theorem iceCream_dynamicVCG_witness :
         · exact le_max_right _ _
     · exact max_le (max_le (Finset.le_sup' f (Finset.mem_univ 0))
         (Finset.le_sup' f (Finset.mem_univ 1))) (Finset.le_sup' f (Finset.mem_univ 2))
-  have hothers : ∀ (i : Fin 3) (t : ℕ) (s : IceCreamState) (k : IceCreamAction),
-      iceCreamEnv.othersVal i t s k = iceCreamEnv.totalVal t s k - iceCreamEnv.val i t s k := by
-    intro i t s k
-    have := iceCreamEnv.val_add_othersVal i t s k
-    linarith
-  have hW1 : ∀ s : IceCreamState,
-      iceCreamEnv.optimalValue 1 1 s =
-        if s.agent2High then 10 else if s.agent0Served then 2 else 5 := by
-    intro s
-    cases s with
-    | mk served high =>
-      cases served <;> cases high <;>
-        simp [DynamicEnv.optimalValue, DynamicEnv.bellmanValue, DynamicEnv.totalVal,
-          iceCreamEnv, iceCreamVal, Fin.sum_univ_three, hsup3] <;>
-        norm_num
-  have hW1_no0 : ∀ s : IceCreamState,
-      iceCreamEnv.optimalValueWithout 0 1 1 s = if s.agent2High then 10 else 2 := by
-    intro s
-    unfold DynamicEnv.optimalValueWithout DynamicEnv.bellmanValue
-    rw [hsup3]
-    simp only [DynamicEnv.bellmanValue, mul_zero, Finset.sum_const_zero, add_zero, hothers,
-      DynamicEnv.totalVal, Fin.sum_univ_three]
-    cases s with
-    | mk served high =>
-      cases served <;> cases high <;> simp [iceCreamEnv, iceCreamVal]
-  have hW1_no1 : ∀ s : IceCreamState,
-      iceCreamEnv.optimalValueWithout 1 1 1 s =
-        if s.agent2High then 10 else if s.agent0Served then 2 else 5 := by
-    intro s
-    unfold DynamicEnv.optimalValueWithout DynamicEnv.bellmanValue
-    rw [hsup3]
-    simp only [DynamicEnv.bellmanValue, mul_zero, Finset.sum_const_zero, add_zero, hothers,
-      DynamicEnv.totalVal, Fin.sum_univ_three]
-    cases s with
-    | mk served high =>
-      cases served <;> cases high <;> simp [iceCreamEnv, iceCreamVal] <;> norm_num
-  have hsum_states : ∀ f : IceCreamState → ℝ,
-      ∑ s : IceCreamState, f s =
-        f ⟨false, false⟩ + f ⟨false, true⟩ + f ⟨true, false⟩ + f ⟨true, true⟩ := by
-    intro f
-    have huniv :
-        (Finset.univ : Finset IceCreamState) =
-          {⟨false, false⟩, ⟨false, true⟩, ⟨true, false⟩, ⟨true, true⟩} := by
-      ext ⟨a, b⟩; cases a <;> cases b <;> simp
-    rw [huniv]
-    simp [Finset.sum_insert, add_assoc]
-  have hW0 : iceCreamEnv.optimalValue 0 2 s₀ = 23 / 2 := by
+  have hothers : ∀ (i : Fin 3) (t : ℕ) (s : Bool) (θ : (j : Fin 3) → IceCreamType j) (k : Fin 3),
+      iceCreamEnv.othersVal i t s (omitAgent i θ) k =
+        iceCreamEnv.totalVal t s θ k - iceCreamEnv.val i t s (θ i) k := by
+    intro i t s θ k
+    linarith [iceCreamEnv.val_add_othersVal i t s θ k]
+  have h0_cases : ∀ x : Fin 3, x = 0 ∨ x = 1 ∨ x = 2 := by
+    intro x
+    match x with
+    | 0 => exact Or.inl rfl
+    | 1 => exact Or.inr (Or.inl rfl)
+    | 2 => exact Or.inr (Or.inr rfl)
+  have hW1 : ∀ (s : Bool) (θ : (j : Fin 3) → IceCreamType j),
+      iceCreamEnv.optimalValue 1 1 s θ =
+        if θ 2 then 10 else if s then 2 else max (agent0TierVal (θ 0)) 2 := by
+    intro s θ
     unfold DynamicEnv.optimalValue DynamicEnv.bellmanValue
     rw [hsup3]
-    simp only [hsum_states, iceCreamEnv, iceCreamTrans_toReal, DynamicEnv.totalVal, iceCreamVal,
-      Fin.sum_univ_three, one_mul, s₀]
-    have h1 : iceCreamEnv.bellmanValue iceCreamEnv.totalVal 1 1 ⟨false, false⟩ = 5 :=
-      hW1 ⟨false, false⟩
-    have h2 : iceCreamEnv.bellmanValue iceCreamEnv.totalVal 1 1 ⟨false, true⟩ = 10 :=
-      hW1 ⟨false, true⟩
-    have h3 : iceCreamEnv.bellmanValue iceCreamEnv.totalVal 1 1 ⟨true, false⟩ = 2 :=
-      hW1 ⟨true, false⟩
-    have h4 : iceCreamEnv.bellmanValue iceCreamEnv.totalVal 1 1 ⟨true, true⟩ = 10 :=
-      hW1 ⟨true, true⟩
-    dsimp only [iceCreamEnv] at h1 h2 h3 h4
-    rw [h1, h2, h3, h4]
-    norm_num
-  have hW0_no0 : iceCreamEnv.optimalValueWithout 0 0 2 s₀ = 10 := by
+    simp only [DynamicEnv.bellmanValue, mul_zero, Finset.sum_const_zero, add_zero,
+      DynamicEnv.totalVal, Fin.sum_univ_three, iceCreamEnv, iceCreamVal]
+    rcases h0_cases (θ 0) with h0 | h0 | h0 <;> cases s <;> cases h2 : θ 2 <;>
+      simp [h0, agent0TierVal] <;> norm_num
+  have hW1_no0 : ∀ (s : Bool) (θ : (j : Fin 3) → IceCreamType j),
+      iceCreamEnv.optimalValueWithout 0 1 1 s (omitAgent 0 θ) = if θ 2 then 10 else 2 := by
+    intro s θ
     unfold DynamicEnv.optimalValueWithout DynamicEnv.bellmanValue
     rw [hsup3]
-    simp only [hsum_states, hothers, DynamicEnv.totalVal, Fin.sum_univ_three]
-    have h1 : iceCreamEnv.bellmanValue (iceCreamEnv.othersVal 0) 1 1 ⟨false, false⟩ = 2 :=
-      hW1_no0 ⟨false, false⟩
-    have h2 : iceCreamEnv.bellmanValue (iceCreamEnv.othersVal 0) 1 1 ⟨false, true⟩ = 10 :=
-      hW1_no0 ⟨false, true⟩
-    have h3 : iceCreamEnv.bellmanValue (iceCreamEnv.othersVal 0) 1 1 ⟨true, false⟩ = 2 :=
-      hW1_no0 ⟨true, false⟩
-    have h4 : iceCreamEnv.bellmanValue (iceCreamEnv.othersVal 0) 1 1 ⟨true, true⟩ = 10 :=
-      hW1_no0 ⟨true, true⟩
-    rw [h1, h2, h3, h4]
-    simp only [iceCreamEnv, iceCreamTrans_toReal, iceCreamVal, one_mul, s₀]
-    norm_num
-  have hW0_no1 : iceCreamEnv.optimalValueWithout 1 0 2 s₀ = 11 := by
+    simp only [DynamicEnv.bellmanValue, mul_zero, Finset.sum_const_zero, add_zero, hothers]
+    simp only [DynamicEnv.totalVal, Fin.sum_univ_three, iceCreamEnv, iceCreamVal]
+    cases s <;> cases h2 : θ 2 <;> simp
+  have hW1_no1 : ∀ (s : Bool) (θ : (j : Fin 3) → IceCreamType j),
+      iceCreamEnv.optimalValueWithout 1 1 1 s (omitAgent 1 θ) =
+        if θ 2 then 10 else if s then 2 else max (agent0TierVal (θ 0)) 2 := by
+    intro s θ
     unfold DynamicEnv.optimalValueWithout DynamicEnv.bellmanValue
     rw [hsup3]
-    simp only [hsum_states, hothers, DynamicEnv.totalVal, Fin.sum_univ_three]
-    have h1 : iceCreamEnv.bellmanValue (iceCreamEnv.othersVal 1) 1 1 ⟨false, false⟩ = 5 :=
-      hW1_no1 ⟨false, false⟩
-    have h2 : iceCreamEnv.bellmanValue (iceCreamEnv.othersVal 1) 1 1 ⟨false, true⟩ = 10 :=
-      hW1_no1 ⟨false, true⟩
-    have h3 : iceCreamEnv.bellmanValue (iceCreamEnv.othersVal 1) 1 1 ⟨true, false⟩ = 2 :=
-      hW1_no1 ⟨true, false⟩
-    have h4 : iceCreamEnv.bellmanValue (iceCreamEnv.othersVal 1) 1 1 ⟨true, true⟩ = 10 :=
-      hW1_no1 ⟨true, true⟩
-    rw [h1, h2, h3, h4]
-    simp only [iceCreamEnv, iceCreamTrans_toReal, iceCreamVal, one_mul, s₀]
+    simp only [DynamicEnv.bellmanValue, mul_zero, Finset.sum_const_zero, add_zero, hothers]
+    simp only [DynamicEnv.totalVal, Fin.sum_univ_three, iceCreamEnv, iceCreamVal]
+    rcases h0_cases (θ 0) with h0 | h0 | h0 <;> cases s <;> cases h2 : θ 2 <;>
+      simp [h0, agent0TierVal] <;> norm_num
+  have hQ_tot0 : ∀ (θ₀ : Fin 3) (k : Fin 3),
+      iceCreamEnv.qValue iceCreamEnv.profileTrans iceCreamEnv.totalVal 0 1 false
+        (mkIceCreamProfile θ₀ true false) k =
+        if k = 0 then (1 / 2 : ℝ) * max (agent0TierVal θ₀) 2 + 5
+        else if k = 1 then agent0TierVal θ₀ + 6
+        else 4 + ((1 / 2 : ℝ) * max (agent0TierVal θ₀) 2 + 5) := by
+    intro θ₀ k
+    unfold DynamicEnv.qValue
+    have hw_eq :
+        iceCreamEnv.bellmanValue iceCreamEnv.profileTrans iceCreamEnv.totalVal =
+          iceCreamEnv.optimalValue := rfl
+    rw [hw_eq]
+    simp only [iceCreamEnv_discount, iceCreamEnv_centerTrans, sum_iceCreamCenterTrans, one_mul,
+      Bool.false_or]
+    rw [sum_iceCream_profileTrans]
+    simp only [hW1, mkIceCreamProfile, DynamicEnv.totalVal, Fin.sum_univ_three, iceCreamEnv_val,
+      iceCreamVal]
+    fin_cases θ₀ <;> fin_cases k <;> simp [agent0TierVal] <;> norm_num
+  have hW0 : iceCreamEnv.optimalValue 0 2 false θ_true = 23 / 2 := by
+    unfold DynamicEnv.optimalValue DynamicEnv.bellmanValue
+    rw [hsup3]
+    change max (max
+      (iceCreamEnv.qValue iceCreamEnv.profileTrans iceCreamEnv.totalVal 0 1 false θ_true 0)
+      (iceCreamEnv.qValue iceCreamEnv.profileTrans iceCreamEnv.totalVal 0 1 false θ_true 1))
+      (iceCreamEnv.qValue iceCreamEnv.profileTrans iceCreamEnv.totalVal 0 1 false θ_true 2) = 23 / 2
+    simp only [θ_true, hQ_tot0, agent0TierVal]
     norm_num
-  have hp1 : iceCreamEnv.pivotPayment 1 0 1 s₀ 2 = 7 / 2 := by
-    unfold DynamicEnv.pivotPayment
-    rw [hW0_no1, hothers]
-    simp only [hsum_states, DynamicEnv.totalVal, iceCreamEnv, iceCreamTrans_toReal, iceCreamVal,
-      Fin.sum_univ_three, one_mul, s₀]
-    have h1 : iceCreamEnv.optimalValueWithout 1 1 1 ⟨false, false⟩ = 5 := hW1_no1 ⟨false, false⟩
-    have h2 : iceCreamEnv.optimalValueWithout 1 1 1 ⟨false, true⟩ = 10 := hW1_no1 ⟨false, true⟩
-    have h3 : iceCreamEnv.optimalValueWithout 1 1 1 ⟨true, false⟩ = 2 := hW1_no1 ⟨true, false⟩
-    have h4 : iceCreamEnv.optimalValueWithout 1 1 1 ⟨true, true⟩ = 10 := hW1_no1 ⟨true, true⟩
-    dsimp only [iceCreamEnv] at h1 h2 h3 h4
-    rw [h1, h2, h3, h4]
+  have hQ_no0 : ∀ k : Fin 3,
+      iceCreamEnv.qValue (iceCreamEnv.othersProfileTrans 0) (iceCreamEnv.othersVal 0)
+        0 1 false (omitAgent 0 θ_true) k = if k = 2 then 10 else 6 := by
+    intro k
+    unfold DynamicEnv.qValue
+    have hw_eq :
+        iceCreamEnv.bellmanValue (iceCreamEnv.othersProfileTrans 0) (iceCreamEnv.othersVal 0) =
+          iceCreamEnv.optimalValueWithout 0 := rfl
+    rw [hw_eq]
+    simp only [iceCreamEnv_discount, iceCreamEnv_centerTrans, sum_iceCreamCenterTrans, one_mul,
+      Bool.false_or]
+    rw [← iceCreamEnv.sum_profileTrans_omitAgent, sum_iceCream_profileTrans, hothers]
+    simp only [hW1_no0, θ_true, mkIceCreamProfile, DynamicEnv.totalVal, Fin.sum_univ_three,
+      iceCreamEnv_val, iceCreamVal]
+    fin_cases k <;> simp <;> norm_num
+  have hW0_no0 : iceCreamEnv.optimalValueWithout 0 0 2 false (omitAgent 0 θ_true) = 10 := by
+    unfold DynamicEnv.optimalValueWithout DynamicEnv.bellmanValue
+    rw [hsup3]
+    change max (max
+      (iceCreamEnv.qValue (iceCreamEnv.othersProfileTrans 0) (iceCreamEnv.othersVal 0)
+        0 1 false (omitAgent 0 θ_true) 0)
+      (iceCreamEnv.qValue (iceCreamEnv.othersProfileTrans 0) (iceCreamEnv.othersVal 0)
+        0 1 false (omitAgent 0 θ_true) 1))
+      (iceCreamEnv.qValue (iceCreamEnv.othersProfileTrans 0) (iceCreamEnv.othersVal 0)
+        0 1 false (omitAgent 0 θ_true) 2) = 10
+    simp only [hQ_no0]
     norm_num
-  have heval :
-      iceCreamEnv.evalFrom iceCreamEnv.totalVal (iceCreamEnv.optimalPolicy 0 2 0) 0 2 [] s₀ =
-        iceCreamEnv.optimalValue 0 2 s₀ := by
-    simpa only [List.length_nil] using iceCreamEnv.evalFrom_optimalPolicy 0 2 [] s₀
-  have hu0 : iceCreamEnv.agentUtility 0 (iceCreamEnv.optimalPolicy 0 2 0) 0 2 [] s₀ = 3 / 2 := by
-    rw [iceCreamEnv.agentUtility_eq_totalVal_sub, heval, hW0, hW0_no0]
+  have hQ_no1 : ∀ k : Fin 3,
+      iceCreamEnv.qValue (iceCreamEnv.othersProfileTrans 1) (iceCreamEnv.othersVal 1)
+        0 1 false (omitAgent 1 θ_true) k = if k = 1 then 11 else 15 / 2 := by
+    intro k
+    unfold DynamicEnv.qValue
+    have hw_eq :
+        iceCreamEnv.bellmanValue (iceCreamEnv.othersProfileTrans 1) (iceCreamEnv.othersVal 1) =
+          iceCreamEnv.optimalValueWithout 1 := rfl
+    rw [hw_eq]
+    simp only [iceCreamEnv_discount, iceCreamEnv_centerTrans, sum_iceCreamCenterTrans, one_mul,
+      Bool.false_or]
+    rw [← iceCreamEnv.sum_profileTrans_omitAgent, sum_iceCream_profileTrans, hothers]
+    simp only [hW1_no1, θ_true, mkIceCreamProfile, DynamicEnv.totalVal, Fin.sum_univ_three,
+      iceCreamEnv_val, iceCreamVal, agent0TierVal]
+    fin_cases k <;> simp <;> norm_num
+  have hW0_no1 : iceCreamEnv.optimalValueWithout 1 0 2 false (omitAgent 1 θ_true) = 11 := by
+    unfold DynamicEnv.optimalValueWithout DynamicEnv.bellmanValue
+    rw [hsup3]
+    change max (max
+      (iceCreamEnv.qValue (iceCreamEnv.othersProfileTrans 1) (iceCreamEnv.othersVal 1)
+        0 1 false (omitAgent 1 θ_true) 0)
+      (iceCreamEnv.qValue (iceCreamEnv.othersProfileTrans 1) (iceCreamEnv.othersVal 1)
+        0 1 false (omitAgent 1 θ_true) 1))
+      (iceCreamEnv.qValue (iceCreamEnv.othersProfileTrans 1) (iceCreamEnv.othersVal 1)
+        0 1 false (omitAgent 1 θ_true) 2) = 11
+    simp only [hQ_no1]
     norm_num
-  have hu1 : iceCreamEnv.agentUtility 1 (iceCreamEnv.optimalPolicy 0 2 0) 0 2 [] s₀ = 1 / 2 := by
-    rw [iceCreamEnv.agentUtility_eq_totalVal_sub, heval, hW0, hW0_no1]
+  have hact_true : iceCreamEnv.dynamicPivotMechanism.action 0 1 false θ_true = 2 := by
+    simp only [DynamicEnv.dynamicPivotMechanism_action, DynamicEnv.optimalAction]
+    apply iceCreamEnv.bellmanAction_eq_of_gt
+    intro k hk
+    fin_cases k
+    · simp only [θ_true, hQ_tot0, agent0TierVal]; norm_num
+    · simp only [θ_true, hQ_tot0, agent0TierVal]; norm_num
+    · exact absurd rfl hk
+  have hp1_true : iceCreamEnv.dynamicPivotMechanism.payment 0 1 false θ_true 1 = 7 / 2 := by
+    have hact2 : iceCreamEnv.optimalAction 0 1 false θ_true = 2 := hact_true
+    simp only [DynamicEnv.dynamicPivotMechanism_payment, hact2, DynamicEnv.pivotPayment, hW0_no1]
+    change (11 : ℝ) -
+      iceCreamEnv.qValue (iceCreamEnv.othersProfileTrans 1) (iceCreamEnv.othersVal 1)
+        0 1 false (omitAgent 1 θ_true) 2 = 7 / 2
+    rw [hQ_no1]
     norm_num
-  have hu0_dev :
-      iceCreamEnv.agentUtility 0 (fun hs => if hs.length = 1 then 1 else 2) 0 2 [] s₀ = 1 := by
-    rw [iceCreamEnv.agentUtility_eq_totalVal_sub, hW0_no0]
-    simp only [DynamicEnv.evalFrom, DynamicEnv.totalVal, iceCreamEnv, iceCreamVal,
-      Fin.sum_univ_three, one_mul, s₀, hsum_states, iceCreamTrans_toReal, List.length_cons,
-      List.length_nil]
+  have hp0_true : iceCreamEnv.dynamicPivotMechanism.payment 0 1 false θ_true 0 = 0 := by
+    have hact2 : iceCreamEnv.optimalAction 0 1 false θ_true = 2 := hact_true
+    simp only [DynamicEnv.dynamicPivotMechanism_payment, hact2, DynamicEnv.pivotPayment, hW0_no0]
+    change (10 : ℝ) -
+      iceCreamEnv.qValue (iceCreamEnv.othersProfileTrans 0) (iceCreamEnv.othersVal 0)
+        0 1 false (omitAgent 0 θ_true) 2 = 0
+    rw [hQ_no0]
     norm_num
-  exact ⟨hW0, hW0_no0, hW0_no1, hp1, hu0, hu1, hu0_dev⟩
+  have hu0_true :
+      iceCreamEnv.expectedUtility iceCreamEnv.dynamicPivotMechanism 0 truthfulProfile
+        0 2 [] false θ_true = 3 / 2 := by
+    rw [iceCreamEnv.expectedUtility_truthfulProfile, hW0, hW0_no0]
+    norm_num
+  have hu1_true :
+      iceCreamEnv.expectedUtility iceCreamEnv.dynamicPivotMechanism 1 truthfulProfile
+        0 2 [] false θ_true = 1 / 2 := by
+    rw [iceCreamEnv.expectedUtility_truthfulProfile, hW0, hW0_no1]
+    norm_num
+  have hupd_mk : ∀ v : Fin 3, Function.update θ_true 0 v = mkIceCreamProfile v true false := by
+    intro v
+    ext j
+    fin_cases j <;> rfl
+  have hact_over :
+      iceCreamEnv.dynamicPivotMechanism.action 0 1 false (Function.update θ_true 0 2) = 1 := by
+    rw [hupd_mk 2]
+    simp only [DynamicEnv.dynamicPivotMechanism_action, DynamicEnv.optimalAction]
+    apply iceCreamEnv.bellmanAction_eq_of_gt
+    intro k hk
+    fin_cases k
+    · simp only [hQ_tot0, agent0TierVal]; norm_num
+    · exact absurd rfl hk
+    · simp only [hQ_tot0, agent0TierVal]; norm_num
+  have hp0_over :
+      iceCreamEnv.dynamicPivotMechanism.payment 0 1 false (Function.update θ_true 0 2) 0 = 4 := by
+    have hact1 : iceCreamEnv.optimalAction 0 1 false (Function.update θ_true 0 2) = 1 := hact_over
+    simp only [DynamicEnv.dynamicPivotMechanism_payment, hact1, omitAgent_update_self,
+      DynamicEnv.pivotPayment, hW0_no0]
+    change (10 : ℝ) -
+      iceCreamEnv.qValue (iceCreamEnv.othersProfileTrans 0) (iceCreamEnv.othersVal 0)
+        0 1 false (omitAgent 0 θ_true) 1 = 4
+    rw [hQ_no0]
+    norm_num
+  have hact_t1_served : ∀ (θ₀ : Fin 3) (b : Bool),
+      iceCreamEnv.optimalAction 1 0 true (mkIceCreamProfile θ₀ true b) = 2 := by
+    intro θ₀ b
+    unfold DynamicEnv.optimalAction
+    apply iceCreamEnv.bellmanAction_eq_of_gt
+    intro k hk
+    unfold DynamicEnv.qValue
+    simp only [DynamicEnv.bellmanValue, mul_zero, Finset.sum_const_zero, add_zero,
+      DynamicEnv.totalVal, Fin.sum_univ_three, iceCreamEnv, iceCreamVal, mkIceCreamProfile]
+    fin_cases k
+    · cases b <;> simp
+    · cases b <;> simp
+    · exact absurd rfl hk
+  have hu0_over :
+      iceCreamEnv.expectedUtility iceCreamEnv.dynamicPivotMechanism 0
+        (Function.update truthfulProfile 0 overbid0) 0 2 [] false θ_true = 1 := by
+    rw [iceCreamEnv.expectedUtility_eq_expectedWelfare_sub 0
+      (Function.update truthfulProfile 0 overbid0)
+      (fun j hj => Function.update_of_ne hj overbid0 truthfulProfile), hW0_no0]
+    have hrep0 :
+        (fun j => Function.update truthfulProfile 0 overbid0 j [] false (θ_true j)) =
+          Function.update θ_true 0 2 := by
+      ext j; fin_cases j <;> rfl
+    have hact1 : iceCreamEnv.optimalAction 0 1 false (Function.update θ_true 0 2) = 1 := hact_over
+    simp only [DynamicEnv.expectedWelfare, DynamicEnv.dynamicPivotMechanism_action, hrep0, hact1,
+      iceCreamEnv_discount, iceCreamEnv_centerTrans, sum_iceCreamCenterTrans, one_mul, decide_true,
+      Bool.or_true]
+    rw [sum_iceCream_profileTrans]
+    have hrep1 : ∀ (hist : List (HistoryStep (Fin 3) Bool IceCreamType (Fin 3))) (b : Bool),
+        (fun j => Function.update truthfulProfile 0 overbid0 j hist true
+          (mkIceCreamProfile (θ_true 0) (θ_true 1) b j)) =
+          mkIceCreamProfile 2 true b := by
+      intro hist b; ext j; fin_cases j <;> rfl
+    simp only [hrep1, hact_t1_served]
+    simp only [mul_zero, Finset.sum_const_zero, add_zero, DynamicEnv.totalVal,
+      Fin.sum_univ_three, iceCreamEnv_val, iceCreamVal, θ_true, mkIceCreamProfile, agent0TierVal]
+    norm_num
+  have hact_under0 :
+      iceCreamEnv.optimalAction 0 1 false (mkIceCreamProfile 0 true false) = 2 := by
+    unfold DynamicEnv.optimalAction
+    apply iceCreamEnv.bellmanAction_eq_of_gt
+    intro k hk
+    fin_cases k
+    · simp only [hQ_tot0, agent0TierVal]; norm_num
+    · simp only [hQ_tot0, agent0TierVal]; norm_num
+    · exact absurd rfl hk
+  have hact_t1_low0 : ∀ b : Bool,
+      iceCreamEnv.optimalAction 1 0 false (mkIceCreamProfile 0 true b) = 2 := by
+    intro b
+    unfold DynamicEnv.optimalAction
+    apply iceCreamEnv.bellmanAction_eq_of_gt
+    intro k hk
+    unfold DynamicEnv.qValue
+    simp only [DynamicEnv.bellmanValue, mul_zero, Finset.sum_const_zero, add_zero,
+      DynamicEnv.totalVal, Fin.sum_univ_three, iceCreamEnv_val, iceCreamVal, mkIceCreamProfile,
+      agent0TierVal]
+    fin_cases k
+    · cases b <;> simp
+    · cases b <;> simp
+    · exact absurd rfl hk
+  have hu0_under :
+      iceCreamEnv.expectedUtility iceCreamEnv.dynamicPivotMechanism 0
+        (Function.update truthfulProfile 0 underbid0) 0 2 [] false θ_true = 0 := by
+    rw [iceCreamEnv.expectedUtility_eq_expectedWelfare_sub 0
+      (Function.update truthfulProfile 0 underbid0)
+      (fun j hj => Function.update_of_ne hj underbid0 truthfulProfile), hW0_no0]
+    have hrep0 :
+        (fun j => Function.update truthfulProfile 0 underbid0 j [] false (θ_true j)) =
+          mkIceCreamProfile 0 true false := by
+      ext j; fin_cases j <;> rfl
+    simp only [DynamicEnv.expectedWelfare, DynamicEnv.dynamicPivotMechanism_action, hrep0,
+      hact_under0, iceCreamEnv_discount, iceCreamEnv_centerTrans, sum_iceCreamCenterTrans, one_mul,
+      Bool.false_or, show decide ((2 : Fin 3) = 1) = false from rfl]
+    rw [sum_iceCream_profileTrans]
+    have hrep1 : ∀ (hist : List (HistoryStep (Fin 3) Bool IceCreamType (Fin 3))) (b : Bool),
+        (fun j => Function.update truthfulProfile 0 underbid0 j hist false
+          (mkIceCreamProfile (θ_true 0) (θ_true 1) b j)) =
+          mkIceCreamProfile 0 true b := by
+      intro hist b; ext j; fin_cases j <;> rfl
+    simp only [hrep1, hact_t1_low0]
+    simp only [mul_zero, Finset.sum_const_zero, add_zero, DynamicEnv.totalVal,
+      Fin.sum_univ_three, iceCreamEnv_val, iceCreamVal, θ_true, mkIceCreamProfile, agent0TierVal]
+    norm_num
+  have hact_no1 : iceCreamEnv.optimalActionWithout 1 0 1 false (omitAgent 1 θ_true) = 1 := by
+    unfold DynamicEnv.optimalActionWithout
+    apply iceCreamEnv.bellmanAction_eq_of_gt
+    intro k hk
+    fin_cases k
+    · simp only [hQ_no1]; norm_num
+    · exact absurd rfl hk
+    · simp only [hQ_no1]; norm_num
+  have hdelay1 :
+      iceCreamEnv.delayedUtility 1 (truthfulStrategy 1) 1 0 2 [] false θ_true = 0 := by
+    simp only [DynamicEnv.delayedUtility, hact_no1]
+    have hdisc1 : iceCreamEnv.discount = 1 := rfl
+    have hct : iceCreamEnv.centerTrans = iceCreamCenterTrans := rfl
+    have hv1 : iceCreamEnv.val 1 0 false (θ_true 1) 1 = 0 := rfl
+    rw [hv1, hdisc1, hct, one_mul, zero_add, sum_iceCreamCenterTrans]
+    simp only [decide_true, Bool.or_true]
+    rw [sum_iceCream_profileTrans]
+    have hprof_eq : Function.update truthfulProfile 1 (truthfulStrategy 1) =
+        (truthfulProfile : (j : Fin 3) → ReportStrategy (Fin 3) Bool IceCreamType (Fin 3) j) := by
+      ext j; fin_cases j <;> rfl
+    simp only [hprof_eq, iceCreamEnv.expectedUtility_truthfulProfile, hW1, hW1_no1,
+      mkIceCreamProfile]
+    norm_num
+  exact ⟨hW0, hW0_no0, hW0_no1, hact_true, hp1_true, hp0_true, hu0_true, hu1_true,
+    hact_over, hp0_over, hu0_over, hu0_under, hdelay1⟩
 
-/-- Dynamic VCG on `iceCreamEnv` is truthful and individually rational (non-vacuity witness),
-and `optimalPolicyWithout` attains `optimalValueWithout` with zero pivot payment. -/
+/-- Non-vacuity witness exercising periodic ex-post truthfulness, per-period NPT, periodic IR,
+arrival-delay truthfulness, and zero payment along `optimalActionWithout` on `iceCreamEnv`. -/
 example :
-    (∀ (i : Fin 3) (σ : List IceCreamState → IceCreamAction),
-      iceCreamEnv.agentUtility i σ 0 2 [] ⟨false, false⟩ ≤
-        iceCreamEnv.agentUtility i (iceCreamEnv.optimalPolicy 0 2 0) 0 2 [] ⟨false, false⟩ ∧
-      0 ≤ iceCreamEnv.agentUtility i (iceCreamEnv.optimalPolicy 0 2 0) 0 2 [] ⟨false, false⟩) ∧
-    iceCreamEnv.evalFrom (iceCreamEnv.othersVal 0)
-      (iceCreamEnv.optimalPolicyWithout 0 0 2 0) 0 2 [] ⟨false, false⟩ = 10 ∧
-    iceCreamEnv.pivotPayment 0 0 1 ⟨false, false⟩
-      (iceCreamEnv.optimalPolicyWithout 0 0 2 0 [⟨false, false⟩]) = 0 := by
-  refine ⟨fun i σ => ⟨iceCreamEnv.isTruthful i σ 0 2 [] ⟨false, false⟩,
-    iceCreamEnv.isIR i (iceCream_val_nonneg i) 0 2 [] ⟨false, false⟩⟩, ?_, ?_⟩
-  · have hno0 : iceCreamEnv.optimalValueWithout 0 0 2 ⟨false, false⟩ = 10 :=
-      iceCream_dynamicVCG_witness.2.1
-    rw [← hno0]
-    simpa only [List.length_nil] using
-      iceCreamEnv.evalFrom_optimalPolicyWithout 0 0 2 [] ⟨false, false⟩
-  · exact iceCreamEnv.pivotPayment_optimalPolicyWithout 0 (t₀ := 0) (h₀ := 2) (len₀ := 0) (e := 0)
-      [] rfl ⟨false, false⟩
+    iceCreamEnv.IsPeriodicExPostIC iceCreamEnv.dynamicPivotMechanism ∧
+    iceCreamEnv.dynamicPivotMechanism.IsNPT ∧
+    (∀ (i : Fin 3) (d : ℕ) (ρᵢ : ReportStrategy (Fin 3) Bool IceCreamType (Fin 3) i)
+      (θ : (j : Fin 3) → IceCreamType j),
+      0 ≤ iceCreamEnv.expectedUtility iceCreamEnv.dynamicPivotMechanism i truthfulProfile
+        0 2 [] false θ ∧
+      iceCreamEnv.delayedUtility i ρᵢ d 0 2 [] false θ ≤
+        iceCreamEnv.expectedUtility iceCreamEnv.dynamicPivotMechanism i truthfulProfile
+          0 2 [] false θ ∧
+      iceCreamEnv.pivotPayment i 0 1 false (omitAgent i θ)
+        (iceCreamEnv.optimalActionWithout i 0 1 false (omitAgent i θ)) = 0) :=
+  ⟨iceCreamEnv.isTruthful,
+    iceCreamEnv.dynamicPivotMechanism_isNPT,
+    fun i d ρᵢ θ =>
+      ⟨iceCreamEnv.isIR i (iceCream_val_nonneg i) 0 2 [] false θ,
+        iceCreamEnv.delayedUtility_le_truthful i ρᵢ d 0 2 [] false θ,
+        iceCreamEnv.pivotPayment_optimalActionWithout i 0 1 false (omitAgent i θ)⟩⟩
+
+private noncomputable def publicProjectEnv :
+    DynamicEnv (Fin 2) Unit (fun _ => Bool) Bool where
+  discount := 1
+  discount_nonneg := by norm_num
+  centerTrans _ _ := PMF.pure ()
+  typeTrans _ _ θᵢ _ := PMF.pure θᵢ
+  val i _ _ θᵢ k :=
+    if k then
+      match i with
+      | 0 => if θᵢ then 2 else -5
+      | 1 => 4
+    else 0
+
+/-- Public-decision and signed-valuation boundary witness for `delayedUtility`:
+* When `θ 0 = true` (`val = 2`), withholding arrival (`d = 1`) yields `delayedUtility = 2 ≠ 0`
+  (realizing the public-decision value `2` while paying `0` under `optimalActionWithout 0 = true`),
+  matching truthful utility `2`.
+* When `θ 0 = false` (`val = -5 < 0`, violating `hnonneg`), `isIR` does not hold (`-4 < 0`), yet
+  truthful participation stops the project (`action = false`, payment `4`, utility `-4`) and
+  strictly beats withholding arrival (`delayedUtility = -5 < -4`). -/
+theorem publicProject_delayedUtility_signed_boundary :
+    let θ_pos : Fin 2 → Bool := ![true, true]
+    let θ_neg : Fin 2 → Bool := ![false, true]
+    publicProjectEnv.delayedUtility 0 (truthfulStrategy 0) 1 0 1 [] () θ_pos = 2 ∧
+    publicProjectEnv.expectedUtility publicProjectEnv.dynamicPivotMechanism 0 truthfulProfile
+      0 1 [] () θ_pos = 2 ∧
+    publicProjectEnv.delayedUtility 0 (truthfulStrategy 0) 1 0 1 [] () θ_neg = -5 ∧
+    publicProjectEnv.expectedUtility publicProjectEnv.dynamicPivotMechanism 0 truthfulProfile
+      0 1 [] () θ_neg = -4 := by
+  intro θ_pos θ_neg
+  have hsup_bool : ∀ f : Bool → ℝ,
+      Finset.univ.sup' Finset.univ_nonempty f = max (f false) (f true) := by
+    intro f
+    apply le_antisymm
+    · exact Finset.sup'_le _ _ fun b _ => by
+        cases b <;> [exact le_max_left _ _; exact le_max_right _ _]
+    · exact max_le (Finset.le_sup' f (Finset.mem_univ false))
+        (Finset.le_sup' f (Finset.mem_univ true))
+  have hothers0 : ∀ (θ : Fin 2 → Bool) (k : Bool),
+      publicProjectEnv.othersVal 0 0 () (omitAgent 0 θ) k = if k then 4 else 0 := by
+    intro θ k
+    have h := (publicProjectEnv.val_add_othersVal 0 0 () θ k).symm
+    have htot : publicProjectEnv.totalVal 0 () θ k =
+        publicProjectEnv.val 0 0 () (θ 0) k + (if k then 4 else 0) := by
+      cases k <;> simp [DynamicEnv.totalVal, Fin.sum_univ_two, publicProjectEnv]
+    linarith
+  have hact_no0 : ∀ θ : Fin 2 → Bool,
+      publicProjectEnv.optimalActionWithout 0 0 0 () (omitAgent 0 θ) = true := by
+    intro θ
+    unfold DynamicEnv.optimalActionWithout
+    apply publicProjectEnv.bellmanAction_eq_of_gt
+    intro k hk
+    have hk_false : k = false := by cases k <;> [rfl; exact absurd rfl hk]
+    subst hk_false
+    unfold DynamicEnv.qValue
+    simp only [DynamicEnv.bellmanValue, mul_zero, Finset.sum_const_zero, add_zero, hothers0]
+    norm_num
+  have hW_no0 : ∀ θ : Fin 2 → Bool,
+      publicProjectEnv.optimalValueWithout 0 0 1 () (omitAgent 0 θ) = 4 := by
+    intro θ
+    unfold DynamicEnv.optimalValueWithout DynamicEnv.bellmanValue
+    rw [hsup_bool]
+    simp only [DynamicEnv.bellmanValue, mul_zero, Finset.sum_const_zero, add_zero, hothers0]
+    norm_num
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp only [DynamicEnv.delayedUtility, hact_no0, DynamicEnv.expectedUtility, mul_zero,
+      Finset.sum_const_zero, add_zero]
+    simp [publicProjectEnv, θ_pos]
+  · rw [publicProjectEnv.expectedUtility_truthfulProfile, hW_no0]
+    unfold DynamicEnv.optimalValue DynamicEnv.bellmanValue
+    rw [hsup_bool]
+    simp only [DynamicEnv.bellmanValue, mul_zero, Finset.sum_const_zero, add_zero,
+      DynamicEnv.totalVal, Fin.sum_univ_two, publicProjectEnv, θ_pos, Matrix.cons_val_zero]
+    norm_num
+  · simp only [DynamicEnv.delayedUtility, hact_no0, DynamicEnv.expectedUtility, mul_zero,
+      Finset.sum_const_zero, add_zero]
+    simp [publicProjectEnv, θ_neg]
+  · rw [publicProjectEnv.expectedUtility_truthfulProfile, hW_no0]
+    unfold DynamicEnv.optimalValue DynamicEnv.bellmanValue
+    rw [hsup_bool]
+    simp only [DynamicEnv.bellmanValue, mul_zero, Finset.sum_const_zero, add_zero,
+      DynamicEnv.totalVal, Fin.sum_univ_two, publicProjectEnv, θ_neg, Matrix.cons_val_zero]
+    norm_num
 
 end DynamicVCGWitness
 

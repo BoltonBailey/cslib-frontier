@@ -83,15 +83,10 @@ noncomputable def correlation (S T : Set (ι → U)) : ℝ :=
 /-- Complementing the first set negates the correlation. -/
 @[simp]
 theorem correlation_compl_left (S T : Set (ι → U)) : correlation Sᶜ T = -correlation S T := by
-  have hs₁ : {x : ι → U | x ∈ Sᶜ ↔ x ∈ T} = {x | x ∈ S ↔ x ∈ Tᶜ} := by
-    ext x
-    simp only [mem_compl_iff, mem_ofPred_eq]
-    tauto
-  have hs₂ : {x : ι → U | x ∈ Sᶜ ↔ x ∈ Tᶜ} = {x | x ∈ S ↔ x ∈ T} := by
-    ext x
-    simp only [mem_compl_iff, mem_ofPred_eq]
-    tauto
-  rw [correlation, correlation, agreement, agreement, hs₁, hs₂, ← agreement, ← agreement, neg_sub]
+  have hs (A : Set (ι → U)) : {x | x ∈ Sᶜ ↔ x ∈ A} = {x | x ∈ S ↔ x ∈ Aᶜ} :=
+    Set.ext fun _ => by simp only [mem_compl_iff, mem_ofPred_eq]; tauto
+  rw [correlation, correlation, agreement, agreement, hs T, hs Tᶜ, compl_compl, ← agreement,
+    ← agreement, neg_sub]
 
 /-- Complementing the second set negates the correlation. -/
 @[simp]
@@ -106,10 +101,8 @@ variable [Finite ι] [Finite U]
 theorem agreement_add_agreement_compl [Nonempty U] (S T : Set (ι → U)) :
     agreement S T + agreement S Tᶜ = 1 := by
   have hN : (0 : ℝ) < Nat.card (ι → U) := by exact_mod_cast Nat.card_pos
-  have hcompl : {x : ι → U | x ∈ S ↔ x ∈ Tᶜ} = {x | x ∈ S ↔ x ∈ T}ᶜ := by
-    ext x
-    simp only [mem_compl_iff, mem_ofPred_eq]
-    tauto
+  have hcompl : {x : ι → U | x ∈ S ↔ x ∈ Tᶜ} = {x | x ∈ S ↔ x ∈ T}ᶜ :=
+    Set.ext fun _ => by simp only [mem_compl_iff, mem_ofPred_eq]; tauto
   rw [agreement, agreement, hcompl, ← add_div, div_eq_one_iff_eq hN.ne']
   exact_mod_cast ncard_add_ncard_compl _
 
@@ -140,19 +133,17 @@ theorem correlation_mul_card_eq_sum [Fintype ι] [Fintype U] [DecidableEq ι] [N
     (S T : Set (ι → U)) [DecidablePred (· ∈ S)] [DecidablePred (· ∈ T)] :
     correlation S T * Fintype.card (ι → U) =
       ∑ x, if (x ∈ S ↔ x ∈ T) then (1 : ℝ) else -1 := by
-  have hN : (0 : ℝ) < Fintype.card (ι → U) := by exact_mod_cast Fintype.card_pos
-  have hsplit := Finset.card_filter_add_card_filter_not (s := Finset.univ)
-    (fun x : ι → U => x ∈ S ↔ x ∈ T)
-  rw [Finset.card_univ] at hsplit
+  have hN : (0 : ℝ) < Fintype.card (ι → U) := mod_cast Fintype.card_pos
+  have hsplit : ((Finset.univ.filter fun x : ι → U => x ∈ S ↔ x ∈ T).card : ℝ) +
+      (Finset.univ.filter fun x : ι → U => ¬(x ∈ S ↔ x ∈ T)).card = Fintype.card (ι → U) :=
+    mod_cast (Finset.card_filter_add_card_filter_not (fun x : ι → U => x ∈ S ↔ x ∈ T)).trans
+      Finset.card_univ
   have hagree : agreement S T * Fintype.card (ι → U) =
       (Finset.univ.filter fun x : ι → U => x ∈ S ↔ x ∈ T).card := by
     rw [agreement, Nat.card_eq_fintype_card, div_mul_cancel₀ _ hN.ne', ncard_eq_toFinset_card',
       Set.toFinset_ofPred]
   rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul, mul_one,
     mul_neg_one, correlation_eq_two_mul_agreement_sub_one, sub_mul, mul_assoc, hagree]
-  have : ((Finset.univ.filter fun x : ι → U => x ∈ S ↔ x ∈ T).card : ℝ) +
-      (Finset.univ.filter fun x : ι → U => ¬(x ∈ S ↔ x ∈ T)).card = Fintype.card (ι → U) := by
-    exact_mod_cast hsplit
   linarith
 
 end Correlation
@@ -166,31 +157,24 @@ theorem agreement_le {ι U : Type*} [Finite ι] [Finite U] [Nonempty U] {S T : S
     agreement S T ≤ (1 + β) / 2 + (R₁ + R₂) / (2 * Nat.card (ι → U)) := by
   have hN : (0 : ℝ) < Nat.card (ι → U) := by exact_mod_cast Nat.card_pos
   -- The agreeing inputs are those of `T` in `S` and those of `Tᶜ` outside `S`.
-  have hagree : {x | x ∈ S ↔ x ∈ T} = (T ∩ S) ∪ (Tᶜ \ S) := by
-    ext x
-    simp only [mem_ofPred_eq, mem_union, mem_inter_iff, Set.mem_sdiff, mem_compl_iff]
-    tauto
+  have hagree : {x | x ∈ S ↔ x ∈ T} = (T ∩ S) ∪ (Tᶜ \ S) :=
+    Set.ext fun _ => by
+      simp only [mem_ofPred_eq, mem_union, mem_inter_iff, Set.mem_sdiff, mem_compl_iff]; tauto
   have hdisj : Disjoint (T ∩ S) (Tᶜ \ S) := disjoint_left.mpr fun x hx hx' => hx'.1 hx.1
   have hcard : ({x | x ∈ S ↔ x ∈ T}.ncard : ℝ) = (T ∩ S).ncard + (Tᶜ \ S).ncard := by
-    rw [hagree, ncard_union_eq hdisj]
-    push_cast
-    ring
+    rw [hagree, ncard_union_eq hdisj, Nat.cast_add]
   have hT : ((T ∩ S).ncard : ℝ) + (T \ S).ncard = T.ncard := by
     exact_mod_cast ncard_inter_add_ncard_sdiff_eq_ncard T S
   have hTc : ((Tᶜ ∩ S).ncard : ℝ) + (Tᶜ \ S).ncard = Tᶜ.ncard := by
     exact_mod_cast ncard_inter_add_ncard_sdiff_eq_ncard Tᶜ S
   have htotal : (T.ncard : ℝ) + Tᶜ.ncard = Nat.card (ι → U) := by
     exact_mod_cast ncard_add_ncard_compl T
-  have hs₁ := le_abs_self (signedCount S T)
-  have hs₂ := neg_abs_le (signedCount S Tᶜ)
-  have e₁ : signedCount S T = (T ∩ S).ncard - (T \ S).ncard := rfl
-  have e₂ : signedCount S Tᶜ = (Tᶜ ∩ S).ncard - (Tᶜ \ S).ncard := rfl
+  have hs₁ : ((T ∩ S).ncard : ℝ) - (T \ S).ncard ≤ |signedCount S T| := le_abs_self _
+  have hs₂ : -|signedCount S Tᶜ| ≤ ((Tᶜ ∩ S).ncard : ℝ) - (Tᶜ \ S).ncard := neg_abs_le _
   have hβ : β * T.ncard + β * Tᶜ.ncard = β * Nat.card (ι → U) := by rw [← htotal]; ring
   rw [agreement, div_le_iff₀ hN, hcard]
   have hRHS : ((1 + β) / 2 + (R₁ + R₂) / (2 * Nat.card (ι → U))) * Nat.card (ι → U) =
-      (1 + β) / 2 * Nat.card (ι → U) + (R₁ + R₂) / 2 := by
-    field_simp
-  rw [hRHS]
+      (1 + β) / 2 * Nat.card (ι → U) + (R₁ + R₂) / 2 := by field_simp
   linarith
 
 /-- A count whose base-`q` logarithm is at most `(1 - μ) n` is at most an
@@ -202,9 +186,8 @@ theorem div_pow_le_exp {q R μ : ℝ} {n : ℕ} (hq : 2 ≤ q) (hR : 0 < R) (hμ
   have hlq0 : 0 < Real.log q := Real.log_pos (by linarith)
   have hlogR : Real.log R ≤ (1 - μ) * n * Real.log q := by
     rwa [Real.logb, div_le_iff₀ hlq0] at h
-  have hexp : R / q ^ n = Real.exp (Real.log R - n * Real.log q) := by
-    rw [Real.exp_sub, Real.exp_log hR, ← Real.log_pow, Real.exp_log (pow_pos hq0 n)]
-  rw [hexp, Real.exp_le_exp]
+  rw [← Real.exp_log hR, ← Real.exp_log (pow_pos hq0 n), ← Real.exp_sub, Real.exp_le_exp,
+    Real.log_pow]
   nlinarith [mul_nonneg hμ (Nat.cast_nonneg (α := ℝ) n)]
 
 /-- `log_q (K ^ 3 (v + 1) q ^ (w + 4)) = w + 4 + 3 log_q K + log_q (v + 1)`. -/
@@ -235,7 +218,7 @@ theorem isLittleO_logb_max_two {K : ℕ → ℕ}
       linarith [norm_nonneg (Real.log (K n))]
     · rw [max_eq_left h]
       linarith [Real.le_norm_self (Real.log (K n))]
-  exact (hK'.const_mul_left (1 / Real.log q)).congr_left fun n => by
+  exact (hK'.const_mul_left (1 / Real.log q)).congr_left fun _ => by
     simp only [Real.logb]
     ring
 
@@ -243,20 +226,10 @@ theorem isLittleO_logb_max_two {K : ℕ → ℕ}
 `K ≤ q ^ ⌊n / 2⌋`. -/
 theorem le_pow_half_of_logb {q K n : ℕ} (hq : 1 < q) (hK : 0 < K)
     (h : 1 + 2 * Real.logb q K ≤ (1 - 1 / 2) * n) : K ≤ q ^ (n / 2) := by
-  have hn2 : (n : ℝ) ≤ 2 * (n / 2 : ℕ) + 1 := by
-    exact_mod_cast (show n ≤ 2 * (n / 2) + 1 by omega)
-  have hlogb : Real.logb q K ≤ (n / 2 : ℕ) := by
-    linarith [Nat.cast_nonneg (α := ℝ) (n / 2)]
-  have := (Real.logb_le_iff_le_rpow (by exact_mod_cast hq) (by exact_mod_cast hK)).mp hlogb
-  rw [Real.rpow_natCast] at this
-  exact_mod_cast this
-
-/-- There are `|U| ^ n` inputs. -/
-private theorem card_input_eq {U : Type*} (n : ℕ) :
-    (Nat.card (Fin n → U) : ℝ) = (Nat.card U : ℝ) ^ n := by
-  rw [Nat.card_fun, Nat.card_eq_fintype_card (α := Fin n), Fintype.card_fin]
-  push_cast
-  rfl
+  have hn2 : (n : ℝ) ≤ 2 * (n / 2 : ℕ) + 1 := mod_cast (show n ≤ 2 * (n / 2) + 1 by omega)
+  have hlogb : Real.logb q K ≤ (n / 2 : ℕ) := by linarith [Nat.cast_nonneg (α := ℝ) (n / 2)]
+  have hpow := (Real.logb_le_iff_le_rpow (by exact_mod_cast hq) (by exact_mod_cast hK)).mp hlogb
+  rwa [Real.rpow_natCast, ← Nat.cast_pow, Nat.cast_le] at hpow
 
 section Circuit
 
@@ -279,16 +252,14 @@ theorem agreement_le_of_unread {S : Set (Fin n → U)} {K : ℕ} {b : ℝ}
     (hu : K ≤ Nat.card U ^ (Compiler.network c I fun _ => Acc).readᶜ.ncard) :
     agreement S {x | c.eval I x 0 ∈ Acc} ≤
       1 / 2 + b + (Nat.card U * K ^ 2 : ℕ) / (Nat.card U : ℝ) ^ n := by
-  have bound (A : Set U) := hS.abs_signedCount_le_of_dependsOn hb
-    (Compiler.network c I fun _ => A).dependsOn_read hK hu
-  have h₁ := bound Acc
-  have h₂ := bound Accᶜ
-  rw [accepted_network_eq_eval] at h₁ h₂
-  have hN : (0 : ℝ) < (Nat.card U : ℝ) ^ n := by
-    have : 0 < Nat.card U := Nat.card_pos
-    positivity
-  refine (agreement_le h₁ h₂).trans (le_of_eq ?_)
-  rw [card_input_eq]
+  have bound (A : Set U) : |signedCount S {x | c.eval I x 0 ∈ A}| ≤
+      2 * b * {x | c.eval I x 0 ∈ A}.ncard + (Nat.card U * K ^ 2 : ℕ) := by
+    rw [← accepted_network_eq_eval]
+    exact hS.abs_signedCount_le_of_dependsOn hb
+      (Compiler.network c I fun _ => A).dependsOn_read hK hu
+  have hN : (0 : ℝ) < (Nat.card U : ℝ) ^ n := pow_pos (Nat.cast_pos.mpr Nat.card_pos) n
+  refine (agreement_le (bound Acc) (bound Accᶜ)).trans_eq ?_
+  rw [Nat.card_fun, Nat.card_fin, Nat.cast_pow]
   field_simp
   ring
 
@@ -329,12 +300,8 @@ theorem agreement_le_of_layout {S : Set (Fin n → U)} {K : ℕ} {b : ℝ}
       ((K ^ 3 * (V + 1) * q ^ (w + 4) : ℕ) : ℝ) := by exact_mod_cast hres
   have hq : 0 < q := Nat.card_pos
   have hN : (0 : ℝ) < (q : ℝ) ^ n := by positivity
-  rw [card_input_eq] at h
-  refine h.trans ?_
-  have hhalf : ∀ R : ℝ, (R + R) / (2 * (q : ℝ) ^ n) = R / (q : ℝ) ^ n := fun R => by
-    field_simp
-    ring
-  rw [hhalf]
+  have hhalf (R : ℝ) : (R + R) / (2 * (q : ℝ) ^ n) = R / (q : ℝ) ^ n := by field_simp; ring
+  rw [Nat.card_fun, Nat.card_fin, Nat.cast_pow, hhalf] at h
   linarith [div_le_div_of_nonneg_right hresR hN.le]
 
 /-- **A narrow layout of a circuit, charging only multiary gates.** Suppose that connected,
@@ -383,14 +350,11 @@ def MultiaryAverageCaseBound (L : ℝ) : Prop :=
 
 /-- A multiary average-case bound holds for every smaller coefficient. -/
 theorem MultiaryAverageCaseBound.mono {L L' : ℝ} (h : MultiaryAverageCaseBound.{u, v} L)
-    (hL : L' ≤ L) : MultiaryAverageCaseBound.{u, v} L' := by
-  intro ε hε
-  obtain ⟨γ, hγ, H⟩ := h ε hε
-  refine ⟨γ, hγ, fun U _ _ S K b hbias hK => ?_⟩
-  filter_upwards [H U S K b hbias hK] with n hn
-  intro σ I Acc c hfan hs
-  exact hn σ I Acc c hfan
-    (hs.trans (mul_le_mul_of_nonneg_right (sub_le_sub_right hL ε) (Nat.cast_nonneg n)))
+    (hL : L' ≤ L) : MultiaryAverageCaseBound.{u, v} L' := fun ε hε =>
+  (h ε hε).imp fun _ ⟨hγ, H⟩ => ⟨hγ, fun U _ _ S K b hbias hK =>
+    (H U S K b hbias hK).mono fun n hn σ I Acc c hfan hs =>
+      hn σ I Acc c hfan
+        (hs.trans (mul_le_mul_of_nonneg_right (sub_le_sub_right hL ε) (Nat.cast_nonneg n)))⟩
 
 /-- **The average-case claim with coefficient `L`.** For every `ε > 0` there is a `γ > 0` such
 that the following holds for every finite alphabet `U` with at least two symbols. Let
@@ -411,23 +375,18 @@ def AverageCaseBound (L : ℝ) : Prop :=
 
 /-- Every multiary average-case bound implies the corresponding `innerSize` average-case bound. -/
 theorem MultiaryAverageCaseBound.averageCaseBound {L : ℝ} (h : MultiaryAverageCaseBound.{u, v} L) :
-    AverageCaseBound.{u, v} L := by
-  intro ε hε
-  obtain ⟨γ, hγ, H⟩ := h ε hε
-  refine ⟨γ, hγ, fun U _ _ S K b hbias hK => ?_⟩
-  filter_upwards [H U S K b hbias hK] with n hn σ I Acc c hfan hs
-  exact hn σ I Acc c hfan ((Nat.cast_le.mpr c.multiarySize_le_innerSize).trans hs)
+    AverageCaseBound.{u, v} L := fun ε hε =>
+  (h ε hε).imp fun _ ⟨hγ, H⟩ => ⟨hγ, fun U _ _ S K b hbias hK =>
+    (H U S K b hbias hK).mono fun _ hn σ I Acc c hfan hs =>
+      hn σ I Acc c hfan ((Nat.cast_le.mpr c.multiarySize_le_innerSize).trans hs)⟩
 
 /-- An average-case bound holds for every smaller coefficient. -/
 theorem AverageCaseBound.mono {L L' : ℝ} (h : AverageCaseBound.{u, v} L) (hL : L' ≤ L) :
-    AverageCaseBound.{u, v} L' := by
-  intro ε hε
-  obtain ⟨γ, hγ, H⟩ := h ε hε
-  refine ⟨γ, hγ, fun U _ _ S K b hbias hK => ?_⟩
-  filter_upwards [H U S K b hbias hK] with n hn
-  intro σ I Acc c hfan hs
-  exact hn σ I Acc c hfan
-    (hs.trans (mul_le_mul_of_nonneg_right (sub_le_sub_right hL ε) (Nat.cast_nonneg n)))
+    AverageCaseBound.{u, v} L' := fun ε hε =>
+  (h ε hε).imp fun _ ⟨hγ, H⟩ => ⟨hγ, fun U _ _ S K b hbias hK =>
+    (H U S K b hbias hK).mono fun n hn σ I Acc c hfan hs =>
+      hn σ I Acc c hfan
+        (hs.trans (mul_le_mul_of_nonneg_right (sub_le_sub_right hL ε) (Nat.cast_nonneg n)))⟩
 
 /-- **The multiary average-case frontier lower bound.** If subcubic graphs have layouts of width
 `(A + o(1)) β₁ + o(|V|)` (`LayoutBound 3 A`), then the multiary average-case claim holds with
@@ -439,8 +398,7 @@ theorem multiaryAverageCaseBound_of_layoutBound {A : ℝ} (hA : 0 < A) (hlayout 
   intro ε hε
   set μ := min (A * ε / 2) (1 / 2)
   have hμ : 0 < μ := lt_min (by positivity) (by norm_num)
-  refine ⟨μ * Real.log 2, by positivity, ?_⟩
-  intro U _ _ S K b hbias hK
+  refine ⟨μ * Real.log 2, by positivity, fun U _ _ S K b hbias hK => ?_⟩
   set q := Nat.card U
   have hq1 : 1 < q := Finite.one_lt_card
   have hq2 : (2 : ℝ) ≤ q := by exact_mod_cast hq1
@@ -458,14 +416,10 @@ theorem multiaryAverageCaseBound_of_layoutBound {A : ℝ} (hA : 0 < A) (hlayout 
       (hlogb.const_mul_left 2)).bound (by norm_num : (0 : ℝ) < 1 / 2)] with n hn
     simp only [Real.norm_eq_abs, id, Nat.abs_cast] at hn
     linarith [le_abs_self (1 + 2 * Real.logb q (K' n))]
-  filter_upwards [H C e he, hbias, hsmall] with n hn hbiasn hsmalln
-  intro σ I Acc c hfan hsize
+  filter_upwards [H C e he, hbias, hsmall] with n hn hbiasn hsmalln σ I Acc c hfan hsize
   obtain ⟨c', heval, hfan_c', hmult, hsize_c'⟩ := c.exists_eval_eq_multiarySize_size_le I
   have hfan' : c'.FanInAtMost 2 := hfan_c' 2 hfan
-  have hacc_eq : {x : Fin n → U | c.eval I x 0 ∈ Acc} = {x | c'.eval I x 0 ∈ Acc} := by
-    ext x
-    simp [congrFun (congrFun heval x) 0]
-  rw [hacc_eq]
+  rw [← heval]
   have hK2 : 2 ≤ K' n := le_max_right _ _
   have hS : RectangleBias (S n) (K' n) (b n) := hbiasn.mono (le_max_left _ _)
   have hb : 0 ≤ b n := hS.nonneg (by
@@ -479,9 +433,8 @@ theorem multiaryAverageCaseBound_of_layoutBound {A : ℝ} (hA : 0 < A) (hlayout 
   by_cases hu : K' n ≤ q ^ (Compiler.network c' I fun _ => Acc).readᶜ.ncard
   · have hlog : Real.logb q ((q * K' n ^ 2 : ℕ) : ℝ) ≤ (1 - 1 / 2) * n := by
       push_cast
-      rw [Real.logb_mul (by positivity) (by positivity), Real.logb_pow,
+      rwa [Real.logb_mul (by positivity) (by positivity), Real.logb_pow,
         Real.logb_self_eq_one (by linarith)]
-      exact hsmalln
     linarith [agreement_le_of_unread I Acc c' hS hb (by omega) hu,
       div_pow_le_exp hq2 (by positivity) (by norm_num) hlog, hexp_mono _ (min_le_right _ _)]
   · push Not at hu
@@ -492,34 +445,25 @@ theorem multiaryAverageCaseBound_of_layoutBound {A : ℝ} (hA : 0 < A) (hlayout 
       Real.logb_nonneg (by linarith) (by exact_mod_cast (show 1 ≤ K' n by omega))
     have hmultR : (c'.multiarySize : ℝ) ≤ c.multiarySize := by exact_mod_cast hmult
     have hsupply : (w : ℝ) ≤ (A + η) * (c.multiarySize - n + e n) + η * V + C := by
-      have := mul_le_mul_of_nonneg_left (show (c'.multiarySize : ℝ) - n + Real.logb q (K' n) + 1 ≤
-        c.multiarySize - n + e n by simp only [e]; linarith) (by linarith : 0 ≤ A + η)
-      linarith
+      refine hπ.trans (add_le_add_three (mul_le_mul_of_nonneg_left ?_ (by linarith)) le_rfl le_rfl)
+      dsimp only [e]; linarith
     have hVκ : (V : ℝ) ≤ κ * (n + c.multiarySize + 1) := by
-      have hV : V ≤ 2 * 2 * (c.multiarySize + q + (c.multiarySize + n) * q ^ q) + 3 :=
-        (Compiler.card_vertex_le hfan').trans
-          (Nat.add_le_add_right (Nat.mul_le_mul_left 4
-            (c'.innerSize_le_size.trans hsize_c')) 3)
-      have hVR : (V : ℝ) ≤ 4 * (c.multiarySize + q + (c.multiarySize + n) * (q : ℝ) ^ q) + 3 := by
-        exact_mod_cast hV
-      have h1div : (0 : ℝ) ≤ 1 / Real.log 2 := by positivity
-      have hqq : (0 : ℝ) ≤ (q : ℝ) ^ q := by positivity
-      simp only [κ]
+      have hVR : (V : ℝ) ≤ 4 * (c.multiarySize + q + (c.multiarySize + n) * (q : ℝ) ^ q) + 3 :=
+        mod_cast (Compiler.card_vertex_le hfan').trans
+          (Nat.add_le_add_right (Nat.mul_le_mul_left 4 (c'.innerSize_le_size.trans hsize_c')) 3)
+      simp only [κ, one_div]
       nlinarith [Nat.cast_nonneg (α := ℝ) n, Nat.cast_nonneg (α := ℝ) c.multiarySize,
-        Nat.cast_nonneg (α := ℝ) q]
+        Nat.cast_nonneg (α := ℝ) q, pow_nonneg (Nat.cast_nonneg (α := ℝ) q) q,
+        inv_nonneg.mpr (Real.log_nonneg one_le_two)]
     have hmargin := hn c.multiarySize V w (Nat.cast_nonneg _) (Nat.cast_nonneg _) hVκ hsize hsupply
     have hlog : Real.logb q ((K' n ^ 3 * (V + 1) * q ^ (w + 4) : ℕ) : ℝ) ≤
         (1 - A * ε / 2) * n := by
       push_cast
       rw [logb_residual (by linarith) (by positivity) (Nat.cast_nonneg _)]
-      have hlogV1 : 0 ≤ Real.log ((V : ℝ) + 1) :=
-        Real.log_nonneg (by linarith [Nat.cast_nonneg (α := ℝ) V])
       have hlogbV : Real.logb q ((V : ℝ) + 1) ≤ κ * Real.log ((V : ℝ) + 1) := by
-        refine (logb_le_mul_log hq2 (by linarith [Nat.cast_nonneg (α := ℝ) V])).trans ?_
-        refine mul_le_mul_of_nonneg_right ?_ hlogV1
-        simp only [κ]
-        have hqq : (0 : ℝ) ≤ (q : ℝ) ^ q := by positivity
-        linarith [Nat.cast_nonneg (α := ℝ) q]
+        refine (logb_le_mul_log hq2 (by linarith [V.cast_nonneg (α := ℝ)])).trans
+          (mul_le_mul_of_nonneg_right ?_ (Real.log_nonneg (le_add_of_nonneg_left V.cast_nonneg)))
+        linarith [q.cast_nonneg (α := ℝ), pow_nonneg (q.cast_nonneg (α := ℝ)) q]
       simp only [e] at hmargin
       linarith
     linarith [agreement_le_of_layout I Acc c' hS hb hfan' hu π le_rfl,

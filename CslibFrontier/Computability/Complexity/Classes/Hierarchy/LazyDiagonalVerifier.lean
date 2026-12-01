@@ -189,24 +189,24 @@ witness, independently of the clock's space budget. -/
 theorem exists_computableInO_lazyTests
     {H : ℕ → ℕ} {C SE : List Bool × List Bool → ℕ} {M : ℕ}
     (hE : ComputableInO (fun p : List Bool × List Bool =>
-      H (2 * (unframe p.1).length + 1)) (encPair encBits encBits) encUnary C SE)
+      H (2 * (undelimit p.1).length + 1)) (encPair encBits encBits) encUnary C SE)
     (hC : ∀ p, (encPair encBits encBits p).length + 1 ≤ C p)
     (hQ : ∀ p, (2 * (encPair encBits encBits p).length + 4 +
-      H (2 * (unframe p.1).length + 1)) ^ 2 ≤ M * C p) :
+      H (2 * (undelimit p.1).length + 1)) ^ 2 ≤ M * C p) :
     ∃ S₀ S₁ S₂,
-      ComputableInO (fun p : List Bool × List Bool => shortDesc (unframe p.1))
+      ComputableInO (fun p : List Bool × List Bool => shortDesc (undelimit p.1))
         (encPair encBits encBits) encBool C S₀ ∧
       ComputableInO (fun p : List Bool × List Bool =>
-        decide (Nat.size (p.1.length + 1) ≤ H (2 * (unframe p.1).length + 1)))
+        decide (Nat.size (p.1.length + 1) ≤ H (2 * (undelimit p.1).length + 1)))
         (encPair encBits encBits) encBool C S₁ ∧
       ComputableInO (fun p : List Bool × List Bool =>
-        decide (Nat.size p.1.length ≤ H (2 * (unframe p.1).length + 1)))
+        decide (Nat.size p.1.length ≤ H (2 * (undelimit p.1).length + 1)))
         (encPair encBits encBits) encBool C S₂ := by
   have hx := ComputableInO.fst encBits encBits
   have hc₀ := (computableInO_shortDesc.comp
-      (by fun_prop : ComputableInO (fun p : List Bool × List Bool => unframe p.1)
+      (by fun_prop : ComputableInO (fun p : List Bool × List Bool => undelimit p.1)
         (encPair encBits encBits) encBits _ _)).mono_time (T' := C) 3 fun p => by
-    have hu := length_unframe_le p.1
+    have hu := length_undelimit_le p.1
     have hn : p.1.length ≤ (encPair encBits encBits p).length := by
       simpa only [encBits_apply] using length_le_encPair_left encBits encBits p
     have := hC p; omega
@@ -234,36 +234,36 @@ theorem exists_computableInO_lazyVerifier
     (hbrute : ComputableInO (fun q : List Bool × List Bool =>
       (Cslib.BitString.enumList (L q.2.length)).any (lazyAccepts β q.1 q.2))
       (encPair encBits encBits) encBool R SR)
-    (hc₀ : ComputableInO (fun p : List Bool × List Bool => shortDesc (unframe p.1))
+    (hc₀ : ComputableInO (fun p : List Bool × List Bool => shortDesc (undelimit p.1))
       (encPair encBits encBits) encBool C S₀)
     (hc₁' : ComputableInO (fun p : List Bool × List Bool =>
-      decide (Nat.size (p.1.length + 1) ≤ H (2 * (unframe p.1).length + 1)))
+      decide (Nat.size (p.1.length + 1) ≤ H (2 * (undelimit p.1).length + 1)))
       (encPair encBits encBits) encBool C S₁)
     (hc₂' : ComputableInO (fun p : List Bool × List Bool =>
-      decide (Nat.size p.1.length ≤ H (2 * (unframe p.1).length + 1)))
+      decide (Nat.size p.1.length ≤ H (2 * (undelimit p.1).length + 1)))
       (encPair encBits encBits) encBool C S₂)
     (hC : ∀ p, (encPair encBits encBits p).length + 1 ≤ C p) :
     ∃ S, ComputableInO (lazyVerifier β L H) (encPair encBits encBits) encBool
-      (fun p => C p + if shortDesc (unframe p.1) then
-        (C p + if Nat.size (p.1.length + 1) ≤ H (2 * (unframe p.1).length + 1) then
-          C p + B (unframe (unframe p.1), p.1 ++ [false], p.2)
-        else (C p + if Nat.size p.1.length ≤ H (2 * (unframe p.1).length + 1) then
-          C p + R (unframe (unframe p.1), frame (unframe p.1))
+      (fun p => C p + if shortDesc (undelimit p.1) then
+        (C p + if Nat.size (p.1.length + 1) ≤ H (2 * (undelimit p.1).length + 1) then
+          C p + B (undelimit (undelimit p.1), p.1 ++ [false], p.2)
+        else (C p + if Nat.size p.1.length ≤ H (2 * (undelimit p.1).length + 1) then
+          C p + R (undelimit (undelimit p.1), frame (undelimit p.1))
           else C p))
         else C p) S := by
   have hf₁ := ComputableInO.mono_time
       (hacc.comp
         (by fun_prop : ComputableInO
-          (fun p : List Bool × List Bool => (unframe (unframe p.1), p.1 ++ [false], p.2))
+          (fun p : List Bool × List Bool => (undelimit (undelimit p.1), p.1 ++ [false], p.2))
           (encPair encBits encBits) (encPair encBits (encPair encBits encBits)) _ _))
-      (T' := fun p => C p + B (unframe (unframe p.1), p.1 ++ [false], p.2)) 7
+      (T' := fun p => C p + B (undelimit (undelimit p.1), p.1 ++ [false], p.2)) 7
       fun p => by
     have := hC p; omega
   have hf₂ := ComputableInO.mono_time (ComputableInO.not' (hbrute.comp
     (by fun_prop : ComputableInO
-      (fun p : List Bool × List Bool => (unframe (unframe p.1), frame (unframe p.1)))
+      (fun p : List Bool × List Bool => (undelimit (undelimit p.1), frame (undelimit p.1)))
       (encPair encBits encBits) (encPair encBits encBits) _ _)))
-      (T' := fun p => C p + R (unframe (unframe p.1), frame (unframe p.1))) 7
+      (T' := fun p => C p + R (undelimit (undelimit p.1), frame (undelimit p.1))) 7
       fun p => by
     have := hC p; omega
   have hfalse := ComputableInO.mono_time (ComputableInO.const (encIn := encPair encBits encBits)

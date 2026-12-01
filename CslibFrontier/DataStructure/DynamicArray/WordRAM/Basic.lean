@@ -155,9 +155,8 @@ private theorem Rep.of_eq {vs : List ℕ} {x y : Data 12} (h : Rep vs x)
 element once the array is nonempty. -/
 theorem Rep.space {vs : List ℕ} {x : Data 12} (h : Rep vs x) (hne : vs ≠ []) :
     x.regs frontier < 4 * vs.length := by
-  have hn : 0 < vs.length := List.length_pos_iff.mpr hne
-  have := h.capacity_le
-  have := h.frontier_eq
+  obtain ⟨_, hcap_pos, _, hcap_le, _, hfront_eq, _⟩ := h
+  have := List.length_pos_iff.mpr hne
   omega
 
 /-- The doubled frontier bound `x.regs frontier + 2 * x.regs cap` is bounded by `8 * vs.length + 3`
@@ -192,8 +191,7 @@ theorem grow_exec {w : ℕ} (x : Data 12) (h1 : Fits w 1)
       y.regs frontier = x.regs frontier + 2 * x.regs cap ∧
       (∀ i < x.regs len, y.mem (y.regs ptr + i) = x.mem (x.regs ptr + i)) ∧
       (∀ a, a < x.regs frontier ∨ x.regs frontier + 2 * x.regs cap ≤ a → y.mem a = x.mem a) := by
-  unfold grow
-  wram_exec
+  wram_exec [grow]
   refine WP.of_execWithin (alloc_exec (by decide) h1 (by wram_simp; fits)).within ?_
   wram_exec
   wram_call (copy_exec _ h1 ..) framed [Function.update_of_ne, Function.update_self] with v m hzm
@@ -216,12 +214,7 @@ theorem append_exec {w : ℕ} {vs : List ℕ} {x : Data 12} (hr : Rep vs x)
       (∀ a, a < x.regs ptr ∨ y.regs frontier ≤ a → y.mem a = x.mem a) ∧
       n + potential (vs ++ [x.regs arg]) y ≤ 49 + potential vs x ∧
       n + potential (vs ++ [x.regs arg]) y - potential vs x ≤ 49 := by
-  have hcap_pos := hr.capacity_pos
-  have hlen_eq := hr.length_eq
-  have hlen_le := hr.length_le
-  have hcap_le := hr.capacity_le
-  have hptr_eq := hr.pointer_eq
-  have hfront_eq := hr.frontier_eq
+  have ⟨hlen_eq, hcap_pos, hlen_le, hcap_le, hptr_eq, hfront_eq, _⟩ := hr
   have h1 : Fits w 1 := hw.of_le (by omega)
   unfold program writeAt
   wram_exec
@@ -236,14 +229,12 @@ theorem append_exec {w : ℕ} {vs : List ℕ} {x : Data 12} (hr : Rep vs x)
     all_goals wram_simp [hz_ptr, hz_cap, hz_front, potential, List.length_append,
       List.length_singleton, hlen_eq]
     any_goals omega
-    · have := i.isLt
-      simp only [List.length_append, List.length_singleton] at this
-      by_cases hi : i.val < vs.length
+    · rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp (by simpa using i.isLt)) with hi | hi
       · wram_simp
         rw [← hz_ptr, hz_copy _ (by omega)]
         exact (hr.contents ⟨i, hi⟩).trans (List.getElem_append_left hi).symm
       · wram_simp
-        simp [show i.val = vs.length by omega]
+        simp [hi]
     · intro a ha
       wram_simp
       exact hz_frame a (by omega)
@@ -251,13 +242,11 @@ theorem append_exec {w : ℕ} {vs : List ℕ} {x : Data 12} (hr : Rep vs x)
     refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, fun i => ?_⟩, ?_, ?_, ?_⟩
     all_goals wram_simp [potential, List.length_append, List.length_singleton, hlen_eq]
     any_goals omega
-    · have := i.isLt
-      simp only [List.length_append, List.length_singleton] at this
-      by_cases hi : i.val < vs.length
+    · rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp (by simpa using i.isLt)) with hi | hi
       · wram_simp
         exact (hr.contents ⟨i, hi⟩).trans (List.getElem_append_left hi).symm
       · wram_simp
-        simp [show i.val = vs.length by omega]
+        simp [hi]
     · intro a ha
       wram_simp
 
@@ -268,16 +257,10 @@ theorem get_exec {w : ℕ} {vs : List ℕ} {x : Data 12} (hr : Rep vs x)
     ∃ y, Exec w getProgram x y 2 ∧
       y.regs temp = vs.getD (x.regs arg) 0 ∧
       Rep vs y ∧ y.mem = x.mem ∧ potential vs y = potential vs x := by
-  let y := (x.set addr (x.regs ptr + x.regs arg)).set temp (x.mem (x.regs ptr + x.regs arg))
-  have hlen_le := hr.length_le
-  have hptr_eq := hr.pointer_eq
-  have hfront_eq := hr.frontier_eq
-  have haddr : Fits w (x.regs ptr + x.regs arg) := hw.of_le (by omega)
-  refine ⟨y, readAt_exec haddr, ?_,
-    hr.of_eq (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) rfl, rfl, ?_⟩
-  · exact (show y.regs temp = x.mem (x.regs ptr + x.regs arg) by regs_frame).trans
-      ((hr.contents ⟨x.regs arg, hi⟩).trans (by simp [List.getD_eq_getElem?_getD, hi]))
-  · simp only [potential, show y.regs cap = x.regs cap by regs_frame]
+  have ⟨_, hcap_pos, hlen_le, hcap_le, hptr_eq, hfront_eq, hcont⟩ := hr
+  refine ⟨_, readAt_exec (hw.of_le (by omega)), ?_,
+    hr.of_eq rfl rfl rfl rfl rfl, rfl, rfl⟩
+  exact (hcont ⟨x.regs arg, hi⟩).trans (by simp [List.getD_eq_getElem?_getD, hi])
 
 /-- Charged initialization allocates the initial one-word block at address zero in fifteen
 instructions, establishing `Rep []` with zero potential and frontier `1`. -/
@@ -285,8 +268,7 @@ theorem init_exec {w : ℕ} (x : Data 12) (h1 : Fits w 1) :
     ∃ y, Exec w initProgram x y 15 ∧
       Rep [] y ∧ y.regs frontier = 1 ∧ potential [] y = 0 ∧
       y.mem 0 = 0 ∧ (∀ a, 1 ≤ a → y.mem a = x.mem a) := by
-  unfold initProgram
-  wram_exec
+  wram_exec [initProgram]
   refine WP.Exact.of_exec (alloc_exec (by decide) h1 (by wram_simp; exact h1)) ?_
   wram_exec [Function.update_of_ne, Function.update_self]
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, fun i => Fin.elim0 i⟩, ?_, ?_, ?_, fun a ha => ?_⟩
@@ -362,27 +344,14 @@ structure BoundedRep (w : ℕ) (vs : List ℕ) (x : Data 12) : Prop where
 theorem arguments_fit {w : ℕ} (h1 : Fits w 1) {vs : List ℕ} (o : Op)
     (hv : (spec w).valid vs o) (i : Fin 12) : Fits w ((implementation w).encode o i) := by
   cases o with
-  | append v =>
-    change Fits w (if i = dest then 0 else v)
-    split
-    · exact fits_zero w
-    · exact hv.1
-  | get idx =>
-    change Fits w (if i = dest then 1 else idx)
-    split
-    · exact h1
-    · exact hv.2
+  | append v => by_cases hi : i = dest <;> simp [implementation, hi, fits_zero, hv.1]
+  | get idx => by_cases hi : i = dest <;> simp [implementation, hi, h1, hv.2]
 
 /-- Argument delivery preserves `Rep` because `dest` and `arg` are not persistent representation
 registers. -/
 private theorem prepare_rep {vs : List ℕ} {x : Data 12} (hr : Rep vs x) (w : ℕ) (o : Op) :
-    Rep vs ((implementation w).prepare o x) :=
-  hr.of_eq
-    (by simp +decide [implementation, DynamicProgram.prepare])
-    (by simp +decide [implementation, DynamicProgram.prepare])
-    (by simp +decide [implementation, DynamicProgram.prepare])
-    (by simp +decide [implementation, DynamicProgram.prepare])
-    rfl
+    Rep vs ((implementation w).prepare o x) := by
+  refine hr.of_eq ?_ ?_ ?_ ?_ rfl <;> simp +decide [implementation, DynamicProgram.prepare]
 
 /-- Every admissible operation executes `dispatch`, preserves `BoundedRep`, modifies only
 cells below `y.regs frontier`, and satisfies the potential inequality with `charge o`
@@ -399,42 +368,32 @@ theorem dispatch_exec {w : ℕ} (h1 : Fits w 1) {vs : List ℕ} {x : Data 12}
     (implementation w).prepare_bounded hr.bounded (fun i _ => arguments_fit h1 o hv i)
   have hx₀_rep : Rep vs x₀ := prepare_rep hr.rep w o
   let x₁ := x₀.set zero 0
-  have hx₁_rep : Rep vs x₁ :=
-    hx₀_rep.of_eq (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) rfl
+  have hx₁_rep : Rep vs x₁ := hx₀_rep.of_eq rfl rfl rfl rfl rfl
   have hpot₁ : potential vs x₁ = potential vs x := by
     simp +decide [potential, x₁, x₀, Data.set, implementation, DynamicProgram.prepare]
   refine WP.Exact.bounded hx₀_bounded ?_
   unfold dispatch
   cases o with
   | append v =>
-    have harg : x₁.regs arg = v := by
-      simp +decide [x₁, x₀, Data.set, implementation, DynamicProgram.prepare]
-    have hw : Fits w (x₁.regs frontier + 2 * x₁.regs cap) := by
-      have hle := hx₁_rep.frontier_add_two_cap_le
-      exact hv.2.of_le (by omega)
+    have harg : x₁.regs arg = v := rfl
+    have hw : Fits w (x₁.regs frontier + 2 * x₁.regs cap) :=
+      hv.2.of_le (by have := hx₁_rep.frontier_add_two_cap_le; omega)
     obtain ⟨y, n, he, hy_rep, hy_frame, hy_pot, _⟩ := append_exec hx₁_rep hw
     rw [harg] at hy_rep hy_pot
-    have hdest : ((implementation w).prepare (.append v) x).regs dest = 0 := by
-      simp +decide [implementation, DynamicProgram.prepare]
+    have hdest : ((implementation w).prepare (.append v) x).regs dest = 0 := rfl
     wram_exec [hdest]
-    refine WP.Exact.of_exec he fun hb => ⟨rfl, ⟨hb, hy_rep⟩, fun a ha => hy_frame a (.inr ha), ?_⟩
-    simp only [charge]
-    omega
+    refine WP.Exact.of_exec he fun hb =>
+      ⟨rfl, ⟨hb, hy_rep⟩, fun a ha => hy_frame a (.inr ha), ?_⟩
+    dsimp only [charge]; omega
   | get idx =>
-    have hfront : Fits w (x₁.regs frontier) := by
-      simpa +decide [x₁, x₀, Data.set, implementation, DynamicProgram.prepare] using
-        hr.bounded.1 frontier
-    have harg : x₁.regs arg = idx := by
-      simp +decide [x₁, x₀, Data.set, implementation, DynamicProgram.prepare]
+    have harg : x₁.regs arg = idx := rfl
     obtain ⟨y, he, htemp, hy_rep, hy_mem, hy_pot⟩ :=
-      get_exec hx₁_rep (by rw [harg]; exact hv.1) hfront
-    have hdest : ((implementation w).prepare (.get idx) x).regs dest = 1 := by
-      simp +decide [implementation, DynamicProgram.prepare]
+      get_exec hx₁_rep (harg ▸ hv.1) (hr.bounded.1 frontier)
+    have hdest : ((implementation w).prepare (.get idx) x).regs dest = 1 := rfl
     wram_exec [hdest]
-    refine WP.Exact.of_exec he fun hb => ⟨?_, ⟨hb, hy_rep⟩, fun a _ => congrFun hy_mem a, ?_⟩
-    · simp [htemp, harg, spec]
-    · simp only [charge]
-      omega
+    refine WP.Exact.of_exec he fun hb =>
+      ⟨by simp [htemp, harg, spec], ⟨hb, hy_rep⟩, fun a _ => congrFun hy_mem a, ?_⟩
+    dsimp only [charge]; omega
 
 /-- Semantic realization certificate for the bounded-word dynamic array. -/
 @[expose] def certificate {w : ℕ} (h1 : Fits w 1) : DynamicCertificate (implementation w) w :=
@@ -454,8 +413,7 @@ theorem amortized {w : ℕ} (h1 : Fits w 1) :
   DataStructure.Amortized.ofFn fun hr hv he => by
     obtain ⟨z, n, hz, _, _, _, hpot⟩ := dispatch_exec h1 hr _ hv
     obtain ⟨rfl, hk⟩ := he.eq_of_exec hz
-    rw [hk]
-    exact hpot
+    exact hk ▸ hpot
 
 /-- Uniform amortized instruction-cost certificate (`52` instructions per operation). -/
 theorem amortized_uniform {w : ℕ} (h1 : Fits w 1) :
@@ -463,8 +421,7 @@ theorem amortized_uniform {w : ℕ} (h1 : Fits w 1) :
       DynamicProgram.OperationTrace.instructions potential (fun _ _ => 52) :=
   DataStructure.Amortized.ofFn fun {vs c o a c' trace} hr hv he => by
     obtain ⟨s', hstep, _, h⟩ := (amortized h1).step hr hv he
-    have hs : s' = ((spec w).stepFn vs o).1 := congrArg Prod.fst hstep
-    subst hs
+    obtain rfl : s' = ((spec w).stepFn vs o).1 := congrArg Prod.fst hstep
     cases o <;> simp only [charge] at h ⊢ <;> omega
 
 /-- Every concrete call modifies only cells below `y.regs frontier`. -/
@@ -473,10 +430,9 @@ theorem modifies {w : ℕ} (h1 : Fits w 1) {vs : List ℕ} {x y : Data 12} {o : 
     (hr : BoundedRep w vs x) (hv : (spec w).valid vs o)
     (he : (implementation w).ExecOp w x o a y trace) :
     Modifies (Finset.range (y.regs frontier)) x.mem y.mem := by
-  obtain ⟨z, n, hz, _, _, hf, _⟩ := dispatch_exec h1 hr o hv
+  obtain ⟨_, _, hz, _, _, hf, _⟩ := dispatch_exec h1 hr o hv
   obtain ⟨rfl, _⟩ := he.eq_of_exec hz
-  intro addr haddr
-  exact hf addr (Nat.le_of_not_lt (Finset.mem_range.not.mp haddr))
+  exact fun addr haddr => hf addr (Nat.le_of_not_lt (Finset.mem_range.not.mp haddr))
 
 /-- Disjoint heap assertions above `y.regs frontier` survive every dynamic-array call. -/
 theorem frame {w : ℕ} (h1 : Fits w 1) {vs : List ℕ} {x y : Data 12} {o : Op}
@@ -520,10 +476,8 @@ theorem run_initialized {w : ℕ} (h1 : Fits w 1) {α : Type} (p : (spec w).Clie
       (((spec w).clientState [] p) ≠ [] →
         y.regs frontier < 4 * ((spec w).clientState [] p).length) := by
   obtain ⟨ready, hi, hr_init, _, hpot_init, _, _⟩ := init_exec x h1
-  have hready : BoundedRep w [] ready := ⟨hi.bounded hx, hr_init⟩
-  obtain ⟨y, traces, he, hy, hb, hspace⟩ := run_client h1 p hready hv
-  refine ⟨ready, y, traces, hi, he, hy, ?_, hspace⟩
-  omega
+  obtain ⟨y, traces, he, hy, hb, hspace⟩ := run_client h1 p ⟨hi.bounded hx, hr_init⟩ hv
+  exact ⟨ready, y, traces, hi, he, hy, by omega, hspace⟩
 
 /-- Client that appends each element of `us` in order. -/
 @[expose] def appendAll {w : ℕ} : List ℕ → (spec w).Client Unit
@@ -536,11 +490,7 @@ theorem runClient_appendAll (w : ℕ) (vs us : List ℕ) :
     (spec w).runClient vs (appendAll us) = ((), vs ++ us, us.map Op.append) := by
   induction us generalizing vs with
   | nil => simp [appendAll]
-  | cons v us ih =>
-    rw [appendAll, DataStructure.StateTransitionSpec.runClient_liftBind]
-    dsimp only [spec, DataStructure.StateTransitionSpec.stepFn]
-    rw [ih (vs ++ [v]), List.append_assoc]
-    rfl
+  | cons v us ih => simp [appendAll, spec, ih (vs ++ [v]), List.append_assoc]
 
 /-- `appendAll us` is admissible from `vs` whenever every element of `us` fits `w` and
 `8 * (vs.length + us.length) + 4` fits `w`. -/
@@ -553,9 +503,9 @@ theorem validHistory_appendAll {w : ℕ} {vs us : List ℕ}
     simp only [appendAll, DataStructure.StateTransitionSpec.clientHistory,
       DataStructure.StateTransitionSpec.runClient_liftBind,
       DataStructure.StateTransitionSpec.validHistory_cons, spec]
-    refine ⟨⟨hvals v (List.mem_cons_self ..), hlen.of_le (by simp)⟩, ?_⟩
-    exact ih (fun u hu => hvals u (List.mem_cons_of_mem v hu))
-      (hlen.of_le (by simp only [List.length_append, List.length_cons, List.length_nil]; omega))
+    exact ⟨⟨hvals v (List.mem_cons_self ..), hlen.of_le (by simp)⟩,
+      ih (fun u hu => hvals u (List.mem_cons_of_mem v hu))
+        (hlen.of_le (by simp only [List.length_append, List.length_cons, List.length_nil]; omega))⟩
 
 /-- Any sequence of `m = vs.length` appends starting from the charged initializer executes in at
 most `15 + 52 * m` total charged instructions and uses fewer than `4 * m` total allocated words
@@ -569,14 +519,10 @@ theorem run_appendAll {w : ℕ} (h1 : Fits w 1) {vs : List ℕ} {x : Data 12}
       15 + DataStructure.total DynamicProgram.OperationTrace.instructions traces +
         potential vs y ≤ 15 + vs.length * 52 ∧
       (vs ≠ [] → y.regs frontier < 4 * vs.length) := by
-  have hv : (spec w).ValidHistory [] ((spec w).clientHistory [] (appendAll vs)) :=
-    validHistory_appendAll hvals (by simpa using hlen)
-  have h := run_initialized h1 (appendAll vs) hx hv
-  dsimp only [DataStructure.StateTransitionSpec.clientResult,
+  simpa [DataStructure.StateTransitionSpec.clientResult,
     DataStructure.StateTransitionSpec.clientState,
-    DataStructure.StateTransitionSpec.clientHistory] at h
-  rw [runClient_appendAll] at h
-  simpa using h
+    DataStructure.StateTransitionSpec.clientHistory] using
+    run_initialized h1 (appendAll vs) hx (validHistory_appendAll hvals (by simpa using hlen))
 
 end Cslib.DataStructure.DynamicArray.WordRAM
 

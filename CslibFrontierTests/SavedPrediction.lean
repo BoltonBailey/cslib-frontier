@@ -27,7 +27,7 @@ example {α : Type} (encoding : α ↪ List Bool) :
 
 example : ComputableInPolyTime (fun pair : List Bool × Bool =>
     let word := encPair encBits encBool (pair.1.reverse, !pair.2)
-    (unframe word, (dropFrame word).headD false))
+    (undelimit word, (dropDelimited word).headD false))
     (encPair (encList encBool) encBool) (encPair encBits encBool) := by fun_prop
 
 -- An arbitrary encoding is not automatically an efficient transformation of raw words.
@@ -66,20 +66,20 @@ private def firstLabel (values : List (Bool × Bool)) : ProbComp Bool :=
   pure (values.headD (false, false)).2
 
 private def firstLabelRaw (_coins input : List Bool) : List Bool :=
-  dropFrame (unframe (dropFrame input))
+  dropDelimited (undelimit (dropDelimited input))
 
 private theorem firstLabel_replay (base : List Bool) (values : List (Bool × Bool))
     (budget : ℕ) :
     ProbComp.eval (firstLabel values) = (uniformList budget).map (fun coins =>
       (firstLabelRaw coins (encPair encBits (encList (encPair encBool encBool))
         (base, values))).headD false) := by
-  have hbase : dropFrame (frame base) = [] := by
-    simpa using dropFrame_frame_append base []
+  have hbase : dropDelimited (frame base) = [] := by
+    simpa using dropDelimited_delimit_append base []
   have hread (coins : List Bool) :
       (firstLabelRaw coins (encPair encBits (encList (encPair encBool encBool))
         (base, values))).headD false = (values.headD (false, false)).2 := by
     cases values <;>
-      simp [firstLabelRaw, encList_cons, hbase, unframe, dropFrame]
+      simp [firstLabelRaw, encList_cons, hbase, undelimit, dropDelimited]
   simp only [firstLabel, ProbComp.eval_pure, hread]
   exact (PMF.map_const _ _).symm
 

@@ -51,6 +51,7 @@ theorem normalizedRequest_eq_output {V : Type*} [Fintype V] {k : ℕ}
   by_cases hy : r.usage.retains (channels D) σ (ident y)
   · simp only [hy, ↓reduceIte, requestSignals, Fin.isValue, one_ne_zero,
       Matrix.FourthRootHierarchyParams.NormalizedRow.output,
+      Matrix.FourthRootHierarchyParams.NormalizedRow.entryOutput,
         Matrix.FourthRootHierarchyParams.NormalizedRow.clip, mul_div_cancel_left₀ _ hζ.ne',
       firstRank, max_eq_right kthLargest_nonneg, rowGate]
   · simp only [hy, ↓reduceIte]

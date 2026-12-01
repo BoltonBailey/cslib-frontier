@@ -79,10 +79,9 @@ lemma preparationError_le (R : RoleProfile J) (D : ZMod P) (st : List (ZMod P)) 
     {e m : ℝ} (hm : 0 ≤ m) (he : |A σ x y - G x y| ≤ e)
     (hrow : ∀ w, retainedMask R.terminal (side P k) D st σ w → |A σ x w - G x w| ≤ m) :
     preparationError R D st k Lh Lρ A G σ x y ≤ (Lh * e + Lρ * m) / rate k := by
-  unfold preparationError
-  apply div_le_div_of_nonneg_right _ (rate_pos k).le
-  exact add_le_add (mul_le_mul_of_nonneg_left he hLh)
-    (mul_le_mul_of_nonneg_left (kthLargest_le hm fun w hw => hrow w (mem_filter.mp hw).2) hLρ)
+  exact div_le_div_of_nonneg_right (add_le_add (mul_le_mul_of_nonneg_left he hLh)
+    (mul_le_mul_of_nonneg_left (kthLargest_le hm fun w hw => hrow w (mem_filter.mp hw).2) hLρ))
+    (rate_pos k).le
 
 /-- Exact zero residual perturbation has zero error, including an empty full-rank slice. -/
 @[simp] lemma preparationError_self (R : RoleProfile J) (D : ZMod P)
@@ -128,7 +127,7 @@ theorem preparation_mean_bias_le
       (fun σ => DenseRowRecipe.preparation (polynomialPrepCutoff4 HP.θ) HP.ρ HP.K (rate k)
         (retainedMask R.terminal (side P k) D st) (A σ) σ) x y -
       genuineMean HP R.source R.terminal (side P ks) (side P kt)
-        (CopyPadding.identifier D ss x) D st k G x y| ≤
+        D ss st k G x y| ≤
     rowSliceMean (retainedMask R.source (side P ks) D ss)
       (retainedMask R.terminal (side P kt) D st) (preparationError R D st k Lh Lρ A G) x y := by
   let S : Finset (Environment P J) := {σ | retainedMask R.source (side P ks) D ss σ x ∧
@@ -145,21 +144,18 @@ theorem preparation_mean_bias_le
 /-- Stationarity and telescoping isolate the actual second deterministic discrepancy.
 The first coordinate and its raw full-rank target are retained unchanged. -/
 lemma actualClippedMean_second_eq {E : Type*} [Fintype E] [Nonempty E]
-    (HP : FourthRootHierarchyParams 16 1 16 32 8)
     (s t : Fin J) (Ls La Lt : ℕ) (D : ZMod P) (ss st : List (ZMod P))
     (graphs : ℕ → ∀ x y, RotationMap
       (RetainedPairSlice (retainedMask s Ls D ss) (retainedMask t Lt D st) x y) E)
     (times : ℕ → ZMod P → ZMod P → ℕ)
     (input F : ℕ → Environment P J → ZMod P → ZMod P → ℝ)
-    (k : ℕ) (ζ : ℝ) (G : Matrix (ZMod P) (ZMod P) ℝ) (i : ℕ) (x y : ZMod P) :
+    (k : ℕ) (ζ : ℝ) (G q : Matrix (ZMod P) (ZMod P) ℝ) (i : ℕ) (x y : ZMod P) :
     let H := fun j => conditionalWalk (retainedMask s Ls D ss) (retainedMask t Lt D st)
       (graphs j) (times j) (input j)
-    actualClippedMean HP s t Ls La Lt D ss st k G ζ
+    actualClippedMean s t Ls La Lt D ss st k G q ζ
       (firstSignalIncrement F k (secondSignalIncrement H ζ)) (fun _ _ _ _ => 0) 1 i x y =
     min 1 (|ζ| * |rowSliceMean (retainedMask s Ls D ss) (retainedMask t Lt D st)
-      (input (i + 1)) x y - genuineMean HP s t Ls Lt
-        (CopyPadding.identifier D ss x) D st k G x y|) := by
-  dsimp only
+      (input (i + 1)) x y - q x y|) := by
   unfold actualClippedMean twoMaskMean
   simp only [Fin.isValue, one_ne_zero, ↓reduceIte, actualPrefix_twoSignal_second]
   unfold rowSliceMean
@@ -188,16 +184,16 @@ theorem actualSelectedSecondSignal_mean_bias_le {E : Type*} [Fintype E] [Nonempt
     let T := fun j σ x y => selectedPreparation HP D R st k (A j) σ x y
     let H := fun j => conditionalWalk (retainedMask R.source (side P ks) D ss)
       (retainedMask R.terminal (side P kt) D st) (graphs j) (times j) (T j)
-    actualClippedMean HP R.source R.terminal (side P ks) (side P k) (side P kt) D ss st k G ζ
+    actualClippedMean R.source R.terminal (side P ks) (side P k) (side P kt) D ss st k G
+      (genuineMean HP R.source R.terminal (side P ks) (side P kt) D ss st k G) ζ
       (firstSignalIncrement F k (secondSignalIncrement H ζ)) (fun _ _ _ _ => 0) 1 i x y ≤
       min 1 (|ζ| * rowSliceMean (retainedMask R.source (side P ks) D ss)
         (retainedMask R.terminal (side P kt) D st)
         (preparationError R D st k Lh Lρ (A (i + 1)) G) x y) := by
   dsimp only
   rw [actualClippedMean_second_eq]
-  apply min_le_min_left
-  apply mul_le_mul_of_nonneg_left _ (abs_nonneg ζ)
-  exact preparation_mean_bias_le HP hK R D ss st ks k kt hh hρ _ G x y
+  exact min_le_min_left _ (mul_le_mul_of_nonneg_left
+    (preparation_mean_bias_le HP hK R D ss st ks k kt hh hρ _ G x y) (abs_nonneg ζ))
 
 /-- Actual recursive preparation wiring: cutoff after the full-rank raw H4 child walk,
 then the source × usage preparation walk. Request size q is fixed across precisions.
@@ -226,12 +222,12 @@ theorem actualCompletedSecondSignal_mean_bias_le {q : ℕ} {E : Type*} [Fintype 
     let T := fun j σ x y => selectedPreparation HP D R st k (A j) σ x y
     let H := fun j => conditionalWalk (retainedMask R.source (side P ks) D ss)
       (retainedMask R.terminal (side P kt) D st) (graphs j) (times j) (T j)
-    actualClippedMean HP R.source R.terminal (side P ks) (side P k) (side P kt) D ss st k G ζ
+    actualClippedMean R.source R.terminal (side P ks) (side P k) (side P kt) D ss st k G
+      (genuineMean HP R.source R.terminal (side P ks) (side P kt) D ss st k G) ζ
       (firstSignalIncrement A k (secondSignalIncrement H ζ)) (fun _ _ _ _ => 0) 1 i x y ≤
       min 1 (|ζ| * rowSliceMean (retainedMask R.source (side P ks) D ss)
         (retainedMask R.terminal (side P kt) D st)
         (preparationError R D st k Lh Lρ (A (i + 1)) G) x y) := by
-  dsimp only
   exact actualSelectedSecondSignal_mean_bias_le HP hK D R ks k kt _husage ss st _
     graphs times _ _hLρ hh hρ ζ G i x y
 

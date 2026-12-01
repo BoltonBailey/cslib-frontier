@@ -11,6 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.Coupling
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Simulating query-bounded programs
@@ -91,8 +92,8 @@ theorem IsQueryBounded.run_interpret_bind_comm_of_invariant {σ₁ σ₂ γ : Ty
           simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
           exact PMF.bind_comm _ _ _
         · change (ans, s') ∈ ((ProbComp.unifOracle n).map (·, s)).support at hm
-          obtain ⟨_, -, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
-          exact (Prod.mk.inj heq).2 ▸ hinv
+          have heq : s' = s := Probability.PMF.snd_eq_of_mem_support_map_pair hm
+          exact heq.symm ▸ hinv
       | inr q =>
         simp only [Sum.elim_inr] at hinv
         exact ⟨(hstep rem q s hinv).1, fun x hx => (hstep rem q s hinv).2 x.1 x.2 hx⟩
@@ -101,7 +102,7 @@ theorem IsQueryBounded.run_interpret_bind_comm_of_invariant {σ₁ σ₂ γ : Ty
         (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) (h₂ k))
         (cont y.1)).run y.2)
       fun x _ hx => ⟨(ih x.1 hx).1, fun b hb => (ih x.1 hx).2 b.1 b.2 hb⟩
-    exact ⟨h.1, fun res s' hm => h.2 (res, s') hm⟩
+    exact ⟨h.bind_eq, fun res s' hm => h.support_inv (res, s') hm⟩
 
 /-- A budget-indexed invariant holds after a query-bounded program when every external query from
 a state satisfying `inv (rem + 1)` leads to states satisfying `inv rem`. Private samples leave the

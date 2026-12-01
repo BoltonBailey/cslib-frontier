@@ -26,14 +26,10 @@ retaining binary magnitudes throughout.
 public section
 namespace Turing.MultiTapeTM.ComputableInPolyTime
 
-/-- Truncated binary subtraction, reusing the shared charged schoolbook certificate.
-The quantitative interface takes the subtrahend first, so swap the two computed operands. -/
+/-- Truncated binary subtraction. -/
 theorem binary_sub : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 - p.2)
-    (encPair encNat encNat) encNat := by
-  have hsub := ComputableInO.natSub.computableInPolyTime
-    (PolyBounded.of_forall_le 1 2 (fun _ => by simp))
-    (PolyBounded.of_forall_le 1 1 (fun _ => by simp))
-  exact hsub.comp ((snd encNat encNat).prod (fst encNat encNat))
+    (encPair encNat encNat) encNat :=
+  ComputableInDegree.natSub.computableInPolyTime
 
 private theorem divModStep_polyTime :
     ComputableInPolyTime (fun p : (ℕ × (ℕ × ℕ)) × Bool =>

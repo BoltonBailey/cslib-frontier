@@ -67,13 +67,17 @@ that instance when the verifier and certificate-length checks pass, and a fixed 
 * `Cslib.Complexity.ProofSystem.coNP_subset_NP_iff_exists_polynomiallyBounded`: `coNP ⊆ NP`
   exactly when a `coNP`-complete set has a polynomially bounded proof system.
 * `Cslib.Complexity.ProofSystem.NP_eq_coNP_iff_exists_polynomiallyBounded`: `NP = coNP` exactly
-  when `UNSAT` has a polynomially bounded proof system [CookReckhow1979].
+  when `UNSAT` has a polynomially bounded proof system ([CookReckhow1979];
+  [Goldreich, Theorem B.13][Goldreich2007DraftR6]).
 
 ## References
 
 * [S. A. Cook, R. A. Reckhow, *The relative efficiency of propositional proof
   systems*][CookReckhow1979]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
+* [O. Goldreich, *Computational Complexity: A Conceptual Perspective*, May 2007 draft `r6.pdf`,
+  Appendix B.4][Goldreich2007DraftR6], Definition B.12 and Theorem B.13 (printed p. 527,
+  PDF p. 19)
 -/
 
 @[expose] public section
@@ -205,32 +209,32 @@ section OfVerifier
 variable {p : Polynomial ℕ} {V : α × List Bool → Bool}
 
 /-- The instance a word presents to a verifier: the decoding of its first frame. -/
-def verifierInstance (D : Decoder enc) (π : List Bool) : α := D.decode (unframe π)
+def verifierInstance (D : Decoder enc) (π : List Bool) : α := D.decode (undelimit π)
 
 /-- Whether the verifier `V` accepts a word as an instance followed by a certificate of the
 prescribed length `p`. -/
 def verifierAccepts (D : Decoder enc) (p : Polynomial ℕ) (V : α × List Bool → Bool)
     (π : List Bool) : Bool :=
-  V (verifierInstance D π, dropFrame π) &&
-    decide ((dropFrame π).length = p.eval (enc (verifierInstance D π)).length)
+  V (verifierInstance D π, dropDelimited π) &&
+    decide ((dropDelimited π).length = p.eval (enc (verifierInstance D π)).length)
 
 /-- The **proof system of a verifier** `V` for `L`, with a default member `a₀`. Each word is
-decoded into an instance and a certificate using the total decoder `D`, `unframe` and `dropFrame`.
-It proves the decoded instance if `V` accepts and the certificate has the prescribed length;
-otherwise it proves `a₀`. A malformed frame can pass these checks. -/
+decoded into an instance and a certificate using the total decoder `D`, `undelimit` and
+`dropDelimited`. It proves the decoded instance if `V` accepts and the certificate has the
+prescribed length; otherwise it proves `a₀`. A malformed frame can pass these checks. -/
 def ofVerifier (D : Decoder enc) (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
     (hVL : IsVerifier enc p V L) {a₀ : α} (ha₀ : a₀ ∈ L) : ProofSystem enc L where
   toFun π := if verifierAccepts D p V π then verifierInstance D π else a₀
   computable := by
     obtain ⟨_, _, hD⟩ := D.computable
     have hi : ComputableInPolyTime (verifierInstance D) encBits enc :=
-      hD.computableInPolyTime.comp unframe
+      hD.computableInPolyTime.comp undelimit
     have hlen : ComputableInPolyTime
         (fun π => p.eval (enc (verifierInstance D π)).length) encBits encUnary :=
       (unary_eval p).comp ((encoding_length enc).comp hi)
     have hacc : ComputableInPolyTime (verifierAccepts D p V) encBits encBool :=
-      bool_and' (hV.comp (hi.prod dropFrame))
-        (decide_eq' (length_bits.comp dropFrame) hlen)
+      bool_and' (hV.comp (hi.prod dropDelimited))
+        (decide_eq' (length_bits.comp dropDelimited) hlen)
     exact hacc.ite' hi (const a₀)
   range_eq := by
     refine Set.Subset.antisymm ?_ fun a ha => ?_
@@ -243,9 +247,9 @@ def ofVerifier (D : Decoder enc) (hV : ComputableInPolyTime V (encPair enc encBi
     · obtain ⟨w, hw, hVw⟩ := (hVL a).1 ha
       refine ⟨frame (enc a) ++ w, ?_⟩
       have hi : verifierInstance D (frame (enc a) ++ w) = a := by
-        rw [verifierInstance, unframe_frame_append, D.decode_enc]
+        rw [verifierInstance, undelimit_delimit_append, D.decode_enc]
       have hacc : verifierAccepts D p V (frame (enc a) ++ w) = true := by
-        grind [verifierAccepts, dropFrame_frame_append, decide_true, Bool.and_self]
+        grind [verifierAccepts, dropDelimited_delimit_append, decide_true, Bool.and_self]
       simp only [hacc, ↓reduceIte, hi]
 
 /-- A framed encoded instance followed by an accepted certificate of the prescribed length proves
@@ -256,9 +260,10 @@ theorem ofVerifier_frame_append (D : Decoder enc)
     (hw : w.length = p.eval (enc a).length) (hVw : V (a, w) = true) :
     ofVerifier D hV hVL ha₀ (frame (enc a) ++ w) = a := by
   have hi : verifierInstance D (frame (enc a) ++ w) = a := by
-    rw [verifierInstance, unframe_frame_append, D.decode_enc]
+    rw [verifierInstance, undelimit_delimit_append, D.decode_enc]
   have hacc : verifierAccepts D p V (frame (enc a) ++ w) = true := by
-    simp only [verifierAccepts, hi, dropFrame_frame_append, hVw, hw, decide_true, Bool.and_self]
+    simp only [verifierAccepts, hi, dropDelimited_delimit_append, hVw, hw, decide_true,
+      Bool.and_self]
   change (if verifierAccepts D p V _ then _ else _) = a
   simp only [hacc, ↓reduceIte, hi]
 
@@ -294,9 +299,17 @@ theorem coNP_subset_NP_iff_exists_polynomiallyBounded {β : Type} {encB : β ↪
   rw [exists_polynomiallyBounded_iff_mem_NP D hne]
   exact ⟨fun h => h encB hB.1, fun h _ encC _ hA => (hB.2 encC _ hA).mem_NP h⟩
 
-/-- **The theorem of Cook and Reckhow** [CookReckhow1979], for refutations: `NP = coNP`, for
-problems with every encoding of their instances, exactly when some proof system for the
-unsatisfiable formulas in conjunctive normal form is polynomially bounded. -/
+/-- **The theorem of Cook and Reckhow** ([CookReckhow1979];
+[Goldreich, Appendix B.4, Theorem B.13 with Definition B.12][Goldreich2007DraftR6], printed
+p. 527 / PDF p. 19), for refutations: `NP = coNP`, for problems with every encoding of their
+instances, exactly when some proof system for the unsatisfiable formulas in conjunctive normal
+form is polynomially bounded.
+
+Compared with [Goldreich2007DraftR6], which states Theorem B.13 for propositional tautologies and
+verifier-style proof systems (Definition B.12): proofs here refute unsatisfiable CNF formulas
+(the refutation view adopted later in Appendix B.4), proof systems are Cook–Reckhow
+polynomial-time surjections onto the set (`ProofSystem`), and `PolynomiallyBounded` bounds a
+shortest proof of each member by a polynomial in its encoded length. -/
 theorem NP_eq_coNP_iff_exists_polynomiallyBounded :
     (∀ {γ : Type} (encC : γ ↪ List Bool), NP encC = coNP encC) ↔
       ∃ P : ProofSystem encCNF UNSAT, P.PolynomiallyBounded := by

@@ -29,7 +29,12 @@ succeeds (`RefuterSearch.lean`).
 ## Main results
 
 * `Cslib.Circuits.Boolean.AffineDisperser4n.applyStep_valid`: one refuter step.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.StepFacts`,
+  `Cslib.Circuits.Boolean.AffineDisperser4n.chooseStep?_stepFacts`: what a chosen step satisfies,
+  in terms of the state.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.refuterLoop_valid`: the refuter loop.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.mem_gates_of_chooseStep?_moveAffine`: a chosen
+  `moveAffine` step moves a gate of the state.
 * `Cslib.Circuits.Boolean.AffineDisperser4n.refute_correct_of_cost_lt`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.refute_correct`: `refute` finds a disagreeing input
   for any circuit with `C.program.cost binaryB2Cost + 9 * d < 4 * n` (or `C.size + 9 * d < 4 * n`)
@@ -59,8 +64,7 @@ private theorem find?_sort_eq_some {s : Finset ℕ} {p : ℕ → Bool} {x : ℕ}
 
 private theorem find?_sort_eq_none {s : Finset ℕ} {p : ℕ → Bool}
     (h : (s.sort (· ≤ ·)).find? p = none) : ∀ x ∈ s, p x = false := fun x hx => by
-  have := List.find?_eq_none.1 h x ((Finset.mem_sort (· ≤ ·)).2 hx)
-  simpa using this
+  simpa using List.find?_eq_none.1 h x ((Finset.mem_sort (· ≤ ·)).2 hx)
 
 private theorem findSome?_sort_eq_some {α : Type*} {s : Finset ℕ} {g : ℕ → Option α} {b : α}
     (h : (s.sort (· ≤ ·)).findSome? g = some b) : ∃ x ∈ s, g x = some b := by
@@ -84,38 +88,29 @@ private theorem findPair_eq_some {S : State n} {p : ℕ} {pr : ZeroPair}
   findPair_spec h
 
 private theorem exists_findPair {S : State n} (hS : S.Valid f) {p : ℕ} (hp : S.Paired p) :
-    ∃ pr, findPair S p = some pr := by
-  obtain ⟨pr, hpr, hc⟩ := hp
-  exact Option.isSome_iff_exists.1 (findPair_isSome hS hpr hc)
+    ∃ pr, findPair S p = some pr :=
+  let ⟨_, hpr, hc⟩ := hp
+  Option.isSome_iff_exists.1 (findPair_isSome hS hpr hc)
 
 /-- In a valid state, a parameter for which `findPair` finds nothing is unpaired. -/
 theorem findPair_eq_none {S : State n} (hS : S.Valid f) {p : ℕ} (h : findPair S p = none) :
-    ¬ S.Paired p := fun hp => by
-  obtain ⟨pr, hpr⟩ := exists_findPair hS hp
-  rw [h] at hpr
-  cases hpr
+    ¬ S.Paired p := fun hp =>
+  (exists_findPair hS hp).elim fun _ hpr => Option.some_ne_none _ (hpr.symm.trans h)
 
 /-- The children listed by `getChildren`. -/
 theorem mem_getChildren {S : State n} {p : ℕ} {N : ℕ ⊕ ℕ} :
     N ∈ getChildren S p ↔ N ∈ S.children p := by
-  unfold getChildren
-  rcases N with J | e
-  · simp only [List.mem_append, List.mem_filterMap, Finset.mem_sort]
-    constructor
-    · rintro (⟨J', hJ', hJ⟩ | ⟨e', he', he⟩)
-      · split_ifs at hJ with h_mem
-        · cases hJ; exact h_mem
-      · simp at he
-    · intro h
-      exact Or.inl ⟨J, ((SemiCircuit.inl_mem_children _).1 h).1, by simp [h]⟩
-  · simp only [List.mem_append, List.mem_filterMap, Finset.mem_sort]
-    constructor
-    · rintro (⟨J', hJ', hJ⟩ | ⟨e', he', he⟩)
-      · simp at hJ
-      · split_ifs at he with h_mem
-        · cases he; exact h_mem
-    · intro h
-      exact Or.inr ⟨e, ((SemiCircuit.inr_mem_children _).1 h).1, by simp [h]⟩
+  rcases N with J | e <;>
+    simp only [getChildren, List.mem_append, List.mem_filterMap, Finset.mem_sort,
+      Option.ite_none_right_eq_some, Option.some.injEq, Sum.inl.injEq, Sum.inr.injEq,
+      reduceCtorEq, and_false, exists_false, exists_eq_right_right, false_or, or_false]
+  · exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨((SemiCircuit.inl_mem_children _).1 h).1, h⟩⟩
+  · exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨((SemiCircuit.inr_mem_children _).1 h).1, h⟩⟩
+
+/-- The first listed child is a child. -/
+theorem mem_children_of_getChildren_eq_cons {S : State n} {p : ℕ} {N : ℕ ⊕ ℕ} {l : List (ℕ ⊕ ℕ)}
+    (h : getChildren S p = N :: l) : N ∈ S.children p :=
+  mem_getChildren.1 (by rw [h]; simp)
 
 /-- `getChildren` lists each child once. -/
 theorem nodup_getChildren (S : State n) (p : ℕ) : (getChildren S p).Nodup := by
@@ -123,49 +118,33 @@ theorem nodup_getChildren (S : State n) (p : ℕ) : (getChildren S p).Nodup := b
   refine List.nodup_append.2 ⟨?_, ?_, ?_⟩
   · refine (Finset.sort_nodup _ _).filterMap fun J J' N h h' => ?_
     simp only [Option.mem_def, Option.ite_none_right_eq_some, Option.some.injEq] at h h'
-    rw [← h.2] at h'
-    exact (Sum.inl_injective h'.2).symm
+    exact Sum.inl_injective (h.2.trans h'.2.symm)
   · refine (Finset.sort_nodup _ _).filterMap fun e e' N h h' => ?_
     simp only [Option.mem_def, Option.ite_none_right_eq_some, Option.some.injEq] at h h'
-    rw [← h.2] at h'
-    exact (Sum.inr_injective h'.2).symm
-  · intro N h1 N' h2 heq
-    simp only [List.mem_filterMap, Option.ite_none_right_eq_some, Option.some.injEq] at h1 h2
-    obtain ⟨_, _, _, rfl⟩ := h1
-    obtain ⟨_, _, _, rfl⟩ := h2
-    cases heq
+    exact Sum.inr_injective (h.2.trans h'.2.symm)
+  · rintro _ h1 _ h2 rfl
+    obtain ⟨_, _, h1⟩ := List.mem_filterMap.1 h1
+    simp [← Option.some.inj (Option.ite_none_right_eq_some.1 h1).2,
+      Option.ite_none_right_eq_some] at h2
 
 /-- The number of listed children is the degree. -/
 theorem length_getChildren (S : State n) (p : ℕ) : (getChildren S p).length = S.deg p := by
   rw [← List.toFinset_card_of_nodup (nodup_getChildren S p)]
-  unfold SemiCircuit.deg
-  congr 1
-  ext N
-  rw [List.mem_toFinset, mem_getChildren]
+  exact congrArg Finset.card (Finset.ext fun _ => List.mem_toFinset.trans mem_getChildren)
 
 /-- A parameter of degree at least `1` has a listed child. -/
 theorem exists_getChildren_cons {S : State n} {p : ℕ} (h : 1 ≤ S.deg p) :
     ∃ N l, getChildren S p = N :: l := by
-  rcases hl : getChildren S p with _ | ⟨N, l⟩
-  · have := length_getChildren S p
-    rw [hl] at this
-    simp at this
-    omega
-  · exact ⟨N, l, rfl⟩
+  rw [← length_getChildren] at h
+  match h' : getChildren S p, h with
+  | N :: l, _ => exact ⟨N, l, rfl⟩
 
 /-- A parameter of degree at least `2` has two listed children. -/
 theorem exists_getChildren_cons_cons {S : State n} {p : ℕ} (h : 2 ≤ S.deg p) :
     ∃ N₁ N₂ l, getChildren S p = N₁ :: N₂ :: l := by
-  rcases hl : getChildren S p with _ | ⟨N₁, _ | ⟨N₂, l⟩⟩
-  · have := length_getChildren S p
-    rw [hl] at this
-    simp at this
-    omega
-  · have := length_getChildren S p
-    rw [hl] at this
-    simp at this
-    omega
-  · exact ⟨N₁, N₂, l, rfl⟩
+  rw [← length_getChildren] at h
+  match h' : getChildren S p, h with
+  | N₁ :: N₂ :: l, _ => exact ⟨N₁, N₂, l, rfl⟩
 
 
 /-! ### The step chosen -/
@@ -208,12 +187,10 @@ theorem chooseStep?_spec {S : State n} {c : StepChoice} (h : chooseStep? S = som
   unfold chooseStep? at h
   rcases hout : S.out.arg with b | u
   · simp [hout] at h
-  simp only [hout] at h
-  refine ⟨u, rfl, ?_⟩
   by_cases hu : u ∈ S.params
-  · simp [hu] at h
-  refine ⟨hu, ?_⟩
-  simp only [hu, ite_false] at h
+  · simp [hout, hu] at h
+  simp only [hout, hu, ite_false] at h
+  refine ⟨u, rfl, hu, ?_⟩
   rcases h1 : findD1 S with _ | J
   · rcases h2 : findD2 S with _ | J
     · rcases h3 : findD3 S with _ | e
@@ -226,51 +203,31 @@ theorem chooseStep?_spec {S : State n} {c : StepChoice} (h : chooseStep? S = som
                 · rcases h9 : findAndOnPair S with _ | ⟨G, p⟩
                   · simp only [h1, h2, h3, h4, h5, h6, h7, h8, h9] at h
                     split_ifs at h with hne hpos hug
-                    · cases h
-                      exact ⟨hN, h6, h7, h8, h9, hne, rfl, hpos⟩
-                    · cases h
-                      exact ⟨hN, h6, h7, h8, h9, hne, rfl, by omega, hug⟩
+                    · exact Option.some.inj h ▸ ⟨hN, h6, h7, h8, h9, hne, rfl, hpos⟩
+                    · exact Option.some.inj h ▸ ⟨hN, h6, h7, h8, h9, hne, rfl, by omega, hug⟩
                   · simp only [h1, h2, h3, h4, h5, h6, h7, h8, h9] at h
                     split_ifs at h with hug
-                    cases h
-                    exact ⟨hN, h6, h7, h8, h9, hug⟩
+                    exact Option.some.inj h ▸ ⟨hN, h6, h7, h8, h9, hug⟩
                 · simp only [h1, h2, h3, h4, h5, h6, h7, h8, Option.some.injEq] at h
-                  subst h
-                  exact ⟨hN, h6, h7, h8⟩
+                  exact h ▸ ⟨hN, h6, h7, h8⟩
               · simp only [h1, h2, h3, h4, h5, h6, h7, Option.some.injEq] at h
-                subst h
-                exact ⟨hN, h6, h7⟩
-            · simp only [h1, h2, h3, h4, h5, h6, Option.some.injEq] at h
-              subst h
-              exact ⟨hN, h6⟩
-          · simp only [h1, h2, h3, h4, h5, Option.some.injEq] at h
-            subst h
-            exact ⟨h1, h2, h3, h4, h5⟩
-        · simp only [h1, h2, h3, h4, Option.some.injEq] at h
-          subst h
-          exact ⟨h1, h2, h3, h4⟩
-      · simp only [h1, h2, h3, Option.some.injEq] at h
-        subst h
-        exact ⟨h1, h2, h3⟩
-    · simp only [h1, h2, Option.some.injEq] at h
-      subst h
-      exact ⟨h1, h2⟩
-  · simp only [h1, Option.some.injEq] at h
-    subst h
-    exact h1
+                exact h ▸ ⟨hN, h6, h7⟩
+            · exact Option.some.inj (by simpa only [h1, h2, h3, h4, h5, h6] using h) ▸ ⟨hN, h6⟩
+          · exact Option.some.inj (by simpa [h1, h2, h3, h4, h5] using h) ▸ ⟨h1, h2, h3, h4, h5⟩
+        · exact Option.some.inj (by simpa only [h1, h2, h3, h4] using h) ▸ ⟨h1, h2, h3, h4⟩
+      · exact Option.some.inj (by simpa only [h1, h2, h3] using h) ▸ ⟨h1, h2, h3⟩
+    · exact Option.some.inj (by simpa only [h1, h2] using h) ▸ ⟨h1, h2⟩
+  · exact Option.some.inj (by simpa only [h1] using h) ▸ h1
 
 /-! ### Consequences of failed searches -/
 
 private theorem findD1_eq_some {S : State n} {J : ℕ} (h : findD1 S = some J) :
-    J ∈ S.gates ∧ (S.gate J).Degenerate := by
-  obtain ⟨hJ, hd⟩ := find?_sort_eq_some h
-  exact ⟨hJ, (isDegenerate_iff _).1 hd⟩
+    J ∈ S.gates ∧ (S.gate J).Degenerate :=
+  (find?_sort_eq_some h).imp_right (isDegenerate_iff _).1
 
 private theorem findD1_eq_none {S : State n} (h : findD1 S = none) :
     ∀ J ∈ S.gates, ¬ (S.gate J).Degenerate := fun J hJ hd => by
-  have := find?_sort_eq_none h J hJ
-  rw [(isDegenerate_iff _).2 hd] at this
-  cases this
+  simpa [(isDegenerate_iff _).2 hd] using find?_sort_eq_none h J hJ
 
 private theorem findD2_eq_some {S : State n} {J : ℕ} (h : findD2 S = some J) :
     J ∈ S.gates ∧ (∀ K ∈ S.gates, ¬ (S.gate K).Reads J) ∧ ¬ S.out.Reads J := by
@@ -282,21 +239,15 @@ private theorem findD2_eq_none {S : State n} (h : findD2 S = none) :
     ∀ J ∈ S.gates, (∃ K ∈ S.gates, (S.gate K).Reads J) ∨ S.out.Reads J := fun J hJ => by
   have := find?_sort_eq_none h J hJ
   simp only [decide_eq_false_iff_not, not_and, not_not] at this
-  by_cases hK : ∃ K ∈ S.gates, (S.gate K).Reads J
-  · exact Or.inl hK
-  · push Not at hK
-    exact Or.inr (this hK)
+  exact or_iff_not_imp_left.2 fun hK => this (by push Not at hK; exact hK)
 
 private theorem findD3_eq_some {S : State n} {e : ℕ} (h : findD3 S = some e) :
-    e ∈ S.eqns ∧ (S.eqn e).terms.card ≤ 2 := by
-  obtain ⟨he, hd⟩ := find?_sort_eq_some h
-  exact ⟨he, by simpa using hd⟩
+    e ∈ S.eqns ∧ (S.eqn e).terms.card ≤ 2 :=
+  (find?_sort_eq_some h).imp_right of_decide_eq_true
 
 private theorem findD3_eq_none {S : State n} (h : findD3 S = none) :
     ∀ e ∈ S.eqns, 2 < (S.eqn e).terms.card := fun e he => by
-  have := find?_sort_eq_none h e he
-  simp only [decide_eq_false_iff_not, not_le] at this
-  exact this
+  simpa using find?_sort_eq_none h e he
 
 private theorem findD4_eq_some {S : State n} {x e : ℕ} (h : findD4 S = some (x, e)) :
     x ∈ S.unpaired ∧ ¬ S.out.Reads x ∧ e ∈ S.eqns ∧ S.children x = {.inr e} := by
@@ -307,24 +258,13 @@ private theorem findD4_eq_some {S : State n} {x e : ℕ} (h : findD4 S = some (x
   cases hg'
   exact ⟨hx', hout, he', hch⟩
 
-private theorem findD4_eq_none {S : State n} (h : findD4 S = none) :
-    ∀ x ∈ S.unpaired, ¬ S.out.Reads x → ∀ e ∈ S.eqns, S.children x ≠ {.inr e} :=
-  fun x hx hout e he hch => by
-    have := findSome?_sort_eq_none h x hx
-    have hout' : ¬ S.out.arg = .node x := hout
-    simp only [hout', ite_false] at this
-    have := findSome?_sort_eq_none this e he
-    simp [hch] at this
-
 private theorem findMovable_eq_some {S : State n} {J : ℕ} (h : findMovable S = some J) :
     J ∈ S.gates ∧ IsAffineOp (S.gate J).op ∧ ∀ i, (S.gate J).Reads i → i ∉ S.gates := by
   obtain ⟨hJ, hd⟩ := find?_sort_eq_some h
   simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hd
   obtain ⟨⟨haff, hl⟩, hr⟩ := hd
   refine ⟨hJ, haff, fun i hi hig => ?_⟩
-  rcases hi with hi | hi
-  · rw [hi] at hl; simp [isGate, hig] at hl
-  · rw [hi] at hr; simp [isGate, hig] at hr
+  rcases hi with hi | hi <;> simp [hi, isGate, hig] at hl hr
 
 private theorem findMovable_eq_none {S : State n} (h : findMovable S = none) :
     ∀ J ∈ S.gates, IsAffineOp (S.gate J).op → isGate S (S.gate J).left = true ∨
@@ -336,30 +276,20 @@ private theorem findMovable_eq_none {S : State n} (h : findMovable S = none) :
 private theorem findDegeneratePair_eq_some {S : State n} {p : ℕ}
     (h : findDegeneratePair S = some p) :
     S.Paired p ∧ (S.deg p = 0 ∨ 2 ≤ S.deg p) := by
-  obtain ⟨-, hd⟩ := find?_sort_eq_some h
-  simpa using hd
+  simpa using (find?_sort_eq_some h).2
 
 private theorem findDegeneratePair_eq_none {S : State n} (hS : S.Valid f)
-    (h : findDegeneratePair S = none) : ¬ S.DegeneratePair := by
-  intro hdp
-  obtain ⟨p, hp, hd⟩ := hdp
-  have := find?_sort_eq_none h p (hS.mem_params_of_paired hp)
-  simp only [decide_eq_false_iff_not] at this
-  exact this ⟨hp, hd⟩
+    (h : findDegeneratePair S = none) : ¬ S.DegeneratePair := fun ⟨p, hp, hd⟩ =>
+  of_decide_eq_false (find?_sort_eq_none h p (hS.mem_params_of_paired hp)) ⟨hp, hd⟩
 
 private theorem findPartnersShareChild_eq_some {S : State n} {p : ℕ}
     (h : findPartnersShareChild S = some p) :
     ∃ pr ∈ S.pairs, pr.fst = p ∧ (S.children pr.fst ∩ S.children pr.snd).Nonempty := by
-  obtain ⟨-, hd⟩ := find?_sort_eq_some h
-  simpa using hd
+  simpa using (find?_sort_eq_some h).2
 
 private theorem findPartnersShareChild_eq_none {S : State n} (hS : S.Valid f)
-    (h : findPartnersShareChild S = none) : ¬ S.PartnersShareChild := by
-  intro hpsc
-  obtain ⟨pr, hpr, hsh⟩ := hpsc
-  have := find?_sort_eq_none h pr.fst (hS.pair_mem pr hpr).1
-  simp only [decide_eq_false_iff_not] at this
-  exact this ⟨pr, hpr, rfl, hsh⟩
+    (h : findPartnersShareChild S = none) : ¬ S.PartnersShareChild := fun ⟨pr, hpr, hsh⟩ =>
+  of_decide_eq_false (find?_sort_eq_none h pr.fst (hS.pair_mem pr hpr).1) ⟨pr, hpr, rfl, hsh⟩
 
 private theorem findPairInSystem_eq_some {S : State n} {p : ℕ} (h : findPairInSystem S = some p) :
     S.Paired p ∧ ∃ e ∈ S.eqns, p ∈ (S.eqn e).terms := by
@@ -368,18 +298,15 @@ private theorem findPairInSystem_eq_some {S : State n} {p : ℕ} (h : findPairIn
 
 private theorem findPairInSystem_eq_none {S : State n} (hS : S.Valid f)
     (h : findPairInSystem S = none) {p e : ℕ} (he : e ∈ S.eqns)
-    (hpe : p ∈ (S.eqn e).terms) : ¬ S.Paired p := fun hp => by
-  have := find?_sort_eq_none h p (hS.mem_params_of_paired hp)
-  simp only [decide_eq_false_iff_not] at this
-  exact this ⟨hp, e, he, hpe⟩
+    (hpe : p ∈ (S.eqn e).terms) : ¬ S.Paired p := fun hp =>
+  of_decide_eq_false (find?_sort_eq_none h p (hS.mem_params_of_paired hp)) ⟨hp, e, he, hpe⟩
 
 private theorem findAndOnPair_eq_none {S : State n} (h : findAndOnPair S = none) {G p w : ℕ}
     (hG : G ∈ S.gates) (hna : ¬ IsAffineOp (S.gate G).op) (hl : (S.gate G).left = .node p)
     (hr : (S.gate G).right = .node w) (hpw : p ≠ w) (hp : p ∈ S.params) (hw : w ∈ S.params) :
     ¬ S.Paired p ∧ ¬ S.Paired w := by
   have := findSome?_sort_eq_none h G hG
-  simp only [hna, not_false_eq_true, ite_true, hl, hr] at this
-  simp only [hpw, hp, hw, ne_eq, not_false_eq_true, and_self, ite_true] at this
+  simp only [hna, not_false_eq_true, ite_true, hl, hr, hpw, hp, hw, ne_eq, and_self] at this
   split_ifs at this with h1 h2
   exact ⟨h1, h2⟩
 
@@ -387,20 +314,16 @@ private theorem findAndOnPair_eq_none {S : State n} (h : findAndOnPair S = none)
 /-! ### Steps of the refuter -/
 
 private theorem auxArg_le_one (S : State n) (a : Arg) : S.auxArg a ≤ 1 := by
-  cases a with
-  | const b => simp [auxArg]
-  | node x =>
-    simp only [auxArg]
-    split_ifs <;> omega
+  rcases a with _ | x <;> dsimp only [auxArg]
+  exacts [Nat.zero_le 1, by split_ifs <;> omega]
 
 private theorem minAuxIn_le (S : State n) :
     (if h : S.gates.Nonempty then S.auxIn (S.gates.min' h) else 0) ≤ 2 := by
   split_ifs with h
-  · unfold auxIn
-    have := auxArg_le_one S (S.gate (S.gates.min' h)).left
+  · have := auxArg_le_one S (S.gate (S.gates.min' h)).left
     have := auxArg_le_one S (S.gate (S.gates.min' h)).right
-    omega
-  · omega
+    dsimp only [auxIn]; omega
+  · exact Nat.zero_le 2
 
 /-- A step of the refuter: a gate-elimination step adding no gate, or a preparatory operation
 that removes a gate or keeps the gates and lowers the auxiliary inputs of the minimal gate. -/
@@ -423,34 +346,27 @@ theorem RefuterStep.spec {S S' : State n} (h : RefuterStep f S S') :
   have h1 := minAuxIn_le S
   have h2 := minAuxIn_le S'
   rcases h with ⟨hs, hg⟩ | ⟨hp, hg | ⟨hg, hne, haux⟩⟩
-  · have hcard := Finset.card_le_card hg
-    have hpot := hs.potential
-    rw [config_ca] at hpot
-    refine ⟨?_, hs.valid, hpot, hs.a_le⟩
-    unfold refuterMeasure
+  · have := Finset.card_le_card hg
     have := hs.lt
     have := hs.a_le
+    refine ⟨?_, hs.valid, by simpa only [config_ca] using hs.potential, hs.a_le⟩
+    dsimp only [refuterMeasure]; omega
+  all_goals
+    have ha := hp.a_eq
+    refine ⟨?_, hp.valid, by have := hp.W_le; omega, ha.le⟩
+    unfold refuterMeasure
+    have := hp.m_eq
+    have := hp.s_eq
+  · omega
+  · have hne' : S'.gates.Nonempty := hg ▸ hne
+    rw [dite_eq_left hne, dite_eq_left hne', min'_congr hg hne' hne, hg]
     omega
-  · have ha := hp.a_eq
-    refine ⟨?_, hp.valid, ?_, ha.le⟩
-    · unfold refuterMeasure
-      have := hp.m_eq
-      have := hp.s_eq
-      omega
-    · have := hp.W_le
-      omega
-  · have ha := hp.a_eq
-    refine ⟨?_, hp.valid, ?_, ha.le⟩
-    · unfold refuterMeasure
-      have hne' : S'.gates.Nonempty := hg ▸ hne
-      rw [dite_eq_left hne, dite_eq_left hne', min'_congr hg hne' hne, hg]
-      have := hp.m_eq
-      have := hp.s_eq
-      omega
-    · have := hp.W_le
-      omega
 
 /-! #### Deletions and moves -/
+
+private theorem deleteGate_gates_subset (S : State n) (J : ℕ) (ℓ : Lit) :
+    (S.deleteGate J ℓ).gates ⊆ S.gates := by
+  simpa only [deleteGate_gates] using Finset.erase_subset J S.gates
 
 private theorem refuterStep_deleteConstantGate {S : State n} (hS : S.Valid f) {J : ℕ}
     (h : findD1 S = some J) : RefuterStep f S (applyStep S (.deleteConstantGate J)) := by
@@ -462,10 +378,8 @@ private theorem refuterStep_deleteDeadGate {S : State n} (hS : S.Valid f) {J : �
     (h : findD2 S = some J) : RefuterStep f S (applyStep S (.deleteDeadGate J)) := by
   obtain ⟨hJ, hK, hout⟩ := findD2_eq_some h
   refine Or.inl ⟨Reduction.step_of_delete (hS.reduction_deleteGate (ℓ := Lit.const false)
-    ⟨hJ, (fun _ h => by cases h), Or.inr ⟨hK, hout⟩⟩ (fun _ h => by cases h)) hS, ?_⟩
-  change (S.deleteGate J (Lit.const false)).gates ⊆ S.gates
-  rw [deleteGate_gates]
-  exact Finset.erase_subset _ _
+    ⟨hJ, (fun _ h => by cases h), Or.inr ⟨hK, hout⟩⟩ (fun _ h => by cases h)) hS,
+    deleteGate_gates_subset S J _⟩
 
 private theorem refuterStep_deleteShortEqn {S : State n} (hS : S.Valid f) {e : ℕ}
     (h : findD3 S = some e) : RefuterStep f S (applyStep S (.deleteShortEqn e)) := by
@@ -482,12 +396,9 @@ private theorem unitDelete_eq {S : State n} (hS : S.Valid f) {x e : ℕ} (hx : x
     SemiCircuit.exists_affineIn_of_mem_terms hS.wf hx he hxe
   rcases hf : (S.aux.sort (· ≤ ·)).find? (fun Q => decide (x ∈ (findAffineRep S Q).2)) with
     _ | Q
-  · exfalso
-    have := find?_sort_eq_none hf Q₀ hQ₀
-    have hT := (SemiCircuit.AffineIn.unique (C := S.toSemiCircuit) hS.wf
+  · have hT := (SemiCircuit.AffineIn.unique (C := S.toSemiCircuit) hS.wf
       (findAffineRep_spec hS.wf hQ₀) haff₀).2
-    simp only [decide_eq_false_iff_not] at this
-    exact this (hT ▸ hxT₀)
+    simpa [hT, hxT₀] using find?_sort_eq_none hf Q₀ hQ₀
   · obtain ⟨hQ, hxQ⟩ := find?_sort_eq_some hf
     simp only [decide_eq_true_eq] at hxQ
     refine ⟨Q, hQ, hxQ, ?_⟩
@@ -513,6 +424,13 @@ private theorem refuterStep_moveAffine {S : State n} (hS : S.Valid f) {J : ℕ}
 
 /-! #### Pair cases -/
 
+/-- When no pair is degenerate, a paired name has a first listed child. -/
+theorem exists_getChildren_cons_of_paired {S : State n} (hndeg : ¬ S.DegeneratePair)
+    {x : ℕ} (hx : S.Paired x) : ∃ H l, getChildren S x = H :: l ∧ H ∈ S.children x := by
+  obtain ⟨H, l, hl⟩ := exists_getChildren_cons (S := S) (p := x)
+    (by rw [Paired.deg_eq_one hndeg hx])
+  exact ⟨H, l, hl, mem_children_of_getChildren_eq_cons hl⟩
+
 private theorem refuterStep_degeneratePair {S : State n} (hS : S.Valid f) {p : ℕ}
     (h : findDegeneratePair S = some p) :
     RefuterStep f S (applyStep S (.degeneratePair p)) := by
@@ -526,7 +444,7 @@ private theorem refuterStep_degeneratePair {S : State n} (hS : S.Valid f) {p : �
   · rw [ite_eq_right h0]
     obtain ⟨N₁, N₂, l, hl⟩ := exists_getChildren_cons_cons (S := S) (p := p) (by omega)
     have hnd := nodup_getChildren S p
-    have hN₁ : N₁ ∈ S.children p := mem_getChildren.1 (by rw [hl]; simp)
+    have hN₁ : N₁ ∈ S.children p := mem_children_of_getChildren_eq_cons hl
     have hN₂ : N₂ ∈ S.children p := mem_getChildren.1 (by rw [hl]; simp)
     rw [hl] at hnd ⊢
     have hne : N₁ ≠ N₂ := fun he => by simp [he] at hnd
@@ -553,13 +471,9 @@ private theorem refuterStep_partnersShareChild {S : State n} (hS : S.Valid f) {p
   obtain rfl : pr' = pr := hS.pair_unique hprm' hpr hprp' (Or.inl hfst)
   subst hfst
   have hdeg := Paired.deg_eq_one hndeg hp
-  obtain ⟨N, l, hl⟩ := exists_getChildren_cons (S := S) (p := pr'.fst) (by omega)
-  have hN : N ∈ S.children pr'.fst := mem_getChildren.1 (by rw [hl]; simp)
-  have hNH : N = H := by
-    have hc := AffineDisperserCore.State.children_eq_singleton hdeg.le hHp
-    rw [hc, Finset.mem_singleton] at hN
-    exact hN
-  subst hNH
+  obtain ⟨N, l, hl, hN⟩ := exists_getChildren_cons_of_paired hndeg hp
+  obtain rfl : N = H := Finset.mem_singleton.1
+    (AffineDisperserCore.State.children_eq_singleton hdeg.le hHp ▸ hN)
   simp only [applyStep, hpr', hl]
   exact Or.inl ⟨Valid.step_partnersShareChild_of hS (findD3_eq_none hD3) hndeg hprm' hHp hHr,
     partnersShareChildStep_gates_subset _ _ _⟩
@@ -574,38 +488,27 @@ private theorem refuterStep_pairInSystem {S : State n} (hS : S.Valid f) {u p : �
   obtain ⟨pr, hpr⟩ := exists_findPair hS hp
   obtain ⟨hprm, hprp⟩ := findPair_eq_some hpr
   have hrp : S.Paired (pr.partner p) := ⟨pr, hprm, pr.contains_partner hprp⟩
-  obtain ⟨Hr, l, hl⟩ := exists_getChildren_cons (S := S) (p := pr.partner p)
-    (by rw [Paired.deg_eq_one hndeg hrp])
-  have hHr : Hr ∈ S.children (pr.partner p) := mem_getChildren.1 (by rw [hl]; simp)
+  obtain ⟨Hr, l, hl, hHr⟩ := exists_getChildren_cons_of_paired hndeg hrp
   have hdegp := Paired.deg_eq_one hndeg hp
   have hcp : S.children p = {.inr e} :=
     AffineDisperserCore.State.children_eq_singleton hdegp.le
       ((SemiCircuit.inr_mem_children _).2 ⟨he, hpe⟩)
   have hgp : getChildren S p = [.inr e] := by
-    obtain ⟨N, l', hl'⟩ := exists_getChildren_cons (S := S) (p := p) (by omega)
-    have hlen := length_getChildren S p
-    rw [hl', hdegp] at hlen
-    have hl'0 : l' = [] := List.eq_nil_of_length_eq_zero (by simpa using hlen)
-    subst hl'0
-    have hN : N ∈ S.children p := mem_getChildren.1 (by rw [hl']; simp)
-    rw [hcp, Finset.mem_singleton] at hN
-    rw [hl', hN]
-  have hpout : ¬ S.out.Reads p := fun hr => by
-    have : S.out.arg = .node p := hr
-    rw [hout] at this
-    cases this
-    exact hu (hS.mem_params_of_paired hp)
+    obtain ⟨N, hl'⟩ := List.length_eq_one_iff.1 ((length_getChildren S p).trans hdegp)
+    have hN : N ∈ S.children p := mem_getChildren.1 (hl' ▸ List.mem_singleton_self _)
+    obtain rfl := Finset.mem_singleton.1 (by rwa [hcp] at hN)
+    exact hl'
+  have hpout : ¬ S.out.Reads p := fun hr =>
+    hu (Arg.node.inj (hout.symm.trans hr) ▸ hS.mem_params_of_paired hp)
   obtain ⟨hS₂, hpunp, hch, h0, hne0⟩ :=
     Valid.step_pairInSystem_of hS hndeg hnsh hprm hprp he hpe hpout hHr
   simp only [applyStep, hpr, hl, hgp]
   split_ifs with hd
   · exact Or.inl ⟨h0 hd, deleteConstraint_gates_subset _ _⟩
   · set S₂ := (S.fixConst (pr.partner p) (pr.partnerBias p)).deleteConstraint Hr with hS₂def
-    obtain ⟨N, hN⟩ : (S₂.children p).Nonempty :=
-      Finset.card_pos.1 (Nat.pos_of_ne_zero hd)
-    have hNe := Finset.mem_singleton.1 (hch hN)
-    subst hNe
-    obtain ⟨he₂, hpe₂⟩ := (SemiCircuit.inr_mem_children _).1 hN
+    obtain ⟨N, hN⟩ := Finset.card_pos.1 (Nat.pos_of_ne_zero hd)
+    obtain ⟨he₂, hpe₂⟩ := (SemiCircuit.inr_mem_children _).1
+      (show .inr e ∈ S₂.children p by rwa [← Finset.mem_singleton.1 (hch hN)])
     obtain ⟨Q, hQ, hpQ, heq⟩ := unitDelete_eq hS₂ (mem_unpaired.1 hpunp).1 he₂ hpe₂
     rw [heq]
     exact Or.inl ⟨hne0 hd Q _ _ hQ (findAffineRep_spec hS₂.wf hQ) hpQ,
@@ -616,38 +519,25 @@ private theorem andOnPairStep_gates_subset (S : State n) (G : ℕ) (pr : ZeroPai
     (S.andOnPairStep G pr p w prw b c Hr K Hw').gates ⊆ S.gates := by
   unfold andOnPairStep
   rcases prw with _ | q
-  · refine (deleteConstraint_gates_subset _ _).trans ?_
-    rw [deleteGate_gates]
-    exact Finset.erase_subset _ _
+  · exact (deleteConstraint_gates_subset _ _).trans (deleteGate_gates_subset _ _ _)
   · dsimp only
-    by_cases hb : b = q.bias w
-    · rw [ite_eq_left hb]
-      refine (deleteConstraint_gates_subset _ _).trans ?_
-      rw [deleteGate_gates]
-      exact Finset.erase_subset _ _
-    · rw [ite_eq_right hb]
-      refine (deleteConstraint_gates_subset _ _).trans
-        ((deleteConstraint_gates_subset _ _).trans ?_)
-      rw [deleteGate_gates]
-      exact Finset.erase_subset _ _
+    split
+    · exact (deleteConstraint_gates_subset _ _).trans (deleteGate_gates_subset _ _ _)
+    · exact (deleteConstraint_gates_subset _ _).trans
+        ((deleteConstraint_gates_subset _ _).trans (deleteGate_gates_subset _ _ _))
 
 private theorem exists_find_reader_gate {S : State n} (hS : S.Valid f) {u G : ℕ}
     (hG : G ∈ S.gates) (hout : S.out.arg = .node u) (hD2 : findD2 S = none) (huG : u ≠ G) :
-    ∃ K, (S.gates.sort (· ≤ ·)).find? (fun K => decide (K ≠ G ∧ (S.gate K).Reads G)) = some K ∧
-      K ∈ S.gates ∧ (S.gate K).Reads G := by
+    ∃ K, findReader S G = some K ∧ K ∈ S.gates ∧ (S.gate K).Reads G := by
   obtain ⟨K₀, hK₀, hK₀r⟩ : ∃ K ∈ S.gates, (S.gate K).Reads G := by
     rcases findD2_eq_none hD2 G hG with hK | hK
     · exact hK
     · exact absurd (Arg.node.inj (hout.symm.trans hK)) huG
   have hK₀G : K₀ ≠ G := fun he => hS.not_reads_self hK₀ (he ▸ hK₀r)
-  rcases hfK : (S.gates.sort (· ≤ ·)).find? (fun K => decide (K ≠ G ∧ (S.gate K).Reads G)) with
-    _ | K
-  · exfalso
-    have := find?_sort_eq_none hfK K₀ hK₀
-    simp [hK₀G, hK₀r] at this
-  · obtain ⟨hK_mem, hK_pred⟩ := find?_sort_eq_some hfK
-    simp only [decide_eq_true_eq] at hK_pred
-    exact ⟨K, rfl, hK_mem, hK_pred.2⟩
+  rcases hfK : findReader S G with _ | K
+  · simpa [hK₀G, hK₀r] using find?_sort_eq_none hfK K₀ hK₀
+  · obtain ⟨hK_mem, -, hKr⟩ := findReader_spec hfK
+    exact ⟨K, rfl, hK_mem, hKr⟩
 
 private theorem refuterStep_andOnPair {S : State n} (hS : S.Valid f) {u G p : ℕ}
     (hout : S.out.arg = .node u) (hD2 : findD2 S = none)
@@ -660,9 +550,7 @@ private theorem refuterStep_andOnPair {S : State n} (hS : S.Valid f) {u G p : �
   obtain ⟨pr, hpr⟩ := exists_findPair hS hp
   obtain ⟨hprm, hprp⟩ := findPair_eq_some hpr
   have hrp : S.Paired (pr.partner p) := ⟨pr, hprm, pr.contains_partner hprp⟩
-  obtain ⟨Hr, l, hl⟩ := exists_getChildren_cons (S := S) (p := pr.partner p)
-    (by rw [Paired.deg_eq_one hndeg hrp])
-  have hHr : Hr ∈ S.children (pr.partner p) := mem_getChildren.1 (by rw [hl]; simp)
+  obtain ⟨Hr, l, hl, hHr⟩ := exists_getChildren_cons_of_paired hndeg hrp
   obtain ⟨K, hfK, hK_mem, hKr⟩ := exists_find_reader_gate hS hG hout hD2 huG
   simp only [applyStep, hpr, hl, hw, hfK, Option.getD_some]
   refine Or.inl ⟨Valid.step_andOnPair_of hS hndeg hnsh hG hprm hprp hwpar hpw hGp hGw
@@ -674,25 +562,21 @@ private theorem refuterStep_andOnPair {S : State n} (hS : S.Valid f) {u G p : �
   dsimp only
   obtain ⟨hqm, hqw⟩ := findPair_eq_some hq
   have hwp : S.Paired (q.partner w) := ⟨q, hqm, q.contains_partner hqw⟩
-  obtain ⟨Hw', lw', hlw'⟩ := exists_getChildren_cons (S := S) (p := q.partner w)
-    (by rw [Paired.deg_eq_one hndeg hwp])
+  obtain ⟨Hw', lw', hlw', hHw'⟩ := exists_getChildren_cons_of_paired hndeg hwp
   rw [hlw', List.headD_cons]
-  exact mem_getChildren.1 (by rw [hlw']; simp)
+  exact hHw'
 
 /-! #### The minimal gate -/
 
 /-- A non-degenerate gate reads two distinct internal values. -/
 private theorem exists_args_of_not_degenerate {g : Gate} (hg : ¬ g.Degenerate) :
     ∃ u v, g.left = .node u ∧ g.right = .node v ∧ u ≠ v := by
-  unfold Gate.Degenerate at hg
-  push Not at hg
-  obtain ⟨hl, hr, hne⟩ := hg
+  obtain ⟨hl, hr, hne⟩ := by simpa only [Gate.Degenerate, not_or, not_exists] using hg
   rcases hgl : g.left with c | u
   · exact absurd hgl (hl c)
   rcases hgr : g.right with c | v
   · exact absurd hgr (hr c)
-  refine ⟨u, v, rfl, rfl, fun he => hne ?_⟩
-  rw [hgl, hgr, he]
+  exact ⟨u, v, rfl, rfl, fun he => hne (hgl.trans (he ▸ hgr.symm))⟩
 
 private theorem refuterStep_swapAuxIn {S : State n} (hS : S.Valid f) (hD1 : findD1 S = none)
     (hPIS : findPairInSystem S = none) (hne : S.gates.Nonempty)
@@ -707,21 +591,17 @@ private theorem refuterStep_swapAuxIn {S : State n} (hS : S.Valid f) (hD1 : find
     rw [hl, hr] at hpos
     by_cases hua : u ∈ S.aux
     · exact ⟨u, v, huv, Or.inl hl, Or.inr hr, hua, by simp [auxArgs, hl, hr, hua]⟩
-    · have hva : v ∈ S.aux := by
-        by_contra hva
-        simp [auxArg, hua, hva] at hpos
+    · have hva : v ∈ S.aux := by_contra fun hva => by simp [auxArg, hua, hva] at hpos
       exact ⟨v, u, huv.symm, Or.inr hr, Or.inl hl, hva, by simp [auxArgs, hl, hr, hua, hva]⟩
   have haff := findAffineRep_spec hS.wf ha
   simp only [applyStep, hargs]
   by_cases hsub : (findAffineRep S a).2 ⊆ {b}
   · rw [ite_eq_left hsub]
-    refine Or.inl ⟨Valid.step_deleteGate_affineIn hS hG hab hGa hGb haff hsub, ?_⟩
-    rw [deleteGate_gates]
-    exact Finset.erase_subset _ _
+    exact Or.inl ⟨Valid.step_deleteGate_affineIn hS hG hab hGa hGb haff hsub,
+      deleteGate_gates_subset _ _ _⟩
   · rw [ite_eq_right hsub]
     obtain ⟨y, hyT, hyb⟩ : ∃ y ∈ (findAffineRep S a).2, y ≠ b := by
-      by_contra hc
-      push Not at hc
+      by_contra! hc
       exact hsub fun y hy => Finset.mem_singleton.2 (hc y hy)
     have hypar := haff.1 hyT
     obtain ⟨e, he, hye⟩ :=
@@ -729,21 +609,22 @@ private theorem refuterStep_swapAuxIn {S : State n} (hS : S.Valid f) (hD1 : find
     have hyunp : y ∈ S.unpaired := mem_unpaired.2 ⟨hypar, findPairInSystem_eq_none hS hPIS he hye⟩
     rcases hf : ((findAffineRep S a).2.sort (· ≤ ·)).find?
         (fun y => decide (y ≠ b ∧ y ∈ S.unpaired)) with _ | y'
-    · exfalso
-      have := find?_sort_eq_none hf y hyT
-      simp [hyb, hyunp] at this
+    · simpa [hyb, hyunp] using find?_sort_eq_none hf y hyT
     · obtain ⟨hy'T, hy'⟩ := find?_sort_eq_some hf
       simp only [decide_eq_true_eq] at hy'
       obtain ⟨hprep, hgeq, hlt⟩ :=
         Valid.preparation_swap_auxIn_of hS hne hab hGa hGb ha haff hy'T hy'.1 hy'.2
       exact Or.inr ⟨hprep, Or.inr ⟨hgeq, hne, hlt⟩⟩
 
-private theorem refuterStep_pairCreation {S : State n} (hS : S.Valid f) {u : ℕ}
-    (hout : S.out.arg = .node u) (hN : NoDeletion S) (hAOP : findAndOnPair S = none)
-    (hne : S.gates.Nonempty) (haux : S.auxIn (S.gates.min' hne) = 0)
-    (huG : u ≠ S.gates.min' hne) :
-    RefuterStep f S (applyStep S (.pairCreation (S.gates.min' hne))) := by
-  obtain ⟨hD1, hD2, -, -, hMov⟩ := hN
+/-- In pair creation the minimal gate is not affine and its two arguments are distinct unpaired
+parameters. -/
+private theorem exists_args_minGate {S : State n} (hS : S.Valid f) (hN : NoDeletion S)
+    (hAOP : findAndOnPair S = none) (hne : S.gates.Nonempty)
+    (haux : S.auxIn (S.gates.min' hne) = 0) :
+    ∃ t₁ t₂, (S.gate (S.gates.min' hne)).left = .node t₁ ∧
+      (S.gate (S.gates.min' hne)).right = .node t₂ ∧ t₁ ≠ t₂ ∧ t₁ ∈ S.unpaired ∧
+      t₂ ∈ S.unpaired ∧ ¬ IsAffineOp (S.gate (S.gates.min' hne)).op := by
+  obtain ⟨hD1, -, -, -, hMov⟩ := hN
   set G := S.gates.min' hne with hGdef
   obtain ⟨hG, hmin⟩ := Valid.minGate_reads hS hne
   obtain ⟨t₁, t₂, hl, hr, htne⟩ := exists_args_of_not_degenerate (findD1_eq_none hD1 G hG)
@@ -752,29 +633,30 @@ private theorem refuterStep_pairCreation {S : State n} (hS : S.Valid f) {u : ℕ
     rw [hl, hr] at haux
     constructor <;> intro hm <;> simp [auxArg, hm] at haux
   have hpar : ∀ t, (S.gate G).Reads t → t ∉ S.aux → t ∈ S.params := fun t ht hta => by
-    have hlive := hS.wf.reads_live G hG t ht
-    simp only [SemiCircuit.live, Finset.mem_union] at hlive
-    rcases hlive with (hp | ha) | hg
-    · exact hp
-    · exact absurd ha hta
+    rcases Finset.mem_union.1 (hS.wf.reads_live G hG t ht) with hp | hg
+    · exact (Finset.mem_union.1 hp).resolve_right hta
     · exact absurd hg (hmin t ht)
   have ht₁ := hpar t₁ (Or.inl hl) hnotaux.1
   have ht₂ := hpar t₂ (Or.inr hr) hnotaux.2
   have hna : ¬ IsAffineOp (S.gate G).op := fun haff => by
     rcases findMovable_eq_none hMov G hG haff with h | h
-    · rw [hl] at h
-      simp [isGate, hmin t₁ (Or.inl hl)] at h
-    · rw [hr] at h
-      simp [isGate, hmin t₂ (Or.inr hr)] at h
+    · simp [hl, isGate, hmin t₁ (Or.inl hl)] at h
+    · simp [hr, isGate, hmin t₂ (Or.inr hr)] at h
   obtain ⟨hu₁, hu₂⟩ := findAndOnPair_eq_none hAOP hG hna hl hr htne ht₁ ht₂
-  obtain ⟨K', hf, hK', hK'r⟩ := exists_find_reader_gate (G := G) hS hG hout hD2 huG
+  exact ⟨t₁, t₂, hl, hr, htne, mem_unpaired.2 ⟨ht₁, hu₁⟩, mem_unpaired.2 ⟨ht₂, hu₂⟩, hna⟩
+
+private theorem refuterStep_pairCreation {S : State n} (hS : S.Valid f) {u : ℕ}
+    (hout : S.out.arg = .node u) (hN : NoDeletion S) (hAOP : findAndOnPair S = none)
+    (hne : S.gates.Nonempty) (haux : S.auxIn (S.gates.min' hne) = 0)
+    (huG : u ≠ S.gates.min' hne) :
+    RefuterStep f S (applyStep S (.pairCreation (S.gates.min' hne))) := by
+  obtain ⟨t₁, t₂, hl, hr, htne, ht₁, ht₂, hna⟩ := exists_args_minGate hS hN hAOP hne haux
+  have hG := Finset.min'_mem S.gates hne
+  obtain ⟨K', hf, hK', hK'r⟩ := exists_find_reader_gate hS hG hout hN.2.1 huG
   simp only [applyStep, hl, hr, hf]
-  refine Or.inl ⟨Valid.step_pairCreation_of hS hG htne (Or.inl hl) (Or.inr hr)
-    (mem_unpaired.2 ⟨ht₁, hu₁⟩) (mem_unpaired.2 ⟨ht₂, hu₂⟩)
+  refine Or.inl ⟨Valid.step_pairCreation_of hS hG htne (Or.inl hl) (Or.inr hr) ht₁ ht₂
     (fun val => by rw [Gate.eval_of_args hl hr]; exact and_form_spec hna _ _) hK' hK'r,
-    (deleteConstraint_gates_subset _ _).trans ?_⟩
-  rw [deleteGate_gates]
-  exact Finset.erase_subset _ _
+    (deleteConstraint_gates_subset _ _).trans (deleteGate_gates_subset _ _ _)⟩
 
 /-- Every choice of `chooseStep?` is a refuter step. -/
 theorem refuterStep_applyStep {S : State n} (hS : S.Valid f) {c : StepChoice}
@@ -801,6 +683,72 @@ theorem refuterStep_applyStep {S : State n} (hS : S.Valid f) {c : StepChoice}
     obtain ⟨hN, -, -, -, hAOP, hne, rfl, haux, huG⟩ := hc
     exact refuterStep_pairCreation hS hout hN hAOP hne haux huG
 
+/-! ### Facts of the chosen step -/
+
+/-- What a step chosen by `chooseStep?` on a valid state satisfies, in terms of the state
+(`chooseStep?_stepFacts`): the names it acts on are gates, equations, parameters or paired
+parameters of the state. In Case 4 and Case 5a the earlier pair cases do not apply. In Case 5a
+the gate `G` reads `p` and the parameter `otherArg (S.gate G) p`, and the reader search
+`findReader S G` of `applyStep` finds a gate reading `G`. In pair creation the gate reads unpaired
+parameters only. -/
+@[expose] def StepFacts (S : State n) : StepChoice → Prop
+  | .deleteConstantGate J => J ∈ S.gates
+  | .deleteDeadGate J => J ∈ S.gates
+  | .deleteShortEqn e => e ∈ S.eqns
+  | .deleteUnitParam x e => x ∈ S.params ∧ e ∈ S.eqns
+  | .moveAffine J => J ∈ S.gates
+  | .degeneratePair p => S.Paired p
+  | .partnersShareChild p => S.Paired p
+  | .pairInSystem p =>
+    S.Paired p ∧ ¬ S.DegeneratePair ∧ ¬ S.PartnersShareChild ∧ ¬ S.out.Reads p
+  | .andOnPair G p =>
+    G ∈ S.gates ∧ ¬ S.DegeneratePair ∧ ¬ S.PartnersShareChild ∧ S.Paired p ∧
+      p ≠ otherArg (S.gate G) p ∧ otherArg (S.gate G) p ∈ S.params ∧ (S.gate G).Reads p ∧
+      (S.gate G).Reads (otherArg (S.gate G) p) ∧
+      ∃ K ∈ S.gates, (S.gate K).Reads G ∧ findReader S G = some K
+  | .swapAuxIn G => G ∈ S.gates
+  | .pairCreation G => G ∈ S.gates ∧ ∀ t, (S.gate G).Reads t → t ∈ S.unpaired
+
+/-- A step chosen by `chooseStep?` on a valid state satisfies `StepFacts`. -/
+theorem chooseStep?_stepFacts {S : State n} (hS : S.Valid f) {c : StepChoice}
+    (h : chooseStep? S = some c) : StepFacts S c := by
+  obtain ⟨u, hout, hu, hc⟩ := chooseStep?_spec h
+  cases c with
+  | deleteConstantGate J => exact (findD1_eq_some hc).1
+  | deleteDeadGate J => exact (findD2_eq_some hc.2).1
+  | deleteShortEqn e => exact (findD3_eq_some hc.2.2).1
+  | deleteUnitParam x e =>
+    obtain ⟨hx, -, he, -⟩ := findD4_eq_some hc.2.2.2
+    exact And.intro (mem_unpaired.1 hx).1 he
+  | moveAffine J => exact (findMovable_eq_some hc.2.2.2.2).1
+  | degeneratePair p => exact (findDegeneratePair_eq_some hc.2).1
+  | partnersShareChild p =>
+    obtain ⟨pr, hpr, hfst, -⟩ := findPartnersShareChild_eq_some hc.2.2
+    have hp : S.Paired p := ⟨pr, hpr, Or.inl hfst⟩
+    exact hp
+  | pairInSystem p =>
+    obtain ⟨-, hDP, hPSC, hPIS⟩ := hc
+    have hp := (findPairInSystem_eq_some hPIS).1
+    exact And.intro hp (And.intro (findDegeneratePair_eq_none hS hDP) (And.intro
+      (findPartnersShareChild_eq_none hS hPSC)
+      fun hr => hu (Arg.node.inj (hout.symm.trans hr) ▸ hS.mem_params_of_paired hp)))
+  | andOnPair G p =>
+    obtain ⟨hN, hDP, hPSC, -, hAOP, huG⟩ := hc
+    obtain ⟨hG, -, hp, w, hpw, -, hwpar, hGp, hGw, rfl⟩ := findAndOnPair_eq_some hAOP
+    obtain ⟨K, hfK, hK, hKr⟩ := exists_find_reader_gate hS hG hout hN.2.1 huG
+    exact And.intro hG (And.intro (findDegeneratePair_eq_none hS hDP) (And.intro
+      (findPartnersShareChild_eq_none hS hPSC) ⟨hp, hpw, hwpar, hGp, hGw, K, hK, hKr, hfK⟩))
+  | swapAuxIn G =>
+    obtain ⟨-, -, -, -, -, hne, rfl, -⟩ := hc
+    exact Finset.min'_mem _ hne
+  | pairCreation G =>
+    obtain ⟨hN, -, -, -, hAOP, hne, rfl, haux, -⟩ := hc
+    obtain ⟨t₁, t₂, hl, hr, -, ht₁, ht₂, -⟩ := exists_args_minGate hS hN hAOP hne haux
+    refine And.intro (Finset.min'_mem _ hne) fun t ht => ?_
+    rcases ht with ht | ht
+    · exact Arg.node.inj (hl.symm.trans ht) ▸ ht₁
+    · exact Arg.node.inj (hr.symm.trans ht) ▸ ht₂
+
 /-! ### Main theorems -/
 
 /-- Every step chosen by the refuter lowers `refuterMeasure`, keeps validity, does not increase
@@ -821,19 +769,25 @@ theorem refuterLoop_valid {n} {f : BooleanFunction n} {S : State n}
     (refuterLoop S fuel).Valid f ∧
     (refuterLoop S fuel).W + 9 * S.a ≤ S.W + 9 * (refuterLoop S fuel).a ∧
     (refuterLoop S fuel).a ≤ S.a := by
-  fun_induction refuterLoop S fuel with
-  | case1 S => -- fuel exhausted
-    have hnone : chooseStep? S = none := by
-      rcases hc : chooseStep? S with _ | c
-      · rfl
-      · have := (refuterStep_applyStep hS hc).spec.1
-        omega
-    exact ⟨hnone, hS, le_rfl, le_rfl⟩
-  | case2 S k c hc ih => -- chooseStep? S = some c: step and recurse
+  unfold refuterLoop
+  generalize 0 = steps
+  fun_induction refuterRun S fuel steps with
+  | case1 S _ => -- fuel exhausted
+    refine ⟨?_, hS, le_rfl, le_rfl⟩
+    rcases hc : chooseStep? S with _ | c
+    · rfl
+    · exact absurd (refuterStep_applyStep hS hc).spec.1 (by omega)
+  | case2 S _ k c hc ih => -- chooseStep? S = some c: step and recurse
     obtain ⟨hlt, hS', hpot, ha⟩ := (refuterStep_applyStep hS hc).spec
     obtain ⟨h1, h2, h3, h4⟩ := ih hS' (by omega)
     exact ⟨h1, h2, by omega, by omega⟩
-  | case3 S k hc => exact ⟨hc, hS, le_rfl, le_rfl⟩ -- chooseStep? S = none
+  | case3 S _ k hc => exact ⟨hc, hS, le_rfl, le_rfl⟩ -- chooseStep? S = none
+
+/-- A `moveAffine` step chosen by the refuter moves a gate of the state. -/
+theorem mem_gates_of_chooseStep?_moveAffine {n} {S : State n} {J : ℕ}
+    (h : chooseStep? S = some (.moveAffine J)) : J ∈ S.gates := by
+  obtain ⟨_, -, -, hspec⟩ := chooseStep?_spec h
+  exact (findMovable_eq_some hspec.2.2.2.2).1
 
 /-- The refuter finds an input on which any circuit satisfying
 `C.program.cost binaryB2Cost + 9 * d < 4 * n` disagrees with a `d`-affine disperser. -/
@@ -842,10 +796,8 @@ theorem refute_correct_of_cost_lt {n d : ℕ} (C : Circuit (fullSignature 2 Bool
     (hC : C.program.cost binaryB2Cost + 9 * d < 4 * n) :
     C.eval fullInterpretation (@refute n d C f) 0 ≠ f (@refute n d C f) := by
   have hinit : (initialState C).Valid (fun x => C.eval fullInterpretation x 0) :=
-    initialState_valid fun x => by
-      ext i
-      rw [Fin.eq_zero i]
-      rfl
+    initialState_valid fun x => funext fun i => congrArg (C.eval fullInterpretation x)
+      (Fin.eq_zero i)
   obtain ⟨hterm, hval, hpot, -⟩ :=
     refuterLoop_valid hinit (refuterMeasure (initialState C)) le_rfl
   have ha : d < (refuterLoop (initialState C) (refuterMeasure (initialState C))).a := by
@@ -854,10 +806,7 @@ theorem refute_correct_of_cost_lt {n d : ℕ} (C : Circuit (fullSignature 2 Bool
     omega
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (findCounterexample_isSome C f hf hval hterm ha
     fun u hu => findAffineRep_spec hval.wf hu)
-  have hr : @refute n d C f = x := by
-    unfold refute
-    simp only [hx]
-  rw [hr]
+  simp only [refute, hx]
   exact findCounterexample_spec C f _ hx
 
 /-- The refuter finds an input on which a circuit of size `< 4n - 9d` disagrees with a

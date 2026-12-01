@@ -247,7 +247,7 @@ example : ¬ ∃ P : Fin 3 → List (Fin 4),
 def k3Paths {u v : Fin 3} (huv : u ≠ v) : Fin 2 → (⊤ : SimpleGraph (Fin 3)).Walk u v
   | 0 => .cons huv .nil
   | 1 =>
-    let w : Fin 3 := ⟨3 - u.1 - v.1, by omega⟩
+    let w : Fin 3 := ⟨3 - u.val - v.val, by omega⟩
     have huw : u ≠ w := by refine Fin.ne_of_val_ne ?_; revert u v huv; decide
     have hwv : w ≠ v := by refine Fin.ne_of_val_ne ?_; revert u v huv; decide
     .cons (v := w) huw (.cons hwv .nil)
@@ -391,6 +391,22 @@ theorem cube_isVertexConnected : cube.IsVertexConnected 3 := by
     exact Walk.IsPath.mk' (by rw [Walk.support_ofSupport]; exact (cubeBranch_spec u v huv i).1)
   · simp only [cubePaths, Walk.support_copy, Walk.support_ofSupport] at hxi hxj
     exact cubeBranch_internallyDisjoint u v huv i j hij x hxi hxj
+
+private abbrev cubeSurvivors : Set (Fin 8) := (↑({0} : Finset (Fin 8)) : Set (Fin 8))ᶜ
+
+-- Two vertex-disjoint paths still join the indicated sides after deleting vertex zero.
+example :
+    let a : cubeSurvivors := ⟨1, by decide⟩
+    let b : cubeSurvivors := ⟨2, by decide⟩
+    let c : cubeSurvivors := ⟨5, by decide⟩
+    let d : cubeSurvivors := ⟨6, by decide⟩
+    let H := cube.induce cubeSurvivors
+    ∃ c' d', (c' = c ∧ d' = d ∨ c' = d ∧ d' = c) ∧
+      ∃ (p : H.Walk a c') (q : H.Walk b d'), p.IsPath ∧ q.IsPath ∧
+        p.support.Disjoint q.support := by
+  dsimp only
+  exact exists_two_disjoint_walk_induce_compl_of_isVertexConnected (Z := {0})
+    (by simpa only [Finset.card_singleton] using cube_isVertexConnected) (by decide) (by decide)
 
 example : ¬ cube.IsVertexConnected 4 := by
   rw [isVertexConnected_iff_forall_isVertexSeparator]

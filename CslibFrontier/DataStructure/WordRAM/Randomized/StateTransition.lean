@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.WordRAM.StateTransition
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 import CslibFrontier.DataStructure.StateTransition.ExpectedAmortized
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
 
@@ -322,13 +323,10 @@ noncomputable def toRandomized (C : StateTransitionImpl P D w base params s₀) 
     refine ⟨fun t => PMF.pure ⟨(), s' t, y t⟩, fun t => (n t : ℝ≥0∞),
       fun t ht => ⟨by simpa using ExecCodeDist.of_exec (hspec t ht).1, fun q hq => by
         supp_cases hq; exact (hspec t ht).2.1⟩,
-      fun ⟨⟩ => by simp [PMF.map_bind], nofun, tsum_le_tsum fun t => ?_⟩
-    by_cases ht_mem : t ∈ ν.support
-    · refine mul_le_mul_right ?_ _
-      rw [tsum_eq_single ⟨(), s' t, y t⟩ (fun q hq => by simp [PMF.pure_apply, hq])]
-      simp only [PMF.pure_apply_self, one_mul]
-      exact_mod_cast (hspec t ht_mem).2.2
-    · rw [(PMF.apply_eq_zero_iff _ _).mpr ht_mem, zero_mul, zero_mul]
+      fun ⟨⟩ => by simp [PMF.map_bind], nofun, Probability.PMF.tsum_mul_mono_support ν
+        fun t ht => ?_⟩
+    simp only [Probability.PMF.tsum_pure_mul]
+    exact_mod_cast (hspec t ht).2.2
 
 end Cslib.DataStructure.WordRAM.StateTransitionImpl
 
@@ -726,12 +724,8 @@ private theorem init_rename_of_exec (C : StateTransitionImpl P D w base params s
     obtain ⟨hfr', hrep, hpot, hmod⟩ := hsupp p hp
     refine ⟨?_, ?_, ?_, hmod, fun j hj => Data.extend_regs_of_notMem p.2 x hj⟩
     · change ((p.2.extend f x).comap f).regs P.frontierReg = base + C.space
-      rw [Data.comap_extend hf]
-      exact hfr'
-    · rw [Data.comap_extend hf]
-      exact hrep
-    · rw [Data.comap_extend hf]
-      exact hpot
+      rwa [Data.comap_extend hf]
+    all_goals rwa [Data.comap_extend hf]
 
 /-- Relocated fresh initialization along any injective register embedding `f`. -/
 theorem initFresh_rename (C : StateTransitionImpl P D w base params s₀)
@@ -781,7 +775,7 @@ theorem initClear_exec (C : StateTransitionImpl P D w base params s₀) {x : Dat
     exact le_of_eq (by ac_rfl)
   · obtain ⟨hfr₃, hrep, hpot, hmod₃⟩ := hsupp p hp
     have hmod : Modifies (Block.mk base C.space).footprint x.mem p.2.mem := by
-      simpa only [Finset.union_idempotent] using hmod₂.trans hmod₃
+      simpa only [Finset.union_self] using hmod₂.trans hmod₃
     exact ⟨hfr₃, hrep, hpot, hmod⟩
 
 /-- Relocated `O(space)` dirty-memory initialization along any injective register embedding `f`. -/
@@ -872,12 +866,9 @@ theorem frame_caller_dist (C : StateTransitionImpl P D w base params s₀)
   · rw [frameStateDist, Cslib.Probability.PMF.tsum_bind_mul]
     refine Cslib.Probability.PMF.tsum_mul_congr_support ν fun t ht => ?_
     rw [Cslib.Probability.PMF.tsum_map_mul]
-    have hpot_eq : (∑' x', μ_caller t x' * (C.potential t.seed (x'.comap f) : ℝ≥0∞)) =
-        ∑' x', μ_caller t x' * (C.potential t.seed (t.data.comap f) : ℝ≥0∞) := by
-      refine Cslib.Probability.PMF.tsum_mul_congr_support (μ_caller t) fun x' hx' => ?_
-      obtain ⟨hb', hreg, hmem⟩ := hframe t ht x' hx'
-      rw [(C.frame_caller (hrep t ht) hb' hreg hdisj hmem).2]
-    rw [hpot_eq, ENNReal.tsum_mul_right, (μ_caller t).tsum_coe, one_mul]
+    refine Cslib.Probability.PMF.tsum_mul_eq_const_of_support (μ_caller t) fun x' hx' => ?_
+    obtain ⟨hb', hreg, hmem⟩ := hframe t ht x' hx'
+    rw [(C.frame_caller (hrep t ht) hb' hreg hdisj hmem).2]
 
 /-- Coupled caller distribution after a caller transition kernel `μ_caller` that does not resample
 the DS seed `θ`. -/
@@ -1012,11 +1003,7 @@ theorem code_rename (C : StateTransitionImpl P D w base params s₀)
       supp_cases hq [μ_caller] with ⟨q_ds, hq_mem, rfl⟩
       obtain ⟨a, hstep_a, hdec, hrep', hmod⟩ := hq_ds q_ds hq_mem
       refine ⟨a, hstep_a, ?_, ?_, hmod,
-        fun j hj => Data.extend_regs_of_notMem q_ds.data t.data hj⟩
-      · rw [Data.comap_extend hf]
-        exact hdec
-      · rw [Data.comap_extend hf]
-        exact hrep'
+        fun j hj => Data.extend_regs_of_notMem q_ds.data t.data hj⟩ <;> rwa [Data.comap_extend hf]
   · intro θ'
     have hmap_eq : (ν.bind μ_caller).map CoupledState.seed =
         (ν_ds.bind μ_ds).map CoupledState.seed := by
@@ -1169,10 +1156,9 @@ theorem call_rename (C : StateTransitionImpl P D w base params s₀)
       simp only [ν_prep, frameStateDist, Cslib.Probability.PMF.tsum_bind_mul,
         Cslib.Probability.PMF.tsum_map_mul]
       refine Cslib.Probability.PMF.tsum_mul_congr_support ν fun t ht => ?_
-      rw [Cslib.Probability.PMF.tsum_mul_congr_support (μ_prep t) fun x' hx' => by
-        obtain ⟨_, hreg, hmem, _⟩ := (hprep t ht).2.2 x' hx'
-        rw [C.potential_supported (x := t.data.comap f) (x' := x'.comap f) hreg hmem (hrep t ht).2]]
-      rw [ENNReal.tsum_mul_right, (μ_prep t).tsum_coe, one_mul]
+      refine Cslib.Probability.PMF.tsum_mul_eq_const_of_support (μ_prep t) fun x' hx' => ?_
+      obtain ⟨_, hreg, hmem, _⟩ := (hprep t ht).2.2 x' hx'
+      rw [C.potential_supported (x := t.data.comap f) (x' := x'.comap f) hreg hmem (hrep t ht).2]
     have hdecomp :
         (∑' t, ν t * (T_call t + ∑' q, μ_call t q * (C.potential q.seed (q.data.comap f) : ℝ≥0∞))) =
           (∑' t, ν t * T_prep t) +
@@ -1381,14 +1367,6 @@ theorem steps_expected_amortized (C : StateTransitionImpl P D w base params s₀
       supp_cases ht' [ν_prep] with ⟨t, ht, rfl⟩
       have hvo : D.valid t.state o := (hv t ht).1
       exact ⟨hvo, C.prepare_rep (hrep t ht) hvo, C.prepare_argMatch o t.data⟩
-    have hpot_prep :
-        (∑' t', ν_prep t' *
-            ((C.charge t'.state o : ℝ≥0∞) + (C.potential t'.seed t'.data : ℝ≥0∞))) =
-          ∑' t, ν t * ((C.charge t.state o : ℝ≥0∞) + (C.potential t.seed t.data : ℝ≥0∞)) := by
-      rw [Cslib.Probability.PMF.tsum_map_mul]
-      refine Cslib.Probability.PMF.tsum_mul_congr_support ν fun t ht => ?_
-      dsimp only [prepMap]
-      rw [C.prepare_potential (hrep t ht)]
     obtain ⟨μ_step, T_step, hstep, hseed₁, hsingle₁, hamort₁⟩ :=
       C.step_exec o ν_prep hsingle_prep hseed_prep hsupp_prep
     let μ_op : CoupledState C.Seed D.State r_ds → PMF (CoupledState C.Seed D.State r_ds) :=
@@ -1401,35 +1379,17 @@ theorem steps_expected_amortized (C : StateTransitionImpl P D w base params s₀
       rfl
     have hmem_prep {t} (ht : t ∈ ν.support) : prepMap t ∈ ν_prep.support :=
       (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩
-    have hv₁ : ∀ q ∈ ν₁.support, D.ValidOpSeq q.state os := by
-      intro q hq
-      supp_cases hq [ν₁] with ⟨t, ht, hq_op⟩
-      obtain ⟨a, hstep_a, _, _, _⟩ := (hstep (prepMap t) (hmem_prep ht)).2 q hq_op
-      exact (hv t ht).2 q.state a hstep_a
-    have hrep₁ : ∀ q ∈ ν₁.support, C.rep q.seed q.state q.data := by
-      intro q hq
-      rw [hν₁_eq] at hq
-      supp_cases hq with ⟨t', ht', hq_step⟩
-      obtain ⟨_, _, _, hrep_q, _⟩ := (hstep t' ht').2 q hq_step
-      exact hrep_q
+    have hv₁ : ∀ q ∈ ν₁.support, D.ValidOpSeq q.state os ∧ C.rep q.seed q.state q.data := by
+      refine Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht q hq_op => ?_
+      obtain ⟨a, hstep_a, _, hrep_q, _⟩ := (hstep (prepMap t) (hmem_prep ht)).2 q hq_op
+      exact ⟨(hv t ht).2 q.state a hstep_a, hrep_q⟩
     let T₁ : ℝ≥0∞ := ∑' t, ν t * T_op t
     let C₁ : ℝ≥0∞ := ∑' t, ν t * (C.charge t.state o : ℝ≥0∞)
-    refine ⟨ν₁, T₁, C₁, ⟨hv₁, hν₁_eq ▸ hseed₁, hrep₁, hν₁_eq ▸ hsingle₁⟩, ?_,
+    refine ⟨ν₁, T₁, C₁, ⟨fun q hq => (hv₁ q hq).1, hν₁_eq ▸ hseed₁, fun q hq => (hv₁ q hq).2,
+      hν₁_eq ▸ hsingle₁⟩, ?_,
       fun _ _ _ hex_rest => .cons (fun t ht => hstep (prepMap t) (hmem_prep ht)) hex_rest⟩
-    have hstep_split :
-        T₁ + (∑' q, ν₁ q * (C.potential q.seed q.data : ℝ≥0∞)) =
-          ∑' t', ν_prep t' *
-            (T_step t' + ∑' q, μ_step t' q * (C.potential q.seed q.data : ℝ≥0∞)) := by
-      rw [show T₁ = ∑' t', ν_prep t' * T_step t' from
-        (Cslib.Probability.PMF.tsum_map_mul ν prepMap T_step).symm, hν₁_eq]
-      simp only [Cslib.Probability.PMF.tsum_bind_mul, ← tsum_add, mul_add]
-    have hcharge_split :
-        (∑' t, ν t * ((C.charge t.state o : ℝ≥0∞) + (C.potential t.seed t.data : ℝ≥0∞))) =
-          C₁ + ∑' t, ν t * (C.potential t.seed t.data : ℝ≥0∞) := by
-      simp_rw [mul_add, tsum_add]
-      rfl
-    rw [hstep_split, ← hcharge_split, ← hpot_prep]
-    exact hamort₁
+    exact Cslib.DataStructure.expectedAmortizedStep_precompose ν prepMap μ_step T_step _ _
+      (fun t ht => by dsimp only [prepMap]; rw [C.prepare_potential (hrep t ht)]) hamort₁
   obtain ⟨ν_final, T_ops, C_ops, hex, hfinal, hamort⟩ :=
     Cslib.DataStructure.expectedAmortizedSequence
       (fun μ => ∑' q, μ q * (C.potential q.seed q.data : ℝ≥0∞)) inv C.ExecSteps
@@ -1526,12 +1486,10 @@ theorem ExecSteps.toOfFn {C : StateTransitionImpl P D w base params s₀}
     let lift : C.Seed × Data r_ds → CoupledState C.Seed D.State r_ds := fun p => ⟨p.1, s, p.2⟩
     have hlift_proj : ∀ t ∈ ν_rel.support, lift (proj t) = t := by
       intro ⟨θ, s_t, x⟩ ht
-      have hst : s_t = s := hs ⟨θ, s_t, x⟩ ht
-      subst hst
+      obtain rfl : s_t = s := hs _ ht
       rfl
     have hs₁ : ∀ q ∈ (ν_rel.bind μ_step).support, q.state = (D.stepFn s o).1 := by
-      intro q hq
-      supp_cases hq with ⟨t, ht, hq_step⟩
+      refine Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht q hq_step => ?_
       obtain ⟨a, hstep_a, _, _, _⟩ := (hstep t ht).2 q hq_step
       rw [hs t ht] at hstep_a
       exact congrArg Prod.fst ((D.step_iff_stepFn s o q.state a).mp hstep_a)
@@ -1541,23 +1499,14 @@ theorem ExecSteps.toOfFn {C : StateTransitionImpl P D w base params s₀}
     let T_det : C.Seed × Data r_ds → ℝ≥0∞ := fun p => T_step (lift p)
     have hbind_eq : (ν_rel.map proj).bind μ_det = (ν_rel.bind μ_step).map proj := by
       rw [PMF.bind_map, PMF.map_bind]
-      ext q
-      simp only [PMF.bind_apply, Function.comp_apply, μ_det]
-      refine Cslib.Probability.PMF.tsum_mul_congr_support ν_rel fun t ht => ?_
-      rw [hlift_proj t ht]
+      exact Cslib.Probability.PMF.bind_congr_on_support ν_rel _ _
+        fun t ht => congrArg (fun q => (μ_step q).map proj) (hlift_proj t ht)
     have hT_eq : (∑' p, (ν_rel.map proj) p * T_det p) = ∑' t, ν_rel t * T_step t := by
       rw [Cslib.Probability.PMF.tsum_map_mul]
-      refine Cslib.Probability.PMF.tsum_mul_congr_support ν_rel fun t ht => ?_
-      dsimp only [T_det]
-      rw [hlift_proj t ht]
-    have hC_eq : (∑' t, ν_rel t * (C.charge t.state o : ℝ≥0∞)) = (C.charge s o : ℝ≥0∞) := by
-      calc
-        (∑' t, ν_rel t * (C.charge t.state o : ℝ≥0∞))
-          = ∑' t, ν_rel t * (C.charge s o : ℝ≥0∞) := by
-              refine Cslib.Probability.PMF.tsum_mul_congr_support ν_rel fun t ht => ?_
-              rw [hs t ht]
-        _ = (C.charge s o : ℝ≥0∞) := by
-              rw [ENNReal.tsum_mul_right, ν_rel.tsum_coe, one_mul]
+      exact Cslib.Probability.PMF.tsum_mul_congr_support ν_rel
+        fun t ht => congrArg T_step (hlift_proj t ht)
+    have hC_eq : (∑' t, ν_rel t * (C.charge t.state o : ℝ≥0∞)) = (C.charge s o : ℝ≥0∞) :=
+      Cslib.Probability.PMF.tsum_mul_eq_const_of_support ν_rel fun t ht => by rw [hs t ht]
     refine ⟨?_, ?_, ?_⟩
     · rw [← hT_eq]
       refine ExecStepsOfFn.cons (μ_step := μ_det) (T_step := T_det) ?_ (hbind_eq ▸ hex_rest_det)

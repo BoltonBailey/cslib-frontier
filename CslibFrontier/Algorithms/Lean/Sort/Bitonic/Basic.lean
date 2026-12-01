@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.Data.List.OfFn
 public import Mathlib.Order.MinMax
+import Batteries.Data.Vector.Lemmas
 import Mathlib.Data.List.FinRange
 
 /-!
@@ -28,11 +29,21 @@ not a stable sorting algorithm.
 * `Cslib.BitonicSort.compareLayer`: one layer of independent comparisons.
 * `Cslib.BitonicSort.merge`: recursively merge a bitonic tuple.
 * `Cslib.BitonicSort.sort`: Batcher's recursive sorter.
+* `Cslib.BitonicSort.mergeVector`, `Cslib.BitonicSort.sortVector`: the same algorithms on
+  vectors, storing each layer once.
+* `Cslib.BitonicSort.sortImpl`: compiler implementation of `sort` that reads the stored vector
+  from depth 2 on.
 
 ## Main results
 
 * `Cslib.BitonicSort.compareLayer_perm`, `Cslib.BitonicSort.merge_perm`, and
   `Cslib.BitonicSort.sort_perm`: each stage preserves the multiset of complete records.
+* `Cslib.BitonicSort.get_mergeVector`, `Cslib.BitonicSort.get_sortVector`: the stored vectors
+  agree with `merge` and `sort`.
+* `Cslib.BitonicSort.sort_eq_sortImpl`: proved compiler replacement, so from depth 2 on
+  executed `sort` reads each layer from a vector instead of recomputing it through nested
+  closures. The compiler applies `sortImpl` to the index as well, so each executed read of a
+  `sort` result rebuilds the vector. This module does not certify a runtime bound.
 
 ## References
 
@@ -120,9 +131,8 @@ private theorem perm_fin_append {m : ℕ} {f₁ f₂ : Fin m → α} {g : Fin (m
     (h1 : (List.ofFn f₁).Perm (List.ofFn (g ∘ Fin.castAdd m)))
     (h2 : (List.ofFn f₂).Perm (List.ofFn (g ∘ Fin.natAdd m))) :
     (List.ofFn (Fin.append f₁ f₂)).Perm (List.ofFn g) := by
-  have h := h1.append h2
-  have hsplit : Fin.append (g ∘ Fin.castAdd m) (g ∘ Fin.natAdd m) = g := Fin.append_castAdd_natAdd
-  rwa [← List.ofFn_fin_append, ← List.ofFn_fin_append, hsplit] at h
+  simpa only [← List.ofFn_fin_append, Function.comp_def, Fin.append_castAdd_natAdd] using
+    h1.append h2
 
 /-- Bitonic merge preserves the multiset of complete records on every input. -/
 theorem merge_perm [LinearOrder κ] (key : α → κ) (depth : ℕ)
@@ -131,9 +141,7 @@ theorem merge_perm [LinearOrder κ] (key : α → κ) (depth : ℕ)
   induction depth generalizing ascending with
   | zero => exact List.Perm.refl _
   | succ depth ih =>
-    let compared := compareLayer key (n := arity depth) ascending input
-    exact (perm_fin_append (ih ascending (compared ∘ Fin.castAdd (arity depth)))
-      (ih ascending (compared ∘ Fin.natAdd (arity depth)))).trans
+    exact (perm_fin_append (ih ascending _) (ih ascending _)).trans
       (compareLayer_perm key ascending input)
 
 /-- Batcher sorting preserves complete records, not merely their projected keys. -/
@@ -144,7 +152,68 @@ theorem sort_perm [LinearOrder κ] (key : α → κ) (depth : ℕ)
   | zero => exact List.Perm.refl _
   | succ depth ih =>
     exact (merge_perm key (depth + 1) ascending _).trans
-      (perm_fin_append (ih true (input ∘ Fin.castAdd (arity depth)))
-        (ih false (input ∘ Fin.natAdd (arity depth))))
+      (perm_fin_append (ih true _) (ih false _))
+
+/-- Bitonic merge on a vector. Each layer and each merged half is stored once, so a record is
+read from the previous layer without recomputing earlier layers. -/
+def mergeVector [LinearOrder κ] (key : α → κ) : (depth : ℕ) → Bool →
+    Vector α (arity depth) → Vector α (arity depth)
+  | 0, _, input => input
+  | depth + 1, ascending, input =>
+    let compared := Vector.ofFn (compareLayer key (n := arity depth) ascending input.get)
+    Vector.ofFn (Fin.append
+      (mergeVector key depth ascending (.ofFn (compared.get ∘ Fin.castAdd (arity depth)))).get
+      (mergeVector key depth ascending (.ofFn (compared.get ∘ Fin.natAdd (arity depth)))).get)
+
+/-- Batcher sorting on a vector, storing each sorted half and each merge layer once. -/
+def sortVector [LinearOrder κ] (key : α → κ) : (depth : ℕ) → Bool →
+    Vector α (arity depth) → Vector α (arity depth)
+  | 0, _, input => input
+  | depth + 1, ascending, input =>
+    mergeVector key (depth + 1) ascending (.ofFn (Fin.append
+      (sortVector key depth true (.ofFn (input.get ∘ Fin.castAdd (arity depth)))).get
+      (sortVector key depth false (.ofFn (input.get ∘ Fin.natAdd (arity depth)))).get))
+
+private theorem get_ofFn_eq {n : ℕ} (f : Fin n → α) : (Vector.ofFn f).get = f :=
+  funext (Vector.get_ofFn f)
+
+/-- The stored merge agrees with `merge`. -/
+@[simp] theorem get_mergeVector [LinearOrder κ] (key : α → κ) (depth : ℕ) (ascending : Bool)
+    (input : Vector α (arity depth)) :
+    (mergeVector key depth ascending input).get = merge key depth ascending input.get := by
+  induction depth generalizing ascending with
+  | zero => rfl
+  | succ depth ih =>
+    funext i
+    simp only [mergeVector, merge, ih, get_ofFn_eq]
+    exact Vector.get_ofFn _ i
+
+/-- The stored sort agrees with `sort`. -/
+@[simp] theorem get_sortVector [LinearOrder κ] (key : α → κ) (depth : ℕ) (ascending : Bool)
+    (input : Vector α (arity depth)) :
+    (sortVector key depth ascending input).get = sort key depth ascending input.get := by
+  induction depth generalizing ascending with
+  | zero => rfl
+  | succ depth ih =>
+    funext i
+    simp only [sortVector, sort, get_mergeVector, ih, get_ofFn_eq]
+    exact congrFun (congrArg (merge key (depth + 1) ascending) (get_ofFn_eq _)) i
+
+/-- Compiler implementation of `sort`, reading a stored vector from depth 2 on. Depths 0 and 1
+keep the closures, which are cheaper there. The compiler applies it to the index as well, so each
+executed read rebuilds the vector; callers that read every entry can keep `sortVector`. -/
+def sortImpl [LinearOrder κ] (key : α → κ) : (depth : ℕ) → Bool →
+    (Fin (arity depth) → α) → Fin (arity depth) → α
+  | 0, _, input => input
+  | 1, ascending, input => merge key 1 ascending input
+  | depth + 2, ascending, input => (sortVector key (depth + 2) ascending (.ofFn input)).get
+
+/-- Proved compiler replacement of `sort` by `sortImpl`. -/
+@[csimp] theorem sort_eq_sortImpl : @sort = @sortImpl := by
+  funext α κ _ key depth ascending input
+  match depth with
+  | 0 => rfl
+  | 1 => exact congrArg (merge key 1 ascending) (Fin.append_castAdd_natAdd (f := input))
+  | depth + 2 => rw [sortImpl, get_sortVector, get_ofFn_eq]
 
 end Cslib.BitonicSort

@@ -350,16 +350,14 @@ private theorem csrToFast_phases_A_to_E1 {c U V w n_max base : ℕ}
     ?_, ?_, ?_, ?_, ?_, hras_sl, ?_, hras_outside,
     hvp_w0, hvp_bp, hvp_fbp, hvp_pt, hvp_po, hvp_fs, hvp_ls, hvp_ras⟩
   · intro x hx
-    have ha_fn : ∀ a, base + offFbStart c U V w n_max ≤ a →
+    have hfb_eq : ∀ a, base + offFbStart c U V w n_max ≤ a ∧
         a < base + offFbStart c U V w n_max + packedWords (M + 1) gBits w →
-        s_ras.mem a = s_pt.mem a := by
-      intro a ha1 ha2
-      refine hras_to_pt a (Or.inr (Or.inl ⟨ha1, ?_⟩))
-      dsimp only [M, cb, gBits] at hl_bp hl_ba hl_ps ha2; omega
-    exact (readPacked_congr hw (hidx := show x < M + 1 by omega)
-        (fun a ⟨ha1, ha2⟩ => ha_fn a ha1 ha2)).trans
-      ((readPacked_congr hw (hidx := show x < M + 1 by omega)
-        (fun a ⟨ha1, _⟩ => hout_pt a (Or.inr (by omega)))).trans (hfb_fbp x hx))
+        s_ras.mem a = s_fbp.mem a := by
+      intro a ⟨ha1, ha2⟩
+      have hras_pt : s_ras.mem a = s_pt.mem a := hras_to_pt a (Or.inr (Or.inl ⟨ha1, by
+        dsimp only [M, cb, gBits] at hl_bp hl_ba hl_ps ha2; omega⟩))
+      exact hras_pt.trans (hout_pt a (Or.inr (by omega)))
+    exact (readPacked_congr hw (hidx := show x < M + 1 by omega) hfb_eq).trans (hfb_fbp x hx)
   · intro i hi
     exact ⟨(readPacked_congr hw (hidx := hi)
         (fun a ⟨_, ha2⟩ => hras_to_pt a (Or.inl (by omega)))).trans (hpt_qv i hi).1,
@@ -371,23 +369,15 @@ private theorem csrToFast_phases_A_to_E1 {c U V w n_max base : ℕ}
       hls_loc b hb loc hloc]
     dsimp only [bktCnt]; simp only [hb, ↓reduceIte]
   · intro b hb k hk
-    have ha_fn : ∀ a, base + offBackPtr c U V w n_max ≤ a →
+    have hbp_eq : ∀ a, base + offBackPtr c U V w n_max ≤ a ∧
         a < base + offBackPtr c U V w n_max + packedWords (M * cb) gBits w →
-        s_ras.mem a = s_pt.mem a := by
-      intro a ha1 ha2
-      refine hras_to_pt a (Or.inr (Or.inl ⟨by omega, ?_⟩))
-      dsimp only [M, cb, gBits] at hl_ba hl_ps ha2; omega
-    rw [readPacked_congr hw (hidx := mul_add_lt_mul_bound hb hk)
-        (fun a ⟨ha1, ha2⟩ => ha_fn a ha1 ha2),
-      readPacked_congr hw (hidx := mul_add_lt_mul_bound hb hk)
-        (fun a ⟨ha1, _⟩ => hout_pt a (Or.inr (by omega))),
-      hfbp_k b hb k hk]
-    dsimp only [backPtr, bktCnt]
-    by_cases hk' : k < (csr.fbStart (b + 1) - csr.fbStart b) - cf
-    · rw [ite_eq_left hk', ite_eq_left ⟨hb, by simp only [hb, ↓reduceIte]; exact hk'⟩]
-    · have hnot : ¬(b < M ∧ k < (if b < M then csr.fbStart (b + 1) - csr.fbStart b else 0) - cf) :=
-        fun h => hk' (by have h2 := h.2; simp only [hb, ↓reduceIte] at h2; exact h2)
-      rw [ite_eq_right hk', ite_eq_right hnot]
+        s_ras.mem a = s_fbp.mem a := by
+      intro a ⟨ha1, ha2⟩
+      have hras_pt : s_ras.mem a = s_pt.mem a := hras_to_pt a (Or.inr (Or.inl ⟨by omega, by
+        dsimp only [M, cb, gBits] at hl_ba hl_ps ha2; omega⟩))
+      exact hras_pt.trans (hout_pt a (Or.inr (by omega)))
+    rw [readPacked_congr hw (hidx := mul_add_lt_mul_bound hb hk) hbp_eq, hfbp_k b hb k hk]
+    simp only [backPtr, bktCnt, hb, true_and, ↓reduceIte]; rfl
   · intro j hj
     exact ⟨(readPacked_congr hw (hidx := hj) (fun a ⟨ha1, _⟩ =>
         (hout_ras a (Or.inr (by omega))).trans (hout_ls a (Or.inr (by omega))))).trans
@@ -426,16 +416,11 @@ private theorem realizes_csrToFastPart1a :
       CsrToFastPart1Pre
       (fun _ _ => 0) := by
   unfold csrToFastPart1aProg
-  have hmr := realizes_mkHealRtGen
-  have hmp := realizes_mkPermRtGen
-  have hrp := realizes_readPackedGen
-  have hwp := realizes_writePackedGen
-  have hbp := realizes_bpPrefixLoop
-  have hfbp := realizes_fillBackPtrOuterLoop
-  have hpt := realizes_permuteByTarget
   have hcs_rp : ∀ y s', (Memory.spec 0).clientState s' (readPackedGenProg y) = s' :=
     fun _ _ => rfl
-  realize
+  realize [realizes_mkHealRtGen, realizes_mkPermRtGen, realizes_readPackedGen,
+    realizes_writePackedGen, realizes_bpPrefixLoop, realizes_fillBackPtrOuterLoop,
+    realizes_permuteByTarget]
   all_goals (
     rcases d with ⟨cp, base⟩
     dsimp only [CsrToFastPart1Pre, WhpLargeEnvGen] at h
@@ -467,15 +452,10 @@ private theorem realizes_csrToFastPart1b :
       (fun w d _ => WhpLargeEnvGen w d.1.1 d.1.2)
       (fun _ _ => 0) := by
   unfold csrToFastPart1bProg
-  have hmr := realizes_mkHealRtGen
-  have hcs := realizes_clampSub
-  have hfpo := realizes_fillPoolOwnerLoop
-  have hffs := realizes_fillFreeStackLoop
-  have hfls := realizes_fillLocStateOuterLoop
-  have hras := realizes_resetAllSlicesLoop
   have hcs_cl : ∀ y s', (Memory.spec 0).clientState s' (clampSubProg y) = s' :=
     clientState_clampSubProg
-  realize
+  realize [realizes_mkHealRtGen, realizes_clampSub, realizes_fillPoolOwnerLoop,
+    realizes_fillFreeStackLoop, realizes_fillLocStateOuterLoop, realizes_resetAllSlicesLoop]
   all_goals (
     rcases d with ⟨⟨cp, base⟩, tb⟩
     dsimp only [WhpLargeEnvGen] at h
@@ -487,7 +467,6 @@ private theorem realizes_csrToFastPart1b :
       (n_max := n_max) (base := base) hth s
     simp only [hmr_st, hmr_res, hcs_cl, hlM_mk, hlPoolSize_mk, Prod.mk.eta] at *
     first
-    | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
     | exact fillPoolOwnerLoop_safe henv (poolSizeWhp n_max) 0 _ (by omega)
@@ -503,13 +482,10 @@ private theorem realizes_csrToFastPart1 :
       CsrToFastPart1Pre
       (fun _ _ => 0) := by
   unfold csrToFastPart1Prog
-  have h1a := realizes_csrToFastPart1a
-  have h1b := realizes_csrToFastPart1b
-  realize
-  all_goals (
+  realize [realizes_csrToFastPart1a, realizes_csrToFastPart1b]
+  all_goals
     rcases d with ⟨cp, base⟩
     exact h
-  )
 
 private theorem csrToFastPart1Prog_eq {c U V w n_max base : ℕ}
     {θ : SeedWhp c U n_max} {csr : CsrState} {dict : Dictionary.State U} {salts : ℕ → ℕ}
@@ -568,25 +544,20 @@ private theorem csrToFastPart1Prog_eq {c U V w n_max base : ℕ}
       (csrToFastPart1aProg (cp, base)) s_pt totalBack := by
     unfold csrToFastPart1aProg
     simp only [pure_bind]
-    refine StepSpec.bind ⟨hmr_st, hmr_res, hmr_vp⟩ ?_
-    refine StepSpec.bind ⟨hmp_st, hmp_res, hmp_vp⟩ ?_
+    refine StepSpec.bind ⟨hmr_st, hmr_res, hmr_vp⟩ (StepSpec.bind ⟨hmp_st, hmp_res, hmp_vp⟩ ?_)
     simp only [hlBase_mk, hlW_mk, hlM_mk, hlGBits_mk, hlOffBm_mk]
-    refine StepSpec.bind ⟨rfl, rfl, hvp_w0⟩ ?_
-    refine StepSpec.bind ⟨rfl, rfl, hvp_bp⟩ ?_
-    refine (StepSpec.readPackedGen_eq hw (by omega) hbm_b htb_rd).bind ?_
-    refine StepSpec.bind ⟨rfl, rfl, hvp_fbp⟩ ?_
-    exact StepSpec.bind ⟨rfl, rfl, hvp_pt⟩ (StepSpec.pure _ _)
+    exact StepSpec.bind ⟨rfl, rfl, hvp_w0⟩ <| StepSpec.bind ⟨rfl, rfl, hvp_bp⟩ <|
+      (StepSpec.readPackedGen_eq hw (by omega) hbm_b htb_rd).bind <|
+      StepSpec.bind ⟨rfl, rfl, hvp_fbp⟩ <| StepSpec.bind ⟨rfl, rfl, hvp_pt⟩ (StepSpec.pure _ _)
   have h1b : StepSpec w (base + largeSpaceWhp c U V w n_max) s_pt
       (csrToFastPart1bProg ((cp, base), totalBack)) s_ras freeTop := by
     unfold csrToFastPart1bProg
     simp only [pure_bind]
     refine StepSpec.bind ⟨hmr_pt_st, hmr_pt_res, hmr_pt_vp⟩ ?_
     simp only [hlM_mk, hlPoolSize_mk]
-    refine StepSpec.bind ⟨hcl_st, hcl_res, hcl_vp⟩ ?_
-    refine StepSpec.bind ⟨rfl, rfl, hvp_po⟩ ?_
-    refine StepSpec.bind ⟨rfl, rfl, hvp_fs⟩ ?_
-    refine StepSpec.bind ⟨rfl, rfl, hvp_ls⟩ ?_
-    exact StepSpec.bind ⟨rfl, rfl, hvp_ras⟩ (StepSpec.pure _ _)
+    exact StepSpec.bind ⟨hcl_st, hcl_res, hcl_vp⟩ <| StepSpec.bind ⟨rfl, rfl, hvp_po⟩ <|
+      StepSpec.bind ⟨rfl, rfl, hvp_fs⟩ <| StepSpec.bind ⟨rfl, rfl, hvp_ls⟩ <|
+      StepSpec.bind ⟨rfl, rfl, hvp_ras⟩ (StepSpec.pure _ _)
   unfold csrToFastPart1Prog
   simp only [pure_bind]
   exact h1a.bind h1b
@@ -614,14 +585,9 @@ theorem realizes_csrToFastGen :
       CsrToFastPre
       (fun _ _ => 0) := by
   unfold csrToFastGenProg
-  have hp1 := realizes_csrToFastPart1
-  have hmr := realizes_mkHealRtGen
-  have hmh := realizes_mkHashRtGen
-  have hbab := realizes_buildAllBucketsOuterLoop
-  have hffm := realizes_fillFinalBktMetaLoop
-  have hztc := realizes_zeroTrieChildrenLoop
-  have hwhd := realizes_writeHealHdrsAndTrieMeta
-  realize
+  realize [realizes_csrToFastPart1, realizes_mkHealRtGen, realizes_mkHashRtGen,
+    realizes_buildAllBucketsOuterLoop, realizes_fillFinalBktMetaLoop,
+    realizes_zeroTrieChildrenLoop, realizes_writeHealHdrsAndTrieMeta]
   all_goals (
     rcases d with ⟨wp, base⟩
     dsimp only [CsrToFastPre] at h
@@ -685,9 +651,10 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
   obtain ⟨hbnd_good, _⟩ := csrToFast_bounds_of_good hth hcsr hgood
   obtain ⟨_, hbp_adj, _, hbp_mono⟩ := backPrefix_spec (numBucketsWhp n_max) (capFrontWhp n_max)
     csr.fbStart
-  have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-    unfold mkWhpParams; rw [ite_eq_right (Nat.not_lt.mpr hth)]
   set cp := mkWhpCoreParams c U V w n_max
+  have hwp1 : (mkWhpParams c U V w n_max).1 = cp := by
+    unfold mkWhpParams
+    exact congrArg Prod.fst (ite_eq_right (Nat.not_lt.mpr hth))
   set rt := mkHealRt c U V w n_max base
   set prt := mkPermRt c U V w n_max base
   set hrt := mkHashRt c U w n_max base
@@ -776,10 +743,9 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
   set s_fin := (Memory.spec 0).clientState s_ztc
     (writeHealHdrsAndTrieMetaProg
       ((rt, (offTrieMeta0 c U V w n_max, offTrieMeta1 c U V w n_max)), freeTop))
-  have hch := largeOffsetChain c U V w n_max
-  have h32_q : 32 ≤ offQuotWhp c w n_max := by omega
-  have hq_bm : offQuotWhp c w n_max + packedWords n_max (quotBitsWhp U n_max) w ≤
-      offValWhp c U w n_max ∧
+  have ⟨h32_q, hq_bm⟩ : 32 ≤ offQuotWhp c w n_max ∧
+      (offQuotWhp c w n_max + packedWords n_max (quotBitsWhp U n_max) w ≤
+        offValWhp c U w n_max ∧
       offValWhp c U w n_max + packedWords n_max (valBits V) w ≤ offLocState c U V w n_max ∧
       offLocState c U V w n_max + packedWords (M * totalLocalCoordsWhp n_max) 2 w =
         offBktMeta c U V w n_max ∧
@@ -792,10 +758,12 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
         offBtMeta c U V w n_max ∧
       offBtMeta c U V w n_max ≤ offTrieChild0 c U V w n_max ∧
       offTrieChild0 c U V w n_max ≤ offTrieMeta0 c U V w n_max ∧
-      offTrieItems0 c U V w n_max ≤ largeSpaceWhp c U V w n_max := by
+      offTrieMeta0 c U V w n_max ≤ offTrieItems0 c U V w n_max ∧
+      offTrieItems0 c U V w n_max ≤ largeSpaceWhp c U V w n_max) := by
+    have hch := largeOffsetChain c U V w n_max
     dsimp only [M, gBits, cb]
-    exact ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega,
-      by omega, by omega, by omega⟩
+    exact ⟨by omega, le_rfl, by omega, rfl, rfl, by omega, by omega, rfl, rfl, by omega, by omega,
+      by omega, by omega⟩
   have hfin_to_ffm : ∀ a, base + 16 ≤ a → a < base + offTrieChild0 c U V w n_max →
       s_fin.mem a = s_ffm.mem a := fun a ha1 ha2 =>
     (hout_whd a (Or.inr (Or.inl ⟨ha1, by omega⟩))).trans (hout_ztc a (Or.inl ha2))
@@ -811,20 +779,17 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
         ((hout_ffm a (Or.inr ha_fb)).trans (hout_bab a (Or.inr (Or.inl ⟨ha_fb, ha_bt⟩))))
   have htot_step : StepSpec w (base + largeSpaceWhp c U V w n_max) s
       (csrToFastGenProg (mkWhpParams c U V w n_max, base)) s_fin () := by
-    unfold csrToFastGenProg; dsimp only
-    simp only [pure_bind]
-    rw [show (mkWhpParams c U V w n_max).1 = cp from hwp1]
-    refine hp1_step.bind ?_
-    dsimp only [cp] at hmr_st hmr_res hmr_vp ⊢
-    refine StepSpec.bind ⟨hmr_st, hmr_res, hmr_vp⟩ ?_
-    refine StepSpec.bind ⟨hmh_st, hmh_res, hmh_vp⟩ ?_
-    dsimp only [mkHealRt, hlM, hlTcEntries]
+    unfold csrToFastGenProg
+    simp only [pure_bind, hwp1]
+    dsimp only [cp] at hmr_st hmr_res hmr_vp
+    refine hp1_step.bind <| StepSpec.bind ⟨hmr_st, hmr_res, hmr_vp⟩ <|
+      StepSpec.bind ⟨hmh_st, hmh_res, hmh_vp⟩ ?_
+    dsimp only [mkHealRt, hlM, hlTcEntries, cp, rt, hrt, M]
+      at hvp_bab hvp_ffm hvp_ztc hvp_whd s_bab s_ffm s_ztc s_fin ⊢
     simp only [wp_large_offTrieChild0 hth, wp_large_offTrieChild1 hth,
       wp_large_offTrieMeta0 hth, wp_large_offTrieMeta1 hth]
-    dsimp only [cp, rt, hrt, M] at hvp_bab hvp_ffm hvp_ztc hvp_whd s_bab s_ffm s_ztc s_fin ⊢
-    refine StepSpec.bind ⟨rfl, rfl, hvp_bab⟩ ?_
-    refine StepSpec.bind ⟨rfl, rfl, hvp_ffm⟩ ?_
-    exact StepSpec.bind ⟨rfl, rfl, hvp_ztc⟩ ⟨rfl, rfl, hvp_whd⟩
+    exact StepSpec.bind ⟨rfl, rfl, hvp_bab⟩ <| StepSpec.bind ⟨rfl, rfl, hvp_ffm⟩ <|
+      StepSpec.bind ⟨rfl, rfl, hvp_ztc⟩ ⟨rfl, rfl, hvp_whd⟩
   refine ⟨?_, ?_, ?_, htot_step.2.2, fun a ha => ?_⟩
   · rw [htot_step.1]
     refine SeedWhpMemRep.congr_hash hw (fun a ha1 ha2 => ?_) hseed_ras
@@ -845,13 +810,7 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
         hfin_to_ras_nonBmBt a (by omega) (Or.inl (by
           dsimp only [M] at hq_bm ha2; omega))),
         hls_ras b hb loc hloc]
-      dsimp only [bktCnt]
-      by_cases hlt : loc < csr.fbStart (b + 1) - csr.fbStart b
-      · rw [ite_eq_left (by rwa [ite_eq_left hb]),
-          ite_eq_left ⟨hb, by rwa [ite_eq_left hb]⟩]
-      · have hnot : ¬(b < M ∧ loc < if b < M then csr.fbStart (b + 1) - csr.fbStart b else 0) :=
-          fun h => hlt (by have h2 := h.2; rwa [ite_eq_left hb] at h2)
-        rw [ite_eq_right (by rwa [ite_eq_left hb]), ite_eq_right hnot]
+      simp -zeta only [hb, true_and, ↓reduceIte]
     · intro b hb
       have hbm_fin_eq : ∀ idx < 16 * M,
           readPacked (base + offBktMeta c U V w n_max) gBits w s_fin.mem idx =
@@ -859,21 +818,13 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
         fun idx hidx => readPacked_congr hw (hidx := hidx)
           (fun a ⟨ha1, ha2⟩ =>
             hfin_to_ffm a (by omega) (by dsimp only [M, gBits] at hq_bm ha2; omega))
-      have hf := hffm_bm b hb
       have hs_b : readPacked (base + offBktMeta c U V w n_max) gBits w s_ffm.mem (16 * b + 1) =
           salts b :=
         (hffm_keep (16 * b + 1) (by omega) (Or.inl (by omega))).trans (hbab_salts b hb)
-      simp only [hb, ↓reduceIte]
-      exact ⟨(hbm_fin_eq _ (by omega)).trans hf.1,
-        (hbm_fin_eq _ (by omega)).trans hs_b,
-        (hbm_fin_eq _ (by omega)).trans hf.2.1,
-        (hbm_fin_eq _ (by omega)).trans hf.2.2.1,
-        (hbm_fin_eq _ (by omega)).trans hf.2.2.2.1,
-        (hbm_fin_eq _ (by omega)).trans hf.2.2.2.2.1,
-        (hbm_fin_eq _ (by omega)).trans hf.2.2.2.2.2.1,
-        (hbm_fin_eq _ (by omega)).trans hf.2.2.2.2.2.2.1,
-        (hbm_fin_eq _ (by omega)).trans hf.2.2.2.2.2.2.2.1,
-        (hbm_fin_eq _ (by omega)).trans hf.2.2.2.2.2.2.2.2⟩
+      obtain ⟨_, _, _, _, _, _, _, _, _⟩ := hffm_bm b hb
+      simp_rw [ite_eq_left hb]
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+        exact (hbm_fin_eq _ (by omega)).trans (by assumption)
     · intro b hb k hk
       exact (readPacked_congr hw (hidx := mul_add_lt_mul_bound hb hk) (fun a ⟨ha1, ha2⟩ =>
         hfin_to_ras_nonBmBt a (by omega) (Or.inr ⟨by omega, by
@@ -901,25 +852,16 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
       have hbt_eq_bab : ∀ a, base + offBtMeta c U V w n_max ≤ a →
           a < base + offTrieChild0 c U V w n_max → s_fin.mem a = s_bab.mem a :=
         fun a ha1 ha2 => (hfin_to_ffm a (by omega) ha2).trans (hout_ffm a (Or.inr (by omega)))
-      have hsl_fin := bTreeSliceMemRep_congr hw hsIdx
-        ⟨hbm_eq_bab _ (by omega) (by omega), hbm_eq_bab _ (by omega) (by omega)⟩
-        hbt_eq_bab hsl_bab
-      have hdiv_lt' : sIdx / 3 < numBucketsWhp n_max := hdiv_lt
-      dsimp only [backPtr, bktCnt] at hsl_fin ⊢
-      by_cases hr0 : sIdx % 3 = 0
-      · have hcond : sIdx / 3 < numBucketsWhp n_max ∧ sIdx % 3 = 0 := ⟨hdiv_lt', hr0⟩
-        rw [ite_eq_left hcond] at hsl_fin ⊢
-        rw [ite_eq_left hdiv_lt']
-        exact hsl_fin
-      · have hnr : ¬(sIdx / 3 < numBucketsWhp n_max ∧ sIdx % 3 = 0) := fun h => hr0 h.2
-        rw [ite_eq_right hnr] at hsl_fin ⊢
-        exact hsl_fin
+      simpa only [backPtr, bktCnt, M, hdiv_lt, true_and, ↓reduceIte] using
+        bTreeSliceMemRep_congr hw hsIdx
+          ⟨hbm_eq_bab _ (by omega) (by omega), hbm_eq_bab _ (by omega) (by omega)⟩
+          hbt_eq_bab hsl_bab
     · dsimp only [BufTrieMemRep, emptyBufTrie]
-      simp only [↓reduceIte]
       refine ⟨hmt_pos, Nat.zero_le _, hm12, hm13, fun u hu ch hch => ?_,
         fun _ h1 h2 => absurd h1 (Nat.not_le.mpr h2), fun u hu => ?_,
         fun _ h => absurd h (Nat.not_lt_zero _)⟩
-      · have hidx : u * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max := by
+      · rw [ite_eq_left rfl]
+        have hidx : u * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max := by
           unfold trieChildEntriesWhp; exact mul_add_lt_mul_bound hu hch
         exact (readPacked_congr hw (hidx := hidx) (fun a ⟨ha1, ha2⟩ =>
           hout_whd a (Or.inr (Or.inl ⟨by omega, by
@@ -927,11 +869,10 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
               offTrieChild0 c U V w n_max + packedWords (trieChildEntriesWhp c n_max) gBits w := rfl
             dsimp only [gBits] at h14
             unfold offTrieMeta0; omega⟩)))).trans (hztc_ch _ hidx).1
-      · have hu0 : u = 0 := by omega
-        subst hu0
+      · obtain rfl := Nat.lt_one_iff.mp hu
         exact ⟨htm0_2, fun h => absurd rfl h⟩
     · dsimp only [BufTrieMemRep, emptyBufTrie]
-      simp only [Nat.one_ne_zero, ↓reduceIte]
+      simp_rw [ite_eq_right Nat.one_ne_zero]
       refine ⟨hmt_pos, Nat.zero_le _, hm14, hm15, fun u hu ch hch => ?_,
         fun _ h1 h2 => absurd h1 (Nat.not_le.mpr h2), fun u hu => ?_,
         fun _ h => absurd h (Nat.not_lt_zero _)⟩
@@ -944,8 +885,7 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
         dsimp only [gBits] at h14 h15
         exact (readPacked_congr hw (hidx := hidx) (fun a ⟨ha1, ha2⟩ =>
           hout_whd a (Or.inr (Or.inl ⟨by omega, by omega⟩)))).trans (hztc_ch _ hidx).2
-      · have hu0 : u = 0 := by omega
-        subst hu0
+      · obtain rfl := Nat.lt_one_iff.mp hu
         exact ⟨htm1_2, fun h => absurd rfl h⟩
   · rw [htot_step.1]
     exact hfr_whd.trans (hfr_ztc.trans (hfr_ffm.trans (hfr_bab.trans hfr_ras)))
@@ -956,10 +896,7 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
           ((hout_ffm a (Or.inl (by omega))).trans
             ((hout_bab a (Or.inl (by omega))).trans (hout_ras a (Or.inl (by omega))))))
     · exact (hout_whd a (Or.inr (Or.inr (by omega)))).trans
-        ((hout_ztc a (Or.inr (by
-            have : offTrieMeta0 c U V w n_max ≤ offTrieItems0 c U V w n_max := by
-              unfold offTrieItems0 offTrieMeta1; omega
-            omega))).trans
+        ((hout_ztc a (Or.inr (by omega))).trans
           ((hout_ffm a (Or.inr (by omega))).trans
             ((hout_bab a (Or.inr (Or.inr (by omega)))).trans
               (hout_ras a (Or.inr (by omega))))))
@@ -995,9 +932,7 @@ theorem realizes_trySelfHealGen :
       TrySelfHealPre
       (fun _ _ => 0) := by
   unfold trySelfHealGenProg
-  have hck := realizes_checkGoodSeedOnStateGen
-  have hcf := realizes_csrToFastGen
-  realize
+  realize [realizes_checkGoodSeedOnStateGen, realizes_csrToFastGen]
   all_goals (
     rcases d with ⟨wp, base⟩
     dsimp only [TrySelfHealPre] at h
@@ -1009,11 +944,9 @@ theorem realizes_trySelfHealGen :
     | (obtain ⟨hck_res, hck_seed, hck_rep, hck_salts, _, _, _⟩ :=
          checkGoodSeedOnStateGenProg_spec henv hseed hrep hcsr (s := s)
        have hok_eq : (checkGoodSeedOnState c U n_max θ csr).1 = true := by
-         have h1 : (Memory.spec 0).clientResult s
-             (checkGoodSeedOnStateGenProg (mkWhpParams c U V w n_max, base)) = 1 := by assumption
-         rw [hck_res] at h1
          cases hok : (checkGoodSeedOnState c U n_max θ csr).1
-         · rw [hok] at h1; simp at h1
+         · simp only [hok, Bool.false_eq_true, ↓reduceIte] at hck_res
+           omega
          · rfl
        have hgood : GoodSeedOnState c U n_max θ dict :=
          (checkGoodSeedOnState_spec hcsr).1.mp hok_eq
@@ -1044,33 +977,28 @@ theorem trySelfHealGenProg_spec {c U V w n_max base : ℕ}
   set s1 := (Memory.spec 0).clientState s
     (checkGoodSeedOnStateGenProg (mkWhpParams c U V w n_max, base))
   dsimp only [trySelfHeal]
-  by_cases hok : (checkGoodSeedOnState c U n_max θ csr).1 = true
-  · have hgood : GoodSeedOnState c U n_max θ dict :=
-      (checkGoodSeedOnState_spec hcsr).1.mp hok
-    obtain ⟨hcf_seed, hcf_rep, hcf_fr, hcf_vp, hcf_out⟩ :=
-      csrToFastGenProg_spec henv hck_seed hck_rep hcsr hqv hgood hck_salts (s := s1)
-    rw [hok] at hck_res ⊢
-    simp only [↓reduceIte] at hck_res ⊢
+  cases hok : (checkGoodSeedOnState c U n_max θ csr).1
+  · simp only [hok, Bool.false_eq_true, ↓reduceIte] at hck_res ⊢
+    have hstep : StepSpec w (base + largeSpaceWhp c U V w n_max) s prog s1 () := by
+      dsimp only [prog]
+      unfold trySelfHealGenProg
+      simpa only [pure_bind] using StepSpec.bind ⟨rfl, hck_res, hck_vp⟩
+        (by simpa only [Nat.zero_ne_one, ↓reduceIte] using StepSpec.pure _ _)
+    rw [hstep.1]
+    exact ⟨⟨hth, hck_seed, hck_rep⟩, hck_fr, hstep.2.2, hck_out⟩
+  · obtain ⟨hcf_seed, hcf_rep, hcf_fr, hcf_vp, hcf_out⟩ := csrToFastGenProg_spec henv
+      hck_seed hck_rep hcsr hqv ((checkGoodSeedOnState_spec hcsr).1.mp hok) hck_salts (s := s1)
+    simp only [hok, ↓reduceIte] at hck_res ⊢
     have hstep : StepSpec w (base + largeSpaceWhp c U V w n_max) s prog
         ((Memory.spec 0).clientState s1 (csrToFastGenProg (mkWhpParams c U V w n_max, base)))
         () := by
-      dsimp only [prog]; unfold trySelfHealGenProg; simp only [pure_bind]
-      refine StepSpec.bind ⟨rfl, hck_res, hck_vp⟩ ?_
-      simp only [↓reduceIte]
-      exact ⟨rfl, rfl, hcf_vp⟩
+      dsimp only [prog]
+      unfold trySelfHealGenProg
+      simpa only [pure_bind] using StepSpec.bind ⟨rfl, hck_res, hck_vp⟩
+        (ite_eq_left rfl ▸ ⟨rfl, rfl, hcf_vp⟩)
     rw [hstep.1]
     exact ⟨⟨hth, hcf_seed, hcf_rep⟩, hcf_fr.trans hck_fr, hstep.2.2,
       fun a ha => (hcf_out a ha).trans (hck_out a ha)⟩
-  · have hok_f : (checkGoodSeedOnState c U n_max θ csr).1 = false := Bool.eq_false_iff.mpr hok
-    rw [hok_f] at hck_res ⊢
-    simp only [Bool.false_eq_true, ↓reduceIte] at hck_res ⊢
-    have hstep : StepSpec w (base + largeSpaceWhp c U V w n_max) s prog s1 () := by
-      dsimp only [prog]; unfold trySelfHealGenProg; simp only [pure_bind]
-      refine StepSpec.bind ⟨rfl, hck_res, hck_vp⟩ ?_
-      simp only [Nat.zero_ne_one, ↓reduceIte]
-      exact StepSpec.pure _ _
-    rw [hstep.1]
-    exact ⟨⟨hth, hck_seed, hck_rep⟩, hck_fr, hstep.2.2, hck_out⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

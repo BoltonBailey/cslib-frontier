@@ -204,7 +204,8 @@ class GuideCacheTests(unittest.TestCase):
         self.assertIn("path: ${{ steps.guide-deps.outputs.paths }}", save)
         self.assertNotIn("actions/cache/save", guide)
         self.assertNotIn("restore-keys:", (ACTION / "action.yml").read_text())
-        self.assertLess(docs.index("run: python3 scripts/check_docs.py --trim --guide"), docs.index("- name: Save Guide"))
+        self.assertLess(docs.index("run: python3 scripts/check_docs.py --trim-only"), docs.index("run: python3 scripts/check_docs.py --guide"))
+        self.assertLess(docs.index("run: python3 scripts/check_docs.py --guide"), docs.index("- name: Save Guide"))
 
     def test_backup_switch_is_passed_to_the_composite(self):
         action = (ACTION / "action.yml").read_text()

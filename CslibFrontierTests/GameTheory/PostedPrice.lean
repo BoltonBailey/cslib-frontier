@@ -300,7 +300,8 @@ example :
     (myerson_isDSIC
       (SingleParameter.Vickrey.isMonotone_reserveAllocation unifVirtualValue_monotoneOn))
     (myerson_isIR fun v _ => SingleParameter.Vickrey.reserveAllocation_nonneg _ v)
-    (fun v _ => SingleParameter.Vickrey.reserveAllocation_mem_singleItemFeasible _ v)
+    (fun v _ => SingleParameter.Vickrey.singleItemFeasible_subset_singleItemSimplex
+      (SingleParameter.Vickrey.reserveAllocation_mem_singleItemFeasible _ v))
     (SingleParameter.Vickrey.measurable_reserveAllocation
       hasValueDensity_uniform.measurable_virtualValue)
 
@@ -316,7 +317,8 @@ example :
     (myerson_isDSIC (SingleParameter.Vickrey.isMonotone_reserveAllocation
       (isRegular_unif2.strictMonoOn_Ioi hasValueDensity_unif2).monotoneOn))
     (myerson_isIR fun v _ => SingleParameter.Vickrey.reserveAllocation_nonneg _ v)
-    (fun v _ => SingleParameter.Vickrey.reserveAllocation_mem_singleItemFeasible _ v)
+    (fun v _ => SingleParameter.Vickrey.singleItemFeasible_subset_singleItemSimplex
+      (SingleParameter.Vickrey.reserveAllocation_mem_singleItemFeasible _ v))
     (SingleParameter.Vickrey.measurable_reserveAllocation
       hasValueDensity_unif2.measurable_virtualValue)
 

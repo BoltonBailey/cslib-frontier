@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.KCenter.DominatingSet
 public import CslibFrontier.Computability.Complexity.Problems.DominatingSet
 public import CslibFrontier.Computability.Complexity.Problems.TSP.Approximation
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -33,21 +34,22 @@ threshold.
 
 ## Model
 
-An instance is a matrix `D` of natural distances, given as a list of rows, and a number `k` of
-centers, both in binary: `KCenter.encKCenter` pairs the matrix encoding `KCenter.encDistMatrix`
-(a framed list of framed lists of binary entries) with `encNat`. The points are the row
-indices. The metric
+An instance (`Cslib.Complexity.KCenterInstance`) is a matrix `dist` of natural distances, given as
+a list of rows, and a number `k` of centers, both in binary: `KCenter.encKCenter` encodes
+`⟨dist, k⟩` as the framed matrix encoding `KCenter.encDistMatrix` (a framed list of framed lists of
+binary entries) followed by `encNat`. The points are the row indices. The metric
 instances (`KCenter.IsInstance`) are the square matrices with zero diagonal, symmetric and
 satisfying the triangle inequality: the model of Section 2.2 of [WilliamsonShmoys2011], with
-natural distances. The algorithm `A` returns a list of point indices; `KCenter.centers D l` is
-the set of points named by `l`, so out-of-range indices and repetitions are ignored.
+natural distances. The algorithm `A : KCenterInstance → List ℕ` returns a list of point indices;
+`KCenter.centers D l` is the set of points named by `l`, so out-of-range indices and repetitions are
+ignored.
 
-The hypotheses on `A` are required only on metric instances with `1 ≤ k ≤ D.length`, the
+The hypotheses on `A` are required only on metric instances `x` with `1 ≤ x.k ≤ x.dist.length`, the
 instances of Section 2.2, where `k` centers are chosen among the points:
 
-* it chooses at most `k` centers (implied by `(A (D, k)).length ≤ k`, see
-  `KCenter.card_centers_le`); with `k ≤ D.length` points, adding centers does not increase the
-  radius, so this matches the `k` centers of the source;
+* it chooses at most `x.k` centers (implied by `(A x).length ≤ x.k`, see
+  `KCenter.card_centers_le`); with `x.k ≤ x.dist.length` points, adding centers does not increase
+  the radius, so this matches the `k` centers of the source;
 * its radius is at most `ρ * r` for every bound `r` on the optimal radius, with distances in `ℝ`.
   With `k ≥ 1` the optimum is finite, so this is radius `≤ ρ · OPT`, stated as in
   `Cslib.Algorithms.Lean.KCenter.isDominatingSet_of_radius_le_mul` without multiplication in
@@ -62,6 +64,9 @@ Shmoys take it from the literature.
 
 ## Main definitions
 
+* `Cslib.Complexity.KCenterInstance`: an instance `(dist, k)` of k-center.
+* `Cslib.Complexity.KCenter.encDistMatrix`, `Cslib.Complexity.KCenter.encKCenter`: binary encodings
+  of distance matrices and k-center instances.
 * `Cslib.Complexity.KCenter.IsInstance`: metric k-center instances.
 * `Cslib.Complexity.KCenter.centers`: the centers named by a list of indices.
 * `Cslib.Complexity.KCenter.domMatrix`: the `{0, 1, 2}` distance matrix of a graph.
@@ -92,14 +97,32 @@ namespace Cslib.Complexity
 
 open Turing.MultiTapeTM ComputableInPolyTime Cslib.Algorithms.Lean.KCenter
 
+@[expose] section
+
+/-- An instance of k-center: a distance matrix `dist` given by its rows and a center budget `k`. -/
+@[ext]
+structure KCenterInstance where
+  /-- The distance matrix, where row `i` entry `j` gives the distance from point `i` to point
+  `j`. -/
+  dist : List (List ℕ)
+  /-- The maximum number of centers to choose. -/
+  k : ℕ
+  deriving DecidableEq, Repr, Inhabited
+
+end
+
 namespace KCenter
 
 /-- A distance matrix: a framed list of rows, each a framed list of binary natural entries. -/
 abbrev encDistMatrix : List (List ℕ) ↪ List Bool := encList (encList encNat)
 
-/-- A k-center instance: the distance matrix (`encDistMatrix`) paired with the binary number `k`
-of centers. -/
-abbrev encKCenter : List (List ℕ) × ℕ ↪ List Bool := encPair encDistMatrix encNat
+/-- A k-center instance `⟨dist, k⟩`: the distance matrix (`encDistMatrix`), framed, followed by the
+binary number `k` of centers. -/
+enc_structure encKCenter : KCenterInstance where
+  dist : encDistMatrix,
+  k : encNat
+
+attribute [fun_prop] encKCenter_dist_polyTime encKCenter_k_polyTime encKCenter_mk_polyTime
 
 /-- A **metric k-center instance**: a square matrix of natural distances, with rows indexed by the
 points `0, …, D.length - 1`, zero on the diagonal, symmetric and satisfying the triangle
@@ -136,16 +159,16 @@ vertices and `2` from the other vertices. -/
   G.distinctVertices.map fun u =>
     G.distinctVertices.map fun v => if u = v then 0 else if G.adjBool u v then 1 else 2
 
-/-- The vertices of `G` named by the indices that `A` returns on `(domMatrix G, k)`. -/
-@[expose] def centerLabels (A : List (List ℕ) × ℕ → List ℕ) (G : Graph) (k : ℕ) : List ℕ :=
-  ((A (domMatrix G, k)).filter fun i => decide (i < G.distinctVertices.length)).map
+/-- The vertices of `G` named by the indices that `A` returns on `⟨domMatrix G, k⟩`. -/
+@[expose] def centerLabels (A : KCenterInstance → List ℕ) (G : Graph) (k : ℕ) : List ℕ :=
+  ((A ⟨domMatrix G, k⟩).filter fun i => decide (i < G.distinctVertices.length)).map
     fun i => G.distinctVertices.getD i 0
 
 /-- The decider for `DominatingSet` built from a k-center algorithm `A`: accept `x` when
 `x.bound` is at most the number of distinct vertices of `x.graph`, `x.bound > 0` unless `x.graph`
 has no vertices, and the vertices named by the centers that `A` chooses on
-`(domMatrix x.graph, x.bound)` dominate `x.graph`. -/
-@[expose] def decideDominatingSet (A : List (List ℕ) × ℕ → List ℕ)
+`⟨domMatrix x.graph, x.bound⟩` dominate `x.graph`. -/
+@[expose] def decideDominatingSet (A : KCenterInstance → List ℕ)
     (x : DominatingSetInstance) : Bool :=
   decide (x.bound ≤ x.graph.distinctVertices.length) &&
     (decide (x.graph.distinctVertices.length = 0) || decide (0 < x.bound)) &&
@@ -172,8 +195,8 @@ private def indexGraph (G : Graph) : SimpleGraph (Fin (domMatrix G).length) :=
 private theorem finDist_domMatrix (G : Graph) [DecidableRel (indexGraph G).Adj]
     (i j : Fin (domMatrix G).length) :
     TSP.finDist (domMatrix G) i j = domDist (indexGraph G) i j := by
-  have hi : (i : ℕ) < G.distinctVertices.length := by simpa using i.2
-  have hj : (j : ℕ) < G.distinctVertices.length := by simpa using j.2
+  have hi : (i : ℕ) < G.distinctVertices.length := by simpa using i.isLt
+  have hj : (j : ℕ) < G.distinctVertices.length := by simpa using j.isLt
   rw [TSP.finDist, dist_domMatrix hi hj, domDist]
   by_cases hij : i = j
   · subst hij
@@ -207,32 +230,34 @@ private theorem cast_finDist_domMatrix (G : Graph) [DecidableRel (indexGraph G).
   rw [finDist_domMatrix, domDist, domDist]
   split_ifs <;> simp
 
-private theorem mem_centerLabels {A : List (List ℕ) × ℕ → List ℕ} {G : Graph} {k v : ℕ} :
-    v ∈ centerLabels A G k ↔ ∃ i ∈ centers (domMatrix G) (A (domMatrix G, k)),
+private theorem mem_centerLabels {A : KCenterInstance → List ℕ} {G : Graph} {k v : ℕ} :
+    v ∈ centerLabels A G k ↔ ∃ i ∈ centers (domMatrix G) (A ⟨domMatrix G, k⟩),
       G.distinctVertices.getD i 0 = v := by
   simp only [centerLabels, mem_centers, List.mem_map, List.mem_filter, decide_eq_true_eq]
   constructor
   · rintro ⟨i, ⟨hi, hlt⟩, rfl⟩
     exact ⟨⟨i, by simpa using hlt⟩, hi, rfl⟩
   · rintro ⟨i, hi, rfl⟩
-    exact ⟨i, ⟨hi, by simpa using i.2⟩, rfl⟩
+    exact ⟨i, ⟨hi, by simpa using i.isLt⟩, rfl⟩
 
-/-- **The decider is correct** ([WilliamsonShmoys2011], Theorem 2.4): if, on metric instances
-with `1 ≤ k ≤ D.length`, `A` returns at most `k` centers with a radius within a factor `ρ < 2` of
-the optimum, then `decideDominatingSet A` decides `DominatingSet`. -/
-theorem decideDominatingSet_iff {A : List (List ℕ) × ℕ → List ℕ} {ρ : ℝ} (hρ : ρ < 2)
-    (hcard : ∀ D k, IsInstance D → 0 < k → k ≤ D.length → (centers D (A (D, k))).card ≤ k)
-    (hratio : ∀ D k [NeZero D.length], IsInstance D → 0 < k → k ≤ D.length → ∀ r : ℝ,
-      optRadius (fun i j => (TSP.finDist D i j : ℝ)) k ≤ r →
-        radius (fun i j => (TSP.finDist D i j : ℝ)) (centers D (A (D, k))) ≤ ((ρ * r : ℝ) :
-          WithTop ℝ))
+/-- **The decider is correct** ([WilliamsonShmoys2011], Theorem 2.4): if, on metric instances `x`
+with `1 ≤ x.k ≤ x.dist.length`, `A` returns at most `x.k` centers with a radius within a factor
+`ρ < 2` of the optimum, then `decideDominatingSet A` decides `DominatingSet`. -/
+theorem decideDominatingSet_iff {A : KCenterInstance → List ℕ} {ρ : ℝ} (hρ : ρ < 2)
+    (hcard : ∀ x : KCenterInstance, IsInstance x.dist → 0 < x.k → x.k ≤ x.dist.length →
+      (centers x.dist (A x)).card ≤ x.k)
+    (hratio : ∀ (x : KCenterInstance) [NeZero x.dist.length], IsInstance x.dist → 0 < x.k →
+      x.k ≤ x.dist.length → ∀ r : ℝ,
+      optRadius (fun i j => (TSP.finDist x.dist i j : ℝ)) x.k ≤ r →
+        radius (fun i j => (TSP.finDist x.dist i j : ℝ)) (centers x.dist (A x)) ≤
+          ((ρ * r : ℝ) : WithTop ℝ))
     (x : DominatingSetInstance) : decideDominatingSet A x = true ↔ x ∈ DominatingSet := by
   obtain ⟨G, k⟩ := x
   classical
   rw [mem_DominatingSet_iff_exists_card_le, ← Graph.length_distinctVertices]
   simp only [decideDominatingSet, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,
     DominatingSet.isDominating_eq_true_iff]
-  have hfs : (centerLabels A G k).toFinset = (centers (domMatrix G) (A (domMatrix G, k))).image
+  have hfs : (centerLabels A G k).toFinset = (centers (domMatrix G) (A ⟨domMatrix G, k⟩)).image
       fun i : Fin (domMatrix G).length => G.distinctVertices.getD i 0 := by
     ext v
     simp only [List.mem_toFinset, Finset.mem_image, mem_centerLabels]
@@ -240,33 +265,21 @@ theorem decideDominatingSet_iff {A : List (List ℕ) × ℕ → List ℕ} {ρ : 
   · rintro ⟨⟨hk, hpos⟩, hdom⟩
     refine ⟨hk, (centerLabels A G k).toFinset, fun v hv => ?_, fun v hv => ?_, ?_⟩
     · obtain ⟨i, -, rfl⟩ := mem_centerLabels.1 (List.mem_toFinset.1 hv)
-      exact G.vertexEquiv_apply (Fin.cast (length_domMatrix G) i) ▸ (G.vertexEquiv _).2
+      exact G.vertexEquiv_apply (Fin.cast (length_domMatrix G) i) ▸ (G.vertexEquiv _).property
     · simpa only [List.mem_toFinset] using hdom v hv
     · rw [hfs]
       refine Finset.card_image_le.trans ?_
       rcases hpos with h0 | h0
-      · have : (centers (domMatrix G) (A (domMatrix G, k))) = ∅ := by
-          refine Finset.eq_empty_of_forall_notMem fun i _ => ?_
-          have := i.2
-          simp only [length_domMatrix, h0] at this
-          omega
-        rw [this, Finset.card_empty]
-        exact Nat.zero_le k
-      · exact hcard _ _ (isInstance_domMatrix G) h0 (by simpa using hk)
+      · exact (Finset.card_le_univ _).trans (by simp [length_domMatrix, h0])
+      · exact hcard ⟨domMatrix G, k⟩ (isInstance_domMatrix G) h0 (by simpa using hk)
   · rintro ⟨hk, S, hSV, hS, hSk⟩
     have hpos : G.distinctVertices.length = 0 ∨ 0 < k := by
-      rcases Nat.eq_zero_or_pos G.distinctVertices.length with h | h
-      · exact Or.inl h
-      · right
-        by_contra hk0
-        have hk0 : k = 0 := by omega
-        subst hk0
-        have hS0 : S = ∅ := Finset.card_eq_zero.1 (Nat.le_zero.1 hSk)
-        subst hS0
-        obtain ⟨v, hv⟩ := List.exists_mem_of_length_pos h
-        rcases hS v (Graph.mem_distinctVertices.1 hv) with h' | ⟨s, hs, -⟩
-        · exact Finset.notMem_empty v h'
-        · exact Finset.notMem_empty s hs
+      refine or_iff_not_imp_left.2 fun h => Nat.pos_of_ne_zero fun hk0 => ?_
+      obtain ⟨v, hv⟩ := List.exists_mem_of_length_pos (Nat.pos_of_ne_zero h)
+      obtain rfl : S = ∅ := Finset.card_eq_zero.1 (by omega)
+      rcases hS v (Graph.mem_distinctVertices.1 hv) with h' | ⟨s, hs, -⟩
+      · exact Finset.notMem_empty v h'
+      · exact Finset.notMem_empty s hs
     refine ⟨⟨hk, hpos⟩, fun v hv => ?_⟩
     have hvL : v ∈ G.distinctVertices := Graph.mem_distinctVertices.2 hv
     have hn : 0 < G.distinctVertices.length := List.length_pos_of_mem hvL
@@ -289,12 +302,12 @@ theorem decideDominatingSet_iff {A : List (List ℕ) × ℕ → List ℕ} {ρ : 
         (hfinj.injOn)
     have hTdom : (indexGraph G).IsDominatingSet T := by
       refine SimpleGraph.isDominatingSet_iff.2 fun i => ?_
-      have hfiV : f i ∈ G.vertices := hfe i ▸ (e i).2
+      have hfiV : f i ∈ G.vertices := hfe i ▸ (e i).property
       rcases hS (f i) hfiV with h | ⟨s, hs, hadj⟩
       · exact Or.inl (by simpa [T] using h)
       · obtain ⟨j, rfl⟩ := hsurj s (Graph.mem_distinctVertices.2 (hSV s hs))
         exact Or.inr ⟨j, by simpa [T] using hs, hadj⟩
-    have happrox := hratio (domMatrix G) k (isInstance_domMatrix G) hk0 (by simpa using hk)
+    have happrox := hratio ⟨domMatrix G, k⟩ (isInstance_domMatrix G) hk0 (by simpa using hk)
     rw [cast_finDist_domMatrix G] at happrox
     have hC := isDominatingSet_of_radius_le_mul hρ happrox ⟨T, hT, hTdom⟩
     obtain ⟨i, rfl⟩ := hsurj v hvL
@@ -321,7 +334,7 @@ theorem computableInPolyTime_domMatrix :
   exact mapWithInput hV hrow
 
 /-- The decider built from a polynomial-time k-center algorithm is polynomial-time. -/
-theorem computableInPolyTime_decideDominatingSet {A : List (List ℕ) × ℕ → List ℕ}
+theorem computableInPolyTime_decideDominatingSet {A : KCenterInstance → List ℕ}
     (hA : ComputableInPolyTime A encKCenter (encList encNat)) :
     ComputableInPolyTime (decideDominatingSet A) encDominatingSet encBool := by
   have hg : ComputableInPolyTime DominatingSetInstance.graph encDominatingSet encGraph := by
@@ -331,14 +344,14 @@ theorem computableInPolyTime_decideDominatingSet {A : List (List ℕ) × ℕ →
   have hV : ComputableInPolyTime (fun x : DominatingSetInstance => x.graph.distinctVertices)
       encDominatingSet (encList encNat) :=
     Graph.computableInPolyTime_distinctVertices.comp hg
-  have hAx : ComputableInPolyTime (fun x : DominatingSetInstance => A (domMatrix x.graph, x.bound))
+  have hAx : ComputableInPolyTime (fun x : DominatingSetInstance => A ⟨domMatrix x.graph, x.bound⟩)
       encDominatingSet (encList encNat) :=
-    hA.comp ((computableInPolyTime_domMatrix.comp hg).prod hb)
+    hA.comp (encKCenter_mk_polyTime (computableInPolyTime_domMatrix.comp hg) hb)
   have hlabels : ComputableInPolyTime (fun x : DominatingSetInstance =>
       centerLabels A x.graph x.bound) encDominatingSet (encList encNat) := by
     unfold centerLabels
     have hfilter : ComputableInPolyTime (fun x : DominatingSetInstance =>
-        (A (domMatrix x.graph, x.bound)).filter fun i =>
+        (A ⟨domMatrix x.graph, x.bound⟩).filter fun i =>
           decide (i < x.graph.distinctVertices.length))
         encDominatingSet (encList encNat) :=
       filterWithInput hAx (binary_lt' (snd _ _)
@@ -354,18 +367,18 @@ end KCenter
 
 /-- **No `ρ`-approximation for metric k-center with `ρ < 2` unless `P = NP`**
 ([WilliamsonShmoys2011], Theorem 2.4; [HsuNemhauser1979]). Let `A` be a polynomial-time algorithm
-that, on every metric instance `(D, k)` with `1 ≤ k ≤ D.length`, chooses at most `k` centers whose
-radius is at most `ρ` times every bound on the optimal radius, with `ρ < 2`. Then `P = NP`.
+that, on every metric instance `x` with `1 ≤ x.k ≤ x.dist.length`, chooses at most `x.k` centers
+whose radius is at most `ρ` times every bound on the optimal radius, with `ρ < 2`. Then `P = NP`.
 Distances are natural numbers in binary; see the module docstring for why the restrictions only
 strengthen the statement. -/
-theorem P_eq_NP_of_kCenter_approx {A : List (List ℕ) × ℕ → List ℕ} {ρ : ℝ} (hρ : ρ < 2)
+theorem P_eq_NP_of_kCenter_approx {A : KCenterInstance → List ℕ} {ρ : ℝ} (hρ : ρ < 2)
     (hA : ComputableInPolyTime A KCenter.encKCenter (encList encNat))
-    (hcard : ∀ D k, KCenter.IsInstance D → 0 < k → k ≤ D.length →
-      (KCenter.centers D (A (D, k))).card ≤ k)
-    (hratio : ∀ D k [NeZero D.length], KCenter.IsInstance D → 0 < k → k ≤ D.length →
-      ∀ r : ℝ,
-      optRadius (fun i j => (TSP.finDist D i j : ℝ)) k ≤ r →
-        radius (fun i j => (TSP.finDist D i j : ℝ)) (KCenter.centers D (A (D, k))) ≤
+    (hcard : ∀ x : KCenterInstance, KCenter.IsInstance x.dist → 0 < x.k →
+      x.k ≤ x.dist.length → (KCenter.centers x.dist (A x)).card ≤ x.k)
+    (hratio : ∀ (x : KCenterInstance) [NeZero x.dist.length], KCenter.IsInstance x.dist →
+      0 < x.k → x.k ≤ x.dist.length → ∀ r : ℝ,
+      optRadius (fun i j => (TSP.finDist x.dist i j : ℝ)) x.k ≤ r →
+        radius (fun i j => (TSP.finDist x.dist i j : ℝ)) (KCenter.centers x.dist (A x)) ≤
           ((ρ * r : ℝ) : WithTop ℝ))
     {α : Type} (enc : α ↪ List Bool) : P enc = NP enc :=
   DominatingSet_npComplete.P_eq_NP_of_mem_P

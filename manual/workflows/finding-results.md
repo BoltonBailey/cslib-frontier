@@ -106,13 +106,13 @@ rank domain or adding a cap. These deterministic lemmas do not supply integrated
 moments, recursive estimator budgets or a native class endpoint.
 
 For the actual hierarchy decoder, import
-[NormalizedAtomRows/BoundedLoss](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/BoundedLoss.lean)
+[NormalizedAtomRows/Sharp](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/Sharp.lean)
 and open `Matrix.FourthRootHierarchyParams.NormalizedRow`. `output HP ζ d v r` uses the
 actual bounded atom cutoff, core rank gate and `clip (v / ζ)`.
-`boundedLoss_root_bound` derives normalized fourth-root error from raw clipped error,
-nonnegative truth on the full rank set and common first loss bounded by `atomCap`.
-There is no upper bound on true first entries. Its exact saturation identities concern
-only output arguments. For a single full H4 environment,
+`exists_rowFunction` shows that it is a `Cslib.RowCompression.RowFunction`, and
+`RowFunction.sharp_compression` bounds the fourth-root error of the compressed row by the raw
+clipped errors, for nonnegative truth on the full rank set and outside false first overflow.
+There is no upper bound on true first entries. For a single full H4 environment,
 [NormalizedAtomRows/Request](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/Request.lean)'s
 `normalizedRequest_eq_output` identifies the existing request, preserving the narrower
 usage mask and full terminal rank. The [actual-output regressions](../../CslibFrontierTests/NormalizedAtomRows.lean)
@@ -123,9 +123,10 @@ recursive/native RL remains open.
 For sharp no-overflow and first-overflow comparisons, import
 [NormalizedAtomRows/Sharp](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/Sharp.lean).
 `fixed_shape` supplies positive shape and denominator scales. Choose those first, then
-use `sharp_noOverflow` or `sharp_firstOverflow`: final/tail coefficients precede the later
+apply `sharp_noOverflow` or `sharp_firstOverflow` of `Cslib.RowCompression.RowFunction` to
+`exists_rowFunction`: final/tail coefficients precede the later
 positive dyadic floor, while the weighted preloss coefficient may depend on it.
-`sharp_compression` keeps the complementary false-first-overflow exclusion explicit.
+`RowFunction.sharp_compression` keeps the complementary false-first-overflow exclusion explicit.
 [RequestSharp](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/RequestSharp.lean)
 applies both comparisons to the existing single-environment request; its first-overflow
 client derives the preparation mean range from bounded preparation values, even on empty
@@ -157,19 +158,21 @@ and noise budgets, recursive reserves and native RL remains separate work.
 For the actual normalized-output fourth moment, import
 [NormalizedAtomRows/ActualMoment](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/ActualMoment.lean)
 and keep the same `NormalizedMoments` namespace open.
-For the first-signal endpoint row-noise premise, the
-[FirstSignal route](probabilistic-workflows.md) derives the bound from genuine
-conditional-walk prefixes and explicit lower-child incoming moments. The
-[SecondSignal route](probabilistic-workflows.md) constructs the completed-raw selected preparatory
-input from those children and derives usage-slice endpoint ROW noise. Its pre-walk
-support bound pays 16K on an admitted source horizon, and an explicit logarithmic step
-choice discharges the actual second-prefix dyadic budget for positive tolerance. Mixing
-around the selected input mean does not establish its convergence to the genuine target.
-The [MeanBias route](probabilistic-workflows.md) now controls that deterministic discrepancy
-by explicit absolute residual entry and full-rank maximum errors on the same full
-environment, using the actual rho gate and joint source × usage mean. It retains the
-rate divisor and ζ scaling; deriving numerical errors from recursive relative estimates
-remains open.
+For the first-signal endpoint row-noise premise,
+[FirstSignal](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/FirstSignal.lean)
+derives the bound from genuine conditional-walk prefixes and explicit lower-child incoming
+moments.
+[SecondSignal](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/SecondSignal.lean)
+constructs the completed-raw selected preparatory input from those children and derives
+usage-slice endpoint ROW noise. Its pre-walk support bound pays 16K on an admitted source
+horizon, and an explicit logarithmic step choice discharges the actual second-prefix dyadic
+budget for positive tolerance. Mixing around the selected input mean does not establish its
+convergence to the genuine target.
+[MeanBias](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/MeanBias.lean)
+now controls that deterministic discrepancy by explicit absolute residual entry and
+full-rank maximum errors on the same full environment, using the actual rho gate and joint
+source × usage mean. It retains the rate divisor and ζ scaling; deriving numerical errors
+from recursive relative estimates remains open.
 For an integrated second deterministic envelope, use
 [SecondEnvelope](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/SecondEnvelope.lean).
 `secondMeanEnvelope_moment` keeps the width P and inverse rank-rate fourth power;
@@ -179,18 +182,28 @@ For an integrated second deterministic envelope, use
 marginals and width P; it needs no final input-moment certificate. The target stays the canonical
 residual at km, while full terminal rank and normalization stay at kt. This is a finite
 absolute error bridge; small recursive errors and numerical reserves remain open.
-The [FirstPayment route](probabilistic-workflows.md) now supplies a finite first-signal
-payment from actual bin/correction ranges, exact importance and midpoint-density factors,
-and an explicit retained width P. Both signal clients use `spectralWalkLength`; its
-positive-tolerance guarantee leaves numerical mean envelopes, recursive budgets/reserves,
-parameter/workspace growth and native RL=L open.
+[FirstPayment](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/FirstPayment.lean)
+now supplies a finite first-signal payment from actual bin/correction ranges, exact
+importance and midpoint-density factors, and an explicit retained width P. Both signal
+clients use `spectralWalkLength`; its positive-tolerance guarantee leaves numerical mean
+envelopes, recursive budgets/reserves, parameter/workspace growth and native RL=L open.
 For the finite conditional output from actual lower-child cost moments, use
 [ReserveOutput](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/ReserveOutput.lean).
 It constructs the common B by a finite scaled maximum, chooses both actual walk lengths,
 and discharges the compatible-capacity output theorem at the genuine canonical residual.
 The explicit allocation depends on the positive prefix horizon; recursive reserve induction,
-copy routing and parameter/workspace growth remain open. See the
-[probabilistic workflow](probabilistic-workflows.md) for the exact reserve and amplification.
+copy routing and parameter/workspace growth remain open. See the module documentation and
+[ReserveOutput tests](../../CslibFrontierTests/ReserveOutput.lean) for the exact reserve and
+amplification.
+For a row function other than the normalized atom, such as the bins of the copies (instances for
+scores and preparations are still missing), use `rowFunction_fourth_moment` of
+[ActualMoment](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/ActualMoment.lean):
+it takes any `RowCompression.RowFunction` and any denominator in `[0, 1]` that vanishes at light
+entries, its conclusion is on the full rank mask, and its constant does not depend on the row
+function. `rowFunction_fourth_moment_oneSignal` needs no denominator. Both rest on
+`RowFunction.exists_moment_le` of
+[RowFunctionMoment](../../CslibFrontier/Computability/LogSpaceDerandomization/RowCompression/RowFunctionMoment.lean),
+which knows nothing of the hierarchy environment.
 `actual_normalized_fourth_moment_capacity` bounds the row fourth moment of the difference
 of output fourth roots by `C*ε^4`. Its output evaluates the actual compression iterate,
 unchanged initial default, raw increments and dyadic floor; its first rank is full terminal
@@ -232,8 +245,9 @@ For actual output from per-request rooted moments, use
 [RootReserveOutput](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/RootReserveOutput.lean)
 and its [child reserve payment](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/ChildRootReserve.lean).
 The full-environment finite allocation is explicit and conservative; it supplies no recursive
-accuracy or parameter/workspace closure. The source-reset guard and exact coefficients are
-explained in the [probabilistic workflow](probabilistic-workflows.md).
+accuracy or parameter/workspace closure. The source-reset guard and exact coefficients are documented in
+`ChildRootReserve` and exercised in
+[ChildRootReserve tests](../../CslibFrontierTests/ChildRootReserve.lean).
 
 The two reserve-output theorems choose their output constant after the fixed hierarchy,
 ζ, scale and positive floor, before the prime, environment width, horizon, prefix length

@@ -223,80 +223,80 @@ theorem evaln_of_model {I : ℕ → List M → Prop} (val : M → ℕ)
       I 0 [n, k] ∧ CaseSem I d k n x) :
     ∀ (c : Code), encode c ≤ C → ∀ k n x, I (encode c + 4) [k, n, x] →
       Code.evaln (val k) c (val n) = some (val x) := by
-  suffices H : ∀ K, ∀ (c : Code), encode c ≤ C → ∀ k n x, val k = K →
-      I (encode c + 4) [k, n, x] → Code.evaln K c (val n) = some (val x) from
-    fun c hc k n x hI => H _ c hc k n x rfl hI
-  intro K
-  induction K using Nat.strong_induction_on with
-  | _ K ihK =>
-  -- Every fact `I (encode c + 4) [k, n, x]` has `val n < val k`: fuel `0` admits no fact, and
-  -- with fuel `K + 1` the input bound `val n ≤ K` of the `evaln_succ_*_iff` lemmas holds.
-  rcases K with _ | K
-  · intro c hc k n x hk hI
+  intro c hc k
+  revert c hc
+  induction k using (measure val).wf.induction with
+  | h k ihK =>
+  -- Fuel `0` admits no fact. With fuel `K + 1`, the input is at most `K`.
+  cases hk : val k with
+  | zero =>
+    intro c hc n x hI
     have := (hlt n k).1 (hax c hc k n x hI).1
     omega
-  have hnK : ∀ c, encode c ≤ C → ∀ k n x, val k = K + 1 → I (encode c + 4) [k, n, x] →
-      val n ≤ K := fun c hc k n x hk hI =>
-    Nat.lt_add_one_iff.1 (hk ▸ (hlt n k).1 (hax c hc k n x hI).1)
+  | succ K =>
+  have hnK (c : Code) (hc : encode c ≤ C) (n x : M) (hI : I (encode c + 4) [k, n, x]) :
+      val n ≤ K := Nat.lt_add_one_iff.1 (hk ▸ (hlt n k).1 (hax c hc k n x hI).1)
   intro c
   induction c with
   | zero =>
-    intro hc k n x hk hI
-    rw [evaln_succ_zero_iff (hnK _ hc k n x hk hI)]
+    intro hc n x hI
+    rw [evaln_succ_zero_iff (hnK _ hc n x hI)]
     exact (hz x).1 (hax _ hc k n x hI).2
   | succ =>
-    intro hc k n x hk hI
-    rw [evaln_succ_succ_iff (hnK _ hc k n x hk hI)]
+    intro hc n x hI
+    rw [evaln_succ_succ_iff (hnK _ hc n x hI)]
     exact (hs n x).1 (hax _ hc k n x hI).2
   | left =>
-    intro hc k n x hk hI
+    intro hc n x hI
     obtain ⟨b, hb⟩ := (hax _ hc k n x hI).2
-    rw [evaln_succ_left_iff (hnK _ hc k n x hk hI), ← (hp _ _ _).1 hb, Nat.unpair_pair]
+    rw [evaln_succ_left_iff (hnK _ hc n x hI), ← (hp _ _ _).1 hb, Nat.unpair_pair]
   | right =>
-    intro hc k n x hk hI
+    intro hc n x hI
     obtain ⟨a, ha⟩ := (hax _ hc k n x hI).2
-    rw [evaln_succ_right_iff (hnK _ hc k n x hk hI), ← (hp _ _ _).1 ha, Nat.unpair_pair]
+    rw [evaln_succ_right_iff (hnK _ hc n x hI), ← (hp _ _ _).1 ha, Nat.unpair_pair]
   | pair cf cg ihf ihg =>
-    intro hc k n x hk hI
+    intro hc n x hI
     obtain ⟨a, b, ha, hb, hab⟩ := (hax _ hc k n x hI).2
     have h1 := Code.encode_lt_pair cf cg
-    rw [evaln_succ_pair_iff (hnK _ hc k n x hk hI)]
-    exact ⟨_, _, ihf (by omega) k n a hk ha, ihg (by omega) k n b hk hb, (hp _ _ _).1 hab⟩
+    rw [evaln_succ_pair_iff (hnK _ hc n x hI)]
+    exact ⟨_, _, ihf (by omega) n a ha, ihg (by omega) n b hb, (hp _ _ _).1 hab⟩
   | comp cf cg ihf ihg =>
-    intro hc k n x hk hI
+    intro hc n x hI
     obtain ⟨y, hy, hx⟩ := (hax _ hc k n x hI).2
     have h1 := Code.encode_lt_comp cf cg
-    rw [evaln_succ_comp_iff (hnK _ hc k n x hk hI)]
-    exact ⟨_, ihg (by omega) k n y hk hy, ihf (by omega) k y x hk hx⟩
+    rw [evaln_succ_comp_iff (hnK _ hc n x hI)]
+    exact ⟨_, ihg (by omega) n y hy, ihf (by omega) y x hx⟩
   | prec cf cg ihf ihg =>
-    intro hc k n x hk hI
+    intro hc n x hI
     obtain ⟨a, y, hay, hcase⟩ := (hax _ hc k n x hI).2
     have h1 := Code.encode_lt_prec cf cg
     have hun : (val n).unpair = (val a, val y) := by rw [← (hp _ _ _).1 hay, Nat.unpair_pair]
-    rw [evaln_succ_prec_iff (hnK _ hc k n x hk hI), hun]
+    rw [evaln_succ_prec_iff (hnK _ hc n x hI), hun]
     rcases hcase with ⟨hy0, hx⟩ | ⟨y', k', t, i, s, u, hyy, hkk, ht, hi, hs', hu, hx⟩
-    · exact Or.inl ⟨(hz y).1 hy0, ihf (by omega) k a x hk hx⟩
+    · exact Or.inl ⟨(hz y).1 hy0, ihf (by omega) a x hx⟩
     · rw [hs, hk] at hkk
       rw [hs] at hyy
       refine Or.inr ⟨val y', hyy, val i, ?_, ?_⟩
-      · have := ihK K (by omega) (Code.prec cf cg) hc k' t i (by omega) hi
-        rwa [← (hp _ _ _).1 ht] at this
-      · have := ihg (by omega) k u x hk hx
+      · have hk' : val k' = K := by omega
+        have := ihK k' (show val k' < val k by omega) (Code.prec cf cg) hc t i hi
+        rwa [hk', ← (hp _ _ _).1 ht] at this
+      · have := ihg (by omega) u x hx
         rwa [← (hp _ _ _).1 hu, ← (hp _ _ _).1 hs'] at this
   | rfind' cf ihf =>
-    intro hc k n x hk hI
+    intro hc n x hI
     obtain ⟨a, j, w, haj, hw, hcase⟩ := (hax _ hc k n x hI).2
     have h1 := Code.encode_lt_rfind' cf
     have hun : (val n).unpair = (val a, val j) := by rw [← (hp _ _ _).1 haj, Nat.unpair_pair]
-    rw [evaln_succ_rfind_iff (hnK _ hc k n x hk hI), hun]
-    refine ⟨val w, ihf (by omega) k n w hk hw, ?_⟩
+    rw [evaln_succ_rfind_iff (hnK _ hc n x hI), hun]
+    refine ⟨val w, ihf (by omega) n w hw, ?_⟩
     rcases hcase with ⟨hw0, rfl⟩ | ⟨hw0, k', j', t, hkk, hjj, ht, hx⟩
     · exact Or.inl ⟨(hz w).1 hw0, rfl⟩
     · rw [hs, hk] at hkk
       rw [hs] at hjj
       refine Or.inr ⟨fun h => hw0 ((hz w).2 h), ?_⟩
-      have := ihK K (by omega) (Code.rfind' cf) hc k' t x (by omega) hx
-      rwa [← (hp _ _ _).1 ht, hjj] at this
+      have hk' : val k' = K := by omega
+      have := ihK k' (show val k' < val k by omega) (Code.rfind' cf) hc t x hx
+      rwa [hk', ← (hp _ _ _).1 ht, hjj] at this
 
 /-! ### Completeness: the true graphs satisfy the axioms on a large initial segment -/
 
@@ -347,8 +347,7 @@ theorem arithModel_stdInterp : ArithModel (stdInterp N K) :=
 theorem stdInterp_caseSem {C : ℕ} (hN : K + outBound K C < N) (c : Code) (hc : encode c ≤ C)
     (k n x : Fin N) (hI : stdInterp N K (encode c + 4) [k, n, x]) :
     stdInterp N K 0 [n, k] ∧ CaseSem (stdInterp N K) c k n x := by
-  rw [stdInterp_ev] at hI
-  obtain ⟨hkK, h⟩ := hI
+  obtain ⟨hkK, h⟩ := (stdInterp_ev c k n x).1 hI
   have hnk : (n : ℕ) < k := Code.evaln_bound h
   refine ⟨hnk, ?_⟩
   obtain ⟨k', hk'⟩ : ∃ k', (k : ℕ) = k' + 1 := ⟨(k : ℕ) - 1, by omega⟩
@@ -358,82 +357,51 @@ theorem stdInterp_caseSem {C : ℕ} (hN : K + outBound K C < N) (c : Code) (hc :
     by have := le_outBound hk hd h; omega
   have hin : ∀ {d : Code} {k₀ n₀ x₀ : ℕ}, k₀ ≤ K → Code.evaln k₀ d n₀ = some x₀ → n₀ < N :=
     fun hk h => by have := Code.evaln_bound h; omega
+  have hev {d : Code} {k₀ n₀ x₀ : Fin N} (hk : (k₀ : ℕ) ≤ K) (h : Code.evaln k₀ d n₀ = some x₀) :
+      stdInterp N K (encode d + 4) [k₀, n₀, x₀] := (stdInterp_ev d k₀ n₀ x₀).2 ⟨hk, h⟩
+  have hl : (n : ℕ).unpair.1 < N := lt_of_le_of_lt (Nat.unpair_left_le _) n.isLt
+  have hr : (n : ℕ).unpair.2 < N := lt_of_le_of_lt (Nat.unpair_right_le _) n.isLt
   cases c with
-  | zero =>
-    rw [evaln_succ_zero_iff (by omega)] at h
-    exact h
-  | succ =>
-    rw [evaln_succ_succ_iff (by omega)] at h
-    change (x : ℕ) = n + 1
-    exact h
+  | zero => exact (evaln_succ_zero_iff (by omega)).1 h
+  | succ => exact (evaln_succ_succ_iff (by omega)).1 h
   | left =>
     rw [evaln_succ_left_iff (by omega)] at h
-    refine ⟨⟨(n : ℕ).unpair.2, lt_of_le_of_lt (Nat.unpair_right_le _) n.2⟩, ?_⟩
-    change Nat.pair x _ = n
-    rw [h, Nat.pair_unpair]
+    exact ⟨⟨_, hr⟩, show Nat.pair x _ = n by rw [h, Nat.pair_unpair]⟩
   | right =>
     rw [evaln_succ_right_iff (by omega)] at h
-    refine ⟨⟨(n : ℕ).unpair.1, lt_of_le_of_lt (Nat.unpair_left_le _) n.2⟩, ?_⟩
-    change Nat.pair _ x = n
-    rw [h, Nat.pair_unpair]
+    exact ⟨⟨_, hl⟩, show Nat.pair _ x = n by rw [h, Nat.pair_unpair]⟩
   | pair cf cg =>
     have h1 := Code.encode_lt_pair cf cg
-    rw [evaln_succ_pair_iff (by omega)] at h
-    obtain ⟨a, b, ha, hb, hab⟩ := h
+    obtain ⟨a, b, ha, hb, hab⟩ := (evaln_succ_pair_iff (by omega)).1 h
     rw [← hk'] at ha hb
-    refine ⟨⟨a, hout hkK (by omega) ha⟩, ⟨b, hout hkK (by omega) hb⟩, ?_, ?_, ?_⟩
-    · simpa [hkK] using ha
-    · simpa [hkK] using hb
-    · exact hab
+    exact ⟨⟨a, hout hkK (by omega) ha⟩, ⟨b, hout hkK (by omega) hb⟩, hev hkK ha, hev hkK hb, hab⟩
   | comp cf cg =>
     have h1 := Code.encode_lt_comp cf cg
-    rw [evaln_succ_comp_iff (by omega)] at h
-    obtain ⟨y, hy, hx⟩ := h
+    obtain ⟨y, hy, hx⟩ := (evaln_succ_comp_iff (by omega)).1 h
     rw [← hk'] at hy hx
-    refine ⟨⟨y, hout hkK (by omega) hy⟩, ?_, ?_⟩
-    · simpa [hkK] using hy
-    · simpa [hkK] using hx
+    exact ⟨⟨y, hout hkK (by omega) hy⟩, hev hkK hy, hev hkK hx⟩
   | prec cf cg =>
     have h1 := Code.encode_lt_prec cf cg
-    rw [evaln_succ_prec_iff (by omega)] at h
-    refine ⟨⟨(n : ℕ).unpair.1, lt_of_le_of_lt (Nat.unpair_left_le _) n.2⟩,
-      ⟨(n : ℕ).unpair.2, lt_of_le_of_lt (Nat.unpair_right_le _) n.2⟩,
-      (Nat.pair_unpair (n : ℕ) :), ?_⟩
+    rw [evaln_succ_prec_iff (by omega), ← hk'] at h
+    refine ⟨⟨_, hl⟩, ⟨_, hr⟩, (Nat.pair_unpair (n : ℕ) :), ?_⟩
     rcases h with ⟨hy0, hx⟩ | ⟨y', hy', i, hi, hx⟩
-    · rw [← hk'] at hx
-      exact Or.inl ⟨hy0, by simpa [hkK] using hx⟩
-    · rw [← hk'] at hx
-      have hiN : i < N := hout (by omega) hc hi
-      have htN := hin (by omega : k' ≤ K) hi
+    · exact Or.inl ⟨hy0, hev hkK hx⟩
+    · have htN := hin (by omega : k' ≤ K) hi
       have huN := hin hkK hx
-      have hsN : Nat.pair y' i < N :=
-        lt_of_le_of_lt (Nat.right_le_pair _ _) huN
-      have := Nat.unpair_right_le (n : ℕ)
-      have := n.2
-      refine Or.inr ⟨⟨y', by omega⟩, ⟨k', by omega⟩, ⟨_, htN⟩, ⟨i, hiN⟩, ⟨_, hsN⟩, ⟨_, huN⟩,
-        ?_, ?_, rfl, ?_, rfl, rfl, ?_⟩
-      · change (n : ℕ).unpair.2 = y' + 1
-        exact hy'
-      · change (k : ℕ) = k' + 1
-        exact hk'
-      · simpa [show k' ≤ K by omega] using hi
-      · simpa [hkK] using hx
+      refine Or.inr ⟨⟨y', by omega⟩, ⟨k', by omega⟩, ⟨_, htN⟩, ⟨i, hout (by omega) hc hi⟩,
+        ⟨_, lt_of_le_of_lt (Nat.right_le_pair _ _) huN⟩, ⟨_, huN⟩, hy', hk', rfl,
+        hev (show k' ≤ K by omega) hi, rfl, rfl, hev hkK hx⟩
   | rfind' cf =>
     have h1 := Code.encode_lt_rfind' cf
-    rw [evaln_succ_rfind_iff (by omega)] at h
-    obtain ⟨w, hw, hcase⟩ := h
+    obtain ⟨w, hw, hcase⟩ := (evaln_succ_rfind_iff (by omega)).1 h
     rw [← hk'] at hw
-    refine ⟨⟨(n : ℕ).unpair.1, lt_of_le_of_lt (Nat.unpair_left_le _) n.2⟩,
-      ⟨(n : ℕ).unpair.2, lt_of_le_of_lt (Nat.unpair_right_le _) n.2⟩,
-      ⟨w, hout hkK (by omega) hw⟩, (Nat.pair_unpair (n : ℕ) :), by simpa [hkK] using hw, ?_⟩
+    refine ⟨⟨_, hl⟩, ⟨_, hr⟩, ⟨w, hout hkK (by omega) hw⟩, (Nat.pair_unpair (n : ℕ) :),
+      hev hkK hw, ?_⟩
     rcases hcase with ⟨hw0, hx⟩ | ⟨hw0, hx⟩
     · exact Or.inl ⟨hw0, Fin.ext hx⟩
     · have htN := hin (by omega : k' ≤ K) hx
-      have hjN : (n : ℕ).unpair.2 + 1 < N := lt_of_le_of_lt (Nat.right_le_pair _ _) htN
-      refine Or.inr ⟨hw0, ⟨k', by omega⟩, ⟨_, hjN⟩, ⟨_, htN⟩, ?_, rfl, rfl, ?_⟩
-      · change (k : ℕ) = k' + 1
-        exact hk'
-      · simpa [show k' ≤ K by omega] using hx
+      exact Or.inr ⟨hw0, ⟨k', by omega⟩, ⟨_, lt_of_le_of_lt (Nat.right_le_pair _ _) htN⟩,
+        ⟨_, htN⟩, hk', rfl, rfl, hev (show k' ≤ K by omega) hx⟩
 
 end StdInterp
 

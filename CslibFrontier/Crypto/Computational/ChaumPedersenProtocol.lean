@@ -148,7 +148,7 @@ noncomputable def chaumPedersenCommitWord :
     let s ← F.sampleExp n d
     return (encPair encBits encBits
         (F.smul (d, s, F.encode d (F.generator d)),
-          F.smul (d, s, unframe y)),
+          F.smul (d, s, undelimit y)),
       (s % F.order d).bits)
 
 /-- The Chaum–Pedersen Sigma protocol ([BonehShoup2023], Section 19.5.2, Figure 19.7, p. 777) with
@@ -208,9 +208,9 @@ noncomputable def chaumPedersenSimulateWord :
     let s ← F.sampleExp n d
     return (encPair encBits encBits
         (F.add (d, F.smul (d, s, F.encode d (F.generator d)),
-          F.smul (d, F.order d - ofBits c % F.order d, unframe (dropFrame y))),
-        F.add (d, F.smul (d, s, unframe y),
-          F.smul (d, F.order d - ofBits c % F.order d, dropFrame (dropFrame y)))),
+          F.smul (d, F.order d - ofBits c % F.order d, undelimit (dropDelimited y))),
+        F.add (d, F.smul (d, s, undelimit y),
+          F.smul (d, F.order d - ofBits c % F.order d, dropDelimited (dropDelimited y)))),
       (s % F.order d).bits)
 
 /-! ### Special soundness -/
@@ -270,7 +270,7 @@ theorem eval_chaumPedersenCommitWord (i : ℕ × F.Desc) (β : ZMod (F.order i.2
         (u, v, w) from rfl,
     chaumPedersenCommitWord, ProbComp.eval_bind, chaumPedersenCommit, linearProbCommit,
     ProbComp.eval_map, ProbComp.eval_map, PMF.map_comp, PMF.map_comp]
-  simp only [ProbComp.eval_pure, unframe_encPair, encodeEmbedding, Function.Embedding.coeFn_mk,
+  simp only [ProbComp.eval_pure, undelimit_encPair, encodeEmbedding, Function.Embedding.coeFn_mk,
     F.smul_encode]
   rw [← PMF.bind_pure_comp]
   congr 1 with s : 1
@@ -316,7 +316,8 @@ theorem eval_chaumPedersenSimulateWord (i : ℕ × F.Desc)
     show (F.chaumPedersenEncoding.challenge (n, d)) c = encNat c.val from rfl,
     chaumPedersenSimulateWord, ProbComp.eval_bind, chaumPedersenSimulator, ProbComp.eval_map,
     ProbComp.eval_map, PMF.map_comp, PMF.map_comp]
-  simp only [ProbComp.eval_pure, encNat_apply, ofBits_bits, unframe_encPair, dropFrame_encPair,
+  simp only [ProbComp.eval_pure, encNat_apply, ofBits_bits, undelimit_encPair,
+    dropDelimited_encPair,
     encodeEmbedding, Function.Embedding.coeFn_mk, F.smul_encode, F.add_encode,
     ZMod.natCast_sub_mod_eq_neg, ZMod.natCast_zmod_val, neg_smul, ← sub_eq_add_neg]
   rw [← PMF.bind_pure_comp]

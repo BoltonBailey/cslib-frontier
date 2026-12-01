@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -125,13 +126,12 @@ theorem evalRand_haltedSet_mono (w : ℕ) (p : Program B r) (s : State r) :
     Monotone fun T => (evalRand w p T s).toOuterMeasure (RandCfg.haltedSet r) := by
   refine monotone_nat_of_le_succ fun T => ?_
   conv_rhs => rw [evalRand, runRand_add w p T 1, ProbComp.eval_bind]
-  simp only [runRand_succ, runRand_zero, bind_pure, PMF.toOuterMeasure_bind_apply]
-  rw [evalRand, PMF.toOuterMeasure_apply]
-  refine tsum_le_tsum fun cfg => ?_
-  by_cases hcfg : cfg ∈ RandCfg.haltedSet r
-  · obtain ⟨v, d, rfl⟩ := hcfg
-    simp [Set.indicator_of_mem, stepRand_halted, PMF.toOuterMeasure_pure_apply, RandCfg.haltedSet]
-  · simp [Set.indicator_of_notMem hcfg]
+  simp only [runRand_succ, runRand_zero, bind_pure]
+  refine (le_of_eq (mul_one _).symm).trans ?_
+  refine Cslib.Probability.PMF.toOuterMeasure_bind_ge_mul_ennreal _ _ _ _ le_rfl ?_
+  intro cfg _ hhalt
+  obtain ⟨v, d, rfl⟩ := hhalt
+  simp [stepRand_halted, PMF.toOuterMeasure_pure_apply, RandCfg.haltedSet]
 
 /-- Any worst-case bounded execution halts almost surely. -/
 theorem RandHaltsWithin.almostSurelyHalts {w T : ℕ} {p : Program B r} {s : State r}
@@ -686,13 +686,10 @@ private theorem tsum_expectedStepsWithin_le_of_step (w : ℕ) {p : Program B r}
     (hstep : ∀ y, stepRand w p (.running ⟨pc_from, y⟩) = pure (.running ⟨pc_to, y⟩))
     (μ : PMF (Data r)) (N : ℕ) :
     (∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc_from, y⟩)) ≤
-      1 + ∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc_to, y⟩) := by
-  calc
-    (∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc_from, y⟩))
-      ≤ ∑' y, μ y * (1 + expectedStepsWithin w p N (.running ⟨pc_to, y⟩)) :=
-        tsum_le_tsum fun y => mul_le_mul_right (expectedStepsWithin_le_of_step (hstep y) N) _
-    _ = 1 + ∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc_to, y⟩) := by
-        simp_rw [mul_add, tsum_add, mul_one, μ.tsum_coe]
+      1 + ∑' y, μ y * expectedStepsWithin w p N (.running ⟨pc_to, y⟩) :=
+  (Cslib.Probability.PMF.tsum_mul_mono_support μ
+    fun y _ => expectedStepsWithin_le_of_step (hstep y) N).trans_eq
+      (Cslib.Probability.PMF.tsum_mul_add_of_support μ fun _ _ => rfl)
 
 private theorem evalRand_faulted_eq_zero_of_step {w : ℕ} {p : Program B r} {s s' : State r}
     (hstep : stepRand w p (.running s) = pure (.running s')) {T : ℕ}
@@ -916,7 +913,7 @@ theorem loopExitPMF_of_not_holds {cond : Cond r} {μ_body : Data r → PMF (Data
           PMF.pure x y by simp [this]
       intro K; rw [loopIterPMF_of_not_holds hc]
       by_cases hyx : y = x <;> simp [hyx, hc, PMF.pure_apply]
-  ext y; rw [loopExitPMF_apply_of_hasSum (hfun ▸ (PMF.pure x).2), congrFun hfun y]
+  ext y; rw [loopExitPMF_apply_of_hasSum (hfun ▸ (PMF.pure x).property), congrFun hfun y]
 
 theorem loopExitPMF_of_holds {cond : Cond r} {I Q : Data r → Prop}
     {μ_body : Data r → PMF (Data r)} {p_exit : ℝ≥0∞}
@@ -1399,7 +1396,7 @@ private theorem expectedStepsWithin_loop_geometric {I Q : Data r → Prop}
               ∑' y, loopExitPMF cond μ_body z y * K_cont y :=
           (Cslib.Probability.PMF.tsum_mul_mono_support (μ_body z) fun u hu =>
             ihn (Nat.le_of_succ_le hn) u (hinv z hIz hcz u hu)).trans_eq <| by
-            simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, (μ_body z).tsum_coe, one_mul,
+            simp_rw [mul_add, tsum_add, Cslib.Probability.PMF.tsum_mul_const,
               loopExitPMF_of_holds hp_pos hp_top hinv hp_exit hIz hcz,
               Cslib.Probability.PMF.tsum_bind_mul]
         have hdrift := pmf_step_drift_bound (μ_body z) cond (C := B_body + 2)

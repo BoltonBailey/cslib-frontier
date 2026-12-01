@@ -137,8 +137,8 @@ theorem lowDegreePart_of_card_le {k : ℕ} (hk : Fintype.card ι ≤ k) (f : (ι
 theorem lpNorm_two_lowDegreePart_sq (k : ℕ) (f : (ι → Bool) → ℝ) :
     lpNorm 2 (lowDegreePart k f) ^ 2 = ∑ S with #S ≤ k, fourierCoeff f S ^ 2 := by
   rw [lpNorm_two_sq, expect_sq_eq_sum_fourierCoeff_sq]
-  simp only [fourierCoeff_lowDegreePart, ite_pow, zero_pow two_ne_zero, sum_ite, sum_const_zero,
-    add_zero]
+  rw [sum_filter]
+  simp only [fourierCoeff_lowDegreePart, ite_pow, zero_pow two_ne_zero]
 
 /-- Taking the low-degree part does not increase the `L²` norm. -/
 theorem lpNorm_two_lowDegreePart_le (k : ℕ) (f : (ι → Bool) → ℝ) :

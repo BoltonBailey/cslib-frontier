@@ -49,19 +49,19 @@ namespace Turing.MultiTapeTM.ComputableInO
 open Cslib.Turing
 
 /-- Dropping `n` frames does not lengthen a word. -/
-private theorem length_dropFrame_iterate_le (n : ℕ) (w : List Bool) :
-    (dropFrame^[n] w).length ≤ w.length := by
+private theorem length_dropDelimited_iterate_le (n : ℕ) (w : List Bool) :
+    (dropDelimited^[n] w).length ≤ w.length := by
   induction n generalizing w with
   | zero => exact le_rfl
-  | succ n ih => exact (ih _).trans (length_dropFrame_le w)
+  | succ n ih => exact (ih _).trans (length_dropDelimited_le w)
 
 /-- Dropping a fixed number of frames is linear. -/
-private theorem dropFrame_iterate (n : ℕ) :
-    ComputableInO (dropFrame^[n]) encBits encBits (fun w => (encBits w).length)
+private theorem dropDelimited_iterate (n : ℕ) :
+    ComputableInO (dropDelimited^[n]) encBits encBits (fun w => (encBits w).length)
       fun w => (encBits w).length := by
   induction n with
   | zero => exact id'
-  | succ n ih => rw [Function.iterate_succ']; exact dropFrame' ih
+  | succ n ih => rw [Function.iterate_succ']; exact dropDelimited' ih
 
 /-- A quadratic-time, linear-space computation after a linear computation that does not lengthen
 its input. -/
@@ -221,15 +221,15 @@ private theorem decodeCellO : ComputableInO MultiTapeTM.decodeCell encBits (encO
 /-- **Decoding a two-sided tape within quadratic time and linear space.** -/
 theorem decodeBiTape : ComputableInO MultiTapeTM.decodeBiTape encBits (encBiTape encBool)
     (fun w => (w.length + 1) ^ 2) fun w => w.length := by
-  have hcell : ComputableInO (fun w => MultiTapeTM.decodeCell (unframe w)) encBits
+  have hcell : ComputableInO (fun w => MultiTapeTM.decodeCell (undelimit w)) encBits
       (encOption encBool) (fun w => (w.length + 1) ^ 2) fun w => w.length :=
-    (decodeCellO.comp_linear (unframe' id')).mono_le
+    (decodeCellO.comp_linear (undelimit' id')).mono_le
       (fun w => by simp only [encBits_apply]; nlinarith)
       fun w => by simp only [encBits_apply, le_refl]
-  have hleft := comp_shrink decodeStackTape (unframe' (dropFrame' id'))
-    fun w => (length_unframe_le _).trans (length_dropFrame_le _)
-  have hright := comp_shrink decodeStackTape (dropFrame' (dropFrame' id'))
-    fun w => (length_dropFrame_le _).trans (length_dropFrame_le _)
+  have hleft := comp_shrink decodeStackTape (undelimit' (dropDelimited' id'))
+    fun w => (length_undelimit_le _).trans (length_dropDelimited_le _)
+  have hright := comp_shrink decodeStackTape (dropDelimited' (dropDelimited' id'))
+    fun w => (length_dropDelimited_le _).trans (length_dropDelimited_le _)
   exact ((hcell.prod (hleft.prod hright)).of_enc_eq (encC := encBiTape encBool)
     (g := MultiTapeTM.decodeBiTape) fun _ => rfl).mono 3 (fun _ => by nlinarith)
     fun _ => by omega
@@ -239,9 +239,9 @@ theorem decodeTapes (k : ℕ) : ComputableInO (MultiTapeTM.decodeTapes k) encBit
     (encPi (encBiTape encBool)) (fun w => (w.length + 1) ^ 2) fun w => w.length := by
   have h := pi (Index := Fin k) (values := MultiTapeTM.decodeTapes k) fun i =>
     comp_shrink (f := MultiTapeTM.decodeBiTape)
-      (g := fun w => unframe (dropFrame^[(Fintype.equivFin (Fin k) i).val] w)) decodeBiTape
-      (unframe' (dropFrame_iterate _))
-      fun w => (length_unframe_le _).trans (length_dropFrame_iterate_le _ w)
+      (g := fun w => undelimit (dropDelimited^[(Fintype.equivFin (Fin k) i).val] w)) decodeBiTape
+      (undelimit' (dropDelimited_iterate _))
+      fun w => (length_undelimit_le _).trans (length_dropDelimited_iterate_le _ w)
   refine h.mono (k + 1) (fun w => ?_) fun w => ?_ <;>
   · simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, encBits_apply]
     nlinarith
@@ -254,16 +254,17 @@ variable {k : ℕ} {State : Type} [Finite State]
 theorem decodeFiniteCfg :
     ComputableInO (MultiTapeTM.decodeFiniteCfg (k := k) (State := State)) encBits encFiniteCfg
       (fun w => (w.length + 1) ^ 2) fun w => (w.length + 1) ^ 2 := by
-  have hstate := (unaryMin (bitsLengthUnary' (unframe' (dropFrame' id')))
+  have hstate := (unaryMin (bitsLengthUnary' (undelimit' (dropDelimited' id')))
     (const (Nat.card (Option State) - 1))).of_enc_eq (encC := encFinite (Option State))
-    (g := fun w => decodeState (State := State) (unframe (dropFrame w)).length)
+    (g := fun w => decodeState (State := State) (undelimit (dropDelimited w)).length)
     fun _ => encFinite_decodeState _
-  have hpos := unaryMin (bitsLengthUnary' (unframe' (dropFrame' (dropFrame' id'))))
-    (unarySucc'.comp_linear (bitsLengthUnary' (unframe' id')))
-  have htapes := comp_shrink (decodeTapes k) (unframe' (dropFrame' (dropFrame' (dropFrame' id'))))
-    fun w => (length_unframe_le _).trans (length_dropFrame_iterate_le 3 w)
-  have hout := dropFrame' (dropFrame' (dropFrame' (dropFrame' id')))
-  exact (((unframe' id').prod (hstate.prod (hpos.prod (htapes.prod hout)))).of_enc_eq
+  have hpos := unaryMin (bitsLengthUnary' (undelimit' (dropDelimited' (dropDelimited' id'))))
+    (unarySucc'.comp_linear (bitsLengthUnary' (undelimit' id')))
+  have htapes := comp_shrink (decodeTapes k) (undelimit' (dropDelimited'
+    (dropDelimited' (dropDelimited' id'))))
+    fun w => (length_undelimit_le _).trans (length_dropDelimited_iterate_le 3 w)
+  have hout := dropDelimited' (dropDelimited' (dropDelimited' (dropDelimited' id')))
+  exact (((undelimit' id').prod (hstate.prod (hpos.prod (htapes.prod hout)))).of_enc_eq
     (encC := encFiniteCfg) (g := MultiTapeTM.decodeFiniteCfg) fun _ => rfl).mono 5
     (fun _ => by simp only [encBits_apply]; nlinarith)
     fun _ => by simp only [encBits_apply]; nlinarith
@@ -274,24 +275,24 @@ theorem length_encFiniteCfg_decodeFiniteCfg_le : ∃ c, ∀ w : List Bool,
       c * (w.length + 1) := by
   obtain ⟨c, hc⟩ := (decodeTapes k).length_le
   refine ⟨2 * c + 2 * Nat.card (Option State) + 12, fun w => ?_⟩
-  have h1 := length_unframe_le w
-  have h2 := hc (unframe (dropFrame (dropFrame (dropFrame w))))
-  have h3 : (unframe (dropFrame (dropFrame (dropFrame w)))).length ≤ w.length :=
-    (length_unframe_le _).trans (length_dropFrame_iterate_le 3 w)
-  have h4 : (dropFrame (dropFrame (dropFrame (dropFrame w)))).length ≤ w.length :=
-    length_dropFrame_iterate_le 4 w
-  have h5 := Nat.min_le_right (unframe (dropFrame w)).length (Nat.card (Option State) - 1)
-  have h6 := Nat.min_le_right (unframe (dropFrame (dropFrame w))).length
-    ((unframe w).length + 1)
+  have h1 := length_undelimit_le w
+  have h2 := hc (undelimit (dropDelimited (dropDelimited (dropDelimited w))))
+  have h3 : (undelimit (dropDelimited (dropDelimited (dropDelimited w)))).length ≤ w.length :=
+    (length_undelimit_le _).trans (length_dropDelimited_iterate_le 3 w)
+  have h4 : (dropDelimited (dropDelimited (dropDelimited (dropDelimited w)))).length ≤ w.length :=
+    length_dropDelimited_iterate_le 4 w
+  have h5 := Nat.min_le_right (undelimit (dropDelimited w)).length (Nat.card (Option State) - 1)
+  have h6 := Nat.min_le_right (undelimit (dropDelimited (dropDelimited w))).length
+    ((undelimit w).length + 1)
   have h7 := Nat.mul_le_mul_left c (Nat.add_le_add_right h3 1)
   have h8 := Nat.sub_le (Nat.card (Option State)) 1
   simp only [encFiniteCfg_apply, length_encPair, encBits_apply, encUnary_apply,
     List.length_replicate, MultiTapeTM.decodeFiniteCfg, encFinite_decodeState] at h2 ⊢
   nlinarith
 
-private theorem length_unframe_tail_le (code : List Bool) :
-    (unframe code.tail).length ≤ code.length :=
-  (length_unframe_le _).trans (by simp only [List.length_tail]; omega)
+private theorem length_undelimit_tail_le (code : List Bool) :
+    (undelimit code.tail).length ≤ code.length :=
+  (length_undelimit_le _).trans (by simp only [List.length_tail]; omega)
 
 /-- **Reading the view of a code within quadratic time and space.** -/
 theorem decodeView : ComputableInO (MultiTapeNTM.decodeView (k := k) (State := State)) encBits
@@ -300,14 +301,14 @@ theorem decodeView : ComputableInO (MultiTapeNTM.decodeView (k := k) (State := S
   have hc := (ComputableInDegree.headD (enc₁ := encBool) (enc := encBits) true).inO_one
   have htail := (ComputableInDegree.tail (enc₁ := encBool) (enc := encBits)).inO_one
   have hcfg : ComputableInO
-      (fun code => MultiTapeTM.decodeFiniteCfg (k := k) (State := State) (unframe code.tail))
+      (fun code => MultiTapeTM.decodeFiniteCfg (k := k) (State := State) (undelimit code.tail))
       encBits encFiniteCfg (fun code => (code.length + 1) ^ 2)
       fun code => (code.length + 1) ^ 2 :=
-    ((decodeFiniteCfg (k := k) (State := State)).comp (unframe' htail)).mono 2 (fun code => by
-        have h := Nat.pow_le_pow_left (Nat.add_le_add_right (length_unframe_tail_le code) 1) 2
+    ((decodeFiniteCfg (k := k) (State := State)).comp (undelimit' htail)).mono 2 (fun code => by
+        have h := Nat.pow_le_pow_left (Nat.add_le_add_right (length_undelimit_tail_le code) 1) 2
         simp only [encBits_apply] at *
         nlinarith) fun code => by
-      have h := Nat.pow_le_pow_left (Nat.add_le_add_right (length_unframe_tail_le code) 1) 2
+      have h := Nat.pow_le_pow_left (Nat.add_le_add_right (length_undelimit_tail_le code) 1) 2
       simp only [encBits_apply] at *
       nlinarith
   have hsome := some'.comp_linear hcfg
@@ -329,8 +330,8 @@ theorem length_encOption_decodeView_le : ∃ c, ∀ code : List Bool,
   rw [MultiTapeNTM.decodeView_eq]
   split_ifs
   · simp
-  · have h := hc (unframe code.tail)
-    have hle := Nat.mul_le_mul_left c (Nat.add_le_add_right (length_unframe_tail_le code) 1)
+  · have h := hc (undelimit code.tail)
+    have hle := Nat.mul_le_mul_left c (Nat.add_le_add_right (length_undelimit_tail_le code) 1)
     simp only [encOption_some, List.length_cons]
     nlinarith
 

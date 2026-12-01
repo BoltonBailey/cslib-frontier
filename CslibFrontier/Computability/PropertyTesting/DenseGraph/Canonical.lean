@@ -17,6 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -318,11 +319,12 @@ private theorem exists_perm_extend {n s : ℕ} (hs : s ≤ n) (φ : Fin s ↪ Fi
     ∃ ρ : Equiv.Perm (Fin n), ∀ i : Fin s, ρ (Fin.castLE hs i) = φ i := by
   classical
   let e₀ : {x : Fin n // x.val < s} ≃ Fin s :=
-    ⟨fun x => ⟨x.1.val, x.2⟩, fun i => ⟨Fin.castLE hs i, i.2⟩, fun _ => rfl, fun _ => rfl⟩
+    ⟨fun x => ⟨x.val.val, x.property⟩, fun i => ⟨Fin.castLE hs i, i.isLt⟩, fun _ => rfl,
+      fun _ => rfl⟩
   let e : {x : Fin n // x.val < s} ≃ {y : Fin n // y ∈ Set.range φ} :=
     e₀.trans (Equiv.ofInjective φ φ.injective)
   refine ⟨e.extendSubtype, fun i => ?_⟩
-  rw [Equiv.extendSubtype_apply_of_mem e _ i.2]
+  rw [Equiv.extendSubtype_apply_of_mem e _ i.isLt]
   rfl
 
 /-- A canonical tester accepts every graph with property `P` with probability one if and only if
@@ -546,17 +548,14 @@ private theorem Good.mono {P : SimpleGraph (Fin n) → Prop} {G : SimpleGraph (F
 private theorem Good.of_min {P : SimpleGraph (Fin n) → Prop} {G : SimpleGraph (Fin n)}
     {σ : Equiv.Perm (Fin n)} {k : ℕ} (h : Good P G σ (min k n)) : Good P G σ k := by
   obtain ⟨H, hH, hadj⟩ := h
-  exact ⟨H, hH, fun i j hi hj => hadj i j (lt_min hi i.2) (lt_min hj j.2)⟩
+  exact ⟨H, hH, fun i j hi hj => hadj i j (lt_min hi i.isLt) (lt_min hj j.isLt)⟩
 
 private theorem toOuterMeasure_bind_le_bind_apply {α β γ : Type*} (p : PMF α) (f : α → PMF β)
     (g : α → PMF γ) (s : Set β) (b : γ)
     (h : ∀ a ∈ p.support, (f a).toOuterMeasure s ≤ g a b) :
     (p.bind f).toOuterMeasure s ≤ (p.bind g) b := by
   rw [PMF.toOuterMeasure_bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun a => ?_
-  by_cases ha : a ∈ p.support
-  · exact mul_le_mul_right (h a ha) _
-  · simp [(PMF.apply_eq_zero_iff p a).2 ha]
+  exact Cslib.Probability.PMF.tsum_mul_mono_support p h
 
 private theorem bind_apply_eq_zero_of_mem_support {α β : Type*} {p : PMF α} {f : α → PMF β} {b : β}
     (h : p.bind f b = 0) {a : α} (ha : a ∈ p.support) : f a b = 0 := by
@@ -604,15 +603,11 @@ private theorem toOuterMeasure_good_le [NeZero n] {P : SimpleGraph (Fin n) → P
       intro e₁ he₁ e₂ he₂
       obtain ⟨i, hi, hi'⟩ := exists_mem_posCache hlen he₁
       obtain ⟨j, hj, hj'⟩ := exists_mem_posCache hlen he₂
-      have hσi : σ i = e₁.2 := hσc _ hi'
-      have hσj : σ j = e₂.2 := hσc _ hj'
-      have h₁ : (π.trans σ.symm) e₁.1 = i := by
-        rw [Equiv.trans_apply, hπ e₁ he₁, Equiv.symm_apply_eq]
-        exact hσi.symm
-      have h₂ : (π.trans σ.symm) e₂.1 = j := by
-        rw [Equiv.trans_apply, hπ e₂ he₂, Equiv.symm_apply_eq]
-        exact hσj.symm
-      rw [comap_adj, h₁, h₂, hadj i j (by omega) (by omega), hσi, hσj]
+      have hmap {e : Fin n × Fin n} (he : e ∈ c) {i : Fin n} (hi : (i, e.2) ∈ posCache c) :
+          (π.trans σ.symm) e.1 = i := by
+        rw [Equiv.trans_apply, hπ e he, Equiv.symm_apply_eq, hσc _ hi]
+      rw [comap_adj, hmap he₁ hi', hmap he₂ hj', hadj i j (by omega) (by omega), hσc _ hi',
+        hσc _ hj']
   | liftBind q cont m hcont ih =>
     rcases q with k | ⟨u, v⟩
     · simp only [Sum.elim_inl, add_zero, OracleComp.evalWith_bind,
@@ -654,13 +649,8 @@ private theorem toOuterMeasure_good_le [NeZero n] {P : SimpleGraph (Fin n) → P
           hA e₁ (hsub₂ _ (hsub₁ _ he₁)) e₂ (hsub₂ _ (hsub₁ _ he₂))
         have hadj : H.Adj u v ↔ G.Adj p₁.1 p₂.1 := hA _ (hsub₂ _ hu₁) _ hv₂'
         have h0 := hfalse H hH hA'
-        rw [OracleComp.evalWith_bind, OracleComp.evalWith_query] at h0
-        have hq : OracleComp.sumHandler ProbComp.unifOracle (adjOracle H) (Sum.inr (u, v)) =
-            PMF.pure (decide (G.Adj p₁.1 p₂.1)) :=
-          by rw [OracleComp.sumHandler_inr, adjOracle_apply]
-             exact congrArg PMF.pure (decide_eq_decide.mpr hadj)
-        rw [hq, PMF.pure_bind] at h0
-        exact h0
+        rwa [OracleComp.evalWith_bind, OracleComp.evalWith_query, OracleComp.sumHandler_inr,
+          adjOracle_apply, decide_eq_decide.mpr hadj, PMF.pure_bind] at h0
 
 private theorem toOuterMeasure_good_le_one_third [NeZero n] {P : SimpleGraph (Fin n) → Prop}
     (hP : IsInvariant P) {T : Tester n} {ε : ℝ} {q : ℕ} (hT : IsOneSidedTester T P ε q)
@@ -691,7 +681,7 @@ private theorem inducedOf_comap_iff_good {n s : ℕ} (hs : s ≤ n) {P : SimpleG
     rw [comap_adj, hi', hj']
     exact f.map_adj_iff
   · rintro ⟨H, hH, hadj⟩
-    exact ⟨H, hH, ⟨⟨Fin.castLEEmb hs, fun {a b} => hadj _ _ a.2 b.2⟩⟩⟩
+    exact ⟨H, hH, ⟨⟨Fin.castLEEmb hs, fun {a b} => hadj _ _ a.isLt b.isLt⟩⟩⟩
 
 open Classical in
 /-- **Canonical testers**, the one-sided half of [Goldreich and Trevisan, Theorem 2 and

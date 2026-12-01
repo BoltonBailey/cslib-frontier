@@ -82,10 +82,8 @@ theorem step_rank_le (mass : α → List Bool → ℕ) (depth : α → ℕ) (s :
   split_ifs <;> simp only [Nat.sub_le, le_refl]
 
 @[simp] theorem iterate_step_input (mass : α → List Bool → ℕ) (depth : α → ℕ)
-    (n : ℕ) (s : State α) : ((step mass depth)^[n] s).input = s.input := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [Function.iterate_succ_apply', step_input, ih]
+    (n : ℕ) (s : State α) : ((step mass depth)^[n] s).input = s.input :=
+  congrFun (Function.iterate_invariant (funext (step_input mass depth)) n) s
 
 /-- The prefix accumulated by the loop is the recursive decoder's output, appended to the
 initial prefix. The depth condition guarantees that each requested split is active. -/
@@ -96,21 +94,11 @@ theorem iterate_step_prefix (mass : α → List Bool → ℕ) (depth : α → �
   | zero => simp [decode]
   | succ n ih =>
     have hactive : pre.length < depth a := by omega
-    have hstep : step mass depth (a, pre, rank) =
-        if rank < mass a (pre ++ [false]) then (a, pre ++ [false], rank)
-        else (a, pre ++ [true], rank - mass a (pre ++ [false])) := by
-      simp only [step, hactive, ite_true]
-    rw [Function.iterate_succ_apply, hstep]
-    simp only [decode]
-    split_ifs
-    · rw [ih (pre ++ [false]) rank (by
-        simp only [List.length_append, List.length_singleton]
-        omega)]
-      simp only [List.append_assoc, List.singleton_append]
-    · rw [ih (pre ++ [true]) (rank - mass a (pre ++ [false])) (by
-        simp only [List.length_append, List.length_singleton]
-        omega)]
-      simp only [List.append_assoc, List.singleton_append]
+    rw [Function.iterate_succ_apply]
+    simp only [step, hactive, ite_true, decode]
+    split_ifs <;>
+      rw [ih _ _ (by simp only [List.length_append, List.length_singleton]; omega),
+        List.append_assoc, List.singleton_append]
 
 private theorem state_length_step_le (enc : α ↪ List Bool) (mass : α → List Bool → ℕ)
     (depth : α → ℕ) (s : State α) :
@@ -152,16 +140,15 @@ private theorem finish_polyTime {enc : α ↪ List Bool} {depth : α → ℕ}
       (stateEncoding enc) := by
   open ComputableInPolyTime in
     have hstate := fst (stateEncoding enc) encNat
-    have hinput := hstate.fst'
     have hprefix := hstate.snd'.fst'
     have hrank := hstate.snd'.snd'
     have hleft := snd (stateEncoding enc) encNat
-    have hfalse := hinput.prod ((bitsAppend hprefix (const [false])).prod hrank)
-    have htrue := hinput.prod ((bitsAppend hprefix (const [true])).prod
-      (binary_sub.comp (hrank.prod hleft)))
-    have hsplit := (binary_lt.comp (hrank.prod hleft)).ite hfalse htrue
-    have hactive := binary_lt.comp ((length_polyTime.comp hprefix).prod (hd.comp hinput))
-    refine (hactive.ite hsplit hstate).of_enc_eq fun p => ?_
+    have hsplit := (binary_lt.comp (hrank.prod hleft)).ite
+      (hstate.fst'.prod ((bitsAppend hprefix (const [false])).prod hrank))
+      (hstate.fst'.prod ((bitsAppend hprefix (const [true])).prod
+        (binary_sub.comp (hrank.prod hleft))))
+    refine ((binary_lt.comp ((length_polyTime.comp hprefix).prod
+      (hd.comp hstate.fst'))).ite hsplit hstate).of_enc_eq fun p => ?_
     simp only [finish, stateEncoding, Function.comp_def, decide_eq_true_eq]
 
 private theorem initial_polyTime {enc : α ↪ List Bool} {rank : α → ℕ}
@@ -227,6 +214,8 @@ theorem nativeCertificate_expTimePolySpace {enc : α ↪ List Bool}
       (stateEncoding enc ((step mass depth)^[j] (a, [], rank a))).length ≤ B a :=
     (state_length_iterate_le enc mass depth j (a, [], rank a)).trans
       (Nat.add_le_add_left (Nat.mul_le_mul_left 2 hj) _)
+  have hpow (a : α) (j : ℕ) (hj : j ≤ depth a) :=
+    Nat.pow_le_pow_left (Nat.add_le_add_right (hstate a j hj) 1) d
   have hloop := NativeCertificate.ExpTimePolySpace.iterate_of_bounds
     (NativeCertificate.ofPolyTime hd) (NativeCertificate.ofPolyTime (initial_polyTime hr))
     (stepCertificate hd cm) (NativeCertificate.ofPolyTime_isPolynomial hd)
@@ -240,10 +229,10 @@ theorem nativeCertificate_expTimePolySpace {enc : α ↪ List Bool}
       calc _ ≤ C * 2 ^ E a *
             ((stateEncoding enc ((step mass depth)^[j] (a, [], rank a))).length + 1) ^ d := h
         _ ≤ C * 2 ^ E a * (B a + 1) ^ d :=
-            Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right (hstate a j hj) 1) d)
+            Nat.mul_le_mul_left _ (hpow a j hj)
         _ = _ := by ring)
     (fun a j hj => (hround ((step mass depth)^[j] (a, [], rank a))).2.trans
-      (Nat.mul_le_mul_left C (Nat.pow_le_pow_left (Nat.add_le_add_right (hstate a j hj) 1) d)))
+      (Nat.mul_le_mul_left C (hpow a j hj)))
     hstate
   exact hloop
 

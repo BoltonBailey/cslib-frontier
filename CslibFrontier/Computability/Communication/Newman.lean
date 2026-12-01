@@ -80,22 +80,17 @@ private theorem pi_sum_err_ge_toReal_le [Finite X] [Finite Y] {μ : PublicCoin X
       simp [err]
     refine le_trans (le_of_eq ?_) (hμ x hx y hy)
     rw [PublicCoin.errorProb, PMF.errorProb, ← hev, PMF.toOuterMeasure_apply_toReal]
-    refine sum_congr rfl fun s _ => ?_
-    by_cases hs : s (x, y) <;> simp [hs]
+    exact sum_congr rfl fun s _ => by by_cases hs : s (x, y) <;> simp [hs]
   have h := PMF.pi_sum_ge_mean_add_card_mul (fun _ : BitString k => ν)
     (fun _ s => if s (x, y) then (1 : ℝ) else 0) (fun _ _ _ => by split_ifs <;> simp) hδ
   rw [hcard] at h
-  refine le_trans (PMF.toOuterMeasure_toReal_mono _ ?_)
-    (h.trans_eq ?_)
-  · intro s hs
-    simp only [Set.mem_ofPred_eq] at hs ⊢
-    have hsum : ∑ _i : BitString k, ∑ s, (ν s).toReal * (if s (x, y) then (1 : ℝ) else 0) ≤
-        2 ^ k * ε := by
-      rw [sum_const, card_univ, nsmul_eq_mul, hcard]
-      exact mul_le_mul_of_nonneg_left hmean (by positivity)
-    linarith
-  · congr 1
-    ring
+  refine (PMF.toOuterMeasure_toReal_mono _ fun s hs => ?_).trans
+    (h.trans_eq (congrArg Real.exp (by ring)))
+  simp only [Set.mem_ofPred_eq] at hs ⊢
+  have hsum : ∑ _i : BitString k, ∑ s, (ν s).toReal * (if s (x, y) then (1 : ℝ) else 0) ≤
+      2 ^ k * ε := by
+    simpa [sum_const, hcard] using mul_le_mul_of_nonneg_left hmean (by positivity : (0 : ℝ) ≤ 2 ^ k)
+  linarith
 
 open Classical in
 /-- By a union bound over `F = {q | q.1 ∈ A ∧ q.2 ∈ B}`, when `|X| |Y| exp (-2 δ² 2 ^ k) < 1`,
@@ -111,16 +106,16 @@ private theorem exists_mem_support_forall_count_lt [Finite X] [Finite Y]
   have := Fintype.ofFinite X
   have := Fintype.ofFinite Y
   intro err S
-  let count (s : BitString k → X × Y → Bool) (q : X × Y) : ℝ := ∑ i, if s i q then 1 else 0
   let F : Finset (X × Y) := {q | q.1 ∈ A ∧ q.2 ∈ B}
-  let bad (q : X × Y) : Set (BitString k → X × Y → Bool) := {s | 2 ^ k * (ε + δ) ≤ count s q}
+  let bad (q : X × Y) : Set (BitString k → X × Y → Bool) :=
+    {s | 2 ^ k * (ε + δ) ≤ ∑ i, if s i q then (1 : ℝ) else 0}
   -- Hoeffding's inequality on each pair of inputs.
   have hbad (q : X × Y) (hq : q ∈ F) :
       (S.toOuterMeasure (bad q)).toReal ≤ Real.exp (-2 * δ ^ 2 * 2 ^ k) := by
     obtain ⟨hx, hy⟩ : q.1 ∈ A ∧ q.2 ∈ B := by simpa [F] using hq
     exact pi_sum_err_ge_toReal_le k hμ hδ hx hy
   -- A union bound over the inputs.
-  have hunion : (S.toOuterMeasure (⋃ q ∈ F, bad q)).toReal < 1 := by
+  have hunion : (S.toOuterMeasure (⋃ q ∈ F, bad q)).toReal < 1 :=
     calc (S.toOuterMeasure (⋃ q ∈ F, bad q)).toReal
         ≤ ∑ q ∈ F, (S.toOuterMeasure (bad q)).toReal :=
           Cslib.Probability.PMF.toOuterMeasure_toReal_biUnion_finset_le S F bad
@@ -128,18 +123,14 @@ private theorem exists_mem_support_forall_count_lt [Finite X] [Finite Y]
       _ ≤ Nat.card X * Nat.card Y * Real.exp (-2 * δ ^ 2 * 2 ^ k) := by
           rw [sum_const, nsmul_eq_mul]
           refine mul_le_mul_of_nonneg_right ?_ (Real.exp_pos _).le
-          have : F.card ≤ Nat.card X * Nat.card Y := by
-            simpa [Nat.card_eq_fintype_card] using card_le_univ F
-          exact_mod_cast this
+          exact_mod_cast (card_le_univ F).trans_eq (by simp [Nat.card_eq_fintype_card])
       _ < 1 := hk
   obtain ⟨s, hs, hgood⟩ : ∃ s ∈ S.support, s ∉ ⋃ q ∈ F, bad q := by
     by_contra! h
-    have h1 := (PMF.toOuterMeasure_apply_eq_one_iff S _).mpr h
-    rw [h1, ENNReal.toReal_one] at hunion
+    rw [(PMF.toOuterMeasure_apply_eq_one_iff S _).mpr h, ENNReal.toReal_one] at hunion
     exact lt_irrefl _ hunion
-  refine ⟨s, hs, fun x hx y hy => ?_⟩
-  have hq : (x, y) ∈ F := by simp [F, hx, hy]
-  simpa [bad, count] using fun h => hgood (Set.mem_biUnion hq h)
+  exact ⟨s, hs, fun x hx y hy => not_le.mp fun h =>
+    hgood (Set.mem_biUnion (by simp [F, hx, hy]) h)⟩
 
 /-- **Newman's theorem**, the construction. If a public-coin protocol solves `R` on `A × B` with
 error `ε` sending at most `c` bits, and `|X| |Y| exp (-2 δ² 2 ^ k) < 1` for some `δ ≥ 0`, then a
@@ -153,31 +144,20 @@ theorem PublicCoin.Solves.exists_privateCoin [Finite X] [Finite Y] {μ : PublicC
   let err : Protocol X Y Z → X × Y → Bool := fun p q => decide (¬R q.1 q.2 (p.run q.1 q.2))
   -- Some choice of `2 ^ k` protocols errs rarely on every pair of inputs.
   obtain ⟨s, hs, hgood⟩ := exists_mem_support_forall_count_lt k hμ hδ hk
-  have hchoose (i : BitString k) : ∃ p ∈ μ.support, err p = s i :=
+  choose p hp hps using fun i : BitString k =>
     (PMF.mem_support_map_iff _ _ _).mp ((PMF.mem_support_pi_iff _ s).mp hs i)
-  choose p hp hps using hchoose
   -- Alice sends her random bits and both run the chosen protocol.
-  refine ⟨Protocol.aliceSend k (fun xr => xr.2) fun m => (p m).comap Prod.fst Prod.fst,
-    fun x hx y hy => ?_, Protocol.depth_aliceSend_le fun m => ?_⟩
-  · have hlt := hgood x hx y hy
-    have hcount : (∑ i : BitString k, if s i (x, y) then (1 : ℝ) else 0) =
-        ∑ i : BitString k, if ¬R x y ((p i).run x y) then 1 else 0 := by
-      refine sum_congr rfl fun i _ => ?_
-      rw [← hps i]
-      simp [err]
-    rw [PrivateCoin.errorProb, PMF.toOuterMeasure_apply_toReal, Fintype.sum_prod_type]
-    simp only [Fintype.sum_unique, Set.mem_ofPred_eq, Protocol.run_aliceSend,
-      Protocol.run_comap, PMF.uniformOfFintype_apply, Fintype.card_prod]
-    have hpos : (0 : ℝ) < 2 ^ k := by positivity
-    calc _ = (2 ^ k)⁻¹ * ∑ i : BitString k, if s i (x, y) then (1 : ℝ) else 0 := by
-          rw [hcount, mul_sum]
-          refine sum_congr rfl fun i _ => ?_
-          split_ifs <;> simp
-      _ ≤ ε + δ := by
-          rw [inv_mul_le_iff₀ hpos]
-          exact hlt.le
-  · have := (PublicCoin.depth_le_depth (hp m)).trans hc
-    simpa using this
+  refine ⟨Protocol.aliceSend k Prod.snd fun m => (p m).comap Prod.fst Prod.fst,
+    fun x hx y hy => ?_, Protocol.depth_aliceSend_le fun m => by
+      simpa using (PublicCoin.depth_le_depth (hp m)).trans hc⟩
+  rw [PrivateCoin.errorProb, PMF.toOuterMeasure_apply_toReal, Fintype.sum_prod_type]
+  simp only [Fintype.sum_unique, Set.mem_ofPred_eq, Protocol.run_aliceSend, Protocol.run_comap,
+    PMF.uniformOfFintype_apply, Fintype.card_prod]
+  calc _ = (2 ^ k)⁻¹ * ∑ i : BitString k, if s i (x, y) then (1 : ℝ) else 0 := by
+        rw [mul_sum]
+        refine sum_congr rfl fun i _ => ?_
+        by_cases hr : R x y ((p i).run x y) <;> simp [← hps i, hr]
+    _ ≤ ε + δ := (inv_mul_le_iff₀ (by positivity)).mpr (hgood x hx y hy).le
 
 /-- **Newman's theorem** for finite inputs: if `|X| |Y| exp (-2 δ² 2 ^ k) < 1` for some `δ ≥ 0`,
 private coins cost at most `k` more bits than public coins, for an extra error `δ`. -/
@@ -200,7 +180,7 @@ private theorem four_pow_lt_exp_two_mul {n : ℕ} (hn : 0 < n) :
     have h2 : Real.exp 2 = Real.exp 1 * Real.exp 1 := by
       rw [← Real.exp_add]; norm_num
     nlinarith
-  rw [mul_comm, Real.exp_nat_mul]
+  rw [mul_comm, Real.exp_natCast_mul]
   exact pow_lt_pow_left₀ h4 (by norm_num) hn.ne'
 
 /-- **Newman's theorem** for inputs of at most `n` bits: for `δ > 0`, private coins cost at most
@@ -216,29 +196,24 @@ theorem PrivateCoin.ecomplexity_le_add_clog [Finite X] [Finite Y] {n : ℕ}
     have h₁ : (n : ℝ) / δ ^ 2 ≤ T := (Nat.le_ceil _).trans (by
       rw [hTdef]
       exact_mod_cast Nat.le_pow_clog one_lt_two _)
-    rw [div_le_iff₀ hδ2] at h₁
-    linarith
-  have hTpos : 0 < T := by positivity
+    exact (div_le_iff₀ hδ2).mp h₁ |>.trans_eq (mul_comm _ _)
   have hcard : (Nat.card X * Nat.card Y : ℝ) ≤ 4 ^ n := by
-    have : Nat.card X * Nat.card Y ≤ 4 ^ n := by
+    exact_mod_cast
       calc Nat.card X * Nat.card Y ≤ 2 ^ n * 2 ^ n := Nat.mul_le_mul hX hY
         _ = 4 ^ n := by rw [← mul_pow]; norm_num
-    exact_mod_cast this
-  have hexp : Real.exp (-2 * δ ^ 2 * T) ≤ Real.exp (-2 * n) :=
-    Real.exp_le_exp.mpr (by linarith)
   calc (Nat.card X * Nat.card Y : ℝ) * Real.exp (-2 * δ ^ 2 * T)
       ≤ 4 ^ n * Real.exp (-2 * δ ^ 2 * T) :=
         mul_le_mul_of_nonneg_right hcard (Real.exp_pos _).le
     _ < 1 := by
       rcases Nat.eq_zero_or_pos n with rfl | hn
-      · have : Real.exp (-2 * δ ^ 2 * T) < 1 :=
-          Real.exp_lt_one_iff.mpr (by nlinarith [mul_pos hδ2 hTpos])
-        simpa using this
-      · have : 4 ^ n * Real.exp (-2 * n) < 1 := by
-          rw [show (-2 * n : ℝ) = -(2 * n) by ring, Real.exp_neg,
-            ← div_eq_mul_inv, div_lt_one (Real.exp_pos _)]
-          exact four_pow_lt_exp_two_mul hn
-        calc 4 ^ n * Real.exp (-2 * δ ^ 2 * T) ≤ 4 ^ n * Real.exp (-2 * n) := by gcongr
-          _ < 1 := this
+      · rw [pow_zero, one_mul, Real.exp_lt_one_iff]
+        have hTpos : 0 < T := by positivity
+        nlinarith [mul_pos hδ2 hTpos]
+      · calc (4 : ℝ) ^ n * Real.exp (-2 * δ ^ 2 * T)
+            ≤ 4 ^ n * Real.exp (-2 * n) :=
+              mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr (by linarith)) (by positivity)
+          _ < 1 := by
+            simpa only [show (-2 * n : ℝ) = -(2 * n) by ring, Real.exp_neg, ← div_eq_mul_inv,
+              div_lt_one (Real.exp_pos _)] using four_pow_lt_exp_two_mul hn
 
 end Cslib.Communication

@@ -44,7 +44,8 @@ theorem exact_increment (HP : FourthRootHierarchyParams 16 1 16 32 8)
   have hs : 0 < scale := half_pos HP.η_pos
   have hζ : 0 < ζ := div_pos hs (by norm_num)
   have hmargin : scale ≤ HP.η := by dsimp only [scale]; linarith [HP.η_pos]
-  obtain ⟨Cf, _, hfinal⟩ := sharp_noOverflow HP ζ hζ hs hmargin
+  obtain ⟨_, hfun⟩ := exists_rowFunction HP hζ
+  obtain ⟨Cf, _, hfinal⟩ := hfun.sharp_noOverflow (rank_pos HP) hs hmargin
   obtain ⟨Cp, _, hbound⟩ := hfinal scale hs le_rfl
   have hno : ∀ i < 1, stepThreshold univ (fun _ => HP.K) (fun _ => HP.K)
       (dyadicFloor scale 1) (fun _ => w) (⟨0, 0⟩ : State Unit) i ≤ dyadicFloor scale 1 i := by

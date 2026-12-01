@@ -150,10 +150,10 @@ size `d`. -/
   let outScope := bucketOutScope x bucket
   { scope := outScope
     entries := Array.ofFn fun idx : Fin (d ^ outScope.length) =>
-      let digits := lsbDecode d outScope.length idx.1
+      let digits := lsbDecode d outScope.length idx.val
       let assign := assignScope outScope digits
       ∑ a : Fin d,
-        (bucket.map fun f => f.evalAt d fun v => if v = x then a.1 else assign v).prod }
+        (bucket.map fun f => f.evalAt d fun v => if v = x then a.val else assign v).prod }
 
 /-- Perform one elementary variable elimination step on `x`. -/
 @[expose] def elimVar [Semiring R] [DecidableEq V] (d : ℕ) (x : V)
@@ -263,7 +263,7 @@ private theorem evalAt_elimBucketTable [CommSemiring R] [DecidableEq V] {d : ℕ
     (hlt : ∀ v ∈ bucketOutScope x bucket, σ v < d) :
     (elimBucketTable d x bucket).evalAt d σ =
       ∑ a : Fin d,
-        (bucket.map fun f => f.evalAt d fun v => if v = x then a.1 else σ v).prod := by
+        (bucket.map fun f => f.evalAt d fun v => if v = x then a.val else σ v).prod := by
   let outScope := bucketOutScope x bucket
   have hlt_map : ∀ k ∈ outScope.map σ, k < d := by
     intro k hk; rcases List.mem_map.mp hk with ⟨v, hv, rfl⟩; exact hlt v hv
@@ -315,23 +315,23 @@ theorem eval_elimVar [CommSemiring R] [DecidableEq V] (d : ℕ) (x : V) (s : Eli
           rw [List.map_cons, List.prod_cons, evalAt_elimBucketTable_zero, zero_mul])).trans
           (mul_zero s.scalar)
     · let eSplit : (U → Fin d) ≃ Fin d × (U' → Fin d) :=
-        { toFun := fun σ => (σ ⟨x, hxU⟩, fun v => σ ⟨v.1, Finset.mem_of_mem_erase v.2⟩)
+        { toFun := fun σ => (σ ⟨x, hxU⟩, fun v => σ ⟨v.val, Finset.mem_of_mem_erase v.property⟩)
           invFun := fun p v =>
-            if h : v.1 = x then p.1 else p.2 ⟨v.1, Finset.mem_erase.mpr ⟨h, v.2⟩⟩
+            if h : v.val = x then p.1 else p.2 ⟨v.val, Finset.mem_erase.mpr ⟨h, v.property⟩⟩
           left_inv := fun σ => funext fun v => by
-            by_cases hvx : v.1 = x
+            by_cases hvx : v.val = x
             · simp only [hvx, ↓reduceDIte]; exact congrArg σ (Subtype.ext hvx.symm)
             · simp [hvx]
           right_inv := fun p => by
             ext v
             · simp
-            · simp [Finset.ne_of_mem_erase v.2] }
+            · simp [Finset.ne_of_mem_erase v.property] }
       let bucket := s.live.filter fun f => decide (x ∈ f.scope)
       let rest := s.live.filter fun f => decide (x ∉ f.scope)
       have hrest_eq : (s.live.filter fun f => !decide (x ∈ f.scope)) = rest := by
         simp only [decide_not, rest]
-      let ext0 : (U' → Fin d) → V → ℕ := fun τ v => if h : v ∈ U' then (τ ⟨v, h⟩).1 else 0
-      let ext : (U' → Fin d) → Fin d → V → ℕ := fun τ a v => if v = x then a.1 else ext0 τ v
+      let ext0 : (U' → Fin d) → V → ℕ := fun τ v => if h : v ∈ U' then (τ ⟨v, h⟩).val else 0
+      let ext : (U' → Fin d) → Fin d → V → ℕ := fun τ a v => if v = x then a.val else ext0 τ v
       have hs_eq : s.eval d = s.scalar * ∑ τ : U' → Fin d,
           ∑ a : Fin d, (s.live.map fun f => f.evalAt d (ext τ a)).prod := by
         rw [ElimState.eval, FactorTable.contractionOn]
@@ -371,9 +371,7 @@ theorem eval_elimVar [CommSemiring R] [DecidableEq V] (d : ℕ) (x : V) (s : Eli
       split_ifs with hb
       · have hbnil : bucket = [] := List.isEmpty_iff.mp hb
         have hrest_all : rest = s.live := List.filter_eq_self.mpr fun f hf => by
-          by_contra hmem
-          have hbf : f ∈ bucket := List.mem_filter.mpr ⟨hf, by simpa using hmem⟩
-          simp [hbnil] at hbf
+          simpa using List.filter_eq_nil_iff.1 hbnil f hf
         rw [hs_eq, ElimState.eval, FactorTable.contractionOn, hrem']
         simp only [hbnil, List.map_nil, List.prod_nil, Finset.sum_const, Finset.card_univ,
           Fintype.card_fin, nsmul_eq_mul, mul_one, hfactor, hrest_all]
@@ -421,7 +419,8 @@ theorem eval_eq_result_of_remaining_nil [Semiring R] [DecidableEq V] (d : ℕ)
     Fintype.sum_unique]
   refine congrArg (s.scalar * List.prod ·) (List.map_congr_left fun f _ => ?_)
   rw [FactorTable.evalAt, show (fun v : V => if h : v ∈ (∅ : Finset V) then
-    ((default : (∅ : Finset V) → Fin d) ⟨v, h⟩).1 else 0) = fun _ => 0 from funext fun _ => by simp,
+    ((default : (∅ : Finset V) → Fin d) ⟨v, h⟩).val else 0) = fun _ => 0 from
+      funext fun _ => by simp,
     ofDigits_map_zero]
 
 /-- If `order` covers all initial declared variables `init.remaining`, eliminating along `order`
@@ -601,22 +600,6 @@ theorem maxOutScopeLen_le_maxJointScopeLen [Semiring R] [DecidableEq V] (d : ℕ
     exact (maxOutScope_le_sub d order init st hst).trans
       (mem_traceOrder_joint_le d order init hst)
 
-private theorem length_filter_ne_add_one {V : Type*} [DecidableEq V] :
-    ∀ {l : List V} {x : V}, l.Nodup → x ∈ l →
-      (l.filter fun v => decide (v ≠ x)).length + 1 = l.length
-  | [], _, _, hx => by simp at hx
-  | a :: l, x, hnodup, hx => by
-      rcases List.nodup_cons.mp hnodup with ⟨han, hlnodup⟩
-      rw [List.filter_cons]
-      by_cases hax : a = x
-      · subst hax
-        have hnone : l.filter (fun v => decide (v ≠ a)) = l :=
-          List.filter_eq_self.mpr fun v hv => decide_eq_true fun h => han (h ▸ hv)
-        rw [ite_eq_right (by simp), hnone]; simp
-      · rw [decide_eq_true hax]; simp only [↓reduceIte, List.length_cons]
-        have := length_filter_ne_add_one hlnodup ((List.mem_cons.mp hx).resolve_left (Ne.symm hax))
-        omega
-
 /-- For a nonempty bucket of factors containing `x`, the output scope has one fewer variable than
 the joint scope. -/
 theorem length_bucketOutScope_add_one [DecidableEq V] {x : V} {bucket : List (FactorTable R V)}
@@ -625,7 +608,10 @@ theorem length_bucketOutScope_add_one [DecidableEq V] {x : V} {bucket : List (Fa
   have hxjoint : x ∈ bucketJointScope bucket := by
     rcases List.exists_mem_of_ne_nil bucket hb with ⟨f, hf⟩
     exact (mem_bucketJointScope bucket x).mpr ⟨f, hf, hx f hf⟩
-  exact length_filter_ne_add_one (List.nodup_dedup _) hxjoint
+  have hnodup : (bucketJointScope bucket).Nodup := List.nodup_dedup _
+  simp only [bucketOutScope, ← Lean.Grind.bne_eq_decide_not_eq, ← hnodup.erase_eq_filter x,
+    List.length_erase_of_mem hxjoint]
+  exact Nat.sub_add_cancel (List.length_pos_of_mem hxjoint)
 
 private theorem elimVar_forall_le [Semiring R] [DecidableEq V] (d : ℕ) (x : V)
     (s : ElimState R V) (P : FactorTable R V → Prop) (hs : ∀ f ∈ s.live, P f)
@@ -685,14 +671,15 @@ theorem peakLiveEntries_le [Semiring R] [DecidableEq V] {d : ℕ} (hd : 0 < d)
   let W := maxOutScopeLen d order init
   let B := max E (d ^ W)
   let M := init.live.length
-  have hgen : ∀ (ord : List V) (s : ElimState R V) (acc : ℕ),
-      acc ≤ M * B → s.live.length ≤ M → (∀ f ∈ s.live, f.entries.size ≤ B) →
+  have hgen : ∀ (ord : List V) (s : ElimState R V),
+      s.live.length ≤ M → (∀ f ∈ s.live, f.entries.size ≤ B) →
       (∀ st ∈ traceOrder d ord s, st.outScopeVars ≤ W) →
-      ((traceOrder d ord s).map ElimStepStats.liveEntriesAfter).foldl max acc ≤ M * B := by
-    intro ord; induction ord with
-    | nil => intro s acc hacc _ _ _; simpa [traceOrder] using hacc
+      ∀ st ∈ traceOrder d ord s, st.liveEntriesAfter ≤ M * B := by
+    intro ord
+    induction ord with
+    | nil => simp [traceOrder]
     | cons x xs ih =>
-        intro s acc hacc hlen hs hW
+        intro s hlen hs hW st hst
         have hs' : ∀ f ∈ (elimVar d x s).live, f.entries.size ≤ B :=
           elimVar_forall_le d x s (·.entries.size ≤ B) hs fun hx hb => by
             have hout : (bucketOutScope x (s.live.filter fun f => decide (x ∈ f.scope))).length ≤
@@ -700,17 +687,18 @@ theorem peakLiveEntries_le [Semiring R] [DecidableEq V] {d : ℕ} (hd : 0 < d)
               simpa [stepStats, hx, hb] using hW (stepStats d x s) (by simp [traceOrder])
             simp only [elimBucketTable, Array.size_ofFn]
             exact (Nat.pow_le_pow_right hd hout).trans (le_max_right _ _)
-        have hlen' : (elimVar d x s).live.length ≤ M := le_trans (length_elimVar_live_le d x s) hlen
-        have hlive_after : (stepStats d x s).liveEntriesAfter ≤ M * B := by
-          rw [stepStats_liveEntriesAfter]
-          exact le_trans (list_sum_map_le _ _ hs') (Nat.mul_le_mul_right B hlen')
-        simp only [traceOrder, List.map_cons, List.foldl_cons]
-        exact ih (elimVar d x s) (max acc (stepStats d x s).liveEntriesAfter)
-          (max_le hacc hlive_after) hlen' hs' fun st hst => hW st (by simp [traceOrder, hst])
+        have hlen' : (elimVar d x s).live.length ≤ M := (length_elimVar_live_le d x s).trans hlen
+        rw [traceOrder] at hst
+        rcases List.mem_cons.mp hst with rfl | hst
+        · rw [stepStats_liveEntriesAfter]
+          exact (list_sum_map_le _ _ hs').trans (Nat.mul_le_mul_right B hlen')
+        · exact ih (elimVar d x s) hlen' hs' (fun st hst => hW st (by simp [traceOrder, hst]))
+            st hst
   have hinit : ∀ f ∈ init.live, f.entries.size ≤ B := fun f hf =>
-    le_trans (each_mem_le_maxTableEntries f hf) (le_max_left E (d ^ W))
-  exact hgen order init (liveEntries init.live) (list_sum_map_le _ _ hinit) le_rfl hinit
-    fun st hst => mem_traceOrder_out_le d order init hst
+    (each_mem_le_maxTableEntries f hf).trans (le_max_left E (d ^ W))
+  exact List.foldl_max_le (list_sum_map_le _ _ hinit)
+    (List.forall_mem_map.mpr (hgen order init le_rfl hinit
+      (fun _ hst => mem_traceOrder_out_le d order init hst)))
 
 /-- At every prefix `order.take k`, live-table entry count is bounded by `peakLiveEntries`. -/
 theorem liveEntries_eliminateOrder_take_le [Semiring R] [DecidableEq V] (d : ℕ)

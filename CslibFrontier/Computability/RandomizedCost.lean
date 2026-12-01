@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -125,7 +126,7 @@ variable {M : Type u} {X : Type v} {Z : Type w}
 /-- Least cost in `ℕ∞` of a deterministic strategy solving `R` on `A`, or `⊤` if none exists. -/
 @[expose] noncomputable def detComplexity (C : RandomizedCost M X Z) (R : X → Z → Prop)
     (A : Set X) : ℕ∞ :=
-  ⨅ m : {m : M // C.DetSolves m R A}, (C.cost m.1 : ℕ∞)
+  ⨅ m : {m : M // C.DetSolves m R A}, (C.cost m.val : ℕ∞)
 
 /-- Probability that deterministic strategy `m` errs against `R` on an input drawn from `ν`. -/
 @[expose] noncomputable def distributionalError (C : RandomizedCost M X Z) (m : M) (ν : PMF X)
@@ -135,7 +136,7 @@ variable {M : Type u} {X : Type v} {Z : Type w}
 /-- Least cost in `ℕ∞` of a deterministic strategy erring with probability at most `ε` under `ν`. -/
 @[expose] noncomputable def distributionalComplexity (C : RandomizedCost M X Z) (ε : ℝ)
     (R : X → Z → Prop) (ν : PMF X) : ℕ∞ :=
-  ⨅ m : {m : M // C.distributionalError m ν R ≤ ε}, (C.cost m.1 : ℕ∞)
+  ⨅ m : {m : M // C.distributionalError m ν R ≤ ε}, (C.cost m.val : ℕ∞)
 
 /-- Probability that a strategy drawn from `μ` errs against `R` on input `x`. -/
 @[expose] noncomputable def errorProb (C : RandomizedCost M X Z) (μ : PMF M) (R : X → Z → Prop)
@@ -151,7 +152,7 @@ variable {M : Type u} {X : Type v} {Z : Type w}
 `ε`, or `⊤` if none exists. -/
 @[expose] noncomputable def ecomplexity (C : RandomizedCost M X Z) (ε : ℝ) (R : X → Z → Prop)
     (A : Set X) : ℕ∞ :=
-  ⨅ μ : {μ : PMF M // C.Solves μ ε R A}, PMF.maxCost C.cost μ.1
+  ⨅ μ : {μ : PMF M // C.Solves μ ε R A}, PMF.maxCost C.cost μ.val
 
 /-- Public-coin complexity of computing a total function `f : X → Z` with error `ε`. -/
 @[expose] noncomputable def ecomplexityFun (C : RandomizedCost M X Z) (ε : ℝ) (f : X → Z) : ℕ∞ :=
@@ -261,9 +262,9 @@ theorem ecomplexity_le_of_forall_distributionalComplexity_le [Finite A] {c : ℕ
   obtain ⟨m₀, hm₀⟩ := hc
   have : Nonempty {m : M // C.cost m ≤ c} := ⟨⟨m₀, hm₀⟩⟩
   obtain ⟨μ, hμ, hmax⟩ := PMF.exists_maxCost_le_and_forall_errorProb_le
-    (cost := C.cost) (Acc := fun m x => R x (C.eval m x)) (D := A) (c := c) (ε := ε) fun ν hν => by
-      obtain ⟨m, herr, hm⟩ := distributionalComplexity_le_iff.mp (h ν hν)
-      exact ⟨m, hm, herr⟩
+    (cost := C.cost) (Acc := fun m x => R x (C.eval m x)) (D := A) (c := c) (ε := ε) fun ν hν =>
+      let ⟨m, herr, hm⟩ := distributionalComplexity_le_iff.mp (h ν hν)
+      ⟨m, hm, herr⟩
   exact ecomplexity_le_iff.mpr ⟨μ, hμ, hmax⟩
 
 /-- Budget-`c` minimax equivalence on a finite promise set `A`: when a strategy of cost at most `c`
@@ -328,11 +329,11 @@ theorem maxCost_amplify_le
       (∀ i, C.cost (ms i) ≤ d) → C.cost (runAll ms g) ≤ k * d)
     {c : ℕ} (hμ : PMF.maxCost C.cost μ ≤ c) (r : ℕ) :
     PMF.maxCost C.cost (C.amplify runAll μ r) ≤ 2 * r * c := by
-  refine PMF.maxCost_le_iff.mpr fun m hm => ?_
-  obtain ⟨ms, hms, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
-  have hd : ∀ i, C.cost (ms i) ≤ c := fun i => by
+  refine PMF.maxCost_le_iff.mpr ?_
+  rw [amplify, PMF.support_map, Set.forall_mem_image]
+  intro ms hms
+  exact_mod_cast hcost fun i => by
     exact_mod_cast (PMF.le_maxCost ((PMF.mem_support_iid_iff _ _).mp hms i)).trans hμ
-  exact_mod_cast hcost hd
 
 /-- Strict-majority error reduction: if `μ` computes `f` on `A` with error `ε ≤ 1 / 2`, then the
 strict majority of `2 r` independent runs computes `f` on `A` with error `(4 ε (1 - ε)) ^ r`. -/
@@ -344,14 +345,12 @@ theorem Solves.amplify
   intro x hx
   set e : M → Bool := fun m => decide (C.eval m x ≠ f x)
   have he : ((μ.map e) true).toReal ≤ ε := by
-    have h := hμ x hx
-    rw [errorProb, PMF.errorProb] at h
-    rwa [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
-      show e ⁻¹' {true} = {m | ¬f x = C.eval m x} by
-        ext m
-        simp only [e, Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq,
-          Set.mem_ofPred_eq]
-        exact ne_comm]
+    have hpre : e ⁻¹' {true} = {m | ¬f x = C.eval m x} := by
+      ext
+      simp only [e, Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq, Set.mem_ofPred_eq]
+      exact ne_comm
+    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply, hpre]
+    exact hμ x hx
   refine le_trans ?_ (PMF.iid_card_ge_le he hε r)
   rw [errorProb, PMF.errorProb, RandomizedCost.amplify, PMF.toOuterMeasure_map_apply, PMF.iid_map,
     PMF.toOuterMeasure_map_apply]
@@ -508,21 +507,12 @@ section CoinFixing
 
 variable {M : Type u} {X : Type v} {Y : Type w}
 
-/-- Expected second component of a point-mass `(output, cost)` law `PMF.pure p`. -/
-theorem tsum_pure_snd_natCast (p : Y × ℕ) :
-    (∑' z : Y × ℕ, (PMF.pure p) z * (z.2 : ℝ≥0∞)) = (p.2 : ℝ≥0∞) := by
-  rw [tsum_eq_single p]
-  · simp
-  · intro z hz
-    simp [PMF.pure_apply, hz]
-
 /-- When a joint `(output, cost)` law `run` is a mixture `μ.bind fun m => PMF.pure (out m, c m)`
 of deterministic outcomes, its expected cost is the `μ`-average of `c`. -/
 theorem tsum_snd_eq_of_bind_pure (μ : PMF M) (out : M → Y) (c : M → ℕ) {run : PMF (Y × ℕ)}
     (hrun : run = μ.bind fun m => PMF.pure (out m, c m)) :
     (∑' z : Y × ℕ, run z * (z.2 : ℝ≥0∞)) = ∑' m, μ m * (c m : ℝ≥0∞) := by
-  rw [hrun, PMF.tsum_bind_mul]
-  exact tsum_congr fun _ => congrArg (_ * ·) (tsum_pure_snd_natCast _)
+  simp only [hrun, PMF.tsum_bind_mul, PMF.tsum_pure_mul]
 
 /-- Every strategy in the support of a coin-fixing law `μ` inherits any zero-error output property
 `Good` satisfied across the supported outputs of `run x`. -/
@@ -533,13 +523,9 @@ theorem good_of_mem_support_coinFixing {μ : PMF M} {run : X → PMF (Y × ℕ)}
     {m : M} (hm : m ∈ μ.support) :
     ∀ x ∈ A, Good x (evalOut m x) := by
   intro x hx
-  have hmap : (run x).map Prod.fst = μ.map (fun m => evalOut m x) := by
-    rw [hlaw x hx, PMF.map_bind]
-    simp only [PMF.pure_map]
-    exact PMF.bind_pure_comp (fun m => evalOut m x) μ
   apply hcorr x hx
-  rw [hmap, PMF.mem_support_map_iff]
-  exact ⟨m, hm, rfl⟩
+  rw [hlaw x hx, PMF.mem_support_map_iff]
+  exact ⟨(evalOut m x, costAt m x), (PMF.mem_support_bind_iff _ _ _).mpr ⟨m, hm, by simp⟩, rfl⟩
 
 /-- Coin-fixing averaging for zero-error computations: if `run x` decomposes through a coin law
 `μ` on `A` and on `ν.support`, and every supported output on `A` satisfies `Good x`, then some
@@ -575,11 +561,7 @@ theorem exists_mem_support_tsum_mul_le_of_coinFixing (μ : PMF M) (ν : PMF X)
       (∑' x, ν x * (costAt m x : ℝ≥0∞)) ≤ ε := by
   obtain ⟨m, hm, hgood, hle⟩ :=
     exists_mem_support_of_coinFixing μ ν run evalOut costAt A Good hcorr hlawA hlawν
-  refine ⟨m, hm, hgood, hle.trans ((tsum_le_tsum (g := fun x => ν x * ε) fun x => ?_).trans ?_)⟩
-  · by_cases hx : x ∈ ν.support
-    · exact mul_le_mul_right (hε x hx) (ν x)
-    · simp [(PMF.apply_eq_zero_iff ν x).mpr hx]
-  · rw [ENNReal.tsum_mul_right, ν.tsum_coe, one_mul]
+  exact ⟨m, hm, hgood, hle.trans (Probability.PMF.tsum_mul_le_of_support ν hε)⟩
 
 end CoinFixing
 

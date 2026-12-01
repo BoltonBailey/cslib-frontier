@@ -82,20 +82,10 @@ example : ∃ τ : ℕ → Bool,
   change ∀ z,τ (8*z)=sigma z at ha
   exact ⟨τ,ht,ha,by simpa [sigma] using ha 123456⟩
 
--- This client names only the explicitly specified public finite-prefix map, not a private
--- source proof helper. It is derived from the actual sorted State and actual run callbacks.
 private def recovered (τ : ℕ → Bool) (z : ℕ) : Bool :=
-  let sorted := (compute keys).sortedKeys
+  let R := compute keys
   let J := sortBoundaryMetadata g w atom keys
-  let states := fun s => (fun K : State Unit => closeFirstMetadataRun K
-    (sorted.drop (sorted.length-K.ports.length)))^[s] J
-  let Phi := (List.range sorted.length).foldl (fun f s => fun x =>
-    if f x ∈ (states s).ports.take
-        ((sorted.drop (sorted.length-(states s).ports.length)).takeWhile
-          (fun b => decide (b=(sorted.drop (sorted.length-(states s).ports.length)).headD
-            0))).length
-    then (states s).ports.headD 0 else f x) id
-  τ (Phi (2^(compute keys).requests.length*z))
+  τ (closeMetadataRunsRelabel J R.sortedKeys (2 ^ R.requests.length * z))
 
 private theorem source_recovery (τ : ℕ → Bool)
     (ht : (sortAndCloseMetadataRuns g w atom keys).body.eval nearSem τ = true) :

@@ -398,11 +398,11 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
   -- the framed next state, and finalization from the framed final state
   obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <|
     ComputableInDegree.of_frame (f := id) (encIn := encS)
-    (encMid := encFramed encS) fun _ => rfl
+    (encMid := encDelimited encS) fun _ => rfl
   -- vendored: crei's `comp` is `comp_linear` here, as cslib #1111 restates `comp`
   obtain ⟨cN, hN'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hnext
-  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_unframe (f := id)
-    (encIn := encFramed encS) (encMid := encS) fun s => by simp
+  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_undelimit (f := id)
+    (encIn := encDelimited encS) (encMid := encS) fun s => by simp
   -- vendored: crei's `comp` is `comp_linear` here, as cslib #1111 restates `comp`
   obtain ⟨cF, hF'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfinish huf
   obtain ⟨kE, SE, _, tmE, htmE⟩ := hemit
@@ -446,7 +446,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
     have hSn : (encS (st n)).length ≤ L := hSj n le_rfl
     set D := cfr + cN + cuf + cF + M + 100 with hD
     refine h.mono ?_ ?_
-    · simp only [id_eq, encFramed_apply, length_frame, st] at hSn ⊢
+    · simp only [id_eq, encDelimited_apply, length_frame, st] at hSn ⊢
       rw [← hl, ← hn, ← hLdef]
       clear_value D L
       have hD1 : 1 ≤ D := by omega
@@ -468,7 +468,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
       have z₂ := Nat.zero_le (D * ∑ j ∈ Finset.range n, roundCost x j)
       ring_nf at f₂ f₃ f₄ f₅ f₆ f₇ f₈ f₉ f₁₀ z₁ ⊢
       linarith
-    · simp only [id_eq, encFramed_apply, length_frame, st] at hSn ⊢
+    · simp only [id_eq, encDelimited_apply, length_frame, st] at hSn ⊢
       rw [← hl, ← hn, ← hLdef]
       have hpeak : sMax x + (cfr + cN + 10 * M + 40) * (L + 1) + 16 * L + 4 * (M + 3) + 26 ≤
           sMax x + (cfr + cN + 20 * M + 100) * (L + 1) := by nlinarith
@@ -508,7 +508,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
     have hm₁ := Nat.mul_le_mul_left cfr hsize
     have hm₂ := Nat.mul_le_mul_left cN hsize
     dsimp only [st, l] at hnext hm₁ hm₂ ⊢
-    simp only [Function.comp_apply, id_eq, encFramed_apply, hnext, length_frame]
+    simp only [Function.comp_apply, id_eq, encDelimited_apply, hnext, length_frame]
     linarith only [ht, hm₁, hm₂]
   · intro j hj
     have h₀ := hSj j hj.le
@@ -520,7 +520,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
     have hm₂ := Nat.mul_le_mul_left cN (Nat.add_le_add_right h₁ 1)
     dsimp only [st, l] at hnext hm₁ hm₂ h₀ h₁ ⊢
     simp only [← hLdef] at ha
-    simp only [Function.comp_apply, id_eq, encFramed_apply, hnext, length_frame,
+    simp only [Function.comp_apply, id_eq, encDelimited_apply, hnext, length_frame,
       encPair_apply, List.length_append]
     have : kE ≤ M := by omega
     have : kN ≤ M := by omega
@@ -576,7 +576,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum {α : Type u} {σ :
   -- the initial state is computed from the whole input and framed onto the selected tape
   obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <|
     ComputableInDegree.of_frame (f := id) (encIn := encS)
-    (encMid := encFramed encS) fun _ => rfl
+    (encMid := encDelimited encS) fun _ => rfl
   -- vendored: crei's `comp` is `comp_linear` here, as cslib #1111 restates `comp`
   obtain ⟨cI, hI'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hinit
   obtain ⟨kI, SI, _, tmI, htmI⟩ := hI'
@@ -602,7 +602,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum {α : Type u} {σ :
     have h₂ := Nat.mul_le_mul_left cI h₀
     refine ((htmI x).outputToWord_onTape rfl).transformsTapesAt_eq.imp (fun _ _ _ h => h)
       (fun _ _ _ _ _ _ _ ⟨_, hp, hws, he⟩ => ⟨hp, by simpa using hws, he⟩) ?_ ?_ <;>
-    · simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame, hC]
+    · simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame, hC]
       nlinarith
 
 -- upstream: vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted)

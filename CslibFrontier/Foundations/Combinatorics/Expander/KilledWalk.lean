@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Walk
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Data.Finset.Expect
 
 /-!
@@ -142,10 +143,10 @@ theorem card_filter_killTime_eq {m : ℕ} (hm : m < T) :
     · simp [sum_ite_irrel]
     · have h (a : Fin q) (c : Fin T → Fin q) :
           (if (if a = 0 then 0 else killTime c + 1) = m + 1 then 1 else 0) =
-            if a = 0 then 0 else if killTime c = m then 1 else 0 := by
+            if a ≠ 0 then (if killTime c = m then 1 else 0) else 0 := by
         split_ifs <;> simp_all
       simp only [h, sum_ite_irrel, sum_const_zero, ← card_filter, ih (by omega : m < T)]
-      rw [sum_ite, sum_const_zero, zero_add, sum_const, filter_ne' univ (0 : Fin q),
+      rw [sum_ite_const_zero, filter_ne' univ (0 : Fin q),
         card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin, smul_eq_mul,
         show T + 1 - (m + 1 + 1) = T - (m + 1) by omega]
       ring
@@ -165,10 +166,10 @@ theorem card_filter_le_killTime {m : ℕ} (hm : m ≤ T) :
     · simp [pow_succ']
     · have h (a : Fin q) (c : Fin T → Fin q) :
           (if m + 1 ≤ (if a = 0 then 0 else killTime c + 1) then 1 else 0) =
-            if a = 0 then 0 else if m ≤ killTime c then 1 else 0 := by
+            if a ≠ 0 then (if m ≤ killTime c then 1 else 0) else 0 := by
         split_ifs <;> simp_all
       simp only [h, sum_ite_irrel, sum_const_zero, ← card_filter, ih (by omega : m ≤ T)]
-      rw [sum_ite, sum_const_zero, zero_add, sum_const, filter_ne' univ (0 : Fin q),
+      rw [sum_ite_const_zero, filter_ne' univ (0 : Fin q),
         card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin, smul_eq_mul,
         show T + 1 - (m + 1) = T - m by omega]
       ring
@@ -203,7 +204,7 @@ theorem sum_ite_killTime_eq {M : Type*} [AddCommMonoid M] {ℓ : ℕ} (hℓ : �
     (fun x ↦ if killTime x.2 = ℓ then F (x.1.1, Fin.take ℓ hℓ.le x.1.2) else 0)
     fun _ ↦ rfl).trans ?_
   rw [Fintype.sum_prod_type]
-  simp only [sum_ite, sum_const_zero, add_zero, sum_const, card_filter_killTime_eq hℓ]
+  simp only [sum_ite_const_zero, card_filter_killTime_eq hℓ]
   rw [← smul_sum, sum_comp_take hℓ.le F, smul_smul, mul_comm]
 
 /-- **The law of a killed walk**, counting form: the walks of length `T` and kill signals for which

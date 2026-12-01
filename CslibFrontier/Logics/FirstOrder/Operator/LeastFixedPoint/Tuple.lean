@@ -79,7 +79,6 @@ private theorem scale_head {k : ℕ} :
   | conj φ ψ ihφ ihψ => simp only [onFormula, Operator.Formula.checkPolarity, ihφ, ihψ]
   | ex φ ih => simp only [onFormula, checkPolarity_exBlock, Operator.Formula.checkPolarity, ih]
   | op k body args ih =>
-    rename_i Γ' α'
     rw [onFormula, checkPolarity_applyTerms]
     change decide (∀ i : Fin 1,
       ((((onFormula f (body 0)).relabel scopeMap).relabel (Sum.map Sum.inl id)).checkPolarity
@@ -87,10 +86,9 @@ private theorem scale_head {k : ℕ} :
       decide (∀ i : Fin 1, (body i).checkPolarity policy.variance sign
         (Operator.Marking.outer [k] (fun {_} r => mark (r.scale d))) = true)
     simp only [Operator.Formula.checkPolarity_relabel, ih, Fin.forall_fin_one]
-    have hc := congrArg
-      (fun m : Operator.Marking (k :: Γ') => (body 0).checkPolarity policy.variance sign m)
+    exact congrArg
+      (fun m : Operator.Marking _ => decide ((body 0).checkPolarity policy.variance sign m = true))
       (scale_outer (k := k) mark)
-    exact congrArg (fun b : Bool => decide (b = true)) hc
 
 /-- Tuple pullback preserves the formation check at every nested fixed-point binder. -/
 @[simp] theorem wellFormed_onFormula (f : FOMap L L' d) (φ : RawFormula L' Γ α) :
@@ -108,10 +106,9 @@ private theorem scale_head {k : ℕ} :
       Operator.Formula.wellFormed_relabel, Positive, Operator.Formula.checkPolarity_relabel,
       checkPolarity_onFormula, ih, Operator.Formula.wellFormed,
       decide_eq_true_eq, Fin.forall_fin_one, inner_positive_eq_headMark]
-    have hc := congrArg
-      (fun m : Operator.Marking (k :: Γ') => (body 0).checkPolarity policy.variance true m)
-      (scale_head (Γ := Γ') (d := d) (k := k))
-    exact and_congr Iff.rfl (iff_of_eq (congrArg (fun b : Bool => b = true) hc))
+    exact and_congr Iff.rfl (iff_of_eq (congrArg
+      (fun m : Operator.Marking (k :: Γ') => (body 0).checkPolarity policy.variance true m = true)
+      (scale_head (Γ := Γ') (d := d) (k := k))))
 
 end LFP.Tuple
 end Cslib.Logic.FO

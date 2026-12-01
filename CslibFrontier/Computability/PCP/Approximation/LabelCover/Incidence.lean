@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover
 public import CslibFrontier.Computability.PCP.Approximation.MaxCSP
 public import CslibFrontier.Computability.PCP.Encoded.ParallelEdges
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.PCP.Encoded.Count
 import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.BitString.Enumeration
@@ -73,15 +74,13 @@ theorem satisfies_repair (pairs : List (α × α)) (fallback : α × α) {R : α
     (hR : pairs.any (fun p => R p.1 p.2) = true) (p : α × α) :
     R (repair pairs fallback R p).1 (repair pairs fallback R p).2 = true := by
   unfold repair
-  split
-  · assumption
+  split_ifs with hp
+  · exact hp
   · cases hfind : pairs.find? (fun q => R q.1 q.2) with
     | none =>
       obtain ⟨q, hq, hRq⟩ := List.any_eq_true.mp hR
-      exact False.elim ((List.find?_eq_none.mp hfind q hq) hRq)
-    | some q =>
-      simpa only [Option.getD_some] using
-        (List.find?_some (p := fun q : α × α => R q.1 q.2) hfind)
+      exact absurd hRq (List.find?_eq_none.mp hfind q hq)
+    | some q => simpa only [Option.getD_some] using List.find?_some hfind
 
 /-- The two incidence projections associated to source edge occurrence `i`. -/
 def block (pairs : List (α × α)) (fallback : α × α) (d : Edge (α → α → Bool))
@@ -99,8 +98,8 @@ def incidence (pairs : List (α × α)) (fallback : α × α)
 theorem length_edges_incidence (pairs : List (α × α)) (fallback : α × α)
     (g : Graph (α → α → Bool)) :
     (incidence pairs fallback g).edges.length = 2 * g.edges.length := by
-  simp [incidence, List.length_flatMap, block, List.map_const', List.sum_replicate,
-    Nat.mul_comm]
+  rw [incidence, List.length_flatMap_of_forall_length_eq (k := 2) (fun _ _ => rfl),
+    List.length_zipIdx, Nat.mul_comm]
 
 /-- Two constant projections to distinct symbols cannot both be satisfied: two left vertices
 `0` and `1` project to the symbols `a` and `b` at the same right vertex `0`. The two edges have
@@ -118,14 +117,10 @@ theorem noParallelEdges_incidence (pairs : List (α × α)) (fallback : α × α
     {g : Graph (α → α → Bool)} (hg : g.IsLoopless) :
     (incidence pairs fallback g).NoParallelEdges := by
   unfold Graph.NoParallelEdges incidence
-  simp only [List.map_flatMap]
-  refine List.nodup_flatMap.mpr ⟨fun p hp => ?_, ?_⟩
-  · have h := hg p.1 (List.fst_mem_of_mem_zipIdx hp)
-    simp [block, h]
-  · refine List.Pairwise.of_map Prod.snd (fun p q hne => ?_) (by
-      rw [List.zipIdx_map_snd]
-      exact List.nodup_range' (s := 0) (n := g.edges.length))
-    simp [Function.onFun, block, Ne.symm hne]
+  rw [List.map_flatMap, List.nodup_flatMap]
+  exact ⟨fun p hp => by simp [block, hg p.1 (List.fst_mem_of_mem_zipIdx hp)],
+    List.Pairwise.of_map Prod.snd (fun p q hne => by simp [Function.onFun, block, Ne.symm hne])
+      (by simpa only [List.zipIdx_map_snd, List.Nodup] using List.nodup_range')⟩
 
 /-- Send an empty relation to the contradictory instance; otherwise take incidence projections. -/
 def reduce (pairs : List (α × α)) (a b : α) (g : Graph (α → α → Bool)) :
@@ -152,19 +147,16 @@ theorem unsatVal_contradiction (a b : α) (hab : a ≠ b) :
   have hcount (τ : ℕ → (α × α) × α) :
       1 ≤ (contradiction a b).edges.countP
         (fun d => !projectionEval d.constraint (τ d.src) (τ d.dst)) := by
-    have hnot : ¬(a = (τ 0).2 ∧ b = (τ 0).2) := fun h => hab (h.1.trans h.2.symm)
-    by_cases ha : a = (τ 0).2 <;> by_cases hb : b = (τ 0).2 <;>
-      simp [contradiction, projectionEval, ha, hb] at *
+    by_cases ha : a = (τ 0).2
+    · simp [contradiction, projectionEval, ha, Ne.symm (ha ▸ hab)]
+    · simp [contradiction, projectionEval, ha]
   refine le_antisymm ?_ ((ConstraintGraph.le_unsatVal_iff _).2 fun τ => ?_)
-  · have h := ((contradiction a b).toGraph projectionEval).unsatVal_le
-      (fun _ => ((a, a), a))
+  · have h := ((contradiction a b).toGraph projectionEval).unsatVal_le fun _ => ((a, a), a)
     rw [Graph.unsatFrac_toGraph] at h
-    simpa [contradiction, projectionEval, hab, Ne.symm hab] using h
+    simpa [contradiction, projectionEval, hab, hab.symm] using h
   · rw [Graph.unsatFrac_toGraph]
-    have h := hcount τ
-    have hlen : (contradiction a b).edges.length = 2 := rfl
-    rw [hlen]
-    exact (div_le_div_iff_of_pos_right (by norm_num : (0 : ℝ) < 2)).2 (by exact_mod_cast h)
+    simpa [contradiction] using
+      (div_le_div_iff_of_pos_right (zero_lt_two' ℝ)).2 (Nat.one_le_cast.mpr (hcount τ))
 
 private theorem count_violations_le_incidence (pairs : List (α × α)) (fallback : α × α)
     (g : Graph (α → α → Bool))
@@ -173,25 +165,19 @@ private theorem count_violations_le_incidence (pairs : List (α × α)) (fallbac
     g.edges.countP (fun d => !d.constraint (τ d.src).2 (τ d.dst).2) ≤
       (incidence pairs fallback g).edges.countP
         (fun d => !projectionEval d.constraint (τ d.src) (τ d.dst)) := by
-  have hmap : g.edges.countP (fun d => !d.constraint (τ d.src).2 (τ d.dst).2) =
-      g.edges.zipIdx.countP (fun p => !p.1.constraint (τ p.1.src).2 (τ p.1.dst).2) := by
-    change _ = g.edges.zipIdx.countP
-      ((fun d : Edge (α → α → Bool) => !d.constraint (τ d.src).2 (τ d.dst).2) ∘ Prod.fst)
+  have hcnt : g.edges.countP (fun d => !d.constraint (τ d.src).2 (τ d.dst).2) =
+      g.edges.zipIdx.countP
+        ((fun d : Edge (α → α → Bool) => !d.constraint (τ d.src).2 (τ d.dst).2) ∘ Prod.fst) := by
     rw [← List.countP_map, List.zipIdx_map_fst]
-  rw [hmap, incidence, List.countP_flatMap]
+  rw [hcnt, incidence, List.countP_flatMap]
   refine List.countP_le_sum_map fun ⟨d, i⟩ hdi hbad => ?_
-  have hgood := satisfies_repair pairs fallback (hR d (List.fst_mem_of_mem_zipIdx hdi))
-    ((τ i).1)
-  have hnotboth : ¬((repair pairs fallback d.constraint (τ i).1).1 = (τ d.src).2 ∧
-      (repair pairs fallback d.constraint (τ i).1).2 = (τ d.dst).2) := by
-    rintro ⟨h₁, h₂⟩
-    rw [h₁, h₂] at hgood
-    have hfalse : d.constraint (τ d.src).2 (τ d.dst).2 = false := by
-      simpa using hbad
-    exact Bool.noConfusion (hgood.symm.trans hfalse)
-  by_cases h₁ : (repair pairs fallback d.constraint (τ i).1).1 = (τ d.src).2 <;>
-    by_cases h₂ : (repair pairs fallback d.constraint (τ i).1).2 = (τ d.dst).2 <;>
-    simp [block, projectionEval, h₁, h₂] at *
+  by_cases h₁ : (repair pairs fallback d.constraint (τ i).1).1 = (τ d.src).2
+  · have h₂ : (repair pairs fallback d.constraint (τ i).1).2 ≠ (τ d.dst).2 := fun h₂ => by
+      have hgood := satisfies_repair pairs fallback (hR d (List.fst_mem_of_mem_zipIdx hdi)) (τ i).1
+      rw [h₁, h₂] at hgood
+      simp [hgood] at hbad
+    simp [block, projectionEval, h₁, h₂]
+  · simp [block, projectionEval, h₁]
 
 /-- Every labelling of the incidence graph decodes to a source labelling with at most twice its
 violated fraction. The label of each source vertex is the right component of the target label. -/
@@ -201,16 +187,14 @@ theorem half_unsatVal_le_incidence (pairs : List (α × α)) (fallback : α × �
     (g.toGraph id).unsatVal / 2 ≤
       ((incidence pairs fallback g).toGraph projectionEval).unsatVal := by
   let : Nonempty α := ⟨fallback.1⟩
-  apply (ConstraintGraph.le_unsatVal_iff _).2
-  intro τ
+  refine (ConstraintGraph.le_unsatVal_iff _).2 fun τ => ?_
   have hval := (g.toGraph id).unsatVal_le (fun v => (τ v).2)
-  rw [Graph.unsatFrac_toGraph] at hval
-  rw [Graph.unsatFrac_toGraph, length_edges_incidence]
-  have hcount := count_violations_le_incidence pairs fallback g hR τ
-  have hcount' : (g.edges.countP (fun d => !d.constraint (τ d.src).2 (τ d.dst).2) : ℝ) ≤
+  have hcount : (g.edges.countP (fun d => !d.constraint (τ d.src).2 (τ d.dst).2) : ℝ) ≤
       ((incidence pairs fallback g).edges.countP
-        (fun d => !projectionEval d.constraint (τ d.src) (τ d.dst)) : ℝ) := by
-    exact_mod_cast hcount
+        (fun d => !projectionEval d.constraint (τ d.src) (τ d.dst)) : ℝ) :=
+    Nat.cast_le.mpr (count_violations_le_incidence pairs fallback g hR τ)
+  simp only [Graph.unsatFrac_toGraph, id_eq] at hval
+  rw [Graph.unsatFrac_toGraph, length_edges_incidence]
   calc (g.toGraph id).unsatVal / 2 ≤
         (g.edges.countP (fun d => !d.constraint (τ d.src).2 (τ d.dst).2) : ℝ) /
           g.edges.length / 2 := div_le_div_of_nonneg_right hval (by norm_num)
@@ -226,20 +210,15 @@ theorem satisfiable_incidence (pairs : List (α × α)) (fallback : α × α)
     ((incidence pairs fallback g).toGraph projectionEval).Satisfiable := by
   obtain ⟨σ, hσ⟩ := hg
   let edge (i : ℕ) := g.edges.getD i ⟨0, 0, fun _ _ => false⟩
-  apply (satisfiable_toGraph_projectionEval_iff _).2
-  refine ⟨fun i => (σ (edge i).src, σ (edge i).dst), σ, ?_⟩
-  intro e he
+  refine (satisfiable_toGraph_projectionEval_iff _).2
+    ⟨fun i => (σ (edge i).src, σ (edge i).dst), σ, fun e he => ?_⟩
   obtain ⟨⟨d, i⟩, hdi, he⟩ := List.mem_flatMap.mp he
   have hget : edge i = d := by
-    unfold edge
-    rw [List.getD_eq_getElem?_getD, List.mk_mem_zipIdx_iff_getElem?.mp hdi]
-    rfl
-  have hd := List.fst_mem_of_mem_zipIdx hdi
-  obtain ⟨j, rfl⟩ := List.get_of_mem hd
-  have hsat : (g.edges.get j).constraint (σ (g.edges.get j).src) (σ (g.edges.get j).dst) = true :=
-    hσ j
+    simp only [edge, List.getD_eq_getElem?_getD, List.mk_mem_zipIdx_iff_getElem?.mp hdi,
+      Option.getD_some]
+  obtain ⟨j, rfl⟩ := List.get_of_mem (List.fst_mem_of_mem_zipIdx hdi)
   have hrepair := repair_eq pairs fallback (R := (g.edges.get j).constraint)
-    (p := (σ (g.edges.get j).src, σ (g.edges.get j).dst)) hsat
+    (p := (σ (g.edges.get j).src, σ (g.edges.get j).dst)) (hσ j)
   simp only [block, List.mem_cons, List.not_mem_nil, or_false] at he
   rcases he with rfl | rfl <;> simp only [hget, hrepair]
 
@@ -254,31 +233,21 @@ theorem half_unsatVal_le_reduce (pairs : List (α × α)) (a b : α) (hab : a �
     exact (div_le_div_iff_of_pos_right (by norm_num : (0 : ℝ) < 2)).2
       (g.toGraph id).unsatVal_le_one
   · rw [reduce, ite_eq_right hnone]
-    apply half_unsatVal_le_incidence
-    intro d hd
-    have hnone' : g.edges.any (fun d => !(pairs.any fun p => d.constraint p.1 p.2)) = false :=
-      Bool.eq_false_iff.mpr hnone
-    have h := (List.any_eq_false.mp hnone') d hd
-    simpa using h
+    exact half_unsatVal_le_incidence pairs (a, a) g fun d hd => by
+      simpa using List.any_eq_false.mp (Bool.eq_false_iff.mpr hnone) d hd
 
 /-- An exhaustive pair list ensures that satisfiable source instances never enter the empty
 relation branch. -/
 theorem satisfiable_reduce (pairs : List (α × α)) (hpairs : ∀ p, p ∈ pairs) (a b : α)
     {g : Graph (α → α → Bool)} (hg : (g.toGraph id).Satisfiable) :
     ((reduce pairs a b g).toGraph projectionEval).Satisfiable := by
-  have hnone : g.edges.any (fun d => !(pairs.any fun p => d.constraint p.1 p.2)) = false := by
-    rw [List.any_eq_false]
-    intro d hd
-    obtain ⟨σ, hσ⟩ := hg
-    obtain ⟨i, rfl⟩ := List.get_of_mem hd
-    have hsat : (g.edges.get i).constraint (σ (g.edges.get i).src) (σ (g.edges.get i).dst) = true :=
-      hσ i
-    simpa using
-      ((List.any_eq_true (l := pairs)
-        (p := fun p => (g.edges.get i).constraint p.1 p.2)).mpr
-        ⟨(σ (g.edges.get i).src, σ (g.edges.get i).dst), hpairs _, hsat⟩)
+  obtain ⟨σ, hσ⟩ := hg
+  have hnone : g.edges.any (fun d => !(pairs.any fun p => d.constraint p.1 p.2)) = false :=
+    List.any_eq_false.mpr fun d hd => by
+      obtain ⟨i, rfl⟩ := List.get_of_mem hd
+      simpa using ⟨σ (g.edges.get i).src, σ (g.edges.get i).dst, hpairs _, hσ i⟩
   rw [reduce, hnone]
-  exact satisfiable_incidence pairs (a, a) hg
+  exact satisfiable_incidence pairs (a, a) ⟨σ, hσ⟩
 
 section Runtime
 
@@ -305,11 +274,9 @@ omit [DecidableEq α] [Fintype α] in
 private theorem zipIdx_edges_eq (g : Graph (α → α → Bool)) : g.edges.zipIdx =
     (List.range g.edges.length).map fun i =>
       (g.edges.getD i ⟨0, 0, fun _ _ => false⟩, i) := by
-  apply List.ext_getElem (by simp)
-  intro i hi hi'
-  have hi'' : i < g.edges.length := by simpa only [List.length_zipIdx] using hi
-  simp only [List.getElem_zipIdx, List.getElem_map, List.getElem_range,
-    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi'', Option.getD_some, Nat.zero_add]
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  simp only [List.length_zipIdx] at hi
+  simp [List.getD_eq_getElem?_getD, hi]
 
 omit [DecidableEq α] in
 private theorem isPolyTime_incidence (pairs : List (α × α)) (fallback : α × α)
@@ -365,14 +332,11 @@ theorem polyTimeReducible_GapTwoCSP_GapLabelCover {α : Type} [Fintype α] [Deci
   refine ⟨LabelCoverIncidence.reduce pairs a b,
     LabelCoverIncidence.isPolyTime_reduce pairs a b encA, ?_, ?_⟩
   · intro g hg
-    have hs := LabelCoverIncidence.satisfiable_reduce pairs hpairs a b
-      (mem_yes_GapTwoCSP.mp hg)
-    rw [GapLabelCover, PromiseProblem.mem_yes_gapMax,
-      (ConstraintGraph.unsatVal_eq_zero_iff _).mpr hs]
+    rw [GapLabelCover, PromiseProblem.mem_yes_gapMax, (ConstraintGraph.unsatVal_eq_zero_iff _).mpr
+      (LabelCoverIncidence.satisfiable_reduce pairs hpairs a b (mem_yes_GapTwoCSP.mp hg))]
     norm_num
   · intro g hg
-    simp only [GapTwoCSP, PromiseProblem.mem_no_gapMax] at hg
-    simp only [GapLabelCover, PromiseProblem.mem_no_gapMax]
+    simp only [GapTwoCSP, GapLabelCover, PromiseProblem.mem_no_gapMax] at hg ⊢
     have hgap := LabelCoverIncidence.half_unsatVal_le_reduce pairs a b hab g
     constructor <;> linarith [hg.1, hg.2]
 
@@ -387,8 +351,8 @@ private def dinurPairs : List ((Bool × (Fin 6 → Bool)) × (Bool × (Fin 6 →
   dinurAlphabet.flatMap fun a => dinurAlphabet.map fun b => (a, b)
 
 private theorem mem_dinurPairs (p : (Bool × (Fin 6 → Bool)) × (Bool × (Fin 6 → Bool))) :
-    p ∈ dinurPairs := by
-  exact List.mem_flatMap.mpr ⟨p.1, mem_dinurAlphabet _, List.mem_map.mpr
+    p ∈ dinurPairs :=
+  List.mem_flatMap.mpr ⟨p.1, mem_dinurAlphabet _, List.mem_map.mpr
     ⟨p.2, mem_dinurAlphabet _, rfl⟩⟩
 
 /-- Label Cover with left alphabet of `128²` symbols and right alphabet of `128` symbols is
@@ -399,11 +363,9 @@ theorem GapLabelCover_npHard :
       (Graph.encoding (encPi (encPair encBool (encPi encBool))))
       (GapLabelCover ((Bool × (Fin 6 → Bool)) × (Bool × (Fin 6 → Bool)))
         (Bool × (Fin 6 → Bool)) 1 (1 - 1 / 2 ^ 62)) := by
-  have hred := polyTimeReducible_GapTwoCSP_GapLabelCover dinurPairs mem_dinurPairs
-    (false, fun _ : Fin 6 => false) (true, fun _ : Fin 6 => false) (by decide)
-    (encPair encBool (encPi encBool)) (1 - 1 / 2 ^ 61)
-  have hconst : (1 + (1 - 1 / 2 ^ 61) : ℝ) / 2 = 1 - 1 / 2 ^ 62 := by norm_num
-  rw [hconst] at hred
-  exact GapTwoCSP_npHard.trans hred
+  simpa only [show (1 + (1 - 1 / 2 ^ 61) : ℝ) / 2 = 1 - 1 / 2 ^ 62 by norm_num] using
+    GapTwoCSP_npHard.trans (polyTimeReducible_GapTwoCSP_GapLabelCover dinurPairs mem_dinurPairs
+      (false, fun _ => false) (true, fun _ => false) (by decide)
+      (encPair encBool (encPi encBool)) (1 - 1 / 2 ^ 61))
 
 end Cslib.Complexity

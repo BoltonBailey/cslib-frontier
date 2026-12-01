@@ -32,6 +32,19 @@ def hornerBits (b : ℕ) (mul : List Bool → List Bool → List Bool) (x : List
     {k : ℕ} (coeff : Fin k → List Bool) : List Bool :=
   Fin.foldr k (fun i acc => BitString.listXor b [coeff i, mul acc x]) []
 
+/-- The polynomial with no coefficients evaluates to `[]`. -/
+theorem hornerBits_zero (b : ℕ) (mul : List Bool → List Bool → List Bool) (x : List Bool)
+    (coeff : Fin 0 → List Bool) : hornerBits b mul x coeff = [] :=
+  Fin.foldr_zero _ _
+
+/-- **Horner's step**: the value is the constant coefficient plus `x` times the value of the
+remaining coefficients, with exactly `b` coordinates. -/
+theorem hornerBits_succ (b : ℕ) (mul : List Bool → List Bool → List Bool) (x : List Bool)
+    {k : ℕ} (coeff : Fin (k + 1) → List Bool) :
+    hornerBits b mul x coeff =
+      BitString.listXor b [coeff 0, mul (hornerBits b mul x fun i => coeff i.succ) x] :=
+  Fin.foldr_succ _ _
+
 /-- Horner's fold can be executed with a descending counter and one accumulator. The
 coefficient function is queried only at indices below `k`; no list of indices is allocated. -/
 theorem hornerBits_eq_iterate (b : ℕ) (mul : List Bool → List Bool → List Bool)

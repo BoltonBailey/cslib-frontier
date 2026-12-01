@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Conditioning
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.StatisticalDistance.L2Uniformity
 
 /-!
 # Collision probability
@@ -201,18 +202,16 @@ theorem four_mul_dist_sq_le_card_mul_sum_sq [Fintype α] (p q : PMF α) :
 theorem dist_uniform_sq_le [Fintype α] [Nonempty α] (p : PMF α) :
     4 * dist p (PMF.uniformOfFintype α) ^ 2 ≤
       Fintype.card α * collisionProbability p - 1 := by
-  have hcard : (Fintype.card α : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  have hsum : ∑ a, ((p a).toReal - (Fintype.card α : ℝ)⁻¹) ^ 2 =
-      collisionProbability p - (Fintype.card α : ℝ)⁻¹ := by
-    simp only [sub_sq, Finset.sum_add_distrib, Finset.sum_sub_distrib,
-      ← Finset.sum_mul, collisionProbability_eq_sum]
-    rw [← Finset.mul_sum, sum_toReal]
-    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    field_simp
+  have h := Cslib.Probability.sq_l1_sub_uniform_le (fun a => (p a).toReal) (sum_toReal p)
+  have hdist : 2 * dist p (PMF.uniformOfFintype α) =
+      ∑ a, |(p a).toReal - 1 / (Fintype.card α : ℝ)| := by
+    rw [dist_eq]
+    simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
     ring
-  have h := four_mul_dist_sq_le_card_mul_sum_sq p (PMF.uniformOfFintype α)
-  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, hsum] at h
-  rw [mul_sub, mul_inv_cancel₀ hcard] at h
+  rw [collisionProbability_eq_sum]
+  have hsq : 4 * dist p (PMF.uniformOfFintype α) ^ 2 =
+      (2 * dist p (PMF.uniformOfFintype α)) ^ 2 := by ring
+  rw [hsq, hdist]
   exact h
 
 /-- Cauchy–Schwarz bounds distance to uniform by the square root of excess collisions. -/

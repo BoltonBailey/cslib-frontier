@@ -74,14 +74,11 @@ theorem apply_le_of_mem_periodicPts {β : Type v} [Preorder β] {s : Set α}
     (hs : Set.MapsTo f s s) {q : α → β} (hq : ∀ y ∈ s, q y ≤ q (f y)) {x : α}
     (hx : x ∈ periodicPts f) (hxs : x ∈ s) : q (f x) ≤ q x := by
   obtain ⟨p, hp, hpx⟩ := mem_periodicPts.1 hx
-  have key : ∀ m, f^[m] (f x) ∈ s ∧ q (f x) ≤ q (f^[m] (f x)) := by
-    intro m
-    induction m with
-    | zero => exact ⟨hs hxs, le_rfl⟩
-    | succ m ih =>
+  have hmono : Monotone (fun j => q (f^[j] (f x))) :=
+    monotone_nat_of_le_succ fun j => by
       rw [iterate_succ_apply']
-      exact ⟨hs ih.1, ih.2.trans (hq _ ih.1)⟩
-  have h := (key (p - 1)).2
+      exact hq _ (hs.iterate j (hs hxs))
+  have h : q (f x) ≤ q (f^[p - 1] (f x)) := hmono (Nat.zero_le _)
   rwa [← iterate_succ_apply, Nat.succ_eq_add_one, Nat.sub_add_cancel hp, hpx.eq] at h
 
 end Cslib.FunctionalGraph

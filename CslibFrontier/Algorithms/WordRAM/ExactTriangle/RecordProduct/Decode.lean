@@ -44,15 +44,13 @@ theorem exec_logarithm {W m : ℕ} (x : Data 320)
       y.regs Reg.destination = 2 * m ∧ y.mem = x.mem ∧
       ∀ i : Fin 320, i.val < 96 ∨ 100 ≤ i.val → y.regs i = x.regs i := by
   have harg : x.regs (logBank NatLog.arg) = 4 ^ m := hD
+  have hlog : Nat.log 2 (x.regs (logBank NatLog.arg)) = 2 * m := by
+    rw [harg, log_two_four_pow]
   obtain ⟨y, hy, hr, hm, -, -⟩ := NatLog.exec_rename logBank logBank_injective x
-    (hfit.of_le (by omega)) (by rw [harg]; exact hfit.of_le (by omega))
-    (by rw [harg, log_two_four_pow]; exact hfit.of_le (by omega))
-  refine ⟨y, ?_, ?_, hm, fun i hi => hy.regs_eq (log_preserves i hi)⟩
-  · have he : 4 * Nat.log 2 (x.regs (logBank NatLog.arg)) + 5 = 8 * m + 5 := by
-      rw [harg, log_two_four_pow]; omega
-    simpa only [logarithm, he] using hy
-  · rw [harg, log_two_four_pow] at hr
-    exact hr
+    (hfit.of_le (by omega)) (harg ▸ hfit.of_le (by omega)) (hlog ▸ hfit.of_le (by omega))
+  refine ⟨y, ?_, hr.trans hlog, hm, fun i hi => hy.regs_eq (log_preserves i hi)⟩
+  have he : 4 * Nat.log 2 (x.regs (logBank NatLog.arg)) + 5 = 8 * m + 5 := by omega
+  simpa only [logarithm, he] using hy
 
 /-- Read an actual six-word producer record at its computed ordinal. The input memory is
 unchanged; arbitrary source words are loaded, rather than supplied as predecoded registers. -/
@@ -72,21 +70,17 @@ theorem exec_readRecord {W n D i out b : ℕ} (x : Data 320) (v : Fin 6 → ℕ)
       y.regs Reg.nineteen = 19 ∧ y.regs Reg.four = 4 := by
   let r := out + i * (n * D + n * D + 6)
   have hmul : n * D + n * D + 6 = 6 + 2 * (n * D) := by omega
+  have hv' : ∀ k : Fin 6, x.mem (r + k.val) = v k := by simpa only [r, hmul] using hv
   have hrec' : r + 6 ≤ b := by simpa only [r, hmul] using hrec
-  have hv0 : x.mem r = v 0 := by simpa only [r, hmul, Fin.val_zero, Nat.add_zero] using hv 0
-  have hv1 : x.mem (r + 1) = v 1 := by simpa +decide [r, hmul] using hv ⟨1, by decide⟩
-  have hv2 : x.mem (r + 1 + 1) = v 2 := by
-    change x.mem (r + 2) = v 2; simpa +decide [r, hmul] using hv ⟨2, by decide⟩
-  have hv3 : x.mem (r + 1 + 1 + 1) = v 3 := by
-    change x.mem (r + 3) = v 3; simpa +decide [r, hmul] using hv ⟨3, by decide⟩
-  have hv4 : x.mem (r + 1 + 1 + 1 + 1) = v 4 := by
-    change x.mem (r + 4) = v 4; simpa +decide [r, hmul] using hv ⟨4, by decide⟩
-  have hv5 : x.mem (r + 1 + 1 + 1 + 1 + 1) = v 5 := by
-    change x.mem (r + 5) = v 5; simpa +decide [r, hmul] using hv ⟨5, by decide⟩
+  have hv0 : x.mem r = v 0 := hv' 0
+  have hv1 : x.mem (r + 1) = v 1 := hv' 1
+  have hv2 : x.mem (r + 1 + 1) = v 2 := hv' 2
+  have hv3 : x.mem (r + 1 + 1 + 1) = v 3 := hv' 3
+  have hv4 : x.mem (r + 1 + 1 + 1 + 1) = v 4 := hv' 4
+  have hv5 : x.mem (r + 1 + 1 + 1 + 1 + 1) = v 5 := hv' 5
   dsimp only [r] at hrec' hv0 hv1 hv2 hv3 hv4 hv5
   refine WP.exists_execWithin ?_
-  unfold readRecord
-  wram_exec [hi, hout, hb, hD, hn, hv0, hv1, hv2, hv3, hv4, hv5]
+  wram_exec [readRecord, hi, hout, hb, hD, hn, hv0, hv1, hv2, hv3, hv4, hv5]
   wram_simp [hmul]
   omega
 

@@ -241,7 +241,7 @@ def rangeProgram : CounterProgram where
 /-- The bits written for the element `i`: its unary digits, framed. -/
 private theorem frame_replicate (i : ℕ) :
     frame (List.replicate i true) = (List.range i).flatMap (fun _ => [true, true]) ++ [false] := by
-  simp only [frame, List.flatMap_replicate]
+  simp only [frame_eq, List.flatMap_replicate]
   congr 1
   induction i with
   | zero => rfl
@@ -355,7 +355,7 @@ private theorem getElem?_bit (l : List α) {t j : ℕ} (ht : t < l.length)
   rw [encList_split enc l ht, List.getElem?_append_right (by simp [off]; omega),
     List.getElem?_append_left (by simp [off, length_frame]; omega)]
   have := getElem?_frame_two_mul_add_one hj
-  simpa [off, Nat.add_assoc] using this
+  simpa [off, Nat.add_assoc, -Cslib.Encoding.length_encList] using this
 
 end Offsets
 
@@ -536,7 +536,7 @@ private theorem reachesOut_lookupProgram :
     simp only [eval_reg, List.getD_cons_zero, List.getD_cons_succ,
       show off enc l k < n from hlt, ↓reduceIte]
     refine ReachesOut.emit (show lookupProgram.instr 12 = _ from rfl) hb ?_
-    simpa using reachesOut_copy hB hk le_rfl 0 (Nat.zero_le _)
+    simpa [-Cslib.Encoding.length_encList] using reachesOut_copy hB hk le_rfl 0 (Nat.zero_le _)
   · have hoff : off enc l k = n := off_of_le enc l (by omega)
     refine ⟨(19, [n, k, off enc l k, k]), [], ?_, rfl, rfl, hb⟩
     rw [List.getElem?_eq_none (by omega)]

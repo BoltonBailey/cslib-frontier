@@ -42,12 +42,12 @@ example : zeroSet (fun _ : Fin 2 => (0 : ℤ)) = ∅ ∧
 
 /-- On this input the frontend list has 34 entries, including the repeated-value instance. -/
 example : (inputs 2 repeated).length = 34 ∧
-    ({2}, {0}, {-2, 1}) ∈ inputs 2 repeated := by decide
+    ⟨{2}, {0}, {-2, 1}⟩ ∈ inputs 2 repeated := by decide
 
 /-- The public frontend theorem supplies a real bounded yes-instance for a repeated-value input. -/
-example : ∃ T ∈ inputs 2 repeated, HasThreeSetSolution T.1 T.2.1 T.2.2 ∧
-    #T.1 ≤ 3 ∧ #T.2.1 ≤ 3 ∧ #T.2.2 ≤ 3 ∧
-      Bdd 4 T.1 ∧ Bdd 4 T.2.1 ∧ Bdd 4 T.2.2 := by
+example : ∃ T ∈ inputs 2 repeated, HasThreeSetSolution T.first T.second T.third ∧
+    #T.first ≤ 3 ∧ #T.second ≤ 3 ∧ #T.third ≤ 3 ∧
+      Bdd 4 T.first ∧ Bdd 4 T.second ∧ Bdd 4 T.third := by
   have hx : ∀ i, |repeated i| ≤ (2 : ℤ) := by
     intro i
     unfold repeated

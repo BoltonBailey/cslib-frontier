@@ -58,11 +58,11 @@ private theorem expandFrames_append_singleton {n : ℕ} (frs : List (LevelFrame 
   | cons _ _ ih => simp [expandFrames, ih]
 
 private def FrameStored (ws n k : ℕ) (fr : LevelFrame n) (s : Memory.State) : Prop :=
-  s.mem (frameRepAddr ws n k) = fr.x0.1 ∧
-    (∀ v : Fin n, s.mem (frameParentBase ws n k + v.1) = (fr.parents[v.1]).1) ∧
-    (∀ v : Fin n, s.mem (frameMaskBase ws n k + v.1) = if fr.inCycle[v.1] then 1 else 0) ∧
-    (∀ v : Fin n, s.mem (frameBEntryBase ws n k + v.1) = optFinIdx fr.bEntry[v.1]) ∧
-    (∀ v : Fin n, s.mem (frameBExitBase ws n k + v.1) = optFinIdx fr.bExit[v.1])
+  s.mem (frameRepAddr ws n k) = fr.x0.val ∧
+    (∀ v : Fin n, s.mem (frameParentBase ws n k + v.val) = (fr.parents[v.val]).val) ∧
+    (∀ v : Fin n, s.mem (frameMaskBase ws n k + v.val) = if fr.inCycle[v.val] then 1 else 0) ∧
+    (∀ v : Fin n, s.mem (frameBEntryBase ws n k + v.val) = optFinIdx fr.bEntry[v.val]) ∧
+    (∀ v : Fin n, s.mem (frameBExitBase ws n k + v.val) = optFinIdx fr.bExit[v.val])
 
 private theorem frameStored_congr {ws n k : ℕ} {fr : LevelFrame n} {s₁ s₂ : Memory.State}
     (h : FrameStored ws n k fr s₁)
@@ -86,63 +86,63 @@ private theorem frameStored_congr {ws n k : ℕ} {fr : LevelFrame n} {s₁ s₂ 
     exact h.2.2.2.2 v
 
 private structure ContractRoundDisj (ws n k : ℕ) : Prop where
-  fp_rep : ∀ v : Fin n, frameParentBase ws n k + v.1 ≠ frameRepAddr ws n k
-  adj_rep : ∀ u col : Fin n, curAdjBase ws n + u.1 * n + col.1 ≠ frameRepAddr ws n k
-  cost_rep : ∀ u col : Fin n, curCostBase ws n + u.1 * n + col.1 ≠ frameRepAddr ws n k
+  fp_rep : ∀ v : Fin n, frameParentBase ws n k + v.val ≠ frameRepAddr ws n k
+  adj_rep : ∀ u col : Fin n, curAdjBase ws n + u.val * n + col.val ≠ frameRepAddr ws n k
+  cost_rep : ∀ u col : Fin n, curCostBase ws n + u.val * n + col.val ≠ frameRepAddr ws n k
   adj_cm : ∀ u col : Fin n,
-    ¬(frameMaskBase ws n k ≤ curAdjBase ws n + u.1 * n + col.1 ∧
-      curAdjBase ws n + u.1 * n + col.1 < frameMaskBase ws n k + n)
+    ¬(frameMaskBase ws n k ≤ curAdjBase ws n + u.val * n + col.val ∧
+      curAdjBase ws n + u.val * n + col.val < frameMaskBase ws n k + n)
   cost_cm : ∀ u col : Fin n,
-    ¬(frameMaskBase ws n k ≤ curCostBase ws n + u.1 * n + col.1 ∧
-      curCostBase ws n + u.1 * n + col.1 < frameMaskBase ws n k + n)
+    ¬(frameMaskBase ws n k ≤ curCostBase ws n + u.val * n + col.val ∧
+      curCostBase ws n + u.val * n + col.val < frameMaskBase ws n k + n)
   fp_cm : ∀ v : Fin n,
-    ¬(frameMaskBase ws n k ≤ frameParentBase ws n k + v.1 ∧
-      frameParentBase ws n k + v.1 < frameMaskBase ws n k + n)
+    ¬(frameMaskBase ws n k ≤ frameParentBase ws n k + v.val ∧
+      frameParentBase ws n k + v.val < frameMaskBase ws n k + n)
   adj_be : ∀ u col : Fin n,
-    ¬((candPredBase ws n ≤ curAdjBase ws n + u.1 * n + col.1 ∧
-        curAdjBase ws n + u.1 * n + col.1 < candCostBase ws n + n) ∨
-      (frameBEntryBase ws n k ≤ curAdjBase ws n + u.1 * n + col.1 ∧
-        curAdjBase ws n + u.1 * n + col.1 < frameBEntryBase ws n k + n))
+    ¬((candPredBase ws n ≤ curAdjBase ws n + u.val * n + col.val ∧
+        curAdjBase ws n + u.val * n + col.val < candCostBase ws n + n) ∨
+      (frameBEntryBase ws n k ≤ curAdjBase ws n + u.val * n + col.val ∧
+        curAdjBase ws n + u.val * n + col.val < frameBEntryBase ws n k + n))
   cost_be : ∀ u col : Fin n,
-    ¬((candPredBase ws n ≤ curCostBase ws n + u.1 * n + col.1 ∧
-        curCostBase ws n + u.1 * n + col.1 < candCostBase ws n + n) ∨
-      (frameBEntryBase ws n k ≤ curCostBase ws n + u.1 * n + col.1 ∧
-        curCostBase ws n + u.1 * n + col.1 < frameBEntryBase ws n k + n))
+    ¬((candPredBase ws n ≤ curCostBase ws n + u.val * n + col.val ∧
+        curCostBase ws n + u.val * n + col.val < candCostBase ws n + n) ∨
+      (frameBEntryBase ws n k ≤ curCostBase ws n + u.val * n + col.val ∧
+        curCostBase ws n + u.val * n + col.val < frameBEntryBase ws n k + n))
   mask_be : ∀ y : Fin n,
-    ¬((candPredBase ws n ≤ frameMaskBase ws n k + y.1 ∧
-        frameMaskBase ws n k + y.1 < candCostBase ws n + n) ∨
-      (frameBEntryBase ws n k ≤ frameMaskBase ws n k + y.1 ∧
-        frameMaskBase ws n k + y.1 < frameBEntryBase ws n k + n))
+    ¬((candPredBase ws n ≤ frameMaskBase ws n k + y.val ∧
+        frameMaskBase ws n k + y.val < candCostBase ws n + n) ∨
+      (frameBEntryBase ws n k ≤ frameMaskBase ws n k + y.val ∧
+        frameMaskBase ws n k + y.val < frameBEntryBase ws n k + n))
   fp_be : ∀ v : Fin n,
-    ¬((candPredBase ws n ≤ frameParentBase ws n k + v.1 ∧
-        frameParentBase ws n k + v.1 < candCostBase ws n + n) ∨
-      (frameBEntryBase ws n k ≤ frameParentBase ws n k + v.1 ∧
-        frameParentBase ws n k + v.1 < frameBEntryBase ws n k + n))
+    ¬((candPredBase ws n ≤ frameParentBase ws n k + v.val ∧
+        frameParentBase ws n k + v.val < candCostBase ws n + n) ∨
+      (frameBEntryBase ws n k ≤ frameParentBase ws n k + v.val ∧
+        frameParentBase ws n k + v.val < frameBEntryBase ws n k + n))
   adj_bx : ∀ u col : Fin n,
-    ¬((candPredBase ws n ≤ curAdjBase ws n + u.1 * n + col.1 ∧
-        curAdjBase ws n + u.1 * n + col.1 < candCostBase ws n + n) ∨
-      (frameBExitBase ws n k ≤ curAdjBase ws n + u.1 * n + col.1 ∧
-        curAdjBase ws n + u.1 * n + col.1 < frameBExitBase ws n k + n))
+    ¬((candPredBase ws n ≤ curAdjBase ws n + u.val * n + col.val ∧
+        curAdjBase ws n + u.val * n + col.val < candCostBase ws n + n) ∨
+      (frameBExitBase ws n k ≤ curAdjBase ws n + u.val * n + col.val ∧
+        curAdjBase ws n + u.val * n + col.val < frameBExitBase ws n k + n))
   cost_bx : ∀ u col : Fin n,
-    ¬((candPredBase ws n ≤ curCostBase ws n + u.1 * n + col.1 ∧
-        curCostBase ws n + u.1 * n + col.1 < candCostBase ws n + n) ∨
-      (frameBExitBase ws n k ≤ curCostBase ws n + u.1 * n + col.1 ∧
-        curCostBase ws n + u.1 * n + col.1 < frameBExitBase ws n k + n))
+    ¬((candPredBase ws n ≤ curCostBase ws n + u.val * n + col.val ∧
+        curCostBase ws n + u.val * n + col.val < candCostBase ws n + n) ∨
+      (frameBExitBase ws n k ≤ curCostBase ws n + u.val * n + col.val ∧
+        curCostBase ws n + u.val * n + col.val < frameBExitBase ws n k + n))
   mask_bx : ∀ y : Fin n,
-    ¬((candPredBase ws n ≤ frameMaskBase ws n k + y.1 ∧
-        frameMaskBase ws n k + y.1 < candCostBase ws n + n) ∨
-      (frameBExitBase ws n k ≤ frameMaskBase ws n k + y.1 ∧
-        frameMaskBase ws n k + y.1 < frameBExitBase ws n k + n))
+    ¬((candPredBase ws n ≤ frameMaskBase ws n k + y.val ∧
+        frameMaskBase ws n k + y.val < candCostBase ws n + n) ∨
+      (frameBExitBase ws n k ≤ frameMaskBase ws n k + y.val ∧
+        frameMaskBase ws n k + y.val < frameBExitBase ws n k + n))
   fp_bx : ∀ v : Fin n,
-    ¬((candPredBase ws n ≤ frameParentBase ws n k + v.1 ∧
-        frameParentBase ws n k + v.1 < candCostBase ws n + n) ∨
-      (frameBExitBase ws n k ≤ frameParentBase ws n k + v.1 ∧
-        frameParentBase ws n k + v.1 < frameBExitBase ws n k + n))
+    ¬((candPredBase ws n ≤ frameParentBase ws n k + v.val ∧
+        frameParentBase ws n k + v.val < candCostBase ws n + n) ∨
+      (frameBExitBase ws n k ≤ frameParentBase ws n k + v.val ∧
+        frameParentBase ws n k + v.val < frameBExitBase ws n k + n))
   be_bx : ∀ u : Fin n,
-    ¬((candPredBase ws n ≤ frameBEntryBase ws n k + u.1 ∧
-        frameBEntryBase ws n k + u.1 < candCostBase ws n + n) ∨
-      (frameBExitBase ws n k ≤ frameBEntryBase ws n k + u.1 ∧
-        frameBEntryBase ws n k + u.1 < frameBExitBase ws n k + n))
+    ¬((candPredBase ws n ≤ frameBEntryBase ws n k + u.val ∧
+        frameBEntryBase ws n k + u.val < candCostBase ws n + n) ∨
+      (frameBExitBase ws n k ≤ frameBEntryBase ws n k + u.val ∧
+        frameBEntryBase ws n k + u.val < frameBExitBase ws n k + n))
   out : ∀ addr,
     ¬((ws ≤ addr ∧ addr < ws + 4 * (n * n) + 2 * n) ∨
       (frameMaskBase ws n k ≤ addr ∧ addr < frameBase ws n k + (4 * n + 1))) →
@@ -164,83 +164,57 @@ private structure ContractRoundDisj (ws n k : ℕ) : Prop where
     ¬(frameMaskBase ws n k ≤ frameRepAddr ws n k ∧
       frameRepAddr ws n k < frameMaskBase ws n k + n)
   fp_ct : ∀ v : Fin n,
-    ¬(ws ≤ frameParentBase ws n k + v.1 ∧ frameParentBase ws n k + v.1 < ws + 4 * (n * n))
+    ¬(ws ≤ frameParentBase ws n k + v.val ∧ frameParentBase ws n k + v.val < ws + 4 * (n * n))
   ct_mask : ∀ v : Fin n,
-    ¬(ws ≤ frameMaskBase ws n k + v.1 ∧ frameMaskBase ws n k + v.1 < ws + 4 * (n * n))
+    ¬(ws ≤ frameMaskBase ws n k + v.val ∧ frameMaskBase ws n k + v.val < ws + 4 * (n * n))
   ct_be : ∀ v : Fin n,
-    ¬(ws ≤ frameBEntryBase ws n k + v.1 ∧ frameBEntryBase ws n k + v.1 < ws + 4 * (n * n))
+    ¬(ws ≤ frameBEntryBase ws n k + v.val ∧ frameBEntryBase ws n k + v.val < ws + 4 * (n * n))
   ct_bx : ∀ v : Fin n,
-    ¬(ws ≤ frameBExitBase ws n k + v.1 ∧ frameBExitBase ws n k + v.1 < ws + 4 * (n * n))
+    ¬(ws ≤ frameBExitBase ws n k + v.val ∧ frameBExitBase ws n k + v.val < ws + 4 * (n * n))
+
+/-- Unfold the workspace layout and close an address-disjointness goal with `omega`. -/
+local macro "layout_omega" : tactic => `(tactic| (
+  dsimp -failIfUnchanged only [curAdjBase, curCostBase, candPredBase, candCostBase,
+    frameParentBase, frameMaskBase, frameBEntryBase, frameBExitBase, frameRepAddr, frameBase] at *
+  omega))
 
 private theorem contractRoundDisj (ws n k : ℕ) : ContractRoundDisj ws n k where
-  fp_rep v := by have := v.isLt; dsimp only [frameParentBase, frameRepAddr, frameBase]; omega
-  adj_rep u col := by
-    have := List.mul_add_lt_sq u.isLt col.isLt
-    dsimp only [curAdjBase, frameRepAddr, frameBase]; omega
-  cost_rep u col := by
-    have := List.mul_add_lt_sq u.isLt col.isLt
-    dsimp only [curCostBase, frameRepAddr, frameBase]; omega
-  adj_cm u col := by
-    have := List.mul_add_lt_sq u.isLt col.isLt
-    dsimp only [curAdjBase, frameMaskBase, frameBase]; omega
-  cost_cm u col := by
-    have := List.mul_add_lt_sq u.isLt col.isLt
-    dsimp only [curCostBase, frameMaskBase, frameBase]; omega
-  fp_cm v := by have := v.isLt; dsimp only [frameParentBase, frameMaskBase, frameBase]; omega
-  adj_be u col := by
-    have := List.mul_add_lt_sq u.isLt col.isLt
-    dsimp only [curAdjBase, candPredBase, candCostBase, frameBEntryBase, frameBase]; omega
-  cost_be u col := by
-    have := List.mul_add_lt_sq u.isLt col.isLt
-    dsimp only [curCostBase, candPredBase, candCostBase, frameBEntryBase, frameBase]; omega
-  mask_be y := by
-    have := y.isLt
-    dsimp only [frameMaskBase, candPredBase, candCostBase, frameBEntryBase, frameBase]; omega
-  fp_be v := by
-    have := v.isLt
-    dsimp only [frameParentBase, candPredBase, candCostBase, frameBEntryBase, frameBase]; omega
-  adj_bx u col := by
-    have := List.mul_add_lt_sq u.isLt col.isLt
-    dsimp only [curAdjBase, candPredBase, candCostBase, frameBExitBase, frameBase]; omega
-  cost_bx u col := by
-    have := List.mul_add_lt_sq u.isLt col.isLt
-    dsimp only [curCostBase, candPredBase, candCostBase, frameBExitBase, frameBase]; omega
-  mask_bx y := by
-    have := y.isLt
-    dsimp only [frameMaskBase, candPredBase, candCostBase, frameBExitBase, frameBase]; omega
-  fp_bx v := by
-    have := v.isLt
-    dsimp only [frameParentBase, candPredBase, candCostBase, frameBExitBase, frameBase]; omega
-  be_bx u := by
-    have := u.isLt
-    dsimp only [frameBEntryBase, candPredBase, candCostBase, frameBExitBase, frameBase]; omega
-  out addr haddr := by
-    dsimp only [candPredBase, candCostBase, frameMaskBase, frameBEntryBase,
-      frameBExitBase, frameRepAddr, frameBase] at haddr ⊢
-    exact ⟨by omega, by omega, by omega, by omega, by omega⟩
-  rep_all := by
-    dsimp only [candPredBase, candCostBase, frameMaskBase, frameBEntryBase,
-      frameBExitBase, frameRepAddr, frameBase]
-    exact ⟨by omega, by omega, by omega, by omega⟩
-  fp_ct v := by dsimp only [frameParentBase, frameBase]; omega
-  ct_mask v := by dsimp only [frameMaskBase, frameBase]; omega
-  ct_be v := by dsimp only [frameBEntryBase, frameBase]; omega
-  ct_bx v := by dsimp only [frameBExitBase, frameBase]; omega
+  fp_rep v := by have := v.isLt; layout_omega
+  adj_rep u col := by have := List.mul_add_lt_sq u.isLt col.isLt; layout_omega
+  cost_rep u col := by have := List.mul_add_lt_sq u.isLt col.isLt; layout_omega
+  adj_cm u col := by have := List.mul_add_lt_sq u.isLt col.isLt; layout_omega
+  cost_cm u col := by have := List.mul_add_lt_sq u.isLt col.isLt; layout_omega
+  fp_cm v := by have := v.isLt; layout_omega
+  adj_be u col := by have := List.mul_add_lt_sq u.isLt col.isLt; layout_omega
+  cost_be u col := by have := List.mul_add_lt_sq u.isLt col.isLt; layout_omega
+  mask_be y := by have := y.isLt; layout_omega
+  fp_be v := by have := v.isLt; layout_omega
+  adj_bx u col := by have := List.mul_add_lt_sq u.isLt col.isLt; layout_omega
+  cost_bx u col := by have := List.mul_add_lt_sq u.isLt col.isLt; layout_omega
+  mask_bx y := by have := y.isLt; layout_omega
+  fp_bx v := by have := v.isLt; layout_omega
+  be_bx u := by have := u.isLt; layout_omega
+  out addr haddr := by layout_omega
+  rep_all := by layout_omega
+  fp_ct v := by layout_omega
+  ct_mask v := by layout_omega
+  ct_be v := by layout_omega
+  ct_bx v := by layout_omega
 
 private theorem matrix_mem_congr {n base : ℕ} {P : ℕ → Prop} {s₁ s₂ : Memory.State}
     {val : Fin n → Fin n → ℕ}
     (hmod : ∀ addr, ¬P addr → s₂.mem addr = s₁.mem addr)
-    (hdisj : ∀ u col : Fin n, ¬P (base + u.1 * n + col.1))
-    (hprev : ∀ u col : Fin n, s₁.mem (base + u.1 * n + col.1) = val u col) :
-    ∀ u col : Fin n, s₂.mem (base + u.1 * n + col.1) = val u col := fun u col =>
+    (hdisj : ∀ u col : Fin n, ¬P (base + u.val * n + col.val))
+    (hprev : ∀ u col : Fin n, s₁.mem (base + u.val * n + col.val) = val u col) :
+    ∀ u col : Fin n, s₂.mem (base + u.val * n + col.val) = val u col := fun u col =>
   (hmod _ (hdisj u col)).trans (hprev u col)
 
 private theorem vec_mem_congr {n base : ℕ} {P : ℕ → Prop} {s₁ s₂ : Memory.State}
     {val : Fin n → ℕ}
     (hmod : ∀ addr, ¬P addr → s₂.mem addr = s₁.mem addr)
-    (hdisj : ∀ x : Fin n, ¬P (base + x.1))
-    (hprev : ∀ x : Fin n, s₁.mem (base + x.1) = val x) :
-    ∀ x : Fin n, s₂.mem (base + x.1) = val x := fun x =>
+    (hdisj : ∀ x : Fin n, ¬P (base + x.val))
+    (hprev : ∀ x : Fin n, s₁.mem (base + x.val) = val x) :
+    ∀ x : Fin n, s₂.mem (base + x.val) = val x := fun x =>
   (hmod _ (hdisj x)).trans (hprev x)
 
 private theorem contractRoundBodyProg_spec {w n ws k B_k : ℕ} (r x0 : Fin n)
@@ -248,12 +222,12 @@ private theorem contractRoundBodyProg_spec {w n ws k B_k : ℕ} (r x0 : Fin n)
     (hk : k < n) (hws : WsFits w ws n) (hf : ws + wsSize n ≤ s₀.frontier)
     (hfit_diff : Fits w (4 * B_k + 2))
     (ha : ∀ u col : Fin n,
-      s₀.mem (curAdjBase ws n + u.1 * n + col.1) = if a[u.1][col.1] then 1 else 0)
+      s₀.mem (curAdjBase ws n + u.val * n + col.val) = if a[u.val][col.val] then 1 else 0)
     (hc : ∀ u col : Fin n,
-      s₀.mem (curCostBase ws n + u.1 * n + col.1) = Signed.encode c[u.1][col.1])
-    (hfp : ∀ v : Fin n, s₀.mem (frameParentBase ws n k + v.1) = (f[v.1]).1)
-    (hB : ∀ u col : Fin n, (c[u.1][col.1]).natAbs ≤ B_k) :
-    let ca : ContractArgs := ⟨n, r.1, x0.1, ws, k⟩
+      s₀.mem (curCostBase ws n + u.val * n + col.val) = Signed.encode c[u.val][col.val])
+    (hfp : ∀ v : Fin n, s₀.mem (frameParentBase ws n k + v.val) = (f[v.val]).val)
+    (hB : ∀ u col : Fin n, (c[u.val][col.val]).natAbs ≤ B_k) :
+    let ca : ContractArgs := ⟨n, r.val, x0.val, ws, k⟩
     let s' := (Memory.spec 0).clientState s₀ (contractRoundBodyProg ca)
     let inCycle := cycleMask f x0
     let bEntry := bestEntryTable a c inCycle
@@ -269,23 +243,23 @@ private theorem contractRoundBodyProg_spec {w n ws k B_k : ℕ} (r x0 : Fin n)
         (frameMaskBase ws n k ≤ addr ∧ addr < frameBase ws n k + (4 * n + 1))) →
         s'.mem addr = s₀.mem addr) ∧
       (∀ u col : Fin n,
-        s'.mem (curAdjBase ws n + u.1 * n + col.1) = if a'[u.1][col.1] then 1 else 0) ∧
+        s'.mem (curAdjBase ws n + u.val * n + col.val) = if a'[u.val][col.val] then 1 else 0) ∧
       (∀ u col : Fin n,
-        s'.mem (curCostBase ws n + u.1 * n + col.1) = Signed.encode c'[u.1][col.1]) ∧
+        s'.mem (curCostBase ws n + u.val * n + col.val) = Signed.encode c'[u.val][col.val]) ∧
       FrameStored ws n k ⟨f, inCycle, bEntry, bExit, x0⟩ s' := by
-  let ca : ContractArgs := ⟨n, r.1, x0.1, ws, k⟩
+  let ca : ContractArgs := ⟨n, r.val, x0.val, ws, k⟩
   have hd := contractRoundDisj ws n k
   have h1 : Fits w 1 := hws.of_le (by dsimp only [wsSize]; omega)
   have hfr_le := frame_le_frames hk
-  have hfit_c : ∀ u col : Fin n, Fits w (Signed.encode c[u.1][col.1]) := by
+  have hfit_c : ∀ u col : Fin n, Fits w (Signed.encode c[u.val][col.val]) := by
     intro u col
     have hb := hB u col
     unfold Signed.encode
     exact hfit_diff.of_le (by split_ifs <;> linarith only [hb])
   have hrep_lt_fr : frameRepAddr ws n k < s₀.frontier := by
     dsimp only [wsSize, frameRepAddr, frameBase] at hf ⊢; linarith only [hf, hfr_le]
-  have hx0_fit : Fits w x0.1 := hws.of_le (by have := x0.isLt; dsimp only [wsSize]; omega)
-  let s0 : Memory.State := ⟨Function.update s₀.mem (frameRepAddr ws n k) x0.1, s₀.frontier⟩
+  have hx0_fit : Fits w x0.val := hws.of_le (by have := x0.isLt; dsimp only [wsSize]; omega)
+  let s0 : Memory.State := ⟨Function.update s₀.mem (frameRepAddr ws n k) x0.val, s₀.frontier⟩
   have hs0_mod : ∀ addr, ¬(addr = frameRepAddr ws n k) → s0.mem addr = s₀.mem addr :=
     fun _ hne => Function.update_of_ne hne _ _
   have hfp0 := vec_mem_congr hs0_mod hd.fp_rep hfp
@@ -300,7 +274,7 @@ private theorem contractRoundBodyProg_spec {w n ws k B_k : ℕ} (r x0 : Fin n)
     (by dsimp only [s0, wsSize, frameMaskBase, frameBase] at hf ⊢; linarith only [hf, hfr_le])
     (Or.inl (by dsimp only [frameParentBase, frameMaskBase, frameBase]; omega))
     hfp0
-  let cmArgs : CycleMaskArgs := ⟨n, frameParentBase ws n k, frameMaskBase ws n k, x0.1⟩
+  let cmArgs : CycleMaskArgs := ⟨n, frameParentBase ws n k, frameMaskBase ws n k, x0.val⟩
   dsimp only at hcm
   generalize hs1 : (Memory.spec 0).clientState s0 (cycleMaskProg cmArgs) = s1 at hcm
   generalize hinC : cycleMask f x0 = inCycle at hcm
@@ -394,7 +368,7 @@ private theorem backwardProg_spec {w n ws depth : ℕ} (hpos : 0 < n)
     (frs : List (LevelFrame n)) (q₀ : ParentTable n) (s₀ : Memory.State)
     (hdepth_le : depth ≤ n) (hlen : frs.length = depth)
     (hws : WsFits w ws n) (hf : ws + wsSize n ≤ s₀.frontier)
-    (hcur : ∀ v : Fin n, s₀.mem (curParentBase ws n + v.1) = (q₀[v.1]).1)
+    (hcur : ∀ v : Fin n, s₀.mem (curParentBase ws n + v.val) = (q₀[v.val]).val)
     (hfrs : ∀ k (hk : k < frs.length), FrameStored ws n k frs[k] s₀) :
     let ba : BackwardArgs := ⟨n, ws, depth⟩
     let s' := (Memory.spec 0).clientState s₀ (backwardProg ba)
@@ -405,7 +379,7 @@ private theorem backwardProg_spec {w n ws depth : ℕ} (hpos : 0 < n)
       s'.frontier = s₀.frontier ∧
       (∀ addr, ¬(curParentBase ws n ≤ addr ∧ addr < nextParentBase ws n + n) →
         s'.mem addr = s₀.mem addr) ∧
-      (∀ v : Fin n, s'.mem (curParentBase ws n + v.1) = (pFinal[v.1]).1) := by
+      (∀ v : Fin n, s'.mem (curParentBase ws n + v.val) = (pFinal[v.val]).val) := by
   let ba : BackwardArgs := ⟨n, ws, depth⟩
   have hf_pos : 0 < s₀.frontier := by dsimp only [wsSize] at hf; nlinarith only [hf, hpos]
   have h := iterate_spec backwardStep BackwardStepSafe w ba (7 * n + 4) depth
@@ -413,7 +387,8 @@ private theorem backwardProg_spec {w n ws depth : ℕ} (hpos : 0 < n)
       idx = j ∧ s.frontier = s₀.frontier ∧
         (∀ k (hk : k < frs.length), FrameStored ws n k frs[k] s) ∧
         (∀ v : Fin n,
-          s.mem (curParentBase ws n + v.1) = ((expandFrames (frs.drop (depth - j)) q₀)[v.1]).1))
+          s.mem (curParentBase ws n + v.val) =
+            ((expandFrames (frs.drop (depth - j)) q₀)[v.val]).val))
     (fun addr => curParentBase ws n ≤ addr ∧ addr < nextParentBase ws n + n)
     (fun j hj idx s ⟨hidx, hfr, hfrs_s, hcur_s⟩ => by
       subst idx
@@ -470,7 +445,8 @@ private theorem backwardProg_spec {w n ws depth : ℕ} (hpos : 0 < n)
               dsimp only [curParentBase, nextParentBase, frameBase] at hlo ⊢; omega)
         · intro v
           change ((Memory.spec 0).clientState s (expandLevelProg ⟨n, ws, depth - (j + 1)⟩)).mem
-            (curParentBase ws n + v.1) = ((expandFrames (frs.drop (depth - (j + 1))) q₀)[v.1]).1
+            (curParentBase ws n + v.val) =
+              ((expandFrames (frs.drop (depth - (j + 1))) q₀)[v.val]).val
           rw [show depth - (j + 1) = k from rfl, hdrop_eq]
           exact hexp_val v)
     0 s₀ ⟨rfl, rfl, hfrs, fun v => by
@@ -488,8 +464,8 @@ private theorem forwardStep_contract_math {n k M₀ : ℕ} {r x0 : Fin n}
       (edmondsTableAux r (n - k) a_k cUnred).map (expandFrames frs))
     (hfeas_b : (selectParents a_k cRed r).feasible = true)
     (hcyc_case : findCycleTable r (selectParents a_k cRed r).parents = some x0)
-    (hbnd_k : ∀ u col : Fin n, -(M₀ : ℤ) ≤ cRed[u.1][col.1] ∧
-      cRed[u.1][col.1] ≤ (k + 1 : ℤ) * M₀) :
+    (hbnd_k : ∀ u col : Fin n, -(M₀ : ℤ) ≤ cRed[u.val][col.val] ∧
+      cRed[u.val][col.val] ≤ (k + 1 : ℤ) * M₀) :
     let f_k := (selectParents a_k cRed r).parents
     let inCycle := cycleMask f_k x0
     let bEntry := bestEntryTable a_k cRed inCycle
@@ -502,8 +478,8 @@ private theorem forwardStep_contract_math {n k M₀ : ℕ} {r x0 : Fin n}
     RowPotEq a' cUnred' cRed' ∧
       edmondsTableAux r n a₀ c₀ =
         (edmondsTableAux r (n - (k + 1)) a' cUnred').map (expandFrames (frs ++ [newFr])) ∧
-      ∀ u col : Fin n, -(M₀ : ℤ) ≤ cRed'[u.1][col.1] ∧
-        cRed'[u.1][col.1] ≤ ((k + 1 : ℕ) + 1 : ℤ) * M₀ := by
+      ∀ u col : Fin n, -(M₀ : ℤ) ≤ cRed'[u.val][col.val] ∧
+        cRed'[u.val][col.val] ≤ ((k + 1 : ℕ) + 1 : ℤ) * M₀ := by
   have hsel_eq_unred : selectParents a_k cRed r = selectParents a_k cUnred r :=
     selectParents_of_rowPotEq r hpot
   obtain ⟨hfr_root, hfeas_v⟩ := selectParents_feasible_spec a_k cRed r hfeas_b
@@ -511,10 +487,11 @@ private theorem forwardStep_contract_math {n k M₀ : ℕ} {r x0 : Fin n}
     not_inCycle_root r (selectParents a_k cRed r).parents hfr_root hcyc_case
   let f_k := (selectParents a_k cRed r).parents
   let inCycle := cycleMask f_k x0
-  have hact : ∀ x : Fin n, inCycle[x.1] = true → a_k[x.1][f_k[x.1].1] = true :=
+  have hact : ∀ x : Fin n, inCycle[x.val] = true → a_k[x.val][f_k[x.val].val] = true :=
     fun x hx => (hfeas_v x (hnot_r x hx)).1
-  have hopt : ∀ x : Fin n, inCycle[x.1] = true →
-      ∀ w : Fin n, a_k[x.1][w.1] = true → w ≠ x → cRed[x.1][f_k[x.1].1] ≤ cRed[x.1][w.1] :=
+  have hopt : ∀ x : Fin n, inCycle[x.val] = true →
+      ∀ w : Fin n, a_k[x.val][w.val] = true → w ≠ x →
+        cRed[x.val][f_k[x.val].val] ≤ cRed[x.val][w.val] :=
     fun x hx => (hfeas_v x (hnot_r x hx)).2.2
   have hbe_eq : bestEntryTable a_k cRed inCycle = bestEntryTable a_k cUnred inCycle :=
     bestEntryTable_of_rowPotEq inCycle hpot
@@ -543,11 +520,11 @@ private theorem forwardProg_spec {w n ws M₀ : ℕ} (r : Fin n)
     (hws : WsFits w ws n) (hf : ws + wsSize n ≤ s₀.frontier)
     (hwb : Fits w (wordBound n M₀))
     (ha₀ : ∀ u col : Fin n,
-      s₀.mem (curAdjBase ws n + u.1 * n + col.1) = if a₀[u.1][col.1] then 1 else 0)
+      s₀.mem (curAdjBase ws n + u.val * n + col.val) = if a₀[u.val][col.val] then 1 else 0)
     (hc₀ : ∀ u col : Fin n,
-      s₀.mem (curCostBase ws n + u.1 * n + col.1) = Signed.encode c₀[u.1][col.1])
-    (hB₀ : ∀ u col : Fin n, (c₀[u.1][col.1]).natAbs ≤ M₀) :
-    let ca : CoreArgs := ⟨n, r.1, ws⟩
+      s₀.mem (curCostBase ws n + u.val * n + col.val) = Signed.encode c₀[u.val][col.val])
+    (hB₀ : ∀ u col : Fin n, (c₀[u.val][col.val]).natAbs ≤ M₀) :
+    let ca : CoreArgs := ⟨n, r.val, ws⟩
     let res := (Memory.spec 0).clientResult s₀ (forwardProg ca)
     let s1 := (Memory.spec 0).clientState s₀ (forwardProg ca)
     iterationSafe forwardStep ForwardStepSafe w ca n ⟨0, 0, 0⟩ s₀ ∧
@@ -559,10 +536,10 @@ private theorem forwardProg_spec {w n ws M₀ : ℕ} (r : Fin n)
           ∃ (frs : List (LevelFrame n)) (q₀ : ParentTable n),
             frs.length = res.depth ∧
             edmondsTableAux r n a₀ c₀ = some (expandFrames frs q₀) ∧
-            (∀ v : Fin n, s1.mem (curParentBase ws n + v.1) = (q₀[v.1]).1) ∧
+            (∀ v : Fin n, s1.mem (curParentBase ws n + v.val) = (q₀[v.val]).val) ∧
             (∀ j (hj : j < frs.length), FrameStored ws n j frs[j] s1)) ∨
         (res.status ≠ 1 ∧ edmondsTableAux r n a₀ c₀ = none)) := by
-  let ca : CoreArgs := ⟨n, r.1, ws⟩
+  let ca : CoreArgs := ⟨n, r.val, ws⟩
   have h1 : Fits w 1 := hws.of_le (by dsimp only [wsSize]; omega)
   have hf_pos : 0 < s₀.frontier := by
     have hr_pos := r.pos
@@ -583,17 +560,19 @@ private theorem forwardProg_spec {w n ws M₀ : ℕ} (r : Fin n)
               edmondsTableAux r n a₀ c₀ =
                 (edmondsTableAux r (n - k) a_k cUnred).map (expandFrames frs) ∧
               (∀ u col : Fin n,
-                s.mem (curAdjBase ws n + u.1 * n + col.1) = if a_k[u.1][col.1] then 1 else 0) ∧
+                s.mem (curAdjBase ws n + u.val * n + col.val) =
+                  if a_k[u.val][col.val] then 1 else 0) ∧
               (∀ u col : Fin n,
-                s.mem (curCostBase ws n + u.1 * n + col.1) = Signed.encode cRed[u.1][col.1]) ∧
+                s.mem (curCostBase ws n + u.val * n + col.val) =
+                  Signed.encode cRed[u.val][col.val]) ∧
               (∀ u col : Fin n,
-                -(M₀ : ℤ) ≤ cRed[u.1][col.1] ∧ cRed[u.1][col.1] ≤ (k + 1 : ℤ) * M₀) ∧
+                -(M₀ : ℤ) ≤ cRed[u.val][col.val] ∧ cRed[u.val][col.val] ≤ (k + 1 : ℤ) * M₀) ∧
               (∀ j (hj : j < frs.length), FrameStored ws n j frs[j] s)) ∨
           (st.status = 1 ∧ st.depth ≤ k ∧
             ∃ (frs : List (LevelFrame n)) (q₀ : ParentTable n),
               frs.length = st.depth ∧
               edmondsTableAux r n a₀ c₀ = some (expandFrames frs q₀) ∧
-              (∀ v : Fin n, s.mem (curParentBase ws n + v.1) = (q₀[v.1]).1) ∧
+              (∀ v : Fin n, s.mem (curParentBase ws n + v.val) = (q₀[v.val]).val) ∧
               (∀ j (hj : j < frs.length), FrameStored ws n j frs[j] s)) ∨
           (st.status = 2 ∧ edmondsTableAux r n a₀ c₀ = none)))
     (fun addr => ws ≤ addr ∧ addr < ws + wsSize n)
@@ -605,337 +584,161 @@ private theorem forwardProg_spec {w n ws M₀ : ℕ} (r : Fin n)
       have hf_s_pos : 0 < s.frontier := by rw [hfr]; exact hf_pos
       rcases hbranch with
           ⟨hst0, hdep, a_k, cUnred, cRed, frs, hlen, hpot, heq_aux, ha_k, hc_k, hbnd_k, hfrs_k⟩ |
-          ⟨hst1, hdep, frs, q₀, hlen, heq_aux, hcur_k, hfrs_k⟩ | ⟨hst2, heq_none⟩
+          hrest
       · subst status depth
         have hfr_le_k := frame_le_frames hk
         have hfit_diff := hdiff_fit k hk
-        have hB_k : ∀ u col : Fin n, (cRed[u.1][col.1]).natAbs ≤ (k + 1) * M₀ := by
-          intro u col
-          obtain ⟨hlo, hhi⟩ := hbnd_k u col
-          have hlo' : -(((k + 1) * M₀ : ℕ) : ℤ) ≤ cRed[u.1][col.1] := by
-            have : (M₀ : ℤ) ≤ (k + 1 : ℤ) * M₀ := by nlinarith
-            push_cast
-            linarith
-          have hhi' : cRed[u.1][col.1] ≤ (((k + 1) * M₀ : ℕ) : ℤ) := by
-            push_cast
-            linarith
-          omega
-        have hfit_ck : ∀ u col : Fin n, Fits w (Signed.encode cRed[u.1][col.1]) := by
-          intro u col
-          have hbk := hB_k u col
-          unfold Signed.encode
-          exact hfit_diff.of_le (by split_ifs <;> omega)
-        have hsel := selectParentsProg_spec r a_k cRed s hk hws hf_s ha_k hc_k hfit_ck
-        set selArgs : SelectArgs := ⟨n, r.1, ws, k⟩
-        set sSel := (Memory.spec 0).clientState s (selectParentsProg selArgs)
-        set sel := selectParents a_k cRed r
+        have hfuel_eq : n - k = (n - (k + 1)) + 1 := by omega
+        have hmul (j : ℕ) (hj : j < frs.length) :
+            j * (4 * n + 1) + (4 * n + 1) ≤ k * (4 * n + 1) := by
+          simpa [Nat.succ_mul] using Nat.mul_le_mul_right (4 * n + 1) (hlen ▸ hj : j < k)
+        have hB_k : ∀ u col : Fin n, (cRed[u.val][col.val]).natAbs ≤ (k + 1) * M₀ := fun u col => by
+          have h := hbnd_k u col
+          have : (M₀ : ℤ) ≤ (k + 1 : ℤ) * M₀ := by nlinarith
+          zify; rw [abs_le]; constructor <;> linarith
+        have hsel := selectParentsProg_spec r a_k cRed s hk hws hf_s ha_k hc_k fun u col =>
+          hfit_diff.of_le (by have := hB_k u col; unfold Signed.encode; split_ifs <;> omega)
+        dsimp only at hsel
+        obtain ⟨⟨-, hsel_safe⟩, hsel_vh, hsel_mc, hsel_fr, hsel_mod, hsel_res, hsel_par⟩ := hsel
+        generalize hsSel :
+          (Memory.spec 0).clientState s (selectParentsProg ⟨n, r.val, ws, k⟩) = sSel
+          at hsel_fr hsel_mod hsel_par
+        rw [hfr] at hsel_fr
         have hsel_eq_unred : selectParents a_k cRed r = selectParents a_k cUnred r :=
           selectParents_of_rowPotEq r hpot
-        have hsSel_fr : sSel.frontier = s₀.frontier := hsel.2.2.2.1.trans hfr
-        have hf_sSel : ws + wsSize n ≤ sSel.frontier := by rw [hsSel_fr]; exact hf
-        have ha_sel : ∀ u col : Fin n,
-            sSel.mem (curAdjBase ws n + u.1 * n + col.1) = if a_k[u.1][col.1] then 1 else 0 := by
-          intro u col
+        set sel := selectParents a_k cRed r
+        have hf_sSel : ws + wsSize n ≤ sSel.frontier := hsel_fr ▸ hf
+        have hsel_out (x : ℕ) (hx : ¬(ws ≤ x ∧ x < ws + wsSize n)) : sSel.mem x = s.mem x :=
+          hsel_mod x (by
+            dsimp only [wsSize, candPredBase, candCostBase, frameParentBase, frameBase] at hx ⊢
+            omega)
+        have ha_sel := matrix_mem_congr hsel_mod (fun u col => by
           have := List.mul_add_lt_sq u.isLt col.isLt
-          rw [hsel.2.2.2.2.1 _ (by
-            dsimp only [curAdjBase, candPredBase, candCostBase, frameParentBase, frameBase]
-            omega)]
-          exact ha_k u col
-        have hc_sel : ∀ u col : Fin n,
-            sSel.mem (curCostBase ws n + u.1 * n + col.1) = Signed.encode cRed[u.1][col.1] := by
-          intro u col
+          dsimp only [curAdjBase, candPredBase, candCostBase, frameParentBase, frameBase]
+          omega) ha_k
+        have hc_sel := matrix_mem_congr hsel_mod (fun u col => by
           have := List.mul_add_lt_sq u.isLt col.isLt
-          rw [hsel.2.2.2.2.1 _ (by
-            dsimp only [curCostBase, candPredBase, candCostBase, frameParentBase, frameBase]
-            omega)]
-          exact hc_k u col
-        have hfrs_sel : ∀ j (hj : j < frs.length), FrameStored ws n j frs[j] sSel := fun j hj =>
-          frameStored_congr (hfrs_k j hj) fun addr hlo hhi =>
-            hsel.2.2.2.2.1 addr (by
-              have hjk : j < k := hlen ▸ hj
-              have hmul : j * (4 * n + 1) + (4 * n + 1) ≤ k * (4 * n + 1) := by
-                simpa [Nat.succ_mul] using Nat.mul_le_mul_right (4 * n + 1) hjk
-              dsimp only [candPredBase, candCostBase, frameParentBase, frameBase] at hlo hhi ⊢
-              omega)
-        have hfc := findCycleProg_spec r sel.parents sSel h1
-          (hws.of_le (by dsimp only [wsSize, frameParentBase, frameBase]; linarith only [hfr_le_k]))
-          (hws.of_le (by dsimp only [wsSize]; omega))
-          (by rw [hsSel_fr]; exact hf_pos)
-          (by dsimp only [wsSize, frameParentBase, frameBase] at hf_sSel ⊢;
-              linarith only [hf_sSel, hfr_le_k])
-          hsel.2.2.2.2.2.2
-        set fcArgs : FindCycleArgs := ⟨n, r.1, frameParentBase ws n k⟩
-        have hsFc_eq : (Memory.spec 0).clientState sSel (findCycleProg fcArgs) = sSel :=
-          hfc.2.2.2.1
-        have hfuel_eq : n - k = (n - (k + 1)) + 1 := by omega
-        have hcp_parent := copyWordsProg_spec
-          ⟨frameParentBase ws n k, curParentBase ws n, n⟩ sSel
-          (by dsimp only [wsSize, frameParentBase, frameBase] at hf_sSel ⊢;
-              linarith only [hf_sSel, hfr_le_k])
-          (by dsimp only [wsSize, curParentBase] at hf_sSel ⊢; omega)
-          (Or.inr (by dsimp only [curParentBase, frameParentBase, frameBase]; omega))
-          (hws.of_le (by dsimp only [wsSize, frameParentBase, frameBase]; linarith only [hfr_le_k]))
-          (hws.of_le (by dsimp only [wsSize, curParentBase]; omega))
-          (hws.of_le (by dsimp only [wsSize]; omega))
-          (fun i hi => by
-            dsimp only
-            rw [hsel.2.2.2.2.2.2 ⟨i, hi⟩]
-            exact hws.of_le (by
-              have := (sel.parents[i]).isLt
-              dsimp only [wsSize]; omega))
-        have hcrb_at (x0 : Fin n) :=
-          contractRoundBodyProg_spec r x0 a_k cRed sel.parents sSel hk hws hf_sSel
-            hfit_diff ha_sel hc_sel hsel.2.2.2.2.2.2 hB_k
-        have hsafe_step : ForwardStepSafe w (ca, ⟨k, 0, k⟩) s := by
-          dsimp only [ForwardStepSafe, ca]
-          refine ⟨hk, hws, fun _ => ⟨hsel.1.2, fun _ => ⟨hfc.1, ?_, ?_⟩⟩⟩
-          · intro _
-            rw [hsFc_eq]
-            exact hcp_parent.1
-          · intro hx0_ne
-            have hfc_s := hsFc_eq
-            have hfc_r := hfc.2.2.2.2
-            dsimp only [sSel, selArgs, fcArgs] at hfc_s hfc_r
-            rw [hfc_s]
-            rw [hfc_r] at hx0_ne ⊢
-            cases hcyc_case : findCycleTable r sel.parents with
-            | none => exact absurd (by simp [hcyc_case, optFinIdx]) hx0_ne
-            | some x0 =>
-              simp only [optFinIdx]
-              exact (hcrb_at x0).1
-        refine ⟨hsafe_step, ?_, ?_, ?_, ?_, ?_⟩
-        · unfold forwardStep
-          dsimp only [ca, ↓reduceIte]
-          refine validHistory_read_bind hf_s_pos ?_
-          refine validHistory_bind_step hsel.2.1 ?_
-          by_cases hfeas0 : (Memory.spec 0).clientResult s (selectParentsProg selArgs) = 0
-          · simp only [selArgs] at hfeas0
-            simp only [hfeas0, ↓reduceIte]
+          dsimp only [curCostBase, candPredBase, candCostBase, frameParentBase, frameBase]
+          omega) hc_k
+        have hfrs_sel (j : ℕ) (hj : j < frs.length) : FrameStored ws n j frs[j] sSel :=
+          frameStored_congr (hfrs_k j hj) fun addr hlo hhi => hsel_mod addr (by
+            have := hmul j hj
+            dsimp only [candPredBase, candCostBase, frameParentBase, frameBase] at hlo hhi ⊢
+            omega)
+        obtain ⟨hfc_safe, hfc_vh, hfc_mc, hfc_st, hfc_res⟩ :=
+          findCycleProg_spec r sel.parents sSel h1
+            (hws.of_le (by
+              dsimp only [wsSize, frameParentBase, frameBase]; linarith only [hfr_le_k]))
+            (hws.of_le (by dsimp only [wsSize]; omega)) (by rw [hsel_fr]; exact hf_pos)
+            (by dsimp only [wsSize, frameParentBase, frameBase] at hf_sSel ⊢;
+                linarith only [hf_sSel, hfr_le_k])
+            hsel_par
+        have hsSel' := hsSel
+        have hfc_st' := hfc_st
+        simp only [StateTransitionSpec.clientState] at hsSel' hfc_st'
+        cases hfeas_b : sel.feasible
+        · have hres_sel :
+              (Memory.spec 0).clientResult s (selectParentsProg ⟨n, r.val, ws, k⟩) = 0 := by
+            simp only [hsel_res, hfeas_b, Bool.false_eq_true, ↓reduceIte]
+          refine ⟨⟨hk, hws, fun _ => ⟨hsel_safe, fun h => absurd hres_sel h⟩⟩,
+            validHistory_read_bind hf_s_pos (validHistory_bind_step hsel_vh ?_), ?_⟩
+          · rw [hsSel, hres_sel, ite_eq_left rfl]
             exact validHistory_pure w _ _
-          · simp only [selArgs] at hfeas0
-            simp only [hfeas0, ↓reduceIte]
-            refine validHistory_bind_step hfc.2.1 ?_
-            change (Memory.spec w).ValidHistory ((Memory.spec 0).clientState sSel
-              (findCycleProg fcArgs)) _
-            rw [hsFc_eq]
-            by_cases hx0_eq : (Memory.spec 0).clientResult sSel (findCycleProg fcArgs) = n
-            · dsimp only [fcArgs, sSel, selArgs] at hx0_eq ⊢
-              simp only [hx0_eq, ↓reduceIte]
-              exact validHistory_bind_step hcp_parent.2.1 (validHistory_pure w _ _)
-            · have hfc_res := hfc.2.2.2.2
-              dsimp only [fcArgs, sSel, selArgs] at hx0_eq hfc_res ⊢
-              simp only [hx0_eq, ↓reduceIte]
-              rw [hfc_res] at hx0_eq ⊢
-              cases hcyc_case : findCycleTable r sel.parents with
-              | none => simp [hcyc_case, optFinIdx] at hx0_eq
-              | some x0 =>
-                simp only [optFinIdx]
-                exact validHistory_bind_step (hcrb_at x0).2.1 (validHistory_pure w _ _)
-        · unfold forwardStep
-          dsimp only [ca]
-          rw [memoryCost_bind', memoryCost_read, clientState_read]
-          simp only [↓reduceIte, memoryCost_bind']
-          have hc_sel_le : memoryCost (selectParentsProg selArgs) s ≤ (6 * n + 2) * n :=
-            hsel.2.2.1
-          dsimp only [selArgs] at hc_sel_le
-          split_ifs with hfeas0
-          · simp only [client_simps]; nlinarith only [hc_sel_le]
-          · simp only [memoryCost_bind']
-            split_ifs with hx0_eq
-            · have hc_fc_le : memoryCost (findCycleProg fcArgs) sSel ≤ (n + 1) * n := hfc.2.2.1
-              have hc_cp_le := hcp_parent.2.2.1
-              dsimp only [fcArgs, sSel, selArgs] at hc_fc_le hsFc_eq hc_cp_le ⊢
-              rw [hsFc_eq]
-              simp only [client_simps] at hc_cp_le ⊢
-              nlinarith only [hc_sel_le, hc_fc_le, hc_cp_le]
-            · have hc_fc_le : memoryCost (findCycleProg fcArgs) sSel ≤ (n + 1) * n := hfc.2.2.1
-              have hfc_res := hfc.2.2.2.2
-              dsimp only [fcArgs, sSel, selArgs] at hc_fc_le hsFc_eq hfc_res hx0_eq ⊢
-              rw [hsFc_eq, hfc_res]
-              rw [hfc_res] at hx0_eq
-              cases hcyc_case : findCycleTable r sel.parents with
-              | none => simp [hcyc_case, optFinIdx] at hx0_eq
-              | some x0 =>
-                simp only [optFinIdx]
-                have hc_crb := (hcrb_at x0).2.2.1
-                dsimp only [sSel, selArgs] at hc_crb
-                simp only [client_simps]
-                nlinarith only [hc_sel_le, hc_fc_le, hc_crb]
-        · unfold forwardStep
-          dsimp only [ca]
-          rw [clientState_bind_read, ite_eq_left rfl, StateTransitionSpec.clientState_bind]
-          by_cases hfeas0 : (Memory.spec 0).clientResult s (selectParentsProg selArgs) = 0
-          · dsimp only [selArgs] at hfeas0
-            rw [ite_eq_left hfeas0, StateTransitionSpec.clientState_pure]
-            dsimp only [sSel, selArgs] at hsSel_fr
-            exact hsSel_fr.trans hfr.symm
-          · dsimp only [selArgs] at hfeas0
-            rw [ite_eq_right hfeas0, StateTransitionSpec.clientState_bind]
-            dsimp only [sSel, selArgs, fcArgs] at hsFc_eq hsSel_fr ⊢
-            rw [hsFc_eq]
-            by_cases hx0_eq :
-                (Memory.spec 0).clientResult
-                    ((Memory.spec 0).clientState s (selectParentsProg ⟨n, r.1, ws, k⟩))
-                    (findCycleProg ⟨n, r.1, frameParentBase ws n k⟩) = n
-            · rw [ite_eq_left hx0_eq, StateTransitionSpec.clientState_bind,
-                StateTransitionSpec.clientState_pure]
-              have hcp_fr := hcp_parent.2.2.2.1
-              dsimp only [sSel, selArgs] at hcp_fr hsSel_fr
-              exact hcp_fr.trans (hsSel_fr.trans hfr.symm)
-            · rw [ite_eq_right hx0_eq, StateTransitionSpec.clientState_bind,
-                StateTransitionSpec.clientState_pure]
-              have hfc_res := hfc.2.2.2.2
-              dsimp only [fcArgs, sSel, selArgs] at hfc_res hx0_eq ⊢
-              rw [hfc_res] at hx0_eq ⊢
-              cases hcyc_case : findCycleTable r sel.parents with
-              | none => simp [hcyc_case, optFinIdx] at hx0_eq
-              | some x0 =>
-                simp only [optFinIdx]
-                have hcrb_fr := (hcrb_at x0).2.2.2.1
-                dsimp only [sSel, selArgs] at hcrb_fr hsSel_fr
-                exact hcrb_fr.trans (hsSel_fr.trans hfr.symm)
-        · intro addr haddr
-          have hsSel_addr : sSel.mem addr = s.mem addr :=
-            hsel.2.2.2.2.1 addr (by
-              dsimp only [wsSize, candPredBase, candCostBase, frameParentBase, frameBase]
-                at haddr ⊢
-              omega)
-          unfold forwardStep
-          dsimp only [ca]
-          rw [clientState_bind_read, ite_eq_left rfl, StateTransitionSpec.clientState_bind]
-          by_cases hfeas0 : (Memory.spec 0).clientResult s (selectParentsProg selArgs) = 0
-          · dsimp only [selArgs] at hfeas0
-            rw [ite_eq_left hfeas0, StateTransitionSpec.clientState_pure]
-            exact hsSel_addr
-          · dsimp only [selArgs] at hfeas0
-            rw [ite_eq_right hfeas0, StateTransitionSpec.clientState_bind]
-            dsimp only [sSel, selArgs, fcArgs] at hsFc_eq hsSel_addr ⊢
-            rw [hsFc_eq]
-            by_cases hx0_eq :
-                (Memory.spec 0).clientResult
-                    ((Memory.spec 0).clientState s (selectParentsProg ⟨n, r.1, ws, k⟩))
-                    (findCycleProg ⟨n, r.1, frameParentBase ws n k⟩) = n
-            · rw [ite_eq_left hx0_eq, StateTransitionSpec.clientState_bind,
-                StateTransitionSpec.clientState_pure]
-              have hcp_mod := hcp_parent.2.2.2.2.1
-              dsimp only [sSel, selArgs] at hcp_mod hsSel_addr
-              rw [hcp_mod addr (by dsimp only [wsSize, curParentBase] at haddr ⊢; omega)]
-              exact hsSel_addr
-            · rw [ite_eq_right hx0_eq, StateTransitionSpec.clientState_bind,
-                StateTransitionSpec.clientState_pure]
-              have hfc_res := hfc.2.2.2.2
-              dsimp only [fcArgs, sSel, selArgs] at hfc_res hx0_eq hsSel_addr ⊢
-              rw [hfc_res] at hx0_eq ⊢
-              cases hcyc_case : findCycleTable r sel.parents with
-              | none => simp [hcyc_case, optFinIdx] at hx0_eq
-              | some x0 =>
-                simp only [optFinIdx]
-                have hcrb_mod := (hcrb_at x0).2.2.2.2.1
-                dsimp only [sSel, selArgs] at hcrb_mod
-                rw [hcrb_mod addr (by
-                  dsimp only [wsSize, frameMaskBase, frameBase] at haddr ⊢; omega)]
-                exact hsSel_addr
-        · unfold forwardStep
-          dsimp only [ca]
-          simp only [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure,
-            prog_clientResult_ite, ↓reduceIte]
-          repeat rw [clientState_bind_read]
-          repeat rw [StateTransitionSpec.clientState_bind]
-          repeat rw [clientState_read]
-          have hsel_res := hsel.2.2.2.2.2.1
-          dsimp only [selArgs, sel] at hsel_res
-          rw [hsel_res]
-          cases hfeas_b : (selectParents a_k cRed r).feasible
-          · dsimp only [sSel, selArgs] at hsSel_fr
-            simp only [Bool.false_eq_true, ↓reduceIte]
-            refine ⟨trivial, hsSel_fr, Or.inr (Or.inr ⟨trivial, ?_⟩)⟩
-            rw [heq_aux, hfuel_eq]
-            simp [edmondsTableAux, ← hsel_eq_unred, hfeas_b]
-          · simp only [↓reduceIte, Nat.one_ne_zero]
-            rw [StateTransitionSpec.clientState_bind]
-            have hfc_res := hfc.2.2.2.2
-            dsimp only [fcArgs, sSel, selArgs, sel] at hsFc_eq hfc_res ⊢
-            rw [hsFc_eq, hfc_res]
-            cases hcyc_case : findCycleTable r (selectParents a_k cRed r).parents with
-            | none =>
-              simp only [optFinIdx, ↓reduceIte]
-              repeat rw [StateTransitionSpec.clientState_bind]
-              repeat rw [StateTransitionSpec.clientState_pure]
-              have hcp := hcp_parent
-              dsimp only [sSel, selArgs, sel] at hcp hsSel_fr
-              refine ⟨trivial, hcp.2.2.2.1.trans hsSel_fr, Or.inr (Or.inl ⟨trivial, by omega,
-                frs, (selectParents a_k cRed r).parents, hlen, ?_, ?_, ?_⟩)⟩
-              · rw [heq_aux, hfuel_eq]
-                simp [edmondsTableAux, ← hsel_eq_unred, hfeas_b, hcyc_case]
-              · intro v
-                rw [show curParentBase ws n + v.1 =
-                  (⟨frameParentBase ws n k, curParentBase ws n, n⟩ : CopyArgs).dst + v.1 from rfl,
-                  hcp.2.2.2.2.2 v.1 v.isLt]
-                exact hsel.2.2.2.2.2.2 v
-              · intro j hj
-                exact frameStored_congr (hfrs_sel j hj) fun addr hlo hhi =>
-                  hcp.2.2.2.2.1 addr (by dsimp only [curParentBase, frameBase] at hlo ⊢; omega)
-            | some x0 =>
-              have hx0_ne : x0.1 ≠ n := ne_of_lt x0.isLt
-              simp only [optFinIdx, hx0_ne, ↓reduceIte]
-              repeat rw [StateTransitionSpec.clientState_bind]
-              repeat rw [StateTransitionSpec.clientState_pure]
-              have hcrb := hcrb_at x0
-              dsimp only [sSel, selArgs, sel] at hcrb
-              obtain ⟨hpot', heq_aux', hbnd'⟩ :=
-                forwardStep_contract_math hk hpot heq_aux hfeas_b hcyc_case hbnd_k
-              refine ⟨trivial, hcrb.2.2.2.1.trans hsSel_fr, Or.inl ⟨trivial, trivial,
-                _, _, _, _, by simp [hlen], hpot', heq_aux', hcrb.2.2.2.2.2.1,
-                hcrb.2.2.2.2.2.2.1, hbnd', ?_⟩⟩
-              intro j hj
-              rw [List.length_append, List.length_singleton] at hj
-              rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hlt | rfl
-              · rw [List.getElem_append_left hlt]
-                have hjk : j < k := hlen ▸ hlt
-                have hmul : j * (4 * n + 1) + (4 * n + 1) ≤ k * (4 * n + 1) := by
-                  simpa [Nat.succ_mul] using Nat.mul_le_mul_right (4 * n + 1) hjk
-                exact frameStored_congr (hfrs_sel j hlt) fun addr hlo hhi =>
-                  hcrb.2.2.2.2.1 addr (by
-                    dsimp only [frameMaskBase, frameBase] at hlo hhi ⊢; omega)
-              · simp only [List.getElem_append_right (le_refl frs.length), Nat.sub_self,
-                  List.getElem_singleton]
-                rw [hlen]
-                exact hcrb.2.2.2.2.2.2.2
-      · subst status
-        refine ⟨by dsimp only [ForwardStepSafe, ca]; exact ⟨hk, hws, fun h => by cases h⟩,
-          ?_, ?_,
-          by simp [forwardStep, client_simps],
-          fun _ _ => by simp [forwardStep, client_simps],
-          ?_⟩
-        · unfold forwardStep
-          simp only [Nat.one_ne_zero, ↓reduceIte]
-          exact validHistory_read_bind hf_s_pos (validHistory_pure w _ _)
-        · unfold forwardStep
-          simp only [Nat.one_ne_zero, ↓reduceIte]
-          rw [memoryCost_bind', memoryCost_read]
-          simp only [client_simps]
-          omega
-        · unfold forwardStep
-          simp only [Nat.one_ne_zero, ↓reduceIte, client_simps]
-          exact ⟨trivial, hfr, Or.inr (Or.inl ⟨trivial, by omega, frs, q₀, hlen, heq_aux,
-            hcur_k, hfrs_k⟩)⟩
-      · subst status
-        refine ⟨by dsimp only [ForwardStepSafe, ca]; exact ⟨hk, hws, fun h => by cases h⟩,
-          ?_, ?_,
-          by simp [forwardStep, client_simps],
-          fun _ _ => by simp [forwardStep, client_simps],
-          ?_⟩
-        · unfold forwardStep
-          simp only [show (2 : ℕ) ≠ 0 by decide, ↓reduceIte]
-          exact validHistory_read_bind hf_s_pos (validHistory_pure w _ _)
-        · unfold forwardStep
-          simp only [show (2 : ℕ) ≠ 0 by decide, ↓reduceIte]
-          rw [memoryCost_bind', memoryCost_read]
-          simp only [client_simps]
-          omega
-        · unfold forwardStep
-          simp only [show (2 : ℕ) ≠ 0 by decide, ↓reduceIte, client_simps]
-          exact ⟨trivial, hfr, Or.inr (Or.inr ⟨trivial, heq_none⟩)⟩)
+          simp only [forwardStep, ca, client_simps, hsSel', hres_sel, ↓reduceIte]
+          refine ⟨by nlinarith only [hsel_mc], hsel_fr.trans hfr.symm, hsel_out, trivial, hsel_fr,
+            Or.inr (Or.inr ⟨trivial, ?_⟩)⟩
+          rw [heq_aux, hfuel_eq]
+          simp [edmondsTableAux, ← hsel_eq_unred, hfeas_b]
+        have hres_sel :
+            (Memory.spec 0).clientResult s (selectParentsProg ⟨n, r.val, ws, k⟩) = 1 := by
+          simp only [hsel_res, hfeas_b, ↓reduceIte]
+        cases hcyc : findCycleTable r sel.parents
+        · have hx0 : (Memory.spec 0).clientResult sSel
+              (findCycleProg ⟨n, r.val, frameParentBase ws n k⟩) = n := by rw [hfc_res, hcyc]; rfl
+          have hcp := copyWordsProg_spec
+            ⟨frameParentBase ws n k, curParentBase ws n, n⟩ sSel
+            (by dsimp only [wsSize, frameParentBase, frameBase] at hf_sSel ⊢;
+                linarith only [hf_sSel, hfr_le_k])
+            (by dsimp only [wsSize, curParentBase] at hf_sSel ⊢; omega)
+            (Or.inr (by dsimp only [curParentBase, frameParentBase, frameBase]; omega))
+            (hws.of_le (by
+              dsimp only [wsSize, frameParentBase, frameBase]; linarith only [hfr_le_k]))
+            (hws.of_le (by dsimp only [wsSize, curParentBase]; omega))
+            (hws.of_le (by dsimp only [wsSize]; omega))
+            (fun i hi => by
+              dsimp only
+              rw [hsel_par ⟨i, hi⟩]
+              exact hws.of_le (by have := (sel.parents[i]).isLt; dsimp only [wsSize]; omega))
+          obtain ⟨hcp_safe, hcp_vh, hcp_mc, hcp_fr, hcp_mod, hcp_val⟩ := hcp
+          refine ⟨?_, validHistory_read_bind hf_s_pos (validHistory_bind_step hsel_vh ?_), ?_⟩
+          · dsimp only [ForwardStepSafe, ca]
+            rw [hsSel, hfc_st, hx0]
+            exact ⟨hk, hws, fun _ => ⟨hsel_safe, fun _ => ⟨hfc_safe, fun _ => hcp_safe,
+              fun h => absurd rfl h⟩⟩⟩
+          · rw [hsSel, hres_sel, ite_eq_right one_ne_zero]
+            refine validHistory_bind_step hfc_vh ?_
+            rw [hfc_st, hx0, ite_eq_left rfl]
+            exact validHistory_bind_step hcp_vh (validHistory_pure w _ _)
+          simp only [StateTransitionSpec.clientState] at hcp_fr hcp_mod hcp_val
+          simp only [forwardStep, ca, client_simps, hsSel', hres_sel, one_ne_zero, hfc_st', hx0,
+            ↓reduceIte]
+          refine ⟨by nlinarith only [hsel_mc, hfc_mc, hcp_mc],
+            hcp_fr.trans (hsel_fr.trans hfr.symm),
+            fun x hx => (hcp_mod x (by dsimp only [wsSize, curParentBase] at hx ⊢; omega)).trans
+              (hsel_out x hx),
+            trivial, hcp_fr.trans hsel_fr,
+            Or.inr (Or.inl ⟨trivial, by omega, frs, sel.parents, hlen, ?_,
+              fun v => (hcp_val v.val v.isLt).trans (hsel_par v), fun j hj =>
+                frameStored_congr (hfrs_sel j hj) fun addr hlo hhi => hcp_mod addr (by
+                  dsimp only [curParentBase, frameBase] at hlo ⊢; omega)⟩)⟩
+          rw [heq_aux, hfuel_eq]
+          simp [edmondsTableAux, ← hsel_eq_unred, hfeas_b, hcyc]
+        · rename_i x0
+          have hx0 : (Memory.spec 0).clientResult sSel
+              (findCycleProg ⟨n, r.val, frameParentBase ws n k⟩) = x0.val := by
+            rw [hfc_res, hcyc]; rfl
+          have hx0_ne : x0.val ≠ n := x0.isLt.ne
+          have hcrb := contractRoundBodyProg_spec r x0 a_k cRed sel.parents sSel hk hws hf_sSel
+            hfit_diff ha_sel hc_sel hsel_par hB_k
+          dsimp only at hcrb
+          obtain ⟨hcrb_safe, hcrb_vh, hcrb_mc, hcrb_fr, hcrb_mod, hcrb_a, hcrb_c, hcrb_frm⟩ := hcrb
+          obtain ⟨hpot', heq_aux', hbnd'⟩ :=
+            forwardStep_contract_math hk hpot heq_aux hfeas_b hcyc hbnd_k
+          refine ⟨?_, validHistory_read_bind hf_s_pos (validHistory_bind_step hsel_vh ?_), ?_⟩
+          · dsimp only [ForwardStepSafe, ca]
+            rw [hsSel, hfc_st, hx0]
+            exact ⟨hk, hws, fun _ => ⟨hsel_safe, fun _ => ⟨hfc_safe, fun h => absurd h hx0_ne,
+              fun _ => hcrb_safe⟩⟩⟩
+          · rw [hsSel, hres_sel, ite_eq_right one_ne_zero]
+            refine validHistory_bind_step hfc_vh ?_
+            rw [hfc_st, hx0, ite_eq_right hx0_ne]
+            exact validHistory_bind_step hcrb_vh (validHistory_pure w _ _)
+          simp only [StateTransitionSpec.clientState] at hcrb_fr hcrb_mod hcrb_a hcrb_c hcrb_frm
+          simp only [forwardStep, ca, client_simps, hsSel', hres_sel, one_ne_zero, hfc_st', hx0,
+            hx0_ne, ↓reduceIte]
+          refine ⟨by nlinarith only [hsel_mc, hfc_mc, hcrb_mc],
+            hcrb_fr.trans (hsel_fr.trans hfr.symm),
+            fun x hx => (hcrb_mod x (by
+              dsimp only [wsSize, frameMaskBase, frameBase] at hx ⊢; omega)).trans (hsel_out x hx),
+            trivial, hcrb_fr.trans hsel_fr, Or.inl ⟨trivial, trivial, _, _, _, _, by simp [hlen],
+              hpot', heq_aux', hcrb_a, hcrb_c, hbnd', fun j hj => ?_⟩⟩
+          rw [List.length_append, List.length_singleton] at hj
+          rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hlt | rfl
+          · rw [List.getElem_append_left hlt]
+            exact frameStored_congr (hfrs_sel j hlt) fun addr hlo hhi => hcrb_mod addr (by
+              have := hmul j hlt
+              dsimp only [frameMaskBase, frameBase] at hlo hhi ⊢; omega)
+          · simp only [List.getElem_append_right (le_refl frs.length), Nat.sub_self,
+              List.getElem_singleton]
+            rw [hlen]
+            exact hcrb_frm
+      have hst : status ≠ 0 := by rcases hrest with ⟨h, -⟩ | ⟨h, -⟩ <;> omega
+      refine ⟨⟨hk, hws, fun h => absurd h hst⟩, ?_⟩
+      simp only [forwardStep, hst, ↓reduceIte]
+      refine ⟨validHistory_read_bind hf_s_pos (validHistory_pure w _ _), ?_⟩
+      simp only [client_simps]
+      exact ⟨by omega, trivial, fun _ _ => trivial, trivial, hfr,
+        Or.inr (hrest.imp (fun ⟨h1, hd, h⟩ => ⟨h1, by omega, h⟩) id)⟩)
     ⟨0, 0, 0⟩ s₀ ⟨rfl, rfl, Or.inl ⟨rfl, rfl, a₀, c₀, c₀, [], rfl,
       ⟨fun _ => 0, fun _ _ _ => by simp⟩,
       by simp [expandFrames], ha₀, hc₀,
@@ -955,11 +758,11 @@ public theorem edmondsCoreProg_spec {w n ws M₀ : ℕ} (r : Fin n)
     (hws : WsFits w ws n) (hf : ws + wsSize n ≤ s₀.frontier)
     (hwb : Fits w (wordBound n M₀))
     (ha₀ : ∀ u col : Fin n,
-      s₀.mem (curAdjBase ws n + u.1 * n + col.1) = if a₀[u.1][col.1] then 1 else 0)
+      s₀.mem (curAdjBase ws n + u.val * n + col.val) = if a₀[u.val][col.val] then 1 else 0)
     (hc₀ : ∀ u col : Fin n,
-      s₀.mem (curCostBase ws n + u.1 * n + col.1) = Signed.encode c₀[u.1][col.1])
-    (hB₀ : ∀ u col : Fin n, (c₀[u.1][col.1]).natAbs ≤ M₀) :
-    let ca : CoreArgs := ⟨n, r.1, ws⟩
+      s₀.mem (curCostBase ws n + u.val * n + col.val) = Signed.encode c₀[u.val][col.val])
+    (hB₀ : ∀ u col : Fin n, (c₀[u.val][col.val]).natAbs ≤ M₀) :
+    let ca : CoreArgs := ⟨n, r.val, ws⟩
     let res := (Memory.spec 0).clientResult s₀ (forwardProg ca)
     let s1 := (Memory.spec 0).clientState s₀ (forwardProg ca)
     let s' := (Memory.spec 0).clientState s₀ (edmondsCoreProg ca)
@@ -974,14 +777,14 @@ public theorem edmondsCoreProg_spec {w n ws M₀ : ℕ} (r : Fin n)
       (∀ addr, ¬(ws ≤ addr ∧ addr < ws + wsSize n) → s'.mem addr = s₀.mem addr) ∧
       match edmondsTableAux r n a₀ c₀ with
       | some p =>
-        status = 1 ∧ ∀ v : Fin n, s'.mem (curParentBase ws n + v.1) = (p[v.1]).1
+        status = 1 ∧ ∀ v : Fin n, s'.mem (curParentBase ws n + v.val) = (p[v.val]).val
       | none =>
         status = 0 := by
-  let ca : CoreArgs := ⟨n, r.1, ws⟩
+  let ca : CoreArgs := ⟨n, r.val, ws⟩
   have h1 : Fits w 1 := hws.of_le (by dsimp only [wsSize]; omega)
   have hfwd := forwardProg_spec r a₀ c₀ s₀ hws hf hwb ha₀ hc₀ hB₀
-  set res := (Memory.spec 0).clientResult s₀ (forwardProg ⟨n, r.1, ws⟩)
-  set s1 := (Memory.spec 0).clientState s₀ (forwardProg ⟨n, r.1, ws⟩)
+  set res := (Memory.spec 0).clientResult s₀ (forwardProg ⟨n, r.val, ws⟩)
+  set s1 := (Memory.spec 0).clientState s₀ (forwardProg ⟨n, r.val, ws⟩)
   have hf_s1 : ws + wsSize n ≤ s1.frontier := by rw [hfwd.2.2.2.1]; exact hf
   rcases hfwd.2.2.2.2.2 with ⟨hst1, hdep_le, frs, q₀, hlen, heq_some, hcur1, hfrs1⟩ |
       ⟨hst_ne, heq_none⟩
@@ -996,7 +799,7 @@ public theorem edmondsCoreProg_spec {w n ws M₀ : ℕ} (r : Fin n)
       rw [ite_eq_left hst1]
       exact validHistory_bind_step hbwd.2.1 (validHistory_pure w _ _)
     · rw [memoryCost_bind']
-      change memoryCost (forwardProg ⟨n, r.1, ws⟩) s₀ +
+      change memoryCost (forwardProg ⟨n, r.val, ws⟩) s₀ +
         memoryCost (if res.status = 1 then backwardProg ⟨n, ws, res.depth⟩ >>= fun _ => pure 1
           else pure 0) s1 ≤ _
       rw [ite_eq_left hst1]
@@ -1027,7 +830,7 @@ public theorem edmondsCoreProg_spec {w n ws M₀ : ℕ} (r : Fin n)
       rw [ite_eq_right hst_ne]
       exact validHistory_pure w _ _
     · rw [memoryCost_bind']
-      change memoryCost (forwardProg ⟨n, r.1, ws⟩) s₀ +
+      change memoryCost (forwardProg ⟨n, r.val, ws⟩) s₀ +
         memoryCost (if res.status = 1 then backwardProg ⟨n, ws, res.depth⟩ >>= fun _ => pure 1
           else pure 0) s1 ≤ _
       rw [ite_eq_right hst_ne]

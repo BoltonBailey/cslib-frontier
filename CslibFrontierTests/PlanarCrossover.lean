@@ -28,6 +28,10 @@ example : ¬ Extends true false false false := by
 
 -- The moved drawing modules still expose the same fixed geometric data.
 example : incidenceRoutes.length = 154 := drawing_sizes.2
+example : incidenceRoutes.head? =
+    some ⟨0, .aLeft, [(40, 120), (40, 119), (20, 119), (20, 120)]⟩ := rfl
+example : commonEndpoints ⟨0, .aLeft, [(40, 120), (20, 120)]⟩
+    ⟨0, .copy .aInnerLeft 5, [(40, 120), (56, 120)]⟩ = [(40, 120)] := by decide
 example (i : Fin 4) : (accessRoute i).length = 2 := rfl
 
 /-!

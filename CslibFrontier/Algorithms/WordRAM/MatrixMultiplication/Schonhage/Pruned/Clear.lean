@@ -57,14 +57,11 @@ theorem zeroQueryPrefix_succ (mem : ℕ → ℕ) (base : ℕ) (input : ℕ → �
 theorem zeroQueryPrefix_outside {mem : ℕ → ℕ} {base capacity k : ℕ} {input : ℕ → ℕ}
     (hcode : ∀ i < k, input i < capacity) {a : ℕ}
     (ha : ¬(Block.mk base capacity).Owns a) : zeroQueryPrefix mem base input k a = mem a := by
-  have hnot : a ∉ (range k).image (fun i => base + input i) := by
-    rintro h
-    obtain ⟨i, hi, rfl⟩ := mem_image.mp h
-    apply ha
-    change base ≤ base + input i ∧ base + input i < base + capacity
-    have := hcode i (mem_range.mp hi)
-    omega
-  simp only [zeroQueryPrefix, piecewise, hnot, ↓reduceIte]
+  simp only [zeroQueryPrefix, piecewise, mem_image, mem_range, ite_eq_right_iff,
+    forall_exists_index, and_imp]
+  rintro i hi rfl
+  exact absurd (show (Block.mk base capacity).Owns (base + input i) from
+    ⟨Nat.le_add_right _ _, Nat.add_lt_add_left (hcode i hi) _⟩) ha
 
 /-- Every requested value in the processed prefix is actually zero in the resulting memory. -/
 theorem zeroQueryPrefix_at {mem : ℕ → ℕ} {base k i : ℕ} {input : ℕ → ℕ} (hi : i < k) :
@@ -89,8 +86,7 @@ theorem exec_clearValueStep {w : ℕ} (x : Data registers) (q : ℕ)
       y.mem = Function.update x.mem (x.regs valueBase + q) 0 ∧
       (∀ i, ¬ClearLocal i → y.regs i = x.regs i) := by
   refine WP.exists_execWithin ?_
-  unfold clearValueStep
-  wram_exec [hq, h0, h1, hr, hv, hi]
+  wram_exec [clearValueStep, hq, h0, h1, hr, hv, hi]
   refine ⟨by wram_simp, by wram_simp, fun i h => ?_⟩
   simp only [ClearLocal, not_or] at h
   rcases h with ⟨h1', h2', h3'⟩
@@ -133,8 +129,7 @@ theorem exec_clearRequested {w N capacity : ℕ} (x : Data registers) (input : �
     refine ⟨z, hz, ⟨?_, fun i hi => (hregs i hi).trans (hf i hi)⟩, hi⟩
     rw [hmem, hm, hv, zeroQueryPrefix_succ]
   refine WP.exists_execWithin ?_
-  unfold clearRequested
-  wram_exec
+  wram_exec [clearRequested]
   wram_call (ExecWithin.loop_count P (fun _ hy => (hy.2 count (by decide)).trans hN) hstep
     (by wram_simp; exact Nat.zero_le _)
     ⟨by wram_simp; exact (zeroQueryPrefix_zero _ _ _).symm, fun i hi => by

@@ -45,10 +45,6 @@ theorem radix_pos (D n : ℕ) : 0 < radix D n := pow_pos (by omega) _
 theorem pos_of_fits {r : Register k → ℕ} (hf : Fits B r) : 0 < B :=
   (Nat.zero_le _).trans_lt (hf .inputPos)
 
-theorem stateCode_injective : Function.Injective (stateCode (State := State)) := by
-  intro a b h
-  exact (Fintype.equivFin (Option State)).injective (Fin.ext h)
-
 theorem outputCode_lt (w : List Bool) : outputCode w < 3 := by
   unfold outputCode
   split_ifs <;> decide
@@ -62,36 +58,18 @@ theorem outputCode_append (w : List Bool) (b : Option Bool) :
   rw [outputCode_summary]
   rcases b with _ | b
   · simp [outputStep]
-  · by_cases h : w = []
-    · subst w
-      cases b <;> rfl
-    · have hnot : w ++ [b] ≠ [true] := by
-        intro heq
-        have := congrArg List.length heq
-        have : w.length = 0 := by simpa using this
-        exact h (List.length_eq_zero_iff.mp this)
-      have hc : outputCode w ≠ 0 := by grind [outputCode]
-      rw [outputStep, ite_eq_right hc]
-      simp [outputCode, h, hnot]
+  · rcases w with _ | ⟨_ | _, _ | _⟩ <;> cases b <;> simp [outputCode, outputStep]
 
 theorem outputCode_eq_one_iff {w : List Bool} : outputCode w = 1 ↔ w = [true] := by
   unfold outputCode
   split_ifs <;> simp_all
-
-omit [Fintype State] in
-/-- The arithmetic input move agrees with native clamping. -/
-theorem inputMove_eq (v : FiniteCfg k Bool State) (d : SignType) :
-    inputMove v.input.length v.inputPos.val d = (moveInputPos v.inputPos d).val := by
-  have h := val_moveInputPos_eq v.inputPos d
-  have hb := v.inputPos.isLt
-  cases d <;> simp only [inputMove, SignType.cast] at * <;> omega
 
 /-- The arithmetic tuple update agrees with the summarized finite view step. -/
 theorem registers_step (v : FiniteCfg k Bool State) (a : Action k Bool State) :
     registers (v.step a).summarizeOutput = nextRegisters v.input.length (registers v) a := by
   funext i
   cases i with
-  | inputPos => exact (inputMove_eq v a.inputTape).symm
+  | inputPos => exact (inputMove_eq v.inputPos a.inputTape).symm
   | control => rfl
   | output => exact outputCode_append v.output a.output
   | head i => exact congrArg Prod.fst (tapeCode_step (v.workTapes i) (a.workTapes i))
@@ -101,8 +79,7 @@ theorem registers_step (v : FiniteCfg k Bool State) (a : Action k Bool State) :
 theorem readRegisters_vertexID {v : FiniteCfg k Bool State}
     (hf : Fits B (registers v)) :
     readRegisters B (vertexID B v) = registers v := by
-  funext i
-  exact Cslib.Radix.component_pack (pos_of_fits hf) hf i
+  exact funext fun i => Cslib.Radix.component_pack (pos_of_fits hf) hf i
 
 theorem vertexID_lt {v : FiniteCfg k Bool State}
     (hf : Fits B (registers v)) :
@@ -111,12 +88,10 @@ theorem vertexID_lt {v : FiniteCfg k Bool State}
 theorem valid_vertexID {v : FiniteCfg k Bool State}
     (hf : Fits B (registers v)) :
     valid (k := k) (State := State) B v.input.length (vertexID B v) = true := by
-  have hread := readRegisters_vertexID hf
   have hc : stateCode v.state < Fintype.card (Option State) :=
     (Fintype.equivFin (Option State) v.state).isLt
-  simp only [valid, hread, registers, Bool.and_eq_true, decide_eq_true_eq]
-  refine ⟨⟨⟨⟨vertexID_lt hf, v.inputPos.isLt⟩, hc⟩, outputCode_lt _⟩, ?_⟩
-  simp [symbolCode_lt]
+  simp only [valid, readRegisters_vertexID hf, registers, Bool.and_eq_true, decide_eq_true_eq]
+  exact ⟨⟨⟨⟨vertexID_lt hf, v.inputPos.isLt⟩, hc⟩, outputCode_lt _⟩, by simp [symbolCode_lt]⟩
 
 theorem fitsB_eq_true {B : ℕ} {r : Register k → ℕ} : fitsB B r = true ↔ Fits B r := by
   simp [fitsB, Fits, List.all_eq_true]
@@ -126,16 +101,13 @@ theorem inputSymbol_query {v : FiniteCfg k Bool State}
     (hf : Fits B (registers v)) :
     inputSymbol v.input.length v.inputPos.val
       v.input[queryIndex (k := k) B (vertexID B v)]? = v.inputSymbol := by
-  have hread := readRegisters_vertexID hf
-  rw [queryIndex, hread]
-  rw [FiniteCfg.inputSymbol_eq_getD]
-  by_cases hz : v.inputPos.val = 0
+  rw [queryIndex, readRegisters_vertexID hf, FiniteCfg.inputSymbol_eq_getD]
+  rcases eq_or_ne v.inputPos.val 0 with hz | hz
   · simp [inputSymbol, hz]
   · by_cases he : v.inputPos.val = v.input.length + 1
     · simp [inputSymbol, he]
-    · have hp : v.inputPos.val = (v.inputPos.val - 1) + 1 := by omega
-      simp only [registers, inputSymbol, hz, he, or_self, ↓reduceIte]
-      conv_rhs => rw [hp]
+    · simp only [registers, inputSymbol, hz, he, or_self, ↓reduceIte]
+      conv_rhs => rw [show v.inputPos.val = (v.inputPos.val - 1) + 1 by omega]
       simp only [List.getElem?_cons_succ, List.getElem?_map]
       cases v.input[v.inputPos.val - 1]? <;> rfl
 
@@ -144,16 +116,11 @@ theorem matchesEntry_iff (v : FiniteCfg k Bool State) (symbol : Option Bool)
     matchesEntry v.input.length (registers v) symbol t = true ↔
       v.state = some t.1 ∧ inputSymbol v.input.length v.inputPos.val symbol = t.2.1 ∧
         v.workTapeSymbols = t.2.2.1 := by
-  simp only [matchesEntry, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
-    List.mem_ofFn, id_eq]
-  constructor
-  · rintro ⟨⟨hc, hi⟩, hh⟩
-    exact ⟨stateCode_injective hc, hi, funext fun i =>
-      symbolCode_injective (of_decide_eq_true (hh _ ⟨i, rfl⟩))⟩
-  · rintro ⟨hc, hi, hh⟩
-    refine ⟨⟨congrArg stateCode hc, hi⟩, ?_⟩
-    rintro _ ⟨i, rfl⟩
-    exact decide_eq_true (congrArg symbolCode (congrFun hh i))
+  simp only [matchesEntry, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_ofFn,
+    id_eq, forall_exists_index, forall_apply_eq_imp_iff]
+  simp only [registers, stateCode_injective.eq_iff, symbolCode_injective.eq_iff, ← funext_iff,
+    and_assoc]
+  rfl
 
 /-- Validity rejects every ID outside the ambient vertex range. -/
 theorem lt_vertexBound_of_valid {B n u : ℕ}
@@ -175,59 +142,42 @@ theorem edge_sound {v : FiniteCfg k Bool State} {u : ℕ}
     (he : Edge ntm B v.input (vertexID B v) u) :
     ∃ v', ntm.ViewStep v v' ∧ v'.input = v.input ∧ u = vertexID B v' ∧
       Fits B (registers v') := by
-  have hr := readRegisters_vertexID hf
-  simp only [Edge, edgeWithSymbol, hr, Bool.and_eq_true, Bool.or_eq_true,
+  simp only [Edge, edgeWithSymbol, readRegisters_vertexID hf, Bool.and_eq_true, Bool.or_eq_true,
     decide_eq_true_eq, List.any_eq_true] at he
   rcases he.2 with hh | ⟨t, ht, ⟨⟨hm, hfit⟩, hu⟩⟩
-  · have hs : v.state = none := stateCode_injective hh.1
-    refine ⟨v, ?_, rfl, hh.2, hf⟩
-    simp [ViewStep, hs]
+  · exact ⟨v, by simp [ViewStep, stateCode_injective hh.1], rfl, hh.2, hf⟩
   · obtain ⟨hs, hi, hw⟩ := (matchesEntry_iff _ _ _).mp hm
     rw [inputSymbol_query hf] at hi
-    have htr := (mem_instructions ntm t).mp ht
-    have hnext : ntm.ViewStep v (v.step t.2.2.2).summarizeOutput := by
-      simp only [ViewStep, hs]
-      exact ⟨t.2.2.2, by rwa [hi, hw], rfl⟩
-    have hf' : Fits B (registers (v.step t.2.2.2).summarizeOutput) := by
-      rw [registers_step]
-      exact fitsB_eq_true.mp hfit
-    refine ⟨_, hnext, rfl, ?_, hf'⟩
-    change u = Cslib.Radix.pack B (registers (v.step t.2.2.2).summarizeOutput)
-    rwa [registers_step]
+    refine ⟨(v.step t.2.2.2).summarizeOutput, ?_, rfl, ?_, ?_⟩
+    · simp only [ViewStep, hs]
+      exact ⟨t.2.2.2, by rwa [hi, hw, ← mem_instructions], rfl⟩
+    · simpa only [vertexID, registers_step] using hu
+    · rwa [registers_step, ← fitsB_eq_true]
 
 /-- Every fitting native view edge is an edge of the compact graph. -/
 theorem edge_complete {v v' : FiniteCfg k Bool State}
     (hf : Fits B (registers v))
     (hf' : Fits B (registers v')) (he : ntm.ViewStep v v') :
     Edge ntm B v.input (vertexID B v) (vertexID B v') := by
-  have hr := readRegisters_vertexID hf
   cases hs : v.state with
   | none =>
-    have hv : v' = v := by simpa [ViewStep, hs] using he
-    subst v'
-    simp [Edge, edgeWithSymbol, hr, valid_vertexID hf, registers, hs]
+    obtain rfl : v' = v := by simpa [ViewStep, hs] using he
+    simp [Edge, edgeWithSymbol, readRegisters_vertexID hf, valid_vertexID hf, registers, hs]
   | some q =>
     obtain ⟨a, ha, rfl⟩ : ∃ a, ntm.Tr q v.inputSymbol v.workTapeSymbols a ∧
         v' = (v.step a).summarizeOutput := by simpa [ViewStep, hs] using he
-    let t : Instruction k State := (q, v.inputSymbol, v.workTapeSymbols, a)
-    have ht : t ∈ instructions ntm := (mem_instructions ntm t).mpr ha
-    have hm : matchesEntry v.input.length (registers v)
-        v.input[queryIndex (k := k) B (vertexID B v)]? t = true :=
-      (matchesEntry_iff _ _ _).mpr ⟨hs, inputSymbol_query hf, rfl⟩
-    have hfits : fitsB B (nextRegisters v.input.length (registers v) a) =
-        true := fitsB_eq_true.mpr (by rwa [← registers_step])
-    simp only [Edge, edgeWithSymbol, hr, Bool.and_eq_true, Bool.or_eq_true,
+    simp only [Edge, edgeWithSymbol, readRegisters_vertexID hf, Bool.and_eq_true, Bool.or_eq_true,
       decide_eq_true_eq, List.any_eq_true]
-    refine ⟨⟨valid_vertexID hf, valid_vertexID hf'⟩, .inr ⟨t, ht, ⟨⟨hm, hfits⟩, ?_⟩⟩⟩
-    exact congrArg (Cslib.Radix.pack B) (registers_step v a)
+    refine ⟨⟨valid_vertexID hf, valid_vertexID hf'⟩,
+      .inr ⟨(q, v.inputSymbol, v.workTapeSymbols, a), (mem_instructions ntm _).mpr ha,
+        ⟨⟨?_, ?_⟩, congrArg (Cslib.Radix.pack B) (registers_step v a)⟩⟩⟩
+    · exact (matchesEntry_iff _ _ _).mpr ⟨hs, inputSymbol_query hf, rfl⟩
+    · exact fitsB_eq_true.mpr (by rwa [← registers_step])
 
 /-- Initial storage has an input-length-only ID. -/
 theorem vertexID_init (ntm : MultiTapeNTM k Bool State) (B : ℕ) (w : List Bool) :
     vertexID B (ntm.initView w) = startID ntm B := by
-  unfold vertexID startID
-  apply congrArg (Cslib.Radix.pack B)
-  funext i
-  cases i <;> rfl
+  exact congrArg (Cslib.Radix.pack B) (funext fun i => by cases i <;> rfl)
 
 omit [Fintype State] in
 /-- Views reachable on one input retain precisely that input. -/
@@ -245,11 +195,9 @@ theorem exists_view_of_reachable (hstart : Fits B (registers (ntm.initView w))) 
       Fits B (registers v) := by
   induction h with
   | refl => exact ⟨_, .refl, (vertexID_init _ _ _).symm, hstart⟩
-  | @tail a b h he ih =>
+  | @tail _ _ _ he ih =>
     obtain ⟨v, hv, rfl, hf⟩ := ih
-    have hi := input_of_reachable hv
-    rw [← hi] at he
-    obtain ⟨v', hstep, _, hid, hf'⟩ := edge_sound hf he
+    obtain ⟨v', hstep, _, hid, hf'⟩ := edge_sound hf (input_of_reachable hv ▸ he)
     exact ⟨v', hv.tail hstep, hid, hf'⟩
 
 /-- Exact graph reachability, provided all source-reachable views fit the radix. -/
@@ -257,31 +205,21 @@ theorem reachable_iff (hfit : ∀ v, Relation.ReflTransGen ntm.ViewStep (ntm.ini
       Fits B (registers v)) (u : ℕ) :
     Relation.ReflTransGen (Edge ntm B w) (startID ntm B) u ↔
       ∃ v, Relation.ReflTransGen ntm.ViewStep (ntm.initView w) v ∧ u = vertexID B v := by
-  constructor
-  · intro h
-    obtain ⟨v, hv, hid, -⟩ := exists_view_of_reachable (hfit _ .refl) h
-    exact ⟨v, hv, hid⟩
+  refine ⟨fun h =>
+    (exists_view_of_reachable (hfit _ .refl) h).imp fun _ ⟨hv, hid, _⟩ => ⟨hv, hid⟩, ?_⟩
   · rintro ⟨v, hv, rfl⟩
     induction hv with
     | refl => rw [vertexID_init]
     | @tail a b h he ih =>
-      have hi := input_of_reachable h
-      have hedge := edge_complete (hfit a h) (hfit b (h.tail he)) he
-      rw [hi] at hedge
-      exact ih.tail hedge
+      exact ih.tail (input_of_reachable h ▸ edge_complete (hfit a h) (hfit b (h.tail he)) he)
 
 /-- `bad` has exactly the native accepting-halt meaning on represented vertices. -/
 theorem bad_vertexID {v : FiniteCfg k Bool State}
     (hf : Fits B (registers v)) :
     bad (k := k) (State := State) B v.input.length (vertexID B v) = true ↔
       v.state = none ∧ v.output = [true] := by
-  simp only [bad, readRegisters_vertexID hf, valid_vertexID hf, Bool.true_and,
-    Bool.and_eq_true, decide_eq_true_eq, registers, outputCode_eq_one_iff]
-  constructor
-  · rintro ⟨hs, ho⟩
-    exact ⟨stateCode_injective hs, ho⟩
-  · rintro ⟨hs, ho⟩
-    exact ⟨congrArg stateCode hs, ho⟩
+  simp [bad, readRegisters_vertexID hf, valid_vertexID hf, registers, outputCode_eq_one_iff,
+    stateCode_injective.eq_iff]
 
 /-- **A reachable bad vertex is an accepting computation**, once the initial view fits the radix.
 Unlike `accepts_iff_reachable_bad`, this direction assumes nothing about the other
@@ -301,47 +239,36 @@ theorem accepts_iff_reachable_bad
       Fits B (registers v)) :
     ntm.Accepts w ↔ ∃ u, Relation.ReflTransGen (Edge ntm B w) (startID ntm B) u ∧
       bad (k := k) (State := State) B w.length u = true := by
-  constructor
-  · intro h
-    obtain ⟨v, hv, hs, ho⟩ := accepts_iff_reflTransGen_viewStep.mp h
-    refine ⟨vertexID B v, (reachable_iff hfit _).mpr ⟨v, hv, rfl⟩, ?_⟩
-    have hi := input_of_reachable hv
-    rw [← hi]
-    exact (bad_vertexID (hfit v hv)).mpr ⟨hs, ho⟩
-  · rintro ⟨u, hu, hb⟩
-    exact accepts_of_reachable_bad (hfit _ .refl) hu hb
+  refine ⟨fun h => ?_, fun ⟨_, hu, hb⟩ => accepts_of_reachable_bad (hfit _ .refl) hu hb⟩
+  obtain ⟨v, hv, hs, ho⟩ := accepts_iff_reflTransGen_viewStep.mp h
+  exact ⟨vertexID B v, (reachable_iff hfit _).mpr ⟨v, hv, rfl⟩,
+    input_of_reachable hv ▸ (bad_vertexID (hfit v hv)).mpr ⟨hs, ho⟩⟩
 
 /-- **Overflow means a step leaving the radix**: a represented view overflows exactly when one of
 its source steps reaches a view that does not fit. -/
 theorem overflow_vertexID {v : FiniteCfg k Bool State} (hf : Fits B (registers v)) :
     Overflow ntm B v.input (vertexID B v) ↔
       ∃ v', ntm.ViewStep v v' ∧ ¬ Fits B (registers v') := by
-  have hr := readRegisters_vertexID hf
-  simp only [Overflow, overflow, hr, valid_vertexID hf, Bool.true_and, List.any_eq_true,
-    Bool.and_eq_true, Bool.not_eq_true']
+  simp only [Overflow, overflow, readRegisters_vertexID hf, valid_vertexID hf, Bool.true_and,
+    List.any_eq_true, Bool.and_eq_true, Bool.not_eq_true', Bool.eq_false_iff, ne_eq, fitsB_eq_true]
   constructor
   · rintro ⟨t, ht, hm, hfit⟩
     obtain ⟨hs, hi, hw⟩ := (matchesEntry_iff _ _ _).mp hm
     rw [inputSymbol_query hf] at hi
-    have htr := (mem_instructions ntm t).mp ht
-    refine ⟨(v.step t.2.2.2).summarizeOutput, ?_, ?_⟩
-    · simp only [ViewStep, hs]
-      exact ⟨t.2.2.2, by rwa [hi, hw], rfl⟩
-    · rw [registers_step, ← fitsB_eq_true, hfit]
-      exact Bool.false_ne_true
+    refine ⟨(v.step t.2.2.2).summarizeOutput, ?_, fun h => hfit (by rwa [← registers_step])⟩
+    simp only [ViewStep, hs]
+    exact ⟨t.2.2.2, by rwa [hi, hw, ← mem_instructions], rfl⟩
   · rintro ⟨v', he, hn⟩
     cases hs : v.state with
     | none =>
-      have hv : v' = v := by simpa [ViewStep, hs] using he
-      exact absurd (hv ▸ hf) hn
+      obtain rfl : v' = v := by simpa [ViewStep, hs] using he
+      exact absurd hf hn
     | some q =>
       obtain ⟨a, ha, rfl⟩ : ∃ a, ntm.Tr q v.inputSymbol v.workTapeSymbols a ∧
           v' = (v.step a).summarizeOutput := by simpa [ViewStep, hs] using he
-      let t : Instruction k State := (q, v.inputSymbol, v.workTapeSymbols, a)
-      refine ⟨t, (mem_instructions ntm t).mpr ha,
-        (matchesEntry_iff _ _ _).mpr ⟨hs, inputSymbol_query hf, rfl⟩, ?_⟩
-      rw [registers_step] at hn
-      exact Bool.eq_false_iff.mpr fun h => hn (fitsB_eq_true.mp h)
+      exact ⟨(q, v.inputSymbol, v.workTapeSymbols, a), (mem_instructions ntm _).mpr ha,
+        (matchesEntry_iff _ _ _).mpr ⟨hs, inputSymbol_query hf, rfl⟩,
+        fun h => hn (by rwa [registers_step])⟩
 
 /-- **A graph without reachable overflow is exact**: if the start view fits and no vertex
 reachable in the graph overflows, then every source-reachable view fits the radix. -/
@@ -354,22 +281,17 @@ theorem fits_of_not_overflow (hstart : Fits B (registers (ntm.initView w)))
   induction hv with
   | refl => exact ⟨hstart, by rw [vertexID_init]⟩
   | @tail a b h he ih =>
-    obtain ⟨hfa, hra⟩ := ih
     have hi := input_of_reachable h
-    have hfb : Fits B (registers b) := by
-      by_contra hn
-      exact hno _ hra (hi ▸ (overflow_vertexID hfa).mpr ⟨b, he, hn⟩)
-    have hedge := edge_complete hfa hfb he
-    rw [hi] at hedge
-    exact ⟨hfb, hra.tail hedge⟩
+    have hfb : Fits B (registers b) :=
+      by_contra fun hn => hno _ ih.2 (hi ▸ (overflow_vertexID ih.1).mpr ⟨b, he, hn⟩)
+    exact ⟨hfb, ih.2.tail (hi ▸ edge_complete ih.1 hfb he)⟩
 
 /-- Conversely, when every source-reachable view fits the radix, no reachable vertex overflows. -/
 theorem not_overflow_of_fits (hfit : ∀ v, Relation.ReflTransGen ntm.ViewStep (ntm.initView w) v →
       Fits B (registers v)) (u : ℕ)
     (hu : Relation.ReflTransGen (Edge ntm B w) (startID ntm B) u) : ¬ Overflow ntm B w u := by
   obtain ⟨v, hv, rfl⟩ := (reachable_iff hfit u).mp hu
-  have hi := input_of_reachable hv
-  rw [← hi, overflow_vertexID (hfit v hv)]
+  rw [← input_of_reachable hv, overflow_vertexID (hfit v hv)]
   rintro ⟨v', he, hn⟩
   exact hn (hfit v' (hv.tail he))
 

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Convolution
 public import CslibFrontier.Foundations.Data.BitString.Hamming
 import CslibFrontier.Foundations.Data.Finset.Expect
+import Mathlib.Data.Fintype.Lattice
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -76,13 +77,19 @@ theorem expect_boole_eq_one_div_two_of_map_add {f : (ι → Bool) → Bool}
     𝔼 x, (if f x = true then (1 : ℝ) else 0) = 1 / 2 := by
   obtain ⟨S, rfl⟩ := exists_eq_parityOn_iff.2 hf
   have hS : S.Nonempty := by
-    rw [nonempty_iff_ne_empty]
+    rw [← ne_empty_iff_nonempty]
     rintro rfl
     simp at h
   rw [Fintype.expect_boole, dens_filter_parityOn_eq hS]
   norm_num
 
 /-! ### The Blum–Luby–Rubinfeld test -/
+
+/-- The indicator of the BLR acceptance condition `(a ^^ b) = c`, in terms of the signs: it is
+`1/2 + 1/2 (-1)^a (-1)^b (-1)^c`. -/
+theorem ite_xor_eq_eq_signVal (a b c : Bool) : (if (a ^^ b) = c then (1 : ℝ) else 0) =
+    1 / 2 + 1 / 2 * (signVal a * (signVal b * signVal c)) := by
+  cases a <;> cases b <;> cases c <;> norm_num
 
 /-- The acceptance probability of the Blum–Luby–Rubinfeld linearity test on `f`: the probability,
 over independent uniformly random bit strings `x` and `y`, that `(f x ^^ f y) = f (x + y)`. -/
@@ -94,14 +101,12 @@ probability `1/2 + 1/2 ∑_S F̂(S)³`. -/
 theorem blrAcceptance_eq_sum_fourierCoeff_pow_three (f : (ι → Bool) → Bool) :
     blrAcceptance f = 1 / 2 + 1 / 2 * ∑ S, fourierCoeff (fun x => signVal (f x)) S ^ 3 := by
   set F : (ι → Bool) → ℝ := fun x => signVal (f x)
-  have hind (a b c : Bool) : (if (a ^^ b) = c then (1 : ℝ) else 0) =
-      1 / 2 + 1 / 2 * (signVal a * (signVal b * signVal c)) := by
-    cases a <;> cases b <;> cases c <;> norm_num
   have hconv : 𝔼 x, 𝔼 y, F x * (F y * F (x + y)) =
       𝔼 x, F x * convolution F F x := by
     simp only [convolution, mul_expect]
   calc blrAcceptance f = 1 / 2 + 1 / 2 * 𝔼 x, 𝔼 y, F x * (F y * F (x + y)) := by
-        simp only [blrAcceptance, hind, expect_add_distrib, ← mul_expect, Fintype.expect_const]
+        simp only [blrAcceptance, ite_xor_eq_eq_signVal, expect_add_distrib, ← mul_expect,
+          Fintype.expect_const]
         rfl
     _ = 1 / 2 + 1 / 2 * ∑ S, fourierCoeff F S ^ 3 := by
         rw [hconv, expect_mul_eq_sum_fourierCoeff_mul]
@@ -119,12 +124,12 @@ theorem exists_hammingDist_parityOn_le_of_le_blrAcceptance {f : (ι → Bool) �
     ∃ S, (hammingDist f (parityOn S) : ℝ) / 2 ^ Fintype.card ι ≤ ε := by
   rw [blrAcceptance_eq_sum_fourierCoeff_pow_three] at h
   set c := fourierCoeff fun x => signVal (f x)
-  obtain ⟨S, -, hS⟩ := exists_max_image univ c univ_nonempty
+  obtain ⟨S, hS⟩ := Finite.exists_max c
   refine ⟨S, ?_⟩
   have hc : ∑ T, c T ^ 3 ≤ c S := calc
     ∑ T, c T ^ 3 ≤ ∑ T, c S * c T ^ 2 := sum_le_sum fun T _ => by
         rw [pow_succ, mul_comm]
-        exact mul_le_mul_of_nonneg_right (hS T (mem_univ T)) (sq_nonneg _)
+        exact mul_le_mul_of_nonneg_right (hS T) (sq_nonneg _)
     _ = c S := by rw [← mul_sum, sum_fourierCoeff_sq_signVal, mul_one]
   have hcS : c S = 1 - 2 * hammingDist f (parityOn S) / 2 ^ Fintype.card ι :=
     fourierCoeff_signVal f S

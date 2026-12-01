@@ -130,22 +130,18 @@ private theorem mem_sparseDetours {d : Detour} :
     d ∈ sparseDetours φ ↔ ∃ o p, (occurrences φ)[p]? = some o ∧
       d = ⟨o.clause, φ.distinctVars.idxOf o.lit.1, (occurrencePositions φ o.lit.1).idxOf p,
         o.lit.2⟩ := by
-  simp only [sparseDetours, List.mem_map]
+  simp only [sparseDetours, List.mem_map, Prod.exists, List.mem_zipIdx_iff_getElem?]
   constructor
-  · rintro ⟨⟨o, p⟩, h, rfl⟩
-    exact ⟨o, p, List.mem_zipIdx_iff_getElem?.1 h, rfl⟩
   · rintro ⟨o, p, h, rfl⟩
-    exact ⟨(o, p), List.mem_zipIdx_iff_getElem?.2 h, rfl⟩
+    exact ⟨o, p, h, rfl⟩
+  · rintro ⟨o, p, h, rfl⟩
+    exact ⟨o, p, h, rfl⟩
 
 /-- The position of an occurrence is a position of its variable. -/
 private theorem mem_occurrencePositions_of_getElem? {o : Occurrence ℕ} {p : ℕ}
     (h : (occurrences φ)[p]? = some o) : p ∈ occurrencePositions φ o.lit.1 := by
-  have hp := (List.getElem?_eq_some_iff.1 h).1
-  have hlen := length_occurrences φ
-  rw [mem_occurrencePositions]
-  refine ⟨hlen ▸ hp, ?_⟩
-  rw [← map_occurrences, List.getD_eq_getElem?_getD, List.getElem?_map, h]
-  rfl
+  refine mem_occurrencePositions.2 ⟨length_occurrences φ ▸ (List.getElem?_eq_some_iff.1 h).1, ?_⟩
+  rw [← map_occurrences, List.getD_eq_getElem?_getD, List.getElem?_map, h]; rfl
 
 /-- The sparse diamond graph is well formed. -/
 theorem wellFormed_sparseDetours :
@@ -159,10 +155,9 @@ theorem wellFormed_sparseDetours :
       (CNF.mem_distinctVars.2 (variable_mem_of_mem_occurrences (List.mem_of_getElem? h)))
   slot_lt d hd := by
     obtain ⟨o, p, h, rfl⟩ := mem_sparseDetours.1 hd
-    simp only [sparseSlots]
-    rw [List.getD_idxOf (CNF.mem_distinctVars.2
-      (variable_mem_of_mem_occurrences (List.mem_of_getElem? h))) 0]
-    exact List.idxOf_lt_length_iff.2 (mem_occurrencePositions_of_getElem? h)
+    simpa only [sparseSlots, List.getD_idxOf (CNF.mem_distinctVars.2
+      (variable_mem_of_mem_occurrences (List.mem_of_getElem? h))) 0, List.idxOf_lt_length_iff] using
+      mem_occurrencePositions_of_getElem? h
   clause_eq d hd d' hd' hrow hslot := by
     obtain ⟨o, p, h, rfl⟩ := mem_sparseDetours.1 hd
     obtain ⟨o', p', h', rfl⟩ := mem_sparseDetours.1 hd'
@@ -170,8 +165,8 @@ theorem wellFormed_sparseDetours :
     rw [List.idxOf_inj (CNF.mem_distinctVars.2
       (variable_mem_of_mem_occurrences (List.mem_of_getElem? h)))] at hrow
     rw [hrow, List.idxOf_inj (hrow ▸ mem_occurrencePositions_of_getElem? h)] at hslot
-    rw [hslot, h'] at h
-    rw [Option.some_injective _ h]
+    cases h.symm.trans (hslot ▸ h')
+    rfl
 
 /-- Directions of the rows satisfying every clause are satisfying assignments. -/
 theorem satisfiable_sparseDetours_iff :
@@ -183,11 +178,10 @@ theorem satisfiable_sparseDetours_iff :
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hc
     obtain ⟨d, hd, hdj, hdd⟩ := hdir j hj
     obtain ⟨o, p, h, rfl⟩ := mem_sparseDetours.1 hd
-    obtain ⟨hi, hk, hl⟩ := mem_occurrences.1 (List.mem_of_getElem? h)
+    obtain ⟨_, hk, hl⟩ := mem_occurrences.1 (List.mem_of_getElem? h)
     simp only at hdj hdd
     subst hdj
-    rw [Clause.eval_eq_true_iff]
-    exact ⟨o.lit, by rw [hl]; exact List.getElem_mem hk, hdd⟩
+    exact (Clause.eval_eq_true_iff _ _).2 ⟨o.lit, hl ▸ List.getElem_mem hk, hdd⟩
   · rintro ⟨σ, hσ⟩
     refine ⟨fun i => σ (φ.distinctVars.getD i 0), fun j hj => ?_⟩
     obtain ⟨l, hl, hσl⟩ := (Clause.eval_eq_true_iff _ _).1
@@ -196,9 +190,8 @@ theorem satisfiable_sparseDetours_iff :
     have ho : (⟨j, k, φ[j][k]⟩ : Occurrence ℕ) ∈ occurrences φ := mem_occurrences.2 ⟨hj, hk, rfl⟩
     obtain ⟨p, hp⟩ := List.mem_iff_getElem?.1 ho
     refine ⟨_, mem_sparseDetours.2 ⟨_, p, hp, rfl⟩, rfl, ?_⟩
-    simp only
-    rw [List.getD_idxOf (CNF.mem_distinctVars.2 (variable_mem_of_mem_occurrences ho)) 0]
-    exact hσl
+    simpa only [List.getD_idxOf (CNF.mem_distinctVars.2 (variable_mem_of_mem_occurrences ho)) 0]
+      using hσl
 
 end Correctness
 
@@ -223,65 +216,58 @@ theorem toSparseHamCycle_mem_iff (φ : CNF ℕ) : toSparseHamCycle φ ∈ HamCyc
 /-- The rows have at most as many slots in total as `φ` has occurrences of variables. -/
 theorem sum_sparseSlots_le (φ : CNF ℕ) :
     ((List.range φ.distinctVars.length).map (sparseSlots φ)).sum ≤ φ.vars.length := by
-  have hnd := φ.nodup_distinctVars
-  rw [show ((List.range φ.distinctVars.length).map (sparseSlots φ)).sum =
+  have hflat : ((List.range φ.distinctVars.length).map (sparseSlots φ)).sum =
       ((List.range φ.distinctVars.length).flatMap
-        fun i => occurrencePositions φ (φ.distinctVars.getD i 0)).length by
+        fun i => occurrencePositions φ (φ.distinctVars.getD i 0)).length := by
     rw [List.length_flatMap]
-    rfl]
-  refine le_of_le_of_eq (List.Nodup.length_le_of_subset ?_ (l₂ := List.range φ.vars.length)
-    fun q hq => ?_) List.length_range
-  · refine List.nodup_flatMap.2 ⟨fun i _ => List.nodup_range.filter _,
+    rfl
+  rw [hflat]
+  refine (List.Nodup.length_le_of_subset ?_ (l₂ := List.range φ.vars.length)
+    fun q hq => ?_).trans_eq List.length_range
+  · refine List.nodup_flatMap.2 ⟨fun _ _ => List.nodup_range.filter _,
       List.nodup_range.pairwise_of_forall_ne fun i hi i' hi' hii' q hq hq' => hii' ?_⟩
-    rw [mem_occurrencePositions] at hq hq'
     rw [List.mem_range] at hi hi'
-    rw [List.getD_eq_getElem _ _ hi] at hq
-    rw [List.getD_eq_getElem _ _ hi'] at hq'
-    exact (hnd.getElem_inj_iff).1 (hq.2.symm.trans hq'.2)
-  · obtain ⟨i, -, hq⟩ := List.mem_flatMap.1 hq
+    rw [mem_occurrencePositions, List.getD_eq_getElem _ _ hi] at hq
+    rw [mem_occurrencePositions, List.getD_eq_getElem _ _ hi'] at hq'
+    exact φ.nodup_distinctVars.getElem_inj_iff.1 (hq.2.symm.trans hq'.2)
+  · obtain ⟨_, -, hq⟩ := List.mem_flatMap.1 hq
     exact List.mem_range.2 (mem_occurrencePositions.1 hq).1
 
 /-- **The sparse diamond graph has linear size.** It has at most `23 L + m + 1` vertices and arcs
 in total, counted as listed, for `L` occurrences of variables and `m` clauses. -/
 theorem length_sparseDiamondGraph_le_length_vars (φ : CNF ℕ) :
-    (sparseDiamondGraph φ).1.length + (sparseDiamondGraph φ).2.length ≤
+    (sparseDiamondGraph φ).vertices.length + (sparseDiamondGraph φ).edges.length ≤
       23 * φ.vars.length + φ.length + 1 := by
   have hS := sum_sparseSlots_le φ
-  have hn : φ.distinctVars.length ≤ φ.vars.length := by
-    rw [CNF.length_distinctVars]
-    exact CNF.numVars_le_length_vars φ
-  have hD : (sparseDetours φ).length = φ.vars.length := by
-    rw [sparseDetours, List.length_map, List.length_zipIdx, length_occurrences]
-  simp only [sparseDiamondGraph, graph, Diamond.length_vertices, Diamond.length_arcs, hD]
+  have hn : φ.distinctVars.length ≤ φ.vars.length :=
+    φ.length_distinctVars ▸ CNF.numVars_le_length_vars φ
+  simp only [sparseDiamondGraph, graph, Diamond.length_vertices, Diamond.length_arcs, sparseDetours,
+    List.length_map, List.length_zipIdx, length_occurrences]
   omega
 
 /-- **The sparse diamond graph has linear size.** On formulas with `m` clauses of at most `k`
 literals, it has at most `(23 k + 1) m + 1` vertices and arcs in total, counted as listed. -/
 theorem length_sparseDiamondGraph_le {k : ℕ} {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ k) :
-    (sparseDiamondGraph φ).1.length + (sparseDiamondGraph φ).2.length ≤
+    (sparseDiamondGraph φ).vertices.length + (sparseDiamondGraph φ).edges.length ≤
       (23 * k + 1) * φ.length + 1 := by
-  have h := length_sparseDiamondGraph_le_length_vars φ
-  have hL := CNF.length_vars_le_mul_length hφ
-  nlinarith
+  nlinarith [length_sparseDiamondGraph_le_length_vars φ, CNF.length_vars_le_mul_length hφ]
 
 /-- The closed sparse diamond graph has linear size. -/
 theorem length_toSparseDirHamCycle_le {k : ℕ} {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ k) :
-    (toSparseDirHamCycle φ).1.length + (toSparseDirHamCycle φ).2.length ≤
+    (toSparseDirHamCycle φ).vertices.length + (toSparseDirHamCycle φ).edges.length ≤
       (23 * k + 1) * φ.length + 2 := by
   have h := length_sparseDiamondGraph_le hφ
-  simp only [sparseDiamondGraph, graph] at h
-  simp only [toSparseDirHamCycle, cycleGraph, List.length_cons]
+  simp only [sparseDiamondGraph, graph, toSparseDirHamCycle, cycleGraph, List.length_cons] at h ⊢
   omega
 
 /-- **The undirected reduction has linear size.** On formulas with `m` clauses of at most `k`
 literals, the graph of `toSparseHamCycle` has at most `(115 k + 5) m + 10` vertices and edges in
 total, counted as listed. -/
 theorem length_toSparseHamCycle_le {k : ℕ} {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ k) :
-    (toSparseHamCycle φ).1.length + (toSparseHamCycle φ).2.length ≤
+    (toSparseHamCycle φ).vertices.length + (toSparseHamCycle φ).edges.length ≤
       (115 * k + 5) * φ.length + 10 := by
-  have h := length_toSparseDirHamCycle_le hφ
   rw [toSparseHamCycle, Graph.length_split_fst, Graph.length_split_snd]
-  nlinarith
+  nlinarith [length_toSparseDirHamCycle_le hφ]
 
 /-! ### Polynomial-time reductions -/
 
@@ -295,17 +281,17 @@ theorem computableInPolyTime_occurrencePositions :
 theorem computableInPolyTime_sparseSlots :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => sparseSlots p.1 p.2)
       (encPair encCNF encUnary) encUnary := by
-  have hdv := computableInPolyTime_distinctVars
-  have hpos := computableInPolyTime_occurrencePositions
+  have := computableInPolyTime_distinctVars
+  have := computableInPolyTime_occurrencePositions
   unfold sparseSlots
   fun_prop
 
 /-- The detours are computable in polynomial time. -/
 theorem computableInPolyTime_sparseDetours :
     ComputableInPolyTime sparseDetours encCNF (encList encDetour) := by
-  have hdv := computableInPolyTime_distinctVars
-  have hpos := computableInPolyTime_occurrencePositions
-  have hocc := computableInPolyTime_occurrences
+  have := computableInPolyTime_distinctVars
+  have := computableInPolyTime_occurrencePositions
+  have := computableInPolyTime_occurrences
   unfold sparseDetours
   fun_prop
 

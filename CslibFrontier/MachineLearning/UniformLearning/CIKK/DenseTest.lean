@@ -13,14 +13,21 @@ public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Learner
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.AmpGeneratorCircuit
 
 /-!
-# The CIKK learner from a test that rejects small constant-depth circuits
+# Per-length query-count step toward the CIKK learner for constant-depth bases
 
-Carmosino, Impagliazzo, Kabanets and Kolokolova learn a circuit class `Λ` containing AC⁰[p] from a
-natural property useful against `Λ` [Carmosino et al., Theorem 5.1, p. 10:19]
-[CarmosinoImpagliazzoKabanetsKolokolova2016]. Their proof has two halves. The black-box generator
-is efficient within `Λ`: every output `g_z` on the amplified target has a small `Λ`-circuit. Hence a
-dense test that accepts no function with a small `Λ`-circuit rejects every `g_z`, which is the
-hypothesis of the learner (`Cslib.MachineLearning.UniformLearning.learns_cikkLearner`).
+This module formalizes a per-length query-count step toward
+[Carmosino et al., Theorem 5.1, p. 10:19][CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`
+and constant-depth bases containing AC⁰[2], not Theorem 5.1 itself: `cikkLearner` is noncomputable
+with no running-time certificate, and deriving its slice hypotheses from `NaturalProof.IsNatural`
+and `IsUseful` is not done here. Running-time certification (`IsOraclePPTOn`) and odd `p` remain
+open on [#798](https://github.com/cslib-community/cslib-frontier/issues/798), and the abstract
+property-to-learner form of Theorem 5.1 remains open on
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635).
+
+In the source proof, the black-box generator is efficient within a class `Λ` containing AC⁰[p]:
+every output `g_z` on the amplified target has a small `Λ`-circuit. Hence a dense test that
+accepts no function with a small `Λ`-circuit rejects every `g_z`, which is the hypothesis of the
+learner (`Cslib.MachineLearning.UniformLearning.learns_cikkLearner`).
 
 This file states that step at one input length `ℓ` of the test, for `p = 2` and for every
 constant-depth basis that contains AC⁰[2]: a signature `σ` with an interpretation `I` into which
@@ -33,12 +40,14 @@ CIKK learner with the test `truthTableTest D` learns the functions on `n` bits c
 overhead `7` and the size bound are those of the library's generator circuits
 (`Cslib.Crypto.PRG.NisanWigderson.exists_circuit_generator_glAmp`).
 
-The AC⁰[2] learner with the rank property
+The AC⁰[2] step with the rank property
 (`Cslib.MachineLearning.UniformLearning.learns_cikkLearner_rankTest`) is the instance
 `σ = Unbounded.extSignature`, `φ = Signature.Hom.id _`. The form for fan-in-two De Morgan circuits
 of bounded size is `CslibFrontier.MachineLearning.UniformLearning.CIKK.PPoly`.
 
-Labels:
+Gaps relative to Theorem 5.1 (tracked on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798) and
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635)):
 * **Per-length form.** The set `D` is one slice of a property, and the usefulness hypothesis is
   stated at the generator's depth and size at that length. Deriving it from
   `Cslib.Circuits.Boolean.NaturalProof.IsUseful` and choosing `ℓ` and `g` from the parameters of
@@ -54,9 +63,8 @@ Labels:
 
 ## Main results
 
-* `Cslib.MachineLearning.UniformLearning.learns_cikkLearner_of_hom`: the CIKK learner whose test
-  accepts a dense set of functions without small `σ`-circuits learns small `σ`-circuits of bounded
-  depth.
+* `Cslib.MachineLearning.UniformLearning.learns_cikkLearner_of_hom`: per-length query-model step
+  toward Theorem 5.1 for constant-depth bases containing AC⁰[2].
 
 ## References
 
@@ -72,14 +80,18 @@ open Finset Cslib.Circuits Cslib.Circuits.Boolean Cslib.Crypto.PRG Cslib.Crypto.
 
 variable {σ : Signature} {I : Interpretation σ Bool}
 
-/-- **Learning from a test that rejects small constant-depth circuits** [Carmosino et al.,
-Theorem 5.1, p. 10:19][CarmosinoImpagliazzoKabanetsKolokolova2016], for `p = 2`, at one input
-length `ℓ` of the test. Let `φ` translate the unbounded fan-in basis with `MOD₂` gates into the
-basis `σ`. Suppose `D` holds at least `2 ^ (2 ^ ℓ + ℓ + 1 - g)` functions on `ℓ` bits, none
-computed by a `σ`-circuit of depth at most `d + 7` and size at most `k s + 6 (k n + k)² + 3`, with
-`k = cikkK e g`. Then the CIKK learner with the test `truthTableTest D` learns the functions on `n`
-bits computed by `σ`-circuits of depth at most `d` and size at most `s`, with error `2^{-e}` and
-confidence `1 - 2^{-h}`. Only queries are certified, not running time. -/
+/-- A per-length query-model step toward
+[Carmosino et al., Theorem 5.1, p. 10:19][CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`
+and constant-depth bases containing AC⁰[2], not Theorem 5.1 itself. Let `φ` translate the
+unbounded fan-in basis with `MOD₂` gates into the basis `σ`. Suppose `D` holds at least
+`2 ^ (2 ^ ℓ + ℓ + 1 - g)` functions on `ℓ` bits, none computed by a `σ`-circuit of depth at most
+`d + 7` and size at most `k s + 6 (k n + k)² + 3`, with `k = cikkK e g`. Then the noncomputable
+`cikkLearner` with test `truthTableTest D` learns the functions on `n` bits computed by
+`σ`-circuits of depth at most `d` and size at most `s`, with error `2^{-e}` and confidence
+`1 - 2^{-h}`. Only queries are certified, not running time; the abstract property-to-learner form
+and runtime certificate stay open on
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635) and
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
 theorem learns_cikkLearner_of_hom (φ : Unbounded.extSignature.Hom σ)
     [φ.Preserves (Unbounded.extInterpretation (modGate 2)) I] {n ℓ : ℕ} (d s e g h : ℕ)
     {D : Set (BooleanFunction ℓ)} (hdense : 2 ^ 2 ^ ℓ * 2 ^ (ℓ + 1) ≤ 2 ^ g * D.ncard)

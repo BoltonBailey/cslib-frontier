@@ -91,11 +91,8 @@ theorem card_sparseOrbitHittingSet_le (s d : ℕ) :
 private theorem natDegree_sparseOrbitCurve_le (B : ℕ) (β : F) (i : Fin n) :
     (sparseOrbitCurve F n B β i).natDegree ≤ 2 * B := by
   have hB := natDegree_logCurve_le (F := F) B i
-  refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ (Polynomial.natDegree_mul_le.trans ?_))
-  · rw [Polynomial.natDegree_C]
-    exact Nat.zero_le _
-  · rw [Polynomial.natDegree_X_pow]
-    omega
+  refine (Polynomial.natDegree_add_le _ _).trans (max_le (by simp) ?_)
+  exact Polynomial.natDegree_mul_le.trans (by rw [Polynomial.natDegree_X_pow]; omega)
 
 /-- **Lemma 1.6 of the source**, the choice of the parameter. For an invertible matrix `A`, one
 of the values `β = 0, …, n ^ 2` makes all coordinates of `A (β, β ^ 2, …, β ^ n) + b` nonzero. -/
@@ -114,7 +111,7 @@ private theorem exists_forall_sum_mul_pow_add_ne_zero {A : Matrix (Fin n) (Fin n
   have hdeg (i : Fin n) : (q i).natDegree ≤ n :=
     (Polynomial.natDegree_add_le _ _).trans (max_le
       (Polynomial.natDegree_sum_le_of_forall_le _ _ fun j _ =>
-        (Polynomial.natDegree_C_mul_X_pow_le _ _).trans j.2)
+        (Polynomial.natDegree_C_mul_X_pow_le _ _).trans j.isLt)
       ((Polynomial.natDegree_C _).trans_le (Nat.zero_le _)))
   by_contra hall
   refine prod_ne_zero_iff.2 (fun i _ => hne i)

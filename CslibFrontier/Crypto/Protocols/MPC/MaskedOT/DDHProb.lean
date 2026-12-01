@@ -265,23 +265,15 @@ theorem semiHonestAdvantage_ddhOTProb_receiver_le (n : ℕ) (d : F.Desc)
     semiHonestAdvantage (F.ddhOTProbProtocol n d) noOracleWorld (otFunctionality (F.Carrier d))
         {1} (F.ddhOTReceiverSimProb n d) x D ≤
       ddhAdvantage (F.order d) (F.generator d) (F.ddhOTProbReduction n d x D) + 14 / 2 ^ n := by
-  have h₃ : Game.advantage
-      (ProbComp.eval (ddhRandomExperiment (F.order d) (F.generator d)
-        (F.ddhOTProbReduction n d x D)))
-      (ProbComp.eval (ddhRealExperiment (F.order d) (F.generator d)
-        (F.ddhOTProbReduction n d x D))) =
-      ddhAdvantage (F.order d) (F.generator d) (F.ddhOTProbReduction n d x D) := by
-    rw [Game.advantage_comm]
-    rfl
   calc semiHonestAdvantage (F.ddhOTProbProtocol n d) noOracleWorld
         (otFunctionality (F.Carrier d)) {1} (F.ddhOTReceiverSimProb n d) x D
       ≤ 7 / 2 ^ n +
         (ddhAdvantage (F.order d) (F.generator d) (F.ddhOTProbReduction n d x D) + 7 / 2 ^ n) := by
-        rw [semiHonestAdvantage]
-        refine (Game.advantage_triangle _ _ _).trans (add_le_add
-          (F.advantage_idealJoint_ddhRandomExperiment_ddhOTProbReduction_le n d x D) ?_)
-        exact (Game.advantage_triangle _ _ _).trans (add_le_add h₃.le
-          (F.advantage_ddhRealExperiment_ddhOTProbReduction_realJoint_le n d x D))
+        rw [semiHonestAdvantage, ddhAdvantage]
+        exact (Game.advantage_triangle _ _ _).trans (add_le_add
+          (F.advantage_idealJoint_ddhRandomExperiment_ddhOTProbReduction_le n d x D)
+          ((Game.advantage_triangle _ _ _).trans (add_le_add (Game.advantage_comm _ _).le
+            (F.advantage_ddhRealExperiment_ddhOTProbReduction_realJoint_le n d x D))))
     _ = _ := by ring
 
 /-! ### A corrupted receiver of the masked transfer over the fair-coin DDH transfer -/
@@ -305,7 +297,7 @@ applied to the pad-transfer distinguisher `maskedOTTransferDistinguisher` of `D`
     F.Carrier d → F.Carrier d → F.Carrier d → ProbComp Bool :=
   F.ddhOTProbReduction n d (fun s => maskedOTQuery s (x s, c s)) fun r =>
     maskedOTTransferDistinguisher mask unmask S₂ {1} x c D
-      (fun s => r.1 ⟨s.1, mem_subCoalition.1 s.2⟩, r.2)
+      (fun s => r.1 ⟨s.val, mem_subCoalition.1 s.property⟩, r.2)
 
 /-- **The masked transfer over the fair-coin DDH transfer of a group family, corrupted receiver,
 for one distinguisher.** Step towards [LindellPinkas2009], Theorem 7, not the cited result (#6045):
@@ -394,7 +386,8 @@ arbitrary program and nothing bounds it or the guessing stage it outputs. -/
     | .inl b => pure b
     | .inr c =>
       if h : c.coalition = {1} then
-        F.ddhOTProbReduction n d c.query (fun r => c.guess (fun s => r.1 ⟨s.1, h ▸ s.2⟩, r.2)) u v w
+        F.ddhOTProbReduction n d c.query (fun r => c.guess
+            (fun s => r.1 ⟨s.val, h ▸ s.property⟩, r.2)) u v w
       else pure false
 
 /-- **The challenged fair-coin DDH transfer against a sampled environment, corrupted receiver,

@@ -52,9 +52,9 @@ def chaumPedersenVerifyWord
     (p : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool) : Bool :=
   let ((_, d), y, t, c, z) := p
   decide (F.smul (d, ofBits z, F.encode d (F.generator d)) =
-      F.add (d, unframe t, F.smul (d, ofBits c, unframe (dropFrame y)))) &&
-    decide (F.smul (d, ofBits z, unframe y) =
-      F.add (d, dropFrame t, F.smul (d, ofBits c, dropFrame (dropFrame y))))
+      F.add (d, undelimit t, F.smul (d, ofBits c, undelimit (dropDelimited y)))) &&
+    decide (F.smul (d, ofBits z, undelimit y) =
+      F.add (d, dropDelimited t, F.smul (d, ofBits c, dropDelimited (dropDelimited y))))
 
 /-- `chaumPedersenVerifyWord` is computable in polynomial time. -/
 theorem computableInPolyTime_chaumPedersenVerifyWord :
@@ -72,7 +72,8 @@ theorem verifierRealizedBy_chaumPedersenVerifyWord :
   rw [Bool.eq_iff_iff]
   change _ ↔ (F.chaumPedersenFamily (n, d)).Accepts (u, v, w) (t₁, t₂) c z
   rw [chaumPedersenFamily, chaumPedersen_accepts_iff]
-  simp only [chaumPedersenVerifyWord, chaumPedersenEncoding, unframe_encPair, dropFrame_encPair,
+  simp only [chaumPedersenVerifyWord, chaumPedersenEncoding, undelimit_encPair,
+    dropDelimited_encPair,
     encodeEmbedding, encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
     F.smul_encode, F.add_encode, Bool.and_eq_true, decide_eq_true_eq,
     (F.encode_injective d).eq_iff, ZMod.natCast_zmod_val, Function.Embedding.refl_apply]

@@ -273,7 +273,8 @@ noncomputable def WordCPAAdversary.toAdversary
     let choice ← runWithEncryption encrypt n pk (adversary.choose n pk)
     return (choice.1, encPair encBits encBits (pk, choice.2))
   guess n state ciphertext :=
-    runWithEncryption encrypt n (unframe state) (adversary.guess n (dropFrame state) ciphertext)
+    runWithEncryption encrypt n (undelimit state) (adversary.guess n (dropDelimited state)
+      ciphertext)
 
 /-- Encryption-algorithm input `(1ⁿ, pk, msg)`: the security parameter `n` in unary, then the
 public key and the plaintext, both as bit words. -/
@@ -299,14 +300,11 @@ theorem isPPTOn_runWithEncryption {Caller α β : Type} {input : Caller ↪ List
   let encCall : Call ↪ List Bool := encHandlerCall input (encFinEnum Unit) (encFinEnum Unit)
   have hhandler : IsPPTOn encCall (encPair encBits (encFinEnum Unit))
       (fun call : Call => encryptionOracle encrypt (param call.1) (pk call.1) call.2.1 call.2.2) :=
-    by
-    have hargs : ComputableInPolyTime (fun call : Call => (param call.1, pk call.1, call.2.1.2))
-        encCall (encPair encUnary (encPair encBits encBits)) :=
-      (hparam.comp' (ComputableInPolyTime.fst _ _)).prod
-        ((hpk.comp' (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _).fst'.snd')
-    exact (hencrypt.preprocess hargs).map_pair (second := fun q => (q.2, q.1.2.2))
-      (ComputableInPolyTime.prod (g := fun _ => ())
-        (ComputableInPolyTime.snd encCall encBits) (ComputableInPolyTime.const ()))
+    (hencrypt.preprocess ((hparam.comp' (ComputableInPolyTime.fst _ _)).prod
+      ((hpk.comp' (ComputableInPolyTime.fst _ _)).prod
+        (ComputableInPolyTime.snd _ _).fst'.snd'))).map_pair (second := fun q => (q.2, q.1.2.2))
+      ((ComputableInPolyTime.snd encCall encBits).prod (g := fun _ => ())
+        (ComputableInPolyTime.const ()))
   have hresources : PolyBounded (fun pair => (encPair input encBits pair).length)
       (fun pair : Caller × List Bool =>
         c * (2 * param pair.1 + 2 * (pk pair.1).length + pair.2.length + 5) ^ d) := by
@@ -329,13 +327,10 @@ theorem isPPTOn_runWithEncryption {Caller α β : Type} {input : Caller ↪ List
       simp only [encryptionOracle, ProbComp.eval_bind, ProbComp.eval_pure,
         PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsupp
       obtain ⟨ciphertext, hciphertext, rfl⟩ := hsupp
-      have hsize : (encPair encUnary (encPair encBits encBits)
-          (param a, pk a, request.2)).length + 1 ≤
-          2 * param a + 2 * (pk a).length + request.2.length + 5 := by
-        enc_len
-      refine ⟨trivial, ?_, Nat.le_add_right _ _⟩
-      exact (hlen (param a, pk a, request.2) ciphertext hciphertext).trans
-        (Nat.mul_le_mul_left c (Nat.pow_le_pow_left hsize d))
+      refine ⟨trivial, (hlen (param a, pk a, request.2) ciphertext hciphertext).trans
+        (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d)), Nat.le_add_right _ _⟩
+      change (encPair encUnary (encPair encBits encBits) (param a, pk a, request.2)).length + 1 ≤ _
+      enc_len
     · rw [ProbOracleComp.sample_run_interpret]
   exact hrun.bind_with (second := fun _ out => pure out.1)
     (ComputableInPolyTime.snd input (encPair output (encFinEnum Unit))).fst'.isPPTOn
@@ -362,8 +357,8 @@ theorem WordCPAAdversary.isPPT_toAdversary
       (((ComputableInPolyTime.fst _ _).snd'.prod (ComputableInPolyTime.snd _ _).snd').encoding_comp)
   refine ⟨(hrun.bind_with (second := fun p choice => pure (choice.1,
     encPair encBits encBits (p.2, choice.2))) hsave.isPPTOn).isPPT, ?_⟩
-  exact isPPTOn_runWithEncryption hencrypt hg1 (ComputableInPolyTime.unframe.comp' hg2.fst')
-    (hg1.prod ((ComputableInPolyTime.dropFrame.comp' hg2.fst').prod hg2.snd')) hadversary.guess
+  exact isPPTOn_runWithEncryption hencrypt hg1 (ComputableInPolyTime.undelimit.comp' hg2.fst')
+    (hg1.prod ((ComputableInPolyTime.dropDelimited.comp' hg2.fst').prod hg2.snd')) hadversary.guess
 
 /-- The eavesdropping experiment of `adversary.toAdversary encrypt` is the chosen-plaintext
 experiment of `adversary`. -/
@@ -375,8 +370,8 @@ theorem WordCPAAdversary.eval_gameOn_toAdversary
     ProbComp.eval (gameOn valid keyGen encrypt (adversary.toAdversary encrypt) bit n) =
       ProbComp.eval (cpaOracleGameOn valid keyGen encrypt adversary bit n) := by
   simp only [pmf_norm, gameOn, cpaOracleGameOn, toAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁,
-    ChoiceOut.msgs, ChoiceOut.state, encPair_apply, encBits_apply, unframe_frame_append,
-    dropFrame_frame_append, apply_ite ProbComp.eval, PMF.bind_bind, PMF.pure_bind]
+    ChoiceOut.msgs, ChoiceOut.state, encPair_apply, encBits_apply, undelimit_delimit_append,
+    dropDelimited_delimit_append, apply_ite ProbComp.eval, PMF.bind_bind, PMF.pure_bind]
 
 /-- Indistinguishability against eavesdroppers implies security against chosen-plaintext
 attacks, for any admissibility predicate ([KatzLindell2020], Proposition 12.3). -/

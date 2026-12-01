@@ -26,12 +26,7 @@ open Cslib.WordRAM
 
 /-- The ineligible branch executes one actual copy and leaves the complete state unchanged. -/
 theorem exec_nop {w : ℕ} (x : Data 160) : ExecWithin w nop x x 1 := by
-  have hself : x.set Reg.best (x.regs Reg.best) = x := by
-    apply Data.ext
-    · exact Function.update_eq_self _ _
-    · rfl
-  simpa only [nop, hself] using
-    (ExecWithin.copy (w := w) (x := x) (d := Reg.best) (s := Reg.best))
+  simpa only [nop] using (ExecWithin.copy_self (w := w) (x := x) (d := Reg.best))
 
 /-- Update a first strict minimum in at most five actual instructions, without touching memory
 or any register outside the three result registers. The `found` input is a Boolean word. -/
@@ -46,8 +41,7 @@ theorem exec_keep {w : ℕ} (x : Data 160) (hz : x.regs Reg.zero = 0)
           x.regs Reg.countResult else x.regs Reg.bestCount) ∧
       y.regs Reg.found = 1 ∧ y.mem = x.mem ∧
       ∀ i, i ≠ Reg.best → i ≠ Reg.bestCount → i ≠ Reg.found → y.regs i = x.regs i := by
-  unfold keep
-  wram_exec [hz, ho]
+  wram_exec [keep, hz, ho]
   · exact ⟨by wram_simp [hc, true_or], by wram_simp [hc, true_or], by wram_simp, rfl,
       fun i hb hc' hf' => by wram_simp [hb, hc', hf']⟩
   · rename_i h0

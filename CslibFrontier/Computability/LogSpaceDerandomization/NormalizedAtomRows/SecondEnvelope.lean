@@ -65,13 +65,12 @@ theorem preparationError_le_fullRank (R : RoleProfile J) (D : ZMod P)
     rw [side_eq_ceil, side_eq_ceil]
     exact Nat.ceil_mono (mul_le_mul_of_nonneg_left
       (inv_anti₀ (by positivity) (pow_le_pow_right₀ (by norm_num) husage)) (by positivity))
-  have hyr : retainedMask R.terminal (side P k) D st σ y :=
-    mem_retentionBox.mpr (fun a => (mem_retentionBox.mp hy a).trans_le hside)
   have hm (w : ZMod P) (hw : retainedMask R.terminal (side P k) D st σ w) :=
     abs_le_kthLargest_one {w | retainedMask R.terminal (side P k) D st σ w}
       (fun w => A σ x w - G x w) w (mem_filter.mpr ⟨mem_univ _, hw⟩)
   exact (preparationError_le R D st k hLh hLρ A G σ x y kthLargest_nonneg
-    (hm y hyr) hm).trans_eq (by ring)
+    (hm y (mem_retentionBox.mpr fun a => (mem_retentionBox.mp hy a).trans_le hside)) hm).trans_eq
+    (by ring)
 
 /-- Conditional Jensen and max⁴ ≤ full-rank sum give the explicit width-P payment. -/
 theorem secondMeanEnvelope_moment (R : RoleProfile J) (D : ZMod P)
@@ -138,7 +137,7 @@ theorem secondMeanEnvelope_walk_moment (R : RoleProfile J) (D : ZMod P)
       (retainedMask R.terminal (side P ku) D st)
       (fun _ => secondMeanEnvelope R D ss st ks k ku Lh Lρ ζ A G) ≤
       P * (|ζ| * (Lh + Lρ) / rate k) ^ 4 * (8 *
-        (32 * (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps) *
+        (32 * walkContraction J ^ (2 * steps) *
           rowNormPow 4 N u (retainedMask R.source (side P ks) D ss)
             (retainedMask R.terminal (side P k) D st) input +
         rowNormPow 4 N u (retainedMask R.source (side P ks) D ss)
@@ -173,7 +172,8 @@ theorem actualSelectedSecondSignal_mean_le_envelope {E : Type*} [Fintype E] [Non
     let T := fun j σ x y => selectedPreparation HP D R st k (A j) σ x y
     let H := fun j => conditionalWalk (retainedMask R.source (side P ks) D ss)
       (retainedMask R.terminal (side P kt) D st) (graphs j) (times j) (T j)
-    actualClippedMean HP R.source R.terminal (side P ks) (side P k) (side P kt) D ss st k G ζ
+    actualClippedMean R.source R.terminal (side P ks) (side P k) (side P kt) D ss st k G
+      (genuineMean HP R.source R.terminal (side P ks) (side P kt) D ss st k G) ζ
       (firstSignalIncrement F k (secondSignalIncrement H ζ)) (fun _ _ _ _ => 0) 1 i x y ≤
       secondMeanEnvelope R D ss st ks k kt Lh Lρ ζ (A (i + 1)) G x y := by
   exact actualSelectedSecondSignal_mean_bias_le HP hK D R ks k kt _husage ss st A graphs
@@ -193,7 +193,7 @@ theorem actualEstimatedResidual_second_envelope_moment
         s.sourceExponent s.terminalExponent ku Lh Lρ ζ
         (s.walkSteps children steps (j + 1)) s.residual) ≤
       P * (|ζ| * (Lh + Lρ) / rate s.terminalExponent) ^ 4 * (8 *
-        (32 * reserveOutputContraction J ^ (2 * steps (j + 1)) * s.payment +
+        (32 * walkContraction J ^ (2 * steps (j + 1)) * s.payment +
           rowNormPow 4 P (rate s.sourceExponent) s.sourceMask s.terminalMask
             (fun _ => s.cost children j))) := by
   refine (secondMeanEnvelope_walk_moment s.roles s.direction s.sourceSuffix
@@ -230,27 +230,24 @@ theorem actualCompletedRaw_absolute_moment_le_payment {q : ℕ}
     rowNormPow 4 P (rate ks) (retainedMask R.source (side P ks) D ss)
       (retainedMask R.terminal (side P k) D st) (fun σ x y => A σ x y - G x y) ≤
       8 *
-        (32 * (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps) *
+        (32 * walkContraction J ^ (2 * steps) *
           firstSignalPayment HP P Kc ks km k kb CB +
           rowNormPow 4 P (rate ks) (retainedMask R.source (side P ks) D ss)
             (retainedMask R.terminal (side P k) D st) (fun _ => error)) := by
   dsimp only
   have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
   have hNu := (mul_pos hP (rate_pos ks)).le
-  apply (rowNormPow_sub_le_centered hNu _
+  refine (rowNormPow_sub_le_centered hNu _
     (rowSliceMean (retainedMask R.source (side P ks) D ss)
       (retainedMask R.terminal (side P k) D st)
       (rawIncomingNormalized HP D id R l bin ks km k kb ss sm st
         (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff Kc binCutoff raw prep maximum)) G).trans
-  apply mul_le_mul_of_nonneg_left _ (by norm_num : (0 : ℝ) ≤ 8)
-  apply add_le_add
-  · have hn := rawIncomingNormalized_noise_le_lower HP hK D (id : ZMod P → ZMod P) R
-      l bin ks km k kb ss sm st Kc hKc binCutoff raw prep maximum hP (rate_pos ks) steps
-    have hp := incomingMomentBudget_le_payment HP D R H l bin ks km k kb hks hkm
-      ss sm st Kc binCutoff hCB hbin raw prep maximum
-    exact hn.trans (mul_le_mul_of_nonneg_left hp (by rw [pow_mul]; positivity))
-  · apply (rowNormPow_le_mul hNu (c := 1) ?_).trans_eq (one_mul _)
-    intro σ x y _ _
+    (mul_le_mul_of_nonneg_left (add_le_add ?_ ?_) (by norm_num : (0 : ℝ) ≤ 8))
+  · exact (rawIncomingNormalized_noise_le_lower HP hK D (id : ZMod P → ZMod P) R
+      l bin ks km k kb ss sm st Kc hKc binCutoff raw prep maximum hP (rate_pos ks) steps).trans
+      (mul_le_mul_of_nonneg_left (incomingMomentBudget_le_payment HP D R H l bin ks km k kb
+        hks hkm ss sm st Kc binCutoff hCB hbin raw prep maximum) (by rw [pow_mul]; positivity))
+  · refine (rowNormPow_le_mul hNu (c := 1) fun _ x y _ _ => ?_).trans_eq (one_mul _)
     rw [one_mul, abs_of_nonneg ((abs_nonneg _).trans (he x y))]
     exact pow_le_pow_left₀ (abs_nonneg _) (he x y) 4
 
@@ -280,7 +277,7 @@ theorem actualCompletedSecondSignal_envelope_payment {q : ℕ}
       (retainedMask R.terminal (side P ku) D st)
       (fun _ => secondMeanEnvelope R D ss st ks k ku Lh Lρ ζ A G) ≤
       P * (|ζ| * (Lh + Lρ) / rate k) ^ 4 * (8 *
-        (32 * (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps) *
+        (32 * walkContraction J ^ (2 * steps) *
           firstSignalPayment HP P Kc ks km k kb CB +
           rowNormPow 4 P (rate ks) (retainedMask R.source (side P ks) D ss)
             (retainedMask R.terminal (side P k) D st) (fun _ => error))) := by
@@ -316,7 +313,8 @@ theorem actualCompletedSecondSignal_mean_le_envelope {q : ℕ} {E : Type*} [Fint
     let T := fun j σ x y => selectedPreparation HP D R st k (A j) σ x y
     let H := fun j => conditionalWalk (retainedMask R.source (side P ks) D ss)
       (retainedMask R.terminal (side P kt) D st) (graphs j) (times j) (T j)
-    actualClippedMean HP R.source R.terminal (side P ks) (side P k) (side P kt) D ss st k G ζ
+    actualClippedMean R.source R.terminal (side P ks) (side P k) (side P kt) D ss st k G
+      (genuineMean HP R.source R.terminal (side P ks) (side P kt) D ss st k G) ζ
       (firstSignalIncrement A k (secondSignalIncrement H ζ)) (fun _ _ _ _ => 0) 1 i x y ≤
       secondMeanEnvelope R D ss st ks k kt Lh Lρ ζ (A (i + 1)) G x y := by
   exact actualCompletedSecondSignal_mean_bias_le HP hK D R ks k kt _husage ss st

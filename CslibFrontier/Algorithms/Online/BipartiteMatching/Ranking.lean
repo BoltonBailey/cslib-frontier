@@ -180,40 +180,36 @@ theorem minByKey_eq_none_iff (key : L → ℕ) (hkey : Function.Injective key) (
   | empty => simp
   | insert a s ha ih =>
     rw [minByKey_insert key hkey ha]
-    cases hs : minByKey key hkey s with
-    | none => simp [minOpt]
-    | some b => simp [minOpt]
+    cases minByKey key hkey s <;> simp [minOpt]
 
 theorem minByKey_eq_some_iff (key : L → ℕ) (hkey : Function.Injective key) (U : Finset L) (u : L) :
     minByKey key hkey U = some u ↔ u ∈ U ∧ ∀ w ∈ U, key u ≤ key w := by
   classical
-  induction U using Finset.induction_on generalizing u with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [minByKey_insert key hkey ha]
-    cases hs : minByKey key hkey s with
-    | none =>
-      have hse : s = ∅ := (minByKey_eq_none_iff key hkey s).mp hs
-      subst hse
-      simp only [minOpt, Option.some.injEq, Finset.mem_insert, Finset.notMem_empty, or_false,
-        forall_eq]
-      exact ⟨fun h => ⟨h.symm, by rw [h]⟩, fun h => h.1.symm⟩
-    | some b =>
-      obtain ⟨hbs, hbmin⟩ := (ih b).mp hs
-      simp only [minOpt, Option.some.injEq, Finset.mem_insert, forall_eq_or_imp]
-      split_ifs with hab
-      · constructor
-        · rintro rfl
-          exact ⟨Or.inl rfl, le_rfl, fun w hw => hab.trans (hbmin w hw)⟩
-        · rintro ⟨rfl | hus, hua, humin⟩
-          · rfl
-          · exact hkey (le_antisymm (hab.trans (hbmin u hus)) hua)
-      · constructor
-        · rintro rfl
-          exact ⟨Or.inr hbs, by omega, hbmin⟩
-        · rintro ⟨rfl | hus, hua, humin⟩
-          · exact absurd (humin b hbs) hab
-          · exact hkey (le_antisymm (hbmin u hus) (humin b hbs))
+  have hspec : ∀ v, minByKey key hkey U = some v → v ∈ U ∧ ∀ w ∈ U, key v ≤ key w := by
+    induction U using Finset.induction_on with
+    | empty => simp
+    | insert a s ha ih =>
+      intro v hv
+      rw [minByKey_insert key hkey ha] at hv
+      cases hs : minByKey key hkey s with
+      | none =>
+        have hse := (minByKey_eq_none_iff key hkey s).mp hs
+        simp only [hs, minOpt, Option.some.injEq] at hv
+        simp [hse, ← hv]
+      | some b =>
+        obtain ⟨hbs, hbmin⟩ := ih b hs
+        simp only [hs, minOpt, Option.some.injEq] at hv
+        subst v
+        simp only [mem_insert, forall_eq_or_imp]
+        split_ifs with hab
+        · exact ⟨Or.inl rfl, le_rfl, fun w hw => hab.trans (hbmin w hw)⟩
+        · exact ⟨Or.inr hbs, (lt_of_not_ge hab).le, hbmin⟩
+  refine ⟨hspec u, fun ⟨hu, hmin⟩ => ?_⟩
+  cases hv : minByKey key hkey U with
+  | none => exact (notMem_empty u ((minByKey_eq_none_iff key hkey U).mp hv ▸ hu)).elim
+  | some v =>
+    obtain ⟨hvU, hvmin⟩ := hspec v hv
+    exact congrArg some (hkey (le_antisymm (hvmin u hu) (hmin v hvU)))
 
 theorem minByKey_congr_order {key₁ key₂ : L → ℕ} (h₁ : Function.Injective key₁)
     (h₂ : Function.Injective key₂) {U : Finset L}
@@ -329,10 +325,8 @@ private theorem stepRel_step {key : L → ℕ} (hkey : Function.Injective key)
   intro c c'
   cases hrel with
   | same S hu =>
-    have hU' : N.erase u \ S = (N \ S).erase u := by
-      ext x
-      simp only [Finset.mem_sdiff, Finset.mem_erase]
-      tauto
+    have hU' : N.erase u \ S = (N \ S).erase u := Finset.ext fun _ => by
+      simp only [Finset.mem_sdiff, Finset.mem_erase]; tauto
     cases hc : c with
     | none =>
       have hU : N \ S = ∅ := (minByKey_eq_none_iff key hkey _).mp hc
@@ -352,51 +346,37 @@ private theorem stepRel_step {key : L → ℕ} (hkey : Function.Injective key)
           obtain ⟨hwU', _⟩ := (minByKey_eq_some_iff key hkey (N.erase a \ S) w).mp hc'
           rw [hU', Finset.mem_erase, Finset.mem_sdiff] at hwU'
           refine ⟨StepRel.shifted S w hu hwU'.2.2 hwU'.1, ?_⟩
-          intro w' hw'
-          rcases Option.some.inj hw' with rfl
+          rintro _ ⟨rfl⟩
           exact ⟨a, rfl, hamin w (Finset.mem_sdiff.mpr hwU'.2)⟩
-      · have hc' : c' = some a := by
-          refine (minByKey_eq_some_iff key hkey (N.erase u \ S) a).mpr ?_
+      · have hc' : c' = some a := (minByKey_eq_some_iff key hkey (N.erase u \ S) a).mpr <| by
           rw [hU']
           exact ⟨Finset.mem_erase.mpr ⟨hau, haU⟩,
             fun x hx => hamin x (Finset.mem_of_mem_erase hx)⟩
         rw [hc']
         refine ⟨StepRel.same (insert a S) (by simp [Ne.symm hau, hu]), ?_⟩
-        intro w hw
-        rcases Option.some.inj hw with rfl
+        rintro _ ⟨rfl⟩
         exact ⟨a, rfl, le_rfl⟩
   | justU S' hu =>
-    have hU : N \ insert u S' = N.erase u \ S' := by
-      ext x
-      simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase]
-      tauto
-    have hcc' : c = c' := by
-      change minByKey key hkey (N \ insert u S') = minByKey key hkey (N.erase u \ S')
-      rw [hU]
+    have hU : N \ insert u S' = N.erase u \ S' := Finset.ext fun _ => by
+      simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase]; tauto
+    have hcc' : c = c' := congrArg (minByKey key hkey) hU
     cases hc : c with
     | none =>
-      have hc' : c' = none := hcc'.symm.trans hc
-      rw [hc']
+      rw [← hcc', hc]
       exact ⟨StepRel.justU S' hu, fun _ h => by cases h⟩
     | some a =>
-      have hc' : c' = some a := hcc'.symm.trans hc
-      rw [hc']
+      rw [← hcc', hc]
       obtain ⟨haU, _⟩ := (minByKey_eq_some_iff key hkey (N \ insert u S') a).mp hc
       have hau : a ≠ u := by
         rw [hU, Finset.mem_sdiff, Finset.mem_erase] at haU
         exact haU.1.1
-      have hcomm : insert a (insert u S') = insert u (insert a S') := Finset.insert_comm a u S'
-      have hrel' : StepRel u (insert u (insert a S')) (insert a S') :=
-        StepRel.justU (insert a S') (by simp [Ne.symm hau, hu])
-      refine ⟨by simpa only [updateMatched, hcomm] using hrel', ?_⟩
-      intro w hw
-      rcases Option.some.inj hw with rfl
+      rw [updateMatched, updateMatched, Finset.insert_comm a u S']
+      refine ⟨StepRel.justU (insert a S') (by simp [Ne.symm hau, hu]), ?_⟩
+      rintro _ ⟨rfl⟩
       exact ⟨a, rfl, le_rfl⟩
   | shifted S₀ w hu hw hne =>
-    have hU' : N.erase u \ insert w S₀ = (N \ insert u S₀).erase w := by
-      ext x
-      simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase]
-      tauto
+    have hU' : N.erase u \ insert w S₀ = (N \ insert u S₀).erase w := Finset.ext fun _ => by
+      simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase]; tauto
     cases hc : c with
     | none =>
       have hU : N \ insert u S₀ = ∅ := (minByKey_eq_none_iff key hkey _).mp hc
@@ -413,40 +393,30 @@ private theorem stepRel_step {key : L → ℕ} (hkey : Function.Injective key)
       · subst haw
         cases hc' : c' with
         | none =>
-          have hcomm : insert a (insert u S₀) = insert u (insert a S₀) :=
-            Finset.insert_comm a u S₀
-          have hrel' : StepRel u (insert u (insert a S₀)) (insert a S₀) :=
-            StepRel.justU (insert a S₀) (by simp [Ne.symm ha_props.2.1, hu])
-          exact ⟨by simpa only [updateMatched, hcomm] using hrel', fun _ h => by cases h⟩
+          rw [updateMatched, updateMatched, Finset.insert_comm a u S₀]
+          exact ⟨StepRel.justU (insert a S₀) (by simp [Ne.symm ha_props.2.1, hu]),
+            fun _ h => by cases h⟩
         | some w' =>
           obtain ⟨hw'U', _⟩ :=
             (minByKey_eq_some_iff key hkey (N.erase u \ insert a S₀) w').mp hc'
           rw [hU', Finset.mem_erase] at hw'U'
           have hw'_props : w' ∈ N ∧ w' ≠ u ∧ w' ∉ S₀ := by
             simpa [Finset.mem_sdiff, Finset.mem_insert] using hw'U'.2
-          have hcomm₁ : insert a (insert u S₀) = insert u (insert a S₀) :=
-            Finset.insert_comm a u S₀
-          have hrel' : StepRel u (insert u (insert a S₀)) (insert w' (insert a S₀)) :=
-            StepRel.shifted (insert a S₀) w' (by simp [Ne.symm ha_props.2.1, hu])
-              (by simp [hw'U'.1, hw'_props.2.2]) hw'_props.2.1
-          refine ⟨by simpa only [updateMatched, hcomm₁] using hrel', ?_⟩
-          intro y hy
-          rcases Option.some.inj hy with rfl
+          rw [updateMatched, updateMatched, Finset.insert_comm a u S₀]
+          refine ⟨StepRel.shifted (insert a S₀) w' (by simp [Ne.symm ha_props.2.1, hu])
+            (by simp [hw'U'.1, hw'_props.2.2]) hw'_props.2.1, ?_⟩
+          rintro _ ⟨rfl⟩
           exact ⟨a, rfl, hamin w' hw'U'.2⟩
-      · have hc' : c' = some a := by
-          refine (minByKey_eq_some_iff key hkey (N.erase u \ insert w S₀) a).mpr ?_
-          rw [hU']
-          exact ⟨Finset.mem_erase.mpr ⟨haw, haU⟩,
-            fun x hx => hamin x (Finset.mem_of_mem_erase hx)⟩
-        rw [hc']
-        have hcomm₁ : insert a (insert u S₀) = insert u (insert a S₀) := Finset.insert_comm a u S₀
-        have hcomm₂ : insert a (insert w S₀) = insert w (insert a S₀) := Finset.insert_comm a w S₀
-        have hrel' : StepRel u (insert u (insert a S₀)) (insert w (insert a S₀)) :=
-          StepRel.shifted (insert a S₀) w (by simp [Ne.symm ha_props.2.1, hu])
-            (by simp [Ne.symm haw, hw]) hne
-        refine ⟨by simpa only [updateMatched, hcomm₁, hcomm₂] using hrel', ?_⟩
-        intro y hy
-        rcases Option.some.inj hy with rfl
+      · have hc' : c' = some a :=
+          (minByKey_eq_some_iff key hkey (N.erase u \ insert w S₀) a).mpr <| by
+            rw [hU']
+            exact ⟨Finset.mem_erase.mpr ⟨haw, haU⟩,
+              fun x hx => hamin x (Finset.mem_of_mem_erase hx)⟩
+        rw [hc', updateMatched, updateMatched, Finset.insert_comm a u S₀,
+          Finset.insert_comm a w S₀]
+        refine ⟨StepRel.shifted (insert a S₀) w (by simp [Ne.symm ha_props.2.1, hu])
+          (by simp [Ne.symm haw, hw]) hne, ?_⟩
+        rintro _ ⟨rfl⟩
         exact ⟨a, rfl, le_rfl⟩
 
 /-- **Monotonicity lemma** [DevanurJainKleinberg2013]: if online vertex `j` is matched to `w` when
@@ -454,9 +424,9 @@ offline vertex `u` is deleted, then in the full graph `j` is matched to some ver
 `key a ≤ key w`. -/
 theorem rankingByKey_monotone_choice {key : L → ℕ} (hkey : Function.Injective key)
     (u : L) (arrivals : List (Finset L)) (j : Fin arrivals.length) {w : L}
-    (hw : ((rankingByKey key hkey).runChoices (deleteOffline u arrivals))[j.1]'(by simp [j.2]) =
-      some w) :
-    ∃ a, ((rankingByKey key hkey).runChoices arrivals)[j.1]'(by simp [j.2]) = some a ∧
+    (hw : ((rankingByKey key hkey).runChoices (deleteOffline u arrivals))[j.val]'(by
+      simp [j.isLt]) = some w) :
+    ∃ a, ((rankingByKey key hkey).runChoices arrivals)[j.val]'(by simp [j.isLt]) = some a ∧
       key a ≤ key w := by
   suffices ∀ (hist hist' : List (Finset L)) (S S' : Finset L) (rest : List (Finset L)),
       StepRel u S S' →
@@ -465,7 +435,7 @@ theorem rankingByKey_monotone_choice {key : L → ℕ} (hkey : Function.Injectiv
           (deleteOffline u rest))[i]'(by simp [hi]) = some w →
         ∃ a, ((rankingByKey key hkey).runChoicesFrom hist S rest)[i]'(by simp [hi]) = some a ∧
           key a ≤ key w from
-    this [] [] ∅ ∅ arrivals (StepRel.same ∅ (by simp)) j.1 j.2 w hw
+    this [] [] ∅ ∅ arrivals (StepRel.same ∅ (by simp)) j.val j.isLt w hw
   intro hist hist' S S' rest
   induction rest generalizing hist hist' S S' with
   | nil => intro _ i hi; simp at hi
@@ -490,30 +460,23 @@ private theorem rankingByKey_runChoices_eq_deleteOffline_of_notMem {key : L → 
         (rankingByKey key hkey).runChoicesFrom hist' S (deleteOffline u rest)
   | _, _, _, [], _ => rfl
   | hist, hist', S, N :: rest, hnot => by
-    have hnot_head : onlineStep S N ((rankingByKey key hkey).choose hist S N) ≠ some u := by
+    have hnot_head : minByKey key hkey (N \ S) ≠ some u := by
       intro heq
-      have hmem : u ∈ (rankingByKey key hkey).matchedLeftFrom hist S (N :: rest) := by
-        rw [DetAlg.mem_matchedLeftFrom_iff]
-        right
-        simp [DetAlg.runChoicesFrom, heq]
-      exact hnot hmem
-    rw [onlineStep_rankingByKey] at hnot_head
-    have hU' : N.erase u \ S = (N \ S).erase u := by
-      ext x
-      simp only [Finset.mem_sdiff, Finset.mem_erase]
-      tauto
+      apply hnot
+      rw [DetAlg.mem_matchedLeftFrom_iff]
+      exact Or.inr (by simp [DetAlg.runChoicesFrom, onlineStep_rankingByKey, heq])
+    have hU' : N.erase u \ S = (N \ S).erase u := Finset.ext fun _ => by
+      simp only [Finset.mem_sdiff, Finset.mem_erase]; tauto
     have hstep_eq : minByKey key hkey (N \ S) = minByKey key hkey (N.erase u \ S) := by
       cases hc : minByKey key hkey (N \ S) with
       | none =>
-        have hU : N \ S = ∅ := (minByKey_eq_none_iff key hkey _).mp hc
-        rw [hU', hU, Finset.erase_empty, minByKey_empty]
+        rw [hU', (minByKey_eq_none_iff key hkey _).mp hc, Finset.erase_empty, minByKey_empty]
       | some a =>
-        have hau : a ≠ u := fun h => hnot_head (h ▸ hc)
         obtain ⟨haU, hamin⟩ := (minByKey_eq_some_iff key hkey (N \ S) a).mp hc
         symm
-        refine (minByKey_eq_some_iff key hkey (N.erase u \ S) a).mpr ?_
-        rw [hU']
-        exact ⟨Finset.mem_erase.mpr ⟨hau, haU⟩, fun x hx => hamin x (Finset.mem_of_mem_erase hx)⟩
+        rw [minByKey_eq_some_iff, hU']
+        exact ⟨Finset.mem_erase.mpr ⟨fun h => hnot_head (h ▸ hc), haU⟩,
+          fun x hx => hamin x (Finset.mem_of_mem_erase hx)⟩
     have hnot_tail :
         u ∉ (rankingByKey key hkey).matchedLeftFrom (hist ++ [N])
           (updateMatched S (minByKey key hkey (N \ S))) rest := by
@@ -531,37 +494,35 @@ offline vertex `u` remains unmatched by `rankingByKey key hkey` on `arrivals`, t
    strictly higher priority (`key w < key u`). -/
 theorem rankingByKey_dominance {key : L → ℕ} (hkey : Function.Injective key)
     (u : L) (arrivals : List (Finset L)) (j : Fin arrivals.length)
-    (huj : u ∈ arrivals[j.1])
+    (huj : u ∈ arrivals[j.val])
     (hnot : u ∉ (rankingByKey key hkey).matchedLeft arrivals) :
     (rankingByKey key hkey).runChoices arrivals =
       (rankingByKey key hkey).runChoices (deleteOffline u arrivals) ∧
-    ∃ w, ((rankingByKey key hkey).runChoices (deleteOffline u arrivals))[j.1]'(by simp [j.2]) =
+    ∃ w, ((rankingByKey key hkey).runChoices (deleteOffline u arrivals))[j.val]'(by simp [j.isLt]) =
         some w ∧ key w < key u := by
   have heq : (rankingByKey key hkey).runChoices arrivals =
       (rankingByKey key hkey).runChoices (deleteOffline u arrivals) :=
     rankingByKey_runChoices_eq_deleteOffline_of_notMem hkey u [] [] ∅ arrivals hnot
   refine ⟨heq, ?_⟩
-  set pre := (rankingByKey key hkey).matchedLeft (arrivals.take j.1)
+  set pre := (rankingByKey key hkey).matchedLeft (arrivals.take j.val)
   have hu_pre : u ∉ pre :=
-    fun hm => hnot ((rankingByKey key hkey).matchedLeft_take_subset arrivals j.1 hm)
-  have hne : (arrivals[j.1] \ pre).Nonempty := ⟨u, Finset.mem_sdiff.mpr ⟨huj, hu_pre⟩⟩
-  cases hc : minByKey key hkey (arrivals[j.1] \ pre) with
+    fun hm => hnot ((rankingByKey key hkey).matchedLeft_take_subset arrivals j.val hm)
+  have hne : (arrivals[j.val] \ pre).Nonempty := ⟨u, Finset.mem_sdiff.mpr ⟨huj, hu_pre⟩⟩
+  cases hc : minByKey key hkey (arrivals[j.val] \ pre) with
   | none => exact absurd ((minByKey_eq_none_iff key hkey _).mp hc) hne.ne_empty
   | some w =>
     obtain ⟨_, hwmin⟩ := (minByKey_eq_some_iff key hkey _ w).mp hc
-    have hget : ((rankingByKey key hkey).runChoices arrivals)[j.1]'(by simp [j.2]) = some w := by
-      rw [(rankingByKey key hkey).runChoices_getElem arrivals j.2, onlineStep_rankingByKey]
+    have hget :
+        ((rankingByKey key hkey).runChoices arrivals)[j.val]'(by simp [j.isLt]) = some w := by
+      rw [(rankingByKey key hkey).runChoices_getElem arrivals j.isLt, onlineStep_rankingByKey]
       exact hc
     have hwu : w ≠ u := by
-      intro hwu
-      subst hwu
+      rintro rfl
       apply hnot
       rw [DetAlg.mem_matchedLeft_iff, List.mem_iff_getElem]
-      exact ⟨j.1, by simp [j.2], hget⟩
-    have hle : key w ≤ key u := hwmin u (Finset.mem_sdiff.mpr ⟨huj, hu_pre⟩)
-    have hlt : key w < key u := lt_of_le_of_ne hle (fun h => hwu (hkey h))
-    refine ⟨w, ?_, hlt⟩
-    simpa only [heq] using hget
+      exact ⟨j.val, by simp [j.isLt], hget⟩
+    exact ⟨w, by simpa only [heq] using hget,
+      lt_of_le_of_ne (hwmin u (Finset.mem_sdiff.mpr ⟨huj, hu_pre⟩)) (fun h => hwu (hkey h))⟩
 
 end DominanceMonotonicity
 
@@ -584,13 +545,9 @@ theorem djkWeight_le_one (K r : ℕ) : djkWeight K r ≤ 1 := by
   linarith
 
 theorem djkWeight_mono {K r₁ r₂ : ℕ} (h : r₁ ≤ r₂) :
-    djkWeight K r₁ ≤ djkWeight K r₂ := by
-  unfold djkWeight
-  have hq0 : 0 ≤ (K : ℝ) / ((K : ℝ) + 1) := by positivity
-  have hq1 : (K : ℝ) / ((K : ℝ) + 1) ≤ 1 := by
-    rw [div_le_one (by positivity)]
-    linarith
-  exact pow_le_pow_of_le_one hq0 hq1 (Nat.sub_le_sub_left h K)
+    djkWeight K r₁ ≤ djkWeight K r₂ :=
+  pow_le_pow_of_le_one (by positivity)
+    ((div_le_one (by positivity)).mpr (by linarith)) (Nat.sub_le_sub_left h K)
 
 private theorem sum_djkWeight_range {K t : ℕ} (ht : t ≤ K) :
     ∑ k ∈ Finset.range t, djkWeight K k =
@@ -621,31 +578,24 @@ variable {L : Type*} [Fintype L]
 /-- Lexicographic priority key `n * y(u) + ord(u)` for discrete ranks `y : L → Fin K` with
 deterministic tie-breaking `ord : L ≃ Fin (Fintype.card L)`. -/
 @[expose] def gridKey {K : ℕ} (y : L → Fin K) (ord : L ≃ Fin (Fintype.card L)) (u : L) : ℕ :=
-  Fintype.card L * (y u).1 + (ord u).1
+  Fintype.card L * (y u).val + (ord u).val
 
 theorem gridKey_injective {K : ℕ} (y : L → Fin K) (ord : L ≃ Fin (Fintype.card L)) :
     Function.Injective (gridKey y ord) := by
   intro u v h
-  simp only [gridKey] at h
-  have hu : (ord u).1 < Fintype.card L := (ord u).2
-  have hv : (ord v).1 < Fintype.card L := (ord v).2
-  have hord : (ord u).1 = (ord v).1 := by
-    have hmod := congrArg (· % Fintype.card L) h
-    rw [Nat.mul_add_mod, Nat.mul_add_mod, Nat.mod_eq_of_lt hu, Nat.mod_eq_of_lt hv] at hmod
-    exact hmod
-  exact ord.injective (Fin.ext hord)
+  have hmod := congrArg (· % Fintype.card L) h
+  simp only [gridKey, Nat.mul_add_mod, Nat.mod_eq_of_lt (ord u).isLt,
+    Nat.mod_eq_of_lt (ord v).isLt] at hmod
+  exact ord.injective (Fin.ext hmod)
 
 private theorem val_le_of_gridKey_le {K : ℕ} {y : L → Fin K} {ord : L ≃ Fin (Fintype.card L)}
     {u v : L} (h : gridKey y ord u ≤ gridKey y ord v) :
-    (y u).1 ≤ (y v).1 := by
+    (y u).val ≤ (y v).val := by
   simp only [gridKey] at h
-  have hu : (ord u).1 < Fintype.card L := (ord u).2
-  have hv : (ord v).1 < Fintype.card L := (ord v).2
-  by_contra hgt
-  push Not at hgt
-  have hmul : Fintype.card L * (y v).1 + Fintype.card L ≤ Fintype.card L * (y u).1 := by
-    rw [← Nat.mul_succ]
-    exact Nat.mul_le_mul_left _ hgt
+  by_contra! hgt
+  have hmul := Nat.mul_le_mul_left (Fintype.card L) hgt
+  rw [Nat.mul_succ] at hmul
+  have := (ord v).isLt
   omega
 
 end GridKey
@@ -668,14 +618,14 @@ noncomputable def rankingGridAlg (L : Type*) [Fintype L] [DecidableEq L]
 else `0`. -/
 noncomputable def djkDualLeft {K : ℕ} (y : L → Fin K) (ord : L ≃ Fin (Fintype.card L))
     (arrivals : List (Finset L)) (u : L) : ℝ :=
-  if u ∈ (rankingGridDet y ord).matchedLeft arrivals then djkWeight K (y u).1 else 0
+  if u ∈ (rankingGridDet y ord).matchedLeft arrivals then djkWeight K (y u).val else 0
 
 /-- DJK dual variable `β(y, j)` for online vertex `j`: `1 - djkWeight K (y a)` if `j` is matched
 to `a`, else `0`. -/
 noncomputable def djkDualRight {K : ℕ} (y : L → Fin K) (ord : L ≃ Fin (Fintype.card L))
     (arrivals : List (Finset L)) (j : Fin arrivals.length) : ℝ :=
-  match ((rankingGridDet y ord).runChoices arrivals)[j.1]'(by simp [j.2]) with
-  | some a => 1 - djkWeight K (y a).1
+  match ((rankingGridDet y ord).runChoices arrivals)[j.val]'(by simp [j.isLt]) with
+  | some a => 1 - djkWeight K (y a).val
   | none => 0
 
 theorem djkDualLeft_nonneg {K : ℕ} (y : L → Fin K) (ord : L ≃ Fin (Fintype.card L))
@@ -683,16 +633,16 @@ theorem djkDualLeft_nonneg {K : ℕ} (y : L → Fin K) (ord : L ≃ Fin (Fintype
     0 ≤ djkDualLeft y ord arrivals u := by
   unfold djkDualLeft
   split_ifs
-  · exact djkWeight_nonneg K (y u).1
+  · exact djkWeight_nonneg K (y u).val
   · exact le_rfl
 
 theorem djkDualRight_nonneg {K : ℕ} (y : L → Fin K) (ord : L ≃ Fin (Fintype.card L))
     (arrivals : List (Finset L)) (j : Fin arrivals.length) :
     0 ≤ djkDualRight y ord arrivals j := by
   unfold djkDualRight
-  cases ((rankingGridDet y ord).runChoices arrivals)[j.1]'(by simp [j.2]) with
+  cases ((rankingGridDet y ord).runChoices arrivals)[j.val]'(by simp [j.isLt]) with
   | none => exact le_rfl
-  | some a => linarith [djkWeight_le_one K (y a).1]
+  | some a => linarith [djkWeight_le_one K (y a).val]
 
 /-- **Exact primal-dual equality:** for every discrete rank vector `y`, the dual variables sum to
 the matching size `|M(y)|`. -/
@@ -705,38 +655,31 @@ theorem sum_djkDual_eq_card {K : ℕ} (y : L → Fin K) (ord : L ≃ Fin (Fintyp
   set M := A.runMatching arrivals
   have hM := A.isMatching_runMatching arrivals
   have hleft : (∑ u : L, djkDualLeft y ord arrivals u) =
-      ∑ e ∈ M, djkWeight K (y e.1).1 := by
-    have hfilt : (∑ u : L, djkDualLeft y ord arrivals u) =
-        ∑ u ∈ A.matchedLeft arrivals, djkWeight K (y u).1 := by
-      simp only [djkDualLeft]
-      rw [← Finset.sum_filter]
-      refine Finset.sum_congr ?_ fun _ _ => rfl
+      ∑ e ∈ M, djkWeight K (y e.1).val := by
+    have hfilt : Finset.univ.filter (· ∈ (rankingGridDet y ord).matchedLeft arrivals) =
+        A.matchedLeft arrivals := by
       ext u
       simp [A]
+    simp only [djkDualLeft, ← Finset.sum_filter]
     rw [hfilt, ← A.image_fst_runMatching arrivals, Finset.sum_image]
     intro ⟨u₁, j₁⟩ h₁ ⟨u₂, j₂⟩ h₂ (hu : u₁ = u₂)
-    subst hu
-    exact Prod.ext rfl (hM.2.1 u₁ j₁ j₂ h₁ h₂)
+    exact Prod.ext hu (hM.2.1 u₁ j₁ j₂ h₁ (hu ▸ h₂))
   have hright : (∑ j : Fin arrivals.length, djkDualRight y ord arrivals j) =
-      ∑ e ∈ M, (1 - djkWeight K (y e.1).1) := by
-    have hfilt : (∑ j : Fin arrivals.length, djkDualRight y ord arrivals j) =
-        ∑ j ∈ M.image Prod.snd, djkDualRight y ord arrivals j := by
-      rw [← Finset.sum_subset (Finset.subset_univ (M.image Prod.snd))]
-      intro j _ hnot
-      unfold djkDualRight
-      cases hc : ((rankingGridDet y ord).runChoices arrivals)[j.1]'(by simp [j.2]) with
-      | none => rfl
-      | some a =>
-        exfalso
-        exact hnot (Finset.mem_image.mpr ⟨(a, j), (A.mem_runMatching_iff arrivals a j).mpr hc, rfl⟩)
-    rw [hfilt, Finset.sum_image]
+      ∑ e ∈ M, (1 - djkWeight K (y e.1).val) := by
+    rw [← Finset.sum_subset (Finset.subset_univ (M.image Prod.snd)), Finset.sum_image]
     · refine Finset.sum_congr rfl fun ⟨a, j⟩ haj => ?_
-      have hc : ((rankingGridDet y ord).runChoices arrivals)[j.1]'(by simp [j.2]) = some a :=
+      have hc : ((rankingGridDet y ord).runChoices arrivals)[j.val]'(by simp [j.isLt]) = some a :=
         (A.mem_runMatching_iff arrivals a j).mp haj
       simp [djkDualRight, hc]
     · intro ⟨u₁, j₁⟩ h₁ ⟨u₂, j₂⟩ h₂ (hv : j₁ = j₂)
-      subst hv
-      exact Prod.ext (hM.2.2 u₁ u₂ j₁ h₁ h₂) rfl
+      exact Prod.ext (hM.2.2 u₁ u₂ j₁ h₁ (hv ▸ h₂)) hv
+    · intro j _ hnot
+      unfold djkDualRight
+      cases hc : ((rankingGridDet y ord).runChoices arrivals)[j.val]'(by simp [j.isLt]) with
+      | none => rfl
+      | some a =>
+        exact absurd
+          (Finset.mem_image.mpr ⟨(a, j), (A.mem_runMatching_iff arrivals a j).mpr hc, rfl⟩) hnot
   rw [hleft, hright, ← Finset.sum_add_distrib]
   simp
 
@@ -755,29 +698,29 @@ private theorem rankingGridDet_deleteOffline_update {K : ℕ} (y : L → Fin K)
 (`u ∈ arrivals[j]`) and any ranks `y` on the other vertices, summing `α + β` over all `K`
 choices of `y u` is at least `K * (1 - (K / (K + 1)) ^ K)`. -/
 theorem sum_djkDual_update_ge {K : ℕ} (y : L → Fin K) (ord : L ≃ Fin (Fintype.card L))
-    (arrivals : List (Finset L)) (u : L) (j : Fin arrivals.length) (huj : u ∈ arrivals[j.1]) :
+    (arrivals : List (Finset L)) (u : L) (j : Fin arrivals.length) (huj : u ∈ arrivals[j.val]) :
     (K : ℝ) * (1 - ((K : ℝ) / ((K : ℝ) + 1)) ^ K) ≤
       ∑ k : Fin K,
         (djkDualLeft (Function.update y u k) ord arrivals u +
           djkDualRight (Function.update y u k) ord arrivals j) := by
   have hdom : ∀ k : Fin K,
       u ∉ (rankingGridDet (Function.update y u k) ord).matchedLeft arrivals →
-      ∃ w', ((rankingGridDet y ord).runChoices (deleteOffline u arrivals))[j.1]'(by simp [j.2]) =
-          some w' ∧
+      ∃ w', ((rankingGridDet y ord).runChoices (deleteOffline u arrivals))[j.val]'(by
+          simp [j.isLt]) = some w' ∧
         gridKey (Function.update y u k) ord w' < gridKey (Function.update y u k) ord u := by
     intro k hnot
     obtain ⟨_, w', hw', hlt⟩ :=
       rankingByKey_dominance (gridKey_injective (Function.update y u k) ord) u arrivals j huj hnot
     change ((rankingGridDet (Function.update y u k) ord).runChoices
-      (deleteOffline u arrivals))[j.1]'(by simp [j.2]) = some w' at hw'
+      (deleteOffline u arrivals))[j.val]'(by simp [j.isLt]) = some w' at hw'
     have hupd := rankingGridDet_deleteOffline_update y ord u k arrivals
     simp only [hupd] at hw'
     exact ⟨w', hw', hlt⟩
   cases hw :
-      ((rankingGridDet y ord).runChoices (deleteOffline u arrivals))[j.1]'(by simp [j.2]) with
+      ((rankingGridDet y ord).runChoices (deleteOffline u arrivals))[j.val]'(by simp [j.isLt]) with
   | none =>
     have hα : ∀ k : Fin K,
-        djkDualLeft (Function.update y u k) ord arrivals u = djkWeight K k.1 := by
+        djkDualLeft (Function.update y u k) ord arrivals u = djkWeight K k.val := by
       intro k
       have hu_matched : u ∈ (rankingGridDet (Function.update y u k) ord).matchedLeft arrivals := by
         by_contra hnot
@@ -789,7 +732,7 @@ theorem sum_djkDual_update_ge {K : ℕ} (y : L → Fin K) (ord : L ≃ Fin (Fint
           have := djkWeight_balance (K := K) (t := K) le_rfl
           simp only [djkWeight, Nat.sub_self, pow_zero, sub_self, mul_zero, add_zero] at this
           exact this.symm
-      _ = ∑ k : Fin K, djkWeight K k.1 := (Fin.sum_univ_eq_sum_range (djkWeight K) K).symm
+      _ = ∑ k : Fin K, djkWeight K k.val := (Fin.sum_univ_eq_sum_range (djkWeight K) K).symm
       _ ≤ ∑ k : Fin K,
             (djkDualLeft (Function.update y u k) ord arrivals u +
               djkDualRight (Function.update y u k) ord arrivals j) := by
@@ -798,17 +741,17 @@ theorem sum_djkDual_update_ge {K : ℕ} (y : L → Fin K) (ord : L ≃ Fin (Fint
           linarith [djkDualRight_nonneg (Function.update y u k) ord arrivals j]
   | some w =>
     have hwu : w ≠ u := by
-      have hmem : (w, ⟨j.1, by simp [j.2]⟩) ∈
+      have hmem : (w, ⟨j.val, by simp [j.isLt]⟩) ∈
           (rankingGridDet y ord).runMatching (deleteOffline u arrivals) :=
         ((rankingGridDet y ord).mem_runMatching_iff (deleteOffline u arrivals) w _).mpr hw
       have hedge := ((rankingGridDet y ord).isMatching_runMatching (deleteOffline u arrivals)).1
         _ hmem
       simp only [graphOfArrivals, deleteOffline, List.getElem_map, decide_eq_true_eq] at hedge
       exact (Finset.mem_erase.mp hedge).1
-    set t := (y w).1
-    have htK : t < K := (y w).2
-    have hα_lt : ∀ k : Fin K, k.1 < t →
-        djkDualLeft (Function.update y u k) ord arrivals u = djkWeight K k.1 := by
+    set t := (y w).val
+    have htK : t < K := (y w).isLt
+    have hα_lt : ∀ k : Fin K, k.val < t →
+        djkDualLeft (Function.update y u k) ord arrivals u = djkWeight K k.val := by
       intro k hk
       have hu_matched : u ∈ (rankingGridDet (Function.update y u k) ord).matchedLeft arrivals := by
         by_contra hnot
@@ -824,40 +767,35 @@ theorem sum_djkDual_update_ge {K : ℕ} (y : L → Fin K) (ord : L ≃ Fin (Fint
       intro k
       have hw_k :
           ((rankingGridDet (Function.update y u k) ord).runChoices
-            (deleteOffline u arrivals))[j.1]'(by simp [j.2]) = some w := by
+            (deleteOffline u arrivals))[j.val]'(by simp [j.isLt]) = some w := by
         have hupd := rankingGridDet_deleteOffline_update y ord u k arrivals
         simp only [hupd, hw]
       obtain ⟨a, ha, hkey_le⟩ :=
         rankingByKey_monotone_choice (gridKey_injective (Function.update y u k) ord) u arrivals j
           hw_k
       change ((rankingGridDet (Function.update y u k) ord).runChoices
-        arrivals)[j.1]'(by simp [j.2]) = some a at ha
-      have hya : (Function.update y u k a).1 ≤ t := by
+        arrivals)[j.val]'(by simp [j.isLt]) = some a at ha
+      have hya : (Function.update y u k a).val ≤ t := by
         have hle := val_le_of_gridKey_le hkey_le
         simpa only [Function.update_of_ne hwu] using hle
-      have hgw : djkWeight K (Function.update y u k a).1 ≤ djkWeight K t :=
+      have hgw : djkWeight K (Function.update y u k a).val ≤ djkWeight K t :=
         djkWeight_mono hya
       have hr : djkDualRight (Function.update y u k) ord arrivals j =
-          1 - djkWeight K (Function.update y u k a).1 := by
+          1 - djkWeight K (Function.update y u k a).val := by
         simp [djkDualRight, ha]
       linarith
     have hsum_α : ∑ k ∈ Finset.range t, djkWeight K k ≤
         ∑ k : Fin K, djkDualLeft (Function.update y u k) ord arrivals u := by
-      have hsub : (Finset.univ.filter fun k : Fin K => k.1 < t) ⊆ Finset.univ :=
+      have hsub : (Finset.univ.filter fun k : Fin K => k.val < t) ⊆ Finset.univ :=
         Finset.subset_univ _
       calc ∑ k ∈ Finset.range t, djkWeight K k
-          = ∑ k ∈ Finset.univ.filter (fun k : Fin K => k.1 < t), djkWeight K k.1 := by
+          = ∑ k ∈ Finset.univ.filter (fun k : Fin K => k.val < t), djkWeight K k.val := by
             refine Finset.sum_bij (fun k hk => ⟨k, by have := Finset.mem_range.mp hk; omega⟩)
-              ?_ ?_ ?_ ?_
-            · intro k hk
-              exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_range.mp hk⟩
-            · intro k₁ _ k₂ _ h
-              exact congrArg Fin.val h
-            · intro k hk
-              exact ⟨k.1, Finset.mem_range.mpr (Finset.mem_filter.mp hk).2, Fin.ext rfl⟩
-            · intro k _
-              rfl
-        _ = ∑ k ∈ Finset.univ.filter (fun k : Fin K => k.1 < t),
+              (fun k hk => Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_range.mp hk⟩)
+              (fun _ _ _ _ h => congrArg Fin.val h)
+              (fun k hk => ⟨k.val, Finset.mem_range.mpr (Finset.mem_filter.mp hk).2, Fin.ext rfl⟩)
+              (fun _ _ => rfl)
+        _ = ∑ k ∈ Finset.univ.filter (fun k : Fin K => k.val < t),
               djkDualLeft (Function.update y u k) ord arrivals u :=
             Finset.sum_congr rfl fun k hk => (hα_lt k (Finset.mem_filter.mp hk).2).symm
         _ ≤ ∑ k : Fin K, djkDualLeft (Function.update y u k) ord arrivals u :=
@@ -913,7 +851,7 @@ theorem rankingGrid_competitive_ratio (K : ℕ) (hK : 0 < K)
       (1 - ((K : ℝ) / ((K : ℝ) + 1)) ^ K) * (Fintype.card (L → Fin K) : ℝ) ≤
         ∑ y : L → Fin K, (djkDualLeft y ord arrivals e.1 + djkDualRight y ord arrivals e.2) := by
     intro ⟨u, j⟩ huj
-    have huN : u ∈ arrivals[j.1] := by
+    have huN : u ∈ arrivals[j.val] := by
       simpa [graphOfArrivals] using hM.1 (u, j) huj
     have hKsum :
         (K : ℝ) * ((1 - ((K : ℝ) / ((K : ℝ) + 1)) ^ K) * (Fintype.card (L → Fin K) : ℝ)) ≤
@@ -979,53 +917,34 @@ private theorem sum_injective_grid_eq (K : ℕ) (ord : L ≃ Fin (Fintype.card L
         (Finset.mem_powersetCard.mp (Finset.mem_product.mp hp₁).1).2
       have hc₂ : p₂.1.card = Fintype.card L :=
         (Finset.mem_powersetCard.mp (Finset.mem_product.mp hp₂).1).2
-      have hSset : (p₁.1 : Set (Fin K)) = (p₂.1 : Set (Fin K)) := by
+      have hS : p₁.1 = p₂.1 := Finset.coe_injective <| by
         rw [← Finset.range_orderEmbOfFin p₁.1 hc₁, ← Finset.range_orderEmbOfFin p₂.1 hc₂]
         ext x
-        simp only [Set.mem_range]
-        constructor
-        · rintro ⟨r, rfl⟩
-          refine ⟨p₂.2 (p₁.2.symm r), ?_⟩
-          have := congrFun heq (p₁.2.symm r)
-          simpa using this.symm
-        · rintro ⟨r, rfl⟩
-          refine ⟨p₁.2 (p₂.2.symm r), ?_⟩
-          have := congrFun heq (p₂.2.symm r)
-          simpa using this
-      have hS : p₁.1 = p₂.1 := Finset.coe_injective hSset
-      cases p₁ with | mk S₁ π₁ =>
-      cases p₂ with | mk S₂ π₂ =>
-      dsimp at hS
+        exact ⟨fun ⟨r, hr⟩ =>
+            ⟨p₂.2 (p₁.2.symm r), by simpa [← hr] using (congrFun heq (p₁.2.symm r)).symm⟩,
+          fun ⟨r, hr⟩ =>
+            ⟨p₁.2 (p₂.2.symm r), by simpa [← hr] using congrFun heq (p₂.2.symm r)⟩⟩
+      rcases p₁ with ⟨S₁, π₁⟩
+      rcases p₂ with ⟨S₂, π₂⟩
       subst hS
-      have hπ : π₁ = π₂ := by
-        ext u
-        exact congrArg Fin.val ((S₁.orderEmbOfFin hc₁).injective (congrFun heq u))
-      exact Prod.ext rfl hπ
+      exact Prod.ext rfl (Equiv.ext fun u =>
+        (S₁.orderEmbOfFin hc₁).injective (congrFun heq u))
     · intro y hy
       have hyinj : Function.Injective y := (Finset.mem_filter.mp hy).2
       let S : Finset (Fin K) := Finset.univ.image y
       have hScard : S.card = Fintype.card L := by
         rw [Finset.card_image_of_injective _ hyinj, Finset.card_univ]
-      let eS : Fin (Fintype.card L) ≃ S :=
-        Equiv.ofBijective (fun r => ⟨S.orderEmbOfFin hScard r, S.orderEmbOfFin_mem hScard r⟩)
-          ⟨fun r₁ r₂ h => (S.orderEmbOfFin hScard).injective (congrArg Subtype.val h),
-            fun ⟨x, hx⟩ => by
-              have hx' : x ∈ Set.range (S.orderEmbOfFin hScard) := by
-                rwa [Finset.range_orderEmbOfFin S hScard]
-              obtain ⟨r, hr⟩ := hx'
-              exact ⟨r, Subtype.ext hr⟩⟩
+      let eS : Fin (Fintype.card L) ≃ S := (S.orderIsoOfFin hScard).toEquiv
       let eY : L ≃ S :=
         Equiv.ofBijective (fun u => ⟨y u, Finset.mem_image_of_mem y (Finset.mem_univ u)⟩)
           ⟨fun u₁ u₂ h => hyinj (congrArg Subtype.val h),
             fun ⟨x, hx⟩ => by
               obtain ⟨u, _, rfl⟩ := Finset.mem_image.mp hx
               exact ⟨u, rfl⟩⟩
-      let π : L ≃ Fin (Fintype.card L) := eY.trans eS.symm
-      refine ⟨(S, π), Finset.mem_product.mpr ⟨Finset.mem_powersetCard.mpr
+      refine ⟨(S, eY.trans eS.symm), Finset.mem_product.mpr ⟨Finset.mem_powersetCard.mpr
         ⟨Finset.subset_univ _, hScard⟩, Finset.mem_univ _⟩, ?_⟩
       funext u
-      have hval : (eS (eS.symm (eY u))).1 = (eY u).1 := congrArg Subtype.val (eS.apply_symm_apply _)
-      exact hval
+      exact congrArg Subtype.val (eS.apply_symm_apply (eY u))
     · intro p hp
       have hc : p.1.card = Fintype.card L :=
         (Finset.mem_powersetCard.mp (Finset.mem_product.mp hp).1).2
@@ -1042,16 +961,16 @@ private theorem sum_injective_grid_eq (K : ℕ) (ord : L ≃ Fin (Fintype.card L
           · subst heq; exact le_rfl
           · have h1 : p.2 a < p.2 b :=
               lt_of_le_of_ne (Fin.le_def.mpr hab) (fun h => heq (p.2.injective h))
-            have h2 : (y a).1 < (y b).1 := Fin.lt_def.mp ((hlt a b).mp h1)
+            have h2 : (y a).val < (y b).val := Fin.lt_def.mp ((hlt a b).mp h1)
             simp only [gridKey]
-            have ha_lt : (ord a).1 < Fintype.card L := (ord a).2
-            have hmul : Fintype.card L * (y a).1 + Fintype.card L ≤
-                Fintype.card L * (y b).1 := by
+            have ha_lt : (ord a).val < Fintype.card L := (ord a).isLt
+            have hmul : Fintype.card L * (y a).val + Fintype.card L ≤
+                Fintype.card L * (y b).val := by
               rw [← Nat.mul_succ]
               exact Nat.mul_le_mul_left _ h2
             omega
         · intro hab
-          have hy_le : (y a).1 ≤ (y b).1 := val_le_of_gridKey_le hab
+          have hy_le : (y a).val ≤ (y b).val := val_le_of_gridKey_le hab
           by_cases heq : a = b
           · subst heq; exact le_rfl
           · have h2 : y a < y b :=
@@ -1067,30 +986,22 @@ private theorem card_injective_grid (K : ℕ) :
       K.descFactorial (Fintype.card L) := by
   classical
   let hequiv : {y : L → Fin K // Function.Injective y} ≃ (L ↪ Fin K) :=
-    { toFun := fun y => ⟨y.1, y.2⟩
-      invFun := fun f => ⟨f, f.injective⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
+    ⟨fun y => ⟨y.val, y.property⟩, fun f => ⟨f, f.injective⟩, fun _ => rfl, fun _ => rfl⟩
   rw [← Fintype.card_subtype, Fintype.card_congr hequiv, Fintype.card_embedding_eq,
     Fintype.card_fin]
 
 private theorem tendsto_one_sub_div_pow_inv_exp :
     Tendsto (fun K : ℕ => 1 - ((K : ℝ) / ((K : ℝ) + 1)) ^ K) atTop
       (𝓝 (1 - Real.exp (-1))) := by
-  have h1 : Tendsto (fun K : ℕ => (1 + 1 / (K : ℝ)) ^ K) atTop (𝓝 (Real.exp 1)) :=
-    Real.tendsto_one_add_div_pow_exp 1
-  have h2 : Tendsto (fun K : ℕ => ((1 + 1 / (K : ℝ)) ^ K)⁻¹) atTop (𝓝 ((Real.exp 1)⁻¹)) :=
-    h1.inv₀ (Real.exp_ne_zero 1)
-  have h3 : Tendsto (fun K : ℕ => ((K : ℝ) / ((K : ℝ) + 1)) ^ K) atTop (𝓝 (Real.exp (-1))) := by
-    rw [Real.exp_neg]
-    refine h2.congr' ?_
-    filter_upwards [eventually_ge_atTop 1] with K hK
-    have hK0 : (K : ℝ) ≠ 0 := by positivity
-    have hK1 : (K : ℝ) + 1 ≠ 0 := by positivity
-    rw [← inv_pow]
-    congr 1
-    field_simp [hK0, hK1]
-  exact tendsto_const_nhds.sub h3
+  refine tendsto_const_nhds.sub ?_
+  rw [Real.exp_neg]
+  refine ((Real.tendsto_one_add_div_pow_exp 1).inv₀ (Real.exp_ne_zero 1)).congr' ?_
+  filter_upwards [eventually_ge_atTop 1] with K hK
+  have hK0 : (K : ℝ) ≠ 0 := by positivity
+  have hK1 : (K : ℝ) + 1 ≠ 0 := by positivity
+  rw [← inv_pow]
+  congr 1
+  field_simp [hK0, hK1]
 
 private theorem tendsto_descFactorial_div_pow (n : ℕ) :
     Tendsto (fun K : ℕ => (K.descFactorial n : ℝ) / ((K : ℝ) ^ n)) atTop (𝓝 1) := by
@@ -1098,20 +1009,14 @@ private theorem tendsto_descFactorial_div_pow (n : ℕ) :
   | zero => simp
   | succ n ih =>
     have hfac : Tendsto (fun K : ℕ => 1 - (n : ℝ) / (K : ℝ)) atTop (𝓝 1) := by
-      have hdiv : Tendsto (fun K : ℕ => (n : ℝ) / (K : ℝ)) atTop (𝓝 0) :=
-        tendsto_const_nhds.div_atTop tendsto_natCast_atTop_atTop
-      simpa using tendsto_const_nhds.sub hdiv
+      simpa using tendsto_const_nhds.sub
+        (tendsto_const_nhds.div_atTop (tendsto_natCast_atTop_atTop (R := ℝ)))
     have hmul := hfac.mul ih
     simp only [one_mul] at hmul
     refine hmul.congr' ?_
-    filter_upwards [eventually_ge_atTop (max (n + 1) 1)] with K hK
-    have hKn : n ≤ K := by
-      have := le_trans (le_max_left (n + 1) 1) hK
-      omega
-    have hK0 : (K : ℝ) ≠ 0 := by
-      have : 1 ≤ K := le_trans (le_max_right (n + 1) 1) hK
-      positivity
-    rw [Nat.descFactorial_succ, Nat.cast_mul, Nat.cast_sub hKn, pow_succ']
+    filter_upwards [eventually_ge_atTop (n + 1)] with K hK
+    have hK0 : (K : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    rw [Nat.descFactorial_succ, Nat.cast_mul, Nat.cast_sub (by omega), pow_succ']
     field_simp [hK0]
 
 /-- **Karp–Vazirani–Vazirani (1990) / Devanur–Jain–Kleinberg (2013) exact `1 - 1/e` theorem:**
@@ -1167,15 +1072,13 @@ theorem ranking_competitive_ratio (arrivals : List (Finset L))
         (n.factorial : ℝ) * ((K.choose n : ℕ) : ℝ) * (S_perm / (n.factorial : ℝ))
       field_simp [hfact_pos.ne']
     have hColl_card : (Coll.card : ℝ) = (K : ℝ) ^ n - (K.descFactorial n : ℝ) := by
-      have hsum_card : Inj.card + Coll.card = K ^ n := by
-        have h := Finset.card_filter_add_card_filter_not
-          (s := (Finset.univ : Finset (L → Fin K))) (p := fun y => Function.Injective y)
-        rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin] at h
-        exact h
-      have hInj_card : Inj.card = K.descFactorial n := card_injective_grid (L := L) K
-      have hle : K.descFactorial n ≤ K ^ n := Nat.descFactorial_le_pow K n
+      have h := Finset.card_filter_add_card_filter_not
+        (s := (Finset.univ : Finset (L → Fin K))) (p := fun y => Function.Injective y)
+      rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin] at h
+      change Inj.card + Coll.card = K ^ n at h
+      have hInj : Inj.card = K.descFactorial n := card_injective_grid (L := L) K
       have hnat : Coll.card = K ^ n - K.descFactorial n := by omega
-      rw [hnat, Nat.cast_sub hle, Nat.cast_pow]
+      rw [hnat, Nat.cast_sub (Nat.descFactorial_le_pow K n), Nat.cast_pow]
     set S_coll : ℝ := ∑ y ∈ Coll, (((rankingGridDet y ord).runMatching arrivals).card : ℝ)
     have hColl_le :
         S_coll ≤ ((K : ℝ) ^ n - (K.descFactorial n : ℝ)) * (arrivals.length : ℝ) := by
@@ -1219,7 +1122,7 @@ section YaoUpperBound
 /-- Permuted upper-triangular arrival sequence `triArrivals n σ` on `Fin n`: online vertex `j` is
 adjacent to `{σ(i) | j ≤ i < n}`, i.e. `{u | j ≤ σ⁻¹(u)}`. -/
 @[expose] def triArrivals (n : ℕ) (σ : Equiv.Perm (Fin n)) : List (Finset (Fin n)) :=
-  (List.finRange n).map fun j => Finset.univ.filter fun u => j.1 ≤ (σ.symm u).1
+  (List.finRange n).map fun j => Finset.univ.filter fun u => j.val ≤ (σ.symm u).val
 
 @[simp] theorem length_triArrivals (n : ℕ) (σ : Equiv.Perm (Fin n)) :
     (triArrivals n σ).length = n := by
@@ -1229,7 +1132,7 @@ adjacent to `{σ(i) | j ≤ i < n}`, i.e. `{u | j ≤ σ⁻¹(u)}`. -/
 @[expose] def triPerfectMatching (n : ℕ) (σ : Equiv.Perm (Fin n)) :
     Finset (Fin n × Fin (triArrivals n σ).length) :=
   Finset.univ.image fun j : Fin (triArrivals n σ).length =>
-    (σ ⟨j.1, by simpa using j.2⟩, j)
+    (σ ⟨j.val, by simpa using j.isLt⟩, j)
 
 theorem isMatching_triPerfectMatching (n : ℕ) (σ : Equiv.Perm (Fin n)) :
     IsMatching (graphOfArrivals (triArrivals n σ)) (triPerfectMatching n σ) := by
@@ -1261,7 +1164,7 @@ theorem card_triPerfectMatching (n : ℕ) (σ : Equiv.Perm (Fin n)) :
   exact (Prod.mk.inj h).2
 
 private def activeSet (n : ℕ) (σ : Equiv.Perm (Fin n)) (t : ℕ) : Finset (Fin n) :=
-  Finset.univ.filter fun u => t ≤ (σ.symm u).1
+  Finset.univ.filter fun u => t ≤ (σ.symm u).val
 
 private def availCount {n : ℕ} (A : DetAlg (Fin n)) (σ : Equiv.Perm (Fin n)) (t : ℕ) : ℕ :=
   (activeSet n σ t \ A.matchedLeft ((triArrivals n σ).take t)).card
@@ -1271,32 +1174,23 @@ private def matchedStep {n : ℕ} (A : DetAlg (Fin n)) (σ : Equiv.Perm (Fin n))
   if ((A.runChoices (triArrivals n σ))[t]'(by simp [ht])).isSome then 1 else 0
 
 private theorem sum_matchedStep_eq_card {n : ℕ} (A : DetAlg (Fin n)) (σ : Equiv.Perm (Fin n)) :
-    (∑ t : Fin n, matchedStep A σ t.1 t.2) = (A.runMatching (triArrivals n σ)).card := by
+    (∑ t : Fin n, matchedStep A σ t.val t.isLt) = (A.runMatching (triArrivals n σ)).card := by
   rw [DetAlg.card_runMatching_eq_sum]
-  refine Finset.sum_bij (fun t _ => ⟨t.1, by simp [t.2]⟩) ?_ ?_ ?_ ?_
+  refine Finset.sum_bij (fun t _ => ⟨t.val, by simp [t.isLt]⟩) ?_ ?_ ?_ ?_
   · intro _ _; exact Finset.mem_univ _
   · intro t₁ _ t₂ _ h; exact Fin.ext (by simpa using congrArg Fin.val h)
-  · intro j _; exact ⟨⟨j.1, by simpa using j.2⟩, Finset.mem_univ _, Fin.ext rfl⟩
+  · intro j _; exact ⟨⟨j.val, by simpa using j.isLt⟩, Finset.mem_univ _, Fin.ext rfl⟩
   · intro _ _; rfl
 
 private theorem activeSet_succ (n : ℕ) (σ : Equiv.Perm (Fin n)) (t : ℕ) (ht : t < n) :
     activeSet n σ (t + 1) = (activeSet n σ t).erase (σ ⟨t, ht⟩) := by
   ext u
-  simp only [activeSet, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase]
-  constructor
-  · intro h
-    refine ⟨fun heq => ?_, by omega⟩
-    subst heq
-    simp only [Equiv.symm_apply_apply] at h
-    omega
-  · rintro ⟨hne, hle⟩
-    by_contra hlt
-    have heq : (σ.symm u).1 = t := by omega
-    have : σ.symm u = ⟨t, ht⟩ := Fin.ext heq
-    exact hne (by simp [← this])
+  simp only [activeSet, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase, ne_eq,
+    ← σ.symm_apply_eq, Fin.ext_iff]
+  omega
 
 private theorem activeSet_swap_eq (n : ℕ) (σ : Equiv.Perm (Fin n)) {t r : ℕ}
-    (ht : t < n) {j : Fin n} (hj : t ≤ j.1) (hr : r ≤ t) :
+    (ht : t < n) {j : Fin n} (hj : t ≤ j.val) (hr : r ≤ t) :
     activeSet n (σ * Equiv.swap ⟨t, ht⟩ j) r = activeSet n σ r := by
   ext u
   simp only [activeSet, Finset.mem_filter, Finset.mem_univ, true_and]
@@ -1304,15 +1198,13 @@ private theorem activeSet_swap_eq (n : ℕ) (σ : Equiv.Perm (Fin n)) {t r : ℕ
     simp [Equiv.Perm.mul_def]
   rw [hsymm]
   by_cases hx₁ : σ.symm u = ⟨t, ht⟩
-  · rw [hx₁, Equiv.swap_apply_left]
-    constructor <;> intro _ <;> omega
+  · simp only [hx₁, Equiv.swap_apply_left]; omega
   · by_cases hx₂ : σ.symm u = j
-    · rw [hx₂, Equiv.swap_apply_right]
-      constructor <;> intro _ <;> omega
+    · simp only [hx₂, Equiv.swap_apply_right]; omega
     · rw [Equiv.swap_apply_of_ne_of_ne hx₁ hx₂]
 
 private theorem take_triArrivals_swap_eq (n : ℕ) (σ : Equiv.Perm (Fin n)) {t : ℕ}
-    (ht : t < n) {j : Fin n} (hj : t ≤ j.1) :
+    (ht : t < n) {j : Fin n} (hj : t ≤ j.val) :
     (triArrivals n (σ * Equiv.swap ⟨t, ht⟩ j)).take (t + 1) =
       (triArrivals n σ).take (t + 1) := by
   refine List.ext_getElem ?_ ?_
@@ -1347,20 +1239,16 @@ private theorem triArrivals_step_split {n : ℕ} (A : DetAlg (Fin n)) (σ : Equi
     rfl
   cases hc : c with
   | none =>
-    have hm0 : matchedStep A σ t ht = 0 := by simp [matchedStep, arr, hc_eq, hc]
-    rw [hm0, hmatched_succ, hc, updateMatched]
-    exact ⟨Nat.zero_le _, by simp [availCount, pre, arr]⟩
+    simp [matchedStep, availCount, arr, pre, hmatched_succ, hc_eq, hc, updateMatched]
   | some u =>
-    have hm1 : matchedStep A σ t ht = 1 := by simp [matchedStep, arr, hc_eq, hc]
     have ⟨_, huN, hupre⟩ := onlineStep_eq_some_iff.mp hc
     have hu_mem : u ∈ activeSet n σ t \ pre := Finset.mem_sdiff.mpr ⟨huN, hupre⟩
-    have hcard_pos : 1 ≤ availCount A σ t := Finset.card_pos.mpr ⟨u, hu_mem⟩
-    have hsdiff : activeSet n σ t \ insert u pre = (activeSet n σ t \ pre).erase u := by
-      ext x
-      simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase]
-      tauto
-    rw [hm1, hmatched_succ, hc, updateMatched, hsdiff, Finset.card_erase_of_mem hu_mem]
-    exact ⟨hcard_pos, rfl⟩
+    have hsdiff : activeSet n σ t \ insert u pre = (activeSet n σ t \ pre).erase u :=
+      Finset.ext fun _ => by
+        simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase]; tauto
+    simp only [matchedStep, arr, hc_eq, hc, Option.isSome_some, ↓reduceIte, hmatched_succ,
+      updateMatched, hsdiff, Finset.card_erase_of_mem hu_mem]
+    exact ⟨Finset.card_pos.mpr ⟨u, hu_mem⟩, rfl⟩
 
 /-- Exact telescoping recurrence for the expected number of remaining unmatched active offline
 vertices on `triArrivals n σ`. -/
@@ -1369,12 +1257,12 @@ private theorem sum_availCount_succ {n : ℕ} (A : DetAlg (Fin n)) (t : ℕ) (ht
       (n - t - 1) *
         ((∑ σ : Equiv.Perm (Fin n), availCount A σ t) -
           ∑ σ : Equiv.Perm (Fin n), matchedStep A σ t ht) := by
-  let J : Finset (Fin n) := Finset.univ.filter fun j : Fin n => t ≤ j.1
+  let J : Finset (Fin n) := Finset.univ.filter fun j : Fin n => t ≤ j.val
   have hJcard : J.card = n - t := by
     have hbij : J.card = (Finset.Ico t n).card := by
-      refine Finset.card_bij (fun j _ => j.1) ?_ ?_ ?_
+      refine Finset.card_bij (fun j _ => j.val) ?_ ?_ ?_
       · intro j hj
-        exact Finset.mem_Ico.mpr ⟨(Finset.mem_filter.mp hj).2, j.2⟩
+        exact Finset.mem_Ico.mpr ⟨(Finset.mem_filter.mp hj).2, j.isLt⟩
       · intro j₁ _ j₂ _ h
         exact Fin.ext h
       · intro m hm
@@ -1404,7 +1292,7 @@ private theorem sum_availCount_succ {n : ℕ} (A : DetAlg (Fin n)) (t : ℕ) (ht
         availCount A (σ * Equiv.swap ⟨t, ht⟩ j) (t + 1) =
           B.card - (if σ j ∈ B then 1 else 0) := by
       intro j hj
-      have hj_ge : t ≤ j.1 := (Finset.mem_filter.mp hj).2
+      have hj_ge : t ≤ j.val := (Finset.mem_filter.mp hj).2
       have hact : activeSet n (σ * Equiv.swap ⟨t, ht⟩ j) t = activeSet n σ t :=
         activeSet_swap_eq n σ ht hj_ge le_rfl
       have htake : (triArrivals n (σ * Equiv.swap ⟨t, ht⟩ j)).take (t + 1) =
@@ -1435,7 +1323,7 @@ private theorem sum_availCount_succ {n : ℕ} (A : DetAlg (Fin n)) (t : ℕ) (ht
         exact σ.injective h
       · intro u hu
         have hu_act : u ∈ activeSet n σ t := (Finset.mem_sdiff.mp hu).1
-        have hu_ge : t ≤ (σ.symm u).1 := (Finset.mem_filter.mp hu_act).2
+        have hu_ge : t ≤ (σ.symm u).val := (Finset.mem_filter.mp hu_act).2
         refine ⟨σ.symm u, Finset.mem_filter.mpr
           ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hu_ge⟩, by simpa using hu⟩, by simp⟩
     have hsum_split :
@@ -1481,8 +1369,8 @@ private theorem sum_availCount_succ {n : ℕ} (A : DetAlg (Fin n)) (t : ℕ) (ht
 private theorem sum_matchedStep_div_le_one {n : ℕ} (hn : 1 ≤ n) (A : DetAlg (Fin n)) :
     let P : ℕ := Fintype.card (Equiv.Perm (Fin n))
     ∑ t : Fin n,
-      ((∑ σ : Equiv.Perm (Fin n), (matchedStep A σ t.1 t.2 : ℝ)) / (P : ℝ)) /
-        ((n - t.1 : ℕ) : ℝ) ≤ 1 := by
+      ((∑ σ : Equiv.Perm (Fin n), (matchedStep A σ t.val t.isLt : ℝ)) / (P : ℝ)) /
+        ((n - t.val : ℕ) : ℝ) ≤ 1 := by
   intro P
   have hPpos : (0 : ℝ) < (P : ℝ) := by positivity
   let U : ℕ → ℝ := fun t => (∑ σ : Equiv.Perm (Fin n), (availCount A σ t : ℝ)) / (P : ℝ)
@@ -1543,23 +1431,23 @@ private theorem sum_matchedStep_div_le_one {n : ℕ} (hn : 1 ≤ n) (A : DetAlg 
     refine Finset.sum_le_sum fun σ _ => ?_
     exact_mod_cast (triArrivals_step_split A σ (n - 1) (by omega)).1
   have hsplit_fin :
-      (∑ t : Fin n, p t.1 t.2 / ((n - t.1 : ℕ) : ℝ)) =
+      (∑ t : Fin n, p t.val t.isLt / ((n - t.val : ℕ) : ℝ)) =
         (∑ t ∈ Finset.range (n - 1),
           if ht : t < n then p t ht / ((n - t : ℕ) : ℝ) else 0) +
         p (n - 1) (by omega) / ((n - (n - 1) : ℕ) : ℝ) := by
     have hrange :
-        (∑ t : Fin n, p t.1 t.2 / ((n - t.1 : ℕ) : ℝ)) =
+        (∑ t : Fin n, p t.val t.isLt / ((n - t.val : ℕ) : ℝ)) =
           ∑ t ∈ Finset.range n, if ht : t < n then p t ht / ((n - t : ℕ) : ℝ) else 0 := by
-      refine Finset.sum_bij (fun t _ => t.1) ?_ ?_ ?_ ?_
-      · intro t _; exact Finset.mem_range.mpr t.2
+      refine Finset.sum_bij (fun t _ => t.val) ?_ ?_ ?_ ?_
+      · intro t _; exact Finset.mem_range.mpr t.isLt
       · intro t₁ _ t₂ _ h; exact Fin.ext h
       · intro m hm; exact ⟨⟨m, Finset.mem_range.mp hm⟩, Finset.mem_univ _, rfl⟩
-      · intro t _; rw [dite_eq_left t.2]
+      · intro t _; rw [dite_eq_left t.isLt]
     have hset : Finset.range n = insert (n - 1) (Finset.range (n - 1)) := by
       rw [← Finset.range_add_one, show n - 1 + 1 = n by omega]
     rw [hrange, hset, Finset.sum_insert Finset.notMem_range_self, add_comm,
       dite_eq_left (by omega)]
-  change ∑ t : Fin n, p t.1 t.2 / ((n - t.1 : ℕ) : ℝ) ≤ 1
+  change ∑ t : Fin n, p t.val t.isLt / ((n - t.val : ℕ) : ℝ) ≤ 1
   rw [hsplit_fin, htelescope (n - 1) le_rfl, hU0, show n - (n - 1) = 1 by omega]
   simp only [Nat.cast_one, div_one]
   linarith
@@ -1576,18 +1464,18 @@ theorem det_triArrivals_avg_le_harmonic {n s : ℕ} (hn : 1 ≤ n) (hs : s ≤ n
   set P := Fintype.card (Equiv.Perm (Fin n))
   have hPpos : (0 : ℝ) < (P : ℝ) := by positivity
   let p : Fin n → ℝ := fun t =>
-    (∑ σ : Equiv.Perm (Fin n), (matchedStep A σ t.1 t.2 : ℝ)) / (P : ℝ)
+    (∑ σ : Equiv.Perm (Fin n), (matchedStep A σ t.val t.isLt : ℝ)) / (P : ℝ)
   have hp_nonneg : ∀ t : Fin n, 0 ≤ p t := fun t =>
     div_nonneg (Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _) hPpos.le
   have hp_le_one : ∀ t : Fin n, p t ≤ 1 := fun t => by
     rw [div_le_one hPpos]
-    calc ∑ σ : Equiv.Perm (Fin n), (matchedStep A σ t.1 t.2 : ℝ)
+    calc ∑ σ : Equiv.Perm (Fin n), (matchedStep A σ t.val t.isLt : ℝ)
         ≤ ∑ _σ : Equiv.Perm (Fin n), (1 : ℝ) := by
           refine Finset.sum_le_sum fun σ _ => ?_
           unfold matchedStep
           split_ifs <;> norm_num
       _ = (P : ℝ) := by simp [P]
-  have hbudget : ∑ t : Fin n, p t / ((n - t.1 : ℕ) : ℝ) ≤ 1 :=
+  have hbudget : ∑ t : Fin n, p t / ((n - t.val : ℕ) : ℝ) ≤ 1 :=
     sum_matchedStep_div_le_one hn A
   have havg_eq :
       (∑ σ : Equiv.Perm (Fin n), ((A.runMatching (triArrivals n σ)).card : ℝ)) / (P : ℝ) =
@@ -1598,38 +1486,38 @@ theorem det_triArrivals_avg_le_harmonic {n s : ℕ} (hn : 1 ≤ n) (hs : s ≤ n
     refine Finset.sum_congr rfl fun σ _ => ?_
     exact_mod_cast (sum_matchedStep_eq_card A σ).symm
   have hterm : ∀ t : Fin n,
-      p t ≤ (s : ℝ) * (p t / ((n - t.1 : ℕ) : ℝ)) +
-        if s < n - t.1 then 1 - (s : ℝ) / ((n - t.1 : ℕ) : ℝ) else 0 := by
+      p t ≤ (s : ℝ) * (p t / ((n - t.val : ℕ) : ℝ)) +
+        if s < n - t.val then 1 - (s : ℝ) / ((n - t.val : ℕ) : ℝ) else 0 := by
     intro t
-    have hd_pos : (0 : ℝ) < ((n - t.1 : ℕ) : ℝ) := by
-      have : 0 < n - t.1 := by omega
+    have hd_pos : (0 : ℝ) < ((n - t.val : ℕ) : ℝ) := by
+      have : 0 < n - t.val := by omega
       positivity
     split_ifs with hlt
-    · have hfrac : (s : ℝ) / ((n - t.1 : ℕ) : ℝ) ≤ 1 := by
+    · have hfrac : (s : ℝ) / ((n - t.val : ℕ) : ℝ) ≤ 1 := by
         rw [div_le_one hd_pos]
         exact_mod_cast hlt.le
-      have h1 : (1 - (s : ℝ) / ((n - t.1 : ℕ) : ℝ)) * p t ≤
-          (1 - (s : ℝ) / ((n - t.1 : ℕ) : ℝ)) * 1 :=
+      have h1 : (1 - (s : ℝ) / ((n - t.val : ℕ) : ℝ)) * p t ≤
+          (1 - (s : ℝ) / ((n - t.val : ℕ) : ℝ)) * 1 :=
         mul_le_mul_of_nonneg_left (hp_le_one t) (by linarith)
-      have hring : (s : ℝ) * (p t / ((n - t.1 : ℕ) : ℝ)) +
-          (1 - (s : ℝ) / ((n - t.1 : ℕ) : ℝ)) * p t = p t := by ring
+      have hring : (s : ℝ) * (p t / ((n - t.val : ℕ) : ℝ)) +
+          (1 - (s : ℝ) / ((n - t.val : ℕ) : ℝ)) * p t = p t := by ring
       linarith
-    · have hge : (1 : ℝ) ≤ (s : ℝ) / ((n - t.1 : ℕ) : ℝ) := by
+    · have hge : (1 : ℝ) ≤ (s : ℝ) / ((n - t.val : ℕ) : ℝ) := by
         rw [one_le_div hd_pos]
-        exact_mod_cast (show n - t.1 ≤ s by omega)
-      have hmul : 1 * p t ≤ ((s : ℝ) / ((n - t.1 : ℕ) : ℝ)) * p t :=
+        exact_mod_cast (show n - t.val ≤ s by omega)
+      have hmul : 1 * p t ≤ ((s : ℝ) / ((n - t.val : ℕ) : ℝ)) * p t :=
         mul_le_mul_of_nonneg_right hge (hp_nonneg t)
-      have hring : ((s : ℝ) / ((n - t.1 : ℕ) : ℝ)) * p t =
-          (s : ℝ) * (p t / ((n - t.1 : ℕ) : ℝ)) := by ring
+      have hring : ((s : ℝ) / ((n - t.val : ℕ) : ℝ)) * p t =
+          (s : ℝ) * (p t / ((n - t.val : ℕ) : ℝ)) := by ring
       linarith
   have hharm :
-      ∑ t : Fin n, (if s < n - t.1 then (1 : ℝ) - (s : ℝ) / ((n - t.1 : ℕ) : ℝ) else 0) =
+      ∑ t : Fin n, (if s < n - t.val then (1 : ℝ) - (s : ℝ) / ((n - t.val : ℕ) : ℝ) else 0) =
         ((n - s : ℕ) : ℝ) - (s : ℝ) * ((harmonic n : ℝ) - (harmonic s : ℝ)) := by
     have hbij :
-        ∑ t : Fin n, (if s < n - t.1 then (1 : ℝ) - (s : ℝ) / ((n - t.1 : ℕ) : ℝ) else 0) =
+        ∑ t : Fin n, (if s < n - t.val then (1 : ℝ) - (s : ℝ) / ((n - t.val : ℕ) : ℝ) else 0) =
         ∑ k ∈ Finset.Ico s n, ((1 : ℝ) - (s : ℝ) / ((k : ℝ) + 1)) := by
       rw [← Finset.sum_filter]
-      refine Finset.sum_bij (fun t _ => n - 1 - t.1) ?_ ?_ ?_ ?_
+      refine Finset.sum_bij (fun t _ => n - 1 - t.val) ?_ ?_ ?_ ?_
       · intro t ht
         have hlt := (Finset.mem_filter.mp ht).2
         exact Finset.mem_Ico.mpr ⟨by omega, by omega⟩
@@ -1643,8 +1531,8 @@ theorem det_triArrivals_avg_le_harmonic {n s : ℕ} (hn : 1 ≤ n) (hs : s ≤ n
         omega
       · intro t ht
         have hlt := (Finset.mem_filter.mp ht).2
-        have hcast : ((n - t.1 : ℕ) : ℝ) = ((n - 1 - t.1 : ℕ) : ℝ) + 1 := by
-          exact_mod_cast (show n - t.1 = (n - 1 - t.1) + 1 by omega)
+        have hcast : ((n - t.val : ℕ) : ℝ) = ((n - 1 - t.val : ℕ) : ℝ) + 1 := by
+          exact_mod_cast (show n - t.val = (n - 1 - t.val) + 1 by omega)
         rw [hcast]
     have hH : ∑ k ∈ Finset.Ico s n, ((k : ℝ) + 1)⁻¹ = (harmonic n : ℝ) - (harmonic s : ℝ) := by
       have hcast : ∀ m : ℕ, (harmonic m : ℝ) = ∑ k ∈ Finset.range m, ((k : ℝ) + 1)⁻¹ := fun m => by
@@ -1655,10 +1543,10 @@ theorem det_triArrivals_avg_le_harmonic {n s : ℕ} (hn : 1 ≤ n) (hs : s ≤ n
     simp only [div_eq_mul_inv, ← Finset.mul_sum, hH]
   rw [havg_eq]
   calc ∑ t : Fin n, p t
-      ≤ ∑ t : Fin n, ((s : ℝ) * (p t / ((n - t.1 : ℕ) : ℝ)) +
-          if s < n - t.1 then 1 - (s : ℝ) / ((n - t.1 : ℕ) : ℝ) else 0) :=
+      ≤ ∑ t : Fin n, ((s : ℝ) * (p t / ((n - t.val : ℕ) : ℝ)) +
+          if s < n - t.val then 1 - (s : ℝ) / ((n - t.val : ℕ) : ℝ) else 0) :=
         Finset.sum_le_sum fun t _ => hterm t
-    _ = (s : ℝ) * (∑ t : Fin n, p t / ((n - t.1 : ℕ) : ℝ)) +
+    _ = (s : ℝ) * (∑ t : Fin n, p t / ((n - t.val : ℕ) : ℝ)) +
           (((n - s : ℕ) : ℝ) - (s : ℝ) * ((harmonic n : ℝ) - (harmonic s : ℝ))) := by
         rw [Finset.sum_add_distrib, ← Finset.mul_sum, hharm]
     _ ≤ (s : ℝ) * 1 +
@@ -1695,29 +1583,23 @@ theorem exists_rand_harmonic_upper_bound {n s : ℕ} (hn : 1 ≤ n) (hs : s ≤ 
 
 private theorem log_div_le_harmonic_sub {s n : ℕ} (hs : s ≤ n) :
     Real.log (((n : ℝ) + 1) / ((s : ℝ) + 1)) ≤ (harmonic n : ℝ) - (harmonic s : ℝ) := by
-  have hcast : ∀ m : ℕ, (harmonic m : ℝ) = ∑ k ∈ Finset.range m, ((k : ℝ) + 1)⁻¹ := fun m => by
-    simp [harmonic]
   have hH : (harmonic n : ℝ) - (harmonic s : ℝ) = ∑ k ∈ Finset.Ico s n, ((k : ℝ) + 1)⁻¹ := by
-    rw [hcast n, hcast s, ← Finset.sum_range_add_sum_Ico _ hs]
-    ring
-  have hterm : ∀ k : ℕ, Real.log ((k : ℝ) + 2) - Real.log ((k : ℝ) + 1) ≤ ((k : ℝ) + 1)⁻¹ := by
-    intro k
+    simp only [harmonic, ← Finset.sum_range_add_sum_Ico _ hs]
+    push_cast; ring
+  have hterm (k : ℕ) : Real.log ((k : ℝ) + 2) - Real.log ((k : ℝ) + 1) ≤ ((k : ℝ) + 1)⁻¹ := by
     have hk1 : (0 : ℝ) < (k : ℝ) + 1 := by positivity
     have hk2 : (0 : ℝ) < (k : ℝ) + 2 := by positivity
     rw [← Real.log_div hk2.ne' hk1.ne']
-    have hle := Real.log_le_sub_one_of_pos (div_pos hk2 hk1)
-    have hsub : ((k : ℝ) + 2) / ((k : ℝ) + 1) - 1 = ((k : ℝ) + 1)⁻¹ := by
-      field_simp [hk1.ne']
-      ring
-    linarith
+    refine (Real.log_le_sub_one_of_pos (div_pos hk2 hk1)).trans_eq ?_
+    field_simp [hk1.ne']
+    ring
   have htelesc :
       ∑ k ∈ Finset.Ico s n, (Real.log ((k : ℝ) + 2) - Real.log ((k : ℝ) + 1)) =
         Real.log ((n : ℝ) + 1) - Real.log ((s : ℝ) + 1) := by
-    have hfun : ∀ k : ℕ, Real.log ((k : ℝ) + 2) - Real.log ((k : ℝ) + 1) =
-        Real.log (((k + 1 : ℕ) : ℝ) + 1) - Real.log ((k : ℝ) + 1) := fun k => by
+    have hfun (k : ℕ) : Real.log ((k : ℝ) + 2) - Real.log ((k : ℝ) + 1) =
+        Real.log (((k + 1 : ℕ) : ℝ) + 1) - Real.log ((k : ℝ) + 1) := by
       congr 2
-      push_cast
-      ring
+      push_cast; ring
     simp_rw [hfun]
     exact Finset.sum_Ico_sub (fun k => Real.log ((k : ℝ) + 1)) hs
   rw [Real.log_div (by positivity) (by positivity), ← htelesc, hH]
@@ -1798,14 +1680,9 @@ theorem not_rand_competitive_of_gt_one_sub_exp_neg_one
   obtain ⟨σ, hle⟩ := exists_rand_exp_upper_bound hn1 μ
   refine ⟨triArrivals n σ, triPerfectMatching n σ, isMatching_triPerfectMatching n σ, ?_⟩
   rw [card_triPerfectMatching]
-  have hmul : b + 2 < (c - (1 - Real.exp (-1))) * (n : ℝ) := by
-    have h1 : b + 2 < (c - (1 - Real.exp (-1))) * (k : ℝ) := by
-      have := (div_lt_iff₀ hgap).mp hk
-      linarith
-    have h2 : (c - (1 - Real.exp (-1))) * (k : ℝ) ≤ (c - (1 - Real.exp (-1))) * (n : ℝ) :=
-      mul_le_mul_of_nonneg_left hkn hgap.le
-    linarith
-  linarith
+  have h1 := (div_lt_iff₀ hgap).mp hk
+  have h2 := mul_le_mul_of_nonneg_right hkn hgap.le
+  linarith [mul_comm (n : ℝ) (c - (1 - Real.exp (-1)))]
 
 end YaoUpperBound
 

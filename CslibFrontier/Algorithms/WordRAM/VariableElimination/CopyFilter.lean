@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Memory
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -91,67 +92,30 @@ theorem copyWords_spec {w : ℕ} (args : CopyArgs) {xs : List ℕ} {F : ℕ} {s 
       s'.frontier = s.frontier ∧
       PreservesBelow F s s' ∧
       Block.HoldsList args.dst xs s'.mem := by
-  dsimp only
-  unfold copyWords
-  rw [StateTransitionSpec.clientState_bind]
-  have haux : ∀ (ys : List ℕ) (src dst G : ℕ) (t : Memory.State),
-      Memory.WellFormed w t →
-      Block.HoldsList src ys t.mem →
-      src + ys.length ≤ G → G ≤ dst → dst + ys.length ≤ t.frontier →
-      let t' := (Memory.spec 0).clientState t (iterate copyWordsStep () ys.length ⟨src, dst⟩)
-      (Memory.spec w).ValidHistory t
-        ((Memory.spec w).clientHistory t (iterate copyWordsStep () ys.length ⟨src, dst⟩)) ∧
-      t'.frontier = t.frontier ∧
-      PreservesBelow G t t' ∧
-      Block.HoldsList dst ys t'.mem := by
-    intro ys
-    induction ys with
-    | nil =>
-      intro src dst G t _ _ _ hGdst hdstF
-      exact ⟨validHistory_pure w t _, rfl, PreservesBelow.refl (by omega),
-        Block.holdsList_nil dst t.mem⟩
-    | cons v rest ih =>
-      intro src dst G t hwf_t hys hsrcG hGdst hdstF
-      simp only [List.length_cons] at hsrcG hdstF
-      obtain ⟨hhead, htail⟩ := Block.holdsList_cons_iff.mp hys
-      have hsrc_lt : src < t.frontier := by omega
-      have hdst_lt : dst < t.frontier := by omega
-      have hv_fit : Fits w v := hhead ▸ hwf_t.mem_fits src
-      let t₁ : Memory.State := ⟨Function.update t.mem dst v, t.frontier⟩
-      have hwf₁ : Memory.WellFormed w t₁ := hwf_t.step (o := .write dst v) ⟨hdst_lt, hv_fit⟩
-      have htail₁ : Block.HoldsList (src + 1) rest t₁.mem :=
-        htail.frame fun a _ hhi => Function.update_of_ne (by omega) v t.mem
-      obtain ⟨hval_rest, hfr_rest, hpres_rest, hholds_rest⟩ :=
-        ih (src + 1) (dst + 1) (dst + 1) t₁ hwf₁ htail₁ (by omega) le_rfl
-          (by dsimp only [t₁]; omega)
-      have hiter_eq : iterate copyWordsStep () (v :: rest).length ⟨src, dst⟩ =
-          (copyWordsStep ((), ⟨src, dst⟩) >>= iterate copyWordsStep () rest.length) := rfl
+  obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (w := w) (s := s) (body := copyWordsStep)
+    (safe := fun _ _ _ => True) (d := ()) (n := args.len) (a₀ := ⟨args.src, args.dst⟩) (c := 2)
+    (S := Set.Ico args.dst (args.dst + args.len))
+    (fun k st t => t.frontier = s.frontier ∧ st.src = args.src + k ∧ st.dst = args.dst + k ∧
+      ∀ j < k, t.mem (args.dst + j) = s.mem (args.src + j))
+    ⟨rfl, rfl, rfl, by simp⟩ (fun k hk ⟨src, dst⟩ t ⟨hfr, hs, hd, hdone⟩ hmod => by
+      dsimp only at hs hd; subst hs hd
+      have hsrc := hmod.2 (args.src + k) (by omega) (by simp; omega)
+      have hval : Fits w (t.mem (args.src + k)) := hsrc ▸ hwf.mem_fits _
+      refine ⟨trivial, ?_⟩
+      unfold copyWordsStep
+      framed_triple
       dsimp only
-      rw [hiter_eq, StateTransitionSpec.clientState_bind]
-      have hstep_st : (Memory.spec 0).clientState t (copyWordsStep ((), ⟨src, dst⟩)) = t₁ := by
-        change (⟨Function.update t.mem dst (t.mem src), t.frontier⟩ : Memory.State) = t₁
-        rw [hhead]
-      have hstep_res : (Memory.spec 0).clientResult t (copyWordsStep ((), ⟨src, dst⟩)) =
-          ⟨src + 1, dst + 1⟩ := rfl
-      have hstep_val : (Memory.spec w).ValidHistory t
-          ((Memory.spec w).clientHistory t (copyWordsStep ((), ⟨src, dst⟩))) :=
-        validHistory_read_bind hsrc_lt
-          (validHistory_write_bind hdst_lt (hwf_t.mem_fits src) (validHistory_pure w _ _))
-      rw [hstep_st, hstep_res]
-      refine ⟨validHistory_bind_step hstep_val (by simpa [hstep_st, hstep_res] using hval_rest),
-        hfr_rest, ?_, ?_⟩
-      · refine ⟨by omega, le_of_eq hfr_rest.symm, fun a ha => ?_⟩
-        have ha_lt : a < dst + 1 := by omega
-        have hne : a ≠ dst := by omega
-        rw [hpres_rest.2.2 a ha_lt]
-        exact Function.update_of_ne hne v t.mem
-      · refine Block.holdsList_cons_iff.mpr ⟨?_, hholds_rest⟩
-        have hdst_lt1 : dst < dst + 1 := by omega
-        rw [hpres_rest.2.2 dst hdst_lt1]
-        exact Function.update_self dst v t.mem
-  rw [← hlen] at hsrcF hdst ⊢
-  obtain ⟨hv, hfr, hpres, hholds⟩ := haux xs args.src args.dst F s hwf hxs hsrcF hFdst hdst
-  exact ⟨validHistory_bind_step hv (validHistory_pure w _ _), hfr, hpres, hholds⟩
+      refine ⟨hfr, by omega, by omega, Nat.forall_lt_succ_right.2 ⟨fun j hj => ?_, by simp [hsrc]⟩⟩
+      simp [hj.ne, hdone j hj]) fun _ t h _ => h
+  have hft : Memory.FramedTriple w s (copyWords args) (2 * args.len)
+      (Set.Ico args.dst (args.dst + args.len)) fun _ t => t.frontier = s.frontier ∧
+        ∀ j < args.len, t.mem (args.dst + j) = s.mem (args.src + j) := by
+    unfold copyWords
+    exact Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl
+      fun _ _ h _ => Memory.FramedTriple.pure ⟨h.1, h.2.2.2⟩) (by omega) fun _ _ => id
+  obtain ⟨hv, -, hm, hfr, hpost⟩ := framedTriple_iff_realization.mp hft
+  exact ⟨hv, hfr, ⟨by omega, hm.1, fun a ha => hm.2 a (by omega) (by simp; omega)⟩,
+    fun ⟨i, hi⟩ => (hpost i (hlen ▸ hi)).trans (hxs ⟨i, hi⟩)⟩
 
 theorem copyWords_realizes :
     Realizes .exact copyWords WordEncoding.encode WordEncoding.encode
@@ -198,18 +162,22 @@ theorem filterNe_cost (args : MemScanArgs) (s : Memory.State) :
     memoryCost (filterNe args) s ≤ 1 + 2 * args.len := by
   unfold filterNe
   rw [memoryCost_bind', memoryCost_allocDirty, memoryCost_bind', memoryCost_pure, Nat.add_zero]
-  have hstep : ∀ a t, memoryCost (filterNeStep (args.target, a)) t ≤ 2 := by
-    intro a t
-    unfold filterNeStep
-    rw [memoryCost_bind', memoryCost_read]
-    dsimp only
-    rw [memoryCost_ite]
-    split_ifs
-    · simp
-    · rw [memoryCost_bind', memoryCost_write, memoryCost_pure]
-  have hiter := memoryCost_iterate_le_of filterNeStep 2 args.target hstep args.len
-    ⟨args.base, s.frontier, 0⟩ ⟨s.mem, s.frontier + args.len⟩
-  exact Nat.add_le_add_left hiter 1
+  refine Nat.add_le_add_left (memoryCost_iterate_le_of filterNeStep 2 args.target (fun a t => ?_)
+    args.len ⟨args.base, s.frontier, 0⟩ ⟨s.mem, s.frontier + args.len⟩) 1
+  simp only [filterNeStep, client_simps, memoryCost_ite]
+  split_ifs <;> simp
+
+private theorem filterNeStep_eval (target : ℕ) (st : FilterState) (t : Memory.State) :
+    (Memory.spec 0).clientResult t (filterNeStep (target, st)) =
+      (if t.mem st.src = target then ⟨st.src + 1, st.dst, st.count⟩
+      else ⟨st.src + 1, st.dst + 1, st.count + 1⟩) ∧
+    (Memory.spec 0).clientState t (filterNeStep (target, st)) =
+      if t.mem st.src = target then t
+      else ⟨Function.update t.mem st.dst (t.mem st.src), t.frontier⟩ := by
+  simp only [filterNeStep]
+  rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
+    clientResult_read, clientState_read]
+  split_ifs <;> exact ⟨rfl, rfl⟩
 
 theorem filterNe_spec {w : ℕ} (args : MemScanArgs) {xs : List ℕ} {s : Memory.State}
     (hwf : Memory.WellFormed w s)
@@ -224,146 +192,51 @@ theorem filterNe_spec {w : ℕ} (args : MemScanArgs) {xs : List ℕ} {s : Memory
       res.1 = s.frontier ∧
       res.2 = out.length ∧
       HoldsIn res.1 out s' := by
-  dsimp only
-  unfold filterNe
-  have halloc_val : (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (Memory.allocDirty args.len)) :=
-    validHistory_allocDirty hfit
-  let s₀ : Memory.State := ⟨s.mem, s.frontier + args.len⟩
-  have hwf₀ : Memory.WellFormed w s₀ := hwf.step (o := .allocDirty args.len) hfit
-  have haux : ∀ (ys : List ℕ) (src dst cnt G : ℕ) (t : Memory.State),
-      Memory.WellFormed w t →
-      Block.HoldsList src ys t.mem →
-      src + ys.length ≤ G → G ≤ dst → dst + ys.length ≤ t.frontier →
-      let p := iterate filterNeStep args.target ys.length ⟨src, dst, cnt⟩
-      let r := (Memory.spec 0).clientResult t p
-      let t' := (Memory.spec 0).clientState t p
-      let out := ys.filter fun v => decide (v ≠ args.target)
-      (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t p) ∧
-      t'.frontier = t.frontier ∧
-      PreservesBelow G t t' ∧
-      r.count = cnt + out.length ∧
-      Block.HoldsList dst out t'.mem := by
-    intro ys
-    induction ys with
-    | nil =>
-      intro src dst cnt G t _ _ _ hGdst hdstF
-      exact ⟨validHistory_pure w t _, rfl, PreservesBelow.refl (by omega), rfl,
-        Block.holdsList_nil dst t.mem⟩
-    | cons v rest ih =>
-      intro src dst cnt G t hwf_t hys hsrcG hGdst hdstF
-      simp only [List.length_cons] at hsrcG hdstF
-      obtain ⟨hhead, htail⟩ := Block.holdsList_cons_iff.mp hys
-      have hsrc_lt : src < t.frontier := by omega
-      have hiter_eq : iterate filterNeStep args.target (v :: rest).length ⟨src, dst, cnt⟩ =
-          (filterNeStep (args.target, ⟨src, dst, cnt⟩) >>=
-            iterate filterNeStep args.target rest.length) := rfl
-      dsimp only
-      rw [hiter_eq, StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind]
-      by_cases hvx : v = args.target
-      · have hstep_val : (Memory.spec w).ValidHistory t
-            ((Memory.spec w).clientHistory t (filterNeStep (args.target, ⟨src, dst, cnt⟩))) := by
-          refine validHistory_read_bind hsrc_lt ?_
-          rw [hhead, ite_eq_left hvx]
-          exact validHistory_pure w t _
-        have hstep_st : (Memory.spec 0).clientState t
-            (filterNeStep (args.target, ⟨src, dst, cnt⟩)) = t := by
-          unfold filterNeStep
-          change (Memory.spec 0).clientState t (if t.mem src = args.target then _ else _) = t
-          rw [hhead, ite_eq_left hvx]; rfl
-        have hstep_res : (Memory.spec 0).clientResult t
-            (filterNeStep (args.target, ⟨src, dst, cnt⟩)) = ⟨src + 1, dst, cnt⟩ := by
-          unfold filterNeStep
-          change (Memory.spec 0).clientResult t (if t.mem src = args.target then _ else _) = _
-          rw [hhead, ite_eq_left hvx]; rfl
-        rw [hstep_st, hstep_res]
-        obtain ⟨hval_r, hfr_r, hpres_r, hcnt_r, hholds_r⟩ :=
-          ih (src + 1) dst cnt G t hwf_t htail (by omega) hGdst (by omega)
-        simp only [List.filter_cons, hvx, ne_eq, not_true_eq_false, decide_false,
-          Bool.false_eq_true, ↓reduceIte]
-        exact ⟨validHistory_bind_step hstep_val (by simpa [hstep_st, hstep_res] using hval_r),
-          hfr_r, hpres_r, hcnt_r, hholds_r⟩
-      · have hdst_lt : dst < t.frontier := by omega
-        let t₁ : Memory.State := ⟨Function.update t.mem dst v, t.frontier⟩
-        have hv_fit : Fits w v := hhead ▸ hwf_t.mem_fits src
-        have hwf₁ : Memory.WellFormed w t₁ := hwf_t.step (o := .write dst v) ⟨hdst_lt, hv_fit⟩
-        have hstep_val : (Memory.spec w).ValidHistory t
-            ((Memory.spec w).clientHistory t (filterNeStep (args.target, ⟨src, dst, cnt⟩))) := by
-          refine validHistory_read_bind hsrc_lt ?_
-          rw [hhead, ite_eq_right hvx]
-          exact validHistory_write_bind hdst_lt hv_fit (validHistory_pure w _ _)
-        have hstep_st : (Memory.spec 0).clientState t
-            (filterNeStep (args.target, ⟨src, dst, cnt⟩)) = t₁ := by
-          unfold filterNeStep
-          change (Memory.spec 0).clientState t (if t.mem src = args.target then _ else _) = t₁
-          rw [hhead, ite_eq_right hvx]; rfl
-        have hstep_res : (Memory.spec 0).clientResult t
-            (filterNeStep (args.target, ⟨src, dst, cnt⟩)) = ⟨src + 1, dst + 1, cnt + 1⟩ := by
-          unfold filterNeStep
-          change (Memory.spec 0).clientResult t (if t.mem src = args.target then _ else _) = _
-          rw [hhead, ite_eq_right hvx]; rfl
-        have htail₁ : Block.HoldsList (src + 1) rest t₁.mem :=
-          htail.frame fun a _ hhi => Function.update_of_ne (by omega) v t.mem
-        rw [hstep_st, hstep_res]
-        have ht₁_fr : t₁.frontier = t.frontier := rfl
-        obtain ⟨hval_r, hfr_r, hpres_r, hcnt_r, hholds_r⟩ :=
-          ih (src + 1) (dst + 1) (cnt + 1) (dst + 1) t₁ hwf₁ htail₁
-            (by omega) le_rfl (by omega)
-        simp only [List.filter_cons, decide_eq_true hvx, ↓reduceIte, List.length_cons]
-        refine ⟨validHistory_bind_step hstep_val (by simpa [hstep_st, hstep_res] using hval_r),
-          hfr_r, ?_, by omega, ?_⟩
-        · refine ⟨by omega, le_of_eq hfr_r.symm, fun a ha => ?_⟩
-          have ha_lt : a < dst + 1 := by omega
-          have hne : a ≠ dst := by omega
-          rw [hpres_r.2.2 a ha_lt]
-          exact Function.update_of_ne hne v t.mem
-        · refine Block.holdsList_cons_iff.mpr ⟨?_, hholds_r⟩
-          have hdst_lt1 : dst < dst + 1 := by omega
-          rw [hpres_r.2.2 dst hdst_lt1]
-          exact Function.update_self dst v t.mem
-  have hbase_le : args.base + xs.length ≤ s.frontier := hxs.1
-  have halloc_val' : (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (Memory.allocDirty xs.length)) := by
-    rw [hlen]; exact halloc_val
-  have hwf₀' : Memory.WellFormed w ⟨s.mem, s.frontier + xs.length⟩ := by
-    rw [hlen]; exact hwf₀
-  obtain ⟨hv, hfr, hpres, hcnt, hholds⟩ :=
-    haux xs args.base s.frontier 0 s.frontier ⟨s.mem, s.frontier + xs.length⟩ hwf₀' hxs.2 hbase_le
-      le_rfl (by simp)
-  rw [← hlen]
-  rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-    StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind]
-  have ha_res : (Memory.spec 0).clientResult s (Memory.allocDirty xs.length) = s.frontier := rfl
-  have ha_st : (Memory.spec 0).clientState s (Memory.allocDirty xs.length) =
-      ⟨s.mem, s.frontier + xs.length⟩ := rfl
-  rw [ha_res, ha_st]
-  have hpure_st {α : Type} (x : α) (t : Memory.State) :
-      (Memory.spec 0).clientState t (pure x) = t := rfl
-  have hpure_res {α : Type} (x : α) (t : Memory.State) :
-      (Memory.spec 0).clientResult t (pure x) = x := rfl
-  rw [hpure_st, hpure_res]
-  have hout_le : (xs.filter fun v => decide (v ≠ args.target)).length ≤ xs.length :=
-    List.length_filter_le _ _
-  refine ⟨validHistory_bind_step halloc_val'
-    (validHistory_bind_step hv (validHistory_pure w _ _)), hfr, ?_, rfl, by omega, ?_⟩
-  · exact ⟨le_rfl, (Nat.le_add_right _ _).trans (le_of_eq hfr.symm), hpres.2.2⟩
-  · refine ⟨?_, hholds⟩
-    rw [hfr]
-    dsimp only
-    omega
-
-private theorem filterNeStep_result (target : ℕ) (st : FilterState) (t : Memory.State) :
-    (Memory.spec 0).clientResult t (filterNeStep (target, st)) =
-      if t.mem st.src = target then ⟨st.src + 1, st.dst, st.count⟩
-      else ⟨st.src + 1, st.dst + 1, st.count + 1⟩ := by
-  unfold filterNeStep
-  change (Memory.spec 0).clientResult t
-    (if t.mem st.src = target then
-      (pure ⟨st.src + 1, st.dst, st.count⟩ : Memory.Prog FilterState)
-     else
-      Memory.write st.dst (t.mem st.src) >>= fun _ =>
-        pure ⟨st.src + 1, st.dst + 1, st.count + 1⟩) = _
-  split_ifs <;> rfl
+  let pre (k : ℕ) := (xs.take k).filter fun v => decide (v ≠ args.target)
+  have hb := hxs.1
+  obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (w := w) (body := filterNeStep)
+    (safe := fun _ _ _ => True) (d := args.target) (n := args.len) (c := 2)
+    (s := ⟨s.mem, s.frontier + args.len⟩) (a₀ := ⟨args.base, s.frontier, 0⟩)
+    (S := Set.Ici s.frontier)
+    (fun k st t => t.frontier = s.frontier + args.len ∧ st.src = args.base + k ∧
+      st.dst = s.frontier + st.count ∧ st.count = (pre k).length ∧ (pre k).length ≤ k ∧
+      Block.HoldsList s.frontier (pre k) t.mem)
+    ⟨rfl, rfl, rfl, by simp [pre], by simp [pre], by simpa [pre] using Block.holdsList_nil _ _⟩
+    (fun k hk ⟨src, dst, cnt⟩ t ⟨hfr, hs, hd, hc, hle, hacc⟩ hmod => by
+      dsimp only at hs hd hc; subst hs hc; subst hd
+      have hkx : k < xs.length := by omega
+      have hv : t.mem (args.base + k) = xs[k] :=
+        (hmod.2 _ (by dsimp only; omega) (by simp; omega)).trans (hxs.get k hkx)
+      have hvfit : Fits w (t.mem (args.base + k)) := hv ▸ hxs.get k hkx ▸ hwf.mem_fits _
+      have hpre : pre (k + 1) = pre k ++ (if xs[k] = args.target then [] else [xs[k]]) := by
+        simp only [pre, List.take_add_one, List.getElem?_eq_getElem hkx, Option.toList_some,
+          List.filter_append, List.filter_cons, List.filter_nil]
+        split_ifs <;> simp_all
+      refine ⟨trivial, ?_⟩
+      unfold filterNeStep
+      framed_triple
+      · rename_i hc; rw [hv] at hc
+        dsimp only; rw [hpre, ite_eq_left hc, List.append_nil]
+        exact ⟨hfr, by omega, rfl, rfl, by omega, hacc⟩
+      · rename_i hc; rw [hv] at hc
+        dsimp only; rw [hpre, ite_eq_right hc, List.length_append, List.length_singleton]
+        refine ⟨hfr, by omega, by omega, rfl, by omega, Block.holdsList_append_iff.mpr
+          ⟨hacc.frame fun a _ ha => Function.update_of_ne (by omega) _ _, ?_⟩⟩
+        exact Block.holdsList_cons_iff.mpr ⟨by rw [hv]; exact Function.update_self ..,
+          Block.holdsList_nil _ _⟩)
+    fun _ _ h _ => h
+  have hft : Memory.FramedTriple w s (filterNe args) (1 + 2 * args.len) (Set.Ici s.frontier)
+      fun r t => t.frontier = s.frontier + args.len ∧ r.1 = s.frontier ∧
+        r.2 = (pre args.len).length ∧ Block.HoldsList s.frontier (pre args.len) t.mem := by
+    unfold filterNe
+    exact Memory.FramedTriple.mono (Memory.FramedTriple.allocDirty_bind hfit
+      (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl fun _ _ h _ =>
+        Memory.FramedTriple.pure ⟨h.1, rfl, h.2.2.2.1, h.2.2.2.2.2⟩)) (by omega) fun _ _ => id
+  obtain ⟨hv, -, hm, hfr, hr1, hr2, hh⟩ := framedTriple_iff_realization.mp hft
+  simp only [pre, ← hlen, List.take_length] at hr2 hh
+  have := List.length_filter_le (fun v => decide (v ≠ args.target)) xs
+  exact ⟨hv, hfr, preservesBelow_of_modifies hm (.refl le_rfl), hr1, hr2,
+    ⟨by omega, hr1 ▸ hh⟩⟩
 
 theorem filterNe_realizes :
     Realizes .exact filterNe WordEncoding.encode WordEncoding.encode
@@ -381,42 +254,22 @@ theorem filterNe_realizes :
   · split_ifs
     · exact h.1.of_le (by omega)
     · exact ⟨h.1.of_le (by omega), h.2.of_le (by omega), h.1.of_le (by omega)⟩
-  · rw [filterNeStep_result]
+  · rw [(filterNeStep_eval _ _ _).1]
     split_ifs <;> (dsimp only; omega)
 
 theorem copyWords_frame (args : CopyArgs) (t : Memory.State) :
     ((Memory.spec 0).clientState t (copyWords args)).frontier = t.frontier ∧
     ∀ a, a < args.dst → ((Memory.spec 0).clientState t (copyWords args)).mem a = t.mem a := by
+  obtain ⟨src, dst, n⟩ := args
   unfold copyWords
-  rw [StateTransitionSpec.clientState_bind]
-  have hpure_st {α : Type} (x : α) (u : Memory.State) :
-      (Memory.spec 0).clientState u (pure x) = u := rfl
-  rw [hpure_st]
-  suffices ∀ (n src dst : ℕ) (u : Memory.State),
-      ((Memory.spec 0).clientState u (iterate copyWordsStep () n ⟨src, dst⟩)).frontier =
-        u.frontier ∧
-      ∀ a, a < dst →
-        ((Memory.spec 0).clientState u (iterate copyWordsStep () n ⟨src, dst⟩)).mem a = u.mem a by
-    exact this args.len args.src args.dst t
-  intro n
-  induction n with
-  | zero => intro src dst u; exact ⟨rfl, fun _ _ => rfl⟩
+  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
+  induction n generalizing src dst t with
+  | zero => exact ⟨rfl, fun _ _ => rfl⟩
   | succ n ih =>
-    intro src dst u
-    change ((Memory.spec 0).clientState u
-      (copyWordsStep ((), ⟨src, dst⟩) >>= iterate copyWordsStep () n)).frontier = u.frontier ∧
-      ∀ a < dst, ((Memory.spec 0).clientState u
-        (copyWordsStep ((), ⟨src, dst⟩) >>= iterate copyWordsStep () n)).mem a = u.mem a
-    rw [StateTransitionSpec.clientState_bind]
-    have hstep_st : (Memory.spec 0).clientState u (copyWordsStep ((), ⟨src, dst⟩)) =
-        ⟨Function.update u.mem dst (u.mem src), u.frontier⟩ := rfl
-    have hstep_res : (Memory.spec 0).clientResult u (copyWordsStep ((), ⟨src, dst⟩)) =
-        ⟨src + 1, dst + 1⟩ := rfl
-    rw [hstep_st, hstep_res]
-    obtain ⟨hfr_i, hmem_i⟩ := ih (src + 1) (dst + 1)
-      ⟨Function.update u.mem dst (u.mem src), u.frontier⟩
-    refine ⟨hfr_i, fun a ha => ?_⟩
-    rw [hmem_i a (by omega)]
-    exact Function.update_of_ne (by omega) _ u.mem
+    simp only [iterate]
+    obtain ⟨hfr_i, hmem_i⟩ := ih ⟨Function.update t.mem dst (t.mem src), t.frontier⟩
+      (src + 1) (dst + 1)
+    exact ⟨hfr_i, fun a ha =>
+      (hmem_i a (Nat.lt_succ_of_lt ha)).trans (Function.update_of_ne ha.ne _ t.mem)⟩
 
 end Cslib.Algorithms.WordRAM.VariableElimination

@@ -263,7 +263,7 @@ def countSystemExhaustive (x : ℕ × List (List (List ℕ))) : ℕ :=
 /-- Project a sparse equation `eq : List (List ℕ)` onto `Finset (Finset (Fin n))` by intersecting
 each monomial with `{0, …, n - 1}`. -/
 def equationToFinset (n : ℕ) (eq : List (List ℕ)) : Finset (Finset (Fin n)) :=
-  (eq.map fun m => Finset.univ.filter fun j : Fin n => j.1 ∈ m).toFinset
+  (eq.map fun m => Finset.univ.filter fun j : Fin n => j.val ∈ m).toFinset
 
 /-- At every prefix `j`, the retained payload in `countSystemPrefix x j` equals `x = (n, sys)`. -/
 @[simp] theorem countSystemPrefix_payload (x : ℕ × List (List (List ℕ))) (j : ℕ) :
@@ -300,22 +300,14 @@ private theorem monomialSum_equationToFinset_eq_zero_iff {n : ℕ} {eq : List (L
     (heq : IsCanonicalEquation eq) (hvars : ∀ m ∈ eq, ∀ v ∈ m, v < n) (σ : BitString n) :
     monomialSum (ZMod 2) (equationToFinset n eq) σ = 0 ↔
       evalMonomialList eq (fun v => (List.ofFn σ).getD v false) = false := by
-  let f : List ℕ → Finset (Fin n) := fun m => Finset.univ.filter fun j : Fin n => j.1 ∈ m
+  let f : List ℕ → Finset (Fin n) := fun m => Finset.univ.filter fun j : Fin n => j.val ∈ m
   have hnd_f : (eq.map f).Nodup := by
     refine heq.1.map_on fun m₁ hm₁ m₂ hm₂ h => (heq.2 m₁ hm₁).eq_of_toFinset_eq (heq.2 m₂ hm₂) ?_
     ext v
     simp only [List.mem_toFinset]
     constructor <;> intro hv
-    · have hvn : v < n := hvars m₁ hm₁ v hv
-      have hmem : (⟨v, hvn⟩ : Fin n) ∈ f m₁ :=
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, hv⟩
-      rw [h] at hmem
-      exact (Finset.mem_filter.mp hmem).2
-    · have hvn : v < n := hvars m₂ hm₂ v hv
-      have hmem : (⟨v, hvn⟩ : Fin n) ∈ f m₂ :=
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, hv⟩
-      rw [← h] at hmem
-      exact (Finset.mem_filter.mp hmem).2
+    · simpa [f] using (Finset.ext_iff.mp h ⟨v, hvars m₁ hm₁ v hv⟩).1 (by simpa [f] using hv)
+    · simpa [f] using (Finset.ext_iff.mp h ⟨v, hvars m₂ hm₂ v hv⟩).2 (by simpa [f] using hv)
   have hnd_s : (eq.map List.toFinset).Nodup :=
     heq.1.map_on fun m₁ hm₁ m₂ hm₂ h => (heq.2 m₁ hm₁).eq_of_toFinset_eq (heq.2 m₂ hm₂) h
   have hterm (m : List ℕ) (hm : m ∈ eq) :
@@ -331,8 +323,8 @@ private theorem monomialSum_equationToFinset_eq_zero_iff {n : ℕ} {eq : List (L
         rw [List.getD_ofFn_of_lt σ hvn]
         exact hj ⟨v, hvn⟩ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hvm⟩)
       · intro hv j hj
-        have hjm : j.1 ∈ m := (Finset.mem_filter.mp hj).2
-        have hget := hv j.1 (List.mem_toFinset.mpr hjm)
+        have hjm : j.val ∈ m := (Finset.mem_filter.mp hj).2
+        have hget := hv j.val (List.mem_toFinset.mpr hjm)
         rwa [List.getD_ofFn] at hget
     by_cases h1 : ∀ j ∈ f m, σ j = true
     · rw [ite_eq_left h1, ite_eq_left (hiff.mp h1)]
@@ -522,10 +514,10 @@ theorem countCNFExhaustive_eq_modelCountOn_range (n : ℕ) (φ : CNF ℕ) :
     countCNFExhaustive (n, φ) = φ.modelCountOn (Finset.range n) := by
   rw [countCNFExhaustive_eq_card_filter, CNF.modelCountOn]
   refine Finset.card_bij
-    (fun (σ : BitString n) _ (v : Finset.range n) => σ ⟨v.1, Finset.mem_range.mp v.2⟩)
+    (fun (σ : BitString n) _ (v : Finset.range n) => σ ⟨v.val, Finset.mem_range.mp v.property⟩)
     (fun σ hσ => ?_)
-    (fun σ₁ _ σ₂ _ h => funext fun i => congrFun h ⟨i.1, Finset.mem_range.mpr i.isLt⟩)
-    (fun τ hτ => ⟨fun i => τ ⟨i.1, Finset.mem_range.mpr i.isLt⟩, ?_, funext fun _ => rfl⟩)
+    (fun σ₁ _ σ₂ _ h => funext fun i => congrFun h ⟨i.val, Finset.mem_range.mpr i.isLt⟩)
+    (fun τ hτ => ⟨fun i => τ ⟨i.val, Finset.mem_range.mpr i.isLt⟩, ?_, funext fun _ => rfl⟩)
   · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hσ ⊢
     convert hσ using 2
     funext v
@@ -803,10 +795,8 @@ theorem exists_nat_exp_bound_of_guarded_fallback {ok : α → Bool} {f_fast f_ex
     have hp2 : ((ei x).length + 1) ^ d ≤ ((ei x).length + 1) ^ (d_f + d) :=
       Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_left _ _)
     have htwo : 1 ≤ 2 ^ E x := Nat.one_le_two_pow
-    have hC : C * ((ei x).length + 1) ^ d ≤ C * ((ei x).length + 1) ^ (d_f + d) * 2 ^ E x := by
-      calc C * ((ei x).length + 1) ^ d
-          ≤ C * ((ei x).length + 1) ^ (d_f + d) := Nat.mul_le_mul_left C hp2
-        _ ≤ C * ((ei x).length + 1) ^ (d_f + d) * 2 ^ E x := Nat.le_mul_of_pos_right _ htwo
+    have hC : C * ((ei x).length + 1) ^ d ≤ C * ((ei x).length + 1) ^ (d_f + d) * 2 ^ E x :=
+      (Nat.mul_le_mul_left C hp2).trans (Nat.le_mul_of_pos_right _ htwo)
     change (NativeCertificate.branch (NativeCertificate.ofPolyTime hok) c_fast c_exhaust).time x ≤ _
     cases h : ok x
     · simp only [h, Bool.false_eq_true, ↓reduceIte, zero_add] at hx
@@ -873,16 +863,10 @@ theorem exists_real_exp_bound_of_guarded_fallback {ok : α → Bool} {f_fast f_e
     have hp2 : (((ei x).length + 1) ^ d : ℝ) ≤ ((ei x).length + 1 : ℝ) ^ (d_f + d) := by
       exact_mod_cast Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_left d d_f)
     have htwo : (1 : ℝ) ≤ (2 : ℝ) ^ E x := Real.one_le_rpow (by norm_num) (hE x)
-    have hpow_nonneg : (0 : ℝ) ≤ ((ei x).length + 1 : ℝ) ^ (d_f + d) := by positivity
     have hC : (C : ℝ) * ((ei x).length + 1 : ℝ) ^ d ≤
-        (C : ℝ) * ((ei x).length + 1 : ℝ) ^ (d_f + d) * (2 : ℝ) ^ E x := by
-      have h1 : (C : ℝ) * ((ei x).length + 1 : ℝ) ^ d ≤
-          (C : ℝ) * ((ei x).length + 1 : ℝ) ^ (d_f + d) :=
-        mul_le_mul_of_nonneg_left hp2 (Nat.cast_nonneg C)
-      have h2 : (C : ℝ) * ((ei x).length + 1 : ℝ) ^ (d_f + d) * 1 ≤
-          (C : ℝ) * ((ei x).length + 1 : ℝ) ^ (d_f + d) * (2 : ℝ) ^ E x :=
-        mul_le_mul_of_nonneg_left htwo (mul_nonneg (Nat.cast_nonneg C) hpow_nonneg)
-      linarith
+        (C : ℝ) * ((ei x).length + 1 : ℝ) ^ (d_f + d) * (2 : ℝ) ^ E x :=
+      (mul_le_mul_of_nonneg_left hp2 (Nat.cast_nonneg C)).trans
+        (le_mul_of_one_le_right (by positivity) htwo)
     cases h : ok x
     · simp only [h, Bool.false_eq_true, ↓reduceIte, Nat.cast_zero, zero_add] at hx
       have hCF : (0 : ℝ) ≤ (C_f : ℝ) * ((ei x).length + 1 : ℝ) ^ (d_f + d) * (2 : ℝ) ^ E x := by

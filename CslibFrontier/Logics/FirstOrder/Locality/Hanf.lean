@@ -94,6 +94,12 @@ theorem NbhdIso.partialIso {k r : ℕ} {a : Fin k → M} {b : Fin k → N} (H : 
 
 /-! ### Counting points by neighborhood type -/
 
+private theorem card_compl_fiber {X Q : Type*} {u : Set X} (κ : X → Q) (q : Q) :
+    Nat.card {x : (uᶜ : Set X) // κ x = q} = ({x | κ x = q} \ u).ncard := by
+  rw [← Nat.card_coe_set_eq]
+  exact Nat.card_congr <| (Equiv.Set.sep uᶜ (fun x => κ x = q)).symm.trans
+    (Equiv.subtypeEquivRight fun _ => and_comm)
+
 /-- If a bijection `e : α ≃ β` and a bijection `h` between `s` and `t` both preserve labels
 `κa`, `κb`, then the complements contain equally many points of each label, so a
 label-preserving bijection between them exists. -/
@@ -103,40 +109,22 @@ private theorem exists_equiv_compl {α β Q : Type*} [Finite α] {κa : α → Q
     ∃ g : (sᶜ : Set α) ≃ (tᶜ : Set β), ∀ x, κb (g x) = κa x := by
   have : Finite β := Finite.of_equiv α e
   have key : ∀ q, Nat.card {x : (sᶜ : Set α) // κa x = q} =
-      Nat.card {y : (tᶜ : Set β) // κb y = q} := by
-    intro q
+      Nat.card {y : (tᶜ : Set β) // κb y = q} := fun q => by
     let A : Set α := {x | κa x = q}
     let B : Set β := {y | κb y = q}
-    have hA : Nat.card {x : (sᶜ : Set α) // κa x = q} = (A \ s).ncard := by
-      rw [← Nat.card_coe_set_eq]
-      exact Nat.card_congr
-        { toFun := fun x => ⟨x.1.1, x.2, x.1.2⟩
-          invFun := fun x => ⟨⟨x.1, x.2.2⟩, x.2.1⟩
-          left_inv := fun _ => rfl
-          right_inv := fun _ => rfl }
-    have hB : Nat.card {y : (tᶜ : Set β) // κb y = q} = (B \ t).ncard := by
-      rw [← Nat.card_coe_set_eq]
-      exact Nat.card_congr
-        { toFun := fun x => ⟨x.1.1, x.2, x.1.2⟩
-          invFun := fun x => ⟨⟨x.1, x.2.2⟩, x.2.1⟩
-          left_inv := fun _ => rfl
-          right_inv := fun _ => rfl }
     have hAB : A.ncard = B.ncard := by
       rw [← Nat.card_coe_set_eq, ← Nat.card_coe_set_eq]
       exact Nat.card_congr (e.subtypeEquiv fun x => by simp [A, B, he])
     have hAsBt : (A ∩ s).ncard = (B ∩ t).ncard := by
-      rw [← (hh.injOn.mono Set.inter_subset_right).ncard_image]
-      congr 1
-      ext y
-      constructor
-      · rintro ⟨x, ⟨hxA, hxs⟩, rfl⟩
-        exact ⟨(hκ x hxs).trans hxA, hh.mapsTo hxs⟩
-      · rintro ⟨hyB, hyt⟩
-        obtain ⟨x, hxs, rfl⟩ := hh.surjOn hyt
-        exact ⟨x, ⟨(hκ x hxs).symm.trans hyB, hxs⟩, rfl⟩
+      rw [Set.inter_comm A s, Set.inter_comm B t]
+      simpa only [← Set.inter_assoc, Set.inter_self] using
+        (hh.inter_mapsTo (s₂ := s ∩ A) (t₂ := B)
+          (fun x hx => (hκ x hx.1).trans hx.2)
+          (fun x hx => ⟨hx.1, (hκ x hx.1).symm.trans hx.2⟩)).ncard_eq
     have h1 := Set.ncard_inter_add_ncard_sdiff_eq_ncard A s
     have h2 := Set.ncard_inter_add_ncard_sdiff_eq_ncard B t
-    rw [hA, hB]
+    rw [card_compl_fiber, card_compl_fiber]
+    dsimp only [A, B] at hAB hAsBt h1 h2
     omega
   exact Equiv.exists_apply_eq_iff_card_fiber_eq.2 key
 
@@ -177,16 +165,13 @@ theorem HanfEquiv.nbhdIso [Nonempty M] {k d : ℕ} {a : Fin k → M} {b : Fin k 
     (H : HanfEquiv L d a b) : NbhdIso L d a b := by
   obtain ⟨f, hf⟩ := H
   obtain ⟨h, Hh⟩ := nbhdIso_iff.1 (hf (Classical.arbitrary M))
-  have := Hh.restrict (x := a) (l := 0) (d := d)
-    (fun i => mem_ball_snoc.2 (.inl (mem_ball_self a 0 i))) (by omega)
   have hb : h ∘ a = b := funext fun i => by simpa using Hh.map_tuple i.castSucc
-  exact (hb ▸ this).nbhdIso
+  exact (hb ▸ Hh.restrict (x := a) (l := 0) (d := d)
+    (fun i => mem_ball_snoc.2 (.inl (mem_ball_self a 0 i))) (by omega)).nbhdIso
 
 private theorem snoc_mem {k : ℕ} {S : Set M} {x : Fin k → M} {c : M} (hx : ∀ i, x i ∈ S)
-    (hc : c ∈ S) (j : Fin (k + 1)) : (Fin.snoc x c : Fin (k + 1) → M) j ∈ S := by
-  induction j using Fin.lastCases with
-  | last => simpa using hc
-  | cast i => simpa using hx i
+    (hc : c ∈ S) (j : Fin (k + 1)) : (Fin.snoc x c : Fin (k + 1) → M) j ∈ S :=
+  Fin.lastCases (by simpa using hc) (fun i => by simpa using hx i) j
 
 /-- Points with isomorphic radius-`d` neighborhoods. -/
 private def ptSetoid [Nonempty M] (d : ℕ) : Setoid M where
@@ -203,14 +188,13 @@ theorem exists_compl_equiv_nbhdIso [Finite M] {d : ℕ} (e : M ≃ N)
     ∃ g : (sᶜ : Set M) ≃ (tᶜ : Set N),
       ∀ x : (sᶜ : Set M), NbhdIso L d (fun _ : Fin 1 => (x : M)) (fun _ : Fin 1 => (g x : N)) := by
   rcases isEmpty_or_nonempty M with hM | hM
-  · have : IsEmpty N := e.symm.isEmpty
+  · have := e.symm.isEmpty
     exact ⟨Equiv.equivOfIsEmpty _ _, fun x => isEmptyElim (x : M)⟩
   · let κa : M → Quotient (ptSetoid (L := L) (M := M) d) := Quotient.mk _
     let κb : N → Quotient (ptSetoid (L := L) (M := M) d) := fun y => Quotient.mk _ (e.symm y)
-    have hbe : ∀ x, κb (e x) = κa x := fun x => by simp [κa, κb]
-    have hκ : ∀ x ∈ s, κb (h x) = κa x := fun x hx =>
+    obtain ⟨g, hg⟩ := exists_equiv_compl (κa := κa) (κb := κb) e
+      (fun x => by simp [κa, κb]) hh fun x hx =>
       Quotient.sound ((he (e.symm (h x))).trans (by simpa using (hs x hx).symm))
-    obtain ⟨g, hg⟩ := exists_equiv_compl e hbe hh hκ
     exact ⟨g, fun x => (Quotient.exact (hg x)).symm.trans (by simpa using he (e.symm (g x)))⟩
 
 /-- [Libkin, Lemma 4.9][Libkin2004]: if a bijection `e : M ≃ N` matches points with isomorphic
@@ -223,31 +207,28 @@ theorem hanfEquiv_of_nbhdIso [Finite M] {k d : ℕ} {a : Fin k → M} {b : Fin k
   set S := ball L a (2 * d + 1)
   have HS : IsNbhdIso L (2 * d + 1) a b h := Hh.mono (by omega)
   -- a point near `a` and its image under `h` have isomorphic radius-`d` neighborhoods
-  have hpt : ∀ x ∈ S, NbhdIso L d (fun _ : Fin 1 => x) (fun _ : Fin 1 => h x) := fun x hx =>
+  obtain ⟨g, hg⟩ := exists_compl_equiv_nbhdIso e he HS.bijOn fun x hx =>
     (Hh.restrict (x := fun _ : Fin 1 => x) (l := 2 * d + 1) (fun _ => hx) (by omega)).nbhdIso
-  obtain ⟨g, hg⟩ := exists_compl_equiv_nbhdIso e he HS.bijOn hpt
   classical
   let F : M ≃ N :=
     ((Equiv.Set.sumCompl S).symm.trans (Equiv.sumCongr (HS.bijOn.equiv h) g)).trans
       (Equiv.Set.sumCompl (ball L b (2 * d + 1)))
-  have hFS : ∀ x ∈ S, F x = h x := fun x hx => by
-    simp [F, Equiv.Set.sumCompl_symm_apply_of_mem hx, Set.BijOn.equiv]
-  have hFS' : ∀ x (hx : x ∉ S), F x = g ⟨x, hx⟩ := fun x hx => by
-    simp [F, Equiv.Set.sumCompl_symm_apply_of_notMem hx]
   refine ⟨F, fun c => ?_⟩
   by_cases hc : c ∈ S
   · -- near `a`, use `h` itself
-    rw [hFS c hc]
+    have hFS : F c = h c := by simp [F, Equiv.Set.sumCompl_symm_apply_of_mem hc, Set.BijOn.equiv]
+    rw [hFS]
     have := Hh.restrict (x := (Fin.snoc a c : Fin (k + 1) → M)) (l := 2 * d + 1) (d := d)
       (snoc_mem (fun j => ball_mono (by omega) (mem_ball_self a 0 j)) hc) (by omega)
     rw [Fin.comp_snoc, show h ∘ a = b from funext Hh.map_tuple] at this
     exact this.nbhdIso
   · -- far from `a`, combine the neighborhood of `a` with that of `c`
-    rw [hFS' c hc]
+    have hFS' : F c = g ⟨c, hc⟩ := by simp [F, Equiv.Set.sumCompl_symm_apply_of_notMem hc]
+    rw [hFS']
     obtain ⟨h₂, H₂⟩ := nbhdIso_iff.1 (hg ⟨c, hc⟩)
-    refine (Hh.mono (by omega)).snoc H₂ (fun i => ?_) (fun i => ?_)
-    · exact lt_of_not_ge fun h' => hc (mem_ball.2 ⟨i, h'⟩)
-    · exact lt_of_not_ge fun h' => (g ⟨c, hc⟩).2 (mem_ball.2 ⟨i, h'⟩)
+    exact (Hh.mono (by omega)).snoc H₂
+      (fun i => lt_of_not_ge fun h' => hc (mem_ball.2 ⟨i, h'⟩))
+      (fun i => lt_of_not_ge fun h' => (g ⟨c, hc⟩).property (mem_ball.2 ⟨i, h'⟩))
 
 /-- [Libkin, Corollary 4.10][Libkin2004]: if `(M, a) ⇆_{3d+1} (N, b)`, then some bijection
 `f : M ≃ N` gives `(M, a c) ⇆_d (N, b (f c))` for every `c`. -/

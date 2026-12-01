@@ -139,8 +139,8 @@ end Realize
 theorem stepTwoArc_fin_iff {m : ℕ} (x y : Fin m) :
     StepTwoArc (Fin m) x y ↔ (x : ℕ) + 2 = y ∨ ((x : ℕ) + 1 = m ∧ (y : ℕ) = 1) ∨
       ((x : ℕ) + 2 = m ∧ (y : ℕ) = 0) := by
-  have hx := x.2
-  have hy := y.2
+  have hx := x.isLt
+  have hy := y.isLt
   simp only [stepTwoArc_iff, Fin.covBy_iff, Nat.covBy_iff_add_one_eq, Fin.le_def]
   refine or_congr ⟨?_, ?_⟩ (or_congr ⟨?_, ?_⟩ ⟨?_, ?_⟩)
   · rintro ⟨z, h₁, h₂⟩
@@ -153,16 +153,16 @@ theorem stepTwoArc_fin_iff {m : ℕ} (x y : Fin m) :
     simp only at *
     omega
   · rintro ⟨h₁, h₂⟩
-    exact ⟨fun t => by have := t.2; omega, ⟨0, by omega⟩, fun t => Nat.zero_le _,
+    exact ⟨fun t => by have := t.isLt; omega, ⟨0, by omega⟩, fun t => Nat.zero_le _,
       by simp only; omega⟩
   · rintro ⟨⟨z, h₁, h₂⟩, h₃⟩
     have := h₁ ⟨m - 1, by omega⟩
     have := h₃ ⟨0, by omega⟩
-    have := z.2
+    have := z.isLt
     simp only at *
     omega
   · rintro ⟨h₁, h₂⟩
-    exact ⟨⟨⟨m - 1, by omega⟩, fun t => by have := t.2; simp only; omega, by simp only; omega⟩,
+    exact ⟨⟨⟨m - 1, by omega⟩, fun t => by have := t.isLt; simp only; omega, by simp only; omega⟩,
       fun t => by omega⟩
 
 /-- Adjacency in the step-two graph on `Fin m`, in terms of values. -/
@@ -194,19 +194,14 @@ private theorem stepTwoGraph_fin_connected_of_odd {m : ℕ} (hm : Odd m) :
   suffices h : ∀ x : Fin (2 * t + 1), (stepTwoGraph _).Reachable ⟨0, h0⟩ x from
     (h x).symm.trans (h y)
   intro x
-  obtain ⟨j, hj | hj⟩ := Nat.even_or_odd' x.1
-  · have := reachable_even h0 j (by omega)
-    convert this using 1
-    exact Fin.ext hj
-  · have ht : 0 < t := by have := x.2; omega
-    have h1 : 1 < 2 * t + 1 := by omega
-    have h10 : (stepTwoGraph (Fin (2 * t + 1))).Reachable ⟨0, h0⟩ ⟨1, h1⟩ :=
-      (reachable_even h0 t (by omega)).trans (SimpleGraph.Adj.reachable
-        ((stepTwoGraph_adj_fin_iff _ _).2 ⟨by simp only; omega, .inr (.inl ⟨rfl, rfl⟩)⟩))
-    refine h10.trans ?_
-    have := reachable_odd h1 j (by omega)
-    convert this using 1
-    exact Fin.ext hj
+  obtain ⟨j, hj | hj⟩ := Nat.even_or_odd' x.val
+  · exact (show (⟨2 * j, by omega⟩ : Fin _) = x from Fin.ext hj.symm) ▸
+      reachable_even h0 j (by omega)
+  · have h1 : 1 < 2 * t + 1 := by have := x.isLt; omega
+    exact ((reachable_even h0 t (by omega)).trans <| SimpleGraph.Adj.reachable <|
+      (stepTwoGraph_adj_fin_iff _ _).2 ⟨by simp only; omega, .inr (.inl ⟨rfl, rfl⟩)⟩).trans
+      ((show (⟨2 * j + 1, by omega⟩ : Fin _) = x from Fin.ext hj.symm) ▸
+        reachable_odd h1 j (by omega))
 
 private theorem not_stepTwoGraph_fin_connected_of_even {m : ℕ} (hm : Even m) :
     ¬ (stepTwoGraph (Fin m)).Connected := by
@@ -221,19 +216,14 @@ private theorem not_stepTwoGraph_fin_connected_of_even {m : ℕ} (hm : Even m) :
   have h01 := hc.preconnected ⟨0, by omega⟩ ⟨1, by omega⟩
   rw [SimpleGraph.reachable_iff_reflTransGen] at h01
   have key : ∀ y, Relation.ReflTransGen (stepTwoGraph (Fin (t + t))).Adj ⟨0, by omega⟩ y →
-      (y : ℕ) % 2 = 0 := by
-    intro y hy
-    induction hy with
-    | refl => rfl
-    | tail _ hab ih => rw [← hpar _ _ hab, ih]
+      (y : ℕ) % 2 = 0 := fun y hy =>
+    (Relation.reflTransGen_le_of_le hpar ⟨0, by omega⟩ y hy).symm
   exact absurd (key _ h01) (by simp)
 
 /-- The step-two graph on `Fin m` is connected exactly when `m` is odd. -/
-theorem stepTwoGraph_fin_connected_iff {m : ℕ} : (stepTwoGraph (Fin m)).Connected ↔ Odd m := by
-  rcases Nat.even_or_odd m with h | h
-  · exact ⟨fun hc => absurd hc (not_stepTwoGraph_fin_connected_of_even h),
-      fun ho => absurd h (Nat.not_even_iff_odd.2 ho)⟩
-  · exact ⟨fun _ => h, fun _ => stepTwoGraph_fin_connected_of_odd h⟩
+theorem stepTwoGraph_fin_connected_iff {m : ℕ} : (stepTwoGraph (Fin m)).Connected ↔ Odd m :=
+  ⟨fun h => Nat.not_even_iff_odd.1 fun he => not_stepTwoGraph_fin_connected_of_even he h,
+    stepTwoGraph_fin_connected_of_odd⟩
 
 /-! ### Transport along order isomorphisms -/
 

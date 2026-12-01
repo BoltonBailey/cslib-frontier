@@ -18,16 +18,16 @@ Kernel-checked examples (without `native_decide`) for `RelabelToFront`:
 1. **CLRS 6-vertex network (`clrsNet`, compare [CLRS2009], Figure 26.1):**
    `relabelToFrontExact`, `relabelToFrontDense`, and a sparse `relabelToFront` instance all compute
    a maximum flow of value `23` and minimum cut `{0, 1, 2, 4}`, instantiating
-   `relabelToFrontExact_correct`, `relabelToFrontDense_correct`, `relabelToFront_correct`, and
-   `relabelToFrontWith_totalSteps_le`.
+   `relabelToFrontExact_correct`, `relabelToFrontDense_correct`, `relabelToFront_correct`,
+   `relabelToFrontWith_bounds`, `curPotential_init_exactAdj_le`, and `rtfMeasure_init_le`.
 2. **Move-to-front back-push (`mtfNet`):**
-   discharging vertex `2` relabels `2` above previously scanned vertex `1` and pushes flow back into
-   `1`, triggering move-to-front so `discharges > |V| - 2 = 3`.
+   discharging vertex `2` relabels `2` above previously scanned inactive vertex `1` and pushes flow
+   back into `1`, so move-to-front revisits, relabels, and drains `1`.
 3. **Subtle model boundaries and negative witnesses:**
    self-loops (`selfLoopNet`), incoming arcs at `s` and outgoing arcs at `t` (`backArcNet`),
    antiparallel arcs (`antiNet`), unreachable sink (`cutOffNet`), direct `s → t` arc (`directNet`),
    `N.s = N.t` (`loopNet`, where no `RTFInv` holds), negative `IsAdjacency`, holding vs failing
-   `TopoOrder` instances, and a concrete `discharge_spec` witness.
+   `TopoOrder` instances, and a concrete `discharge_spec` / `curPotential` witness.
 -/
 
 public section
@@ -42,7 +42,7 @@ open Network.RelabelToFront
 /-- The CLRS 6-vertex network with antiparallel arcs `(1, 2)` and `(2, 1)`. -/
 def clrsNet : Network (Fin 6) where
   cap u v :=
-    match u.1, v.1 with
+    match u.val, v.val with
     | 0, 1 => 16
     | 0, 2 => 13
     | 1, 2 => 10
@@ -61,7 +61,7 @@ theorem clrsNet_st : clrsNet.s ≠ clrsNet.t := by decide
 
 /-- Sparse duplicate-free adjacency lists for `clrsNet`. -/
 def clrsAdj (u : Fin 6) : List (Fin 6) :=
-  match u.1 with
+  match u.val with
   | 0 => [1, 2]
   | 1 => [0, 2, 3]
   | 2 => [0, 1, 3, 4]
@@ -85,8 +85,8 @@ example : (relabelToFront clrsNet clrsAdj).flow.value = 23 := by decide +kernel
 example : (relabelToFront clrsNet clrsAdj).cut = ({0, 1, 2, 4} : Finset (Fin 6)) := by
   decide +kernel
 
-example : 0 < (relabelToFrontExact clrsNet).discharges ∧
-    0 < (relabelToFrontExact clrsNet).advances ∧
+example : 0 < (PushRelabel.init clrsNet).numRelabels (relabelToFrontExact clrsNet).ops ∧
+    0 < (PushRelabel.init clrsNet).numSatPushes (relabelToFrontExact clrsNet).ops ∧
     0 < (PushRelabel.init clrsNet).numNonsatPushes (relabelToFrontExact clrsNet).ops := by
   decide +kernel
 
@@ -94,30 +94,29 @@ example :
     let out := relabelToFrontExact clrsNet
     out.flow.IsMaxFlow ∧ clrsNet.IsMinCut out.cut ∧
       (PushRelabel.init clrsNet).IsRun out.ops ∧
-      out.discharges ≤ 2 * 6 ^ 3 ∧
-      out.advances ≤ 4 * 6 * clrsNet.posArcs.card ∧
-      out.discharges + out.ops.length + out.advances ≤ 8 * 6 ^ 3 := by
-  obtain ⟨hmax, hmin, _, hrun, _, _, hdis, _, _, hadv, htot⟩ :=
-    relabelToFrontExact_correct clrsNet_st
-  exact ⟨hmax, hmin, hrun, hdis, hadv, htot⟩
+      (PushRelabel.init clrsNet).numNonsatPushes out.ops ≤ 2 * 6 ^ 3 ∧
+      out.ops.length ≤ 4 * 6 ^ 3 ∧
+      curPotential (exactAdj clrsNet) (CAState.init clrsNet (exactAdj clrsNet)) ≤
+        4 * 6 * clrsNet.posArcs.card := by
+  obtain ⟨hmax, hmin, _, hrun, _, _, hns, hlen⟩ := relabelToFrontExact_correct clrsNet_st
+  exact ⟨hmax, hmin, hrun, hns, hlen, curPotential_init_exactAdj_le clrsNet⟩
 
 example :
     let out := relabelToFrontDense clrsNet
-    out.flow.IsMaxFlow ∧ clrsNet.IsMinCut out.cut ∧
-      out.discharges + out.ops.length + out.advances ≤ 8 * 6 ^ 3 := by
-  obtain ⟨hmax, hmin, _, _, _, _, _, _, _, htot⟩ := relabelToFrontDense_correct clrsNet_st
-  exact ⟨hmax, hmin, htot⟩
+    out.flow.IsMaxFlow ∧ clrsNet.IsMinCut out.cut ∧ out.ops.length ≤ 4 * 6 ^ 3 := by
+  obtain ⟨hmax, hmin, _, _, _, _, _, hlen⟩ := relabelToFrontDense_correct clrsNet_st
+  exact ⟨hmax, hmin, hlen⟩
 
 example :
     let out := relabelToFront clrsNet clrsAdj
-    out.flow.IsMaxFlow ∧ out.advances ≤ 2 * 6 * adjSteps clrsAdj ∧
-      out.discharges + out.ops.length + out.advances ≤ 8 * 6 ^ 3 := by
-  obtain ⟨hmax, _, _, _, _, _, _, _, _, hadv, htot⟩ :=
-    relabelToFront_correct clrsAdj_valid clrsNet_st
-  exact ⟨hmax, hadv, htot (by decide)⟩
+    out.flow.IsMaxFlow ∧
+      (PushRelabel.init clrsNet).numNonsatPushes out.ops ≤ 2 * 6 ^ 3 ∧
+      out.ops.length ≤ 4 * 6 ^ 3 := by
+  obtain ⟨hmax, _, _, _, _, _, hns, hlen⟩ := relabelToFront_correct clrsAdj_valid clrsNet_st
+  exact ⟨hmax, hns, hlen⟩
 
-/-- Generic (non-`Fin`) type instance on `Bool` exercising `relabelToFrontWith_bounds` and
-`relabelToFrontWith_totalSteps_le`. -/
+/-- Generic (non-`Fin`) type instance on `Bool` exercising `relabelToFrontWith_correct`,
+`relabelToFrontWith_bounds`, `curPotential_init_le_of_nodup`, and `rtfMeasure_init_le`. -/
 def boolNet : Network Bool where
   cap u v := if u = false ∧ v = true then 3 else 0
   s := false
@@ -125,7 +124,9 @@ def boolNet : Network Bool where
 
 example :
     let out := relabelToFrontWith boolNet [] (fun b => [!b]) id id
-    out.flow.IsMaxFlow ∧ out.discharges + out.ops.length + out.advances ≤ 8 * 2 ^ 3 := by
+    out.flow.IsMaxFlow ∧ out.ops.length ≤ 4 * 2 ^ 3 ∧
+      curPotential (fun b => [!b]) (CAState.init boolNet (fun b => [!b])) ≤ 2 * 2 ^ 3 ∧
+      rtfMeasure Bool (RTFState.init boolNet (fun b => [!b]) []) ≤ 2 * 2 ^ 3 := by
   have hadj : IsAdjacency boolNet (fun b => [!b]) := by
     intro u v huv _
     revert u v huv
@@ -133,20 +134,25 @@ example :
   have hmem : ∀ v : Bool, v ∈ ([] : List Bool) ↔ v ≠ false ∧ v ≠ true := by
     intro v
     cases v <;> simp
-  have hb := (relabelToFrontWith_totalSteps_le (V := Bool) (N := boolNet) List.nodup_nil
-    hmem hadj (fun _ => rfl) (fun _ => rfl) (by decide)).2 (by intro b; simp)
+  have hst : boolNet.s ≠ boolNet.t := by decide
+  have hb := (relabelToFrontWith_bounds (V := Bool) (N := boolNet) List.nodup_nil
+    hmem hadj (fun _ => rfl) (fun _ => rfl) hst).2.2.2
   have hc := (relabelToFrontWith_correct (V := Bool) (N := boolNet) List.nodup_nil
-    hmem hadj (fun _ => rfl) (fun _ => rfl) (by decide)).1
-  simp only [Fintype.card_bool] at hb
-  exact ⟨hc, hb⟩
+    hmem hadj (fun _ => rfl) (fun _ => rfl) hst).1
+  have hcp := curPotential_init_le_of_nodup (V := Bool) (N := boolNet) (adj := fun b => [!b])
+    (by intro b; simp)
+  have hrm := rtfMeasure_init_le (V := Bool) (N := boolNet) (fun b => [!b]) List.nodup_nil hmem hst
+  simp only [Fintype.card_bool] at hb hcp hrm
+  exact ⟨hc, hb, hcp, hrm⟩
 
 /-! ### Move-to-front back-push witness -/
 
-/-- Network `0 → 2 → 1 → 3 → 4` where vertex `2` relabels past scanned vertex `1` and pushes flow
-back into `1`, forcing `discharges > |V| - 2 = 3`. -/
+/-- Network `0 → 2 → 1 → 3 → 4` where vertex `1` is initially inactive when first scanned, then
+vertex `2` relabels past `1` and pushes flow back into `1`, so move-to-front revisits and relabels
+`1`. -/
 def mtfNet : Network (Fin 5) where
   cap u v :=
-    match u.1, v.1 with
+    match u.val, v.val with
     | 0, 2 => 5
     | 2, 1 => 5
     | 1, 3 => 5
@@ -159,23 +165,23 @@ theorem mtfNet_st : mtfNet.s ≠ mtfNet.t := by decide
 
 example : (relabelToFrontExact mtfNet).flow.value = 5 := by decide +kernel
 
-example : 3 < (relabelToFrontExact mtfNet).discharges ∧
-    0 < (PushRelabel.init mtfNet).numRelabels (relabelToFrontExact mtfNet).ops := by
+example : ¬ (PushRelabel.init mtfNet).flow.IsActive 1 ∧
+    ((relabelToFrontExact mtfNet).ops.any fun | .relabel 1 => true | _ => false) = true ∧
+    ((relabelToFrontExact mtfNet).ops.any fun | .push 1 3 => true | _ => false) = true := by
   decide +kernel
 
 example :
     let out := relabelToFrontExact mtfNet
-    out.flow.IsMaxFlow ∧ mtfNet.IsMinCut out.cut ∧
-      out.discharges + out.ops.length + out.advances ≤ 8 * 5 ^ 3 := by
-  obtain ⟨hmax, hmin, _, _, _, _, _, _, _, _, htot⟩ := relabelToFrontExact_correct mtfNet_st
-  exact ⟨hmax, hmin, htot⟩
+    out.flow.IsMaxFlow ∧ mtfNet.IsMinCut out.cut ∧ out.ops.length ≤ 4 * 5 ^ 3 := by
+  obtain ⟨hmax, hmin, _, _, _, _, _, hlen⟩ := relabelToFrontExact_correct mtfNet_st
+  exact ⟨hmax, hmin, hlen⟩
 
 /-! ### Model boundaries and edge cases -/
 
 /-- Network with a high-capacity self-loop `(1, 1)` of capacity `9`. -/
 def selfLoopNet : Network (Fin 3) where
   cap u v :=
-    match u.1, v.1 with
+    match u.val, v.val with
     | 0, 1 => 4
     | 1, 1 => 9
     | 1, 2 => 4
@@ -198,7 +204,7 @@ example : (relabelToFrontExact selfLoopNet).flow.IsMaxFlow ∧
 /-- Network with arcs entering `s = 0` and leaving `t = 2`. -/
 def backArcNet : Network (Fin 3) where
   cap u v :=
-    match u.1, v.1 with
+    match u.val, v.val with
     | 0, 1 => 5
     | 1, 2 => 4
     | 1, 0 => 3
@@ -218,7 +224,7 @@ example : (relabelToFrontExact backArcNet).flow.IsMaxFlow :=
 /-- 4-vertex network with antiparallel arcs `1 → 2` and `2 → 1`. -/
 def antiNet : Network (Fin 4) where
   cap u v :=
-    match u.1, v.1 with
+    match u.val, v.val with
     | 0, 1 => 2
     | 0, 2 => 2
     | 1, 2 => 1
@@ -237,7 +243,7 @@ example : (relabelToFrontExact antiNet).flow.IsMaxFlow :=
 /-- Network where sink `2` is unreachable from source `0`. -/
 def cutOffNet : Network (Fin 3) where
   cap u v :=
-    match u.1, v.1 with
+    match u.val, v.val with
     | 0, 1 => 5
     | 2, 1 => 5
     | _, _ => 0
@@ -249,14 +255,12 @@ example : (relabelToFrontExact cutOffNet).flow.value = 0 ∧
 
 /-- Single arc `s → t`: all non-terminal excesses vanish initially. -/
 def directNet : Network (Fin 2) where
-  cap u v := if u.1 = 0 ∧ v.1 = 1 then 7 else 0
+  cap u v := if u.val = 0 ∧ v.val = 1 then 7 else 0
   s := 0
   t := 1
 
 example : (relabelToFrontExact directNet).flow.value = 7 ∧
-    (relabelToFrontExact directNet).ops = [] ∧
-    (relabelToFrontExact directNet).discharges = 0 ∧
-    (relabelToFrontExact directNet).advances = 0 := by decide +kernel
+    (relabelToFrontExact directNet).ops = [] := by decide +kernel
 
 /-- Degenerate `N.s = N.t`: the solver terminates immediately with no operations and no `RTFInv`. -/
 def loopNet : Network (Fin 2) where
@@ -265,9 +269,7 @@ def loopNet : Network (Fin 2) where
   t := 0
 
 example : (relabelToFrontExact loopNet).ops = [] ∧
-    (relabelToFrontExact loopNet).flow.value = 0 ∧
-    (relabelToFrontExact loopNet).discharges = 0 ∧
-    (relabelToFrontExact loopNet).advances = 0 := by decide
+    (relabelToFrontExact loopNet).flow.value = 0 := by decide
 
 example (st : RTFState loopNet) : ¬ RTFInv (defaultAdj 2) st :=
   fun h => h.caInv.prInv.valid.source_ne_sink rfl
@@ -307,15 +309,18 @@ example : ¬ TopoOrder ((PushRelabel.init mtfNet).apply (.relabel 2)) [1, 2, 3] 
 example :
     let s0 := CAState.init clrsNet (exactAdj clrsNet)
     let r := discharge (exactAdj clrsNet) tabulateCA 1 s0
-    ¬ r.ca.pr.flow.IsActive 1 ∧ r.relabeled = true ∧ 0 < r.advances := by
+    ¬ r.ca.pr.flow.IsActive 1 ∧ r.relabeled = true ∧ r.ops ≠ [] := by
   decide +kernel
 
 example :
     let s0 := CAState.init clrsNet (exactAdj clrsNet)
     let r := discharge (exactAdj clrsNet) tabulateCA 1 s0
-    CAInv (exactAdj clrsNet) r.ca ∧ s0.pr.IsRun r.ops ∧ ¬ r.ca.pr.flow.IsActive 1 := by
+    CAInv (exactAdj clrsNet) r.ca ∧ s0.pr.IsRun r.ops ∧ ¬ r.ca.pr.flow.IsActive 1 ∧
+      curPotential (exactAdj clrsNet) r.ca ≤ curPotential (exactAdj clrsNet) s0 := by
   have hspec := discharge_spec (isAdjacency_exactAdj clrsNet) tabulateCA_eq 1
     (caInv_init clrsNet_st)
-  exact ⟨hspec.1, hspec.2.1, hspec.2.2.2.1⟩
+  exact ⟨hspec.1, hspec.2.1, hspec.2.2.2.1,
+    curPotential_discharge_le (isAdjacency_exactAdj clrsNet) tabulateCA_eq 1
+      (caInv_init clrsNet_st)⟩
 
 end CslibFrontierTests.RelabelToFront

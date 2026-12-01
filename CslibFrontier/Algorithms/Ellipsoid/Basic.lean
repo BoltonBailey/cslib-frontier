@@ -50,6 +50,10 @@ reduction of feasibility to that case) are not formalized here.
 * `Cslib.Algorithms.Ellipsoid.center_mem_of_ball_subset`: if `P` contains a ball of radius `r` and
   lies in the ball of radius `R` about `c₀`, the method started from the latter ball has its center
   in `P` after any `N > 2 n (n + 1) ln (R / r)` steps.
+* `Cslib.Algorithms.Ellipsoid.exists_center_mem_or_volume_le`,
+  `Cslib.Algorithms.Ellipsoid.exists_center_mem_of_inner_ball_subset`: asymmetric target/inner-set
+  variants for oracles that certify `z ∈ Target` on `none` and separate any `z ∉ Target` from a
+  full-dimensional inner set `Inner`, guaranteeing some iterate `k ≤ N` hits `Target`.
 
 ## References
 
@@ -143,6 +147,15 @@ theorem posDef_run_shape (hsep : IsStrongSeparationOracle P sep) {A₀ : Matrix 
     | none => rwa [step_of_eq_none hs]
     | some a => rw [step_of_eq_some hs]; exact ih.centralCutShape (hsep.ne_zero_of_eq_some hs)
 
+private theorem run_center_mem_of_le (hsep : IsStrongSeparationOracle P sep)
+    {A₀ : Matrix ι ι ℝ} {c₀ : ι → ℝ} {k N : ℕ} (hk : k ≤ N)
+    (hmem : (run sep A₀ c₀ k).center ∈ P) : (run sep A₀ c₀ N).center ∈ P := by
+  induction N, hk using Nat.le_induction with
+  | base => exact hmem
+  | succ m _ ih =>
+    rw [run_succ, step_of_eq_none (hsep.eq_none_iff.mpr ih)]
+    exact ih
+
 variable [DecidableEq ι]
 
 /-- Every ellipsoid produced by the method contains `P`, if the initial one does. -/
@@ -160,6 +173,46 @@ theorem subset_ellipsoid_run (hsep : IsStrongSeparationOracle P sep) {A₀ : Mat
       exact fun x hx => ellipsoid_inter_halfspace_subset (posDef_run_shape hsep hA₀ c₀ N)
         (hsep.ne_zero_of_eq_some hs) _ ⟨ih hx, (hsep.separates hs x hx).le⟩
 
+/-- Core volume-shrinkage invariant for asymmetric target/inner-set separation oracles: after `N`
+steps either some iterate `k ≤ N` hits `Target`, or `Inner` remains inside the positive-definite
+`N`-th ellipsoid whose volume has shrunk by `exp (-N / (2 (n + 1)))`. -/
+private theorem exists_center_mem_or_posDef_and_subset_and_volume_le
+    {Target Inner : Set (ι → ℝ)}
+    (hnone : ∀ {z : ι → ℝ}, sep z = none → z ∈ Target)
+    (hne : ∀ {z a : ι → ℝ}, z ∉ Target → sep z = some a → a ≠ 0)
+    (hsep : ∀ {z a : ι → ℝ}, z ∉ Target → sep z = some a → ∀ x ∈ Inner, a ⬝ᵥ x < a ⬝ᵥ z)
+    {A₀ : Matrix ι ι ℝ} (hA₀ : A₀.PosDef) {c₀ : ι → ℝ} (hI : Inner ⊆ ellipsoid A₀ c₀) (N : ℕ) :
+    (∃ k ≤ N, (run sep A₀ c₀ k).center ∈ Target) ∨
+      ((run sep A₀ c₀ N).shape.PosDef ∧
+       Inner ⊆ ellipsoid (run sep A₀ c₀ N).shape (run sep A₀ c₀ N).center ∧
+       volume (ellipsoid (run sep A₀ c₀ N).shape (run sep A₀ c₀ N).center) ≤
+         ENNReal.ofReal (Real.exp (-(N : ℝ) / (2 * ((Fintype.card ι : ℝ) + 1)))) *
+           volume (ellipsoid A₀ c₀)) := by
+  induction N with
+  | zero =>
+    right
+    rw [run_zero]
+    exact ⟨hA₀, hI, by simp⟩
+  | succ k ih =>
+    rcases ih with ⟨j, hj, hmem⟩ | ⟨hpos_k, hsub_k, hvol_k⟩
+    · exact .inl ⟨j, hj.trans (Nat.le_succ k), hmem⟩
+    · by_cases hhit : (run sep A₀ c₀ k).center ∈ Target
+      · exact .inl ⟨k, Nat.le_succ k, hhit⟩
+      · rw [run_succ]
+        cases hs : sep (run sep A₀ c₀ k).center with
+        | none => exact absurd (hnone hs) hhit
+        | some a =>
+          right
+          rw [step_of_eq_some hs]
+          refine ⟨hpos_k.centralCutShape (hne hhit hs),
+            fun x hx => ellipsoid_inter_halfspace_subset hpos_k (hne hhit hs) _
+              ⟨hsub_k hx, (hsep hhit hs x hx).le⟩, ?_⟩
+          refine (volume_ellipsoid_centralCut_lt hpos_k (hne hhit hs) _).le.trans ?_
+          refine (mul_le_mul_right hvol_k _).trans_eq ?_
+          rw [← mul_assoc, ← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add]
+          congr 3
+          push_cast; ring
+
 /-- **Volume decrease of the ellipsoid method**: after `N` steps either the current center lies in
 `P` or the current ellipsoid has volume at most `exp (-N / (2 (n + 1)))` times the initial one,
 where `n = card ι` [GrotschelLovaszSchrijver1988, Section 3.1], [BertsimasTsitsiklis1997,
@@ -169,25 +222,31 @@ theorem center_mem_or_volume_ellipsoid_run_le (hsep : IsStrongSeparationOracle P
     (run sep A₀ c₀ N).center ∈ P ∨
       volume (ellipsoid (run sep A₀ c₀ N).shape (run sep A₀ c₀ N).center) ≤
         ENNReal.ofReal (Real.exp (-(N : ℝ) / (2 * ((Fintype.card ι : ℝ) + 1)))) *
+          volume (ellipsoid A₀ c₀) :=
+  (exists_center_mem_or_posDef_and_subset_and_volume_le (Target := P) (Inner := ∅)
+    hsep.mem_of_eq_none (fun _ hs => hsep.ne_zero_of_eq_some hs) (fun _ _ _ hx => hx.elim)
+    hA₀ (Set.empty_subset _) N).imp
+    (fun ⟨_, hk, hmem⟩ => run_center_mem_of_le hsep hk hmem)
+    (fun h => h.2.2)
+
+/-- **Volume decrease for asymmetric target/inner-set separation oracles**: if `sep z = none`
+certifies `z ∈ Target`, while on every `z ∉ Target` with `sep z = some a`, `a` strictly separates
+`z` from `Inner ⊆ E(A₀, c₀)`, then after `N` steps either some iterate `k ≤ N`
+hits `Target`, or `vol Inner ≤ exp (-N / (2 (n + 1))) · vol E(A₀, c₀)`. -/
+theorem exists_center_mem_or_volume_le
+    {Target Inner : Set (ι → ℝ)}
+    (hnone : ∀ {z : ι → ℝ}, sep z = none → z ∈ Target)
+    (hsep : ∀ {z a : ι → ℝ}, z ∉ Target → sep z = some a → ∀ x ∈ Inner, a ⬝ᵥ x < a ⬝ᵥ z)
+    {A₀ : Matrix ι ι ℝ} (hA₀ : A₀.PosDef) {c₀ : ι → ℝ} (hI : Inner ⊆ ellipsoid A₀ c₀) (N : ℕ) :
+    (∃ k ≤ N, (run sep A₀ c₀ k).center ∈ Target) ∨
+      volume Inner ≤
+        ENNReal.ofReal (Real.exp (-(N : ℝ) / (2 * ((Fintype.card ι : ℝ) + 1)))) *
           volume (ellipsoid A₀ c₀) := by
-  induction N with
-  | zero => right; simp
-  | succ N ih =>
-    rw [run_succ]
-    cases hs : sep (run sep A₀ c₀ N).center with
-    | none => left; rw [step_of_eq_none hs]; exact hsep.mem_of_eq_none hs
-    | some a =>
-      right
-      rw [step_of_eq_some hs]
-      have hc : (run sep A₀ c₀ N).center ∉ P := fun h =>
-        absurd (hsep.separates hs _ h) (lt_irrefl _)
-      refine (volume_ellipsoid_centralCut_lt (posDef_run_shape hsep hA₀ c₀ N)
-        (hsep.ne_zero_of_eq_some hs) _).le.trans ?_
-      refine (mul_le_mul_right (ih.resolve_left hc) _).trans_eq ?_
-      rw [← mul_assoc, ← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add]
-      congr 3
-      push_cast
-      ring
+  rcases Inner.eq_empty_or_nonempty with rfl | ⟨x, hx⟩
+  · simp
+  · refine (exists_center_mem_or_posDef_and_subset_and_volume_le hnone (fun hz hs h0 => ?_) hsep
+      hA₀ hI N).imp_right fun ⟨_, hsub, hvol⟩ => (measure_mono hsub).trans hvol
+    simpa [h0] using hsep hz hs x hx
 
 /-- **The ellipsoid method with a strong separation oracle**: if `P ⊆ E(A₀, c₀)`, then after `N`
 steps either the current center lies in `P` or
@@ -214,11 +273,40 @@ theorem center_mem_or_volume_lt (hsep : IsStrongSeparationOracle P sep) {A₀ : 
   set V := (volume (ellipsoid A₀ c₀)).toReal with hV
   have hV0 : 0 < V := ENNReal.toReal_pos (volume_ellipsoid_pos hA₀ c₀).ne'
     (volume_ellipsoid_lt_top hA₀ c₀).ne
-  have hn : (0 : ℝ) < 2 * ((Fintype.card ι : ℝ) + 1) := by positivity
   rw [← ENNReal.ofReal_toReal (volume_ellipsoid_lt_top hA₀ c₀).ne, ← hV,
     ← ENNReal.ofReal_mul (Real.exp_pos _).le, ENNReal.ofReal_lt_ofReal_iff hv,
     ← lt_div_iff₀ hV0, ← Real.lt_log_iff_exp_lt (div_pos hv hV0), Real.log_div hv.ne' hV0.ne',
-    neg_div, neg_lt, neg_sub, lt_div_iff₀ hn, ← Real.log_div hV0.ne' hv.ne']
+    neg_div, neg_lt, neg_sub, lt_div_iff₀ (by positivity), ← Real.log_div hV0.ne' hv.ne']
+  linarith
+
+/-- **Ball sandwich for asymmetric target/inner-set separation oracles**: if `sep z = none`
+certifies `z ∈ Target`, while on every `z ∉ Target` with `sep z = some a`, `a` strictly separates
+`z` from `Inner`, and `Inner` contains a ball of radius `r > 0` inside the ball
+of radius `R > 0` about `c₀`, then some iterate `k ≤ N` hits `Target` for any
+`N > 2 n (n + 1) ln (R / r)`. -/
+theorem exists_center_mem_of_inner_ball_subset
+    {Target Inner : Set (ι → ℝ)}
+    (hnone : ∀ {z : ι → ℝ}, sep z = none → z ∈ Target)
+    (hsep : ∀ {z a : ι → ℝ}, z ∉ Target → sep z = some a → ∀ x ∈ Inner, a ⬝ᵥ x < a ⬝ᵥ z)
+    {r R : ℝ} (hr : 0 < r) (hR : 0 < R) {z₀ c₀ : ι → ℝ}
+    (hz : {x : ι → ℝ | (x - z₀) ⬝ᵥ (x - z₀) ≤ r ^ 2} ⊆ Inner)
+    (hIc : Inner ⊆ {x : ι → ℝ | (x - c₀) ⬝ᵥ (x - c₀) ≤ R ^ 2}) {N : ℕ}
+    (hN : 2 * (Fintype.card ι : ℝ) * ((Fintype.card ι : ℝ) + 1) * Real.log (R / r) < N) :
+    ∃ k ≤ N, (run sep ((R ^ 2) • (1 : Matrix ι ι ℝ)) c₀ k).center ∈ Target := by
+  rw [← ellipsoid_sq_smul_one hr.ne'] at hz
+  rw [← ellipsoid_sq_smul_one hR.ne'] at hIc
+  refine (exists_center_mem_or_volume_le hnone hsep
+    (PosDef.sq_smul_one hR.ne') hIc N).resolve_right fun h => ?_
+  have h1 := (measure_mono hz).trans h
+  rw [volume_ellipsoid_sq_smul_one hr, volume_ellipsoid_sq_smul_one hR, ← mul_assoc,
+    ← ENNReal.ofReal_mul (Real.exp_pos _).le] at h1
+  have h2 := Real.log_le_log (by positivity) <| (ENNReal.ofReal_le_ofReal_iff (by positivity)).mp <|
+    (ENNReal.mul_le_mul_iff_left volume_ellipsoid_one_zero_pos.ne'
+      volume_ellipsoid_one_zero_lt_top.ne).mp h1
+  rw [Real.log_mul (Real.exp_pos _).ne' (by positivity), Real.log_exp, Real.log_pow, Real.log_pow,
+    neg_div, ← sub_eq_neg_add, le_sub_iff_add_le, ← le_sub_iff_add_le',
+    div_le_iff₀ (by positivity)] at h2
+  rw [Real.log_div hR.ne' hr.ne'] at hN
   linarith
 
 /-- **Ball sandwich**: if `P` contains a ball of radius `r > 0` and lies in the ball of radius `R`
@@ -229,27 +317,9 @@ theorem center_mem_of_ball_subset (hsep : IsStrongSeparationOracle P sep) {r R :
     (hR : 0 < R) {z c₀ : ι → ℝ} (hzP : {x | (x - z) ⬝ᵥ (x - z) ≤ r ^ 2} ⊆ P)
     (hPc : P ⊆ {x | (x - c₀) ⬝ᵥ (x - c₀) ≤ R ^ 2}) {N : ℕ}
     (hN : 2 * (Fintype.card ι : ℝ) * ((Fintype.card ι : ℝ) + 1) * Real.log (R / r) < N) :
-    (run sep ((R ^ 2) • (1 : Matrix ι ι ℝ)) c₀ N).center ∈ P := by
-  rw [← ellipsoid_sq_smul_one hr.ne'] at hzP
-  rw [← ellipsoid_sq_smul_one hR.ne'] at hPc
-  refine (center_mem_or_volume_le hsep (PosDef.sq_smul_one hR.ne') hPc N).resolve_right
-    fun h => ?_
-  set n : ℝ := (Fintype.card ι : ℝ) with hn_def
-  have h1 := (measure_mono hzP).trans h
-  rw [volume_ellipsoid_sq_smul_one hr, volume_ellipsoid_sq_smul_one hR, ← mul_assoc,
-    ← ENNReal.ofReal_mul (Real.exp_pos _).le] at h1
-  have h2 := (ENNReal.mul_le_mul_iff_left volume_ellipsoid_one_zero_pos.ne'
-    volume_ellipsoid_one_zero_lt_top.ne).mp h1
-  rw [ENNReal.ofReal_le_ofReal_iff (by positivity)] at h2
-  have h3 := Real.log_le_log (by positivity) h2
-  rw [Real.log_mul (Real.exp_pos _).ne' (by positivity), Real.log_exp, Real.log_pow,
-    Real.log_pow] at h3
-  have hn1 : (0 : ℝ) < 2 * (n + 1) := by positivity
-  have h4 : (N : ℝ) ≤ 2 * (n + 1) * (Fintype.card ι * (Real.log R - Real.log r)) := by
-    rw [neg_div, ← sub_eq_neg_add, le_sub_iff_add_le, ← le_sub_iff_add_le', div_le_iff₀ hn1] at h3
-    linarith
-  rw [Real.log_div hR.ne' hr.ne'] at hN
-  rw [← hn_def] at h4
-  linarith
+    (run sep ((R ^ 2) • (1 : Matrix ι ι ℝ)) c₀ N).center ∈ P :=
+  let ⟨_, hk, hmem⟩ := exists_center_mem_of_inner_ball_subset hsep.mem_of_eq_none
+    (fun _ hs => hsep.separates hs) hr hR hzP hPc hN
+  run_center_mem_of_le hsep hk hmem
 
 end Cslib.Algorithms.Ellipsoid

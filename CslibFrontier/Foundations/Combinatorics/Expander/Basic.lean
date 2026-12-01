@@ -12,6 +12,7 @@ public import CslibFrontier.Tactic.PositivityLemma
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -171,10 +172,10 @@ theorem interedges_empty_right (S : Finset V) : G.interedges S ∅ = ∅ := by
 
 /-- Reversing the darts matches the edges from `S` to `T` with those from `T` to `S`. -/
 theorem card_interedges_comm (S T : Finset V) : #(G.interedges S T) = #(G.interedges T S) := by
-  refine card_nbij' G.rot G.rot (fun p hp ↦ ?_) (fun p hp ↦ ?_) (fun p _ ↦ G.rot_rot p)
-    (fun p _ ↦ G.rot_rot p) <;>
-  · rw [mem_coe, mem_interedges] at hp ⊢
-    simpa [neighbor] using hp.symm
+  refine card_equiv (Function.Involutive.toPerm G.rot G.rot_rot) fun p => ?_
+  change p ∈ G.interedges S T ↔ G.rot p ∈ G.interedges T S
+  rw [mem_interedges, mem_interedges]
+  simp only [neighbor, Prod.mk.eta, G.rot_rot, and_comm]
 
 /-- Every edge at a vertex of `S` leads into `T` or into its complement. -/
 theorem card_interedges_add_card_interedges_compl [Fintype V] (S T : Finset V) :
@@ -494,20 +495,18 @@ variable (G)
 `|𝔼 v, f v * G.walk f v| / 𝔼 v, f v ^ 2` over the nonzero functions `f` of expectation zero. -/
 theorem spectralExpansion_eq_ciSup :
     G.spectralExpansion =
-      ⨆ f : {f : V → ℝ // 𝔼 v, f v = 0 ∧ f ≠ 0}, |𝔼 v, f.1 v * G.walk f.1 v| / 𝔼 v, f.1 v ^ 2 := by
+      ⨆ f : {f : V → ℝ // 𝔼 v, f v = 0 ∧ f ≠ 0},
+        |𝔼 v, f.val v * G.walk f.val v| / 𝔼 v, f.val v ^ 2 := by
   have hle (f : {f : V → ℝ // 𝔼 v, f v = 0 ∧ f ≠ 0}) :
-      |𝔼 v, f.1 v * G.walk f.1 v| / 𝔼 v, f.1 v ^ 2 ≤ G.spectralExpansion :=
+      |𝔼 v, f.val v * G.walk f.val v| / 𝔼 v, f.val v ^ 2 ≤ G.spectralExpansion :=
     div_le_of_le_mul₀ (expect_nonneg fun _ _ ↦ sq_nonneg _) G.spectralExpansion_nonneg
-      (abs_expect_mul_walk_le f.2.1)
+      (abs_expect_mul_walk_le f.property.1)
   refine le_antisymm ?_ (Real.iSup_le hle G.spectralExpansion_nonneg)
   refine spectralExpansion_le_of_abs_expect_mul_walk_le (Real.iSup_nonneg fun _ ↦ by positivity)
     fun f hf ↦ ?_
   rcases eq_or_ne f 0 with rfl | hf0
   · simp
-  obtain ⟨v, hv⟩ := Function.ne_iff.1 hf0
-  have hpos : 0 < 𝔼 w, f w ^ 2 :=
-    expect_pos' (fun _ _ ↦ sq_nonneg _) ⟨v, mem_univ v, sq_pos_iff.2 hv⟩
-  rw [← div_le_iff₀ hpos]
+  rw [← div_le_iff₀ (Fintype.expect_sq_pos hf0)]
   exact le_ciSup ⟨G.spectralExpansion, Set.forall_mem_range.2 hle⟩ ⟨f, hf, hf0⟩
 
 /-- The spectral expansion is at most one. -/

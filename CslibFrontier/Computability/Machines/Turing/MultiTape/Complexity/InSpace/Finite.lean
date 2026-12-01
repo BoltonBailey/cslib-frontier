@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Foundations.Data.List.Fold
 
 /-!
@@ -55,5 +56,23 @@ theorem finite_cases {α β Tag : Type} [Finite Tag]
           (budget_ite htest (hbranch choice) ih)
     simpa only [List.foldr_ite_eq_of_mem, Finset.mem_toList, Finset.mem_univ] using
       hselect (Finset.univ.toList : List Tag)
+
+/-- Check all predicates indexed by a fixed list within their common workspace budget. -/
+theorem budget_listAll {α ι : Type} {enc : α ↪ List Bool} {S : α → ℕ}
+    (l : List ι) {f : ι → α → Bool}
+    (hf : ∀ i, ComputableInSpace (f i) enc encBool S) :
+    ComputableInSpace (fun a => (l.map fun i => f i a).all id) enc encBool S := by
+  induction l with
+  | nil => exact budget_const true
+  | cons i l ih => exact budget_boolAnd (hf i) ih
+
+/-- Check whether any predicate indexed by a fixed list holds within their common budget. -/
+theorem budget_listAny {α ι : Type} {enc : α ↪ List Bool} {S : α → ℕ}
+    (l : List ι) {f : ι → α → Bool}
+    (hf : ∀ i, ComputableInSpace (f i) enc encBool S) :
+    ComputableInSpace (fun a => l.any fun i => f i a) enc encBool S := by
+  induction l with
+  | nil => exact budget_const false
+  | cons i l ih => exact budget_boolOr (hf i) ih
 
 end Turing.MultiTapeTM.ComputableInSpace

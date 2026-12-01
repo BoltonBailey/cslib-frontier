@@ -106,27 +106,22 @@ private theorem Clause.eval_orChainAux_iff (fresh : ℕ → W) (σ : W → Bool)
         ∀ i < rest.length - 2, σ (fresh (j + i)) = Clause.eval σ (carry :: rest.take (i + 1)) := by
   induction j, carry, rest using Clause.orChainAux.induct fresh with
   | case1 j carry b c d rest ih => -- b :: c :: d :: rest: emit a gate
+    have hz : Literal.eval σ (fresh j, true) = σ (fresh j) := by
+      simp only [Literal.eval, beq_true]
     have hgate : (CNF.eval σ [[(carry.1, !carry.2), (fresh j, true)],
         [(b.1, !b.2), (fresh j, true)], [carry, b, (fresh j, false)]] = true) ↔
         σ (fresh j) = (Literal.eval σ carry || Literal.eval σ b) := by
-      have hz : Literal.eval σ (fresh j, true) = σ (fresh j) := by
-        simp only [Literal.eval, beq_true]
       have hz' : Literal.eval σ (fresh j, false) = !σ (fresh j) := by
         simp only [Literal.eval, beq_false]
       simp only [CNF.eval_cons, CNF.eval_nil, Clause.eval_cons, Clause.eval_nil, Literal.eval_neg,
         hz, hz']
-      generalize σ (fresh j) = z
-      generalize Literal.eval σ carry = x
-      generalize Literal.eval σ b = y
-      cases z <;> cases x <;> cases y <;> decide
+      cases σ (fresh j) <;> cases Literal.eval σ carry <;> cases Literal.eval σ b <;> decide
     have hsplit : (Clause.orChainAux fresh j carry (b :: c :: d :: rest)).eval σ =
         (CNF.eval σ [[(carry.1, !carry.2), (fresh j, true)], [(b.1, !b.2), (fresh j, true)],
           [carry, b, (fresh j, false)]] &&
           (Clause.orChainAux fresh (j + 1) (fresh j, true) (c :: d :: rest)).eval σ) := by
       simp only [Clause.orChainAux, CNF.eval_cons, CNF.eval_nil, Bool.and_true, Bool.and_assoc]
     rw [hsplit, Bool.and_eq_true, hgate, ih]
-    have hz : Literal.eval σ (fresh j, true) = σ (fresh j) := by
-      simp only [Literal.eval, beq_true]
     simp only [Clause.eval_cons, hz, List.length_cons]
     constructor
     · rintro ⟨hj, hcl, hi⟩
@@ -167,17 +162,11 @@ private theorem Clause.length_le_three_of_mem_orChainAux (fresh : ℕ → W) (j 
   | case1 j carry b c d rest ih => -- b :: c :: d :: rest: emit a gate
     intro e he
     simp only [List.mem_cons] at he
-    rcases he with rfl | rfl | rfl | he
-    · simp
-    · simp
-    · simp
-    · exact ih e he
+    rcases he with rfl | rfl | rfl | he <;> first | exact ih e he | simp
   | case2 j carry rest hrest => -- at most two literals after carry
     intro e he
     obtain rfl := List.mem_singleton.mp he
-    simp only [List.length_cons]
-    have := Clause.length_le_two_of_short hrest
-    omega
+    exact Nat.succ_le_succ (Clause.length_le_two_of_short hrest)
 
 /-- Every clause in `Clause.orSplit3 fresh j c` has at most three literals. -/
 theorem Clause.length_le_three_of_mem_orSplit3 (fresh : ℕ → W) (j : ℕ) (c : Clause W) :
@@ -213,19 +202,15 @@ private theorem Clause.mem_vars_orChainAux (fresh : ℕ → W) (j : ℕ) (carry 
       · simp only [Prod.mk.injEq] at h
         exact .inr ⟨0, by simp, by rw [h.1, Nat.add_zero]⟩
     · rcases ih (CNF.mem_vars.2 ⟨e, he, s, hs⟩) with ⟨t, ht⟩ | ⟨i, hi, rfl⟩
-      · rw [List.mem_cons] at ht
-        rcases ht with ht | ht
-        · simp only [Prod.mk.injEq] at ht
-          exact .inr ⟨0, by simp, by rw [ht.1, Nat.add_zero]⟩
+      · rcases List.mem_cons.1 ht with ht | ht
+        · exact .inr ⟨0, by simp, (Prod.mk.inj ht).1⟩
         · exact .inl ⟨t, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ ht)⟩
       · exact .inr ⟨i + 1, by simp only [List.length_cons] at hi ⊢; omega,
           by rw [show j + (i + 1) = j + 1 + i by omega]⟩
   | case2 j carry rest hrest => -- at most two literals after carry
     intro hx
     obtain ⟨e, he, s, hs⟩ := CNF.mem_vars.1 hx
-    rw [List.mem_singleton] at he
-    subst he
-    exact .inl ⟨s, hs⟩
+    exact .inl ⟨s, List.mem_singleton.1 he ▸ hs⟩
 
 /-- The variables of the chain of a clause: those of the clause, and the gate variables
 `fresh (j + i)` for `i < c.length - 3`. -/
@@ -267,9 +252,7 @@ private theorem Clause.length_orChainAux (fresh : ℕ → W) (j : ℕ) (carry : 
     simp only [List.length_cons, ih]
     omega
   | case2 j carry rest hrest => -- at most two literals after carry
-    have := Clause.length_le_two_of_short hrest
-    rw [List.length_singleton]
-    omega
+    simp [Nat.sub_eq_zero_of_le (Clause.length_le_two_of_short hrest)]
 
 /-- The chain of a clause of width `w` has `3 (w - 3) + 1` clauses: three per gate and one more.
 -/
@@ -345,10 +328,8 @@ theorem CNF.eval_toExact3CNF_iff (φ : CNF V) (τ : V ⊕ (ℕ × ℕ) → Bool)
   simp only [Clause.eval_orSplit3_iff, Clause.eval_relabel, Clause.length_relabel,
     Clause.eval_take_relabel_inl, Nat.zero_add]
   constructor
-  · intro h
-    refine ⟨fun c hc => ?_, fun c i hx k hk => (h (c, i) hx).2 k hk⟩
-    obtain ⟨i, hx⟩ := CNF.mem_zipIdx_iff_mem.2 hc
-    exact (h (c, i) hx).1
+  · exact fun h => ⟨fun c hc => (CNF.mem_zipIdx_iff_mem.2 hc).elim fun i hx => (h (c, i) hx).1,
+      fun c i hx k hk => (h (c, i) hx).2 k hk⟩
   · rintro ⟨h₁, h₂⟩ ⟨c, i⟩ hx
     exact ⟨h₁ c (CNF.mem_zipIdx_iff_mem.1 ⟨i, hx⟩), h₂ c i hx⟩
 
@@ -380,12 +361,9 @@ theorem CNF.inl_mem_vars_toExact3CNF {φ : CNF V} {v : V} (hv : v ∈ φ.vars) :
 private theorem Clause.eval_take_congr {φ : CNF V} {σ τ : V → Bool}
     (h : ∀ v ∈ φ.vars, σ v = τ v) {c : Clause V} (hc : c ∈ φ) (n : ℕ) :
     Clause.eval σ (c.take n) = Clause.eval τ (c.take n) := by
-  have := CNF.eval_congr (φ := [c.take n]) (σ := σ) (τ := τ) fun v hv => by
+  simpa using CNF.eval_congr (φ := [c.take n]) (σ := σ) (τ := τ) fun v hv => by
     obtain ⟨e, he, b, hb⟩ := CNF.mem_vars.1 hv
-    rw [List.mem_singleton] at he
-    subst he
-    exact h v (CNF.mem_vars.2 ⟨c, hc, b, List.mem_of_mem_take hb⟩)
-  simpa using this
+    exact h v (CNF.mem_vars.2 ⟨c, hc, b, List.mem_of_mem_take (List.mem_singleton.1 he ▸ hb)⟩)
 
 /-- **Splitting into OR gates preserves the number of satisfying assignments**
 [OpenAI2026ETH, §2.8]: every satisfying assignment of `φ` has exactly one extension to the gate
@@ -406,9 +384,8 @@ theorem CNF.modelCount_toExact3CNF [DecidableEq V] (φ : CNF V) :
       · exact hagree v hv
       · rw [hσ.2 c i hci k hk, hτ.2 c i hci k hk]
         exact Clause.eval_take_congr hagree (CNF.mem_zipIdx_iff_mem.1 ⟨i, hci⟩) _
-    · intro he
-      exact funext fun v =>
-        he _ (CNF.inl_mem_vars_toExact3CNF (List.mem_toFinset.1 v.2))
+    · exact fun he => funext fun v =>
+        he _ (CNF.inl_mem_vars_toExact3CNF (List.mem_toFinset.1 v.property))
   · constructor
     · intro hρ
       let σ : V ⊕ (ℕ × ℕ) → Bool :=
@@ -419,11 +396,10 @@ theorem CNF.modelCount_toExact3CNF [DecidableEq V] (φ : CNF V) :
         have hget : φ.getD i [] = c := by simp [List.getD_eq_getElem?_getD, hci]
         simp only [σ, Sum.elim_inr, hget]
         rfl
-      · exact CNF.extendAssignment_of_mem _ (List.mem_toFinset.1 v.2)
+      · exact CNF.extendAssignment_of_mem _ (List.mem_toFinset.1 v.property)
     · rintro ⟨σ, hσ, rfl⟩
-      rw [CNF.eval_toExact3CNF_iff] at hσ
-      refine (CNF.eval_congr fun v hv => ?_).trans hσ.1
-      exact CNF.extendAssignment_of_mem _ hv
+      exact (CNF.eval_congr fun v hv => CNF.extendAssignment_of_mem _ hv).trans
+        ((CNF.eval_toExact3CNF_iff φ σ).1 hσ).1
 
 /-- Splitting into OR gates preserves satisfiability. -/
 theorem CNF.satisfiable_toExact3CNF (φ : CNF V) :

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedC
 public import CslibFrontier.Logics.Propositional.CNF.Planar.PairedWire
 import CslibFrontier.Logics.Propositional.CNF.Planar.CrossoverCounting
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathAssignments
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Data.List.Last
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
@@ -83,9 +84,8 @@ theorem ordinary_port_value {φ : CNF ℕ} {σ : Variable → Bool}
     (h : (rawFormula φ).eval σ = true) {p : Point} (hp : p ∈ ordinaryCells φ)
     (s : Fin 4) (lane : Fin 2) :
     σ (port (crossingSites φ) p s lane) = σ (p, Sum.inl (0, 0)) := by
-  have hn := ((mem_ordinaryCells φ p).1 hp).2
-  have hr := ((eval_rawFormula_iff φ σ).1 h).2.1 p hp
-  simpa only [port, hn, ↓reduceIte] using (OrdinaryRing.eval_formula_iff _).1 hr (s, lane)
+  simpa only [port, ((mem_ordinaryCells φ p).1 hp).2, ↓reduceIte] using
+    (OrdinaryRing.eval_formula_iff _).1 (((eval_rawFormula_iff φ σ).1 h).2.1 p hp) (s, lane)
 
 /-- A crossing port carries the horizontal or vertical incoming value, independently of lane. -/
 theorem crossing_port_value {φ : CNF ℕ} {σ : Variable → Bool}
@@ -119,8 +119,7 @@ theorem wire_cells_agree {φ : CNF ℕ}
   obtain ⟨⟨p, k⟩, hpk, rfl⟩ := List.mem_map.mp hc
   obtain ⟨hk, heq⟩ := List.mem_zipIdx' hpk
   have hk' : k < (occurrencePath φ o).length := by
-    simp only [List.length_dropLast] at hk
-    omega
+    simp only [List.length_dropLast] at hk; omega
   have heq' : (occurrencePath φ o)[k] = p := (List.getElem_dropLast hk).symm.trans heq.symm
   have hpod : p ∈ (occurrencePath φ o).dropLast := List.fst_mem_of_mem_zipIdx hpk
   have hpo : p ∈ occurrencePath φ o := List.dropLast_subset _ hpod
@@ -151,15 +150,12 @@ theorem map_fst_links (sites : List Point) (r : Route) :
   apply List.ext_getElem
   · simp [wire, List.consecutivePairs]
   · intro i hi hj
-    have hi' : i + 2 < r.length := by grind
+    simp only [List.length_map, List.length_consecutivePairs, length_wire] at hj
     simp only [List.getElem_map, List.consecutivePairs, List.getElem_zip, List.getElem_tail]
     rw [getElem_wire sites r i (by omega), getElem_wire sites r (i + 1) (by omega)]
-    simp only [List.getElem_dropLast]
     have hn : r.getD (i + 1) r[i] = r[i + 1] := List.getD_eq_getElem _ _ (by omega)
-    have hp : r.getD (i + 1 - 1) r[i + 1] = r[i] := by
-      rw [Nat.add_sub_cancel, List.getD_eq_getElem _ _ (by omega)]
-    simp only [hn, hp]
-    rfl
+    have hp : r.getD i r[i + 1] = r[i] := List.getD_eq_getElem _ _ (by omega)
+    simp only [List.getElem_dropLast, Nat.add_sub_cancel, hn, hp]; rfl
 
 /-- The source value is read at one fixed port of its ordinary source cell. -/
 def sourceValue (φ : CNF ℕ) (σ : Variable → Bool) (v : ℕ) : Bool :=
@@ -169,12 +165,8 @@ def sourceValue (φ : CNF ℕ) (σ : Variable → Bool) (v : ℕ) : Bool :=
 theorem wire_ne_nil {φ : CNF ℕ} {o : Occurrence ℕ}
     (ho : o ∈ Cslib.Logic.PL.occurrences φ) :
     wire (crossingSites φ) (occurrencePath φ o) ≠ [] := by
-  have hlen := PlanarCompile.occurrencePath_length_ge_two ho
-  change 2 ≤ (occurrencePath φ o).length at hlen
-  intro he
-  have hw := length_wire (crossingSites φ) (occurrencePath φ o)
-  rw [he, List.length_nil] at hw
-  omega
+  have hlen : 2 ≤ (occurrencePath φ o).length := PlanarCompile.occurrencePath_length_ge_two ho
+  rw [← List.length_pos_iff_ne_nil, length_wire]; omega
 
 /-- The actual first entry has the source cell's value. -/
 theorem wire_first_value {φ : CNF ℕ} {σ : Variable → Bool}
@@ -182,36 +174,22 @@ theorem wire_first_value {φ : CNF ℕ} {σ : Variable → Bool}
     (ho : o ∈ Cslib.Logic.PL.occurrences φ) (fallback : PairedWire.Cell Variable) :
     σ (((wire (crossingSites φ) (occurrencePath φ o)).headD fallback 0).1) =
       sourceValue φ σ o.lit.1 := by
-  have hlen := PlanarCompile.occurrencePath_length_ge_two ho
-  change 2 ≤ (occurrencePath φ o).length at hlen
+  have hlen : 2 ≤ (occurrencePath φ o).length := PlanarCompile.occurrencePath_length_ge_two ho
   have hwpos : 0 < (wire (crossingSites φ) (occurrencePath φ o)).length := by
-    rw [length_wire]
-    omega
+    rw [length_wire]; omega
   have hhead : (wire (crossingSites φ) (occurrencePath φ o)).headD fallback =
-      (wire (crossingSites φ) (occurrencePath φ o))[0] := by
-    generalize hc : wire (crossingSites φ) (occurrencePath φ o) = xs at hwpos ⊢
-    cases xs with
-    | nil => simp at hwpos
-    | cons a rest => rfl
-  have hp := (PlanarCompile.occurrencePath_endpoints ho).1
-  change (occurrencePath φ o).head? = _ at hp
+      (wire (crossingSites φ) (occurrencePath φ o))[0] :=
+    match wire (crossingSites φ) (occurrencePath φ o), hwpos with | _ :: _, _ => rfl
+  have hp : (occurrencePath φ o).head? = _ := (PlanarCompile.occurrencePath_endpoints ho).1
   rw [List.head?_eq_getElem?, List.getElem?_eq_getElem (by omega)] at hp
-  have hp' : (occurrencePath φ o)[0] = Layout.center (φ.distinctVars.idxOf o.lit.1) :=
-    Option.some.inj hp
-  have hret : Layout.center (φ.distinctVars.idxOf o.lit.1) ∈
-      (occurrencePath φ o).dropLast := by
-    rw [← hp']
-    have hdrop : 0 < (occurrencePath φ o).dropLast.length := by
-      simp only [List.length_dropLast]
-      omega
-    rw [← List.getElem_dropLast hdrop]
+  have hp' := Option.some.inj hp
+  have hret : Layout.center (φ.distinctVars.idxOf o.lit.1) ∈ (occurrencePath φ o).dropLast := by
+    rw [← hp', ← List.getElem_dropLast (by simp only [List.length_dropLast]; omega)]
     exact List.getElem_mem _
   have hord := (mem_ordinaryCells φ _).2
     ⟨⟨_, PlanarCompile.occurrencePath_mem_paths ho, hret⟩,
       PlanarCompile.source_center_not_crossing ho⟩
-  rw [hhead, getElem_wire _ _ 0 (by omega)]
-  simp only [Nat.zero_sub]
-  rw [List.getD_eq_getElem _ _ (by omega), hp']
+  rw [hhead, getElem_wire _ _ 0 (by omega), Nat.zero_sub, List.getD_eq_getElem _ _ (by omega), hp']
   exact ordinary_port_value h hord _ 0
 
 /-- Every actual entry and exit along an occurrence wire has exactly its source value. -/
@@ -224,11 +202,10 @@ theorem wire_values_source {φ : CNF ℕ}
         σ (c lane).2 = sourceValue φ σ o.lit.1 := by
   let fallback : PairedWire.Cell Variable := fun _ => (((0, 0), Sum.inl (0, 0)),
     ((0, 0), Sum.inl (0, 0)))
-  have hl := ((eval_rawFormula_iff φ σ).1 h).2.2.2 o ho
-  rw [map_fst_links] at hl
-  have he := PairedWire.agree_head_of_ne_nil σ fallback _ (wire_ne_nil ho)
-    (wire_cells_agree hw hv h o ho) hl
-  rwa [wire_first_value h ho fallback] at he
+  have hl := map_fst_links (crossingSites φ) (occurrencePath φ o) ▸
+    ((eval_rawFormula_iff φ σ).1 h).2.2.2 o ho
+  simpa only [wire_first_value h ho fallback] using
+    PairedWire.agree_head_of_ne_nil σ fallback _ (wire_ne_nil ho) (wire_cells_agree hw hv h o ho) hl
 
 /-- Constant values along a nonempty retained wire determine its final literal. -/
 theorem lastLiteral_value_of_wire (sites : List Point) (r : Route) (positive value : Bool)
@@ -237,17 +214,13 @@ theorem lastLiteral_value_of_wire (sites : List Point) (r : Route) (positive val
       σ (c lane).1 = value ∧ σ (c lane).2 = value) :
     σ (lastLiteral sites r positive).1.1 = value := by
   have hi : r.length - 2 < r.length - 1 := by omega
+  have hlt1 : r.length - 1 < r.length := by omega
   have hwi : r.length - 2 < (wire sites r).length := by rwa [length_wire]
-  have hc := hcompat _ (List.getElem_mem hwi)
-  rw [getElem_wire _ _ _ hi] at hc
   have hnext : r.length - 2 + 1 = r.length - 1 := by omega
-  have hget (d : Point) : r.getD (r.length - 1) d = r[r.length - 1] :=
-    List.getD_eq_getElem _ _ (by omega)
-  simp only [hnext, hget] at hc
-  have hne : r ≠ [] := by intro he; rw [he] at hlen; simp at hlen
-  unfold lastLiteral
-  rw [List.getD_eq_getElem _ _ (by omega), List.getLastD_eq_getElem _ _ hne]
-  exact (hc _).2
+  rw [lastLiteral, List.getD_eq_getElem _ _ (hi.trans hlt1),
+    List.getLastD_eq_getElem _ _ (List.ne_nil_of_length_pos (Nat.zero_lt_of_lt hlt1))]
+  simpa only [getElem_wire _ _ _ hi, hnext, List.getD_eq_getElem _ _ hlt1] using
+    (hcompat _ (List.getElem_mem hwi) _).2
 
 /-- The literal emitted at an occurrence has precisely its source variable's value. -/
 theorem lastLiteral_value {φ : CNF ℕ}
@@ -276,25 +249,22 @@ theorem eval_originalClauses_of_values (φ : CNF ℕ) (sites : List Point)
       calc
         _ = c.1.zipIdx.map (fun l => Literal.eval τ l.1) := by
           rw [List.map_map]
-          apply List.map_congr_left
-          intro l hl
-          have ho := mk_mem_occurrences_of_mem_zipIdx hc hl
-          simp only [Function.comp_def, Literal.eval]
-          rw [hvalues _ ho]
+          refine List.map_congr_left fun l hl => ?_
+          simp only [Function.comp_def, Literal.eval,
+            hvalues _ (mk_mem_occurrences_of_mem_zipIdx hc hl)]
           rfl
         _ = _ := map_zipIdx_fst (Literal.eval τ) c.1
-    have he := congrArg (fun bs : List Bool => bs.any id) hm
-    simpa only [List.any_map, Function.comp_def, id_eq, Clause.eval] using he
+    simpa only [List.any_map, Function.comp_def, id_eq, Clause.eval] using
+      congrArg (List.any · id) hm
   have hm : ((originalClauses φ sites).map Prod.fst).map (Clause.eval σ) =
       φ.map (Clause.eval τ) := by
     calc
       _ = φ.zipIdx.map (fun c => Clause.eval τ c.1) := by
         simp only [originalClauses, List.map_map, Function.comp_def]
-        apply List.map_congr_left
-        exact hc
+        exact List.map_congr_left hc
       _ = _ := map_zipIdx_fst (Clause.eval τ) φ
-  have he := congrArg (fun bs : List Bool => bs.all id) hm
-  simpa only [List.all_map, Function.comp_def, id_eq, CNF.eval] using he
+  simpa only [List.all_map, Function.comp_def, id_eq, CNF.eval] using
+    congrArg (List.all · id) hm
 
 /-- Every satisfying output assignment projects to a satisfying source assignment. -/
 theorem eval_source_of_rawFormula {φ : CNF ℕ}
@@ -344,20 +314,12 @@ theorem exists_compatible_assignment {φ : CNF ℕ}
       (∀ p ∈ crossingSites φ,
         PairedCrossover.formula.eval (fun v => σ (p, Sum.inr v)) = true) := by
   obtain ⟨σ, hcompat, hcross⟩ := PlanarCompile.exists_compatible_assignment hw hv τ
-  refine ⟨liftAssignment σ, ?_, ?_, ?_⟩
-  · intro o ho c hc lane
-    unfold wire at hc
-    obtain ⟨⟨p, k⟩, hpk, rfl⟩ := List.mem_map.mp hc
-    dsimp only
-    rw [liftAssignment_signal _ σ hcross, liftAssignment_signal _ σ hcross]
-    apply hcompat o ho
-      (PlanarCompile.signal (crossingSites φ) p ((occurrencePath φ o).getD (k - 1) p),
-        PlanarCompile.signal (crossingSites φ) p ((occurrencePath φ o).getD (k + 1) p))
-    exact List.mem_map.mpr ⟨(p, k), hpk, rfl⟩
-  · intro p _
-    exact OrdinaryRing.eval_constant _
-  · intro p _
-    exact PairedCrossover.eval_canonicalExtension _ _
+  refine ⟨liftAssignment σ, ?_, fun _ _ => OrdinaryRing.eval_constant _,
+    fun _ _ => PairedCrossover.eval_canonicalExtension _ _⟩
+  intro o ho c hc lane
+  obtain ⟨⟨p, k⟩, hpk, rfl⟩ := List.mem_map.mp hc
+  simpa only [liftAssignment_signal _ σ hcross] using
+    hcompat o ho _ (List.mem_map.mpr ⟨(p, k), hpk, rfl⟩)
 
 /-- Compatible local assignments satisfy the actual output if the source holds. -/
 theorem eval_rawFormula_of_compatible {φ : CNF ℕ} (τ : ℕ → Bool) (σ : Variable → Bool)
@@ -369,20 +331,11 @@ theorem eval_rawFormula_of_compatible {φ : CNF ℕ} (τ : ℕ → Bool) (σ : V
     (hcross : ∀ p ∈ crossingSites φ,
       PairedCrossover.formula.eval (fun v => σ (p, Sum.inr v)) = true)
     (h : φ.eval τ = true) : (rawFormula φ).eval σ = true := by
-  apply (eval_rawFormula_iff φ σ).2
-  refine ⟨?_, hord, hcross, ?_⟩
-  · rw [eval_originalClauses_of_values φ (crossingSites φ) σ τ ?_]
-    · exact h
-    · intro o ho
-      exact lastLiteral_value_of_wire _ _ _ _ σ
-        (PlanarCompile.occurrencePath_length_ge_two ho) (hcompat o ho)
-  · intro o ho
-    rw [map_fst_links]
+  refine (eval_rawFormula_iff φ σ).2 ⟨?_, hord, hcross, fun o ho => ?_⟩
+  · rwa [eval_originalClauses_of_values φ (crossingSites φ) σ τ fun o ho =>
+      lastLiteral_value_of_wire _ _ _ _ σ (PlanarCompile.occurrencePath_length_ge_two ho)
+        (hcompat o ho)]
+  · rw [map_fst_links]
     exact PairedWire.eval_links_of_constant σ (τ o.lit.1) _ (hcompat o ho)
-
-
-
-
-
 
 end Cslib.Complexity.SAT.ParsimoniousPlanar

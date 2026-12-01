@@ -335,10 +335,7 @@ theorem computableInPolyTime_savitchVerifier :
     Turing.MultiTapeTM.ComputableInPolyTime (savitchVerifier (enc := enc) ntm c d)
       (encPair enc encBits)
       encBool := by
-  have hword : ComputableInPolyTime (fun x : α × List Bool => enc x.1) (encPair enc encBits)
-      encBits :=
-    (ComputableInPolyTime.of_eq (encOut := encBits) fun _ => rfl).comp
-      (ComputableInPolyTime.fst enc encBits)
+  have hword := (ComputableInPolyTime.fst enc encBits).encoding_comp
   have hwidth : ComputableInPolyTime (fun x : α × List Bool => ntm.codeWidth c d (enc x.1))
       (encPair enc encBits) encUnary :=
     (MultiTapeNTM.computableInPolyTime_codeWidth c d).comp (ComputableInPolyTime.fst enc encBits)
@@ -401,10 +398,9 @@ theorem exists_isGameVerifier_of_mem_PSPACE (h : A ∈ PSPACE enc) :
     Nat.mul_le_mul_left 2 (hr a)
   rw [(hA.recognizesInSpace a).2,
     ← MultiTapeNTM.savitchDecide_eq_true_iff (hA.recognizesInSpace a).1 (hcd a),
-    MultiTapeNTM.savitchDecide,
-    savitch_eq, ← Nat.add_sub_cancel' hle, List.replicate_add, alternation_append_iff
-      fun z => by rw [Cslib.Complexity.sum_replicate_one, savitchVerifier, savitchVerifier,
-        midpointGame_take]]
+    MultiTapeNTM.savitchDecide, ← Nat.add_sub_cancel' hle, List.replicate_add,
+    alternation_append_iff fun z => by
+      rw [Cslib.Complexity.sum_replicate_one, savitchVerifier, savitchVerifier, midpointGame_take]]
   exact (alternation_midpointGame_iff _ _ _).symm
 
 /-- **`PSPACE ⊆ AP`** [Chandra, Kozen and Stockmeyer][ChandraKozenStockmeyer1981]: a problem in

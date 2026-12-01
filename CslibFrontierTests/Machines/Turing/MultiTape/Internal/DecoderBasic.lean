@@ -15,14 +15,17 @@ example {α : Type} (a : α ↪ List Bool) (D : Decoder a) (w : List Bool) (n : 
     Decoder.bits.decode w = w ∧
     Decoder.bool.decode [] = false ∧
     Decoder.bool.decode (true :: w) = true ∧
+    Decoder.unit.decode [] = () ∧
+    Decoder.unit.decode (true :: w) = () ∧
     Decoder.unary.decode [false, true, false] = 3 ∧
     Decoder.unary.decode (encUnary n) = n ∧
     ComputableInPolyTime Decoder.bool.decode encBits encBool ∧
+    ComputableInPolyTime Decoder.unit.decode encBits encUnit ∧
     (∃ d e, ComputableInDegree D.decode encBits a d e) ∧
     ComputableInPolyTime D.decode encBits a ∧
     (Decoder.map D id id (fun _ => rfl) (fun _ => rfl)).decode = D.decode :=
-  ⟨rfl, rfl, rfl, rfl, rfl, Decoder.unary.decode_enc n, Decoder.bool.computableInPolyTime,
-    D.computable, by fun_prop, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, Decoder.unary.decode_enc n, Decoder.bool.computableInPolyTime,
+    Decoder.unit.computableInPolyTime, D.computable, by fun_prop, rfl⟩
 
 open Lean Elab Command in
 run_cmd do

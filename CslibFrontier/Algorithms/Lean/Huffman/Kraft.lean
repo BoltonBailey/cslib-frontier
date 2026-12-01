@@ -36,9 +36,12 @@ codes and from real probability weights to arbitrary ordered additive commutativ
    characterization.
 3. **McMillan tree reduction (`exists_codeTree_of_isUniquelyDecodable`)**: combining Mathlib's
    `IsUniquelyDecodable.finsetSum_one_div_card_pow_length_le_one` with the binary Kraft converse and
-   `treeOfCodebook`, every finite injective uniquely decodable binary code admits a full binary
-   `CodeTree α` whose weighted path length is at most that of the original code over any ordered
-   additive commutative monoid `β`.
+   `treeOfCodebook`, every finite injective uniquely decodable binary code on at least two symbols
+   (`2 ≤ syms.length`) admits a full binary `CodeTree α` whose codebook is itself
+   `InformationTheory.IsUniquelyDecodable` and whose weighted path length is at most that of the
+   original code over any ordered additive commutative monoid `β`. (For a single symbol, the unique
+   full binary `CodeTree.leaf a` has `codewordSet = {[]}`, which is `IsPrefixFree` in Mathlib but
+   not `IsUniquelyDecodable`.)
 
 ## Main definitions
 
@@ -56,9 +59,9 @@ codes and from real probability weights to arbitrary ordered additive commutativ
   (`∃` injective prefix-free binary code of lengths `ℓ` `↔ ∑ a ∈ s, (1 / 2 : ℝ) ^ ℓ a ≤ 1`).
 * `Cslib.Algorithms.Lean.Huffman.exists_codeTree_of_isPrefixFree`: every nonempty finite injective
   prefix-free binary code is dominated in weighted path length by a full `CodeTree α`.
-* `Cslib.Algorithms.Lean.Huffman.exists_codeTree_of_isUniquelyDecodable`: every nonempty finite
-  injective uniquely decodable binary code is dominated in weighted path length by a full
-  `CodeTree α`.
+* `Cslib.Algorithms.Lean.Huffman.exists_codeTree_of_isUniquelyDecodable`: every finite injective
+  uniquely decodable binary code on at least two symbols (`2 ≤ syms.length`) is dominated in
+  weighted path length by a full `CodeTree α` whose own codebook is uniquely decodable.
 
 ## References
 
@@ -99,9 +102,7 @@ private theorem foldl_bitStep_eq (bs : List Bool) (acc : ℕ) :
 
 theorem natOfBits_append (u v : List Bool) :
     natOfBits (u ++ v) = natOfBits u * 2 ^ v.length + natOfBits v := by
-  unfold natOfBits
-  rw [List.foldl_append]
-  exact foldl_bitStep_eq v (natOfBits u)
+  rw [natOfBits, List.foldl_append, foldl_bitStep_eq, ← natOfBits]
 
 theorem natOfBits_lt_two_pow (bs : List Bool) : natOfBits bs < 2 ^ bs.length := by
   induction bs with
@@ -115,9 +116,7 @@ theorem natOfBits_lt_two_pow (bs : List Bool) : natOfBits bs < 2 ^ bs.length := 
 theorem natOfBits_bitsOfNat {k q : ℕ} (hq : q < 2 ^ k) :
     natOfBits (bitsOfNat k q) = q := by
   induction k generalizing q with
-  | zero =>
-    simp only [Nat.pow_zero, Nat.lt_one_iff] at hq
-    subst hq; rfl
+  | zero => exact (Nat.lt_one_iff.mp hq).symm
   | succ k ih =>
     rw [Nat.pow_succ] at hq
     have hbit : natOfBits [decide (q % 2 = 1)] = q % 2 := by grind [natOfBits]
@@ -140,13 +139,11 @@ private theorem dyadicStart_bounds_of_prefix {L : ℕ} {c₁ c₂ : List Bool}
     unfold dyadicStart
     rw [natOfBits_append, List.length_append, hsub, Nat.pow_add]
     ring
-  have hmul : (natOfBits t + 1) * 2 ^ (L - (c₁.length + t.length)) ≤ 2 ^ (L - c₁.length) := by
+  have hlt : natOfBits t * 2 ^ (L - (c₁.length + t.length)) < 2 ^ (L - c₁.length) := by
     rw [hsub, Nat.pow_add]
-    exact Nat.mul_le_mul_right _ (natOfBits_lt_two_pow t)
-  have hpos : 0 < 2 ^ (L - (c₁.length + t.length)) := Nat.two_pow_pos _
+    exact Nat.mul_lt_mul_of_pos_right (natOfBits_lt_two_pow t) (Nat.two_pow_pos _)
   rw [hexp]
-  rw [Nat.add_mul, Nat.one_mul] at hmul
-  exact ⟨Nat.le_add_right _ _, by omega⟩
+  exact ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hlt _⟩
 
 /-! ## Constructive binary Kraft converse -/
 
@@ -168,10 +165,7 @@ theorem length_snd_of_mem_kraftAssign {α : Type*} {L : ℕ} {ℓ : α → ℕ} 
     p.2.length = ℓ p.1 := by
   induction xs generalizing offset with
   | nil => cases hp
-  | cons a xs ih =>
-    rcases List.mem_cons.mp hp with rfl | htail
-    · simp [length_bitsOfNat]
-    · exact ih htail
+  | cons a xs ih => exact (List.mem_cons.mp hp).elim (fun h => by simp [h]) ih
 
 private theorem kraftAssign_spec {α : Type*} {L : ℕ} {ℓ : α → ℕ} (xs : List α) (offset : ℕ)
     (hL : ∀ x ∈ xs, ℓ x ≤ L)
@@ -209,14 +203,10 @@ private theorem kraftAssign_spec {α : Type*} {L : ℕ} {ℓ : α → ℕ} (xs :
       rcases hp with rfl | htail
       · dsimp only; rw [hca_start]; exact ⟨le_rfl, by omega⟩
       · rcases hbds p htail with ⟨hlo, hhi⟩; exact ⟨by omega, by omega⟩
-    · simp only [kraftAssign, List.map_cons, List.pairwise_cons]
-      refine ⟨?_, hpw_tail⟩
-      intro c hc
-      rcases List.mem_map.mp hc with ⟨p, hp, rfl⟩
-      have hp_L : p.2.length ≤ L := by
-        rw [length_snd_of_mem_kraftAssign hp]
-        exact hL' p.1 (map_fst_kraftAssign L ℓ (offset + 2 ^ (L - ℓ a)) xs ▸
-          List.mem_map.mpr ⟨p, hp, rfl⟩)
+    · simp only [kraftAssign, List.map_cons, List.pairwise_cons, List.forall_mem_map]
+      refine ⟨fun p hp => ?_, hpw_tail⟩
+      have hp_L : p.2.length ≤ L := (length_snd_of_mem_kraftAssign hp).symm ▸
+        hL' p.1 (map_fst_kraftAssign L ℓ (offset + 2 ^ (L - ℓ a)) xs ▸ List.mem_map_of_mem hp)
       rcases hbds p hp with ⟨hp_lo, _⟩
       exact ⟨fun h => by
           have := (dyadicStart_bounds_of_prefix h hp_L).2
@@ -239,15 +229,13 @@ theorem exists_isPrefixFree_of_kraft_nat {α : Type*} (s : Finset α) (ℓ : α 
   let sorted := s.toList.mergeSort (fun a b => decide (ℓ a ≤ ℓ b))
   have hperm : sorted.Perm s.toList := List.mergeSort_perm s.toList _
   have hpw_sorted : sorted.Pairwise (fun a b => ℓ a ≤ ℓ b) := by
-    have htot : ∀ a b, (decide (ℓ a ≤ ℓ b) || decide (ℓ b ≤ ℓ a)) = true := by grind
-    have htr : ∀ a b c, decide (ℓ a ≤ ℓ b) = true → decide (ℓ b ≤ ℓ c) = true →
-        decide (ℓ a ≤ ℓ c) = true := by grind
-    simpa [decide_eq_true_eq] using List.pairwise_mergeSort htr htot s.toList
+    simpa [decide_eq_true_eq] using List.pairwise_mergeSort (le := fun a b => decide (ℓ a ≤ ℓ b))
+      (fun a b c => by grind)
+      (fun a b => by grind) s.toList
   have hL_sorted : ∀ a ∈ sorted, ℓ a ≤ L := fun a ha =>
     hL a (Finset.mem_toList.mp (hperm.subset ha))
   have hsum_sorted : 0 + (sorted.map fun x => 2 ^ (L - ℓ x)).sum ≤ 2 ^ L := by
-    rw [Nat.zero_add, (hperm.map _).sum_eq]
-    simpa using hkraft
+    simpa [(hperm.map _).sum_eq] using hkraft
   let pairs := kraftAssign L ℓ 0 sorted
   have hspec := (kraftAssign_spec sorted 0 hL_sorted hpw_sorted (fun _ _ => Nat.dvd_zero _)
     hsum_sorted).2
@@ -258,27 +246,22 @@ theorem exists_isPrefixFree_of_kraft_nat {α : Type*} (s : Finset α) (ℓ : α 
     | none => []
   have hcode_mem : ∀ a ∈ s, (a, code a) ∈ pairs := by
     intro a ha
-    have ha_fst : a ∈ pairs.map Prod.fst := hfst ▸ hperm.symm.subset (Finset.mem_toList.mpr ha)
-    rcases List.mem_map.mp ha_fst with ⟨p, hp, rfl⟩
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp (hfst ▸ hperm.symm.subset (Finset.mem_toList.mpr ha))
     cases hfind : pairs.find? (fun q => q.1 == p.1) with
     | none => exact absurd (List.find?_eq_none.mp hfind p hp) (by simp)
     | some q =>
-      have hq1 : q.1 = p.1 := by simpa using List.find?_some hfind
-      dsimp only [code]; rw [hfind, ← hq1]
-      exact List.mem_of_find?_eq_some hfind
-  have hinj_pairs : ∀ {a b : α}, a ∈ s → b ∈ s → code a = code b → a = b := by
-    intro a b ha hb hEq
-    by_contra hne
-    have hrel := CodeTree.pairwise_rel_of_ne (fun h => ⟨h.2, h.1⟩) (List.pairwise_map.mp hspec)
-      (hcode_mem a ha) (hcode_mem b hb) (fun h => hne (Prod.mk.inj h).1)
-    exact hrel.1 (hEq ▸ List.prefix_refl _)
-  refine ⟨code, fun a ha b hb hEq => hinj_pairs ha hb hEq, ?_, ?_⟩
-  · rintro _ ⟨a, ha, rfl⟩ _ ⟨b, hb, rfl⟩ hpref
-    by_contra hne
-    exact (CodeTree.pairwise_rel_of_ne (fun h => ⟨h.2, h.1⟩) hspec
-      (List.mem_map.mpr ⟨_, hcode_mem a ha, rfl⟩)
-      (List.mem_map.mpr ⟨_, hcode_mem b hb, rfl⟩) hne).1 hpref
-  · exact fun a ha => length_snd_of_mem_kraftAssign (hcode_mem a ha)
+      obtain ⟨q1, q2⟩ := q
+      obtain rfl : q1 = p.1 := by simpa using List.find?_some hfind
+      simpa only [code, hfind] using List.mem_of_find?_eq_some hfind
+  have : Std.Symm (fun (p q : α × List Bool) => ¬ p.2 <+: q.2 ∧ ¬ q.2 <+: p.2) :=
+    ⟨fun _ _ h => ⟨h.2, h.1⟩⟩
+  have hnc : ∀ {a b : α}, a ∈ s → b ∈ s → code a <+: code b → a = b := fun ha hb hpref =>
+    by_contra fun hne => ((List.pairwise_map.mp hspec).forall (hcode_mem _ ha) (hcode_mem _ hb)
+      (fun h => hne (Prod.mk.inj h).1)).1 hpref
+  refine ⟨code, fun _ ha _ hb hEq => hnc ha hb (hEq ▸ List.prefix_refl _), ?_,
+    fun a ha => length_snd_of_mem_kraftAssign (hcode_mem a ha)⟩
+  rintro _ ⟨_, ha, rfl⟩ _ ⟨_, hb, rfl⟩ hpref
+  exact congrArg code (hnc ha hb hpref)
 
 /-- **Binary Kraft Theorem** ([Kraft1949]; [CoverThomas2006], Theorem 5.2.1 specialized to binary
 alphabet `Bool`, $D = 2$, on finite codebooks `s : Finset α`): a finite symbol set `s` admits an
@@ -297,33 +280,18 @@ theorem exists_isPrefixFree_iff_kraft_le_one {α : Type*} (s : Finset α) (ℓ :
         ((s.image code : Finset (List Bool)) : Set (List Bool)) := by
       simpa [Finset.coe_image] using hpf
     have hkraft := hS.finsetSum_one_div_card_pow_length_le_one
-    have hcard : (Fintype.card Bool : ℝ) = 2 := by simp
-    rw [hcard, Finset.sum_image (fun a ha b hb hEq => hinj ha hb hEq)] at hkraft
+    rw [Fintype.card_bool, Nat.cast_ofNat, Finset.sum_image hinj] at hkraft
     exact (Finset.sum_congr rfl fun a ha => by rw [hlen a ha]).symm.trans_le hkraft
   · intro hkraft
     let L : ℕ := s.sup ℓ
     have hL : ∀ a ∈ s, ℓ a ≤ L := fun _ ha => Finset.le_sup ha
-    have hnat : (∑ a ∈ s, 2 ^ (L - ℓ a)) ≤ 2 ^ L := by
-      have hcast_mul : ∀ t : Finset α, (∀ a ∈ t, ℓ a ≤ L) →
-          ((∑ a ∈ t, 2 ^ (L - ℓ a) : ℕ) : ℝ) = (2 : ℝ) ^ L * ∑ a ∈ t, (1 / 2 : ℝ) ^ ℓ a := by
-        intro t ht
-        induction t using Finset.induction_on with
-        | empty => simp
-        | insert a t ha ih =>
-          rw [Finset.sum_insert ha, Nat.cast_add, Finset.sum_insert ha,
-            ih fun x hx => ht x (Finset.mem_insert_of_mem hx), mul_add]
-          congr 1
-          have hpow : (2 : ℝ) ^ L = (2 : ℝ) ^ (L - ℓ a) * (2 : ℝ) ^ ℓ a := by
-            rw [← pow_add, Nat.sub_add_cancel (ht a (Finset.mem_insert_self a t))]
-          push_cast
-          rw [hpow, mul_assoc, ← mul_pow]
-          norm_num
-      have hreal : ((∑ a ∈ s, 2 ^ (L - ℓ a) : ℕ) : ℝ) ≤ ((2 ^ L : ℕ) : ℝ) := by
-        rw [hcast_mul s hL]
-        push_cast
-        nlinarith [pow_nonneg (by norm_num : (0 : ℝ) ≤ 2) L]
-      exact_mod_cast hreal
-    exact exists_isPrefixFree_of_kraft_nat s ℓ L hL hnat
+    refine exists_isPrefixFree_of_kraft_nat s ℓ L hL ?_
+    have hcast_mul : ((∑ a ∈ s, 2 ^ (L - ℓ a) : ℕ) : ℝ) =
+        (2 : ℝ) ^ L * ∑ a ∈ s, (1 / 2 : ℝ) ^ ℓ a := by
+      change (Nat.castAddMonoidHom ℝ) _ = (AddMonoidHom.mulLeft ((2 : ℝ) ^ L)) _
+      rw [map_sum, map_sum]
+      exact Finset.sum_congr rfl fun a ha => by simp [pow_sub₀ (2 : ℝ) two_ne_zero (hL a ha)]
+    exact_mod_cast hcast_mul.trans_le (mul_le_of_le_one_right (by positivity) hkraft)
 
 /-! ## Prefix-free codebook compaction to `CodeTree` and McMillan reduction -/
 
@@ -379,23 +347,23 @@ private theorem codebookBitLength_filterMap_add_le {α : Type*} (bit : Bool)
     rcases p with ⟨a, _ | ⟨b, bs⟩⟩
     · simp only [List.filterMap_cons, codebookBitLength, List.map_cons, List.sum_cons] at ih ⊢
       omega
-    · by_cases hb : b = bit
-      · simp only [List.filterMap_cons, hb, beq_self_eq_true, ↓reduceIte, codebookBitLength,
-          List.map_cons, List.sum_cons, List.length_cons] at ih ⊢
-        omega
-      · simp only [List.filterMap_cons, beq_false_of_ne hb, Bool.false_eq_true, ↓reduceIte,
-          codebookBitLength, List.map_cons, List.sum_cons] at ih ⊢
-        omega
+    · by_cases hb : b = bit <;> simp [hb, codebookBitLength] at ih ⊢ <;> omega
 
-private theorem codebookBitLength_leftChildren_add_le {α : Type*} (ps : List (α × List Bool)) :
-    codebookBitLength (leftChildren ps) + (leftChildren ps).length ≤ codebookBitLength ps := by
-  rw [leftChildren_eq_filterMap]
-  exact codebookBitLength_filterMap_add_le false ps
+private theorem codebookBitLength_lt_of_leftChildren_eq {α : Type*} {ps : List (α × List Bool)}
+    {p : α × List Bool} {l : List (α × List Bool)} (h : leftChildren ps = p :: l) :
+    codebookBitLength (p :: l) < codebookBitLength ps := by
+  have := codebookBitLength_filterMap_add_le false ps
+  rw [← leftChildren_eq_filterMap, h] at this
+  simp only [List.length_cons] at this
+  omega
 
-private theorem codebookBitLength_rightChildren_add_le {α : Type*} (ps : List (α × List Bool)) :
-    codebookBitLength (rightChildren ps) + (rightChildren ps).length ≤ codebookBitLength ps := by
-  rw [rightChildren_eq_filterMap]
-  exact codebookBitLength_filterMap_add_le true ps
+private theorem codebookBitLength_lt_of_rightChildren_eq {α : Type*} {ps : List (α × List Bool)}
+    {p : α × List Bool} {l : List (α × List Bool)} (h : rightChildren ps = p :: l) :
+    codebookBitLength (p :: l) < codebookBitLength ps := by
+  have := codebookBitLength_filterMap_add_le true ps
+  rw [← rightChildren_eq_filterMap, h] at this
+  simp only [List.length_cons] at this
+  omega
 
 /-- Compact a binary codebook `pairs : List (α × List Bool)` into a full binary `CodeTree α` by
 recursively branching on first bits and contracting unary internal nodes. -/
@@ -406,70 +374,47 @@ def treeOfCodebook {α : Type*} : List (α × List Bool) → Option (CodeTree α
     match hL : leftChildren (p₁ :: p₂ :: rest), hR : rightChildren (p₁ :: p₂ :: rest) with
     | [], [] => foldLeaves ((p₁ :: p₂ :: rest).map Prod.fst)
     | l₁ :: ls, [] =>
-      have : codebookBitLength (l₁ :: ls) < codebookBitLength (p₁ :: p₂ :: rest) := by
-        have h := codebookBitLength_leftChildren_add_le (p₁ :: p₂ :: rest)
-        rw [hL] at h
-        simp only [List.length_cons] at h
-        omega
+      have := codebookBitLength_lt_of_leftChildren_eq hL
       treeOfCodebook (l₁ :: ls)
     | [], r₁ :: rs =>
-      have : codebookBitLength (r₁ :: rs) < codebookBitLength (p₁ :: p₂ :: rest) := by
-        have h := codebookBitLength_rightChildren_add_le (p₁ :: p₂ :: rest)
-        rw [hR] at h
-        simp only [List.length_cons] at h
-        omega
+      have := codebookBitLength_lt_of_rightChildren_eq hR
       treeOfCodebook (r₁ :: rs)
     | l₁ :: ls, r₁ :: rs => do
-      have : codebookBitLength (l₁ :: ls) < codebookBitLength (p₁ :: p₂ :: rest) := by
-        have h := codebookBitLength_leftChildren_add_le (p₁ :: p₂ :: rest)
-        rw [hL] at h
-        simp only [List.length_cons] at h
-        omega
-      have : codebookBitLength (r₁ :: rs) < codebookBitLength (p₁ :: p₂ :: rest) := by
-        have h := codebookBitLength_rightChildren_add_le (p₁ :: p₂ :: rest)
-        rw [hR] at h
-        simp only [List.length_cons] at h
-        omega
+      have := codebookBitLength_lt_of_leftChildren_eq hL
+      have := codebookBitLength_lt_of_rightChildren_eq hR
       let tl ← treeOfCodebook (l₁ :: ls)
       let tr ← treeOfCodebook (r₁ :: rs)
       pure (.branch tl tr)
 termination_by pairs => codebookBitLength pairs
+
+private theorem eq_of_filterMap_child {α : Type*} {bit : Bool} {p q : α × List Bool}
+    (h : (p.2.casesOn none fun b bs => if b == bit then some (p.1, bs) else none) = some q) :
+    p = (q.1, bit :: q.2) := by
+  rcases p with ⟨a, _ | ⟨b, bs⟩⟩
+  · simp at h
+  · simp only [Option.ite_none_right_eq_some, beq_iff_eq, Option.some.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    rfl
 
 private theorem mem_filterMap_children_imp {α : Type*} {bit : Bool} {ps : List (α × List Bool)}
     {q : α × List Bool}
     (hq : q ∈ ps.filterMap fun p =>
       p.2.casesOn none fun b bs => if b == bit then some (p.1, bs) else none) :
     (q.1, bit :: q.2) ∈ ps := by
-  rcases List.mem_filterMap.mp hq with ⟨⟨a, _ | ⟨b, bs⟩⟩, hp, h⟩
-  · simp at h
-  · by_cases hb : b = bit
-    · simp only [hb, beq_self_eq_true, ↓reduceIte, Option.some.injEq] at h
-      rcases h with ⟨rfl, rfl⟩
-      simpa [hb] using hp
-    · simp only [beq_false_of_ne hb, Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at h
+  obtain ⟨p, hp, h⟩ := List.mem_filterMap.mp hq
+  exact eq_of_filterMap_child h ▸ hp
 
 private theorem pairwise_filterMap_children {α : Type*} (bit : Bool) {ps : List (α × List Bool)}
     (hinc : (ps.map Prod.snd).Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁)) :
     ((ps.filterMap fun p =>
       p.2.casesOn none fun b bs => if b == bit then some (p.1, bs) else none).map
       Prod.snd).Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁) := by
-  induction ps with
-  | nil => simp
-  | cons p ps ih =>
-    simp only [List.map_cons, List.pairwise_cons] at hinc
-    rcases p with ⟨a, _ | ⟨b, bs⟩⟩
-    · exact ih hinc.2
-    · by_cases hb : b = bit
-      · simp only [List.filterMap_cons, hb, beq_self_eq_true, ↓reduceIte, List.map_cons,
-          List.pairwise_cons]
-        refine ⟨?_, ih hinc.2⟩
-        intro c hc
-        rcases List.mem_map.mp hc with ⟨q, hq, rfl⟩
-        have hrel := hinc.1 _ (List.mem_map.mpr ⟨_, mem_filterMap_children_imp hq, rfl⟩)
-        exact ⟨fun hp => hrel.1 (List.cons_prefix_cons.mpr ⟨hb, hp⟩),
-          fun hp => hrel.2 (List.cons_prefix_cons.mpr ⟨hb.symm, hp⟩)⟩
-      · simp only [List.filterMap_cons, beq_false_of_ne hb, Bool.false_eq_true, ↓reduceIte]
-        exact ih hinc.2
+  apply List.pairwise_map.mpr
+  refine (List.pairwise_map.mp hinc).filterMap _ ?_
+  intro p p' hrel q hq q' hq'
+  rw [eq_of_filterMap_child hq, eq_of_filterMap_child hq'] at hrel
+  exact ⟨fun hp => hrel.1 (List.cons_prefix_cons.mpr ⟨rfl, hp⟩),
+    fun hp => hrel.2 (List.cons_prefix_cons.mpr ⟨rfl, hp⟩)⟩
 
 private theorem partition_children_of_ne_nil {α β : Type*} [AddCommMonoid β]
     (w : α → β) {ps : List (α × List Bool)} (hne : ∀ p ∈ ps, p.2 ≠ []) :
@@ -530,8 +475,7 @@ theorem treeOfCodebook_spec {α β : Type*} [AddCommMonoid β] [PartialOrder β]
     rw [hL, hR, List.append_nil] at hperm
     refine ⟨tl, htl, hpermL.trans hperm, ?_⟩
     rw [hcost, hL, hR, List.map_nil, List.sum_nil, add_zero]
-    exact le_add_of_le_of_nonneg hwplL (List.sum_nonneg fun x hx => by
-      rcases List.mem_map.mp hx with ⟨p, hp, rfl⟩; exact hw p hp)
+    exact le_add_of_le_of_nonneg hwplL (List.sum_nonneg (List.forall_mem_map.mpr hw))
   | case5 p₁ p₂ rest r₁ rs hL hR _ ih => -- right children only
     obtain ⟨tr, htr, hpermR, hwplR⟩ := ih (List.cons_ne_nil _ _)
       (hR ▸ rightChildren_eq_filterMap _ ▸ pairwise_filterMap_children true hinc)
@@ -541,8 +485,7 @@ theorem treeOfCodebook_spec {α β : Type*} [AddCommMonoid β] [PartialOrder β]
     rw [hL, hR, List.nil_append] at hperm
     refine ⟨tr, htr, hpermR.trans hperm, ?_⟩
     rw [hcost, hL, hR, List.map_nil, List.sum_nil, zero_add]
-    exact le_add_of_le_of_nonneg hwplR (List.sum_nonneg fun x hx => by
-      rcases List.mem_map.mp hx with ⟨p, hp, rfl⟩; exact hw p hp)
+    exact le_add_of_le_of_nonneg hwplR (List.sum_nonneg (List.forall_mem_map.mpr hw))
   | case6 p₁ p₂ rest l₁ ls r₁ rs hL hR _ _ ihL ihR => -- children on both sides
     obtain ⟨tl, htl, hpermL, hwplL⟩ := ihL (List.cons_ne_nil _ _)
       (hL ▸ leftChildren_eq_filterMap _ ▸ pairwise_filterMap_children false hinc)
@@ -578,55 +521,54 @@ theorem exists_codeTree_of_isPrefixFree {α β : Type*}
       T.weightedPathLength w ≤ (syms.map fun a => (code a).length • w a).sum := by
   let pairs := syms.map fun a => (a, code a)
   have hpairs_ne : pairs ≠ [] := fun hnil => hne (List.map_eq_nil_iff.mp hnil)
-  have hsnd : pairs.map Prod.snd = syms.map code := by
-    simp [pairs, List.map_map, Function.comp_def]
   have hinc : (pairs.map Prod.snd).Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁) := by
-    rw [hsnd, List.pairwise_map]
+    simp only [pairs, List.map_map, Function.comp_def, List.pairwise_map]
     refine hnodup.imp_of_mem fun {a b} ha hb hab => ?_
     have hcne : code a ≠ code b := fun hEq => hab (hinj ha hb hEq)
     exact ⟨fun hp => hcne (hpf _ ⟨a, ha, rfl⟩ _ ⟨b, hb, rfl⟩ hp),
       fun hp => hcne.symm (hpf _ ⟨b, hb, rfl⟩ _ ⟨a, ha, rfl⟩ hp)⟩
-  have hw_pairs : ∀ p ∈ pairs, 0 ≤ w p.1 := fun p hp => by
-    rcases List.mem_map.mp hp with ⟨a, ha, rfl⟩; exact hw a ha
-  rcases treeOfCodebook_spec hpairs_ne hinc hw_pairs with ⟨T, _, hperm, hwpl⟩
-  have hfst : pairs.map Prod.fst = syms := by simp [pairs, List.map_map, Function.comp_def]
-  have hcost : (pairs.map fun p => p.2.length • w p.1) =
-      syms.map fun a => (code a).length • w a := by
-    simp [pairs, List.map_map, Function.comp_def]
-  exact ⟨T, hfst ▸ hperm, hcost ▸ hwpl⟩
+  rcases treeOfCodebook_spec hpairs_ne hinc (List.forall_mem_map.mpr hw) with ⟨T, _, hperm, hwpl⟩
+  exact ⟨T, by simpa [pairs, List.map_map, Function.comp_def] using hperm,
+    by simpa [pairs, List.map_map, Function.comp_def] using hwpl⟩
 
 /-- **McMillan Code Tree Reduction** (derived from McMillan's forward inequality [McMillan1956] /
 [CoverThomas2006], Theorem 5.5.1 in Mathlib together with the finite binary Kraft converse of
-Theorem 5.2.1 and `exists_codeTree_of_isPrefixFree`): every nonempty finite injective uniquely
-decodable binary ($D = 2$) code on `syms` admits a full binary `CodeTree α` with the same leaf
-symbols and at most the same weighted path length under nonnegative weights over any ordered
-additive commutative monoid `β`. -/
+Theorem 5.2.1 and `exists_codeTree_of_isPrefixFree`): every finite injective uniquely decodable
+binary ($D = 2$) code on at least two distinct symbols (`2 ≤ syms.length`) admits a full binary
+`CodeTree α` with the same leaf symbols, a uniquely decodable codebook
+(`InformationTheory.IsUniquelyDecodable T.codewordSet`), and at most the same weighted path length
+under nonnegative weights over any ordered additive commutative monoid `β`.
+
+The hypothesis `2 ≤ syms.length` is necessary for the `CodeTree` representation: on a 1-symbol
+alphabet, the only full binary tree `CodeTree.leaf a` assigns the empty codeword `[]`
+(`codewordSet = {[]}`), which satisfies `InformationTheory.IsPrefixFree` in Mathlib but violates
+`InformationTheory.IsUniquelyDecodable.epsilon_notMem`, whereas every uniquely decodable 1-symbol
+code has length at least `1`. -/
 theorem exists_codeTree_of_isUniquelyDecodable {α β : Type*}
     [AddCommMonoid β] [PartialOrder β] [IsOrderedAddMonoid β]
-    {syms : List α} (hne : syms ≠ []) (hnodup : syms.Nodup)
+    {syms : List α} (h2 : 2 ≤ syms.length) (hnodup : syms.Nodup)
     {code : α → List Bool}
     (hinj : Set.InjOn code {a | a ∈ syms})
     (hud : InformationTheory.IsUniquelyDecodable (code '' {a | a ∈ syms}))
     {w : α → β} (hw : ∀ a ∈ syms, 0 ≤ w a) :
     ∃ T : CodeTree α,
       T.leaves.Perm syms ∧
+      InformationTheory.IsUniquelyDecodable T.codewordSet ∧
       T.weightedPathLength w ≤ (syms.map fun a => (code a).length • w a).sum := by
   classical
-  let s : Finset α := syms.toFinset
-  have hs_coe : (s : Set α) = {a | a ∈ syms} := by ext x; simp [s]
+  have hne : syms ≠ [] := List.ne_nil_of_length_pos (by omega)
   have hS_ud : InformationTheory.IsUniquelyDecodable
-      ((s.image code : Finset (List Bool)) : Set (List Bool)) := by
-    simpa [Finset.coe_image, hs_coe] using hud
+      ((syms.toFinset.image code : Finset (List Bool)) : Set (List Bool)) := by
+    simpa [Finset.coe_image, List.coe_toFinset] using hud
   have hmc := hS_ud.finsetSum_one_div_card_pow_length_le_one
-  have hcard : (Fintype.card Bool : ℝ) = 2 := by simp
-  rw [hcard, Finset.sum_image (fun a ha b hb hEq => hinj (hs_coe ▸ ha) (hs_coe ▸ hb) hEq)] at hmc
-  rcases (exists_isPrefixFree_iff_kraft_le_one s (fun a => (code a).length)).mpr hmc with
-    ⟨code', hinj', hpf', hlen'⟩
-  rw [hs_coe] at hinj' hpf'
+  rw [Fintype.card_bool, Nat.cast_ofNat,
+    Finset.sum_image ((List.coe_toFinset syms).symm ▸ hinj)] at hmc
+  rcases (exists_isPrefixFree_iff_kraft_le_one syms.toFinset (fun a => (code a).length)).mpr hmc
+    with ⟨code', hinj', hpf', hlen'⟩
+  rw [List.coe_toFinset] at hinj' hpf'
   rcases exists_codeTree_of_isPrefixFree hne hnodup hinj' hpf' hw with ⟨T, hperm, hwpl⟩
-  have hcost_eq : (syms.map fun a => (code' a).length • w a) =
-      syms.map fun a => (code a).length • w a :=
-    List.map_congr_left fun a ha => by rw [hlen' a (List.mem_toFinset.mpr ha)]
-  exact ⟨T, hperm, hcost_eq ▸ hwpl⟩
+  exact ⟨T, hperm, T.isUniquelyDecodable_codewordSet_iff.mpr (hperm.length_eq.symm ▸ h2), by
+    rwa [← List.map_congr_left fun a ha =>
+      congrArg (· • w a) (hlen' a (List.mem_toFinset.mpr ha))]⟩
 
 end Cslib.Algorithms.Lean.Huffman

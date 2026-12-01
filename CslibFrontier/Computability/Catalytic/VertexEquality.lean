@@ -55,8 +55,8 @@ Across all `64` excursions the caller retains only the phase in `Fin 64` and one
 whenever `n ≤ C_N * B` (`card_vertexCatState`, `vertexCatBits_le`).
 
 Like `Catalytic.Comparison`, this module formalizes the stepwise single-endpoint excursion contract,
-nested-excursion restoration invariance, and exact state-cardinality bit budgets; it is not a native
-Turing-machine space certificate.
+nested-excursion restoration invariance, and exact state-cardinality bit budgets. A
+Turing-machine space bound for nested tests is `Cslib.Catalytic.nestedVertexEq_inSpace`.
 
 ## Main definitions
 
@@ -162,11 +162,8 @@ theorem runExcursions_eq_run {m : ℕ} {α Cat Loc : Type*} (P : ExcursionProc m
 private theorem foldl_mapState {m : ℕ} {S₁ S₂ : Type*} (e : S₁ ≃ S₂)
     (g : S₁ → Fin m → S₁) (s : S₁) :
     Fin.foldl m (fun acc p ↦ e (g (e.symm acc) p)) (e s) = e (Fin.foldl m g s) := by
-  induction m generalizing s with
-  | zero => rfl
-  | succ m ih =>
-    simp only [Fin.foldl_succ, Equiv.symm_apply_apply]
-    exact ih (fun acc p ↦ g acc p.succ) (g s 0)
+  simp only [Fin.foldl_eq_finRange_foldl]
+  exact List.foldl_hom e fun acc p => by rw [Equiv.symm_apply_apply]
 
 @[simp] theorem run_mapState {m : ℕ} {α S₁ S₂ : Type*} (e : S₁ ≃ S₂)
     (P : ExcursionProc m α S₁) (x y : α) (s : S₂) :
@@ -285,11 +282,9 @@ theorem natChunkVec_eq_iff {q ℓ x y : ℕ} (hx : x < 2 ^ (ℓ * q)) (hy : y < 
   have hpow : (2 ^ q) ^ ℓ = 2 ^ (ℓ * q) := by rw [← pow_mul, Nat.mul_comm]
   obtain ⟨dx, hdx, hvx⟩ := Nat.exists_ofDigits_ofFn (hpow.symm ▸ hx)
   obtain ⟨dy, hdy, hvy⟩ := Nat.exists_ofDigits_ofFn (hpow.symm ▸ hy)
-  have hdx_eq : dx = natChunkVec q ℓ x := funext fun i ↦ by
-    rw [natChunkVec, Cslib.Radix.digit_eq_div_pow_mod, ← hvx, Nat.ofDigits_ofFn_div_mod dx hdx i]
-  have hdy_eq : dy = natChunkVec q ℓ y := funext fun i ↦ by
-    rw [natChunkVec, Cslib.Radix.digit_eq_div_pow_mod, ← hvy, Nat.ofDigits_ofFn_div_mod dy hdy i]
-  rw [← hvx, ← hvy, hdx_eq, hdy_eq, h]
+  refine hvx.symm.trans ((congrArg (Nat.ofDigits _ ∘ List.ofFn) (funext fun i ↦ ?_)).trans hvy)
+  simpa only [natChunkVec, Cslib.Radix.digit_eq_div_pow_mod, ← hvx, ← hvy,
+    Nat.ofDigits_ofFn_div_mod dx hdx i, Nat.ofDigits_ofFn_div_mod dy hdy i] using congrFun h i
 
 private theorem mul_two_pow_sub_one_sq_lt (q ℓ : ℕ) :
     ℓ * (2 ^ q - 1) ^ 2 < 2 ^ (2 * q + Nat.log 2 ℓ + 1) := by
@@ -301,10 +296,8 @@ private theorem mul_two_pow_sub_one_sq_lt (q ℓ : ℕ) :
       ≤ ℓ * 2 ^ (2 * q) := Nat.mul_le_mul_left ℓ hsq
     _ < 2 ^ (Nat.log 2 ℓ + 1) * 2 ^ (2 * q) :=
         Nat.mul_lt_mul_of_pos_right hℓ (by positivity)
-    _ = 2 ^ (2 * q + Nat.log 2 ℓ + 1) := by
-        rw [← pow_add]
-        congr 1
-        omega
+    _ = 2 ^ (2 * q + Nat.log 2 ℓ + 1) :=
+        (pow_add 2 _ _).symm.trans (congrArg (2 ^ ·) (by omega))
 
 /-! ### Two-stage bit-width parameterization and 64-excursion vertex equality -/
 
@@ -406,9 +399,7 @@ private theorem run_twoStageSqDistProc (B n : ℕ) (c₂ : ZMod (2 ^ innerAccBit
           ((stageOneSqDistProc B n 1).run x y T₁).2.val)
         T₂) := by
   have hinv : (stageOneSqDistProc B n (-1)).run x y ((stageOneSqDistProc B n 1).run x y T₁) =
-      T₁ := by
-    rw [stageOneSqDistProc, stageOneSqDistProc, run_sqDistProc, run_sqDistProc]
-    exact addSqDist_neg_addSqDist 1 () _ _ T₁
+      T₁ := addSqDist_neg_addSqDist 1 () _ _ T₁
   rw [twoStageSqDistProc, ExcursionProc.run_liftAlternating _ _ _ _ rfl hinv, run_sqDistProc]
 
 private theorem run_twoStageSqDistProc_neg (B n x y : ℕ)
@@ -443,10 +434,7 @@ theorem run_vertexEqProc_chunk (B n x y : ℕ) (cat : VertexCatState B n) (s₀ 
       (cat, s₀ + if natChunkVec (outerChunkBits B) (outerDigits B n) x =
           natChunkVec (outerChunkBits B) (outerDigits B n) y then 1 else 0) := by
   obtain ⟨T₁, T₂, W⟩ := cat
-  have hsymm : (vertexStateEquiv B n).symm ((T₁, T₂, W), s₀) = ((T₁, T₂), (W, s₀)) := by
-    simp only [vertexStateEquiv, Equiv.symm_trans_apply, Equiv.prodCongr_symm,
-      Equiv.refl_symm, Equiv.prodCongr_apply, Equiv.prodAssoc_symm_apply, Equiv.refl_apply,
-      Prod.map_apply, Equiv.symm_symm, Equiv.prodAssoc_apply]
+  have hsymm : (vertexStateEquiv B n).symm ((T₁, T₂, W), s₀) = ((T₁, T₂), (W, s₀)) := rfl
   rw [vertexEqProc, ExcursionProc.run_mapState, hsymm,
     ExcursionProc.run_liftAlternating _ _ _ _ rfl (run_twoStageSqDistProc_neg B n x y (T₁, T₂)),
     run_keyTestProc]
@@ -460,14 +448,11 @@ and adds `if x = y then 1 else 0` to `s₀`. -/
 theorem run_vertexEqProc {B n x y : ℕ} (hx : x < 2 ^ n) (hy : y < 2 ^ n)
     (cat : VertexCatState B n) (s₀ : ZMod 2) :
     (vertexEqProc B n).run x y (cat, s₀) = (cat, s₀ + if x = y then 1 else 0) := by
-  have hq₁ : 0 < outerChunkBits B := by simp [outerChunkBits]
-  have hcov : n ≤ outerDigits B n * outerChunkBits B := Nat.le_ceilDiv_mul hq₁
-  have hx' : x < 2 ^ (outerDigits B n * outerChunkBits B) :=
-    hx.trans_le (Nat.pow_le_pow_right (by decide) hcov)
-  have hy' : y < 2 ^ (outerDigits B n * outerChunkBits B) :=
-    hy.trans_le (Nat.pow_le_pow_right (by decide) hcov)
-  rw [run_vertexEqProc_chunk]
-  simp only [natChunkVec_eq_iff hx' hy']
+  have hcov : n ≤ outerDigits B n * outerChunkBits B :=
+    Nat.le_ceilDiv_mul (by simp [outerChunkBits])
+  simp only [run_vertexEqProc_chunk, natChunkVec_eq_iff
+    (hx.trans_le (Nat.pow_le_pow_right (by decide) hcov))
+    (hy.trans_le (Nat.pow_le_pow_right (by decide) hcov))]
 
 /-- **Excursion correctness and restoration of `vertexEqProc`**: under any restoring,
 catalyst-independent excursion callback `visit` for `x, y < 2 ^ n`, `runExcursions` restores `cat`
@@ -488,8 +473,7 @@ theorem catalyticVertexEq_eq {B n x y : ℕ} (hx : x < 2 ^ n) (hy : y < 2 ^ n)
     (hvisit : ∀ b cat, visit b cat = (bif b then y else x, cat))
     (cat₀ : VertexCatState B n) :
     catalyticVertexEq B n visit cat₀ = (decide (x = y), cat₀) := by
-  simp only [catalyticVertexEq, runExcursions_vertexEqProc hx hy hvisit, zero_add]
-  by_cases h : x = y <;> simp [h]
+  by_cases h : x = y <;> simp [catalyticVertexEq, runExcursions_vertexEqProc hx hy hvisit, h]
 
 /-! ### Explicit local-frame and catalytic bit-budget accounting -/
 
@@ -509,31 +493,25 @@ theorem catalyticVertexEq_eq {B n x y : ℕ} (hx : x < 2 ^ n) (hy : y < 2 ^ n)
 /-- **Constant local frame (`7` bits).** The caller's local frame across all `64` excursions has
 cardinality `2 ^ 7`, independent of `B` and `n`. -/
 theorem card_vertexLocalFrame : Fintype.card VertexLocalFrame = 2 ^ 7 := by
-  rw [Fintype.card_prod, Fintype.card_fin, ZMod.card]
-  rfl
+  simp [VertexLocalFrame, ZMod.card]
 
 /-- **Exact catalytic bit count.** The shared catalytic state `VertexCatState B n` has cardinality
 `2 ^ vertexCatBits B n`. -/
 theorem card_vertexCatState (B n : ℕ) :
     Fintype.card (VertexCatState B n) = 2 ^ vertexCatBits B n := by
-  have card_reg (ℓ k : ℕ) :
-      Fintype.card ((Unit → Fin ℓ → ZMod (2 ^ k)) × ZMod (2 ^ k)) = 2 ^ ((ℓ + 1) * k) := by
-    rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_fun, ZMod.card, Fintype.card_fin,
-      Fintype.card_unique, pow_one, ← pow_mul, ← pow_add]
-    congr 1
-    ring
-  rw [Fintype.card_prod, card_reg, Fintype.card_prod, card_reg,
-    Fintype.card_fun, ZMod.card, ZMod.card, vertexCatBits, pow_add, pow_add]
-  ring
+  simp only [VertexCatState, OuterRegState, InnerRegState, KeyTableState, Fintype.card_prod,
+    Fintype.card_fun, ZMod.card, Fintype.card_fin, Fintype.card_unique, pow_one, ← pow_mul,
+    ← pow_add, vertexCatBits]
+  exact congrArg (2 ^ ·) (by ring)
 
 private theorem outerAccBits_le {B n C_N : ℕ} (hn : n ≤ C_N * B) :
     outerAccBits B n ≤ 3 * outerChunkBits B + Nat.log 2 (C_N + 1) + 2 := by
   have hq₁ : 0 < outerChunkBits B := by simp [outerChunkBits]
   have hℓ₁_le_n : outerDigits B n ≤ n :=
     (Nat.ceilDiv_le_iff hq₁).2 (Nat.le_mul_of_pos_right n hq₁)
-  have hBlog : B < 2 ^ (Nat.log 2 B + 1) := Nat.lt_pow_succ_log_self (by decide) B
   have hBq₁ : B < 2 ^ (outerChunkBits B + 1) :=
-    hBlog.trans_le (Nat.pow_le_pow_right (by decide) (by simp [outerChunkBits]))
+    (Nat.lt_pow_succ_log_self one_lt_two B).trans_le
+      (Nat.pow_le_pow_right two_pos (Nat.add_le_add_right (le_max_right 1 _) 1))
   have hc : C_N + 1 < 2 ^ (Nat.log 2 (C_N + 1) + 1) :=
     Nat.lt_pow_succ_log_self (by decide) (C_N + 1)
   have hℓ₁_lt : outerDigits B n < 2 ^ (Nat.log 2 (C_N + 1) + outerChunkBits B + 2) := by
@@ -543,14 +521,10 @@ private theorem outerAccBits_le {B n C_N : ℕ} (hn : n ≤ C_N * B) :
           Nat.mul_lt_mul_of_pos_right (Nat.lt_succ_self C_N) (by positivity)
       _ < 2 ^ (Nat.log 2 (C_N + 1) + 1) * 2 ^ (outerChunkBits B + 1) :=
           Nat.mul_lt_mul_of_pos_right hc (by positivity)
-      _ = 2 ^ (Nat.log 2 (C_N + 1) + outerChunkBits B + 2) := by
-          rw [← pow_add]
-          congr 1
-          omega
-  have hlog_ℓ₁ : Nat.log 2 (outerDigits B n) < Nat.log 2 (C_N + 1) + outerChunkBits B + 2 :=
-    Nat.log_lt_of_lt_pow' (by omega) hℓ₁_lt
-  rw [outerAccBits]
-  omega
+      _ = 2 ^ (Nat.log 2 (C_N + 1) + outerChunkBits B + 2) :=
+          (pow_add _ _ _).symm.trans (congrArg (2 ^ ·) (by omega))
+  have := Nat.log_lt_of_lt_pow' (by omega) hℓ₁_lt
+  rw [outerAccBits]; omega
 
 /-- **Constant Stage-2 chunk count.** When `n ≤ C_N * B`, the number of inner chunks
 `innerDigits B n` is bounded by `Nat.log 2 (C_N + 1) + 11`, independently of `B`. -/
@@ -559,10 +533,8 @@ theorem innerDigits_le {B n C_N : ℕ} (hn : n ≤ C_N * B) :
   have hk₁ := outerAccBits_le hn
   have hq₂ : 0 < innerChunkBits B := by simp [innerChunkBits]
   have hq₁_le : outerChunkBits B ≤ 3 * innerChunkBits B := by grind [innerChunkBits]
-  have hc_mul : Nat.log 2 (C_N + 1) ≤ Nat.log 2 (C_N + 1) * innerChunkBits B :=
-    Nat.le_mul_of_pos_right _ hq₂
-  rw [innerDigits, Nat.ceilDiv_le_iff hq₂, Nat.add_mul]
-  omega
+  have := Nat.le_mul_of_pos_right (Nat.log 2 (C_N + 1)) hq₂
+  rw [innerDigits, Nat.ceilDiv_le_iff hq₂, Nat.add_mul]; omega
 
 /-- **`O(B)` catalytic bit budget.** Whenever `n ≤ C_N * B`, the total number of shared catalytic
 bits satisfies `vertexCatBits B n ≤ vertexCatLinearConst C_N * (B + 1)`. -/
@@ -571,47 +543,34 @@ theorem vertexCatBits_le {B n C_N : ℕ} (hn : n ≤ C_N * B) :
   set c := Nat.log 2 (C_N + 1)
   set d := Nat.log 2 (c + 11) + 1
   have hq₁_pos : 0 < outerChunkBits B := by simp [outerChunkBits]
-  have hq₁_le_B : outerChunkBits B ≤ B + 1 := by
-    have := Nat.log_le_self 2 B
-    rw [outerChunkBits]
-    omega
+  have hq₁_le_B : outerChunkBits B ≤ B + 1 :=
+    max_le (Nat.succ_pos B) ((Nat.log_le_self 2 B).trans (Nat.le_succ B))
   have hq₂_le_B : innerChunkBits B ≤ B + 1 := by grind [innerChunkBits]
   -- Stage 1 bit bound: `(ℓ₁ + 1) * k₁ ≤ (c + 5) * (C_N + 2) * (B + 1)`.
   have hk₁_le : outerAccBits B n ≤ (c + 5) * outerChunkBits B := by
-    have := outerAccBits_le hn
-    have : c ≤ c * outerChunkBits B := Nat.le_mul_of_pos_right c hq₁_pos
-    rw [Nat.add_mul]
-    omega
+    grind [outerAccBits_le hn, Nat.le_mul_of_pos_right c hq₁_pos]
   have hℓ₁_mul : outerDigits B n * outerChunkBits B < n + outerChunkBits B :=
     Nat.ceilDiv_mul_lt hq₁_pos
   have hstage1 : (outerDigits B n + 1) * outerAccBits B n ≤ (c + 5) * (C_N + 2) * (B + 1) := by
     calc (outerDigits B n + 1) * outerAccBits B n
         ≤ (outerDigits B n + 1) * ((c + 5) * outerChunkBits B) := Nat.mul_le_mul_left _ hk₁_le
       _ = (c + 5) * (outerDigits B n * outerChunkBits B + outerChunkBits B) := by ring
-      _ ≤ (c + 5) * ((C_N + 2) * (B + 1)) := by
-          refine Nat.mul_le_mul_left _ ?_
-          have : C_N * B ≤ C_N * (B + 1) := Nat.mul_le_mul_left C_N (by omega)
-          rw [Nat.add_mul]
-          omega
+      _ ≤ (c + 5) * ((C_N + 2) * (B + 1)) := Nat.mul_le_mul_left _ <| by
+          grind [Nat.mul_le_mul_left C_N (Nat.le_add_right B 1)]
       _ = (c + 5) * (C_N + 2) * (B + 1) := by ring
   -- Stage 2 bit bound and Stage 3 table bound via `k₂ ≤ 2 * q₂ + d`.
   have hℓ₂ : innerDigits B n ≤ c + 11 := innerDigits_le hn
   have hlog_ℓ₂ : Nat.log 2 (innerDigits B n) ≤ Nat.log 2 (c + 11) := Nat.log_mono_right hℓ₂
   have hk₂ : innerAccBits B n ≤ 2 * innerChunkBits B + d := by grind [innerAccBits]
   have hk₂_lin : innerAccBits B n ≤ (d + 2) * (B + 1) := by
-    have : d ≤ d * (B + 1) := Nat.le_mul_of_pos_right d (by omega)
-    rw [Nat.add_mul]
-    omega
-  have hstage2 : (innerDigits B n + 1) * innerAccBits B n ≤ (c + 12) * (d + 2) * (B + 1) := by
-    calc (innerDigits B n + 1) * innerAccBits B n
-        ≤ (c + 12) * ((d + 2) * (B + 1)) := Nat.mul_le_mul (by omega) hk₂_lin
-      _ = (c + 12) * (d + 2) * (B + 1) := by ring
+    grind [Nat.le_mul_of_pos_right d (Nat.succ_pos B)]
+  have hstage2 : (innerDigits B n + 1) * innerAccBits B n ≤ (c + 12) * (d + 2) * (B + 1) :=
+    (Nat.mul_le_mul (Nat.add_le_add_right hℓ₂ 1) hk₂_lin).trans_eq (by ring)
   have hpow_q₂ : 2 ^ (2 * innerChunkBits B) ≤ 4 * (B + 1) := by
     by_cases hlog : Nat.log 2 B ≤ 1
-    · have hq₂_eq : innerChunkBits B = 1 := by grind [innerChunkBits, outerChunkBits]
-      rw [hq₂_eq]
-      omega
-    · have hB0 : B ≠ 0 := by intro h0; subst h0; simp at hlog
+    · have hq₂1 : innerChunkBits B = 1 := by grind [innerChunkBits, outerChunkBits]
+      rw [hq₂1]; omega
+    · have hB0 : B ≠ 0 := fun h0 => by simp [h0] at hlog
       have h2q₂ : 2 * innerChunkBits B ≤ Nat.log 2 B := by grind [innerChunkBits, outerChunkBits]
       calc 2 ^ (2 * innerChunkBits B)
           ≤ 2 ^ Nat.log 2 B := Nat.pow_le_pow_right (by decide) h2q₂
@@ -620,11 +579,9 @@ theorem vertexCatBits_le {B n C_N : ℕ} (hn : n ≤ C_N * B) :
   have hstage3 : 2 ^ innerAccBits B n ≤ 2 ^ (d + 2) * (B + 1) := by
     calc 2 ^ innerAccBits B n
         ≤ 2 ^ (2 * innerChunkBits B + d) := Nat.pow_le_pow_right (by decide) hk₂
-      _ = 2 ^ d * 2 ^ (2 * innerChunkBits B) := by rw [Nat.add_comm, pow_add]
+      _ = 2 ^ d * 2 ^ (2 * innerChunkBits B) := by ring
       _ ≤ 2 ^ d * (4 * (B + 1)) := Nat.mul_le_mul_left _ hpow_q₂
-      _ = 2 ^ (d + 2) * (B + 1) := by
-          rw [show d + 2 = d + 1 + 1 by omega, pow_succ, pow_succ]
-          ring
+      _ = 2 ^ (d + 2) * (B + 1) := by ring
   calc vertexCatBits B n
       = (outerDigits B n + 1) * outerAccBits B n +
           (innerDigits B n + 1) * innerAccBits B n + 2 ^ innerAccBits B n := rfl
@@ -632,8 +589,6 @@ theorem vertexCatBits_le {B n C_N : ℕ} (hn : n ≤ C_N * B) :
           (c + 12) * (d + 2) * (B + 1) +
           2 ^ (d + 2) * (B + 1) :=
         Nat.add_le_add (Nat.add_le_add hstage1 hstage2) hstage3
-    _ = vertexCatLinearConst C_N * (B + 1) := by
-        dsimp only [vertexCatLinearConst, c, d]
-        ring
+    _ = vertexCatLinearConst C_N * (B + 1) := by dsimp only [vertexCatLinearConst, c, d]; ring
 
 end Cslib.Catalytic

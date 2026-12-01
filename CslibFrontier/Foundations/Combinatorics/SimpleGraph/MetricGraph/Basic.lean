@@ -176,7 +176,7 @@ theorem exists_isPath_walkLength_eq_vertexDist [Finite V]
   let : Fintype V := Fintype.ofFinite V
   let f : { p : G.Walk u v // p.IsPath } →
       Fin (Fintype.card V) × (Fin (Fintype.card V) → V) :=
-    fun p => (⟨p.1.length, p.2.length_lt⟩, fun i => p.1.getVert i)
+    fun p => (⟨p.val.length, p.property.length_lt⟩, fun i => p.val.getVert i)
   have hf : Function.Injective f := by
     rintro ⟨p, hp⟩ ⟨q, hq⟩ h
     have hfst := congrArg Prod.fst h
@@ -190,7 +190,7 @@ theorem exists_isPath_walkLength_eq_vertexDist [Finite V]
     simpa only [f, Walk.support_getElem_eq_getVert] using hget
   have hfinType : Finite { p : G.Walk u v // p.IsPath } := Finite.of_injective f hf
   obtain ⟨p₀⟩ := hr
-  let S := Set.range fun p : { p : G.Walk u v // p.IsPath } => walkLength w p.1
+  let S := Set.range fun p : { p : G.Walk u v // p.IsPath } => walkLength w p.val
   have hne : S.Nonempty := ⟨_, ⟨p₀.bypass, p₀.bypass_isPath⟩, rfl⟩
   have hfin : S.Finite := Set.finite_range _
   have hmem : sInf S ∈ S := hfin.isClosed.csInf_mem hne hfin.bddBelow
@@ -297,11 +297,7 @@ private theorem rawRel_equivalence {V : Type u} (G : SimpleGraph V) :
       injection hqt with hd ht
       subst hd ht
       refine ⟨d₁, t₁, d₃, t₃, rfl, rfl, ?_⟩
-      rcases h12 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rcases h23 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact Or.inl ⟨rfl, rfl⟩
-      · exact Or.inr ⟨rfl, rfl⟩
-      · exact Or.inr ⟨rfl, rfl⟩
-      · exact Or.inl ⟨Dart.symm_symm _, unitInterval.symm_symm _⟩
+      rcases h12 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rcases h23 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp
     · exact hpq.trans hqr
 
 private def rawSetoid {V : Type u} (G : SimpleGraph V) : Setoid (RawPoint G) :=
@@ -325,7 +321,7 @@ private theorem RawPoint.endOff_nonneg {V : Type u} (W : WeightedGraph V) (b : B
   | vertex _ => cases b <;> exact le_rfl
   | edge d t =>
     cases b
-    · exact mul_nonneg t.2.1 (W.dart_weight_nonneg d)
+    · exact mul_nonneg t.property.1 (W.dart_weight_nonneg d)
     · exact mul_nonneg (unitInterval.one_sub_nonneg t) (W.dart_weight_nonneg d)
 
 private theorem RawPoint.vertexDist_endV_le {V : Type u} (W : WeightedGraph V) (a b : Bool)
@@ -340,8 +336,8 @@ private theorem RawPoint.vertexDist_endV_le {V : Type u} (W : WeightedGraph V) (
       ring
     cases a <;> cases b <;> simp only [RawPoint.endV, RawPoint.endOff]
     · simp only [vertexDist_self W.weight_nonneg]
-      exact add_nonneg (mul_nonneg t.2.1 (W.dart_weight_nonneg d))
-        (mul_nonneg t.2.1 (W.dart_weight_nonneg d))
+      exact add_nonneg (mul_nonneg t.property.1 (W.dart_weight_nonneg d))
+        (mul_nonneg t.property.1 (W.dart_weight_nonneg d))
     · rw [hsum]
       exact vertexDist_adj_le W.weight_nonneg d.adj
     · rw [add_comm, hsum]
@@ -470,8 +466,8 @@ theorem ind {motive : MetricGraph W → Prop}
       · subst ht1
         change motive (MetricGraph.edgePoint d 1)
         simpa only [edgePoint_one] using vertex d.snd
-      · have h0 : 0 < (t : ℝ) := lt_of_le_of_ne t.2.1 (fun h => ht0 (Subtype.ext h.symm))
-        have h1 : (t : ℝ) < 1 := lt_of_le_of_ne t.2.2 (fun h => ht1 (Subtype.ext h))
+      · have h0 : 0 < (t : ℝ) := lt_of_le_of_ne t.property.1 (fun h => ht0 (Subtype.ext h.symm))
+        have h1 : (t : ℝ) < 1 := lt_of_le_of_ne t.property.2 (fun h => ht1 (Subtype.ext h))
         exact edgePoint d t h0 h1
 
 theorem ind_simple {motive : MetricGraph W → Prop}
@@ -524,8 +520,8 @@ theorem edgePoint_eq_edgePoint_iff {d₁ d₂ : W.graph.Dart} {t₁ t₂ : unitI
         rw [edgePoint_one, eq_comm, edgePoint_eq_vertex_iff] at h
         exact Or.inr (Or.inl ⟨rfl, h⟩)
       · have h01 : 0 < (t₁ : ℝ) ∧ (t₁ : ℝ) < 1 :=
-          ⟨lt_of_le_of_ne t₁.2.1 (fun h => ht10 (Subtype.ext h.symm)),
-           lt_of_le_of_ne t₁.2.2 (fun h => ht11 (Subtype.ext h))⟩
+          ⟨lt_of_le_of_ne t₁.property.1 (fun h => ht10 (Subtype.ext h.symm)),
+           lt_of_le_of_ne t₁.property.2 (fun h => ht11 (Subtype.ext h))⟩
         simp only [rawRel, RawPoint.toVertex?, ht10, ht11, ↓reduceIte] at hrel
         by_cases ht20 : t₂ = 0
         · subst ht20; simp at hrel
@@ -537,8 +533,8 @@ theorem edgePoint_eq_edgePoint_iff {d₁ d₂ : W.graph.Dart} {t₁ t₂ : unitI
             injection hb with hb1 hb2
             subst ha1 ha2 hb1 hb2
             refine Or.inr (Or.inr ⟨h01.1, h01.2,
-              lt_of_le_of_ne t₂.2.1 (fun h => ht20 (Subtype.ext h.symm)),
-              lt_of_le_of_ne t₂.2.2 (fun h => ht21 (Subtype.ext h)), hpair⟩)
+              lt_of_le_of_ne t₂.property.1 (fun h => ht20 (Subtype.ext h.symm)),
+              lt_of_le_of_ne t₂.property.2 (fun h => ht21 (Subtype.ext h)), hpair⟩)
   · rintro (⟨rfl, ⟨rfl, h⟩ | ⟨rfl, h⟩⟩ | ⟨rfl, ⟨rfl, h⟩ | ⟨rfl, h⟩⟩ |
       ⟨_, _, _, _, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩)
     · simp [h]
@@ -726,6 +722,22 @@ private theorem rawDist_le_viaEndpoints (W : WeightedGraph V) (p q : RawPoint W.
     · exact min_le_right _ _
     · exact le_rfl
 
+private theorem rawDist_cases (W : WeightedGraph V) (p q : RawPoint W.graph) :
+    rawDist W p q = viaEndpoints W p q ∨ ∃ d₁ t₁ d₂ t₂, p = .edge d₁ t₁ ∧ q = .edge d₂ t₂ ∧
+      d₁.edge = d₂.edge ∧ rawDist W p q = directDist W d₁ d₂ t₁ t₂ := by
+  cases p <;> cases q <;> simp only [rawDist, true_or]
+  split_ifs with he
+  · rcases min_choice (directDist W _ _ _ _) (viaEndpoints W _ _) with h | h
+    · exact Or.inr ⟨_, _, _, _, rfl, rfl, he, h⟩
+    · exact Or.inl h
+  · exact Or.inl rfl
+
+private theorem rawDist_le_directDist (W : WeightedGraph V) {d₁ d₂ : W.graph.Dart}
+    (he : d₁.edge = d₂.edge) (t₁ t₂ : unitInterval) :
+    rawDist W (.edge d₁ t₁) (.edge d₂ t₂) ≤ directDist W d₁ d₂ t₁ t₂ := by
+  rw [rawDist, ite_eq_left he]
+  exact min_le_left _ _
+
 private theorem rawDist_self (W : WeightedGraph V) (p : RawPoint W.graph) :
     rawDist W p p = 0 := by
   classical
@@ -755,42 +767,21 @@ private theorem rawDist_comm (W : WeightedGraph V) (p q : RawPoint W.graph) :
 
 private theorem rawDist_nonneg (W : WeightedGraph V) (p q : RawPoint W.graph) :
     0 ≤ rawDist W p q := by
-  classical
-  cases p <;> cases q <;> simp only [rawDist]
-  · exact viaEndpoints_nonneg W _ _
-  · exact viaEndpoints_nonneg W _ _
-  · exact viaEndpoints_nonneg W _ _
-  · split_ifs
-    · exact le_min (directDist_nonneg W _ _ _ _) (viaEndpoints_nonneg W _ _)
-    · exact viaEndpoints_nonneg W _ _
+  rcases rawDist_cases W p q with h | ⟨_, _, _, _, -, -, -, h⟩ <;> rw [h]
+  exacts [viaEndpoints_nonneg W _ _, directDist_nonneg W _ _ _ _]
+
+private theorem exists_min_bool_eq (f : Bool → ℝ) : ∃ b, min (f false) (f true) = f b :=
+  (min_choice (f false) (f true)).elim (fun h => ⟨false, h⟩) fun h => ⟨true, h⟩
 
 private theorem viaEndpoints_case (W : WeightedGraph V) (p q : RawPoint W.graph) :
     ∃ a b : Bool, viaEndpoints W p q =
       p.endOff W a + vertexDist W.graph W.weight (p.endV a) (q.endV b) + q.endOff W b := by
-  unfold viaEndpoints
-  rcases min_choice
-      (min (p.endOff W false + vertexDist W.graph W.weight (p.endV false) (q.endV false) +
-          q.endOff W false)
-        (p.endOff W false + vertexDist W.graph W.weight (p.endV false) (q.endV true) +
-          q.endOff W true))
-      (min (p.endOff W true + vertexDist W.graph W.weight (p.endV true) (q.endV false) +
-          q.endOff W false)
-        (p.endOff W true + vertexDist W.graph W.weight (p.endV true) (q.endV true) +
-          q.endOff W true)) with h | h <;> rw [h]
-  · rcases min_choice
-        (p.endOff W false + vertexDist W.graph W.weight (p.endV false) (q.endV false) +
-          q.endOff W false)
-        (p.endOff W false + vertexDist W.graph W.weight (p.endV false) (q.endV true) +
-          q.endOff W true) with h' | h' <;> rw [h']
-    · exact ⟨false, false, rfl⟩
-    · exact ⟨false, true, rfl⟩
-  · rcases min_choice
-        (p.endOff W true + vertexDist W.graph W.weight (p.endV true) (q.endV false) +
-          q.endOff W false)
-        (p.endOff W true + vertexDist W.graph W.weight (p.endV true) (q.endV true) +
-          q.endOff W true) with h' | h' <;> rw [h']
-    · exact ⟨true, false, rfl⟩
-    · exact ⟨true, true, rfl⟩
+  let g : Bool → Bool → ℝ := fun a b =>
+    p.endOff W a + vertexDist W.graph W.weight (p.endV a) (q.endV b) + q.endOff W b
+  change ∃ a b, min (min (g false false) (g false true)) (min (g true false) (g true true)) = g a b
+  obtain ⟨a, ha⟩ := exists_min_bool_eq fun a => min (g a false) (g a true)
+  obtain ⟨b, hb⟩ := exists_min_bool_eq (g a)
+  exact ⟨a, b, ha.trans hb⟩
 
 private theorem rawDist_triangle (W : WeightedGraph V) (p q r : RawPoint W.graph) :
     rawDist W p r ≤ rawDist W p q + rawDist W q r := by
@@ -800,95 +791,32 @@ private theorem rawDist_triangle (W : WeightedGraph V) (p q r : RawPoint W.graph
     obtain ⟨c, e, hce⟩ := viaEndpoints_case W q r
     rw [hab, hce]
     exact viaEndpoints_le_branch_add_branch W p q r a b c e
-  have hdv : ∀ d₁ t₁ d₂ t₂, d₁.edge = d₂.edge →
+  have hdv : ∀ (r : RawPoint W.graph) d₁ t₁ d₂ t₂, d₁.edge = d₂.edge →
       viaEndpoints W (.edge d₁ t₁) r ≤
         directDist W d₁ d₂ t₁ t₂ + viaEndpoints W (.edge d₂ t₂) r := by
-    intro d₁ t₁ d₂ t₂ he
+    intro r d₁ t₁ d₂ t₂ he
     obtain ⟨c, e, hce⟩ := viaEndpoints_case W (.edge d₂ t₂) r
     rw [hce]
     obtain ⟨hoff, hv⟩ := endOff_le_directDist_add_endOff W he t₁ t₂ c
     have hle := viaEndpoints_le W (.edge d₁ t₁) r (if d₁ = d₂ then c else !c) e
     rw [hv] at hle
     linarith
-  have hvd : ∀ (p r : RawPoint W.graph) d₂ t₂ d₃ t₃, d₂.edge = d₃.edge →
+  have hvd : ∀ (p : RawPoint W.graph) d₂ t₂ d₃ t₃, d₂.edge = d₃.edge →
       viaEndpoints W p (.edge d₃ t₃) ≤
         viaEndpoints W p (.edge d₂ t₂) + directDist W d₂ d₃ t₂ t₃ := by
-    intro p r d₂ t₂ d₃ t₃ he
+    intro p d₂ t₂ d₃ t₃ he
     rw [viaEndpoints_comm W p (.edge d₃ t₃), viaEndpoints_comm W p (.edge d₂ t₂), add_comm,
       directDist_comm W he]
-    obtain ⟨c, e, hce⟩ := viaEndpoints_case W (.edge d₂ t₂) p
-    rw [hce]
-    obtain ⟨hoff, hv⟩ := endOff_le_directDist_add_endOff W he.symm t₃ t₂ c
-    have hle := viaEndpoints_le W (.edge d₃ t₃) p (if d₃ = d₂ then c else !c) e
-    rw [hv] at hle
-    linarith
-  cases p with
-  | vertex u =>
-    cases q with
-    | vertex v => exact (rawDist_le_viaEndpoints W _ _).trans hvv
-    | edge d₂ t₂ =>
-      cases r with
-      | vertex w => exact (rawDist_le_viaEndpoints W _ _).trans hvv
-      | edge d₃ t₃ =>
-        simp only [rawDist] at hvv ⊢
-        split_ifs with he23
-        · rcases min_choice (directDist W d₂ d₃ t₂ t₃)
-              (viaEndpoints W (.edge d₂ t₂) (.edge d₃ t₃)) with h | h <;> rw [h]
-          · exact hvd (.vertex u) (.vertex u) d₂ t₂ d₃ t₃ he23
-          · exact hvv
-        · exact hvv
-  | edge d₁ t₁ =>
-    cases q with
-    | vertex v => exact (rawDist_le_viaEndpoints W _ _).trans hvv
-    | edge d₂ t₂ =>
-      cases r with
-      | vertex w =>
-        simp only [rawDist] at hvv ⊢
-        split_ifs with he12
-        · rcases min_choice (directDist W d₁ d₂ t₁ t₂)
-              (viaEndpoints W (.edge d₁ t₁) (.edge d₂ t₂)) with h | h <;> rw [h]
-          · exact hdv d₁ t₁ d₂ t₂ he12
-          · exact hvv
-        · exact hvv
-      | edge d₃ t₃ =>
-        simp only [rawDist]
-        by_cases he12 : d₁.edge = d₂.edge <;>
-          by_cases he23 : d₂.edge = d₃.edge <;>
-          by_cases he13 : d₁.edge = d₃.edge
-        · rw [ite_eq_left he13, ite_eq_left he12, ite_eq_left he23]
-          rcases min_choice (directDist W d₁ d₂ t₁ t₂)
-              (viaEndpoints W (.edge d₁ t₁) (.edge d₂ t₂)) with h1 | h1 <;>
-            rcases min_choice (directDist W d₂ d₃ t₂ t₃)
-              (viaEndpoints W (.edge d₂ t₂) (.edge d₃ t₃)) with h2 | h2 <;> rw [h1, h2]
-          · exact (min_le_left _ _).trans (directDist_triangle W he12 he23 t₁ t₂ t₃)
-          · exact (min_le_right _ _).trans (hdv d₁ t₁ d₂ t₂ he12)
-          · exact (min_le_right _ _).trans (hvd (.edge d₁ t₁) (.edge d₁ t₁) d₂ t₂ d₃ t₃ he23)
-          · exact (min_le_right _ _).trans hvv
-        · exact absurd (he12.trans he23) he13
-        · rw [ite_eq_left he13, ite_eq_left he12, ite_eq_right he23]
-          rcases min_choice (directDist W d₁ d₂ t₁ t₂)
-              (viaEndpoints W (.edge d₁ t₁) (.edge d₂ t₂)) with h1 | h1 <;> rw [h1]
-          · exact (min_le_right _ _).trans (hdv d₁ t₁ d₂ t₂ he12)
-          · exact (min_le_right _ _).trans hvv
-        · rw [ite_eq_right he13, ite_eq_left he12, ite_eq_right he23]
-          rcases min_choice (directDist W d₁ d₂ t₁ t₂)
-              (viaEndpoints W (.edge d₁ t₁) (.edge d₂ t₂)) with h1 | h1 <;> rw [h1]
-          · exact hdv d₁ t₁ d₂ t₂ he12
-          · exact hvv
-        · rw [ite_eq_left he13, ite_eq_right he12, ite_eq_left he23]
-          rcases min_choice (directDist W d₂ d₃ t₂ t₃)
-              (viaEndpoints W (.edge d₂ t₂) (.edge d₃ t₃)) with h2 | h2 <;> rw [h2]
-          · exact (min_le_right _ _).trans (hvd (.edge d₁ t₁) (.edge d₁ t₁) d₂ t₂ d₃ t₃ he23)
-          · exact (min_le_right _ _).trans hvv
-        · rw [ite_eq_right he13, ite_eq_right he12, ite_eq_left he23]
-          rcases min_choice (directDist W d₂ d₃ t₂ t₃)
-              (viaEndpoints W (.edge d₂ t₂) (.edge d₃ t₃)) with h2 | h2 <;> rw [h2]
-          · exact hvd (.edge d₁ t₁) (.edge d₁ t₁) d₂ t₂ d₃ t₃ he23
-          · exact hvv
-        · rw [ite_eq_left he13, ite_eq_right he12, ite_eq_right he23]
-          exact (min_le_right _ _).trans hvv
-        · rw [ite_eq_right he13, ite_eq_right he12, ite_eq_right he23]
-          exact hvv
+    exact hdv p d₃ t₃ d₂ t₂ he.symm
+  rcases rawDist_cases W q r with h2 | ⟨d₂, t₂, d₃, t₃, rfl, rfl, he23, h2⟩
+  · rcases rawDist_cases W p q with h1 | ⟨d₁, t₁, d₂, t₂, rfl, rfl, he12, h1⟩ <;> rw [h1, h2]
+    · exact (rawDist_le_viaEndpoints W _ _).trans hvv
+    · exact (rawDist_le_viaEndpoints W _ _).trans (hdv _ _ _ _ _ he12)
+  · rcases rawDist_cases W p (.edge d₂ t₂) with h1 | ⟨d₁, t₁, d₂', t₂', rfl, ⟨⟩, he12, h1⟩ <;>
+      rw [h1, h2]
+    · exact (rawDist_le_viaEndpoints W _ _).trans (hvd p _ _ _ _ he23)
+    · exact (rawDist_le_directDist W (he12.trans he23) _ _).trans
+        (directDist_triangle W he12 he23 _ _ _)
 
 private theorem rawDist_eq_zero_of_rel (W : WeightedGraph V) {p q : RawPoint W.graph}
     (h : rawRel p q) : rawDist W p q = 0 := by
@@ -911,11 +839,9 @@ private theorem rawDist_eq_zero_of_rel (W : WeightedGraph V) {p q : RawPoint W.g
           exact ⟨false, rfl, rfl⟩
         | edge d t =>
           simp only [RawPoint.toVertex?] at hr
-          split_ifs at hr with ht0 ht1
-          · subst ht0; simp only [Option.some.injEq] at hr; subst hr
-            exact ⟨false, rfl, by simp [RawPoint.endOff]⟩
-          · subst ht1; simp only [Option.some.injEq] at hr; subst hr
-            exact ⟨true, rfl, by simp [RawPoint.endOff]⟩
+          split_ifs at hr with ht0 ht1 <;> cases hr
+          · exact ⟨false, rfl, by simp [RawPoint.endOff, ht0]⟩
+          · exact ⟨true, rfl, by simp [RawPoint.endOff, ht1]⟩
       obtain ⟨bp, hvp, hop⟩ := end_of_some p hp
       obtain ⟨bq, hvq, hoq⟩ := end_of_some q hq
       refine le_antisymm ?_ (rawDist_nonneg W p q)
@@ -932,8 +858,7 @@ private theorem rawDist_eq_zero_of_rel (W : WeightedGraph V) {p q : RawPoint W.g
       refine le_antisymm ?_ (rawDist_nonneg W _ _)
       rcases hpair with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · exact (rawDist_self W _).le
-      · simp only [rawDist, Dart.edge_symm, ↓reduceIte]
-        refine (min_le_left _ _).trans ?_
+      · refine (rawDist_le_directDist W (Dart.edge_symm d₂) _ _).trans ?_
         have hne : d₂.symm ≠ d₂ := d₂.symm_ne
         simp [directDist, hne]
 
@@ -972,53 +897,30 @@ private theorem rel_of_rawDist_eq_zero [Finite V] (W : WeightedGraph V)
       cases r with
       | vertex v => cases br <;> rfl
       | edge d t =>
-        have hpos := W.dart_weight_pos d
-        cases br
-        · simp only [RawPoint.endOff, mul_eq_zero] at hbr
-          have ht : t = 0 := Subtype.ext (hbr.resolve_right hpos.ne')
-          simp [RawPoint.toVertex?, RawPoint.endV, ht]
-        · simp only [RawPoint.endOff, mul_eq_zero] at hbr
-          have ht : (1 : ℝ) - t = 0 := hbr.resolve_right hpos.ne'
-          have ht1 : t = 1 := Subtype.ext (by change (t : ℝ) = 1; linarith)
-          simp [RawPoint.toVertex?, RawPoint.endV, ht1]
+        cases br <;>
+          simp only [RawPoint.endOff, mul_eq_zero, (W.dart_weight_pos d).ne', or_false] at hbr
+        · simp [RawPoint.toVertex?, RawPoint.endV, (Subtype.ext hbr : t = 0)]
+        · simp [RawPoint.toVertex?, RawPoint.endV, (Subtype.ext (sub_eq_zero.mp hbr).symm : t = 1)]
     have haV := toVertex_of_endOff a ba h1
     have hbV := toVertex_of_endOff b bb h3
     simp only [rawRel, haV, hbV, heqV]
-  cases p with
-  | vertex u => exact hvia_zero _ _ h
-  | edge d₁ t₁ =>
-    cases q with
-    | vertex v => exact hvia_zero _ _ h
-    | edge d₂ t₂ =>
-      simp only [rawDist] at h
-      split_ifs at h with he
-      · rcases min_choice (directDist W d₁ d₂ t₁ t₂)
-            (viaEndpoints W (.edge d₁ t₁) (.edge d₂ t₂)) with hmin | hmin
-        · rw [hmin] at h
-          have hpos := W.dart_weight_pos d₁
-          have ht : (d₁ = d₂ ∧ t₁ = t₂) ∨ (d₁ = d₂.symm ∧ t₁ = unitInterval.symm t₂) := by
-            rcases (dart_edge_eq_iff d₁ d₂).mp he with rfl | rfl
-            · simp only [directDist, ↓reduceIte, mul_eq_zero] at h
-              have ht' : |(t₁ : ℝ) - t₂| = 0 := h.resolve_right hpos.ne'
-              exact Or.inl ⟨rfl, Subtype.ext (sub_eq_zero.mp (abs_eq_zero.mp ht'))⟩
-            · have hne : d₂.symm ≠ d₂ := d₂.symm_ne
-              have hpos' : 0 < W.weight d₂.edge := W.dart_weight_pos d₂
-              simp only [directDist, hne, ↓reduceIte, Dart.edge_symm, mul_eq_zero] at h
-              have ht' : |(t₁ : ℝ) - (1 - t₂)| = 0 := h.resolve_right hpos'.ne'
-              exact Or.inr ⟨rfl, Subtype.ext (sub_eq_zero.mp (abs_eq_zero.mp ht'))⟩
-          rcases ht with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-          · exact (rawRel_equivalence W.graph).refl _
-          · by_cases ht0 : t₂ = 0
-            · subst ht0; simp [rawRel, RawPoint.toVertex?]
-            · by_cases ht1 : t₂ = 1
-              · subst ht1; simp [rawRel, RawPoint.toVertex?]
-              · have hs0 : unitInterval.symm t₂ ≠ 0 := by simp [ht1]
-                have hs1 : unitInterval.symm t₂ ≠ 1 := by simp [ht0]
-                simp only [rawRel, RawPoint.toVertex?, ht0, ht1, hs0, hs1, ↓reduceIte]
-                exact ⟨d₂.symm, unitInterval.symm t₂, d₂, t₂, rfl, rfl, Or.inr ⟨rfl, rfl⟩⟩
-        · rw [hmin] at h
-          exact hvia_zero _ _ h
-      · exact hvia_zero _ _ h
+  rcases rawDist_cases W p q with h' | ⟨d₁, t₁, d₂, t₂, rfl, rfl, he, h'⟩
+  · exact hvia_zero _ _ (h' ▸ h)
+  rw [h'] at h
+  have hpos := W.dart_weight_pos d₁
+  have ht : (d₁ = d₂ ∧ t₁ = t₂) ∨ (d₁ = d₂.symm ∧ t₁ = unitInterval.symm t₂) := by
+    rcases (dart_edge_eq_iff d₁ d₂).mp he with rfl | rfl
+    · simp only [directDist, ↓reduceIte, mul_eq_zero] at h
+      have ht' : |(t₁ : ℝ) - t₂| = 0 := h.resolve_right hpos.ne'
+      exact Or.inl ⟨rfl, Subtype.ext (sub_eq_zero.mp (abs_eq_zero.mp ht'))⟩
+    · have hne : d₂.symm ≠ d₂ := d₂.symm_ne
+      have hpos' : 0 < W.weight d₂.edge := W.dart_weight_pos d₂
+      simp only [directDist, hne, ↓reduceIte, Dart.edge_symm, mul_eq_zero] at h
+      have ht' : |(t₁ : ℝ) - (1 - t₂)| = 0 := h.resolve_right hpos'.ne'
+      exact Or.inr ⟨rfl, Subtype.ext (sub_eq_zero.mp (abs_eq_zero.mp ht'))⟩
+  rcases ht with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact (rawRel_equivalence W.graph).refl _
+  · exact Quotient.exact (edgePoint_symm d₂ t₂)
 
 /-- Geodesic distance on `MetricGraph W`. -/
 noncomputable def metricDist (W : WeightedGraph V) : MetricGraph W → MetricGraph W → ℝ :=
@@ -1111,7 +1013,8 @@ theorem dist_edgePoint_eq_direct_of_vertexDist_eq [Finite V] {d : W.graph.Dart}
   rw [dist_edgePoint_edgePoint_same, vertexDist_self W.weight_nonneg,
     vertexDist_self W.weight_nonneg, hd, vertexDist_comm, hd]
   have hw := W.dart_weight_nonneg d
-  have hs0 := s.2.1; have hs1 := s.2.2; have ht0 := t.2.1; have ht1 := t.2.2
+  have hs0 := s.property.1; have hs1 := s.property.2
+  have ht0 := t.property.1; have ht1 := t.property.2
   rw [mul_comm (W.weight d.edge), min_eq_left]
   have hle1 : |(s : ℝ) - t| ≤ (s : ℝ) + t := abs_le.mpr ⟨by linarith, by linarith⟩
   have hle2 : |(s : ℝ) - t| ≤ (s : ℝ) + 1 + (1 - t) :=

@@ -12,15 +12,20 @@ public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.Circu
 import Cslib.Crypto.Primitives.PRG.Basic
 
 /-!
-# Pseudorandom generators rule out learners for small circuits
+# Nonuniform subexponential-generator steps toward cryptographic hardness of learning
+
+This module formalizes nonuniform subexponential-circuit corollaries and intermediate steps after
+[RazborovRudich1997, Section 4], [Valiant1984], and [GGM1986] (locators for [Valiant1984] and
+[GGM1986] unverified). It is **not** the cited uniform polynomial-time / polynomially-secure-PRG
+unlearnability theorem of [Valiant1984] and [GGM1986], which remains open on
+[#4927](https://github.com/cslib-community/cslib-frontier/issues/4927).
 
 The GGM functions built from a length-doubling generator `G` with seeds of `k` bits have circuits
 of size `n (C + 4 k) + 2`, where `C` is the circuit complexity of `G`
-(`Cslib.Crypto.GGM.complexity_booleanFamily_le`), and are pseudorandom against circuits when `G`
-is (`Cslib.Crypto.GGM.secure_truthTableGenerator_booleanFamily`). A learner for the functions of
-that circuit size breaks them (`UniformLearning.QueryLearner.Learns.le_of_secure`), so a secure
-generator bounds the accuracy of every learner with small circuit tests for small circuits
-[Valiant1984], [GGM1986] (locators unverified).
+(`Cslib.Crypto.GGM.complexity_booleanFamily_le`), and are pseudorandom against truth-table circuits
+when `G` is (`Cslib.Crypto.GGM.secure_truthTableGenerator_booleanFamily`). A learner for the
+functions of that circuit size yields a single-point truth-table distinguisher
+(`UniformLearning.QueryLearner.Learns.le_of_secure`), giving three nonuniform circuit-model steps:
 
 * **Concrete form** (`UniformLearning.QueryLearner.Learns.le_of_secure_generator`). If no test
   with `t + 2 ^ n (n C + 1)` gates distinguishes `G` from uniform with advantage more than `η`,
@@ -34,28 +39,40 @@ generator bounds the accuracy of every learner with small circuit tests for smal
   `c`, for all large `n`, every learner with circuit tests of size at most `2 ^ (c n)` for the
   functions on `n` bits of circuit size at most `s n` satisfies
   `(1 - δ) (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + 2 ^ (-c n)`.
-* **Unlearnability** (`UniformLearning.exists_eventually_not_learns_of_isSubexponentiallySecure`).
-  With the same `s`, for every `c` and all `ε ≤ 1`, `δ ≥ 0` with `(1 - δ) (1 - ε) > 3 / 4`, for
-  all large `n` no learner with at most `2 ^ (n - 1)` adaptive queries and circuits of at most
-  `2 ^ (c n)` gates in all (`UniformLearning.QueryLearner.HasAdaptiveCircuit`) learns the
-  functions of circuit size at most `s n` with error `ε` and confidence `1 - δ`; for example
-  `ε = δ = 1 / 10`. Non-adaptive learners with circuits are the special case of constant queries
+* **Unlearnability step above `3 / 4`**
+  (`UniformLearning.exists_eventually_not_learns_of_isSubexponentiallySecure`). With the same `s`,
+  for every `c` and all `ε ≤ 1`, `δ ≥ 0` with `(1 - δ) (1 - ε) > 3 / 4`, for all large `n` no
+  learner with at most `2 ^ (n - 1)` adaptive queries and circuits of at most `2 ^ (c n)` gates in
+  all (`UniformLearning.QueryLearner.HasAdaptiveCircuit`) learns the functions of circuit size at
+  most `s n` with error `ε` and confidence `1 - δ`; for example `ε = δ = 1 / 10`. Non-adaptive
+  learners with circuits are the special case of constant queries
   (`UniformLearning.QueryLearner.HasCircuit.hasAdaptiveCircuit`).
 
-The learners are circuits with membership queries on each seed, of exponential size `2 ^ (c n)`;
-their running time is not modelled. The tests are nonuniform, as in the natural proofs barrier
-(`Cslib.Circuits.Boolean.not_isUseful_PPoly_of_isNatural_of_generator`), to which this is the
-learning counterpart.
+Gaps relative to [Valiant1984] and [GGM1986], tracked on
+[#4927](https://github.com/cslib-community/cslib-frontier/issues/4927):
+* **Subexponential assumption.** The asymptotic corollaries assume `PRG.IsSubexponentiallySecure`
+  (nonuniform `2 ^ (k ^ (1 / d))` circuit security from [RazborovRudich1997, Section 4]), which is
+  strictly stronger than polynomial PRG security, because the proof routes through whole-truth-table
+  GGM security (`GGM.secure_truthTableGenerator_booleanFamily`).
+* **Single-point testing gap.** Because
+  `CslibFrontier.MachineLearning.UniformLearning.CryptoHardness` compares the hypothesis at a
+  single point `z`, the bound `(1 - δ) (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + 2 ^ (-c n)` is vacuous
+  for weak learners with `ε = 1 / 2 - γ` and `δ ≥ 2 γ` (and fixed-parameter regimes such as
+  `ε = δ = 1 / 3`), and the unlearnability step restricts to `(1 - δ) (1 - ε) > 3 / 4`.
+* **Nonuniform circuit model.** The learners are nonuniform per-seed De Morgan circuits
+  (`HasAdaptiveCircuit` / `HasCircuitTests`) with fixed-seed/fixed-point nonuniform tests, as in
+  `Cslib.Circuits.Boolean.not_isUseful_PPoly_of_isNatural_of_generator`; uniform oracle-PPT running
+  time is not modelled.
 
 ## Main results
 
-* `Cslib.MachineLearning.UniformLearning.QueryLearner.Learns.le_of_secure_generator`: a secure
-  generator bounds the accuracy of learners with small circuit tests for small circuits.
-* `Cslib.MachineLearning.UniformLearning.eventually_le_of_isSubexponentiallySecure`: the asymptotic
-  form for subexponentially secure generators.
+* `Cslib.MachineLearning.UniformLearning.QueryLearner.Learns.le_of_secure_generator`: concrete
+  nonuniform circuit-test accuracy bound from a secure length-doubling generator.
+* `Cslib.MachineLearning.UniformLearning.eventually_le_of_isSubexponentiallySecure`: asymptotic
+  nonuniform circuit-test accuracy bound from a subexponentially secure generator family.
 * `Cslib.MachineLearning.UniformLearning.exists_eventually_not_learns_of_isSubexponentiallySecure`:
-  **polynomial-size circuits are not learnable** by learners with small circuits and at most
-  `2 ^ (n - 1)` adaptive queries, at any accuracy `(1 - δ) (1 - ε) > 3 / 4`.
+  nonuniform circuit-learner unlearnability step above accuracy `3 / 4` from a subexponentially
+  secure generator family, after [RazborovRudich1997, Section 4], [Valiant1984], and [GGM1986].
 
 ## References
 
@@ -73,13 +90,16 @@ namespace Cslib.MachineLearning.UniformLearning
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Crypto Cslib.Crypto.PRG Filter PACLearning
 open scoped NNReal
 
-/-- **A secure generator bounds the accuracy of learners for small circuits** [Valiant1984],
-[GGM1986] (locators unverified). Let `G` be a length-doubling generator with seeds of `k ≥ 1` bits
-and circuit complexity `C`, such that no test with `t + 2 ^ n (n C + 1)` gates distinguishes its
-output from uniform with advantage more than `η`. Let `A` have circuit tests of size `t` with `q`
-queries, and learn, with error `ε ≤ 1` and confidence `1 - δ`, a class containing every function on
-`n` bits of circuit size at most `n (C + 4 k) + 2`. Then
-`(1 - δ) (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + (2 ^ n - 1) η`. -/
+/-- A concrete nonuniform circuit-test step after [RazborovRudich1997, Section 4], [Valiant1984],
+and [GGM1986] (locators for [Valiant1984] and [GGM1986] unverified), not the cited uniform
+polynomial-time theorem. Let `G` be a length-doubling generator with seeds of `k ≥ 1` bits and
+circuit complexity `C`, such that no test with `t + 2 ^ n (n C + 1)` gates distinguishes its output
+from uniform with advantage more than `η`. Let `A` have circuit tests of size `t` with `q` queries,
+and learn, with error `ε ≤ 1` and confidence `1 - δ`, a class containing every function on `n` bits
+of circuit size at most `n (C + 4 k) + 2`. Then
+`(1 - δ) (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + (2 ^ n - 1) η`. Because the reduction tests a single
+point and routes through whole-truth-table GGM security, the uniform polynomial-PRG objective stays
+open on [#4927](https://github.com/cslib-community/cslib-frontier/issues/4927). -/
 theorem QueryLearner.Learns.le_of_secure_generator {k n : ℕ} [NeZero k]
     {G : PRG.Generator (BitString k) (BitString (2 * k))} {Ω : Type*} {A : QueryLearner (Fin n) Ω}
     {μ : PMF Ω} {C : ConceptClass (BitString n) Bool} {ε δ : ℝ} {q t : ℕ} {η : ℝ≥0}
@@ -95,15 +115,21 @@ theorem QueryLearner.Learns.le_of_secure_generator {k n : ℕ} [NeZero k]
   rwa [NNReal.coe_mul, NNReal.coe_sub (one_le_pow₀ one_le_two), NNReal.coe_pow, NNReal.coe_ofNat,
     NNReal.coe_one] at h
 
-/-- **Subexponentially secure generators rule out learners for polynomial-size circuits**
-[Valiant1984], [GGM1986] (locators unverified). Let `G` be a family of length-doubling generators
-of polynomial circuit complexity that is subexponentially secure with exponent `1 / d`. Then there
-is a polynomially bounded `s` such that, for every `c`, for all large `n`, every learner with
-circuit tests of size at most `2 ^ (c n)` with `q` queries that learns the functions on `n` bits of
-circuit size at most `s n` with error `ε ≤ 1` and confidence `1 - δ` satisfies
-`(1 - δ) (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + 2 ^ (-c n)`. The bound is
+/-- A nonuniform subexponential-generator corollary after [RazborovRudich1997, Section 4],
+[Valiant1984], and [GGM1986] (locators for [Valiant1984] and [GGM1986] unverified); this is **not**
+the cited Valiant/GGM polynomial-PRG, uniform polynomial-time unlearnability theorem. Let `G` be a
+family of length-doubling generators of polynomial circuit complexity that is subexponentially
+secure with exponent `1 / d`. Then there is a polynomially bounded `s` such that, for every `c`,
+for all large `n`, every learner with circuit tests of size at most `2 ^ (c n)` with `q` queries
+that learns the functions on `n` bits of circuit size at most `s n` with error `ε ≤ 1` and
+confidence `1 - δ` satisfies `(1 - δ) (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + 2 ^ (-c n)`. The bound is
 `s n = n (C + 4 k) + 2` for the GGM functions with keys of `k = (n + 1) ^ (2 d + 1)` bits, where
-`C` is the circuit complexity of `G k`. -/
+`C` is the circuit complexity of `G k`.
+
+This rests on `PRG.IsSubexponentiallySecure` (strictly stronger than polynomial PRG security),
+models nonuniform circuit tests with no running time, and is vacuous for weak learners with
+`(1 - δ) (1 - ε) ≤ 1 / 2`. The uniform polynomial-PRG theorem stays open on
+[#4927](https://github.com/cslib-community/cslib-frontier/issues/4927). -/
 theorem eventually_le_of_isSubexponentiallySecure
     {G : ∀ k, PRG.Generator (BitString k) (BitString (2 * k))} {d : ℕ}
     (hsize : PolynomiallyBounded fun k => complexity interpretation ⇑(G k))
@@ -130,39 +156,36 @@ theorem eventually_le_of_isSubexponentiallySecure
 `2 ^ (c n)` gates has at most `2 ^ ((c + 4) n)` gates, for `n ≥ 4`. -/
 private theorem testSize_le {n c q S : ℕ} (hn : 4 ≤ n) (hq : 2 * q ≤ 2 ^ n)
     (hS : S ≤ 2 ^ (c * n)) : S + q * (2 ^ n * (2 * n + 3) + 1) + 7 ≤ 2 ^ ((c + 4) * n) := by
-  have hN : 16 ≤ 2 ^ n :=
-    (show 16 = 2 ^ 4 by norm_num) ▸ Nat.pow_le_pow_right two_pos hn
+  have hN : 16 ≤ 2 ^ n := Nat.pow_le_pow_right two_pos hn
   have hnN : n < 2 ^ n := Nat.lt_two_pow_self
   have hM : 1 ≤ 2 ^ (c * n) := Nat.one_le_two_pow
-  have he : 2 ^ ((c + 4) * n) = 2 ^ (c * n) * (2 ^ n) ^ 4 := by
-    rw [← pow_mul, ← pow_add]
-    congr 1
-    ring
-  rw [he]
+  rw [add_mul, pow_add, mul_comm 4 n, pow_mul 2 n 4]
   generalize 2 ^ n = N at *
   generalize 2 ^ (c * n) = M at *
-  have hX : N * (2 * n + 3) + 1 ≤ N * (2 * N + 1) + 1 :=
-    Nat.add_le_add_right (Nat.mul_le_mul_left N (by omega)) 1
   have hqX : 2 * (q * (N * (2 * n + 3) + 1)) ≤ N * (N * (2 * N + 1) + 1) := by
     rw [← mul_assoc]
-    exact Nat.mul_le_mul hq hX
-  have h2 : N * 16 ≤ N * N := Nat.mul_le_mul_left _ hN
-  have h3 : N ^ 2 * 16 ≤ N ^ 2 * N := Nat.mul_le_mul_left _ hN
-  have h4 : N ^ 3 * 16 ≤ N ^ 3 * N := Nat.mul_le_mul_left _ hN
-  have hN4 : 2 * N ^ 3 + N ^ 2 + N + 14 ≤ N ^ 4 := by nlinarith
-  have hMN : M + N ^ 4 ≤ 2 * (M * N ^ 4) := by nlinarith [Nat.one_le_pow 4 N (by omega)]
-  nlinarith
+    exact Nat.mul_le_mul hq (Nat.add_le_add_right (Nat.mul_le_mul_left N (by omega)) 1)
+  have hN4 : 1 ≤ N ^ 4 := Nat.one_le_pow 4 N (by omega)
+  nlinarith [Nat.mul_le_mul_left N hN, Nat.mul_le_mul_left (N ^ 2) hN,
+    Nat.mul_le_mul_left (N ^ 3) hN]
 
-/-- **Subexponentially secure generators make polynomial-size circuits unlearnable by learners
-with small circuits** [Valiant1984], [GGM1986] (locators unverified). Let `G` be a family of
-length-doubling generators of polynomial circuit complexity that is subexponentially secure. Then
-there is a polynomially bounded `s` with the following property. For every `c` and every error
-`ε ≤ 1` and confidence `1 - δ` with `(1 - δ) (1 - ε) > 3 / 4`, for all large `n`, no learner with
-at most `2 ^ (n - 1)` adaptive queries and circuits of at most `2 ^ (c n)` gates in all learns the
-functions on `n` bits of circuit size at most `s n` with error `ε` and confidence `1 - δ`. The
-threshold `3 / 4` is `1 / 2` for guessing an unqueried value plus `1 / 4` for the chance that the
-comparison point was queried. Non-adaptive learners with circuits are the special case of constant
-queries (`UniformLearning.QueryLearner.HasCircuit.hasAdaptiveCircuit`). -/
+/-- A nonuniform subexponential-generator unlearnability step after [RazborovRudich1997, Section 4],
+[Valiant1984], and [GGM1986] (locators for [Valiant1984] and [GGM1986] unverified); this is **not**
+the cited Valiant/GGM polynomial-PRG, uniform polynomial-time unlearnability theorem. Let `G` be a
+family of length-doubling generators of polynomial circuit complexity that is subexponentially
+secure. Then there is a polynomially bounded `s` with the following property. For every `c` and
+every error `ε ≤ 1` and confidence `1 - δ` with `(1 - δ) (1 - ε) > 3 / 4`, for all large `n`, no
+learner with at most `2 ^ (n - 1)` adaptive queries and circuits of at most `2 ^ (c n)` gates in
+all learns the functions on `n` bits of circuit size at most `s n` with error `ε` and confidence
+`1 - δ`. The threshold `3 / 4` is `1 / 2` for guessing an unqueried value plus `1 / 4` for the
+chance that the comparison point was queried. Non-adaptive learners with circuits are the special
+case of constant queries (`UniformLearning.QueryLearner.HasCircuit.hasAdaptiveCircuit`).
+
+This step rests on `PRG.IsSubexponentiallySecure` (strictly stronger than polynomial PRG security),
+restricts to `(1 - δ) (1 - ε) > 3 / 4` via single-point testing (excluding weak learning and
+fixed-parameter regimes like `ε = 1 / 4, δ = 1 / 10`), and models nonuniform per-seed circuits
+without running time. The uniform polynomial-PRG theorem stays open on
+[#4927](https://github.com/cslib-community/cslib-frontier/issues/4927). -/
 theorem exists_eventually_not_learns_of_isSubexponentiallySecure
     {G : ∀ k, PRG.Generator (BitString k) (BitString (2 * k))} {d : ℕ}
     (hsize : PolynomiallyBounded fun k => complexity interpretation ⇑(G k))

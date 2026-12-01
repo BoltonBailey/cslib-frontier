@@ -79,18 +79,11 @@ private theorem det_glue_eq_zero_of_card_lt (rg cg : ι → Prop) [DecidablePred
   rw [det_apply]
   refine Finset.sum_eq_zero fun σ _ => ?_
   obtain ⟨j, hj⟩ : ∃ j, rg (σ j) ∧ ¬ cg j := by
-    by_contra hcon
-    push Not at hcon
-    refine absurd h (not_lt.2 ?_)
-    refine Finset.card_le_card_of_injOn (fun i => σ.symm i) ?_
-        (fun i _ j _ hij => σ.symm.injective hij)
-    intro i hi
-    have hi' : rg i := (Finset.mem_filter.1 hi).2
-    have := hcon (σ.symm i) (by simpa using hi')
-    simpa using this
-  have : ∏ i, glue rg cg N₁ N₂ (σ i) i = 0 :=
-    Finset.prod_eq_zero (Finset.mem_univ j) (by simp [glue_apply, hj.1, hj.2])
-  rw [this, smul_zero]
+    by_contra! hcon
+    exact h.not_ge (Finset.card_le_card_of_injOn σ.symm
+      (fun i hi => by simpa using hcon (σ.symm i) (by simpa using (Finset.mem_filter.1 hi).2))
+      (fun _ _ _ _ hij => σ.symm.injective hij))
+  rw [Finset.prod_eq_zero (Finset.mem_univ j) (by simp [glue_apply, hj.1, hj.2]), smul_zero]
 
 theorem det_glue_eq_zero_of_card_ne (rg cg : ι → Prop) [DecidablePred rg] [DecidablePred cg]
     (N₁ N₂ : Matrix ι ι R) (h : (univ.filter rg).card ≠ (univ.filter cg).card) :
@@ -129,10 +122,10 @@ theorem exists_det_glue_eq_mul (rg cg : ι → Prop) [DecidablePred rg] [Decidab
     · congr 1
       · congr 1
         ext i j
-        simp [toSquareBlockProp, glue, h1 i i.2, j.2]
+        simp [toSquareBlockProp, glue, h1 i i.property, j.property]
       · congr 1
         ext i j
-        simp [toSquareBlockProp, glue, h2 i i.2, j.2]
+        simp [toSquareBlockProp, glue, h2 i i.property, j.property]
     · intro i hi j hj
       simp [glue_apply, h2 i hi, hj]
   rw [hb] at hp
@@ -152,24 +145,19 @@ theorem det_sumElim_smul_add (P : n → (n ⊕ m) → R) (l : m → R) (v e : m 
         (of (Sum.elim P (T.piecewise v e)) : Matrix (n ⊕ m) (n ⊕ m) R).det := by
   let g : (m → (n ⊕ m) → R) →ₘₗ[R] R :=
     (MultilinearMap.currySum (detRowAlternating (n := n ⊕ m) (R := R)).toMultilinearMap) P
-  have hg : ∀ w : m → (n ⊕ m) → R, g w = (of (Sum.elim P w) : Matrix (n ⊕ m) (n ⊕ m) R).det := by
-    intro w
-    rfl
   have h1 := g.map_add_univ (fun r => l r • v r) e
-  have h2 : ∀ T : Finset m, g (T.piecewise (fun r => l r • v r) e) =
+  have h2 (T : Finset m) : g (T.piecewise (fun r => l r • v r) e) =
       (∏ r ∈ T, l r) * g (T.piecewise v e) := by
-    intro T
-    have := g.map_piecewise_smul l (T.piecewise v e) T
-    rw [smul_eq_mul] at this
-    simp only [RingHom.id_apply] at this
-    rw [← this]
+    have h := g.map_piecewise_smul l (T.piecewise v e) T
+    simp only [smul_eq_mul, RingHom.id_apply] at h
+    rw [← h]
     congr 1
     ext r : 1
     by_cases hr : r ∈ T <;> simp [hr]
   calc (of (Sum.elim P (fun r => l r • v r + e r)) : Matrix (n ⊕ m) (n ⊕ m) R).det
       = g ((fun r => l r • v r) + e) := rfl
     _ = ∑ T : Finset m, g (T.piecewise (fun r => l r • v r) e) := h1
-    _ = _ := Finset.sum_congr rfl fun T _ => by rw [h2, hg]
+    _ = _ := Finset.sum_congr rfl fun T _ => h2 T
 
 end expand
 
@@ -180,8 +168,7 @@ theorem dvd_det_sub {R n : Type*} [CommRing R] [Fintype n] [DecidableEq n] (d : 
   rw [← Ideal.mem_span_singleton, ← Ideal.Quotient.eq, RingHom.map_det, RingHom.map_det]
   congr 1
   ext i j
-  simp only [RingHom.mapMatrix_apply, Matrix.map_apply]
-  rw [Ideal.Quotient.eq, Ideal.mem_span_singleton]
+  simp only [RingHom.mapMatrix_apply, Matrix.map_apply, Ideal.Quotient.eq, Ideal.mem_span_singleton]
   exact h i j
 
 end Matrix

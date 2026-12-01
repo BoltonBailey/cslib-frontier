@@ -11,15 +11,18 @@ public import CslibFrontier.MachineLearning.UniformLearning.BestOf
 public import CslibFrontier.MachineLearning.UniformLearning.NisanWigderson
 
 /-!
-# Learning from a distinguisher for the Nisan–Wigderson generator
+# Query-count and hypothesis-size step toward boosted Nisan–Wigderson reconstruction learning
 
+This module formalizes a query-count and nonuniform-hypothesis-size step toward
 [Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 2.11, p. 10:9]
-[CarmosinoImpagliazzoKabanetsKolokolova2016] turns a distinguisher for the Nisan–Wigderson
-generator of a function `f` into a membership-query learner for `f`: run the reconstruction
-`poly(L)` times, estimate the agreement of each guess with `f` by sampling and membership queries,
-and output the best guess. Here the reconstruction is
-`Cslib.MachineLearning.UniformLearning.nwLearner`, and the repetition and selection are
-`Cslib.MachineLearning.UniformLearning.QueryLearner.bestOf`.
+[CarmosinoImpagliazzoKabanetsKolokolova2016], not Theorem 2.11 itself: the learner is an uncosted
+`QueryLearner` (`QueryLearner.bestOf (nwLearner D test) k t`) with no `poly(L)` machine-level
+running-time certificate. The machine-level runtime certificate (`IsOraclePPTOn`) remains open on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798).
+
+Following the repetition-and-selection stage of Theorem 2.11, the learner runs
+`Cslib.MachineLearning.UniformLearning.nwLearner` `k` times and selects the best guess on `t`
+sample points (`Cslib.MachineLearning.UniformLearning.QueryLearner.bestOf`).
 
 Let `test` accept outputs of the generator built from the design `D` and each target in the class
 `C` with probability at least `ε > 0` more than uniform strings of `m` bits. Then `k` runs of the
@@ -35,23 +38,23 @@ most `k m 2 ^ a + t` queries
 the De Morgan circuit bound of a single run
 (`Cslib.MachineLearning.UniformLearning.complexity_eval_bestOf_nwLearner_le`).
 
-This is Theorem 2.11 in a library form. The distinguisher has any advantage `ε > 0`, where the
-source takes advantage greater than `1 / 5`, and one test serves every target in `C`, where the
-source has a single `f` (the case `C = {f}`); the error is `1 / 2 - ε / (4 m)`, where the source has
-`1 / 2 - 1 / L` and its `L` is the output length `m`; and the numbers of runs and sample points are
-explicit, where the source has `poly(L)`. The source's confidence parameter `α` is `η`. The
-running time of the learner is not certified: the library counts its queries and the size of its
-hypotheses.
+Gaps relative to Theorem 2.11 (tracked on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798)): the running time of the
+oracle circuit-construction algorithm (`Cons^f(..., poly(L))`) is not certified—only queries and
+nonuniform De Morgan leaf sizes are bounded. In addition, any advantage `ε > 0` replaces the
+source's advantage greater than `1 / 5`, one test serves every target in `C` (where the source has
+a single `f`), the error is `1 / 2 - ε / (4 m)` in place of `1 / 2 - 1 / L` (`L = m`), and `k` and
+`t` are explicit rather than `poly(L)`. The source's confidence parameter `α` is `η`.
 
 ## Main results
 
-* `Cslib.MachineLearning.UniformLearning.bestOf_nwLearner_learns`: learning from a distinguisher,
-  with confidence `1 - η`.
+* `Cslib.MachineLearning.UniformLearning.bestOf_nwLearner_learns`: query-model learning step from
+  a distinguisher, with confidence `1 - η`.
 * `Cslib.MachineLearning.UniformLearning.bestOf_nwLearner_learns_of_dens`: the special case of a
   dense test that avoids the generator.
 * `Cslib.MachineLearning.UniformLearning.bestOf_nwLearner_queriesAtMost`: the query count.
-* `Cslib.MachineLearning.UniformLearning.complexity_eval_bestOf_nwLearner_le`: the hypotheses are
-  small circuits.
+* `Cslib.MachineLearning.UniformLearning.complexity_eval_bestOf_nwLearner_le`: nonuniform De Morgan
+  size bound on the hypotheses.
 
 ## References
 
@@ -85,16 +88,16 @@ theorem complexity_eval_bestOf_nwLearner_le [NeZero k] (f : (Fin n → Bool) →
   rw [hj]
   exact complexity_eval_nwLearner_le D test f (ω j)
 
-/-- **Learning from a distinguisher** [Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem
-2.11][CarmosinoImpagliazzoKabanetsKolokolova2016], in a library form. Let `0 < m` and let the
+/-- A query-model learning step toward
+[Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 2.11, p. 10:9]
+[CarmosinoImpagliazzoKabanetsKolokolova2016], not Theorem 2.11 itself. Let `0 < m` and let the
 deterministic test `test` accept outputs of the Nisan–Wigderson generator built from `D` and each
 target `f ∈ C` with probability at least `ε > 0` more than uniform strings. Then best-of-`k`
 selection on `t` sample points over the learner built from `test` learns `C` with error
 `1 / 2 - ε / (4 m)` and confidence `1 - η`, when `ε / (2 m) ≤ 1`, `log (2 / η) ≤ (ε / (2 m)) k` and
 `8 log (4 k / η) ≤ t (ε / (2 m))²`. The first condition holds whenever `C` is nonempty, since an
-advantage is at most `1`. The source takes a distinguisher of advantage greater than `1 / 5` and
-has error `1 / 2 - 1 / L`, with `L` the output length `m`, and `poly(L)` runs; the running time is
-not certified. -/
+advantage is at most `1`. No `poly(L)` running-time certificate is proved; that remains open on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
 theorem bestOf_nwLearner_learns [NeZero m] [NeZero k]
     {C : ConceptClass (Fin n → Bool) Bool} {ε η : ℝ} (hε0 : 0 < ε) (hε1 : ε / (2 * m) ≤ 1)
     (hC : ∀ f ∈ C, ε ≤ ((generator D f).realExperiment (fun y => PMF.pure (test y)) true).toReal -
@@ -108,16 +111,17 @@ theorem bestOf_nwLearner_learns [NeZero m] [NeZero k]
   exact (QueryLearner.learns_bestOf_of_weak (nwLearner_learns D test hC) (by positivity) hε1 hη hk
     ht).mono subset_rfl (le_of_eq (by ring)) le_rfl
 
-/-- **Learning from a dense test that avoids the generator**, the natural-property special case of
-`bestOf_nwLearner_learns`. Let the deterministic test `test` accept at least a `δ > 0` fraction of
-all strings of `m` bits but no output of the Nisan–Wigderson generator built from `D` and any
-target `f ∈ C`, so that its negation has advantage at least `δ`. Then best-of-`k` selection on `t`
-sample points over the learner built from the negation of `test` learns `C` with error
-`1 / 2 - δ / (4 m)` and confidence `1 - η`, when `log (2 / η) ≤ (δ / (2 m)) k` and
-`8 log (4 k / η) ≤ t (δ / (2 m))²`. This covers only distinguishers of this one-sided form, where
-Theorem 2.11 of [Carmosino, Impagliazzo, Kabanets and
-Kolokolova][CarmosinoImpagliazzoKabanetsKolokolova2016] takes any distinguisher of advantage greater
-than `1 / 5`; the running time is not certified. -/
+/-- A query-model learning step toward
+[Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 2.11, p. 10:9]
+[CarmosinoImpagliazzoKabanetsKolokolova2016] for one-sided dense tests avoiding the generator (the
+special case of `bestOf_nwLearner_learns`), not Theorem 2.11 itself. Let the deterministic test
+`test` accept at least a `δ > 0` fraction of all strings of `m` bits but no output of the
+Nisan–Wigderson generator built from `D` and any target `f ∈ C`, so that its negation has advantage
+at least `δ`. Then best-of-`k` selection on `t` sample points over the learner built from the
+negation of `test` learns `C` with error `1 / 2 - δ / (4 m)` and confidence `1 - η`, when
+`log (2 / η) ≤ (δ / (2 m)) k` and `8 log (4 k / η) ≤ t (δ / (2 m))²`. No `poly(L)` running-time
+certificate is proved; that remains open on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
 theorem bestOf_nwLearner_learns_of_dens [NeZero m] [NeZero k]
     {C : ConceptClass (Fin n → Bool) Bool} {δ η : ℝ} (hδ0 : 0 < δ)
     (hδ : δ ≤ dens {y | test y = true}) (havoid : ∀ f ∈ C, ∀ z, test (generator D f z) = false)

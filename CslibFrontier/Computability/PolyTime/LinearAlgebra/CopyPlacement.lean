@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.Finset.Disjoint
 import Mathlib.Data.List.GetD
@@ -115,7 +116,7 @@ theorem getD_fiberRanks (labels : List ℕ) {e : ℕ} (he : e < labels.length) (
 private theorem count_take_eq_card_fin (labels : List ℕ) :
     ∀ {k : ℕ} (_ : k ≤ labels.length) (y : ℕ),
       (labels.take k).count y =
-        (Finset.univ.filter fun i : Fin labels.length => labels[i] = y ∧ i.1 < k).card
+        (Finset.univ.filter fun i : Fin labels.length => labels[i] = y ∧ i.val < k).card
   | 0, _, _ => by simp
   | k + 1, hk, y => by
     have hk' : k < labels.length := Nat.lt_of_succ_le hk
@@ -124,7 +125,7 @@ private theorem count_take_eq_card_fin (labels : List ℕ) :
     by_cases hy : labels[k] = y
     · subst hy
       let f := fun m =>
-        Finset.univ.filter fun i : Fin labels.length => labels[i] = labels[k] ∧ i.1 < m
+        Finset.univ.filter fun i : Fin labels.length => labels[i] = labels[k] ∧ i.val < m
       have hsplit : f (k + 1) = insert ⟨k, hk'⟩ (f k) := by
         ext ⟨i, hi⟩; simp only [f, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
           Fin.ext_iff]
@@ -143,9 +144,9 @@ private theorem count_take_eq_card_fin (labels : List ℕ) :
 /-- Entry `e` of `fiberRanks labels` agrees with `Cslib.LinearAlgebra.fiberRank` on
 `Fin labels.length`. -/
 theorem getElem_fiberRanks_eq_fiberRank (labels : List ℕ) (e : Fin labels.length) :
-    (fiberRanks labels)[e.1]'(by simp [e.2]) =
+    (fiberRanks labels)[e.val]'(by simp [e.isLt]) =
       Cslib.LinearAlgebra.fiberRank (fun i : Fin labels.length => labels[i]) e := by
-  rw [getElem_fiberRanks, count_take_eq_card_fin labels e.2.le, Cslib.LinearAlgebra.fiberRank]
+  rw [getElem_fiberRanks, count_take_eq_card_fin labels e.isLt.le, Cslib.LinearAlgebra.fiberRank]
   congr 1
 
 /-- **Unconditional injectivity of `(fiberRanks labels).zip labels`.** Distinct incidence
@@ -271,10 +272,10 @@ theorem sum_length_varGroupList {varSchedules : List (List ℕ)} {t r : ℕ}
 `a : Fin n → Fin Q → Fin r`. -/
 theorem mem_varGroupList_iff_mem_varGroup {n Q r : ℕ} {varSchedules : List (List ℕ)}
     {a : Fin n → Fin Q → Fin r} (hlen : varSchedules.length = n)
-    (ha : ∀ (v : Fin n) (t : Fin Q), (varSchedules.getD v.1 []).getD t.1 0 = (a v t).1)
+    (ha : ∀ (v : Fin n) (t : Fin Q), (varSchedules.getD v.val []).getD t.val 0 = (a v t).val)
     (t : Fin Q) (g : Fin r) (v : Fin n) :
-    v.1 ∈ varGroupList varSchedules t.1 g.1 ↔ v ∈ Cslib.LinearAlgebra.varGroup a t g := by
-  simp only [mem_varGroupList, Cslib.LinearAlgebra.mem_varGroup, hlen, v.2, true_and, ha,
+    v.val ∈ varGroupList varSchedules t.val g.val ↔ v ∈ Cslib.LinearAlgebra.varGroup a t g := by
+  simp only [mem_varGroupList, Cslib.LinearAlgebra.mem_varGroup, hlen, v.isLt, true_and, ha,
     Fin.ext_iff]
 
 /-! ### Executable copy-embedding and pullback of measurement and replacement rows -/
@@ -408,42 +409,29 @@ private theorem sum_map_zip {M : Type*} [AddCommMonoid M] {α β : Type*} (da : 
     (la : List α) (lb : List β) (f : α × β → M) :
     ((la.zip lb).map f).sum =
       ∑ e ∈ Finset.range (min la.length lb.length), f (la.getD e da, lb.getD e db) := by
-  have hzip : la.zip lb =
-      (List.range (min la.length lb.length)).map fun e => (la.getD e da, lb.getD e db) := by
-    refine List.ext_getElem (by simp) fun e he _ => ?_
-    have ha : e < la.length := (Nat.lt_min.mp (by simpa only [List.length_zip] using he)).1
-    have hb : e < lb.length := (Nat.lt_min.mp (by simpa only [List.length_zip] using he)).2
-    simp only [List.getElem_zip, List.getElem_map, List.getElem_range,
-      List.getD_eq_getElem _ _ ha, List.getD_eq_getElem _ _ hb]
-  rw [hzip, List.map_map, Function.comp_def, List.sum_map_range,
-    Fin.sum_univ_eq_sum_range (fun e => f (la.getD e da, lb.getD e db)) _]
+  rw [← List.sum_range_getD_eq_sum_map (la.zip lb) (da, db) f, List.length_zip]
+  refine Finset.sum_congr rfl fun e he => ?_
+  obtain ⟨ha, hb⟩ := Nat.lt_min.mp (Finset.mem_range.mp he)
+  have hz : e < (la.zip lb).length := by simpa only [List.length_zip] using Finset.mem_range.mp he
+  rw [List.getD_eq_getElem _ _ hz, List.getElem_zip,
+    List.getD_eq_getElem _ _ ha, List.getD_eq_getElem _ _ hb]
 
 private theorem sum_zipWith_mul (u w : List ℤ) :
     (List.zipWith (· * ·) u w).sum =
       ∑ i ∈ Finset.range (min u.length w.length), u.getD i 0 * w.getD i 0 := by
-  have hzw : List.zipWith (· * ·) u w =
-      (List.range (min u.length w.length)).map fun i => u.getD i 0 * w.getD i 0 := by
-    refine List.ext_getElem (by simp) fun i hi _ => ?_
-    have hu : i < u.length := (Nat.lt_min.mp (by simpa only [List.length_zipWith] using hi)).1
-    have hw : i < w.length := (Nat.lt_min.mp (by simpa only [List.length_zipWith] using hi)).2
-    simp only [List.getElem_zipWith, List.getElem_map, List.getElem_range,
-      List.getD_eq_getElem _ _ hu, List.getD_eq_getElem _ _ hw]
-  rw [hzw, List.sum_map_range, Fin.sum_univ_eq_sum_range (fun i => u.getD i 0 * w.getD i 0) _]
+  rw [← List.map_uncurry_zip_eq_zipWith, sum_map_zip 0 0]
+  rfl
+
+private theorem getD_inj_of_nodup {α : Type*} {l : List α} (hl : l.Nodup) (d : α) {i j : ℕ}
+    (hi : i < l.length) (hj : j < l.length) (h : l.getD i d = l.getD j d) : i = j := by
+  rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj] at h
+  exact (hl.getElem_inj_iff (hi := hi) (hj := hj)).mp h
 
 private theorem sum_range_groupVars_eq_toFinset {M : Type*} [AddCommMonoid M]
     {groupVars : List ℕ} (hnodup : groupVars.Nodup) (g : ℕ → M) :
     (∑ j ∈ Finset.range groupVars.length, g (groupVars.getD j 0)) =
       ∑ v ∈ groupVars.toFinset, g v := by
-  refine Finset.sum_bij (fun j _ => groupVars.getD j 0)
-    (fun j hj => List.mem_toFinset.mpr (List.getD_mem 0 (Finset.mem_range.mp hj))) ?_ ?_
-    fun _ _ => rfl
-  · intro j₁ hj₁ j₂ hj₂ heq
-    have h₁ := Finset.mem_range.mp hj₁; have h₂ := Finset.mem_range.mp hj₂
-    rw [List.getD_eq_getElem _ _ h₁, List.getD_eq_getElem _ _ h₂] at heq
-    exact (hnodup.getElem_inj_iff (hi := h₁) (hj := h₂)).mp heq
-  · intro v hv
-    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp (List.mem_toFinset.mp hv)
-    exact ⟨j, Finset.mem_range.mpr hj, List.getD_eq_getElem _ _ hj⟩
+  rw [List.sum_range_getD_eq_sum_map, List.sum_toFinset _ hnodup]
 
 /-- When `placements.Nodup`, the copy-embedding at an occupied slot `placements[e]` equals
 `x (incVars[e])`, matching the piecewise definition on p. 32 of [OpenAI2026ETH]. -/
@@ -457,9 +445,7 @@ theorem copyEmbedExec_eq_of_nodup {K : Type*} [AddCommMonoid K] {placements : Li
   · intro i hi hne
     have hi_pl := (Nat.lt_min.mp (Finset.mem_range.mp hi)).1; have he_pl := (Nat.lt_min.mp he).1
     refine ite_eq_right fun ⟨h1, h2⟩ => hne ?_
-    have heq : placements.getD i (0, 0) = placements.getD e (0, 0) := Prod.ext h1 h2
-    rw [List.getD_eq_getElem _ _ hi_pl, List.getD_eq_getElem _ _ he_pl] at heq
-    exact (hnodup.getElem_inj_iff (hi := hi_pl) (hj := he_pl)).mp heq
+    exact getD_inj_of_nodup hnodup (0, 0) hi_pl he_pl (Prod.ext h1 h2)
   · exact fun hmem => absurd (Finset.mem_range.mpr he) hmem
 
 /-- At any unoccupied slot `(copyIdx, y) ∉ placements`, `copyEmbedExec` vanishes. -/
@@ -654,9 +640,7 @@ theorem getD_zero_pullbackReplacementRow {n R : ℕ} {placements : List (ℕ × 
     have hi_pl := (Nat.lt_min.mp (Finset.mem_range.mp hi)).1; have he_pl := (Nat.lt_min.mp he).1
     dsimp only; rw [hzero _ (List.getD_mem (0, 0) hi_pl)]
     split_ifs with hc hu
-    · have heq_p : placements.getD i (0, 0) = placements.getD e (0, 0) := Prod.ext hc.1 hu.symm
-      rw [List.getD_eq_getElem _ _ hi_pl, List.getD_eq_getElem _ _ he_pl] at heq_p
-      exact absurd ((hnodup.getElem_inj_iff (hi := hi_pl) (hj := he_pl)).mp heq_p) hne
+    · exact absurd (getD_inj_of_nodup hnodup (0, 0) hi_pl he_pl (Prod.ext hc.1 hu.symm)) hne
     all_goals rfl
   · exact fun hnot => absurd (Finset.mem_range.mpr he) hnot
 
@@ -746,22 +730,13 @@ theorem sum_abs_pullbackMeasurementRow_le {n D : ℕ} {placements : List (ℕ ×
     rw [Finset.card_le_one]; intro e₁ he₁ e₂ he₂
     simp only [Finset.mem_filter, Finset.mem_range] at he₁ he₂
     have hp₁ := (Nat.lt_min.mp he₁.1).1; have hp₂ := (Nat.lt_min.mp he₂.1).1
-    have heq : placements.getD e₁ (0, 0) = placements.getD e₂ (0, 0) :=
-      Prod.ext (he₁.2.1.trans he₂.2.1.symm) (he₁.2.2.trans he₂.2.2.symm)
-    rw [List.getD_eq_getElem _ _ hp₁, List.getD_eq_getElem _ _ hp₂] at heq
-    exact (hnodup.getElem_inj_iff (hi := hp₁) (hj := hp₂)).mp heq
-  have hcard_z : ((((Finset.range m).filter fun e => (placements.getD e (0, 0)).1 = copyIdx ∧
-      (placements.getD e (0, 0)).2 = y).card : ℕ) : ℤ) ≤ 1 := by exact_mod_cast hcard
-  have hnn : (0 : ℤ) ≤ |auxRow.getD y 0| := abs_nonneg _; nlinarith
+    exact getD_inj_of_nodup hnodup (0, 0) hp₁ hp₂
+      (Prod.ext (he₁.2.1.trans he₂.2.1.symm) (he₁.2.2.trans he₂.2.2.symm))
+  exact mul_le_of_le_one_left (abs_nonneg _) (by exact_mod_cast hcard)
 
 private theorem sum_map_natAbs_eq_sum_abs (row : List ℤ) :
     (((row.map Int.natAbs).sum : ℕ) : ℤ) = ∑ i ∈ Finset.range row.length, |row.getD i 0| := by
-  have hmap : row.map Int.natAbs = (List.range row.length).map fun i => (row.getD i 0).natAbs := by
-    refine List.ext_getElem (by simp) fun i hi _ => ?_
-    have hi' : i < row.length := by simpa only [List.length_map] using hi
-    simp only [List.getElem_map, List.getElem_range, List.getD_eq_getElem _ _ hi']
-  rw [hmap, List.sum_map_range,
-    Fin.sum_univ_eq_sum_range (fun i => (row.getD i 0).natAbs) _, Nat.cast_sum]
+  rw [← List.sum_range_getD_eq_sum_map row 0 Int.natAbs, Nat.cast_sum]
   exact Finset.sum_congr rfl fun _ _ => Int.natCast_natAbs _
 
 /-- Executable `Int.natAbs`-sum form of `sum_abs_pullbackMeasurementRow_le` when `placements.Nodup`
@@ -1009,8 +984,8 @@ private theorem sum_map_zip_ofFn {M : ℕ} {K : Type*} [AddCommMonoid K] {α β 
   rw [sum_map_zip da db, hmin, ← Fin.sum_univ_eq_sum_range (fun i =>
     f ((List.ofFn fa).getD i da, (List.ofFn fb).getD i db)) M]
   refine Finset.sum_congr rfl fun e _ => ?_
-  have ha : e.1 < (List.ofFn fa).length := by simpa only [List.length_ofFn] using e.2
-  have hb : e.1 < (List.ofFn fb).length := by simpa only [List.length_ofFn] using e.2
+  have ha : e.val < (List.ofFn fa).length := by simpa only [List.length_ofFn] using e.isLt
+  have hb : e.val < (List.ofFn fb).length := by simpa only [List.length_ofFn] using e.isLt
   simp only [List.getD_eq_getElem _ _ ha, List.getD_eq_getElem _ _ hb, List.getElem_ofFn]
 
 /-- `copyEmbedExec` agrees with `Cslib.LinearAlgebra.copyProj ∘ Cslib.LinearAlgebra.copyEmbed`
@@ -1018,17 +993,17 @@ under any injective integer encoding `code` of `AuxLabel Q r`. -/
 theorem copyEmbedExec_ofFn_eq_copyProj_copyEmbed {M n h Q r : ℕ} {K : Type*} [AddCommMonoid K]
     (place : Fin M → Fin h × Cslib.LinearAlgebra.AuxLabel Q r) (varOf : Fin M → Fin n)
     {code : Cslib.LinearAlgebra.AuxLabel Q r → ℕ} (hcode : Function.Injective code)
-    (x : Fin n → K) (xExec : ℕ → K) (hx : ∀ v : Fin n, xExec v.1 = x v)
+    (x : Fin n → K) (xExec : ℕ → K) (hx : ∀ v : Fin n, xExec v.val = x v)
     (c : Fin h) (u : Cslib.LinearAlgebra.AuxLabel Q r) :
     copyEmbedExec (List.ofFn fun e => ((place e).1.val, code (place e).2))
-        (List.ofFn fun e => (varOf e).1) xExec c.1 (code u) =
+        (List.ofFn fun e => (varOf e).val) xExec c.val (code u) =
       Cslib.LinearAlgebra.copyProj c (Cslib.LinearAlgebra.copyEmbed place varOf x) u := by
   classical
   rw [copyEmbedExec, sum_map_zip_ofFn (0, 0) 0, Cslib.LinearAlgebra.copyProj,
     Cslib.LinearAlgebra.copyEmbed, Finset.sum_filter]
   refine Finset.sum_congr rfl fun e _ => ?_
   dsimp only
-  have hiff : ((place e).1.1 = c.1 ∧ code (place e).2 = code u) ↔ place e = (c, u) := by
+  have hiff : ((place e).1.val = c.val ∧ code (place e).2 = code u) ↔ place e = (c, u) := by
     rw [Prod.ext_iff, Fin.ext_iff, hcode.eq_iff]
   by_cases hp : place e = (c, u)
   · rw [ite_eq_left (hiff.mpr hp), ite_eq_left hp, hx]
@@ -1045,14 +1020,15 @@ theorem getD_pullbackMeasurementRow_ofFn_eq_varMeasurementMatrix {M n h Q r A₀
       auxRow.getD (code u) 0 = Cslib.LinearAlgebra.measurementMatrix Q r A₀ R ℤ β u)
     (v : Fin n) :
     (pullbackMeasurementRow n (List.ofFn fun e => ((place e).1.val, code (place e).2))
-        (List.ofFn fun e => (varOf e).1) c.1 auxRow).getD v.1 0 =
+        (List.ofFn fun e => (varOf e).val) c.val auxRow).getD v.val 0 =
       Cslib.LinearAlgebra.varMeasurementMatrix Q r A₀ R ℤ place varOf (c, β) v := by
   classical
-  rw [pullbackMeasurementRow, List.getD_map_range _ 0 v.2, sum_map_zip_ofFn (0, 0) 0,
+  rw [pullbackMeasurementRow, List.getD_map_range _ 0 v.isLt, sum_map_zip_ofFn (0, 0) 0,
     Cslib.LinearAlgebra.varMeasurementMatrix, Finset.sum_filter]
   refine Finset.sum_congr rfl fun e _ => ?_
   dsimp only
-  have hiff : ((place e).1.1 = c.1 ∧ (varOf e).1 = v.1) ↔ ((place e).1 = c ∧ varOf e = v) := by
+  have hiff :
+      ((place e).1.val = c.val ∧ (varOf e).val = v.val) ↔ ((place e).1 = c ∧ varOf e = v) := by
     simp only [Fin.ext_iff]
   by_cases hm : (place e).1 = c ∧ varOf e = v
   · rw [ite_eq_left (hiff.mpr hm), ite_eq_left hm, hrow]
@@ -1071,20 +1047,20 @@ theorem getD_pullbackReplacementRow_ofFn_eq_coeffsBelow_varReplacementRowScaledI
         (Cslib.LinearAlgebra.auxReplacementRowScaledInt Q r A₀ R (place e).2 y).coeff k)
     (v : Fin n) :
     (pullbackReplacementRow n R (List.ofFn fun i => ((place i).1.val, code (place i).2))
-        (List.ofFn fun i => (varOf i).1) e.1 blockRepl).getD v.1 [] =
+        (List.ofFn fun i => (varOf i).val) e.val blockRepl).getD v.val [] =
       (Cslib.LinearAlgebra.varReplacementRowScaledInt Q r A₀ R place varOf e v).coeffsBelow R := by
   classical
-  have he_lt : e.1 < (List.ofFn fun i : Fin M => ((place i).1.1, code (place i).2)).length := by
-    simpa only [List.length_ofFn] using e.2
+  have he_lt : e.val < (List.ofFn fun i : Fin M => ((place i).1.val, code (place i).2)).length := by
+    simpa only [List.length_ofFn] using e.isLt
   rw [pullbackReplacementRow, Cslib.tabulateTable, List.getD_eq_getElem _ _ he_lt,
-    List.getElem_ofFn, List.getD_map_range _ [] v.2, Polynomial.coeffsBelow]
+    List.getElem_ofFn, List.getD_map_range _ [] v.isLt, Polynomial.coeffsBelow]
   refine List.map_congr_left fun k hk => ?_
   have hk' : k < R := List.mem_range.mp hk
   rw [sum_map_zip_ofFn (0, 0) 0, Cslib.LinearAlgebra.varReplacementRowScaledInt,
     Polynomial.finsetSum_coeff, Finset.sum_filter]
   refine Finset.sum_congr rfl fun i _ => ?_
   dsimp only
-  have hiff : ((place i).1.1 = (place e).1.1 ∧ (varOf i).1 = v.1) ↔
+  have hiff : ((place i).1.val = (place e).1.val ∧ (varOf i).val = v.val) ↔
       ((place i).1 = (place e).1 ∧ varOf i = v) := by simp only [Fin.ext_iff]
   by_cases hm : (place i).1 = (place e).1 ∧ varOf i = v
   · rw [ite_eq_left (hiff.mpr hm), ite_eq_left hm, hrepl _ hk']
@@ -1104,7 +1080,7 @@ theorem ofCoeffList_pullbackReplacementRow_ofFn_eq_varReplacementRowScaledInt
     (v : Fin n) :
     Polynomial.ofCoeffList
         ((pullbackReplacementRow n R (List.ofFn fun i => ((place i).1.val, code (place i).2))
-          (List.ofFn fun i => (varOf i).1) e.1 blockRepl).getD v.1 []) =
+          (List.ofFn fun i => (varOf i).val) e.val blockRepl).getD v.val []) =
       Cslib.LinearAlgebra.varReplacementRowScaledInt Q r A₀ R place varOf e v := by
   rw [getD_pullbackReplacementRow_ofFn_eq_coeffsBelow_varReplacementRowScaledInt place varOf code
     blockRepl e hrepl v]

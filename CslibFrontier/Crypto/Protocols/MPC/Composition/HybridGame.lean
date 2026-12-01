@@ -142,10 +142,7 @@ theorem bind_elim_bind_roundGame {β : Type}
     (e.bind (Sum.elim (fun b => PMF.pure (Sum.inl b)) g)).bind (roundGame κ) =
       e.bind (Sum.elim PMF.pure fun a => (g a).bind (roundGame κ)) := by
   rw [PMF.bind_bind]
-  refine congrArg _ (funext fun a => ?_)
-  cases a with
-  | inl b => simp only [Sum.elim_inl, PMF.pure_bind, roundGame]
-  | inr a => rfl
+  exact congrArg _ (funext fun | .inl _ => by simp [roundGame] | .inr _ => rfl)
 
 /-- **The environment of the `j`-th hybrid hop of a kernel program.** It runs `steps` from the
 states `st`, drawing the first `j` oracle rounds from the kernel `ν`, and stops at the next oracle
@@ -165,8 +162,8 @@ kernel program, and `roundGame ν` the hybrid `j + 1` (`roundEnv_succ_bind_round
         ((s : Fin (spec₁.arity op)) → spec₁.Answer op s)))
     (I : Finset (Fin m)) {State Out : Fin m → Type} {sc₁ : Schedule m spec₁}
     (steps : Steps State Out sc₁) (j : ℕ) (st : (i : Fin m) → State i)
-    (D : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.1 ×
-      Schedule.Received (Schedule.compose sc₂ sc₁) i.1) × ((i : Fin m) → Out i) →
+    (D : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.val ×
+      Schedule.Received (Schedule.compose sc₂ sc₁) i.val) × ((i : Fin m) → Out i) →
         ProbComp Bool) :
     PMF (Bool ⊕ RoundChallenge sc₂ Coins₂) :=
   match steps, j with
@@ -176,7 +173,7 @@ kernel program, and `roundGame ν` the hybrid `j + 1` (`roundEnv_succ_bind_round
     roundEnv W₁ S₂ ν I next j (fun i => (st i, Round.deliverMessage (send (st s₀)) i))
       fun res => D (fun i : I => ((res.1 i).1,
         (Round.deliverMessage (spec := spec₂) (sender := s₀) (receiver := r₀)
-          (send (st s₀)) i.1, (res.1 i).2)), res.2)
+          (send (st s₀)) i.val, (res.1 i).2)), res.2)
   | .oracle (op := op) (parties := parties) query next, 0 =>
     PMF.pure (Sum.inr
       { op := op
@@ -206,21 +203,19 @@ variable (W₁ : MultiOracleWorld spec₁)
 /-- **The first hybrid is the ideal run.** The game of the environment of hop `0` on the ideal
 joint distributions is the kernel program on these distributions followed by the test. -/
 theorem roundEnv_zero_bind_roundGame (steps : Steps State Out sc₁) (st : (i : Fin m) → State i)
-    (D : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.1 ×
-      Schedule.Received (Schedule.compose sc₂ sc₁) i.1) × ((i : Fin m) → Out i) →
+    (D : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.val ×
+      Schedule.Received (Schedule.compose sc₂ sc₁) i.val) × ((i : Fin m) → Out i) →
         ProbComp Bool) :
     (roundEnv W₁ S₂ ν I steps 0 st D).bind
         (roundGame fun op J q => ProbComp.eval (idealJoint (W₁ op) J (S₂ op J) q)) =
       (kernelRun (fun op J q => ProbComp.eval (idealJoint (W₁ op) J (S₂ op J) q)) I steps
         st).bind fun res => ProbComp.eval (D res) := by
   induction steps with
-  | done output =>
+  | done =>
     simp only [roundEnv, kernelRun, roundGame, PMF.bind_map, Function.comp_def, Sum.elim_inl,
       PMF.bind_pure, PMF.pure_bind]
-  | @message _ _ s₀ r₀ _ _ send next ih =>
-    rw [roundEnv, ih, kernelRun, PMF.bind_map]
-    rfl
-  | @oracle _ _ op parties rest query next ih =>
+  | message _ _ ih => rw [roundEnv, ih, kernelRun, PMF.bind_map]; rfl
+  | oracle _ _ ih =>
     rw [roundEnv, PMF.pure_bind, kernelRun_oracle, PMF.bind_bind]
     simp only [roundGame, Sum.elim_inr, roundDistinguisher, ProbComp.eval_bind, eval_kernelProg,
       PMF.bind_map, Function.comp_def]
@@ -231,26 +226,26 @@ theorem roundEnv_zero_bind_roundGame (steps : Steps State Out sc₁) (st : (i : 
 distributions. -/
 theorem roundEnv_succ_bind_roundGame (steps : Steps State Out sc₁) (j : ℕ)
     (st : (i : Fin m) → State i)
-    (D : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.1 ×
-      Schedule.Received (Schedule.compose sc₂ sc₁) i.1) × ((i : Fin m) → Out i) →
+    (D : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.val ×
+      Schedule.Received (Schedule.compose sc₂ sc₁) i.val) × ((i : Fin m) → Out i) →
         ProbComp Bool) :
     (roundEnv W₁ S₂ ν I steps (j + 1) st D).bind
         (roundGame fun op J q => ProbComp.eval (idealJoint (W₁ op) J (S₂ op J) q)) =
       (roundEnv W₁ S₂ ν I steps j st D).bind (roundGame ν) := by
   induction steps generalizing j with
-  | done output => simp only [roundEnv, roundGame, PMF.bind_map, Function.comp_def, Sum.elim_inl]
-  | @message _ _ s₀ r₀ _ _ send next ih =>
+  | done => simp only [roundEnv, roundGame, PMF.bind_map, Function.comp_def, Sum.elim_inl]
+  | message _ _ ih =>
     rw [roundEnv, roundEnv]
     exact ih _ _ _
-  | @oracle _ _ op parties rest query next ih =>
+  | oracle _ _ ih =>
     cases j with
     | zero =>
       rw [roundEnv, roundEnv, PMF.pure_bind, PMF.bind_bind]
       simp only [roundGame, Sum.elim_inr, roundDistinguisher, ProbComp.eval_bind, eval_kernelProg]
-      exact congrArg _ (funext fun r => roundEnv_zero_bind_roundGame W₁ S₂ ν I next _ _)
+      exact congrArg _ (funext fun _ => roundEnv_zero_bind_roundGame W₁ S₂ ν I _ _ _)
     | succ j =>
       rw [roundEnv, roundEnv, PMF.bind_bind, PMF.bind_bind]
-      exact congrArg _ (funext fun r => ih _ _ _)
+      exact congrArg _ (funext fun _ => ih _ _ _)
 
 /-- **The last hybrid is the real run.** When `steps` has at most `j` oracle rounds, the
 environment of hop `j` challenges no round, and its game on any kernel `κ` is the kernel program on
@@ -262,24 +257,20 @@ theorem roundEnv_bind_roundGame_of_oracleRounds_le
         ((s : Fin (spec₁.arity op)) → spec₁.Answer op s)))
     (steps : Steps State Out sc₁) {j : ℕ} (hj : sc₁.oracleRounds ≤ j)
     (st : (i : Fin m) → State i)
-    (D : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.1 ×
-      Schedule.Received (Schedule.compose sc₂ sc₁) i.1) × ((i : Fin m) → Out i) →
+    (D : ((i : I) → Schedule.SubCoins Coins₂ sc₁ i.val ×
+      Schedule.Received (Schedule.compose sc₂ sc₁) i.val) × ((i : Fin m) → Out i) →
         ProbComp Bool) :
     (roundEnv W₁ S₂ ν I steps j st D).bind (roundGame κ) =
       (kernelRun ν I steps st).bind fun res => ProbComp.eval (D res) := by
   induction steps generalizing j with
-  | done output =>
+  | done =>
     simp only [roundEnv, kernelRun, roundGame, PMF.bind_map, Function.comp_def, Sum.elim_inl,
       PMF.bind_pure, PMF.pure_bind]
-  | @message _ _ s₀ r₀ _ _ send next ih =>
-    rw [roundEnv, ih hj, kernelRun, PMF.bind_map]
-    rfl
-  | @oracle _ _ op parties rest query next ih =>
+  | message _ _ ih => rw [roundEnv, ih hj, kernelRun, PMF.bind_map]; rfl
+  | oracle _ _ ih =>
     obtain ⟨j, rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by rw [Schedule.oracleRounds] at hj; omega⟩
     rw [roundEnv, PMF.bind_bind, kernelRun_oracle, PMF.bind_bind]
-    refine congrArg _ (funext fun r => ?_)
-    rw [ih (Nat.le_of_succ_le_succ hj), PMF.bind_map]
-    rfl
+    exact congrArg _ (funext fun _ => by rw [ih (Nat.le_of_succ_le_succ hj), PMF.bind_map]; rfl)
 
 end Composition
 
@@ -305,7 +296,7 @@ the challenge of that round (`Composition.roundEnv`): the guessing stage
     PMF (Bool ⊕ RoundChallenge sc₂ Coins₂) :=
   (ProbComp.eval (OracleComp.pi P.sampleCoins)).bind fun c₁ =>
     roundEnv W₁ S₂ (fun op J q => (Sub op).realJoint W₂ J q) I P.steps j (fun i => (x i, c₁ i))
-      fun res => D (fun i : I => ⟨x i.1, (c₁ i.1, (res.1 i).1), (res.1 i).2⟩, res.2)
+      fun res => D (fun i : I => ⟨x i.val, (c₁ i.val, (res.1 i).1), (res.1 i).2⟩, res.2)
 
 section ComposeRoundEnv
 

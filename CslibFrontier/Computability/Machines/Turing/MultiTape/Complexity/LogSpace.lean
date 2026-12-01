@@ -295,8 +295,8 @@ theorem Transducer.computableInLogSpace {Q : Type} [Finite Q] (τ : Transducer B
 /-- **Framing an encoded instance** is computable in logarithmic space, by a finite-state
 transducer (`Turing.MultiTapeTM.Transducer.computableInLogSpace`). -/
 theorem computableInLogSpace_frame {α : Type} (enc : α ↪ List Bool) :
-    ComputableInLogSpace (fun a => enc a) enc (encFramed encBits) :=
+    ComputableInLogSpace (fun a => enc a) enc (encDelimited encBits) :=
   Encodings.frameT.computableInLogSpace fun a => by
-    rw [encFramed_apply, encBits_apply, Encodings.frameT_run]
+    rw [encDelimited_apply, encBits_apply, Encodings.frameT_run]
 
 end Turing.MultiTapeTM

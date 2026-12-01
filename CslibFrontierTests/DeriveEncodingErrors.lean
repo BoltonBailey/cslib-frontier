@@ -86,7 +86,7 @@ attribute [local encoding_rule] encUnary encNat
 
 /--
 error: derive_encoding: ambiguous registered encodings for ℕ:
-[Turing.MultiTapeTM.encUnary, Turing.MultiTapeTM.encNat]; activate one policy or use enc_inductive
+[Turing.MultiTapeTM.encUnary, Cslib.Encoding.encNat]; activate one policy or use enc_inductive
 -/
 #guard_msgs (whitespace := lax) in
 derive_encoding badRegisteredAmbiguity : NatTree
@@ -182,7 +182,7 @@ attribute [local encoding_rule] encUnary encNat
 error: derive_encoding: no encoding rule for DeriveEncoding.Tree ℕ; supply a local embedding,
 activate a scoped encoding_rule, or use enc_inductive
   CslibFrontierTests.DeriveEncoding.encTree: derive_encoding: ambiguous registered encodings for ℕ:
-  [Turing.MultiTapeTM.encUnary, Turing.MultiTapeTM.encNat];
+  [Turing.MultiTapeTM.encUnary, Cslib.Encoding.encNat];
   activate one policy or use enc_inductive
 -/
 #guard_msgs (whitespace := lax) in

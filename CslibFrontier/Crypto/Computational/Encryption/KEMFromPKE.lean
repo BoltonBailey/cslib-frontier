@@ -110,7 +110,7 @@ keys of equal length and retain the public key together with the first key. -/
   choose := kemToPKEChoose keyLen
   guess n state ct :=
     distinguisher n
-      (encPair encBits (encPair encBits encBits) (unframe state, (dropFrame state, ct)))
+      (encPair encBits (encPair encBits encBits) (undelimit state, (dropDelimited state, ct)))
 
 /-- The shared two-key sampler has a native strict-PPT certificate when its key-length
 schedule is computable in polynomial time in unary. -/
@@ -143,7 +143,7 @@ private theorem eval_gameOn_kemToPKEAdversary (keyLen : ℕ → ℕ)
           (encPair encBits (encPair encBits encBits) (keys.1, (k₀, ct))))) := by
   simp only [pmf_norm, gameOn, kemToPKEAdversary, kemToPKEChoose, BitString.eval_sampleList,
     ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, encPair_apply, encBits_apply,
-    unframe_frame_append, dropFrame_frame_append, apply_ite ProbComp.eval]
+    undelimit_delimit_append, dropDelimited_delimit_append, apply_ite ProbComp.eval]
   congr 1 with keys : 1
   refine PMF.bind_congr_on_support _ _ _ fun k₀ hk₀ => ?_
   refine PMF.bind_congr_on_support _ _ _ fun k₁ hk₁ => ?_

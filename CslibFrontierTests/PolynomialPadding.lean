@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 module
 
+import CslibFrontier.Computability.Complexity.Classes.Padding.BPTIME
 import CslibFrontier.Computability.Complexity.Classes.Padding.Polynomial
 import CslibFrontier.Computability.Complexity.Classes.Padding.Translation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -24,12 +25,12 @@ open Turing.MultiTapeTM
 -- Guard costs depend on the full input word, including malformed and insufficient padding.
 example (k : ℕ) :
     ComputableInO
-      (fun x : List Bool => decide (((unframe x).length + 1) ^ k ≤ x.length))
+      (fun x : List Bool => decide (((undelimit x).length + 1) ^ k ≤ x.length))
       encBits encBool (fun x => (x.length + 1) ^ 2) (fun x => x.length + 1) :=
   computableInO_polynomialPaddingGuard k
 
 -- Zero exponent is valid for the guard, but is not a writer's k ≥ 1 hypothesis.
-example : decide (((unframe ([] : List Bool)).length + 1) ^ 0 ≤ 0) = false ∧
+example : decide (((undelimit ([] : List Bool)).length + 1) ^ 0 ≤ 0) = false ∧
     ¬ (1 ≤ (0 : ℕ)) := by decide
 
 private def cubePad (x : List Bool) : List Bool :=
@@ -43,15 +44,15 @@ example :
     ComputableInO cubePad encBits encBits (fun x => (x.length + 1) ^ 6)
       (fun x => (x.length + 1) ^ 3) ∧
     (cubePad [true, false]).length = 32 ∧
-    unframe (cubePad [true, false]) = [true, false] :=
+    undelimit (cubePad [true, false]) = [true, false] :=
   ⟨computableInO_polynomialPadding (k := 3) (by decide), by decide, by decide⟩
 
 /-- Sufficient padding passes the guard; a bare nonempty frame fails it. The empty word still
 has a delimiter and one padding bit. -/
 example :
-    decide (((unframe (cubePad [true, false])).length + 1) ^ 3 ≤
+    decide (((undelimit (cubePad [true, false])).length + 1) ^ 3 ≤
       (cubePad [true, false]).length) = true ∧
-    decide (((unframe (frame [true, false])).length + 1) ^ 3 ≤
+    decide (((undelimit (frame [true, false])).length + 1) ^ 3 ≤
       (frame [true, false]).length) = false ∧
     cubePad [] = [false, true] := by decide
 
@@ -61,8 +62,8 @@ example :
     ComputableInO roundedSquarePad encBits encBits (fun x => (x.length + 1) ^ 3)
       (fun x => (x.length + 1) ^ 2) ∧
     (roundedSquarePad [true, false]).length = 21 ∧
-    unframe (roundedSquarePad [true, false]) = [true, false] ∧
-    decide (((unframe (roundedSquarePad [true, false])).length + 1) ^ 2 ≤
+    undelimit (roundedSquarePad [true, false]) = [true, false] ∧
+    decide (((undelimit (roundedSquarePad [true, false])).length + 1) ^ 2 ≤
       (roundedSquarePad [true, false]).length) = true :=
   ⟨computableInO_roundedPolynomialPadding (k := 2) (by decide),
     by decide, by decide, by decide⟩
@@ -88,5 +89,19 @@ open Cslib.Complexity in
 example (h : DTIME encBits (fun n => (n + 1) ^ 2) ⊆ DTIME encBits (fun n => (n + 1) ^ 1)) :
     DTIME encBits (fun n => (n + 1) ^ (2 * 3)) ⊆ DTIME encBits (fun n => (n + 1) ^ (1 * 3)) :=
   DTIME_pow_mul_subset_of_subset le_rfl (by omega) (by omega) h
+
+open Cslib.Complexity in
+/-- Bounded-error probabilistic translation along `2 * n + 1`, plus shared prefix padding laws. -/
+example (h : BPTIME encBits (fun n => (n + 1) ^ 2) ⊆ BPTIME encBits (fun n => n + 1)) :
+    BPTIME encBits ((fun n => (n + 1) ^ 2) ∘ fun n => 2 * n + 1) ⊆
+      BPTIME encBits ((fun n => n + 1) ∘ fun n => 2 * n + 1) :=
+  BPTIME_comp_subset_of_subset (fun _ _ hmn => Nat.pow_le_pow_left (by omega) 2)
+    (fun n => by nlinarith) (fun n => by omega) (by fun_prop) (fun n => by omega) h
+
+open Cslib.Complexity in
+example (x : List Bool) :
+    Translation.unpad (Translation.pad (2 * x.length + 1) x) = x ∧
+    (Translation.pad (2 * x.length + 1) x).length = 2 * x.length + 1 :=
+  ⟨Translation.unpad_pad _ x, Translation.length_pad (by omega)⟩
 
 end CslibFrontierTests.PolynomialPadding

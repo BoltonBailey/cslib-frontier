@@ -106,7 +106,7 @@ theorem stageMatrix_succ {k : ℕ} :
 
 theorem stageMatrix_length : stageMatrix φ φ.length = trackMatrix φ := by
   funext u v
-  have := u.2
+  have := u.isLt
   unfold size at this
   simp only [stageMatrix, gadgetFrom, trackMatrix]
   rw [ite_eq_right (by omega), zero_add]
@@ -154,24 +154,14 @@ theorem gadgetAt_emb (a b : Fin 8) :
   congr 2 <;> rw [gadgetEmb_val] <;> omega
 
 theorem gadgetAt_row (u : Fin (size φ)) (hu : ∀ a, u ≠ gadgetEmb φ k hk a) (v : Fin (size φ)) :
-    gadgetMat φ k u v = 0 := by
-  unfold gadgetMat gadgetAt
-  rw [ite_eq_right]
-  intro h
-  refine hu ⟨(u.val - numAux φ) % 8, by omega⟩ (Fin.ext ?_)
-  rw [gadgetEmb_val]
-  simp only
-  omega
+    gadgetMat φ k u v = 0 :=
+  ite_eq_right_iff.2 fun h => (hu ⟨(u.val - numAux φ) % 8, by omega⟩ (Fin.ext (by
+    simp only [gadgetEmb_val]; omega))).elim
 
 theorem gadgetAt_col (v : Fin (size φ)) (hv : ∀ b, v ≠ gadgetEmb φ k hk b) (u : Fin (size φ)) :
-    gadgetMat φ k u v = 0 := by
-  unfold gadgetMat gadgetAt
-  rw [ite_eq_right]
-  intro h
-  refine hv ⟨(v.val - numAux φ) % 8, by omega⟩ (Fin.ext ?_)
-  rw [gadgetEmb_val]
-  simp only
-  omega
+    gadgetMat φ k u v = 0 :=
+  ite_eq_right_iff.2 fun h => (hv ⟨(v.val - numAux φ) % 8, by omega⟩ (Fin.ext (by
+    simp only [gadgetEmb_val]; omega))).elim
 
 theorem stageMatrix_succ_row (a : Fin 8) (ha : ∀ p, a ≠ exitE p) (v : Fin (size φ)) :
     stageMatrix φ (k + 1) (gadgetEmb φ k hk a) v = 0 := by
@@ -199,7 +189,7 @@ theorem stageMatrix_succ_col (b : Fin 8) (hb : ∀ p, b ≠ entryE p) (u : Fin (
 
 theorem mem_gadget (u : Fin (size φ)) :
     u ∈ univ.map (gadgetEmb φ k hk) ↔ numAux φ ≤ u.val ∧ (u.val - numAux φ) / 8 = k := by
-  have hu := u.2
+  have hu := u.isLt
   unfold size at hu
   simp only [mem_map, mem_univ, true_and]
   constructor
@@ -209,39 +199,30 @@ theorem mem_gadget (u : Fin (size φ)) :
   · intro h
     exact ⟨⟨(u.val - numAux φ) % 8, by omega⟩, by fin_index [gadgetEmb_val]⟩
 
-theorem mem_gadgetExits (Q : Finset (Fin 3)) (u : Fin (size φ)) :
-    u ∈ (Q.map exitE).map (gadgetEmb φ k hk) ↔ ∃ p ∈ Q, u.val = exitIdx φ (3 * k + p.val) := by
+private theorem mem_gadget_map (e : Fin 3 ↪ Fin 8) (idx : ℕ → ℕ)
+    (hidx : ∀ p : Fin 3, idx (3 * k + p.val) = numAux φ + 8 * k + (e p).val)
+    (Q : Finset (Fin 3)) (u : Fin (size φ)) :
+    u ∈ (Q.map e).map (gadgetEmb φ k hk) ↔ ∃ p ∈ Q, u.val = idx (3 * k + p.val) := by
   simp only [mem_map]
   constructor
   · rintro ⟨b, ⟨p, hp, rfl⟩, rfl⟩
-    refine ⟨p, hp, ?_⟩
-    rw [gadgetEmb_val]
-    change numAux φ + 8 * k + (p.val + 3) = _
-    unfold exitIdx
-    omega
+    exact ⟨p, hp, by rw [hidx, gadgetEmb_val]⟩
   · rintro ⟨p, hp, he⟩
-    refine ⟨exitE p, ⟨p, hp, rfl⟩, Fin.ext ?_⟩
-    rw [gadgetEmb_val, he]
-    change numAux φ + 8 * k + (p.val + 3) = _
-    unfold exitIdx
-    omega
+    exact ⟨e p, ⟨p, hp, rfl⟩, Fin.ext (by rw [gadgetEmb_val, he, hidx])⟩
+
+theorem mem_gadgetExits (Q : Finset (Fin 3)) (u : Fin (size φ)) :
+    u ∈ (Q.map exitE).map (gadgetEmb φ k hk) ↔ ∃ p ∈ Q, u.val = exitIdx φ (3 * k + p.val) :=
+  mem_gadget_map hk exitE (exitIdx φ) (fun p => by
+    change _ = numAux φ + 8 * k + (p.val + 3)
+    simp only [exitIdx]
+    omega) Q u
 
 theorem mem_gadgetEntries (Q : Finset (Fin 3)) (u : Fin (size φ)) :
-    u ∈ (Q.map entryE).map (gadgetEmb φ k hk) ↔ ∃ p ∈ Q, u.val = entryIdx φ (3 * k + p.val) := by
-  simp only [mem_map]
-  constructor
-  · rintro ⟨b, ⟨p, hp, rfl⟩, rfl⟩
-    refine ⟨p, hp, ?_⟩
-    rw [gadgetEmb_val]
-    change numAux φ + 8 * k + p.val = _
-    unfold entryIdx
-    omega
-  · rintro ⟨p, hp, he⟩
-    refine ⟨entryE p, ⟨p, hp, rfl⟩, Fin.ext ?_⟩
-    rw [gadgetEmb_val, he]
-    change numAux φ + 8 * k + p.val = _
-    unfold entryIdx
-    omega
+    u ∈ (Q.map entryE).map (gadgetEmb φ k hk) ↔ ∃ p ∈ Q, u.val = entryIdx φ (3 * k + p.val) :=
+  mem_gadget_map hk entryE (entryIdx φ) (fun p => by
+    change _ = numAux φ + 8 * k + p.val
+    simp only [entryIdx]
+    omega) Q u
 
 /-- The kept vertices after eliminating the gadgets before `k`, keeping the vertices `idx o` of the
 occurrences `o ∈ P`; `stageRows` and `stageCols` are the instances `idx = exitIdx φ` and
@@ -358,7 +339,7 @@ theorem stageChoices_succ (k : ℕ) :
       · obtain ⟨p, hp, hm⟩ := hcov j hjk
         exact ⟨p, hp, mem_union_left _ hm⟩
       · obtain ⟨p, hp⟩ := hQ
-        refine ⟨p, p.2, mem_union_right _ (mem_image.2 ⟨p, hp, ?_⟩)⟩
+        refine ⟨p, p.isLt, mem_union_right _ (mem_image.2 ⟨p, hp, ?_⟩)⟩
         rw [show j = k by omega]
 
 /-- After eliminating the gadgets of the first `k` clauses. -/
@@ -423,7 +404,7 @@ theorem permanent_fullMatrix_tracks (hφ : WellFormed φ) :
   refine sum_congr rfl fun P hP => ?_
   have hPsub : P ⊆ range (numOcc φ) := mem_powerset.1 (mem_filter.1 hP).1
   have hR : stageRows φ φ.length P = rowSet φ P := by
-    ext u; have := u.2; unfold size at this
+    ext u; have := u.isLt; unfold size at this
     rw [stageRows, rowSet, mem_filter, mem_filter]
     simp only [mem_univ, true_and]
     unfold InRows
@@ -436,7 +417,7 @@ theorem permanent_fullMatrix_tracks (hφ : WellFormed φ) :
       · exact Or.inl h
       · exact Or.inr (Or.inr h)
   have hC : stageCols φ φ.length P = colSet φ P := by
-    ext u; have := u.2; unfold size at this
+    ext u; have := u.isLt; unfold size at this
     rw [stageCols, colSet, mem_filter, mem_filter]
     simp only [mem_univ, true_and]
     unfold InCols
@@ -507,10 +488,10 @@ theorem card_satOcc (hφ : WellFormed φ) :
       simpa only [getD_varList_idxOf hv'] using this
     · intro h
       funext i
-      exact h _ (CNF.mem_distinctVars.1 (getD_varList_mem i.2))
+      exact h _ (CNF.mem_distinctVars.1 (getD_varList_mem i.isLt))
   · constructor
     · intro ha
-      refine ⟨assignVal φ a, ?_, funext fun i => assignVal_getD a i.2⟩
+      refine ⟨assignVal φ a, ?_, funext fun i => assignVal_getD a i.isLt⟩
       rw [CNF.eval_eq_true_iff]
       intro c hc
       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hc

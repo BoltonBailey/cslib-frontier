@@ -240,26 +240,22 @@ noncomputable def cramerShoupMsgCCA2Game
   let sk := F.skNatOfZMod d σ τ σ₁ τ₁ σ₂ τ₂
   let pkVal := F.cramerShoupPublicKey d α σ τ σ₁ τ₁ σ₂ τ₂
   let pk := F.encodeCramerShoupPublicKeyValues d pkVal
-  let choiceOut ← ProbComp.eval ((OracleComp.interpret
+  let (choice, _) ← ProbComp.eval ((OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
       (F.cramerShoupPhase1Oracle hasAD H isElem d sk))
     (adversary.choose n pk)).run ())
-  let choice := choiceOut.1
-  let m₀ := encodeMsg (d, csChoiceMsg₀ choice)
-  let m₁ := encodeMsg (d, csChoiceMsg₁ choice)
-  let ad := encodeAD (d, csChoiceAD choice)
+  let m₀ := encodeMsg (d, choice.msg₀)
+  let m₁ := encodeMsg (d, choice.msg₁)
+  let ad := encodeAD (d, choice.ad)
   if isElem (d, m₀) && isElem (d, m₁) then
     let m := if bit then m₁ else m₀
     let β ← PMF.uniformOfFintype (ZMod (F.order d))
-    let ct := F.encodeCramerShoupEncrypt H d
-      (F.encode d (csPkU pkVal), F.encode d (csPkH pkVal),
-        F.encode d (csPkH₁ pkVal), F.encode d (csPkH₂ pkVal))
-      m ad β.val
-    let guessOut ← ProbComp.eval ((OracleComp.interpret
+    let ct := F.encodeCramerShoupEncrypt H d (pkVal.map (F.encode d)) m ad β.val
+    let (guessBit, _) ← ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (F.cramerShoupPhase2Oracle hasAD H isElem d sk ct ad))
-      (adversary.guess n choice.2 ct)).run ())
-    return guessOut.1
+      (adversary.guess n choice.state ct)).run ())
+    return guessBit
   else
     return false
 
@@ -341,22 +337,21 @@ noncomputable def cramerShoupChallengeGame
   let v := F.encode d (β • F.generator d)
   let w := F.encode d (γ • F.generator d)
   let pk := F.encodeCramerShoupPublicKey d u sk
-  let choiceOut ← ProbComp.eval ((OracleComp.interpret
+  let (choice, _) ← ProbComp.eval ((OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
       (F.cramerShoupPhase1Oracle hasAD H isElem d sk))
     (adversary.choose n pk)).run ())
-  let choice := choiceOut.1
-  let m₀ := encodeMsg (d, csChoiceMsg₀ choice)
-  let m₁ := encodeMsg (d, csChoiceMsg₁ choice)
-  let ad := encodeAD (d, csChoiceAD choice)
+  let m₀ := encodeMsg (d, choice.msg₀)
+  let m₁ := encodeMsg (d, choice.msg₁)
+  let ad := encodeAD (d, choice.ad)
   if isElem (d, m₀) && isElem (d, m₁) then
     let m := if bit then m₁ else m₀
     let ct := F.encodeCramerShoupChallenge H d sk v w m ad
-    let guessOut ← ProbComp.eval ((OracleComp.interpret
+    let (guessBit, _) ← ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (F.cramerShoupPhase2Oracle hasAD H isElem d sk ct ad))
-      (adversary.guess n choice.2 ct)).run ())
-    return guessOut.1
+      (adversary.guess n choice.state ct)).run ())
+    return guessBit
   else
     return false
 
@@ -386,27 +381,12 @@ theorem cramerShoupMsgCCA2Game_eq_game1
       F.cramerShoupGame1 hasAD encodeMsg encodeAD setup H isElem adversary bit n := by
   simp only [cramerShoupMsgCCA2Game, cramerShoupGame1, cramerShoupChallengeGame,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, encodeCramerShoupPublicKey_encode, skNatOfZMod,
-    csSkS, csSkT, csSkS₁, csSkT₁, csSkS₂, csSkT₂, csChoiceMsg₀, csChoiceMsg₁, csChoiceAD,
     ZMod.natCast_zmod_val, encodeCramerShoupEncrypt_publicKey_eq_challenge]
   refine congrArg _ (funext fun d => congrArg _ (funext fun α => ?_))
-  conv_rhs => rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))]
-  refine congrArg _ (funext fun σ => ?_)
-  conv_rhs => rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))]
-  refine congrArg _ (funext fun τ => ?_)
-  conv_rhs => rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))]
-  refine congrArg _ (funext fun σ₁ => ?_)
-  conv_rhs => rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))]
-  refine congrArg _ (funext fun τ₁ => ?_)
-  conv_rhs => rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))]
-  refine congrArg _ (funext fun σ₂ => ?_)
-  conv_rhs => rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))]
-  refine congrArg _ (funext fun τ₂ => ?_)
-  conv_rhs => rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))]
-  refine congrArg _ (funext fun choiceOut => ?_)
-  by_cases h : (isElem (d, encodeMsg (d, csChoiceMsg₀ choiceOut.1)) &&
-      isElem (d, encodeMsg (d, csChoiceMsg₁ choiceOut.1))) = true
-  · simp only [h, ↓reduceIte]
-  · simp only [h, Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
+  iterate 7
+    conv_rhs => rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))]
+    refine congrArg _ (funext fun _ => ?_)
+  split_ifs <;> first | rfl | exact (PMF.bind_const _ _).symm
 
 /-- **Game 2** ([BonehShoup2023], Section 12.5.3, printed p. 490, adapted to
 $\mathcal{E}_{\mathrm{MCS}}$ with associated data): replace the Diffie–Hellman challenge pair
@@ -436,17 +416,16 @@ private theorem advantage_eval_cramerShoupMsgToDDHDistinguisher_le
           (α • F.generator d) (β • F.generator d) (γ • F.generator d)))
       (F.cramerShoupChallengeGame hasAD encodeMsg encodeAD H isElem adversary bit n d α β γ) ≤
       6 / 2 ^ n := by
-  unfold cramerShoupChallengeGame cramerShoupMsgToDDHDistinguisher
-  simp only [pmf_norm]
+  simp only [cramerShoupChallengeGame, cramerShoupMsgToDDHDistinguisher, pmf_norm]
   refine F.advantage_bind_sampleCramerShoupSK_le n d _ _ fun s t s₁ t₁ s₂ t₂ => ?_
-  rw [F.encodeCramerShoupPublicKey_eq_skNatOfZMod d α ((s, t), ((s₁, t₁), (s₂, t₂))),
-    F.cramerShoupPhase1Oracle_eq_skNatOfZMod hasAD H isElem hmem d ((s, t), ((s₁, t₁), (s₂, t₂)))]
-  refine congrArg _ (funext fun choiceOut => ?_)
-  by_cases h : (isElem (d, encodeMsg (d, csChoiceMsg₀ choiceOut.1)) &&
-      isElem (d, encodeMsg (d, csChoiceMsg₁ choiceOut.1))) = true
+  rw [F.encodeCramerShoupPublicKey_eq_skNatOfZMod d α ⟨s, t, s₁, t₁, s₂, t₂⟩,
+    F.cramerShoupPhase1Oracle_eq_skNatOfZMod hasAD H isElem hmem d ⟨s, t, s₁, t₁, s₂, t₂⟩]
+  refine congrArg _ (funext fun ⟨choice, _⟩ => ?_)
+  by_cases h : (isElem (d, encodeMsg (d, choice.msg₀)) &&
+      isElem (d, encodeMsg (d, choice.msg₁))) = true
   · simp only [h, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [F.encodeCramerShoupChallenge_eq_skNatOfZMod H d ((s, t), ((s₁, t₁), (s₂, t₂))),
-      F.cramerShoupPhase2Oracle_eq_skNatOfZMod hasAD H isElem hmem d ((s, t), ((s₁, t₁), (s₂, t₂)))]
+    rw [F.encodeCramerShoupChallenge_eq_skNatOfZMod H d ⟨s, t, s₁, t₁, s₂, t₂⟩,
+      F.cramerShoupPhase2Oracle_eq_skNatOfZMod hasAD H isElem hmem d ⟨s, t, s₁, t₁, s₂, t₂⟩]
   · simp only [h, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
 
 private theorem advantage_four_le (g₁ g₂ g₃ g₄ : Game) {n : ℕ}
@@ -496,15 +475,14 @@ private noncomputable def cramerShoupExactCollisionInner
   let v := F.encode d (β • F.generator d)
   let w := F.encode d (γ • F.generator d)
   let pk := F.encodeCramerShoupPublicKey d u sk
-  let choiceOut ← ProbComp.eval ((OracleComp.interpret
+  let (choice, _) ← ProbComp.eval ((OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
       (F.cramerShoupPhase1Oracle hasAD H isElem d sk))
     (adversary.choose n pk)).run ())
-  let choice := choiceOut.1
-  if isElem (d, encodeMsg (d, csChoiceMsg₀ choice)) &&
-      isElem (d, encodeMsg (d, csChoiceMsg₁ choice)) then
-    let m := if bit then encodeMsg (d, csChoiceMsg₁ choice) else encodeMsg (d, csChoiceMsg₀ choice)
-    let ad := encodeAD (d, csChoiceAD choice)
+  if isElem (d, encodeMsg (d, choice.msg₀)) &&
+      isElem (d, encodeMsg (d, choice.msg₁)) then
+    let m := if bit then encodeMsg (d, choice.msg₁) else encodeMsg (d, choice.msg₀)
+    let ad := encodeAD (d, choice.ad)
     let ct := F.encodeCramerShoupChallenge H d sk v w m ad
     runFinderOracle (F.cramerShoupCollisionPhase2Reply hasAD H isElem d sk ct ad)
       (fun req =>
@@ -514,7 +492,7 @@ private noncomputable def cramerShoupExactCollisionInner
       (fun req =>
         let q := splitCramerShoupQuery hasAD req
         extractCramerShoupTuple q.1 q.2)
-      (adversary.guess n choice.2 ct) none
+      (adversary.guess n choice.state ct) none
       (fun cand => isCollisionFor (F.cramerShoupHashMod H)
         (fun _ => F.isCramerShoupHashInput hasAD isElem) n d cand (extractCramerShoupTuple ct ad))
   else pure false
@@ -544,7 +522,7 @@ input. -/
 private theorem isCramerShoupHashInput_extractCramerShoupTuple_challenge (hasAD : Bool)
     {isElem : F.Desc × List Bool → Bool}
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (H : F.Desc × List Bool → List Bool) (d : F.Desc) (sk : (ℕ × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ)))
+    (H : F.Desc × List Bool → List Bool) (d : F.Desc) (sk : CramerShoupSK ℕ)
     (v w : F.Carrier d) {m : List Bool} (hm : isElem (d, m) = true) {ad : List Bool}
     (had : hasAD = true ∨ ad = []) :
     F.isCramerShoupHashInput hasAD isElem d
@@ -552,7 +530,7 @@ private theorem isCramerShoupHashInput_extractCramerShoupTuple_challenge (hasAD 
         (F.encodeCramerShoupChallenge H d sk (F.encode d v) (F.encode d w) m ad) ad) = true := by
   obtain ⟨m, rfl⟩ := (hmem d m).mp hm
   simp only [F.encodeCramerShoupChallenge_encode, encodeCramerShoupCiphertext,
-    extractCramerShoupTuple_encBits4]
+    CramerShoupCiphertext.map, extractCramerShoupTuple_encCramerShoupCiphertextWords]
   exact (F.isCramerShoupHashInput_iff hasAD hmem d _).mpr ⟨v, w, _, ad, had, rfl⟩
 
 /-- The Game 2 $\to$ Game 3 difference is bounded by a collision between the challenge's hashed
@@ -576,55 +554,24 @@ private theorem advantage_cramerShoupGame2_game3_le_exactCollision
     cramerShoupExactCollisionInner
   simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   refine advantage_bind_le_succProbability_bind (setup n) _ _ _ fun d => ?_
-  refine bind_apply_le_add_bind_apply _ _ _ _ true fun α => ?_
-  refine bind_apply_le_add_bind_apply _ _ _ _ true fun β => ?_
-  refine bind_apply_le_add_bind_apply _ _ _ _ true fun γ => ?_
-  refine bind_apply_le_add_bind_apply _ _ _ _ true fun σ => ?_
-  refine bind_apply_le_add_bind_apply _ _ _ _ true fun τ => ?_
-  refine bind_apply_le_add_bind_apply _ _ _ _ true fun σ₁ => ?_
-  refine bind_apply_le_add_bind_apply _ _ _ _ true fun τ₁ => ?_
-  refine bind_apply_le_add_bind_apply _ _ _ _ true fun σ₂ => ?_
-  refine bind_apply_le_add_bind_apply _ _ _ _ true fun τ₂ => ?_
-  refine bind_apply_le_add_bind_apply _ _ _ _ true fun choiceOut => ?_
-  by_cases h : (isElem (d, encodeMsg (d, csChoiceMsg₀ choiceOut.1)) &&
-      isElem (d, encodeMsg (d, csChoiceMsg₁ choiceOut.1))) = true
+  iterate 10 refine bind_apply_le_add_bind_apply _ _ _ _ true fun _ => ?_
+  rename_i _ β γ σ τ σ₁ τ₁ σ₂ τ₂ choiceOut
+  rcases choiceOut with ⟨choice, _⟩
+  by_cases h : (isElem (d, encodeMsg (d, choice.msg₀)) &&
+      isElem (d, encodeMsg (d, choice.msg₁))) = true
   · simp only [h, ↓reduceIte]
     let sk := F.skNatOfZMod d σ τ σ₁ τ₁ σ₂ τ₂
-    let v := F.encode d (β • F.generator d)
-    let w := F.encode d (γ • F.generator d)
-    let m := if bit then encodeMsg (d, csChoiceMsg₁ choiceOut.1)
-      else encodeMsg (d, csChoiceMsg₀ choiceOut.1)
-    let ad := encodeAD (d, csChoiceAD choiceOut.1)
-    let ct := F.encodeCramerShoupChallenge H d sk v w m ad
-    have hrun :
-        (ProbComp.eval ((OracleComp.interpret
-          (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-            (F.cramerShoupPhase2Oracle hasAD H isElem d sk ct ad))
-          (adversary.guess n (csChoiceState choiceOut.1) ct)).run ())).bind
-            (fun guessOut => PMF.pure guessOut.1) =
-        runStatelessOracle (F.cramerShoupPhase2Reply hasAD H isElem d sk ct ad)
-          (adversary.guess n (csChoiceState choiceOut.1) ct) PMF.pure := rfl
-    rw [hrun]
+    let m := if bit then encodeMsg (d, choice.msg₁)
+      else encodeMsg (d, choice.msg₀)
+    let ad := encodeAD (d, choice.ad)
+    let ct := F.encodeCramerShoupChallenge H d sk
+      (F.encode d (β • F.generator d)) (F.encode d (γ • F.generator d)) m ad
     have hm : isElem (d, m) = true := by
-      rw [Bool.and_eq_true] at h
-      cases bit
-      exacts [h.1, h.2]
+      cases bit <;> simp [m, Bool.and_eq_true_iff.mp h]
     have htarget : F.isCramerShoupHashInput hasAD isElem d (extractCramerShoupTuple ct ad) = true :=
       F.isCramerShoupHashInput_extractCramerShoupTuple_challenge hasAD hmem H d sk _ _ hm (hAD _)
-    refine runStatelessOracle_le_runFinderOracle
-      (F.cramerShoupPhase2Reply hasAD H isElem d sk ct ad)
-      (F.cramerShoupCollisionPhase2Reply hasAD H isElem d sk ct ad)
-      (fun req =>
-        let q := splitCramerShoupQuery hasAD req
-        F.isCramerShoupCollision H d q.1 q.2 ct ad &&
-          F.isCramerShoupHashInput hasAD isElem d (extractCramerShoupTuple q.1 q.2))
-      (fun req =>
-        let q := splitCramerShoupQuery hasAD req
-        extractCramerShoupTuple q.1 q.2)
-      (fun cand => isCollisionFor (F.cramerShoupHashMod H)
-        (fun _ => F.isCramerShoupHashInput hasAD isElem) n d cand (extractCramerShoupTuple ct ad))
-      (fun req hbad => ?_) (fun req hbad => ?_)
-      (adversary.guess n (csChoiceState choiceOut.1) ct) PMF.pure true
+    refine runStatelessOracle_le_runFinderOracle _ _ _ _ _
+      (fun req hbad => ?_) (fun req hbad => ?_) _ _ _
     · have hq : hasAD = true ∨ (splitCramerShoupQuery hasAD req).2 = [] := by
         cases hasAD <;> simp [splitCramerShoupQuery]
       dsimp only [cramerShoupPhase2Reply, cramerShoupCollisionPhase2Reply] at hbad ⊢
@@ -635,11 +582,9 @@ private theorem advantage_cramerShoupGame2_game3_le_exactCollision
         rw [F.decodeCramerShoup_eq_none_of_isCramerShoupHashInput_eq_false hasAD H isElem d sk _ _
           hq hbad]
         simp only [Bool.or_true, ↓reduceIte, encOption_none, ite_self]
-    · dsimp only at hbad
-      rw [Bool.and_eq_true, F.isCramerShoupCollision_eq_isCollisionFor H n d,
+    · rw [Bool.and_eq_true, F.isCramerShoupCollision_eq_isCollisionFor H n d,
         isCollisionFor_eq_true_iff] at hbad
-      rw [isCollisionFor_eq_true_iff]
-      exact ⟨hbad.2, htarget, hbad.1.2.2⟩
+      exact (isCollisionFor_eq_true_iff ..).mpr ⟨hbad.2, htarget, hbad.1.2.2⟩
   · simp only [h, Bool.false_eq_true, ↓reduceIte]
     exact ⟨le_self_add, le_self_add⟩
 
@@ -667,27 +612,24 @@ private theorem succProbability_cramerShoupExactCollisionGame_le
       cramerShoupMsgToCollisionFinder
     simp only [pmf_norm, F.smul_encode]
     peel_binds d
-    let kSK (α β γ : ZMod (F.order d)) (sk : (ℕ × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))) : Game :=
-      let u := F.encode d (α • F.generator d)
-      let v := F.encode d (β • F.generator d)
-      let w := F.encode d (γ • F.generator d)
-      let pk := F.encodeCramerShoupPublicKey d u sk
+    let kSK (α β γ : ZMod (F.order d)) (sk : CramerShoupSK ℕ) : Game :=
+      let pk := F.encodeCramerShoupPublicKey d (F.encode d (α • F.generator d)) sk
       (ProbComp.eval ((OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
           (F.cramerShoupPhase1Oracle hasAD H isElem d sk))
-        (adversary.choose n pk)).run ())).bind fun choiceOut =>
-        let choice := choiceOut.1
+        (adversary.choose n pk)).run ())).bind fun ⟨choice, _⟩ =>
         (ProbComp.eval
-          (if isElem (d, encodeMsg (d, csChoiceMsg₀ choice)) &&
-              isElem (d, encodeMsg (d, csChoiceMsg₁ choice)) then
-            let m := if bit then encodeMsg (d, csChoiceMsg₁ choice)
-              else encodeMsg (d, csChoiceMsg₀ choice)
-            let ad := encodeAD (d, csChoiceAD choice)
-            let ct := F.encodeCramerShoupChallenge H d sk v w m ad
+          (if isElem (d, encodeMsg (d, choice.msg₀)) &&
+              isElem (d, encodeMsg (d, choice.msg₁)) then
+            let m := if bit then encodeMsg (d, choice.msg₁)
+              else encodeMsg (d, choice.msg₀)
+            let ad := encodeAD (d, choice.ad)
+            let ct := F.encodeCramerShoupChallenge H d sk
+              (F.encode d (β • F.generator d)) (F.encode d (γ • F.generator d)) m ad
             ((OracleComp.interpret
               (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
                 (F.cramerShoupCollisionPhase2Oracle hasAD H isElem d sk ct ad))
-              (adversary.guess n choice.2 ct)).run none) >>= fun out =>
+              (adversary.guess n choice.state ct)).run none) >>= fun out =>
               let target := extractCramerShoupTuple ct ad
               pure (out.2.getD target, target)
           else pure ([], []))).bind fun pair =>
@@ -704,24 +646,19 @@ private theorem succProbability_cramerShoupExactCollisionGame_le
         bit n d α β γ)
       fun s t s₁ t₁ s₂ t₂ => ?_
     dsimp only [kSK, cramerShoupExactCollisionInner]
-    rw [F.encodeCramerShoupPublicKey_eq_skNatOfZMod d α ((s, t), ((s₁, t₁), (s₂, t₂))),
-      F.cramerShoupPhase1Oracle_eq_skNatOfZMod hasAD H isElem hmem d
-        ((s, t), ((s₁, t₁), (s₂, t₂)))]
-    refine congrArg _ (funext fun choiceOut => ?_)
-    by_cases h : (isElem (d, encodeMsg (d, csChoiceMsg₀ choiceOut.1)) &&
-        isElem (d, encodeMsg (d, csChoiceMsg₁ choiceOut.1))) = true
+    rw [F.encodeCramerShoupPublicKey_eq_skNatOfZMod d α ⟨s, t, s₁, t₁, s₂, t₂⟩,
+      F.cramerShoupPhase1Oracle_eq_skNatOfZMod hasAD H isElem hmem d ⟨s, t, s₁, t₁, s₂, t₂⟩]
+    refine congrArg _ (funext fun ⟨choice, _⟩ => ?_)
+    by_cases h : (isElem (d, encodeMsg (d, choice.msg₀)) &&
+        isElem (d, encodeMsg (d, choice.msg₁))) = true
     · simp only [pmf_norm, h, ↓reduceIte]
-      rw [F.encodeCramerShoupChallenge_eq_skNatOfZMod H d
-          ((s, t), ((s₁, t₁), (s₂, t₂))),
+      rw [F.encodeCramerShoupChallenge_eq_skNatOfZMod H d ⟨s, t, s₁, t₁, s₂, t₂⟩,
         F.cramerShoupCollisionPhase2Oracle_eq_skNatOfZMod hasAD H isElem hmem d
-          ((s, t), ((s₁, t₁), (s₂, t₂)))]
+          ⟨s, t, s₁, t₁, s₂, t₂⟩]
       unfold runFinderOracle cramerShoupCollisionPhase2Oracle
       refine congrArg _ (funext fun out => ?_)
-      cases out.2 with
-      | none => simp
-      | some cand => rfl
-    · simp only [h, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
-      rfl
+      cases out.2 <;> simp
+    · simp [h]
   game_trans using [hadv]
 
 /-- **Game 2 $\to$ Game 3 bound** (the collision-rejection hop into Game 4 of [BonehShoup2023],
@@ -995,16 +932,14 @@ private theorem length_encBits4_encode_le {d : F.Desc} {B : ℕ}
 
 private theorem length_encodeCramerShoupPublicKey_le {d : F.Desc} {B : ℕ}
     (hB : ∀ x : F.Carrier d, (F.encode d x).length ≤ B)
-    (α : ZMod (F.order d)) (sk : (ℕ × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))) :
+    (α : ZMod (F.order d)) (sk : CramerShoupSK ℕ) :
     (F.encodeCramerShoupPublicKey d (F.encode d (α • F.generator d)) sk).length ≤
       2 * (F.encDesc d).length + 44 * B + 30 := by
   rw [F.encodeCramerShoupPublicKey_encode]
-  suffices h : ∀ pk, (F.encodeCramerShoupPublicKeyValues d pk).length ≤
-      2 * (F.encDesc d).length + 44 * B + 30 by exact h _
-  intro pk
-  unfold encodeCramerShoupPublicKeyValues
-  have h4 := F.length_encBits4_encode_le hB (csPkU pk) (csPkH pk) (csPkH₁ pk) (csPkH₂ pk)
-  enc_len
+  generalize F.cramerShoupPublicKey d α _ _ _ _ _ _ = pk
+  have h1 := hB pk.u; have h2 := hB pk.h; have h3 := hB pk.h₁; have h4 := hB pk.h₂
+  enc_len [encodeCramerShoupPublicKeyValues, CramerShoupPublicKey.map,
+    encCramerShoupPublicKeyWords_apply]
 
 /-- Ideal-sampling step toward `DDH.indcca2ADOn_cramerShoup_bitStringAD` and
 `DDH.indcca2On_cramerShoup`, not
@@ -1081,17 +1016,12 @@ theorem DDH.cramerShoupMsgIdealINDCCA2
     intro d hd α β γ δ τ δ₁ δ₂ ξ choiceOut hchoice mElem
     rw [ProbOracleComp.eval_run_interpret_eq_runWith] at hchoice
     have hpk := hpk_le hd α δ δ₁ δ₂
-    have hst : (csChoiceState choiceOut.1).length ≤ Lst n :=
+    have hst : choiceOut.1.state.length ≤ Lst n :=
       (hstate n _ Unit _ () choiceOut.2 choiceOut.1 hchoice).trans (by dsimp only [Lst]; gcongr)
-    have hct := F.length_encBits4_encode_le (hB_le hd)
-      (β • F.generator d) (γ • F.generator d)
-      (projHash F d (δ - α * τ) τ (β • F.generator d) (γ • F.generator d) + mElem)
-      ((β * (δ₁ + F.cramerShoupHashMod H d
-        (encBits4 (F.encode d (β • F.generator d), F.encode d (γ • F.generator d),
-          F.encode d (projHash F d (δ - α * τ) τ (β • F.generator d) (γ • F.generator d) + mElem),
-          encodeAD (d, csChoiceAD choiceOut.1))) * δ₂) + (γ - α * β) * ξ) • F.generator d)
-    refine (hQ₂_raw n (csChoiceState choiceOut.1) _).mono ?_
-    dsimp only [Q₂, Lct] at hct ⊢; gcongr
+    refine (hQ₂_raw n choiceOut.1.state _).mono ?_
+    dsimp only [Q₂, Lct]
+    gcongr
+    exact F.length_encBits4_encode_le (hB_le hd) _ _ _ _
 
 /-- Ideal-sampling step toward `DDH.indcca2ADOn_cramerShoup_bitStringAD`, not the cited result
 (after [BonehShoup2023], Theorem 12.9 & Exercise 12.27): for group-element messages with associated
@@ -1119,13 +1049,12 @@ theorem DDH.cramerShoupADGroupIdealINDCCA2
     (hinv : Negligible fun n => (1 / m n : ℝ≥0))
     (hdesc : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support,
       (F.encDesc d).length ≤ c * (n + 1) ^ k) :
-    F.cramerShoupADGroupIdealINDCCA2 encAD setup H isElem := by
-  have h := hDDH.cramerShoupMsgIdealINDCCA2 true (encodeAD := fun p => encAD p.2)
+    F.cramerShoupADGroupIdealINDCCA2 encAD setup H isElem :=
+  hDDH.cramerShoupMsgIdealINDCCA2 true (encodeAD := fun p => encAD p.2)
     (ComputableInPolyTime.snd F.encDesc encBits)
     ((ComputableInPolyTime.of_eq (encIn := encAD) (encOut := encBits)
       (fun _ => rfl)).comp (ComputableInPolyTime.snd F.encDesc encAD))
     hH hisElem hmem (fun _ => .inl rfl) hCR hm0 hm hinv hdesc
-  exact h
 
 /-- Ideal-sampling step toward `DDH.indcca2On_cramerShoup`, not the cited result (after
 [BonehShoup2023], Theorem 12.9 & Exercise 12.27): for group-element messages, Multiplicative
@@ -1150,13 +1079,12 @@ theorem DDH.cramerShoupGroupIdealINDCCA2
     (hinv : Negligible fun n => (1 / m n : ℝ≥0))
     (hdesc : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support,
       (F.encDesc d).length ≤ c * (n + 1) ^ k) :
-    F.cramerShoupGroupIdealINDCCA2 setup H isElem := by
-  have h := hDDH.cramerShoupMsgIdealINDCCA2 false (encodeAD := fun _ : F.Desc × Unit => [])
-    (ComputableInPolyTime.snd F.encDesc encBits)
-    (.const (encIn := encPair F.encDesc encUnit) [])
-    hH hisElem hmem (fun _ => .inr rfl) hCR hm0 hm hinv hdesc
-  intro adversary hA
-  exact h adversary.toADUnit hA.toADUnit
+    F.cramerShoupGroupIdealINDCCA2 setup H isElem :=
+  fun adversary hA =>
+    hDDH.cramerShoupMsgIdealINDCCA2 false (encodeAD := fun _ : F.Desc × Unit => [])
+      (ComputableInPolyTime.snd F.encDesc encBits)
+      (.const (encIn := encPair F.encDesc encUnit) [])
+      hH hisElem hmem (fun _ => .inr rfl) hCR hm0 hm hinv hdesc adversary.toADUnit hA.toADUnit
 
 /-! ### `Encryption.cca2ADGameOn`, `Encryption.INDCCA2ADOn`, `Encryption.cca2GameOn`, and
 `Encryption.INDCCA2On` instantiations -/
@@ -1188,19 +1116,17 @@ private noncomputable def cramerShoupCCA2InnerB
     (isElem : F.Desc × List Bool → Bool)
     (d : F.Desc) (adversary : WordADCCA2Adversary AD) (bit : Bool) (n : ℕ)
     (α σ τ σ₁ τ₁ σ₂ τ₂ : ZMod (F.order d))
-    (choiceOut : (((List Bool × List Bool) × AD) × List Bool) × Unit)
+    (choiceOut : ADChoiceOut (List Bool) AD × Unit)
     (β : ZMod (F.order d)) : Game :=
   let sk := F.skNatOfZMod d σ τ σ₁ τ₁ σ₂ τ₂
   let pkVal := F.cramerShoupPublicKey d α σ τ σ₁ τ₁ σ₂ τ₂
-  let m := if bit then csChoiceMsg₁ choiceOut.1 else csChoiceMsg₀ choiceOut.1
-  let adBits := encodeAD (d, csChoiceAD choiceOut.1)
-  let ct := F.encodeCramerShoupEncrypt H d
-    (F.encode d (csPkU pkVal), F.encode d (csPkH pkVal),
-      F.encode d (csPkH₁ pkVal), F.encode d (csPkH₂ pkVal)) m adBits β.val
+  let m := if bit then choiceOut.1.msg₁ else choiceOut.1.msg₀
+  let adBits := encodeAD (d, choiceOut.1.ad)
+  let ct := F.encodeCramerShoupEncrypt H d (pkVal.map (F.encode d)) m adBits β.val
   (ProbComp.eval ((OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
       (F.cramerShoupPhase2Oracle hasAD H isElem d sk ct adBits))
-    (adversary.guess n (csChoiceState choiceOut.1) ct)).run ())).bind
+    (adversary.guess n choiceOut.1.state ct)).run ())).bind
     (fun guessOut => PMF.pure guessOut.1)
 
 private noncomputable def cramerShoupCCA2InnerSK
@@ -1215,7 +1141,7 @@ private noncomputable def cramerShoupCCA2InnerSK
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
       (F.cramerShoupPhase1Oracle hasAD H isElem d sk))
     (adversary.choose n pk)).run ())
-  if isElem (d, csChoiceMsg₀ choiceOut.1) && isElem (d, csChoiceMsg₁ choiceOut.1) then
+  if isElem (d, choiceOut.1.msg₀) && isElem (d, choiceOut.1.msg₁) then
     if useExactB then
       let β ← PMF.uniformOfFintype (ZMod (F.order d))
       F.cramerShoupCCA2InnerB hasAD encodeAD H isElem d adversary bit n
@@ -1235,9 +1161,9 @@ private noncomputable def cramerShoupCCA2SampledSK
     (α : ZMod (F.order d)) : Game :=
   (ProbComp.eval (F.sampleCramerShoupSK n d)).bind fun sk =>
     F.cramerShoupCCA2InnerSK hasAD encodeAD H isElem d adversary bit n α
-      ((csSkS sk : ℕ) : ZMod (F.order d)) ((csSkT sk : ℕ) : ZMod (F.order d))
-      ((csSkS₁ sk : ℕ) : ZMod (F.order d)) ((csSkT₁ sk : ℕ) : ZMod (F.order d))
-      ((csSkS₂ sk : ℕ) : ZMod (F.order d)) ((csSkT₂ sk : ℕ) : ZMod (F.order d)) false
+      (sk.s : ZMod (F.order d)) (sk.t : ZMod (F.order d))
+      (sk.s₁ : ZMod (F.order d)) (sk.t₁ : ZMod (F.order d))
+      (sk.s₂ : ZMod (F.order d)) (sk.t₂ : ZMod (F.order d)) false
 
 private noncomputable def cramerShoupCCA2UniformSK
     (hasAD : Bool) {AD : Type} (encodeAD : F.Desc × AD → List Bool)
@@ -1261,35 +1187,26 @@ private theorem advantage_cramerShoupCCA2InnerSK_le
           (a : ZMod (F.order d)))
       (F.cramerShoupCCA2UniformSK hasAD encodeAD H isElem d adversary bit n true) ≤
       8 / 2 ^ n := by
-  unfold cramerShoupCCA2UniformSK
-  simp only [PMF.monad_bind_eq_bind]
   refine advantage_four_le_eight _
     ((PMF.uniformOfFintype (ZMod (F.order d))).bind
       (F.cramerShoupCCA2SampledSK hasAD encodeAD H isElem d adversary bit n))
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun σ =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun σ₁ =>
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ₁ =>
-              (PMF.uniformOfFintype (ZMod (F.order d))).bind fun σ₂ =>
-                (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ₂ =>
-                  F.cramerShoupCCA2InnerSK hasAD encodeAD H isElem d adversary bit n
-                    α σ τ σ₁ τ₁ σ₂ τ₂ false) _
+    (F.cramerShoupCCA2UniformSK hasAD encodeAD H isElem d adversary bit n false) _
     (F.advantage_bind_sampleExp_le n d
       (F.cramerShoupCCA2SampledSK hasAD encodeAD H isElem d adversary bit n))
-    (advantage_bind_le_nnreal _ _ _ fun α =>
-      F.advantage_bind_sampleCramerShoupSK_le n d _ (fun σ τ σ₁ τ₁ σ₂ τ₂ =>
-        F.cramerShoupCCA2InnerSK hasAD encodeAD H isElem d adversary bit n
-          α σ τ σ₁ τ₁ σ₂ τ₂ false) (fun _ _ _ _ _ _ => rfl)) ?_
+    (by
+      simp only [cramerShoupCCA2UniformSK, PMF.monad_bind_eq_bind]
+      exact advantage_bind_le_nnreal _ _ _ fun α =>
+        F.advantage_bind_sampleCramerShoupSK_le n d _ (fun σ τ σ₁ τ₁ σ₂ τ₂ =>
+          F.cramerShoupCCA2InnerSK hasAD encodeAD H isElem d adversary bit n
+            α σ τ σ₁ τ₁ σ₂ τ₂ false) (fun _ _ _ _ _ _ => rfl)) ?_
+  simp only [cramerShoupCCA2UniformSK, PMF.monad_bind_eq_bind]
   peel_binds α σ τ σ₁ τ₁ σ₂ τ₂
   dsimp only [cramerShoupCCA2InnerSK]
   peel_binds choiceOut
-  by_cases h : (isElem (d, csChoiceMsg₀ choiceOut.1) && isElem (d, csChoiceMsg₁ choiceOut.1)) = true
-  · simp only [h, ↓reduceIte, Bool.false_eq_true]
-    exact F.advantage_bind_sampleExp_le n d
-      (F.cramerShoupCCA2InnerB hasAD encodeAD H isElem d adversary bit n
-        α σ τ σ₁ τ₁ σ₂ τ₂ choiceOut)
-  · simp only [h, Bool.false_eq_true, ↓reduceIte, Game.advantage_self, zero_le]
+  by_cases h : (isElem (d, choiceOut.1.msg₀) && isElem (d, choiceOut.1.msg₁)) = true
+  · simpa only [h, ↓reduceIte, Bool.false_eq_true, PMF.monad_bind_eq_bind] using
+      F.advantage_bind_sampleExp_le n d _
+  · simp [h]
 
 private theorem cramerShoupMsgCCA2Game_eq_bind_innerSK
     (hasAD : Bool) {AD : Type} (encodeAD : F.Desc × AD → List Bool)
@@ -1299,16 +1216,10 @@ private theorem cramerShoupMsgCCA2Game_eq_bind_innerSK
     (setup n).bind fun d =>
       F.cramerShoupCCA2UniformSK hasAD encodeAD H isElem d adversary bit n true := by
   simp only [pmf_norm, cramerShoupMsgCCA2Game, cramerShoupCCA2UniformSK]
-  refine congrArg _ (funext fun d => ?_)
-  refine congrArg _ (funext fun α => congrArg _ (funext fun σ =>
-    congrArg _ (funext fun τ => congrArg _ (funext fun σ₁ =>
-      congrArg _ (funext fun τ₁ => congrArg _ (funext fun σ₂ =>
-        congrArg _ (funext fun τ₂ => ?_)))))))
+  iterate 8 refine congrArg _ (funext fun _ => ?_)
   simp only [cramerShoupCCA2InnerSK, cramerShoupCCA2InnerB, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, ↓reduceIte,
-    encodeCramerShoupPublicKey_encode, skNatOfZMod,
-    csPkU, csPkH, csPkH₁, csPkH₂, csSkS, csSkT, csSkS₁, csSkT₁, csSkS₂, csSkT₂,
-    csChoiceMsg₀, csChoiceMsg₁, csChoiceAD, ZMod.natCast_zmod_val]
+    PMF.monad_pure_eq_pure, ↓reduceIte, encodeCramerShoupPublicKey_encode, skNatOfZMod,
+    ZMod.natCast_zmod_val]
 
 private theorem cramerShoupCCA2InnerSK_false_eq
     (hasAD : Bool) {AD : Type} (encodeAD : F.Desc × AD → List Bool)
@@ -1316,50 +1227,45 @@ private theorem cramerShoupCCA2InnerSK_false_eq
     (isElem : F.Desc × List Bool → Bool)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (d : F.Desc) (adversary : WordADCCA2Adversary AD) (bit : Bool) (n a : ℕ)
-    (sk : (ℕ × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))) :
+    (sk : CramerShoupSK ℕ) :
     let pk := F.encodeCramerShoupPublicKey d
       (F.encode d ((a : ZMod (F.order d)) • F.generator d)) sk
     (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (F.cramerShoupPhase1Oracle hasAD H isElem d sk))
-      (adversary.choose n pk)).run ())).bind (fun choiceOut =>
+      (adversary.choose n pk)).run ())).bind (fun ⟨choice, _⟩ =>
         ProbComp.eval
-          (if (isElem (d, csChoiceMsg₀ choiceOut.1) &&
-              isElem (d, csChoiceMsg₁ choiceOut.1)) = true then do
+          (if (isElem (d, choice.msg₀) &&
+              isElem (d, choice.msg₁)) = true then do
             let b ← F.sampleExp n d
-            let ct := F.encodeCramerShoupEncrypt H d (decodeBits4 (dropFrame pk))
-              (if bit then csChoiceMsg₁ choiceOut.1 else csChoiceMsg₀ choiceOut.1)
-              (encodeAD (d, csChoiceAD choiceOut.1)) b
-            let guessOut ← (OracleComp.interpret
+            let ct := F.encodeCramerShoupEncrypt H d
+              (decodeCramerShoupPublicKeyWords (dropDelimited pk))
+              (if bit then choice.msg₁ else choice.msg₀)
+              (encodeAD (d, choice.ad)) b
+            let (guessBit, _) ← (OracleComp.interpret
               (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
                 (F.cramerShoupPhase2Oracle hasAD H isElem d sk ct
-                  (encodeAD (d, csChoiceAD choiceOut.1))))
-              (adversary.guess n (csChoiceState choiceOut.1) ct)).run ()
-            return guessOut.1
+                  (encodeAD (d, choice.ad))))
+              (adversary.guess n choice.state ct)).run ()
+            return guessBit
           else
             return false)) =
     F.cramerShoupCCA2InnerSK hasAD encodeAD H isElem d adversary bit n
       (a : ZMod (F.order d))
-      ((csSkS sk : ℕ) : ZMod (F.order d)) ((csSkT sk : ℕ) : ZMod (F.order d))
-      ((csSkS₁ sk : ℕ) : ZMod (F.order d)) ((csSkT₁ sk : ℕ) : ZMod (F.order d))
-      ((csSkS₂ sk : ℕ) : ZMod (F.order d)) ((csSkT₂ sk : ℕ) : ZMod (F.order d)) false := by
-  dsimp only [cramerShoupCCA2InnerSK]
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+      (sk.s : ZMod (F.order d)) (sk.t : ZMod (F.order d))
+      (sk.s₁ : ZMod (F.order d)) (sk.t₁ : ZMod (F.order d))
+      (sk.s₂ : ZMod (F.order d)) (sk.t₂ : ZMod (F.order d)) false := by
+  simp only [cramerShoupCCA2InnerSK, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   rw [F.encodeCramerShoupPublicKey_eq_skNatOfZMod d (a : ZMod (F.order d)) sk,
     F.cramerShoupPhase1Oracle_eq_skNatOfZMod hasAD H isElem hmem d sk]
-  refine congrArg _ (funext fun choiceOut => ?_)
-  by_cases h : (isElem (d, csChoiceMsg₀ choiceOut.1) && isElem (d, csChoiceMsg₁ choiceOut.1)) = true
+  refine congrArg _ (funext fun ⟨choice, _⟩ => ?_)
+  by_cases h : (isElem (d, choice.msg₀) && isElem (d, choice.msg₁)) = true
   · simp only [pmf_norm, h, ↓reduceIte, Bool.false_eq_true,
-      F.decodeBits4_dropFrame_encodeCramerShoupPublicKey, cramerShoupCCA2InnerB]
+      F.decodeCramerShoupPublicKeyWords_dropDelimited_encodeCramerShoupPublicKey,
+        cramerShoupCCA2InnerB]
     refine congrArg _ (funext fun b => ?_)
-    have hct :=
-      F.encodeCramerShoupEncrypt_skNatOfZMod H d (a : ZMod (F.order d))
-        ((csSkS sk : ℕ) : ZMod (F.order d)) ((csSkT sk : ℕ) : ZMod (F.order d))
-        ((csSkS₁ sk : ℕ) : ZMod (F.order d)) ((csSkT₁ sk : ℕ) : ZMod (F.order d))
-        ((csSkS₂ sk : ℕ) : ZMod (F.order d)) ((csSkT₂ sk : ℕ) : ZMod (F.order d))
-        (if bit then csChoiceMsg₁ choiceOut.1 else csChoiceMsg₀ choiceOut.1)
-        (encodeAD (d, csChoiceAD choiceOut.1)) b
-    rw [hct, F.cramerShoupPhase2Oracle_eq_skNatOfZMod hasAD H isElem hmem d sk]
+    rw [F.encodeCramerShoupEncrypt_skNatOfZMod,
+      F.cramerShoupPhase2Oracle_eq_skNatOfZMod hasAD H isElem hmem d sk]
   · simp only [h, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
 
 private theorem exists_length_encDesc_withKeySetup_le {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
@@ -1371,19 +1277,15 @@ private theorem exists_length_encDesc_withKeySetup_le {d : ℕ → F.Desc} {keyL
   obtain ⟨c₂, k₂, h₂⟩ := hkeyLen.polyBounded_length.exists_le
   refine ⟨2 * c₁ + 1 + c₂, k₁ + k₂, fun n p hp => ?_⟩
   obtain ⟨hd', hk⟩ := F.mem_support_withKeySetup (d := p.1) (k := p.2) hp
-  rw [PMF.support_pure, Set.mem_singleton_iff] at hd'
-  have e₁ : (F.encDesc (d n)).length ≤ c₁ * (n + 1) ^ k₁ := by
-    simpa only [encUnary_apply, List.length_replicate] using h₁ n
-  have e₂ : keyLen n ≤ c₂ * (n + 1) ^ k₂ := by
-    simpa only [encUnary_apply, List.length_replicate] using h₂ n
-  have p₁ : c₁ * (n + 1) ^ k₁ ≤ c₁ * (n + 1) ^ (k₁ + k₂) :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.le_add_right _ _))
-  have p₂ : c₂ * (n + 1) ^ k₂ ≤ c₂ * (n + 1) ^ (k₁ + k₂) :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.le_add_left _ _))
-  have p₀ : 1 ≤ (n + 1) ^ (k₁ + k₂) := Nat.one_le_pow _ _ (Nat.succ_pos n)
+  have p₁ : (F.encDesc (d n)).length ≤ c₁ * (n + 1) ^ (k₁ + k₂) :=
+    Nat.le_trans (by simpa only [encUnary_apply, List.length_replicate] using h₁ n)
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.le_add_right _ _)))
+  have p₂ : keyLen n ≤ c₂ * (n + 1) ^ (k₁ + k₂) :=
+    Nat.le_trans (by simpa only [encUnary_apply, List.length_replicate] using h₂ n)
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.le_add_left _ _)))
   change (encPair F.encDesc encBits p).length ≤ _
-  rw [length_encPair, encBits_apply, hd', hk]
-  nlinarith
+  rw [length_encPair, encBits_apply, (PMF.mem_support_pure_iff _ _).mp hd', hk]
+  nlinarith [Nat.one_le_pow (k₁ + k₂) (n + 1) (Nat.succ_pos n)]
 
 private theorem order_withKeySetup_ge {d : ℕ → F.Desc} {keyLen : ℕ → ℕ} {m : ℕ → ℕ}
     (hm : ∀ n, m n ≤ F.order (d n)) :
@@ -1391,21 +1293,17 @@ private theorem order_withKeySetup_ge {d : ℕ → F.Desc} {keyLen : ℕ → ℕ
       m n ≤ F.withKey.order p := by
   intro n p hp
   obtain ⟨hd', -⟩ := F.mem_support_withKeySetup (d := p.1) (k := p.2) hp
-  rw [PMF.support_pure, Set.mem_singleton_iff] at hd'
-  change m n ≤ F.order p.1
-  rw [hd']
-  exact hm n
+  simpa only [PrimeOrderGroupFamily.withKey, (PMF.mem_support_pure_iff _ _).mp hd'] using hm n
 
 private theorem negligible_advantage_of_eight_le {g₀ g₁ h₀ h₁ : ℕ → Game}
     (hmid : Negligible fun n => Game.advantage (h₀ n) (h₁ n))
     (hle₀ : ∀ n, Game.advantage (g₀ n) (h₀ n) ≤ 8 / 2 ^ n)
     (hle₁ : ∀ n, Game.advantage (g₁ n) (h₁ n) ≤ 8 / 2 ^ n) :
     Negligible fun n => Game.advantage (g₀ n) (g₁ n) := by
-  negligible using fun n => by
-    have h1 := (Game.advantage_comm (g₁ n) (h₁ n)).symm.le.trans (hle₁ n)
-    exact ((Game.advantage_triangle (g₀ n) (h₀ n) (g₁ n)).trans
-      (add_le_add le_rfl (Game.advantage_triangle (h₀ n) (h₁ n) (g₁ n)))).trans
-      (add_le_add (hle₀ n) (add_le_add le_rfl h1))
+  have hbound (n : ℕ) :
+      Game.advantage (g₀ n) (g₁ n) ≤ Game.advantage (h₀ n) (h₁ n) + 16 / 2 ^ n := by
+    game_trans [h₀ n, h₁ n] using [hle₀ n, le_rfl, hle₁ n]
+  negligible using hbound
 
 /-- Binding the ideal game over `withKeySetup` for a fixed group family draws the key first. -/
 private theorem withKeySetup_pure_bind {α : Type} (d : ℕ → F.Desc) (keyLen : ℕ → ℕ) (n : ℕ)
@@ -1501,15 +1399,12 @@ theorem DDH.indcca2ADOn_cramerShoup_bitStringAD
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
     INDCCA2ADOn (F.cramerShoupValid isElem d) encBits encBits encBits
       (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupADEncryptProb encBits H d)
-      (F.cramerShoupADDecryptOpt H isElem d) := by
-  have hgroup : F.withKey.cramerShoupADGroupIdealINDCCA2 encBits
-      (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) H (F.isElemWithKey isElem) :=
-    (hDDH.withKey hkeyLen).cramerShoupADGroupIdealINDCCA2 encBits hH
+      (F.cramerShoupADDecryptOpt H isElem d) := fun adversary hA =>
+  negligible_advantage_of_eight_le
+    ((hDDH.withKey hkeyLen).cramerShoupADGroupIdealINDCCA2 encBits hH
       (F.computableInPolyTime_isElemWithKey hisElem) (F.isElemWithKey_iff hmem) hCR hm0
       (F.order_withKeySetup_ge hm) hinv (F.exists_length_encDesc_withKeySetup_le hd hkeyLen)
-  intro adversary hA
-  dsimp only [INDCCA2ADOn, Game.Indistinguishable]
-  exact negligible_advantage_of_eight_le (hgroup adversary hA)
+      adversary hA)
     (F.advantage_cca2ADGameOn_cramerShoupADGroupCCA2Game_le encBits H isElem hmem d keyLen
       adversary false)
     (F.advantage_cca2ADGameOn_cramerShoupADGroupCCA2Game_le encBits H isElem hmem d keyLen
@@ -1594,15 +1489,12 @@ theorem DDH.indcca2On_cramerShoup
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
     INDCCA2On (F.cramerShoupValid isElem d) encBits encBits
       (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
-      (F.cramerShoupDecryptOpt H isElem d) := by
-  have hgroup : F.withKey.cramerShoupGroupIdealINDCCA2
-      (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) H (F.isElemWithKey isElem) :=
-    (hDDH.withKey hkeyLen).cramerShoupGroupIdealINDCCA2 hH
+      (F.cramerShoupDecryptOpt H isElem d) := fun adversary hA =>
+  negligible_advantage_of_eight_le
+    ((hDDH.withKey hkeyLen).cramerShoupGroupIdealINDCCA2 hH
       (F.computableInPolyTime_isElemWithKey hisElem) (F.isElemWithKey_iff hmem) hCR hm0
       (F.order_withKeySetup_ge hm) hinv (F.exists_length_encDesc_withKeySetup_le hd hkeyLen)
-  intro adversary hA
-  dsimp only [INDCCA2On, Game.Indistinguishable]
-  exact negligible_advantage_of_eight_le (hgroup adversary hA)
+      adversary hA)
     (F.advantage_cca2GameOn_cramerShoupGroupCCA2Game_le H isElem hmem d keyLen adversary false)
     (F.advantage_cca2GameOn_cramerShoupGroupCCA2Game_le H isElem hmem d keyLen adversary true)
 

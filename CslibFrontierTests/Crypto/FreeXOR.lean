@@ -12,7 +12,8 @@ public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR
 /-! # Free-XOR garbling: checked instances
 
 A circuit with one XOR and one AND gate, garbled with one-bit keys and a toy hash: garbling is
-correct on every input, only the AND gate has rows, and the privacy hypotheses are satisfiable. -/
+correct on every input, only the AND gate has rows, and the per-instance reduction-identity
+hypotheses are satisfiable. -/
 
 @[expose] public section
 
@@ -65,7 +66,8 @@ example : (reduction xorAndC interpretation toyH id x D).IsQueryBounded 8 := by
 example : Garbling.CCR.IsTweakUnique (reduction xorAndC interpretation toyH id x D) :=
   isTweakUnique_reduction xorAndC interpretation toyH id x D Function.injective_id
 
--- Privacy applies with injective tweaks; with the toy hash the right side is not small.
+-- The per-instance reduction identity applies with injective tweaks; with the toy hash the right
+-- side is not small.
 example : Game.advantage (realGame xorAndC interpretation toyH id x D)
       (simGame xorAndC interpretation toyH id x D) =
     Garbling.CCR.advantage toyH id (·, true) (reduction xorAndC interpretation toyH id x D) :=

@@ -73,6 +73,28 @@ theorem advance_invariant {I : FixedRotationInput} {v : ℕ} {block result : Lis
       · have : e = d := List.mem_singleton.mp he
         simpa only [this] using hd
 
+/-- The initial block of `recoverWord`: the first dart of the fiber, if there is one. -/
+private theorem initial_spec (darts : List ℕ) :
+    let initial := if darts.isEmpty then [] else [darts.headD 0]
+    initial.Nodup ∧ (∀ d ∈ initial, d ∈ darts) ∧ initial.length = min 1 darts.length := by
+  cases darts <;> simp
+
+private theorem iterate_advance_induction {I : FixedRotationInput} {v : ℕ} {initial : List ℕ}
+    (P : ℕ → List ℕ → Prop) (h0 : P 0 initial)
+    (hs : ∀ i previous w, P i previous → advance I v (some previous) = some w → P (i + 1) w)
+    (i : ℕ) {w : List ℕ} (hi : (advance I v)^[i] (some initial) = some w) : P i w := by
+  induction i generalizing w with
+  | zero =>
+    have hw : initial = w := Option.some.inj hi
+    exact hw ▸ h0
+  | succ i ih =>
+    rw [Function.iterate_succ_apply'] at hi
+    cases hx : (advance I v)^[i] (some initial) with
+    | none => simp [hx, advance] at hi
+    | some previous =>
+      rw [hx] at hi
+      exact hs i previous w (ih hx) hi
+
 /-- A successful recovered word uses at most the actual fiber length, with no repeated or invalid
 binary dart index. This holds on malformed input too. -/
 theorem recoverWord_invariant {I : FixedRotationInput} {v : ℕ} {word : List ℕ}
@@ -81,44 +103,21 @@ theorem recoverWord_invariant {I : FixedRotationInput} {v : ℕ} {word : List �
       word.length ≤ (fiber I.graph v).length := by
   let darts := fiber I.graph v
   let initial := if darts.isEmpty then [] else [darts.headD 0]
-  have hinit : initial.Nodup ∧ (∀ d ∈ initial, d ∈ darts) ∧ initial.length ≤ 1 := by
-    dsimp only [initial]
-    split
-    · simp
-    · rename_i hn
-      have hne : darts ≠ [] := by simpa using hn
-      cases hd : darts with
-      | nil => exact False.elim (hne hd)
-      | cons a rest => simp
+  have hinit : initial.Nodup ∧ (∀ d ∈ initial, d ∈ darts) ∧
+      initial.length = min 1 darts.length := initial_spec darts
   have step (i : ℕ) {w : List ℕ}
       (hi : (advance I v)^[i] (some initial) = some w) :
-      w.Nodup ∧ (∀ d ∈ w, d ∈ darts) ∧ w.length ≤ initial.length + i := by
-    induction i generalizing w with
-    | zero =>
-      have hw : initial = w := Option.some.inj hi
-      subst w
-      exact ⟨hinit.1, hinit.2.1, by omega⟩
-    | succ i ih =>
-      rw [Function.iterate_succ_apply'] at hi
-      cases hx : (advance I v)^[i] (some initial) with
-      | none => simp [hx, advance] at hi
-      | some previous =>
-        rw [hx] at hi
-        obtain ⟨hn, hm, hl⟩ := ih hx
+      w.Nodup ∧ (∀ d ∈ w, d ∈ darts) ∧ w.length ≤ initial.length + i :=
+    iterate_advance_induction
+      (fun i w => w.Nodup ∧ (∀ d ∈ w, d ∈ darts) ∧ w.length ≤ initial.length + i)
+      ⟨hinit.1, hinit.2.1, by omega⟩
+      (fun _ _ _ ⟨hn, hm, hl⟩ hi => by
         obtain ⟨hn', hm', _, hl'⟩ := advance_invariant hi hn hm
-        exact ⟨hn', hm', by omega⟩
+        exact ⟨hn', hm', by omega⟩)
+      i hi
   have hstep := step (darts.length - 1) h
-  refine ⟨hstep.1, hstep.2.1, ?_⟩
-  change word.length ≤ darts.length
-  change (advance I v)^[darts.length - 1] (some initial) = some word at h
-  by_cases hd : darts = []
-  · have hz : (advance I v)^[darts.length - 1] (some initial) = some [] := by
-      simp [hd, initial]
-    rw [hz] at h
-    have : word = [] := (Option.some.inj h).symm
-    simp [this]
-  · have hp : 0 < darts.length := List.length_pos_iff.mpr hd
-    omega
+  have := hinit.2.2
+  exact ⟨hstep.1, hstep.2.1, by change word.length ≤ darts.length; omega⟩
 
 /-- Every successful word enumerates its entire original endpoint fiber. -/
 theorem recoverWord_enumerates {I : FixedRotationInput} {v : ℕ} {word : List ℕ}
@@ -126,30 +125,15 @@ theorem recoverWord_enumerates {I : FixedRotationInput} {v : ℕ} {word : List �
     word.Nodup ∧ ∀ d, d ∈ word ↔ d ∈ fiber I.graph v := by
   let darts := fiber I.graph v
   let initial := if darts.isEmpty then [] else [darts.headD 0]
-  have hinit : initial.Nodup ∧ (∀ d ∈ initial, d ∈ darts) := by
-    dsimp only [initial]
-    split
-    · simp
-    · rename_i hn
-      have hne : darts ≠ [] := by simpa using hn
-      cases hd : darts with
-      | nil => exact False.elim (hne hd)
-      | cons a rest => simp
+  have hinit : initial.Nodup ∧ (∀ d ∈ initial, d ∈ darts) ∧
+      initial.length = min 1 darts.length := initial_spec darts
   have step (i : ℕ) {w : List ℕ}
       (hi : (advance I v)^[i] (some initial) = some w) :
-      w.Nodup ∧ (∀ d ∈ w, d ∈ darts) ∧ min darts.length (initial.length + i) ≤ w.length := by
-    induction i generalizing w with
-    | zero =>
-      have hw := Option.some.inj hi
-      subst w
-      exact ⟨hinit.1, hinit.2, by omega⟩
-    | succ i ih =>
-      rw [Function.iterate_succ_apply'] at hi
-      cases hx : (advance I v)^[i] (some initial) with
-      | none => simp [hx, advance] at hi
-      | some previous =>
-        rw [hx] at hi
-        obtain ⟨hn, hm, hl⟩ := ih hx
+      w.Nodup ∧ (∀ d ∈ w, d ∈ darts) ∧ min darts.length (initial.length + i) ≤ w.length :=
+    iterate_advance_induction
+      (fun i w => w.Nodup ∧ (∀ d ∈ w, d ∈ darts) ∧ min darts.length (initial.length + i) ≤ w.length)
+      ⟨hinit.1, hinit.2.1, by omega⟩
+      (fun _ previous w ⟨hn, hm, hl⟩ hi => by
         obtain ⟨hn', hm', _, _⟩ := advance_invariant hi hn hm
         refine ⟨hn', hm', ?_⟩
         rcases advance_some hi with ⟨he, hw⟩ | ⟨d, _, _, hw⟩
@@ -162,39 +146,23 @@ theorem recoverWord_enumerates {I : FixedRotationInput} {v : ℕ} {word : List �
             contradiction
           exact (Nat.min_le_left _ _).trans ((nodup_fiber I.graph v).length_le_of_subset hsub)
         · rw [hw, List.length_append, List.length_singleton]
-          omega
+          omega)
+      i hi
   have hstep := step (darts.length - 1) h
   obtain ⟨hn, hm, hu⟩ := recoverWord_invariant h
   change word.length ≤ darts.length at hu
-  have heq : word.length = darts.length := by
-    by_cases hd : darts = []
-    · simp only [hd, List.length_nil] at hu ⊢
-      exact Nat.eq_zero_of_le_zero hu
-    · have hp : 0 < darts.length := List.length_pos_iff.mpr hd
-      have hlen : initial.length = 1 := by simp [initial, List.isEmpty_iff, hd]
-      rw [hlen] at hstep
-      omega
-  have hsub : word.toFinset ⊆ darts.toFinset := by
-    intro d hd
-    exact List.mem_toFinset.mpr (hm d (List.mem_toFinset.mp hd))
-  have hcard : darts.toFinset.card ≤ word.toFinset.card := by
-    rw [List.toFinset_card_of_nodup (nodup_fiber I.graph v), List.toFinset_card_of_nodup hn]
-    exact heq.ge
-  have hset := Finset.eq_of_subset_of_card_le hsub hcard
-  have hreverse : darts ⊆ word := by
-    intro d hd
-    apply List.mem_toFinset.mp
-    rw [hset]
-    exact List.mem_toFinset.mpr hd
-  exact ⟨hn, fun d => ⟨hm d, fun hd => hreverse hd⟩⟩
+  have := hinit.2.2
+  have hperm := (hn.subperm fun d hd => hm d hd).perm_of_length_le
+    (by change darts.length ≤ word.length; omega)
+  exact ⟨hn, fun d => hperm.mem_iff⟩
 
 /-- Explicit polynomial storage for a recovered binary dart word, including its list framing. -/
 theorem length_enc_recoverWord {I : FixedRotationInput} {v : ℕ} {word : List ℕ}
     (h : recoverWord I v = some word) :
-    (encList encNat word).length ≤ 2 * I.graph.2.length * (4 * I.graph.2.length + 1) := by
+    (encList encNat word).length ≤ 2 * I.graph.edges.length * (4 * I.graph.edges.length + 1) := by
   obtain ⟨_, hm, hl⟩ := recoverWord_invariant h
   have hw := hl.trans (length_fiber_le I.graph v)
-  have hb : ∀ d ∈ word, (encNat d).length ≤ 2 * I.graph.2.length := by
+  have hb : ∀ d ∈ word, (encNat d).length ≤ 2 * I.graph.edges.length := by
     intro d hd
     have hlt := (mem_fiber.mp (hm d hd)).1
     rw [encNat_apply, Nat.size_eq_bits_len]
@@ -205,7 +173,7 @@ theorem length_enc_recoverWord {I : FixedRotationInput} {v : ℕ} {word : List �
 The bound applies to every accumulator, including malformed or oversized blocks. -/
 theorem length_enc_advance (I : FixedRotationInput) (v : ℕ) (state : Option (List ℕ)) :
     (encOption (encList encNat) (advance I v state)).length ≤
-      (encOption (encList encNat) state).length + 4 * I.graph.2.length + 1 := by
+      (encOption (encList encNat) state).length + 4 * I.graph.edges.length + 1 := by
   cases state with
   | none => simp [advance]
   | some block =>
@@ -215,7 +183,7 @@ theorem length_enc_advance (I : FixedRotationInput) (v : ℕ) (state : Option (L
       rcases advance_some hs with ⟨_, rfl⟩ | ⟨d, hd, _, rfl⟩
       · omega
       · have hlt := (mem_fiber.mp (mem_remaining.mp hd).1).1
-        have hb : (encNat d).length ≤ 2 * I.graph.2.length := by
+        have hb : (encNat d).length ≤ 2 * I.graph.edges.length := by
           rw [encNat_apply, Nat.size_eq_bits_len]
           exact (Nat.size_le_self _).trans hlt.le
         simp only [encOption_some, List.length_cons, length_encList, List.map_append,
@@ -259,7 +227,7 @@ theorem completeVertex_some {I J : FixedRotationInput} {v : ℕ}
     (h : completeVertex (some I) v = some J) :
     J.graph = I.graph ∧ J.orders.length = I.orders.length ∧
       (encFixedRotationInput J).length ≤ (encFixedRotationInput I).length + I.orders.length *
-        (2 * (2 * I.graph.2.length * (4 * I.graph.2.length + 1) + 1)) := by
+        (2 * (2 * I.graph.edges.length * (4 * I.graph.edges.length + 1) + 1)) := by
   unfold completeVertex at h
   simp only [Option.elim_some] at h
   split at h
@@ -279,7 +247,7 @@ theorem completeVertex_some {I J : FixedRotationInput} {v : ℕ}
 
 /-- One outer step's explicit all-raw encoded-storage growth budget. -/
 @[expose] def outerGrowth (I : FixedRotationInput) : ℕ :=
-  I.orders.length * (2 * (2 * I.graph.2.length * (4 * I.graph.2.length + 1) + 1))
+  I.orders.length * (2 * (2 * I.graph.edges.length * (4 * I.graph.edges.length + 1) + 1))
 
 /-- Every finite prefix of the outer fold retains the original graph and order width, with
 only polynomial storage growth. No query histories or split graphs are retained. -/
@@ -311,7 +279,7 @@ theorem completeVertex_fold (I : FixedRotationInput) (vertices : List ℕ) :
 order recovery. Its table width is unchanged even on malformed input. -/
 theorem recoverOrders_some {I J : FixedRotationInput} (h : recoverOrders I = some J) :
     J.graph = I.graph ∧ J.orders.length = I.orders.length := by
-  rcases completeVertex_fold I (List.range I.graph.1.length) with hn | ⟨K, hk, hg, hl, _⟩
+  rcases completeVertex_fold I (List.range I.graph.vertices.length) with hn | ⟨K, hk, hg, hl, _⟩
   · rw [← recoverOrders] at hn
     rw [h] at hn
     contradiction
@@ -382,7 +350,7 @@ theorem verifyFixed_realizes {I : FixedRotationInput} {c : RotationCertificate}
 
 /-- A returned table has exactly one successor per original dart. -/
 theorem length_recover_successor {I : FixedRotationInput} {c : RotationCertificate}
-    (h : recover I = some c) : c.successor.length = 2 * I.graph.2.length := by
+    (h : recover I = some c) : c.successor.length = 2 * I.graph.edges.length := by
   unfold recover at h
   split at h
   · cases hx : recoverOrders I with
@@ -398,7 +366,7 @@ theorem length_recover_successor {I : FixedRotationInput} {c : RotationCertifica
 
 /-- A returned successor is an actual original dart index, even on raw malformed input. -/
 theorem mem_recover_successor_lt {I : FixedRotationInput} {c : RotationCertificate}
-    (h : recover I = some c) {d : ℕ} (hd : d ∈ c.successor) : d < 2 * I.graph.2.length := by
+    (h : recover I = some c) {d : ℕ} (hd : d ∈ c.successor) : d < 2 * I.graph.edges.length := by
   have hlen := length_recover_successor h
   obtain ⟨hrot, _⟩ := (RotationCertificate.verifyGenusZero_eq_true_iff _ _).mp (recover_sound h).1
   obtain ⟨i, hi⟩ := List.mem_iff_get.mp hd
@@ -416,8 +384,9 @@ theorem mem_recover_successor_lt {I : FixedRotationInput} {c : RotationCertifica
 the original edge count. No trace or query system is included in the output. -/
 theorem length_enc_recover_le {I : FixedRotationInput} {c : RotationCertificate}
     (h : recover I = some c) :
-    (encRotationCertificate c).length ≤ 2 * I.graph.2.length * (4 * I.graph.2.length + 1) := by
-  have hbits : ∀ d ∈ c.successor, (encNat d).length ≤ 2 * I.graph.2.length := by
+    (encRotationCertificate c).length ≤
+        2 * I.graph.edges.length * (4 * I.graph.edges.length + 1) := by
+  have hbits : ∀ d ∈ c.successor, (encNat d).length ≤ 2 * I.graph.edges.length := by
     intro d hd
     rw [encNat_apply, Nat.size_eq_bits_len]
     exact (Nat.size_le_self _).trans (mem_recover_successor_lt h hd).le

@@ -42,7 +42,7 @@ private theorem OpenState.sum_comp_eq {d : ℕ} {W : Type} [Fintype W] [Decidabl
     (Comp : Set (S.V ⊕ W)) [DecidablePred (· ∈ Comp)] [Fintype Comp]
     (hreach_mem : ∀ q : W, (.inl (S.inVert q) : S.V ⊕ W) ∈ Comp ↔ (.inr q : S.V ⊕ W) ∈ Comp)
     (f : S.V ⊕ W → ℕ) :
-    (∑ w : Comp, f w.1) =
+    (∑ w : Comp, f w.val) =
       (∑ q ∈ Finset.univ.filter (fun q : W => (.inl (S.inVert q) : S.V ⊕ W) ∈ Comp),
         f (.inl (S.inVert q))) +
       (∑ q ∈ Finset.univ.filter (fun q : W => (.inl (S.inVert q) : S.V ⊕ W) ∈ Comp),
@@ -54,7 +54,7 @@ private theorem OpenState.sum_comp_eq {d : ℕ} {W : Type} [Fintype W] [Decidabl
   let outV : W ↪ S.V ⊕ W := ⟨Sum.inr, Sum.inr_injective⟩
   set FW := Finset.univ.filter (fun q : W => (.inl (S.inVert q) : S.V ⊕ W) ∈ Comp)
   set FI := Finset.univ.filter (fun u : S.V => (.inl u : S.V ⊕ W) ∈ Comp ∧ u ∉ Set.range S.inVert)
-  have hsub : (∑ w : Comp, f w.1) = ∑ v ∈ Finset.univ.filter (· ∈ Comp), f v :=
+  have hsub : (∑ w : Comp, f w.val) = ∑ v ∈ Finset.univ.filter (· ∈ Comp), f v :=
     (Finset.sum_subtype (Finset.univ.filter (· ∈ Comp))
       (fun _ => Finset.mem_filter.trans (and_iff_right (Finset.mem_univ _))) f).symm
   rw [hsub]
@@ -147,16 +147,16 @@ private theorem OpenState.toCappedWireNet {d : ℕ} (hd : d = 3 ∨ d = 4) {W : 
     have hloopless_ind : (G_fin.induce Comp).Loopless :=
       (capGraph_loopless S.loopless S.tip).induce Comp
     have hinc_eq (w : Comp) :
-        ((G_fin.induce Comp).incidenceSet w).ncard = (G_fin.incidenceSet w.1).ncard := by
-      have himg : G_fin.incidenceSet w.1 = Subtype.val '' (G_fin.induce Comp).incidenceSet w := by
+        ((G_fin.induce Comp).incidenceSet w).ncard = (G_fin.incidenceSet w.val).ncard := by
+      have himg : G_fin.incidenceSet w.val = Subtype.val '' (G_fin.induce Comp).incidenceSet w := by
         ext e
         constructor
         · intro he
           have hboth : G_fin.src e ∈ Comp ∧ G_fin.tgt e ∈ Comp := by
             have hce := G_fin.edgeCut_eq_empty_iff.mp hComp_cut e
             rcases he with hs | ht
-            · exact ⟨hs ▸ w.2, hce.mp (hs ▸ w.2)⟩
-            · exact ⟨hce.mpr (ht ▸ w.2), ht ▸ w.2⟩
+            · exact ⟨hs ▸ w.property, hce.mp (hs ▸ w.property)⟩
+            · exact ⟨hce.mpr (ht ▸ w.property), ht ▸ w.property⟩
           refine ⟨⟨e, hboth⟩, ?_, rfl⟩
           exact he.imp Subtype.ext Subtype.ext
         · rintro ⟨e', he', rfl⟩
@@ -181,31 +181,21 @@ private theorem OpenState.toCappedWireNet {d : ℕ} (hd : d = 3 ∨ d = 4) {W : 
       rw [← ncard_coe_finset]; congr 1; ext q; simp
     have hcardI : (Finset.univ.filter (· ∈ I_gate)).card = I_gate.ncard := by
       rw [← ncard_coe_finset]; congr 1; ext u; simp
-    have hsum_deg : (∑ w : Comp, (G_fin.incidenceSet w.1).ncard) =
+    have hsum_deg : (∑ w : Comp, (G_fin.incidenceSet w.val).ncard) =
         2 * W_in.ncard + d * I_gate.ncard := by
       rw [S.sum_comp_eq Comp hreach_mem (fun w => (G_fin.incidenceSet w).ncard)]
       change (∑ q ∈ Finset.univ.filter (· ∈ W_in), (G_fin.incidenceSet (inV q)).ncard) +
         (∑ q ∈ Finset.univ.filter (· ∈ W_in), (G_fin.incidenceSet (outV q)).ncard) +
         ∑ u ∈ Finset.univ.filter (· ∈ I_gate), (G_fin.incidenceSet (.inl u)).ncard = _
-      have hsum1 : ∑ q ∈ Finset.univ.filter (· ∈ W_in), (G_fin.incidenceSet (inV q)).ncard =
-          W_in.ncard := by
-        trans ∑ _q ∈ Finset.univ.filter (· ∈ W_in), 1
-        · exact Finset.sum_congr rfl fun q _ => S.deg_inVert q
-        · rw [Finset.sum_const, smul_eq_mul, mul_one, hcardW]
-      have hsum2 : ∑ q ∈ Finset.univ.filter (· ∈ W_in), (G_fin.incidenceSet (outV q)).ncard =
-          W_in.ncard := by
-        trans ∑ _q ∈ Finset.univ.filter (· ∈ W_in), 1
-        · exact Finset.sum_congr rfl fun q _ => by
-            change ((capGraph S.G S.tip).incidenceSet (.inr q)).ncard = 1
-            rw [capGraph_incidence_inr, ncard_singleton]
-        · rw [Finset.sum_const, smul_eq_mul, mul_one, hcardW]
-      have hsum3 : ∑ u ∈ Finset.univ.filter (· ∈ I_gate), (G_fin.incidenceSet (.inl u)).ncard =
-          d * I_gate.ncard := by
-        trans ∑ _u ∈ Finset.univ.filter (· ∈ I_gate), d
-        · exact Finset.sum_congr rfl fun u hu => S.deg_gate u (Finset.mem_filter.mp hu).2.2
-        · rw [Finset.sum_const, smul_eq_mul, mul_comm, hcardI]
-      rw [hsum1, hsum2, hsum3]
-      omega
+      have hdeg_out (q : W) : ((capGraph S.G S.tip).incidenceSet (.inr q)).ncard = 1 := by
+        rw [capGraph_incidence_inr, ncard_singleton]
+      simp only [G_fin, inV, outV, Function.Embedding.trans_apply, Function.Embedding.coeFn_mk]
+      rw [Finset.sum_congr rfl fun q (_ : q ∈ Finset.univ.filter (· ∈ W_in)) => S.deg_inVert q,
+        Finset.sum_congr rfl fun q (_ : q ∈ Finset.univ.filter (· ∈ W_in)) => hdeg_out q,
+        Finset.sum_congr rfl fun u (hu : u ∈ Finset.univ.filter (· ∈ I_gate)) =>
+          S.deg_gate u (Finset.mem_filter.mp hu).2.2]
+      simp only [Finset.sum_const, smul_eq_mul, mul_one, hcardW, hcardI]
+      ring
     have hcard_Comp : Comp.ncard = 2 * W_in.ncard + I_gate.ncard := by
       have h1 : Comp.ncard = ∑ _w : Comp, 1 := by
         rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one, ← Nat.card_eq_fintype_card,
@@ -224,18 +214,7 @@ private theorem OpenState.toCappedWireNet {d : ℕ} (hd : d = 3 ∨ d = 4) {W : 
     rw [S.contract y x, Finset.mul_sum]
     refine Finset.sum_congr rfl fun γ _ => ?_
     rw [Fintype.prod_sum_type]
-    have hprod_inr : (∏ q : W, F_fin (.inr q) x y γ) =
-        S.scalar * ∏ q : W, S.tipMat q (y q) (γ (.inr q)) := by
-      simp only [F_fin]
-      rw [Finset.prod_mul_distrib]
-      congr 1
-      rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ q_star)]
-      simp only [↓reduceIte]
-      have h1 : (∏ x_1 ∈ Finset.univ.erase q_star,
-          if x_1 = q_star then S.scalar else 1) = 1 :=
-        Finset.prod_eq_one fun q hq => by simp only [(Finset.mem_erase.mp hq).1, ↓reduceIte]
-      rw [h1, mul_one]
-    rw [hprod_inr]
+    simp only [F_fin, Finset.prod_mul_distrib, Finset.prod_ite_eq', Finset.mem_univ, ↓reduceIte]
     ring
   · -- Input locality
     rintro (u | q) x₁ x₂ y γ h

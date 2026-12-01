@@ -40,7 +40,22 @@ function draw(rows, label) {
   svg.append(svgElement('text', {x:left,y:340}, rows[0].date),
     svgElement('text', {x:right,y:340,'text-anchor':'end'}, rows.at(-1).date));
 }
+function initTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem('viz-theme'); } catch (e) { /* storage may be blocked */ }
+  if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+  const btn = document.getElementById('theme-toggle');
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    const dark = getComputedStyle(document.documentElement).colorScheme.includes('dark');
+    const next = dark ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('viz-theme', next); } catch (e) { /* ignore */ }
+    document.dispatchEvent(new Event('themechange'));
+  });
+}
 async function start() {
+  initTheme();
   const response = await fetch('data.json');
   if (!response.ok) throw new Error(`History request failed (${response.status})`);
   const data = await response.json();

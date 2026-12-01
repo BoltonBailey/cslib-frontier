@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Foundations.Data.List.EraseDups
 import Mathlib.Data.List.GetD
 
 /-!
@@ -30,6 +31,7 @@ of `true` bits lists the distinct entries of `l` in the order of their first occ
 
 * `Cslib.Complexity.mem_selectDistinct`, `Cslib.Complexity.nodup_selectDistinct`: membership and
   duplicate-freeness of the selected entries.
+* `Cslib.Complexity.selectDistinct_replicate_eq_eraseDups`: a full mask keeps first occurrences.
 * `Cslib.Complexity.mem_selectDistinct_replicate`,
   `Cslib.Complexity.length_selectDistinct_replicate`: the full mask selects every distinct entry of
   `l` once.
@@ -49,46 +51,41 @@ selection describes a set. -/
 def selectDistinct (l : List γ) (w : List Bool) : List γ :=
   (l.zipIdx.filter fun e => w.getD e.2 false && decide (l.idxOf e.1 = e.2)).map Prod.fst
 
+private theorem selectDistinct_eq_filter_eraseDups (l : List γ) (w : List Bool) :
+    selectDistinct l w = l.eraseDups.filter (fun x => w.getD (l.idxOf x) false) := by
+  simp only [selectDistinct, List.eraseDups_eq_map_fst_filter_zipIdx, List.filter_map,
+    List.filter_filter, Function.comp_def]
+  exact congrArg (List.map Prod.fst) (List.filter_congr fun p _ => by
+    by_cases h : l.idxOf p.1 = p.2 <;> simp [h])
+
 /-- An entry `v` belongs to `selectDistinct l w` iff `v ∈ l` and the mask bit at the first
 occurrence `l.idxOf v` is `true`. -/
 theorem mem_selectDistinct {l : List γ} {w : List Bool} {v : γ} :
     v ∈ selectDistinct l w ↔ v ∈ l ∧ w.getD (l.idxOf v) false = true := by
-  simp only [selectDistinct, List.mem_map, List.mem_filter, List.mem_zipIdx_iff_getElem?,
-    Bool.and_eq_true, decide_eq_true_eq, Prod.exists]
-  constructor
-  · rintro ⟨u, i, ⟨hi, hw, hidx⟩, rfl⟩
-    exact ⟨List.mem_of_getElem? hi, hidx ▸ hw⟩
-  · rintro ⟨hv, hw⟩
-    have hlt : l.idxOf v < l.length := List.idxOf_lt_length_iff.2 hv
-    exact ⟨v, l.idxOf v, ⟨by simp [hlt], hw, rfl⟩, rfl⟩
+  simp only [selectDistinct_eq_filter_eraseDups, List.mem_filter, List.mem_eraseDups]
 
 /-- `selectDistinct l w` contains no duplicate entries. -/
 theorem nodup_selectDistinct (l : List γ) (w : List Bool) : (selectDistinct l w).Nodup := by
-  have hzip : l.zipIdx.Nodup := by
-    rw [List.Nodup, List.pairwise_iff_getElem]
-    intro i j hi hj hij h
-    have := congrArg Prod.snd h
-    simp only [List.getElem_zipIdx, Nat.zero_add] at this
-    omega
-  refine (hzip.filter _).map_on ?_
-  rintro ⟨u, i⟩ hu ⟨v, j⟩ hv (rfl : u = v)
-  simp only [List.mem_filter, Bool.and_eq_true, decide_eq_true_eq] at hu hv
-  rw [← hu.2.2, ← hv.2.2]
+  rw [selectDistinct_eq_filter_eraseDups]
+  exact (List.nodup_eraseDups l).filter _
+
+/-- The full mask gives the entries in order of first occurrence. -/
+theorem selectDistinct_replicate_eq_eraseDups (l : List γ) :
+    selectDistinct l (List.replicate l.length true) = l.eraseDups := by
+  rw [selectDistinct_eq_filter_eraseDups]
+  exact List.filter_eq_self.mpr fun a ha => by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_replicate_of_lt
+      (List.idxOf_lt_length_of_mem (List.mem_eraseDups.mp ha))]
+    rfl
 
 /-- The full mask selects every entry of `l`, at its first occurrence. -/
 theorem mem_selectDistinct_replicate {l : List γ} {v : γ} :
     v ∈ selectDistinct l (List.replicate l.length true) ↔ v ∈ l := by
-  rw [mem_selectDistinct, and_iff_left_iff_imp]
-  intro hv
-  rw [List.getD_eq_getElem?_getD, List.getElem?_replicate_of_lt (List.idxOf_lt_length_iff.2 hv)]
-  rfl
+  rw [selectDistinct_replicate_eq_eraseDups, List.mem_eraseDups]
 
 /-- The full mask selects as many entries as `l` has distinct entries. -/
 theorem length_selectDistinct_replicate (l : List γ) :
     (selectDistinct l (List.replicate l.length true)).length = l.toFinset.card := by
-  rw [← List.toFinset_card_of_nodup (nodup_selectDistinct _ _)]
-  congr 1
-  ext v
-  simp only [List.mem_toFinset, mem_selectDistinct_replicate]
+  rw [selectDistinct_replicate_eq_eraseDups, List.length_eraseDups]
 
 end Cslib.Complexity

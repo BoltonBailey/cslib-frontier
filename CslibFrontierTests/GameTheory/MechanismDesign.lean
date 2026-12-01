@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.GameTheory.Mechanism.Knapsack
 import CslibFrontier.GameTheory.Mechanism.VCG
+import CslibFrontier.GameTheory.Mechanism.VCGLimits
 import CslibFrontier.GameTheory.Mechanism.Vickrey
 import CslibFrontier.GameTheory.Mechanism.VickreyVCG
 import Mathlib.Algebra.BigOperators.Fin
@@ -172,6 +173,41 @@ outcomes. -/
 example : ∃ M : Mechanism (Fin 3) (Fin 3), M.IsDSIC ∧ Mechanism.IsWelfareMaximizing M.outcome ∧
     M.IsIR ∧ ∀ b i, 0 ≤ M.payment b i :=
   Mechanism.exists_isDSIC_isWelfareMaximizing
+
+/-- **Failure of VCG revenue monotonicity** (checked witness): there exist welfare-maximizing
+two- and three-bidder VCG mechanisms on two items whose total revenue drops from `2` to `0` when a
+third bidder with a nonnegative, normalized, monotone valuation is added. -/
+example : ∃ (f₂ : (Fin 2 → (Fin 2 → Option (Fin 2)) → ℝ) → Fin 2 → Option (Fin 2))
+    (f₃ : (Fin 3 → (Fin 2 → Option (Fin 3)) → ℝ) → Fin 2 → Option (Fin 3)),
+    Mechanism.IsWelfareMaximizing f₂ ∧ Mechanism.IsWelfareMaximizing f₃ ∧
+      ∑ i : Fin 2, (Mechanism.vcg f₂).payment Mechanism.revMonoVal2 i = 2 ∧
+      ∑ i : Fin 3, (Mechanism.vcg f₃).payment Mechanism.revMonoVal3 i = 0 ∧
+      ∑ i : Fin 3, (Mechanism.vcg f₃).payment Mechanism.revMonoVal3 i <
+        ∑ i : Fin 2, (Mechanism.vcg f₂).payment Mechanism.revMonoVal2 i := by
+  obtain ⟨f₂, hf₂⟩ := Mechanism.exists_isWelfareMaximizing
+    (ι := Fin 2) (Ω := Fin 2 → Option (Fin 2))
+  obtain ⟨f₃, hf₃⟩ := Mechanism.exists_isWelfareMaximizing
+    (ι := Fin 3) (Ω := Fin 2 → Option (Fin 3))
+  exact ⟨f₂, f₃, hf₂, hf₃, Mechanism.vcg_revenue_revMonoVal2 hf₂,
+    Mechanism.vcg_revenue_revMonoVal3 hf₃, Mechanism.vcg_not_revenue_monotone hf₂ hf₃⟩
+
+/-- **Vulnerability of VCG to bidder collusion** (checked witness): there exists a
+welfare-maximizing VCG mechanism on two items where losing bidders `1` and `2` jointly overbidding
+strictly increase both of their true utilities (`0 → 1`) and drop seller revenue (`2 → 0`). -/
+example : ∃ f : (Fin 3 → (Fin 2 → Option (Fin 3)) → ℝ) → Fin 2 → Option (Fin 3),
+    Mechanism.IsWelfareMaximizing f ∧
+      Mechanism.collusionReport 0 = Mechanism.collusionTrueVal 0 ∧
+      (Mechanism.vcg f).utility 1 (Mechanism.collusionTrueVal 1) Mechanism.collusionTrueVal = 0 ∧
+      (Mechanism.vcg f).utility 1 (Mechanism.collusionTrueVal 1) Mechanism.collusionReport = 1 ∧
+      (Mechanism.vcg f).utility 2 (Mechanism.collusionTrueVal 2) Mechanism.collusionTrueVal = 0 ∧
+      (Mechanism.vcg f).utility 2 (Mechanism.collusionTrueVal 2) Mechanism.collusionReport = 1 ∧
+      ∑ i : Fin 3, (Mechanism.vcg f).payment Mechanism.collusionTrueVal i = 2 ∧
+      ∑ i : Fin 3, (Mechanism.vcg f).payment Mechanism.collusionReport i = 0 := by
+  obtain ⟨f, hf⟩ := Mechanism.exists_isWelfareMaximizing
+    (ι := Fin 3) (Ω := Fin 2 → Option (Fin 3))
+  obtain ⟨ht1, ht2, htrev⟩ := Mechanism.vcg_collusion_truthful hf
+  obtain ⟨hr1, hr2, hrrev⟩ := Mechanism.vcg_collusion_report hf
+  exact ⟨f, hf, rfl, ht1, hr1, ht2, hr2, htrev, hrrev⟩
 
 /-! ### VCG on single-item outcomes is the Vickrey auction -/
 

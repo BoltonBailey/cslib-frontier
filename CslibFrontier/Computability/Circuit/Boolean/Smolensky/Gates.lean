@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Data.Nat.Prime.Defs
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Powerset
@@ -91,42 +92,31 @@ def modApprox (u : Fin m → R) : R :=
 theorem orApprox_comp_mem {D : ℕ} (T : Fin ℓ → Finset (Fin m)) {v : Fin m → BitString n → R}
     (hv : ∀ k, v k ∈ lowDegree R (Fin n) D) :
     (fun x => orApprox p T fun k => v k x) ∈ lowDegree R (Fin n) (ℓ * ((p - 1) * D)) := by
-  have hfun : (fun x => orApprox p T fun k => v k x) =
-      1 - ∏ j, (1 - (∑ i ∈ T j, v i) ^ (p - 1)) := by
-    funext x
-    simp only [orApprox, Pi.sub_apply, Pi.one_apply, Finset.prod_apply, Pi.pow_apply,
-      Finset.sum_apply]
-  rw [hfun]
-  refine one_sub_mem_lowDegree ?_
-  have h := prod_mem_lowDegree (R := R) (ι := Fin n) univ (a := (p - 1) * D)
-    (f := fun j => 1 - (∑ i ∈ T j, v i) ^ (p - 1)) fun j _ =>
-      one_sub_mem_lowDegree (pow_mem_lowDegree (sum_mem_lowDegree _ fun i _ => hv i) (p - 1))
-  rwa [card_univ, Fintype.card_fin] at h
+  convert one_sub_mem_lowDegree (prod_mem_lowDegree (R := R) (ι := Fin n) univ
+    (a := (p - 1) * D) (f := fun j => 1 - (∑ i ∈ T j, v i) ^ (p - 1)) fun j _ =>
+      one_sub_mem_lowDegree (pow_mem_lowDegree (sum_mem_lowDegree (T j) fun i _ => hv i) (p - 1)))
+    using 2
+  · simp
+  · simp [orApprox]
 
 /-- Composing `andApprox p T` with degree-`D` polynomials yields a polynomial of degree at most
 `ℓ * ((p - 1) * D)`. -/
 theorem andApprox_comp_mem {D : ℕ} (T : Fin ℓ → Finset (Fin m)) {v : Fin m → BitString n → R}
     (hv : ∀ k, v k ∈ lowDegree R (Fin n) D) :
     (fun x => andApprox p T fun k => v k x) ∈ lowDegree R (Fin n) (ℓ * ((p - 1) * D)) := by
-  have hmem := orApprox_comp_mem p T (v := fun k => 1 - v k) fun k =>
-    one_sub_mem_lowDegree (hv k)
-  have hfun : (fun x => andApprox p T fun k => v k x) =
-      1 - fun x => orApprox p T fun k => (1 - v k) x := by
-    funext x
-    simp [andApprox]
-  rw [hfun]
-  exact one_sub_mem_lowDegree hmem
+  convert one_sub_mem_lowDegree (orApprox_comp_mem p T fun k => one_sub_mem_lowDegree (hv k))
+    using 1
+  funext x
+  simp [andApprox]
 
 /-- Composing `modApprox p` with degree-`D` polynomials yields a polynomial of degree at most
 `(p - 1) * D`. -/
 theorem modApprox_comp_mem {D : ℕ} {v : Fin m → BitString n → R}
     (hv : ∀ k, v k ∈ lowDegree R (Fin n) D) :
     (fun x => modApprox p fun k => v k x) ∈ lowDegree R (Fin n) ((p - 1) * D) := by
-  have hfun : (fun x => modApprox p fun k => v k x) = (∑ i, v i) ^ (p - 1) := by
-    funext x
-    simp [modApprox, Finset.sum_apply]
-  rw [hfun]
-  exact pow_mem_lowDegree (sum_mem_lowDegree _ fun i _ => hv i) (p - 1)
+  convert pow_mem_lowDegree (sum_mem_lowDegree univ fun i _ => hv i) (p - 1) using 1
+  funext x
+  simp [modApprox, Finset.sum_apply]
 
 end Approximators
 
@@ -135,8 +125,7 @@ end Approximators
 /-- A sum of bits is their count. -/
 private theorem sum_bitVal (S : Finset (Fin m)) (u : Fin m → Bool) :
     ∑ i ∈ S, bitVal R (u i) = (#(S.filter fun i => u i = true) : R) := by
-  rw [Finset.card_filter, Nat.cast_sum]
-  exact Finset.sum_congr rfl fun i _ => by cases u i <;> simp [bitVal]
+  simp only [bitVal, ← Finset.sum_boole]
 
 /-- If some coordinate is true, at most half of the sets have a sum of bits equal to zero. -/
 private theorem two_mul_card_sum_eq_zero_le [Nontrivial R] [DecidableEq R] (u : Fin m → Bool)
@@ -145,12 +134,10 @@ private theorem two_mul_card_sum_eq_zero_le [Nontrivial R] [DecidableEq R] (u : 
     2 * #(univ.filter fun S : Finset (Fin m) => ∑ i ∈ S, bitVal R (u i) = 0) ≤ 2 ^ m := by
   set Z := univ.filter fun S : Finset (Fin m) => ∑ i ∈ S, bitVal R (u i) = 0
   set NZ := univ.filter fun S : Finset (Fin m) => ¬∑ i ∈ S, bitVal R (u i) = 0
-  have htotal : #Z + #NZ = 2 ^ m := by
-    rw [Finset.card_filter_add_card_filter_not, Finset.card_univ, Fintype.card_finset,
-      Fintype.card_fin]
-  have hle : #Z ≤ #NZ := by
-    refine Finset.card_le_card_of_injOn (· ∆ {k}) (fun S hS => ?_) fun S _ T _ hST => ?_
-    · simp only [Z, NZ, Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq] at hS ⊢
+  have htotal : #Z + #NZ = 2 ^ m := by simp [Z, NZ, card_filter_add_card_filter_not]
+  have hle : #Z ≤ #NZ :=
+    Finset.card_le_card_of_injOn (· ∆ {k}) (fun S hS => by
+      simp only [Z, NZ, Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq] at hS ⊢
       by_cases hkS : k ∈ S
       · rw [symmDiff_of_ge (Finset.singleton_subset_iff.2 hkS), Finset.sdiff_singleton_eq_erase,
           Finset.sum_erase_eq_sub hkS, hS, hk, bitVal_true, zero_sub]
@@ -158,8 +145,8 @@ private theorem two_mul_card_sum_eq_zero_le [Nontrivial R] [DecidableEq R] (u : 
       · rw [(Finset.disjoint_singleton_right.2 hkS).symmDiff_eq_sup,
           Finset.sum_union (Finset.disjoint_singleton_right.2 hkS), Finset.sum_singleton, hS, hk,
           bitVal_true, zero_add]
-        exact one_ne_zero
-    · simpa only [symmDiff_symmDiff_cancel_right] using congrArg (· ∆ {k}) hST
+        exact one_ne_zero)
+      fun _ _ _ _ hST => by simpa only [symmDiff_symmDiff_cancel_right] using congrArg (· ∆ {k}) hST
   omega
 
 /-! ### Exactness in characteristic `p` -/
@@ -216,28 +203,18 @@ theorem card_orApprox_wrong_mul_le (u : Fin m → Bool) :
   by_cases hex : ∃ k, u k = true
   · obtain ⟨k, hk⟩ := hex
     set Z := univ.filter fun S : Finset (Fin m) => ∑ i ∈ S, bitVal R (u i) = 0
-    have hsub : (univ.filter fun T : Fin ℓ → Finset (Fin m) =>
-        orApprox p T (fun i => bitVal R (u i)) ≠
-          bitVal R (decide (∃ j, u j = true))) ⊆ Fintype.piFinset fun _ => Z := by
-      intro T hT
-      simp only [mem_filter, mem_univ, true_and, show (∃ j, u j = true) from ⟨k, hk⟩,
-        decide_true] at hT
-      rw [Fintype.mem_piFinset]
-      intro j
-      simp only [Z, mem_filter, mem_univ, true_and]
-      by_contra hj
-      exact hT (orApprox_bitVal_of_exists T u ⟨j, hj⟩)
-    calc _ ≤ #(Fintype.piFinset fun _ : Fin ℓ => Z) * 2 ^ ℓ := by gcongr
-      _ = (2 * #Z) ^ ℓ := by
-          rw [Fintype.card_piFinset, prod_const, card_univ, Fintype.card_fin, mul_pow, mul_comm]
-      _ ≤ (2 ^ m) ^ ℓ := by
-          have : Nontrivial R := CharP.nontrivial_of_char_ne_one (Fact.out : p.Prime).ne_one
-          exact Nat.pow_le_pow_left (two_mul_card_sum_eq_zero_le u hk) ℓ
-  · push Not at hex
-    have hu : ∀ i, u i = false := fun i => by simpa using hex i
+    have : Nontrivial R := CharP.nontrivial_of_char_ne_one (Fact.out : p.Prime).ne_one
+    calc _ ≤ #(Fintype.piFinset fun _ : Fin ℓ => Z) * 2 ^ ℓ :=
+          Nat.mul_le_mul_right _ <| card_le_card fun T hT => Fintype.mem_piFinset.2 fun j => by
+            simp only [Z, mem_filter, mem_univ, true_and, show (∃ j, u j = true) from ⟨k, hk⟩,
+              decide_true] at hT ⊢
+            exact of_not_not fun hj => hT (orApprox_bitVal_of_exists T u ⟨j, hj⟩)
+      _ = (2 * #Z) ^ ℓ := by simp [Fintype.card_piFinset, mul_pow, mul_comm]
+      _ ≤ (2 ^ m) ^ ℓ := Nat.pow_le_pow_left (two_mul_card_sum_eq_zero_le u hk) ℓ
+  · simp only [not_exists, Bool.not_eq_true] at hex
     rw [filter_false_of_mem fun T _ => by
-      rw [orApprox_bitVal_of_forall_false T u hu]
-      simp [hu]]
+      rw [orApprox_bitVal_of_forall_false T u hex]
+      simp [hex]]
     simp
 
 /-- **Averaging over the inputs.** For arguments `u x` depending on the input, some tuple makes the
@@ -247,22 +224,16 @@ private theorem exists_orApprox (u : BitString n → Fin m → Bool) :
       #(univ.filter fun x => orApprox p T (fun i => bitVal R (u x i)) ≠
           bitVal R (decide (∃ j, u x j = true))) * 2 ^ ℓ ≤ 2 ^ n := by
   classical
-  let Wrong : (Fin ℓ → Finset (Fin m)) → BitString n → Prop := fun T x =>
+  let Wrong (T : Fin ℓ → Finset (Fin m)) (x : BitString n) :=
     orApprox p T (fun i => bitVal R (u x i)) ≠ bitVal R (decide (∃ j, u x j = true))
-  have hsum : ∑ T, #(univ.filter fun x => Wrong T x) * 2 ^ ℓ ≤
-      ∑ _T : Fin ℓ → Finset (Fin m), 2 ^ n := by
-    calc ∑ T, #(univ.filter fun x => Wrong T x) * 2 ^ ℓ =
-          ∑ x, #(univ.filter fun T => Wrong T x) * 2 ^ ℓ := by
-          simp only [card_filter, sum_mul]
-          exact sum_comm
-      _ ≤ ∑ _x : BitString n, (2 ^ m) ^ ℓ :=
-          sum_le_sum fun x _ => card_orApprox_wrong_mul_le (u x)
-      _ = ∑ _T : Fin ℓ → Finset (Fin m), 2 ^ n := by
-          simp only [sum_const, card_univ, Fintype.card_fun, Fintype.card_bool,
-            Fintype.card_finset, Fintype.card_fin, smul_eq_mul]
-          ring
-  obtain ⟨T, _, hT⟩ := exists_le_of_sum_le univ_nonempty hsum
-  exact ⟨T, hT⟩
+  refine (exists_le_of_sum_le univ_nonempty ?_).imp fun _ hT => hT.2
+  calc ∑ T, #(univ.filter fun x => Wrong T x) * 2 ^ ℓ
+      = ∑ x, #(univ.filter fun T => Wrong T x) * 2 ^ ℓ := by
+        simp only [← sum_mul]
+        exact congrArg (· * 2 ^ ℓ)
+          (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow Wrong)
+    _ ≤ ∑ _x : BitString n, (2 ^ m) ^ ℓ := sum_le_sum fun x _ => card_orApprox_wrong_mul_le (u x)
+    _ = ∑ _T : Fin ℓ → Finset (Fin m), 2 ^ n := by simp; ring
 
 /-- **Gate approximators.** Over a commutative ring `R` of characteristic `p`, for every operation
 of the AC⁰[p] basis and every way `u` its arguments depend on the input, some approximator
@@ -276,38 +247,29 @@ theorem exists_gate_approx (hℓ : 1 ≤ ℓ) (op : Unbounded.extSignature.Op)
       #(univ.filter fun x => A (fun k => bitVal R (u x k)) ≠
           bitVal R (Unbounded.extInterpretation (modGate p) op (u x))) * 2 ^ ℓ ≤ 2 ^ n := by
   have hp := (Fact.out : p.Prime).two_le
-  have hdeg : ∀ D : ℕ, ℓ * ((p - 1) * D) = (p - 1) * ℓ * D := fun D => by ring
+  have hdeg (D : ℕ) : ℓ * ((p - 1) * D) = (p - 1) * ℓ * D := by ring
   cases op with
   | ac op =>
     cases op with
     | not =>
-      refine ⟨fun u => 1 - u 0, fun D v hv => ?_, ?_⟩
-      · refine lowDegree_mono ?_ (one_sub_mem_lowDegree (hv 0))
-        have : 1 ≤ (p - 1) * ℓ := Nat.one_le_iff_ne_zero.2 (Nat.mul_ne_zero (by omega) (by omega))
-        nlinarith
-      · rw [filter_false_of_mem fun x _ => by
-          simp [Unbounded.extInterpretation, Unbounded.interpretation, bitVal_not]]
-        simp
+      refine ⟨fun u => 1 - u 0, fun D _ hv => lowDegree_mono
+        (Nat.le_mul_of_pos_left D (Nat.mul_pos (by omega) hℓ)) (one_sub_mem_lowDegree (hv 0)), ?_⟩
+      simp [Unbounded.extInterpretation, Unbounded.interpretation, bitVal_not]
     | or m =>
       obtain ⟨T, hT⟩ := exists_orApprox (R := R) (p := p) (ℓ := ℓ) u
-      exact ⟨orApprox p T, fun D v hv => hdeg D ▸ orApprox_comp_mem p T hv, hT⟩
+      exact ⟨orApprox p T, fun D _ hv => hdeg D ▸ orApprox_comp_mem p T hv, hT⟩
     | and m =>
       obtain ⟨T, hT⟩ := exists_orApprox (R := R) (p := p) (ℓ := ℓ) fun x k => !u x k
-      refine ⟨andApprox p T, fun D v hv => hdeg D ▸ andApprox_comp_mem p T hv, ?_⟩
+      refine ⟨andApprox p T, fun D _ hv => hdeg D ▸ andApprox_comp_mem p T hv, ?_⟩
       convert hT using 4 with x
-      simp only [andApprox, bitVal_not, Unbounded.extInterpretation, Unbounded.interpretation,
-        ne_eq]
-      rw [show decide (∀ j : Fin m, u x j = true) = !decide (∃ j, (!u x j) = true) by
-          rw [Bool.eq_iff_iff, Bool.not_eq_true', decide_eq_true_iff, decide_eq_false_iff_not,
-            not_exists]
-          simp,
-        bitVal_not, sub_right_inj]
+      have hd : decide (∀ j, u x j = true) = !decide (∃ j, (!u x j) = true) := by
+        rw [Bool.eq_iff_iff, Bool.not_eq_true', decide_eq_true_iff, decide_eq_false_iff_not,
+          not_exists]
+        simp
+      simp [andApprox, Unbounded.extInterpretation, Unbounded.interpretation, hd, bitVal_not]
   | gate m =>
-    refine ⟨modApprox p, fun D v hv => lowDegree_mono (Nat.mul_le_mul_right D
-      (Nat.le_mul_of_pos_right _ (by omega))) (modApprox_comp_mem p hv), ?_⟩
-    rw [filter_false_of_mem fun x _ => by
-      rw [modApprox_bitVal]
-      simp [Unbounded.extInterpretation]]
-    simp
+    refine ⟨modApprox p, fun D _ hv => lowDegree_mono
+      (Nat.mul_le_mul_right D (Nat.le_mul_of_pos_right _ hℓ)) (modApprox_comp_mem p hv), ?_⟩
+    simp [Unbounded.extInterpretation, modApprox_bitVal]
 
 end Cslib.Circuits.Boolean.Smolensky

@@ -7,16 +7,16 @@ Authors: Jesse Alama, Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.DataStructure.BTree.TreeMap
+public import CslibFrontier.DataStructure.BTree.OfSortedList
 
 /-!
 # B-tree insertion and bulk-loading examples
 
 Checked examples for B-tree insertion and bulk loading: a root split at `t = 2`, a child split
-absorbed by the root, replacement of an existing key, the groups cut by `ofSortedList` at
-`t = 2` and `t = 3`, and agreement with `Std.TreeMap`. Ported from the examples of Jesse
-Alama's EpsilonEridani development. The closing client, `insertAll`, builds a map by repeated
-insertion and carries well-formedness and the model equation through the fold.
+absorbed by the root, replacement of an existing key, and the groups cut by `ofSortedList` at
+`t = 2` and `t = 3`. Ported from the examples of Jesse Alama's EpsilonEridani development. The
+closing client, `insertAll`, builds a map by repeated insertion and carries well-formedness and
+the model equation through the fold.
 -/
 
 public section
@@ -111,13 +111,6 @@ example : (ofSortedList 2 ((List.range' 1 20).map (·, ()))).height = 3 := by de
 
 /-- Twenty entries at `t = 3`: well-formed. -/
 example : isWF 3 (ofSortedList 3 ((List.range' 1 20).map (·, ()))) = true := by decide
-
-/-! ### Agreement with `Std.TreeMap` -/
-
-/-- Four entries at `t = 2`: the same entries as the tree map. -/
-example : (ofSortedList 2 [(1, 'a'), (2, 'b'), (3, 'c'), (4, 'd')]).toList =
-    (Std.TreeMap.ofList [(1, 'a'), (2, 'b'), (3, 'c'), (4, 'd')] compare).toList :=
-  toList_ofSortedList_eq_treeMap 2 (by decide)
 
 /-! ### A client: building a map by repeated insertion -/
 

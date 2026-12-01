@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.OptimalStopping.Prophet
 public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Order.Prod.Lex.Basic
@@ -899,9 +900,7 @@ theorem expectedMax_le_two_mul_singleSampleExpectedReward {n : ℕ} (μ : Fin n 
       ∑' x, piFin μ x * ∑' s, piFin μ s *
         ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * P x s π := by
     rw [expectedMax, tsum_jointLaw_ofFn_mul]
-    refine tsum_congr fun x => ?_
-    congr 1
-    simp only [P, tsum_pmf_mul_const]
+    simp only [P, tsum_mul_const]
   have hRHS : singleSampleExpectedReward μ =
       ∑' x, piFin μ x * ∑' s, piFin μ s *
         ∑' π, uniformOfFintype (Equiv.Perm (Fin (2 * n))) π * G x s π := by

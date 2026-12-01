@@ -97,15 +97,15 @@ the out-copies `n + 2, …, 2n + 1`. -/
 @[expose] def toFin {n : ℕ} : SplitNode n → Fin (n + n + 2)
   | src => ⟨0, by omega⟩
   | snk => ⟨1, by omega⟩
-  | inV v => ⟨v.1 + 2, by have := v.2; omega⟩
-  | outV v => ⟨v.1 + n + 2, by have := v.2; omega⟩
+  | inV v => ⟨v.val + 2, by have := v.isLt; omega⟩
+  | outV v => ⟨v.val + n + 2, by have := v.isLt; omega⟩
 
 /-- The split node with a given index, inverse to `toFin`. -/
 @[expose] def ofFin {n : ℕ} (i : Fin (n + n + 2)) : SplitNode n :=
-  if h0 : i.1 = 0 then src
-  else if h1 : i.1 = 1 then snk
-  else if h : i.1 < n + 2 then inV ⟨i.1 - 2, by omega⟩
-  else outV ⟨i.1 - n - 2, by have := i.2; omega⟩
+  if h0 : i.val = 0 then src
+  else if h1 : i.val = 1 then snk
+  else if h : i.val < n + 2 then inV ⟨i.val - 2, by omega⟩
+  else outV ⟨i.val - n - 2, by have := i.isLt; omega⟩
 
 /-- Split nodes are indexed by `Fin (n + n + 2)`. -/
 @[expose] def equivFin (n : ℕ) : SplitNode n ≃ Fin (n + n + 2) where
@@ -116,17 +116,17 @@ the out-copies `n + 2, …, 2n + 1`. -/
     | src => rfl
     | snk => rfl
     | inV v =>
-      have := v.2
-      simp only [toFin, ofFin, show v.1 + 2 ≠ 0 by omega, show v.1 + 2 ≠ 1 by omega,
-        show v.1 + 2 < n + 2 by omega, ↓reduceDIte, inV.injEq]
+      have := v.isLt
+      simp only [toFin, ofFin, show v.val + 2 ≠ 0 by omega, show v.val + 2 ≠ 1 by omega,
+        show v.val + 2 < n + 2 by omega, ↓reduceDIte, inV.injEq]
       exact Fin.ext (by simp)
     | outV v =>
-      have := v.2
-      simp only [toFin, ofFin, show v.1 + n + 2 ≠ 0 by omega, show v.1 + n + 2 ≠ 1 by omega,
-        show ¬(v.1 + n + 2 < n + 2) by omega, ↓reduceDIte, outV.injEq]
+      have := v.isLt
+      simp only [toFin, ofFin, show v.val + n + 2 ≠ 0 by omega, show v.val + n + 2 ≠ 1 by omega,
+        show ¬(v.val + n + 2 < n + 2) by omega, ↓reduceDIte, outV.injEq]
       exact Fin.ext (by dsimp only; omega)
   right_inv i := by
-    have := i.2
+    have := i.isLt
     apply Fin.ext
     simp only [ofFin]
     split_ifs <;> simp only [toFin] <;> omega
@@ -384,17 +384,12 @@ theorem separatorOfCut_length_sep_eq_cutCapacity {S : Finset (SplitNode n)}
     (hS : (vertexSplitNetwork G Z A B).IsMinCut S) :
     (separatorOfCut Z S).sep.length = (vertexSplitNetwork G Z A B).cutCapacity S := by
   classical
-  have hle : (separatorOfCut Z S).sep.length ≤ (vertexSplitNetwork G Z A B).cutCapacity S := by
-    rw [← List.toFinset_card_of_nodup (separatorOfCut_nodup_sep Z S)]
+  apply le_antisymm
+  · rw [← List.toFinset_card_of_nodup (separatorOfCut_nodup_sep Z S)]
     exact card_le_cutCapacity fun v hv => mem_separatorOfCut_sep_iff.mp (List.mem_toFinset.mp hv)
-  have hge : (vertexSplitNetwork G Z A B).cutCapacity S ≤ (separatorOfCut Z S).sep.length := by
-    have hsep := separatorOfCut_isSeparator hS
-    have hcoe : (↑((separatorOfCut Z S).sep.toFinset) : Set (Fin n)) =
-        {v | v ∈ (separatorOfCut Z S).sep} := by ext v; simp
-    have h := cutCapacity_le_of_isMinCut hS (Y := (separatorOfCut Z S).sep.toFinset)
-      (by rwa [hcoe])
-    rwa [List.toFinset_card_of_nodup (separatorOfCut_nodup_sep Z S)] at h
-  omega
+  · simpa [List.toFinset_card_of_nodup (separatorOfCut_nodup_sep Z S)] using
+      cutCapacity_le_of_isMinCut hS (Y := (separatorOfCut Z S).sep.toFinset)
+        (by simpa [Set.ext_iff] using separatorOfCut_isSeparator hS)
 
 /-- The minimum cut found by `minSeparator`, on split nodes. -/
 private def minCut (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (Z A B : Vector Bool n) :

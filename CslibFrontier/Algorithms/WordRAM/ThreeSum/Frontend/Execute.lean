@@ -65,15 +65,10 @@ theorem layout_bounds (l : Layout) (U : ℕ) :
     2 * l.arrays ≤ budget l U ∧ l.payloads ≤ budget l U ∧
     l.arrays * l.capacity ≤ budget l U ∧ l.endpoint ≤ budget l U ∧
     4 * U + 2 ≤ budget l U ∧ 5 ≤ budget l U := by
-  have hb : budget l U = l.endpoint + 8 * U + 8 * l.digits + 64 := rfl
-  have he : l.endpoint = l.payloads + l.capacity * l.arrays := rfl
-  have hp : l.payloads = l.descriptors + 2 * l.arrays := rfl
-  have hd : l.descriptors = 1 + 4 * l.n := rfl
-  have hs : l.splits = 2 * l.digits ^ 2 := rfl
-  have hc : l.count = l.splits + 2 := rfl
-  have ha : l.arrays = 3 * l.count := rfl
   have hmul : l.arrays * l.capacity = l.capacity * l.arrays := Nat.mul_comm _ _
   have hsq : l.digits * l.digits = l.digits ^ 2 := (pow_two _).symm
+  dsimp only [budget, Layout.endpoint, Layout.pointer, Layout.payloads, Layout.descriptors,
+    Layout.splits, Layout.count, Layout.arrays] at hmul ⊢
   omega
 
 /-- Setup computes all constants and addresses with actual instructions, preserving all memory. -/
@@ -86,12 +81,11 @@ theorem setup_exec {w U : ℕ} (l : Layout) (k : ℕ) (x : Data 48)
       y.regs current = 0 ∧ y.regs heap = l.pointer 0 ∧ y.mem = x.mem := by
   have hf (v : ℕ) (hv : v ≤ budget l U) : Fits w v := hfit.of_le hv
   refine WP.exists_execWithin ?_
-  unfold setup
   wram_exec (disch := (
     try dsimp only [budget, Layout.endpoint, Layout.pointer, Layout.payloads,
       Layout.descriptors, Layout.capacity, Layout.arrays, Layout.count, Layout.splits]
     try ring_nf
-    omega)) [hn, hΛ, hd, hf]
+    omega)) [setup, hn, hΛ, hd, hf]
   wram_simp
   refine ⟨?_, ?_⟩
   · constructor
@@ -120,10 +114,7 @@ theorem loop_exec {w U : ℕ} (l : Layout) (rs : List (ℕ × ℕ)) (x : Data 48
       Block.HoldsList (1 + 2 * l.n) (rs.map Prod.fst) y.mem ∧
       Block.HoldsList (1 + 3 * l.n) (rs.map Prod.snd) y.mem ∧
       Modifies (Block.mk l.descriptors (l.endpoint - l.descriptors)).footprint x.mem y.mem := by
-  have hb := layout_bounds l U
-  have he := hb.2.2.2.2.2.2.2.2.1
-  have hlabel := hb.2.2.2.2.2.2.2.2.2.1
-  have hsmall := hb.2.2.2.2.2.2.2.2.2.2
+  obtain ⟨-, -, -, -, ha_bd, -, -, -, he, hlabel, hsmall⟩ := layout_bounds l U
   have hbase : l.descriptors ≤ l.pointer 0 := by dsimp [Layout.pointer, Layout.payloads]; omega
   have hN : 1 + 4 * l.n ≤ l.endpoint := by
     dsimp only [Layout.endpoint, Layout.pointer, Layout.payloads, Layout.descriptors]
@@ -150,33 +141,29 @@ theorem loop_exec {w U : ℕ} (l : Layout) (rs : List (ℕ × ℕ)) (x : Data 48
       have := l.pointer_mono (i := 0) (j := y.regs current) (by omega)
       change l.descriptors ≤ _
       omega
-    have hready : ScanReady w rs (y.set dst (y.regs heap)) := by
-      constructor
-      · simpa +decide using hyr.len
-      · simpa +decide using hyr.constants
-      · simpa +decide [hyr.keys] using hykeys
-      · simpa +decide [hyr.counts] using hycounts
-      · intro p hp
-        exact hfit.of_le ((hkeys p hp).1.trans (by omega))
-      · intro p hp
-        simpa +decide [hyr.magnitude] using (hkeys p hp).2.trans (show U ≤ 2 * U by omega)
-      · intro p hp
-        exact hfit.of_le (show 2 * p.1 ≤ budget l U by have := (hkeys p hp).1; omega)
-      · simpa +decide [hyr.magnitude] using hfit.of_le hlabel
-      · exact hfit.of_le hsmall
-      · simpa +decide [hyr.keys] using hfit.of_le
-          (show 1 + 2 * l.n + rs.length ≤ budget l U by omega)
-      · simpa +decide [hyr.counts] using hfit.of_le
-          (show 1 + 3 * l.n + rs.length ≤ budget l U by omega)
-      · simpa +decide [hyheap] using hfit.of_le
-          (show l.pointer (y.regs current) + rs.length + 1 ≤ budget l U by
-            rw [Layout.pointer_succ] at hnext
-            dsimp only [Layout.capacity] at hnext
-            omega)
-      · simpa +decide [hyr.keys, hyheap] using
-          (show 1 + 2 * l.n + rs.length ≤ l.pointer (y.regs current) by omega)
-      · simpa +decide [hyr.counts, hyheap] using
-          (show 1 + 3 * l.n + rs.length ≤ l.pointer (y.regs current) by omega)
+    have hnext_cap : l.pointer (y.regs current) + (l.n + 1) ≤ l.endpoint := by
+      simpa only [Layout.pointer_succ, Layout.capacity] using hnext
+    have hready : ScanReady w rs (y.set dst (y.regs heap)) :=
+      ⟨by simpa +decide using hyr.len,
+       by simpa +decide using hyr.constants,
+       by simpa +decide [hyr.keys] using hykeys,
+       by simpa +decide [hyr.counts] using hycounts,
+       fun p hp => hfit.of_le ((hkeys p hp).1.trans (by omega)),
+       fun p hp => by simpa +decide [hyr.magnitude] using
+         (hkeys p hp).2.trans (Nat.le_mul_of_pos_left U Nat.two_pos),
+       fun p hp => hfit.of_le (by have := (hkeys p hp).1; omega),
+       by simpa +decide [hyr.magnitude] using hfit.of_le hlabel,
+       hfit.of_le hsmall,
+       by simpa +decide [hyr.keys] using
+         hfit.of_le (show 1 + 2 * l.n + rs.length ≤ budget l U by omega),
+       by simpa +decide [hyr.counts] using
+         hfit.of_le (show 1 + 3 * l.n + rs.length ≤ budget l U by omega),
+       by simpa +decide [hyheap] using
+         hfit.of_le (show l.pointer (y.regs current) + rs.length + 1 ≤ budget l U by omega),
+       by simpa +decide [hyr.keys, hyheap] using
+         (show 1 + 2 * l.n + rs.length ≤ l.pointer (y.regs current) by omega),
+       by simpa +decide [hyr.counts, hyheap] using
+         (show 1 + 3 * l.n + rs.length ≤ l.pointer (y.regs current) by omega)⟩
     obtain ⟨z, hz, hzi, hzh, hzd0, hzd1, hzp, hzf⟩ := body_exec
       (j := y.regs current) y rs hready hyr.magnitude hyr.digits
       (by simpa only [Layout.splits] using hyr.splits) rfl
@@ -188,27 +175,22 @@ theorem loop_exec {w U : ℕ} (l : Layout) (rs : List (ℕ × ℕ)) (x : Data 48
         have hp0 : l.pointer 0 ≤ l.endpoint := l.pointer_mono (i := 0) (j := l.arrays) (by omega)
         omega))
       (by rw [hyheap, hyr.capacity, ← Layout.pointer_succ]; exact hfit.of_le (hnext.trans he))
-      (hfit.of_le (by have := hb.2.2.2.2.1; omega))
+      (hfit.of_le (by omega))
     simp only [hyr.descriptors, hyheap, hyr.capacity] at hzd0 hzd1 hzp hzf hzh
     have hf (b : ℕ) (houtside : b < l.pointer (y.regs current) ∨
         l.pointer (y.regs current + 1) ≤ b)
         (hb0 : b ≠ l.descriptors + 2 * y.regs current)
-        (hb1 : b ≠ l.descriptors + 2 * y.regs current + 1) : z.mem b = y.mem b := by
-      apply hzf b _ hb0 hb1
-      simpa only [Layout.pointer_succ] using houtside
+        (hb1 : b ≠ l.descriptors + 2 * y.regs current + 1) : z.mem b = y.mem b :=
+      hzf b (by simpa only [Layout.pointer_succ] using houtside) hb0 hb1
     have hview : Set.EqOn z.mem y.mem {b | (b < l.pointer (y.regs current) ∨
         l.pointer (y.regs current + 1) ≤ b) ∧ b ≠ l.descriptors + 2 * y.regs current ∧
         b ≠ l.descriptors + 2 * y.regs current + 1} :=
       fun {_} hb => hf _ hb.1 hb.2.1 hb.2.2
     have hdescbase : l.descriptors = 1 + 4 * l.n := rfl
-    refine ⟨z, hz, ?_, hzi⟩
-    refine ⟨hyr.transfer (fun i hi => hz.regs_eq hi), ?_, ?_, ?_, ?_, ?_⟩
-    · rw [Layout.pointer_succ]
-      exact hzh
-    · intro i hi
-      by_cases hij : i = y.regs current
-      · subst i
-        exact ⟨hzd0, hzd1, hzp⟩
+    refine ⟨z, hz, ⟨hyr.transfer (fun i hi => hz.regs_eq hi), Layout.pointer_succ _ _ ▸ hzh,
+      fun i hi => ?_, ?_, ?_, ?_⟩, hzi⟩
+    · obtain rfl | hij := eq_or_ne i (y.regs current)
+      · exact ⟨hzd0, hzd1, hzp⟩
       · have hi' : i < y.regs current := by omega
         obtain ⟨h0, h1, hp⟩ := hyout i hi'
         have hbefore := l.descriptor_before (hi'.trans hj) (y.regs current)
@@ -229,21 +211,15 @@ theorem loop_exec {w U : ℕ} (l : Layout) (rs : List (ℕ × ℕ)) (x : Data 48
         have := hbase.trans (l.pointer_mono (show 0 ≤ l.arrays by omega))
         omega
       have htable := l.descriptor_before hj (y.regs current)
-      have hb0 : b ≠ l.descriptors + 2 * y.regs current := by omega
-      have hb1 : b ≠ l.descriptors + 2 * y.regs current + 1 := by omega
-      exact (hf b (by rcases hb with hb | hb <;> omega) hb0 hb1).trans (hyframe b hnot)
-  have hx : P (x.regs current) x := by
-    refine ⟨hr, by simpa only [hidx] using hheap, ?_, hk, hc,
+      exact (hf b (by rcases hb with hb | hb <;> omega) (by omega) (by omega)).trans
+        (hyframe b hnot)
+  have hx : P (x.regs current) x :=
+    ⟨hr, by simpa only [hidx] using hheap, fun i hi => absurd hi (by omega), hk, hc,
       Modifies.refl _ _⟩
-    intro i hi
-    rw [hidx] at hi
-    omega
   obtain ⟨y, hy, ⟨hyr, hyheap, hyout, hykeys, hycounts, hyframe⟩, hend⟩ :=
     ExecWithin.loop_count P (fun y hy => hy.1.arrays) hbody (by rw [hidx]; omega) hx
-  refine ⟨y, ?_, ?_, hend, ?_, hyr, hykeys, hycounts, hyframe⟩
+  refine ⟨y, ?_, fun j hj => hyout j (by omega), hend, ?_, hyr, hykeys, hycounts, hyframe⟩
   · simpa only [hidx, Nat.sub_zero, Nat.mul_comm] using hy
-  · intro j hj
-    exact hyout j (by omega)
   · simpa only [Layout.endpoint] using hyheap
 
 /-- Complete array/descriptor construction, including all native constant and layout setup. -/

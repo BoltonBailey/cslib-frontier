@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteGadget
 public import Mathlib.Data.Set.Finite.Basic
+import CslibFrontier.Foundations.Relation.Transport
+import Mathlib.Logic.Equiv.List
 
 /-!
 # Finite rule tables over arbitrary finite alphabets
@@ -119,13 +121,10 @@ theorem RuleTable.reachable_iff (s t : List Γ) :
     Relation.ReflTransGen (Rewrites (fun d => R d ∨ R ⟨d.bottom, d.top⟩)) s t ↔
       Relation.ReflTransGen (Rewrites (RuleSet T.entries))
         (s.map (Fintype.equivFin Γ)) (t.map (Fintype.equivFin Γ)) := by
-  constructor
-  · exact fun h => h.lift (List.map (Fintype.equivFin Γ)) (fun _ _ => encode_step T)
-  · intro h
-    have hd := h.lift (List.map (Fintype.equivFin Γ).symm) (fun _ _ => decode_step T)
-    change Relation.ReflTransGen (Rewrites (fun d => R d ∨ R ⟨d.bottom, d.top⟩))
-      ((s.map (Fintype.equivFin Γ)).map (Fintype.equivFin Γ).symm)
-      ((t.map (Fintype.equivFin Γ)).map (Fintype.equivFin Γ).symm) at hd
-    simpa using hd
+  let e := Equiv.listEquivOfEquiv (Fintype.equivFin Γ)
+  refine Relation.reflTransGen_equiv_iff e (fun a b => ⟨encode_step T, ?_⟩) s t
+  intro h
+  have hd : Rewrites _ (e.symm (e a)) (e.symm (e b)) := decode_step T h
+  simpa only [e.symm_apply_apply] using hd
 
 end Cslib.Complexity.NCL.HWord.RewriteGadget

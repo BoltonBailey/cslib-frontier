@@ -92,24 +92,15 @@ private theorem prop_crossing_hubs_c {f : α → β → α → β → K} {R : �
           (F.wireExponent y o + F.wireExponent u o') *
         (R : ℝ) ^ F.wireExponent o o' := by
   obtain ⟨g, w, hf⟩ := h
-  have h1 := prop_crossing_cut F ![x, y, v, u] (four f) (fun a => a = 0 ∨ a = 1)
+  refine (prop_crossing_cut F ![x, y, v, u] (four f) (fun a => a = 0 ∨ a = 1)
     (fun t z => g t (z 0, z 1)) (fun t z => w t (z 2, z 3))
-    (fun t z z' hz => by
-      have h0 := hz 0 (Or.inl rfl)
-      have h1 := hz 1 (Or.inr rfl)
-      simp only [h0, h1])
-    (fun t z z' hz => by
-      have h0 := hz 2 (by decide)
-      have h1 := hz 3 (by decide)
-      simp only [h0, h1])
-    (fun z => hf (z 0) (z 1) (z 2) (z 3)) o o'
-  refine h1.trans (mul_le_mul_of_nonneg_right (le_of_eq ?_) (by positivity))
-  have hα : (0 : ℝ) < Fintype.card α := by exact_mod_cast Fintype.card_pos
-  have hβ : (0 : ℝ) < Fintype.card β := by exact_mod_cast Fintype.card_pos
-  rw [Fin.prod_univ_four, Real.rpow_add hα, Real.rpow_add hβ]
-  change (Fintype.card α : ℝ) ^ F.wireExponent x o * (Fintype.card β : ℝ) ^ F.wireExponent y o *
-    (Fintype.card α : ℝ) ^ F.wireExponent v o' * (Fintype.card β : ℝ) ^ F.wireExponent u o' = _
-  ring
+    (fun _ _ _ hz => by simp only [hz 0 (Or.inl rfl), hz 1 (Or.inr rfl)])
+    (fun _ _ _ hz => by simp only [hz 2 (by decide), hz 3 (by decide)])
+    (fun z => hf (z 0) (z 1) (z 2) (z 3)) o o').trans
+    (mul_le_mul_of_nonneg_right (le_of_eq ?_) (by positivity))
+  simp only [Fin.prod_univ_four, four, Fin.isValue, or_true, true_or, ↓reduceIte,
+    Real.rpow_add (Nat.cast_pos.2 Fintype.card_pos)]
+  ac_rfl
 
 /-- Proof of Proposition B.3: Lemma A.3 with the hubs `w, w'` for part (b) of Proposition B.2 bounds
 `F(Ψ_N)`. Here `f` is a sum of `L` products of a function of the indices at `x, u` and one of those
@@ -121,24 +112,15 @@ private theorem prop_crossing_hubs_b {f : α → β → α → β → K} {L : �
           (F.wireExponent u w + F.wireExponent y w') *
         (L : ℝ) ^ F.wireExponent w w' := by
   obtain ⟨g, m, hf⟩ := h
-  have h1 := prop_crossing_cut F ![x, y, v, u] (four f) (fun a => a = 0 ∨ a = 3)
+  refine (prop_crossing_cut F ![x, y, v, u] (four f) (fun a => a = 0 ∨ a = 3)
     (fun t z => g t (z 0, z 3)) (fun t z => m t (z 1, z 2))
-    (fun t z z' hz => by
-      have h0 := hz 0 (Or.inl rfl)
-      have h1 := hz 3 (Or.inr rfl)
-      simp only [h0, h1])
-    (fun t z z' hz => by
-      have h0 := hz 1 (by decide)
-      have h1 := hz 2 (by decide)
-      simp only [h0, h1])
-    (fun z => hf (z 0) (z 1) (z 2) (z 3)) w w'
-  refine h1.trans (mul_le_mul_of_nonneg_right (le_of_eq ?_) (by positivity))
-  have hα : (0 : ℝ) < Fintype.card α := by exact_mod_cast Fintype.card_pos
-  have hβ : (0 : ℝ) < Fintype.card β := by exact_mod_cast Fintype.card_pos
-  rw [Fin.prod_univ_four, Real.rpow_add hα, Real.rpow_add hβ]
-  change (Fintype.card α : ℝ) ^ F.wireExponent x w * (Fintype.card β : ℝ) ^ F.wireExponent y w' *
-    (Fintype.card α : ℝ) ^ F.wireExponent v w' * (Fintype.card β : ℝ) ^ F.wireExponent u w = _
-  ring
+    (fun _ _ _ hz => by simp only [hz 0 (Or.inl rfl), hz 3 (Or.inr rfl)])
+    (fun _ _ _ hz => by simp only [hz 1 (by decide), hz 2 (by decide)])
+    (fun z => hf (z 0) (z 1) (z 2) (z 3)) w w').trans
+    (mul_le_mul_of_nonneg_right (le_of_eq ?_) (by positivity))
+  simp only [Fin.prod_univ_four, four, Fin.isValue, or_true, true_or, ↓reduceIte,
+    Real.rpow_add (Nat.cast_pos.2 Fintype.card_pos)]
+  ac_rfl
 
 /-- Proof of Proposition B.3: the product of the two wires is covered by the `Θ + 1` tensors `Ψ_N`
 of Proposition B.2 (a), and `F` is subadditive. The left side is the value of `F` at the two wires,
@@ -146,13 +128,12 @@ of dimensions `|α|` and `|β|`. -/
 private theorem prop_crossing_cover {J : Type} [Fintype J] (Ψ : J → α → β → α → β → K)
     (hΨ : ∀ a b c d, ∑ j, Ψ j a b c d = if a = c ∧ b = d then 1 else 0) (x y v u : I) :
     (Fintype.card α : ℝ) ^ F.wireExponent x v * (Fintype.card β : ℝ) ^ F.wireExponent y u ≤
-      ∑ j, F (push ![x, y, v, u] (four (Ψ j))) := by
-  refine (rpow_mul_rpow_le_apply_four (K := K) (α := α) (β := β) F x y v u).trans ?_
-  have h : (four fun (a : α) (b : β) c d => if a = c ∧ b = d then (1 : K) else 0).CoveredBy
-      fun j => four (Ψ j) :=
-    CoveredBy.withEntry (four fun (a : α) (b : β) c d => if a = c ∧ b = d then (1 : K) else 0)
-      (fun j z => Ψ j (z 0) (z 1) (z 2) (z 3)) fun z => (hΨ (z 0) (z 1) (z 2) (z 3)).symm
-  exact F.le_sum _ _ (h.push ![x, y, v, u])
+      ∑ j, F (push ![x, y, v, u] (four (Ψ j))) :=
+  (rpow_mul_rpow_le_apply_four (K := K) (α := α) (β := β) F x y v u).trans <|
+    F.le_sum _ _ <| (CoveredBy.withEntry
+      (four fun (a : α) (b : β) c d => if a = c ∧ b = d then (1 : K) else 0)
+      (fun j z => Ψ j (z 0) (z 1) (z 2) (z 3)) fun z => (hΨ (z 0) (z 1) (z 2) (z 3)).symm).push
+      ![x, y, v, u]
 
 /-- Proof of Proposition B.3: some `F(Ψ_N)` is at least the value of the two wires divided by the
 number `Θ + 1` of the tensors (before logarithms, the paper's `ln F(Ψ_N) ≥ (p|xv| + q|yu| - o(1))
@@ -161,19 +142,14 @@ private theorem prop_crossing_some {J : Type} [Fintype J] (Ψ : J → α → β 
     (hΨ : ∀ a b c d, ∑ j, Ψ j a b c d = if a = c ∧ b = d then 1 else 0) (x y v u : I) :
     ∃ j, (Fintype.card α : ℝ) ^ F.wireExponent x v * (Fintype.card β : ℝ) ^ F.wireExponent y u ≤
       Fintype.card J * F (push ![x, y, v, u] (four (Ψ j))) := by
-  have hα : (0 : ℝ) < Fintype.card α := by exact_mod_cast Fintype.card_pos
-  have hβ : (0 : ℝ) < Fintype.card β := by exact_mod_cast Fintype.card_pos
   have h1 := prop_crossing_cover F Ψ hΨ x y v u
-  have hJ : Nonempty J := by
-    by_contra hne
-    rw [not_nonempty_iff] at hne
-    rw [Finset.univ_eq_empty, Finset.sum_empty] at h1
-    exact absurd h1 (not_le.2 (mul_pos (Real.rpow_pos_of_pos hα _) (Real.rpow_pos_of_pos hβ _)))
-  obtain ⟨j, -, hj⟩ := Finset.exists_max_image (Finset.univ : Finset J)
-    (fun j => F (push ![x, y, v, u] (four (Ψ j)))) Finset.univ_nonempty
-  refine ⟨j, h1.trans ?_⟩
-  rw [← nsmul_eq_mul, ← Finset.card_univ, ← Finset.sum_const]
-  exact Finset.sum_le_sum fun i hi => hj i hi
+  have : Nonempty J := by
+    by_contra h
+    have : IsEmpty J := not_nonempty_iff.mp h
+    simp only [Finset.univ_eq_empty, Finset.sum_empty] at h1
+    exact h1.not_gt (by positivity)
+  obtain ⟨j, hj⟩ := Finite.exists_max (fun j => F (push ![x, y, v, u] (four (Ψ j))))
+  exact ⟨j, h1.trans ((Finset.sum_le_sum fun i _ => hj i).trans_eq (by simp [nsmul_eq_mul]))⟩
 
 /-- Proof of Proposition B.3: Lemma A.3, with the hubs `o, o'` for (c) and `w, w'` for (b), bounds
 `F(Ψ_N)` in both ways. So for the `N` of the step before, in logarithms,
@@ -193,29 +169,24 @@ private theorem prop_crossing_term {J : Type} [Fintype J] (Ψ : J → α → β 
         (Real.log (Fintype.card α) * (F.wireExponent x w + F.wireExponent v w') +
           Real.log (Fintype.card β) * (F.wireExponent u w + F.wireExponent y w') + Real.log (L j) *
               F.wireExponent w w') := by
-  have hα : (0 : ℝ) < Fintype.card α := by exact_mod_cast Fintype.card_pos
-  have hβ : (0 : ℝ) < Fintype.card β := by exact_mod_cast Fintype.card_pos
+  have hα : (0 : ℝ) < Fintype.card α := Nat.cast_pos.2 Fintype.card_pos
+  have hβ : (0 : ℝ) < Fintype.card β := Nat.cast_pos.2 Fintype.card_pos
   obtain ⟨j, hj⟩ := prop_crossing_some F Ψ hΨ x y v u
-  have hJ0 : (0 : ℝ) < Fintype.card J := by
-    have : Nonempty J := ⟨j⟩
-    exact_mod_cast Fintype.card_pos
+  have hJ0 : (0 : ℝ) < Fintype.card J := Nat.cast_pos.2 (@Fintype.card_pos _ _ ⟨j⟩)
   refine ⟨j, ?_⟩
-  have hexp : ∀ (s s' : ℝ) (n : ℕ) (e : ℝ),
+  have hexp (s s' : ℝ) (n : ℕ) (e : ℝ) :
       (Fintype.card α : ℝ) ^ s * (Fintype.card β : ℝ) ^ s' * (n : ℝ) ^ e ≤
-      Real.exp (Real.log (Fintype.card α) * s + Real.log (Fintype.card β) * s' + Real.log n * e) :=
-          by
-    intro s s' n e
+        Real.exp (Real.log (Fintype.card α) * s + Real.log (Fintype.card β) * s' +
+          Real.log n * e) := by
     rw [Real.rpow_def_of_pos hα, Real.rpow_def_of_pos hβ, Real.exp_add, Real.exp_add]
     exact mul_le_mul_of_nonneg_left (rpow_le_exp n e) (by positivity)
-  have hc := (prop_crossing_hubs_c F (hR j) x y v u o o').trans (hexp _ _ _ _)
-  have hb := (prop_crossing_hubs_b F (hL j) x y v u w w').trans (hexp _ _ _ _)
-  have hm := le_min hc hb
+  have hm := le_min ((prop_crossing_hubs_c F (hR j) x y v u o o').trans (hexp _ _ _ _))
+    ((prop_crossing_hubs_b F (hL j) x y v u w w').trans (hexp _ _ _ _))
   rw [← Real.exp_monotone.map_min] at hm
   have h2 := hj.trans (mul_le_mul_of_nonneg_left hm hJ0.le)
   rw [Real.rpow_def_of_pos hα, Real.rpow_def_of_pos hβ, ← Real.exp_add] at h2
   nth_rewrite 1 [← Real.exp_log hJ0] at h2
-  rw [← Real.exp_add, Real.exp_le_exp] at h2
-  exact h2
+  rwa [← Real.exp_add, Real.exp_le_exp] at h2
 
 end Hubs
 
@@ -226,32 +197,23 @@ private theorem prop_crossing_classes (E : ℕ) : ∃ μ e,
     (states μ e).card ≤ stateCount E := by
   classical
   set S := range (E + 1) ×ˢ range (E + 1) with hS
-  have hmaps : ∀ s ∈ lowStates E, (s.1.card, energy s.1 + energy s.2) ∈ S := by
-    intro s hs
+  have hmaps : ∀ s ∈ lowStates E, (s.1.card, energy s.1 + energy s.2) ∈ S := fun s hs => by
     obtain ⟨h1, h2⟩ := mem_lowStates.1 hs
     have h3 : s.1.card ≤ energy s.1 := by
-      rw [energy, Finset.card_eq_sum_ones]
-      exact Finset.sum_le_sum fun i _ => by omega
-    rw [hS, mem_product, mem_range, mem_range]
-    exact ⟨by simp only; omega, by simp only; omega⟩
+      simpa only [energy, Finset.card_eq_sum_ones] using Finset.sum_le_sum fun _ _ => by omega
+    simp only [hS, mem_product, mem_range]; omega
   obtain ⟨z, hz, hmax⟩ :=
-      Finset.exists_max_image S (fun z => (states z.1 z.2).card) ⟨(0, 0), by simp [hS]⟩
-  have hzE : z.2 ≤ E := by
-    have := (mem_product.1 hz).2
-    rw [mem_range] at this
-    omega
-  refine ⟨z.1, z.2, hzE, ?_, card_le_card
-    fun s hs => lowStates_mono hzE (mem_states.1 hs).1⟩
-  change (lowStates E).card ≤ _
-  rw [Finset.card_eq_sum_card_fiberwise hmaps]
+    Finset.exists_max_image S (fun z => (states z.1 z.2).card) ⟨(0, 0), by simp [hS]⟩
+  have hzE : z.2 ≤ E := Nat.lt_succ_iff.1 (mem_range.1 (mem_product.1 hz).2)
+  refine ⟨z.1, z.2, hzE, ?_, card_le_card fun s hs => lowStates_mono hzE (mem_states.1 hs).1⟩
+  rw [stateCount, Finset.card_eq_sum_card_fiberwise hmaps]
   calc ∑ b ∈ S, ((lowStates E).filter fun s => (s.1.card, energy s.1 + energy s.2) = b).card
-      ≤ ∑ b ∈ S, (states b.1 b.2).card := by
-        refine Finset.sum_le_sum fun b _ => Finset.card_le_card fun s hs => ?_
-        obtain ⟨h1, h2⟩ := mem_filter.1 hs
-        obtain ⟨h3, h4⟩ := mem_lowStates.1 h1
-        rw [← h2]
-        exact mem_states.2 ⟨mem_lowStates.2 ⟨h3, le_rfl⟩, rfl, h3.symm, rfl⟩
-    _ ≤ ∑ _b ∈ S, (states z.1 z.2).card := Finset.sum_le_sum fun b hb => hmax b hb
+      ≤ ∑ b ∈ S, (states b.1 b.2).card :=
+        Finset.sum_le_sum fun b _ => Finset.card_le_card fun s hs => by
+          obtain ⟨h1, rfl⟩ := mem_filter.1 hs
+          exact mem_states.2 ⟨mem_lowStates.2 ⟨(mem_lowStates.1 h1).1, le_rfl⟩, rfl,
+            (mem_lowStates.1 h1).1.symm, rfl⟩
+    _ ≤ ∑ _b ∈ S, (states z.1 z.2).card := Finset.sum_le_sum hmax
     _ = (E + 1) ^ 2 * (states z.1 z.2).card := by
         rw [Finset.sum_const, smul_eq_mul, hS, card_product, card_range, pow_two]
 
@@ -266,33 +228,22 @@ private theorem prop_crossing_class_size {κ : ℝ} (hκ : 0 < κ)
     {δ : ℝ} (hδ : 0 < δ) :
     ∀ᶠ n : ℕ in atTop, ∃ μ e, e ≤ ⌊p ^ 2 * n⌋₊ ∧ 0 < (states μ e).card ∧
       |Real.log (states μ e).card - p * (κ * √n)| ≤ δ * (κ * √n) := by
-  have hlow' : ∀ ε > 0, ∃ E₀ : ℕ, ∀ E,
-      E₀ ≤ E → (κ - ε) * √E ≤ logLowStates E := fun ε hε => eventually_atTop.1 (hlow ε hε)
-  filter_upwards [eventually_le_logLowStates_floor hκ hlow' hp (η := δ * κ) (by positivity)] with n
-      hn
+  filter_upwards [eventually_le_logLowStates_floor hκ
+    (fun ε hε => eventually_atTop.1 (hlow ε hε)) hp (η := δ * κ) (by positivity)] with n hn
   obtain ⟨μ, e, he, hcard, hle⟩ := prop_crossing_classes ⌊p ^ 2 * n⌋₊
-  set E := ⌊p ^ 2 * n⌋₊ with hE
-  have hpos : 0 < (states μ e).card := by
-    rcases Nat.eq_zero_or_pos (states μ e).card with h0 | h0
-    · rw [h0, mul_zero] at hcard
-      exact absurd (lowStates_card_pos E) (by simpa [stateCount] using hcard)
-    · exact h0
-  have h0 : (0 : ℝ) < (states μ e).card := by exact_mod_cast hpos
-  have hlower : logLowStates E - 2 * Real.log ((E : ℝ) + 1) ≤ Real.log (states μ e).card := by
-    have h1 : ((lowStates E).card : ℝ) ≤ ((E : ℝ) + 1) ^ 2 * (states μ e).card :=
-        by exact_mod_cast hcard
-    have h2 := Real.log_le_log (by exact_mod_cast lowStates_card_pos E) h1
-    rw [Real.log_mul (by positivity) h0.ne', Real.log_pow] at h2
-    rw [logLowStates]
-    push_cast at h2
-    linarith
-  have hupper : Real.log (states μ e).card ≤ κ * √(E : ℝ) :=
-    (Real.log_le_log h0 (by exact_mod_cast hle)).trans (hup E)
+  set E := ⌊p ^ 2 * n⌋₊
+  have hpos : 0 < (states μ e).card := Nat.pos_of_ne_zero fun h0 => by
+    simpa [stateCount, h0] using (lowStates_card_pos E).trans_le hcard
+  have h0 : (0 : ℝ) < (states μ e).card := Nat.cast_pos.2 hpos
+  have h2 := Real.log_le_log (Nat.cast_pos.2 (lowStates_card_pos E))
+    (show ((lowStates E).card : ℝ) ≤ ((E : ℝ) + 1) ^ 2 * (states μ e).card by exact_mod_cast hcard)
+  rw [Real.log_mul (by positivity) h0.ne', Real.log_pow] at h2
+  push_cast at h2
+  have hupper := (Real.log_le_log h0 (by exact_mod_cast hle)).trans (hup E)
   have hv := mul_le_mul_of_nonneg_left (sqrt_floor_le hp n) hκ.le
   have hd : 0 ≤ δ * (κ * √(n : ℝ)) := by positivity
-  refine ⟨μ, e, he, hpos, abs_le.2 ⟨?_, ?_⟩⟩
-  · linarith
-  · linarith
+  unfold logLowStates at hn
+  exact ⟨μ, e, he, hpos, abs_le.2 ⟨by linarith, by linarith⟩⟩
 
 /-- Proof of Proposition B.3: in the same units, the logarithm of the number of products in (b) is
 at most `l + o(1)` and that in (c) at most `r + o(1)`, with `l² = N/n₀` and `r² = (Θ - N)/n₀`. Here
@@ -303,19 +254,14 @@ private theorem prop_crossing_products {κ : ℝ} (hκ : 0 < κ)
     (hA : 0 ≤ A) {δ : ℝ} (hδ : 0 < δ) :
     ∀ᶠ n : ℕ in atTop, ∀ M : ℕ, (M : ℝ) ≤ A * n →
       Real.log (((M + 1) * stateCount M : ℕ) : ℝ) ≤ (√(M : ℝ) / √(n : ℝ) + δ) * (κ * √n) := by
-  filter_upwards
-      [eventually_log_le_mul_sqrt hA (η := δ * κ) (by positivity), eventually_ge_atTop 1] with n
-          hlog hn M hM
-  have hsn : 0 < √(n : ℝ) := Real.sqrt_pos.2 (by exact_mod_cast hn)
+  filter_upwards [eventually_log_le_mul_sqrt hA (η := δ * κ) (by positivity),
+    eventually_ge_atTop 1] with n hlog hn M hM
+  have hsn : 0 < √(n : ℝ) := Real.sqrt_pos.2 (Nat.cast_pos.2 hn)
   have h2 : Real.log ((M : ℝ) + 1) ≤ δ * κ * √(n : ℝ) :=
     (Real.log_le_log (by positivity) (by linarith)).trans hlog
-  have h4 : Real.log (((M + 1) * stateCount M : ℕ) : ℝ) = Real.log ((M : ℝ) + 1) +
-      Real.log (stateCount M) := by
-    push_cast
-    exact Real.log_mul (by positivity) (by exact_mod_cast (lowStates_card_pos M).ne')
-  have h5 : (√(M : ℝ) / √(n : ℝ) + δ) * (κ * √(n : ℝ)) = κ * √(M : ℝ) + δ * κ * √(n : ℝ) := by
-    field_simp
-  rw [h5, h4]
+  have hsc : (stateCount M : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (lowStates_card_pos M).ne'
+  rw [Nat.cast_mul, Nat.cast_add, Nat.cast_one, Real.log_mul (by positivity) hsc, add_mul,
+    mul_left_comm (√(M : ℝ) / √(n : ℝ)) κ, div_mul_cancel₀ _ hsn.ne']
   linarith [hup M]
 
 /-- Proof of Proposition B.3, the tensors: for every `δ > 0` there are `s > 0` and finite sets
@@ -343,61 +289,34 @@ private theorem prop_crossing_tensors (K : Type) [Field K] {p q : ℝ} (hp : 0 �
       ((prop_crossing_products hc hup hA0 hδ).and
         ((eventually_log_le_mul_sqrt hA0 (η := δ * c) (by positivity)).and
             (eventually_ge_atTop 1)))).exists
-  have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
-  have hsn : 0 < Real.sqrt n := Real.sqrt_pos.2 hn0
+  have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
   obtain ⟨Ψ, hΨ, hL, hR⟩ := exists_crossing_identity μ ν e₁ e₂
   have hH : ((2 * (e₁ + e₂) : ℕ) : ℝ) ≤ A * n := by
-    have h1 : ((e₁ : ℕ) : ℝ) ≤ (⌊p ^ 2 * n⌋₊ : ℕ) := by exact_mod_cast he₁
-    have h2 : ((e₂ : ℕ) : ℝ) ≤ (⌊q ^ 2 * n⌋₊ : ℕ) := by exact_mod_cast he₂
-    have h3 : ((⌊p ^ 2 * n⌋₊ : ℕ) : ℝ) ≤ p ^ 2 * n := Nat.floor_le (by positivity)
-    have h4 : ((⌊q ^ 2 * n⌋₊ : ℕ) : ℝ) ≤ q ^ 2 * n := Nat.floor_le (by positivity)
-    push_cast
-    rw [hA]
-    linarith
-  have hnum' : ∀ M : ℕ, M ≤ 2 * (e₁ + e₂) →
-      Real.log (((M + 1) * stateCount M : ℕ) : ℝ) ≤ (Real.sqrt M / Real.sqrt n + δ) *
-          (c * Real.sqrt n) :=
-    fun M hM => hnum M (le_trans (by exact_mod_cast hM) hH)
+    have h1 : (e₁ : ℝ) ≤ p ^ 2 * n := (Nat.cast_le.2 he₁).trans (Nat.floor_le (by positivity))
+    have h2 : (e₂ : ℝ) ≤ q ^ 2 * n := (Nat.cast_le.2 he₂).trans (Nat.floor_le (by positivity))
+    push_cast; linarith [hA]
   refine ⟨↥(states μ e₁), ↥(states ν e₂), Fin (2 * (e₁ + e₂) + 1), inferInstance, inferInstance,
-    ?_, inferInstance, inferInstance, ?_, inferInstance, fun N a b c d => ((Ψ N a b c d : ℤ) : K),
+    (Finset.card_pos.1 hpos₁).to_subtype, inferInstance, inferInstance,
+    (Finset.card_pos.1 hpos₂).to_subtype, inferInstance, fun N a b c d => ((Ψ N a b c d : ℤ) : K),
     fun N => (2 * (e₁ + e₂) - N + 1) * stateCount (2 * (e₁ + e₂) - N),
-        fun N => (N + 1) * stateCount N,
-    c * Real.sqrt n, by positivity, fun N => ?_, fun N => ?_, fun a b c d => ?_, ?_, ?_, ?_,
-        fun N => ?_⟩
-  · exact (Finset.card_pos.1 hpos₁).to_subtype
-  · exact (Finset.card_pos.1 hpos₂).to_subtype
+    fun N => (N + 1) * stateCount N, c * Real.sqrt n, by positivity,
+    fun N => ?_, fun N => ?_, fun a b c d => ?_, ?_, by rwa [Fintype.card_coe],
+    by rwa [Fintype.card_coe], fun N => ?_⟩
   · obtain ⟨g, h, hgh⟩ := hR N _ rfl
-    refine ⟨fun k z => ((g k z : ℤ) : K), fun k z => ((h k z : ℤ) : K), fun a b c d => ?_⟩
-    simp only
-    rw [hgh]
-    push_cast
-    rfl
+    exact ⟨fun k z => (g k z : K), fun k z => (h k z : K), fun a b c d => by simp [hgh]⟩
   · obtain ⟨g, h, hgh⟩ := hL N
-    refine ⟨fun k z => ((g k z : ℤ) : K), fun k z => ((h k z : ℤ) : K), fun a b c d => ?_⟩
-    simp only
-    rw [hgh]
-    push_cast
-    rfl
-  · rw [← Int.cast_sum, hΨ, ite_and]
-    split_ifs <;> simp
-  · rw [Fintype.card_fin]
-    push_cast
-    push_cast at hH
-    have h1 : Real.log (2 * ((e₁ : ℝ) + e₂) + 1) ≤ Real.log (A * n + 1) :=
-      Real.log_le_log (by positivity) (by linarith)
-    linarith
-  · rw [Fintype.card_coe]
-    exact hsize₁
-  · rw [Fintype.card_coe]
-    exact hsize₂
+    exact ⟨fun k z => (g k z : K), fun k z => (h k z : K), fun a b c d => by simp [hgh]⟩
+  · simp [← Int.cast_sum, hΨ, apply_ite Int.cast, ← ite_and, and_comm]
+  · simpa only [Fintype.card_fin, Nat.cast_add, Nat.cast_one, mul_assoc] using
+      (Real.log_le_log (by positivity) (add_le_add_left hH 1)).trans hlog
   · have hN : (N : ℕ) ≤ 2 * (e₁ + e₂) := by omega
     refine ⟨Real.sqrt ((2 * (e₁ + e₂) - N : ℕ) : ℝ) / Real.sqrt n,
-        Real.sqrt ((N : ℕ) : ℝ) / Real.sqrt n,
-      by positivity, by positivity, ?_, hnum' _ (Nat.sub_le _ _), hnum' _ hN⟩
-    rw [div_pow, div_pow, Real.sq_sqrt (Nat.cast_nonneg (2 * (e₁ + e₂) - N)),
+      Real.sqrt ((N : ℕ) : ℝ) / Real.sqrt n, by positivity, by positivity, ?_,
+      hnum _ ((Nat.cast_le.2 (Nat.sub_le _ _)).trans hH),
+      hnum _ ((Nat.cast_le.2 hN).trans hH)⟩
+    rwa [div_pow, div_pow, Real.sq_sqrt (Nat.cast_nonneg (2 * (e₁ + e₂) - N)),
       Real.sq_sqrt (Nat.cast_nonneg (N : ℕ)), Real.sq_sqrt hn0.le, ← add_div, div_le_iff₀ hn0,
-          Nat.cast_sub hN, sub_add_cancel]
-    exact hH
+      Nat.cast_sub hN, sub_add_cancel]
 
 /-- Proof of Proposition B.3 for the wire exponents of a spectral point; a limit of `(r, l)` along a
 subsequence gives the first statement. -/
@@ -414,50 +333,30 @@ private theorem prop_crossing_spectral {p q : ℝ} (hp : 0 ≤ p) (hq : 0 ≤ q)
   obtain ⟨j, hj⟩ := prop_crossing_term F Ψ R L hR hL hΨ x y v u o o' w w'
   obtain ⟨r, l, hr, hl, hrl, h1, h2⟩ := hrl j
   refine ⟨(r, l), ⟨hr, hl, hrl⟩, ?_⟩
-  set A := Real.log (Fintype.card α) with hA
-  set B := Real.log (Fintype.card β) with hB
+  set A := Real.log (Fintype.card α)
+  set B := Real.log (Fintype.card β)
   obtain ⟨hα1, hα2⟩ := abs_le.1 hα
   obtain ⟨hβ1, hβ2⟩ := abs_le.1 hβ
-  have hi : ∀ (a b : I) {Z c : ℝ},
-      Z ≤ c * s + δ / 8 * s → Z * F.wireExponent a b ≤ (c * F.wireExponent a b + δ / 8) * s := by
-    intro a b Z c h
-    have e0 := F.wireExponent_nonneg a b
-    have e1 := F.wireExponent_le_one a b
-    have h3 := mul_le_mul_of_nonneg_right h e0
-    have h4 : δ / 8 * s * F.wireExponent a b ≤ δ / 8 * s :=
-        mul_le_of_le_one_right (by positivity) e1
-    nlinarith
-  have lo : ∀ (a b : I) {Z c : ℝ},
-      c * s - δ / 8 * s ≤ Z → (c * F.wireExponent a b - δ / 8) * s ≤ Z * F.wireExponent a b := by
-    intro a b Z c h
-    have e0 := F.wireExponent_nonneg a b
-    have e1 := F.wireExponent_le_one a b
-    have h3 := mul_le_mul_of_nonneg_right h e0
-    have h4 : δ / 8 * s * F.wireExponent a b ≤ δ / 8 * s :=
-        mul_le_of_le_one_right (by positivity) e1
-    nlinarith
+  have hi (a b : I) {Z c : ℝ} (h : Z ≤ c * s + δ / 8 * s) :
+      Z * F.wireExponent a b ≤ (c * F.wireExponent a b + δ / 8) * s := by
+    nlinarith [mul_le_mul_of_nonneg_right h (F.wireExponent_nonneg a b),
+      mul_le_of_le_one_right (by positivity : 0 ≤ δ / 8 * s) (F.wireExponent_le_one a b)]
+  have lo (a b : I) {Z c : ℝ} (h : c * s - δ / 8 * s ≤ Z) :
+      (c * F.wireExponent a b - δ / 8) * s ≤ Z * F.wireExponent a b := by
+    nlinarith [mul_le_mul_of_nonneg_right h (F.wireExponent_nonneg a b),
+      mul_le_of_le_one_right (by positivity : 0 ≤ δ / 8 * s) (F.wireExponent_le_one a b)]
   have b1 := lo x v (Z := A) (c := p) (by linarith)
   have b2 := lo y u (Z := B) (c := q) (by linarith)
   rw [← min_add_add_right]
-  refine le_min ?_ ?_
-  · have hj1 := hj.trans (add_le_add le_rfl (min_le_left _ _))
-    have c1 := hi x o (Z := A) (c := p) (by linarith)
-    have c2 := hi y o (Z := B) (c := q) (by linarith)
-    have c3 := hi v o' (Z := A) (c := p) (by linarith)
-    have c4 := hi u o' (Z := B) (c := q) (by linarith)
-    have c5 := hi o o' (Z := Real.log (R j)) (c := r) (by linarith)
-    refine le_of_mul_le_mul_right ?_ hs
-    simp only
-    nlinarith
-  · have hj1 := hj.trans (add_le_add le_rfl (min_le_right _ _))
-    have c1 := hi x w (Z := A) (c := p) (by linarith)
-    have c2 := hi u w (Z := B) (c := q) (by linarith)
-    have c3 := hi v w' (Z := A) (c := p) (by linarith)
-    have c4 := hi y w' (Z := B) (c := q) (by linarith)
-    have c5 := hi w w' (Z := Real.log (L j)) (c := l) (by linarith)
-    refine le_of_mul_le_mul_right ?_ hs
-    simp only
-    nlinarith
+  refine le_min (le_of_mul_le_mul_right ?_ hs) (le_of_mul_le_mul_right ?_ hs)
+  · nlinarith [hj.trans (add_le_add le_rfl (min_le_left _ _)),
+      hi x o (Z := A) (c := p) (by linarith), hi y o (Z := B) (c := q) (by linarith),
+      hi v o' (Z := A) (c := p) (by linarith), hi u o' (Z := B) (c := q) (by linarith),
+      hi o o' (Z := Real.log (R j)) (c := r) (by linarith)]
+  · nlinarith [hj.trans (add_le_add le_rfl (min_le_right _ _)),
+      hi x w (Z := A) (c := p) (by linarith), hi u w (Z := B) (c := q) (by linarith),
+      hi v w' (Z := A) (c := p) (by linarith), hi y w' (Z := B) (c := q) (by linarith),
+      hi w w' (Z := Real.log (L j)) (c := l) (by linarith)]
 
 /-- **Paper: Proposition B.3.** Let `x, v, y, u, o, o', w, w'` be points of a price
 `d` and `p, q ≥ 0`. There are `r, l ≥ 0` with `r² + l² ≤ 2 (p² + q²)` such that
@@ -475,56 +374,38 @@ theorem isPrice_crossing {Y : Type} {d : Y → Y → ℝ} (hd : IsPrice K d)
       p * d x v + q * d y u ≤ p * d x o + q * d y o + p * d v o' + q * d u o' + r * d o o' ∧
       p * d x v + q * d y u ≤ p * d x w + q * d u w + q * d y w' + p * d v w' + l * d w w' := by
   set ρ := 2 * (p ^ 2 + q ^ 2) with hρ
-  have hρ0 : 0 ≤ ρ := by positivity
   obtain ⟨z, ⟨h1, h2, h3⟩, h⟩ : ∃ z ∈ quarter ρ, p * d x v + q * d y u ≤
       min (p * d x o + q * d y o + p * d v o' + q * d u o' + z.1 * d o o')
         (p * d x w + q * d u w + q * d y w' + p * d v w' + z.2 * d w w') := by
-    refine exists_quarter hρ0 fun δ hδ => ?_
+    refine exists_quarter (by positivity) fun δ hδ => ?_
     set T := 3 * (p + q) + ρ + 1 with hT
     have hT0 : 0 < T := by positivity
     set η := δ / T with hη
     have hη0 : 0 < η := by positivity
-    have hηT : η * T = δ := by rw [hη]; field_simp
-    obtain ⟨F, c, hc, hF⟩ := hd.exists_spectralPoint ![x, y, v, u, o, o', w, w'] hη0
-    obtain ⟨z, hz, h⟩ := prop_crossing_spectral hp hq F 0 1 2 3 4 5 6 7
-    refine ⟨z, hz, ?_⟩
-    obtain ⟨hz1, hz2, hz3⟩ := hz
+    let pts : Fin 8 → Y := ![x, y, v, u, o, o', w, w']
+    obtain ⟨F, c, hc, hF⟩ := hd.exists_spectralPoint pts hη0
+    obtain ⟨z, ⟨hz1, hz2, hz3⟩, h⟩ := prop_crossing_spectral hp hq F 0 1 2 3 4 5 6 7
+    refine ⟨z, ⟨hz1, hz2, hz3⟩, ?_⟩
     have q1 : z.1 ≤ ρ + 1 := by nlinarith [sq_nonneg (z.1 - 1)]
     have q2 : z.2 ≤ ρ + 1 := by nlinarith [sq_nonneg (z.2 - 1)]
-    have lo : ∀ (i j : Fin 8) {t : ℝ}, 0 ≤ t →
-        t * (c * F.wireExponent i j) ≤ t * d (![x, y, v, u, o, o', w, w'] i)
-            (![x, y, v, u, o, o', w, w'] j) +
-          t * η := by
-      intro i j t ht
-      rw [← mul_add]
-      exact mul_le_mul_of_nonneg_left (by linarith [(abs_lt.1 (hF i j)).1]) ht
-    have hi : ∀ (i j : Fin 8) {t : ℝ}, 0 ≤ t →
-        t * d (![x, y, v, u, o, o', w, w'] i) (![x, y, v, u, o, o', w, w'] j) ≤
-          t * (c * F.wireExponent i j) + t * η := by
-      intro i j t ht
-      rw [← mul_add]
-      exact mul_le_mul_of_nonneg_left (by linarith [(abs_lt.1 (hF i j)).2]) ht
-    have a1 : p * d x v ≤ p * (c * F.wireExponent 0 2) + p * η := hi 0 2 hp
-    have a2 : q * d y u ≤ q * (c * F.wireExponent 1 3) + q * η := hi 1 3 hq
-    have a3 : p * (c * F.wireExponent 0 4) ≤ p * d x o + p * η := lo 0 4 hp
-    have a4 : q * (c * F.wireExponent 1 4) ≤ q * d y o + q * η := lo 1 4 hq
-    have a5 : p * (c * F.wireExponent 2 5) ≤ p * d v o' + p * η := lo 2 5 hp
-    have a6 : q * (c * F.wireExponent 3 5) ≤ q * d u o' + q * η := lo 3 5 hq
-    have a7 : z.1 * (c * F.wireExponent 4 5) ≤ z.1 * d o o' + z.1 * η := lo 4 5 hz1
-    have a8 : p * (c * F.wireExponent 0 6) ≤ p * d x w + p * η := lo 0 6 hp
-    have a9 : q * (c * F.wireExponent 3 6) ≤ q * d u w + q * η := lo 3 6 hq
-    have b1 : q * (c * F.wireExponent 1 7) ≤ q * d y w' + q * η := lo 1 7 hq
-    have b2 : p * (c * F.wireExponent 2 7) ≤ p * d v w' + p * η := lo 2 7 hp
-    have b3 : z.2 * (c * F.wireExponent 6 7) ≤ z.2 * d w w' + z.2 * η := lo 6 7 hz2
-    have c1 : z.1 * η ≤ (ρ + 1) * η := mul_le_mul_of_nonneg_right q1 hη0.le
-    have c2 : z.2 * η ≤ (ρ + 1) * η := mul_le_mul_of_nonneg_right q2 hη0.le
-    have hsum : 3 * (p * η) + 3 * (q * η) + (ρ + 1) * η = δ := by rw [← hηT, hT]; ring
+    have lo (i j : Fin 8) (a b : Y) {t : ℝ} (ht : 0 ≤ t)
+        (ha : pts i = a := by rfl) (hb : pts j = b := by rfl) :
+        t * (c * F.wireExponent i j) ≤ t * d a b + t * η :=
+      ha ▸ hb ▸ mul_add t _ η ▸ mul_le_mul_of_nonneg_left (by linarith [(abs_lt.1 (hF i j)).1]) ht
+    have hi (i j : Fin 8) (a b : Y) {t : ℝ} (ht : 0 ≤ t)
+        (ha : pts i = a := by rfl) (hb : pts j = b := by rfl) :
+        t * d a b ≤ t * (c * F.wireExponent i j) + t * η :=
+      ha ▸ hb ▸ mul_add t _ η ▸ mul_le_mul_of_nonneg_left (by linarith [(abs_lt.1 (hF i j)).2]) ht
+    have hsum : 3 * (p * η) + 3 * (q * η) + (ρ + 1) * η = δ :=
+      (by ring : _ = η * T).trans (div_mul_cancel₀ δ hT0.ne')
     rw [← min_add_add_right]
     refine le_min ?_ ?_
-    · have h4 := mul_le_mul_of_nonneg_left (h.trans (min_le_left _ _)) hc
-      linarith
-    · have h4 := mul_le_mul_of_nonneg_left (h.trans (min_le_right _ _)) hc
-      linarith
+    · linarith [hi 0 2 x v hp, hi 1 3 y u hq, lo 0 4 x o hp, lo 1 4 y o hq, lo 2 5 v o' hp,
+        lo 3 5 u o' hq, lo 4 5 o o' hz1, mul_le_mul_of_nonneg_left (h.trans (min_le_left _ _)) hc,
+        mul_le_mul_of_nonneg_right q1 hη0.le]
+    · linarith [hi 0 2 x v hp, hi 1 3 y u hq, lo 0 6 x w hp, lo 3 6 u w hq, lo 1 7 y w' hq,
+        lo 2 7 v w' hp, lo 6 7 w w' hz2, mul_le_mul_of_nonneg_left (h.trans (min_le_right _ _)) hc,
+        mul_le_mul_of_nonneg_right q2 hη0.le]
   exact ⟨z.1, z.2, h1, h2, h3, le_min_iff.1 h⟩
 
 /-- **Paper: display (B.2) of Proposition B.3**, the inequality (Q) of `CrossingLength`. Adding the
@@ -539,17 +420,11 @@ theorem isPrice_crossing_two_mul_le {Y : Type} {d : Y → Y → ℝ} (hd : IsPri
       p * (d x o + d v o' + d x w + d v w') + q * (d y o + d u o' + d u w + d y w') +
         τ * (p ^ 2 + q ^ 2) + (d o o' ^ 2 + d w w' ^ 2) / (2 * τ) := by
   obtain ⟨r, l, hr, hl, hrl, h1, h2⟩ := isPrice_crossing hd x v y u o o' w w' hp hq
-  have am : ∀ a b : ℝ, a * b ≤ τ / 2 * a ^ 2 + b ^ 2 / (2 * τ) := by
-    intro a b
-    have e : τ / 2 * a ^ 2 + b ^ 2 / (2 * τ) - a * b = (τ * a - b) ^ 2 / (2 * τ) := by
-      field_simp
-      ring
-    nlinarith [div_nonneg (sq_nonneg (τ * a - b)) (by positivity : (0 : ℝ) ≤ 2 * τ)]
-  have a1 := am r (d o o')
-  have a2 := am l (d w w')
-  have a3 : τ / 2 * (r ^ 2 + l ^ 2) ≤ τ / 2 * (2 * (p ^ 2 + q ^ 2)) :=
-    mul_le_mul_of_nonneg_left hrl (by positivity)
+  have am (a b : ℝ) : a * b ≤ τ / 2 * a ^ 2 + b ^ 2 / (2 * τ) := by
+    calc a * b ≤ a * b + (τ * a - b) ^ 2 / (2 * τ) := le_add_of_nonneg_right (by positivity)
+      _ = τ / 2 * a ^ 2 + b ^ 2 / (2 * τ) := by field_simp; ring
   rw [add_div]
-  nlinarith
+  linarith [am r (d o o'), am l (d w w'),
+    mul_le_mul_of_nonneg_left hrl (div_nonneg hτ.le zero_le_two)]
 
 end Cslib.Circuits.Arithmetic.Separation.Curvature

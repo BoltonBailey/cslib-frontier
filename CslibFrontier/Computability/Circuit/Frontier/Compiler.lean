@@ -65,7 +65,9 @@ This file proves the graph-theoretic and counting properties of `Compiler.graph 
 * `Cslib.Circuits.Frontier.Compiler.card_signal_le_innerSize`,
   `Cslib.Circuits.Frontier.Compiler.card_signal_le`: there are at most `r s + m` (hence at most
   `r * c.size + m`) reachable signals.
-* `Cslib.Circuits.Frontier.Compiler.card_vertex_le`: there are at most `2 r s + 3 m` vertices.
+* `Cslib.Circuits.Frontier.Compiler.card_vertex_le` and
+  `Cslib.Circuits.Frontier.Compiler.card_edge_le` bound the vertex count by `2 r s + 3 m`
+  and the edge count by `2 (r s + m)`.
 
 ## References
 
@@ -91,13 +93,27 @@ theorem loopless : (graph c).Loopless := by
     generalize junctionEquiv c j = t at h
     rcases t with a | o <;> cases h
 
+/-- The vertex reading an exterior input has at most one internal edge. -/
+theorem ncard_incidenceSet_site_le_one {i : Fin n} {v : Vertex c} (hsite : site c i = some v) :
+    ((graph c).incidenceSet v).ncard ≤ 1 := by
+  obtain ⟨hi, rfl⟩ := site_eq_some hsite
+  have hsub : (graph c).incidenceSet (.signal ⟨.input i, hi⟩) ⊆
+      {head ⟨.input i, hi⟩} := by
+    intro e he
+    rw [mem_singleton_iff]
+    rcases he with hs | ht
+    · exact eq_head_of_src_eq_signal hs
+    · obtain ⟨a, ha, -⟩ := exists_slot_of_tgt_eq_signal ht
+      nomatch ha
+  exact (ncard_le_ncard hsub (toFinite _)).trans (by simp)
+
 /-- A gate has at most `r` argument slots when the fan-in is at most `r`. -/
 private theorem ncard_slot_le {r : ℕ} (hfan : c.FanInAtMost r) (w : Wire n c.size) :
-    {a : Slot c | Wire.gate a.1.1 = w}.ncard ≤ r := by
-  calc {a : Slot c | Wire.gate a.1.1 = w}.ncard
+    {a : Slot c | Wire.gate a.val.1 = w}.ncard ≤ r := by
+  calc {a : Slot c | Wire.gate a.val.1 = w}.ncard
       ≤ ((Finset.range r : Finset ℕ) : Set ℕ).ncard := by
-        refine ncard_le_ncard_of_injOn (fun a => a.1.2.val) (fun a _ => ?_) ?_ (toFinite _)
-        · simpa using a.1.2.isLt.trans_le (Program.fanInAtMost_iff.mp hfan a.1.1)
+        refine ncard_le_ncard_of_injOn (fun a => a.val.2.val) (fun a _ => ?_) ?_ (toFinite _)
+        · simpa using a.val.2.isLt.trans_le (Program.fanInAtMost_iff.mp hfan a.val.1)
         · rintro ⟨⟨g, a⟩, hg⟩ hw ⟨⟨g', a'⟩, hg'⟩ hw' haa'
           obtain rfl : g = g' := Wire.gate.inj (hw.trans hw'.symm)
           obtain rfl : a = a' := Fin.ext haa'
@@ -127,15 +143,16 @@ theorem maxDegreeLE {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r) :
     -- The first edge of the signal, and the edges delivering the slots of its gate.
     calc ((graph c).incidenceSet (.signal w)).ncard
         ≤ (insert (head w)
-            ((fun a => deliverEdge (.inl a)) '' {a : Slot c | Wire.gate a.1.1 = w.1})).ncard := by
+            ((fun a => deliverEdge (.inl a)) ''
+              {a : Slot c | Wire.gate a.val.1 = w.val})).ncard := by
           refine ncard_le_ncard (fun e he => ?_) (toFinite _)
           rcases he with he | he
           · exact Or.inl (eq_head_of_src_eq_signal he)
           · obtain ⟨a, ha, rfl⟩ := exists_slot_of_tgt_eq_signal he
             exact Or.inr ⟨a, ha, rfl⟩
-      _ ≤ {a : Slot c | Wire.gate a.1.1 = w.1}.ncard + 1 :=
+      _ ≤ {a : Slot c | Wire.gate a.val.1 = w.val}.ncard + 1 :=
           (ncard_insert_le _ _).trans (Nat.add_le_add_right (ncard_image_le (toFinite _)) 1)
-      _ ≤ r + 1 := Nat.add_le_add_right (ncard_slot_le hfan w.1) 1
+      _ ≤ r + 1 := Nat.add_le_add_right (ncard_slot_le hfan w.val) 1
   | junction j =>
     -- Its feed and deliver edges, and the feed edge of the next junction.
     calc ((graph c).incidenceSet (.junction j)).ncard
@@ -238,7 +255,7 @@ theorem exists_reachable_of_eval_ne {o : Fin m} {i : Fin n} {x y : Fin n → U}
   set P : Set (Vertex c) := {v | (graph c).toSimpleGraph.Reachable v (.output o)}
   by_contra! h
   have hcut : ∀ e ∈ (graph c).edgeCut P,
-      c.program.trace I x e.signal.1 = c.program.trace I y e.signal.1 := by
+      c.program.trace I x e.signal.val = c.program.trace I y e.signal.val := by
     intro e he
     have hst := (graph c).reachable_src_tgt e
     exact absurd ⟨fun hs => hst.symm.trans hs, fun ht => hst.trans ht⟩ he
@@ -272,12 +289,10 @@ theorem ncard_readAt_le (v : Vertex c) : ((network c I Acc).readAt v).ncard ≤ 
 private theorem readIn_network (W : Set (Vertex c)) :
     (network c I Acc).readIn W = {i | ∃ hi : Reach c (.input i), .signal ⟨.input i, hi⟩ ∈ W} := by
   ext i
-  constructor
-  · rintro ⟨v, hv, hi⟩
-    obtain ⟨hr, rfl⟩ := site_eq_some hi
-    exact ⟨hr, hv⟩
-  · rintro ⟨hi, hv⟩
-    exact ⟨_, hv, site_of_reach hi⟩
+  refine ⟨?_, fun ⟨hi, hv⟩ => ⟨_, hv, site_of_reach hi⟩⟩
+  rintro ⟨v, hv, hi⟩
+  obtain ⟨hr, rfl⟩ := site_eq_some hi
+  exact ⟨hr, hv⟩
 
 /-- Signals are reachable inputs and reachable gates. -/
 private def signalEquiv :
@@ -286,8 +301,8 @@ private def signalEquiv :
     | ⟨.input i, h⟩ => .inl ⟨i, h⟩
     | ⟨.gate g, h⟩ => .inr ⟨g, h⟩
   invFun
-    | .inl i => ⟨.input i.1, i.2⟩
-    | .inr g => ⟨.gate g.1, g.2⟩
+    | .inl i => ⟨.input i.val, i.property⟩
+    | .inr g => ⟨.gate g.val, g.property⟩
   left_inv w := by rcases w with ⟨w | w, h⟩ <;> rfl
   right_inv w := by rcases w with w | w <;> rfl
 
@@ -299,12 +314,12 @@ abbrev InnerGate : Type :=
 variable (c) in
 /-- The reachable inner gates whose vertex lies in `W`. -/
 abbrev InnerGateIn (W : Set (Vertex c)) : Type :=
-  {g : InnerGate c // Vertex.signal ⟨.gate g.1, g.2.1⟩ ∈ W}
+  {g : InnerGate c // Vertex.signal ⟨.gate g.val, g.property.1⟩ ∈ W}
 
 /-- The reachable inner gates are inner gates. -/
 theorem card_innerGate_le : Nat.card (InnerGate c) ≤ c.innerSize := by
   rw [Circuit.innerSize, ← Nat.card_eq_finsetCard]
-  exact Nat.card_le_card_of_injective (fun g => ⟨g.1, Program.mem_innerGates.mpr g.2.2⟩)
+  exact Nat.card_le_card_of_injective (fun g => ⟨g.val, Program.mem_innerGates.mpr g.property.2⟩)
     fun _ _ h => Subtype.ext (congrArg Subtype.val h :)
 
 /-- The reachable inner gates in `W` are inner gates. -/
@@ -315,7 +330,7 @@ private theorem card_innerGateIn_le (W : Set (Vertex c)) :
 /-- There are at least as many reachable gates as reachable inner gates. -/
 theorem card_innerGate_le_card_gate :
     Nat.card (InnerGate c) ≤ Nat.card {g : Fin c.size // Reach c (.gate g)} :=
-  Nat.card_le_card_of_injective (fun g => ⟨g.1, g.2.1⟩) fun _ _ h =>
+  Nat.card_le_card_of_injective (fun g => ⟨g.val, g.property.1⟩) fun _ _ h =>
     Subtype.ext (congrArg Subtype.val h :)
 
 /-- The reachable inner gate in `W` that owns a slot in `W`. -/
@@ -382,14 +397,18 @@ private theorem card_signal_le_card_consumer : Nat.card (Signal c) ≤ Nat.card 
   exact Nat.card_le_card_of_injective (fun w => ⟨w, ⟨0, fanout_pos w⟩⟩) fun w w' h =>
     congrArg Sigma.fst h
 
+/-- There are at most `r` slots per inner gate. -/
+private theorem card_slot_le_innerSize {r : ℕ} (hfan : c.FanInAtMost r) :
+    Nat.card (Slot c) ≤ r * c.innerSize := by
+  have h := (card_slot_le hfan univ).trans (Nat.mul_le_mul_left r (card_innerGateIn_le univ))
+  rwa [Nat.card_congr (Equiv.subtypeUnivEquiv fun t => mem_univ (owner (.inl t)))] at h
+
 /-- **The number of signals** is at most `r s + m` for fan-in at most `r`, where `s` counts the
 inner gates and `m` the outputs. -/
 theorem card_signal_le_innerSize {r : ℕ} (hfan : c.FanInAtMost r) :
-    Nat.card (Signal c) ≤ r * c.innerSize + m := by
-  have hslot : Nat.card (Slot c) ≤ r * c.innerSize := by
-    have h := (card_slot_le hfan univ).trans (Nat.mul_le_mul_left r (card_innerGateIn_le univ))
-    rwa [Nat.card_congr (Equiv.subtypeUnivEquiv fun t => mem_univ (owner (.inl t)))] at h
-  exact card_signal_le_card_consumer.trans (card_consumer ▸ Nat.add_le_add_right hslot m)
+    Nat.card (Signal c) ≤ r * c.innerSize + m :=
+  card_signal_le_card_consumer.trans
+    (card_consumer ▸ Nat.add_le_add_right (card_slot_le_innerSize hfan) m)
 
 /-- **The number of signals** is at most `r * c.size + m` for fan-in at most `r`. -/
 theorem card_signal_le {r : ℕ} (hfan : c.FanInAtMost r) :
@@ -440,14 +459,14 @@ private theorem ncard_readIn_add_card_le (W : Set (Vertex c)) :
     ((network c I Acc).readIn W).ncard + Nat.card (InnerGateIn c W) ≤
       Nat.card {w // Vertex.signal w ∈ W} := by
   have hread : ((network c I Acc).readIn W).ncard =
-      Nat.card {i : {i // Reach c (.input i)} // Vertex.signal ⟨.input i.1, i.2⟩ ∈ W} := by
+      Nat.card {i : {i // Reach c (.input i)} // Vertex.signal ⟨.input i.val, i.property⟩ ∈ W} := by
     rw [readIn_network, ← Nat.card_coe_set_eq]
     exact Nat.card_congr (Equiv.subtypeSubtypeEquivSubtypeExists _
-      fun i : {i // Reach c (.input i)} => Vertex.signal ⟨.input i.1, i.2⟩ ∈ W).symm
+      fun i : {i // Reach c (.input i)} => Vertex.signal ⟨.input i.val, i.property⟩ ∈ W).symm
   rw [Nat.card_subtype_eq_add_of_equiv_sum signalEquiv, hread]
   refine Nat.add_le_add le_rfl ?_
-  exact Nat.card_le_card_of_injective (fun g => ⟨⟨g.1.1, g.1.2.1⟩, g.2⟩) fun _ _ h =>
-    Subtype.ext (Subtype.ext (congrArg (fun g => g.1.1) h))
+  exact Nat.card_le_card_of_injective (fun g => ⟨⟨g.val.val, g.val.property.1⟩, g.property⟩)
+    fun _ _ h => Subtype.ext (Subtype.ext (congrArg (fun g => g.val.val) h))
 
 /-- Whether a reachable inner gate in `W` has syntactic arity `1`. -/
 private def IsUnaryGateIn {W : Set (Vertex c)} : InnerGateIn c W → Prop
@@ -508,9 +527,7 @@ theorem ncard_touching_add_ncard_readIn_le_multiarySize {r : ℕ} (hfan : c.FanI
   have hr : r * Nat.card {g : InnerGateIn c W // ¬ IsUnaryGateIn g} ≤
       (r - 1) * Nat.card {g : InnerGateIn c W // ¬ IsUnaryGateIn g} +
         Nat.card {g : InnerGateIn c W // ¬ IsUnaryGateIn g} := by
-    rcases r with _ | r
-    · simp
-    · simp [add_mul]
+    rcases r with _ | r <;> simp [add_mul]
   omega
 
 /-- **The count inside a closed set.** For fan-in at most `r`, the edges at a closed set of
@@ -555,8 +572,7 @@ private theorem card_edge_add_ncard_read_le_multiarySize {r : ℕ} (hfan : c.Fan
       Nat.card (Vertex c) + (r - 1) * c.multiarySize := by
   have h := ncard_touching_add_ncard_readIn_le_multiarySize I Acc hfan (graph c).edgeCut_univ
   have htouch : (graph c).touching univ = univ := eq_univ_of_forall fun _ => Or.inl (mem_univ _)
-  rw [htouch, ncard_univ, ncard_univ] at h
-  exact h
+  rwa [htouch, ncard_univ, ncard_univ] at h
 
 /-- **The cycle rank, charging only multiary gates.** For fan-in at most `r`, if the graph is
 connected (as it is for one output), its cycle rank and the number of inputs read by the network
@@ -578,14 +594,19 @@ theorem cycleRank_add_ncard_read_le {r : ℕ} (hfan : c.FanInAtMost r)
   (cycleRank_add_ncard_read_le_multiarySize I Acc hfan hconn).trans
     (Nat.add_le_add_right (Nat.mul_le_mul_left _ c.multiarySize_le_innerSize) 1)
 
+/-- Two edges serve each consumer. There are at most `r` consumers per inner gate, plus one
+per output. -/
+theorem card_edge_le {r : ℕ} (hfan : c.FanInAtMost r) :
+    Nat.card (Edge c) ≤ 2 * (r * c.innerSize + m) := by
+  rw [card_edge, card_consumer]
+  exact Nat.mul_le_mul_left _ (Nat.add_le_add_right (card_slot_le_innerSize hfan) _)
+
 /-- **The number of vertices** is at most `2 r s + 3 m` for fan-in at most `r`, where `s` counts
 the inner gates and `m` the outputs. -/
 theorem card_vertex_le {r : ℕ} (hfan : c.FanInAtMost r) :
     Nat.card (Vertex c) ≤ 2 * r * c.innerSize + 3 * m := by
   have hcons := card_consumer (c := c)
-  have hslot : Nat.card (Slot c) ≤ r * c.innerSize := by
-    have h := (card_slot_le hfan univ).trans (Nat.mul_le_mul_left r (card_innerGateIn_le univ))
-    rwa [Nat.card_congr (Equiv.subtypeUnivEquiv fun t => mem_univ (owner (.inl t)))] at h
+  have hslot := card_slot_le_innerSize hfan
   have := card_signal_le_card_consumer (c := c)
   rw [card_vertex, mul_assoc]
   omega

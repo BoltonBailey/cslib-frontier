@@ -182,4 +182,15 @@ theorem binaryValue_injective_of_length_eq {u v : List Bool} (hlen : u.length = 
     subst hb
     rw [ih hlen (by lia)]
 
+/-- A value that fits in the word has the same fixed-width digits in either representation,
+with the order reversed. -/
+theorem binaryWord_reverse_eq_lowBits {w a : ℕ} (ha : a < 2 ^ w) :
+    (binaryWord w a).reverse = lowBits w a := by
+  have h : binaryWord w a = (lowBits w a).reverse := by
+    apply binaryValue_injective_of_length_eq (by simp [length_binaryWord ha])
+    rw [binaryValue_binaryWord, binaryValue, List.foldl_reverse]
+    simpa only [lowBits, ← Nat.bit_val] using
+      (Nat.foldr_bit_testBit (Nat.size_le.mpr ha)).symm
+  rw [h, List.reverse_reverse]
+
 end Cslib.BitString

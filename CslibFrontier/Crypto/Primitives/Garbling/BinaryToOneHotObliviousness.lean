@@ -18,30 +18,38 @@ import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Abel
 
 /-!
-# Obliviousness of the garbled binary-to-one-hot conversion
+# Per-instance CCR reduction step for the garbled binary-to-one-hot conversion
 
-The evaluator of the binary-to-one-hot conversion `bin-to-hot` of Heath [Heath2024] (§4.1, p. 14),
-used for one-hot garbling in `logrow` [HeathKolesnikovNg2024], sees a `OneHotView`: one label on
-each of the `n + 1` input wires and the `n` ciphertexts. Its index `x` is public. The simulator
-`simulate` samples all of these uniformly, from `n` alone. A simulator that sees neither the input
-nor an output is *obliviousness* in the sense of Bellare, Hoang and Rogaway
-[BellareHoangRogaway2012], the notion of [HeathKolesnikovNg2024], Theorem 3, whose proof simulates
-the one-hot rows (`n` here, the paper's `n - 1`) by uniform strings and refers to
-[HeathKolesnikov2021] for this. The argument of [HeathKolesnikov2021] is for its own GGM-tree
-construction, and [Heath2024] obtains obliviousness from its general switch-system theorem
-(Theorem 4). The reduction below is original to this file: an exact finite reduction from the
-single-ciphertext construction to the tweaked circular correlation robustness game.
+This file proves the exact per-instance concrete circular correlation robustness (CCR) reduction
+identity behind obliviousness of the binary-to-one-hot conversion `bin-to-hot` of Heath
+[Heath2024] (§4.1, p. 14), used for one-hot garbling in `logrow` [HeathKolesnikovNg2024].
+Asymptotic obliviousness in the sense of [BellareHoangRogaway2012] or [HeathKolesnikovNg2024]
+Theorem 3 is **not** proved here (#5293): the size `n`, index `x`, hash `H`, tweak map `tw` and
+distinguisher `D` are fixed, no CCR assumption is applied, no PPT efficiency witness is proved for
+`reduction`, and the gadget hashes all `2 ^ (n + 1)` positions outside a full `logrow` scheme
+family.
 
-Security rests on circular correlation robustness [ChoiKatzKumaresanZhou2012], in the tweaked form
-of [HeathKolesnikovNg2024], Definition 1, which follows [ZahurRosulekEvans2015] (see also
+The evaluator of `bin-to-hot` sees a `OneHotView`: one label on each of the `n + 1` input wires
+and the `n` ciphertexts. Its index `x` is public. The simulator `simulate` samples all of these
+uniformly, from `n` alone. A simulator that sees neither the input nor an output corresponds to
+*obliviousness* in the sense of Bellare, Hoang and Rogaway [BellareHoangRogaway2012], the notion
+of [HeathKolesnikovNg2024], Theorem 3, whose proof simulates the one-hot rows (`n` here, the
+paper's `n - 1`) by uniform strings and refers to [HeathKolesnikov2021] for this. The argument of
+[HeathKolesnikov2021] is for its own GGM-tree construction, and [Heath2024] obtains obliviousness
+from its general switch-system theorem (Theorem 4). The reduction below is original to this file:
+an exact finite reduction from the single-ciphertext construction to the tweaked circular
+correlation robustness game.
+
+The reduction targets circular correlation robustness [ChoiKatzKumaresanZhou2012], in the tweaked
+form of [HeathKolesnikovNg2024], Definition 1, which follows [ZahurRosulekEvans2015] (see also
 [GuoKatzWangYu2020] on tweakable variants). It is the instance `Cslib.Crypto.Garbling.CCR` with
 both offsets `δ k`: for an offset `Δ` drawn from a key, the oracle `CCR.oracle H Δ Δ` answers
 `(X, τ, b)` with `H (X + Δ) τ + bitOffset Δ b`; Definition 1 draws `Δ` with its least significant
-bit fixed to one, which a suitable key map `δ` expresses. The main theorem
-`advantage_realGame_simGame_eq` states that for every distinguisher `D`, the advantage between the
-real view and the simulated view equals the circular correlation robustness advantage
-`CCR.advantage H δ δ` of an explicit reduction `reduction H tw n x D`. It needs only that
-different doubling steps use different tweaks.
+bit fixed to one, which a suitable key map `δ` expresses. The per-instance concrete reduction
+identity `advantage_realGame_simGame_eq` (a step, not an obliviousness theorem) states that for
+every distinguisher `D`, the advantage between the real view and the simulated view equals the
+circular correlation robustness advantage `CCR.advantage H δ δ` of an explicit reduction
+`reduction H tw n x D`. It needs only that different doubling steps use different tweaks.
 
 The reduction samples the input labels uniformly and evaluates the gadget step by step. At step
 `t` it needs the hash of the zero-label at the hot position, which is its own label there plus
@@ -55,10 +63,10 @@ given what came before (`idealGame_reduction`).
 The reduction makes `n` queries (`isQueryBounded_reduction`) at pairwise distinct tweaks
 (`isTweakUnique_reduction`). In particular it never asks the same `(X, τ)` with both bits, which
 Definition 1 forbids as illegal: against such a query pair the keyed oracle is trivially
-distinguishable, so the bound is meaningful for the reductions of this file and not for arbitrary
-adversaries of `CCR.advantage`. This is the
-single-instance form: the index, tweaks and distinguisher are fixed, and running time is not
-tracked. Obliviousness, privacy and authenticity of the full `logrow` gate are not formalized here.
+distinguishable, so the identity is useful for the reductions of this file and not for arbitrary
+adversaries of `CCR.advantage`. No assumption is applied and nothing is bounded: the size, index,
+hash, tweaks and distinguisher are fixed, running time is not tracked, and asymptotic
+obliviousness, privacy and authenticity of the full `logrow` gate are not formalized here (#5293).
 
 ## Main definitions
 
@@ -75,7 +83,9 @@ tracked. Obliviousness, privacy and authenticity of the full `logrow` gate are n
 * `Cslib.Crypto.Garbling.BinaryToOneHot.realGame_reduction`: the keyed oracle gives the real view.
 * `Cslib.Crypto.Garbling.BinaryToOneHot.idealGame_reduction`: a random function gives the
   simulated view.
-* `Cslib.Crypto.Garbling.BinaryToOneHot.advantage_realGame_simGame_eq`: obliviousness.
+* `Cslib.Crypto.Garbling.BinaryToOneHot.advantage_realGame_simGame_eq`: the per-instance concrete
+  reduction identity behind obliviousness (a step, not an asymptotic obliviousness theorem;
+  #5293).
 
 ## References
 
@@ -140,9 +150,7 @@ private theorem interpret_oracleSteps {m : Type → Type*} [Monad m] [LawfulMona
         (oracleSteps H tw n x A) = pure (runSteps H tw f n x A) := by
   induction n with
   | zero => simp only [oracleSteps, OracleComp.interpret_pure, runSteps]
-  | succ n ih =>
-    simp only [oracleSteps, interp_norm, ih, pure_bind]
-    rfl
+  | succ n ih => simp [oracleSteps, interp_norm, ih, runSteps]
 
 /-- The reduction's evaluation makes one oracle query per doubling step. -/
 private theorem isQueryBounded_oracleSteps (H : L → T → L)
@@ -170,28 +178,24 @@ private theorem isCostBounded_oracleSteps_tweak [DecidableEq T] (H : L → T →
   induction n with
   | zero => exact OracleComp.IsCostBounded.pure _ _
   | succ n ih =>
-    have htw' : ∀ t t' j j', t < n → t' < n → tw t j = tw t' j' → t = t' :=
-      fun t t' j j' ht ht' => htw t t' j j' (by omega) (by omega)
     refine OracleComp.IsCostBounded.mono
       (n := (if ∃ s < n, ∃ j, tw s j = τ then 1 else 0) +
         ((if tw n (Fin.init x) = τ then 1 else 0) + 0)) ?_ ?_
-    · exact (ih htw' (Fin.init x) (Fin.init A)).bind fun prev =>
+    · exact (ih (fun t t' j j' ht ht' => htw t t' j j' (by omega) (by omega))
+        (Fin.init x) (Fin.init A)).bind fun prev =>
         (ProbOracleComp.isCostBounded_query (spec := fun _ : CCR.Query L T => L)
           (fun q : CCR.Query L T => if q.tweak = τ then 1 else 0)
           ⟨prev.2 (Fin.init x), tw n (Fin.init x), x (Fin.last (n + 1))⟩).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0
     · by_cases h1 : ∃ s < n, ∃ j, tw s j = τ
-      · obtain ⟨s, hs, j, hst⟩ := h1
-        have h1' : ∃ s < n, ∃ j, tw s j = τ := ⟨s, hs, j, hst⟩
-        have h2 : ¬ tw n (Fin.init x) = τ := fun h2 => by
-          have := htw s n j (Fin.init x) (by omega) (by omega) (hst.trans h2.symm)
-          omega
-        have h3 : ∃ s < n + 1, ∃ j, tw s j = τ := ⟨s, by omega, j, hst⟩
-        simp only [h1', h2, h3, ↓reduceIte, Nat.add_zero, le_refl]
+      · have ⟨s, hs, j, hst⟩ := h1
+        have h2 : tw n (Fin.init x) ≠ τ := fun h2 =>
+          absurd (htw s n j _ (by omega) (by omega) (hst.trans h2.symm)) (by omega)
+        rw [ite_eq_left h1, ite_eq_right h2, ite_eq_left ⟨s, by omega, j, hst⟩]
       · by_cases h2 : tw n (Fin.init x) = τ
-        · have h3 : ∃ s < n + 1, ∃ j, tw s j = τ := ⟨n, by omega, Fin.init x, h2⟩
-          simp only [h1, h2, h3, ↓reduceIte, Nat.add_zero, zero_add, le_refl]
-        · simp only [h1, h2, ↓reduceIte, Nat.add_zero, Nat.zero_le]
+        · rw [ite_eq_right h1, ite_eq_left h2, ite_eq_left ⟨n, by omega, _, h2⟩]
+        · rw [ite_eq_right h1, ite_eq_right h2]
+          omega
 
 /-- Against the keyed oracle with offset `Δ`, on the labels of the bits of `x` with zero-labels
 `X`, the reduction's evaluation gives the garbled ciphertexts and the one-hot labels. -/
@@ -202,40 +206,33 @@ private theorem runSteps_oracle [Module (ZMod 2) L] (H : L → T → L)
       ((garble H tw Δ n X).2, fun j => (garble H tw Δ n X).1 j + bitOffset Δ (oneHot x j)) := by
   induction n with
   | zero =>
-    refine Prod.ext (funext fun i => i.elim0) ?_
-    have h := evaluate_garble H tw Δ 0 X x
-    simp only [evaluate] at h
-    exact h
+    exact Prod.ext (funext fun i => i.elim0)
+      (by simpa only [evaluate, runSteps] using evaluate_garble H tw Δ 0 X x)
   | succ n ih =>
     have hA : (Fin.init fun t => X t + bitOffset Δ (x t)) =
         fun t => Fin.init X t + bitOffset Δ (Fin.init x t) := rfl
-    have hct : ∀ G : (Fin (n + 1) → Bool) → L,
-        X (Fin.last (n + 1)) + bitOffset Δ (x (Fin.last (n + 1))) +
-          CCR.oracle H Δ Δ ⟨G (Fin.init x) + bitOffset Δ (oneHot (Fin.init x) (Fin.init x)),
-            tw n (Fin.init x), x (Fin.last (n + 1))⟩ +
-          ∑ j ∈ Finset.univ.erase (Fin.init x),
-            H (G j + bitOffset Δ (oneHot (Fin.init x) j)) (tw n j) =
-        (garbleStep (hashAt H tw n) (X (Fin.last (n + 1))) G).2 := by
-      intro G
-      have hrest : ∑ j ∈ Finset.univ.erase (Fin.init x),
+    simp only [runSteps]
+    rw [hA, ih (Fin.init x) (Fin.init X)]
+    set G := (garble H tw Δ n (Fin.init X)).1
+    have hrest : ∑ j ∈ Finset.univ.erase (Fin.init x),
+        H (G j + bitOffset Δ (oneHot (Fin.init x) j)) (tw n j) =
+        ∑ j ∈ Finset.univ.erase (Fin.init x), H (G j) (tw n j) :=
+      Finset.sum_congr rfl fun j hj => by
+        rw [oneHot_of_ne (Finset.ne_of_mem_erase hj), bitOffset_false, add_zero]
+    have hct : X (Fin.last (n + 1)) + bitOffset Δ (x (Fin.last (n + 1))) +
+        CCR.oracle H Δ Δ ⟨G (Fin.init x) + bitOffset Δ (oneHot (Fin.init x) (Fin.init x)),
+          tw n (Fin.init x), x (Fin.last (n + 1))⟩ +
+        ∑ j ∈ Finset.univ.erase (Fin.init x),
           H (G j + bitOffset Δ (oneHot (Fin.init x) j)) (tw n j) =
-          ∑ j ∈ Finset.univ.erase (Fin.init x), H (G j) (tw n j) :=
-        Finset.sum_congr rfl fun j hj => by
-          rw [oneHot_of_ne (Finset.ne_of_mem_erase hj), bitOffset_false, add_zero]
+        (garbleStep (hashAt H tw n) (X (Fin.last (n + 1))) G).2 := by
       simp only [CCR.oracle_apply, oneHot_self, bitOffset_true, garbleStep, hashAt, hrest]
       rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (Fin.init x)), add_assoc (G _),
         ZModModule.add_self, add_zero]
-      rw [show X (Fin.last (n + 1)) + bitOffset Δ (x (Fin.last (n + 1))) +
-          (H (G (Fin.init x)) (tw n (Fin.init x)) + bitOffset Δ (x (Fin.last (n + 1)))) +
-          ∑ j ∈ Finset.univ.erase (Fin.init x), H (G j) (tw n j) =
-          X (Fin.last (n + 1)) + (H (G (Fin.init x)) (tw n (Fin.init x)) +
-            ∑ j ∈ Finset.univ.erase (Fin.init x), H (G j) (tw n j)) +
-          (bitOffset Δ (x (Fin.last (n + 1))) + bitOffset Δ (x (Fin.last (n + 1)))) by abel,
-        ZModModule.add_self, add_zero]
-    simp only [runSteps]
-    rw [hA, ih (Fin.init x) (Fin.init X), hct]
+      exact sub_eq_zero.mp ((by abel : _ = bitOffset Δ (x (Fin.last (n + 1))) +
+        bitOffset Δ (x (Fin.last (n + 1)))).trans (ZModModule.add_self _))
+    rw [hct]
     refine Prod.ext rfl ?_
-    simp only
+    dsimp only
     rw [evalStep_garbleStep, Fin.snoc_init_self]
     rfl
 
@@ -276,11 +273,11 @@ noncomputable def reduction (H : L → T → L) (tw : (t : ℕ) → (Fin (t + 1)
 theorem isQueryBounded_reduction (H : L → T → L) (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T)
     (n : ℕ) (x : Fin (n + 1) → Bool) (D : OneHotView L n → ProbComp Bool) :
     (reduction H tw n x D).IsQueryBounded n := by
-  have h := (ProbOracleComp.IsQueryBounded.sample (spec := fun _ : CCR.Query L T => L)
-    (ProbComp.uniform (Fin (n + 1) → L))).bind fun A =>
-    (isQueryBounded_oracleSteps H tw n x A).bind fun steps =>
-    ProbOracleComp.IsQueryBounded.sample (spec := fun _ : CCR.Query L T => L) (D (A, steps.1))
-  simpa only [reduction, Nat.zero_add, Nat.add_zero] using h
+  simpa only [reduction, Nat.zero_add, Nat.add_zero] using
+    (ProbOracleComp.IsQueryBounded.sample (spec := fun _ : CCR.Query L T => L)
+      (ProbComp.uniform (Fin (n + 1) → L))).bind fun A =>
+      (isQueryBounded_oracleSteps H tw n x A).bind fun steps =>
+      ProbOracleComp.IsQueryBounded.sample (spec := fun _ : CCR.Query L T => L) (D (A, steps.1))
 
 /-- When different steps use different tweaks, the reduction makes at most one query with each
 tweak. -/
@@ -332,11 +329,9 @@ private theorem eval_run_oracleSteps_bind_fst {β : Type} (H : L → T → L)
       (PMF.uniformOfFintype (Fin n → L)).bind g := by
   induction n generalizing β with
   | zero =>
-    have hu : ∀ c : Fin 0 → L, g c = g Fin.elim0 := fun c => congrArg g (funext fun i => i.elim0)
     simp only [oracleSteps, ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.pure_bind]
-    rw [show (PMF.uniformOfFintype (Fin 0 → L)).bind g =
-        (PMF.uniformOfFintype (Fin 0 → L)).bind fun _ => g Fin.elim0 from congrArg _ (funext hu),
-      PMF.bind_const]
+    exact ((congrArg _ (funext fun c => congrArg g (Subsingleton.elim c Fin.elim0))).trans
+      (PMF.bind_const _ _)).symm
   | succ n ih =>
     simp only [oracleSteps, ProbOracleComp.run_bind, ProbOracleComp.run_query,
       ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
@@ -374,7 +369,11 @@ theorem idealGame_reduction (H : L → T → L) (tw : (t : ℕ) → (Fin (t + 1)
   exact congrArg _ (funext fun A =>
     eval_run_oracleSteps_bind_fst H tw n x A fun ct => ProbComp.eval (D (A, ct)))
 
-/-- **Obliviousness of the binary-to-one-hot gadget**: for every distinguisher `D`, the advantage
+/-- **Per-instance concrete reduction identity behind obliviousness of the binary-to-one-hot
+gadget**: a step, not an asymptotic obliviousness theorem in the sense of
+[BellareHoangRogaway2012] or [HeathKolesnikovNg2024] Theorem 3 (#5293). The size `n`, index `x`,
+hash `H`, tweak map `tw` and distinguisher `D` are fixed, no circular correlation robustness
+assumption is applied, and running time is not tracked. For every distinguisher `D`, the advantage
 between the real view of the garbled gadget on index `x` and the simulated view equals the
 advantage of `reduction H tw n x D` against the circular correlation robust oracle, when different
 doubling steps use different tweaks. The proof uses that each query is at a fresh tweak; only the

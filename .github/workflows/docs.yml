@@ -11,6 +11,7 @@ on:
 permissions:
   contents: read
   pull-requests: read # the codebase views read pull request metadata
+  issues: read # the agent activity view reads public issue disclosures
 
 env:
   CACHE_RECOVERY_GENERATION: ${{ vars.CACHE_RECOVERY_GENERATION || '0' }}
@@ -137,6 +138,7 @@ jobs:
             --lean-lib .lake/build/lib/lean \
             --require-registry \
             --fetch-prs \
+            --fetch-agent-activity \
             --prs-previous https://www.cslib.io/cslib-frontier/viz/prs.json \
             --lean-history https://www.cslib.io/cslib-frontier/viz/lean-history.json
       - name: Restore Guide dependencies
@@ -150,8 +152,68 @@ jobs:
       # Also catches library changes that break one of the guide's examples.
       - name: Build the guide
         run: scripts/guide.sh
+      # Trim external dependency pages, compact local doc-gen4 HTML and prune declaration-data.bmp
+      # before building sub-sites that consume the trimmed declaration index.
+      - name: Trim and compact API documentation
+        run: python3 scripts/check_docs.py --trim-only
+      - name: Add the guide to the site
+        run: cp -R guide/.lake/build/site/html-multi docbuild/.lake/build/doc/guide
+      - name: Add source history dashboard to the site
+        run: cp -R tools/stats/_site docbuild/.lake/build/doc/stats
+      - name: Add codebase visualizations to the site
+        run: cp -R tools/viz/_site docbuild/.lake/build/doc/viz
+      # Built from this run's trimmed declaration index, so the tables match the published API.
+      - name: Add class inclusion tables to the site
+        run: |
+          python3 -m unittest discover -s tools/class_inclusions -p 'test_*.py'
+          python3 tools/class_inclusions/build.py \
+            --index docbuild/.lake/build/doc/declarations/declaration-data.bmp \
+            --output docbuild/.lake/build/doc/class-inclusions
+      # Interactive domain maps and verified playgrounds activate automatically once present.
+      - name: Add optional interactive maps and playgrounds
+        run: |
+          build_optional_subsite() {
+            local dir="$1" dest="$2"
+            [ -f "$dir/build.py" ] || return 0
+            if compgen -G "$dir/test_*.py" > /dev/null; then
+              python3 -m unittest discover -s "$dir" -p 'test_*.py'
+            fi
+            local help_out
+            help_out=$(python3 "$dir/build.py" --help 2>&1 || true)
+            local args=()
+            if printf '%s\n' "$help_out" | grep -qE -- '(^|[[:space:],])--docs([[:space:]=,]|$)'; then
+              args+=(--docs docbuild/.lake/build/doc)
+            fi
+            if printf '%s\n' "$help_out" | grep -qE -- '(^|[[:space:],])--index([[:space:]=,]|$)'; then
+              args+=(--index docbuild/.lake/build/doc/declarations/declaration-data.bmp)
+            fi
+            if printf '%s\n' "$help_out" | grep -qE -- '(^|[[:space:],])--output([[:space:]=,]|$)'; then
+              python3 "$dir/build.py" "${args[@]}" --output "$dest"
+            elif printf '%s\n' "$help_out" | grep -qE -- '(^|[[:space:],])--out([[:space:]=,]|$)'; then
+              python3 "$dir/build.py" "${args[@]}" --out "$dest"
+            else
+              python3 "$dir/build.py" "${args[@]}"
+              cp -R "$dir/_site" "$dest"
+            fi
+          }
+          build_optional_subsite tools/maps docbuild/.lake/build/doc/maps
+          build_optional_subsite tools/playground docbuild/.lake/build/doc/playground
+      # GitHub Pages serves 404.html for missing paths. It sends API pages that the
+      # module-root rename moved to their new addresses.
+      - name: Add the not-found page
+        run: cp docbuild/404.html docbuild/.lake/build/doc/404.html
+      # Move stock index.html to api.html, render the project landing page and /workflows/,
+      # build site-search.json, and inject the shared top bar across site sections.
+      - name: Assemble site landing page, navigation, search and workflows
+        env:
+          DOCS_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          python3 -B -m unittest scripts/test_site_shell.py
+          python3 -B scripts/site_shell.py --docs docbuild/.lake/build/doc --sha "$DOCS_COMMIT_SHA"
+      # Verify module/search coverage, every internal link across the assembled site, and every
+      # link from the guide into the API docs and sibling sub-sites.
       - name: Check generated documentation and the guide's links into it
-        run: python3 scripts/check_docs.py --trim --guide
+        run: python3 scripts/check_docs.py --guide
       # One entry per compatible toolchain/pins/image, not per commit or PR. A failed optional
       # restore/save never replaces the normal Guide and generated-link checks above.
       - name: Save Guide dependency builds
@@ -186,23 +248,6 @@ jobs:
           compression-level: 0
           overwrite: true
           retention-days: 7
-      - name: Add the guide to the site
-        run: cp -R guide/.lake/build/site/html-multi docbuild/.lake/build/doc/guide
-      - name: Add source history dashboard to the site
-        run: cp -R tools/stats/_site docbuild/.lake/build/doc/stats
-      - name: Add codebase visualizations to the site
-        run: cp -R tools/viz/_site docbuild/.lake/build/doc/viz
-      # Built from this run's trimmed declaration index, so the tables match the published API.
-      - name: Add class inclusion tables to the site
-        run: |
-          python3 -m unittest discover -s tools/class_inclusions -p 'test_*.py'
-          python3 tools/class_inclusions/build.py \
-            --index docbuild/.lake/build/doc/declarations/declaration-data.bmp \
-            --output docbuild/.lake/build/doc/class-inclusions
-      # GitHub Pages serves 404.html for missing paths. It sends API pages that the
-      # module-root rename moved to their new addresses.
-      - name: Add the not-found page
-        run: cp docbuild/404.html docbuild/.lake/build/doc/404.html
       - if: github.ref != 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
@@ -210,23 +255,75 @@ jobs:
           path: docbuild/.lake/build/doc
           if-no-files-found: error
       - name: Check published size
+        env:
+          DOCS_PAGES_DISABLE: ${{ vars.DOCS_PAGES_DISABLE }}
         run: |
-          # Pages sites may be no larger than 1 GB; actions/deploy-pages reads that as 2^30 bytes.
+          # Report per-top-level-directory size breakdown before checking the 1 GiB (2^30 B)
+          # GitHub Pages ceiling.
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          from pathlib import Path
+          root = Path("docbuild/.lake/build/doc")
+          limit = 1073741824
+          buckets = {}
+          root_files = 0
+          for entry in root.iterdir():
+              if entry.is_dir():
+                  buckets[entry.name + "/"] = sum(
+                      p.stat().st_size for p in entry.rglob("*") if p.is_file()
+                  )
+              elif entry.is_file():
+                  root_files += entry.stat().st_size
+          buckets["(root files)"] = root_files
+          total = sum(buckets.values())
+          pct = 100.0 * total / limit
+          print("### Published site size breakdown\n")
+          print("| Directory | Size (MB) | Bytes | Share |")
+          print("|---|---:|---:|---:|")
+          for name, b in sorted(buckets.items(), key=lambda kv: kv[1], reverse=True):
+              share = (100.0 * b / total) if total else 0.0
+              print(f"| `{name}` | {b / 1_000_000:.1f} | {b:,} | {share:.1f}% |")
+          print(f"| **Total** | **{total / 1_000_000:.1f}** | **{total:,}** | **{pct:.1f}% of 1 GiB** |\n")
+          PY
           size=$(du -sb docbuild/.lake/build/doc | cut -f1)
           echo "Documentation size: $size bytes (GitHub Pages limit: 1073741824)" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$size" -gt 1073741824 ]; then
-            echo "::error::Documentation exceeds the 1 GB GitHub Pages limit"
-            exit 1
-          elif [ "$size" -gt 966367641 ]; then
-            echo "::warning::Documentation uses over 90% of the 1 GB GitHub Pages limit"
+          if [ "$DOCS_PAGES_DISABLE" != "true" ]; then
+            if [ "$size" -gt 1073741824 ]; then
+              echo "::error::Documentation exceeds the 1 GB GitHub Pages limit"
+              exit 1
+            elif [ "$size" -gt 966367641 ]; then
+              echo "::warning::Documentation uses over 90% of the 1 GB GitHub Pages limit"
+            fi
           fi
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      # Opt-in external static hosting for scaling past GitHub Pages' 1 GiB cap: set repository
+      # variables DOCS_DEPLOY_TARGET=s3 and DOCS_S3_BUCKET (plus optional DOCS_S3_ENDPOINT_URL /
+      # DOCS_AWS_REGION and secrets DOCS_AWS_ACCESS_KEY_ID / DOCS_AWS_SECRET_ACCESS_KEY), and set
+      # DOCS_PAGES_DISABLE=true once traffic cuts over.
+      - name: Sync site to external object storage
+        if: github.ref == 'refs/heads/main' && vars.DOCS_DEPLOY_TARGET == 's3'
+        env:
+          DOCS_S3_BUCKET: ${{ vars.DOCS_S3_BUCKET }}
+          DOCS_S3_ENDPOINT_URL: ${{ vars.DOCS_S3_ENDPOINT_URL }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.DOCS_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DOCS_AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.DOCS_AWS_REGION || 'auto' }}
+        run: |
+          if [ -z "$DOCS_S3_BUCKET" ]; then
+            echo "::error::DOCS_DEPLOY_TARGET is 's3' but DOCS_S3_BUCKET is unset"
+            exit 1
+          fi
+          endpoint_args=()
+          if [ -n "$DOCS_S3_ENDPOINT_URL" ]; then
+            endpoint_args+=(--endpoint-url "$DOCS_S3_ENDPOINT_URL")
+          fi
+          aws "${endpoint_args[@]}" s3 sync docbuild/.lake/build/doc "s3://${DOCS_S3_BUCKET%/}" --delete
+      - if: vars.DOCS_PAGES_DISABLE != 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: docbuild/.lake/build/doc
 
   deploy:
     needs: docs
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && vars.DOCS_PAGES_DISABLE != 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Local
 public import Mathlib.Combinatorics.SimpleGraph.Finite
+import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Set.Card.Arithmetic
@@ -59,11 +60,9 @@ theorem ncard_neighborSet_toSimpleGraph_le [Finite E] (G : Multigraph V E) (v : 
   refine (ncard_le_ncard (t := G.otherEnd v '' G.incidenceSet v) fun w hw => ?_).trans
     (ncard_image_le (toFinite _))
   obtain ⟨hne, e, he⟩ := toSimpleGraph_adj.mp hw
-  refine ⟨e, ?_, ?_⟩ <;> rcases Sym2.eq_iff.mp he with ⟨hs, ht⟩ | ⟨hs, ht⟩
-  · exact Or.inl hs
-  · exact Or.inr ht
-  · simp [otherEnd, hs, ht]
-  · simp [otherEnd, hs, Ne.symm hne]
+  rcases Sym2.eq_iff.mp he with ⟨hs, ht⟩ | ⟨hs, ht⟩
+  · exact ⟨e, .inl hs, by simp [otherEnd, hs, ht]⟩
+  · exact ⟨e, .inr ht, by simp [otherEnd, hs, hne.symm]⟩
 
 /-- **The underlying simple graph has no larger degrees.** Every neighbour of `v` in the
 underlying simple graph is the other end of an edge at `v`. -/
@@ -81,11 +80,8 @@ theorem ncard_touching_le [Finite E] [Finite V] {d : ℕ} (hd : G.MaxDegreeLE d)
   have heq : G.touching S = ⋃ v ∈ S.toFinset, G.incidenceSet v := by
     ext e
     simp only [mem_touching, mem_toFinset, mem_iUnion, mem_incidenceSet, exists_prop]
-    constructor
-    · rintro (h | h)
-      exacts [⟨_, h, Or.inl rfl⟩, ⟨_, h, Or.inr rfl⟩]
-    · rintro ⟨v, hv, rfl | rfl⟩
-      exacts [Or.inl hv, Or.inr hv]
+    exact ⟨fun | .inl h => ⟨_, h, .inl rfl⟩ | .inr h => ⟨_, h, .inr rfl⟩,
+      fun ⟨_, hv, h⟩ => h.elim (· ▸ .inl hv) (· ▸ .inr hv)⟩
   rw [heq, ncard_eq_toFinset_card' S]
   calc _ ≤ ∑ v ∈ S.toFinset, (G.incidenceSet v).ncard := Finset.set_ncard_biUnion_le _ _
     _ ≤ ∑ _v ∈ S.toFinset, d := Finset.sum_le_sum fun v _ => hd v
@@ -104,21 +100,11 @@ theorem sum_ncard_incidenceSet_mul [Fintype V] [Fintype E] {R : Type*} [Semiring
     (hl : G.Loopless) (w : V → R) :
     ∑ v, ((G.incidenceSet v).ncard : R) * w v = ∑ e, (w (G.src e) + w (G.tgt e)) := by
   classical
-  have hf (v : V) : ((G.incidenceSet v).ncard : R) * w v =
-      ∑ e, if G.src e = v ∨ G.tgt e = v then w v else 0 := by
-    have hset : G.incidenceSet v = ↑(Finset.univ.filter fun e => G.src e = v ∨ G.tgt e = v) := by
-      ext e
-      simp [mem_incidenceSet]
-    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hset, ncard_coe_finset]
-  simp_rw [hf]
-  rw [Finset.sum_comm]
+  have h := Set.sum_ncard_inter_mul G.incidenceSet (Finset.univ : Finset E) w
+  simp only [Finset.coe_univ, inter_univ] at h
+  rw [h]
   refine Finset.sum_congr rfl fun e _ => ?_
-  have hi (v : V) : (if G.src e = v ∨ G.tgt e = v then w v else 0) =
-      (if v = G.src e then w v else 0) + (if v = G.tgt e then w v else 0) := by
-    have := hl e
-    split_ifs <;> grind
-  simp_rw [hi]
-  simp [Finset.sum_add_distrib]
+  rw [G.filter_incident_vertices, Finset.sum_pair (hl e)]
 
 /-- **The density of cores.** In a loopless multigraph of maximum degree `d` in which every
 vertex has at least three edges and the degrees of the ends of every edge sum to at least `d + 3`,

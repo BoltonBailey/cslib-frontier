@@ -62,34 +62,23 @@ private theorem integrable_badCount {Q : Multigraph W F} (hdeg : Q.MaxDegreeLE 3
       fun ω => ∑ e ∈ (Q.incidenceSet B).toFinset,
         if ¬inOpenSector (blockColor Q q R ω B) (edgeVec2 Q q R ω e) then (1 : ℝ) else 0 := by
     funext ω
-    unfold badCount
-    rw [toFinset_eq_of_fintype (Q.incidenceSet B) _]
-    rw [Finset.card_filter, Nat.cast_sum]
-    exact Finset.sum_congr rfl fun e _ => by split_ifs <;> simp
+    rw [badCount, toFinset_eq_of_fintype (Q.incidenceSet B) _, ← Finset.sum_boole]
   have hm_bad : Measurable (fun ω : W → BlockSample => (badCount Q q R ω B : ℝ)) := by
     rw [hfn]
     refine Finset.measurable_sum _ fun e _ => ?_
     have hm_in : MeasurableSet
         {ω : W → BlockSample | inOpenSector (blockColor Q q R ω B) (edgeVec2 Q q R ω e)} := by
-      have hsplit : {ω : W → BlockSample |
-          inOpenSector (blockColor Q q R ω B) (edgeVec2 Q q R ω e)} =
-          ⋃ c : Fin 3, {ω | blockColor Q q R ω B = c} ∩
-            {ω | inOpenSector c (edgeVec2 Q q R ω e)} := by
-        ext ω
-        simp only [mem_ofPred_eq, mem_iUnion, mem_inter_iff]
-        exact ⟨fun h => ⟨_, rfl, h⟩, fun ⟨_, hc, h⟩ => hc ▸ h⟩
-      rw [hsplit]
-      refine MeasurableSet.iUnion fun c => (measurableSet_blockColor_eq Q q R B c).inter ?_
-      exact measurableSet_inOpenSector_edgeVec2 Q q R e c
+      convert MeasurableSet.iUnion fun c => (measurableSet_blockColor_eq Q q R B c).inter
+        (measurableSet_inOpenSector_edgeVec2 Q q R e c) using 1
+      ext ω
+      simp only [mem_ofPred_eq, mem_iUnion, mem_inter_iff, exists_eq_left']
     exact Measurable.ite hm_in.compl measurable_const measurable_const
   refine Integrable.of_bound hm_bad.aestronglyMeasurable 3
     (Filter.Eventually.of_forall fun ω => ?_)
-  rw [Real.norm_of_nonneg (Nat.cast_nonneg _)]
-  have hle : badCount Q q R ω B ≤ 3 := by
-    unfold badCount
-    rw [toFinset_eq_of_fintype (Q.incidenceSet B) _]
-    exact (Finset.card_filter_le _ _).trans (by rw [← Set.ncard_eq_toFinset_card']; exact hdeg B)
-  exact_mod_cast hle
+  rw [Real.norm_of_nonneg (Nat.cast_nonneg _), badCount,
+    toFinset_eq_of_fintype (Q.incidenceSet B) _]
+  exact_mod_cast (Finset.card_filter_le _ _).trans
+    (Set.ncard_eq_toFinset_card' (Q.incidenceSet B) ▸ hdeg B)
 
 open Classical in
 /-- **Pointwise degree-`3` mismatch inequality.** Suppose `s = {e₀, e₁, e₂}` has size `3`, equals
@@ -117,163 +106,85 @@ private theorem four_mul_badCount_le [Fintype F] {Q : Multigraph W F} {q : ℝ} 
         w₀ * (edgeVec2 Q q R ω e₀).2 + w₁ * (edgeVec2 Q q R ω e₁).2 +
           w₂ * (edgeVec2 Q q R ω e₂).2 = 0 then 1 else 0) := by
   set s : Finset F := {e₀, e₁, e₂}
-  let fn (p : F × F) : ℕ :=
-    ∑ c : Fin 3, if rayCross c (edgeVec2 Q q R ω p.1) (edgeVec2 Q q R ω p.2) then 1 else 0
-  have fn_swap (x y : F) : fn (x, y) = fn (y, x) := by
-    refine Finset.sum_congr rfl fun c _ => ?_
-    by_cases h : rayCross c (edgeVec2 Q q R ω x) (edgeVec2 Q q R ω y)
-    · have h' := (rayCross_comm c _ _).mp h; simp only [h, h', ↓reduceIte]
-    · have h' := mt (rayCross_comm c _ _).mpr h; simp only [h, h', ↓reduceIte]
-  have two_mul_sum_le (U : Finset (F × F)) (hU : U ⊆ s.offDiag)
-      (hasym : ∀ p ∈ U, (p.2, p.1) ∉ U) :
-      2 * ∑ p ∈ U, fn p ≤ ∑ p ∈ s.offDiag, fn p := by
-    let sw : F × F ↪ F × F := ⟨Prod.swap, Prod.swap_injective⟩
-    have hmap_sub : U.map sw ⊆ s.offDiag := by
-      intro q_p hq
-      obtain ⟨p, hp, rfl⟩ := Finset.mem_map.mp hq
-      obtain ⟨h1, h2, hne⟩ := Finset.mem_offDiag.mp (hU hp)
-      exact Finset.mem_offDiag.mpr ⟨h2, h1, hne.symm⟩
-    have hdisj : Disjoint U (U.map sw) := by
-      refine Finset.disjoint_right.mpr fun q_p hq hqU => ?_
-      obtain ⟨p, hp, rfl⟩ := Finset.mem_map.mp hq
-      exact hasym p hp hqU
-    have hmap_eq : ∑ p ∈ U.map sw, fn p = ∑ p ∈ U, fn p := by
-      rw [Finset.sum_map]
-      exact Finset.sum_congr rfl fun p _ => fn_swap p.2 p.1
-    calc 2 * ∑ p ∈ U, fn p = ∑ p ∈ U, fn p + ∑ p ∈ U.map sw, fn p := by rw [hmap_eq]; ring
-      _ = ∑ p ∈ U ∪ U.map sw, fn p := (Finset.sum_union hdisj).symm
-      _ ≤ ∑ p ∈ s.offDiag, fn p := Finset.sum_le_sum_of_subset (Finset.union_subset hU hmap_sub)
-  have hs_card : s.card = 3 := by
-    dsimp [s]
-    rw [Finset.card_insert_of_notMem (by simp [h01, h02]), Finset.card_pair h12]
-  have he₀ : e₀ ∈ s := by simp [s]
-  have he₁ : e₁ ∈ s := by simp [s]
-  have he₂ : e₂ ∈ s := by simp [s]
+  set z := edgeVec2 Q q R ω
+  let fn (p : F × F) : ℕ := ∑ c : Fin 3, if rayCross c (z p.1) (z p.2) then 1 else 0
+  change 4 * badCount Q q R ω B ≤ ∑ p ∈ s.offDiag, fn p + 2 * _
+  have fn_swap (x y : F) : fn (x, y) = fn (y, x) :=
+    Finset.sum_congr rfl fun c _ => by simp only [rayCross_comm c (z x)]
+  have hfn {c : Fin 3} {x y : F} (hx : inOpenSector c (z x)) (hy : inOpenSector (c + 1) (z y))
+      (hd : det2 (z x) (z y) ≠ 0) : 1 ≤ fn (x, y) ∧ (det2 (z x) (z y) < 0 → 2 ≤ fn (x, y)) :=
+    one_or_two_le_sum_rayCross c hx hy hd
+  have hne {i j : Fin 3} {x y : F} (hx : inOpenSector i (z x)) (hy : inOpenSector j (z y))
+      (hij : i ≠ j) : x ≠ y := fun h => hij (inOpenSector_unique hx (h ▸ hy))
+  have hs_card : s.card = 3 := Finset.card_eq_three.2 ⟨e₀, e₁, e₂, h01, h02, h12, rfl⟩
+  have hs_eq {x y w : F} (hx : x ∈ s) (hy : y ∈ s) (hw : w ∈ s) (hxy : x ≠ y) (hyw : y ≠ w)
+      (hxw : x ≠ w) : s = {x, y, w} :=
+    (Finset.eq_of_subset_of_card_le (by simp [Finset.insert_subset_iff, hx, hy, hw]) (by
+      rw [hs_card, Finset.card_insert_of_notMem (by simp [hxy, hxw]), Finset.card_pair hyw])).symm
+  /- Each unordered pair of a three-element subset of `s` is counted twice in the off-diagonal. -/
+  have hsum3 {x y w : F} (hx : x ∈ s) (hy : y ∈ s) (hw : w ∈ s) (hxy : x ≠ y) (hyw : y ≠ w)
+      (hwx : w ≠ x) : 2 * (fn (x, y) + fn (y, w) + fn (w, x)) ≤ ∑ p ∈ s.offDiag, fn p := by
+    refine le_of_eq_of_le ?_ (Finset.sum_le_sum_of_subset (s :=
+      {(x, y), (y, x), (y, w), (w, y), (w, x), (x, w)}) (by
+        simp [Finset.insert_subset_iff, hx, hy, hw, hxy, hyw, hwx, hxy.symm, hyw.symm, hwx.symm]))
+    rw [Finset.sum_insert, Finset.sum_insert, Finset.sum_insert, Finset.sum_insert,
+      Finset.sum_pair, fn_swap y x, fn_swap w y, fn_swap x w]
+    · ring
+    all_goals simp [hxy, hyw, hwx, hxy.symm, hyw.symm, hwx.symm]
+  obtain ⟨he₀, he₁, he₂⟩ : e₀ ∈ s ∧ e₁ ∈ s ∧ e₂ ∈ s := by simp [s]
   obtain ⟨s₀, hs₀⟩ := exists_inOpenSector_of_ne_zero (hray e₀ he₀)
   obtain ⟨s₁, hs₁⟩ := exists_inOpenSector_of_ne_zero (hray e₁ he₁)
   obtain ⟨s₂, hs₂⟩ := exists_inOpenSector_of_ne_zero (hray e₂ he₂)
   have hsec_eq (c : Fin 3) :
-      secCount Q q R ω B c = (s.filter fun e => inOpenSector c (edgeVec2 Q q R ω e)).card := by
-    unfold secCount
-    rw [toFinset_eq_of_fintype (Q.incidenceSet B) _, ← hinc]
+      secCount Q q R ω B c = (s.filter fun e => inOpenSector c (z e)).card := by
+    rw [secCount, toFinset_eq_of_fintype (Q.incidenceSet B) _, ← hinc]
   have hbad_eq : badCount Q q R ω B =
-      (s.filter fun e => ¬inOpenSector (blockColor Q q R ω B) (edgeVec2 Q q R ω e)).card := by
-    unfold badCount
-    rw [toFinset_eq_of_fintype (Q.incidenceSet B) _, ← hinc]
+      (s.filter fun e => ¬inOpenSector (blockColor Q q R ω B) (z e)).card := by
+    rw [badCount, toFinset_eq_of_fintype (Q.incidenceSet B) _, ← hinc]
   have hbad_compl : badCount Q q R ω B + secCount Q q R ω B (blockColor Q q R ω B) = 3 := by
     rw [hbad_eq, hsec_eq, add_comm, Finset.card_filter_add_card_filter_not, hs_card]
+  have hadj : ∀ i j : Fin 3, i ≠ j → j = i + 1 ∨ i = j + 1 := by decide
   have case_two_one {a₁ a₂ b : F} (ha₁ : a₁ ∈ s) (ha₂ : a₂ ∈ s) (hb : b ∈ s)
-      (ha12 : a₁ ≠ a₂) (ha1b : a₁ ≠ b) (ha2b : a₂ ≠ b)
-      {c₀ c₁ : Fin 3} (hc01 : c₀ ≠ c₁)
-      (h_a₁ : inOpenSector c₀ (edgeVec2 Q q R ω a₁))
-      (h_a₂ : inOpenSector c₀ (edgeVec2 Q q R ω a₂))
-      (h_b : inOpenSector c₁ (edgeVec2 Q q R ω b)) :
-      4 * badCount Q q R ω B ≤ ∑ p ∈ s.offDiag, fn p := by
-    have hs_perm : s = {a₁, a₂, b} := by
-      refine (Finset.eq_of_subset_of_card_le (s := {a₁, a₂, b}) (t := s) ?_ ?_).symm
-      · intro x hx
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hx
-        rcases hx with rfl | rfl | rfl <;> assumption
-      · rw [hs_card, Finset.card_insert_of_notMem (by simp [ha12, ha1b]),
-          Finset.card_pair ha2b]
+      (ha12 : a₁ ≠ a₂) (ha1b : a₁ ≠ b) (ha2b : a₂ ≠ b) {c₀ c₁ : Fin 3} (hc01 : c₀ ≠ c₁)
+      (h_a₁ : inOpenSector c₀ (z a₁)) (h_a₂ : inOpenSector c₀ (z a₂))
+      (h_b : inOpenSector c₁ (z b)) : 4 * badCount Q q R ω B ≤ ∑ p ∈ s.offDiag, fn p := by
+    have hs_perm := hs_eq ha₁ ha₂ hb ha12 ha2b ha1b
     have hcnt_c₀ : secCount Q q R ω B c₀ = 2 := by
       rw [hsec_eq, hs_perm]
-      have hnb : ¬inOpenSector c₀ (edgeVec2 Q q R ω b) := fun h => hc01 (inOpenSector_unique h h_b)
+      have hnb : ¬inOpenSector c₀ (z b) := fun h => hc01 (inOpenSector_unique h h_b)
       simp only [Finset.filter_insert, h_a₁, h_a₂, Finset.filter_singleton, hnb, ↓reduceIte]
       exact Finset.card_pair ha12
-    have hcnt_lt : ∀ c' : Fin 3, c' ≠ c₀ → secCount Q q R ω B c' < 2 := fun c' hc' => by
+    have hcnt_lt (c' : Fin 3) (hc' : c' ≠ c₀) : secCount Q q R ω B c' < 2 := by
       rw [hsec_eq, hs_perm]
-      have hn1 : ¬inOpenSector c' (edgeVec2 Q q R ω a₁) :=
-        fun h => hc' (inOpenSector_unique h h_a₁)
-      have hn2 : ¬inOpenSector c' (edgeVec2 Q q R ω a₂) :=
-        fun h => hc' (inOpenSector_unique h h_a₂)
+      have hn1 : ¬inOpenSector c' (z a₁) := fun h => hc' (inOpenSector_unique h h_a₁)
+      have hn2 : ¬inOpenSector c' (z a₂) := fun h => hc' (inOpenSector_unique h h_a₂)
       simp only [Finset.filter_insert, hn1, hn2, ↓reduceIte]
       exact (Finset.card_filter_le _ _).trans_lt (by simp)
     have hcol : blockColor Q q R ω B = c₀ :=
-      blockColor_of_strict_majority hinj fun c' hc' => by rw [hcnt_c₀]; exact hcnt_lt c' hc'
-    have hbad1 : badCount Q q R ω B = 1 := by
-      rw [hcol, hcnt_c₀] at hbad_compl; omega
-    rw [hbad1]
-    have hadj : c₁ = c₀ + 1 ∨ c₀ = c₁ + 1 := by
-      fin_cases c₀ <;> fin_cases c₁ <;> (try exact absurd rfl hc01) <;> decide
-    rcases hadj with rfl | hrev
-    · have hp1 : (a₁, b) ∈ s.offDiag := Finset.mem_offDiag.mpr ⟨ha₁, hb, ha1b⟩
-      have hp2 : (a₂, b) ∈ s.offDiag := Finset.mem_offDiag.mpr ⟨ha₂, hb, ha2b⟩
-      have hp_ne : (a₁, b) ≠ (a₂, b) := fun h => ha12 (Prod.mk.inj h).1
-      have hr1 := (one_or_two_le_sum_rayCross c₀ h_a₁ h_b
-        (hdet a₁ ha₁ b hb c₀ (c₀ + 1) h_a₁ h_b (by fin_cases c₀ <;> decide))).1
-      have hr2 := (one_or_two_le_sum_rayCross c₀ h_a₂ h_b
-        (hdet a₂ ha₂ b hb c₀ (c₀ + 1) h_a₂ h_b (by fin_cases c₀ <;> decide))).1
-      have hsub : ({(a₁, b), (a₂, b)} : Finset (F × F)) ⊆ s.offDiag := by
-        intro p hp
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hp
-        rcases hp with rfl | rfl <;> assumption
-      have hasym : ∀ p ∈ ({(a₁, b), (a₂, b)} : Finset (F × F)),
-          (p.2, p.1) ∉ ({(a₁, b), (a₂, b)} : Finset (F × F)) := by
-        rintro p hp hsw
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hp hsw
-        rcases hp with rfl | rfl <;> rcases hsw with h | h
-        · exact ha1b (Prod.mk.inj h).1.symm
-        · exact ha2b (Prod.mk.inj h).1.symm
-        · exact ha1b (Prod.mk.inj h).1.symm
-        · exact ha2b (Prod.mk.inj h).1.symm
-      have hU := two_mul_sum_le _ hsub hasym
-      rw [Finset.sum_pair hp_ne] at hU
-      change 1 ≤ fn (a₁, b) at hr1
-      change 1 ≤ fn (a₂, b) at hr2
-      omega
-    · subst hrev
-      have hp1 : (b, a₁) ∈ s.offDiag := Finset.mem_offDiag.mpr ⟨hb, ha₁, ha1b.symm⟩
-      have hp2 : (b, a₂) ∈ s.offDiag := Finset.mem_offDiag.mpr ⟨hb, ha₂, ha2b.symm⟩
-      have hp_ne : (b, a₁) ≠ (b, a₂) := fun h => ha12 (Prod.mk.inj h).2
-      have hr1 := (one_or_two_le_sum_rayCross c₁ h_b h_a₁
-        (hdet b hb a₁ ha₁ c₁ (c₁ + 1) h_b h_a₁ (by fin_cases c₁ <;> decide))).1
-      have hr2 := (one_or_two_le_sum_rayCross c₁ h_b h_a₂
-        (hdet b hb a₂ ha₂ c₁ (c₁ + 1) h_b h_a₂ (by fin_cases c₁ <;> decide))).1
-      have hsub : ({(b, a₁), (b, a₂)} : Finset (F × F)) ⊆ s.offDiag := by
-        intro p hp
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hp
-        rcases hp with rfl | rfl <;> assumption
-      have hasym : ∀ p ∈ ({(b, a₁), (b, a₂)} : Finset (F × F)),
-          (p.2, p.1) ∉ ({(b, a₁), (b, a₂)} : Finset (F × F)) := by
-        rintro p hp hsw
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hp hsw
-        rcases hp with rfl | rfl <;> rcases hsw with h | h
-        · exact ha1b (Prod.mk.inj h).1
-        · exact ha1b (Prod.mk.inj h).1
-        · exact ha2b (Prod.mk.inj h).1
-        · exact ha2b (Prod.mk.inj h).1
-      have hU := two_mul_sum_le _ hsub hasym
-      rw [Finset.sum_pair hp_ne] at hU
-      change 1 ≤ fn (b, a₁) at hr1
-      change 1 ≤ fn (b, a₂) at hr2
-      omega
+      blockColor_of_strict_majority hinj fun c' hc' => hcnt_c₀ ▸ hcnt_lt c' hc'
+    obtain ⟨hr1, hr2⟩ : 1 ≤ fn (a₂, b) ∧ 1 ≤ fn (b, a₁) := by
+      rcases hadj c₀ c₁ hc01 with rfl | rfl
+      · rw [fn_swap b]
+        exact ⟨(hfn h_a₂ h_b (hdet _ ha₂ _ hb _ _ h_a₂ h_b hc01)).1,
+          (hfn h_a₁ h_b (hdet _ ha₁ _ hb _ _ h_a₁ h_b hc01)).1⟩
+      · rw [fn_swap a₂]
+        exact ⟨(hfn h_b h_a₂ (hdet _ hb _ ha₂ _ _ h_b h_a₂ hc01.symm)).1,
+          (hfn h_b h_a₁ (hdet _ hb _ ha₁ _ _ h_b h_a₁ hc01.symm)).1⟩
+    rw [hcol, hcnt_c₀] at hbad_compl
+    linarith [hsum3 ha₁ ha₂ hb ha12 ha2b ha1b.symm]
   by_cases hs01 : s₀ = s₁
   · subst hs01
     by_cases hs02 : s₀ = s₂
     · subst hs02
       have hcnt3 : secCount Q q R ω B s₀ = 3 := by
-        rw [hsec_eq]
-        have hall : s.filter (fun e => inOpenSector s₀ (edgeVec2 Q q R ω e)) = s := by
-          refine Finset.filter_eq_self.mpr fun e he => ?_
-          dsimp [s] at he
-          simp only [Finset.mem_insert, Finset.mem_singleton] at he
-          rcases he with rfl | rfl | rfl <;> assumption
-        rw [hall, hs_card]
-      have hcnt0 : ∀ c' : Fin 3, c' ≠ s₀ → secCount Q q R ω B c' = 0 := fun c' hc' => by
-        rw [hsec_eq, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-        intro e he hsec
-        dsimp [s] at he
-        simp only [Finset.mem_insert, Finset.mem_singleton] at he
-        rcases he with rfl | rfl | rfl
-        · exact hc' (inOpenSector_unique hsec hs₀)
-        · exact hc' (inOpenSector_unique hsec hs₁)
-        · exact hc' (inOpenSector_unique hsec hs₂)
-      have hcol : blockColor Q q R ω B = s₀ :=
-        blockColor_of_strict_majority hinj fun c' hc' => by rw [hcnt3, hcnt0 c' hc']; omega
-      rw [hcol, hcnt3] at hbad_compl
-      have hb0 : badCount Q q R ω B = 0 := by omega
-      rw [hb0]; omega
+        rw [hsec_eq, Finset.filter_true_of_mem, hs_card]
+        simp only [s, Finset.mem_insert, Finset.mem_singleton]
+        rintro e (rfl | rfl | rfl) <;> assumption
+      have hcol : blockColor Q q R ω B = s₀ := blockColor_of_strict_majority hinj fun c' hc' => by
+        rw [hcnt3, hsec_eq]
+        exact (Finset.card_lt_card (Finset.filter_ssubset.mpr
+          ⟨e₀, he₀, fun h => hc' (inOpenSector_unique h hs₀)⟩)).trans_eq hs_card
+      rw [hcol, hcnt3] at hbad_compl; omega
     · exact (case_two_one he₀ he₁ he₂ h01 h02 h12 hs02 hs₀ hs₁ hs₂).trans (Nat.le_add_right _ _)
   · by_cases hs02 : s₀ = s₂
     · subst hs02
@@ -283,155 +194,59 @@ private theorem four_mul_badCount_le [Fintype F] {Q : Multigraph W F} {q : ℝ} 
       · subst hs12
         exact (case_two_one he₁ he₂ he₀ h12 h01.symm h02.symm (Ne.symm hs01) hs₁ hs₂ hs₀).trans
           (Nat.le_add_right _ _)
-      · have hex_sec (c : Fin 3) : ∃ u ∈ s, inOpenSector c (edgeVec2 Q q R ω u) := by
-          have himg : ({s₀, s₁, s₂} : Finset (Fin 3)) = Finset.univ := by
-            refine Finset.eq_univ_of_card _ ?_
-            rw [Finset.card_insert_of_notMem (by simp [hs01, hs02]), Finset.card_pair hs12,
-              Fintype.card_fin]
-          have hmem : c ∈ ({s₀, s₁, s₂} : Finset (Fin 3)) := by rw [himg]; exact Finset.mem_univ c
-          simp only [Finset.mem_insert, Finset.mem_singleton] at hmem
-          rcases hmem with rfl | rfl | rfl
-          · exact ⟨e₀, he₀, hs₀⟩
-          · exact ⟨e₁, he₁, hs₁⟩
-          · exact ⟨e₂, he₂, hs₂⟩
+      · have hcover : ∀ a b d c : Fin 3, a ≠ b → a ≠ d → b ≠ d → c = a ∨ c = b ∨ c = d := by
+          decide
+        have hex_sec (c : Fin 3) : ∃ u ∈ s, inOpenSector c (z u) := by
+          rcases hcover s₀ s₁ s₂ c hs01 hs02 hs12 with rfl | rfl | rfl
+          exacts [⟨e₀, he₀, hs₀⟩, ⟨e₁, he₁, hs₁⟩, ⟨e₂, he₂, hs₂⟩]
         obtain ⟨u₀, hu₀, hsec_u₀⟩ := hex_sec 0
         obtain ⟨u₁, hu₁, hsec_u₁⟩ := hex_sec 1
         obtain ⟨u₂, hu₂, hsec_u₂⟩ := hex_sec 2
-        have hu01 : u₀ ≠ u₁ := fun h => by
-          subst h; exact absurd (inOpenSector_unique hsec_u₀ hsec_u₁) (by decide)
-        have hu12 : u₁ ≠ u₂ := fun h => by
-          subst h; exact absurd (inOpenSector_unique hsec_u₁ hsec_u₂) (by decide)
-        have hu20 : u₂ ≠ u₀ := fun h => by
-          subst h; exact absurd (inOpenSector_unique hsec_u₂ hsec_u₀) (by decide)
-        have hs_u : s = {u₀, u₁, u₂} := by
-          refine (Finset.eq_of_subset_of_card_le (s := {u₀, u₁, u₂}) (t := s) ?_ ?_).symm
-          · intro x hx
-            simp only [Finset.mem_insert, Finset.mem_singleton] at hx
-            rcases hx with rfl | rfl | rfl <;> assumption
-          · rw [hs_card, Finset.card_insert_of_notMem (by simp [hu01, hu20.symm]),
-              Finset.card_pair hu12]
+        have hu01 := hne hsec_u₀ hsec_u₁ (by decide)
+        have hu12 := hne hsec_u₁ hsec_u₂ (by decide)
+        have hu20 := hne hsec_u₂ hsec_u₀ (by decide)
+        have hs_u := hs_eq hu₀ hu₁ hu₂ hu01 hu12 hu20.symm
         have hcnt1 (c : Fin 3) : secCount Q q R ω B c = 1 := by
+          have h {i : Fin 3} {u : F} (hu : inOpenSector i (z u)) : inOpenSector c (z u) ↔ c = i :=
+            ⟨fun h => inOpenSector_unique h hu, fun h => h ▸ hu⟩
           rw [hsec_eq, hs_u]
-          rcases c with ⟨_ | _ | _ | _, hlt⟩
-          · change (({u₀, u₁, u₂} : Finset F).filter
-              fun e => inOpenSector 0 (edgeVec2 Q q R ω e)).card = 1
-            have hn1 : ¬inOpenSector 0 (edgeVec2 Q q R ω u₁) := fun h =>
-              absurd (inOpenSector_unique h hsec_u₁) (by decide)
-            have hn2 : ¬inOpenSector 0 (edgeVec2 Q q R ω u₂) := fun h =>
-              absurd (inOpenSector_unique h hsec_u₂) (by decide)
-            simp only [Finset.filter_insert, hsec_u₀, hn1, Finset.filter_singleton, hn2,
-              ↓reduceIte]
-            exact Finset.card_singleton u₀
-          · change (({u₀, u₁, u₂} : Finset F).filter
-              fun e => inOpenSector 1 (edgeVec2 Q q R ω e)).card = 1
-            have hn0 : ¬inOpenSector 1 (edgeVec2 Q q R ω u₀) := fun h =>
-              absurd (inOpenSector_unique h hsec_u₀) (by decide)
-            have hn2 : ¬inOpenSector 1 (edgeVec2 Q q R ω u₂) := fun h =>
-              absurd (inOpenSector_unique h hsec_u₂) (by decide)
-            simp only [Finset.filter_insert, hn0, hsec_u₁, Finset.filter_singleton, hn2,
-              ↓reduceIte]
-            exact Finset.card_singleton u₁
-          · change (({u₀, u₁, u₂} : Finset F).filter
-              fun e => inOpenSector 2 (edgeVec2 Q q R ω e)).card = 1
-            have hn0 : ¬inOpenSector 2 (edgeVec2 Q q R ω u₀) := fun h =>
-              absurd (inOpenSector_unique h hsec_u₀) (by decide)
-            have hn1 : ¬inOpenSector 2 (edgeVec2 Q q R ω u₁) := fun h =>
-              absurd (inOpenSector_unique h hsec_u₁) (by decide)
-            simp only [Finset.filter_insert, hn0, hn1, Finset.filter_singleton, hsec_u₂,
-              ↓reduceIte, Finset.card_singleton]
-          · omega
-        have hbad2 : badCount Q q R ω B = 2 := by
-          rw [hcnt1] at hbad_compl; omega
-        rw [hbad2]
+          simp only [Finset.filter_insert, Finset.filter_singleton, h hsec_u₀, h hsec_u₁,
+            h hsec_u₂]
+          fin_cases c <;> simp
+        rw [hcnt1] at hbad_compl
         have hd01 := hdet u₀ hu₀ u₁ hu₁ 0 1 hsec_u₀ hsec_u₁ (by decide)
         have hd12 := hdet u₁ hu₁ u₂ hu₂ 1 2 hsec_u₁ hsec_u₂ (by decide)
         have hd20 := hdet u₂ hu₂ u₀ hu₀ 2 0 hsec_u₂ hsec_u₀ (by decide)
-        obtain ⟨hr0_1, hr0_2⟩ := one_or_two_le_sum_rayCross 0 hsec_u₀ hsec_u₁ hd01
-        obtain ⟨hr1_1, hr1_2⟩ := one_or_two_le_sum_rayCross 1 hsec_u₁ hsec_u₂ hd12
-        obtain ⟨hr2_1, hr2_2⟩ := one_or_two_le_sum_rayCross 2 hsec_u₂ hsec_u₀ hd20
-        let T : Finset (F × F) := {(u₀, u₁), (u₁, u₂), (u₂, u₀)}
-        have hT_sub : T ⊆ s.offDiag := by
-          intro p hp
-          simp only [T, Finset.mem_insert, Finset.mem_singleton] at hp
-          rcases hp with rfl | rfl | rfl
-          · exact Finset.mem_offDiag.mpr ⟨hu₀, hu₁, hu01⟩
-          · exact Finset.mem_offDiag.mpr ⟨hu₁, hu₂, hu12⟩
-          · exact Finset.mem_offDiag.mpr ⟨hu₂, hu₀, hu20⟩
-        have hT_asym : ∀ p ∈ T, (p.2, p.1) ∉ T := by
-          rintro p hp hsw
-          simp only [T, Finset.mem_insert, Finset.mem_singleton] at hp hsw
-          rcases hp with rfl | rfl | rfl
-          · rcases hsw with h | h | h
-            · exact hu01 (Prod.mk.inj h).2
-            · exact hu20 (Prod.mk.inj h).2.symm
-            · exact hu12 (Prod.mk.inj h).1
-          · rcases hsw with h | h | h
-            · exact hu20 (Prod.mk.inj h).1
-            · exact hu12 (Prod.mk.inj h).2
-            · exact hu01 (Prod.mk.inj h).2.symm
-          · rcases hsw with h | h | h
-            · exact hu12 (Prod.mk.inj h).2.symm
-            · exact hu01 (Prod.mk.inj h).1
-            · exact hu20 (Prod.mk.inj h).2
-        have hT_sum : (∑ p ∈ T, fn p) = fn (u₀, u₁) + (fn (u₁, u₂) + fn (u₂, u₀)) := by
-          dsimp [T]
-          have hnot_mem : (u₀, u₁) ∉ ({(u₁, u₂), (u₂, u₀)} : Finset (F × F)) := by
-            intro hm
-            simp only [Finset.mem_insert, Finset.mem_singleton] at hm
-            rcases hm with h | h
-            · exact hu01 (Prod.mk.inj h).1
-            · exact hu20 (Prod.mk.inj h).1.symm
-          rw [Finset.sum_insert hnot_mem,
-            Finset.sum_pair (by intro h; exact hu12 (Prod.mk.inj h).1)]
-        have hT_two_le : 2 * ∑ p ∈ T, fn p ≤ ∑ p ∈ s.offDiag, fn p :=
-          two_mul_sum_le T hT_sub hT_asym
-        by_cases hall_pos : 0 < det2 (edgeVec2 Q q R ω u₀) (edgeVec2 Q q R ω u₁) ∧
-            0 < det2 (edgeVec2 Q q R ω u₁) (edgeVec2 Q q R ω u₂) ∧
-            0 < det2 (edgeVec2 Q q R ω u₂) (edgeVec2 Q q R ω u₀)
+        obtain ⟨hr0_1, hr0_2⟩ := hfn hsec_u₀ hsec_u₁ hd01
+        obtain ⟨hr1_1, hr1_2⟩ := hfn hsec_u₁ hsec_u₂ hd12
+        obtain ⟨hr2_1, hr2_2⟩ := hfn hsec_u₂ hsec_u₀ hd20
+        have hT := hsum3 hu₀ hu₁ hu₂ hu01 hu12 hu20
+        by_cases hall_pos : 0 < det2 (z u₀) (z u₁) ∧ 0 < det2 (z u₁) (z u₂) ∧
+            0 < det2 (z u₂) (z u₀)
         · obtain ⟨w₀', w₁', w₂', hw₀', hw₁', hw₂', hsum', hx', hy'⟩ :=
             convex_zero_of_pos_det2 hall_pos.1 hall_pos.2.1 hall_pos.2.2
-          have hex_conv : ∃ w₀ w₁ w₂ : ℝ, 0 ≤ w₀ ∧ 0 ≤ w₁ ∧ 0 ≤ w₂ ∧ w₀ + w₁ + w₂ = 1 ∧
-              w₀ * (edgeVec2 Q q R ω e₀).1 + w₁ * (edgeVec2 Q q R ω e₁).1 +
-                w₂ * (edgeVec2 Q q R ω e₂).1 = 0 ∧
-              w₀ * (edgeVec2 Q q R ω e₀).2 + w₁ * (edgeVec2 Q q R ω e₁).2 +
-                w₂ * (edgeVec2 Q q R ω e₂).2 = 0 := by
-            let wt (e : F) : ℝ :=
-              (if e = u₀ then w₀' else 0) + (if e = u₁ then w₁' else 0) +
-                (if e = u₂ then w₂' else 0)
-            have hwt_nonneg (e : F) : 0 ≤ wt e := by
-              dsimp [wt]
-              refine add_nonneg (add_nonneg ?_ ?_) ?_ <;> split_ifs <;> linarith
-            have hwt_u0 : wt u₀ = w₀' := by simp [wt, hu01, hu20.symm]
-            have hwt_u1 : wt u₁ = w₁' := by simp [wt, hu01.symm, hu12]
-            have hwt_u2 : wt u₂ = w₂' := by simp [wt, hu20, hu12.symm]
-            have hsum_s : ∀ f : F → ℝ, f e₀ + f e₁ + f e₂ = f u₀ + f u₁ + f u₂ := fun f => by
-              have h1 : ∑ x ∈ s, f x = f e₀ + (f e₁ + f e₂) := by
-                dsimp [s]
-                rw [Finset.sum_insert (by simp [h01, h02]), Finset.sum_pair h12]
-              have h2 : ∑ x ∈ s, f x = f u₀ + (f u₁ + f u₂) := by
-                rw [hs_u, Finset.sum_insert (by simp [hu01, hu20.symm]), Finset.sum_pair hu12]
-              linarith only [h1, h2]
-            refine ⟨wt e₀, wt e₁, wt e₂, hwt_nonneg e₀, hwt_nonneg e₁, hwt_nonneg e₂, ?_, ?_, ?_⟩
-            · rw [hsum_s wt, hwt_u0, hwt_u1, hwt_u2, hsum']
-            · rw [hsum_s (fun e => wt e * (edgeVec2 Q q R ω e).1), hwt_u0, hwt_u1, hwt_u2, hx']
-            · rw [hsum_s (fun e => wt e * (edgeVec2 Q q R ω e).2), hwt_u0, hwt_u1, hwt_u2, hy']
-          simp only [hex_conv, ↓reduceIte]
-          change 4 * 2 ≤ (∑ p ∈ s.offDiag, fn p) + 2 * 1
-          have h3 : 3 ≤ ∑ p ∈ T, fn p := by
-            rw [hT_sum]; dsimp [fn]; omega
-          omega
-        · have h4 : 4 ≤ ∑ p ∈ T, fn p := by
-            rw [hT_sum]
-            dsimp [fn]
-            rcases lt_or_gt_of_ne hd01 with hn0 | hp0
-            · have := hr0_2 hn0; omega
-            · rcases lt_or_gt_of_ne hd12 with hn1 | hp1
-              · have := hr1_2 hn1; omega
-              · rcases lt_or_gt_of_ne hd20 with hn2 | hp2
-                · have := hr2_2 hn2; omega
-                · exact absurd ⟨hp0, hp1, hp2⟩ hall_pos
-          change 4 * 2 ≤ (∑ p ∈ s.offDiag, fn p) + _
-          omega
+          rw [ite_eq_left]
+          · omega
+          -- Transport the convex combination from `u₀, u₁, u₂` to `e₀, e₁, e₂`.
+          let wt (e : F) : ℝ :=
+            (if e = u₀ then w₀' else 0) + (if e = u₁ then w₁' else 0) + (if e = u₂ then w₂' else 0)
+          have hwt (e : F) : 0 ≤ wt e := by dsimp only [wt]; split_ifs <;> linarith
+          have hsum_s (g : F → ℝ) :
+              wt e₀ * g e₀ + wt e₁ * g e₁ + wt e₂ * g e₂ =
+                w₀' * g u₀ + w₁' * g u₁ + w₂' * g u₂ := by
+            have h1 : ∑ x ∈ s, wt x * g x = wt e₀ * g e₀ + (wt e₁ * g e₁ + wt e₂ * g e₂) := by
+              rw [Finset.sum_insert (by simp [h01, h02]), Finset.sum_pair h12]
+            rw [hs_u, Finset.sum_insert (by simp [hu01, hu20.symm]), Finset.sum_pair hu12] at h1
+            simp only [wt, ↓reduceIte, hu01, hu01.symm, hu12, hu12.symm, hu20, hu20.symm] at h1
+            linarith
+          exact ⟨wt e₀, wt e₁, wt e₂, hwt e₀, hwt e₁, hwt e₂, by linarith [hsum_s fun _ => 1],
+            (hsum_s fun e => (z e).1).trans hx', (hsum_s fun e => (z e).2).trans hy'⟩
+        · refine le_trans ?_ (Nat.le_add_right _ _)
+          by_contra hgt
+          exact hall_pos
+            ⟨(lt_or_gt_of_ne hd01).resolve_left fun h => by have := hr0_2 h; omega,
+             (lt_or_gt_of_ne hd12).resolve_left fun h => by have := hr1_2 h; omega,
+             (lt_or_gt_of_ne hd20).resolve_left fun h => by have := hr2_2 h; omega⟩
 
 
 open Classical in
@@ -448,38 +263,27 @@ private theorem sum_cutAny_le_sum_badCount [Fintype F] {Q : Multigraph W F}
           then 1 else 0)) := by
     rw [Finset.card_filter]
     refine Finset.sum_le_sum fun e _ => ?_
-    by_cases hcut : ω ∈ cutAnyEvent Q q R e
-    · simp only [hcut, ↓reduceIte]
-      by_contra! h0
-      have hs : inOpenSector (blockColor Q q R ω (Q.src e)) (edgeVec2 Q q R ω e) := by
-        by_contra h; simp only [h, not_false_eq_true, ↓reduceIte] at h0; omega
-      have ht : inOpenSector (blockColor Q q R ω (Q.tgt e)) (edgeVec2 Q q R ω e) := by
-        by_contra h; simp only [h, not_false_eq_true, ↓reduceIte] at h0; omega
-      exact hcut (inOpenSector_unique hs ht)
-    · simp only [hcut, ↓reduceIte]; omega
+    split_ifs with hcut hs ht <;> first | omega | exact absurd (inOpenSector_unique hs ht) hcut
   refine h1.trans ?_
   have hbad_sum : (∑ B : W, badCount Q q R ω B) =
       ∑ B : W, ∑ e : F,
         if (Q.src e = B ∨ Q.tgt e = B) ∧
             ¬inOpenSector (blockColor Q q R ω B) (edgeVec2 Q q R ω e) then 1 else 0 := by
     refine Finset.sum_congr rfl fun B _ => ?_
-    unfold badCount
-    rw [toFinset_eq_of_fintype (Q.incidenceSet B) _, ← Finset.card_filter]
+    rw [badCount, toFinset_eq_of_fintype (Q.incidenceSet B) _, ← Finset.card_filter]
     congr 1; ext e; simp [Multigraph.mem_incidenceSet]
   rw [hbad_sum, Finset.sum_comm]
   refine Finset.sum_le_sum fun e _ => ?_
-  have hsub : ({Q.src e, Q.tgt e} : Finset W) ⊆ Finset.univ := Finset.subset_univ _
   calc ((if ¬inOpenSector (blockColor Q q R ω (Q.src e)) (edgeVec2 Q q R ω e) then 1 else 0) +
         (if ¬inOpenSector (blockColor Q q R ω (Q.tgt e)) (edgeVec2 Q q R ω e) then 1 else 0))
       = ∑ B ∈ ({Q.src e, Q.tgt e} : Finset W),
           if (Q.src e = B ∨ Q.tgt e = B) ∧
             ¬inOpenSector (blockColor Q q R ω B) (edgeVec2 Q q R ω e) then 1 else 0 := by
-        rw [Finset.sum_pair (hloop e)]
-        simp
+        simp [Finset.sum_pair (hloop e)]
     _ ≤ ∑ B : W,
           if (Q.src e = B ∨ Q.tgt e = B) ∧
             ¬inOpenSector (blockColor Q q R ω B) (edgeVec2 Q q R ω e) then 1 else 0 :=
-        Finset.sum_le_sum_of_subset hsub
+        Finset.sum_le_sum_of_subset (Finset.subset_univ _)
 
 
 end BadCountPointwise

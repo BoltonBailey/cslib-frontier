@@ -124,13 +124,13 @@ example : (List.map not [false, false, true]).drop (cut [false, false, true]) =
     [true, true, false] := rfl
 
 -- Header decoding recovers the generated variable parameters, and its tail is unchanged.
-example (x : List Bool) : Runtime.decode (unframe
+example (x : List Bool) : Runtime.decode (undelimit
     (Simulation.encInput (Generate.prepare _root_.id data cut_le x))) = data x := by
-  change Runtime.decode (unframe (frame (encData (data x)) ++ x)) = data x
-  rw [unframe_frame_append, Runtime.decode_encData]
-example (x : List Bool) : dropFrame
+  change Runtime.decode (undelimit (frame (encData (data x)) ++ x)) = data x
+  rw [undelimit_delimit_append, Runtime.decode_encData]
+example (x : List Bool) : dropDelimited
     (Simulation.encInput (Generate.prepare _root_.id data cut_le x)) = x := by
-  change dropFrame (frame (encData (data x)) ++ x) = x
-  rw [dropFrame_frame_append]
+  change dropDelimited (frame (encData (data x)) ++ x) = x
+  rw [dropDelimited_delimit_append]
 
 end Cslib.Complexity.VirtualWordGenerateTest

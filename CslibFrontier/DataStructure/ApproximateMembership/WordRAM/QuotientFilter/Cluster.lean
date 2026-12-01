@@ -349,7 +349,7 @@ private theorem realizes_writeFull :
     Realizes .exact writeFullProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1 ∧ x.2.2 < 2) (fun _ _ => 0) := by
   realize; exacts [masked_addr_lt h.1.full_lt,
-    fits_writeBit_newWord (hmem.2 _) (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2,
+    fits_writeBit_newWord (hmem.mem_fits _) (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2,
     fits_writeBit_diff_sh (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2, h.1.one_lt_two_pow]
 
 /-- Write `isOcc` at slot index `slot &&& d.slotMask` with bit `bit`. -/
@@ -368,7 +368,7 @@ private theorem realizes_writeOcc :
     Realizes .exact writeOccProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1 ∧ x.2.2 < 2) (fun _ _ => 0) := by
   realize; exacts [masked_addr_lt h.1.occ_lt,
-    fits_writeBit_newWord (hmem.2 _) (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2,
+    fits_writeBit_newWord (hmem.mem_fits _) (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2,
     fits_writeBit_diff_sh (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2, h.1.one_lt_two_pow]
 
 /-- Write `isRunStart` at slot index `slot &&& d.slotMask` with bit `bit`. -/
@@ -387,7 +387,7 @@ private theorem realizes_writeRunStart :
     Realizes .exact writeRunStartProg WordEncoding.encode WordEncoding.encode
       (fun w x _ => ClusterSafe w x.1 ∧ x.2.2 < 2) (fun _ _ => 0) := by
   realize; exacts [masked_addr_lt h.1.run_lt,
-    fits_writeBit_newWord (hmem.2 _) (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2,
+    fits_writeBit_newWord (hmem.mem_fits _) (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2,
     fits_writeBit_diff_sh (Nat.and_le_right.trans_lt h.1.pBitMask_lt) h.2, h.1.one_lt_two_pow]
 
 private theorem fits_rem_sh {w idx mask f : ℕ} (hf : f < w) (hm : (mask + 1) * f ≤ w) :
@@ -438,7 +438,7 @@ private theorem realizes_writeRem :
       (fun w x _ => ClusterSafe w x.1 ∧ x.2.2 ≤ x.1.fMask) (fun _ _ => 0) := by
   realize
   · exact masked_addr_lt h.1.rem_lt
-  · exact Nat.xor_lt_two_pow (hmem.2 _)
+  · exact Nat.xor_lt_two_pow (hmem.mem_fits _)
       (fits_writeRem_diff_sh h.1.remPack_le h.1.fMask_lt_f h.2)
   · exact fits_writeRem_diff_sh h.1.remPack_le h.1.fMask_lt_f h.2
   · exact (fits_rem_sh h.1.f_lt h.1.remPack_le).trans Nat.lt_two_pow_self
@@ -482,23 +482,23 @@ private def backLenStep (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog (ℕ ×
     let f' ← readFullProg (d, rawIdx)
     if f' = 0 then pure (cnt, 0) else pure (cnt + 1, rem - 1)
 
+private theorem backLenStep_eq (x : ClusterInput × (ℕ × ℕ)) :
+    backLenStep x =
+      readFullProg (x.1, x.1.qVal + x.1.slotCap - (x.2.1 + 1)) >>=
+        fun f' => if f' = 0 then pure (x.2.1, 0) else pure (x.2.1 + 1, x.2.2 - 1) :=
+  rfl
+
 private theorem clientResult_backLenStep (t : Memory.State) (x : ClusterInput × (ℕ × ℕ)) :
     (Memory.spec 0).clientResult t (backLenStep x) =
       if (Memory.spec 0).clientResult t
           (readFullProg (x.1, x.1.qVal + x.1.slotCap - (x.2.1 + 1))) = 0
       then (x.2.1, 0) else (x.2.1 + 1, x.2.2 - 1) := by
-  change (Memory.spec 0).clientResult t
-    (readFullProg (x.1, x.1.qVal + x.1.slotCap - (x.2.1 + 1)) >>=
-    (fun f' => if f' = 0 then pure (x.2.1, 0) else pure (x.2.1 + 1, x.2.2 - 1))) = _
-  rw [clientResult_bind, clientState_readFull]
+  rw [backLenStep_eq, clientResult_bind, clientState_readFull]
   split_ifs <;> rfl
 
 private theorem clientState_backLenStep (t : Memory.State) (x : ClusterInput × (ℕ × ℕ)) :
     (Memory.spec 0).clientState t (backLenStep x) = t := by
-  change (Memory.spec 0).clientState t
-    (readFullProg (x.1, x.1.qVal + x.1.slotCap - (x.2.1 + 1)) >>=
-    (fun f' => if f' = 0 then pure (x.2.1, 0) else pure (x.2.1 + 1, x.2.2 - 1))) = _
-  rw [clientState_bind, clientState_readFull]
+  rw [backLenStep_eq, clientState_bind, clientState_readFull]
   split_ifs <;> rfl
 
 /-- Backward cluster scan from `d.qVal` (`q.val`). -/
@@ -1573,7 +1573,8 @@ private theorem validHistory_writeBit {w : ℕ} {d : ClusterInput} {s : Memory.S
       let oldWord ← Memory.read addr
       Memory.write addr (oldWord ^^^ (((oldWord >>> sh) &&& 1 ^^^ val) <<< sh)))) :=
   have hlt := masked_addr_lt (idx := slot) harr
-  ⟨hlt, ⟨hlt, fits_writeBit_newWord (hwf.2 _) (Nat.and_le_right.trans_lt hcs.pBitMask_lt) hbit⟩,
+  ⟨hlt, ⟨hlt,
+      fits_writeBit_newWord (hwf.mem_fits _) (Nat.and_le_right.trans_lt hcs.pBitMask_lt) hbit⟩,
     trivial⟩
 
 @[local valid_prog]
@@ -1599,7 +1600,7 @@ private theorem validHistory_writeRem {w : ℕ} {s : Memory.State} {x : ClusterI
     (hcs : ClusterSafe w x.1) (hms : ClusterMemSafe w x.1 s) (hval : x.2.2 ≤ x.1.fMask) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeRemProg x)) :=
   have hlt := masked_addr_lt (idx := x.2.1) hms.2.2.2.2
-  ⟨hlt, ⟨hlt, Nat.xor_lt_two_pow (hms.1.2 _)
+  ⟨hlt, ⟨hlt, Nat.xor_lt_two_pow (hms.1.mem_fits _)
     (fits_writeRem_diff_sh hcs.remPack_le hcs.fMask_lt_f hval)⟩, trivial⟩
 
 private abbrev copySlotProg (d : ClusterInput) (src dst next : ℕ) : Memory.Prog ℕ := do
@@ -2335,11 +2336,8 @@ private theorem clientResult_scanLoop_mk (base w w₀ n k : ℕ)
         rw [occBefore_succ]; cases st.isOcc _ <;> simp
       rw [hruns, hocc]
       ext
-      · rfl
-      · rfl
-      · rfl
-      · rw [calcRunStart_succ]
-        by_cases h1 : runsBefore st o (i + 1) ≤ occBefore st o a <;> simp [h1]
+      iterate 3 rfl
+      · rw [calcRunStart_succ]; split_ifs <;> simp [*]
       · rw [calcTargetSlot_succ]
         dsimp only [snap]
         change (if runsBefore st o (i + 1) ≤ occBefore st o a ∨
@@ -2349,10 +2347,7 @@ private theorem clientResult_scanLoop_mk (base w w₀ n k : ℕ)
         by_cases h1 : runsBefore st o (i + 1) ≤ occBefore st o a <;>
           by_cases h2 : runsBefore st o (i + 1) ≤ occBefore st o (a + 1) <;>
           by_cases h3 : st.remAt (probeSlot (quotBits w₀ n) o i) < r <;> simp [h1, h2, h3]
-      · rw [calcDeleteStopPrefix_succ st o a ℓ (by omega)]
-        by_cases h1 : a < i <;>
-          by_cases h2 : occBefore st o i < runsBefore st o (i + 1) <;>
-          by_cases h3 : calcDeleteStopPrefix st o a ℓ i = ℓ <;> simp [h1, h2, h3]
+      · rw [calcDeleteStopPrefix_succ st o a ℓ (by omega)]; split_ifs <;> simp_all
       · rw [queryAnyPrefix_succ]
         dsimp only [st]
         simp only [← Fin.ext_iff]

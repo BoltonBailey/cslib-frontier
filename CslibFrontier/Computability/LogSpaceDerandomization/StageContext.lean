@@ -219,10 +219,6 @@ structure ReserveOutputChildren (HP : FourthRootHierarchyParams 16 1 16 32 8) (P
   maximum : ℕ → ℕ → HierarchyTask.Request HP.k (Fin J) (ZMod P) →
     Environment P J → ZMod P → ℝ
 
-/-- Spectral contraction factor used by finite component-walk allocations on `Environment P J`. -/
-abbrev reserveOutputContraction (J : ℕ) : ℝ :=
-  1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)
-
 /-- Finite single-stage geometric, horizon, cutoff, bin-schedule, and kernel hypotheses for
 residual estimation on `Environment P J`. -/
 structure ResidualStage (HP : FourthRootHierarchyParams 16 1 16 32 8)
@@ -441,7 +437,7 @@ theorem input_noise_le (s : ResidualStage HP P J) (children : ReserveOutputChild
     rowNormPow 4 P (rate s.sourceExponent) s.sourceMask s.terminalMask
       (fun σ x y => s.walkSteps children steps j σ x y -
         rowSliceMean s.sourceMask s.terminalMask (s.input children j) x y) ≤
-      32 * reserveOutputContraction J ^ (2 * steps j) * s.payment :=
+      32 * walkContraction J ^ (2 * steps j) * s.payment :=
   estimatedResidualInput_noise_le HP
     (_root_.Matrix.FourthRootHierarchyParams.NormalizedRow.rank_pos HP)
     s.direction s.roles s.horizon s.level s.sourceExponent s.midpointExponent s.terminalExponent

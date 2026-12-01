@@ -178,7 +178,7 @@ theorem actualFirstSignal_noise_le_lower {q : ℕ} (hq : 0 < q)
       (actualNoiseEntry R.source R.terminal (side P ks) (side P k) Lt D ss st k G
         (firstSignalIncrement F k second) initial 0 i) ≤
       (rate k)⁻¹ ^ 4 * (32 *
-        (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps (i + 1)) *
+        walkContraction J ^ (2 * steps (i + 1)) *
         incomingMomentBudget HP D id R l bin ks km k kb ss sm st Kc binCutoff
           (raw (i + 1)) (prep (i + 1)) (maximum (i + 1)) N u) := by
   dsimp only

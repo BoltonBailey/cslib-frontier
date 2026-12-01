@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner
 -/
 -- upstream: candidate
 
-import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.BoundedLoss
+import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Sharp
 
 /-! Behavioral regressions for actual uncentered normalization: full-rank off-usage
 sensitivity and the obstruction to allowing arbitrary common first loss. -/
@@ -79,7 +79,7 @@ theorem large_off_usage_rank_changes_output
     subst y
     exact clippedError_self _ _ _ rfl rfl
   · change 0 < output HP ζ 1 (ζ*(3/4)) (firstRank univ HP.K 0 w)
-    rw [firstRank, hr, max_self, output, HP.ρ_one _ HP.η_pos.le, mul_one]
+    rw [firstRank, hr, max_self, output, entryOutput, HP.ρ_one _ HP.η_pos.le, mul_one]
     have hQ : 0 < HP.toHierarchyParams.atomCutoff 1 := by
       rw [HP.toHierarchyParams.atomCutoff_eq (by norm_num) (by
         have := Nat.cast_nonneg (α := ℝ) HP.k
@@ -109,7 +109,7 @@ theorem unbounded_loss_obstruction
       abs_zero,
       min_eq_right zero_le_one, min_eq_right he1, max_eq_left he]
   · rw [show D+1-D=1 by ring, sub_self, entry_zero HP (x := 0) HP.θ_pos.le, sub_zero]
-  · rw [output, HP.ρ_one _ HP.η_pos.le, mul_one]
+  · rw [output, entryOutput, HP.ρ_one _ HP.η_pos.le, mul_one]
     have hQ : 0 < HP.toHierarchyParams.atomCutoff 1 := by
       rw [HP.toHierarchyParams.atomCutoff_eq (by norm_num) (by
         have := Nat.cast_nonneg (α := ℝ) HP.k
@@ -152,7 +152,7 @@ theorem zero_start_nonzero_output : ∃ HP : FourthRootHierarchyParams 16 1 16 3
   change _ ∧ 0 < output HP 1 _ _ _
   rw [ha]
   refine ⟨rfl, ?_⟩
-  rw [firstRank, unit_rank_zero HP, max_self, output, HP.ρ_one _ HP.η_pos.le, mul_one]
+  rw [firstRank, unit_rank_zero HP, max_self, output, entryOutput, HP.ρ_one _ HP.η_pos.le, mul_one]
   have hQ : 0 < HP.toHierarchyParams.atomCutoff 1 := by
     rw [HP.toHierarchyParams.atomCutoff_eq (by norm_num)
       (by have := Nat.cast_nonneg (α := ℝ) HP.k; linarith)]

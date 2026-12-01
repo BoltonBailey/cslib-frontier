@@ -111,27 +111,22 @@ theorem isNontrivialFactor_of_rhoFactorLoop_eq_some {N : ℕ} {F : (ZMod N)ˣ �
   | B + 1, x, y, d, h => by
     simp only [rhoFactorLoop] at h
     split_ifs at h with h1
-    · injection h with h; subst h
-      exact ⟨Nat.gcd_dvd_right _ _, h1⟩
+    · exact Option.some.inj h ▸ ⟨Nat.gcd_dvd_right _ _, h1⟩
     · exact isNontrivialFactor_of_rhoFactorLoop_eq_some h
 
 /-- Any nontrivial factor of a semiprime `p * q` (with `p, q` prime) equals `p` or `q`. -/
 theorem eq_prime_of_isNontrivialFactor_mul {p q d : ℕ} (hp : p.Prime) (hq : q.Prime)
     (h : IsNontrivialFactor (p * q) d) : d = p ∨ d = q := by
   obtain ⟨hd, h1, hlt⟩ := h
-  have h1' : d ≠ 1 := by omega
-  have hN : d ≠ p * q := by omega
   by_cases hpd : p ∣ d
   · obtain ⟨e, rfl⟩ := hpd
-    have he : e ∣ q := (Nat.mul_dvd_mul_iff_left hp.pos).mp hd
-    rcases (Nat.dvd_prime hq).mp he with rfl | rfl
-    · left; exact mul_one p
-    · exact absurd rfl hN
-  · have hcop : Nat.Coprime p d := (Nat.Prime.coprime_iff_not_dvd hp).mpr hpd
-    have hdq : d ∣ q := hcop.symm.dvd_of_dvd_mul_left hd
-    rcases (Nat.dvd_prime hq).mp hdq with rfl | rfl
-    · exact absurd rfl h1'
-    · right; rfl
+    rcases (Nat.dvd_prime hq).mp ((Nat.mul_dvd_mul_iff_left hp.pos).mp hd) with rfl | rfl
+    · exact .inl (mul_one p)
+    · exact absurd rfl hlt.ne
+  · rcases (Nat.dvd_prime hq).mp
+        (((Nat.Prime.coprime_iff_not_dvd hp).mpr hpd).symm.dvd_of_dvd_mul_left hd) with rfl | rfl
+    · exact absurd rfl h1.ne'
+    · exact .inr rfl
 
 /-- **Semiprime soundness of `rhoFactorLoop`**: for `N = p * q` with `p, q` prime, any factor `d`
 returned by `rhoFactorLoop (p * q) F B x y` satisfies `d = p ∨ d = q`. -/
@@ -146,32 +141,22 @@ theorem rhoFactorLoop_eq_none_iff (N : ℕ) (F : (ZMod N)ˣ → (ZMod N)ˣ) :
       rhoFactorLoop N F B x y = none ↔
         ∀ t, 1 ≤ t → t ≤ B →
           ¬ IsNontrivialFactor N (rhoGcd N (F^[t] x) ((F ∘ F)^[t] y))
-  | 0, _, _ => by
-    simp only [rhoFactorLoop, true_iff]
-    intro t ht1 ht0
-    omega
+  | 0, _, _ => by simp only [rhoFactorLoop, true_iff]; omega
   | B + 1, x, y => by
     rw [rhoFactorLoop]
+    dsimp only
     split_ifs with h1
-    · constructor
-      · intro h; nomatch h
-      · intro h
-        exfalso
-        exact h 1 le_rfl (by omega) ⟨Nat.gcd_dvd_right _ _, h1⟩
+    · refine ⟨?_, fun h => (h 1 le_rfl (by omega) ⟨Nat.gcd_dvd_right _ _, h1⟩).elim⟩
+      rintro ⟨⟩
     · rw [rhoFactorLoop_eq_none_iff N F B (F x) (F (F y))]
-      have h1' : ¬ IsNontrivialFactor N (rhoGcd N (F x) (F (F y))) :=
-        fun h => h1 h.2
-      constructor
-      · intro hB t ht1 htB
-        rcases eq_or_lt_of_le ht1 with rfl | ht
-        · simpa [Function.iterate_one] using h1'
-        · obtain ⟨k, rfl⟩ : ∃ k, t = k + 1 := Nat.exists_eq_succ_of_ne_zero (by omega)
-          have := hB k (by omega) (by omega)
-          rwa [Function.iterate_succ_apply, Function.iterate_succ_apply, Function.comp_apply]
-      · intro h k hk1 hkB
-        have := h (k + 1) (by omega) (by omega)
-        rwa [Function.iterate_succ_apply, Function.iterate_succ_apply, Function.comp_apply]
-          at this
+      refine ⟨fun hB t ht1 htB => ?_, fun h k hk1 hkB => ?_⟩
+      · rcases t with _ | _ | k
+        · omega
+        · exact fun h => h1 h.2
+        · simpa only [Function.iterate_succ_apply, Function.comp_apply] using
+            hB (k + 1) (by omega) (by omega)
+      · simpa only [Function.iterate_succ_apply, Function.comp_apply] using
+          h (k + 1) (by omega) (by omega)
 
 /-- **Exact failure characterization from a common start state `x₀`**:
 `rhoFactorLoop N F B x₀ x₀ = none` if and only if no step `1 ≤ t ≤ B` produces a nontrivial GCD
@@ -194,28 +179,15 @@ theorem isNontrivialFactor_rhoGcd_of_modEq {N p : ℕ} (hpN : p ∣ N) (hp1 : 1 
     IsNontrivialFactor N (rhoGcd N a b) := by
   have ha : (a : ZMod N).val < N := ZMod.val_lt _
   have hb : (b : ZMod N).val < N := ZMod.val_lt _
-  have huv : (a : ZMod N).val ≠ (b : ZMod N).val :=
-    fun h => hne (Units.ext (ZMod.val_injective N h))
-  set z : ℤ := ((a : ZMod N).val : ℤ) - (b : ZMod N).val with hz
-  have hz0 : z ≠ 0 := by
-    intro h
-    apply huv
-    have : ((a : ZMod N).val : ℤ) = (b : ZMod N).val := by omega
-    exact_mod_cast this
-  have hzlt : z.natAbs < N := by
-    rcases Int.natAbs_eq z with h | h <;> omega
-  have hzpos : 0 < z.natAbs := Int.natAbs_pos.mpr hz0
-  have hpz : p ∣ z.natAbs := by
-    have h1 : (p : ℤ) ∣ ((b : ZMod N).val : ℤ) - (a : ZMod N).val := Nat.ModEq.dvd hmod
-    have h2 : (p : ℤ) ∣ z := by
-      have : z = -(((b : ZMod N).val : ℤ) - (a : ZMod N).val) := by rw [hz]; ring
-      rw [this]; exact dvd_neg.mpr h1
-    exact Int.ofNat_dvd_left.mp h2
-  have hpg : p ∣ rhoGcd N a b := Nat.dvd_gcd hpz hpN
-  have hgle : rhoGcd N a b ≤ z.natAbs := Nat.le_of_dvd hzpos (Nat.gcd_dvd_left _ _)
-  have hgpos : 0 < rhoGcd N a b := Nat.pos_of_dvd_of_pos (Nat.gcd_dvd_right _ _) (NeZero.pos N)
-  exact ⟨Nat.gcd_dvd_right _ _, lt_of_lt_of_le hp1 (Nat.le_of_dvd hgpos hpg),
-    lt_of_le_of_lt hgle hzlt⟩
+  set z : ℤ := ((a : ZMod N).val : ℤ) - (b : ZMod N).val
+  have hz0 : z ≠ 0 := sub_ne_zero.mpr <| mod_cast fun h => hne (Units.ext (ZMod.val_injective N h))
+  have hzlt : z.natAbs < N := by rcases Int.natAbs_eq z with h | h <;> omega
+  have hpz : p ∣ z.natAbs := Int.ofNat_dvd_left.mp <| by
+    simpa only [neg_sub] using dvd_neg.mpr (Nat.ModEq.dvd hmod)
+  exact ⟨Nat.gcd_dvd_right _ _,
+    hp1.trans_le (Nat.le_of_dvd (Nat.pos_of_dvd_of_pos (Nat.gcd_dvd_right _ _) (NeZero.pos N))
+      (Nat.dvd_gcd hpz hpN)),
+    (Nat.le_of_dvd (Int.natAbs_pos.mpr hz0) (Nat.gcd_dvd_left _ _)).trans_lt hzlt⟩
 
 /-! ### Floyd's tortoise-and-hare cycle-detection theorem -/
 
@@ -234,39 +206,29 @@ theorem floyd_cycle_modEq {N p : ℕ} {F : (ZMod N)ˣ → (ZMod N)ˣ}
     ∃ t, 1 ≤ t ∧ t ≤ j ∧
       (F^[t] x : ZMod N).val ≡ (F^[2 * t] x : ZMod N).val [MOD p] := by
   set L := j - i
-  have hLpos : 0 < L := by omega
-  have shift : ∀ m, (F^[i + m] x : ZMod N).val ≡ (F^[j + m] x : ZMod N).val [MOD p] := by
-    intro m
+  have shift (m) : (F^[i + m] x : ZMod N).val ≡ (F^[j + m] x : ZMod N).val [MOD p] := by
     induction m with
     | zero => simpa using hcoll
     | succ m ih =>
       rw [← add_assoc, ← add_assoc, Function.iterate_succ_apply', Function.iterate_succ_apply']
       exact hF _ _ ih
-  have period : ∀ c m,
+  have period (c) : ∀ m,
       (F^[i + m] x : ZMod N).val ≡ (F^[i + m + L * c] x : ZMod N).val [MOD p] := by
-    intro c
     induction c with
-    | zero => intro m; simp [Nat.ModEq.refl]
+    | zero =>
+      intro _
+      simp [Nat.ModEq.refl]
     | succ c ih =>
       intro m
-      have h1 := ih m
-      have h2 := shift (m + L * c)
-      have e1 : i + (m + L * c) = i + m + L * c := by ring
-      have e2 : j + (m + L * c) = i + m + L * (c + 1) := by
-        rw [Nat.mul_succ]; omega
-      rw [e1, e2] at h2
-      exact h1.trans h2
-  set q := i / L
-  set r := i % L
-  have hdiv : L * q + r = i := Nat.div_add_mod i L
-  have hr : r < L := Nat.mod_lt i hLpos
-  set P := L * q
-  refine ⟨P + L, by omega, by omega, ?_⟩
-  have h := period (q + 1) (L - r)
-  have e1 : i + (L - r) = P + L := by omega
-  have e2 : P + L + L * (q + 1) = 2 * (P + L) := by
-    rw [Nat.mul_succ]; omega
-  rw [e1, e2] at h
-  exact h
+      refine (ih m).trans ?_
+      simpa only [show i + (m + L * c) = i + m + L * c by ring,
+        show j + (m + L * c) = i + m + L * (c + 1) by rw [Nat.mul_succ]; omega]
+        using shift (m + L * c)
+  have hdiv := Nat.div_add_mod i L
+  have hr := Nat.mod_lt i (by omega : 0 < L)
+  refine ⟨L * (i / L) + L, by omega, by omega, ?_⟩
+  simpa only [show i + (L - i % L) = L * (i / L) + L by omega,
+    show L * (i / L) + L + L * (i / L + 1) = 2 * (L * (i / L) + L) by rw [Nat.mul_succ]; omega]
+    using period (i / L + 1) (L - i % L)
 
 end Cslib.Crypto

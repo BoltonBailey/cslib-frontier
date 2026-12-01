@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.SDiff
 public import Mathlib.Data.Fintype.Defs
@@ -54,7 +55,7 @@ Chapter I, Sections 4–8; [CLRS2009], Sections 26.1–26.2, Theorem 26.6).
 * `Cslib.Algorithms.Lean.MaxFlow.Network.IsCut`, `Network.cutCapacity`, `Network.IsMinCut`:
   vertex-partition `s`-`t` cuts and their forward capacities.
 * `Cslib.Algorithms.Lean.MaxFlow.Network.Flow.resCap`: residual arc capacity.
-* `Cslib.Algorithms.Lean.MaxFlow.pathArcs`, `Flow.IsAugmentingPath`, `Flow.bottleneck`,
+* `List.consecutivePairs`, `Flow.IsAugmentingPath`, `Flow.bottleneck`,
   `Flow.augment`: simple residual `s`-`t` augmenting paths and bottleneck flow augmentation.
 * `Cslib.Algorithms.Lean.MaxFlow.Network.Flow.reachableCut`: residual-reachability `s`-`t` cut.
 
@@ -72,10 +73,10 @@ Chapter I, Sections 4–8; [CLRS2009], Sections 26.1–26.2, Theorem 26.6).
   maximum flow and minimum `s`-`t` cut of equal value when `N.s ≠ N.t`.
 * `Cslib.Algorithms.Lean.MaxFlow.Network.Flow.value_eq_zero_of_s_eq_t`: every flow has value `0`
   when `N.s = N.t`.
-* `Cslib.Algorithms.Lean.MaxFlow.forall_mem_pathArcs_iff_isChain`, `exists_list_of_reflTransGen`,
-  `exists_nodup_list_of_reflTransGen`, `reflTransGen_of_pathArcs`: the bridge between `pathArcs`,
-  `List.IsChain` and `Relation.ReflTransGen`.
-* `Cslib.Algorithms.Lean.MaxFlow.exists_mem_pathArcs_boundary`, `exists_mem_pathArcs_snd_eq`:
+* `exists_list_of_reflTransGen`, `exists_nodup_list_of_reflTransGen`, and
+  `reflTransGen_of_pathArcs`: the bridge between consecutive pairs and relation closure, via
+  `List.isChain_iff_forall_mem_consecutivePairs`.
+* `List.exists_mem_consecutivePairs_boundary`, `List.exists_mem_consecutivePairs_snd_eq`:
   a vertex list leaving a set has a boundary arc, and every non-head vertex is entered by an arc.
 
 ## References
@@ -100,11 +101,6 @@ structure Network (V : Type*) where
   /-- Sink vertex. -/
   t : V
 
-/-- Consecutive directed arcs `(v₀, v₁), (v₁, v₂), …` along a vertex list. -/
-@[expose] def pathArcs {V : Type*} : List V → List (V × V)
-  | u :: v :: rest => (u, v) :: pathArcs (v :: rest)
-  | _ => []
-
 /-- Tail suffix of `ys` starting at the first occurrence of `x` (`[]` when `x ∉ ys`). -/
 private def suffixFrom {V : Type*} [DecidableEq V] (x : V) : List V → List V
   | [] => []
@@ -122,172 +118,31 @@ section PathLemmas
 
 variable {V : Type*}
 
-@[simp]
-theorem pathArcs_nil : pathArcs ([] : List V) = [] := rfl
-
-@[simp]
-theorem pathArcs_singleton (x : V) : pathArcs [x] = [] := rfl
-
-@[simp]
-theorem pathArcs_cons_cons (u v : V) (rest : List V) :
-    pathArcs (u :: v :: rest) = (u, v) :: pathArcs (v :: rest) := rfl
-
-theorem fst_mem_of_mem_pathArcs {p : List V} {e : V × V} (h : e ∈ pathArcs p) : e.1 ∈ p := by
-  fun_induction pathArcs p with
-  | case1 u v rest ih =>
-    rcases List.mem_cons.mp h with rfl | h'
-    · exact List.mem_cons_self
-    · exact List.mem_cons_of_mem u (ih h')
-  | case2 => simp at h
-
-theorem snd_mem_of_mem_pathArcs {p : List V} {e : V × V} (h : e ∈ pathArcs p) : e.2 ∈ p := by
-  fun_induction pathArcs p with
-  | case1 u v rest ih =>
-    rcases List.mem_cons.mp h with rfl | h'
-    · exact List.mem_cons_of_mem u List.mem_cons_self
-    · exact List.mem_cons_of_mem u (ih h')
-  | case2 => simp at h
-
-theorem pathArcs_append_singleton {p : List V} {x y : V} (hp : p ≠ [])
-    (hlast : p.getLast? = some x) :
-    pathArcs (p ++ [y]) = pathArcs p ++ [(x, y)] := by
-  induction p with
-  | nil => exact absurd rfl hp
-  | cons u rest ih =>
-    rcases rest with _ | ⟨v, rest'⟩
-    · simp only [List.getLast?_singleton, Option.some.injEq] at hlast
-      subst hlast
-      rfl
-    · simp only [List.cons_append, pathArcs_cons_cons]
-      congr 1
-      apply ih (List.cons_ne_nil v rest')
-      simpa using hlast
-
-theorem pathArcs_ne_nil_of_head?_ne_getLast? {p : List V} {s t : V} (hst : s ≠ t)
-    (hs : p.head? = some s) (ht : p.getLast? = some t) : pathArcs p ≠ [] := by
-  rcases p with _ | ⟨u, _ | ⟨v, rest⟩⟩
-  · simp at hs
-  · simp only [List.head?_cons, Option.some.injEq] at hs
-    simp only [List.getLast?_singleton, Option.some.injEq] at ht
-    exact absurd (hs.symm.trans ht) hst
-  · simp
-
-theorem length_pathArcs_add_one {p : List V} (hp : p ≠ []) :
-    (pathArcs p).length + 1 = p.length := by
-  induction p with
-  | nil => exact absurd rfl hp
-  | cons u rest ih =>
-    rcases rest with _ | ⟨v, rest'⟩
-    · rfl
-    · have hrec := ih (List.cons_ne_nil v rest')
-      simp only [pathArcs_cons_cons, List.length_cons] at hrec ⊢
-      omega
-
-theorem ne_of_mem_pathArcs {p : List V} (hp : p.Nodup) {u v : V}
-    (he : (u, v) ∈ pathArcs p) : u ≠ v := by
-  fun_induction pathArcs p with
-  | case1 x y rest ih =>
-    obtain ⟨hx, hnodup⟩ := List.nodup_cons.mp hp
-    rcases List.mem_cons.mp he with ⟨rfl, rfl⟩ | he'
-    · intro hxy
-      exact hx (hxy ▸ List.mem_cons_self)
-    · exact ih hnodup he'
-  | case2 => simp at he
-
-theorem map_fst_pathArcs_sublist (p : List V) : List.Sublist ((pathArcs p).map Prod.fst) p := by
-  fun_induction pathArcs p with
-  | case1 x y rest ih => exact List.Sublist.cons_cons x ih
-  | case2 => exact List.nil_sublist _
-
-theorem nodup_pathArcs {p : List V} (hp : p.Nodup) : (pathArcs p).Nodup :=
-  List.Nodup.of_map Prod.fst (hp.sublist (map_fst_pathArcs_sublist p))
-
-theorem not_swap_mem_pathArcs {p : List V} (hp : p.Nodup) {u v : V}
-    (he : (u, v) ∈ pathArcs p) : (v, u) ∉ pathArcs p := by
-  fun_induction pathArcs p with
-  | case1 x y rest ih =>
-    obtain ⟨hx, hnodup⟩ := List.nodup_cons.mp hp
-    simp only [List.mem_cons, Prod.mk.injEq] at he ⊢
-    intro hswap
-    rcases he with ⟨rfl, rfl⟩ | he'
-    · rcases hswap with ⟨hxy, _⟩ | hswap'
-      · exact hx (hxy ▸ List.mem_cons_self)
-      · exact hx (snd_mem_of_mem_pathArcs hswap')
-    · rcases hswap with ⟨rfl, rfl⟩ | hswap'
-      · exact hx (snd_mem_of_mem_pathArcs he')
-      · exact ih hnodup he' hswap'
-  | case2 => simp at he
-
-/-- The consecutive pairs of `p` are all `r`-steps iff `p` is an `r`-chain (`List.IsChain`). -/
-theorem forall_mem_pathArcs_iff_isChain {r : V → V → Prop} :
-    ∀ {p : List V}, (∀ e ∈ pathArcs p, r e.1 e.2) ↔ p.IsChain r
-  | [] => by simp [pathArcs_nil]
-  | [x] => by simp [pathArcs_singleton]
-  | x :: y :: rest => by
-    rw [pathArcs_cons_cons, List.forall_mem_cons, List.isChain_cons_cons,
-      forall_mem_pathArcs_iff_isChain]
-
 /-- A reflexive–transitive chain of `r`-steps from `u` to `v` is realized by a vertex list from `u`
 to `v` whose consecutive pairs are `r`-steps (`List.exists_isChain_ne_nil_of_relationReflTransGen`
-in `pathArcs` form). -/
+in `List.consecutivePairs` form). -/
 theorem exists_list_of_reflTransGen {r : V → V → Prop} {u v : V}
     (h : Relation.ReflTransGen r u v) :
-    ∃ p : List V, p.head? = some u ∧ p.getLast? = some v ∧ ∀ e ∈ pathArcs p, r e.1 e.2 := by
+    ∃ p : List V, p.head? = some u ∧ p.getLast? = some v ∧ ∀ e ∈ p.consecutivePairs, r e.1 e.2 := by
   obtain ⟨p, hne, hc, hu, hv⟩ := List.exists_isChain_ne_nil_of_relationReflTransGen h
   exact ⟨p, by rw [List.head?_eq_some_head hne, hu], by rw [List.getLast?_eq_some_getLast hne, hv],
-    forall_mem_pathArcs_iff_isChain.mpr hc⟩
+    List.isChain_iff_forall_mem_consecutivePairs.mp hc⟩
 
 /-- A vertex list from `u` to `v` whose consecutive pairs are `r`-steps gives a
 reflexive–transitive chain of `r`-steps (`List.relationReflTransGen_of_exists_isChain` in
-`pathArcs` form). -/
+`List.consecutivePairs` form). -/
 theorem reflTransGen_of_pathArcs {r : V → V → Prop} {p : List V} {u v : V}
-    (hu : p.head? = some u) (hv : p.getLast? = some v) (hp : ∀ e ∈ pathArcs p, r e.1 e.2) :
+    (hu : p.head? = some u) (hv : p.getLast? = some v) (hp : ∀ e ∈ p.consecutivePairs, r e.1 e.2) :
     Relation.ReflTransGen r u v := by
   have hne : p ≠ [] := by grind
   rw [List.head?_eq_some_head hne, Option.some.injEq] at hu
   rw [List.getLast?_eq_some_getLast hne, Option.some.injEq] at hv
   subst hu hv
-  exact List.relationReflTransGen_of_exists_isChain p (forall_mem_pathArcs_iff_isChain.mp hp) hne
-
-/-- A vertex list starting inside a predicate `S` and ending outside it has a consecutive arc
-leaving `S`. -/
-theorem exists_mem_pathArcs_boundary (S : V → Prop) :
-    ∀ {p : List V} {s t : V}, p.head? = some s → p.getLast? = some t → S s → ¬ S t →
-      ∃ e ∈ pathArcs p, S e.1 ∧ ¬ S e.2
-  | [], _, _, hs, _, _, _ => by simp at hs
-  | [x], s, t, hs, ht, hSs, hSt => by
-    simp only [List.head?_cons, Option.some.injEq] at hs
-    simp only [List.getLast?_singleton, Option.some.injEq] at ht
-    subst hs ht
-    exact absurd hSs hSt
-  | x :: y :: rest, s, t, hs, ht, hSs, hSt => by
-    simp only [List.head?_cons, Option.some.injEq] at hs
-    subst hs
-    by_cases hy : S y
-    · obtain ⟨e, he, hSe⟩ :=
-        exists_mem_pathArcs_boundary S (p := y :: rest) rfl (by simpa using ht) hy hSt
-      exact ⟨e, by simp [he], hSe⟩
-    · exact ⟨(x, y), by simp, hSs, hy⟩
-
-/-- Every vertex of a vertex list other than its head is entered by a consecutive arc. -/
-theorem exists_mem_pathArcs_snd_eq :
-    ∀ {p : List V} {v : V}, v ∈ p → p.head? ≠ some v → ∃ u, (u, v) ∈ pathArcs p
-  | [], _, hv, _ => by simp at hv
-  | [x], v, hv, hh => by
-    rw [List.mem_singleton] at hv
-    subst hv
-    exact (hh rfl).elim
-  | x :: y :: rest, v, hv, hh => by
-    by_cases hyv : y = v
-    · subst hyv
-      exact ⟨x, by simp⟩
-    · have hv' : v ∈ y :: rest := by grind
-      obtain ⟨u, hu⟩ := exists_mem_pathArcs_snd_eq (p := y :: rest) hv'
-        (by simpa using hyv)
-      exact ⟨u, by simp [hu]⟩
+  exact List.relationReflTransGen_of_exists_isChain p
+    (List.isChain_iff_forall_mem_consecutivePairs.mpr hp) hne
 
 private theorem pathArcs_suffix {l₁ l₂ : List V} (h : l₁ <:+ l₂) :
-    pathArcs l₁ <:+ pathArcs l₂ := by
+    l₁.consecutivePairs <:+ l₂.consecutivePairs := by
   obtain ⟨pre, rfl⟩ := h
   induction pre with
   | nil => exact List.suffix_refl _
@@ -296,7 +151,7 @@ private theorem pathArcs_suffix {l₁ l₂ : List V} (h : l₁ <:+ l₂) :
     simp only [List.cons_append]
     rcases htail : pre' ++ l₁ with _ | ⟨b, rest⟩
     · exact List.suffix_refl []
-    · exact List.suffix_cons (a, b) (pathArcs (b :: rest))
+    · exact List.suffix_cons (a, b) (List.consecutivePairs (b :: rest))
 
 private theorem suffixFrom_eq_cons_and_suffix [DecidableEq V] {ys : List V} {x : V} (hx : x ∈ ys) :
     ∃ rest, suffixFrom x ys = x :: rest ∧ (x :: rest) <:+ ys := by
@@ -332,6 +187,7 @@ theorem getLast?_loopErase [DecidableEq V] (p : List V) :
         rw [hnil] at hhead
         simp at hhead
       rw [loopErase]
+      dsimp only
       split_ifs with hx
       · obtain ⟨rest, hdrop, hsuf⟩ := suffixFrom_eq_cons_and_suffix hx
         obtain ⟨pre, hpre⟩ := hsuf
@@ -351,16 +207,17 @@ theorem nodup_loopErase [DecidableEq V] (p : List V) : (loopErase p).Nodup := by
   | case3 x xs ys hx ih => exact List.nodup_cons.mpr ⟨hx, ih⟩
 
 theorem mem_pathArcs_loopErase [DecidableEq V] {p : List V} {e : V × V}
-    (he : e ∈ pathArcs (loopErase p)) : e ∈ pathArcs p := by
+    (he : e ∈ List.consecutivePairs (loopErase p)) : e ∈ p.consecutivePairs := by
   induction p with
   | nil => simp [loopErase] at he
   | cons x xs ih =>
     rw [loopErase] at he
+    dsimp only at he
     split_ifs at he with hx
     · obtain ⟨rest, hdrop, hsuf⟩ := suffixFrom_eq_cons_and_suffix hx
       rw [hdrop] at he
-      have he_ys : e ∈ pathArcs (loopErase xs) := (pathArcs_suffix hsuf).subset he
-      have he_xs : e ∈ pathArcs xs := ih he_ys
+      have he_ys : e ∈ List.consecutivePairs (loopErase xs) := (pathArcs_suffix hsuf).subset he
+      have he_xs : e ∈ xs.consecutivePairs := ih he_ys
       rcases xs with _ | ⟨y, xs'⟩
       · simp at he_xs
       · exact List.mem_cons_of_mem (x, y) he_xs
@@ -373,7 +230,7 @@ theorem mem_pathArcs_loopErase [DecidableEq V] {p : List V} {e : V × V}
         · rw [hys] at hhead he
           simp only [List.head?_cons, Option.some.injEq] at hhead
           subst hhead
-          simp only [pathArcs_cons_cons, List.mem_cons] at he ⊢
+          simp only [List.consecutivePairs_cons_cons, List.mem_cons] at he ⊢
           rcases he with rfl | he'
           · exact .inl rfl
           · exact .inr (ih (hys ▸ he'))
@@ -392,7 +249,7 @@ vertex list from `u` to `v` whose consecutive pairs are `r`-steps (loop erasure)
 theorem exists_nodup_list_of_reflTransGen {r : V → V → Prop} {u v : V}
     (h : Relation.ReflTransGen r u v) :
     ∃ p : List V, p.Nodup ∧ p.head? = some u ∧ p.getLast? = some v ∧
-      ∀ e ∈ pathArcs p, r e.1 e.2 := by
+      ∀ e ∈ p.consecutivePairs, r e.1 e.2 := by
   classical
   obtain ⟨p, hs, ht, harcs⟩ := exists_list_of_reflTransGen h
   exact ⟨loopErase p, nodup_loopErase p, by rw [head?_loopErase, hs],
@@ -402,32 +259,13 @@ private theorem sum_ite_mem_fst [Fintype V] [DecidableEq V] {q : List (V × V)} 
     (u : V) :
     (∑ v : V, if (u, v) ∈ q then (1 : ℤ) else 0) =
       (q.map fun e => if e.1 = u then (1 : ℤ) else 0).sum := by
-  induction q with
-  | nil => simp
-  | cons e q' ih =>
-    rcases e with ⟨a, b⟩
-    obtain ⟨hab, hq'⟩ := List.nodup_cons.mp hq
-    have hsplit : ∀ v : V,
-        (if (u, v) ∈ (a, b) :: q' then (1 : ℤ) else 0) =
-          (if u = a ∧ v = b then 1 else 0) + (if (u, v) ∈ q' then 1 else 0) := by
-      intro v
-      simp only [List.mem_cons, Prod.mk.injEq]
-      by_cases huv : u = a ∧ v = b
-      · rcases huv with ⟨rfl, rfl⟩
-        simp [hab]
-      · simp [huv]
-    simp only [hsplit, Finset.sum_add_distrib, List.map_cons, List.sum_cons, ih hq']
-    congr 1
-    rw [Finset.sum_eq_single b]
-    · by_cases hua : u = a
-      · subst hua
-        simp
-      · have hne : a ≠ u := fun h => hua h.symm
-        simp [hua, hne]
-    · intro v _ hvb
-      simp [hvb]
-    · intro hb
-      exact absurd (Finset.mem_univ b) hb
+  rw [← List.sum_toFinset _ hq, ← Finset.sum_filter, ← Finset.sum_filter]
+  refine Finset.sum_bij (fun v _ => (u, v)) (fun _ hv => by simpa using hv)
+    (fun _ _ _ _ h => congrArg Prod.snd h) ?_ (fun _ _ => rfl)
+  rintro ⟨a, b⟩ h
+  simp only [Finset.mem_filter, List.mem_toFinset] at h
+  obtain ⟨hm, rfl⟩ := h
+  exact ⟨b, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hm⟩, rfl⟩
 
 /-- The in-arc count of `u` in `q`, obtained from `sum_ite_mem_fst` on the reversed arcs. -/
 private theorem sum_ite_mem_snd [Fintype V] [DecidableEq V] {q : List (V × V)} (hq : q.Nodup)
@@ -441,7 +279,7 @@ private theorem sum_ite_mem_snd [Fintype V] [DecidableEq V] {q : List (V × V)} 
 
 private theorem map_pathArcs_sub_sum [DecidableEq V] {p : List V} {s t : V}
     (hs : p.head? = some s) (ht : p.getLast? = some t) (u : V) :
-    ((pathArcs p).map fun e =>
+    ((p.consecutivePairs).map fun e =>
       (if e.1 = u then (1 : ℤ) else 0) - (if e.2 = u then 1 else 0)).sum =
       (if s = u then 1 else 0) - (if t = u then 1 else 0) := by
   induction p generalizing s with
@@ -453,70 +291,25 @@ private theorem map_pathArcs_sub_sum [DecidableEq V] {p : List V} {s t : V}
     · simp only [List.getLast?_singleton, Option.some.injEq] at ht
       subst ht
       simp
-    · simp only [pathArcs_cons_cons, List.map_cons, List.sum_cons]
+    · simp only [List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons]
       have hrec := ih (s := y) rfl (by simpa using ht)
       omega
 
 theorem sum_pathArcs_sign [Fintype V] [DecidableEq V] {p : List V} {s t : V}
     (hp : p.Nodup) (hs : p.head? = some s) (ht : p.getLast? = some t) (u : V) :
-    (∑ v : V, ((if (u, v) ∈ pathArcs p then (1 : ℤ) else 0) -
-      (if (v, u) ∈ pathArcs p then (1 : ℤ) else 0))) =
+    (∑ v : V, ((if (u, v) ∈ p.consecutivePairs then (1 : ℤ) else 0) -
+      (if (v, u) ∈ p.consecutivePairs then (1 : ℤ) else 0))) =
       (if s = u then 1 else 0) - (if t = u then 1 else 0) := by
-  have hnodup := nodup_pathArcs hp
-  rw [Finset.sum_sub_distrib, sum_ite_mem_fst hnodup u, sum_ite_mem_snd hnodup u]
-  have hmap :
-      ((pathArcs p).map fun e => if e.1 = u then (1 : ℤ) else 0).sum -
-        ((pathArcs p).map fun e => if e.2 = u then (1 : ℤ) else 0).sum =
-      ((pathArcs p).map fun e =>
-        (if e.1 = u then (1 : ℤ) else 0) - (if e.2 = u then 1 else 0)).sum := by
-    induction pathArcs p with
-    | nil => simp
-    | cons e es ihe =>
-      simp only [List.map_cons, List.sum_cons]
-      omega
-  rw [hmap, map_pathArcs_sub_sum hs ht u]
+  have hnodup := List.Nodup.consecutivePairs hp
+  rw [Finset.sum_sub_distrib, sum_ite_mem_fst hnodup u, sum_ite_mem_snd hnodup u,
+    ← map_pathArcs_sub_sum hs ht u]
+  induction p.consecutivePairs with
+  | nil => simp
+  | cons _ _ ih =>
+    simp only [List.map_cons, List.sum_cons]
+    omega
 
 end PathLemmas
-
-section FoldMin
-
-/-- Folding `min ∘ w` over a list never exceeds the initial accumulator `init`. -/
-theorem foldl_min_le_init {α : Type*} (w : α → ℕ) (es : List α) (init : ℕ) :
-    es.foldl (fun acc a => min acc (w a)) init ≤ init := by
-  induction es generalizing init with
-  | nil => exact le_rfl
-  | cons a es' ih => exact le_trans (ih (min init (w a))) (Nat.min_le_left init (w a))
-
-/-- Folding `min ∘ w` over a list is at most `w x` for every element `x ∈ es`. -/
-theorem foldl_min_le_mem {α : Type*} (w : α → ℕ) {es : List α} (init : ℕ) {x : α}
-    (hx : x ∈ es) :
-    es.foldl (fun acc a => min acc (w a)) init ≤ w x := by
-  induction es generalizing init with
-  | nil => simp at hx
-  | cons a es' ih =>
-    rcases List.mem_cons.mp hx with rfl | hx'
-    · exact le_trans (foldl_min_le_init w es' (min init (w x))) (Nat.min_le_right init (w x))
-    · exact ih (min init (w a)) hx'
-
-/-- Folding `min ∘ w` over `es` from `init` equals either `init` or `w x` for some `x ∈ es`. -/
-theorem foldl_min_eq_init_or_mem {α : Type*} (w : α → ℕ) (es : List α) (init : ℕ) :
-    es.foldl (fun acc a => min acc (w a)) init = init ∨
-      ∃ x ∈ es, es.foldl (fun acc a => min acc (w a)) init = w x := by
-  induction es generalizing init with
-  | nil => exact .inl rfl
-  | cons a es' ih =>
-    simp only [List.foldl_cons]
-    by_cases hle : init ≤ w a
-    · rw [Nat.min_eq_left hle]
-      rcases ih init with hinit | ⟨x, hx, heq⟩
-      · exact .inl hinit
-      · exact .inr ⟨x, List.mem_cons_of_mem a hx, heq⟩
-    · rw [Nat.min_eq_right (Nat.le_of_not_le hle)]
-      rcases ih (w a) with hinit | ⟨x, hx, heq⟩
-      · exact .inr ⟨a, List.mem_cons_self, hinit⟩
-      · exact .inr ⟨x, List.mem_cons_of_mem a hx, heq⟩
-
-end FoldMin
 
 namespace Network
 
@@ -625,20 +418,9 @@ theorem value_eq_netFlow_across_cut [DecidableEq V] (f : N.Flow) {S : Finset V} 
         (∑ u ∈ S, ∑ v ∈ Finset.univ \ S, (f v u : ℤ)) := by
   have hval : f.value = ∑ u ∈ S, f.netOut u := by
     symm
-    refine Finset.sum_eq_single N.s (fun u hu hus => ?_) (fun hs => absurd hS.1 hs)
-    have hut : u ≠ N.t := fun h => hS.2 (h ▸ hu)
-    exact f.netOut_eq_zero hus hut
-  rw [hval]
-  simp only [netOut]
-  rw [Finset.sum_sub_distrib]
-  have hsplit₁ : ∑ u ∈ S, ∑ v, (f u v : ℤ) =
-      (∑ u ∈ S, ∑ v ∈ S, (f u v : ℤ)) + (∑ u ∈ S, ∑ v ∈ Finset.univ \ S, (f u v : ℤ)) := by
-    rw [← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun u _ => sum_univ_eq_add_sdiff S _
-  have hsplit₂ : ∑ u ∈ S, ∑ v, (f v u : ℤ) =
-      (∑ u ∈ S, ∑ v ∈ S, (f v u : ℤ)) + (∑ u ∈ S, ∑ v ∈ Finset.univ \ S, (f v u : ℤ)) := by
-    rw [← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun u _ => sum_univ_eq_add_sdiff S _
+    exact Finset.sum_eq_single N.s (fun u hu hus => f.netOut_eq_zero hus (fun h => hS.2 (h ▸ hu)))
+      (fun hs => absurd hS.1 hs)
+  simp only [hval, netOut, Finset.sum_sub_distrib, sum_univ_eq_add_sdiff S, Finset.sum_add_distrib]
   have hcomm : (∑ u ∈ S, ∑ v ∈ S, (f v u : ℤ)) = ∑ u ∈ S, ∑ v ∈ S, (f u v : ℤ) :=
     Finset.sum_comm
   omega
@@ -688,7 +470,7 @@ theorem resCap_le_cap_add_cap (f : N.Flow) (u v : V) :
 `N.t` whose consecutive arcs all have positive residual capacity. -/
 @[expose] def IsAugmentingPath (f : N.Flow) (p : List V) : Prop :=
   p.Nodup ∧ p.head? = some N.s ∧ p.getLast? = some N.t ∧
-    ∀ e ∈ pathArcs p, 0 < f.resCap e.1 e.2
+    ∀ e ∈ p.consecutivePairs, 0 < f.resCap e.1 e.2
 
 theorem IsAugmentingPath.nodup {f : N.Flow} {p : List V} (hp : f.IsAugmentingPath p) :
     p.Nodup :=
@@ -703,7 +485,7 @@ theorem IsAugmentingPath.getLast? {f : N.Flow} {p : List V} (hp : f.IsAugmenting
   let ⟨_, _, h, _⟩ := hp; h
 
 theorem IsAugmentingPath.pos_resCap {f : N.Flow} {p : List V} (hp : f.IsAugmentingPath p)
-    {e : V × V} (he : e ∈ pathArcs p) : 0 < f.resCap e.1 e.2 :=
+    {e : V × V} (he : e ∈ p.consecutivePairs) : 0 < f.resCap e.1 e.2 :=
   let ⟨_, _, _, h⟩ := hp; h e he
 
 instance instDecidableIsAugmentingPath [DecidableEq V] (f : N.Flow) (p : List V) :
@@ -711,40 +493,38 @@ instance instDecidableIsAugmentingPath [DecidableEq V] (f : N.Flow) (p : List V)
   unfold IsAugmentingPath
   infer_instance
 
-/-- Bottleneck residual capacity along vertex list `p` (`0` when `pathArcs p` is empty). -/
+/-- Bottleneck residual capacity along vertex list `p` (`0` when `p.consecutivePairs` is empty). -/
 @[expose] def bottleneck (f : N.Flow) (p : List V) : ℕ :=
-  match pathArcs p with
+  match p.consecutivePairs with
   | [] => 0
   | e :: es => es.foldl (fun acc b => min acc (f.resCap b.1 b.2)) (f.resCap e.1 e.2)
 
-theorem bottleneck_le_resCap (f : N.Flow) {p : List V} {e : V × V} (he : e ∈ pathArcs p) :
-    f.bottleneck p ≤ f.resCap e.1 e.2 := by
+private theorem bottleneck_eq_min (f : N.Flow) {p : List V} (hp : p.consecutivePairs ≠ []) :
+    f.bottleneck p = (p.consecutivePairs.map fun e => f.resCap e.1 e.2).min
+      (fun h => hp (List.map_eq_nil_iff.mp h)) := by
   unfold bottleneck
-  rcases h : pathArcs p with _ | ⟨e₀, es⟩
-  · rw [h] at he
-    simp at he
-  · dsimp only
-    rw [h] at he
-    rcases List.mem_cons.mp he with rfl | he'
-    · exact foldl_min_le_init (fun b : V × V => f.resCap b.1 b.2) es (f.resCap e.1 e.2)
-    · exact foldl_min_le_mem (fun b : V × V => f.resCap b.1 b.2) (f.resCap e₀.1 e₀.2) he'
+  revert hp
+  cases p.consecutivePairs with
+  | nil => exact fun hp => (hp rfl).elim
+  | cons e es =>
+    intro _
+    exact (List.foldl_map (f := fun b : V × V => f.resCap b.1 b.2) (g := min)).symm
+
+theorem bottleneck_le_resCap (f : N.Flow) {p : List V} {e : V × V} (he : e ∈ p.consecutivePairs) :
+    f.bottleneck p ≤ f.resCap e.1 e.2 := by
+  rw [bottleneck_eq_min f (List.ne_nil_of_mem he)]
+  exact List.min_le_of_mem (List.mem_map_of_mem he)
 
 theorem exists_mem_pathArcs_resCap_eq_bottleneck (f : N.Flow) {p : List V}
-    (hp : pathArcs p ≠ []) :
-    ∃ e ∈ pathArcs p, f.resCap e.1 e.2 = f.bottleneck p := by
-  unfold bottleneck
-  rcases h : pathArcs p with _ | ⟨e₀, es⟩
-  · exact absurd h hp
-  · dsimp only
-    rcases foldl_min_eq_init_or_mem (fun b : V × V => f.resCap b.1 b.2) es
-        (f.resCap e₀.1 e₀.2) with hinit | ⟨e, he, heq⟩
-    · exact ⟨e₀, List.mem_cons_self, hinit.symm⟩
-    · exact ⟨e, List.mem_cons_of_mem e₀ he, heq.symm⟩
+    (hp : p.consecutivePairs ≠ []) :
+    ∃ e ∈ p.consecutivePairs, f.resCap e.1 e.2 = f.bottleneck p := by
+  rw [bottleneck_eq_min f hp]
+  exact List.mem_map.mp (List.min_mem _)
 
 theorem bottleneck_pos (f : N.Flow) (hst : N.s ≠ N.t) {p : List V} (hp : f.IsAugmentingPath p) :
     0 < f.bottleneck p := by
   obtain ⟨_, hs, ht, hpos⟩ := hp
-  have hne := pathArcs_ne_nil_of_head?_ne_getLast? hst hs ht
+  have hne := List.consecutivePairs_ne_nil_of_head?_ne_getLast? hst hs ht
   obtain ⟨e, he, heq⟩ := f.exists_mem_pathArcs_resCap_eq_bottleneck hne
   rw [← heq]
   exact hpos e he
@@ -752,9 +532,9 @@ theorem bottleneck_pos (f : N.Flow) (hst : N.s ≠ N.t) {p : List V} (hp : f.IsA
 /-- Pointwise arc-flow update pushing `δ` units along simple path `p` (cancelling reverse flow
 first before adding forward flow). -/
 @[expose] def augmentFun [DecidableEq V] (f : N.Flow) (p : List V) (δ : ℕ) (u v : V) : ℕ :=
-  if (u, v) ∈ pathArcs p then
+  if (u, v) ∈ p.consecutivePairs then
     f u v + (δ - min δ (f v u))
-  else if (v, u) ∈ pathArcs p then
+  else if (v, u) ∈ p.consecutivePairs then
     f u v - min δ (f u v)
   else
     f u v
@@ -763,14 +543,14 @@ private theorem augmentFun_sub_eq [DecidableEq V] (f : N.Flow) {p : List V} (hp 
     (δ : ℕ) (u v : V) :
     (f.augmentFun p δ u v : ℤ) - (f.augmentFun p δ v u : ℤ) =
       ((f u v : ℤ) - (f v u : ℤ)) +
-        (δ : ℤ) * ((if (u, v) ∈ pathArcs p then 1 else 0) -
-          (if (v, u) ∈ pathArcs p then 1 else 0)) := by
+        (δ : ℤ) * ((if (u, v) ∈ p.consecutivePairs then 1 else 0) -
+          (if (v, u) ∈ p.consecutivePairs then 1 else 0)) := by
   unfold augmentFun
-  by_cases huv : (u, v) ∈ pathArcs p
-  · have hvu : (v, u) ∉ pathArcs p := not_swap_mem_pathArcs hp huv
+  by_cases huv : (u, v) ∈ p.consecutivePairs
+  · have hvu : (v, u) ∉ p.consecutivePairs := List.not_swap_mem_consecutivePairs hp huv
     simp only [huv, hvu, ↓reduceIte]
     omega
-  · by_cases hvu : (v, u) ∈ pathArcs p
+  · by_cases hvu : (v, u) ∈ p.consecutivePairs
     · simp only [huv, hvu, ↓reduceIte]
       omega
     · simp [huv, hvu]
@@ -779,7 +559,7 @@ private theorem augmentFun_sub_eq [DecidableEq V] (f : N.Flow) {p : List V} (hp 
 arc of `p`. -/
 @[expose] def augment [DecidableEq V] (f : N.Flow) (p : List V) (hp : p.Nodup)
     (hs : p.head? = some N.s) (ht : p.getLast? = some N.t) (δ : ℕ)
-    (hδ : ∀ e ∈ pathArcs p, δ ≤ f.resCap e.1 e.2) : N.Flow where
+    (hδ : ∀ e ∈ p.consecutivePairs, δ ≤ f.resCap e.1 e.2) : N.Flow where
   toFun := f.augmentFun p δ
   le_cap u v := by
     unfold augmentFun
@@ -807,7 +587,7 @@ arc of `p`. -/
 
 theorem value_augment [DecidableEq V] (f : N.Flow) (hst : N.s ≠ N.t) {p : List V}
     (hp : p.Nodup) (hs : p.head? = some N.s) (ht : p.getLast? = some N.t) (δ : ℕ)
-    (hδ : ∀ e ∈ pathArcs p, δ ≤ f.resCap e.1 e.2) :
+    (hδ : ∀ e ∈ p.consecutivePairs, δ ≤ f.resCap e.1 e.2) :
     (f.augment p hp hs ht δ hδ).value = f.value + (δ : ℤ) := by
   have hts : N.t ≠ N.s := hst.symm
   rw [value, netOut_eq_sum_sub]
@@ -822,27 +602,23 @@ theorem value_augment [DecidableEq V] (f : N.Flow) (hst : N.s ≠ N.t) {p : List
 
 theorem resCap_augment [DecidableEq V] (f : N.Flow) {p : List V}
     (hp : p.Nodup) (hs : p.head? = some N.s) (ht : p.getLast? = some N.t) (δ : ℕ)
-    (hδ : ∀ e ∈ pathArcs p, δ ≤ f.resCap e.1 e.2) (u v : V) :
+    (hδ : ∀ e ∈ p.consecutivePairs, δ ≤ f.resCap e.1 e.2) (u v : V) :
     (f.augment p hp hs ht δ hδ).resCap u v =
-      if (u, v) ∈ pathArcs p then f.resCap u v - δ
-      else if (v, u) ∈ pathArcs p then f.resCap u v + δ
+      if (u, v) ∈ p.consecutivePairs then f.resCap u v - δ
+      else if (v, u) ∈ p.consecutivePairs then f.resCap u v + δ
       else f.resCap u v := by
   have hcoe₁ := (f.augment p hp hs ht δ hδ).resCap_coe u v
   have hcoe₂ := f.resCap_coe u v
   have hdiff := f.augmentFun_sub_eq hp δ u v
-  change ((f.augment p hp hs ht δ hδ).resCap u v : ℤ) = _ at hcoe₁
-  have hfun : (f.augment p hp hs ht δ hδ : V → V → ℕ) = f.augmentFun p δ := rfl
-  rw [hfun] at hcoe₁
-  by_cases huv : (u, v) ∈ pathArcs p
-  · have hvu : (v, u) ∉ pathArcs p := not_swap_mem_pathArcs hp huv
+  change ((f.augment p hp hs ht δ hδ).resCap u v : ℤ) =
+    (N.cap u v : ℤ) - ((f.augmentFun p δ u v : ℤ) - (f.augmentFun p δ v u : ℤ)) at hcoe₁
+  by_cases huv : (u, v) ∈ p.consecutivePairs
+  · have hvu : (v, u) ∉ p.consecutivePairs := List.not_swap_mem_consecutivePairs hp huv
     have hle := hδ (u, v) huv
     simp only [huv, hvu, ↓reduceIte] at hdiff ⊢
     omega
-  · by_cases hvu : (v, u) ∈ pathArcs p
-    · simp only [huv, hvu, ↓reduceIte] at hdiff ⊢
-      omega
-    · simp only [huv, hvu, ↓reduceIte] at hdiff ⊢
-      omega
+  · by_cases hvu : (v, u) ∈ p.consecutivePairs <;>
+      simp only [huv, hvu, ↓reduceIte] at hdiff ⊢ <;> omega
 
 /-- Bottleneck augmentation along an augmenting path `p`. -/
 @[expose] def augmentByBottleneck [DecidableEq V] (f : N.Flow) (p : List V)
@@ -1058,64 +834,30 @@ theorem Flow.isMaxFlow_ofReindex [Fintype V] [Fintype W] (e : V ≃ W) {N : Netw
 
 theorem isCut_cutOfReindex [Fintype V] [DecidableEq W] (e : V ≃ W) {N : Network V}
     {S : Finset W} (hS : (N.reindex e).IsCut S) : N.IsCut (cutOfReindex e S) := by
-  refine ⟨?_, ?_⟩
-  · simp only [cutOfReindex, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact hS.1
-  · simp only [cutOfReindex, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact hS.2
+  simpa [IsCut, cutOfReindex, reindex] using hS
 
 theorem cutCapacity_cutOfReindex [Fintype V] [Fintype W] [DecidableEq V] [DecidableEq W]
     (e : V ≃ W) (N : Network V) (S : Finset W) :
     N.cutCapacity (cutOfReindex e S) = (N.reindex e).cutCapacity S := by
-  have hL :
-      N.cutCapacity (cutOfReindex e S) =
-        ∑ u : V, ∑ v : V, if e u ∈ S ∧ e v ∉ S then N.cap u v else 0 := by
-    unfold cutCapacity cutOfReindex
-    rw [Finset.sum_filter]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    by_cases hu : e u ∈ S
-    · simp only [hu, ↓reduceIte, true_and]
-      have hsdiff : Finset.univ \ Finset.univ.filter (fun v : V => e v ∈ S) =
-          Finset.univ.filter (fun v : V => e v ∉ S) := by
-        ext v
-        simp
-      rw [hsdiff, Finset.sum_filter]
-    · simp [hu]
-  have hR :
-      (N.reindex e).cutCapacity S =
-        ∑ x : W, ∑ y : W, if x ∈ S ∧ y ∉ S then N.cap (e.symm x) (e.symm y) else 0 := by
-    unfold cutCapacity reindex
-    have hsdiff : Finset.univ \ S = Finset.univ.filter (fun y : W => y ∉ S) := by
-      ext y
-      simp
-    have hmem : S = Finset.univ.filter (fun x : W => x ∈ S) := by
-      ext x
-      simp
-    rw [hsdiff]
-    conv_lhs => rw [hmem]
-    rw [Finset.sum_filter]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    by_cases hx : x ∈ S
-    · simp [hx, Finset.sum_filter]
-    · simp [hx]
-  rw [hL, hR, ← e.sum_comp]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  rw [← e.sum_comp]
-  simp
+  have hcut : cutOfReindex e S = S.map e.symm.toEmbedding := by
+    ext u
+    simp [cutOfReindex, Finset.mem_map_equiv]
+  have hsdiff : Finset.univ \ cutOfReindex e S = (Finset.univ \ S).map e.symm.toEmbedding := by
+    ext v
+    simp [cutOfReindex, Finset.mem_map_equiv]
+  rw [cutCapacity, hsdiff, hcut]
+  simp [cutCapacity, reindex, Finset.sum_map]
 
 theorem isMinCut_cutOfReindex [Fintype V] [Fintype W] [DecidableEq V] [DecidableEq W]
     (e : V ≃ W) {N : Network V} {S : Finset W} (hS : (N.reindex e).IsMinCut S) :
     N.IsMinCut (cutOfReindex e S) := by
   refine ⟨isCut_cutOfReindex e hS.1, fun T hT => ?_⟩
   have hT' : (N.reindex e).IsCut (T.map e.toEmbedding) := by
-    simp only [IsCut, reindex, Finset.mem_map_equiv, Equiv.symm_apply_apply]
-    exact hT
-  have h := hS.2 _ hT'
-  rw [← cutCapacity_cutOfReindex, ← cutCapacity_cutOfReindex] at h
+    simpa [IsCut, reindex, Finset.mem_map_equiv] using hT
   have hround : cutOfReindex e (T.map e.toEmbedding) = T := by
     ext x
     simp [cutOfReindex]
-  rwa [hround] at h
+  simpa only [← cutCapacity_cutOfReindex e N, hround] using hS.2 _ hT'
 
 end Reindex
 

@@ -104,9 +104,9 @@ theorem realize_unfoldSymbols
   | equal s t =>
     simp only [unfoldSymbols, BoundedFormula.Realize, Term.realize_substFunc hc]
   | @rel k l R ts =>
-    have h0 : xs ∘ (Fin.natAdd k : Fin 0 → Fin (k + 0)) = default := Subsingleton.elim _ _
-    have h1 : Sum.elim v (xs ∘ Fin.castAdd 0) ∘ id = Sum.elim v xs := rfl
-    rw [unfoldSymbols, BoundedFormula.realize_relabel, h0, h1, BoundedFormula.realize_subst]
+    rw [unfoldSymbols, BoundedFormula.realize_relabel,
+      Unique.eq_default (xs ∘ (Fin.natAdd k : Fin 0 → Fin (k + 0))),
+      BoundedFormula.realize_subst]
     refine (hrf R _).trans ?_
     simp only [Term.realize_substFunc hc]
     rfl

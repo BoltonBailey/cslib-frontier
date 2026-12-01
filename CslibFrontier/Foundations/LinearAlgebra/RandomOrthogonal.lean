@@ -141,9 +141,7 @@ private theorem eq_zero_or_eq_of_forall_mem_orth {a w : Fin n → ZMod 2}
   rw [orth, LinearMap.BilinForm.orthogonal_orthogonal nondegenerate_dotForm isRefl_dotForm,
     Submodule.mem_span_singleton] at hw'
   obtain ⟨c, rfl⟩ := hw'
-  rcases (by decide : ∀ c : ZMod 2, c = 0 ∨ c = 1) c with h | h
-  · left; rw [h, zero_smul]
-  · right; rw [h, one_smul]
+  rcases (by decide : ∀ c : ZMod 2, c = 0 ∨ c = 1) c with rfl | rfl <;> simp
 
 /-- **Arora–Barak, Exercise 20.5** (web draft 2007-01-08, p. 431/447), with the hypothesis
 `a ≠ 0` it needs. For nonzero `a ∈ GF(2)^n`, if `y_1, …, y_{n-1}` are drawn uniformly at random
@@ -161,14 +159,11 @@ theorem one_div_four_le_card_determines_div_card {a : Fin n → ZMod 2} (ha : a 
   -- the uniform space: tuples of vectors of `K`
   have hall : #{y : Fin (n - 1) → Fin n → ZMod 2 | ∀ i, y i ⬝ᵥ a = 0} =
       (2 ^ (n - 1)) ^ (n - 1) := by
-    have h1 : #{y : Fin (n - 1) → Fin n → ZMod 2 | ∀ i, y i ⬝ᵥ a = 0} =
-        Fintype.card (Fin (n - 1) → K) := by
-      rw [← Fintype.card_coe, Fintype.card_congr ((Equiv.subtypeEquivRight fun y => by
-        simp only [mem_filter, mem_univ, true_and]
-        exact forall_congr' fun i => (mem_orth (a := a) (y := y i)).symm).trans
-          (Equiv.subtypePiEquivPi (p := fun _ v => v ∈ K)))]
-    rw [h1, Fintype.card_fun, Fintype.card_fin, card_eq_pow_finrank (K := ZMod 2) (V := K), hK,
-      ZMod.card]
+    rw [← Fintype.card_coe, Fintype.card_congr ((Equiv.subtypeEquivRight fun y => by
+      simp only [mem_filter, mem_univ, true_and]
+      exact forall_congr' fun i => (mem_orth (a := a) (y := y i)).symm).trans
+        (Equiv.subtypePiEquivPi (p := fun _ v => v ∈ K))),
+      Fintype.card_fun, Fintype.card_fin, card_eq_pow_finrank (K := ZMod 2) (V := K), hK, ZMod.card]
   -- the linearly independent tuples determine `a`
   have hgood : ∏ i : Fin (n - 1), (2 ^ (n - 1) - 2 ^ i.val) ≤
       #{y : Fin (n - 1) → Fin n → ZMod 2 |
@@ -176,24 +171,21 @@ theorem one_div_four_le_card_determines_div_card {a : Fin n → ZMod 2} (ha : a 
     have hli := card_linearIndependent (K := ZMod 2) (V := K) (k := n - 1) hK.ge
     rw [ZMod.card, hK] at hli
     rw [← hli, Nat.card_eq_fintype_card, ← Fintype.card_coe]
-    refine Fintype.card_le_of_injective (fun s => ⟨fun i => (s.1 i : Fin n → ZMod 2), ?_⟩) ?_
-    · refine mem_filter.2 ⟨mem_univ _, fun i => mem_orth.1 (s.1 i).2, fun w hw => ?_⟩
-      refine eq_zero_or_eq_of_forall_mem_orth fun v hv => ?_
-      have hspan := s.2.span_eq_top_of_card_eq_finrank' (by rw [Fintype.card_fin, hK])
-      have key : ∀ x ∈ Submodule.span (ZMod 2) (Set.range s.1), (x : Fin n → ZMod 2) ⬝ᵥ w = 0 := by
-        intro x hx
-        induction hx using Submodule.span_induction with
-        | mem x hx =>
-          obtain ⟨i, rfl⟩ := hx
-          exact hw i
-        | zero => simp
-        | add x y _ _ hx hy => simp [add_dotProduct, hx, hy]
-        | smul c x _ hx => simp [smul_dotProduct, hx]
-      exact key ⟨v, hv⟩ (hspan ▸ Submodule.mem_top)
-    · intro s t hst
-      apply Subtype.ext
-      funext i
-      exact Subtype.ext (congrFun (congrArg Subtype.val hst) i)
+    refine Fintype.card_le_of_injective (fun s => ⟨fun i => (s.val i : Fin n → ZMod 2),
+      mem_filter.2 ⟨mem_univ _, fun i => mem_orth.1 (s.val i).property, fun w hw =>
+        eq_zero_or_eq_of_forall_mem_orth fun v hv => ?_⟩⟩) fun s t hst =>
+          Subtype.ext (funext fun i => Subtype.ext (congrFun (congrArg Subtype.val hst) i))
+    suffices ∀ x ∈ Submodule.span (ZMod 2) (Set.range s.val), (x : Fin n → ZMod 2) ⬝ᵥ w = 0 from
+      this ⟨v, hv⟩ (s.property.span_eq_top_of_card_eq_finrank' (by rw [Fintype.card_fin, hK]) ▸
+        Submodule.mem_top)
+    intro x hx
+    induction hx using Submodule.span_induction with
+    | mem _ hx =>
+      rcases hx with ⟨i, rfl⟩
+      exact hw i
+    | zero => simp
+    | add _ _ _ _ hx hy => simp [add_dotProduct, hx, hy]
+    | smul _ _ _ hx => simp [smul_dotProduct, hx]
   rw [hall, le_div_iff₀ (by positivity)]
   refine le_trans ?_ (Nat.cast_le.2 hgood)
   rw [Nat.cast_prod, Fin.prod_univ_eq_prod_range (fun i => ((2 ^ (n - 1) - 2 ^ i : ℕ) : ℝ))]

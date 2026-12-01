@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.STCON
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Relation.RelatesWithinSteps
+import CslibFrontier.Foundations.Relation.Layered
+import CslibFrontier.Foundations.Relation.Transport
 import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
@@ -61,16 +63,14 @@ variable (I : BoundedSTCONInstance)
 /-- Capping the binary bound at the vertex count preserves bounded reachability. -/
 theorem capped_iff :
     Relation.RelatesWithinSteps I.graph.Adj I.graph.s I.graph.t I.cap ↔ I ∈ BoundedSTCON := by
-  constructor
-  · exact fun h => h.mono (Nat.min_le_left _ _)
-  · intro h
-    change Relation.RelatesWithinSteps I.graph.Adj I.graph.s I.graph.t I.bound at h
-    by_cases hb : I.bound ≤ I.graph.n
-    · simpa [cap, Nat.min_eq_left hb] using h
-    · have hshort := (Relation.reflTransGen_iff_relatesWithinSteps
+  refine ⟨fun h => h.mono (Nat.min_le_left _ _), fun h => ?_⟩
+  change Relation.RelatesWithinSteps I.graph.Adj I.graph.s I.graph.t I.bound at h
+  by_cases hb : I.bound ≤ I.graph.n
+  · simpa [cap, Nat.min_eq_left hb] using h
+  · simpa [cap, Nat.min_eq_right (Nat.le_of_not_le hb)] using
+      (Relation.reflTransGen_iff_relatesWithinSteps
         (r := I.graph.Adj) (a := I.graph.s) (b := I.graph.t)
         (N := I.graph.n) (by simp)).mp h.reflTransGen
-      simpa [cap, Nat.min_eq_right (by omega : I.graph.n ≤ I.bound)] using hshort
 
 /-- Number a vertex in a layer by `layer * n + vertex`. -/
 @[expose] def node (layer : Fin (I.cap + 1)) (vertex : Fin I.graph.n) :
@@ -96,38 +96,24 @@ theorem layered_adj_iff (i j : Fin (I.cap + 1)) (u v : Fin I.graph.n) :
   rw [Relation.reflGen_iff]
   tauto
 
-private theorem project {x : Fin I.layered.n}
-    (h : Relation.ReflTransGen I.layered.Adj I.layered.s x) :
-    Relation.RelatesWithinSteps I.graph.Adj I.graph.s
-      (finProdFinEquiv.symm x).2 (finProdFinEquiv.symm x).1.val := by
-  induction h with
-  | refl => simp [layered, node]
-  | @tail y z _ hyz ih =>
-    have heq (w : Fin I.layered.n) :
-        I.node (finProdFinEquiv.symm w).1 (finProdFinEquiv.symm w).2 = w :=
-      Equiv.apply_symm_apply _ w
-    rw [← heq y, ← heq z, I.layered_adj_iff] at hyz
-    rw [hyz.1]
-    exact Relation.RelatesWithinSteps.succ_iff.mpr ⟨_, ih, hyz.2⟩
-
-private theorem lift {v : Fin I.graph.n} {k : ℕ}
-    (h : Relation.RelatesInSteps (Relation.ReflGen I.graph.Adj) I.graph.s v k)
-    (hk : k ≤ I.cap) :
-    Relation.ReflTransGen I.layered.Adj I.layered.s (I.node ⟨k, by omega⟩ v) := by
-  induction h with
-  | refl => exact .refl
-  | tail u v k _ huv ih =>
-    exact (ih (by omega)).tail ((I.layered_adj_iff _ _ _ _).mpr ⟨rfl, huv⟩)
-
 /-- The layered graph reaches its final-layer target exactly when the original graph has a
 source-to-target walk within the given bound. Zero bounds and coinciding terminals are included. -/
 theorem layered_mem_iff : I.layered ∈ STCON ↔ I ∈ BoundedSTCON := by
-  rw [← I.capped_iff]
-  constructor
-  · intro h
-    simpa [layered, node] using I.project h
-  · intro h
-    exact I.lift (Relation.relatesWithinSteps_iff_relatesInSteps_reflGen.mp h) le_rfl
+  let e : Relation.LayeredVertex.Bounded (Fin I.graph.n) I.cap ≃ Fin I.layered.n :=
+    (Relation.LayeredVertex.boundedEquiv _ _).trans finProdFinEquiv
+  have hedge (a b : Relation.LayeredVertex.Bounded (Fin I.graph.n) I.cap) :
+      Relation.LayeredVertex.Step I.graph.Adj I.cap a.val b.val ↔ I.layered.Adj (e a) (e b) := by
+    change _ ↔ I.layered.Adj (I.node ⟨a.val.layer, Nat.lt_succ_of_le a.property⟩ a.val.vertex)
+      (I.node ⟨b.val.layer, Nat.lt_succ_of_le b.property⟩ b.val.vertex)
+    rw [I.layered_adj_iff]
+    refine ⟨fun h => ⟨h.1, h.2.2⟩, fun ⟨h, hr⟩ => ?_⟩
+    change b.val.layer = a.val.layer + 1 at h
+    have hnext : a.val.layer + 1 ≤ I.cap := h ▸ b.property
+    exact ⟨h, Nat.lt_of_succ_le hnext, hr⟩
+  refine (Relation.reflTransGen_equiv_iff e hedge
+    ⟨⟨0, I.graph.s⟩, Nat.zero_le _⟩ ⟨⟨I.cap, I.graph.t⟩, le_rfl⟩).symm.trans ?_
+  exact (Relation.LayeredVertex.bounded_reachable_iff_relatesWithinSteps I.graph.s I.graph.t).trans
+    I.capped_iff
 
 end BoundedSTCONInstance
 

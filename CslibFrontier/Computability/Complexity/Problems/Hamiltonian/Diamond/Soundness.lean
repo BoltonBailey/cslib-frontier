@@ -72,9 +72,7 @@ private theorem separator_nbrs {i s u : ℕ}
     (h : (u, rowNode i (3 * s + 1)) ∈ arcs N slots D ∨
       (rowNode i (3 * s + 1), u) ∈ arcs N slots D) :
     u = rowNode i (3 * s) ∨ u = rowNode i (3 * s + 2) := by
-  rcases h with h | h
-  · diamond_arc_omega h
-  · diamond_arc_omega h
+  rcases h with h | h <;> diamond_arc_omega h
 
 /-- The neighbours of the left node of slot `s` are the adjacent row nodes and the nodes of the
 clauses of the detours across the slot. -/
@@ -107,9 +105,8 @@ private theorem clauseNode_nbrs {j u : ℕ} (h : (u, clauseNode j) ∈ arcs N sl
   rcases mem_arcs.1 h with
       ⟨i', hi', ⟨h₁, h₂ | h₂⟩ | ⟨h₁ | h₁, h₂⟩ | ⟨a', ha', ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩⟩⟩ |
       ⟨d, hd, ⟨hb, ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩⟩ | ⟨hb, ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩⟩⟩ <;>
-    simp only [clauseNode_inj, clauseNode_ne_topNode, clauseNode_ne_rowNode] at h₂
-  · exact ⟨d, hd, h₂.symm, by simp [h₁, hb]⟩
-  · exact ⟨d, hd, h₂.symm, by simp [h₁, hb]⟩
+    simp only [clauseNode_inj, clauseNode_ne_topNode, clauseNode_ne_rowNode] at h₂ <;>
+      exact ⟨d, hd, h₂.symm, by simp [h₁, hb]⟩
 
 /-! ### Successors in a list -/
 
@@ -135,10 +132,8 @@ private theorem Follows.left_unique {p : List ℕ} (hnd : p.Nodup) {u u' v : ℕ
     (h : Follows p u v) (h' : Follows p u' v) : u = u' := by
   obtain ⟨i, hu, hv⟩ := h
   obtain ⟨j, hu', hv'⟩ := h'
-  obtain rfl : i = j := by
-    have := (hnd.getElem?_inj (List.getElem?_eq_some_iff.1 hv).1).1 (hv.trans hv'.symm)
-    omega
-  exact Option.some_injective _ (hu.symm.trans hu')
+  have hij := (hnd.getElem?_inj (List.getElem?_eq_some_iff.1 hv).1).1 (hv.trans hv'.symm)
+  exact Option.some_injective _ ((Nat.succ.inj hij ▸ hu).symm.trans hu')
 
 private theorem Follows.asymm {p : List ℕ} (hnd : p.Nodup) {u v : ℕ} (h : Follows p u v) :
     ¬Follows p v u := by
@@ -152,11 +147,9 @@ private theorem exists_follows_of_ne_getLast {p : List ℕ} {v : ℕ} (hv : v �
     (hlast : p.getLast? ≠ some v) : ∃ w, Follows p v w := by
   obtain ⟨i, hi⟩ := List.mem_iff_getElem?.1 hv
   have hilt := (List.getElem?_eq_some_iff.1 hi).1
-  have : i + 1 < p.length := by
-    by_contra h
-    apply hlast
-    rw [List.getLast?_eq_getElem?, show p.length - 1 = i by omega, hi]
-  exact ⟨p[i + 1], i, hi, List.getElem?_eq_getElem this⟩
+  have hi' : i + 1 < p.length := Nat.lt_of_not_ge fun h =>
+    hlast (by rw [List.getLast?_eq_getElem?, show p.length - 1 = i by omega, hi])
+  exact ⟨p[i + 1], i, hi, List.getElem?_eq_getElem hi'⟩
 
 private theorem exists_follows_of_ne_head {p : List ℕ} {v : ℕ} (hv : v ∈ p)
     (hhead : p.head? ≠ some v) : ∃ u, Follows p u v := by
@@ -185,17 +178,15 @@ private theorem clauseNode_mem_vertices {j : ℕ} (hj : j < M) :
 private theorem exists_pred
     (hp : (graph N slots M D).IsDirHamPath (topNode 0) (topNode N) p) {v : ℕ}
     (hv : v ∈ vertices N slots M) (hne : v ≠ topNode 0) : ∃ u, Follows p u v :=
-  exists_follows_of_ne_head ((hp.2.1 v).2 hv) (by
-    rw [hp.2.2.1]
-    exact fun h => hne (Option.some_injective _ h).symm)
+  exists_follows_of_ne_head ((hp.2.1 v).2 hv) fun h =>
+    hne (Option.some_injective _ (h.symm.trans hp.2.2.1))
 
 /-- In a Hamiltonian path, every node other than the end has a successor. -/
 private theorem exists_succ
     (hp : (graph N slots M D).IsDirHamPath (topNode 0) (topNode N) p) {v : ℕ}
     (hv : v ∈ vertices N slots M) (hne : v ≠ topNode N) : ∃ w, Follows p v w :=
-  exists_follows_of_ne_getLast ((hp.2.1 v).2 hv) (by
-    rw [hp.2.2.2.1]
-    exact fun h => hne (Option.some_injective _ h).symm)
+  exists_follows_of_ne_getLast ((hp.2.1 v).2 hv) fun h =>
+    hne (Option.some_injective _ (h.symm.trans hp.2.2.2.1))
 
 /-- A separator is traversed either rightwards or leftwards. -/
 private theorem separator_dir
@@ -211,10 +202,7 @@ private theorem separator_dir
   obtain ⟨w, hw⟩ := exists_succ hp hmem (rowNode_ne_topNode _ _ _)
   rcases separator_nbrs (Or.inl (hu.rel hp.2.2.2.2)) with rfl | rfl <;>
     rcases separator_nbrs (Or.inr (hw.rel hp.2.2.2.2)) with rfl | rfl
-  · exact absurd hw (hu.asymm hp.1)
-  · exact Or.inl ⟨hu, hw⟩
-  · exact Or.inr ⟨hu, hw⟩
-  · exact absurd hw (hu.asymm hp.1)
+  exacts [absurd hw (hu.asymm hp.1), Or.inl ⟨hu, hw⟩, Or.inr ⟨hu, hw⟩, absurd hw (hu.asymm hp.1)]
 
 /-- Separator `s + 1` written with the positions of slot `s`. -/
 private theorem separator_dir_succ
@@ -242,47 +230,34 @@ private theorem pair_rightwards (hD : WellFormed N slots M D)
     Follows p (rowNode i (3 * s + 4)) (rowNode i (3 * s + 5)) := by
   have hnd := hp.1
   have hch := hp.2.2.2.2
-  have hq := rowNode_mem_vertices (slots := slots) (M := M) (a := 3 * s + 3) hi
-    (by simp only [rowLength]; omega)
-  have hpp := rowNode_mem_vertices (slots := slots) (M := M) (a := 3 * s + 2) hi
-    (by simp only [rowLength]; omega)
-  -- Leaving the right pair node towards the right separator makes it rightward.
-  have hright : Follows p (rowNode i (3 * s + 3)) (rowNode i (3 * s + 4)) →
-      Follows p (rowNode i (3 * s + 4)) (rowNode i (3 * s + 5)) := fun hq' => by
-    rcases separator_dir_succ hp hi hs with ⟨-, h'⟩ | ⟨-, h'⟩
-    · exact h'
-    · exact absurd h' (hq'.asymm hnd)
+  have hsucc (a : ℕ) (ha : a < 3 * slots i + 3) :=
+    exists_succ hp (rowNode_mem_vertices (M := M) (a := a) hi ha) (rowNode_ne_topNode _ _ _)
   -- The successor of the right pair node lies to its right.
-  have hsucc_q : ∀ w, Follows p (rowNode i (3 * s + 3)) w →
-      w ≠ rowNode i (3 * s + 2) →
-      (∀ d ∈ D, d.row = i → d.slot = s → w ≠ clauseNode d.clause) →
-      Follows p (rowNode i (3 * s + 4)) (rowNode i (3 * s + 5)) := fun w hw h₁ h₂ => by
+  have hsucc_q {w : ℕ} (hw : Follows p (rowNode i (3 * s + 3)) w)
+      (h₁ : w ≠ rowNode i (3 * s + 2))
+      (h₂ : ∀ d ∈ D, d.row = i → d.slot = s → w ≠ clauseNode d.clause) :
+      Follows p (rowNode i (3 * s + 4)) (rowNode i (3 * s + 5)) := by
     rcases pairRight_nbrs (Or.inr (hw.rel hch)) with rfl | rfl | ⟨d, hd, hdi, hds, rfl⟩
     · exact (h₁ rfl).elim
-    · exact hright hw
+    · -- Leaving the right pair node towards the right separator makes it rightward.
+      exact (separator_dir_succ hp hi hs).elim And.right fun ⟨_, h'⟩ => absurd h' (hw.asymm hnd)
     · exact (h₂ d hd hdi hds rfl).elim
-  obtain ⟨w, hw⟩ := exists_succ hp hpp (rowNode_ne_topNode _ _ _)
+  obtain ⟨w, hw⟩ := hsucc (3 * s + 2) (by omega)
+  obtain ⟨w', hw'⟩ := hsucc (3 * s + 3) (by omega)
   rcases pairLeft_nbrs hs (Or.inr (hw.rel hch)) with rfl | rfl | ⟨d, hd, hdi, hds, rfl⟩
   · exact absurd hw (h.asymm hnd)
   · -- `p → q`: the successor of `q` is neither `p` nor a clause node of the slot.
-    obtain ⟨w', hw'⟩ := exists_succ hp hq (rowNode_ne_topNode _ _ _)
-    refine hsucc_q w' hw' (fun he => ?_) (fun d hd hdi hds he => ?_)
-    · subst he
-      exact hw'.asymm hnd hw
-    · subst he
-      rcases separator_dir_succ hp hi hs with ⟨h₁, -⟩ | ⟨-, h₁⟩
-      · exact clauseNode_ne_rowNode _ _ _ (hw'.right_unique hnd h₁)
-      · simpa using hw.left_unique hnd h₁
+    refine hsucc_q hw' (fun he => hw'.asymm hnd (he ▸ hw)) fun d _ _ _ he => ?_
+    subst he
+    rcases separator_dir_succ hp hi hs with ⟨h₁, -⟩ | ⟨-, h₁⟩
+    · exact clauseNode_ne_rowNode _ _ _ (hw'.right_unique hnd h₁)
+    · simpa using hw.left_unique hnd h₁
   · -- `p → c`: the successor of `q` is neither `p` nor a clause node of the slot.
-    obtain ⟨w', hw'⟩ := exists_succ hp hq (rowNode_ne_topNode _ _ _)
-    have hw'p : w' ≠ rowNode i (3 * s + 2) := fun he => by
-      subst he
+    refine hsucc_q hw' ?_ fun d' hd' hdi' hds' he => ?_
+    · rintro rfl
       simpa using hw'.left_unique hnd h
-    have hw'c : ∀ d' ∈ D, d'.row = i → d'.slot = s → w' ≠ clauseNode d'.clause :=
-      fun d' hd' hdi' hds' he => by
-      rw [he, ← clauseNode_eq_of_slot hD hd hd' hdi hds hdi' hds'] at hw'
+    · rw [he, ← clauseNode_eq_of_slot hD hd hd' hdi hds hdi' hds'] at hw'
       simpa using hw'.left_unique hnd hw
-    exact hsucc_q w' hw' hw'p hw'c
 
 /-- The separator before slot `s` cannot be traversed leftwards while the separator after it is
 traversed rightwards. -/
@@ -294,15 +269,13 @@ private theorem not_pair_left_right (hD : WellFormed N slots M D)
   rintro ⟨hl, hr⟩
   have hnd := hp.1
   have hch := hp.2.2.2.2
-  obtain ⟨u, hu⟩ := exists_pred hp
-    (rowNode_mem_vertices (slots := slots) (M := M) (a := 3 * s + 2) hi
-      (by simp only [rowLength]; omega)) (rowNode_ne_topNode _ _ _)
+  have hpred (a : ℕ) (ha : a < 3 * slots i + 3) :=
+    exists_pred hp (rowNode_mem_vertices (M := M) (a := a) hi ha) (rowNode_ne_topNode _ _ _)
+  obtain ⟨u, hu⟩ := hpred (3 * s + 2) (by omega)
   rcases pairLeft_nbrs hs (Or.inl (hu.rel hch)) with rfl | rfl | ⟨d, hd, hdi, hds, rfl⟩
   · exact hu.asymm hnd hl
   · simpa using hu.right_unique hnd hr
-  · obtain ⟨u', hu'⟩ := exists_pred hp
-      (rowNode_mem_vertices (slots := slots) (M := M) (a := 3 * s + 3) hi
-        (by simp only [rowLength]; omega)) (rowNode_ne_topNode _ _ _)
+  · obtain ⟨u', hu'⟩ := hpred (3 * s + 3) (by omega)
     rcases pairRight_nbrs (Or.inl (hu'.rel hch)) with rfl | rfl | ⟨d', hd', hdi', hds', rfl⟩
     · simpa using hu'.right_unique hnd hl
     · exact hu'.asymm hnd hr
@@ -334,20 +307,15 @@ private theorem rightwards_iff_top
   have hnd := hp.1
   have h0 := separator_dir hp hi (s := 0) (Nat.zero_le _)
   simp only [mul_zero, zero_add] at h0
-  constructor
-  · intro h
-    rcases h0 with ⟨h₁, -⟩ | ⟨-, h₁⟩
-    · obtain ⟨u, hu⟩ := exists_pred hp
-        (rowNode_mem_vertices (slots := slots) (M := M) (a := 0) hi
-          (by simp only [rowLength]; omega)) (rowNode_ne_topNode _ _ _)
-      rcases leftEnd_nbrs (hu.rel hp.2.2.2.2) with rfl | rfl
-      · exact hu
-      · exact (hu.asymm hnd h₁).elim
-    · simpa using h.right_unique hnd h₁
-  · intro h
-    rcases h0 with ⟨-, h₁⟩ | ⟨-, h₁⟩
-    · exact h₁
-    · simpa using h.left_unique hnd h₁
+  refine ⟨fun h => ?_,
+    fun h => h0.elim And.right fun ⟨_, h₁⟩ => by simpa using h.left_unique hnd h₁⟩
+  rcases h0 with ⟨h₁, -⟩ | ⟨-, h₁⟩
+  · obtain ⟨u, hu⟩ := exists_pred hp
+      (rowNode_mem_vertices (slots := slots) (M := M) (a := 0) hi
+        (by simp only [rowLength]; omega)) (rowNode_ne_topNode _ _ _)
+    exact (leftEnd_nbrs (hu.rel hp.2.2.2.2)).elim (fun he => he ▸ hu) fun he =>
+      (hu.asymm hnd (he ▸ h₁)).elim
+  · simpa using h.right_unique hnd h₁
 
 /-- The node of clause `j` is entered by a detour in the direction of its row. -/
 private theorem exists_detour (hD : WellFormed N slots M D)
@@ -368,16 +336,13 @@ private theorem exists_detour (hD : WellFormed N slots M D)
       show 3 * (d.slot + 1) + 1 = 3 * d.slot + 4 by ring,
       show 3 * (d.slot + 1) + 2 = 3 * d.slot + 5 by ring]
     simp only [Bool.false_eq_true, iff_false]
-    intro h
-    rcases separator_dir_succ hp hi hs with ⟨h₁, -⟩ | ⟨-, h₁⟩
-    · simpa using hu.right_unique hnd h₁
-    · simpa using h₁.right_unique hnd h
+    exact fun h => (separator_dir_succ hp hi hs).elim
+      (fun ⟨h₁, _⟩ => by simpa using hu.right_unique hnd h₁)
+      (fun ⟨_, h₁⟩ => by simpa using h₁.right_unique hnd h)
   · simp only [hb, ite_true] at hu
-    simp only [iff_true]
-    rw [← rightwards_iff hD hp hi d.slot hs.le]
-    rcases separator_dir hp hi (s := d.slot) hs.le with ⟨-, h₁⟩ | ⟨h₁, -⟩
-    · exact h₁
-    · simpa using hu.right_unique hnd h₁
+    rw [iff_true_right rfl, ← rightwards_iff hD hp hi d.slot hs.le]
+    exact (separator_dir hp hi (s := d.slot) hs.le).elim And.right
+      fun ⟨h₁, _⟩ => by simpa using hu.right_unique hnd h₁
 
 /-- A Hamiltonian path of the diamond graph gives directions of the rows satisfying every
 clause. -/
@@ -388,8 +353,7 @@ theorem satisfiable_of_mem_DirHamPath (hD : WellFormed N slots M D)
   obtain ⟨p, hp⟩ := h
   refine ⟨fun i => decide (Follows p (topNode i) (rowNode i 0)), fun j hj => ?_⟩
   obtain ⟨d, hd, hdj, hiff⟩ := exists_detour hD hp hj
-  refine ⟨d, hd, hdj, ?_⟩
-  cases hb : d.leftToRight <;> simp_all
+  exact ⟨d, hd, hdj, by cases hb : d.leftToRight <;> simp_all⟩
 
 end PathToDirections
 

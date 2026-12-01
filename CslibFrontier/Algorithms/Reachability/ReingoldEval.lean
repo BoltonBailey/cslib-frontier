@@ -128,7 +128,8 @@ theorem reingoldStep_rot {V : Type*} (G : RotationMap V B) (y : V) (c a : B) :
       ((r₂.1, s₄.1), reingoldFinish e s₄.2) := by
   simp only [reingoldStep, rot_relabel, reingoldHStep, reingoldFinish, Equiv.apply_symm_apply]
   change Prod.map id e.symm (powRot (G.zigzag H).rot 2 ((y, c), e.symm.symm a)) = _
-  simp only [powRot, Equiv.symm_symm, zigzagRot, Fin.tail, Prod.map_apply, id_eq]
+  simp only [powRot, Equiv.symm_symm, zigzagRot, Function.uncurry_apply_pair, Fin.tail,
+    Prod.map_apply, id_eq]
   refine Prod.ext rfl (congrArg e.symm (funext fun i ↦ ?_))
   fin_cases i <;> simp [Matrix.cons_val_zero, Matrix.cons_val_one, Fin.snoc]
 
@@ -216,11 +217,10 @@ theorem iterate_reingoldEvalStep_mapVertex {V W : Type*} (φ : V → W) {rotG : 
     (N : ℕ) (s : ReingoldEvalState V B) :
     (reingoldEvalStep H e rotG')^[N] (s.mapVertex φ) =
       ((reingoldEvalStep H e rotG)^[N] s).mapVertex φ := by
-  induction N generalizing s with
-  | zero => rfl
-  | succ N ih =>
-    rw [Function.iterate_succ_apply, Function.iterate_succ_apply,
-      reingoldEvalStep_mapVertex H e φ h, ih]
+  have hm : Function.Semiconj (ReingoldEvalState.mapVertex φ)
+      (reingoldEvalStep H e rotG) (reingoldEvalStep H e rotG') :=
+    fun t => (reingoldEvalStep_mapVertex H e φ h t).symm
+  exact (hm.iterate_right N s).symm
 
 /-- A step of the evaluation keeps the total number of labels below and in the frames. -/
 theorem length_lower_add_length_frames_reingoldEvalStep {V : Type*} (rotG : V × B → V × B)
@@ -268,33 +268,21 @@ private theorem exists_iterate_zig₀_of_call (k : ℕ)
         ((reingold H e G (k + 1)).rot (x, a)).2 ::
           (((reingold H e G (k + 1)).rot (x, a)).1.toList).2, rest⟩ := by
   obtain ⟨y, c⟩ := x
-  set s₁ := reingoldHStep H e .zig₀ (c, a)
-  set r₁ := (reingold H e G k).rot (y, s₁.1)
-  set s₂ := reingoldHStep H e .zag₀ (r₁.2, s₁.2)
-  set s₃ := reingoldHStep H e .zig₁ (s₂.1, s₂.2)
-  set r₂ := (reingold H e G k).rot (r₁.1, s₃.1)
-  set s₄ := reingoldHStep H e .zag₁ (r₂.2, s₃.2)
+  let s₁ := reingoldHStep H e .zig₀ (c, a)
+  let r₁ := (reingold H e G k).rot (y, s₁.1)
+  let s₂ := reingoldHStep H e .zag₀ (r₁.2, s₁.2)
+  let s₃ := reingoldHStep H e .zig₁ (s₂.1, s₂.2)
+  let r₂ := (reingold H e G k).rot (r₁.1, s₃.1)
   obtain ⟨N₁, hN₁⟩ := hcall₀ y s₁.1 s₁.2 rest
   obtain ⟨N₂, hN₂⟩ := hcall₁ r₁.1 s₃.1 s₃.2 rest
-  have e₁ : reingoldEvalStep H e G.rot ⟨(y.toList).1, c :: (y.toList).2, (.zig₀, a) :: rest⟩ =
-      ⟨(y.toList).1, s₁.1 :: (y.toList).2, (.call₀, s₁.2) :: rest⟩ := rfl
-  have e₂ : reingoldEvalStep H e G.rot
-      ⟨(r₁.1.toList).1, r₁.2 :: (r₁.1.toList).2, (.zag₀, s₁.2) :: rest⟩ =
-      ⟨(r₁.1.toList).1, s₂.1 :: (r₁.1.toList).2, (.zig₁, s₂.2) :: rest⟩ := rfl
-  have e₃ : reingoldEvalStep H e G.rot
-      ⟨(r₁.1.toList).1, s₂.1 :: (r₁.1.toList).2, (.zig₁, s₂.2) :: rest⟩ =
-      ⟨(r₁.1.toList).1, s₃.1 :: (r₁.1.toList).2, (.call₁, s₃.2) :: rest⟩ := rfl
-  have e₄ : reingoldEvalStep H e G.rot
-      ⟨(r₂.1.toList).1, r₂.2 :: (r₂.1.toList).2, (.zag₁, s₃.2) :: rest⟩ =
-      ⟨(r₂.1.toList).1, s₄.1 :: (r₂.1.toList).2, (.finish, s₄.2) :: rest⟩ := rfl
-  have e₅ : reingoldEvalStep H e G.rot
-      ⟨(r₂.1.toList).1, s₄.1 :: (r₂.1.toList).2, (.finish, s₄.2) :: rest⟩ =
-      ⟨(r₂.1.toList).1, reingoldFinish e s₄.2 :: s₄.1 :: (r₂.1.toList).2, rest⟩ := rfl
-  have hrot : (reingold H e G (k + 1)).rot ((y, c), a) = ((r₂.1, s₄.1), reingoldFinish e s₄.2) :=
-    reingoldStep_rot H e (reingold H e G k) y c a
   refine ⟨1 + 1 + N₂ + 1 + 1 + N₁ + 1, ?_⟩
   simp only [Function.iterate_add_apply, Function.iterate_one, IteratedProd.toList_succ]
-  rw [e₁, hN₁, e₂, e₃, hN₂, e₄, e₅, hrot]
+  dsimp only [reingoldEvalStep]
+  rw [hN₁]
+  dsimp only [reingoldEvalStep]
+  have hrot : (reingold H e G (k + 1)).rot ((y, c), a) = _ :=
+    reingoldStep_rot H e (reingold H e G k) y c a
+  rw [hN₂, hrot]
   rfl
 
 /-- A rotation of level `k + 1` pushes a frame for level `k + 1` and evaluates that level. -/
@@ -313,15 +301,11 @@ private theorem exists_iterate_call_succ (k : ℕ)
         ((reingold H e G (k + 1)).rot (y, c)).2 ::
           (((reingold H e G (k + 1)).rot (y, c)).1.toList).2, (next, a) :: rest⟩ := by
   obtain ⟨N, hN⟩ := heval y c ((next, a) :: rest)
-  refine ⟨N + 1, ?_⟩
-  rw [Function.iterate_succ_apply]
   have hne : (y.toList).2 ≠ [] := by
-    rw [ne_eq, ← List.length_eq_zero_iff, IteratedProd.length_toList]
-    exact Nat.succ_ne_zero k
-  have hpush : reingoldEvalStep H e G.rot ⟨(y.toList).1, c :: (y.toList).2, (pc, a) :: rest⟩ =
-      ⟨(y.toList).1, (y.toList).2, (.zig₀, c) :: (next, a) :: rest⟩ := by
-    rcases hpc with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [reingoldEvalStep, hne]
-  rw [hpush, hN]
+    rw [ne_eq, ← List.length_eq_zero_iff, IteratedProd.length_toList]; omega
+  refine ⟨N + 1, ?_⟩
+  rcases hpc with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+    simpa [Function.iterate_succ_apply, reingoldEvalStep, hne] using hN
 
 /-- **The rotations of the level below and the evaluation of a level.** For every `k`: a frame at
 a rotation of level `k` (program counter `call₀` or `call₁`), above the registers of a vertex `y` of

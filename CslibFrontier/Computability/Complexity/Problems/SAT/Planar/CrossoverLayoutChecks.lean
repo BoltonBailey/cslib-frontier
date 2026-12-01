@@ -64,7 +64,7 @@ theorem mem_splitVariables (v : SplitVariable) : v ∈ splitVariables := by
 
 /-- The exact literal-incidence list of the ordinary CNF formula. -/
 theorem incidenceRoutes_cover :
-    incidenceRoutes.map (fun e => (e.1, e.2.1)) =
+    incidenceRoutes.map (fun e => (e.clause, e.var)) =
       splitFormula.zipIdx.flatMap (fun ci => ci.1.map fun l => (ci.2, l.1)) := by
   decide +kernel
 
@@ -85,39 +85,39 @@ theorem variablePosition_not_mem_clauses :
     ∀ v, variablePosition v ∉ clausePositions := by decide +kernel
 
 /-- The only allowed contacts between two distinct incidence routes are shared graph endpoints. -/
-def commonEndpoints (e f : ℕ × SplitVariable × Route) : List Point :=
-  (if e.1 = f.1 then [clausePosition e.1] else []) ++
-    (if e.2.1 = f.2.1 then [variablePosition e.2.1] else [])
+def commonEndpoints (e f : IncidenceRoute) : List Point :=
+  (if e.clause = f.clause then [clausePosition e.clause] else []) ++
+    (if e.var = f.var then [variablePosition e.var] else [])
 
-private def LocalSpec (e : ℕ × SplitVariable × Route) : Prop :=
-  (e.1 < 74 ∧ e.2.2.head? = some (clausePosition e.1) ∧
-    e.2.2.getLast? = some (variablePosition e.2.1)) ∧
-  IsOrthogonal e.2.2 ∧
-  (∀ p ∈ e.2.2, 20 ≤ p.1 ∧ p.1 ≤ 220 ∧ 20 ≤ p.2 ∧ p.2 ≤ 220) ∧
-  e.2.2.Nodup ∧
-  ∀ a ∈ e.2.2.consecutivePairs, ∀ b ∈ e.2.2.consecutivePairs, a ≠ b →
+private def LocalSpec (e : IncidenceRoute) : Prop :=
+  (e.clause < 74 ∧ e.route.head? = some (clausePosition e.clause) ∧
+    e.route.getLast? = some (variablePosition e.var)) ∧
+  IsOrthogonal e.route ∧
+  (∀ p ∈ e.route, 20 ≤ p.1 ∧ p.1 ≤ 220 ∧ 20 ≤ p.2 ∧ p.2 ≤ 220) ∧
+  e.route.Nodup ∧
+  ∀ a ∈ e.route.consecutivePairs, ∀ b ∈ e.route.consecutivePairs, a ≠ b →
     segmentContactCheck (consecutiveContact a b) a.1 a.2 b.1 b.2 = true
 
-private instance (e : ℕ × SplitVariable × Route) : Decidable (LocalSpec e) :=
+private instance (e : IncidenceRoute) : Decidable (LocalSpec e) :=
   inferInstanceAs (Decidable (_ ∧ _))
 
-private def rowCheck (e : ℕ × SplitVariable × Route) : Bool :=
+private def rowCheck (e : IncidenceRoute) : Bool :=
   decide (LocalSpec e) &&
   ((incidenceRoutes.all fun f => e == f ||
-      routeContactCheck (commonEndpoints e f) e.2.2 f.2.2) &&
-   ((splitVariables.all fun v => v == e.2.1 ||
-      routeContactCheck [] e.2.2 [variablePosition v]) &&
-    ((List.finRange 74).all fun i => i.val == e.1 ||
-      routeContactCheck [] e.2.2 [clausePosition i])))
+      routeContactCheck (commonEndpoints e f) e.route f.route) &&
+   ((splitVariables.all fun v => v == e.var ||
+      routeContactCheck [] e.route [variablePosition v]) &&
+    ((List.finRange 74).all fun i => i.val == e.clause ||
+      routeContactCheck [] e.route [clausePosition i])))
 
-private theorem row_checked (e : ℕ × SplitVariable × Route) (he : e ∈ incidenceRoutes) :
+private theorem row_checked (e : IncidenceRoute) (he : e ∈ incidenceRoutes) :
     rowCheck e = true := by
   suffices checked : incidenceRoutes.all rowCheck = true from List.all_eq_true.mp checked e he
   -- Six rows per kernel reduction bound the peak memory of each certificate.
   iterate 25 (refine List.all_eq_true_of_take_drop 6 (by decide +kernel) ?_)
   decide +kernel
 
-private theorem local_checked (e : ℕ × SplitVariable × Route) (he : e ∈ incidenceRoutes) :
+private theorem local_checked (e : IncidenceRoute) (he : e ∈ incidenceRoutes) :
     LocalSpec e := by
   have h := row_checked e he
   simp only [rowCheck, Bool.and_eq_true, decide_eq_true_eq] at h
@@ -125,38 +125,38 @@ private theorem local_checked (e : ℕ × SplitVariable × Route) (he : e ∈ in
 
 /-- Every route starts at its clause and ends at its variable, with a valid clause index. -/
 theorem incidence_endpoints : ∀ e ∈ incidenceRoutes,
-    e.1 < 74 ∧ e.2.2.head? = some (clausePosition e.1) ∧
-      e.2.2.getLast? = some (variablePosition e.2.1) :=
+    e.clause < 74 ∧ e.route.head? = some (clausePosition e.clause) ∧
+      e.route.getLast? = some (variablePosition e.var) :=
   fun e he => (local_checked e he).1
 
 /-- All incidence routes have proper axis-aligned segments. -/
 theorem incidence_orthogonal :
-    ∀ e ∈ incidenceRoutes, IsOrthogonal e.2.2 :=
+    ∀ e ∈ incidenceRoutes, IsOrthogonal e.route :=
   fun e he => (local_checked e he).2.1
 
 /-- All listed core points are inside the smaller rectangle `[20,220]²`. -/
-theorem core_bounds : ∀ e ∈ incidenceRoutes, ∀ p ∈ e.2.2,
+theorem core_bounds : ∀ e ∈ incidenceRoutes, ∀ p ∈ e.route,
     20 ≤ p.1 ∧ p.1 ≤ 220 ∧ 20 ≤ p.2 ∧ p.2 ≤ 220 :=
   fun e he => (local_checked e he).2.2.1
 
 /-- Exactly 410 proper segments and 2116 units of total Manhattan wire length. -/
 theorem route_sizes :
-    (incidenceRoutes.map fun e => e.2.2.consecutivePairs.length).sum = 410 ∧
-      (incidenceRoutes.map fun e => wireLength e.2.2).sum = 2116 := by decide +kernel
+    (incidenceRoutes.map fun e => e.route.consecutivePairs.length).sum = 410 ∧
+      (incidenceRoutes.map fun e => wireLength e.route).sum = 2116 := by decide +kernel
 
 /-- Every incidence route lists each bend only once. -/
-theorem incidence_points_nodup : ∀ e ∈ incidenceRoutes, e.2.2.Nodup :=
+theorem incidence_points_nodup : ∀ e ∈ incidenceRoutes, e.route.Nodup :=
   fun e he => (local_checked e he).2.2.2.1
 
 /-- Finite simplicity certificate: distinct segments are disjoint except at a shared next bend. -/
 theorem incidence_simple_check : ∀ e ∈ incidenceRoutes,
-    ∀ a ∈ e.2.2.consecutivePairs, ∀ b ∈ e.2.2.consecutivePairs, a ≠ b →
+    ∀ a ∈ e.route.consecutivePairs, ∀ b ∈ e.route.consecutivePairs, a ≠ b →
       segmentContactCheck (consecutiveContact a b) a.1 a.2 b.1 b.2 = true :=
   fun e he => (local_checked e he).2.2.2.2
 
 /-- Exhaustive finite contact certificate for the fixed route table. -/
 theorem routes_contact_check : ∀ e ∈ incidenceRoutes, ∀ f ∈ incidenceRoutes,
-    e ≠ f → routeContactCheck (commonEndpoints e f) e.2.2 f.2.2 = true := by
+    e ≠ f → routeContactCheck (commonEndpoints e f) e.route f.route = true := by
   intro e he f hf hne
   have h := row_checked e he
   simp only [rowCheck, Bool.and_eq_true] at h
@@ -165,7 +165,7 @@ theorem routes_contact_check : ∀ e ∈ incidenceRoutes, ∀ f ∈ incidenceRou
 
 /-- No route visits a nonincident variable vertex. -/
 theorem variable_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ v,
-    v ≠ e.2.1 → routeContactCheck [] e.2.2 [variablePosition v] = true := by
+    v ≠ e.var → routeContactCheck [] e.route [variablePosition v] = true := by
   intro e he v hv
   have h := row_checked e he
   simp only [rowCheck, Bool.and_eq_true] at h
@@ -174,7 +174,7 @@ theorem variable_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ v,
 
 /-- No route visits a nonincident clause vertex. -/
 theorem clause_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ i : Fin 74,
-    i.val ≠ e.1 → routeContactCheck [] e.2.2 [clausePosition i] = true := by
+    i.val ≠ e.clause → routeContactCheck [] e.route [clausePosition i] = true := by
   intro e he i hi
   have h := row_checked e he
   simp only [rowCheck, Bool.and_eq_true] at h
@@ -192,7 +192,7 @@ theorem access_disjoint_check : ∀ i j, i ≠ j →
 
 /-- Access to a terminal can meet an incidence route only at that terminal. -/
 theorem access_contact_check : ∀ i, ∀ e ∈ incidenceRoutes,
-    routeContactCheck (if e.2.1 = splitTerminal i then [variablePosition (splitTerminal i)] else [])
-      (accessRoute i) e.2.2 = true := by decide +kernel
+    routeContactCheck (if e.var = splitTerminal i then [variablePosition (splitTerminal i)] else [])
+      (accessRoute i) e.route = true := by decide +kernel
 
 end Cslib.Logic.PL.CNF.Crossover

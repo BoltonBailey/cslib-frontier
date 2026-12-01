@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.Fits
 
 /-!
@@ -535,7 +536,7 @@ private theorem setup_exec_subroutineCode
     · simp only [subroutineCode, x₂,
         Data.extend_regs_of_notMem _ _ frontierReg_notMem_range_coreReg]
       exact hfr
-    · simpa only [Data.comap, Finset.union_idempotent] using hy_mod.trans hp_mod
+    · simpa only [Data.comap, Finset.union_self] using hy_mod.trans hp_mod
 
 private theorem prep_zero_subroutineCode
     (H : Impl B r_core k_init w base U m params)
@@ -610,10 +611,8 @@ private theorem step_subroutineCode
         x_z (μ_t.map StepOutcome.data) ((H.resampleSteps : ℝ≥0∞) + 1) :=
       (ExecCodeDist.branch_pos hc_pos he_res_ren).congr_dist
         (by simp only [μ_t, PMF.map_comp]; rfl) le_rfl
-    have hunif_t : μ_t.map StepOutcome.latent = PMF.uniformOfFintype H.Seed := by
-      dsimp only [μ_t]
-      rw [PMF.map_comp]
-      exact hunif
+    have hunif_t : μ_t.map StepOutcome.latent = PMF.uniformOfFintype H.Seed :=
+      (PMF.map_comp _ _ _).trans hunif
     refine ⟨μ_t, ?_, fun os => ?_, fun q hq => ?_⟩
     · refine (he_z.seq_pure he_branch).congr_dist rfl (le_of_eq ?_)
       simp only [charge, Nat.cast_add, Nat.cast_ofNat]
@@ -665,8 +664,7 @@ private theorem step_subroutineCode
       have hy_ext_mem : y_ext.mem = t.data.mem := hy_mem
       refine ⟨⟨hy_ext_bdd, hy_base_ext, hy_ext_mem ▸ htab, hy_ext_mem ▸ hseed⟩, ?_, ?_⟩
       · simp [decode, hy_out_ext, (H.eval t.latent u).isLt]
-      · rw [hy_ext_mem]
-        exact Modifies.refl _ _
+      · exact hy_ext_mem ▸ Modifies.refl _ _
 
 private theorem steps_subroutineCode
     (H : Impl B r_core k_init w base U m params)
@@ -711,9 +709,9 @@ private theorem steps_subroutineCode
         μ_step t = Classical.choose (H.step_subroutineCode o t (hsupp t ht)) := by
       simp [μ_step, hsupp t ht]
     have hsupp₁ : ∀ q_seq ∈ ν₁.support, H.stateInv q_seq.latent q_seq.data := by
-      intro q_seq hq_seq
-      obtain ⟨t, ht, q, hq, rfl⟩ := by
-        simpa only [ν₁, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] using hq_seq
+      simp only [ν₁, Cslib.Probability.PMF.forall_mem_support_bind, PMF.support_map,
+        Set.forall_mem_image]
+      intro t ht q hq
       rw [hμ_eq ht] at hq
       exact ((Classical.choose_spec (H.step_subroutineCode o t (hsupp t ht))).2.2 q hq).1
     obtain ⟨ν_final, T_rest, hex_rest, htr_rest, hcost_rest⟩ := ih ν₁ hsupp₁
@@ -763,10 +761,8 @@ theorem evalOps_execSteps
   intro S
   have hsupp_seq : ∀ t ∈ (ν₀.map (SeqOutcome.ofLatentState
       (Result := @HashFamily.Result U m))).support,
-      H.stateInv t.latent t.data := by
-    intro t ht
-    rw [PMF.mem_support_map_iff] at ht
-    obtain ⟨u, hu, rfl⟩ := ht
+      H.stateInv t.latent t.data := fun t ht => by
+    obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
     exact hinv.2 u hu
   obtain ⟨ν_final, T_ops, hex, htr, hcost⟩ :=
     H.steps_subroutineCode ValidOpSeq Contract ops (ν₀.map SeqOutcome.ofLatentState) hsupp_seq

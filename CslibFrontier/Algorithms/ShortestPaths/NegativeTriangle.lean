@@ -53,10 +53,15 @@ Padding a graph with isolated vertices (`padIsolated`) creates no negative trian
 * `Cslib.Algorithms.ShortestPaths.hasNegTriangle_iff`: the graph has a negative triangle iff some
   `(A * B) i j + C i j < 0`.
 * `Cslib.Algorithms.ShortestPaths.padIsolated_apply_inl`,
-  `Cslib.Algorithms.ShortestPaths.padIsolated_apply_eq_zero`: the entries of a padded matrix.
+  `Cslib.Algorithms.ShortestPaths.padIsolated_apply_eq_zero`,
+  `Cslib.Algorithms.ShortestPaths.padIsolated_forall`: the entries of a padded matrix.
 * `Cslib.Algorithms.ShortestPaths.onNegTriangle_padIsolated`: padding preserves negative triangles.
-* `Cslib.Algorithms.ShortestPaths.FiniteEntriesBounded.mul`: finite entries of a (min,+) product
-  of matrices with finite entries in `[-M, M]` lie in `[-2M, 2M]`.
+* `Cslib.Algorithms.ShortestPaths.FiniteEntriesBounded.mono`,
+  `Cslib.Algorithms.ShortestPaths.FiniteEntriesBounded.submatrix`,
+  `Cslib.Algorithms.ShortestPaths.FiniteEntriesBounded.padIsolated`,
+  `Cslib.Algorithms.ShortestPaths.FiniteEntriesBounded.mask`,
+  `Cslib.Algorithms.ShortestPaths.FiniteEntriesBounded.mul`: closure of `FiniteEntriesBounded`
+  under weakening the bound, submatrices, padding, masking to `0` (`⊤`), and (min,+) products.
 
 ## References
 
@@ -155,6 +160,14 @@ theorem padIsolated_apply_eq_zero (e : U ≃ I₀ ⊕ I₁) (e' : V ≃ J₀ ⊕
   rcases hu : e u with i | i <;> rcases hv : e' v with j | j <;>
     simp_all [Matrix.fromBlocks]
 
+/-- Every entry of `padIsolated e e' A` is either `0` or an entry of `A`, so any entry predicate
+closed under `0` is preserved by padding. -/
+theorem padIsolated_forall {p : α → Prop} (h0 : p 0) (e : U ≃ I₀ ⊕ I₁) (e' : V ≃ J₀ ⊕ J₁)
+    {A : Matrix I₀ J₀ α} (hA : ∀ i j, p (A i j)) (u : U) (v : V) :
+    p (padIsolated e e' A u v) := by
+  simp only [padIsolated, Matrix.submatrix_apply]
+  rcases e u with i | i <;> rcases e' v with j | j <;> simp [Matrix.fromBlocks, h0, hA]
+
 end Pad
 
 variable {I₁ J₁ K₁ U V W : Type*}
@@ -166,18 +179,12 @@ theorem onNegTriangle_padIsolated (eI : U ≃ I ⊕ I₁) (eJ : V ≃ J ⊕ J₁
     (C : Matrix I J (MinTropical R)) (i : I) (j : J) :
     OnNegTriangle (padIsolated eI eK A) (padIsolated eK eJ B) (padIsolated eI eJ C)
         (eI.symm (.inl i)) (eJ.symm (.inl j)) ↔ OnNegTriangle A B C i j := by
-  constructor
-  · rintro ⟨w, hw⟩
-    obtain ⟨-, k, -, hk⟩ := padIsolated_apply_eq_zero eI eK A hw.ne_zero_left
-    refine ⟨k, ?_⟩
-    have hw' : eK.symm (.inl k) = w := by rw [← hk, Equiv.symm_apply_apply]
-    rw [← hw', IsNegTriangle, padIsolated_apply_inl, padIsolated_apply_inl,
-      padIsolated_apply_inl] at hw
-    exact hw
-  · rintro ⟨k, hk⟩
-    refine ⟨eK.symm (.inl k), ?_⟩
-    rw [IsNegTriangle, padIsolated_apply_inl, padIsolated_apply_inl, padIsolated_apply_inl]
-    exact hk
+  refine ⟨?_, fun ⟨k, hk⟩ =>
+    ⟨eK.symm (.inl k), by simpa only [IsNegTriangle, padIsolated_apply_inl] using hk⟩⟩
+  rintro ⟨w, hw⟩
+  obtain ⟨-, k, -, hk⟩ := padIsolated_apply_eq_zero eI eK A hw.ne_zero_left
+  rw [← eK.symm_apply_apply w, hk] at hw
+  exact ⟨k, by simpa only [IsNegTriangle, padIsolated_apply_inl] using hw⟩
 
 variable [Fintype K]
 
@@ -217,6 +224,35 @@ weight range `{-W, …, W} ∪ {∞}` of Vassilevska Williams and Williams with 
     (W : ℕ) : Prop :=
   ∀ i j (x : ℤ), untrop (A i j) = x → |x| ≤ W
 
+/-- Increasing the bound preserves `FiniteEntriesBounded`. -/
+theorem FiniteEntriesBounded.mono {A : Matrix I J (MinTropical (WithTop ℤ))} {M M' : ℕ}
+    (hA : FiniteEntriesBounded A M) (hM : M ≤ M') : FiniteEntriesBounded A M' :=
+  fun i j x hx => (hA i j x hx).trans (by exact_mod_cast hM)
+
+/-- Taking a submatrix preserves `FiniteEntriesBounded`. -/
+theorem FiniteEntriesBounded.submatrix {I' J' : Type*}
+    {A : Matrix I J (MinTropical (WithTop ℤ))} {M : ℕ} (hA : FiniteEntriesBounded A M)
+    (f : I' → I) (g : J' → J) : FiniteEntriesBounded (A.submatrix f g) M :=
+  fun i j x hx => hA (f i) (g j) x hx
+
+/-- Padding with isolated vertices (`0 = ⊤`, no edge) preserves `FiniteEntriesBounded`. -/
+theorem FiniteEntriesBounded.padIsolated (e : U ≃ I ⊕ I₁) (e' : V ≃ J ⊕ J₁)
+    {A : Matrix I J (MinTropical (WithTop ℤ))} {M : ℕ} (hA : FiniteEntriesBounded A M) :
+    FiniteEntriesBounded (padIsolated e e' A) M :=
+  padIsolated_forall (p := fun a : MinTropical (WithTop ℤ) => ∀ x : ℤ, untrop a = x → |x| ≤ M)
+    (fun _ hx => absurd hx (by rw [untrop_zero]; exact WithTop.top_ne_coe)) e e' hA
+
+/-- Masking entries to `0` (`⊤`, no edge) preserves `FiniteEntriesBounded`. -/
+theorem FiniteEntriesBounded.mask {A : Matrix I J (MinTropical (WithTop ℤ))} {M : ℕ}
+    (hA : FiniteEntriesBounded A M) (p : I → J → Bool) :
+    FiniteEntriesBounded (Matrix.of fun i j => if p i j then 0 else A i j) M := by
+  intro i j x hx
+  simp only [Matrix.of_apply] at hx
+  split at hx
+  · rw [untrop_zero] at hx
+    exact absurd hx WithTop.top_ne_coe
+  · exact hA i j x hx
+
 /-- If the finite entries of `A` and `B` lie in `[-M, M]`, those of the (min,+) product `A * B`
 lie in `[-2M, 2M]`. -/
 theorem FiniteEntriesBounded.mul {A : Matrix I K (MinTropical (WithTop ℤ))}
@@ -230,11 +266,9 @@ theorem FiniteEntriesBounded.mul {A : Matrix I K (MinTropical (WithTop ℤ))}
   obtain ⟨k, -, hk⟩ := exists_sum_eq Finset.univ_nonempty (fun k => A i k * B k j)
   rw [hk, untrop_mul] at hx
   obtain ⟨a, b, ha, hb, rfl⟩ := WithTop.add_eq_coe.1 hx
-  have h1 := hA i k a ha.symm
-  have h2 := hB k j b hb.symm
   push_cast
   calc |a + b| ≤ |a| + |b| := abs_add_le a b
-    _ ≤ M + M := add_le_add h1 h2
+    _ ≤ M + M := add_le_add (hA i k a ha.symm) (hB k j b hb.symm)
     _ = 2 * M := (two_mul _).symm
 
 end Cslib.Algorithms.ShortestPaths

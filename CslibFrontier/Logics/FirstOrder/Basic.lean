@@ -98,10 +98,7 @@ def atVar (φ : L.Formula (Fin 1)) {V : Type*} (u : V) : L.Formula V :=
 theorem realize_atVar {M : Type w} [L.Structure M] (φ : L.Formula (Fin 1)) {V : Type*}
     (v : V → M) (u : V) :
     (atVar φ u).Realize v ↔ φ.Realize ![v u] := by
-  rw [atVar, Formula.realize_relabel]
-  refine iff_of_eq (congrArg φ.Realize (funext fun i => ?_))
-  rw [Subsingleton.elim i 0]
-  rfl
+  simp only [atVar, Formula.realize_relabel, Matrix.vec_single_eq_const, Function.comp_def]
 
 /-- Equality of two free variables as a formula. -/
 def varEq {V : Type*} (u w : V) : L.Formula V :=
@@ -143,17 +140,13 @@ theorem formula_realize_top {M : Type w} [L.Structure M] {V : Type*} {v : V → 
 /-- An isomorphism preserves a binary relation on pairs. -/
 theorem relMap_pair_equiv {M N : Type*} [L.Structure M] [L.Structure N] (e : M ≃[L] N)
     (R : L.Relations 2) (a b : M) : RelMap R ![e a, e b] ↔ RelMap R ![a, b] := by
-  rw [← e.map_rel R ![a, b] ]
-  refine iff_of_eq (congrArg _ (funext fun i => ?_))
-  refine Fin.cases rfl (fun j => ?_) i
-  exact Fin.cases rfl (fun k => k.elim0) j
+  have ht : e ∘ ![a, b] = ![e a, e b] := funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
+  exact ht ▸ e.map_rel R ![a, b]
 
 /-- An isomorphism preserves a unary relation. -/
 theorem relMap_single_equiv {M N : Type*} [L.Structure M] [L.Structure N] (e : M ≃[L] N)
     (R : L.Relations 1) (a : M) : RelMap R ![e a] ↔ RelMap R ![a] := by
-  rw [← e.map_rel R ![a] ]
-  refine iff_of_eq (congrArg _ (funext fun i => ?_))
-  exact Fin.cases rfl (fun k => k.elim0) i
+  simpa only [Matrix.vec_single_eq_const, Function.comp_def] using e.map_rel R ![a]
 
 /-! ### Order combinators on `Fin B` -/
 
@@ -210,28 +203,21 @@ theorem realize_le {V : Type*} (v : V → Fin B) (u w : V) :
 theorem realize_isZero {V : Type*} (v : V → Fin B) (u : V) :
     (isZero r u).Realize v ↔ (v u : ℕ) = 0 := by
   fo_simp [isZero, hlt]
-  constructor
-  · intro h
-    by_contra hne
-    have h0 : 0 < (v u : ℕ) := by omega
-    have hB : 0 < B := h0.trans (v u).2
-    have := h ⟨0, hB⟩
-    fin_index
-  · omega
+  refine ⟨fun h => ?_, by omega⟩
+  by_contra hne
+  have := h ⟨0, Nat.lt_of_le_of_lt (Nat.zero_le _) (v u).isLt⟩
+  fin_index
 
 /-- On `Fin B`, with `r` read as `<`, `isMax r u` holds exactly when `u` is assigned `B - 1`. -/
 @[fo_realize]
 theorem realize_isMax {V : Type*} (v : V → Fin B) (u : V) :
     (isMax r u).Realize v ↔ (v u : ℕ) = B - 1 := by
   fo_simp [isMax, hlt]
-  have hu := (v u).2
-  constructor
-  · intro h
-    by_contra hne
-    have hlt' : (v u : ℕ) + 1 < B := by omega
-    have := h ⟨(v u : ℕ) + 1, hlt'⟩
-    fin_index
-  · omega
+  have hu := (v u).isLt
+  refine ⟨fun h => ?_, by omega⟩
+  by_contra hne
+  have := h ⟨(v u : ℕ) + 1, by omega⟩
+  fin_index
 
 /-- On `Fin B`, with `r` read as `<`, `succ r u w` holds exactly when `w` is assigned the
 successor of the value of `u`. -/
@@ -239,19 +225,15 @@ successor of the value of `u`. -/
 theorem realize_succ {V : Type*} (v : V → Fin B) (u w : V) :
     (succ r u w).Realize v ↔ (v w : ℕ) = (v u : ℕ) + 1 := by
   fo_simp [succ, realize_lt hlt, hlt]
-  have hu := (v u).2
-  have hw := (v w).2
+  have hu := (v u).isLt
+  have hw := (v w).isLt
   constructor
   · rintro ⟨hlt', hmid⟩
     rw [Fin.lt_def] at hlt'
     by_contra hne
-    have hlt1 : (v u : ℕ) + 1 < (v w : ℕ) := by omega
-    have hltB : (v u : ℕ) + 1 < B := hlt1.trans hw
-    rcases hmid ⟨(v u : ℕ) + 1, hltB⟩ with h | h
-    · fin_index
-    · fin_index
-  · intro h
-    refine ⟨by omega, fun z => ?_⟩
+    rcases hmid ⟨(v u : ℕ) + 1, by omega⟩ with h | h <;> fin_index
+  · intro _
+    refine ⟨by omega, fun _ => ?_⟩
     omega
 
 /-- On `Fin B`, with `r` read as `<` and a domain formula holding exactly below `M < B`,
@@ -265,11 +247,10 @@ theorem realize_isFirstOut {inDom : L.Formula (Fin 1)} {M : ℕ} (hMB : M < B)
   constructor
   · rintro ⟨hge, hlt_all⟩
     by_contra hne
-    have hgt : M < (v u : ℕ) := by omega
-    have hM := hlt_all ![⟨M, hMB⟩] (by simpa [Fin.lt_def] using hgt)
+    have hM := hlt_all ![⟨M, hMB⟩] (by simp only [Fin.lt_def, Matrix.cons_val_fin_one]; omega)
     simp at hM
-  · intro heq
-    refine ⟨by omega, fun k hk => ?_⟩
+  · intro _
+    refine ⟨by omega, fun _ _ => ?_⟩
     omega
 
 end FinOrder
@@ -301,7 +282,7 @@ sentence asserting that the truth values `i ↦ (M ⊨ φ i)` satisfy `P`. -/
 noncomputable def truthTableSentence {m : ℕ} (φ : Fin m → L.Sentence)
     (P : (Fin m → Bool) → Prop) : L.Sentence :=
   BoundedFormula.iSup fun s : {s : Fin m → Bool // P s} =>
-    BoundedFormula.iInf fun i : Fin m => if s.1 i then φ i else ∼(φ i)
+    BoundedFormula.iInf fun i : Fin m => if s.val i then φ i else ∼(φ i)
 
 open scoped Classical in
 /-- `truthTableSentence φ P` holds exactly when the truth values of the sentences `φ i` satisfy

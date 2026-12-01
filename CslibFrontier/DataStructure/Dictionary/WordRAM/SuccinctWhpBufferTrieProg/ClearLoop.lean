@@ -90,12 +90,8 @@ private theorem realizes_bufClearEdgeRt :
     have htc_n : trieChildEntriesWhp c n_max ≤ n_max :=
       (Nat.le_mul_of_pos_right _ hg_pos).trans htc_le
     have hidx_lt : ch < 2 ^ bCharWhp n_max →
-        par * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max := fun hch => by
-      unfold trieChildEntriesWhp
-      calc par * 2 ^ bCharWhp n_max + ch
-          < par * 2 ^ bCharWhp n_max + 2 ^ bCharWhp n_max := Nat.add_lt_add_left hch _
-        _ = (par + 1) * 2 ^ bCharWhp n_max := by ring
-        _ ≤ maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max := Nat.mul_le_mul_right _ hpar
+        par * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max := fun hch =>
+      mul_add_lt_mul_bound hpar hch
     first
     | exact henv.fits_of_le_n_max ((hidx_lt (by omega)).le.trans htc_n)
     | exact rt_child_safe henv hep (hidx_lt (by omega))
@@ -146,7 +142,6 @@ private theorem realizes_bufClearPopTailRt :
       (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
     obtain ⟨hna32, hia32, _⟩ := rt_disj_le c U V w n_max base ep hep
     first
-    | exact henv.fits_const (by decide)
     | exact henv.fits_hdr_addr hna32
     | exact henv.fits_hdr_addr hia32
     | exact henv.fits_of_le_n_max (by omega)
@@ -202,7 +197,6 @@ private theorem realizes_bufClearPopRt :
       (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
     simp only [hcs] at *
     first
-    | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
     | exact rt_meta_safe henv hep (by omega)
     | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩
@@ -406,12 +400,8 @@ private theorem bufClearOneRtProg_spec {c U V w n_max base ep : ℕ}
       by_cases hch_lt : ch < 2 ^ bCharWhp n_max
       · have hch_br : ch < brPowBChar rt := hch_lt
         set idxE := par * 2 ^ bCharWhp n_max + ch
-        have hidxE : idxE < trieChildEntriesWhp c n_max := by
-          unfold trieChildEntriesWhp
-          calc par * 2 ^ bCharWhp n_max + ch
-              < par * 2 ^ bCharWhp n_max + 2 ^ bCharWhp n_max := Nat.add_lt_add_left hch_lt _
-            _ = (par + 1) * 2 ^ bCharWhp n_max := by ring
-            _ ≤ maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max := Nat.mul_le_mul_right _ hpar_max
+        have hidxE : idxE < trieChildEntriesWhp c n_max :=
+          mul_add_lt_mul_bound hpar_max hch_lt
         have hse_eq : se =
             { mem := writePacked (base + brOffChild rt) (globalPtrBits n_max) w s.mem idxE 0,
               frontier := s.frontier } := by
@@ -530,12 +520,8 @@ private theorem bufClearOneRtProg_spec {c U V w n_max base ep : ℕ}
           (v * 2 ^ bCharWhp n_max + c') =
           Function.update tr.trieChild par (Function.update (tr.trieChild par) ch 0) v c' := by
       intro v hv c' hc'
-      have hvc_lt : v * 2 ^ bCharWhp n_max + c' < trieChildEntriesWhp c n_max := by
-        unfold trieChildEntriesWhp
-        calc v * 2 ^ bCharWhp n_max + c'
-            < v * 2 ^ bCharWhp n_max + 2 ^ bCharWhp n_max := Nat.add_lt_add_left hc' _
-          _ = (v + 1) * 2 ^ bCharWhp n_max := by ring
-          _ ≤ maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max := Nat.mul_le_mul_right _ hv
+      have hvc_lt : v * 2 ^ bCharWhp n_max + c' < trieChildEntriesWhp c n_max :=
+        mul_add_lt_mul_bound hv hc'
       dsimp only [m3, m2, m1]
       rw [readPacked_update_outside hw hvc_lt (Or.inl (by omega)),
         readPacked_update_outside hw hvc_lt (Or.inl (by omega)),
@@ -617,12 +603,8 @@ private theorem bufClearOneRtProg_spec {c U V w n_max base ep : ℕ}
           readPacked (base + brOffChild rt) (globalPtrBits n_max) w s.mem
             (v * 2 ^ bCharWhp n_max + c') := by
       intro v hv c' hc'
-      have hvc_lt : v * 2 ^ bCharWhp n_max + c' < trieChildEntriesWhp c n_max := by
-        unfold trieChildEntriesWhp
-        calc v * 2 ^ bCharWhp n_max + c'
-            < v * 2 ^ bCharWhp n_max + 2 ^ bCharWhp n_max := Nat.add_lt_add_left hc' _
-          _ = (v + 1) * 2 ^ bCharWhp n_max := by ring
-          _ ≤ maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max := Nat.mul_le_mul_right _ hv
+      have hvc_lt : v * 2 ^ bCharWhp n_max + c' < trieChildEntriesWhp c n_max :=
+        mul_add_lt_mul_bound hv hc'
       dsimp only [m3, m2, m1]
       exact (readPacked_update_outside hw hvc_lt (Or.inl (by omega))).trans
         ((readPacked_update_outside hw hvc_lt (Or.inl (by omega))).trans

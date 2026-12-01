@@ -77,7 +77,7 @@ enc_structure eCfg : SCfg where state : eSym, inputPos : encNat, workTapes : (en
 /-- The state of a configuration, in linear time. -/
 public lemma state_inO : ComputableInO SCfg.state eCfg eSym (fun c => (eCfg c).length)
     fun c => (eCfg c).length :=
-  .of_linear (.of_unframe fun c => by simp [eCfg_apply])
+  .of_linear (.of_undelimit fun c => by simp [eCfg_apply])
 
 /-! ### Reading, writing and moving on a work tape, in linear time -/
 

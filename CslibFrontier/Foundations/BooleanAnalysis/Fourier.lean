@@ -17,6 +17,7 @@ public import Mathlib.Algebra.Module.Equiv.Defs
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.Algebra.Group.AddChar
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Analysis.Fourier.FiniteAbelian.Orthogonality
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -67,6 +68,9 @@ coefficient on the circle, so the name is meant to be used qualified.
   Fourier coefficients of the indicator of a point.
 * `Cslib.BitString.chi_add`, `Cslib.BitString.chi_mul_chi`: the characters are multiplicative,
   in the input and in the set.
+* `Cslib.BitString.fourierCoeff_comp_add`, `Cslib.BitString.fourierCoeff_comp_not`: the
+  coefficients of a translate `x ↦ g (x + y)` and of `x ↦ g(-x)`; so an even function has no
+  weight on sets of odd size (`Cslib.BitString.fourierCoeff_eq_zero_of_odd_card`).
 * `Cslib.BitString.sum_fourierCoeff_mul_chi`: the Fourier expansion.
 * `Cslib.BitString.sum_powerset_chi_mul_chi`: summed over the subsets of `K`, the characters
   at two points detect their agreement on `K`.
@@ -81,8 +85,12 @@ coefficient on the circle, so the name is meant to be used qualified.
 * `Cslib.BitString.sum_fourierCoeff_sq_signVal`: Parseval's identity for functions with values
   `±1`; so their coefficients have square and absolute value at most one
   (`Cslib.BitString.fourierCoeff_sq_signVal_le_one`,
-  `Cslib.BitString.abs_fourierCoeff_signVal_le_one`) and their spectral norm is at least one
-  (`Cslib.BitString.one_le_sum_abs_fourierCoeff_signVal`).
+  `Cslib.BitString.abs_fourierCoeff_signVal_le_one`), every partial sum of their squares is at
+  most one (`Cslib.BitString.sum_fourierCoeff_sq_signVal_le_one`), and their spectral norm is at
+  least one (`Cslib.BitString.one_le_sum_abs_fourierCoeff_signVal`). For functions with values in
+  `[-1, 1]` the same partial sums and absolute values are at most one
+  (`Cslib.BitString.sum_fourierCoeff_sq_le_one_of_abs_le_one`,
+  `Cslib.BitString.abs_fourierCoeff_le_one_of_abs_le_one`).
 * `Cslib.BitString.expect_signVal_mul_signVal`, `Cslib.BitString.fourierCoeff_signVal`: the
   correlation of two Boolean functions is one minus twice their relative Hamming distance.
 
@@ -166,6 +174,10 @@ theorem sum_powerset_chi_mul_chi (K : Finset ι) (x y : ι → Bool)
   -- `prod_ite_zero` decides the agreement with its own instance; any two instances agree.
   convert rfl
 
+/-- The character of `S` at the all-`true` bit string is `(-1) ^ |S|`. -/
+theorem chi_const_true (S : Finset ι) : chi R S (fun _ => true) = (-1) ^ #S := by
+  simp [chi]
+
 section DecidableEq
 
 variable [DecidableEq ι]
@@ -191,13 +203,12 @@ variable {i : ι} {S : Finset ι}
 /-- Changing a bit outside `S` leaves the character of `S` unchanged. -/
 theorem chi_update_of_notMem (hi : i ∉ S) (x : ι → Bool) (b : Bool) :
     chi R S (Function.update x i b) = chi R S x :=
-  prod_congr rfl fun _ hj => by rw [Function.update_of_ne (ne_of_mem_of_not_mem hj hi)]
+  prod_apply_update_of_notMem hi (fun _ (a : Bool) => (-1 : R) ^ a.toNat) x b
 
 /-- Setting a bit in `S` to `b` splits off the sign `(-1) ^ b` from the character of `S`. -/
 theorem chi_update_of_mem (hi : i ∈ S) (x : ι → Bool) (b : Bool) :
-    chi R S (Function.update x i b) = (-1) ^ b.toNat * chi R (S.erase i) x := by
-  rw [chi, ← mul_prod_erase S _ hi, Function.update_self, ← chi,
-    chi_update_of_notMem (notMem_erase i S)]
+    chi R S (Function.update x i b) = (-1) ^ b.toNat * chi R (S.erase i) x :=
+  prod_apply_update_of_mem hi (fun _ (a : Bool) => (-1 : R) ^ a.toNat) x b
 
 end DecidableEq
 
@@ -233,7 +244,7 @@ theorem abs_sum_mul_chi_le (s : Finset (Finset ι)) (c : Finset ι → ℝ) (x :
   classical
   refine ⟨fun h => ?_, ?_⟩
   · by_contra hS
-    obtain ⟨i, hi⟩ := nonempty_iff_ne_empty.2 hS
+    obtain ⟨i, hi⟩ := ne_empty_iff_nonempty.1 hS
     have h' := DFunLike.congr_fun h (Function.update (0 : ι → Bool) i true)
     rw [coe_chiChar, chi_update_of_mem hi, chi_zero, AddChar.zero_apply] at h'
     norm_num at h'
@@ -311,6 +322,33 @@ theorem fourierCoeff_sum_mul {α : Type*} [Fintype α]
 theorem fourierCoeff_chi_mul (T : Finset ι) (f : (ι → Bool) → ℝ) (S : Finset ι) :
     fourierCoeff (fun x => chi ℝ T x * f x) S = fourierCoeff f (symmDiff T S) := by
   simp only [fourierCoeff, ← chi_mul_chi, mul_comm (chi ℝ T _), mul_assoc]
+
+/-- **The Fourier coefficients of a translate**: `x ↦ g (x + y)` has coefficient `χ_S(y) ĝ(S)`
+on `S`, since adding `y` permutes the cube and `χ_S(x + y) = χ_S(x) χ_S(y)`. -/
+theorem fourierCoeff_comp_add (g : (ι → Bool) → ℝ) (y : ι → Bool) (S : Finset ι) :
+    fourierCoeff (fun x => g (x + y)) S = chi ℝ S y * fourierCoeff g S := by
+  rw [fourierCoeff, fourierCoeff, mul_expect]
+  refine Fintype.expect_equiv (Equiv.addRight y) _ _ fun x => ?_
+  rw [Equiv.coe_addRight, chi_add]
+  linear_combination (-(g (x + y) * chi ℝ S x)) * chi_mul_self (R := ℝ) S y
+
+/-- **Complementing the input multiplies the coefficient on `S` by `(-1) ^ |S|`**: the Fourier
+coefficients of `x ↦ g(-x)`, the translate by the all-`true` string. This is the computation of
+[O'Donnell, Exercise 1.8(a)][ODonnell2014], which is about the dual `x ↦ -g(-x)`, without the
+outer sign. -/
+theorem fourierCoeff_comp_not (g : (ι → Bool) → ℝ) (S : Finset ι) :
+    fourierCoeff (fun x => g fun i => !x i) S = (-1) ^ #S * fourierCoeff g S := by
+  have h (x : ι → Bool) : (fun i => !x i) = x + fun _ => true :=
+    funext fun i => by rw [Pi.add_apply, Bool.add_eq_xor, Bool.xor_true]
+  simp only [h, fourierCoeff_comp_add, chi_const_true]
+
+/-- **An even function has no Fourier weight on sets of odd size**
+[O'Donnell, Exercise 1.8(c)][ODonnell2014]. -/
+theorem fourierCoeff_eq_zero_of_odd_card {g : (ι → Bool) → ℝ}
+    (hg : ∀ x, g (fun i => !x i) = g x) {S : Finset ι} (hS : Odd #S) : fourierCoeff g S = 0 := by
+  have h := fourierCoeff_comp_not g S
+  rw [funext hg, hS.neg_one_pow] at h
+  linarith
 
 /-- A constant has all its weight on the empty set. -/
 theorem fourierCoeff_const (c : ℝ) (S : Finset ι) :
@@ -473,11 +511,32 @@ theorem fourierCoeff_sq_signVal_le_one (f : (ι → Bool) → Bool) (S : Finset 
   exact single_le_sum (f := fun S => fourierCoeff (fun x => signVal (f x)) S ^ 2)
     (fun _ _ => sq_nonneg _) (mem_univ S)
 
+/-- **Partial Fourier weight of a bounded function**: over any family of sets, the squared Fourier
+coefficients of a real function with values in `[-1, 1]` sum to at most one. -/
+theorem sum_fourierCoeff_sq_le_one_of_abs_le_one {f : (ι → Bool) → ℝ} (hf : ∀ x, |f x| ≤ 1)
+    (s : Finset (Finset ι)) : ∑ S ∈ s, fourierCoeff f S ^ 2 ≤ 1 := by
+  refine (sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _).trans ?_
+  rw [← expect_sq_eq_sum_fourierCoeff_sq]
+  exact expect_le univ_nonempty fun x _ => sq_le_one_iff_abs_le_one _ |>.2 (hf x)
+
+/-- **Partial Fourier weight**: over any family of sets, the squared Fourier coefficients of a
+Boolean function, read as signs, sum to at most one. -/
+theorem sum_fourierCoeff_sq_signVal_le_one (f : (ι → Bool) → Bool) (s : Finset (Finset ι)) :
+    ∑ S ∈ s, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤ 1 :=
+  sum_fourierCoeff_sq_le_one_of_abs_le_one (fun x => (abs_signVal (f x)).le) s
+
 /-- A Fourier coefficient of a Boolean function, read as signs, has absolute value at most one. -/
 theorem abs_fourierCoeff_signVal_le_one (f : (ι → Bool) → Bool) (S : Finset ι) :
     |fourierCoeff (fun x => signVal (f x)) S| ≤ 1 :=
   (abs_fourierCoeff_le_expect_abs _ S).trans_eq <| by
     simp only [abs_signVal, expect_const univ_nonempty]
+
+/-- A Fourier coefficient of a real function with values in `[-1, 1]` has absolute value at most
+one. -/
+theorem abs_fourierCoeff_le_one_of_abs_le_one {f : (ι → Bool) → ℝ} (hf : ∀ x, |f x| ≤ 1)
+    (S : Finset ι) : |fourierCoeff f S| ≤ 1 := by
+  rw [← sq_le_one_iff_abs_le_one, ← sum_singleton (fun S => fourierCoeff f S ^ 2) S]
+  exact sum_fourierCoeff_sq_le_one_of_abs_le_one hf {S}
 
 /-- A Boolean function, read as signs, has spectral norm `∑_S |f̂(S)|` at least one. -/
 theorem one_le_sum_abs_fourierCoeff_signVal (f : (ι → Bool) → Bool) :

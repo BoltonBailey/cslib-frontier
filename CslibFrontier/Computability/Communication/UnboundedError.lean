@@ -82,7 +82,7 @@ theorem errorProb_eq_card (P : PrivateCoin a b X Y Z) (R : X → Y → Z → Pro
         (2 ^ a * 2 ^ b) := by
   rw [errorProb, PMF.toOuterMeasure_apply_toReal]
   simp only [PMF.uniformOfFintype_apply, Fintype.card_prod, BitString.card, Set.mem_ofPred_eq]
-  rw [Finset.card_filter, Nat.cast_sum, Finset.sum_div]
+  rw [← Finset.sum_boole, Finset.sum_div]
   refine Finset.sum_congr rfl fun r _ => ?_
   split_ifs <;> simp [ENNReal.toReal_inv]
 
@@ -98,7 +98,7 @@ private-coin protocol solving it with unbounded error, with any numbers of rando
 if there is none [Paturi and Simon][PaturiSimon1986]. -/
 noncomputable def uppComplexity (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) : ℕ∞ :=
   ⨅ (a : ℕ) (b : ℕ) (P : {P : PrivateCoin a b X Y Z // P.SolvesUnbounded R A B}),
-    (P.1.depth : ℕ∞)
+    (P.val.depth : ℕ∞)
 
 /-- The unbounded-error communication complexity of computing `f`: `uppComplexity` of the
 relation `f x y = z` on all inputs. -/

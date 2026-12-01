@@ -12,17 +12,21 @@ public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Piano
 
 /-! # Tests for Single-Server Preprocessing PIR and the Piano Scheme
 
-Concrete smoke tests exercising:
+Concrete smoke and regression tests exercising:
 0. Satisfiability of `Scheme.IsCorrect` and `Scheme.IsPerfectlyPrivateWith` (`downloadScheme`).
 1. Single-pass chunk streaming (`streamChunk`, `foldr_streamChunk_univ`) and `HintTable.Valid`
    on a concrete `2 × 2` database (`Chunk = Fin 2`, `Offset = Fin 2`).
 2. Single-query and multi-query online execution (`HintTable.onlineStep`,
-   `HintTable.runOnlineSteps`) with concrete bit reconstruction and hint refresh.
-3. Adaptive multi-query perfect privacy (`isPerfectlyPrivateWith_pianoHybridScheme`,
-   `privacyAdvantage_pianoHybridScheme_eq_zero`), non-adaptive multi-query transcript privacy
-   (`eval_queryTranscript_pianoHybridScheme`), and compacted punctured query privacy
-   (`eval_compactedQuery_uniform`) on concrete finite chunk/offset types.
-4. The bridge `HintTable.onlineStep_sets_eq_pianoStepSets` between the full client and the hybrid.
+   `HintTable.runOnlineSteps`, `HintTable.onlineStep_correct_of_canAnswer`,
+   `HintTable.runOnlineSteps_correct_of_canAnswerSeq`), including primary-hint miss counter
+   advancement and backup-exhaustion fallback.
+3. Unified `pianoIdealScheme` conditional multi-query correctness
+   (`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq`, including the all-`true` database
+   on `Fin 2 × Fin 2` where every set parity is `false`), adaptive multi-query perfect privacy
+   (`isPerfectlyPrivateWith_pianoIdealScheme`, `privacyAdvantage_pianoIdealScheme_eq_zero`),
+   non-adaptive multi-query transcript privacy (`eval_queryTranscript_pianoIdealScheme`), and
+   compacted punctured query uniformity (`eval_compactedQuery_uniform`).
+4. The bridge `HintTable.onlineStep_sets_eq_pianoStepSets`.
 5. Online communication cost (`onlineCommunication_fullQuery_pow`,
    `onlineCommunication_compacted_pow`).
 -/
@@ -130,11 +134,78 @@ example :
       [(0, 0), (0, 1)].map exampleDB := by
   decide
 
-/-- Applying `HintTable.onlineStep_correct` to `exampleTable` and query `(1, 0)`. -/
+/-- Applying `HintTable.onlineStep_correct_of_canAnswer` to `exampleTable` and query `(1, 0)`. -/
 example :
     (exampleTable.onlineStep exampleDB (1, 0)).2 = exampleDB (1, 0) ∧
       (exampleTable.onlineStep exampleDB (1, 0)).1.Valid exampleDB :=
-  HintTable.onlineStep_correct (x := (1, 0)) exampleTable_valid ⟨⟨1, rfl⟩, by decide⟩
+  HintTable.onlineStep_correct_of_canAnswer (x := (1, 0)) exampleTable_valid ⟨⟨1, rfl⟩, by decide⟩
+
+/-- Applying `HintTable.runOnlineSteps_correct_of_canAnswerSeq` and
+`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq` to `exampleTable` on `[(0, 0), (0, 1)]`.
+-/
+example :
+    (pianoIdealScheme 2 2 (Fin 2) (Fin 2)).IsCorrectFrom exampleDB exampleTable [(0, 0), (0, 1)] :=
+  (HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq (xs := [(0, 0), (0, 1)])
+    exampleTable_valid ⟨⟨⟨0, rfl⟩, by decide⟩, ⟨⟨1, rfl⟩, by decide⟩, trivial⟩).1
+
+/-- Regression witness for the all-`true` database on `Fin 2 × Fin 2` (where every chunked set has
+parity `true + true = false`, so a scheme with placeholder `replacementBit := false` outputs
+`[false]` with probability 1): `pianoIdealScheme` reconstructs `[true]` on `[(0, 0)]` and
+`[true, true]` across hint refresh on `[(0, 0), (0, 1)]` with probability 1. -/
+def allTrueDB : Fin 2 × Fin 2 → Bool := fun _ => true
+
+def allTrueTable : HintTable 2 2 (Fin 2) (Fin 2) :=
+  streamPreprocess allTrueDB examplePrimarySets exampleReplOffsets exampleBackupSets
+
+example :
+    ProbComp.eval
+      (Prod.snd <$>
+        (pianoIdealScheme 2 2 (Fin 2) (Fin 2)).runQueriesFrom allTrueDB allTrueTable [(0, 0)]) =
+      PMF.pure [true] :=
+  (HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq (xs := [(0, 0)])
+    (HintTable.valid_streamPreprocess allTrueDB examplePrimarySets exampleReplOffsets
+      exampleBackupSets)
+    ⟨⟨⟨0, rfl⟩, by decide⟩, trivial⟩).1
+
+example :
+    ProbComp.eval
+      (Prod.snd <$>
+        (pianoIdealScheme 2 2 (Fin 2) (Fin 2)).runQueriesFrom allTrueDB allTrueTable
+          [(0, 0), (0, 1)]) =
+      PMF.pure [true, true] :=
+  (HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq (xs := [(0, 0), (0, 1)])
+    (HintTable.valid_streamPreprocess allTrueDB examplePrimarySets exampleReplOffsets
+      exampleBackupSets)
+    ⟨⟨⟨0, rfl⟩, by decide⟩, ⟨⟨1, rfl⟩, by decide⟩, trivial⟩).1
+
+/-- Boundary witness: on a primary-hint miss (`findHint = none`) while `used 0 < M₂`, `onlineStep`
+still increments `used 0` to `1` and returns `false`, keeping `used` independent of `findHint`. -/
+def missPrimarySets : Fin 1 → Fin 2 → Fin 2 := fun _ _ => 1
+
+def missTable : HintTable 1 2 (Fin 2) (Fin 2) :=
+  streamPreprocess exampleDB missPrimarySets exampleReplOffsets exampleBackupSets
+
+example : findHint missPrimarySets (0, 0) = none := by decide
+example : (missTable.onlineStep exampleDB (0, 0)).1.used 0 = 1 := by decide
+example : (missTable.onlineStep exampleDB (0, 0)).2 = false := by decide
+
+/-- Boundary witness: when `M₂ = 0` (backup group exhausted from the start), `pianoIdealScheme.step`
+still evaluates deterministically to `(t, false)` without mutating `t`, while adaptive perfect
+privacy continues to hold via the online uniform dummy query. -/
+def exhaustedTable : HintTable 2 0 (Fin 2) (Fin 2) :=
+  streamPreprocess allTrueDB examplePrimarySets (fun _ k => Fin.elim0 k) (fun _ k => Fin.elim0 k)
+
+example :
+    ProbComp.eval
+      ((pianoIdealScheme 2 0 (Fin 2) (Fin 2)).step allTrueDB exhaustedTable (0, 0)) =
+      PMF.pure (exhaustedTable, false) := by
+  rw [HintTable.eval_step_pianoIdealScheme]
+  rfl
+
+example :
+    (pianoIdealScheme 2 0 (Fin 2) (Fin 2)).IsPerfectlyPrivateWith
+      (ProbComp.uniform (Fin 2 → Fin 2)) :=
+  isPerfectlyPrivateWith_pianoIdealScheme
 
 /-- The full client's server query and refreshed primary table on `exampleTable` for query `(0, 0)`
 are the two components of `pianoStepSets`, so the hypotheses of the bridge are satisfiable. -/
@@ -148,23 +219,23 @@ example :
   HintTable.onlineStep_sets_eq_pianoStepSets (x := (0, 0)) exampleDB exampleTable
     (by decide) (by decide)
 
-/-! ### Ideal-random-set hybrid privacy and communication tests -/
+/-! ### Ideal-random-set `pianoIdealScheme` privacy and communication tests -/
 
-/-- Adaptive multi-query perfect privacy for `pianoHybridScheme 4 (Fin 3) (Fin 3)` against any
-adaptive malicious server. -/
+/-- Adaptive multi-query perfect privacy for `pianoIdealScheme 4 2 (Fin 3) (Fin 3)` against any
+adaptive malicious server (the same `Scheme` proved conditionally correct above). -/
 example :
-    (pianoHybridScheme 4 (Fin 3) (Fin 3)).IsPerfectlyPrivateWith
+    (pianoIdealScheme 4 2 (Fin 3) (Fin 3)).IsPerfectlyPrivateWith
       (ProbComp.uniform (Fin 3 → Fin 3)) :=
-  isPerfectlyPrivateWith_pianoHybridScheme
+  isPerfectlyPrivateWith_pianoIdealScheme
 
 /-- Every adaptive server with state `St` and Boolean finalizer `finalize : St → Bool` has zero
-distinguishing advantage against `pianoHybridScheme 4 (Fin 3) (Fin 3)` over any number of queries
+distinguishing advantage against `pianoIdealScheme 4 2 (Fin 3) (Fin 3)` over any number of queries
 `k`. -/
 example {St : Type} (adv : AdaptiveServer (Fin 3 × Fin 3) (Fin 3 → Fin 3) Bool St)
     (finalize : St → Bool) (db : Fin 3 × Fin 3 → Bool) (k : ℕ) (st₀ : St) :
-    (pianoHybridScheme 4 (Fin 3) (Fin 3)).privacyAdvantage
+    (pianoIdealScheme 4 2 (Fin 3) (Fin 3)).privacyAdvantage
       (ProbComp.uniform (Fin 3 → Fin 3)) adv finalize db k st₀ = 0 :=
-  privacyAdvantage_pianoHybridScheme_eq_zero adv finalize db k st₀
+  privacyAdvantage_pianoIdealScheme_eq_zero adv finalize db k st₀
 
 /-- Concrete adaptive server with non-Boolean state `ℕ × List (Fin 3 → Fin 3)` (step counter and
 recorded query log) and Boolean finalizer inspecting the logged transcript. -/
@@ -173,20 +244,22 @@ def transcriptServer : AdaptiveServer (Fin 3 × Fin 3) (Fin 3 → Fin 3) Bool
   chooseQuery st := pure ((st.1 + 1, st.2), (0, 0))
   onQuery st q := pure ((st.1, q :: st.2), decide (q 0 = 0))
 
+/-- Zero distinguishing advantage on `transcriptServer` across `k = 3 > M₂ = 2` queries to chunk `0`
+(crossing the backup-exhaustion boundary). -/
 example (db : Fin 3 × Fin 3 → Bool) :
-    (pianoHybridScheme 4 (Fin 3) (Fin 3)).privacyAdvantage
+    (pianoIdealScheme 4 2 (Fin 3) (Fin 3)).privacyAdvantage
       (ProbComp.uniform (Fin 3 → Fin 3)) transcriptServer
-      (fun st => decide (st.2.length = 2)) db 2 (0, []) = 0 :=
-  privacyAdvantage_pianoHybridScheme_eq_zero transcriptServer
-    (fun st => decide (st.2.length = 2)) db 2 (0, [])
+      (fun st => decide (st.2.length = 3)) db 3 (0, []) = 0 :=
+  privacyAdvantage_pianoIdealScheme_eq_zero transcriptServer
+    (fun st => decide (st.2.length = 3)) db 3 (0, [])
 
-/-- Multi-query non-adaptive transcript privacy for `pianoHybridScheme 4 (Fin 2) (Fin 2)` on the
-3-query sequence `[(0, 0), (1, 1), (0, 1)]`. -/
+/-- Multi-query non-adaptive transcript uniformity for `pianoIdealScheme 4 1 (Fin 2) (Fin 2)` on
+the 3-query sequence `[(0, 0), (1, 1), (0, 1)]` (crossing `M₂ = 1` on chunk `0`). -/
 example :
     ProbComp.eval
-      ((pianoHybridScheme 4 (Fin 2) (Fin 2)).queryTranscript exampleDB [(0, 0), (1, 1), (0, 1)]) =
+      ((pianoIdealScheme 4 1 (Fin 2) (Fin 2)).queryTranscript exampleDB [(0, 0), (1, 1), (0, 1)]) =
       ProbComp.eval (simTranscript (ProbComp.uniform (Fin 2 → Fin 2)) 3) :=
-  eval_queryTranscript_pianoHybridScheme exampleDB [(0, 0), (1, 1), (0, 1)]
+  eval_queryTranscript_pianoIdealScheme exampleDB [(0, 0), (1, 1), (0, 1)]
 
 /-- Compacted punctured query privacy (`√n - 1 = 3` offsets for `4` chunks of size `4`). -/
 example (x : Fin 4 × Fin 4) :

@@ -14,26 +14,33 @@ import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Probability.TwoStage
 
 /-!
-# Reconstruction for the amplification `(f^k)^GL`
+# Query-count reconstruction step for the amplification `(f^k)^GL`
+
+This module formalizes a query-count black-box reconstruction step toward
+[Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 4.3 and its proof, pp. 10:15–10:16]
+[CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`, not Theorem 4.3 itself: running time,
+hypothesis circuit size (see `CslibFrontier.MachineLearning.UniformLearning.CIKK.Complexity`), and
+`AC⁰[2]` computability of `glAmp` (via Definition 3.4) are not certified here. Machine-level
+runtime certification (`IsOraclePPTOn`) and odd `p` remain open on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798).
 
 The amplification of Carmosino, Impagliazzo, Kabanets and Kolokolova for `p = 2` is
-`Amp(f) = (f^k)^GL = glAmp f k`. Its reconstruction turns a membership-query learner `A` for
-`Amp(f)` into one for `f` [Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 4.3 and its
-proof, pp. 10:15–10:16] [CarmosinoImpagliazzoKabanetsKolokolova2016]. Here it is the black-box
-reduction `Cslib.MachineLearning.UniformLearning.QueryLearner.reduce` with these parts:
+`Amp(f) = (f^k)^GL = glAmp f k`. Here the black-box reduction
+`Cslib.MachineLearning.UniformLearning.QueryLearner.reduce` turns a membership-query learner `A`
+for `Amp(f)` into one for `f` with these parts:
 
 * each query of `A` to `Amp(f)` is answered with `k` queries to `f`
   (`Cslib.MachineLearning.UniformLearning.glAmpQuery`);
 * the hypothesis `h` of `A` goes through Goldreich–Levin decoding
-  (`Cslib.Circuits.Boolean.glAmpCandidate`, Claim 4.4);
+  (`Cslib.Circuits.Boolean.glAmpCandidate`, after Claim 4.4);
 * the result goes through the direct-product decoder
-  (`Cslib.Circuits.Boolean.DirectProduct.dpDecode`, CIKK's Theorem 4.1).
+  (`Cslib.Circuits.Boolean.DirectProduct.dpDecode`, after CIKK's Theorem 4.1).
 
 The extra seed (`Cslib.MachineLearning.UniformLearning.AmpSeed`) holds the masks and parity guess
 of the first decoder and the seed `(P, b₀, v)` of the second. `ampLearner A s m K` is the
 reduction, and `ampSeed μ k s m K` is its seed distribution.
 
-**Reconstruction, library form** (`Cslib.MachineLearning.UniformLearning.learns_ampLearner`).
+**Reconstruction step** (`Cslib.MachineLearning.UniformLearning.learns_ampLearner`).
 Suppose `A` learns `{glAmp f k | f ∈ C}` with error `1/2 - γ` and success probability `p`. Put
 `δ₀ = γ / 2^(K+3)`, and assume:
 
@@ -46,8 +53,13 @@ Then `ampLearner A s m K` learns `C` with error `ε` and success probability `p 
 `k` queries for each query of `A`
 (`Cslib.MachineLearning.UniformLearning.queriesAtMost_ampLearner`).
 
-Four deviations from the source are labelled:
+Gaps relative to [CarmosinoImpagliazzoKabanetsKolokolova2016, Theorem 4.3] (tracked on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798)):
 
+* **Queries only, not time.** The learning guarantee and query count are certified, and hypothesis
+  De Morgan circuit size is bounded separately in
+  `CslibFrontier.MachineLearning.UniformLearning.CIKK.Complexity`; running time and `AC⁰[2]`
+  computability of `glAmp` are not certified here.
 * **(a) List loss.** The Goldreich–Levin decoder is the corrected-majority decoder of
   [GoldreichLevin1989], which decodes the `k` coordinates separately. Its list has
   `2^K = O(k / γ²)` entries, where the source's Goldreich–Rubinfeld–Sudan decoder has `O(1 / γ²)`.
@@ -65,11 +77,6 @@ Two interface choices are not in the source. `ampLearner A s m K` takes the size
 explicitly, since the seed type contains `P`. `ampSeed` needs `[NeZero k]`, since a trial picks a
 position in `Fin k` and the extra seed is empty when `k = 0`.
 
-The learning guarantee and the number of queries are certified, and the circuit size of the
-hypotheses is bounded in `CslibFrontier.MachineLearning.UniformLearning.CIKK.Complexity`
-(`Cslib.MachineLearning.UniformLearning.complexity_eval_ampLearner_le`); running time is not
-certified.
-
 ## Main definitions
 
 * `Cslib.MachineLearning.UniformLearning.glAmpQuery`: the `k` queries to `f` that compute
@@ -82,7 +89,8 @@ certified.
 
 * `Cslib.MachineLearning.UniformLearning.eval_ampLearner`: the output of the reconstruction.
 * `Cslib.MachineLearning.UniformLearning.queriesAtMost_ampLearner`: `k` queries per query of `A`.
-* `Cslib.MachineLearning.UniformLearning.learns_ampLearner`: the reconstruction, library form.
+* `Cslib.MachineLearning.UniformLearning.learns_ampLearner`: query-model reconstruction step
+  toward Theorem 4.3 for `p = 2`.
 
 ## References
 
@@ -186,9 +194,8 @@ private theorem dens_filter_dpDecode_uniformError_le {s m : ℕ} [NeZero k]
       (Fin k → BitString n) × (Fin m → Trial (BitString n) k)) := by
     exact_mod_cast Fintype.card_pos_iff.2 ⟨τ₀.2⟩
   have hG' : δ * (Fintype.card (BitString n) : ℝ) ^ k ≤ #(agreeing C' f) := by
-    have hag : agreeing C' f = ({y | ∀ j, C' y j = f (y j)} : Finset (Fin k → BitString n)) := by
-      ext y
-      simp
+    have hag : agreeing C' f = ({y | ∀ j, C' y j = f (y j)} : Finset (Fin k → BitString n)) :=
+      Finset.ext fun _ => by simp
     rw [hag, BitString.card, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul, mul_comm n k]
     exact hG
   have hhead := card_filter_seed_dpDecode_err_le_ge C' f false hε hδ hε1 hδ1 hG' hsk hs hm
@@ -203,9 +210,7 @@ private theorem dens_filter_dpDecode_uniformError_le {s m : ℕ} [NeZero k]
       simp only [mem_filter, mem_univ, true_and, mem_product, and_true] at hτ ⊢
       exact ⟨hP, (uniformError_le_iff _ _ _).1 hτ⟩
     · rintro ⟨⟨P, hP⟩, b₀, v⟩ _ ⟨⟨P', hP'⟩, b₀', v'⟩ _ h
-      simp only [Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl, rfl⟩ := h
-      rfl
+      simpa [Subtype.ext_iff] using h
     · rintro ⟨P, b₀, v⟩ hτ
       simp only [mem_filter, mem_univ, mem_product, and_true] at hτ
       exact ⟨(⟨P, hτ.1⟩, b₀, v), by simpa using (uniformError_le_iff _ _ _).2 hτ.2, rfl⟩
@@ -215,13 +220,16 @@ private theorem dens_filter_dpDecode_uniformError_le {s m : ℕ} [NeZero k]
     Fintype.card_fun, Nat.cast_mul, Nat.cast_pow]
   ring
 
-/-- **Reconstruction for `Amp(f) = (f^k)^GL`** [Carmosino, Impagliazzo, Kabanets and Kolokolova,
-Theorem 4.3 and Claim 4.4, pp. 10:15–10:16], library form. Suppose `A` learns
-`{glAmp f k | f ∈ C}` with error `1/2 - γ` and success probability `p`. Put
+/-- A query-model reconstruction step toward
+[Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 4.3 and Claim 4.4, pp. 10:15–10:16]
+[CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`, not Theorem 4.3 itself. Suppose `A`
+learns `{glAmp f k | f ∈ C}` with error `1/2 - γ` and success probability `p`. Put
 `δ₀ = γ / 2^(K+3)`, and assume `k ≤ 2 (γ/2)² (2^K - 1)`, `2 s ≤ k`,
 `s ≥ (64/ε) log (512 / (ε δ₀²))` and `m ≥ (16/δ₀) log (8/ε)`. Then `ampLearner A s m K` learns
-`C` with error `ε` and success probability `p δ₀² / 8`. The list loss, the per-seed decoder, the
-constants and the choice of `k` are labelled in the module docstring. -/
+`C` with error `ε` and success probability `p δ₀² / 8`. Running time, hypothesis size and `AC⁰[2]`
+computability of `glAmp` are not certified here (the list loss, per-seed decoder, constants and
+choice of `k` are described in the module docstring); runtime certification and odd `p` stay open
+on [#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
 theorem learns_ampLearner {s : ℕ} [NeZero k] [Fact (s ≤ k)] {A : QueryLearner (Fin (k * n + k)) Ω}
     {μ : PMF Ω} {C : ConceptClass (BitString n) Bool} {m K : ℕ} {γ ε p : ℝ}
     (hA : A.Learns μ ((glAmp · k) '' C) (1 / 2 - γ) (1 - p)) (hp : p ≤ 1) (hγ : 0 < γ)
@@ -232,10 +240,7 @@ theorem learns_ampLearner {s : ℕ} [NeZero k] [Fact (s ≤ k)] {A : QueryLearne
     (ampLearner A s m K).Learns (ampSeed μ k s m K) C ε (1 - p * ((γ / 2 ^ (K + 3)) ^ 2 / 8)) := by
   have := nonempty_ampSeed n k s m K
   -- `0 < K`, since `K = 0` makes the size condition force `k = 0`
-  have hK : 0 < K := by
-    refine Nat.pos_of_ne_zero fun hK => NeZero.ne k ?_
-    subst hK
-    simpa using hsize
+  have hK : 0 < K := Nat.pos_of_ne_zero fun hK => NeZero.ne k (by simpa [hK] using hsize)
   have hδ₀ : 0 < γ / 2 ^ (K + 3) := by positivity
   refine QueryLearner.learns_reduce (fun f _ y => eval_glAmpQuery f y) hA hp (by positivity)
     fun f _ h hh => ?_
@@ -245,11 +250,9 @@ theorem learns_ampLearner {s : ℕ} [NeZero k] [Fact (s ≤ k)] {A : QueryLearne
     (div_le_self hγ.le (one_le_pow₀ (by norm_num))).trans (by linarith)
   -- `h` agrees with `glAmp f k` on a `1/2 + γ` fraction of the inputs
   have hagree : (1 / 2 + γ) * 2 ^ (k * n + k) ≤ (#{y | h y = glAmp f k y} : ℝ) := by
-    rw [uniformError_eq_one_sub_dens, nnratCast_dens] at hh'
-    have hc : (Fintype.card (Fin (k * n + k) → Bool) : ℝ) = 2 ^ (k * n + k) := by simp
-    rw [hc] at hh'
-    have h3 : 1 / 2 + γ ≤ (#{y | h y = glAmp f k y} : ℝ) / 2 ^ (k * n + k) := by linarith
-    rwa [le_div_iff₀ (by positivity)] at h3
+    simp only [uniformError_eq_one_sub_dens, nnratCast_dens, Fintype.card_fun, Fintype.card_fin,
+      Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat] at hh'
+    exact (le_div_iff₀ (by positivity)).mp (by linarith)
   -- Goldreich–Levin decoding (Claim 4.4), then direct-product decoding for each good pair
   have hgl := dens_filter_glAmpCandidate_agree f h hγ hagree hK hsize
   have hprod := Cslib.Probability.mul_le_dens_filter_prod

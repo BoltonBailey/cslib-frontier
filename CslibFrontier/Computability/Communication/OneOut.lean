@@ -17,7 +17,7 @@ proof of Theorem 1.1 (printed p. 9; PDF p. 10), give each player an
 injective tuple and asks for a coordinate and a valid answer there. `Relation` uses
 embeddings to enforce distinctness separately on the two sides. `atCoordinate` implements
 the source's upper bound by running a given protocol on one fixed coordinate.
-The reverse lower bound of Theorems 1.1 and 1.2 remains open.
+OneOutLowerBound proves the reverse bounds of Theorems 1.1 and 1.2.
 
 ## Main definitions
 
@@ -72,7 +72,7 @@ theorem ecomplexity_le (R : X → Y → Z → Prop) (i : Fin k) :
   unfold ecomplexity
   apply le_iInf
   intro p
-  exact (ecomplexity_le_depth (solves_atCoordinate p.2 i)).trans_eq
+  exact (ecomplexity_le_depth (solves_atCoordinate p.property i)).trans_eq
     (by simp)
 
 end Cslib.Communication.OneOut

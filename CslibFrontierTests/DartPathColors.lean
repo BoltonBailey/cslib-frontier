@@ -7,11 +7,12 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (indexed path color regression)
 
-import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.ComponentOrder
+import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.ConnectedPaths
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatingPairOrder
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceDartColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Forward
 import Mathlib.Data.Fin.VecNotation
+import Mathlib.Data.Fintype.Powerset
 
 /-! Color transport along the subdivided arm of a three-arm graph. -/
 
@@ -186,14 +187,22 @@ private abbrev armComponent := awayPair.connectedComponentMk two
 private def spurComponents (k : Fin 3) : Option awayPair.ConnectedComponent :=
   if k = 0 then some armComponent else none
 
--- Extra edges at an internal vertex and a separator do not change the triple comparison.
-example : ∃ D : PolygonalDrawing withSpurs, D.HasRegularContacts ∧ D.Realizes spurRotation ∧
-    spurRotation.rotate.symm (spurArms 0 0).reverse ≠ spurArms 0 1 ∧
-    (spurRotation.rotationDistance (0, false) (2, false) <
-      spurRotation.rotationDistance (0, false) (3, false) ↔
-      spurRotation.rotationDistance (1, true) (3, true) <
-        spurRotation.rotationDistance (1, true) (2, true)) := by
+-- Taking the subdivided arm as the reference, the two direct pieces have opposite list
+-- orders in a realized rotation with extra edges at an interior vertex and a separator.
+example :
+    let first (k : Fin 3) := spurArms k 0
+    let last (k : Fin 3) := (spurArms k (Fin.last (armLength k))).reverse
+    let pieces : List (Fin 3) := [1, 2]
+    ∃ D : PolygonalDrawing withSpurs, D.HasRegularContacts ∧ D.Realizes spurRotation ∧
+      spurRotation.rotate.symm (spurArms 0 0).reverse ≠ spurArms 0 1 ∧
+      pieces.mergeSort (fun i j => decide
+        (spurRotation.rotationDistance (last 0) (last i) ≤
+          spurRotation.rotationDistance (last 0) (last j))) =
+        (pieces.mergeSort (fun i j => decide
+          (spurRotation.rotationDistance (first 0) (first i) ≤
+            spurRotation.rotationDistance (first 0) (first j)))).reverse := by
   classical
+  dsimp only
   have hG : ∀ v ∈ withSpurs.incidenceVertices, v ∈ withSpurs.vertices := by decide
   have genus : spurRotation.NumericalGenusZero := by
     have check := RotationCertificate.verifyRotation_ofRotation spurRotation hG
@@ -206,9 +215,9 @@ example : ∃ D : PolygonalDrawing withSpurs, D.HasRegularContacts ∧ D.Realize
   let last (k : Fin 3) := (spurArms k (Fin.last (armLength k))).reverse
   have heven : D.EvenCrossings (fun w => w = 0 ∨ w = 1) :=
     fun _ _ hne _ => crossingParity_of_embedding hD hne
-  apply hreg.rotationDistance_lt_iff_of_separating_components hD.simple hR hG heven
+  apply hreg.mergeSort_eq_reverse_of_separating_components hD.simple hR hG heven
     one (Or.inl rfl) (Or.inr rfl) first last (by decide) (by decide) (by decide)
-    spurComponents _ _ (o := 0) (i := 1) (j := 2) (by decide) (by decide)
+    spurComponents _ _ 0 [1, 2] (by decide)
   · intro i j C hi hj
     have eqZero {k : Fin 3} (h : spurComponents k = some C) : k = 0 := by
       by_contra hne
@@ -221,5 +230,92 @@ example : ∃ D : PolygonalDrawing withSpurs, D.HasRegularContacts ∧ D.Realize
     · exact ⟨hin, hin⟩
     · rfl
     · rfl
+
+private abbrev wheel : Graph :=
+  ⟨[0, 1, 2, 3, 4], [(0, 1), (0, 2), (0, 3), (0, 4), (1, 2), (2, 3), (3, 4), (4, 1)]⟩
+
+private abbrev wheelCertificate : RotationCertificate :=
+  ⟨[2, 15, 4, 9, 6, 11, 0, 13, 1, 10, 3, 12, 5, 14, 7, 8]⟩
+
+private theorem wheel_rotation_check :
+    RotationCertificate.verifyRotation wheel wheelCertificate = true := by decide
+
+private noncomputable def wheelRotation : RotationSystem wheel :=
+  RotationCertificate.decode _ _ wheel_rotation_check
+
+private def wheelShortPath (T : Finset {v // v ∈ wheel.vertices})
+    (u v : {v // v ∈ wheel.vertices}) : Prop :=
+  u = v ∨ wheel.induced.Adj u v ∨ ∃ w, w ∉ T ∧ wheel.induced.Adj u w ∧ wheel.induced.Adj w v
+
+private instance (T : Finset {v // v ∈ wheel.vertices}) (u v : {v // v ∈ wheel.vertices}) :
+    Decidable (wheelShortPath T u v) := by
+  unfold wheelShortPath
+  infer_instance
+
+-- Removing at most two sites leaves a route of length at most two between survivors.
+private theorem wheel_short_paths :
+    ∀ (T : Finset {v // v ∈ wheel.vertices}) (u v : {v // v ∈ wheel.vertices}),
+      T.card < 3 → u ∉ T → v ∉ T →
+      wheelShortPath T u v := by
+  decide +kernel
+
+private theorem wheel_connected : wheel.induced.IsVertexConnected 3 := by
+  apply SimpleGraph.isVertexConnected_iff_forall_isVertexSeparator.mpr
+  refine ⟨?_, fun u v _ T hT => ?_⟩
+  · rw [ENat.card_eq_coe_fintype_card, Graph.card_vertexSubtype,
+      show wheel.vertices.toFinset.card = 5 by decide]
+    decide
+  · by_contra! hcard
+    obtain ⟨hu, hv, hnr⟩ := SimpleGraph.isVertexSeparator_iff_not_reachable_induce.mp hT
+    have step {a b : {v // v ∈ wheel.vertices}}
+        (ha : a ∉ T) (hb : b ∉ T) (hab : wheel.induced.Adj a b) :
+        (wheel.induced.induce (↑T : Set {v // v ∈ wheel.vertices})ᶜ).Reachable ⟨a, ha⟩ ⟨b, hb⟩ :=
+      SimpleGraph.Adj.reachable hab
+    apply hnr
+    have paths := wheel_short_paths T u v hcard hu hv
+    unfold wheelShortPath at paths
+    rcases paths with rfl | hadj | ⟨w, hw, huw, hwv⟩
+    · exact .rfl
+    · exact step hu hv hadj
+    · exact (step hu hw huw).trans (step hw hv hwv)
+
+-- With no crossings, the corrected order at the degree-four hub agrees with the original order.
+example :
+    let Hub := {d : Dart wheel // d.vertex = 0}
+    let anchor : Hub := ⟨(0, false), rfl⟩
+    Fintype.card Hub = 4 ∧
+      ∃ rank : Hub ≃ Fin (Fintype.card Hub), ∀ a b, rank a < rank b ↔
+        wheelRotation.rotationDistance anchor.val a.val <
+          wheelRotation.rotationDistance anchor.val b.val := by
+  classical
+  let anchor : {d : Dart wheel // d.vertex = 0} := ⟨(0, false), rfl⟩
+  refine ⟨by decide, ?_⟩
+  have hG : ∀ v ∈ wheel.incidenceVertices, v ∈ wheel.vertices := by decide
+  have hplanar : wheelRotation.NumericalGenusZero :=
+    (RotationCertificate.verifyEuler_eq_true_iff wheel_rotation_check).mp (by decide)
+  obtain ⟨D, hD, hR⟩ := wheelRotation.exists_polygonalDrawing hG hplanar
+  have hreg := hD.hasRegularContacts (RotationSystem.vertex_mem hG) (by decide)
+  have heven : D.EvenCrossings (fun _ => False) :=
+    fun _ _ hne _ => crossingParity_of_embedding hD hne
+  have neighbors : ∀ a b : Dart wheel,
+      a.vertex = b.vertex → a.reverse.vertex = b.reverse.vertex → a = b := by decide
+  obtain ⟨rank, hrank⟩ := D.exists_crossingParity_rank_of_isVertexConnected hR hreg hD.simple
+    hD.vertices_injective (RotationSystem.vertex_mem hG) heven wheel_connected
+    (fun a b h => Subtype.ext (neighbors a.val b.val (a.property.trans b.property.symm) h))
+    anchor
+  have hindex := Dart.edge_injective_on_vertex (G := wheel) (v := 0) fun d _ =>
+    hreg.reverse_vertex_ne d
+  refine ⟨rank, fun a b => ?_⟩
+  have hzero : D.anchoredCrossingParity anchor.val a.val b.val = false := by
+    unfold PolygonalDrawing.anchoredCrossingParity
+    split_ifs with h
+    · rfl
+    · push Not at h
+      obtain ⟨hab, hao, hbo⟩ := h
+      rw [crossingParity_of_embedding hD (hindex.ne (fun he => hab (congrArg Subtype.val he))),
+        crossingParity_of_embedding hD (hindex.ne (fun he => hao (congrArg Subtype.val he.symm))),
+        crossingParity_of_embedding hD (hindex.ne (fun he => hbo (congrArg Subtype.val he.symm)))]
+      rfl
+  simpa [anchor, hzero, Bool.add_eq_xor] using hrank a b
 
 end CslibFrontierTests.DartPathColors

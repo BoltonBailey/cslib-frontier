@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.OptimalBST.Yao
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.SplitIfs
@@ -107,8 +108,7 @@ theorem foldl_setCell (d : ℕ) (F : ℕ → Entry β) : ∀ (l : List ℕ) (U :
     l.foldl (fun U i => setCell d U i (F i)) U a b = if a ∈ l ∧ b = a + d then F a else U a b
   | [], U, a, b => by simp only [List.foldl_nil, List.not_mem_nil, false_and, ↓reduceIte]
   | x :: l, U, a, b => by
-    rw [List.foldl_cons, foldl_setCell d F l, setCell]
-    simp only [List.mem_cons]
+    simp only [List.foldl_cons, foldl_setCell d F l, setCell, List.mem_cons]
     split_ifs <;> grind
 
 /-- The output of an optimal-BST algorithm: a cost and a tree. -/
@@ -140,31 +140,22 @@ def ScanInv (c : ℕ → β) (lo hi : ℕ) (e : Entry β) : Prop :=
 
 theorem scanInv_foldl (c : ℕ → β) (lo : ℕ) : ∀ m,
     ScanInv c lo (lo + m) ((List.range' (lo + 1) m).foldl (bestStep c) ⟨c lo, lo⟩)
-  | 0 => by
-    refine ⟨le_rfl, le_rfl, rfl, fun k h₁ h₂ => ?_, fun k h₁ h₂ => ?_⟩
-    · obtain rfl : k = lo := by omega
-      exact le_rfl
-    · exact absurd h₂ (by simp only [List.range'_zero, List.foldl_nil] at h₁; omega)
+  | 0 => ⟨le_rfl, le_rfl, rfl, fun _ h₁ h₂ => (congrArg c (le_antisymm h₁ h₂)).le,
+      fun _ h₁ h₂ => absurd h₂ h₁.not_ge⟩
   | m + 1 => by
-    rw [List.range'_concat, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [List.range'_concat, List.foldl_append, List.foldl_cons, List.foldl_nil, one_mul,
+      Nat.add_right_comm]
     obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := scanInv_foldl c lo m
     generalize (List.range' (lo + 1) m).foldl (bestStep c) ⟨c lo, lo⟩ = e at *
     unfold bestStep
     split_ifs with h
-    · refine ⟨by dsimp only; omega, by dsimp only; omega, rfl, fun k hk₁ hk₂ => ?_,
-        fun k hk₁ hk₂ => ?_⟩
-      · rcases (show k ≤ lo + m ∨ k = lo + 1 + 1 * m by omega) with hk | rfl
-        · exact h.trans (h₄ k hk₁ hk)
-        · exact le_rfl
-      · exact absurd hk₂ (by dsimp only at hk₁; omega)
-    · have h' := not_le.1 h
-      refine ⟨h₁, by omega, h₃, fun k hk₁ hk₂ => ?_, fun k hk₁ hk₂ => ?_⟩
-      · rcases (show k ≤ lo + m ∨ k = lo + 1 + 1 * m by omega) with hk | rfl
-        · exact h₄ k hk₁ hk
-        · exact h'.le
-      · rcases (show k ≤ lo + m ∨ k = lo + 1 + 1 * m by omega) with hk | rfl
-        · exact h₅ k hk₁ hk
-        · exact h'
+    · refine ⟨(Nat.le_add_right lo m).trans (Nat.le_succ _), le_rfl, rfl,
+        fun k hk₁ hk₂ => (Nat.of_le_succ hk₂).elim (fun hk => h.trans (h₄ k hk₁ hk))
+          fun hk => hk ▸ le_rfl,
+        fun k hk₁ hk₂ => absurd hk₂ (not_le_of_gt hk₁)⟩
+    · refine ⟨h₁, Nat.le_succ_of_le h₂, h₃,
+        fun k hk₁ hk₂ => (Nat.of_le_succ hk₂).elim (h₄ k hk₁) fun hk => hk ▸ le_of_not_ge h,
+        fun k hk₁ hk₂ => (Nat.of_le_succ hk₂).elim (h₅ k hk₁) fun hk => hk ▸ lt_of_not_ge h⟩
 
 theorem scanInv_scan (c : ℕ → β) {lo hi : ℕ} (h : lo ≤ hi) :
     ScanInv c lo hi (scan c lo hi) := by
@@ -230,29 +221,26 @@ theorem entry_eq_opt_of_scanInv {w : ℕ → ℕ → β} {n d : ℕ} {T : Table 
     {e : Entry β} (he : ScanInv (T.candidate i (i + d + 1)) lo hi e) :
     (⟨w i (i + d + 1) + e.cost, e.root⟩ : Entry β) =
       ⟨optCost w i (i + d + 1), optRoot w i (i + d + 1)⟩ := by
-  have hc : ∀ k, i < k → k ≤ i + d + 1 →
+  have hc (k : ℕ) (hk₁ : i < k) (hk₂ : k ≤ i + d + 1) :
       T.candidate i (i + d + 1) k = splitCost w i (i + d + 1) k := by
-    intro k hk₁ hk₂
     rw [Table.candidate, splitCost, hT i (k - 1) (by omega) (by omega),
       hT k (i + d + 1) hj (by omega)]
   obtain ⟨e₁, e₂, e₃, e₄, e₅⟩ := he
-  have hopt := mem_Ioc.1 (optRoot_mem w (show i < i + d + 1 by omega))
+  have hlt_id : i < i + d + 1 := Nat.lt_add_of_pos_right (Nat.succ_pos d)
+  have hopt := mem_Ioc.1 (optRoot_mem w hlt_id)
+  have her : e.root ∈ Ioc i (i + d + 1) := mem_Ioc.2 ⟨h₁.trans_le e₁, e₂.trans h₄⟩
+  have hecost : e.cost = splitCost w i (i + d + 1) e.root :=
+    e₃.trans (hc _ (h₁.trans_le e₁) (e₂.trans h₄))
   have hmin : ∀ k ∈ Ioc i (i + d + 1),
-      splitCost w i (i + d + 1) e.root ≤ splitCost w i (i + d + 1) k := by
-    intro k hk
-    calc splitCost w i (i + d + 1) e.root = e.cost := by rw [e₃, hc _ (by omega) (by omega)]
+      splitCost w i (i + d + 1) e.root ≤ splitCost w i (i + d + 1) k := fun k hk =>
+    calc splitCost w i (i + d + 1) e.root = e.cost := hecost.symm
       _ ≤ T.candidate i (i + d + 1) (optRoot w i (i + d + 1)) := e₄ _ h₂ h₃
       _ = splitCost w i (i + d + 1) (optRoot w i (i + d + 1)) := hc _ hopt.1 hopt.2
       _ ≤ splitCost w i (i + d + 1) k := splitCost_optRoot_le w hk
-  have hle := le_optRoot w (mem_Ioc.2 ⟨by omega, by omega⟩) hmin
-  have heq : e.root = optRoot w i (i + d + 1) := by
-    refine le_antisymm hle (not_lt.1 fun hlt => ?_)
-    have := e₅ _ hlt h₃
-    rw [e₃, hc _ (by omega) (by omega), hc _ hopt.1 hopt.2] at this
-    exact absurd (splitCost_optRoot_le w (mem_Ioc.2 ⟨by omega, by omega⟩)) (not_le.2 this)
-  ext
-  · rw [optCost_eq_optRoot w (by omega), ← heq, e₃, hc _ (by omega) (by omega)]
-  · exact heq
+  have heq : e.root = optRoot w i (i + d + 1) := le_antisymm (le_optRoot w her hmin)
+    (not_lt.1 fun hlt => (hc _ hopt.1 hopt.2 ▸ hecost ▸ e₅ _ hlt h₃).not_ge
+      (splitCost_optRoot_le w her))
+  exact Entry.ext (by rw [optCost_eq_optRoot w hlt_id, ← heq, hecost]) heq
 
 /-- A scan over a window containing the largest optimal root computes the correct entry. -/
 theorem cell_eq_opt {w : ℕ → ℕ → β} {n d : ℕ} {T : Table β} (hT : Agrees w n d T) {i lo hi : ℕ}
@@ -275,25 +263,23 @@ theorem agrees_diag {w : ℕ → ℕ → β} {W : Window β} {n d : ℕ} (hW : W
 theorem agrees_table {w : ℕ → ℕ → β} {W : Window β} {n : ℕ} (hW : W.Valid w n) :
     ∀ d, Agrees w n d (table w W n d)
   | 0 => fun a b _ hab => by
-    rw [optCost_of_le w (by omega), optRoot_of_le w (by omega)]
-    rfl
+    rw [table, optCost_of_le w (by omega), optRoot_of_le w (by omega)]
   | d + 1 => agrees_diag hW (agrees_table hW d)
 
 theorem Window.valid_plain (w : ℕ → ℕ → β) (n : ℕ) : (Window.plain : Window β).Valid w n := by
   intro d T i _ _
-  have := mem_Ioc.1 (optRoot_mem w (show i < i + d + 1 by omega))
-  exact ⟨Nat.lt_succ_self i, by simp only [Window.plain]; omega, this.2, le_rfl⟩
+  obtain ⟨hlo, hhi⟩ := mem_Ioc.1 (optRoot_mem w (Nat.lt_add_of_pos_right (Nat.succ_pos d)))
+  exact ⟨Nat.lt_succ_self i, hlo, hhi, le_rfl⟩
 
 theorem solve_eq {w : ℕ → ℕ → β} {W : Window β} {n : ℕ} (hW : W.Valid w n) :
     solve w W n = ⟨optCost w 0 n, optTree w 0 n⟩ := by
   have hT := agrees_table hW n
-  simp only [solve]
-  generalize table w W n n = T at hT
-  have hR : ∀ a b, 0 ≤ a → a < b → b ≤ n → (T a b).root = optRoot w a b := fun a b _ _ hb => by
-    rw [hT a b hb (by omega)]
-  rw [hT 0 n le_rfl (by omega), optTree, Nat.sub_zero,
-    buildTree_congr (R' := optRoot w) hR fun a b _ hab hb => hR a b (Nat.zero_le a) hab hb ▸
-      optRoot_mem w hab]
+  have hR : ∀ a b, 0 ≤ a → a < b → b ≤ n → (table w W n n a b).root = optRoot w a b :=
+    fun a b _ _ hb => congrArg Entry.root (hT a b hb ((Nat.sub_le b a).trans hb))
+  rw [solve]
+  dsimp only
+  rw [hT 0 n le_rfl le_rfl, optTree, Nat.sub_zero,
+    buildTree_congr hR fun a b ha hab hb => hR a b ha hab hb ▸ optRoot_mem w hab]
 
 /-- **Correctness of the cubic dynamic program**, for every weight: it returns the optimal cost and
 the tree read off the largest optimal roots. -/
@@ -313,24 +299,16 @@ variable [AddCommMonoid β] [LinearOrder β] [IsOrderedCancelAddMonoid β]
 theorem Window.valid_knuth {w : ℕ → ℕ → β} (hqi : QuadrangleIneq w)
     (hmono : MonotoneOnIntervals w) (n : ℕ) : (Window.knuth : Window β).Valid w n := by
   intro d T i hT hj
-  have hopt := mem_Ioc.1 (optRoot_mem w (show i < i + d + 1 by omega))
   rcases d with _ | e
-  · have h : optRoot w i (i + 0 + 1) = i + 0 + 1 := by omega
-    simp only [Window.knuth, add_zero, lt_irrefl, ↓reduceIte]
-    simp only [add_zero] at h
-    omega
-  · have hmon := optRoot_mono hqi hmono (show i + 1 < i + (e + 1) + 1 by omega)
-    rw [show i + (e + 1) + 1 - 1 = i + e + 1 by omega] at hmon
-    have hlo : (T i (i + (e + 1))).root = optRoot w i (i + e + 1) := by
-      rw [hT i (i + (e + 1)) (by omega) (by omega)]
-      rfl
-    have hhi : (T (i + 1) (i + (e + 1) + 1)).root = optRoot w (i + 1) (i + (e + 1) + 1) := by
-      rw [hT (i + 1) (i + (e + 1) + 1) hj (by omega)]
-    have h₁ := mem_Ioc.1 (optRoot_mem w (show i < i + e + 1 by omega))
-    have h₂ := mem_Ioc.1 (optRoot_mem w (show i + 1 < i + (e + 1) + 1 by omega))
-    simp only [Window.knuth, show i + 1 < i + (e + 1) + 1 by omega, ↓reduceIte,
-      show i + (e + 1) + 1 - 1 = i + (e + 1) by omega, hlo, hhi]
-    omega
+  · obtain ⟨h₁, h₂⟩ := mem_Ioc.1 (optRoot_mem w (Nat.lt_add_one i))
+    simpa only [Window.knuth, add_zero, lt_irrefl, ↓reduceIte] using
+      ⟨Nat.lt_add_one i, h₁, h₂, le_rfl⟩
+  · have hij : i + 1 < i + (e + 1) + 1 := by omega
+    have hmon := optRoot_mono hqi hmono hij
+    simp only [Window.knuth, hij, ↓reduceIte, Nat.add_sub_cancel] at hmon ⊢
+    rw [hT i (i + (e + 1)) (by omega) (by omega), hT (i + 1) (i + (e + 1) + 1) hj (by omega)]
+    exact ⟨(mem_Ioc.1 (optRoot_mem w (Nat.lt_add_of_pos_right (Nat.succ_pos e)))).1,
+      hmon.1, hmon.2, (mem_Ioc.1 (optRoot_mem w hij)).2⟩
 
 /-- **Correctness of Knuth's algorithm** when the weight satisfies the quadrangle inequality and
 is monotone on intervals. -/
@@ -338,14 +316,13 @@ theorem knuthBST_eq {w : ℕ → ℕ → β} (hqi : QuadrangleIneq w) (hmono : M
     (n : ℕ) : knuthBST w n = ⟨optCost w 0 n, optTree w 0 n⟩ :=
   solve_eq (Window.valid_knuth hqi hmono n)
 
-private theorem sum_telescope (a : ℕ → ℕ) : ∀ m, (∀ i < m, a i ≤ a (i + 1)) →
-    (∑ i ∈ range m, (a (i + 1) - a i + 1)) + a 0 = a m + m
-  | 0, _ => by rw [sum_range_zero, zero_add, add_zero]
-  | m + 1, h => by
-    have ih := sum_telescope a m fun i hi => h i (by omega)
-    have := h m (by omega)
-    rw [sum_range_succ]
-    omega
+private theorem sum_telescope (a : ℕ → ℕ) (m : ℕ) (h : ∀ i < m, a i ≤ a (i + 1)) :
+    (∑ i ∈ range m, (a (i + 1) - a i + 1)) + a 0 = a m + m := by
+  have hle := sum_le_sum (s := range m) fun i hi => h i (mem_range.mp hi)
+  have hsum := (sum_range_succ a m).symm.trans (sum_range_succ' a m)
+  simp only [sum_add_distrib, sum_const, card_range, Nat.nsmul_eq_mul, mul_one]
+  rw [sum_tsub_distrib _ fun i hi => h i (mem_range.mp hi)]
+  omega
 
 /-- **Knuth's telescoping bound**: under the quadrangle inequality and interval monotonicity, the
 lengths of Knuth's candidate-root windows along diagonal `d + 1` sum to at most `2 n`. -/
@@ -355,48 +332,29 @@ theorem sum_knuth_window_le {w : ℕ → ℕ → β} (hqi : QuadrangleIneq w)
       ((Window.knuth : Window β).hi T i (i + (d + 1)) -
         (Window.knuth : Window β).lo T i (i + (d + 1)) + 1) ≤ 2 * n := by
   rcases d with _ | e
-  · calc ∑ i ∈ range (n + 1 - (0 + 1)),
-          ((Window.knuth : Window β).hi T i (i + (0 + 1)) -
-            (Window.knuth : Window β).lo T i (i + (0 + 1)) + 1)
-        = ∑ _i ∈ range (n + 1 - (0 + 1)), 1 :=
-          sum_congr rfl fun i _ => by simp only [Window.knuth, zero_add, lt_irrefl, ↓reduceIte,
-            Nat.sub_self]
-      _ ≤ 2 * n := by rw [sum_const, card_range]; simp only [Nat.nsmul_eq_mul, mul_one]; omega
-  · obtain ⟨m, hm⟩ : ∃ m, m = n + 1 - (e + 1 + 1) := ⟨_, rfl⟩
-    rw [← hm]
-    let a : ℕ → ℕ := fun i => optRoot w i (i + e + 1)
-    have hterm : ∀ i ∈ range m, (Window.knuth : Window β).hi T i (i + (e + 1 + 1)) -
-        (Window.knuth : Window β).lo T i (i + (e + 1 + 1)) + 1 = a (i + 1) - a i + 1 := by
-      intro i hi
+  · simp only [Window.knuth, zero_add, lt_irrefl, ↓reduceIte, Nat.sub_self,
+      sum_const, card_range, Nat.nsmul_eq_mul, mul_one]
+    omega
+  · set m := n + 1 - (e + 1 + 1)
+    let a : ℕ → ℕ := fun i => optRoot w i (i + (e + 1))
+    have hsub (i : ℕ) : (i + 1) + (e + 1) - 1 = i + (e + 1) := by omega
+    have hij (i : ℕ) : i + 1 < (i + 1) + (e + 1) := by omega
+    have hterm (i : ℕ) (hi : i ∈ range m) :
+        (Window.knuth : Window β).hi T i (i + (e + 1 + 1)) -
+          (Window.knuth : Window β).lo T i (i + (e + 1 + 1)) + 1 = a (i + 1) - a i + 1 := by
       rw [mem_range] at hi
-      have hlo : (T i (i + (e + 1 + 1) - 1)).root = a i := by
-        rw [show i + (e + 1 + 1) - 1 = i + (e + 1) by omega, hT i (i + (e + 1)) (by omega)
-          (by omega)]
-        simp only [a]
-        congr 1
-      have hhi : (T (i + 1) (i + (e + 1 + 1))).root = a (i + 1) := by
-        rw [hT (i + 1) (i + (e + 1 + 1)) (by omega) (by omega)]
-        simp only [a]
-        congr 1
-        omega
-      simp only [Window.knuth, show i + 1 < i + (e + 1 + 1) by omega, ↓reduceIte, hlo, hhi]
+      have heq : i + (e + 1 + 1) = (i + 1) + (e + 1) := by omega
+      simp only [Window.knuth, heq, hij i, ↓reduceIte, hsub]
+      rw [hT i (i + (e + 1)) (by omega) (by omega),
+        hT (i + 1) ((i + 1) + (e + 1)) (by omega) (by omega)]
     rw [sum_congr rfl hterm]
-    have ha : ∀ i < m, a i ≤ a (i + 1) := by
-      intro i hi
-      have hmon := optRoot_mono hqi hmono (show i + 1 < i + e + 2 by omega)
-      rw [show i + e + 2 - 1 = i + e + 1 by omega] at hmon
-      calc a i = optRoot w i (i + e + 1) := rfl
-        _ ≤ optRoot w i (i + e + 2) := hmon.1
-        _ ≤ optRoot w (i + 1) (i + e + 2) := hmon.2
-        _ = a (i + 1) := by simp only [a]; congr 1; omega
-    have htel := sum_telescope a m ha
-    have h₀ := mem_Ioc.1 (optRoot_mem w (show 0 < 0 + e + 1 by omega))
-    rcases Nat.eq_zero_or_pos m with rfl | hm₀
-    · rw [sum_range_zero]
-      omega
-    · have hm' := mem_Ioc.1 (optRoot_mem w (show m < m + e + 1 by omega))
-      change (∑ i ∈ range m, (a (i + 1) - a i + 1)) + optRoot w 0 (0 + e + 1) =
-        optRoot w m (m + e + 1) + m at htel
+    have htel := sum_telescope a m fun i _ => by
+      have hmon := optRoot_mono hqi hmono (hij i)
+      exact (hsub i ▸ hmon.1).trans hmon.2
+    rcases eq_or_ne m 0 with hm0 | _
+    · simp [hm0]
+    · have h₀ : 0 < a 0 := (mem_Ioc.1 (optRoot_mem w (by omega))).1
+      have hm' : a m ≤ m + (e + 1) := (mem_Ioc.1 (optRoot_mem w (by omega))).2
       omega
 
 end Knuth
@@ -411,21 +369,17 @@ variable [AddCommMonoid β] [LinearOrder β]
 theorem optCost_congr {w₁ w₂ : ℕ → ℕ → β} {i j : ℕ}
     (h : ∀ a b, i ≤ a → a < b → b ≤ j → w₁ a b = w₂ a b) :
     optCost w₁ i j = optCost w₂ i j := by
-  suffices H : ∀ f a b, (∀ x y, a ≤ x → x < y → y ≤ b → w₁ x y = w₂ x y) →
-      optCostAux w₁ f a b = optCostAux w₂ f a b from H (j - i) i j h
-  intro f
-  induction f with
-  | zero => intros; rfl
+  unfold optCost
+  generalize j - i = f
+  induction f generalizing i j with
+  | zero => rfl
   | succ f ih =>
-    intro a b hab
     simp only [optCostAux]
     split_ifs with hlt
-    · rw [hab a b le_rfl hlt le_rfl]
-      congr 1
-      refine inf'_congr _ rfl fun k hk => ?_
+    · refine congrArg₂ _ (h i j le_rfl hlt le_rfl) (inf'_congr _ rfl fun k hk => ?_)
       rw [mem_Ioc] at hk
-      rw [ih a (k - 1) fun x y h₁ h₂ h₃ => hab x y h₁ h₂ (by omega),
-        ih k b fun x y h₁ h₂ h₃ => hab x y (by omega) h₂ h₃]
+      rw [ih fun x y h₁ h₂ h₃ => h x y h₁ h₂ (by omega),
+        ih fun x y h₁ h₂ h₃ => h x y (by omega) h₂ h₃]
     · rfl
 
 section OrderedBound
@@ -437,21 +391,16 @@ variable [IsOrderedAddMonoid β]
 theorem optCost_le_nsmul {w : ℕ → ℕ → β} {M : β} {i j : ℕ}
     (hw : ∀ a b, i ≤ a → a < b → b ≤ j → w a b ≤ M) :
     optCost w i j ≤ (j - i) • M := by
-  suffices H : ∀ d i j, j - i = d → (∀ a b, i ≤ a → a < b → b ≤ j → w a b ≤ M) →
-      optCost w i j ≤ d • M from H (j - i) i j rfl hw
-  intro d
-  induction d with
-  | zero =>
-    intro i j hd _
-    rw [optCost_of_le w (by omega), zero_nsmul]
+  generalize hd : j - i = d
+  induction d generalizing i j with
+  | zero => rw [optCost_of_le w (by omega), zero_nsmul]
   | succ d ih =>
-    intro i j hd hw'
     have hij : i < j := by omega
     have hle := optCost_le w (k := i + 1) (mem_Ioc.2 ⟨Nat.lt_succ_self i, hij⟩)
     rw [splitCost, Nat.add_sub_cancel, optCost_of_le w le_rfl, zero_add] at hle
-    have hih := ih (i + 1) j (by omega) fun a b h₁ h₂ h₃ => hw' a b (by omega) h₂ h₃
+    have hih := ih (i := i + 1) (j := j) (fun a b h₁ h₂ h₃ => hw a b (by omega) h₂ h₃) (by omega)
     calc optCost w i j ≤ w i j + optCost w (i + 1) j := hle
-      _ ≤ M + d • M := add_le_add (hw' i j le_rfl hij le_rfl) hih
+      _ ≤ M + d • M := add_le_add (hw i j le_rfl hij le_rfl) hih
       _ = (d + 1) • M := (succ_nsmul' M d).symm
 
 /-- A solution for the keys `1, …, n` is optimal for the weight `w` if its tree is a binary search
@@ -465,9 +414,8 @@ theorem isOptimal_optTree (w : ℕ → ℕ → β) (n : ℕ) :
     fun _ ht => optCost_le_treeCost w ht⟩
 
 /-- The cubic dynamic program returns an optimal binary search tree, for every weight. -/
-theorem isOptimal_plainBST (w : ℕ → ℕ → β) (n : ℕ) : (plainBST w n).IsOptimal w n := by
-  rw [plainBST_eq]
-  exact isOptimal_optTree w n
+theorem isOptimal_plainBST (w : ℕ → ℕ → β) (n : ℕ) : (plainBST w n).IsOptimal w n :=
+  plainBST_eq w n ▸ isOptimal_optTree w n
 
 end OrderedBound
 
@@ -480,9 +428,8 @@ variable [AddCommMonoid β] [LinearOrder β] [IsOrderedCancelAddMonoid β]
 /-- Knuth's algorithm returns an optimal binary search tree when the weight satisfies the
 quadrangle inequality and is monotone on intervals. -/
 theorem isOptimal_knuthBST {w : ℕ → ℕ → β} (hqi : QuadrangleIneq w)
-    (hmono : MonotoneOnIntervals w) (n : ℕ) : (knuthBST w n).IsOptimal w n := by
-  rw [knuthBST_eq hqi hmono]
-  exact isOptimal_optTree w n
+    (hmono : MonotoneOnIntervals w) (n : ℕ) : (knuthBST w n).IsOptimal w n :=
+  knuthBST_eq hqi hmono n ▸ isOptimal_optTree w n
 
 /-- **Knuth's theorem** for nonnegative access weights `p` and failure weights `q`: the window
 algorithm returns an optimal binary search tree. -/

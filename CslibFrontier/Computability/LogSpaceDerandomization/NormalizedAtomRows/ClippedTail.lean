@@ -29,23 +29,21 @@ variable {P J : ℕ} [Fact P.Prime]
 open Classical in
 /-- Full-rank clipped error tail on actual heavy first overflows. -/
 @[expose] noncomputable def actualClippedTail
-    (HP : FourthRootHierarchyParams 16 1 16 32 8)
-    (s t : Fin J) (Ls Lt : ℕ) (D : ZMod P) (sourceSuffix suffix : List (ZMod P))
-    (k m : ℕ) (η : ℝ) (G : Matrix (ZMod P) (ZMod P) ℝ) (ζ : ℝ) (n K : ℕ → ℕ)
+    (t : Fin J) (Lt : ℕ) (D : ZMod P) (suffix : List (ZMod P))
+    (k m : ℕ) (η : ℝ) (G q : Matrix (ZMod P) (ZMod P) ℝ) (ζ : ℝ) (n K : ℕ → ℕ)
     (Δ : Environment P J → ZMod P → ℕ → ZMod P → Fin 2 → ℝ)
     (raw : Environment P J → ZMod P → ZMod P → Fin 2 → ℝ)
     (σ : Environment P J) (x : ZMod P) : ℝ :=
   ∑ j ∈ range m, if meanFirstEvent t D suffix k m j η G n K Δ raw σ x then
     ∑ i ∈ Ico j m, (28 : ℝ) ^ (m - i) * kthLargest 1 {y | retainedMask t (side P k) D suffix σ y}
       (fun y => clippedError (G x y / rate k)
-        (genuineTarget HP s t Ls Lt D sourceSuffix suffix k G ζ σ x y 1)
+        (twoSignalTarget t Lt D suffix k G q ζ σ x y 1)
         (actualPrefix Δ raw i σ x y)) else 0
 
 open Classical in
 lemma actual_tail_le_envelope
-    (HP : FourthRootHierarchyParams 16 1 16 32 8)
     (s t : Fin J) (Ls Lt : ℕ) (D : ZMod P) (sourceSuffix suffix : List (ZMod P))
-    (k m : ℕ) (η : ℝ) (G : Matrix (ZMod P) (ZMod P) ℝ) (hG : ∀ x y, 0 ≤ G x y)
+    (k m : ℕ) (η : ℝ) (G q : Matrix (ZMod P) (ZMod P) ℝ) (hG : ∀ x y, 0 ≤ G x y)
     (ζ : ℝ) (n K : ℕ → ℕ)
     (Δ : Environment P J → ZMod P → ℕ → ZMod P → Fin 2 → ℝ)
     (raw : Environment P J → ZMod P → ZMod P → Fin 2 → ℝ)
@@ -54,11 +52,11 @@ lemma actual_tail_le_envelope
     let mt := fun ν => ∑ j ∈ range m,
       if meanFirstEvent t D suffix k m j η G n K Δ raw σ x then
         meanRowTail t (if ν = 0 then side P k else Lt) D suffix m j
-          (actualClippedMean HP s t Ls (side P k) Lt D sourceSuffix suffix k G ζ Δ raw ν) σ x else 0
+          (actualClippedMean s t Ls (side P k) Lt D sourceSuffix suffix k G q ζ Δ raw ν) σ x else 0
     let zt := fun ν => firstOverflowNoiseTail {y | retainedMask t (side P k) D suffix σ y}
       n K (dyadicFloor η m) (Δ σ x) ⟨0, raw σ x⟩ m (fun i => (28 : ℝ) ^ (m - i))
       (fun i => actualNoiseMax s t Ls (side P k) Lt D sourceSuffix suffix k G Δ raw ν i σ x)
-    actualClippedTail HP s t Ls Lt D sourceSuffix suffix k m η G ζ n K Δ raw σ x ≤
+    actualClippedTail t Lt D suffix k m η G q ζ n K Δ raw σ x ≤
       (mt 0 + mt 1) + (zt 0 + zt 1) := by
   dsimp only
   unfold actualClippedTail meanRowTail firstOverflowNoiseTail
@@ -71,7 +69,7 @@ lemma actual_tail_le_envelope
     rw [←sum_add_distrib, ←sum_add_distrib, ←sum_add_distrib]
     apply sum_le_sum
     intro i _
-    have hh := actual_two_mask_row_max HP s t Ls (side P k) Lt D sourceSuffix suffix k G hG ζ
+    have hh := actual_two_mask_row_max s t Ls (side P k) Lt D sourceSuffix suffix k G q hG ζ
       (actualPrefix Δ raw i) (hz i) σ x
     dsimp only at hh
     have hd (y : ZMod P) : 0 ≤ G x y / rate k := div_nonneg (hG x y) (rate_pos k).le
@@ -79,13 +77,13 @@ lemma actual_tail_le_envelope
       abs_of_pos (by linarith [hd y])
     have hh' : kthLargest 1 {y | retainedMask t (side P k) D suffix σ y}
         (fun y => clippedError (G x y / rate k)
-          (genuineTarget HP s t Ls Lt D sourceSuffix suffix k G ζ σ x y 1)
+          (twoSignalTarget t Lt D suffix k G q ζ σ x y 1)
           (actualPrefix Δ raw i σ x y)) ≤
       kthLargest 1 {y | retainedMask t (side P k) D suffix σ y}
-        (fun y => |actualClippedMean HP s t Ls (side P k) Lt D sourceSuffix suffix k G ζ Δ raw 0 i
+        (fun y => |actualClippedMean s t Ls (side P k) Lt D sourceSuffix suffix k G q ζ Δ raw 0 i
           x y|) +
       kthLargest 1 {y | retainedMask t Lt D suffix σ y}
-        (fun y => |actualClippedMean HP s t Ls (side P k) Lt D sourceSuffix suffix k G ζ Δ raw 1 i
+        (fun y => |actualClippedMean s t Ls (side P k) Lt D sourceSuffix suffix k G q ζ Δ raw 1 i
           x y|) +
       actualNoiseMax s t Ls (side P k) Lt D sourceSuffix suffix k G Δ raw 0 i σ x +
       actualNoiseMax s t Ls (side P k) Lt D sourceSuffix suffix k G Δ raw 1 i σ x := by
@@ -108,11 +106,10 @@ open Classical in
 /-- Actual full-rank clipped prefix tail with rank/usage rarity separated. This is a
 compression input tail, not yet the normalized compressed-output moment theorem. -/
 theorem integrated_actual_clipped_tail_capacity
-    (HP : FourthRootHierarchyParams 16 1 16 32 8)
     (s t : Fin J) (hst : t ≠ s) (Ls Lt : ℕ) (D : ZMod P) (hD : D ≠ 0)
     (sourceSuffix suffix : List (ZMod P)) (H : Horizon P)
     {k : ℕ} (hk : k ≤ H.maxExponent) (hLt : Lt ≤ P)
-    (G : Matrix (ZMod P) (ZMod P) ℝ) (hG : ∀ x y, 0 ≤ G x y) (ζ : ℝ)
+    (G q : Matrix (ZMod P) (ZMod P) ℝ) (hG : ∀ x y, 0 ≤ G x y) (ζ : ℝ)
     {η M N u : ℝ} (hη : 0 < η) (hNu : 0 ≤ N * u)
     (hmass : ∀ x, ∑ y, G x y ≤ M) (m : ℕ) (n K : ℕ → ℕ) (hn : ∀ j < m, 2 ^ (64 * dyadicSlack m j)
       ≤ n j)
@@ -121,7 +118,7 @@ theorem integrated_actual_clipped_tail_capacity
     (εμ εz : Fin 2 → ℝ) (hεμ : ∀ ν, 0 ≤ εμ ν) (hεz : ∀ ν, 0 ≤ εz ν)
     (B : Fin 2 → Matrix (ZMod P) (ZMod P) ℝ) (hB : ∀ ν x y, 0 ≤ B ν x y)
     (hμ : ∀ ν i, i < m → ∀ x y,
-      |actualClippedMean HP s t Ls (side P k) Lt D sourceSuffix suffix k G ζ Δ raw ν i x y| ≤
+      |actualClippedMean s t Ls (side P k) Lt D sourceSuffix suffix k G q ζ Δ raw ν i x y| ≤
         B ν x y * 2 ^ dyadicSlack m i)
     (hbudget : ∀ ν, rowNormPow 4 N u (retainedMask s Ls D sourceSuffix)
       (retainedMask t (if ν = 0 then side P k else Lt) D suffix) (fun _ x y => B ν x y) ≤ (εμ ν) ^
@@ -131,11 +128,11 @@ theorem integrated_actual_clipped_tail_capacity
       (εz ν * (1 / 64 : ℝ) ^ dyadicSlack m i) ^ 4)
     (hz : ∀ i σ x y, ¬retainedMask t Lt D suffix σ y → actualPrefix Δ raw i σ x y 1 = 0) :
     vertexNormPow 4 N u (retainedMask s Ls D sourceSuffix)
-      (actualClippedTail HP s t Ls Lt D sourceSuffix suffix k m η G ζ n K Δ raw) ≤
+      (actualClippedTail t Lt D suffix k m η G q ζ n K Δ raw) ≤
       (((2 + 256 * M / η) * (εμ 0 + εμ 1)) / 63 + (εz 0 + εz 1) * (7 / 9)) ^ 4 := by
-  have hb := integrated_two_mask_envelope_capacity HP s t hst Ls Lt D hD sourceSuffix suffix H hk
+  have hb := integrated_two_mask_envelope_capacity s t hst Ls Lt D hD sourceSuffix suffix H hk
     hLt
-    G hG ζ hη hNu hmass m n K hn Δ raw εμ εz hεμ hεz B hB hμ hbudget hzbudget
+    G q hG ζ hη hNu hmass m n K hn Δ raw εμ εz hεμ hεz B hB hμ hbudget hzbudget
   dsimp only at hb ⊢
   apply le_trans (vertex_mono_nonneg (retainedMask s Ls D sourceSuffix) hNu _ _ ?_ ?_) hb
   · intro σ x
@@ -146,6 +143,6 @@ theorem integrated_actual_clipped_tail_capacity
     · exact sum_nonneg fun i _ => mul_nonneg (by positivity) kthLargest_nonneg
     · exact le_rfl
   · intro σ x
-    exact actual_tail_le_envelope HP s t Ls Lt D sourceSuffix suffix k m η G hG ζ _ K Δ raw hz σ x
+    exact actual_tail_le_envelope s t Ls Lt D sourceSuffix suffix k m η G q hG ζ _ K Δ raw hz σ x
 
 end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments

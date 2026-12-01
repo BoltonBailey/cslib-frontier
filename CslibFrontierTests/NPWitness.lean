@@ -76,7 +76,7 @@ example : 3 ∉ {n | ∃ m, m + m = n} := by
 -- Malformed certificates are rejected. The unterminated frame of nine `true` bits reads as the
 -- witness `4` of `8`, but it is not a framed encoding followed by padding, so it is rejected.
 example :
-    unframe (List.replicate 9 true) = List.replicate 4 true ∧
+    undelimit (List.replicate 9 true) = List.replicate 4 true ∧
     isHalf (8, 4) = true ∧
     witnessVerifier Decoder.unary isHalf (8, List.replicate 9 true) = false :=
   ⟨rfl, rfl, rfl⟩

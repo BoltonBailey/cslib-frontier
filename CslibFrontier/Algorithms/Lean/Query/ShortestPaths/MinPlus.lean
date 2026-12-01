@@ -207,16 +207,16 @@ theorem isShortestDistances_apspBySquaring_schoolbook
     (oracle : {ι : Type} → ArithQuery (MinTropical R) ι → ι)
     (hadd : ∀ a b, oracle (.add a b) = a + b) (hmul : ∀ a b, oracle (.mul a b) = a * b) {n : ℕ}
     {W : Matrix (Fin n) (Fin n) (MinTropical R)} (hW : NoNegCycle W) :
-    IsShortestDistances W ((apspBySquaring (schoolbookMatMul n) W).eval oracle) :=
-  isShortestDistances_apspBySquaring oracle (eval_schoolbookMatMul oracle hadd hmul n) hW
+    IsShortestDistances W ((apspBySquaring (schoolbookMatMul n n n) W).eval oracle) :=
+  isShortestDistances_apspBySquaring oracle (eval_schoolbookMatMul oracle hadd hmul n n n) hW
 
 /-- Repeated squaring with schoolbook products costs `⌈log₂ (n - 1)⌉ n ^ 2 (n cMul + (n - 1) cAdd)`
 under every oracle: the `Θ(n ^ 3 log n)` algorithm of CLRS Section 25.1. -/
 theorem cost_apspBySquaring_schoolbook {S : Type} [Zero S] [One S]
     (oracle : {ι : Type} → ArithQuery S ι → ι) (cAdd cMul n : ℕ) (W : Matrix (Fin n) (Fin n) S) :
-    (apspBySquaring (schoolbookMatMul n) W).cost oracle (ArithQuery.weight cAdd cMul) =
-      Nat.clog 2 (n - 1) * (n ^ 2 * (n * cMul + (n - 1) * cAdd)) := by
-  rw [cost_apspBySquaring oracle _ (cost_schoolbookMatMul oracle cAdd cMul n), smul_eq_mul]
+    (apspBySquaring (schoolbookMatMul n n n) W).cost oracle (ArithQuery.weight cAdd cMul) =
+      Nat.clog 2 (n - 1) * (n * n * (n * cMul + (n - 1) * cAdd)) := by
+  rw [cost_apspBySquaring oracle _ (cost_schoolbookMatMul oracle cAdd cMul n n n), smul_eq_mul]
 
 /-- Floyd–Warshall on the tripartite graph computes (min,+) products. -/
 theorem eval_minPlusViaAPSP_floydWarshall

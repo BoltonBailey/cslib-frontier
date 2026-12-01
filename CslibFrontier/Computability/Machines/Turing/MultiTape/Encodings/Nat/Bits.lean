@@ -16,13 +16,13 @@ import Mathlib.Tactic.Ring
 /-!
 # Binary natural encoding and carry increment
 
-This module defines the little-endian binary encoding `Turing.MultiTapeTM.encNat` of natural
+This module defines the little-endian binary encoding `Cslib.Encoding.encNat` of natural
 numbers (`Nat.bits`) and the carry-propagation step `Turing.MultiTapeTM.NatSucc.incr` for
 binary successor, independent of machine resource certificates.
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.encNat`: natural numbers encoded by their binary digits, least significant
+* `Cslib.Encoding.encNat`: natural numbers encoded by their binary digits, least significant
   first.
 * `Turing.MultiTapeTM.NatSucc.incr`: adds an incoming carry bit to a little-endian binary word.
 
@@ -34,14 +34,14 @@ binary successor, independent of machine resource certificates.
 
 public section
 
+attribute [simp low] Cslib.Encoding.encNat_apply
+
 namespace Turing.MultiTapeTM
 
-/-- Natural numbers encoded by their binary digits, least significant first. -/
-@[expose] public def encNat : ℕ ↪ List Bool :=
-  ⟨Nat.bits, fun m n h => Nat.eq_of_testBit_eq fun i => by simp [Nat.testBit_eq_inth, h]⟩
+export Cslib.Encoding (encNat)
 
 /-- `encNat n` is the little-endian binary digit list `n.bits`. -/
-@[simp]
+@[simp, nolint simpNF]
 public lemma encNat_apply (n : ℕ) : encNat n = n.bits := rfl
 
 namespace NatSucc

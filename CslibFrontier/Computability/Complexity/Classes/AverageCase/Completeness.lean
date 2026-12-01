@@ -80,9 +80,9 @@ certificate `w` from `v`, check that `z` is the code of `x` and `w` has the righ
 the verifier `V` of the source problem. -/
 def codeVerifier (num den : List Bool → ℕ) (q : Polynomial ℕ)
     (V : List Bool × List Bool → Bool) (zv : List Bool × List Bool) : Bool :=
-  decide (zv.1 = code num den (unframe zv.2)) &&
-    decide ((dropFrame zv.2).length = q.eval (unframe zv.2).length) &&
-    V (unframe zv.2, dropFrame zv.2)
+  decide (zv.1 = code num den (undelimit zv.2)) &&
+    decide ((dropDelimited zv.2).length = q.eval (undelimit zv.2).length) &&
+    V (undelimit zv.2, dropDelimited zv.2)
 
 /-- The code is computable in polynomial time. -/
 theorem code_polyTime (hnum : ComputableInPolyTime num encBits encNat)
@@ -99,16 +99,13 @@ theorem codeVerifier_polyTime (hnum : ComputableInPolyTime num encBits encNat)
     {V : List Bool × List Bool → Bool}
     (hV : ComputableInPolyTime V (encPair encBits encBits) encBool) :
     ComputableInPolyTime (codeVerifier num den q V) (encPair encBits encBits) encBool := by
-  have hcode := code_polyTime hnum hden
-  have h1 := ComputableInPolyTime.fst encBits encBits
-  have h2 := ComputableInPolyTime.snd encBits encBits
-  have hx := ComputableInPolyTime.unframe.comp h2
-  have hw := ComputableInPolyTime.dropFrame.comp h2
-  have hq := (ComputableInPolyTime.unary_eval q).comp (ComputableInPolyTime.length_bits.comp hx)
-  have hV' := hV.comp (hx.prod hw)
-  have hd1 := ComputableInPolyTime.decide_eq' h1 (hcode.comp hx)
-  have hd2 := ComputableInPolyTime.decide_eq' (ComputableInPolyTime.length_bits.comp hw) hq
-  exact ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and' hd1 hd2) hV'
+  have hx := ComputableInPolyTime.undelimit.comp (.snd encBits encBits)
+  have hw := ComputableInPolyTime.dropDelimited.comp (.snd encBits encBits)
+  exact ComputableInPolyTime.bool_and'
+    (.bool_and' (.decide_eq' (.fst encBits encBits) ((code_polyTime hnum hden).comp hx))
+      (.decide_eq' (ComputableInPolyTime.length_bits.comp hw)
+        ((ComputableInPolyTime.unary_eval q).comp (ComputableInPolyTime.length_bits.comp hx))))
+    (hV.comp (hx.prod hw))
 
 section Spec
 
@@ -132,9 +129,8 @@ theorem length_header_code_le (c x : List Bool) :
 /-- The code is injective. -/
 theorem code_injective {x x' : List Bool} (h : code num den x = code num den x') : x = x' := by
   obtain ⟨h1, h2⟩ := frame_append_inj h
-  have hlen : x.length = x'.length := by
-    simpa using congrArg BitString.binaryValue h1
-  exact Compression.compress_injective hcdf hden hlen h2
+  exact Compression.compress_injective hcdf hden
+    (by simpa using congrArg BitString.binaryValue h1) h2
 
 /-- **Domination by the header weight**:
 `2^{|header c (C x)|} D_n(x) ≤ 2^{2|c|+4} (6n+5)^2 (2n+1)^2`, the inequality
@@ -148,12 +144,10 @@ theorem two_pow_length_header_code_mul_le (c x : List Bool) :
   have hA : 2 ^ (2 * c.length + 1 + (2 * (code num den x).length.size + 1) +
       2 * x.length.size + 1) * 2 ≤
       2 ^ (2 * c.length + 4) * (6 * x.length + 5) ^ 2 * (2 * x.length + 1) ^ 2 := by
-    have h1 : 2 ^ (2 * (code num den x).length.size) ≤ (6 * x.length + 5) ^ 2 := by
-      rw [pow_mul']
-      exact Nat.pow_le_pow_left ((Nat.two_pow_size_le _).trans (by omega)) 2
-    have h2 : 2 ^ (2 * x.length.size) ≤ (2 * x.length + 1) ^ 2 := by
-      rw [pow_mul']
-      exact Nat.pow_le_pow_left (Nat.two_pow_size_le _) 2
+    have h1 : 2 ^ (2 * (code num den x).length.size) ≤ (6 * x.length + 5) ^ 2 :=
+      (pow_mul' 2 2 _).trans_le (Nat.pow_le_pow_left ((Nat.two_pow_size_le _).trans (by omega)) 2)
+    have h2 : 2 ^ (2 * x.length.size) ≤ (2 * x.length + 1) ^ 2 :=
+      (pow_mul' 2 2 _).trans_le (Nat.pow_le_pow_left (Nat.two_pow_size_le _) 2)
     calc 2 ^ (2 * c.length + 1 + (2 * (code num den x).length.size + 1) +
           2 * x.length.size + 1) * 2 =
         2 ^ (2 * c.length + 4) * 2 ^ (2 * (code num den x).length.size) *
@@ -180,20 +174,17 @@ end Spec
 private theorem runFor_eq_of_computesInTimeAndSpace {k : ℕ} {State : Type}
     {tm : Turing.MultiTapeTM k Bool State} {w out : List Bool} {T s t : ℕ}
     (h : tm.ComputesInTimeAndSpace w out T s) (ht : T ≤ t) :
-    tm.runFor w t = some out := by
-  obtain ⟨hh, ho⟩ := h.runFrom_of_le ht
-  exact (tm.mem_runFor_iff).mpr ⟨hh, ho⟩
+    tm.runFor w t = some out :=
+  tm.mem_runFor_iff.mpr (h.runFrom_of_le ht)
 
 /-- A clocked run that returns `out'` agrees with the output of the machine. -/
 private theorem eq_of_runFor_eq {k : ℕ} {State : Type} {tm : Turing.MultiTapeTM k Bool State}
     {w out out' : List Bool} {T s t : ℕ} (h : tm.ComputesInTimeAndSpace w out T s)
     (h' : tm.runFor w t = some out') : out' = out := by
-  have h1 := (tm.mem_runFor_iff).mp h'
+  obtain ⟨hhalt, hout'⟩ := tm.mem_runFor_iff.mp h'
   rcases le_total T t with hTt | htT
-  · obtain ⟨-, ho⟩ := h.runFrom_of_le hTt
-    rw [← h1.2, ho]
-  · obtain ⟨-, ho⟩ := h.runFrom_of_le (le_refl T)
-    rw [← h1.2, ← ho, tm.runFrom_eq_of_halt _ htT h1.1]
+  · rw [← hout', (h.runFrom_of_le hTt).2]
+  · rw [← hout', ← (h.runFrom_of_le le_rfl).2, tm.runFrom_eq_of_halt _ htT hhalt]
 
 /-- **Levin's theorem** [Bogdanov and Trevisan, Theorem 19][BogdanovTrevisan2006]: every problem of
 `DistNP` reduces to the distributional bounded halting problem `(BH, U^BH)`. -/
@@ -223,40 +214,30 @@ theorem distHard_problem : DistHard DistNP problem := by
       2 ^ (2 * c.length + 4) * (6 * n + 5) ^ 2 * (2 * n + 1) ^ 2 :=
     ⟨Polynomial.C (2 ^ (2 * c.length + 4)) * (Polynomial.C 6 * Polynomial.X + Polynomial.C 5) ^ 2 *
       (Polynomial.C 2 * Polynomial.X + Polynomial.C 1) ^ 2, fun n => by simp⟩
-  obtain ⟨f, hf⟩ : ∃ f : List Bool → List Bool, ∀ x, f x =
-      encode c (code num den x) (N.eval x.length - (header c (code num den x)).length) :=
-    ⟨_, fun _ => rfl⟩
-  have hhead (x : List Bool) : (header c (code num den x)).length ≤ N.eval x.length := by
-    have := length_header_code_le hcdf hden0 c x
-    rw [hN]
-    omega
+  let f (x : List Bool) : List Bool :=
+    encode c (code num den x) (N.eval x.length - (header c (code num den x)).length)
   have hflen (x : List Bool) : (f x).length = N.eval x.length := by
-    rw [hf, length_encode]
-    have := hhead x
+    have := length_header_code_le hcdf hden0 c x
+    rw [length_encode, hN]
     omega
-  have hfinj : Function.Injective f := fun x x' h => by
-    rw [hf, hf] at h
-    exact code_injective hcdf hden0 (encode_injective h).2.1
+  have hfinj : Function.Injective f := fun x x' h =>
+    code_injective hcdf hden0 (encode_injective h).2.1
   have hfpoly : ComputableInPolyTime f encBits encBits := by
     have hcode := code_polyTime hnum hden
-    have hh : ComputableInPolyTime (fun x => (header c (code num den x)).length) encBits
-        encUnary :=
-      ComputableInPolyTime.length_bits.comp
-        (header_polyTime.comp ((ComputableInPolyTime.const c).prod hcode))
-    have hNx : ComputableInPolyTime (fun x : List Bool => N.eval x.length) encBits encUnary :=
-      (ComputableInPolyTime.unary_eval N).comp ComputableInPolyTime.length_bits
-    have := encode_polyTime (ComputableInPolyTime.const c) hcode
-      (ComputableInPolyTime.unary_sub' hNx hh)
-    rw [show f = _ from funext hf]
-    exact this
+    exact encode_polyTime (.const c) hcode (.unary_sub'
+      ((ComputableInPolyTime.unary_eval N).comp .length_bits)
+      (ComputableInPolyTime.length_bits.comp
+        (header_polyTime.comp ((ComputableInPolyTime.const c).prod hcode))))
   refine ⟨⟨f, fun n => N.eval n, P, hfpoly, fun n x _ => ?_, fun n y => ?_⟩⟩
   · -- correctness
-    rw [problem_lang, hf, encode_mem_BH_iff, accepts_iff]
-    have hhx := hhead x
+    rw [problem_lang, encode_mem_BH_iff, accepts_iff]
     have hRle : R.eval x.length ≤ N.eval x.length - (header c (code num den x)).length := by
       have := length_header_code_le hcdf hden0 c x
-      rw [hN] at hhx ⊢
+      rw [hN]
       omega
+    have hpair (v : List Bool) :
+        frame (code num den x) ++ v = encPair encBits encBits (code num den x, v) := by
+      simp [encPair_apply]
     constructor
     · intro hx
       obtain ⟨w, hw, hVw⟩ := (hVer x).mp hx
@@ -274,51 +255,30 @@ theorem distHard_problem : DistHard DistNP problem := by
           _ ≤ cT * (8 * x.length + 7 + q.eval x.length) ^ dT :=
             Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
           _ ≤ _ := Nat.le_add_right _ _
-      have hwR : 2 * x.length + 1 + q.eval x.length ≤ R.eval x.length := by
-        rw [hR]
-        exact Nat.le_add_left _ _
+      have hwR : 2 * x.length + 1 + q.eval x.length ≤ R.eval x.length :=
+        hR x.length ▸ Nat.le_add_left _ _
       refine ⟨frame x ++ w, by enc_len, ?_⟩
-      · rw [hc, show frame (code num den x) ++ (frame x ++ w) =
-            encPair encBits encBits (code num den x, frame x ++ w) by
-          rw [encPair_apply]; rfl]
-        rw [runFor_eq_of_computesInTimeAndSpace (htm (code num den x, frame x ++ w))
+      · rw [hc, hpair, runFor_eq_of_computesInTimeAndSpace (htm (code num den x, frame x ++ w))
           (hTb.trans hRle)]
-        have hv : codeVerifier num den q V (code num den x, frame x ++ w) = true := by
-          simp only [codeVerifier, unframe_frame_append, dropFrame_frame_append, hw, hVw,
-            decide_true, Bool.and_self]
-        rw [hv]
-        rfl
+        simp only [codeVerifier, undelimit_delimit_append, dropDelimited_delimit_append, hw, hVw,
+          decide_true, Bool.and_self, encBool_apply]
     · rintro ⟨v, -, hrun⟩
-      rw [hc, show frame (code num den x) ++ v = encPair encBits encBits (code num den x, v) by
-        rw [encPair_apply]; rfl] at hrun
-      have hout := eq_of_runFor_eq (htm (code num den x, v)) hrun
-      have hv : codeVerifier num den q V (code num den x, v) = true := by
-        simpa only [encBool_apply, List.cons.injEq, and_true] using hout.symm
-      simp only [codeVerifier, Bool.and_eq_true, decide_eq_true_eq] at hv
-      obtain ⟨⟨hcx, hq⟩, hV⟩ := hv
-      rw [code_injective hcdf hden0 hcx]
-      exact (hVer _).mpr ⟨dropFrame v, by simpa only [encBits_apply] using hq, hV⟩
+      rw [hc, hpair] at hrun
+      have hv := (eq_of_runFor_eq (htm (code num den x, v)) hrun).symm
+      simp only [encBool_apply, List.cons.injEq, and_true, codeVerifier, Bool.and_eq_true,
+        decide_eq_true_eq] at hv
+      rw [code_injective hcdf hden0 hv.1.1]
+      exact (hVer _).mpr ⟨dropDelimited v, by simpa only [encBits_apply] using hv.1.2, hv.2⟩
   · -- domination
     by_cases hy : ∃ x ∈ (L.ens.dist n).support, f x = y
     · obtain ⟨x, hx, rfl⟩ := hy
       obtain rfl := L.ens.length_eq n x hx
-      rw [Probability.PMF.map_apply_of_injective _ hfinj, problem_ens, ← hflen x, hf,
+      rw [Probability.PMF.map_apply_of_injective _ hfinj, problem_ens, ← hflen x,
         uniformBH_dist_encode, hP]
-      have hkey := two_pow_length_header_code_mul_le hcdf hden0 c x
-      have h0 : (2 : ℝ≥0∞) ^ (header c (code num den x)).length ≠ 0 := pow_ne_zero _ two_ne_zero
-      calc L.ens.dist x.length x
-          = (2 ^ (header c (code num den x)).length)⁻¹ *
-              (2 ^ (header c (code num den x)).length * L.ens.dist x.length x) := by
-            rw [← mul_assoc, ENNReal.inv_mul_cancel h0 (by finiteness), one_mul]
-        _ ≤ (2 ^ (header c (code num den x)).length)⁻¹ *
-              ((2 ^ (2 * c.length + 4) * (6 * x.length + 5) ^ 2 * (2 * x.length + 1) ^ 2 : ℕ) :
-                ℝ≥0∞) := mul_le_mul_of_nonneg_left hkey zero_le
-        _ = _ := mul_comm _ _
-    · have hzero : (L.ens.dist n).map f y = 0 := by
-        rw [PMF.apply_eq_zero_iff, PMF.support_map]
-        rintro ⟨x, hx, rfl⟩
-        exact hy ⟨x, hx, rfl⟩
-      rw [hzero]
+      rw [← div_eq_mul_inv, ENNReal.le_div_iff_mul_le (Or.inl (pow_ne_zero _ two_ne_zero))
+        (Or.inl (by finiteness)), mul_comm]
+      exact two_pow_length_header_code_mul_le hcdf hden0 c x
+    · rw [(PMF.apply_eq_zero_iff _ _).2 fun h => hy ((PMF.mem_support_map_iff ..).1 h)]
       exact zero_le
 
 /-- **Levin's theorem** [Bogdanov and Trevisan, Theorem 19][BogdanovTrevisan2006]: the

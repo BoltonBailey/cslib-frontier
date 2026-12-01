@@ -206,8 +206,7 @@ private theorem pure_unit_realizes :
   intro w d x _ _ _ _
   refine ⟨x, ?_, rfl, (fun i => Fin.elim0 i), fun _ _ _ => rfl⟩
   change ExecWithin w (.op (.copy (tmp 0) (tmp 0))) x x 1
-  simpa [Data.set] using
-    (ExecWithin.copy (B := .exact) (w := w) (x := x) (d := tmp 0) (s := tmp 0))
+  exact ExecWithin.copy_self
 
 example : ∃ (r C : ℕ) (p : Program .exact r),
     ∀ w, ∃ t, Executes w p (State.init []) 0 t ∧ t ≤ C + 2 := by

@@ -58,17 +58,15 @@ theorem normalizedRequest_sharp_noOverflow
           trueRaw truePrep σ x y ^ (4⁻¹ : ℝ)| ≤
         Cpre*∑ i ∈ range m, dyadicFloor δ m i * ε i + Cfinal * εfinal := by
   classical
-  obtain ⟨Cf, hCf, hf⟩ := sharp_noOverflow HP ζ hζ hs hmargin
-  refine ⟨Cf, hCf, ?_⟩
-  intro δ hδ hδs
+  obtain ⟨_, hfun⟩ := exists_rowFunction HP hζ
+  obtain ⟨Cf, hCf, hf⟩ := hfun.sharp_noOverflow (rank_pos HP) hs hmargin
+  refine ⟨Cf, hCf, fun δ hδ hδs => ?_⟩
   obtain ⟨Cp, hCp, hp⟩ := hf δ hδ hδs
-  refine ⟨Cp, hCp, ?_⟩
-  intro k D ident r hr raw prep trueRaw truePrep σ x n Δ m s signals truth
-    hno hd ε hε herr εf hεf herrf y hy
-  have hh := hp s n Δ signals truth m hno hd ε hε herr εf hεf herrf y hy
+  refine ⟨Cp, hCp, fun D ident r hr raw prep trueRaw truePrep σ x n Δ m
+      hno hd ε hε herr εf hεf herrf y hy => ?_⟩
   rw [normalizedRequest_eq_output HP hζ D ident r hr]
   split_ifs
-  · exact hh
+  · exact hp _ n Δ _ _ m hno hd ε hε herr εf hεf herrf y hy
   · simp only [Real.zero_rpow (by norm_num : (4⁻¹ : ℝ) ≠ 0), sub_self, abs_zero]
     exact add_nonneg (mul_nonneg hCp (sum_nonneg fun i hi =>
       mul_nonneg (by positivity) (hε i (mem_range.mp hi)))) (mul_nonneg hCf hεf)
@@ -137,20 +135,18 @@ theorem normalizedRequest_sharp_firstOverflow
           trueRaw truePrep σ x y ^ (4⁻¹ : ℝ)| ≤
         Cpre*∑ i ∈ range j, dyadicFloor δ m i * ε i + Ctail*∑ i ∈ Ico j m, 28^(m - i) * ε i := by
   classical
-  obtain ⟨Ct, hCt, ht⟩ := sharp_firstOverflow HP ζ hζ hs hmargin hcapscale
-  refine ⟨Ct, hCt, ?_⟩
-  intro δ hδ hδs
+  obtain ⟨_, hfun⟩ := exists_rowFunction HP hζ
+  obtain ⟨Ct, hCt, ht⟩ := hfun.sharp_firstOverflow (rank_pos HP) hs hmargin hcapscale
+  refine ⟨Ct, hCt, fun δ hδ hδs => ?_⟩
   obtain ⟨Cp, hCp, hp⟩ := ht δ hδ hδs
-  refine ⟨Cp, hCp, ?_⟩
-  intro k D ident r hr raw prep trueRaw truePrep σ x n Δ m j hj s signals truth
-    hover hd hc hn ε hε herrpre herrtail y hy
-  have hh := hp s n Δ signals truth m j hj hover hd
-    (fun y _ => request_second_bound hζ hsmall D ident r trueRaw truePrep σ x y
-      (request_mean_range D ident r truePrep hc x y))
-    hn ε hε herrpre herrtail y hy
+  refine ⟨Cp, hCp, fun D ident r hr raw prep trueRaw truePrep σ x n Δ m j hj
+      hover hd hc hn ε hε herrpre herrtail y hy => ?_⟩
   rw [normalizedRequest_eq_output HP hζ D ident r hr]
   split_ifs
-  · exact hh
+  · exact hp _ n Δ _ _ m j hj hover hd
+      (fun y _ => request_second_bound hζ hsmall D ident r trueRaw truePrep σ x y
+        (request_mean_range D ident r truePrep hc x y))
+      hn ε hε herrpre herrtail y hy
   · simp only [Real.zero_rpow (by norm_num : (4⁻¹ : ℝ) ≠ 0), sub_self, abs_zero]
     exact add_nonneg (mul_nonneg hCp (sum_nonneg fun i hi =>
       mul_nonneg (by positivity) (hε i ((mem_range.mp hi).trans hj))))

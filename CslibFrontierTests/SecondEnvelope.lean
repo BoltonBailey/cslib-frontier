@@ -100,8 +100,8 @@ example (HP : FourthRootHierarchyParams 16 1 16 32 8) (hK : 0 < HP.K) :
       let H := fun j => conditionalWalk (retainedMask (0 : Fin 3) (side 5 0) 1 [1])
         (retainedMask 2 (side 5 0) 1 [3])
         (fun _ _ => (⟨id, fun _ => rfl⟩ : RotationMap _ Unit)) (fun _ _ => j) (T j)
-      actualClippedMean HP (0 : Fin 3) 2 (side 5 0) (side 5 0) (side 5 0) 1 [1] [3]
-        0 (fun _ _ => 0) (1 / 4)
+      actualClippedMean (0 : Fin 3) 2 (side 5 0) (side 5 0) (side 5 0) 1 [1] [3] 0 (fun _ _ => 0)
+        (genuineMean HP (0 : Fin 3) 2 (side 5 0) (side 5 0) 1 [1] [3] 0 fun _ _ => 0) (1 / 4)
         (firstSignalIncrement (fun _ => spectatorRaw) 0 (secondSignalIncrement H (1 / 4)))
         (fun _ _ _ _ => 0) 1 2 0 0 ≤
         secondMeanEnvelope threeRoles 1 [1] [3] 0 0 0 Lh Lρ (1 / 4)

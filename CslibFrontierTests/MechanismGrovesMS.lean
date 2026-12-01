@@ -297,6 +297,8 @@ example :
       (measurable_pi_iff.2 fun j =>
         (FirstPrice.measurable_uniformBid 2).comp (measurable_pi_apply j))
   exact Vickrey.integral_sum_payment_le_vickrey_succ_of_isBayesNash hasValueDensity_uniform
-    isRegular_uniform hBN h0 (fun b _ => Vickrey.allocation_mem_singleItemFeasible b) hp hx
+    isRegular_uniform hBN h0
+    (fun b _ => Vickrey.singleItemFeasible_subset_singleItemSimplex
+      (Vickrey.allocation_mem_singleItemFeasible b)) hp hx
 
 end CslibFrontierTests.MechanismGrovesMS

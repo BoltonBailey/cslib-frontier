@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Boolean.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Feature
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.StateCode
 public import Mathlib.Tactic.DeriveFintype
 import CslibFrontier.Foundations.Data.Nat.Div
 
@@ -294,7 +295,7 @@ def globWidth (k : ℕ) (State : Type) [Fintype State] : ℕ :=
 
 /-- The number of a global feature. -/
 noncomputable def GFeat.idx : GFeat State → ℕ
-  | .state q => Fintype.equivFin (Option State) q
+  | .state q => stateCode q
   | .out o => Fintype.card (Option State) + o.index
 
 /-- The number of a column feature. -/
@@ -411,7 +412,7 @@ noncomputable def GlobLoc.ofIdx (m : ℕ) : GlobLoc k State :=
 /-- The global feature with a number. -/
 noncomputable def GFeat.ofIdx (m : ℕ) : GFeat State :=
   if h : m < Fintype.card (Option State) then
-    .state ((Fintype.equivFin (Option State)).symm ⟨m, h⟩)
+    .state (stateOfCode m h)
   else .out (OutView.ofIndex (m - Fintype.card (Option State)))
 
 /-- The column feature with a number. -/
@@ -453,10 +454,10 @@ theorem ScanQ.ofIdx_idx (q : ScanQ k) : ScanQ.ofIdx q.idx = q := by
   rcases q with s | ⟨i, s⟩
   · simp [ScanQ.idx, ScanQ.ofIdx, symIdx_lt, symOf_symIdx]
   · have hs := symIdx_lt s
+    have hlt : ¬3 + 3 * (i : ℕ) + symIdx s < 3 := by omega
     have h₁ : (3 + 3 * (i : ℕ) + symIdx s - 3) / 3 = i := by omega
     have h₂ : (3 + 3 * (i : ℕ) + symIdx s - 3) % 3 = symIdx s := by omega
-    simp only [ScanQ.idx, ScanQ.ofIdx, show ¬3 + 3 * (i : ℕ) + symIdx s < 3 by omega,
-      ↓reduceIte, h₁, i.isLt, ↓reduceDIte, h₂, symOf_symIdx]
+    simp only [ScanQ.idx, ScanQ.ofIdx, hlt, ↓reduceIte, h₁, i.isLt, ↓reduceDIte, h₂, symOf_symIdx]
 
 /-- The index of a scanned quantity is strictly less than `3 + 3 * k`. -/
 theorem ScanQ.idx_lt (q : ScanQ k) : q.idx < 3 + 3 * k := by
@@ -469,15 +470,14 @@ theorem ScanLoc.ofIdx_idx (l : ScanLoc k) : ScanLoc.ofIdx l.idx = l := by
   rcases l with i | _ | q | q
   · simp [ScanLoc.idx, ScanLoc.ofIdx]
   · simp [ScanLoc.idx, ScanLoc.ofIdx]
-  · simp only [ScanLoc.idx, ScanLoc.ofIdx, show ¬k + 1 + 2 * q.idx < k by omega,
-      show k + 1 + 2 * q.idx ≠ k by omega, ↓reduceDIte, ↓reduceIte,
-      show (k + 1 + 2 * q.idx - (k + 1)) % 2 = 0 by omega,
-      show (k + 1 + 2 * q.idx - (k + 1)) / 2 = q.idx by omega, ScanQ.ofIdx_idx]
-  · simp only [ScanLoc.idx, ScanLoc.ofIdx, show ¬k + 2 + 2 * q.idx < k by omega,
-      show k + 2 + 2 * q.idx ≠ k by omega, ↓reduceDIte, ↓reduceIte,
-      show (k + 2 + 2 * q.idx - (k + 1)) % 2 = 1 by omega,
-      show (k + 2 + 2 * q.idx - (k + 1)) / 2 = q.idx by omega, ScanQ.ofIdx_idx]
-    rfl
+  · have h₁ : (k + 1 + 2 * q.idx - (k + 1)) % 2 = 0 := by omega
+    have h₂ : (k + 1 + 2 * q.idx - (k + 1)) / 2 = q.idx := by omega
+    simp (disch := omega) only [ScanLoc.idx, ScanLoc.ofIdx, dite_eq_right, ite_eq_right, h₁,
+      ↓reduceIte, h₂, ScanQ.ofIdx_idx]
+  · have h₁ : (k + 2 + 2 * q.idx - (k + 1)) % 2 ≠ 0 := by omega
+    have h₂ : (k + 2 + 2 * q.idx - (k + 1)) / 2 = q.idx := by omega
+    simp (disch := omega) only [ScanLoc.idx, ScanLoc.ofIdx, dite_eq_right, ite_eq_right, h₁,
+      ↓reduceIte, h₂, ScanQ.ofIdx_idx]
 
 /-- The index of a scan position is strictly less than `scanWidth k`. -/
 theorem ScanLoc.idx_lt (l : ScanLoc k) : l.idx < scanWidth k := by
@@ -487,72 +487,44 @@ theorem ScanLoc.idx_lt (l : ScanLoc k) : l.idx < scanWidth k := by
   · have := q.idx_lt; omega
   · have := q.idx_lt; omega
 
+private theorem mul_add_lt_mul {c w W i : ℕ} (hc : c < W) (hi : i < w) : c * w + i < W * w :=
+  calc c * w + i < (c + 1) * w := by rw [Nat.succ_mul]; omega
+    _ ≤ W * w := Nat.mul_le_mul_right _ hc
+
 private theorem attrIdx_lt (v : Attr k State) : attrIdx v < Fintype.card (Attr k State) :=
   (Fintype.equivFin (Attr k State) v).isLt
 
 /-- The index of a global gate position is strictly less than `globWidth k State`. -/
 theorem GlobLoc.idx_lt (l : GlobLoc k State) : l.idx < globWidth k State := by
   rcases l with ⟨j, i⟩ | ⟨v, j⟩ <;> simp only [GlobLoc.idx, globWidth]
-  · have := j.isLt
-    have := i.isLt
-    have : (j : ℕ) * (k + 1) + i < (j + 1) * (k + 1) := by rw [Nat.succ_mul]; omega
-    have : ((j : ℕ) + 1) * (k + 1) ≤ numSit k State * (k + 1) := Nat.mul_le_mul_right _ ‹_›
-    omega
-  · have h₁ := j.isLt
-    have h₂ := attrIdx_lt v
-    have : attrIdx v * (numSit k State + 1) + j < (attrIdx v + 1) * (numSit k State + 1) := by
-      rw [Nat.succ_mul]; omega
-    have : (attrIdx v + 1) * (numSit k State + 1) ≤
-        Fintype.card (Attr k State) * (numSit k State + 1) := Nat.mul_le_mul_right _ h₂
-    omega
+  · exact lt_of_lt_of_le (mul_add_lt_mul j.isLt i.isLt) (Nat.le_add_right _ _)
+  · simpa only [Nat.add_assoc] using Nat.add_lt_add_left (mul_add_lt_mul (attrIdx_lt v) j.isLt) _
 
 /-- Decoding the index of a global gate position recovers the position. -/
 theorem GlobLoc.ofIdx_idx (l : GlobLoc k State) : GlobLoc.ofIdx l.idx = l := by
   rcases l with ⟨j, i⟩ | ⟨v, j⟩
-  · have hlt : (j : ℕ) * (k + 1) + i < numSit k State * (k + 1) := by
-      have := (GlobLoc.sit (State := State) j i).idx_lt
-      have : (j : ℕ) * (k + 1) + i < (j + 1) * (k + 1) := by rw [Nat.succ_mul]; omega
-      have : ((j : ℕ) + 1) * (k + 1) ≤ numSit k State * (k + 1) :=
-        Nat.mul_le_mul_right _ j.isLt
-      omega
-    simp only [GlobLoc.idx, GlobLoc.ofIdx, hlt, ↓reduceDIte, GlobLoc.sit.injEq]
-    constructor <;> ext
-    · simp [Nat.mul_add_div_fin]
-    · simp [Nat.add_comm, Nat.mod_eq_of_lt i.isLt]
-  · have hm : ¬ numSit k State * (k + 1) + attrIdx v * (numSit k State + 1) + j <
-        numSit k State * (k + 1) := by omega
-    have h₁ : (numSit k State * (k + 1) + attrIdx v * (numSit k State + 1) + j -
-        numSit k State * (k + 1)) / (numSit k State + 1) = attrIdx v := by
-      rw [show numSit k State * (k + 1) + attrIdx v * (numSit k State + 1) + j -
-        numSit k State * (k + 1) = j + attrIdx v * (numSit k State + 1) by omega,
-        Nat.add_mul_div_of_lt _ j.isLt]
-    have h₂ : (numSit k State * (k + 1) + attrIdx v * (numSit k State + 1) + j -
-        numSit k State * (k + 1)) % (numSit k State + 1) = j := by
-      rw [show numSit k State * (k + 1) + attrIdx v * (numSit k State + 1) + j -
-        numSit k State * (k + 1) = j + attrIdx v * (numSit k State + 1) by omega,
-        Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt j.isLt]
-    simp only [GlobLoc.idx, GlobLoc.ofIdx, hm, ↓reduceDIte, h₁, attrIdx_lt v, h₂]
-    congr
-    exact (Fintype.equivFin (Attr k State)).symm_apply_apply v
+  · simp only [GlobLoc.idx, GlobLoc.ofIdx, mul_add_lt_mul j.isLt i.isLt, ↓reduceDIte,
+      GlobLoc.sit.injEq]
+    exact ⟨Fin.ext (by simp [Nat.mul_add_div_fin]),
+      Fin.ext (by simp [Nat.add_comm, Nat.mod_eq_of_lt i.isLt])⟩
+  · have hsub : numSit k State * (k + 1) + attrIdx v * (numSit k State + 1) + j -
+        numSit k State * (k + 1) = j + attrIdx v * (numSit k State + 1) := by omega
+    simp (disch := omega) only [GlobLoc.idx, GlobLoc.ofIdx, dite_eq_right, hsub,
+      Nat.add_mul_div_of_lt _ j.isLt, attrIdx_lt v, ↓reduceDIte, Nat.add_mul_mod_self_right,
+      Nat.mod_eq_of_lt j.isLt]
+    exact congrArg (GlobLoc.attr · j) ((Fintype.equivFin (Attr k State)).symm_apply_apply v)
 
 /-- The index of a global feature is strictly less than `Fintype.card (Option State) + 4`. -/
 theorem GFeat.idx_lt (f : GFeat State) : f.idx < Fintype.card (Option State) + 4 := by
-  rcases f with q | o
-  · have := (Fintype.equivFin (Option State) q).isLt
-    simp only [GFeat.idx]
-    omega
-  · have := o.index_lt
-    simp only [GFeat.idx]
-    omega
+  rcases f with q | o <;> simp only [GFeat.idx]
+  · exact Nat.lt_add_right 4 (stateCode_lt q)
+  · exact Nat.add_lt_add_left o.index_lt _
 
 /-- Decoding the index of a global feature recovers the feature. -/
 theorem GFeat.ofIdx_idx (f : GFeat State) : GFeat.ofIdx f.idx = f := by
   rcases f with q | o
-  · simp only [GFeat.idx, GFeat.ofIdx, Fin.is_lt, ↓reduceDIte, Fin.eta, Equiv.symm_apply_apply]
-  · rw [GFeat.ofIdx]
-    split_ifs with h
-    · exact absurd h (by simp only [GFeat.idx]; omega)
-    · simp [GFeat.idx]
+  · simp only [GFeat.idx, GFeat.ofIdx, stateCode_lt, ↓reduceDIte, stateOfCode_stateCode]
+  · simp [GFeat.ofIdx, GFeat.idx]; omega
 
 /-- The index of a column feature is strictly less than `1 + 4 * k`. -/
 theorem ColFeat.idx_lt (f : ColFeat k) : f.idx < 1 + 4 * k := by
@@ -569,41 +541,32 @@ theorem ColFeat.ofIdx_idx (f : ColFeat k) : ColFeat.ofIdx f.idx = f := by
   · have hs := symIdx_lt s
     have h₁ : (1 + k + 3 * (i : ℕ) + symIdx s - 1 - k) / 3 = i := by omega
     have h₂ : (1 + k + 3 * (i : ℕ) + symIdx s - 1 - k) % 3 = symIdx s := by omega
-    simp only [ColFeat.idx, ColFeat.ofIdx, show 1 + k + 3 * (i : ℕ) + symIdx s ≠ 0 by omega,
-      show ¬1 + k + 3 * (i : ℕ) + symIdx s - 1 < k by omega, ↓reduceIte, ↓reduceDIte, h₁,
-      i.isLt, h₂, symOf_symIdx]
+    simp (disch := omega) only [ColFeat.idx, ColFeat.ofIdx, ite_eq_right, dite_eq_right, h₁,
+      i.isLt, ↓reduceDIte, h₂, symOf_symIdx]
 
 /-- The gadget index for feature `fi` is strictly less than `16 * (fi + 1)`. -/
 theorem gadgetIdx_lt (fi : ℕ) (b : Bool) (j : Fin 8) :
     gadgetIdx fi b j < 16 * (fi + 1) := by
   have := j.isLt
-  cases b <;>
-    simp only [gadgetIdx, Bool.toNat_false, Bool.toNat_true, mul_zero, mul_one, add_zero,
-      gt_iff_lt] <;> omega
+  cases b <;> simp only [gadgetIdx, Bool.toNat_false, Bool.toNat_true] <;> omega
 
 /-- Dividing `gadgetIdx fi b j` by `16` recovers the feature index `fi`. -/
 theorem gadgetIdx_div (fi : ℕ) (b : Bool) (j : Fin 8) : gadgetIdx fi b j / 16 = fi := by
   have := j.isLt
-  cases b <;>
-    simp only [gadgetIdx, Bool.toNat_false, Bool.toNat_true, mul_zero, mul_one, add_zero] <;> omega
+  cases b <;> simp only [gadgetIdx, Bool.toNat_false, Bool.toNat_true] <;> omega
 
 /-- Decoding the gate kind from `gadgetIdx fi b j` recovers `b`. -/
 theorem gadgetB_gadgetIdx (fi : ℕ) (b : Bool) (j : Fin 8) :
     gadgetB (gadgetIdx fi b j) = b := by
   have := j.isLt
-  cases b <;>
-    simp only [gadgetB, gadgetIdx, Bool.toNat_false, Bool.toNat_true, mul_zero, mul_one, add_zero,
-      Nat.mul_add_mod_self_left, decide_eq_false_iff_not, decide_eq_true_eq, not_le, ge_iff_le,
-      gt_iff_lt] <;> omega
+  cases b <;> simp [gadgetB, gadgetIdx] <;> omega
 
 /-- Decoding the term index from `gadgetIdx fi b j` recovers `j`. -/
 theorem gadgetJ_gadgetIdx (fi : ℕ) (b : Bool) (j : Fin 8) :
     gadgetJ (gadgetIdx fi b j) = j := by
   have := j.isLt
   ext
-  cases b <;>
-    simp only [gadgetJ, gadgetIdx, Bool.toNat_false, Bool.toNat_true, mul_zero, mul_one,
-      add_zero] <;> omega
+  cases b <;> simp only [gadgetJ, gadgetIdx, Bool.toNat_false, Bool.toNat_true] <;> omega
 
 /-! ### Block bounds and wire division -/
 
@@ -616,10 +579,6 @@ def Loc.ColOK (T c : ℕ) : Loc k State → Prop
   | .col _ _ _ => c < numCols T
   | .glob _ => c = 0
   | .gf _ _ _ => c = 0
-
-private theorem mul_add_lt_mul {c w W i : ℕ} (hc : c < W) (hi : i < w) : c * w + i < W * w :=
-  calc c * w + i < (c + 1) * w := by rw [Nat.succ_mul]; omega
-    _ ≤ W * w := Nat.mul_le_mul_right _ hc
 
 /-- Any scan gate offset in a valid column is strictly less than `globStart k T`. -/
 theorem scan_offset_lt_globStart {c : ℕ} (hc : c < numCols T) (l : ScanLoc k) :
@@ -647,19 +606,12 @@ private theorem colStart_add_lt {c : ℕ} (hc : c < numCols T) (f : ColFeat k)
 /-- A position lies within its block. -/
 theorem Loc.offset_lt {l : Loc k State} {c : ℕ} (hl : l.ColOK T c) :
     l.offset T c < blockSize k State T := by
-  have hgs : globStart k T ≤ gfStart k State T := Nat.le_add_right _ _
-  have hgc : gfStart k State T ≤ colStart k State T := Nat.le_add_right _ _
-  have hcb : colStart k State T ≤ blockSize k State T := Nat.le_add_right _ _
-  rcases l with l | l | ⟨f, b, j⟩ | ⟨f, b, j⟩ <;> simp only [Loc.offset] <;>
-    simp only [Loc.ColOK] at hl
-  · have := mul_add_lt_mul hl l.idx_lt
-    simp only [globStart] at hgs
-    omega
+  rcases l with l | l | ⟨f, b, j⟩ | ⟨f, b, j⟩ <;> simp only [Loc.offset]
+  · have := scan_offset_lt_globStart hl l
+    simp only [blockSize, colStart, gfStart]; omega
   · have := l.idx_lt
-    simp only [gfStart] at hgc
-    omega
-  · have := gfStart_add_gadgetIdx_lt (k := k) (T := T) f b j
-    omega
+    simp only [blockSize, colStart, gfStart]; omega
+  · exact lt_of_lt_of_le (gfStart_add_gadgetIdx_lt f b j) (Nat.le_add_right _ _)
   · exact colStart_add_lt hl f b j
 
 /-- Every position lies within its block, for a column of the window. -/
@@ -682,8 +634,7 @@ theorem scanWidth_pos : 0 < scanWidth k := by simp only [scanWidth]; omega
 /-- Subtracting the input offset gives the index of a tableau gate. -/
 theorem wire_sub (n T t : ℕ) (l : Loc k State) (c : ℕ) :
     wire n T t l c - n = 2 + t * blockSize k State T + l.offset T c := by
-  simp only [wire]
-  omega
+  simp only [wire]; omega
 
 /-- Dividing and reducing `wire n T t l c - n - 2` modulo `blockSize` recovers the block `t` and
 intra-block offset `l.offset T c`. -/
@@ -691,10 +642,10 @@ theorem div_mod_wire {n T t : ℕ} {l : Loc k State} {c : ℕ} (hl : l.ColOK T c
     (wire n T t l c - n - 2) / blockSize k State T = t ∧
       (wire n T t l c - n - 2) % blockSize k State T = l.offset T c := by
   have h := Loc.offset_lt hl
-  rw [wire_sub, show 2 + t * blockSize k State T + l.offset T c - 2 =
-    l.offset T c + t * blockSize k State T by omega]
-  exact ⟨Nat.add_mul_div_of_lt t h,
-    by rw [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt h]⟩
+  have hsub : wire n T t l c - n - 2 = l.offset T c + t * blockSize k State T := by
+    rw [wire_sub]; omega
+  rw [hsub, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt h]
+  exact ⟨Nat.add_mul_div_of_lt t h, rfl⟩
 
 /-- **Decoding the offset of a position** gives its column and the position. -/
 theorem posOf_offset {c : ℕ} {l : Loc k State} (hl : l.ColOK T c) :
@@ -703,74 +654,47 @@ theorem posOf_offset {c : ℕ} {l : Loc k State} (hl : l.ColOK T c) :
   have hgc : gfStart k State T ≤ colStart k State T := Nat.le_add_right _ _
   rcases l with l | l | ⟨f, b, j⟩ | ⟨f, b, j⟩ <;> simp only [Loc.ColOK] at hl <;>
     simp only [Loc.offset, posOf]
-  · have hi := l.idx_lt
-    have h₁ : c * scanWidth k + l.idx < globStart k T := scan_offset_lt_globStart hl l
-    have h₂ : (c * scanWidth k + l.idx) / scanWidth k = c := Nat.mul_add_div_of_lt c hi
-    have h₃ : (c * scanWidth k + l.idx) % scanWidth k = l.idx := Nat.mul_add_mod_of_lt hi
-    simp only [h₁, ↓reduceIte, h₂, h₃, ScanLoc.ofIdx_idx]
-  · have hi := l.idx_lt
-    subst hl
-    have h₁ : ¬ globStart k T + l.idx < globStart k T := by omega
-    have h₂ : globStart k T + l.idx < gfStart k State T := by simp only [gfStart]; omega
-    simp only [h₁, h₂, ↓reduceIte, Nat.add_sub_cancel_left, GlobLoc.ofIdx_idx]
+  · simp only [scan_offset_lt_globStart hl l, ↓reduceIte, Nat.mul_add_div_of_lt c l.idx_lt,
+      Nat.mul_add_mod_of_lt l.idx_lt, ScanLoc.ofIdx_idx]
+  · subst hl
+    have := l.idx_lt
+    simp (disch := omega) only [gfStart, ite_eq_left, ite_eq_right, Nat.add_sub_cancel_left,
+      GlobLoc.ofIdx_idx]
   · subst hl
     have := gfStart_add_gadgetIdx_lt (k := k) (T := T) f b j
-    have h₁ : ¬ gfStart k State T + gadgetIdx f.idx b j < globStart k T := by omega
-    have h₂ : ¬ gfStart k State T + gadgetIdx f.idx b j < gfStart k State T := by omega
-    simp only [h₁, h₂, this, ↓reduceIte, Nat.add_sub_cancel_left, gadgetIdx_div,
-      GFeat.ofIdx_idx, gadgetB_gadgetIdx, gadgetJ_gadgetIdx]
+    simp (disch := omega) only [ite_eq_left, ite_eq_right, Nat.add_sub_cancel_left,
+      gadgetIdx_div, GFeat.ofIdx_idx, gadgetB_gadgetIdx, gadgetJ_gadgetIdx]
   · have h₁ := gadgetIdx_lt f.idx b j
     have h₂ := f.idx_lt
     have hw : gadgetIdx f.idx b j < colWidth k := by simp only [colWidth]; omega
-    have h₃ : ¬ colStart k State T + c * colWidth k + gadgetIdx f.idx b j < globStart k T := by
-      omega
-    have h₄ : ¬ colStart k State T + c * colWidth k + gadgetIdx f.idx b j < gfStart k State T := by
-      omega
-    have h₅ : ¬ colStart k State T + c * colWidth k + gadgetIdx f.idx b j <
-        colStart k State T := by omega
-    have h₆ : colStart k State T + c * colWidth k + gadgetIdx f.idx b j - colStart k State T =
+    have h₃ : colStart k State T + c * colWidth k + gadgetIdx f.idx b j - colStart k State T =
         gadgetIdx f.idx b j + c * colWidth k := by omega
-    have h₇ : (gadgetIdx f.idx b j + c * colWidth k) / colWidth k = c :=
-      Nat.add_mul_div_of_lt c hw
-    have h₈ : (gadgetIdx f.idx b j + c * colWidth k) % colWidth k = gadgetIdx f.idx b j := by
-      rw [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hw]
-    simp only [h₃, h₄, h₅, ↓reduceIte, h₆, h₇, h₈, gadgetIdx_div, ColFeat.ofIdx_idx,
+    simp (disch := omega) only [ite_eq_right, h₃, Nat.add_mul_div_of_lt c hw,
+      Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hw, gadgetIdx_div, ColFeat.ofIdx_idx,
       gadgetB_gadgetIdx, gadgetJ_gadgetIdx]
 
 /-! ### Every gate sits at a position -/
 
 private theorem symIdx_symOf {m : ℕ} (hm : m < 3) : symIdx (symOf m) = m := by
-  rcases m with _ | _ | _ | m
-  · rfl
-  · rfl
-  · rfl
-  · omega
+  rcases m with _ | _ | _ | m <;> first | rfl | omega
 
 /-- Encoding `ScanQ.ofIdx m` for `m < 3 + 3 * k` recovers `m`. -/
 theorem ScanQ.idx_ofIdx {m : ℕ} (hm : m < 3 + 3 * k) :
     (ScanQ.ofIdx m : ScanQ k).idx = m := by
   rw [ScanQ.ofIdx]
-  split_ifs with h₁ h₂
+  split_ifs with h₁
   · exact symIdx_symOf h₁
-  · simp only [ScanQ.idx]
-    rw [symIdx_symOf (Nat.mod_lt _ (by norm_num))]
+  · simp only [ScanQ.idx, symIdx_symOf (Nat.mod_lt _ (by norm_num))]
     omega
-  · exact absurd (by omega) h₂
+  · omega
 
 /-- Encoding `ScanLoc.ofIdx m` for `m < scanWidth k` recovers `m`. -/
 theorem ScanLoc.idx_ofIdx {m : ℕ} (hm : m < scanWidth k) :
     (ScanLoc.ofIdx m : ScanLoc k).idx = m := by
   simp only [scanWidth] at hm
+  have hq : (m - (k + 1)) / 2 < 3 + 3 * k := by omega
   rw [ScanLoc.ofIdx]
-  split_ifs with h₁ h₂ h₃
-  · rfl
-  · simp only [ScanLoc.idx]; omega
-  · simp only [ScanLoc.idx]
-    rw [ScanQ.idx_ofIdx (by omega)]
-    omega
-  · simp only [ScanLoc.idx]
-    rw [ScanQ.idx_ofIdx (by omega)]
-    omega
+  split_ifs <;> simp only [ScanLoc.idx, ScanQ.idx_ofIdx hq] <;> omega
 
 /-- Encoding `GlobLoc.ofIdx m` for `m < globWidth k State` recovers `m`. -/
 theorem GlobLoc.idx_ofIdx {m : ℕ} (hm : m < globWidth k State) :
@@ -778,14 +702,11 @@ theorem GlobLoc.idx_ofIdx {m : ℕ} (hm : m < globWidth k State) :
   simp only [globWidth] at hm
   rw [GlobLoc.ofIdx]
   split_ifs with h₁ h₂
-  · simp only [GlobLoc.idx]
-    exact Nat.div_add_mod' m (k + 1)
+  · exact Nat.div_add_mod' m (k + 1)
   · simp only [GlobLoc.idx, attrIdx, Equiv.apply_symm_apply]
     have := Nat.div_add_mod' (m - numSit k State * (k + 1)) (numSit k State + 1)
     omega
-  · have : m - numSit k State * (k + 1) <
-        Fintype.card (Attr k State) * (numSit k State + 1) := by omega
-    exact absurd ((Nat.div_lt_iff_lt_mul (by omega)).2 this) h₂
+  · exact absurd ((Nat.div_lt_iff_lt_mul (by omega)).2 (by omega)) h₂
 
 /-- Encoding `GFeat.ofIdx m` for `m < Fintype.card (Option State) + 4` recovers `m`. -/
 theorem GFeat.idx_ofIdx {m : ℕ} (hm : m < Fintype.card (Option State) + 4) :
@@ -793,21 +714,14 @@ theorem GFeat.idx_ofIdx {m : ℕ} (hm : m < Fintype.card (Option State) + 4) :
   rw [GFeat.ofIdx]
   split_ifs with h
   · simp [GFeat.idx]
-  · simp only [GFeat.idx]
-    rw [OutView.index_ofIndex (by omega)]
+  · rw [GFeat.idx, OutView.index_ofIndex (by omega)]
     omega
 
 /-- Encoding `ColFeat.ofIdx m` for `m < 1 + 4 * k` recovers `m`. -/
 theorem ColFeat.idx_ofIdx {m : ℕ} (hm : m < 1 + 4 * k) :
     (ColFeat.ofIdx m : ColFeat k).idx = m := by
   rw [ColFeat.ofIdx]
-  split_ifs with h₁ h₂ h₃
-  · simp only [ColFeat.idx]; omega
-  · simp only [ColFeat.idx]; omega
-  · simp only [ColFeat.idx]
-    rw [symIdx_symOf (Nat.mod_lt _ (by norm_num))]
-    omega
-  · exact absurd (by omega) h₃
+  split_ifs <;> simp only [ColFeat.idx, symIdx_symOf (Nat.mod_lt _ (by norm_num))] <;> omega
 
 private theorem gadgetIdx_decode (m : ℕ) : gadgetIdx (m / 16) (gadgetB m) (gadgetJ m) = m := by
   simp only [gadgetIdx, gadgetB, gadgetJ]
@@ -818,54 +732,44 @@ private theorem gadgetIdx_decode (m : ℕ) : gadgetIdx (m / 16) (gadgetB m) (gad
 /-- **Every gate after the constants sits at a position** of a block. -/
 theorem exists_wire_eq {n T g : ℕ} (hg₂ : 2 ≤ g) (hg : g < numGates k State T) :
     ∃ t ≤ T, ∃ (l : Loc k State) (c : ℕ), l.ColOK T c ∧ wire n T t l c - n = g := by
-  have hB : 0 < blockSize k State T := by
-    have := Loc.offset_lt_of_lt (k := k) (State := State) (l := .scan .nx) (T := T) (c := 0)
+  have hB : 0 < blockSize k State T := Nat.zero_lt_of_lt <|
+    Loc.offset_lt_of_lt (k := k) (State := State) (l := .scan .nx) (T := T) (c := 0)
       (by simp [numCols])
-    omega
   have hdm := Nat.div_add_mod' (g - 2) (blockSize k State T)
   set t := (g - 2) / blockSize k State T
   set r := (g - 2) % blockSize k State T
   have hr : r < blockSize k State T := Nat.mod_lt _ hB
   have hgr : g = 2 + t * blockSize k State T + r := by omega
-  have ht : t ≤ T := by
-    have h₁ : g - 2 < (T + 1) * blockSize k State T := by
-      simp only [numGates] at hg
-      omega
-    have : (g - 2) / blockSize k State T < T + 1 := (Nat.div_lt_iff_lt_mul hB).2 h₁
-    omega
+  have ht : t ≤ T := Nat.lt_succ_iff.mp <| (Nat.div_lt_iff_lt_mul hB).2
+    (show g - 2 < (T + 1) * blockSize k State T by simp only [numGates] at hg; omega)
   refine ⟨t, ht, ?_⟩
   have hsw := scanWidth_pos (k := k)
   have hcw : 0 < colWidth k := by simp only [colWidth]; omega
   have hwire (l : Loc k State) (c : ℕ) (h : l.offset T c = r) : wire n T t l c - n = g := by
     rw [wire_sub, h, hgr]
   by_cases h₁ : r < globStart k T
-  · refine ⟨.scan (ScanLoc.ofIdx (r % scanWidth k)), r / scanWidth k, ?_, hwire _ _ ?_⟩
-    · simp only [Loc.ColOK, globStart] at h₁ ⊢
-      rwa [Nat.div_lt_iff_lt_mul hsw]
-    · simp only [Loc.offset]
-      rw [ScanLoc.idx_ofIdx (Nat.mod_lt _ hsw), Nat.mul_comm]
-      exact Nat.div_add_mod r _
+  · refine ⟨.scan (ScanLoc.ofIdx (r % scanWidth k)), r / scanWidth k,
+      (Nat.div_lt_iff_lt_mul hsw).2 h₁, hwire _ _ ?_⟩
+    rw [Loc.offset, ScanLoc.idx_ofIdx (Nat.mod_lt _ hsw), Nat.mul_comm]
+    exact Nat.div_add_mod r _
   by_cases h₂ : r < gfStart k State T
   · refine ⟨.glob (GlobLoc.ofIdx (r - globStart k T)), 0, rfl, hwire _ _ ?_⟩
-    simp only [Loc.offset]
-    rw [GlobLoc.idx_ofIdx (by simp only [gfStart] at h₂; omega)]
-    omega
+    have hm : r - globStart k T < globWidth k State := by simp only [gfStart] at h₂; omega
+    simp only [Loc.offset, GlobLoc.idx_ofIdx hm]; omega
   by_cases h₃ : r < colStart k State T
   · set m := r - gfStart k State T
     refine ⟨.gf (GFeat.ofIdx (m / 16)) (gadgetB m) (gadgetJ m), 0, rfl, hwire _ _ ?_⟩
-    simp only [Loc.offset]
-    rw [GFeat.idx_ofIdx (by simp only [colStart, gfWidth] at h₃; omega), gadgetIdx_decode]
-    omega
+    have hm : m / 16 < Fintype.card (Option State) + 4 := by
+      simp only [colStart, gfWidth] at h₃; omega
+    simp only [Loc.offset, GFeat.idx_ofIdx hm, gadgetIdx_decode]; omega
   · set m := r - colStart k State T
     have hm : m < numCols T * colWidth k := by simp only [blockSize] at hr; omega
     refine ⟨.col (ColFeat.ofIdx (m % colWidth k / 16)) (gadgetB (m % colWidth k))
-      (gadgetJ (m % colWidth k)), m / colWidth k, ?_, hwire _ _ ?_⟩
-    · simp only [Loc.ColOK]
-      rwa [Nat.div_lt_iff_lt_mul hcw]
-    · simp only [Loc.offset]
-      have hmod := Nat.mod_lt m hcw
-      rw [ColFeat.idx_ofIdx (by simp only [colWidth] at hmod ⊢; omega), gadgetIdx_decode]
-      have := Nat.div_add_mod' m (colWidth k)
-      omega
+      (gadgetJ (m % colWidth k)), m / colWidth k, (Nat.div_lt_iff_lt_mul hcw).2 hm, hwire _ _ ?_⟩
+    simp only [Loc.offset]
+    have hmod := Nat.mod_lt m hcw
+    rw [ColFeat.idx_ofIdx (by simp only [colWidth] at hmod ⊢; omega), gadgetIdx_decode]
+    have := Nat.div_add_mod' m (colWidth k)
+    omega
 
 end Cslib.Circuits.Boolean.Tableau

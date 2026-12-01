@@ -200,14 +200,15 @@ example : rowNormPow 4 5 1 (fun (_ : Unit) (_ : Unit) => False) (fun _ _ => True
 -- Actual first-prefix index zero is the first completed raw walk, not the zero seed.
 set_option backward.isDefEq.respectTransparency false in
 example (HP : FourthRootHierarchyParams 16 1 16 32 8)
-    (rawSteps : ℕ → ℕ) (second : Environment 5 4 → ZMod 5 → ℕ → ZMod 5 → ℝ) :
+    (rawSteps : ℕ → ℕ) (q : Matrix (ZMod 5) (ZMod 5) ℝ)
+    (second : Environment 5 4 → ZMod 5 → ℕ → ZMod 5 → ℝ) :
     let A := fun j => conditionalWalk (retainedMask roles.source (side 5 0) 1 [1])
       (retainedMask roles.terminal (side 5 0) 1 [4])
       (graph roles.source roles.terminal roles.source_terminal (side 5 0) (side 5 0)
         (side_le 5 0) (side_le 5 0) (fun x => CopyPadding.identifier 1 [1] x)
         (fun y => CopyPadding.identifier 1 [4] y)) (fun _ _ => rawSteps j) (input HP j)
-    actualClippedMean HP roles.source roles.terminal (side 5 0) (side 5 0) (side 5 0)
-      1 [1] [4] 0 (fun _ _ => 0) (1 / 4) (firstSignalIncrement A 0 second)
+    actualClippedMean roles.source roles.terminal (side 5 0) (side 5 0) (side 5 0)
+      1 [1] [4] 0 (fun _ _ => 0) q (1 / 4) (firstSignalIncrement A 0 second)
       (fun _ _ _ _ => 0) 0 0 0 0 = 1 := by
   dsimp only
   rw [actualClippedMean_first_eq]

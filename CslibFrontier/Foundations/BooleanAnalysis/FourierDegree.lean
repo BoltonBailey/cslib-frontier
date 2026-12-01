@@ -104,8 +104,7 @@ theorem totalInfluence_le_mul_expect_sq_of_fourierCoeff_eq_zero (g : (ι → Boo
   refine sum_le_sum fun S _ => ?_
   rcases le_or_gt #S d with h | h
   · exact mul_le_mul_of_nonneg_right (by exact_mod_cast h) (sq_nonneg _)
-  · rw [hdeg S h]
-    simp
+  · simp [hdeg S h]
 
 /-- **Total influence at most the degree times the mean square**: a real function of degree at most
 `d` has total influence at most `d` times its mean square. -/
@@ -136,13 +135,10 @@ theorem totalInfluence_signVal_le_of_degree (f : (ι → Bool) → Bool) {d : �
 private theorem indicator_half_sub_ne_zero_le (a b : ℝ) :
     (if (a - b) / 2 ≠ 0 then (1 : ℝ) else 0) ≤
       (if a ≠ 0 then 1 else 0) + (if b ≠ 0 then 1 else 0) := by
-  by_cases hab : a = 0 ∧ b = 0
-  · simp [hab.1, hab.2]
-  · have h₁ : (if (a - b) / 2 ≠ 0 then (1 : ℝ) else 0) ≤ 1 := by
-      split_ifs <;> norm_num
-    have h₂ : (1 : ℝ) ≤ (if a ≠ 0 then 1 else 0) + (if b ≠ 0 then 1 else 0) := by
-      split_ifs <;> simp_all
-    exact h₁.trans h₂
+  by_cases ha : a = 0 <;> by_cases hb : b = 0
+  · simp [ha, hb]
+  all_goals simp only [ha, hb, ne_eq, not_true_eq_false, not_false_eq_true, ↓reduceIte]
+  all_goals split_ifs <;> norm_num
 
 /-- **A derivative is nonzero at most twice as often as the function**: the density of the points
 where the derivative of `h` in `i` is nonzero is at most twice the density of the points where `h`
@@ -161,9 +157,8 @@ private theorem one_le_two_pow_card_mul_dens_ne_zero (S : Finset ι) :
   induction S using Finset.induction_on with
   | empty =>
     intro h hS hT
-    have hall : ({x | h x ≠ 0} : Finset (ι → Bool)) = univ :=
-      filter_true_of_mem fun x _ => by rwa [apply_eq_fourierCoeff_empty_of_maximal hT x]
-    rw [hall, dens_univ, card_empty, pow_zero, one_mul, NNRat.cast_one]
+    rw [filter_true_of_mem fun x _ => by rwa [apply_eq_fourierCoeff_empty_of_maximal hT x],
+      dens_univ, card_empty, pow_zero, one_mul, NNRat.cast_one]
   | insert i S hi ih =>
     intro h hS hT
     have h₁ : fourierCoeff (derivative i h) S ≠ 0 := by
@@ -172,13 +167,11 @@ private theorem one_le_two_pow_card_mul_dens_ne_zero (S : Finset ι) :
       rw [fourierCoeff_derivative]
       split_ifs with hiT
       · rfl
-      · refine hT _ (Finset.ssubset_iff_subset_ne.2
-          ⟨insert_subset_insert i hST.1, fun heq => hST.ne ?_⟩)
-        rw [← erase_insert hi, heq, erase_insert hiT]
-    have hpow : (0 : ℝ) ≤ 2 ^ #S := by positivity
+      · exact hT _ (Finset.ssubset_iff_subset_ne.2 ⟨insert_subset_insert i hST.1,
+          fun heq => hST.ne (by rw [← erase_insert hi, heq, erase_insert hiT])⟩)
     calc (1 : ℝ) ≤ 2 ^ #S * (dens {x | derivative i h x ≠ 0} : ℝ) := ih _ h₁ h₂
       _ ≤ 2 ^ #S * (2 * (dens {x | h x ≠ 0} : ℝ)) :=
-          mul_le_mul_of_nonneg_left (dens_derivative_ne_zero_le h i) hpow
+          mul_le_mul_of_nonneg_left (dens_derivative_ne_zero_le h i) (by positivity)
       _ = 2 ^ #(insert i S) * (dens {x | h x ≠ 0} : ℝ) := by
           rw [card_insert_of_notMem hi, pow_succ, mul_assoc]
 
@@ -193,16 +186,14 @@ theorem one_le_two_pow_mul_dens_ne_zero_of_fourierCoeff_eq_zero (g : (ι → Boo
     by_contra hA
     refine hg (funext fun x => ?_)
     rw [← sum_fourierCoeff_mul_chi g x, Pi.zero_apply]
-    refine sum_eq_zero fun S _ => ?_
-    have hS : fourierCoeff g S = 0 := by
-      by_contra hS
-      exact hA ⟨S, mem_filter.2 ⟨mem_univ S, hS⟩⟩
-    rw [hS, zero_mul]
+    exact sum_eq_zero fun S _ => by
+      have hS0 : fourierCoeff g S = 0 :=
+        by_contra fun hS => hA ⟨S, mem_filter.2 ⟨mem_univ S, hS⟩⟩
+      simp [hS0]
   obtain ⟨S, hSA, hSmax⟩ := exists_max_image A Finset.card hA
   have hS : fourierCoeff g S ≠ 0 := (mem_filter.1 hSA).2
-  have hT (T : Finset ι) (hST : S ⊂ T) : fourierCoeff g T = 0 := by
-    by_contra hTne
-    exact (card_lt_card hST).not_ge (hSmax T (mem_filter.2 ⟨mem_univ T, hTne⟩))
+  have hT (T : Finset ι) (hST : S ⊂ T) : fourierCoeff g T = 0 :=
+    by_contra fun hTne => (card_lt_card hST).not_ge (hSmax T (mem_filter.2 ⟨mem_univ T, hTne⟩))
   have hSk : #S ≤ k := le_of_not_gt fun hk => hS (hdeg S hk)
   calc (1 : ℝ) ≤ 2 ^ #S * (dens {x | g x ≠ 0} : ℝ) :=
         one_le_two_pow_card_mul_dens_ne_zero S g hS hT
@@ -252,23 +243,19 @@ theorem totalInfluence_eq_expect_sub_expect_sq_iff_fourierCoeff_eq_zero (g : (ι
       (if S ≠ ∅ then fourierCoeff g S ^ 2 else 0) ≤ (#S : ℝ) * fourierCoeff g S ^ 2 := by
     split_ifs with hS
     · exact le_mul_of_one_le_left (sq_nonneg _)
-        (Nat.one_le_cast.2 (card_pos.2 (nonempty_iff_ne_empty.2 hS)))
+        (Nat.one_le_cast.2 (card_pos.2 (ne_empty_iff_nonempty.1 hS)))
     · exact mul_nonneg (Nat.cast_nonneg _) (sq_nonneg _)
   rw [eq_comm, expect_sub_expect_sq_eq_sum_fourierCoeff_sq,
     totalInfluence_eq_sum_card_mul_fourierCoeff_sq, sum_filter, sum_eq_sum_iff_of_le hle]
   refine ⟨fun h S hS => ?_, fun hdeg S _ => ?_⟩
-  · have hne : S ≠ ∅ := nonempty_iff_ne_empty.1 (card_pos.1 (by omega))
-    have hS' := h S (mem_univ S)
-    rw [ite_eq_left hne] at hS'
+  · have hS' := h S (mem_univ S)
+    rw [ite_eq_left (ne_empty_iff_nonempty.2 (card_pos.1 (by omega)))] at hS'
     exact sq_eq_zero_iff.1 (by cast_nlinarith [hS])
   · split_ifs with hS
     · rcases le_or_gt #S 1 with hle1 | hgt1
-      · have hcard : #S = 1 := le_antisymm hle1 (card_pos.2 (nonempty_iff_ne_empty.2 hS))
-        simp [hcard]
-      · rw [hdeg S hgt1]
-        simp
-    · push Not at hS
-      simp [hS]
+      · simp [le_antisymm hle1 (card_pos.2 (ne_empty_iff_nonempty.1 hS))]
+      · simp [hdeg S hgt1]
+    · simp [not_ne_iff.1 hS]
 
 /-- **Equality in the Poincaré inequality**, inequality and Fourier-coefficient form: the total
 influence is at most the variance if and only if the Fourier coefficients vanish above degree one
@@ -302,11 +289,8 @@ theorem derivative_eq_fourierCoeff_singleton_of_fourierCoeff_eq_zero (g : (ι �
   rw [derivative_eq_sum, sum_eq_single {i}]
   · simp
   · intro S hS hSi
-    have hlt : 1 < #S := by
-      rw [← card_singleton i]
-      exact card_lt_card (Finset.ssubset_iff_subset_ne.2
-        ⟨singleton_subset_iff.2 (mem_filter.1 hS).2, hSi.symm⟩)
-    rw [hdeg S hlt, zero_mul]
+    rw [hdeg S (card_singleton i ▸ card_lt_card (Finset.ssubset_iff_subset_ne.2
+      ⟨singleton_subset_iff.2 (mem_filter.1 hS).2, hSi.symm⟩)), zero_mul]
   · simp
 
 /-- If a Boolean function read as signs has squared Fourier coefficient `1` on `S`, then all its
@@ -315,11 +299,9 @@ theorem fourierCoeff_signVal_eq_zero_of_sq_eq_one (f : (ι → Bool) → Bool) {
     (hS : fourierCoeff (fun x => signVal (f x)) S ^ 2 = 1) (hTS : T ≠ S) :
     fourierCoeff (fun x => signVal (f x)) T = 0 := by
   set c := fourierCoeff fun x => signVal (f x)
-  have hsum : ∑ U ∈ univ.erase S, c U ^ 2 = 0 := by
-    have h := sum_fourierCoeff_sq_signVal f
-    rw [← add_sum_erase _ (fun U => c U ^ 2) (mem_univ S), hS] at h
-    linarith
-  exact sq_eq_zero_iff.1 ((sum_eq_zero_iff_of_nonneg fun U _ => sq_nonneg (c U)).1 hsum T
+  have h := sum_fourierCoeff_sq_signVal f
+  rw [← add_sum_erase _ (fun U => c U ^ 2) (mem_univ S), hS] at h
+  exact sq_eq_zero_iff.1 ((sum_eq_zero_iff_of_nonneg fun U _ => sq_nonneg (c U)).1 (by linarith) T
     (mem_erase.2 ⟨hTS, mem_univ T⟩))
 
 /-- If a Boolean function read as signs has squared Fourier coefficient `1` on `{i}`, then it is the
@@ -333,11 +315,9 @@ theorem eq_xor_of_fourierCoeff_signVal_singleton_sq_eq_one (f : (ι → Bool) �
       sum_eq_single {i} (fun T _ hT => by
         rw [fourierCoeff_signVal_eq_zero_of_sq_eq_one f hi hT, zero_mul]) (by simp),
       chi_singleton]
-  have h0 := hval 0
-  simp only [Pi.zero_apply, Bool.zero_eq_false, signVal_false, mul_one] at h0
-  have hx := hval x
-  rw [← h0, ← signVal_xor, signVal_eq_iff] at hx
-  exact hx
+  have h0 : signVal (f 0) = fourierCoeff (fun x => signVal (f x)) {i} := by
+    simpa [show (0 : Bool) = false from rfl] using hval 0
+  exact (signVal_eq_iff _ _).1 (by rw [hval x, ← h0, signVal_xor])
 
 /-- **Boolean functions of degree at most one are constants or literals**, Fourier-coefficient
 form: the Fourier coefficients of `signVal ∘ f` vanish above degree one if and only if `f` is
@@ -348,37 +328,28 @@ theorem fourierCoeff_signVal_eq_zero_iff_eq_const_or_exists_eq_xor (f : (ι → 
   set F : (ι → Bool) → ℝ := fun x => signVal (f x)
   refine ⟨fun hdeg => ?_, ?_⟩
   · by_cases hall : ∀ i : ι, fourierCoeff F {i} = 0
-    · left
-      refine ⟨f 0, funext fun x => ?_⟩
+    · refine Or.inl ⟨f 0, funext fun x => ?_⟩
       have hval (y : ι → Bool) : F y = fourierCoeff F ∅ := by
-        rw [← sum_fourierCoeff_mul_chi F y, sum_eq_single ∅]
-        · simp
-        · intro S _ hS
-          rcases le_or_gt #S 1 with hle1 | hgt1
-          · obtain ⟨i, rfl⟩ := card_eq_one.1 (le_antisymm hle1
-              (card_pos.2 (nonempty_iff_ne_empty.2 hS)))
-            rw [hall i, zero_mul]
-          · rw [hdeg S hgt1, zero_mul]
-        · simp
+        rw [← sum_fourierCoeff_mul_chi F y, sum_eq_single ∅ (fun S _ hS => ?_) (by simp),
+          chi_empty, mul_one]
+        rcases le_or_gt #S 1 with hle1 | hgt1
+        · obtain ⟨i, rfl⟩ := card_eq_one.1 (le_antisymm hle1
+            (card_pos.2 (ne_empty_iff_nonempty.1 hS)))
+          rw [hall i, zero_mul]
+        · rw [hdeg S hgt1, zero_mul]
       exact (signVal_eq_iff _ _).1 ((hval x).trans (hval 0).symm)
-    · right
-      push Not at hall
+    · push Not at hall
       obtain ⟨i, hi⟩ := hall
-      refine ⟨i, f 0, funext (eq_xor_of_fourierCoeff_signVal_singleton_sq_eq_one f ?_)⟩
+      refine Or.inr ⟨i, f 0, funext (eq_xor_of_fourierCoeff_signVal_singleton_sq_eq_one f ?_)⟩
       have hsq : fourierCoeff F {i} ^ 2 = |fourierCoeff F {i}| := by
         rw [← derivative_eq_fourierCoeff_singleton_of_fourierCoeff_eq_zero F hdeg i 0,
           sq_derivative_signVal]
-      have habs : |fourierCoeff F {i}| = 1 :=
-        mul_left_cancel₀ (abs_ne_zero.2 hi) (by rw [← sq, sq_abs, hsq, mul_one])
-      rw [hsq, habs]
+      exact hsq.trans <| mul_left_cancel₀ (abs_ne_zero.2 hi) (by rw [← sq, sq_abs, hsq, mul_one])
   · rintro (⟨b, rfl⟩ | ⟨i, b, rfl⟩) S hS
-    · have hne : S ≠ ∅ := nonempty_iff_ne_empty.1 (card_pos.1 (by omega))
-      exact (fourierCoeff_const (signVal b) S).trans (ite_eq_right hne)
-    · have hne : {i} ≠ S := fun h => by
-        have := congrArg card h
-        rw [card_singleton] at this
-        omega
-      exact (fourierCoeff_signVal_xor b i S).trans (ite_eq_right hne)
+    · exact (fourierCoeff_const (signVal b) S).trans
+        (ite_eq_right (ne_empty_iff_nonempty.2 (card_pos.1 (by omega))))
+    · exact (fourierCoeff_signVal_xor b i S).trans
+        (ite_eq_right fun h => absurd (h ▸ hS) (by simp))
 
 omit [Fintype ι] [DecidableEq ι] in
 /-- **Boolean functions of degree at most one are constants or literals**: `signVal ∘ f` has degree
@@ -428,13 +399,10 @@ theorem totalInfluence_signVal_eq_one_iff_of_expect_eq_zero {f : (ι → Bool) �
     totalInfluence (fun x => signVal (f x)) = 1 ↔ ∃ (i : ι) (b : Bool), f = fun x => b ^^ x i := by
   rw [← expect_sub_expect_sq_signVal_of_expect_eq_zero hbal,
     totalInfluence_signVal_eq_expect_sub_expect_sq_iff]
-  refine or_iff_right ?_
-  rintro ⟨b, rfl⟩
-  have h1 : (𝔼 x : ι → Bool, signVal (Function.const _ b x)) = signVal b :=
-    expect_const univ_nonempty (signVal b)
+  refine or_iff_right fun ⟨b, hb⟩ => ?_
   have habs := abs_signVal b
-  rw [← h1, hbal] at habs
-  norm_num at habs
+  simp only [hb, Function.const_apply, expect_const univ_nonempty] at hbal
+  norm_num [hbal] at habs
 
 /-- **Balanced Boolean functions of average sensitivity at most one are literals**: for a balanced
 Boolean function (`𝔼 x, signVal (f x) = 0`), the total influence (average sensitivity) is at most

@@ -108,13 +108,9 @@ theorem IsHeuristicScheme.correct_of_lt {L : DistProblem} {A : List Bool × ℕ 
     (hx : ((k + 1 : ℕ) : ℝ≥0∞)⁻¹ < L.ens.dist x.length x) :
     A (x, k) = true ↔ x ∈ L.lang := by
   by_contra hne
-  have hle : L.ens.dist x.length x ≤
-      (L.ens.dist x.length).toOuterMeasure {y | ¬(A (y, k) = true ↔ y ∈ L.lang)} := by
-    rw [← PMF.toOuterMeasure_apply_singleton]
-    exact PMF.toOuterMeasure_mono _ fun y hy => by
-      obtain ⟨rfl, -⟩ := hy
-      exact hne
-  exact absurd (hle.trans (hA.error_le x.length k)) (not_le.mpr hx)
+  refine not_le.mpr hx ((?_ : L.ens.dist x.length x ≤ _).trans (hA.error_le x.length k))
+  rw [← PMF.toOuterMeasure_apply_singleton]
+  exact PMF.toOuterMeasure_mono _ fun _ ⟨rfl, _⟩ => hne
 
 /-- **An errorless scheme answers heavy instances.** Run with confidence parameter `k`, it fails
 with probability at most `1/(k+1)` on each length. So it answers every instance of larger
@@ -124,17 +120,14 @@ theorem IsErrorlessScheme.correct_of_lt {L : DistProblem} {A : List Bool × ℕ 
     (hx : ((k + 1 : ℕ) : ℝ≥0∞)⁻¹ < L.ens.dist x.length x) :
     ∃ b, A (x, k) = some b ∧ (b = true ↔ x ∈ L.lang) := by
   have hsupp : x ∈ (L.ens.dist x.length).support :=
-    (PMF.mem_support_iff _ _).mpr (lt_of_le_of_lt zero_le hx).ne'
+    (PMF.mem_support_iff _ _).mpr (zero_le.trans_lt hx).ne'
   cases hAx : A (x, k) with
   | some b => exact ⟨b, rfl, hA.correct _ x k b hsupp hAx⟩
   | none =>
-    have hle : L.ens.dist x.length x ≤
-        (L.ens.dist x.length).toOuterMeasure {y | A (y, k) = none} := by
-      rw [← PMF.toOuterMeasure_apply_singleton]
-      exact PMF.toOuterMeasure_mono _ fun y hy => by
-        obtain ⟨rfl, -⟩ := hy
-        exact hAx
-    exact absurd (hle.trans (hA.failure_le x.length k)) (not_le.mpr hx)
+    refine absurd ((?_ : L.ens.dist x.length x ≤ _).trans (hA.failure_le x.length k))
+      (not_le.mpr hx)
+    rw [← PMF.toOuterMeasure_apply_singleton]
+    exact PMF.toOuterMeasure_mono _ fun _ ⟨rfl, _⟩ => hAx
 
 end DistProblem
 
@@ -148,8 +141,7 @@ theorem exists_agree_of_mem_HeurP {L : DistProblem} (hL : L ∈ HeurP) (q : Poly
   obtain ⟨A, hA⟩ := hL
   have hpt := hA.polyTime
   refine ⟨fun x => A (x, q.eval x.length), by polytime, fun x hx => hA.correct_of_lt ?_⟩
-  refine lt_of_lt_of_le (ENNReal.inv_lt_inv' ?_) hx
-  exact_mod_cast Nat.lt_succ_self _
+  exact lt_of_lt_of_le (ENNReal.inv_lt_inv' (by exact_mod_cast Nat.lt_succ_self _)) hx
 
 /-- **Exact decision on the support.** If `L ∈ HeurP` and every instance in the support of the
 ensemble has probability at least `1/q(|x|)`, then a polynomial-time decider agrees with `L` on
@@ -160,9 +152,7 @@ theorem exists_agree_on_support_of_mem_HeurP {L : DistProblem} (hL : L ∈ HeurP
     ∃ f : List Bool → Bool, ComputableInPolyTime f encBits encBool ∧
       ∀ n x, x ∈ (L.ens.dist n).support → (f x = true ↔ x ∈ L.lang) := by
   obtain ⟨f, hf, hagree⟩ := exists_agree_of_mem_HeurP hL q
-  refine ⟨f, hf, fun n x hx => hagree x ?_⟩
-  rw [L.ens.length_eq n x hx]
-  exact hq n x hx
+  exact ⟨f, hf, fun n x hx => hagree x (L.ens.length_eq n x hx ▸ hq n x hx)⟩
 
 /-- **`(L, U) ∈ HeurP` implies `L ∈ E`.** A word `x` has probability `2^{-|x|}` under the uniform
 ensemble, so the heuristic scheme run with confidence parameter `2^{|x|}` decides `L` exactly, in
@@ -175,8 +165,7 @@ theorem mem_E_of_mem_HeurP_uniform {L : Set (List Bool)}
   refine (hA.correct_of_lt (x := x) (k := 2 ^ x.length) ?_).symm
   change _ < Ensemble.uniform.dist x.length x
   rw [Ensemble.uniform_apply]
-  refine ENNReal.inv_lt_inv' ?_
-  exact_mod_cast Nat.lt_succ_self _
+  exact ENNReal.inv_lt_inv' (by exact_mod_cast Nat.lt_succ_self _)
 
 /-- **`(L, U) ∈ AvgP` implies `L ∈ E`.** -/
 theorem mem_E_of_mem_AvgP_uniform {L : Set (List Bool)}
@@ -187,8 +176,8 @@ theorem mem_E_of_mem_AvgP_uniform {L : Set (List Bool)}
 
 namespace PaddedFrame
 
-/-- The framed word at the start of `r`, framed again: `frame (unframe r)`. -/
-def header (r : List Bool) : List Bool := frame (unframe r)
+/-- The framed word at the start of `r`, framed again: `frame (undelimit r)`. -/
+def header (r : List Bool) : List Bool := frame (undelimit r)
 
 /-- A word **begins with a framed word** if `header r` is a prefix of it. -/
 def valid (r : List Bool) : Bool := decide (r.take (header r).length = header r)
@@ -197,7 +186,7 @@ theorem valid_iff (r : List Bool) : valid r = true ↔ header r <+: r := by
   rw [valid, decide_eq_true_eq, List.prefix_iff_eq_take, eq_comm]
 
 theorem header_frame_append (u s : List Bool) : header (frame u ++ s) = frame u := by
-  rw [header, unframe_frame_append]
+  rw [header, undelimit_delimit_append]
 
 theorem valid_frame_append (u s : List Bool) : valid (frame u ++ s) = true := by
   rw [valid_iff, header_frame_append]
@@ -207,7 +196,7 @@ theorem valid_frame_append (u s : List Bool) : valid (frame u ++ s) = true := by
 theorem valid_iff_exists (r : List Bool) : valid r = true ↔ ∃ u s, r = frame u ++ s := by
   refine ⟨fun h => ?_, fun ⟨u, s, h⟩ => h ▸ valid_frame_append u s⟩
   obtain ⟨s, hs⟩ := (valid_iff r).mp h
-  exact ⟨unframe r, s, hs.symm⟩
+  exact ⟨undelimit r, s, hs.symm⟩
 
 /-- The prefix code of framed words. -/
 def parser : HeaderParser where
@@ -219,7 +208,7 @@ def parser : HeaderParser where
     exact ⟨valid_frame_append _ _, header_frame_append _ _⟩
 
 theorem header_polyTime : ComputableInPolyTime header encBits encBits :=
-  ComputableInPolyTime.frame.comp ComputableInPolyTime.unframe
+  ComputableInPolyTime.frame.comp ComputableInPolyTime.undelimit
 
 theorem valid_polyTime : ComputableInPolyTime valid encBits encBool := by
   have hh := header_polyTime
@@ -240,16 +229,10 @@ theorem ensemble_dist_frame_append (u : List Bool) (m : ℕ) :
     ensemble.dist (frame u ++ List.replicate m true).length (frame u ++ List.replicate m true) =
       (2 ^ (2 * u.length + 1) : ℝ≥0∞)⁻¹ := by
   have hv : parser.valid (frame u ++ List.replicate m true) = true := valid_frame_append _ _
-  have hc : parser.collapse (frame u ++ List.replicate m true) =
-      frame u ++ List.replicate m true := by
-    rw [HeaderParser.collapse_of_valid _ hv]
-    change header _ ++ List.replicate (_ - (header _).length) true = _
-    rw [header_frame_append, List.length_append, List.length_replicate, Nat.add_sub_cancel_left]
   have h := parser.ensemble_dist_collapse hv
-  rw [hc] at h
-  rw [ensemble, h]
-  change (2 ^ (header _).length : ℝ≥0∞)⁻¹ = _
-  rw [header_frame_append, length_frame]
+  rw [HeaderParser.collapse_of_valid _ hv] at h
+  simpa only [ensemble, parser, header_frame_append, List.length_append, List.length_replicate,
+    Nat.add_sub_cancel_left, length_frame] using h
 
 end PaddedFrame
 
@@ -270,11 +253,8 @@ theorem expPaddedNPEasy_of_DistNP_subset_HeurP (h : DistNP ⊆ HeurP) : ExpPadde
   refine ENNReal.inv_le_inv' ?_
   simp only [List.length_append, length_frame, List.length_replicate, Polynomial.eval_mul,
     Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_ofNat]
-  have h2 : 2 ^ (2 * u.length + 1) ≤ 2 * (2 * u.length + 1 + m) ^ 2 := by
-    have hsq : 2 ^ (2 * u.length + 1) = 2 * (2 ^ u.length) ^ 2 := by ring
-    rw [hsq]
-    exact Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left (hm.trans (by omega)) 2)
-  exact_mod_cast h2
+  exact_mod_cast (show 2 ^ (2 * u.length + 1) = 2 * (2 ^ u.length) ^ 2 by ring).trans_le
+    (Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left (hm.trans (by omega)) 2))
 
 /-- **If `DistNP ⊆ HeurP`, then `NE ⊆ E`** [Ben-David, Chor, Goldreich and
 Luby][BenDavidChorGoldreichLuby1992]. -/

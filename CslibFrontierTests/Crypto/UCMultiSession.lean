@@ -165,14 +165,14 @@ private theorem advantage_corruptRouter_faulty_ideal_le (C : Finset (Fin 2)) (κ
             bind_pure_comp, bind_map_left, ProbOracleComp.sample_pure, pure_bind]
           exact hstep id pb (fun x => cont x.1) fun x => ih x.1 x.2
       · by_cases hC : pb.1 ∈ C
-        · simp only [faultyR, idealR, corruptRouter, faultyRelay, idealRelay,
+        · simp only [faultyR, idealR, corruptRouter, routeNet, faultyRelay, idealRelay,
             IdealFunctionality.toProtocol, Machine.runFrom_query, hC, ↓reduceIte, StateT.run,
             bind_pure_comp, ProbOracleComp.sample_pure]
           exact hstep Sum.inl pb (fun x => cont x.1) fun x => ih x.1 x.2
-        · simp only [faultyR, idealR, corruptRouter, faultyRelay, idealRelay,
+        · simp only [faultyR, idealR, corruptRouter, routeNet, faultyRelay, idealRelay,
             IdealFunctionality.toProtocol, Machine.runFrom_query, hC, ↓reduceIte, StateT.run]
           exact (ih (.inl none) s).trans (le_add_of_nonneg_right (by positivity))
-      · simp only [faultyR, idealR, corruptRouter, faultyRelay, idealRelay,
+      · simp only [faultyR, idealR, corruptRouter, routeNet, faultyRelay, idealRelay,
           IdealFunctionality.toProtocol, Machine.runFrom_query, StateT.run,
           ProbOracleComp.sample_pure]
         exact (ih (.inr ()) s).trans (le_add_of_nonneg_right (by positivity))

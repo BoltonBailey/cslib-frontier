@@ -41,11 +41,11 @@ private abbrev contra : CNF ℕ := [[(5, true)], [(5, false)]]
 
 private abbrev cert : Array LRAT.IntAction := #[.addEmpty 3 #[1, 2]]
 
-example : contra.checkLRAT cert = true := by decide
+example : contra.checkLRUP cert = true := by decide
 
--- The checker accepts the certificate renamed along the injective map `v ↦ v + 2`.
-example : (contra.relabel (· + 2)).checkLRAT (cert.map (relabelAction (· + 2))) = true := by
-  rw [CNF.checkLRAT_relabel (fun _ _ h => by simpa using h)]
+-- The LRUP checker accepts the certificate renamed along the injective map `v ↦ v + 2`.
+example : (contra.relabel (· + 2)).checkLRUP (cert.map (relabelAction (· + 2))) = true := by
+  rw [CNF.checkLRUP_relabel (fun _ _ h => by simpa using h)]
   decide
 
 end CslibFrontierTests.Logics.Propositional.CNF.DenseRenaming

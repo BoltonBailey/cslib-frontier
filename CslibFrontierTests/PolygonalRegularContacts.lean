@@ -8,6 +8,7 @@ module
 -- upstream: local-only (ordinary-import regular-contact regression)
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.Polygonal
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.PathMarker
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Rotation
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Subdrawing
@@ -110,6 +111,65 @@ private theorem star_even (n : ℕ) : (D n).EvenCrossings (fun v => v = n) := by
   rintro ⟨z, hz, hz'⟩
   exact open_disjoint (n := n) ⟨e, (0 : Fin 1)⟩ ⟨f, (0 : Fin 1)⟩
     (fun h => hef (congrArg Sigma.fst h)) hz hz'
+
+-- The second spoke is traversed in reverse, and the third is retained.
+example :
+    let i : Fin (starGraph 3).edges.length := ⟨0, by decide⟩
+    let j : Fin (starGraph 3).edges.length := ⟨1, by decide⟩
+    let k : Fin (starGraph 3).edges.length := ⟨2, by decide⟩
+    let p := (D 3).dartSequenceRoute (n := 1) (fun a => if a = 0 then (i, false) else (j, true))
+    ∃ q : Route, q.IsSimple ∧ q.start = p.start ∧ q.finish = p.finish ∧
+      q.intersectionParity ((D 3).route k) = p.intersectionParity ((D 3).route k) := by
+  intro i j k p
+  let path : Fin (1 + 1) → Dart (starGraph 3) := fun a =>
+    if a = 0 then (i, false) else (j, true)
+  let site : Fin (1 + 1 + 1) → ℕ := fun a => if a = 0 then 0 else if a = 1 then 3 else 1
+  have hedges : Function.Injective fun a => (path a).1 := by
+    unfold Function.Injective
+    decide
+  have hsite : Function.Injective site := by
+    unfold Function.Injective
+    decide
+  have hfrom : ∀ a, (path a).vertex = site a.castSucc := by decide
+  have hto : ∀ a, (path a).reverse.vertex = site a.succ := by decide
+  have hkeep : ∀ a, (path a).1 ∉ ({k} : Finset _) := by decide
+  obtain ⟨q, hq, _, hstart, hfinish, _, hcontacts⟩ :=
+    (regular 3).exists_dartSequenceRoute_replacement path hedges site hsite hfrom hto {k} hkeep
+  refine ⟨q, hq, hstart, hfinish, hcontacts.parity_eq ((D 3).route k) ?_⟩
+  intro z hz
+  exact Or.inr (Set.mem_iUnion.mpr ⟨⟨k, Finset.mem_singleton_self k⟩, hz⟩)
+
+-- The reversed first spoke becomes a marker incident with the retained spoke at the marked center.
+example : ∃ A : PolygonalDrawing ⟨[0, 1, 2], [(2, 0), (1, 2)]⟩,
+    (A.route 0).IsSimple ∧ A.HasRegularContacts ∧
+      (A.route 0).intersectionParity (A.route 1) = false := by
+  let H : Cslib.Complexity.Graph := ⟨[0, 1, 2], [(1, 2)]⟩
+  let k : Fin (starGraph 2).edges.length := ⟨1, by decide⟩
+  let edges : Fin H.edges.length ↪ Fin (starGraph 2).edges.length :=
+    ⟨fun _ => k, fun x y _ => (Fin.fin_one_eq_zero x).trans (Fin.fin_one_eq_zero y).symm⟩
+  let path : Fin (0 + 1) → Dart (starGraph 2) := fun _ => (⟨0, by decide⟩, true)
+  let site : Fin (0 + 1 + 1) → ℕ := fun i => if i = 0 then 2 else 0
+  have hEnds : ∀ e b, Dart.vertex (G := starGraph 2) (edges e, b) =
+      Dart.vertex (G := H) (e, b) := by decide
+  have hdecl : ∀ v ∈ H.incidenceVertices, v ∈ H.vertices := by
+    intro v hv
+    change v ∈ [1, 2] at hv
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
+    rcases hv with rfl | rfl <;> decide
+  have hsite : Function.Injective site := by
+    unfold Function.Injective
+    decide
+  have hedges : Function.Injective fun i => (path i).1 :=
+    fun x y _ => (Fin.fin_one_eq_zero x).trans (Fin.fin_one_eq_zero y).symm
+  have hV : ∀ w ∈ H.vertices, w ∈ (starGraph 2).vertices := fun _ hw => hw
+  obtain ⟨A, _, _, _, hsimple, hreg, _, heven⟩ := (regular 2).exists_even_path_marker
+    (star_even 2) edges hEnds hdecl hV path hedges
+    site hsite (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (fun e ⟨b, h⟩ => by
+      have he : ∀ e b c, Dart.vertex (G := H) (e, b) = site 0 →
+          Dart.vertex (G := H) (e, c) ≠ site (Fin.last 1) := by decide
+      exact fun c => he e b c h)
+  exact ⟨A, hsimple, hreg, heven 0 1 (by decide) (.inr ⟨false, true, rfl, rfl⟩)⟩
 
 private theorem split_center_pair (root : ℕ) (e f : Fin splitStar.edges.length)
     (hef : e ≠ f) (he : Dart.vertex (G := splitStar) (e, true) = root)
@@ -254,5 +314,26 @@ example {A : PolygonalDrawing bowtie} {r : RotationSystem bowtie}
       hr hregular hsimple hvertices hdeclared hdisjoint,
     leftTriangle.not_alternates_of_unique_shared_passages rightTriangle
       hr hregular hsimple hvertices hdeclared hdisjoint heven leftShared rightShared (by decide)⟩
+
+open Classical in
+-- The two triangles share only vertex zero. Their edges away from zero drop out of the sum.
+example {A : PolygonalDrawing bowtie} {r : RotationSystem bowtie}
+    (hr : A.Realizes r) (hregular : A.HasRegularContacts)
+    (hsimple : ∀ e, (A.route e).IsSimple)
+    (hvertices : Set.InjOn A.vertex {v | v ∈ bowtie.vertices})
+    (heven : A.EvenCrossings (fun _ => False)) :
+    decide (r.Alternates (leftTriangle.dart leftShared false) (leftTriangle.dart leftShared true)
+      (rightTriangle.dart rightShared false) (rightTriangle.dart rightShared true)) =
+      ((A.route 0).intersectionParity (A.route 3) + (A.route 2).intersectionParity (A.route 3)) +
+      ((A.route 0).intersectionParity (A.route 5) +
+        (A.route 2).intersectionParity (A.route 5)) := by
+  have hdeclared : ∀ d : Dart bowtie, d.vertex ∈ bowtie.vertices := by decide
+  have hdisjoint : ∀ e, leftSupport e = true → rightSupport e = true → False := by decide
+  have h := leftTriangle.decide_alternates_eq_sum_crossings_of_unique_shared_passages rightTriangle
+    hr hregular hsimple hvertices hdeclared hdisjoint heven leftShared rightShared (by decide)
+  change _ = ∑ f ∈ ({3, 5} : Finset (Fin 6)), ∑ e ∈ ({0, 2} : Finset (Fin 6)),
+    (A.route e).intersectionParity (A.route f) at h
+  simpa only [Finset.sum_pair (by decide : (3 : Fin 6) ≠ 5),
+    Finset.sum_pair (by decide : (0 : Fin 6) ≠ 2)] using h
 
 end CslibFrontierTests.PolygonalRegularContacts

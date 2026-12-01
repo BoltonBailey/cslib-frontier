@@ -96,7 +96,7 @@ are padding. On arbitrary basis strings the same total decoder defines the oracl
 @[expose] def queryWord (D : TruthTableCircuitDescription)
     (h : D.queryCount * D.queryWidth ≤ D.width)
     (z : Fin D.width → Bool) (i : Fin D.queryCount) : List Bool :=
-  unframe (List.ofFn (fun j : Fin D.queryWidth => z
+  undelimit (List.ofFn (fun j : Fin D.queryWidth => z
     ⟨i.val * D.queryWidth + j.val,
       calc
         i.val * D.queryWidth + j.val < (i.val + 1) * D.queryWidth := by

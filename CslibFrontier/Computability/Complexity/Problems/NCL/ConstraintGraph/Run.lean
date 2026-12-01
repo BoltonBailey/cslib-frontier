@@ -118,10 +118,9 @@ theorem StepOn.apply_eq {s t : E → Bool} (h : G.StepOn allowed s t) {e : E}
 
 /-- Unselected edges stay fixed along the entire restricted path. -/
 theorem ReachableOn.apply_eq {s t : E → Bool} (h : G.ReachableOn allowed s t) {e : E}
-    (he : ¬allowed e) : s e = t e := by
-  induction h with
-  | refl => rfl
-  | tail _ hstep ih => exact ih.trans (hstep.apply_eq he)
+    (he : ¬allowed e) : s e = t e :=
+  Relation.reflTransGen_le_of_le (r := fun u v : E → Bool => u e = v e)
+    (fun _ _ (hstep : G.StepOn allowed _ _) => hstep.apply_eq he) s t h
 
 /-- Every checked run is a path on its selected edges. -/
 theorem Run.reachableOn : ∀ {s : E → Bool} {es : List E}, G.Run allowed s es →

@@ -184,7 +184,7 @@ theorem causal_strictly_weaker_than_totalOrder :
 /-- Processes deciding extensionally equal Consensus batches with duplicates and reversed list
 orders produce the identical canonical Total-Order delivery sequence `[10, 30, 20, 40]`. -/
 example :
-    insertSorted 20 [10, 30] = [10, 20, 30] ∧
+    List.insertSortedUnique 20 [10, 30] = [10, 20, 30] ∧
     canonicalBatch [10, 30] [40, 30, 20, 10, 20] = [20, 40] ∧
     runConsensusSlots [[30, 10, 30], [20, 10, 40]] = [10, 30, 20, 40] ∧
     runConsensusSlots [[10, 30], [40, 30, 20]] = [10, 30, 20, 40] := by

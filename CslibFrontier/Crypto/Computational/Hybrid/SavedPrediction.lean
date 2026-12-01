@@ -86,16 +86,16 @@ def encoding : Description ↪ List Bool :=
 
 /-- Decode any word. Missing or malformed fields use the total pair projections. -/
 def decode (code : List Bool) : Description where
-  active := (unframe code).headD false
-  trial := (unframe (dropFrame code)).headD false
-  front := unframe (dropFrame (dropFrame code))
-  back := unframe (dropFrame (dropFrame (dropFrame code)))
-  coins := dropFrame (dropFrame (dropFrame (dropFrame code)))
+  active := (undelimit code).headD false
+  trial := (undelimit (dropDelimited code)).headD false
+  front := undelimit (dropDelimited (dropDelimited code))
+  back := undelimit (dropDelimited (dropDelimited (dropDelimited code)))
+  coins := dropDelimited (dropDelimited (dropDelimited (dropDelimited code)))
 
 @[simp] theorem decode_encoding (desc : Description) : decode (encoding desc) = desc := by
   cases desc
   simp only [decode, encoding, Function.Embedding.coeFn_mk, encPair_apply,
-    unframe_frame_append, dropFrame_frame_append, encBool_apply, List.headD_cons,
+    undelimit_delimit_append, dropDelimited_delimit_append, encBool_apply, List.headD_cons,
     encBits, Function.Embedding.refl_apply]
 
 @[simp] theorem length_encoding (desc : Description) :

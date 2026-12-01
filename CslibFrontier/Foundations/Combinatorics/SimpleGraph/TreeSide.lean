@@ -45,11 +45,6 @@ namespace SimpleGraph.IsTree
 
 variable {ι : Type*} {T : SimpleGraph ι} (hT : T.IsTree)
 
-private theorem length_walk_pos_of_ne {u v : ι} (h : u ≠ v) (p : T.Walk u v) : 0 < p.length := by
-  cases p with
-  | nil => exact absurd rfl h
-  | cons _ _ => exact Nat.succ_pos _
-
 /-- The vertices of `T` strictly closer to `u` than to `v`. When `T.Adj u v`, this is the connected
 component of `T - uv` containing `u`. -/
 @[expose] def treeSide (u v : ι) : Set ι :=
@@ -72,28 +67,26 @@ theorem treeSide_compl_of_adj {u v : ι} (huv : T.Adj u v) :
 /-- For an edge `T.Adj u v`, `u` lies on its own side `treeSide u v`. -/
 theorem self_mem_treeSide_of_adj {u v : ι} (huv : T.Adj u v) : u ∈ hT.treeSide u v := by
   simp only [treeSide, mem_ofPred_eq, pathTo_self, Walk.length_nil]
-  exact length_walk_pos_of_ne huv.ne' _
+  cases hT.pathTo u v with
+  | nil => exact absurd rfl huv.ne'
+  | cons _ _ => exact Nat.succ_pos _
+
+/-- For an edge `T.Adj u v`, `v` does not lie on `u`'s side `treeSide u v`. -/
+theorem not_mem_treeSide_other {u v : ι} (huv : T.Adj u v) : v ∉ hT.treeSide u v := by
+  have hm := hT.self_mem_treeSide_of_adj huv.symm
+  rwa [hT.treeSide_compl_of_adj huv] at hm
 
 /-- Subtrees attached to distinct neighbours `u ≠ v` of `t` are disjoint. -/
 theorem disjoint_treeSide_of_adj {t u v : ι} (hu : T.Adj t u) (hv : T.Adj t v) (huv : u ≠ v) :
     Disjoint (hT.treeSide u t) (hT.treeSide v t) := by
   refine Set.disjoint_left.mpr fun w hwu hwv => huv ?_
-  simp only [treeSide, mem_ofPred_eq] at hwu hwv
-  have hpu : hT.parent w t = u := by
-    rcases (hT.adj_iff_parent w).mp hu with ⟨_, hp⟩ | ⟨huw, hp⟩
+  have hp {c} (hc : T.Adj t c) (hw : w ∈ hT.treeSide c t) : hT.parent w t = c := by
+    rcases (hT.adj_iff_parent w).mp hc with ⟨_, hp⟩ | ⟨hcw, hp⟩
     · exact hp
-    · exfalso
-      have := hT.length_pathTo_parent w huw
-      rw [hp] at this
+    · have := hp ▸ hT.length_pathTo_parent w hcw
+      simp only [treeSide, mem_ofPred_eq] at hw
       omega
-  have hpv : hT.parent w t = v := by
-    rcases (hT.adj_iff_parent w).mp hv with ⟨_, hp⟩ | ⟨hvw, hp⟩
-    · exact hp
-    · exfalso
-      have := hT.length_pathTo_parent w hvw
-      rw [hp] at this
-      omega
-  exact hpu.symm.trans hpv
+  exact (hp hu hwu).symm.trans (hp hv hwv)
 
 /-- **Child decomposition of a tree side.** For any edge `T.Adj t p`, `treeSide t p` consists of
 `t` together with the disjoint subtrees `treeSide c t` over all neighbours `c ≠ p` of `t`. -/
@@ -103,24 +96,16 @@ theorem treeSide_eq_insert_biUnion {t p : ι} (hp : T.Adj t p) :
     rw [hT.treeSide_compl_of_adj hp, compl_compl]
   ext w
   simp only [mem_insert_iff, mem_iUnion, mem_ofPred_eq]
-  constructor
-  · intro hw
-    by_cases hwt : w = t
+  refine ⟨fun hw => ?_, ?_⟩
+  · by_cases hwt : w = t
     · exact Or.inl hwt
-    · right
-      have htw : t ≠ w := Ne.symm hwt
-      refine ⟨hT.parent w t, ⟨hT.adj_parent w htw, ?_⟩, ?_⟩
-      · intro hcp
-        have hlen := hT.length_pathTo_parent w htw
-        rw [hcp] at hlen
-        have hwp : w ∈ hT.treeSide p t := by
-          simp only [treeSide, mem_ofPred_eq]
-          omega
+    · have htw : t ≠ w := Ne.symm hwt
+      have hlen := hT.length_pathTo_parent w htw
+      refine Or.inr ⟨hT.parent w t, ⟨hT.adj_parent w htw, fun hcp => ?_⟩, ?_⟩
+      · rw [hcp] at hlen
         rw [hcompl] at hw
-        exact hw hwp
-      · simp only [treeSide, mem_ofPred_eq]
-        have hlen := hT.length_pathTo_parent w htw
-        omega
+        exact hw (by simp only [treeSide, mem_ofPred_eq]; omega)
+      · simp only [treeSide, mem_ofPred_eq]; omega
   · rintro (rfl | ⟨c, ⟨htc, hcp⟩, hwc⟩)
     · exact hT.self_mem_treeSide_of_adj hp
     · rw [hcompl, mem_compl_iff]
@@ -131,35 +116,19 @@ crossing from `z ∈ hT.treeSide v p` to `y ∉ hT.treeSide v p` is `(z, y) = (v
 theorem eq_of_mem_treeSide_of_adj_notMem {v p z y : ι} (hadj : T.Adj v p)
     (hz : z ∈ hT.treeSide v p) (hy : y ∉ hT.treeSide v p) (hzy : T.Adj z y) :
     z = v ∧ y = p := by
-  suffices h : ∀ n (v p : ι), T.Adj v p → (hT.pathTo z v).length = n →
-      z ∈ hT.treeSide v p → y ∉ hT.treeSide v p → z = v ∧ y = p from
-    h (hT.pathTo z v).length v p hadj rfl hz hy
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro v p hadj_vp hlen hz_vp hy_vp
-    by_cases hzv : z = v
-    · subst hzv
-      refine ⟨rfl, Classical.byContradiction fun hyp => ?_⟩
-      have hy_sub : hT.treeSide y z ⊆ hT.treeSide z p := by
-        intro w hw
-        rw [hT.treeSide_eq_insert_biUnion hadj_vp]
-        exact Set.mem_insert_of_mem z (mem_iUnion₂.mpr ⟨y, ⟨hzy, hyp⟩, hw⟩)
-      exact hy_vp (hy_sub (hT.self_mem_treeSide_of_adj hzy.symm))
-    · exfalso
-      have hz_decomp : z ∈ insert v (⋃ c ∈ {c : ι | T.Adj v c ∧ c ≠ p}, hT.treeSide c v) := by
-        rwa [← hT.treeSide_eq_insert_biUnion hadj_vp]
-      rcases mem_insert_iff.mp hz_decomp with rfl | hz_union
-      · exact hzv rfl
-      · obtain ⟨c, ⟨hadj_vc, hcp⟩, hzc⟩ := mem_iUnion₂.mp hz_union
-        have hc_sub : hT.treeSide c v ⊆ hT.treeSide v p := by
-          intro w hw
-          rw [hT.treeSide_eq_insert_biUnion hadj_vp]
-          exact Set.mem_insert_of_mem v (mem_iUnion₂.mpr ⟨c, ⟨hadj_vc, hcp⟩, hw⟩)
-        have hlt : (hT.pathTo z c).length < n := by
-          rw [← hlen]
-          exact hzc
-        obtain ⟨_, rfl⟩ := ih _ hlt c v hadj_vc.symm rfl hzc (fun hyc => hy_vp (hc_sub hyc))
-        exact hy_vp (hT.self_mem_treeSide_of_adj hadj_vp)
+  induction v using (_root_.measure fun v => (hT.pathTo z v).length).wf.induction
+      generalizing p
+  rename_i v ih
+  have hsub {c} (hadj_vc : T.Adj v c) (hcp : c ≠ p) :
+      hT.treeSide c v ⊆ hT.treeSide v p := fun w hw => by
+    rw [hT.treeSide_eq_insert_biUnion hadj]
+    exact Set.mem_insert_of_mem v (mem_iUnion₂.mpr ⟨c, ⟨hadj_vc, hcp⟩, hw⟩)
+  rcases mem_insert_iff.mp (hT.treeSide_eq_insert_biUnion hadj ▸ hz) with rfl | hzu
+  · exact ⟨rfl, Classical.byContradiction fun hyp =>
+      hy (hsub hzy hyp (hT.self_mem_treeSide_of_adj hzy.symm))⟩
+  · obtain ⟨c, ⟨hadj_vc, hcp⟩, hzc⟩ := mem_iUnion₂.mp hzu
+    obtain ⟨_, rfl⟩ := @ih c hzc v hadj_vc.symm hzc
+      fun hyc => hy (hsub hadj_vc hcp hyc)
+    exact (hy (hT.self_mem_treeSide_of_adj hadj)).elim
 
 end SimpleGraph.IsTree

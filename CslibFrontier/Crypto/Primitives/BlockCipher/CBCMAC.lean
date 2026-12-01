@@ -279,9 +279,7 @@ private theorem card_cbcNodeSet_le {q ℓ : ℕ} (inputs : Fin q → CBCInput n 
     have h5 := (inputs i).1.isLt
     have h6 := Finset.card_le_card h1
     omega
-  calc ∑ i : Fin q, ((cbcRevBlocks (inputs i)).tails.toFinset.filter (· ≠ [])).card
-      ≤ ∑ _i : Fin q, ℓ := Finset.sum_le_sum (fun i _ => hstep i)
-    _ = q * ℓ := by simp
+  simpa using Finset.sum_le_card_nsmul Finset.univ _ ℓ fun i _ => hstep i
 private def cbcGoodFunction {q ℓ : ℕ} (inputs : Fin q → CBCInput n ℓ)
     (g : BitString n → BitString n) : Prop :=
   ∀ a ∈ cbcNodeSet inputs, ∀ a' ∈ cbcNodeSet inputs,
@@ -299,6 +297,14 @@ private theorem cbcNodeOrderKey_injective :
   fun _ _ h => List.map_injective_iff.mpr (BitString.equivFin n).injective
     (congrArg (Prod.snd ∘ ofLex) h)
 
+private theorem cbcNodeSet_of_suffix_tail {q ℓ : ℕ} {inputs : Fin q → CBCInput n ℓ}
+    {x a : List (BitString n)} (hx : x ∈ cbcNodeSet inputs) (ha : a <:+ x.tail) (hne : a ≠ []) :
+    a ∈ cbcNodeSet inputs ∧ a.length < x.length := by
+  refine ⟨cbcNodeSet_suffix hx (ha.trans (List.tail_suffix x)) hne, ?_⟩
+  have hl := ha.length_le
+  have hpos := List.length_pos_iff.2 hne
+  rw [List.length_tail] at hl
+  omega
 private theorem exists_cbcNodeCollisionEvent
     {q ℓ : ℕ} (inputs : Fin q → CBCInput n ℓ)
     (g : BitString n → BitString n) : ∀ m : ℕ, ∀ u ∈ cbcNodeSet inputs, ∀ v ∈ cbcNodeSet inputs,
@@ -334,12 +340,7 @@ private theorem exists_cbcNodeCollisionEvent
         rcases not_and_or.1 hF with h | h
         · push Not at h
           obtain ⟨a, ha, hne, he⟩ := h
-          have haN : a ∈ cbcNodeSet inputs :=
-            cbcNodeSet_suffix hu (ha.trans (List.tail_suffix u)) hne
-          have hal : a.length < u.length := by
-            have := ha.length_le; rw [List.length_tail] at this
-            have : 0 < u.length := List.length_pos_iff.2 hune
-            omega
+          obtain ⟨haN, hal⟩ := cbcNodeSet_of_suffix_tail hu ha hne
           refine ⟨a, haN, ?_, he, by omega⟩
           rintro rfl
           have hlen : a.length = u.tail.length := by
@@ -352,12 +353,7 @@ private theorem exists_cbcNodeCollisionEvent
             subst this; exact huv rfl
         · push Not at h
           obtain ⟨a, ha, hne, he⟩ := h
-          have haN : a ∈ cbcNodeSet inputs :=
-            cbcNodeSet_suffix hpN (ha.trans (List.tail_suffix p)) hne
-          have hal : a.length < p.length := by
-            have := ha.length_le; rw [List.length_tail] at this
-            have : 0 < p.length := List.length_pos_iff.2 hp
-            omega
+          obtain ⟨haN, hal⟩ := cbcNodeSet_of_suffix_tail hpN ha hne
           exact ⟨a, haN, by rintro rfl; omega, he, Nat.lt_succ_of_lt hal⟩
       obtain ⟨a, haN, hap, he, hal⟩ := hsmall
       have hm : (b :: p).length - 1 < m := by simp at hvm ⊢; omega
@@ -397,24 +393,11 @@ private theorem card_not_cbcGoodFunction {q ℓ : ℕ} (inputs : Fin q → CBCIn
     exact ⟨(u', v'), ⟨⟨hu', hv'⟩, hBefore⟩, hE⟩
   have hCount : (Finset.univ.filter
         (fun g : BitString n → BitString n => ¬ cbcGoodFunction inputs g)).card * 2 ^ n
-        ≤ pairs.card * Fintype.card (BitString n → BitString n) := calc
-    _ ≤ (pairs.biUnion
-        (fun uv => Finset.univ.filter
-          (fun g : BitString n → BitString n =>
-            cbcNodeCollisionEvent g uv.1 uv.2))).card * 2 ^ n :=
-        Nat.mul_le_mul_right _ (Finset.card_le_card hsub)
-    _ ≤ (∑ uv ∈ pairs,
-          (Finset.univ.filter (fun g : BitString n → BitString n =>
-            cbcNodeCollisionEvent g uv.1 uv.2)).card) * 2 ^ n :=
-        Nat.mul_le_mul_right _ Finset.card_biUnion_le
-    _ = ∑ uv ∈ pairs,
-          (Finset.univ.filter (fun g : BitString n → BitString n =>
-            cbcNodeCollisionEvent g uv.1 uv.2)).card * 2 ^ n :=
-        Finset.sum_mul _ _ _
-    _ ≤ ∑ _uv ∈ pairs,
-          Fintype.card (BitString n → BitString n) :=
-        Finset.sum_le_sum (fun uv _ => card_cbcNodeCollisionEvent uv.1 uv.2)
-    _ = pairs.card * Fintype.card (BitString n → BitString n) := by simp
+        ≤ pairs.card * Fintype.card (BitString n → BitString n) := by
+    refine (Nat.mul_le_mul_right _
+      ((Finset.card_le_card hsub).trans Finset.card_biUnion_le)).trans ?_
+    rw [Finset.sum_mul]
+    exact Finset.sum_le_card_nsmul _ _ _ fun uv _ => card_cbcNodeCollisionEvent uv.1 uv.2
   rw [mul_assoc]
   exact (Nat.mul_le_mul_left 2 hCount).trans (by
     rw [← mul_assoc]
@@ -797,12 +780,12 @@ private theorem cbcDecisionTrace_prob_lower_bound {ℓ : ℕ} (q : ℕ)
   have hF : Fintype.card (CBCInput n ℓ → BitString n) = (2 ^ n) ^ N := by
     rw [Fintype.card_fun]; congr 1; simp
   let e : Fin k ≃ S := S.equivFin.symm
-  let inputs : Fin k → CBCInput n ℓ := fun i => (e i).1
+  let inputs : Fin k → CBCInput n ℓ := fun i => (e i).val
   have hinj : Function.Injective inputs := fun i j h => e.injective (Subtype.ext h)
   have hmem : ∀ x, x ∈ List.ofFn inputs → x ∈ (cbcQueryRun o0 T).2 := by
     intro x hx
     obtain ⟨i, rfl⟩ := List.mem_ofFn.1 hx
-    exact List.mem_toFinset.1 (e i).2
+    exact List.mem_toFinset.1 (e i).property
   have hpf' : CBCPrefixFree (List.ofFn inputs) := fun x hx y hy hxy =>
     hpf x (hmem x hx) y (hmem y hy) hxy
   have hsm := (cbcSmooth_iff n k ℓ _).1 (cbcSmooth_of_prefixFree n k ℓ) inputs hinj hpf'
@@ -815,7 +798,7 @@ private theorem cbcDecisionTrace_prob_lower_bound {ℓ : ℕ} (q : ℕ)
     intro g _
     rw [hagree]
     constructor
-    · intro h i; exact h _ (e i).2
+    · intro h i; exact h _ (e i).property
     · intro h x hx
       have := h (e.symm ⟨x, hx⟩)
       simpa [inputs] using this
@@ -948,28 +931,28 @@ def cbcAllTagsTwo (g : BitString n → BitString n) (msg : BitString n × BitStr
   (g msg.1, g (g msg.1 + msg.2))
 /-- **Leaked-intermediate-tags forgery attack ([KatzLindell2020], Exercise 4.14(a), p. 142)**:
   queries `(0, 0)`, `(1^n, 0)`, and `(1^n, 1^n)`, and uses the leaked first-block tags to forge a
-  fresh 2-block message. -/
+  fresh 2-block message: `(0, 1^n)` with tag `c` when `a.1 = b.1`, or `(0, a.1 + b.1)` with tag
+  `(a.1, b.2)` otherwise. -/
 def cbcLeakedTagsAttack (oracle : (BitString n × BitString n) → BitString n × BitString n) :
     ForgeryTrace (BitString n × BitString n) (BitString n × BitString n) :=
   let z : BitString n := 0; let o : BitString n := 1
   let a := oracle (z, z); let b := oracle (o, z); let c := oracle (o, o)
-  let forge := if a.1 = b.1 then ((z, o), c) else ((z, a.1 + b.1), b)
+  let forge := if a.1 = b.1 then ((z, o), c) else ((z, a.1 + b.1), (a.1, b.2))
   ⟨[(z, z), (o, z), (o, o)], forge.1, forge.2⟩
 private theorem zero_ne_one_of_pos (hn : 0 < n) : (0 : BitString n) ≠ 1 := by
   intro h; exact Bool.false_ne_true (congrFun h ⟨0, hn⟩)
-/-- `cbcLeakedTagsAttack` makes `3` queries and outputs a fresh 2-block message with a valid
-  final tag for every round function `g` whenever `0 < n` ([KatzLindell2020], Exercise 4.14(a),
-  p. 142). -/
+/-- `cbcLeakedTagsAttack` makes `3` queries and outputs a valid fresh 2-block forgery against
+  `cbcAllTagsTwo g` for every round function `g` whenever `0 < n` ([KatzLindell2020], Exercise
+  4.14(a), p. 142). -/
 theorem cbcLeakedTagsAttack_valid (hn : 0 < n) (g : BitString n → BitString n) :
     let trace := cbcLeakedTagsAttack (cbcAllTagsTwo g)
-    trace.queries.length = 3 ∧ trace.message ∉ trace.queries ∧
-      (cbcAllTagsTwo g trace.message).2 = trace.tag.2 := by
+    trace.queries.length = 3 ∧ trace.Valid (cbcAllTagsTwo g) := by
   have hzo : (0 : BitString n) ≠ 1 := zero_ne_one_of_pos hn
   by_cases h : g 0 = g ((1 : BitString n))
-  · simp [cbcLeakedTagsAttack, cbcAllTagsTwo, h, hzo, Ne.symm hzo]
+  · simp [cbcLeakedTagsAttack, ForgeryTrace.Valid, cbcAllTagsTwo, h, hzo, Ne.symm hzo]
   · have hx : g 0 + g ((1 : BitString n)) ≠ 0 := fun e =>
       h (by simpa using congrArg (· + g ((1 : BitString n))) e)
-    simp [cbcLeakedTagsAttack, cbcAllTagsTwo, h, hzo, hx]
+    simp [cbcLeakedTagsAttack, ForgeryTrace.Valid, cbcAllTagsTwo, h, hzo, hx]
 /-- Insecure random-IV CBC-MAC variant that outputs `(iv, cbcMacBlocks g iv msg)`
   ([KatzLindell2020], Exercise 4.14(b), p. 142). -/
 def cbcRandomIVMac (g : BitString n → BitString n) (iv : BitString n)

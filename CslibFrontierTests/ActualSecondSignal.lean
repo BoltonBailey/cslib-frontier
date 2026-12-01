@@ -313,7 +313,7 @@ private lemma genuine_bias_eq (HP : FourthRootHierarchyParams 16 1 16 32 8)
 
 private lemma genuine_bias_mean (HP : FourthRootHierarchyParams 16 1 16 32 8)
     (x y : ZMod 5) :
-    genuineMean HP (0 : Fin 3) 2 5 5 (CopyPadding.identifier 1 [1] x) 1 [3]
+    genuineMean HP (0 : Fin 3) 2 5 5 1 [1] [3]
       0 biasTruth x y = biasTruth x y := by
   simp only [genuineMean, rowSliceMean, genuine_bias_eq, full_retains, and_self,
     filter_true, Fintype.expect_const]
@@ -321,15 +321,16 @@ private lemma genuine_bias_mean (HP : FourthRootHierarchyParams 16 1 16 32 8)
 -- Stationarity does not remove preparation bias: deleting a nonzero actual child
 -- residual gives second mean discrepancy one, even for an exact stationary walk.
 example (HP : FourthRootHierarchyParams 16 1 16 32 8) (i : ℕ) :
-    actualClippedMean HP (0 : Fin 3) 2 5 5 5 1 [1] [3] 0 biasTruth 3
+    actualClippedMean (0 : Fin 3) 2 5 5 5 1 [1] [3] 0 biasTruth
+      (genuineMean HP (0 : Fin 3) 2 5 5 1 [1] [3] 0 biasTruth) 3
       (firstSignalIncrement (fun _ _ _ _ => 7) 0
         (secondSignalIncrement (walk HP (fun _ => false)) 3))
       (fun _ _ _ _ => 0) 1 i 0 0 = 1 := by
   unfold walk
-  rw [actualClippedMean_second_eq HP (0 : Fin 3) 2 5 5 5 1 [1] [3]
+  rw [actualClippedMean_second_eq (0 : Fin 3) 2 5 5 5 1 [1] [3]
     (fun _ => fullGraph) (fun _ _ _ => 0)
     (fun _ σ x y => selected HP (fun _ => false) σ x y)
-    (fun _ _ _ _ => 7) 0 3 biasTruth i 0 0]
+    (fun _ _ _ _ => 7) 0 3 biasTruth _ i 0 0]
   simp only [rowSliceMean, selected_eq, child, Bool.false_eq_true, false_and, ↓reduceIte,
     genuine_bias_mean, biasTruth]
   norm_num
@@ -337,15 +338,16 @@ example (HP : FourthRootHierarchyParams 16 1 16 32 8) (i : ℕ) :
 -- Exact-zero residual perturbation gives exact-zero actual deterministic bias,
 -- while the selected preparation and genuine target are positive at endpoint zero.
 example (HP : FourthRootHierarchyParams 16 1 16 32 8) (i : ℕ) :
-    actualClippedMean HP (0 : Fin 3) 2 5 5 5 1 [1] [3] 0 biasTruth 3
+    actualClippedMean (0 : Fin 3) 2 5 5 5 1 [1] [3] 0 biasTruth
+      (genuineMean HP (0 : Fin 3) 2 5 5 1 [1] [3] 0 biasTruth) 3
       (firstSignalIncrement (fun _ _ _ _ => 7) 0
         (secondSignalIncrement (walk HP (fun _ => true)) 3))
       (fun _ _ _ _ => 0) 1 i 0 0 = 0 := by
   unfold walk
-  rw [actualClippedMean_second_eq HP (0 : Fin 3) 2 5 5 5 1 [1] [3]
+  rw [actualClippedMean_second_eq (0 : Fin 3) 2 5 5 5 1 [1] [3]
     (fun _ => fullGraph) (fun _ _ _ => 0)
     (fun _ σ x y => selected HP (fun _ => true) σ x y)
-    (fun _ _ _ _ => 7) 0 3 biasTruth i 0 0]
+    (fun _ _ _ _ => 7) 0 3 biasTruth _ i 0 0]
   simp only [rowSliceMean, selected_eq, child,
     retainedMask, full_retains, and_self, filter_true, genuine_bias_mean, biasTruth]
   norm_num
@@ -355,7 +357,7 @@ example (HP : FourthRootHierarchyParams 16 1 16 32 8) (i : ℕ) :
 example (HP : FourthRootHierarchyParams 16 1 16 32 8) :
     rowSliceMean (retainedMask (0 : Fin 3) 5 1 [1]) (retainedMask 2 0 1 [3])
       (fun σ x y => selected HP (fun _ => true) σ x y) 0 0 -
-    genuineMean HP (0 : Fin 3) 2 5 0 (CopyPadding.identifier 1 [1] 0) 1 [3]
+    genuineMean HP (0 : Fin 3) 2 5 0 1 [1] [3]
       0 biasTruth 0 0 = 0 := by
   have hz (σ : Environment 5 3) (y : ZMod 5) : ¬retainedMask (2 : Fin 3) 0 1 [3] σ y := by
     intro hh
@@ -468,7 +470,8 @@ example (HP : FourthRootHierarchyParams 16 1 16 32 8) (i : ℕ) :
     let T := fun j σ x y => selectedPreparation HP 1 threeRoles [3] 0 (A j) σ x y
     let H := fun j => conditionalWalk (retainedMask (0 : Fin 3) 5 1 [1])
       (retainedMask 2 5 1 [3]) fullGraph (fun _ _ => 7) (T j)
-    actualClippedMean HP (0 : Fin 3) 2 5 5 5 1 [1] [3] 0 biasTruth 3
+    actualClippedMean (0 : Fin 3) 2 5 5 5 1 [1] [3] 0 biasTruth
+      (genuineMean HP (0 : Fin 3) 2 5 5 1 [1] [3] 0 biasTruth) 3
       (firstSignalIncrement A 0 (secondSignalIncrement H 3))
       (fun _ _ _ _ => 0) 1 i 0 0 = 0 := by
   dsimp only

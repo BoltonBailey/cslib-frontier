@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleRead
 public import
   CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExplicitBlockNetwork.Graph
+import CslibFrontier.Foundations.Data.Nat.Bits.Halving
 
 /-!
 # Correctness of streaming schedule digit counts
@@ -27,12 +28,8 @@ namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 identity specifies the stream; its runtime implementation does not construct the power. -/
 theorem iterate_fst (k c δ σ i : ℕ) :
     ((step k c δ)^[i] (σ, 0)).1 = σ / 3 ^ ((k + 1) * i) := by
-  induction i with
-  | zero => simp
-  | succ i ih =>
-    rw [Function.iterate_succ_apply']
-    change ((step k c δ)^[i] (σ, 0)).1 / 3 ^ (k + 1) = _
-    rw [ih, Nat.div_div_eq_div_mul, ← pow_add, Nat.mul_succ]
+  have h : Function.Semiconj Prod.fst (step k c δ) (· / 3 ^ (k + 1)) := fun _ => rfl
+  simpa only [Nat.iterate_div, ← pow_mul] using h.iterate_right i (σ, 0)
 
 /-- Counting streamed rows gives the existing schedule digit count. -/
 theorem iterate_snd (k c δ σ i : ℕ) :

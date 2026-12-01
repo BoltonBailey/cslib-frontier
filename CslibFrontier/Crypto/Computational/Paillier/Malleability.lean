@@ -103,8 +103,8 @@ theorem decrypt_incrementCiphertext (d : Desc) {n m : ℕ} {ct : List Bool}
     push_cast
     ring
   rw [incrementCiphertext, addCiphertexts, ofBits_encNat, ofBits_encNat, ofBits_encNat, decrypt,
-    unframe_encPair, dropFrame_encPair, ofBits_encNat, ofBits_encNat, ofBits_encNat, d.totient_eq,
-    decryptNat_eq d.one_lt_modulus d.coprime_totient hr hc]
+    undelimit_encPair, dropDelimited_encPair, ofBits_encNat, ofBits_encNat, ofBits_encNat,
+    d.totient_eq, decryptNat_eq d.one_lt_modulus d.coprime_totient hr hc]
 
 /-- **The 1CCA increment adversary against Paillier**: choose `(0, 1)`, query the decryption
 oracle on `incrementCiphertext pk ct`, and output whether the reply is `some (2 mod N)`, which
@@ -144,26 +144,21 @@ private theorem increment_conditions {gen : ℕ → ProbComp Desc} {n : ℕ} (bi
     decryptOpt n keys.2 (incrementCiphertext keys.1 ct) ≠ decryptOpt n keys.2 ct ∧
       (encOption encBits (decryptOpt n keys.2 (incrementCiphertext keys.1 ct)) =
         encOption encBits (some (encNat (2 % ofBits keys.1))) ↔ bit = true) := by
-  obtain ⟨d, hkeq⟩ := exists_of_mem_support_keyGen hkeys
+  obtain ⟨d, rfl⟩ := exists_of_mem_support_keyGen hkeys
+  dsimp only at hct ⊢
   have hN := d.one_lt_modulus
-  have hm : (if bit then 1 else 0) < ofBits keys.1 := by
-    rw [hkeq, ofBits_encNat]; cases bit <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
-  have hcorrect := decrypt_encrypt hkeys hm hct
-  subst hkeq
+  have hm : (if bit then 1 else 0) < ofBits (encNat d.modulus) := by
+    rw [ofBits_encNat]
+    cases bit <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
   have h2 : 2 % d.modulus ≠ 1 := by
-    rcases Nat.lt_or_ge 2 d.modulus with h | h
-    · rw [Nat.mod_eq_of_lt h]; omega
-    · obtain h' : d.modulus = 2 := by omega
-      rw [h']; decide
-  dsimp only at hcorrect ⊢
-  simp only [decryptOpt, decrypt_incrementCiphertext d hct, hcorrect, ofBits_encNat, ne_eq,
-    Option.some.injEq, EmbeddingLike.apply_eq_iff_eq]
-  cases bit
-  · simp only [Bool.false_eq_true, ↓reduceIte, zero_add, Nat.mod_eq_of_lt hN, one_ne_zero,
-      not_false_eq_true, iff_false, true_and]
-    exact fun h => h2 h.symm
-  · simp only [↓reduceIte, Nat.reduceAdd, and_true]
-    exact h2
+    rcases lt_or_eq_of_le (Nat.succ_le_of_lt hN) with h | h
+    · rw [Nat.mod_eq_of_lt h]
+      omega
+    · rw [← h]
+      decide
+  simp only [decryptOpt, decrypt_incrementCiphertext d hct, decrypt_encrypt hkeys hm hct,
+    ofBits_encNat, ne_eq, Option.some.injEq, EmbeddingLike.apply_eq_iff_eq]
+  cases bit <;> simp [Nat.mod_eq_of_lt hN, h2, h2.symm]
 
 /-- `incrementAdversary` has 1CCA advantage exactly `1` against Paillier under `validMessages`. -/
 theorem advantage_cca2GameOn_incrementAdversary (gen : ℕ → ProbComp Desc) (n : ℕ) :

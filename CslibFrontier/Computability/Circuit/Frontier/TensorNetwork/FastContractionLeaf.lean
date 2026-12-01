@@ -523,13 +523,6 @@ theorem packetShape_child {x : Call T} (hx : WF x) (ha : active x = true) (hs : 
     dsimp only [packetCtx, child]
     exact ⟨hia, slotBits_le _ _, rfl, le_rfl, hslot, hnodup⟩
 
-/-- The positions of a list satisfying a test are as many as its elements satisfying it. -/
-private theorem length_filter_range_getD {α : Type} (l : List α) (d : α) (p : α → Bool) :
-    ((List.range l.length).filter fun j => p (l.getD j d)).length = (l.filter p).length := by
-  conv_rhs => rw [← List.map_getD_range l d]
-  rw [List.filter_map, List.length_map]
-  rfl
-
 /-- `2 ^ (⌊log₂ s⌋ / 32768)` is at most `s + 1`. -/
 theorem two_pow_log_div_le (s : ℕ) : 2 ^ (Nat.log 2 s / 32768) ≤ s + 1 := by
   rcases Nat.eq_zero_or_pos s with rfl | hs
@@ -561,9 +554,8 @@ theorem rowPorts_le_of_packetShape {x : Call T} (hs : PacketShape x) {v : List �
   rcases hd : v.2 with t | d
   · simp [VertexDesc.rowPorts]
   · obtain ⟨-, h2, -, -, h5, h6⟩ := hs v hv d hd
-    simp only [VertexDesc.rowPorts, sidePorts, List.length_map]
-    have hlen := length_filter_range_getD d.2.1 (false, 0) (fun y => y.1 == true)
-    rw [hlen]
+    simp only [VertexDesc.rowPorts, sidePorts, List.length_map, beq_true]
+    rw [List.length_filter_range_getD d.2.1 (false, 0) (·.1)]
     have hsub : ((d.2.1.filter (·.1)).map (·.2)).toFinset ⊆ Finset.range (2 ^ d.1.a) := by
       intro y hy
       simp only [List.mem_toFinset, List.mem_map, List.mem_filter] at hy
@@ -571,9 +563,6 @@ theorem rowPorts_le_of_packetShape {x : Call T} (hs : PacketShape x) {v : List �
       exact Finset.mem_range.mpr (h5 z hz)
     have hcard := Finset.card_le_card hsub
     rw [List.toFinset_card_of_nodup h6, Finset.card_range, List.length_map] at hcard
-    have hbeq : (d.2.1.filter fun y => y.1 == true) = d.2.1.filter (·.1) := by
-      congr 1
-    rw [hbeq]
     exact hcard.trans (Nat.pow_le_pow_right (by norm_num) h2)
 
 /-- **The cost of a leaf with the packet shape.** For a native certificate `ce` of the entry

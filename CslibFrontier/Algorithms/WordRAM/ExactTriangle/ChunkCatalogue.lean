@@ -76,9 +76,7 @@ abbrev temp : Fin 32 := 27
 
 private abbrev bank : Fin 14 → Fin 32 := Fin.castLE (by decide)
 
-private theorem bank_injective : Function.Injective bank := by
-  intro i j h
-  exact Fin.ext (congrArg (fun k : Fin 32 => k.val) h)
+private theorem bank_injective : Function.Injective bank := Fin.castLE_injective _
 
 /-- Query pointer passed to the chunk writer. -/
 abbrev chunkQueries : Fin 32 := 0
@@ -132,17 +130,18 @@ private theorem before_zero (C : ℕ → ℕ) (cap : ℕ) : before C cap 0 = 0 :
   simp [before]
 
 private theorem before_succ (C : ℕ → ℕ) (cap rho : ℕ) :
-    before C cap (rho + 1) = before C cap rho + C rho ⌈/⌉ cap := by
-  exact Finset.sum_range_succ _ _
+    before C cap (rho + 1) = before C cap rho + C rho ⌈/⌉ cap :=
+  Finset.sum_range_succ _ _
+
+private theorem before_mono (C : ℕ → ℕ) (cap : ℕ) {rho p : ℕ} (h : rho ≤ p) :
+    before C cap rho ≤ before C cap p :=
+  Finset.sum_le_sum_of_subset (Finset.range_mono h)
 
 /-- Every actual chunk lies strictly within the concatenated descriptor array. -/
 theorem before_add_lt (C : ℕ → ℕ) (cap : ℕ) {rho p k : ℕ}
     (hrho : rho < p) (hk : k < C rho ⌈/⌉ cap) :
     before C cap rho + k < before C cap p := by
-  have hsum : before C cap (rho + 1) ≤ before C cap p := by
-    unfold before
-    exact Finset.sum_le_sum_of_subset_of_nonneg
-      (Finset.range_mono (by omega)) (by intro _ _ _; exact Nat.zero_le _)
+  have hsum := before_mono C cap hrho
   rw [before_succ] at hsum
   omega
 
@@ -151,36 +150,25 @@ theorem before_add_lt (C : ℕ → ℕ) (cap : ℕ) {rho p k : ℕ}
 theorem before_index (C : ℕ → ℕ) (cap p i : ℕ) (hi : i < before C cap p) :
     ∃! idx : (rho : Fin p) × Fin (C rho.val ⌈/⌉ cap),
       i = before C cap idx.1.val + idx.2.val := by
-  have hsum : (∑ rho : Fin p, C rho.val ⌈/⌉ cap) = before C cap p := by
-    rw [Fin.sum_univ_eq_sum_range (fun rho => C rho ⌈/⌉ cap)]
-    rfl
-  let j : Fin (∑ rho : Fin p, C rho.val ⌈/⌉ cap) := ⟨i, by rw [hsum]; exact hi⟩
   have hval (idx : (rho : Fin p) × Fin (C rho.val ⌈/⌉ cap)) :
       (finSigmaFinEquiv idx).val = before C cap idx.1.val + idx.2.val := by
-    rw [finSigmaFinEquiv_apply]
-    change (∑ r : Fin idx.1.val, C r.val ⌈/⌉ cap) + idx.2.val = _
-    rw [Fin.sum_univ_eq_sum_range (fun rho => C rho ⌈/⌉ cap)]
-    rfl
-  let idx := finSigmaFinEquiv.symm j
-  have heq : finSigmaFinEquiv idx = j := finSigmaFinEquiv.apply_symm_apply j
-  refine ⟨idx, ?_, ?_⟩
-  · exact (congrArg Fin.val heq).symm.trans (hval idx)
-  · intro k hk
-    apply finSigmaFinEquiv.injective
-    apply Fin.ext
-    rw [heq, hval]
-    exact hk.symm
+    simpa only [finSigmaFinEquiv_apply, Fin.val_castLE, before, add_left_inj] using
+      Fin.sum_univ_eq_sum_range (fun rho => C rho ⌈/⌉ cap) idx.1.val
+  let j : Fin (∑ rho : Fin p, C rho.val ⌈/⌉ cap) :=
+    ⟨i, (Fin.sum_univ_eq_sum_range (fun rho => C rho ⌈/⌉ cap) p).symm ▸ hi⟩
+  refine ⟨finSigmaFinEquiv.symm j,
+    (congrArg Fin.val (finSigmaFinEquiv.apply_symm_apply j)).symm.trans (hval _), fun k hk => ?_⟩
+  refine finSigmaFinEquiv.injective (Fin.ext ?_)
+  simpa only [finSigmaFinEquiv.apply_symm_apply, hval] using hk.symm
 
 /-- At most `N` queries per class give at most `rho * N` occupied descriptors, since every
 nonempty chunk contains at least one query. This bounds the actual allocation before matrix
 preparation as well as the descriptor controller's own arithmetic. -/
 theorem before_le {C : ℕ → ℕ} {cap p N : ℕ} (hcap : 0 < cap)
     (hC : ∀ r < p, C r ≤ N) {rho : ℕ} (hrho : rho ≤ p) : before C cap rho ≤ rho * N := by
-  apply (Finset.sum_le_sum fun r hr => ?_).trans_eq
-    (show (∑ _r ∈ Finset.range rho, N) = rho * N by simp)
-  exact (Nat.ceilDiv_le_iff hcap).mpr
-    ((hC r ((Finset.mem_range.mp hr).trans_le hrho)).trans
-      (Nat.le_mul_of_pos_right N hcap))
+  refine (Finset.sum_le_sum (g := fun _ => N) fun r hr =>
+    (Nat.ceilDiv_le_iff hcap).mpr ?_).trans_eq (by simp)
+  exact (hC r ((Finset.mem_range.mp hr).trans_le hrho)).trans (Nat.le_mul_of_pos_right N hcap)
 
 private theorem body_preserves : ∀ i : Fin 32,
     (14 ≤ i.val ∧ i ≠ cursor ∧ i ≠ written ∧ i ≠ heap ∧ i ≠ addr ∧ i ≠ temp) →
@@ -258,9 +246,6 @@ theorem exec {w : ℕ} (x : Data 32) (C : ℕ → ℕ)
   let b := x.regs queries
   let c := x.regs counts
   let P := before C Q
-  change ∀ r < p, x.mem (c + r) = C r at hread
-  change ∀ r < p, C r ≤ N at hC
-  change 0 < Q at hcap
   change c + p ≤ d at hcounts
   change b + 2 * p * N ≤ d at hqueries
   change Fits w (d + 5 * p * N + c + p + b + 2 * N + 5) at hfit
@@ -279,31 +264,25 @@ theorem exec {w : ℕ} (x : Data 32) (C : ℕ → ℕ)
       ∃ z, ExecWithin w body y z (17 * N + 18) ∧ I z ∧
         p - z.regs cursor < p - y.regs cursor := by
     obtain ⟨hyr, hyo, hyt, hys, hyi, hyw, hyh, hycells, hyframe⟩ := hy
-    have hyr' (i : Fin 32) (hi : 14 ≤ i.val ∧ i.val < 20) := hyr i hi.1 hi.2
-    have hyc : y.regs counts = c := hyr' counts (by decide)
-    have hyb : y.regs queries = b := hyr' queries (by decide)
-    have hyQ : y.regs capacity = Q := hyr' capacity (by decide)
-    have hyp : y.regs modulus = p := hyr' modulus (by decide)
+    have hyc : y.regs counts = c := hyr counts (by decide) (by decide)
+    have hyb : y.regs queries = b := hyr queries (by decide) (by decide)
+    have hyQ : y.regs capacity = Q := hyr capacity (by decide) (by decide)
+    have hyp : y.regs modulus = p := hyr modulus (by decide) (by decide)
     have hlt : y.regs cursor < p := by simpa only [Cond.holds_lt, hyp] using hc
     have hnext : P (y.regs cursor + 1) = P (y.regs cursor) + C (y.regs cursor) ⌈/⌉ Q :=
       before_succ C Q (y.regs cursor)
     have hbefore := hP (y.regs cursor) hyi
-    have hnew := hC (y.regs cursor) hlt
+    have hnew : C (y.regs cursor) ≤ N := hC (y.regs cursor) hlt
     have hstep : P (y.regs cursor) + C (y.regs cursor) ≤ p * N := by
-      have := Nat.mul_le_mul_right N (Nat.succ_le_of_lt hlt)
-      rw [Nat.succ_mul] at this
-      omega
+      nlinarith only [hbefore, hnew, Nat.mul_le_mul_right N hlt]
     have hreadY : y.mem (y.regs counts + y.regs cursor) = C (y.regs cursor) := by
-      rw [hyc, hyframe _ (by omega)]
-      exact hread _ hlt
+      rw [hyc, hyframe _ (by omega), hread _ hlt]
     obtain ⟨z, he, hzi, hzw, hzh, hzcells, hzframe⟩ := exec_body y (C (y.regs cursor))
       hreadY hyo hyt (by simpa only [hyQ] using hcap)
       (hfit.of_le (by rw [hyh]; nlinarith only [hstep]))
       (hfit.of_le (by
         rw [hyb, hys]
-        have := Nat.mul_le_mul_right (2 * N) (Nat.succ_le_of_lt hlt)
-        rw [Nat.succ_mul] at this
-        nlinarith only [this, hnew]))
+        nlinarith only [hqueries, hnew, Nat.mul_le_mul_right N hlt]))
       (hfit.of_le (by rw [hyc]; omega))
       (hfit.of_le (by omega))
       (hfit.of_le (by rw [hyw]; nlinarith only [hstep]))
@@ -318,34 +297,22 @@ theorem exec {w : ℕ} (x : Data 32) (C : ℕ → ℕ)
     refine ⟨z, he.mono (by omega), ⟨hpr,
       by regs_frame, by regs_frame, by regs_frame, by omega, ?_, ?_, ?_, ?_⟩, by omega⟩
     · rw [hzw, hyw, hzi, hnext]
-    · rw [hzh, hyh, hzi, hnext]
-      omega
+    · rw [hzh, hyh, hzi, hnext]; omega
     · intro r hr k hk
       rw [hzi] at hr
-      by_cases hr' : r = y.regs cursor
-      · subst r
-        have h := hzcells k hk
-        rw [hyh, hyb, hys] at h
-        simpa only [Nat.mul_add, Nat.add_assoc, Nat.mul_left_comm, Nat.mul_assoc] using h
-      · have hrlt : r < y.regs cursor := by omega
-        have hbnd : P r + C r ⌈/⌉ Q ≤ P (y.regs cursor) := by
-          rw [← before_succ]
-          exact Finset.sum_le_sum_of_subset_of_nonneg
-            (Finset.range_mono (by omega)) (by intros; exact Nat.zero_le _)
-        have h0 : z.mem (d + 3 * (P r + k)) = y.mem (d + 3 * (P r + k)) :=
-          hzframe _ (by rw [hyh]; omega)
-        have h1 : z.mem (d + 3 * (P r + k) + 1) = y.mem (d + 3 * (P r + k) + 1) :=
-          hzframe _ (by rw [hyh]; omega)
-        have h2 : z.mem (d + 3 * (P r + k) + 2) = y.mem (d + 3 * (P r + k) + 2) :=
-          hzframe _ (by rw [hyh]; omega)
-        rw [h0, h1, h2]
+      rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hr) with rfl | hrlt
+      · simpa only [hyh, hyb, hys, Nat.mul_add, Nat.add_assoc, Nat.mul_left_comm,
+          Nat.mul_assoc] using hzcells k hk
+      · have hbnd : P r + C r ⌈/⌉ Q ≤ P (y.regs cursor) :=
+          (before_succ C Q r).symm.trans_le (before_mono C Q hrlt)
+        rw [hzframe _ (by rw [hyh]; omega), hzframe _ (by rw [hyh]; omega),
+          hzframe _ (by rw [hyh]; omega)]
         exact hycells r hrlt k hk
     · intro a ha
       rw [hzi, hnext] at ha
       rw [hzframe _ (by rw [hyh]; omega), hyframe _ (by omega)]
   refine WP.exists_execWithin ?_
-  unfold program
-  wram_exec
+  wram_exec [program]
   wram_call (ExecWithin.loop_invariant I (fun y => p - y.regs cursor) hbody
     ⟨fun i hi hi' => by
       have hne : i ≠ one ∧ i ≠ three ∧ i ≠ cursor ∧ i ≠ written ∧ i ≠ heap ∧ i ≠ stride := by

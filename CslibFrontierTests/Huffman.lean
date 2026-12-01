@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
+import CslibFrontier.Algorithms.Lean.Huffman.Entropy
 import CslibFrontier.Algorithms.Lean.Huffman.TwoQueue
 import CslibFrontier.Algorithms.WordRAM.Huffman
 import Mathlib.Tactic.Linarith
@@ -268,20 +269,175 @@ private theorem isUniquelyDecodable_suffixCode :
     simpa [List.map_map, Function.comp_def, List.reverse_reverse] using this
   exact List.reverse_injective (hmap_inj hEq_rev)
 
--- Instantiate `huffman_optimal_isUniquelyDecodable` against the non-prefix-free `suffixCode`!
+-- Instantiate `huffman_optimal_isUniquelyDecodable` against the non-prefix-free `suffixCode`,
+-- consuming both the feasibility (`IsUniquelyDecodable T.codewordSet`) and optimality conjuncts.
 example :
     let syms : List (Fin 3) := [0, 1, 2]
     let w : Fin 3 → ℕ := ![5, 7, 10]
     ∃ T, huffman w syms = some T ∧
+      InformationTheory.IsUniquelyDecodable T.codewordSet ∧
       T.weightedPathLength w ≤ (syms.map fun a => (suffixCode a).length • w a).sum := by
   intro syms w
   have hne : syms ≠ [] := by decide
+  have h2 : 2 ≤ syms.length := by decide
   have hnodup : syms.Nodup := by decide
   have hw : ∀ a ∈ syms, 0 ≤ w a := fun _ _ => Nat.zero_le _
   have hinj_dec : ∀ i j : Fin 3, suffixCode i = suffixCode j → i = j := by decide
   have hinj : Set.InjOn suffixCode {a | a ∈ syms} := fun i _ j _ hEq => hinj_dec i j hEq
   rcases huffman_spec hne hw with ⟨T, hT, _, _⟩
-  exact ⟨T, hT, huffman_optimal_isUniquelyDecodable hne hnodup hw hT hinj
+  exact ⟨T, hT, huffman_optimal_isUniquelyDecodable h2 hnodup hw hT hinj
     isUniquelyDecodable_suffixCode⟩
+
+/-! ## 6. Singleton boundary witness (1-symbol empty-codeword degeneracy) -/
+
+-- On a 1-symbol alphabet, `CodeTree.leaf 0` has `codewordSet = {[]}`, which satisfies Mathlib's
+-- `IsPrefixFree` but is NOT `IsUniquelyDecodable` (by `IsUniquelyDecodable.epsilon_notMem`), and
+-- its bit-stream decoder returns `none` on `[]`. Meanwhile, the 1-bit code `fun _ => [false]` IS
+-- `IsUniquelyDecodable` with cost `1 > 0 = (CodeTree.leaf 0).weightedPathLength (fun _ => 1)`.
+example :
+    ¬ InformationTheory.IsUniquelyDecodable (CodeTree.leaf (0 : Fin 1)).codewordSet ∧
+    InformationTheory.IsPrefixFree (CodeTree.leaf (0 : Fin 1)).codewordSet ∧
+    (CodeTree.leaf (0 : Fin 1)).decode [] = none :=
+  ⟨fun hud => hud.epsilon_notMem (CodeTree.mem_codewordSet.mpr ⟨0, List.mem_singleton.mpr rfl⟩),
+    CodeTree.isPrefixFree_codewordSet (.leaf (0 : Fin 1)), by rw [CodeTree.decode.eq_1]⟩
+
+-- Checked Word-RAM uniquely-decodable feasibility witness on `ws = [5, 7, 10]` (`2 ≤ ws.length`),
+-- paired with the `n = 1` boundary (`ws = [1]`, `lens = [0]`, `T = CodeTree.leaf 0`, non-UD).
+example :
+    (∃ T : CodeTree (Fin 3),
+      InformationTheory.IsUniquelyDecodable T.codewordSet ∧
+      T.weightedPathLength (symWeight [5, 7, 10]) ≤
+        ((List.finRange 3).map fun a => (suffixCode a).length * symWeight [5, 7, 10] a).sum) ∧
+    (∃ T : CodeTree (Fin 1),
+      T = CodeTree.leaf 0 ∧
+      ¬ InformationTheory.IsUniquelyDecodable T.codewordSet) := by
+  obtain ⟨_, _, _, _, _, _, hpos3⟩ :=
+    fromSortedProgram_spec (w := 8) [5, 7, 10] (by decide) (by decide)
+  obtain ⟨T3, _, _, _, _, hud3⟩ := hpos3 (by decide) (by decide)
+  obtain ⟨hT3_ud, hT3_opt⟩ := hud3 (by decide)
+  have hinj : Set.InjOn suffixCode {a | a ∈ List.finRange 3} := by
+    intro i _ j _ hEq
+    exact (by decide : ∀ a b : Fin 3, suffixCode a = suffixCode b → a = b) i j hEq
+  have hset : {a : Fin 3 | a ∈ List.finRange 3} = {a : Fin 3 | a ∈ ([0, 1, 2] : List (Fin 3))} := by
+    ext a; fin_cases a <;> simp
+  obtain ⟨_, _, _, _, _, _, hpos1⟩ :=
+    huffmanProgram_spec (w := 8) [1] (by decide) (by decide)
+  obtain ⟨T1, _, hperm1, _, _⟩ := hpos1 (by decide)
+  have hT1_eq : T1 = CodeTree.leaf 0 :=
+    CodeTree.eq_leaf_of_leaves_perm_singleton ((by decide : List.finRange 1 = [0]) ▸ hperm1)
+  refine ⟨⟨T3, hT3_ud, hT3_opt suffixCode hinj (hset ▸ isUniquelyDecodable_suffixCode)⟩,
+    ⟨T1, hT1_eq, ?_⟩⟩
+  rw [hT1_eq, CodeTree.isUniquelyDecodable_codewordSet_iff]
+  decide
+
+/-! ## 7. Shannon entropy bounds and exact binary Kraft identity -/
+
+-- Exact binary Kraft identity on a one-leaf tree (depth `0`, empty codeword `[]`) and a depth-1
+-- two-leaf tree, plus the 1-symbol full-support boundary of `huffman_expected_length_bounds`.
+example :
+    ((CodeTree.leaf (0 : Fin 1)).leafDepths.map fun p => (2 : ℝ) ^ (-(p.2 : ℝ))).sum = 1 ∧
+    ((CodeTree.branch (.leaf false) (.leaf true)).leafDepths.map
+      fun p => (2 : ℝ) ^ (-(p.2 : ℝ))).sum = 1 ∧
+    (let p : PMF (Fin 1) := PMF.pure 0
+      ∃ (T : CodeTree (Fin 1)) (code : Fin 1 → List Bool),
+        huffman (fun a => (p a).toReal) (Finset.univ : Finset (Fin 1)).toList = some T ∧
+        T = CodeTree.leaf 0 ∧
+        T.encodeSym 0 = some (code 0) ∧
+        code 0 = [] ∧
+        Cslib.Probability.PMF.entropy p = 0 ∧
+        T.weightedPathLength (fun a => (p a).toReal) = 0) := by
+  refine ⟨codeTree_leafDepths_kraft_eq_one _, codeTree_leafDepths_kraft_eq_one _, ?_⟩
+  intro p
+  have hsupp : ∀ a : Fin 1, a ∈ p.support := fun a => by
+    fin_cases a
+    simp [p]
+  obtain ⟨T, code, hT, hcode, -, -, -, -⟩ := huffman_expected_length_bounds p hsupp
+  have huniv : (Finset.univ : Finset (Fin 1)).toList = [0] := by
+    have hperm : (Finset.univ : Finset (Fin 1)).toList.Perm [0] := by
+      refine (List.perm_ext_iff_of_nodup (Finset.nodup_toList _) (by decide)).mpr fun a => ?_
+      fin_cases a
+      simp
+    exact hperm.eq_singleton
+  have hT_leaf : T = CodeTree.leaf 0 := by
+    obtain ⟨T', hT', -, hperm'⟩ := huffman_spec (w := fun a => (p a).toReal)
+      (syms := (Finset.univ : Finset (Fin 1)).toList)
+      (by rw [huniv]; decide) (fun _ _ => ENNReal.toReal_nonneg)
+    have hEq : T = T' := Option.some.inj (hT.symm.trans hT')
+    rw [hEq]
+    exact CodeTree.eq_leaf_of_leaves_perm_singleton (huniv ▸ hperm')
+  have hc0 : code 0 = [] := by
+    have h0 := hcode 0
+    rw [hT_leaf] at h0
+    simpa [CodeTree.encodeSym] using h0.symm
+  refine ⟨T, code, hT, hT_leaf, hcode 0, hc0, Cslib.Probability.PMF.entropy_pure 0, ?_⟩
+  rw [hT_leaf, CodeTree.weightedPathLength_leaf]
+
+-- Checked ordinary-import instantiation of `huffman_expected_length_bounds` on the uniform
+-- full-support distribution over two symbols (`Bool`, masses `1/2` each): `huffman` produces an
+-- actual depth-1 prefix-free code (`|code false| = |code true| = 1`, `code false ≠ code true`)
+-- attaining `PMF.entropy p = T.weightedPathLength = 1 < PMF.entropy p + 1`.
+example :
+    let p : PMF Bool := Cslib.Probability.PMF.uniformOfFintype Bool
+    (p false).toReal = 1 / 2 ∧
+    (p true).toReal = 1 / 2 ∧
+    ∃ (T : CodeTree Bool) (code : Bool → List Bool),
+      huffman (fun a => (p a).toReal) (Finset.univ : Finset Bool).toList = some T ∧
+      (∀ a, T.encodeSym a = some (code a)) ∧
+      (code false).length = 1 ∧
+      (code true).length = 1 ∧
+      code false ≠ code true ∧
+      Cslib.Probability.PMF.entropy p = 1 ∧
+      T.weightedPathLength (fun a => (p a).toReal) = 1 ∧
+      Cslib.Probability.PMF.entropy p ≤ T.weightedPathLength (fun a => (p a).toReal) ∧
+      T.weightedPathLength (fun a => (p a).toReal) < Cslib.Probability.PMF.entropy p + 1 := by
+  intro p
+  have hmass (b : Bool) : (p b).toReal = 1 / 2 := by
+    simp [p, Cslib.Probability.PMF.uniformOfFintype_apply]
+  have hsupp : ∀ b : Bool, b ∈ p.support := fun b => by
+    simp [p, PMF.mem_support_iff, Cslib.Probability.PMF.uniformOfFintype_apply]
+  obtain ⟨T, code, hT, hcode, hkraft, hwpl, hlo, hhi⟩ := huffman_expected_length_bounds p hsupp
+  have hkraft_bool :
+      (2 : ℝ) ^ (-((code false).length : ℝ)) + (2 : ℝ) ^ (-((code true).length : ℝ)) = 1 := by
+    simpa [Fintype.sum_bool, add_comm] using hkraft
+  have hpos_len : ∀ b : Bool, 1 ≤ (code b).length := by
+    intro b
+    by_contra h0
+    have hlen0 : (code b).length = 0 := by omega
+    cases b
+    · rw [hlen0, Nat.cast_zero, neg_zero, Real.rpow_zero] at hkraft_bool
+      have hpos : (0 : ℝ) < (2 : ℝ) ^ (-((code true).length : ℝ)) :=
+        Real.rpow_pos_of_pos (by norm_num) _
+      linarith
+    · rw [hlen0, Nat.cast_zero, neg_zero, Real.rpow_zero] at hkraft_bool
+      have hpos : (0 : ℝ) < (2 : ℝ) ^ (-((code false).length : ℝ)) :=
+        Real.rpow_pos_of_pos (by norm_num) _
+      linarith
+  have hterm_le (b : Bool) : (2 : ℝ) ^ (-((code b).length : ℝ)) ≤ 1 / 2 := by
+    have h1 : -((code b).length : ℝ) ≤ -(1 : ℝ) := by
+      have : (1 : ℝ) ≤ ((code b).length : ℝ) := by exact_mod_cast hpos_len b
+      linarith
+    calc (2 : ℝ) ^ (-((code b).length : ℝ))
+        ≤ (2 : ℝ) ^ (-(1 : ℝ)) := Real.rpow_le_rpow_of_exponent_le (by norm_num) h1
+      _ = 1 / 2 := by rw [Real.rpow_neg_one]; norm_num
+  have hlen_eq_one (b : Bool) : (code b).length = 1 := by
+    have hhalf : (2 : ℝ) ^ (-((code b).length : ℝ)) = 1 / 2 := by
+      cases b <;> linarith [hterm_le false, hterm_le true]
+    have hhalf' : (2 : ℝ) ^ (-((code b).length : ℝ)) = (2 : ℝ) ^ (-(1 : ℝ)) := by
+      rw [hhalf, Real.rpow_neg_one]; norm_num
+    have hexp : -((code b).length : ℝ) = -(1 : ℝ) :=
+      (Real.rpow_right_inj (by norm_num : (0 : ℝ) < 2) (by norm_num : (2 : ℝ) ≠ 1)).mp hhalf'
+    exact_mod_cast neg_inj.mp hexp
+  have hne_code : code false ≠ code true := fun hEq => by
+    have hpair := List.inj_on_of_nodup_map T.nodup_map_snd_codewords
+      (CodeTree.mem_codewords_of_encodeSym (hcode false))
+      (CodeTree.mem_codewords_of_encodeSym (hcode true)) hEq
+    exact Bool.false_ne_true (congrArg Prod.fst hpair)
+  have hent : Cslib.Probability.PMF.entropy p = 1 := by
+    simp [p, Fintype.card_bool]
+  have hwpl_one : T.weightedPathLength (fun a => (p a).toReal) = 1 := by
+    rw [hwpl, Fintype.sum_bool, hmass false, hmass true, hlen_eq_one false, hlen_eq_one true]
+    norm_num
+  exact ⟨hmass false, hmass true, T, code, hT, hcode, hlen_eq_one false, hlen_eq_one true,
+    hne_code, hent, hwpl_one, hlo, hhi⟩
 
 end CslibFrontierTests.Huffman

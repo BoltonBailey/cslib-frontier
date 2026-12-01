@@ -12,8 +12,8 @@ public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Privacy
 
 A two-gate circuit `(x₀ ∧ x₁) ⊕ x₀` garbled with labels in `ZMod 2 × Bool`: its garbled table has
 two ciphertexts, for its AND gate only; the garbled circuit evaluates correctly on every input, by
-computation; an XOR-only circuit has an empty table; and the correctness, simulator and privacy
-theorems instantiated with the identity tweak map. -/
+computation; an XOR-only circuit has an empty table; and the correctness, simulator and
+per-instance reduction-identity theorems instantiated with the identity tweak map. -/
 
 @[expose] public section
 
@@ -31,7 +31,7 @@ def xorC : Circuit signature 2 1 :=
   ⟨Program.empty.gate ⟨Op.xor, ![Wire.input 0, Wire.input 1]⟩, fun _ => Wire.gate 0⟩
 
 /-- A toy tweakable hash on `ZMod 2 × Bool`. It is not correlation robust; it only makes the
-correctness and privacy statements concrete. -/
+correctness and per-instance reduction statements concrete. -/
 def toyH (a : ZMod 2 × Bool) (t : Slot andXor) : ZMod 2 × Bool := (a.1 + 1, a.2 && t.2)
 
 /-- Fixed input zero labels. -/
@@ -76,8 +76,8 @@ example (x : Fin 2 → Bool) (D : View andXor (ZMod 2) → ProbComp Bool) :
     Garbling.CCR.IsTweakUnique (reduction andXor toyH id x D) :=
   isTweakUnique_reduction andXor toyH id x Function.injective_id D
 
--- Privacy with the identity tweak map: the distinguishing advantage is the CCR advantage of the
--- reduction.
+-- Per-instance reduction identity with the identity tweak map: the distinguishing advantage is
+-- the CCR advantage of the reduction.
 example (x : Fin 2 → Bool) (D : View andXor (ZMod 2) → ProbComp Bool) :
     Game.advantage (realGame andXor toyH id x D) (simGame andXor toyH id x D) =
       Garbling.CCR.advantage toyH Garbling.CCR.offset Garbling.CCR.offset

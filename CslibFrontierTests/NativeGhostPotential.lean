@@ -61,10 +61,10 @@ example : ∃ y, ExecWithin 2 loop input y 12 ∧
           simpa [counter] using hn.trans ho.symm) Exec.copy).within
       · simp [invariant, counter, ho, ht, hz, hm]
     | second =>
-      refine ⟨.done, (x.set 0 (x.regs 3)).set 1 (x.regs 1), 4, ?_, ?_, by decide⟩
+      refine ⟨.done, x.set 0 (x.regs 3), 4, ?_, ?_, by decide⟩
       · exact (Exec.branch_neg (by
           change ¬x.regs 0 = x.regs 1
-          simp_all [counter]) (Exec.copy.seq Exec.copy)).within
+          simp_all [counter]) (Exec.copy.seq Exec.copy_self)).within
       · simp [invariant, counter, ho, ht, hz, hm]
     | done =>
       have hc' : x.regs 3 < x.regs 0 := hc

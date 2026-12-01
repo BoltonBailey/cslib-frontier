@@ -60,6 +60,8 @@ for exact rational elimination (`rationalElim`, `ratRref`, `ratRank`, `ratRowBas
 
 ## Main results
 
+* `Cslib.LinearAlgebra.rowDenomProd_computableInPolyTime`
+* `Cslib.LinearAlgebra.clearRow_computableInPolyTime`
 * `Cslib.LinearAlgebra.rationalElim_computableInPolyTime`
 * `Cslib.LinearAlgebra.ratRref_computableInPolyTime`
 * `Cslib.LinearAlgebra.ratRank_computableInPolyTime`
@@ -164,25 +166,17 @@ private theorem ratTable_encoding_bounds (M : RatTable) :
       ∀ i : Fin M.numRows, ∀ j : Fin M.numCols,
         (M.toMatrix i j).num.natAbs ≤ 2 ^ L ∧ (M.toMatrix i j).den ≤ 2 ^ L := by
   intro L
-  have hrows : (encUnary M.numRows).length ≤ L := by
-    dsimp only [L]
-    rw [RatTable.enc_apply]
-    exact length_le_encPair_left encUnary (encPair encUnary (encList (encList encRat)))
-      (M.numRows, M.numCols, M.rows)
-  have hcols : (encUnary M.numCols).length ≤ L := by
-    dsimp only [L]
-    rw [RatTable.enc_apply]
-    have h1 := length_le_encPair_left encUnary (encList (encList encRat)) (M.numCols, M.rows)
-    have h2 := length_le_encPair_right encUnary (encPair encUnary (encList (encList encRat)))
-      (M.numRows, (M.numCols, M.rows))
-    exact h1.trans h2
-  have hmat : (encList (encList encRat) M.rows).length ≤ L := by
-    dsimp only [L]
-    rw [RatTable.enc_apply]
-    have h1 := length_le_encPair_right encUnary (encList (encList encRat)) (M.numCols, M.rows)
-    have h2 := length_le_encPair_right encUnary (encPair encUnary (encList (encList encRat)))
-      (M.numRows, (M.numCols, M.rows))
-    exact h1.trans h2
+  have hL : (encPair encUnary (encPair encUnary (encList (encList encRat)))
+      (M.numRows, M.numCols, M.rows)).length = L := by
+    rw [← RatTable.enc_apply]
+  have hp2 : (encPair encUnary (encList (encList encRat)) (M.numCols, M.rows)).length ≤ L :=
+    (length_le_encPair_right encUnary _ (M.numRows, M.numCols, M.rows)).trans_eq hL
+  have hrows : (encUnary M.numRows).length ≤ L :=
+    (length_le_encPair_left encUnary _ (M.numRows, M.numCols, M.rows)).trans_eq hL
+  have hcols : (encUnary M.numCols).length ≤ L :=
+    (length_le_encPair_left encUnary _ (M.numCols, M.rows)).trans hp2
+  have hmat : (encList (encList encRat) M.rows).length ≤ L :=
+    (length_le_encPair_right encUnary _ (M.numCols, M.rows)).trans hp2
   refine ⟨by simpa only [encUnary_apply, List.length_replicate] using hrows,
     by simpa only [encUnary_apply, List.length_replicate] using hcols, fun i j => ?_⟩
   simp only [Cslib.RowTable.toMatrix_apply, Cslib.RowTable.entry]
@@ -346,62 +340,70 @@ private theorem normalizedRatRow_poly {α : Type} {encIn : α ↪ List Bool}
     exact mapWithInput (unary_range' (by fun_prop)) (by fun_prop)
   exact hbase.comp (hM.prod hr)
 
+/-- `rowDenomProd` is computable in polynomial time on multi-tape Turing machines. -/
+@[fun_prop]
+theorem rowDenomProd_computableInPolyTime :
+    ComputableInPolyTime rowDenomProd (encList encRat) encNat := by
+  unfold rowDenomProd
+  refine (ComputableInPolyTime.foldlWith_spec
+    (encP := encBool) (encA := encRat) (encB := encNat)
+    (par := fun _ => false) (list := fun row => row) (init := fun _ => 1)
+    (step := fun _ acc q => acc * q.den)
+    (.const false) (.id') (.const 1) ?_
+    (fun _ consumed acc => acc ≤ 2 ^ (encList encRat consumed).length)
+    (fun _ => Nat.one_le_two_pow)
+    (fun _ consumed state value _ hinv => ?_)
+    (size := fun row => (encList encRat row).length + 1)
+    (PolyBounded.self.add (.const 1))
+    (fun row consumed state hpre hinv => ?_)).1
+  · exact binary_mul' ((snd _ _).comp (fst _ _)) (rat_den.comp (snd _ _))
+  · have hval : value.den ≤ 2 ^ (encRat value).length :=
+      (den_lt_two_pow_length_encRat value).le
+    have hlen : (encList encRat (consumed ++ [value])).length =
+        (encList encRat consumed).length + (2 * (encRat value).length + 1) := by
+      rw [encList_append, List.length_append, encList_cons, encList_nil,
+        List.append_nil, length_frame]
+    rw [hlen]
+    have hpow : 2 ^ ((encList encRat consumed).length + (encRat value).length) ≤
+        2 ^ ((encList encRat consumed).length + (2 * (encRat value).length + 1)) :=
+      Nat.pow_le_pow_right (by omega) (by omega)
+    exact (Nat.mul_le_mul hinv hval).trans (by rw [← Nat.pow_add]; exact hpow)
+  · have hpre_len : (encList encRat consumed).length ≤ (encList encRat row).length := by
+      obtain ⟨rest, rfl⟩ := hpre
+      simp only [encList_append, List.length_append, Nat.le_add_right]
+    have hlt : state < 2 ^ ((encList encRat row).length + 1) :=
+      (hinv.trans (Nat.pow_le_pow_right (by omega) hpre_len)).trans_lt
+        (Nat.pow_lt_pow_right (by omega) (Nat.lt_succ_self _))
+    have hsize : state.size ≤ (encList encRat row).length + 1 := Nat.size_le.mpr hlt
+    simpa only [encNat_apply, Nat.size_eq_bits_len] using hsize
+
 @[local fun_prop]
 private theorem rowDenomProd_poly {α : Type} {encIn : α ↪ List Bool} {r : α → List ℚ}
     (hr : ComputableInPolyTime r encIn (encList encRat)) :
-    ComputableInPolyTime (fun a => rowDenomProd (r a)) encIn encNat := by
-  have hbase : ComputableInPolyTime rowDenomProd (encList encRat) encNat := by
-    unfold rowDenomProd
-    refine (ComputableInPolyTime.foldlWith_spec
-      (encP := encBool) (encA := encRat) (encB := encNat)
-      (par := fun _ => false) (list := fun row => row) (init := fun _ => 1)
-      (step := fun _ acc q => acc * q.den)
-      (.const false) (.id') (.const 1) ?_
-      (fun _ consumed acc => acc ≤ 2 ^ (encList encRat consumed).length)
-      (fun _ => Nat.one_le_two_pow)
-      (fun _ consumed state value _ hinv => ?_)
-      (size := fun row => (encList encRat row).length + 1)
-      (PolyBounded.self.add (.const 1))
-      (fun row consumed state hpre hinv => ?_)).1
-    · exact binary_mul' ((snd _ _).comp (fst _ _)) (rat_den.comp (snd _ _))
-    · have hval : value.den ≤ 2 ^ (encRat value).length :=
-        (den_lt_two_pow_length_encRat value).le
-      have hlen : (encList encRat (consumed ++ [value])).length =
-          (encList encRat consumed).length + (2 * (encRat value).length + 1) := by
-        rw [encList_append, List.length_append, encList_cons, encList_nil,
-          List.append_nil, length_frame]
-      rw [hlen]
-      have hpow : 2 ^ ((encList encRat consumed).length + (encRat value).length) ≤
-          2 ^ ((encList encRat consumed).length + (2 * (encRat value).length + 1)) :=
-        Nat.pow_le_pow_right (by omega) (by omega)
-      exact (Nat.mul_le_mul hinv hval).trans (by rw [← Nat.pow_add]; exact hpow)
-    · have hpre_len : (encList encRat consumed).length ≤ (encList encRat row).length := by
-        obtain ⟨rest, rfl⟩ := hpre
-        simp only [encList_append, List.length_append, Nat.le_add_right]
-      have hlt : state < 2 ^ ((encList encRat row).length + 1) :=
-        (hinv.trans (Nat.pow_le_pow_right (by omega) hpre_len)).trans_lt
-          (Nat.pow_lt_pow_right (by omega) (Nat.lt_succ_self _))
-      have hsize : state.size ≤ (encList encRat row).length + 1 := Nat.size_le.mpr hlt
-      simpa only [encNat_apply, Nat.size_eq_bits_len] using hsize
-  exact hbase.comp hr
+    ComputableInPolyTime (fun a => rowDenomProd (r a)) encIn encNat :=
+  rowDenomProd_computableInPolyTime.comp hr
+
+/-- `clearRow` is computable in polynomial time on multi-tape Turing machines. -/
+@[fun_prop]
+theorem clearRow_computableInPolyTime :
+    ComputableInPolyTime clearRow (encList encRat) (encList encIntBin) := by
+  unfold clearRow
+  have hdiv : ComputableInPolyTime (fun p : List ℚ × ℚ => rowDenomProd p.1 / p.2.den)
+      (encPair (encList encRat) encRat) encNat :=
+    binary_div' (rowDenomProd_poly (fst (encList encRat) encRat))
+      (rat_den.comp (snd _ _))
+  have hcast : ComputableInPolyTime Int.ofNat encNat encIntBin := intBin_natCast
+  have hmul : ComputableInPolyTime
+      (fun p : List ℚ × ℚ => p.2.num * Int.ofNat (rowDenomProd p.1 / p.2.den))
+      (encPair (encList encRat) encRat) encIntBin :=
+    intBin_mul' (rat_num.comp (snd _ _)) (hcast.comp hdiv)
+  exact mapWithInput (.id') hmul
 
 @[local fun_prop]
 private theorem clearRow_poly {α : Type} {encIn : α ↪ List Bool} {r : α → List ℚ}
     (hr : ComputableInPolyTime r encIn (encList encRat)) :
-    ComputableInPolyTime (fun a => clearRow (r a)) encIn (encList encIntBin) := by
-  have hbase : ComputableInPolyTime clearRow (encList encRat) (encList encIntBin) := by
-    unfold clearRow
-    have hdiv : ComputableInPolyTime (fun p : List ℚ × ℚ => rowDenomProd p.1 / p.2.den)
-        (encPair (encList encRat) encRat) encNat :=
-      binary_div' (rowDenomProd_poly (fst (encList encRat) encRat))
-        (rat_den.comp (snd _ _))
-    have hcast : ComputableInPolyTime Int.ofNat encNat encIntBin := intBin_natCast
-    have hmul : ComputableInPolyTime
-        (fun p : List ℚ × ℚ => p.2.num * Int.ofNat (rowDenomProd p.1 / p.2.den))
-        (encPair (encList encRat) encRat) encIntBin :=
-      intBin_mul' (rat_num.comp (snd _ _)) (hcast.comp hdiv)
-    exact mapWithInput (.id') hmul
-  exact hbase.comp hr
+    ComputableInPolyTime (fun a => clearRow (r a)) encIn (encList encIntBin) :=
+  clearRow_computableInPolyTime.comp hr
 
 @[local fun_prop]
 private theorem clearDenoms_poly {α : Type} {encIn : α ↪ List Bool} {M : α → RatTable}
@@ -474,10 +476,7 @@ private theorem bareissElimCols_poly_of_bound {γ : Type} {encIn : γ ↪ List B
     (step := fun _ st c => bareissStep st c)
     (.const false) (unary_range' hcolLimit)
     (by fun_prop)
-    (bareissStep_poly
-      ((ComputableInPolyTime.snd encBool BareissState.enc).comp
-        (ComputableInPolyTime.fst (encPair encBool BareissState.enc) encUnary))
-      (ComputableInPolyTime.snd (encPair encBool BareissState.enc) encUnary))
+    (bareissStep_poly (by fun_prop) (by fun_prop))
     (fun x consumed st =>
       ∃ k ≤ colLimit x, consumed = List.range k ∧ BareissInv (toTable x) k st)
     (fun x => ⟨0, Nat.zero_le _, rfl, bareissInv_init (hwf x)⟩)
@@ -485,29 +484,12 @@ private theorem bareissElimCols_poly_of_bound {γ : Type} {encIn : γ ↪ List B
     hpoly_bound
     (fun x consumed st _ ⟨_, _, _, hinv⟩ =>
       length_encBareissState_le_of_inv hinv (hB x))).1
-  obtain ⟨rest, hrest⟩ := hpre
-  have hlen : (consumed ++ [c]).length ≤ (List.range (colLimit x)).length :=
-    calc (consumed ++ [c]).length
-        ≤ (consumed ++ [c]).length + rest.length := Nat.le_add_right _ _
-      _ = ((consumed ++ [c]) ++ rest).length := (List.length_append).symm
-      _ = (List.range (colLimit x)).length := by rw [hrest]
+  have hlen := hpre.length_le
   simp only [hcon, List.length_append, List.length_range, List.length_singleton] at hlen
   have hk' : k < colLimit x := by omega
   have hc_eq : c = k := by
-    have hk_rest : k < ((consumed ++ [c]) ++ rest).length := by
-      rw [hrest, List.length_range]
-      exact hk'
-    have hget : (List.range (colLimit x))[k]'(by rw [List.length_range]; exact hk') =
-        ((consumed ++ [c]) ++ rest)[k]'hk_rest := by
-      simp only [hrest]
-    have hleft : k < (consumed ++ [c]).length := by
-      simp only [hcon, List.length_append, List.length_range, List.length_singleton]
-      omega
-    have hright : consumed.length ≤ k := by simp only [hcon, List.length_range, le_refl]
-    rw [List.getElem_range, List.getElem_append_left hleft,
-      List.getElem_append_right hright] at hget
-    simp only [hcon, List.length_range, Nat.sub_self, List.getElem_singleton] at hget
-    exact hget.symm
+    have hget := hpre.getElem (by simp [hcon] : k < (consumed ++ [c]).length)
+    simpa [hcon] using hget
   rw [hc_eq]
   exact ⟨k + 1, hk', by simp only [hcon, List.range_succ],
     bareissInv_step (hk'.trans_le (hlim x)) hinv⟩

@@ -240,8 +240,7 @@ theorem initLoop_spec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ → ℕ} (hw : 
     have : Fits w (i + 1) := hw.of_le (by omega)
     refine WP.exists_execWithin
       (WP.loop_iter (by simp [Cond.holds_lt, hx.nReg_eq, ← hi]; omega) ?_)
-    unfold initBody
-    wram_exec [hx.tBase_eq, hx.pBase_eq, hx.two_eq, hx.one_eq, ← hi]
+    wram_exec [initBody, hx.tBase_eq, hx.pBase_eq, hx.two_eq, hx.one_eq, ← hi]
     wram_call (initLoop_spec hw d _ (by struct_frame hx) (by wram_simp; omega)
       (fun v hv' => by
         wram_simp at hv'
@@ -443,8 +442,7 @@ theorem roundBodyWith_law {φ : CNF (Fin n)} {C Tb w T : ℕ} {M : ℕ → ℕ}
     have hstore : ∀ b : Bool, ∃ Y, ExecWithin w storeCode (z.set res b.toNat) Y 3 ∧
         StepPost φ C Tb M i τ g Y ∧ F Y = F (z.set res b.toNat) := fun b => by
       refine WP.exists_execWithin ?_
-      unfold storeCode
-      wram_exec [hfz.tBase_eq, hxz, hiz, hfz.one_eq]
+      wram_exec [storeCode, hfz.tBase_eq, hxz, hiz, hfz.one_eq]
       refine ⟨⟨k, b, by wram_simp [hjz]; omega, by wram_simp, ?_⟩, by wram_simp [F]⟩
       refine ⟨by struct_frame hfz, by wram_simp, ?_, ?_, cover_succ hx.cover k b⟩
       · intro v
@@ -481,13 +479,14 @@ theorem roundBodyWith_law {φ : CNF (Fin n)} {C Tb w T : ℕ} {M : ℕ → ℕ}
       · rw [hfo] at hzr
         have hc : ¬(Cond.eq res two).Holds z := by
           cases b <;> simp [Cond.holds_eq, hzr, hfz.two_eq, optCode]
-        have hcp := ExecWithin.copy (B := .standard) (w := w) (d := res) (s := res) (x := z)
-        rw [hzr] at hcp
+        have hcp := ExecWithin.copy_self (B := .standard) (w := w) (d := res) (x := z)
+        have hb : z = z.set res b.toNat := by
+          rw [show b.toNat = z.regs res by simp [hzr, optCode], Data.set_eq_self]
         refine ((ExecRandLaw.branch_neg (pos := ram[ res ← rand one ]) hc
-          (ExecRandLaw.of_execWithin (f := F) hcp ⟨b, by simp [optCode]⟩)).congr_law ?_).mono
+          (ExecRandLaw.of_execWithin (f := F) hcp ⟨b, hb⟩)).congr_law ?_).mono
           (fun _ h => h) le_rfl (Nat.zero_le _)
         rw [stepWith_of_eq_some hfo, PMF.pure_map]
-        simp +decide [F, hjz, optCode]
+        simp +decide [F, hjz, hzr, optCode]
     have hall := ExecRandLaw.seq_det hswap (ExecRandLaw.seq_det hz
       (ExecRandLaw.seq_det_right hbit fun z' ⟨b, hz'⟩ => hz' ▸ hstore b))
     refine (hall.congr_law ?_).mono (fun _ h => h) (by omega) le_rfl

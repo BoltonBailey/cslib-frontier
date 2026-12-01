@@ -21,16 +21,15 @@ every threshold, every "exactly `k`" function and parity, in constant extra dept
 contradicts `parity_notMem_AC0Mod` [Smolensky1987]. For `p = 2` it contradicts the lower bound for
 the middle slice `Razborov.middleSlice`, an "exactly `k`" function
 (`Razborov.middleSlice_notMem_AC0Mod_two`) [Razborov1987]. So majority is not in AC⁰[p] for any
-prime `p`, and since majority is in TC⁰, `TC⁰` is not contained in `AC⁰[p]`
-(`TC0_not_subset_AC0Mod`). Together with `AC⁰[p] ⊆ TC⁰` (`AC0Mod_subset_TC0`), **AC⁰[p] is
-strictly contained in TC⁰** (`AC0Mod_ssubset_TC0`).
+prime `p`, and since majority is in TC⁰, `TC⁰` is not contained in `AC⁰[p]`. Together with
+`AC⁰[p] ⊆ TC⁰` (`AC0Mod_subset_TC0`), **AC⁰[p] is strictly contained in TC⁰**
+(`AC0Mod_ssubset_TC0`).
 
 ## Main results
 
 * `Cslib.Circuits.Boolean.Smolensky.majority_notMem_AC0Mod`: majority is not in AC⁰[p] for every
   prime `p`; odd `p` through parity [Smolensky1987], `p = 2` through `exactlyCircuitOfMajority` and
   Razborov's middle slice [Razborov1987].
-* `Cslib.Circuits.Boolean.Smolensky.TC0_not_subset_AC0Mod`: `TC⁰ ⊄ AC⁰[p]`.
 * `Cslib.Circuits.Boolean.Smolensky.AC0Mod_ssubset_TC0`: `AC⁰[p] ⊊ TC⁰`.
 
 ## References
@@ -75,12 +74,8 @@ theorem majority_notMem_AC0Mod : Language.ofSlices majority ∉ AC0Mod p := by
   · exact fun h =>
       parity_notMem_AC0Mod hp2 (ConstDepth.parity_mem_of_majority_mem Unbounded.toExt h)
 
-/-- **TC⁰ is not contained in AC⁰[p]** for every prime `p`. -/
-theorem TC0_not_subset_AC0Mod : ¬ TC0 ⊆ AC0Mod p :=
-  fun h => majority_notMem_AC0Mod (h majority_mem_TC0)
-
 /-- **AC⁰[p] is strictly contained in TC⁰** for every prime `p`. -/
 theorem AC0Mod_ssubset_TC0 : AC0Mod p ⊂ TC0 :=
-  ⟨AC0Mod_subset_TC0 p, TC0_not_subset_AC0Mod⟩
+  ⟨AC0Mod_subset_TC0 p, fun h => majority_notMem_AC0Mod (h majority_mem_TC0)⟩
 
 end Cslib.Circuits.Boolean.Smolensky

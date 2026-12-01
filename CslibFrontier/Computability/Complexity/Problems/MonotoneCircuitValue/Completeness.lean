@@ -254,7 +254,7 @@ end Space
 
 /-- The dual-rail tableau instances are computable in logarithmic space from framed inputs. -/
 theorem computableInLogSpace_dualTableauInstance :
-    ComputableInLogSpace (dualTableauInstance tm C d) (encFramed encBits)
+    ComputableInLogSpace (dualTableauInstance tm C d) (encDelimited encBits)
       encMonotoneCircuitValue := by
   have hin : (fun p => (WriterSpec.encStepIn p).length) ≼ fun p => wBudget p.1 :=
     .of_le_linear 2 0 fun p => by

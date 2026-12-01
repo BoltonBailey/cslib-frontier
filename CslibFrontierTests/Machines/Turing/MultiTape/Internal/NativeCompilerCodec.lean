@@ -42,14 +42,14 @@ example :
   decide
 
 /-- Typed unframing removes only the concrete frame around the encoded value. -/
-example : (unframeValue encUnary).outputBits 3 = 3 := by
+example : (undelimitValue encUnary).outputBits 3 = 3 := by
   decide
 
 /-- Total decoder behavior is explicit on malformed and empty raw words. -/
 example :
     List.length [false, true] = 2 ∧
       ([].headD false : Bool) = false ∧
-      unframe [true] = [] ∧ dropFrame [true] = [] := by
+      undelimit [true] = [] ∧ dropDelimited [true] = [] := by
   decide
 
 /-- The emitted result of every named codec is charged by its exact output coordinate and time. -/
@@ -104,7 +104,7 @@ example :
       unaryListDecoder.outputBits [true, false, true] = 3 := by
   have hframes : frames [true, false, true] = [[false]] := by
     rw [frames_of_ne_nil (by decide)]
-    simp only [unframe, dropFrame, frames_nil]
+    simp [frames_nil]
   constructor
   · rw [hframes]
     rfl

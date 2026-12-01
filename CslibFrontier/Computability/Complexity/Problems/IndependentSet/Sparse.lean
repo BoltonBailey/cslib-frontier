@@ -186,12 +186,12 @@ theorem mem_conflictEdges {e : ℕ × ℕ} : e ∈ conflictEdges φ ↔ ∃ (i :
       mem_zipIdx_iff.2 ⟨hj, rfl⟩, rfl⟩
 
 private theorem adj_of_mem {u v : ℕ} (huv : u ≠ v) (h : (u, v) ∈ edges φ) :
-    (toSparseIndependentSet φ).1.toSimpleGraph.Adj u v := by
+    (toSparseIndependentSet φ).graph.toSimpleGraph.Adj u v := by
   simp only [toSparseIndependentSet, Graph.toSimpleGraph_adj]
   exact ⟨huv, Or.inl h⟩
 
 private theorem mem_edges_of_adj {u v : ℕ}
-    (h : (toSparseIndependentSet φ).1.toSimpleGraph.Adj u v) :
+    (h : (toSparseIndependentSet φ).graph.toSimpleGraph.Adj u v) :
     (u, v) ∈ edges φ ∨ (v, u) ∈ edges φ := by
   simp only [toSparseIndependentSet, Graph.toSimpleGraph_adj] at h
   exact h.2
@@ -307,7 +307,7 @@ private theorem mem_of_satisfiable (h : φ.Satisfiable) :
   have hcl : ∀ i : Fin φ.length, ∃ j : Fin φ[i].length, σ φ[i][j].1 = φ[i][j].2 := by
     intro i
     obtain ⟨l, hl, hσl⟩ := (Clause.eval_eq_true_iff _ _).1
-      ((CNF.eval_eq_true_iff _ _).1 hσ φ[i] (List.getElem_mem i.2))
+      ((CNF.eval_eq_true_iff _ _).1 hσ φ[i] (List.getElem_mem i.isLt))
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hl
     exact ⟨⟨j, hj⟩, hσl⟩
   choose J hJ using hcl
@@ -321,6 +321,15 @@ private theorem mem_of_satisfiable (h : φ.Satisfiable) :
     intro v
     simp only [O, Finset.mem_image, Finset.mem_univ, true_and]
     exact ⟨fun ⟨i, he⟩ => ⟨i, he.symm⟩, fun ⟨i, he⟩ => ⟨i, he.symm⟩⟩
+  -- the set holds only the chosen occurrence of each clause
+  have hocc : ∀ {i k} (hi : i < φ.length), occurrenceVertex i k ∈ L ∪ O → k = J ⟨i, hi⟩ :=
+    fun _ hk => by
+      rcases Finset.mem_union.1 hk with hk | hk
+      · obtain ⟨x, -, hx⟩ := hL.1 hk
+        exact (literalVertex_ne_occurrenceVertex _ _ _ hx.symm).elim
+      · obtain ⟨i', hi'⟩ := hO.1 hk
+        obtain ⟨rfl, rfl⟩ := occurrenceVertex_inj.1 hi'
+        rfl
   rw [mem_IndependentSet_iff]
   refine ⟨L ∪ O, fun v hv => ?_, ⟨fun u hu v hv huv hadj => ?_, ?_⟩⟩
   · change v ∈ vertices φ
@@ -328,7 +337,7 @@ private theorem mem_of_satisfiable (h : φ.Satisfiable) :
     · obtain ⟨x, hx, rfl⟩ := hL.1 hv
       exact mem_vertices.2 (Or.inl ⟨x, hx, σ x, rfl⟩)
     · obtain ⟨i, rfl⟩ := hO.1 hv
-      exact mem_vertices.2 (Or.inr ⟨i, i.2, J i, (J i).2, rfl⟩)
+      exact mem_vertices.2 (Or.inr ⟨i, i.isLt, J i, (J i).isLt, rfl⟩)
   · -- no edge joins two vertices of the set
     have key : ∀ u ∈ L ∪ O, ∀ v ∈ L ∪ O, u ≠ v → (u, v) ∉ edges φ := by
       intro u hu v hv huv he
@@ -352,27 +361,13 @@ private theorem mem_of_satisfiable (h : φ.Satisfiable) :
       · obtain ⟨i, hi, j, hj, j', hj', he⟩ := mem_cliqueEdges.1 he
         simp only [Prod.mk.injEq] at he
         obtain ⟨rfl, rfl⟩ := he
-        have hocc : ∀ {k}, occurrenceVertex i k ∈ L ∪ O → k = J ⟨i, hi⟩ := fun hk => by
-          rcases Finset.mem_union.1 hk with hk | hk
-          · obtain ⟨x, -, hx⟩ := hL.1 hk
-            exact (literalVertex_ne_occurrenceVertex _ _ _ hx.symm).elim
-          · obtain ⟨i', hi'⟩ := hO.1 hk
-            obtain ⟨rfl, rfl⟩ := occurrenceVertex_inj.1 hi'
-            rfl
-        exact huv (by rw [hocc hu, hocc hv])
+        exact huv (by rw [hocc hi hu, hocc hi hv])
       · obtain ⟨i, hi, j, hj, he⟩ := mem_conflictEdges.1 he
         simp only [Prod.mk.injEq] at he
         obtain ⟨rfl, rfl⟩ := he
         have hx := mem_vars hi hj
-        have hj₀ : j = J ⟨i, hi⟩ := by
-          rcases Finset.mem_union.1 hu with hu | hu
-          · obtain ⟨x, -, hx⟩ := hL.1 hu
-            exact (literalVertex_ne_occurrenceVertex _ _ _ hx.symm).elim
-          · obtain ⟨i', hi'⟩ := hO.1 hu
-            obtain ⟨rfl, rfl⟩ := occurrenceVertex_inj.1 hi'
-            rfl
         have hσj : σ φ[i][j].1 = φ[i][j].2 := by
-          subst hj₀
+          obtain rfl := hocc hi hu
           exact hJ ⟨i, hi⟩
         rcases Finset.mem_union.1 hv with hv | hv
         · obtain ⟨y, -, hy⟩ := hL.1 hv
@@ -435,8 +430,8 @@ theorem length_toSparseIndependentSet_le {k : ℕ} {φ : CNF ℕ} (hφ : ∀ c �
     refine (List.length_flatMap_le (l := φ.zipIdx) (k := k * k) fun c hc => ?_).trans_eq
       (by rw [List.length_zipIdx])
     have := hzip c hc
-    simp only [List.length_flatMap, List.length_map, List.length_range, List.map_const',
-      List.sum_replicate, smul_eq_mul]
+    rw [List.length_flatMap_of_forall_length_eq (k := c.1.length) (fun _ _ => by simp),
+      List.length_range]
     exact Nat.mul_le_mul this this
   have hE₃ : (conflictEdges φ).length ≤ φ.length * k :=
     (List.length_flatMap_le (l := φ.zipIdx) (k := k) fun c hc => by simpa using hzip c hc).trans_eq

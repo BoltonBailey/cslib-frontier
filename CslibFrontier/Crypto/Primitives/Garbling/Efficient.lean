@@ -42,7 +42,8 @@ For circuit garbling, `encConventionalCircuit` encodes a conventional circuit by
 unary followed by its gates, each the binary numbers of its two argument wires and its truth table
 as four bits; `encValidCircuit` restricts it to valid circuits. `encValidTopo` encodes the
 topology `(n, m, q, A, B)` revealed by `phiTopo` in the same layout without the truth tables, and
-`encPrvView` encodes the view `(F, X, d)` of a privacy adversary.
+`encPrvView` and `encObvView` encode the views `(F, X, d)` of a privacy adversary and `(F, X)` of an
+obliviousness or authenticity adversary.
 
 The plaintext wire values and the semantics `evalCirc` of a valid circuit are computed in
 polynomial time from its word (`wires_polyTime`, `evalCirc_polyTime`), by a fold over the gates
@@ -58,8 +59,9 @@ scheme whose semantics is `evalCirc`.
   conventional circuits as data.
 * `Cslib.Crypto.Garbling.Topo.gateList`, `Cslib.Crypto.Garbling.encTopo`,
   `Cslib.Crypto.Garbling.encValidTopo`: topologies, the side information of `phiTopo`, as data.
-* `Cslib.Crypto.Garbling.encPrvView`, `Cslib.Crypto.Garbling.encQuery`: the encodings of a
-  privacy view `(F, X, d)` and of a query `(f, x)`.
+* `Cslib.Crypto.Garbling.encPrvView`, `Cslib.Crypto.Garbling.encObvView`,
+  `Cslib.Crypto.Garbling.encQuery`: the encodings of a privacy view `(F, X, d)`, of an
+  obliviousness or authenticity view `(F, X)` and of a query `(f, x)`.
 
 ## Main results
 
@@ -166,20 +168,25 @@ def encConventionalCircuit : ConventionalCircuit ↪ List Bool :=
 def encValidCircuit : ValidCircuit ↪ List Bool :=
   (Function.Embedding.subtype _).trans encConventionalCircuit
 
+/-- Specification of `encValidCircuit` in terms of `encCircuitData`. -/
+theorem encValidCircuit_apply (f : ValidCircuit) :
+    encValidCircuit f = encCircuitData (f.val.n, f.val.m, f.val.gateList) := by
+  rfl
+
 /-- A valid circuit's word has at least `n + q` bits: `n` in unary and at least one bit per
 gate. -/
 theorem n_add_q_le_length_encValidCircuit (f : ValidCircuit) :
-    f.1.n + f.1.q ≤ (encValidCircuit f).length := by
-  change f.1.n + f.1.q ≤ (encCircuitData (f.1.n, f.1.m, f.1.gateList)).length
-  have h := length_le_length_encList (encPair encNat (encPair encNat encBits)) f.1.gateList
+    f.val.n + f.val.q ≤ (encValidCircuit f).length := by
+  change f.val.n + f.val.q ≤ (encCircuitData (f.val.n, f.val.m, f.val.gateList)).length
+  have h := length_le_length_encList (encPair encNat (encPair encNat encBits)) f.val.gateList
   simp only [ConventionalCircuit.length_gateList] at h
   simp only [encCircuitData, length_encPair, encUnary_apply, List.length_replicate]
   omega
 
 /-- The data of a valid circuit is read from its word in polynomial time. -/
 theorem circuitData_polyTime :
-    ComputableInPolyTime (fun f : ValidCircuit => (f.1.n, f.1.m, f.1.gateList)) encValidCircuit
-      encCircuitData :=
+    ComputableInPolyTime (fun f : ValidCircuit => (f.val.n, f.val.m, f.val.gateList))
+      encValidCircuit encCircuitData :=
   .of_eq fun _ => rfl
 
 /-! ### Evaluating conventional circuits -/
@@ -222,41 +229,41 @@ private theorem wireStep_polyTime :
 /-- **The plaintext wire values** `f.wires x f.q` of a valid circuit on an input, the `n` input
 bits followed by the `q` gate values, are computed in polynomial time. -/
 theorem wires_polyTime :
-    ComputableInPolyTime (fun (f, x) => f.1.wires x f.1.q) (encPair encValidCircuit encBits)
+    ComputableInPolyTime (fun (f, x) => f.val.wires x f.val.q) (encPair encValidCircuit encBits)
       encBits := by
   have hd : ComputableInPolyTime (fun p : ValidCircuit × List Bool =>
-      (p.1.1.n, p.1.1.m, p.1.1.gateList)) (encPair encValidCircuit encBits) encCircuitData :=
+      (p.1.val.n, p.1.val.m, p.1.val.gateList)) (encPair encValidCircuit encBits) encCircuitData :=
     circuitData_polyTime.comp (ComputableInPolyTime.fst _ _)
-  have hg : ComputableInPolyTime (fun p : ValidCircuit × List Bool => p.1.1.gateList)
+  have hg : ComputableInPolyTime (fun p : ValidCircuit × List Bool => p.1.val.gateList)
       (encPair encValidCircuit encBits) (encList (encPair encNat (encPair encNat encBits))) :=
     hd.snd'.snd'
-  have hn : ComputableInPolyTime (fun p : ValidCircuit × List Bool => p.1.1.n)
+  have hn : ComputableInPolyTime (fun p : ValidCircuit × List Bool => p.1.val.n)
       (encPair encValidCircuit encBits) encUnary := hd.fst'
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
     (encP := encUnit) (encL := encList (encPair encNat (encPair encNat encBits)))
     (encB := encBits) (encA := encPair encNat (encPair encNat encBits))
     (encIn := encPair encValidCircuit encBits)
     (step := fun (_ : Unit) ws gate => wireStep ws gate) (par := fun _ => ())
-    (list := fun p => p.1.1.gateList)
-    (init := fun p => p.2.take p.1.1.n ++ List.replicate (p.1.1.n - p.2.length) false)
+    (list := fun p => p.1.val.gateList)
+    (init := fun p => p.2.take p.1.val.n ++ List.replicate (p.1.val.n - p.2.length) false)
     (by polytime) hg (by polytime) wireStep_polyTime (growth := fun _ => 1)
     (PolyBounded.const 1) (fun _ ws gate _ => by
       change (wireStep ws gate).length ≤ ws.length + 1
       simp [wireStep])
-  have heq : (fun (f, x) => f.1.wires x f.1.q) = fun p : ValidCircuit × List Bool =>
-      p.1.1.gateList.foldl wireStep (p.2.take p.1.1.n ++
-        List.replicate (p.1.1.n - p.2.length) false) := by
+  have heq : (fun (f, x) => f.val.wires x f.val.q) = fun p : ValidCircuit × List Bool =>
+      p.1.val.gateList.foldl wireStep (p.2.take p.1.val.n ++
+        List.replicate (p.1.val.n - p.2.length) false) := by
     funext ⟨f, x⟩
     dsimp only
     rw [wires_eq_foldl _ _ le_rfl,
-      List.take_of_length_le (show f.1.gateList.length ≤ f.1.q by simp)]
+      List.take_of_length_le (show f.val.gateList.length ≤ f.val.q by simp)]
   rw [heq]
   exact hfold
 
 /-- **The semantics** `evalCirc` of a valid circuit on an input, the semantics `ev` of the
 garbling schemes over conventional circuits, is computed in polynomial time. -/
 theorem evalCirc_polyTime :
-    ComputableInPolyTime (fun (f, x) => f.1.evalCirc x) (encPair encValidCircuit encBits)
+    ComputableInPolyTime (fun (f, x) => f.val.evalCirc x) (encPair encValidCircuit encBits)
       encBits := by
   have hd := circuitData_polyTime.comp (ComputableInPolyTime.fst encValidCircuit encBits)
   have hq := (ComputableInPolyTime.length_list _).comp hd.snd'.snd'
@@ -307,9 +314,14 @@ def encTopo : Topo ↪ List Bool :=
 def encValidTopo : ValidTopo ↪ List Bool :=
   (Function.Embedding.subtype _).trans encTopo
 
+/-- Specification of `encValidTopo` in terms of `encTopoData`. -/
+theorem encValidTopo_apply (t : ValidTopo) :
+    encValidTopo t = encTopoData (t.val.n, t.val.m, t.val.gateList) := by
+  rfl
+
 /-- The data of a valid topology is read from its word in polynomial time. -/
 theorem topoData_polyTime :
-    ComputableInPolyTime (fun t : ValidTopo => (t.1.n, t.1.m, t.1.gateList)) encValidTopo
+    ComputableInPolyTime (fun t : ValidTopo => (t.val.n, t.val.m, t.val.gateList)) encValidTopo
       encTopoData :=
   .of_eq fun _ => rfl
 
@@ -318,16 +330,20 @@ the truth table of each gate. -/
 theorem phiTopo_polyTime : ComputableInPolyTime phiTopo.phi encValidCircuit encValidTopo := by
   have hd := circuitData_polyTime
   have hgates : ComputableInPolyTime (fun f : ValidCircuit =>
-      f.1.gateList.map fun t => (t.1, t.2.1)) encValidCircuit (encList (encPair encNat encNat)) :=
+      f.val.gateList.map fun t => (t.1, t.2.1)) encValidCircuit (encList (encPair encNat encNat)) :=
     ComputableInPolyTime.mapWithInput hd.snd'.snd' (by fun_prop)
   refine (hd.fst'.prod (hd.snd'.fst'.prod hgates)).of_enc_eq fun f => ?_
-  change encTopoData (f.1.n, f.1.m, f.1.topo.gateList) = encTopoData (f.1.n, f.1.m, _)
+  change encTopoData (f.val.n, f.val.m, f.val.topo.gateList) = encTopoData (f.val.n, f.val.m, _)
   simp only [Topo.gateList, ConventionalCircuit.gateList, ConventionalCircuit.topo, List.map_ofFn]
   rfl
 
 /-- The encoding of a privacy view `(F, X, d)`: `F` and `X` framed, then `d`. -/
 enc_structure encPrvView : PrvView where
   fn : encBits, input : encBits, decInfo : encBits
+
+/-- The encoding of an obliviousness or authenticity view `(F, X)`: `F` framed, then `X`. -/
+enc_structure encObvView : ObvView where
+  fn : encBits, input : encBits
 
 /-- The encoding of a query `(f, x)`: `f` by `encFn`, framed, then `x`. -/
 enc_structure encQuery (Fn : Type) (encFn : Fn ↪ List Bool) : Query Fn where

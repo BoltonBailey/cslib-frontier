@@ -18,7 +18,9 @@ import CslibFrontier.Probability.Conditioning
 import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.GroupTheory.Perm.Support
+import CslibFrontier.Tactic.LRATTauto
 
 /-!
 # Inner Communication Game and Consistency Probability Bound
@@ -414,83 +416,39 @@ private theorem card_cfgTag_fiber {U n m g : ℕ} (c : InnerKeyConfig U n m g)
     (b : Bool × Bool × Bool × Bool) :
     Fintype.card {x : Fin U // cfgTag c x = b} = cfgFiberCard U n m g b := by
   rw [Fintype.card_subtype]
-  have hDK (x : Fin U) : x ∈ c.D → x ∈ c.K := fun h => c.D_sub h
-  have hAK (x : Fin U) : x ∈ c.A → x ∉ c.K := fun h => Finset.disjoint_left.mp c.disj_AK h
-  have hBK (x : Fin U) : x ∈ c.B → x ∉ c.K := fun h => Finset.disjoint_left.mp c.disj_BK h
+  have hS (S : Finset (Fin U)) {b₁ b₂ b₃ b₄ : Bool}
+      (h : ∀ x, (x ∈ c.D → x ∈ c.K) → (x ∈ c.A → x ∉ c.K) → (x ∈ c.B → x ∉ c.K) →
+        (cfgTag c x = (b₁, b₂, b₃, b₄) ↔ x ∈ S) := by
+        intro x; simp only [cfgTag, Prod.mk.injEq, decide_eq_true_eq, decide_eq_false_iff_not,
+          Finset.mem_sdiff, Finset.mem_inter, Finset.mem_union, Finset.mem_univ]; tauto) :
+      (Finset.univ.filter fun x => cfgTag c x = (b₁, b₂, b₃, b₄)).card = S.card :=
+    congrArg Finset.card (Finset.ext fun x => by
+      simpa using h x (fun h => c.D_sub h) (fun h => Finset.disjoint_left.mp c.disj_AK h)
+        (fun h => Finset.disjoint_left.mp c.disj_BK h))
+  have hAB := Finset.card_union_add_card_inter c.A c.B
+  have hAB' := Finset.card_le_card (Finset.inter_subset_left (s₁ := c.A) (s₂ := c.B))
+  simp only [c.card_A, c.card_B, c.card_inter] at hAB hAB'
   rcases b with ⟨bK, bD, bA, bB⟩
-  have hemp {b' : Bool × Bool × Bool × Bool} (hb : ∀ x, cfgTag c x = b' → False) :
-      (Finset.univ.filter fun x => cfgTag c x = b').card = 0 :=
-    Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun x _ => hb x)
-  have hbad {b₁ b₂ b₃ b₄ : Bool}
-      (hc_imp : ∀ x, (decide (x ∈ c.K) = b₁ ∧ decide (x ∈ c.D) = b₂ ∧
-        decide (x ∈ c.A) = b₃ ∧ decide (x ∈ c.B) = b₄) → False) :
-      (Finset.univ.filter fun x => cfgTag c x = (b₁, b₂, b₃, b₄)).card = 0 :=
-    hemp fun x h => hc_imp x (by simpa only [cfgTag, Prod.mk.injEq] using h)
   cases bK <;> cases bD <;> cases bA <;> cases bB
-  · have hS : (Finset.univ.filter fun x => cfgTag c x = (false, false, false, false)) =
-        Finset.univ \ (c.K ∪ (c.A ∪ c.B)) := by
-      ext x; have := hDK x; simp only [Finset.mem_filter, Finset.mem_univ, true_and, cfgTag,
-        Prod.mk.injEq, decide_eq_false_iff_not, Finset.mem_sdiff, Finset.mem_union]; tauto
-    have huAB : (c.A ∪ c.B).card = 2 * m - g := by
-      have := Finset.card_union_add_card_inter c.A c.B
-      have := Finset.card_le_card (Finset.inter_subset_left (s₁ := c.A) (s₂ := c.B))
-      rw [c.card_A, c.card_B, c.card_inter] at *; omega
-    have hu : (c.K ∪ (c.A ∪ c.B)).card = n + (2 * m - g) := by
-      rw [Finset.card_union_of_disjoint
-        (Finset.disjoint_union_right.mpr ⟨c.disj_AK.symm, c.disj_BK.symm⟩), c.card_K, huAB]
-    have hs := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ (c.K ∪ (c.A ∪ c.B)))
-    rw [hS, cfgFiberCard]; simp only [Finset.card_univ, Fintype.card_fin, hu] at hs; omega
-  · have hS : (Finset.univ.filter fun x => cfgTag c x = (false, false, false, true)) =
-        c.B \ (c.A ∩ c.B) := by
-      ext x; have := hBK x; have := hDK x
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, cfgTag, Prod.mk.injEq,
-        decide_eq_true_eq, decide_eq_false_iff_not, Finset.mem_sdiff, Finset.mem_inter]; tauto
-    have hs := Finset.card_sdiff_add_card_eq_card
-      (Finset.inter_subset_right (s₁ := c.A) (s₂ := c.B))
-    rw [hS, cfgFiberCard]; rw [c.card_inter, c.card_B] at hs; omega
-  · have hS : (Finset.univ.filter fun x => cfgTag c x = (false, false, true, false)) =
-        c.A \ (c.A ∩ c.B) := by
-      ext x; have := hAK x; have := hDK x
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, cfgTag, Prod.mk.injEq,
-        decide_eq_true_eq, decide_eq_false_iff_not, Finset.mem_sdiff, Finset.mem_inter]; tauto
-    have hs := Finset.card_sdiff_add_card_eq_card (Finset.inter_subset_left (s₁ := c.A) (s₂ := c.B))
-    rw [hS, cfgFiberCard]; rw [c.card_inter, c.card_A] at hs; omega
-  · have hS : (Finset.univ.filter fun x => cfgTag c x = (false, false, true, true)) =
-        c.A ∩ c.B := by
-      ext x; have := hAK x; have := hDK x
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, cfgTag, Prod.mk.injEq,
-        decide_eq_true_eq, decide_eq_false_iff_not, Finset.mem_inter]; tauto
-    rw [hS, cfgFiberCard, c.card_inter]
-  · exact hbad fun x h => by
-      simp only [decide_eq_true_eq, decide_eq_false_iff_not] at h; exact h.1 (hDK x h.2.1)
-  · exact hbad fun x h => by
-      simp only [decide_eq_true_eq, decide_eq_false_iff_not] at h; exact h.1 (hDK x h.2.1)
-  · exact hbad fun x h => by
-      simp only [decide_eq_true_eq, decide_eq_false_iff_not] at h; exact h.1 (hDK x h.2.1)
-  · exact hbad fun x h => by
-      simp only [decide_eq_true_eq, decide_eq_false_iff_not] at h; exact h.1 (hDK x h.2.1)
-  · have hS : (Finset.univ.filter fun x => cfgTag c x = (true, false, false, false)) =
-        c.K \ c.D := by
-      ext x; have := hAK x; have := hBK x
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, cfgTag, Prod.mk.injEq,
-        decide_eq_true_eq, decide_eq_false_iff_not, Finset.mem_sdiff]; tauto
-    have hs := Finset.card_sdiff_add_card_eq_card c.D_sub
-    rw [hS, cfgFiberCard]; rw [c.card_D, c.card_K] at hs; omega
-  · exact hbad fun x h => by
-      simp only [decide_eq_true_eq, decide_eq_false_iff_not] at h; exact hBK x h.2.2.2 h.1
-  · exact hbad fun x h => by
-      simp only [decide_eq_true_eq, decide_eq_false_iff_not] at h; exact hAK x h.2.2.1 h.1
-  · exact hbad fun x h => by simp only [decide_eq_true_eq] at h; exact hAK x h.2.2.1 h.1
-  · have hS : (Finset.univ.filter fun x => cfgTag c x = (true, true, false, false)) = c.D := by
-      ext x; have := hDK x; have := hAK x; have := hBK x
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, cfgTag, Prod.mk.injEq,
-        decide_eq_true_eq, decide_eq_false_iff_not]; tauto
-    rw [hS, cfgFiberCard, c.card_D]
-  · exact hbad fun x h => by
-      simp only [decide_eq_true_eq, decide_eq_false_iff_not] at h; exact hBK x h.2.2.2 h.1
-  · exact hbad fun x h => by
-      simp only [decide_eq_true_eq, decide_eq_false_iff_not] at h; exact hAK x h.2.2.1 h.1
-  · exact hbad fun x h => by simp only [decide_eq_true_eq] at h; exact hAK x h.2.2.1 h.1
+  all_goals try exact Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun x _ h => by
+    simp only [cfgTag, Prod.mk.injEq, decide_eq_true_eq, decide_eq_false_iff_not] at h
+    first
+      | exact h.1 (c.D_sub h.2.1)
+      | exact Finset.disjoint_left.mp c.disj_AK h.2.2.1 h.1
+      | exact Finset.disjoint_left.mp c.disj_BK h.2.2.2 h.1)
+  · refine (hS (Finset.univ \ (c.K ∪ (c.A ∪ c.B)))).trans ?_
+    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_union_of_disjoint
+      (Finset.disjoint_union_right.mpr ⟨c.disj_AK.symm, c.disj_BK.symm⟩), c.card_K,
+      Finset.card_univ, Fintype.card_fin, cfgFiberCard]
+    omega
+  · refine (hS (c.B \ (c.A ∩ c.B))).trans ?_
+    rw [Finset.card_sdiff_of_subset Finset.inter_subset_right, c.card_B, c.card_inter]; rfl
+  · refine (hS (c.A \ (c.A ∩ c.B))).trans ?_
+    rw [Finset.card_sdiff_of_subset Finset.inter_subset_left, c.card_A, c.card_inter]; rfl
+  · exact (hS (c.A ∩ c.B)).trans c.card_inter
+  · refine (hS (c.K \ c.D)).trans ?_
+    rw [Finset.card_sdiff_of_subset c.D_sub, c.card_K, c.card_D]; rfl
+  · exact (hS c.D).trans c.card_D
 
 private theorem exists_perm_innerKeyConfig {U n m g : ℕ}
     (c₁ c₂ : InnerKeyConfig U n m g) : ∃ τ : Equiv.Perm (Fin U), c₁.perm τ = c₂ := by
@@ -508,18 +466,15 @@ private theorem exists_perm_innerKeyConfig {U n m g : ℕ}
         (τ.symm y ∈ c₁.A ↔ y ∈ c₂.A) ∧ (τ.symm y ∈ c₁.B ↔ y ∈ c₂.B) := by
     have h := htag (τ.symm y); rw [τ.apply_symm_apply] at h
     simpa only [cfgTag, Prod.mk.injEq, decide_eq_decide] using h.symm
-  refine ⟨τ, InnerKeyConfig.ext ?_ ?_ ?_ ?_⟩
-  · ext y; dsimp only [InnerKeyConfig.perm]; rw [Finset.mem_map_equiv]; exact (hiff y).1
-  · ext y; dsimp only [InnerKeyConfig.perm]; rw [Finset.mem_map_equiv]; exact (hiff y).2.1
-  · ext y; dsimp only [InnerKeyConfig.perm]; rw [Finset.mem_map_equiv]; exact (hiff y).2.2.1
-  · ext y; dsimp only [InnerKeyConfig.perm]; rw [Finset.mem_map_equiv]; exact (hiff y).2.2.2
+  refine ⟨τ, InnerKeyConfig.ext ?_ ?_ ?_ ?_⟩ <;> ext y <;>
+    simp only [InnerKeyConfig.perm, Finset.mem_map_equiv, hiff]
 
 private def segSlotEquiv (off m N : ℕ) (h : off + m ≤ N) :
     Fin m ≃ {i : Fin N // off ≤ i.val ∧ i.val < off + m} where
   toFun r := ⟨⟨off + r.val, by have := r.isLt; omega⟩, by have := r.isLt; dsimp; omega⟩
-  invFun i := ⟨i.1.val - off, by have := i.2; omega⟩
+  invFun i := ⟨i.val.val - off, by have := i.property; omega⟩
   left_inv r := Fin.ext (by dsimp; omega)
-  right_inv i := Subtype.ext (Fin.ext (by have := i.2; dsimp; omega))
+  right_inv i := Subtype.ext (Fin.ext (by have := i.property; dsimp; omega))
 
 private def slotPerm {n : ℕ} (t₀ m : ℕ) (ht : t₀ + m ≤ n)
     (α β : Equiv.Perm (Fin m)) : Equiv.Perm (Fin (2 * n)) :=
@@ -685,12 +640,9 @@ theorem prob_innerPoolDist_eq {U V n : ℕ} (hU : 2 * n ≤ U) (hV : 1 ≤ V)
       (C : ℝ)⁻¹ * (((F s).filter (ev s)).card : ℝ) := by
     simp only [PMF.uniformOfFintype_apply, Fintype.card_coe, hC s, ENNReal.toReal_inv,
       true_eq_decide_iff]
-    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_comm]; congr 1
-    exact_mod_cast Finset.card_bij (fun (b : ↥(F s)) _ => b.val)
-      (fun b hb => Finset.mem_filter.mpr ⟨b.property, (Finset.mem_filter.mp hb).2⟩)
-      (fun _ _ _ _ h => Subtype.ext h)
-      (fun B hB => ⟨⟨B, (Finset.mem_filter.mp hB).1⟩,
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hB).2⟩, rfl⟩)
+    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_comm]; congr 1; norm_cast
+    rw [Finset.card_filter, Finset.sum_coe_sort (F s) fun B => if ev s B then 1 else 0,
+      Finset.card_filter]
   dsimp only [Function.comp_def]; rw [hinner]; ring
 
 open Classical in
@@ -704,43 +656,17 @@ theorem toReal_innerPoolDist_apply {U V n : ℕ} (hU : 2 * n ≤ U) (hV : 1 ≤ 
         ((PMF.uniformOfFintype (HardKeyValSeed U V n)) s).toReal / ((F s).card : ℝ)
       else 0 := by
   let _ : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
-  rw [innerPoolDist, PMF.bind_apply_toReal]
-  have hs : ∑ s' : HardKeyValSeed U V n,
-      ((PMF.uniformOfFintype (HardKeyValSeed U V n)) s').toReal *
-        (((haveI : Nonempty ↥(F s') := (hne s').to_subtype
-           (PMF.uniformOfFintype ↥(F s')).map fun b => (s', b.val)) (s, B)).toReal) =
-      ((PMF.uniformOfFintype (HardKeyValSeed U V n)) s).toReal *
-        (((haveI : Nonempty ↥(F s) := (hne s).to_subtype
-           (PMF.uniformOfFintype ↥(F s)).map fun b => (s, b.val)) (s, B)).toReal) := by
-    refine Finset.sum_eq_single s (fun s' _ hs' => ?_) (fun h => absurd (Finset.mem_univ s) h)
+  rw [innerPoolDist, PMF.bind_apply_toReal, Finset.sum_eq_single s (fun s' _ hs' => by
     have : Nonempty ↥(F s') := (hne s').to_subtype
-    rw [PMF.map_apply_toReal]
-    have h0 : (∑ b : ↥(F s'),
-        if (s, B) = (s', b.val) then ((PMF.uniformOfFintype ↥(F s')) b).toReal else 0) = 0 := by
-      refine Finset.sum_eq_zero fun b _ => ?_
-      have hne_pair : (s, B) ≠ (s', b.val) := fun heq => hs' (Prod.mk.inj heq).1.symm
-      simp [hne_pair]
-    rw [h0, mul_zero]
-  rw [hs]
+    simp [Ne.symm hs']) (by simp)]
   have : Nonempty ↥(F s) := (hne s).to_subtype
   rw [PMF.map_apply_toReal]
-  by_cases hB : B ∈ F s
-  · simp only [hB, ↓reduceIte]
-    rw [Finset.sum_eq_single ⟨B, hB⟩]
-    · simp [PMF.uniformOfFintype_apply, Fintype.card_coe, div_eq_mul_inv]
-    · intro b _ hb
-      have hne_pair : (s, B) ≠ (s, b.val) := fun heq => hb (Subtype.ext (Prod.mk.inj heq).2.symm)
-      simp [hne_pair]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  · simp only [hB, ↓reduceIte]
-    have h0 : (∑ b : ↥(F s),
-        if (s, B) = (s, b.val) then ((PMF.uniformOfFintype ↥(F s)) b).toReal else 0) = 0 := by
-      refine Finset.sum_eq_zero fun b _ => ?_
-      have hne_pair : (s, B) ≠ (s, b.val) := fun heq => by
-        have hBeq : B = b.val := (Prod.mk.inj heq).2
-        exact hB (hBeq ▸ b.property)
-      simp [hne_pair]
-    rw [h0, mul_zero]
+  split_ifs with hB
+  · rw [Finset.sum_eq_single ⟨B, hB⟩
+      (fun b _ hb => by simp [show B ≠ b.val from fun h => hb (Subtype.ext h.symm)]) (by simp)]
+    simp [div_eq_mul_inv]
+  · rw [Finset.sum_eq_zero fun b _ => by simp [show B ≠ b.val from fun h => hB (h ▸ b.property)],
+      mul_zero]
 
 private def IsSlotPerm {n : ℕ} (t₀ m : ℕ) (γp : Equiv.Perm (Fin (2 * n))) : Prop :=
   (∀ i : Fin (2 * n), (t₀ ≤ (γp i).val ∧ (γp i).val < t₀ + m) ↔ (t₀ ≤ i.val ∧ i.val < t₀ + m)) ∧
@@ -773,9 +699,7 @@ private theorem isSlotPerm_slotPerm {n : ℕ} (t₀ m : ℕ) (ht : t₀ + m ≤ 
 private theorem sdiff_union_sdiff_cancel {α : Type*} [DecidableEq α] {K D A : Finset α}
     (hDK : D ⊆ K) (hAK : Disjoint A K) : (((K \ D) ∪ A) \ A) ∪ D = K := by
   ext x; simp only [Finset.mem_union, Finset.mem_sdiff]
-  have h1 : x ∈ A → x ∉ K := fun h => Finset.disjoint_left.mp hAK h
-  have h2 : x ∈ D → x ∈ K := fun h => hDK h
-  tauto
+  lrat_tauto [(Finset.disjoint_left.mp hAK) (a := x), @hDK x]
 
 private theorem innerTarget_mk_eq {U V n m g : ℕ} {c₁ c₂ : InnerKeyConfig U n m g}
     {kv₁ kv₂ : Fin U → Fin V} (hc : c₁ = c₂) (hv : ∀ u ∈ c₁.K ∪ c₁.B, kv₁ u = kv₂ u) :
@@ -857,57 +781,25 @@ private theorem log_innerPool_budget_le {U V n m g w : ℕ} {γ R t pW : ℝ}
     rw [Real.logb_mul (by norm_num) hm_pos.ne', show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num,
       Real.logb_pow, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)] at hl
     norm_num at hl; linarith
-  have hhalf_Umg : (1 / 2) * ((m : ℝ) * Real.logb 2 U) - (1 / 2) * (m : ℝ) -
-      (1 / 2) * ((m : ℝ) * Real.logb 2 m) ≤ Real.logb 2 ((U - m).choose (m - g)) := by
-    calc (1 / 2) * ((m : ℝ) * Real.logb 2 U) - (1 / 2) * (m : ℝ) -
-          (1 / 2) * ((m : ℝ) * Real.logb 2 m)
-        = ((m : ℝ) / 2) * (Real.logb 2 U - 1 - Real.logb 2 m) := by ring
-      _ ≤ _ := (mul_le_mul_of_nonneg_right hm_ge_half hlog_Um_ge).trans h_Umg2
+  have hhalf_Umg := mul_le_mul_of_nonneg_right hm_ge_half hlog_Um_ge
   have hlog_m_ge : (1 - γ / 2) * Real.logb 2 n ≤ Real.logb 2 m := by
     have hl := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
       (Real.rpow_pos_of_pos hn_pos _) hm_lo
     rwa [Real.logb_rpow_eq_mul_logb_of_pos hn_pos] at hl
-  have hm_logm : (1 / 2) * ((m : ℝ) * Real.logb 2 n) - (1 / 4) * (γ * (m : ℝ) * Real.logb 2 n) ≤
-      (1 / 2) * ((m : ℝ) * Real.logb 2 m) := by
-    calc (1 / 2) * ((m : ℝ) * Real.logb 2 n) - (1 / 4) * (γ * (m : ℝ) * Real.logb 2 n)
-        = ((m : ℝ) / 2) * ((1 - γ / 2) * Real.logb 2 n) := by ring
-      _ ≤ ((m : ℝ) / 2) * Real.logb 2 m := mul_le_mul_of_nonneg_left hlog_m_ge (by positivity)
-      _ = (1 / 2) * ((m : ℝ) * Real.logb 2 m) := by ring
-  have hlog_Un : Real.logb 2 ((U : ℝ) / (n : ℝ)) = Real.logb 2 U - Real.logb 2 n :=
-    Real.logb_div hU_pos.ne' hn_pos.ne'
-  have hbudget' : R + 11 * (m : ℝ) + 6 * (m : ℝ) * t + γ * (m : ℝ) * (w : ℝ) +
-      (3 / 2) * (γ * (m : ℝ) * Real.logb 2 U) ≤
-      (1 / 2) * ((m : ℝ) * Real.logb 2 U) - (1 / 2) * ((m : ℝ) * Real.logb 2 n) :=
-    calc R + 11 * (m : ℝ) + 6 * (m : ℝ) * t + γ * (m : ℝ) * (w : ℝ) +
-          (3 / 2) * (γ * (m : ℝ) * Real.logb 2 U)
-        = R + 11 * (m : ℝ) + 6 * (m : ℝ) * t + γ * (m : ℝ) * (w : ℝ) +
-          (3 / 2) * γ * (m : ℝ) * Real.logb 2 U := by ring
-      _ ≤ ((m : ℝ) / 2) * Real.logb 2 ((U : ℝ) / (n : ℝ)) := hbudget
-      _ = (1 / 2) * ((m : ℝ) * Real.logb 2 U) - (1 / 2) * ((m : ℝ) * Real.logb 2 n) := by
-          rw [hlog_Un]; ring
+  have hm_logm := mul_le_mul_of_nonneg_left hlog_m_ge (by positivity : (0 : ℝ) ≤ (m : ℝ) / 2)
+  rw [Real.logb_div hU_pos.ne' hn_pos.ne'] at hbudget
   have hlog_nU : Real.logb 2 n ≤ Real.logb 2 U :=
     Real.logb_le_logb_of_le (by norm_num) hn_pos (by exact_mod_cast (show n ≤ U by omega))
   have hlogU_nn : 0 ≤ Real.logb 2 U :=
     Real.logb_nonneg (by norm_num) (by exact_mod_cast (show 1 ≤ U by omega))
-  have hγ_nU : (1 / 4) * (γ * (m : ℝ) * Real.logb 2 n) ≤
-      (1 / 2) * (γ * (m : ℝ) * Real.logb 2 U) := by
-    have h1 := mul_le_mul_of_nonneg_left hlog_nU (show 0 ≤ (1 / 4) * (γ * (m : ℝ)) by positivity)
-    have h2 := mul_le_mul_of_nonneg_right
-      (show (1 / 4) * (γ * (m : ℝ)) ≤ (1 / 2) * (γ * (m : ℝ)) by linarith [mul_pos hγ hm_pos])
-      hlogU_nn
-    linarith [show (1 / 4) * (γ * (m : ℝ)) * Real.logb 2 n =
-      (1 / 4) * (γ * (m : ℝ) * Real.logb 2 n) by ring,
-      show (1 / 4) * (γ * (m : ℝ)) * Real.logb 2 U =
-      (1 / 4) * (γ * (m : ℝ) * Real.logb 2 U) by ring,
-      show (1 / 2) * (γ * (m : ℝ)) * Real.logb 2 U =
-      (1 / 2) * (γ * (m : ℝ) * Real.logb 2 U) by ring]
+  have hγm := (mul_pos hγ hm_pos).le
+  have hγ_nU := mul_le_mul_of_nonneg_left hlog_nU hγm
+  have hγ_U := mul_nonneg hγm hlogU_nn
   have hm_ge2 : (2 : ℝ) ≤ (m : ℝ) := by exact_mod_cast (show 2 ≤ m by omega)
   have hmg_le_m : ((m - g : ℕ) : ℝ) ≤ (m : ℝ) := by exact_mod_cast Nat.sub_le m g
   have hlog_pW : Real.logb 2 pW ≤ (-γ * (m : ℝ)) * Real.logb 2 U := by
-    have hlin : Real.logb 2 pW ≤ -(γ * (m : ℝ) * Real.logb 2 U) := by
-      linarith [hineq, hlog_tgt, h_mg, h_Um, h_Umg1, hhalf_Umg, h_nm, hm_logm, hbudget', hγ_nU,
-        hm_ge2, hmg_le_m]
-    exact hlin.trans_eq (by ring)
+    linarith [hineq, hlog_tgt, h_mg, h_Um, h_Umg1, h_Umg2, hhalf_Umg, h_nm, hm_logm, hbudget,
+      hγ_nU, hγ_U, hm_ge2, hmg_le_m]
   rw [← Real.logb_rpow_eq_mul_logb_of_pos hU_pos] at hlog_pW
   have hrpow := Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hlog_pW
   rwa [Real.rpow_logb (by norm_num) (by norm_num) hpW_pos,
@@ -1032,11 +924,6 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
       let α := o₂.2.trans o₁.2.symm; let β := o₂.1.trans o₁.1.symm
       let γ_sl := slotPerm t₀ m ht₀ α β
       have hγ_sl : IsSlotPerm t₀ m γ_sl := isSlotPerm_slotPerm t₀ m ht₀ α β
-      have himg_perm (γp : Equiv.Perm (Fin m)) (f : Fin m ↪ Fin U) :
-          Finset.univ.image (γp.toEmbedding.trans f) = Finset.univ.image f ∧
-            (embSetPermEquiv (Fin U) m (γp.toEmbedding.trans f)).2 =
-              γp.trans (embSetPermEquiv (Fin U) m f).2 :=
-        ⟨image_perm_trans γp f, embSetPermEquiv_perm_trans γp f⟩
       let slSeed (γp : Equiv.Perm (Fin (2 * n))) (s : HardKeyValSeed U V n) :
           HardKeyValSeed U V n :=
         ⟨((liftDelPerm s.delPerm).symm.trans (γp.trans (liftDelPerm s.delPerm))).toEmbedding.trans
@@ -1060,24 +947,17 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
           B ∈ F_s (slSeed γp s) := by
         rw [hFs_eq] at hB ⊢; rw [hsl_pk]
         obtain ⟨hBp, hBi⟩ := Finset.mem_filter.mp hB
-        have hsub (δ : Equiv.Perm (Fin (2 * n))) (hδ : IsSlotPerm t₀ m δ)
-            (pk : Fin (2 * n) ↪ Fin U) :
-            Finset.univ.image (pkeyInsEmb (δ.toEmbedding.trans pk) t₀ m ht₀) ⊆
-              Finset.univ.image (pkeyInsEmb pk t₀ m ht₀) := fun u hu => by
+        have hA_eq : Finset.univ.image (pkeyInsEmb (γp.toEmbedding.trans s.permKeyEmb) t₀ m ht₀) =
+            Finset.univ.image (pkeyInsEmb s.permKeyEmb t₀ m ht₀) := by
+          refine Finset.eq_of_subset_of_card_le (fun u hu => ?_)
+            (by simp [Finset.card_image_of_injective _ (pkeyInsEmb _ t₀ m ht₀).injective])
           simp only [pkeyInsEmb, Finset.mem_image, Finset.mem_univ, true_and,
             Function.Embedding.coeFn_mk, Function.Embedding.trans_apply] at hu ⊢
           obtain ⟨r, rfl⟩ := hu
-          have hj := (hδ.2.1 ⟨n + t₀ + r.val, by have := r.isLt; omega⟩).mpr
+          have hj := (hγ.2.1 ⟨n + t₀ + r.val, by have := r.isLt; omega⟩).mpr
             (by have := r.isLt; dsimp; omega)
-          exact ⟨⟨(δ ⟨n + t₀ + r.val, by have := r.isLt; omega⟩).val - (n + t₀), by omega⟩,
-            congrArg pk (Fin.ext (by change n + t₀ + (_ - (n + t₀)) = _; omega))⟩
-        have hA_eq : Finset.univ.image (pkeyInsEmb (γp.toEmbedding.trans s.permKeyEmb) t₀ m ht₀) =
-            Finset.univ.image (pkeyInsEmb s.permKeyEmb t₀ m ht₀) :=
-          Finset.Subset.antisymm (hsub γp hγ s.permKeyEmb) (by
-            have h2 := hsub γp.symm hγ.symm (γp.toEmbedding.trans s.permKeyEmb)
-            have heq : γp.symm.toEmbedding.trans (γp.toEmbedding.trans s.permKeyEmb) =
-                s.permKeyEmb := by ext i; simp
-            rwa [heq] at h2)
+          exact ⟨⟨(γp ⟨n + t₀ + r.val, by have := r.isLt; omega⟩).val - (n + t₀), by omega⟩,
+            congrArg s.permKeyEmb (Fin.ext (by change n + t₀ + (_ - (n + t₀)) = _; omega))⟩
         exact Finset.mem_filter.mpr ⟨by rwa [hslot_pool γp hγ s.permKeyEmb], by rwa [hA_eq]⟩
       let eΩ₂ : Ω ≃ Ω :=
         { toFun := fun ⟨s, ⟨B, hB⟩⟩ => ⟨slSeed γ_sl s, ⟨B, hFs_sl γ_sl hγ_sl s hB⟩⟩
@@ -1085,12 +965,8 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
             ⟨slSeed γ_sl.symm s, ⟨B, hFs_sl γ_sl.symm hγ_sl.symm s hB⟩⟩
           left_inv := fun ⟨s, _⟩ => omega_ext (hsl_inv γ_sl s) rfl
           right_inv := fun ⟨s, _⟩ => omega_ext (by simpa using hsl_inv γ_sl.symm s) rfl }
-      let transLeft (δ : Equiv.Perm (Fin m)) : Equiv.Perm (Fin m) ≃ Equiv.Perm (Fin m) :=
-        { toFun := fun p => δ.trans p, invFun := fun p => δ.symm.trans p
-          left_inv := fun p => by ext r; simp
-          right_inv := fun p => by ext r; simp }
       let eβ₂ : (ObsT × TgtT) ≃ (ObsT × TgtT) :=
-        Equiv.prodCongr (Equiv.prodCongr (transLeft β) (transLeft α)) (Equiv.refl TgtT)
+        Equiv.prodCongr (Equiv.prodCongr (Equiv.mulRight β) (Equiv.mulRight α)) (Equiv.refl TgtT)
       have hcomm (ω : Ω) : g_ot (eΩ₂ ω) = eβ₂ (g_ot ω) := by
         rcases ω with ⟨s, ⟨B, hB⟩⟩
         have hdel_s : pkeyDelEmb (γ_sl.toEmbedding.trans s.permKeyEmb) t₀ m ht₀ =
@@ -1114,17 +990,17 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
           refine InnerKeyConfig.ext ?_ ?_ ?_ rfl
           · change pkeyActive (slSeed γ_sl s).permKeyEmb t₀ _ = _; rw [hsl_pk, hact_s]
           · change Finset.univ.image (pkeyDelEmb (slSeed γ_sl s).permKeyEmb t₀ m ht₀) = _
-            rw [hsl_pk, hdel_s, (himg_perm α _).1]
+            rw [hsl_pk, hdel_s, image_perm_trans]
           · change Finset.univ.image (pkeyInsEmb (slSeed γ_sl s).permKeyEmb t₀ m ht₀) = _
-            rw [hsl_pk, hins_s, (himg_perm β _).1]
+            rw [hsl_pk, hins_s, image_perm_trans]
         refine Prod.ext (Prod.ext ?_ ?_) (innerTarget_mk_eq hc_eq fun _ _ => rfl)
         · change (embSetPermEquiv (Fin U) m (segInsertedKeys (slSeed γ_sl s).keys t₀ m ht₀)).2 =
             β.trans (embSetPermEquiv (Fin U) m (segInsertedKeys s.keys t₀ m ht₀)).2
-          rw [hins_eq, hins_eq, hsl_pk, hins_s, (himg_perm β _).2]
+          rw [hins_eq, hins_eq, hsl_pk, hins_s, embSetPermEquiv_perm_trans]
         · change (embSetPermEquiv (Fin U) m
               (segDeletedKeys (slSeed γ_sl s).keys s.delPerm t₀ m ht₀)).2 =
             α.trans (embSetPermEquiv (Fin U) m (segDeletedKeys s.keys s.delPerm t₀ m ht₀)).2
-          rw [hdel_eq, hdel_eq, hsl_pk, hdel_s, (himg_perm α _).2]
+          rw [hdel_eq, hdel_eq, hsl_pk, hdel_s, embSetPermEquiv_perm_trans]
       have hb : eβ₂ (o₁, tgt) = (o₂, tgt) :=
         Prod.ext (Prod.ext (by change β.trans o₁.1 = o₂.1; ext r; simp [β])
           (by change α.trans o₁.2 = o₂.2; ext r; simp [α])) rfl
@@ -1136,9 +1012,7 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
       have himg_u (τ' : Equiv.Perm (Fin U)) {k : ℕ} (f : Fin k ↪ Fin U) :
           Finset.univ.image (f.trans τ'.toEmbedding) =
             (Finset.univ.image f).map τ'.toEmbedding := by
-        ext v; simp only [Finset.mem_image, Finset.mem_map, Finset.mem_univ, true_and,
-          Function.Embedding.trans_apply]
-        exact ⟨fun ⟨i, h⟩ => ⟨f i, ⟨i, rfl⟩, h⟩, fun ⟨_, ⟨i, rfl⟩, h⟩ => ⟨i, h⟩⟩
+        rw [Finset.map_eq_image, Finset.image_image]; rfl
       have hFs_u (τ' : Equiv.Perm (Fin U)) (s : HardKeyValSeed U V n) {B : Finset (Fin U)}
           (hB : B ∈ F_s s) : B.map τ'.toEmbedding ∈ F_s (unSeed τ' s) := by
         rw [hFs_eq] at hB ⊢
@@ -1162,21 +1036,13 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
           right_inv := fun ⟨s, _⟩ => omega_ext (by simpa using hun_inv τ.symm s) (by ext x; simp) }
       let eCfg : InnerKeyConfig U n m g ≃ InnerKeyConfig U n m g :=
         { toFun := InnerKeyConfig.perm τ, invFun := InnerKeyConfig.perm τ.symm
-          left_inv := fun c => InnerKeyConfig.ext (by ext x; simp [InnerKeyConfig.perm])
-            (by ext x; simp [InnerKeyConfig.perm]) (by ext x; simp [InnerKeyConfig.perm])
-            (by ext x; simp [InnerKeyConfig.perm])
-          right_inv := fun c => InnerKeyConfig.ext (by ext x; simp [InnerKeyConfig.perm])
-            (by ext x; simp [InnerKeyConfig.perm]) (by ext x; simp [InnerKeyConfig.perm])
-            (by ext x; simp [InnerKeyConfig.perm]) }
+          left_inv := fun c => by ext <;> simp [InnerKeyConfig.perm]
+          right_inv := fun c => by ext <;> simp [InnerKeyConfig.perm] }
       have hcomm_c (ω : Ω) : cfg (eΩ₃ ω) = eCfg (cfg ω) := by
         rcases ω with ⟨s, ⟨B, hB⟩⟩
-        refine InnerKeyConfig.ext ?_ ?_ ?_ rfl
-        · ext x; simp [cfg, cfgOfPk, eΩ₃, eCfg, unSeed, InnerKeyConfig.perm, pkeyActive,
-            HardKeyValSeed.permKeyEmb, ← Equiv.eq_symm_apply]
-        · ext x; simp [cfg, cfgOfPk, eΩ₃, eCfg, unSeed, InnerKeyConfig.perm, pkeyDelEmb,
-            HardKeyValSeed.permKeyEmb, ← Equiv.eq_symm_apply]
-        · ext x; simp [cfg, cfgOfPk, eΩ₃, eCfg, unSeed, InnerKeyConfig.perm, pkeyInsEmb,
-            HardKeyValSeed.permKeyEmb, ← Equiv.eq_symm_apply]
+        refine InnerKeyConfig.ext ?_ ?_ ?_ rfl <;> ext x <;>
+          simp [cfg, cfgOfPk, eΩ₃, eCfg, unSeed, InnerKeyConfig.perm, pkeyActive, pkeyDelEmb,
+            pkeyInsEmb, HardKeyValSeed.permKeyEmb, ← Equiv.eq_symm_apply]
       exact map_uniform_apply_equiv cfg eΩ₃ eCfg hcomm_c c₁
     have hmul_cfg (o₀ : ObsT) (c₀ : InnerKeyConfig U n m g) (v₀ : ↥(c₀.K ∪ c₀.B) → Fin V) :
         ((Fintype.card ObsT * V ^ (n + m) : ℕ) : ℝ) * (q (o₀, ⟨c₀, v₀⟩)).toReal =
@@ -1234,12 +1100,10 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
     rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
     have hbij : (Finset.univ.filter fun b : ↥(F_s s) =>
         IsSeedConsistent D_det t₀ m ht₀ γ t s b.val).card =
-        ((F_s s).filter (IsSeedConsistent D_det t₀ m ht₀ γ t s)).card :=
-      Finset.card_bij (fun b _ => b.val)
-        (fun b hb => Finset.mem_filter.mpr ⟨b.property, (Finset.mem_filter.mp hb).2⟩)
-        (fun _ _ _ _ h => Subtype.ext h)
-        (fun B hB => ⟨⟨B, (Finset.mem_filter.mp hB).1⟩,
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hB).2⟩, rfl⟩)
+        ((F_s s).filter (IsSeedConsistent D_det t₀ m ht₀ γ t s)).card := by
+      simp only [Finset.card_filter]
+      exact Finset.sum_coe_sort (F_s s) fun B =>
+        if IsSeedConsistent D_det t₀ m ht₀ γ t s B then 1 else 0
     rw [hbij]; push_cast; rw [mul_inv]; ring
   rw [hprob_μ]
   by_cases hW0 : (μ.map W) true = 0
@@ -1259,7 +1123,7 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
   let S_B (ω : Ω) := D_det.probedCellsInterval step₀ (C_bef ω) (ops_B ω)
   let C_B (ω : Ω) := (D_det.runInterval step₀ (C_bef ω) (ops_B ω)).2
   let s_after (ω : Ω) :=
-    (windowDict ω.1.permKeyEmb (fun idx => ω.1.kv (ω.1.permKeyEmb idx)) (t₀ + m) ht₀).1
+    (windowDict ω.1.permKeyEmb (fun idx => ω.1.kv (ω.1.permKeyEmb idx)) (t₀ + m) ht₀).val
   have hstate (ω : Ω) :
       let s₀ := ((Dynamic.spec U V n).run (Dictionary.empty U) (pref_bef ω)).1
       (Dynamic.spec U V n).ValidHistory (Dictionary.empty U) (pref_bef ω) ∧
@@ -1275,8 +1139,8 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
       (fun idx => s.kv (s.keys idx)) s.delPerm ht₀).1
     have hwval (t_k : ℕ) (ht_k : t_k ≤ n) (u : Fin U)
         (hu : u ∈ Dictionary.dom (windowDict s.permKeyEmb (fun idx => s.kv (s.permKeyEmb idx))
-          t_k ht_k).1) :
-        (windowDict s.permKeyEmb (fun idx => s.kv (s.permKeyEmb idx)) t_k ht_k).1 u =
+          t_k ht_k).val) :
+        (windowDict s.permKeyEmb (fun idx => s.kv (s.permKeyEmb idx)) t_k ht_k).val u =
           some (s.kv u).val := by
       rw [windowDict_coe, dom_dictOfEmb, Finset.mem_map] at hu
       obtain ⟨i, _, rfl⟩ := hu; rw [windowDict_coe, dictOfEmb_apply_self]; simp
@@ -1417,11 +1281,10 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
       funext j; by_cases hjΔ : j ∈ Δ_set ω₁
       · exact encodeRestr_inj hΔ hm₈ j hjΔ
       · by_cases hjI : j ∈ I_AB ω₁
-        · have hj₁ : ¬ C_A ω₁ j ≠ (D_det.runInterval step₀ (C_mix ω₁) (ops_B ω₁)).2 j :=
-            fun hne => hjΔ (Finset.mem_filter.mpr ⟨hjI, hne⟩)
-          have hj₂ : ¬ C_A ω₂ j ≠ (D_det.runInterval step₀ (C_mix ω₂) (ops_B ω₂)).2 j :=
-            fun hne => (hΔ ▸ hjΔ) (Finset.mem_filter.mpr ⟨hI_AB ▸ hjI, hne⟩)
-          push Not at hj₁ hj₂; rw [hj₁, hj₂, hcm, hopsB]
+        · have hj (ω : Ω) (hjI : j ∈ I_AB ω) (hjΔ : j ∉ Δ_set ω) :
+              C_A ω j = (D_det.runInterval step₀ (C_mix ω) (ops_B ω)).2 j := by
+            by_contra hne; exact hjΔ (Finset.mem_filter.mpr ⟨hjI, hne⟩)
+          rw [hj ω₁ hjI hjΔ, hj ω₂ (hI_AB ▸ hjI) (hΔ ▸ hjΔ), hcm, hopsB]
         · have hrec (ω : Ω) (hnot : j ∉ I_AB ω) : C_A ω j = C_mix ω j := by
             obtain ⟨_, _, hSB_eq, _⟩ := runInterval_mixMem_eq_of_probedCellsInterval_subset D_det
               step₀ (C_bef ω) (C_A ω) (mask ω) (ops_B ω) (hmask_prop ω).1
@@ -1460,17 +1323,11 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
       · exact hkvB u huB
       · have huK : u ∈ (cfg ω₁).K := (Finset.mem_union.mp hu).resolve_right huB
         by_cases huD : u ∈ (cfg ω₁).D
-        · let r₁ := (σ ω₁).symm (((cfg ω₁).D.orderIsoOfFin (cfg ω₁).card_D).symm ⟨u, huD⟩)
-          have hdr₁ : orderSubset (cfg ω₁).D (cfg ω₁).card_D (σ ω₁) r₁ = u := by
-            simp only [orderSubset_apply, r₁, Equiv.apply_symm_apply]
-            exact congrArg Subtype.val
-              (((cfg ω₁).D.orderIsoOfFin (cfg ω₁).card_D).apply_symm_apply _)
-          have hdr₂ : orderSubset (cfg ω₂).D (cfg ω₂).card_D (σ ω₂) r₁ = u := by
-            rw [← congrArg (fun f : Fin m ↪ Fin U => f r₁)
-              (orderSubset_congr (h₁ := (cfg ω₁).card_D) (h₂ := (cfg ω₂).card_D) hD hσ), hdr₁]
-          have hq₁ := hq₁_all r₁; have hq₂ := hq₂_all r₁
-          rw [hdr₁] at hq₁; rw [hdr₂, ← hcm, ← hopsB] at hq₂
-          exact Fin.ext (Option.some.inj (hq₁.symm.trans hq₂))
+        · obtain ⟨r₁, -, rfl⟩ := Finset.mem_image.mp (by rwa [Finset.image_orderSubset] :
+            u ∈ Finset.univ.image (orderSubset (cfg ω₁).D (cfg ω₁).card_D (σ ω₁)))
+          have hq₂ := hq₂_all r₁
+          rw [← orderSubset_congr (h₁ := (cfg ω₁).card_D) hD hσ, ← hcm, ← hopsB] at hq₂
+          exact Fin.ext (Option.some.inj ((hq₁_all r₁).symm.trans hq₂))
         · obtain ⟨_, _, _, _, hdec₁, hdom₁, hval₁⟩ := hstate ω₁
           obtain ⟨_, _, _, _, hdec₂, hdom₂, hval₂⟩ := hstate ω₂
           have hd₁ : u ∈ Dictionary.dom (s_after ω₁) :=
@@ -1506,9 +1363,6 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
         ((S_A ω ∩ S_B ω).filter fun j => C_A ω j ≠ C_B ω j).card := by
       dsimp only [Δ_set, I_AB, SB_sim, C_mix]; rw [hSB_eq]; congr 1
       exact Finset.filter_congr fun j hj => by rw [hCB_on j (Finset.inter_subset_right hj)]
-    have hm1 : ((m₁ ω).length : ℝ) ≤ Real.logb 2 (U.choose m) + 1 := by
-      dsimp only [m₁]; rw [length_encodeMemFinset]
-      exact (clog_two_lt_logb_add_one (Nat.choose_pos (by omega))).le
     have hm2 : ((m₂ ω).length : ℝ) ≤ (m : ℝ) * Real.logb 2 V + 1 := by
       dsimp only [m₂]; rw [length_encodeRestr, Fintype.card_fin, (cfg ω).card_B]
       refine (clog_two_lt_logb_add_one (pow_pos (by omega : 0 < V) m)).le.trans ?_
@@ -1517,9 +1371,6 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
       dsimp only [m₃]
       rw [length_encodeFintype, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin,
         ← pow_mul, Nat.clog_pow _ _ (by omega), mul_comm]
-    have hm5 : ((m₅ ω).length : ℝ) ≤ Real.logb 2 ((n + m).choose m) + 1 := by
-      dsimp only [m₅]; rw [length_encodeMemFinset]
-      exact (clog_two_lt_logb_add_one (Nat.choose_pos (Nat.le_add_left m n))).le
     have hm6 : ((m₆ ω).length : ℝ) ≤ (m : ℝ) * t := by
       simpa only [m₆, SB_sim, C_mix, length_encodeRestr_bool, hSB_eq] using hSB_cap
     have hm7 : ((m₇ ω).length : ℝ) ≤ (m : ℝ) * t := by
@@ -1529,39 +1380,21 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
       dsimp only [m₈]
       rw [length_encodeRestr_fin_two_pow, Nat.cast_mul, mul_comm, hΔ_eq]
       exact mul_le_mul_of_nonneg_right hΔ_le (Nat.cast_nonneg w)
-    have hm9 : ((m₉ ω).length : ℝ) ≤ Real.logb 2 (n.choose m) + 1 := by
-      dsimp only [m₉]; rw [length_encodeMemFinset]
-      exact (clog_two_lt_logb_add_one (Nat.choose_pos (by omega))).le
-    simp only [msg, List.length_append, Nat.cast_add]; linarith
+    simp only [msg, m₁, m₅, m₉, List.length_append, length_encodeMemFinset, Nat.cast_add]
+    linarith [clog_two_lt_logb_add_one (Nat.choose_pos (show m ≤ U by omega)),
+      clog_two_lt_logb_add_one (Nat.choose_pos (Nat.le_add_left m n)),
+      clog_two_lt_logb_add_one (Nat.choose_pos (show m ≤ n by omega))]
   have hsep_exp : ∑ ω : Ω, (p ω).toReal * ((m₄ ω).length : ℝ) ≤ 4 * (m : ℝ) * t + 7 := by
-    have hmap_eq : (∑ ab : Finset (Fin cells) × Finset (Fin cells),
-        ((p.map fun ω => (S_B ω, S_A ω \ S_B ω)) ab).toReal * ((enc_sep ab).length : ℝ)) =
-        ∑ ω : Ω, (p ω).toReal * ((m₄ ω).length : ℝ) := by
-      simp_rw [PMF.map_apply_toReal, Finset.sum_mul]; rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun ω _ => by simp [m₄]
-    have hcard_rhs : (∑ ab : Finset (Fin cells) × Finset (Fin cells),
-        ((p.map fun ω => (S_B ω, S_A ω \ S_B ω)) ab).toReal * ((ab.1.card + ab.2.card : ℕ) : ℝ)) ≤
-        2 * (m : ℝ) * t := by
-      simp_rw [PMF.map_apply_toReal, Finset.sum_mul]; rw [Finset.sum_comm]
-      have h1 : (∑ x : Ω, ∑ y : Finset (Fin cells) × Finset (Fin cells),
-          (if y = (S_B x, S_A x \ S_B x) then (p x).toReal else 0) *
-            ((y.1.card + y.2.card : ℕ) : ℝ)) =
-          ∑ x : Ω, (p x).toReal * (((S_B x).card + (S_A x \ S_B x).card : ℕ) : ℝ) :=
-        Finset.sum_congr rfl fun x _ => by simp
-      rw [h1]
-      calc ∑ x : Ω, (p x).toReal * (((S_B x).card + (S_A x \ S_B x).card : ℕ) : ℝ)
-          ≤ ∑ x : Ω, (p x).toReal * (2 * (m : ℝ) * t) := by
-            refine Finset.sum_le_sum fun x _ => ?_
-            by_cases hx : (p x).toReal = 0
-            · rw [hx, zero_mul, zero_mul]
-            · have hxs : x ∈ p.support :=
-                (_root_.PMF.mem_support_iff p x).mpr (fun h0 => hx (by simp [h0]))
-              obtain ⟨_, hSA_c, hSB_c⟩ := hp_supp x hxs
-              have hsd : ((S_A x \ S_B x).card : ℝ) ≤ ((S_A x).card : ℝ) :=
-                Nat.cast_le.mpr (Finset.card_le_card Finset.sdiff_subset)
-              refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-              push_cast; linarith
-        _ = 2 * (m : ℝ) * t := by rw [← Finset.sum_mul, PMF.sum_toReal p, one_mul]
+    have hcard : ∑ ω : Ω, (p ω).toReal * (((S_B ω).card + (S_A ω \ S_B ω).card : ℕ) : ℝ) ≤
+        ∑ ω : Ω, (p ω).toReal * (2 * (m : ℝ) * t) :=
+      PMF.sum_toReal_mul_mono_support p fun ω hω => by
+        obtain ⟨_, hSA_c, hSB_c⟩ := hp_supp ω hω
+        have hsd : ((S_A ω \ S_B ω).card : ℝ) ≤ ((S_A ω).card : ℝ) :=
+          Nat.cast_le.mpr (Finset.card_le_card Finset.sdiff_subset)
+        push_cast; linarith
+    rw [← Finset.sum_mul, PMF.sum_toReal p, one_mul] at hcard
+    rw [PMF.sum_map_mul, PMF.sum_map_mul] at hsep_len
+    dsimp only at hsep_len
     linarith [hsep_len]
   have hexp_msg : ∑ ω : Ω, (p ω).toReal * ((msg ω).length : ℝ) ≤
       Real.logb 2 (U.choose m) + Real.logb 2 (U.choose n) + ((n + m : ℕ) : ℝ) * Real.logb 2 V +
@@ -1570,17 +1403,11 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
     set C_const := Real.logb 2 (U.choose m) + (m : ℝ) * Real.logb 2 V + ((cells * w : ℕ) : ℝ) +
       Real.logb 2 ((n + m).choose m) + Real.logb 2 (n.choose m) +
       2 * (m : ℝ) * t + γ * (m : ℝ) * (w : ℝ) + 4
-    have hpt : ∑ ω : Ω, (p ω).toReal * ((msg ω).length : ℝ) ≤
-        ∑ ω : Ω, ((p ω).toReal * C_const + (p ω).toReal * ((m₄ ω).length : ℝ)) := by
-      refine Finset.sum_le_sum fun ω _ => ?_
-      by_cases h0 : (p ω).toReal = 0
-      · simp [h0]
-      · have hω : ω ∈ p.support :=
-          (_root_.PMF.mem_support_iff p ω).mpr (fun h => h0 (by simp [h]))
-        have hl := hlen_rest ω hω
-        rw [← mul_add]
-        exact mul_le_mul_of_nonneg_left (by dsimp [C_const]; linarith) ENNReal.toReal_nonneg
-    rw [Finset.sum_add_distrib, ← Finset.sum_mul, PMF.sum_toReal p, one_mul] at hpt
+    have hpt := PMF.sum_toReal_mul_mono_support p (f := fun ω => ((msg ω).length : ℝ))
+      (g := fun ω => C_const + ((m₄ ω).length : ℝ))
+      fun ω hω => by have := hlen_rest ω hω; dsimp only [C_const]; linarith
+    simp only [mul_add, Finset.sum_add_distrib] at hpt
+    rw [← Finset.sum_mul, PMF.sum_toReal p, one_mul] at hpt
     push_cast; dsimp [C_const] at hpt; linarith [hspace, hsep_exp]
   exact log_innerPool_budget_le hU hV hm_n hg hγ hm_lo hbudget
     (ENNReal.toReal_pos hW0 (PMF.apply_ne_top (μ.map W) true))

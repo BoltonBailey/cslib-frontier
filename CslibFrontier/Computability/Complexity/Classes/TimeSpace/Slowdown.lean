@@ -40,11 +40,11 @@ the certificate length `L y = c * 2 ^ Nat.size (t n)`, which lies between `c * t
 `c * (2 * t n + 1)` and is computable in unary within `O(t n)` steps because `t` is
 time-constructible. The proof does not pad instances explicitly. Instead, it applies the
 hypothesis `NTIME(n) ⊆ DTIME(t')` to the *universal block* `B'`: the set of words `z` such that
-some `v` of length `|dropFrame z|` makes `V (unframe z, (dropFrame z, v))` false. An instance of
-`B'` of the form `z = frame y ++ u` carries the existential certificate `u` itself, so its length
-`2 * n + 1 + L y` is at least `c * t n` and at most `O(n + t n)`. The verifier of `B'` runs `V` once
-and is linear in `|z|`, because the certificate `v` is not longer than `z`. Hence `B'` is in
-`NTIME(n)`, so in `DTIME(t')`, and a nondeterministic machine for the original problem guesses
+some `v` of length `|dropDelimited z|` makes `V (undelimit z, (dropDelimited z, v))` false. An
+instance of `B'` of the form `z = frame y ++ u` carries the existential certificate `u` itself, so
+its length `2 * n + 1 + L y` is at least `c * t n` and at most `O(n + t n)`. The verifier of `B'`
+runs `V` once and is linear in `|z|`, because the certificate `v` is not longer than `z`. Hence `B'`
+is in `NTIME(n)`, so in `DTIME(t')`, and a nondeterministic machine for the original problem guesses
 `u` of length `L y`, then decides `frame y ++ u ∉ B'` deterministically within
 `t'(|z|) = t'(O(n + t n))` steps.
 
@@ -90,16 +90,16 @@ theorem SigmaTwoTIME_subset_NTIME {t t' τ : ℕ → ℕ} (ht : TimeConstructibl
   obtain ⟨V, c, hV, hmem⟩ := mem_SigmaTwoTIME_iff.mp hA
   -- the universal block, as a verifier on the framed instance followed by the certificate
   have htriple : ComputableInO
-      (fun x : List Bool × List Bool => (unframe x.1, dropFrame x.1, x.2))
+      (fun x : List Bool × List Bool => (undelimit x.1, dropDelimited x.1, x.2))
       (encPair encBits encBits) (encPair encBits (encPair encBits encBits))
       (fun x => (encPair encBits encBits x).length)
       fun x => (encPair encBits encBits x).length :=
     .mono (by fun_prop) 3 (fun _ => by omega) fun _ => by omega
   have hW := (hV.comp_linear htriple).not'
-  have hℓ : ComputableInO (fun z : List Bool => (dropFrame z).length) encBits encUnary
+  have hℓ : ComputableInO (fun z : List Bool => (dropDelimited z).length) encBits encUnary
       (fun z => z.length) fun z => z.length := by fun_prop
   have hB := setOf_exists_mem_NTIME (t := id) (C := 5) hℓ hW fun z v hv => by
-    have := length_dropFrame_le z
+    have := length_dropDelimited_le z
     enc_len [id_eq] at hv ⊢
   -- the universal block is decided deterministically within `t'`
   have hdec := computableInO_indicator_of_mem_DTIME (hN hB)
@@ -112,33 +112,24 @@ theorem SigmaTwoTIME_subset_NTIME {t t' τ : ℕ → ℕ} (ht : TimeConstructibl
   obtain ⟨D, hD⟩ := hτ (2 * c + 3)
   have hbound (n : ℕ) : c * t n + c ≤ c * 2 ^ Nat.size (t n) ∧
       c * 2 ^ Nat.size (t n) ≤ 2 * c * t n + c := by
-    have h₁ := Nat.lt_size_self (t n)
-    have h₂ := Nat.two_pow_size_le (t n)
-    constructor
-    · have := Nat.mul_le_mul_left c (Nat.succ_le_of_lt h₁)
-      rw [Nat.mul_succ] at this
-      exact this
-    · have := Nat.mul_le_mul_left c h₂
-      rw [Nat.mul_add, Nat.mul_one, ← Nat.mul_assoc, Nat.mul_comm c 2] at this
-      exact this
+    have := Nat.mul_le_mul_left c (Nat.succ_le_of_lt (Nat.lt_size_self (t n)))
+    have := Nat.mul_le_mul_left c (Nat.two_pow_size_le (t n))
+    exact ⟨by linarith, by linarith⟩
   have hN₂ := setOf_exists_mem_NTIME (t := τ) (C := D) hL hV₂ fun y u hu => by
-    obtain ⟨-, hup⟩ := hbound y.length
     have hlen : (frame y ++ u).length ≤ (2 * c + 3) * (y.length + t y.length) + (2 * c + 3) := by
-      rw [List.length_append, length_frame, hu]
-      nlinarith
+      rw [List.length_append, length_frame, hu]; nlinarith [(hbound y.length).2]
     have := hD y.length _ hlen
     simp only [Function.comp_apply, encBits_apply]
     omega
   convert hN₂ using 1
   refine Set.ext fun y => ?_
-  obtain ⟨hlow, -⟩ := hbound y.length
-  rw [hmem y _ hlow]
+  rw [hmem y _ (hbound y.length).1]
   refine exists_congr fun u => and_congr_right fun hu => ?_
   have hind (z : List Bool) {B : Set (List Bool)} : indicator B z = true ↔ z ∈ B := by
     unfold indicator
     split_ifs with h <;> simp [h]
   simp only [Function.comp_apply, Bool.not_eq_true', ← Bool.not_eq_true, hind,
-    Set.mem_ofPred_eq, unframe_frame_append, dropFrame_frame_append, not_exists, not_and,
+    Set.mem_ofPred_eq, undelimit_delimit_append, dropDelimited_delimit_append, not_exists, not_and,
     not_not, hu]
 
 /-- **The slowdown lemma, polynomial form.** If nondeterministic linear time is in deterministic

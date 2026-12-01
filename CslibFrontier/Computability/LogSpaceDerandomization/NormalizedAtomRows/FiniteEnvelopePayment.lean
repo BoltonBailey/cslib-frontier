@@ -44,7 +44,7 @@ theorem actualEstimatedResidual_common_envelope_payment
     (childBudget rawBudget : ℝ)
     (hc : ∀ i < m, rowNormPow 4 P (rate s.sourceExponent) s.sourceMask s.terminalMask
       (fun _ => s.cost children i) ≤ childBudget)
-    (hz : ∀ i < m, 32 * reserveOutputContraction J ^ (2 * steps (i + 1)) * s.payment ≤ rawBudget)
+    (hz : ∀ i < m, 32 * walkContraction J ^ (2 * steps (i + 1)) * s.payment ≤ rawBudget)
     (ν : Fin 2) :
     rowNormPow 4 P (rate s.sourceExponent) s.sourceMask
       (s.terminalMaskAt (if ν = 0 then s.terminalExponent else ku))

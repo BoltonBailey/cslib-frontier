@@ -85,17 +85,11 @@ theorem prepare_inSpace :
     (ComputableInO.of_eq (encIn := encParameters) (encMid := encParameters) fun _ => rfl)
   have hn := encParameters_dimension_budget hid
   have hw := budget_comp_linear natSize hn
-  have hclaimed := encParameters_width_budget hid
-  have hcheck := budget_natEq hclaimed hw
-  have hz :=
-    budget_const (Bs := fun a => (encParameters a).length) (encIn := encParameters) (encB := encNat)
-      0
-  have hf :=
-    budget_const (Bs := fun a => (encParameters a).length) (encIn := encParameters)
-      (encB := encBool) false
-  have hs := encState_mk_budget hn hw hz hz hf
-  exact (budget_ite hcheck (budget_optionSome hs) (budget_const none)).of_enc_eq
-    fun p => by simp [prepare, machine]
+  have hz := budget_const (Bs := fun a => (encParameters a).length)
+    (encIn := encParameters) (encB := encNat) 0
+  exact (budget_ite (budget_natEq (encParameters_width_budget hid) hw)
+    (budget_optionSome (encState_mk_budget hn hw hz hz (budget_const false)))
+    (budget_const none)).of_enc_eq fun p => by simp [prepare, machine]
 
 /-- A valid preparation loads the existing reader; the machine's transition code is independent
 of the dimension, so no new scan or alternative ID implementation is introduced. -/
@@ -123,9 +117,9 @@ The optional binary rank is its `Fin.val` view, without wraparound on invalid ID
 theorem result_prepare (p : Parameters) (s : State) (h : prepare p = some s)
     (w : List Bool) :
     result ((machine 0).runFrom w s p.width) =
-      (Cslib.DoubleCounting.Scan.Binary.decodeVertex (N := p.dimension)
+      (Cslib.BitString.decodeFinWord (N := p.dimension)
         (w.take p.dimension.size)).map Fin.val := by
   rw [runFrom_prepare p s h, (prepare_eq_some_iff p s).mp h |>.1]
-  exact result_eq_decodeVertex p.dimension w
+  exact result_eq_decodeFinWord p.dimension w
 
 end Turing.DoubleCounting.VertexParameters

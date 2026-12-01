@@ -26,8 +26,8 @@ def declarations(H: h.History, out, census):
     groups = [g for g in lc.GROUPS if any(summary["by_area"][a].get(g) for a in areas)]
     colors = {g: T.series[i] for i, g in enumerate(groups)}
     series = len(entries) >= 2
-    fig = plt.figure(figsize=(13, 7.2 if series else 6.4))
-    ax = fig.add_axes([0.15, 0.40 if series else 0.1, 0.62, 0.45 if series else 0.68])
+    fig = plt.figure(figsize=(13.5, 8.4 if series else 7.4))
+    ax = fig.add_axes([0.16, 0.38 if series else 0.1, 0.62, 0.47 if series else 0.68])
     ys = np.arange(len(areas))[::-1]
     left = np.zeros(len(areas))
     for g in groups:
@@ -180,7 +180,8 @@ def result_cones(H: h.History, out, census):
         ax.text(0.5, 0.5, "No registered results available", transform=ax.transAxes,
                 ha="center", va="center", color=T.ink2)
     elif ax.get_legend_handles_labels()[0]:
-        ax.legend(loc="lower right", fontsize=9)
+        handles, _ = ax.get_legend_handles_labels()
+        ax.legend(loc="lower right", fontsize=8.5, ncols=2 if len(handles) > 8 else 1)
     s.clean_axes(ax, grid_axis="x")
     ax.spines["bottom"].set_visible(False)
     # Distribution of all results.
@@ -267,8 +268,8 @@ def unused_definitions(H: h.History, out, census):
     csv = s.write_csv(out, "unused-definitions", ["name", "kind", "module"],
                       [[u["name"], u["kind"], u["module"]]
                        for u in sorted(unused, key=lambda u: (u["module"], u["name"]))])
-    fig = plt.figure(figsize=(14, 7.5))
-    ax = fig.add_axes([0.12, 0.1, 0.33, 0.7])
+    fig = plt.figure(figsize=(14, 8.4))
+    ax = fig.add_axes([0.14, 0.09, 0.32, 0.72])
     areas = [a for a in s.ALL_AREAS if totals[a]]
     ys = np.arange(len(areas))[::-1]
     vals = [per[a] for a in areas]
