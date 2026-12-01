@@ -381,21 +381,6 @@ theorem HasRegularContacts.exists_dart_colors {G : Graph} {D : PolygonalDrawing 
       (F.color_bend hc x hx e),
     fun d => F.color_vertex hc hR x hx d (RotationSystem.vertex_mem hG d)⟩
 
-private theorem faceColors_of_route_and_sector_colors {r : RotationSystem G}
-    (x : Fin G.edges.length → Bool) (color : Dart G → Bool)
-    (hedge : ∀ e, color (e, false) + color (e, true) = x e)
-    (hsector : ∀ d, color d + color (r.rotate.symm d) = x d.1) :
-    ∃ q : r.Face → Bool, r.faceBoundary q = x := by
-  have edge : ∀ d : Dart G, color d + color d.reverse = x d.1
-    | (e, false) => hedge e
-    | (e, true) => (add_comm _ _).trans (hedge e)
-  refine r.exists_faceColors_of_dartColors x (fun d => color d.reverse) (fun d => ?_) fun d => ?_
-  · have step := add_left_cancel ((add_comm _ _).trans ((edge (r.rotate d).reverse).trans
-      (hsector (r.rotate d).reverse.reverse).symm))
-    simpa only [RotationSystem.faceNext, Dart.reverse_reverse, Equiv.symm_apply_apply] using step
-  · rw [Dart.reverse_reverse, ← Bool.add_eq_xor, add_comm]
-    exact edge d
-
 /-- In a regular polygonal drawing with simple routes and even crossings between
 every distinct edge pair, every vertex-even selection is an actual face boundary
 of the clockwise rotation. -/
@@ -409,7 +394,7 @@ theorem HasRegularContacts.exists_faceColors_of_pairwise_even_crossings
     ∃ q : r.Face → Bool, r.faceBoundary q = x := by
   classical
   obtain ⟨color, he, hsector⟩ := hD.exists_dart_colors hsimple hR hG x hx
-  apply faceColors_of_route_and_sector_colors x color _ hsector
+  apply r.exists_faceColors_of_route_and_sector_colors x color _ hsector
   intro e
   rw [he]
   refine add_eq_left.mpr (Finset.sum_eq_zero fun f _ => ?_)
@@ -431,7 +416,7 @@ theorem IsEmbedding.exists_faceColors {G : Graph} {D : PolygonalDrawing G}
   let F : Frame D := ⟨u, hu, hheight⟩
   have hc := F.contacts_of_embedding hD
   let color (d : Dart G) : Bool := F.color x (D.segmentEnd d)
-  exact faceColors_of_route_and_sector_colors x color (F.color_route_ends hD hc x hx)
+  exact r.exists_faceColors_of_route_and_sector_colors x color (F.color_route_ends hD hc x hx)
     (fun d => F.color_vertex hc hR x hx d (RotationSystem.vertex_mem hG d))
 
 private noncomputable def Frame.rayColor (F : Frame D) (x : Fin G.edges.length → Bool)

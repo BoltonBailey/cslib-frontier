@@ -15,11 +15,13 @@ const V = (() => {
     return String(Math.round(v));
   }
   const int = (v) => Math.round(v).toLocaleString("en-US");
-  // Round tick steps (1, 2, 2.5, 5 × 10^k) and a max that is a multiple of the step.
+  // Round integer tick steps (1, 2, [2.5], 5 × 10^k) and a max that is a multiple of the step.
   function niceTicks(max, count = 4) {
-    const raw = Math.max(max, 1) / count, p = Math.pow(10, Math.floor(Math.log10(raw)));
-    const step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw);
-    return { step, max: Math.ceil(max / step) * step };
+    const top = Math.max(max, 1);
+    const raw = top / count, p = Math.pow(10, Math.floor(Math.log10(raw)));
+    const mults = p < 10 ? [1, 2, 5, 10] : [1, 2, 2.5, 5, 10];
+    const step = Math.max(1, mults.map((m) => m * p).find((s) => s >= raw));
+    return { step, max: Math.ceil(top / step) * step };
   }
   const signed = (v, f = int) => (v > 0 ? "+" : v < 0 ? "−" : "±") + f(Math.abs(v));
   const date = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-US",
@@ -199,7 +201,12 @@ const V = (() => {
       ["prs.html", "Pull requests"],
       ["agents.html", "Workers"],
       ["index.html#charts", "Charts"],
-    ].filter(([href]) => (href !== "prs.html" || meta.prs) && (href !== "agents.html" || meta.agents));
+      [`${meta.apiRoot}stats/`, "Source history"],
+    ].filter(([href]) =>
+      (href !== "prs.html" || meta.prs) &&
+      (href !== "agents.html" || meta.agents) &&
+      (!href.endsWith("stats/") || meta.stats)
+    );
     const siblings = [
       [`${meta.apiRoot}`, "Home"],
       [`${meta.apiRoot}guide/`, "Guide"],
@@ -224,25 +231,53 @@ const V = (() => {
       `<span class="nav-siblings" aria-label="Documentation sections">${siblings.map(([href, lbl]) => `<a href="${href}">${lbl}</a>`).join("")}</span>` +
       `<button class="theme-toggle" type="button" aria-label="Switch light or dark theme">◐ Theme</button>` +
       `</div></div>`;
-    document.body.prepend(h);
+    const topbar = document.getElementById("csf-topbar");
+    if (topbar) topbar.after(h);
+    else document.body.prepend(h);
+
+    const syncBarH = () => {
+      const bh = Math.ceil(h.getBoundingClientRect().height);
+      if (bh > 0) document.documentElement.style.setProperty("--viz-bar-h", bh + "px");
+    };
+    syncBarH();
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncBarH).observe(h);
+    else window.addEventListener("resize", syncBarH);
 
     const btn = h.querySelector(".theme-toggle");
+    const isDark = () => {
+      const cur = document.documentElement.dataset.theme;
+      if (cur === "dark") return true;
+      if (cur === "light") return false;
+      return getComputedStyle(document.documentElement).colorScheme.includes("dark");
+    };
+    const syncThemeBtn = () => {
+      const dark = isDark();
+      btn.textContent = dark ? "☀ Theme" : "◐ Theme";
+      btn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+    };
     let saved = null;
-    try { saved = localStorage.getItem("viz-theme"); } catch (e) { /* storage may be blocked */ }
+    try { saved = localStorage.getItem("viz-theme") || localStorage.getItem("theme"); } catch (e) { /* storage may be blocked */ }
     if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+    syncThemeBtn();
     btn.onclick = () => {
-      const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
-      const next = dark ? "light" : "dark";
+      const next = isDark() ? "light" : "dark";
       document.documentElement.dataset.theme = next;
-      try { localStorage.setItem("viz-theme", next); } catch (e) { /* ignore */ }
+      try {
+        localStorage.setItem("viz-theme", next);
+        localStorage.setItem("theme", next);
+      } catch (e) { /* ignore */ }
       document.dispatchEvent(new Event("themechange"));
     };
+    document.addEventListener("themechange", syncThemeBtn);
+    if (window.matchMedia) {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncThemeBtn);
+    }
 
     const f = document.createElement("footer");
     f.className = "page";
     const commitLink = meta.repoUrl
-      ? `<a href="${meta.repoUrl}/commit/${meta.sha}"><code>${meta.sha.slice(0, 12)}</code></a>`
-      : `<code>${meta.sha.slice(0, 12)}</code>`;
+      ? `<a href="${esc(meta.repoUrl)}/commit/${esc(meta.sha)}"><code>${esc(meta.sha.slice(0, 12))}</code></a>`
+      : `<code>${esc(meta.sha.slice(0, 12))}</code>`;
     f.innerHTML =
       `Built from ${commitLink} (${when(meta.time)}) by <code>tools/viz/build.py</code>. ` +
       (meta.lean

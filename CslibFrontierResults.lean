@@ -45,6 +45,7 @@ import CslibFrontierResults.Entries.Original
 import CslibFrontierResults.Entries.InductiveInference
 import CslibFrontierResults.Entries.SergeevUniqueDisjointness
 import CslibFrontierResults.Entries.DFSWordRAM
+import CslibFrontierResults.Entries.CarterWegman
 import CslibFrontierResults.Entries.ODonnellMargulisRusso
 import CslibFrontierResults.Entries.ODonnellDerandomization
 import CslibFrontierResults.Entries.SanthanamWilliams
@@ -63,6 +64,7 @@ import CslibFrontierResults.Entries.PolynomialHashing
 import CslibFrontierResults.Entries.ODonnellPTFSparsity
 import CslibFrontierResults.Entries.ODonnellPeres
 import CslibFrontierResults.Entries.TwoProverNEXP
+import CslibFrontierResults.Entries.HamPathAny
 import CslibFrontierResults.Entries.Roberts
 import CslibFrontierResults.Entries.SecurityEconomics
 import CslibFrontierResults.Entries.HittingSet
@@ -124,6 +126,7 @@ import CslibFrontierResults.Entries.CBCMAC
 import CslibFrontierResults.Entries.BiddingLanguage
 import CslibFrontierResults.Entries.TallyEquiv
 import CslibFrontierResults.Entries.LogspaceUniformNC
+import CslibFrontierResults.Entries.PartialSynthesis
 import CslibFrontierResults.Entries.ODonnellHammingBall
 import CslibFrontierResults.Entries.AlmostSynchronous
 import CslibFrontierResults.Entries.StringTableConversions

@@ -35,7 +35,9 @@ quadratic growth away from it.
 * `Cslib.CAT0.exists_isBarycenter`, `Cslib.CAT0.IsBarycenter.sum_mul_dist_le`: weighted points
   have barycenters, and barycenters depend `1`-Lipschitz on the points (part (c));
   `Cslib.CAT0.isBarycenter_one_iff` identifies the barycenter with the minimizer of `∑ |yxᵢ|²`.
-* `Cslib.CAT0.exists_proj`: nearest points on nonempty closed convex sets (part (d)).
+* `Cslib.CAT0.MidConvex`, `Cslib.CAT0.midConvex_iff_dist`, `Cslib.CAT0.eq_mid_of_dist`: sets closed
+  under midpoints, equivalently under points with the distances of a midpoint.
+* `Cslib.CAT0.exists_proj`: nearest points on nonempty closed `MidConvex` sets (part (d)).
 * `Cslib.CompleteCAT0Space.piLp` (in `Basic`): finite `ℓ²` products (part (e)).
 * `Cslib.CAT0.dist_sq_of_flat`: distances in flat rectangles (part (f)).
 
@@ -52,13 +54,31 @@ namespace Cslib.CAT0
 
 variable {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y]
 
+/-! ### Midpoints and convex sets -/
+
+/-- A point at half the distance from both ends is the midpoint. -/
+theorem eq_mid_of_dist {x v m : Y} (h1 : dist x m = dist x v / 2) (h2 : dist m v = dist x v / 2) :
+    m = mid x v :=
+  (isPointAt_mid x v).eq_of_dist (by linarith) (by linarith)
+
+/-- A set is *convex* if it contains the midpoint of any two of its points. -/
+@[expose] def MidConvex (F : Set Y) : Prop :=
+  ∀ x ∈ F, ∀ v ∈ F, mid x v ∈ F
+
+/-- A set is convex exactly when it contains every point with the distances of a midpoint of two of
+its points: such a point is the midpoint (`Cslib.CAT0.eq_mid_of_dist`). -/
+theorem midConvex_iff_dist {F : Set Y} : MidConvex F ↔
+    ∀ x ∈ F, ∀ v ∈ F, ∀ m, dist x m = dist x v / 2 → dist m v = dist x v / 2 → m ∈ F :=
+  ⟨fun hF x hx v hv _ h1 h2 => eq_mid_of_dist h1 h2 ▸ hF x hx v hv,
+    fun h x hx v hv => h x hx v hv _ (dist_mid_left x v) (dist_mid_right x v)⟩
+
 /-- The minimization principle. Let `C` be nonempty, closed and closed under midpoints, and let
 `Θ ≥ 0` be continuous with `Θ(m) ≤ ½Θ(x) + ½Θ(v) − (c/4)|xv|²` for the midpoint `m` of
 `x, v ∈ C`, where `c > 0`. Then some `b ∈ C` has `Θ(b) + c|yb|² ≤ Θ(y)` for every `y ∈ C`.
 Minimizing sequences are Cauchy by the convexity; their limit is compared with the midpoints
 towards `y`. -/
 theorem exists_add_mul_dist_sq_le (C : Set Y) (hC : IsClosed C) (hne : C.Nonempty)
-    (hmem : ∀ x ∈ C, ∀ v ∈ C, mid x v ∈ C) (Θ : Y → ℝ) (hΘ : Continuous Θ)
+    (hmem : MidConvex C) (Θ : Y → ℝ) (hΘ : Continuous Θ)
     (hΘ0 : ∀ x, 0 ≤ Θ x) {c : ℝ} (hc : 0 < c)
     (hconv : ∀ x ∈ C, ∀ v ∈ C, Θ (mid x v) ≤ (Θ x + Θ v) / 2 - c / 4 * dist x v ^ 2) :
     ∃ b ∈ C, ∀ y ∈ C, Θ b + c * dist y b ^ 2 ≤ Θ y := by
@@ -280,15 +300,12 @@ theorem isBarycenter_one_iff {n : ℕ} (hn : 0 < n) (x : Fin n → Y) (b : Y) :
 /-! ### Projections (part (d)) -/
 
 /-- **Part (d).** A nonempty closed convex set `F` has a nearest point `P` to every `y`, with
-`|yP|² + |Pq|² ≤ |yq|²` for `q ∈ F`. Here a set is convex if it contains every point with the
-distances of a midpoint of two of its points. -/
-theorem exists_proj (F : Set Y) (hF : IsClosed F) (hne : F.Nonempty)
-    (hconv : ∀ x ∈ F, ∀ v ∈ F, ∀ m, dist x m = dist x v / 2 → dist m v = dist x v / 2 → m ∈ F)
+`|yP|² + |Pq|² ≤ |yq|²` for `q ∈ F`. -/
+theorem exists_proj (F : Set Y) (hF : IsClosed F) (hne : F.Nonempty) (hconv : MidConvex F)
     (y : Y) :
     ∃ P ∈ F, (∀ q ∈ F, dist y P ≤ dist y q) ∧
       ∀ q ∈ F, dist y P ^ 2 + dist P q ^ 2 ≤ dist y q ^ 2 := by
-  obtain ⟨P, hP, h⟩ := exists_add_mul_dist_sq_le F hF hne
-    (fun x hx v hv => hconv x hx v hv _ (dist_mid_left x v) (dist_mid_right x v))
+  obtain ⟨P, hP, h⟩ := exists_add_mul_dist_sq_le F hF hne hconv
     (fun q => dist y q ^ 2) (by fun_prop) (fun _ => sq_nonneg _) one_pos
     (fun x _ v _ => by linarith [dist_mid_sq_le x v y])
   have h' (q : Y) (hq : q ∈ F) : dist y P ^ 2 + dist P q ^ 2 ≤ dist y q ^ 2 := by

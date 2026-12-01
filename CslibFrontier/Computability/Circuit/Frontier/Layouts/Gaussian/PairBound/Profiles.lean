@@ -244,78 +244,28 @@ private theorem h243_int :
 private def diffToFin3 (a b : ℕ) : Fin 3 :=
   if b + 1 = a then 0 else if b = a then 1 else 2
 
+private theorem diffToFin3_sub {a b : ℕ} (h : b ≤ a + 1 ∧ a ≤ b + 1) :
+    ((diffToFin3 a b : ℕ) : ℤ) - 1 = (b : ℤ) - a := by
+  unfold diffToFin3
+  split_ifs <;> simp only [Fin.coe_ofNat_eq_mod, Nat.reduceMod, Nat.cast_zero, Nat.cast_one,
+    Nat.cast_ofNat] <;> omega
+
+private theorem pkInt_cast_sub {du dw : ℕ} (k : Fin 5) (hk : (k : ℤ) - 2 = (dw : ℤ) - du) :
+    (pkInt k : ℝ) = (7071 : ℝ) ^ 2 * (10000 : ℝ) ^ 2 * rawRatio ^ dw / rawRatio ^ du := by
+  have hr := rawRatio_pos
+  rw [pkInt_cast k, hk, zpow_sub₀ hr.ne', zpow_natCast, zpow_natCast]
+  ring
+
 private theorem pkInt_step {du dw : ℕ} (h : dw ≤ du + 1 ∧ du ≤ dw + 1) :
     (pkInt ⟨(diffToFin3 du dw : ℕ) + 1, by omega⟩ : ℝ) =
-      (7071 : ℝ) ^ 2 * (10000 : ℝ) ^ 2 * rawRatio ^ dw / rawRatio ^ du := by
-  have hr := rawRatio_pos
-  unfold diffToFin3
-  split_ifs with h1 h2
-  · subst h1
-    change (pkInt 1 : ℝ) = _
-    rw [pkInt_cast 1, show ((1 : Fin 5) : ℤ) - 2 = -1 by decide, zpow_neg_one]
-    field_simp; ring
-  · subst h2
-    change (pkInt 2 : ℝ) = _
-    rw [pkInt_cast 2, show ((2 : Fin 5) : ℤ) - 2 = 0 by decide, zpow_zero, mul_one]
-    field_simp
-  · have h3 : dw = du + 1 := by omega
-    subst h3
-    change (pkInt 3 : ℝ) = _
-    rw [pkInt_cast 3, show ((3 : Fin 5) : ℤ) - 2 = 1 by decide, zpow_one]
-    field_simp; ring
+      (7071 : ℝ) ^ 2 * (10000 : ℝ) ^ 2 * rawRatio ^ dw / rawRatio ^ du :=
+  pkInt_cast_sub _ (by have := diffToFin3_sub h; dsimp only; omega)
 
 private theorem pkInt_two_step {du dv dw : ℕ}
     (huv : dv ≤ du + 1 ∧ du ≤ dv + 1) (hvw : dw ≤ dv + 1 ∧ dv ≤ dw + 1) :
     (pkInt ⟨(diffToFin3 du dv : ℕ) + (diffToFin3 dv dw : ℕ), by omega⟩ : ℝ) =
-      (7071 : ℝ) ^ 2 * (10000 : ℝ) ^ 2 * rawRatio ^ dw / rawRatio ^ du := by
-  have hr := rawRatio_pos
-  unfold diffToFin3
-  split_ifs
-  · have heq : du = dw + 2 := by omega
-    subst heq
-    change (pkInt 0 : ℝ) = _
-    rw [pkInt_cast 0, show ((0 : Fin 5) : ℤ) - 2 = -2 by decide, pow_add]
-    norm_num [zpow_neg, rawRatio]; field_simp; norm_num
-  · have heq : du = dw + 1 := by omega
-    subst heq
-    change (pkInt 1 : ℝ) = _
-    rw [pkInt_cast 1, show ((1 : Fin 5) : ℤ) - 2 = -1 by decide, zpow_neg_one]
-    field_simp; ring
-  · have heq : dw = du := by omega
-    subst heq
-    change (pkInt 2 : ℝ) = _
-    rw [pkInt_cast 2, show ((2 : Fin 5) : ℤ) - 2 = 0 by decide, zpow_zero, mul_one]
-    field_simp
-  · have heq : du = dw + 1 := by omega
-    subst heq
-    change (pkInt 1 : ℝ) = _
-    rw [pkInt_cast 1, show ((1 : Fin 5) : ℤ) - 2 = -1 by decide, zpow_neg_one]
-    field_simp; ring
-  · have heq : dw = du := by omega
-    subst heq
-    change (pkInt 2 : ℝ) = _
-    rw [pkInt_cast 2, show ((2 : Fin 5) : ℤ) - 2 = 0 by decide, zpow_zero, mul_one]
-    field_simp
-  · have heq : dw = du + 1 := by omega
-    subst heq
-    change (pkInt 3 : ℝ) = _
-    rw [pkInt_cast 3, show ((3 : Fin 5) : ℤ) - 2 = 1 by decide, zpow_one]
-    field_simp; ring
-  · have heq : dw = du := by omega
-    subst heq
-    change (pkInt 2 : ℝ) = _
-    rw [pkInt_cast 2, show ((2 : Fin 5) : ℤ) - 2 = 0 by decide, zpow_zero, mul_one]
-    field_simp
-  · have heq : dw = du + 1 := by omega
-    subst heq
-    change (pkInt 3 : ℝ) = _
-    rw [pkInt_cast 3, show ((3 : Fin 5) : ℤ) - 2 = 1 by decide, zpow_one]
-    field_simp; ring
-  · have heq : dw = du + 2 := by omega
-    subst heq
-    change (pkInt 4 : ℝ) = _
-    rw [pkInt_cast 4, show ((4 : Fin 5) : ℤ) - 2 = 2 by decide, pow_add]
-    norm_num [rawRatio]; field_simp; norm_num
+      (7071 : ℝ) ^ 2 * (10000 : ℝ) ^ 2 * rawRatio ^ dw / rawRatio ^ du :=
+  pkInt_cast_sub _ (by have := diffToFin3_sub huv; have := diffToFin3_sub hvw; dsimp only; omega)
 
 private theorem starEntry_eq {du dw : ℕ} (h : dw ≤ du + 1 ∧ du ≤ dw + 1) :
     (starEntry (diffToFin3 du dw) : ℝ) =
@@ -1118,18 +1068,15 @@ private theorem isAdmissiblePair_rawEdgeVector [Finite E] (hloop : G.Loopless)
     have hsum_ext := sum_le_sum hext_pt
     rw [sum_neg_distrib, ← mul_sum] at hsum_ext
     conv at hsum_ext => rhs; rw [sum_add_distrib, sum_add_distrib, sum_add_distrib]
-    have hexta : ∑ z ∈ extBall G R (G.src e), rawSum G rawRatio R (f 0) z ^ 2 ≤
-        360 * (2 * rawRatio ^ 2) ^ (R - 3) := by
-      classical exact sum_ext_rawSum_sq_le hloop hdeg hR (G.src e) hu_self h0
-    have hextb : ∑ z ∈ extBall G R (G.src e), rawSum G rawRatio R (f 1) z ^ 2 ≤
-        360 * (2 * rawRatio ^ 2) ^ (R - 3) := by
-      classical exact sum_ext_rawSum_sq_le hloop hdeg hR (G.src e) hu_self h1
-    have hextc : ∑ z ∈ extBall G R (G.src e), rawSum G rawRatio R (f 2) z ^ 2 ≤
-        360 * (2 * rawRatio ^ 2) ^ (R - 3) := by
-      classical exact sum_ext_rawSum_sq_le hloop hdeg hR (G.src e) huv_ed h2
-    have hextd : ∑ z ∈ extBall G R (G.src e), rawSum G rawRatio R (f 3) z ^ 2 ≤
-        360 * (2 * rawRatio ^ 2) ^ (R - 3) := by
-      classical exact sum_ext_rawSum_sq_le hloop hdeg hR (G.src e) huv_ed h3
+    have hext_of {w : V} {e' : E} (hw : G.toSimpleGraph.edist (G.src e) w ≤ 1)
+        (he' : e' ∈ G.incidenceSet w) :
+        ∑ z ∈ extBall G R (G.src e), rawSum G rawRatio R e' z ^ 2 ≤
+          360 * (2 * rawRatio ^ 2) ^ (R - 3) := by
+      classical exact sum_ext_rawSum_sq_le hloop hdeg hR (G.src e) hw he'
+    have hexta := hext_of hu_self h0
+    have hextb := hext_of hu_self h1
+    have hextc := hext_of huv_ed h2
+    have hextd := hext_of huv_ed h3
     have hna := one_le_norm_rawSum (G := G) hq0 R (f 0)
     have hnb := one_le_norm_rawSum (G := G) hq0 R (f 1)
     have hnc := one_le_norm_rawSum (G := G) hq0 R (f 2)

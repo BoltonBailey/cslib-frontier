@@ -35,7 +35,7 @@ example : IsPointAt (0 : ℝ) 4 (1 / 4) 1 :=
 /-- The projection onto the closed convex set `[1, 2]` of `5` is a nearest point. -/
 example : ∃ P ∈ Set.Icc (1 : ℝ) 2, ∀ q ∈ Set.Icc (1 : ℝ) 2, dist 5 P ≤ dist 5 q := by
   obtain ⟨P, hP, h, -⟩ := exists_proj (Set.Icc (1 : ℝ) 2) isClosed_Icc ⟨1, by norm_num⟩
-    (fun x hx v hv m h1 h2 => by
+    (midConvex_iff_dist.2 fun x hx v hv m h1 h2 => by
       rw [Real.dist_eq, Real.dist_eq] at h1 h2
       constructor <;> cases abs_cases (x - m) <;> cases abs_cases (m - v) <;>
         cases abs_cases (x - v) <;> linarith [hx.1, hx.2, hv.1, hv.2])

@@ -1048,6 +1048,7 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         self.assertIn("instances-for-list-KeptType", compacted)
         self.assertNotIn("mathjax", compacted)
         self.assertIn("const SITE_ROOT=\"../../\";", compacted)
+        self.assertIn("form.action='../../search.html';", compacted)
 
         math_out = (self.docs / "CslibFrontier/A/Math.html").read_text()
         self.assertIn("mathjax-config.js", math_out)
@@ -1066,6 +1067,23 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
             check_docs.trim_output()
         self.assertEqual((self.docs / "CslibFrontier/A/Mod.html").read_text(), compacted)
         self.assertEqual((self.docs / "style.css").read_text(), css_once)
+
+    def test_compact_docgen_page_preserves_parent_dirs_in_search_form_action(self):
+        cases = (
+            ("api.html", "./", "./"),
+            ("CslibFrontier/A.html", "../", "../"),
+            ("CslibFrontier/A.html", ".././", "../"),
+            ("CslibFrontier/A/B/C.html", "../../../", "../../../"),
+            ("CslibFrontier/A/B/C.html", "../../.././", "../../../"),
+        )
+        for rel_page, raw_prefix, expected_prefix in cases:
+            raw = (
+                f'<button id="search_button" '
+                f"onclick=\"javascript: form.action='{raw_prefix}search.html';\">Search</button>"
+            )
+            once = check_docs.compact_docgen_page(rel_page, raw)
+            self.assertIn(f"form.action='{expected_prefix}search.html';", once, (rel_page, raw_prefix))
+            self.assertEqual(check_docs.compact_docgen_page(rel_page, once), once)
 
     def test_unbalanced_spans_fall_back_safely_and_trim_only_skips_check_output(self):
         raw = '<div><span class="fn">x</span></span></div>'

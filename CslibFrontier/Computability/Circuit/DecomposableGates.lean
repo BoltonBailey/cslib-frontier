@@ -306,4 +306,13 @@ theorem Program.isDecomposableAt_simulateProgram (p : Program σ n g)
 
 end Simulation
 
+/-- A gate without arguments, such as a constant, is reached by no input. -/
+theorem Program.wireSupport_gate_last_of_arity_eq_zero (p : Program σ n g) (line : Line σ n g)
+    (h : σ.Arity line.op = 0) : (p.gate line).wireSupport (Wire.gate (Fin.last g)) = ∅ := by
+  rw [Program.wireSupport_gate_last]
+  ext i
+  simp only [Line.mem_inputSupport, Finset.notMem_empty, iff_false, not_exists]
+  intro a
+  exact (Fin.cast h a).elim0
+
 end Cslib.Circuits

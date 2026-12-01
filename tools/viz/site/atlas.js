@@ -160,6 +160,7 @@
       }
       syncUi();
       recomputeMatches();
+      renderInspector();
       pushHash();
       scheduleDraw();
     };
@@ -582,17 +583,24 @@
     if (!inspector) return;
     if (state.sel == null || !mods[state.sel]) {
       const topSubs = subs.filter((s) => (!state.area || s.area === state.area) && s.name !== "(root)")
-        .sort((a, b) => b.code - a.code).slice(0, 10);
+        .sort((a, b) => b.code - a.code || b.modules - a.modules).slice(0, 10);
       inspector.innerHTML =
         `<h3 style="margin:0 0 4px">${state.area ? `${key(state.area)}${esc(state.area)}` : "Explore the atlas"}</h3>` +
         `<p class="small" style="margin:0 0 10px">Click any module dot to inspect its metrics and hop along its imports, or pick a province below to zoom in.</p>` +
-        `<div class="section-title">Largest provinces${state.area ? ` in ${esc(state.area)}` : ""}</div>` +
+        `<div class="section-title">Largest provinces${state.area ? ` in ${esc(state.area)}` : ""} (by LOC)</div>` +
         `<div class="subarea-list">` +
-        topSubs.map((s) =>
-          `<div class="subarea-row">` +
-          `<a href="#sub=${encodeURIComponent(s.name)}" data-sub="${s.idx}">${key(s.area)}${esc(s.name)}</a>` +
-          `<span></span><span class="small muted num">${int(s.modules)}m</span></div>`
-        ).join("") + `</div>` +
+        topSubs.map((s) => {
+          const isAreaTop = s.name === s.area;
+          const label = isAreaTop
+            ? `${esc(s.area)} <span class="muted">(top-level)</span>`
+            : state.area
+              ? esc(s.short)
+              : `${esc(s.short)} <span class="muted">${esc(s.area)}</span>`;
+          const tip = `${s.name}: ${int(s.code)} LOC · ${int(s.modules)} modules`;
+          return `<div class="subarea-row atlas-prov-row">` +
+            `<a href="#sub=${encodeURIComponent(s.name)}" data-sub="${s.idx}" title="${esc(tip)}">${key(s.area)}${label}</a>` +
+            `<span class="small muted num">${human(s.code)} · ${int(s.modules)}m</span></div>`;
+        }).join("") + `</div>` +
         (state.area
           ? `<div class="area-footer"><a href="areas.html#area=${encodeURIComponent(state.area)}">Area card →</a>` +
             `<a href="modules.html#area=${encodeURIComponent(state.area)}">Modules →</a>` +
@@ -642,13 +650,17 @@
         ? `<div class="namelist" style="flex-direction:column">${deps.map((d) =>
             `<a href="#m=${encodeURIComponent(mods[d].name)}" data-sel="${d}">${key(mods[d].area)}${esc(mods[d].name)}</a>`
           ).join("")}</div>`
-        : `<p class="empty">None.</p>`) +
+        : m.imports > 0
+          ? `<p class="empty">Only omitted base imports (e.g. <code>Init</code>) — <a href="modules.html#m=${encodeURIComponent(m.name)}">open module view</a>.</p>`
+          : `<p class="empty">None.</p>`) +
       `<div class="section-title">Sample importers (amber · ${int(m.importers)} total)</div>` +
       (imrs.length
         ? `<div class="namelist" style="flex-direction:column">${imrs.slice(0, 6).map((d) =>
             `<a href="#m=${encodeURIComponent(mods[d].name)}" data-sel="${d}">${key(mods[d].area)}${esc(mods[d].name)}</a>`
           ).join("")}</div>`
-        : `<p class="empty">None.</p>`);
+        : m.importers > 0
+          ? `<p class="empty">Not in top-6 preview edges — <a href="modules.html#m=${encodeURIComponent(m.name)}">open module view</a> for all ${int(m.importers)}.</p>`
+          : `<p class="empty">None.</p>`);
 
     document.getElementById("ins-close").onclick = () => {
       state.sel = null;

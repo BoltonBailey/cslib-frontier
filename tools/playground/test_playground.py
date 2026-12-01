@@ -39,6 +39,9 @@ class PlaygroundBuildTests(unittest.TestCase):
             self.assertIn("differential-tested JavaScript mirror", index_html)
             self.assertIn("live.lean-lang.org", index_html)
             self.assertIn('id="theme-toggle"', index_html)
+            self.assertIn('href="../api.html"', index_html)
+            css = (out / "playground.css").read_text(encoding="utf-8")
+            self.assertIn('html[data-csf-surface="subsite"] header.top { display: none; }', css)
             for lab_id in ("sql", "reductions", "sat", "streaming", "matching"):
                 self.assertIn(f'data-lab="{lab_id}"', index_html)
 
@@ -116,6 +119,8 @@ class PlaygroundBuildTests(unittest.TestCase):
         shell_js = (pg.ASSETS / "playground.js").read_text(encoding="utf-8")
         self.assertIn('localStorage.getItem("viz-theme")', shell_js)
         self.assertIn('localStorage.setItem("viz-theme"', shell_js)
+        self.assertIn('localStorage.setItem("theme"', shell_js)
+        self.assertIn('new Event("themechange")', shell_js)
 
         # Ensure no CDN/external stylesheet or script URLs appear anywhere in CSS/JS assets.
         for name in pg.ASSET_FILES:

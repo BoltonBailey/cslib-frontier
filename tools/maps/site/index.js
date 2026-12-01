@@ -38,7 +38,7 @@
       href: "crypto.html",
       title: "Cryptographic Assumptions & Security",
       color: "var(--s1)",
-      desc: "All CI-checked hardness assumptions across 11 inventory sections, linked to security theorems, non-vacuity tests, flagship schemes (ML-KEM, ML-DSA, SLH-DSA, HQC, FHE, Garbling, UC), and advisory baselines.",
+      desc: `All CI-checked hardness assumptions across ${d.crypto.sections} inventory sections, linked to security theorems, non-vacuity tests, flagship schemes (ML-KEM, ML-DSA, SLH-DSA, HQC, FHE, Garbling, UC), and advisory baselines.`,
       pills: [
         `${M.int(d.crypto.assumptions)} assumptions`,
         `${M.int(d.crypto.withNonvacuity)} non-vacuity tests`,
@@ -72,7 +72,7 @@
       href: "blueprints.html",
       title: "Live Landmark Blueprints",
       color: "var(--s5)",
-      desc: "Priority landmark queue, optional mega-projects, 11 active programs, and per-area roadmap directions cross-referenced with live module and theorem counts already landed in CslibFrontier.",
+      desc: `Priority landmark queue, optional mega-projects, ${d.blueprints.programs} active programs, and per-area roadmap directions cross-referenced with live module and theorem counts already landed in CslibFrontier.`,
       pills: [
         `${d.blueprints.landmarks} priority landmarks`,
         `${d.blueprints.programs} programs`,

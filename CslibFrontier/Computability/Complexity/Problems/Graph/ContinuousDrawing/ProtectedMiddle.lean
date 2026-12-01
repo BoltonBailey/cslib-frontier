@@ -49,14 +49,20 @@ theorem DiskCuts.innerContact_sub_vertex (cuts : D.DiskCuts) (d : G.Dart) :
       (1 / 4 : ℝ) • (cuts.contact d - D.vertex d.vertex) := by
   rw [innerContact, AffineMap.lineMap_apply_module', add_sub_cancel_right]
 
+/-- The inner contact lies one quarter of the disk radius from its vertex. -/
+theorem DiskCuts.dist_innerContact_vertex (cuts : D.DiskCuts) (d : G.Dart) :
+    dist (cuts.innerContact d) (D.vertex d.vertex) = cuts.radius d.vertex / 4 := by
+  rw [dist_eq_norm, cuts.innerContact_sub_vertex, norm_smul,
+    Real.norm_of_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 4), ← dist_eq_norm,
+    Metric.mem_sphere.mp (cuts.contact_mem_sphere d)]
+  ring
+
 /-- The inner contact lies strictly away from its declared vertex. -/
 theorem DiskCuts.innerContact_ne_vertex (cuts : D.DiskCuts) (d : G.Dart)
     (hd : d.vertex ∈ G.vertices) : cuts.innerContact d ≠ D.vertex d.vertex := by
-  intro he
-  have hn := (cuts.contact_ne_vertex d hd).symm
-  have ht : (1 / 4 : ℝ) = 0 :=
-    AffineMap.lineMap_injective ℝ hn (he.trans (AffineMap.lineMap_apply_zero _ _).symm)
-  norm_num at ht
+  apply dist_pos.mp
+  rw [cuts.dist_innerContact_vertex]
+  exact div_pos (cuts.radius_pos _ hd) (by norm_num)
 
 private theorem inner_mem_radial (cuts : D.DiskCuts) (d : G.Dart) :
     cuts.innerContact d ∈ cuts.radialSegment d :=
@@ -76,9 +82,7 @@ private theorem inner_subset_halfDisk (cuts : D.DiskCuts) (d : G.Dart)
     cuts.innerSegment d ⊆ Metric.closedBall (D.vertex d.vertex) (cuts.radius d.vertex / 2) := by
   have hp := cuts.radius_pos _ hd
   apply (convex_closedBall _ _).segment_subset (Metric.mem_closedBall_self (by positivity))
-  rw [Metric.mem_closedBall, dist_eq_norm, cuts.innerContact_sub_vertex, norm_smul,
-    Real.norm_of_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 4), ← dist_eq_norm]
-  have hr := Metric.mem_sphere.mp (cuts.contact_mem_sphere d)
+  rw [Metric.mem_closedBall, cuts.dist_innerContact_vertex]
   linarith
 
 private theorem outer_mem_iff (cuts : D.DiskCuts) (d : G.Dart) {z : ℂ} :

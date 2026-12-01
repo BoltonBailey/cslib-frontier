@@ -839,7 +839,7 @@ theorem holds_of_runTop {F : List PBConstr} {pres : List ℕ} {steps : List TopS
     simp only [proj, List.getElem?_map, List.getElem?_idxOf hx, Option.map_some,
       Option.some.injEq] at this
     exact this.symm
-  · simp [hlog] at hm
+  · simp [hlog, logCount] at hm
 
 theorem push_push (e : ProofLog) (a b : List TopStep) (m k m' k' : ℕ) :
     (e.push a m k).push b m' k' = e.push (a ++ b) (m + m') (k + k') := by
@@ -1002,6 +1002,193 @@ theorem lit_of {σ : ℕ → Bool} {K : List (Literal ℕ)} (h : Consistent σ K
     {b : Bool} (hl : (v, b) ∈ K) : σ v = b := by
   simpa using h _ hl
 
+private theorem vars_clause {ls : List (Literal ℕ)} {x : ℕ} (h : x ∈ (clause ls).vars) :
+    ∃ l ∈ ls, l.1 = x := by
+  simpa [clause, PBConstr.vars, List.map_map] using h
+
+/-- A `rup` step for a clause with antecedent `D` starts from `D` and the negated literals. -/
+private theorem rup_clause_append {db : List (ℕ × PBConstr)} {D ls : List (Literal ℕ)}
+    {hs : List Hint}
+    (h : RupOk db (clause (D.map Std.Sat.Literal.negate ++ ls)).negate hs
+      (D ++ ls.map Std.Sat.Literal.negate)) :
+    rup db (clause (D.map Std.Sat.Literal.negate ++ ls)) (.neg :: hs) = true :=
+  rup_clause (by
+    rwa [List.map_append, List.map_map,
+      show Std.Sat.Literal.negate ∘ Std.Sat.Literal.negate = id from funext negate_negate,
+      List.map_id, List.append_nil])
+
+/-- A list of database-id hints, each deriving one literal from `K₀`. -/
+private theorem RupOk.id_imps {α : Type*} {db : List (ℕ × PBConstr)} {neg : PBConstr}
+    {K₀ : List (Literal ℕ)} {rest : List Hint} (xs : List α) (hint : α → ℕ)
+    (lit : α → Literal ℕ) {K : List (Literal ℕ)} (hK : ∀ l ∈ K₀, l ∈ K)
+    (hx : ∀ x ∈ xs, ∃ c : PBConstr, lookup db (hint x) = some c.normalize ∧
+      ∀ σ, Consistent σ K₀ → c.normalize.Holds σ → Literal.eval σ (lit x) = true)
+    (hrest : RupOk db neg rest (xs.map lit ++ K)) :
+    RupOk db neg (xs.map (fun x => .id (hint x)) ++ rest) K := by
+  have h := RupOk.imps (db := db) (neg := neg) (K₀ := K₀) (rest := rest)
+    (xs.map fun x => (Hint.id (hint x), lit x)) K hK
+    (fun y hy => by
+      obtain ⟨x, hx', rfl⟩ := List.mem_map.1 hy
+      obtain ⟨c, hc, hsem⟩ := hx x hx'
+      exact ⟨c.normalize, hc, nodup_termVar_normalize _, hsem⟩)
+    (by rwa [List.map_map])
+  rwa [List.map_map] at h
+
+/-- Under `D`, a normalized clause `D ⇒ ⋁ ls` implies one of `ls`. -/
+private theorem holds_clause_negD {D ls : List (Literal ℕ)} {σ : ℕ → Bool}
+    (hD : Consistent σ D)
+    (hc : (clause (D.map Std.Sat.Literal.negate ++ ls)).normalize.Holds σ) :
+    ∃ l ∈ ls, Literal.eval σ l = true := by
+  rw [holds_normalize, holds_clause] at hc
+  obtain ⟨l, hl, hev⟩ := hc
+  rcases List.mem_append.1 hl with hl | hl
+  · obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hl
+    simp [Literal.eval_negate, hD m hm] at hev
+  · exact ⟨l, hl, hev⟩
+
+/-- Under `D`, a normalized clause `D ⇒ lit` implies `lit`. -/
+private theorem holds_clause_negD_singleton {D : List (Literal ℕ)} {lit : Literal ℕ}
+    {σ : ℕ → Bool} (hD : Consistent σ D)
+    (hc : (clause (D.map Std.Sat.Literal.negate ++ [lit])).normalize.Holds σ) :
+    Literal.eval σ lit = true := by
+  obtain ⟨l, hl, hev⟩ := holds_clause_negD hD hc
+  simp only [List.mem_singleton] at hl
+  rwa [← hl]
+
+/-- Under `D`, a normalized clause `D ⇒ ¬v` makes `v` false. -/
+private theorem holds_clause_negD_false {D : List (Literal ℕ)} {v : ℕ} {σ : ℕ → Bool}
+    (hD : Consistent σ D)
+    (hc : (clause (D.map Std.Sat.Literal.negate ++ [(v, false)])).normalize.Holds σ) :
+    σ v = false := by
+  simpa using holds_clause_negD_singleton hD hc
+
+/-- A clause `D ⇒ ¬v` holds exactly when `D` forces `v` false. -/
+private theorem holds_clause_negD_iff (D : List (Literal ℕ)) (v : ℕ) (σ : ℕ → Bool) :
+    (clause (D.map Std.Sat.Literal.negate ++ [(v, false)])).Holds σ ↔
+      (Consistent σ D → σ v = false) := by
+  rw [holds_clause]
+  constructor
+  · rintro ⟨l, hl, hev⟩ hD
+    rcases List.mem_append.1 hl with hl | hl
+    · obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hl
+      simp [Literal.eval_negate, hD m hm] at hev
+    · simp only [List.mem_singleton] at hl; subst hl; simpa using hev
+  · intro h
+    by_contra hne
+    push Not at hne
+    have hD : Consistent σ D := fun l hl => by
+      have := hne l.negate (List.mem_append_left _ (List.mem_map_of_mem hl))
+      simpa [Literal.eval_negate] using this
+    have := hne (v, false) (List.mem_append_right _ (List.mem_singleton_self _))
+    simp [h hD] at this
+
+/-- Under `D` and the falsity of every node's state variable in `L`, the at-least-one clause
+`D ⇒ ⋁ S_u` fails. -/
+private theorem alo_conflict_clause {β : Type*} {D : List (Literal ℕ)} {L : List β}
+    (nodeS : β → ℕ) {σ : ℕ → Bool} (hD : Consistent σ D) (hL : ∀ u ∈ L, σ (nodeS u) = false) :
+    ¬ (clause (D.map Std.Sat.Literal.negate ++ L.map fun u => (nodeS u, true))).normalize.Holds
+      σ := by
+  intro hc
+  obtain ⟨l, hl, hev⟩ := holds_clause_negD hD hc
+  obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hl
+  simp [hL u hu] at hev
+
+/-- All variables of `clause (D.map negate ++ ls)` are below `M` when those of `D` and `ls`
+are. -/
+private theorem vars_clause_append {D ls : List (Literal ℕ)} {v M : ℕ}
+    (hD : ∀ l ∈ D, l.1 < M) (hls : ∀ l ∈ ls, l.1 < M)
+    (hv : v ∈ (clause (D.map Std.Sat.Literal.negate ++ ls)).vars) : v < M := by
+  obtain ⟨l, hl, rfl⟩ := vars_clause hv
+  rcases List.mem_append.1 hl with hl | hl
+  · obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hl
+    simpa [Std.Sat.Literal.negate] using hD m hm
+  · exact hls l hl
+
+/-- Close a `RupOk` run from hints each falsifying a node `uVar o` and an at-least-one clause over
+`L = outs.map uVar`. -/
+private theorem rupOk_outs_alo {α β : Type*} {db : List (ℕ × PBConstr)} {neg : PBConstr}
+    {D K : List (Literal ℕ)} {L : List β} {outs : List α} {alo : ℕ}
+    (nodeS : β → ℕ) (uVar : α → β) (hintId : α → ℕ) (hmap : outs.map uVar = L)
+    (hD : ∀ l ∈ D, l ∈ K)
+    (houts : ∀ o ∈ outs, ∃ c : PBConstr, lookup db (hintId o) = some c.normalize ∧
+      ∀ σ, Consistent σ K → c.normalize.Holds σ → σ (nodeS (uVar o)) = false)
+    (halo : lookup db alo =
+      some (clause (D.map Std.Sat.Literal.negate ++ L.map fun u => (nodeS u, true))).normalize) :
+    RupOk db neg (outs.map (fun o => .id (hintId o)) ++ [.id alo]) K := by
+  refine RupOk.id_imps (K₀ := K) outs hintId (fun o => (nodeS (uVar o), false)) (fun _ hl => hl)
+    (fun o ho => by
+      obtain ⟨c, hc, hsem⟩ := houts o ho
+      exact ⟨c, hc, fun σ hσ hcσ => by simpa using hsem σ hσ hcσ⟩) ?_
+  refine RupOk.id_conflict halo (nodup_termVar_normalize _) fun σ hσ =>
+    alo_conflict_clause nodeS (fun m hm => hσ m (List.mem_append_right _ (hD m hm))) fun u hu => ?_
+  rw [← hmap] at hu
+  obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hu
+  exact lit_of hσ (v := nodeS (uVar o)) (b := false)
+    (List.mem_append_left _ (List.mem_map.2 ⟨o, ho, rfl⟩))
+
+/-- Derive the at-least-one clause of the next layer by RUP from the successor clauses and the
+previous layer's at-least-one clause. -/
+private theorem rup_alo_clause {α β : Type*} {db : List (ℕ × PBConstr)}
+    {D : List (Literal ℕ)} {L L' : List β} {outs : List α} {alo : ℕ}
+    (nodeS : β → ℕ) (uVar : α → β) (succId : α → ℕ) (hmap : outs.map uVar = L)
+    (hsucc : ∀ o ∈ outs, ∃ c : PBConstr, lookup db (succId o) = some c.normalize ∧
+      ∀ σ, Consistent σ (D ++ L'.map fun u => (nodeS u, false)) →
+        c.normalize.Holds σ → σ (nodeS (uVar o)) = false)
+    (halo : lookup db alo =
+      some (clause (D.map Std.Sat.Literal.negate ++ L.map fun u => (nodeS u, true))).normalize) :
+    rup db (clause (D.map Std.Sat.Literal.negate ++ L'.map fun u => (nodeS u, true)))
+      (.neg :: outs.map (fun o => .id (succId o)) ++ [.id alo]) = true := by
+  refine rup_clause_append ?_
+  rw [List.map_map]
+  exact rupOk_outs_alo nodeS uVar succId hmap (fun _ hl => List.mem_append_left _ hl) hsucc halo
+
+/-- Derive `D ⇒ lit` by RUP from hints implying `(tgt x, false)` and a final conflicting
+hint. -/
+private theorem rup_dead_clause {α : Type*} {db : List (ℕ × PBConstr)}
+    {D : List (Literal ℕ)} {lit : Literal ℕ} {xs : List α} (hint : α → ℕ) (tgt : α → ℕ)
+    {last : ℕ}
+    (hx : ∀ x ∈ xs, ∃ c : PBConstr, lookup db (hint x) = some c.normalize ∧
+      ∀ σ, Consistent σ (D ++ [lit.negate]) → c.normalize.Holds σ → σ (tgt x) = false)
+    (hlast : ∃ c : PBConstr, lookup db last = some c.normalize ∧
+      ∀ σ, Consistent σ (xs.map (fun x => (tgt x, false)) ++ (D ++ [lit.negate])) →
+        ¬ c.normalize.Holds σ) :
+    rup db (clause (D.map Std.Sat.Literal.negate ++ [lit]))
+      (.neg :: xs.map (fun x => .id (hint x)) ++ [.id last]) = true := by
+  refine rup_clause_append ?_
+  simp only [List.map_cons, List.map_nil]
+  refine RupOk.id_imps xs hint (fun x => (tgt x, false)) (fun l hl => hl)
+    (fun x hx' => by
+      obtain ⟨c, hc, hsem⟩ := hx x hx'
+      exact ⟨c, hc, fun σ hσ hcσ => by simpa using hsem σ hσ hcσ⟩) ?_
+  obtain ⟨c, hc, hcon⟩ := hlast
+  exact RupOk.id_conflict hc (nodup_termVar_normalize _) hcon
+
+/-- Derive a removal clause `D ⇒ lit` by RUP from target refutations, transitions and the
+at-least-one clause. -/
+private theorem rup_rem_clause {α β : Type*} {db : List (ℕ × PBConstr)}
+    {D : List (Literal ℕ)} {lit : Literal ℕ} {L : List β} {outs : List α}
+    (nodeS : β → ℕ) (uVar : α → β) (deadId tauId tgtS : α → ℕ) {alo : ℕ}
+    (hmap : outs.map uVar = L)
+    (hdead : ∀ o ∈ outs, lookup db (deadId o) =
+      some (clause (D.map Std.Sat.Literal.negate ++ [(tgtS o, false)])).normalize)
+    (htau : ∀ o ∈ outs, ∃ c : PBConstr, lookup db (tauId o) = some c.normalize ∧
+      ∀ σ, Consistent σ (outs.map (fun o => (tgtS o, false)) ++ (D ++ [lit.negate])) →
+        c.normalize.Holds σ → σ (nodeS (uVar o)) = false)
+    (halo : lookup db alo =
+      some (clause (D.map Std.Sat.Literal.negate ++ L.map fun u => (nodeS u, true))).normalize) :
+    rup db (clause (D.map Std.Sat.Literal.negate ++ [lit]))
+      (.neg :: outs.map (fun o => .id (deadId o)) ++
+        outs.map (fun o => .id (tauId o)) ++ [.id alo]) = true := by
+  rw [show ∀ a b c : List Hint, (Hint.neg :: a) ++ b ++ c = .neg :: (a ++ (b ++ c)) from
+    fun _ _ _ => by simp]
+  refine rup_clause_append ?_
+  simp only [List.map_cons, List.map_nil]
+  refine RupOk.id_imps outs deadId (fun o => (tgtS o, false)) (fun l hl => hl)
+    (fun o ho => ⟨_, hdead o ho, fun σ hσ hc => by
+      simpa using holds_clause_negD_false (fun m hm => hσ m (by simp [hm])) hc⟩) ?_
+  exact rupOk_outs_alo nodeS uVar tauId hmap
+    (fun _ hl => List.mem_append_right _ (List.mem_append_left _ hl)) htau halo
+
 theorem vars_of_lookup {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run X e db) {k : ℕ}
     {c : PBConstr} (hk : lookup db k = some c) : ∀ v ∈ c.vars, v < e.var :=
   fun v hv => h.2.2.1 _ (mem_of_lookup hk) v hv
@@ -1023,10 +1210,6 @@ theorem Run.add {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run X e db) 
       Sub db ((e.next, c.add d) :: db) :=
   Run.pol I h (polEval_add ha hb) fun v hv => (vars_add hv).elim
     (I.vars_of_lookup h ha v) (I.vars_of_lookup h hb v)
-
-private theorem vars_clause {ls : List (Literal ℕ)} {x : ℕ} (h : x ∈ (clause ls).vars) :
-    ∃ l ∈ ls, l.1 = x := by
-  simpa [clause, PBConstr.vars, List.map_map] using h
 
 theorem vars_negD {l : Literal ℕ} (h : l ∈ I.negD) : l.1 < I.n := by
   obtain ⟨m, hm, rfl⟩ := List.mem_map.1 h
@@ -1403,25 +1586,14 @@ private theorem trans_spec {m : Mode} {i : ℕ} (hi : i < I.n) {L' : List Node} 
 
 /-! ### At-least-one constraints and the forward pass -/
 
-private theorem negate_aloClause (L : List Node) :
-    (I.negD ++ L.map fun u => (u.S, true)).map Std.Sat.Literal.negate ++ [] =
-      I.fixedLits ++ L.map fun u => (u.S, false) := by
-  simp [List.map_append, negate_negD, List.map_map, Function.comp_def, Std.Sat.Literal.negate]
-
 /-- **The at-least-one constraint of a layer conflicts** with the fixed literals and the falsity
 of every node of the layer. -/
 theorem rupOk_alo {db : List (ℕ × PBConstr)} {neg : PBConstr} {k : ℕ} {hs : List Hint}
     {L : List Node} {K : List (Literal ℕ)} (halo : lookup db k = some (I.aloClause L).normalize)
     (hD : ∀ l ∈ I.fixedLits, l ∈ K) (hL : ∀ u ∈ L, (u.S, false) ∈ K) :
     RupOk db neg (.id k :: hs) K :=
-  RupOk.id_conflict halo (nodup_termVar_normalize _) fun σ hσ hc => by
-    rw [holds_normalize, aloClause, holds_clause] at hc
-    obtain ⟨l, hl, hev⟩ := hc
-    rcases List.mem_append.1 hl with hl | hl
-    · have := I.eval_negD (fun m hm => hσ m (hD m hm)) l hl
-      simp [this] at hev
-    · obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hl
-      simp [lit_of hσ (hL u hu)] at hev
+  RupOk.id_conflict halo (nodup_termVar_normalize _) fun _ hσ =>
+    alo_conflict_clause Node.S (fun m hm => hσ m (hD m hm)) fun u hu => lit_of hσ (hL u hu)
 
 /-- Under the fixed literals and the falsity of every node of `L'`, the clause `S_u ∧ D ⇒ ⋁ S_t`
 of a node whose targets are in `L'` makes `S_u` false. -/
@@ -1449,25 +1621,13 @@ private theorem rup_alo {m : Mode} {i : ℕ} (hi : i < I.n) {db : List (ℕ × P
     {L L' : List Node} {outs : List Out} {alo : ℕ} (hmap : outs.map (·.u) = L)
     (houts : ∀ o ∈ outs, I.OutOk m i db V L' o)
     (halo : lookup db alo = some (I.aloClause L).normalize) :
-    rup db (I.aloClause L') (.neg :: outs.map (fun o => .id o.succ) ++ [.id alo]) = true := by
-  refine rup_clause ?_
-  rw [negate_aloClause]
-  have := RupOk.imps (db := db) (neg := (I.aloClause L').negate)
-    (K₀ := I.fixedLits ++ L'.map fun u => (u.S, false)) (rest := [.id alo])
-    (outs.map fun o => (Hint.id o.succ, (o.u.S, false))) _ (fun l hl => hl) ?_ ?_
-  · rw [List.map_map] at this; exact this
-  · intro x hx
-    obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hx
-    refine ⟨_, (houts o ho).succ, nodup_termVar_normalize _, fun σ hσ hc => ?_⟩
-    have := I.succ_false hi (fun l hl => List.mem_append_left _ hl)
-      (fun x hx => List.mem_append_right _ (List.mem_map.2 ⟨_, ((houts o ho).tr x hx).1, rfl⟩))
-      hσ hc
-    simp [this]
-  · refine I.rupOk_alo halo (fun m hm => by simp [hm]) fun u hu => ?_
-    rw [← hmap] at hu
-    obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hu
-    simp only [List.map_map, List.mem_append, List.mem_map]
-    exact .inl ⟨o, ho, rfl⟩
+    rup db (I.aloClause L') (.neg :: outs.map (fun o => .id o.succ) ++ [.id alo]) = true :=
+  rup_alo_clause Node.S Out.u Out.succ hmap
+    (fun o ho => ⟨_, (houts o ho).succ, fun _ hσ hc => I.succ_false hi
+      (fun _ hl => List.mem_append_left _ hl)
+      (fun _ hx => List.mem_append_right _ (List.mem_map.2 ⟨_, ((houts o ho).tr _ hx).1, rfl⟩))
+      hσ hc⟩)
+    halo
 
 /-- **The facts about a layer** `i` of the forward pass. -/
 structure LayOk (m : Mode) (i : ℕ) (db : List (ℕ × PBConstr)) (V : ℕ) (r : LayerRec) : Prop where
@@ -1628,9 +1788,9 @@ theorem forward_spec (m : Mode) (hX : I.CtxOk X) {db₀ : List (ℕ × PBConstr)
   have hrup : rup db₁ (I.aloClause r₀.2) [.neg, .id (r₀.2.headD noNode).wb,
       .id (r₀.2.headD noNode).pb, .id (r₀.2.headD noNode).sb] = true := by
     rw [hu₀]
-    refine rup_clause ?_
-    rw [negate_aloClause]
-    simp only [List.headD_cons, List.map_cons, List.map_nil]
+    refine rup_clause_append ?_
+    simp only [List.headD_cons, List.map_cons, List.map_nil, Std.Sat.Literal.negate,
+      Bool.not_true]
     refine RupOk.id_imp (L := [(u₀.W, true)]) hn₀.wb (nodup_termVar_normalize _) ?_ ?_
     · intro σ _ hc
       rw [holds_normalize, holds_impl_neg_negate] at hc

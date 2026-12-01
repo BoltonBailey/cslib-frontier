@@ -11,8 +11,8 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 
 /-! A test-only printer of kernel proofs as VeriPB text, for the fragment that the certified
 dynamic programs and the producers of complete certificates write (`pol`, hinted `rup`, `red` with
-an empty subproof, `soli`, `solx`, `deld`, and the conclusions `UNSAT`, `SAT : ρ`, `BOUNDS` and
-`ENUMERATION_COMPLETE`), and the symmetry-breaking prefix of
+an empty subproof, `soli`, `solx` with its shrunk variables `*x`, `deld`, and the conclusions
+`UNSAT`, `SAT : ρ`, `BOUNDS` and `ENUMERATION_COMPLETE`), and the symmetry-breaking prefix of
 `Cslib.Logic.PL.VeriPB.symmetryBreaking` (`def_order` without auxiliary variables or
 specification, `load_order`, and `dom` with `proofgoal` blocks of `pol` steps). The tests of the
 certified dynamic programs parse its output with the
@@ -79,7 +79,8 @@ def stepText : TopStep → String
       " ".intercalate (hs.map fun | .neg => "~" | .id k => toString k) ++ " ;\n"
   | .red c ω (some []) none => s!"red {constrText c} : {witnessText ω} : subproof\nqed ;\n"
   | .soli ρ => s!"soli {" ".intercalate (ρ.map litText)} ;\n"
-  | .solx ρ => s!"solx {" ".intercalate (ρ.map litText)} ;\n"
+  | .solx ρ S =>
+    s!"solx {" ".intercalate (ρ.map litText ++ S.map fun v => s!"*x{v + 1}")} ;\n"
   | .deld ids => s!"deld {" ".intercalate (ids.map toString)} ;\n"
   | .defOrder name O [] w tp rp =>
     s!"def_order {name}\nvars\nleft {" ".intercalate (O.left.map (orderVarText O w))};\n" ++

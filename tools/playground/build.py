@@ -97,7 +97,7 @@ LAB_CATALOG = (
              "Step through CDCL and tamper with RUP hints in the independent LRAT verifier",
              ["php", "pigeonhole", "lrat", "unsat", "cdcl"]),
             ("petersen-3col", "SAT Preset: Petersen Graph 3-Coloring",
-             "Solve the 30-variable, 55-clause Petersen 3-coloring CNF and check its model",
+             "Solve the 30-variable, 85-clause Petersen 3-coloring CNF and check its model",
              ["petersen", "3-coloring", "chromatic", "sat", "model"]),
             ("tseitin-k4", "SAT Preset: Odd-Charge Tseitin Parity on K₄",
              "Refute inconsistent mod-2 degree constraints on K₄ with RUP certificates",
@@ -316,7 +316,7 @@ def render_index_html(meta: dict[str, object]) -> str:
   <div class="bar">
     <a class="brand" href="index.html">cslib-frontier · playgrounds</a>
     <nav aria-label="Site navigation">
-      <a href="../">API docs</a>
+      <a href="../api.html">API docs</a>
       <a href="../guide/">Guide</a>
       <a href="../viz/">Views</a>
       <a href="../class-inclusions/">Classes</a>

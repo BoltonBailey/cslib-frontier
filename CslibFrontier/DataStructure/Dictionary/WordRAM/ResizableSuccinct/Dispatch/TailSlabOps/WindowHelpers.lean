@@ -98,6 +98,55 @@ private theorem compOpFrame_tailWindow {metaBase itemBase U V w N m_cap : ℕ} {
   have h1 : offCompGM U w N ≤ offTailToDense U w N := Nat.le_add_right _ _
   exact ⟨hfr, fun a hm _ => hout a (by omega)⟩
 
+private theorem copyCompItem_meta_frame {metaBase itemBase U V w N m_cap src dst : ℕ}
+    (hw : 0 < w) (h_order : metaBase + offCompItems U w N ≤ itemBase)
+    (hsrc : src < m_cap) (hdst : dst < m_cap) (s : Memory.State) :
+    let s' := (Memory.spec 0).clientState s
+      (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (src, dst)))
+    s'.frontier = s.frontier ∧
+    compLmAt metaBase U w N s'.mem = compLmAt metaBase U w N s.mem ∧
+    compGmAt metaBase U w N s'.mem = compGmAt metaBase U w N s.mem ∧
+    compTDAt metaBase U w N s'.mem = compTDAt metaBase U w N s.mem ∧
+    compDTAt metaBase U w N s'.mem = compDTAt metaBase U w N s.mem := by
+  intro s'
+  have hs' := clientState_copyCompItemGenProg (U := U) (V := V) (w := w) (N := N)
+    (m_items := m_cap) (itemBase := itemBase) (dst := dst) hsrc s
+  obtain ⟨hlm1, hgm1, htd1, hdt1⟩ := writeCompQuot_meta_frame (metaBase := metaBase)
+    (U := U) (V := V) (N := N) (q := compQuotAt itemBase U V w N m_cap s.mem src)
+    hw h_order hdst s.mem
+  obtain ⟨hlm2, hgm2, htd2, hdt2⟩ := writeCompVal_meta_frame (metaBase := metaBase)
+    (U := U) (V := V) (N := N) (v := compValAt itemBase U V w N m_cap s.mem src)
+    hw h_order hdst
+    (writeCompQuot itemBase U V w N s.mem dst (compQuotAt itemBase U V w N m_cap s.mem src))
+  dsimp only [s']
+  rw [hs']
+  exact ⟨rfl, hlm2.trans hlm1, hgm2.trans hgm1, htd2.trans htd1, hdt2.trans hdt1⟩
+
+private theorem writeQuotValProg_effect {U V w N g q v : ℕ}
+    (hw : 0 < ghostW w) (hg : g < N)
+    (hq : q < 2 ^ quotientBits U N) (hv : v < 2 ^ valBits V) (s_fix : Memory.State) :
+    let s_fix' := (Memory.spec 0).clientState
+      ((Memory.spec 0).clientState s_fix
+        (writeQuotProg U (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, g), q)))
+      (writeValProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, g), v))
+    gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
+      gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem ∧
+    lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
+      lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem ∧
+    quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
+      Function.update (quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) g q ∧
+    valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
+      Function.update (valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) g v := by
+  intro s_fix'
+  obtain ⟨_, _, hq_a, hv_a, hl_a, hg_a⟩ :=
+    writeQuotProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
+      (h_space := epochHashSpace U (ghostW w) N) hw hg hq s_fix
+  obtain ⟨_, _, hq_b, hv_b, hl_b, hg_b⟩ :=
+    writeValProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
+      (h_space := epochHashSpace U (ghostW w) N) hw hg hv _
+  exact ⟨hg_b.trans hg_a, hl_b.trans hl_a, hq_b.trans hq_a,
+    hv_b.trans (congrArg (fun f => Function.update f _ _) hv_a)⟩
+
 private theorem maxTailItems_pos_of_bucketBits_pos {N : ℕ} (hb_pos : 0 < bucketBits N) :
     0 < maxTailItems N := by
   have hK : 0 < slabSize N := slabSize_pos N

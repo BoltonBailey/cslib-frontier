@@ -17,13 +17,19 @@ import all Batteries.Data.List.Basic
 
 Batteries' `List.toChunks n l` cuts `l` into consecutive chunks of `n` elements, in order; the last
 chunk may be shorter, and `n = 0` gives the whole list as one chunk. Batteries states no lemmas
-about it. This file proves its two basic contracts through the accumulator loop `toChunks.go`.
+about it. This file proves one recursive equation through the accumulator loop `toChunks.go`,
+`List.toChunks_of_ne_nil`, and derives the other contracts from it by induction on the length.
 
 ## Main results
 
 * `List.flatten_toChunks`: the chunks flatten back to the list.
 * `List.length_pos_and_le_of_mem_toChunks`: for `0 < n`, every chunk has between `1` and `n`
   elements.
+* `List.toChunks_of_ne_nil`: for `0 < n`, a non-empty list chunks as its first `n` elements
+  followed by the chunks of the rest.
+* `List.length_toChunks`: for `0 < n`, there are `⌈l.length / n⌉` chunks.
+* `List.length_of_mem_dropLast_toChunks`: for `0 < n`, every chunk except the last has exactly
+  `n` elements.
 -/
 
 public section
@@ -32,47 +38,85 @@ namespace List
 
 variable {α : Type*}
 
-private theorem flatten_toChunks_go (n : ℕ) (l : List α) (acc₁ : Array α)
-    (acc₂ : Array (List α)) :
-    (toChunks.go n l acc₁ acc₂).flatten = acc₂.toList.flatten ++ acc₁.toList ++ l := by
+private theorem toChunks_go_eq {n : ℕ} (l : List α) (acc₁ : Array α) (acc₂ : Array (List α))
+    (h₁ : 0 < acc₁.size ∧ acc₁.size ≤ n) :
+    toChunks.go n l acc₁ acc₂ = acc₂.toList ++
+      (acc₁.toList ++ l.take (n - acc₁.size)) :: (l.drop (n - acc₁.size)).toChunks n := by
   induction l generalizing acc₁ acc₂ with
-  | nil => simp [toChunks.go]
-  | cons x xs ih =>
-    rw [toChunks.go]
-    split <;> simp [ih]
-
-/-- The chunks flatten back to the list. -/
-@[simp] theorem flatten_toChunks (n : ℕ) (l : List α) : (l.toChunks n).flatten = l := by
-  rcases n with _ | k <;> cases l <;> simp [toChunks, flatten_toChunks_go]
-
-private theorem length_of_mem_toChunks_go {n : ℕ} (hn : 0 < n) (l : List α) (acc₁ : Array α)
-    (acc₂ : Array (List α)) (h₁ : 0 < acc₁.size ∧ acc₁.size ≤ n)
-    (h₂ : ∀ c ∈ acc₂.toList, 0 < c.length ∧ c.length ≤ n) :
-    ∀ c ∈ toChunks.go n l acc₁ acc₂, 0 < c.length ∧ c.length ≤ n := by
-  induction l generalizing acc₁ acc₂ with
-  | nil =>
-    simp only [toChunks.go, Array.toList_push, mem_append, mem_singleton]
-    rintro c (hc | rfl)
-    · exact h₂ c hc
-    · simpa using h₁
+  | nil => simp [toChunks.go, toChunks]
   | cons x xs ih =>
     rw [toChunks.go]
     split_ifs with heq
-    · refine ih _ _ (by simp; omega) fun c hc => ?_
-      simp only [Array.toList_push, mem_append, mem_singleton] at hc
-      rcases hc with hc | rfl
-      · exact h₂ c hc
-      · simpa using h₁
-    · refine ih _ _ ?_ h₂
-      simp [beq_iff_eq] at heq ⊢; omega
+    · have heq : acc₁.size = n := by simpa using heq
+      obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
+      rw [ih _ _ (by simp), heq, Nat.sub_self, take_zero, drop_zero]
+      simp [toChunks, ih #[x] #[] (by simp)]
+    · have heq : acc₁.size ≠ n := by simpa using heq
+      rw [ih _ _ (by simp; omega), show n - acc₁.size = n - (acc₁.size + 1) + 1 by omega]
+      simp
+
+/-- For `0 < n`, a non-empty list chunks as its first `n` elements followed by the chunks of the
+rest. -/
+theorem toChunks_of_ne_nil {n : ℕ} (hn : 0 < n) {l : List α} (hl : l ≠ []) :
+    l.toChunks n = l.take n :: (l.drop n).toChunks n := by
+  obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
+  obtain ⟨x, xs, rfl⟩ := exists_cons_of_ne_nil hl
+  change toChunks.go (k + 1) xs #[x] #[] = _
+  simp [toChunks_go_eq (n := k + 1) xs #[x] #[] (by simp)]
+
+/-- The chunks flatten back to the list. -/
+@[simp] theorem flatten_toChunks (n : ℕ) (l : List α) : (l.toChunks n).flatten = l := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · cases l <;> simp [toChunks]
+  induction h : l.length using Nat.strong_induction_on generalizing l with
+  | _ m ih =>
+    obtain rfl | hl := eq_or_ne l []
+    · simp [toChunks]
+    · have := length_pos_iff.2 hl
+      rw [toChunks_of_ne_nil hn hl, flatten_cons, ih _ (by simp; omega) _ rfl, take_append_drop]
 
 /-- For `0 < n`, every chunk has between `1` and `n` elements. -/
 theorem length_pos_and_le_of_mem_toChunks {n : ℕ} (hn : 0 < n) {l c : List α}
     (hc : c ∈ l.toChunks n) : 0 < c.length ∧ c.length ≤ n := by
-  match n, l, hn with
-  | _, [], _ => simp [toChunks] at hc
-  | k + 1, x :: xs, hn =>
-    exact length_of_mem_toChunks_go hn xs #[x] #[] (by simp) (by simp) c
-      (by simpa [toChunks] using hc)
+  induction h : l.length using Nat.strong_induction_on generalizing l with
+  | _ m ih =>
+    obtain rfl | hl := eq_or_ne l []
+    · simp [toChunks] at hc
+    · have := length_pos_iff.2 hl
+      rw [toChunks_of_ne_nil hn hl] at hc
+      rcases mem_cons.1 hc with rfl | hc
+      · simp only [length_take]
+        omega
+      · exact ih _ (by simp; omega) hc rfl
+
+/-- For `0 < n`, there are `⌈l.length / n⌉` chunks. -/
+theorem length_toChunks {n : ℕ} (hn : 0 < n) (l : List α) :
+    (l.toChunks n).length = (l.length + n - 1) / n := by
+  induction h : l.length using Nat.strong_induction_on generalizing l with
+  | _ m ih =>
+    obtain rfl | hl := eq_or_ne l []
+    · simp [toChunks, ← h, Nat.div_eq_of_lt (show n - 1 < n by omega)]
+    · have hm : 0 < m := h ▸ length_pos_iff.2 hl
+      rw [toChunks_of_ne_nil hn hl, length_cons, ih (m - n) (by omega) _ (by simp [h])]
+      rcases le_or_gt m n with hmn | hmn
+      · rw [Nat.sub_eq_zero_of_le hmn, Nat.zero_add, Nat.div_eq_of_lt (by omega)]
+        exact (Nat.div_eq_of_lt_le (k := 1) (by omega) (by omega)).symm
+      · rw [show m + n - 1 = (m - n + n - 1) + n * 1 by omega, Nat.add_mul_div_left _ _ hn]
+
+/-- For `0 < n`, every chunk except the last has exactly `n` elements. -/
+theorem length_of_mem_dropLast_toChunks {n : ℕ} (hn : 0 < n) {l c : List α}
+    (hc : c ∈ (l.toChunks n).dropLast) : c.length = n := by
+  induction h : l.length using Nat.strong_induction_on generalizing l with
+  | _ m ih =>
+    obtain rfl | hl := eq_or_ne l []
+    · simp [toChunks] at hc
+    · rw [toChunks_of_ne_nil hn hl] at hc
+      obtain hd | hd := eq_or_ne (l.drop n) []
+      · simp [hd, toChunks] at hc
+      · rw [dropLast_cons_of_ne_nil (by simp [toChunks_of_ne_nil hn hd])] at hc
+        rcases mem_cons.1 hc with rfl | hc
+        · have : n < l.length := by simpa using hd
+          simp; omega
+        · exact ih _ (by have := length_pos_iff.2 hl; simp; omega) hc rfl
 
 end List

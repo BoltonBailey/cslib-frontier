@@ -12,7 +12,9 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.C
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.RadialHomotopy
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorSamples
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
+import CslibFrontier.Foundations.Geometry.Polygonal.CircleGaps
 import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.Polygonal.SimpleReplacement
 import Mathlib.Analysis.Normed.Affine.AddTorsor
@@ -137,12 +139,19 @@ example :
   rw [AffineMap.lineMap_apply_one] at hjoin
   exact ⟨cuts, r, p t, ht, hjoin, hsector⟩
 
--- At a leaf, the boundary walk reverses its dart and uses the unique open sector.
+-- The two sides of a leaf's tail join the same representative after the walk reverses.
 example :
     let b : twoEdges.Dart := (⟨0, by decide⟩, false)
     ∃ (cuts : drawing.DiskCuts) (r : Graph.RotationSystem twoEdges) (θ : Real.Angle),
       r.faceNext b.reverse = b ∧ cuts.InVertexSector r b θ ∧
-      ∃! d : twoEdges.Dart, d.vertex = b.vertex ∧ cuts.InVertexSector r d θ := by
+      (∃! d : twoEdges.Dart, d.vertex = b.vertex ∧ cuts.InVertexSector r d θ) ∧
+      ∃ w ∈ Metric.ball (drawing.vertex b.vertex) (cuts.radius b.vertex) \ cuts.support,
+        JoinedIn cuts.supportᶜ
+          (circlePoint (drawing.vertex b.vertex) (cuts.radius b.vertex / 2) θ.toReal) w ∧
+        let v := drawing.vertex b.vertex
+        let u := cuts.innerContact b - v
+        ∃ ε > 0, ∀ y ∈ Metric.ball (AffineMap.lineMap v (cuts.innerContact b) (1 / 2 : ℝ)) ε,
+          ((y - v) / u).im ≠ 0 → JoinedIn cuts.supportᶜ y w := by
   let b : twoEdges.Dart := (⟨0, by decide⟩, false)
   have hdecl : ∀ v ∈ twoEdges.incidenceVertices, v ∈ twoEdges.vertices := by decide
   obtain ⟨cuts⟩ := drawing_embedding.exists_diskCuts hdecl
@@ -155,9 +164,37 @@ example :
   have hturn := (cuts.faceNext_eq_and_inVertexSector_iff hclock (θ := θ) hvertex).mpr (by
     rw [Graph.Dart.reverse_reverse, ite_eq_left rfl]
     exact ⟨hleaf, hθ⟩)
+  have hv : b.vertex ∈ twoEdges.vertices := by decide
+  have hr := cuts.radius_pos _ hv
+  obtain ⟨w, hw, _, hjoin⟩ :=
+    cuts.exists_vertex_sector_sample drawing_embedding hdecl hclock b hr le_rfl
+  let x := circlePoint (drawing.vertex b.vertex) (cuts.radius b.vertex / 2) θ.toReal
+  have hhalf : 0 < cuts.radius b.vertex / 2 := half_pos hr
+  have hx : dist x (drawing.vertex b.vertex) ∈ Ioo 0 (cuts.radius b.vertex) := by
+    rw [Metric.mem_sphere.mp (circlePoint_mem_sphere _ hhalf.le _)]
+    exact ⟨hhalf, half_lt_self hr⟩
+  have hxSector : cuts.InVertexSector r b ((x - drawing.vertex b.vertex).arg : Real.Angle) := by
+    rw [arg_circlePoint_sub _ hhalf, Real.Angle.coe_toReal]
+    exact hturn.2
   exact ⟨cuts, r, θ, hturn.1, hturn.2,
     cuts.existsUnique_vertexSector drawing_embedding hclock b (fun c hc => by
-      simpa only [hleaf c hc] using hθ)⟩
+      simpa only [hleaf c hc] using hθ), w, hw, hjoin x hx hxSector, by
+      intro v u
+      have hf : r.rotate b = b := hleaf _ (r.vertex_rotate b)
+      have hmid : (1 / 2 : ℝ) ∈ Ioo 0 1 := by norm_num
+      obtain ⟨εL, hεL, hleft⟩ :=
+        cuts.exists_near_protected_tail_inVertexSector drawing_embedding hdecl r b false hmid
+      obtain ⟨εR, hεR, hright⟩ :=
+        cuts.exists_near_protected_tail_inVertexSector drawing_embedding hdecl r b true hmid
+      simp only [Bool.false_eq_true, ↓reduceIte, hf, mul_one] at hleft
+      simp only [↓reduceIte, mul_neg_one] at hright
+      refine ⟨min εL εR, lt_min hεL hεR, fun y hy hne => ?_⟩
+      rcases lt_or_gt_of_ne hne with hneg | hpos
+      · obtain ⟨hρ, hs⟩ := hright y (Metric.ball_subset_ball (min_le_right _ _) hy)
+          (neg_pos.mpr hneg)
+        exact hjoin y ⟨hρ.1, hρ.2.trans (by linarith)⟩ hs
+      · obtain ⟨hρ, hs⟩ := hleft y (Metric.ball_subset_ball (min_le_left _ _) hy) hpos
+        exact hjoin y ⟨hρ.1, hρ.2.trans (by linarith)⟩ hs⟩
 
 -- Adjacent edges take different time windows and every disk avoids its prescribed point.
 example :

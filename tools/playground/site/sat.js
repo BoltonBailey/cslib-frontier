@@ -845,13 +845,13 @@
       id: "k4-3col",
       label: "K₄ 3-coloring · UNSAT",
       dimacs: genK4ThreeCol(),
-      blurb: "K₄ has chromatic number 4, so its 3-coloring CNF (12 vars, 22 clauses) is unsatisfiable. CDCL refutes color permutations by learning asserting clauses and emits a verified LRAT proof.",
+      blurb: "K₄ has chromatic number 4, so its 3-coloring CNF (12 vars, 34 clauses) is unsatisfiable. CDCL refutes color permutations by learning asserting clauses and emits a verified LRAT proof.",
     },
     {
       id: "petersen-3col",
       label: "Petersen 3-coloring · SAT",
       dimacs: genPetersen3Col(),
-      blurb: "The Petersen graph (10 vertices, 15 edges; 30 vars, 55 clauses) is 3-colorable. CDCL finds a complete model, and the independent model checker exhibits a true literal in all 55 clauses.",
+      blurb: "The Petersen graph (10 vertices, 15 edges; 30 vars, 85 clauses) is 3-colorable. CDCL finds a complete model, and the independent model checker exhibits a true literal in all 85 clauses.",
     },
     {
       id: "tseitin-k4",
@@ -863,13 +863,13 @@
       id: "php-4-3",
       label: "Pigeonhole PHP(4, 3) · UNSAT + deletions",
       dimacs: genPHP(4, 3),
-      blurb: "4 pigeons into 3 holes (12 vars, 22 clauses): triggers clause-database reduction (`d ... 0` deletion steps in LRAT) alongside RUP additions while still verifying cleanly in milliseconds.",
+      blurb: "4 pigeons into 3 holes (12 vars, 22 clauses): triggers clause-database reduction (d ... 0 deletion steps in LRAT) alongside RUP additions while still verifying cleanly in milliseconds.",
     },
     {
       id: "logic-puzzle",
       label: "3×3 Assignment Puzzle · SAT",
       dimacs: genLogicPuzzle(),
-      blurb: "Assign Ada, Bo, and Cy to SQL, SAT, and Crypto under logical clues (9 vars, 29 clauses). Step through unit propagation and verify the unique satisfying assignment.",
+      blurb: "Assign Ada, Bo, and Cy to SQL, SAT, and Crypto under logical clues (9 vars, 26 clauses). Step through unit propagation and verify the unique satisfying assignment.",
     },
   ];
 
@@ -937,7 +937,10 @@
       traceIdx: 0,
       lratText: "",
       lratStepIdx: 0,
+      lratAutoJump: false,
     };
+    let lastLratSteps = 0;
+    let lratTimer = null;
 
     function runSolver(dimacs, blurb, presetId) {
       state.dimacs = dimacs;
@@ -954,6 +957,7 @@
         state.traceIdx = firstConf >= 0 ? firstConf : Math.max(0, res.trace.length - 1);
         state.lratText = res.status === "UNSAT" ? res.lratText : "";
         state.lratStepIdx = 0;
+        state.lratAutoJump = false;
       } catch (e) {
         state.error = e.message;
         state.solveRes = null;
@@ -1051,12 +1055,18 @@
 
       let verdictHtml = "";
       let stepInspectorHtml = "";
+      lastLratSteps = check ? check.stepReports.length : 0;
       if (lratErr) {
+        state.lratAutoJump = false;
         verdictHtml = `<div class="callout callout-bad small"><b>LRAT parse error:</b> ${esc(lratErr)}</div>`;
       } else if (!check.accepted) {
-        state.lratStepIdx = Math.min(check.failedStep, Math.max(0, check.stepReports.length - 1));
+        if (state.lratAutoJump) {
+          state.lratStepIdx = Math.min(check.failedStep, Math.max(0, check.stepReports.length - 1));
+          state.lratAutoJump = false;
+        }
         verdictHtml = `<div class="callout callout-bad small"><b>✗ REJECTED by checkLRUP mirror:</b> ${esc(check.reason)}</div>`;
       } else {
+        state.lratAutoJump = false;
         verdictHtml = `<div class="callout callout-good small">
           <b>✓ VERIFIED UNSAT by independent LRUP checker!</b> Derived empty clause <code>#${esc(check.derivedEmptyId)}: ⊥</code>
           across <b>${check.stepReports.length}</b> proof step(s) and <b>${check.totalHints}</b> checked unit-propagation hints
@@ -1066,6 +1076,7 @@
 
       if (check && check.stepReports.length > 0) {
         const idx = Math.max(0, Math.min(check.stepReports.length - 1, state.lratStepIdx));
+        state.lratStepIdx = idx;
         const sr = check.stepReports[idx];
         let srBody = "";
         if (sr.kind === "del") {
@@ -1120,6 +1131,7 @@
     }
 
     function render() {
+      if (lratTimer !== null) { clearTimeout(lratTimer); lratTimer = null; }
       const presetBtns = PRESETS.map((p) =>
         `<button class="chip" type="button" data-preset="${esc(p.id)}" aria-pressed="${p.id === state.presetId}">${esc(p.label)}</button>`
       ).join("");
@@ -1150,7 +1162,7 @@
 
           <div class="card">
             <div class="card-head">
-              <h3>CDCL Execution Replay (${tIdx + 1} / ${res.trace.length}${res.traceTruncated ? "+" : ""})</h3>
+              <h3>CDCL Execution Replay (<span id="sat-step-count">${tIdx + 1} / ${res.trace.length}${res.traceTruncated ? "+" : ""}</span>)</h3>
               <span class="small">${apiLink("CslibFrontier/Algorithms/Lean/CDCL/Exec", "Cslib.Algorithms.Lean.CDCL.analyze", "CDCL.analyze")} · ${apiLink("CslibFrontier/Algorithms/Lean/CDCL/Watched", "Cslib.Algorithms.Lean.CDCL.solve", "CDCL.solve")}</span>
             </div>
             <div class="controls" style="margin-top:8px">
@@ -1161,7 +1173,7 @@
               <button class="chip" type="button" id="sat-next-conf">Next conflict ⚡</button>
               <button class="chip" type="button" id="sat-end" ${tIdx >= res.trace.length - 1 ? "disabled" : ""}>End ⏭</button>
             </div>
-            ${renderTrailStep(ev)}
+            <div id="sat-step-body">${renderTrailStep(ev)}</div>
           </div>
 
           ${renderLRATPanel()}
@@ -1209,6 +1221,7 @@
         };
       });
       const dimacsArea = container.querySelector("#sat-dimacs");
+      if (dimacsArea) dimacsArea.oninput = () => { state.dimacs = dimacsArea.value; };
       container.querySelector("#sat-solve-btn").onclick = () => {
         runSolver(dimacsArea.value, state.blurb, state.presetId);
         render();
@@ -1229,29 +1242,46 @@
         if (j >= 0) { state.traceIdx = j; render(); }
       });
       const slider = container.querySelector("#sat-slider");
-      if (slider) slider.oninput = () => { state.traceIdx = Number(slider.value); render(); };
+      if (slider) {
+        slider.oninput = () => {
+          const res = state.solveRes;
+          if (!res) return;
+          const idx = Math.max(0, Math.min(res.trace.length - 1, Number(slider.value)));
+          state.traceIdx = idx;
+          const cnt = container.querySelector("#sat-step-count");
+          if (cnt) cnt.textContent = `${idx + 1} / ${res.trace.length}${res.traceTruncated ? "+" : ""}`;
+          const body = container.querySelector("#sat-step-body");
+          if (body) body.innerHTML = renderTrailStep(res.trace[idx]);
+          const setDis = (sel, d) => { const el = container.querySelector(sel); if (el) el.disabled = d; };
+          setDis("#sat-first", idx === 0);
+          setDis("#sat-prev", idx === 0);
+          setDis("#sat-next", idx >= res.trace.length - 1);
+          setDis("#sat-end", idx >= res.trace.length - 1);
+        };
+      }
 
       const lratInp = container.querySelector("#lrat-input");
       if (lratInp) {
-        let lt = null;
         lratInp.oninput = () => {
           state.lratText = lratInp.value;
-          clearTimeout(lt);
-          lt = setTimeout(() => {
+          state.lratAutoJump = true;
+          if (lratTimer !== null) clearTimeout(lratTimer);
+          lratTimer = setTimeout(() => {
+            lratTimer = null;
             const s = lratInp.selectionStart, e = lratInp.selectionEnd;
             render();
             const nx = container.querySelector("#lrat-input");
-            if (nx) { nx.focus(); nx.setSelectionRange(s, e); }
+            if (nx && !container.hidden) { nx.focus(); nx.setSelectionRange(s, e); }
           }, 220);
         };
       }
-      bind("#lrat-tamper-hint", () => { state.lratText = tamperDropHint(state.solveRes.lratText); render(); });
-      bind("#lrat-tamper-lit", () => { state.lratText = tamperStrengthenClause(state.solveRes.lratText); render(); });
-      bind("#lrat-tamper-del", () => { state.lratText = tamperPrematureDelete(state.solveRes.lratText); render(); });
-      bind("#lrat-restore", () => { state.lratText = state.solveRes.lratText; state.lratStepIdx = 0; render(); });
+      bind("#lrat-tamper-hint", () => { state.lratText = tamperDropHint(state.solveRes.lratText); state.lratAutoJump = true; render(); });
+      bind("#lrat-tamper-lit", () => { state.lratText = tamperStrengthenClause(state.solveRes.lratText); state.lratAutoJump = true; render(); });
+      bind("#lrat-tamper-del", () => { state.lratText = tamperPrematureDelete(state.solveRes.lratText); state.lratAutoJump = true; render(); });
+      bind("#lrat-restore", () => { state.lratText = state.solveRes.lratText; state.lratStepIdx = 0; state.lratAutoJump = false; render(); });
       bind("#lrat-prev", () => { state.lratStepIdx = Math.max(0, state.lratStepIdx - 1); render(); });
-      bind("#lrat-next", () => { state.lratStepIdx++; render(); });
-      bind("#lrat-last", () => { state.lratStepIdx = 999999; render(); });
+      bind("#lrat-next", () => { state.lratStepIdx = Math.min(Math.max(0, lastLratSteps - 1), state.lratStepIdx + 1); render(); });
+      bind("#lrat-last", () => { state.lratStepIdx = Math.max(0, lastLratSteps - 1); render(); });
     }
 
     return {

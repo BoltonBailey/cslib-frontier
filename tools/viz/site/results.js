@@ -134,6 +134,7 @@
     ["model:Circuit", "Circuit", MODEL_DESC["Circuit"] || ""],
     ["model:Mathematical", "Mathematical", MODEL_DESC["Mathematical"] || ""],
   ];
+  const knownBadges = new Set([...candidateBadges.map(([id]) => id), "assumption:novel", "dag:connected"]);
 
   function buildBadgeChips() {
     if (!badgesEl) return;
@@ -355,12 +356,15 @@
         ? "Module-level dependency cone (transitively reduced)"
         : "Module-import graph fallback (approximate; build with --lean-lib for exact theorem cones)";
     const moreCount = preMore + postMore;
+    const capNote = state.expandDag && moreCount > 0
+      ? ` <span class="muted">(+${int(moreCount)} more not shown)</span>`
+      : "";
     const toggleBtn = (moreCount > 0 || state.expandDag)
       ? `<button type="button" class="bk-clear-btn" id="dag-expand">${state.expandDag ? "Show compact graph" : `Show +${int(moreCount)} more neighbours`}</button>`
       : "";
 
     return `<div class="section-title">Result dependency graph</div>` +
-      `<div class="dag-meta"><span>${esc(modeLabel)}</span>${toggleBtn}</div>` +
+      `<div class="dag-meta"><span>${esc(modeLabel)}${capNote}</span>${toggleBtn}</div>` +
       `<div class="dag-wrap"><svg data-dag="1" viewBox="0 0 ${W} ${H}" role="img" aria-label="Result dependency graph for ${esc(r.title)}">` +
       `<defs>` +
       `<marker id="dag-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L7,4 L0,7 Z" fill="var(--axis)"/></marker>` +
@@ -386,9 +390,9 @@
       const venue = b.venue ? `<span class="cite-venue">${esc(b.venue)}</span>` : "";
       workHtml = `<div class="cite-work">${[auth + yr, title, venue].filter(Boolean).join(", ")}.</div>`;
       if (b.note) workHtml += `<div class="cite-note">${esc(b.note)}</div>`;
-      if (b.doi) links.push(`<a href="https://doi.org/${encodeURI(b.doi)}" target="_blank" rel="noopener">DOI ↗</a>`);
-      if (b.arxiv) links.push(`<a href="https://arxiv.org/abs/${encodeURIComponent(b.arxiv)}" target="_blank" rel="noopener">arXiv:${esc(b.arxiv)} ↗</a>`);
-      if (b.iacr) links.push(`<a href="https://eprint.iacr.org/${encodeURI(b.iacr)}" target="_blank" rel="noopener">ePrint ${esc(b.iacr)} ↗</a>`);
+      if (b.doi) links.push(`<a href="https://doi.org/${esc(encodeURI(b.doi))}" target="_blank" rel="noopener">DOI ↗</a>`);
+      if (b.arxiv) links.push(`<a href="https://arxiv.org/abs/${esc(b.arxiv.split("/").map(encodeURIComponent).join("/"))}" target="_blank" rel="noopener">arXiv:${esc(b.arxiv)} ↗</a>`);
+      if (b.iacr) links.push(`<a href="https://eprint.iacr.org/${esc(encodeURI(b.iacr))}" target="_blank" rel="noopener">ePrint ${esc(b.iacr)} ↗</a>`);
       if (b.url && /^https?:\/\//i.test(b.url)) {
         links.push(`<a href="${esc(b.url)}" target="_blank" rel="noopener">Paper ↗</a>`);
       }
@@ -602,9 +606,9 @@
     q.value = h.q || "";
     state.area = h.area && areaCounts.has(h.area) ? h.area : "";
     if (areaSel) areaSel.value = state.area;
-    state.topic = h.topic || "";
-    topicSel.value = topics.includes(state.topic) ? state.topic : "";
-    state.badge = h.badge || "";
+    state.topic = h.topic && topics.includes(h.topic) ? h.topic : "";
+    topicSel.value = state.topic;
+    state.badge = h.badge && knownBadges.has(h.badge) ? h.badge : "";
     syncBadgeButtons();
     state.sort = h.sort && sortOpts.some(([v]) => v === h.sort) ? h.sort : defaultSort;
     sortSel.value = state.sort;

@@ -187,6 +187,31 @@ jobs:
             if printf '%s\n' "$help_out" | grep -qE -- '(^|[[:space:],])--index([[:space:]=,]|$)'; then
               args+=(--index docbuild/.lake/build/doc/declarations/declaration-data.bmp)
             fi
+            if printf '%s\n' "$help_out" | grep -qE -- '(^|[[:space:],])--results-json([[:space:]=,]|$)'; then
+              if [ -f docbuild/.lake/build/doc/viz/results.json ]; then
+                args+=(--results-json docbuild/.lake/build/doc/viz/results.json)
+              elif [ -f docbuild/.lake/build/doc/viz/results.html ]; then
+                local extracted_results="$RUNNER_TEMP/viz-results.json"
+                python3 -B - docbuild/.lake/build/doc/viz/results.html "$extracted_results" <<'PY'
+          import json, re, sys
+          from pathlib import Path
+          match = re.search(
+              r'<script\s+id="data"\s+type="application/json">(.*?)</script>',
+              Path(sys.argv[1]).read_text(encoding="utf-8"),
+              re.DOTALL,
+          )
+          if match:
+              payload = json.loads(match.group(1))
+              if isinstance(payload, dict) and "results" in payload:
+                  Path(sys.argv[2]).write_text(
+                      json.dumps(payload, separators=(",", ":")), encoding="utf-8"
+                  )
+          PY
+                if [ -f "$extracted_results" ]; then
+                  args+=(--results-json "$extracted_results")
+                fi
+              fi
+            fi
             if printf '%s\n' "$help_out" | grep -qE -- '(^|[[:space:],])--output([[:space:]=,]|$)'; then
               python3 "$dir/build.py" "${args[@]}" --output "$dest"
             elif printf '%s\n' "$help_out" | grep -qE -- '(^|[[:space:],])--out([[:space:]=,]|$)'; then

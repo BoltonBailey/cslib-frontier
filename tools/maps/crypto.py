@@ -48,7 +48,7 @@ FLAGSHIPS: list[tuple[str, str, str, tuple[str, ...]]] = [
      ("Crypto/Protocols/UC",)),
     ("dhkem", "DH-KEM & Key Exchange", "Hashed ElGamal KEM, CDH/DDH key exchange & AKE",
      ("Crypto/Computational/DiffieHellman", "Crypto/Computational/KeyExchange",
-      "Crypto/Computational/AuthenticatedKeyExchange", "Crypto/Protocols/KEM")),
+      "Crypto/Computational/AuthenticatedKeyExchange")),
     ("cramer-shoup", "Cramer–Shoup", "Standard-model IND-CCA2 public-key encryption from DDH",
      ("Crypto/Computational/CramerShoup",)),
     ("paillier", "Paillier", "Additively homomorphic encryption from composite residuosity (DCR)",
@@ -193,15 +193,32 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict]) -> dic
     premises_bl = _load_json_dict(repo / PREMISES_BASELINE_REL)
     reductions_bl = _load_json_dict(repo / REDUCTIONS_BASELINE_REL)
 
-    # Index baseline entries by `(module, short_name)` and by module for fast lookup.
-    premise_by_mod_short: dict[tuple[str, str], dict] = {}
+    # Index baseline entries by module and preserve full qualified names so distinct sibling
+    # declarations with the same final segment (e.g. `Realizes.compose_trans` vs
+    # `RealizesWithin.compose_trans`) do not collide.
+    premise_by_mod: dict[str, list[dict]] = {}
     for full_name, info in premises_bl.items():
-        short = full_name.rsplit(".", 1)[-1]
-        premise_by_mod_short[(info.get("module", ""), short)] = {
+        premise_by_mod.setdefault(info.get("module", ""), []).append({
             "decl": full_name,
             "premises": info.get("premises", []),
             "why": info.get("why", ""),
-        }
+        })
+
+    def _match_premise_flag(rel: str, ns: str, tname: str, file_qnames: set[str]) -> dict | None:
+        cands = premise_by_mod.get(rel)
+        if not cands:
+            return None
+        qname = f"{ns}.{tname}" if ns else tname
+        for rec in cands:
+            if rec["decl"] == qname or rec["decl"].endswith("." + qname):
+                return rec
+        # Respect explicit qualifiers on `tname` (e.g. `RealizesWithin.compose_trans`).
+        hits = [
+            rec for rec in cands
+            if (rec["decl"] == tname or rec["decl"].endswith("." + tname))
+            and rec["decl"] not in file_qnames
+        ]
+        return hits[0] if len(hits) == 1 else None
     red_by_mod: dict[str, list[dict]] = {}
     red_by_headline: dict[str, list[dict]] = {}
     for full_name, info in reductions_bl.items():
@@ -395,7 +412,14 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict]) -> dic
                         by_id[target_id]["_fallback"] = (qname != target_id)
 
             # Scan public security theorems referencing inventory assumptions.
-            for tm in _CRYPTO_THM_RE.finditer(text):
+            thm_matches = list(_CRYPTO_THM_RE.finditer(text))
+            file_qnames: set[str] = set()
+            if rel in premise_by_mod:
+                for tm in thm_matches:
+                    t_ns = lidx.namespace_at(tm.start())
+                    t_nm = tm.group(1)
+                    file_qnames.add(f"{t_ns}.{t_nm}" if t_ns else t_nm)
+            for tm in thm_matches:
                 line_start = text.rfind("\n", 0, tm.start()) + 1
                 if "private " in text[line_start:tm.start() + 20]:
                     continue
@@ -404,10 +428,10 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict]) -> dic
                 # Keep headline security theorems (avoid trivial `_iff` / `_mono` / `_rfl` plumbing).
                 if short.endswith(("_iff", "_rfl", "_eq", "_def", "_apply", "_mono")):
                     continue
-                prem_flag = premise_by_mod_short.get((rel, short))
+                ns = lidx.namespace_at(tm.start())
+                prem_flag = _match_premise_flag(rel, ns, tname, file_qnames)
                 if not _SECURITY_NAME_RE.search(tname) and not prem_flag:
                     continue
-                ns = lidx.namespace_at(tm.start())
                 ns_segs = _strip_crypto_prefix(ns).split(".") if ns else []
                 refs = find_referenced_assumptions(tsig, ns_segs, file_quals)
                 # Also surface flagship ROM/ICM soundness & EUF headline theorems even when they

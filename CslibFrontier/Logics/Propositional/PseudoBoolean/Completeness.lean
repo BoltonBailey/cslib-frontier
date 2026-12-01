@@ -542,7 +542,7 @@ private theorem exists_runTop_solx {F : List PBConstr} {Pres vs : List ℕ}
     ∀ (σs : List (ℕ → Bool)) (s : State), SolxReady Pres vs s → (∀ σ ∈ σs, AllHold σ s.db) →
       (σs.map (proj Pres)).Nodup →
       ∃ s', runTop F none s (σs.map fun σ => .solx (solutionOf vs σ)) = some s' ∧
-        SolxReady Pres vs s' ∧ s'.logged.length = s.logged.length + σs.length ∧
+        SolxReady Pres vs s' ∧ logCount s'.logged = logCount s.logged + σs.length ∧
         ∀ τ, AllHold τ s'.db → AllHold τ s.db ∧ ∀ σ ∈ σs, proj Pres τ ≠ proj Pres σ
   | [], s, hs, _, _ => ⟨s, runTop_nil .., hs, rfl, fun _ h => ⟨h, by simp⟩⟩
   | σ :: σs, s, hs, hσs, hnd => by
@@ -550,14 +550,14 @@ private theorem exists_runTop_solx {F : List PBConstr} {Pres vs : List ℕ}
     have hproj : proj Pres (assignOf ρ) = proj Pres σ :=
       List.map_congr_left fun x hx => assignOf_solutionOf (hP x hx)
     set s₁ : State := { (s.log F none ρ).addCore (exclusion Pres ρ) with
-      logged := proj Pres (assignOf ρ) :: s.logged }
+      logged := cube Pres [] ρ :: s.logged }
     have hsol : solves ρ (s.db.map (·.2)) = true := by
       refine solves_solutionOf fun c hc => ?_
       obtain ⟨e, he, rfl⟩ := List.mem_map.1 hc
       exact ⟨hσs σ (List.mem_cons_self ..) e he, hs.vars e he⟩
     have ha : assignsAll ρ Pres = true := assignsAll_solutionOf hP
     have hstep : stepTop F none s (.solx ρ) = some s₁ := by
-      simp [stepTop, hs.pres, hs.obj, hs.chk, hs.presChanged, hsol, ha, s₁]
+      simp [stepTop, hs.pres, hs.obj, hs.chk, hs.presChanged, hsol, ha, s₁, unshrunk, shrunkOk]
     have hexcl : ∀ τ, (exclusion Pres ρ).Holds τ ↔ proj Pres τ ≠ proj Pres σ := fun τ => by
       rw [holds_exclusion, hproj]
     have hs₁ : SolxReady Pres vs s₁ :=
@@ -577,7 +577,7 @@ private theorem exists_runTop_solx {F : List PBConstr} {Pres vs : List ℕ}
     refine ⟨s', by rw [List.map_cons, runTop_cons, hstep, Option.bind_some, hrun], hs', ?_,
       fun τ hτ => ?_⟩
     · rw [hlen]
-      simp [s₁]
+      simp [s₁, logCount, cubeSize_cube (S := []) rfl]
       omega
     · obtain ⟨hτ₁, hτσs⟩ := hall τ hτ
       refine ⟨fun e he => hτ₁ e (List.mem_cons_of_mem _ he), List.forall_mem_cons.2
@@ -618,7 +618,9 @@ private theorem exists_refutable_solx {F : List PBConstr} {Pres vs : List ℕ}
   · obtain ⟨hτ₀, hτσs⟩ := hexcl τ hτ
     obtain ⟨σ, hσ, he⟩ := List.mem_map.1 (hall _ ⟨τ, holds_of_allHold_initDb hτ₀, rfl⟩)
     exact hτσs σ hσ he.symm
-  · simp [checkConclusion, hs'.pres, hlen, s₀, State.init, hq]
+  · have hlen' : logCount s'.logged = σs.length := by
+      simpa [s₀, State.init, logCount] using hlen
+    simp [checkConclusion, hs'.pres, hlen', hq]
 
 /-- **`ENUMERATION_COMPLETE` completeness**: let `vs` be a list of variables containing those of
 `F` and of the preserved set `Pres`. For any solutions `σs` of `F` whose projections to `Pres` are

@@ -336,6 +336,16 @@ Here [25] is Indyk–Motwani, STOC 1998 ([indykmotwani98](#indykmotwani98)), and
 The same page takes `L = Θ(n^ρ)` with `ρ = ln(1/P₁)/ln(1/P₂)`.
 Cited as an exposition of the rule that stops the LSH query after `3L` candidates; the rule itself is credited to [25, 19].
 
+<a id="andreev1989"></a>
+## andreev1989
+
+A. E. Andreev.
+"On the Complexity of the Realization of Partial Boolean Functions by Circuits of Functional Elements" (in Russian).
+*Diskretnaya Matematika* 1(4), 36–45, 1989 (English translation in *Discrete Mathematics and Applications* 1(3), 251–261, 1991). https://www.mathnet.ru/eng/dm939 . The library's key is `Andreev1989`.
+Bibliographic data and abstract summary were checked via search-indexed Math-Net.Ru records (`https://www.mathnet.ru/eng/dm939`) on 2026-12-01 UTC (direct HTTP requests to `mathnet.ru` returned HTTP 403 / JavaScript-gated responses, and neither the 1989 Russian article nor the 1991 English translation was inspected directly), so no internal theorem number or page locator is claimed (`unverified`).
+According to the Math-Net record and [jukna2012](#jukna2012) (§1.4.2, equation (1.7), printed p. 27), the paper establishes the asymptotically optimal upper bound `ρ(B) m / log₂ m + O(n)` for realizing partial Boolean functions of `n` variables defined on `m` inputs by circuits over a complete non-degenerate weighted basis `B` of reduced weight `ρ(B)`.
+[PartialSynthesis.lean](../CslibFrontier/Computability/Circuit/Boolean/PartialSynthesis.lean) formalizes the unweighted De Morgan basis specialization (`ρ = 1`) as `Cslib.Circuits.Boolean.PartialSynthesis.eventually_complexityOn_le` and `Cslib.Circuits.Boolean.PartialSynthesis.complexityOn_le` (registered in [Entries/PartialSynthesis.lean](../CslibFrontierResults/Entries/PartialSynthesis.lean)); neither general weighted bases nor any number-of-ones refinement is claimed.
+
 <a id="angluin1980b"></a>
 ## angluin1980b
 
@@ -370,9 +380,11 @@ With Lemma 10 it gives, for a syntactically multilinear circuit with `s` gates (
 [IncidenceCNF/Dichotomy.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Dichotomy.lean) derives the conclusion of Theorem 1 (a `2 ^ (N ^ δ)` lower bound for syntactically multilinear circuits computing `P`, and Corollaries 2 and 3 for d-Ds and read-once parity programs over a field of characteristic two) from either case bound taken as a hypothesis about an infinite field: a `2 ^ (m ^ ε)` size bound for circuits computing `HC_m`, adapted from Theorem 12.2 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* (a border bound there) through the complete-graph projection on `O(m²)` vertices, which gives every `δ < ε / 4` instead of the manuscript's `ε / 2` from sparse graphs, or `NoPortsCutBound`, which also gives `log s = Ω(N ^ (1 / 4) / (log N) ^ (5 / 4))`; in characteristic two it states both from the bounds over a chosen infinite extension field of the same characteristic, such as the uncountable algebraically closed field of Proposition 13 (the algebraic closure of a finite field is countable).
 [CAT0/Cone.lean](../CslibFrontier/Foundations/Geometry/CAT0/Cone.lean) defines the pairing and Euclidean cones of Section 4.2 (a tip, dilations and the cone law), their finite `ℓ²` products and centered points, and proves the symmetrization step of the proof of Theorem 17: from centered points `U_i` with `∑ |U_i|² = d` and suppliers of the translates, the points `d^{-1/2} (U_{i+h})_h` and `d^{-1/2} (Z_{f,h})_h` are unit, centered and pair at least `B` at every incidence.
 [Probabilistic.lean](../CslibFrontier/Computability/Circuit/Probabilistic.lean) proves the reduction of Section 10.2 (the proof of Corollary 5) for decomposable probabilistic circuits with binary products and binary weighted sums of either sign over any field, with leaves for functions of one variable: a circuit with `s` units computing a nonzero multiple of a Boolean function on the cube gives a syntactically multilinear circuit with at most `5 s + 2` gates computing its multilinear representative.
+[VandermondeCuts/OneBias.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeCuts/OneBias.lean) proves that variant of Lemma 12 by the manuscript's argument, the insertion argument of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 10.3, from the threshold flags, threshold ranks, recovery formula and Lemma 9.4 of that paper, Sections 8–11, and the characteristic-two step `B_θ(T_C) ≥ λ(C)` of Lemma 12 itself, all taken as hypotheses (`FlagSources`); it is a conditional step, not Lemma 12.
 [Dictionary.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Dictionary.lean) proves Lemma 16 for a syntactically multilinear circuit with `s` gates whose inputs carry pairwise disjoint sets of at most `t` of the `ν` variables, under every specialization of the inputs to multilinear polynomials in their variables, with explicit constants: at most `(n + s)(s + 1) + ν` labels for `n` inputs and at most `(2 s + 2)^(2 ⌊ν / t⌋)` terms.
 The proof stops the expansion of a large gate when the level `⌊|scope| / t⌋` drops, a gate-independent form of the manuscript's stopping rule, and counts terms by induction on the level instead of by charging.
 [LampGraph.lean](../CslibFrontier/Foundations/Geometry/LampGraph.lean) defines the graph of lists as lamp reports in the proof of Theorem 17 (arrays of digits and list labels, label changes and digit moves by an element of the current list) and proves that it is connected when the lists contain every increment, that every move changes the label or one digit, and that the budgets with a one-bit hold satisfy the Kraft inequality, the condition for the prefix code of the proof.
+[BranchingProgram/Algebraic.lean](../CslibFrontier/Computability/BranchingProgram/Algebraic.lean) defines the syntactic read-once algebraic branching programs of Section 10.1, with edges labelled by constants or by univariate polynomials in one coordinate, and [BranchingProgram/AlgebraicArithmetic.lean](../CslibFrontier/Computability/BranchingProgram/AlgebraicArithmetic.lean) proves the simulation in the proof of Corollary 4: reducing every label modulo `z² - z` and computing, at each node, the sum over the paths from the node to the target, a read-once program over any commutative ring with `s` edges agreeing with a Boolean function on the cube gives a syntactically multilinear circuit with at most `2 + 6 s` gates computing its multilinear representative.
 This is the source tracked by #8623; its Theorem 1 and the remaining steps are not formalized here.
 
 <a id="anshelevichdktwr08"></a>
@@ -3455,6 +3467,7 @@ Stasys Jukna.
 Springer, 2012 (Algorithms and Combinatorics 27). https://doi.org/10.1007/978-3-642-24508-4 ; author early draft PDF (`bool-V7.pdf`) https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf (587 PDF pages, `PDF page = printed page + 7` throughout Chapters 1–20, SHA-256 `c8eef12631c393e1947a82b088670da8445d1a438e2a1b95de2c51d577f1ded7`), cross-checked against published Chapter 1 (`chapter1.pdf`, 52 pp., SHA-256 `5b670dcb681e3e9e4e57d66fd7c416bc25bb06b4125b49d46ecfb57c71ac9554`), Chapter 9 (`Chapter9.pdf`, 40 pp., SHA-256 `36e464d86d2f240bfa139fbf791258c96ae5793d6cf84a7a1216b63502e40aff`), and published Table of Contents (`TOC.pdf`, 7 pp., SHA-256 `cafcdf29fdfb3a08cbc70ee4b0f16ab41cba4f586743f6d0aae95a43ef7215c2`).
 The library's key is `Jukna2012`.
 A full chapter-by-chapter primary-source coverage audit across Chapters 1–20 of `bool-V7.pdf` was checked against this PDF on 2026-11-30 in [jukna-2012.md](../results/jukna-2012.md).
+Checked directly on 2026-12-01 UTC in both `bool-V7.pdf` and published `chapter1.pdf` for §1.2 (general circuits with free `0`/`1` constants, printed pp. 12–13, `bool-V7.pdf` PDF pp. 19–20, `chapter1.pdf` PDF pp. 10–11; DeMorgan circuits with tight uncharged input negations, printed pp. 13–14, `bool-V7.pdf` PDF p. 21, `chapter1.pdf` PDF pp. 11–12), §1.4.1 (`C(f)` over fanin-two `{∧, ∨, ¬}`, printed p. 22, `bool-V7.pdf` PDF p. 29, `chapter1.pdf` PDF p. 20), and §1.4.2 ("Approximation complexity", printed pp. 26–29, `bool-V7.pdf` PDF pp. 33–36, `chapter1.pdf` PDF pp. 24–27): equation (1.7) `C(f) ≤ (1 + o(1)) N / log₂ N + O(n)` for a partial Boolean function on `N = |D|` inputs (printed p. 27, `bool-V7.pdf` PDF p. 34, `chapter1.pdf` PDF p. 25, attributing arbitrary `N` to Andreev and noting the `N₁` refinement below it) together with Lemma 1.17 (printed pp. 27–28), Lemma 1.18 (printed p. 28), and the injective linear-hash reduction on printed pp. 28–29 (formalized in the charged-NOT, charged-constant De Morgan model in [PartialSynthesis.lean](../CslibFrontier/Computability/Circuit/Boolean/PartialSynthesis.lean)).
 
 <a id="juknasergeev2013"></a>
 ## juknasergeev2013
@@ -5041,6 +5054,19 @@ This gives the explicit integer bound `n < (8d)^(2 ⌈7000(1+b)⌉)` on the orde
 It is not the predicate of Section 2.2, whose class is defined with spectral points additive on direct sums (Section 2.1): library ports give the paper's ports, but failure of the library test does not give the paper's no-ports case, and that comparison, like the paper's fact that the class depends only on the characteristic, is not formalized.
 [Graph amplification](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L54-L117).
 [Ports](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/port-graphs.tex#L10-L36).
+
+<a id="openai-random-insertion26"></a>
+## openai-random-insertion26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Proposition 9.3, §9.4 and §10.3.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[Random insertion](../CslibFrontier/Probability/RandomInsertion.lean) abstracts the properties of threshold flags used by the second-moment step into an insertion space and proves that step for any insertion space.
+The exchange bound keeps the paper's root-mean-square form, giving second moment at most `(√(5d) + εd)²`.
+[Flag metric](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L328-L332).
+[Insertion sum](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L401-L411).
+[Second moment for the insertion sum](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L162-L185).
 
 <a id="openaieth26"></a>
 ## openaieth26

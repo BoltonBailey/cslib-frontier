@@ -7,7 +7,9 @@ Authors: Paulo Matos
 module
 -- upstream: local-only (test driver)
 
+public import CslibFrontier.DataStructure.Rope.Compact
 public import CslibFrontier.DataStructure.Rope.Edit
+public import CslibFrontier.DataStructure.Rope.String
 -- `import all` so that `decide +kernel` can evaluate `Rope.ofList` on concrete inputs through
 -- `List.toChunks`, whose body Batteries does not expose.
 import all Batteries.Data.List.Basic
@@ -22,7 +24,9 @@ imbalance. `balanceNode` is checked in each rotation case, on both sides, and wi
 `join` is checked on spines that need a rotation, on both sides, and on equal heights, empty sides
 and small chunks. `splitAt` is checked at `0`, at the length, past the length, inside a chunk and
 between chunks. The derived edits are checked inside a chunk, at the length, past the length, on
-reversed ranges and on the empty rope.
+reversed ranges and on the empty rope. Compaction is checked on under-full leaves, with a length
+that is not a multiple of `B`, and on the empty rope. The string conversions are checked on a
+short string, through a join and on the empty string.
 -/
 
 public section
@@ -254,5 +258,29 @@ example : (insertAt rightSpine 4 9).toList = [0, 1, 2, 3, 9, 4] ∧
     IsWF 1 (insertAt rightSpine 4 9) ∧ (insertAt rightSpine 4 9).height ≤ 5 ∧
     (erase rightSpine 1 4).toList = [0, 4] ∧ IsWF 1 (erase rightSpine 1 4) ∧
     (set rightSpine 3 9).toList = [0, 1, 2, 9, 4] ∧ IsWF 1 (set rightSpine 3 9) := by decide
+
+/-! ### Compaction -/
+
+example : (compact 2 threeSingletons).chunks = [[1, 2], [3]] ∧
+    (compact 2 threeSingletons).height = 1 ∧ IsWF 2 (compact 2 threeSingletons) := by
+  decide +kernel
+
+example : (compact 3 rightSpine).chunks = [[0, 1, 2], [3, 4]] ∧
+    (compact 3 rightSpine).height = 1 ∧ IsWF 3 (compact 3 rightSpine) := by
+  decide +kernel
+
+example : (compact 1 rightSpine).chunks = [[0], [1], [2], [3], [4]] ∧
+    (compact 1 rightSpine).height = 3 := by
+  decide +kernel
+
+example : (compact 2 (.empty : Rope ℕ)).isEmpty := by decide +kernel
+
+/-! ### Strings -/
+
+example : (ofString 2 "rope").chunks = [['r', 'o'], ['p', 'e']] := by decide +kernel
+
+example : toString (join (ofString 3 "ro") (ofString 1 "pe")) = "rope" := by decide +kernel
+
+example : (ofString 2 "").isEmpty := by decide +kernel
 
 end CslibFrontierTests.Rope

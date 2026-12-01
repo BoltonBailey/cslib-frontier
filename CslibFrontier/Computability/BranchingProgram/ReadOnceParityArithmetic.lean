@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.BranchingProgram.ReadOnceParity
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
+public import CslibFrontier.Computability.BranchingProgram.LabelledArithmetic
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Foundations.Data.List.Filter
@@ -21,11 +22,12 @@ testing `x i = false` becomes `1 - X i`, and a rectifier becomes `1`. Summing ov
 node to the target the products of these *literals* gives, at a point of the Boolean cube, the
 number of paths that the point switches on [Volk, Section 2][Volk2026].
 
-`Cslib.BranchingPrograms.NBP.toArith` computes these sums with an arithmetic circuit, one node
-after the other: the value of a node is, starting from a `0` shared by all nodes, the sum over its
-wires of the literal of the wire times the value of its head. A wire is *kept* when some path leads
-from its head to the target and the coordinate it tests is tested on no such path. Dropping the
-other wires makes the circuit syntactically multilinear
+`Cslib.BranchingPrograms.NBP.toArith` computes these sums node by node with the arithmetic circuit
+(`Cslib.BranchingPrograms.LabelledBP.toArith`) of the labelled branching program of `P`, in which
+each wire is an edge labelled by its test: the value of a node is, starting from a `0` shared by
+all nodes, the sum over its wires of the literal of the wire times the value of its head. A wire is
+*kept* when some path leads from its head to the target and the coordinate it tests is tested on no
+such path. Dropping the other wires makes the circuit syntactically multilinear
 (`Cslib.BranchingPrograms.NBP.isSyntacticallyMultilinear_toArith`), and drops nothing that matters
 in a read-once program: there the source computes the number of paths an input switches on
 (`Cslib.BranchingPrograms.NBP.eval_toArith_bitPoint`). So the circuit computes the multilinear
@@ -68,10 +70,62 @@ namespace Cslib.BranchingPrograms
 namespace NBP
 
 open Cslib.Circuits MvPolynomial BitString
+open Cslib.Circuits.TermSums (varIn accIn headIn)
 
 universe u
 
 variable {N : ℕ}
+
+/-! ### The labelled program -/
+
+section Labelled
+
+variable {ι α : Type*}
+
+/-- The labelled branching program of a program: each wire becomes an edge to its head, labelled by
+its test. -/
+private def toLabelled : {n : ℕ} → NBP ι α n → LabelledBP (Option (ι × α)) n
+  | _, target => .target
+  | _, node P wires => .node P.toLabelled (wires.map fun w => (w.label, w.head))
+
+/-- The labelled program has an edge for each wire. -/
+private theorem edgeCount_toLabelled :
+    ∀ {n : ℕ} (P : NBP ι α n), P.toLabelled.edgeCount = P.wireCount
+  | _, target => rfl
+  | _, node P wires => by
+    simp [toLabelled, LabelledBP.edgeCount, wireCount, edgeCount_toLabelled P]
+
+/-- The labelled program tests the coordinates of the tests of the program. -/
+private theorem tests_toLabelled : ∀ {n : ℕ} (P : NBP ι α n) (v : Fin n),
+    P.toLabelled.tests (Option.map Prod.fst) v = (P.tests v).map (List.map Prod.fst)
+  | _, target, v => by simp [toLabelled, tests]
+  | _, node P wires, v => by
+    induction v using Fin.lastCases with
+    | last =>
+      rw [toLabelled, LabelledBP.tests_node_last, tests_node_last, List.flatMap_map,
+        List.map_flatMap]
+      congr 1
+      funext w
+      rw [tests_toLabelled P w.head, List.map_map, List.map_map]
+      congr 1
+      funext l
+      rcases w.label with _ | ⟨i, a⟩ <;> simp
+    | cast v =>
+      rw [toLabelled, LabelledBP.tests_node_castSucc, tests_node_castSucc]
+      exact tests_toLabelled P v
+
+/-- A program is read-once exactly when its labelled program is. -/
+private theorem isReadOnce_iff_toLabelled {n : ℕ} {P : NBP ι α n} :
+    P.IsReadOnce ↔ P.toLabelled.IsReadOnce (Option.map Prod.fst) := by
+  have h : P.toLabelled.routes (Option.map Prod.fst) = P.routes.map (List.map Prod.fst) := by
+    cases P with
+    | target => rfl
+    | node P wires =>
+      rw [LabelledBP.routes, show (node P wires).toLabelled.source = Fin.last _ from rfl,
+        tests_toLabelled, ← routes_node]
+  simp [IsReadOnce, LabelledBP.IsReadOnce, h]
+
+end Labelled
 
 /-! ### Literals and term circuits -/
 
@@ -90,21 +144,7 @@ private theorem litValue_bitPoint {A : Type*} [CommRing A] {n : ℕ} (x : Fin N 
   · simp [litValue, Wire.on, bitVal]
   · cases b <;> cases hx : x i <;> simp [litValue, Wire.on, bitVal, hx]
 
-/-- The coordinates tested by a wire label. -/
-private def litVars : Option (Fin N × Bool) → Finset (Fin N)
-  | none => ∅
-  | some (i, _) => {i}
-
 variable (R : Type u) [CommRing R]
-
-/-- The input of a term circuit carrying the variable `X i`. -/
-private abbrev varIn (i : Fin N) : Fin (N + 2) := Fin.castAdd 2 i
-
-/-- The input of a term circuit carrying the sum so far. -/
-private abbrev accIn : Fin (N + 2) := Fin.natAdd N 0
-
-/-- The input of a term circuit carrying the value of the head of the wire. -/
-private abbrev headIn : Fin (N + 2) := Fin.natAdd N 1
 
 /-- The gates adding to the sum so far the literal of a wire times the value of its head: one
 addition for a rectifier, a multiplication and an addition for a positive contact, and five gates
@@ -143,412 +183,99 @@ private theorem eval_termCircuit (A : Type*) [CommRing A] [Algebra R A] (l : Opt
 by the wire. -/
 private theorem wireSupport_termCircuit_subset (l : Option (Fin N × Bool)) :
     (termCircuit R l).program.wireSupport ((termCircuit R l).outputs 0) ⊆
-      {accIn, headIn} ∪ (litVars l).image varIn := by
+      {accIn, headIn} ∪ (l.map Prod.fst).toFinset.image varIn := by
   rcases l with _ | ⟨i, _ | _⟩
   · change Finset.univ.biUnion ![{accIn}, {headIn}] ⊆ _
     intro j
     simp [Fin.exists_fin_two]
-    tauto
   · change Finset.univ.biUnion ![{accIn}, Finset.univ.biUnion ![{headIn},
       Finset.univ.biUnion ![Finset.univ.biUnion (Fin.elim0 : Fin 0 → Finset (Fin (N + 2))),
         Finset.univ.biUnion ![{varIn i}, {headIn}]]]] ⊆ _
     intro j
-    simp [Fin.exists_fin_two, litVars]
+    simp [Fin.exists_fin_two]
     tauto
   · change Finset.univ.biUnion ![{accIn}, Finset.univ.biUnion ![{varIn i}, {headIn}]] ⊆ _
     intro j
-    simp [Fin.exists_fin_two, litVars]
+    simp [Fin.exists_fin_two]
     tauto
 
 /-- The multiplications of a term circuit are decomposable when the variable tested by the wire does
 not reach the head. -/
 private theorem decomposesOver_termCircuit {n' : ℕ} (l : Option (Fin N × Bool))
-    (S : Fin (N + 2) → Finset (Fin n')) (hS : ∀ i ∈ litVars l, Disjoint (S (varIn i)) (S headIn)) :
+    (S : Fin (N + 2) → Finset (Fin n'))
+    (hS : ∀ i ∈ l.map Prod.fst, Disjoint (S (varIn i)) (S headIn)) :
     (termCircuit R l).program.DecomposesOver (· = .mul) S := by
   rcases l with _ | ⟨i, _ | _⟩
   · simp [termCircuit]
   · have h1 : (((Program.empty : Program (arithSignature R) (N + 2) 0).gate
         ⟨ArithOp.mul, ![Wire.input (varIn i), Wire.input headIn]⟩).gate
         ⟨ArithOp.const (-1), Fin.elim0⟩).wireSupport (Wire.gate 1) = ∅ := by
-      change Finset.univ.biUnion (Fin.elim0 : Fin 0 → Finset (Fin (N + 2))) = ∅
-      simp
-    have hi := hS i (by simp [litVars])
+      exact Program.wireSupport_gate_last_of_arity_eq_zero _ _ rfl
+    have hi := hS i rfl
     simp [termCircuit, Program.decomposesOver_gate_iff, Pairwise, Fin.forall_fin_two, h1, hi,
       hi.symm]
-  · have hi := hS i (by simp [litVars])
+  · have hi := hS i rfl
     simp [termCircuit, Program.decomposesOver_gate_iff, Pairwise, Fin.forall_fin_two, hi, hi.symm]
-
-/-! ### Appending terms -/
-
-/-- The wires feeding a term circuit: the inputs for the variables, then the sum so far and the
-head. -/
-private def termFeed {g : ℕ} (acc head : Circuits.Wire N g) : Fin (N + 2) → Circuits.Wire N g :=
-  Fin.addCases (fun i => Circuits.Wire.input i) ![acc, head]
-
-@[simp] private theorem termFeed_varIn {g : ℕ} (acc head : Circuits.Wire N g) (i : Fin N) :
-    termFeed acc head (varIn i) = Circuits.Wire.input i := by
-  simp [termFeed, varIn]
-
-@[simp] private theorem termFeed_accIn {g : ℕ} (acc head : Circuits.Wire N g) :
-    termFeed acc head accIn = acc := by
-  simp [termFeed, accIn]
-
-@[simp] private theorem termFeed_headIn {g : ℕ} (acc head : Circuits.Wire N g) :
-    termFeed acc head headIn = head := by
-  simp [termFeed, headIn]
-
-/-- A program continuing a program with `g` gates: its gates, the wire carrying a sum, and the
-embedding of the wires of the original program. -/
-private structure TermExtension (N g : ℕ) where
-  /-- The number of gates. -/
-  {size : ℕ}
-  /-- The continued program. -/
-  program : Program (arithSignature R) N size
-  /-- The wire carrying the sum. -/
-  sum : Circuits.Wire N size
-  /-- The wire of the continued program carrying each wire of the original one. -/
-  embed : Circuits.Wire N g → Circuits.Wire N size
-
-/-- Append to `p` the term circuits of the terms `ts`. Each term is a wire label and a wire of a
-base program, embedded into `p` by `emb`; its circuit adds the literal of the label times the value
-of the wire to the sum so far, starting from `acc`. Returns the new program, the wire carrying the
-final sum, and the embedding of the wires of `p`. -/
-private def appendTerms {g₀ : ℕ} : List (Option (Fin N × Bool) × Circuits.Wire N g₀) →
-    {g : ℕ} → Program (arithSignature R) N g → Circuits.Wire N g →
-      (Circuits.Wire N g₀ → Circuits.Wire N g) → TermExtension R N g
-  | [], _, p, acc, _ => ⟨p, acc, id⟩
-  | (l, h) :: ts, _, p, acc, emb =>
-    let c := termCircuit R l
-    let feed := termFeed acc (emb h)
-    let r := appendTerms ts (p.append feed c.program) (Program.appendedWire feed (c.outputs 0))
-      fun w => (emb w).castAdd c.size
-    ⟨r.program, r.sum, r.embed ∘ fun w => w.castAdd c.size⟩
-
-variable {R}
-
-/-- Appending terms keeps the values of the wires of `p`. -/
-private theorem trace_appendTerms_embed {g₀ : ℕ} {U : Type*}
-    (I : Interpretation (arithSignature R) U) (x : Fin N → U) :
-    ∀ (ts : List (Option (Fin N × Bool) × Circuits.Wire N g₀)) {g : ℕ}
-      (p : Program (arithSignature R) N g) (acc : Circuits.Wire N g)
-      (emb : Circuits.Wire N g₀ → Circuits.Wire N g) (w : Circuits.Wire N g),
-      (appendTerms R ts p acc emb).program.trace I x ((appendTerms R ts p acc emb).embed w) =
-        p.trace I x w
-  | [], _, _, _, _, _ => rfl
-  | (_, _) :: ts, _, p, _, _, w =>
-    (trace_appendTerms_embed I x ts _ _ _ _).trans (Program.trace_append_castAdd p _ I x _ w)
-
-/-- Appending terms keeps the supports of the wires of `p`. -/
-private theorem wireSupport_appendTerms_embed {g₀ : ℕ} (ts : List (Option (Fin N × Bool) ×
-    Circuits.Wire N g₀)) {g : ℕ} (p : Program (arithSignature R) N g) (acc : Circuits.Wire N g)
-    (emb : Circuits.Wire N g₀ → Circuits.Wire N g) (w : Circuits.Wire N g) :
-    (appendTerms R ts p acc emb).program.wireSupport ((appendTerms R ts p acc emb).embed w) =
-      p.wireSupport w :=
-  trace_appendTerms_embed _ _ ts p acc emb w
-
-/-- Appending terms adds at most five gates for each term. -/
-private theorem size_appendTerms_le {g₀ : ℕ} : ∀ (ts : List (Option (Fin N × Bool) ×
-    Circuits.Wire N g₀)) {g : ℕ} (p : Program (arithSignature R) N g) (acc : Circuits.Wire N g)
-    (emb : Circuits.Wire N g₀ → Circuits.Wire N g),
-    (appendTerms R ts p acc emb).size ≤ g + 5 * ts.length
-  | [], _, _, _, _ => by simp [appendTerms]
-  | (l, h) :: ts, g, p, acc, emb => by
-    have := size_appendTerms_le ts (p.append (termFeed acc (emb h)) (termCircuit R l).program)
-      (Program.appendedWire (termFeed acc (emb h)) ((termCircuit R l).outputs 0))
-      fun w => (emb w).castAdd _
-    have hl := size_termCircuit_le R l
-    simp only [appendTerms, List.length_cons] at this ⊢
-    omega
-
-/-- **The value of the sum.** In every `R`-algebra, the final sum is the initial one plus, for each
-term, the literal of its label times the value of its wire. -/
-private theorem trace_appendTerms_acc {g₀ : ℕ} (A : Type*) [CommRing A] [Algebra R A]
-    (x : Fin N → A) :
-    ∀ (ts : List (Option (Fin N × Bool) × Circuits.Wire N g₀)) {g : ℕ}
-      (p : Program (arithSignature R) N g) (acc : Circuits.Wire N g)
-      (emb : Circuits.Wire N g₀ → Circuits.Wire N g),
-      (appendTerms R ts p acc emb).program.trace (arithInterpretationWith R (algebraMap R A)) x
-          (appendTerms R ts p acc emb).sum =
-        p.trace (arithInterpretationWith R (algebraMap R A)) x acc + (ts.map fun t =>
-          litValue x t.1 * p.trace (arithInterpretationWith R (algebraMap R A)) x (emb t.2)).sum
-  | [], _, _, _, _ => by simp [appendTerms]
-  | (l, h) :: ts, _, p, acc, emb => by
-    rw [appendTerms, trace_appendTerms_acc A x ts, List.map_cons, List.sum_cons,
-      Program.trace_append_appendedWire]
-    change (termCircuit R l).eval _ _ 0 + _ = _
-    rw [eval_termCircuit]
-    simp only [termFeed_accIn, termFeed_headIn, termFeed_varIn, Program.trace_input,
-      Program.trace_append_castAdd]
-    ring
-
-/-- The final sum is reached only by inputs reaching the initial sum, the wires of the terms, or the
-variables of their labels. -/
-private theorem wireSupport_appendTerms_acc_subset {g₀ : ℕ} (T : Finset (Fin N)) :
-    ∀ (ts : List (Option (Fin N × Bool) × Circuits.Wire N g₀)) {g : ℕ}
-      (p : Program (arithSignature R) N g) (acc : Circuits.Wire N g)
-      (emb : Circuits.Wire N g₀ → Circuits.Wire N g), p.wireSupport acc ⊆ T →
-      (∀ t ∈ ts, litVars t.1 ⊆ T ∧ p.wireSupport (emb t.2) ⊆ T) →
-      (appendTerms R ts p acc emb).program.wireSupport (appendTerms R ts p acc emb).sum ⊆ T
-  | [], _, _, _, _, hacc, _ => hacc
-  | (l, h) :: ts, _, p, acc, emb, hacc, hts => by
-    have hlh := hts (l, h) List.mem_cons_self
-    dsimp only [appendTerms]
-    refine wireSupport_appendTerms_acc_subset T ts _ _ _ ?_ fun t ht => ?_
-    · rw [Program.wireSupport_append_appendedWire]
-      intro j hj
-      obtain ⟨a, ha, hja⟩ := Finset.mem_biUnion.mp hj
-      rcases Finset.mem_union.mp (wireSupport_termCircuit_subset R l ha) with ha | ha
-      · rcases Finset.mem_insert.mp ha with rfl | ha
-        · exact hacc (by simpa using hja)
-        · rw [Finset.mem_singleton.mp ha] at hja
-          exact hlh.2 (by simpa using hja)
-      · obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp ha
-        simp only [termFeed_varIn, Program.wireSupport_input, Finset.mem_singleton] at hja
-        exact hlh.1 (hja ▸ hi)
-    · refine ⟨(hts t (List.mem_cons_of_mem _ ht)).1, ?_⟩
-      rw [Program.wireSupport_append_castAdd]
-      exact (hts t (List.mem_cons_of_mem _ ht)).2
-
-/-- Appending terms keeps a program syntactically multilinear when the variable of each label does
-not reach the wire of its term. -/
-private theorem isDecomposableAt_appendTerms {g₀ : ℕ} :
-    ∀ (ts : List (Option (Fin N × Bool) × Circuits.Wire N g₀)) {g : ℕ}
-      (p : Program (arithSignature R) N g) (acc : Circuits.Wire N g)
-      (emb : Circuits.Wire N g₀ → Circuits.Wire N g), p.IsDecomposableAt (· = .mul) →
-      (∀ t ∈ ts, ∀ i ∈ litVars t.1, i ∉ p.wireSupport (emb t.2)) →
-      (appendTerms R ts p acc emb).program.IsDecomposableAt (· = .mul)
-  | [], _, _, _, _, hp, _ => hp
-  | (l, h) :: ts, _, p, acc, emb, hp, hts => by
-    dsimp only [appendTerms]
-    refine isDecomposableAt_appendTerms ts _ _ _ ?_ fun t ht i hi => ?_
-    · rw [Program.isDecomposableAt_append_iff]
-      refine ⟨hp, decomposesOver_termCircuit R l _ fun i hi => ?_⟩
-      simp only [termFeed_varIn, Program.wireSupport_input, termFeed_headIn,
-        Finset.disjoint_singleton_left]
-      exact hts (l, h) List.mem_cons_self i hi
-    · rw [Program.wireSupport_append_castAdd]
-      exact hts t (List.mem_cons_of_mem _ ht) i hi
 
 /-! ### The circuit of a branching program -/
 
+/-- The term gadget of the wire labels: the term circuits of the literals, which test the
+coordinates of the contacts. -/
+private def gadget : LabelledBP.TermGadget R N (Option (Fin N × Bool)) where
+  term := termCircuit R
+  var := Option.map Prod.fst
+  size := 5
+  size_le := size_termCircuit_le R
+  wireSupport_subset := wireSupport_termCircuit_subset R
+  decomposesOver := fun l _ S hS => decomposesOver_termCircuit R l S hS
+
 variable {n : ℕ}
 
-/-- The source of a program: its last node. -/
-private def source : {n : ℕ} → NBP (Fin N) Bool n → Fin n
-  | _, target => 0
-  | _, node _ _ => Fin.last _
-
-/-- The routes of a program are the paths from its source. -/
-private theorem routes_eq_tests_source (P : NBP (Fin N) Bool n) : P.routes = P.tests P.source := by
-  cases P with
-  | target => rfl
-  | node P wires => exact routes_node P wires
-
-/-- The path count of a program is the number of switched-on paths from its source. -/
-private theorem pathCount_eq_paths_source (P : NBP (Fin N) Bool n) (x : Fin N → Bool) :
-    P.pathCount x = P.paths x P.source := by
-  cases P with
-  | target => rfl
-  | node P wires => exact (paths_node_last P wires x).symm
-
-/-- The coordinates tested on the paths from `v` to the target. -/
-private def testVars (P : NBP (Fin N) Bool n) (v : Fin n) : Finset (Fin N) :=
-  ((P.tests v).flatMap fun l => l.map Prod.fst).toFinset
-
-/-- No coordinate is tested twice on a path from `v` to the target. -/
-private def ReadOnceFrom (P : NBP (Fin N) Bool n) (v : Fin n) : Prop :=
-  ∀ l ∈ P.tests v, (l.map Prod.fst).Nodup
-
-/-- A program is read-once when no coordinate is tested twice on a path from its source. -/
-private theorem isReadOnce_iff_readOnceFrom_source (P : NBP (Fin N) Bool n) :
-    P.IsReadOnce ↔ P.ReadOnceFrom P.source := by
-  rw [IsReadOnce, ReadOnceFrom, routes_eq_tests_source]
-
-/-- The arithmetic circuit *keeps* a wire of `P` when some path leads from its head to the target
-and the coordinate it tests is tested on no such path. -/
-private def Keeps (P : NBP (Fin N) Bool n) (w : Wire (Fin N) Bool n) : Prop :=
-  P.tests w.head ≠ [] ∧ ∀ i ∈ litVars w.label, i ∉ P.testVars w.head
-
-private instance (P : NBP (Fin N) Bool n) : DecidablePred P.Keeps := fun w =>
-  inferInstanceAs (Decidable (P.tests w.head ≠ [] ∧ ∀ i ∈ litVars w.label, i ∉ P.testVars w.head))
-
-variable (R)
-
-/-- An arithmetic program with a wire for each of `n` nodes and a wire carrying `0`. -/
-private structure NodeCircuit (N n : ℕ) where
-  /-- The number of gates. -/
-  {size : ℕ}
-  /-- The program. -/
-  program : Program (arithSignature R) N size
-  /-- The wire carrying the value of each node. -/
-  node : Fin n → Circuits.Wire N size
-  /-- A wire carrying `0`, shared by all nodes. -/
-  zero : Circuits.Wire N size
-
-/-- The arithmetic program of a branching program and the wire carrying the value of each node:
-`1` at the target, and at each later node the sum, starting from the shared `0`, of the terms of
-its kept wires. -/
-private def build : {n : ℕ} → NBP (Fin N) Bool n → NodeCircuit R N n
-  | _, target => ⟨((Program.empty : Program (arithSignature R) N 0).gate
-      ⟨ArithOp.const 1, Fin.elim0⟩).gate ⟨ArithOp.const 0, Fin.elim0⟩,
-      fun _ => (Circuits.Wire.gate (Fin.last 0)).castSucc, Circuits.Wire.gate (Fin.last 1)⟩
-  | _, node P wires =>
-    let b := build P
-    let r := appendTerms R ((wires.filter fun w => decide (P.Keeps w)).map
-      fun w => (w.label, b.node w.head)) b.program b.zero id
-    ⟨r.program, Fin.lastCases r.sum fun v => r.embed (b.node v), r.embed b.zero⟩
-
-/-- The *arithmetic circuit* of a branching program, read at its source. -/
+/-- The arithmetic circuit of a branching program: the circuit of its labelled branching program,
+each wire an edge labelled by its test, with the term circuits of the literals. -/
 def toArith (P : NBP (Fin N) Bool n) : Circuit (arithSignature R) N 1 :=
-  ⟨(build R P).program, fun _ => (build R P).node P.source⟩
+  LabelledBP.toArith (gadget R) P.toLabelled
 
 variable {R}
 
-omit [CommRing R] in
-/-- A constant gate is reached by no input. -/
-private theorem wireSupport_const_last {g : ℕ} (p : Program (arithSignature R) N g) (c : R) :
-    (p.gate ⟨ArithOp.const c, Fin.elim0⟩).wireSupport (Circuits.Wire.gate (Fin.last g)) = ∅ := by
-  rw [Program.wireSupport_gate_last]
-  simp [Line.inputSupport]
-
-/-- The program of `P` has two gates for the constants and at most five for each wire. -/
-private theorem size_build_le : ∀ {n : ℕ} (P : NBP (Fin N) Bool n),
-    (build R P).size ≤ 2 + 5 * P.wireCount
-  | _, target => le_rfl
-  | _, node P wires => by
-    have hP := size_build_le P
-    have := size_appendTerms_le (R := R) ((wires.filter fun w => decide (P.Keeps w)).map
-      fun w => (w.label, (build R P).node w.head)) (build R P).program (build R P).zero id
-    have hf := List.length_filter_le (fun w => decide (P.Keeps w)) wires
-    simp only [build, wireCount, List.length_map] at this ⊢
-    omega
-
-/-- The shared wire carries `0` and is reached by no input. -/
-private theorem wireSupport_build_zero : ∀ {n : ℕ} (P : NBP (Fin N) Bool n),
-    (build R P).program.wireSupport (build R P).zero = ∅
-  | _, target => wireSupport_const_last _ _
-  | _, node P wires => by
-    simp only [build, wireSupport_appendTerms_embed]
-    exact wireSupport_build_zero P
-
-private theorem trace_build_zero (A : Type*) [CommRing A] [Algebra R A] (x : Fin N → A) :
-    ∀ {n : ℕ} (P : NBP (Fin N) Bool n),
-      (build R P).program.trace (arithInterpretationWith R (algebraMap R A)) x
-        (build R P).zero = 0
-  | _, target => by
-    change (((Program.empty : Program (arithSignature R) N 0).gate _).gate _).eval _ _
-      (Fin.last _) = 0
-    rw [Program.eval_gate_last]
-    exact map_zero _
-  | _, node P wires => by
-    simp only [build, trace_appendTerms_embed]
-    exact trace_build_zero A x P
-
-/-- The value of a node is reached only by the coordinates tested below it. -/
-private theorem wireSupport_build_subset : ∀ {n : ℕ} (P : NBP (Fin N) Bool n) (v : Fin n),
-    (build R P).program.wireSupport ((build R P).node v) ⊆ P.testVars v
-  | _, target, _ => by
-    change (((Program.empty : Program (arithSignature R) N 0).gate ⟨ArithOp.const 1,
-      Fin.elim0⟩).gate _).wireSupport (Circuits.Wire.gate (Fin.last 0)).castSucc ⊆ _
-    rw [Program.wireSupport_gate_castSucc, wireSupport_const_last]
-    exact Finset.empty_subset _
+/-- The path sums of the labelled program with the literals at a Boolean point are the numbers of
+paths that the point switches on. -/
+private theorem sums_toLabelled_bitPoint (A : Type*) [CommRing A] (x : Fin N → Bool) :
+    ∀ {n : ℕ} (P : NBP (Fin N) Bool n) (v : Fin n),
+      P.toLabelled.sums (fun l => litValue (bitPoint x : Fin N → A) l) v = (P.paths x v : A)
+  | _, target, _ => by simp [toLabelled, paths]
   | _, node P wires, v => by
     induction v using Fin.lastCases with
     | last =>
-      simp only [build, Fin.lastCases_last]
-      refine wireSupport_appendTerms_acc_subset _ _ _ _ _ ?_ fun t ht => ?_
-      · rw [wireSupport_build_zero]
-        exact Finset.empty_subset _
-      obtain ⟨w, hw, rfl⟩ := List.mem_map.mp ht
-      obtain ⟨hw, hk⟩ := List.mem_filter.mp hw
-      obtain ⟨hne, -⟩ := of_decide_eq_true hk
-      have hsub : P.testVars w.head ⊆ (P.node wires).testVars (Fin.last _) := by
-        intro i hi
-        simp only [testVars, List.mem_toFinset, List.mem_flatMap, tests_node_last,
-          List.mem_map] at hi ⊢
-        obtain ⟨l, hl, hil⟩ := hi
-        refine ⟨w.label.toList ++ l, ⟨w, hw, l, hl, rfl⟩, ?_⟩
-        obtain ⟨⟨j, b⟩, ha, rfl⟩ := hil
-        cases b <;> simp [ha]
-      refine ⟨fun i hi => ?_, ?_⟩
-      · obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil _ hne
-        simp only [testVars, List.mem_toFinset, List.mem_flatMap, tests_node_last,
-          List.mem_map]
-        refine ⟨w.label.toList ++ l, ⟨w, hw, l, hl, rfl⟩, ?_⟩
-        obtain ⟨_, _ | ⟨j, _⟩⟩ := w <;> simp_all [litVars]
-      · exact (wireSupport_build_subset P w.head).trans hsub
-    | cast v =>
-      simp only [build, Fin.lastCases_castSucc, wireSupport_appendTerms_embed]
-      simpa [testVars] using wireSupport_build_subset P v
-
-/-- The program of `P` is syntactically multilinear. -/
-private theorem isDecomposableAt_build : ∀ {n : ℕ} (P : NBP (Fin N) Bool n),
-    (build R P).program.IsDecomposableAt (· = .mul)
-  | _, target => by simp [build]
-  | _, node P wires => by
-    refine isDecomposableAt_appendTerms _ _ _ _ (isDecomposableAt_build P) fun t ht i hi => ?_
-    obtain ⟨w, hw, rfl⟩ := List.mem_map.mp ht
-    have hk := (of_decide_eq_true (List.mem_filter.mp hw).2).2
-    exact fun h => hk i hi (wireSupport_build_subset P w.head h)
-
-/-- **Values at the Boolean points.** At a node from which no path tests a coordinate twice, the
-program of `P` computes the number of paths that the point switches on. -/
-private theorem trace_build_bitPoint (A : Type*) [CommRing A] [Algebra R A] (x : Fin N → Bool) :
-    ∀ {n : ℕ} (P : NBP (Fin N) Bool n) (v : Fin n), P.ReadOnceFrom v →
-      (build R P).program.trace (arithInterpretationWith R (algebraMap R A)) (bitPoint x)
-        ((build R P).node v) = (P.paths x v : A)
-  | _, target, _, _ => by
-    change (((Program.empty : Program (arithSignature R) N 0).gate _).gate _).trace _ _
-      (Circuits.Wire.gate (Fin.last 0)).castSucc = ((1 : ℕ) : A)
-    rw [Program.trace_gate_castSucc]
-    change algebraMap R A 1 = ((1 : ℕ) : A)
-    simp
-  | _, node P wires, v, hv => by
-    induction v using Fin.lastCases with
-    | last =>
-      simp only [build, Fin.lastCases_last]
-      rw [trace_appendTerms_acc, paths_node_last, List.sum_map_filter, Nat.cast_list_sum,
-        List.map_map, List.map_map]
-      have h0 := trace_build_zero (R := R) A (bitPoint x : Fin N → A) P
-      have hhead (w) (hw : w ∈ wires) : P.ReadOnceFrom w.head := fun l hl => by
-        have := hv (w.label.toList ++ l) (by
-          rw [tests_node_last]
-          exact List.mem_flatMap.mpr ⟨w, hw, List.mem_map.mpr ⟨l, hl, rfl⟩⟩)
-        rw [List.map_append] at this
-        exact this.of_append_right
-      rw [h0, zero_add, List.sum_map_filter]
+      rw [toLabelled, LabelledBP.sums_node_last, paths_node_last, Nat.cast_list_sum,
+        List.map_map, List.map_map, List.sum_map_filter]
       congr 1
-      refine List.map_congr_left fun w hw => ?_
-      simp only [Function.comp_apply, id, litValue_bitPoint]
-      by_cases hk : P.Keeps w
-      · simp only [hk, decide_true, ite_true, trace_build_bitPoint A x P w.head (hhead w hw)]
-        cases w.on x <;> simp [bitVal]
-      · simp only [hk, decide_false, Bool.false_eq_true, ite_false]
-        rcases not_and_or.mp hk with hne | hvar
-        · have hnil : P.tests w.head = [] := not_not.mp hne
-          simp [paths_eq_countP, hnil]
-        · simp only [not_forall, not_not] at hvar
-          obtain ⟨i, hi, hit⟩ := hvar
-          exfalso
-          simp only [testVars, List.mem_toFinset, List.mem_flatMap] at hit
-          obtain ⟨l, hl, hil⟩ := hit
-          have hnd := hv (w.label.toList ++ l) (by
-            rw [tests_node_last]
-            exact List.mem_flatMap.mpr ⟨w, hw, List.mem_map.mpr ⟨l, hl, rfl⟩⟩)
-          obtain ⟨_, _ | ⟨j, _⟩⟩ := w <;> simp_all [litVars]
+      refine List.map_congr_left fun w _ => ?_
+      simp only [Function.comp_apply, litValue_bitPoint, sums_toLabelled_bitPoint A x P w.head]
+      cases w.on x <;> simp [bitVal]
     | cast v =>
-      simp only [build, Fin.lastCases_castSucc]
-      rw [trace_appendTerms_embed, paths_node_castSucc]
-      exact trace_build_bitPoint A x P v (by simpa [ReadOnceFrom] using hv)
+      rw [toLabelled, LabelledBP.sums_node_castSucc, paths_node_castSucc]
+      exact sums_toLabelled_bitPoint A x P v
+
+/-- The value of the labelled program with the literals at a Boolean point is the path count. -/
+private theorem value_toLabelled_bitPoint (A : Type*) [CommRing A] (x : Fin N → Bool)
+    (P : NBP (Fin N) Bool n) :
+    P.toLabelled.value (fun l => litValue (bitPoint x : Fin N → A) l) = (P.pathCount x : A) := by
+  cases P with
+  | target => simp [toLabelled, LabelledBP.value, LabelledBP.source, pathCount]
+  | node P wires =>
+    exact (sums_toLabelled_bitPoint A x (node P wires) (Fin.last _)).trans
+      (congrArg Nat.cast (paths_node_last P wires x))
 
 /-- The arithmetic circuit has two gates for the constants and at most five for each wire. -/
-theorem size_toArith_le (P : NBP (Fin N) Bool n) : (P.toArith R).size ≤ 2 + 5 * P.wireCount :=
-  size_build_le P
+theorem size_toArith_le (P : NBP (Fin N) Bool n) : (P.toArith R).size ≤ 2 + 5 * P.wireCount := by
+  rw [← edgeCount_toLabelled]
+  exact LabelledBP.size_toArith_le _ _
 
 /-- **The arithmetic circuit of a branching program is syntactically multilinear.** -/
 theorem isSyntacticallyMultilinear_toArith (P : NBP (Fin N) Bool n) :
     (P.toArith R).IsSyntacticallyMultilinear :=
-  isDecomposableAt_build P
+  LabelledBP.isSyntacticallyMultilinear_toArith _ _
 
 /-- **The arithmetic circuit counts paths.** For a read-once program, the circuit at a Boolean
 point computes, in every `R`-algebra, the number of paths from the source to the target that the
@@ -557,8 +284,9 @@ theorem eval_toArith_bitPoint (P : NBP (Fin N) Bool n) (hP : P.IsReadOnce) (A : 
     [CommRing A] [Algebra R A] (x : Fin N → Bool) :
     (P.toArith R).eval (arithInterpretationWith R (algebraMap R A)) (bitPoint x) 0 =
       (P.pathCount x : A) := by
-  rw [pathCount_eq_paths_source]
-  exact trace_build_bitPoint A x P P.source ((isReadOnce_iff_readOnceFrom_source P).mp hP)
+  rw [toArith, LabelledBP.eval_toArith (gadget R) P.toLabelled
+    (isReadOnce_iff_toLabelled.mp hP) A (fun l y => litValue y l) (eval_termCircuit R A)]
+  exact value_toLabelled_bitPoint A x P
 
 /-- **A read-once program computes the multilinear extension of its path count.** The polynomial
 computed by the arithmetic circuit of a read-once program is the multilinear extension of the number

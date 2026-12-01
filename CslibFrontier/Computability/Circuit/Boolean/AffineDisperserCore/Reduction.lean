@@ -326,30 +326,36 @@ theorem Valid.reduction_restrict_of {S : State cfg n} (hS : S.Valid f) {x : ℕ}
 
 /-! ### Deletions -/
 
-private theorem sdiff_singleton_toFinset {α : Type*} [DecidableEq α] (s : Finset α) (a : α) :
-    s \ [a].toFinset = s.erase a := by
-  rw [List.toFinset_cons, List.toFinset_nil, insert_empty_eq, Finset.sdiff_singleton_eq_erase]
+private theorem reduction_deleteSingle (S S' : State cfg n) (hvalid : S'.Valid f)
+    (hparams : S'.params = S.params) (hpairs : S'.pairs = S.pairs)
+    (hsize : S'.size + 1 = S.size) {N₀ : ℕ ⊕ ℕ} {T : List (ℕ ⊕ ℕ)}
+    (hchildren : ∀ u ∈ S'.params,
+      S'.children u ⊆ (S.children u).erase N₀ ∨ ∃ N ∈ T, N ∈ S.children u)
+    (hdel : ∀ N, N ≠ N₀ → S.Deletable N → S'.Deletable N) :
+    Reduction f S S' ∅ [N₀] T where
+  valid := hvalid
+  subset := Finset.empty_subset _
+  params := hparams.trans Finset.sdiff_empty.symm
+  pairs := hpairs.trans (Finset.filter_true_of_mem fun _ _ => by simp).symm
+  size := hsize
+  children u hu := (hchildren u hu).imp_left fun h => by
+    rwa [List.toFinset_cons, List.toFinset_nil, insert_empty_eq, Finset.sdiff_singleton_eq_erase]
+  deletable N hN := hdel N fun he => hN (he ▸ List.mem_singleton_self _)
 
 /-- Deleting a gate is a reduction; it may reroute only to the parameter read by the literal. -/
 theorem Valid.reduction_deleteGate {S : State cfg n} (hS : S.Valid f) {J : ℕ} {ℓ : Lit}
     (h : S.DeleteGateLocusOK J ℓ) {T : List (ℕ ⊕ ℕ)} (hT : ∀ t, ℓ.Reads t → .inl J ∈ T) :
-    Reduction f S (S.deleteGate J ℓ) ∅ [.inl J] T where
-  valid := hS.deleteGate h
-  subset := Finset.empty_subset _
-  params := Finset.sdiff_empty.symm
-  pairs := (Finset.filter_true_of_mem fun _ _ => by simp).symm
-  size := deleteGate_size h.mem
-  children u hu := by
-    by_cases hℓu : ℓ.Reads u
-    · exact Or.inr ⟨_, hT u hℓu, (SemiCircuit.inl_mem_children _).2 ⟨h.mem, h.reads u hℓu⟩⟩
-    · refine Or.inl ?_
-      rw [sdiff_singleton_toFinset]
-      exact deleteGate_children_of_ne hS h.mem hu hℓu
-  deletable N hN hdel := by
-    rcases N with K | e
-    · have hKJ : K ≠ J := fun he => hN (by rw [he]; exact List.mem_singleton_self _)
-      exact ⟨Finset.mem_erase.2 ⟨hKJ, hdel.1⟩, Gate.degenerate_subst hdel.2 _ _⟩
-    · exact ⟨hdel.1, Equation.card_subst_le.trans hdel.2⟩
+    Reduction f S (S.deleteGate J ℓ) ∅ [.inl J] T :=
+  reduction_deleteSingle S _ (hS.deleteGate h) rfl rfl (deleteGate_size h.mem)
+    (fun u hu => by
+      by_cases hℓu : ℓ.Reads u
+      · exact Or.inr ⟨_, hT u hℓu, (SemiCircuit.inl_mem_children _).2 ⟨h.mem, h.reads u hℓu⟩⟩
+      · exact Or.inl (deleteGate_children_of_ne hS h.mem hu hℓu))
+    fun N hne hdel => by
+      rcases N with K | e
+      · exact ⟨Finset.mem_erase.2 ⟨mt (congrArg Sum.inl) hne, hdel.1⟩,
+          Gate.degenerate_subst hdel.2 _ _⟩
+      · exact ⟨hdel.1, Equation.card_subst_le.trans hdel.2⟩
 
 /-- Deleting a gate that is constant on admissible equation solutions is a reduction rerouting
 nothing. -/
@@ -364,39 +370,27 @@ theorem Valid.reduction_deleteConst {S : State cfg n} (hS : S.Valid f) {J : ℕ}
 literal. -/
 theorem Valid.reduction_deleteEqn {S : State cfg n} (hS : S.Valid f) {e v : ℕ} {ℓ : Lit}
     (h : S.DeleteEqnOK e v ℓ) {T : List (ℕ ⊕ ℕ)} (hT : ∀ t, ℓ.Reads t → .inr e ∈ T) :
-    Reduction f S (S.deleteEqn e v ℓ) ∅ [.inr e] T where
-  valid := hS.deleteEqn h
-  subset := Finset.empty_subset _
-  params := Finset.sdiff_empty.symm
-  pairs := (Finset.filter_true_of_mem fun _ _ => by simp).symm
-  size := deleteEqn_size h
-  children u hu := by
-    by_cases hℓu : ℓ.Reads u
-    · exact Or.inr ⟨_, hT u hℓu, (SemiCircuit.inr_mem_children _).2 ⟨h.mem, (h.reads u hℓu).1⟩⟩
-    · refine Or.inl ?_
-      rw [sdiff_singleton_toFinset]
-      exact deleteEqn_children_of_ne hS h hu hℓu
-  deletable N hN hdel := by
-    rcases N with K | e'
-    · exact ⟨hdel.1, Gate.degenerate_subst hdel.2 _ _⟩
-    · have hee : e' ≠ e := fun he => hN (by rw [he]; exact List.mem_singleton_self _)
-      exact ⟨Finset.mem_erase.2 ⟨hee, hdel.1⟩, Equation.card_subst_le.trans hdel.2⟩
+    Reduction f S (S.deleteEqn e v ℓ) ∅ [.inr e] T :=
+  reduction_deleteSingle S _ (hS.deleteEqn h) rfl rfl (deleteEqn_size h)
+    (fun u hu => by
+      by_cases hℓu : ℓ.Reads u
+      · exact Or.inr ⟨_, hT u hℓu, (SemiCircuit.inr_mem_children _).2 ⟨h.mem, (h.reads u hℓu).1⟩⟩
+      · exact Or.inl (deleteEqn_children_of_ne hS h hu hℓu))
+    fun N hne hdel => by
+      rcases N with K | e'
+      · exact ⟨hdel.1, Gate.degenerate_subst hdel.2 _ _⟩
+      · exact ⟨Finset.mem_erase.2 ⟨mt (congrArg Sum.inr) hne, hdel.1⟩,
+          Equation.card_subst_le.trans hdel.2⟩
 
 private theorem Valid.reduction_dropTrivialEqn {S : State cfg n} (hS : S.Valid f) {e : ℕ}
     (he : e ∈ S.eqns) (hterms : (S.eqn e).terms = ∅) :
-    Reduction f S (S.dropTrivialEqn e) ∅ [.inr e] [] where
-  valid := hS.dropTrivialEqn he hterms
-  subset := Finset.empty_subset _
-  params := Finset.sdiff_empty.symm
-  pairs := (Finset.filter_true_of_mem fun _ _ => by simp).symm
-  size := dropTrivialEqn_size he
-  children _ _ := Or.inl (by
-    rw [dropTrivialEqn_children, sdiff_singleton_toFinset])
-  deletable N hN hdel := by
-    rcases N with K | e'
-    · exact hdel
-    · have hee : e' ≠ e := fun h => hN (by rw [h]; exact List.mem_singleton_self _)
-      exact ⟨Finset.mem_erase.2 ⟨hee, hdel.1⟩, hdel.2⟩
+    Reduction f S (S.dropTrivialEqn e) ∅ [.inr e] [] :=
+  reduction_deleteSingle S _ (hS.dropTrivialEqn he hterms) rfl rfl (dropTrivialEqn_size he)
+    (fun _ _ => Or.inl (dropTrivialEqn_children S e _).le)
+    fun N hne hdel => by
+      rcases N with K | e'
+      · exact hdel
+      · exact ⟨Finset.mem_erase.2 ⟨mt (congrArg Sum.inr) hne, hdel.1⟩, hdel.2⟩
 
 /-- In a valid state, an equation whose terms are all parameters has no terms. -/
 theorem Valid.terms_eq_empty_of_subset {S : State cfg n} (hS : S.Valid f) {e : ℕ} (he : e ∈ S.eqns)

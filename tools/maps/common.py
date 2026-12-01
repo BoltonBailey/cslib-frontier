@@ -69,7 +69,8 @@ class DocIndex:
             by_short.setdefault(short, (name, rel))
         return cls(exact, by_mod, by_short, True)
 
-    def resolve(self, rel_path: str | None, decl: str) -> tuple[str, str]:
+    def resolve(self, rel_path: str | None, decl: str, *,
+                fallback_to_module: bool = True) -> tuple[str, str]:
         """Return `(best_name, api_href)` for `decl` declared in `rel_path` (if known)."""
         if decl in self.exact:
             return decl, self.exact[decl]
@@ -87,12 +88,12 @@ class DocIndex:
             if cand in self.exact:
                 return cand, self.exact[cand]
         if not self.loaded and mod:
-            return decl, module_api_href(rel_path or "")
+            return decl, module_api_href(rel_path or "") if fallback_to_module else ""
         for key in (decl, decl.rsplit(".", 1)[-1]):
             hit = self.by_short.get(key)
             if hit and not rel_path:
                 return hit
-        if rel_path:
+        if rel_path and fallback_to_module:
             return decl, module_api_href(rel_path)
         return decl, ""
 
@@ -308,8 +309,8 @@ def find_decl_line(text: str, short_or_qual: str) -> int | None:
     short = short_or_qual.rsplit(".", 1)[-1]
     pat = re.compile(
         rf"^(?:@\[[^\]]+\]\s*)*(?:public\s+)?(?:noncomputable\s+)?(?:protected\s+)?"
-        rf"(?:theorem|lemma|def|abbrev|structure|inductive|class)\s+"
-        rf"(?:[A-Za-z0-9_.]+\.)?{re.escape(short)}\b"
+        rf"(?:theorem|lemma|def|abbrev|structure|inductive|class|instance)\s+"
+        rf"(?:[A-Za-z0-9_.]+\.)?{re.escape(short)}(?![A-Za-z0-9_₀-₉'?])"
     )
     for ln, line in enumerate(text.splitlines(), 1):
         if pat.match(line.strip()) and not _PRIVATE_RE.match(line):

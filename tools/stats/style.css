@@ -42,8 +42,13 @@ header.top nav a { color: var(--ink2); padding: 4px 8px; border-radius: 6px; fon
 header.top nav a:hover { background: var(--hover); text-decoration: none; color: var(--ink); }
 header.top nav a[aria-current="page"] { color: var(--ink); background: var(--hover); font-weight: 600; }
 .nav-sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+.nav-siblings { display: inline-flex; align-items: center; gap: 3px; }
 .theme-toggle { border: 1px solid var(--line); background: transparent; color: var(--ink2); border-radius: 6px; padding: 4px 9px; font: inherit; font-size: 13px; cursor: pointer; }
 .theme-toggle:hover { background: var(--hover); color: var(--ink); }
+/* Under the shared site shell topbar, keep header.top as a compact section sub-bar. */
+html[data-csf-surface="stats"] header.top .brand,
+html[data-csf-surface="stats"] header.top .nav-siblings,
+html[data-csf-surface="stats"] header.top .theme-toggle { display: none; }
 
 main { max-width: 1240px; margin: 0 auto; padding: 24px 16px 72px; }
 header.hero { padding: 4px 0 8px; }

@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 import datetime as dt
 from pathlib import Path
+from urllib.parse import quote
 
 import audits
 import history as h
@@ -227,7 +228,7 @@ def changes(H: h.History, days: int) -> dict:
     end = H.commits[-1].time
     start = end - days * DAY
     tree: dict[str, str] = {}
-    before: dict[str, str] = {}
+    before: dict[str, str] | None = None
     prs = []
     area_code = Counter()
     for c in H.commits:
@@ -238,7 +239,7 @@ def changes(H: h.History, days: int) -> dict:
                 else:
                     tree[p] = b
             continue
-        if not before:
+        if before is None:
             before = dict(tree)
         code = thm = 0
         touched = 0
@@ -258,7 +259,7 @@ def changes(H: h.History, days: int) -> dict:
                 tree[p] = b
         prs.append({"pr": c.pr, "subject": c.subject, "time": c.time, "code": code,
                     "theorems": thm, "files": touched})
-    if not before:
+    if before is None:
         before = dict(tree)
     lib_before = {p for p in before if h.is_library(p)}
     lib_after = {p for p in tree if h.is_library(p)}
@@ -309,7 +310,8 @@ def census_changes(entries: list[dict], titles: dict[str, str]) -> dict | None:
             for rid, cls in rows.items():
                 if old.get(rid) != cls:
                     moved.append([book, rid, old.get(rid), cls])
-        out["audit"] = moved
+        out["audit"] = moved[:24]
+        out["audit_count"] = len(moved)
     return out
 
 
@@ -1143,7 +1145,7 @@ def search_index(meta: dict, modules_payload: dict, results_payload: dict,
             "title": f"{area} (Area)",
             "kind": "Page",
             "subtitle": f"{len(amods):,} modules · {code:,} LOC · {thms:,} theorems{res_part}",
-            "url": f"viz/areas.html#area={area}",
+            "url": f"viz/areas.html#area={quote(area, safe='')}",
             "keywords": f"area {area.lower()} " + " ".join(s.lower() for s in subs[:20]),
         })
 
@@ -1156,7 +1158,7 @@ def search_index(meta: dict, modules_payload: dict, results_payload: dict,
             "title": b.get("title") or b["key"],
             "kind": "Book",
             "subtitle": pct_s,
-            "url": f"viz/textbooks.html#book={b['key']}",
+            "url": f"viz/textbooks.html#book={quote(str(b['key']), safe='')}",
             "keywords": f"book textbook audit {b['key']} {b.get('short_title', '')}",
         })
 

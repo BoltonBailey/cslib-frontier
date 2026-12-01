@@ -108,7 +108,8 @@ def topStr (N : NameTable) : TopStep → String
   | .dom c ω sub q => s!"dom {constrStr N c} : {witStr N ω}" ++ subStr N "dom" sub q
   | .sol ρ => s!"sol {" ".intercalate (ρ.map (litStr N))};\n"
   | .soli ρ => s!"soli {" ".intercalate (ρ.map (litStr N))};\n"
-  | .solx ρ => s!"solx {" ".intercalate (ρ.map (litStr N))};\n"
+  | .solx ρ S =>
+    s!"solx {" ".intercalate (ρ.map (litStr N) ++ S.map fun v => "*" ++ varName N v)};\n"
   | .deld ids => s!"deld {" ".intercalate (ids.map toString)};\n"
   | .delc ids => s!"delc {" ".intercalate (ids.map toString)};\n"
   | .delcChecked i ω sub q => s!"delc {i} : {witStr N ω}" ++ subStr N "delc" sub q

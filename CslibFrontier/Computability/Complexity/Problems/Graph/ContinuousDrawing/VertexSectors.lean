@@ -47,6 +47,15 @@ theorem eq_contact_of_mem_sphere_of_direction_eq (cuts : D.DiskCuts) (d : G.Dart
   rw [dist_eq_norm, dist_eq_norm] at hd
   exact sub_left_inj.mp (Complex.ext_norm_arg hd (Complex.arg_coe_angle_eq_iff.mp hθ))
 
+/-- Distinct darts at a vertex of an embedding have distinct disk-contact directions. -/
+theorem directions_injective (cuts : D.DiskCuts) (hD : D.IsEmbedding) {a b : G.Dart}
+    (hv : a.vertex = b.vertex) (hθ : cuts.direction a = cuts.direction b) : a = b := by
+  have hs : cuts.contact a ∈ Metric.sphere (D.vertex b.vertex) (cuts.radius b.vertex) :=
+    hv ▸ cuts.contact_mem_sphere a
+  have hdir : ((cuts.contact a - D.vertex b.vertex).arg : Real.Angle) = cuts.direction b := by
+    simpa only [← hv, direction] using hθ
+  exact cuts.contact_injective hD (cuts.eq_contact_of_mem_sphere_of_direction_eq b hs hdir)
+
 /-- An angle lies in the open sector immediately clockwise of the given dart.
 At a leaf the sector consists of every direction other than the outgoing ray. -/
 @[expose] def InVertexSector (cuts : D.DiskCuts) (r : RotationSystem G) (d : G.Dart)
@@ -77,15 +86,7 @@ theorem existsUnique_vertexSector (cuts : D.DiskCuts)
     intro d e he
     have ha : cuts.direction d.val = cuts.direction e.val :=
       (hLangle d).symm.trans ((congrArg (fun s : ℝ => (s : Real.Angle)) he).trans (hLangle e))
-    have hv : d.val.vertex = e.val.vertex := d.property.trans e.property.symm
-    have hs : cuts.contact d.val ∈ Metric.sphere (D.vertex e.val.vertex)
-        (cuts.radius e.val.vertex) := by
-      simpa only [d.property, e.property] using cuts.contact_mem_sphere d.val
-    have hdir : ((cuts.contact d.val - D.vertex e.val.vertex).arg : Real.Angle) =
-        cuts.direction e.val := by
-      simpa only [direction, ← hv] using ha
-    exact Subtype.ext (cuts.contact_injective hD
-      (cuts.eq_contact_of_mem_sphere_of_direction_eq e.val hs hdir))
+    exact Subtype.ext (cuts.directions_injective hD (d.property.trans e.property.symm) ha)
   have hV : (Finset.univ : Finset V).Nonempty := ⟨⟨a, rfl⟩, Finset.mem_univ _⟩
   obtain ⟨lo, _, hlo⟩ := Finset.exists_min_image Finset.univ L hV
   obtain ⟨hi, _, hhi⟩ := Finset.exists_max_image Finset.univ L hV

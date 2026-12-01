@@ -898,7 +898,8 @@ def compact_docgen_page(rel_page, text, *, alias_classes=False, instances_for=No
     if "search.html';" in updated:
         def shorten_action(match):
             raw_prefix = match.group(1)
-            short = raw_prefix.replace("./", "") or "./"
+            parts = [part for part in raw_prefix.split("/") if part and part != "."]
+            short = "".join(f"{part}/" for part in parts) or "./"
             return f"form.action='{short}search.html';"
         updated = SEARCH_ACTION_RE.sub(shorten_action, updated)
     updated = updated.replace('&#32;<button id="search_button"', ' <button id="search_button"')

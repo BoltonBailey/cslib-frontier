@@ -11,15 +11,17 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 
 /-!
-# Ideal UC Bit Commitment Functionality and Plain-Model Schemes
+# Ideal UC Commitment Functionalities (`fcomVal`, `fcom`) and Plain-Model Schemes
 
-In `fcom` ([CanettiFischlin2001], Figure 2), committer `0 : Fin 2` submits `.commit b` and later
-`.openCom` and receives no party-port output (`none`), while receiver `1 : Fin 2` polls `.query`
-and receives `some .receipt` and later `some (.opened b)` once those outputs are released by the
-simulator through the backdoor (`CommitmentBackdoor.deliverCommit`,
-`CommitmentBackdoor.deliverOpen`). The simulator can also poll `CommitmentBackdoor.query` to read
-the current status of `fcom` (`none` when idle, `some .receipt` when committed, and
-`some (.opened b)` when opened).
+In `fcomVal sender E` ([CanettiFischlin2001], Figure 2), party `sender : Fin 2` submits `.commit v`
+and later `.openCom` and receives no party-port output (`none`), while the other party polls
+`.query` and receives `some .receipt` and later `some (.opened v)` once those outputs are released
+by the simulator through the backdoor (`CommitmentBackdoor.deliverCommit`,
+`CommitmentBackdoor.deliverOpen`, with premature `deliverOpen` before receipt delivery leaving the
+state unchanged). The simulator can also poll `CommitmentBackdoor.query` to read the current status
+(`none` when idle, `some .receipt` when committed, and `some (.opened v)` when opened).
+Specializing `fcomVal` to `sender = 0` and `E = Bool` yields the bit-commitment functionality
+`fcom` (`CommitmentInput`, `CommitmentOutput`, `CommitmentState`).
 
 In the plain model (`PlainCommitmentScheme`), committer `0 : Fin 2` and receiver `1 : Fin 2` share
 no trusted setup (such as a common reference string with a simulator trapdoor). Honest committer `0`
@@ -32,15 +34,23 @@ commit and opening messages sent by honest committer `0`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.CommitmentInput`,
-  `Cslib.Crypto.Protocols.UC.CommitmentOutput`,
+* `Cslib.Crypto.Protocols.UC.ValComInput`,
+  `Cslib.Crypto.Protocols.UC.ValComOutput`,
   `Cslib.Crypto.Protocols.UC.CommitmentBackdoor`,
   `Cslib.Crypto.Protocols.UC.CommitmentPhase`,
-  `Cslib.Crypto.Protocols.UC.CommitmentState`: inputs, outputs, backdoor queries, and states of the
-  ideal two-party commitment functionality.
-* `Cslib.Crypto.Protocols.UC.fcom`: the two-party ideal bit-commitment functionality
-  $\mathcal{F}_{\mathrm{com}}$ with simulator-controlled output delivery.
-* `Cslib.Crypto.Protocols.UC.FcomAdversary`: adversaries and simulators facing `fcom`.
+  `Cslib.Crypto.Protocols.UC.ValComState`: value-typed inputs, outputs, backdoor queries, and
+  states of the ideal two-party commitment functionality, together with shared pure transitions
+  `ValComState.receiverView`, `ValComState.backdoorView`, `ValComState.applyOpen`,
+  `ValComState.applyDeliverCommit`, `ValComState.applyDeliverOpen`, `ValComState.stepInput`,
+  `ValComState.stepBackdoor`, and `ValComState.stepRouted`.
+* `Cslib.Crypto.Protocols.UC.fcomVal`: the value-typed two-party ideal commitment functionality
+  parameterized by `sender : Fin 2` and value type `E`.
+* `Cslib.Crypto.Protocols.UC.CommitmentInput`,
+  `Cslib.Crypto.Protocols.UC.CommitmentOutput`,
+  `Cslib.Crypto.Protocols.UC.CommitmentState`,
+  `Cslib.Crypto.Protocols.UC.fcom`,
+  `Cslib.Crypto.Protocols.UC.FcomAdversary`: bit-commitment specializations (`sender = 0`,
+  `E = Bool`) of `fcomVal`.
 * `Cslib.Crypto.Protocols.UC.PlainNetQ`, `Cslib.Crypto.Protocols.UC.PlainNetR`,
   `Cslib.Crypto.Protocols.UC.CommitterState`, `Cslib.Crypto.Protocols.UC.ReceiverState`,
   `Cslib.Crypto.Protocols.UC.PlainCommitmentScheme`,
@@ -50,9 +60,10 @@ commit and opening messages sent by honest committer `0`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.fcom_isBounded`, `Cslib.Crypto.Protocols.UC.fcom_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.corruptRouter_fcom_isBounded`,
+* `Cslib.Crypto.Protocols.UC.fcomVal_polyBounded`,
   `Cslib.Crypto.Protocols.UC.PlainCommitmentScheme.toProtocol_polyBounded`: call-budget bounds.
+* `Cslib.Crypto.Protocols.UC.finset_fin2_cases`: exhaustive 4-way split on static corruption
+  subsets of `Fin 2`.
 
 ## References
 
@@ -69,165 +80,240 @@ namespace Cslib.Crypto.Protocols.UC
 open Polynomial
 open scoped NNReal
 
-/-! ### Ideal two-party commitment functionality `fcom` -/
+/-! ### Ideal two-party value- and bit-commitment functionalities `fcomVal`, `fcom` -/
 
-/-- Inputs to the two-party commitment functionality: committer `0` submits `commit b` and
-`openCom`, and receiver `1` submits `query` to read its output. -/
-inductive CommitmentInput : Type
-  | commit (b : Bool)
+/-- Inputs to the two-party commitment functionality over `E`: the committer submits `commit v` and
+`openCom`, and the receiver submits `query` to read its output. -/
+inductive ValComInput (E : Type) : Type
+  | commit (v : E)
   | openCom
   | query
   deriving DecidableEq, Repr
 
-/-- Outputs of the two-party commitment functionality: `receipt` acknowledges that a commitment has
-been recorded without revealing the bit, and `opened b` reveals the committed bit `b`. -/
-inductive CommitmentOutput : Type
+/-- Outputs of the two-party commitment functionality over `E`: `receipt` acknowledges that a
+commitment has been recorded without revealing the value, and `opened v` reveals the committed
+value `v`. -/
+inductive ValComOutput (E : Type) : Type
   | receipt
-  | opened (b : Bool)
+  | opened (v : E)
   deriving DecidableEq, Repr
 
-/-- Backdoor queries of `fcom`: the simulator can `query` the commitment status (`none` when idle,
-`some .receipt` when committed, `some (.opened b)` when opened), `deliverCommit` to release the
-receipt to receiver `1`, and `deliverOpen` to release the opened bit to receiver `1`. -/
+/-- Backdoor queries of `fcomVal` and `fcom`: the simulator can `query` the commitment status
+(`none` when idle, `some .receipt` when committed, `some (.opened v)` when opened), `deliverCommit`
+to release the receipt to the receiver, and `deliverOpen` to release the opened value to the
+receiver. -/
 inductive CommitmentBackdoor : Type
   | query
   | deliverCommit
   | deliverOpen
   deriving DecidableEq, Repr
 
-/-- Post-commit phase of `fcom`: tracks whether committer `0` has opened (`opened`), whether the
-simulator has delivered the receipt to receiver `1` (`recDelivered`), and whether the simulator has
-delivered the opened bit to receiver `1` (`openDelivered`). -/
+/-- Post-commit phase of `fcomVal` and `fcom`: tracks whether the committer has opened (`opened`),
+whether the simulator has delivered the receipt to the receiver (`recDelivered`), and whether the
+simulator has delivered the opened value to the receiver (`openDelivered`). -/
 structure CommitmentPhase : Type where
-  /-- Whether committer `0` has submitted `openCom`. -/
+  /-- Whether the committer has submitted `openCom`. -/
   opened : Bool := false
-  /-- Whether the simulator has delivered the commitment receipt to receiver `1`. -/
+  /-- Whether the simulator has delivered the commitment receipt to the receiver. -/
   recDelivered : Bool := false
-  /-- Whether the simulator has delivered the opening to receiver `1`. -/
+  /-- Whether the simulator has delivered the opening to the receiver. -/
   openDelivered : Bool := false
   deriving DecidableEq, Repr
 
-/-- Internal state of `fcom`: initially `idle`, and `active b phase` once committer `0` has
-committed to `b`. -/
-inductive CommitmentState : Type
+/-- Internal state of `fcomVal sender E`: initially `idle`, and `active v phase` once `sender` has
+committed to `v`. -/
+inductive ValComState (E : Type) : Type
   | idle
-  | active (b : Bool) (phase : CommitmentPhase)
+  | active (v : E) (phase : CommitmentPhase)
   deriving DecidableEq, Repr
 
-/-- State of `fcom` when bit `b` has been committed (`opened = false, openDelivered = false`) and
-the receipt-delivery flag is `recDelivered`. -/
-def CommitmentState.committed (b : Bool) (recDelivered : Bool) :
-    CommitmentState :=
-  .active b { opened := false, recDelivered := recDelivered, openDelivered := false }
+/-- State of `fcomVal` when value `v` has been committed (`opened = false`,
+`openDelivered = false`) and the receipt-delivery flag is `recDelivered`. -/
+def ValComState.committed {E : Type} (v : E) (recDelivered : Bool) : ValComState E :=
+  .active v { opened := false, recDelivered := recDelivered, openDelivered := false }
 
-/-- State of `fcom` when bit `b` has been opened by committer `0` (`opened = true,
-openDelivered = false`) and the receipt-delivery flag is `recDelivered`. -/
-def CommitmentState.opened (b : Bool) (recDelivered : Bool) :
-    CommitmentState :=
-  .active b { opened := true, recDelivered := recDelivered, openDelivered := false }
+/-- State of `fcomVal` when value `v` has been opened by the committer (`opened = true`,
+`openDelivered = false`) and the receipt-delivery flag is `recDelivered`. -/
+def ValComState.opened {E : Type} (v : E) (recDelivered : Bool) : ValComState E :=
+  .active v { opened := true, recDelivered := recDelivered, openDelivered := false }
 
-/-- Receiver output view of a commitment state: `some (.opened b)` once the opening has been
+/-- Receiver output view of a commitment state: `some (.opened v)` once the opening has been
 delivered, `some .receipt` once the commitment receipt has been delivered, and `none` otherwise. -/
-abbrev CommitmentState.receiverView : CommitmentState → Option CommitmentOutput
+def ValComState.receiverView {E : Type} : ValComState E → Option (ValComOutput E)
   | .idle => none
-  | .active b phase =>
-    if phase.openDelivered then some (.opened b)
+  | .active v phase =>
+    if phase.openDelivered then some (.opened v)
     else if phase.recDelivered then some .receipt
     else none
 
-/-- Backdoor query view of a commitment state: `none` in `idle`, `some (.opened b)` once the
+/-- Backdoor query view of a commitment state: `none` in `idle`, `some (.opened v)` once the
 committer has opened, and `some .receipt` while committed and unopened. -/
-abbrev CommitmentState.backdoorView : CommitmentState → Option CommitmentOutput
+def ValComState.backdoorView {E : Type} : ValComState E → Option (ValComOutput E)
   | .idle => none
-  | .active b phase => if phase.opened then some (.opened b) else some .receipt
+  | .active v phase => if phase.opened then some (.opened v) else some .receipt
+
+/-- Pure `openCom` transition on a commitment state: sets `opened := true` when active and leaves
+`idle` unchanged. -/
+def ValComState.applyOpen {E : Type} : ValComState E → ValComState E
+  | .idle => .idle
+  | .active v phase => .active v { phase with opened := true }
 
 /-- Pure `deliverCommit` transition on a commitment state: sets `recDelivered := true` when active
 and leaves `idle` unchanged. -/
-abbrev CommitmentState.applyDeliverCommit : CommitmentState → CommitmentState
+def ValComState.applyDeliverCommit {E : Type} : ValComState E → ValComState E
   | .idle => .idle
-  | .active b phase => .active b { phase with recDelivered := true }
+  | .active v phase => .active v { phase with recDelivered := true }
 
 /-- Pure `deliverOpen` transition on a commitment state: returns `some` with
 `openDelivered := true` when active with both `opened` and `recDelivered` set, and `none`
-otherwise. -/
-abbrev CommitmentState.applyDeliverOpen : CommitmentState → Option CommitmentState
+otherwise (so premature opening delivery leaves the state unchanged). -/
+def ValComState.applyDeliverOpen {E : Type} : ValComState E → Option (ValComState E)
   | .idle => none
-  | .active b phase =>
+  | .active v phase =>
     if phase.opened && phase.recDelivered then
-      some (.active b { phase with openDelivered := true })
+      some (.active v { phase with openDelivered := true })
     else
       none
 
-/-- The ideal two-party bit-commitment functionality $\mathcal{F}_{\mathrm{com}}$
-([CanettiFischlin2001], Figure 2) for committer `0 : Fin 2` and receiver `1 : Fin 2` with
-simulator-controlled output delivery:
-- Committer `0` receives no party-port output (`none`). Sending `commit b` in `idle` records `b` in
-  state `CommitmentState.committed b false` (subsequent `commit` inputs are ignored), and sending
-  `openCom` in `active b phase` sets `phase.opened := true`.
-- Receiver `1` polling `query` receives `s.receiverView`: `none` until the simulator sends
-  `deliverCommit` on the backdoor (after `0` has committed), then `some .receipt` until the
-  simulator sends `deliverOpen` on the backdoor (after `0` has opened and `deliverCommit` has been
-  sent), and then `some (.opened b)`.
+/-- Pure party-port transition of `fcomVal sender E`, shared with simulators that emulate it
+internally. -/
+def ValComState.stepInput {E : Type} (sender i : Fin 2) (x : ValComInput E)
+    (s : ValComState E) : Option (ValComOutput E) × ValComState E :=
+  if i = sender then
+    match x, s with
+    | .commit v, .idle => (none, .committed v false)
+    | .openCom, s => (none, s.applyOpen)
+    | _, _ => (none, s)
+  else
+    match x with
+    | .query => (s.receiverView, s)
+    | _ => (none, s)
+
+/-- Pure backdoor transition of `fcomVal sender E`, shared with simulators that emulate it
+internally. Premature `deliverOpen` (when `applyDeliverOpen` returns `none`) leaves `s`
+unchanged. -/
+def ValComState.stepBackdoor {E : Type} (q : CommitmentBackdoor) (s : ValComState E) :
+    Option (ValComOutput E) × ValComState E :=
+  match q with
+  | .query => (s.backdoorView, s)
+  | .deliverCommit => (none, s.applyDeliverCommit)
+  | .deliverOpen =>
+    match s.applyDeliverOpen with
+    | some s' => (none, s')
+    | none => (none, s)
+
+/-- Pure routed-network transition of `corruptRouter C (fcomVal sender E)`: party-port inputs act
+via `ValComState.stepInput` only for `i ∈ C`, and backdoor queries act via
+`ValComState.stepBackdoor`. -/
+def ValComState.stepRouted {E : Type} (sender : Fin 2) (C : Finset (Fin 2))
+    (q : RoutedNetQ 2 (ValComInput E) CommitmentBackdoor) (s : ValComState E) :
+    RoutedNetR (ValComOutput E) (Option (ValComOutput E)) × ValComState E :=
+  match q with
+  | .inl (i, cx) =>
+    if i ∈ C then
+      let res := s.stepInput sender i cx
+      (.inl res.1, res.2)
+    else (.inl none, s)
+  | .inr bq =>
+    let res := s.stepBackdoor bq
+    (.inr res.1, res.2)
+
+/-- The ideal two-party value-commitment functionality $\mathcal{F}_{\mathrm{com}}$ over `E`
+([CanettiFischlin2001], Figure 2) for committer `sender : Fin 2` and the other party as receiver,
+with simulator-controlled output delivery:
+- Committer `sender` receives no party-port output (`none`). Sending `commit v` in `idle` records
+  `v` in state `ValComState.committed v false` (subsequent `commit` inputs are ignored), and
+  sending `openCom` in `active v phase` sets `phase.opened := true`.
+- The receiver polling `query` receives `s.receiverView`: `none` until the simulator sends
+  `deliverCommit` on the backdoor (after `sender` has committed), then `some .receipt` until the
+  simulator sends `deliverOpen` on the backdoor (after `sender` has opened and `deliverCommit` has
+  been sent; premature `deliverOpen` leaves the state unchanged), and then `some (.opened v)`.
 - On backdoor `query`, the simulator receives `s.backdoorView`: `none` in `idle`, `some .receipt`
-  when `b` is committed and not yet opened (hiding `b`), and `some (.opened b)` once `0` has opened.
+  when `v` is committed and not yet opened (hiding `v`), and `some (.opened v)` once `sender` has
+  opened.
 
-Figure 2 halts on an `Open` with no recorded bit; here `openCom` in `idle` is ignored instead, as
-it is by the honest committer of `PlainCommitmentScheme.toProtocol`. -/
-def fcom :
-    IdealFunctionality 2 CommitmentInput CommitmentOutput
-      CommitmentBackdoor (Option CommitmentOutput) where
-  State := CommitmentState
+Figure 2 halts on an `Open` with no recorded value; here `openCom` in `idle` is ignored instead,
+matching `PlainCommitmentScheme.toProtocol`. -/
+def fcomVal (sender : Fin 2) (E : Type) :
+    IdealFunctionality 2 (ValComInput E) (ValComOutput E)
+      CommitmentBackdoor (Option (ValComOutput E)) where
+  State := ValComState E
   init _ _ := pure .idle
-  onInput i x s :=
-    if i = 0 then
-      match x, s with
-      | .commit b, .idle => pure (none, .committed b false)
-      | .openCom, .active b phase =>
-        pure (none, .active b { phase with opened := true })
-      | _, _ => pure (none, s)
-    else
-      match x with
-      | .query => pure (s.receiverView, s)
-      | _ => pure (none, s)
-  onBackdoor q s :=
-    match q with
-    | .query => pure (s.backdoorView, s)
-    | .deliverCommit => pure (none, s.applyDeliverCommit)
-    | .deliverOpen =>
-      match s.applyDeliverOpen with
-      | some s' => pure (none, s')
-      | none => pure (none, s)
+  onInput i x s := pure (s.stepInput sender i x)
+  onBackdoor q s := pure (s.stepBackdoor q)
 
-/-- `fcom` is purely deterministic and makes zero oracle calls per activation. -/
-theorem fcom_isBounded (κ : ℕ) (C : Finset (Fin 2)) : (fcom.toProtocol κ C).IsBounded 0 := by
+/-- `fcomVal` is purely deterministic and makes zero oracle calls per activation. -/
+private theorem fcomVal_isBounded (sender : Fin 2) (E : Type) (κ : ℕ) (C : Finset (Fin 2)) :
+    ((fcomVal sender E).toProtocol κ C).IsBounded 0 := by
   refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
-  rcases q with ⟨i, x⟩ | q <;> [fin_cases i <;> cases x; cases q] <;>
-    rcases s with _ | ⟨b, ⟨_ | _, _ | _, _ | _⟩⟩ <;> exact OracleComp.IsCostBounded.pure _ 0
+  rcases q with ⟨i, x⟩ | q <;> exact OracleComp.IsCostBounded.pure _ 0
 
-/-- `fcom` has polynomial call budget `0`. -/
-theorem fcom_polyBounded : fcom.toProtocol.PolyBounded 0 := fun κ C => by
+/-- `fcomVal` has polynomial call budget `0`. -/
+theorem fcomVal_polyBounded (sender : Fin 2) (E : Type) :
+    (fcomVal sender E).toProtocol.PolyBounded 0 := fun κ C => by
   rw [Polynomial.eval_zero]
-  exact fcom_isBounded κ C
+  exact fcomVal_isBounded sender E κ C
 
-/-- Routing corruptions around `fcom` still makes zero oracle calls per activation. -/
-theorem corruptRouter_fcom_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
-    (corruptRouter C (fcom.toProtocol κ C)).IsBounded 0 := by
+/-- Routing corruptions around `fcomVal` still makes zero oracle calls per activation. -/
+private theorem corruptRouter_fcomVal_isBounded (sender : Fin 2) (E : Type) (κ : ℕ)
+    (C : Finset (Fin 2)) :
+    (corruptRouter C ((fcomVal sender E).toProtocol κ C)).IsBounded 0 := by
   refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩
   · by_cases hi : i ∈ C
     · simp only [corruptRouter_handle_inl_of_mem C _ hi, StateT.run_pure]
       exact OracleComp.IsCostBounded.pure _ 0
     · simp only [corruptRouter_handle_inl_of_notMem C _ hi]
-      exact (fcom_isBounded κ C).2 (.inl (i, x)) s
+      exact (fcomVal_isBounded sender E κ C).2 (.inl (i, x)) s
   · by_cases hi : i ∈ C
     · simp only [corruptRouter_handle_inr_inl_of_mem C _ hi]
       erw [StateT.run_map]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ((fcom_isBounded κ C).2 (.inl (i, x)) s)
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((fcomVal_isBounded sender E κ C).2 (.inl (i, x)) s)
     · simp only [corruptRouter_handle_inr_inl_of_notMem C _ hi, StateT.run_pure]
       exact OracleComp.IsCostBounded.pure _ 0
   · simp only [corruptRouter_handle_inr_inr]
     erw [StateT.run_map]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ((fcom_isBounded κ C).2 (.inr q) s)
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((fcomVal_isBounded sender E κ C).2 (.inr q) s)
+
+/-- Exhaustive 4-way case split on static corruption subsets of `Fin 2`. -/
+theorem finset_fin2_cases (C : Finset (Fin 2)) : C = ∅ ∨ C = {0} ∨ C = {1} ∨ C = {0, 1} := by
+  by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C
+  · right; right; right; ext i; fin_cases i <;> simp [h0, h1]
+  · right; left; ext i; fin_cases i <;> simp [h0, h1]
+  · right; right; left; ext i; fin_cases i <;> simp [h0, h1]
+  · left; ext i; fin_cases i <;> simp [h0, h1]
+
+/-- Party inputs to the two-party bit-commitment functionality `fcom` (`ValComInput Bool`). -/
+abbrev CommitmentInput : Type := ValComInput Bool
+
+/-- Party outputs of the two-party bit-commitment functionality `fcom` (`ValComOutput Bool`). -/
+abbrev CommitmentOutput : Type := ValComOutput Bool
+
+/-- Internal state of the two-party bit-commitment functionality `fcom` (`ValComState Bool`). -/
+abbrev CommitmentState : Type := ValComState Bool
+
+/-- The ideal two-party bit-commitment functionality $\mathcal{F}_{\mathrm{com}}$
+([CanettiFischlin2001], Figure 2) for committer `0 : Fin 2` and receiver `1 : Fin 2`, defined as
+the specialization `fcomVal 0 Bool`. -/
+abbrev fcom :
+    IdealFunctionality 2 CommitmentInput CommitmentOutput
+      CommitmentBackdoor (Option CommitmentOutput) :=
+  fcomVal 0 Bool
+
+/-- `fcom` is purely deterministic and makes zero oracle calls per activation. -/
+theorem fcom_isBounded (κ : ℕ) (C : Finset (Fin 2)) : (fcom.toProtocol κ C).IsBounded 0 :=
+  fcomVal_isBounded 0 Bool κ C
+
+/-- `fcom` has polynomial call budget `0`. -/
+theorem fcom_polyBounded : fcom.toProtocol.PolyBounded 0 :=
+  fcomVal_polyBounded 0 Bool
+
+/-- Routing corruptions around `fcom` still makes zero oracle calls per activation. -/
+theorem corruptRouter_fcom_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
+    (corruptRouter C (fcom.toProtocol κ C)).IsBounded 0 :=
+  corruptRouter_fcomVal_isBounded 0 Bool κ C
 
 /-- Adversaries (and simulators) facing `fcom`: environment queries `AdvQ` with replies `AdvR`,
 and access to the party ports and backdoor of `fcom` on the network side. -/
