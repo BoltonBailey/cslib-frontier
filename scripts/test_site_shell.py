@@ -520,6 +520,9 @@ class SiteShellTests(unittest.TestCase):
         search_entries = json.loads((self.docs / "site-search.json").read_text())
         self.assertEqual(len(search_entries), summary["search_entries"])
         by_title = {row["title"]: row for row in search_entries}
+        self.assertEqual(by_title["cslib-frontier Home"]["kind"], "Page")
+        self.assertEqual(by_title["cslib-frontier Home"]["url"], "")
+        self.assertIn('<link rel="icon" href="../favicon.svg">', gs_html)
         self.assertEqual(by_title["Cook–Levin: SAT is NP-complete"]["kind"], "Result")
         self.assertEqual(by_title["SQL Query Semantics"]["kind"], "Guide")
         self.assertEqual(by_title["NP"]["kind"], "Class")
@@ -820,6 +823,7 @@ class SiteShellTests(unittest.TestCase):
         self.assertIn("vars.DOCS_DEPLOY_TARGET == 's3'", docs_yml)
         self.assertIn("vars.DOCS_PAGES_DISABLE != 'true'", docs_yml)
         self.assertIn("aws \"${endpoint_args[@]}\" s3 sync", docs_yml)
+        self.assertIn("--results-json", docs_yml)
 
         # Verify class_inclusions.yml triggers and test commands.
         for expected in (
@@ -829,6 +833,98 @@ class SiteShellTests(unittest.TestCase):
             "unittest discover -s tools/class_inclusions",
         ):
             self.assertIn(expected, ci_yml)
+
+    def test_search_dedup_textbook_anchors_list_daily_rows_and_shell_polish(self):
+        sha = "7c6e4e4f6b551cf61d54bfb2d9222c161e7fe30e"
+        self.write(self.docs / "index.html", "<html><head><title>Index</title></head><body></body></html>")
+        self.write(self.docs / "search.html", "<html><head><title>Search</title></head><body></body></html>")
+        self.write(
+            self.docs / "viz/index.html",
+            '<!doctype html><html><head><title>Viz</title></head><body>'
+            '<script id="data" type="application/json">'
+            + json.dumps({
+                "meta": {"sha": sha, "time": 1795921600, "repoUrl": site_shell.DEFAULT_REPO_URL},
+                "headline": {"theorems": 150000, "definitions": 60000},
+                "daily": {"rows": [{"modules": 11606, "lib_code": 2657798}]},
+            })
+            + "</script></body></html>",
+        )
+        self.write(
+            self.docs / "viz/results.html",
+            '<!doctype html><html><head><title>Results</title></head><body>'
+            '<script id="data" type="application/json">'
+            + json.dumps({"results": {"results": [{"id": "r1", "title": "Main", "theorems": []}]}})
+            + "</script></body></html>",
+        )
+        tb_rows = [
+            [f"1.{i}", 1, f"Item {i}", "Covered", "Covered", i, [], []]
+            for i in range(1000)
+        ] + [
+            ["2.1", 2, "Open item", "Not located", "Not located", 1001, [], []],
+            ["2.2", 2, "Skip drill", "Not reusable", "Not reusable", 1002, [], []],
+        ]
+        self.write(
+            self.docs / "viz/textbooks.html",
+            '<!doctype html><html><head><title>Books</title></head><body>'
+            '<script id="data" type="application/json">'
+            + json.dumps({"textbooks": {"books": [{"key": "arora-barak", "title": "Arora–Barak (2007)", "rows": tb_rows}]}})
+            + "</script></body></html>",
+        )
+        self.write(
+            self.docs / "viz/search-index.json",
+            json.dumps([
+                {"title": "Observatory Briefing", "kind": "Page", "subtitle": "dup", "url": "viz/index.html"},
+                {"title": "Registered Results Explorer", "kind": "Page", "subtitle": "dup", "url": "viz/results.html"},
+                {"title": "Codebase Chart Gallery", "kind": "Page", "subtitle": "keep", "url": "viz/index.html#charts"},
+            ]),
+        )
+        self.write(self.docs / "maps/index.html", "<html><head><title>Maps</title></head><body></body></html>")
+        self.write(self.docs / "maps/crypto.html", "<html><head><title>Crypto</title></head><body></body></html>")
+        self.write(
+            self.docs / "maps/search-index.json",
+            json.dumps([
+                {
+                    "title": "PrimeOrderGroupFamily.DDH",
+                    "kind": "crypto-assumption",
+                    "subtitle": "standard",
+                    "url": "maps/crypto.html#mode=assumptions&id=PrimeOrderGroupFamily.DDH",
+                },
+            ]),
+        )
+        self.write(
+            self.root / "manual/programs-crypto-and-probability/assumptions.md",
+            "# Assumptions\n\n## Group\n\n| Assumption | Status | Source |\n|---|---|---|\n"
+            "| `PrimeOrderGroupFamily.DDH` | standard | [BS23] |\n"
+            "| `OnlyInManual` | novel | — |\n",
+        )
+        site_shell.build_site_shell(self.docs, repo=self.root, sha=sha)
+
+        home = (self.docs / "index.html").read_text(encoding="utf-8")
+        self.assertIn("11,606", home)
+        self.assertIn("2.66M lines of Lean code", home)
+        self.assertIn("1,000/1,001 formalizable textbook items covered", home)
+
+        entries = json.loads((self.docs / "site-search.json").read_text(encoding="utf-8"))
+        titles = [r["title"] for r in entries]
+        self.assertIn("cslib-frontier Home", titles)
+        self.assertNotIn("Observatory Briefing", titles)
+        self.assertNotIn("Registered Results Explorer", titles)
+        self.assertIn("Codebase Chart Gallery", titles)
+        ddh_rows = [r for r in entries if r["kind"] == "Assumption" and r["title"] == "PrimeOrderGroupFamily.DDH"]
+        self.assertEqual(len(ddh_rows), 1)
+        self.assertEqual(ddh_rows[0]["url"], "maps/crypto.html#mode=assumptions&id=PrimeOrderGroupFamily.DDH")
+        self.assertTrue(any(r["kind"] == "Assumption" and r["title"] == "OnlyInManual" for r in entries))
+        tb_open = next(r for r in entries if r["kind"] == "Textbook" and "2.1: Open item" in r["title"])
+        self.assertEqual(tb_open["url"], "viz/textbooks.html#book=arora-barak&q=2.1")
+
+        css = (self.docs / "site-shell.css").read_text(encoding="utf-8")
+        self.assertIn("white-space: nowrap;\n  flex: none;", css)
+        self.assertNotIn('html[data-csf-surface="stats"][data-theme="light"]', css)
+        js = (self.docs / "site-shell.js").read_text(encoding="utf-8")
+        self.assertIn("MutationObserver", js)
+        self.assertIn("ev.stopPropagation();", js)
+        self.assertIn('indexState !== "ready"', js)
+        self.assertIn("localStorage.setItem('theme',t)", home)
 
 
 if __name__ == "__main__":

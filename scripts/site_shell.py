@@ -598,16 +598,6 @@ html[data-csf-surface="subsite"] header.top {
 html[data-csf-surface="stats"] body {
   padding-top: var(--csf-bar-h);
 }
-html[data-csf-surface="stats"][data-theme="light"] {
-  color-scheme: light;
-  --bg: #f4f6fa; --panel: #ffffff; --ink: #16293b;
-  --muted: #536779; --line: #d9e2ec; --accent: #126779;
-}
-html[data-csf-surface="stats"][data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #0f1823; --panel: #182535; --ink: #e7eef6;
-  --muted: #b1c1d0; --line: #34475b; --accent: #63c3cc;
-}
 
 /* ---- Cmd/Ctrl-K unified search palette -------------------------------------------------- */
 .csf-backdrop {
@@ -855,6 +845,9 @@ html[data-csf-surface="workflows"] code {
   border-color: var(--csf-focus);
   color: var(--csf-ink);
 }
+.csf-hero-search-btn span {
+  min-width: 0;
+}
 .csf-hero-search-btn kbd {
   font: 12px/1 var(--csf-mono);
   padding: 3px 6px;
@@ -862,6 +855,8 @@ html[data-csf-surface="workflows"] code {
   border-radius: 4px;
   background: var(--csf-plane);
   color: var(--csf-muted);
+  white-space: nowrap;
+  flex: none;
 }
 .csf-cta-row {
   display: flex;
@@ -1288,18 +1283,56 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
     return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
   }
 
+  function persistTheme(theme) {
+    if (theme !== "light" && theme !== "dark") return;
+    try {
+      if (localStorage.getItem("viz-theme") !== theme) localStorage.setItem("viz-theme", theme);
+      if (localStorage.getItem("theme") !== theme) localStorage.setItem("theme", theme);
+    } catch (_) {}
+  }
+
+  function syncNavFrame(theme) {
+    const frame = document.querySelector("iframe.navframe");
+    if (!frame) return;
+    try {
+      const fdoc = frame.contentDocument;
+      if (!fdoc || !fdoc.documentElement) return;
+      if (theme === "light" || theme === "dark") {
+        if (fdoc.documentElement.getAttribute("data-theme") !== theme) {
+          fdoc.documentElement.setAttribute("data-theme", theme);
+        }
+      } else if (theme === "system" && fdoc.documentElement.hasAttribute("data-theme")) {
+        fdoc.documentElement.removeAttribute("data-theme");
+      }
+      const radio = fdoc.querySelector('#color-theme-switcher input[value="' + theme + '"]');
+      if (radio && !radio.checked) radio.checked = true;
+    } catch (_) {}
+  }
+
+  let themeObserver = null;
+
+  function setDocTheme(theme) {
+    if (theme === "light" || theme === "dark") {
+      if (docEl.getAttribute("data-theme") !== theme) {
+        docEl.setAttribute("data-theme", theme);
+        if (themeObserver && typeof themeObserver.takeRecords === "function") {
+          themeObserver.takeRecords();
+        }
+      }
+    } else if (docEl.hasAttribute("data-theme")) {
+      docEl.removeAttribute("data-theme");
+      if (themeObserver && typeof themeObserver.takeRecords === "function") {
+        themeObserver.takeRecords();
+      }
+    }
+  }
+
   function applyTheme(theme, persist) {
     if (theme === "light" || theme === "dark") {
-      docEl.setAttribute("data-theme", theme);
-      const frame = document.querySelector("iframe.navframe");
-      if (frame && frame.contentDocument && frame.contentDocument.documentElement) {
-        try { frame.contentDocument.documentElement.setAttribute("data-theme", theme); } catch (_) {}
-      }
+      setDocTheme(theme);
+      if (persist) persistTheme(theme);
+      syncNavFrame(theme);
       if (persist) {
-        try {
-          localStorage.setItem("viz-theme", theme);
-          localStorage.setItem("theme", theme);
-        } catch (_) {}
         document.dispatchEvent(new Event("themechange"));
       }
     }
@@ -1316,8 +1349,12 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
   }
 
   const saved = readSavedTheme();
-  if (saved) applyTheme(saved, false);
-  else updateThemeLabel();
+  if (saved) {
+    persistTheme(saved);
+    applyTheme(saved, false);
+  } else {
+    updateThemeLabel();
+  }
 
   document.addEventListener("click", (ev) => {
     const t = ev.target && ev.target.closest && ev.target.closest("[data-csf-toggle-theme]");
@@ -1336,12 +1373,56 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
   document.addEventListener("themechange", () => {
     const cur = docEl.getAttribute("data-theme");
     if (cur === "light" || cur === "dark") {
-      try {
-        localStorage.setItem("viz-theme", cur);
-        localStorage.setItem("theme", cur);
-      } catch (_) {}
+      persistTheme(cur);
+      syncNavFrame(cur);
     }
     updateThemeLabel();
+  });
+
+  if (typeof MutationObserver === "function") {
+    themeObserver = new MutationObserver(() => {
+      const cur = docEl.getAttribute("data-theme");
+      if (cur !== "light" && cur !== "dark") {
+        updateThemeLabel();
+        return;
+      }
+      try {
+        if (docEl.getAttribute("data-csf-surface") === "docgen" && localStorage.getItem("theme") === "system") {
+          if (localStorage.getItem("viz-theme") !== null) localStorage.removeItem("viz-theme");
+        } else {
+          persistTheme(cur);
+        }
+      } catch (_) {}
+      updateThemeLabel();
+    });
+    themeObserver.observe(docEl, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+
+  window.addEventListener("storage", (ev) => {
+    if (ev.key !== "viz-theme" && ev.key !== "theme") return;
+    let live = null;
+    try {
+      live = localStorage.getItem(ev.key);
+    } catch (_) {
+      return;
+    }
+    // Drop stale queued events so rapid cross-tab toggles cannot revert or oscillate.
+    if (ev.newValue !== live) return;
+    if (live === "light" || live === "dark") {
+      applyTheme(live, false);
+    } else if (ev.key === "theme" && live === "system") {
+      setDocTheme(null);
+      syncNavFrame("system");
+      updateThemeLabel();
+    } else if (live === null) {
+      const fallback = readSavedTheme();
+      if (fallback) applyTheme(fallback, false);
+      else {
+        setDocTheme(null);
+        syncNavFrame("system");
+        updateThemeLabel();
+      }
+    }
   });
 
   const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || "");
@@ -1455,10 +1536,7 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
     backdrop.addEventListener("click", (ev) => { if (ev.target === backdrop) closePalette(); });
     inputEl.addEventListener("input", () => { activeIdx = 0; renderHits(); });
     inputEl.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape") {
-        ev.preventDefault();
-        closePalette();
-      } else if (ev.key === "ArrowDown") {
+      if (ev.key === "ArrowDown") {
         ev.preventDefault();
         if (shownItems.length) { activeIdx = (activeIdx + 1) % shownItems.length; updateActive(); }
       } else if (ev.key === "ArrowUp") {
@@ -1467,7 +1545,7 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
       } else if (ev.key === "Enter") {
         ev.preventDefault();
         const q = inputEl.value.trim();
-        if (ev.shiftKey || (!shownItems.length && q)) {
+        if (ev.shiftKey || ((indexState === "ready" || indexState === "error") && !shownItems.length && q)) {
           window.location.href = handoffEl.href;
         } else if (shownItems[activeIdx]) {
           window.location.href = new URL(resolveUrl(shownItems[activeIdx].url), document.baseURI).href;
@@ -1535,11 +1613,11 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
       const fallbackHref = esc(handoffEl ? handoffEl.href : resolveUrl("search.html"));
       const msg = indexState === "error"
         ? 'Search index unavailable — open <a class="csf-api-handoff" href="' + fallbackHref + '">API declaration search →</a>'
-        : raw
-          ? "No curated match — press Enter to search the full API declaration index."
-          : indexState === "ready"
-            ? 'No entries in this view — open <a class="csf-api-handoff" href="' + fallbackHref + '">API declaration search →</a>'
-            : "Loading search index…";
+        : indexState !== "ready"
+          ? "Loading search index…"
+          : raw
+            ? "No curated match — press Enter to search the full API declaration index."
+            : 'No entries in this view — open <a class="csf-api-handoff" href="' + fallbackHref + '">API declaration search →</a>';
       listEl.innerHTML = '<div class="csf-modal-empty">' + msg + "</div>";
       return;
     }
@@ -1599,9 +1677,11 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
       else openPalette();
     } else if (ev.key === "Escape" && backdrop && !backdrop.hidden) {
       ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
       closePalette();
     }
-  });
+  }, true);
 })();
 """
 
@@ -2593,6 +2673,7 @@ def build_workflows(
             f'<div class="csf-wf-cards">{"".join(cards)}</div>'
         )
 
+    favicon_link = '<link rel="icon" href="../favicon.svg">\n' if (docs / "favicon.svg").is_file() else ""
     short_sha = sha[:12]
     for out_name, src, rel_src, nav_label, group in available:
         raw_md = src.read_text(encoding="utf-8")
@@ -2618,6 +2699,7 @@ def build_workflows(
             '<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             f"<title>{esc(page_title)} · cslib-frontier workflows</title>\n"
+            f"{favicon_link}"
             "</head><body>\n"
             '<div class="csf-wf-layout">\n'
             f'<aside class="csf-wf-side" aria-label="Workflow pages">\n{sidebar_html(out_name)}\n</aside>\n'
@@ -2742,7 +2824,8 @@ def render_topbar(root: str, nav_items: list[tuple[str, str, str]], active: str)
 def render_head_injection(root: str) -> str:
     theme_boot = (
         "(function(){try{var t=localStorage.getItem('viz-theme')||localStorage.getItem('theme');"
-        "if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);"
+        "if(t==='light'||t==='dark'){document.documentElement.setAttribute('data-theme',t);"
+        "if(localStorage.getItem('theme')!==t)localStorage.setItem('theme',t);}"
         "}catch(_){}})();"
     )
     return (
@@ -2932,6 +3015,18 @@ def build_search_index(
     """Build the compact root-relative search index written to `site-search.json`."""
     items: list[dict[str, str]] = []
     seen: set[tuple[str, str, str]] = set()
+    seen_page_urls: set[str] = set()
+
+    def canonical_page_url(norm_url: str) -> str:
+        before_hash, has_hash, frag = norm_url.partition("#")
+        path_part, has_q, query = before_hash.partition("?")
+        if path_part == "index.html":
+            path_part = ""
+        elif path_part.endswith("/index.html"):
+            path_part = path_part[:-len("index.html")]
+        q = f"?{query}" if has_q and query else ""
+        f = f"#{frag}" if has_hash and frag else ""
+        return f"{path_part}{q}{f}"
 
     def add(title: str, kind: str, subtitle: str, url: str, keywords: str = "") -> None:
         norm_url = normalize_search_url(url)
@@ -2940,6 +3035,11 @@ def build_search_index(
             return
         if not doc_exists(docs, norm_url):
             return
+        if kind == "Page":
+            canon_url = canonical_page_url(norm_url)
+            if canon_url in seen_page_urls:
+                return
+            seen_page_urls.add(canon_url)
         key = (kind, clean_title, norm_url)
         if key in seen:
             return
@@ -2954,7 +3054,7 @@ def build_search_index(
         items.append(entry)
 
     # 1. Core site pages
-    add("cslib-frontier Home", "Page", "Project landing page, tracks and flagship results", "")
+    add("cslib-frontier Home", "Page", "Project landing page, tracks and flagship results", "./")
     for _, label, url in nav_items:
         add(label, "Page", f"cslib-frontier · {url or 'home'}", url)
     for extra_title, extra_sub, extra_url in (
@@ -2980,6 +3080,7 @@ def build_search_index(
 
     # 4. Drop-in `<subsite>/search-index.json` files (used by `/maps/`, `/playground/`, etc.)
     dropin_class_titles: set[str] = set()
+    dropin_assumption_titles: set[str] = set()
     for idx_file in sorted(docs.glob("*/search-index.json")):
         try:
             raw_list = json.loads(idx_file.read_text(encoding="utf-8"))
@@ -3011,9 +3112,12 @@ def build_search_index(
                 str(row.get("url", "")),
                 combined_kw,
             )
-            if canonical_kind == "Class" and len(items) > before_len:
-                dropin_class_titles.add(row_title)
-                dropin_class_titles.add(base_class_label(row_title))
+            if len(items) > before_len:
+                if canonical_kind == "Class":
+                    dropin_class_titles.add(row_title)
+                    dropin_class_titles.add(base_class_label(row_title))
+                elif canonical_kind == "Assumption":
+                    dropin_assumption_titles.add(row_title)
 
     # 5. Sibling pages in `maps/` and `playground/` (fallback when no search-index.json entry)
     for sub, kind in (("maps", "Map"), ("playground", "Playground")):
@@ -3039,6 +3143,8 @@ def build_search_index(
     # 7. Cryptographic hardness & security assumptions
     has_assumptions_page = doc_exists(docs, "workflows/assumptions.html")
     for a in assumptions:
+        if a["name"] in dropin_assumption_titles or a["full_name"] in dropin_assumption_titles:
+            continue
         target = a["decl_url"] or (
             f"workflows/assumptions.html#{a['row_id']}" if has_assumptions_page else ""
         )
@@ -3103,6 +3209,7 @@ def build_search_index(
             for book in books:
                 if not isinstance(book, dict):
                     continue
+                bkey = str(book.get("key", "")).strip()
                 btitle = str(book.get("title", "Textbook"))
                 rows = book.get("rows") or []
                 for row in rows:
@@ -3113,7 +3220,13 @@ def build_search_index(
                     if row_title:
                         label = f"{label}: {row_title}"
                     if isinstance(rids, list) and rids and has_viz_results:
-                        url = f"viz/results.html#r={quote(str(rids[0]))}"
+                        url = f"viz/results.html#r={quote(str(rids[0]), safe='')}"
+                    elif bkey:
+                        item_str = str(item_id or "").strip()
+                        url = (
+                            f"viz/textbooks.html#book={quote(bkey, safe='')}&q={quote(item_str, safe='')}"
+                            if item_str else f"viz/textbooks.html#book={quote(bkey, safe='')}"
+                        )
                     else:
                         url = "viz/textbooks.html"
                     kw_thms = " ".join(str(t) for t in (thms or [])[:3])
@@ -3209,7 +3322,7 @@ def collect_site_metrics(
         if isinstance(headline.get("definitions"), int) and headline["definitions"] > 0:
             definitions = headline["definitions"]
         daily = viz_index_data.get("daily") or {}
-        rows = daily.get("rows") or {}
+        rows = daily.get("rows")
         if isinstance(rows, dict):
             mod_series = rows.get("modules")
             if isinstance(mod_series, list) and mod_series and isinstance(mod_series[-1], int):
@@ -3217,6 +3330,12 @@ def collect_site_metrics(
             loc_series = rows.get("lib_code")
             if isinstance(loc_series, list) and loc_series and isinstance(loc_series[-1], int):
                 lib_code = loc_series[-1]
+        elif isinstance(rows, list) and rows and isinstance(rows[-1], dict):
+            last_row = rows[-1]
+            if isinstance(last_row.get("modules"), int):
+                modules = max(modules, last_row["modules"])
+            if isinstance(last_row.get("lib_code"), int):
+                lib_code = last_row["lib_code"]
 
     if not lib_code and (docs / "stats/data.json").is_file():
         try:
@@ -3238,15 +3357,18 @@ def collect_site_metrics(
             results_count = len(rlist)
 
     audited_total = 0
+    audited_formalizable = 0
     audited_covered = 0
     if viz_textbooks_data:
         for book in viz_textbooks_data.get("textbooks", {}).get("books") or []:
             if isinstance(book, dict) and isinstance(book.get("rows"), list):
-                audited_total += len(book["rows"])
-                audited_covered += sum(
-                    1 for r in book["rows"]
-                    if isinstance(r, list) and len(r) > 3 and str(r[3]).startswith("Covered")
-                )
+                for r in book["rows"]:
+                    audited_total += 1
+                    cls_val = str(r[3]) if isinstance(r, list) and len(r) > 3 else ""
+                    if cls_val != "Not reusable":
+                        audited_formalizable += 1
+                    if cls_val.startswith("Covered"):
+                        audited_covered += 1
 
     std_assumptions = sum(1 for a in assumptions if a["status"] == "standard")
     return {
@@ -3259,6 +3381,7 @@ def collect_site_metrics(
         "lib_code": lib_code,
         "results_count": results_count,
         "audited_total": audited_total,
+        "audited_formalizable": audited_formalizable,
         "audited_covered": audited_covered,
         "class_count": len(class_info.get("classes", [])),  # type: ignore[arg-type]
         "class_theorems": len(class_info.get("theorems", [])),  # type: ignore[arg-type]
@@ -3355,12 +3478,15 @@ def render_homepage(
             "search.html",
         )
     if int(metrics["results_count"]):  # type: ignore[arg-type]
+        aud_form = int(metrics.get("audited_formalizable") or 0)  # type: ignore[arg-type]
         aud_tot = int(metrics["audited_total"])  # type: ignore[arg-type]
         aud_cov = int(metrics["audited_covered"])  # type: ignore[arg-type]
-        sub = (
-            f"{aud_cov}/{aud_tot} textbook audit items covered"
-            if aud_tot else "Linked to sources and dependency cones"
-        )
+        if aud_form:
+            sub = f"{fmt_int(aud_cov)}/{fmt_int(aud_form)} formalizable textbook items covered"
+        elif aud_tot:
+            sub = f"{fmt_int(aud_cov)}/{fmt_int(aud_tot)} textbook audit items covered"
+        else:
+            sub = "Linked to sources and dependency cones"
         add_metric(
             fmt_int(int(metrics["results_count"])),  # type: ignore[arg-type]
             "Registered cited results",
