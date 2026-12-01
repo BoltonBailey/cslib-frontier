@@ -336,6 +336,16 @@ Here [25] is Indyk–Motwani, STOC 1998 ([indykmotwani98](#indykmotwani98)), and
 The same page takes `L = Θ(n^ρ)` with `ρ = ln(1/P₁)/ln(1/P₂)`.
 Cited as an exposition of the rule that stops the LSH query after `3L` candidates; the rule itself is credited to [25, 19].
 
+<a id="andreev1989"></a>
+## andreev1989
+
+A. E. Andreev.
+"On the Complexity of the Realization of Partial Boolean Functions by Circuits of Functional Elements" (in Russian).
+*Diskretnaya Matematika* 1(4), 36–45, 1989 (English translation in *Discrete Mathematics and Applications* 1(3), 251–261, 1991). https://www.mathnet.ru/eng/dm939 . The library's key is `Andreev1989`.
+Bibliographic data and abstract summary were checked via search-indexed Math-Net.Ru records (`https://www.mathnet.ru/eng/dm939`) on 2026-12-01 UTC (direct HTTP requests to `mathnet.ru` returned HTTP 403 / JavaScript-gated responses, and neither the 1989 Russian article nor the 1991 English translation was inspected directly), so no internal theorem number or page locator is claimed (`unverified`).
+According to the Math-Net record and [jukna2012](#jukna2012) (§1.4.2, equation (1.7), printed p. 27), the paper establishes the asymptotically optimal upper bound `ρ(B) m / log₂ m + O(n)` for realizing partial Boolean functions of `n` variables defined on `m` inputs by circuits over a complete non-degenerate weighted basis `B` of reduced weight `ρ(B)`.
+[PartialSynthesis.lean](../CslibFrontier/Computability/Circuit/Boolean/PartialSynthesis.lean) formalizes the unweighted De Morgan basis specialization (`ρ = 1`) as `Cslib.Circuits.Boolean.PartialSynthesis.eventually_complexityOn_le` and `Cslib.Circuits.Boolean.PartialSynthesis.complexityOn_le` (registered in [Entries/PartialSynthesis.lean](../CslibFrontierResults/Entries/PartialSynthesis.lean)); neither general weighted bases nor any number-of-ones refinement is claimed.
+
 <a id="angluin1980b"></a>
 ## angluin1980b
 
@@ -3457,6 +3467,7 @@ Stasys Jukna.
 Springer, 2012 (Algorithms and Combinatorics 27). https://doi.org/10.1007/978-3-642-24508-4 ; author early draft PDF (`bool-V7.pdf`) https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf (587 PDF pages, `PDF page = printed page + 7` throughout Chapters 1–20, SHA-256 `c8eef12631c393e1947a82b088670da8445d1a438e2a1b95de2c51d577f1ded7`), cross-checked against published Chapter 1 (`chapter1.pdf`, 52 pp., SHA-256 `5b670dcb681e3e9e4e57d66fd7c416bc25bb06b4125b49d46ecfb57c71ac9554`), Chapter 9 (`Chapter9.pdf`, 40 pp., SHA-256 `36e464d86d2f240bfa139fbf791258c96ae5793d6cf84a7a1216b63502e40aff`), and published Table of Contents (`TOC.pdf`, 7 pp., SHA-256 `cafcdf29fdfb3a08cbc70ee4b0f16ab41cba4f586743f6d0aae95a43ef7215c2`).
 The library's key is `Jukna2012`.
 A full chapter-by-chapter primary-source coverage audit across Chapters 1–20 of `bool-V7.pdf` was checked against this PDF on 2026-11-30 in [jukna-2012.md](../results/jukna-2012.md).
+Checked directly on 2026-12-01 UTC in both `bool-V7.pdf` and published `chapter1.pdf` for §1.2 (general circuits with free `0`/`1` constants, printed pp. 12–13, `bool-V7.pdf` PDF pp. 19–20, `chapter1.pdf` PDF pp. 10–11; DeMorgan circuits with tight uncharged input negations, printed pp. 13–14, `bool-V7.pdf` PDF p. 21, `chapter1.pdf` PDF pp. 11–12), §1.4.1 (`C(f)` over fanin-two `{∧, ∨, ¬}`, printed p. 22, `bool-V7.pdf` PDF p. 29, `chapter1.pdf` PDF p. 20), and §1.4.2 ("Approximation complexity", printed pp. 26–29, `bool-V7.pdf` PDF pp. 33–36, `chapter1.pdf` PDF pp. 24–27): equation (1.7) `C(f) ≤ (1 + o(1)) N / log₂ N + O(n)` for a partial Boolean function on `N = |D|` inputs (printed p. 27, `bool-V7.pdf` PDF p. 34, `chapter1.pdf` PDF p. 25, attributing arbitrary `N` to Andreev and noting the `N₁` refinement below it) together with Lemma 1.17 (printed pp. 27–28), Lemma 1.18 (printed p. 28), and the injective linear-hash reduction on printed pp. 28–29 (formalized in the charged-NOT, charged-constant De Morgan model in [PartialSynthesis.lean](../CslibFrontier/Computability/Circuit/Boolean/PartialSynthesis.lean)).
 
 <a id="juknasergeev2013"></a>
 ## juknasergeev2013
