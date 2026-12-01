@@ -16,10 +16,7 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.FDeriv.Add
-import Mathlib.Analysis.Calculus.FDeriv.Comp
 import Mathlib.Analysis.Calculus.FDeriv.Mul
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -799,12 +796,8 @@ theorem IsLogHomogeneousOn.sum_partial_mul_eq [Fintype G] [DecidableEq G] {S : S
     (hx : ∀ g, 0 ≤ x g) {L : (G → ℝ) →L[ℝ] ℝ}
     (hL : HasFDerivWithinAt u L {b : G → ℝ | ∀ g, 0 ≤ b g} x) :
     ∑ g : G, L (Pi.single g 1) * x g = 1 := by
-  have hL_sum : L x = ∑ g : G, L (Pi.single g 1) * x g := by
-    conv_lhs => rw [pi_eq_sum_univ' x]
-    rw [map_sum]
-    refine sum_congr rfl fun g _ => ?_
-    rw [map_smul, smul_eq_mul, mul_comm]
-  exact hL_sum.symm.trans (hlog.fderivWithin_self_eq hxS hx hL)
+  rw [← continuousLinearMap_apply_eq_sum L x]
+  exact hlog.fderivWithin_self_eq hxS hx hL
 
 end LogHomogeneous
 
@@ -873,9 +866,7 @@ theorem IsNegishiKKT.isCompetitiveEquilibrium_of_expenditure_eq_income [Fintype 
     (hkkt.feas.1 i) hb.1 (hkkt.hasFDeriv i).neg
   simp only [Pi.neg_apply, neg_apply] at htan
   have hL_sum : L i (b - x i) = ∑ g : G, L i (Pi.single g 1) * (b g - x i g) := by
-    conv_lhs => rw [pi_eq_sum_univ' (b - x i)]
-    rw [map_sum]
-    exact sum_congr rfl fun g _ => by rw [map_smul, smul_eq_mul, mul_comm, Pi.sub_apply]
+    simpa only [Pi.sub_apply] using continuousLinearMap_apply_eq_sum (L i) (b - x i)
   have hαL : α i * L i (b - x i) =
       (expenditure π b - expenditure π (x i)) - ∑ g : G, lam i g * b g := by
     rw [hL_sum, mul_sum]
@@ -903,59 +894,15 @@ theorem exists_isNegishiKKT_of_isNegishiOptimal [Finite G] [DecidableEq G] {E : 
     (hopt : E.IsNegishiOptimal α x)
     (hL : ∀ i : I, HasFDerivWithinAt (E.utility i) (L i) {b : G → ℝ | ∀ g, 0 ≤ b g} (x i)) :
     ∃ (π : G → ℝ) (lam : I → G → ℝ), E.IsNegishiKKT α x L π lam := by
-  classical
   have : Fintype G := Fintype.ofFinite G
-  have hdir_nonpos : ∀ d : I → G → ℝ,
-      (∀ i g, x i g = 0 → 0 ≤ d i g) →
-      (∀ g, ∑ i : I, x i g = E.totalSupply g → ∑ i : I, d i g ≤ 0) →
-      ∑ i : I, ∑ g : G, (α i * L i (Pi.single g 1)) * d i g ≤ 0 := by
-    intro d hd_nn hd_sup
-    have hnn_ev : ∀ i : I, ∀ᶠ t in 𝓝[≥] (0 : ℝ), ∀ g : G, 0 ≤ x i g + t * d i g := fun i =>
-      eventually_all.2 fun g => eventually_add_mul_nonneg_nhdsGE (hopt.1.1 i g) (hd_nn i g)
-    have hsup_ev : ∀ᶠ t in 𝓝[≥] (0 : ℝ), ∀ g : G, ∑ i : I, (x i g + t * d i g) ≤ E.totalSupply g :=
-      eventually_all.2 fun g =>
-        (eventually_add_mul_le_nhdsGE (hopt.1.2 g) (hd_sup g)).mono fun t ht => by
-          simpa only [sum_add_distrib, ← mul_sum] using ht
-    have hmax_ev : ∀ᶠ t in 𝓝[≥] (0 : ℝ),
-        E.weightedWelfare α (fun i => x i + t • d i) ≤
-          E.weightedWelfare α (fun i => x i + (0 : ℝ) • d i) := by
-      filter_upwards [eventually_all.2 hnn_ev, hsup_ev] with t h1 h2
-      simpa only [zero_smul, add_zero] using hopt.2 (fun i => x i + t • d i)
-        ⟨fun i g => by simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] using h1 i g,
-         fun g => by simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] using h2 g⟩
-    have hderiv_i : ∀ i : I, HasDerivWithinAt (fun t : ℝ => α i * E.utility i (x i + t • d i))
-        (α i * L i (d i)) (Ici 0) 0 := fun i => by
-      obtain ⟨δ, hδ, hsub⟩ := Metric.mem_nhdsWithin_iff.1 (hnn_ev i)
-      have hlin : HasDerivWithinAt (fun t : ℝ => x i + t • d i) (d i) (Icc 0 (δ / 2)) 0 := by
-        simpa only [one_smul] using
-          (((hasDerivAt_id' (0 : ℝ)).smul_const (d i)).const_add (x i)).hasDerivWithinAt
-            (s := Icc 0 (δ / 2))
-      have hmaps : MapsTo (fun t : ℝ => x i + t • d i) (Icc 0 (δ / 2))
-          {b : G → ℝ | ∀ g, 0 ≤ b g} := fun t ht g => by
-        have hmem : t ∈ Metric.ball (0 : ℝ) δ ∩ Ici (0 : ℝ) :=
-          ⟨by rw [Metric.mem_ball, Real.dist_eq, sub_zero, abs_of_nonneg ht.1]; linarith [ht.2],
-            ht.1⟩
-        simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] using hsub hmem g
-      have hL0 : HasFDerivWithinAt (E.utility i) (L i) {b : G → ℝ | ∀ g, 0 ≤ b g}
-          (x i + (0 : ℝ) • d i) := by simpa only [zero_smul, add_zero] using hL i
-      exact ((hL0.comp_hasDerivWithinAt 0 hlin hmaps).mono_of_mem_nhdsWithin
-        (Icc_mem_nhdsGE (half_pos hδ))).const_mul (α i)
-    have hnonpos := hasDerivWithinAt_nonpos_of_eventually_le
-      (HasDerivWithinAt.fun_sum fun i _ => hderiv_i i) hmax_ev
-    have hsum_eq : ∑ i : I, α i * L i (d i) =
-        ∑ i : I, ∑ g : G, (α i * L i (Pi.single g 1)) * d i g := by
-      refine sum_congr rfl fun i _ => ?_
-      have hLi : L i (d i) = ∑ g : G, L i (Pi.single g 1) * d i g := by
-        conv_lhs => rw [pi_eq_sum_univ' (d i)]
-        rw [map_sum]
-        exact sum_congr rfl fun g _ => by rw [map_smul, smul_eq_mul, mul_comm]
-      rw [hLi, mul_sum]
-      exact sum_congr rfl fun g _ => by ring
-    linarith
   obtain ⟨π, lam, hπ, hlam, hsup_cs, hnn_cs, hstat⟩ :=
-    FisherMarket.exists_polyhedralAllocation_kkt_multipliers hdir_nonpos
+    FisherMarket.exists_polyhedralAllocation_kkt_multipliers_of_hasFDerivWithinAt
+      hopt.1.1 hopt.1.2 (fun i => (hL i).const_mul (α i))
+      (S := fun _ => Set.univ) (fun _ => Filter.Eventually.of_forall fun _ => trivial)
+      (fun y h1 h2 _ => hopt.2 y ⟨h1, h2⟩)
   exact ⟨π, lam, hopt.1, hL, hπ, hlam,
-    fun g => by rw [ExchangeMarket.excessDemand_eq]; exact hsup_cs g, hnn_cs, hstat⟩
+    fun g => by rw [ExchangeMarket.excessDemand_eq]; exact hsup_cs g, hnn_cs,
+    fun i g => by simpa only [smul_apply, smul_eq_mul] using hstat i g⟩
 
 end NegishiKKT
 
