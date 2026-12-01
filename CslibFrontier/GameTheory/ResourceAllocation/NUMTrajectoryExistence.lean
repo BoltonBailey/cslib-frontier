@@ -660,6 +660,643 @@ private theorem abs_sub_euler_endpoints_le {L : Type*} {seq : ℕ → L → ℝ}
     linarith
   linarith
 
+private theorem ceil_div_lt_floor_add_div {t δ h : ℝ} (ht : 0 ≤ t) (hh : 0 < h)
+    (hh3 : h < δ / 3) : Nat.ceil (t / h) < Nat.floor ((t + δ) / h) := by
+  have h1 : (Nat.ceil (t / h) : ℝ) < t / h + 1 := Nat.ceil_lt_add_one (div_nonneg ht hh.le)
+  have h2 : (t + δ) / h - 1 < (Nat.floor ((t + δ) / h) : ℝ) := by
+    linarith [Nat.lt_floor_add_one ((t + δ) / h)]
+  have h3 : (t + δ) / h - t / h = δ / h := by ring
+  have h4 : 3 < δ / h := (lt_div_iff₀ hh).mpr (by linarith)
+  exact_mod_cast (by linarith : (Nat.ceil (t / h) : ℝ) < (Nat.floor ((t + δ) / h) : ℝ))
+
+private theorem mul_step_mem_Icc_of_mem_Ico {t δ h : ℝ} (ht : 0 ≤ t) (hδ : 0 ≤ δ) (hh : 0 < h)
+    {k : ℕ} (hk : k ∈ Finset.Ico (Nat.ceil (t / h)) (Nat.floor ((t + δ) / h))) :
+    t ≤ (k : ℝ) * h ∧ (k : ℝ) * h ≤ t + δ := by
+  have hk1 : (Nat.ceil (t / h) : ℝ) ≤ (k : ℝ) := Nat.cast_le.mpr (Finset.mem_Ico.mp hk).1
+  have hk2 : (k : ℝ) ≤ (Nat.floor ((t + δ) / h) : ℝ) :=
+    Nat.cast_le.mpr (Finset.mem_Ico.mp hk).2.le
+  have hlo : t / h ≤ (Nat.ceil (t / h) : ℝ) := Nat.le_ceil _
+  have hhi : (Nat.floor ((t + δ) / h) : ℝ) ≤ (t + δ) / h :=
+    Nat.floor_le (div_nonneg (by linarith) hh.le)
+  exact ⟨(div_le_iff₀ hh).mp (hlo.trans hk1), (le_div_iff₀ hh).mp (hk2.trans hhi)⟩
+
+private theorem sub_ceil_floor_mul_bounds {t δ h : ℝ} (ht : 0 ≤ t) (hh : 0 < h)
+    (hh3 : h < δ / 3) :
+    δ - 2 * h ≤ ((Nat.floor ((t + δ) / h) - Nat.ceil (t / h) : ℕ) : ℝ) * h ∧
+      ((Nat.floor ((t + δ) / h) - Nat.ceil (t / h) : ℕ) : ℝ) * h ≤ δ := by
+  have hδ : 0 < δ := by linarith
+  have hlt := ceil_div_lt_floor_add_div ht hh hh3
+  rw [Nat.cast_sub hlt.le]
+  have h1 : (Nat.ceil (t / h) : ℝ) < t / h + 1 := Nat.ceil_lt_add_one (div_nonneg ht hh.le)
+  have h2 : t / h ≤ (Nat.ceil (t / h) : ℝ) := Nat.le_ceil _
+  have h3 : (Nat.floor ((t + δ) / h) : ℝ) ≤ (t + δ) / h :=
+    Nat.floor_le (div_nonneg (by linarith) hh.le)
+  have h4 : (t + δ) / h - 1 < (Nat.floor ((t + δ) / h) : ℝ) := by
+    linarith [Nat.lt_floor_add_one ((t + δ) / h)]
+  have hdiv : (t + δ) / h - t / h = δ / h := by ring
+  constructor
+  · have hmul := mul_le_mul_of_nonneg_right
+      (by linarith : δ / h - 2 ≤ (Nat.floor ((t + δ) / h) : ℝ) - (Nat.ceil (t / h) : ℝ)) hh.le
+    have h6 : (δ / h - 2) * h = δ - 2 * h := by field_simp [hh.ne']
+    linarith
+  · have hmul := mul_le_mul_of_nonneg_right
+      (by linarith : (Nat.floor ((t + δ) / h) : ℝ) - (Nat.ceil (t / h) : ℝ) ≤ δ / h) hh.le
+    have h6 : δ / h * h = δ := div_mul_cancel₀ δ hh.ne'
+    linarith
+
+private theorem abs_eulerSeq_sub_limit_le {L : Type*} {seq : ℕ → L → ℝ} {p : ℝ → L → ℝ}
+    {h t δ B tol : ℝ} (hh : 0 < h) (ht : 0 ≤ t) (hδ : 0 ≤ δ) (hB : 0 ≤ B)
+    (hlip : ∀ l', ∀ s ∈ Ici (0 : ℝ), ∀ u ∈ Ici (0 : ℝ), |p u l' - p s l'| ≤ B * |u - s|)
+    (hunif : ∀ s ∈ Icc (0 : ℝ) (t + δ), ∀ l', |projEulerInterp seq h s l' - p s l'| < tol)
+    {k : ℕ} (hk : k ∈ Finset.Ico (Nat.ceil (t / h)) (Nat.floor ((t + δ) / h))) (l' : L) :
+    |seq k l' - p t l'| ≤ tol + B * δ := by
+  obtain ⟨hk_lo, hk_hi⟩ := mul_step_mem_Icc_of_mem_Ico ht hδ hh hk
+  have hu_eq : projEulerInterp seq h ((k : ℝ) * h) l' = seq k l' :=
+    projEulerInterp_nat_mul seq hh k l'
+  have h1 := hunif ((k : ℝ) * h) ⟨ht.trans hk_lo, hk_hi⟩ l'
+  have h2 := hlip l' t ht ((k : ℝ) * h) (ht.trans hk_lo)
+  rw [abs_of_nonneg (sub_nonneg.mpr hk_lo)] at h2
+  have h3 : B * ((k : ℝ) * h - t) ≤ B * δ := mul_le_mul_of_nonneg_left (by linarith) hB
+  have htri : |seq k l' - p t l'| ≤
+      |projEulerInterp seq h ((k : ℝ) * h) l' - p ((k : ℝ) * h) l'| +
+      |p ((k : ℝ) * h) l' - p t l'| := by
+    rw [← hu_eq]
+    have hsub : projEulerInterp seq h ((k : ℝ) * h) l' - p t l' =
+        (projEulerInterp seq h ((k : ℝ) * h) l' - p ((k : ℝ) * h) l') +
+        (p ((k : ℝ) * h) l' - p t l') := by ring
+    rw [hsub]; exact abs_add_le _ _
+  linarith
+
+/-- Bundled state and invariants for extracting a limiting selection and Carathéodory derivative
+along a convergent subsequence of projected Euler interpolants. -/
+private structure CompactSelEuler (L S : Type*) [Fintype L] where
+  K : Set (S → ℝ)
+  g : (L → ℝ) → L → ℝ
+  c₀ : L → ℝ
+  svc : (S → ℝ) →ₗ[ℝ] (L → ℝ)
+  sel : (L → ℝ) → (S → ℝ)
+  p₀ : L → ℝ
+  B : ℝ
+  Msvc : ℝ
+  hK_compact : IsCompact K
+  hK_convex : Convex ℝ K
+  hB0 : 0 ≤ B
+  hMsvc0 : 0 ≤ Msvc
+  hg_cont : ContinuousOn g {p | ∀ l, 0 ≤ p l}
+  hsvc_cont : Continuous svc
+  hsel_mem : ∀ p, (∀ l, 0 ≤ p l) → sel p ∈ K
+  hsel_max : ∀ p, (∀ l, 0 ≤ p l) → ∀ f' ∈ K, ∑ l, p l * svc f' l ≤ ∑ l, p l * svc (sel p) l
+  hB : ∀ p, (∀ l, 0 ≤ p l) → ∀ f ∈ K, ∀ l, |g p l - (c₀ l + svc f l)| ≤ B
+  hMsvc : ∀ f ∈ K, ∀ l, |svc f l| ≤ Msvc
+  hp₀ : ∀ l, 0 ≤ p₀ l
+  hn : ℕ → ℝ
+  hhn_pos : ∀ n, 0 < hn n
+  hhn_lim : Tendsto hn atTop (𝓝 0)
+  seq : ℕ → ℕ → L → ℝ
+  hseq_nn : ∀ n k l, 0 ≤ seq n k l
+  hseq_step : ∀ n k l, seq n (k + 1) l =
+    max 0 (seq n k l + hn n * (g (seq n k) l - (c₀ l + svc (sel (seq n k)) l)))
+  p : ℝ → L → ℝ
+  hp_nn : ∀ t ∈ Ici (0 : ℝ), ∀ l, 0 ≤ p t l
+  hp_lip : ∀ l, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ), |p t l - p s l| ≤ B * |t - s|
+  hp_unif : ∀ T ∈ Ici (0 : ℝ), ∀ ε > 0, ∃ N, ∀ n ≥ N, ∀ t ∈ Icc (0 : ℝ) T, ∀ l,
+    |projEulerInterp (seq n) (hn n) t l - p t l| < ε
+
+namespace CompactSelEuler
+
+private noncomputable abbrev k₁ {L S : Type*} [Fintype L] (ctx : CompactSelEuler L S)
+    (t : ℝ) (n : ℕ) : ℕ :=
+  Nat.ceil (t / ctx.hn n)
+
+private noncomputable abbrev k₂ {L S : Type*} [Fintype L] (ctx : CompactSelEuler L S)
+    (t δ : ℝ) (n : ℕ) : ℕ :=
+  Nat.floor ((t + δ) / ctx.hn n)
+
+private noncomputable def fAvg {L S : Type*} [Fintype L] (ctx : CompactSelEuler L S)
+    (t δ : ℝ) (n : ℕ) : S → ℝ :=
+  if _ : ctx.k₁ t n < ctx.k₂ t δ n then
+    (((ctx.k₂ t δ n - ctx.k₁ t n : ℕ) : ℝ)⁻¹ •
+      ∑ k ∈ Finset.Ico (ctx.k₁ t n) (ctx.k₂ t δ n), ctx.sel (ctx.seq n k))
+  else ctx.sel ctx.p₀
+
+private theorem fAvg_mem {L S : Type*} [Fintype L] (ctx : CompactSelEuler L S)
+    (t δ : ℝ) (n : ℕ) : ctx.fAvg t δ n ∈ ctx.K := by
+  dsimp only [fAvg]
+  split_ifs with hlt
+  · exact avg_mem_of_convex ctx.hK_convex hlt fun k _ => ctx.hsel_mem _ (ctx.hseq_nn n k)
+  · exact ctx.hsel_mem ctx.p₀ ctx.hp₀
+
+private theorem sum_svc_fAvg_eq {L S : Type*} [Fintype L] (ctx : CompactSelEuler L S)
+    {t δ : ℝ} {n : ℕ} (hlt : ctx.k₁ t n < ctx.k₂ t δ n) (l : L) :
+    ∑ k ∈ Finset.Ico (ctx.k₁ t n) (ctx.k₂ t δ n), ctx.svc (ctx.sel (ctx.seq n k)) l =
+      ((ctx.k₂ t δ n - ctx.k₁ t n : ℕ) : ℝ) * ctx.svc (ctx.fAvg t δ n) l := by
+  have hcard_pos : (0 : ℝ) < ((ctx.k₂ t δ n - ctx.k₁ t n : ℕ) : ℝ) :=
+    Nat.cast_pos.mpr (Nat.sub_pos_of_lt hlt)
+  simp only [fAvg, hlt, ↓reduceDIte, map_smul, map_sum, Pi.smul_apply, smul_eq_mul,
+    Finset.sum_apply]
+  rw [mul_inv_cancel_left₀ hcard_pos.ne']
+
+private theorem sum_linear_eq {L S : Type*} [Fintype L] (ctx : CompactSelEuler L S)
+    {t δ : ℝ} {n : ℕ} (hlt : ctx.k₁ t n < ctx.k₂ t δ n) (l : L) :
+    ∑ k ∈ Finset.Ico (ctx.k₁ t n) (ctx.k₂ t δ n),
+        ctx.hn n * (ctx.g (ctx.seq n k) l - (ctx.c₀ l + ctx.svc (ctx.sel (ctx.seq n k)) l)) =
+      ctx.hn n * ((∑ k ∈ Finset.Ico (ctx.k₁ t n) (ctx.k₂ t δ n), ctx.g (ctx.seq n k) l) -
+        ((ctx.k₂ t δ n - ctx.k₁ t n : ℕ) : ℝ) * (ctx.c₀ l + ctx.svc (ctx.fAvg t δ n) l)) := by
+  have hsum_c : ∑ _k ∈ Finset.Ico (ctx.k₁ t n) (ctx.k₂ t δ n), ctx.c₀ l =
+      ((ctx.k₂ t δ n - ctx.k₁ t n : ℕ) : ℝ) * ctx.c₀ l := by
+    rw [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul]
+  rw [← Finset.mul_sum, Finset.sum_sub_distrib, Finset.sum_add_distrib, hsum_c,
+    ctx.sum_svc_fAvg_eq hlt l]
+  ring
+
+private theorem bilinear_maxWeight_approx {L S : Type*} [Fintype L] (ctx : CompactSelEuler L S)
+    {t δ : ℝ} (ht : 0 < t) (hδ : 0 < δ) {N₀ : ℕ} (hN₀ : ∀ n ≥ N₀, ctx.hn n < δ / 3)
+    {ψ : ℕ → ℕ} (hψ_mono : StrictMono ψ) {fm : S → ℝ}
+    (hψ_lim : Tendsto (fun r => ctx.fAvg t δ (ψ r)) atTop (𝓝 fm)) :
+    ∀ f' ∈ ctx.K, ∑ l, ctx.p t l * ctx.svc f' l ≤
+      ∑ l, ctx.p t l * ctx.svc fm l + 2 * (Fintype.card L : ℝ) * ctx.Msvc * (ctx.B * δ) := by
+  intro f' hf'
+  refine le_of_forall_pos_le_add fun η hη => ?_
+  let Cη : ℝ := (Fintype.card L : ℝ) * ctx.Msvc + 1
+  have hCη : 0 < Cη := by dsimp only [Cη]; have := ctx.hMsvc0; positivity
+  obtain ⟨Nu, hNu⟩ := ctx.hp_unif (t + δ) (Set.mem_Ici.mpr (by linarith))
+    (η / (4 * Cη)) (by positivity)
+  have hsvc_lim : Tendsto (fun r => ∑ l, ctx.p t l * ctx.svc (ctx.fAvg t δ (ψ r)) l) atTop
+      (𝓝 (∑ l, ctx.p t l * ctx.svc fm l)) :=
+    tendsto_finsetSum Finset.univ fun l _ =>
+      tendsto_const_nhds.mul
+        (((continuous_apply l).comp ctx.hsvc_cont).continuousAt.tendsto.comp hψ_lim)
+  obtain ⟨Nf, hNf⟩ := Metric.tendsto_atTop.mp hsvc_lim (η / 2) (half_pos hη)
+  let r : ℕ := max (max N₀ Nu) Nf
+  have hr0 : N₀ ≤ ψ r := ((le_max_left _ _).trans (le_max_left _ _)).trans (hψ_mono.id_le r)
+  have hrNu : Nu ≤ ψ r := ((le_max_right _ _).trans (le_max_left _ _)).trans (hψ_mono.id_le r)
+  have hrNf : Nf ≤ r := le_max_right _ _
+  have hlt : ctx.k₁ t (ψ r) < ctx.k₂ t δ (ψ r) :=
+    ceil_div_lt_floor_add_div ht.le (ctx.hhn_pos (ψ r)) (hN₀ (ψ r) hr0)
+  have hcard_pos : (0 : ℝ) < ((ctx.k₂ t δ (ψ r) - ctx.k₁ t (ψ r) : ℕ) : ℝ) :=
+    Nat.cast_pos.mpr (Nat.sub_pos_of_lt hlt)
+  have hper_k : ∀ k ∈ Finset.Ico (ctx.k₁ t (ψ r)) (ctx.k₂ t δ (ψ r)),
+      ∑ l, ctx.p t l * ctx.svc f' l ≤
+        ∑ l, ctx.p t l * ctx.svc (ctx.sel (ctx.seq (ψ r) k)) l +
+          2 * (Fintype.card L : ℝ) * ctx.Msvc * (η / (4 * Cη) + ctx.B * δ) := by
+    intro k hk
+    have hdist_k : ∀ l, |ctx.seq (ψ r) k l - ctx.p t l| ≤ η / (4 * Cη) + ctx.B * δ :=
+      abs_eulerSeq_sub_limit_le (ctx.hhn_pos (ψ r)) ht.le hδ.le ctx.hB0 ctx.hp_lip
+        (hNu (ψ r) hrNu) hk
+    have hopt_k := ctx.hsel_max (ctx.seq (ψ r) k) (ctx.hseq_nn (ψ r) k) f' hf'
+    have hpert : ∀ f'' ∈ ctx.K,
+        |∑ l, ctx.p t l * ctx.svc f'' l - ∑ l, ctx.seq (ψ r) k l * ctx.svc f'' l| ≤
+          (Fintype.card L : ℝ) * ctx.Msvc * (η / (4 * Cη) + ctx.B * δ) := by
+      intro f'' hf''
+      rw [← Finset.sum_sub_distrib]
+      calc |∑ l, (ctx.p t l * ctx.svc f'' l - ctx.seq (ψ r) k l * ctx.svc f'' l)|
+          ≤ ∑ l, |ctx.p t l * ctx.svc f'' l - ctx.seq (ψ r) k l * ctx.svc f'' l| :=
+            Finset.abs_sum_le_sum_abs _ _
+        _ ≤ ∑ _l : L, ctx.Msvc * (η / (4 * Cη) + ctx.B * δ) := by
+            refine Finset.sum_le_sum fun l _ => ?_
+            have hfac : ctx.p t l * ctx.svc f'' l - ctx.seq (ψ r) k l * ctx.svc f'' l =
+                -(ctx.seq (ψ r) k l - ctx.p t l) * ctx.svc f'' l := by ring
+            rw [hfac, abs_mul, abs_neg]
+            have hM := ctx.hMsvc f'' hf'' l
+            have hmul := mul_le_mul (hdist_k l) hM (abs_nonneg _)
+              (by have := ctx.hB0; positivity)
+            linarith
+        _ = (Fintype.card L : ℝ) * ctx.Msvc * (η / (4 * Cη) + ctx.B * δ) := by
+            rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]; ring
+    have hp1 := (abs_le.mp (hpert f' hf')).2
+    have hp2 := (abs_le.mp (hpert (ctx.sel (ctx.seq (ψ r) k))
+      (ctx.hsel_mem _ (ctx.hseq_nn (ψ r) k)))).1
+    linarith
+  have hsum_k := Finset.sum_le_sum hper_k
+  rw [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul, Finset.sum_add_distrib,
+    Finset.sum_const, Nat.card_Ico, nsmul_eq_mul] at hsum_k
+  have hlin_avg : (((ctx.k₂ t δ (ψ r) - ctx.k₁ t (ψ r) : ℕ) : ℝ)⁻¹) *
+      ∑ k ∈ Finset.Ico (ctx.k₁ t (ψ r)) (ctx.k₂ t δ (ψ r)),
+        ∑ l, ctx.p t l * ctx.svc (ctx.sel (ctx.seq (ψ r) k)) l =
+      ∑ l, ctx.p t l * ctx.svc (ctx.fAvg t δ (ψ r)) l := by
+    rw [Finset.sum_comm, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun l _ => ?_
+    rw [← Finset.mul_sum, ctx.sum_svc_fAvg_eq hlt l]
+    field_simp [hcard_pos.ne']
+  have hmul_inv := mul_le_mul_of_nonneg_left hsum_k (inv_nonneg.mpr hcard_pos.le)
+  rw [← mul_assoc, inv_mul_cancel₀ hcard_pos.ne', one_mul, mul_add, hlin_avg,
+    ← mul_assoc, inv_mul_cancel₀ hcard_pos.ne', one_mul] at hmul_inv
+  have hf_close := hNf r hrNf
+  rw [Real.dist_eq, abs_lt] at hf_close
+  have hsmall : 2 * (Fintype.card L : ℝ) * ctx.Msvc * (η / (4 * Cη)) ≤ η / 2 := by
+    have h1 : (Fintype.card L : ℝ) * ctx.Msvc ≤ Cη := by dsimp only [Cη]; linarith
+    have h2 : 2 * ((Fintype.card L : ℝ) * ctx.Msvc) * (η / (4 * Cη)) ≤
+        2 * Cη * (η / (4 * Cη)) :=
+      mul_le_mul_of_nonneg_right (by linarith) (by positivity)
+    have h3 : 2 * Cη * (η / (4 * Cη)) = η / 2 := by field_simp [hCη.ne']; ring
+    linarith
+  linarith
+
+private theorem diffQuot_of_euler_endpoint_le {L S : Type*} [Fintype L]
+    (ctx : CompactSelEuler L S) {t δ : ℝ} (ht : 0 < t) (hδ : 0 < δ) {N₀ : ℕ}
+    (hN₀ : ∀ n ≥ N₀, ctx.hn n < δ / 3) (ψ : ℕ → ℕ) {fm : S → ℝ}
+    (l : L) {ε : ℝ} (hε : 0 < ε)
+    (hg_mod : ∀ q, (∀ l', 0 ≤ q l') → (∀ l', |q l' - ctx.p t l'| ≤ ctx.B * δ) →
+      |ctx.g q l - ctx.g (ctx.p t) l| ≤ ε)
+    (sgn : ℝ) (hsgn : sgn = 1 ∨ sgn = -1)
+    (hgrid : ∀ {η : ℝ}, 0 < η → ∀ {ρ : ℝ}, 0 < ρ →
+      ∃ r₀ : ℕ, ∀ r ≥ r₀, N₀ ≤ ψ r ∧
+        (∀ s ∈ Icc (0 : ℝ) (t + δ), ∀ l',
+          |projEulerInterp (ctx.seq (ψ r)) (ctx.hn (ψ r)) s l' - ctx.p s l'| <
+            min ρ (η * δ / 16)) ∧
+        |ctx.svc (ctx.fAvg t δ (ψ r)) l - ctx.svc fm l| < η / 4 ∧
+        ctx.hn (ψ r) < η * δ / (16 * (ctx.B + |ctx.g (ctx.p t) l| + |ctx.c₀ l| +
+          ctx.Msvc + ε + 1)) ∧
+        sgn * (ctx.seq (ψ r) (ctx.k₂ t δ (ψ r)) l - ctx.seq (ψ r) (ctx.k₁ t (ψ r)) l) ≤
+          sgn * (((ctx.k₂ t δ (ψ r) - ctx.k₁ t (ψ r) : ℕ) : ℝ) * ctx.hn (ψ r) *
+            (ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc (ctx.fAvg t δ (ψ r)) l))) +
+          ((ctx.k₂ t δ (ψ r) - ctx.k₁ t (ψ r) : ℕ) : ℝ) * ctx.hn (ψ r) * (ε + η / 4)) :
+    sgn * ((ctx.p (t + δ) l - ctx.p t l) / δ) ≤
+      sgn * (ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc fm l)) + ε := by
+  refine le_of_forall_pos_le_add fun η hη => ?_
+  obtain ⟨ρ, hρ_pos, _⟩ := exists_enlarged_orthant_modulus ctx.hg_cont (ctx.hp_nn t ht.le)
+    (mul_nonneg ctx.hB0 hδ.le) (by positivity : (0 : ℝ) < η / 4) l hg_mod
+  obtain ⟨r, hr_spec⟩ := hgrid hη hρ_pos
+  obtain ⟨hr0, hunif, hsvc_close, hhn_small, hmain⟩ := hr_spec r le_rfl
+  have hpos := ctx.hhn_pos (ψ r)
+  have hgrid_end := abs_sub_euler_endpoints_le l hpos ht.le ctx.hB0 (hN₀ (ψ r) hr0)
+    (ctx.hp_lip l) fun s hs => (hunif s hs l).trans_le (min_le_right _ _)
+  set D : ℝ := ctx.B + |ctx.g (ctx.p t) l| + |ctx.c₀ l| + ctx.Msvc + ε + 1
+  have hD_pos : 0 < D := by
+    dsimp only [D]; have := ctx.hB0; have := ctx.hMsvc0; positivity
+  have hhnD : ctx.hn (ψ r) * D < η * δ / 16 := by
+    have h1 := mul_lt_mul_of_pos_right hhn_small hD_pos
+    have h2 : η * δ / (16 * D) * D = η * δ / 16 := by field_simp [hD_pos.ne']
+    linarith
+  obtain ⟨hlen_lo, hlen_hi⟩ := sub_ceil_floor_mul_bounds ht.le hpos (hN₀ (ψ r) hr0)
+  set Llen : ℝ := ((ctx.k₂ t δ (ψ r) - ctx.k₁ t (ψ r) : ℕ) : ℝ) * ctx.hn (ψ r)
+  set cval : ℝ := ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc (ctx.fAvg t δ (ψ r)) l)
+  have hcval_abs : |cval| ≤ D := by
+    have h1 : |ctx.svc (ctx.fAvg t δ (ψ r)) l| ≤ ctx.Msvc := ctx.hMsvc _ (ctx.fAvg_mem t δ _) l
+    have h2 : |ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc (ctx.fAvg t δ (ψ r)) l)| ≤
+        |ctx.g (ctx.p t) l| + |ctx.c₀ l| + |ctx.svc (ctx.fAvg t δ (ψ r)) l| := by
+      rw [abs_le]
+      constructor <;> linarith [neg_abs_le (ctx.g (ctx.p t) l), le_abs_self (ctx.g (ctx.p t) l),
+        neg_abs_le (ctx.c₀ l), le_abs_self (ctx.c₀ l),
+        neg_abs_le (ctx.svc (ctx.fAvg t δ (ψ r)) l), le_abs_self (ctx.svc (ctx.fAvg t δ (ψ r)) l)]
+    dsimp only [cval, D]; have := ctx.hB0; linarith
+  have hL_diff : |Llen * cval - δ * cval| ≤ 2 * ctx.hn (ψ r) * D := by
+    have hfac : Llen * cval - δ * cval = -(δ - Llen) * cval := by ring
+    rw [hfac, abs_mul, abs_neg, abs_of_nonneg (by dsimp only [Llen]; linarith)]
+    exact mul_le_mul (by dsimp only [Llen]; linarith) hcval_abs (abs_nonneg _) (by positivity)
+  have h2Bhn : 2 * ctx.B * ctx.hn (ψ r) ≤ 2 * (η * δ / 16) := by
+    have hBD : ctx.B ≤ D := by
+      dsimp only [D]; have := ctx.hMsvc0
+      linarith [abs_nonneg (ctx.g (ctx.p t) l), abs_nonneg (ctx.c₀ l)]
+    nlinarith
+  have hLε : Llen * (ε + η / 4) ≤ δ * (ε + η / 4) :=
+    mul_le_mul_of_nonneg_right hlen_hi (by positivity)
+  have hmul_step : sgn * (ctx.p (t + δ) l - ctx.p t l) ≤
+      δ * (sgn * (ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc fm l)) + ε + η) := by
+    have he1 := abs_le.mp hgrid_end
+    have he2 := abs_le.mp hL_diff
+    have he3 := abs_lt.mp hsvc_close
+    dsimp only [Llen, cval] at he2 hmain hLε
+    rcases hsgn with rfl | rfl <;> nlinarith
+  have hdiv := (div_le_iff₀ hδ).mpr (by linarith :
+    sgn * (ctx.p (t + δ) l - ctx.p t l) ≤
+      (sgn * (ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc fm l)) + ε + η) * δ)
+  have hrew : sgn * ((ctx.p (t + δ) l - ctx.p t l) / δ) =
+      sgn * (ctx.p (t + δ) l - ctx.p t l) / δ := (mul_div_assoc sgn _ δ).symm
+  linarith
+
+private theorem diffQuot_bounds {L S : Type*} [Fintype L] (ctx : CompactSelEuler L S)
+    {t δ : ℝ} (ht : 0 < t) (hδ : 0 < δ) {N₀ : ℕ} (hN₀ : ∀ n ≥ N₀, ctx.hn n < δ / 3)
+    {ψ : ℕ → ℕ} (hψ_mono : StrictMono ψ) {fm : S → ℝ}
+    (hψ_lim : Tendsto (fun r => ctx.fAvg t δ (ψ r)) atTop (𝓝 fm))
+    (l : L) {ε : ℝ} (hε : 0 < ε)
+    (hg_mod : ∀ q, (∀ l', 0 ≤ q l') → (∀ l', |q l' - ctx.p t l'| ≤ ctx.B * δ) →
+      |ctx.g q l - ctx.g (ctx.p t) l| ≤ ε) :
+    ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc fm l) - ε ≤ (ctx.p (t + δ) l - ctx.p t l) / δ ∧
+      (4 * ctx.B * δ < ctx.p t l →
+        (ctx.p (t + δ) l - ctx.p t l) / δ ≤ ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc fm l) + ε) := by
+  have hsvc_l : Tendsto (fun r => ctx.svc (ctx.fAvg t δ (ψ r)) l) atTop (𝓝 (ctx.svc fm l)) :=
+    ((continuous_apply l).comp ctx.hsvc_cont).continuousAt.tendsto.comp hψ_lim
+  have hwindow : ∀ {η uTol hnTol : ℝ}, 0 < η → 0 < uTol → 0 < hnTol →
+      ∃ r₀ : ℕ, ∀ r ≥ r₀, N₀ ≤ ψ r ∧
+        (∀ s ∈ Icc (0 : ℝ) (t + δ), ∀ l',
+          |projEulerInterp (ctx.seq (ψ r)) (ctx.hn (ψ r)) s l' - ctx.p s l'| < uTol) ∧
+        |ctx.svc (ctx.fAvg t δ (ψ r)) l - ctx.svc fm l| < η / 4 ∧
+        ctx.hn (ψ r) < hnTol := by
+    intro η uTol hnTol hη huTol hhnTol
+    obtain ⟨Nu, hNu⟩ := ctx.hp_unif (t + δ) (Set.mem_Ici.mpr (by linarith)) uTol huTol
+    obtain ⟨Nf, hNf⟩ := Metric.tendsto_atTop.mp hsvc_l (η / 4) (by positivity)
+    obtain ⟨Nh, hNh⟩ := Metric.tendsto_atTop.mp ctx.hhn_lim hnTol hhnTol
+    refine ⟨max (max N₀ Nu) (max Nf Nh), fun r hr => ?_⟩
+    have hr0 : N₀ ≤ ψ r :=
+      (((le_max_left _ _).trans (le_max_left _ _)).trans hr).trans (hψ_mono.id_le r)
+    have hrNu : Nu ≤ ψ r :=
+      (((le_max_right _ _).trans (le_max_left _ _)).trans hr).trans (hψ_mono.id_le r)
+    have hrNf : Nf ≤ r := ((le_max_left _ _).trans (le_max_right _ _)).trans hr
+    have hrNh : Nh ≤ ψ r :=
+      (((le_max_right _ _).trans (le_max_right _ _)).trans hr).trans (hψ_mono.id_le r)
+    have hsvc_c : |ctx.svc (ctx.fAvg t δ (ψ r)) l - ctx.svc fm l| < η / 4 := by
+      simpa only [Real.dist_eq] using hNf r hrNf
+    have hhn_c : ctx.hn (ψ r) < hnTol := by
+      have h1 := hNh (ψ r) hrNh
+      rwa [Real.dist_eq, sub_zero, abs_of_pos (ctx.hhn_pos (ψ r))] at h1
+    exact ⟨hr0, hNu (ψ r) hrNu, hsvc_c, hhn_c⟩
+  constructor
+  · have hneg := ctx.diffQuot_of_euler_endpoint_le ht hδ hN₀ ψ l hε hg_mod (-1) (Or.inr rfl)
+      fun {η} hη {ρ} hρ => by
+        obtain ⟨ρg, hρg_pos, hρg⟩ := exists_enlarged_orthant_modulus ctx.hg_cont (ctx.hp_nn t ht.le)
+          (mul_nonneg ctx.hB0 hδ.le) (by positivity : (0 : ℝ) < η / 4) l hg_mod
+        have hD_pos : 0 < ctx.B + |ctx.g (ctx.p t) l| + |ctx.c₀ l| + ctx.Msvc + ε + 1 := by
+          have := ctx.hB0; have := ctx.hMsvc0; positivity
+        obtain ⟨r₀, hr₀⟩ := hwindow hη
+          (lt_min (lt_min hρ hρg_pos) (by positivity : (0 : ℝ) < η * δ / 16))
+          (by positivity :
+            (0 : ℝ) < η * δ / (16 * (ctx.B + |ctx.g (ctx.p t) l| + |ctx.c₀ l| + ctx.Msvc + ε + 1)))
+        refine ⟨r₀, fun r hr => ?_⟩
+        obtain ⟨hr0, hunif, hsvc_c, hhn_c⟩ := hr₀ r hr
+        have hlt := ceil_div_lt_floor_add_div ht.le (ctx.hhn_pos (ψ r)) (hN₀ (ψ r) hr0)
+        have hpos := ctx.hhn_pos (ψ r)
+        refine ⟨hr0, fun s hs l' => (hunif s hs l').trans_le
+          (min_le_min_right _ (min_le_left _ _)), hsvc_c, hhn_c, ?_⟩
+        have htele : ∑ k ∈ Finset.Ico (ctx.k₁ t (ψ r)) (ctx.k₂ t δ (ψ r)),
+            ctx.hn (ψ r) * (ctx.g (ctx.seq (ψ r) k) l -
+              (ctx.c₀ l + ctx.svc (ctx.sel (ctx.seq (ψ r) k)) l)) ≤
+            ctx.seq (ψ r) (ctx.k₂ t δ (ψ r)) l - ctx.seq (ψ r) (ctx.k₁ t (ψ r)) l := by
+          rw [← sum_Ico_succ_sub_self (fun k => ctx.seq (ψ r) k l) hlt.le]
+          refine Finset.sum_le_sum fun k _ => ?_
+          have hmax : ctx.seq (ψ r) k l + ctx.hn (ψ r) * (ctx.g (ctx.seq (ψ r) k) l -
+              (ctx.c₀ l + ctx.svc (ctx.sel (ctx.seq (ψ r) k)) l)) ≤
+              ctx.seq (ψ r) (k + 1) l := by
+            rw [ctx.hseq_step]
+            exact le_max_right 0 _
+          linarith
+        have hsum_g : ((ctx.k₂ t δ (ψ r) - ctx.k₁ t (ψ r) : ℕ) : ℝ) *
+              (ctx.g (ctx.p t) l - (ε + η / 4)) ≤
+            ∑ k ∈ Finset.Ico (ctx.k₁ t (ψ r)) (ctx.k₂ t δ (ψ r)), ctx.g (ctx.seq (ψ r) k) l := by
+          have h1 : ∀ k ∈ Finset.Ico (ctx.k₁ t (ψ r)) (ctx.k₂ t δ (ψ r)),
+              ctx.g (ctx.p t) l - (ε + η / 4) ≤ ctx.g (ctx.seq (ψ r) k) l := fun k hk => by
+            have hd := hρg (ctx.seq (ψ r) k) (ctx.hseq_nn (ψ r) k)
+              (abs_eulerSeq_sub_limit_le hpos ht.le hδ.le ctx.hB0 ctx.hp_lip
+                (fun s hs l' => (hunif s hs l').trans_le
+                  ((min_le_left _ _).trans (min_le_right _ _))) hk)
+            linarith [(abs_le.mp hd).1]
+          have h2 := Finset.sum_le_sum h1
+          rwa [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul] at h2
+        rw [ctx.sum_linear_eq hlt l] at htele
+        have hmul := mul_le_mul_of_nonneg_left hsum_g hpos.le
+        nlinarith
+    linarith
+  · intro hpt_gt
+    have hpt_pos : 0 < ctx.p t l := lt_of_le_of_lt (by have := ctx.hB0; positivity) hpt_gt
+    have hpos_res := ctx.diffQuot_of_euler_endpoint_le ht hδ hN₀ ψ l hε hg_mod 1 (Or.inl rfl)
+      fun {η} hη {ρ} hρ => by
+        obtain ⟨ρg, hρg_pos, hρg⟩ := exists_enlarged_orthant_modulus ctx.hg_cont (ctx.hp_nn t ht.le)
+          (mul_nonneg ctx.hB0 hδ.le) (by positivity : (0 : ℝ) < η / 4) l hg_mod
+        let uTol : ℝ := min (min (min ρ ρg) (η * δ / 16)) (ctx.p t l / 4)
+        have huTol_pos : 0 < uTol := by dsimp only [uTol]; positivity
+        have hD_pos : 0 < ctx.B + |ctx.g (ctx.p t) l| + |ctx.c₀ l| + ctx.Msvc + ε + 1 := by
+          have := ctx.hB0; have := ctx.hMsvc0; positivity
+        have hB1_pos : 0 < ctx.B + 1 := by linarith [ctx.hB0]
+        obtain ⟨r₀, hr₀⟩ := hwindow hη huTol_pos
+          (lt_min (div_pos (mul_pos hη hδ)
+              (by positivity :
+                (0 : ℝ) < 16 * (ctx.B + |ctx.g (ctx.p t) l| + |ctx.c₀ l| + ctx.Msvc + ε + 1)))
+            (div_pos hpt_pos (by positivity : (0 : ℝ) < 4 * (ctx.B + 1))))
+        refine ⟨r₀, fun r hr => ?_⟩
+        obtain ⟨hr0, hunif, hsvc_c, hhn_both⟩ := hr₀ r hr
+        have hlt := ceil_div_lt_floor_add_div ht.le (ctx.hhn_pos (ψ r)) (hN₀ (ψ r) hr0)
+        have hpos := ctx.hhn_pos (ψ r)
+        have hBhn_lt : ctx.B * ctx.hn (ψ r) < ctx.p t l / 4 := by
+          have h1 : ctx.hn (ψ r) < ctx.p t l / (4 * (ctx.B + 1)) :=
+            hhn_both.trans_le (min_le_right _ _)
+          have h2 : ctx.B * ctx.hn (ψ r) < (ctx.B + 1) * (ctx.p t l / (4 * (ctx.B + 1))) := by
+            have := ctx.hB0; nlinarith
+          have h3 : (ctx.B + 1) * (ctx.p t l / (4 * (ctx.B + 1))) = ctx.p t l / 4 := by
+            field_simp [hB1_pos.ne']
+          linarith
+        refine ⟨hr0, fun s hs l' => (hunif s hs l').trans_le
+          ((min_le_left _ _).trans (min_le_min_right _ (min_le_left _ _))),
+          hsvc_c, hhn_both.trans_le (min_le_left _ _), ?_⟩
+        have htele_eq : ctx.seq (ψ r) (ctx.k₂ t δ (ψ r)) l - ctx.seq (ψ r) (ctx.k₁ t (ψ r)) l =
+            ∑ k ∈ Finset.Ico (ctx.k₁ t (ψ r)) (ctx.k₂ t δ (ψ r)),
+              ctx.hn (ψ r) * (ctx.g (ctx.seq (ψ r) k) l -
+                (ctx.c₀ l + ctx.svc (ctx.sel (ctx.seq (ψ r) k)) l)) := by
+          rw [← sum_Ico_succ_sub_self (fun k => ctx.seq (ψ r) k l) hlt.le]
+          refine Finset.sum_congr rfl fun k hk => ?_
+          have hdk := abs_eulerSeq_sub_limit_le hpos ht.le hδ.le ctx.hB0 ctx.hp_lip
+            (fun s hs l' => (hunif s hs l').trans_le (min_le_right _ _)) hk l
+          have hpk_pos : ctx.B * ctx.hn (ψ r) < ctx.seq (ψ r) k l := by
+            linarith [(abs_le.mp hdk).1]
+          have hd_bound := (abs_le.mp (ctx.hB (ctx.seq (ψ r) k) (ctx.hseq_nn (ψ r) k)
+            (ctx.sel (ctx.seq (ψ r) k)) (ctx.hsel_mem _ (ctx.hseq_nn (ψ r) k)) l)).1
+          have harg_nn : 0 ≤ ctx.seq (ψ r) k l + ctx.hn (ψ r) * (ctx.g (ctx.seq (ψ r) k) l -
+              (ctx.c₀ l + ctx.svc (ctx.sel (ctx.seq (ψ r) k)) l)) := by
+            have h1 := mul_le_mul_of_nonneg_left hd_bound hpos.le
+            linarith
+          rw [ctx.hseq_step, max_eq_right harg_nn, add_sub_cancel_left]
+        have hsum_g : ∑ k ∈ Finset.Ico (ctx.k₁ t (ψ r)) (ctx.k₂ t δ (ψ r)),
+              ctx.g (ctx.seq (ψ r) k) l ≤
+            ((ctx.k₂ t δ (ψ r) - ctx.k₁ t (ψ r) : ℕ) : ℝ) *
+              (ctx.g (ctx.p t) l + (ε + η / 4)) := by
+          have h1 : ∀ k ∈ Finset.Ico (ctx.k₁ t (ψ r)) (ctx.k₂ t δ (ψ r)),
+              ctx.g (ctx.seq (ψ r) k) l ≤ ctx.g (ctx.p t) l + (ε + η / 4) := fun k hk => by
+            have hd := hρg (ctx.seq (ψ r) k) (ctx.hseq_nn (ψ r) k)
+              (abs_eulerSeq_sub_limit_le hpos ht.le hδ.le ctx.hB0 ctx.hp_lip
+                (fun s hs l' => (hunif s hs l').trans_le
+                  ((min_le_left _ _).trans ((min_le_left _ _).trans (min_le_right _ _)))) hk)
+            linarith [(abs_le.mp hd).2]
+          have h2 := Finset.sum_le_sum h1
+          rwa [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul] at h2
+        rw [htele_eq, ctx.sum_linear_eq hlt l]
+        have hmul := mul_le_mul_of_nonneg_left hsum_g hpos.le
+        nlinarith
+    linarith
+
+private theorem exists_delta_approx {L S : Type*} [Fintype L] [Finite S]
+    (ctx : CompactSelEuler L S) {t : ℝ} (ht_pos : 0 < t) (m : ℕ) :
+    ∃ fm ∈ ctx.K,
+      let δ : ℝ := 1 / ((m : ℝ) + 1)
+      (∀ f' ∈ ctx.K, ∑ l, ctx.p t l * ctx.svc f' l ≤
+        ∑ l, ctx.p t l * ctx.svc fm l + 2 * (Fintype.card L : ℝ) * ctx.Msvc * (ctx.B * δ)) ∧
+      (∀ l, ∀ ε > 0, (∀ q, (∀ l', 0 ≤ q l') → (∀ l', |q l' - ctx.p t l'| ≤ ctx.B * δ) →
+          |ctx.g q l - ctx.g (ctx.p t) l| ≤ ε) →
+        ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc fm l) - ε ≤
+          (ctx.p (t + δ) l - ctx.p t l) / δ ∧
+        (4 * ctx.B * δ < ctx.p t l →
+          (ctx.p (t + δ) l - ctx.p t l) / δ ≤
+            ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc fm l) + ε)) := by
+  let δ : ℝ := 1 / ((m : ℝ) + 1)
+  have hδ_pos : 0 < δ := by dsimp only [δ]; positivity
+  obtain ⟨N₀, hN₀⟩ := (Metric.tendsto_atTop.mp ctx.hhn_lim) (δ / 3) (by positivity)
+  have hhn_lt : ∀ n ≥ N₀, ctx.hn n < δ / 3 := fun n hge => by
+    have h1 := hN₀ n hge
+    rwa [Real.dist_eq, sub_zero, abs_of_pos (ctx.hhn_pos n)] at h1
+  obtain ⟨fm, hfm_mem, ψ, hψ_mono, hψ_lim⟩ :=
+    ctx.hK_compact.tendsto_subseq fun n => ctx.fAvg_mem t δ n
+  exact ⟨fm, hfm_mem,
+    ctx.bilinear_maxWeight_approx ht_pos hδ_pos hhn_lt hψ_mono hψ_lim,
+    fun l _ hε hg_mod =>
+      ctx.diffQuot_bounds ht_pos hδ_pos hhn_lt hψ_mono hψ_lim l hε hg_mod⟩
+
+private theorem exists_deriv_eq_projDrift {L S : Type*} [Fintype L] [Finite S]
+    (ctx : CompactSelEuler L S) {t : ℝ} (ht_pos : 0 < t)
+    (hdiff_t : ∀ l, DifferentiableAt ℝ (fun s => ctx.p s l) t) :
+    ∃ fStar ∈ ctx.K,
+      (∀ f' ∈ ctx.K, ∑ l, ctx.p t l * ctx.svc f' l ≤ ∑ l, ctx.p t l * ctx.svc fStar l) ∧
+      (∀ l, deriv (fun s => ctx.p s l) t =
+        projDrift (ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc fStar l)) (ctx.p t l)) := by
+  choose fm hfm_mem hfm_opt hfm_deriv using fun m => ctx.exists_delta_approx ht_pos m
+  obtain ⟨fStar, hfStar_mem, χ, hχ_mono, hχ_lim⟩ := ctx.hK_compact.tendsto_subseq hfm_mem
+  have hδ_lim : Tendsto (fun r => (1 : ℝ) / ((χ r : ℝ) + 1)) atTop (𝓝 0) :=
+    tendsto_one_div_add_atTop_nhds_zero_nat.comp hχ_mono.tendsto_atTop
+  have hfStar_opt : ∀ f' ∈ ctx.K,
+      ∑ l, ctx.p t l * ctx.svc f' l ≤ ∑ l, ctx.p t l * ctx.svc fStar l := by
+    intro f' hf'
+    have hrhs : Tendsto (fun r => ∑ l, ctx.p t l * ctx.svc (fm (χ r)) l +
+          2 * (Fintype.card L : ℝ) * ctx.Msvc * (ctx.B * (1 / ((χ r : ℝ) + 1))))
+        atTop (𝓝 (∑ l, ctx.p t l * ctx.svc fStar l)) := by
+      have h1 : Tendsto (fun r => ∑ l, ctx.p t l * ctx.svc (fm (χ r)) l) atTop
+          (𝓝 (∑ l, ctx.p t l * ctx.svc fStar l)) :=
+        tendsto_finsetSum Finset.univ fun l _ =>
+          tendsto_const_nhds.mul
+            (((continuous_apply l).comp ctx.hsvc_cont).continuousAt.tendsto.comp hχ_lim)
+      have h2 : Tendsto (fun r => 2 * (Fintype.card L : ℝ) * ctx.Msvc *
+            (ctx.B * (1 / ((χ r : ℝ) + 1)))) atTop (𝓝 0) := by
+        simpa only [mul_zero] using
+          (hδ_lim.const_mul ctx.B).const_mul (2 * (Fintype.card L : ℝ) * ctx.Msvc)
+      simpa only [add_zero] using h1.add h2
+    exact ge_of_tendsto hrhs (Eventually.of_forall fun r => hfm_opt (χ r) f' hf')
+  refine ⟨fStar, hfStar_mem, hfStar_opt, fun l => ?_⟩
+  have hslope_lim : Tendsto (fun r => (ctx.p (t + 1 / ((χ r : ℝ) + 1)) l - ctx.p t l) /
+        (1 / ((χ r : ℝ) + 1))) atTop (𝓝 (deriv (fun s => ctx.p s l) t)) := by
+    have h1 := hasDerivAt_iff_tendsto_slope.mp (hdiff_t l).hasDerivAt
+    have harg : Tendsto (fun r => t + 1 / ((χ r : ℝ) + 1)) atTop (𝓝[≠] t) :=
+      tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
+        (by simpa only [add_zero] using tendsto_const_nhds.add hδ_lim)
+        (Eventually.of_forall fun r => ne_of_gt (lt_add_of_pos_right t (by positivity)))
+    exact (h1.comp harg).congr fun r => by simp [slope_def_field]
+  have hsvc_l_lim : Tendsto (fun r => ctx.svc (fm (χ r)) l) atTop (𝓝 (ctx.svc fStar l)) :=
+    ((continuous_apply l).comp ctx.hsvc_cont).continuousAt.tendsto.comp hχ_lim
+  have hg_cont_l : ContinuousWithinAt (fun q => ctx.g q l) {q | ∀ l', 0 ≤ q l'} (ctx.p t) :=
+    (continuous_apply l).continuousAt.continuousWithinAt.comp
+      (ctx.hg_cont (ctx.p t) (ctx.hp_nn t ht_pos.le)) (mapsTo_univ _ _)
+  have hg_ball : ∀ {ε ρ δr : ℝ}, 0 < ρ → δr < ρ / (ctx.B + 1) →
+      (∀ q, (∀ l', 0 ≤ q l') → dist q (ctx.p t) < ρ → |ctx.g q l - ctx.g (ctx.p t) l| < ε) →
+      ∀ q, (∀ l', 0 ≤ q l') → (∀ l', |q l' - ctx.p t l'| ≤ ctx.B * δr) →
+        |ctx.g q l - ctx.g (ctx.p t) l| ≤ ε := by
+    intro ε ρ δr hρ hδr hcont q hq0 hq_dist
+    have hdist : dist q (ctx.p t) < ρ := by
+      rw [dist_pi_lt_iff hρ]
+      intro l'
+      rw [Real.dist_eq]
+      have h1 := hq_dist l'
+      have hB1 : (0 : ℝ) < ctx.B + 1 := by linarith [ctx.hB0]
+      have h3 : (ctx.B + 1) * (ρ / (ctx.B + 1)) = ρ := by field_simp [hB1.ne']
+      rcases eq_or_lt_of_le ctx.hB0 with hB0 | hBpos
+      · rw [← hB0, zero_mul] at h1; linarith
+      · have hmul : ctx.B * δr < ctx.B * (ρ / (ctx.B + 1)) := mul_lt_mul_of_pos_left hδr hBpos
+        have hle2 : ctx.B * (ρ / (ctx.B + 1)) ≤ (ctx.B + 1) * (ρ / (ctx.B + 1)) :=
+          mul_le_mul_of_nonneg_right (by linarith) (by positivity)
+        linarith
+    exact (hcont q hq0 hdist).le
+  have hlower : ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc fStar l) ≤
+      deriv (fun s => ctx.p s l) t := by
+    refine le_of_forall_pos_le_add fun ε hε => ?_
+    obtain ⟨ρ, hρ_pos, hρ⟩ := Metric.continuousWithinAt_iff.mp hg_cont_l (ε / 2) (half_pos hε)
+    have hB1 : 0 < ctx.B + 1 := by linarith [ctx.hB0]
+    obtain ⟨R, hR⟩ := Metric.tendsto_atTop.mp hδ_lim (ρ / (ctx.B + 1)) (by positivity)
+    have hev : ∀ᶠ r in atTop,
+        ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc (fm (χ r)) l) - ε / 2 ≤
+          (ctx.p (t + 1 / ((χ r : ℝ) + 1)) l - ctx.p t l) / (1 / ((χ r : ℝ) + 1)) := by
+      filter_upwards [eventually_ge_atTop R] with r hr
+      have hδr : 1 / ((χ r : ℝ) + 1) < ρ / (ctx.B + 1) := by
+        have h1 := hR r hr
+        rwa [Real.dist_eq, sub_zero, abs_of_pos (by positivity)] at h1
+      exact (hfm_deriv (χ r) l (ε / 2) (half_pos hε)
+        (hg_ball hρ_pos hδr fun q hq0 hd => by simpa only [Real.dist_eq] using hρ hq0 hd)).1
+    have hlim_le := le_of_tendsto_of_tendsto
+      ((tendsto_const_nhds.sub (tendsto_const_nhds.add hsvc_l_lim)).sub tendsto_const_nhds)
+      hslope_lim hev
+    linarith
+  rcases (ctx.hp_nn t ht_pos.le l).eq_or_lt with hpz | hppos
+  · have hloc_min : IsLocalMin (fun s => ctx.p s l) t := by
+      filter_upwards [Ioi_mem_nhds ht_pos] with s hs
+      rw [← hpz]
+      exact ctx.hp_nn s (mem_Ioi.mp hs).le l
+    have hd0 : deriv (fun s => ctx.p s l) t = 0 := hloc_min.deriv_eq_zero
+    rw [hd0, ← hpz]
+    simp only [projDrift, le_rfl, ↓reduceIte]
+    rw [hd0] at hlower
+    exact (max_eq_right hlower).symm
+  · have hupper : deriv (fun s => ctx.p s l) t ≤
+        ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc fStar l) := by
+      refine le_of_forall_pos_le_add fun ε hε => ?_
+      obtain ⟨ρ, hρ_pos, hρ⟩ := Metric.continuousWithinAt_iff.mp hg_cont_l (ε / 2) (half_pos hε)
+      have hB1 : 0 < ctx.B + 1 := by linarith [ctx.hB0]
+      obtain ⟨R, hR⟩ := Metric.tendsto_atTop.mp hδ_lim
+        (min (ρ / (ctx.B + 1)) (ctx.p t l / (4 * (ctx.B + 1)))) (by positivity)
+      have hev : ∀ᶠ r in atTop,
+          (ctx.p (t + 1 / ((χ r : ℝ) + 1)) l - ctx.p t l) / (1 / ((χ r : ℝ) + 1)) ≤
+            ctx.g (ctx.p t) l - (ctx.c₀ l + ctx.svc (fm (χ r)) l) + ε / 2 := by
+        filter_upwards [eventually_ge_atTop R] with r hr
+        have hδr : 1 / ((χ r : ℝ) + 1) <
+            min (ρ / (ctx.B + 1)) (ctx.p t l / (4 * (ctx.B + 1))) := by
+          have h1 := hR r hr
+          rwa [Real.dist_eq, sub_zero, abs_of_pos (by positivity)] at h1
+        have h4B : 4 * ctx.B * (1 / ((χ r : ℝ) + 1)) < ctx.p t l := by
+          have h1 : 1 / ((χ r : ℝ) + 1) < ctx.p t l / (4 * (ctx.B + 1)) :=
+            hδr.trans_le (min_le_right _ _)
+          have h2 := mul_lt_mul_of_pos_left h1 (by positivity : (0 : ℝ) < 4 * (ctx.B + 1))
+          rw [mul_div_cancel₀ _ (by positivity : (4 * (ctx.B + 1) : ℝ) ≠ 0)] at h2
+          have h3 : 0 ≤ 4 * (1 / ((χ r : ℝ) + 1)) := by positivity
+          linarith
+        exact (hfm_deriv (χ r) l (ε / 2) (half_pos hε)
+          (hg_ball hρ_pos (hδr.trans_le (min_le_left _ _))
+            fun q hq0 hd => by simpa only [Real.dist_eq] using hρ hq0 hd)).2 h4B
+      have hlim_le := le_of_tendsto_of_tendsto hslope_lim
+        ((tendsto_const_nhds.sub (tendsto_const_nhds.add hsvc_l_lim)).add tendsto_const_nhds)
+        hev
+      linarith
+    simp only [projDrift, not_le.mpr hppos, ↓reduceIte]
+    exact le_antisymm hupper hlower
+
+end CompactSelEuler
+
+private theorem projDrift_integral_eq_of_ae_deriv {L : Type*} [Finite L]
+    {p : ℝ → L → ℝ} {p₀ : L → ℝ} {F : ℝ → L → ℝ} {B : ℝ}
+    (hB0 : 0 ≤ B) (hp0 : p 0 = p₀)
+    (hp_lip : ∀ l, ∀ s ∈ Ici (0 : ℝ), ∀ t ∈ Ici (0 : ℝ), |p t l - p s l| ≤ B * |t - s|)
+    (hf_deriv : ∀ t, 0 < t → (∀ l, DifferentiableAt ℝ (fun s => p s l) t) →
+      ∀ l, deriv (fun s => p s l) t = projDrift (F t l) (p t l)) :
+    ∀ l, ∀ t ∈ Ici (0 : ℝ),
+      IntervalIntegrable (fun s => projDrift (F s l) (p s l)) volume 0 t ∧
+      p t l = p₀ l + ∫ s in (0 : ℝ)..t, projDrift (F s l) (p s l) := by
+  intro l t ht
+  have hp_ac : ∀ l', AbsolutelyContinuousOnInterval (fun s => p s l') 0 t := fun l' => by
+    have hlipOn : LipschitzOnWith (Real.toNNReal B) (fun s => p s l') (uIcc 0 t) :=
+      lipschitzOnWith_iff_dist_le_mul.mpr fun a ha b hb => by
+        rw [uIcc_of_le (mem_Ici.mp ht)] at ha hb
+        simpa only [Real.dist_eq, Real.coe_toNNReal B hB0] using hp_lip l' b hb.1 a ha.1
+    exact hlipOn.absolutelyContinuousOnInterval
+  have hae_all : ∀ᵐ s, s ∈ uIcc (0 : ℝ) t → ∀ l', DifferentiableAt ℝ (fun v => p v l') s := by
+    have hall : ∀ l' : L, ∀ᵐ s, s ∈ uIcc (0 : ℝ) t → DifferentiableAt ℝ (fun v => p v l') s :=
+      fun l' => (hp_ac l').ae_differentiableAt
+    filter_upwards [ae_all_iff.mpr hall] with s hs hs_mem l'
+    exact hs l' hs_mem
+  have hae_eq : ∀ᵐ s ∂volume, s ∈ uIoc (0 : ℝ) t →
+      deriv (fun v => p v l) s = projDrift (F s l) (p s l) := by
+    filter_upwards [hae_all] with s hs hs_uIoc
+    rw [uIoc_of_le (mem_Ici.mp ht)] at hs_uIoc
+    have hs_uIcc : s ∈ uIcc (0 : ℝ) t := by rw [uIcc_of_le ht]; exact Ioc_subset_Icc_self hs_uIoc
+    exact hf_deriv s hs_uIoc.1 (hs hs_uIcc) l
+  have hproj_int : IntervalIntegrable (fun s => projDrift (F s l) (p s l)) volume 0 t := by
+    refine (hp_ac l).intervalIntegrable_deriv.congr_ae ?_
+    rw [Filter.EventuallyEq, MeasureTheory.ae_restrict_iff' measurableSet_uIoc]
+    exact hae_eq
+  have hint_eq : ∫ s in (0 : ℝ)..t, projDrift (F s l) (p s l) = p t l - p₀ l := by
+    rw [← intervalIntegral.integral_congr_ae hae_eq, (hp_ac l).integral_deriv_eq_sub, hp0]
+  exact ⟨hproj_int, by linarith⟩
+
 /-- **Global Carathéodory existence for projected-orthant dynamics with compact convex selection**
 (covering wireline fixed-bid, wireline myopic, and wireless Max-Weight dual dynamics):
 given a bounded continuous arrival map `g` on the nonnegative orthant, constant baseline `c₀`,
@@ -726,504 +1363,23 @@ theorem exists_projDrift_trajectory_of_compactSelection {L S : Type*} [Fintype L
     refine ⟨∑ l : L, |svc fMax l|, Finset.sum_nonneg fun _ _ => abs_nonneg _, fun f hf l => ?_⟩
     exact (Finset.single_le_sum (fun l' _ => abs_nonneg (svc f l')) (Finset.mem_univ l)).trans
       (hfMax hf)
+  let ctx : CompactSelEuler L S :=
+    { K, g, c₀, svc, sel, p₀, B, Msvc, hK_compact, hK_convex, hB0, hMsvc0, hg_cont, hsvc_cont,
+      hsel_mem, hsel_max, hB, hMsvc, hp₀,
+      hn := fun n => hseq (diag n),
+      hhn_pos := fun n => hh_pos (diag n),
+      hhn_lim := tendsto_one_div_add_atTop_nhds_zero_nat.comp hdiag_mono.tendsto_atTop,
+      seq := fun n => seq (diag n),
+      hseq_nn := fun n => hseq_nn (diag n),
+      hseq_step := fun _ _ _ => rfl,
+      p, hp_nn, hp_lip, hp_unif }
+  classical
   let good : ℝ → Prop := fun t => 0 < t ∧ ∀ l, DifferentiableAt ℝ (fun s => p s l) t
   have hgood_extract : ∀ t, good t → ∃ fStar ∈ K,
       (∀ f' ∈ K, ∑ l, p t l * svc f' l ≤ ∑ l, p t l * svc fStar l) ∧
       (∀ l, deriv (fun s => p s l) t =
-        projDrift (g (p t) l - (c₀ l + svc fStar l)) (p t l)) := by
-    intro t ⟨ht_pos, hdiff_t⟩
-    have hdelta_extract : ∀ m : ℕ, ∃ fm ∈ K,
-        let δ : ℝ := 1 / ((m : ℝ) + 1)
-        (∀ f' ∈ K, ∑ l, p t l * svc f' l ≤
-          ∑ l, p t l * svc fm l + 2 * (Fintype.card L : ℝ) * Msvc * (B * δ)) ∧
-        (∀ l, ∀ ε > 0, (∀ q, (∀ l', 0 ≤ q l') → (∀ l', |q l' - p t l'| ≤ B * δ) →
-            |g q l - g (p t) l| ≤ ε) →
-          g (p t) l - (c₀ l + svc fm l) - ε ≤ (p (t + δ) l - p t l) / δ ∧
-          (4 * B * δ < p t l →
-            (p (t + δ) l - p t l) / δ ≤ g (p t) l - (c₀ l + svc fm l) + ε)) := by
-      intro m
-      let δ : ℝ := 1 / ((m : ℝ) + 1)
-      have hδ_pos : 0 < δ := by dsimp only [δ]; positivity
-      let hn : ℕ → ℝ := fun n => hseq (diag n)
-      have hhn_pos : ∀ n, 0 < hn n := fun n => hh_pos (diag n)
-      have hhn_lim : Tendsto hn atTop (𝓝 0) :=
-        tendsto_one_div_add_atTop_nhds_zero_nat.comp hdiag_mono.tendsto_atTop
-      obtain ⟨N₀, hN₀⟩ := (Metric.tendsto_atTop.mp hhn_lim) (δ / 3) (by positivity)
-      have hhn_lt : ∀ n ≥ N₀, hn n < δ / 3 := fun n hge => by
-        have h1 := hN₀ n hge
-        rw [Real.dist_eq, sub_zero, abs_of_pos (hhn_pos n)] at h1
-        exact h1
-      let k₁ : ℕ → ℕ := fun n => Nat.ceil (t / hn n)
-      let k₂ : ℕ → ℕ := fun n => Nat.floor ((t + δ) / hn n)
-      have hk_lt : ∀ n ≥ N₀, k₁ n < k₂ n := fun n hge => by
-        have hlt3 := hhn_lt n hge
-        have hpos := hhn_pos n
-        have h1 : (k₁ n : ℝ) < t / hn n + 1 := Nat.ceil_lt_add_one (div_nonneg ht_pos.le hpos.le)
-        have h2 : (t + δ) / hn n - 1 < (k₂ n : ℝ) := by
-          dsimp only [k₂]; linarith [Nat.lt_floor_add_one ((t + δ) / hn n)]
-        have h3 : (t + δ) / hn n - t / hn n = δ / hn n := by ring
-        have h4 : 3 < δ / hn n := (lt_div_iff₀ hpos).mpr (by linarith)
-        exact_mod_cast (by linarith : (k₁ n : ℝ) < (k₂ n : ℝ))
-      let fAvg : ℕ → S → ℝ := fun n =>
-        if _ : k₁ n < k₂ n then
-          (((k₂ n - k₁ n : ℕ) : ℝ)⁻¹ •
-            ∑ k ∈ Finset.Ico (k₁ n) (k₂ n), sel (seq (diag n) k))
-        else sel p₀
-      have hfAvg_mem : ∀ n, fAvg n ∈ K := fun n => by
-        dsimp only [fAvg]
-        split_ifs with hlt
-        · exact avg_mem_of_convex hK_convex hlt fun k _ => hsel_mem _ (hseq_nn (diag n) k)
-        · exact hsel_mem p₀ hp₀
-      obtain ⟨fm, hfm_mem, ψ, hψ_mono, hψ_lim⟩ := hK_compact.tendsto_subseq hfAvg_mem
-      have hidx_ge : ∀ r, r ≥ N₀ → N₀ ≤ ψ r := fun r hr => hr.trans (hψ_mono.id_le r)
-      have hgrid_bounds : ∀ n ≥ N₀, ∀ k ∈ Finset.Ico (k₁ n) (k₂ n),
-          t ≤ (k : ℝ) * hn n ∧ (k : ℝ) * hn n ≤ t + δ := fun n _ k hk => by
-        have hpos := hhn_pos n
-        have hk1 : (k₁ n : ℝ) ≤ (k : ℝ) := Nat.cast_le.mpr (Finset.mem_Ico.mp hk).1
-        have hk2 : (k : ℝ) ≤ (k₂ n : ℝ) := Nat.cast_le.mpr (Finset.mem_Ico.mp hk).2.le
-        have hlo : t / hn n ≤ (k₁ n : ℝ) := Nat.le_ceil _
-        have hhi : (k₂ n : ℝ) ≤ (t + δ) / hn n := Nat.floor_le (div_nonneg (by linarith) hpos.le)
-        exact ⟨(div_le_iff₀ hpos).mp (hlo.trans hk1), (le_div_iff₀ hpos).mp (hk2.trans hhi)⟩
-      have hlen_bounds : ∀ n ≥ N₀,
-          δ - 2 * hn n ≤ ((k₂ n - k₁ n : ℕ) : ℝ) * hn n ∧
-            ((k₂ n - k₁ n : ℕ) : ℝ) * hn n ≤ δ := fun n hge => by
-        have hpos := hhn_pos n
-        have hlt := hk_lt n hge
-        rw [Nat.cast_sub hlt.le]
-        have h1 : (k₁ n : ℝ) < t / hn n + 1 := Nat.ceil_lt_add_one (div_nonneg ht_pos.le hpos.le)
-        have h2 : t / hn n ≤ (k₁ n : ℝ) := Nat.le_ceil _
-        have h3 : (k₂ n : ℝ) ≤ (t + δ) / hn n := Nat.floor_le (div_nonneg (by linarith) hpos.le)
-        have h4 : (t + δ) / hn n - 1 < (k₂ n : ℝ) := by
-          dsimp only [k₂]; linarith [Nat.lt_floor_add_one ((t + δ) / hn n)]
-        have hdiv : (t + δ) / hn n - t / hn n = δ / hn n := by ring
-        constructor
-        · have hmul := mul_le_mul_of_nonneg_right
-            (by linarith : δ / hn n - 2 ≤ (k₂ n : ℝ) - (k₁ n : ℝ)) hpos.le
-          have h6 : (δ / hn n - 2) * hn n = δ - 2 * hn n := by field_simp [hpos.ne']
-          linarith
-        · have hmul := mul_le_mul_of_nonneg_right
-            (by linarith : (k₂ n : ℝ) - (k₁ n : ℝ) ≤ δ / hn n) hpos.le
-          have h6 : δ / hn n * hn n = δ := div_mul_cancel₀ δ hpos.ne'
-          linarith
-      -- Shared grid-distance helper: `|seq (diag n) k l' - p t l'| ≤ tol + B * δ`.
-      have hgrid_dist : ∀ {n : ℕ} {tol : ℝ}, N₀ ≤ n →
-          (∀ s ∈ Icc (0 : ℝ) (t + δ), ∀ l', |u (diag n) s l' - p s l'| < tol) →
-          ∀ k ∈ Finset.Ico (k₁ n) (k₂ n), ∀ l', |seq (diag n) k l' - p t l'| ≤ tol + B * δ := by
-        intro n tol hn0 hunif k hk l'
-        obtain ⟨hk_lo, hk_hi⟩ := hgrid_bounds n hn0 k hk
-        have hu_eq : u (diag n) ((k : ℝ) * hn n) l' = seq (diag n) k l' :=
-          projEulerInterp_nat_mul _ (hhn_pos n) k l'
-        have h1 := hunif ((k : ℝ) * hn n) ⟨ht_pos.le.trans hk_lo, hk_hi⟩ l'
-        have h2 := hp_lip l' t ht_pos.le ((k : ℝ) * hn n) (ht_pos.le.trans hk_lo)
-        rw [abs_of_nonneg (sub_nonneg.mpr hk_lo)] at h2
-        have h3 : B * ((k : ℝ) * hn n - t) ≤ B * δ :=
-          mul_le_mul_of_nonneg_left (by linarith) hB0
-        have htri : |seq (diag n) k l' - p t l'| ≤
-            |u (diag n) ((k : ℝ) * hn n) l' - p ((k : ℝ) * hn n) l'| +
-            |p ((k : ℝ) * hn n) l' - p t l'| := by
-          rw [← hu_eq]
-          have hsub : u (diag n) ((k : ℝ) * hn n) l' - p t l' =
-              (u (diag n) ((k : ℝ) * hn n) l' - p ((k : ℝ) * hn n) l') +
-              (p ((k : ℝ) * hn n) l' - p t l') := by ring
-          rw [hsub]; exact abs_add_le _ _
-        linarith
-      refine ⟨fm, hfm_mem, ?_, ?_⟩
-      · -- Bilinear Max-Weight inequality at `p t`.
-        intro f' hf'
-        refine le_of_forall_pos_le_add fun η hη => ?_
-        let Cη : ℝ := (Fintype.card L : ℝ) * Msvc + 1
-        have hCη : 0 < Cη := by positivity
-        have htd : t + δ ∈ Ici (0 : ℝ) := by exact Set.mem_Ici.mpr (by linarith)
-        obtain ⟨Nu, hNu⟩ := hp_unif (t + δ) htd (η / (4 * Cη)) (by positivity)
-        have hsvc_lim : Tendsto (fun r => ∑ l, p t l * svc (fAvg (ψ r)) l) atTop
-            (𝓝 (∑ l, p t l * svc fm l)) :=
-          tendsto_finsetSum Finset.univ fun l _ =>
-            tendsto_const_nhds.mul (((continuous_apply l).comp hsvc_cont).continuousAt.tendsto.comp
-              hψ_lim)
-        obtain ⟨Nf, hNf⟩ := Metric.tendsto_atTop.mp hsvc_lim (η / 2) (half_pos hη)
-        let r : ℕ := max (max N₀ Nu) Nf
-        have hr0 : N₀ ≤ ψ r := hidx_ge r ((le_max_left _ _).trans (le_max_left _ _))
-        have hrNu : Nu ≤ ψ r :=
-          ((le_max_right _ _).trans (le_max_left _ _)).trans (hψ_mono.id_le r)
-        have hrNf : Nf ≤ r := le_max_right _ _
-        have hlt := hk_lt (ψ r) hr0
-        have hcard_pos : (0 : ℝ) < ((k₂ (ψ r) - k₁ (ψ r) : ℕ) : ℝ) :=
-          Nat.cast_pos.mpr (Nat.sub_pos_of_lt hlt)
-        have hper_k : ∀ k ∈ Finset.Ico (k₁ (ψ r)) (k₂ (ψ r)),
-            ∑ l, p t l * svc f' l ≤ ∑ l, p t l * svc (sel (seq (diag (ψ r)) k)) l +
-              2 * (Fintype.card L : ℝ) * Msvc * (η / (4 * Cη) + B * δ) := by
-          intro k hk
-          have hdist_k : ∀ l, |seq (diag (ψ r)) k l - p t l| ≤ η / (4 * Cη) + B * δ :=
-            hgrid_dist hr0 (hNu (ψ r) hrNu) k hk
-          have hopt_k := hsel_max (seq (diag (ψ r)) k) (hseq_nn (diag (ψ r)) k) f' hf'
-          have hpert : ∀ f'' ∈ K,
-              |∑ l, p t l * svc f'' l - ∑ l, seq (diag (ψ r)) k l * svc f'' l| ≤
-                (Fintype.card L : ℝ) * Msvc * (η / (4 * Cη) + B * δ) := by
-            intro f'' hf''
-            rw [← Finset.sum_sub_distrib]
-            calc |∑ l, (p t l * svc f'' l - seq (diag (ψ r)) k l * svc f'' l)|
-                ≤ ∑ l, |p t l * svc f'' l - seq (diag (ψ r)) k l * svc f'' l| :=
-                  Finset.abs_sum_le_sum_abs _ _
-              _ ≤ ∑ _l : L, Msvc * (η / (4 * Cη) + B * δ) := by
-                  refine Finset.sum_le_sum fun l _ => ?_
-                  have hfac : p t l * svc f'' l - seq (diag (ψ r)) k l * svc f'' l =
-                      -(seq (diag (ψ r)) k l - p t l) * svc f'' l := by ring
-                  rw [hfac, abs_mul, abs_neg]
-                  have := mul_le_mul (hdist_k l) (hMsvc f'' hf'' l) (abs_nonneg _) (by positivity)
-                  linarith
-              _ = (Fintype.card L : ℝ) * Msvc * (η / (4 * Cη) + B * δ) := by
-                  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]; ring
-          have hp1 := (abs_le.mp (hpert f' hf')).2
-          have hp2 := (abs_le.mp (hpert (sel (seq (diag (ψ r)) k))
-            (hsel_mem _ (hseq_nn (diag (ψ r)) k)))).1
-          linarith
-        have hsum_k := Finset.sum_le_sum hper_k
-        rw [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul, Finset.sum_add_distrib,
-          Finset.sum_const, Nat.card_Ico, nsmul_eq_mul] at hsum_k
-        have hlin_avg : (((k₂ (ψ r) - k₁ (ψ r) : ℕ) : ℝ)⁻¹) *
-            ∑ k ∈ Finset.Ico (k₁ (ψ r)) (k₂ (ψ r)),
-              ∑ l, p t l * svc (sel (seq (diag (ψ r)) k)) l =
-            ∑ l, p t l * svc (fAvg (ψ r)) l := by
-          simp only [fAvg, hlt, ↓reduceDIte, map_smul, map_sum, Pi.smul_apply, smul_eq_mul,
-            Finset.sum_apply, Finset.mul_sum]
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun l _ => by ring
-        have hmul_inv := mul_le_mul_of_nonneg_left hsum_k (inv_nonneg.mpr hcard_pos.le)
-        rw [← mul_assoc, inv_mul_cancel₀ hcard_pos.ne', one_mul, mul_add, hlin_avg,
-          ← mul_assoc, inv_mul_cancel₀ hcard_pos.ne', one_mul] at hmul_inv
-        have hf_close := hNf r hrNf
-        rw [Real.dist_eq, abs_lt] at hf_close
-        have hsmall : 2 * (Fintype.card L : ℝ) * Msvc * (η / (4 * Cη)) ≤ η / 2 := by
-          have h1 : (Fintype.card L : ℝ) * Msvc ≤ Cη := by dsimp only [Cη]; linarith
-          have h2 : 2 * ((Fintype.card L : ℝ) * Msvc) * (η / (4 * Cη)) ≤
-              2 * Cη * (η / (4 * Cη)) :=
-            mul_le_mul_of_nonneg_right (by linarith) (by positivity)
-          have h3 : 2 * Cη * (η / (4 * Cη)) = η / 2 := by field_simp [hCη.ne']; ring
-          linarith
-        linarith
-      · -- Coordinatewise lower bound and interior upper bound for `(p (t + δ) l - p t l) / δ`.
-        intro l ε hε hg_mod
-        have hsvc_l : Tendsto (fun r => svc (fAvg (ψ r)) l) atTop (𝓝 (svc fm l)) :=
-          ((continuous_apply l).comp hsvc_cont).continuousAt.tendsto.comp hψ_lim
-        -- Shared step converting grid-sum bounds into `(p (t + δ) l - p t l) / δ` bounds.
-        have hfrom_grid : ∀ (sgn : ℝ), (sgn = 1 ∨ sgn = -1) →
-            (∀ {η : ℝ}, 0 < η → ∀ {ρ : ℝ}, 0 < ρ →
-              ∃ r₀ : ℕ, ∀ r ≥ r₀, N₀ ≤ ψ r ∧
-                (∀ s ∈ Icc (0 : ℝ) (t + δ), ∀ l',
-                  |u (diag (ψ r)) s l' - p s l'| < min ρ (η * δ / 16)) ∧
-                |svc (fAvg (ψ r)) l - svc fm l| < η / 4 ∧
-                hn (ψ r) < η * δ / (16 * (B + |g (p t) l| + |c₀ l| + Msvc + ε + 1)) ∧
-                sgn * (seq (diag (ψ r)) (k₂ (ψ r)) l - seq (diag (ψ r)) (k₁ (ψ r)) l) ≤
-                  sgn * (((k₂ (ψ r) - k₁ (ψ r) : ℕ) : ℝ) * hn (ψ r) *
-                    (g (p t) l - (c₀ l + svc (fAvg (ψ r)) l))) +
-                  ((k₂ (ψ r) - k₁ (ψ r) : ℕ) : ℝ) * hn (ψ r) * (ε + η / 4)) →
-            sgn * ((p (t + δ) l - p t l) / δ) ≤
-              sgn * (g (p t) l - (c₀ l + svc fm l)) + ε := by
-          intro sgn hsgn hgrid
-          refine le_of_forall_pos_le_add fun η hη => ?_
-          obtain ⟨ρ, hρ_pos, _⟩ := exists_enlarged_orthant_modulus hg_cont (hp_nn t ht_pos.le)
-            (mul_nonneg hB0 hδ_pos.le) (by positivity : (0 : ℝ) < η / 4) l hg_mod
-          obtain ⟨r, hr_spec⟩ := hgrid hη hρ_pos
-          obtain ⟨hr0, hunif, hsvc_close, hhn_small, hmain⟩ := hr_spec r le_rfl
-          have hpos := hhn_pos (ψ r)
-          have hgrid_end := abs_sub_euler_endpoints_le l hpos ht_pos.le hB0 (hhn_lt (ψ r) hr0)
-            (hp_lip l) fun s hs =>
-              (hunif s hs l).trans_le (min_le_right _ _)
-          set D : ℝ := B + |g (p t) l| + |c₀ l| + Msvc + ε + 1
-          have hD_pos : 0 < D := by dsimp only [D]; positivity
-          have hhnD : hn (ψ r) * D < η * δ / 16 := by
-            have h1 := mul_lt_mul_of_pos_right hhn_small hD_pos
-            have h2 : η * δ / (16 * D) * D = η * δ / 16 := by field_simp [hD_pos.ne']
-            linarith
-          obtain ⟨hlen_lo, hlen_hi⟩ := hlen_bounds (ψ r) hr0
-          set Llen : ℝ := ((k₂ (ψ r) - k₁ (ψ r) : ℕ) : ℝ) * hn (ψ r)
-          set cval : ℝ := g (p t) l - (c₀ l + svc (fAvg (ψ r)) l)
-          have hcval_abs : |cval| ≤ D := by
-            have h1 : |svc (fAvg (ψ r)) l| ≤ Msvc := hMsvc _ (hfAvg_mem _) l
-            have h2 : |g (p t) l - (c₀ l + svc (fAvg (ψ r)) l)| ≤
-                |g (p t) l| + |c₀ l| + |svc (fAvg (ψ r)) l| := by
-              rw [abs_le]
-              constructor <;> linarith [neg_abs_le (g (p t) l), le_abs_self (g (p t) l),
-                neg_abs_le (c₀ l), le_abs_self (c₀ l), neg_abs_le (svc (fAvg (ψ r)) l),
-                le_abs_self (svc (fAvg (ψ r)) l)]
-            dsimp only [cval, D]; linarith
-          have hL_diff : |Llen * cval - δ * cval| ≤ 2 * hn (ψ r) * D := by
-            have hfac : Llen * cval - δ * cval = -(δ - Llen) * cval := by ring
-            rw [hfac, abs_mul, abs_neg, abs_of_nonneg (by linarith)]
-            exact mul_le_mul (by linarith) hcval_abs (abs_nonneg _) (by positivity)
-          have h2Bhn : 2 * B * hn (ψ r) ≤ 2 * (η * δ / 16) := by
-            have hBD : B ≤ D := by
-              dsimp only [D]
-              linarith [abs_nonneg (g (p t) l), abs_nonneg (c₀ l)]
-            nlinarith
-          have hLε : Llen * (ε + η / 4) ≤ δ * (ε + η / 4) :=
-            mul_le_mul_of_nonneg_right hlen_hi (by positivity)
-          have hmul_step : sgn * (p (t + δ) l - p t l) ≤
-              δ * (sgn * (g (p t) l - (c₀ l + svc fm l)) + ε + η) := by
-            have he1 := abs_le.mp hgrid_end
-            have he2 := abs_le.mp hL_diff
-            have he3 := abs_lt.mp hsvc_close
-            rcases hsgn with rfl | rfl
-            · nlinarith
-            · nlinarith
-          have hdiv := (div_le_iff₀ hδ_pos).mpr (by
-            have : sgn * (p (t + δ) l - p t l) ≤
-                (sgn * (g (p t) l - (c₀ l + svc fm l)) + ε + η) * δ := by linarith
-            exact this)
-          have hrew : sgn * ((p (t + δ) l - p t l) / δ) = sgn * (p (t + δ) l - p t l) / δ :=
-            (mul_div_assoc sgn _ δ).symm
-          linarith
-        -- Helper that sums `g (seq k) l - (c₀ l + svc (sel (seq k)) l)` on `Ico k₁ k₂`.
-        have hsum_linear : ∀ r, N₀ ≤ ψ r →
-            ∑ k ∈ Finset.Ico (k₁ (ψ r)) (k₂ (ψ r)),
-              hn (ψ r) * (g (seq (diag (ψ r)) k) l -
-                (c₀ l + svc (sel (seq (diag (ψ r)) k)) l)) =
-            hn (ψ r) * ((∑ k ∈ Finset.Ico (k₁ (ψ r)) (k₂ (ψ r)), g (seq (diag (ψ r)) k) l) -
-              ((k₂ (ψ r) - k₁ (ψ r) : ℕ) : ℝ) * (c₀ l + svc (fAvg (ψ r)) l)) := by
-          intro r hr0
-          have hlt := hk_lt (ψ r) hr0
-          have hcard_pos : (0 : ℝ) < ((k₂ (ψ r) - k₁ (ψ r) : ℕ) : ℝ) :=
-            Nat.cast_pos.mpr (Nat.sub_pos_of_lt hlt)
-          have hlin : ∑ k ∈ Finset.Ico (k₁ (ψ r)) (k₂ (ψ r)),
-              svc (sel (seq (diag (ψ r)) k)) l =
-              ((k₂ (ψ r) - k₁ (ψ r) : ℕ) : ℝ) * svc (fAvg (ψ r)) l := by
-            simp only [fAvg, hlt, ↓reduceDIte, map_smul, map_sum, Pi.smul_apply, smul_eq_mul,
-              Finset.sum_apply]
-            rw [mul_inv_cancel_left₀ hcard_pos.ne']
-          have hsum_c : ∑ _k ∈ Finset.Ico (k₁ (ψ r)) (k₂ (ψ r)), c₀ l =
-              ((k₂ (ψ r) - k₁ (ψ r) : ℕ) : ℝ) * c₀ l := by
-            rw [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul]
-          rw [← Finset.mul_sum, Finset.sum_sub_distrib, Finset.sum_add_distrib, hsum_c, hlin]
-          ring
-        constructor
-        · -- Lower bound (`sgn = -1`) for `(p (t + δ) l - p t l) / δ`.
-          have hneg := hfrom_grid (-1) (Or.inr rfl) fun {η} hη {ρ} hρ => by
-            obtain ⟨ρg, hρg_pos, hρg⟩ := exists_enlarged_orthant_modulus hg_cont (hp_nn t ht_pos.le)
-              (mul_nonneg hB0 hδ_pos.le) (by positivity : (0 : ℝ) < η / 4) l hg_mod
-            obtain ⟨Nu, hNu⟩ := hp_unif (t + δ) (Set.mem_Ici.mpr (by linarith))
-              (min (min ρ ρg) (η * δ / 16)) (by positivity)
-            obtain ⟨Nf, hNf⟩ := Metric.tendsto_atTop.mp hsvc_l (η / 4) (by positivity)
-            obtain ⟨Nh, hNh⟩ := Metric.tendsto_atTop.mp hhn_lim
-              (η * δ / (16 * (B + |g (p t) l| + |c₀ l| + Msvc + ε + 1))) (by positivity)
-            refine ⟨max (max N₀ Nu) (max Nf Nh), fun r hr => ?_⟩
-            have hr0 : N₀ ≤ ψ r := hidx_ge r (((le_max_left _ _).trans (le_max_left _ _)).trans hr)
-            have hrNu : Nu ≤ ψ r :=
-              (((le_max_right _ _).trans (le_max_left _ _)).trans hr).trans (hψ_mono.id_le r)
-            have hrNf : Nf ≤ r := ((le_max_left _ _).trans (le_max_right _ _)).trans hr
-            have hrNh : Nh ≤ ψ r :=
-              (((le_max_right _ _).trans (le_max_right _ _)).trans hr).trans (hψ_mono.id_le r)
-            have hlt := hk_lt (ψ r) hr0
-            have hpos := hhn_pos (ψ r)
-            have hsvc_c : |svc (fAvg (ψ r)) l - svc fm l| < η / 4 := by
-              simpa only [Real.dist_eq] using hNf r hrNf
-            have hhn_c : hn (ψ r) < η * δ / (16 * (B + |g (p t) l| + |c₀ l| + Msvc + ε + 1)) := by
-              have h1 := hNh (ψ r) hrNh
-              rwa [Real.dist_eq, sub_zero, abs_of_pos hpos] at h1
-            refine ⟨hr0, fun s hs l' => (hNu (ψ r) hrNu s hs l').trans_le
-              (min_le_min_right _ (min_le_left _ _)), hsvc_c, hhn_c, ?_⟩
-            have htele : ∑ k ∈ Finset.Ico (k₁ (ψ r)) (k₂ (ψ r)),
-                hn (ψ r) * (g (seq (diag (ψ r)) k) l -
-                  (c₀ l + svc (sel (seq (diag (ψ r)) k)) l)) ≤
-                seq (diag (ψ r)) (k₂ (ψ r)) l - seq (diag (ψ r)) (k₁ (ψ r)) l := by
-              rw [← sum_Ico_succ_sub_self (fun k => seq (diag (ψ r)) k l) hlt.le]
-              refine Finset.sum_le_sum fun k _ => ?_
-              have hmax : seq (diag (ψ r)) k l + hn (ψ r) * (g (seq (diag (ψ r)) k) l -
-                  (c₀ l + svc (sel (seq (diag (ψ r)) k)) l)) ≤ seq (diag (ψ r)) (k + 1) l :=
-                le_max_right 0 _
-              linarith
-            have hsum_g : ((k₂ (ψ r) - k₁ (ψ r) : ℕ) : ℝ) * (g (p t) l - (ε + η / 4)) ≤
-                ∑ k ∈ Finset.Ico (k₁ (ψ r)) (k₂ (ψ r)), g (seq (diag (ψ r)) k) l := by
-              have h1 : ∀ k ∈ Finset.Ico (k₁ (ψ r)) (k₂ (ψ r)),
-                  g (p t) l - (ε + η / 4) ≤ g (seq (diag (ψ r)) k) l := fun k hk => by
-                have hd := hρg (seq (diag (ψ r)) k) (hseq_nn (diag (ψ r)) k)
-                  (hgrid_dist hr0 (fun s hs l' => (hNu (ψ r) hrNu s hs l').trans_le
-                    ((min_le_left _ _).trans (min_le_right _ _))) k hk)
-                linarith [(abs_le.mp hd).1]
-              have h2 := Finset.sum_le_sum h1
-              rwa [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul] at h2
-            rw [hsum_linear r hr0] at htele
-            have hmul := mul_le_mul_of_nonneg_left hsum_g hpos.le
-            nlinarith
-          dsimp only [δ] at hneg ⊢
-          linarith
-        · -- Interior upper bound (`sgn = 1`) when `4 * B * δ < p t l`.
-          intro hpt_gt
-          have hpt_pos : 0 < p t l := lt_of_le_of_lt (by positivity) hpt_gt
-          have hpos_res := hfrom_grid 1 (Or.inl rfl) fun {η} hη {ρ} hρ => by
-            obtain ⟨ρg, hρg_pos, hρg⟩ := exists_enlarged_orthant_modulus hg_cont (hp_nn t ht_pos.le)
-              (mul_nonneg hB0 hδ_pos.le) (by positivity : (0 : ℝ) < η / 4) l hg_mod
-            let uTol : ℝ := min (min (min ρ ρg) (η * δ / 16)) (p t l / 4)
-            have huTol_pos : 0 < uTol := by dsimp only [uTol]; positivity
-            obtain ⟨Nu, hNu⟩ := hp_unif (t + δ) (Set.mem_Ici.mpr (by linarith)) uTol huTol_pos
-            obtain ⟨Nf, hNf⟩ := Metric.tendsto_atTop.mp hsvc_l (η / 4) (by positivity)
-            obtain ⟨Nh, hNh⟩ := Metric.tendsto_atTop.mp hhn_lim
-              (min (η * δ / (16 * (B + |g (p t) l| + |c₀ l| + Msvc + ε + 1)))
-                (p t l / (4 * (B + 1)))) (by positivity)
-            refine ⟨max (max N₀ Nu) (max Nf Nh), fun r hr => ?_⟩
-            have hr0 : N₀ ≤ ψ r := hidx_ge r (((le_max_left _ _).trans (le_max_left _ _)).trans hr)
-            have hrNu : Nu ≤ ψ r :=
-              (((le_max_right _ _).trans (le_max_left _ _)).trans hr).trans (hψ_mono.id_le r)
-            have hrNf : Nf ≤ r := ((le_max_left _ _).trans (le_max_right _ _)).trans hr
-            have hrNh : Nh ≤ ψ r :=
-              (((le_max_right _ _).trans (le_max_right _ _)).trans hr).trans (hψ_mono.id_le r)
-            have hlt := hk_lt (ψ r) hr0
-            have hpos := hhn_pos (ψ r)
-            have hsvc_c : |svc (fAvg (ψ r)) l - svc fm l| < η / 4 := by
-              simpa only [Real.dist_eq] using hNf r hrNf
-            have hhn_both : hn (ψ r) <
-                min (η * δ / (16 * (B + |g (p t) l| + |c₀ l| + Msvc + ε + 1)))
-                  (p t l / (4 * (B + 1))) := by
-              have h1 := hNh (ψ r) hrNh
-              rwa [Real.dist_eq, sub_zero, abs_of_pos hpos] at h1
-            have hBhn_lt : B * hn (ψ r) < p t l / 4 := by
-              have h1 : hn (ψ r) < p t l / (4 * (B + 1)) := hhn_both.trans_le (min_le_right _ _)
-              have h2 : B * hn (ψ r) < (B + 1) * (p t l / (4 * (B + 1))) := by nlinarith
-              have h3 : (B + 1) * (p t l / (4 * (B + 1))) = p t l / 4 := by
-                field_simp [show (B + 1 : ℝ) ≠ 0 by linarith]
-              linarith
-            refine ⟨hr0, fun s hs l' => (hNu (ψ r) hrNu s hs l').trans_le
-              ((min_le_left _ _).trans (min_le_min_right _ (min_le_left _ _))),
-              hsvc_c, hhn_both.trans_le (min_le_left _ _), ?_⟩
-            have htele_eq : seq (diag (ψ r)) (k₂ (ψ r)) l - seq (diag (ψ r)) (k₁ (ψ r)) l =
-                ∑ k ∈ Finset.Ico (k₁ (ψ r)) (k₂ (ψ r)),
-                  hn (ψ r) * (g (seq (diag (ψ r)) k) l -
-                    (c₀ l + svc (sel (seq (diag (ψ r)) k)) l)) := by
-              rw [← sum_Ico_succ_sub_self (fun k => seq (diag (ψ r)) k l) hlt.le]
-              refine Finset.sum_congr rfl fun k hk => ?_
-              have hdk := hgrid_dist hr0 (fun s hs l' =>
-                (hNu (ψ r) hrNu s hs l').trans_le (min_le_right _ _)) k hk l
-              have hpk_pos : B * hn (ψ r) < seq (diag (ψ r)) k l := by
-                linarith [(abs_le.mp hdk).1]
-              have hd_bound := (abs_le.mp (hB (seq (diag (ψ r)) k) (hseq_nn (diag (ψ r)) k)
-                (sel (seq (diag (ψ r)) k)) (hsel_mem _ (hseq_nn (diag (ψ r)) k)) l)).1
-              have harg_nn : 0 ≤ seq (diag (ψ r)) k l + hn (ψ r) * (g (seq (diag (ψ r)) k) l -
-                  (c₀ l + svc (sel (seq (diag (ψ r)) k)) l)) := by
-                have h1 := mul_le_mul_of_nonneg_left hd_bound hpos.le
-                linarith
-              change max 0 (seq (diag (ψ r)) k l + hn (ψ r) * (g (seq (diag (ψ r)) k) l -
-                  (c₀ l + svc (sel (seq (diag (ψ r)) k)) l))) - seq (diag (ψ r)) k l = _
-              rw [max_eq_right harg_nn, add_sub_cancel_left]
-            have hsum_g : ∑ k ∈ Finset.Ico (k₁ (ψ r)) (k₂ (ψ r)), g (seq (diag (ψ r)) k) l ≤
-                ((k₂ (ψ r) - k₁ (ψ r) : ℕ) : ℝ) * (g (p t) l + (ε + η / 4)) := by
-              have h1 : ∀ k ∈ Finset.Ico (k₁ (ψ r)) (k₂ (ψ r)),
-                  g (seq (diag (ψ r)) k) l ≤ g (p t) l + (ε + η / 4) := fun k hk => by
-                have hd := hρg (seq (diag (ψ r)) k) (hseq_nn (diag (ψ r)) k)
-                  (hgrid_dist hr0 (fun s hs l' => (hNu (ψ r) hrNu s hs l').trans_le
-                    ((min_le_left _ _).trans ((min_le_left _ _).trans (min_le_right _ _)))) k hk)
-                linarith [(abs_le.mp hd).2]
-              have h2 := Finset.sum_le_sum h1
-              rwa [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul] at h2
-            rw [htele_eq, hsum_linear r hr0]
-            have hmul := mul_le_mul_of_nonneg_left hsum_g hpos.le
-            nlinarith
-          dsimp only [δ] at hpos_res ⊢
-          linarith
-    choose fm hfm_mem hfm_opt hfm_deriv using hdelta_extract
-    obtain ⟨fStar, hfStar_mem, χ, hχ_mono, hχ_lim⟩ := hK_compact.tendsto_subseq hfm_mem
-    have hδ_lim : Tendsto (fun r => (1 : ℝ) / ((χ r : ℝ) + 1)) atTop (𝓝 0) :=
-      tendsto_one_div_add_atTop_nhds_zero_nat.comp hχ_mono.tendsto_atTop
-    have hfStar_opt : ∀ f' ∈ K, ∑ l, p t l * svc f' l ≤ ∑ l, p t l * svc fStar l := by
-      intro f' hf'
-      have hrhs : Tendsto (fun r => ∑ l, p t l * svc (fm (χ r)) l +
-            2 * (Fintype.card L : ℝ) * Msvc * (B * (1 / ((χ r : ℝ) + 1))))
-          atTop (𝓝 (∑ l, p t l * svc fStar l)) := by
-        have h1 : Tendsto (fun r => ∑ l, p t l * svc (fm (χ r)) l) atTop
-            (𝓝 (∑ l, p t l * svc fStar l)) :=
-          tendsto_finsetSum Finset.univ fun l _ =>
-            tendsto_const_nhds.mul (((continuous_apply l).comp hsvc_cont).continuousAt.tendsto.comp
-              hχ_lim)
-        have h2 : Tendsto (fun r => 2 * (Fintype.card L : ℝ) * Msvc *
-              (B * (1 / ((χ r : ℝ) + 1)))) atTop (𝓝 0) := by
-          simpa only [mul_zero] using
-            (hδ_lim.const_mul B).const_mul (2 * (Fintype.card L : ℝ) * Msvc)
-        simpa only [add_zero] using h1.add h2
-      exact ge_of_tendsto hrhs (Eventually.of_forall fun r => hfm_opt (χ r) f' hf')
-    refine ⟨fStar, hfStar_mem, hfStar_opt, fun l => ?_⟩
-    have hslope_lim : Tendsto (fun r => (p (t + 1 / ((χ r : ℝ) + 1)) l - p t l) /
-          (1 / ((χ r : ℝ) + 1))) atTop (𝓝 (deriv (fun s => p s l) t)) := by
-      have h1 := hasDerivAt_iff_tendsto_slope.mp (hdiff_t l).hasDerivAt
-      have harg : Tendsto (fun r => t + 1 / ((χ r : ℝ) + 1)) atTop (𝓝[≠] t) :=
-        tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
-          (by simpa only [add_zero] using tendsto_const_nhds.add hδ_lim)
-          (Eventually.of_forall fun r => ne_of_gt (lt_add_of_pos_right t (by positivity)))
-      exact (h1.comp harg).congr fun r => by simp [slope_def_field]
-    have hsvc_l_lim : Tendsto (fun r => svc (fm (χ r)) l) atTop (𝓝 (svc fStar l)) :=
-      ((continuous_apply l).comp hsvc_cont).continuousAt.tendsto.comp hχ_lim
-    have hg_cont_l : ContinuousWithinAt (fun q => g q l) {q | ∀ l', 0 ≤ q l'} (p t) :=
-      (continuous_apply l).continuousAt.continuousWithinAt.comp (hg_cont (p t) (hp_nn t ht_pos.le))
-        (mapsTo_univ _ _)
-    have hg_ball : ∀ {ε ρ δr : ℝ}, 0 < ρ → δr < ρ / (B + 1) →
-        (∀ q, (∀ l', 0 ≤ q l') → dist q (p t) < ρ → |g q l - g (p t) l| < ε) →
-        ∀ q, (∀ l', 0 ≤ q l') → (∀ l', |q l' - p t l'| ≤ B * δr) → |g q l - g (p t) l| ≤ ε := by
-      intro ε ρ δr hρ hδr hcont q hq0 hq_dist
-      have hdist : dist q (p t) < ρ := by
-        rw [dist_pi_lt_iff hρ]
-        intro l'
-        rw [Real.dist_eq]
-        have h1 := hq_dist l'
-        have h3 : (B + 1) * (ρ / (B + 1)) = ρ := by field_simp [show (B + 1 : ℝ) ≠ 0 by linarith]
-        rcases eq_or_lt_of_le hB0 with rfl | hBpos
-        · rw [zero_mul] at h1; linarith
-        · have hmul : B * δr < B * (ρ / (B + 1)) := mul_lt_mul_of_pos_left hδr hBpos
-          have hle2 : B * (ρ / (B + 1)) ≤ (B + 1) * (ρ / (B + 1)) :=
-            mul_le_mul_of_nonneg_right (by linarith) (by positivity)
-          linarith
-      exact (hcont q hq0 hdist).le
-    have hlower : g (p t) l - (c₀ l + svc fStar l) ≤ deriv (fun s => p s l) t := by
-      refine le_of_forall_pos_le_add fun ε hε => ?_
-      obtain ⟨ρ, hρ_pos, hρ⟩ := Metric.continuousWithinAt_iff.mp hg_cont_l (ε / 2) (half_pos hε)
-      obtain ⟨R, hR⟩ := Metric.tendsto_atTop.mp hδ_lim (ρ / (B + 1)) (by positivity)
-      have hev : ∀ᶠ r in atTop, g (p t) l - (c₀ l + svc (fm (χ r)) l) - ε / 2 ≤
-          (p (t + 1 / ((χ r : ℝ) + 1)) l - p t l) / (1 / ((χ r : ℝ) + 1)) := by
-        filter_upwards [eventually_ge_atTop R] with r hr
-        have hδr : 1 / ((χ r : ℝ) + 1) < ρ / (B + 1) := by
-          have h1 := hR r hr
-          rwa [Real.dist_eq, sub_zero, abs_of_pos (by positivity)] at h1
-        exact (hfm_deriv (χ r) l (ε / 2) (half_pos hε)
-          (hg_ball hρ_pos hδr fun q hq0 hd => by simpa only [Real.dist_eq] using hρ hq0 hd)).1
-      have hlim_le := le_of_tendsto_of_tendsto
-        (((tendsto_const_nhds.sub (tendsto_const_nhds.add hsvc_l_lim)).sub tendsto_const_nhds))
-        hslope_lim hev
-      linarith
-    rcases (hp_nn t ht_pos.le l).eq_or_lt with hpz | hppos
-    · have hloc_min : IsLocalMin (fun s => p s l) t := by
-        filter_upwards [Ioi_mem_nhds ht_pos] with s hs
-        rw [← hpz]
-        exact hp_nn s (mem_Ioi.mp hs).le l
-      have hd0 : deriv (fun s => p s l) t = 0 := hloc_min.deriv_eq_zero
-      rw [hd0, ← hpz]
-      simp only [projDrift, le_rfl, ↓reduceIte]
-      rw [hd0] at hlower
-      exact (max_eq_right hlower).symm
-    · have hupper : deriv (fun s => p s l) t ≤ g (p t) l - (c₀ l + svc fStar l) := by
-        refine le_of_forall_pos_le_add fun ε hε => ?_
-        obtain ⟨ρ, hρ_pos, hρ⟩ := Metric.continuousWithinAt_iff.mp hg_cont_l (ε / 2) (half_pos hε)
-        obtain ⟨R, hR⟩ := Metric.tendsto_atTop.mp hδ_lim
-          (min (ρ / (B + 1)) (p t l / (4 * (B + 1)))) (by positivity)
-        have hev : ∀ᶠ r in atTop,
-            (p (t + 1 / ((χ r : ℝ) + 1)) l - p t l) / (1 / ((χ r : ℝ) + 1)) ≤
-              g (p t) l - (c₀ l + svc (fm (χ r)) l) + ε / 2 := by
-          filter_upwards [eventually_ge_atTop R] with r hr
-          have hδr : 1 / ((χ r : ℝ) + 1) < min (ρ / (B + 1)) (p t l / (4 * (B + 1))) := by
-            have h1 := hR r hr
-            rwa [Real.dist_eq, sub_zero, abs_of_pos (by positivity)] at h1
-          have h4B : 4 * B * (1 / ((χ r : ℝ) + 1)) < p t l := by
-            have h1 : 1 / ((χ r : ℝ) + 1) < p t l / (4 * (B + 1)) :=
-              hδr.trans_le (min_le_right _ _)
-            have h2 := mul_lt_mul_of_pos_left h1 (by positivity : (0 : ℝ) < 4 * (B + 1))
-            rw [mul_div_cancel₀ _ (by positivity : (4 * (B + 1) : ℝ) ≠ 0)] at h2
-            have h3 : 0 ≤ 4 * (1 / ((χ r : ℝ) + 1)) := by positivity
-            linarith
-          exact (hfm_deriv (χ r) l (ε / 2) (half_pos hε)
-            (hg_ball hρ_pos (hδr.trans_le (min_le_left _ _))
-              fun q hq0 hd => by simpa only [Real.dist_eq] using hρ hq0 hd)).2 h4B
-        have hlim_le := le_of_tendsto_of_tendsto hslope_lim
-          (((tendsto_const_nhds.sub (tendsto_const_nhds.add hsvc_l_lim)).add tendsto_const_nhds))
-          hev
-        linarith
-      simp only [projDrift, not_le.mpr hppos, ↓reduceIte]
-      exact le_antisymm hupper hlower
-  classical
+        projDrift (g (p t) l - (c₀ l + svc fStar l)) (p t l)) := fun t ht =>
+    ctx.exists_deriv_eq_projDrift ht.1 ht.2
   let f : ℝ → S → ℝ := fun t =>
     if h : good t then Classical.choose (hgood_extract t h) else sel (p t)
   have hf_prop : ∀ t ∈ Ici (0 : ℝ), f t ∈ K ∧
@@ -1234,48 +1390,14 @@ theorem exists_projDrift_trajectory_of_compactSelection {L S : Type*} [Fintype L
     · exact ⟨(Classical.choose_spec (hgood_extract t h)).1,
         (Classical.choose_spec (hgood_extract t h)).2.1⟩
     · exact ⟨hsel_mem (p t) (hp_nn t ht), hsel_max (p t) (hp_nn t ht)⟩
-  have hf_deriv : ∀ t, good t → ∀ l,
+  have hf_deriv : ∀ t, 0 < t → (∀ l, DifferentiableAt ℝ (fun s => p s l) t) → ∀ l,
       deriv (fun s => p s l) t = projDrift (g (p t) l - (c₀ l + svc (f t) l)) (p t l) := by
-    intro t ht l
+    intro t ht hdiff l
     dsimp only [f]
-    rw [dite_eq_left ht]
-    exact (Classical.choose_spec (hgood_extract t ht)).2.2 l
-  have hp_ac : ∀ l, ∀ t ∈ Ici (0 : ℝ), AbsolutelyContinuousOnInterval (fun s => p s l) 0 t := by
-    intro l t ht
-    have hlipOn : LipschitzOnWith (Real.toNNReal B) (fun s => p s l) (uIcc 0 t) :=
-      lipschitzOnWith_iff_dist_le_mul.mpr fun a ha b hb => by
-        rw [uIcc_of_le (mem_Ici.mp ht)] at ha hb
-        simpa only [Real.dist_eq, Real.coe_toNNReal B hB0] using hp_lip l b hb.1 a ha.1
-    exact hlipOn.absolutelyContinuousOnInterval
-  have htraj : ∀ l, ∀ t ∈ Ici (0 : ℝ),
-      IntervalIntegrable
-        (fun s => projDrift (g (p s) l - (c₀ l + svc (f s) l)) (p s l)) volume 0 t ∧
-      p t l = p₀ l +
-        ∫ s in (0 : ℝ)..t, projDrift (g (p s) l - (c₀ l + svc (f s) l)) (p s l) := by
-    intro l t ht
-    have hae_all : ∀ᵐ s, s ∈ uIcc (0 : ℝ) t → ∀ l', DifferentiableAt ℝ (fun v => p v l') s := by
-      have hall : ∀ l' : L, ∀ᵐ s, s ∈ uIcc (0 : ℝ) t → DifferentiableAt ℝ (fun v => p v l') s :=
-        fun l' => (hp_ac l' t ht).ae_differentiableAt
-      filter_upwards [ae_all_iff.mpr hall] with s hs hs_mem l'
-      exact hs l' hs_mem
-    have hae_eq : ∀ᵐ s ∂volume, s ∈ uIoc (0 : ℝ) t →
-        deriv (fun v => p v l) s = projDrift (g (p s) l - (c₀ l + svc (f s) l)) (p s l) := by
-      filter_upwards [hae_all] with s hs hs_uIoc
-      rw [uIoc_of_le (mem_Ici.mp ht)] at hs_uIoc
-      have hs_uIcc : s ∈ uIcc (0 : ℝ) t := by rw [uIcc_of_le ht]; exact Ioc_subset_Icc_self hs_uIoc
-      exact hf_deriv s ⟨hs_uIoc.1, hs hs_uIcc⟩ l
-    have hderiv_int : IntervalIntegrable (deriv (fun v => p v l)) volume 0 t :=
-      (hp_ac l t ht).intervalIntegrable_deriv
-    have hproj_int : IntervalIntegrable
-        (fun s => projDrift (g (p s) l - (c₀ l + svc (f s) l)) (p s l)) volume 0 t := by
-      refine hderiv_int.congr_ae ?_
-      rw [Filter.EventuallyEq, MeasureTheory.ae_restrict_iff' measurableSet_uIoc]
-      exact hae_eq
-    have hint_eq : ∫ s in (0 : ℝ)..t, projDrift (g (p s) l - (c₀ l + svc (f s) l)) (p s l) =
-        p t l - p₀ l := by
-      rw [← intervalIntegral.integral_congr_ae hae_eq, (hp_ac l t ht).integral_deriv_eq_sub, hp0]
-    exact ⟨hproj_int, by linarith⟩
-  exact ⟨f, p, hp0, hp_nn, hf_prop, htraj, diag, hdiag_mono, hp_unif⟩
+    rw [dite_eq_left ⟨ht, hdiff⟩]
+    exact (Classical.choose_spec (hgood_extract t ⟨ht, hdiff⟩)).2.2 l
+  exact ⟨f, p, hp0, hp_nn, hf_prop,
+    projDrift_integral_eq_of_ae_deriv hB0 hp0 hp_lip hf_deriv, diag, hdiag_mono, hp_unif⟩
 
 /-! ### Part 3: Clamped myopic rate map for strictly concave admissible utilities -/
 
@@ -1471,6 +1593,36 @@ theorem IsDualPriceTrajectory.eqOn_of_fixedBids [Fintype R] [Finite L] [Decidabl
   refine ⟨hp_eq, fun t ht => funext fun r => ?_⟩
   rw [hctrl₁ t ht r, hctrl₂ t ht r, hp_eq t ht]
 
+/-- Shared existence engine for wireline dual price trajectories driven by a bounded continuous
+state-feedback rate map `rate : (L → ℝ) → R → ℝ`. -/
+private theorem exists_isDualPriceTrajectory_of_rate [Fintype R] [Finite L] [DecidableEq L]
+    (hcap : ∀ l, 0 ≤ M.capacity l)
+    {rate : (L → ℝ) → R → ℝ} {X : R → ℝ}
+    (hrate_cont : ∀ r, Continuous (fun p : L → ℝ => rate p r))
+    (hrate_bounds : ∀ p, (∀ l, 0 ≤ p l) → ∀ r, 0 ≤ rate p r ∧ rate p r ≤ X r)
+    {p₀ : L → ℝ} (hp₀ : ∀ l, 0 ≤ p₀ l) :
+    ∃ p, p 0 = p₀ ∧ M.IsDualPriceTrajectory (fun t => rate (p t)) p := by
+  let : Fintype L := Fintype.ofFinite L
+  let g : (L → ℝ) → L → ℝ := fun p l => M.linkLoad (rate p) l
+  let B : ℝ := (∑ r : R, X r) + ∑ l : L, M.capacity l
+  have hX0 : ∀ r, 0 ≤ X r := fun r =>
+    (hrate_bounds p₀ hp₀ r).1.trans (hrate_bounds p₀ hp₀ r).2
+  have hB0 : 0 ≤ B := add_nonneg (Finset.sum_nonneg fun r _ => hX0 r)
+    (Finset.sum_nonneg fun l _ => hcap l)
+  have hg_cont : ContinuousOn g {p | ∀ l, 0 ≤ p l} :=
+    (continuous_pi fun l => continuous_finsetSum _ fun r _ => hrate_cont r).continuousOn
+  have hB : ∀ p, (∀ l, 0 ≤ p l) → ∀ _f ∈ (Set.univ : Set (Empty → ℝ)), ∀ l,
+      |g p l - (M.capacity l + (0 : (Empty → ℝ) →ₗ[ℝ] (L → ℝ)) _f l)| ≤ B := by
+    intro p hp _ _ l
+    simp only [LinearMap.zero_apply, Pi.zero_apply, add_zero]
+    exact M.abs_linkLoad_sub_capacity_le hcap (hrate_bounds p hp) l
+  obtain ⟨_, p, hp0_eq, hp_nn, _, hp_traj, _⟩ :=
+    exists_projDrift_trajectory_of_compactSelection (K := (Set.univ : Set (Empty → ℝ)))
+      isCompact_univ convex_univ hB0 hg_cont (fun _ _ => Set.mem_univ _)
+      (fun _ _ _ _ => le_rfl) hB hp₀ (sel := fun _ => isEmptyElim)
+  refine ⟨p, hp0_eq, hp_nn, fun l t ht => ?_⟩
+  simpa only [hp0_eq, LinearMap.zero_apply, Pi.zero_apply, add_zero, g] using hp_traj l t ht
+
 /-- **Global existence of fixed-bid dual congestion-control trajectories** ([OzdaglarSrikant2007],
 §22.1, Eqs. (22.13)–(22.14), pp. 575–576): for nonempty routes, positive capacities, positive bids
 `w`, and any nonnegative initial price `p₀` with `0 < M.routePrice p₀ r`, there exists a global
@@ -1489,41 +1641,21 @@ theorem exists_isDualPriceTrajectory_of_fixedBids [Fintype R] [Finite L] [Decida
   have hqMin_pos : ∀ r, 0 < qMin r := fun r =>
     lt_min (hq₀ r) ((Finset.lt_inf'_iff (hroute r)).mpr fun l _ => div_pos (hw r) (hcap l))
   let rate : (L → ℝ) → R → ℝ := fun p r => w r / max (M.routePrice p r) (qMin r / 2)
-  let g : (L → ℝ) → L → ℝ := fun p l => M.linkLoad (rate p) l
-  let B : ℝ := (∑ r : R, w r / (qMin r / 2)) + ∑ l : L, M.capacity l
-  have hB0 : 0 ≤ B := add_nonneg
-    (Finset.sum_nonneg fun r _ => div_nonneg (hw r).le (half_pos (hqMin_pos r)).le)
-    (Finset.sum_nonneg fun l _ => (hcap l).le)
   have hrate_cont : ∀ r, Continuous (fun p : L → ℝ => rate p r) := fun r => by
     have hq_cont : Continuous (fun p : L → ℝ => M.routePrice p r) :=
       continuous_finsetSum _ fun l _ => continuous_apply l
     exact continuous_const.div (hq_cont.max continuous_const) fun p =>
       (lt_of_lt_of_le (half_pos (hqMin_pos r)) (le_max_right _ _)).ne'
-  have hg_cont : ContinuousOn g {p | ∀ l, 0 ≤ p l} :=
-    (continuous_pi fun l => continuous_finsetSum _ fun r _ => hrate_cont r).continuousOn
-  have hB : ∀ p, (∀ l, 0 ≤ p l) → ∀ _f ∈ (Set.univ : Set (Empty → ℝ)), ∀ l,
-      |g p l - (M.capacity l + (0 : (Empty → ℝ) →ₗ[ℝ] (L → ℝ)) _f l)| ≤ B := by
-    intro p _ _ _ l
-    simp only [LinearMap.zero_apply, Pi.zero_apply, add_zero]
-    exact M.abs_linkLoad_sub_capacity_le (fun l' => (hcap l').le) (fun r =>
+  obtain ⟨p, hp0_eq, htraj⟩ := M.exists_isDualPriceTrajectory_of_rate (fun l => (hcap l).le)
+    hrate_cont (fun p _ r =>
       ⟨div_nonneg (hw r).le (le_trans (half_pos (hqMin_pos r)).le (le_max_right _ _)),
-        div_le_div_of_nonneg_left (hw r).le (half_pos (hqMin_pos r)) (le_max_right _ _)⟩) l
-  obtain ⟨_, p, hp0_eq, hp_nn, _, hp_traj, _⟩ :=
-    exists_projDrift_trajectory_of_compactSelection (K := (Set.univ : Set (Empty → ℝ)))
-      isCompact_univ convex_univ hB0 hg_cont (fun _ _ => Set.mem_univ _)
-      (fun _ _ _ _ => le_rfl) hB hp₀ (sel := fun _ => isEmptyElim)
+        div_le_div_of_nonneg_left (hw r).le (half_pos (hqMin_pos r)) (le_max_right _ _)⟩) hp₀
   let x : ℝ → R → ℝ := fun t r => rate (p t) r
-  have hp_traj' : ∀ l, ∀ t ∈ Ici (0 : ℝ),
-      IntervalIntegrable
-        (fun s => projDrift (M.linkLoad (x s) l - M.capacity l) (p s l)) volume 0 t ∧
-      p t l = p 0 l +
-        ∫ s in (0 : ℝ)..t, projDrift (M.linkLoad (x s) l - M.capacity l) (p s l) := fun l t ht => by
-    simpa only [hp0_eq, LinearMap.zero_apply, Pi.zero_apply, add_zero, g, x] using hp_traj l t ht
   have hx0 : ∀ t ∈ Ici (0 : ℝ), ∀ r, 0 ≤ x t r := fun t _ r =>
     div_nonneg (hw r).le (le_trans (half_pos (hqMin_pos r)).le (le_max_right _ _))
   have hq_ge : ∀ t ∈ Ici (0 : ℝ), ∀ r, qMin r ≤ M.routePrice (p t) r := by
     intro t ht r
-    refine M.routePrice_ge_of_barrier hp_traj' (fun _ _ _ => le_rfl) hx0
+    refine M.routePrice_ge_of_barrier htraj.2 (fun _ _ _ => le_rfl) hx0
       (by rw [hp0_eq]; exact min_le_left _ _) ?_ t ht
     intro s _ hlt l hl
     have hmax_lt : max (M.routePrice (p s) r) (qMin r / 2) < qMin r :=
@@ -1538,7 +1670,7 @@ theorem exists_isDualPriceTrajectory_of_fixedBids [Fintype R] [Finite L] [Decida
     have h2 : M.capacity l * max (M.routePrice (p s) r) (qMin r / 2) < M.capacity l * qMin r :=
       mul_lt_mul_of_pos_left hmax_lt (hcap l)
     linarith
-  refine ⟨x, p, hp0_eq, ⟨hp_nn, hp_traj'⟩,
+  refine ⟨x, p, hp0_eq, htraj,
     fun t ht r => (hqMin_pos r).trans_le (hq_ge t ht r), fun t ht r => ?_⟩
   have hmax_eq : max (M.routePrice (p t) r) (qMin r / 2) = M.routePrice (p t) r :=
     max_eq_left ((half_lt_self (hqMin_pos r)).le.trans (hq_ge t ht r))
@@ -1621,31 +1753,12 @@ theorem exists_isDualPriceTrajectory_of_myopic [Fintype R] [Finite L] [Decidable
   let X : R → ℝ := fun r => max (x₀ r) ((∑ l ∈ M.route r, M.capacity l) + 1)
   have hX0 : ∀ r, 0 ≤ X r := fun r => (hx₀0 r).trans (le_max_left _ _)
   let rate : (L → ℝ) → R → ℝ := fun p r => clampedMyopicRate (M.utility r) (X r) (M.routePrice p r)
-  let g : (L → ℝ) → L → ℝ := fun p l => M.linkLoad (rate p) l
-  let B : ℝ := (∑ r : R, X r) + ∑ l : L, M.capacity l
-  have hB0 : 0 ≤ B := add_nonneg (Finset.sum_nonneg fun r _ => hX0 r)
-    (Finset.sum_nonneg fun l _ => hcap l)
-  have hg_cont : ContinuousOn g {p | ∀ l, 0 ≤ p l} :=
-    (continuous_pi fun l => continuous_finsetSum _ fun r _ =>
-      (continuous_clampedMyopicRate (hU r) (hstrict r) (hX0 r)).comp
-        (continuous_finsetSum _ fun l' _ => continuous_apply l')).continuousOn
-  have hB : ∀ p, (∀ l, 0 ≤ p l) → ∀ _f ∈ (Set.univ : Set (Empty → ℝ)), ∀ l,
-      |g p l - (M.capacity l + (0 : (Empty → ℝ) →ₗ[ℝ] (L → ℝ)) _f l)| ≤ B := by
-    intro p _ _ _ l
-    simp only [LinearMap.zero_apply, Pi.zero_apply, add_zero]
-    exact M.abs_linkLoad_sub_capacity_le hcap
-      (fun r => (clampedMyopicRate_spec (hU r) (hX0 r) (M.routePrice p r)).1) l
-  obtain ⟨_, p, hp0_eq, hp_nn, _, hp_traj, _⟩ :=
-    exists_projDrift_trajectory_of_compactSelection (K := (Set.univ : Set (Empty → ℝ)))
-      isCompact_univ convex_univ hB0 hg_cont (fun _ _ => Set.mem_univ _)
-      (fun _ _ _ _ => le_rfl) hB hp₀ (sel := fun _ => isEmptyElim)
+  have hrate_cont : ∀ r, Continuous (fun p : L → ℝ => rate p r) := fun r =>
+    (continuous_clampedMyopicRate (hU r) (hstrict r) (hX0 r)).comp
+      (continuous_finsetSum _ fun l' _ => continuous_apply l')
+  obtain ⟨p, hp0_eq, htraj⟩ := M.exists_isDualPriceTrajectory_of_rate hcap hrate_cont
+    (fun p _ r => (clampedMyopicRate_spec (hU r) (hX0 r) (M.routePrice p r)).1) hp₀
   let x : ℝ → R → ℝ := fun t r => rate (p t) r
-  have hp_traj' : ∀ l, ∀ t ∈ Ici (0 : ℝ),
-      IntervalIntegrable
-        (fun s => projDrift (M.linkLoad (x s) l - M.capacity l) (p s l)) volume 0 t ∧
-      p t l = p 0 l +
-        ∫ s in (0 : ℝ)..t, projDrift (M.linkLoad (x s) l - M.capacity l) (p s l) := fun l t ht => by
-    simpa only [hp0_eq, LinearMap.zero_apply, Pi.zero_apply, add_zero, g, x] using hp_traj l t ht
   have hx0 : ∀ t ∈ Ici (0 : ℝ), ∀ r, 0 ≤ x t r := fun t _ r =>
     (clampedMyopicRate_spec (hU r) (hX0 r) (M.routePrice (p t) r)).1.1
   have hq_ge : ∀ t ∈ Ici (0 : ℝ), ∀ r, derivWithin (M.utility r) (Ici 0) (X r) ≤
@@ -1654,14 +1767,14 @@ theorem exists_isDualPriceTrajectory_of_myopic [Fintype R] [Finite L] [Decidable
     have hq0 : derivWithin (M.utility r) (Ici 0) (X r) ≤ M.routePrice (p 0) r := by
       rw [hp0_eq]
       exact ((hU r).derivWithin_antitoneOn (hx₀0 r) (hX0 r) (le_max_left _ _)).trans (hx₀_le r)
-    refine M.routePrice_ge_of_barrier hp_traj' (fun _ _ _ => le_rfl) hx0 hq0 ?_ t ht
+    refine M.routePrice_ge_of_barrier htraj.2 (fun _ _ _ => le_rfl) hx0 hq0 ?_ t ht
     intro s _ hlt l hl
-    have hx_eq : x s r = X r := clampedMyopicRate_eq_cap_of_lt (hU r) (hX0 r) hlt
+    have hx_eq : rate (p s) r = X r := clampedMyopicRate_eq_cap_of_lt (hU r) (hX0 r) hlt
     have hcap_le : M.capacity l ≤ ∑ l' ∈ M.route r, M.capacity l' :=
       Finset.single_le_sum (fun l' _ => hcap l') hl
     rw [hx_eq]
     exact lt_of_lt_of_le (by linarith) (le_max_right _ _)
-  refine ⟨x, p, hp0_eq, ⟨hp_nn, hp_traj'⟩, hx0,
+  refine ⟨x, p, hp0_eq, htraj, hx0,
     fun t ht r => (clampedMyopicRate_myopic_of_ge (hU r) (hX0 r) (hq_ge t ht r)).1,
     fun t ht r => (clampedMyopicRate_myopic_of_ge (hU r) (hX0 r) (hq_ge t ht r)).2⟩
 
