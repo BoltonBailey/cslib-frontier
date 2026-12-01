@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.DFS.Basic
 public import Cslib.Foundations.Relation.Defs
 public import Mathlib.Data.Fintype.EquivFin
+import CslibFrontier.Foundations.Relation.Acyclic
 
 /-!
 # Topological sort
@@ -79,12 +80,8 @@ along every edge. -/
 theorem IsTopologicalOrder.acyclic {l : List V} (hl : IsTopologicalOrder adj l) :
     Relation.Acyclic (Edge adj) := by
   classical
-  have key : ∀ a b, Relation.TransGen (Edge adj) a b → l.idxOf a < l.idxOf b := by
-    intro a b hab
-    induction hab with
-    | single hab => exact idxOf_lt_of_sublist hl.nodup (hl.sublist _ _ hab)
-    | tail _ hbc ih => exact ih.trans (idxOf_lt_of_sublist hl.nodup (hl.sublist _ _ hbc))
-  exact ⟨fun v hv => lt_irrefl _ (key v v hv)⟩
+  exact Relation.acyclic_of_rank (f := l.idxOf)
+    (fun a b hab => idxOf_lt_of_sublist hl.nodup (hl.sublist a b hab))
 
 /-- **Topological sort**: the vertices in reverse order of finishing time under depth-first search
 from the vertices `vs` in turn. -/

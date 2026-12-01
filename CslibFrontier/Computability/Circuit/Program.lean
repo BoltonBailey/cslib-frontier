@@ -81,18 +81,15 @@ gate whenever it holds for the wires the gate reads, holds for every wire. -/
 theorem Program.wire_induction (p : Program σ n g) {P : Wire n g → Prop}
     (input : ∀ i, P (.input i)) (gate : ∀ k, (∀ s, P ((p.lines k).wires s)) → P (.gate k))
     (w : Wire n g) : P w := by
-  have hgate : ∀ m, ∀ k : Fin g, (k : ℕ) = m → P (.gate k) := by
-    intro m
-    induction m using Nat.strong_induction_on with
-    | _ m ih =>
-      intro k hk
+  cases w with
+  | input i => exact input i
+  | gate k =>
+    induction k using (measure (Fin.val : Fin g → ℕ)).wf.induction with
+    | h k ih =>
       refine gate k fun s => ?_
       cases hw : (p.lines k).wires s with
       | input i => exact input i
-      | gate j => exact ih j (hk ▸ p.lt_of_lines_wires_eq_gate k s j hw) j rfl
-  cases w with
-  | input i => exact input i
-  | gate k => exact hgate k k rfl
+      | gate j => exact ih j (p.lt_of_lines_wires_eq_gate k s j hw)
 
 section Trace
 

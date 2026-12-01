@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Congestion.Basic
 public import CslibFrontier.GameTheory.Strategic.Stability
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Basic.Finite.Prod
@@ -27,20 +28,19 @@ In a **weighted atomic congestion game**, finitely many players `i : ι` route u
 resource set contains `e`. Each unit of traffic on `e` incurs `latency e (load s e)`, so player
 `i` incurs per-unit latency `unitCost i s = ∑ e ∈ resources i (s i), latency e (load s e)` and
 demand-weighted cost `weight i * unitCost i s`, making the social cost equal to
-`∑ e, load s e * latency e (load s e)` (Nisan–Roughgarden–Tardos–Vazirani, Chapter 18,
-Definition 18.5; locator not re-verified against primary PDF).
+`∑ e, load s e * latency e (load s e)` ([Roughgarden2007Routing], §18.2.2, Definition 18.5,
+p. 466).
 
 Unlike unweighted congestion games (`Cslib.GameTheory.CongestionGame`), weighted atomic congestion
 games with nonlinear nondecreasing latencies need not admit pure Nash equilibria: Goemans, Mirrokni,
-and Vetta (FOCS 2005; NRTV Chapter 18, Example 18.7; locator not re-verified against primary PDF)
-exhibited a two-player (`weight = fun i => if i = 0 then 1 else 2`), four-path, six-edge network
-`gmvGame` with degree-`2` polynomial latencies that has no pure Nash equilibrium and therefore no
-generalized ordinal potential.
+and Vetta [GoemansMirrokniVetta2005] ([Roughgarden2007Routing], §18.2.2, Example 18.7 and
+Figure 18.4, p. 467) exhibited a two-player (`weight = fun i => if i = 0 then 1 else 2`),
+four-path, six-edge network `gmvGame` with degree-`2` polynomial latencies that has no pure Nash
+equilibrium and therefore no generalized ordinal potential.
 
-By contrast, Fotakis, Kontogiannis, and Spirakis (Theoretical Computer Science 2005; NRTV
-Chapter 18, Theorem 18.15 and Exercise 18.4; locators not re-verified against primary PDF) showed
-that every weighted atomic congestion game with **affine** latencies `latency e x = a e * x + b e`
-is a potential game: half of
+By contrast, Fotakis, Kontogiannis, and Spirakis (2005; [Roughgarden2007Routing], §18.3.2,
+Theorem 18.15, p. 472, and Exercise 18.4, p. 485) showed that every weighted atomic congestion
+game with **affine** latencies `latency e x = a e * x + b e` is a potential game: half of
 `affinePotential s = ∑ e, (load s e * latency e (load s e) + ∑_{i : e ∈ s_i} w_i * latency e w_i)`
 is an **exact potential** of `toCostGame`. Consequently, every finite weighted affine congestion
 game has the finite improvement property, admits a pure Nash equilibrium, and (for nonnegative
@@ -90,9 +90,12 @@ weights and affine coefficients) has **price of stability at most `2`**.
 ## References
 
 * [AwerbuchAzarEpstein2005]
+* [GoemansMirrokniVetta2005]
 * [MondererShapley1996]
 * [NisanRoughgardenTardosVazirani2007]
 * [Rosenthal1973]
+* [Roughgarden2007Routing]
+* [TardosWexler2007]
 -/
 
 public section
@@ -102,8 +105,7 @@ namespace Cslib.GameTheory
 /-- A **weighted atomic congestion game** on resources `E`: player `i` routes unsplittable demand
 `weight i` across the finite resource set `resources i a` when playing `a : S i`, and each unit of
 demand on resource `e` pays `latency e x` when the total weight on `e` is `x`
-([NisanRoughgardenTardosVazirani2007], Chapter 18, Definition 18.5; locator not re-verified against
-primary PDF). -/
+([Roughgarden2007Routing], §18.2.2, Definition 18.5, p. 466). -/
 structure WeightedCongestionGame (ι : Type*) (S : ι → Type*) (E : Type*) where
   /-- The resources used by player `i` when it plays the strategy `a`. -/
   resources : ∀ i, S i → Finset E
@@ -141,28 +143,22 @@ theorem toCostGame_cost (i : ι) (s : ∀ i, S i) :
 
 /-- When all player weights are strictly positive, a profile is a pure Nash equilibrium of
 `toCostGame` iff no player can strictly reduce its per-unit path latency `unitCost`
-([NisanRoughgardenTardosVazirani2007], Chapter 18, Definition 18.5; locator not re-verified against
-primary PDF). -/
+([Roughgarden2007Routing], §18.2.2, Definition 18.5, p. 466). -/
 theorem isPureNash_toCostGame_iff [DecidableEq ι] (hw : ∀ i, 0 < W.weight i) {s : ∀ i, S i} :
     W.toCostGame.IsPureNash s ↔
-      ∀ i (a : S i), W.unitCost i s ≤ W.unitCost i (Function.update s i a) := by
-  refine forall₂_congr fun i a => ?_
-  simp only [toCostGame_cost, mul_le_mul_iff_right₀ (hw i)]
+      ∀ i (a : S i), W.unitCost i s ≤ W.unitCost i (Function.update s i a) :=
+  forall₂_congr fun i _ => mul_le_mul_iff_right₀ (hw i)
 
 /-- Exchanging sums over players and resources: summing `weight i * f e` over every player's chosen
 resources weights each resource `e` by `load s e`. -/
 theorem sum_weight_mul_sum_resources [Fintype E] (s : ∀ i, S i) (f : E → ℝ) :
     ∑ i, W.weight i * ∑ e ∈ W.resources i (s i), f e = ∑ e, W.load s e * f e := by
-  have hlhs : ∀ i, W.weight i * ∑ e ∈ W.resources i (s i), f e =
-      ∑ e : E, if e ∈ W.resources i (s i) then W.weight i * f e else 0 := fun i => by
-    rw [Finset.mul_sum, ← Finset.sum_filter]
-    refine Finset.sum_congr ?_ fun _ _ => rfl
-    ext e
-    simp
+  have hlhs (i : ι) : W.weight i * ∑ e ∈ W.resources i (s i), f e =
+      ∑ e : E, if e ∈ W.resources i (s i) then W.weight i * f e else 0 := by
+    rw [Finset.mul_sum, ← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
   simp only [hlhs]
   rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun e _ => ?_
-  rw [← Finset.sum_filter, load, Finset.sum_mul]
+  exact Finset.sum_congr rfl fun _ _ => by rw [← Finset.sum_filter, load, Finset.sum_mul]
 
 /-- The social cost of a weighted congestion game is `∑ e, load s e * latency e (load s e)`. -/
 theorem socialCost_toCostGame [Fintype E] (s : ∀ i, S i) :
@@ -177,9 +173,7 @@ theorem load_nonneg (hw : ∀ i, 0 ≤ W.weight i) (s : ∀ i, S i) (e : E) : 0 
 theorem load_eq_ite_add_erase [DecidableEq ι] (t : ∀ j, S j) (i : ι) (e : E) :
     W.load t e = (if e ∈ W.resources i (t i) then W.weight i else 0) +
       ∑ j ∈ Finset.univ.erase i, if e ∈ W.resources j (t j) then W.weight j else 0 := by
-  have heq : W.load t e = ∑ j : ι, if e ∈ W.resources j (t j) then W.weight j else 0 := by
-    rw [load, ← Finset.sum_filter]
-  rw [heq, ← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
+  rw [load, Finset.sum_filter, ← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
 
 section Deviation
 
@@ -191,14 +185,9 @@ theorem load_update (s : ∀ j, S j) (i : ι) (a : S i) (e : E) :
     W.load (Function.update s i a) e =
       W.load s e + (if e ∈ W.resources i a then W.weight i else 0) -
         (if e ∈ W.resources i (s i) then W.weight i else 0) := by
-  rw [W.load_eq_ite_add_erase (Function.update s i a) i e, W.load_eq_ite_add_erase s i e,
-    Function.update_self]
-  have hsum : (∑ j ∈ Finset.univ.erase i,
-        if e ∈ W.resources j (Function.update s i a j) then W.weight j else 0) =
-      ∑ j ∈ Finset.univ.erase i, if e ∈ W.resources j (s j) then W.weight j else 0 :=
-    Finset.sum_congr rfl fun j hj => by
-      simp only [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-  linarith
+  rw [load, Finset.sum_filter, Finset.sum_apply_update_of_mem (Finset.mem_univ i)
+    (fun j t => if e ∈ W.resources j t then W.weight j else 0), W.load_eq_ite_add_erase s i e]
+  ring
 
 /-- For nonnegative player weight `weight i`, a unilateral deviation of player `i` increases the
 load on any resource by at most `weight i`. -/
@@ -227,17 +216,12 @@ as `W`. -/
 theorem toCostGame_toUniformCongestionGame (w : ℝ) (hw : ∀ i, W.weight i = w) :
     (W.toUniformCongestionGame w).toCostGame = W.toCostGame := by
   unfold CongestionGame.toCostGame toCostGame
-  congr
-  funext i s
-  simp only [unitCost, hw i, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun e _ => ?_
-  rw [W.load_eq_uniform w hw s e]
-  rfl
+  congr with i s
+  simp [toUniformCongestionGame, unitCost, hw i, Finset.mul_sum, W.load_eq_uniform w hw s]
 
-/-- **Equilibrium existence for equal-weight atomic congestion games**
-([NisanRoughgardenTardosVazirani2007], Chapter 18, Theorem 18.12; locator not re-verified against
-primary PDF): if all players route a common demand `w`, `W` has the finite improvement property
-and admits a pure Nash equilibrium for arbitrary latency functions. -/
+/-- **Equilibrium existence for equal-weight atomic congestion games** ([Roughgarden2007Routing],
+§18.3.2, Theorem 18.12, p. 471): if all players route a common demand `w`, `W` has the finite
+improvement property and admits a pure Nash equilibrium for arbitrary latency functions. -/
 theorem hasFIP_of_uniform_weight [DecidableEq ι] [Finite E] [∀ i, Finite (S i)]
     (w : ℝ) (hw : ∀ i, W.weight i = w) : W.toCostGame.HasFIP := by
   rw [← W.toCostGame_toUniformCongestionGame w hw]
@@ -256,9 +240,8 @@ theorem exists_isPureNash_of_uniform_weight [DecidableEq ι] [Finite E] [∀ i, 
 @[expose] def HasAffineLatencies : Prop :=
   ∃ a b : E → ℝ, (∀ e, 0 ≤ a e) ∧ (∀ e, 0 ≤ b e) ∧ ∀ e x, W.latency e x = a e * x + b e
 
-/-- The **Fotakis–Kontogiannis–Spirakis affine potential**
-([NisanRoughgardenTardosVazirani2007], Chapter 18, Exercise 18.4; locator not re-verified against
-primary PDF):
+/-- The **Fotakis–Kontogiannis–Spirakis affine potential** ([Roughgarden2007Routing], Exercise 18.4,
+p. 485):
 `Φ(s) = ∑ e, (load s e * latency e (load s e) + ∑_{i : e ∈ s_i} weight i * latency e (weight i))`.
 -/
 def affinePotential [Fintype E] (s : ∀ i, S i) : ℝ :=
@@ -270,66 +253,44 @@ theorem affinePotential_def [Fintype E] (s : ∀ i, S i) :
       ∑ i with e ∈ W.resources i (s i), W.weight i * W.latency e (W.weight i)) := by
   rw [affinePotential]
 
-/-- **Exact `2 * weight i` deviation identity for `affinePotential`**
-([NisanRoughgardenTardosVazirani2007], Chapter 18, Exercise 18.4; locator not re-verified against
-primary PDF): for any affine latencies `latency e x = a e * x + b e` (without sign hypotheses on
-`a`, `b`, or `weight`), a unilateral deviation changes `affinePotential` by `2 * weight i` times
-the change in player `i`'s per-unit cost `unitCost`. -/
+/-- **Exact `2 * weight i` deviation identity for `affinePotential`** ([Roughgarden2007Routing],
+Exercise 18.4, p. 485): for any affine latencies `latency e x = a e * x + b e` (without sign
+hypotheses on `a`, `b`, or `weight`), a unilateral deviation changes `affinePotential` by
+`2 * weight i` times the change in player `i`'s per-unit cost `unitCost`. -/
 theorem affinePotential_update_sub [DecidableEq ι] [Fintype E] {a b : E → ℝ}
     (hl : ∀ e x, W.latency e x = a e * x + b e) (s : ∀ j, S j) (i : ι) (a' : S i) :
     W.affinePotential (Function.update s i a') - W.affinePotential s =
       2 * W.weight i * (W.unitCost i (Function.update s i a') - W.unitCost i s) := by
-  let s' := Function.update s i a'
-  change W.affinePotential s' - W.affinePotential s =
-    2 * W.weight i * (W.unitCost i s' - W.unitCost i s)
-  have hself : ∀ (t : ∀ j, S j) (e : E),
-      (∑ j with e ∈ W.resources j (t j), W.weight j * W.latency e (W.weight j)) =
-        (if e ∈ W.resources i (t i) then W.weight i * W.latency e (W.weight i) else 0) +
-          ∑ j ∈ Finset.univ.erase i,
-            if e ∈ W.resources j (t j) then W.weight j * W.latency e (W.weight j) else 0 :=
-    fun t e => by
-      have heq : (∑ j with e ∈ W.resources j (t j), W.weight j * W.latency e (W.weight j)) =
-          ∑ j : ι,
-            if e ∈ W.resources j (t j) then W.weight j * W.latency e (W.weight j) else 0 := by
-        rw [← Finset.sum_filter]
-      rw [heq, ← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
-  have hpt : ∀ e : E,
+  set s' := Function.update s i a' with hs'_def
+  have hs'i : s' i = a' := Function.update_self i a' s
+  have hpt (e : E) :
       (W.load s' e * W.latency e (W.load s' e) +
           ∑ j with e ∈ W.resources j (s' j), W.weight j * W.latency e (W.weight j)) -
         (W.load s e * W.latency e (W.load s e) +
           ∑ j with e ∈ W.resources j (s j), W.weight j * W.latency e (W.weight j)) =
       2 * W.weight i *
         ((if e ∈ W.resources i a' then W.latency e (W.load s' e) else 0) -
-          (if e ∈ W.resources i (s i) then W.latency e (W.load s e) else 0)) := fun e => by
-    have hM_eq : (∑ j ∈ Finset.univ.erase i,
-          if e ∈ W.resources j (s' j) then W.weight j * W.latency e (W.weight j) else 0) =
-        ∑ j ∈ Finset.univ.erase i,
-          if e ∈ W.resources j (s j) then W.weight j * W.latency e (W.weight j) else 0 :=
-      Finset.sum_congr rfl fun j hj => by
-        simp only [s', Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-    rw [hself s' e, hself s e, hM_eq]
-    have hs'_i : s' i = a' := Function.update_self i a' s
-    rw [hs'_i, show W.load s' e = W.load (Function.update s i a') e from rfl,
-      W.load_update s i a' e]
+          (if e ∈ W.resources i (s i) then W.latency e (W.load s e) else 0)) := by
+    rw [hs'_def, Finset.sum_filter, Finset.sum_filter,
+      Finset.sum_apply_update_of_mem (Finset.mem_univ i)
+        (fun j t => if e ∈ W.resources j t then W.weight j * W.latency e (W.weight j) else 0),
+      ← Finset.add_sum_erase _ _ (Finset.mem_univ i), W.load_update s i a' e]
     simp only [hl]
     by_cases h1 : e ∈ W.resources i (s i) <;> by_cases h2 : e ∈ W.resources i a' <;>
       simp only [h1, h2, ↓reduceIte] <;> ring
   rw [affinePotential_def, affinePotential_def, ← Finset.sum_sub_distrib]
   simp only [hpt, ← Finset.mul_sum, Finset.sum_sub_distrib, Finset.sum_ite_mem, Finset.univ_inter]
-  have hu' : W.unitCost i s' = ∑ e ∈ W.resources i a', W.latency e (W.load s' e) := by
-    simp only [unitCost, s', Function.update_self]
-  rw [hu', unitCost]
+  rw [unitCost, unitCost, hs'i]
 
 /-- Half of `affinePotential` is an **exact potential** of `toCostGame` whenever latencies are
-affine ([NisanRoughgardenTardosVazirani2007], Chapter 18, Exercise 18.4 and Chapter 19,
-Exercise 19.11(b); locators not re-verified against primary PDF). -/
+affine ([Roughgarden2007Routing], Exercise 18.4, p. 485; unsplittable case of [TardosWexler2007],
+Exercise 19.11(b), p. 514). -/
 theorem isExactPotential_half_affinePotential_of_forall [DecidableEq ι] [Fintype E] {a b : E → ℝ}
     (hl : ∀ e x, W.latency e x = a e * x + b e) :
     W.toCostGame.IsExactPotential (fun s => 1 / 2 * W.affinePotential s) := by
   intro s i a'
-  have h := W.affinePotential_update_sub hl s i a'
-  simp only [toCostGame_cost]
-  linarith
+  dsimp only [toCostGame]
+  linarith [W.affinePotential_update_sub hl s i a']
 
 variable {W}
 
@@ -355,16 +316,14 @@ theorem HasAffineLatencies.isOrdinalPotential_affinePotential [DecidableEq ι] [
   constructor <;> intro hlt <;> linarith
 
 /-- **Finite improvement property for weighted affine congestion games** (Fotakis, Kontogiannis,
-and Spirakis 2005; [NisanRoughgardenTardosVazirani2007], Chapter 18, Theorem 18.15; locator not
-re-verified against primary PDF). -/
+and Spirakis 2005; [Roughgarden2007Routing], §18.3.2, Theorem 18.15, p. 472). -/
 theorem HasAffineLatencies.hasFIP [DecidableEq ι] [Finite E] [∀ i, Finite (S i)]
     (h : W.HasAffineLatencies) : W.toCostGame.HasFIP := by
   have := Fintype.ofFinite E
   exact h.isExactPotential_half_affinePotential.isGeneralizedOrdinalPotential.hasFIP
 
 /-- **Pure Nash equilibrium existence for weighted affine congestion games** (Fotakis,
-Kontogiannis, and Spirakis 2005; [NisanRoughgardenTardosVazirani2007], Chapter 18, Theorem 18.15;
-locator not re-verified against primary PDF). -/
+Kontogiannis, and Spirakis 2005; [Roughgarden2007Routing], §18.3.2, Theorem 18.15, p. 472). -/
 theorem HasAffineLatencies.exists_isPureNash [DecidableEq ι] [Finite E] [∀ i, Finite (S i)]
     [∀ i, Nonempty (S i)] (h : W.HasAffineLatencies) : ∃ s, W.toCostGame.IsPureNash s :=
   h.hasFIP.exists_isPureNash
@@ -376,15 +335,9 @@ theorem HasAffineLatencies.socialCost_le_affinePotential [Fintype E]
     W.toCostGame.socialCost s ≤ W.affinePotential s := by
   obtain ⟨a, b, ha, hb, hl⟩ := h
   rw [W.socialCost_toCostGame, affinePotential_def]
-  refine Finset.sum_le_sum fun e _ => ?_
-  have hnonneg : 0 ≤ ∑ i with e ∈ W.resources i (s i), W.weight i * W.latency e (W.weight i) :=
-    Finset.sum_nonneg fun i _ => by
-      rw [hl]
-      have hwi := hw i
-      have hae := ha e
-      have hbe := hb e
-      positivity
-  linarith
+  refine Finset.sum_le_sum fun e _ => le_add_of_nonneg_right <| Finset.sum_nonneg fun i _ => ?_
+  rw [hl]
+  exact mul_nonneg (hw i) (add_nonneg (mul_nonneg (ha e) (hw i)) (hb e))
 
 theorem HasAffineLatencies.affinePotential_le_two_mul_socialCost [Fintype E]
     (h : W.HasAffineLatencies) (hw : ∀ i, 0 ≤ W.weight i) (s : ∀ i, S i) :
@@ -394,11 +347,8 @@ theorem HasAffineLatencies.affinePotential_le_two_mul_socialCost [Fintype E]
   have hle : ∑ i with e ∈ W.resources i (s i), W.weight i * W.latency e (W.weight i) ≤
       W.load s e * W.latency e (W.load s e) := by
     rw [load, Finset.sum_mul]
-    refine Finset.sum_le_sum fun i hi => ?_
-    have hi_le : W.weight i ≤ W.load s e := by
-      rw [load]
-      exact Finset.single_le_sum (fun j _ => hw j) hi
-    exact mul_le_mul_of_nonneg_left (h.monotone_latency e hi_le) (hw i)
+    exact Finset.sum_le_sum fun i hi => mul_le_mul_of_nonneg_left
+      (h.monotone_latency e (Finset.single_le_sum (fun j _ => hw j) hi)) (hw i)
   linarith
 
 /-- **Price of stability at most `2` for weighted affine congestion games**: every finite nonempty
@@ -424,8 +374,8 @@ end Basic
 section GMVCounterexample
 
 /-- Resources of the four `s`–`t` paths in Goemans, Mirrokni, and Vetta's six-edge Wheatstone-plus-
-direct network ([NisanRoughgardenTardosVazirani2007], Chapter 18, Example 18.7; locator not
-re-verified against primary PDF):
+direct network ([GoemansMirrokniVetta2005]; [Roughgarden2007Routing], §18.2.2, Example 18.7 and
+Figure 18.4, p. 467):
 `0` is `s → u → t`, `1` is `s → v → t`, `2` is `s → u → v → t`, and `3` is the direct edge
 `s → t`. -/
 @[expose] def gmvPaths : Fin 4 → Finset (Fin 6)
@@ -444,10 +394,10 @@ re-verified against primary PDF):
   | 4, x => 6 * x ^ 2
   | 5, x => 47 * x
 
-/-- The **Goemans–Mirrokni–Vetta weighted congestion game** (FOCS 2005;
-[NisanRoughgardenTardosVazirani2007], Chapter 18, Example 18.7; locator not re-verified against
-primary PDF): two players of weights `1` and `2` routing across `gmvPaths` under nonnegative,
-nondecreasing polynomial latencies of degree at most `2`. -/
+/-- The **Goemans–Mirrokni–Vetta weighted congestion game** ([GoemansMirrokniVetta2005];
+[Roughgarden2007Routing], §18.2.2, Example 18.7 and Figure 18.4, p. 467): two players of weights
+`1` and `2` routing across `gmvPaths` under nonnegative, nondecreasing polynomial latencies of
+degree at most `2`. -/
 @[expose] def gmvGame : WeightedCongestionGame (Fin 2) (fun _ => Fin 4) (Fin 6) where
   resources _ := gmvPaths
   weight i := if i = 0 then 1 else 2
@@ -471,14 +421,12 @@ private def gmvImprover (s : Fin 2 → Fin 4) : Fin 2 × Fin 4 :=
 private lemma gmvLoad_eq (s : Fin 2 → Fin 4) (e : Fin 6) :
     gmvGame.load s e =
       (if e ∈ gmvPaths (s 0) then 1 else 0) + (if e ∈ gmvPaths (s 1) then 2 else 0) := by
-  rw [gmvGame.load_eq_ite_add_erase s 0 e]
-  have h1 : (Finset.univ.erase (0 : Fin 2)) = {1} := by decide
-  rw [h1]
+  have h1 : (Finset.univ.erase (0 : Fin 2)) = {1} := rfl
+  rw [gmvGame.load_eq_ite_add_erase s 0 e, h1]
   simp [gmvGame]
 
 /-- **Weighted congestion games with quadratic latencies need not have pure Nash equilibria**
-(Goemans, Mirrokni, and Vetta 2005; [NisanRoughgardenTardosVazirani2007], Chapter 18,
-Example 18.7; locator not re-verified against primary PDF). -/
+([GoemansMirrokniVetta2005]; [Roughgarden2007Routing], §18.2.2, Example 18.7, p. 467). -/
 theorem not_exists_isPureNash_gmvGame : ¬ ∃ s, gmvGame.toCostGame.IsPureNash s := by
   rintro ⟨s, hs⟩
   obtain ⟨a, ha⟩ : ∃ a, s 0 = a := ⟨s 0, rfl⟩
@@ -499,8 +447,7 @@ theorem not_hasFIP_gmvGame : ¬ gmvGame.toCostGame.HasFIP :=
   fun h => not_exists_isPureNash_gmvGame h.exists_isPureNash
 
 /-- `gmvGame` admits no generalized ordinal potential (and hence no ordinal or exact potential;
-[NisanRoughgardenTardosVazirani2007], Chapter 19, Exercise 19.11(c); locator not re-verified
-against primary PDF). -/
+[TardosWexler2007], Exercise 19.11(c), p. 514). -/
 theorem not_exists_isGeneralizedOrdinalPotential_gmvGame :
     ¬ ∃ Φ, gmvGame.toCostGame.IsGeneralizedOrdinalPotential Φ := by
   rw [← CostGame.hasFIP_iff_exists_isGeneralizedOrdinalPotential]

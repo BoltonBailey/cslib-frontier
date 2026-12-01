@@ -146,27 +146,22 @@ theorem edgeCost_steinerMST (δ : α → α → ℕ) (R : List α) :
       totalWeight (kruskalEdges (completeEdges (terminalCost δ R))) := by
   unfold edgeCost steinerMST totalWeight
   rw [List.map_map]
-  refine congrArg List.sum (List.map_congr_left fun e he => ?_)
-  exact ((mem_completeEdges.1 ((kruskalEdges_subperm _).subset he))).symm
+  exact congrArg List.sum (List.map_congr_left fun e he =>
+    (mem_completeEdges.1 ((kruskalEdges_subperm _).subset he)).symm)
 
 /-- The heuristic connects the terminals. -/
 theorem connects_steinerMST (δ : α → α → ℕ) (R : List α) : Connects (steinerMST δ R) R := by
   intro a ha b hb
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ha
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hb
-  have hlift : ∀ x y : Fin R.length, Relation.EqvGen (fun x y =>
-      ∃ e ∈ kruskalEdges (completeEdges (terminalCost δ R)), x = e.u ∧ y = e.v) x y →
-      Relation.EqvGen (fun x y => (x, y) ∈ steinerMST δ R) R[x] R[y] := by
-    intro x y h
-    induction h with
-    | rel x y hxy =>
-      obtain ⟨e, he, rfl, rfl⟩ := hxy
+  refine (eqvGen_kruskalEdges_completeEdges (terminalCost δ R) ⟨i, hi⟩ ⟨j, hj⟩).rec
+    (motive := fun x y _ => Relation.EqvGen (fun u v => (u, v) ∈ steinerMST δ R) R[x] R[y])
+    (fun _ _ ⟨e, he, hu, hv⟩ => by
+      subst hu hv
       exact .rel _ _
-        (List.mem_map_of_mem (f := fun e : WeightedEdge R.length ℕ => (R[e.u], R[e.v])) he)
-    | refl => exact .refl _
-    | symm _ _ _ ih => exact .symm _ _ ih
-    | trans _ _ _ _ _ ih1 ih2 => exact .trans _ _ _ ih1 ih2
-  exact hlift ⟨i, hi⟩ ⟨j, hj⟩ (eqvGen_kruskalEdges_completeEdges _ _ _)
+        (List.mem_map_of_mem (f := fun e : WeightedEdge R.length ℕ => (R[e.u], R[e.v])) he))
+    (fun _ => .refl _) (fun _ _ _ ih => .symm _ _ ih)
+    fun _ _ _ _ _ ih1 ih2 => .trans _ _ _ ih1 ih2
 
 /-- The optimum is attained. -/
 theorem exists_connects_edgeCost_eq_steinerOpt (δ : α → α → ℕ) (R : List α) :
@@ -176,33 +171,19 @@ theorem exists_connects_edgeCost_eq_steinerOpt (δ : α → α → ℕ) (R : Lis
 
 /-! ### Minimum spanning trees of complete graphs -/
 
-private theorem map_fst_consecutivePairs {β : Type*} :
-    ∀ l : List β, l.consecutivePairs.map Prod.fst = l.dropLast
-  | [] => rfl
-  | [_] => rfl
-  | a :: b :: l => by
-    rw [List.consecutivePairs_cons_cons, List.map_cons, map_fst_consecutivePairs (b :: l)]
-    rfl
-
 /-- Kruskal's tree on the complete graph weighs at most any Hamiltonian path. -/
 theorem totalWeight_kruskalEdges_le_sum_consecutivePairs {k : ℕ} (δ : Fin k → Fin k → ℕ)
     {q : List (Fin k)} (hq : q.Nodup) (hcov : ∀ x, x ∈ q) :
     totalWeight (kruskalEdges (completeEdges δ)) ≤
       (q.consecutivePairs.map fun e => δ e.1 e.2).sum := by
-  set H : List (WeightedEdge k ℕ) :=
-    q.consecutivePairs.map fun p => ⟨p.1, p.2, δ p.1 p.2⟩ with hH
-  have hHw : totalWeight H = (q.consecutivePairs.map fun e => δ e.1 e.2).sum := by
-    simp only [totalWeight, hH, List.map_map]
-    rfl
-  rw [← hHw]
-  refine totalWeight_kruskalEdges_completeEdges_le δ ?_ ?_ ?_
-  · have hmap : H.map WeightedEdge.u = q.dropLast := by
-      rw [hH, List.map_map, ← map_fst_consecutivePairs q]
-      rfl
-    exact List.Nodup.of_map _ (hmap ▸ hq.sublist (List.dropLast_sublist q))
-  · intro e he
-    obtain ⟨p, -, rfl⟩ := List.mem_map.1 he
-    rfl
+  let H : List (WeightedEdge k ℕ) := q.consecutivePairs.map fun p => ⟨p.1, p.2, δ p.1 p.2⟩
+  suffices totalWeight (kruskalEdges (completeEdges δ)) ≤ totalWeight H by
+    simpa [totalWeight, H, Function.comp_def] using this
+  refine totalWeight_kruskalEdges_completeEdges_le δ ?_
+    (List.forall_mem_map.2 fun _ _ => rfl) ?_
+  · refine List.Nodup.of_map WeightedEdge.u ?_
+    simpa [H, Function.comp_def, List.map_fst_consecutivePairs] using
+      hq.sublist (List.dropLast_sublist q)
   · intro x y
     cases q with
     | nil => exact absurd (hcov x) (by simp)
@@ -217,19 +198,15 @@ theorem totalWeight_kruskalEdges_le_sum_consecutivePairs {k : ℕ} (δ : Fin k �
 private theorem zipWith_rotate_one_eq (δ : α → α → ℕ) (a : α) (L : List α) :
     ∃ b, List.zipWith δ (a :: L) ((a :: L).rotate 1) =
       ((a :: L).consecutivePairs.map fun e => δ e.1 e.2) ++ [δ b a] := by
-  have key : ∀ (x : α) (M : List α), ∃ b, List.zipWith δ (x :: M) (M ++ [a]) =
-      ((x :: M).consecutivePairs.map fun e => δ e.1 e.2) ++ [δ b a] := by
-    intro x M
-    induction M generalizing x with
-    | nil => exact ⟨x, rfl⟩
-    | cons y M ih =>
-      obtain ⟨b, hb⟩ := ih y
-      refine ⟨b, ?_⟩
-      rw [List.cons_append, List.zipWith_cons_cons, hb, List.consecutivePairs_cons_cons,
-        List.map_cons, List.cons_append]
-  obtain ⟨b, hb⟩ := key a L
-  refine ⟨b, ?_⟩
-  rw [show (a :: L).rotate 1 = L ++ [a] by simp [List.rotate_cons_succ], hb]
+  rw [List.rotate_cons_succ, List.rotate_zero]
+  suffices ∀ x M, ∃ b, List.zipWith δ (x :: M) (M ++ [a]) =
+      ((x :: M).consecutivePairs.map fun e => δ e.1 e.2) ++ [δ b a] from this a L
+  intro x M
+  induction M generalizing x with
+  | nil => exact ⟨x, rfl⟩
+  | cons y M ih =>
+    obtain ⟨b, hb⟩ := ih y
+    exact ⟨b, by simp [List.cons_append, hb, List.consecutivePairs_cons_cons]⟩
 
 /-- **Minimum spanning tree versus Hamiltonian cycle, sharpened**: for every Hamiltonian cycle `q`
 of the complete graph on `k` vertices, `k · MST ≤ (k - 1) · cost(q)`. Deleting the most expensive
@@ -238,39 +215,30 @@ sharpens [WilliamsonShmoys2011], Lemma 2.10 (`totalWeight_kruskalEdges_le_cycleC
 theorem mul_totalWeight_kruskalEdges_le {k : ℕ} (δ : Fin k → Fin k → ℕ)
     {q : List (Fin k)} (hq : q.Nodup) (hcov : ∀ x, x ∈ q) :
     k * totalWeight (kruskalEdges (completeEdges δ)) ≤ (k - 1) * cycleCost δ q := by
-  have hlen : q.length = k := by
-    rw [(List.perm_ext_iff_of_nodup hq (List.nodup_finRange k)).2 (by simp [hcov]) |>.length_eq,
-      List.length_finRange]
+  have hlen : q.length = k := ((List.perm_ext_iff_of_nodup hq (List.nodup_finRange k)).2
+    (by simp [hcov])).length_eq.trans List.length_finRange
   set c := List.zipWith δ q (q.rotate 1) with hc
   have hclen : c.length = k := by simp [hc, hlen]
-  rcases Nat.eq_zero_or_pos k with hk | hk
-  · subst hk
-    simp
-  obtain ⟨m, hm, hmax⟩ : ∃ m ∈ c, ∀ x ∈ c, x ≤ m := by
-    obtain ⟨m, hm⟩ := Option.isSome_iff_exists.1
-      (List.isSome_max?_of_ne_nil (l := c) (List.ne_nil_of_length_pos (by omega)))
-    exact ⟨m, List.max?_eq_some_iff.1 hm⟩
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · simp
+  obtain ⟨m, hm⟩ := Option.isSome_iff_exists.1
+    (List.isSome_max?_of_ne_nil (l := c) (List.ne_nil_of_length_pos (by omega)))
+  obtain ⟨hm, hmax⟩ := List.max?_eq_some_iff.1 hm
   have hCm : cycleCost δ q ≤ k * m := by
-    have := List.sum_le_length_nsmul c m hmax
-    rw [hclen, smul_eq_mul] at this
-    exact this
+    simpa [cycleCost, ← hc, hclen, smul_eq_mul] using List.sum_le_length_nsmul c m hmax
   obtain ⟨c₁, c₂, hsplit⟩ := List.append_of_mem hm
   set q' := q.rotate (c₁.length + 1) with hq'
   have hq'nd : q'.Nodup := (List.rotate_perm q _).nodup_iff.2 hq
   have hq'cov : ∀ x, x ∈ q' := fun x => (List.rotate_perm q _).mem_iff.2 (hcov x)
-  have hrot : ∀ n, List.zipWith δ (q.rotate n) ((q.rotate n).rotate 1) = c.rotate n := by
-    intro n
+  have hrot (n) : List.zipWith δ (q.rotate n) ((q.rotate n).rotate 1) = c.rotate n := by
     rw [List.rotate_rotate, Nat.add_comm, ← List.rotate_rotate, hc,
       List.zipWith_rotate_distrib _ _ _ _ (List.length_rotate q 1).symm]
+  have hc1 : c₁ ++ m :: c₂ = (c₁ ++ [m]) ++ c₂ := by simp
   have hc' : List.zipWith δ q' (q'.rotate 1) = c₂ ++ c₁ ++ [m] := by
-    rw [hq', hrot, hsplit, show c₁ ++ m :: c₂ = (c₁ ++ [m]) ++ c₂ by simp,
-      show c₁.length + 1 = (c₁ ++ [m]).length by simp, List.rotate_append_length_eq]
-    simp
+    rw [hq', hrot, hsplit, hc1, ← List.length_singleton (a := m), ← List.length_append,
+      List.rotate_append_length_eq, List.append_assoc]
   have hpath : (q'.consecutivePairs.map fun e => δ e.1 e.2) = c₂ ++ c₁ := by
-    obtain ⟨a, L, hq'eq⟩ : ∃ a L, q' = a :: L := by
-      cases h : q' with
-      | nil => exact absurd (hq'cov ⟨0, hk⟩) (by simp [h])
-      | cons a L => exact ⟨a, L, rfl⟩
+    obtain ⟨a, L, hq'eq⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem (hq'cov ⟨0, hk⟩))
     obtain ⟨b, hb⟩ := zipWith_rotate_one_eq δ a L
     rw [hq'eq] at hc' ⊢
     exact (List.append_inj' (hb.symm.trans hc') rfl).1
@@ -307,19 +275,15 @@ private theorem walkCost_expandList (δ : α → α → ℕ) (hdiag : ∀ x, δ 
   induction s generalizing a with
   | nil => rfl
   | cons x s ih =>
-    simp only [expandList, List.flatMap_cons, walkCost]
-    rw [List.replicate_succ, List.cons_append, walkCost]
-    rw [walkCost_replicate_append δ hdiag]
-    change δ a x + walkCost δ x (expandList s f) b = _
-    rw [ih x]
+    simp only [expandList, List.flatMap_cons, List.replicate_succ, List.cons_append, walkCost,
+      walkCost_replicate_append δ hdiag]
+    exact congrArg (δ a x + ·) (ih x)
 
 private theorem cycleCost_expandList_cons (δ : α → α → ℕ) (hdiag : ∀ x, δ x x = 0) (f : α → ℕ)
     (x : α) (s : List α) : cycleCost δ (expandList (x :: s) f) = cycleCost δ (x :: s) := by
-  simp only [expandList, List.flatMap_cons]
-  rw [List.replicate_succ, List.cons_append]
-  rw [cycleCost_cons, walkCost_replicate_append δ hdiag]
-  change walkCost δ x (expandList s f) x = _
-  rw [walkCost_expandList δ hdiag, ← cycleCost_cons]
+  simp only [expandList, List.flatMap_cons, List.replicate_succ, List.cons_append, cycleCost_cons,
+    walkCost_replicate_append δ hdiag]
+  exact walkCost_expandList δ hdiag f s x x
 
 private def indices [DecidableEq α] (R : List α) (x : α) : List (Fin R.length) :=
   (List.finRange R.length).filter fun i => decide (R[i] = x)
@@ -333,26 +297,16 @@ private theorem indices_nodup [DecidableEq α] (R : List α) (x : α) : (indices
 
 private theorem nodup_flatMap_indices [DecidableEq α] {R : List α} {s : List α} (hs : s.Nodup) :
     (s.flatMap (indices R)).Nodup := by
-  rw [List.nodup_flatMap]
-  refine ⟨fun x _ => indices_nodup R x, ?_⟩
-  refine hs.imp fun {x y} hxy => ?_
-  intro i hx hy
-  rw [mem_indices] at hx hy
-  exact hxy (hx.symm.trans hy)
+  refine List.nodup_flatMap.2 ⟨fun x _ => indices_nodup R x, hs.imp fun hxy i hx hy => hxy ?_⟩
+  exact (mem_indices.1 hx).symm.trans (mem_indices.1 hy)
 
 private theorem mem_flatMap_indices [DecidableEq α] {R : List α} {s : List α}
-    (hs : ∀ a ∈ R, a ∈ s) (i : Fin R.length) : i ∈ s.flatMap (indices R) := by
-  rw [List.mem_flatMap]
-  refine ⟨R[i], hs R[i] (List.getElem_mem _), ?_⟩
-  rw [mem_indices]
+    (hs : ∀ a ∈ R, a ∈ s) (i : Fin R.length) : i ∈ s.flatMap (indices R) :=
+  List.mem_flatMap.2 ⟨R[i], hs R[i] (List.getElem_mem _), mem_indices.2 rfl⟩
 
 private theorem map_indices_eq_replicate [DecidableEq α] (R : List α) (x : α) :
-    (indices R x).map (fun i => R[i]) = List.replicate (indices R x).length x := by
-  refine List.ext_getElem (by simp) fun i hi1 hi2 => ?_
-  rw [List.getElem_map, List.getElem_replicate]
-  have hi : i < (indices R x).length := by simpa using hi1
-  have := (mem_indices).1 (List.getElem_mem hi)
-  exact this
+    (indices R x).map (fun i => R[i]) = List.replicate (indices R x).length x :=
+  List.map_eq_replicate_iff.mpr fun _ hi => mem_indices.mp hi
 
 private theorem map_flatMap_indices_eq_expandList [DecidableEq α] (R : List α) (s : List α)
     (hs : ∀ x ∈ s, 0 < (indices R x).length) :
@@ -372,6 +326,40 @@ private theorem cycleCost_flatMap_indices_cons [DecidableEq α] (δ : α → α 
   rw [map_flatMap_indices_eq_expandList R _ hs]
   exact cycleCost_expandList_cons δ hdiag _ a l
 
+/-- Filtering an edge list `T` by a vertex predicate `P` that is invariant along edges of `T`
+preserves connectivity (`Relation.EqvGen`) among vertices satisfying `P`. -/
+theorem eqvGen_filter_of_invariant {T : List (α × α)} {P : α → Bool}
+    (hinv : ∀ e ∈ T, P e.1 = P e.2) {a b : α}
+    (hab : Relation.EqvGen (fun x y => (x, y) ∈ T) a b) (ha : P a = true) :
+    Relation.EqvGen (fun x y => (x, y) ∈ T.filter fun e => P e.1) a b := by
+  have hP : ∀ u v, Relation.EqvGen (fun x y => (x, y) ∈ T) u v → P u = P v := by
+    intro u v huv
+    induction huv with
+    | rel x y hxy => exact hinv (x, y) hxy
+    | refl => rfl
+    | symm _ _ _ ih => exact ih.symm
+    | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
+  induction hab with
+  | rel x y hxy => exact .rel _ _ (List.mem_filter.mpr ⟨hxy, ha⟩)
+  | refl => exact .refl _
+  | symm x y hxy ih => exact .symm _ _ (ih ((hP x y hxy).trans ha))
+  | trans x y z hxy _ ih1 ih2 => exact .trans _ _ _ (ih1 ha) (ih2 ((hP x y hxy).symm.trans ha))
+
+/-- Filtering `T` to edges in `u`'s connected component preserves connectivity within that
+component. -/
+theorem eqvGen_filter_component {T : List (α × α)} {u a b : α}
+    [DecidablePred fun x => Relation.EqvGen (fun p q => (p, q) ∈ T) x u]
+    (hab : Relation.EqvGen (fun x y => (x, y) ∈ T) a b)
+    (ha : Relation.EqvGen (fun x y => (x, y) ∈ T) a u) :
+    Relation.EqvGen (fun x y => (x, y) ∈ T.filter fun e =>
+      decide (Relation.EqvGen (fun p q => (p, q) ∈ T) e.1 u)) a b :=
+  eqvGen_filter_of_invariant
+    (P := fun x => decide (Relation.EqvGen (fun p q => (p, q) ∈ T) x u))
+    (fun _ he => decide_eq_decide.mpr
+      ⟨fun h => .trans _ _ _ (.symm _ _ (.rel _ _ he)) h,
+       fun h => .trans _ _ _ (.rel _ _ he) h⟩)
+    hab (decide_eq_true ha)
+
 /-- A duplicate-free shortcut of an Euler circuit on the doubled component of `T` covering `R`. -/
 private theorem exists_cycleCost_le_of_connects {δ : α → α → ℕ} (hsymm : ∀ x y, δ x y = δ y x)
     (htri : ∀ x y z, δ x z ≤ δ x y + δ y z) {R : List α} (hne : ∃ a ∈ R, ∃ b ∈ R, a ≠ b)
@@ -379,23 +367,15 @@ private theorem exists_cycleCost_le_of_connects {δ : α → α → ℕ} (hsymm 
     ∃ s : List α, s.Nodup ∧ (∀ x ∈ s, x ∈ R) ∧ (∀ a ∈ R, a ∈ s) ∧
       cycleCost δ s ≤ 2 * edgeCost δ T := by
   classical
-  obtain ⟨a, ha, b, hb, hab⟩ := hne
-  set u := a
-  have hu : u ∈ R := ha
+  obtain ⟨u, hu, b, hb, hab⟩ := hne
   -- Step 1: restrict `T` to the component of `u`.
   set T' := T.filter fun e => decide (Relation.EqvGen (fun x y => (x, y) ∈ T) e.1 u) with hT'
   have hT'cost : edgeCost δ T' ≤ edgeCost δ T :=
     List.Sublist.sum_le_sum (List.filter_sublist.map _) fun _ _ => Nat.zero_le _
   have hlift : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ T) a b →
       Relation.EqvGen (fun x y => (x, y) ∈ T) a u →
-      Relation.EqvGen (fun x y => (x, y) ∈ T') a b := by
-    intro a b hab'
-    induction hab' with
-    | rel x y hxy => exact fun hx => .rel _ _ (List.mem_filter.2 ⟨hxy, decide_eq_true hx⟩)
-    | refl => exact fun _ => .refl _
-    | symm x y hxy ih => exact fun hy => .symm _ _ (ih (.trans _ _ _ hxy hy))
-    | trans x y z hxy hyz ih1 ih2 =>
-      exact fun hx => .trans _ _ _ (ih1 hx) (ih2 (.trans _ _ _ (.symm _ _ hxy) hx))
+      Relation.EqvGen (fun x y => (x, y) ∈ T') a b :=
+    fun _ _ hab' ha => hT'.symm ▸ eqvGen_filter_component hab' ha
   have hRu : ∀ a ∈ R, Relation.EqvGen (fun x y => (x, y) ∈ T') a u := fun a' ha' =>
     hlift a' u (hT a' ha' u hu) (hT a' ha' u hu)
   have hT'u : ∀ e ∈ T', Relation.EqvGen (fun x y => (x, y) ∈ T') e.1 u := by grind
@@ -403,11 +383,7 @@ private theorem exists_cycleCost_le_of_connects {δ : α → α → ℕ} (hsymm 
   set H := T' ++ T'.map Prod.swap with hH
   have hswap : ((T'.map Prod.swap).map undirected).Perm (T'.map undirected) := by
     rw [List.map_map]
-    refine List.Perm.of_eq (List.map_congr_left fun e _ => ?_)
-    obtain ⟨a', b'⟩ := e
-    change undirected (b', a') = undirected (a', b')
-    rw [undirected_mk, undirected_mk]
-    exact Sym2.eq_swap
+    exact List.Perm.of_eq (List.map_congr_left fun ⟨_, _⟩ _ => Sym2.eq_swap)
   have heven : ∀ x, Even (degree H x) := fun x => by
     rw [hH, degree_append, degree_eq_of_perm hswap x]
     exact ⟨_, rfl⟩
@@ -430,20 +406,15 @@ private theorem exists_cycleCost_le_of_connects {δ : α → α → ℕ} (hsymm 
     have heq : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ T') a b → a = b := by
       intro a b h
       induction h with
-      | rel x y hxy =>
-        rw [hT'0] at hxy
-        exact absurd hxy List.not_mem_nil
+      | rel x y hxy => exact absurd (hT'0 ▸ hxy) List.not_mem_nil
       | refl => rfl
       | symm _ _ _ ih => exact ih.symm
       | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
-    have hab_eq : a = b := heq a b (hlift a b (hT a ha b hb) (hT a ha u hu))
-    exact hab hab_eq
+    exact hab (heq u b (hlift u b (hT u hu b hb) (hT u hu u hu)))
   have hHcost : (H.map fun e => δ e.1 e.2).sum = 2 * edgeCost δ T' := by
-    rw [hH, List.map_append, List.sum_append, List.map_map]
-    have : T'.map ((fun e : α × α => δ e.1 e.2) ∘ Prod.swap) = T'.map fun e => δ e.1 e.2 :=
-      List.map_congr_left fun e _ => hsymm _ _
-    rw [this, edgeCost]
-    omega
+    simp only [hH, edgeCost, List.map_append, List.sum_append, List.map_map, Function.comp_def,
+      Prod.fst_swap, Prod.snd_swap]
+    rw [List.map_congr_left (f := fun e : α × α => δ e.2 e.1) fun e _ => hsymm e.2 e.1, ← two_mul]
   -- Step 3: shortcut the Euler circuit to the terminals.
   set s := (eulerCircuit H u).dedup.filter fun x => decide (x ∈ R) with hs
   have hs_sub : s.Sublist (eulerCircuit H u).dedup := List.filter_sublist
@@ -457,6 +428,18 @@ private theorem exists_cycleCost_le_of_connects {δ : α → α → ℕ} (hsymm 
     exact cycleCost_dedup_le_of_isEulerCircuit htri hsymm hwE hHne
   exact ⟨s, hs_nd, hs_R, hR_s, hs_cost.trans (Nat.mul_le_mul_left 2 hT'cost)⟩
 
+/-- A covering duplicate-free list of terminal positions whose cycle costs at most `2 · cost(T)`
+bounds `|R| · cost(steinerMST δ R)`. Shared by both sharp forms. -/
+private theorem mul_totalWeight_le_of_cycle {δ : α → α → ℕ} {R : List α} {T : List (α × α)}
+    {q : List (Fin R.length)} (hq_nd : q.Nodup) (hq_cov : ∀ i, i ∈ q)
+    (hcost : cycleCost δ (q.map fun i => R[i]) ≤ 2 * edgeCost δ T) :
+    R.length * totalWeight (kruskalEdges (completeEdges (terminalCost δ R))) ≤
+      2 * (R.length - 1) * edgeCost δ T := by
+  have hC := mul_totalWeight_kruskalEdges_le (terminalCost δ R) hq_nd hq_cov
+  rw [show terminalCost δ R = fun x y => δ R[x] R[y] from rfl, ← cycleCost_map] at hC
+  calc _ ≤ (R.length - 1) * (2 * edgeCost δ T) := hC.trans (Nat.mul_le_mul_left _ hcost)
+    _ = 2 * (R.length - 1) * edgeCost δ T := by ring
+
 /-- **The MST heuristic for metric Steiner tree, sharp form**: for a symmetric cost with the
 triangle inequality and duplicate-free terminals `R`, `|R| · cost(steinerMST δ R) ≤
 2 (|R| - 1) · cost(T)` for every edge list `T` connecting `R`. This is the factor `2 (1 - 1/|R|)`,
@@ -469,41 +452,23 @@ theorem length_mul_edgeCost_steinerMST_le {δ : α → α → ℕ} (hsymm : ∀ 
   classical
   rw [edgeCost_steinerMST]
   rcases Nat.lt_or_ge R.length 2 with hk | hk
-  · have := mul_totalWeight_kruskalEdges_le (terminalCost δ R) (List.nodup_finRange R.length)
-      (fun x => List.mem_finRange x)
-    rw [show R.length - 1 = 0 by omega] at this ⊢
-    simpa using this
-  have hne : ∃ a ∈ R, ∃ b ∈ R, a ≠ b := by
-    refine ⟨R[0], List.getElem_mem (by omega), R[1], List.getElem_mem (by omega), ?_⟩
-    intro h
-    have := (List.Nodup.getElem_inj_iff hR).1 h
-    omega
+  · simpa [Nat.sub_eq_zero_of_le (Nat.le_of_lt_succ hk)] using
+      mul_totalWeight_kruskalEdges_le (terminalCost δ R) (List.nodup_finRange R.length)
+        List.mem_finRange
+  have hne : ∃ a ∈ R, ∃ b ∈ R, a ≠ b :=
+    ⟨R[0], List.getElem_mem (Nat.zero_lt_of_lt hk), R[1], List.getElem_mem hk,
+      fun h => nomatch hR.getElem_inj_iff.1 h⟩
   obtain ⟨s, hs_nd, hs_R, hR_s, hs_cost⟩ := exists_cycleCost_le_of_connects hsymm htri hne hT
   -- Step 4: reindex by the positions of the terminals.
-  set q : List (Fin R.length) :=
-    s.pmap (fun x hx => ⟨R.idxOf x, List.idxOf_lt_length_iff.2 hx⟩) hs_R with hq
-  have hqs : q.map (fun i => R[i]) = s := by
-    rw [hq, List.map_pmap]
-    exact List.pmap_eq_self.2 fun x hx => List.getElem_idxOf _
-  have hq_nd : q.Nodup := List.Nodup.of_map (fun i => R[i]) (by rw [hqs]; exact hs_nd)
-  have hq_cov : ∀ i, i ∈ q := by
-    intro i
-    have : R[i] ∈ q.map (fun i => R[i]) := by rw [hqs]; exact hR_s _ (List.getElem_mem _)
-    obtain ⟨j, hj, hji⟩ := List.mem_map.1 this
-    have : j = i := Fin.ext ((List.Nodup.getElem_inj_iff hR).1 hji)
-    exact this ▸ hj
-  have hq_cost : cycleCost (terminalCost δ R) q = cycleCost δ s := by
-    have : cycleCost (terminalCost δ R) q = cycleCost δ (q.map (fun i => R[i])) := by
-      unfold cycleCost
-      rw [← List.map_rotate, List.zipWith_map]
-      rfl
-    rw [this, hqs]
-  have hC := mul_totalWeight_kruskalEdges_le (terminalCost δ R) hq_nd hq_cov
-  rw [hq_cost] at hC
-  calc R.length * totalWeight (kruskalEdges (completeEdges (terminalCost δ R)))
-        ≤ (R.length - 1) * cycleCost δ s := hC
-    _ ≤ (R.length - 1) * (2 * edgeCost δ T) := Nat.mul_le_mul_left _ hs_cost
-    _ = 2 * (R.length - 1) * edgeCost δ T := by ring
+  let q : List (Fin R.length) :=
+    s.pmap (fun x hx => ⟨R.idxOf x, List.idxOf_lt_length_iff.2 hx⟩) hs_R
+  have hqs : q.map (fun i => R[i]) = s :=
+    (List.map_pmap hs_R).trans (List.pmap_eq_self.2 fun _ _ => List.getElem_idxOf _)
+  have hq_nd : q.Nodup := List.Nodup.of_map (fun i => R[i]) (hqs.symm ▸ hs_nd)
+  have hq_cov (i : Fin R.length) : i ∈ q := by
+    obtain ⟨j, hj, hji⟩ := List.mem_map.1 (hqs.symm ▸ hR_s R[i] (List.getElem_mem _))
+    exact Fin.ext ((List.Nodup.getElem_inj_iff hR).1 hji) ▸ hj
+  exact mul_totalWeight_le_of_cycle hq_nd hq_cov (hqs ▸ hs_cost)
 
 /-- **The MST heuristic for metric Steiner tree with zero diagonal**: when `∀ x, δ x x = 0`,
 `|R| · cost(steinerMST δ R) ≤ 2 (|R| - 1) · cost(T)` for every edge list `T` connecting `R`,
@@ -515,59 +480,26 @@ theorem length_mul_edgeCost_steinerMST_le_of_diag {δ : α → α → ℕ} (hdia
   classical
   rw [edgeCost_steinerMST]
   rcases Nat.lt_or_ge R.length 2 with hk | hk
-  · have := mul_totalWeight_kruskalEdges_le (terminalCost δ R) (List.nodup_finRange R.length)
-      (fun x => List.mem_finRange x)
-    rw [show R.length - 1 = 0 by omega] at this ⊢
-    simpa using this
+  · simpa [Nat.sub_eq_zero_of_le (Nat.le_of_lt_succ hk)] using
+      mul_totalWeight_kruskalEdges_le (terminalCost δ R) (List.nodup_finRange R.length)
+        List.mem_finRange
   by_cases hne : ∃ a ∈ R, ∃ b ∈ R, a ≠ b
   · obtain ⟨s, hs_nd, hs_R, hR_s, hs_cost⟩ :=
       exists_cycleCost_le_of_connects hsymm htri hne hT
-    obtain ⟨a, l, rfl⟩ : ∃ a l, s = a :: l := by
-      cases h : s with
-      | nil =>
-        have := hR_s R[0] (List.getElem_mem (by omega))
-        simp [h] at this
-      | cons a l => exact ⟨a, l, rfl⟩
-    have hpos : ∀ x ∈ a :: l, 0 < (indices R x).length := by
-      intro x hx
-      have hxR : x ∈ R := hs_R x hx
-      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hxR
-      have : (⟨i, hi⟩ : Fin R.length) ∈ indices R R[i] := by
-        rw [mem_indices]
-        rfl
-      exact List.length_pos_of_mem this
-    set q := (a :: l).flatMap (indices R) with hq
-    have hq_nd : q.Nodup := nodup_flatMap_indices hs_nd
-    have hq_cov : ∀ i, i ∈ q := mem_flatMap_indices hR_s
-    have hq_cost : cycleCost (terminalCost δ R) q = cycleCost δ (a :: l) := by
-      have hmap : cycleCost (terminalCost δ R) q = cycleCost δ (q.map (fun i => R[i])) := by
-        unfold cycleCost
-        rw [← List.map_rotate, List.zipWith_map]
-        rfl
-      rw [hmap, hq, cycleCost_flatMap_indices_cons δ hdiag R a l hpos]
-    have hC := mul_totalWeight_kruskalEdges_le (terminalCost δ R) hq_nd hq_cov
-    rw [hq_cost] at hC
-    calc R.length * totalWeight (kruskalEdges (completeEdges (terminalCost δ R)))
-        ≤ (R.length - 1) * cycleCost δ (a :: l) := hC
-      _ ≤ (R.length - 1) * (2 * edgeCost δ T) := Nat.mul_le_mul_left _ hs_cost
-      _ = 2 * (R.length - 1) * edgeCost δ T := by ring
+    obtain ⟨a, l, rfl⟩ := List.exists_cons_of_ne_nil
+      (List.ne_nil_of_mem (hR_s R[0] (List.getElem_mem (Nat.zero_lt_of_lt hk))))
+    have hpos : ∀ x ∈ a :: l, 0 < (indices R x).length := fun x hx => by
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem (hs_R x hx)
+      exact List.length_pos_of_mem (mem_indices.2 rfl : (⟨i, hi⟩ : Fin R.length) ∈ _)
+    refine mul_totalWeight_le_of_cycle (nodup_flatMap_indices hs_nd) (mem_flatMap_indices hR_s) ?_
+    rwa [cycleCost_flatMap_indices_cons δ hdiag R a l hpos]
   · push Not at hne
-    have hall : ∀ i j : Fin R.length, R[i] = R[j] := fun i j =>
-      hne R[i] (List.getElem_mem _) R[j] (List.getElem_mem _)
-    have h0 : totalWeight (kruskalEdges (completeEdges (terminalCost δ R))) = 0 := by
-      unfold totalWeight
-      have heq0 : ∀ e ∈ kruskalEdges (completeEdges (terminalCost δ R)), e.weight = 0 := by
-        intro e he
-        have hsub := (kruskalEdges_subperm (completeEdges (terminalCost δ R))).subset he
-        rw [mem_completeEdges] at hsub
-        rw [hsub]
-        change δ R[e.u] R[e.v] = 0
-        rw [hall e.u e.v, hdiag]
-      refine List.sum_eq_zero fun w hw => ?_
-      obtain ⟨e, he, rfl⟩ := List.mem_map.1 hw
-      exact heq0 e he
-    rw [h0]
-    simp
+    have h0 : totalWeight (kruskalEdges (completeEdges (terminalCost δ R))) = 0 :=
+      List.sum_eq_zero (List.forall_mem_map.2 fun e he => by
+        rw [mem_completeEdges.1 ((kruskalEdges_subperm _).subset he)]
+        exact (congrArg (δ · R[e.v])
+          (hne R[e.u] (List.getElem_mem _) R[e.v] (List.getElem_mem _))).trans (hdiag _))
+    simp [h0]
 
 /-- The factor-2 bound follows from the sharp form: divide by `|R|`, and for `R = []` the tree is
 empty. -/
@@ -606,16 +538,14 @@ theorem edgeCost_steinerMST_le_two_mul_steinerOpt {δ : α → α → ℕ}
     (hsymm : ∀ x y, δ x y = δ y x) (htri : ∀ x y z, δ x z ≤ δ x y + δ y z) {R : List α}
     (hR : R.Nodup) : edgeCost δ (steinerMST δ R) ≤ 2 * steinerOpt δ R := by
   obtain ⟨T, hT, hc⟩ := exists_connects_edgeCost_eq_steinerOpt δ R
-  rw [← hc]
-  exact edgeCost_steinerMST_le_two_mul hsymm htri hR hT
+  exact hc ▸ edgeCost_steinerMST_le_two_mul hsymm htri hR hT
 
 /-- The 2-approximation against the optimum for zero-diagonal costs. -/
 theorem edgeCost_steinerMST_le_two_mul_steinerOpt_of_diag {δ : α → α → ℕ}
     (hdiag : ∀ x, δ x x = 0) (hsymm : ∀ x y, δ x y = δ y x) (htri : ∀ x y z, δ x z ≤ δ x y + δ y z)
     {R : List α} : edgeCost δ (steinerMST δ R) ≤ 2 * steinerOpt δ R := by
   obtain ⟨T, hT, hc⟩ := exists_connects_edgeCost_eq_steinerOpt δ R
-  rw [← hc]
-  exact edgeCost_steinerMST_le_two_mul_of_diag hdiag hsymm htri hT
+  exact hc ▸ edgeCost_steinerMST_le_two_mul_of_diag hdiag hsymm htri hT
 
 /-- The sharp form against the optimum: `|R| · cost(steinerMST δ R) ≤ 2 (|R| - 1) · OPT`. -/
 theorem length_mul_edgeCost_steinerMST_le_steinerOpt {δ : α → α → ℕ}
@@ -623,8 +553,7 @@ theorem length_mul_edgeCost_steinerMST_le_steinerOpt {δ : α → α → ℕ}
     (hR : R.Nodup) :
     R.length * edgeCost δ (steinerMST δ R) ≤ 2 * (R.length - 1) * steinerOpt δ R := by
   obtain ⟨T, hT, hc⟩ := exists_connects_edgeCost_eq_steinerOpt δ R
-  rw [← hc]
-  exact length_mul_edgeCost_steinerMST_le hsymm htri hR hT
+  exact hc ▸ length_mul_edgeCost_steinerMST_le hsymm htri hR hT
 
 /-- The sharp form against the optimum for zero-diagonal costs. -/
 theorem length_mul_edgeCost_steinerMST_le_steinerOpt_of_diag {δ : α → α → ℕ}
@@ -632,7 +561,6 @@ theorem length_mul_edgeCost_steinerMST_le_steinerOpt_of_diag {δ : α → α →
     {R : List α} :
     R.length * edgeCost δ (steinerMST δ R) ≤ 2 * (R.length - 1) * steinerOpt δ R := by
   obtain ⟨T, hT, hc⟩ := exists_connects_edgeCost_eq_steinerOpt δ R
-  rw [← hc]
-  exact length_mul_edgeCost_steinerMST_le_of_diag hdiag hsymm htri hT
+  exact hc ▸ length_mul_edgeCost_steinerMST_le_of_diag hdiag hsymm htri hT
 
 end Cslib.Algorithms.Lean.SteinerTree

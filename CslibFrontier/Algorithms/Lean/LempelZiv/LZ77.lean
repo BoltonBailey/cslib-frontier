@@ -26,8 +26,8 @@ window is unbounded; [ZivLempel1977] with a finite window).
 The greedy (*exhaustive*) parse takes as each phrase the longest reproducible prefix of the rest
 of the input followed by one more symbol (or the whole rest, if it is reproducible). For example,
 with an unbounded window, `ABBABBABBBAABABAA` parses as `A, B, BA, BBABBB, AA, BABA, A`, and
-`aaaaaaaa` as `a, aaaaaaa` (an overlapping copy). Each phrase is encoded as a triple
-`(d, ℓ, a)`: copy `ℓ` symbols from distance `d`, then write `a`.
+`aaaaaaaa` as `a, aaaaaaa` (an overlapping copy). Each phrase is encoded as a `Phrase` codeword
+`⟨d, ℓ, a⟩`: copy `ℓ` symbols from distance `d`, then write `a`.
 
 Scope: the window bounds only how far back a copy may start. As in [LempelZiv1976], a copy may be
 arbitrarily long; the lookahead buffer of [ZivLempel1977], which also bounds the phrase length, and
@@ -36,6 +36,7 @@ implementations, and no running time is claimed.
 
 ## Main definitions
 
+* `Cslib.Algorithms.Lean.LempelZiv.LZ77.Phrase`: an LZ77 codeword `(offset, length, next)`.
 * `Cslib.Algorithms.Lean.LempelZiv.LZ77.Reproducible`: `u` is a copy from the text `h`, within the
   window `W`, possibly overlapping itself.
 * `Cslib.Algorithms.Lean.LempelZiv.LZ77.IsHistory`: a sequence of nonempty phrases, each
@@ -43,7 +44,7 @@ implementations, and no running time is claimed.
 * `Cslib.Algorithms.Lean.LempelZiv.LZ77.IsExhaustive`: no phrase but the last is reproducible.
 * `Cslib.Algorithms.Lean.LempelZiv.LZ77.parse`: the greedy parse.
 * `Cslib.Algorithms.Lean.LempelZiv.LZ77.encode`, `Cslib.Algorithms.Lean.LempelZiv.LZ77.decode`:
-  the (distance, length, symbol) code. The decoder copies symbol by symbol and does not depend on
+  the `(offset, length, next)` code. The decoder copies symbol by symbol and does not depend on
   the window.
 * `Cslib.Algorithms.Lean.LempelZiv.LZ77.complexity`: the Lempel–Ziv complexity, the number of
   phrases of the greedy parse with an unbounded window.
@@ -74,18 +75,34 @@ variable {α : Type*}
 
 /-! ## The decoder -/
 
+@[expose] section
+
+/-- An LZ77 codeword `(offset, length, next)`: copy `length` symbols starting `offset` positions
+before the end of the text written so far (`0` when `length = 0`), then append `next`. -/
+@[ext]
+structure Phrase (α : Type*) where
+  /-- Distance backward in the window where the match starts (`0` when `length = 0`). -/
+  offset : ℕ
+  /-- Number of symbols copied before the trailing symbol `next`. -/
+  length : ℕ
+  /-- Trailing symbol appended after the copied prefix. -/
+  next : α
+  deriving DecidableEq, Repr, Inhabited
+
+end
+
 /-- Append the symbol `d` positions before the end (nothing if there is none). -/
 @[expose] def copyStep (d : ℕ) (h : List α) : List α :=
   match h[h.length - d]? with
   | some a => h ++ [a]
   | none => h
 
-/-- Decode one triple: copy `ℓ` symbols from distance `d`, then write `a`. -/
-@[expose] def decodeStep (h : List α) (t : ℕ × ℕ × α) : List α :=
-  (copyStep t.1)^[t.2.1] h ++ [t.2.2]
+/-- Decode one codeword: copy `t.length` symbols from distance `t.offset`, then write `t.next`. -/
+@[expose] def decodeStep (h : List α) (t : Phrase α) : List α :=
+  (copyStep t.offset)^[t.length] h ++ [t.next]
 
-/-- Decode a sequence of (distance, length, symbol) triples. -/
-@[expose] def decode (ts : List (ℕ × ℕ × α)) : List α := ts.foldl decodeStep []
+/-- Decode a sequence of LZ77 `Phrase` codewords. -/
+@[expose] def decode (ts : List (Phrase α)) : List α := ts.foldl decodeStep []
 
 /-- Copying `|v|` symbols from distance `d` writes `v`, if `v` is a copy from that distance. -/
 theorem iterate_copyStep {d : ℕ} (hd : 0 < d) :
@@ -94,18 +111,14 @@ theorem iterate_copyStep {d : ℕ} (hd : 0 < d) :
   | h, [], _, _ => by simp
   | h, a :: v, hdh, hv => by
     have hlt : h.length - d < h.length := by omega
-    have hdrop : (h ++ a :: v).drop (h.length - d) = h.drop (h.length - d) ++ a :: v :=
-      List.drop_append_of_le_length (by omega)
-    rw [hdrop, List.drop_eq_getElem_cons hlt, List.cons_append, List.cons_prefix_cons] at hv
+    rw [List.drop_append_of_le_length hlt.le, List.drop_eq_getElem_cons hlt, List.cons_append,
+      List.cons_prefix_cons] at hv
     have hstep : copyStep d h = h ++ [a] := by
       rw [copyStep, List.getElem?_eq_getElem hlt, ← hv.1]
-    have hlen : (h ++ [a]).length - d = h.length - d + 1 := by
-      rw [List.length_append, List.length_singleton]; omega
     have hv' : v <+: (h ++ [a] ++ v).drop ((h ++ [a]).length - d) := by grind
-    have hdh' : d ≤ (h ++ [a]).length := by
-      rw [List.length_append, List.length_singleton]; omega
     rw [List.length_cons, Function.iterate_succ_apply, hstep,
-      iterate_copyStep hd (h ++ [a]) v hdh' hv', List.append_assoc, List.singleton_append]
+      iterate_copyStep hd (h ++ [a]) v (hdh.trans (by simp)) hv', List.append_assoc,
+      List.singleton_append]
 
 /-! ## Reproduction and histories -/
 
@@ -161,8 +174,7 @@ theorem Reproducible.of_prefix {W : ℕ} {h u v : List α} (hu : Reproducible W 
   rcases hu with rfl | ⟨d, h0, hW, hh, hu⟩
   · exact Or.inl (List.prefix_nil.1 hvu)
   · refine Or.inr ⟨d, h0, hW, hh, ?_⟩
-    have hk : h.length - d ≤ h.length := Nat.sub_le _ _
-    rw [List.drop_append_of_le_length hk] at hu ⊢
+    rw [List.drop_append_of_le_length (Nat.sub_le _ _)] at hu ⊢
     exact List.prefix_of_prefix_length_le (hvu.trans hu)
       ((List.prefix_append_right_inj _).2 hvu) (by simp)
 
@@ -174,28 +186,23 @@ theorem Reproducible.drop {W : ℕ} {h v : List α} (hv : Reproducible W h v) (k
   · exact Or.inl (by simp)
   · refine Or.inr ⟨d, h0, hW, by rw [List.length_append]; omega, ?_⟩
     have hlen : (h ++ v.take k).length - d = h.length - d + (v.take k).length := by
-      simp only [List.length_append]; omega
-    rw [List.append_assoc, List.take_append_drop, hlen, ← List.drop_drop]
+      rw [List.length_append, Nat.sub_add_comm hh]
     have hdk : v.drop (v.take k).length = v.drop k := by
-      rw [List.length_take]
-      rcases le_total k v.length with hk | hk
-      · rw [Nat.min_eq_left hk]
-      · rw [Nat.min_eq_right hk, List.drop_length, List.drop_eq_nil_of_le hk]
-    rw [← hdk]
+      rw [List.length_take, List.drop_eq_drop_iff, Nat.min_assoc, Nat.min_self]
+    rw [List.append_assoc, List.take_append_drop, hlen, ← List.drop_drop, ← hdk]
     exact hv.drop _
 
 /-- Every infix of the text is reproducible when the window covers the whole text. -/
 theorem reproducible_of_infix {W : ℕ} {h u : List α} (hhW : h.length ≤ W) (hu : u <:+: h) :
     Reproducible W h u := by
-  rcases eq_or_ne u [] with rfl | hne
+  rcases u with _ | ⟨a, u⟩
   · exact reproducible_nil W h
   · obtain ⟨s, t, rfl⟩ := hu
-    have hpos : 0 < u.length := List.length_pos_iff.2 hne
-    simp only [List.length_append] at hhW
-    refine Or.inr ⟨u.length + t.length, by omega, by omega,
-      by simp only [List.length_append]; omega, ?_⟩
-    have hk : (s ++ u ++ t).length - (u.length + t.length) = s.length := by simp
-    rw [hk, List.append_assoc, List.append_assoc, List.drop_left]
+    rw [List.append_assoc, List.length_append] at hhW
+    refine Or.inr ⟨(a :: u ++ t).length, by simp, by omega,
+      by simp [List.append_assoc], ?_⟩
+    rw [List.append_assoc s, List.length_append, Nat.add_sub_cancel, List.append_assoc,
+      List.drop_left, List.append_assoc]
     exact List.prefix_append _ _
 
 /-! ## The greedy parse -/
@@ -238,11 +245,8 @@ theorem reproducible_take_copyLen (W : ℕ) (h r : List α) :
 
 /-- Every reproducible prefix of `r` is at most `copyLen` long. -/
 theorem le_copyLen {W : ℕ} {h r u : List α} (hu : Reproducible W h u) (hur : u <+: r) :
-    u.length ≤ copyLen W h r := by
-  have htake : r.take u.length = u := (List.prefix_iff_eq_take.1 hur).symm
-  refine Nat.le_findGreatest hur.length_le ?_
-  rw [htake]
-  exact hu
+    u.length ≤ copyLen W h r :=
+  Nat.le_findGreatest hur.length_le (List.prefix_iff_eq_take.1 hur ▸ hu)
 
 private theorem parseAux_nil (W n : ℕ) (h : List α) : parseAux W n h [] = [] := by
   cases n <;> rfl
@@ -250,7 +254,7 @@ private theorem parseAux_nil (W n : ℕ) (h : List α) : parseAux W n h [] = [] 
 private theorem flatten_parseAux (W : ℕ) :
     ∀ (n : ℕ) (h r : List α), r.length ≤ n → (parseAux W n h r).flatten = r
   | 0, h, r, hr => by
-    rw [List.eq_nil_of_length_eq_zero (by omega : r.length = 0)]; rfl
+    simp [List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hr), parseAux]
   | n + 1, h, [], _ => rfl
   | n + 1, h, a :: r, hr => by
     rw [parseAux, List.flatten_cons, flatten_parseAux W n _ _
@@ -285,12 +289,9 @@ private theorem isExhaustive_parseAux (W : ℕ) :
   | n + 1, h, a :: r => by
     rw [parseAux, isExhaustive_cons]
     refine ⟨fun hne hrep => ?_, isExhaustive_parseAux W n _ _⟩
-    have hlt : copyLen W h (a :: r) + 1 < (a :: r).length := by
-      by_contra hge
-      apply hne
-      rw [List.drop_eq_nil_of_le (by omega), parseAux_nil]
-    have := le_copyLen hrep (List.take_prefix _ _)
-    rw [List.length_take] at this
+    have hlt : copyLen W h (a :: r) + 1 < (a :: r).length :=
+      lt_of_not_ge fun hge => hne (by rw [List.drop_eq_nil_of_le hge, parseAux_nil])
+    have := List.length_take ▸ le_copyLen hrep (List.take_prefix _ _)
     omega
 
 /-- The greedy parse is exhaustive: no phrase but the last is reproducible. -/
@@ -306,24 +307,18 @@ theorem length_add_length_le {W : ℕ} {h h' r u s : List α} (heq : h ++ r = h'
     h'.length + u.length ≤ h.length + min (copyLen W h r + 1) r.length := by
   have hlen := congrArg List.length heq
   simp only [List.length_append] at hlen
-  rcases Nat.lt_or_ge h.length (h'.length + u.length) with hlt | hle
-  swap
+  obtain hle | hlt := le_or_gt (h'.length + u.length) h.length
   · omega
-  obtain ⟨k, hk⟩ : ∃ k, k = h.length - h'.length := ⟨_, rfl⟩
+  generalize hk : h.length - h'.length = k
   have hku : k < u.length := by omega
-  have hsplit : h = h' ++ u.take k ∧ r = u.drop k ++ s := by
-    have h1 : h' ++ (u ++ s) = (h' ++ u.take k) ++ (u.drop k ++ s) := by
-      rw [List.append_assoc, ← List.append_assoc (u.take k), List.take_append_drop]
-    rw [h1] at heq
+  obtain ⟨rfl, rfl⟩ : h = h' ++ u.take k ∧ r = u.drop k ++ s := by
+    rw [← List.take_append_drop k u, List.append_assoc (u.take k), ← List.append_assoc h'] at heq
     exact List.append_inj heq (by simp only [List.length_append, List.length_take]; omega)
-  obtain ⟨rfl, rfl⟩ := hsplit
   have htk : u.dropLast.take k = u.take k := by
     rw [List.dropLast_eq_take, List.take_take, Nat.min_eq_left (by omega)]
-  have hrep' := hrep.drop k
-  rw [htk] at hrep'
   have hpre : u.dropLast.drop k <+: u.drop k ++ s :=
     ((List.dropLast_prefix u).drop k).trans (List.prefix_append _ _)
-  have := le_copyLen hrep' hpre
+  have := le_copyLen (htk ▸ hrep.drop k) hpre
   simp only [List.length_drop, List.length_dropLast, List.length_append,
     List.length_take] at this ⊢
   omega
@@ -335,12 +330,11 @@ private theorem length_parseAux_le (W : ℕ) :
   | [], n, h, h', r, _, heq, hh, _ => by
     have hlen := congrArg List.length heq
     simp only [List.flatten_nil, List.append_nil, List.length_append] at hlen
-    rw [List.eq_nil_of_length_eq_zero (by omega : r.length = 0), parseAux_nil]
+    have hr0 : r.length = 0 := by omega
+    rw [List.eq_nil_of_length_eq_zero hr0, parseAux_nil]
   | u :: ws, 0, h, h', r, _, _, _, _ => by simp [parseAux]
   | u :: ws, n + 1, h, h', [], _, _, _, _ => by simp [parseAux]
-  | u :: ws, n + 1, h, h', a :: r, hr, heq, hh, hhist => by
-    rw [isHistory_cons] at hhist
-    obtain ⟨_, hrep, hws⟩ := hhist
+  | u :: ws, n + 1, h, h', a :: r, hr, heq, hh, ⟨_, hrep, hws⟩ => by
     rw [List.flatten_cons] at heq
     have hstep := length_add_length_le heq hh hrep
     rw [parseAux, List.length_cons, List.length_cons]
@@ -365,39 +359,29 @@ private theorem parseAux_eq_of_isExhaustive (W : ℕ) :
     ∀ (ws : List (List α)) (n : ℕ) (h : List α), ws.flatten.length ≤ n →
       IsHistory W h ws → IsExhaustive W h ws → parseAux W n h ws.flatten = ws
   | [], n, h, _, _, _ => parseAux_nil W n h
-  | u :: ws, n, h, hn, hhist, hex => by
-    rw [isHistory_cons] at hhist
-    rw [isExhaustive_cons] at hex
-    obtain ⟨hne, hrep, hws⟩ := hhist
-    obtain ⟨hnr, hex⟩ := hex
+  | u :: ws, n, h, hn, ⟨hne, hrep, hws⟩, ⟨hnr, hex⟩ => by
     obtain ⟨a, u', rfl⟩ := List.exists_cons_of_ne_nil hne
     obtain ⟨n, rfl⟩ : ∃ m, n = m + 1 :=
       ⟨n - 1, by simp only [List.flatten_cons, List.length_append, List.length_cons] at hn; omega⟩
     rw [List.flatten_cons, List.cons_append, parseAux, ← List.cons_append]
-    have hlow : (a :: u').length - 1 ≤ copyLen W h ((a :: u') ++ ws.flatten) := by
-      have := le_copyLen (r := (a :: u') ++ ws.flatten) hrep
-        ((List.dropLast_prefix _).trans (List.prefix_append _ _))
-      rwa [List.length_dropLast] at this
+    have hlow : u'.length ≤ copyLen W h ((a :: u') ++ ws.flatten) := by
+      simpa using le_copyLen hrep ((List.dropLast_prefix _).trans (List.prefix_append _ _))
     have htake : ((a :: u') ++ ws.flatten).take (copyLen W h ((a :: u') ++ ws.flatten) + 1) =
         a :: u' := by
       rcases eq_or_ne ws [] with rfl | hws0
-      · rw [List.flatten_nil, List.append_nil]
-        exact List.take_of_length_le
-          (by simp only [List.flatten_nil, List.append_nil, List.length_cons] at hlow ⊢; omega)
-      · have hup : copyLen W h ((a :: u') ++ ws.flatten) < (a :: u').length := by
+      · rw [List.flatten_nil, List.append_nil] at hlow ⊢
+        exact List.take_of_length_le (List.length_cons ▸ Nat.succ_le_succ hlow)
+      · have hup : copyLen W h ((a :: u') ++ ws.flatten) < u'.length + 1 := by
           by_contra hge
           refine hnr hws0 ((reproducible_take_copyLen W h ((a :: u') ++ ws.flatten)).of_prefix ?_)
           exact List.prefix_of_prefix_length_le (List.prefix_append _ _) (List.take_prefix _ _)
             (by simp only [List.length_take, List.length_append, List.length_cons] at hge ⊢; omega)
-        rw [show copyLen W h ((a :: u') ++ ws.flatten) + 1 = (a :: u').length by
-          simp only [List.length_cons] at hlow hup ⊢; omega]
-        exact List.take_left
+        have heq : copyLen W h ((a :: u') ++ ws.flatten) + 1 = (a :: u').length :=
+          List.length_cons ▸ Nat.le_antisymm hup (Nat.succ_le_succ hlow)
+        exact heq ▸ List.take_left
     have hdrop : ((a :: u') ++ ws.flatten).drop (copyLen W h ((a :: u') ++ ws.flatten) + 1) =
-        ws.flatten := by
-      have := List.take_append_drop (copyLen W h ((a :: u') ++ ws.flatten) + 1)
-        ((a :: u') ++ ws.flatten)
-      rw [htake] at this
-      exact List.append_cancel_left this
+        ws.flatten :=
+      List.append_cancel_left (htake ▸ List.take_append_drop _ ((a :: u') ++ ws.flatten))
     rw [htake, hdrop, parseAux_eq_of_isExhaustive W ws n _
       (by simp only [List.flatten_cons, List.length_append, List.length_cons] at hn; omega) hws hex]
 
@@ -405,9 +389,8 @@ private theorem parseAux_eq_of_isExhaustive (W : ℕ) :
 its greedy parse. -/
 theorem parse_eq_of_isExhaustive {W : ℕ} {x : List α} {ws : List (List α)}
     (hx : ws.flatten = x) (hws : IsHistory W [] ws) (hex : IsExhaustive W [] ws) :
-    parse W x = ws := by
-  subst hx
-  exact parseAux_eq_of_isExhaustive W ws _ [] le_rfl hws hex
+    parse W x = ws :=
+  hx ▸ parseAux_eq_of_isExhaustive W ws _ [] le_rfl hws hex
 
 /-! ## The (distance, length, symbol) code -/
 
@@ -426,52 +409,44 @@ theorem bestDist_spec {W : ℕ} {h u : List α} {d : ℕ} (h0 : 0 < d) (hW : d �
       u <+: (h ++ u).drop (h.length - bestDist W h u) := by
   rcases eq_or_ne u [] with rfl | hne
   · exact Or.inl rfl
-  refine Or.inr ?_
-  unfold bestDist
-  rw [ite_eq_right hne]
+  rw [bestDist, ite_eq_right hne]
   cases hf : (List.range' 1 (min W h.length)).find?
       (fun d => decide (u <+: (h ++ u).drop (h.length - d))) with
   | none =>
-    rw [List.find?_eq_none] at hf
-    exact absurd (decide_eq_true hu) (hf d (List.mem_range'_1.2 (by omega)))
+    exact absurd (decide_eq_true hu) (List.find?_eq_none.1 hf d (List.mem_range'_1.2 (by omega)))
   | some e =>
     have hmem := List.mem_range'_1.1 (List.mem_of_find?_eq_some hf)
-    have hp := List.find?_some hf
-    rw [decide_eq_true_eq] at hp
-    exact ⟨by simp only [Option.getD_some]; omega, by simp only [Option.getD_some]; omega,
-      by simpa only [Option.getD_some] using hp⟩
+    dsimp only [Option.getD_some]
+    exact Or.inr ⟨hmem.1, by omega, of_decide_eq_true (List.find?_some hf :)⟩
 
-/-- Encode each nonempty phrase `u` after the text `h` as (distance, `|u| - 1`, last symbol of
-`u`). Empty phrases are skipped. -/
-@[expose] def encodeAux (W : ℕ) : List α → List (List α) → List (ℕ × ℕ × α)
+/-- Encode each nonempty phrase `u` after the text `h` as
+`⟨bestDist W h u.dropLast, |u| - 1, a⟩`, where `a` is the last symbol of `u`. Empty phrases are
+skipped. -/
+@[expose] def encodeAux (W : ℕ) : List α → List (List α) → List (Phrase α)
   | _, [] => []
   | h, u :: ws =>
     match u.getLast? with
-    | some a => (bestDist W h u.dropLast, u.length - 1, a) :: encodeAux W (h ++ u) ws
+    | some a => ⟨bestDist W h u.dropLast, u.length - 1, a⟩ :: encodeAux W (h ++ u) ws
     | none => encodeAux W (h ++ u) ws
 
 /-- The LZ77 code of `x` with window `W`. -/
-@[expose] def encode (W : ℕ) (x : List α) : List (ℕ × ℕ × α) := encodeAux W [] (parse W x)
+@[expose] def encode (W : ℕ) (x : List α) : List (Phrase α) := encodeAux W [] (parse W x)
 
 private theorem decodeStep_phrase {W : ℕ} {h u : List α} (hne : u ≠ [])
     (hrep : Reproducible W h u.dropLast) :
-    decodeStep h (bestDist W h u.dropLast, u.length - 1, u.getLast hne) = h ++ u := by
-  have hlen : u.length - 1 = u.dropLast.length := List.length_dropLast.symm
+    decodeStep h ⟨bestDist W h u.dropLast, u.length - 1, u.getLast hne⟩ = h ++ u := by
   have hcopy : (copyStep (bestDist W h u.dropLast))^[u.dropLast.length] h = h ++ u.dropLast := by
-    rcases hrep with h0 | ⟨d, h0, hW, hh, hu⟩
+    obtain h0 | ⟨hpos, hle, hpre⟩ := Or.elim hrep Or.inl fun ⟨_, h0, hW, hh, hu⟩ =>
+      bestDist_spec h0 hW hh hu
     · rw [h0, List.length_nil, Function.iterate_zero_apply, List.append_nil]
-    · rcases bestDist_spec h0 hW hh hu with h0 | ⟨hpos, hle, hpre⟩
-      · rw [h0, List.length_nil, Function.iterate_zero_apply, List.append_nil]
-      · exact iterate_copyStep hpos h _ hle hpre
-  rw [decodeStep, hlen, hcopy, List.append_assoc, List.dropLast_append_getLast]
+    · exact iterate_copyStep hpos h _ hle hpre
+  rw [decodeStep, ← List.length_dropLast, hcopy, List.append_assoc, List.dropLast_append_getLast]
 
 private theorem foldl_decodeStep_encodeAux {W : ℕ} :
     ∀ (h : List α) (ws : List (List α)), IsHistory W h ws →
       (encodeAux W h ws).foldl decodeStep h = h ++ ws.flatten
   | h, [], _ => by simp [encodeAux]
-  | h, u :: ws, hhist => by
-    rw [isHistory_cons] at hhist
-    obtain ⟨hne, hrep, hws⟩ := hhist
+  | h, u :: ws, ⟨hne, hrep, hws⟩ => by
     rw [encodeAux, List.getLast?_eq_some_getLast hne, List.foldl_cons, decodeStep_phrase hne hrep,
       foldl_decodeStep_encodeAux (h ++ u) ws hws, List.flatten_cons, List.append_assoc]
 
@@ -490,21 +465,16 @@ private theorem length_encodeAux {W : ℕ} :
   intro h ws h1
   fun_induction encodeAux W h ws <;> simp_all
 
+omit [DecidableEq α] in
+private theorem ne_nil_of_isHistory {W : ℕ} :
+    ∀ {h : List α} {ws : List (List α)}, IsHistory W h ws → ∀ u ∈ ws, u ≠ []
+  | _, [], _, _, hu => nomatch hu
+  | _, _ :: _, ⟨hne, _, hws⟩, _, hu =>
+    (List.mem_cons.1 hu).elim (· ▸ hne) (ne_nil_of_isHistory hws _)
+
 /-- The phrases of the greedy parse are nonempty. -/
-theorem ne_nil_of_mem_parse {W : ℕ} {x u : List α} (hu : u ∈ parse W x) : u ≠ [] := by
-  have key : ∀ (n : ℕ) (h r : List α), ∀ u ∈ parseAux W n h r, u ≠ [] := by
-    intro n
-    induction n with
-    | zero => intro h r u hu; simp [parseAux] at hu
-    | succ n ih =>
-      intro h r u hu
-      rcases r with _ | ⟨a, r⟩
-      · simp [parseAux] at hu
-      · rw [parseAux, List.mem_cons] at hu
-        rcases hu with rfl | hu
-        · simp
-        · exact ih _ _ u hu
-  exact key _ _ _ u hu
+theorem ne_nil_of_mem_parse {W : ℕ} {x u : List α} (hu : u ∈ parse W x) : u ≠ [] :=
+  ne_nil_of_isHistory (isHistory_parse W x) u hu
 
 /-- The code has one triple per phrase. -/
 theorem length_encode (W : ℕ) (x : List α) : (encode W x).length = (parse W x).length :=

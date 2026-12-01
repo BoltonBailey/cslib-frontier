@@ -29,12 +29,12 @@ building the resolvents (`Cslib.Logic.PL.CNF.RupHints`): the hints refuting a cl
 this from a conflict clause gives the hints of the clause learned from it, with no step for the
 intermediate resolvents. Clauses can be deleted (`Cslib.Logic.PL.CNF.LRATLog.delete`), which clears
 their index entries in place but still filters the database list. Closing the log with an
-empty-clause step, given hints refuting the empty clause, gives a certificate that the checker
-accepts (`Cslib.Logic.PL.CNF.LRATLog.checkLRAT_finish`).
+empty-clause step, given hints refuting the empty clause, gives a RUP-only (LRUP) certificate that
+`Cslib.Logic.PL.CNF.checkLRUP` accepts (`Cslib.Logic.PL.CNF.LRATLog.checkLRUP_finish`).
 
 ## Main definitions
 
-* `Cslib.Logic.PL.CNF.LRATLog`: a certificate under construction.
+* `Cslib.Logic.PL.CNF.LRATLog`: a RUP-only LRAT (LRUP) certificate under construction.
 * `Cslib.Logic.PL.CNF.LRATLog.init`, `Cslib.Logic.PL.CNF.LRATLog.addRup`,
   `Cslib.Logic.PL.CNF.LRATLog.delete`, `Cslib.Logic.PL.CNF.LRATLog.finish`: starting, adding a RUP
   clause, deleting and closing.
@@ -42,7 +42,7 @@ accepts (`Cslib.Logic.PL.CNF.LRATLog.checkLRAT_finish`).
 
 ## Main results
 
-* `Cslib.Logic.PL.CNF.LRATLog.checkLRAT_finish`: a closed log is accepted by the checker.
+* `Cslib.Logic.PL.CNF.LRATLog.checkLRUP_finish`: a closed log is accepted by `CNF.checkLRUP`.
 * `Cslib.Logic.PL.CNF.RupHints.resolve`: resolving with a clause of the database extends the hints.
 -/
 
@@ -69,6 +69,11 @@ def chunkSet {α : Type} (a : Chunks α) (i : ℕ) (x : Option α) : Chunks α :
 theorem chunkGet_empty {α : Type} (j : ℕ) : chunkGet (#[] : Chunks α) j = none := by
   simp [chunkGet]
 
+private theorem lrat_nat_eq_iff_div_mod_256 (j i : ℕ) :
+    j = i ↔ j / 256 = i / 256 ∧ j % 256 = i % 256 := by
+  refine ⟨fun h => h ▸ ⟨rfl, rfl⟩, fun ⟨h₁, h₂⟩ => ?_⟩
+  rw [← Nat.div_add_mod j 256, ← Nat.div_add_mod i 256, h₁, h₂]
+
 theorem chunkGet_chunkSet {α : Type} (a : Chunks α) (i j : ℕ) (x : Option α) :
     chunkGet (chunkSet a i x) j = if j = i then x else chunkGet a j := by
   unfold chunkGet chunkSet
@@ -88,18 +93,14 @@ theorem chunkGet_chunkSet {α : Type} (a : Chunks α) (i j : ℕ) (x : Option α
     split
     · assumption
     · simp; omega
-  have hdecomp : j = i ↔ j / 256 = i / 256 ∧ j % 256 = i % 256 := by
-    constructor
-    · rintro rfl; exact ⟨rfl, rfl⟩
-    · rintro ⟨h₁, h₂⟩
-      rw [← Nat.div_add_mod j 256, ← Nat.div_add_mod i 256, h₁, h₂]
+  have hdecomp := lrat_nat_eq_iff_div_mod_256 j i
   simp only [Array.getD_eq_getD_getElem?, Array.getElem?_modify]
   by_cases hk : i / 256 = j / 256
   · rw [ite_eq_left hk, ← hk, Array.getElem?_eq_getElem hsize]
     simp only [Option.map_some, Option.getD_some]
-    rw [show (a'[i / 256]'hsize) = a'.getD (i / 256) #[] by
-      simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hsize], hgrow,
-      ← Array.getD_eq_getD_getElem?, Array.getD_setGrow]
+    have ha_get : a'[i / 256]'hsize = a'.getD (i / 256) #[] := by
+      simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hsize]
+    rw [ha_get, hgrow, ← Array.getD_eq_getD_getElem?, Array.getD_setGrow]
     by_cases hj : j = i
     · subst hj; simp
     · have : ¬ j % 256 = i % 256 := fun h => hj (hdecomp.2 ⟨hk.symm, h⟩)
@@ -118,11 +119,7 @@ def chunkClear {α : Type} (a : Chunks α) (i : ℕ) : Chunks α :=
 theorem chunkGet_chunkClear {α : Type} (a : Chunks α) (i j : ℕ) :
     chunkGet (chunkClear a i) j = if j = i then none else chunkGet a j := by
   unfold chunkGet chunkClear
-  have hdecomp : j = i ↔ j / 256 = i / 256 ∧ j % 256 = i % 256 := by
-    constructor
-    · rintro rfl; exact ⟨rfl, rfl⟩
-    · rintro ⟨h₁, h₂⟩
-      rw [← Nat.div_add_mod j 256, ← Nat.div_add_mod i 256, h₁, h₂]
+  have hdecomp := lrat_nat_eq_iff_div_mod_256 j i
   simp only [Array.getD_eq_getD_getElem?, Array.getElem?_modify]
   by_cases hk : i / 256 = j / 256
   · rw [ite_eq_left hk, ← hk]
@@ -247,8 +244,8 @@ structure LRATLog (φ : CNF ℕ) where
   db : List (ℕ × Clause ℕ)
   /-- The first number not yet used. -/
   next : ℕ
-  /-- The checker passes the steps and reaches the database. -/
-  run : ∀ rest, checkLRATAux φ.lratDB (steps.reverse ++ rest) = checkLRATAux db rest
+  /-- The LRUP checker passes the steps and reaches the database. -/
+  run : ∀ rest, checkLRUPAux φ.lratDB (steps.reverse ++ rest) = checkLRUPAux db rest
   /-- Every number in the database is below `next`. -/
   lt_next : ∀ e ∈ db, e.1 < next
   /-- Every clause of the database holds in every model of `φ`. -/
@@ -346,7 +343,7 @@ def addRup (log : LRATLog φ) (c : Clause ℕ) (hints : List ℕ)
   run rest := by
     simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
     rw [log.run]
-    simp only [checkLRATAux, Clause.ofDIMACS_toDIMACS, hprop, Bool.true_and]
+    simp only [checkLRUPAux, Clause.ofDIMACS_toDIMACS, hprop, Bool.true_and]
   lt_next e he := by
     rcases List.mem_cons.1 he with rfl | he
     · simp
@@ -387,51 +384,102 @@ theorem extends_addRup {log : LRATLog φ} {c : Clause ℕ} {hints : List ℕ}
   rw [show (log.next == i) = false by simp; omega]
   exact h
 
-/-- Marking each number of `ids` in `a`: a mark within the array is set when its number is in
-`ids`; the array keeps its size. -/
-private theorem getD_foldl_setTrue (ids : List ℕ) (a : Array Bool) (i : ℕ) :
-    (ids.foldl (fun a j => a.setIfInBounds j true) a).getD i false =
-      (a.getD i false || (decide (i < a.size) && ids.contains i)) := by
-  induction ids generalizing a with
+/-- **A `1024`-bucket table** of clause numbers for fast membership tests without allocating an
+array spanning `max - min` (which reaches hundreds of thousands of slots on long runs when an old
+clause is locked or deleted alongside recent ones). -/
+def idBuckets (ids : List ℕ) : Array (List ℕ) :=
+  ids.foldl (fun b i => b.modify (i % 1024) (i :: ·)) (Array.replicate 1024 [])
+
+/-- Whether `i` is in the bucket table `b`. -/
+@[inline] def inBuckets (b : Array (List ℕ)) (i : ℕ) : Bool :=
+  (b.getD (i % 1024) []).contains i
+
+private theorem inBuckets_modify (b : Array (List ℕ)) (hb : b.size = 1024) (j i : ℕ) :
+    inBuckets (b.modify (j % 1024) (j :: ·)) i = ((i == j) || inBuckets b i) := by
+  unfold inBuckets
+  have hi : i % 1024 < b.size := by rw [hb]; exact Nat.mod_lt _ (by decide)
+  simp only [Array.getD_eq_getD_getElem?, Array.getElem?_modify, Array.getElem?_eq_getElem hi,
+    Option.getD_some]
+  by_cases hmod : j % 1024 = i % 1024
+  · simp only [hmod, ↓reduceIte, Option.map_some, Option.getD_some, List.contains_cons]
+  · have hij : (i == j) = false := beq_false_of_ne fun e => hmod (e ▸ rfl)
+    simp [hmod, hij]
+
+private theorem inBuckets_foldl (ids : List ℕ) (b : Array (List ℕ)) (hb : b.size = 1024) (i : ℕ) :
+    inBuckets (ids.foldl (fun b j => b.modify (j % 1024) (j :: ·)) b) i =
+      (inBuckets b i || ids.contains i) := by
+  induction ids generalizing b with
   | nil => simp
   | cons j ids ih =>
-    rw [List.foldl_cons, ih, Array.size_setIfInBounds]
-    simp only [Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds, List.contains_cons]
-    by_cases hij : j = i
-    · subst hij; by_cases hi : j < a.size <;> simp [hi]
-    · simp [hij, show (i == j) = false from beq_false_of_ne (Ne.symm hij)]
+    rw [List.foldl_cons, ih _ (by simp [hb]), inBuckets_modify b hb, List.contains_cons]
+    cases i == j <;> cases inBuckets b i <;> rfl
 
-private theorem le_foldl_max {ids : List ℕ} {i : ℕ} :
-    ∀ m, i ∈ ids ∨ i ≤ m → i ≤ ids.foldl max m := by
-  induction ids with
-  | nil => intro m h; simpa using h
-  | cons j ids ih =>
-    intro m h
-    refine ih _ ?_
-    rcases h with h | h
-    · rcases List.mem_cons.1 h with rfl | h
-      · exact .inr (le_max_right _ _)
+theorem inBuckets_idBuckets (ids : List ℕ) (i : ℕ) :
+    inBuckets (idBuckets ids) i = ids.contains i := by
+  rw [idBuckets, inBuckets_foldl _ _ (by simp)]
+  have hi : i % 1024 < 1024 := Nat.mod_lt _ (by decide)
+  simp [inBuckets, Array.getD_eq_getD_getElem?, hi]
+
+/-- Removing repeated clause numbers via a `1024`-bucket table, preserving order. -/
+def dedupIds (ids : List ℕ) : List ℕ :=
+  go ids (Array.replicate 1024 []) []
+where
+  /-- Accumulating unseen numbers of `ids` in `acc` (reversed) using bucket table `seen`. -/
+  go : List ℕ → Array (List ℕ) → List ℕ → List ℕ
+  | [], _, acc => acc.reverse
+  | i :: ids, seen, acc =>
+    if inBuckets seen i then go ids seen acc
+    else go ids (seen.modify (i % 1024) (i :: ·)) (i :: acc)
+
+private theorem dedupIds_go_spec (l : List ℕ) (seen : Array (List ℕ)) (acc : List ℕ)
+    (hs : seen.size = 1024) (hseen : ∀ y, inBuckets seen y = true ↔ y ∈ acc) (hnd : acc.Nodup) :
+    (∀ y, y ∈ dedupIds.go l seen acc ↔ y ∈ acc ∨ y ∈ l) ∧ (dedupIds.go l seen acc).Nodup := by
+  induction l generalizing seen acc with
+  | nil => exact ⟨fun y => by simp [dedupIds.go], List.nodup_reverse.2 hnd⟩
+  | cons i l ih =>
+    rw [dedupIds.go]
+    split
+    · rename_i hi
+      have hia : i ∈ acc := (hseen i).1 hi
+      obtain ⟨hmem, hnd'⟩ := ih seen acc hs hseen hnd
+      refine ⟨fun y => (hmem y).trans ⟨fun h => h.imp id (List.mem_cons_of_mem _), fun h => ?_⟩,
+        hnd'⟩
+      rcases h with h | h
       · exact .inl h
-    · exact .inr (le_max_of_le_left h)
+      · rcases List.mem_cons.1 h with rfl | h
+        · exact .inl hia
+        · exact .inr h
+    · rename_i hi
+      have hia : i ∉ acc := fun h => hi ((hseen i).2 h)
+      have hseen' : ∀ y, inBuckets (seen.modify (i % 1024) (i :: ·)) y = true ↔ y ∈ i :: acc := by
+        intro y
+        rw [inBuckets_modify seen hs, Bool.or_eq_true, beq_iff_eq, hseen, List.mem_cons]
+      obtain ⟨hmem, hnd'⟩ := ih _ (i :: acc) (by simp [hs]) hseen' (List.nodup_cons.2 ⟨hia, hnd⟩)
+      refine ⟨fun y => (hmem y).trans ?_, hnd'⟩
+      simp only [List.mem_cons, or_assoc, or_left_comm]
+
+private theorem inBuckets_replicate_nil (y : ℕ) :
+    inBuckets (Array.replicate 1024 []) y = true ↔ y ∈ ([] : List ℕ) := by
+  have hy : y % 1024 < 1024 := Nat.mod_lt _ (by decide)
+  simp [inBuckets, Array.getD_eq_getD_getElem?, hy]
+
+theorem mem_dedupIds {ids : List ℕ} {x : ℕ} : x ∈ dedupIds ids ↔ x ∈ ids := by
+  rw [dedupIds]
+  simpa using (dedupIds_go_spec ids _ [] (by simp) inBuckets_replicate_nil List.nodup_nil).1 x
+
+theorem nodup_dedupIds (ids : List ℕ) : (dedupIds ids).Nodup :=
+  (dedupIds_go_spec ids _ [] (by simp) inBuckets_replicate_nil List.nodup_nil).2
 
 /-- **The numbered clauses `db` without those numbered in `ids`**: the clauses whose number is
-not in `ids` (`eraseIds_eq`). The numbers are marked once, in an array reaching the greatest of
-them, so that each clause is tested in constant time instead of by searching `ids`. -/
+not in `ids` (`eraseIds_eq`), tested via a fixed-size `1024`-bucket table (`idBuckets`). -/
 def eraseIds (db : List (ℕ × Clause ℕ)) (ids : List ℕ) : List (ℕ × Clause ℕ) :=
-  let marks := ids.foldl (fun a i => a.setIfInBounds i true)
-    (Array.replicate (ids.foldl max 0 + 1) false)
-  db.filter fun e => !marks.getD e.1 false
+  let marks := idBuckets ids
+  db.filter fun e => !inBuckets marks e.1
 
 theorem eraseIds_eq (db : List (ℕ × Clause ℕ)) (ids : List ℕ) :
     eraseIds db ids = db.filter fun e => !ids.contains e.1 := by
   unfold eraseIds
-  refine List.filter_congr fun e _ => ?_
-  rw [getD_foldl_setTrue]
-  simp only [Array.getD_eq_getD_getElem?, Array.getElem?_replicate, Array.size_replicate]
-  by_cases hi : e.1 < ids.foldl max 0 + 1
-  · simp [hi]
-  · have : e.1 ∉ ids := fun h => hi (Nat.lt_succ_of_le (le_foldl_max 0 (.inl h)))
-    simp [hi, this]
+  exact List.filter_congr fun e _ => by rw [inBuckets_idBuckets]
 
 /-- **Deleting clauses** from the log. An empty list deletes nothing and adds no step. The index
 entries are cleared in place (`chunkClear`), so deleting a number that names no clause does not
@@ -444,7 +492,7 @@ def delete (log : LRATLog φ) (ids : List ℕ) : LRATLog φ :=
     run := fun rest => by
       simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
       rw [log.run, eraseIds_eq]
-      simp [checkLRATAux]
+      simp [checkLRUPAux]
     lt_next := fun e he => log.lt_next e (List.mem_filter.1 (eraseIds_eq _ _ ▸ he)).1
     implied := fun σ hσ e he => log.implied σ hσ e (List.mem_filter.1 (eraseIds_eq _ _ ▸ he)).1
     vars_mem := fun e he => log.vars_mem e (List.mem_filter.1 (eraseIds_eq _ _ ▸ he)).1
@@ -461,7 +509,7 @@ def delete (log : LRATLog φ) (ids : List ℕ) : LRATLog φ :=
         · simp [he]
       · rename_i hi
         congr 1
-        refine (List.find?_congr fun e _ => ?_).symm
+        refine (List.find?_congr rfl fun e _ => ?_).symm
         by_cases he : e.1 = i
         · subst he; simp [hi]
         · simp [he]
@@ -474,13 +522,7 @@ theorem clause?_delete {log : LRATLog φ} {ids : List ℕ} {i : ℕ} (hi : i ∉
   unfold delete
   split
   · rfl
-  simp only [clause?_eq, eraseIds_eq, List.find?_filter]
-  congr 1
-  refine List.find?_congr fun e _ => ?_
-  by_cases he : e.1 = i
-  · subst he
-    simp [hi]
-  · simp [he]
+  · rw [clause?, chunkGet_foldl_chunkClear, ite_eq_right hi, clause?]
 
 /-- **Closing the log** with an empty-clause step, given hints along which unit propagation
 reaches a conflict from no assumption. -/
@@ -488,11 +530,11 @@ def finish (log : LRATLog φ) (hints : List ℕ) (_h : propagateHints log.db [] 
     Array LRAT.IntAction :=
   (log.steps.reverse ++ [Std.Tactic.BVDecide.LRAT.Action.addEmpty log.next hints.toArray]).toArray
 
-/-- **A closed log is accepted by the checker.** -/
-theorem checkLRAT_finish {log : LRATLog φ} {hints : List ℕ}
-    (h : propagateHints log.db [] hints = true) : φ.checkLRAT (log.finish hints h) = true := by
-  rw [checkLRAT, finish, List.toList_toArray, log.run]
-  simpa [checkLRATAux] using h
+/-- **A closed log is accepted by the LRUP checker.** -/
+theorem checkLRUP_finish {log : LRATLog φ} {hints : List ℕ}
+    (h : propagateHints log.db [] hints = true) : φ.checkLRUP (log.finish hints h) = true := by
+  rw [checkLRUP, finish, List.toList_toArray, log.run]
+  simpa [checkLRUPAux] using h
 
 end LRATLog
 

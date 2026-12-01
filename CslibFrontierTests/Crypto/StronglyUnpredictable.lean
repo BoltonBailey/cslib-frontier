@@ -206,9 +206,9 @@ theorem not_stronglyUnpredictable_schnorr_d23 :
       refine tsum_le_tsum fun b => ?_
       by_cases hb : (b : ZMod (schnorrGroups.order d23)) = 0
       · have heq : schnorrGroups.encodeElGamalEncrypt
-            (d23, dropFrame (encPair encBits encBits ([], u)), u, b) =
+            (d23, dropDelimited (encPair encBits encBits ([], u)), u, b) =
             schnorrGroups.encodeElGamalEncrypt (d23, u, u, 0) := by
-          simp only [dropFrame_encPair_encBits, encodeElGamalEncrypt, encRand, encPk, encMsg, u]
+          simp only [dropDelimited_encPair_encBits, encodeElGamalEncrypt, encRand, encPk, encMsg, u]
           rw [schnorrGroups.smul_encode, schnorrGroups.smul_encode, hb]
           simp
         dsimp only [c0]

@@ -83,15 +83,12 @@ private theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ 
   induction rem generalizing fs with
   | zero =>
     obtain ⟨rm, hvr, hrr⟩ := hreb0
-    right
-    refine ⟨fs.slices (fs.rebSliceIdx b), fs.rebInsCount, rm, ?_, le_rfl, ?_, hvr, ?_⟩
-    · dsimp only [rebScanSteps]; simp
-    · simpa using hinj0
-    · simpa using hrr
+    exact Or.inr ⟨fs.slices (fs.rebSliceIdx b), fs.rebInsCount, rm,
+      by simp [rebScanSteps], le_rfl, by simpa using hinj0, hvr, by simpa using hrr⟩
   | succ rem ih =>
     obtain ⟨rm0, hvr0, hrr0⟩ := hreb0
     dsimp only [rebScanSteps]
-    rw [ite_eq_right (by omega : ¬(fs.rebCollision ≠ 0))]
+    rw [ite_eq_right (not_not.mpr hcoll0)]
     set cur := fs.rebScanCursor
     set rIdx := fs.rebSliceIdx b
     by_cases hact : cur < fs.bktCount b ∧ (fs.locState b cur = 1 ∨ fs.locState b cur = 2 + fs.oldEp)
@@ -103,17 +100,8 @@ private theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ 
       cases hlk : btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
           (fs.slices rIdx) fp with
       | some _ =>
-        dsimp only
-        have hstop : ∀ r (s : FastState), s.rebCollision ≠ 0 →
-            rebScanSteps c U n_max θ b r s = s := by
-          intro r s hs; cases r with
-          | zero => rfl
-          | succ r' => dsimp only [rebScanSteps]; exact ite_eq_left hs
-        rw [hstop rem { fs with rebCollision := 1 } (show (1 : ℕ) ≠ 0 by decide)]
-        left
-        refine ⟨fs.slices rIdx, cur, fs.rebInsCount, ?_⟩
-        dsimp only [cur, rIdx]
-        rw [Function.update_eq_self]
+        cases rem <;> exact Or.inl ⟨fs.slices rIdx, cur, fs.rebInsCount,
+          by simp [rebScanSteps, cur, rIdx]⟩
       | none =>
         dsimp only
         have hrm0_none : rm0 fp = none :=
@@ -156,17 +144,14 @@ private theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ 
             by rw [hr1_idx]; dsimp only [fs1]; rw [Function.update_self]; exact hv1,
             by dsimp only [fs1]; rw [hfp1, hmin1]; exact hr1⟩ with
           ⟨sl', cur', ins', heq⟩ | ⟨sl', ins', rm', heq, hins', hinj', hv', hr'⟩
-        · left
-          refine ⟨sl', cur', ins', ?_⟩
-          rw [heq, hr1_idx]; dsimp only [fs1]; rw [Function.update_idem]
-        · right
-          dsimp only [fs1] at hins' hinj' hr'
-          rw [hfp1] at hinj' hr'
+        · exact Or.inl ⟨sl', cur', ins',
+            by simpa only [hr1_idx, fs1, Function.update_idem] using heq⟩
+        · dsimp only [fs1] at hins' hinj' hr'
           have hadd : cur + 1 + rem = cur + (rem + 1) := by omega
-          rw [hadd] at hinj' hr'
-          refine ⟨sl', ins', rm', ?_, by omega, hinj', hv', hr'⟩
-          rw [heq, hr1_idx]; dsimp only [fs1]
-          rw [Function.update_idem, hadd]
+          rw [hfp1, hadd] at hinj' hr'
+          exact Or.inr ⟨sl', ins', rm',
+            by simpa only [hr1_idx, fs1, Function.update_idem, hadd] using heq,
+            by omega, hinj', hv', hr'⟩
     · rw [ite_eq_right hact]
       set fs1 : FastState := { fs with rebScanCursor := cur + 1 }
       have hfp1 : fs1.fpAt c U n_max θ fs1.rebCandSalt b =
@@ -188,12 +173,10 @@ private theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ 
           have hm1 : min (fs.bktCount b) (cur + 1) = cur + 1 :=
             Nat.min_eq_right (Nat.succ_le_of_lt hlt_b)
           rw [hm0] at hinj0 hrr0; rw [hm1]
-          refine ⟨fun l₁ hl₁ l₂ hl₂ hp₁ hp₂ hfeq => ?_, hrr0.step_false hnp⟩
-          have hl1' : l₁ < cur := Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hl₁)
-            (fun h => hnp (h ▸ hp₁))
-          have hl2' : l₂ < cur := Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hl₂)
-            (fun h => hnp (h ▸ hp₂))
-          exact hinj0 l₁ hl1' l₂ hl2' hp₁ hp₂ hfeq
+          have hlt {l} (hl : l < cur + 1) hp : l < cur :=
+            Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hl) fun h => hnp (h ▸ hp)
+          exact ⟨fun l₁ hl₁ l₂ hl₂ hp₁ hp₂ => hinj0 l₁ (hlt hl₁ hp₁) l₂ (hlt hl₂ hp₂) hp₁ hp₂,
+            hrr0.step_false hnp⟩
         · have hm0 : min (fs.bktCount b) cur = fs.bktCount b := Nat.min_eq_left (by omega)
           have hm1 : min (fs.bktCount b) (cur + 1) = fs.bktCount b := Nat.min_eq_left (by omega)
           rw [hm0] at hinj0 hrr0; rw [hm1]
@@ -202,15 +185,34 @@ private theorem rebScanSteps_spec {c U n_max b : ℕ} (hth : whpThreshold c ≤ 
         (by dsimp only [fs1]; rw [hfp1]; exact hstep_min.1)
         ⟨rm0, hvr0, by dsimp only [fs1]; rw [hfp1]; exact hstep_min.2⟩ with
         ⟨sl', cur', ins', heq⟩ | ⟨sl', ins', rm', heq, hins', hinj', hv', hr'⟩
-      · left; rw [heq, hr1_idx]; exact ⟨sl', cur', ins', rfl⟩
-      · right
-        dsimp only [fs1] at hins' hinj' hr'
-        rw [hfp1] at hinj' hr'
+      · exact Or.inl ⟨sl', cur', ins', by simpa only [hr1_idx] using heq⟩
+      · dsimp only [fs1] at hins' hinj' hr'
         have hadd : cur + 1 + rem = cur + (rem + 1) := by omega
-        rw [hadd] at hinj' hr'
-        refine ⟨sl', ins', rm', ?_, by omega, hinj', hv', hr'⟩
-        rw [heq, hr1_idx]; dsimp only [fs1, cur, rIdx]; rw [hadd]
+        rw [hfp1, hadd] at hinj' hr'
+        exact Or.inr ⟨sl', ins', rm',
+          by simpa only [hr1_idx, fs1, cur, rIdx, hadd] using heq,
+          by omega, hinj', hv', hr'⟩
 
+
+/-- Slice indices `3 * b' + r'` and `3 * b + r` with roles `< 3` differ unless the buckets and the
+roles both agree. -/
+private theorem sliceIdx_ne {b b' r r' : ℕ} (hr' : r' < 3) (hr : r < 3)
+    (hne : b' = b → r' ≠ r) : 3 * b' + r' ≠ 3 * b + r := fun heq =>
+  hne (sliceIdx_inj hr' hr heq).1 (sliceIdx_inj hr' hr heq).2
+
+private theorem rebSlice_disjoint {c U V n_max b : ℕ} {θ : SeedWhp c U n_max}
+    {fs : FastState} {dict : State U} (hc : CoreFastInv c U V n_max θ fs dict)
+    (hb : b < numBucketsWhp n_max) :
+    (fs.rebRole b < 3 ∧ fs.rebRole b ≠ fs.liveRole b ∧ fs.rebRole b ≠ fs.overmarsRole b) ∧
+    (∀ b' < numBucketsWhp n_max, fs.liveSliceIdx b' ≠ fs.rebSliceIdx b) ∧
+    (∀ b' < numBucketsWhp n_max, fs.overmarsSliceIdx b' ≠ fs.rebSliceIdx b) := by
+  obtain ⟨_, _, _⟩ := hc.roles_valid b hb
+  have hrr : fs.rebRole b < 3 ∧ fs.rebRole b ≠ fs.liveRole b ∧
+      fs.rebRole b ≠ fs.overmarsRole b := by
+    dsimp only [FastState.rebRole]; omega
+  exact ⟨hrr,
+    fun b' hb' => sliceIdx_ne (hc.roles_valid b' hb').1 hrr.1 fun h => h ▸ hrr.2.1.symm,
+    fun b' hb' => sliceIdx_ne (hc.roles_valid b' hb').2.1 hrr.1 fun h => h ▸ hrr.2.2.symm⟩
 
 /-- Stage-2 tick scans 16 coordinates under `rebCandSalt` and swaps collision-free slices. -/
 theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
@@ -228,31 +230,49 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
   have hL12 : 4096 ≤ (slabScale n_max) ^ 12 := by
     calc 4096 = 2 ^ 12 := by norm_num
       _ ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left hL2 12
-  dsimp only [ValidEpochStagePreTick] at hpre
-  rw [ite_eq_right (by omega : ¬(fs.rebStage = 0)),
-    ite_eq_right (by omega : ¬(fs.rebStage = 1)), ite_eq_left hs2] at hpre
+  simp only [ValidEpochStagePreTick, hs2, Nat.reduceEqDiff, ↓reduceIte] at hpre
   rcases hpre with ⟨hd1, hd2, hd3, hd4, hd5, hd6, hreb⟩
-  have hbo := hc.bufOld_valid
-  rw [ite_eq_left (by omega : fs.rebStage ≤ 3)] at hbo
+  have reset_step {s0 : FastState} (dIdx1 salt1 : ℕ) (sl0 : BTreeSlice)
+      (hc0 : CoreFastInv c U V n_max θ s0 dict)
+      (hom0 : ∀ b' < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ s0 b')
+      (hs2_0 : s0.rebStage = 2) (hclk0 : s0.epochClock = fs.epochClock)
+      (hdc0 : s0.dirtyCount = fs.dirtyCount) (hdb0 : s0.dirtyBuckets = fs.dirtyBuckets)
+      (hbkt0 : s0.bktCount = fs.bktCount) (hls0 : s0.locState = fs.locState)
+      (hoe0 : s0.oldEp = fs.oldEp) (hd2' : dIdx1 < fs.dirtyCount)
+      (hd5' : ∀ j < fs.dirtyCount,
+        (j < dIdx1 → s0.rebDoneFlag (fs.dirtyBuckets j) = 1) ∧
+        (dIdx1 ≤ j → s0.rebDoneFlag (fs.dirtyBuckets j) = 0)) :
+      let s1 : FastState :=
+        { s0 with
+          dirtyIdx := dIdx1
+          slices := Function.update s0.slices (s0.rebSliceIdx (s0.dirtyBuckets dIdx1))
+            (resetBTreeSlice sl0)
+          rebScanCursor := 0, rebInsCount := 0, rebCandSalt := salt1, rebCollision := 0 }
+      CoreFastInv c U V n_max θ s1 dict ∧
+      (∀ b' < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ s1 b') ∧
+      ValidEpochStage c U n_max θ s1 ∧ s1.epochClock = fs.epochClock := by
+    intro s1
+    obtain ⟨_, hne_live, hne_om⟩ := rebSlice_disjoint hc0 (hdb0 ▸ hd3 dIdx1 hd2')
+    refine step_of_inLiveTree_eq hc0 hom0 rfl hc0.epochClock_lt hc0.rebStage_le rfl
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      (fun b' hb' => Function.update_of_ne (hne_live b' hb') _ _)
+      (fun b' hb' => Function.update_of_ne (hne_om b' hb') _ _)
+      (fun _ _ _ _ => rfl) hc0.bufOld_valid ?_ hclk0
+    dsimp only [ValidEpochStage, s1, FastState.rebSliceIdx, FastState.rebRole,
+      FastState.oldEp] at hoe0 ⊢
+    simp only [hs2_0, Nat.reduceEqDiff, ↓reduceIte, hdc0, hdb0, hbkt0, hls0, hoe0,
+      Function.update_self, Nat.min_zero]
+    exact ⟨hd1, hd2', hd3, hd4, hd5', hd6, fun _ => ⟨Or.inl ⟨trivial, trivial⟩,
+      fun _ hl => absurd hl (Nat.not_lt_zero _), fun _ => none,
+      validWhpSlice_zero _ 0 _,
+      SliceMapRel.empty_of_not _ _ 0 fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
   unfold epochTickStage2 epochTickStage2PostScan; dsimp only
   rw [ite_eq_left hd2]
   set b := fs.dirtyBuckets fs.dirtyIdx
   have hb : b < numBucketsWhp n_max := hd3 _ hd2
-  obtain ⟨hlr_b, hor_b, hne_b⟩ := hc.roles_valid b hb
-  have hrr_b : fs.rebRole b < 3 ∧ fs.rebRole b ≠ fs.liveRole b ∧
-      fs.rebRole b ≠ fs.overmarsRole b := by
-    dsimp only [FastState.rebRole]; omega
+  obtain ⟨_, hor_b, _⟩ := hc.roles_valid b hb
+  obtain ⟨hrr_b, hne_live_r, hne_om_r⟩ := rebSlice_disjoint hc hb
   set rIdx := fs.rebSliceIdx b
-  have hne_live_r : ∀ b' < numBucketsWhp n_max, fs.liveSliceIdx b' ≠ rIdx := by
-    intro b' hb'; dsimp only [FastState.liveSliceIdx, rIdx, FastState.rebSliceIdx]
-    by_cases hbb : b' = b
-    · subst hbb; omega
-    · intro heq; exact hbb (sliceIdx_inj (hc.roles_valid b' hb').1 hrr_b.1 heq).1
-  have hne_om_r : ∀ b' < numBucketsWhp n_max, fs.overmarsSliceIdx b' ≠ rIdx := by
-    intro b' hb'; dsimp only [FastState.overmarsSliceIdx, rIdx, FastState.rebSliceIdx]
-    by_cases hbb : b' = b
-    · subst hbb; omega
-    · intro heq; exact hbb (sliceIdx_inj (hc.roles_valid b' hb').2.1 hrr_b.1 heq).1
   by_cases hcs_lt : fs.rebCandSalt < sMaxWhp c n_max
   · rw [ite_eq_left hcs_lt]
     obtain ⟨hcur_r, hinj_r, rm0, hvr0, hrr0⟩ := hreb hcs_lt
@@ -265,48 +285,16 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
       ⟨sl_c, cur_c, ins_c, hscan_c⟩ | ⟨sl', ins', rm', hscan_ok, hins_le', hinj', hv', hrr'⟩
     · -- Fingerprint collision detected during the 16-step scan: reset `rIdx` and bump `rebCandSalt`
       rw [hscan_c]
-      dsimp only
+      dsimp only [FastState.rebSliceIdx, FastState.rebRole, rIdx, b]
       rw [ite_eq_left (by decide)]
-      refine step_of_inLiveTree_eq hc hom rfl hc.epochClock_lt
-        hc.rebStage_le rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        (fun b' hb' => by
-          change Function.update (Function.update fs.slices rIdx sl_c) rIdx
-            (resetBTreeSlice (Function.update fs.slices rIdx sl_c rIdx))
-            (fs.liveSliceIdx b') = fs.slices (fs.liveSliceIdx b')
-          rw [Function.update_idem]
-          exact Function.update_of_ne (hne_live_r b' hb') _ _)
-        (fun b' hb' => by
-          change Function.update (Function.update fs.slices rIdx sl_c) rIdx
-            (resetBTreeSlice (Function.update fs.slices rIdx sl_c rIdx))
-            (fs.overmarsSliceIdx b') = fs.slices (fs.overmarsSliceIdx b')
-          rw [Function.update_idem]
-          exact Function.update_of_ne (hne_om_r b' hb') _ _)
-        (fun _ _ _ _ => rfl)
-        (by dsimp only [FastState.oldEp]; rw [ite_eq_left (by omega : fs.rebStage ≤ 3)]; exact hbo)
-        ?_ rfl
-      dsimp only [ValidEpochStage]
-      rw [ite_eq_right (by omega : ¬(fs.rebStage = 0)),
-        ite_eq_right (by omega : ¬(fs.rebStage = 1)), ite_eq_left hs2]
-      refine ⟨hd1, hd2, hd3, hd4, hd5, hd6, fun _ => ⟨Or.inl ⟨rfl, rfl⟩,
-        fun _ hl => absurd (hl.trans_le (Nat.min_le_right _ _)) (Nat.not_lt_zero _),
-        fun _ => none, ?_,
-        by
-          rw [Nat.min_zero]
-          exact SliceMapRel.empty_of_not _ _ 0 fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
-      change ValidWhpSlice n_max 0
-        (Function.update (Function.update fs.slices rIdx sl_c) rIdx
-          (resetBTreeSlice (Function.update fs.slices rIdx sl_c rIdx)) rIdx) (fun _ => none)
-      rw [Function.update_idem, Function.update_self, Function.update_self]
-      exact validWhpSlice_zero _ 0 _
+      simpa only [Function.update_idem, Function.update_self, FastState.rebSliceIdx,
+        FastState.rebRole] using
+        reset_step fs.dirtyIdx (fs.rebCandSalt + 1) sl_c
+          hc hom hs2 rfl rfl rfl rfl rfl rfl hd2 hd5
     · -- Clean 16-step scan (`rebCollision = 0`)
       rw [hscan_ok]
       dsimp only
-      have hc0_scan : ¬(({ fs with
-          slices := Function.update fs.slices rIdx sl'
-          rebScanCursor := fs.rebScanCursor + 16
-          rebInsCount := ins' } : FastState).rebCollision ≠ 0) :=
-        fun h => h hc.rebCollision_zero
-      rw [ite_eq_right hc0_scan]
+      rw [ite_eq_right (not_not.mpr hc.rebCollision_zero)]
       by_cases hdone_b : fs.bktCount b ≤ fs.rebScanCursor + 16
       · -- Bucket `b` finished scanning: swap `rebRole b` into `liveRole b` and advance `dirtyIdx`
         rw [ite_eq_left hdone_b]
@@ -322,8 +310,15 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
             rebInsCount := ins' }
         set fsSw : FastState := epochTickStage2Swap b fsScan
         have hinL_sw_b : ∀ st, (inLiveTree 2 fs.oldEp 1 st = true) ↔
-            (st = 1 ∨ st = 2 + fs.oldEp) := by
-          intro st; simp [inLiveTree]
+            (st = 1 ∨ st = 2 + fs.oldEp) := fun st => by simp [inLiveTree]
+        have hst_sw : fsSw.rebStage = 2 := hs2
+        have hfp_sw : ∀ s, fsSw.fpAt c U n_max θ s = fs.fpAt c U n_max θ s :=
+          fun s => by funext b0; exact fpAt_eq_of_fields rfl rfl s b0
+        have hsw_b : fsSw.rebDoneFlag b = 1 ∧ fsSw.bktSalt b = fs.rebCandSalt ∧
+            fsSw.liveInsCount b = ins' := by simp [fsSw, epochTickStage2Swap, fsScan]
+        have hsw_o (b') (hbb : b' ≠ b) : fsSw.rebDoneFlag b' = fs.rebDoneFlag b' ∧
+            fsSw.bktSalt b' = fs.bktSalt b' ∧ fsSw.liveInsCount b' = fs.liveInsCount b' := by
+          simp [fsSw, epochTickStage2Swap, fsScan, hbb]
         have hSw_core : CoreFastInv c U V n_max θ fsSw dict :=
           { hth := hc.hth
             curEp_or := hc.curEp_or
@@ -346,115 +341,54 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
             back_free_disj := hc.back_free_disj
             pool_conservation := hc.pool_conservation
             roles_valid := fun b' hb' => by
-              dsimp only [fsSw, epochTickStage2Swap, fsScan]
-              by_cases hbb : b' = b
-              · subst hbb
-                rw [Function.update_self]
-                exact ⟨hrr_b.1, hor_b, hrr_b.2.2⟩
-              · rw [Function.update_of_ne hbb]
-                exact hc.roles_valid b' hb'
+              rcases eq_or_ne b' b with rfl | hbb
+              · simpa only [fsSw, epochTickStage2Swap, Function.update_self] using
+                  ⟨hrr_b.1, hor_b, hrr_b.2.2⟩
+              · simpa only [fsSw, epochTickStage2Swap, Function.update_of_ne hbb] using
+                  hc.roles_valid b' hb'
             bktSalt_lt := fun b' hb' => by
-              dsimp only [fsSw, epochTickStage2Swap, fsScan]
-              by_cases hbb : b' = b
-              · subst hbb; simp [hcs_lt]
-              · simp [hbb, hc.bktSalt_lt b' hb']
+              by_cases hbb : b' = b <;>
+                simp [fsSw, epochTickStage2Swap, fsScan, hbb, hcs_lt, hc.bktSalt_lt b' hb']
             live_fp_inj := fun b' hb' l₁ hl₁ l₂ hl₂ hin₁ hin₂ hfeq => by
-              have hst_eq : fsSw.rebStage = 2 := hs2
-              have hold_eq : fsSw.oldEp = fs.oldEp := rfl
-              have hls_eq : fsSw.locState = fs.locState := rfl
-              have hfp_eq : ∀ s, fsSw.fpAt c U n_max θ s = fs.fpAt c U n_max θ s :=
-                fun s => by funext b0; exact fpAt_eq_of_fields rfl rfl s b0
-              rw [hst_eq, hold_eq, hls_eq] at hin₁ hin₂
-              rw [hfp_eq] at hfeq
-              by_cases hbb : b' = b
-              · subst hbb
-                have hdf1 : fsSw.rebDoneFlag b = 1 := by
-                  dsimp only [fsSw, epochTickStage2Swap, fsScan]; simp
-                have hbs_b : fsSw.bktSalt b = fs.rebCandSalt := by
-                  dsimp only [fsSw, epochTickStage2Swap, fsScan]; simp
-                rw [hdf1] at hin₁ hin₂
-                rw [hbs_b] at hfeq
-                exact hinj' l₁ hl₁ l₂ hl₂ ((hinL_sw_b _).mp hin₁) ((hinL_sw_b _).mp hin₂) hfeq
-              · have hdf_o : fsSw.rebDoneFlag b' = fs.rebDoneFlag b' := by
-                  dsimp only [fsSw, epochTickStage2Swap, fsScan]
-                  exact Function.update_of_ne hbb _ _
-                have hbs_o : fsSw.bktSalt b' = fs.bktSalt b' := by
-                  dsimp only [fsSw, epochTickStage2Swap, fsScan]
-                  exact Function.update_of_ne hbb _ _
-                rw [hdf_o, ← hs2] at hin₁ hin₂; rw [hbs_o] at hfeq
+              rw [hst_sw] at hin₁ hin₂
+              rw [hfp_sw] at hfeq
+              rcases eq_or_ne b' b with rfl | hbb
+              · exact hinj' l₁ hl₁ l₂ hl₂ ((hinL_sw_b _).mp (hsw_b.1 ▸ hin₁))
+                  ((hinL_sw_b _).mp (hsw_b.1 ▸ hin₂)) (hsw_b.2.1 ▸ hfeq)
+              · rw [(hsw_o b' hbb).1, ← hs2] at hin₁ hin₂; rw [(hsw_o b' hbb).2.1] at hfeq
                 exact hc.live_fp_inj b' hb' l₁ hl₁ l₂ hl₂ hin₁ hin₂ hfeq
             live_valid := fun b' hb' => by
-              have hst_eq : fsSw.rebStage = 2 := hs2
-              have hold_eq : fsSw.oldEp = fs.oldEp := rfl
-              have hls_eq : fsSw.locState = fs.locState := rfl
-              have hbkt_eq : fsSw.bktCount = fs.bktCount := rfl
-              have hfp_eq : ∀ s, fsSw.fpAt c U n_max θ s = fs.fpAt c U n_max θ s :=
-                fun s => by funext b0; exact fpAt_eq_of_fields rfl rfl s b0
-              rw [hst_eq, hold_eq, hls_eq, hbkt_eq, hfp_eq]
-              by_cases hbb : b' = b
-              · subst hbb
-                have hdf1 : fsSw.rebDoneFlag b = 1 := by
-                  dsimp only [fsSw, epochTickStage2Swap, fsScan]; simp
-                have hbs_b : fsSw.bktSalt b = fs.rebCandSalt := by
-                  dsimp only [fsSw, epochTickStage2Swap, fsScan]; simp
-                have hlic_b : fsSw.liveInsCount b = ins' := by
-                  dsimp only [fsSw, epochTickStage2Swap, fsScan]; simp
-                have hl_idx : fsSw.liveSliceIdx b = rIdx := by
-                  change 3 * b + Function.update fs.liveRole b (fs.rebRole b) b =
-                    3 * b + fs.rebRole b
-                  rw [Function.update_self]
-                have hsl_b : fsSw.slices (fsSw.liveSliceIdx b) = sl' := by
-                  rw [hl_idx]
-                  dsimp only [fsSw, epochTickStage2Swap, fsScan]
-                  have hro_ne : rIdx ≠ fs.overmarsSliceIdx b := (hne_om_r b hb).symm
-                  change Function.update (Function.update fs.slices rIdx sl')
-                    (fs.overmarsSliceIdx b) _ rIdx = sl'
-                  rw [Function.update_of_ne hro_ne, Function.update_self]
-                rw [hdf1, hbs_b, hlic_b, hsl_b]
+              rw [hst_sw, hfp_sw]
+              rcases eq_or_ne b' b with rfl | hbb
+              · have hl_idx : fsSw.liveSliceIdx b = rIdx := by
+                  simp [fsSw, epochTickStage2Swap, fsScan, FastState.liveSliceIdx,
+                    FastState.rebRole, rIdx, FastState.rebSliceIdx]
+                have hsl_b : fsSw.slices (fsSw.liveSliceIdx b) = sl' :=
+                  hl_idx ▸ (Function.update_of_ne (hne_om_r b hb).symm _ _).trans
+                    (Function.update_self ..)
+                rw [hsw_b.1, hsw_b.2.1, hsw_b.2.2, hsl_b]
                 exact ⟨rm', hv', hrr'.congr (fun _ _ => rfl)
                   (fun loc _ => hinL_sw_b (fs.locState b loc))⟩
-              · obtain ⟨lm, hvl, hrl⟩ := hc.live_valid b' hb'
-                have hdf_o : fsSw.rebDoneFlag b' = fs.rebDoneFlag b' := by
-                  dsimp only [fsSw, epochTickStage2Swap, fsScan]
-                  exact Function.update_of_ne hbb _ _
-                have hbs_o : fsSw.bktSalt b' = fs.bktSalt b' := by
-                  dsimp only [fsSw, epochTickStage2Swap, fsScan]
-                  exact Function.update_of_ne hbb _ _
-                have hlic_o : fsSw.liveInsCount b' = fs.liveInsCount b' := by
-                  dsimp only [fsSw, epochTickStage2Swap, fsScan]
-                  exact Function.update_of_ne hbb _ _
-                have hne_om_b : fs.liveSliceIdx b' ≠ fs.overmarsSliceIdx b := by
-                  dsimp only [FastState.liveSliceIdx, FastState.overmarsSliceIdx]
-                  intro heq
-                  exact hbb (sliceIdx_inj (hc.roles_valid b' hb').1 hor_b heq).1
-                have hl_idx : fsSw.liveSliceIdx b' = fs.liveSliceIdx b' := by
-                  dsimp only [fsSw, epochTickStage2Swap, fsScan, FastState.liveSliceIdx]
-                  rw [Function.update_of_ne hbb]
+              · have hl_idx : fsSw.liveSliceIdx b' = fs.liveSliceIdx b' := by
+                  simp [fsSw, epochTickStage2Swap, fsScan, FastState.liveSliceIdx, hbb]
                 have hsl_o :
                     fsSw.slices (fsSw.liveSliceIdx b') = fs.slices (fs.liveSliceIdx b') := by
                   rw [hl_idx]
-                  change Function.update (Function.update fs.slices rIdx sl')
-                    (fs.overmarsSliceIdx b) _ (fs.liveSliceIdx b') = _
-                  rw [Function.update_of_ne hne_om_b, Function.update_of_ne (hne_live_r b' hb')]
+                  exact (Function.update_of_ne
+                    (sliceIdx_ne (hc.roles_valid b' hb').1 hor_b fun h => absurd h hbb) _ _).trans
+                      (Function.update_of_ne (hne_live_r b' hb') _ _)
+                obtain ⟨hdf_o, hbs_o, hlic_o⟩ := hsw_o b' hbb
                 rw [hdf_o, hbs_o, hlic_o, hsl_o, ← hs2]
-                exact ⟨lm, hvl, hrl⟩
+                exact hc.live_valid b' hb'
             rKey_buf_inj := hc.rKey_buf_inj
             bufCur_valid := hc.bufCur_valid
-            bufOld_valid := by
-              have hst_sw : fsSw.rebStage = fs.rebStage := rfl
-              rw [hst_sw, ite_eq_left (by omega : fs.rebStage ≤ 3)]
-              exact hbo }
+            bufOld_valid := hc.bufOld_valid }
         have hSw_om : ∀ b' < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fsSw b' := by
           intro b' hb'
-          by_cases hbb : b' = b
-          · subst hbb
-            left
-            dsimp only [fsSw, epochTickStage2Swap, fsScan]
-            simp [hins'_lt5]
-          · have hne_om2 : fs.overmarsSliceIdx b' ≠ fs.overmarsSliceIdx b := by
-              dsimp only [FastState.overmarsSliceIdx]
-              intro heq
-              exact hbb (sliceIdx_inj (hc.roles_valid b' hb').2.1 hor_b heq).1
+          rcases eq_or_ne b' b with rfl | hbb
+          · exact .inl (by simp [fsSw, epochTickStage2Swap, fsScan, hins'_lt5])
+          · have hne_om2 : fs.overmarsSliceIdx b' ≠ fs.overmarsSliceIdx b :=
+              sliceIdx_ne (hc.roles_valid b' hb').2.1 hor_b fun h => absurd h hbb
             have hu_ne : ∀ (f : ℕ → ℕ) v, Function.update f b v b' = f b' :=
               fun _ _ => Function.update_of_ne hbb _ _
             refine (hom b' hb').of_eq_on
@@ -462,8 +396,6 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
                   rw [Function.update_of_ne hbb]; exact fpAt_eq_of_fields rfl rfl _ _)
               rfl rfl (hu_ne _ _) rfl rfl (hu_ne _ _) (hu_ne _ _) (hu_ne _ _) (hu_ne _ _)
               (by
-                have ho_idx : fsSw.overmarsSliceIdx b' = fs.overmarsSliceIdx b' := rfl
-                rw [ho_idx]
                 change Function.update (Function.update fs.slices rIdx sl')
                   (fs.overmarsSliceIdx b) _ (fs.overmarsSliceIdx b') = _
                 rw [Function.update_of_ne hne_om2, Function.update_of_ne (hne_om_r b' hb')])
@@ -472,11 +404,8 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
             (fs.dirtyIdx + 1 ≤ j → fsSw.rebDoneFlag (fs.dirtyBuckets j) = 0) := by
           intro j hj
           dsimp only [fsSw, epochTickStage2Swap, fsScan]
-          by_cases hjd : j = fs.dirtyIdx
-          · subst hjd
-            change (fs.dirtyIdx < fs.dirtyIdx + 1 → Function.update fs.rebDoneFlag b 1 b = 1) ∧
-              (fs.dirtyIdx + 1 ≤ fs.dirtyIdx → Function.update fs.rebDoneFlag b 1 b = 0)
-            rw [Function.update_self]; exact ⟨fun _ => rfl, fun h => by omega⟩
+          rcases eq_or_ne j fs.dirtyIdx with rfl | hjd
+          · simp [b]
           · have hdb_ne : fs.dirtyBuckets j ≠ b := fun heq => hjd (hd4 j hj fs.dirtyIdx hd2 heq)
             rw [Function.update_of_ne hdb_ne]
             exact ⟨fun hlt => (hd5 j hj).1 (by omega), fun hge => (hd5 j hj).2 (by omega)⟩
@@ -484,16 +413,15 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
         have hdc_sw : fsSw.dirtyCount = fs.dirtyCount := rfl
         by_cases hall_done : fsSw.dirtyCount ≤ fs.dirtyIdx + 1
         · rw [ite_eq_left hall_done]
+          have hbo := hc.bufOld_valid
+          simp only [hs2, Nat.reduceLeDiff, ↓reduceIte] at hbo
           refine step_of_inLiveTree_eq hSw_core hSw_om rfl hc.epochClock_lt
-            (show 3 ≤ 5 by decide) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+            (Nat.le_add_left 3 2) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
             rfl rfl rfl (fun _ _ => rfl) (fun _ _ => rfl)
             (fun b' hb' loc hloc => by
-              have hst_sw : fsSw.rebStage = 2 := hs2
-              have hold_sw : fsSw.oldEp = fs.oldEp := rfl
-              have hls_sw : fsSw.locState = fs.locState := rfl
-              change inLiveTree 3 fsSw.oldEp (fsSw.rebDoneFlag b') (fsSw.locState b' loc) =
-                inLiveTree fsSw.rebStage fsSw.oldEp (fsSw.rebDoneFlag b') (fsSw.locState b' loc)
-              rw [hst_sw, hold_sw, hls_sw]
+              change inLiveTree 3 fs.oldEp (fsSw.rebDoneFlag b') (fs.locState b' loc) =
+                inLiveTree fsSw.rebStage fs.oldEp (fsSw.rebDoneFlag b') (fs.locState b' loc)
+              rw [hst_sw]
               by_cases hst : fs.locState b' loc = 2 + fs.oldEp
               · obtain ⟨j, hj, hdb_j⟩ := hd6 b' hb' loc hloc hst
                 have hdf1 : fsSw.rebDoneFlag b' = 1 :=
@@ -501,60 +429,15 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
                 simp [inLiveTree, hst, hdf1]
               · simp [inLiveTree, beq_false_of_ne hst])
             (by
-              dsimp only [FastState.oldEp]
-              simp only [show (3 : ℕ) ≤ 3 by decide, ↓reduceIte]
+              simp only [FastState.oldEp, le_refl, ↓reduceIte]
               exact hbo) ?_ rfl
-          dsimp only [ValidEpochStage]
-          simp only [show ¬(3 = 0) by decide, show ¬(3 = 1) by decide, show ¬(3 = 2) by decide,
-            ↓reduceIte]
+          simp only [ValidEpochStage, Nat.reduceEqDiff, ↓reduceIte]
           exact ⟨Nat.zero_le _, fun _ h => absurd h (Nat.not_lt_zero _)⟩
         · rw [ite_eq_right hall_done]
-          have hnxt_lt : fs.dirtyIdx + 1 < fs.dirtyCount := by rw [hdc_sw] at hall_done; omega
-          set bNext := fsSw.dirtyBuckets (fs.dirtyIdx + 1)
-          have hbNext : bNext < numBucketsWhp n_max := hd3 _ hnxt_lt
-          set rIdxNext := fsSw.rebSliceIdx bNext
-          obtain ⟨hlr_n, hor_n, hne_n⟩ := hSw_core.roles_valid bNext hbNext
-          have hrr_n : fsSw.rebRole bNext < 3 ∧ fsSw.rebRole bNext ≠ fsSw.liveRole bNext ∧
-              fsSw.rebRole bNext ≠ fsSw.overmarsRole bNext := by
-            dsimp only [FastState.rebRole]; omega
-          have hne_live_n : ∀ b' < numBucketsWhp n_max, fsSw.liveSliceIdx b' ≠ rIdxNext := by
-            intro b' hb'; dsimp only [FastState.liveSliceIdx, rIdxNext, FastState.rebSliceIdx]
-            by_cases hbb : b' = bNext
-            · subst hbb; omega
-            · intro heq; exact hbb (sliceIdx_inj (hSw_core.roles_valid b' hb').1 hrr_n.1 heq).1
-          have hne_om_n : ∀ b' < numBucketsWhp n_max, fsSw.overmarsSliceIdx b' ≠ rIdxNext := by
-            intro b' hb'; dsimp only [FastState.overmarsSliceIdx, rIdxNext, FastState.rebSliceIdx]
-            by_cases hbb : b' = bNext
-            · subst hbb; omega
-            · intro heq; exact hbb (sliceIdx_inj (hSw_core.roles_valid b' hb').2.1 hrr_n.1 heq).1
-          refine step_of_inLiveTree_eq hSw_core hSw_om rfl hc.epochClock_lt
-            hc.rebStage_le rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-            (fun b' hb' => Function.update_of_ne (hne_live_n b' hb') _ _)
-            (fun b' hb' => Function.update_of_ne (hne_om_n b' hb') _ _)
-            (fun _ _ _ _ => rfl)
-            (by
-              have hst_sw : ({ fsSw with
-                  slices := Function.update fsSw.slices rIdxNext
-                    (resetBTreeSlice (fsSw.slices rIdxNext)) } : FastState).rebStage =
-                  fs.rebStage := rfl
-              rw [hst_sw, ite_eq_left (by omega : fs.rebStage ≤ 3)]
-              exact hbo) ?_ rfl
-          dsimp only [ValidEpochStage]
-          have hs2_sw : fsSw.rebStage = 2 := hs2
-          rw [ite_eq_right (by rw [hs2_sw]; decide), ite_eq_right (by rw [hs2_sw]; decide),
-            ite_eq_left hs2_sw]
-          refine ⟨hd1, hnxt_lt, hd3, hd4, hd5_Sw, hd6, fun _ => ⟨Or.inl ⟨rfl, rfl⟩,
-            fun _ hl => absurd (hl.trans_le (Nat.min_le_right _ _)) (Nat.not_lt_zero _),
-            fun _ => none, ?_,
-            by
-              change SliceMapRel _ _ (min _ 0) _
-              rw [Nat.min_zero]
-              exact SliceMapRel.empty_of_not _ _ 0 fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
-          change ValidWhpSlice n_max 0
-            (Function.update fsSw.slices rIdxNext (resetBTreeSlice (fsSw.slices rIdxNext)) rIdxNext)
-            (fun _ => none)
-          rw [Function.update_self]
-          exact validWhpSlice_zero _ 0 _
+          exact reset_step (fs.dirtyIdx + 1) 0
+            (fsSw.slices (fsSw.rebSliceIdx (fsSw.dirtyBuckets (fs.dirtyIdx + 1))))
+            hSw_core hSw_om hst_sw rfl rfl rfl rfl rfl rfl
+            (by rw [hdc_sw] at hall_done; omega) hd5_Sw
       · -- Bucket `b` still scanning (`fs.rebScanCursor + 16 < fs.bktCount b`)
         rw [ite_eq_right hdone_b]
         have hcur_lt_b : fs.rebScanCursor + 16 < fs.bktCount b := Nat.lt_of_not_le hdone_b
@@ -563,34 +446,23 @@ theorem epochTickStage2_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
           rfl rfl rfl rfl
           (fun b' hb' => Function.update_of_ne (hne_live_r b' hb') _ _)
           (fun b' hb' => Function.update_of_ne (hne_om_r b' hb') _ _)
-          (fun _ _ _ _ => rfl)
-          (by
-            dsimp only [FastState.oldEp]
-            rw [ite_eq_left (by omega : fs.rebStage ≤ 3)]
-            exact hbo)
-          ?_ rfl
-        dsimp only [ValidEpochStage]
-        rw [ite_eq_right (by omega : ¬(fs.rebStage = 0)),
-          ite_eq_right (by omega : ¬(fs.rebStage = 1)), ite_eq_left hs2]
+          (fun _ _ _ _ => rfl) hc.bufOld_valid ?_ rfl
+        simp only [ValidEpochStage, hs2, Nat.reduceEqDiff, ↓reduceIte]
         have hfp_eq : ({ fs with
             slices := Function.update fs.slices rIdx sl'
             rebScanCursor := fs.rebScanCursor + 16
             rebInsCount := ins' } : FastState).fpAt c U n_max θ fs.rebCandSalt b =
             fs.fpAt c U n_max θ fs.rebCandSalt b := fpAt_eq_of_fields rfl rfl _ _
-        refine ⟨hd1, hd2, hd3, hd4, hd5, hd6, fun _ => ⟨?_, ?_, rm', ?_, ?_⟩⟩
-        · right
-          refine ⟨by omega, hcur_lt_b, ?_⟩
-          rcases hcur_r with ⟨hc0, hi0⟩ | ⟨_, _, hins_le⟩ <;> omega
-        · rw [hfp_eq]; exact hinj'
-        · change ValidWhpSlice n_max ins' (Function.update fs.slices rIdx sl' rIdx) rm'
-          rw [Function.update_self]; exact hv'
-        · rw [hfp_eq]; exact hrr'
+        refine ⟨hd1, hd2, hd3, hd4, hd5, hd6, fun _ =>
+          ⟨Or.inr ⟨by omega, hcur_lt_b,
+            by rcases hcur_r with ⟨_, _⟩ | ⟨_, _, _⟩ <;> omega⟩,
+           hfp_eq ▸ hinj', rm', ?_, hfp_eq ▸ hrr'⟩⟩
+        change ValidWhpSlice n_max ins' (Function.update fs.slices rIdx sl' rIdx) rm'
+        rwa [Function.update_self]
   · -- Exhausted `sMaxWhp`: `epochTickStage2` is a no-op (`fs1 = fs`), vacuous in `ValidEpochStage`
     rw [ite_eq_right hcs_lt]
     refine ⟨hc, hom, ?_, rfl⟩
-    dsimp only [ValidEpochStage]
-    rw [ite_eq_right (by omega : ¬(fs.rebStage = 0)),
-      ite_eq_right (by omega : ¬(fs.rebStage = 1)), ite_eq_left hs2]
+    simp only [ValidEpochStage, hs2, Nat.reduceEqDiff, ↓reduceIte]
     exact ⟨hd1, hd2, hd3, hd4, hd5, hd6, fun h => absurd h hcs_lt⟩
 
 

@@ -8,7 +8,9 @@ module
 -- upstream: candidate (addition to `Cslib/Probability/PMF.lean`)
 
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Failure of a continuation after a bad first stage
@@ -21,6 +23,8 @@ complement; it replaces the recurring split of `∑' a, p a * (kernel a).toOuter
 
 ## Main results
 
+* `Cslib.Probability.PMF.toOuterMeasure_bind_le_add_of_le`: compare two continuations off a bad
+  first-stage event, retaining their pointwise slack.
 * `Cslib.Probability.PMF.toOuterMeasure_bind_le_add`: the failure bound for a bad first stage.
 -/
 
@@ -40,5 +44,24 @@ theorem toOuterMeasure_bind_le_add (p : PMF α) (kernel : α → PMF β) (bad : 
     (hstep : ∀ a ∈ p.support, a ∉ bad → (kernel a).toOuterMeasure event ≤ error) :
     (p.bind kernel).toOuterMeasure event ≤ p.toOuterMeasure bad + error := by
   simpa only [compl_compl] using toOuterMeasure_bind_failure_le p kernel badᶜ event error hstep
+
+/-- Compare two randomized continuations after the same first stage. On supported outcomes
+outside `bad`, pay the pointwise slack `δ`; outside that guarantee, pay the mass of `bad`. -/
+theorem toOuterMeasure_bind_le_add_of_le {γ : Type*} (μ : PMF α) (f : α → PMF β) (g : α → PMF γ)
+    (a : Set β) (b : Set γ) (bad : Set α) (δ : ℝ≥0∞)
+    (h : ∀ x ∈ μ.support, x ∉ bad → (f x).toOuterMeasure a ≤ (g x).toOuterMeasure b + δ) :
+    (μ.bind f).toOuterMeasure a ≤ (μ.bind g).toOuterMeasure b + δ + μ.toOuterMeasure bad := by
+  classical
+  simp only [PMF.toOuterMeasure_bind_apply]
+  calc _ ≤ ∑' x, μ x * ((g x).toOuterMeasure b + δ + if x ∈ bad then 1 else 0) := by
+          apply tsum_mul_mono_support
+          intro x hx
+          by_cases hb : x ∈ bad
+          · simp only [hb, ↓reduceIte]
+            exact (toOuterMeasure_le_one _ _).trans le_add_self
+          · simpa [hb] using h x hx hb
+       _ = _ := by
+          rw [toOuterMeasure_eq_tsum_mul_indicator]
+          simp only [mul_add, tsum_add, tsum_mul_const, Set.indicator_apply, Pi.one_apply]
 
 end Cslib.Probability.PMF

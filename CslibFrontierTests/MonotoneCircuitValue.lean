@@ -65,7 +65,7 @@ example (w : List Bool) : copySpec.machine.run (frame w) (copySpec.rounds w.leng
   simpa [CircuitValue.WriterSpec.output, copySpec] using copySpec.run_machine w
 
 /-- The generic writer's space hypotheses are realized by this concrete instance. -/
-example : ComputableInLogSpace id (encFramed encBits) encBits := by
+example : ComputableInLogSpace id (encDelimited encBits) encBits := by
   refine copySpec.computableInLogSpace (fun w => by
     simp [CircuitValue.WriterSpec.output, copySpec])
     (ComputableInSpace.budget_const (encB := encNat) 0)

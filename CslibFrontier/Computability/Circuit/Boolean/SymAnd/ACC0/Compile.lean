@@ -145,10 +145,8 @@ private theorem nestedMod_eq_foldl_reverse (mods : List ℕ) (z : ℕ) :
   simp only [SymOutParam.nestedMod, List.foldl_reverse]
 
 private theorem foldl_mod_le (mods : List ℕ) (z : ℕ) :
-    mods.foldl (fun acc M => acc % M) z ≤ z := by
-  induction mods generalizing z with
-  | nil => exact le_rfl
-  | cons M ms ih => exact (ih (z % M)).trans (Nat.mod_le z M)
+    mods.foldl (fun acc M => acc % M) z ≤ z :=
+  mods.foldlRecOn (motive := (· ≤ z)) _ le_rfl (fun acc hacc M _ => (Nat.mod_le acc M).trans hacc)
 
 /-- Evaluating `SymOutParam.eval` is polynomial-time in the binary encodings of `p` and `z`. -/
 theorem SymOutParam.computableInPolyTime_eval :
@@ -272,10 +270,8 @@ private theorem posMod_eq_of_pos {M : ℕ} (hM : 0 < M) : posMod M = M := by
 
 private theorem foldl_mod_posMod_le {α : Type*} (M : ℕ) (step : ℕ → α → ℕ)
     (l : List α) {init : ℕ} (hi : init ≤ posMod M) :
-    l.foldl (fun acc x => step acc x % posMod M) init ≤ posMod M := by
-  induction l generalizing init with
-  | nil => exact hi
-  | cons _ _ ih => exact ih (Nat.mod_lt _ (posMod_pos M)).le
+    l.foldl (fun acc x => step acc x % posMod M) init ≤ posMod M :=
+  l.foldlRecOn (motive := (· ≤ posMod M)) _ hi (fun _ _ _ _ => (Nat.mod_lt _ (posMod_pos M)).le)
 
 private theorem size_le_size_add_one_of_le_posMod {a M : ℕ} (h : a ≤ posMod M) :
     a.size ≤ M.size + 1 := by
@@ -297,16 +293,9 @@ private def depthStep (depths : List ℕ) (gate : Unbounded.ExtOp × List ℕ) :
   let d := (gate.2.map fun w => depths.getD w 0).foldl max 0 + 1
   depths ++ [d]
 
-private theorem foldl_max_list_eq_fin_foldl {m : ℕ} (f : Fin m → ℕ) (init : ℕ) :
-    (List.ofFn f).foldl max init = Fin.foldl m (fun acc i => max acc (f i)) init := by
-  induction m generalizing init with
-  | zero => simp
-  | succ m ih =>
-    rw [List.ofFn_succ, List.foldl_cons, ih, Fin.foldl_succ]
-
 private theorem foldl_depthStep_program {n g : ℕ} (P : Program Unbounded.extSignature n g) :
     P.code.foldl depthStep (List.replicate n 0) =
-      List.ofFn (fun i : Fin (n + g) => P.wireDepths (Wire.ofNat i.1 i.2)) := by
+      List.ofFn (fun i : Fin (n + g) => P.wireDepths (Wire.ofNat i.val i.isLt)) := by
   induction P with
   | empty =>
     refine List.ext_getElem (by simp) fun i hi1 hi2 => ?_
@@ -318,7 +307,7 @@ private theorem foldl_depthStep_program {n g : ℕ} (P : Program Unbounded.extSi
   | @gate g P line ih =>
     rw [Program.code_gate, List.foldl_append, ih, List.foldl_cons, List.foldl_nil, depthStep]
     have hmap : (line.code.2.map fun w =>
-        (List.ofFn fun i : Fin (n + g) => P.wireDepths (Wire.ofNat i.1 i.2)).getD w 0) =
+        (List.ofFn fun i : Fin (n + g) => P.wireDepths (Wire.ofNat i.val i.isLt)).getD w 0) =
         List.ofFn fun a => P.wireDepths (line.wires a) := by
       simp only [Line.code, List.map_ofFn, Function.comp_def]
       refine List.ext_getElem (by simp) fun a ha1 ha2 => ?_
@@ -326,9 +315,9 @@ private theorem foldl_depthStep_program {n g : ℕ} (P : Program Unbounded.extSi
       have hlt : (line.wires ⟨a, by simpa using ha1⟩).toNat < n + g := Wire.toNat_lt _
       rw [List.getD_eq_getElem _ 0 (by simpa using hlt), List.getElem_ofFn, Wire.ofNat_toNat]
     have hd : (line.code.2.map fun w =>
-        (List.ofFn fun i : Fin (n + g) => P.wireDepths (Wire.ofNat i.1 i.2)).getD w 0).foldl
+        (List.ofFn fun i : Fin (n + g) => P.wireDepths (Wire.ofNat i.val i.isLt)).getD w 0).foldl
         max 0 + 1 = line.depth P.wireDepths := by
-      rw [hmap, foldl_max_list_eq_fin_foldl]
+      rw [hmap, List.ofFn_eq_map, List.foldl_map, ← Fin.foldl_eq_finRange_foldl]
       rfl
     rw [hd]
     refine List.ext_getElem (by simp) fun i hi1 hi2 => ?_
@@ -495,8 +484,6 @@ theorem computableInPolyTime_extCircuit_depth :
 
 section Internals
 
-attribute [local irreducible] Turing.MultiTapeTM.ComputableInPolyTime
-
 /-- Op tag of an extended operation: `0` = NOT, `1` = AND, `2` = OR, `3` = `MOD_m` gate. -/
 private def extOpTag : Unbounded.ExtOp → ℕ
   | .ac .not => 0
@@ -638,7 +625,7 @@ private theorem seedPowsForSeed_spec {w : ℕ} (hw : w ≠ 0) (nWire : ℕ) {r :
   have hone : fieldOfBits (BinaryField.basis hw) oneBits = 1 := by
     have hget : ∀ u : Fin w, oneBits.getD u false = ([true] : List Bool).getD u false := by
       intro u
-      rcases Nat.eq_zero_or_pos u.1 with hu | hu
+      rcases Nat.eq_zero_or_pos u.val with hu | hu
       · simp [oneBits, hu]
       · obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hu.ne'
         simp [oneBits, hk]
@@ -652,7 +639,7 @@ private theorem seedPowsForSeed_spec {w : ℕ} (hw : w ≠ 0) (nWire : ℕ) {r :
     apply (BinaryField.equivBits hw).injective
     ext j
     rw [equivBits_fieldOfBits hw rBits j]
-    have hjlt : j.1 < rBits.length := by simp [rBits]
+    have hjlt : j.val < rBits.length := by simp [rBits]
     have h1 : BinaryField.equivBits hw ((BinaryField.equivFin hw).symm ⟨r, hr⟩) =
         (BitString.equivFin w).symm ⟨r, hr⟩ := by
       simp [BinaryField.equivFin]
@@ -2348,19 +2335,19 @@ private theorem slotToNat_injective :
   · have := i₂.isLt; omega
   · have := k₂.isLt; omega
   · have h1 := p₁.isLt; have h2 := p₂.isLt; have h3 := j₁.isLt; have h4 := j₂.isLt
-    have hrem1 : p₁.1 * (m + 1) + j₁.1 < (m + 1) * (m + 1) := by nlinarith
-    have hrem2 : p₂.1 * (m + 1) + j₂.1 < (m + 1) * (m + 1) := by nlinarith
-    have hoff : k₁.1 * ((m + 1) * (m + 1)) + (p₁.1 * (m + 1) + j₁.1) =
-        k₂.1 * ((m + 1) * (m + 1)) + (p₂.1 * (m + 1) + j₂.1) := by omega
-    have hk : k₁.1 = k₂.1 := by
+    have hrem1 : p₁.val * (m + 1) + j₁.val < (m + 1) * (m + 1) := by nlinarith
+    have hrem2 : p₂.val * (m + 1) + j₂.val < (m + 1) * (m + 1) := by nlinarith
+    have hoff : k₁.val * ((m + 1) * (m + 1)) + (p₁.val * (m + 1) + j₁.val) =
+        k₂.val * ((m + 1) * (m + 1)) + (p₂.val * (m + 1) + j₂.val) := by omega
+    have hk : k₁.val = k₂.val := by
       have hdiv := congrArg (· / ((m + 1) * (m + 1))) hoff
       have hmpos : 0 < (m + 1) * (m + 1) := by positivity
       rwa [hmul_div _ _ _ hmpos hrem1, hmul_div _ _ _ hmpos hrem2] at hdiv
-    have hrem : p₁.1 * (m + 1) + j₁.1 = p₂.1 * (m + 1) + j₂.1 := by nlinarith
-    have hp : p₁.1 = p₂.1 := by
+    have hrem : p₁.val * (m + 1) + j₁.val = p₂.val * (m + 1) + j₂.val := by nlinarith
+    have hp : p₁.val = p₂.val := by
       have hdiv := congrArg (· / (m + 1)) hrem
       rwa [hmul_div _ _ _ (Nat.succ_pos m) h3, hmul_div _ _ _ (Nat.succ_pos m) h4] at hdiv
-    have hj : j₁.1 = j₂.1 := by nlinarith
+    have hj : j₁.val = j₂.val := by nlinarith
     exact congrArg Sum.inr (Prod.ext (Fin.ext hk) (Prod.ext (Fin.ext hp) (Fin.ext hj)))
 
 private noncomputable def slotEquiv (n g m ℓ : ℕ) :
@@ -2374,6 +2361,11 @@ private noncomputable def slotEquiv (n g m ℓ : ℕ) :
 
 private theorem slotEquiv_val (t : Seed ℓ × Slot n g m) :
     (slotEquiv n g m ℓ t).val = slotToNat t := rfl
+
+private theorem slotToNat_slotEquiv_symm {a : ℕ}
+    (ha : a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1)))) :
+    slotToNat ((slotEquiv n g m ℓ).symm ⟨a, ha⟩) = a :=
+  congrArg Fin.val ((slotEquiv n g m ℓ).apply_symm_apply ⟨a, ha⟩)
 
 private theorem card_seed_slot_eq (n g m ℓ : ℕ) :
     Fintype.card (Seed ℓ × Slot n g m) = 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1))) := by
@@ -2396,11 +2388,19 @@ private theorem card_decodeIdxSet {S : List ℕ} (hnd : S.Nodup)
       (fun t ht => List.mem_toFinset.2 (mem_decodeIdxSet.1 ht))
       (fun a _ b _ h => slotToNat_injective h) fun a ha => ?_
     have haS := List.mem_toFinset.1 ha
-    have hval : slotToNat ((slotEquiv n g m ℓ).symm ⟨a, hlt a haS⟩) = a := by
-      simpa only [slotEquiv_val] using
-        congrArg Fin.val ((slotEquiv n g m ℓ).apply_symm_apply ⟨a, hlt a haS⟩)
+    have hval := slotToNat_slotEquiv_symm (hlt a haS)
     exact ⟨(slotEquiv n g m ℓ).symm ⟨a, hlt a haS⟩, mem_decodeIdxSet.2 (hval.symm ▸ haS), hval⟩
   rw [hbij, List.toFinset_card_of_nodup hnd]
+
+/-- Index lists below the slot count that decode to the same set have the same elements. -/
+private theorem mem_iff_of_decodeIdxSet_eq {u₁ u₂ : List ℕ}
+    (h₁ : ∀ a ∈ u₁, a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1))))
+    (h₂ : ∀ a ∈ u₂, a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1))))
+    (heq : decodeIdxSet n g m ℓ u₁ = decodeIdxSet n g m ℓ u₂) (a : ℕ) : a ∈ u₁ ↔ a ∈ u₂ := by
+  by_cases ha : a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1)))
+  · simpa only [mem_decodeIdxSet, slotToNat_slotEquiv_symm] using
+      Finset.ext_iff.1 heq ((slotEquiv n g m ℓ).symm ⟨a, ha⟩)
+  · exact iff_of_false (fun h => ha (h₁ a h)) (fun h => ha (h₂ a h))
 
 /-- Decode a weighted gate list `W` into a `Multiset (Finset (Seed ℓ × Slot n g m))`. -/
 private noncomputable def decodeWList (n g m ℓ : ℕ) (W : List WGate) :
@@ -2461,47 +2461,24 @@ private theorem subsetsUpToCapped_uncapped {N D U : ℕ} (hU : (N + 1) ^ D ≤ U
       (∀ s ∈ L, s.Pairwise (· < ·) ∧ s.length ≤ k ∧ ∀ a ∈ s, a < N) →
       L.length ≤ #{S : Finset (Fin N) | #S ≤ k} := by
     intro L k hnd hL
-    have hinj : ∀ s₁ ∈ L, ∀ s₂ ∈ L,
-        (s₁.toFinset.subtype fun a => a < N) = (s₂.toFinset.subtype fun a => a < N) → s₁ = s₂ := by
-      intro s₁ hs₁ s₂ hs₂ heq
-      have hset : s₁.toFinset = s₂.toFinset := by
-        ext a
-        by_cases ha : a < N
-        · have := Finset.ext_iff.1 heq ⟨a, ha⟩
-          simpa using this
-        · exact iff_of_false (fun h => ha ((hL s₁ hs₁).2.2 a (List.mem_toFinset.1 h)))
-            (fun h => ha ((hL s₂ hs₂).2.2 a (List.mem_toFinset.1 h)))
-      have hperm : s₁.Perm s₂ := (List.toFinset_eq_iff_perm_dedup.1 hset).trans
-        (by rw [(hL s₂ hs₂).1.nodup.dedup]) |> fun h =>
-        (by rw [(hL s₁ hs₁).1.nodup.dedup] at h; exact h)
-      exact List.Perm.eq_of_pairwise (fun _ _ _ _ h1 h2 => absurd (h1.trans h2) (lt_irrefl _))
-        (hL s₁ hs₁).1 (hL s₂ hs₂).1 hperm
     have hcard : L.length = (L.toFinset).card := (List.toFinset_card_of_nodup hnd).symm
     rw [hcard]
-    refine Finset.card_le_card_of_injOn (fun s => Finset.univ.filter fun i : Fin N => i.1 ∈ s)
+    refine Finset.card_le_card_of_injOn (fun s => Finset.univ.filter fun i : Fin N => i.val ∈ s)
       (fun s hs => ?_) (fun s₁ hs₁ s₂ hs₂ heq => ?_)
     · have hs' := List.mem_toFinset.1 hs
       refine Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_⟩
-      calc #(Finset.univ.filter fun i : Fin N => i.1 ∈ s) ≤ #s.toFinset := by
+      calc #(Finset.univ.filter fun i : Fin N => i.val ∈ s) ≤ #s.toFinset := by
             refine Finset.card_le_card_of_injOn Fin.val
               (fun i hi => List.mem_toFinset.2 (Finset.mem_filter.1 hi).2)
               (fun _ _ _ _ h => Fin.ext h)
         _ ≤ s.length := List.toFinset_card_le s
         _ ≤ k := (hL s hs').2.1
-    · have hs₁' := List.mem_toFinset.1 hs₁
-      have hs₂' := List.mem_toFinset.1 hs₂
-      have hset : s₁.toFinset = s₂.toFinset := by
-        ext a
-        by_cases ha : a < N
-        · have := Finset.ext_iff.1 heq ⟨a, ha⟩
-          simpa using this
-        · exact iff_of_false (fun h => ha ((hL s₁ hs₁').2.2 a (List.mem_toFinset.1 h)))
-            (fun h => ha ((hL s₂ hs₂').2.2 a (List.mem_toFinset.1 h)))
-      have hperm : s₁.Perm s₂ := by
-        have := List.toFinset_eq_iff_perm_dedup.1 hset
-        rwa [(hL s₁ hs₁').1.nodup.dedup, (hL s₂ hs₂').1.nodup.dedup] at this
-      exact List.Perm.eq_of_pairwise (fun _ _ _ _ h1 h2 => absurd (h1.trans h2) (lt_irrefl _))
-        (hL s₁ hs₁').1 (hL s₂ hs₂').1 hperm
+    · obtain ⟨hp₁, -, hlt₁⟩ := hL s₁ (List.mem_toFinset.1 hs₁)
+      obtain ⟨hp₂, -, hlt₂⟩ := hL s₂ (List.mem_toFinset.1 hs₂)
+      refine hp₁.eq_of_mem_iff hp₂ fun a => ?_
+      by_cases ha : a < N
+      · simpa using Finset.ext_iff.1 heq ⟨a, ha⟩
+      · exact iff_of_false (fun h => ha (hlt₁ a h)) (fun h => ha (hlt₂ a h))
   have hind : ∀ k ≤ D,
       let st := (List.range k).foldl (extendSubsetsStep (N, U)) ([[]], [[]])
       st.1.Nodup ∧ st.2.Nodup ∧
@@ -2708,9 +2685,7 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
   have hdiv : slotToNat (r, s) / nSlot = rIdx := slotToNat_div (r, s)
   have hmod : slotToNat (r, s) % nSlot = _ := slotToNat_mod (r, s)
   have hmem_iff : ∀ a : ℕ, (uSub.any fun x => decide (x = a)) = decide (a ∈ uSub) := fun a => by
-    apply Bool.eq_iff_iff.2
-    simp only [List.any_eq_true, decide_eq_true_eq]
-    exact ⟨fun ⟨x, hx, hxa⟩ => hxa ▸ hx, fun ha => ⟨a, ha, rfl⟩⟩
+    simp [List.any_eq]
   have hwire_idx : ∀ wire : Wire c.1 c.2.size,
       slotToNat (m := m) (r, (Sum.inl wire : Slot c.1 c.2.size m)) =
         rIdx * nSlot + wire.toNat := by
@@ -2723,10 +2698,10 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
     · simp only [↓reduceIte, bitVal, Int.natCast_mod, Nat.cast_one]
       exact Int.mod_modEq 1 M
   have hgate_getD : ∀ k : Fin c.2.size,
-      ctx.gates.getD k.1 (0, []) =
+      ctx.gates.getD k.val (0, []) =
         (extOpTag (P.lines k).op, List.ofFn fun a => ((P.lines k).wires a).toNat) := by
     intro k
-    have hklt : k.1 < ctx.gates.length := by
+    have hklt : k.val < ctx.gates.length := by
       simp only [ctx, buildCtx, List.length_map]; rw [Circuit.length_code_fst]; exact k.isLt
     rw [List.getD_eq_getElem _ _ hklt]
     simp only [ctx, buildCtx, Circuit.code, Program.code_eq_ofFn_lines,
@@ -2741,23 +2716,16 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
     rcases s with (i | k) | ⟨k, p, i⟩
     · simp only [i.isLt, ↓reduceIte, combineQ, hmem_iff, mem_decodeIdxSet]
       exact hbitMod _
-    · have hnotlt : ¬ c.1 + k.1 < c.1 := by omega
-      have hltWire : c.1 + k.1 < c.1 + c.2.size := by have := k.isLt; omega
+    · have hnotlt : ¬ c.1 + k.val < c.1 := by omega
+      have hltWire : c.1 + k.val < c.1 + c.2.size := by have := k.isLt; omega
       simp only [hnotlt, hltWire, ↓reduceIte, Nat.add_sub_cancel_left, combineQ]
       rw [hgate_getD k]
-      have hdedup_getD : ctx.gatesDedup.getD k.1 [] =
+      have hdedup_getD : ctx.gatesDedup.getD k.val [] =
           (List.ofFn fun a => ((P.lines k).wires a).toNat).eraseDupsBy
-            fun a b => decide (a = b) := by
-        have hklt : k.1 < ctx.gatesDedup.length := by
-          simp only [ctx, buildCtx, List.length_map]; rw [Circuit.length_code_fst]; exact k.isLt
-        rw [List.getD_eq_getElem _ _ hklt]
-        simp only [ctx, buildCtx, List.getElem_map]
-        have h := hgate_getD k
-        have hklt2 : k.1 < ctx.gates.length := by
-          simp only [ctx, buildCtx, List.length_map]; rw [Circuit.length_code_fst]; exact k.isLt
-        rw [List.getD_eq_getElem _ _ hklt2] at h
-        simp only [ctx, buildCtx, List.getElem_map] at h
-        exact congrArg (fun x => x.2.eraseDupsBy fun a b => decide (a = b)) h
+            fun a b => decide (a = b) :=
+        (List.getD_map (l := ctx.gates) (d := (0, [])) (n := k.val) fun line : ℕ × List ℕ =>
+          line.2.eraseDupsBy fun a b => decide (a = b)).trans
+          (congrArg (fun x => x.2.eraseDupsBy fun a b => decide (a = b)) (hgate_getD k))
       have hpows_getD : ctx.seedPows.getD rIdx [] =
           seedPowsForSeed (fieldTable w) w (c.1 + c.2.size) rIdx := by
         have hrlt' : rIdx < ctx.seedPows.length := by
@@ -2783,64 +2751,28 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
           fun a b => decide (a = b)
         set sp := seedPowsForSeed (fieldTable w) w (c.1 + c.2.size) rIdx
         obtain ⟨hsp_len, hsp_val⟩ := seedPowsForSeed_spec hw (c.1 + c.2.size) hrLt
-        have hwire_inj : ∀ {w₁ w₂ : Wire c.1 c.2.size}, w₁.toNat = w₂.toNat → w₁ = w₂ := by
-          intro w₁ w₂ h
-          rw [← Wire.ofNat_toNat w₁, ← Wire.ofNat_toNat w₂]
-          simp only [h]
         have hcnt_eq : ∀ j : Fin w,
             (wsD.countP fun wire =>
-              ((sp.getD wire []).getD j.1 false) &&
+              ((sp.getD wire []).getD j.val false) &&
                 xor neg (uSub.any fun x => decide (x = rIdx * nSlot + wire)) : ℤ) =
             ∑ wire ∈ Finset.univ.image ws,
               (((seedBasis (Nat.log 2 (c.1 + c.2.size) + 1)).repr (r ^ widx wire) j).val : ℤ) *
                 bitVal ℤ (xor neg (decide ((r, Sum.inl wire) ∈ decodeIdxSet c.1 c.2.size m
                   (Nat.log 2 (c.1 + c.2.size) + 1) uSub))) := by
           intro j
-          have hnd_wsD : wsD.Nodup := List.nodup_eraseDupsBy_eq _
-          have hmem_wsD : ∀ wireIdx : ℕ, wireIdx ∈ wsD ↔
-              ∃ a, (ws a).toNat = wireIdx := by
-            intro wireIdx
-            rw [List.mem_eraseDupsBy_eq, List.mem_ofFn]
-          rw [List.countP_eq_length_filter]
-          have hcard_eq : (wsD.filter fun wire =>
-              ((sp.getD wire []).getD j.1 false) &&
-                xor neg (uSub.any fun x => decide (x = rIdx * nSlot + wire))).length =
-              #{wire ∈ Finset.univ.image ws |
-                (((sp.getD wire.toNat []).getD j.1 false) &&
-                  xor neg (decide (rIdx * nSlot + wire.toNat ∈ uSub))) = true} := by
-            rw [← List.toFinset_card_of_nodup (hnd_wsD.filter _)]
-            refine Finset.card_bij (fun wireIdx h =>
-              Wire.ofNat wireIdx (by
-                have hw := (List.mem_filter.1 (List.mem_toFinset.1 h)).1
-                obtain ⟨a, rfl⟩ := (hmem_wsD wireIdx).1 hw
-                exact Wire.toNat_lt _)) ?_ ?_ ?_
-            · intro wireIdx h
-              have hf := List.mem_filter.1 (List.mem_toFinset.1 h)
-              obtain ⟨a, ha⟩ := (hmem_wsD wireIdx).1 hf.1
-              have hlt' : wireIdx < c.1 + c.2.size := ha ▸ Wire.toNat_lt _
-              rw [Finset.mem_filter, Finset.mem_image]
-              refine ⟨⟨a, Finset.mem_univ _, ?_⟩, ?_⟩
-              · exact hwire_inj (by rw [Wire.toNat_ofNat wireIdx hlt', ha])
-              · simpa only [Wire.toNat_ofNat wireIdx hlt', hmem_iff] using hf.2
-            · intro x hx y hy hxy
-              have hx' := (List.mem_filter.1 (List.mem_toFinset.1 hx)).1
-              have hy' := (List.mem_filter.1 (List.mem_toFinset.1 hy)).1
-              obtain ⟨ax, rfl⟩ := (hmem_wsD x).1 hx'
-              obtain ⟨ay, rfl⟩ := (hmem_wsD y).1 hy'
-              have := congrArg Wire.toNat hxy
-              simpa [Wire.toNat_ofNat] using this
-            · intro wire hwire
-              rw [Finset.mem_filter, Finset.mem_image] at hwire
-              obtain ⟨⟨a, _, rfl⟩, hcond⟩ := hwire
-              refine ⟨(ws a).toNat, List.mem_toFinset.2 (List.mem_filter.2
-                ⟨(hmem_wsD _).2 ⟨a, rfl⟩, by simpa only [hmem_iff] using hcond⟩), ?_⟩
-              exact Wire.ofNat_toNat _
-          rw [hcard_eq, Finset.card_filter, Nat.cast_sum]
+          have hwsD : wsD.toFinset = (Finset.univ.image ws).image Wire.toNat := by
+            ext x
+            rw [List.mem_toFinset, List.mem_eraseDupsBy_eq, List.mem_ofFn, Finset.image_image]
+            simp
+          rw [List.countP_eq_length_filter,
+            ← List.toFinset_card_of_nodup ((List.nodup_eraseDupsBy_eq _).filter _),
+            List.toFinset_filter, hwsD, Finset.filter_image,
+            Finset.card_image_of_injective _ Wire.toNat_injective, Finset.card_filter, Nat.cast_sum]
           refine Finset.sum_congr rfl fun wire _ => ?_
           have hwlt : wire.toNat < c.1 + c.2.size := Wire.toNat_lt wire
           have hsp_lt : wire.toNat < sp.length := by rw [hsp_len]; exact hwlt
           have hrepr : ((seedBasis (Nat.log 2 (c.1 + c.2.size) + 1)).repr (r ^ widx wire) j).val =
-              ((sp.getD wire.toNat []).getD j.1 false).toNat := by
+              ((sp.getD wire.toNat []).getD j.val false).toNat := by
             have hwidx : widx wire = wire.toNat := by cases wire <;> rfl
             rw [hwidx, List.getD_eq_getElem sp [] hsp_lt]
             have hfv := hsp_val wire.toNat hwlt
@@ -2848,9 +2780,9 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
               (BinaryField.equivFin hw).symm_apply_apply r
             rw [ht1] at hfv
             rw [← hfv, seedBasis, repr_fieldOfBits]
-            cases (sp[wire.toNat]'hsp_lt).getD j.1 false <;> rfl
-          simp only [hrepr, mem_decodeIdxSet, hwire_idx wire]
-          cases (sp.getD wire.toNat []).getD j.1 false <;>
+            cases (sp[wire.toNat]'hsp_lt).getD j.val false <;> rfl
+          simp only [hrepr, mem_decodeIdxSet, hwire_idx wire, hmem_iff]
+          cases (sp.getD wire.toNat []).getD j.val false <;>
             cases xor neg (decide (rIdx * nSlot + wire.toNat ∈ uSub)) <;> simp [bitVal]
         -- Relate `foldl` over `List.range w` to `∏ j : Fin w`
         have hfold_prod : ∀ q ≤ w,
@@ -2859,7 +2791,7 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
                 ((sp.getD wire []).getD j false) &&
                   xor neg (uSub.any fun x => decide (x = rIdx * nSlot + wire))
               acc * ((M + 1 - cnt % M) % M) % M) (1 % M) : ℕ) : ℤ) ≡
-            ∏ j ∈ (Finset.univ : Finset (Fin w)).filter (fun j => j.1 < q),
+            ∏ j ∈ (Finset.univ : Finset (Fin w)).filter (fun j => j.val < q),
               (1 - ∑ wire ∈ Finset.univ.image ws,
                 (((seedBasis (Nat.log 2 (c.1 + c.2.size) + 1)).repr (r ^ widx wire) j).val : ℤ) *
                   bitVal ℤ (xor neg (decide ((r, Sum.inl wire) ∈ decodeIdxSet c.1 c.2.size m
@@ -2872,8 +2804,8 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
             exact Int.mod_modEq 1 M
           | succ q ih =>
             rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-            have hset : (Finset.univ : Finset (Fin w)).filter (fun j => j.1 < q + 1) =
-                insert ⟨q, hq⟩ ((Finset.univ : Finset (Fin w)).filter (fun j => j.1 < q)) := by
+            have hset : (Finset.univ : Finset (Fin w)).filter (fun j => j.val < q + 1) =
+                insert ⟨q, hq⟩ ((Finset.univ : Finset (Fin w)).filter (fun j => j.val < q)) := by
               ext j; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
                 Fin.ext_iff]; omega
             rw [hset, Finset.prod_insert (by simp), Int.natCast_mod, Nat.cast_mul]
@@ -2883,7 +2815,7 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
             have hc := hcnt_eq ⟨q, hq⟩
             exact (hsub_mod _).trans (by rw [hc])
         have hfull := hfold_prod w le_rfl
-        have hfilt : (Finset.univ : Finset (Fin w)).filter (fun j => j.1 < w) = Finset.univ :=
+        have hfilt : (Finset.univ : Finset (Fin w)).filter (fun j => j.val < w) = Finset.univ :=
           Finset.filter_true_of_mem fun j _ => j.isLt
         rw [hfilt] at hfull
         unfold orTestProdMod
@@ -2920,7 +2852,7 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
           have hany_iff : ((relList m).any fun pi =>
               uSub.any fun x =>
                 decide (x = rIdx * nSlot + (c.1 + c.2.size) +
-                  (k.1 * ((m + 1) * (m + 1)) + pi.1 * (m + 1) + pi.2))) = true ↔
+                  (k.val * ((m + 1) * (m + 1)) + pi.1 * (m + 1) + pi.2))) = true ↔
               ∃ pi ∈ rel m, (r, Sum.inr (k, pi)) ∈
                 decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) uSub := by
             simp only [List.any_eq_true, hmem_iff, decide_eq_true_eq, mem_decodeIdxSet, mem_rel]
@@ -2930,7 +2862,7 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
               exact ⟨(⟨p, hp⟩, ⟨i, hi⟩), ⟨hprime, hdvd⟩, by
                 simpa only [slotToNat, slotOffset, rIdx, nSlot, Nat.add_assoc] using hmem⟩
             · rintro ⟨⟨p, i⟩, ⟨hprime, hdvd⟩, hmem⟩
-              exact ⟨(p.1, i.1), mem_relList_iff.2 ⟨p.isLt, i.isLt, hprime, hdvd⟩, by
+              exact ⟨(p.val, i.val), mem_relList_iff.2 ⟨p.isLt, i.isLt, hprime, hdvd⟩, by
                 simpa only [slotToNat, slotOffset, rIdx, nSlot, Nat.add_assoc] using hmem⟩
           have hprod : (1 - ∏ pi ∈ rel m,
               (1 - bitVal ℤ (decide ((r, Sum.inr (k, pi)) ∈
@@ -2950,59 +2882,54 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
           have hbeq : ((relList m).any fun pi =>
               uSub.any fun x =>
                 decide (x = rIdx * nSlot + (c.1 + c.2.size) +
-                  (k.1 * ((m + 1) * (m + 1)) + pi.1 * (m + 1) + pi.2))) =
+                  (k.val * ((m + 1) * (m + 1)) + pi.1 * (m + 1) + pi.2))) =
               decide (∃ pi ∈ rel m, (r, Sum.inr (k, pi)) ∈
                 decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) uSub) :=
             Bool.eq_iff_iff.2 (hany_iff.trans decide_eq_true_iff.symm)
           rw [hbeq]
           exact hbitMod _
     · have hnotlt1 :
-          ¬ c.1 + c.2.size + (k.1 * ((m + 1) * (m + 1)) + p.1 * (m + 1) + i.1) < c.1 := by
+          ¬ c.1 + c.2.size + (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) < c.1 := by
         omega
-      have hnotlt2 : ¬ c.1 + c.2.size + (k.1 * ((m + 1) * (m + 1)) + p.1 * (m + 1) + i.1) <
+      have hnotlt2 : ¬ c.1 + c.2.size + (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) <
           c.1 + c.2.size := by omega
       simp only [hnotlt1, hnotlt2, ↓reduceIte, combineQ, hmem_iff, mem_decodeIdxSet]
       exact hbitMod _
   | some p₀ =>
     simp only [evalLayerQMod, hctx_n, hctx_g, hctx_nSlot, hdiv, hmod, SLayer.lift]
     rcases s with (i | k) | ⟨k, p, i⟩
-    · have hlt : i.1 < c.1 + c.2.size := by have := i.isLt; omega
+    · have hlt : i.val < c.1 + c.2.size := by have := i.isLt; omega
       simp only [hlt, ↓reduceIte, digitQ, hmem_iff, mem_decodeIdxSet]
       exact hbitMod _
-    · have hlt : c.1 + k.1 < c.1 + c.2.size := by have := k.isLt; omega
+    · have hlt : c.1 + k.val < c.1 + c.2.size := by have := k.isLt; omega
       simp only [hlt, ↓reduceIte, digitQ, hmem_iff, mem_decodeIdxSet]
       exact hbitMod _
-    · have hnotlt : ¬ c.1 + c.2.size + (k.1 * ((m + 1) * (m + 1)) + p.1 * (m + 1) + i.1) <
+    · have hnotlt : ¬ c.1 + c.2.size + (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) <
           c.1 + c.2.size := by omega
       simp only [hnotlt, ↓reduceIte, Nat.add_sub_cancel_left, digitQ]
-      have hremLt : p.1 * (m + 1) + i.1 < (m + 1) * (m + 1) := by
+      have hremLt : p.val * (m + 1) + i.val < (m + 1) * (m + 1) := by
         have hp := p.isLt; have hi := i.isLt; nlinarith
-      have hdivk :
-          (k.1 * ((m + 1) * (m + 1)) + p.1 * (m + 1) + i.1) / ((m + 1) * (m + 1)) = k.1 := by
-        rw [Nat.add_assoc, Nat.mul_comm k.1, Nat.mul_add_div (by positivity),
-          Nat.div_eq_of_lt hremLt, Nat.add_zero]
-      have hmodk : (k.1 * ((m + 1) * (m + 1)) + p.1 * (m + 1) + i.1) % ((m + 1) * (m + 1)) =
-          p.1 * (m + 1) + i.1 := by
-        rw [Nat.add_assoc, Nat.mul_comm k.1, Nat.mul_add_mod, Nat.mod_eq_of_lt hremLt]
-      have hdivp : (p.1 * (m + 1) + i.1) / (m + 1) = p.1 := by
-        rw [Nat.mul_comm p.1, Nat.mul_add_div (Nat.succ_pos m), Nat.div_eq_of_lt i.isLt,
-          Nat.add_zero]
-      have hmodi : (p.1 * (m + 1) + i.1) % (m + 1) = i.1 := by
-        rw [Nat.mul_comm p.1, Nat.mul_add_mod, Nat.mod_eq_of_lt i.isLt]
-      rw [hdivk, hmodk, hdivp, hmodi]
-      have hcond_iff : (decide (p.1 = p₀) && (relList m).any
-          (fun pi => decide (pi.1 = p.1) && decide (pi.2 = i.1))) = true ↔
-          (p.1 = p₀ ∧ (p, i) ∈ rel m) := by
+      have hk :
+          (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) / ((m + 1) * (m + 1)) = k.val ∧
+          (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) % ((m + 1) * (m + 1)) =
+            p.val * (m + 1) + i.val := (Nat.div_mod_unique (by positivity)).2 ⟨by ring, hremLt⟩
+      have hpi : (p.val * (m + 1) + i.val) / (m + 1) = p.val ∧
+          (p.val * (m + 1) + i.val) % (m + 1) = i.val :=
+        (Nat.div_mod_unique (by omega)).2 ⟨by ring, i.isLt⟩
+      rw [hk.1, hk.2, hpi.1, hpi.2]
+      have hcond_iff : (decide (p.val = p₀) && (relList m).any
+          (fun pi => decide (pi.1 = p.val) && decide (pi.2 = i.val))) = true ↔
+          (p.val = p₀ ∧ (p, i) ∈ rel m) := by
         simp only [Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true, mem_rel]
         constructor
         · rintro ⟨hp0, ⟨p', i'⟩, hpi, rfl, rfl⟩
           obtain ⟨_, _, hpr, hdvd⟩ := mem_relList_iff.1 hpi
           exact ⟨hp0, hpr, hdvd⟩
         · rintro ⟨hp0, hpr, hdvd⟩
-          exact ⟨hp0, (p.1, i.1), mem_relList_iff.2 ⟨p.isLt, i.isLt, hpr, hdvd⟩, rfl, rfl⟩
-      by_cases hcond : p.1 = p₀ ∧ (p, i) ∈ rel m
+          exact ⟨hp0, (p.val, i.val), mem_relList_iff.2 ⟨p.isLt, i.isLt, hpr, hdvd⟩, rfl, rfl⟩
+      by_cases hcond : p.val = p₀ ∧ (p, i) ∈ rel m
       · rw [ite_eq_left (hcond_iff.2 hcond), ite_eq_left hcond]
-        have he_le : p₀ ^ i.1 ≤ m := by
+        have he_le : p₀ ^ i.val ≤ m := by
           obtain ⟨rfl, hpi⟩ := hcond
           exact (Nat.pow_le_pow_right (mem_rel.1 hpi).1.pos (Nat.le_succ _)).trans
             (Nat.le_of_dvd hm (mem_rel.1 hpi).2)
@@ -3087,20 +3014,12 @@ private theorem amplifiedCountMod_modEq {m M k : ℕ} (hm : 0 < m) (hM : 0 < M)
       have haS : a ∉ S := fun h => hnd.2.2 a h a List.mem_cons_self rfl
       have haLt := hlt a (List.mem_append_right _ List.mem_cons_self)
       set ta := (slotEquiv c.1 c.2.size m ℓ).symm ⟨a, haLt⟩
-      have hta_val : slotToNat ta = a := by
-        have := congrArg Fin.val ((slotEquiv c.1 c.2.size m ℓ).apply_symm_apply ⟨a, haLt⟩)
-        simpa only [slotEquiv_val] using this
+      have hta_val : slotToNat ta = a := slotToNat_slotEquiv_symm haLt
       have hset : decodeIdxSet c.1 c.2.size m ℓ (S ++ [a]) =
           insert ta (decodeIdxSet c.1 c.2.size m ℓ S) := by
         ext t
         simp only [mem_decodeIdxSet, List.mem_append, List.mem_singleton, Finset.mem_insert]
-        constructor
-        · rintro (h | h)
-          · exact Or.inr h
-          · exact Or.inl (slotToNat_injective (h.trans hta_val.symm))
-        · rintro (rfl | h)
-          · exact Or.inr hta_val
-          · exact Or.inl h
+        rw [← hta_val, slotToNat_injective.eq_iff, or_comm]
       have hta_not : ta ∉ decodeIdxSet c.1 c.2.size m ℓ S := by
         rw [mem_decodeIdxSet, hta_val]; exact haS
       rw [List.foldl_append, List.foldl_cons, List.foldl_nil, hset, Finset.prod_insert hta_not,
@@ -3235,16 +3154,8 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
               (Int.modEq_zero_iff_dvd.2 dvd_rfl).sub (Int.mod_modEq _ _)
             simpa only [zero_sub] using (Int.mod_modEq _ _).trans h1
       refine (hfold_sum _).trans ?_
-      rw [subsetMobius]
       -- Convert list sum over `allSubsetsCapped S U` to Finset sum over `(decodeIdxSet S).powerset`
-      have hlist_to_fin : ((allSubsetsCapped S U).map fun uSub =>
-            (-1 : ℤ) ^ (S.length - uSub.length) *
-              (amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub : ℤ)).sum =
-          ∑ uSub ∈ (allSubsetsCapped S U).toFinset,
-            (-1 : ℤ) ^ (S.length - uSub.length) *
-              (amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub : ℤ) := by
-        rw [← List.sum_toFinset _ hsubs_nd]
-      rw [hlist_to_fin]
+      rw [subsetMobius, ← List.sum_toFinset _ hsubs_nd]
       have hsum_bij :
           (∑ uSub ∈ (allSubsetsCapped S U).toFinset,
             (-1 : ℤ) ^ (S.length - uSub.length) *
@@ -3270,16 +3181,9 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
           · intro u₁ hu₁ u₂ hu₂ heq
             have h1 := hsubs_sub u₁ (List.mem_toFinset.1 hu₁)
             have h2 := hsubs_sub u₂ (List.mem_toFinset.1 hu₂)
-            have hset : u₁.toFinset = u₂.toFinset := by
-              ext a
-              by_cases ha : a < N
-              · have := Finset.ext_iff.1 heq ((slotEquiv c.1 c.2.size m ℓ).symm ⟨a, ha⟩)
-                have hval : slotToNat ((slotEquiv c.1 c.2.size m ℓ).symm ⟨a, ha⟩) = a := by
-                  simpa only [slotEquiv_val] using
-                    congrArg Fin.val ((slotEquiv c.1 c.2.size m ℓ).apply_symm_apply ⟨a, ha⟩)
-                simpa only [mem_decodeIdxSet, hval, List.mem_toFinset] using this
-              · exact iff_of_false (fun h => ha (hSlt a (h1.2 (List.mem_toFinset.1 h))))
-                  (fun h => ha (hSlt a (h2.2 (List.mem_toFinset.1 h))))
+            have hset : u₁.toFinset = u₂.toFinset := Finset.ext fun a => by
+              simpa only [List.mem_toFinset] using mem_iff_of_decodeIdxSet_eq
+                (fun a ha => hSlt a (h1.2 ha)) (fun a ha => hSlt a (h2.2 ha)) heq a
             obtain ⟨_, _, huniq⟩ := hsubs_bij u₁.toFinset (fun x hx =>
               List.mem_toFinset.2 (h1.2 (List.mem_toFinset.1 hx)))
             exact (huniq u₁ ⟨List.mem_toFinset.1 hu₁, rfl⟩).trans
@@ -3292,8 +3196,7 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
             obtain ⟨uSub, ⟨huMem, huEq⟩, _⟩ := hsubs_bij (U'.image slotToNat) hsubT
             refine ⟨uSub, List.mem_toFinset.2 huMem, ?_⟩
             ext t
-            rw [mem_decodeIdxSet, ← List.mem_toFinset, huEq, Finset.mem_image]
-            exact ⟨fun ⟨t', ht', h⟩ => slotToNat_injective h ▸ ht', fun ht => ⟨t, ht, rfl⟩⟩
+            rw [mem_decodeIdxSet, ← List.mem_toFinset, huEq, slotToNat_injective.mem_finset_image]
           · intro uSub hu
             have hsub := hsubs_sub uSub (List.mem_toFinset.1 hu)
             rw [card_decodeIdxSet hSnd hSlt,
@@ -3312,7 +3215,9 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
   -- Now prove `WListRep`
   refine ⟨?_, ?_⟩
   · -- Multiset equality with `(SymAnd.collapseStep C L.lift (B + 1) B).gates`
-    rw [collapseStepExec, hN_eq, hD_min]
+    rw [collapseStepExec]
+    dsimp only
+    rw [hN_eq, hD_min]
     rw [SymAnd.collapseStep, SymAnd.ofLowDegree, SymAnd.mobiusGates, hLp]
     -- Show `decodeWList` of filtered mapped `cand` equals `bind` over `univ.filter (#S ≤ D)`
     have hbind_filt : decodeWList c.1 c.2.size m ℓ
@@ -3322,28 +3227,12 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
         ((subsetsUpToCapped N D U : Multiset (List ℕ)).bind fun S =>
           Multiset.replicate (mobiusCoeffMod m layer (buildCtx m c) (B + 1) M U W S)
             (decodeIdxSet c.1 c.2.size m ℓ S)) := by
-      rw [decodeWList]
-      set f : List ℕ → ℕ := fun S => mobiusCoeffMod m layer (buildCtx m c) (B + 1) M U W S
-      have haux : ∀ (L' : List (List ℕ)),
-          (((L'.map fun S => (S, f S)).filter fun e => decide (0 < e.2) : Multiset WGate).bind
-            fun e => Multiset.replicate e.2 (decodeIdxSet c.1 c.2.size m ℓ e.1)) =
-          ((L' : Multiset (List ℕ)).bind fun S =>
-            Multiset.replicate (f S) (decodeIdxSet c.1 c.2.size m ℓ S)) := by
-        intro L'; induction L' with
-        | nil => simp
-        | cons S Ss ih =>
-          simp only [List.map_cons, List.filter_cons]
-          by_cases hpos : 0 < f S
-          · simp only [hpos, decide_true, ↓reduceIte]
-            change ((S, f S) ::ₘ ((Ss.map fun S => (S, f S)).filter fun e => decide (0 < e.2) :
-              Multiset WGate)).bind _ = (S ::ₘ (Ss : Multiset (List ℕ))).bind _
-            rw [Multiset.cons_bind, Multiset.cons_bind, ih]
-          · have hf0 : f S = 0 := by omega
-            simp only [hpos, decide_false, Bool.false_eq_true, ↓reduceIte]
-            change (((Ss.map fun S => (S, f S)).filter fun e => decide (0 < e.2) :
-              Multiset WGate)).bind _ = (S ::ₘ (Ss : Multiset (List ℕ))).bind _
-            rw [ih, Multiset.cons_bind, hf0, Multiset.replicate_zero, Multiset.zero_add]
-      exact haux _
+      simp only [decodeWList, ← Multiset.filter_coe, ← Multiset.map_coe, Multiset.bind_filter,
+        Multiset.bind_map]
+      refine Multiset.bind_congr fun S _ => ?_
+      split_ifs with h
+      · rfl
+      · rw [Nat.eq_zero_of_not_pos h, Multiset.replicate_zero]
     rw [hbind_filt]
     have hmap_sets : (subsetsUpToCapped N D U : Multiset (List ℕ)).map
         (decodeIdxSet c.1 c.2.size m ℓ) =
@@ -3352,21 +3241,7 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
         refine hcand_nd.map_on fun s₁ hs₁ s₂ hs₂ heq => ?_
         obtain ⟨hp₁, _, hlt₁⟩ := (hcand_mem s₁).1 hs₁
         obtain ⟨hp₂, _, hlt₂⟩ := (hcand_mem s₂).1 hs₂
-        have hset : s₁.toFinset = s₂.toFinset := by
-          ext a
-          by_cases ha : a < N
-          · have := Finset.ext_iff.1 heq ((slotEquiv c.1 c.2.size m ℓ).symm ⟨a, ha⟩)
-            have hval : slotToNat ((slotEquiv c.1 c.2.size m ℓ).symm ⟨a, ha⟩) = a := by
-              simpa only [slotEquiv_val] using
-                congrArg Fin.val ((slotEquiv c.1 c.2.size m ℓ).apply_symm_apply ⟨a, ha⟩)
-            simpa only [mem_decodeIdxSet, hval, List.mem_toFinset] using this
-          · exact iff_of_false (fun h => ha (hlt₁ a (List.mem_toFinset.1 h)))
-              (fun h => ha (hlt₂ a (List.mem_toFinset.1 h)))
-        have hperm : s₁.Perm s₂ := by
-          have := List.toFinset_eq_iff_perm_dedup.1 hset
-          rwa [hp₁.nodup.dedup, hp₂.nodup.dedup] at this
-        exact List.Perm.eq_of_pairwise (fun _ _ _ _ h1 h2 => absurd (h1.trans h2) (lt_irrefl _))
-          hp₁ hp₂ hperm
+        exact hp₁.eq_of_mem_iff hp₂ (mem_iff_of_decodeIdxSet_eq hlt₁ hlt₂ heq)
       rw [Multiset.map_coe]
       refine (Multiset.Nodup.ext (Multiset.coe_nodup.2 hnd_img)
         (Finset.nodup _)).2 fun S => ?_
@@ -3383,24 +3258,21 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
           ((Finset.pairwise_sort (S.image slotToNat) (· ≤ ·)).and
             (Finset.sort_nodup (S.image slotToNat) (· ≤ ·))).imp
               fun {a b} h => lt_of_le_of_ne h.1 h.2
-        have hsl : s.length ≤ D := by
-          rw [Finset.length_sort]
+        refine ⟨s, (hcand_mem s).2 ⟨hsp', ?_, fun a ha => ?_⟩, ?_⟩
+        · rw [Finset.length_sort]
           exact Finset.card_image_le.trans hScard
-        have hslt : ∀ a ∈ s, a < N := by
-          intro a ha
-          rw [Finset.mem_sort, Finset.mem_image] at ha
-          obtain ⟨t, _, rfl⟩ := ha
+        · obtain ⟨t, _, rfl⟩ := Finset.mem_image.1 (Finset.mem_sort _ |>.1 ha)
           exact slotToNat_lt t
-        refine ⟨s, (hcand_mem s).2 ⟨hsp', hsl, hslt⟩, ?_⟩
-        ext t
-        rw [mem_decodeIdxSet, Finset.mem_sort, Finset.mem_image]
-        exact ⟨fun ⟨t', ht', h⟩ => slotToNat_injective h ▸ ht', fun ht => ⟨t, ht, rfl⟩⟩
+        · ext t
+          rw [mem_decodeIdxSet, Finset.mem_sort, slotToNat_injective.mem_finset_image]
     rw [← hmap_sets, Multiset.bind_map]
     refine Multiset.bind_congr fun S hS => ?_
     rw [hcoeff_eq S hS]
   · -- Per-entry invariant: `Nodup`, `< N`, `0 < e.2`
     intro e he
-    rw [collapseStepExec, hN_eq, hD_min] at he
+    rw [collapseStepExec] at he
+    dsimp only at he
+    rw [hN_eq, hD_min] at he
     simp only [List.mem_filter, List.mem_map, decide_eq_true_eq] at he
     obtain ⟨⟨S, hS, rfl⟩, hpos⟩ := he
     obtain ⟨hp, _, hlt⟩ := (hcand_mem S).1 hS
@@ -3408,27 +3280,18 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
 
 /-! #### Tower collapse and restriction equivalence -/
 
-private noncomputable def layersOfSpec (P : Program Unbounded.extSignature n g) (m ℓ : ℕ) :
-    List (Option ℕ) → List (SLayer (Seed ℓ) (Slot n g m))
-  | [] => []
-  | opt :: rest => layerOfOpt P m ℓ opt :: layersOfSpec P m ℓ rest
+private noncomputable def layersOfSpec (P : Program Unbounded.extSignature n g) (m ℓ : ℕ)
+    (Ls : List (Option ℕ)) : List (SLayer (Seed ℓ) (Slot n g m)) :=
+  Ls.map (layerOfOpt P m ℓ)
 
 private theorem layersOfSpec_layerSpec (P : Program Unbounded.extSignature n g) (m ℓ d : ℕ) :
     layersOfSpec P m ℓ (layerSpec d m) = towerS P m ℓ d := by
   induction d with
   | zero => rfl
   | succ d ih =>
-    have happ : ∀ (l₁ l₂ : List (Option ℕ)),
-        layersOfSpec P m ℓ (l₁ ++ l₂) = layersOfSpec P m ℓ l₁ ++ layersOfSpec P m ℓ l₂ := by
-      intro l₁ l₂; induction l₁ with
-      | nil => rfl
-      | cons a l₁ ih1 => simp [layersOfSpec, ih1]
-    have hmap : ∀ (ps : List ℕ),
-        layersOfSpec P m ℓ (ps.map some) = ps.map fun p₀ => ⟨p₀, fun _ => digitQ P p₀⟩ := by
-      intro ps; induction ps with
-      | nil => rfl
-      | cons p₀ ps ihp => simp [layersOfSpec, layerOfOpt, ihp]
-    simp only [layerSpec, towerS, macroS, happ, layersOfSpec, layerOfOpt, hmap, ih]
+    simp only [layersOfSpec] at ih ⊢
+    simp only [layerSpec, towerS, macroS, List.map_append, List.map_cons, List.map_map,
+      Function.comp_def, layerOfOpt, ih]
 
 private theorem collapseRun_out {T : Type*} [Fintype T] [DecidableEq T]
     (C : SymAnd T) (Ls : List (ModPolyLayer T)) (B : ℕ) :
@@ -3482,15 +3345,8 @@ private theorem collapseRunExec_spec {m B_init B U : ℕ} (hm : 0 < m)
     simp only [collapseRunExec] at he
     have hcard_le : e.2 ≤ C.size := by
       rw [SymAnd.size, ← hW.1, decodeWList, Multiset.card_bind]
-      have h1 : Multiset.card (Multiset.replicate e.2
-          (decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) e.1)) ≤
-          ((W : Multiset WGate).map fun e' => Multiset.card (Multiset.replicate e'.2
-            (decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) e'.1))).sum :=
-        Multiset.le_sum_of_mem (Multiset.mem_map_of_mem
-          (fun e' : WGate => Multiset.card (Multiset.replicate e'.2
-            (decodeIdxSet c.1 c.2.size m (Nat.log 2 (c.1 + c.2.size) + 1) e'.1)))
-          (Multiset.mem_coe.2 he))
-      simpa only [Function.comp_apply, Multiset.card_replicate] using h1
+      simp only [Function.comp_def, Multiset.card_replicate]
+      exact Multiset.le_sum_of_mem (Multiset.mem_map_of_mem _ (Multiset.mem_coe.2 he))
     have hB0 : B ≤ (B_init + 2) * (2 * B) ^ 5 ^ 0 := by
       simp only [pow_zero, pow_one]; nlinarith
     exact hcard_le.trans (hs.trans ((Nat.pow_le_pow_right (by decide) hB0).trans hU))
@@ -3506,15 +3362,12 @@ private theorem collapseRunExec_spec {m B_init B U : ℕ} (hm : 0 < m)
       calc _ ≤ B * (3 * B * (B * B)) := by gcongr
         _ = 3 * B ^ 4 := by ring
     let B₁ := 5 * B ^ 5
-    have hB_le_B1 : B ≤ B₁ := by
-      have : B ^ 1 ≤ B ^ 5 := Nat.pow_le_pow_right hB1 (by norm_num)
-      rw [pow_one] at this; dsimp only [B₁]; omega
+    have hB_le_B1 : B ≤ B₁ :=
+      (Nat.le_self_pow (by norm_num) B).trans (Nat.le_mul_of_pos_left _ (by norm_num))
     have hD_le_B1 : C.fanIn * ((2 * (B + 1) - 1) * ((p - 1) * B)) ≤ B₁ :=
       hD_le.trans (by dsimp only [B₁]; gcongr <;> omega)
     have h2B1 : 2 * B₁ ≤ (2 * B) ^ 5 := by
-      calc 2 * (5 * B ^ 5) = 10 * B ^ 5 := by ring
-        _ ≤ 32 * B ^ 5 := Nat.mul_le_mul_right _ (by norm_num)
-        _ = (2 * B) ^ 5 := by ring
+      dsimp only [B₁]; rw [← mul_assoc, mul_pow]; exact Nat.mul_le_mul_right _ (by norm_num)
     have h5pow : (2 * B₁) ^ 5 ^ rest.length ≤ (2 * B) ^ 5 ^ (layer :: rest).length := by
       rw [List.length_cons, pow_succ', pow_mul]
       exact Nat.pow_le_pow_left h2B1 _
@@ -3630,7 +3483,7 @@ private theorem restrictAndExpand_spec {m U : ℕ}
     rw [hctx_n, hctx_nSlot, SymAnd.restrict, ← hW.1, decodeWList]
     have hSlot_mod : ∀ t : Seed ℓ × Slot c.1 c.2.size m,
         (slotToNat t % nSlot < c.1 ↔ (slotInput t).isSome) ∧
-        ∀ i : Fin c.1, (slotToNat t % nSlot = i.1 ↔ slotInput t = some i) := by
+        ∀ i : Fin c.1, (slotToNat t % nSlot = i.val ↔ slotInput t = some i) := by
       rintro ⟨r, s⟩
       rw [slotToNat_mod]
       rcases s with (i | k) | ⟨k, p, i⟩
@@ -3650,12 +3503,9 @@ private theorem restrictAndExpand_spec {m U : ℕ}
       · intro h t ht
         exact (hSlot_mod t).1.1 (h (slotToNat t) ht)
       · intro h a ha
-        set t := (slotEquiv c.1 c.2.size m ℓ).symm ⟨a, hlt a ha⟩
-        have ht_val : slotToNat t = a := by
-          simpa only [slotEquiv_val] using
-            congrArg Fin.val ((slotEquiv c.1 c.2.size m ℓ).apply_symm_apply ⟨a, hlt a ha⟩)
+        have ht_val := slotToNat_slotEquiv_symm (hlt a ha)
         rw [← ht_val]
-        exact (hSlot_mod t).1.2 (h t (ht_val.symm ▸ ha))
+        exact (hSlot_mod _).1.2 (h _ (ht_val.symm ▸ ha))
     have hGateSet_eq : ∀ e ∈ W,
         gateSet c.1 ((List.range c.1).map fun i => e.1.any fun a => decide (a % nSlot = i)) =
           (decodeIdxSet c.1 c.2.size m ℓ e.1).biUnion fun t => (slotInput t).toFinset := by
@@ -3669,11 +3519,8 @@ private theorem restrictAndExpand_spec {m U : ℕ}
       simp only [decide_eq_true_eq]
       constructor
       · rintro ⟨a, ha, hmod⟩
-        set t := (slotEquiv c.1 c.2.size m ℓ).symm ⟨a, hlt a ha⟩
-        have ht_val : slotToNat t = a := by
-          simpa only [slotEquiv_val] using
-            congrArg Fin.val ((slotEquiv c.1 c.2.size m ℓ).apply_symm_apply ⟨a, hlt a ha⟩)
-        exact ⟨t, ht_val.symm ▸ ha, (hSlot_mod t).2 i |>.1 (ht_val.symm ▸ hmod)⟩
+        have ht_val := slotToNat_slotEquiv_symm (hlt a ha)
+        exact ⟨_, ht_val.symm ▸ ha, (hSlot_mod _).2 i |>.1 (ht_val.symm ▸ hmod)⟩
       · rintro ⟨t, ht, hopt⟩
         exact ⟨slotToNat t, ht, (hSlot_mod t).2 i |>.2 hopt⟩
     have hfilt_rep : ∀ (p : Finset (Seed ℓ × Slot c.1 c.2.size m) → Prop) [DecidablePred p]
@@ -3856,27 +3703,13 @@ private theorem compileSymAndFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m)
       rw [List.mem_singleton.1 ha, ← hslot_r r hr]
       exact slotToNat_lt _
   -- Check hypotheses of `collapseRunExec_spec`
+  obtain ⟨hLs_tower, hT, hf, hs⟩ := towerS_lift_bounds d hm c
   have hLs_ok : ∀ layer ∈ layerSpec d m, (layer.getD 2).Prime ∧ layer.getD 2 ≤ B₀ := by
     intro layer hlayer
     have hmem : layerOfOpt c.2.program m ℓ layer ∈ towerS c.2.program m ℓ d := by
-      rw [← layersOfSpec_layerSpec]
-      have haux : ∀ (Ls : List (Option ℕ)), layer ∈ Ls →
-          layerOfOpt c.2.program m ℓ layer ∈ layersOfSpec c.2.program m ℓ Ls := by
-        intro Ls; induction Ls with
-        | nil => intro h; exact absurd h List.not_mem_nil
-        | cons a rest ih =>
-          intro h
-          rcases List.mem_cons.1 h with rfl | h
-          · exact List.mem_cons_self
-          · exact List.mem_cons_of_mem _ (ih h)
-      exact haux (layerSpec d m) hlayer
-    obtain ⟨hp, hpM, _⟩ := layer_ok c.2.program hm (mem_macroS_of_mem_towerS c.2.program hmem)
-    have hpeq : layer.getD 2 = (layerOfOpt c.2.program m ℓ layer).p := by
-      cases layer <;> rfl
-    have hm1 : m + 1 ≤ (m + 1) ^ 2 := Nat.le_self_pow two_ne_zero _
-    rw [hpeq]
-    exact ⟨hp, by omega⟩
-  obtain ⟨hLs_tower, hT, hf, hs⟩ := towerS_lift_bounds d hm c
+      rw [← layersOfSpec_layerSpec]; exact List.mem_map_of_mem hlayer
+    have h := hLs_tower _ (List.mem_map_of_mem hmem)
+    cases layer <;> exact ⟨h.1, h.2.1⟩
   have hLs_deg : ∀ L ∈ (layersOfSpec c.2.program m ℓ (layerSpec d m)).map SLayer.lift,
       L.p.Prime ∧ L.p ≤ B₀ ∧ ∀ t, L.q t ∈ lowDegree ℤ (Seed ℓ × Slot c.1 c.2.size m) B₀ := by
     rwa [layersOfSpec_layerSpec]
@@ -3890,25 +3723,11 @@ private theorem compileSymAndFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m)
       ((towerS c.2.program m ℓ d).map SLayer.lift) B₀) hRep hE
   have hcompile_eq : compileSymAndFixed d m c =
       (restrictAndExpand ctx U resExec.1, ⟨2 ^ (2 * ℓ + 2), resExec.2⟩) := by
-    dsimp only [compileSymAndFixed, compileWithBudget, resExec, W₀, U]
-    change (restrictAndExpand ctx (2 ^ budgetExp d m c)
-          (collapseRunExec m ctx (2 ^ budgetExp d m c) (layerSpec d m)
-            (min (3 * ((m + 1) ^ 2 + (Nat.log 2 (ctx.n + ctx.g) + 1) + 1))
-              (2 ^ budgetExp d m c))
-            ((List.range ctx.nSeed).map fun r =>
-              ([r * ctx.nSlot + min (c.2.code.2.getD 0 0) (ctx.n + ctx.g)], 1))).1,
-        ({ thresh := 2 ^ ctx.w,
-           mods :=
-             (collapseRunExec m ctx (2 ^ budgetExp d m c) (layerSpec d m)
-               (min (3 * ((m + 1) ^ 2 + (Nat.log 2 (ctx.n + ctx.g) + 1) + 1))
-                 (2 ^ budgetExp d m c))
-               ((List.range ctx.nSeed).map fun r =>
-                 ([r * ctx.nSlot + min (c.2.code.2.getD 0 0) (ctx.n + ctx.g)], 1))).2 } :
-          SymOutParam)) = _
     have hB0_eq : min (3 * ((m + 1) ^ 2 + (Nat.log 2 (ctx.n + ctx.g) + 1) + 1))
         (2 ^ budgetExp d m c) = B₀ := by
       rw [hctx_n, hctx_g]
       exact Nat.min_eq_left hB₀_U
+    dsimp only [compileSymAndFixed, compileWithBudget, resExec, W₀, U]
     rw [hB0_eq, hctx_w]
   have hsym_eq : (compileSymAndFixed_n d m c ▸
         (compileSymAndFixed d m c).1.toSymAnd (compileSymAndFixed d m c).2.eval) =
@@ -3950,14 +3769,10 @@ private theorem compileSymAndFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m)
       simp only [Multiset.coe_card, List.length_map] at h1
       rw [congrArg (fun p => p.1.gates) hcompile_eq, h1, ACC0ToSymAnd.compile, SymAnd.size]
     rw [hcard, ACC0ToSymAnd.compile]
-    have hLs_deg' : ∀ L ∈ (towerS c.2.program m ℓ d).map SLayer.lift,
-        L.p.Prime ∧ L.p ≤ B₀ ∧ ∀ t, L.q t ∈ lowDegree ℤ (Seed ℓ × Slot c.1 c.2.size m) B₀ := by
-      simpa only [layersOfSpec_layerSpec] using hLs_deg
     have hlen_t : ((towerS c.2.program m ℓ d).map SLayer.lift).length ≤ d * (m + 2) := by
-      rw [List.length_map, length_towerS]
-      exact Nat.mul_le_mul_left d (by have := length_primes_le m; omega)
+      rwa [List.length_map, length_towerS, ← length_layerSpec]
     exact (SymAnd.size_restrict_le _ _).trans
-      ((SymAnd.size_collapseRun_le _ _ hLs_deg' hT hf hs).trans
+      ((SymAnd.size_collapseRun_le _ _ hLs_tower hT hf hs).trans
         (Nat.pow_le_pow_right (by decide)
           (Nat.pow_le_pow_right (by omega) (Nat.pow_le_pow_right (by decide) hlen_t))))
   have hg_mem : ∀ g ∈ (compileSymAndFixed d m c).1.gates, g.length = c.1 := by
@@ -4086,20 +3901,16 @@ theorem computableInO_compileSymAndFixed (d m : ℕ) :
     have hE1 : 1 ≤ E := Nat.succ_pos _
     have hL1 : 1 ≤ L ^ (K + 1) := Nat.one_le_pow _ _ (by dsimp only [L]; omega)
     have hb_le : b ≤ A₀ ^ (K + 1) * L ^ (K + 1) := hbud_le c
-    have hdcC : dc ≤ C := by
-      dsimp only [C]
-      have : dc * 1 ≤ (dc + 2) * (4 * A₀ ^ (K + 1) + 4) := Nat.mul_le_mul (by omega) (by omega)
-      omega
+    have hC : dc + 4 * A₀ ^ (K + 1) + dc * A₀ ^ (K + 1) ≤ C := by
+      have : (dc + 2) * (4 * A₀ ^ (K + 1) + 4) =
+          4 * (dc * A₀ ^ (K + 1)) + 4 * dc + 8 * A₀ ^ (K + 1) + 8 := by ring
+      dsimp only [C]; omega
+    have hdcC : dc ≤ C := by omega
     have h2b_le : 2 ^ (4 * b) ≤ 2 ^ (C * L ^ (K + 1)) := by
       refine Nat.pow_le_pow_right (by decide) ?_
-      have hC1 : 4 * A₀ ^ (K + 1) ≤ C := by
-        dsimp only [C]
-        have : 1 * (4 * A₀ ^ (K + 1) + 4) ≤ (dc + 2) * (4 * A₀ ^ (K + 1) + 4) :=
-          Nat.mul_le_mul_right _ (by omega)
-        omega
       calc 4 * b ≤ 4 * (A₀ ^ (K + 1) * L ^ (K + 1)) := Nat.mul_le_mul_left 4 hb_le
         _ = (4 * A₀ ^ (K + 1)) * L ^ (K + 1) := by ring
-        _ ≤ C * L ^ (K + 1) := Nat.mul_le_mul_right _ hC1
+        _ ≤ C * L ^ (K + 1) := Nat.mul_le_mul_right _ (by omega)
     have hpair_len : (encPair (Unbounded.encExtCircuit 1) encUnary (c, 2 ^ b)).length + 1 ≤
         4 * (E * 2 ^ b) := by
       rw [length_encPair, encUnary_apply, List.length_replicate]
@@ -4112,15 +3923,10 @@ theorem computableInO_compileSymAndFixed (d m : ℕ) :
       have h2dc : (2 ^ b) ^ dc ≤ 2 ^ (C * L ^ (K + 1)) := by
         rw [← pow_mul]
         refine Nat.pow_le_pow_right (by decide) ?_
-        have hC2 : dc * A₀ ^ (K + 1) ≤ C := by
-          dsimp only [C]
-          have : dc * A₀ ^ (K + 1) ≤ (dc + 2) * (4 * A₀ ^ (K + 1) + 4) :=
-            Nat.mul_le_mul (by omega) (by omega)
-          omega
         calc b * dc = dc * b := mul_comm _ _
           _ ≤ dc * (A₀ ^ (K + 1) * L ^ (K + 1)) := Nat.mul_le_mul_left _ hb_le
           _ = (dc * A₀ ^ (K + 1)) * L ^ (K + 1) := by ring
-          _ ≤ C * L ^ (K + 1) := Nat.mul_le_mul_right _ hC2
+          _ ≤ C * L ^ (K + 1) := Nat.mul_le_mul_right _ (by omega)
       calc _ ≤ (4 * (E * 2 ^ b)) ^ dc := Nat.pow_le_pow_left hpair_len dc
         _ = 4 ^ dc * (E ^ dc * (2 ^ b) ^ dc) := by rw [Nat.mul_pow, Nat.mul_pow]
         _ ≤ 4 ^ dc * target := Nat.mul_le_mul_left _ (Nat.mul_le_mul hEdc h2dc)
@@ -4131,27 +3937,17 @@ theorem computableInO_compileSymAndFixed (d m : ℕ) :
       ((Nat.le_succ _).trans (Nat.le_self_pow (by dsimp only [C]; omega) E)).trans
         (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
     have hb_pow : (b + 1) * (2 ^ b + (b + 1) ^ 2) ≤ 4 * target := by
-      have hb2 : b + 1 ≤ 2 ^ (b + 1) := Nat.lt_two_pow_self.le
-      have hb2sq : (b + 1) ^ 2 ≤ (2 ^ (b + 1)) ^ 2 := Nat.pow_le_pow_left hb2 2
-      have hsum : 2 ^ b + (b + 1) ^ 2 ≤ 2 * (2 ^ (b + 1)) ^ 2 := by
-        have : 2 ^ b ≤ (2 ^ (b + 1)) ^ 2 := by
-          rw [← pow_mul]
-          exact Nat.pow_le_pow_right (by decide) (by omega)
-        omega
-      have hmul : (b + 1) * (2 ^ b + (b + 1) ^ 2) ≤ 2 ^ (b + 1) * (2 * (2 ^ (b + 1)) ^ 2) :=
-        Nat.mul_le_mul hb2 hsum
-      have heq : 2 ^ (b + 1) * (2 * (2 ^ (b + 1)) ^ 2) = 16 * 2 ^ (3 * b) := by ring
-      have h2t : 2 ^ (4 * b) ≤ target :=
-        h2b_le.trans (Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ hE1))
+      have hb2 : b + 1 ≤ 2 ^ b := Nat.lt_two_pow_self
       have hb6 : 4 ≤ b := by
         dsimp only [b, budgetExp]
         have hB : 4 ≤ 3 * ((m + 1) ^ 2 + (Nat.log 2 (c.1 + c.2.size) + 1) + 1) + 2 := by omega
         exact hB.trans (Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero (pow_ne_zero _ (by omega))))
-      have h16' : 16 * 2 ^ (3 * b) = 2 ^ (3 * b + 4) := by ring
-      have hle1 : 2 ^ (3 * b + 4) ≤ 2 ^ (4 * b) := Nat.pow_le_pow_right (by decide) (by omega)
-      calc (b + 1) * (2 ^ b + (b + 1) ^ 2) ≤ 2 ^ (3 * b + 4) := by rw [← h16', ← heq]; exact hmul
-        _ ≤ 2 ^ (4 * b) := hle1
-        _ ≤ target := h2t
+      calc (b + 1) * (2 ^ b + (b + 1) ^ 2) ≤ 2 ^ b * (2 ^ b + (2 ^ b) ^ 2) := by gcongr
+        _ ≤ 2 ^ b * ((2 ^ b) ^ 2 + (2 ^ b) ^ 2) :=
+          Nat.mul_le_mul_left _ (Nat.add_le_add_right (Nat.le_self_pow two_ne_zero _) _)
+        _ = 2 ^ (3 * b + 1) := by ring
+        _ ≤ 2 ^ (4 * b) := Nat.pow_le_pow_right (by decide) (by omega)
+        _ ≤ target := h2b_le.trans (Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ hE1))
         _ ≤ 4 * target := Nat.le_mul_of_pos_left _ (by decide)
     have hpad_t : pad ≤ 4 * target := hpad_le.trans hb_pow
     have h4pow_le : 4 ^ dc ≤ 4 ^ (dc + 1) := Nat.pow_le_pow_right (by decide) (Nat.le_succ _)

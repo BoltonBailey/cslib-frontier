@@ -72,15 +72,14 @@ theorem bind_congr_on_support (p : PMF α) (f g : α → PMF β)
 does the experiment. -/
 theorem bind_apply_of_forall (μ : PMF α) {f : α → PMF β} {b : β} {c : ℝ≥0∞}
     (h : ∀ a, f a b = c) : μ.bind f b = c := by
-  simp only [PMF.bind_apply, h, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  simp only [PMF.bind_apply, h, tsum_mul_const]
 
 /-- A lower bound on an outcome's probability for every possible first-stage result bounds its
 probability in the whole experiment. -/
 theorem le_bind_apply_on_support (μ : PMF α) {f : α → PMF β} {b : β} {c : ℝ≥0∞}
     (h : ∀ a ∈ μ.support, c ≤ f a b) : c ≤ μ.bind f b := by
   rw [PMF.bind_apply]
-  calc c = ∑' a, μ a * c := by rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
-    _ ≤ ∑' a, μ a * f a b := tsum_mul_mono_support μ h
+  exact le_tsum_mul_of_support μ h
 
 /-- An upper bound on an outcome's probability for every possible first-stage result bounds its
 probability in the whole experiment. -/
@@ -109,7 +108,7 @@ theorem bind_apply_le_add_const_on_support (μ : PMF α) {f g : α → PMF β} (
     (h : ∀ a ∈ μ.support, f a b ≤ g a b + c) : μ.bind f b ≤ μ.bind g b + c := by
   simp only [PMF.bind_apply]
   exact (tsum_mul_mono_support μ h).trans_eq (by
-    simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul])
+    simpa only [one_mul] using tsum_mul_affine μ (fun a => g a b) 1 c)
 
 /-- Some possible outcome of the first stage of a two-stage experiment does at least as well as
 the experiment. -/
@@ -124,8 +123,7 @@ theorem exists_bind_apply_le [Finite α] (μ : PMF α) (f : α → PMF β) (b : 
 /-- An average of values at most `B` is at most `B`. -/
 theorem tsum_mul_le_of_forall_le (μ : PMF α) {f : α → ℝ≥0∞} {B : ℝ≥0∞} (h : ∀ a, f a ≤ B) :
     ∑' a, μ a * f a ≤ B :=
-  calc ∑' a, μ a * f a ≤ ∑' a, μ a * B := tsum_le_tsum fun a => mul_le_mul_right (h a) _
-    _ = B := by rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  tsum_mul_le_of_support μ fun a _ => h a
 
 /-- Values at most `1` on a finite set `T` and at most `B` elsewhere average to at most
 `|T| * ε + B` under a distribution giving every point probability at most `ε`. -/
@@ -135,7 +133,7 @@ theorem tsum_mul_le_card_mul_add [DecidableEq α] (μ : PMF α) {ε : ℝ≥0∞
   calc ∑' a, μ a * f a ≤ ∑' a, (μ a * (if a ∈ T then 1 else 0) + μ a * B) :=
         tsum_le_tsum fun a => (mul_le_mul_right (h a) _).trans_eq (mul_add _ _ _)
     _ = ∑ a ∈ T, μ a + B := by
-        rw [tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul,
+        rw [tsum_add, tsum_mul_const,
           tsum_eq_sum (s := T) fun a ha => by simp only [ha, ↓reduceIte, mul_zero]]
         congr 1
         exact Finset.sum_congr rfl fun a ha => by simp only [ha, ↓reduceIte, mul_one]

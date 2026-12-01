@@ -81,38 +81,34 @@ theorem btreeLookupGenProg_spec {c U V w n_max base sIdx insCount q : ℕ}
       (match mapFn q with | some v => (1, v) | none => (0, 0)) ∧
     memoryCost prog s ≤ 262 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  have hth := henv.2.2.2.1
   obtain ⟨hst, hmc, hvp, hres⟩ :=
     btreeLocateHitGenProg_spec henv hsIdx hins hrep hv hq (s := s)
   dsimp only at hst hmc hvp hres ⊢
   unfold btreeLookupGenProg
-  simp only [wp_large_wVal hth, pure_bind]
+  simp only [wp_large_wVal henv.2.2.2.1, pure_bind]
   rcases hres with ⟨hres0, hmap0, _, _⟩ |
-      ⟨leafIdx, r, hres1, _, _, _, _, _, _, _, hmap1, _, _⟩
-  · refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [clientState_bind, hst, hres0]; rfl
-    · rw [clientResult_bind, hst, hres0, hmap0]; rfl
-    · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres0]
-      simpa only [↓reduceIte, memoryCost_pure, Nat.add_zero] using hmc
-    · refine validProg_bind hvp ?_
-      rw [hst, hres0]; exact validProg_pure _
+      ⟨_, r, hres1, _, _, _, _, _, _, _, hmap1, _, _⟩
+  · refine ⟨by rw [clientState_bind, hst, hres0]; rfl,
+      by rw [clientResult_bind, hst, hres0, hmap0]; rfl, ?_,
+      validProg_bind hvp <| by
+        rw [hst, hres0]
+        exact validProg_pure _⟩
+    rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres0]
+    simpa only [↓reduceIte, memoryCost_pure, Nat.add_zero] using hmc
   · refine ⟨?_, ?_, ?_, ?_⟩
     · rw [clientState_bind, hst, hres1]
       simp only [Nat.one_ne_zero, ↓reduceIte]
       rw [clientState_bind, clientState_laneGetGenProg]; rfl
-    · rw [clientResult_bind, hst, hres1, hmap1]
-      simp only [Nat.one_ne_zero, ↓reduceIte]
-      rw [clientResult_bind, clientState_laneGetGenProg, clientResult_laneGetGenProg,
-        StateTransitionSpec.clientResult_pure]
-    · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres1]
-      simp only [Nat.one_ne_zero, ↓reduceIte]
-      rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, clientState_laneGetGenProg,
-        memoryCost_laneGetGenProg, memoryCost_pure]
+    · simp only [client_simps, hst, hres1, hmap1, Nat.one_ne_zero, ↓reduceIte,
+      clientResult_laneGetGenProg]
+    · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres1, Nat.one_ne_zero,
+        ↓reduceIte, memoryCost_laneGetGenProg, memoryCost_pure]
       omega
     · refine validProg_bind hvp ?_
-      rw [hst, hres1]; simp only [Nat.one_ne_zero, ↓reduceIte]
+      simp only [hst, hres1, Nat.one_ne_zero, ↓reduceIte]
       refine validProg_bind (validWhpProg_laneGetGenProg _) ?_
-      rw [clientState_laneGetGenProg]; exact validProg_pure _
+      rw [clientState_laneGetGenProg]
+      exact validProg_pure _
 
 theorem realizes_btreeLookupGen :
     Realizes .exact btreeLookupGenProg
@@ -130,21 +126,17 @@ theorem realizes_btreeLookupGen :
     obtain ⟨c, U, V, w₀, n_max, insCount, sl, mapFn,
       henv, rfl, hsIdx, hins, hrep, hv, hq⟩ := h
     have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
+    obtain rfl := henv.2.2.1
   · exact ⟨c, U, V, w, n_max, insCount, sl, mapFn, henv, rfl, hsIdx, hins, hrep, hv, hq⟩
-  · simp only [wp_large_wVal hth]
+  · rw [wp_large_wVal hth]
     exact (Nat.le_mul_of_pos_left _ (by have := eight_le_tMinWhp hth; omega)).trans_lt
       henv.valsWordBits_lt_w
   · obtain ⟨_, _, _, hres⟩ := btreeLocateHitGenProg_spec henv hsIdx hins hrep hv hq (s := s)
-    dsimp only at hres
-    rcases hres with ⟨hres0, _⟩ | ⟨leafIdx, r, hres1, _, hrc, hcnt_le, _⟩
+    rcases hres with ⟨hres0, _⟩ | ⟨_, r, hres1, _, hrc, hcnt_le, _⟩
     · simp_all
-    · simp only [hres1] at *
-      simp only [wp_large_wVal hth]
-      have hsh : r * valLaneBitsWhp n_max < w :=
-        (Nat.mul_le_mul_right _ (hrc.le.trans (by omega))).trans_lt henv.valsWordBits_lt_w
-      exact hsh.trans Nat.lt_two_pow_self
+    · simp only [hres1, wp_large_wVal hth] at *
+      exact ((Nat.mul_le_mul_right _ (hrc.le.trans (by omega))).trans_lt
+        henv.valsWordBits_lt_w).trans Nat.lt_two_pow_self
   · exact henv.fits_const (by decide)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp

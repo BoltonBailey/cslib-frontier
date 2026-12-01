@@ -19,11 +19,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import Mathlib.NumberTheory.Bertrand
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.SuppCases
@@ -60,7 +58,8 @@ every step adds at most a polynomial amount of storage
 ## Main definitions
 
 * `Cslib.Complexity.QBFProtocol.Machine.step`, `Cslib.Complexity.QBFProtocol.Machine.loop`: the
-  stack machine.
+  stack machine, and `Cslib.Complexity.QBFProtocol.Machine.loopFrom`, the machine started at any
+  claim.
 * `Cslib.Complexity.QBFProtocol.loopInput`: the parameters and tokens computed from a formula.
 * `Cslib.Complexity.QBFProtocol.verifier`: the verifier.
 
@@ -68,6 +67,8 @@ every step adds at most a polynomial amount of storage
 
 * `Cslib.Complexity.QBFProtocol.lt_modulus`, `Cslib.Complexity.QBFProtocol.prime_modulus`: the
   modulus is a prime above the bound.
+* `Cslib.Complexity.QBFProtocol.Machine.isOraclePPTOn_loopFrom`: the machine, started at any
+  claim, is strict oracle PPT.
 * `Cslib.Complexity.QBFProtocol.isOraclePPTOn_verifier`: the verifier is strict oracle PPT.
 
 ## References
@@ -80,6 +81,8 @@ every step adds at most a polynomial amount of storage
 @[expose] public section
 
 namespace Cslib.Complexity.QBFProtocol
+
+open Polynomial (evalCoeffListMod evalCoeffListMod_lt_modulus)
 
 open Cslib.Logic.PL Turing.MultiTapeTM Cslib.Probability
 
@@ -207,14 +210,15 @@ def binNext (o : ArithQBF.Connective) (a : StepData) (word : List Bool) : VState
 /-- Whether the reply `word` to an operator `o` passes the check against the top claim. -/
 def opCheck (o : ArithQBF.Operator) (a : StepData) (word : List Bool) : Bool :=
   decide (operatorMod a.modulus o (lookupPt a.top.point a.head.2 % a.modulus)
-    (hornerMod a.modulus 0 (replyOf a word)) (hornerMod a.modulus 1 (replyOf a word)) %
+    (evalCoeffListMod a.modulus 0 (replyOf a word))
+    (evalCoeffListMod a.modulus 1 (replyOf a word)) %
       a.modulus = a.top.value % a.modulus)
 
 /-- The state after the reply `word` to an operator and the random point `z`: the claim that the
 body has the value of the reply at `z`, with the variable set to `z`. -/
 def opNext (a : StepData) (word : List Bool) (z : ℕ) : VState :=
   ⟨a.tokens.tail, ⟨updatePt a.modulus a.xs a.top.point a.head.2 z,
-    hornerMod a.modulus z (replyOf a word)⟩ :: a.below, true⟩
+    evalCoeffListMod a.modulus z (replyOf a word)⟩ :: a.below, true⟩
 
 /-- The reply to the message of a step, of which `D + 1` rows are read. -/
 noncomputable def ask (a : StepData) : WordOracleComp Unit (List Bool) :=
@@ -257,13 +261,35 @@ token; otherwise stay put. -/
 noncomputable def step (I : LoopInput) (st : VState) : WordOracleComp Unit VState :=
   if st.passed && !st.tokens.isEmpty then stepAt (st.tokens.headD (.top, 0)).1 (I, st) else pure st
 
-/-- The initial state: all the tokens, and the claim that the formula has value `1` at the
-origin. -/
-def init (I : LoopInput) : VState := ⟨I.tokens, [⟨I.xs.map fun x => (x, 0), 1⟩], true⟩
+/-- The input of the machine started at a claim: the parameters and tokens of the machine, and the
+claim to check. -/
+structure ClaimInput where
+  /-- The parameters and tokens of the machine. -/
+  input : LoopInput
+  /-- The claim to check. -/
+  claim : Claim
 
-/-- The machine runs one step per token. -/
+/-- The encoding of the input of the machine started at a claim: the loop input, then the claim,
+as the pair encoding of the two. -/
+enc_structure encClaimInput : ClaimInput where
+  input : encLoopInput,
+  claim : encClaim
+
+/-- The state the machine starts in at a claim: all the tokens, and the claim as the only pending
+one. -/
+def ClaimInput.init (J : ClaimInput) : VState := ⟨J.input.tokens, [J.claim], true⟩
+
+/-- **The machine started at a claim** runs one step per token from `J.init`. -/
+noncomputable def loopFrom (J : ClaimInput) : WordOracleComp Unit VState :=
+  OracleComp.iterate J.input.tokens.length (step J.input) J.init
+
+/-- The claim that the formula has value `1` at the origin. -/
+def originClaim (I : LoopInput) : Claim := ⟨I.xs.map fun x => (x, 0), 1⟩
+
+/-- **The machine** is the machine started at the claim that the formula has value `1` at the
+origin. -/
 noncomputable def loop (I : LoopInput) : WordOracleComp Unit VState :=
-  OracleComp.iterate I.tokens.length (step I) (init I)
+  loopFrom ⟨I, originClaim I⟩
 
 /-! ### The step in polynomial time -/
 
@@ -312,9 +338,7 @@ private lemma below_pt :
 attribute [local fun_prop] head_pt top_pt below_pt
 
 private lemma message_pt :
-    ComputableInPolyTime message encStepData encBits := by
-  unfold message
-  exact encoding_comp (by fun_prop)
+    ComputableInPolyTime message encStepData encBits := encoding_comp (by fun_prop)
 
 private lemma reject_pt :
     ComputableInPolyTime reject encStepData encVState := by
@@ -351,33 +375,23 @@ private lemma ask_pt : IsOraclePPTOn encStepData encBits ask :=
   IsOraclePPTOn.query_take () message_pt (by fun_prop)
 
 private lemma opCont_pt (o : ArithQBF.Operator) :
-    IsOraclePPTOn (encPair encStepData encBits) encVState (fun pair => opCont o pair.1 pair.2) := by
-  unfold opCont
-  have hsample : IsOraclePPTOn (Operation := Unit) (encPair encStepData encBits) encUnary
-      (fun pair : StepData × List Bool => ProbOracleComp.sample (sampleMod pair.1.modulus)) :=
-    (isPPTOn_sampleMod (by fun_prop)).isOraclePPTOn
-  exact IsOraclePPTOn.cond (opCheck_pt o) (hsample.map_with opNext_pt)
-    ((ComputableInPolyTime.isOraclePPTOn (f := fun pair : StepData × List Bool =>
-      reject pair.1) (by fun_prop)))
+    IsOraclePPTOn (encPair encStepData encBits) encVState (fun pair => opCont o pair.1 pair.2) :=
+  IsOraclePPTOn.cond (opCheck_pt o)
+    (((isPPTOn_sampleMod (by fun_prop)).isOraclePPTOn).map_with opNext_pt)
+    (ComputableInPolyTime.isOraclePPTOn (f := fun pair : StepData × List Bool => reject pair.1)
+      (by fun_prop))
 
 private lemma stepAt_pt (k : ArithQBF.Kind) :
     IsOraclePPTOn encStepData encVState (stepAt k) := by
-  cases k
-  · exact ComputableInPolyTime.isOraclePPTOn (f := fun a : StepData => VState.mk a.tokens.tail
-      a.below (decide (lookupPt a.top.point a.head.2 % a.modulus = a.top.value % a.modulus)))
-      (by fun_prop)
-  · exact ComputableInPolyTime.isOraclePPTOn (f := fun a : StepData => VState.mk a.tokens.tail
-      a.below (decide (1 % a.modulus = a.top.value % a.modulus))) (by fun_prop)
-  · exact ComputableInPolyTime.isOraclePPTOn (f := fun a : StepData => VState.mk a.tokens.tail
-      a.below (decide (0 % a.modulus = a.top.value % a.modulus))) (by fun_prop)
-  · exact ComputableInPolyTime.isOraclePPTOn (f := fun a : StepData => VState.mk a.tokens.tail
-      (⟨normPt a.modulus a.xs a.top.point, subMod a.modulus 1 a.top.value⟩ :: a.below) true)
-      (by fun_prop)
-  · exact ask_pt.bind_with (binNext_pt .and).isOraclePPTOn
-  · exact ask_pt.bind_with (binNext_pt .or).isOraclePPTOn
-  · exact ask_pt.bind_with (opCont_pt .ex)
-  · exact ask_pt.bind_with (opCont_pt .all)
-  · exact ask_pt.bind_with (opCont_pt .lin)
+  cases k with
+  | var | top | bot | not =>
+    unfold stepAt
+    exact ComputableInPolyTime.isOraclePPTOn (by fun_prop)
+  | and => exact ask_pt.bind_with (binNext_pt .and).isOraclePPTOn
+  | or => exact ask_pt.bind_with (binNext_pt .or).isOraclePPTOn
+  | ex => exact ask_pt.bind_with (opCont_pt .ex)
+  | all => exact ask_pt.bind_with (opCont_pt .all)
+  | lin => exact ask_pt.bind_with (opCont_pt .lin)
 
 /-- **A step of the machine is strict oracle PPT** in the encoded input and state. -/
 private theorem isOraclePPTOn_step :
@@ -462,29 +476,25 @@ theorem length_encVState_le_of_mem_support_step (I : LoopInput) (st : VState) {n
     · refine length_encVState_push_le st [_] true (by simp) ?_
       simp only [List.mem_singleton, forall_eq]
       exact length_encClaim_map_le I _ (fun x => by split_ifs <;> exact Nat.mod_lt _ hq) _
-        (hornerMod_lt _ _)
+        (evalCoeffListMod_lt_modulus _ _)
     · exact hrej
   unfold step at h
   split_ifs at h with hactive
   · generalize hk : (st.tokens.headD (.top, 0)).1 = k at h
-    cases k
-    · rw [OracleComp.eq_of_mem_supportWith_pure h]
+    cases k with
+    | var | top | bot =>
+      rw [OracleComp.eq_of_mem_supportWith_pure h]
       exact length_encVState_push_le st [] _ (by simp) (by simp)
-    · rw [OracleComp.eq_of_mem_supportWith_pure h]
-      exact length_encVState_push_le st [] _ (by simp) (by simp)
-    · rw [OracleComp.eq_of_mem_supportWith_pure h]
-      exact length_encVState_push_le st [] _ (by simp) (by simp)
-    · rw [OracleComp.eq_of_mem_supportWith_pure h]
-      refine length_encVState_push_le st [_] true (by simp) ?_
-      simp only [List.mem_singleton, forall_eq]
-      exact hnorm _ _ (subMod_lt _ _)
-    · exact hbin .and h
-    · exact hbin .or h
-    · exact hop .ex h
-    · exact hop .all h
-    · exact hop .lin h
-  · rw [OracleComp.eq_of_mem_supportWith_pure h]
-    omega
+    | not =>
+      rw [OracleComp.eq_of_mem_supportWith_pure h]
+      exact length_encVState_push_le st [_] true (by simp)
+        (by simpa [StepData.modulus, StepData.xs] using hnorm _ _ (subMod_lt _ _))
+    | and => exact hbin .and h
+    | or => exact hbin .or h
+    | ex => exact hop .ex h
+    | all => exact hop .all h
+    | lin => exact hop .lin h
+  · rw [OracleComp.eq_of_mem_supportWith_pure h]; omega
 
 /-! ### The machine in polynomial time -/
 
@@ -492,20 +502,35 @@ section LoopPolyTime
 
 open ComputableInPolyTime
 
-private lemma init_pt : ComputableInPolyTime init encLoopInput encVState := by
-  unfold init
-  fun_prop
-
-private lemma growth_polyBounded :
+/-- The growth of the storage of a step is polynomial in the encoded input of the loop. -/
+private lemma polyBounded_claimBound :
     PolyBounded (fun I => (encLoopInput I).length) (fun I => 8 * claimBound I + 8) := by
   growth_poly
 
-/-- **The machine is strict oracle PPT** in its encoded input. -/
-private theorem isOraclePPTOn_loop : IsOraclePPTOn encLoopInput encVState loop := by
-  unfold loop
-  exact IsOraclePPTOn.iterateWith_of_bounded_growth (count := fun I => I.tokens.length)
-    (by fun_prop) init_pt isOraclePPTOn_step growth_polyBounded
-    fun I st _ h => length_encVState_le_of_mem_support_step I st h
+/-- The growth of the storage of a step, in the encoded input and claim. -/
+private lemma growth_claimBound :
+    PolyBounded (fun J : ClaimInput => (encClaimInput J).length)
+      (fun J => 8 * claimBound J.input + 8) :=
+  polyBounded_claimBound.comp (g := fun J : ClaimInput => J.input)
+    (PolyBounded.self.mono fun J => encClaimInput_input_length_le J)
+
+/-- **The machine started at any claim is strict oracle PPT** in its encoded input and claim. -/
+theorem isOraclePPTOn_loopFrom : IsOraclePPTOn encClaimInput encVState loopFrom := by
+  have hstep : IsOraclePPTOn (encPair encClaimInput encVState) encVState
+      (fun pair : ClaimInput × VState => step pair.1.input pair.2) :=
+    isOraclePPTOn_step.preprocess
+      (prepare := fun pair : ClaimInput × VState => (pair.1.input, pair.2)) (by fun_prop)
+  exact IsOraclePPTOn.iterateWith_of_bounded_growth (count := fun J => J.input.tokens.length)
+    (initial := fun J => (⟨J.input.tokens, [J.claim], true⟩ : VState))
+    (step := fun J st => step J.input st) (by fun_prop) (by fun_prop) hstep growth_claimBound
+    fun J st _ h => length_encVState_le_of_mem_support_step J.input st h
+
+/-- **The machine is strict oracle PPT** in its encoded input: it is the machine started at the
+claim that the formula has value `1` at the origin. -/
+private theorem isOraclePPTOn_loop : IsOraclePPTOn encLoopInput encVState loop :=
+  isOraclePPTOn_loopFrom.preprocess
+    (prepare := fun I : LoopInput => (⟨I, ⟨I.xs.map fun x => (x, 0), 1⟩⟩ : ClaimInput))
+    (by fun_prop)
 
 end LoopPolyTime
 
@@ -526,7 +551,7 @@ def degreeBound (ψ : QBF ℕ) : ℕ := 2 * ψ.tokens.length
 def primeBound (ψ : QBF ℕ) : ℕ := 12 * ψ.tokens.length ^ 2 * (ψ.tokens.length + 1)
 
 /-- The modulus: the greatest prime at most twice the bound. -/
-def modulus (ψ : QBF ℕ) : ℕ := Nat.findGreatest Nat.Prime (2 * primeBound ψ)
+def modulus (ψ : QBF ℕ) : ℕ := bertrandPrime (primeBound ψ)
 
 /-- The parameters and tokens of the machine for a formula. -/
 def loopInput (ψ : QBF ℕ) : LoopInput where
@@ -543,13 +568,10 @@ noncomputable def verifier (ψ : QBF ℕ) : WordOracleComp Unit Bool :=
 /-- By Bertrand's postulate, the modulus is a prime above the bound. -/
 theorem prime_modulus (ψ : QBF ℕ) : (modulus ψ).Prime ∧ primeBound ψ < modulus ψ := by
   have hB : primeBound ψ ≠ 0 := by
-    have := QBF.tokens_ne_nil ψ
-    have : 0 < ψ.tokens.length := List.length_pos_of_ne_nil this
+    have := List.length_pos_of_ne_nil (QBF.tokens_ne_nil ψ)
     unfold primeBound
     positivity
-  obtain ⟨q, hq, hlt, hle⟩ := Nat.exists_prime_lt_and_le_two_mul (primeBound ψ) hB
-  have hge : q ≤ modulus ψ := Nat.le_findGreatest hle hq
-  exact ⟨Nat.findGreatest_spec hle hq, hlt.trans_le hge⟩
+  exact ⟨(bertrandPrime_spec hB).1, (bertrandPrime_spec hB).2.1⟩
 
 theorem lt_modulus (ψ : QBF ℕ) : primeBound ψ < modulus ψ := (prime_modulus ψ).2
 
@@ -571,28 +593,40 @@ private lemma lin_pt {α : Type} {enc : α ↪ List Bool} :
 
 attribute [local fun_prop] isQuantifier_pt arith_pt lin_pt
 
+/-- The linearized variables of a formula are computable in polynomial time. -/
 private lemma linVars_pt : ComputableInPolyTime linVars encQBF (encList encNat) := by
   unfold linVars
   fun_prop
 
-private lemma modulus_qbf_pt : ComputableInPolyTime modulus encQBF encUnary := by
-  have hbnd : ComputableInPolyTime (fun ψ => 2 * primeBound ψ) encQBF encUnary := by
-    unfold primeBound
-    fun_prop
-  unfold modulus
-  exact ComputableInPolyTime.findGreatest hbnd
-    (ComputableInPolyTime.unary_decide_prime.comp (.snd _ _))
+/-- The modulus of a formula is computable in polynomial time, in unary. -/
+private lemma modulus_qbf_pt : ComputableInPolyTime modulus encQBF encUnary :=
+  unary_bertrandPrime (by unfold primeBound; fun_prop)
 
+/-- The parameters and tokens of the machine are computable in polynomial time. -/
 private lemma loopInput_pt : ComputableInPolyTime loopInput encQBF encLoopInput := by
-  have hexpand : ComputableInPolyTime (fun p : QBF ℕ × (QBF.Kind × ℕ) =>
-      QBF.expandToken (linVars p.1) p.2) (encPair encQBF encToken) (encList encArithToken) := by
-    have := linVars_pt
-    unfold QBF.expandToken
-    fun_prop
   have := linVars_pt
   have := modulus_qbf_pt
+  have hexpand : ComputableInPolyTime (fun p : QBF ℕ × (QBF.Kind × ℕ) =>
+      QBF.expandToken (linVars p.1) p.2) (encPair encQBF encToken) (encList encArithToken) := by
+    unfold QBF.expandToken
+    fun_prop
   unfold loopInput degreeBound
   fun_prop
+
+variable {γ : Type} {encIn : γ ↪ List Bool}
+
+/-- The parameters and tokens of the machine are computable in polynomial time from the
+formula. -/
+@[fun_prop]
+theorem computableInPolyTime_loopInput {ψ : γ → QBF ℕ} (h : ComputableInPolyTime ψ encIn encQBF) :
+    ComputableInPolyTime (fun x => loopInput (ψ x)) encIn encLoopInput :=
+  loopInput_pt.comp h
+
+/-- The modulus of the formula is computable in polynomial time from the formula. -/
+@[fun_prop]
+theorem computableInPolyTime_modulus {ψ : γ → QBF ℕ} (h : ComputableInPolyTime ψ encIn encQBF) :
+    ComputableInPolyTime (fun x => modulus (ψ x)) encIn encUnary :=
+  modulus_qbf_pt.comp h
 
 /-- **The verifier is strict oracle PPT**: one fair-coin oracle machine with a polynomial clock
 realizes it against every stateful prover. -/

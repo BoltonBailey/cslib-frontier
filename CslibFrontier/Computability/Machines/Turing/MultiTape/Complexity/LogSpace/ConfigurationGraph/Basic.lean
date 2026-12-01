@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Tape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Radix
 public import Mathlib.Data.Nat.Bits
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.StateCode
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -54,10 +55,6 @@ inductive Register (k : ℕ)
   deriving DecidableEq, Fintype
 
 variable {k : ℕ} {State : Type} [Fintype State]
-
-/-- A fixed finite control tag, including a distinct halting tag. -/
-noncomputable def stateCode (q : Option State) : ℕ :=
-  (Fintype.equivFin (Option State) q).val
 
 /-- Empty output is zero; the singleton true is one; everything else is rejecting. -/
 def outputCode (w : List Bool) : ℕ :=
@@ -120,6 +117,14 @@ def inputMove (n p : ℕ) : SignType → ℕ
   | .neg => p - 1
   | .zero => p
   | .pos => min (p + 1) (n + 1)
+
+omit [Fintype State] in
+/-- The arithmetic input move agrees with clamping a valid input-head position. -/
+theorem inputMove_eq {n : ℕ} (pos : Fin (n + 2)) (d : SignType) :
+    inputMove n pos.val d = (moveInputPos pos d).val := by
+  have h := val_moveInputPos_eq pos d
+  have hb := pos.isLt
+  cases d <;> simp only [inputMove, SignType.cast] at * <;> omega
 
 /-- Update the fixed register tuple by a fixed native action. -/
 noncomputable def nextRegisters (n : ℕ) (r : Register k → ℕ) (a : Action k Bool State) :

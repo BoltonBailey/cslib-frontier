@@ -114,7 +114,7 @@ private noncomputable def iFalse : ℕ := index (frame (eDesc (desc unitNum eBit
 
 private theorem run_iFalse (w : List Bool) {t : ℕ} (ht : 1 ≤ t) :
     runIndexed iFalse w t = ([eBit false], true) := by
-  rw [runIndexed, iFalse, word_index, unframe_frame, decodeDesc_eDesc]
+  rw [runIndexed, iFalse, word_index, undelimit_delimit, decodeDesc_eDesc]
   exact universal_desc_of_halted unitNum (answer false) (t := fun _ => 1)
     (fun x => runFrom_answer false x) ht
 

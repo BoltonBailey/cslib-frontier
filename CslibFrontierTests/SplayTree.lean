@@ -24,15 +24,15 @@ These kernel-checked examples (using no `native_decide`) exercise:
 3. Total set-idempotent `insert` and `erase`, `split`, `join`, `minimum`, and `successor` across
    empty, present, absent, and boundary keys.
 4. Non-vacuity instances of Sleator–Tarjan's weighted **Access Lemma**
-   (`splay_splayTime_amortized_le_of_mem`), **Balance Theorem** (`splaySeqTime_le_balance`), and
-   **Static Optimality Theorem** (`splaySeqTime_le_static_optimality`) on skewed access sequences.
+   (`splay_splayCost_amortized_le_of_mem`), **Balance Theorem** (`splaySeqCost_le_balance`), and
+   **Static Optimality Theorem** (`splaySeqCost_le_static_optimality`) on skewed access sequences.
 5. Self-adjusting `OrderedSet.spec` execution (`SplayTree.run`), showing that read queries
    restructure the concrete tree (reducing repeat-query rotations to `0`) while preserving
    `Finset` semantics and satisfying both continuous (`realHistoryCost`) and discrete
-   (`amortizedCharge`) amortized bounds.
+   (`amortizedCharge`) amortized rotation bounds.
 6. Working-set numbers (`workingSetNumbers`, `recencyRank`), finger distances (`fingerDist`), and
-   non-vacuity instances of the **Working Set Theorem** (`splaySeqTime_le_working_set`) and
-   **Static Finger Theorem** (`splaySeqTime_le_static_finger`).
+   non-vacuity instances of the **Working Set Theorem** (`splaySeqCost_le_working_set`) and
+   **Static Finger Theorem** (`splaySeqCost_le_static_finger`).
 -/
 
 public section
@@ -88,7 +88,7 @@ example :
 example :
     (splay 7 rightSpine7).rotations + 1 = searchVisits 7 rightSpine7 ∧
       (splay 1 rightSpine7).rotations = 0 ∧
-      splayTime (splay 1 rightSpine7) = 1 ∧
+      splayCost (splay 1 rightSpine7) = 1 ∧
       (splay 42 (.nil : BinaryTree ℕ)).rotations = 0 ∧
       (splayMin zigzagTree).rotations + 1 = minimumVisits zigzagTree ∧
       rootKey (splay 25 (.node 10 .nil (.node 30 .nil .nil))).tree = some 30 ∧
@@ -155,30 +155,30 @@ private theorem linearWeight_pos (x : ℕ) : 0 < linearWeight x := by
   positivity
 
 example :
-    (splayTime (splay 7 rightSpine7) : ℝ) +
+    (splayCost (splay 7 rightSpine7) : ℝ) +
         potential linearWeight (splay 7 rightSpine7).tree -
         potential linearWeight rightSpine7 ≤
       3 * Real.logb 2 (subtreeWeight linearWeight rightSpine7 / linearWeight 7) + 1 :=
-  splay_splayTime_amortized_le_of_mem linearWeight_pos ordered_rightSpine7 (by decide)
+  splay_splayCost_amortized_le_of_mem linearWeight_pos ordered_rightSpine7 (by decide)
 
 -- 4b. Balance Theorem on `rightSpine7` across successful and unsuccessful accesses:
 private def mixedSeq : List ℕ := [7, 1, 99, 4, 0, 7]
 
 example :
-    (splaySeqTime mixedSeq rightSpine7 : ℝ) ≤
+    (splaySeqCost mixedSeq rightSpine7 : ℝ) ≤
       (3 * (mixedSeq.length : ℝ) + (elements rightSpine7).card) *
         Real.logb 2 (elements rightSpine7).card + mixedSeq.length :=
-  splaySeqTime_le_balance mixedSeq ordered_rightSpine7 ne_nil_rightSpine7
+  splaySeqCost_le_balance mixedSeq ordered_rightSpine7 ne_nil_rightSpine7
 
 -- 4c. Static Optimality Theorem on `rightSpine7` with a skewed access sequence where key `7`
 -- is accessed 6 times and keys `1..6` once each (`m = 12`):
 private def skewedSeq : List ℕ := [7, 7, 7, 7, 7, 1, 2, 3, 4, 5, 6, 7]
 
 example :
-    (splaySeqTime skewedSeq rightSpine7 : ℝ) ≤ (skewedSeq.length : ℝ) +
+    (splaySeqCost skewedSeq rightSpine7 : ℝ) ≤ (skewedSeq.length : ℝ) +
       4 * ∑ y ∈ elements rightSpine7,
         (skewedSeq.count y : ℝ) * Real.logb 2 ((skewedSeq.length : ℝ) / skewedSeq.count y) :=
-  splaySeqTime_le_static_optimality skewedSeq ordered_rightSpine7 (by decide) (by decide)
+  splaySeqCost_le_static_optimality skewedSeq ordered_rightSpine7 (by decide) (by decide)
 
 -- 5. Self-adjusting `OrderedSet.spec` execution (`SplayTree.run`):
 -- A read query `contains 7` on `rightSpine7` performs 6 rotations and restructures the tree so
@@ -254,10 +254,10 @@ example :
 -- `t = [0, 0, 0, 0]`.
 private def repeat7 : List ℕ := [7, 7, 7, 7]
 
-example : splaySeqTime repeat7 rightSpine7 = 9 := by decide
+example : splaySeqCost repeat7 rightSpine7 = 9 := by decide
 
-example : (splaySeqTime repeat7 rightSpine7 : ℝ) ≤ 16 + 7 * (1 + 2 * Real.logb 2 7) := by
-  have h := splaySeqTime_le_working_set repeat7 ordered_rightSpine7 (by decide)
+example : (splaySeqCost repeat7 rightSpine7 : ℝ) ≤ 16 + 7 * (1 + 2 * Real.logb 2 7) := by
+  have h := splaySeqCost_le_working_set repeat7 ordered_rightSpine7 (by decide)
   have hws : workingSetNumbers repeat7 = [0, 0, 0, 0] := by decide
   have hcard : (elements rightSpine7).card = 7 := by decide
   rw [hws, hcard] at h
@@ -268,10 +268,10 @@ example : (splaySeqTime repeat7 rightSpine7 : ℝ) ≤ 16 + 7 * (1 + 2 * Real.lo
 -- finger distances `[1, 0, 1, 0, 1, 0]` and cost `10`.
 private def alternating : List ℕ := [6, 7, 6, 7, 6, 7]
 
-example : splaySeqTime alternating rightSpine7 = 10 := by decide
+example : splaySeqCost alternating rightSpine7 = 10 := by decide
 
-example : (splaySeqTime alternating rightSpine7 : ℝ) ≤ 60 + 7 * (2 + 2 * Real.logb 2 7) := by
-  have h := splaySeqTime_le_static_finger alternating ordered_rightSpine7 (by decide)
+example : (splaySeqCost alternating rightSpine7 : ℝ) ≤ 60 + 7 * (2 + 2 * Real.logb 2 7) := by
+  have h := splaySeqCost_le_static_finger alternating ordered_rightSpine7 (by decide)
     (f := 7) (by decide)
   have hd : alternating.map (fingerDist (elements rightSpine7) 7) = [1, 0, 1, 0, 1, 0] := by
     decide

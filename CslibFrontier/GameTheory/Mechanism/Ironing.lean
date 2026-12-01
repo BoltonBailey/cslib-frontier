@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Mechanism.OptimalAuction
+import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
@@ -31,49 +32,47 @@ implemented truthfully ([HartlineKarlin2007], Lemma 13.12, p. 337). Myerson's ir
 monotone *ironed virtual valuation* `φ̄ᵢ` whose cumulative tail integrals dominate those of `φᵢ`,
 with equality at `0` and local constancy wherever cumulative slack is positive.
 
-This module develops five parts extending `CslibFrontier/GameTheory/Mechanism/OptimalAuction.lean`:
+This module develops five parts extending `CslibFrontier/GameTheory/Mechanism/OptimalAuction.lean`
+(see `CslibFrontier/GameTheory/Mechanism/ConstructiveIroning.lean` for the unconditional
+concave-envelope construction of continuous and discrete ironed virtual valuations and the
+unconditional DSIC and Bayes–Nash / BIC irregular optimal auction theorems):
 
-1. **Continuous Myerson ironing and conditional optimality step** (`IsIronedVirtualValue`,
+1. **Continuous Myerson ironing inequalities** (`IsIronedVirtualValue`,
    `IsIronedVirtualValue.integral_virtualValue_mul_le`,
    `IsIronedVirtualValue.integral_virtualValue_mul_eq`,
-   `integral_sum_payment_le_ironed_myerson_of_isIronedVirtualValue`,
-   `Vickrey.integral_sum_payment_le_ironed_of_isIronedVirtualValue`): via a layer-cake and Fubini
-   representation of arbitrary measurable monotone allocation curves, every monotone curve has
-   expected virtual surplus at most its expected ironed virtual surplus, with equality whenever the
-   allocation rule is constant across pooled intervals. Given caller-supplied ironed virtual
-   valuations `φBarᵢ` (constructive convex-hull existence of `IsIronedVirtualValue` from arbitrary
-   `HasValueDensity` is tracked in #7789), maximizing ironed virtual welfare with
-   ironed-bid-dependent tie-breaking is monotone, DSIC, individually rational, and maximizes
-   expected seller revenue among all DSIC, IR mechanisms.
+   `Mechanism.IsDSIC.integral_sum_payment_le_ironed`,
+   `integral_sum_myersonPayment_eq_ironed`): via a layer-cake and Fubini representation of
+   arbitrary measurable monotone allocation curves, every monotone curve has expected virtual
+   surplus at most its expected ironed virtual surplus, with equality whenever the allocation rule
+   is constant across pooled intervals.
 2. **Necessity of monotone virtual valuations** (`isMonotone_virtualSurplusMaximizer_iff`,
    `not_isImplementable_of_isVirtualWelfareMaximizing`,
    `not_isImplementable_iid_of_virtualValue_gt`): the converse direction of
    [HartlineKarlin2007], Lemma 13.12 (p. 337), both across linear seller-cost environments and in
    zero-cost single-item auctions.
 3. **Seller production costs and reservation value `v₀ ≥ 0`**
-   (`Mechanism.IsDSIC.integral_profit_le_virtualSurplus_sub_cost`,
-   `Vickrey.integral_profit_le_sellerReserve`,
-   `Vickrey.integral_profit_le_ironed_sellerReserve_of_isIronedVirtualValue`):
+   (`Mechanism.IsDSIC.integral_profit_eq_virtualSurplus_sub_cost`,
+   `Mechanism.IsDSIC.integral_profit_le_virtualSurplus_sub_cost`,
+   `Vickrey.integral_profit_le_sellerReserve`):
    [HartlineKarlin2007], Definition 13.9, Theorem 13.10 (p. 336), and Exercise 13.1 (p. 360),
    showing that for i.i.d. regular bidders and seller valuation `v₀ ≥ 0`, `VA_{φ⁻¹(v₀)}` maximizes
-   expected seller profit, together with the conditional irregular optimality step given ironed
-   virtual valuations.
+   expected seller profit. For the unconditional irregular and BIC seller-reserve theorems, see
+   `CslibFrontier/GameTheory/Mechanism/ConstructiveIroning.lean`.
 4. **Monopoly pricing `opt(F)` and optimal Bayesian digital goods without regularity**
    (`IsMonopolyPrice`, `postedPriceDigitalGoods`,
    `integral_sum_payment_le_postedPriceDigitalGoods`): [HartlineKarlin2007], Definition 13.17 and
    Theorem 13.18 (p. 338), proved for arbitrary probability measures concentrated on `[0, hᵢ]`
    without regularity or density assumptions, together with `opt(F) = φ⁻¹(0)` for regular
    densities (`IsRegular.isMonopolyPrice_reservePrice`).
-5. **Discrete finite-support virtual valuations, discrete ironing, `DOP`, and single-item `EM`**
-   (`DiscretePrior`, `DiscretePrior.virtualValue`, `IsDiscreteIronedVirtualValue`,
-   `expectedDiscreteSumPayment_le_ironed_of_isDiscreteIronedVirtualValue`,
-   `empiricalMonopolyPrice`, `dopMechanism`, `dopBadBids`, `empiricalSingleItemMechanism`):
-   [HartlineKarlin2007], Exercise 13.3 (p. 360) via summation by parts, discrete ironing inequality
-   and conditional optimality step via Abel summation (discrete concave-envelope existence tracked
-   in #7789), Definitions 13.19–13.21 and the parametric `k²`-bidder generalization of
-   Example 13.23 (pp. 339–340) proving unbounded `k` vs. `k²` gap for `DOP`, and Exercise 13.4
-   (p. 360) showing that single-item `EM` (`VA_{opt(F_{b₋ᵢ})}`) collapses identically to the
-   reserve-free Vickrey auction.
+5. **Discrete finite-support virtual valuations, discrete ironing inequalities, `DOP`, and
+   single-item `EM`** (`DiscretePrior`, `DiscretePrior.virtualValue`,
+   `IsDiscreteIronedVirtualValue`, `empiricalMonopolyPrice`, `dopMechanism`, `dopBadBids`,
+   `empiricalSingleItemMechanism`):
+   [HartlineKarlin2007], Exercise 13.3 (p. 360) via summation by parts, discrete ironing
+   inequality and pooling equality via Abel summation, Definitions 13.19–13.21 and the parametric
+   `k²`-bidder generalization of Example 13.23 (pp. 339–340) proving unbounded `k` vs. `k²` gap
+   for `DOP`, and Exercise 13.4 (p. 360) showing that single-item `EM` (`VA_{opt(F_{b₋ᵢ})}`)
+   collapses identically to the reserve-free Vickrey auction.
 
 ## Main definitions
 
@@ -99,25 +98,21 @@ This module develops five parts extending `CslibFrontier/GameTheory/Mechanism/Op
 * `SingleParameter.IsIronedVirtualValue.integral_virtualValue_mul_le`,
   `SingleParameter.IsIronedVirtualValue.integral_virtualValue_mul_eq`: Myerson's continuous ironing
   inequality and pooling complementary-slackness equality.
-* `SingleParameter.integral_sum_payment_le_ironed_myerson_of_isIronedVirtualValue`,
-  `SingleParameter.Vickrey.integral_sum_payment_le_ironed_of_isIronedVirtualValue`: conditional
-  optimality steps of [Myerson1981] given caller-supplied ironed virtual valuations (convex-hull
-  existence tracked in #7789).
+* `SingleParameter.Mechanism.IsDSIC.integral_sum_payment_le_ironed`,
+  `SingleParameter.integral_sum_myersonPayment_eq_ironed`: multi-bidder expected revenue bound and
+  pooling-invariant Myerson equality in terms of ironed virtual valuations.
 * `SingleParameter.isMonotone_virtualSurplusMaximizer_iff`,
   `SingleParameter.not_isImplementable_iid_of_virtualValue_gt`: necessity of monotone virtual
   valuations ([HartlineKarlin2007], Lemma 13.12).
-* `SingleParameter.Vickrey.integral_profit_le_sellerReserve`,
-  `SingleParameter.Vickrey.integral_profit_le_ironed_sellerReserve_of_isIronedVirtualValue`: optimal
-  single-item auction with seller reservation value `v₀ ≥ 0` for regular distributions
-  ([HartlineKarlin2007], Exercise 13.1), and conditional irregular optimality step given ironed
-  virtual valuations.
+* `SingleParameter.Vickrey.integral_profit_le_sellerReserve`: optimal single-item auction with
+  seller reservation value `v₀ ≥ 0` for regular distributions ([HartlineKarlin2007], Exercise 13.1).
 * `SingleParameter.integral_sum_payment_le_postedPriceDigitalGoods`: optimal Bayesian digital goods
   auction via monopoly pricing without regularity ([HartlineKarlin2007], Theorem 13.18).
 * `SingleParameter.DiscretePrior.expectedEnvelopePayment_eq_expectedVirtualSurplus`,
   `SingleParameter.IsDiscreteIronedVirtualValue.sum_virtualValue_mul_le`,
-  `SingleParameter.expectedDiscreteSumPayment_le_ironed_of_isDiscreteIronedVirtualValue`: discrete
-  virtual-surplus identity ([HartlineKarlin2007], Exercise 13.3), discrete ironing inequality, and
-  conditional multi-bidder optimality step given discrete ironed virtual valuations.
+  `SingleParameter.IsDiscreteIronedVirtualValue.sum_virtualValue_mul_eq`: discrete virtual-surplus
+  identity ([HartlineKarlin2007], Exercise 13.3), discrete ironing inequality, and discrete pooling
+  equality.
 * `SingleParameter.empiricalSingleItemMechanism_allocation`,
   `SingleParameter.empiricalSingleItemMechanism_payment`: single-item `EM` equals Vickrey on all
   nonnegative bid profiles ([HartlineKarlin2007], Exercise 13.4).
@@ -149,9 +144,7 @@ variable {μ : Measure ℝ} {f : ℝ → NNReal} {h : ℝ}
 `μ` is concentrated on `[0, h]` and `{0}` is `μ`-null. -/
 theorem ae_pos (hμ : HasValueDensity μ f h) : ∀ᵐ v ∂μ, 0 < v := by
   have := hμ.nullSingletonClass
-  have h0 : ∀ᵐ v ∂μ, v ≠ (0 : ℝ) :=
-    ae_iff.2 (by rw [show {v : ℝ | ¬ v ≠ 0} = {0} by ext; simp]; exact measure_singleton 0)
-  filter_upwards [hμ.ae_mem, h0] with v hv hv0
+  filter_upwards [hμ.ae_mem, μ.ae_ne 0] with v hv hv0
   exact lt_of_le_of_ne hv.1 hv0.symm
 
 /-- **Bulow–Roberts tail identity.** For a valuation distribution `μ` with density `f` on `[0, h]`
@@ -164,51 +157,22 @@ theorem setIntegral_Ioi_virtualValue_eq [IsFiniteMeasure μ] (hμ : HasValueDens
   set g : ℝ → ℝ := (Ioi p).indicator fun _ => (1 : ℝ) with hg_def
   have hg_meas : Measurable g := measurable_const.indicator measurableSet_Ioi
   have hg_bound : ∀ v ∈ Icc 0 h, |g v| ≤ 1 := fun v _ => by
-    by_cases hv : p < v
-    · rw [hg_def, indicator_of_mem hv, abs_one]
-    · rw [hg_def, indicator_of_notMem hv, abs_zero]
-      exact zero_le_one
+    by_cases hv : p < v <;> simp [hg_def, hv]
   have hid := hμ.integral_payment_eq_integral_virtualValue_mul hg_meas hg_bound
   have hLHS : ∀ᵐ v ∂μ, v * g v - (∫ z in (0 : ℝ)..v, g z) =
       (Ioi p).indicator (fun _ => p) v := by
     filter_upwards [hμ.ae_mem] with v hv
+    rw [intervalIntegral.integral_of_le hv.1, hg_def, integral_indicator_const _ measurableSet_Ioi,
+      measureReal_restrict_apply measurableSet_Ioi, inter_comm, Ioc_inter_Ioi, max_eq_right hp,
+      Real.volume_real_Ioc, smul_eq_mul, mul_one]
     by_cases hpv : p < v
-    · rw [hg_def, indicator_of_mem hpv, indicator_of_mem hpv, mul_one,
-        intervalIntegral.integral_of_le hv.1]
-      have hsub : Ioc (0 : ℝ) v = Ioc 0 p ∪ Ioc p v := (Ioc_union_Ioc_eq_Ioc hp hpv.le).symm
-      have hdisj : Disjoint (Ioc 0 p) (Ioc p v) := Ioc_disjoint_Ioc_of_le le_rfl
-      have hint1 : IntegrableOn (Ioi p |>.indicator fun _ => (1 : ℝ)) (Ioc 0 p) := by
-        refine Integrable.of_bound (hg_meas.aestronglyMeasurable) 1 ?_
-        exact Filter.Eventually.of_forall fun z => by
-          by_cases hz : p < z <;> simp only [mem_Ioi, indicator_of_mem, indicator_of_notMem,
-            hz, not_false_eq_true, Real.norm_eq_abs, abs_one, abs_zero, zero_le_one, le_refl]
-      have hint2 : IntegrableOn (Ioi p |>.indicator fun _ => (1 : ℝ)) (Ioc p v) := by
-        refine Integrable.of_bound (hg_meas.aestronglyMeasurable) 1 ?_
-        exact Filter.Eventually.of_forall fun z => by
-          by_cases hz : p < z <;> simp only [mem_Ioi, indicator_of_mem, indicator_of_notMem,
-            hz, not_false_eq_true, Real.norm_eq_abs, abs_one, abs_zero, zero_le_one, le_refl]
-      rw [hsub, setIntegral_union hdisj measurableSet_Ioc hint1 hint2]
-      have h0 : ∫ z in Ioc 0 p, (Ioi p).indicator (fun _ : ℝ => (1 : ℝ)) z = 0 := by
-        refine setIntegral_eq_zero_of_forall_eq_zero fun z hz => ?_
-        exact indicator_of_notMem (not_lt.2 hz.2) _
-      have h1 : ∫ z in Ioc p v, (Ioi p).indicator (fun _ : ℝ => (1 : ℝ)) z = v - p := by
-        have hcongr : ∫ z in Ioc p v, (Ioi p).indicator (fun _ : ℝ => (1 : ℝ)) z =
-            ∫ _ in Ioc p v, (1 : ℝ) :=
-          setIntegral_congr_fun measurableSet_Ioc fun z hz => indicator_of_mem hz.1 _
-        rw [hcongr, setIntegral_const, Real.volume_real_Ioc_of_le hpv.le, smul_eq_mul, mul_one]
-      rw [h0, h1, zero_add]
+    · rw [indicator_of_mem hpv, indicator_of_mem hpv, max_eq_left (sub_nonneg.2 hpv.le)]
       ring
-    · rw [hg_def, indicator_of_notMem hpv, indicator_of_notMem hpv, mul_zero,
-        intervalIntegral.integral_of_le hv.1]
-      have h0 : ∫ z in Ioc 0 v, (Ioi p).indicator (fun _ : ℝ => (1 : ℝ)) z = 0 := by
-        refine setIntegral_eq_zero_of_forall_eq_zero fun z hz => ?_
-        exact indicator_of_notMem (not_lt.2 (hz.2.trans (not_lt.1 hpv))) _
-      rw [h0, sub_zero]
-  have hRHS : (fun v => virtualValue μ f v * g v) = (Ioi p).indicator (virtualValue μ f) := by
-    ext v
-    by_cases hpv : p < v
-    · simp only [hg_def, mem_Ioi, hpv, indicator_of_mem, mul_one]
-    · simp only [hg_def, mem_Ioi, hpv, not_false_eq_true, indicator_of_notMem, mul_zero]
+    · rw [indicator_of_notMem hpv, indicator_of_notMem hpv,
+        max_eq_right (sub_nonpos.2 (not_lt.1 hpv))]
+      ring
+  have hRHS : (fun v => virtualValue μ f v * g v) = (Ioi p).indicator (virtualValue μ f) :=
+    funext fun v => by by_cases hpv : p < v <;> simp [hg_def, hpv]
   rw [integral_congr_ae hLHS, hRHS, integral_indicator measurableSet_Ioi,
     integral_indicator measurableSet_Ioi, setIntegral_const, smul_eq_mul, mul_comm] at hid
   exact hid.symm
@@ -255,11 +219,24 @@ theorem IsRegular.isIronedVirtualValue {μ : Measure ℝ} [IsFiniteMeasure μ] {
   integral_eq := rfl
   locallyConstant_of_lt _ _ hlt := absurd hlt (lt_irrefl _)
 
+private theorem Iic_inter_Ioc_eq {a b c : ℝ} (hac : a ≤ c) :
+    Iic a ∩ Ioc b c = Ioc b a := by
+  ext t
+  simp only [mem_inter_iff, mem_Iic, mem_Ioc]
+  exact ⟨fun ⟨h1, h2, _⟩ => ⟨h2, h1⟩, fun ⟨h1, h2⟩ => ⟨h2, h1, h2.trans hac⟩⟩
+
 namespace IsIronedVirtualValue
 
 section OneDim
 
 variable {μ : Measure ℝ} [IsFiniteMeasure μ] {f : ℝ → NNReal} {h : ℝ} {φBar : ℝ → ℝ}
+
+private theorem upperLevel_spec {h t : ℝ} {g : ℝ → ℝ} (hh : 0 ≤ h) (ht : t ≤ g h) :
+    ({z ∈ Icc 0 h | t ≤ g z}).Nonempty ∧ BddBelow {z ∈ Icc 0 h | t ≤ g z} ∧
+      sInf {z ∈ Icc 0 h | t ≤ g z} ∈ Icc 0 h := by
+  have hne : ({z ∈ Icc 0 h | t ≤ g z}).Nonempty := ⟨h, ⟨hh, le_rfl⟩, ht⟩
+  have hbdd : BddBelow {z ∈ Icc 0 h | t ≤ g z} := ⟨0, fun _ hz => hz.1.1⟩
+  exact ⟨hne, hbdd, le_csInf hne fun _ hz => hz.1.1, csInf_le hbdd ⟨⟨hh, le_rfl⟩, ht⟩⟩
 
 /-- Layer-cake Fubini representation of the ironing gap: for any measurable curve `g` that is
 nondecreasing on `[0, h]` (`0 ≤ h`), `∫ φ̄ g dμ − ∫ φ g dμ` equals the integral over thresholds
@@ -275,13 +252,9 @@ private theorem integral_mul_sub_eq_setIntegral_tail (hμ : HasValueDensity μ f
   set ψ : ℝ → ℝ := fun z => φBar z - virtualValue μ f z with hψ_def
   have hψ_meas : Measurable ψ := hφ.measurable.sub hμ.measurable_virtualValue
   have hψ_int : Integrable ψ μ := hφ.integrable.sub hμ.integrable_virtualValue
-  have hC : ∀ z ∈ Icc 0 h, |g z| ≤ max |g 0| |g h| := fun z hz => by
-    have hlow : g 0 ≤ g z := hgm ⟨le_rfl, hh⟩ hz hz.1
-    have hhigh : g z ≤ g h := hgm hz ⟨hh, le_rfl⟩ hz.2
-    rw [abs_le]
-    refine ⟨?_, ?_⟩
-    · linarith [neg_abs_le (g 0), le_max_left |g 0| |g h|]
-    · linarith [le_abs_self (g h), le_max_right |g 0| |g h|]
+  have hC : ∀ z ∈ Icc 0 h, |g z| ≤ max |g 0| |g h| := fun z hz =>
+    abs_le.2 ⟨by linarith [hgm ⟨le_rfl, hh⟩ hz hz.1, neg_abs_le (g 0), le_max_left |g 0| |g h|],
+      by linarith [hgm hz ⟨hh, le_rfl⟩ hz.2, le_abs_self (g h), le_max_right |g 0| |g h|]⟩
   have hint_mul : ∀ {ω : ℝ → ℝ}, Measurable ω → Integrable ω μ →
       Integrable (fun z => ω z * g z) μ := fun hωm hωi => by
     refine Integrable.mono' (hωi.norm.mul_const (max |g 0| |g h|))
@@ -294,65 +267,44 @@ private theorem integral_mul_sub_eq_setIntegral_tail (hμ : HasValueDensity μ f
     hint_mul hμ.measurable_virtualValue hμ.integrable_virtualValue
   set ν : Measure ℝ := volume.restrict (Ioc (g 0) (g h)) with hν_def
   have : IsFiniteMeasure ν := isFiniteMeasure_restrict.2 measure_Ioc_lt_top.ne
-  set S : Set (ℝ × ℝ) := {p | p.2 ≤ g p.1} with hS_def
+  set S : Set (ℝ × ℝ) := {p | p.2 ≤ g p.1}
   have hS_meas : MeasurableSet S := measurableSet_le measurable_snd (hg.comp measurable_fst)
   set F : ℝ × ℝ → ℝ := S.indicator (fun p => ψ p.1) with hF_def
   have hF_int : Integrable F (μ.prod ν) := by
     refine Integrable.mono' (g := fun p : ℝ × ℝ => ‖ψ p.1‖ * 1)
       (hψ_int.norm.mul_prod (integrable_const (1 : ℝ)))
       ((hψ_meas.comp measurable_fst).indicator hS_meas).aestronglyMeasurable ?_
-    exact Filter.Eventually.of_forall fun p => by
-      rw [mul_one, hF_def]
-      exact norm_indicator_le_norm_self _ _
+    exact Filter.Eventually.of_forall fun p =>
+      (norm_indicator_le_norm_self _ _).trans_eq (mul_one _).symm
   have hswap := integral_integral_swap (μ := μ) (ν := ν) (f := fun z t => F (z, t)) hF_int
   have hL : ∀ᵐ z ∂μ, ∫ t, F (z, t) ∂ν = ψ z * g z - ψ z * g 0 := by
     filter_upwards [hμ.ae_mem] with z hz
     have hlow : g 0 ≤ g z := hgm ⟨le_rfl, hh⟩ hz hz.1
     have hhigh : g z ≤ g h := hgm hz ⟨hh, le_rfl⟩ hz.2
-    have hFz : (fun t => F (z, t)) = (Iic (g z)).indicator fun _ => ψ z := by
-      ext t
-      by_cases ht : t ≤ g z
-      · rw [hF_def, indicator_of_mem (show (z, t) ∈ S from ht),
-          indicator_of_mem (show t ∈ Iic (g z) from ht)]
-      · rw [hF_def, indicator_of_notMem (show (z, t) ∉ S from ht),
-          indicator_of_notMem (show t ∉ Iic (g z) from ht)]
-    have hinter : Iic (g z) ∩ Ioc (g 0) (g h) = Ioc (g 0) (g z) := by
-      ext t
-      simp only [mem_inter_iff, mem_Iic, mem_Ioc]
-      exact ⟨fun ⟨h1, h2, _⟩ => ⟨h2, h1⟩, fun ⟨h1, h2⟩ => ⟨h2, h1, h2.trans hhigh⟩⟩
+    have hFz : (fun t => F (z, t)) = (Iic (g z)).indicator fun _ => ψ z := rfl
     rw [hFz, hν_def, integral_indicator measurableSet_Iic,
       Measure.restrict_restrict measurableSet_Iic,
-      hinter, setIntegral_const, Real.volume_real_Ioc_of_le hlow, smul_eq_mul]
+      Iic_inter_Ioc_eq hhigh, setIntegral_const, Real.volume_real_Ioc_of_le hlow, smul_eq_mul]
     ring
-  have hint_ψg : Integrable (fun z => ψ z * g z) μ := by
-    refine (hint_bar.sub hint_vv).congr (Filter.Eventually.of_forall fun z => ?_)
-    simp only [Pi.sub_apply, hψ_def]
-    ring
+  have hψg : (fun z => ψ z * g z) = fun z => φBar z * g z - virtualValue μ f z * g z :=
+    funext fun _ => sub_mul _ _ _
+  have hψ0 : ∫ z, ψ z ∂μ = 0 := by
+    rw [hψ_def, integral_sub hφ.integrable hμ.integrable_virtualValue, hφ.integral_eq, sub_self]
   have hLHS_eq : ∫ z, (∫ t, F (z, t) ∂ν) ∂μ =
       ∫ z, φBar z * g z ∂μ - ∫ z, virtualValue μ f z * g z ∂μ := by
-    rw [integral_congr_ae hL, integral_sub hint_ψg (hψ_int.mul_const (g 0)),
-      integral_mul_const, show ∫ z, ψ z ∂μ = 0 by
-        rw [hψ_def, integral_sub hφ.integrable hμ.integrable_virtualValue,
-          hφ.integral_eq, sub_self],
-      zero_mul, sub_zero, ← integral_sub hint_bar hint_vv]
-    refine integral_congr_ae (Filter.Eventually.of_forall fun z => ?_)
-    simp only [hψ_def]
-    ring
+    rw [integral_congr_ae hL, integral_sub (hψg ▸ hint_bar.sub hint_vv) (hψ_int.mul_const (g 0)),
+      integral_mul_const, hψ0, zero_mul, sub_zero, hψg, integral_sub hint_bar hint_vv]
   rw [← hLHS_eq, hswap, hν_def]
   refine setIntegral_congr_fun measurableSet_Ioc fun t ht => ?_
-  set U : Set ℝ := {z ∈ Icc 0 h | t ≤ g z} with hU_def
-  set vt : ℝ := sInf U with hvt_def
-  have hU_ne : U.Nonempty := ⟨h, ⟨hh, le_rfl⟩, ht.2⟩
-  have hU_bdd : BddBelow U := ⟨0, fun _ hz => hz.1.1⟩
-  have hne_vt : ∀ᵐ z ∂μ, z ≠ vt :=
-    ae_iff.2 (by rw [show {z : ℝ | ¬ z ≠ vt} = {vt} by ext; simp]; exact measure_singleton vt)
+  set U : Set ℝ := {z ∈ Icc 0 h | t ≤ g z}
+  set vt : ℝ := sInf U
+  obtain ⟨hU_ne, hU_bdd, _⟩ := upperLevel_spec hh ht.2
   have hae_ind : (fun z => F (z, t)) =ᵐ[μ] (Ioi vt).indicator ψ := by
-    filter_upwards [hμ.ae_mem, hne_vt] with z hz hzne
+    filter_upwards [hμ.ae_mem, μ.ae_ne vt] with z hz hzne
     rcases lt_or_gt_of_ne hzne with hlt | hgt
-    · have hnotU : z ∉ U := fun hzU => absurd (csInf_le hU_bdd hzU) (not_le.2 hlt)
-      have hnotle : ¬ t ≤ g z := fun htle => hnotU ⟨hz, htle⟩
-      have hnotIoi : z ∉ Ioi vt := not_lt.2 hlt.le
-      rw [hF_def, indicator_of_notMem (show (z, t) ∉ S from hnotle), indicator_of_notMem hnotIoi]
+    · have hnotle : ¬ t ≤ g z := fun htle => hlt.not_ge (csInf_le hU_bdd ⟨hz, htle⟩)
+      rw [hF_def, indicator_of_notMem (show (z, t) ∉ S from hnotle),
+        indicator_of_notMem (show z ∉ Ioi vt from not_lt.2 hlt.le)]
     · obtain ⟨w, hwU, hwz⟩ := exists_lt_of_csInf_lt hU_ne hgt
       have htle : t ≤ g z := hwU.2.trans (hgm hwU.1 hz hwz.le)
       rw [hF_def, indicator_of_mem (show (z, t) ∈ S from htle),
@@ -376,12 +328,8 @@ theorem integral_virtualValue_mul_le (hμ : HasValueDensity μ f h)
   rcases lt_or_ge h 0 with hh | hh
   · rw [measure_eq_zero_of_lt hμ hh, integral_zero_measure, integral_zero_measure]
   · rw [← sub_nonneg, integral_mul_sub_eq_setIntegral_tail hμ hh hφ hg hgm]
-    refine setIntegral_nonneg measurableSet_Ioc fun t ht => ?_
-    have hU_ne : ({z ∈ Icc 0 h | t ≤ g z}).Nonempty := ⟨h, ⟨hh, le_rfl⟩, ht.2⟩
-    have hU_bdd : BddBelow {z ∈ Icc 0 h | t ≤ g z} := ⟨0, fun _ hz => hz.1.1⟩
-    have hvt_mem : sInf {z ∈ Icc 0 h | t ≤ g z} ∈ Icc 0 h :=
-      ⟨le_csInf hU_ne fun _ hz => hz.1.1, csInf_le hU_bdd ⟨⟨hh, le_rfl⟩, ht.2⟩⟩
-    exact sub_nonneg.2 (hφ.setIntegral_Ioi_le _ hvt_mem)
+    exact setIntegral_nonneg measurableSet_Ioc fun t ht =>
+      sub_nonneg.2 (hφ.setIntegral_Ioi_le _ (upperLevel_spec hh ht.2).2.2)
 
 /-- **Myerson's pooling equality (complementary slackness).** If `g` is measurable, nondecreasing
 on `[0, h]`, and constant across every flat of `φBar` on `(0, h]` (i.e. `φBar z₁ = φBar z₂` implies
@@ -399,25 +347,15 @@ theorem integral_virtualValue_mul_eq (hμ : HasValueDensity μ f h)
     refine setIntegral_eq_zero_of_forall_eq_zero fun t ht => ?_
     set U : Set ℝ := {z ∈ Icc 0 h | t ≤ g z}
     set vt : ℝ := sInf U
-    have hU_ne : U.Nonempty := ⟨h, ⟨hh, le_rfl⟩, ht.2⟩
-    have hU_bdd : BddBelow U := ⟨0, fun _ hz => hz.1.1⟩
-    have hvt0 : 0 ≤ vt := le_csInf hU_ne fun _ hz => hz.1.1
-    have hvth : vt ≤ h := csInf_le hU_bdd ⟨⟨hh, le_rfl⟩, ht.2⟩
+    obtain ⟨hU_ne, hU_bdd, hvt0, hvth⟩ := upperLevel_spec hh ht.2
+    change 0 ≤ vt at hvt0
+    change vt ≤ h at hvth
     rcases hvt0.eq_or_lt with hvt0_eq | hvt_pos
-    · rw [← hvt0_eq]
-      have hae : ∀ᵐ z ∂μ, z ∈ Ioi (0 : ℝ) := hμ.ae_pos
-      have hI1 : ∫ z in Ioi (0 : ℝ), φBar z ∂μ = ∫ z, φBar z ∂μ := by
-        rw [← integral_indicator measurableSet_Ioi]
-        exact integral_congr_ae (hae.mono fun z hz => indicator_of_mem hz _)
-      have hI2 : ∫ z in Ioi (0 : ℝ), virtualValue μ f z ∂μ = ∫ z, virtualValue μ f z ∂μ := by
-        rw [← integral_indicator measurableSet_Ioi]
-        exact integral_congr_ae (hae.mono fun z hz => indicator_of_mem hz _)
-      rw [hI1, hI2, hφ.integral_eq, sub_self]
+    · rw [← hvt0_eq, Measure.restrict_eq_self_of_ae_mem (s := Ioi 0) hμ.ae_pos, hφ.integral_eq,
+        sub_self]
     · rcases hvth.eq_or_lt with hvth_eq | hvt_lt
-      · rw [hvth_eq]
-        have h0 : μ.restrict (Ioi h) = 0 :=
-          Measure.restrict_eq_zero.2 (hμ.measure_Ioi_eq_zero le_rfl)
-        rw [h0, integral_zero_measure, integral_zero_measure, sub_self]
+      · rw [hvth_eq, Measure.restrict_eq_zero.2 (hμ.measure_Ioi_eq_zero le_rfl),
+          integral_zero_measure, integral_zero_measure, sub_self]
       · have hle := hφ.setIntegral_Ioi_le vt ⟨hvt0, hvth⟩
         rcases hle.eq_or_lt with heq | hlt
         · linarith
@@ -427,16 +365,13 @@ theorem integral_virtualValue_mul_eq (hμ : HasValueDensity μ f h)
           have hε_pos : 0 < ε := lt_min (half_pos hδ) (half_pos hvt_pos)
           have hzl_mem : vt - ε ∈ Ioc 0 h :=
             ⟨by linarith [min_le_right (δ / 2) (vt / 2)], by linarith⟩
-          have hzl_dist : |(vt - ε) - vt| < δ := by
-            rw [show (vt - ε) - vt = -ε by ring, abs_neg, abs_of_pos hε_pos]
-            linarith [min_le_left (δ / 2) (vt / 2)]
+          have hzl_dist : |(vt - ε) - vt| < δ :=
+            abs_sub_lt_iff.2 ⟨by linarith, by linarith [min_le_left (δ / 2) (vt / 2)]⟩
           obtain ⟨zr, hzrU, hzr_lt⟩ :=
             exists_lt_of_csInf_lt hU_ne (show vt < vt + δ / 2 by linarith)
           have hvt_le_zr : vt ≤ zr := csInf_le hU_bdd hzrU
           have hzr_mem : zr ∈ Ioc 0 h := ⟨hvt_pos.trans_le hvt_le_zr, hzrU.1.2⟩
-          have hzr_dist : |zr - vt| < δ := by
-            rw [abs_of_nonneg (sub_nonneg.2 hvt_le_zr)]
-            linarith
+          have hzr_dist : |zr - vt| < δ := abs_sub_lt_iff.2 ⟨by linarith, by linarith⟩
           have hφ_eq : φBar (vt - ε) = φBar zr :=
             (hconst (vt - ε) hzl_mem hzl_dist).trans (hconst zr hzr_mem hzr_dist).symm
           have hgzl : t ≤ g (vt - ε) :=
@@ -478,19 +413,16 @@ theorem Mechanism.IsDSIC.integral_sum_payment_le_ironed {M : Mechanism ι} (hM :
     ∫ v, ∑ i, M.payment v i ∂Measure.pi μ ≤
       ∫ v, ∑ i, φBar i (v i) * M.allocation v i ∂Measure.pi μ := by
   refine (hM.integral_sum_payment_le hIR hμ hx hB).trans ?_
-  rw [integral_finsetSum _ fun i _ =>
-      integrable_virtualValue_mul hμ i (hx i) fun v hv => hB v hv i,
-    integral_finsetSum _ fun i _ =>
-      integrable_ironed_mul hμ hφ i (hx i) fun v hv => hB v hv i]
+  have hint_vv (i : ι) := integrable_virtualValue_mul hμ i (hx i) fun v hv => hB v hv i
+  have hint_ir (i : ι) := integrable_ironed_mul hμ hφ i (hx i) fun v hv => hB v hv i
+  rw [integral_finsetSum _ fun i _ => hint_vv i, integral_finsetSum _ fun i _ => hint_ir i]
   refine Finset.sum_le_sum fun i _ => ?_
-  have hint_vv_i := integrable_virtualValue_mul hμ i (hx i) fun v hv => hB v hv i
-  have hint_ir_i := integrable_ironed_mul hμ hφ i (hx i) fun v hv => hB v hv i
-  rw [← integral_integral_update μ hint_vv_i i, ← integral_integral_update μ hint_ir_i i]
+  rw [← integral_integral_update μ (hint_vv i) i, ← integral_integral_update μ (hint_ir i) i]
   refine integral_mono_ae
     (integrable_integral_update_measure μ i (μ i)
-      (by simpa only [Function.update_eq_self] using hint_vv_i))
+      (by simpa only [Function.update_eq_self] using hint_vv i))
     (integrable_integral_update_measure μ i (μ i)
-      (by simpa only [Function.update_eq_self] using hint_ir_i)) ?_
+      (by simpa only [Function.update_eq_self] using hint_ir i)) ?_
   filter_upwards [ae_nonneg hμ] with v hv
   simp only [Function.update_self]
   exact (hφ i).integral_virtualValue_mul_le (hμ i)
@@ -508,15 +440,12 @@ theorem integral_sum_myersonPayment_eq_ironed (hμ : ∀ i, HasValueDensity (μ 
       φBar i z₁ = φBar i z₂ → x (Function.update v i z₁) i = x (Function.update v i z₂) i) :
     ∫ v, ∑ i, myersonPayment x v i ∂Measure.pi μ =
       ∫ v, ∑ i, φBar i (v i) * x v i ∂Measure.pi μ := by
+  have hint_vv (i : ι) := integrable_virtualValue_mul hμ i (hx i) fun v hv => hB v hv i
+  have hint_ir (i : ι) := integrable_ironed_mul hμ hφ i (hx i) fun v hv => hB v hv i
   rw [integral_sum_myersonPayment_eq hμ hx hB,
-    integral_finsetSum _ fun i _ =>
-      integrable_virtualValue_mul hμ i (hx i) fun v hv => hB v hv i,
-    integral_finsetSum _ fun i _ =>
-      integrable_ironed_mul hμ hφ i (hx i) fun v hv => hB v hv i]
+    integral_finsetSum _ fun i _ => hint_vv i, integral_finsetSum _ fun i _ => hint_ir i]
   refine Finset.sum_congr rfl fun i _ => ?_
-  have hint_vv_i := integrable_virtualValue_mul hμ i (hx i) fun v hv => hB v hv i
-  have hint_ir_i := integrable_ironed_mul hμ hφ i (hx i) fun v hv => hB v hv i
-  rw [← integral_integral_update μ hint_vv_i i, ← integral_integral_update μ hint_ir_i i]
+  rw [← integral_integral_update μ (hint_vv i) i, ← integral_integral_update μ (hint_ir i) i]
   refine integral_congr_ae ?_
   filter_upwards [ae_nonneg hμ] with v hv
   simp only [Function.update_self]
@@ -524,42 +453,6 @@ theorem integral_sum_myersonPayment_eq_ironed (hμ : ∀ i, HasValueDensity (μ 
     (g := fun z => x (Function.update v i z) i)
     ((hx i).comp (measurable_update v))
     ((hmono i v hv).mono fun _ hz => hz.1) (hpool i v hv)
-
-/-- Conditional optimality step (not the unconditional irregular-auction existence theorem) of
-[Myerson1981] and [HartlineKarlin2007], §13.2.2, p. 337, taking caller-supplied ironed virtual
-valuations `φBarᵢ` (constructive convex-hull existence of `IsIronedVirtualValue` from arbitrary
-`HasValueDensity` is tracked in #7789).
-
-Given independent (not necessarily regular or identical) valuation distributions `(μᵢ, fᵢ, hᵢ)` and
-ironed virtual valuations `φBarᵢ`, if `x` is a monotone, measurable allocation rule that maximizes
-ironed virtual welfare `∑ᵢ φBarᵢ(vᵢ) yᵢ` over `X ⊆ [0, 1]^ι` and is constant across every flat of
-`φBarᵢ` on `(0, hᵢ]`, then `myerson x` achieves at least the expected revenue of every DSIC,
-individually rational mechanism with allocations in `X`. -/
-theorem integral_sum_payment_le_ironed_myerson_of_isIronedVirtualValue
-    (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    (hφ : ∀ i, IsIronedVirtualValue (μ i) (f i) (h i) (φBar i))
-    {X : Set (ι → ℝ)} (hX : ∀ y ∈ X, ∀ i, 0 ≤ y i ∧ y i ≤ 1) {x : (ι → ℝ) → ι → ℝ}
-    (hx : IsVirtualWelfareMaximizing φBar X x) (hmono : IsMonotone x)
-    (hxm : ∀ i, Measurable fun v => x v i)
-    (hpool : ∀ i v, 0 ≤ v → ∀ z₁ ∈ Ioc 0 (h i), ∀ z₂ ∈ Ioc 0 (h i),
-      φBar i z₁ = φBar i z₂ → x (Function.update v i z₁) i = x (Function.update v i z₂) i)
-    {M : Mechanism ι} (hM : M.IsDSIC) (hIR : M.IsIR)
-    (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ X) (hMm : ∀ i, Measurable fun v => M.allocation v i) :
-    ∫ v, ∑ i, M.payment v i ∂Measure.pi μ ≤ ∫ v, ∑ i, (myerson x).payment v i ∂Measure.pi μ := by
-  have hbound : ∀ y ∈ X, ∀ i, |y i| ≤ 1 := fun y hy i => by
-    rw [abs_of_nonneg (hX y hy i).1]
-    exact (hX y hy i).2
-  have hMB : ∀ v, 0 ≤ v → ∀ i, |M.allocation v i| ≤ 1 := fun v hv => hbound _ (hMX v hv)
-  have hxB : ∀ v, 0 ≤ v → ∀ i, |x v i| ≤ 1 := fun v hv => hbound _ (hx v hv).1
-  refine (hM.integral_sum_payment_le_ironed hIR hμ hφ hMm hMB).trans ?_
-  change _ ≤ ∫ v, ∑ i, myersonPayment x v i ∂Measure.pi μ
-  rw [integral_sum_myersonPayment_eq_ironed hμ hφ hmono hxm hxB hpool]
-  refine integral_mono_ae
-    (integrable_finsetSum _ fun i _ => integrable_ironed_mul hμ hφ i (hMm i) fun v hv => hMB v hv i)
-    (integrable_finsetSum _ fun i _ => integrable_ironed_mul hμ hφ i (hxm i) fun v hv => hxB v hv i)
-    ?_
-  filter_upwards [ae_nonneg hμ] with v hv
-  exact (hx v hv).2 _ (hMX v hv)
 
 end IrregularAuction
 
@@ -587,61 +480,32 @@ theorem isMonotone_ironedAllocation {ι : Type*} [Fintype ι] [DecidableEq ι] {
   intro i b _ z hz z' hz' hzz'
   change xHat (fun j => φBar j (Function.update b i z j)) i ≤
     xHat (fun j => φBar j (Function.update b i z' j)) i
-  have hle : φBar i z ≤ φBar i z' := hφ i hz hz' hzz'
-  rcases hle.eq_or_lt with heq | hlt
-  · have hfun : (fun j => φBar j (Function.update b i z j)) =
-        fun j => φBar j (Function.update b i z' j) := by
-      ext j
-      by_cases hj : j = i
-      · subst hj
-        simp only [Function.update_self, heq]
-      · simp only [Function.update_of_ne hj]
-    rw [hfun]
+  rcases (hφ i hz hz' hzz').eq_or_lt with heq | hlt
+  · refine le_of_eq (congrArg (xHat · i) (funext fun j => ?_))
+    rcases eq_or_ne j i with rfl | hj
+    · simp only [Function.update_self, heq]
+    · simp only [Function.update_of_ne hj]
   · set w := fun j => φBar j (Function.update b i z j)
     set w' := fun j => φBar j (Function.update b i z' j)
-    have hw_eq : w' = Function.update w i (φBar i z') := by
-      ext j
-      by_cases hj : j = i
-      · subst hj
-        simp only [w', Function.update_self]
-      · simp only [w, w', Function.update_of_ne hj]
+    have hw_eq : w' = Function.update w i (φBar i z') :=
+      funext fun j => by rcases eq_or_ne j i with rfl | hj <;> simp [w, w', *]
+    have key : ∀ y : ι → ℝ, ∑ j, w' j * y j = (φBar i z' - φBar i z) * y i + ∑ j, w j * y j :=
+      fun y => by
+        rw [hw_eq, Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun j c => c * y j),
+          ← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
+        simp only [w, Function.update_self]
+        ring
     have h1 := (hxHat w).2 (xHat w') (hxHat w').1
     have h2 := (hxHat w').2 (xHat w) (hxHat w).1
-    have hsum1 : ∑ j, w j * xHat w' j =
-        φBar i z * xHat w' i + ∑ j ∈ Finset.univ.erase i, w j * xHat w' j := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
-      simp only [w, Function.update_self]
-    have hsum2 : ∑ j, w j * xHat w j =
-        φBar i z * xHat w i + ∑ j ∈ Finset.univ.erase i, w j * xHat w j := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
-      simp only [w, Function.update_self]
-    have hsum3 : ∑ j, w' j * xHat w j =
-        φBar i z' * xHat w i + ∑ j ∈ Finset.univ.erase i, w j * xHat w j := by
-      rw [hw_eq, Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun j c => c * xHat w j)]
-    have hsum4 : ∑ j, w' j * xHat w' j =
-        φBar i z' * xHat w' i + ∑ j ∈ Finset.univ.erase i, w j * xHat w' j := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
-      congr 1
-      · simp only [w', Function.update_self]
-      · refine Finset.sum_congr rfl fun j hj => ?_
-        rw [hw_eq, Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-    rw [hsum1, hsum2] at h1
-    rw [hsum3, hsum4] at h2
-    by_contra hcon
-    have := lt_of_not_ge hcon
+    rw [key, key] at h2
     nlinarith
 
 theorem ironedAllocation_eq_of_eq {ι : Type*} [DecidableEq ι] (φBar : ι → ℝ → ℝ)
     (xHat : (ι → ℝ) → ι → ℝ) (b : ι → ℝ) (i : ι) {z₁ z₂ : ℝ} (h : φBar i z₁ = φBar i z₂) :
     ironedAllocation φBar xHat (Function.update b i z₁) =
       ironedAllocation φBar xHat (Function.update b i z₂) := by
-  unfold ironedAllocation
-  congr 1
-  ext j
-  by_cases hj : j = i
-  · subst hj
-    simp only [Function.update_self, h]
-  · simp only [Function.update_of_ne hj]
+  refine congrArg xHat (funext fun j => ?_)
+  rcases eq_or_ne j i with rfl | hj <;> simp [*]
 
 namespace Vickrey
 
@@ -665,9 +529,7 @@ valuations `φBar`: evaluates `virtualWinnerAllocation` on the ironed virtual bi
 theorem virtualWinnerAllocation_binary (w : ι → ℝ) (i : ι) :
     virtualWinnerAllocation w i = 0 ∨ virtualWinnerAllocation w i = 1 := by
   unfold virtualWinnerAllocation
-  split_ifs
-  · exact Or.inr rfl
-  · exact Or.inl rfl
+  split_ifs <;> simp
 
 open Classical in
 theorem measurable_ironedAllocation [Countable ι] {φBar : ι → ℝ → ℝ}
@@ -683,26 +545,29 @@ theorem measurable_ironedAllocation [Countable ι] {φBar : ι → ℝ → ℝ}
     if Wins (fun j => φBar j (b j)) i ∧ 0 ≤ φBar i (b i) then (1 : ℝ) else 0
   exact Measurable.ite (hW.inter hN) measurable_const measurable_const
 
-private theorem virtualWinnerAllocation_mem_and_max [Fintype ι] (w : ι → ℝ) :
-    virtualWinnerAllocation w ∈ singleItemFeasible ∧
-      ∀ y ∈ singleItemFeasible, ∑ i, w i * y i ≤ ∑ i, w i * virtualWinnerAllocation w i := by
-  have hmem : virtualWinnerAllocation w ∈ singleItemFeasible := by
-    refine ⟨virtualWinnerAllocation_binary w, ?_⟩
-    have hle : ∀ i, virtualWinnerAllocation w i ≤ allocation w i := fun i => by
-      unfold virtualWinnerAllocation allocation
-      split_ifs with h1 h2
-      · exact le_rfl
-      · exact absurd h1.1 h2
-      · exact zero_le_one
-      · exact le_rfl
-    exact (Finset.sum_le_sum fun i _ => hle i).trans (allocation_mem_singleItemFeasible w).2
-  refine ⟨hmem, fun y hy => ?_⟩
+theorem virtualWinnerAllocation_mem_singleItemFeasible [Fintype ι] (w : ι → ℝ) :
+    virtualWinnerAllocation w ∈ singleItemFeasible := by
+  refine ⟨virtualWinnerAllocation_binary w, ?_⟩
+  have hle : ∀ i, virtualWinnerAllocation w i ≤ allocation w i := fun i => by
+    unfold virtualWinnerAllocation allocation
+    split_ifs with h1 h2
+    · exact le_rfl
+    · exact absurd h1.1 h2
+    · exact zero_le_one
+    · exact le_rfl
+  exact (Finset.sum_le_sum fun i _ => hle i).trans (allocation_mem_singleItemFeasible w).2
+
+/-- `virtualWinnerAllocation w` lies in `singleItemSimplex` (in fact it is deterministic in
+`singleItemFeasible`) and maximizes `∑ᵢ wᵢ yᵢ` over all randomized single-item feasible allocations
+in `singleItemSimplex`. -/
+theorem virtualWinnerAllocation_mem_and_max [Fintype ι] (w : ι → ℝ) :
+    virtualWinnerAllocation w ∈ singleItemSimplex ∧
+      ∀ y ∈ singleItemSimplex, ∑ i, w i * y i ≤ ∑ i, w i * virtualWinnerAllocation w i := by
+  refine ⟨singleItemFeasible_subset_singleItemSimplex
+      (virtualWinnerAllocation_mem_singleItemFeasible w), fun y hy => ?_⟩
   rcases isEmpty_or_nonempty ι with hι | hι
   · simp only [Finset.univ_eq_empty, Finset.sum_empty, le_refl]
   obtain ⟨k, hk⟩ := exists_wins w
-  have hy0 : ∀ j, 0 ≤ y j := fun j => by
-    rcases hy.1 j with h | h <;> rw [h]
-    exact zero_le_one
   have hle_max : ∀ j, w j ≤ max 0 (w k) := fun j => by
     by_cases hj : j = k
     · subst hj
@@ -710,7 +575,7 @@ private theorem virtualWinnerAllocation_mem_and_max [Fintype ι] (w : ι → ℝ
     · exact (hk j hj).1.trans (le_max_right _ _)
   have hL : ∑ j, w j * y j ≤ max 0 (w k) :=
     calc ∑ j, w j * y j ≤ ∑ j, max 0 (w k) * y j :=
-          Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_right (hle_max j) (hy0 j)
+          Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_right (hle_max j) (hy.1 j)
       _ = max 0 (w k) * ∑ j, y j := by rw [Finset.mul_sum]
       _ ≤ max 0 (w k) * 1 := mul_le_mul_of_nonneg_left hy.2 (le_max_left _ _)
       _ = max 0 (w k) := mul_one _
@@ -720,49 +585,23 @@ private theorem virtualWinnerAllocation_mem_and_max [Fintype ι] (w : ι → ℝ
     · exact absurd (h.1.unique hk) hj
     · rfl
   have hR : ∑ i, w i * virtualWinnerAllocation w i = max 0 (w k) := by
-    rw [Finset.sum_eq_single k (fun j _ hj => by rw [hoff j hj, mul_zero])
-      (fun h => absurd (Finset.mem_univ k) h)]
+    rw [Fintype.sum_eq_single k (fun j hj => by rw [hoff j hj, mul_zero])]
     unfold virtualWinnerAllocation
     split_ifs with h
     · rw [mul_one, max_eq_right h.2]
     · have hwk : w k ≤ 0 := le_of_not_ge fun h0 => h ⟨hk, h0⟩
       rw [mul_zero, max_eq_left hwk]
-  rw [hR]
-  exact hL
+  exact hL.trans_eq hR.symm
 
 theorem ironedAllocation_mem_singleItemFeasible [Fintype ι] (φBar : ι → ℝ → ℝ) (b : ι → ℝ) :
     ironedAllocation φBar b ∈ singleItemFeasible :=
-  (virtualWinnerAllocation_mem_and_max _).1
+  virtualWinnerAllocation_mem_singleItemFeasible _
 
 theorem isMonotone_ironedAllocation [Finite ι] {φBar : ι → ℝ → ℝ}
     (hmono : ∀ i, MonotoneOn (φBar i) (Ici 0)) :
     IsMonotone (ironedAllocation φBar) := by
   cases nonempty_fintype ι
   exact SingleParameter.isMonotone_ironedAllocation virtualWinnerAllocation_mem_and_max hmono
-
-/-- Single-item specialization of the conditional optimality step of [Myerson1981] (not the
-unconditional irregular single-item theorem; convex-hull existence of `IsIronedVirtualValue` is
-tracked in #7789): given independent distributions `(μᵢ, fᵢ, hᵢ)` and caller-supplied ironed
-virtual valuations `φBarᵢ` that are nondecreasing on `[0, ∞)`,
-`myerson (Vickrey.ironedAllocation φBar)` achieves at least the expected revenue of every DSIC, IR
-single-item mechanism. -/
-theorem integral_sum_payment_le_ironed_of_isIronedVirtualValue [Fintype ι] {μ : ι → Measure ℝ}
-    [∀ i, IsProbabilityMeasure (μ i)] {f : ι → ℝ → NNReal} {h : ι → ℝ} {φBar : ι → ℝ → ℝ}
-    (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    (hφ : ∀ i, IsIronedVirtualValue (μ i) (f i) (h i) (φBar i))
-    (hmono : ∀ i, MonotoneOn (φBar i) (Ici 0)) {M : Mechanism ι}
-    (hM : M.IsDSIC) (hIR : M.IsIR) (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemFeasible)
-    (hMm : ∀ i, Measurable fun v => M.allocation v i) :
-    ∫ v, ∑ i, M.payment v i ∂Measure.pi μ ≤
-      ∫ v, ∑ i, (myerson (ironedAllocation φBar)).payment v i ∂Measure.pi μ :=
-  integral_sum_payment_le_ironed_myerson_of_isIronedVirtualValue hμ hφ
-    (fun y hy i => by rcases hy.1 i with h0 | h1 <;> [rw [h0]; rw [h1]] <;> norm_num)
-    (isVirtualWelfareMaximizing_ironedAllocation virtualWinnerAllocation_mem_and_max)
-    (isMonotone_ironedAllocation hmono)
-    (fun i => measurable_ironedAllocation (fun j => (hφ j).measurable) i)
-    (fun i v _ z₁ _ z₂ _ heq =>
-      congrFun (ironedAllocation_eq_of_eq φBar virtualWinnerAllocation v i heq) i)
-    hM hIR hMX hMm
 
 end AsymmetricIroned
 
@@ -802,13 +641,9 @@ theorem isMonotone_virtualSurplusMaximizer_iff {ι : Type*} [Fintype ι] [Decida
     obtain ⟨hx1_mem, hx1_opt⟩ := hx_max b₁ hb₁
     obtain ⟨hx2_mem, hx2_opt⟩ := hx_max b₂ hb₂
     have hy1_mem : Function.update (x b₁) i 1 ∈ digitalGoodsFeasible := fun j => by
-      by_cases hj : j = i
-      · subst hj; rw [Function.update_self]; exact ⟨zero_le_one, le_rfl⟩
-      · rw [Function.update_of_ne hj]; exact hx1_mem j
+      rw [Function.update_apply]; split_ifs; exacts [⟨zero_le_one, le_rfl⟩, hx1_mem j]
     have hy2_mem : Function.update (x b₂) i 0 ∈ digitalGoodsFeasible := fun j => by
-      by_cases hj : j = i
-      · subst hj; rw [Function.update_self]; exact ⟨le_rfl, zero_le_one⟩
-      · rw [Function.update_of_ne hj]; exact hx2_mem j
+      rw [Function.update_apply]; split_ifs; exacts [⟨le_rfl, zero_le_one⟩, hx2_mem j]
     have hopt1 := hx1_opt _ hy1_mem
     have hopt2 := hx2_opt _ hy2_mem
     rw [Finset.sum_apply_update_of_mem (Finset.mem_univ i)
@@ -818,12 +653,8 @@ theorem isMonotone_virtualSurplusMaximizer_iff {ι : Type*} [Fintype ι] [Decida
         (fun j val => (φ j (b₂ j) - c₀) * val),
       ← Finset.add_sum_erase _ _ (Finset.mem_univ i)] at hopt2
     simp only [b₁, b₂, c₀, Function.update_self] at hopt1 hopt2
-    have hxi1 : x b₁ i = 1 := by
-      have := (hx1_mem i).2
-      nlinarith
-    have hxi2 : x b₂ i = 0 := by
-      have := (hx2_mem i).1
-      nlinarith
+    have hxi1 : x b₁ i = 1 := by nlinarith [(hx1_mem i).2]
+    have hxi2 : x b₂ i = 0 := by nlinarith [(hx2_mem i).1]
     have hmono := hx_mono i 0 le_rfl hv₁ hv₂ hv12
     change x b₁ i ≤ x b₂ i at hmono
     linarith
@@ -843,6 +674,10 @@ theorem isMonotone_virtualSurplusMaximizer_iff {ι : Type*} [Fintype ι] [Decida
     exact ⟨ironedAllocation (fun i v => φ i v - c₀) xHat,
       isVirtualWelfareMaximizing_ironedAllocation hxHat,
       isMonotone_ironedAllocation hxHat fun i _ ha _ hb hab => sub_le_sub_right (hφ i ha hb hab) c₀⟩
+
+private theorem zero_mem_singleItemFeasible {ι : Type*} [Fintype ι] :
+    (0 : ι → ℝ) ∈ Vickrey.singleItemFeasible :=
+  ⟨fun _ => Or.inl rfl, by simp only [Pi.zero_apply, Finset.sum_const_zero, zero_le_one]⟩
 
 /-- In a zero-cost single-item auction (`singleItemFeasible`), if bidder `i` has `0 ≤ v₁ < v₂` with
 `φᵢ(v₂) < φᵢ(v₁)` and `0 < φᵢ(v₁)`, and there is a nonnegative opponent profile `b` whose maximum
@@ -864,12 +699,9 @@ theorem not_isImplementable_of_isVirtualWelfareMaximizing {ι : Type*} [Fintype 
   obtain ⟨hx2_mem, hx2_opt⟩ := hx b₂ (update_nonneg hb i (hv₁.trans hv12.le))
   have hunit : ∀ q : ι, Function.update (0 : ι → ℝ) q 1 ∈ Vickrey.singleItemFeasible := fun q => by
     refine ⟨fun k => ?_, ?_⟩
-    · by_cases hkq : k = q
-      · subst hkq; exact Or.inr (by simp only [Function.update_self])
-      · exact Or.inl (by simp only [Function.update_of_ne hkq, Pi.zero_apply])
-    · rw [Finset.sum_eq_single q
-          (fun k _ hk => by simp only [Function.update_of_ne hk, Pi.zero_apply])
-          (fun h => absurd (Finset.mem_univ q) h)]
+    · rw [Function.update_apply]; split_ifs; exacts [Or.inr rfl, Or.inl rfl]
+    · rw [Fintype.sum_eq_single q
+          (fun k hk => by simp only [Function.update_of_ne hk, Pi.zero_apply])]
       simp only [Function.update_self, le_refl]
   have hx1_eq : x b₁ i = 1 := by
     rcases hx1_mem.1 i with h0 | h1
@@ -899,9 +731,8 @@ theorem not_isImplementable_of_isVirtualWelfareMaximizing {ι : Type*} [Fintype 
         rw [Finset.fold_max_lt]
         exact ⟨by linarith, fun j hj => hother_le j (Finset.ne_of_mem_erase hj)⟩
       have hcmp := hx1_opt _ (hunit i)
-      rw [Finset.sum_eq_single i
-          (fun j _ hj => by simp only [Function.update_of_ne hj, Pi.zero_apply, mul_zero])
-          (fun h => absurd (Finset.mem_univ i) h)] at hcmp
+      rw [Fintype.sum_eq_single i
+          (fun j hj => by simp only [Function.update_of_ne hj, Pi.zero_apply, mul_zero])] at hcmp
       simp only [b₁, Function.update_self, mul_one] at hcmp
       linarith
     · exact h1
@@ -909,35 +740,23 @@ theorem not_isImplementable_of_isVirtualWelfareMaximizing {ι : Type*} [Fintype 
     rcases hx2_mem.1 i with h0 | h1
     · exact h0
     · exfalso
-      have hall0 : ∀ j, j ≠ i → x b₂ j = 0 := fun j hj => by
-        rcases hx2_mem.1 j with hj0 | hj1
-        · exact hj0
-        · exfalso
-          have hpair : x b₂ i + x b₂ j ≤ ∑ k, x b₂ k := by
-            have := Finset.add_sum_erase Finset.univ (fun k => x b₂ k) (Finset.mem_univ i)
-            have h2 := Finset.add_sum_erase (Finset.univ.erase i) (fun k => x b₂ k)
-              (Finset.mem_erase.2 ⟨hj, Finset.mem_univ j⟩)
-            have hnonneg : 0 ≤ ∑ k ∈ (Finset.univ.erase i).erase j, x b₂ k :=
-              Finset.sum_nonneg fun k _ => by
-                rcases hx2_mem.1 k with hk0 | hk1
-                · rw [hk0]
-                · rw [hk1]; exact zero_le_one
-            linarith
+      have hall0 (j : ι) (hj : j ≠ i) : x b₂ j = 0 :=
+        (hx2_mem.1 j).resolve_right fun hj1 => by
+          have hsub : ({i, j} : Finset ι).sum (x b₂) ≤ ∑ k, x b₂ k :=
+            Finset.sum_le_univ_sum_of_nonneg fun k => by rcases hx2_mem.1 k with h | h <;> simp [h]
+          rw [Finset.sum_pair hj.symm, h1, hj1] at hsub
           linarith [hx2_mem.2]
       have hsum2 : ∑ k, φ k (b₂ k) * x b₂ k = φ i v₂ := by
-        rw [Finset.sum_eq_single i (fun k _ hk => by rw [hall0 k hk, mul_zero])
-          (fun h => absurd (Finset.mem_univ i) h), h1, mul_one]
+        rw [Fintype.sum_eq_single i (fun k hk => by rw [hall0 k hk, mul_zero]), h1, mul_one]
         simp only [b₂, Function.update_self]
       rcases hbeat with hneg | ⟨j, hji, _, hlt_j⟩
-      · have hzero_mem : (0 : ι → ℝ) ∈ Vickrey.singleItemFeasible :=
-          ⟨fun _ => Or.inl rfl, by simp only [Pi.zero_apply, Finset.sum_const_zero, zero_le_one]⟩
-        have hcmp := hx2_opt 0 hzero_mem
+      · have hcmp := hx2_opt 0 zero_mem_singleItemFeasible
         simp only [Pi.zero_apply, mul_zero, Finset.sum_const_zero, hsum2] at hcmp
         linarith
       · have hcmp := hx2_opt _ (hunit j)
-        rw [Finset.sum_eq_single j
-            (fun k _ hk => by simp only [Function.update_of_ne hk, Pi.zero_apply, mul_zero])
-            (fun h => absurd (Finset.mem_univ j) h), hsum2] at hcmp
+        rw [Fintype.sum_eq_single j
+            (fun k hk => by simp only [Function.update_of_ne hk, Pi.zero_apply, mul_zero]),
+          hsum2] at hcmp
         simp only [b₂, Function.update_of_ne hji, Function.update_self, mul_one] at hcmp
         linarith
   change x b₁ i ≤ x b₂ i at hmono
@@ -972,12 +791,10 @@ theorem not_isImplementable_iid_of_virtualValue_gt {ι : Type*} [Fintype ι] [De
       linarith [max_lt hpos hlt]
     · rw [Function.update_of_ne hkj]
       exact hφ0.trans_lt hpos
-  · rw [Function.update_self, hφw]
+  all_goals
+    rw [Function.update_self, hφw]
     dsimp only [target]
-    linarith [le_max_left 0 (φ v₂)]
-  · rw [Function.update_self, hφw]
-    dsimp only [target]
-    linarith [le_max_right 0 (φ v₂)]
+    linarith [le_max_left 0 (φ v₂), le_max_right 0 (φ v₂)]
 
 /-! ### Seller production costs and reservation value `v₀ ≥ 0` (Theorem 13.10 & Exercise 13.1) -/
 
@@ -1031,6 +848,19 @@ end SellerCost
 
 namespace Vickrey
 
+/-- Algebraic rewrite `(∑ᵢ ψᵢ yᵢ) - v₀ ∑ᵢ yᵢ = ∑ᵢ (ψᵢ - v₀) yᵢ` for linear seller costs. -/
+theorem sum_mul_sub_const_mul_sum {ι : Type*} [Fintype ι] (ψ y : ι → ℝ) (v₀ : ℝ) :
+    (∑ i, ψ i * y i) - v₀ * ∑ i, y i = ∑ i, (ψ i - v₀) * y i := by
+  rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
+  exact Finset.sum_congr rfl fun _ _ => by ring
+
+/-- If the payment total is not integrable but the seller cost is, the profit integral is `0`. -/
+private theorem integral_sub_eq_zero_of_not_integrable {α : Type*} [MeasurableSpace α]
+    {ν : Measure α} {F G : α → ℝ} (hG : Integrable G ν) (hF : ¬ Integrable F ν) :
+    ∫ v, (F v - G v) ∂ν = 0 :=
+  integral_undef fun hsub => hF ((hsub.add hG).congr
+    (Filter.Eventually.of_forall fun _ => sub_add_cancel _ _))
+
 private theorem integrable_sellerCost {ι : Type*} [Fintype ι] {μ : ι → Measure ℝ}
     [∀ i, IsProbabilityMeasure (μ i)] {f : ι → ℝ → NNReal} {h : ι → ℝ}
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) {v₀ : ℝ} (hv₀ : 0 ≤ v₀)
@@ -1050,16 +880,17 @@ private theorem integrable_sellerCost {ι : Type*} [Fintype ι] {μ : ι → Mea
 ([HartlineKarlin2007], Exercise 13.1, p. 360).
 
 When bidders are i.i.d. with a regular distribution `(μ, f, h)` and the seller values keeping the
-item at `v₀ ≥ 0` (so seller profit is `∑ᵢ pᵢ(v) − v₀ ∑ᵢ xᵢ(v)`), the Vickrey auction with shifted
-reserve `r = reservePrice (fun z => virtualValue μ f z - v₀)` (`VA_{φ⁻¹(v₀)}`) is DSIC, IR, charges
-winners `max(r, highestOtherBid b i)`, and achieves expected seller profit at least that of every
-DSIC, IR single-item mechanism. For irregular or asymmetric distributions, see
+item at `v₀ ≥ 0` (so seller profit is `∑ᵢ pᵢ(v) − v₀ ∑ᵢ xᵢ(v)`), the deterministic Vickrey auction
+with shifted reserve `r = reservePrice (fun z => virtualValue μ f z - v₀)` (`VA_{φ⁻¹(v₀)}`) is
+DSIC, IR, charges winners `max(r, highestOtherBid b i)`, and achieves expected seller profit at
+least that of every DSIC, IR (possibly randomized) single-item mechanism with allocations in
+`singleItemSimplex`. For irregular or asymmetric distributions, see
 `integral_profit_le_ironed_sellerReserve`. -/
 theorem integral_profit_le_sellerReserve {ι : Type*} [Fintype ι] [LinearOrder ι]
     {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal} {h v₀ : ℝ}
     (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) (hv₀ : 0 ≤ v₀)
     {M : Mechanism ι} (hM : M.IsDSIC) (hIR : M.IsIR)
-    (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemFeasible)
+    (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
     (hMm : ∀ i, Measurable fun v => M.allocation v i) :
     ∫ v, ((∑ i, M.payment v i) - v₀ * ∑ i, M.allocation v i) ∂Measure.pi (fun _ : ι => μ) ≤
       ∫ v, ((∑ i, max (reservePrice fun z => virtualValue μ f z - v₀) (highestOtherBid v i) *
@@ -1077,10 +908,10 @@ theorem integral_profit_le_sellerReserve {ι : Type*} [Fintype ι] [LinearOrder 
     linarith [le_max_right h 1]
   have hthresh : IsReserveThreshold φ₀ (reservePrice φ₀) :=
     isReserveThreshold_reservePrice hφ₀_mono hφ₀_ne
-  have hB_M : ∀ v, 0 ≤ v → ∀ i, |M.allocation v i| ≤ 1 := fun v hv i => by
-    rcases (hMX v hv).1 i with h0 | h1 <;> [rw [h0]; rw [h1]] <;> norm_num
+  have hB_M : ∀ v, 0 ≤ v → ∀ i, |M.allocation v i| ≤ 1 :=
+    fun v hv => abs_le_one_of_mem_singleItemSimplex (hMX v hv)
   have hB_R : ∀ v, 0 ≤ v → ∀ i : ι, |reserveAllocation φ₀ v i| ≤ 1 := fun v _ i => by
-    rcases reserveAllocation_binary φ₀ v i with h0 | h1 <;> [rw [h0]; rw [h1]] <;> norm_num
+    obtain h | h := reserveAllocation_binary φ₀ v i <;> simp [h]
   have hc_M := integrable_sellerCost (fun _ : ι => hμ) hv₀ hMm hB_M
   have hRm : ∀ i : ι, Measurable fun v : ι → ℝ => reserveAllocation φ₀ v i :=
     fun i => measurable_reserveAllocation (hμ.measurable_virtualValue.sub measurable_const) i
@@ -1099,10 +930,6 @@ theorem integral_profit_le_sellerReserve {ι : Type*} [Fintype ι] [LinearOrder 
     congr 1
     exact Finset.sum_congr rfl fun i _ =>
       (myersonPayment_reserveAllocation hφ₀_mono hthresh hv i).symm
-  have halg' : ∀ (v y : ι → ℝ), (∑ i, virtualValue μ f (v i) * y i) - v₀ * ∑ i, y i =
-      ∑ i, φ₀ (v i) * y i := fun v y => by
-    rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun i _ => by simp only [φ₀]; ring
   rw [hpay_eq, heq_R]
   by_cases hp : Integrable (fun v => ∑ i, M.payment v i) (Measure.pi fun _ : ι => μ)
   · have hle1 := hM.integral_profit_le_virtualSurplus_sub_cost hIR (fun _ => hμ) hMm hB_M hp
@@ -1113,106 +940,16 @@ theorem integral_profit_le_sellerReserve {ι : Type*} [Fintype ι] [LinearOrder 
     · exact (integrable_finsetSum _ fun i _ =>
         integrable_virtualValue_mul (fun _ => hμ) i (hRm i) fun v hv => hB_R v hv i).sub hc_R
     · filter_upwards [ae_nonneg fun _ : ι => hμ] with v hv
-      have hmax := isVirtualWelfareMaximizing_reserveAllocation (ι := ι) hφ₀_mono hφ₀_zero v hv
-      rw [halg', halg']
-      exact hmax.2 _ (hMX v hv)
-  · have hnot_int : ¬ Integrable (fun v => (∑ i, M.payment v i) - v₀ * ∑ i, M.allocation v i)
-        (Measure.pi fun _ : ι => μ) :=
-      fun hsub => hp ((hsub.add hc_M).congr
-        (Filter.Eventually.of_forall fun v => sub_add_cancel _ _))
-    rw [integral_undef hnot_int]
+      rw [sum_mul_sub_const_mul_sum, sum_mul_sub_const_mul_sum]
+      exact (isVirtualWelfareMaximizing_reserveAllocation (ι := ι) hφ₀_mono hφ₀_zero v hv).2 _
+        (hMX v hv)
+  · rw [integral_sub_eq_zero_of_not_integrable hc_M hp]
     refine integral_nonneg_of_ae ?_
     filter_upwards [ae_nonneg fun _ : ι => hμ] with v hv
-    have hmax := isVirtualWelfareMaximizing_reserveAllocation (ι := ι) hφ₀_mono hφ₀_zero v hv
-    have h0_mem : (0 : ι → ℝ) ∈ singleItemFeasible :=
-      ⟨fun _ => Or.inl rfl, by simp only [Pi.zero_apply, Finset.sum_const_zero, zero_le_one]⟩
-    have h0 := hmax.2 0 h0_mem
+    have h0 := (isVirtualWelfareMaximizing_reserveAllocation (ι := ι) hφ₀_mono hφ₀_zero v hv).2 0
+      (singleItemFeasible_subset_singleItemSimplex zero_mem_singleItemFeasible)
     simp only [Pi.zero_apply, mul_zero, Finset.sum_const_zero] at h0
-    rwa [halg']
-
-/-- Conditional seller-reserve optimality step after [Myerson1981] and [HartlineKarlin2007],
-Exercise 13.1, p. 360 (not an unconditional irregular theorem; convex-hull existence of
-`IsIronedVirtualValue` is tracked in #7789).
-
-Given independent (possibly irregular and non-identical) distributions `(μᵢ, fᵢ, hᵢ)`,
-caller-supplied ironed virtual valuations `φBarᵢ` nondecreasing on `[0, ∞)`, and seller valuation
-`v₀ ≥ 0`, maximizing shifted ironed virtual welfare `∑ᵢ (φBarᵢ(vᵢ) − v₀) xᵢ` via
-`myerson (ironedAllocation (fun i z => φBar i z - v₀))` achieves at least the expected seller
-profit of every DSIC, IR single-item mechanism. -/
-theorem integral_profit_le_ironed_sellerReserve_of_isIronedVirtualValue
-    {ι : Type*} [Fintype ι] [LinearOrder ι]
-    {μ : ι → Measure ℝ} [∀ i, IsProbabilityMeasure (μ i)] {f : ι → ℝ → NNReal} {h : ι → ℝ}
-    {φBar : ι → ℝ → ℝ} {v₀ : ℝ} (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    (hφ : ∀ i, IsIronedVirtualValue (μ i) (f i) (h i) (φBar i))
-    (hmono : ∀ i, MonotoneOn (φBar i) (Ici 0)) (hv₀ : 0 ≤ v₀)
-    {M : Mechanism ι} (hM : M.IsDSIC) (hIR : M.IsIR)
-    (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemFeasible)
-    (hMm : ∀ i, Measurable fun v => M.allocation v i) :
-    ∫ v, ((∑ i, M.payment v i) - v₀ * ∑ i, M.allocation v i) ∂Measure.pi μ ≤
-      ∫ v, ((∑ i, (myerson (ironedAllocation fun i z => φBar i z - v₀)).payment v i) -
-        v₀ * ∑ i, ironedAllocation (fun i z => φBar i z - v₀) v i) ∂Measure.pi μ := by
-  set φ₀ : ι → ℝ → ℝ := fun i z => φBar i z - v₀
-  have hmono₀ : ∀ i, MonotoneOn (φ₀ i) (Ici 0) := fun i _ ha _ hb hab =>
-    sub_le_sub_right (hmono i ha hb hab) v₀
-  have hB_M : ∀ v, 0 ≤ v → ∀ i, |M.allocation v i| ≤ 1 := fun v hv i => by
-    rcases (hMX v hv).1 i with h0 | h1 <;> [rw [h0]; rw [h1]] <;> norm_num
-  have hB_I : ∀ v, 0 ≤ v → ∀ i : ι, |ironedAllocation φ₀ v i| ≤ 1 := fun v _ i => by
-    rcases (ironedAllocation_mem_singleItemFeasible φ₀ v).1 i with h0 | h1 <;>
-      [rw [h0]; rw [h1]] <;> norm_num
-  have hIm : ∀ i : ι, Measurable fun v : ι → ℝ => ironedAllocation φ₀ v i :=
-    fun i => measurable_ironedAllocation (fun j => ((hφ j).measurable.sub measurable_const)) i
-  have hc_M := integrable_sellerCost hμ hv₀ hMm hB_M
-  have hc_I := integrable_sellerCost hμ hv₀ hIm hB_I
-  have hint_pay_I : Integrable (fun v => ∑ i, myersonPayment (ironedAllocation φ₀) v i)
-      (Measure.pi μ) :=
-    integrable_finsetSum _ fun i _ => integrable_myersonPayment hμ i (hIm i) fun v hv => hB_I v hv i
-  have hint_ir_I : Integrable (fun v => ∑ i, φBar i (v i) * ironedAllocation φ₀ v i)
-      (Measure.pi μ) :=
-    integrable_finsetSum _ fun i _ => integrable_ironed_mul hμ hφ i (hIm i) fun v hv => hB_I v hv i
-  have hpool : ∀ i v, 0 ≤ v → ∀ z₁ ∈ Ioc 0 (h i), ∀ z₂ ∈ Ioc 0 (h i),
-      φBar i z₁ = φBar i z₂ →
-        ironedAllocation φ₀ (Function.update v i z₁) i =
-          ironedAllocation φ₀ (Function.update v i z₂) i := fun i v _ z₁ _ z₂ _ heq =>
-    congrFun (ironedAllocation_eq_of_eq φ₀ virtualWinnerAllocation v i
-      (by simp only [φ₀, heq])) i
-  have hRHS_eq : ∫ v, ((∑ i, (myerson (ironedAllocation φ₀)).payment v i) -
-        v₀ * ∑ i, ironedAllocation φ₀ v i) ∂Measure.pi μ =
-      ∫ v, ((∑ i, φBar i (v i) * ironedAllocation φ₀ v i) -
-        v₀ * ∑ i, ironedAllocation φ₀ v i) ∂Measure.pi μ := by
-    change ∫ v, ((∑ i, myersonPayment (ironedAllocation φ₀) v i) - _) ∂Measure.pi μ = _
-    rw [integral_sub hint_pay_I hc_I, integral_sub hint_ir_I hc_I,
-      integral_sum_myersonPayment_eq_ironed hμ hφ (isMonotone_ironedAllocation hmono₀) hIm hB_I
-        hpool]
-  have halg : ∀ (v y : ι → ℝ), (∑ i, φBar i (v i) * y i) - v₀ * ∑ i, y i =
-      ∑ i, φ₀ i (v i) * y i := fun v y => by
-    rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun i _ => by simp only [φ₀]; ring
-  rw [hRHS_eq]
-  by_cases hp : Integrable (fun v => ∑ i, M.payment v i) (Measure.pi μ)
-  · have hint_ir_M : Integrable (fun v => ∑ i, φBar i (v i) * M.allocation v i) (Measure.pi μ) :=
-      integrable_finsetSum _ fun i _ =>
-        integrable_ironed_mul hμ hφ i (hMm i) fun v hv => hB_M v hv i
-    have hLHS_le : ∫ v, ((∑ i, M.payment v i) - v₀ * ∑ i, M.allocation v i) ∂Measure.pi μ ≤
-        ∫ v, ((∑ i, φBar i (v i) * M.allocation v i) -
-          v₀ * ∑ i, M.allocation v i) ∂Measure.pi μ := by
-      rw [integral_sub hp hc_M, integral_sub hint_ir_M hc_M]
-      exact sub_le_sub_right (hM.integral_sum_payment_le_ironed hIR hμ hφ hMm hB_M) _
-    refine hLHS_le.trans (integral_mono_ae (hint_ir_M.sub hc_M) (hint_ir_I.sub hc_I) ?_)
-    filter_upwards [ae_nonneg hμ] with v hv
-    rw [halg, halg]
-    exact (virtualWinnerAllocation_mem_and_max (fun i => φ₀ i (v i))).2 _ (hMX v hv)
-  · have hnot_int : ¬ Integrable (fun v => (∑ i, M.payment v i) - v₀ * ∑ i, M.allocation v i)
-        (Measure.pi μ) :=
-      fun hsub => hp ((hsub.add hc_M).congr
-        (Filter.Eventually.of_forall fun v => sub_add_cancel _ _))
-    rw [integral_undef hnot_int]
-    refine integral_nonneg_of_ae ?_
-    filter_upwards [ae_nonneg hμ] with v _
-    have h0_mem : (0 : ι → ℝ) ∈ singleItemFeasible :=
-      ⟨fun _ => Or.inl rfl, by simp only [Pi.zero_apply, Finset.sum_const_zero, zero_le_one]⟩
-    have h0 := (virtualWinnerAllocation_mem_and_max (fun i => φ₀ i (v i))).2 0 h0_mem
-    simp only [Pi.zero_apply, mul_zero, Finset.sum_const_zero] at h0
-    rwa [halg]
+    rwa [sum_mul_sub_const_mul_sum]
 
 end Vickrey
 
@@ -1242,9 +979,7 @@ theorem IsRegular.isMonopolyPrice_reservePrice {μ : Measure ℝ} [IsFiniteMeasu
   refine integral_mono_ae
     (hμ.integrable_virtualValue.integrableOn.integrable_indicator measurableSet_Ioi)
     (hμ.integrable_virtualValue.integrableOn.integrable_indicator measurableSet_Ioi) ?_
-  have hne_r : ∀ᵐ z ∂μ, z ≠ r :=
-    ae_iff.2 (by rw [show {z : ℝ | ¬ z ≠ r} = {r} by ext; simp]; exact measure_singleton r)
-  filter_upwards [hμ.ae_pos, hne_r] with z hz0 hzr
+  filter_upwards [hμ.ae_pos, μ.ae_ne r] with z hz0 hzr
   by_cases hpz : p < z <;> by_cases hrz : r < z
   · rw [indicator_of_mem (show z ∈ Ioi p from hpz), indicator_of_mem (show z ∈ Ioi r from hrz)]
   · rw [indicator_of_mem (show z ∈ Ioi p from hpz), indicator_of_notMem (show z ∉ Ioi r from hrz)]
@@ -1294,35 +1029,26 @@ theorem measurable_postedPriceDigitalGoods_allocation {ι : Type*} (p : ι → �
   exact Measurable.ite (measurableSet_le measurable_const (measurable_pi_apply i))
     measurable_const measurable_const
 
+private theorem integrable_postedPriceDigitalGoods_payment {ι : Type*} [Fintype ι]
+    {μ : ι → Measure ℝ} [∀ i, IsProbabilityMeasure (μ i)] (p : ι → ℝ) (i : ι) :
+    Integrable (fun v : ι → ℝ => (postedPriceDigitalGoods p).payment v i) (Measure.pi μ) := by
+  simp only [postedPriceDigitalGoods]
+  refine Integrable.of_bound (Measurable.ite (measurableSet_le measurable_const
+    (measurable_pi_apply i)) measurable_const measurable_const).aestronglyMeasurable |p i|
+    (Filter.Eventually.of_forall fun v => ?_)
+  split_ifs <;> simp
+
 theorem integral_postedPriceDigitalGoods_payment {ι : Type*} [Fintype ι]
     {μ : ι → Measure ℝ} [∀ i, IsProbabilityMeasure (μ i)] (p : ι → ℝ) (i : ι) :
     ∫ v, (postedPriceDigitalGoods p).payment v i ∂Measure.pi μ = p i * (μ i).real (Ici (p i)) := by
   classical
-  have hm : Measurable fun v : ι → ℝ => (postedPriceDigitalGoods p).payment v i := by
-    simp only [postedPriceDigitalGoods]
-    exact Measurable.ite (measurableSet_le measurable_const (measurable_pi_apply i))
-      measurable_const measurable_const
-  have hint : Integrable (fun v : ι → ℝ => (postedPriceDigitalGoods p).payment v i)
-      (Measure.pi μ) := by
-    refine Integrable.of_bound hm.aestronglyMeasurable |p i|
-      (Filter.Eventually.of_forall fun v => ?_)
-    simp only [postedPriceDigitalGoods, Real.norm_eq_abs]
-    split_ifs
-    · exact le_rfl
-    · rw [abs_zero]
-      exact abs_nonneg _
-  rw [← integral_integral_update μ hint i]
+  rw [← integral_integral_update μ (integrable_postedPriceDigitalGoods_payment p i) i]
   have hinner : ∀ v : ι → ℝ, ∫ z, (postedPriceDigitalGoods p).payment (Function.update v i z) i
       ∂μ i = p i * (μ i).real (Ici (p i)) := fun v => by
     have hfun : (fun z => (postedPriceDigitalGoods p).payment (Function.update v i z) i) =
         (Ici (p i)).indicator fun _ => p i := by
       ext z
-      simp only [postedPriceDigitalGoods, Function.update_self]
-      by_cases hz : p i ≤ z
-      · rw [indicator_of_mem (show z ∈ Ici (p i) from hz)]
-        simp only [hz, ↓reduceIte]
-      · rw [indicator_of_notMem (show z ∉ Ici (p i) from hz)]
-        simp only [hz, ↓reduceIte]
+      by_cases hz : p i ≤ z <;> simp [postedPriceDigitalGoods, hz]
     rw [hfun, integral_indicator measurableSet_Ici, setIntegral_const, smul_eq_mul, mul_comm]
   simp_rw [hinner, integral_const, probReal_univ, one_smul]
 
@@ -1333,15 +1059,8 @@ private theorem integral_myersonCurve_le_monopolyPrice {μ : Measure ℝ} [IsPro
     {h pStar : ℝ} (hμ : ∀ᵐ v ∂μ, v ∈ Icc 0 h) (hpStar : IsMonopolyPrice μ pStar) {g : ℝ → ℝ}
     (hg : Measurable g) (hgm : MonotoneOn g (Ici 0)) (hg01 : ∀ z, 0 ≤ z → 0 ≤ g z ∧ g z ≤ 1) :
     ∫ v, (v * g v - ∫ z in (0 : ℝ)..v, g z) ∂μ ≤ pStar * μ.real (Ici pStar) := by
-  by_cases hh : h < 0
-  · have hempty : ∀ᵐ v ∂μ, False := hμ.mono fun v hv => absurd (hv.1.trans hv.2) (not_le.2 hh)
-    have h0 : μ = 0 := Measure.ext fun s _ => by
-      refine measure_mono_null (fun _ _ => id) (ae_iff.1 (hempty.mono fun _ => False.elim))
-    have h1 := measure_univ (μ := μ)
-    rw [h0] at h1
-    simp at h1
-  replace hh : 0 ≤ h := not_lt.1 hh
-  set θ : ℝ → ℝ := fun u => if u ≤ g h then sInf {w ∈ Icc 0 h | u ≤ g w} else h with hθ_def
+  have hh : 0 ≤ h := let ⟨_, hv⟩ := hμ.exists; hv.1.trans hv.2
+  set θ : ℝ → ℝ := fun u => if u ≤ g h then sInf {w ∈ Icc 0 h | u ≤ g w} else h
   have hθ_mono : Monotone θ := by
     intro u₁ u₂ hu
     dsimp only [θ]
@@ -1349,18 +1068,15 @@ private theorem integral_myersonCurve_le_monopolyPrice {μ : Measure ℝ} [IsPro
     · exact csInf_le_csInf ⟨0, fun _ hw => hw.1.1⟩ ⟨h, ⟨hh, le_rfl⟩, h2⟩
         fun w hw => ⟨hw.1, hu.trans hw.2⟩
     · exact csInf_le ⟨0, fun _ hw => hw.1.1⟩ ⟨⟨hh, le_rfl⟩, h1⟩
-    · exact absurd (hu.trans h2) h1
-    · exact le_rfl
+    exacts [absurd (hu.trans h2) h1, le_rfl]
   have hθ_nonneg : ∀ u, 0 ≤ θ u := fun u => by
     dsimp only [θ]
     split_ifs with h1
-    · exact le_csInf ⟨h, ⟨hh, le_rfl⟩, h1⟩ fun _ hw => hw.1.1
-    · exact hh
+    exacts [le_csInf ⟨h, ⟨hh, le_rfl⟩, h1⟩ fun _ hw => hw.1.1, hh]
   have hθ_le_h : ∀ u, θ u ≤ h := fun u => by
     dsimp only [θ]
     split_ifs with h1
-    · exact csInf_le ⟨0, fun _ hw => hw.1.1⟩ ⟨⟨hh, le_rfl⟩, h1⟩
-    · exact le_rfl
+    exacts [csInf_le ⟨0, fun _ hw => hw.1.1⟩ ⟨⟨hh, le_rfl⟩, h1⟩, le_rfl]
   have hcurve : ∀ v ∈ Icc 0 h,
       v * g v - (∫ z in (0 : ℝ)..v, g z) =
         ∫ u in Ioc (0 : ℝ) 1, (if u ≤ g v then θ u else 0) := by
@@ -1370,30 +1086,18 @@ private theorem integral_myersonCurve_le_monopolyPrice {μ : Measure ℝ} [IsPro
     set νu : Measure ℝ := volume.restrict (Ioc 0 1)
     have : IsFiniteMeasure νz := isFiniteMeasure_restrict.2 measure_Ioc_lt_top.ne
     have : IsFiniteMeasure νu := isFiniteMeasure_restrict.2 measure_Ioc_lt_top.ne
-    set T : Set (ℝ × ℝ) := {p | g p.1 < p.2 ∧ p.2 ≤ g v} with hT_def
+    set T : Set (ℝ × ℝ) := {p | g p.1 < p.2 ∧ p.2 ≤ g v}
     have hT_meas : MeasurableSet T :=
       (measurableSet_lt (hg.comp measurable_fst) measurable_snd).inter
         (measurableSet_le measurable_snd measurable_const)
     set G : ℝ × ℝ → ℝ := T.indicator fun _ => (1 : ℝ) with hG_def
-    have hG_int : Integrable G (νz.prod νu) := by
-      refine Integrable.of_bound ((measurable_const.indicator hT_meas).aestronglyMeasurable) 1
-        (Filter.Eventually.of_forall fun p => ?_)
-      by_cases hp : p ∈ T
-      · rw [hG_def, indicator_of_mem hp, Real.norm_eq_abs, abs_one]
-      · rw [hG_def, indicator_of_notMem hp, Real.norm_eq_abs, abs_zero]
-        exact zero_le_one
+    have hG_int : Integrable G (νz.prod νu) := (integrable_const (1 : ℝ)).indicator hT_meas
     have hswap := integral_integral_swap (μ := νz) (ν := νu) (f := fun z u => G (z, u)) hG_int
     have hL : ∫ z, (∫ u, G (z, u) ∂νu) ∂νz = v * g v - ∫ z in (0 : ℝ)..v, g z := by
       have hin : ∀ z ∈ Ioc 0 v, ∫ u, G (z, u) ∂νu = g v - g z := fun z hz => by
         have hgz01 := hg01 z hz.1.le
         have hgz_le : g z ≤ g v := hgm hz.1.le hv.1 hz.2
-        have hGz : (fun u => G (z, u)) = (Ioc (g z) (g v)).indicator fun _ => (1 : ℝ) := by
-          ext u
-          by_cases hu : g z < u ∧ u ≤ g v
-          · rw [hG_def, indicator_of_mem (show (z, u) ∈ T from hu),
-              indicator_of_mem (show u ∈ Ioc (g z) (g v) from hu)]
-          · rw [hG_def, indicator_of_notMem (show (z, u) ∉ T from hu),
-              indicator_of_notMem (show u ∉ Ioc (g z) (g v) from hu)]
+        have hGz : (fun u => G (z, u)) = (Ioc (g z) (g v)).indicator fun _ => (1 : ℝ) := rfl
         have hinter : Ioc (g z) (g v) ∩ Ioc 0 1 = Ioc (g z) (g v) :=
           inter_eq_left.2 (Ioc_subset_Ioc hgz01.1 hgv01.2)
         rw [hGz, integral_indicator measurableSet_Ioc, Measure.restrict_restrict measurableSet_Ioc,
@@ -1401,8 +1105,7 @@ private theorem integral_myersonCurve_le_monopolyPrice {μ : Measure ℝ} [IsPro
       have hg_int : IntegrableOn g (Ioc 0 v) := by
         refine Integrable.of_bound hg.aestronglyMeasurable 1 ?_
         filter_upwards [ae_restrict_mem measurableSet_Ioc] with z hz
-        rw [Real.norm_eq_abs, abs_of_nonneg (hg01 z hz.1.le).1]
-        exact (hg01 z hz.1.le).2
+        exact (Real.norm_of_nonneg (hg01 z hz.1.le).1).trans_le (hg01 z hz.1.le).2
       rw [setIntegral_congr_fun measurableSet_Ioc hin,
         integral_sub (integrableOn_const measure_Ioc_lt_top.ne) hg_int,
         setIntegral_const, Real.volume_real_Ioc_of_le hv.1, sub_zero, smul_eq_mul,
@@ -1413,44 +1116,28 @@ private theorem integral_myersonCurve_le_monopolyPrice {μ : Measure ℝ} [IsPro
       by_cases huv : u ≤ g v
       · simp only [huv, ↓reduceIte]
         have huh : u ≤ g h := huv.trans (hgm hv.1 hh hv.2)
-        have hθu : θ u = sInf {w ∈ Icc 0 h | u ≤ g w} := by
-          dsimp only [θ]
-          simp only [huh, ↓reduceIte]
+        have hθu : θ u = sInf {w ∈ Icc 0 h | u ≤ g w} := ite_eq_left huh
         have hU_ne : ({w ∈ Icc 0 h | u ≤ g w}).Nonempty := ⟨v, hv, huv⟩
         have hU_bdd : BddBelow {w ∈ Icc 0 h | u ≤ g w} := ⟨0, fun _ hw => hw.1.1⟩
-        have hθ_le_v : θ u ≤ v := by rw [hθu]; exact csInf_le hU_bdd ⟨hv, huv⟩
-        have hne_θ : ∀ᵐ z ∂νz, z ≠ θ u := by
-          refine Measure.absolutelyContinuous_of_le Measure.restrict_le_self ?_
-          exact ae_iff.2
-            (by rw [show {z : ℝ | ¬ z ≠ θ u} = {θ u} by ext; simp]; exact measure_singleton _)
+        have hθ_le_v : θ u ≤ v := hθu ▸ csInf_le hU_bdd ⟨hv, huv⟩
         have hae_G : (fun z => G (z, u)) =ᵐ[νz] (Iic (θ u)).indicator fun _ => (1 : ℝ) := by
-          filter_upwards [ae_restrict_mem measurableSet_Ioc, hne_θ] with z hz hzne
+          filter_upwards [ae_restrict_mem measurableSet_Ioc,
+            ae_restrict_of_ae (volume.ae_ne (θ u))] with z hz hzne
           rcases lt_or_gt_of_ne hzne with hlt | hgt
-          · rw [hθu] at hlt
-            have hnot : z ∉ {w ∈ Icc 0 h | u ≤ g w} :=
-              fun hw => absurd (csInf_le hU_bdd hw) (not_le.2 hlt)
-            have hgu : g z < u := lt_of_not_ge fun hle => hnot ⟨⟨hz.1.le, hz.2.trans hv.2⟩, hle⟩
-            have hle_θ : z ≤ θ u := by rw [hθu]; exact hlt.le
+          · have hgu : g z < u := lt_of_not_ge fun hle =>
+              (hθu ▸ hlt).not_ge (csInf_le hU_bdd ⟨⟨hz.1.le, hz.2.trans hv.2⟩, hle⟩)
             rw [hG_def, indicator_of_mem (show (z, u) ∈ T from ⟨hgu, huv⟩),
-              indicator_of_mem (show z ∈ Iic (θ u) from hle_θ)]
-          · rw [hθu] at hgt
-            obtain ⟨w, hwU, hwz⟩ := exists_lt_of_csInf_lt hU_ne hgt
+              indicator_of_mem (show z ∈ Iic (θ u) from hlt.le)]
+          · obtain ⟨w, hwU, hwz⟩ := exists_lt_of_csInf_lt hU_ne (hθu ▸ hgt)
             have hnotlt : ¬ g z < u := not_lt.2 (hwU.2.trans (hgm hwU.1.1 hz.1.le hwz.le))
-            have hnotle : ¬ z ≤ θ u := not_le.2 (by rwa [hθu])
             rw [hG_def, indicator_of_notMem (show (z, u) ∉ T from fun hT => hnotlt hT.1),
-              indicator_of_notMem (show z ∉ Iic (θ u) from hnotle)]
-        have hinter : Iic (θ u) ∩ Ioc 0 v = Ioc 0 (θ u) := by
-          ext z
-          simp only [mem_inter_iff, mem_Iic, mem_Ioc]
-          exact ⟨fun ⟨h1, h2, _⟩ => ⟨h2, h1⟩, fun ⟨h1, h2⟩ => ⟨h2, h1, h2.trans hθ_le_v⟩⟩
+              indicator_of_notMem (show z ∉ Iic (θ u) from not_le.2 hgt)]
         rw [integral_congr_ae hae_G, integral_indicator measurableSet_Iic,
-          Measure.restrict_restrict measurableSet_Iic, hinter, setIntegral_const,
+          Measure.restrict_restrict measurableSet_Iic, Iic_inter_Ioc_eq hθ_le_v, setIntegral_const,
           Real.volume_real_Ioc_of_le (hθ_nonneg u), sub_zero, smul_eq_mul, mul_one]
-      · simp only [huv, ↓reduceIte]
-        have h0 : (fun z => G (z, u)) = fun _ => 0 := by
-          ext z
-          exact indicator_of_notMem (show (z, u) ∉ T from fun hT => huv hT.2) _
-        rw [h0, integral_zero]
+      · have h0 : (fun z => G (z, u)) = fun _ => 0 :=
+          funext fun z => indicator_of_notMem (show (z, u) ∉ T from fun hT => huv hT.2) _
+        simp only [huv, ↓reduceIte, h0, integral_zero]
     rw [← hL, hswap, hR]
   set νu : Measure ℝ := volume.restrict (Ioc 0 1)
   have : IsFiniteMeasure νu := isFiniteMeasure_restrict.2 measure_Ioc_lt_top.ne
@@ -1461,43 +1148,26 @@ private theorem integral_myersonCurve_le_monopolyPrice {μ : Measure ℝ} [IsPro
   have hH_int : Integrable H (μ.prod νu) := by
     refine Integrable.of_bound hH_meas.aestronglyMeasurable h
       (Filter.Eventually.of_forall fun p => ?_)
-    by_cases hp : p.2 ≤ g p.1
-    · rw [hH_def, indicator_of_mem hp, Real.norm_eq_abs, abs_of_nonneg (hθ_nonneg p.2)]
-      exact hθ_le_h p.2
-    · rw [hH_def, indicator_of_notMem hp, Real.norm_eq_abs, abs_zero]
-      exact hh
+    exact (norm_indicator_le_norm_self _ _).trans
+      ((Real.norm_of_nonneg (hθ_nonneg p.2)).trans_le (hθ_le_h p.2))
   have hLHS : ∫ v, (v * g v - ∫ z in (0 : ℝ)..v, g z) ∂μ = ∫ v, (∫ u, H (v, u) ∂νu) ∂μ := by
     refine integral_congr_ae (hμ.mono fun v hv => ?_)
     dsimp only
     rw [hcurve v hv]
     refine setIntegral_congr_fun measurableSet_Ioc fun u _ => ?_
-    by_cases huv : u ≤ g v
-    · simp only [huv, ↓reduceIte]
-      rw [hH_def, indicator_of_mem (show (v, u) ∈ {p | p.2 ≤ g p.1} from huv)]
-    · simp only [huv, ↓reduceIte]
-      rw [hH_def, indicator_of_notMem (show (v, u) ∉ {p | p.2 ≤ g p.1} from huv)]
+    by_cases huv : u ≤ g v <;> simp [hH_def, huv]
   rw [hLHS, integral_integral_swap (μ := μ) (ν := νu) (f := fun v u => H (v, u)) hH_int]
   have h_ub : ∀ u ∈ Ioc (0 : ℝ) 1, ∫ v, H (v, u) ∂μ ≤ pStar * μ.real (Ici pStar) := by
     intro u _
-    have hHu : (fun v => H (v, u)) = ({v | u ≤ g v}).indicator fun _ => θ u := by
-      ext v
-      by_cases huv : u ≤ g v
-      · rw [hH_def, indicator_of_mem (show (v, u) ∈ {p | p.2 ≤ g p.1} from huv),
-          indicator_of_mem (show v ∈ {v | u ≤ g v} from huv)]
-      · rw [hH_def, indicator_of_notMem (show (v, u) ∉ {p | p.2 ≤ g p.1} from huv),
-          indicator_of_notMem (show v ∉ {v | u ≤ g v} from huv)]
+    have hHu : (fun v => H (v, u)) = ({v | u ≤ g v}).indicator fun _ => θ u := rfl
     rw [hHu, integral_indicator (measurableSet_le measurable_const hg), setIntegral_const,
       smul_eq_mul, mul_comm]
     have hsub_ae : ({v | u ≤ g v} : Set ℝ) ≤ᵐ[μ] Ici (θ u) := by
       filter_upwards [hμ] with v hv huv
       have huh : u ≤ g h := huv.trans (hgm hv.1 hh hv.2)
-      change θ u ≤ v
-      dsimp only [θ]
-      simp only [huh, ↓reduceIte]
-      exact csInf_le ⟨0, fun _ hw => hw.1.1⟩ ⟨hv, huv⟩
-    have hmeas_le : μ.real {v | u ≤ g v} ≤ μ.real (Ici (θ u)) := by
-      rw [measureReal_def, measureReal_def]
-      exact ENNReal.toReal_mono (measure_ne_top _ _) (measure_mono_ae hsub_ae)
+      exact (ite_eq_left huh).trans_le (csInf_le ⟨0, fun _ hw => hw.1.1⟩ ⟨hv, huv⟩)
+    have hmeas_le : μ.real {v | u ≤ g v} ≤ μ.real (Ici (θ u)) :=
+      ENNReal.toReal_mono (measure_ne_top _ _) (measure_mono_ae hsub_ae)
     exact (mul_le_mul_of_nonneg_left hmeas_le (hθ_nonneg u)).trans (hpStar.2 (θ u) (hθ_nonneg u))
   refine (setIntegral_mono_on hH_int.integral_prod_right
     (integrableOn_const measure_Ioc_lt_top.ne) measurableSet_Ioc h_ub).trans ?_
@@ -1529,7 +1199,6 @@ theorem integral_sum_payment_le_postedPriceDigitalGoods {ι : Type*} [Fintype ι
       (max 0 (h i) + max 0 (h i)) ?_
     filter_upwards [hae_box] with v hv
     have hv0 : 0 ≤ v := fun j => (hv j).1
-    have hhi : 0 ≤ max 0 (h i) := le_max_left _ _
     have hvi : v i ≤ max 0 (h i) := (hv i).2.trans (le_max_right _ _)
     have h1 : ‖v i * M.allocation v i‖ ≤ max 0 (h i) := by
       rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (hv i).1,
@@ -1539,8 +1208,7 @@ theorem integral_sum_payment_le_postedPriceDigitalGoods {ι : Type*} [Fintype ι
       intervalIntegral.norm_integral_le_of_norm_le_const fun z hz => by
         rw [uIoc_of_le (hv i).1] at hz
         have h01 := hMX _ (update_nonneg hv0 i hz.1.le) i
-        rw [Real.norm_eq_abs, abs_of_nonneg h01.1]
-        exact h01.2
+        exact (Real.norm_of_nonneg h01.1).trans_le h01.2
     rw [one_mul, sub_zero, abs_of_nonneg (hv i).1] at h2
     exact (norm_sub_le _ _).trans (add_le_add h1 (h2.trans hvi))
   have hle_mye : ∫ v, ∑ i, M.payment v i ∂Measure.pi μ ≤
@@ -1556,21 +1224,7 @@ theorem integral_sum_payment_le_postedPriceDigitalGoods {ι : Type*} [Fintype ι
       refine integral_nonneg_of_ae ?_
       filter_upwards [hae_nn] with v hv
       exact Finset.sum_nonneg fun i _ => myersonPayment_nonneg hM.isMonotone hv i
-  have hpp_int : ∀ i, Integrable (fun v : ι → ℝ => (postedPriceDigitalGoods pStar).payment v i)
-      (Measure.pi μ) := by
-    intro i
-    have hm : Measurable fun v : ι → ℝ => (postedPriceDigitalGoods pStar).payment v i := by
-      simp only [postedPriceDigitalGoods]
-      exact Measurable.ite (measurableSet_le measurable_const (measurable_pi_apply i))
-        measurable_const measurable_const
-    refine Integrable.of_bound hm.aestronglyMeasurable |pStar i|
-      (Filter.Eventually.of_forall fun v => ?_)
-    simp only [postedPriceDigitalGoods, Real.norm_eq_abs]
-    split_ifs
-    · exact le_rfl
-    · rw [abs_zero]
-      exact abs_nonneg _
-  rw [integral_finsetSum _ fun i _ => hpp_int i]
+  rw [integral_finsetSum _ fun i _ => integrable_postedPriceDigitalGoods_payment pStar i]
   refine hle_mye.trans (Finset.sum_le_sum fun i _ => ?_)
   rw [integral_postedPriceDigitalGoods_payment pStar i, ← integral_integral_update μ (hint_mye i) i]
   refine (integral_mono_ae
@@ -1615,8 +1269,8 @@ theorem val_nonneg (k : Fin (m + 1)) : 0 ≤ D.val k :=
 `φ(vₖ) = vₖ − (vₖ₊₁ − vₖ) · (∑_{j > k} fⱼ) / fₖ` for `k < m`, and `φ(vₘ) = vₘ` at the top grid
 point. -/
 @[expose] noncomputable def virtualValue (k : Fin (m + 1)) : ℝ :=
-  if hk : k.1 < m then
-    D.val k - (D.val ⟨k.1 + 1, Nat.succ_lt_succ hk⟩ - D.val k) *
+  if hk : k.val < m then
+    D.val k - (D.val ⟨k.val + 1, Nat.succ_lt_succ hk⟩ - D.val k) *
       (∑ j with k < j, D.prob j) / D.prob k
   else
     D.val k
@@ -1653,11 +1307,8 @@ theorem IsDiscreteDSIC.monotone {x p : Fin (m + 1) → ℝ} (hdsic : D.IsDiscret
   intro k l hkl
   rcases hkl.eq_or_lt with rfl | hlt
   · exact le_rfl
-  · have h1 := hdsic k l
-    have h2 := hdsic l k
-    have hv : D.val k < D.val l := D.strictMono hlt
-    by_contra hcon
-    nlinarith [lt_of_not_ge hcon]
+  · by_contra hcon
+    nlinarith [lt_of_not_ge hcon, hdsic k l, hdsic l k, D.strictMono hlt]
 
 private theorem sum_filter_succ_le_succ {n : ℕ} (g : Fin n → ℝ) (r : Fin n) :
     (∑ j : Fin n with j.succ ≤ r.succ, g j) =
@@ -1674,6 +1325,10 @@ private theorem sum_filter_succ_le_succ {n : ℕ} (g : Fin n → ℝ) (r : Fin n
     omega
   rw [hfilt, Finset.sum_insert hnotmem]
 
+private theorem filter_succ_le_zero {n : ℕ} :
+    (Finset.univ.filter fun i : Fin n => i.succ ≤ (0 : Fin (n + 1))) = ∅ :=
+  Finset.filter_eq_empty_iff.2 fun i _ => not_le.2 i.succ_pos
+
 private theorem envelopePayment_succ_sub (x : Fin (m + 1) → ℝ) (i : Fin m) :
     D.envelopePayment x i.succ - D.envelopePayment x i.castSucc =
       D.val i.succ * (x i.succ - x i.castSucc) := by
@@ -1687,18 +1342,9 @@ theorem payment_le_envelopePayment {x p : Fin (m + 1) → ℝ} (hdsic : D.IsDisc
     p k ≤ D.envelopePayment x k := by
   induction k using Fin.induction with
   | zero =>
-    have h0 := hir 0
-    have hempty : (Finset.univ.filter fun i : Fin m => i.succ ≤ (0 : Fin (m + 1))) = ∅ := by
-      ext i
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false,
-        Fin.le_def, Fin.val_succ, Fin.val_zero]
-      omega
-    simp only [envelopePayment, hempty, Finset.sum_empty, sub_zero]
-    linarith
-  | succ i ih =>
-    have hic := hdsic i.succ i.castSucc
-    have hstep := D.envelopePayment_succ_sub x i
-    linarith
+    simp only [envelopePayment, filter_succ_le_zero, Finset.sum_empty, sub_zero]
+    linarith [hir 0]
+  | succ i ih => linarith [hdsic i.succ i.castSucc, D.envelopePayment_succ_sub x i]
 
 /-- Pairing a grid allocation rule `x` with `D.envelopePayment x` is DSIC on `D` if and only if
 `x` is monotone. -/
@@ -1713,15 +1359,13 @@ theorem envelopePayment_isDiscreteDSIC_iff {x : Fin (m + 1) → ℝ} :
     linarith
   have hup : ∀ j : Fin (m + 1), j ≤ k → u j ≤ u k := by
     intro j hjk
-    obtain ⟨d, hd⟩ : ∃ d, k.1 - j.1 = d := ⟨_, rfl⟩
+    obtain ⟨d, hd⟩ : ∃ d, k.val - j.val = d := ⟨_, rfl⟩
     induction d generalizing j with
-    | zero =>
-      have hjk_eq : j = k := Fin.ext (by omega)
-      rw [hjk_eq]
+    | zero => rw [show j = k from Fin.ext (by omega)]
     | succ d ih =>
-      have hjlt : j.1 < m := lt_of_lt_of_le (by omega) (Nat.le_of_lt_succ k.isLt)
-      let i : Fin m := ⟨j.1, hjlt⟩
-      have hi_val : i.1 = j.1 := rfl
+      have hjlt : j.val < m := lt_of_lt_of_le (by omega) (Nat.le_of_lt_succ k.isLt)
+      let i : Fin m := ⟨j.val, hjlt⟩
+      have hi_val : i.val = j.val := rfl
       have hj_eq : j = i.castSucc := rfl
       have hisucc_le : i.succ ≤ k := by
         rw [Fin.le_def, Fin.val_succ, hi_val]
@@ -1735,16 +1379,11 @@ theorem envelopePayment_isDiscreteDSIC_iff {x : Fin (m + 1) → ℝ} :
   have hdown : ∀ j : Fin (m + 1), k ≤ j → u j ≤ u k := by
     intro j hkj
     induction j using Fin.induction with
-    | zero =>
-      have hk0 : k = 0 := Fin.ext (Nat.eq_zero_of_le_zero hkj)
-      rw [hk0]
+    | zero => rw [show k = 0 from Fin.ext (Nat.eq_zero_of_le_zero hkj)]
     | succ i ih =>
       rcases hkj.eq_or_lt with hkeq | hklt
       · rw [hkeq]
-      · have hk_le : k ≤ i.castSucc := by
-          rw [Fin.lt_def, Fin.val_succ] at hklt
-          rw [Fin.le_def, Fin.val_castSucc]
-          omega
+      · have hk_le : k ≤ i.castSucc := Fin.le_castSucc_iff.2 hklt
         have hdiff := hstep i
         have hnonpos : (D.val k - D.val i.succ) * (x i.succ - x i.castSucc) ≤ 0 :=
           mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.2 (D.strictMono hklt).le)
@@ -1869,39 +1508,6 @@ namespace IsDiscreteIronedVirtualValue
 
 variable {m : ℕ} {D : DiscretePrior m} {φBar : Fin (m + 1) → ℝ}
 
-/-- Abel summation identity on `Fin (m + 1)` expressing `∑ⱼ dⱼ xⱼ` in terms of step increments
-`x_{i+1} − x_i` and upper tails `∑_{j ≥ i+1} dⱼ`. -/
-private theorem sum_mul_eq_abel (d x : Fin (m + 1) → ℝ) :
-    ∑ j : Fin (m + 1), d j * x j =
-      (∑ j, d j) * x 0 +
-        ∑ i : Fin m, (x i.succ - x i.castSucc) * ∑ j : Fin (m + 1) with i.succ ≤ j, d j := by
-  have hx_tel : ∀ j : Fin (m + 1),
-      x j = x 0 + ∑ i : Fin m with i.succ ≤ j, (x i.succ - x i.castSucc) := by
-    intro j
-    induction j using Fin.induction with
-    | zero =>
-      have hempty : (Finset.univ.filter fun i : Fin m => i.succ ≤ (0 : Fin (m + 1))) = ∅ := by
-        ext i
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false,
-          Fin.le_def, Fin.val_succ, Fin.val_zero]
-        omega
-      rw [hempty, Finset.sum_empty, add_zero]
-    | succ r ih =>
-      rw [DiscretePrior.sum_filter_succ_le_succ]
-      linarith [ih]
-  have h1 : ∑ j : Fin (m + 1), d j * x j =
-      (∑ j, d j * x 0) +
-        ∑ j : Fin (m + 1), ∑ i : Fin m,
-          if i.succ ≤ j then d j * (x i.succ - x i.castSucc) else 0 := by
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    conv_lhs => rw [hx_tel j]
-    rw [mul_add, Finset.mul_sum, Finset.sum_filter]
-  rw [h1, ← Finset.sum_mul, Finset.sum_comm]
-  congr 1
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [← Finset.sum_filter, ← Finset.sum_mul, mul_comm]
-
 private theorem sum_ironed_sub_virtualValue_mul (hφ : IsDiscreteIronedVirtualValue D φBar)
     (x : Fin (m + 1) → ℝ) :
     (∑ j, D.prob j * φBar j * x j) - (∑ j, D.prob j * D.virtualValue j * x j) =
@@ -1912,8 +1518,12 @@ private theorem sum_ironed_sub_virtualValue_mul (hφ : IsDiscreteIronedVirtualVa
   have hrew : (∑ j, (D.prob j * φBar j * x j - D.prob j * D.virtualValue j * x j)) =
       ∑ j, (D.prob j * φBar j - D.prob j * D.virtualValue j) * x j :=
     Finset.sum_congr rfl fun j _ => by ring
-  rw [hrew, sum_mul_eq_abel, Finset.sum_sub_distrib, hφ.sum_eq, sub_self, zero_mul, zero_add]
-  exact Finset.sum_congr rfl fun i _ => by rw [Finset.sum_sub_distrib]
+  have hab := Fin.sum_univ_smul_by_parts_tail
+    (fun j => D.prob j * φBar j - D.prob j * D.virtualValue j) x
+  simp only [smul_eq_mul] at hab
+  rw [hrew, hab, Finset.sum_sub_distrib, hφ.sum_eq, sub_self, zero_mul, zero_add]
+  exact Finset.sum_congr rfl fun i _ => by
+    simp only [← Finset.filter_le_eq_Ici, Finset.sum_sub_distrib, mul_comm]
 
 /-- **Discrete Myerson ironing inequality.** For every monotone allocation curve `x` on the grid,
 expected discrete virtual surplus is at most expected discrete ironed virtual surplus. -/
@@ -1938,144 +1548,6 @@ theorem sum_virtualValue_mul_eq (hφ : IsDiscreteIronedVirtualValue D φBar)
   · rw [hpool i (hφ.eq_of_lt i hlt), sub_self, zero_mul]
 
 end IsDiscreteIronedVirtualValue
-
-/-- Conditional discrete optimality step after [Myerson1981] and [HartlineKarlin2007],
-Exercise 13.3, p. 360 (not an unconditional discrete irregular-auction theorem; concave-envelope
-existence of `IsDiscreteIronedVirtualValue` from arbitrary `DiscretePrior` is tracked in #7789).
-
-Given independent finite-support priors `D : ∀ i, DiscretePrior (m i)` and caller-supplied discrete
-ironed virtual valuations `φBar i`, if `x : (∀ i, Fin (m i + 1)) → ι → ℝ` maximizes
-`∑ᵢ φBarᵢ(kᵢ) yᵢ` over `X` at every grid profile `k` and is constant across every pooled adjacent
-step of `φBarᵢ`, then pairing `x` with coordinatewise discrete envelope payments achieves at least
-the expected revenue of every discrete DSIC, IR feasible mechanism `(x', p')`. -/
-theorem expectedDiscreteSumPayment_le_ironed_of_isDiscreteIronedVirtualValue
-    {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {m : ι → ℕ} (D : ∀ i, DiscretePrior (m i))
-    {φBar : ∀ i, Fin (m i + 1) → ℝ}
-    (hφ : ∀ i, IsDiscreteIronedVirtualValue (D i) (φBar i))
-    {X : Set (ι → ℝ)} {x : (∀ i, Fin (m i + 1)) → ι → ℝ}
-    (hx_max : ∀ k, x k ∈ X ∧ ∀ y ∈ X, ∑ i, φBar i (k i) * y i ≤ ∑ i, φBar i (k i) * x k i)
-    (hx_pool : ∀ i k (r : Fin (m i)), φBar i r.castSucc = φBar i r.succ →
-      x (Function.update k i r.castSucc) i = x (Function.update k i r.succ) i)
-    {x' p' : (∀ i, Fin (m i + 1)) → ι → ℝ}
-    (hx'_mem : ∀ k, x' k ∈ X)
-    (hdsic : ∀ i k, (D i).IsDiscreteDSIC (fun r => x' (Function.update k i r) i)
-      (fun r => p' (Function.update k i r) i))
-    (hir : ∀ i k, (D i).IsDiscreteIR (fun r => x' (Function.update k i r) i)
-      (fun r => p' (Function.update k i r) i)) :
-    (∑ k : ∀ i, Fin (m i + 1), (∏ j, (D j).prob (k j)) * ∑ i, p' k i) ≤
-      ∑ k : ∀ i, Fin (m i + 1), (∏ j, (D j).prob (k j)) *
-        ∑ i, (D i).envelopePayment (fun r => x (Function.update k i r) i) (k i) := by
-  have hsum_coord : ∀ (i : ι) (G : (∀ j, Fin (m j + 1)) → Fin (m i + 1) → ℝ)
-      (hG : ∀ k r, G (Function.update k i r) = G k),
-      (∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * G k (k i)) =
-        ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
-          ∑ r : Fin (m i + 1), (D i).prob r * G k r := by
-    intro i G hG
-    symm
-    simp_rw [Finset.mul_sum]
-    rw [Finset.sum_comm]
-    have hbij : ∀ r : Fin (m i + 1),
-        (∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * ((D i).prob r * G k r)) =
-          ∑ k : ∀ j, Fin (m j + 1),
-            (if k i = r then (∏ j, (D j).prob (k j)) * G k (k i) else 0) := by
-      intro r
-      -- Split k into (k i, k_{-i}) by summing over r' = k i on LHS!
-      have hpart : ∀ H : (∀ j, Fin (m j + 1)) → ℝ,
-          (∑ k : ∀ j, Fin (m j + 1), H k) =
-            ∑ r' : Fin (m i + 1), ∑ k : ∀ j, Fin (m j + 1) with k i = r', H k := fun H => by
-        symm
-        exact Finset.sum_fiberwise_of_maps_to (fun _ _ => Finset.mem_univ _) H
-      rw [hpart]
-      have hswap_r : (∑ r' : Fin (m i + 1), ∑ k with k i = r',
-            (∏ j, (D j).prob (k j)) * ((D i).prob r * G k r)) =
-          ∑ r' : Fin (m i + 1), (D i).prob r' *
-            ∑ k with k i = r, (∏ j ∈ Finset.univ.erase i, (D j).prob (k j)) *
-              ((D i).prob r * G k r) := by
-        refine Finset.sum_congr rfl fun r' _ => ?_
-        rw [Finset.mul_sum]
-        refine Finset.sum_bij (fun k _ => Function.update k i r) ?_ ?_ ?_ ?_
-        · intro k hk
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Function.update_self]
-        · intro k₁ hk₁ k₂ hk₂ heq
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk₁ hk₂
-          funext j
-          by_cases hj : j = i
-          · subst hj; exact hk₁.trans hk₂.symm
-          · have := congrFun heq j
-            simpa only [Function.update_of_ne hj] using this
-        · intro k hk
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk
-          refine ⟨Function.update k i r', ?_, ?_⟩
-          · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Function.update_self]
-          · funext j
-            by_cases hj : j = i
-            · subst hj; simp only [Function.update_self, hk]
-            · simp only [Function.update_of_ne hj]
-        · intro k hk
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk
-          have hprod1 : ∏ j, (D j).prob (k j) =
-              (D i).prob r' * ∏ j ∈ Finset.univ.erase i, (D j).prob (k j) := by
-            rw [← hk, Finset.mul_prod_erase Finset.univ (fun j => (D j).prob (k j))
-              (Finset.mem_univ i)]
-          have hprod2 : (∏ j ∈ Finset.univ.erase i, (D j).prob (Function.update k i r j)) =
-              ∏ j ∈ Finset.univ.erase i, (D j).prob (k j) :=
-            Finset.prod_congr rfl fun j hj => by
-              rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-          rw [hprod1, hprod2, hG k r]
-          ring
-      rw [hswap_r, ← Finset.sum_mul, (D i).sum_prob, one_mul, Finset.sum_ite, Finset.sum_const_zero,
-        add_zero]
-      refine Finset.sum_congr rfl fun k hk => ?_
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk
-      rw [← Finset.mul_prod_erase Finset.univ (fun j => (D j).prob (k j)) (Finset.mem_univ i), hk]
-      ring
-    simp_rw [hbij]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [Finset.sum_ite_eq]
-    simp only [Finset.mem_univ, ↓reduceIte]
-  have hLHS_le : (∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * ∑ i, p' k i) ≤
-      ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
-        ∑ i, φBar i (k i) * x' k i := by
-    simp_rw [Finset.mul_sum]
-    conv_lhs => rw [Finset.sum_comm]
-    conv_rhs => rw [Finset.sum_comm]
-    refine Finset.sum_le_sum fun i _ => ?_
-    have h1 := hsum_coord i (fun k r => p' (Function.update k i r) i)
-      (fun k r => by funext s; simp only [Function.update_idem])
-    have h2 := hsum_coord i (fun k r => φBar i r * x' (Function.update k i r) i)
-      (fun k r => by funext s; simp only [Function.update_idem])
-    simp only [Function.update_eq_self] at h1 h2
-    rw [h1, h2]
-    refine Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left ?_
-      (Finset.prod_nonneg fun j _ => ((D j).prob_pos (k j)).le)
-    simp_rw [← mul_assoc]
-    exact ((D i).expectedPayment_le_expectedVirtualSurplus (hdsic i k) (hir i k)).trans
-      ((hφ i).sum_virtualValue_mul_le ((hdsic i k).monotone (D i)))
-  have hRHS_eq : (∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
-        ∑ i, (D i).envelopePayment (fun r => x (Function.update k i r) i) (k i)) =
-      ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
-        ∑ i, φBar i (k i) * x k i := by
-    simp_rw [Finset.mul_sum]
-    conv_lhs => rw [Finset.sum_comm]
-    conv_rhs => rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    have h1 := hsum_coord i
-      (fun k r => (D i).envelopePayment (fun s => x (Function.update k i s) i) r)
-      (fun k r => by funext s; simp only [Function.update_idem])
-    have h2 := hsum_coord i (fun k r => φBar i r * x (Function.update k i r) i)
-      (fun k r => by funext s; simp only [Function.update_idem])
-    simp only [Function.update_eq_self] at h1 h2
-    rw [h1, h2]
-    refine Finset.sum_congr rfl fun k _ => congrArg ((∏ j, (D j).prob (k j)) * ·) ?_
-    simp_rw [← mul_assoc]
-    exact ((D i).expectedEnvelopePayment_eq_expectedVirtualSurplus _).trans
-      ((hφ i).sum_virtualValue_mul_eq (hx_pool i k))
-  rw [hRHS_eq]
-  exact hLHS_le.trans (Finset.sum_le_sum fun k _ =>
-    mul_le_mul_of_nonneg_left ((hx_max k).2 _ (hx'_mem k))
-      (Finset.prod_nonneg fun j _ => ((D j).prob_pos (k j)).le))
 
 /-! ### Empirical monopoly pricing, `DOP`, Example 13.23, and single-item `EM` (Exercise 13.4) -/
 
@@ -2133,10 +1605,9 @@ theorem empiricalMonopolyPriceOn_nonneg {ι : Type*} (S : Finset ι) (b : ι →
   have hmem := empiricalMonopolyPriceOn_mem_candidates S b
   simp only [empiricalCandidatePrices, Finset.mem_insert, Finset.mem_image,
     Finset.mem_filter] at hmem
-  rcases hmem with h0 | ⟨j, ⟨_, hbj⟩, heq⟩
-  · rw [h0]
-  · rw [← heq]
-    exact hbj
+  rcases hmem with h0 | ⟨_, ⟨_, hbj⟩, heq⟩
+  · exact h0.ge
+  · exact heq ▸ hbj
 
 /-- `empiricalMonopolyPriceOn S b` maximizes `empiricalSinglePriceRevenue S b p` over **all** real
 prices `p : ℝ`. -/
@@ -2156,13 +1627,12 @@ theorem empiricalSinglePriceRevenue_le_empiricalMonopolyPriceOn {ι : Type*} (S 
       (empiricalCandidatePrices S b).sup' ⟨0, zero_mem_empiricalCandidatePrices S b⟩
         (empiricalSinglePriceRevenue S b) := (Finset.mem_filter.1 hopt_mem).2
   rw [hopt_eq]
+  have h0_le : 0 ≤ (empiricalCandidatePrices S b).sup' ⟨0, zero_mem_empiricalCandidatePrices S b⟩
+      (empiricalSinglePriceRevenue S b) := by
+    simpa only [empiricalSinglePriceRevenue, zero_mul] using
+      Finset.le_sup' (empiricalSinglePriceRevenue S b) (zero_mem_empiricalCandidatePrices S b)
   rcases le_or_gt p 0 with hp0 | hp_pos
-  · have hle0 : empiricalSinglePriceRevenue S b p ≤ 0 :=
-      mul_nonpos_of_nonpos_of_nonneg hp0 (Nat.cast_nonneg _)
-    have h0 : empiricalSinglePriceRevenue S b 0 = 0 := by
-      simp only [empiricalSinglePriceRevenue, zero_mul]
-    exact hle0.trans (h0.symm.trans_le
-      (Finset.le_sup' (empiricalSinglePriceRevenue S b) (zero_mem_empiricalCandidatePrices S b)))
+  · exact (mul_nonpos_of_nonpos_of_nonneg hp0 (Nat.cast_nonneg _)).trans h0_le
   · by_cases hW : (S.filter fun j => p ≤ b j).Nonempty
     · obtain ⟨j₀, hj₀, hmin⟩ := (S.filter fun j => p ≤ b j).exists_min_image b hW
       have hj₀S : j₀ ∈ S := (Finset.mem_filter.1 hj₀).1
@@ -2172,20 +1642,13 @@ theorem empiricalSinglePriceRevenue_le_empiricalMonopolyPriceOn {ι : Type*} (S 
         exact Or.inr ⟨j₀, ⟨hj₀S, hp_pos.le.trans hp_le_bj₀⟩, rfl⟩
       have hsub : (S.filter fun j => p ≤ b j) ⊆ S.filter fun j => b j₀ ≤ b j := fun j hj =>
         Finset.mem_filter.2 ⟨(Finset.mem_filter.1 hj).1, hmin j hj⟩
-      have hcard : ((S.filter fun j => p ≤ b j).card : ℝ) ≤
-          ((S.filter fun j => b j₀ ≤ b j).card : ℝ) := by
-        exact_mod_cast Finset.card_le_card hsub
-      have hstep : empiricalSinglePriceRevenue S b p ≤ empiricalSinglePriceRevenue S b (b j₀) := by
-        simp only [empiricalSinglePriceRevenue]
-        exact mul_le_mul hp_le_bj₀ hcard (Nat.cast_nonneg _) (hp_pos.le.trans hp_le_bj₀)
+      have hstep : empiricalSinglePriceRevenue S b p ≤ empiricalSinglePriceRevenue S b (b j₀) :=
+        mul_le_mul hp_le_bj₀ (mod_cast Finset.card_le_card hsub) (Nat.cast_nonneg _)
+          (hp_pos.le.trans hp_le_bj₀)
       exact hstep.trans (Finset.le_sup' (empiricalSinglePriceRevenue S b) hbj₀_cand)
     · rw [Finset.not_nonempty_iff_eq_empty] at hW
-      have h0p : empiricalSinglePriceRevenue S b p = 0 := by
-        simp only [empiricalSinglePriceRevenue, hW, Finset.card_empty, Nat.cast_zero, mul_zero]
-      have h0 : empiricalSinglePriceRevenue S b 0 = 0 := by
-        simp only [empiricalSinglePriceRevenue, zero_mul]
-      exact (h0p.trans h0.symm).le.trans
-        (Finset.le_sup' (empiricalSinglePriceRevenue S b) (zero_mem_empiricalCandidatePrices S b))
+      simpa only [empiricalSinglePriceRevenue, hW, Finset.card_empty, Nat.cast_zero, mul_zero] using
+        h0_le
 
 theorem empiricalMonopolyPrice_nonneg {ι : Type*} [Fintype ι] [DecidableEq ι] (b : ι → ℝ)
     (i : ι) : 0 ≤ empiricalMonopolyPrice b i :=
@@ -2196,26 +1659,17 @@ theorem empiricalMonopolyPrice_update {ι : Type*} [Fintype ι] [DecidableEq ι]
     (i : ι) (z : ℝ) :
     empiricalMonopolyPrice (Function.update b i z) i = empiricalMonopolyPrice b i := by
   classical
+  have hb : ∀ j ∈ Finset.univ.erase i, Function.update b i z j = b j :=
+    fun j hj => Function.update_of_ne (Finset.ne_of_mem_erase hj) _ _
   have hcand : empiricalCandidatePrices (Finset.univ.erase i) (Function.update b i z) =
       empiricalCandidatePrices (Finset.univ.erase i) b := by
     simp only [empiricalCandidatePrices]
-    congr 1
-    ext x
-    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, and_true]
-    constructor
-    · rintro ⟨j, ⟨⟨hji, h0⟩, hx⟩⟩
-      rw [Function.update_of_ne hji] at h0 hx
-      exact ⟨j, ⟨hji, h0⟩, hx⟩
-    · rintro ⟨j, ⟨hji, h0⟩, hx⟩
-      exact ⟨j, ⟨hji, by rwa [Function.update_of_ne hji]⟩, by rwa [Function.update_of_ne hji]⟩
+    rw [Finset.filter_congr fun j hj => by rw [hb j hj],
+      Finset.image_congr fun j hj => hb j (Finset.mem_filter.1 hj).1]
   have hrev : ∀ p, empiricalSinglePriceRevenue (Finset.univ.erase i) (Function.update b i z) p =
       empiricalSinglePriceRevenue (Finset.univ.erase i) b p := fun p => by
     simp only [empiricalSinglePriceRevenue]
-    congr 3
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, and_true]
-    exact ⟨fun ⟨hji, hpj⟩ => ⟨hji, by rwa [Function.update_of_ne hji] at hpj⟩,
-      fun ⟨hji, hpj⟩ => ⟨hji, by rwa [Function.update_of_ne hji]⟩⟩
+    rw [Finset.filter_congr fun j hj => by rw [hb j hj]]
   unfold empiricalMonopolyPrice empiricalMonopolyPriceOn
   simp_rw [hcand, hrev]
 
@@ -2226,16 +1680,13 @@ theorem empiricalMonopolyPrice_le_highestOtherBid {ι : Type*} [Fintype ι] [Lin
     (b : ι → ℝ) (i : ι) :
     empiricalMonopolyPrice b i ≤ Vickrey.highestOtherBid b i := by
   classical
+  unfold empiricalMonopolyPrice
   have hmem := empiricalMonopolyPriceOn_mem_candidates (Finset.univ.erase i) b
   simp only [empiricalCandidatePrices, Finset.mem_insert, Finset.mem_image, Finset.mem_filter,
     Finset.mem_erase, Finset.mem_univ, and_true] at hmem
   rcases hmem with h0 | ⟨j, ⟨hji, _⟩, heq⟩
-  · change empiricalMonopolyPriceOn (Finset.univ.erase i) b ≤ _
-    rw [h0]
-    exact Vickrey.highestOtherBid_nonneg b i
-  · change empiricalMonopolyPriceOn (Finset.univ.erase i) b ≤ _
-    rw [← heq]
-    exact Vickrey.le_highestOtherBid hji
+  · exact h0 ▸ Vickrey.highestOtherBid_nonneg b i
+  · exact heq ▸ Vickrey.le_highestOtherBid hji
 
 open Classical in
 /-- **Deterministic Optimal Price auction (`DOP`)** ([HartlineKarlin2007], Definition 13.21,
@@ -2268,7 +1719,7 @@ theorem dopMechanism_isNormalized {ι : Type*} [Fintype ι] [DecidableEq ι] :
 /-- Parametric `k²`-bidder worst-case bid family generalizing [HartlineKarlin2007], Example 13.23
 (p. 340, `k = 10`): among `k²` bidders, the first `k` bid `k` and the remaining `k² − k` bid `1`. -/
 def dopBadBids (k : ℕ) (i : Fin (k ^ 2)) : ℝ :=
-  if i.1 < k then k else 1
+  if i.val < k then k else 1
 
 private theorem mem_empiricalCandidatePrices_dopBadBids {k : ℕ} {S : Finset (Fin (k ^ 2))} {p : ℝ}
     (hp : p ∈ empiricalCandidatePrices S (dopBadBids k)) :
@@ -2278,9 +1729,25 @@ private theorem mem_empiricalCandidatePrices_dopBadBids {k : ℕ} {S : Finset (F
   rcases hp with rfl | ⟨j, _, rfl⟩
   · exact Or.inl rfl
   · simp only [dopBadBids]
-    split_ifs
-    · exact Or.inr (Or.inr rfl)
-    · exact Or.inr (Or.inl rfl)
+    split_ifs <;> simp
+
+private theorem filter_one_le_dopBadBids {k : ℕ} (hk : 1 ≤ k) (S : Finset (Fin (k ^ 2)))
+    (inst : DecidablePred fun j : Fin (k ^ 2) => (1 : ℝ) ≤ dopBadBids k j) :
+    @Finset.filter _ _ inst S = S :=
+  (@Finset.filter_eq_self _ _ inst S).2 fun j _ => by
+    simp only [dopBadBids]
+    split_ifs <;> simp [hk]
+
+private theorem filter_univ_coe_le_dopBadBids {k : ℕ} (hk : 2 ≤ k) (hk_sq : k < k ^ 2)
+    (inst : DecidablePred fun j : Fin (k ^ 2) => (k : ℝ) ≤ dopBadBids k j) :
+    @Finset.filter _ _ inst Finset.univ = Finset.Iio ⟨k, hk_sq⟩ := by
+  have hk1 : (1 : ℝ) < k := by exact_mod_cast (show 1 < k by omega)
+  ext j
+  rw [@Finset.mem_filter _ _ inst]
+  simp only [Finset.mem_univ, true_and, Finset.mem_Iio, Fin.lt_def, dopBadBids]
+  split_ifs with hj
+  · exact ⟨fun _ => hj, fun _ => le_rfl⟩
+  · exact ⟨fun h => absurd h (not_le.2 hk1), fun h => absurd h hj⟩
 
 /-- For every `k ≥ 2`, the optimal single-price revenue `max_p p · |{i : bᵢ ≥ p}|` on `dopBadBids k`
 is `k²` (achieved at both `p = 1` and `p = k`, generalizing [HartlineKarlin2007], Example 13.23,
@@ -2288,29 +1755,13 @@ p. 340). -/
 theorem empiricalSinglePriceRevenue_dopBadBids_opt {k : ℕ} (hk : 2 ≤ k) :
     empiricalSinglePriceRevenue Finset.univ (dopBadBids k)
       (empiricalMonopolyPriceOn Finset.univ (dopBadBids k)) = (k : ℝ) ^ 2 := by
-  have hk_lt_sq : k < k ^ 2 := by nlinarith
-  have hk1 : (1 : ℝ) < k := by exact_mod_cast (show 1 < k by omega)
-  let cut : Fin (k ^ 2) := ⟨k, hk_lt_sq⟩
-  have hfilter_all_1 : ∀ inst : DecidablePred (fun j : Fin (k ^ 2) => (1 : ℝ) ≤ dopBadBids k j),
-      (@Finset.filter _ _ inst Finset.univ) = Finset.univ := fun inst => by
-    ext j
-    rw [@Finset.mem_filter _ _ inst]
-    simp only [Finset.mem_univ, true_and, iff_true, dopBadBids]
-    split_ifs <;> linarith
-  have hfilter_all_k : ∀ inst : DecidablePred (fun j : Fin (k ^ 2) => (k : ℝ) ≤ dopBadBids k j),
-      (@Finset.filter _ _ inst Finset.univ) = Finset.Iio cut := fun inst => by
-    ext j
-    rw [@Finset.mem_filter _ _ inst]
-    simp only [Finset.mem_univ, true_and, Finset.mem_Iio, Fin.lt_def, cut, dopBadBids]
-    split_ifs with hj
-    · exact ⟨fun _ => hj, fun _ => le_rfl⟩
-    · exact ⟨fun h => absurd h (not_le.2 hk1), fun h => absurd h hj⟩
   have hrev_k : empiricalSinglePriceRevenue Finset.univ (dopBadBids k) k = (k : ℝ) ^ 2 := by
-    simp only [empiricalSinglePriceRevenue, hfilter_all_k, Fin.card_Iio, cut]
+    simp only [empiricalSinglePriceRevenue, filter_univ_coe_le_dopBadBids hk (by nlinarith),
+      Fin.card_Iio]
     ring
   have hrev_1 : empiricalSinglePriceRevenue Finset.univ (dopBadBids k) 1 = (k : ℝ) ^ 2 := by
-    simp only [empiricalSinglePriceRevenue, hfilter_all_1, Finset.card_univ, Fintype.card_fin,
-      one_mul, Nat.cast_pow]
+    simp only [empiricalSinglePriceRevenue, filter_one_le_dopBadBids (by omega : 1 ≤ k),
+      Finset.card_univ, Fintype.card_fin, one_mul, Nat.cast_pow]
   refine le_antisymm ?_ ?_
   · rcases mem_empiricalCandidatePrices_dopBadBids
         (empiricalMonopolyPriceOn_mem_candidates Finset.univ (dopBadBids k)) with
@@ -2335,86 +1786,50 @@ theorem dopMechanism_sum_payment_dopBadBids {k : ℕ} (hk : 2 ≤ k) :
   have hk_pos : 1 ≤ k := by omega
   let cut : Fin (k ^ 2) := ⟨k, hk_lt_sq⟩
   have herase_1 : ∀ i : Fin (k ^ 2),
-      empiricalSinglePriceRevenue (Finset.univ.erase i) (dopBadBids k) 1 = (k : ℝ) ^ 2 - 1 := by
-    intro i
-    have hf : ∀ inst : DecidablePred (fun j : Fin (k ^ 2) => (1 : ℝ) ≤ dopBadBids k j),
-        (@Finset.filter _ _ inst (Finset.univ.erase i)) = Finset.univ.erase i := fun inst => by
-      ext j
-      rw [@Finset.mem_filter _ _ inst]
-      simp only [and_iff_left_iff_imp, dopBadBids]
-      intro _
-      split_ifs <;> linarith
-    simp only [empiricalSinglePriceRevenue, hf, Finset.card_erase_of_mem (Finset.mem_univ i),
-      Finset.card_univ, Fintype.card_fin, one_mul, Nat.cast_sub hsq_pos, Nat.cast_pow,
-      Nat.cast_one]
-  have herase_k_lt : ∀ i : Fin (k ^ 2), i.1 < k →
-      empiricalSinglePriceRevenue (Finset.univ.erase i) (dopBadBids k) k = (k : ℝ) * (k - 1) := by
-    intro i hi
-    have hf : ∀ inst : DecidablePred (fun j : Fin (k ^ 2) => (k : ℝ) ≤ dopBadBids k j),
-        (@Finset.filter _ _ inst (Finset.univ.erase i)) = (Finset.Iio cut).erase i := fun inst => by
-      ext j
-      rw [@Finset.mem_filter _ _ inst]
-      simp only [Finset.mem_erase, Finset.mem_univ, and_true, Finset.mem_Iio, Fin.lt_def, cut,
-        dopBadBids]
-      split_ifs with hj
-      · exact ⟨fun ⟨hne, _⟩ => ⟨hne, hj⟩, fun ⟨hne, _⟩ => ⟨hne, le_rfl⟩⟩
-      · exact ⟨fun ⟨_, hle⟩ => absurd hle (not_le.2 hk1), fun ⟨_, hlt⟩ => absurd hlt hj⟩
-    have himem : i ∈ Finset.Iio cut := by simp only [Finset.mem_Iio, Fin.lt_def, cut, hi]
-    simp only [empiricalSinglePriceRevenue, hf, Finset.card_erase_of_mem himem, Fin.card_Iio, cut,
-      Nat.cast_sub hk_pos, Nat.cast_one]
-  have herase_k_ge : ∀ i : Fin (k ^ 2), ¬ i.1 < k →
-      empiricalSinglePriceRevenue (Finset.univ.erase i) (dopBadBids k) k = (k : ℝ) ^ 2 := by
-    intro i hi
-    have hf : ∀ inst : DecidablePred (fun j : Fin (k ^ 2) => (k : ℝ) ≤ dopBadBids k j),
-        (@Finset.filter _ _ inst (Finset.univ.erase i)) = Finset.Iio cut := fun inst => by
-      ext j
-      rw [@Finset.mem_filter _ _ inst]
-      simp only [Finset.mem_erase, Finset.mem_univ, and_true, Finset.mem_Iio, Fin.lt_def, cut,
-        dopBadBids]
-      split_ifs with hj
-      · have hne : j ≠ i := fun hjeq => hi (hjeq ▸ hj)
-        exact ⟨fun _ => hj, fun _ => ⟨hne, le_rfl⟩⟩
-      · exact ⟨fun ⟨_, hle⟩ => absurd hle (not_le.2 hk1), fun hlt => absurd hlt hj⟩
-    simp only [empiricalSinglePriceRevenue, hf, Fin.card_Iio, cut]
-    ring
-  have hemp_lt : ∀ i : Fin (k ^ 2), i.1 < k → empiricalMonopolyPrice (dopBadBids k) i = 1 := by
+      empiricalSinglePriceRevenue (Finset.univ.erase i) (dopBadBids k) 1 = (k : ℝ) ^ 2 - 1 :=
+    fun i => by
+      simp only [empiricalSinglePriceRevenue, filter_one_le_dopBadBids hk_pos,
+        Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ, Fintype.card_fin, one_mul,
+        Nat.cast_sub hsq_pos, Nat.cast_pow, Nat.cast_one]
+  have herase_k : ∀ i : Fin (k ^ 2),
+      empiricalSinglePriceRevenue (Finset.univ.erase i) (dopBadBids k) k =
+        if i.val < k then (k : ℝ) * (k - 1) else (k : ℝ) ^ 2 := fun i => by
+    simp only [empiricalSinglePriceRevenue, Finset.filter_erase,
+      filter_univ_coe_le_dopBadBids hk hk_lt_sq]
+    by_cases hi : i.val < k
+    · have himem : i ∈ Finset.Iio cut := Finset.mem_Iio.2 hi
+      simp only [hi, ↓reduceIte, Finset.card_erase_of_mem himem, Fin.card_Iio, cut,
+        Nat.cast_sub hk_pos, Nat.cast_one]
+    · have hinot : i ∉ Finset.Iio cut := by simpa only [Finset.mem_Iio, Fin.lt_def] using hi
+      simp only [hi, ↓reduceIte, Finset.erase_eq_of_notMem hinot, Fin.card_Iio, cut]
+      ring
+  have hemp_lt : ∀ i : Fin (k ^ 2), i.val < k → empiricalMonopolyPrice (dopBadBids k) i = 1 := by
     intro i hi
     have hmem := empiricalMonopolyPriceOn_mem_candidates (Finset.univ.erase i) (dopBadBids k)
     have hge1 := empiricalSinglePriceRevenue_le_empiricalMonopolyPriceOn
       (Finset.univ.erase i) (dopBadBids k) 1
     rw [herase_1 i] at hge1
     rcases mem_empiricalCandidatePrices_dopBadBids hmem with h0 | h1 | hk'
-    · exfalso
-      rw [h0, empiricalSinglePriceRevenue, zero_mul] at hge1
-      nlinarith
+    · rw [h0, empiricalSinglePriceRevenue, zero_mul] at hge1; nlinarith
     · exact h1
-    · exfalso
-      rw [hk', herase_k_lt i hi] at hge1
-      nlinarith
-  have hemp_ge : ∀ i : Fin (k ^ 2), ¬ i.1 < k → empiricalMonopolyPrice (dopBadBids k) i = k := by
+    · rw [hk', herase_k i, ite_eq_left hi] at hge1; nlinarith
+  have hemp_ge : ∀ i : Fin (k ^ 2), ¬ i.val < k → empiricalMonopolyPrice (dopBadBids k) i = k := by
     intro i hi
     have hmem := empiricalMonopolyPriceOn_mem_candidates (Finset.univ.erase i) (dopBadBids k)
     have hgek := empiricalSinglePriceRevenue_le_empiricalMonopolyPriceOn
       (Finset.univ.erase i) (dopBadBids k) k
-    rw [herase_k_ge i hi] at hgek
+    rw [herase_k i, ite_eq_right hi] at hgek
     rcases mem_empiricalCandidatePrices_dopBadBids hmem with h0 | h1 | hk'
-    · exfalso
-      rw [h0, empiricalSinglePriceRevenue, zero_mul] at hgek
-      nlinarith
-    · exfalso
-      rw [h1, herase_1 i] at hgek
-      linarith
+    · rw [h0, empiricalSinglePriceRevenue, zero_mul] at hgek; nlinarith
+    · rw [h1, herase_1 i] at hgek; linarith
     · exact hk'
   have hpay : ∀ i : Fin (k ^ 2), dopMechanism.payment (dopBadBids k) i =
       if i ∈ Finset.Iio cut then 1 else 0 := fun i => by
-    by_cases hi : i.1 < k
-    · have himem : i ∈ Finset.Iio cut := by simp only [Finset.mem_Iio, Fin.lt_def, cut, hi]
-      have hle : (1 : ℝ) ≤ k := hk1.le
-      simp only [himem, ↓reduceIte, dopMechanism, hemp_lt i hi, dopBadBids, hi, hle]
-    · have hinot : i ∉ Finset.Iio cut := by
-        simp only [Finset.mem_Iio, Fin.lt_def, cut, hi, not_false_eq_true]
-      have hnle : ¬ (k : ℝ) ≤ 1 := not_le.2 hk1
-      simp only [hinot, ↓reduceIte, dopMechanism, hemp_ge i hi, dopBadBids, hi, hnle]
+    by_cases hi : i.val < k
+    · have himem : i ∈ Finset.Iio cut := Finset.mem_Iio.2 hi
+      simp only [himem, ↓reduceIte, dopMechanism, hemp_lt i hi, dopBadBids, hi, hk1.le]
+    · have hinot : i ∉ Finset.Iio cut := by simpa only [Finset.mem_Iio, Fin.lt_def] using hi
+      simp only [hinot, ↓reduceIte, dopMechanism, hemp_ge i hi, dopBadBids, hi, not_le.2 hk1]
   simp_rw [hpay]
   rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, Fin.card_Iio]
   simp only [cut, nsmul_eq_mul, mul_one]
@@ -2460,14 +1875,11 @@ theorem empiricalSingleItemMechanism_payment {ι : Type*} [Fintype ι] [LinearOr
     {b : ι → ℝ} (hb : 0 ≤ b) :
     empiricalSingleItemMechanism.payment b = Vickrey.mechanism.payment b := by
   funext i
-  have hmax : max (empiricalMonopolyPrice b i) (Vickrey.highestOtherBid b i) =
-      Vickrey.highestOtherBid b i :=
-    max_eq_right (empiricalMonopolyPrice_le_highestOtherBid b i)
-  have halloc := congrFun (empiricalSingleItemMechanism_allocation hb) i
   change max (empiricalMonopolyPrice b i) (Vickrey.highestOtherBid b i) *
       empiricalSingleItemMechanism.allocation b i =
     Vickrey.highestOtherBid b i * Vickrey.mechanism.allocation b i
-  rw [hmax, halloc]
+  rw [max_eq_right (empiricalMonopolyPrice_le_highestOtherBid b i),
+    congrFun (empiricalSingleItemMechanism_allocation hb) i]
 
 theorem empiricalSingleItemMechanism_isDSIC {ι : Type*} [Fintype ι] [LinearOrder ι] :
     (empiricalSingleItemMechanism (ι := ι)).IsDSIC :=

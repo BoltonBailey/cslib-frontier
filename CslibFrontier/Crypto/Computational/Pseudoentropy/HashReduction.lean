@@ -88,35 +88,30 @@ theorem exists_short_hash_split (size width count : ℕ) (hsize : 0 < size) (hco
       (2 : ℝ) ^ (rest + 1) ≤ 128 * (dyadicSize (16 * count) : ℝ) ^ 2 := by
   let margin := 2 * (Nat.log 2 (16 * count) + 1)
   let initial := min width (Nat.log 2 size - margin)
-  let rest := width - initial
-  have hinitial : initial ≤ width := min_le_left _ _
-  have hrest : rest ≤ margin + 6 := by dsimp [initial, rest]; omega
   have hpower : (2 : ℝ) ^ margin = (dyadicSize (16 * count) : ℝ) ^ 2 := by
     simp only [margin, dyadicSize, Nat.cast_pow, Nat.cast_ofNat, pow_mul, mul_comm 2]
-  refine ⟨initial, rest, by dsimp [rest]; omega, ?_, ?_⟩
+  refine ⟨initial, width - initial, by dsimp [initial]; omega, ?_, ?_⟩
   · split_ifs with hzero
     · positivity
-    · have hinitial' : initial + margin ≤ Nat.log 2 size := by dsimp [initial] at *; omega
-      have hsizePow : (2 : ℝ) ^ initial * (dyadicSize (16 * count) : ℝ) ^ 2 ≤ size := by
+    · have hsizePow : (2 : ℝ) ^ initial * (dyadicSize (16 * count) : ℝ) ^ 2 ≤ size := by
         rw [← hpower, ← pow_add]
-        exact_mod_cast (Nat.pow_le_pow_right two_pos hinitial').trans
+        exact_mod_cast (Nat.pow_le_pow_right two_pos (by dsimp [initial] at *; omega)).trans
           (Nat.pow_log_le_self 2 hsize.ne')
-      have hsizeReal : (0 : ℝ) < size := by exact_mod_cast hsize
       have hscale : (0 : ℝ) < dyadicSize (16 * count) := by
         exact_mod_cast dyadicSize_pos (16 * count)
-      have hroot : Real.sqrt ((2 : ℝ) ^ initial / size) ≤
-          1 / (dyadicSize (16 * count) : ℝ) := by
-        apply Real.sqrt_le_iff.mpr ⟨by positivity, (div_le_iff₀ hsizeReal).mpr ?_⟩
+      have hroot : Real.sqrt ((2 : ℝ) ^ initial / size) ≤ 1 / (dyadicSize (16 * count) : ℝ) := by
+        refine Real.sqrt_le_iff.mpr ⟨by positivity, (div_le_iff₀ (by exact_mod_cast hsize)).mpr ?_⟩
         simpa only [div_pow, one_pow, div_mul_eq_mul_div, one_mul] using
           (le_div_iff₀ (sq_pos_of_pos hscale)).mpr hsizePow
-      have hcountReal : (0 : ℝ) < count := by exact_mod_cast hcount
-      have hscaleBound : 16 * (count : ℝ) ≤ dyadicSize (16 * count) := by
-        exact_mod_cast (lt_dyadicSize (16 * count)).le
-      have hinv := one_div_le_one_div_of_le (by positivity : (0 : ℝ) < 16 * count) hscaleBound
+      have hinv := one_div_le_one_div_of_le (b := (dyadicSize (16 * count) : ℝ))
+        (by exact_mod_cast Nat.mul_pos (by decide) hcount : (0 : ℝ) < 16 * count)
+        (by exact_mod_cast (lt_dyadicSize (16 * count)).le)
       have hcancel : 2 * (1 / (16 * (count : ℝ))) = 1 / (8 * count) := by ring
       linarith only [hroot, hinv, hcancel]
-  · calc
-      _ ≤ (2 : ℝ) ^ (margin + 7) := pow_le_pow_right₀ (by norm_num) (by omega)
+  · calc (2 : ℝ) ^ (width - initial + 1)
+      _ ≤ (2 : ℝ) ^ (margin + 7) :=
+        pow_le_pow_right₀ (by norm_num)
+          (by dsimp [initial]; omega)
       _ = _ := by rw [pow_add, hpower]; norm_num; ring
 
 open Classical in
@@ -143,17 +138,11 @@ theorem matrix_fiber_correlation_le {n count initial rest : ℕ} {Image : Type*}
   let append := Fin.appendEquiv (α := Bool) initial rest
   let hash (rows : Fin count → BitString n) x :=
     append.symm (LinearHash.hash (rows ∘ Fin.castLE hlen) x)
-  let predict rows digest := predictor rows (append digest)
   have hsource : ∀ x ∈ source.support, f x = image := by
-    intro x hx
-    obtain ⟨preimage, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-    exact preimage.property
-  have hhash : IsTwoUniversal seed (fun rows x => (hash rows x).1) :=
-    LinearHash.isTwoUniversal_prefix (by omega : initial ≤ count)
-  have h := correlation_le_guessInverter f image source hsource predict seed hash precision hp
-  have hinverter : guessInverter f predict seed precision image =
-      guessInverter f predictor seed precision image :=
-    guessInverter_equiv f predictor seed precision image append
+    simp only [source, PMF.support_map, Set.forall_mem_image]
+    exact fun ⦃preimage⦄ _ => preimage.property
+  have h := correlation_le_guessInverter f image source hsource
+    (fun rows digest => predictor rows (append digest)) seed hash precision hp
   have hprefix : 4 * dist (seededHash seed source (fun rows x => (hash rows x).1))
       (seed.bind (fun rows => (PMF.uniformOfFintype (BitString initial)).map (rows, ·))) ≤
       if initial = 0 then 0 else
@@ -161,7 +150,9 @@ theorem matrix_fiber_correlation_le {n count initial rest : ℕ} {Image : Type*}
     split_ifs with hzero
     · subst initial
       rw [seededHash_eq_uniform_of_subsingleton, dist_self, mul_zero]
-    · have hdist := hhash.leftover_hash source
+    · have hhash : IsTwoUniversal seed (fun rows x => (hash rows x).1) :=
+        LinearHash.isTwoUniversal_prefix (by omega : initial ≤ count)
+      have hdist := hhash.leftover_hash source
       simp only [source, collisionProbability_map_of_injective _ _ Subtype.val_injective,
         collisionProbability_uniform,
         Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
@@ -169,11 +160,10 @@ theorem matrix_fiber_correlation_le {n count initial rest : ℕ} {Image : Type*}
       rw [Nat.card_eq_fintype_card]
       dsimp only [source]
       linarith only [hdist]
-  simp only [source, sum_map_mul, predict, hash, Equiv.apply_symm_apply,
-    hinverter, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Nat.cast_pow, Nat.cast_ofNat] at h
+  simp only [source, sum_map_mul, hash, Equiv.apply_symm_apply,
+    guessInverter_equiv f predictor seed precision image append, Fintype.card_fun,
+    Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, ← pow_succ'] at h
   dsimp only [seed] at h hprefix
-  rw [pow_succ']
   linarith only [h, hprefix]
 
 open Classical in
@@ -192,14 +182,12 @@ theorem matrix_fiber_correlation_le_of_length {n count width : ℕ} {Image : Typ
       1 / (4 * (count : ℝ)) + 128 * (dyadicSize (16 * count) : ℝ) ^ 2 *
         (((guessInverter f predictor (PMF.uniformOfFintype (Fin count → BitString n))
           precision image).map (fun x => f x == image)) true).toReal := by
-  have hsize : 0 < Nat.card {x // f x = image} := Nat.card_pos
   obtain ⟨initial, rest, rfl, herror, hguess⟩ :=
-    exists_short_hash_split _ width count hsize hcount hwidth
+    exists_short_hash_split _ width count Nat.card_pos hcount hwidth
   have h := matrix_fiber_correlation_le f image hlen predictor precision
     (Nat.lt_of_lt_of_le (Nat.mul_pos (by decide) hcount) hp)
-  have hcountReal : (0 : ℝ) < count := by exact_mod_cast hcount
-  have hpReal : 8 * (count : ℝ) ≤ precision := by exact_mod_cast hp
-  have haccuracy := one_div_le_one_div_of_le (by positivity : (0 : ℝ) < 8 * count) hpReal
+  have haccuracy := one_div_le_one_div_of_le (b := (precision : ℝ))
+    (by exact_mod_cast Nat.mul_pos (by decide) hcount : (0 : ℝ) < 8 * count) (by exact_mod_cast hp)
   have hweighted := mul_le_mul_of_nonneg_right hguess (ENNReal.toReal_nonneg
     (a := ((guessInverter f predictor
       (PMF.uniformOfFintype (Fin count → BitString n)) precision image).map
@@ -229,11 +217,8 @@ theorem matrix_fiber_mean_correlation_le {n count : ℕ} [NeZero count] {Image :
       precision image).map (fun x => f x == image)) true).toReal
   have hcutoff : cutoff ≤ count := by
     have hcard : Nat.card {x // f x = image} ≤ 2 ^ n := by
-      simpa only [Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_bool,
-        Fintype.card_fin] using Fintype.card_subtype_le (fun x => f x = image)
-    have hlog := Nat.log_mono_right (b := 2) hcard
-    rw [Nat.log_pow Nat.one_lt_two] at hlog
-    dsimp [cutoff]
+      simpa [Nat.card_eq_fintype_card] using Fintype.card_subtype_le fun x => f x = image
+    have hlog := (Nat.log_mono_right hcard).trans_eq (Nat.log_pow Nat.one_lt_two n)
     omega
   have hpoint (i : Fin count) :
       (∑ rows, (PMF.uniformOfFintype (Fin count → BitString n) rows).toReal *
@@ -243,21 +228,11 @@ theorem matrix_fiber_mean_correlation_le {n count : ℕ} [NeZero count] {Image :
       (if cutoff ≤ i.val then 1 else 0) + 1 / (4 * (count : ℝ)) +
         128 * (dyadicSize (16 * count) : ℝ) ^ 2 * success i := by
     split_ifs with hlong
-    · have hmean :
-          (∑ rows, (PMF.uniformOfFintype (Fin count → BitString n) rows).toReal *
-            ∑ x : {x // f x = image}, (PMF.uniformOfFintype {x // f x = image} x).toReal *
-              (2 * agreement (predictor image i rows
-                (LinearHash.hash (rows ∘ Fin.castLE
-                  (Nat.succ_le_of_lt i.isLt)) x)) x - 1)) ≤ 1 := by
-        refine sum_mul_le _ _ _ fun rows => sum_mul_le _ _ _ fun x => ?_
-        have hle := agreement_le_one (predictor image i rows
-          (LinearHash.hash (rows ∘ Fin.castLE (Nat.succ_le_of_lt i.isLt)) x)) x
-        linarith only [hle]
-      have hnonneg : 0 ≤ 1 / (4 * (count : ℝ)) +
-          128 * (dyadicSize (16 * count) : ℝ) ^ 2 * success i := by
-        dsimp only [success]
-        positivity
-      linarith only [hmean, hnonneg]
+    · rw [add_assoc]
+      refine le_add_of_le_of_nonneg (sum_mul_le _ _ _ fun rows => sum_mul_le _ _ _ fun x => ?_)
+        (by dsimp only [success]; positivity)
+      linarith [agreement_le_one (predictor image i rows
+        (LinearHash.hash (rows ∘ Fin.castLE (Nat.succ_le_of_lt i.isLt)) x)) x]
     · simpa only [zero_add] using matrix_fiber_correlation_le_of_length f image (by omega)
         (Nat.succ_le_of_lt i.isLt) (by dsimp [cutoff] at hlong; omega)
         (predictor image i) precision hp
@@ -339,8 +314,7 @@ theorem matrixPrediction_correlation_le {n count : ℕ} [NeZero count] {Image : 
     have ha (value : ℝ) : 2 * value - 1 = -1 + 2 * value := by ring
     simp only [correlation, ha, sum_affine, agreement_eq_probability,
       matrixPrediction, monad_bind_eq_bind, bind_apply_toReal, source]
-  rw [hprediction] at havg
-  apply havg.trans_eq
+  refine (hprediction ▸ havg).trans_eq ?_
   simp only [mul_add, mul_sub, mul_one, ← mul_div_assoc, Finset.sum_add_distrib,
     Finset.sum_sub_distrib, ← Finset.sum_div, ← Finset.sum_mul, sum_toReal, one_mul,
     mul_left_comm _ (128 * (dyadicSize (16 * count) : ℝ) ^ 2), ← Finset.mul_sum,
@@ -380,10 +354,10 @@ theorem matrixPrediction_entropy_le_of_coins {n count : ℕ} [NeZero count] {Ima
   have h := Finset.sum_le_sum (s := Finset.univ) (fun seed _ =>
     mul_le_mul_of_nonneg_left (matrixPrediction_entropy_le f hcount (predictor seed) precision hp)
       (ENNReal.toReal_nonneg (a := coins seed)))
-  simp only [mul_add, mul_sub, mul_one, Finset.sum_add_distrib, Finset.sum_sub_distrib,
+  simpa only [mul_add, mul_sub, mul_one, Finset.sum_add_distrib, Finset.sum_sub_distrib,
     mul_left_comm _ (2 : ℝ), mul_left_comm _ (128 * (dyadicSize (16 * count) : ℝ) ^ 2),
-    ← Finset.mul_sum, ← Finset.sum_mul, sum_toReal, one_mul] at h
-  simpa only [inversionExperiment_bind, bind_apply_toReal] using h
+    ← Finset.mul_sum, ← Finset.sum_mul, sum_toReal, one_mul, inversionExperiment_bind,
+    bind_apply_toReal] using h
 
 /-- Beating the entropy threshold by `1 / count` yields inverse-polynomial inversion success.
 Since `dyadicSize (16 * count) ≤ 32 * count + 2`, the denominator is cubic in the hash range. -/
@@ -396,11 +370,10 @@ theorem matrixInverter_success_ge {n count : ℕ} [NeZero count] {Image : Type*}
       (inversionExperiment (PMF.uniformOfFintype _) f
         (matrixInverter f predictor precision) true).toReal := by
   have h := matrixPrediction_entropy_le f hcount predictor precision hp
-  have hscale : (0 : ℝ) < dyadicSize (16 * count) := by
-    exact_mod_cast dyadicSize_pos (16 * count)
-  rw [show (1 : ℝ) / (128 * count * (dyadicSize (16 * count) : ℝ) ^ 2) =
-    (1 / (count : ℝ)) / (128 * (dyadicSize (16 * count) : ℝ) ^ 2) by ring,
-    div_le_iff₀' (by positivity)]
+  have hscale : (0 : ℝ) < dyadicSize (16 * count) := Nat.cast_pos.mpr (dyadicSize_pos _)
+  have hdiv : (1 : ℝ) / (128 * count * (dyadicSize (16 * count) : ℝ) ^ 2) =
+      1 / count / (128 * (dyadicSize (16 * count) : ℝ) ^ 2) := by ring
+  rw [hdiv, div_le_iff₀' (by positivity)]
   have htwo : (2 : ℝ) / count = 2 * (1 / count) := by ring
   linarith only [h, hprediction, htwo]
 

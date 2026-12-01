@@ -67,11 +67,7 @@ The certificate's intrinsic history supplies the root insertion's original memor
 private theorem realizes_gatherBody : Realizes .exact gatherBody (.refl _)
     (WordEncoding.encode (α := ℕ)) gatherStepSafe (fun _ _ => 0) := by
   unfold gatherBody
-  -- The zero-capacity layout fits at width three, where the coefficient `8` does not.
-  -- Repeated addition retains that domain without asking for a new fitting literal.
-  have eight (n : ℕ) : n + n + n + n + n + n + n + n = 8 * n := by omega
-  realize [realizes_addRoot] rewriting [← eight]
-  all_goals simp only [eight] at *
+  realize [realizes_addRoot]
   all_goals first
     | exact h.1.of_le (by have := h.2.1; omega)
     | exact h.2.2 (by assumption)

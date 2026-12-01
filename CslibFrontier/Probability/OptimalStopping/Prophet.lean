@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.OptimalStopping.Basic
 public import Mathlib.Basic.NNReal.Basic
 import CslibFrontier.Probability.PMF.TailQuantile
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # The prophet inequality
@@ -82,6 +83,7 @@ public section
 
 namespace Cslib.Probability.OptimalStopping.Prophet
 
+open Cslib.Probability.PMF (tsum_mul_const)
 open scoped ENNReal NNReal
 
 /-- The largest value of a list, and `0` for the empty list. -/
@@ -158,14 +160,27 @@ theorem expectedReward_le_expectedMax (stop : List ℝ≥0 → Bool) (laws : Lis
     expectedReward stop laws ≤ expectedMax laws :=
   tsum_le_tsum fun xs => by gcongr; exact payoff_le_listMax stop [] xs
 
-theorem listMax_lt_iff {τ : ℝ≥0} (hτ : 0 < τ) :
-    ∀ xs : List ℝ≥0, listMax xs < τ ↔ ∀ x ∈ xs, x < τ
-  | [] => by simp [listMax, hτ]
-  | x :: xs => by simp [listMax, listMax_lt_iff hτ xs]
+private theorem listMax_eq_max (xs : List ℝ≥0) :
+    listMax xs = (0 :: xs).max (List.cons_ne_nil _ _) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+      change max x (listMax xs) = xs.foldl max (max 0 x)
+      rw [ih]
+      change max x (xs.foldl max 0) = xs.foldl max (max 0 x)
+      rw [max_comm 0 x, List.foldl_assoc]
 
-theorem listMax_le_iff (τ : ℝ≥0) : ∀ xs : List ℝ≥0, listMax xs ≤ τ ↔ ∀ x ∈ xs, x ≤ τ
-  | [] => by simp [listMax]
-  | x :: xs => by simp [listMax, listMax_le_iff τ xs]
+theorem listMax_lt_iff {τ : ℝ≥0} (hτ : 0 < τ) (xs : List ℝ≥0) :
+    listMax xs < τ ↔ ∀ x ∈ xs, x < τ := by
+  rw [listMax_eq_max]
+  refine ⟨fun h x hx => (List.le_max_of_mem (List.mem_cons_of_mem 0 hx)).trans_lt h, ?_⟩
+  intro h
+  exact (List.forall_mem_cons (p := (· < τ)) (a := 0)).mpr ⟨hτ, h⟩ _
+    (List.max_mem (List.cons_ne_nil 0 xs))
+
+theorem listMax_le_iff (τ : ℝ≥0) (xs : List ℝ≥0) :
+    listMax xs ≤ τ ↔ ∀ x ∈ xs, x ≤ τ := by
+  rw [listMax_eq_max, List.max_le_iff, List.forall_mem_cons, and_iff_right (zero_le : 0 ≤ τ)]
 
 private theorem listMax_le_add_excessSum (t : ℝ≥0) :
     ∀ xs, (listMax xs : ℝ≥0∞) ≤ t + excessSum t xs
@@ -180,11 +195,9 @@ private theorem listMax_le_add_excessSum (t : ℝ≥0) :
 
 private theorem expectedMax_le_add (t : ℝ≥0) (laws : List (PMF ℝ≥0)) :
     expectedMax laws ≤ t + ∑' xs, jointLaw laws xs * excessSum t xs :=
-  calc expectedMax laws ≤ ∑' xs, jointLaw laws xs * ((t : ℝ≥0∞) + excessSum t xs) :=
-        tsum_le_tsum fun xs => by gcongr; exact listMax_le_add_excessSum t xs
-    _ = ∑' xs, (jointLaw laws xs * t + jointLaw laws xs * excessSum t xs) :=
-        tsum_congr fun xs => mul_add _ _ _
-    _ = _ := by rw [tsum_add, tsum_pmf_mul_const]
+  (Cslib.Probability.PMF.tsum_mul_mono_support (jointLaw laws)
+    fun xs _ => listMax_le_add_excessSum t xs).trans_eq
+      (Cslib.Probability.PMF.tsum_mul_add_of_support (jointLaw laws) fun _ _ => rfl)
 
 private theorem tsum_excessSum (t : ℝ≥0) : ∀ laws : List (PMF ℝ≥0),
     ∑' xs, jointLaw laws xs * excessSum t xs =
@@ -192,7 +205,7 @@ private theorem tsum_excessSum (t : ℝ≥0) : ∀ laws : List (PMF ℝ≥0),
   | [] => by simp [excessSum]
   | μ :: laws => by
       rw [tsum_jointLaw_cons_mul, List.map_cons, List.sum_cons, ← tsum_excessSum t laws]
-      simp only [excessSum, mul_add, tsum_add, tsum_pmf_mul_const]
+      simp only [excessSum, mul_add, tsum_add, tsum_mul_const]
 
 /-- The prophet collects at most `t + ∑ᵢ E[(Xᵢ - t)⁺]`, for every cutoff `t`. -/
 theorem expectedMax_le_add_sum (t : ℝ≥0) (laws : List (PMF ℝ≥0)) :
@@ -210,8 +223,7 @@ private theorem rejectsAll_le_one (a : ℝ≥0 → Bool) : ∀ xs, rejectsAll a 
   | x :: xs => by
       rw [rejectsAll]
       split_ifs
-      · exact zero_le
-      · exact rejectsAll_le_one a xs
+      exacts [zero_le, rejectsAll_le_one a xs]
 
 private theorem rejectsAll_eq (a : ℝ≥0 → Bool) :
     ∀ xs, rejectsAll a xs = if ∀ x ∈ xs, a x = false then 1 else 0
@@ -241,9 +253,8 @@ private theorem prophet_step (μ : PMF ℝ≥0) {t : ℝ≥0} {a : ℝ≥0 → B
   have hq : ∑' x, μ x * (if a x then (0 : ℝ≥0∞) else 1) ≤ 1 :=
     Cslib.Probability.PMF.tsum_mul_le_of_forall_le μ fun x => by split_ifs <;> simp
   have hqR : (∑' x, μ x * (if a x then (0 : ℝ≥0∞) else 1)) * R ≤ 1 := mul_le_one' hq hR
-  have hpt : ∀ x : ℝ≥0, (t : ℝ≥0∞) + ((x - t : ℝ≥0) : ℝ≥0∞) + (if a x then 0 else 1) * (R * S) ≤
+  have hpt (x : ℝ≥0) : (t : ℝ≥0∞) + ((x - t : ℝ≥0) : ℝ≥0∞) + (if a x then 0 else 1) * (R * S) ≤
       (if a x then (x : ℝ≥0∞) else A) + (if a x then 0 else 1) * (t * R) := by
-    intro x
     by_cases hx : a x = true
     · simp only [hx, ↓reduceIte, zero_mul, add_zero]
       rw [← ENNReal.coe_add, add_tsub_cancel_of_le (ha₂ x hx)]
@@ -261,7 +272,7 @@ private theorem prophet_step (μ : PMF ℝ≥0) {t : ℝ≥0} {a : ℝ≥0 → B
         gcongr; exact mul_le_of_le_one_left zero_le hqR
     _ = ∑' x, (μ x * t + μ x * ((x - t : ℝ≥0) : ℝ≥0∞) +
           μ x * (if a x then 0 else 1) * (R * S)) := by
-        rw [tsum_add, tsum_add, tsum_pmf_mul_const, ENNReal.tsum_mul_right]
+        rw [tsum_add, tsum_add, tsum_mul_const, ENNReal.tsum_mul_right]
     _ = ∑' x, μ x * ((t : ℝ≥0∞) + ((x - t : ℝ≥0) : ℝ≥0∞) + (if a x then 0 else 1) * (R * S)) :=
         tsum_congr fun x => by ring
     _ ≤ ∑' x, μ x * ((if a x then (x : ℝ≥0∞) else A) + (if a x then 0 else 1) * (t * R)) :=
@@ -291,13 +302,13 @@ private theorem prophet_key {t : ℝ≥0} {a : ℝ≥0 → Bool} (ha₁ : ∀ x,
       have hSc : ∑' xs, jointLaw (μ :: L) xs * excessSum t xs =
           ∑' x, μ x * ((x - t : ℝ≥0) : ℝ≥0∞) + ∑' xs, jointLaw L xs * excessSum t xs := by
         rw [tsum_jointLaw_cons_mul]
-        simp only [excessSum, mul_add, tsum_add, tsum_pmf_mul_const]
+        simp only [excessSum, mul_add, tsum_add, tsum_mul_const]
       have hAc : ∑' xs, jointLaw (μ :: L) xs * acceptPayoff a xs =
           ∑' x, μ x * (if a x then (x : ℝ≥0∞) else ∑' xs, jointLaw L xs * acceptPayoff a xs) := by
         rw [tsum_jointLaw_cons_mul]
         refine tsum_congr fun x => ?_
         by_cases hx : a x = true
-        · simp only [acceptPayoff, hx, ↓reduceIte, tsum_pmf_mul_const]
+        · simp only [acceptPayoff, hx, ↓reduceIte, tsum_mul_const]
         · have hx' : a x = false := by simpa using hx
           simp only [acceptPayoff, hx', Bool.false_eq_true, ↓reduceIte]
       rw [hRc, hSc, hAc]
@@ -342,14 +353,10 @@ private theorem le_two_mul_of_bound {t : ℝ≥0} {R M A : ℝ≥0∞}
   lift A to ℝ≥0 using hA
   norm_cast at hb h ⊢
   rw [← NNReal.coe_le_coe] at hb ⊢
-  push_cast at hb ⊢
-  rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
-  · have h1' : 2 * (t : ℝ) ≤ M := by exact_mod_cast h1
-    have h2' : 1 ≤ 2 * (R : ℝ) := by exact_mod_cast h2
-    nlinarith [mul_nonneg (sub_nonneg.mpr h1') (sub_nonneg.mpr h2')]
-  · have h1' : (M : ℝ) ≤ 2 * t := by exact_mod_cast h1
-    have h2' : 2 * (R : ℝ) ≤ 1 := by exact_mod_cast h2
-    nlinarith [mul_nonneg (sub_nonneg.mpr h1') (sub_nonneg.mpr h2')]
+  simp only [← NNReal.coe_le_coe] at h
+  push_cast at hb h ⊢
+  rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;>
+    nlinarith [mul_nonneg (sub_nonneg.mpr h1) (sub_nonneg.mpr h2)]
 
 /-- **The prophet inequality, threshold form.** Let `acceptRule a` accept every value above `t`
 and only values of at least `t`, and let `R` be the probability that it accepts no value. If
@@ -390,14 +397,11 @@ theorem expectedMax_le_two_mul_expectedReward_thresholdRule_of_le (laws : List (
     (hM : expectedMax laws ≤ 2 * m) :
     expectedMax laws ≤ 2 * expectedReward (thresholdRule m) laws := by
   rcases eq_zero_or_pos m with rfl | hpos
-  · have h0 : expectedMax laws = 0 := by simpa using hM
-    rw [h0]
-    exact zero_le
+  · simp [show expectedMax laws = 0 by simpa using hM]
   have hR : rejectProb (fun x => decide (m ≤ x)) laws =
       (jointLaw laws).toOuterMeasure {xs | listMax xs < m} := by
     rw [rejectProb]
-    congr 1
-    ext xs
+    congr 1 with xs
     simp [listMax_lt_iff hpos xs]
   refine expectedMax_le_two_mul_expectedReward (fun x hx => decide_eq_true hx.le)
     (fun x hx => of_decide_eq_true hx) laws (Or.inr ⟨hM, ?_⟩)
@@ -414,8 +418,7 @@ theorem expectedMax_le_two_mul_expectedReward_strictThresholdRule_of_le (laws : 
   have hR : rejectProb (fun x => decide (m < x)) laws =
       (jointLaw laws).toOuterMeasure {xs | listMax xs ≤ m} := by
     rw [rejectProb]
-    congr 1
-    ext xs
+    congr 1 with xs
     simp [listMax_le_iff m xs]
   refine expectedMax_le_two_mul_expectedReward (fun x hx => decide_eq_true hx)
     (fun x hx => (of_decide_eq_true hx).le) laws (Or.inl ⟨hM, ?_⟩)
@@ -503,20 +506,14 @@ noncomputable def tightLaws (k : ℕ) : List (PMF ℝ≥0) := [PMF.pure 1, longS
 theorem tightLaws_eq (k : ℕ) : tightLaws k = [PMF.pure 1, longShot k] := by
   unfold tightLaws; rfl
 
-/-- The expectation under a point mass is the value at the point. -/
-theorem tsum_pure_mul {α : Type*} (a : α) (f : α → ℝ≥0∞) :
-    ∑' x, PMF.pure a x * f x = f a := by
-  rw [tsum_eq_single a fun b hb => by simp [PMF.pure_apply, hb]]
-  simp
-
 /-- On `tightLaws k`, every rule, even one using the whole history, collects at most `1`. -/
 theorem expectedReward_tightLaws_le (k : ℕ) (stop : List ℝ≥0 → Bool) :
     expectedReward stop (tightLaws k) ≤ 1 := by
-  rw [expectedReward, tightLaws, tsum_jointLaw_cons_mul, tsum_pure_mul, tsum_jointLaw_cons_mul]
+  rw [expectedReward, tightLaws, tsum_jointLaw_cons_mul,
+    Cslib.Probability.PMF.tsum_pure_mul, tsum_jointLaw_cons_mul]
   simp only [tsum_jointLaw_nil_mul]
   by_cases h1 : stop [1] = true
-  · simp only [payoff_cons, h1, ↓reduceIte]
-    exact (tsum_pmf_mul_const _ _).le.trans (by simp)
+  · simp only [payoff_cons, h1, ↓reduceIte, reward, ENNReal.coe_one, tsum_mul_const, le_refl]
   · calc ∑' y, longShot k y * payoff stop reward [] [1, y]
         ≤ ∑' y, longShot k y * (y : ℝ≥0∞) := tsum_le_tsum fun y => by
           gcongr longShot k y * ?_
@@ -527,7 +524,8 @@ theorem expectedReward_tightLaws_le (k : ℕ) (stop : List ℝ≥0 → Bool) :
         simpa using ENNReal.div_self (a := (k : ℝ≥0∞) + 1) (by positivity) (by finiteness)
 
 theorem expectedMax_tightLaws (k : ℕ) : expectedMax (tightLaws k) = (2 * k + 1) / (k + 1) := by
-  rw [expectedMax, tightLaws, tsum_jointLaw_cons_mul, tsum_pure_mul, tsum_jointLaw_cons_mul]
+  rw [expectedMax, tightLaws, tsum_jointLaw_cons_mul,
+    Cslib.Probability.PMF.tsum_pure_mul, tsum_jointLaw_cons_mul]
   simp only [tsum_jointLaw_nil_mul]
   have h1 : (listMax [1, (k : ℝ≥0) + 1] : ℝ≥0∞) = k + 1 := by simp [listMax]
   have h0 : (listMax [1, 0] : ℝ≥0∞) = 1 := by simp [listMax]

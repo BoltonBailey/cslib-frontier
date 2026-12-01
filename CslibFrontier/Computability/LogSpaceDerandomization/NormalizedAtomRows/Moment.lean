@@ -7,18 +7,17 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Integrated
+public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Sharp
+public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.RowFunctionMoment
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ClippedTail
 
 /-!
-# Uniform actual-output moments from endpoint prefix budgets
+# Moments of the raw prefixes from endpoint budgets
 
 `actualNoiseEntry` is relative first-channel noise on full terminal rank and absolute
 second-channel noise on usage. `actualNoiseMax_budget` derives its row-maximum moment from
 an endpoint row moment. `raw_prefix_row_budget` combines the two clipped mean and two noise
-budgets, preserving actual second-channel zero extension. `uniform_moment_capacity` then
-assembles final error, preloss, actual heavy tails and false-event charges for any capacity
-sequence above the dyadic lower bound (and the hierarchy rank).
+budgets, preserving actual second-channel zero extension, for an arbitrary denominator `q`.
 
 This conditional fourth-moment adaptation of §8.2, Proposition 8.5 (printed pp. 45–49), of
 [OpenAI2026LogSpace], revision 7ef5c0cc, does not derive the lower-child input budgets or
@@ -60,25 +59,14 @@ lemma actualNoiseMax_budget
     vertexNormPow 4 N u (retainedMask s Ls D sourceSuffix)
       (actualNoiseMax s t Ls La Lt D sourceSuffix suffix k G Δ raw ν i) ≤ e ^ 4 := by
   have hnonneg (σ : Environment P J) (x y : ZMod P) :
-      0 ≤ actualNoiseEntry s t Ls La Lt D sourceSuffix suffix k G Δ raw ν i σ x y := by
-    unfold actualNoiseEntry
-    apply div_nonneg (abs_nonneg _)
-    split_ifs
-    · linarith [div_nonneg (hG x y) (rate_pos k).le]
-    · norm_num
-  have hh := vertex_row_max (retainedMask s Ls D sourceSuffix)
+      0 ≤ actualNoiseEntry s t Ls La Lt D sourceSuffix suffix k G Δ raw ν i σ x y :=
+    div_nonneg (abs_nonneg _) (by split_ifs <;> linarith [div_nonneg (hG x y) (rate_pos k).le])
+  have hh := (vertex_row_max (retainedMask s Ls D sourceSuffix)
     (retainedMask t (if ν = 0 then La else Lt) D suffix) hNu
-    (actualNoiseEntry s t Ls La Lt D sourceSuffix suffix k G Δ raw ν i)
-  have he : (fun σ x => kthLargest 1 {y | retainedMask t (if ν = 0 then La else Lt) D suffix σ y}
-      (fun y => |actualNoiseEntry s t Ls La Lt D sourceSuffix suffix k G Δ raw ν i σ x y|)) =
-      actualNoiseMax s t Ls La Lt D sourceSuffix suffix k G Δ raw ν i := by
-    funext σ x
-    apply congrArg (kthLargest 1 _)
-    funext y
-    rw [abs_of_nonneg (hnonneg σ x y)]
-    rfl
-  rw [he] at hh
-  exact hh.trans hb
+    (actualNoiseEntry s t Ls La Lt D sourceSuffix suffix k G Δ raw ν i)).trans hb
+  simp only [abs_of_nonneg (hnonneg _ _ _)] at hh
+  unfold actualNoiseMax
+  simpa only [actualNoiseEntry] using hh
 end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
 namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
 open Finset Cslib Matrix Cslib.RowCompression Cslib.Probability
@@ -88,9 +76,8 @@ open Classical in
 /-- The two-scope clipped mean/noise inputs give the full-rank raw-prefix moment.
 Second-coordinate inputs are charged only on usage, by actual zero extension. -/
 theorem raw_prefix_row_budget
-    (HP : Matrix.FourthRootHierarchyParams 16 1 16 32 8)
     (s t : Fin J) (Ls La Lt : ℕ) (D : ZMod P) (sourceSuffix suffix : List (ZMod P))
-    (k : ℕ) (G : Matrix (ZMod P) (ZMod P) ℝ) (hG : ∀ x y, 0 ≤ G x y) (ζ : ℝ)
+    (k : ℕ) (G q : Matrix (ZMod P) (ZMod P) ℝ) (hG : ∀ x y, 0 ≤ G x y) (ζ : ℝ)
     (Δ : Environment P J → ZMod P → ℕ → ZMod P → Fin 2 → ℝ)
     (raw : Environment P J → ZMod P → ZMod P → Fin 2 → ℝ)
     (m i : ℕ)
@@ -99,7 +86,7 @@ theorem raw_prefix_row_budget
     {N u e : ℝ} (hNu : 0 ≤ N * u) (he : 0 ≤ e)
     (hmean : ∀ ν, rowNormPow 4 N u (retainedMask s Ls D sourceSuffix)
       (retainedMask t (if ν = 0 then La else Lt) D suffix)
-      (fun _ x y => actualClippedMean HP s t Ls La Lt D sourceSuffix suffix k G ζ Δ raw ν i x y) ≤
+      (fun _ x y => actualClippedMean s t Ls La Lt D sourceSuffix suffix k G q ζ Δ raw ν i x y) ≤
       (e * 2 ^ dyadicSlack m i) ^ 4)
     (hnoise : ∀ ν, rowNormPow 4 N u (retainedMask s Ls D sourceSuffix)
       (retainedMask t (if ν = 0 then La else Lt) D suffix)
@@ -107,14 +94,14 @@ theorem raw_prefix_row_budget
       (e * (1 / 64 : ℝ) ^ dyadicSlack m i) ^ 4) :
     rowNormPow 4 N u (retainedMask s Ls D sourceSuffix) (retainedMask t La D suffix)
       (fun σ x y => clippedError (G x y / rate k)
-        (genuineTarget HP s t Ls Lt D sourceSuffix suffix k G ζ σ x y 1)
+        (twoSignalTarget t Lt D suffix k G q ζ σ x y 1)
         (actualPrefix Δ raw i σ x y)) ≤ (4 * e * 2 ^ dyadicSlack m i) ^ 4 := by
   let X := retainedMask s Ls D sourceSuffix
   let Ya := retainedMask t La D suffix
   let Yt := retainedMask t Lt D suffix
   let μ := fun ν (σ : Environment P J) x y =>
-    if ν = 0 then actualClippedMean HP s t Ls La Lt D sourceSuffix suffix k G ζ Δ raw ν i x y
-    else if Yt σ y then actualClippedMean HP s t Ls La Lt D sourceSuffix suffix k G ζ Δ raw ν i x
+    if ν = 0 then actualClippedMean s t Ls La Lt D sourceSuffix suffix k G q ζ Δ raw ν i x y
+    else if Yt σ y then actualClippedMean s t Ls La Lt D sourceSuffix suffix k G q ζ Δ raw ν i x
       y else 0
   let z := fun ν σ x y => if ν = 0 then actualNoiseEntry s t Ls La Lt D sourceSuffix suffix k G Δ
     raw ν i σ x y
@@ -126,147 +113,22 @@ theorem raw_prefix_row_budget
     · simpa only [μ, Fin.reduceFinMk, Fin.isValue, one_ne_zero, ↓reduceIte, row_mask_subset X Ya Yt
         hsub] using hmean 1
   have hz' (ν : Fin 2) : rowNormPow 4 N u X Ya (z ν) ≤ (e * 2 ^ dyadicSlack m i) ^ 4 := by
-    have hn : e * (1 / 64 : ℝ) ^ dyadicSlack m i ≤ e * 2 ^ dyadicSlack m i :=
-      mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by norm_num) (by norm_num : (1 / 64 : ℝ) ≤ 2)
-        _) he
-    have hb : rowNormPow 4 N u X Ya (z ν) ≤ (e * (1 / 64 : ℝ) ^ dyadicSlack m i) ^ 4 := by
-      fin_cases ν
-      · simpa [z] using hnoise 0
-      · simpa only [z, Fin.reduceFinMk, Fin.isValue, one_ne_zero, ↓reduceIte,
-          row_mask_subset X Ya Yt hsub] using hnoise 1
-    exact hb.trans (pow_le_pow_left₀ (by positivity) hn 4)
+    refine le_trans ?_ (pow_le_pow_left₀ (by positivity) (mul_le_mul_of_nonneg_left
+      (pow_le_pow_left₀ (by norm_num) (by norm_num : (1 / 64 : ℝ) ≤ 2) _) he) 4)
+    fin_cases ν
+    · simpa [z] using hnoise 0
+    · simpa only [z, Fin.reduceFinMk, Fin.isValue, one_ne_zero, ↓reduceIte,
+        row_mask_subset X Ya Yt hsub] using hnoise 1
   have hsum := row_add_budget X Ya hNu (by positivity) (by positivity) _ _
     (row_add_budget X Ya hNu (by positivity) (by positivity) _ _ (hm 0) (hm 1))
     (row_add_budget X Ya hNu (by positivity) (by positivity) _ _ (hz' 0) (hz' 1))
-  have hbound := row_mono_abs X Ya hNu
-    (fun σ x y => clippedError (G x y / rate k)
-      (genuineTarget HP s t Ls Lt D sourceSuffix suffix k G ζ σ x y 1) (actualPrefix Δ raw i σ x y))
-    (fun σ x y => (μ 0 σ x y + μ 1 σ x y) + (z 0 σ x y + z 1 σ x y)) (by
-      intro σ x y _ _
-      rw [abs_of_nonneg (clippedError_nonneg _ _ _)]
-      have hh := actual_two_mask_clipped_split HP s t Ls La Lt D sourceSuffix suffix k G hG ζ
-        (actualPrefix Δ raw i) hz σ x y
-      dsimp only at hh
-      have heq : (μ 0 σ x y + μ 1 σ x y) + (z 0 σ x y + z 1 σ x y) =
-        min 1 (|twoMaskMean s t Ls La Lt D sourceSuffix suffix (actualPrefix Δ raw i) x y 0 - G x
-          y / rate k| / (1 + G x y / rate k)) +
-        (if Yt σ y then min 1 |twoMaskMean s t Ls La Lt D sourceSuffix suffix (actualPrefix Δ raw
-          i) x y 1-
-          ζ * genuineMean HP s t Ls Lt (CopyPadding.identifier D sourceSuffix x) D suffix k G x y|
-            else 0) +
-        |actualPrefix Δ raw i σ x y 0 - twoMaskMean s t Ls La Lt D sourceSuffix suffix
-          (actualPrefix Δ raw i) x y 0| / (1 + G x y / rate k) +
-        (if Yt σ y then |actualPrefix Δ raw i σ x y 1 - twoMaskMean s t Ls La Lt D sourceSuffix
-          suffix (actualPrefix Δ raw i) x y 1| else 0) := by
-          simp only [μ, z, actualClippedMean, actualNoiseEntry, Fin.isValue, ↓reduceIte,
-            one_ne_zero, div_one]
-          ring
-      rw [heq]
-      exact hh.trans (le_abs_self _))
-  have heq : (e * 2 ^ dyadicSlack m i + e * 2 ^ dyadicSlack m i) + (e * 2 ^ dyadicSlack m i + e *
-    2 ^ dyadicSlack m i) = 4 * e * 2 ^ dyadicSlack m i := by ring
-  rw [heq] at hsum
-  exact hbound.trans hsum
+  refine (row_mono_abs X Ya hNu _
+    (fun σ x y => (μ 0 σ x y + μ 1 σ x y) + (z 0 σ x y + z 1 σ x y)) fun σ x y _ _ => ?_).trans
+    (hsum.trans_eq (by ring))
+  rw [abs_of_nonneg (clippedError_nonneg _ _ _)]
+  refine (actual_two_mask_clipped_split s t Ls La Lt D sourceSuffix suffix k G q hG ζ
+    (actualPrefix Δ raw i) hz σ x y).trans ((le_of_eq ?_).trans (le_abs_self _))
+  simp only [μ, z, actualClippedMean, actualNoiseEntry, Fin.isValue, ↓reduceIte,
+    one_ne_zero, div_one]
+  ring
 end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-namespace Matrix.FourthRootHierarchyParams.NormalizedRow
-open Finset Cslib Matrix Cslib.RowCompression Cslib.Probability
-  Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open scoped BigOperators
-variable (HP : FourthRootHierarchyParams 16 1 16 32 8) (ζ : ℝ) (hζ : 0 < ζ)
-include hζ
-open Classical in
-/-- Uniform assembly with raw-prefix input moments, not final-output certificates.
-C is fixed before η, and A after η. The full-rank error is stronger than usage error. -/
-theorem uniform_moment_capacity {scale : ℝ} (hs : 0 < scale) (hmargin : scale ≤ HP.η) (hcapscale :
-  scale ≤ HP.toHierarchyParams.atomCap / 10000) :
-    ∃ C : ℝ, 0 ≤ C ∧ ∀ η : ℝ, 0 < η → η ≤ scale → η ≤ 1 →
-    ∃ A : ℝ, 0 ≤ A ∧ ∀ {Ω V : Type*} [Fintype Ω] [Fintype V]
-      (N u : ℝ) ( _hNu : 0 ≤ N * u) (X Y : Ω → V → Prop)
-      (m : ℕ) ( _hm : 0 < m) (n : ℕ → ℕ)
-      (_hnscale : ∀ i < m, 2 ^ (64 * dyadicSlack m i) ≤ n i)
-      (Δ : Ω → V → ℕ → V → Fin 2 → ℝ) (raw truth : Ω → V → V → Fin 2 → ℝ),
-      let S := fun σ => ({y | Y σ y} : Finset V)
-      let e := fun i σ x => kthLargest 1 (S σ) (fun y =>
-        clippedError (truth σ x y 0) (truth σ x y 1) (uncompressedRow (Δ σ x) (raw σ x) (i + 1) y))
-      (∀ i < m, HP.K ≤ n i) →
-      (∀ σ x y, X σ x → Y σ y → 0 ≤ truth σ x y 0) →
-      (∀ σ x y, X σ x → Y σ y → |truth σ x y 1| ≤ scale / 2) →
-      (∀ j < m, ∀ σ x y, X σ x → Y σ y → truth σ x y 0 ≤ dyadicFloor η m j / 4 → truth σ x y 1 =
-        0) →
-      ∀ ε T : ℝ, 0 ≤ ε → 0 ≤ T →
-      (∀ i < m, rowNormPow 4 N u X Y (fun σ x y =>
-        clippedError (truth σ x y 0) (truth σ x y 1) (uncompressedRow (Δ σ x) (raw σ x) (i + 1)
-          y)) ≤
-        (ε * 2 ^ dyadicSlack m i) ^ 4) →
-      (vertexNormPow 4 N u X (fun σ x => ∑ j ∈ range m,
-        if IsFirstOverflow (S σ) n (fun _ => HP.K) (dyadicFloor η m) (Δ σ x) ⟨0, raw σ x⟩ j ∧
-          heavyCountEvent Y univ (fun y => truth σ x y 0) (dyadicFloor η m j) (n j) σ then
-          ∑ i ∈ Ico j m, (28 : ℝ) ^ (m - i) * e i σ x else 0) ≤ (T * ε) ^ 4) →
-      rowNormPow 4 N u X Y (fun σ x y => stateRootError (output HP ζ) (S σ) HP.K
-        (iterate (S σ) n (fun _ => HP.K) (dyadicFloor η m) (Δ σ x) ⟨0, raw σ x⟩ m)
-        ⟨0, truth σ x⟩ y) ≤
-      (128 * (HP.K : ℝ) * (A ^ 4 * (η / 511) ^ 4 + C ^ 4 * 2 ^ 4 + C ^ 4 * T ^ 4) + 64 * (HP.K :
-        ℝ) *
-        (rangeBound HP) ^ 4 / η ^ 4 / 63) * ε ^ 4 := by
-  obtain ⟨C, hC, hscale⟩ := exists_compression_rowNormPow_le HP ζ hζ hs hmargin hcapscale
-  refine ⟨C, hC, ?_⟩
-  intro η hη hηs hη1
-  obtain ⟨A, hA, hbound⟩ := hscale η hη hηs hη1
-  refine ⟨A, hA, ?_⟩
-  intro Ω V _ _ N u hNu X Y m hm n hnscale Δ raw truth S e hn hfirst hsecond hzero ε T hε hT hrow
-    htail
-  have he (i : ℕ) : vertexNormPow 4 N u X (e i) ≤ rowNormPow 4 N u X Y
-      (fun σ x y => clippedError (truth σ x y 0) (truth σ x y 1) (uncompressedRow (Δ σ x) (raw σ
-        x) (i + 1) y)) := by
-    have hh := vertex_row_max X Y hNu
-      (fun σ x y => clippedError (truth σ x y 0) (truth σ x y 1) (uncompressedRow (Δ σ x) (raw σ
-        x) (i + 1) y))
-    simpa only [abs_of_nonneg (clippedError_nonneg _ _ _)] using hh
-  have herr (i : ℕ) (σ : Ω) (x y : V) (hy : Y σ y) :
-      clippedError (truth σ x y 0) (truth σ x y 1) (uncompressedRow (Δ σ x) (raw σ x) (i + 1) y) ≤
-        e i σ x := by
-    have hh := abs_le_kthLargest_one (S σ)
-      (fun y => clippedError (truth σ x y 0) (truth σ x y 1) (uncompressedRow (Δ σ x) (raw σ x) (i
- + 1) y))
-      y (mem_filter.mpr ⟨mem_univ _, hy⟩)
-    simpa only [abs_of_nonneg (clippedError_nonneg _ _ _)] using hh
-  have hb := hbound N u hNu X Y n m hn Δ raw truth hfirst hsecond hzero e (e (m - 1))
-    (fun _ _ _ _ _ => kthLargest_nonneg) (fun _ _ _ => kthLargest_nonneg)
-    (fun i _ σ x y _ hy => herr i σ x y hy)
-    (fun σ x y _ hy => by simpa only [Nat.sub_add_cancel hm] using herr (m - 1) σ x y hy)
-  dsimp only at hb
-  have hp := vertexNormPow_sum_le_pow_sum (X := X) (by decide : 4 ≠ 0) hNu (range m) e
-    (dyadicFloor η m) (fun i => ε * 2 ^ dyadicSlack m i)
-    (fun _ _ => by positivity) (fun _ _ => by positivity)
-    (fun i hi => (he i).trans (hrow i (mem_range.mp hi)))
-  have hp' := hp.trans (pow_le_pow_left₀ (sum_nonneg fun _ _ => by positivity)
-    (pre_schedule_sum hη.le hε m) 4)
-  have hf : vertexNormPow 4 N u X (fun σ x => if ∀ i < m,
-      stepThreshold (S σ) n (fun _ => HP.K) (dyadicFloor η m) (Δ σ x) ⟨0, raw σ x⟩ i ≤ dyadicFloor
-        η m i
-      then e (m - 1) σ x else 0) ≤ (2 * ε) ^ 4 := by
-    apply (vertex_mono_nonneg X hNu _ _ (by
-      intro σ x
-      split_ifs <;> first | exact kthLargest_nonneg | exact le_rfl)
-      (by intro σ x; split_ifs <;> first | exact le_rfl | exact kthLargest_nonneg)).trans
-    have hh := (he (m - 1)).trans (hrow (m - 1) (by omega))
-    have hd : dyadicSlack m (m - 1) = 1 := by unfold dyadicSlack; simp only [Nat.sub_add_cancel
-      hm, Nat.sub_self, pow_zero]
-    simpa only [hd, pow_one, mul_comm] using hh
-  have hcharge := sum_le_sum (s := range m) (fun i hi =>
-    mul_le_mul_of_nonneg_left (hrow i (mem_range.mp hi))
-      (by positivity : 0 ≤ 64 * (HP.K : ℝ) * (rangeBound HP) ^ 4 / ((n i : ℝ) * dyadicFloor η m i
- ^ 4)))
-  have hc := false_schedule_sum_capacity (ε := ε) (R := rangeBound HP) hη (Nat.cast_nonneg HP.K) m
-    n hnscale
-  have hcharge' := hcharge.trans hc
-  calc
-    _ ≤ 128 * (HP.K : ℝ) * (A ^ 4 * (η * ε / 511) ^ 4 + C ^ 4 * (2 * ε) ^ 4 + C ^ 4 * (T * ε) ^ 4)
- +
-        64 * (HP.K : ℝ) * (rangeBound HP) ^ 4 / η ^ 4 * ε ^ 4 / 63 :=
-      hb.trans (add_le_add (mul_le_mul_of_nonneg_left
-        (add_le_add (add_le_add (mul_le_mul_of_nonneg_left hp' (by positivity))
-          (mul_le_mul_of_nonneg_left hf (by positivity)))
-          (mul_le_mul_of_nonneg_left htail (by positivity))) (by positivity)) hcharge')
-    _ = _ := by ring
-end Matrix.FourthRootHierarchyParams.NormalizedRow

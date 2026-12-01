@@ -84,27 +84,23 @@ theorem CircularCorrelationRobust.negligible_prvSimAdvantage_freeXOR
   obtain ⟨c, d, hlen⟩ := hB.choose.length_le
   let P : ℕ → ℕ := fun k => c * (4 * (k + 1)) ^ d
   have hP : ∀ k query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.fn.1.q ≤ P k := by
+      query.fn.val.q ≤ P k := by
     intro k query state hmem
     have h₁ := hlen (k, ()) (query, state) hmem
     have h₂ := n_add_q_le_length_encValidCircuit query.fn
     have h₃ : (encValidCircuit query.fn).length ≤
         (encPair (encQuery ValidCircuit encValidCircuit) encσ (query, state)).length := by
-      simp only [length_encPair, encQuery_apply]
-      omega
+      simp only [length_encPair, encQuery_apply]; omega
     have h₄ : (encPair encUnary encUnit (k, ())).length + 1 ≤ 4 * (k + 1) := by
-      have hu : (encUnit ()).length = 0 := rfl
-      simp only [length_encPair, encUnary_apply, List.length_replicate, hu]
+      simp only [length_encPair, encUnary_apply, List.length_replicate,
+        show (encUnit ()).length = 0 from rfl]
       omega
-    calc query.fn.1.q
+    calc query.fn.val.q
         ≤ c * ((encPair encUnary encUnit (k, ())).length + 1) ^ d := by omega
       _ ≤ P k := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h₄ _)
-  have hbound : ∀ k, (4 * (k + 1)) ^ d = 4 ^ d * (k + 1) ^ d := fun k => mul_pow _ _ _
-  have hsmall : PolynomiallyBounded fun k => 8 * P k := by
-    refine polynomiallyBounded_iff_le.mpr ⟨8 * c * 4 ^ d, d, fun k => ?_⟩
-    simp only [P, hbound]
-    ring_nf
-    exact le_rfl
+  have hsmall : PolynomiallyBounded fun k => 8 * P k :=
+    polynomiallyBounded_iff_le.mpr ⟨8 * c * 4 ^ d, d, fun k =>
+      le_of_eq (by simp only [P, mul_pow]; ring)⟩
   have hev : ∀ᶠ k in atTop, 8 * P k ≤ 2 ^ k :=
     hsmall.eventually_lt_two_pow.mono fun _ hk => hk.le
   have hneg := h.negligible_advantage (isOraclePPT_prvSimReduction h.polyTime hB)

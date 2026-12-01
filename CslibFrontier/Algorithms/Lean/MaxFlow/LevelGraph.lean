@@ -124,9 +124,8 @@ theorem levelNet_cap_pos_iff (f : N.Flow) (d : V → ℕ) (u v : V) :
 
 theorem levelNet_cap_eq_zero_of_pos (f : N.Flow) (d : V → ℕ) {u v : V}
     (h : 0 < (f.levelNet d).cap u v) : (f.levelNet d).cap v u = 0 := by
-  rw [levelNet_cap_pos_iff] at h
-  rw [levelNet_cap]
-  split_ifs <;> omega
+  obtain ⟨hd, -⟩ := (f.levelNet_cap_pos_iff d u v).mp h
+  exact ite_eq_right (by omega)
 
 /-! ### Augmenting by a flow of a residual subnetwork -/
 
@@ -206,7 +205,8 @@ theorem resCap_augmentBy (f : N.Flow) {L : Network V} (g : L.Flow) (hs : L.s = N
 capacity contains an arc saturated by `g` ([Dinic1970]; [Schrijver2003], Section 10.6). -/
 @[expose] def IsBlocking {L : Network V} (g : L.Flow) : Prop :=
   ∀ p : List V, p.Nodup → p.head? = some L.s → p.getLast? = some L.t →
-    (∀ e ∈ pathArcs p, 0 < L.cap e.1 e.2) → ∃ e ∈ pathArcs p, g e.1 e.2 = L.cap e.1 e.2
+    (∀ e ∈ p.consecutivePairs, 0 < L.cap e.1 e.2) →
+      ∃ e ∈ p.consecutivePairs, g e.1 e.2 = L.cap e.1 e.2
 
 /-- Augment `f` by a flow `g` of its level network `f.levelNet d`. -/
 @[expose] def augmentLevel (f : N.Flow) {d : V → ℕ} (g : (f.levelNet d).Flow) : N.Flow :=
@@ -228,24 +228,20 @@ private theorem pos_resCap_or_of_pos_resCap_augmentLevel (f : N.Flow) {d : V →
   rw [resCap_augmentLevel] at h
   by_cases hf : 0 < f.resCap u v
   · exact .inl hf
-  · right
-    have hgvu : 0 < g v u := by omega
-    have hcap : 0 < (f.levelNet d).cap v u := lt_of_lt_of_le hgvu (g.le_cap v u)
-    exact ((f.levelNet_cap_pos_iff d v u).mp hcap).1
+  · exact .inr (((f.levelNet_cap_pos_iff d v u).mp
+      (lt_of_lt_of_le (by omega : 0 < g v u) (g.le_cap v u))).1)
 
 /-- **Distance monotonicity**: augmenting by any flow of the level network of shortest residual
 distances never decreases a residual distance from `N.s` ([Dinic1970]; [Schrijver2003],
 Section 10.6). -/
 theorem resDist_le_resDist_augmentLevel (f : N.Flow) (g : (f.levelNet f.resDist).Flow)
     (v : V) : f.resDist v ≤ (f.augmentLevel g).resDist v := by
-  have hwalk : ∀ {w : V} {k : ℕ}, (f.augmentLevel g).HasResWalkOfLen w k → f.resDist w ≤ k := by
-    intro w k h
+  have hwalk {w : V} {k : ℕ} (h : (f.augmentLevel g).HasResWalkOfLen w k) : f.resDist w ≤ k := by
     induction h with
     | zero => simp
     | @succ u w k _ hpos ih =>
       rcases f.pos_resCap_or_of_pos_resCap_augmentLevel g hpos with hf | hlev
-      · have := f.resDist_le_add_one_of_pos_resCap hf
-        omega
+      · exact (f.resDist_le_add_one_of_pos_resCap hf).trans (Nat.succ_le_succ ih)
       · omega
   by_cases hlt : (f.augmentLevel g).resDist v < Fintype.card V
   · exact hwalk ((f.augmentLevel g).hasResWalkOfLen_resDist hlt)
@@ -257,75 +253,46 @@ distances, then augmenting by `g` strictly increases the residual distance of `N
 theorem resDist_lt_resDist_augmentLevel (f : N.Flow) (g : (f.levelNet f.resDist).Flow)
     (hg : g.IsBlocking) (hreach : f.ResReachable N.s N.t) :
     f.resDist N.t < (f.augmentLevel g).resDist N.t := by
-  have hmono := f.resDist_le_resDist_augmentLevel g N.t
   have hlt : f.resDist N.t < Fintype.card V := (f.resDist_lt_card_iff_resReachable N.t).mpr hreach
-  by_contra hnot
-  have heq : (f.augmentLevel g).resDist N.t = f.resDist N.t := by omega
+  by_contra! hle
+  have heq := le_antisymm hle (f.resDist_le_resDist_augmentLevel g N.t)
   -- Along a shortest residual walk of `f.augmentLevel g` that is also shortest for `f`, every arc
   -- is an unsaturated arc of the level network.
-  have hclaim : ∀ {w : V} {k : ℕ}, (f.augmentLevel g).HasResWalkOfLen w k → f.resDist w = k →
+  have hclaim {w : V} {k : ℕ} (h : (f.augmentLevel g).HasResWalkOfLen w k) : f.resDist w = k →
       ∃ p : List V, p.Nodup ∧ p.head? = some N.s ∧ p.getLast? = some w ∧
         (∀ x ∈ p, f.resDist x ≤ k) ∧
-        ∀ e ∈ pathArcs p, 0 < (f.levelNet f.resDist).cap e.1 e.2 ∧
+        ∀ e ∈ p.consecutivePairs, 0 < (f.levelNet f.resDist).cap e.1 e.2 ∧
           g e.1 e.2 < (f.levelNet f.resDist).cap e.1 e.2 := by
-    intro w k h
     induction h with
-    | zero =>
-      intro _
-      refine ⟨[N.s], List.nodup_singleton _, rfl, rfl, ?_, by simp⟩
-      intro x hx
-      rw [List.mem_singleton.mp hx]
-      simp
+    | zero => exact fun _ => ⟨[N.s], List.nodup_singleton _, rfl, rfl, by simp⟩
     | @succ u w k hu hpos ih =>
       intro hw
       have hu_le : f.resDist u ≤ k := le_trans (f.resDist_le_resDist_augmentLevel g u)
         ((f.augmentLevel g).resDist_le_of_hasResWalkOfLen hu)
-      rcases f.pos_resCap_or_of_pos_resCap_augmentLevel g hpos with hf | hlev
-      · have htri := f.resDist_le_add_one_of_pos_resCap hf
-        have hu_eq : f.resDist u = k := by omega
-        obtain ⟨p, hnd, hs, hlast, hle, harcs⟩ := ih hu_eq
-        have hcap_pos : 0 < (f.levelNet f.resDist).cap u w :=
-          (f.levelNet_cap_pos_iff f.resDist u w).mpr ⟨by omega, hf⟩
-        have hrev : (f.levelNet f.resDist).cap w u = 0 :=
-          f.levelNet_cap_eq_zero_of_pos f.resDist hcap_pos
-        have hgwu : g w u = 0 := Nat.eq_zero_of_le_zero (hrev ▸ g.le_cap w u)
-        have hunsat : g u w < (f.levelNet f.resDist).cap u w := by
-          have hres := f.resCap_augmentLevel g u w
-          have hcap_eq : (f.levelNet f.resDist).cap u w = f.resCap u w := by
-            rw [levelNet_cap]
-            split_ifs <;> omega
-          rw [hgwu] at hres
-          omega
-        have hp_ne : p ≠ [] := by
-          rintro rfl
-          simp at hs
-        have hw_notin : w ∉ p := fun hmem => by
-          have := hle w hmem
-          omega
-        refine ⟨p ++ [w], ?_, ?_, by simp, ?_, ?_⟩
-        · refine List.nodup_append.mpr ⟨hnd, List.nodup_singleton w, ?_⟩
-          intro a ha b hb hab
-          rw [List.mem_singleton.mp hb] at hab
-          exact hw_notin (hab ▸ ha)
-        · rw [List.head?_append_of_ne_nil p hp_ne]
-          exact hs
-        · intro x hx
-          rcases List.mem_append.mp hx with hx | hx
-          · have := hle x hx
-            omega
-          · rw [List.mem_singleton.mp hx]
-            omega
-        · intro e he
-          rw [pathArcs_append_singleton hp_ne hlast, List.mem_append, List.mem_singleton] at he
-          rcases he with he | rfl
-          · exact harcs e he
-          · exact ⟨hcap_pos, hunsat⟩
-      · omega
+      have hf : 0 < f.resCap u w :=
+        (f.pos_resCap_or_of_pos_resCap_augmentLevel g hpos).resolve_right (by omega)
+      have htri := f.resDist_le_add_one_of_pos_resCap hf
+      obtain ⟨p, hnd, hs, hlast, hle, harcs⟩ := ih (by omega)
+      have hcap_pos : 0 < (f.levelNet f.resDist).cap u w :=
+        (f.levelNet_cap_pos_iff f.resDist u w).mpr ⟨by omega, hf⟩
+      have hunsat : g u w < (f.levelNet f.resDist).cap u w := by
+        have := f.levelNet_cap_eq_zero_of_pos f.resDist hcap_pos ▸ g.le_cap w u
+        have := f.resCap_augmentLevel g u w
+        rw [levelNet_cap, ite_eq_left (by omega)]
+        omega
+      have hp_ne : p ≠ [] := fun h => by simp [h] at hs
+      have hw_notin : w ∉ p := fun hmem => by have := hle w hmem; omega
+      refine ⟨p ++ [w],
+        by simpa [List.nodup_append, hnd] using fun a ha (h : a = w) => hw_notin (h ▸ ha),
+        by rwa [List.head?_append_of_ne_nil p hp_ne], by simp,
+        List.forall_mem_append.mpr ⟨fun x hx => (hle x hx).trans (Nat.le_succ _), by simp [hw]⟩,
+        ?_⟩
+      rw [List.consecutivePairs_append_singleton hp_ne hlast]
+      exact List.forall_mem_append.mpr ⟨harcs, List.forall_mem_singleton.mpr ⟨hcap_pos, hunsat⟩⟩
   obtain ⟨p, hnd, hs, hlast, _, harcs⟩ :=
     hclaim ((f.augmentLevel g).hasResWalkOfLen_resDist (v := N.t) (by omega)) heq.symm
   obtain ⟨e, he, hsat⟩ := hg p hnd hs hlast fun e he => (harcs e he).1
-  have := (harcs e he).2
-  omega
+  exact (harcs e he).2.ne hsat
 
 end Flow
 
@@ -352,9 +319,7 @@ theorem IsDinitzStep.resDist_lt {f f' : N.Flow} (h : N.IsDinitzStep f f') :
 arc. -/
 theorem IsDinitzStep.source_ne_sink {f f' : N.Flow} (h : N.IsDinitzStep f f') : N.s ≠ N.t := by
   obtain ⟨_, g, hg, _⟩ := h
-  intro hst
-  obtain ⟨e, he, _⟩ := hg [N.s] (List.nodup_singleton _) rfl (by simp [hst]) (by simp)
-  simp at he
+  exact fun hst => by simpa using hg [N.s] (List.nodup_singleton _) rfl (by simp [hst]) (by simp)
 
 /-- A run of `T` Dinitz phases `flows 0 → flows 1 → ⋯ → flows T`. -/
 @[expose] def IsDinitzRun (T : ℕ) (flows : ℕ → N.Flow) : Prop :=
@@ -403,36 +368,24 @@ theorem mem_resBall_iff (f : N.Flow) (k : ℕ) (v : V) :
     v ∈ f.resBall k ↔ ∃ m ≤ k, f.HasResWalkOfLen v m := by
   induction k generalizing v with
   | zero =>
-    rw [resBall, Finset.mem_singleton]
-    simp only [Nat.le_zero, exists_eq_left]
-    constructor
-    · rintro rfl
-      exact .zero
-    · intro h
-      cases h
-      rfl
+    simp only [resBall, Finset.mem_singleton, Nat.le_zero, exists_eq_left]
+    exact ⟨by rintro rfl; exact .zero, fun h => by cases h; rfl⟩
   | succ k ih =>
     simp only [resBall, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, ih]
-    constructor
+    refine ⟨?_, ?_⟩
     · rintro (⟨m, hm, hw⟩ | ⟨u, ⟨m, hm, hw⟩, hpos⟩)
-      · exact ⟨m, by omega, hw⟩
-      · exact ⟨m + 1, by omega, hw.succ hpos⟩
+      exacts [⟨m, Nat.le_succ_of_le hm, hw⟩, ⟨m + 1, Nat.succ_le_succ hm, hw.succ hpos⟩]
     · rintro ⟨m, hm, hw⟩
-      rcases Nat.lt_or_ge m (k + 1) with hlt | hge
-      · exact .inl ⟨m, by omega, hw⟩
-      · have hm' : m = k + 1 := by omega
-        subst hm'
-        cases hw with
+      rcases Nat.lt_or_eq_of_le hm with hlt | rfl
+      · exact .inl ⟨m, Nat.lt_succ_iff.mp hlt, hw⟩
+      · cases hw with
         | succ hu hpos => exact .inr ⟨_, ⟨k, le_rfl, hu⟩, hpos⟩
 
 theorem mem_resBall_iff_resDist_le (f : N.Flow) {k : ℕ} (hk : k < Fintype.card V) (v : V) :
     v ∈ f.resBall k ↔ f.resDist v ≤ k := by
   rw [mem_resBall_iff]
-  constructor
-  · rintro ⟨m, hm, hw⟩
-    exact le_trans (f.resDist_le_of_hasResWalkOfLen hw) hm
-  · intro hle
-    exact ⟨f.resDist v, hle, f.hasResWalkOfLen_resDist (by omega)⟩
+  exact ⟨fun ⟨m, hm, hw⟩ => (f.resDist_le_of_hasResWalkOfLen hw).trans hm,
+    fun hle => ⟨f.resDist v, hle, f.hasResWalkOfLen_resDist (by omega)⟩⟩
 
 /-- Breadth-first layer index of `v`: the number of balls `f.resBall k`, `k < |V|`, that miss
 `v`. Equal to `f.resDist v` (`bfsDist_eq_resDist`), but computable. -/
@@ -440,20 +393,13 @@ theorem mem_resBall_iff_resDist_le (f : N.Flow) {k : ℕ} (hk : k < Fintype.card
   ((Finset.range (Fintype.card V)).filter fun k => v ∉ f.resBall k).card
 
 theorem bfsDist_eq_resDist (f : N.Flow) (v : V) : f.bfsDist v = f.resDist v := by
+  have hle := f.resDist_le_card v
   have hfilter : (Finset.range (Fintype.card V)).filter (fun k => v ∉ f.resBall k) =
       Finset.range (f.resDist v) := by
     ext k
-    simp only [Finset.mem_filter, Finset.mem_range]
-    constructor
-    · rintro ⟨hk, hnot⟩
-      rw [f.mem_resBall_iff_resDist_le hk] at hnot
-      omega
-    · intro hk
-      have hle := f.resDist_le_card v
-      have hk' : k < Fintype.card V := by omega
-      refine ⟨hk', ?_⟩
-      rw [f.mem_resBall_iff_resDist_le hk']
-      omega
+    simp only [Finset.mem_filter, Finset.mem_range,
+      and_congr_right fun hk => not_congr (f.mem_resBall_iff_resDist_le hk v)]
+    omega
   rw [bfsDist, hfilter, Finset.card_range]
 
 end Flow
@@ -481,8 +427,7 @@ theorem isAugmentingPath_of_slackNet {g : L.Flow} {p : List V}
     (hp : (Flow.zero g.slackNet).IsAugmentingPath p) : g.IsAugmentingPath p := by
   obtain ⟨hnd, hs, ht, hpos⟩ := hp
   refine ⟨hnd, hs, ht, fun e he => ?_⟩
-  have h := hpos e he
-  rw [resCap_zero_slackNet] at h
+  have h := resCap_zero_slackNet g e.1 e.2 ▸ hpos e he
   unfold resCap
   omega
 
@@ -491,24 +436,16 @@ theorem isBlocking_of_not_exists_slackNet {g : L.Flow}
     (h : ¬ ∃ p, (Flow.zero g.slackNet).IsAugmentingPath p) : g.IsBlocking := by
   intro p hnd hs ht _
   by_contra hno
-  refine h ⟨p, hnd, hs, ht, fun e he => ?_⟩
-  rw [resCap_zero_slackNet]
-  have hle := g.le_cap e.1 e.2
-  have hne : g e.1 e.2 ≠ L.cap e.1 e.2 := fun heq => hno ⟨e, he, heq⟩
-  omega
+  exact h ⟨p, hnd, hs, ht, fun e he => (resCap_zero_slackNet g e.1 e.2).symm ▸
+    Nat.sub_pos_of_lt (lt_of_le_of_ne (g.le_cap e.1 e.2) fun heq => hno ⟨e, he, heq⟩)⟩
 
 /-- `g` is blocking exactly when no path of unsaturated arcs joins the terminals. -/
 theorem isBlocking_iff_not_exists_slackNet {g : L.Flow} :
     g.IsBlocking ↔ ¬ ∃ p, (Flow.zero g.slackNet).IsAugmentingPath p := by
   refine ⟨fun hg ⟨p, hnd, hs, ht, hpos⟩ => ?_, isBlocking_of_not_exists_slackNet⟩
-  have hcap : ∀ e ∈ pathArcs p, 0 < L.cap e.1 e.2 := fun e he => by
-    have h := hpos e he
-    rw [resCap_zero_slackNet] at h
-    omega
-  obtain ⟨e, he, hsat⟩ := hg p hnd hs ht hcap
-  have h := hpos e he
-  rw [resCap_zero_slackNet] at h
-  omega
+  simp only [resCap_zero_slackNet] at hpos
+  obtain ⟨e, he, hsat⟩ := hg p hnd hs ht fun e he => by have := hpos e he; omega
+  exact absurd (hpos e he) (by omega)
 
 /-- Arcs not saturated by `g`. -/
 def unsatArcs (g : L.Flow) : Finset (V × V) :=

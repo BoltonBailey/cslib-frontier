@@ -110,7 +110,7 @@ theorem local_query_evaluates :
 
 -- Original-tail preservation is independent of the number of consumer reads.
 example (n : ℕ) (b : Bool) :
-    dropFrame (Runtime.encInput (family n b).val) = List.replicate n false :=
-  dropFrame_frame_append _ _
+    dropDelimited (Runtime.encInput (family n b).val) = List.replicate n false :=
+  dropDelimited_delimit_append _ _
 
 end Cslib.Complexity.VirtualWordEvaluatorTest

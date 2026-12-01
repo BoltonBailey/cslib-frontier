@@ -179,23 +179,11 @@ theorem totient_gt_one (desc : RSADesc) : 1 < desc.totient := by
   have hp2 : 2 ≤ desc.p := desc.hp.two_le
   have hq2 : 2 ≤ desc.q := desc.hq.two_le
   have hpq := desc.hpq
-  set a := desc.p - 1
-  set b := desc.q - 1
-  change 1 < a * b
-  by_cases hp : desc.p = 2
-  · have ha : a = 1 := by omega
-    have hb : 1 < b := by omega
-    rw [ha, one_mul]
-    exact hb
-  · have ha : 1 < a := by omega
-    have hb : 0 < b := by omega
-    nlinarith
+  exact Nat.one_lt_mul_iff.mpr ⟨by omega, by omega, by omega⟩
 
 /-- The public exponent is positive, since `0` is not coprime to `φ(N) > 1`. -/
-theorem e_pos (desc : RSADesc) : 0 < desc.e := by
-  refine Nat.pos_of_ne_zero fun h => desc.totient_gt_one.ne' ?_
-  have := desc.he
-  rwa [h, Nat.coprime_zero_left] at this
+theorem e_pos (desc : RSADesc) : 0 < desc.e :=
+  Nat.pos_of_ne_zero fun h => desc.totient_gt_one.ne' (by simpa [h] using desc.he)
 
 /-- The public key `(N, e)`. -/
 abbrev publicKey (desc : RSADesc) : RSAPublicKey :=
@@ -222,78 +210,49 @@ private theorem pow_mod_prime_of_modEq {p k x : ℕ} (hp : p.Prime)
 /-- Core modular identity: `x ^ (e * d) ≡ x [MOD p * q]` for all `x : ℕ`. -/
 theorem rsa_pow_mul_modEq (desc : RSADesc) (x : ℕ) :
     x ^ (desc.e * desc.d) ≡ x [MOD desc.modulus] := by
-  have hcop : Nat.Coprime desc.p desc.q :=
-    (Nat.coprime_primes desc.hp desc.hq).mpr desc.hpq
-  rw [← Nat.modEq_and_modEq_iff_modEq_mul hcop]
-  have htot1 : 1 < desc.totient := desc.totient_gt_one
-  have hed_pos : 0 < desc.e * desc.d := by
-    have hmod : (desc.e * desc.d) % desc.totient = 1 := by
-      have h : desc.e * desc.d ≡ 1 [MOD desc.totient] := desc.hed
-      rw [Nat.ModEq, Nat.mod_eq_of_lt htot1] at h
-      exact h
-    have hle : (desc.e * desc.d) % desc.totient ≤ desc.e * desc.d := Nat.mod_le _ _
-    omega
-  have hed_p : desc.e * desc.d ≡ 1 [MOD desc.p - 1] :=
-    desc.hed.of_dvd (dvd_mul_right (desc.p - 1) (desc.q - 1))
-  have hed_q : desc.e * desc.d ≡ 1 [MOD desc.q - 1] :=
-    desc.hed.of_dvd (dvd_mul_left (desc.q - 1) (desc.p - 1))
-  exact ⟨pow_mod_prime_of_modEq desc.hp hed_p hed_pos,
-    pow_mod_prime_of_modEq desc.hq hed_q hed_pos⟩
+  rw [← Nat.modEq_and_modEq_iff_modEq_mul ((Nat.coprime_primes desc.hp desc.hq).mpr desc.hpq)]
+  have hed_pos : 0 < desc.e * desc.d := Nat.pos_of_ne_zero fun h0 => by
+    simpa [h0, Nat.ModEq, Nat.mod_eq_of_lt desc.totient_gt_one] using desc.hed
+  exact ⟨pow_mod_prime_of_modEq desc.hp (desc.hed.of_dvd (dvd_mul_right _ _)) hed_pos,
+    pow_mod_prime_of_modEq desc.hq (desc.hed.of_dvd (dvd_mul_left _ _)) hed_pos⟩
 
 /-- Trapdoor inversion recovers any `x < N` from `rsaEval N e x`. -/
 theorem rsaInvert_rsaEval (desc : RSADesc) {x : ℕ} (hx : x < desc.modulus) :
     rsaInvert desc.modulus desc.d (rsaEval desc.modulus desc.e x) = x := by
   unfold rsaInvert rsaEval
   rw [← Nat.pow_mod, ← pow_mul]
-  have hmod := rsa_pow_mul_modEq desc x
-  rw [Nat.ModEq, Nat.mod_eq_of_lt hx] at hmod
-  exact hmod
+  exact Eq.trans (rsa_pow_mul_modEq desc x) (Nat.mod_eq_of_lt hx)
 
 /-- RSA evaluation recovers any `y < N` from `rsaInvert N d y`. -/
 theorem rsaEval_rsaInvert (desc : RSADesc) {y : ℕ} (hy : y < desc.modulus) :
     rsaEval desc.modulus desc.e (rsaInvert desc.modulus desc.d y) = y := by
   unfold rsaEval rsaInvert
   rw [← Nat.pow_mod, ← pow_mul, mul_comm]
-  have hmod := rsa_pow_mul_modEq desc y
-  rw [Nat.ModEq, Nat.mod_eq_of_lt hy] at hmod
-  exact hmod
+  exact Eq.trans (rsa_pow_mul_modEq desc y) (Nat.mod_eq_of_lt hy)
 
 /-- RSA evaluation undoes trapdoor inversion modulo `N`, for every natural number `y`. -/
 theorem rsaEval_rsaInvert_mod (desc : RSADesc) (y : ℕ) :
     rsaEval desc.modulus desc.e (rsaInvert desc.modulus desc.d y) = y % desc.modulus := by
-  have h : rsaInvert desc.modulus desc.d y = rsaInvert desc.modulus desc.d (y % desc.modulus) := by
-    unfold rsaInvert
-    exact Nat.pow_mod y desc.d desc.modulus
-  rw [h]
+  rw [show rsaInvert desc.modulus desc.d y = rsaInvert desc.modulus desc.d (y % desc.modulus)
+    from Nat.pow_mod y desc.d desc.modulus]
   exact rsaEval_rsaInvert desc (Nat.mod_lt _ desc.modulus_pos)
 
 /-- RSA evaluation is a bijection on `Fin N`. -/
 theorem rsaEval_bijective_fin (desc : RSADesc) : Function.Bijective desc.publicKey.eval := by
   refine Function.bijective_iff_has_inverse.mpr ⟨fun y =>
     ⟨rsaInvert desc.modulus desc.d y, Nat.mod_lt _ desc.modulus_pos⟩, ?_, ?_⟩
-  · intro x
-    ext
-    exact rsaInvert_rsaEval desc x.2
-  · intro y
-    ext
-    exact rsaEval_rsaInvert desc y.2
+  · exact fun x => Fin.ext (rsaInvert_rsaEval desc x.isLt)
+  · exact fun y => Fin.ext (rsaEval_rsaInvert desc y.isLt)
 
 /-- RSA evaluation `x ↦ x ^ e` is a bijection on `(ZMod N)ˣ`. -/
 theorem rsaEval_bijective_units (desc : RSADesc) :
     Function.Bijective (fun x : (ZMod desc.modulus)ˣ => x ^ desc.e) := by
-  refine Function.bijective_iff_has_inverse.mpr ⟨fun y => y ^ desc.d, ?_, ?_⟩
-  · intro x
-    ext
-    simp only [Units.val_pow_eq_pow_val, ← pow_mul]
+  have h (x : (ZMod desc.modulus)ˣ) : (x : ZMod desc.modulus) ^ (desc.e * desc.d) = x := by
     have hmod := rsa_pow_mul_modEq desc (x : ZMod desc.modulus).val
-    rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, ZMod.natCast_zmod_val] at hmod
-    exact hmod
-  · intro y
-    ext
-    simp only [Units.val_pow_eq_pow_val, ← pow_mul, mul_comm desc.d desc.e]
-    have hmod := rsa_pow_mul_modEq desc (y : ZMod desc.modulus).val
-    rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, ZMod.natCast_zmod_val] at hmod
-    exact hmod
+    rwa [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, ZMod.natCast_zmod_val] at hmod
+  refine Function.bijective_iff_has_inverse.mpr ⟨fun y => y ^ desc.d, fun x => ?_, fun y => ?_⟩
+  · exact Units.ext (by simpa only [Units.val_pow_eq_pow_val, ← pow_mul] using h x)
+  · exact Units.ext (by simpa only [Units.val_pow_eq_pow_val, ← pow_mul, mul_comm desc.d] using h y)
 
 /-- RSA evaluation `x ↦ x ^ e % N` is computable in polynomial time whenever `N`, `e`, and `x` are
 computable in polynomial time and `0 < N a`. -/

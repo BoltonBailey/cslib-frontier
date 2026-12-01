@@ -209,9 +209,9 @@ theorem eval_deliver_exposed_false :
         (.deliver, encPair encBits encBits ([], [])) sRunning)).map Prod.fst =
       PMF.pure (encDeliverReply ⟨[], .finished, bob, none⟩) := by
   rw [challenger_deliver_of_running _ _ _ _ _ (mkInst alice bob .left .running [] none none)
-    (by rw [unframe_encPair_encBits]; rfl) rfl
-    (by rw [dropFrame_encPair_encBits]; simp [Protocol.TooLong, sampleProtocol])]
-  rw [unframe_encPair_encBits, dropFrame_encPair_encBits]
+    (by rw [undelimit_encPair_encBits]; rfl) rfl
+    (by rw [dropDelimited_encPair_encBits]; simp [Protocol.TooLong, sampleProtocol])]
+  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
   simp [sRunning, mkState, mkInst, sampleProtocol, idlDefault, effectiveKey, Challenger.isCorrupt]
 
 /-- Setting `Idealization.exposed` to a non-default predicate changes the returned `DeliverReply`
@@ -221,9 +221,9 @@ theorem eval_deliver_exposed_true :
         (.deliver, encPair encBits encBits ([], [])) sRunning)).map Prod.fst =
       PMF.pure (encDeliverReply ⟨[], .finished, bob, some [true, false]⟩) := by
   rw [challenger_deliver_of_running _ _ _ _ _ (mkInst alice bob .left .running [] none none)
-    (by rw [unframe_encPair_encBits]; rfl) rfl
-    (by rw [dropFrame_encPair_encBits]; simp [Protocol.TooLong, sampleProtocol])]
-  rw [unframe_encPair_encBits, dropFrame_encPair_encBits]
+    (by rw [undelimit_encPair_encBits]; rfl) rfl
+    (by rw [dropDelimited_encPair_encBits]; simp [Protocol.TooLong, sampleProtocol])]
+  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
   simp [sRunning, mkState, mkInst, sampleProtocol, idlExposed, effectiveKey]
 
 example :
@@ -291,19 +291,20 @@ def view (s : Challenger) : VisibleView :=
 def overLong (b : ℕ) (q : Op × List Bool) : Bool :=
   match q.1 with
   | .registerHonest => decide (b < q.2.length)
-  | .registerCorrupt => decide (b < (unframe q.2).length) || decide (b < (dropFrame q.2).length)
+  | .registerCorrupt => decide (b < (undelimit q.2).length) ||
+    decide (b < (dropDelimited q.2).length)
   | .init _ => false
-  | .deliver => decide (b < (dropFrame q.2).length)
+  | .deliver => decide (b < (dropDelimited q.2).length)
   | .deliverTTP => decide (b < q.2.length)
 
 /-- The disallowed queries of the book, depending only on `VisibleView` and the query. -/
 def viewRefused (v : VisibleView) (q : Op × List Bool) : Bool :=
   match q.1 with
   | .registerHonest => v.honestIds.contains q.2 || v.corruptIds.contains q.2
-  | .registerCorrupt => v.honestIds.contains (unframe q.2)
+  | .registerCorrupt => v.honestIds.contains (undelimit q.2)
   | .init _ => !v.honestIds.contains q.2
   | .deliver =>
-    match v.phases[(unframe q.2).length]? with
+    match v.phases[(undelimit q.2).length]? with
     | none => true
     | some p => p != .running
   | .deliverTTP => false
@@ -349,9 +350,9 @@ noncomputable def nextView (b : ℕ) (v : VisibleView) (q : Op × List Bool) (re
   if refused b v q then v
   else match q.1 with
   | .registerHonest => ⟨v.honestIds ++ [q.2], v.corruptIds, v.phases⟩
-  | .registerCorrupt => ⟨v.honestIds, v.corruptIds ++ [unframe q.2], v.phases⟩
+  | .registerCorrupt => ⟨v.honestIds, v.corruptIds ++ [undelimit q.2], v.phases⟩
   | .init _ => ⟨v.honestIds, v.corruptIds, v.phases ++ [.running]⟩
-  | .deliver => ⟨v.honestIds, v.corruptIds, v.phases.set (unframe q.2).length (replyPhase reply)⟩
+  | .deliver => ⟨v.honestIds, v.corruptIds, v.phases.set (undelimit q.2).length (replyPhase reply)⟩
   | .deliverTTP => v
 
 /-- Every refused query returns `[]` and leaves the challenger state unchanged in both
@@ -367,7 +368,7 @@ theorem challenger_of_refused (P : Protocol) (n : ℕ) (ideal : Option Idealizat
       have hl : P.TooLong n req := by simpa [overLong, Protocol.TooLong] using hlong
       simp [challenger_registerHonest, hl]
     | registerCorrupt =>
-      have hl : P.TooLong n (unframe req) ∨ P.TooLong n (dropFrame req) := by
+      have hl : P.TooLong n (undelimit req) ∨ P.TooLong n (dropDelimited req) := by
         simpa [overLong, Protocol.TooLong] using hlong
       rw [challenger_registerCorrupt]
       rcases hl with hl | hl <;> simp [hl]
@@ -387,7 +388,7 @@ theorem challenger_of_refused (P : Protocol) (n : ℕ) (ideal : Option Idealizat
     simp [hreg]
   | registerCorrupt =>
     rw [challenger_registerCorrupt]
-    have hhon : s.isHonest (unframe req) = true := by
+    have hhon : s.isHonest (undelimit req) = true := by
       simpa [viewRefused, isHonest_iff_mem_view] using href
     simp [hhon]
   | init role =>
@@ -400,7 +401,7 @@ theorem challenger_of_refused (P : Protocol) (n : ℕ) (ideal : Option Idealizat
   | deliverTTP => simp [viewRefused] at href
   | deliver =>
     simp only [viewRefused, view, List.getElem?_map] at href
-    cases hget : s.instances[(unframe req).length]? with
+    cases hget : s.instances[(undelimit req).length]? with
     | none => exact challenger_deliver_of_getElem?_eq_none P n ideal req s hget
     | some inst =>
       rw [hget, Option.map_some] at href
@@ -440,11 +441,11 @@ theorem view_of_mem_support (P : Protocol) (n : ℕ) (ideal : Option Idealizatio
       simp [view]
     | registerCorrupt =>
       rw [challenger_registerCorrupt] at hres
-      have hhon : s.isHonest (unframe req) = false := by
+      have hhon : s.isHonest (undelimit req) = false := by
         simpa [viewRefused, isHonest_iff_mem_view] using href'
       simp only [overLong, Bool.or_eq_false_iff, decide_eq_false_iff_not] at hshort
-      have hl1 : ¬ P.TooLong n (unframe req) := hshort.1
-      have hl2 : ¬ P.TooLong n (dropFrame req) := hshort.2
+      have hl1 : ¬ P.TooLong n (undelimit req) := hshort.1
+      have hl2 : ¬ P.TooLong n (dropDelimited req) := hshort.2
       simp only [hhon, hl1, hl2, Bool.false_eq_true, or_self, ↓reduceIte, ProbComp.eval_bind,
         ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
       obtain ⟨out, _, rfl⟩ := hres
@@ -470,10 +471,10 @@ theorem view_of_mem_support (P : Protocol) (n : ℕ) (ideal : Option Idealizatio
       simp [view]
     | deliver =>
       simp only [viewRefused, view, List.getElem?_map] at href'
-      have hlen : ¬ P.TooLong n (dropFrame req) := by
+      have hlen : ¬ P.TooLong n (dropDelimited req) := by
         simp only [overLong, decide_eq_false_iff_not] at hshort
         exact hshort
-      cases hget : s.instances[(unframe req).length]? with
+      cases hget : s.instances[(undelimit req).length]? with
       | none => simp [hget] at href'
       | some inst =>
         rw [hget, Option.map_some] at href'

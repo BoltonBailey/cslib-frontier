@@ -56,7 +56,7 @@ example :
 -- tag, which the echo MAC accepts at `n = 0`, yet `[true]` is rejected; the canonical word of that
 -- pair, `[false]`, is accepted.
 example :
-    unframe [true] = ([] : List Bool) ∧ dropFrame [true] = ([] : List Bool) ∧
+    undelimit [true] = ([] : List Bool) ∧ dropDelimited [true] = ([] : List Bool) ∧
       echoMAC.verify [] [] [] = true ∧
       mtePlaintextValid echoMAC 0 [] [true] = false ∧
       mtePlaintextValid echoMAC 0 [] [false] = true := by

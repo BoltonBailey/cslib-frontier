@@ -61,6 +61,23 @@ def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
 # --------------------------------------------------------------------------------------------
 # Layout
 
+_sfdp_ok: bool | None = None
+
+
+def has_sfdp() -> bool:
+    """Whether Graphviz `sfdp` is both installed and built with `sfdp` layout support."""
+    global _sfdp_ok
+    if _sfdp_ok is None:
+        if not shutil.which("sfdp"):
+            _sfdp_ok = False
+        else:
+            probe = subprocess.run(
+                ["sfdp", "-Tplain"], input="graph G {\n0;\n}\n",
+                capture_output=True, text=True,
+            )
+            _sfdp_ok = probe.returncode == 0 and "node 0 " in probe.stdout
+    return _sfdp_ok
+
 
 def _sfdp(nodes: list[str], edges: list[tuple[str, str]], init: dict[str, tuple[float, float]]):
     ids = {m: i for i, m in enumerate(nodes)}
@@ -95,11 +112,15 @@ def layout(H: h.History) -> dict[str, tuple[float, float]]:
     The graph laid out is the union over history: each module with the imports of its latest
     version. A fixed layout keeps every module in place for the whole video, so growth reads as
     the graph filling in while the camera pulls back."""
-    key = f"{LAYOUT_VERSION}:{H.blobs.fingerprint}:{H.commits[-1].sha}"
+    use_sfdp = has_sfdp()
+    key = f"{LAYOUT_VERSION}:{int(use_sfdp)}:{H.blobs.fingerprint}:{H.commits[-1].sha}"
     fp = hashlib.sha256(key.encode()).hexdigest()[:16]
     cache = h.HERE / ".cache" / f"layout-{fp}.json"
     if cache.exists():
         return {m: tuple(p) for m, p in json.loads(cache.read_text()).items()}
+    if not use_sfdp:
+        import atlas
+        return atlas.nested_layout(H)
     latest: dict[str, str] = {}
     for c in H.commits:
         for p, b in c.changes:
@@ -225,7 +246,7 @@ class Renderer:
             cell = 40 * self.u
             for ai, a in enumerate(s.ALL_AREAS):
                 sel = sp[self.area[vis] == ai]
-                if len(sel) < 25 or a == h.OTHER:
+                if len(sel) < 12 or a == h.OTHER:
                     continue
                 gx = np.floor(sel[:, 0] / cell).astype(int)
                 gy = np.floor(sel[:, 1] / cell).astype(int)
@@ -270,14 +291,18 @@ class Renderer:
                    fill=ink)
             d.text((x0, y + int(31 * u)), label, font=self.f_small, fill=ink2)
             y += int(66 * u)
-        # Legend.
-        y = self.Hh - int(40 * u) - len(s.ALL_AREAS) * int(24 * u)
-        for a in s.ALL_AREAS:
+        # Legend (skip empty fallback "Other" to keep the column compact across all 12 areas).
+        shown_areas = [a for ai, a in enumerate(s.ALL_AREAS)
+                       if a != h.OTHER or any(self.area[self.mid[m]] == ai
+                                              for m in state.graph if m in self.mid)]
+        row_h = int(21 * u)
+        y = self.Hh - int(32 * u) - len(shown_areas) * row_h
+        for a in shown_areas:
             col = AREA_RGB[a]
-            r = int(6 * u)
-            d.ellipse((x0, y + int(9 * u) - r, x0 + 2 * r, y + int(9 * u) + r), fill=col)
-            d.text((x0 + int(22 * u), y), a, font=self.f_small, fill=ink2)
-            y += int(24 * u)
+            r = int(5.5 * u)
+            d.ellipse((x0, y + int(8 * u) - r, x0 + 2 * r, y + int(8 * u) + r), fill=col)
+            d.text((x0 + int(20 * u), y), a, font=self.f_small, fill=ink2)
+            y += row_h
         # Recently landed work.
         yy = self.Hh - int(36 * u)
         for k, subj in enumerate(reversed(state.subjects[-3:])):
@@ -350,7 +375,7 @@ def video(H: h.History, out: Path, seconds: float = 48, fps: int = 30, width: in
     ff = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
          "-s", f"{width}x{height}", "-r", str(fps), "-i", "-", "-c:v", "libx264",
-         "-preset", "slow", "-crf", "26", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+         "-preset", "slow", "-crf", "27", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
          str(path)], stdin=subprocess.PIPE)
     assert ff.stdin
     ci = 0

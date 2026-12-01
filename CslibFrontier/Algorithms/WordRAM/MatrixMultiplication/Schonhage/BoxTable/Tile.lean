@@ -35,15 +35,13 @@ private theorem exists_count_rank (p : ℕ → Prop) [DecidablePred p] {S j : �
   induction S with
   | zero => simp at hj
   | succ S ih =>
-    by_cases hp : p S
-    · rw [Nat.count_succ_eq_succ_count hp] at hj
-      by_cases hlt : j < Nat.count p S
-      · obtain ⟨s, hs, hps, hr⟩ := ih hlt
-        exact ⟨s, by omega, hps, hr⟩
-      · exact ⟨S, by omega, hp, by omega⟩
-    · rw [Nat.count_succ_eq_count hp] at hj
-      obtain ⟨s, hs, hps, hr⟩ := ih hj
-      exact ⟨s, by omega, hps, hr⟩
+    by_cases hlt : j < Nat.count p S
+    · obtain ⟨s, hs, hps, hr⟩ := ih hlt
+      exact ⟨s, Nat.lt_succ_of_lt hs, hps, hr⟩
+    · rw [Nat.count_succ] at hj
+      split_ifs at hj with hp
+      · exact ⟨S, Nat.lt_succ_self S, hp, by omega⟩
+      · omega
 
 private theorem child_stars {L H s : ℕ} (hv : Eligible L H s)
     (he : 0 < recordStars L s) (d : Fin 10) :
@@ -105,43 +103,34 @@ theorem exec_tileValue {w L H D V AA BB A B s : ℕ} (x : Data registers)
       hsigned.of_natAbs_le ((ha _).trans (by omega))
     have hb0 : GenericRAM.Signed.Fits w (b (completionAt L s)) :=
       hsigned.of_natAbs_le ((hb _).trans (by omega))
-    have hp0 : GenericRAM.Signed.Fits w
-        (a (completionAt L s) * b (completionAt L s)) := by
-      apply hsigned.of_natAbs_le
-      rw [Int.natAbs_mul]
-      exact (Nat.mul_le_mul (ha _) (hb _)).trans (hAB.trans (by omega))
+    have hp0 : GenericRAM.Signed.Fits w (a (completionAt L s) * b (completionAt L s)) :=
+      hsigned.of_natAbs_le ((Int.natAbs_mul ..).trans_le
+        ((Nat.mul_le_mul (ha _) (hb _)).trans (hAB.trans (by omega))))
     obtain ⟨y, hy, hyr, hym, _⟩ := exec_leafProduct ha0 hb0 hp0 x
       (by simpa only [hAA, hc] using hleft) (by simpa only [hBB, hc] using hright)
       (hfit.of_le (by rw [hAA, hc]; omega)) (hfit.of_le (by rw [hBB, hc]; omega))
     exact ⟨y, (hy.branch_pos (by simp [Cond.holds_eq, he, h0, he0])).mono (by decide),
       by simpa only [slotValue, he0, boxValue, starsToP0_slotCube] using hyr, hym⟩
   · have hepos : 0 < recordStars L s := Nat.pos_of_ne_zero he0
+    have hstar : recordStars L s ≤ H := hv.1.trans hv.2
     let val (d : ℕ) := slotValue a b (childSlot L s ⟨d % 10, Nat.mod_lt _ (by decide)⟩)
     let rank (d : ℕ) := Nat.count (Eligible L H)
       (childSlot L s ⟨d % 10, Nat.mod_lt _ (by decide)⟩)
     let C := 10 ^ (recordStars L s - 1) * (A * B)
     have hC : 10 * C ≤ 10 ^ L * (A * B) := by
-      calc
-        _ = 10 ^ (recordStars L s - 1 + 1) * (A * B) := by
-          dsimp only [C]; rw [pow_succ]; ring
-        _ = 10 ^ recordStars L s * (A * B) := by rw [Nat.sub_add_cancel hepos]
-        _ ≤ _ := Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide) heL)
+      rw [← Nat.mul_assoc, ← pow_succ', Nat.sub_add_cancel hepos]
+      exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide) heL)
     let u := (x.set Reg.accumulator 0).set Reg.term 0
     have hstart : ExecWithin (w + 2) childrenStart x u 2 := by
-      unfold childrenStart; wram_exec
+      wram_exec [childrenStart]
     have hrange (d : ℕ) (_hd : d < 10) : rank d ≤ (H + 1) * 10 ^ L := by
-      have hslt : childSlot L s ⟨d % 10, Nat.mod_lt _ (by decide)⟩ < (H + 1) * 10 ^ L := by
-        have hc' := childCode_lt hv hepos ⟨d % 10, Nat.mod_lt _ (by decide)⟩
-        have hstar : recordStars L s ≤ H := hv.1.trans hv.2
-        dsimp only [childSlot]
-        have hm := Nat.mul_le_mul_right (10 ^ L) (show recordStars L s - 1 + 1 ≤ H + 1 by omega)
-        rw [Nat.add_one_mul] at hm
-        omega
-      exact (Nat.count_le _).trans hslt.le
+      have hc' := childCode_lt hv hepos ⟨d % 10, Nat.mod_lt _ (by decide)⟩
+      have hm := Nat.add_one_mul (recordStars L s - 1) (10 ^ L) ▸
+        Nat.mul_le_mul_right (10 ^ L) (show recordStars L s - 1 + 1 ≤ H + 1 by omega)
+      exact (Nat.count_le _).trans (by dsimp only [childSlot]; omega)
     obtain ⟨y, hy, _, hya, hym, _⟩ := exec_childLoop (R := (H + 1) * 10 ^ L) (C := C) u val rank
       (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hTpos
-      (by regs_frame) (by simp [u])
-      (by simp [u, Reg.accumulator, Reg.term])
+      (by regs_frame) rfl rfl
       (by regs_frame) (by regs_frame) (by regs_frame)
       (fun d hd => by
         simpa only [u, Data.set_mem, childSlot, childCode, rank, Nat.mod_eq_of_lt hd]
@@ -154,23 +143,17 @@ theorem exec_tileValue {w L H D V AA BB A B s : ℕ} (x : Data registers)
         rw [child_stars hv hepos]
         exact natAbs_boxValue_le a b ha hb _ _)
       (hsigned.of_natAbs_le (by
-        simpa only [Int.natAbs_natCast] using hC.trans
-          (show 10 ^ L * (A * B) ≤ A + B + 10 ^ L * (A * B) by omega)))
+        simpa only [Int.natAbs_natCast] using hC.trans (Nat.le_add_left _ _)))
       (hfit.of_le (by
         have hp' := starStride_le (recordCode L s) (recordStars L s) L
-        have heH : recordStars L s ≤ H := hv.1.trans hv.2
         have hes : recordStars L s * 10 ^ L ≤ (H + 1) * 10 ^ L :=
           Nat.mul_le_mul_right _ (by omega)
         dsimp only [recordStride] at *
         omega))
     refine ⟨y, ((hstart.seq hy).branch_neg (by simp [Cond.holds_eq, he, h0, he0])).mono (by decide),
       ?_, hym⟩
-    have hsum : (∑ d ∈ range 10, val d) =
-        ∑ d : Fin 10, slotValue a b (childSlot L s d) := by
-      rw [← Fin.sum_univ_eq_sum_range]
-      exact sum_congr rfl fun d _ => by simp [val, Nat.mod_eq_of_lt d.isLt]
-    rw [slotValue_children hv hepos a b]
-    exact hya.trans (congrArg Signed.encode hsum)
+    rw [slotValue_children hv hepos a b, hya, ← Fin.sum_univ_eq_sum_range]
+    exact congrArg Signed.encode (sum_congr rfl fun d _ => by simp [val, Nat.mod_eq_of_lt d.isLt])
 
 /-- Load, evaluate and store one compact record with all native control and address work. -/
 theorem exec_tileStep {w L H D R V AA BB A B s : ℕ} (x : Data registers)
@@ -210,14 +193,11 @@ theorem exec_tileStep {w L H D R V AA BB A B s : ℕ} (x : Data registers)
     (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
     uc ue (by regs_frame) up
     (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-    (by simpa only [um] using hleft) (by simpa only [um] using hright)
-    (fun he d => by simpa only [um] using hrank he d)
-    (fun he d => by simpa only [um] using hvalue he d)
+    (um.symm ▸ hleft) (um.symm ▸ hright) (um.symm ▸ hrank) (um.symm ▸ hvalue)
     (hfit.of_le (by omega)) hsigned)
     with v ⟨vacc, vm, vf⟩
-  have vV : v.regs Reg.values = V := by regs_frame
-  have vj : v.regs Reg.current = Nat.count (Eligible L H) s := by regs_frame
-  have v1 : v.regs Reg.one = 1 := by regs_frame
+  obtain ⟨vV, vj, v1⟩ : v.regs Reg.values = V ∧
+      v.regs Reg.current = Nat.count (Eligible L H) s ∧ v.regs Reg.one = 1 := by regs_frame
   wram_exec [vV, vj, v1, vacc]
   exact ⟨by wram_simp, by simp only [Data.set_mem, Data.write_mem, vm, um]⟩
 
@@ -253,29 +233,25 @@ theorem exec_tileLoop {w L H D R V AA BB A B : ℕ} {μ : ℕ → ℕ} (x : Data
       (∀ s < S, Eligible L H s → Nat.count (Eligible L H) s < j →
         y.mem (V + Nat.count (Eligible L H) s) = Signed.encode (slotValue a b s)) ∧
       (∀ q, ¬(V ≤ q ∧ q < V + j) → y.mem q = x.mem q)
-  have hi : P (x.regs Reg.current) x := by
-    refine ⟨hx, hV, hAA, hBB, hcount, ?_, fun _ _ => rfl⟩
-    simp only [hcurrent, not_lt_zero, IsEmpty.forall_iff, implies_true]
+  have hi : P (x.regs Reg.current) x :=
+    ⟨hx, hV, hAA, hBB, hcount, by simp [hcurrent], fun _ _ => rfl⟩
   have hbody (y : Data registers) (hy : P (y.regs Reg.current) y) (hjlt : y.regs Reg.current < K) :
       ∃ z, ExecWithin (w + 2) tileStep y z 326 ∧ P (y.regs Reg.current + 1) z ∧
         z.regs Reg.current = y.regs Reg.current + 1 := by
     obtain ⟨yp, yV, yA, yB, yK, yvalues, yframe⟩ := hy
     obtain ⟨s, hs, hvs, hsj⟩ := exists_count_rank (Eligible L H) hjlt
     have hlow (q : ℕ) (hq : q < V) : y.mem q = x.mem q := yframe q (by omega)
-    have hsK : Nat.count (Eligible L H) s < K := Nat.count_strict_mono hvs hs
-    have hrec : R + 3 * Nat.count (Eligible L H) s + 2 < V := by
-      dsimp only [K] at hsK
-      omega
+    have hsK := Nat.count_strict_mono hvs hs
     have hcode : recordCode L s < 10 ^ L := Nat.mod_lt _ (by positivity)
     obtain ⟨z, hz, hzj, hzm⟩ := exec_tileStep y a b hvs hs ha hb yp yV yA yB hsj.symm
       ((hlow _ (by omega)).trans (hcat.code s hs hvs))
       ((hlow _ (by omega)).trans (hcat.stars s hs hvs))
-      ((hlow _ hrec).trans (hcat.stride s hs hvs))
+      ((hlow _ (by omega)).trans (hcat.stride s hs hvs))
       ((hlow _ (by omega)).trans (hleft ⟨recordCode L s, hcode⟩))
       ((hlow _ (by omega)).trans (hright ⟨recordCode L s, hcode⟩))
       (fun he d => by
-        have hchild : childSlot L s d < S := (childSlot_lt hvs he d).trans hs
-        rw [hlow _ (by dsimp only [S] at hchild; omega), hcat.directory _ hchild,
+        have hchild := (childSlot_lt hvs he d).trans hs
+        rw [hlow _ (by omega), hcat.directory _ hchild,
           directoryWord, ite_eq_left (eligible_childSlot hvs he d)])
       (fun he d => yvalues _ ((childSlot_lt hvs he d).trans hs)
         (eligible_childSlot hvs he d) ((child_rank_lt hvs he d).trans_eq hsj))
@@ -285,9 +261,7 @@ theorem exec_tileLoop {w L H D R V AA BB A B : ℕ} {μ : ℕ → ℕ} (x : Data
     · intro i hi hvi hji
       rw [hzm]
       by_cases hij : Nat.count (Eligible L H) i = Nat.count (Eligible L H) s
-      · have his : i = s := Nat.count_injective hvi hvs hij
-        subst i
-        simp
+      · exact Nat.count_injective hvi hvs hij ▸ Function.update_self ..
       · rw [Function.update_of_ne (by omega)]
         exact yvalues i hi hvi (by omega)
     · intro q hq
@@ -295,11 +269,8 @@ theorem exec_tileLoop {w L H D R V AA BB A B : ℕ} {μ : ℕ → ℕ} (x : Data
       exact yframe q (by omega)
   obtain ⟨y, hy, ⟨_, _, _, _, _, yvalues, yframe⟩, _⟩ := ExecWithin.loop_count P
     (fun _ ⟨_, _, _, _, hcount, _⟩ => hcount) hbody (by simp [hcurrent]) hi
-  refine ⟨y, ?_, ?_, ?_⟩
-  · simpa only [hcurrent, Nat.sub_zero, K, S, Nat.reduceAdd, Nat.mul_comm] using hy
-  · intro s hs hv
-    exact yvalues s hs hv (Nat.count_strict_mono hv hs)
-  · simpa only [K, S] using yframe
+  exact ⟨y, by simpa only [hcurrent, Nat.sub_zero, K, S, Nat.reduceAdd, Nat.mul_comm] using hy,
+    fun s hs hv => yvalues s hs hv (Nat.count_strict_mono hv hs), yframe⟩
 
 /-- Complete one-tile execution, including actual constant/counter setup, with no dirty-memory
 restriction. The catalogue and both input arrays lie below the value-table base. -/
@@ -341,10 +312,9 @@ theorem exec_tile {w L H D R V AA BB A B : ℕ} {μ : ℕ → ℕ} (x : Data reg
   wram_exec
   wram_call (exec_tileLoop _ a b ha hb (by regs_frame)
     (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-    (by wram_simp) (by simpa only [Data.set_mem, um] using hcat) hDR hRV hAV hBV
-    (fun c => by simpa only [Data.set_mem, um] using hleft c)
-    (fun c => by simpa only [Data.set_mem, um] using hright c) hfit hsigned)
+    (by wram_simp) (um.symm ▸ hcat) hDR hRV hAV hBV
+    (um.symm ▸ hleft) (um.symm ▸ hright) hfit hsigned)
     with y ⟨hvalues, hframe⟩
-  exact ⟨by omega, hvalues, by simpa only [Data.set_mem, um] using hframe⟩
+  exact ⟨by omega, hvalues, um ▸ hframe⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable

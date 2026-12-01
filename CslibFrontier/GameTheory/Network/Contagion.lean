@@ -14,6 +14,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Data.Set.Card
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Set.Finite.Lattice
 import Mathlib.Tactic.Linarith
@@ -134,10 +135,8 @@ pays `1 - q`, and opposite behaviors pay `0` ([Kleinberg2007], Section 24.2, pp.
 
 /-- The normalized coordination game with `0 < q < 1` satisfies `IsCoordination`. -/
 theorem isCoordination_normalized {q : ℝ} (hq0 : 0 < q) (hq1 : q < 1) :
-    (normalized q).IsCoordination := by
-  refine ⟨hq0, ?_⟩
-  change (0 : ℝ) < 1 - q
-  linarith
+    (normalized q).IsCoordination :=
+  ⟨hq0, sub_pos.mpr hq1⟩
 
 /-- The equivalent adoption threshold `q = (uAA - uBA) / ((uAA - uBA) + (uBB - uAB))` of a general
 symmetric coordination game ([Kleinberg2007], Exercise 24.2, p. 632). -/
@@ -152,16 +151,12 @@ theorem threshold_def (p : CoordinationPayoffs) :
   simp only [threshold, normalized]
   ring
 
-theorem threshold_pos {p : CoordinationPayoffs} (hp : p.IsCoordination) : 0 < p.threshold := by
-  rw [threshold]
-  have h1 : 0 < p.uAA - p.uBA := sub_pos.mpr hp.1
-  have h2 : 0 < p.uBB - p.uAB := sub_pos.mpr hp.2
-  positivity
+theorem threshold_pos {p : CoordinationPayoffs} (hp : p.IsCoordination) : 0 < p.threshold :=
+  div_pos (sub_pos.mpr hp.1) (add_pos (sub_pos.mpr hp.1) (sub_pos.mpr hp.2))
 
 theorem threshold_lt_one {p : CoordinationPayoffs} (hp : p.IsCoordination) : p.threshold < 1 := by
-  rw [threshold, div_lt_one]
-  · linarith [hp.2]
-  · linarith [hp.1, hp.2]
+  rw [threshold, div_lt_one (by linarith [hp.1, hp.2])]
+  linarith [hp.2]
 
 /-- Single-edge payoff to a player choosing `mine` against a neighbor choosing `other`
 (`false` = old behavior `A`, `true` = new behavior `B`). -/
@@ -249,42 +244,28 @@ private theorem card_filter_neighborFinset_eq_ncard_inter (s : V → Bool) (v : 
     ((G.neighborFinset v).filter (fun w => s w = true)).card =
       (G.neighborSet v ∩ {w | s w = true}).ncard := by
   rw [← Set.ncard_coe_finset]
-  congr 1
-  ext w
-  simp only [Finset.coe_filter, Set.mem_ofPred_eq, SimpleGraph.mem_neighborFinset,
-    Set.mem_inter_iff, SimpleGraph.mem_neighborSet]
+  exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
 
 private theorem card_filter_neighborFinset_false_eq_ncard_sdiff (s : V → Bool) (v : V) :
     ((G.neighborFinset v).filter (fun w => s w = false)).card =
       (G.neighborSet v \ {w | s w = true}).ncard := by
   rw [← Set.ncard_coe_finset]
-  congr 1
-  ext w
-  simp only [Finset.coe_filter, Set.mem_ofPred_eq, SimpleGraph.mem_neighborFinset, Set.mem_sdiff,
-    SimpleGraph.mem_neighborSet, Bool.not_eq_true]
+  exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
 
 private theorem payoff_update_bool [DecidableEq V] (b : Bool) (v : V) (s : V → Bool) :
     p.payoff G v (Function.update s v b) =
       p.edgePayoff b false * ((G.neighborSet v \ {w | s w = true}).ncard : ℝ) +
         p.edgePayoff b true * ((G.neighborSet v ∩ {w | s w = true}).ncard : ℝ) := by
   rw [payoff]
-  have hsum :
-      ∑ w ∈ G.neighborFinset v, p.edgePayoff (Function.update s v b v)
-        (Function.update s v b w) =
-      ∑ w ∈ G.neighborFinset v,
-        if s w = true then p.edgePayoff b true else p.edgePayoff b false := by
-    refine Finset.sum_congr rfl fun w hw => ?_
-    have hne : w ≠ v := (G.ne_of_adj (G.mem_neighborFinset v w |>.mp hw)).symm
-    rw [Function.update_self, Function.update_of_ne hne]
-    cases hsw : s w <;> simp only [Bool.false_eq_true, ↓reduceIte]
-  rw [hsum, Finset.sum_ite, Finset.sum_const, Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul]
-  have hfilt : (G.neighborFinset v).filter (fun w => ¬ s w = true) =
-      (G.neighborFinset v).filter (fun w => s w = false) := by
-    ext w
-    simp only [Finset.mem_filter, Bool.not_eq_true]
-  rw [hfilt, card_filter_neighborFinset_eq_ncard_inter,
-    card_filter_neighborFinset_false_eq_ncard_sdiff]
-  ring
+  refine (Finset.sum_congr
+    (g := fun w => if s w = true then p.edgePayoff b true else p.edgePayoff b false) rfl
+    fun w hw => ?_).trans ?_
+  · rw [Function.update_self,
+      Function.update_of_ne (G.ne_of_adj ((G.mem_neighborFinset v w).mp hw)).symm]
+    cases s w <;> rfl
+  · simp only [Finset.sum_ite, Finset.sum_const, nsmul_eq_mul, Bool.not_eq_true,
+      card_filter_neighborFinset_eq_ncard_inter, card_filter_neighborFinset_false_eq_ncard_sdiff]
+    ring
 
 /-- Evaluating `payoff` when `v` chooses `A` (`false`) against the rest of profile `s` yields
 `payoffA` at `{w | s w = true}`. -/
@@ -307,26 +288,14 @@ theorem isPureNash_of_bestResponseStep_eq [DecidableEq V] {s : V → Bool}
     (p.toCostGame G).IsPureNash s := by
   intro v a
   simp only [toCostGame_cost, neg_le_neg_iff]
-  cases ha : a <;> cases hsv : s v
-  · rw [← hsv, Function.update_eq_self]
-  · have hmem : v ∈ p.bestResponseStep G {w | s w = true} := by
-      rw [h]
-      exact hsv
-    rw [mem_bestResponseStep_iff, ← p.payoff_update_false G v s, ← p.payoff_update_true G v s]
-      at hmem
-    have hself : Function.update s v true = s := by
-      rw [← hsv, Function.update_eq_self]
-    rwa [hself] at hmem
-  · have hnot : v ∉ p.bestResponseStep G {w | s w = true} := by
-      rw [h]
-      simp only [Set.mem_ofPred_eq, hsv, Bool.false_eq_true, not_false_eq_true]
-    rw [mem_bestResponseStep_iff, ← p.payoff_update_false G v s, ← p.payoff_update_true G v s,
-      not_le] at hnot
-    have hself : Function.update s v false = s := by
-      rw [← hsv, Function.update_eq_self]
-    rw [hself] at hnot
-    exact hnot.le
-  · rw [← hsv, Function.update_eq_self]
+  have hiff : p.payoff G v (Function.update s v false) ≤
+      p.payoff G v (Function.update s v true) ↔ s v = true := by
+    simpa only [mem_bestResponseStep_iff, ← p.payoff_update_false G v s,
+      ← p.payoff_update_true G v s, Set.mem_ofPred_eq] using Set.ext_iff.mp h v
+  conv_rhs => rw [← Function.update_eq_self v s]
+  cases a <;> cases hsv : s v <;> try exact le_rfl
+  · exact hiff.mpr hsv
+  · exact le_of_not_ge (mt hiff.mp (by simp [hsv]))
 
 end GraphPayoffs
 
@@ -372,8 +341,7 @@ theorem CoordinationPayoffs.normalized_bestResponseStep (q : ℝ) :
   simp only [CoordinationPayoffs.mem_bestResponseStep_iff, CoordinationPayoffs.normalized_payoffA,
     CoordinationPayoffs.normalized_payoffB, Network.mem_bestResponseStep_iff]
   have hdeg : ((G.neighborSet v ∩ S).ncard : ℝ) + ((G.neighborSet v \ S).ncard : ℝ) =
-      (G.degree v : ℝ) := by
-    exact_mod_cast ncard_neighborSet_inter_add_sdiff G S v
+      (G.degree v : ℝ) := mod_cast ncard_neighborSet_inter_add_sdiff G S v
   rw [← hdeg]
   constructor <;> intro h <;> linarith
 
@@ -387,8 +355,7 @@ theorem CoordinationPayoffs.bestResponseStep_eq {p : CoordinationPayoffs} (hp : 
     CoordinationPayoffs.payoffB_def, Network.mem_bestResponseStep_iff,
     CoordinationPayoffs.threshold_def]
   have hdeg : ((G.neighborSet v ∩ S).ncard : ℝ) + ((G.neighborSet v \ S).ncard : ℝ) =
-      (G.degree v : ℝ) := by
-    exact_mod_cast ncard_neighborSet_inter_add_sdiff G S v
+      (G.degree v : ℝ) := mod_cast ncard_neighborSet_inter_add_sdiff G S v
   have hden : 0 < (p.uAA - p.uBA) + (p.uBB - p.uAB) := by linarith [hp.1, hp.2]
   rw [div_mul_eq_mul_div, div_le_iff₀ hden, ← hdeg]
   constructor <;> intro h <;> linarith
@@ -430,15 +397,13 @@ theorem bestResponseStep_subset_progressiveStep (q : ℝ) (S : Set V) :
     bestResponseStep G q S ⊆ progressiveStep G q S :=
   Set.subset_union_right
 
-theorem progressiveStep_mono (q : ℝ) : Monotone (progressiveStep G q) := by
-  intro S T hST
-  exact Set.union_subset_union hST (bestResponseStep_mono G q hST)
+theorem progressiveStep_mono (q : ℝ) : Monotone (progressiveStep G q) :=
+  fun _ _ hST => Set.union_subset_union hST (bestResponseStep_mono G q hST)
 
 theorem progressiveStep_iterate_mono (q : ℝ) (S : Set V) :
     Monotone fun j => (progressiveStep G q)^[j] S :=
-  monotone_nat_of_le_succ fun j => by
-    rw [Function.iterate_succ_apply']
-    exact subset_progressiveStep G q _
+  monotone_nat_of_le_succ fun _ =>
+    (Function.iterate_succ_apply' ..).symm ▸ subset_progressiveStep G q _
 
 private theorem bestResponseStep_iterate_subset_progressiveStep_iterate (q : ℝ) (S : Set V) :
     ∀ j, (bestResponseStep G q)^[j] S ⊆ (progressiveStep G q)^[j] S
@@ -475,28 +440,16 @@ eventually permanently converted: there exists `k` such that `w ∈ step^[j] S` 
 the union of all iterates `⋃ j, (progressiveStep G q)^[j] S` is `Set.univ`. -/
 theorem isContagious_progressiveStep_iff_iUnion_eq_univ (q : ℝ) (S : Set V) :
     IsContagious (progressiveStep G q) S ↔ (⋃ j, (progressiveStep G q)^[j] S) = Set.univ := by
-  rw [Set.eq_univ_iff_forall]
-  constructor
-  · intro h w
-    obtain ⟨k, hk⟩ := h w
-    exact Set.mem_iUnion.mpr ⟨k, hk k le_rfl⟩
-  · intro h w
-    obtain ⟨k, hk⟩ := Set.mem_iUnion.mp (h w)
-    exact ⟨k, fun j hj => progressiveStep_iterate_mono G q S hj hk⟩
+  simp only [IsContagious, Set.eq_univ_iff_forall, Set.mem_iUnion]
+  exact forall_congr' fun w => ⟨fun ⟨k, hk⟩ => ⟨k, hk k le_rfl⟩,
+    fun ⟨k, hk⟩ => ⟨k, fun j hj => progressiveStep_iterate_mono G q S hj hk⟩⟩
 
 theorem isContagious_bestResponseStep_of_le {q₁ q₂ : ℝ} (hq : q₁ ≤ q₂) {S : Set V}
     (hS : IsContagious (bestResponseStep G q₂) S) :
     IsContagious (bestResponseStep G q₁) S := by
-  have hsub : ∀ j, (bestResponseStep G q₂)^[j] S ⊆ (bestResponseStep G q₁)^[j] S := by
-    intro j
-    induction j with
-    | zero => exact Set.Subset.rfl
-    | succ j ih =>
-        rw [Function.iterate_succ_apply', Function.iterate_succ_apply']
-        exact (bestResponseStep_mono G q₂ ih).trans (bestResponseStep_antitone_threshold G hq _)
-  intro w
-  obtain ⟨k, hk⟩ := hS w
-  exact ⟨k, fun j hj => hsub j (hk j hj)⟩
+  have hsub (j : ℕ) : (bestResponseStep G q₂)^[j] S ⊆ (bestResponseStep G q₁)^[j] S :=
+    (bestResponseStep_mono G q₂).iterate_le_of_le (bestResponseStep_antitone_threshold G hq) j S
+  exact fun w => (hS w).imp fun _ hk j hj => hsub j (hk j hj)
 
 theorem isContagious_bestResponseStep_of_nonpos {q : ℝ} (hq : q ≤ 0) (S : Set V) :
     IsContagious (bestResponseStep G q) S := by
@@ -564,11 +517,8 @@ private theorem bestResponseStep_sdiff_isolated_finite {q : ℝ} (hq0 : 0 < q) {
       ⋃ u ∈ X \ {v | G.IsIsolated v}, G.neighborSet u := by
     intro v ⟨hv, hni⟩
     rw [mem_bestResponseStep_iff] at hv
-    have hdeg : 0 < G.degree v := (G.degree_pos v).mpr hni
-    have hpos : 0 < (G.neighborSet v ∩ X).ncard := by
-      have hreal : (0 : ℝ) < ((G.neighborSet v ∩ X).ncard : ℝ) :=
-        lt_of_lt_of_le (mul_pos hq0 (Nat.cast_pos.mpr hdeg)) hv
-      exact_mod_cast hreal
+    have hpos : 0 < (G.neighborSet v ∩ X).ncard :=
+      Nat.cast_pos.mp ((mul_pos hq0 (Nat.cast_pos.mpr ((G.degree_pos v).mpr hni))).trans_le hv)
     obtain ⟨u, huv, huX⟩ :=
       (Set.ncard_pos ((G.neighborSet v).toFinite.subset Set.inter_subset_left)).mp hpos
     exact Set.mem_biUnion ⟨huX, huv.not_isIsolated_right⟩ huv.symm
@@ -590,10 +540,7 @@ theorem exists_finset_isContagious_bestResponseStep_iff_progressiveStep {q : ℝ
     (∃ S : Finset V, IsContagious (bestResponseStep G q) (S : Set V)) ↔
       (∃ S : Finset V, IsContagious (progressiveStep G q) (S : Set V)) := by
   constructor
-  · rintro ⟨S, hS⟩
-    refine ⟨S, fun w => ?_⟩
-    obtain ⟨k, hk⟩ := hS w
-    exact ⟨k, fun j hj =>
+  · exact fun ⟨S, hS⟩ => ⟨S, fun w => (hS w).imp fun _ hk j hj =>
       bestResponseStep_iterate_subset_progressiveStep_iterate G q S j (hk j hj)⟩
   · rintro ⟨S, hS⟩
     by_cases hq0 : q ≤ 0
@@ -601,15 +548,14 @@ theorem exists_finset_isContagious_bestResponseStep_iff_progressiveStep {q : ℝ
     push Not at hq0
     classical
     let closedNbhd : Finset V := S ∪ S.biUnion fun v => G.neighborFinset v
-    have hreach : ∀ w ∈ closedNbhd, ∃ k, w ∈ (progressiveStep G q)^[k] (S : Set V) := by
-      intro w _
-      obtain ⟨k, hk⟩ := hS w
-      exact ⟨k, hk k le_rfl⟩
+    have hreach : ∀ w ∈ closedNbhd, ∃ k, w ∈ (progressiveStep G q)^[k] (S : Set V) :=
+      fun w _ => (hS w).imp fun k hk => hk k le_rfl
     choose f hf using hreach
-    let ℓ : ℕ := closedNbhd.attach.sup fun x => f x.1 x.2
+    let ℓ : ℕ := closedNbhd.attach.sup fun x => f x.val x.property
     have hclosed : (closedNbhd : Set V) ⊆ (progressiveStep G q)^[ℓ] (S : Set V) := by
       intro w hw
-      have hle : f w hw ≤ ℓ := Finset.le_sup (f := fun x : {x // x ∈ closedNbhd} => f x.1 x.2)
+      have hle : f w hw ≤ ℓ :=
+        Finset.le_sup (f := fun x : {x // x ∈ closedNbhd} => f x.val x.property)
         (Finset.mem_attach closedNbhd ⟨w, hw⟩)
       exact progressiveStep_iterate_mono G q (S : Set V) hle (hf w hw)
     have hstep_eq : ∀ j, ℓ ≤ j →
@@ -617,16 +563,11 @@ theorem exists_finset_isContagious_bestResponseStep_iff_progressiveStep {q : ℝ
           bestResponseStep G q ((progressiveStep G q)^[j] (S : Set V)) := by
       intro j hj
       rw [progressiveStep_iterate_succ]
-      apply Set.union_eq_right.mpr
-      intro v hv
-      rw [mem_bestResponseStep_iff]
-      have hnb : G.neighborSet v ⊆ (progressiveStep G q)^[j] (S : Set V) := by
-        intro u hu
-        have hucl : u ∈ closedNbhd :=
-          Finset.mem_union_right _
-            (Finset.mem_biUnion.mpr ⟨v, hv, (G.mem_neighborFinset v u).mpr hu⟩)
-        exact progressiveStep_iterate_mono G q (S : Set V) hj (hclosed hucl)
-      rw [Set.inter_eq_left.mpr hnb, ncard_neighborSet_eq_degree]
+      refine Set.union_eq_right.mpr fun v hv => ?_
+      have hnb : G.neighborSet v ⊆ (progressiveStep G q)^[j] (S : Set V) := fun u hu =>
+        progressiveStep_iterate_mono G q (S : Set V) hj (hclosed (Finset.mem_union_right _
+          (Finset.mem_biUnion.mpr ⟨v, hv, (G.mem_neighborFinset v u).mpr hu⟩)))
+      rw [mem_bestResponseStep_iff, Set.inter_eq_left.mpr hnb, ncard_neighborSet_eq_degree]
       exact mul_le_of_le_one_left (Nat.cast_nonneg _) hq
     have hTfin : ((progressiveStep G q)^[ℓ] (S : Set V) \ {v | G.IsIsolated v}).Finite :=
       progressiveStep_iterate_sdiff_isolated_finite G hq0 S ℓ
@@ -642,14 +583,13 @@ theorem exists_finset_isContagious_bestResponseStep_iff_progressiveStep {q : ℝ
             bestResponseStep_sdiff_isolated]
           exact (hstep_eq ℓ le_rfl).symm
       | succ m ih =>
-          rw [Function.iterate_succ_apply', ih, ← hstep_eq (ℓ + m + 1) (by omega)]
-          rfl
+          have hle_m : ℓ ≤ ℓ + m + 1 := by omega
+          rw [Function.iterate_succ_apply', ih, ← hstep_eq (ℓ + m + 1) hle_m]; rfl
     refine ⟨T, fun w => ?_⟩
     obtain ⟨k, hk⟩ := hS w
     refine ⟨k + 1, fun j hj => ?_⟩
     obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hj
-    have hjm : m + (k + 1) = (m + k) + 1 := by omega
-    rw [hjm, hiter (m + k)]
+    rw [← Nat.add_assoc, hiter (m + k)]
     exact hk (ℓ + (m + k) + 1) (by omega)
 
 /-- Progressive and nonprogressive contagion have the exact same contagion threshold on every
@@ -658,12 +598,8 @@ theorem contagionThreshold_eq_sSup_progressive :
     contagionThreshold G =
       sSup {q ∈ Set.Icc (0 : ℝ) 1 |
         ∃ S : Finset V, IsContagious (progressiveStep G q) (S : Set V)} := by
-  unfold contagionThreshold
-  congr 1
-  ext q
-  simp only [Set.mem_ofPred_eq, and_congr_right_iff]
-  intro hq
-  exact exists_finset_isContagious_bestResponseStep_iff_progressiveStep G hq.2
+  exact congrArg sSup (Set.ext fun _ => and_congr_right fun hq =>
+    exists_finset_isContagious_bestResponseStep_iff_progressiveStep G hq.2)
 
 /-! ## Theorem 24.2: Morris's 1/2 contagion threshold bound -/
 
@@ -675,22 +611,12 @@ private def edgeBoundaryCard [DecidableEq V] (X : Finset V) : ℕ :=
 private theorem sum_card_inter_neighborFinset_comm [DecidableEq V] (X D : Finset V) :
     ∑ v ∈ X, (G.neighborFinset v ∩ D).card = ∑ u ∈ D, (G.neighborFinset u ∩ X).card := by
   classical
-  have hlhs : ∑ v ∈ X, (G.neighborFinset v ∩ D).card =
-      ∑ v ∈ X, ∑ u ∈ D, if G.Adj v u then 1 else 0 := by
-    refine Finset.sum_congr rfl fun v _ => ?_
-    rw [← Finset.card_filter]
-    congr 1
-    ext u
-    simp only [Finset.mem_inter, SimpleGraph.mem_neighborFinset, Finset.mem_filter, and_comm]
-  have hrhs : ∑ u ∈ D, (G.neighborFinset u ∩ X).card =
-      ∑ u ∈ D, ∑ v ∈ X, if G.Adj v u then 1 else 0 := by
-    refine Finset.sum_congr rfl fun u _ => ?_
-    rw [← Finset.card_filter]
-    congr 1
+  have hbelow (u : V) : X.bipartiteBelow G.Adj u = G.neighborFinset u ∩ X := by
     ext v
-    simp only [Finset.mem_inter, SimpleGraph.mem_neighborFinset, Finset.mem_filter,
-      SimpleGraph.adj_comm, and_comm]
-  rw [hlhs, hrhs, Finset.sum_comm]
+    simp [G.adj_comm v u, and_comm]
+  simpa only [hbelow, Finset.bipartiteAbove, ← SimpleGraph.mem_neighborFinset,
+    Finset.filter_mem_eq_inter, Finset.inter_comm] using
+    Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (s := X) (t := D) G.Adj
 
 private theorem edgeBoundaryCard_union_add [DecidableEq V] {X D : Finset V} (hdisj : Disjoint X D) :
     edgeBoundaryCard G (X ∪ D) + ∑ u ∈ D, (G.neighborFinset u ∩ X).card =
@@ -699,39 +625,21 @@ private theorem edgeBoundaryCard_union_add [DecidableEq V] {X D : Finset V} (hdi
   rw [Finset.sum_union hdisj, ← sum_card_inter_neighborFinset_comm G X D]
   have hsplit : ∀ v ∈ X,
       (G.neighborFinset v \ (X ∪ D)).card + (G.neighborFinset v ∩ D).card =
-        (G.neighborFinset v \ X).card := by
-    intro v _
-    have hdisj' : Disjoint (G.neighborFinset v \ (X ∪ D)) (G.neighborFinset v ∩ D) := by
-      rw [Finset.disjoint_left]
-      intro w hw1 hw2
-      simp only [Finset.mem_sdiff, Finset.mem_union, Finset.mem_inter] at hw1 hw2
-      exact hw1.2 (Or.inr hw2.2)
-    rw [← Finset.card_union_of_disjoint hdisj']
-    congr 1
-    ext w
-    simp only [Finset.mem_union, Finset.mem_sdiff, Finset.mem_inter]
-    constructor
-    · rintro (⟨hnb, hnot⟩ | ⟨hnb, hwD⟩)
-      · exact ⟨hnb, fun hwX => hnot (Or.inl hwX)⟩
-      · exact ⟨hnb, Finset.disjoint_right.mp hdisj hwD⟩
-    · rintro ⟨hnb, hnotX⟩
-      by_cases hwD : w ∈ D
-      · exact Or.inr ⟨hnb, hwD⟩
-      · exact Or.inl ⟨hnb, fun h => h.elim hnotX hwD⟩
-  have hsum_split :
-      (∑ v ∈ X, (G.neighborFinset v \ (X ∪ D)).card) + ∑ v ∈ X, (G.neighborFinset v ∩ D).card =
-        ∑ v ∈ X, (G.neighborFinset v \ X).card := by
-    rw [← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl hsplit
+        (G.neighborFinset v \ X).card := fun v _ => by
+    have hdisj' : Disjoint (G.neighborFinset v ∩ D) X :=
+      hdisj.symm.mono_left Finset.inter_subset_right
+    simpa only [sdiff_sdiff_left, Finset.sdiff_inter_right_comm,
+      Finset.sdiff_eq_self_of_disjoint hdisj'] using
+      Finset.card_sdiff_add_card_inter (G.neighborFinset v \ X) D
+  have := Finset.sum_congr rfl hsplit
+  rw [Finset.sum_add_distrib] at this
   omega
 
 private theorem progressiveStep_iterate_finite {q : ℝ} (hq0 : 0 < q)
     (hdeg : ∀ v, 0 < G.degree v) (S : Finset V) (n : ℕ) :
     ((progressiveStep G q)^[n] (S : Set V)).Finite := by
-  have hiso : {v : V | G.IsIsolated v} = ∅ := by
-    ext v
-    simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
-    exact (G.degree_pos v).mp (hdeg v)
+  have hiso : {v : V | G.IsIsolated v} = ∅ :=
+    Set.eq_empty_iff_forall_notMem.2 fun v => (G.degree_pos v).mp (hdeg v)
   have h := progressiveStep_iterate_sdiff_isolated_finite G hq0 S n
   rwa [hiso, Set.sdiff_empty] at h
 
@@ -746,10 +654,9 @@ theorem not_isContagious_progressiveStep_of_half_lt [Infinite V]
   let Sfin : ℕ → Finset V := fun j => (progressiveStep_iterate_finite G hq0 hdeg S j).toFinset
   have hSfin_coe : ∀ j, (Sfin j : Set V) = (progressiveStep G q)^[j] (S : Set V) :=
     fun j => (progressiveStep_iterate_finite G hq0 hdeg S j).coe_toFinset
-  have hSfin_sub : ∀ j, Sfin j ⊆ Sfin (j + 1) := by
-    intro j
-    rw [← Finset.coe_subset, hSfin_coe, hSfin_coe]
-    exact progressiveStep_iterate_mono G q (S : Set V) (Nat.le_succ j)
+  have hSfin_sub : ∀ j, Sfin j ⊆ Sfin (j + 1) := fun j => by
+    simpa only [← Finset.coe_subset, hSfin_coe] using
+      progressiveStep_iterate_mono G q (S : Set V) (Nat.le_succ j)
   have hdec : ∀ j, Sfin j ≠ Sfin (j + 1) →
       edgeBoundaryCard G (Sfin (j + 1)) < edgeBoundaryCard G (Sfin j) := by
     intro j hne
@@ -757,47 +664,29 @@ theorem not_isContagious_progressiveStep_of_half_lt [Infinite V]
     let D := Sfin (j + 1) \ Sfin j
     have hdisj : Disjoint X D := Finset.disjoint_sdiff
     have hunion : X ∪ D = Sfin (j + 1) := Finset.union_sdiff_of_subset (hSfin_sub j)
-    have hDne : D.Nonempty := by
-      rw [Finset.nonempty_iff_ne_empty]
-      intro hemp
-      apply hne
-      rw [← hunion, hemp, Finset.union_empty]
+    have hDne : D.Nonempty :=
+      Finset.ne_empty_iff_nonempty.1 fun hemp => hne (by rw [← hunion, hemp, Finset.union_empty])
     have hlt_each : ∀ u ∈ D,
         (G.neighborFinset u \ (X ∪ D)).card < (G.neighborFinset u ∩ X).card := by
       intro u hu
       have huD : u ∈ Sfin (j + 1) ∧ u ∉ Sfin j := Finset.mem_sdiff.mp hu
-      have hmem_succ : u ∈ (progressiveStep G q)^[j + 1] (S : Set V) := by
-        rw [← hSfin_coe]
-        exact huD.1
-      have hnot_j : u ∉ (progressiveStep G q)^[j] (S : Set V) := by
-        rw [← hSfin_coe]
-        exact huD.2
-      rw [Function.iterate_succ_apply', progressiveStep] at hmem_succ
-      have hbr : u ∈ bestResponseStep G q ((progressiveStep G q)^[j] (S : Set V)) :=
-        hmem_succ.resolve_left hnot_j
-      rw [mem_bestResponseStep_iff, ← hSfin_coe] at hbr
-      have hncard : (G.neighborSet u ∩ (X : Set V)).ncard = (G.neighborFinset u ∩ X).card := by
-        rw [← G.coe_neighborFinset, ← Finset.coe_inter, Set.ncard_coe_finset]
-      rw [hncard] at hbr
+      have hbr : u ∈ bestResponseStep G q ((progressiveStep G q)^[j] (S : Set V)) := by
+        have h1 : u ∈ (progressiveStep G q)^[j + 1] (S : Set V) := hSfin_coe (j + 1) ▸ huD.1
+        rw [Function.iterate_succ_apply', progressiveStep] at h1
+        exact h1.resolve_left (hSfin_coe j ▸ huD.2)
+      rw [mem_bestResponseStep_iff, ← hSfin_coe, ← G.coe_neighborFinset, ← Finset.coe_inter,
+        Set.ncard_coe_finset] at hbr
       have hdu : 0 < (G.degree u : ℝ) := Nat.cast_pos.mpr (hdeg u)
-      have hmaj_real : (G.degree u : ℝ) < 2 * ((G.neighborFinset u ∩ X).card : ℝ) := by
-        have hhalf : (1 / 2 : ℝ) * (G.degree u : ℝ) < q * (G.degree u : ℝ) :=
-          mul_lt_mul_of_pos_right hq hdu
-        linarith
       have hmaj : G.degree u < 2 * (G.neighborFinset u ∩ X).card := by
-        exact_mod_cast hmaj_real
-      have hdisj_nb : Disjoint (G.neighborFinset u ∩ X) (G.neighborFinset u \ (X ∪ D)) := by
-        rw [Finset.disjoint_left]
-        intro w hw1 hw2
-        simp only [Finset.mem_inter, Finset.mem_sdiff, Finset.mem_union] at hw1 hw2
-        exact hw2.2 (Or.inl hw1.2)
-      have hsub_nb :
-          (G.neighborFinset u ∩ X) ∪ (G.neighborFinset u \ (X ∪ D)) ⊆ G.neighborFinset u :=
-        Finset.union_subset Finset.inter_subset_left Finset.sdiff_subset
+        have := mul_lt_mul_of_pos_right hq hdu
+        exact_mod_cast (by linarith : (G.degree u : ℝ) < 2 * ((G.neighborFinset u ∩ X).card : ℝ))
+      have hdisj_nb : Disjoint (G.neighborFinset u ∩ X) (G.neighborFinset u \ (X ∪ D)) :=
+        Finset.disjoint_left.2 fun w hw1 hw2 =>
+          (Finset.mem_sdiff.1 hw2).2 (Finset.mem_union_left _ (Finset.mem_inter.1 hw1).2)
       have hcard_le :
           (G.neighborFinset u ∩ X).card + (G.neighborFinset u \ (X ∪ D)).card ≤ G.degree u := by
         rw [← Finset.card_union_of_disjoint hdisj_nb, ← G.card_neighborFinset_eq_degree]
-        exact Finset.card_le_card hsub_nb
+        exact Finset.card_le_card (Finset.union_subset Finset.inter_subset_left Finset.sdiff_subset)
       omega
     have hsum_lt :
         ∑ u ∈ D, (G.neighborFinset u \ (X ∪ D)).card < ∑ u ∈ D, (G.neighborFinset u ∩ X).card :=
@@ -808,57 +697,44 @@ theorem not_isContagious_progressiveStep_of_half_lt [Infinite V]
       edgeBoundaryCard G (Sfin j) + ∑ u ∈ D, (G.neighborFinset u \ Sfin (j + 1)).card at heq
     omega
   have hstop : ∃ k, Sfin k = Sfin (k + 1) := by
-    by_contra hno
-    push Not at hno
+    by_contra! hno
     have hbound : ∀ n, edgeBoundaryCard G (Sfin n) + n ≤ edgeBoundaryCard G (Sfin 0) := by
       intro n
       induction n with
       | zero => omega
-      | succ n ih =>
-          have hlt := hdec n (hno n)
-          omega
-    have := hbound (edgeBoundaryCard G (Sfin 0) + 1)
-    omega
+      | succ n ih => linarith [hdec n (hno n)]
+    linarith [hbound (edgeBoundaryCard G (Sfin 0) + 1)]
   obtain ⟨k, hk⟩ := hstop
   have hconst : ∀ m, (progressiveStep G q)^[k + m] (S : Set V) = (Sfin k : Set V) := by
     intro m
     induction m with
     | zero => exact (hSfin_coe k).symm
     | succ m ih =>
-        have hstep : (progressiveStep G q)^[k + 1] (S : Set V) =
-            (progressiveStep G q)^[k] (S : Set V) := by
-          rw [← hSfin_coe, ← hSfin_coe, hk]
-        rw [← Nat.add_assoc, Function.iterate_succ_apply', ih, hSfin_coe,
-          ← Function.iterate_succ_apply' (progressiveStep G q) k (S : Set V), hstep, ← hSfin_coe]
+        rw [← Nat.add_assoc, Function.iterate_succ_apply', ih, hSfin_coe k,
+          ← Function.iterate_succ_apply' (progressiveStep G q) k (S : Set V),
+          ← hSfin_coe (k + 1), ← hSfin_coe k, hk]
   intro hcont
   obtain ⟨w, hw⟩ := Set.Infinite.exists_notMem_finset Set.infinite_univ (Sfin k)
   obtain ⟨k', hk'⟩ := hcont w
-  have hwmem : w ∈ (progressiveStep G q)^[k + k'] (S : Set V) := hk' (k + k') (Nat.le_add_left k' k)
-  rw [hconst k'] at hwmem
-  exact hw.2 hwmem
+  exact hw.2 (hconst k' ▸ hk' (k + k') (Nat.le_add_left k' k) : w ∈ (Sfin k : Set V))
 
 /-- **Theorem 24.2 (nonprogressive form)** ([Kleinberg2007], Section 24.2, p. 618; [Morris2000]):
 on any infinite locally finite graph with no isolated vertices, no finite set is contagious for
 `bestResponseStep G q` whenever `q > 1 / 2`. -/
 theorem not_isContagious_bestResponseStep_of_half_lt [Infinite V]
     (hdeg : ∀ v, 0 < G.degree v) {q : ℝ} (hq : 1 / 2 < q) (S : Finset V) :
-    ¬ IsContagious (bestResponseStep G q) (S : Set V) := by
-  intro hcont
-  apply not_isContagious_progressiveStep_of_half_lt G hdeg hq S
-  intro w
-  obtain ⟨k, hk⟩ := hcont w
-  exact ⟨k, fun j hj =>
-    bestResponseStep_iterate_subset_progressiveStep_iterate G q S j (hk j hj)⟩
+    ¬ IsContagious (bestResponseStep G q) (S : Set V) :=
+  fun hcont => not_isContagious_progressiveStep_of_half_lt G hdeg hq S fun w =>
+    (hcont w).imp fun _ hk j hj =>
+      bestResponseStep_iterate_subset_progressiveStep_iterate G q S j (hk j hj)
 
 /-- **Theorem 24.2** ([Kleinberg2007], Section 24.2, p. 618; [Morris2000]):
 the contagion threshold of any infinite locally finite graph with no isolated vertices is at most
 `1 / 2`. -/
 theorem contagionThreshold_le_half [Infinite V] (hdeg : ∀ v, 0 < G.degree v) :
     contagionThreshold G ≤ 1 / 2 := by
-  refine csSup_le (contagionSet_nonempty G) fun q hq => ?_
-  by_contra hlt
-  push Not at hlt
-  obtain ⟨S, hS⟩ := hq.2
+  refine csSup_le (contagionSet_nonempty G) fun q ⟨_, S, hS⟩ => ?_
+  by_contra! hlt
   exact not_isContagious_bestResponseStep_of_half_lt G hdeg hlt S hS
 
 end Dynamics
@@ -899,19 +775,10 @@ theorem intPathGraph_connected : intPathGraph.Connected := by
     intro a n
     induction n with
     | zero => simp only [Nat.cast_zero, add_zero, SimpleGraph.Reachable.refl]
-    | succ n ih =>
-        refine ih.trans (SimpleGraph.Adj.reachable ?_)
-        rw [intPathGraph_adj_iff]
-        left
-        omega
+    | succ n ih => exact ih.trans (SimpleGraph.Adj.reachable (Or.inl (by omega)))
   by_cases hxy : x ≤ y
-  · have heq : x + (y - x).toNat = y := by omega
-    rw [← heq]
-    exact hstep x (y - x).toNat
-  · have heq : y + (x - y).toNat = x := by omega
-    refine SimpleGraph.Reachable.symm ?_
-    rw [← heq]
-    exact hstep y (x - y).toNat
+  · exact (by omega : x + (y - x).toNat = y) ▸ hstep x (y - x).toNat
+  · exact ((by omega : y + (x - y).toNat = x) ▸ hstep y (x - y).toNat).symm
 
 private theorem mem_bestResponseStep_intPathGraph_half_iff (S : Set ℤ) (x : ℤ) :
     x ∈ bestResponseStep intPathGraph (1 / 2) S ↔ x - 1 ∈ S ∨ x + 1 ∈ S := by
@@ -920,25 +787,9 @@ private theorem mem_bestResponseStep_intPathGraph_half_iff (S : Set ℤ) (x : �
       1 ≤ (intPathGraph.neighborSet x ∩ S).ncard := by
     norm_num
   rw [hcard, Nat.one_le_iff_ne_zero, ← Nat.pos_iff_ne_zero,
-    Set.ncard_pos ((intPathGraph.neighborSet x).toFinite.subset Set.inter_subset_left)]
-  constructor
-  · rintro ⟨y, hy1, hy2⟩
-    have hmem : y ∈ ({x - 1, x + 1} : Finset ℤ) := by
-      rw [← intPathGraph_neighborFinset, SimpleGraph.mem_neighborFinset]
-      exact hy1
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hmem
-    rcases hmem with rfl | rfl
-    · exact Or.inl hy2
-    · exact Or.inr hy2
-  · rintro (h | h)
-    · refine ⟨x - 1, ?_, h⟩
-      rw [SimpleGraph.mem_neighborSet, intPathGraph_adj_iff]
-      right
-      omega
-    · refine ⟨x + 1, ?_, h⟩
-      rw [SimpleGraph.mem_neighborSet, intPathGraph_adj_iff]
-      left
-      omega
+    Set.ncard_pos ((intPathGraph.neighborSet x).toFinite.subset Set.inter_subset_left),
+    ← intPathGraph.coe_neighborFinset, intPathGraph_neighborFinset]
+  simp [Set.Nonempty, or_and_right, exists_or]
 
 /-- On `intPathGraph` at threshold `q = 1 / 2`, one nonprogressive step expands any integer
 interval `[a, b]` with at least two vertices (`a < b`) to `[a - 1, b + 1]`
@@ -967,14 +818,11 @@ theorem isContagious_intPathGraph_half_pair :
     | succ k ih =>
         rw [Function.iterate_succ_apply', ih,
           bestResponseStep_intPathGraph_half_Icc (by omega : -(k : ℤ) < 1 + (k : ℤ))]
-        ext x
-        simp only [Set.mem_Icc]
-        omega
+        push_cast
+        exact congrArg₂ Set.Icc (by ring) (by ring)
   rw [hpair]
-  intro w
-  refine ⟨w.natAbs, fun j hj => ?_⟩
-  rw [hiter j, Set.mem_Icc]
-  omega
+  refine fun w => ⟨w.natAbs, fun j hj => ?_⟩
+  rw [hiter j, Set.mem_Icc]; omega
 
 /-- On `intPathGraph` at `q = 1 / 2`, starting from a single node `{0}` produces the
 parity-alternating sets `{x | -k ≤ x ≤ k ∧ x % 2 = k % 2}` at step `k`. -/
@@ -1017,10 +865,6 @@ theorem isContagious_progressiveStep_intPathGraph_half_singleton :
     simp only [progressiveStep, Set.mem_union, mem_bestResponseStep_intPathGraph_half_iff,
       Set.mem_Icc]
     omega
-  have h0 : ({0} : Set ℤ) = Set.Icc (0 : ℤ) 0 := by
-    ext x
-    simp only [Set.mem_singleton_iff, Set.mem_Icc]
-    omega
   have hiter : ∀ k : ℕ,
       (progressiveStep intPathGraph (1 / 2))^[k] (Set.Icc (0 : ℤ) 0) =
         Set.Icc (-(k : ℤ)) (k : ℤ) := by
@@ -1029,21 +873,17 @@ theorem isContagious_progressiveStep_intPathGraph_half_singleton :
     | zero => simp only [Function.iterate_zero_apply, Nat.cast_zero, neg_zero]
     | succ k ih =>
         rw [Function.iterate_succ_apply', ih, hstep _ _ (by omega)]
-        ext x
-        simp only [Set.mem_Icc]
-        omega
-  rw [h0]
-  intro w
-  refine ⟨w.natAbs, fun j hj => ?_⟩
-  rw [hiter j, Set.mem_Icc]
-  omega
+        push_cast
+        exact congrArg₂ Set.Icc (by ring) (by ring)
+  rw [← Set.Icc_self (0 : ℤ)]
+  refine fun w => ⟨w.natAbs, fun j hj => ?_⟩
+  rw [hiter j, Set.mem_Icc]; omega
 
 /-- **Tightness of Theorem 24.2** ([Kleinberg2007], Section 24.2, p. 616):
 the contagion threshold of the two-way infinite path on `ℤ` is exactly `1 / 2`. -/
-theorem contagionThreshold_intPathGraph : contagionThreshold intPathGraph = 1 / 2 := by
-  refine le_antisymm ?_ ?_
-  · exact contagionThreshold_le_half intPathGraph (fun x => by rw [intPathGraph_degree]; omega)
-  · exact le_contagionThreshold intPathGraph (by norm_num) (by norm_num) {0, 1}
-      isContagious_intPathGraph_half_pair
+theorem contagionThreshold_intPathGraph : contagionThreshold intPathGraph = 1 / 2 :=
+  le_antisymm (contagionThreshold_le_half intPathGraph fun x => by simp)
+    (le_contagionThreshold intPathGraph (by norm_num) (by norm_num) {0, 1}
+      isContagious_intPathGraph_half_pair)
 
 end Cslib.GameTheory.Network

@@ -6,7 +6,7 @@ Authors: Erik Demaine
 
 -- upstream: candidate
 
-import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.DiskContacts
 
 /-! # Original cyclic CSP argument-order regression cases -/
 
@@ -28,6 +28,14 @@ example : verifyRotationCertificate ([⟨(), [7, 7, 7]⟩] : CSP Unit ℕ)
     ⟨[4, 3, 0, 5, 2, 1]⟩ = true := by decide
 example : argumentPositions ([⟨(), [7, 7, 7]⟩] : CSP Unit ℕ) =
     [(0, 0), (0, 1), (0, 2)] := by decide
+
+-- The nullary constraint is isolated, while the repeated ternary scope has three ports.
+private def repeatedWithNullary : CSP Unit ℕ := [⟨(), []⟩, ⟨(), [7, 7, 7]⟩]
+
+example : ∃ (D : Graph.ContinuousDrawing (incidenceGraph repeatedWithNullary))
+    (_ : D.IsEmbedding) (cuts : D.DiskCuts), RespectsArgumentOrderAtCuts cuts := by
+  apply (exists_bounded_rotationCertificate_iff_exists_ordered_diskCuts repeatedWithNullary).mp
+  exact ⟨⟨[4, 3, 0, 5, 2, 1]⟩, by decide, by decide⟩
 
 -- Identical constraint records remain distinct constraint vertices.
 example : verifyRotationCertificate ([⟨(), [7]⟩, ⟨(), [7]⟩] : CSP Unit ℕ)

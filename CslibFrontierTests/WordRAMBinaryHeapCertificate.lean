@@ -29,24 +29,10 @@ private def sampleClient : (indexedMinPQSpec 4 20).Client (Option (Fin 4 × ℕ)
 
 private def outsideMemory (a : ℕ) : ℕ := if a = 100 then 7 else 0
 
-private def initial : Data Program.registers :=
-  ⟨fun i => if i = Program.code.frontierReg then 10 else
-    if i = Program.code.nReg then 4 else 0, outsideMemory⟩
-
-private theorem initial_bounded : initial.Bounded 10 := by
-  constructor
-  · intro i
-    dsimp only [initial]
-    split_ifs <;> decide
-  · intro a
-    change Fits 10 (outsideMemory a)
-    unfold outsideMemory
-    split <;> decide
-
 -- The same source client as the legacy regression, using the replacement fixed program.
 example :
     ∃ y₀ y traces,
-      ExecWithin 10 Program.code.initFresh initial y₀
+      ExecWithin 10 Program.code.initFresh ⟨Program.code.initRegs 4 10, outsideMemory⟩ y₀
         (2 * Initialize.realizes_reserve.factor + Initialize.realizes_metadata.factor) ∧
       y₀.mem 100 = 7 ∧
       (certificate (n := 4) (base := 10) (show Fits 10 (10 + space 4) by decide)
@@ -58,16 +44,15 @@ example :
             (IndexedMinPQ.empty 4) sampleClient) := by
   have hS : Fits 10 (10 + space 4) := by decide
   have hK : Fits 10 20 := by decide
-  have hfront : initial.regs Program.code.frontierReg = 10 := by
-    simp only [initial, ite_true]
-  have hn : initial.regs Program.code.nReg = 4 := by
-    simp only [initial, ite_eq_right Program.code.nReg_ne_frontier, ite_true]
-  have hz : ∀ a, (Block.mk 10 (space 4)).Owns a → initial.mem a = 0 := by
+  have hm : ∀ a, Fits 10 (outsideMemory a) := fun a => by unfold outsideMemory; split <;> decide
+  have hz : ∀ a, (Block.mk 10 (space 4)).Owns a → outsideMemory a = 0 := by
     intro a ha
     have hne : a ≠ 100 := by dsimp only [Block.Owns, space] at ha; omega
-    simp only [initial, outsideMemory, ite_eq_right hne]
-  obtain ⟨y₀, he, hm, _, hr₀⟩ := Representation.initFresh_rep
-    (show Fits 10 4 by decide) hK initial initial_bounded hfront hn hS hz
+    simp only [outsideMemory, ite_eq_right hne]
+  obtain ⟨y₀, he, hm', _, hr₀⟩ := Representation.initFresh_rep
+    (show Fits 10 4 by decide) hK ⟨Program.code.initRegs 4 10, outsideMemory⟩
+    (Program.code.initRegs_bounded (by decide) (by decide) hm)
+    (Program.code.initRegs_frontierReg 4 10) (Program.code.initRegs_nReg 4 10) hS hz
   have hhist : (indexedMinPQSpec 4 20).clientHistory (IndexedMinPQ.empty 4) sampleClient =
       [.insert 2 8, .insert 1 8, .decreaseKey 2 0, .extractMin] := rfl
   have hv : (indexedMinPQSpec 4 20).ValidHistory (IndexedMinPQ.empty 4)
@@ -79,7 +64,7 @@ example :
   obtain ⟨y, traces, hex, _, hcost⟩ := run_client_bound hS hK sampleClient hr₀ hv
   rw [hres] at hex
   refine ⟨y₀, y, traces, he, ?_, (certificate_rep_iff hS hK _ _).mpr hr₀, hex, hcost⟩
-  rw [hm]
+  rw [hm']
   rfl
 
 /-- Lookup reads the retained first payload slot, independently of the extraction-key slot. -/
@@ -111,6 +96,54 @@ example (regs : Fin Program.registers → ℕ)
 -- The domain is meaningful: decreasing an absent handle is not an admissible history.
 example : ¬(indexedMinPQSpec 4 20).ValidHistory (IndexedMinPQ.empty 4) [.decreaseKey 2 0] := by
   simp [IndexedMinPQ.valid, IndexedMinPQ.empty]
+
+/-- Non-vacuity of `BinaryHeap.Native.run_ops_exact_fresh` and `run_ops_exact_reusable` sharing
+`PQCode.RunsOps` and `IndexedMinPQ.num*` with `FibonacciHeap`. -/
+example :
+    let ops : List (IndexedMinPQ.Op 4) :=
+      [.insert 2 8, .insert 1 8, .decreaseKey 2 0, .getKey 2, .extractMin, .isEmpty]
+    (∃ pc₀ x₀ t_init z t_ops,
+      Runs 10 Program.code.initFreshProg ⟨0, ⟨Program.code.initRegs 4 10, outsideMemory⟩⟩
+        ⟨pc₀, x₀⟩ t_init ∧
+      (∃ out, step 10 Program.code.initFreshProg ⟨pc₀, x₀⟩ = .halt out) ∧
+      Program.code.RunsOps (K_max := 20) (space 4) 10 10 (IndexedMinPQ.empty 4) x₀ ops z t_ops ∧
+      x₀.mem 100 = 7 ∧
+      t_ops ≤ 146 * Backend.factor Program.family + 54) ∧
+    (∃ pc₀ x₀ t_init z t_ops,
+      Runs 10 Program.code.initClearProg ⟨0, ⟨Program.code.initRegs 4 10, fun _ => 77⟩⟩
+        ⟨pc₀, x₀⟩ t_init ∧
+      (∃ out, step 10 Program.code.initClearProg ⟨pc₀, x₀⟩ = .halt out) ∧
+      Program.code.RunsOps (K_max := 20) (space 4) 10 10 (IndexedMinPQ.empty 4) x₀ ops z t_ops ∧
+      x₀.mem 100 = 77 ∧
+      t_ops ≤ 146 * Backend.factor Program.family + 54) := by
+  intro ops
+  have hS : Fits 10 (10 + space 4) := by decide
+  have hK : Fits 10 20 := by decide
+  have hv : (indexedMinPQSpec 4 20).ValidHistory (IndexedMinPQ.empty 4) ops := by
+    simp [ops, StateTransitionSpec.ValidHistory, IndexedMinPQ.valid, IndexedMinPQ.step,
+      IndexedMinPQ.empty]
+  have hlog : Nat.log 2 4 = 2 := Nat.log_eq_of_pow_le_of_lt_pow (by decide) (by decide)
+  have hnot : 100 ∉ (Block.mk 10 (space 4)).footprint := by
+    rw [Block.mem_footprint, Block.Owns]; dsimp only [space]; omega
+  constructor
+  · have hm : ∀ a, Fits 10 (outsideMemory a) := fun a => by unfold outsideMemory; split <;> decide
+    have hz : ∀ a ∈ (Block.mk 10 (space 4)).footprint, outsideMemory a = 0 := by
+      intro a ha
+      rw [Block.mem_footprint, Block.Owns] at ha
+      have hne : a ≠ 100 := by dsimp only [space] at ha; omega
+      simp only [outsideMemory, ite_eq_right hne]
+    obtain ⟨pc₀, x₀, t_init, z, t_ops, hr₀, hh₀, hmod₀, hruns, _, ht_ops⟩ :=
+      run_ops_exact_fresh hS hK hm hz ops hv
+    refine ⟨pc₀, x₀, t_init, z, t_ops, hr₀, hh₀, hruns, hmod₀ 100 hnot, ?_⟩
+    simp only [ops, IndexedMinPQ.numQueries, IndexedMinPQ.numInserts,
+      IndexedMinPQ.numDecreaseKeys, IndexedMinPQ.numExtractMins, hlog] at ht_ops
+    omega
+  · obtain ⟨pc₀, x₀, t_init, z, t_ops, hr₀, hh₀, hmod₀, hruns, _, ht_ops⟩ :=
+      run_ops_exact_reusable hS hK (fun _ => show Fits 10 77 by decide) ops hv
+    refine ⟨pc₀, x₀, t_init, z, t_ops, hr₀, hh₀, hruns, hmod₀ 100 hnot, ?_⟩
+    simp only [ops, IndexedMinPQ.numQueries, IndexedMinPQ.numInserts,
+      IndexedMinPQ.numDecreaseKeys, IndexedMinPQ.numExtractMins, hlog] at ht_ops
+    omega
 
 end
 

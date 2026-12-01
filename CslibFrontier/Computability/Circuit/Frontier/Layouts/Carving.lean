@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.CappedCompres
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Coefficient
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Decompositions
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.OffMedian
+import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.UnionBound
@@ -241,6 +242,15 @@ private theorem ncard_straddle_split [Finite V] {G : Multigraph V E} (P : Set V)
   simp only [mem_union, mem_ofPred_eq]
   tauto
 
+open Classical in
+/-- Count incidences with edges in `S` either at the indexed vertices or at the edges. -/
+private theorem sum_ncard_incidence_inter {W : Type*} [Fintype W]
+    (G : Multigraph V E) (vertex : W → V) (S : Set E) [Fintype S] :
+    ∑ x, (G.incidenceSet (vertex x) ∩ S).ncard =
+      ∑ e ∈ S.toFinset, (Finset.univ.filter fun x => e ∈ G.incidenceSet (vertex x)).card := by
+  simpa only [coe_toFinset, Nat.cast_id, mul_one, Finset.sum_const, Nat.nsmul_eq_mul] using
+    Set.sum_ncard_inter_mul (fun x => G.incidenceSet (vertex x)) S.toFinset (fun _ => (1 : ℕ))
+
 /-- **Exact half-edge identity at threshold `t`.** On a loopless cubic multigraph,
 `2 * #{e | score e < t} + #{v ∈ lowSide | straddles t}` equals
 `3 * |lowSide| + #{v ∉ lowSide | straddles t}`. -/
@@ -275,27 +285,13 @@ private theorem two_mul_ncard_score_lt_eq [Finite V] [Finite E] {G : Multigraph 
   simp only [ofPred_mem_eq] at hsum
   have hdouble : (∑ v : V, {e ∈ G.incidenceSet v | score e < t}.ncard) =
       2 * {e : E | score e < t}.ncard := by
-    have h1 (v : V) : {e ∈ G.incidenceSet v | score e < t}.ncard =
-        (Finset.univ.filter fun e : E => (G.src e = v ∨ G.tgt e = v) ∧ score e < t).card := by
-      rw [← ncard_coe_finset]
-      congr 1; ext e; simp [mem_incidenceSet]
-    simp_rw [h1, Finset.card_filter]
-    rw [Finset.sum_comm]
-    have h2 (e : E) : (∑ x : V, if (G.src e = x ∨ G.tgt e = x) ∧ score e < t then 1 else 0) =
-        if score e < t then 2 else 0 := by
-      by_cases he : score e < t
-      · simp only [he, and_true, ↓reduceIte, ← Finset.card_filter]
-        have hpair : (Finset.univ.filter fun x : V => G.src e = x ∨ G.tgt e = x) =
-            {G.src e, G.tgt e} := by
-          ext x; simp [eq_comm]
-        rw [hpair, Finset.card_pair (hloop e)]
-      · simp [he]
-    simp_rw [h2]
-    rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, smul_eq_mul,
-      Nat.mul_comm]
-    congr 1
-    rw [← ncard_coe_finset]
-    congr 1; ext e; simp
+    let low := {e : E | score e < t}
+    change (∑ v : V, (G.incidenceSet v ∩ low).ncard) = 2 * low.ncard
+    rw [sum_ncard_incidence_inter G (fun v : V => v) low, ncard_eq_toFinset_card']
+    calc
+      _ = ∑ _e ∈ low.toFinset, 2 := Finset.sum_congr rfl fun e _ => by
+        rw [G.filter_incident_vertices, Finset.card_pair (hloop e)]
+      _ = _ := by rw [Finset.sum_const, Nat.nsmul_eq_mul, Nat.mul_comm]
   omega
 
 /-- Handshaking lemma on a finite loopless cubic multigraph: `2 * |E| = 3 * |V|`. -/
@@ -332,11 +328,11 @@ private theorem ncard_edgeCut_insert_add [Finite E] {G : Multigraph V E} (hloop 
   exact hu
 
 /-- **Greedy `1`-vertex flips.** Starting from any subset `A₀` of a finite loopless cubic
-multigraph `G` and any `0 ≤ μ ≤ 3 / 20`, repeatedly moving vertices with at least two incident cut
+multigraph `G` and any `μ ≤ 3 / 20`, repeatedly moving vertices with at least two incident cut
 edges to the opposite side yields `A*` such that both `A*` and `A*ᶜ` have at most one cut edge per
 vertex, without increasing `|G.edgeCut|`, `lyap μ G`, or `|X| + |G.edgeCut X|` on either side. -/
 private theorem exists_greedy_flipped [Finite V] [Finite E] {G : Multigraph V E}
-    (hloop : G.Loopless) (h3 : ∀ v, (G.incidenceSet v).ncard = 3) {μ : ℝ} (hμ0 : 0 ≤ μ)
+    (hloop : G.Loopless) (h3 : ∀ v, (G.incidenceSet v).ncard = 3) {μ : ℝ}
     (hμ : μ ≤ 3 / 20) (A₀ : Set V) :
     ∃ A : Set V,
       (G.edgeCut A).ncard ≤ (G.edgeCut A₀).ncard ∧
@@ -346,88 +342,40 @@ private theorem exists_greedy_flipped [Finite V] [Finite E] {G : Multigraph V E}
       (Aᶜ).ncard + (G.edgeCut A).ncard ≤ (A₀ᶜ).ncard + (G.edgeCut A₀).ncard ∧
       (∀ v ∈ A, (G.incidenceSet v ∩ G.edgeCut A).ncard ≤ 1) ∧
       (∀ v ∈ Aᶜ, (G.incidenceSet v ∩ G.edgeCut A).ncard ≤ 1) := by
-  classical
-  have := Fintype.ofFinite V
-  let Adm : Set (Finset V) := {F : Finset V |
-    let A : Set V := (F : Set V)
-    (G.edgeCut A).ncard ≤ (G.edgeCut A₀).ncard ∧
-    lyap μ G A ≤ lyap μ G A₀ ∧
-    lyap μ G Aᶜ ≤ lyap μ G A₀ᶜ ∧
-    A.ncard + (G.edgeCut A).ncard ≤ A₀.ncard + (G.edgeCut A₀).ncard ∧
-    (Aᶜ).ncard + (G.edgeCut A).ncard ≤ (A₀ᶜ).ncard + (G.edgeCut A₀).ncard}
-  have hA₀_mem : A₀.toFinset ∈ Adm := by
-    have hcoe : ((A₀.toFinset : Finset V) : Set V) = A₀ := Set.coe_toFinset A₀
-    dsimp only [Adm]
-    rw [mem_ofPred_eq]
-    simp only [hcoe]
-    exact ⟨le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
-  obtain ⟨F, hF, hmin⟩ :=
-    (measure fun F : Finset V => (G.edgeCut (F : Set V)).ncard).wf.has_min
-      Adm ⟨A₀.toFinset, hA₀_mem⟩
-  set A : Set V := (F : Set V)
-  obtain ⟨hb, hLA, hLAc, hsumA, hsumAc⟩ := hF
-  -- Flipping `v ∉ S` into `S` when `2 ≤ |inc(v) ∩ ∂S|` strictly decreases cut, `lyap`, and `|·|+b`.
+  -- `Le T S`: `T` is no worse than `S` in each of the five tracked quantities.
+  let Le (T S : Set V) : Prop :=
+    (G.edgeCut T).ncard ≤ (G.edgeCut S).ncard ∧ lyap μ G T ≤ lyap μ G S ∧
+      lyap μ G Tᶜ ≤ lyap μ G Sᶜ ∧ T.ncard + (G.edgeCut T).ncard ≤ S.ncard + (G.edgeCut S).ncard ∧
+      (Tᶜ).ncard + (G.edgeCut T).ncard ≤ (Sᶜ).ncard + (G.edgeCut S).ncard
+  have le_compl {S T : Set V} (h : Le T S) : Le Tᶜ Sᶜ := by
+    simp only [Le, compl_compl, G.edgeCut_compl]
+    exact ⟨h.1, h.2.2.1, h.2.1, h.2.2.2.2, h.2.2.2.1⟩
+  obtain ⟨A, hA, hmin⟩ := (measure fun S : Set V => (G.edgeCut S).ncard).wf.has_min
+    {S | Le S A₀} ⟨A₀, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
+  have hno {T : Set V} (hT : Le T A) (hlt : (G.edgeCut T).ncard < (G.edgeCut A).ncard) : False :=
+    hmin T ⟨hT.1.trans hA.1, hT.2.1.trans hA.2.1, hT.2.2.1.trans hA.2.2.1,
+      hT.2.2.2.1.trans hA.2.2.2.1, hT.2.2.2.2.trans hA.2.2.2.2⟩ hlt
+  -- Flipping `v ∉ S` into `S` when `2 ≤ |inc(v) ∩ ∂S|` strictly decreases the cut, keeping `Le`.
   have step_insert {S : Set V} {v : V} (hv : v ∉ S)
       (h2 : 2 ≤ (G.incidenceSet v ∩ G.edgeCut S).ncard) :
-      (G.edgeCut (insert v S)).ncard < (G.edgeCut S).ncard ∧
-      lyap μ G (insert v S) ≤ lyap μ G S ∧
-      lyap μ G (insert v S)ᶜ ≤ lyap μ G Sᶜ ∧
-      (insert v S).ncard + (G.edgeCut (insert v S)).ncard ≤ S.ncard + (G.edgeCut S).ncard ∧
-      ((insert v S)ᶜ).ncard + (G.edgeCut (insert v S)).ncard ≤
-        (Sᶜ).ncard + (G.edgeCut S).ncard := by
+      (G.edgeCut (insert v S)).ncard < (G.edgeCut S).ncard ∧ Le (insert v S) S := by
     have hcut := ncard_edgeCut_insert_add hloop h3 hv
-    have hlt_cut : (G.edgeCut (insert v S)).ncard + 1 ≤ (G.edgeCut S).ncard := by omega
-    have hcard_ins : (insert v S).ncard = S.ncard + 1 := ncard_insert_of_notMem hv (toFinite S)
-    have hcompl_eq : Sᶜ = insert v (insert v S)ᶜ := by
-      ext x; simp only [mem_compl_iff, mem_insert_iff]; by_cases hx : x = v <;> simp [hx, hv]
-    have hcard_compl : (Sᶜ).ncard = ((insert v S)ᶜ).ncard + 1 := by
-      rw [hcompl_eq, ncard_insert_of_notMem (by simp) (toFinite _)]
-    have hlt_real : ((G.edgeCut (insert v S)).ncard : ℝ) + 1 ≤ ((G.edgeCut S).ncard : ℝ) := by
-      exact_mod_cast hlt_cut
-    have hins_real : ((insert v S).ncard : ℝ) = (S.ncard : ℝ) + 1 := by exact_mod_cast hcard_ins
-    have hc_real : (((insert v S)ᶜ).ncard : ℝ) + 1 = ((Sᶜ).ncard : ℝ) := by
-      exact_mod_cast hcard_compl.symm
-    refine ⟨by omega, ?_, ?_, by omega, by omega⟩
-    · simp only [lyap, hins_real]
-      nlinarith
-    · simp only [lyap, G.edgeCut_compl]
-      nlinarith
-  refine ⟨A, hb, hLA, hLAc, hsumA, hsumAc, ?_, ?_⟩
-  · intro v hv
+    have hins : (insert v S).ncard = S.ncard + 1 := ncard_insert_of_notMem hv (toFinite S)
+    have hcompl : (Sᶜ).ncard = ((insert v S)ᶜ).ncard + 1 := by
+      rw [← ncard_insert_of_notMem (show v ∉ (insert v S)ᶜ by simp) (toFinite _)]
+      congr 1; ext x; by_cases hx : x = v <;> simp [hx, hv]
+    have hlt : ((G.edgeCut (insert v S)).ncard : ℝ) + 1 ≤ (G.edgeCut S).ncard := by
+      exact_mod_cast (by omega : (G.edgeCut (insert v S)).ncard + 1 ≤ (G.edgeCut S).ncard)
+    refine ⟨by omega, by omega, ?_, ?_, by omega, by omega⟩ <;>
+      simp only [lyap, G.edgeCut_compl, hins, hcompl, Nat.cast_add, Nat.cast_one] <;> nlinarith
+  refine ⟨A, hA.1, hA.2.1, hA.2.2.1, hA.2.2.2.1, hA.2.2.2.2, fun v hv => ?_, fun v hv => ?_⟩ <;>
     by_contra hgt
-    have h2 : 2 ≤ (G.incidenceSet v ∩ G.edgeCut Aᶜ).ncard := by
-      rw [G.edgeCut_compl]; omega
-    have hv_not : v ∉ Aᶜ := by simp [hv]
-    obtain ⟨hlt, hL1, hL2, hs1, hs2⟩ := step_insert hv_not h2
-    have hcompl : (insert v Aᶜ)ᶜ = (F.erase v : Set V) := by
-      ext x
-      simp only [A, mem_compl_iff, mem_insert_iff, Finset.mem_coe, Finset.mem_erase, not_or,
-        not_not, ne_eq]
-    let F' := F.erase v
-    have hA' : (F' : Set V) = (insert v Aᶜ)ᶜ := hcompl.symm
-    have hcut_eq : (G.edgeCut (F' : Set V)).ncard = (G.edgeCut (insert v Aᶜ)).ncard := by
-      rw [hA', G.edgeCut_compl]
-    have hlt' : (G.edgeCut (F' : Set V)).ncard < (G.edgeCut A).ncard := by
-      rw [hcut_eq]; rw [G.edgeCut_compl] at hlt; exact hlt
-    rw [compl_compl] at hL2 hs2
-    rw [G.edgeCut_compl] at hs1 hs2
-    refine hmin F' ⟨hlt'.le.trans hb, ?_, ?_, ?_, ?_⟩ hlt'
-    · rw [hA']; exact hL2.trans hLA
-    · rw [hA', compl_compl]; exact hL1.trans hLAc
-    · rw [hA', G.edgeCut_compl]; exact hs2.trans hsumA
-    · rw [hA', compl_compl, G.edgeCut_compl]; exact hs1.trans hsumAc
-  · intro v hv
-    by_contra hgt
-    have h2 : 2 ≤ (G.incidenceSet v ∩ G.edgeCut A).ncard := by omega
-    obtain ⟨hlt, hL1, hL2, hs1, hs2⟩ := step_insert hv h2
-    let F' := insert v F
-    have hA' : (F' : Set V) = insert v A := by simp [F', A]
-    have hlt' : (G.edgeCut (F' : Set V)).ncard < (G.edgeCut A).ncard := by rwa [hA']
-    refine hmin F' ⟨hlt'.le.trans hb, ?_, ?_, ?_, ?_⟩ hlt'
-    · rw [hA']; exact hL1.trans hLA
-    · rw [hA']; exact hL2.trans hLAc
-    · rw [hA']; exact hs1.trans hsumA
-    · rw [hA']; exact hs2.trans hsumAc
+  · obtain ⟨hlt, hle⟩ :=
+      step_insert (S := Aᶜ) (v := v) (by simpa using hv) (by rw [G.edgeCut_compl]; omega)
+    rw [G.edgeCut_compl] at hlt
+    exact hno (by simpa only [compl_compl] using le_compl hle) (by rwa [G.edgeCut_compl])
+  · obtain ⟨hlt, hle⟩ := step_insert hv (by omega)
+    exact hno hle hlt
 
 end GreedyFlips
 
@@ -604,10 +552,10 @@ boundary edges of `Y` whose `Y`-endpoint lies in `Y₁`. -/
 private theorem ncard_edgeCut_sub_eq {V E : Type*} [Finite E] {G : Multigraph V E} {Y Y₁ : Set V}
     (hY₁ : Y₁ ⊆ Y) :
     (G.edgeCut Y₁).ncard =
-      ((G.induce Y).edgeCut {x : Y | x.1 ∈ Y₁}).ncard +
+      ((G.induce Y).edgeCut {x : Y | x.val ∈ Y₁}).ncard +
         {e ∈ G.edgeCut Y | endIn G Y e ∈ Y₁}.ncard := by
   classical
-  set A := Subtype.val '' (G.induce Y).edgeCut {x : Y | x.1 ∈ Y₁}
+  set A := Subtype.val '' (G.induce Y).edgeCut {x : Y | x.val ∈ Y₁}
   set B := {e ∈ G.edgeCut Y | endIn G Y e ∈ Y₁}
   have hdisj : Disjoint A B := by
     refine disjoint_left.mpr ?_
@@ -657,21 +605,21 @@ private theorem induce_degree_and_handshake {V E : Type*} [Finite E]
     {G : Multigraph V E} (hloop : G.Loopless) (h3 : ∀ v, (G.incidenceSet v).ncard = 3)
     (X : Set V) [Fintype X] :
     (∀ x : X, ((G.induce X).incidenceSet x).ncard +
-        (G.incidenceSet x.1 ∩ G.edgeCut X).ncard = 3) ∧
+        (G.incidenceSet x.val ∩ G.edgeCut X).ncard = 3) ∧
       2 * Nat.card {e : E // G.src e ∈ X ∧ G.tgt e ∈ X} + (G.edgeCut X).ncard =
         3 * Nat.card X ∧
-      ∑ x : X, (G.incidenceSet x.1 ∩ G.edgeCut X).ncard = (G.edgeCut X).ncard := by
+      ∑ x : X, (G.incidenceSet x.val ∩ G.edgeCut X).ncard = (G.edgeCut X).ncard := by
   classical
   have := Fintype.ofFinite E
   have hpt (x : X) : ((G.induce X).incidenceSet x).ncard +
-      (G.incidenceSet x.1 ∩ G.edgeCut X).ncard = 3 := by
+      (G.incidenceSet x.val ∩ G.edgeCut X).ncard = 3 := by
     set A := Subtype.val '' (G.induce X).incidenceSet x
-    set B := G.incidenceSet x.1 ∩ G.edgeCut X
+    set B := G.incidenceSet x.val ∩ G.edgeCut X
     have hdisj : Disjoint A B := by
       refine disjoint_left.mpr ?_
       rintro _ ⟨⟨e, hs, ht⟩, -, rfl⟩ ⟨-, hcut⟩
       exact hcut (iff_of_true hs ht)
-    have hunion : A ∪ B = G.incidenceSet x.1 := by
+    have hunion : A ∪ B = G.incidenceSet x.val := by
       ext e
       constructor
       · rintro (⟨⟨e, hs, ht⟩, hx, rfl⟩ | ⟨hx, -⟩)
@@ -684,35 +632,26 @@ private theorem induce_degree_and_handshake {V E : Type*} [Finite E]
         · exact Or.inr ⟨hx, hcut⟩
         · rw [mem_edgeCut, not_not] at hcut
           rcases hx with heq | heq
-          · have hs : G.src e ∈ X := heq ▸ x.2
+          · have hs : G.src e ∈ X := heq ▸ x.property
             exact Or.inl ⟨⟨e, hs, hcut.mp hs⟩, Or.inl (Subtype.ext heq), rfl⟩
-          · have ht : G.tgt e ∈ X := heq ▸ x.2
+          · have ht : G.tgt e ∈ X := heq ▸ x.property
             exact Or.inl ⟨⟨e, hcut.mpr ht, ht⟩, Or.inr (Subtype.ext heq), rfl⟩
-    rw [← ncard_image_of_injective _ Subtype.val_injective, ← ncard_union_eq hdisj, hunion, h3 x.1]
-  have hsum_cut : ∑ x : X, (G.incidenceSet x.1 ∩ G.edgeCut X).ncard = (G.edgeCut X).ncard := by
-    have h1 (x : X) : (G.incidenceSet x.1 ∩ G.edgeCut X).ncard =
-        (Finset.univ.filter fun e : E => e ∈ G.incidenceSet x.1 ∧ e ∈ G.edgeCut X).card := by
-      rw [← ncard_coe_finset]; congr 1; ext e; simp
-    simp_rw [h1, Finset.card_filter]
-    rw [Finset.sum_comm]
-    have h2 (e : E) :
-        (∑ x : X, if e ∈ G.incidenceSet x.1 ∧ e ∈ G.edgeCut X then 1 else 0) =
-          if e ∈ G.edgeCut X then 1 else 0 := by
-      by_cases he : e ∈ G.edgeCut X
-      · simp only [he, and_true, ↓reduceIte, ← Finset.card_filter]
-        obtain ⟨hm, hinc, hunq⟩ := endIn_mem he
-        have hsingleton : (Finset.univ.filter fun x : X => e ∈ G.incidenceSet x.1) =
+    rw [← ncard_image_of_injective _ Subtype.val_injective, ← ncard_union_eq hdisj, hunion,
+        h3 x.val]
+  have hsum_cut : ∑ x : X, (G.incidenceSet x.val ∩ G.edgeCut X).ncard = (G.edgeCut X).ncard := by
+    rw [sum_ncard_incidence_inter G Subtype.val (G.edgeCut X), ncard_eq_toFinset_card']
+    calc
+      _ = ∑ _e ∈ (G.edgeCut X).toFinset, 1 := Finset.sum_congr rfl fun e he => by
+        obtain ⟨hm, hinc, hunq⟩ := endIn_mem (mem_toFinset.mp he)
+        have hsingleton : (Finset.univ.filter fun x : X => e ∈ G.incidenceSet x.val) =
             {⟨endIn G X e, hm⟩} := by
           ext x
           simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton,
             Subtype.ext_iff]
-          exact ⟨hunq x.1 x.2, fun h => h ▸ hinc⟩
+          exact ⟨hunq x.val x.property, fun h => h ▸ hinc⟩
         rw [hsingleton, Finset.card_singleton]
-      · simp [he]
-    simp_rw [h2, ← Finset.card_filter]
-    rw [← ncard_coe_finset]
-    congr 1; ext e; simp
-  have hloop_ind : (G.induce X).Loopless := fun e h => hloop e.1 (congrArg Subtype.val h)
+      _ = _ := by simp
+  have hloop_ind : (G.induce X).Loopless := fun e h => hloop e.val (congrArg Subtype.val h)
   have hind_sum := (G.induce X).sum_ncard_incidenceSet hloop_ind
   have htot := Finset.sum_congr (s₁ := (Finset.univ : Finset X)) rfl fun x _ => hpt x
   rw [Finset.sum_add_distrib, hind_sum, hsum_cut, Finset.sum_const, Finset.card_univ,
@@ -788,7 +727,7 @@ private theorem le_half_add_of_abs_lt {a b t c : ℝ} (hb : b = t - a)
 private theorem ncard_edgeCut_sub_cast_eq {V E : Type*} [Finite E] {G : Multigraph V E}
     {Y Y₁ : Set V} (hY₁ : Y₁ ⊆ Y) :
     ((G.edgeCut Y₁).ncard : ℝ) =
-      (((G.induce Y).edgeCut {x : Y | x.1 ∈ Y₁}).ncard : ℝ) +
+      (((G.induce Y).edgeCut {x : Y | x.val ∈ Y₁}).ncard : ℝ) +
         ({e ∈ G.edgeCut Y | endIn G Y e ∈ Y₁}.ncard : ℝ) := by
   exact_mod_cast ncard_edgeCut_sub_eq (G := G) hY₁
 
@@ -1037,10 +976,10 @@ private theorem saturated_block_count_bounds {V E : Type*} [Finite V] [Finite E]
     {X : Set V} [Fintype X] (hH_min : ∀ x : X, 2 ≤ ((G.induce X).incidenceSet x).ncard)
     (hH_hand : 2 * Nat.card {e : E // G.src e ∈ X ∧ G.tgt e ∈ X} + (G.edgeCut X).ncard =
       3 * Nat.card X)
-    (hH_cut_sum : ∑ x : X, (G.incidenceSet x.1 ∩ G.edgeCut X).ncard = (G.edgeCut X).ncard)
+    (hH_cut_sum : ∑ x : X, (G.incidenceSet x.val ∩ G.edgeCut X).ncard = (G.edgeCut X).ncard)
     {M : ℕ} (hM : 0 < M)
     {cmp : CappedCompression (G.induce X)
-      (fun x : X => 1 + (G.incidenceSet x.1 ∩ G.edgeCut X).ncard) 3 M}
+      (fun x : X => 1 + (G.incidenceSet x.val ∩ G.edgeCut X).ncard) 3 M}
     (hsat : cmp.Saturated) :
     let Q := cmp.quotient
     let Lset := Finset.univ.filter fun B : cmp.blocks =>
@@ -1050,9 +989,9 @@ private theorem saturated_block_count_bounds {V E : Type*} [Finite V] [Finite E]
       (Q3set.card : ℝ) + ((G.edgeCut X).ncard : ℝ) ≤ (X.ncard : ℝ) + (Lset.card : ℝ) := by
   classical
   have := Fintype.ofFinite E
-  have hH_loop : (G.induce X).Loopless := fun e he => hloop e.1 (congrArg Subtype.val he)
+  have hH_loop : (G.induce X).Loopless := fun e he => hloop e.val (congrArg Subtype.val he)
   have hcard_X : Nat.card X = X.ncard := Nat.card_coe_set_eq X
-  have hsum_w_le : ∑ x : X, (1 + (G.incidenceSet x.1 ∩ G.edgeCut X).ncard) ≤ 4 * Nat.card V := by
+  have hsum_w_le : ∑ x : X, (1 + (G.incidenceSet x.val ∩ G.edgeCut X).ncard) ≤ 4 * Nat.card V := by
     rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one,
       ← Nat.card_eq_fintype_card, hcard_X, hH_cut_sum]
     have hE := two_mul_card_edges_eq_cubic hloop h3
@@ -1091,25 +1030,25 @@ private noncomputable def blockCutWeight {V E : Type*} {G : Multigraph V E} {X :
     (B : cmp.blocks) : ℝ :=
   open Classical in
   ((∑ x ∈ Finset.univ.filter (fun x : X => cmp.blockOf x = B),
-    (G.incidenceSet x.1 ∩ G.edgeCut X).ncard : ℕ) : ℝ)
+    (G.incidenceSet x.val ∩ G.edgeCut X).ncard : ℕ) : ℝ)
 
 /-- Bounds and sum identity for `blockVertexWeight`. -/
 private theorem blockVertexWeight_spec {V E : Type*} {G : Multigraph V E} {X : Set V}
     [Fintype X] {M : ℕ}
     (cmp : CappedCompression (G.induce X)
-      (fun x : X => 1 + (G.incidenceSet x.1 ∩ G.edgeCut X).ncard) 3 M) :
+      (fun x : X => 1 + (G.incidenceSet x.val ∩ G.edgeCut X).ncard) 3 M) :
     (∀ B : cmp.blocks, 0 ≤ blockVertexWeight cmp B ∧ blockVertexWeight cmp B ≤ M) ∧
       ∑ B : cmp.blocks, blockVertexWeight cmp B = (X.ncard : ℝ) := by
   classical
   have hcard_eq (B : cmp.blocks) :
-      (Finset.univ.filter fun x : X => cmp.blockOf x = B).card = ({x : X | x ∈ B.1}).ncard := by
+      (Finset.univ.filter fun x : X => cmp.blockOf x = B).card = ({x : X | x ∈ B.val}).ncard := by
     rw [← ncard_coe_finset]; congr 1; ext x; simp [cmp.mem_iff_blockOf_eq]
   refine ⟨fun B => ⟨Nat.cast_nonneg _, ?_⟩, ?_⟩
   · refine Nat.cast_le.mpr (le_trans ?_ (cmp.blockWeight_le B))
     rw [hcard_eq B, cmp.ncard_block_eq_length B, CappedCompression.blockWeight]
-    exact (by simp : B.1.length = (B.1.map fun _ => 1).sum) ▸
-      List.sum_le_sum (l := B.1) (f := fun _ => 1)
-        (g := fun x : X => 1 + (G.incidenceSet x.1 ∩ G.edgeCut X).ncard)
+    exact (by simp : B.val.length = (B.val.map fun _ => 1).sum) ▸
+      List.sum_le_sum (l := B.val) (f := fun _ => 1)
+        (g := fun x : X => 1 + (G.incidenceSet x.val ∩ G.edgeCut X).ncard)
         fun _ _ => Nat.le_add_right _ _
   · simp only [blockVertexWeight]
     rw [← Nat.cast_sum, Finset.sum_card_fiberwise_eq_card_filter,
@@ -1120,17 +1059,17 @@ private theorem blockVertexWeight_spec {V E : Type*} {G : Multigraph V E} {X : S
 private theorem blockCutWeight_spec {V E : Type*} {G : Multigraph V E} {X : Set V}
     [Fintype X] {M : ℕ}
     (cmp : CappedCompression (G.induce X)
-      (fun x : X => 1 + (G.incidenceSet x.1 ∩ G.edgeCut X).ncard) 3 M)
-    (hcut_sum : ∑ x : X, (G.incidenceSet x.1 ∩ G.edgeCut X).ncard = (G.edgeCut X).ncard) :
+      (fun x : X => 1 + (G.incidenceSet x.val ∩ G.edgeCut X).ncard) 3 M)
+    (hcut_sum : ∑ x : X, (G.incidenceSet x.val ∩ G.edgeCut X).ncard = (G.edgeCut X).ncard) :
     (∀ B : cmp.blocks, 0 ≤ blockCutWeight cmp B ∧ blockCutWeight cmp B ≤ M) ∧
       ∑ B : cmp.blocks, blockCutWeight cmp B = ((G.edgeCut X).ncard : ℝ) := by
   classical
   refine ⟨fun B => ⟨Nat.cast_nonneg _, ?_⟩, ?_⟩
-  · have hfin : B.1.toFinset = Finset.univ.filter (fun x : X => cmp.blockOf x = B) := by
+  · have hfin : B.val.toFinset = Finset.univ.filter (fun x : X => cmp.blockOf x = B) := by
       ext x; simp [cmp.mem_iff_blockOf_eq]
     have hle : (∑ x ∈ Finset.univ.filter (fun x : X => cmp.blockOf x = B),
-        (G.incidenceSet x.1 ∩ G.edgeCut X).ncard) ≤ cmp.blockWeight B := by
-      rw [CappedCompression.blockWeight, ← List.sum_toFinset _ (cmp.nodup B.1 B.2), hfin]
+        (G.incidenceSet x.val ∩ G.edgeCut X).ncard) ≤ cmp.blockWeight B := by
+      rw [CappedCompression.blockWeight, ← List.sum_toFinset _ (cmp.nodup B.val B.property), hfin]
       exact Finset.sum_le_sum fun _ _ => Nat.le_add_left _ _
     exact Nat.cast_le.mpr (hle.trans (cmp.blockWeight_le B))
   · simp only [blockCutWeight]
@@ -1171,9 +1110,9 @@ private theorem ncard_endIn_lifted_eq_sum_cutWeight {V E Ω : Type*} [Finite E]
   set S : Set cmp.blocks := {B | ω ∈ A B}
   have hpart_cut : {e ∈ G.edgeCut X | endIn G X e ∈ Subtype.val '' (cmp.blockOf ⁻¹' S)}.ncard =
       ∑ x ∈ Finset.univ.filter (fun x : X => cmp.blockOf x ∈ S),
-        (G.incidenceSet x.1 ∩ G.edgeCut X).ncard := by
-    have h1 (x : X) : (G.incidenceSet x.1 ∩ G.edgeCut X).ncard =
-        (Finset.univ.filter fun e : E => e ∈ G.incidenceSet x.1 ∧ e ∈ G.edgeCut X).card := by
+        (G.incidenceSet x.val ∩ G.edgeCut X).ncard := by
+    have h1 (x : X) : (G.incidenceSet x.val ∩ G.edgeCut X).ncard =
+        (Finset.univ.filter fun e : E => e ∈ G.incidenceSet x.val ∧ e ∈ G.edgeCut X).card := by
       rw [← ncard_coe_finset]; congr 1; ext e; simp
     simp_rw [h1]
     rw [← Finset.card_biUnion]
@@ -1189,13 +1128,13 @@ private theorem ncard_endIn_lifted_eq_sum_cutWeight {V E Ω : Type*} [Finite E]
         exact ⟨⟨endIn G X e, hm⟩, hxS, hinc, heCut⟩
       · rintro ⟨x, hxS, hinc, heCut⟩
         obtain ⟨_, _, hunq⟩ := endIn_mem heCut
-        exact ⟨heCut, x, hxS, hunq x.1 x.2 hinc⟩
+        exact ⟨heCut, x, hxS, hunq x.val x.property hinc⟩
     · intro x₁ _ x₂ _ hne
       refine Finset.disjoint_left.mpr fun e h1' h2' => hne ?_
       obtain ⟨hi1, hc1⟩ := (Finset.mem_filter.mp h1').2
       obtain ⟨hi2, _⟩ := (Finset.mem_filter.mp h2').2
       obtain ⟨_, _, hunq⟩ := endIn_mem hc1
-      exact Subtype.ext ((hunq x₁.1 x₁.2 hi1).trans (hunq x₂.1 x₂.2 hi2).symm)
+      exact Subtype.ext ((hunq x₁.val x₁.property hi1).trans (hunq x₂.val x₂.property hi2).symm)
   rw [hpart_cut]
   have hgrp : (Finset.univ.filter fun x : X => cmp.blockOf x ∈ S) =
       {x ∈ (Finset.univ : Finset X) | cmp.blockOf x ∈ Finset.univ.filter (· ∈ S)} := by
@@ -1212,9 +1151,9 @@ quotient edge cut `(cmp.quotient.edgeCut S).ncard`. -/
 private theorem ncard_edgeCut_lifted_eq {V E : Type*} {G : Multigraph V E}
     {X : Set V} {w : X → ℕ} {d M : ℕ}
     (cmp : CappedCompression (G.induce X) w d M) (S : Set cmp.blocks) :
-    ((G.induce X).edgeCut {x : X | x.1 ∈ Subtype.val '' (cmp.blockOf ⁻¹' S)}).ncard =
+    ((G.induce X).edgeCut {x : X | x.val ∈ Subtype.val '' (cmp.blockOf ⁻¹' S)}).ncard =
       (cmp.quotient.edgeCut S).ncard := by
-  have hset : {x : X | x.1 ∈ Subtype.val '' (cmp.blockOf ⁻¹' S)} = cmp.blockOf ⁻¹' S := by
+  have hset : {x : X | x.val ∈ Subtype.val '' (cmp.blockOf ⁻¹' S)} = cmp.blockOf ⁻¹' S := by
     ext x
     exact ⟨by rintro ⟨x', hx', heq⟩; rwa [← Subtype.ext heq], fun hx => ⟨x, hx, rfl⟩⟩
   rw [hset, cmp.ncard_edgeCut_preimage]
@@ -1235,12 +1174,8 @@ private theorem quotient_cut_add_slack_le_lyap {qCut lCard q3Card xCard cutX sBo
   have hp_lt1 : gaussianCoefficient ≤ 1 :=
     gaussianCoefficient_lt_three_twentieths.le.trans (by norm_num)
   have hprod : q3Card * sBound ≤ q3Card * gaussianCoefficient + δ / 8 * h := by
-    calc q3Card * sBound
-        ≤ q3Card * (gaussianCoefficient + δ / 8) :=
-          mul_le_mul_of_nonneg_left hstrad hq3_nonneg
-      _ = q3Card * gaussianCoefficient + q3Card * (δ / 8) := by ring
-      _ ≤ q3Card * gaussianCoefficient + h * (δ / 8) := by gcongr
-      _ = q3Card * gaussianCoefficient + δ / 8 * h := by ring
+    linarith only [mul_le_mul_of_nonneg_left hstrad hq3_nonneg,
+      mul_le_mul_of_nonneg_right hq3_le_h (by positivity : (0 : ℝ) ≤ δ / 8)]
   have hq3_p : q3Card * gaussianCoefficient ≤ (xCard - cutX) * gaussianCoefficient + lCard := by
     have hmul := mul_le_mul_of_nonneg_right
       (by linarith only [hq3_le] : q3Card ≤ xCard - cutX + lCard) hp_pos.le
@@ -1283,15 +1218,17 @@ private theorem bisect_compressed_zero {V E : Type*} [Finite V] [Finite E] {G : 
   set H := G.induce X
   obtain ⟨hH_deg_eq, hH_hand, hH_cut_sum⟩ := induce_degree_and_handshake hloop h3 X
   have hH_max : H.MaxDegreeLE 3 := fun x => by
-    have h1 : (H.incidenceSet x).ncard + (G.incidenceSet x.1 ∩ G.edgeCut X).ncard = 3 := hH_deg_eq x
+    have h1 : (H.incidenceSet x).ncard + (G.incidenceSet x.val ∩ G.edgeCut X).ncard = 3 :=
+        hH_deg_eq x
     omega
   have hH_min : ∀ x : X, 2 ≤ (H.incidenceSet x).ncard := fun x => by
-    have h1 : (H.incidenceSet x).ncard + (G.incidenceSet x.1 ∩ G.edgeCut X).ncard = 3 := hH_deg_eq x
-    have h2 := hminX x.1 x.2
+    have h1 : (H.incidenceSet x).ncard + (G.incidenceSet x.val ∩ G.edgeCut X).ncard = 3 :=
+        hH_deg_eq x
+    have h2 := hminX x.val x.property
     omega
-  let w : X → ℕ := fun x => 1 + (G.incidenceSet x.1 ∩ G.edgeCut X).ncard
+  let w : X → ℕ := fun x => 1 + (G.incidenceSet x.val ∩ G.edgeCut X).ncard
   have hw_le_M : ∀ x : X, w x ≤ M := fun x => by
-    have := hminX x.1 x.2; dsimp [w]; omega
+    have := hminX x.val x.property; dsimp [w]; omega
   obtain ⟨cmp, hsat⟩ := CappedCompression.exists_saturated (d := 3) (M := M) hH_max hw_le_M
   set Q := cmp.quotient
   have hcards_le_h : (Fintype.card cmp.blocks : ℝ) ≤ h := by
@@ -1307,8 +1244,8 @@ private theorem bisect_compressed_zero {V E : Type*} [Finite V] [Finite E] {G : 
   set S_Q : Set cmp.blocks := {B | ω ∈ blockSideEvent Q q R B}
   set X₁ : Set V := Subtype.val '' (cmp.blockOf ⁻¹' S_Q)
   set X₂ : Set V := Subtype.val '' (cmp.blockOf ⁻¹' S_Qᶜ)
-  have hX₁_sub : X₁ ⊆ X := by rintro _ ⟨x, -, rfl⟩; exact x.2
-  have hX₂_sub : X₂ ⊆ X := by rintro _ ⟨x, -, rfl⟩; exact x.2
+  have hX₁_sub : X₁ ⊆ X := by rintro _ ⟨x, -, rfl⟩; exact x.property
+  have hX₂_sub : X₂ ⊆ X := by rintro _ ⟨x, -, rfl⟩; exact x.property
   have hdisjX : Disjoint X₁ X₂ := disjoint_left.mpr fun _ ⟨x₁, hx₁, h1⟩ ⟨x₂, hx₂, h2⟩ =>
     hx₂ (Subtype.ext (h1.trans h2.symm) ▸ hx₁)
   have hunionX : X₁ ∪ X₂ = X := by
@@ -1362,7 +1299,7 @@ private theorem bisect_compressed_zero {V E : Type*} [Finite V] [Finite E] {G : 
   have hlyap_comb := quotient_cut_add_slack_le_lyap hδ hh_pos (by positivity) hM_real hηδ hstrad
     (Nat.cast_nonneg _) (Nat.cast_nonneg _) hq3_le_h hL_le hQ3_le hqCut_le
   have cut_side {Z : Set V} (hZ : Z ⊆ X)
-      (hint : (H.edgeCut {x : X | x.1 ∈ Z}).ncard = (Q.edgeCut S_Q).ncard)
+      (hint : (H.edgeCut {x : X | x.val ∈ Z}).ncard = (Q.edgeCut S_Q).ncard)
       (hbd : ({e ∈ G.edgeCut X | endIn G X e ∈ Z}.ncard : ℝ) ≤
         1 / 2 * ((G.edgeCut X).ncard : ℝ) + η * h) :
       ((G.edgeCut Z).ncard : ℝ) ≤ lyap gaussianCoefficient G X + δ / 2 * h := by
@@ -1380,6 +1317,13 @@ end DepthOne
 /-! ### Depths two through five (`t = 0` subset bisections on `G`) and leaf peeling -/
 
 section DeeperLevels
+
+/-- The number of indices in `F` whose event holds at `ω`, as a sum of indicators over `F`. -/
+private theorem ncard_mem_and_eq_sum_indicator {κ Ω : Type*} (F : Finset κ) (A : κ → Set Ω)
+    (ω : Ω) : ({k | k ∈ F ∧ ω ∈ A k}.ncard : ℝ) = ∑ k ∈ F, (A k).indicator (1 : Ω → ℝ) ω := by
+  classical
+  simp only [Set.indicator_apply, Pi.one_apply, Finset.sum_boole]
+  rw [← ncard_coe_finset, Finset.coe_filter]
 
 /-- **Single-step `t = 0` subset bisection on `G`.** Any subset `Y ⊆ V` of a large loopless cubic
 multigraph `G` splits into `Y₁ ⊔ Y₂` with `|Y_i| ≤ |Y| / 2 + η |V|` and
@@ -1457,12 +1401,10 @@ private theorem bisect_subset_zero {V E : Type*} [Finite V] [Finite E] {G : Mult
     rw [← Set.ncard_eq_toFinset_card']
     exact Nat.cast_le.mpr (ncard_le_card Y)
   have hFe_le : (Fe.card : ℝ) ≤ 3 / 2 * h := by
+    have h2r : (2 * (G.edgeCut Y).ncard : ℝ) ≤ 3 * Nat.card V := by
+      exact_mod_cast (Nat.mul_le_mul_left 2 (ncard_le_card (G.edgeCut Y))).trans
+        (two_mul_card_edges_eq_cubic hloop h3).le
     rw [← Set.ncard_eq_toFinset_card']
-    have hE := two_mul_card_edges_eq_cubic hloop h3
-    have hleE : (G.edgeCut Y).ncard ≤ Nat.card E := ncard_le_card _
-    have h2r : ((2 * (G.edgeCut Y).ncard : ℕ) : ℝ) ≤ ((3 * Nat.card V : ℕ) : ℝ) :=
-      Nat.cast_le.mpr (by omega)
-    push_cast at h2r
     linarith only [h2r, (rfl : h = (Nat.card V : ℝ))]
   obtain ⟨ω, hω⟩ := exists_notMem_of_measureReal_lt_one (((measureReal_union_le _ _).trans
     (add_le_add ((measureReal_union_le _ _).trans (add_le_add hdevV hdevE)) hdevS)).trans_lt
@@ -1482,11 +1424,6 @@ private theorem bisect_subset_zero {V E : Type*} [Finite V] [Finite E] {G : Mult
   have hdisjY : Disjoint Y₁ Y₂ := disjoint_left.mpr fun _ h1 h2 => h2.2 h1.2
   have hunionY : Y₁ ∪ Y₂ = Y := inter_union_sdiff Y L0
   -- Vertex sizes of `Y₁` and `Y₂`.
-  have hY₁_sum : (Y₁.ncard : ℝ) = ∑ v ∈ Fv, (Av v).indicator (1 : (V → ℝ) → ℝ) ω := by
-    have h1 : Y₁.ncard = (Fv.filter fun v => ω ∈ Av v).card := by
-      rw [← ncard_coe_finset]; congr 1; ext v; simp [Y₁, L0, Fv, Av]
-    rw [h1]
-    simp only [Set.indicator_apply, Pi.one_apply, Finset.sum_boole]
   have hmeanV : ∑ v ∈ Fv, P.real (Av v) = 1 / 2 * (Y.ncard : ℝ) := by
     have hpv (v : V) : P.real (Av v) = 1 / 2 :=
       measureReal_lowSide_zero_eq_half hloop hdeg hq (by linarith only [hρ₀]) hρ (h3 v)
@@ -1494,21 +1431,11 @@ private theorem bisect_subset_zero {V E : Type*} [Finite V] [Finite E] {G : Mult
     rw [Finset.sum_const, nsmul_eq_mul, ← Set.ncard_eq_toFinset_card']
     ring
   have hv_abs : |(Y₁.ncard : ℝ) - 1 / 2 * (Y.ncard : ℝ)| < c := by
-    rwa [← hY₁_sum, hmeanV] at hωV
+    have hY₁ : Y₁ = {v | v ∈ Fv ∧ ω ∈ Av v} := by ext v; simp [Y₁, L0, Fv, Av]
+    rwa [hY₁, ncard_mem_and_eq_sum_indicator, ← hmeanV]
   have hY₂_eq : (Y₂.ncard : ℝ) = (Y.ncard : ℝ) - (Y₁.ncard : ℝ) :=
     ncard_eq_sub_of_union hdisjY hunionY
   -- External boundary edges of `Y` landing in `Y₁` and `Y₂`.
-  have hE₁_sum : ({e ∈ G.edgeCut Y | endIn G Y e ∈ Y₁}.ncard : ℝ) =
-      ∑ e ∈ Fe, (Ae e).indicator (1 : (V → ℝ) → ℝ) ω := by
-    have h1 : {e ∈ G.edgeCut Y | endIn G Y e ∈ Y₁}.ncard =
-        (Fe.filter fun e => ω ∈ Ae e).card := by
-      rw [← ncard_coe_finset]
-      congr 1; ext e
-      simp only [Finset.mem_coe, Finset.mem_filter, Fe, Set.mem_toFinset, mem_ofPred_eq, Y₁,
-        mem_inter_iff, Ae, L0]
-      exact ⟨fun ⟨he, _, hl⟩ => ⟨he, hl⟩, fun ⟨he, hl⟩ => ⟨he, (endIn_mem he).1, hl⟩⟩
-    rw [h1]
-    simp only [Set.indicator_apply, Pi.one_apply, Finset.sum_boole]
   have hmeanE : ∑ e ∈ Fe, P.real (Ae e) = 1 / 2 * ((G.edgeCut Y).ncard : ℝ) := by
     have hpe (e : E) : P.real (Ae e) = 1 / 2 :=
       measureReal_lowSide_zero_eq_half hloop hdeg hq (by linarith only [hρ₀]) hρ (h3 (endIn G Y e))
@@ -1517,15 +1444,19 @@ private theorem bisect_subset_zero {V E : Type*} [Finite V] [Finite E] {G : Mult
     ring
   have he_abs : |({e ∈ G.edgeCut Y | endIn G Y e ∈ Y₁}.ncard : ℝ) -
       1 / 2 * ((G.edgeCut Y).ncard : ℝ)| < c := by
-    rwa [← hE₁_sum, hmeanE] at hωE
+    have hE₁ : {e ∈ G.edgeCut Y | endIn G Y e ∈ Y₁} = {e | e ∈ Fe ∧ ω ∈ Ae e} := by
+      ext e
+      simp only [Fe, Set.mem_toFinset, mem_ofPred_eq, Y₁, mem_inter_iff, Ae, L0]
+      exact ⟨fun ⟨he, _, hl⟩ => ⟨he, hl⟩, fun ⟨he, hl⟩ => ⟨he, (endIn_mem he).1, hl⟩⟩
+    rwa [hE₁, ncard_mem_and_eq_sum_indicator, ← hmeanE]
   have hE₂_eq : ({e ∈ G.edgeCut Y | endIn G Y e ∈ Y₂}.ncard : ℝ) =
       ((G.edgeCut Y).ncard : ℝ) - ({e ∈ G.edgeCut Y | endIn G Y e ∈ Y₁}.ncard : ℝ) :=
     ncard_edgeCut_endIn_eq_sub hdisjY hunionY
   -- Internal cut of `Y` between `Y₁` and `Y₂` injects into `{v ∈ Y | G.EdgeStraddles ... 0 v}`.
-  have hint_cut_le : ((G.induce Y).edgeCut {x : Y | x.1 ∈ Y₁}).ncard ≤
+  have hint_cut_le : ((G.induce Y).edgeCut {x : Y | x.val ∈ Y₁}).ncard ≤
       {v : V | v ∈ Y ∧ ω ∈ As v}.ncard := by
     rw [← ncard_image_of_injective _ Subtype.val_injective]
-    have hsub : Subtype.val '' (G.induce Y).edgeCut {x : Y | x.1 ∈ Y₁} ⊆
+    have hsub : Subtype.val '' (G.induce Y).edgeCut {x : Y | x.val ∈ Y₁} ⊆
         {e ∈ G.edgeCut L0 | G.src e ∈ Y ∧ G.tgt e ∈ Y} := by
       rintro _ ⟨⟨e, hsY, htY⟩, heCut, rfl⟩
       change ¬(G.src e ∈ Y₁ ↔ G.tgt e ∈ Y₁) at heCut
@@ -1536,32 +1467,25 @@ private theorem bisect_subset_zero {V E : Type*} [Finite V] [Finite E] {G : Mult
         (fun v _ => h3 v) (edgeScore G q R ω) 0 fun _ _ => Iff.rfl))
   have hstrad_Y : ({v : V | v ∈ Y ∧ ω ∈ As v}.ncard : ℝ) ≤
       straddleBound ρ₀ * (Y.ncard : ℝ) + c := by
-    have hsum_eq : ({v : V | v ∈ Y ∧ ω ∈ As v}.ncard : ℝ) =
-        ∑ v ∈ Fv, (As v).indicator (1 : (V → ℝ) → ℝ) ω := by
-      have h1 : {v : V | v ∈ Y ∧ ω ∈ As v}.ncard = (Fv.filter fun v => ω ∈ As v).card := by
-        rw [← ncard_coe_finset]; congr 1; ext v; simp [Fv]
-      rw [h1]
-      simp only [Set.indicator_apply, Pi.one_apply, Finset.sum_boole]
-    have hmeanS : ∑ v ∈ Fv, P.real (As v) ≤ straddleBound ρ₀ * (Y.ncard : ℝ) := by
-      calc ∑ v ∈ Fv, P.real (As v)
-          ≤ ∑ _v ∈ Fv, straddleBound ρ₀ :=
-            Finset.sum_le_sum fun v _ => measureReal_straddleEvent_le hloop h3 hq hρ₀ hρ 0 v
-        _ = straddleBound ρ₀ * (Y.ncard : ℝ) := by
-            rw [Finset.sum_const, nsmul_eq_mul, ← Set.ncard_eq_toFinset_card', mul_comm]
-    rw [← hsum_eq] at hωS
+    have hmeanS : ∑ v ∈ Fv, P.real (As v) ≤ straddleBound ρ₀ * (Y.ncard : ℝ) :=
+      (Finset.sum_le_sum fun v _ => measureReal_straddleEvent_le hloop h3 hq hρ₀ hρ 0 v).trans_eq
+        (by rw [Finset.sum_const, nsmul_eq_mul, ← Set.ncard_eq_toFinset_card', mul_comm])
+    have hY : {v : V | v ∈ Y ∧ ω ∈ As v} = {v | v ∈ Fv ∧ ω ∈ As v} := by
+      simp only [Fv, Set.mem_toFinset]
+    rw [hY, ncard_mem_and_eq_sum_indicator]
     linarith only [(abs_lt.mp hωS).2, hmeanS]
-  have hint_cut_compl : ((G.induce Y).edgeCut {x : Y | x.1 ∈ Y₂}).ncard =
-      ((G.induce Y).edgeCut {x : Y | x.1 ∈ Y₁}).ncard := by
-    have hcompl : {x : Y | x.1 ∈ Y₂} = {x : Y | x.1 ∈ Y₁}ᶜ := by ext x; simp [Y₁, Y₂]
+  have hint_cut_compl : ((G.induce Y).edgeCut {x : Y | x.val ∈ Y₂}).ncard =
+      ((G.induce Y).edgeCut {x : Y | x.val ∈ Y₁}).ncard := by
+    have hcompl : {x : Y | x.val ∈ Y₂} = {x : Y | x.val ∈ Y₁}ᶜ := by ext x; simp [Y₁, Y₂]
     rw [hcompl, (G.induce Y).edgeCut_compl]
-  have hint_real : (((G.induce Y).edgeCut {x : Y | x.1 ∈ Y₁}).ncard : ℝ) ≤
+  have hint_real : (((G.induce Y).edgeCut {x : Y | x.val ∈ Y₁}).ncard : ℝ) ≤
       straddleBound ρ₀ * (Y.ncard : ℝ) + c :=
     (Nat.cast_le.mpr hint_cut_le).trans hstrad_Y
   obtain ⟨hY₁_le, hY₂_le⟩ := le_half_add_of_abs_lt hY₂_eq hv_abs
   obtain ⟨hE₁_le, hE₂_le⟩ := le_half_add_of_abs_lt hE₂_eq he_abs
   have cut_side {Z : Set V} (hZ : Z ⊆ Y)
-      (hint : ((G.induce Y).edgeCut {x : Y | x.1 ∈ Z}).ncard =
-        ((G.induce Y).edgeCut {x : Y | x.1 ∈ Y₁}).ncard)
+      (hint : ((G.induce Y).edgeCut {x : Y | x.val ∈ Z}).ncard =
+        ((G.induce Y).edgeCut {x : Y | x.val ∈ Y₁}).ncard)
       (hbd : ({e ∈ G.edgeCut Y | endIn G Y e ∈ Z}.ncard : ℝ) ≤
         1 / 2 * ((G.edgeCut Y).ncard : ℝ) + c) :
       ((G.edgeCut Z).ncard : ℝ) ≤
@@ -1771,10 +1695,6 @@ private theorem exists_levelZero_partition {V E : Type*} [Finite V] [Finite E] {
   have hcut_A₀ : (G.edgeCut A₀).ncard ≤ k₁ + k₂ := ncard_edgeCut_lowSide_le h3 score t₀
   have hhalf_edge : 2 * E_lt + k₂ = 3 * A₀.ncard + k₁ :=
     two_mul_ncard_score_lt_eq hloop h3 score t₀
-  have hcompl_card : A₀.ncard + (A₀ᶜ).ncard = Nat.card V := by
-    have hn := ncard_union_eq disjoint_compl_right (s := A₀) (t := A₀ᶜ) (toFinite _) (toFinite _)
-    rw [union_compl_self, ncard_univ] at hn
-    exact hn.symm
   -- Two-sided deviation on `E_lt` and upper deviation on `S_tot`.
   have hmean_E : ∑ e : E, P.real (Ae e) = 3 / 2 * h * cdf (gaussianReal 0 1) t₀ := by
     have hpe (e : E) : P.real (Ae e) = cdf (gaussianReal 0 1) t₀ :=
@@ -1785,31 +1705,20 @@ private theorem exists_levelZero_partition {V E : Type*} [Finite V] [Finite E] {
     have hnot : ¬c ≤ |∑ e : E, (Ae e).indicator (1 : (V → ℝ) → ℝ) ω - ∑ e : E, P.real (Ae e)| :=
       hωE
     rwa [not_le, ← ncard_eq_sum_indicator, hmean_E] at hnot
+  have hexp_le1 : exp (-t₀ ^ 2 / 2) ≤ 1 := exp_le_one_iff.mpr (by nlinarith only)
   have hS_upper : (S_tot : ℝ) ≤ (exp (-t₀ ^ 2 / 2) * gaussianCoefficient + 3 * δ / 16) * h := by
-    have hcnt := ncard_lt_of_notMem_deviation hωS
-    have hmean_S : ∑ v : V, P.real (As v) ≤ h * (exp (-t₀ ^ 2 / 2) * straddleBound ρ₀) := by
-      calc ∑ v : V, P.real (As v)
-          ≤ ∑ _v : V, exp (-t₀ ^ 2 / 2) * straddleBound ρ₀ :=
-            Finset.sum_le_sum fun v _ =>
-              measureReal_straddleEvent_le_exp_mul hloop h3 hq hρ₀ hρ t₀ v
-        _ = h * (exp (-t₀ ^ 2 / 2) * straddleBound ρ₀) := by
-            rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hV_card]
-    have hexp_le1 : exp (-t₀ ^ 2 / 2) ≤ 1 := exp_le_one_iff.mpr (by nlinarith only)
-    have hexp_pos : 0 ≤ exp (-t₀ ^ 2 / 2) := (exp_pos _).le
+    have hmean_S : ∑ v : V, P.real (As v) ≤ h * (exp (-t₀ ^ 2 / 2) * straddleBound ρ₀) :=
+      (Finset.sum_le_sum fun v _ =>
+        measureReal_straddleEvent_le_exp_mul hloop h3 hq hρ₀ hρ t₀ v).trans_eq
+        (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hV_card])
     have hprod : exp (-t₀ ^ 2 / 2) * straddleBound ρ₀ ≤
         exp (-t₀ ^ 2 / 2) * gaussianCoefficient + δ / 8 := by
-      calc exp (-t₀ ^ 2 / 2) * straddleBound ρ₀
-          ≤ exp (-t₀ ^ 2 / 2) * (gaussianCoefficient + δ / 8) :=
-            mul_le_mul_of_nonneg_left hstrad hexp_pos
-        _ = exp (-t₀ ^ 2 / 2) * gaussianCoefficient + exp (-t₀ ^ 2 / 2) * (δ / 8) := by ring
-        _ ≤ exp (-t₀ ^ 2 / 2) * gaussianCoefficient + 1 * (δ / 8) := by gcongr
-        _ = exp (-t₀ ^ 2 / 2) * gaussianCoefficient + δ / 8 := by ring
+      linarith only [mul_le_mul_of_nonneg_left hstrad (exp_pos (-t₀ ^ 2 / 2)).le,
+        mul_le_mul_of_nonneg_right hexp_le1 (by positivity : (0 : ℝ) ≤ δ / 8)]
+    have hcnt := ncard_lt_of_notMem_deviation hωS
     have h1 : (S_tot : ℝ) < ∑ v : V, P.real (As v) + c := hcnt
-    have h2 : h * (exp (-t₀ ^ 2 / 2) * straddleBound ρ₀) ≤
-        h * (exp (-t₀ ^ 2 / 2) * gaussianCoefficient + δ / 8) :=
-      mul_le_mul_of_nonneg_left hprod hh_pos.le
     have hc_eq : c = δ / 16 * h := rfl
-    linarith only [h1, hmean_S, h2, hc_eq]
+    linarith only [h1, hmean_S, mul_le_mul_of_nonneg_left hprod hh_pos.le, hc_eq]
   -- Bounds on `A₀` and `A₀ᶜ` before flips.
   set μ := gaussianCoefficient
   have hμ_pos : 0 < μ := gaussianCoefficient_pos
@@ -1825,16 +1734,10 @@ private theorem exists_levelZero_partition {V E : Type*} [Finite V] [Finite E] {
   have hhalf_r : 2 * (E_lt : ℝ) + (k₂ : ℝ) = 3 * (A₀.ncard : ℝ) + (k₁ : ℝ) := by
     exact_mod_cast hhalf_edge
   have hcompl_r : (A₀.ncard : ℝ) + ((A₀ᶜ).ncard : ℝ) = h := by
-    have hr : ((A₀.ncard + (A₀ᶜ).ncard : ℕ) : ℝ) = ((Nat.card V : ℕ) : ℝ) :=
-      congrArg Nat.cast hcompl_card
-    push_cast at hr
-    exact hr
+    rw [← Nat.cast_add, ncard_add_ncard_compl]
   have hk1_0 : 0 ≤ (k₁ : ℝ) := Nat.cast_nonneg _
   have hk2_0 : 0 ≤ (k₂ : ℝ) := Nat.cast_nonneg _
-  have hE_hi : (E_lt : ℝ) ≤ 3 / 2 * h * cdf (gaussianReal 0 1) t₀ + c := by
-    have h2 := (abs_lt.mp hE_abs).2; linarith only [h2]
-  have hE_lo : 3 / 2 * h * cdf (gaussianReal 0 1) t₀ - c ≤ (E_lt : ℝ) := by
-    have h1 := (abs_lt.mp hE_abs).1; linarith only [h1]
+  obtain ⟨hE_lo, hE_hi⟩ := abs_lt.mp hE_abs
   have hc_eq : c = δ / 16 * h := rfl
   have hμ_δ : μ * (δ / 16 * h) ≤ 3 / 20 * (δ / 16 * h) :=
     mul_le_mul_of_nonneg_right hμ_lt.le (by positivity)
@@ -1885,18 +1788,11 @@ private theorem exists_levelZero_partition {V E : Type*} [Finite V] [Finite E] {
       (by linarith only [hcompl_r, hhalf_r]) (by linarith only [hE_lo, hc_eq, hcomm, hδh_nonneg])
   have hδh : δ * h ≤ 1 / 1000 * h := mul_le_mul_of_nonneg_right hδ_small hh_pos.le
   have hS_151 : (S_tot : ℝ) ≤ 151 / 1000 * h := by
-    have hexp : exp (-t₀ ^ 2 / 2) ≤ 1 := exp_le_one_iff.mpr (by nlinarith only)
-    have hexp1 : exp (-t₀ ^ 2 / 2) * μ ≤ 3 / 20 := by
-      calc exp (-t₀ ^ 2 / 2) * μ ≤ 1 * (3 / 20) :=
-            mul_le_mul hexp hμ_lt.le hμ_pos.le zero_le_one
-        _ = 3 / 20 := one_mul _
-    have hexph : exp (-t₀ ^ 2 / 2) * μ * h ≤ 3 / 20 * h :=
-      mul_le_mul_of_nonneg_right hexp1 hh_pos.le
-    linarith only [hS_upper', hexph, hδh]
+    linarith only [hS_upper', hδh, mul_le_mul_of_nonneg_right
+      (mul_le_mul hexp_le1 hμ_lt.le hμ_pos.le zero_le_one) hh_pos.le]
   have hsum_A₀_b : (A₀.ncard : ℝ) + ((G.edgeCut A₀).ncard : ℝ) ≤ 43 / 50 * h := by
-    have hcdf_h : h * cdf (gaussianReal 0 1) t₀ ≤ 1 / 2 * h := by
-      rw [mul_comm]; exact mul_le_mul_of_nonneg_right hcdf_half hh_pos.le
-    linarith only [hhalf_r, hk_sum_r, hcut_r, hk1_0, hk2_0, hE_hi, hc_eq, hcdf_h, hδh, hS_151]
+    linarith only [hhalf_r, hk_sum_r, hcut_r, hk1_0, hk2_0, hE_hi, hc_eq, hδh, hS_151,
+      mul_le_mul_of_nonneg_left hcdf_half hh_pos.le]
   have hsum_R₀_b : ((A₀ᶜ).ncard : ℝ) + ((G.edgeCut A₀).ncard : ℝ) ≤ 43 / 50 * h := by
     have hcdf_h : (1 - cdf (gaussianReal 0 1) t₀) * h ≤ 13 / 20 * h :=
       mul_le_mul_of_nonneg_right hcdf_13_20 hh_pos.le
@@ -1908,21 +1804,16 @@ private theorem exists_levelZero_partition {V E : Type*} [Finite V] [Finite E] {
     linarith only [hcut_r, hk_sum_r, hS_upper', hcarv_h, hδh_nonneg]
   -- Apply greedy flips to `A₀`.
   obtain ⟨A, hbA, hLA, hLAc, hsumA, hsumAc, hminA, hminAc⟩ :=
-    exists_greedy_flipped hloop h3 hμ_pos.le hμ_lt.le A₀
+    exists_greedy_flipped hloop h3 hμ_lt.le A₀
   refine ⟨A, Aᶜ, disjoint_compl_right, union_compl_self A, ?_, ?_, ?_,
-    hLA.trans hlyap_A₀, hLAc.trans hlyap_R₀, hminA, ?_⟩
+    hLA.trans hlyap_A₀, hLAc.trans hlyap_R₀, hminA, by simpa only [G.edgeCut_compl] using hminAc⟩
   · have hr : (A.ncard : ℝ) + ((G.edgeCut A).ncard : ℝ) ≤
         (A₀.ncard : ℝ) + ((G.edgeCut A₀).ncard : ℝ) := by exact_mod_cast hsumA
-    have hb0 : 0 ≤ ((G.edgeCut A).ncard : ℝ) := Nat.cast_nonneg _
-    linarith only [hr, hb0, hsum_A₀_b]
+    linarith only [hr, Nat.cast_nonneg (α := ℝ) (G.edgeCut A).ncard, hsum_A₀_b]
   · have hr : ((Aᶜ).ncard : ℝ) + ((G.edgeCut A).ncard : ℝ) ≤
         ((A₀ᶜ).ncard : ℝ) + ((G.edgeCut A₀).ncard : ℝ) := by exact_mod_cast hsumAc
-    have hb0 : 0 ≤ ((G.edgeCut A).ncard : ℝ) := Nat.cast_nonneg _
-    linarith only [hr, hb0, hsum_R₀_b]
+    linarith only [hr, Nat.cast_nonneg (α := ℝ) (G.edgeCut A).ncard, hsum_R₀_b]
   · exact (Nat.cast_le.mpr hbA).trans hcut_carv
-  · intro v hv
-    rw [G.edgeCut_compl]
-    exact hminAc v hv
 
 end LevelZero
 
@@ -1977,11 +1868,7 @@ theorem exists_carvingWidth_le_carvingAt {t₀ : ℝ} (ht₀ : t₀ ∈ Icc (-3 
   obtain ⟨A, Rset, hdisjAR, hunionAR, hA_sz, hR_sz, hA_cut, hLA, hLR, hminA, hminR⟩ :=
     exists_levelZero_partition hloop h3 ht₀ hδ hδ_small hq₁ hρ₁ hcorr₁ hstrad₁ hlarge0
   have hR_cut : ((G.edgeCut Rset).ncard : ℝ) ≤ β * Nat.card V := by
-    have hcompl : Rset = Aᶜ := by
-      ext v
-      exact ⟨fun hv ha => disjoint_left.mp hdisjAR ha hv,
-        fun hna => (hunionAR.ge (trivial : v ∈ Set.univ)).resolve_left hna⟩
-    rwa [hcompl, G.edgeCut_compl]
+    rwa [← (IsCompl.of_eq hdisjAR.eq_bot hunionAR).compl_eq, G.edgeCut_compl]
   -- Step 2: Build carving subtree on each half `X ∈ {A, Rset}` via Depth 1 + Depths 2–5 + peeling.
   have build_half (X : Set V) (hX_sz : (X.ncard : ℝ) ≤ 43 / 50 * Nat.card V)
       (hX_cut : ((G.edgeCut X).ncard : ℝ) ≤ β * Nat.card V)

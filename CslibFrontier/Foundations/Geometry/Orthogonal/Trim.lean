@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Scale
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Isolation
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Linarith
@@ -55,11 +56,10 @@ def cutStart (k radius : ℕ) : Route → Route
 /-- A proper integer segment has positive Manhattan length. -/
 theorem length_pos_of_axisAligned {a b : Point} (hab : AxisAligned a b) :
     0 < length a b := by
-  have hn := hab.2
   rcases a with ⟨ax, ay⟩
   rcases b with ⟨bx, by'⟩
-  simp only [length, ne_eq, Prod.mk.injEq] at hn ⊢
-  omega
+  have := hab.2
+  simp only [length, ne_eq, Prod.mk.injEq] at this ⊢; omega
 
 /-- Multiples along a cardinal ray have their expected Manhattan distances. -/
 theorem length_add_nsmul_unit (a d : Point) (n : ℕ) (hd : UnitVector d) :
@@ -70,13 +70,9 @@ theorem length_add_nsmul_unit (a d : Point) (n : ℕ) (hd : UnitVector d) :
 
 /-- Distinct natural distances specify distinct points along a cardinal ray. -/
 theorem nsmul_unit_injective (a d : Point) (hd : UnitVector d) :
-    Function.Injective (fun n : ℕ => a + n • d) := by
-  intro i j hij
-  have hi := length_add_nsmul_unit a d i hd
-  have hj := length_add_nsmul_unit a d j hd
-  change a + i • d = a + j • d at hij
-  rw [hij] at hi
-  exact hi.symm.trans hj
+    Function.Injective (fun n : ℕ => a + n • d) := fun i j hij =>
+  (length_add_nsmul_unit a d i hd).symm.trans
+    ((congrArg (length a) hij).trans (length_add_nsmul_unit a d j hd))
 
 private theorem dilated_endpoint {a b : Point} (hab : a.1 = b.1 ∨ a.2 = b.2) (k : ℕ) :
     k • b = k • a + (k * length a b) • direction a b := by
@@ -89,39 +85,28 @@ private theorem dilated_endpoint {a b : Point} (hab : a.1 = b.1 ∨ a.2 = b.2) (
 theorem cutPoint_mem_segment {a b : Point} (hab : AxisAligned a b)
     {k radius : ℕ} (hr : radius < k) :
     realPoint (cutPoint k radius a b) ∈ segment (k • a) (k • b) := by
-  have hlen := length_pos_of_axisAligned hab
-  have hrad : radius < k * length a b := by nlinarith
+  have hrad : radius < k * length a b := by nlinarith [length_pos_of_axisAligned hab]
   have hm : cutPoint k radius a b ∈ walk (k • a) (direction a b) (k * length a b) := by
     rw [walk_eq_map_range]
     exact List.mem_map.mpr ⟨radius, List.mem_range.mpr (by omega), rfl⟩
-  have hp : realPoint (cutPoint k radius a b) ∈
-      support (walk (k • a) (direction a b) (k * length a b)) := Or.inl ⟨_, hm, rfl⟩
-  rw [support_walk _ _ _ (direction_unit a b), ← dilated_endpoint hab.1] at hp
-  exact hp
+  rw [dilated_endpoint hab.1, ← support_walk _ _ _ (direction_unit a b)]
+  exact Or.inl ⟨_, hm, rfl⟩
 
 /-- A short cut never reaches the other endpoint of a proper dilated first segment. -/
 theorem cutPoint_ne_endpoint {a b : Point} (hab : AxisAligned a b)
-    {k radius : ℕ} (hr : radius < k) : cutPoint k radius a b ≠ k • b := by
-  have hlen := length_pos_of_axisAligned hab
-  have hrad : radius < k * length a b := by nlinarith
-  intro h
-  rw [dilated_endpoint hab.1] at h
-  have he := nsmul_unit_injective (k • a) (direction a b) (direction_unit a b) h
-  omega
+    {k radius : ℕ} (hr : radius < k) : cutPoint k radius a b ≠ k • b := fun h => by
+  have := nsmul_unit_injective (k • a) (direction a b) (direction_unit a b)
+    (dilated_endpoint hab.1 k ▸ h)
+  nlinarith [length_pos_of_axisAligned hab]
 
 /-- Cutting never changes the number of listed route points. -/
 theorem length_cutStart (k radius : ℕ) (r : Route) : (cutStart k radius r).length = r.length := by
-  cases r with
-  | nil => rfl
-  | cons a r =>
-    cases r with
-    | nil => rfl
-    | cons b r => simp [cutStart, dilateRoute]
+  rcases r with _ | ⟨a, _ | ⟨b, r⟩⟩ <;> simp [cutStart, dilateRoute]
 
 /-- Cutting never changes the number of listed segments. -/
 theorem consecutivePairs_length_cutStart (k radius : ℕ) (r : Route) :
     (cutStart k radius r).consecutivePairs.length = r.consecutivePairs.length := by
-  simp only [List.consecutivePairs, List.length_zip, List.length_tail, length_cutStart]
+  simp only [List.length_consecutivePairs, length_cutStart]
 
 /-- A route property preserved by dilation and by shortening a first segment from its start is
 preserved by the fixed cut of an orthogonal route. -/
@@ -130,14 +115,11 @@ private theorem cutStart_of_cut_first {P : Route → Prop} {k radius : ℕ} (hr 
     (hcut : ∀ {a b c : Point} {r : Route}, P (a :: b :: r) → realPoint c ∈ segment a b →
       c ≠ b → P (c :: b :: r))
     {r : Route} (ho : IsOrthogonal r) (hP : P r) : P (cutStart k radius r) := by
-  cases r with
-  | nil => exact hdil [] hP
-  | cons a r =>
-    cases r with
-    | nil => exact hdil [a] hP
-    | cons b r =>
-      have hab := ho (a, b) (by simp [List.consecutivePairs])
-      exact hcut (hdil _ hP) (cutPoint_mem_segment hab hr) (cutPoint_ne_endpoint hab hr)
+  rcases r with _ | ⟨a, _ | ⟨b, r⟩⟩
+  · exact hdil [] hP
+  · exact hdil [a] hP
+  · have hab := ho (a, b) (by simp [List.consecutivePairs])
+    exact hcut (hdil _ hP) (cutPoint_mem_segment hab hr) (cutPoint_ne_endpoint hab hr)
 
 /-- The fixed cut preserves proper orthogonality. -/
 theorem isOrthogonal_cutStart {r : Route} (ho : IsOrthogonal r)
@@ -155,14 +137,11 @@ theorem isSimple_cutStart {r : Route} (ho : IsOrthogonal r) (hs : IsSimple r)
 theorem support_cutStart_subset {r : Route} (ho : IsOrthogonal r)
     {k radius : ℕ} (hr : radius < k) :
     support (cutStart k radius r) ⊆ support (dilateRoute k r) := by
-  cases r with
-  | nil => exact Set.Subset.rfl
-  | cons a r =>
-    cases r with
-    | nil => exact Set.Subset.rfl
-    | cons b r =>
-      have hab := ho (a, b) (by simp [List.consecutivePairs])
-      exact support_cut_first_subset (cutPoint_mem_segment hab hr)
+  rcases r with _ | ⟨a, _ | ⟨b, r⟩⟩
+  · exact Set.Subset.rfl
+  · exact Set.Subset.rfl
+  · exact support_cut_first_subset
+      (cutPoint_mem_segment (ho (a, b) (by simp [List.consecutivePairs])) hr)
 
 /-- The removed initial segment has precisely the chosen radius. -/
 theorem length_cutPoint (k radius : ℕ) (a b : Point) :
@@ -173,20 +152,13 @@ theorem length_cutPoint (k radius : ℕ) (a b : Point) :
 theorem wireLength_cutStart {r : Route} (ho : IsOrthogonal r) (hlen : 2 ≤ r.length)
     {k radius : ℕ} (hr : radius < k) :
     wireLength (cutStart k radius r) + radius = k * wireLength r := by
-  cases r with
-  | nil => simp at hlen
-  | cons a r =>
-    cases r with
-    | nil => simp at hlen
-    | cons b r =>
-      have hab := ho (a, b) (by simp [List.consecutivePairs])
-      have hm := cutPoint_mem_segment hab hr
-      have hk : k ≠ 0 := by omega
-      have ha' : (k • a).1 = (k • b).1 ∨ (k • a).2 = (k • b).2 :=
-        ((axisAligned_nsmul_iff hk a b).2 hab).1
-      have he := wireLength_cut_first (r := dilateRoute k r) ha' hm
-      simpa only [length_cutPoint, ← wireLength_dilateRoute, cutStart, dilateRoute,
-        List.map_cons] using he
+  rcases r with _ | ⟨a, _ | ⟨b, r⟩⟩
+  · simp at hlen
+  · simp at hlen
+  · have hab := ho (a, b) (by simp [List.consecutivePairs])
+    have ha' := ((axisAligned_nsmul_iff (by omega : k ≠ 0) a b).2 hab).1
+    simpa only [length_cutPoint, ← wireLength_dilateRoute, cutStart, dilateRoute, List.map_cons]
+      using wireLength_cut_first (r := dilateRoute k r) ha' (cutPoint_mem_segment hab hr)
 
 /-- A closed real square centered on an integer grid point. -/
 def inPointBox (a : Point) (radius : ℕ) (p : ℝ × ℝ) : Prop :=
@@ -197,42 +169,28 @@ private theorem ray_segment_box_contact {a d : Point} (hd : UnitVector d)
     {radius n : ℕ} (hr : radius ≤ n) {p : ℝ × ℝ}
     (hp : p ∈ segment (a + radius • d) (a + n • d)) (hb : inPointBox a radius p) :
     p = realPoint (a + radius • d) := by
-  have hr' : (radius : ℝ) ≤ n := by exact_mod_cast hr
+  have hr' : (radius : ℝ) ≤ n := mod_cast hr
   have hp' := mem_segment_bounds hp
   rcases a with ⟨ax, ay⟩
   rcases hd with rfl | rfl | rfl | rfl
   all_goals
-    simp only [Prod.smul_mk, Int.nsmul_eq_mul, Prod.mk_add_mk, Int.cast_add,
-      Int.cast_natCast, Int.cast_neg, mul_one, mul_zero, mul_neg_one, add_zero] at hp'
-    rcases hp' with ⟨hx, hy⟩
-    rw [Set.mem_uIcc] at hx hy
-    rcases hx with hx | hx <;> rcases hy with hy | hy
-    all_goals
-      apply Prod.ext <;>
-        simp only [realPoint, Prod.smul_mk, Int.nsmul_eq_mul, Prod.mk_add_mk,
-          Int.cast_add, Int.cast_natCast, Int.cast_neg, mul_one, mul_zero,
-          mul_neg_one, add_zero] <;>
-        simp only [inPointBox] at hb <;> linarith
+    simp only [Prod.smul_mk, Int.nsmul_eq_mul, Prod.mk_add_mk, Int.cast_add, Int.cast_natCast,
+      Int.cast_neg, mul_one, mul_zero, mul_neg_one, add_zero, Set.mem_uIcc] at hp'
+    rcases hp' with ⟨hx | hx, hy | hy⟩ <;> apply Prod.ext <;>
+      simp only [realPoint, Prod.smul_mk, Int.nsmul_eq_mul, Prod.mk_add_mk, Int.cast_add,
+        Int.cast_natCast, Int.cast_neg, mul_one, mul_zero, mul_neg_one, add_zero] <;>
+      simp only [inPointBox] at hb <;> linarith
 
 /-- A box smaller than the integer dilation factor lies within the original open unit box
 after dividing by that factor. -/
 theorem near_of_scaled_box {a : Point} {q : ℝ × ℝ} {k radius : ℕ}
     (hr : radius < k) (hb : inPointBox (k • a) radius ((k : ℝ) • q)) :
     nearGridPoint a q := by
-  have hr' : (radius : ℝ) < k := by exact_mod_cast hr
-  have hk : 0 < (k : ℝ) := by exact_mod_cast (Nat.zero_le radius).trans_lt hr
-  change ((k • a).1 : ℝ) - radius ≤ (k : ℝ) * q.1 ∧
-    (k : ℝ) * q.1 ≤ ((k • a).1 : ℝ) + radius ∧
-    ((k • a).2 : ℝ) - radius ≤ (k : ℝ) * q.2 ∧
-    (k : ℝ) * q.2 ≤ ((k • a).2 : ℝ) + radius at hb
-  simp only [Prod.smul_fst, Prod.smul_snd, Int.nsmul_eq_mul, Int.cast_mul,
-    Int.cast_natCast] at hb
-  unfold nearGridPoint
-  constructor
-  · nlinarith [hb.1]
-  constructor
-  · nlinarith [hb.2.1]
-  constructor <;> nlinarith [hb.2.2.1, hb.2.2.2]
+  have hr' : (radius : ℝ) < k := mod_cast hr
+  have hk : 0 < (k : ℝ) := mod_cast (Nat.zero_le radius).trans_lt hr
+  simp only [inPointBox, Prod.smul_fst, Prod.smul_snd, smul_eq_mul, Int.nsmul_eq_mul,
+    Int.cast_mul, Int.cast_natCast] at hb
+  exact ⟨by nlinarith, by nlinarith, by nlinarith, by nlinarith⟩
 
 /-- The trimmed exterior route meets the closed local clause box only at its designated
 cut port. This controls all real points of the route. -/
@@ -242,37 +200,31 @@ theorem cutStart_box_contact {a b : Point} {r : Route}
     (hp : p ∈ support (cutStart k radius (a :: b :: r)))
     (hb : inPointBox (k • a) radius p) : p = realPoint (cutPoint k radius a b) := by
   have hab := ho (a, b) (by simp [List.consecutivePairs])
-  have hlen := length_pos_of_axisAligned hab
-  have hrad : radius ≤ k * length a b := by nlinarith
-  change p ∈ support (cutPoint k radius a b :: k • b :: dilateRoute k r) at hp
-  rw [support_cons_cons] at hp
+  have hrad : radius ≤ k * length a b := by nlinarith [length_pos_of_axisAligned hab]
+  rw [cutStart, support_cons_cons] at hp
   rcases hp with hp | hp
-  · rw [dilated_endpoint hab.1] at hp
-    exact ray_segment_box_contact (direction_unit a b) hrad hp hb
+  · exact ray_segment_box_contact (direction_unit a b) hrad (dilated_endpoint hab.1 k ▸ hp) hb
   · change p ∈ support (dilateRoute k (b :: r)) at hp
     rw [support_dilateRoute] at hp
     obtain ⟨q, hq, rfl⟩ := hp
-    exact False.elim ((not_near_head_tail ho hs hq) (near_of_scaled_box hr hb))
+    exact (not_near_head_tail ho hs hq (near_of_scaled_box hr hb)).elim
 
 /-- Closed local boxes about distinct integer source vertices cannot meet when the
 dilation factor is larger than twice their radius. -/
 theorem eq_of_inPointBoxes {a b : Point} {k radius : ℕ} (hr : 2 * radius < k)
     {p : ℝ × ℝ} (ha : inPointBox (k • a) radius p) (hb : inPointBox (k • b) radius p) :
     a = b := by
-  rcases a with ⟨ax, ay⟩
-  rcases b with ⟨bx, by'⟩
-  simp only [inPointBox, Prod.smul_mk, Int.nsmul_eq_mul, Int.cast_mul,
-    Int.cast_natCast] at ha hb
   -- One coordinate at a time: two `radius`-intervals about distinct multiples of `k` are disjoint.
-  have hcoord : ∀ {u v : ℤ} {q : ℝ}, (k : ℝ) * u - radius ≤ q → q ≤ (k : ℝ) * u + radius →
-      (k : ℝ) * v - radius ≤ q → q ≤ (k : ℝ) * v + radius → u = v := by
-    intro u v q hu₁ hu₂ hv₁ hv₂
+  have hcoord {u v : ℤ} {q : ℝ} (hu₁ : (k : ℝ) * u - radius ≤ q) (hu₂ : q ≤ (k : ℝ) * u + radius)
+      (hv₁ : (k : ℝ) * v - radius ≤ q) (hv₂ : q ≤ (k : ℝ) * v + radius) : u = v := by
     by_contra h
     rcases lt_or_gt_of_ne h with hd | hd
-    · have hd' : (u : ℝ) + 1 ≤ v := by exact_mod_cast hd
+    · have : (u : ℝ) + 1 ≤ v := mod_cast hd
       cast_nlinarith [hr]
-    · have hd' : (v : ℝ) + 1 ≤ u := by exact_mod_cast hd
+    · have : (v : ℝ) + 1 ≤ u := mod_cast hd
       cast_nlinarith
+  simp only [inPointBox, Prod.smul_fst, Prod.smul_snd, Int.nsmul_eq_mul, Int.cast_mul,
+    Int.cast_natCast] at ha hb
   exact Prod.ext (hcoord ha.1 ha.2.1 hb.1 hb.2.1) (hcoord ha.2.2.1 ha.2.2.2 hb.2.2.1 hb.2.2.2)
 
 /-- Distinct source vertices have disjoint closed local boxes under a sufficiently large

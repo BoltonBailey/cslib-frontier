@@ -52,9 +52,7 @@ theorem not_reachable_deleteEdges_of_forall_adj {G : SimpleGraph V} {u v : V} {S
     ¬ (G.deleteEdges C).Reachable u v := by
   rintro ⟨p⟩
   obtain ⟨d, -, hdS, hdS'⟩ := p.exists_boundary_dart S hu hv
-  have hadj := d.adj
-  rw [deleteEdges_adj] at hadj
-  exact hadj.2 (hC _ hdS _ hadj.1 hdS')
+  exact (deleteEdges_adj.mp d.adj).2 (hC _ hdS _ (deleteEdges_adj.mp d.adj).1 hdS')
 
 /-- **Weak duality, undirected edge form**: `k` pairwise edge-disjoint `u`–`v` walks force every
 edge set disconnecting `u` from `v` to have at least `k` edges. -/
@@ -62,24 +60,15 @@ theorem le_encard_of_edgeDisjoint_of_not_reachable {G : SimpleGraph V} {u v : V}
     (W : Fin k → G.Walk u v) (hdisj : Pairwise fun i j => ∀ e ∈ (W i).edges, e ∉ (W j).edges)
     {C : Set (Sym2 V)} (hC : ¬ (G.deleteEdges C).Reachable u v) : (k : ℕ∞) ≤ C.encard := by
   classical
-  have hmem : ∀ i, ∃ e ∈ (W i).edges, e ∈ C := by
-    intro i
-    by_contra h
-    simp only [not_exists, not_and] at h
-    exact hC ⟨(W i).toDeleteEdges C h⟩
-  choose e he heC using hmem
-  have hinj : Function.Injective e := by
-    intro i j hij
-    by_contra hne
-    exact hdisj hne (e i) (he i) (by rw [hij]; exact he j)
-  have hsub : ((Finset.univ.image e : Finset (Sym2 V)) : Set (Sym2 V)) ⊆ C := by
-    intro x hx
-    obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp hx
-    exact heC i
+  choose e heC he using fun i => (W i).exists_mem_edges_of_not_reachable_deleteEdges hC
+  have hinj : Function.Injective e := fun i j hij =>
+    by_contra fun hne => hdisj hne (e i) (he i) (hij ▸ he j)
   calc (k : ℕ∞) = ((Finset.univ.image e : Finset (Sym2 V)) : Set (Sym2 V)).encard := by
         rw [Set.encard_coe_eq_coe_finsetCard, Finset.card_image_of_injective _ hinj,
           Finset.card_univ, Fintype.card_fin]
-    _ ≤ C.encard := Set.encard_le_encard hsub
+    _ ≤ C.encard := Set.encard_le_encard fun x hx => by
+        obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp hx
+        exact heC i
 
 /-- Pairwise edge-disjoint walks between distinct vertices are distinct. -/
 theorem injective_of_edgeDisjoint {G : SimpleGraph V} {u v : V} (huv : u ≠ v) {ι : Type*}
@@ -87,8 +76,7 @@ theorem injective_of_edgeDisjoint {G : SimpleGraph V} {u v : V} (huv : u ≠ v) 
     Function.Injective W := by
   intro i j hij
   by_contra hne
-  have hnil : ¬ (W i).Nil := fun h => huv (Walk.Nil.eq h)
-  obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil _ (mt Walk.edges_eq_nil.mp hnil)
+  obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil _ (mt Walk.edges_eq_nil.mp fun h => huv h.eq)
   exact hdisj hne e he (hij ▸ he)
 
 /-- If every pair of distinct vertices is joined by `k` pairwise edge-disjoint walks, then `G` is
@@ -98,10 +86,9 @@ theorem isEdgeConnected_of_forall_exists_edgeDisjoint {G : SimpleGraph V} {k : �
       ∃ W : Fin k → G.Walk u v, Pairwise fun i j => ∀ e ∈ (W i).edges, e ∉ (W j).edges) :
     G.IsEdgeConnected k := by
   intro u v s hs
-  by_cases huv : u = v
-  · subst huv; exact Reachable.refl u
+  rcases eq_or_ne u v with rfl | huv
+  · exact Reachable.refl u
   · obtain ⟨W, hdisj⟩ := h huv
-    by_contra hreach
-    exact absurd hs (not_lt.mpr (le_encard_of_edgeDisjoint_of_not_reachable W hdisj hreach))
+    exact by_contra fun hr => hs.not_ge (le_encard_of_edgeDisjoint_of_not_reachable W hdisj hr)
 
 end SimpleGraph

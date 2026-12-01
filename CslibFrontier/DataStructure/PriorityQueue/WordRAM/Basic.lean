@@ -36,15 +36,17 @@ It also provides basis-polymorphic inline caller helpers (`callIsEmpty`, `callGe
 ## Main definitions
 
 * `Cslib.DataStructure.PriorityQueue.WordRAM.PQCode`: `SubroutineCode B r_pq 1` equipped with
-  standard
-  priority-queue interface registers, `encode`, `argMatch`, `decode`, and inline caller blocks.
+  standard priority-queue interface registers, `encode`, `argMatch`, `decode`, `initRegs`,
+  `prepareRegs`, `RunsOps`, and inline caller blocks.
 * `Cslib.DataStructure.PriorityQueue.WordRAM.PQPackage`: uniform code together with parametric
   `StateTransitionImpl` certificates and per-operation amortized charge bounds.
 
 ## Main results
 
-* `PQCode.arguments_fit`, `PQCode.encode_matches`: generic proof that the standard priority-queue
-  encoding fits in `w`-bit words and satisfies `argMatch`.
+* `PQCode.arguments_fit`, `PQCode.encode_matches`, `PQCode.prepareRegs_matches`: generic proof that
+  the standard priority-queue encoding fits in `w`-bit words and satisfies `argMatch`.
+* `PQCode.run_ops_exact`: generic standalone flat-program operation-sequence execution theorem over
+  any `PQCode`, `StateTransitionImpl` certificate, and initializer (`initFresh` or `initClear`).
 * `PQCode.callIsEmpty_exec`, `PQCode.callGetKey_exec`, `PQCode.callInsert_exec`,
   `PQCode.callDecreaseKey_exec`, `PQCode.callExtractMin_exec`: relocated inline operation calls with
   amortized potential accounting and bidirectional framing.
@@ -217,6 +219,141 @@ theorem encode_matches (P : PQCode B r_pq) {n : ℕ} (o : IndexedMinPQ.Op n)
   | extractMin =>
     simp [argMatch, encode, P.tag2_input]
 
+/-! ### Standalone flat-program register conventions and operation-sequence execution -/
+
+/-- Initial register assignment supplying `n` in `P.nReg`, `base` in `P.frontierReg`,
+and `0` elsewhere. -/
+def initRegs (P : PQCode B r_pq) (n base : ℕ) : Fin r_pq → ℕ :=
+  fun i => if i = P.nReg then n else if i = P.frontierReg then base else 0
+
+/-- `P.initRegs n base` places `n` in `P.nReg`. -/
+@[simp]
+theorem initRegs_nReg (P : PQCode B r_pq) (n base : ℕ) :
+    P.initRegs n base P.nReg = n := by
+  simp [initRegs]
+
+/-- `P.initRegs n base` places `base` in `P.frontierReg`. -/
+@[simp]
+theorem initRegs_frontierReg (P : PQCode B r_pq) (n base : ℕ) :
+    P.initRegs n base P.frontierReg = base := by
+  simp [initRegs, P.nReg_ne_frontier.symm]
+
+/-- `P.initRegs n base` supplies the single initialization parameter `![n]`. -/
+theorem initRegs_params (P : PQCode B r_pq) (n base : ℕ) (j : Fin 1) :
+    P.initRegs n base (P.initParams j) = ![n] j := by
+  fin_cases j
+  simp [P.initParams_eq]
+
+/-- Initial data built from `P.initRegs n base` is `w`-bounded when `n`, `base`, and `mem₀` fit. -/
+theorem initRegs_bounded (P : PQCode B r_pq) {n base w : ℕ}
+    (hn : Fits w n) (hb : Fits w base) {mem₀ : ℕ → ℕ} (hmem : ∀ a, Fits w (mem₀ a)) :
+    (⟨P.initRegs n base, mem₀⟩ : Data r_pq).Bounded w := by
+  refine ⟨fun i => ?_, hmem⟩
+  simp only [initRegs]
+  split_ifs
+  · exact hn
+  · exact hb
+  · exact fits_zero w
+
+/-- Deliver operation `o`'s 3-bit tag into `P.tag2..P.tag0` and its handle/key arguments into
+`P.argV, P.argK`, leaving all other registers unchanged. -/
+def prepareRegs (P : PQCode B r_pq) {n : ℕ} (o : IndexedMinPQ.Op n) (regs : Fin r_pq → ℕ) :
+    Fin r_pq → ℕ :=
+  fun i =>
+    if i = P.tag2 ∨ i = P.tag1 ∨ i = P.tag0 ∨ i = P.argV ∨ i = P.argK then P.encode o i
+    else regs i
+
+/-- Delivering operation `o` via `P.prepareRegs` satisfies `P.argMatch`. -/
+theorem prepareRegs_matches (P : PQCode B r_pq) {n : ℕ} (o : IndexedMinPQ.Op n)
+    (regs : Fin r_pq → ℕ) :
+    P.argMatch o (P.prepareRegs o regs) := by
+  have h := P.encode_matches o regs
+  cases o <;>
+    simpa only [argMatch, prepareRegs, P.tag2_input, P.tag1_input, P.tag0_input,
+      P.argV_input, P.argK_input, true_or, or_true, ↓reduceIte] using h
+
+/-- Sequential flat-program execution of `ops` by repeated calls to `P.opProg`: each call prepares
+input registers via `P.prepareRegs`, runs `P.opProg` from `pc = 0` to `halt`, decodes the exact
+`IndexedMinPQ` result via `P.decode`, modifies memory only within `[base, base + space)`, and
+accumulates total instructions executed (including each trailing `halt`). -/
+inductive RunsOps (P : PQCode B r_pq) {n K_max : ℕ} (space w base : ℕ) :
+    IndexedMinPQ.State n → Data r_pq → List (IndexedMinPQ.Op n) → Data r_pq → ℕ → Prop
+  | nil {s x} : RunsOps P space w base s x [] x 0
+  | cons {s x o ops pc y z steps rest} :
+      Runs w P.opProg ⟨0, ⟨P.prepareRegs o x.regs, x.mem⟩⟩ ⟨pc, y⟩ steps →
+      (∃ out, step w P.opProg ⟨pc, y⟩ = .halt out) →
+      P.decode (n := n) (K_max := K_max) o y.regs =
+        some ((indexedMinPQSpec n K_max).stepFn s o).2 →
+      Modifies (Block.mk base space).footprint x.mem y.mem →
+      RunsOps P space w base ((indexedMinPQSpec n K_max).stepFn s o).1 y ops z rest →
+      RunsOps P space w base s x (o :: ops) z ((steps + 1) + rest)
+
+private theorem runsOps_of_impl {P : PQCode B r_pq} {n K_max w base : ℕ}
+    {C : WordRAM.StateTransitionImpl P.toSubroutineCode (indexedMinPQSpec n K_max) w base ![n]
+      (IndexedMinPQ.empty n)}
+    (hdec : C.decode = P.decode)
+    {s s_fin : IndexedMinPQ.State n} {x z : Data r_pq} {ops : List (IndexedMinPQ.Op n)}
+    {tr : (indexedMinPQSpec n K_max).Transcript} {t : ℕ} :
+    C.RunsOps P.prepareRegs s x ops tr s_fin z t →
+    P.RunsOps (K_max := K_max) C.space w base s x ops z t
+  | .nil => .nil
+  | .cons hrun hhalt hstep hdec' hmod hrest => by
+    obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp (((indexedMinPQSpec n K_max).step_iff_stepFn ..).mp hstep)
+    exact .cons hrun hhalt (hdec ▸ hdec') hmod (runsOps_of_impl hdec hrest)
+
+/-- Generic flat-program operation-sequence theorem for any `PQCode`, `StateTransitionImpl`
+certificate `C`, and initializer block `c` (such as `P.initFresh` via `C.initFresh_exec` or
+`P.initClear` via `C.initClear_exec`). -/
+theorem run_ops_exact {P : PQCode B r_pq} {n K_max w base t_bound : ℕ}
+    (C : WordRAM.StateTransitionImpl P.toSubroutineCode (indexedMinPQSpec n K_max) w base ![n]
+      (IndexedMinPQ.empty n))
+    (hsp : n + 1 ≤ C.space) (hS : Fits w (base + C.space)) (hK : Fits w K_max)
+    (harg : C.argMatch = P.argMatch) (hdec : C.decode = P.decode)
+    {mem₀ : ℕ → ℕ} (hmem : ∀ a, Fits w (mem₀ a)) {c : Code B r_pq}
+    (hinit : (⟨P.initRegs n base, mem₀⟩ : Data r_pq).Bounded w →
+      P.initRegs n base P.frontierReg = base →
+      (∀ j, P.initRegs n base (P.initParams j) = ![n] j) →
+      ∃ x₀, ExecWithin w c ⟨P.initRegs n base, mem₀⟩ x₀ t_bound ∧
+        x₀.regs P.frontierReg = base + C.space ∧
+        C.rep (IndexedMinPQ.empty n) x₀ ∧
+        C.potential x₀ ≤ C.initPotential ∧
+        Modifies (Block.mk base C.space).footprint mem₀ x₀.mem)
+    (ops : List (IndexedMinPQ.Op n))
+    (hv : (indexedMinPQSpec n K_max).ValidHistory (IndexedMinPQ.empty n) ops) :
+    ∃ pc₀ x₀ t_init z t_ops,
+      Runs w (c.program P.output) ⟨0, ⟨P.initRegs n base, mem₀⟩⟩ ⟨pc₀, x₀⟩ t_init ∧
+      (∃ out, step w (c.program P.output) ⟨pc₀, x₀⟩ = .halt out) ∧
+      Modifies (Block.mk base C.space).footprint mem₀ x₀.mem ∧
+      P.RunsOps (K_max := K_max) C.space w base (IndexedMinPQ.empty n) x₀ ops z t_ops ∧
+      C.rep ((indexedMinPQSpec n K_max).run (IndexedMinPQ.empty n) ops).1 z ∧
+      t_init ≤ t_bound ∧
+      t_ops + C.potential z ≤
+        (indexedMinPQSpec n K_max).totalCost (fun st o => C.charge st o + 1)
+          (IndexedMinPQ.empty n) ops + C.initPotential := by
+  obtain ⟨x₀, ⟨t_init, ht_init, he_init⟩, _, hr₀, hpot₀, hmod₀⟩ :=
+    hinit (P.initRegs_bounded (hS.of_le (by omega)) (hS.of_le (Nat.le_add_right base _)) hmem)
+      (P.initRegs_frontierReg n base) (P.initRegs_params n base)
+  obtain ⟨tr, s_fin, z, t_ops, hruns_ops, hops, htr, hr_z, hbound⟩ :=
+    C.seq_runsOps_of_prep P.prepareRegs
+      (fun o regs hv_o hregs i => by
+        simp only [prepareRegs]
+        split_ifs
+        · exact P.arguments_fit hsp hS hK o hv_o i
+        · exact hregs i)
+      (fun o regs i hi => by
+        obtain ⟨h2, h1, h0, hv, hk⟩ := not_input_ne hi
+        simp [prepareRegs, h2, h1, h0, hv, hk])
+      (fun o regs => harg ▸ P.prepareRegs_matches o regs)
+      ops hr₀ (((indexedMinPQSpec n K_max).validOpSeq_iff_validHistory ..).mpr hv)
+  obtain ⟨_, hs_fin, htr_eq⟩ := ((indexedMinPQSpec n K_max).validTranscript_iff_run ..).mp htr
+  rw [hops] at hs_fin htr_eq
+  subst hs_fin htr_eq
+  rw [(indexedMinPQSpec n K_max).totalCostTranscript_canonicalTranscript] at hbound
+  exact ⟨0 + c.size, x₀, t_init, z, t_ops,
+    he_init.runs (pc := 0) (p := c.program P.output) (Program.Contains.self _).append_left,
+    ⟨x₀.regs P.output, step_halt (by simp [Code.program])⟩,
+    hmod₀, runsOps_of_impl hdec hruns_ops, hr_z, ht_init, by omega⟩
+
 /-! ### Basis-polymorphic inline caller blocks and execution lemmas -/
 
 /-- Relocated inline call to `isEmpty`, copying `0` from `zeroReg_c`. -/
@@ -282,15 +419,12 @@ private theorem callStaged_exec {P : PQCode B r_pq} {n K_max w base : ℕ} (t_pr
       t + C.potential (z.comap f) ≤ t_prep + C.charge s o + C.potential (x.comap f) →
       Q z t) :
     ∃ z t, ExecWithin w (.seq prep (P.code.rename f)) x z t ∧ Q z t := by
-  have hreg : ∀ i, P.input i = false → x'.regs (f i) = x.regs (f i) := by
-    intro i hi
-    obtain ⟨h2, h1, h0, hv, hk⟩ := not_input_ne hi
-    change (x'.comap f).regs i = (x.comap f).regs i
-    rw [hcomap]
-    exact hnot_in i h2 h1 h0 hv hk
   obtain ⟨z, t, he, hdec, hrep_z, hmod, hregs_z, hpot⟩ :=
-    C.call_rename_ofFn hf o hr hval hprep (hcomap ▸ hb) hreg (fun a _ => congrFun hmem a)
-      (harg_eq ▸ hcomap ▸ hmatch)
+    C.call_rename_ofFn hf o hr hval hprep (hcomap ▸ hb)
+      (fun i hi => by
+        obtain ⟨h2, h1, h0, hv, hk⟩ := not_input_ne hi
+        exact (congrFun (congrArg Data.regs hcomap) i).trans (hnot_in i h2 h1 h0 hv hk))
+      (fun a _ => congrFun hmem a) (harg_eq ▸ hcomap ▸ hmatch)
   exact ⟨z, t, he, hQ hdec hrep_z (hmem ▸ hmod)
     (fun j hj => (hregs_z j hj).trans (hout j hj)) hpot⟩
 
@@ -319,13 +453,10 @@ theorem callIsEmpty_exec {P : PQCode B r_pq} {n K_max w base : ℕ}
     (by simp only [x₃, Data.comap_set hf]; rfl) (by wram_bounded <;> fits)
     (fun _ _ _ _ _ _ => by wram_simp) (fun _ _ => by wram_simp [x₃])
     (by wram_simp [argMatch]) fun {z _} hdec hrep_z hmod hregs_z hpot => ?_
-  rw [hdec_eq] at hdec
-  simp only [decode, indexedMinPQSpec, IndexedMinPQ.step, StateTransitionSpec.stepFn,
+  simp only [hdec_eq, decode, indexedMinPQSpec, IndexedMinPQ.step, StateTransitionSpec.stepFn,
     Option.some.injEq, decide_eq_decide] at hdec
-  refine ⟨?_, hrep_z, hmod, hregs_z, hpot⟩
-  change (z.comap f).regs P.outFlag = 0 ↔ IndexedMinPQ.dom s ≠ ∅
-  exact ⟨fun h0 hd => absurd h0 (hdec.mpr hd),
-    fun hd => Decidable.byContradiction fun hne => hd (hdec.mp hne)⟩
+  exact ⟨⟨fun h0 hd => absurd h0 (hdec.mpr hd),
+    fun hd => Decidable.byContradiction fun hne => hd (hdec.mp hne)⟩, hrep_z, hmod, hregs_z, hpot⟩
 
 /-- Inline execution of `P.callExtractMin`: extracts `findMin s` and charges
 `1 + C.charge s .extractMin`. -/

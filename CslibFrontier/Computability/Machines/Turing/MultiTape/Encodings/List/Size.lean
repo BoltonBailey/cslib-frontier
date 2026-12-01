@@ -26,7 +26,7 @@ public class SizedListEncoding {α : Type*} (encA : α ↪ List Bool) (encL : Li
   length_drop_le (l : List α) (i : ℕ) : (encL (l.drop i)).length ≤ (encL l).length
 
 public instance {α : Type*} (enc : α ↪ List Bool) : SizedListEncoding enc (encList enc) where
-  length_le l := by induction l <;> grind [encList_cons, length_frame]
+  length_le := length_le_length_encList enc
   length_elem_le l a ha := by induction l <;> grind [encList_cons, length_frame]
   length_drop_le l i := ((List.drop_sublist i l).flatMap (frame ∘ enc)).length_le
 
@@ -61,9 +61,6 @@ public lemma length_encList_map_le {α β : Type*} (ea : α ↪ List Bool) (eb :
     (encList eb (l.map f)).length ≤ (encList ea l).length := by
   induction l with
   | nil => exact le_rfl
-  | cons a ls ih =>
-    have ha := hf a List.mem_cons_self
-    have hls := ih fun x hx => hf x (List.mem_cons_of_mem a hx)
-    simp only [List.map_cons, encList_cons, List.length_append, length_frame]; omega
+  | cons a ls ih => grind [encList_cons, length_frame]
 
 end Turing.MultiTapeTM

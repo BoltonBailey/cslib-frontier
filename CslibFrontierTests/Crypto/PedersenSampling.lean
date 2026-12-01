@@ -144,7 +144,7 @@ example (A : Encryption.WordAdversary) :
       (schnorrGroups.pedersenHidingProbForKey key23 A false 4)
       (schnorrGroups.pedersenHidingProbForKey key23 A true 4) ≤
         1 / 8 := by
-  have hne : key23.2 ≠ 0 := by
+  have hne : key23.element ≠ 0 := by
     intro h0
     have h1 := congrArg (schnorrGroups.encode d23) h0
     revert h1

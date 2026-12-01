@@ -125,7 +125,7 @@ theorem card_mem (S w : ℕ) : Fintype.card (Mem S w) = (2 ^ w) ^ S := by
 
 @[simp]
 theorem restrictMem_apply {S w : ℕ} (m : Mem S w) (I : Finset (Fin S)) (i : I) :
-    restrictMem m I i = m i.1 :=
+    restrictMem m I i = m i.val :=
   rfl
 
 /-- Two memories have equal snapshots on `I` iff they agree at every cell in `I`. -/
@@ -140,16 +140,16 @@ theorem restrictMem_eq_iff {S w : ℕ} {m₁ m₂ : Mem S w} {I : Finset (Fin S)
 
 /-- Pad an `S`-cell memory to `S'` cells (`S ≤ S'`) by filling cells `[S, S')` with `0`. -/
 @[expose] def padMem {S S' w : ℕ} (_h : S ≤ S') (m : Mem S w) : Mem S' w :=
-  fun i => if hi : i.1 < S then m ⟨i.1, hi⟩ else ⟨0, Nat.two_pow_pos w⟩
+  fun i => if hi : i.val < S then m ⟨i.val, hi⟩ else ⟨0, Nat.two_pow_pos w⟩
 
 @[simp]
 theorem padMem_castLE {S S' w : ℕ} (h : S ≤ S') (m : Mem S w) (i : Fin S) :
     padMem h m (Fin.castLE h i) = m i := by
   simp [padMem, i.isLt]
 
-theorem padMem_of_ge {S S' w : ℕ} (h : S ≤ S') (m : Mem S w) {i : Fin S'} (hi : S ≤ i.1) :
+theorem padMem_of_ge {S S' w : ℕ} (h : S ≤ S') (m : Mem S w) {i : Fin S'} (hi : S ≤ i.val) :
     padMem h m i = ⟨0, Nat.two_pow_pos w⟩ := by
-  have hnot : ¬ i.1 < S := Nat.not_lt.mpr hi
+  have hnot : ¬ i.val < S := Nat.not_lt.mpr hi
   simp [padMem, hnot]
 
 @[simp]
@@ -160,10 +160,10 @@ theorem padMem_update {S S' w : ℕ} (h : S ≤ S') (m : Mem S w) (i : Fin S) (v
   · subst hj
     simp [padMem, i.isLt]
   · rw [Function.update_of_ne hj]
-    by_cases hlt : j.1 < S
-    · have hij : (⟨j.1, hlt⟩ : Fin S) ≠ i := by
+    by_cases hlt : j.val < S
+    · have hij : (⟨j.val, hlt⟩ : Fin S) ≠ i := by
         intro heq
-        have hval : j.1 = i.1 := congrArg Fin.val heq
+        have hval : j.val = i.val := congrArg Fin.val heq
         exact hj (Fin.ext hval)
       simp [padMem, hlt, Function.update_of_ne hij]
     · simp [padMem, hlt]
@@ -514,10 +514,7 @@ theorem card_probedCells_le_depth (t : ProbeTree S w α) (m : Mem S w) :
 theorem isQueryBounded_iff_depth_le (t : ProbeTree S w α) {n : ℕ} :
     t.IsQueryBounded n ↔ t.depth ≤ n := by
   induction t generalizing n with
-  | pure a =>
-    constructor
-    · intro _; exact Nat.zero_le n
-    · intro _; exact .pure a n
+  | pure a => exact ⟨fun _ => Nat.zero_le n, fun _ => .pure a n⟩
   | liftBind q cont ih =>
     change OracleComp.IsCostBounded (fun _ => 1) (PFunctor.FreeM.liftBind q cont) n ↔ _
     rw [OracleComp.IsCostBounded.liftBind_iff]
@@ -600,10 +597,7 @@ theorem run_eq_of_eq_on_probedCells (t : ProbeTree S w α) {m₁ m₂ : Mem S w}
         rw [hj]
         by_cases hisub : i ∈ probedCells (cont (m₁ j)) m₁
         · exact hmem_in i hisub
-        · have hij : i = j := by
-            rcases Finset.mem_insert.mp hi with rfl | hmem
-            · rfl
-            · exact absurd hmem hisub
+        · have hij := (Finset.mem_insert.mp hi).resolve_right hisub
           subst hij
           have hisub₂ : i ∉ probedCells (cont (m₁ i)) m₂ := by rwa [hcells]
           rw [nextMem_eq_of_notMem_probedCells (cont (m₁ i)) m₂ hisub₂,
@@ -630,10 +624,7 @@ theorem run_eq_of_eq_on_probedCells (t : ProbeTree S w α) {m₁ m₂ : Mem S w}
         change (run (cont PUnit.unit) m₂').2 i = (run (cont PUnit.unit) m₁').2 i
         by_cases hisub : i ∈ probedCells (cont PUnit.unit) m₁'
         · exact hmem_in i hisub
-        · have hij : i = j := by
-            rcases Finset.mem_insert.mp hi with rfl | hmem
-            · rfl
-            · exact absurd hmem hisub
+        · have hij := (Finset.mem_insert.mp hi).resolve_right hisub
           subst hij
           have hisub₂ : i ∉ probedCells (cont PUnit.unit) m₂' := by rwa [hcells]
           rw [nextMem_eq_of_notMem_probedCells (cont PUnit.unit) m₂' hisub₂,
@@ -650,9 +641,7 @@ theorem card_le_pow_depth {ι : Type*} (t : ProbeTree S w α) (I : Finset ι) (e
   classical
   induction t generalizing I enc with
   | pure a =>
-    have hcard : I.card ≤ 1 :=
-      Finset.card_le_one.mpr fun x hx y hy => hinj hx hy rfl
-    simpa only [depth, Nat.pow_zero] using hcard
+    simpa only [depth, Nat.pow_zero] using Finset.card_le_one.mpr fun x hx y hy => hinj hx hy rfl
   | liftBind q cont ih =>
     cases q with
     | read j =>
@@ -667,12 +656,10 @@ theorem card_le_pow_depth {ι : Type*} (t : ProbeTree S w α) (I : Finset ι) (e
             have hinj_v : Set.InjOn (fun x => (run (cont v) (enc x)).1)
                 ↑(I.filter fun x => enc x j = v) := by
               intro x hx y hy heq
-              have hx' := Finset.mem_filter.mp hx
-              have hy' := Finset.mem_filter.mp hy
-              refine hinj hx'.1 hy'.1 ?_
+              rw [Finset.mem_coe, Finset.mem_filter] at hx hy
+              refine hinj hx.1 hy.1 ?_
               change (run (cont (enc x j)) (enc x)).1 = (run (cont (enc y j)) (enc y)).1
-              rw [hx'.2, hy'.2]
-              exact heq
+              rwa [hx.2, hy.2]
             exact (ih v _ enc hinj_v).trans
               (Nat.pow_le_pow_right (Nat.two_pow_pos w)
                 (Finset.le_sup (f := fun u => depth (cont u)) (Finset.mem_univ v)))

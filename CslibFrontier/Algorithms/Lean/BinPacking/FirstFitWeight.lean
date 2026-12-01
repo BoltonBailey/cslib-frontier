@@ -286,18 +286,6 @@ private theorem big_singletons {C : ℕ} :
     simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.mul_succ]
     omega
 
-/-- Two distinct members of a list that is pairwise related are related one way or the other. -/
-private theorem rel_or_rel {α : Type*} {R : α → α → Prop} :
-    ∀ {l : List α}, l.Pairwise R → ∀ {x y : α}, x ∈ l → y ∈ l → x ≠ y → R x y ∨ R y x
-  | [], _, _, _, hx, _, _ => by simp at hx
-  | a :: l, h, x, y, hx, hy, hne => by
-    rw [List.pairwise_cons] at h
-    rcases List.mem_cons.1 hx with hx | hx <;> rcases List.mem_cons.1 hy with hy | hy
-    · exact absurd (hx.trans hy.symm) hne
-    · exact Or.inl (hx ▸ h.1 y hy)
-    · exact Or.inr (hy ▸ h.1 x hx)
-    · exact rel_or_rel h.2 hx hy hne
-
 /-- The single-item bins: all but at most one hold an item larger than half a bin. -/
 private theorem singletons_cases {C : ℕ} {D : List (List ℕ)} (hDp : D.Pairwise (Later C))
     (hD1 : ∀ b ∈ D, ∃ d, b = [d]) :
@@ -306,43 +294,26 @@ private theorem singletons_cases {C : ℕ} {D : List (List ℕ)} (hDp : D.Pairwi
         k ≤ (D.map (Big C)).sum := by
   cases hf : D.find? (fun b => decide (2 * b.sum ≤ C)) with
   | none =>
-    left
-    rw [List.find?_eq_none] at hf
-    apply big_singletons
-    intro b hb
+    refine .inl (big_singletons fun b hb => ?_)
     obtain ⟨d, rfl⟩ := hD1 b hb
-    have := hf _ hb
-    simp only [List.sum_singleton, decide_eq_true_eq, not_le] at this
-    exact ⟨d, rfl, this⟩
+    exact ⟨d, rfl, by simpa using List.find?_eq_none.1 hf _ hb⟩
   | some b0 =>
-    right
-    rw [List.find?_eq_some_iff_append] at hf
-    obtain ⟨hb0, D1, D2, rfl, hD1'⟩ := hf
+    refine .inr ?_
+    obtain ⟨hb0, D1, D2, rfl, hD1'⟩ := List.find?_eq_some_iff_append.1 hf
     obtain ⟨d, rfl⟩ := hD1 b0 (by simp)
     simp only [List.sum_singleton, decide_eq_true_eq] at hb0
-    obtain ⟨-, hc, -⟩ := List.pairwise_append.1 hDp
     have hD2 := (List.pairwise_cons.1 (List.pairwise_append.1 hDp).2.1).1
-    have hbig := big_singletons (C := C) (D := D1 ++ D2) (by
-      intro b hb
-      obtain ⟨d', rfl⟩ := hD1 b (by
-        rcases List.mem_append.1 hb with hb | hb
-        · exact List.mem_append_left _ hb
-        · exact List.mem_append_right _ (List.mem_cons_of_mem _ hb))
-      refine ⟨d', rfl, ?_⟩
+    have hbig := big_singletons (C := C) (D := D1 ++ D2) fun b hb => by
       rcases List.mem_append.1 hb with hb | hb
-      · have := hD1' _ hb
-        simp only [List.sum_singleton, Bool.not_eq_true', decide_eq_false_iff_not, not_le] at this
-        exact this
-      · have := hD2 _ hb d' (by simp)
-        simp only [List.sum_singleton] at this
-        omega)
+      · obtain ⟨d', rfl⟩ := hD1 b (List.mem_append_left _ hb)
+        exact ⟨d', rfl, by simpa using hD1' _ hb⟩
+      · obtain ⟨d', rfl⟩ := hD1 b (List.mem_append_right _ (List.mem_cons_of_mem _ hb))
+        have := hD2 _ hb d' (by simp)
+        exact ⟨d', rfl, by simp only [List.sum_singleton] at this; omega⟩
     have hWd : 12 * d ≤ W C [d] := by simp [W, firstFitWeight]
     simp only [List.length_append, List.map_append, List.sum_append] at hbig
-    refine ⟨d, D1.length + D2.length, by simp, hb0, by simp; omega, ?_, ?_⟩
-    · simp only [List.map_append, List.map_cons, List.sum_append, List.sum_cons]
-      omega
-    · simp only [List.map_append, List.map_cons, List.sum_append, List.sum_cons]
-      omega
+    refine ⟨d, D1.length + D2.length, by simp, hb0, by simp; omega, ?_, ?_⟩ <;>
+      simp only [List.map_append, List.map_cons, List.sum_append, List.sum_cons] <;> omega
 
 /-- The bins with at least two items: all but at most one are at least `2/3` full, and every
 bin after a bin less than `2/3` full is at least `2/3` full. -/
@@ -350,21 +321,10 @@ private theorem multi_cases {C : ℕ} {G : List (List ℕ)} :
     (∀ g ∈ G, 2 * C ≤ 3 * g.sum) ∨
       ∃ A c0 B, G = A ++ c0 :: B ∧ 3 * c0.sum < 2 * C ∧ ∀ a ∈ A, 2 * C ≤ 3 * a.sum := by
   cases hf : G.find? (fun g => decide (3 * g.sum < 2 * C)) with
-  | none =>
-    left
-    rw [List.find?_eq_none] at hf
-    intro g hg
-    have := hf g hg
-    simp only [decide_eq_true_eq, not_lt] at this
-    exact this
+  | none => exact .inl fun g hg => by simpa using List.find?_eq_none.1 hf g hg
   | some c0 =>
-    right
-    rw [List.find?_eq_some_iff_append] at hf
-    obtain ⟨h0, A, B, hAB, hA⟩ := hf
-    refine ⟨A, c0, B, hAB, by simpa using h0, fun a ha => ?_⟩
-    have := hA a ha
-    simp only [Bool.not_eq_true', decide_eq_false_iff_not, not_lt] at this
-    exact this
+    obtain ⟨h0, A, B, hAB, hA⟩ := List.find?_eq_some_iff_append.1 hf
+    exact .inr ⟨A, c0, B, hAB, by simpa using h0, fun a ha => by simpa using hA a ha⟩
 
 /-- The amortized weight bound on bins split into those with at least two items and those with
 one item. -/
@@ -463,40 +423,27 @@ private theorem core {C : ℕ} {bins : List (List ℕ)} (hp : bins.Pairwise (Lat
     10 * C * bins.length ≤ (bins.map (W C)).sum + 8 * C ∨
       bins.length ≤ (bins.map (Big C)).sum + 1 := by
   have hperm := List.filter_append_perm (fun b : List ℕ => decide (2 ≤ b.length)) bins
-  have hlen := hperm.length_eq
-  have hW := (hperm.map (W C)).sum_eq
-  have hI := (hperm.map (Big C)).sum_eq
-  simp only [List.length_append, List.map_append, List.sum_append] at hlen hW hI
-  rw [← hlen, ← hW, ← hI]
+  rw [← hperm.length_eq, ← (hperm.map (W C)).sum_eq, ← (hperm.map (Big C)).sum_eq]
+  simp only [List.length_append, List.map_append, List.sum_append]
   refine core_split (hp.filter _) (fun g hg => by simpa using (List.mem_filter.1 hg).2)
     (hp.filter _) (fun b hb => ?_) (fun d hd hd2 g hg => ?_)
-  · rw [List.mem_filter] at hb
-    have h1 := hne b hb.1
-    have h2 : b.length < 2 := by simpa using hb.2
-    match b, h1, h2 with
-    | [], h1, _ => exact absurd rfl h1
+  · obtain ⟨hb1, hb2⟩ := List.mem_filter.1 hb
+    match b, hne b hb1, show b.length < 2 by simpa using hb2 with
     | [d], _, _ => exact ⟨d, rfl⟩
     | _ :: _ :: _, _, h2 => simp only [List.length_cons] at h2; omega
   · rw [List.mem_filter] at hd hg
     have hg2 : 2 ≤ g.length := by simpa using hg.2
     have hne' : g ≠ [d] := fun h => by simp [h] at hg2
-    rcases rel_or_rel hp hg.1 hd.1 hne' with h | h
+    have : Std.Symm (fun b b' => Later C b b' ∨ Later C b' b) := ⟨fun _ _ h => h.symm⟩
+    have hrel : bins.Pairwise (fun b b' => Later C b b' ∨ Later C b' b) := hp.imp Or.inl
+    rcases hrel.forall hg.1 hd.1 hne' with h | h
     · simpa using h d (by simp)
-    · exfalso
-      have hgle := hle g hg.1
-      match g, hg2 with
-      | c :: c' :: r, _ =>
+    · match g, hg2, hle g hg.1, h with
+      | c :: c' :: _, _, hgle, h =>
         have h1 := h c (by simp)
         have h2 := h c' (by simp)
-        simp only [List.sum_cons] at h1 h2 hgle
-        simp only [List.sum_nil] at h1 h2
+        simp only [List.sum_cons, List.sum_nil] at h1 h2 hgle
         omega
-
-/-- A weight summed over the items of bins that hold exactly `l` is its sum over `l`. -/
-private theorem sum_map_eq_of_perm {f : ℕ → ℕ} {l : List ℕ} {F : List (List ℕ)}
-    (h : F.flatten ~ l) : (l.map f).sum = (F.map fun b => (b.map f).sum).sum := by
-  rw [← (h.map f).sum_eq, List.map_flatten, List.sum_flatten, List.map_map]
-  rfl
 
 /-- **First Fit uses at most `17/10 * OPT + 4/5` bins**: against any packing `Q` of the same
 items, `10 * FF ≤ 17 * Q.length + 8`. This is the asymptotic `17/10` bound of
@@ -506,16 +453,15 @@ constant is not tight: Dósa and Sgall prove `FF ≤ ⌊17/10 * OPT⌋`. -/
 theorem ten_mul_length_firstFit_le {C : ℕ} {l : List ℕ} {Q : List (List ℕ)}
     (hQ : IsPacking C l Q) : 10 * (firstFit C l).length ≤ 17 * Q.length + 8 := by
   have hF := isPacking_firstFit fun a ha => hQ.le_of_mem ha
-  have key : (firstFit C l).length ≤ Q.length + 1 →
+  have key (h : (firstFit C l).length ≤ Q.length + 1) :
       10 * (firstFit C l).length ≤ 17 * Q.length + 8 := by
-    intro h
     rcases l with _ | ⟨a, l⟩
     · simp [firstFit]
     · have := List.length_pos_iff.2 (hQ.ne_nil (List.cons_ne_nil a l))
       omega
   have hW := hQ.sum_map_le_mul_length (firstFitWeight C) fun b hb => sum_map_firstFitWeight_le hb
   have hB := hQ.sum_map_le_mul_length (bigInd C) fun b hb => sum_map_bigInd_le hb
-  rw [sum_map_eq_of_perm hF.perm] at hW hB
+  rw [hF.sum_map_eq] at hW hB
   rcases core (pairwise_forall_lt_sum_add_firstFit C l) (fun b hb => ne_nil_of_mem_firstFit hb)
     hF.sum_le with h | h
   · rcases Nat.eq_zero_or_pos C with rfl | hC
@@ -524,22 +470,14 @@ theorem ten_mul_length_firstFit_le {C : ℕ} {l : List ℕ} {Q : List (List ℕ)
       have hs := hF.sum_le
       generalize firstFit 0 l = F at hp0 hs ⊢
       match F, hp0, hs with
-      | [], _, _ => simp
-      | [_], _, _ => simp
+      | [], _, _ | [_], _, _ => simp
       | b :: b' :: _, hp0, hs =>
         have := List.rel_of_pairwise_cons hp0 List.mem_cons_self
         have h1 := hs b (by simp)
         have h2 := hs b' (by simp)
         omega
-    · refine Nat.le_of_mul_le_mul_left ?_ hC
-      have : (firstFit C l).map (W C) =
-          (firstFit C l).map fun b => (b.map (firstFitWeight C)).sum := rfl
-      rw [this] at h
-      nlinarith
-  · apply key
-    have : (firstFit C l).map (Big C) = (firstFit C l).map fun b => (b.map (bigInd C)).sum := rfl
-    rw [this] at h
-    nlinarith
+    · exact Nat.le_of_mul_le_mul_left (by nlinarith) hC
+  · exact key (by nlinarith)
 
 /-- **First Fit uses at most `⌈17/10 * OPT⌉` bins**, the bound of
 [Garey, Graham, Johnson and Yao][GareyGrahamJohnsonYao1976] as reported by
@@ -548,13 +486,9 @@ theorem length_firstFit_le_ceil {C : ℕ} {l : List ℕ} {Q : List (List ℕ)}
     (hQ : IsPacking C l Q) : (firstFit C l).length ≤ ⌈(17 / 10 : ℚ) * Q.length⌉₊ := by
   have h := ten_mul_length_firstFit_le hQ
   rcases Nat.eq_zero_or_pos (firstFit C l).length with h0 | hpos
-  · rw [h0]
-    exact Nat.zero_le _
-  · obtain ⟨n, hn⟩ : ∃ n, (firstFit C l).length = n + 1 :=
-      ⟨_, (Nat.succ_pred_eq_of_pos hpos).symm⟩
-    rw [hn] at h ⊢
-    rw [Nat.add_one_le_iff, Nat.lt_ceil]
-    have : (10 * (n + 1) : ℚ) ≤ 17 * Q.length + 8 := by exact_mod_cast h
-    linarith
+  · simp [h0]
+  · obtain ⟨n, hn⟩ := Nat.exists_eq_add_one.mpr hpos
+    rw [hn, Nat.add_one_le_iff, Nat.lt_ceil]
+    linarith [show (10 * (n + 1) : ℚ) ≤ 17 * Q.length + 8 by exact_mod_cast hn ▸ h]
 
 end Cslib.Algorithms.Lean.BinPacking

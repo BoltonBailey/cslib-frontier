@@ -1,0 +1,36 @@
+name: Interactive playgrounds
+
+on:
+  pull_request:
+    paths:
+      - 'tools/playground/**'
+      - '.github/workflows/playground.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playground:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check JavaScript syntax and run engine differential tests
+        run: |
+          for f in tools/playground/site/*.js tools/playground/test_engines.cjs; do
+            node --check "$f"
+          done
+          node tools/playground/test_engines.cjs
+      - name: Run Python build and link-validation tests
+        run: python3 -B -m unittest discover -s tools/playground -p 'test_*.py'
+      - name: Build static playground bundle
+        run: python3 -B tools/playground/build.py --output "$RUNNER_TEMP/playground-site"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: interactive-playgrounds
+          path: ${{ runner.temp }}/playground-site
+          if-no-files-found: error

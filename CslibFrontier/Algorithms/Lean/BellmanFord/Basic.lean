@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Order.Monoid.WithTop
 public import Mathlib.Order.Bounds.Defs
 import Mathlib.Data.List.Perm.Subperm
 import Mathlib.Data.List.Nodup
+import Mathlib.Order.Iterate
 
 /-!
 # The Bellman–Ford algorithm
@@ -100,7 +101,7 @@ theorem Walk.induction {adj : V → List (V × W)} {u : V} {motive : ∀ v : V, 
     {v : V} (p : Walk adj u v) : motive v p := by
   induction p with
   | nil => exact nil
-  | cons p e ih => exact snoc p e.2 ih
+  | cons p e ih => exact snoc p e.property ih
 
 /-- The vertices visited by a walk, in order. -/
 def Walk.support {adj : V → List (V × W)} {u v : V} (p : Walk adj u v) : List V :=
@@ -150,7 +151,7 @@ variable [AddMonoid W]
 /-- The weight of a walk: the sum of the weights of its edges. -/
 def walkWeight {adj : V → List (V × W)} {u v : V} (p : Walk adj u v) : W :=
   Quiver.Path.addWeight (V := Vertex adj)
-    (fun {i j} (e : i ⟶ j) => (show {w : W // ((j : V), w) ∈ adj (i : V)} from e).1) p
+    (fun {i j} (e : i ⟶ j) => (show {w : W // ((j : V), w) ∈ adj (i : V)} from e).val) p
 
 @[simp] theorem walkWeight_nil {adj : V → List (V × W)} {u : V} :
     walkWeight (Quiver.Path.nil : Walk adj u u) = 0 :=
@@ -235,10 +236,8 @@ private theorem scan_le (u : V) (l : List (V × W)) (d : V → WithTop W) :
 theorem round_le (d : V → WithTop W) : round adj vs d ≤ d :=
   List.foldlRecOn (motive := (· ≤ d)) vs _ le_rfl fun _ hb u _ => (scan_le u (adj u) _).trans hb
 
-theorem iterate_round_le (k : ℕ) (d : V → WithTop W) : (round adj vs)^[k] d ≤ d := by
-  induction k with
-  | zero => exact le_rfl
-  | succ k ih => rw [Function.iterate_succ_apply']; exact (round_le _).trans ih
+theorem iterate_round_le (k : ℕ) (d : V → WithTop W) : (round adj vs)^[k] d ≤ d :=
+  Function.iterate_le_id_of_le_id round_le k d
 
 omit [LinearOrder W] in
 theorem init_self (s : V) : init (W := W) s s = 0 := by simp [init]
@@ -260,21 +259,15 @@ private theorem sound_relax {d : V → WithTop W} (hd : Sound adj s d) {u v : V}
   intro x y h
   unfold relax at h
   split_ifs at h with hlt
-  · rcases eq_or_ne x v with hxv | hxv
-    · subst hxv
-      rw [Function.update_self] at h
-      have hu : d u ≠ ⊤ := by
-        rintro hu
-        rw [hu, WithTop.top_add] at h
-        exact WithTop.top_ne_coe h
-      obtain ⟨a, ha⟩ := WithTop.ne_top_iff_exists.1 hu
-      obtain ⟨p, hp⟩ := hd u a ha.symm
-      refine ⟨p.snoc huv, ?_⟩
-      rw [walkWeight_snoc, hp]
-      rw [← ha, ← WithTop.coe_add] at h
-      exact_mod_cast h
-    · rw [Function.update_of_ne hxv] at h
-      exact hd x y h
+  · rcases eq_or_ne x v with rfl | hxv
+    · rw [Function.update_self] at h
+      cases hu : d u with
+      | top => simp [hu] at h
+      | coe a =>
+        obtain ⟨p, hp⟩ := hd u a hu
+        rw [hu, ← WithTop.coe_add, WithTop.coe_eq_coe] at h
+        exact ⟨p.snoc huv, by rw [walkWeight_snoc, hp, h]⟩
+    · exact hd x y (by rwa [Function.update_of_ne hxv] at h)
   · exact hd x y h
 
 private theorem sound_scan {d : V → WithTop W} (hd : Sound adj s d) (u : V) :
@@ -285,10 +278,8 @@ private theorem sound_round {d : V → WithTop W} (hd : Sound adj s d) :
     Sound adj s (round adj vs d) :=
   List.foldlRecOn (motive := Sound adj s) vs _ hd fun _ hb u _ => sound_scan hb u
 
-private theorem sound_iterate (k : ℕ) : Sound adj s ((round adj vs)^[k] (init s)) := by
-  induction k with
-  | zero => exact sound_init
-  | succ k ih => rw [Function.iterate_succ_apply']; exact sound_round ih
+private theorem sound_iterate (k : ℕ) : Sound adj s ((round adj vs)^[k] (init s)) :=
+  Set.MapsTo.iterate (s := {d | Sound adj s d}) (fun _ hd => sound_round hd) k sound_init
 
 /-- **Soundness**: every finite estimate after any number of rounds is the weight of a walk from
 the source. -/
@@ -437,11 +428,8 @@ theorem bellmanFord_eq_none_iff (hvs : ∀ v, v ∈ vs) :
     bellmanFord adj vs s = none ↔ NegCycleReachable adj s := by
   unfold bellmanFord
   split_ifs with h
-  · simp only [false_iff]
-    exact not_negCycleReachable_of_check hvs h
-  · simp only [true_iff]
-    by_contra hneg
-    exact h (check_distances hvs hneg)
+  · exact iff_of_false (by simp) (not_negCycleReachable_of_check hvs h)
+  · exact iff_of_true rfl (by_contra fun hneg => h (check_distances hvs hneg))
 
 /-- **Shortest paths**: when Bellman–Ford returns estimates, each is the shortest-path weight from
 the source. -/

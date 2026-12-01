@@ -326,7 +326,7 @@ private theorem measured_readout {α : Type}
       let p := sign ask st
       obtain ⟨r, law⟩ := support_law p
       let _ := (finiteSign ask st).fintype
-      refine ⟨POVM.mixture r (fun z => M z.1.1 z.1.2), fun d => ?_⟩
+      refine ⟨POVM.mixture r (fun z => M z.val.1 z.val.2), fun d => ?_⟩
       simp only [eq, POVM.measureDensity_mixture]
       change p.bind _ = _
       conv_lhs => rw [← law, PMF.bind_map]
@@ -565,16 +565,8 @@ theorem maskSeedGame_sq_sqrt_sub_le (C : QuantumSigningForger) (s : Level) (base
   simp only [maskSeedGame, maskSeedQueryHit, withMaskSeedOracles, Xofs.sampleSigningMaskSeeds,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind,
     ↓reduceIte]
-  apply gap_bind_le
-  intro t
-  apply gap_bind_le
-  intro seed
-  apply gap_bind_le
-  intro rows
-  apply gap_bind_le
-  intro T₁
-  apply gap_bind_le
-  intro T₂
-  exact setup_gap_le C s seed t _ hm score
+  exact gap_bind_le _ _ _ _ _ fun t => gap_bind_le _ _ _ _ _ fun seed => gap_bind_le _ _ _ _ _
+    fun _ => gap_bind_le _ _ _ _ _ fun _ => gap_bind_le _ _ _ _ _ fun _ =>
+      setup_gap_le C s seed t _ hm score
 
 end Cslib.Crypto.MLDSA.FIPS204.QuantumSigningForger

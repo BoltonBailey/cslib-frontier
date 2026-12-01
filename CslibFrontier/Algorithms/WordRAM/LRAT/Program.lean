@@ -15,10 +15,12 @@ public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.Compile
 
 /-!
-# An LRAT checker on the word RAM: encoding and program
+# An LRUP (RUP-only LRAT) checker on the word RAM: encoding and program
 
-This file states the input encoding and the program of a word-RAM LRAT checker that agrees with
-`Cslib.Logic.PL.CNF.checkLRAT`.
+This file states the input encoding and the program of a word-RAM **LRUP (RUP-only LRAT)** checker
+that agrees with `Cslib.Logic.PL.CNF.checkLRUP` (accepting RUP additions, empty-clause steps and
+deletions, and rejecting RAT steps; full LRAT with RAT steps `CNF.checkLRATRat` is not checked
+here).
 
 ## Encoding
 
@@ -34,7 +36,7 @@ formula, the clauses, then the steps of the certificate
 * `2`: a RAT step;
 * `3, k, i₁, …, iₖ`: deletion of the clauses numbered `i₁, …, iₖ`.
 
-The encoding keeps exactly what `checkLRAT` reads: it drops the number of an empty-clause step and
+The encoding keeps exactly what `checkLRUP` reads: it drops the number of an empty-clause step and
 the contents of a RAT step, which the checker rejects, and it encodes a clause of DIMACS integers by
 the literals `Cslib.Logic.PL.Clause.ofDIMACS` names, dropping `0`s.
 
@@ -45,7 +47,7 @@ found through the table cell `T + 2 i`, which holds the address of its encoding 
 none); formula clauses and added clauses are both read in place in the input. The literal with
 code `c` is true in the current step when the cell `T + 2 c + 1` holds the current step's stamp.
 The assignment is indexed by literal rather than by variable because the trail of
-`checkLRAT` may hold a literal and its negation at once, when an added clause is a tautology.
+`checkLRUP` may hold a literal and its negation at once, when an added clause is a tautology.
 The stamp starts at `1` and increases after every accepted step, so the assignment never needs to
 be cleared, and since word-RAM memory starts at zero (`Cslib.WordRAM.Data.init`), neither the
 table nor the assignment needs to be initialised.

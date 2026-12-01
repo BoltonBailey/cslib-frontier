@@ -81,8 +81,8 @@ on arrays has a representation lemma (`Cslib.Algorithms.Lean.CDCL.Exec.toL_propa
 Every move other than Restart and Forget is a Basic DPLL step, or Backjump followed by Learn, of
 the abstract system, and so lowers its rank (`Cslib.Algorithms.Lean.CDCL.rank`); Forget keeps it.
 Every learned clause enters the certificate as one RUP step whose hints are proved to propagate to
-a conflict, so the checker accepts the certificate by construction, with no check at run time
-(`Cslib.Logic.PL.CNF.LRATLog.checkLRAT_finish`).
+a conflict, so the LRUP checker accepts the certificate by construction, with no check at run time
+(`Cslib.Logic.PL.CNF.LRATLog.checkLRUP_finish`).
 
 **Scope.** `Exec` does not choose decisions: the solver with watched literals chooses them
 (`Cslib.Algorithms.Lean.CDCL.Activity`).
@@ -243,6 +243,9 @@ private theorem getD_popN : ∀ (k : ℕ) (a : Array ℕ) {i : ℕ}, i < a.size 
     rw [popN, getD_popN k a.pop (by rw [Array.size_pop]; omega), Array.getD_eq_getD_getElem?,
       Array.getD_eq_getD_getElem?, Array.getElem?_pop]
     simp only [show i < a.size - 1 by omega, ↓reduceIte]
+
+theorem popN_size {α : Type} (a : Array α) : popN a.size a = #[] :=
+  Array.ext (by simp [size_popN]) fun _ h₁ _ => by simp [size_popN] at h₁
 
 /-- Keeping the first `q` entries, by popping the others, in place if the arrays are not
 shared. -/
@@ -405,6 +408,27 @@ theorem toX_shrink (T : ATrail) {q : ℕ} (h : q ≤ T.size) : (T.shrink q).toX 
 theorem mem_toX {T : ATrail} {x : XEntry} : x ∈ T.toX ↔ ∃ i < T.size, T.entry i = x := by
   rw [toX, mem_seg]; simp
 
+/-- The reason code (`0` or `r + 1`) of `v` among the entries below position `p`, looked up in
+constant time through the hint array `vpos` (`vpos[v]` giving a candidate position). Whatever
+`vpos` holds, a non-zero answer `r + 1` certifies an implied entry on `v` with reason `r` in
+`T.seg 0 p` (`ATrail.mem_seg_of_reasonAt`). -/
+@[inline] def reasonAt (T : ATrail) (vpos : Array ℕ) (p v : ℕ) : ℕ :=
+  let i := vpos.getD v 0
+  if i < p && T.lits.getD i 0 / 2 == v then T.rsns.getD i 0 else 0
+
+theorem mem_seg_of_reasonAt (T : ATrail) (vpos : Array ℕ) {p v r : ℕ}
+    (h : T.reasonAt vpos p v = r + 1) : ∃ b, XEntry.implied (v, b) r ∈ T.seg 0 p := by
+  unfold reasonAt at h
+  dsimp only at h
+  split at h
+  · rename_i hi
+    simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hi
+    have hlit : (T.lit (vpos.getD v 0)).1 = v := by simp only [lit, litOfKey]; exact hi.2
+    refine ⟨(T.lit (vpos.getD v 0)).2, mem_seg.2 ⟨vpos.getD v 0, Nat.zero_le _, by omega, ?_⟩⟩
+    rw [entry_of_rsn_succ h]
+    exact congrArg (fun l => XEntry.implied l r) (Prod.ext hlit rfl)
+  · simp at h
+
 end ATrail
 
 /-- Every implied literal of the trail has a reason clause in the log, containing it, whose other
@@ -466,6 +490,18 @@ def XTrail.reasonIds (M : XTrail) : List ℕ := M.filterMap XEntry.reason?
 @[simp] theorem XTrail.reasonIds_implied (l : Literal ℕ) (r : ℕ) (M : XTrail) :
     XTrail.reasonIds (.implied l r :: M) = r :: XTrail.reasonIds M := rfl
 
+/-- `XTrail.reasonIds` read directly from the `rsns` array of the trail without allocating an
+`XTrail` list (`ATrail.reasonIds_eq`). -/
+def ATrail.reasonIds (T : ATrail) : List ℕ :=
+  T.foldUp (fun acc _ r => if r == 0 then acc else (r - 1) :: acc) 0 T.size []
+
+theorem ATrail.reasonIds_eq (T : ATrail) : T.reasonIds = XTrail.reasonIds T.toX := by
+  rw [reasonIds, foldUp_eq, ATrail.toX]
+  generalize T.seg 0 T.size = M
+  induction M with
+  | nil => rfl
+  | cons e M ih => rw [List.foldr_cons, ih]; cases e <;> simp [XEntry.rsnCode]
+
 /-- The reasons of a trail are numbers of the log, so below its next number. -/
 theorem Reasons.lt_next {log : LRATLog φ} {M : XTrail} (h : Reasons log M) :
     ∀ r ∈ XTrail.reasonIds M, r < log.next := by
@@ -511,16 +547,9 @@ theorem mem_lits_cons {e : Entry} {M : Trail} {y : Literal ℕ} :
 /-- On a trail assigning each variable once, a literal is determined by its variable. -/
 theorem eq_of_mem_lits {M : Trail} (hM : (Trail.vars M).Nodup) {a b : Literal ℕ}
     (ha : a ∈ Trail.lits M) (hb : b ∈ Trail.lits M) (h : a.1 = b.1) : a = b := by
-  induction M with
-  | nil => simp [Trail.lits] at ha
-  | cons e M ih =>
-    simp only [Trail.vars, List.map_cons, List.nodup_cons] at hM
-    rw [mem_lits_cons] at ha hb
-    rcases ha with rfl | ha <;> rcases hb with rfl | hb
-    · rfl
-    · exact absurd (by rw [show e.var = b.1 from h]; exact Trail.mem_vars_of_mem_lits hb) hM.1
-    · exact absurd (by rw [show e.var = a.1 from h.symm]; exact Trail.mem_vars_of_mem_lits ha) hM.1
-    · exact ih hM.2 ha hb
+  have hvars : ((Trail.lits M).map Prod.fst).Nodup := by
+    simpa only [Trail.lits, Trail.vars, List.map_map, Function.comp_def, Entry.var] using hM
+  exact List.inj_on_of_nodup_map hvars ha hb h
 
 /-! ### Conflict analysis with marks -/
 
@@ -537,8 +566,8 @@ structure Marks where
   /-- The variables seen, newest first. -/
   vars : List ℕ
 
-/-- Nothing seen, in an array of `n` slots, so that seeing a variable below `n` does not grow it. -/
-def Marks.start (n : ℕ) : Marks := ⟨⟨Array.replicate n 0⟩, [], 0, []⟩
+/-- Nothing seen, in a cleared assignment array `seen`. -/
+def Marks.ofClean (seen : Assign) : Marks := ⟨seen, [], 0, []⟩
 
 /-- **The analysed clause** of the state `m`, with the entries `Cur` of the current level still to
 pass: the literals of `out`, and the negations of the literals of `Cur` whose variables are seen.
@@ -587,19 +616,18 @@ structure Marks.Inv (m : Marks) (Cur M₀ : Trail) (V : List ℕ) : Prop where
   vars_nodup : m.vars.Nodup
   out_nodup : m.out.Nodup
 
-private theorem assigned_replicate (n v : ℕ) :
-    (⟨Array.replicate n 0⟩ : Assign).assigned v = false := by
-  simp only [Assign.assigned, Array.getD_eq_getD_getElem?, Array.getElem?_replicate]
-  split <;> simp
+private theorem assigned_of_value_none {s : Assign} (hs : ∀ v, s.value v = none) (v : ℕ) :
+    s.assigned v = false := by
+  rw [Assign.assigned_eq_isSome, hs v]; rfl
 
-theorem Marks.inv_start (n : ℕ) (Cur M₀ : Trail) (V : List ℕ) : (Marks.start n).Inv Cur M₀ V where
-  out_below := by simp [Marks.start]
-  out_seen := by simp [Marks.start]
-  below_out _ _ h := by simp [Marks.start, assigned_replicate] at h
-  path_eq := by
-    simp [Marks.start, assigned_replicate]
-  seen_iff _ := by simp [Marks.start, assigned_replicate]
-  vars_mem := by simp [Marks.start]
+theorem Marks.inv_ofClean {seen : Assign} (hseen : ∀ v, seen.value v = none)
+    (Cur M₀ : Trail) (V : List ℕ) : (Marks.ofClean seen).Inv Cur M₀ V where
+  out_below := by simp [Marks.ofClean]
+  out_seen := by simp [Marks.ofClean]
+  below_out _ _ h := by simp [Marks.ofClean, assigned_of_value_none hseen] at h
+  path_eq := by simp [Marks.ofClean, assigned_of_value_none hseen]
+  seen_iff _ := by simp [Marks.ofClean, assigned_of_value_none hseen]
+  vars_mem := by simp [Marks.ofClean]
   vars_nodup := List.nodup_nil
   out_nodup := List.nodup_nil
 
@@ -780,6 +808,9 @@ structure Learned (log : LRATLog φ) (A M₀ : Trail) where
   can clear it and use it again: it has values only for variables of `A`. -/
   marks : Assign
   marks_none : ∀ v, v ∉ Trail.vars A → marks.value v = none
+  /-- The `seen` array of the analysis, cleared of its marked variables so that minimization and
+  later conflicts reuse it without allocating. -/
+  seenMarks : {A : Assign // ∀ v, A.value v = none}
   /-- The learned clause has no repeated literal, so that the solver need not remove repetitions. -/
   nodup : clause.Nodup
   /-- The asserting literal comes first, the literal the watch store watches first. -/
@@ -843,6 +874,12 @@ def Marks.learned (log : LRATLog φ) {A M₀ Cur : Trail} (m : Marks) (l : Liter
   above := by simpa using hlA
   marks := cur
   marks_none := hcur
+  seenMarks := ⟨m.seen.unassign m.vars, Assign.value_unassign_eq_none fun v hv => by
+    cases h : m.seen.value v with
+    | none => rfl
+    | some _ =>
+      have ha : m.seen.assigned v = true := by rw [Assign.assigned_eq_isSome, h]; rfl
+      exact absurd ((hm.seen_iff v).1 ha) hv⟩
   nodup := List.nodup_cons.2 ⟨fun h => hlM (by
       simpa [Std.Sat.Literal.negate] using Trail.mem_vars_of_mem_lits (hm.out_below _ h)),
     hm.out_nodup⟩
@@ -916,6 +953,9 @@ def analyzeGo (log : LRATLog φ) (T : ATrail) (p : ℕ) :
       absurd (hdec (T.entry (p + 1 + k)) (by rw [ATrail.seg_succ]; exact List.mem_cons_self))
         (by rw [ATrail.entry_of_rsn_zero hr]; simp)
     | r + 1 =>
+    -- the variable of the entry, read from its code: the literal is built only at the first unique
+    -- implication point
+    let v := T.lits.getD (p + 1 + k) 0 / 2
     have hN : T.seg (p + 1) (k + 1) = .implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k := by
       rw [ATrail.seg_succ, ATrail.entry_of_rsn_succ hr]
     have hA : Trail.lits (XTrail.trail (.implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k) ++
@@ -960,7 +1000,8 @@ def analyzeGo (log : LRATLog φ) (T : ATrail) (p : ℕ) :
         rw [show v = (T.lit (p + 1 + k)).1 by simpa [Trail.vars] using hv]; exact hl :
         (cur.unassign [(T.lit (p + 1 + k)).1]).Agrees
           (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]))
-    if hs : m.seen.assigned (T.lit (p + 1 + k)).1 = true then
+    if hs₀ : m.seen.assigned v = true then
+      have hs : m.seen.assigned (T.lit (p + 1 + k)).1 = true := hs₀
       if hp : m.path = 1 then
         m.learned log (T.lit (p + 1 + k)) false hm hs hp hints hh
           (hA (mem_lits_cons.2 (.inl rfl))) hlM cur (by exact value_eq_none_of_agrees hcurA hA)
@@ -978,9 +1019,9 @@ def analyzeGo (log : LRATLog φ) (T : ATrail) (p : ℕ) :
                   XEntry.decision (T.lit p) :: T.seg 0 p)) := hRfalse y hy hne
               rw [trail_level, lits_append, List.mem_append] at this
               exact this
-          analyzeGo log T p k hA' (cur.clear (T.lit (p + 1 + k)).1) hcurA'
+          analyzeGo log T p k hA' (cur.clear v) hcurA'
             -- `Marks.absorb` of the state with one off the path, without building that state
-            (Marks.absorbGo (cur.clear (T.lit (p + 1 + k)).1) m.seen m.out (m.path - 1) m.vars R)
+            (Marks.absorbGo (cur.clear v) m.seen m.out (m.path - 1) m.vars R)
             hspec.1
             (by
               change 1 ≤ (Marks.absorb (cur.clear (T.lit (p + 1 + k)).1)
@@ -1004,7 +1045,8 @@ def analyzeGo (log : LRATLog φ) (T : ATrail) (p : ℕ) :
                 · exact .inr (.inr ⟨hspec.2.2.1 _ hys, hy⟩))
             hreasons.tail hdec' hnd'
     else
-      analyzeGo log T p k hA' (cur.clear (T.lit (p + 1 + k)).1) hcurA' m
+      have hs : ¬ m.seen.assigned (T.lit (p + 1 + k)).1 = true := hs₀
+      analyzeGo log T p k hA' (cur.clear v) hcurA' m
         (hm.pass (e := ⟨T.lit (p + 1 + k), false⟩) (by simpa using hs)) hpath hints
         (hh.mono fun y hy => by
           rcases hy with hy | ⟨hys, hy⟩
@@ -1024,10 +1066,11 @@ level, adding the reasons of the entries whose variables are seen, until one see
 on the level, its first unique implication point, which is reached at the latest at the decision.
 The learned clause is never false at the current level elsewhere, and the hints, the reasons
 added, oldest first, and then the clause `i`, refute it by unit propagation. The variables seen are
-marked in an array of `n` slots, which grows only for variables beyond it: `n` affects the cost,
-not the result. -/
+marked in the cleared scratch array `seen`, which is cleared again and returned in
+`Learned.seenMarks`. -/
 def analyze (log : LRATLog φ) (T : ATrail) (p : ℕ) (cur : Assign)
-    (hcurA : cur.Agrees (T.level p)) (n : ℕ) (i : ℕ) (C : Clause ℕ)
+    (hcurA : cur.Agrees (T.level p)) (seen : {A : Assign // ∀ v, A.value v = none})
+    (i : ℕ) (C : Clause ℕ)
     (hC : log.clause? i = some C)
     (hreasons : Reasons log
       (T.seg (p + 1) (T.size - (p + 1)) ++ XEntry.decision (T.lit p) :: T.seg 0 p))
@@ -1044,9 +1087,10 @@ def analyze (log : LRATLog φ) (T : ATrail) (p : ℕ) (cur : Assign)
     rw [trail_level, lits_append, List.mem_append] at this
     exact this
   have hspec := Marks.absorb_spec hcurA (by rw [ATrail.level, ← trail_level]; exact hnd)
-    (Marks.start n) C (Marks.inv_start _ _ _ _) (LRATLog.vars_mem_of_clause? hC) fun y hy _ =>
-      hfalse' y hy
-  analyzeGo log T p (T.size - (p + 1)) (fun _ h => h) cur hcurA ((Marks.start n).absorb cur C)
+    (Marks.ofClean seen.val) C (Marks.inv_ofClean seen.property _ _ _)
+    (LRATLog.vars_mem_of_clause? hC) fun y hy _ => hfalse' y hy
+  analyzeGo log T p (T.size - (p + 1)) (fun _ h => h) cur hcurA
+    ((Marks.ofClean seen.val).absorb cur C)
     hspec.1
     (by
       obtain ⟨y, hy, hyc⟩ := hcur
@@ -1537,7 +1581,7 @@ structure ExecL.Inv (S : ExecL φ) : Prop where
 /-- The initial state: the empty trail, the clauses of `φ` with their numbers, and the empty log. -/
 def ExecL.init (φ : CNF ℕ) : ExecL φ := ⟨[], φ.lratDB, LRATLog.init φ⟩
 
-/-- In the numbering of `checkLRAT`, each number names its own clause. -/
+/-- In the numbering of `checkLRUP`, each number names its own clause. -/
 theorem find?_zipIdx_map {e : ℕ × Clause ℕ} :
     ∀ (φ : CNF ℕ) (n : ℕ), e ∈ (φ.zipIdx n).map (fun p => (p.2 + 1, p.1)) →
       ((φ.zipIdx n).map (fun p => (p.2 + 1, p.1))).find? (·.1 == e.1) = some e

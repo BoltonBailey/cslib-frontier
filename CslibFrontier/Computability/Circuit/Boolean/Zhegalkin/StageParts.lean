@@ -83,18 +83,18 @@ theorem card_zhegCol_le (n M s : ℕ) (hs : 0 < s) :
     ZhegCol n M s → Bool
   | .inl cx => Additive.hasFullCol d.aX s r cx
   | .inr cg =>
-    decide (cg.block.1 < (r.1 / 2) / s ∧ Additive.fullRowPattern d.aG s r cg.block = cg.subset)
+    decide (cg.block.val < (r.val / 2) / s ∧ Additive.fullRowPattern d.aG s r cg.block = cg.subset)
 
 theorem mul_sum_hasZhegCol_le (d : PaddedDecomp f M k) (s : ℕ) :
     s * (∑ r : Fin (2 * M), #{c : ZhegCol n M s | hasZhegCol d s r c = true}) ≤
       M * (M + 2 * n) := by
   have hrow (r : Fin (2 * M)) :
-      #{c : ZhegCol n M s | hasZhegCol d s r c = true} ≤ n / s + (r.1 / 2) / s := by
+      #{c : ZhegCol n M s | hasZhegCol d s r c = true} ≤ n / s + (r.val / 2) / s := by
     have hsplit : #{c : ZhegCol n M s | hasZhegCol d s r c = true} =
         #{cx : Additive.FullCol n s | Additive.hasFullCol d.aX s r cx = true} +
         #{cg : Additive.FullCol M s |
-          decide (cg.1.1 < (r.1 / 2) / s ∧
-            Additive.fullRowPattern d.aG s r cg.1 = cg.2.1) = true} := by
+          decide (cg.1.val < (r.val / 2) / s ∧
+            Additive.fullRowPattern d.aG s r cg.1 = cg.2.val) = true} := by
       simp only [card_filter]
       rw [Fintype.sum_sum_type]
       rfl
@@ -112,10 +112,10 @@ theorem mul_sum_hasZhegCol_le (d : PaddedDecomp f M k) (s : ℕ) :
           of_decide_eq_true (mem_filter.mp hx₂).2
         exact Prod.ext rfl (Subtype.ext (heq₁.symm.trans heq₂))
       exact (card_le_card_of_injOn Prod.fst (fun _ _ => mem_univ _) hinj).trans_eq (by simp)
-    · let targetQ : Finset (Fin (M / s)) := univ.filter fun q => q.1 < (r.1 / 2) / s
+    · let targetQ : Finset (Fin (M / s)) := univ.filter fun q => q.val < (r.val / 2) / s
       let activeG := univ.filter fun cg : Additive.FullCol M s =>
-        decide (cg.1.1 < (r.1 / 2) / s ∧
-          Additive.fullRowPattern d.aG s r cg.1 = cg.2.1) = true
+        decide (cg.1.val < (r.val / 2) / s ∧
+          Additive.fullRowPattern d.aG s r cg.1 = cg.2.val) = true
       have hinj : Set.InjOn Prod.fst (activeG : Set (Additive.FullCol M s)) := by
         intro ⟨q₁, T₁, _⟩ hx₁ ⟨q₂, T₂, _⟩ hx₂ hq
         dsimp only at hq
@@ -126,22 +126,22 @@ theorem mul_sum_hasZhegCol_le (d : PaddedDecomp f M k) (s : ℕ) :
           (of_decide_eq_true (mem_filter.mp hx₂).2).2
         exact Prod.ext rfl (Subtype.ext (heq₁.symm.trans heq₂))
       have hmaps : ∀ cg ∈ univ.filter (fun cg : Additive.FullCol M s =>
-          decide (cg.1.1 < (r.1 / 2) / s ∧
-            Additive.fullRowPattern d.aG s r cg.1 = cg.2.1) = true), cg.1 ∈ targetQ :=
+          decide (cg.1.val < (r.val / 2) / s ∧
+            Additive.fullRowPattern d.aG s r cg.1 = cg.2.val) = true), cg.1 ∈ targetQ :=
         fun cg hcg => mem_filter.mpr ⟨mem_univ _, (of_decide_eq_true (mem_filter.mp hcg).2).1⟩
-      have hcardQ : #targetQ ≤ (r.1 / 2) / s := by
+      have hcardQ : #targetQ ≤ (r.val / 2) / s := by
         have hinjVal : Set.InjOn Fin.val (targetQ : Set (Fin (M / s))) :=
           fun _ _ _ _ h => Fin.ext h
         exact (card_le_card_of_injOn Fin.val
           (fun q hq => mem_range.mpr (mem_filter.mp hq).2) hinjVal).trans_eq (card_range _)
       exact (card_le_card_of_injOn Prod.fst hmaps hinj).trans hcardQ
   calc s * (∑ r : Fin (2 * M), #{c : ZhegCol n M s | hasZhegCol d s r c = true})
-      ≤ s * (∑ r : Fin (2 * M), (n / s + (r.1 / 2) / s)) :=
+      ≤ s * (∑ r : Fin (2 * M), (n / s + (r.val / 2) / s)) :=
         Nat.mul_le_mul_left s (sum_le_sum fun r _ => hrow r)
-    _ = ∑ r : Fin (2 * M), (s * (n / s) + s * ((r.1 / 2) / s)) := by
+    _ = ∑ r : Fin (2 * M), (s * (n / s) + s * ((r.val / 2) / s)) := by
         rw [mul_sum]
         exact sum_congr rfl fun r _ => by ring
-    _ ≤ ∑ r : Fin (2 * M), (n + r.1 / 2) :=
+    _ ≤ ∑ r : Fin (2 * M), (n + r.val / 2) :=
         sum_le_sum fun r _ => Nat.add_le_add (Nat.mul_div_le n s) (Nat.mul_div_le _ s)
     _ = 2 * M * n + ∑ r ∈ range (2 * M), r / 2 := by
         rw [Fin.sum_univ_eq_sum_range (fun t => n + t / 2), sum_add_distrib, sum_const,
@@ -171,29 +171,29 @@ theorem mul_sum_hasZhegCol_le (d : PaddedDecomp f M k) (s : ℕ) :
 
 /-- Intra-stage conjunction indices `ℓ < r / 2` active in row `r`. -/
 @[expose] def intraGSet (d : PaddedDecomp f M k) (s : ℕ) (r : Fin (2 * M)) : Finset (Fin M) :=
-  univ.filter fun ℓ : Fin M => ℓ.1 / s = (r.1 / 2) / s ∧ ℓ.1 < r.1 / 2 ∧ d.aG r ℓ = true
+  univ.filter fun ℓ : Fin M => ℓ.val / s = (r.val / 2) / s ∧ ℓ.val < r.val / 2 ∧ d.aG r ℓ = true
 
 private theorem card_intraGSet_le (d : PaddedDecomp f M k) {s : ℕ} (hs : 0 < s)
     (r : Fin (2 * M)) : #(intraGSet d s r) ≤ s - 1 := by
-  let mod0 : Fin s := ⟨(r.1 / 2) % s, Nat.mod_lt _ hs⟩
+  let mod0 : Fin s := ⟨(r.val / 2) % s, Nat.mod_lt _ hs⟩
   have hmaps : ∀ ℓ ∈ intraGSet d s r,
-      (⟨ℓ.1 % s, Nat.mod_lt _ hs⟩ : Fin s) ∈ univ.erase mod0 := by
+      (⟨ℓ.val % s, Nat.mod_lt _ hs⟩ : Fin s) ∈ univ.erase mod0 := by
     intro ℓ hℓ
     obtain ⟨_, hdiv, hlt, _⟩ := mem_filter.mp hℓ
     refine mem_erase.mpr ⟨fun heq => ?_, mem_univ _⟩
-    have hm : ℓ.1 % s = (r.1 / 2) % s := congrArg Fin.val heq
-    have h1 := Nat.div_add_mod ℓ.1 s
-    have h2 := Nat.div_add_mod (r.1 / 2) s
+    have hm : ℓ.val % s = (r.val / 2) % s := congrArg Fin.val heq
+    have h1 := Nat.div_add_mod ℓ.val s
+    have h2 := Nat.div_add_mod (r.val / 2) s
     rw [hdiv, hm] at h1
     omega
-  have hinj : Set.InjOn (fun ℓ : Fin M => (⟨ℓ.1 % s, Nat.mod_lt _ hs⟩ : Fin s))
+  have hinj : Set.InjOn (fun ℓ : Fin M => (⟨ℓ.val % s, Nat.mod_lt _ hs⟩ : Fin s))
       (intraGSet d s r) := by
     intro ℓ₁ h₁ ℓ₂ h₂ heq
     have hd₁ := (mem_filter.mp h₁).2.1
     have hd₂ := (mem_filter.mp h₂).2.1
-    have hm : ℓ₁.1 % s = ℓ₂.1 % s := congrArg Fin.val heq
+    have hm : ℓ₁.val % s = ℓ₂.val % s := congrArg Fin.val heq
     apply Fin.ext
-    rw [← Nat.div_add_mod ℓ₁.1 s, ← Nat.div_add_mod ℓ₂.1 s, hd₁, hd₂, hm]
+    rw [← Nat.div_add_mod ℓ₁.val s, ← Nat.div_add_mod ℓ₂.val s, hd₁, hd₂, hm]
   exact (card_le_card_of_injOn _ hmaps hinj).trans_eq
     (by rw [card_erase_of_mem (mem_univ mod0), card_univ, Fintype.card_fin])
 
@@ -228,7 +228,7 @@ inductive ZhegPartIdx (M : ℕ) where
     Finset (ZhegPartIdx M) :=
   (if d.cH r then {.constOne} else ∅) ∪
     ((sectionPeers p r).filter fun r' =>
-        (pairedCols (hasZhegCol d s) p (r.1 / p) (min r r') (max r r')).Nonempty).map
+        (pairedCols (hasZhegCol d s) p (r.val / p) (min r r') (max r r')).Nonempty).map
       (peerEmb M) ∪
     (if (oddCols (hasZhegCol d s) p r).Nonempty then {.odd} else ∅) ∪
     (if (Additive.matrixTailSet d.aX s r).Nonempty then {.xTail} else ∅) ∪
@@ -238,7 +238,7 @@ inductive ZhegPartIdx (M : ℕ) where
 @[expose] def zhegPartVal (d : PaddedDecomp f M k) (s p : ℕ) (r : Fin (2 * M)) :
     ZhegPartIdx M → BooleanFunction n
   | .constOne => Boolean.Zhegalkin.constOne n
-  | .peer r' => zhegPairVal d s p (r.1 / p, (min r r', max r r'))
+  | .peer r' => zhegPairVal d s p (r.val / p, (min r r', max r r'))
   | .odd => zhegOddVal d s p r
   | .xTail => fun x => ∑ j ∈ Additive.matrixTailSet d.aX s r, x j
   | .intraG ℓ => d.gFn ℓ
@@ -246,29 +246,14 @@ inductive ZhegPartIdx (M : ℕ) where
 theorem card_zhegRowParts_le (d : PaddedDecomp f M k) {s p : ℕ} (hs : 0 < s) (hp : 0 < p)
     (r : Fin (2 * M)) :
     #(zhegRowParts d s p r) ≤ p + s + 1 := by
+  have hite (P : Prop) [Decidable P] (z : ZhegPartIdx M) : #(if P then {z} else ∅) ≤ 1 := by
+    split_ifs <;> simp
   unfold zhegRowParts
-  set p1 : Finset (ZhegPartIdx M) := if d.cH r then {.constOne} else ∅
-  set p2 : Finset (ZhegPartIdx M) :=
-    ((sectionPeers p r).filter fun r' =>
-        (pairedCols (hasZhegCol d s) p (r.1 / p) (min r r') (max r r')).Nonempty).map (peerEmb M)
-  set p3 : Finset (ZhegPartIdx M) :=
-    if (oddCols (hasZhegCol d s) p r).Nonempty then {.odd} else ∅
-  set p4 : Finset (ZhegPartIdx M) :=
-    if (Additive.matrixTailSet d.aX s r).Nonempty then {.xTail} else ∅
-  set p5 : Finset (ZhegPartIdx M) := (intraGSet d s r).map (intraEmb M)
-  have hc1 : #p1 ≤ 1 := by dsimp only [p1]; split_ifs <;> simp
-  have hc2 : #p2 ≤ p - 1 := by
-    rw [card_map]
-    exact (card_le_card (filter_subset _ _)).trans (card_sectionPeers_le hp r)
-  have hc3 : #p3 ≤ 1 := by dsimp only [p3]; split_ifs <;> simp
-  have hc4 : #p4 ≤ 1 := by dsimp only [p4]; split_ifs <;> simp
-  have hc5 : #p5 ≤ s - 1 := by
-    rw [card_map]
-    exact card_intraGSet_le d hs r
-  have hu4 := card_union_le (p1 ∪ p2 ∪ p3 ∪ p4) p5
-  have hu3 := card_union_le (p1 ∪ p2 ∪ p3) p4
-  have hu2 := card_union_le (p1 ∪ p2) p3
-  have hu1 := card_union_le p1 p2
+  -- Bound the five parts by `1`, `p - 1`, `1`, `1` and `s - 1`.
+  refine (card_union_le _ _).trans <| (add_le_add ((card_union_le _ _).trans <| add_le_add
+    ((card_union_le _ _).trans <| add_le_add ((card_union_le _ _).trans <| add_le_add (hite _ _)
+      ((card_map _).trans_le <| (card_filter_le _ _).trans (card_sectionPeers_le hp r)))
+      (hite _ _)) (hite _ _)) ((card_map _).trans_le (card_intraGSet_le d hs r))).trans ?_
   omega
 
 theorem sum_zhegRowParts_eq (d : PaddedDecomp f M k) {s : ℕ} (hs : 0 < s) (p : ℕ)
@@ -278,7 +263,7 @@ theorem sum_zhegRowParts_eq (d : PaddedDecomp f M k) {s : ℕ} (hs : 0 < s) (p :
   set p1 : Finset (ZhegPartIdx M) := if d.cH r then {.constOne} else ∅
   set p2 : Finset (ZhegPartIdx M) :=
     ((sectionPeers p r).filter fun r' =>
-        (pairedCols (hasZhegCol d s) p (r.1 / p) (min r r') (max r r')).Nonempty).map (peerEmb M)
+        (pairedCols (hasZhegCol d s) p (r.val / p) (min r r') (max r r')).Nonempty).map (peerEmb M)
   set p3 : Finset (ZhegPartIdx M) :=
     if (oddCols (hasZhegCol d s) p r).Nonempty then {.odd} else ∅
   set p4 : Finset (ZhegPartIdx M) :=
@@ -329,28 +314,17 @@ theorem sum_zhegRowParts_eq (d : PaddedDecomp f M k) {s : ℕ} (hs : 0 < s) (p :
     split_ifs <;> simp [zhegPartVal, constOne]
   have hs2 :
       (∑ r' ∈ (sectionPeers p r).filter (fun r' =>
-          (pairedCols (hasZhegCol d s) p (r.1 / p) (min r r') (max r r')).Nonempty),
+          (pairedCols (hasZhegCol d s) p (r.val / p) (min r r') (max r r')).Nonempty),
         zhegPartVal d s p r (peerEmb M r') x) =
-      ∑ r' ∈ sectionPeers p r, zhegPairVal d s p (r.1 / p, (min r r', max r r')) x := by
-    rw [sum_filter]
-    refine sum_congr rfl fun r' _ => ?_
-    split_ifs with hne
-    · rfl
-    · rw [not_nonempty_iff_eq_empty] at hne
-      simp [zhegPairVal, hne]
+      ∑ r' ∈ sectionPeers p r, zhegPairVal d s p (r.val / p, (min r r', max r r')) x :=
+    sum_filter_of_ne fun _ _ h => nonempty_of_sum_ne_zero h
   have hs3 : (∑ z ∈ p3, zhegPartVal d s p r z x) = zhegOddVal d s p r x := by
-    dsimp only [p3]
-    split_ifs with hne
-    · simp [zhegPartVal]
-    · rw [not_nonempty_iff_eq_empty] at hne
-      simp [zhegOddVal, hne]
+    rcases (oddCols (hasZhegCol d s) p r).eq_empty_or_nonempty with h | h <;>
+      simp [p3, h, zhegPartVal, zhegOddVal]
   have hs4 : (∑ z ∈ p4, zhegPartVal d s p r z x) =
       ∑ j ∈ Additive.matrixTailSet d.aX s r, x j := by
-    dsimp only [p4]
-    split_ifs with hne
-    · simp [zhegPartVal]
-    · rw [not_nonempty_iff_eq_empty] at hne
-      simp [hne]
+    rcases (Additive.matrixTailSet d.aX s r).eq_empty_or_nonempty with h | h <;>
+      simp [p4, h, zhegPartVal]
   change (∑ z ∈ p1, zhegPartVal d s p r z x) +
       (∑ r' ∈ (sectionPeers p r).filter _, zhegPartVal d s p r (peerEmb M r') x) +
       (∑ z ∈ p3, zhegPartVal d s p r z x) +
@@ -358,50 +332,39 @@ theorem sum_zhegRowParts_eq (d : PaddedDecomp f M k) {s : ℕ} (hs : 0 < s) (p :
       (∑ ℓ ∈ intraGSet d s r, d.gFn ℓ x) = _
   rw [hs1, hs2, hs3, hs4]
   have hcol_sum :
-      (∑ r' ∈ sectionPeers p r, zhegPairVal d s p (r.1 / p, (min r r', max r r')) x) +
+      (∑ r' ∈ sectionPeers p r, zhegPairVal d s p (r.val / p, (min r r', max r r')) x) +
         zhegOddVal d s p r x =
       (∑ cx : Additive.FullCol n s with Additive.hasFullCol d.aX s r cx = true,
         Additive.fullColVal cx x) +
       (∑ cg : Additive.FullCol M s with
-        decide (cg.1.1 < (r.1 / 2) / s ∧
-          Additive.fullRowPattern d.aG s r cg.1 = cg.2.1) = true,
-        ∑ a ∈ cg.2.1, d.gFn (Additive.fullBlockEmb cg.1 a) x) := by
+        decide (cg.1.val < (r.val / 2) / s ∧
+          Additive.fullRowPattern d.aG s r cg.1 = cg.2.val) = true,
+        ∑ a ∈ cg.2.val, d.gFn (Additive.fullBlockEmb cg.1 a) x) := by
     have hfull := (sum_filter_hasCol_eq (hasZhegCol d s) p (fun c => zhegColVal d c x) r).symm
     unfold zhegPairVal zhegOddVal
     rw [hfull, sum_filter, Fintype.sum_sum_type, ← sum_filter, ← sum_filter]
     rfl
   -- Combine `p2 + p3` using `hcol_sum`.
-  have hassoc :
-      (if d.cH r then true else (0 : Bool)) +
-        (∑ r' ∈ sectionPeers p r, zhegPairVal d s p (r.1 / p, (min r r', max r r')) x) +
-        zhegOddVal d s p r x +
-        (∑ j ∈ Additive.matrixTailSet d.aX s r, x j) +
-        (∑ ℓ ∈ intraGSet d s r, d.gFn ℓ x) =
-      (if d.cH r then true else (0 : Bool)) +
-        (((∑ r' ∈ sectionPeers p r, zhegPairVal d s p (r.1 / p, (min r r', max r r')) x) +
-          zhegOddVal d s p r x)) +
-        (∑ j ∈ Additive.matrixTailSet d.aX s r, x j) +
-        (∑ ℓ ∈ intraGSet d s r, d.gFn ℓ x) := by abel
-  rw [hassoc, hcol_sum]
+  rw [add_assoc _ _ (zhegOddVal d s p r x), hcol_sum]
   have hx_eq := Additive.sum_row_eq_fullCol_add_tail d.aX hs r x
   -- Show the `g`-blocks plus `intraGSet` equal `∑ ℓ : Fin M, if d.aG r ℓ then d.gFn ℓ x else 0`.
   have hg_early :
       (∑ cg : Additive.FullCol M s with
-        decide (cg.1.1 < (r.1 / 2) / s ∧
-          Additive.fullRowPattern d.aG s r cg.1 = cg.2.1) = true,
-        ∑ a ∈ cg.2.1, d.gFn (Additive.fullBlockEmb cg.1 a) x) =
-      ∑ ℓ ∈ univ.filter (fun ℓ : Fin M => ℓ.1 / s < (r.1 / 2) / s ∧ d.aG r ℓ = true),
+        decide (cg.1.val < (r.val / 2) / s ∧
+          Additive.fullRowPattern d.aG s r cg.1 = cg.2.val) = true,
+        ∑ a ∈ cg.2.val, d.gFn (Additive.fullBlockEmb cg.1 a) x) =
+      ∑ ℓ ∈ univ.filter (fun ℓ : Fin M => ℓ.val / s < (r.val / 2) / s ∧ d.aG r ℓ = true),
         d.gFn ℓ x := by
-    have hQ : (r.1 / 2) / s ≤ M / s := Nat.div_le_div_right (by omega)
+    have hQ : (r.val / 2) / s ≤ M / s := Nat.div_le_div_right (by omega)
     exact Additive.sum_fullCol_lt_eq d.aG hs hQ r (fun ℓ => d.gFn ℓ x)
   have hg_split :
-      (∑ ℓ ∈ univ.filter (fun ℓ : Fin M => ℓ.1 / s < (r.1 / 2) / s ∧ d.aG r ℓ = true),
+      (∑ ℓ ∈ univ.filter (fun ℓ : Fin M => ℓ.val / s < (r.val / 2) / s ∧ d.aG r ℓ = true),
         d.gFn ℓ x) +
       (∑ ℓ ∈ intraGSet d s r, d.gFn ℓ x) =
       ∑ ℓ : Fin M, if d.aG r ℓ then d.gFn ℓ x else 0 := by
     rw [← sum_filter]
     have hunion :
-        (univ.filter fun ℓ : Fin M => ℓ.1 / s < (r.1 / 2) / s ∧ d.aG r ℓ = true) ∪
+        (univ.filter fun ℓ : Fin M => ℓ.val / s < (r.val / 2) / s ∧ d.aG r ℓ = true) ∪
           intraGSet d s r =
         univ.filter fun ℓ : Fin M => d.aG r ℓ = true := by
       ext ℓ
@@ -409,17 +372,17 @@ theorem sum_zhegRowParts_eq (d : PaddedDecomp f M k) {s : ℕ} (hs : 0 < s) (p :
       constructor
       · rintro (⟨_, h⟩ | ⟨_, _, h⟩) <;> exact h
       · intro haG
-        have hlt : ℓ.1 < r.1 / 2 := by
+        have hlt : ℓ.val < r.val / 2 := by
           by_contra hge
           have hc := d.causal r ℓ (Nat.le_of_not_lt hge)
           rw [hc] at haG
           exact Bool.false_ne_true haG
-        have hdiv_le : ℓ.1 / s ≤ (r.1 / 2) / s := Nat.div_le_div_right hlt.le
+        have hdiv_le : ℓ.val / s ≤ (r.val / 2) / s := Nat.div_le_div_right hlt.le
         rcases lt_or_eq_of_le hdiv_le with hdiv_lt | hdiv_eq
         · exact Or.inl ⟨hdiv_lt, haG⟩
         · exact Or.inr ⟨hdiv_eq, hlt, haG⟩
     have hdisj :
-        Disjoint (univ.filter fun ℓ : Fin M => ℓ.1 / s < (r.1 / 2) / s ∧ d.aG r ℓ = true)
+        Disjoint (univ.filter fun ℓ : Fin M => ℓ.val / s < (r.val / 2) / s ∧ d.aG r ℓ = true)
           (intraGSet d s r) := by
       rw [Finset.disjoint_left]
       intro ℓ h1 h2

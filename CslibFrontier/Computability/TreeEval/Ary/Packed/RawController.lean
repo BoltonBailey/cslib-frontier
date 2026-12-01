@@ -123,8 +123,8 @@ private theorem index_lt {d r : ℕ} (t : Fin (d + 1)) (i : Fin r) :
 
 private theorem index_div {d r : ℕ} (t : Fin (d + 1)) (i : Fin r) :
     index r t i / r = t := by
-  have hr : 0 < r := Nat.pos_of_ne_zero fun h => by simpa [h] using i.isLt
-  simp [index, Nat.add_mul_div_left _ _ hr, Nat.div_eq_of_lt i.isLt]
+  simp [index, Nat.add_mul_div_left _ _ ((Nat.zero_le i.val).trans_lt i.isLt),
+    Nat.div_eq_of_lt i.isLt]
 
 private theorem index_mod {d r : ℕ} (t : Fin (d + 1)) (i : Fin r) :
     index r t i % r = i := by
@@ -135,12 +135,10 @@ theorem toRegs_ofRegs {p d r : ℕ} [NeZero p] (S : Ary.State (ZMod p) d r) :
     toRegs p d r (ofRegs S) = S := by
   funext t i
   have hk := index_lt t i
-  have hnat : (ofRegs S).getD (index r t i) 0 = p + (S t i).val := by
-    rw [ofRegs, List.getD_ofFn_of_lt _ hk]
-    have hfin : (⟨index r t i, hk⟩ : Fin ((d + 1) * r)) = finProdFinEquiv (t, i) := rfl
-    rw [hfin, Equiv.symm_apply_apply]
   change ((ofRegs S).getD (index r t i) 0 : ZMod p) = S t i
-  rw [hnat]
+  rw [ofRegs, List.getD_ofFn_of_lt _ hk,
+    show (⟨index r t i, hk⟩ : Fin ((d + 1) * r)) = finProdFinEquiv (t, i) from rfl,
+    Equiv.symm_apply_apply]
   simp
 
 /-- Raw child-register arithmetic agrees with the existing finite register API. -/
@@ -148,19 +146,26 @@ theorem reg_eq {d : ℕ} (t : Fin (d + 1)) (j : Fin d) :
     reg d t j = (Ary.reg t j).val := by
   simp [reg, Ary.reg, Fin.val_add]
 
+private theorem toRegs_mapIdx_ite (p : ℕ) {d r : ℕ} (bank : List ℕ)
+    (hlen : bank.length = (d + 1) * r) (t : Fin (d + 1)) (g : ℕ → ℕ → ℕ) :
+    toRegs p d r (bank.mapIdx fun k v => if k / r = t.val then p + g (k % r) v else v) =
+      Function.update (toRegs p d r bank) t
+        fun i => (g i (bank.getD (index r t i) 0) : ZMod p) := by
+  funext t' i
+  have hk : index r t' i < bank.length := hlen ▸ index_lt t' i
+  by_cases ht : t' = t
+  · subst ht
+    simp [toRegs, hk, index_div, index_mod]
+  · simp [toRegs, hk, index_div, Fin.val_ne_of_ne ht, ht]
+
 /-- Scaling the flat bank is exactly scaling one existing typed register. -/
 theorem toRegs_scaleBank {p d r : ℕ} [Fact p.Prime] (bank : List ℕ)
     (hlen : bank.length = (d + 1) * r) (t : Fin (d + 1)) (a : ℕ) :
     toRegs p d r (scaleBank p r t a bank) =
       Ary.scale t (a : ZMod p) (toRegs p d r bank) := by
-  funext t' i
-  have hk : index r t' i < bank.length := hlen ▸ index_lt t' i
-  have hd := index_div t' i
-  by_cases ht : t' = t
-  · subst t'
-    simp [toRegs, scaleBank, hk, hd, Ary.scale]
-  · have htn : t'.val ≠ t.val := fun h => ht (Fin.ext h)
-    simp [toRegs, scaleBank, hk, hd, htn, Ary.scale, ht]
+  rw [scaleBank, toRegs_mapIdx_ite p bank hlen t fun _ v => mulMod p a v]
+  ext t' i
+  by_cases ht : t' = t <;> simp [Ary.scale, toRegs, ht]
 
 /-- Adding a returned leaf vector is the existing typed leaf update. -/
 theorem toRegs_addBank {p d r : ℕ} (bank values : List ℕ)
@@ -168,15 +173,9 @@ theorem toRegs_addBank {p d r : ℕ} (bank values : List ℕ)
     toRegs p d r (addBank p r t c values bank) =
       Function.update (toRegs p d r bank) t
         (toRegs p d r bank t + (c : ZMod p) • fun i : Fin r => (values.getD i 0 : ZMod p)) := by
-  funext t' i
-  have hk : index r t' i < bank.length := hlen ▸ index_lt t' i
-  have hd := index_div t' i
-  have hm := index_mod t' i
-  by_cases ht : t' = t
-  · subst t'
-    simp [toRegs, addBank, hk, hd, hm]
-  · have htn : t'.val ≠ t.val := fun h => ht (Fin.ext h)
-    simp [toRegs, addBank, hk, hd, htn, ht]
+  rw [addBank, toRegs_mapIdx_ite p bank hlen t fun j v => addMod p v (mulMod p c (values.getD j 0))]
+  ext t' i
+  by_cases ht : t' = t <;> simp [toRegs, ht]
 
 /-- Subtracting returned packed gate values is the existing typed gate update. -/
 theorem toRegs_subBank {p d r : ℕ} [NeZero p] (bank values : List ℕ)
@@ -184,15 +183,10 @@ theorem toRegs_subBank {p d r : ℕ} [NeZero p] (bank values : List ℕ)
     toRegs p d r (subBank p r t c values bank) =
       Function.update (toRegs p d r bank) t
         (fun i => toRegs p d r bank t i - (c : ZMod p) * (values.getD i 0 : ZMod p)) := by
-  funext t' i
-  have hk : index r t' i < bank.length := hlen ▸ index_lt t' i
-  have hd := index_div t' i
-  have hm := index_mod t' i
-  by_cases ht : t' = t
-  · subst t'
-    simp [toRegs, subBank, hk, hd, hm, sub_eq_add_neg]
-  · have htn : t'.val ≠ t.val := fun h => ht (Fin.ext h)
-    simp [toRegs, subBank, hk, hd, htn, ht]
+  rw [subBank, toRegs_mapIdx_ite p bank hlen t fun j v =>
+    addMod p v (negMod p (mulMod p c (values.getD j 0)))]
+  ext t' i
+  by_cases ht : t' = t <;> simp [toRegs, ht, sub_eq_add_neg]
 
 /-- Recover the path from child indices; it is not duplicated in continuation frames. -/
 def path (stack : List Frame) : List ℕ := stack.reverse.map (fun fr => fr.child)
@@ -250,23 +244,20 @@ private theorem validBank_mapIdx {p d r : ℕ} {bank : List ℕ} (f : ℕ → �
 /-- Scaling preserves the encoded-width padding invariant. -/
 theorem validBank_scaleBank (p d r t a : ℕ) (bank : List ℕ)
     (hbank : validBank p d r bank = true) :
-    validBank p d r (scaleBank p r t a bank) = true := by
-  refine validBank_mapIdx _ hbank fun i v hv => ?_
-  split_ifs <;> omega
+    validBank p d r (scaleBank p r t a bank) = true :=
+  validBank_mapIdx _ hbank fun _ _ _ => by split_ifs <;> omega
 
 /-- A returned value preserves the padding even when some supplied coordinates are missing. -/
 theorem validBank_addBank (p d r t c : ℕ) (values bank : List ℕ)
     (hbank : validBank p d r bank = true) :
-    validBank p d r (addBank p r t c values bank) = true := by
-  refine validBank_mapIdx _ hbank fun i v hv => ?_
-  split_ifs <;> omega
+    validBank p d r (addBank p r t c values bank) = true :=
+  validBank_mapIdx _ hbank fun _ _ _ => by split_ifs <;> omega
 
 /-- A returned extension preserves the padding through a subtractive update. -/
 theorem validBank_subBank (p d r t c : ℕ) (values bank : List ℕ)
     (hbank : validBank p d r bank = true) :
-    validBank p d r (subBank p r t c values bank) = true := by
-  refine validBank_mapIdx _ hbank fun i v hv => ?_
-  split_ifs <;> omega
+    validBank p d r (subBank p r t c values bank) = true :=
+  validBank_mapIdx _ hbank fun _ _ _ => by split_ifs <;> omega
 
 /-- Start one round using the counter's unit, without retaining an enumeration of units. -/
 def beginRound (p d r round c t : ℕ) (bank : List ℕ) (stack : List Frame) : State :=
@@ -352,13 +343,14 @@ def toCfg (p d r : ℕ) (hd : 0 < d) (q : State) : Ary.Iter.Cfg (ZMod p) d r :=
 theorem toCfg_ofCfg {p d r : ℕ} [NeZero p] (hd : 0 < d)
     (q : Ary.Iter.Cfg (ZMod p) d r) : toCfg p d r hd (ofCfg q) = q := by
   cases q
-  simp [toCfg, ofCfg, State.bank, State.stack, State.mode, toRegs_ofRegs, List.map_map,
-    Function.comp_def]
+  simp only [toCfg, ofCfg, State.bank, State.stack, State.mode, toRegs_ofRegs, List.map_map,
+    Function.comp_def, toFrame_ofFrame, List.map_id_fun', id_eq, toMode_ofMode]
 
 /-- The stack-derived request path is the existing controller's path. -/
 theorem path_ofFrame {p d : ℕ} (st : List (Ary.Iter.Frame (ZMod p) d)) :
     path (st.map ofFrame) = (Ary.Iter.path st).map Fin.val := by
-  simp [path, Ary.Iter.path, List.map_reverse, List.map_map, ofFrame]
+  simp only [path, Ary.Iter.path, List.map_reverse, List.map_map, Function.comp_def, ofFrame,
+    Frame.child]
 
 /-- Canonical field banks satisfy the executable padding guard. -/
 theorem validBank_ofRegs {p d r : ℕ} (hp : 2 ≤ p)
@@ -374,7 +366,7 @@ theorem step_call_leaf (p d r c t : ℕ) (values bank : List ℕ) (stack : List 
     (hvalid : validBank p d r bank = true) :
     step p d r (1, values) (bank, stack, some (c, t)) =
       (addBank p r t c values bank, stack, none) := by
-  simp [step, hvalid, stepCore]
+  simp only [step, hvalid, ↓reduceIte, stepCore]
 
 /-- The concrete raw leaf transition implements the existing iterative controller's leaf step. -/
 theorem toCfg_step_call_leaf {p d r b : ℕ} [Fact p.Prime] (hd : 0 < d)
@@ -391,17 +383,11 @@ theorem toCfg_step_call_leaf {p d r b : ℕ} [Fact p.Prime] (hd : 0 < d)
   rw [Ary.Iter.step_call_leaf hd e E us read S st c t v hread]
   change toCfg p d r hd
     (step p d r (1, values) (ofRegs S, st.map ofFrame, some (c.val, t.val))) = _
-  rw [step_call_leaf p d r c.val t.val values (ofRegs S) (st.map ofFrame)
-    (validBank_ofRegs (Fact.out : p.Prime).two_le S)]
-  have hregs := toRegs_addBank (p := p) (d := d) (r := r)
-    (ofRegs S) values (length_ofRegs S) t c.val
-  rw [toRegs_ofRegs, ZMod.natCast_zmod_val] at hregs
-  have hvec : (fun i : Fin r => (values.getD i 0 : ZMod p)) = e v := funext hvalues
-  rw [hvec] at hregs
-  simp only [toCfg, State.bank, State.stack, toMode, List.map_map]
-  rw [hregs]
-  congr 1
-  simp only [Function.comp_def, toFrame_ofFrame, List.map_id_fun', id_eq]
+  rw [step_call_leaf _ _ _ _ _ _ _ _ (validBank_ofRegs (Fact.out : p.Prime).two_le S)]
+  have hregs := toRegs_addBank (p := p) (ofRegs S) values (length_ofRegs S) t c.val
+  rw [toRegs_ofRegs, ZMod.natCast_zmod_val, funext hvalues] at hregs
+  simp only [toCfg, State.bank, State.stack, toMode, hregs, List.map_map, Function.comp_def,
+    toFrame_ofFrame, List.map_id_fun', id_eq]
 
 /-- A counter-numbered raw round starts the same typed round when its unit is the supplied
 list's unit. The list belongs only to the comparison theorem, not to the raw configuration. -/
@@ -413,18 +399,12 @@ theorem toCfg_beginRound {p d r : ℕ} [Fact p.Prime] (hd : 0 < d)
     toCfg p d r hd (beginRound p d r round c.val t.val bank (st.map ofFrame)) =
       Ary.Iter.beginRound hd us round c t (toRegs p d r bank) st := by
   let child : Fin d := ⟨0, hd⟩
-  have hreg : reg d t.val 0 = (Ary.reg t child).val := reg_eq t child
-  have hscale := toRegs_scaleBank (p := p) (d := d) (r := r)
-    bank hlen (Ary.reg t child) (round + 1)
-  rw [hunit] at hscale
-  have hstack : (st.map ofFrame).map (toFrame hd) = st := by
-    simp only [List.map_map, Function.comp_def, toFrame_ofFrame,
-      List.map_id_fun', id_eq]
-  simp only [beginRound, toCfg, State.bank, State.stack, State.mode, List.map_cons, hstack]
+  have hscale := hunit ▸ toRegs_scaleBank (p := p) bank hlen (Ary.reg t child) (round + 1)
+  simp only [beginRound, toCfg, State.bank, State.stack, State.mode, List.map_cons, List.map_map,
+    Function.comp_def, toFrame_ofFrame, List.map_id_fun', id_eq]
   simp only [toFrame, Frame.round, Frame.child, Frame.undo, Frame.coeff, Frame.target, toMode,
-    Nat.zero_mod, Nat.mod_eq_of_lt t.isLt, ZMod.natCast_zmod_val, Nat.cast_one]
-  rw [hreg, hscale]
-  simp only [Ary.Iter.beginRound, child, Nat.mod_eq_of_lt (Ary.reg t child).isLt]
+    Ary.Iter.beginRound, child, reg_eq t child, hscale, Nat.zero_mod, Nat.mod_eq_of_lt t.isLt,
+    ZMod.natCast_zmod_val, Nat.cast_one, Nat.mod_eq_of_lt (Ary.reg t child).isLt]
 
 /-- The comparison enumeration's unit is obtained directly from its round index. -/
 theorem unitAt_zmodUnits {p : ℕ} [Fact p.Prime] {j : ℕ} (hj : j < p - 1) :

@@ -32,7 +32,7 @@ def cert : Array LRAT.IntAction :=
 example : encode φ cert =
     [4, 2, 1, 3, 2, 1, 2, 2, 0, 3, 2, 0, 2, 1, 5, 1, 1, 2, 1, 2, 0, 3, 5, 3, 4] := rfl
 
-example : φ.checkLRAT cert = true := by decide
+example : φ.checkLRUP cert = true := by decide
 
 /-- The compiled checker at word size `64` with a generous instruction budget. -/
 def runChecker (ψ : CNF ℕ) (c : Array LRAT.IntAction) : Option (ℕ × ℕ) :=
@@ -49,7 +49,7 @@ example : certWork φ cert = 9 := by decide
 -- so `certWork φ cert = 9 ≤ 5 · 2` and the coarser bound is `80 · (12 + 12 · 2) + 81 = 2961`.
 example : dbWidth φ cert = 2 := by decide
 
-example : CNF.lratHintCount cert.toList = 5 := by decide
+example : CNF.lrupHintCount cert.toList = 5 := by decide
 
 example : (φ.flatMap Cslib.Algorithms.WordRAM.ClauseCode.encodeClause).length = 12 := by decide
 
@@ -77,7 +77,7 @@ example : dbWidth [[(0, true)]] #[.addRup 2 #[1, 2, 3] #[], .addEmpty 3 #[]] = 3
   some 1
 
 -- The hypothesis of `program_spec` holds at word size `64`, so the checker halts with the answer
--- of `checkLRAT` within the bound.
+-- of `checkLRUP` within the bound.
 example : ∃ n ≤ 60 * (encode φ cert).length + 20 * certWork φ cert + 21,
     Executes 64 program (State.init (encode φ cert)) 1 n :=
   program_spec φ cert (w := 64) (by decide)

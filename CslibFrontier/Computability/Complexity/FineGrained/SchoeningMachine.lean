@@ -148,27 +148,27 @@ theorem le_fairFlipStep_toReal {w k : ℕ} {c : Clause V} (hclen : c.length ≤ 
         PMF.uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv, ENNReal.toReal_natCast, g]
     have hfair_le :
         (∑ i : Fin c.length, if τ = g i then
-          (ProbComp.eval (ProbComp.sampleModNat w c.length) i.1).toReal else 0) ≤
+          (ProbComp.eval (ProbComp.sampleModNat w c.length) i.val).toReal else 0) ≤
         (fairFlipStep w c σ τ).toReal := by
       calc (∑ i : Fin c.length, if τ = g i then
-              (ProbComp.eval (ProbComp.sampleModNat w c.length) i.1).toReal else 0)
+              (ProbComp.eval (ProbComp.sampleModNat w c.length) i.val).toReal else 0)
           = (∑ i : Fin c.length, (if τ = g i then
-              ProbComp.eval (ProbComp.sampleModNat w c.length) i.1 else 0).toReal) := by
+              ProbComp.eval (ProbComp.sampleModNat w c.length) i.val else 0).toReal) := by
               refine Finset.sum_congr rfl fun i _ => ?_
               split_ifs <;> simp
         _ = (∑ i : Fin c.length, if τ = g i then
-              ProbComp.eval (ProbComp.sampleModNat w c.length) i.1 else 0).toReal :=
+              ProbComp.eval (ProbComp.sampleModNat w c.length) i.val else 0).toReal :=
               (ENNReal.toReal_sum fun _ _ => by split_ifs <;> simp [PMF.apply_ne_top]).symm
         _ ≤ (fairFlipStep w c σ τ).toReal := by
               refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
               simp only [fairFlipStep, hc0, ↓reduceDIte, PMF.map_apply]
               calc (∑ i : Fin c.length, if τ = g i then
-                      ProbComp.eval (ProbComp.sampleModNat w c.length) i.1 else 0)
+                      ProbComp.eval (ProbComp.sampleModNat w c.length) i.val else 0)
                   = ∑ r ∈ Finset.range c.length, if τ = g ⟨r % c.length, Nat.mod_lt r hm⟩ then
                       ProbComp.eval (ProbComp.sampleModNat w c.length) r else 0 := by
                       rw [← Fin.sum_univ_eq_sum_range]
                       refine Finset.sum_congr rfl fun i _ => ?_
-                      have hmod : (⟨i.1 % c.length, Nat.mod_lt i.1 hm⟩ : Fin c.length) = i :=
+                      have hmod : (⟨i.val % c.length, Nat.mod_lt i.val hm⟩ : Fin c.length) = i :=
                         Fin.ext (Nat.mod_eq_of_lt i.isLt)
                       rw [hmod]
                 _ ≤ _ := sum_le_tsum (Finset.range c.length)
@@ -332,13 +332,8 @@ private theorem computableInPolyTime_firstUnsatClauseBits :
 private theorem computableInPolyTime_flipBitAt :
     ComputableInPolyTime (fun p : List Bool × ℕ => flipBitAt p.1 p.2)
       (encPair encBits encUnary) encBits := by
-  have hlist : ComputableInPolyTime
-      (fun p : List Bool × ℕ =>
-        (List.range p.1.length).map fun i =>
-          if i == p.2 then !(p.1.getD i false) else p.1.getD i false)
-      (encPair encBits encUnary) (encList encBool) := by
-    fun_prop
-  exact ComputableInPolyTime.listToBits.comp hlist
+  unfold flipBitAt
+  exact ComputableInPolyTime.listToBits.comp (by fun_prop)
 
 private theorem isPPTOn_walkStepBits :
     IsPPTOn (encPair (encPair (encCNFOver encUnary) encUnary) encBits) encBits
@@ -353,8 +348,8 @@ private theorem isPPTOn_walkStepBits :
   have hempty : ComputableInPolyTime
       (fun p : (CNF ℕ × ℕ) × List Bool => (firstUnsatClauseBits p.1.1 p.2).isEmpty)
       InEnc encBool := (ComputableInPolyTime.listIsEmpty' (encPair encUnary encBool)).comp hc
-  have hw : ComputableInPolyTime (fun p : (CNF ℕ × ℕ) × List Bool => p.1.2) InEnc encUnary :=
-    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)
+  have hw : ComputableInPolyTime (fun p : (CNF ℕ × ℕ) × List Bool => p.1.2) InEnc encUnary := by
+    fun_prop
   have hclen_unary : ComputableInPolyTime
       (fun p : (CNF ℕ × ℕ) × List Bool => (firstUnsatClauseBits p.1.1 p.2).length)
       InEnc encUnary := Clause.computableInPolyTime_length hc
@@ -398,16 +393,13 @@ private theorem isPPTOn_iterateBitsOfStep {P : Type} (encP : P ↪ List Bool)
       (fun x : (P × ℕ) × List Bool => OracleComp.iterate x.1.2 (stepFn x.1.1) x.2) := by
   let encIn := encPair (encPair encP encUnary) encBits
   have hparam : ComputableInPolyTime (fun q : ((P × ℕ) × List Bool) × List Bool => (q.1.1.1, q.2))
-      (encPair encIn encBits) (encPair encP encBits) :=
-    (((ComputableInPolyTime.fst encP encUnary).comp
-      (ComputableInPolyTime.fst (encPair encP encUnary) encBits)).comp
-      (ComputableInPolyTime.fst encIn encBits)).prod (ComputableInPolyTime.snd encIn encBits)
+      (encPair encIn encBits) (encPair encP encBits) := by
+    fun_prop
   exact (IsPPTOn.iterateWith_spec
     (input := encIn) (stateEncoding := encBits)
     (initial := Prod.snd) (count := fun x => x.1.2)
     (step := fun x bits => stepFn x.1.1 bits)
-    ((ComputableInPolyTime.snd encP encUnary).comp (ComputableInPolyTime.fst _ _))
-    (ComputableInPolyTime.snd _ _) (hstepFn.preprocess hparam)
+    (by fun_prop) (ComputableInPolyTime.snd _ _) (hstepFn.preprocess hparam)
     (fun x _ bits => bits.length = x.2.length) (fun _ => rfl)
     (fun x _ _ _ hlen _ hnext => (hlen_eq x.1.1 _ _ hnext).trans hlen)
     (size := fun x => (encIn x).length) PolyBounded.self
@@ -558,7 +550,7 @@ private theorem headD_filter_eq_of_find?_eq_some {α : Type*} {l : List (List α
       exact ⟨rfl, hne a List.mem_cons_self⟩
 
 private theorem find?_attach {α : Type*} (l : List α) (p : α → Bool) :
-    (l.attach.find? fun x => p x.1).map Subtype.val = l.find? p := by
+    (l.attach.find? fun x => p x.val).map Subtype.val = l.find? p := by
   have hid : l = l.attach.map Subtype.val := (List.attach_map_subtype_val l).symm
   conv_rhs => rw [hid, List.find?_map]
   rfl
@@ -571,14 +563,14 @@ private theorem eval_walkStepBits_ofFn {n : ℕ} (ψ : CNF ℕ) (hvars : ∀ v �
         | some c => fairFlipStep w c σ).map List.ofFn := by
   let p (c : Clause ℕ) : Bool := !Clause.eval (bitsAssign (List.ofFn σ)) c
   have hfind_eq : firstUnsat (toFinCNF ψ hvars) σ =
-      (ψ.attach.find? (fun x => p x.1)).map
-        (fun x => toFinClause x.1 fun l hl =>
-          hvars l.1 (CNF.mem_vars.mpr ⟨x.1, x.2, l.2, hl⟩)) := by
+      (ψ.attach.find? (fun x => p x.val)).map
+        (fun x => toFinClause x.val fun l hl =>
+          hvars l.1 (CNF.mem_vars.mpr ⟨x.val, x.property, l.2, hl⟩)) := by
     simp only [firstUnsat, toFinCNF, List.find?_map]
     congr 2 with ⟨c, hc⟩
     simp only [Function.comp_apply, eval_toFinClause, p]
   rw [hfind_eq]
-  cases hfa : ψ.attach.find? (fun x => p x.1) with
+  cases hfa : ψ.attach.find? (fun x => p x.val) with
   | none =>
     have hf : ψ.find? p = none := by rw [← find?_attach, hfa]; rfl
     have hfc : firstUnsatClauseBits ψ (List.ofFn σ) = [] :=
@@ -726,12 +718,8 @@ theorem succeedProb_le_schoeningTrialProg {k : ℕ} (hk : 3 ≤ k) {φ : CNF ℕ
       succeedProb ψFin (fairTrial (2 * φ.numVars + k + 3) ψFin) := by
     rw [schoeningTrialProg, ite_eq_left hg,
       eval_schoeningBodyProg_eq_map_fairTrial k φ (ne_nil_of_sat φ.denseRelabel hsat_dense),
-      succeedProb, PMF.map_apply, PMF.toOuterMeasure_apply]
-    congr 2 with σ
-    by_cases hσ : CNF.eval σ ψFin = true
-    · simp [hσ, ψFin]
-    · have hσf : CNF.eval σ ψFin = false := Bool.eq_false_iff.mpr hσ
-      simp [hσf, ψFin]
+      succeedProb, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+    rfl
   rw [htrue_eq]
   have h1 := trial_success_of_length_le hk hsat_fin hlen_fin
   have h2 := half_mul_succeedProb_trial_le_fairTrial hlen_fin

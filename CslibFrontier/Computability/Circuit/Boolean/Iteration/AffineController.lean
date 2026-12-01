@@ -179,30 +179,22 @@ theorem controlled_circuit (g : BitString q → BitString q)
     (Synthesis.const false).union (Synthesis.const true)
   have hflag (j : Fin (2 ^ q)) :
       Synthesis interpretation src {flags j} (2 * q + 1) := by
-    have h := Synthesis.word_eq_const (s := src) (fun x => BitString.equivBitVec (u x))
-      (fun i => by
-        simpa [u, BitString.getLsbD_equivBitVec] using
-          (show (fun x : BitString (q + p) => x (Fin.castAdd p i)) ∈ src from Or.inl ⟨_, rfl⟩))
-      (BitString.equivBitVec (e j))
-    simpa only [BitString.equivBitVec.apply_eq_iff_eq] using h
+    simpa only [BitString.equivBitVec.apply_eq_iff_eq] using
+      Synthesis.word_eq_const (s := src) (fun x => BitString.equivBitVec (u x))
+        (fun i => by simpa [u, src, BitString.getLsbD_equivBitVec] using Or.inl ⟨_, rfl⟩)
+        (BitString.equivBitVec (e j))
   have hrecord (j : Fin (2 ^ q)) :
       Synthesis interpretation src (wires (records j)) K := by
     obtain ⟨c, hc', hs⟩ := ha (e j)
     have h := Synthesis.circuit (I := interpretation) (s := src) c (fun i x => v x i)
       (fun i => Or.inl ⟨_, rfl⟩)
-    have heval : c.eval interpretation = a (e j) := funext hc'
-    rw [heval] at h
+    rw [funext hc'] at h
     have hav : wires (records j) ⊆ src ∪ wires (fun x => a (e j) (v x)) := by
       rintro _ ⟨i, rfl⟩
       induction i using Fin.addCases with
-      | left i =>
-        apply Or.inl
-        simpa only [records, Fin.append_left] using hc (g (e j) i)
-      | right i =>
-        apply Or.inr
-        exact ⟨i, by simp only [records, Fin.append_right]⟩
-    exact (h.trans (Synthesis.of_subset hav)).mono Set.Subset.rfl Set.Subset.rfl
-      (by simpa using hs)
+      | left i => exact Or.inl (by simpa only [records, Fin.append_left] using hc (g (e j) i))
+      | right i => exact Or.inr ⟨i, by simp only [records, Fin.append_right]⟩
+    exact (h.trans (Synthesis.of_subset hav)).mono .rfl .rfl hs
   have hall := Synthesis.iUnion (fun j => {flags j} ∪ wires (records j))
     (fun _ => (2 * q + 1) + K) (fun j => (hflag j).union (hrecord j))
   let all := ⋃ j, {flags j} ∪ wires (records j)
@@ -217,16 +209,13 @@ theorem controlled_circuit (g : BitString q → BitString q)
     obtain ⟨j, _, hj, hout⟩ := chooseRecord_spec (fun j => flags j x)
       (fun j => records j x) (fun _ => false) (2 ^ q)
       ⟨e.symm (u x), (e.symm (u x)).isLt, by simp [flags]⟩
-    have hj' : u x = e j := of_decide_eq_true hj
-    rw [hout]
-    change Fin.append (g (e j)) (a (e j) (v x)) = Fin.append (g (u x)) (a (u x) (v x))
-    rw [hj']
+    dsimp only [records] at hout
+    rw [hout, (of_decide_eq_true hj).symm]; rfl
   simp only [he] at hselect
   obtain ⟨c, hc', hs⟩ := (hconst.trans (hall.trans hselect)).exists_circuit_outputs
-  refine ⟨c, hc', hs.trans ?_⟩
+  refine ⟨c, hc', hs.trans (le_of_eq ?_)⟩
   simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, Nat.nsmul_eq_mul]
-  ring_nf
-  exact le_rfl
+  ring
 
 /-- A composition-closed payload family with a uniform gate bound can be powered at a cost
 exponential only in the controller width. -/
@@ -282,21 +271,12 @@ theorem affineHash_circuit {k n : ℕ} (seed : (Fin k → BitString n) × BitStr
               Set.Subset.rfl Set.Subset.rfl (Nat.zero_le 1)
     have hsum := Synthesis.sum (s := inputs n) (Finset.univ : Finset (Fin (n + 1)))
       term (fun _ => 1) fun j _ => hterm j
-    have heq : (fun x : BitString n => ∑ j : Fin (n + 1), term j x) =
-        fun x => affineHash seed x row := by
-      funext x
-      rw [Fin.sum_univ_castSucc]
-      simp only [term, Fin.snoc_castSucc, Fin.snoc_last, affineHash, BitString.LinearHash.hash,
-        dotProduct, Pi.add_apply]
-    rw [heq] at hsum
-    refine hsum.mono Set.Subset.rfl Set.Subset.rfl ?_
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, Nat.nsmul_eq_mul]
-    omega
-  have hfam := Synthesis.family (I := interpretation) (s := inputs n)
-    (fun row x => affineHash seed x row) (fun _ => 5 * (n + 1) + 1) hrow
-  obtain ⟨c, hc, hs⟩ := hfam.exists_circuit_outputs
-  refine ⟨c, hc, hs.trans ?_⟩
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, Nat.nsmul_eq_mul, le_rfl]
+    refine hsum.mono .rfl (Set.singleton_subset_iff.mpr (funext fun x => ?_)) ?_
+    · simp [Fin.sum_univ_castSucc, term, affineHash, BitString.LinearHash.hash, dotProduct]
+    · simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, Nat.nsmul_eq_mul]; omega
+  obtain ⟨c, hc, hs⟩ := (Synthesis.family (I := interpretation) (s := inputs n)
+    (fun row x => affineHash seed x row) (fun _ => 5 * (n + 1) + 1) hrow).exists_circuit_outputs
+  exact ⟨c, hc, hs.trans_eq (by simp)⟩
 
 /-- The matrix and offset seed of a Boolean affine map. -/
 def affineMapSeed (a : BitString p →ᵃ[Bool] BitString p) :
@@ -309,11 +289,9 @@ theorem affineHash_affineMapSeed (a : BitString p →ᵃ[Bool] BitString p) (v :
   have hlinear : a.linear v = ∑ j, v j • a.linear (Pi.single j 1) := by
     conv_lhs => rw [pi_eq_sum_univ' v]
     simp only [map_sum, map_smul]
-  have ha : a v = a.linear v + a 0 := congrFun a.decomp v
   funext i
-  rw [ha, hlinear]
-  simp only [affineHash, affineMapSeed, BitString.LinearHash.hash, dotProduct, Pi.add_apply,
-    Finset.sum_apply, Pi.smul_apply, smul_eq_mul, mul_comm]
+  simp only [congrFun a.decomp v, Pi.add_apply, hlinear, affineHash, affineMapSeed,
+    BitString.LinearHash.hash, dotProduct, Finset.sum_apply, Pi.smul_apply, smul_eq_mul, mul_comm]
 
 /-- Every affine Boolean payload has a De Morgan circuit of size at most `p * (5 * (p + 1) + 1)`. -/
 theorem affine_payload_circuit (a : BitString p →ᵃ[Bool] BitString p) :
@@ -344,13 +322,9 @@ theorem affine_controller_power (g : BitString q → BitString q)
 /-- The exact budget is `O(2 ^ q * (q + p ^ 2 + 1))`, including zero-width cases. -/
 theorem affineControllerBudget_le (q p : ℕ) :
     affineControllerBudget q p ≤ 32 * 2 ^ q * (q + p ^ 2 + 1) := by
-  have hp : p ≤ p ^ 2 := by nlinarith
-  have hb : p * (5 * (p + 1) + 1) + 6 * q + 4 * p + 1 ≤
-      16 * (q + p ^ 2 + 1) := by nlinarith
-  have hpow : 1 ≤ 2 ^ q := Nat.one_le_pow q 2 (by decide)
-  have := Nat.mul_le_mul_left (2 ^ q) hb
+  have hb : p * (5 * (p + 1) + 1) + 6 * q + 4 * p + 1 ≤ 16 * (q + p ^ 2 + 1) := by nlinarith
   unfold affineControllerBudget
-  nlinarith
+  nlinarith [@Nat.one_le_two_pow q, Nat.mul_le_mul_left (2 ^ q) hb]
 
 /-- Polynomially many controller states give a polynomial gate bound in the total width, uniformly
 over all fixed exponents. -/

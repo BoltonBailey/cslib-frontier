@@ -9,8 +9,11 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # The optimal prover against private coins
@@ -51,12 +54,18 @@ deterministic machine evaluates it.
 * `Cslib.Complexity.Interaction.acceptFrom`: the probability that a prover accepts from a state.
 * `Cslib.Complexity.Interaction.value`: the value of a history.
 * `Cslib.Complexity.Interaction.IsBounded`: bounds on rounds, messages and the replies read.
+* `Cslib.Complexity.Prover.ofHistoryFun`: the deterministic prover answering every message by a
+  function of the history and the message.
+* `Cslib.Complexity.Interaction.encReplyInput`: the encoding of the input of a computation of a
+  reply.
 * `Cslib.Complexity.Interaction.optimalProver`: the prover answering with best replies.
 * `Cslib.Complexity.Interaction.replay`: a run against a history.
 
 ## Main results
 
 * `Cslib.Complexity.Interaction.sum_acceptFrom_le_value`: no prover beats the value.
+* `Cslib.Complexity.Interaction.sum_acceptFrom_ofHistoryFun`: a reply function attaining the best
+  value attains the value.
 * `Cslib.Complexity.Interaction.sum_acceptFrom_optimalProver`: the optimal prover attains it.
 * `Cslib.Complexity.Interaction.value_le_card`: the value is at most the number of coin values.
 * `Cslib.Complexity.Interaction.outcome_eq_replay`: outcomes are replays.
@@ -131,13 +140,10 @@ private theorem outcome_eq_ask_of_after_append_singleton {p : WordQueryComp Unit
     {m y : List Bool} (hp : (after p (h ++ [(m, y)])).isSome) : outcome p h = .ask m := by
   rw [after_append] at hp
   unfold outcome
-  rcases hah : after p h with _ | ⟨b⟩ | ⟨q, next⟩ <;> simp only [hah] at hp
-  · simp at hp
-  · simp at hp
-  · change (if m = q.2 then after (next y) [] else none).isSome = true at hp
-    split_ifs at hp with hm
-    · rw [hm]
-    · simp at hp
+  rcases hah : after p h with _ | ⟨b⟩ | ⟨q, next⟩ <;> rw [hah] at hp
+  · cases hp
+  · cases hp
+  · by_cases hm : m = q.2 <;> simp [Option.bind, after, hm] at hp ⊢
 
 /-! ### Acceptance against a prover -/
 
@@ -193,23 +199,18 @@ structure IsBounded (D L : ℕ) : Prop where
 
 variable {F L} {D : ℕ}
 
+private theorem accepted_congr {h h' : History}
+    (hh : ∀ r, outcome (F r) h = outcome (F r) h') : accepted F h = accepted F h' := by
+  simp only [accepted, hh]
+
 /-- The value of a history depends only on the outcomes of its extensions. -/
 theorem value_congr {h h' : History}
     (hh : ∀ r e, outcome (F r) (h ++ e) = outcome (F r) (h' ++ e)) (n : ℕ) :
     value F L n h = value F L n h' := by
   induction n generalizing h h' with
-  | zero =>
-    simp only [value, accepted]
-    congr 1
-    ext r
-    simpa using congrArg (· = Outcome.done true) (hh r [])
+  | zero => exact accepted_congr fun r => by simpa using hh r []
   | succ n ih =>
-    have hacc : accepted F h = accepted F h' := by
-      simp only [accepted]
-      congr 1
-      ext r
-      simpa using congrArg (· = Outcome.done true) (hh r [])
-    simp only [value, hacc]
+    simp only [value, accepted_congr fun r => by simpa using hh r []]
     refine congrArg _ (Finset.sum_congr rfl fun m _ => Finset.sup_congr rfl fun y _ => ih ?_)
     intro r e
     simpa only [List.append_assoc, List.singleton_append] using hh r ((m, y) :: e)
@@ -228,8 +229,7 @@ theorem value_le_card (n : ℕ) (h : History) :
   | zero =>
     refine Finset.card_le_card fun r hr => ?_
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hr ⊢
-    rw [hr]
-    exact nofun
+    exact hr ▸ nofun
   | succ n ih =>
     simp only [value, accepted]
     have hstep (m : List Bool) :
@@ -237,20 +237,15 @@ theorem value_le_card (n : ℕ) (h : History) :
         (Finset.univ.filter fun r => outcome (F r) h = .ask m).card :=
       Finset.sup_le fun y _ => (ih _).trans (Finset.card_le_card fun r hr => by
         simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hr ⊢
-        refine outcome_eq_ask_of_after_append_singleton (y := y) ?_
-        unfold outcome at hr
-        rcases hah : after (F r) (h ++ [(m, y)]) with _ | p
-        · simp [hah] at hr
-        · rfl)
+        exact outcome_eq_ask_of_after_append_singleton (y := y)
+          (Option.isSome_iff_ne_none.mpr fun hah => hr (by simp [outcome, hah])))
     refine (Nat.add_le_add_left (Finset.sum_le_sum fun m _ => hstep m) _).trans ?_
     rw [← Finset.card_biUnion (fun m _ m' _ hmm' => Finset.disjoint_filter.mpr
       fun r _ hr hr' => hmm' (Outcome.ask.inj (hr.symm.trans hr'))),
       ← Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun r hr hr' => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hr
-        simp only [Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and] at hr'
-        obtain ⟨m, _, hm⟩ := hr'
-        rw [hr] at hm
-        cases hm)]
+        simp only [Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and] at hr hr'
+        obtain ⟨_, _, hm⟩ := hr'
+        exact absurd (hr.symm.trans hm) nofun)]
     refine Finset.card_le_card fun r hr => ?_
     simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
       Finset.mem_biUnion] at hr ⊢
@@ -260,7 +255,7 @@ theorem value_le_card (n : ℕ) (h : History) :
 
 /-- One round of a prover against a program: if the program has finished, it accepts or not; if
 it sends a message of length at most `L`, the prover answers and what remains continues. -/
-private theorem acceptFrom_after_eq (P : Prover Unit) (s : P.State) (p : WordQueryComp Unit Bool)
+theorem acceptFrom_after_eq (P : Prover Unit) (s : P.State) (p : WordQueryComp Unit Bool)
     (h : History) (hp : ∀ m, outcome p h = .ask m → m.length ≤ L) :
     acceptFrom P s (after p h) = (if outcome p h = .done true then 1 else 0) +
       ∑ m ∈ BitString.shortWords L, ∑' ys : List Bool × P.State,
@@ -283,60 +278,53 @@ private theorem acceptFrom_after_eq (P : Prover Unit) (s : P.State) (p : WordQue
 omit [Fintype R] in
 /-- With no rounds left (`D ≤ h.length`), a program of a bounded family sends no further message,
 so a prover makes it accept exactly when it has already accepted. -/
-private theorem acceptFrom_after_of_le (hF : IsBounded F D L) (P : Prover Unit) (s : P.State)
+theorem acceptFrom_after_of_le (hF : IsBounded F D L) (P : Prover Unit) (s : P.State)
     (r : R) {h : History} (hD : D ≤ h.length) :
     acceptFrom P s (after (F r) h) = if outcome (F r) h = .done true then 1 else 0 := by
-  rw [acceptFrom_after_eq P s (F r) h (fun m hm => hF.message r h m hm)]
-  have hnil : ∀ m, outcome (F r) h ≠ .ask m := fun m hm => by
-    have := hF.rounds r h m hm
-    lia
-  rw [Finset.sum_eq_zero fun m _ => ?_, add_zero]
-  refine tsum_eq_zero_iff.mpr fun ys => ?_
-  rw [after_append]
-  unfold outcome at hnil
-  rcases hah : after (F r) h with _ | ⟨b⟩ | ⟨q, next⟩
-  · simp
-  · simp
-  · exact (hnil q.2 (by rw [hah])).elim
+  unfold outcome
+  match hah : after (F r) h with
+  | none => simp
+  | some (.pure b) =>
+    change acceptFrom P s (some (pure b)) = _
+    cases b <;> simp [acceptFrom_pure]
+  | some (.liftBind q _) =>
+    exact absurd (hF.rounds r h q.2 (by rw [outcome, hah])) (not_lt.mpr hD)
+
+private theorem sum_ite_outcome_eq_accepted (h : History) :
+    (∑ r : R, if outcome (F r) h = .done true then (1 : ENNReal) else 0) = accepted F h := by
+  classical
+  rw [accepted, ← Finset.sum_boole]
+
+private theorem sum_acceptFrom_after_eq (hF : IsBounded F D L) (P : Prover Unit) (s : P.State)
+    (h : History) :
+    ∑ r, acceptFrom P s (after (F r) h) = (accepted F h : ENNReal) +
+      ∑ m ∈ BitString.shortWords L, ∑ r, ∑' ys : List Bool × P.State,
+        (P.respond ((), m)).run s ys * acceptFrom P ys.2 (after (F r) (h ++ [(m, ys.1)])) := by
+  simp only [Finset.sum_congr rfl fun r _ => acceptFrom_after_eq P s (F r) h
+    (fun m hm => hF.message r h m hm), Finset.sum_add_distrib, sum_ite_outcome_eq_accepted]
+  rw [Finset.sum_comm]
 
 /-- **No prover beats the value**, from any history it is in and any of its states: the
 probabilities that `P` makes what remains of the programs accept sum to at most the value, when
 the programs have at most `n` rounds to go. -/
 private theorem sum_acceptFrom_after_le (hF : IsBounded F D L) (P : Prover Unit) (n : ℕ)
-    (h : History)
-    (hn : D ≤ h.length + n) (s : P.State) :
+    (h : History) (hn : D ≤ h.length + n) (s : P.State) :
     ∑ r, acceptFrom P s (after (F r) h) ≤ value F L n h := by
   induction n generalizing h s with
   | zero =>
-    simp only [value, accepted]
-    rw [Finset.card_filter, Nat.cast_sum]
-    refine (Finset.sum_le_sum fun r _ => ?_)
-    rw [acceptFrom_after_of_le hF P s r (by lia)]
-    split_ifs <;> simp
+    simp only [value, Finset.sum_congr rfl fun r _ => acceptFrom_after_of_le hF P s r (by omega)]
+    exact (sum_ite_outcome_eq_accepted h).le
   | succ n ih =>
-    simp only [Finset.sum_congr rfl fun r _ => acceptFrom_after_eq P s (F r) h
-      (fun m hm => hF.message r h m hm), Finset.sum_add_distrib]
+    rw [sum_acceptFrom_after_eq hF P s h]
     simp only [value, Nat.cast_add, Nat.cast_sum]
-    refine add_le_add ?_ ?_
-    · rw [accepted, Finset.card_filter, Nat.cast_sum]
-      exact (Finset.sum_congr rfl fun r _ => by split_ifs <;> simp).le
-    rw [Finset.sum_comm]
-    refine Finset.sum_le_sum fun m _ => ?_
+    gcongr with m _
     rw [← Summable.tsum_finsetSum fun r _ => CompleteLattice.summable]
-    calc ∑' ys : List Bool × P.State, ∑ r, (P.respond ((), m)).run s ys *
-          acceptFrom P ys.2 (after (F r) (h ++ [(m, ys.1)]))
-        ≤ ∑' ys : List Bool × P.State, (P.respond ((), m)).run s ys *
-          ((BitString.shortWords L).sup fun y => value F L n (h ++ [(m, y)]) : ℕ) := by
-          refine tsum_le_tsum fun ys => ?_
-          rw [← Finset.mul_sum]
-          refine mul_le_mul_right ?_ _
-          refine (ih (h ++ [(m, ys.1)]) (by
-            simp only [List.length_append, List.length_cons, List.length_nil, zero_add]
-            lia) ys.2).trans ?_
-          rw [value_take hF]
-          exact Nat.cast_le.mpr (Finset.le_sup (f := fun y => value F L n (h ++ [(m, y)]))
-            (BitString.mem_shortWords.mpr (List.length_take_le _ _)))
-      _ = _ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    simp_rw [← Finset.mul_sum]
+    refine Cslib.Probability.PMF.tsum_mul_le_of_forall_le ((P.respond ((), m)).run s) fun ys => ?_
+    refine (ih (h ++ [(m, ys.1)]) (by simp; omega) ys.2).trans ?_
+    rw [value_take hF]
+    exact Nat.cast_le.mpr (Finset.le_sup (f := fun y => value F L n (h ++ [(m, y)]))
+      (BitString.mem_shortWords.mpr (List.length_take_le _ _)))
 
 /-- **No prover beats the value**: for a bounded family, every prover makes the programs accept
 with probabilities summing to at most the value of the empty history. -/
@@ -345,6 +333,56 @@ theorem sum_acceptFrom_le_value (hF : IsBounded F D L) (P : Prover Unit) :
   simpa using sum_acceptFrom_after_le hF P D [] (by simp) P.init
 
 /-! ### The optimal prover -/
+
+omit [Fintype R] in
+/-- Once `D` messages are exchanged, no program continues. -/
+private theorem outcome_append_singleton_invalid (hF : IsBounded F D L) {h : History}
+    (hD : D ≤ h.length) (r : R) (x : List Bool × List Bool) :
+    outcome (F r) (h ++ [x]) = .invalid := by
+  unfold outcome
+  rw [after_append]
+  rcases hah : after (F r) h with _ | ⟨b⟩ | ⟨q, next⟩
+  · simp only [Option.bind_none]
+  · simp only [Option.bind_some]
+    rfl
+  · have hask : outcome (F r) h = .ask q.2 := by unfold outcome; rw [hah]
+    have := hF.rounds r h q.2 hask
+    lia
+
+/-- With `D ≤ h.length`, the value of `h` is the number of accepting programs, whatever the number
+of rounds to go. -/
+theorem value_eq_accepted_of_le (hF : IsBounded F D L) {h : History} (hD : D ≤ h.length)
+    (n : ℕ) : value F L n h = accepted F h := by
+  cases n with
+  | zero => rfl
+  | succ n =>
+    have hz (m : List Bool) :
+        (BitString.shortWords L).sup (fun y => value F L n (h ++ [(m, y)])) = 0 := by
+      refine Nat.le_zero.mp (Finset.sup_le fun y _ => ?_)
+      refine (value_le_card n _).trans ?_
+      simp [outcome_append_singleton_invalid hF hD]
+    simp only [value, hz, Finset.sum_const_zero, add_zero]
+
+/-- **The value depends only on the rounds that remain** of the `D` allowed. -/
+theorem value_eq_of_le (hF : IsBounded F D L) (n : ℕ) :
+    ∀ h : History, D ≤ h.length + n → value F L n h = value F L (D - h.length) h := by
+  induction n with
+  | zero =>
+    intro h hn
+    rw [Nat.sub_eq_zero_of_le (by lia)]
+  | succ n ih =>
+    intro h hn
+    by_cases hD : D ≤ h.length
+    · rw [value_eq_accepted_of_le hF hD, value_eq_accepted_of_le hF hD]
+    · obtain ⟨k, hk⟩ : ∃ k, D - h.length = k + 1 := ⟨D - h.length - 1, by lia⟩
+      rw [hk]
+      simp only [value]
+      congr 1
+      refine Finset.sum_congr rfl fun m _ => Finset.sup_congr rfl fun y _ => ?_
+      rw [ih _ (by simp only [List.length_append, List.length_singleton]; lia)]
+      congr 1
+      simp only [List.length_append, List.length_singleton]
+      lia
 
 section Optimal
 
@@ -356,13 +394,14 @@ noncomputable def bestReply (n : ℕ) (h : History) (m : List Bool) : List Bool 
   ((BitString.shortWords L).exists_max_image (fun y => value F L n (h ++ [(m, y)]))
     ⟨[], BitString.nil_mem_shortWords L⟩).choose
 
-private theorem bestReply_mem (n : ℕ) (h : History) (m : List Bool) :
+/-- A best reply is a short word. -/
+theorem bestReply_mem (n : ℕ) (h : History) (m : List Bool) :
     bestReply F L n h m ∈ BitString.shortWords L :=
   ((BitString.shortWords L).exists_max_image (fun y => value F L n (h ++ [(m, y)]))
     ⟨[], BitString.nil_mem_shortWords L⟩).choose_spec.1
 
 /-- The best reply attains the best value. -/
-private theorem value_bestReply (n : ℕ) (h : History) (m : List Bool) :
+theorem value_bestReply (n : ℕ) (h : History) (m : List Bool) :
     value F L n (h ++ [(m, bestReply F L n h m)]) =
       (BitString.shortWords L).sup fun y => value F L n (h ++ [(m, y)]) :=
   le_antisymm (Finset.le_sup (f := fun y => value F L n (h ++ [(m, y)]))
@@ -371,57 +410,76 @@ private theorem value_bestReply (n : ℕ) (h : History) (m : List Bool) :
       ((BitString.shortWords L).exists_max_image (fun y => value F L n (h ++ [(m, y)]))
         ⟨[], BitString.nil_mem_shortWords L⟩).choose_spec.2 y hy)
 
-/-- The optimal prover: its state is the history so far, and it answers every message with a best
-reply for the rounds left of `D`. -/
-noncomputable def optimalProver (D : ℕ) : Prover Unit where
+open Turing.MultiTapeTM in
+/-- The input of a computation of a reply, encoded by its fields: the instance (or advice word),
+the history, and the message, in this order, with no tag bits: the bit list is
+`frame (enc a) ++ frame (encHistory h) ++ m`, where `frame` is the framing of the first component
+of `encPair` and the trailing message `m` is not framed. The history is encoded as the list of its
+pairs of message and reply. -/
+abbrev encReplyInput {α : Type} (enc : α ↪ List Bool) : α × (History × List Bool) ↪ List Bool :=
+  encPair enc (encPair (encList (encPair encBits encBits)) encBits)
+
+/-- The deterministic prover answering every message `m` after the history `h` with `g h m`; its
+state is the history. -/
+noncomputable abbrev _root_.Cslib.Complexity.Prover.ofHistoryFun
+    (g : History → List Bool → List Bool) : Prover Unit where
   State := History
   init := []
-  respond q h :=
-    let y := bestReply F L (D - h.length - 1) h q.2
-    PMF.pure (y, h ++ [(q.2, y)])
+  respond q h := PMF.pure (g h q.2, h ++ [(q.2, g h q.2)])
 
 variable {F L}
 
-/-- **The optimal prover attains the value** from every history it is in. -/
-private theorem sum_acceptFrom_optimalProver_after (hF : IsBounded F D L) (n : ℕ) (h : History)
-    (hn : h.length + n = D) :
-    ∑ r, acceptFrom (optimalProver F L D) h (after (F r) h) = value F L n h := by
+/-- **A reply function attaining the best value attains the value from every history it is in.** -/
+private theorem sum_acceptFrom_ofHistoryFun_after (hF : IsBounded F D L)
+    (g : History → List Bool → List Bool)
+    (hg : ∀ h m, h.length < D → value F L (D - h.length - 1) (h ++ [(m, g h m)]) =
+      (BitString.shortWords L).sup fun y => value F L (D - h.length - 1) (h ++ [(m, y)]))
+    (n : ℕ) (h : History) (hn : h.length + n = D) :
+    ∑ r, acceptFrom (Prover.ofHistoryFun g) h (after (F r) h) = value F L n h := by
   induction n generalizing h with
   | zero =>
-    simp only [value, accepted]
-    rw [Finset.card_filter, Nat.cast_sum]
-    refine (Finset.sum_congr rfl fun r _ => ?_)
-    rw [acceptFrom_after_of_le hF (optimalProver F L D) h r (by lia)]
-    split_ifs <;> simp
+    rw [value, Finset.sum_congr rfl fun r _ =>
+      acceptFrom_after_of_le hF (Prover.ofHistoryFun g) h r (by lia)]
+    exact sum_ite_outcome_eq_accepted h
   | succ n ih =>
     classical
-    simp only [Finset.sum_congr rfl fun r _ => acceptFrom_after_eq (optimalProver F L D) h (F r) h
-      (fun m hm => hF.message r h m hm), Finset.sum_add_distrib]
+    rw [sum_acceptFrom_after_eq hF (Prover.ofHistoryFun g) h h]
     simp only [value, Nat.cast_add, Nat.cast_sum]
     congr 1
-    · rw [accepted, Finset.card_filter, Nat.cast_sum]
-      exact Finset.sum_congr rfl fun r _ => by split_ifs <;> simp
-    rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun m _ => ?_
     have hD : D - h.length - 1 = n := by lia
-    have hrespond : (optimalProver F L D).respond ((), m) h =
-        (PMF.pure (bestReply F L n h m, h ++ [(m, bestReply F L n h m)]) :
-          PMF (List Bool × (optimalProver F L D).State)) := by
-      simp only [optimalProver, hD]
-    simp only [StateT.run, hrespond, PMF.pure_apply, ite_mul, one_mul, zero_mul]
-    rw [Finset.sum_congr rfl fun r _ => tsum_ite_eq _ _, ← value_bestReply]
+    have hbest := hg h m (by lia)
+    rw [hD] at hbest
+    simp only [StateT.run, PMF.pure_apply, ite_mul, one_mul, zero_mul]
+    rw [Finset.sum_congr rfl fun r _ => tsum_ite_eq _ _, ← hbest]
     exact_mod_cast ih _ (by
       simp only [List.length_append, List.length_cons, List.length_nil, zero_add]
       lia)
+
+/-- **A reply function attaining the best value attains the value of the empty history**: the
+deterministic prover answering by `g` makes the programs accept with probabilities summing to the
+value. -/
+theorem sum_acceptFrom_ofHistoryFun (hF : IsBounded F D L) (g : History → List Bool → List Bool)
+    (hg : ∀ h m, h.length < D → value F L (D - h.length - 1) (h ++ [(m, g h m)]) =
+      (BitString.shortWords L).sup fun y => value F L (D - h.length - 1) (h ++ [(m, y)])) :
+    ∑ r, acceptFrom (Prover.ofHistoryFun g) (Prover.ofHistoryFun g).init (some (F r)) =
+      value F L D [] := by
+  have := sum_acceptFrom_ofHistoryFun_after hF g hg D [] (by simp)
+  simp only [after_nil] at this
+  exact this
+
+variable (F L) in
+/-- The optimal prover: its state is the history so far, and it answers every message with a best
+reply for the rounds left of `D`. -/
+noncomputable def optimalProver (D : ℕ) : Prover Unit :=
+  Prover.ofHistoryFun fun h m => bestReply F L (D - h.length - 1) h m
 
 /-- **The optimal prover attains the value**: for a bounded family, it makes the programs accept
 with probabilities summing to the value of the empty history. -/
 theorem sum_acceptFrom_optimalProver (hF : IsBounded F D L) :
     ∑ r, acceptFrom (optimalProver F L D) (optimalProver F L D).init (some (F r)) =
-      value F L D [] := by
-  have := sum_acceptFrom_optimalProver_after hF D [] (by simp)
-  simp only [after_nil] at this
-  exact this
+      value F L D [] :=
+  sum_acceptFrom_ofHistoryFun hF _ fun h m _ => value_bestReply F L _ h m
 
 end Optimal
 
@@ -458,25 +516,10 @@ theorem outcome_eq_replay (p : WordQueryComp Unit Bool) (h : History) :
     cases h with
     | nil => rfl
     | cons x h =>
-      obtain ⟨m', y⟩ := x
-      have hout : outcome (.liftBind ((), m) next) ((m', y) :: h) =
-          if m' = m then outcome (next y) h else .invalid := by
-        unfold outcome
-        change (match (if m' = m then after (next y) h else none) with
-          | none => Outcome.invalid
-          | some (.pure b) => .done b
-          | some (.liftBind q _) => .ask q.2) = _
-        split_ifs <;> rfl
-      have hrun : (replay (.liftBind ((), m) next)).run ((m', y) :: h) =
-          if m' = m then (replay (next y)).run h else .error none := by
-        change (replayAnswer ((), m) >>= fun u => replay (next u)).run ((m', y) :: h) = _
-        rw [StateT.run_bind]
-        change (if m' = m then (Except.ok (y, h) : Except (Option (List Bool)) _)
-          else .error none) >>= _ = _
-        split_ifs <;> rfl
-      rw [hout, hrun]
-      split_ifs
-      · exact ih y h
+      change outcome _ _ = replayOutcome ((replayAnswer ((), m) >>= fun u => replay (next u)).run _)
+      rw [StateT.run_bind]
+      by_cases hm : x.1 = m <;> simp only [outcome, after, StateT.run, replayAnswer, hm, ↓reduceIte]
+      · exact ih x.2 h
       · rfl
 
 end Cslib.Complexity.Interaction

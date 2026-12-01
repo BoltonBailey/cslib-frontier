@@ -25,13 +25,13 @@ word marks its own end, so it can be followed by any word and still be read back
 ## Main definitions
 
 * `Turing.MultiTapeTM.frame`: the framed word.
-* `Turing.MultiTapeTM.unframe`, `Turing.MultiTapeTM.dropFrame`: the word framed at the start of a
-  word, and what follows the frame.
+* `Cslib.Encoding.undelimit`, `Cslib.Encoding.dropDelimited`: the word framed at the start
+  of a word, and what follows the frame.
 
 ## Main results
 
 * `Turing.MultiTapeTM.frame_append_inj`: a framed word followed by another word determines both.
-* Functions that act on encoded values by `frame`, `unframe`, `dropFrame`, `List.cons true`,
+* Functions that act on encoded values by `frame`, `undelimit`, `dropDelimited`, `List.cons true`,
   `List.tail` or `List.take 1`, or that test the encoded value for emptiness, are computable
   in linear time and space.
 -/

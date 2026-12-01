@@ -8,6 +8,8 @@ import CslibFrontier.Computability.Complexity.Classes.Selective.Ko
 import CslibFrontier.Computability.Complexity.Classes.Selective.LeftCut
 import CslibFrontier.Computability.Complexity.Classes.Selective.Selman
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.Finset.Tournament
 import CslibFrontier.Foundations.Data.List.Lex
 
@@ -72,11 +74,47 @@ example (r : ℕ → Bool) : (leftCut r)ᶜ ∈ PSel encBits := compl_mem_PSel (
 /-- Every left cut, however hard the sequence, has polynomial-size circuits (Ko's theorem). -/
 example (r : ℕ → Bool) : leftCut r ∈ PPolyOn encBits := PSel_subset_PPolyOn (leftCut_mem_PSel r)
 
-/-! ### Selman's theorem -/
+/-! ### Selman's theorem and prefix self-reducible P-selective sets -/
 
 /-- If `P ≠ NP`, `SAT` is not P-selective. -/
 example (h : P encCNF ≠ NP encCNF) : SAT ∉ PSel encCNF := fun hSAT =>
   h (NPHard.P_eq_NP_of_mem_PSel CookLevin.SAT_npHard hSAT encCNF)
+
+/-- Non-SAT witness tree for `{n : ℕ | 2 ≤ n}` (length-`n` words with at least two `true` bits):
+its prefix set reduces to `{n : ℕ | 2 ≤ n}` itself, which is P-selective via `max`, instantiating
+`WitnessTree.mem_P_of_mem_PSel` on a non-SAT problem. -/
+example : {n : ℕ | 2 ≤ n} ∈ P encUnary := by
+  let V : ℕ × List Bool → Bool := fun p => decide (2 ≤ p.2.count true)
+  have hV : ComputableInPolyTime V (encPair encUnary encBits) encBool := by
+    dsimp only [V]
+    fun_prop
+  have hmem : ∀ n : ℕ, n ∈ ({n : ℕ | 2 ≤ n} : Set ℕ) ↔
+      ∃ w : List Bool, w.length = n ∧ V (n, w) = true := fun n => by
+    simp only [V, decide_eq_true_eq, Set.mem_ofPred_eq]
+    exact ⟨fun hn => ⟨List.replicate n true, List.length_replicate .., by simpa using hn⟩,
+      fun ⟨w, hw, hc⟩ => hc.trans (hw ▸ List.count_le_length ..)⟩
+  let T : WitnessTree encUnary {n : ℕ | 2 ≤ n} :=
+    ⟨id, V, .id', hV, hmem⟩
+  have hred :
+      PolyTimeReducible (encPair encUnary encBits) encUnary T.prefixSet {n : ℕ | 2 ≤ n} := by
+    refine ⟨fun p => if p.2.length ≤ p.1 then p.2.count true + (p.1 - p.2.length) else 0,
+      by fun_prop, fun ⟨n, u⟩ => ?_⟩
+    simp only [WitnessTree.prefixSet, T, V, id_eq, decide_eq_true_eq, Set.mem_ofPred_eq]
+    split_ifs with hlen
+    · refine (and_iff_right hlen).trans ⟨?_, fun hc => ?_⟩
+      · rintro ⟨w, hw, hc, t, rfl⟩
+        simp only [List.length_append] at hw
+        rw [List.count_append] at hc
+        have ht : t.count true ≤ n - u.length := (List.count_le_length ..).trans (by omega)
+        omega
+      · refine ⟨u ++ List.replicate (n - u.length) true, by simp [Nat.add_sub_cancel' hlen], ?_,
+          List.prefix_append u _⟩
+        simpa [List.count_append] using hc
+    · exact iff_of_false (not_and_of_not_left _ hlen) (by decide)
+  have hPSel : ({n : ℕ | 2 ≤ n} : Set ℕ) ∈ PSel encUnary :=
+    ⟨max, by fun_prop, fun x y => ⟨max_choice x y, fun h => h.elim
+      (fun hx => hx.trans (le_max_left x y)) (fun hy => hy.trans (le_max_right x y))⟩⟩
+  exact T.mem_P_of_mem_PSel hred hPSel
 
 /-! ### Tournaments -/
 

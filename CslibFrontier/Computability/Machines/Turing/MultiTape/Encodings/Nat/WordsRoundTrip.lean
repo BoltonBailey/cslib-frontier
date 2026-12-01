@@ -22,6 +22,8 @@ import fan-out.
 
 * `Turing.MultiTapeTM.ofBits_bits`: reading back the binary digits of `n` gives `n`.
 * `Turing.MultiTapeTM.ofBits_encNat`: the same round trip through `encNat`.
+* `Turing.MultiTapeTM.bits_ofBits_append_true`: appending a trailing `true` sentinel makes
+  `bits ∘ ofBits` a round trip.
 -/
 
 public section
@@ -33,5 +35,11 @@ namespace Turing.MultiTapeTM
 
 /-- Reading back an encoded number recovers it. -/
 theorem ofBits_encNat (n : ℕ) : ofBits (encNat n) = n := ofBits_bits n
+
+/-- Appending a trailing `true` sentinel prevents trailing-zero stripping in `bits_ofBits`. -/
+@[simp] theorem bits_ofBits_append_true (w : List Bool) :
+    (ofBits (w ++ [true])).bits = w ++ [true] := by
+  rw [bits_ofBits]
+  simp
 
 end Turing.MultiTapeTM

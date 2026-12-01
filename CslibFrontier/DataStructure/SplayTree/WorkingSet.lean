@@ -16,12 +16,14 @@ import Mathlib.Analysis.PSeries
 # Splay-Tree Static Finger and Working-Set Theorems
 
 This module proves two locality bounds of Sleator and Tarjan for sequences of accesses to keys
-present in a splay tree, with explicit constants and the cost measure `splaySeqTime` (each access
-costs `splayTime = max rotations 1`, [SleatorTarjan1985b], Section 2, p. 658). Both follow from the
-Access Lemma with inverse-square weights. The static finger weights `1/(d + 1)²` total at most
-`2 + 1 = 3`: the keys at or below `f` have distinct distances `d ≥ 0` and contribute at most
-`∑_{k ≥ 1} 1/k² ≤ 2`, and the keys above `f` have distinct distances `d ≥ 1` and contribute at most
-`∑_{k ≥ 2} 1/k² ≤ 1`. The working-set weights `1/(t + 1)²` total at most `∑_{k ≥ 1} 1/k² ≤ 2`.
+present in a splay tree, with explicit constants in the rotation-plus-one access-cost model
+`splaySeqCost` (each access costs `splayCost = max rotations 1` BST rotations,
+[SleatorTarjan1985b], Section 2, p. 658, rather than Word-RAM or Turing-machine instructions). Both
+follow from the Access Lemma with inverse-square weights. The static finger weights `1/(d + 1)²`
+total at most `2 + 1 = 3`: the keys at or below `f` have distinct distances `d ≥ 0` and contribute
+at most `∑_{k ≥ 1} 1/k² ≤ 2`, and the keys above `f` have distinct distances `d ≥ 1` and contribute
+at most `∑_{k ≥ 2} 1/k² ≤ 1`. The working-set weights `1/(t + 1)²` total at most
+`∑_{k ≥ 1} 1/k² ≤ 2`.
 
 ## Main definitions
 
@@ -35,11 +37,11 @@ Access Lemma with inverse-square weights. The static finger weights `1/(d + 1)²
 
 ## Main results
 
-* `splaySeqTime_le_static_finger`: **Static Finger Theorem** ([SleatorTarjan1985b], Section 2,
-  Theorem 3, p. 659): for a fixed key `f ∈ t`, `m` accesses to present keys cost at most
-  `7m + 6 ∑ⱼ log₂(d(xⱼ) + 1) + n (2 + 2 log₂ n)`.
-* `splaySeqTime_le_working_set`: **Working Set Theorem** ([SleatorTarjan1985b], Section 2,
-  Theorem 4, pp. 659–660): `m` accesses to present keys cost at most
+* `splaySeqCost_le_static_finger`: **Static Finger Theorem** ([SleatorTarjan1985b], Section 2,
+  Theorem 3, p. 659): for a fixed key `f ∈ t`, `m` accesses to present keys have rotation-plus-one
+  access cost at most `7m + 6 ∑ⱼ log₂(d(xⱼ) + 1) + n (2 + 2 log₂ n)`.
+* `splaySeqCost_le_working_set`: **Working Set Theorem** ([SleatorTarjan1985b], Section 2,
+  Theorem 4, pp. 659–660): `m` accesses to present keys have rotation-plus-one access cost at most
   `4m + 6 ∑ⱼ log₂(t(j) + 1) + n (1 + 2 log₂ n)`. The proof reassigns the weights
   `1, 1/4, …, 1/n²` in move-to-front order after each access and charges the reassignment through
   `potential_reweight_root_le`.
@@ -83,9 +85,8 @@ private theorem sum_inv_sq_le_of_injOn {β : Type*} {s : Finset β} {g : β → 
 private theorem logb_div_inv_sq {C : ℝ} (hC : 0 < C) (k : ℕ) :
     Real.logb 2 (C / (1 / ((k : ℝ) + 1) ^ 2)) =
       Real.logb 2 C + 2 * Real.logb 2 ((k : ℝ) + 1) := by
-  rw [div_div_eq_mul_div, div_one, Real.logb_mul hC.ne' (by positivity), Real.logb_pow]
-  push_cast
-  ring
+  rw [div_div_eq_mul_div, div_one, Real.logb_mul hC.ne' (by positivity), Real.logb_pow,
+    Nat.cast_ofNat]
 
 /-! ### Static Finger Theorem -/
 
@@ -152,34 +153,32 @@ private theorem sum_fingerWeight_le (s : Finset α) (f : α) :
   norm_num at h₁ h₂
   linarith
 
-private theorem logb_two_three_le_two : Real.logb 2 3 ≤ 2 := by
-  have h4 : Real.logb 2 4 = 2 := by
-    rw [show (4 : ℝ) = 2 ^ (2 : ℕ) by norm_num, Real.logb_two_pow]; norm_num
-  exact (Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by norm_num)).trans_eq h4
+private theorem logb_two_three_le_two : Real.logb 2 3 ≤ 2 :=
+  (Real.logb_le_iff_le_rpow (by norm_num) (by norm_num)).2 (by norm_num)
 
 /-- **Static Finger Theorem** ([SleatorTarjan1985b], Section 2, Theorem 3, p. 659): let `t` be an
 `Ordered` splay tree with `n = |t|` keys and `f ∈ t` a fixed key. A sequence `xs` of `m` accesses to
-keys of `t` has total splay time at most
+keys of `t` has total rotation-plus-one access cost (`splaySeqCost`) at most
 `7m + 6 ∑ⱼ log₂(d(xⱼ) + 1) + n (2 + 2 log₂ n)`, where `d = fingerDist (elements t) f` is the
 symmetric-order distance to `f`. The proof assigns static weights `1/(d(y) + 1)²`, with total
 at most `3`. -/
-theorem splaySeqTime_le_static_finger (xs : List α) {t : BinaryTree α} (ht : Ordered t)
+theorem splaySeqCost_le_static_finger (xs : List α) {t : BinaryTree α} (ht : Ordered t)
     (hxs : ∀ x ∈ xs, x ∈ elements t) {f : α} (hf : f ∈ elements t) :
-    (splaySeqTime xs t : ℝ) ≤ 7 * xs.length +
+    (splaySeqCost xs t : ℝ) ≤ 7 * xs.length +
       6 * (xs.map fun x => Real.logb 2 ((fingerDist (elements t) f x : ℝ) + 1)).sum +
       (elements t).card * (2 + 2 * Real.logb 2 (elements t).card) := by
   set s := elements t
   have hW : subtreeWeight (fingerWeight s f) t ≤ 3 :=
     (subtreeWeight_eq_sum_elements _ ht).symm ▸ sum_fingerWeight_le s f
-  have hmain := splaySeqTime_le_fixed_weights (fingerWeight_pos s f) xs ht hxs hW
-  have hterm : ∀ y, Real.logb 2 (3 / fingerWeight s f y) =
+  have hmain := splaySeqCost_le_fixed_weights (fingerWeight_pos s f) xs ht hxs hW
+  have hterm (y : α) : Real.logb 2 (3 / fingerWeight s f y) =
       Real.logb 2 3 + 2 * Real.logb 2 ((fingerDist s f y : ℝ) + 1) :=
-    fun y => logb_div_inv_sq (by norm_num) (fingerDist s f y)
+    logb_div_inv_sq (by norm_num) (fingerDist s f y)
   have hlog3 := logb_two_three_le_two
-  have hacc : ∀ l : List α, (l.map fun x => 3 * Real.logb 2 (3 / fingerWeight s f x) + 1).sum ≤
-      7 * l.length + 6 * (l.map fun x => Real.logb 2 ((fingerDist s f x : ℝ) + 1)).sum := by
-    intro l
-    induction l with
+  have hacc : (xs.map fun x => 3 * Real.logb 2 (3 / fingerWeight s f x) + 1).sum ≤
+      7 * xs.length + 6 * (xs.map fun x => Real.logb 2 ((fingerDist s f x : ℝ) + 1)).sum := by
+    clear hmain hxs
+    induction xs with
     | nil => simp
     | cons x l ih =>
       simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one]
@@ -188,11 +187,10 @@ theorem splaySeqTime_le_static_finger (xs : List α) {t : BinaryTree α} (ht : O
       s.card * (2 + 2 * Real.logb 2 s.card) := by
     rw [← nsmul_eq_mul, ← Finset.sum_const]
     refine Finset.sum_le_sum fun y _ => ?_
-    have hle : (fingerDist s f y : ℝ) + 1 ≤ s.card := by exact_mod_cast fingerDist_lt_card hf y
-    have hlog : Real.logb 2 ((fingerDist s f y : ℝ) + 1) ≤ Real.logb 2 s.card :=
-      Real.logb_le_logb_of_le (by norm_num) (by positivity) hle
+    have hlog := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by positivity)
+      (by exact_mod_cast fingerDist_lt_card hf y : (fingerDist s f y : ℝ) + 1 ≤ s.card)
     linarith [hterm y]
-  linarith [hacc xs]
+  linarith
 
 end StaticFinger
 
@@ -246,9 +244,8 @@ private theorem takeWhile_ne_cons_self (y : α) (l : List α) :
   List.takeWhile_cons_of_neg (p := fun z => decide (z ≠ y)) (by simp)
 
 private theorem not_mem_toFinset_takeWhile_ne (y : α) (l : List α) :
-    y ∉ (l.takeWhile fun z => z ≠ y).toFinset := by
-  intro hmem
-  exact absurd (List.all_eq_true.mp List.all_takeWhile y (List.mem_toFinset.mp hmem)) (by simp)
+    y ∉ (l.takeWhile fun z => z ≠ y).toFinset := fun hmem =>
+  absurd (List.all_eq_true.mp List.all_takeWhile y (List.mem_toFinset.mp hmem)) (by simp)
 
 private theorem takeWhile_ne_append_cons_self (x : α) (h l : List α) :
     (h ++ x :: l).takeWhile (fun y => y ≠ x) = h.takeWhile (fun y => y ≠ x) := by
@@ -295,22 +292,14 @@ private theorem takeWhile_ne_subset_or (l : List α) {y y' : α} (hy : y ∈ l) 
   induction l with
   | nil => simp at hy
   | cons a l ih =>
-    by_cases hay : a = y
-    · subst a
-      rw [takeWhile_ne_cons_self, takeWhile_ne_cons_of_ne hne, List.toFinset_nil,
-        List.toFinset_cons]
-      exact Or.inl ⟨Finset.empty_subset _, Finset.mem_insert_self _ _⟩
-    · by_cases hay' : a = y'
-      · subst a
-        rw [takeWhile_ne_cons_self, takeWhile_ne_cons_of_ne hne.symm, List.toFinset_nil,
-          List.toFinset_cons]
-        exact Or.inr ⟨Finset.empty_subset _, Finset.mem_insert_self _ _⟩
-      · rw [takeWhile_ne_cons_of_ne hay, takeWhile_ne_cons_of_ne hay', List.toFinset_cons,
-          List.toFinset_cons]
-        rcases ih ((List.mem_cons.mp hy).resolve_left (Ne.symm hay))
-            ((List.mem_cons.mp hy').resolve_left (Ne.symm hay')) with ⟨hsub, hm⟩ | ⟨hsub, hm⟩
-        · exact Or.inl ⟨Finset.insert_subset_insert a hsub, Finset.mem_insert_of_mem hm⟩
-        · exact Or.inr ⟨Finset.insert_subset_insert a hsub, Finset.mem_insert_of_mem hm⟩
+    rcases eq_or_ne a y with rfl | hay
+    · simp [hne]
+    rcases eq_or_ne a y' with rfl | hay'
+    · simp [hne.symm]
+    simp only [takeWhile_ne_cons_of_ne hay, takeWhile_ne_cons_of_ne hay', List.toFinset_cons]
+    exact (ih (List.mem_of_ne_of_mem hay.symm hy) (List.mem_of_ne_of_mem hay'.symm hy')).imp
+      (fun h => ⟨Finset.insert_subset_insert a h.1, Finset.mem_insert_of_mem h.2⟩)
+      (fun h => ⟨Finset.insert_subset_insert a h.1, Finset.mem_insert_of_mem h.2⟩)
 
 private theorem recencyRank_injOn (l : List α) :
     Set.InjOn (recencyRank · l) ↑l.toFinset := by
@@ -351,8 +340,7 @@ of keys. -/
 private theorem sum_mtfWeight (l : List α) :
     ∑ y ∈ l.toFinset, mtfWeight l y =
       ∑ k ∈ Finset.range l.toFinset.card, 1 / ((k : ℝ) + 1) ^ 2 := by
-  rw [← image_recencyRank, Finset.sum_image (recencyRank_injOn l)]
-  rfl
+  rw [← image_recencyRank, Finset.sum_image (recencyRank_injOn l)]; rfl
 
 private theorem sum_range_inv_sq_le_two (n : ℕ) :
     ∑ k ∈ Finset.range n, 1 / ((k : ℝ) + 1) ^ 2 ≤ 2 := by
@@ -367,7 +355,7 @@ section WorkingSet
 
 variable {α : Type*} [LinearOrder α]
 
-/-- Amortized per-access charge `6 log₂(k + 1) + 4` for working-set number `k`. -/
+/-- Amortized per-access rotation-plus-one charge `6 log₂(k + 1) + 4` for working-set number `k`. -/
 private noncomputable def wsCharge (k : ℕ) : ℝ :=
   6 * Real.logb 2 ((k : ℝ) + 1) + 4
 
@@ -387,12 +375,12 @@ private theorem sum_mtfWeight_congr {l l' : List α} (h : l'.toFinset = l.toFins
 
 /-- Telescoping invariant for the Working Set Theorem. After the reversed history `h` and before
 the remaining accesses `F`, the weights are `mtfWeight (h ++ F ++ R)`: the move-to-front order
-initialized in order of first access, with the never-accessed keys `R` last. Each access costs at
-most `6 log₂(t(j) + 1) + 4` in amortized time, and the reassignment after it does not increase the
-potential (`potential_reweight_root_le`). -/
-private theorem splaySeqTime_mtf_telescoping (F : List α) {h R : List α} {t : BinaryTree α}
+initialized in order of first access, with the never-accessed keys `R` last. Each access has
+amortized rotation-plus-one cost at most `6 log₂(t(j) + 1) + 4`, and the reassignment after it does
+not increase the potential (`potential_reweight_root_le`). -/
+private theorem splaySeqCost_mtf_telescoping (F : List α) {h R : List α} {t : BinaryTree α}
     (ht : Ordered t) (hset : (h ++ F ++ R).toFinset = elements t) :
-    (splaySeqTime F t : ℝ) + potential (mtfWeight (F.reverse ++ h ++ R)) (splaySeq F t).1 -
+    (splaySeqCost F t : ℝ) + potential (mtfWeight (F.reverse ++ h ++ R)) (splaySeq F t).1 -
         potential (mtfWeight (h ++ F ++ R)) t ≤ ((wsAux h F).map wsCharge).sum := by
   induction F generalizing h t with
   | nil => simp [wsAux]
@@ -404,20 +392,19 @@ private theorem splaySeqTime_mtf_telescoping (F : List α) {h R : List α} {t : 
       rw [he', ← hset]; ext z
       simp only [List.mem_toFinset, List.mem_append, List.mem_cons]; tauto
     -- Access step: the Access Lemma with the current weights `mtfWeight (h ++ x :: F ++ R)`.
-    have hacc := splay_splayTime_amortized_le_of_mem (mtfWeight_pos (h ++ x :: F ++ R)) ht hx
+    have hacc := splay_splayCost_amortized_le_of_mem (mtfWeight_pos (h ++ x :: F ++ R)) ht hx
     have hlog : Real.logb 2 (subtreeWeight (mtfWeight (h ++ x :: F ++ R)) t /
         mtfWeight (h ++ x :: F ++ R) x) ≤ 1 + 2 * Real.logb 2 ((recencyRank x h : ℝ) + 1) := by
       have hW₀ : subtreeWeight (mtfWeight (h ++ x :: F ++ R)) t ≤ 2 := by
-        rw [subtreeWeight_eq_sum_elements _ ht, ← hset, sum_mtfWeight]
-        exact sum_range_inv_sq_le_two _
+        simpa only [subtreeWeight_eq_sum_elements _ ht, ← hset, sum_mtfWeight] using
+          sum_range_inv_sq_le_two _
       have hwx := mtfWeight_pos (h ++ x :: F ++ R) x
       have hWpos : 0 < subtreeWeight (mtfWeight (h ++ x :: F ++ R)) t :=
         subtreeWeight_pos (mtfWeight_pos _) (by rintro rfl; simp [elements] at hx)
       refine (Real.logb_le_logb_of_le (b := 2) (by norm_num) (div_pos hWpos hwx)
         (div_le_div_of_nonneg_right hW₀ hwx.le)).trans_eq ?_
-      have hrank : recencyRank x (h ++ x :: F ++ R) = recencyRank x h := by
-        rw [List.append_assoc, List.cons_append, recencyRank_append_cons_self]
-      rw [mtfWeight, hrank, logb_div_inv_sq (by norm_num), Real.logb_self_eq_one (by norm_num)]
+      rw [mtfWeight, List.append_assoc, List.cons_append, recencyRank_append_cons_self,
+        logb_div_inv_sq (by norm_num), Real.logb_self_eq_one (by norm_num)]
     -- Reassignment step: `x` is at the root and receives weight `1`; no other weight increases.
     have hre := potential_reweight_root_le (w := mtfWeight (h ++ x :: F ++ R))
       (w' := mtfWeight (x :: h ++ F ++ R)) (mtfWeight_pos _) ho' (rootKey_splay_of_mem ht hx)
@@ -429,19 +416,15 @@ private theorem splaySeqTime_mtf_telescoping (F : List α) {h R : List α} {t : 
             recencyRank_le_recencyRank_cons (Ne.symm hyx) h (F ++ R)
         unfold mtfWeight; gcongr
     have hrest := ih (h := x :: h) ho' hset₁
-    rw [show (x :: F).reverse ++ h ++ R = F.reverse ++ x :: h ++ R by simp,
-      show splaySeqTime (x :: F) t = splayTime (splay x t) + splaySeqTime F (splay x t).tree
-        from rfl,
-      show (splaySeq (x :: F) t).1 = (splaySeq F (splay x t).tree).1 from rfl,
-      show ((wsAux h (x :: F)).map wsCharge).sum =
-        wsCharge (recencyRank x h) + ((wsAux (x :: h) F).map wsCharge).sum from rfl,
-      Nat.cast_add]
-    simp only [wsCharge]
+    have hrev : (x :: F).reverse ++ h ++ R = F.reverse ++ x :: h ++ R := by simp
+    simp only [splaySeqCost, splaySeq, wsAux, List.map_cons, List.sum_cons, wsCharge, hrev,
+      Nat.cast_add] at hrest ⊢
     linarith
 
 /-- **Working Set Theorem** ([SleatorTarjan1985b], Section 2, Theorem 4, pp. 659–660): let `t` be
 an `Ordered` splay tree with `n = |t|` keys. A sequence `xs` of `m` accesses to keys of `t` has
-total splay time at most `4m + 6 ∑ⱼ log₂(t(j) + 1) + n (1 + 2 log₂ n)`, where
+total rotation-plus-one access cost (`splaySeqCost`) at most
+`4m + 6 ∑ⱼ log₂(t(j) + 1) + n (1 + 2 log₂ n)`, where
 `t(j) = (workingSetNumbers xs)[j]` is the number of different keys accessed before access `j`
 since the last access of `xs[j]`, or since the beginning if access `j` is the first access of
 `xs[j]`.
@@ -451,46 +434,36 @@ order (initially in order of first access, never-accessed keys last), so the key
 `j` has weight `1/(t(j) + 1)²` and the total weight is at most `2`. After each access the weights
 are reassigned with the accessed key, now at the root, moved to the front; this reassignment keeps
 the root size and decreases every other size, so it does not increase the potential. -/
-theorem splaySeqTime_le_working_set (xs : List α) {t : BinaryTree α} (ht : Ordered t)
+theorem splaySeqCost_le_working_set (xs : List α) {t : BinaryTree α} (ht : Ordered t)
     (hxs : ∀ x ∈ xs, x ∈ elements t) :
-    (splaySeqTime xs t : ℝ) ≤ 4 * xs.length +
+    (splaySeqCost xs t : ℝ) ≤ 4 * xs.length +
       6 * ((workingSetNumbers xs).map fun k : ℕ => Real.logb 2 ((k : ℝ) + 1)).sum +
       (elements t).card * (1 + 2 * Real.logb 2 (elements t).card) := by
   let R := (elements t).toList
-  have hset : ([] ++ xs ++ R).toFinset = elements t := by
-    ext z
-    simp only [List.nil_append, List.mem_toFinset, List.mem_append, Finset.mem_toList, R]
-    exact ⟨fun hz => hz.elim (hxs z) id, Or.inr⟩
-  have htel := splaySeqTime_mtf_telescoping xs ht hset
+  have hset : ([] ++ xs ++ R).toFinset = elements t :=
+    Finset.ext fun z => by simp [R, or_iff_right_iff_imp.mpr (hxs z)]
+  have htel := splaySeqCost_mtf_telescoping xs ht hset
   rw [wsAux_nil, sum_map_wsCharge, length_workingSetNumbers] at htel
   obtain ⟨ho_end, he_end⟩ := splaySeq_ordered_and_elements xs ht
+  have hW : subtreeWeight (mtfWeight ([] ++ xs ++ R)) t ≤ 2 := by
+    simpa only [subtreeWeight_eq_sum_elements _ ht, ← hset, sum_mtfWeight] using
+      sum_range_inv_sq_le_two _
   -- Initial potential: total weight at most `2`, so every rank is at most `1`.
-  have hΦ₀ : potential (mtfWeight ([] ++ xs ++ R)) t ≤ (elements t).card := by
-    have hW : subtreeWeight (mtfWeight ([] ++ xs ++ R)) t ≤ 2 := by
-      rw [subtreeWeight_eq_sum_elements _ ht, ← hset, sum_mtfWeight]
-      exact sum_range_inv_sq_le_two _
-    have h := potential_le_sum_logb_of_le (mtfWeight_pos _) ht hW
-    rwa [Real.logb_self_eq_one (by norm_num), Finset.sum_const, nsmul_eq_mul, mul_one] at h
+  have hΦ₀ := potential_le_sum_logb_of_le (mtfWeight_pos ([] ++ xs ++ R)) ht hW
+  rw [Real.logb_self_eq_one (by norm_num), Finset.sum_const, nsmul_eq_mul, mul_one] at hΦ₀
   -- Final potential: every final weight is at least `1/n²`.
   have hsetₘ : (xs.reverse ++ [] ++ R).toFinset = elements t := by
-    rw [← hset]; ext z
-    simp only [List.mem_toFinset, List.mem_append, List.mem_reverse,
-      List.nil_append, List.append_nil]
+    simp [← hset]
   have hΦₘ : -((elements t).card * (2 * Real.logb 2 (elements t).card)) ≤
       potential (mtfWeight (xs.reverse ++ [] ++ R)) (splaySeq xs t).1 := by
-    have h := sum_logb_weight_le_potential (mtfWeight_pos (xs.reverse ++ [] ++ R)) ho_end
-    rw [he_end] at h
-    refine le_trans ?_ h
+    refine le_trans ?_ (he_end ▸ sum_logb_weight_le_potential
+      (mtfWeight_pos (xs.reverse ++ [] ++ R)) ho_end)
     rw [← nsmul_eq_mul, ← neg_nsmul, ← Finset.sum_const]
     refine Finset.sum_le_sum fun y hy => ?_
-    have hy' : y ∈ xs.reverse ++ [] ++ R := by rw [← List.mem_toFinset, hsetₘ]; exact hy
-    have hle : (recencyRank y (xs.reverse ++ [] ++ R) : ℝ) + 1 ≤ (elements t).card := by
-      exact_mod_cast hsetₘ ▸ recencyRank_lt_card hy'
-    have hlog := Real.logb_le_logb_of_le (b := 2) (by norm_num)
-      (by positivity : (0 : ℝ) < (recencyRank y (xs.reverse ++ [] ++ R) : ℝ) + 1) hle
-    rw [mtfWeight, one_div, Real.logb_inv, Real.logb_pow]
-    push_cast
-    linarith
+    have hle_card : (recencyRank y (xs.reverse ++ [] ++ R) : ℝ) + 1 ≤ (elements t).card := by
+      exact_mod_cast hsetₘ ▸ recencyRank_lt_card (List.mem_toFinset.mp (hsetₘ.symm ▸ hy))
+    have hlog := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by positivity) hle_card
+    rw [mtfWeight, one_div, Real.logb_inv, Real.logb_pow, Nat.cast_ofNat]; linarith
   linarith
 
 end WorkingSet

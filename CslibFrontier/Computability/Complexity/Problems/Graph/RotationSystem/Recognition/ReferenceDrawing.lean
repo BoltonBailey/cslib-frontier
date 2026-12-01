@@ -107,21 +107,34 @@ theorem subdivision_endpoint_spec {I : FixedRotationInput} (hI : Valid I)
       Dart.vertex (e, false) ≠ Dart.vertex (e, true) := by
   refine ⟨fun b => ((referenceOrder_enumerates hI).2 _).mpr
     (RotationSystem.vertex_mem (subdivisionGraph_endpoints_declared hI) (e, b)), ?_⟩
-  have he : (subdivisionGraph I).edges[e] ∈ (subdivisionGraph I).edges :=
-    List.getElem_mem e.isLt
-  obtain ⟨s, hs, hse⟩ := List.mem_map.mp he
-  have hne := subdivide_source_ne_target hI hs
-  simp only [Fin.getElem_fin] at hse
+  obtain ⟨s, hs, hse⟩ := List.mem_map.mp (List.getElem_mem e.isLt)
   change ((subdivisionGraph I).edges.getD e.val (0, 0)).1 ≠
     ((subdivisionGraph I).edges.getD e.val (0, 0)).2
   rw [List.getD_eq_getElem _ _ e.isLt, ← hse]
-  exact hne
+  exact subdivide_source_ne_target hI hs
 
 /-- All declared subdivision points, including isolated points, have distinct coordinates. -/
 theorem referenceDrawing_vertices_injective {I : FixedRotationInput} (hI : Valid I) :
     Set.InjOn (referenceDrawing I).vertex {v | v ∈ (subdivisionGraph I).vertices} := by
   intro u hu v _ h
   exact rankPoint_inj (((referenceOrder_enumerates hI).2 u).mpr hu) h
+
+/-- The imaginary coordinates of the ends of each reference segment are distinct. -/
+theorem referenceDrawing_segment_im_ne {I : FixedRotationInput} (hI : Valid I)
+    (e : Fin (subdivisionGraph I).edges.length)
+    (i : Fin ((referenceDrawing I).route e).segments) :
+    (((referenceDrawing I).route e).point i.castSucc).im ≠
+      (((referenceDrawing I).route e).point i.succ).im := by
+  have hi : i = (0 : Fin 1) := Fin.eq_zero i
+  subst i
+  have hs := subdivision_endpoint_spec hI e
+  intro h
+  let s := (referenceOrder I).idxOf (Dart.vertex (e, false))
+  let t := (referenceOrder I).idxOf (Dart.vertex (e, true))
+  change (s : ℝ) ^ 2 = (t : ℝ) ^ 2 at h
+  have he := (pow_left_inj₀ (Nat.cast_nonneg s : 0 ≤ (s : ℝ))
+    (Nat.cast_nonneg t : 0 ≤ (t : ℝ)) (by decide : (2 : ℕ) ≠ 0)).mp h
+  exact hs.2 ((List.idxOf_inj (hs.1 false)).mp (Nat.cast_injective he))
 
 /-- Each indexed subdivision occurrence has a nondegenerate, simple one-segment route. -/
 theorem referenceDrawing_simple {I : FixedRotationInput} (hI : Valid I)
@@ -144,25 +157,18 @@ theorem referenceDrawing_vertex_contacts {I : FixedRotationInput} (hI : Valid I)
   let p := referencePoint I
   have hs := subdivision_endpoint_spec hI e
   have hp : p a ≠ p b := fun h => hs.2 (rankPoint_inj (hs.1 false) h)
-  have hline : AffineMap.lineMap (p a) (p b) t = p v := by
-    change (Route.line (p a) (p b)).eval i t = p v at heq
-    exact (Route.eval_line (p a) (p b) i t).symm.trans heq
-  have hm : p v ∈ segment ℝ (p a) (p b) :=
-    hline ▸ lineMap_mem_segment ℝ (p a) (p b) ht
+  have hline : AffineMap.lineMap (p a) (p b) t = p v :=
+    (Route.eval_line (p a) (p b) i t).symm.trans heq
+  have hm : p v ∈ segment ℝ (p a) (p b) := hline ▸ lineMap_mem_segment ℝ (p a) (p b) ht
   have hmem := ((referenceOrder_enumerates hI).2 v).mpr hv
-  have hends : v = a ∨ v = b := by
-    obtain h | h := (parabolaPoint_mem_segment_iff
-      ((referenceOrder I).idxOf a : ℝ) ((referenceOrder I).idxOf b : ℝ)
-      ((referenceOrder I).idxOf v : ℝ)).mp hm
-    · exact Or.inl (rankPoint_inj hmem (congrArg parabolaPoint h))
-    · exact Or.inr (rankPoint_inj hmem (congrArg parabolaPoint h))
-  rcases hends with h | h
-  · have htime : t = 0 :=
-      (AffineMap.lineMap_eq_left_iff.mp (by simpa only [h] using hline)).resolve_left hp
-    exact ⟨false, (Route.atEnd_line_iff _ _ i t false).mpr htime, h.symm⟩
-  · have htime : t = 1 :=
-      (AffineMap.lineMap_eq_right_iff.mp (by simpa only [h] using hline)).resolve_left hp
-    exact ⟨true, (Route.atEnd_line_iff _ _ i t true).mpr htime, h.symm⟩
+  rcases (parabolaPoint_mem_segment_iff ((referenceOrder I).idxOf a : ℝ)
+    ((referenceOrder I).idxOf b : ℝ) ((referenceOrder I).idxOf v : ℝ)).mp hm with h | h
+  · have hv' := rankPoint_inj hmem (congrArg parabolaPoint h)
+    exact ⟨false, (Route.atEnd_line_iff _ _ i t false).mpr
+      ((AffineMap.lineMap_eq_left_iff.mp (hv' ▸ hline)).resolve_left hp), hv'.symm⟩
+  · have hv' := rankPoint_inj hmem (congrArg parabolaPoint h)
+    exact ⟨true, (Route.atEnd_line_iff _ _ i t true).mpr
+      ((AffineMap.lineMap_eq_right_iff.mp (hv' ▸ hline)).resolve_left hp), hv'.symm⟩
 
 private theorem crossing_rankChord_iff {order : List ℕ} {e f : ℕ × ℕ}
     (he : e.1 ∈ order ∧ e.2 ∈ order) (hf : f.1 ∈ order ∧ f.2 ∈ order)

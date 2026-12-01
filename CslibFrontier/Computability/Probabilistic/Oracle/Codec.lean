@@ -141,21 +141,13 @@ theorem adapt_toWord {replyCap : Q → ℕ} {decodeReply : Q → List Bool → R
       (c.queryWord replyCap decodeReply q)) = ProbOracleComp.query := by
     funext q
     simp only [queryWord, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
-      wordOracle_encodeQuery, Functor.map_map]
-    have hfun : (fun r : R => decodeReply q (List.take (replyCap q) (c.encodeReply q r))) =
-        _root_.id := by
-      funext r
-      rw [List.take_of_length_le (hcap q r), hdec q r]
-      rfl
-    rw [hfun, id_map]
-  rw [hid]
+      wordOracle_encodeQuery, Functor.map_map, List.take_of_length_le (hcap q _), hdec]
+    exact id_map _
   have hsub : OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
-      (ProbOracleComp.query (spec := fun _ : Q => R)) = OracleComp.query := by
-    funext x
-    rcases x with n | q
-    · exact ProbOracleComp.sample_unifFin n
-    · rfl
-  rw [ProbOracleComp.simulate, hsub, OracleComp.substitute_query_eq_self]
+      (ProbOracleComp.query (spec := fun _ : Q => R)) = OracleComp.query := funext fun
+    | .inl n => ProbOracleComp.sample_unifFin n
+    | .inr _ => rfl
+  rw [hid, ProbOracleComp.simulate, hsub, OracleComp.substitute_query_eq_self]
 
 /-- **Stateful `runWith` bisimulation**: running `c.toWord replyCap decodeReply program` against
 `c.wordOracle oracle` has the exact same joint `(α × State)` distribution as running `program`
@@ -200,29 +192,24 @@ theorem run_wordOracle_toWord (oracle : Q → ProbComp R)
     unfold wordOracle
     cases c.decodeQuery req with
     | none =>
-      change ((pure [] : StateT Unit PMF (List Bool))).run () =
-        (ProbComp.eval (pure [] : ProbComp (List Bool))).map (·, ())
+      change ((pure [] : StateT Unit PMF (List Bool))).run () = _
       simp [StateT.run_pure, PMF.monad_pure_eq_pure, ProbComp.eval_pure]
     | some q =>
       dsimp only
-      rw [show (c.encodeReply q <$> stOracle q) () =
-          ((c.encodeReply q <$> stOracle q)).run () from rfl,
-        StateT.run_map]
-      dsimp only [stOracle, StateT.run]
-      simp only [PMF.monad_map_eq_map, ProbComp.eval_map, PMF.map_comp]
-      rfl
+      change ((c.encodeReply q <$> stOracle q)).run () = _
+      rw [StateT.run_map]
+      simp [stOracle, StateT.run, PMF.monad_map_eq_map, ProbComp.eval_map, PMF.map_comp,
+        Function.comp_def]
   have hrun := c.runWith_wordOracle_toWord stOracle
     (replyCap := replyCap) (decodeReply := decodeReply)
-    (fun q ⟨⟩ r ⟨⟩ hmem => by
-      change (r, ()) ∈ ((ProbComp.eval (oracle q)).map (·, ())).support at hmem
+    (fun q _ r _ hmem => by
       obtain ⟨r', hr', heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-      obtain ⟨rfl, -⟩ := Prod.mk.inj heq
-      exact hcap q r' hr')
+      exact (Prod.mk.inj heq).1 ▸ hcap q r' hr')
     hdec program ()
   rw [hstate, ProbOracleComp.runWith_memoryless, ProbOracleComp.runWith_memoryless] at hrun
-  have hmap := congrArg (PMF.map Prod.fst) hrun
-  simpa only [PMF.map_comp, show (Prod.fst ∘ fun x : α => (x, ())) = _root_.id from rfl,
-    PMF.map_id, ProbOracleComp.eval_run, OracleComp.evalWith_eq_interpret] using hmap
+  have hid : (Prod.fst ∘ fun x : α => (x, ())) = _root_.id := rfl
+  simpa only [PMF.map_comp, hid, PMF.map_id, ProbOracleComp.eval_run,
+    OracleComp.evalWith_eq_interpret] using congrArg (PMF.map Prod.fst) hrun
 
 /-- `toWord` preserves cost budgets whenever each encoded word request costs at most the typed
 query's cost. -/
@@ -267,11 +254,7 @@ theorem IsOraclePPTOn.queryWord {Op Q R α : Type} [DecidableEq Op] [Finite Op]
       (encPair input encBits) replyEncoding) :
     IsOraclePPTOn input replyEncoding
       (fun a => c.queryWord (replyCap a) decodeReply (q a)) := by
-  have hop : ComputableInPolyTime (fun a => (c.encodeQuery (q a)).1) input opEncoding :=
-    (ComputableInPolyTime.fst opEncoding encBits).comp henc
-  have hword : ComputableInPolyTime (fun a => (c.encodeQuery (q a)).2) input encBits :=
-    (ComputableInPolyTime.snd opEncoding encBits).comp henc
-  exact (IsOraclePPTOn.query_take_with hop hword hcap).map_with
+  exact (IsOraclePPTOn.query_take_with henc.fst' henc.snd' hcap).map_with
     (f := fun a w => decodeReply (q a) w) hdec
 
 /-- Lifting a strict oracle-PPT typed stateful handler `typed : Caller → Q → StateT State
@@ -322,30 +305,16 @@ theorem IsOraclePPTOn.wordOracle_state
       (fun p : (Caller × (Op × List Bool) × State) × (R × State) =>
         (c.encodeReply ((c.decodeQuery p.1.2.1).getD defaultQuery) p.2.1, p.2.2))
       (encPair EIn (encPair replyEncoding stateEncoding)) EOut := by
-    have hq_p : ComputableInPolyTime
-        (fun p : (Caller × (Op × List Bool) × State) × (R × State) =>
-          (c.decodeQuery p.1.2.1).getD defaultQuery)
-        (encPair EIn (encPair replyEncoding stateEncoding)) queryEncoding :=
-      hgetQ.comp (ComputableInPolyTime.fst _ _)
-    have hr_p : ComputableInPolyTime
-        (fun p : (Caller × (Op × List Bool) × State) × (R × State) => p.2.1)
-        (encPair EIn (encPair replyEncoding stateEncoding)) replyEncoding :=
-      (ComputableInPolyTime.fst replyEncoding stateEncoding).comp (ComputableInPolyTime.snd _ _)
-    have hs_p : ComputableInPolyTime
-        (fun p : (Caller × (Op × List Bool) × State) × (R × State) => p.2.2)
-        (encPair EIn (encPair replyEncoding stateEncoding)) stateEncoding :=
-      (ComputableInPolyTime.snd replyEncoding stateEncoding).comp (ComputableInPolyTime.snd _ _)
-    exact (hencodeReply.comp (hq_p.prod hr_p)).prod hs_p
-  have hnone : ComputableInPolyTime
-      (fun x : Caller × (Op × List Bool) × State => (([] : List Bool), x.2.2)) EIn EOut :=
-    (ComputableInPolyTime.const ([] : List Bool)).prod hstate
+    fun_prop
   refine (IsOraclePPTOn.cond
     (condition := fun x : Caller × (Op × List Bool) × State => (c.decodeQuery x.2.1).isSome)
     (by fun_prop)
     (hcall.map_with
       (f := fun x res => (c.encodeReply ((c.decodeQuery x.2.1).getD defaultQuery) res.1, res.2))
       hpost)
-    hnone.isOraclePPTOn).congr ?_
+    (ComputableInPolyTime.isOraclePPTOn
+      (f := fun ⟨_caller, _req, state⟩ => (([] : List Bool), state))
+      (by fun_prop))).congr ?_
   rintro ⟨caller, request, state⟩ ExtState oracle ext
   refine congrArg (fun p => ProbOracleComp.runWith oracle p ext) ?_
   dsimp only [OracleCodec.wordOracle]

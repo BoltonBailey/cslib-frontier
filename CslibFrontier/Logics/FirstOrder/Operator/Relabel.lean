@@ -62,24 +62,21 @@ private theorem pull_append {Γ Δ Λ : List ℕ} {M : Type z}
     (fun {k} (r : RelVar (Λ ++ Γ) k) => δ.append ρ (RelVar.mapUnder Λ f r)) =
       @RelEnv.append Γ Λ M δ (fun {_} r => ρ (f r)) := by
   funext k r
-  simp only [RelEnv.append, RelVar.split_mapUnder]
-  cases r.split Λ <;> rfl
+  simp only [RelEnv.append, RelVar.split_mapUnder, Sum.elim_map, Function.comp_def, id_eq]
 
 private theorem pull_outer {Γ Δ : List ℕ} (Λ : List ℕ)
     (f : ∀ {k}, RelVar Γ k → RelVar Δ k) (mark : Marking Δ) :
     (fun {k} (r : RelVar (Λ ++ Γ) k) => mark.outer Λ (RelVar.mapUnder Λ f r)) =
       @Marking.outer Γ Λ (fun {_} r => mark (f r)) := by
   funext k r
-  simp only [Marking.outer, RelVar.split_mapUnder]
-  cases r.split Λ <;> rfl
+  simp only [Marking.outer, RelVar.split_mapUnder, Sum.elim_map, Function.comp_def]
 
 private theorem pull_inner {Γ Δ Λ : List ℕ}
     (f : ∀ {k}, RelVar Γ k → RelVar Δ k) (mark : Marking Λ) :
     (fun {k} (r : RelVar (Λ ++ Γ) k) => mark.inner (RelVar.mapUnder Λ f r)) =
       (mark.inner : Marking (Λ ++ Γ)) := by
   funext k r
-  simp only [Marking.inner, RelVar.split_mapUnder]
-  cases r.split Λ <;> rfl
+  simp only [Marking.inner, RelVar.split_mapUnder, Sum.elim_map, Function.comp_def, id_eq]
 
 namespace Formula
 

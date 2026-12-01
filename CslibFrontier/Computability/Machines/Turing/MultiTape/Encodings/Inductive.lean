@@ -466,10 +466,10 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
       let mut word := raw
       if field > 0 then
         for _ in [0:field - 1] do
-          word ← `((ComputableInDegree.of_dropFrame (f := dropFrame)
+          word ← `((ComputableInDegree.of_dropDelimited (f := dropDelimited)
             (encIn := encBits) (encMid := encBits) (fun _ => rfl)).comp $word)
         if field < encss[i]!.size then
-          word ← `((ComputableInDegree.of_unframe (f := unframe)
+          word ← `((ComputableInDegree.of_undelimit (f := undelimit)
             (encIn := encBits) (encMid := encBits) (fun _ => rfl)).comp $word)
       let someWord ← `((ComputableInDegree.const (encIn := $eT) (encMid := encBool) true).append
         $word (fun _ => rfl))
@@ -491,7 +491,7 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
               (fun v => by
                 cases v <;>
                   simp [$projection:ident, $matcher:ident, $applyName:ident, $toSum:ident,
-                    encBits, unframe_frame_append, dropFrame_frame_append]
+                    encBits, undelimit_delimit_append, dropDelimited_delimit_append]
                 all_goals rfl)))
       linearViews projection eT (← `(encOption $out)) projection.getId
   -- case analysis on the payloads

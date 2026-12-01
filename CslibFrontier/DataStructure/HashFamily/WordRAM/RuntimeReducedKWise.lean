@@ -108,7 +108,7 @@ private theorem realizesBounded_packOutStepGen :
     have hpowc : Fits w (2 ^ rChunk w₀ b b') :=
       hpow2c.of_le (Nat.pow_le_pow_right two_pos (by omega)))
   all_goals try omega
-  all_goals try exact hmem.1.of_le (by omega)
+  all_goals try exact hmem.frontier_fits.of_le (by omega)
   all_goals try exact hw_lt.of_le (by omega)
   all_goals (try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow))
   all_goals (try
@@ -391,7 +391,7 @@ theorem realizesBounded_evalHashGen :
     rcases d with ⟨hp, hashBase, scratchBase, uVal⟩
     obtain ⟨U, w₀, b, b', k, θ, u, hw₀_pos, hw₀, hU, hb', hk_pos, hc_lt, rfl, rfl,
       hfr_h, hfit_h, hfr_s, hfit_s, hdisj, hrep⟩ := h
-    try (dsimp only [hpL0_mk, hpK_mk, hpB'_mk] at *)
+    dsimp only [hpL0_mk, hpK_mk, hpB'_mk] at *
     dsimp only [accWords, prodWords, scratchWords] at *
     have hL_le : rLimbs w₀ b b' ≤ 54 := reducedLimbCount_le _
     have h2L0 : 2 * rHalf w₀ b b' = rLimbs w₀ b b' := rfl

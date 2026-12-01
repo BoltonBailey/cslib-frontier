@@ -40,10 +40,6 @@ open Cslib.DataStructure.WordRAM.Randomized.HighProbStateTransitionImpl
 open Cslib.Probability.PMF (uniformOfFintype uniformOfFintype_apply)
 open scoped ENNReal
 
-private theorem data_set_self {r : ℕ} (d : Data r) (i : Fin r) : d.set i (d.regs i) = d := by
-  cases d
-  simp [Data.set]
-
 /-! ## 1. Partial-horizon fast/slow coin subroutine (`worstCaseTime = 3`, slow branch = `5`) -/
 
 /-- Trivial specification with one operation `PUnit` returning `PUnit`. -/
@@ -99,7 +95,7 @@ private theorem execRand_fastSlowCode {w : ℕ} (hw : 1 ≤ w) {x : Data 5} (hx 
     cases OracleComp.eq_of_mem_supportWith_pure hk
     dsimp only [fastSlowBranch]
     have hcp : Exec (B := .exact) w (.op (.copy 3 3)) (x.set 3 k.val) (x.set 3 k.val) 1 :=
-      Exec.op (by rw [Op.eval_copy, data_set_self])
+      Exec.copy_self
     by_cases hc : (Cond.eq (r := 5) 3 2).Holds (x.set 3 k.val)
     · simp only [hc, ↓reduceIte]
       simpa using ExecRand.branch_pos (neg := .seq (.op (.copy 3 3)) (.op (.copy 3 3))) hc
@@ -344,7 +340,7 @@ theorem no_noop_highProbImpl_dictionary {r_ds k_init w base : ℕ}
       rw [ProbComp.support_eval] at hz
       cases OracleComp.eq_of_mem_supportWith_pure hz
       have hcp : (Op.copy (B := .exact) (r := r_ds + 1) 0 0).eval w d = some d := by
-        simp [data_set_self]
+        simp [Data.set_eq_self]
       rw [hcp] at ho
       injection ho with h_eq
       exact h_eq.symm

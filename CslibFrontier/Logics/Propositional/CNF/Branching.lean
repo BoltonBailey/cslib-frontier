@@ -408,6 +408,23 @@ from all remaining clauses. -/
 @[expose] def substLit (l : Literal V) (φ : CNF V) : CNF V :=
   φ.filterMap fun c => if l ∈ c then none else some (c.filter (· ≠ Std.Sat.Literal.negate l))
 
+/-- The clauses of `substLit l φ` are the clauses of `φ` without `l`, with `¬l` deleted. -/
+private theorem mem_substLit {l : Literal V} {φ : CNF V} {c' : Clause V}
+    (hc' : c' ∈ substLit l φ) :
+    ∃ c ∈ φ, l ∉ c ∧ c' = c.filter (· ≠ Std.Sat.Literal.negate l) := by
+  obtain ⟨c, hc, hopt⟩ := List.mem_filterMap.1 hc'
+  split_ifs at hopt with hmem
+  exact ⟨c, hc, hmem, (Option.some.inj hopt).symm⟩
+
+/-- A literal kept by `substLit l` in a clause without `l` has a variable other than `l.1`. -/
+private theorem fst_ne_of_mem_filter {l l' : Literal V} {c : Clause V} (hmem : l ∉ c)
+    (hl' : l' ∈ c.filter (· ≠ Std.Sat.Literal.negate l)) : l'.1 ≠ l.1 := by
+  obtain ⟨hl'c, hne⟩ := List.mem_filter.mp hl'
+  obtain ⟨v, b⟩ := l
+  obtain ⟨v', b'⟩ := l'
+  rintro (rfl : v' = v)
+  cases b <;> cases b' <;> first | exact hmem hl'c | exact (of_decide_eq_true hne) rfl
+
 /-- Evaluating `substLit l φ` at `σ` agrees with evaluating `φ` at `Function.update σ l.1 l.2`. -/
 theorem eval_substLit (l : Literal V) (φ : CNF V) (σ : V → Bool) :
     (substLit l φ).eval σ = φ.eval (Function.update σ l.1 l.2) := by
@@ -428,53 +445,22 @@ theorem eval_substLit (l : Literal V) (φ : CNF V) (σ : V → Bool) :
       rw [Bool.eq_iff_iff, Clause.eval_eq_true_iff, Clause.eval_eq_true_iff]
       constructor
       · rintro ⟨l', hl', hσ'⟩
-        obtain ⟨hl'_c, hne_neg⟩ := List.mem_filter.mp hl'
-        refine ⟨l', hl'_c, ?_⟩
-        by_cases hv : l'.1 = l.1
-        · exfalso
-          obtain ⟨v, b⟩ := l
-          obtain ⟨v', b'⟩ := l'
-          dsimp only at hv
-          subst hv
-          cases b <;> cases b'
-          · exact hmem hl'_c
-          · exact (of_decide_eq_true hne_neg) rfl
-          · exact (of_decide_eq_true hne_neg) rfl
-          · exact hmem hl'_c
-        · simpa only [Function.update_of_ne hv] using hσ'
+        refine ⟨l', (List.mem_filter.mp hl').1, ?_⟩
+        simpa only [Function.update_of_ne (fst_ne_of_mem_filter hmem hl')] using hσ'
       · rintro ⟨l', hl'_c, hupd⟩
         by_cases hv : l'.1 = l.1
-        · exfalso
-          obtain ⟨v, b⟩ := l
-          obtain ⟨v', b'⟩ := l'
-          dsimp only at hv hupd
-          subst hv
-          rw [Function.update_self] at hupd
-          subst hupd
-          exact hmem hl'_c
+        · rw [hv, Function.update_self] at hupd
+          exact absurd (Prod.ext hv hupd.symm ▸ hl'_c) hmem
         · rw [Function.update_of_ne hv] at hupd
-          refine ⟨l', List.mem_filter.mpr ⟨hl'_c, decide_eq_true fun hneg => hv ?_⟩, hupd⟩
-          have hfst : (Std.Sat.Literal.negate l).1 = l.1 := by cases l.2 <;> rfl
-          exact (congrArg Prod.fst hneg).trans hfst
+          exact ⟨l', List.mem_filter.mpr ⟨hl'_c, decide_eq_true fun hneg =>
+            hv (congrArg Prod.fst hneg :)⟩, hupd⟩
 
 /-- `substLit l φ` eliminates every occurrence of `l.1`. -/
 theorem notMem_vars_substLit (l : Literal V) (φ : CNF V) : l.1 ∉ (substLit l φ).vars := by
   rw [CNF.mem_vars]
   rintro ⟨c', hc', b', hb'⟩
-  rw [substLit, List.mem_filterMap] at hc'
-  obtain ⟨c, _, hopt⟩ := hc'
-  by_cases hmem : l ∈ c
-  · simp only [hmem, ↓reduceIte, reduceCtorEq] at hopt
-  · simp only [hmem, ↓reduceIte, Option.some.injEq] at hopt
-    subst hopt
-    obtain ⟨hb'_c, hne_neg⟩ := List.mem_filter.mp hb'
-    obtain ⟨v, b⟩ := l
-    dsimp only at hb'_c hne_neg
-    cases b <;> cases b'
-    · exact hmem hb'_c
-    · exact (of_decide_eq_true hne_neg) rfl
-    · exact (of_decide_eq_true hne_neg) rfl
-    · exact hmem hb'_c
+  obtain ⟨c, -, hmem, rfl⟩ := mem_substLit hc'
+  exact fst_ne_of_mem_filter hmem hb' rfl
 
 /-- Every variable occurring in `substLit l φ` belonged to `φ.vars.toFinset.erase l.1`. -/
 theorem vars_substLit_subset (l : Literal V) (φ : CNF V) :
@@ -484,25 +470,15 @@ theorem vars_substLit_subset (l : Literal V) (φ : CNF V) :
   refine Finset.mem_erase.mpr ⟨fun h => notMem_vars_substLit l φ (h ▸ hw), ?_⟩
   rw [List.mem_toFinset, CNF.mem_vars]
   obtain ⟨c', hc', b', hb'⟩ := CNF.mem_vars.mp hw
-  rw [substLit, List.mem_filterMap] at hc'
-  obtain ⟨c, hc, hopt⟩ := hc'
-  by_cases hmem : l ∈ c
-  · simp only [hmem, ↓reduceIte, reduceCtorEq] at hopt
-  · simp only [hmem, ↓reduceIte, Option.some.injEq] at hopt
-    subst hopt
-    exact ⟨c, hc, b', (List.mem_filter.mp hb').1⟩
+  obtain ⟨c, hc, -, rfl⟩ := mem_substLit hc'
+  exact ⟨c, hc, b', (List.mem_filter.mp hb').1⟩
 
 /-- `substLit` never increases maximum clause length. -/
 theorem length_le_of_mem_substLit {l : Literal V} {φ : CNF V} {k : ℕ}
     (hk : ∀ c ∈ φ, c.length ≤ k) {c' : Clause V} (hc' : c' ∈ substLit l φ) :
     c'.length ≤ k := by
-  rw [substLit, List.mem_filterMap] at hc'
-  obtain ⟨c, hc, hopt⟩ := hc'
-  by_cases hmem : l ∈ c
-  · simp only [hmem, ↓reduceIte, reduceCtorEq] at hopt
-  · simp only [hmem, ↓reduceIte, Option.some.injEq] at hopt
-    subst hopt
-    exact (List.length_filter_le _ c).trans (hk c hc)
+  obtain ⟨c, hc, -, rfl⟩ := mem_substLit hc'
+  exact (List.length_filter_le _ c).trans (hk c hc)
 
 /-- Adding `[l]` to `φ` on `U` (`l.1 ∈ U`) has the same model count as `substLit l φ` on
 `U.erase l.1`. -/
@@ -513,7 +489,7 @@ theorem modelCountOn_cons_unit_eq_substLit {l : Literal V} {φ : CNF V} {U : Fin
   let extE (τ : U.erase l.1 → Bool) (v : V) : Bool :=
     if hv : v ∈ U.erase l.1 then τ ⟨v, hv⟩ else false
   let ins (τ : U.erase l.1 → Bool) (u : U) : Bool :=
-    if h : u.1 = l.1 then l.2 else τ ⟨u.1, Finset.mem_erase.mpr ⟨h, u.2⟩⟩
+    if h : u.val = l.1 then l.2 else τ ⟨u.val, Finset.mem_erase.mpr ⟨h, u.property⟩⟩
   have heval_ins (τ : U.erase l.1 → Bool) :
       Function.update (extE τ) l.1 l.2 = extU (ins τ) := by
     funext v
@@ -526,37 +502,29 @@ theorem modelCountOn_cons_unit_eq_substLit {l : Literal V} {φ : CNF V} {U : Fin
         simp only [extE, hvE, ↓reduceDIte, extU, hvU, ins, hv]
       · have hvE : v ∉ U.erase l.1 := fun h => hvU (Finset.mem_of_mem_erase h)
         simp only [extE, hvE, ↓reduceDIte, extU, hvU]
+  have heval_cons (σ : U → Bool) : CNF.eval (extU σ) (([l] : Clause V) :: φ) = true ↔
+      σ ⟨l.1, hl⟩ = l.2 ∧ φ.eval (extU σ) = true := by
+    rw [CNF.eval_cons, Clause.eval_cons, Clause.eval_nil, Bool.or_false, Bool.and_eq_true,
+      Literal.eval_eq_true_iff]
+    simp only [extU, hl, ↓reduceDIte]
+  have hins (σ : U → Bool) (hσ : σ ⟨l.1, hl⟩ = l.2) :
+      ins (fun u => σ ⟨u.val, Finset.mem_of_mem_erase u.property⟩) = σ := by
+    funext ⟨v, hv⟩
+    by_cases hvl : v = l.1
+    · subst hvl
+      simpa only [ins, ↓reduceDIte] using hσ.symm
+    · simp only [ins, hvl, ↓reduceDIte]
   let e : {σ : U → Bool // CNF.eval (extU σ) (([l] : Clause V) :: φ) = true} ≃
       {τ : U.erase l.1 → Bool // (substLit l φ).eval (extE τ) = true} :=
     { toFun := fun ⟨σ, hσ⟩ =>
-        ⟨fun u => σ ⟨u.1, Finset.mem_of_mem_erase u.2⟩, by
-          rw [CNF.eval_cons, Clause.eval_cons, Clause.eval_nil, Bool.or_false, Bool.and_eq_true,
-            Literal.eval_eq_true_iff] at hσ
-          have hl_eq : σ ⟨l.1, hl⟩ = l.2 := by simpa only [extU, hl, ↓reduceDIte] using hσ.1
-          have hins : ins (fun u => σ ⟨u.1, Finset.mem_of_mem_erase u.2⟩) = σ := by
-            funext ⟨v, hv⟩
-            by_cases hvl : v = l.1
-            · subst hvl
-              simpa only [ins, ↓reduceDIte] using hl_eq.symm
-            · simp only [ins, hvl, ↓reduceDIte]
-          rw [eval_substLit, heval_ins (fun u => σ ⟨u.1, Finset.mem_of_mem_erase u.2⟩), hins]
-          exact hσ.2⟩
+        ⟨fun u => σ ⟨u.val, Finset.mem_of_mem_erase u.property⟩, by
+          rw [eval_substLit, heval_ins (fun u => σ ⟨u.val, Finset.mem_of_mem_erase u.property⟩),
+            hins σ ((heval_cons σ).1 hσ).1]
+          exact ((heval_cons σ).1 hσ).2⟩
       invFun := fun ⟨τ, hτ⟩ =>
-        ⟨ins τ, by
-          rw [CNF.eval_cons, Clause.eval_cons, Clause.eval_nil, Bool.or_false, Bool.and_eq_true,
-            Literal.eval_eq_true_iff]
-          refine ⟨by simp only [extU, hl, ↓reduceDIte, ins], ?_⟩
-          rwa [eval_substLit, heval_ins] at hτ⟩
-      left_inv := fun ⟨σ, hσ⟩ => by
-        apply Subtype.ext
-        funext ⟨v, hv⟩
-        rw [CNF.eval_cons, Clause.eval_cons, Clause.eval_nil, Bool.or_false, Bool.and_eq_true,
-          Literal.eval_eq_true_iff] at hσ
-        have hl_eq : σ ⟨l.1, hl⟩ = l.2 := by simpa only [extU, hl, ↓reduceDIte] using hσ.1
-        by_cases hvl : v = l.1
-        · subst hvl
-          simpa only [ins, ↓reduceDIte] using hl_eq.symm
-        · simp only [ins, hvl, ↓reduceDIte]
+        ⟨ins τ, (heval_cons _).2 ⟨by simp only [ins, ↓reduceDIte],
+          by rwa [eval_substLit, heval_ins] at hτ⟩⟩
+      left_inv := fun ⟨σ, hσ⟩ => Subtype.ext (hins σ ((heval_cons σ).1 hσ).1)
       right_inv := fun ⟨τ, _⟩ => by
         apply Subtype.ext
         funext ⟨v, hv⟩
@@ -576,19 +544,18 @@ theorem modelCountOn_cons_unit_eq_substLit {l : Literal V} {φ : CNF V} {U : Fin
 theorem card_eraseLits_add {lits : List (Literal V)} {U : Finset V}
     (hnodup : (lits.map Prod.fst).Nodup) (hsub : ∀ l ∈ lits, l.1 ∈ U) :
     (eraseLits lits U).card + lits.length = U.card := by
-  induction lits generalizing U with
-  | nil => simp only [eraseLits, List.foldl_nil, List.length_nil, Nat.add_zero]
-  | cons l rest ih =>
-    rw [List.map_cons, List.nodup_cons] at hnodup
-    have hlU : l.1 ∈ U := hsub l List.mem_cons_self
-    have hrest : ∀ l' ∈ rest, l'.1 ∈ U.erase l.1 := by
-      intro l' hl'
-      refine Finset.mem_erase.mpr ⟨fun heq => hnodup.1 ?_, hsub l' (List.mem_cons_of_mem _ hl')⟩
-      exact List.mem_map.mpr ⟨l', hl', heq⟩
-    have hstep := ih hnodup.2 hrest
-    have herase : (U.erase l.1).card + 1 = U.card := Finset.card_erase_add_one hlU
-    simp only [eraseLits, List.foldl_cons, List.length_cons] at hstep ⊢
-    omega
+  have herase (ls : List (Literal V)) (S : Finset V) :
+      eraseLits ls S = S \ (ls.map Prod.fst).toFinset := by
+    induction ls generalizing S with
+    | nil => simp [eraseLits]
+    | cons l ls ih =>
+      change eraseLits ls (S.erase l.1) = _
+      rw [ih, ← Finset.sdiff_singleton_eq_erase, sdiff_sdiff, List.map_cons,
+        List.toFinset_cons, Finset.insert_eq]
+  rw [herase, ← List.length_map (as := lits) Prod.fst, ← List.toFinset_card_of_nodup hnodup]
+  exact Finset.card_sdiff_add_card_eq_card (fun v hv => by
+    obtain ⟨l, hl, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hv)
+    exact hsub l hl)
 
 /-- `substLits` preserves `vars.toFinset ⊆ eraseLits lits U` when `φ.vars.toFinset ⊆ U`. -/
 theorem vars_substLits_subset {lits : List (Literal V)} {φ : CNF V} {U : Finset V}

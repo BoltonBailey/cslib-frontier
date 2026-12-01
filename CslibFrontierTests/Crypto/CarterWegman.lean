@@ -228,6 +228,18 @@ example :
     checkRandomNonceSUF (xpolyHash (F := ZMod 7)) 3 (fun x : ZMod 7 => if x = 0 then 4 else 1)
       [((([2, 4], 0), 5))] (([2, 4], 1), 2) = true := by decide
 
+-- An accepted candidate under an issued nonce fixes the order of the digest difference.
+example : (3 : ZMod 7) ≠ 1 ∧ (3 : ZMod 7) - 1 = 6 - 4 := by
+  let hash (_ : Unit) (m : ZMod 7) := m
+  let tr : List ((ZMod 7 × Bool) × ZMod 7) := [((1, false), 4)]
+  let table : Bool → ZMod 7 := fun _ => 0
+  have he : ((1, false), 4) ∈ tr := by decide
+  have hcheck : checkNonceSUF hash () (reconstructPadFn hash () tr table) tr ((3, false), 6) =
+      true := by
+    rw [show tr = [((1, false), 4)] from rfl, reconstructPadFn_cons, reconstructPadFn_nil]
+    decide
+  exact difference_of_checkNonceSUF_reusedNonce hash () tr table he hcheck
+
 /-- Concrete two-query adaptive nonce-based forger over `ZMod 7` messages of length at most `2`:
 queries `(m₀ = [1, 2], x₀ = 0)` (receiving `t₀`), queries `(m₁ = [2, 1], x₁ = 1)` (receiving `t₁`),
 and outputs a forgery attempt `(([0, 3], 2), t₀ + t₁)` at an unissued nonce `x' = 2`. -/

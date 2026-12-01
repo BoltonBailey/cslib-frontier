@@ -92,7 +92,7 @@ theorem advantage_encryptKeyEncaps_revealing (n : ℕ) :
     kemIdealGame, kemIdealGameWith, encryptKeyEncaps, eqKemDistinguisher,
     ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
     BitString.uniformList_succ, BitString.uniformList_zero, encPair_apply, encBits_apply,
-    unframe_frame_append, dropFrame_frame_append, PMF.bind_bind, PMF.pure_bind,
+    undelimit_delimit_append, dropDelimited_delimit_append, PMF.bind_bind, PMF.pure_bind,
     decide_true, PMF.bind_const, Game.advantage, Game.succProbability, PMF.bind_apply,
     PMF.uniformOfFintype_apply,
     Fintype.card_bool, tsum_bool]

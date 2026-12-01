@@ -201,14 +201,9 @@ theorem exists_isCover_optCoverSize {S : SetSystem} (hS : S.Coverable) :
   classical
   rw [optCoverSize]
   split_ifs
-  obtain ⟨C, hC, hcard⟩ := Nat.find_spec (⟨S.sets.length, hS.choose, hS.choose_spec,
-    (Finset.card_le_univ _).trans_eq (Fintype.card_fin _)⟩ :
-    ∃ n : ℕ, ∃ C : Finset (Fin S.sets.length), S.IsCover C ∧ C.card ≤ n)
-  have hmin : Nat.find (⟨S.sets.length, hS.choose, hS.choose_spec,
-      (Finset.card_le_univ _).trans_eq (Fintype.card_fin _)⟩ :
-      ∃ n : ℕ, ∃ C : Finset (Fin S.sets.length), S.IsCover C ∧ C.card ≤ n) ≤ C.card :=
-    Nat.find_min' _ ⟨C, hC, le_rfl⟩
-  exact ⟨C, hC, le_antisymm hcard hmin⟩
+  generalize_proofs h
+  obtain ⟨C, hC, hcard⟩ := Nat.find_spec h
+  exact ⟨C, hC, le_antisymm hcard (Nat.find_min' h ⟨C, hC, le_rfl⟩)⟩
 
 theorem optCoverSize_le_iff {S : SetSystem} (hS : S.Coverable) {k : ℕ} :
     S.optCoverSize ≤ k ↔ ∃ C : Finset (Fin S.sets.length), S.IsCover C ∧ C.card ≤ k := by
@@ -303,29 +298,15 @@ theorem SetCover_mem_NP : SetCover ∈ NP encSetCover := by
   let vs : SetSystem × ℕ → List ℕ := fun p => List.range p.1.sets.length
   let check : (SetSystem × ℕ) × List ℕ → Bool := fun q =>
     decide (q.2.length ≤ q.1.2) && q.1.1.isCoverList q.2
-  have hvs : ComputableInPolyTime vs encSetCover (encList encUnary) := by
-    refine ComputableInPolyTime.range.comp ?_
-    exact (ComputableInPolyTime.length_list (encList encNat)).comp
-      (computableInPolyTime_setSystemSets.comp (fst encSetSystem encNat))
+  have hvs : ComputableInPolyTime vs encSetCover (encList encUnary) := by fun_prop
   have hcheck : ComputableInPolyTime check
       (encPair encSetCover (encList encUnary)) encBool := by
     have hlen : ComputableInPolyTime (fun q : (SetSystem × ℕ) × List ℕ => q.2.length)
         (encPair encSetCover (encList encUnary)) encNat :=
       ComputableInPolyTime.unary_to_binary.comp
         ((ComputableInPolyTime.length_list encUnary).comp (snd encSetCover (encList encUnary)))
-    have hk : ComputableInPolyTime (fun q : (SetSystem × ℕ) × List ℕ => q.1.2)
-        (encPair encSetCover (encList encUnary)) encNat :=
-      (snd encSetSystem encNat).comp (fst encSetCover (encList encUnary))
-    have hble : ComputableInPolyTime
-        (fun q : (SetSystem × ℕ) × List ℕ => decide (q.2.length ≤ q.1.2))
-        (encPair encSetCover (encList encUnary)) encBool :=
-      ComputableInPolyTime.binary_le' hlen hk
-    have hcov : ComputableInPolyTime (fun q : (SetSystem × ℕ) × List ℕ => q.1.1.isCoverList q.2)
-        (encPair encSetCover (encList encUnary)) encBool :=
-      SetSystem.computableInPolyTime_isCoverList.comp
-        (((fst encSetSystem encNat).comp (fst encSetCover (encList encUnary))).prod
-          (snd encSetCover (encList encUnary)))
-    exact ComputableInPolyTime.bool_and' hble hcov
+    exact ComputableInPolyTime.bool_and' (ComputableInPolyTime.binary_le' hlen (by fun_prop))
+      (by fun_prop)
   let P : (SetSystem × ℕ) → Finset ℕ → Prop := fun p I =>
     p.1.IsCover (Finset.univ.filter fun i : Fin p.1.sets.length => (i : ℕ) ∈ I) ∧ I.card ≤ p.2
   have hP : ∀ (p : SetSystem × ℕ) (l : List ℕ), l.Nodup → (∀ i ∈ l, i ∈ vs p) →
@@ -429,7 +410,7 @@ namespace WeightedSetSystem
 
 theorem isCover_toSetSystem_iff (W : WeightedSetSystem) (C : Finset (Fin W.sets.length)) :
     W.toSetSystem.IsCover (C.map ⟨fun i : Fin W.sets.length =>
-        (⟨i.1, by simp [toSetSystem]⟩ : Fin W.toSetSystem.sets.length),
+        (⟨i.val, by simp [toSetSystem]⟩ : Fin W.toSetSystem.sets.length),
       fun _ _ h => Fin.ext (congrArg (Fin.val : Fin W.toSetSystem.sets.length → ℕ) h)⟩) ↔
       W.IsCover C := by
   constructor
@@ -443,7 +424,7 @@ theorem isCover_toSetSystem_iff (W : WeightedSetSystem) (C : Finset (Fin W.sets.
     simpa [hij'] using huv
   · intro h u hu
     obtain ⟨i, hi, hui⟩ := h u hu
-    refine ⟨⟨i.1, by simp [toSetSystem]⟩, Finset.mem_map.2 ⟨i, hi, rfl⟩, ?_⟩
+    refine ⟨⟨i.val, by simp [toSetSystem]⟩, Finset.mem_map.2 ⟨i, hi, rfl⟩, ?_⟩
     simpa [toSetSystem] using hui
 
 theorem coverable_iff_toSetSystem (W : WeightedSetSystem) :
@@ -453,13 +434,13 @@ theorem coverable_iff_toSetSystem (W : WeightedSetSystem) :
     exact ⟨_, (isCover_toSetSystem_iff W C).2 hC⟩
   · rintro ⟨C, hC⟩
     refine ⟨Finset.univ.filter (fun i : Fin W.sets.length =>
-      (⟨i.1, by simp [toSetSystem]⟩ : Fin W.toSetSystem.sets.length) ∈ C), fun u hu => ?_⟩
+      (⟨i.val, by simp [toSetSystem]⟩ : Fin W.toSetSystem.sets.length) ∈ C), fun u hu => ?_⟩
     obtain ⟨j, hjC, huj⟩ := hC u hu
-    have hj : j.1 < W.sets.length := by simpa [toSetSystem] using j.isLt
-    have h0 : u ∈ (W.sets.map WeightedSet.elements)[j.1]'(by simpa [toSetSystem] using j.isLt) :=
+    have hj : j.val < W.sets.length := by simpa [toSetSystem] using j.isLt
+    have h0 : u ∈ (W.sets.map WeightedSet.elements)[j.val]'(by simpa [toSetSystem] using j.isLt) :=
       huj
     rw [List.getElem_map] at h0
-    exact ⟨⟨j.1, hj⟩, Finset.mem_filter.2 ⟨Finset.mem_univ _, hjC⟩, h0⟩
+    exact ⟨⟨j.val, hj⟩, Finset.mem_filter.2 ⟨Finset.mem_univ _, hjC⟩, h0⟩
 
 /-- Boolean test for whether `W` is coverable. -/
 @[expose] def coverableBool (W : WeightedSetSystem) : Bool :=
@@ -501,13 +482,9 @@ theorem exists_isCover_optCoverWeight {W : WeightedSetSystem} (hW : W.Coverable)
   classical
   rw [optCoverWeight]
   split_ifs
-  obtain ⟨C, hC, hwt⟩ := Nat.find_spec
-    (⟨W.coverWeight hW.choose, hW.choose, hW.choose_spec, le_rfl⟩ :
-      ∃ w : ℕ, ∃ C : Finset (Fin W.sets.length), W.IsCover C ∧ W.coverWeight C ≤ w)
-  have hmin : Nat.find (⟨W.coverWeight hW.choose, hW.choose, hW.choose_spec, le_rfl⟩ :
-      ∃ w : ℕ, ∃ C : Finset (Fin W.sets.length), W.IsCover C ∧ W.coverWeight C ≤ w) ≤
-      W.coverWeight C := Nat.find_min' _ ⟨C, hC, le_rfl⟩
-  exact ⟨C, hC, le_antisymm hwt hmin⟩
+  generalize_proofs h
+  obtain ⟨C, hC, hwt⟩ := Nat.find_spec h
+  exact ⟨C, hC, le_antisymm hwt (Nat.find_min' h ⟨C, hC, le_rfl⟩)⟩
 
 theorem optCoverWeight_le_iff {W : WeightedSetSystem} (hW : W.Coverable) {k : ℕ} :
     W.optCoverWeight ≤ k ↔
@@ -609,15 +586,15 @@ private theorem toSetSystem_isCover_filter_iff (W : WeightedSetSystem) (I : Fins
   · intro h u hu
     obtain ⟨i, hi, hui⟩ := h u hu
     have hiI : (i : ℕ) ∈ I := (Finset.mem_filter.1 hi).2
-    have hi' : i.1 < W.sets.length := by simpa [WeightedSetSystem.toSetSystem] using i.isLt
-    have h0 : u ∈ (W.sets.map WeightedSet.elements)[i.1]'(by
+    have hi' : i.val < W.sets.length := by simpa [WeightedSetSystem.toSetSystem] using i.isLt
+    have h0 : u ∈ (W.sets.map WeightedSet.elements)[i.val]'(by
         simpa [WeightedSetSystem.toSetSystem] using i.isLt) := hui
     rw [List.getElem_map] at h0
-    exact ⟨⟨i.1, hi'⟩, Finset.mem_filter.2 ⟨Finset.mem_univ _, hiI⟩, h0⟩
+    exact ⟨⟨i.val, hi'⟩, Finset.mem_filter.2 ⟨Finset.mem_univ _, hiI⟩, h0⟩
   · intro h u hu
     obtain ⟨i, hi, hui⟩ := h u hu
     have hiI : (i : ℕ) ∈ I := (Finset.mem_filter.1 hi).2
-    refine ⟨⟨i.1, by simp [WeightedSetSystem.toSetSystem, i.isLt]⟩,
+    refine ⟨⟨i.val, by simp [WeightedSetSystem.toSetSystem, i.isLt]⟩,
       Finset.mem_filter.2 ⟨Finset.mem_univ _, hiI⟩, ?_⟩
     simpa [WeightedSetSystem.toSetSystem] using hui
 
@@ -627,54 +604,9 @@ theorem WeightedSetCover_mem_NP : WeightedSetCover ∈ NP encWeightedSetCover :=
   let check : (WeightedSetSystem × ℕ) × List ℕ → Bool := fun q =>
     decide ((q.2.map fun i => (q.1.1.sets.getD i ⟨[], 0⟩).weight).sum ≤ q.1.2) &&
       q.1.1.toSetSystem.isCoverList q.2
-  have hvs : ComputableInPolyTime vs encWeightedSetCover (encList encUnary) := by
-    refine ComputableInPolyTime.range.comp ?_
-    exact (ComputableInPolyTime.length_list encWeightedSet).comp
-      (computableInPolyTime_weightedSetSystemSets.comp (fst encWeightedSetSystem encNat))
+  have hvs : ComputableInPolyTime vs encWeightedSetCover (encList encUnary) := by fun_prop
   have hcheck : ComputableInPolyTime check
-      (encPair encWeightedSetCover (encList encUnary)) encBool := by
-    have hws : ComputableInPolyTime
-        (fun q : (WeightedSetSystem × ℕ) × List ℕ =>
-          q.2.map fun i => (q.1.1.sets.getD i ⟨[], 0⟩).weight)
-        (encPair encWeightedSetCover (encList encUnary)) (encList encNat) := by
-      apply ComputableInPolyTime.mapWithInput (by fun_prop)
-      have hlist : ComputableInPolyTime
-          (fun r : ((WeightedSetSystem × ℕ) × List ℕ) × ℕ => r.1.1.1.sets)
-          (encPair (encPair encWeightedSetCover (encList encUnary)) encUnary)
-          (encList encWeightedSet) := by fun_prop
-      have hidx : ComputableInPolyTime
-          (fun r : ((WeightedSetSystem × ℕ) × List ℕ) × ℕ => r.2)
-          (encPair (encPair encWeightedSetCover (encList encUnary)) encUnary) encUnary := by
-        fun_prop
-      have hset : ComputableInPolyTime
-          (fun r : ((WeightedSetSystem × ℕ) × List ℕ) × ℕ =>
-            r.1.1.1.sets.getD r.2 ⟨[], 0⟩)
-          (encPair (encPair encWeightedSetCover (encList encUnary)) encUnary)
-          encWeightedSet :=
-        ComputableInPolyTime.listGetDWithInput hlist hidx ⟨[], 0⟩
-      exact computableInPolyTime_weightedSetWeight.comp hset
-    have hsum : ComputableInPolyTime
-        (fun q : (WeightedSetSystem × ℕ) × List ℕ =>
-          (q.2.map fun i => (q.1.1.sets.getD i ⟨[], 0⟩).weight).sum)
-        (encPair encWeightedSetCover (encList encUnary)) encNat :=
-      ComputableInPolyTime.binary_sum.comp hws
-    have hk : ComputableInPolyTime (fun q : (WeightedSetSystem × ℕ) × List ℕ => q.1.2)
-        (encPair encWeightedSetCover (encList encUnary)) encNat :=
-      (snd encWeightedSetSystem encNat).comp (fst encWeightedSetCover (encList encUnary))
-    have hble : ComputableInPolyTime
-        (fun q : (WeightedSetSystem × ℕ) × List ℕ =>
-          decide ((q.2.map fun i => (q.1.1.sets.getD i ⟨[], 0⟩).weight).sum ≤ q.1.2))
-        (encPair encWeightedSetCover (encList encUnary)) encBool :=
-      ComputableInPolyTime.binary_le' hsum hk
-    have hcov : ComputableInPolyTime
-        (fun q : (WeightedSetSystem × ℕ) × List ℕ => q.1.1.toSetSystem.isCoverList q.2)
-        (encPair encWeightedSetCover (encList encUnary)) encBool :=
-      SetSystem.computableInPolyTime_isCoverList.comp
-        ((WeightedSetSystem.computableInPolyTime_toSetSystem.comp
-            ((fst encWeightedSetSystem encNat).comp
-              (fst encWeightedSetCover (encList encUnary)))).prod
-          (snd encWeightedSetCover (encList encUnary)))
-    exact ComputableInPolyTime.bool_and' hble hcov
+      (encPair encWeightedSetCover (encList encUnary)) encBool := by fun_prop
   let P : (WeightedSetSystem × ℕ) → Finset ℕ → Prop := fun p I =>
     p.1.IsCover (Finset.univ.filter fun i : Fin p.1.sets.length => (i : ℕ) ∈ I) ∧
       p.1.coverWeight (Finset.univ.filter fun i : Fin p.1.sets.length => (i : ℕ) ∈ I) ≤ p.2

@@ -112,6 +112,22 @@ enc_structure encFrame : Frame where
   decide (e.1 ≠ f.1) && decide (e.1 ≠ f.2) &&
     decide (e.2 ≠ f.1) && decide (e.2 ≠ f.2)
 
+/-- Independence of two listed edges means no pair of their darts has a common vertex. -/
+theorem independent_iff_dart_vertex_ne {G : Graph} (e f : Fin G.edges.length) :
+    independent (G.edges[e]) (G.edges[f]) = true ↔
+      ∀ b c, Dart.vertex (e, b) ≠ Dart.vertex (f, c) := by
+  rw [Dart.edge_eq_vertices e, Dart.edge_eq_vertices f]
+  simp only [independent, Bool.and_eq_true, decide_eq_true_eq]
+  constructor
+  · rintro ⟨⟨⟨h00, h01⟩, h10⟩, h11⟩ b c
+    cases b <;> cases c
+    · exact h00
+    · exact h01
+    · exact h10
+    · exact h11
+  · intro h
+    exact ⟨⟨⟨h false false, h false true⟩, h true false⟩, h true true⟩
+
 /-- Strict interval membership of the reference rank of a vertex. -/
 @[expose] def between (order : List ℕ) (e : ℕ × ℕ) (v : ℕ) : Bool :=
   decide (min (order.idxOf e.1) (order.idxOf e.2) < order.idxOf v) &&
@@ -172,11 +188,8 @@ theorem holds_compileFrame_iff (F : Frame) (assignment : ℕ → Bool) :
           (row F e f).Holds assignment := by
   simp only [AffineSystem.Holds, compileFrame, List.mem_flatMap, List.mem_map,
     List.mem_filter, Bool.and_eq_true, decide_eq_true_eq]
-  constructor
-  · intro h e he f hf hlt hind
-    exact h _ ⟨e, he, f, ⟨hf, hlt, hind⟩, rfl⟩
-  · rintro h _ ⟨e, he, f, ⟨hf, hlt, hind⟩, rfl⟩
-    exact h e he f hf hlt hind
+  exact ⟨fun h e he f hf hlt hind => h _ ⟨e, he, f, ⟨hf, hlt, hind⟩, rfl⟩,
+    fun h _ ⟨e, he, f, ⟨hf, hlt, hind⟩, hr⟩ => hr ▸ h e he f hf hlt hind⟩
 
 /-- The actual native query accepts exactly valid inputs whose concrete frozen parity rows
 have a Boolean assignment. This uses the implemented XOR solver without a hypothesis. -/
@@ -205,16 +218,10 @@ theorem length_compileFrame_le (F : Frame) :
     (compileFrame F).length ≤ F.segments.length ^ 2 := by
   unfold compileFrame
   rw [List.length_flatMap]
-  have h : ∀ e ∈ F.segments.zipIdx,
-      ((F.segments.zipIdx.filter fun f => decide (f.2 < e.2) &&
-        independent e.1.endpoints f.1.endpoints).map fun f => row F e f).length ≤
-      F.segments.length := by
-    intro e _
-    simpa only [List.length_map, List.length_zipIdx] using List.length_filter_le
-      (fun f : Segment × ℕ =>
-        decide (f.2 < e.2) && independent e.1.endpoints f.1.endpoints) F.segments.zipIdx
   calc
-    _ ≤ (F.segments.zipIdx.map fun _ => F.segments.length).sum := List.sum_le_sum h
+    _ ≤ (F.segments.zipIdx.map fun _ => F.segments.length).sum := List.sum_le_sum fun e _ => by
+      simpa only [List.length_map, List.length_zipIdx] using
+        List.length_filter_le _ F.segments.zipIdx
     _ = F.segments.length ^ 2 := by simp [pow_two]
 
 /-- A bounded endpoint produces a move label below the full rectangular move budget. -/

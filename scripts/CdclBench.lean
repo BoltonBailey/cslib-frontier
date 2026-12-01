@@ -91,7 +91,7 @@ def bench (name : String) (φ : CNF ℕ) : IO Unit := do
     let t₁ ← IO.monoMsNow
     let ok := match r with
       | .sat σ => φ.eval σ
-      | .unsat cert => φ.checkLRAT cert
+      | .unsat cert => φ.checkLRUP cert
     let t₂ ← IO.monoMsNow
     unless ok do throw <| IO.userError s!"{name} {cname}: answer rejected"
     answers := isSat :: answers

@@ -188,13 +188,8 @@ private theorem getD_micaliExtractCompactTable (V : PCPVerifier α)
     (tr : List (List Bool × List Bool)) (x : α) (rt : List Bool) (i : ℕ) :
     (micaliExtractCompactTable V tr x rt).getD i false =
       ((extractTableFromTrace tr (kilianDepth V x) rt []).getD i []).headD false := by
-  unfold micaliExtractCompactTable
-  by_cases hi : i < (extractTableFromTrace tr (kilianDepth V x) rt []).length
-  · rw [List.getD_eq_getElem _ _ (by simpa using hi), List.getD_eq_getElem _ _ hi,
-      List.getElem_map]
-  · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt (by simpa using hi)),
-      List.getD_eq_default _ _ (Nat.le_of_not_lt hi)]
-    rfl
+  simp only [micaliExtractCompactTable, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases (extractTableFromTrace tr (kilianDepth V x) rt [])[i]? <;> rfl
 
 /-- If `tr` is collision-free and records the authentication path of an accepted one-bit leaf
 `[b]` at position `i`, then entry `i` of `micaliExtractCompactTable V tr x rt` is `b`. -/
@@ -276,24 +271,18 @@ theorem exists_collision_of_micaliVerifyPure_of_rejects
     {ρ : List Bool} (hρ : ρ ∈ hFS (x, proof.root)) (hlen : ρ.length = V.coins x)
     (hrej : V.accepts x (micaliExtractProof V tr x proof.root) ρ = false) :
     ∃ q₁ ∈ tr.map Prod.fst, ∃ q₂ ∈ tr.map Prod.fst, q₁ ≠ q₂ ∧ H k q₁ = H k q₂ := by
-  have hnot_all : ¬ ∀ o ∈ kilianOpenings V x (hFS (x, proof.root)) proof.response,
-      let (a, opening) := o
-      extractLeafFromTrace tr (kilianDepth V x) proof.root (kilianPosition V x a) =
-        some [opening.leaf] := by
-    intro hall
-    have hacc : V.accepts x (micaliExtractProof V tr x proof.root) ρ = true := by
-      refine accepts_kilianProof hver (fun ⟨a, opening⟩ ho => ?_) hρ hlen
-      have hleaf := hall (a, opening) ho
-      have hi : kilianPosition V x a < 2 ^ kilianDepth V x :=
-        (merkleVerify_eq_true_iff.mp (merkleVerify_of_mem_kilianOpenings hver ho)).2.1
-      rw [getD_micaliExtractCompactTable, getD_extractTableFromTrace hi, hleaf,
-        Option.getD_some, List.headD_cons]
-    rw [hacc] at hrej
-    cases hrej
-  push Not at hnot_all
-  obtain ⟨⟨a, opening⟩, ho, hne⟩ := hnot_all
-  exact exists_collision_of_extractLeafFromTrace_ne hcons (hpaths (a, opening) ho)
-    (merkleVerify_of_mem_kilianOpenings (H := H) (k := k) hver ho) hne
+  by_contra hno_col
+  have hall : ∀ o ∈ kilianOpenings V x (hFS (x, proof.root)) proof.response,
+      extractLeafFromTrace tr (kilianDepth V x) proof.root (kilianPosition V x o.1) =
+        some [o.2.leaf] := fun ⟨a, opening⟩ ho =>
+    by_contra fun hne => hno_col <| exists_collision_of_extractLeafFromTrace_ne hcons
+      (hpaths (a, opening) ho) (merkleVerify_of_mem_kilianOpenings (H := H) (k := k) hver ho) hne
+  have hacc : V.accepts x (micaliExtractProof V tr x proof.root) ρ = true :=
+    accepts_kilianProof hver (fun ⟨a, opening⟩ ho => by
+      have hi := (merkleVerify_eq_true_iff.mp (merkleVerify_of_mem_kilianOpenings hver ho)).2.1
+      rw [getD_micaliExtractCompactTable, getD_extractTableFromTrace hi, hall (a, opening) ho]
+      rfl) hρ hlen
+  exact Bool.false_ne_true (hrej.symm.trans hacc)
 
 /-! ### Part 2: Fiat–Shamir Challenge Union Bound & Two-Stage ROM Soundness -/
 
@@ -309,8 +298,7 @@ def FSTraceSound (V : PCPVerifier α) (L : Set α) (tr : List (List Bool × List
 @[simp]
 theorem fsTraceSound_nil (V : PCPVerifier α) (L : Set α) (tr : List (List Bool × List Bool)) :
     FSTraceSound V L tr [] := by
-  intro _ _ _ he
-  cases he
+  rintro _ _ _ ⟨⟩
 
 private theorem fsTraceSound_cons_iff {V : PCPVerifier α} {L : Set α}
     {tr : List (List Bool × List Bool)} {x : α} {rt : List Bool} {ρs : List (List Bool)}
@@ -320,10 +308,8 @@ private theorem fsTraceSound_cons_iff {V : PCPVerifier α} {L : Set α}
         FSTraceSound V L tr tr_FS := by
   refine ⟨fun h => ⟨h x rt ρs List.mem_cons_self, fun x' rt' ρs' he => h x' rt' ρs'
     (List.mem_cons_of_mem _ he)⟩, fun ⟨hhead, htail⟩ x' rt' ρs' he => ?_⟩
-  rcases List.mem_cons.mp he with heq | he
-  · cases heq
-    exact hhead
-  · exact htail x' rt' ρs' he
+  rcases List.mem_cons.mp he with ⟨⟨rfl, rfl⟩, rfl⟩ | he
+  exacts [hhead, htail x' rt' ρs' he]
 
 /-- **Single-step Fiat–Shamir bad-event bound**: from a Fiat–Shamir trace `tr_FS` satisfying
 `FSTraceSound V L tr tr_FS`, one call to the lazy Fiat–Shamir oracle violates `FSTraceSound` with
@@ -338,24 +324,18 @@ private theorem toOuterMeasure_memoize_not_fsTraceSound_step [BEq α] (V : PCPVe
       q tr_FS).toOuterMeasure {out | ¬ FSTraceSound V L tr out.2} ≤ (1 / 2) ^ m := by
   rcases q with ⟨x, rt⟩
   cases hlookup : tr_FS.lookup (x, rt) with
-  | some ρs =>
-    rw [memoize_of_some _ _ _ _ hlookup, PMF.monad_pure_eq_pure, PMF.toOuterMeasure_pure_apply]
-    simp [htr]
+  | some ρs => simp [memoize_of_some _ _ _ _ hlookup, htr]
   | none =>
     rw [memoize_of_none _ _ _ hlookup]
     change ((ProbComp.eval (kilianChallenges V m x)).map
-      (fun ρs => (ρs, ((x, rt), ρs) :: tr_FS))).toOuterMeasure
-      {out | ¬ FSTraceSound V L tr out.2} ≤ _
+      (fun ρs => (ρs, ((x, rt), ρs) :: tr_FS))).toOuterMeasure _ ≤ _
     rw [PMF.toOuterMeasure_map_apply]
     by_cases hx : x ∈ L
     · simp [fsTraceSound_cons_iff, hx, htr]
-    · refine ((ProbComp.eval (kilianChallenges V m x)).toOuterMeasure.mono fun ρs hbad => ?_).trans
-        (toOuterMeasure_kilianChallenges_accepts_le V m
+    · refine le_trans ?_ (toOuterMeasure_kilianChallenges_accepts_le V m
           (hsound x hx (micaliExtractProof V tr x rt)))
-      change ¬ FSTraceSound V L tr (((x, rt), ρs) :: tr_FS) at hbad
-      rw [fsTraceSound_cons_iff] at hbad
-      by_contra hnot
-      exact hbad ⟨fun _ => hnot, htr⟩
+      exact (ProbComp.eval (kilianChallenges V m x)).toOuterMeasure.mono fun ρs hbad =>
+        not_not.mp fun hnot => hbad (fsTraceSound_cons_iff.mpr ⟨fun _ => hnot, htr⟩)
 
 /-- **Fiat–Shamir challenge union bound**: any program making at most `Q_FS` queries to the lazy
 Fiat–Shamir oracle starting from the empty trace violates `FSTraceSound V L tr` with probability at
@@ -369,18 +349,16 @@ theorem toOuterMeasure_run_memoize_not_fsTraceSound_le [BEq α] {β : Type}
       (memoize (fun q : α × List Bool => ProbComp.eval (kilianChallenges V m q.1)))
       prog).run []).toOuterMeasure {out | ¬ FSTraceSound V L tr out.2} ≤
       (Q_FS : ℝ≥0∞) * (1 / 2) ^ m := by
-  have hbound := OracleComp.toOuterMeasure_bad_le
+  simpa using OracleComp.toOuterMeasure_bad_le
     (handler := memoize (fun q : α × List Bool => ProbComp.eval (kilianChallenges V m q.1)))
     (bad := fun tr_FS => ¬ FSTraceSound V L tr tr_FS)
     (fun _ => 1)
     (fun _ => (1 / 2) ^ m)
     0
     (fun q tr_FS htr => by
-      rw [Nat.cast_one, one_mul]
-      exact toOuterMeasure_memoize_not_fsTraceSound_step V L m tr hsound q (not_not.mp htr))
-    (fun _ _ _ _ _ _ => le_self_add)
-    hQ hQ (s := []) (not_not.mpr (fsTraceSound_nil V L tr))
-  simpa using hbound
+      simpa only [Nat.cast_one, one_mul] using
+        toOuterMeasure_memoize_not_fsTraceSound_step V L m tr hsound q (not_not.mp htr))
+    (fun _ _ _ _ _ _ => le_self_add) hQ hQ (s := []) (not_not.mpr (fsTraceSound_nil V L tr))
 
 /-- List-cache state for the two-channel Micali random oracle: a Merkle hash trace and a
 Fiat–Shamir challenge trace. -/
@@ -439,10 +417,10 @@ theorem toOuterMeasure_twoStageMicali_le [BEq α] {γ β : Type}
 /-! #### Invariance of trace extraction under non-inverting Merkle additions -/
 
 /-- Prepending `(q, ans)` to `tr` leaves `micaliExtractProof` at `rt` unchanged whenever `ans ≠ rt`
-and `ans` does not equal `unframe p.1` or `dropFrame p.1` for any `p ∈ tr`. -/
+and `ans` does not equal `undelimit p.1` or `dropDelimited p.1` for any `p ∈ tr`. -/
 theorem micaliExtractProof_cons_of_ne (V : PCPVerifier α) (tr : List (List Bool × List Bool))
     (q : List Bool) {ans rt : List Bool} (x : α) (hrt : ans ≠ rt)
-    (hchildren : ∀ p ∈ tr, ans ≠ unframe p.1 ∧ ans ≠ dropFrame p.1) :
+    (hchildren : ∀ p ∈ tr, ans ≠ undelimit p.1 ∧ ans ≠ dropDelimited p.1) :
     micaliExtractProof V ((q, ans) :: tr) x rt = micaliExtractProof V tr x rt := by
   simp only [micaliExtractProof, micaliExtractCompactTable,
     extractTableFromTrace_cons_of_ne tr q (kilianDepth V x) [] hrt hchildren]
@@ -466,13 +444,10 @@ private theorem isCostBounded_micaliFSCost_micaliVerify (V : PCPVerifier α) (x 
     (proof : MicaliProof) :
     IsCostBounded micaliFSCost (micaliVerify V x proof) 1 := by
   unfold micaliVerify
-  have hq : IsCostBounded micaliFSCost
-      (OracleComp.liftRight (spec₁ := MerkleHashSpec)
-        (OracleComp.query (spec := MicaliFSSpec α) (x, proof.root))) 1 :=
-    IsCostBounded.query (spec := MicaliSpec α) (cost := micaliFSCost) (Sum.inr (x, proof.root))
-  exact hq.bind fun ρs =>
-    IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl)
-      (kilianVerifyProg V x proof.root ρs proof.response)
+  exact (IsCostBounded.query (spec := MicaliSpec α) (cost := micaliFSCost)
+    (Sum.inr (x, proof.root))).bind fun ρs =>
+      IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl)
+        (kilianVerifyProg V x proof.root ρs proof.response)
 
 open Classical in
 /-- The Micali soundness execution as an `OracleComp (MicaliSpec α)` program: run the cheating
@@ -536,9 +511,8 @@ private theorem micaliSoundnessGame_eq_run_micaliMemoize [DecidableEq α] (V : P
         Prod.fst := by
   have hdist : micaliOracleDist V σ m =
       sumHandler (spec₁ := MerkleHashSpec) (spec₂ := MicaliFSSpec α)
-        (fun _ => BitString.uniformList σ) (fun q => ProbComp.eval (kilianChallenges V m q.1)) := by
-    funext q
-    rcases q with _ | ⟨x, rt⟩ <;> rfl
+        (fun _ => BitString.uniformList σ) (fun q => ProbComp.eval (kilianChallenges V m q.1)) :=
+    funext fun | .inl _ | .inr ⟨_, _⟩ => rfl
   rw [micaliSoundnessGame, hdist]
   exact (RandomOracle.map_fst_run_interpret_memoizeSum_nil _ _ _).symm
 
@@ -547,8 +521,8 @@ preserve `MicaliGoodState`: existing Merkle outputs, left/right child digests of
 queries, and roots of existing Fiat–Shamir queries. -/
 private def micaliForbiddenDigests : MicaliTraceState α → List (List Bool)
   | (tr_MT, tr_FS) =>
-    tr_MT.map Prod.snd ++ tr_MT.map (fun (msg, _) => unframe msg) ++
-      tr_MT.map (fun (msg, _) => dropFrame msg) ++ tr_FS.map (fun ((_, rt), _) => rt)
+    tr_MT.map Prod.snd ++ tr_MT.map (fun (msg, _) => undelimit msg) ++
+      tr_MT.map (fun (msg, _) => dropDelimited msg) ++ tr_FS.map (fun ((_, rt), _) => rt)
 
 private theorem length_micaliForbiddenDigests (tr_MT : List (List Bool × List Bool))
     (tr_FS : List ((α × List Bool) × List (List Bool))) :
@@ -569,17 +543,11 @@ private theorem mem_micaliForbiddenDigests_of_not_micaliGoodState_cons
   simp only [micaliForbiddenDigests, List.mem_append, List.mem_map, not_or, not_exists,
     not_and] at hnot_mem
   obtain ⟨⟨⟨hnot_snd, hnot_left⟩, hnot_right⟩, hnot_rt⟩ := hnot_mem
-  apply hbad
-  refine ⟨?_, ?_⟩
-  · rw [traceCollisionFree_cons_iff]
-    exact ⟨hfree, fun p hp heq => False.elim (hnot_snd p hp heq)⟩
-  · intro x rt ρs he hx
-    have hrt : ans ≠ rt := fun heq => hnot_rt ((x, rt), ρs) he heq.symm
-    have hchildren : ∀ p ∈ tr_MT, ans ≠ unframe p.1 ∧ ans ≠ dropFrame p.1 :=
-      fun ⟨m, a⟩ hp =>
-        ⟨fun heq => hnot_left (m, a) hp heq.symm, fun heq => hnot_right (m, a) hp heq.symm⟩
-    rw [micaliExtractProof_cons_of_ne V tr_MT msg x hrt hchildren]
-    exact hfs x rt ρs he hx
+  refine hbad ⟨traceCollisionFree_cons_iff.mpr
+    ⟨hfree, fun p hp heq => (hnot_snd p hp heq).elim⟩, fun x rt ρs he hx => ?_⟩
+  rw [micaliExtractProof_cons_of_ne V tr_MT msg x (fun heq => hnot_rt ((x, rt), ρs) he heq.symm)
+    fun ⟨m, a⟩ hp => ⟨mt Eq.symm (hnot_left (m, a) hp), mt Eq.symm (hnot_right (m, a) hp)⟩]
+  exact hfs x rt ρs he hx
 
 /-- **Single-step bad-state bound for `micaliMemoize`**: from a good state `(tr_MT, tr_FS)`, a call
 `q` violates `MicaliGoodState V L` with probability at most
@@ -602,20 +570,17 @@ private theorem toOuterMeasure_micaliMemoize_not_goodState_step [BEq α]
       simp only [micaliMTCost, micaliFSCost, Nat.cast_one, Nat.cast_zero, one_mul, zero_mul,
         add_zero, RandomOracle.memoizeSum_inl, PMF.toOuterMeasure_map_apply]
       cases hlookup : tr_MT.lookup msg with
-      | some ans =>
-        rw [memoize_of_some _ _ _ _ hlookup, PMF.monad_pure_eq_pure, PMF.toOuterMeasure_pure_apply]
-        simp [hst]
+      | some ans => simp [memoize_of_some _ _ _ _ hlookup, hst]
       | none =>
         rw [memoize_of_none _ _ _ hlookup]
         change ((BitString.uniformList σ).map
-          (fun ans => (ans, (msg, ans) :: tr_MT))).toOuterMeasure
-          {x | ¬ MicaliGoodState V L (x.2, tr_FS)} ≤ _
+          (fun ans => (ans, (msg, ans) :: tr_MT))).toOuterMeasure _ ≤ _
         rw [PMF.toOuterMeasure_map_apply]
-        refine ((BitString.uniformList σ).toOuterMeasure.mono (s₂ :=
-          {ans | ans ∈ micaliForbiddenDigests (tr_MT, tr_FS)})
-          fun ans hans => mem_micaliForbiddenDigests_of_not_micaliGoodState_cons hst hans).trans ?_
-        simpa [length_micaliForbiddenDigests] using
-          toOuterMeasure_uniformList_mem_list_le σ (micaliForbiddenDigests (tr_MT, tr_FS))
+        refine le_trans ?_ (by
+          simpa [length_micaliForbiddenDigests] using
+            toOuterMeasure_uniformList_mem_list_le σ (micaliForbiddenDigests (tr_MT, tr_FS)))
+        exact (BitString.uniformList σ).toOuterMeasure.mono fun ans hans =>
+          mem_micaliForbiddenDigests_of_not_micaliGoodState_cons hst hans
     | inr xrt =>
       simp only [micaliMTCost, micaliFSCost, Nat.cast_zero, Nat.cast_one, zero_mul, one_mul,
         zero_add, RandomOracle.memoizeSum_inr, PMF.toOuterMeasure_map_apply]
@@ -669,8 +634,7 @@ private theorem toOuterMeasure_run_micaliMemoize_not_goodState_le [BEq α] {β :
     hMT hFS (s := ([], [])) (not_not.mpr (micaliGoodState_nil V L))
   refine h.trans (le_of_eq ?_)
   simp only [List.length_nil, mul_zero, add_zero, u]
-  push_cast
-  ring
+  push_cast; ring
 
 /-! #### Support invariants of `memoize`, `kilianVerifyProg` and `micaliVerify` -/
 
@@ -689,9 +653,7 @@ private theorem allOpenings_of_mem_support_mapM_kilianCheckProg
       PathQueriedInTrace (fun _ => h) [] tr' (kilianPosition V x a)
         [opening.leaf] opening.path := by
   induction ra generalizing tr checks with
-  | nil =>
-    intro _ hp
-    cases hp
+  | nil => rintro _ ⟨⟩
   | cons hd tl ih =>
     rcases hd with ⟨ρ, answers⟩
     supp_cases hmem [List.mapM_cons, kilianCheckProg, run_interpret_bind, run_interpret_pure]
@@ -707,8 +669,7 @@ private theorem allOpenings_of_mem_support_mapM_kilianCheckProg
       (fun ⟨_, _⟩ => rfl) hcons₁
     rintro p hp ⟨a, opening⟩ ho
     rcases List.mem_cons.mp hp with rfl | htl
-    · intro q hq
-      exact hsub₂ _ (hhd (a, opening) ho q hq)
+    · exact fun q hq => hsub₂ _ (hhd (a, opening) ho q hq)
     · exact ih hnodup₁ hsupp₁ hcs p htl (a, opening) ho
 
 /-- Running `kilianVerifyProg V x root ρs response` under `memoize dist` records every opening path
@@ -726,12 +687,10 @@ private theorem allOpeningsQueriedInTrace_of_mem_support_kilianVerifyProg
     AllOpeningsQueriedInTrace (fun _ => h) [] V tr' x ρs response := by
   supp_cases hmem [kilianVerifyProg, run_interpret_bind, run_interpret_pure]
     with ⟨⟨checks, tr₁⟩, hchecks, rfl, rfl⟩
-  have hall := allOpenings_of_mem_support_mapM_kilianCheckProg dist V x root
-    (ρs.zip response) hnodup hsupp hchecks hcons
   rintro ⟨a, opening⟩ ho
-  simp only [kilianOpenings, List.mem_flatMap] at ho
-  obtain ⟨p, hp, ho⟩ := ho
-  exact hall p hp (a, opening) ho
+  obtain ⟨p, hp, ho⟩ := List.mem_flatMap.mp ho
+  exact allOpenings_of_mem_support_mapM_kilianCheckProg dist V x root (ρs.zip response)
+    hnodup hsupp hchecks hcons p hp (a, opening) ho
 
 /-- Any outcome `(true, st')` in the support of `micaliSoundnessProg V L P` under `micaliMemoize`
 must violate `MicaliGoodState V L st'`. -/
@@ -804,13 +763,10 @@ theorem micaliSoundness_bound [DecidableEq α] (V : PCPVerifier α) (L : Set α)
   rw [micaliSoundnessGame_eq_run_micaliMemoize, ← PMF.toOuterMeasure_apply_singleton,
     PMF.toOuterMeasure_map_apply]
   set run := (OracleComp.interpret (micaliMemoize V σ m) (micaliSoundnessProg V L P)).run ([], [])
-  rw [← PMF.toOuterMeasure_apply_inter_support]
-  calc run.toOuterMeasure ((Prod.fst ⁻¹' {true}) ∩ run.support)
-      ≤ run.toOuterMeasure {out | ¬ MicaliGoodState V L out.2} := by
-        refine run.toOuterMeasure.mono fun ⟨res, st'⟩ ⟨hres, hmem⟩ => ?_
-        simp only [Set.mem_preimage, Set.mem_singleton_iff] at hres
-        subst hres
-        exact not_micaliGoodState_of_mem_support_micaliSoundnessProg V L σ m P hmem
+  calc run.toOuterMeasure (Prod.fst ⁻¹' {true})
+      ≤ run.toOuterMeasure {out | ¬ MicaliGoodState V L out.2} :=
+        run.toOuterMeasure_mono fun ⟨_, _⟩ ⟨hres, hmem⟩ =>
+          not_micaliGoodState_of_mem_support_micaliSoundnessProg V L σ m P (hres ▸ hmem)
     _ ≤ ((t_FS + 1 : ℕ) : ℝ≥0∞) * (1 / 2) ^ m +
           (Q_MT : ℝ≥0∞) * (((3 * Q_MT + (t_FS + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
         toOuterMeasure_run_micaliMemoize_not_goodState_le V L σ m hsound hMT
@@ -860,21 +816,11 @@ theorem micaliProofBits_micaliProvePure_le {hTree : List Bool → List Bool}
   set H : List Bool → List Bool → List Bool := fun k y =>
     if k.length = σ then hTree y else List.replicate k.length false
   set k₀ : List Bool := List.replicate σ false
-  have hk₀ : k₀.length = σ := List.length_replicate
-  have hH_eq : H k₀ = hTree := by
-    funext y
-    simp [H, hk₀]
-  have hlenH : ∀ k y, (H k y).length = k.length := by
-    intro k y
-    by_cases hk : k.length = σ
-    · simp [H, hk, hlen y]
-    · simp [H, hk]
-  have hparents : merkleParents (fun _ => hTree) [] = merkleParents H k₀ := by
-    funext level
-    simp [merkleParents, hH_eq]
-  have hstep_eq : merklePathStep (fun _ => hTree) [] = merklePathStep H k₀ := by
-    funext st
-    simp [merklePathStep, hparents]
+  have hH_eq : H k₀ = hTree := funext fun y => by simp [H, k₀]
+  have hlenH : ∀ k y, (H k y).length = k.length := fun k y => by
+    by_cases hk : k.length = σ <;> simp [H, hk, hlen y]
+  have hstep_eq : merklePathStep (fun _ => hTree) [] = merklePathStep H k₀ :=
+    funext fun _ => by simp [merklePathStep, merkleParents, hH_eq]
   have hrespond (ρs : List (List Bool)) :
       kilianRespond (fun _ => hTree) V [] x table ρs = kilianRespond H V k₀ x table ρs := by
     simp [kilianRespond, kilianOpen, merklePath, merkleLeafLevel, hstep_eq, hH_eq]
@@ -884,12 +830,10 @@ theorem micaliProofBits_micaliProvePure_le {hTree : List Bool → List Bool}
   have hdepth : (hFS (x, kilianCommit (fun _ => hTree) V [] x table)).length *
       (q * (1 + kilianDepth V x * k₀.length)) ≤
       m * (q * (1 + (V.coins x + Nat.clog 2 q) * σ)) := by
-    rw [hm, hk₀]
+    rw [hm, List.length_replicate]
     gcongr
     exact kilianDepth_le hq
-  unfold micaliProofBits micaliProvePure
-  dsimp only
-  rw [hrespond]
+  simp only [micaliProofBits, micaliProvePure, hrespond]
   omega
 
 /-- **Polylogarithmic Micali proof size**: for a verifier with at most `c * (log₂ |enc x| + 1)`
@@ -909,20 +853,14 @@ theorem micaliProofBits_micaliProvePure_le_log {enc : α ↪ List Bool} {c : ℕ
   set ℓ := Nat.log 2 (enc x).length + 1
   set L := Nat.clog 2 q
   have hℓ : 1 ≤ ℓ := Nat.le_add_left 1 _
-  refine (micaliProofBits_micaliProvePure_le hlen hm hρs hq).trans ?_
   have hstep : σ + m * (q * (1 + (V.coins x + L) * σ)) ≤
-      σ + m * (q * (1 + (c * ℓ + L) * σ)) := by
-    gcongr
-  refine hstep.trans ?_
+      σ + m * (q * (1 + (c * ℓ + L) * σ)) := by gcongr
+  refine ((micaliProofBits_micaliProvePure_le hlen hm hρs hq).trans hstep).trans ?_
   have hms : m * σ ≤ (σ + m + 1) ^ 2 := by nlinarith
-  have h₁ : σ ≤ (σ + m + 1) ^ 2 * ℓ := by nlinarith
-  have h₂ : m ≤ (σ + m + 1) ^ 2 * ℓ := by nlinarith
-  have h₃ : m * σ * ℓ ≤ (σ + m + 1) ^ 2 * ℓ := Nat.mul_le_mul_right ℓ hms
-  have h₄ : m * σ ≤ (σ + m + 1) ^ 2 * ℓ := by nlinarith [hms, hℓ]
-  have e₁ := Nat.mul_le_mul_left q h₂
-  have e₂ := Nat.mul_le_mul_left (q * c) h₃
-  have e₃ := Nat.mul_le_mul_left (q * L) h₄
-  nlinarith
+  have hmℓ : m ≤ (σ + m + 1) ^ 2 * ℓ := by nlinarith
+  have h₄ : m * σ ≤ (σ + m + 1) ^ 2 * ℓ := by nlinarith
+  nlinarith [Nat.mul_le_mul_left q hmℓ,
+    Nat.mul_le_mul_left (q * c) (Nat.mul_le_mul_right ℓ hms), Nat.mul_le_mul_left (q * L) h₄]
 
 /-- **Micali's CS Proofs for arbitrary NP relations in the Random Oracle Model**
 ([Micali2000]; compare [ChiesaYogev2024], Construction 21.1.1 and Theorem 21.2.1): every NP relation
@@ -960,9 +898,8 @@ theorem exists_micaliCSProof_of_npRelation [DecidableEq α] {enc : α ↪ List B
           micaliProofBits (micaliProvePure hTree hFS V x table) ≤
             C * (σ + m + 1) ^ 2 * (Nat.log 2 (enc x).length + 1) := by
   obtain ⟨V, compile, c, d, hV, hpcp, hcompile, hacc⟩ := exists_pcpVerifier_of_npRelation enc R
-  have hq : ∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d := by
-    intro x ρ hρ
-    simpa using hpcp.length_queries_le x ρ hρ
+  have hq (x : α) (ρ : List Bool) (hρ : ρ.length = V.coins x) : (V.queries (x, ρ)).length ≤ d :=
+    by simpa using hpcp.length_queries_le x ρ hρ
   exact ⟨V, compile, c, d, hV, hpcp.coins_le, hq, hcompile, hpcp.mem_iff_exists_tableVerifier,
     hacc, fun x w hw σ m => micaliHonestGame_eq_pure_true V (hacc x w hw) σ m,
     fun P t_FS Q_MT σ m hFS hMT => micaliSoundness_bound V R.language σ m hpcp.sound hFS hMT,

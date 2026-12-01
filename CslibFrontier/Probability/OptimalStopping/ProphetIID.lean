@@ -13,6 +13,8 @@ import CslibFrontier.Probability.PMF.TailQuantile
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Probability.ProbabilityMassFunction.Constructions
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.SupportTsum
+import Mathlib.Algebra.Ring.GeomSum
 
 /-!
 # The i.i.d. prophet inequality with one randomized threshold
@@ -72,6 +74,7 @@ public section
 
 namespace Cslib.Probability.OptimalStopping.Prophet
 
+open Cslib.Probability.PMF (tsum_mul_const)
 open scoped ENNReal NNReal
 open Set
 
@@ -126,7 +129,7 @@ theorem tsum_withCoin_mul (coin : PMF Bool) (μ : PMF ℝ≥0) (f : ℝ≥0 × B
   rw [Cslib.Probability.PMF.tsum_bind_mul]
   refine tsum_congr fun x => ?_
   rw [Cslib.Probability.PMF.tsum_bind_mul, tsum_fintype, Fintype.sum_bool]
-  simp only [tsum_pure_mul]
+  simp only [Cslib.Probability.PMF.tsum_pure_mul]
 
 private theorem tsum_withCoin_mul_fst (coin : PMF Bool) (μ : PMF ℝ≥0) (g : ℝ≥0 → ℝ≥0∞) :
     ∑' o, withCoin coin μ o * g o.1 = ∑' x, μ x * g x := by
@@ -177,10 +180,7 @@ private theorem accept_value_eq (τ : ℝ≥0) (o : ℝ≥0 × Bool) :
 
 private theorem geom_step (A R : ℝ≥0∞) (n : ℕ) :
     A + R * (A * ∑ i ∈ Finset.range n, R ^ i) = A * ∑ i ∈ Finset.range (n + 1), R ^ i := by
-  rw [Finset.sum_range_succ', mul_add, pow_zero, mul_one, Finset.mul_sum, Finset.mul_sum,
-    Finset.mul_sum, add_comm A]
-  congr 1
-  exact Finset.sum_congr rfl fun i _ => by ring
+  rw [geom_sum_succ]; ring
 
 private theorem tsum_tiePayoff_replicate (τ : ℝ≥0) (ν : PMF (ℝ≥0 × Bool)) : ∀ n : ℕ,
     ∑' os, jointLaw (List.replicate n ν) os * tiePayoff τ os =
@@ -192,18 +192,16 @@ private theorem tsum_tiePayoff_replicate (τ : ℝ≥0) (ν : PMF (ℝ≥0 × Bo
         ← tsum_tiePayoff_replicate τ ν n, ← ENNReal.tsum_mul_right, ← tsum_add]
       refine tsum_congr fun o => ?_
       by_cases h : tieAccept τ o = true
-      · simp only [tiePayoff, h, ↓reduceIte, tsum_pmf_mul_const, mul_zero, zero_mul, add_zero]
+      · simp only [tiePayoff, h, ↓reduceIte, tsum_mul_const, mul_zero, zero_mul, add_zero]
       · have h' : tieAccept τ o = false := by simpa using h
         simp only [tiePayoff, h', Bool.false_eq_true, ↓reduceIte, mul_one, zero_add, mul_zero]
 
-private theorem geom_identity {p r : ℝ≥0∞} (h : p + r = 1) : ∀ n : ℕ,
-    p * ∑ i ∈ Finset.range n, r ^ i + r ^ n = 1
-  | 0 => by simp
-  | n + 1 => by
-      calc p * ∑ i ∈ Finset.range (n + 1), r ^ i + r ^ (n + 1)
-          = p * ∑ i ∈ Finset.range n, r ^ i + r ^ n * (p + r) := by
-            rw [Finset.sum_range_succ, pow_succ]; ring
-        _ = 1 := by rw [h, mul_one, geom_identity h n]
+private theorem geom_identity {p r : ℝ≥0∞} (h : p + r = 1) (n : ℕ) :
+    p * ∑ i ∈ Finset.range n, r ^ i + r ^ n = 1 := by
+  have hgeom := (Commute.all p r).geom_sum₂_mul_add n
+  simp only [h, one_pow, one_mul] at hgeom
+  rw [mul_comm p, ← Finset.sum_range_reflect]
+  exact hgeom
 
 /-- **The i.i.d. prophet inequality with one randomized threshold.** If `tieRule τ`, with a
 tie-breaking coin, accepts each of `n` i.i.d. values with probability `1/n`, it collects at
@@ -331,23 +329,19 @@ private theorem tsum_tiePayoff_le_valueFrom (τ : ℝ≥0) (coin : PMF Bool) :
       refine tsum_le_tsum fun x => ?_
       gcongr μ x * ?_
       have hstop : ∑' xs, jointLaw laws xs * reward (x :: past) xs = x :=
-        tsum_pmf_mul_const _ _
+        tsum_mul_const _ _
       have hle : ∀ b, ∑' os, jointLaw (laws.map (withCoin coin)) os * tiePayoff τ ((x, b) :: os) ≤
           max (∑' xs, jointLaw laws xs * reward (x :: past) xs)
             (valueFrom reward laws (x :: past)) := by
         intro b
         by_cases h : tieAccept τ (x, b) = true
-        · simp only [tiePayoff, h, ↓reduceIte, tsum_pmf_mul_const]
+        · simp only [tiePayoff, h, ↓reduceIte, tsum_mul_const]
           exact hstop.symm.le.trans (le_max_left _ _)
         · have h' : tieAccept τ (x, b) = false := by simpa using h
           simp only [tiePayoff, h', Bool.false_eq_true, ↓reduceIte]
           exact (tsum_tiePayoff_le_valueFrom τ coin laws (x :: past)).trans (le_max_right _ _)
-      calc coin true * _ + coin false * _
-          ≤ coin true * max (∑' xs, jointLaw laws xs * reward (x :: past) xs)
-              (valueFrom reward laws (x :: past)) +
-            coin false * max (∑' xs, jointLaw laws xs * reward (x :: past) xs)
-              (valueFrom reward laws (x :: past)) := by gcongr <;> exact hle _
-        _ = _ := by rw [← add_mul, PMF.apply_true_add_apply_false, one_mul]
+      simpa only [tsum_bool, add_comm] using
+        Cslib.Probability.PMF.tsum_mul_le_of_forall_le coin hle
 
 /-- A randomized threshold collects no more than the optimal deterministic gambler. -/
 theorem tieExpectedReward_le_valueFrom (τ : ℝ≥0) (coin : PMF Bool) (laws : List (PMF ℝ≥0)) :

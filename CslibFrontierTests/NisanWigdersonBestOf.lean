@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 import CslibFrontier.MachineLearning.UniformLearning.NisanWigderson.BestOf
 import Mathlib.Analysis.Complex.ExponentialBounds
 
-/-! Carmosino–Impagliazzo–Kabanets–Kolokolova Theorem 2.11 in library form, on the design of two
+/-! Query-count and hypothesis-size step toward Carmosino–Impagliazzo–Kabanets–Kolokolova
+Theorem 2.11 (not Theorem 2.11 itself; running time is not certified), on the design of two
 disjoint singletons: a dense test that avoids the generator of the constant function `false`
 yields, with `8` runs and `1000` sample points, a learner with error `1 / 2 - 3 / 32` and
 confidence `1 / 2`. -/

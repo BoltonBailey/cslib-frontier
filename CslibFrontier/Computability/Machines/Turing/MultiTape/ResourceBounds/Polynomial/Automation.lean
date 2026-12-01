@@ -57,9 +57,6 @@ the last one to `CslibFrontier.Computability`):
   `MultiTape.Complexity.PolyTime.Basic` imports;
 * `ComputableInPolyTime` with `encUnary` output, the value: `MultiTape.Internal.PolyTimeLoops`,
   which `MultiTape.Complexity.PolyTime.Fold` imports;
-* `encList` output or `PolyBounded` length, the element count `(f a).length`:
-  `MultiTape.Complexity.Lists`, which `MultiTape.Complexity.PolyTime.List` and
-  `MultiTape.Encodings.Length` import;
 * `ComputableInPolySpace`: `MultiTape.Complexity.PolySpace.Plain`;
 * `ComputableInLogSpace`: `MultiTape.Complexity.LogSpace`;
 * `DegreeBounded`: `MultiTape.ResourceBounds.Degree`;
@@ -251,13 +248,6 @@ def certificateLemmas : List CertificateLemma :=
      head := `Cslib.GenericRAM.NativeCertificate.IsPolynomial
      module := `CslibFrontier.Computability.GenericRAM.Native.Certificate }]
 
-/-- The lemma bounding `l.length` by `(encList enc l).length`, used to derive element-count leaves
-from `encList` length bounds when `MultiTape.Complexity.Lists` is imported. -/
-def encListLemma : CertificateLemma :=
-  { name := `Turing.MultiTapeTM.length_le_length_encList
-    head := ``Turing.MultiTapeTM.PolyBounded
-    module := `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists }
-
 /-- The facts available to `growth_poly`. -/
 private structure Facts where
   /-- Proofs of `PolyBounded size v`, paired with whether they may serve as the outer function in
@@ -343,11 +333,11 @@ private def normalizeFact (ty : Expr) : CoreM Expr := do
 
 /-- Primitive encodings whose structure is handled directly rather than through `_apply`. -/
 private def isPrimitiveEnc (c : Name) : Bool :=
-  c == `Turing.MultiTapeTM.encPair || c == `Turing.MultiTapeTM.encList ||
+  c == `Cslib.Encoding.encProd || c == `Cslib.Encoding.encList ||
   c == `Turing.MultiTapeTM.encUnary || c == `Turing.MultiTapeTM.encBits ||
-  c == `Turing.MultiTapeTM.encFramed || c == `Turing.MultiTapeTM.encNat ||
-  c == `Turing.MultiTapeTM.encBool || c == `Turing.MultiTapeTM.encUnit ||
-  c == `Turing.MultiTapeTM.encOption || c == `Turing.MultiTapeTM.encSum
+  c == `Cslib.Encoding.encDelimited || c == `Cslib.Encoding.encNat ||
+  c == `Cslib.Encoding.encBool || c == `Cslib.Encoding.encSubsingleton ||
+  c == `Turing.MultiTapeTM.encOption || c == `Cslib.Encoding.encSum
 
 /-- If `enc` is an `enc_structure`-style encoding whose `<name>_apply` theorem rewrites
 `enc val` to `eFields fieldsTuple` (another `DFunLike.coe` application), return
@@ -421,17 +411,14 @@ private partial def decomposeEncBound (facts : Facts) (origPf pf size u : Expr) 
         let facts := { facts with bounds := facts.bounds.push (pfSub, allowComp && !isIdFn subU) }
         if recurse then decomposeEncBound facts origPf pfSub size subU (depth - 1) allowComp
         else return facts
-      if encWhnf.isAppOfArity `Turing.MultiTapeTM.encList 2 then
-        unless env.contains encListLemma.name do
-          if facts.unused.any fun (pf', l') => pf' == origPf && l'.name == encListLemma.name then
-            return facts
-          return { facts with unused := facts.unused.push (origPf, encListLemma) }
+      if encWhnf.isAppOfArity `Cslib.Encoding.encList 2 then
         let elemTy := encWhnf.getArg! 0
         let innerEnc := encWhnf.getArg! 1
         return ← pushSub facts
           (← mkAppOptM ``List.length #[some elemTy, some val])
-          (← mkAppOptM encListLemma.name #[some elemTy, some innerEnc, some val]) false
-      if encWhnf.isAppOfArity `Turing.MultiTapeTM.encPair 4 then
+          (← mkAppOptM `Cslib.Encoding.length_le_length_encList
+            #[some elemTy, some innerEnc, some val]) false
+      if encWhnf.isAppOfArity `Cslib.Encoding.encProd 4 then
         unless env.contains `Turing.MultiTapeTM.length_le_encPair_left &&
             env.contains `Turing.MultiTapeTM.length_le_encPair_right do
           return facts
@@ -651,23 +638,22 @@ private def encLengthBound? (body : Expr) : MetaM (Option (Expr × Expr)) := do
   let encWhnf ← withReducible (whnf (← zetaHead (xs.getArg! 4)))
   let arg := xs.getArg! 5
   let env ← getEnv
-  if encWhnf.isAppOfArity `Turing.MultiTapeTM.encPair 4 &&
-      env.contains `Turing.MultiTapeTM.length_encPair then
-    return ← fromEq (← mkAppOptM `Turing.MultiTapeTM.length_encPair
+  if encWhnf.isAppOfArity `Cslib.Encoding.encProd 4 &&
+      env.contains `Cslib.Encoding.length_encProd then
+    return ← fromEq (← mkAppOptM `Cslib.Encoding.length_encProd
       #[some (encWhnf.getArg! 0), some (encWhnf.getArg! 1),
         some (encWhnf.getArg! 2), some (encWhnf.getArg! 3), some arg])
   if encWhnf.isConstOf `Turing.MultiTapeTM.encUnary &&
       env.contains `Turing.MultiTapeTM.encUnary_apply then
     return ← fromEq (← mkAppOptM ``List.length_replicate
       #[some (mkConst ``Bool), some arg, some (mkConst ``Bool.true)])
-  if encWhnf.isConstOf `Turing.MultiTapeTM.encBool &&
-      env.contains `Turing.MultiTapeTM.encBool_apply then
+  if encWhnf.isConstOf `Cslib.Encoding.encBool then
     return ← fromEq (← mkAppOptM ``List.length_singleton #[some (mkConst ``Bool), some arg])
   if encWhnf.isConstOf `Turing.MultiTapeTM.encBits &&
       env.contains `Turing.MultiTapeTM.encBits_apply then
     let rhs ← mkAppM ``List.length #[arg]
     return some (rhs, ← mkAppM ``Nat.le_refl #[rhs])
-  if encWhnf.isConstOf `Turing.MultiTapeTM.encNat then
+  if encWhnf.isConstOf `Cslib.Encoding.encNat then
     if env.contains `Turing.MultiTapeTM.length_encNat_le_self then
       return some (arg, ← mkAppM `Turing.MultiTapeTM.length_encNat_le_self #[arg])
     if env.contains `Turing.MultiTapeTM.length_encNat_le_log2 then

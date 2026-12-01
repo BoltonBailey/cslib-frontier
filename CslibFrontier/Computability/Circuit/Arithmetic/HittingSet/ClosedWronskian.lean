@@ -127,17 +127,10 @@ private theorem trace_pderivRestrict [Module.Finite F V] (i : Fin n) :
   rw [Module.End.isNilpotent_iff_of_finite]
   intro v
   refine ⟨(v : MvPolynomial (Fin n) F).totalDegree + 1, Subtype.ext ?_⟩
-  have hiter : ∀ (k : ℕ) (u : V), (((pderivRestrict hV i) ^ k) u : MvPolynomial (Fin n) F) =
-      (MvPolynomial.pderiv i)^[k] u := by
-    intro k
-    induction k with
-    | zero => intro u; rfl
-    | succ k ih =>
-      intro u
-      rw [pow_succ, mul_apply_eq_comp, ih, Function.iterate_succ_apply]
-      rfl
-  rw [hiter, Submodule.coe_zero]
-  exact MvPolynomial.iterate_pderiv_eq_zero i (Nat.lt_succ_self _)
+  have h : Function.Semiconj (fun u : V => (u : MvPolynomial (Fin n) F))
+      (pderivRestrict hV i) (MvPolynomial.pderiv i) := fun _ => rfl
+  rw [pow_apply_eq_iterate, Submodule.coe_zero]
+  exact (h.iterate_right _ v).trans (MvPolynomial.iterate_pderiv_eq_zero i (Nat.lt_succ_self _))
 
 include hV in
 /-- The `D`-Wronskian of a basis of a derivative-closed space is a polynomial in `t` alone, of
@@ -185,9 +178,8 @@ theorem exists_wronskian_eq_C [Module.Finite F V] {r : ℕ} (g : Module.Basis (F
       refine sum_congr rfl fun k _ => ?_
       rw [smul_eq_mul, map_smul, hiter, Algebra.smul_def]
       rfl
-    have hdet := Derivation.map_det (MvPolynomial.pderiv i :
-      Derivation F[X] (MvPolynomial (Fin n) F[X]) (MvPolynomial (Fin n) F[X])) M
-    rw [hdet]
+    rw [Derivation.map_det (MvPolynomial.pderiv i :
+      Derivation F[X] (MvPolynomial (Fin n) F[X]) (MvPolynomial (Fin n) F[X])) M]
     have hcol (j : Fin r) : (M.updateCol j fun m => MvPolynomial.pderiv i (M m j)).det =
         algebraMap F (MvPolynomial (Fin n) F[X]) (T j j) * M.det := by
       have h := det_updateCol_sum M j fun k => algebraMap F (MvPolynomial (Fin n) F[X]) (T k j)
@@ -195,10 +187,8 @@ theorem exists_wronskian_eq_C [Module.Finite F V] {r : ℕ} (g : Module.Basis (F
       rw [← h]
       exact congrArg det (congrArg (M.updateCol j) (funext fun m => hlin m j))
     rw [sum_congr rfl fun j _ => hcol j, ← sum_mul, ← map_sum]
-    have htr : ∑ j, T j j = 0 := by
-      have h := LinearMap.trace_eq_matrix_trace F g (pderivRestrict hV i)
-      rw [trace_pderivRestrict hV i] at h
-      exact h.symm
+    have htr : ∑ j, T j j = 0 := (LinearMap.trace_eq_matrix_trace F g _).symm.trans
+      (trace_pderivRestrict hV i)
     rw [htr, map_zero, zero_mul]
   refine ⟨MvPolynomial.constantCoeff M.det, ?_, MvPolynomial.eq_C_of_pderiv_eq_zero hpd⟩
   -- the constant coefficient is a determinant over `F[X]`
@@ -206,7 +196,7 @@ theorem exists_wronskian_eq_C [Module.Finite F V] {r : ℕ} (g : Module.Basis (F
   refine (natDegree_det_le _ (fun m : Fin r => (m : ℕ) * n) fun m j => ?_).trans ?_
   · exact natDegree_coeff_iterate_logDeriv_le (g j : MvPolynomial (Fin n) F) m 0
   · calc ∑ m : Fin r, (m : ℕ) * n ≤ ∑ _m : Fin r, r * n :=
-          sum_le_sum fun m _ => Nat.mul_le_mul_right n m.2.le
+          sum_le_sum fun m _ => Nat.mul_le_mul_right n m.isLt.le
       _ = n * r ^ 2 := by simp; ring
 
 end Cslib.Circuits.Arithmetic

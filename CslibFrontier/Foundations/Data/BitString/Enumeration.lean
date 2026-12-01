@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Xuyang Peng, Matthew Doty. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Xuyang Peng, Matthew Doty
 -/
 
 module
@@ -20,12 +20,15 @@ be polynomial in `n`.
 ## Main definitions
 
 * `Cslib.BitString.enum`: enumerate bit strings by prepending both bits to every shorter string.
-* `Cslib.BitString.enumList`: the same enumeration as ordinary lists of bits.
+* `Cslib.BitString.enumList`: the same enumeration as ordinary lists of bits, by list recursion
+  (`Cslib.BitString.enumList_eq_map_ofFn`).
 
 ## Main results
 
 * `Cslib.BitString.mem_enum`, `Cslib.BitString.length_enum`, `Cslib.BitString.nodup_enum`:
-  the enumeration contains each bit string exactly once and has `2 ^ n` entries.
+  the enumeration contains each bit string exactly once and has `2 ^ n` entries; likewise
+  `Cslib.BitString.mem_enumList`, `Cslib.BitString.length_enumList`,
+  `Cslib.BitString.nodup_enumList` for the word enumeration.
 * `Cslib.BitString.enum_eq_ofFn`, `Cslib.BitString.enumList_eq_ofFn`: the enumeration lists the
   bit strings in the order of their numbers `Cslib.BitString.equivFin`.
 
@@ -68,8 +71,13 @@ theorem nodup_enum (k : ℕ) : (enum k).Nodup := by
   rw [hall]
   simp [BitString]
 
-/-- The binary enumeration represented by ordinary lists, in the same order. -/
-def enumList (count : ℕ) : List (List Bool) := (enum count).map List.ofFn
+/-- The binary enumeration represented by ordinary lists, in the same order as `enum`
+(`enumList_eq_map_ofFn`): `enumList (count + 1)` puts `false` and then `true` in front of each
+word of `enumList count`. The recursion is on lists, not on `Fin` functions, so that
+`decide +kernel` evaluates it directly. -/
+def enumList : ℕ → List (List Bool)
+  | 0 => [[]]
+  | count + 1 => (enumList count).flatMap fun word => [false :: word, true :: word]
 
 /-- The only word of length `0` is the empty list. -/
 @[simp] theorem enumList_zero : enumList 0 = [[]] := rfl
@@ -77,24 +85,36 @@ def enumList (count : ℕ) : List (List Bool) := (enum count).map List.ofFn
 /-- Extend every shorter string by both possible first bits. -/
 theorem enumList_succ (count : ℕ) :
     enumList (count + 1) =
-      (enumList count).flatMap (fun word => [false :: word, true :: word]) := by
-  simp [enumList, enum, List.map_flatMap, List.flatMap_map]
+      (enumList count).flatMap (fun word => [false :: word, true :: word]) := rfl
+
+/-- **The word enumeration is `enum` read as lists**, in the same order. -/
+theorem enumList_eq_map_ofFn (count : ℕ) : enumList count = (enum count).map List.ofFn := by
+  induction count with
+  | zero => rfl
+  | succ count ih =>
+    simp [enumList_succ, ih, enum, List.map_flatMap, List.flatMap_map]
+
+/-- Each word occurs exactly once. -/
+theorem nodup_enumList (count : ℕ) : (enumList count).Nodup := by
+  rw [enumList_eq_map_ofFn]
+  exact (nodup_enum count).map List.ofFn_injective
 
 /-- The word enumeration has the same size as the finite-string enumeration. -/
 @[simp] theorem length_enumList (count : ℕ) : (enumList count).length = 2 ^ count := by
-  simp [enumList]
+  simp [enumList_eq_map_ofFn]
 
 /-- Counting an output predicate over the enumeration equals its finite witness cardinality. -/
 theorem countP_enumList (n : ℕ) (verdict : List Bool → Bool) :
     (enumList n).countP verdict =
       (Finset.univ.filter fun word : BitString n => verdict (List.ofFn word)).card := by
   have hall : (enum n).toFinset = Finset.univ := by ext; simp
-  simpa [enumList, List.countP_map, Function.comp_def, hall] using
+  simpa [enumList_eq_map_ofFn, List.countP_map, Function.comp_def, hall] using
     ((nodup_enum n).card_eq_countP (P := fun word => verdict (List.ofFn word))).symm
 
 /-- Every enumerated word has the requested width. -/
 theorem length_of_mem_enumList {count : ℕ} {word : List Bool}
     (hword : word ∈ enumList count) : word.length = count := by
+  rw [enumList_eq_map_ofFn] at hword
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp hword
   simp
 
@@ -104,6 +124,7 @@ theorem length_of_mem_enumList {count : ℕ} {word : List Bool}
   refine ⟨length_of_mem_enumList, ?_⟩
   intro h
   subst count
+  rw [enumList_eq_map_ofFn]
   exact List.mem_map.mpr ⟨word.get, mem_enum _ _, List.ofFn_get word⟩
 
 /-- **The enumeration is in the order of `equivFin`**: binary order, least significant bit
@@ -128,7 +149,7 @@ theorem enum_eq_ofFn (k : ℕ) : enum k = List.ofFn (equivFin k).symm := by
 /-- The word enumeration lists the bits of the strings in the order of `equivFin`. -/
 theorem enumList_eq_ofFn (k : ℕ) :
     enumList k = List.ofFn fun i => List.ofFn ((equivFin k).symm i) := by
-  rw [enumList, enum_eq_ofFn, List.map_ofFn]
+  rw [enumList_eq_map_ofFn, enum_eq_ofFn, List.map_ofFn]
   rfl
 
 end Cslib.BitString

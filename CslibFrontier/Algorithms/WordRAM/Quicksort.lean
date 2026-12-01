@@ -570,8 +570,7 @@ theorem swapCells_exec {w : ℕ} {a b v1 v2 : Fin 16} {x : Data 16}
       ⟨Function.update (Function.update x.regs v1 (x.mem (x.regs a))) v2 (x.mem (x.regs b)),
         swapMem x.mem (x.regs a) (x.regs b)⟩ 4 := by
   refine WP.Exact.exec ?_
-  unfold swapCells
-  wram_exec [ha1, hb1, ha2, hb2, hv]
+  wram_exec [swapCells, ha1, hb1, ha2, hb2, hv]
   rfl
 
 /-- Dutch National Flag 3-way partition loop invariant on `[lo, hi)`. -/
@@ -618,19 +617,19 @@ private theorem PartInv.of_swap {w vlo vhi vpiv p q : ℕ} {mem₀ : ℕ → ℕ
     PartInv w vlo vhi vpiv mem₀ y :=
   ⟨hone, hlo, hhi, hpiv, hI.fits_hi, h1, h2, h3, h4,
     hmem ▸ (memSlice_swap_perm hp hq x.mem).trans hI.perm,
-    hmem ▸ by simpa only [Finset.union_idempotent] using
+    hmem ▸ by simpa only [Finset.union_self] using
       hI.modifies.trans (modifies_swapMem hp hq x.mem),
     hmem ▸ hlt, hmem ▸ heq, hmem ▸ hgt⟩
 
-private theorem partStep_spec {w vlo vhi vpiv : ℕ} {mem₀ : ℕ → ℕ} {x : Data 16}
+/-- One partition step preserves the partition invariant and shrinks the unknown interval. -/
+theorem partStep_spec {w vlo vhi vpiv : ℕ} {mem₀ : ℕ → ℕ} {x : Data 16}
     (hI : PartInv w vlo vhi vpiv mem₀ x) (hcg : x.regs cur < x.regs gt) :
     ∃ y, ExecWithin w partStep x y 9 ∧
       PartInv w vlo vhi vpiv mem₀ y ∧ y.regs gt - y.regs cur < x.regs gt - x.regs cur := by
   have h1 := hI.lo_le_lt; have h2 := hI.lt_le_cur; have h3 := hI.gt_le_hi
   have hfit (v : ℕ) (hv : v ≤ vhi) : Fits w v := hI.fits_hi.of_le hv
   refine WP.exists_execWithin ?_
-  unfold partStep swapCells
-  wram_exec [hI.piv_eq, hI.one_eq, hfit]
+  wram_exec [partStep, swapCells, hI.piv_eq, hI.one_eq, hfit]
   · refine ⟨hI.of_swap (p := x.regs lt) (q := x.regs cur) rfl ⟨by omega, by omega⟩
       ⟨by omega, by omega⟩ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_, ?_⟩
     all_goals wram_simp [hI.one_eq, hI.lo_eq, hI.hi_eq, hI.piv_eq]
@@ -766,7 +765,8 @@ private theorem validStack_push_if {n a b : ℕ} {S : List (ℕ × ℕ)} (hS : V
       rw [List.mem_singleton] at hq; subst hq; exact hdisj p hp
   · exact hS
 
-private theorem validStack_push_children {n vlo vlt vgt vhi : ℕ} {S₀ : List (ℕ × ℕ)}
+/-- Replacing the top range with its two nontrivial strict children preserves validity. -/
+theorem validStack_push_children {n vlo vlt vgt vhi : ℕ} {S₀ : List (ℕ × ℕ)}
     (hS : ValidStack n (S₀ ++ [(vlo, vhi)]))
     (hb : vlo ≤ vlt ∧ vlt < vgt ∧ vgt ≤ vhi) :
     let S₁ := if vlo + 2 ≤ vlt then S₀ ++ [(vlo, vlt)] else S₀
@@ -809,7 +809,8 @@ private theorem noExternalInversions_in_range {vlo vlt vgt vhi vpiv i j : ℕ}
       · have := heq_z i hi_ge_lt hi_eq; have := hgt_z j hj_gt hhi; omega
     · exact absurd ⟨hi_gt, hhi⟩ (hno (vgt, vhi) (by simp [show vgt + 2 ≤ vhi by omega]))
 
-private theorem noExternalInversions_after_partition {n vlo vlt vgt vhi vpiv : ℕ}
+/-- Partitioning a pending range creates no inversions outside its two pending children. -/
+theorem noExternalInversions_after_partition {n vlo vlt vgt vhi vpiv : ℕ}
     {S₀ : List (ℕ × ℕ)} {mem₀ mem₁ : ℕ → ℕ}
     (hS : ValidStack n (S₀ ++ [(vlo, vhi)]))
     (hinv₀ : NoExternalInversions n mem₀ (S₀ ++ [(vlo, vhi)]))
@@ -854,7 +855,8 @@ private theorem noExternalInversions_after_partition {n vlo vlt vgt vhi vpiv : �
         · exact hno p (by dsimp only [S₂, S₁]; split_ifs <;> simp [hp₀])
         · rw [List.mem_singleton.mp hp_last]; omega
 
-private theorem perm_full_of_subslice {n vlo vhi : ℕ} {mem₀ mem₁ : ℕ → ℕ}
+/-- A permutation inside a framed subrange preserves the permutation of the full input. -/
+theorem perm_full_of_subslice {n vlo vhi : ℕ} {mem₀ mem₁ : ℕ → ℕ}
     (hb : 1 ≤ vlo ∧ vlo ≤ vhi ∧ vhi ≤ n + 1)
     (hsub : (memSlice vlo vhi mem₁).Perm (memSlice vlo vhi mem₀))
     (hmod : Modifies (Finset.Ico vlo vhi) mem₀ mem₁) :
@@ -910,8 +912,7 @@ private theorem partInit_spec {w vlo vhi k : ℕ} {x : Data 16}
       y.regs lt = vlo ∧ y.regs cur = vlo ∧ y.regs gt = vhi := by
   have hfit_k : Fits w (vlo + k) := hfit.of_le (by omega)
   refine WP.exists_execWithin ?_
-  unfold partInit
-  wram_exec [hlo, hhi, htmp, hfit_k]
+  wram_exec [partInit, hlo, hhi, htmp, hfit_k]
   refine ⟨rfl, ⟨?_, ?_, ?_, ?_, hfit, ?_, ?_, ?_, ?_, List.Perm.refl _, Modifies.refl _ _,
       ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
   all_goals wram_simp [hone, hlo, hhi]
@@ -1011,7 +1012,7 @@ theorem partitionAndPush_spec {w : ℕ} {input : List ℕ} {vlo vhi : ℕ} {S₀
   have hread_final : readStack n y = S₂ := hread_y.trans hS₂_eq
   obtain ⟨hno_y, hperm_y, hmod_y'⟩ := outerInv_mem_after_partition hS hinv₀ hperm₀ hmod₀
     ⟨hPart₆.lo_le_lt, hlt_gt, hPart₆.gt_le_hi⟩ hPart₆.perm hPart₆.modifies hPart₆.lt_zone
-    heq_gt hPart₆.gt_zone (by simpa only [Finset.union_idempotent] using hmod₇.trans hmod_y)
+    heq_gt hPart₆.gt_zone (by simpa only [Finset.union_self] using hmod₇.trans hmod_y)
     hS₂_eq.symm
   obtain ⟨t, ht_le, he_all⟩ := (e_init.seq (e_loop.seq (e_push₁.seq e_push₂))).mono
     (show 5 + (11 * (vhi - vlo) + 2 + (8 + 8)) ≤ 11 * (vhi - vlo) + 23 by omega)
@@ -1041,13 +1042,12 @@ private theorem popAndSample_spec {w n k_sp : ℕ} {x : Data 16}
       (∀ r, r ≠ sp → r ≠ lo → r ≠ hi → r ≠ tmp → p.regs r = x.regs r) := by
   intro vlo vhi
   have hfit (v : ℕ) (hv : v ≤ 3 * n + 3) : Fits w v := hfit_all.of_le hv
-  have hpre : ∃ p, Exec w popPrefix x p 7 ∧ p.mem = x.mem ∧ p.regs sp = k_sp ∧
-      p.regs lo = vlo ∧ p.regs hi = vhi ∧ p.regs tmp = vhi - vlo - 1 := by
+  obtain ⟨p, e_pre, hpmem, hsp_p, hlo_p, hhi_p, htmp_p⟩ :
+      ∃ p, Exec w popPrefix x p 7 ∧ p.mem = x.mem ∧ p.regs sp = k_sp ∧
+        p.regs lo = vlo ∧ p.regs hi = vhi ∧ p.regs tmp = vhi - vlo - 1 := by
     refine WP.Exact.exists_exec ?_
-    unfold popPrefix readAt
-    wram_exec [hsp, hone, hsLo, hsHi, hfit]
+    wram_exec [popPrefix, readAt, hsp, hone, hsLo, hsHi, hfit]
     wram_simp [Nat.add_sub_cancel, vlo, vhi]
-  obtain ⟨p, e_pre, hpmem, hsp_p, hlo_p, hhi_p, htmp_p⟩ := hpre
   have hr := ExecRand.rand (B := .standard) (w := w) (dst := tmp) (src := tmp) (x := p)
     (by rw [htmp_p]; exact hfit_all.of_le (by dsimp only [vlo, vhi]; omega))
   rw [htmp_p] at hr
@@ -1096,25 +1096,17 @@ theorem outerBody_spec {w : ℕ} {input : List ℕ} {x : Data 16}
       List.length_range] at h2; omega
   obtain ⟨p, e_pop, hpmem, hsp_p, hlo_p, hhi_p, hfr_p⟩ := popAndSample_spec hsp_succ
     hI.one_eq hI.stackLo_eq hI.stackHi_eq (fits_three_mul_add_three hI.hw) hk_lt_n hp_hi.2.2
-  have hpart_all : ∀ k : Fin (vhi - vlo - 1 + 1),
-      ∃ y t, Exec w partitionAndPush (p.set tmp k.val) y t ∧
-        t ≤ 11 * (vhi - vlo) + 23 ∧ OuterInv w input y ∧
-        let u := memSlice vlo vhi x.mem
-        let m₁ := u.countP (· < u[k.val]'(by have := k.isLt; simp [u]; omega))
-        let m₂ := u.countP (u[k.val]'(by have := k.isLt; simp [u]; omega) < ·)
-        let S₁ := if 2 ≤ m₁ then S₀ ++ [(vlo, vlo + m₁)] else S₀
-        readStack n y = (if 2 ≤ m₂ then S₁ ++ [(vhi - m₂, vhi)] else S₁) := fun k => by
-    have hpres := partitionAndPush_spec (x := p.set tmp k.val) ⟨k.val, by have := k.isLt; omega⟩
+  choose y t hspec using fun k : Fin (vhi - vlo - 1 + 1) =>
+    partitionAndPush_spec (x := p.set tmp k.val) ⟨k.val, by have := k.isLt; omega⟩
       (by simp) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
       (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
       hI.hw (by simp [readStack, hsp_p, hpmem, S₀, n]) hVS
       (by rw [Data.set_mem, hpmem, ← hstack_eq]; exact hI.no_ext_inv)
       (by simpa only [Data.set_mem, hpmem] using hI.perm)
       (by simpa only [Data.set_mem, hpmem] using hI.modifies)
-    simpa only [Data.set_mem, hpmem, vlo, vhi, n] using hpres
-  choose y t hspec using hpart_all
   exact ⟨S₀, vlo, vhi, hstack_eq, hp_hi.2.1, y, t,
-    execRand_seq_det_map e_pop fun k => (hspec k).1, fun k => (hspec k).2⟩
+    execRand_seq_det_map e_pop fun k => (hspec k).1,
+    fun k => by simpa only [Data.set_mem, hpmem, vlo, vhi, n] using (hspec k).2⟩
 
 /-- Quadratic worst-case step potential `∑_{(a,b) ∈ S} 20 * (b - a) ^ 2`. -/
 def stepPotential (n : ℕ) (x : Data 16) : ℕ :=
@@ -1196,10 +1188,8 @@ private theorem outerBody_worstCase_step {w : ℕ} {input : List ℕ} {x : Data 
     obtain ⟨d, hd⟩ : ∃ d, m = d + 2 := ⟨m - 2, by omega⟩
     have hd1 : m - 1 = d + 1 := by omega
     rw [hd1] at this; rw [hd]; nlinarith
-  have hq : 11 * (vhi - vlo) + 33 +
-      (20 * ((memSlice vlo vhi x.mem).countP (· < (memSlice vlo vhi x.mem)[k.val]'hk_lt)) ^ 2 +
-       20 * ((memSlice vlo vhi x.mem).countP ((memSlice vlo vhi x.mem)[k.val]'hk_lt < ·)) ^ 2) ≤
-      20 * (vhi - vlo) ^ 2 := hsq _ _ hm12_le
+  have hq := hsq _ _ hm12_le
+  dsimp only [m] at hq
   simp only [stepPotential, callPotential, hstack, List.map_append, List.sum_append,
     List.map_singleton, List.sum_singleton] at hstep hcall ⊢
   exact ⟨⟨hIy, by omega, by omega⟩, by omega⟩
@@ -1209,7 +1199,8 @@ private theorem list_sum_subCost_nonneg (S : List (ℕ × ℕ)) :
   List.sum_nonneg fun _ hv => by
     obtain ⟨p, -, rfl⟩ := List.mem_map.mp hv; exact subCost_nonneg _
 
-private theorem avg_subCost_pivot_le (u : List ℕ) (hm : 2 ≤ u.length) (base : ℝ) :
+/-- Averaging the charge for one partition and its children is bounded by the parent potential. -/
+theorem avg_subCost_pivot_le (u : List ℕ) (hm : 2 ≤ u.length) (base : ℝ) :
     (∑ k : Fin u.length, (28 * (u.length : ℝ) + base +
       (subCost (u.countP (· < u[k.val])) + subCost (u.countP (u[k.val] < ·))))) /
       (u.length : ℝ) ≤ base + subCost u.length := by
@@ -1318,10 +1309,7 @@ private theorem alloc_stack_spec {w n base : ℕ} {dst : Fin 16} {x : Data 16}
     tauto
   refine ⟨_, he.within.mono (by rw [hlen]), ?_, ?_, ?_, ?_, by rw [hgt, hlen],
     fun r h0 h1 h2 h3 h4 => by simp [h0, h1, h2, h3, h4]⟩
-  · simp [Function.update_of_ne, hdz.symm]
-  · simp [Function.update_of_ne, hdo.symm]
-  · simp [Function.update_of_ne, hdc, hgd.symm, hgt]
-  · simp [Function.update_of_ne, hgt, hlen]
+  all_goals simp [Function.update_of_ne, hdz.symm, hdo.symm, hdc, hgd.symm, hgt, hlen]
 
 /-- `setup` executes deterministically from `Data.init input` within `8 * input.length + 29`
 instructions, establishing `OuterInv` with initial stack `[(1, n + 1)]` (if `2 ≤ n`) or `[]`. -/
@@ -1340,8 +1328,7 @@ theorem setup_spec {w : ℕ} {input : List ℕ} (hw : logWidth 3 input.length �
       OuterInv w input x_init ∧ readStack n x_init = (if 2 ≤ n then [(1, n + 1)] else []) by
     obtain ⟨x_init, ⟨t_s, hts_le, he⟩, hI, hs⟩ := h; exact ⟨x_init, t_s, he, hts_le, hI, hs⟩
   refine WP.exists_execWithin ?_
-  unfold setup
-  wram_exec [hx₀_zero, hx₀_len, hfit]
+  wram_exec [setup, hx₀_zero, hx₀_len, hfit]
   wram_call (alloc_stack_spec (dst := stackLo) (base := n + 1) (n := n) (by decide)
     (by wram_simp) (by wram_simp) (hfit 1 (by omega)) (hfit _ (by omega)))
     with s₄ ⟨hs₄_z, hs₄_o, hs₄_lo, hs₄_gt, hs₄_mem, hs₄_fr⟩

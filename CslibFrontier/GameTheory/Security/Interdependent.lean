@@ -163,11 +163,8 @@ loss `loss i * contagionProb i s`, whereas not investing incurs expected loss
       G.loss i * (G.directProb i + (1 - G.directProb i) * G.contagionProb i s)
 
 @[simp] theorem noContagionProb_update_self (i : ι) (s : ι → Bool) (b : Bool) :
-    G.noContagionProb i (update s i b) = G.noContagionProb i s := by
-  simp only [noContagionProb]
-  congr 1
-  refine filter_congr fun j hj => ?_
-  rw [update_of_ne (ne_of_mem_erase hj)]
+    G.noContagionProb i (update s i b) = G.noContagionProb i s :=
+  prod_congr (filter_congr fun _ hj => by rw [update_of_ne (ne_of_mem_erase hj)]) fun _ _ => rfl
 
 @[simp] theorem contagionProb_update_self (i : ι) (s : ι → Bool) (b : Bool) :
     G.contagionProb i (update s i b) = G.contagionProb i s := by
@@ -206,37 +203,19 @@ theorem isPureNash_toCostGame_iff (s : ι → Bool) :
         (s i = false → G.criticalCost i s ≤ G.investCost i) := by
   refine ⟨fun hN i => ⟨fun hT => ?_, fun hF => ?_⟩, fun h i b => ?_⟩
   · have hle := hN i false
-    have hself : s = update s i true := by
-      ext j; by_cases hj : j = i
-      · subst hj; simpa only [update_self] using hT
-      · simp only [update_of_ne hj]
-    conv_lhs at hle => rw [hself]
+    conv_lhs at hle => rw [← update_eq_self i s, hT]
     linarith [G.cost_update_false_sub_cost_update_true i s]
   · have hle := hN i true
-    have hself : s = update s i false := by
-      ext j; by_cases hj : j = i
-      · subst hj; simpa only [update_self] using hF
-      · simp only [update_of_ne hj]
-    conv_lhs at hle => rw [hself]
+    conv_lhs at hle => rw [← update_eq_self i s, hF]
     linarith [G.cost_update_false_sub_cost_update_true i s]
   · obtain ⟨hT, hF⟩ := h i
-    cases hs : s i
-    · have hself : s = update s i false := by
-        ext j; by_cases hj : j = i
-        · subst hj; simpa only [update_self] using hs
-        · simp only [update_of_ne hj]
-      cases b
-      · rw [← hself]
-      · conv_lhs => rw [hself]
-        linarith [hF hs, G.cost_update_false_sub_cost_update_true i s]
-    · have hself : s = update s i true := by
-        ext j; by_cases hj : j = i
-        · subst hj; simpa only [update_self] using hs
-        · simp only [update_of_ne hj]
-      cases b
-      · conv_lhs => rw [hself]
-        linarith [hT hs, G.cost_update_false_sub_cost_update_true i s]
-      · rw [← hself]
+    cases hs : s i <;> cases b
+    · rw [← hs, update_eq_self]
+    · conv_lhs => rw [← update_eq_self i s, hs]
+      linarith [hF hs, G.cost_update_false_sub_cost_update_true i s]
+    · conv_lhs => rw [← update_eq_self i s, hs]
+      linarith [hT hs, G.cost_update_false_sub_cost_update_true i s]
+    · rw [← hs, update_eq_self]
 
 theorem isPureNash_allTrue_iff :
     G.toCostGame.IsPureNash (fun _ => true) ↔ ∀ i, G.investCost i ≤ G.directProb i * G.loss i := by
@@ -256,6 +235,11 @@ theorem noContagionProb_le_one (h0 : ∀ j i, 0 ≤ G.contagion j i)
     G.noContagionProb i s ≤ 1 :=
   prod_le_one₀ (fun j _ => sub_nonneg.mpr (h1 j i)) fun j _ => sub_le_self 1 (h0 j i)
 
+private theorem contagionProb_nonneg (h0 : ∀ j i, 0 ≤ G.contagion j i)
+    (h1 : ∀ j i, G.contagion j i ≤ 1) (i : ι) (s : ι → Bool) :
+    0 ≤ G.contagionProb i s :=
+  sub_nonneg.mpr (G.noContagionProb_le_one h0 h1 i s)
+
 /-- **Strategic complementarity / supermodularity** ([HealKunreuther2007], §3, p. 8): as more peers
 invest (`s ≤ s'` pointwise in `Bool`), the probability of escaping contagion and the critical
 protection cost `criticalCost i s` increase monotonically. -/
@@ -263,19 +247,10 @@ theorem noContagionProb_mono (h0 : ∀ j i, 0 ≤ G.contagion j i)
     (h1 : ∀ j i, G.contagion j i ≤ 1) (i : ι) :
     Monotone (G.noContagionProb i) := by
   intro s s' hss'
-  simp only [noContagionProb]
-  have hsub : (univ.erase i).filter (fun j => !s' j) ⊆ (univ.erase i).filter (fun j => !s j) := by
-    intro j hj
-    simp only [mem_filter] at hj ⊢
-    refine ⟨hj.1, ?_⟩
-    cases hsj : s j
-    · rfl
-    · have : true ≤ s' j := hsj ▸ hss' j
-      have hs'j : s' j = true := le_antisymm (Bool.le_true _) this
-      simp only [hs'j, Bool.not_true, Bool.false_eq_true, and_false] at hj
-  exact prod_le_prod_of_subset_of_le_one₀ hsub
-    (fun j _ => sub_nonneg.mpr (h1 j i))
-    (fun j _ _ => sub_le_self 1 (h0 j i))
+  refine prod_le_prod_of_subset_of_le_one₀ (fun j hj => ?_)
+    (fun j _ => sub_nonneg.mpr (h1 j i)) (fun j _ _ => sub_le_self 1 (h0 j i))
+  simp only [mem_filter, Bool.not_eq_true'] at hj ⊢
+  exact ⟨hj.1, Bool.eq_false_iff.mpr fun hs => Bool.false_lt_true.not_ge (hs ▸ hj.2 ▸ hss' j)⟩
 
 theorem criticalCost_mono (hp : ∀ i, 0 ≤ G.directProb i) (hL : ∀ i, 0 ≤ G.loss i)
     (h0 : ∀ j i, 0 ≤ G.contagion j i) (h1 : ∀ j i, G.contagion j i ≤ 1) (i : ι) :
@@ -291,24 +266,17 @@ theorem bestResponse_mono (hp : ∀ i, 0 ≤ G.directProb i) (hL : ∀ i, 0 ≤ 
     (h0 : ∀ j i, 0 ≤ G.contagion j i) (h1 : ∀ j i, G.contagion j i ≤ 1) :
     Monotone G.bestResponse := by
   intro s s' hss' i
-  simp only [bestResponse]
   by_cases h : G.investCost i ≤ G.criticalCost i s
-  · have h' : G.investCost i ≤ G.criticalCost i s' :=
-      h.trans (G.criticalCost_mono hp hL h0 h1 i hss')
-    simp only [h, h', decide_true, le_rfl]
-  · simp only [h, decide_false, Bool.false_le]
+  · simp [bestResponse, h, h.trans (G.criticalCost_mono hp hL h0 h1 i hss')]
+  · simp [bestResponse, h]
 
 theorem isPureNash_of_bestResponse_eq {s : ι → Bool} (hfp : G.bestResponse s = s) :
     G.toCostGame.IsPureNash s := by
   rw [G.isPureNash_toCostGame_iff]
   intro i
-  have hi := congrFun hfp i
-  simp only [bestResponse] at hi
-  refine ⟨fun hT => ?_, fun hF => ?_⟩
-  · rw [hT, decide_eq_true_eq] at hi
-    exact hi
-  · rw [hF, decide_eq_false_iff_not] at hi
-    exact le_of_lt (lt_of_not_ge hi)
+  have hi : decide (G.investCost i ≤ G.criticalCost i s) = s i := congrFun hfp i
+  exact ⟨fun hT => of_decide_eq_true (hi.trans hT),
+    fun hF => le_of_not_ge (of_decide_eq_false (hi.trans hF))⟩
 
 omit [DecidableEq ι] in
 /-- Iterating any monotone map `f : (ι → Bool) → (ι → Bool)` from a profile `s₀` with `s₀ ≤ f s₀`
@@ -317,76 +285,36 @@ private theorem iterate_fixed_of_monotone_extensive {f : (ι → Bool) → (ι �
     (hf : Monotone f) {s₀ : ι → Bool} (h0 : s₀ ≤ f s₀) :
     f (f^[Fintype.card ι] s₀) = f^[Fintype.card ι] s₀ := by
   classical
-  have hchain : ∀ k, f^[k] s₀ ≤ f^[k + 1] s₀ := by
-    intro k
-    induction k with
-    | zero => exact h0
-    | succ k ih =>
-      rw [Function.iterate_succ_apply', Function.iterate_succ_apply' f (k + 1)]
-      exact hf ih
+  have hchain : ∀ k, f^[k] s₀ ≤ f^[k + 1] s₀ := fun k =>
+    hf.monotone_iterate_of_le_map h0 (Nat.le_succ k)
   by_contra hne
   -- Strict growth at step `Fintype.card ι` implies strict growth at every earlier step `k < |ι|`.
-  have hstrict : ∀ k ≤ Fintype.card ι, k ≤ (univ.filter fun i => f^[k] s₀ i = true).card := by
+  have hstrict : ∀ k ≤ Fintype.card ι + 1, k ≤ (univ.filter fun i => f^[k] s₀ i = true).card := by
     intro k hk
     induction k with
     | zero => exact Nat.zero_le _
     | succ k ih =>
-      have hk_lt : k < Fintype.card ι := Nat.lt_of_succ_le hk
-      have hne_k : f^[k] s₀ ≠ f^[k + 1] s₀ := by
-        intro heq
-        apply hne
-        have hfix : ∀ m, f^[k + m] s₀ = f^[k] s₀ := by
-          intro m
-          induction m with
-          | zero => rfl
-          | succ m ihm =>
-            rw [← Nat.add_assoc, Function.iterate_succ_apply', ihm,
-              ← Function.iterate_succ_apply' f k s₀, heq]
-        have h1 := hfix (Fintype.card ι - k)
-        have h2 := hfix (Fintype.card ι - k + 1)
-        rw [Nat.add_sub_of_le hk_lt.le] at h1
-        rw [show k + (Fintype.card ι - k + 1) = Fintype.card ι + 1 by omega,
-          Function.iterate_succ_apply'] at h2
-        exact h2.trans h1.symm
-      obtain ⟨j, hj⟩ : ∃ j, f^[k] s₀ j = false ∧ f^[k + 1] s₀ j = true := by
-        by_contra hall
-        push Not at hall
-        apply hne_k
-        ext i
-        cases hki : f^[k] s₀ i
-        · cases hk1 : f^[k + 1] s₀ i
-          · rfl
-          · exact False.elim (hall i hki hk1)
-        · have : true ≤ f^[k + 1] s₀ i := hki ▸ hchain k i
-          exact (le_antisymm (Bool.le_true _) this).symm
-      have hssub : (univ.filter fun i => f^[k] s₀ i = true) ⊂
-          (univ.filter fun i => f^[k + 1] s₀ i = true) := by
-        rw [ssubset_iff_of_subset]
-        · refine ⟨j, ?_, ?_⟩
-          · simp only [mem_filter, mem_univ, hj.2, and_self]
-          · simp only [mem_filter, mem_univ, hj.1, Bool.false_eq_true, and_false, not_false_eq_true]
-        · intro i hi
-          simp only [mem_filter, mem_univ, true_and] at hi ⊢
-          have : true ≤ f^[k + 1] s₀ i := hi ▸ hchain k i
-          exact le_antisymm (Bool.le_true _) this
-      exact Nat.succ_le_of_lt (lt_of_le_of_lt (ih hk_lt.le) (card_lt_card hssub))
+      have hne_k : f^[k] s₀ ≠ f^[k + 1] s₀ := fun heq => hne <| by
+        have hfp : Function.IsFixedPt f (f^[k] s₀) :=
+          (Function.iterate_succ_apply' f k s₀).symm.trans heq.symm
+        have h1 : f^[Fintype.card ι] s₀ = f^[k] s₀ := by
+          simpa only [← Function.iterate_add_apply, Nat.sub_add_cancel (Nat.le_of_succ_le_succ hk)]
+            using (hfp.iterate (Fintype.card ι - k)).eq
+        exact h1.symm ▸ hfp
+      have hsub : (univ.filter fun i => f^[k] s₀ i = true) ⊆
+          (univ.filter fun i => f^[k + 1] s₀ i = true) := fun i hi => by
+        simp only [mem_filter, mem_univ, true_and] at hi ⊢
+        exact le_antisymm (Bool.le_true _) (hi ▸ hchain k i)
+      have hne_set : (univ.filter fun i => f^[k] s₀ i = true) ≠
+          (univ.filter fun i => f^[k + 1] s₀ i = true) := fun hset => hne_k <| funext fun i =>
+        Bool.eq_iff_iff.mpr
+          (by simpa only [mem_filter, mem_univ, true_and] using Finset.ext_iff.mp hset i)
+      exact Nat.succ_le_of_lt (lt_of_le_of_lt (ih (Nat.le_of_succ_le hk))
+        (card_lt_card (ssubset_of_subset_of_ne hsub hne_set)))
   -- At step `|ι|`, all coordinates are already `true`, so step `|ι| + 1` cannot strictly grow.
-  have hfull : (univ.filter fun i => f^[Fintype.card ι] s₀ i = true).card = Fintype.card ι :=
-    le_antisymm (card_filter_le _ _) (hstrict (Fintype.card ι) le_rfl)
-  have hall_true : f^[Fintype.card ι] s₀ = fun _ => true := by
-    have heq := eq_of_subset_of_card_le
-      (filter_subset (fun j => f^[Fintype.card ι] s₀ j = true) univ) (by rw [card_univ, hfull])
-    ext i
-    have hi : i ∈ univ.filter (fun j => f^[Fintype.card ι] s₀ j = true) := by
-      rw [heq]
-      exact mem_univ i
-    exact (mem_filter.mp hi).2
-  apply hne
-  ext i
-  have hc := hchain (Fintype.card ι) i
-  rw [Function.iterate_succ_apply', hall_true] at hc
-  rw [hall_true]
-  exact le_antisymm (Bool.le_true _) hc
+  have hle := (hstrict (Fintype.card ι + 1) le_rfl).trans (card_filter_le _ _)
+  rw [card_univ] at hle
+  omega
 
 /-- **Heal–Kunreuther Theorem 1, constructive least pure Nash equilibrium**
 ([HealKunreuther2007], §3, Theorem 1, p. 9): iterating synchronous best response `|ι|` times from
@@ -422,10 +350,8 @@ theorem coexistence_pureNash_iff_and_pareto (hp1 : ∀ i, G.directProb i ≤ 1)
   · rw [G.isPureNash_allTrue_iff, G.isPureNash_allFalse_iff]
     exact ⟨fun ⟨h1, h2⟩ i => ⟨h2 i, h1 i⟩, fun h => ⟨fun i => (h i).2, fun i => (h i).1⟩⟩
   · have hc := G.isPureNash_allTrue_iff.mp hTrue i
-    have hcont_nonneg : 0 ≤ G.contagionProb i (fun _ => false) :=
-      sub_nonneg.mpr (G.noContagionProb_le_one h0 h1 i _)
     have hextra : 0 ≤ G.loss i * ((1 - G.directProb i) * G.contagionProb i (fun _ => false)) :=
-      mul_nonneg (hL i) (mul_nonneg (sub_nonneg.mpr (hp1 i)) hcont_nonneg)
+      mul_nonneg (hL i) (mul_nonneg (sub_nonneg.mpr (hp1 i)) (G.contagionProb_nonneg h0 h1 i _))
     simp only [toCostGame, ↓reduceIte, Bool.false_eq_true, contagionProb_allTrue, mul_zero,
       add_zero]
     linarith
@@ -447,13 +373,10 @@ pp. 15–16): members of `M` stay committed to `true`, while every other agent b
 
 theorem cascadeStep_mono (hp : ∀ i, 0 ≤ G.directProb i) (hL : ∀ i, 0 ≤ G.loss i)
     (h0 : ∀ j i, 0 ≤ G.contagion j i) (h1 : ∀ j i, G.contagion j i ≤ 1) (M : Finset ι) :
-    Monotone (G.cascadeStep M) := by
-  intro s s' hss' i
+    Monotone (G.cascadeStep M) := fun s s' hss' i => by
   simp only [cascadeStep]
   cases decide (i ∈ M)
-  · simp only [Bool.false_or]
-    exact G.bestResponse_mono hp hL h0 h1 hss' i
-  · simp only [Bool.true_or, le_rfl]
+  exacts [G.bestResponse_mono hp hL h0 h1 hss' i, le_rfl]
 
 /-- Every one-step critical coalition tips the entire population in a cascade. -/
 theorem IsCriticalCoalition.tipsAll (hp : ∀ i, 0 ≤ G.directProb i) (hL : ∀ i, 0 ≤ G.loss i)
@@ -461,29 +384,16 @@ theorem IsCriticalCoalition.tipsAll (hp : ∀ i, 0 ≤ G.directProb i) (hL : ∀
     {M : Finset ι} (hM : G.IsCriticalCoalition M) : G.TipsAll M := by
   have h1step : G.cascadeStep M (fun i => decide (i ∈ M)) = fun _ => true := by
     ext j
-    simp only [cascadeStep]
-    by_cases hj : j ∈ M
-    · simp only [hj, decide_true, Bool.true_or]
-    · simp only [hj, decide_false, Bool.false_or, decide_eq_true_eq]
-      exact hM j hj
-  have hiter : ∀ k ≥ 1, (G.cascadeStep M)^[k] (fun i => decide (i ∈ M)) = fun _ => true := by
-    intro k hk
-    induction k with
-    | zero => omega
-    | succ k ih =>
-      rcases Nat.eq_zero_or_pos k with rfl | hpos
-      · exact h1step
-      · rw [Function.iterate_succ_apply', ih hpos]
-        ext j
-        have hle := G.cascadeStep_mono hp hL h0 h1 M
-          (a := fun i => decide (i ∈ M)) (b := fun _ => true) (fun _ => Bool.le_true _) j
-        rw [h1step] at hle
-        exact le_antisymm (Bool.le_true _) hle
-  by_cases hcard : Fintype.card ι = 0
-  · have hEmpty : IsEmpty ι := Fintype.card_eq_zero_iff.mp hcard
-    ext i
-    exact hEmpty.elim i
-  · exact hiter (Fintype.card ι) (Nat.pos_of_ne_zero hcard)
+    by_cases hj : j ∈ M <;> simp [cascadeStep, hj, hM j]
+  have htop : G.cascadeStep M (fun _ => true) = fun _ => true :=
+    le_antisymm (fun _ => Bool.le_true _) (by
+      simpa only [h1step] using
+        G.cascadeStep_mono hp hL h0 h1 M (a := fun i => decide (i ∈ M)) fun _ => Bool.le_true _)
+  rcases hcard : Fintype.card ι with _ | k
+  · ext i
+    exact (Fintype.card_eq_zero_iff.mp hcard).elim i
+  · unfold TipsAll
+    rw [hcard, Function.iterate_succ_apply, h1step, Function.IsFixedPt.iterate htop k]
 
 /-- **Self-enforcing persistence after tipping**: if a coalition `M` whose own members satisfy
 `investCost m ≤ directProb m * loss m` triggers a full cascade (`TipsAll M`), then `fun _ => true`
@@ -503,10 +413,8 @@ theorem isPureNash_allTrue_of_tipsAll (hp : ∀ i, 0 ≤ G.directProb i) (hL : �
         simp only [cascadeStep]
         cases decide (j ∈ M) <;> simp
     rw [hTips] at hfix
-    have hi_eq := congrFun hfix i
-    simp only [cascadeStep, hi, decide_false, Bool.false_or, criticalCost_allTrue,
-      decide_eq_true_eq] at hi_eq
-    exact hi_eq
+    simpa only [cascadeStep, hi, decide_false, Bool.false_or, criticalCost_allTrue,
+      decide_eq_true_eq] using congrFun hfix i
 
 /-- **Heal–Kunreuther Theorem 3, corrected greedy top-`k` critical coalition theorem**
 ([HealKunreuther2007], §3.1, Theorem 3, p. 10, and Appendix, p. 20): under agent-uniform contagion
@@ -534,15 +442,10 @@ theorem isCriticalCoalition_of_higher_contagion {qExt : ι → ℝ}
     (hCrit : G.IsCriticalCoalition M') : G.IsCriticalCoalition M := by
   -- Helper rewriting `noContagionProb i (seed S)` as `∏ u ∈ univ \ (insert i S), (1 - qExt u)`.
   have hprod_eq : ∀ (S : Finset ι) (i : ι),
-      G.noContagionProb i (fun u => decide (u ∈ S)) =
-        ∏ u ∈ (univ.erase i) \ S, (1 - qExt u) := fun S i => by
-    simp only [noContagionProb]
-    have hset : (univ.erase i).filter (fun j => !decide (j ∈ S)) = (univ.erase i) \ S := by
-      ext u
-      simp only [mem_filter, mem_sdiff, Bool.not_eq_true', decide_eq_false_iff_not]
-    rw [hset]
-    exact prod_congr rfl fun u hu => by
-      rw [hContagion u i (ne_of_mem_erase (mem_sdiff.mp hu).1)]
+      G.noContagionProb i (fun u => decide (u ∈ S)) = ∏ u ∈ univ \ insert i S, (1 - qExt u) := by
+    refine fun S i => prod_congr (Finset.ext fun _ => ?_) fun u hu => ?_
+    · simp [not_or, and_comm]
+    · rw [hContagion u i fun h => (mem_sdiff.mp hu).2 (mem_insert.mpr (Or.inl h))]
   -- Equal-cardinality domination implies `∏ u ∈ A, (1 - qExt u) ≤ ∏ u ∈ B, (1 - qExt u)` whenever
   -- `B \ A` has smaller `1 - qExt` (larger `qExt`) than `A \ B`, so removing `M` leaves larger
   -- `(1 - qExt)` factors outside `M` than outside `M'`.
@@ -552,137 +455,62 @@ theorem isCriticalCoalition_of_higher_contagion {qExt : ι → ℝ}
     intro X Y hXY hOrd
     have hbij := Finset.equivOfCardEq hXY
     rw [← prod_coe_sort Y,
-      ← Fintype.prod_equiv hbij (fun x => 1 - qExt (hbij x).1) (fun y => 1 - qExt y.1)
+      ← Fintype.prod_equiv hbij (fun x => 1 - qExt (hbij x).val) (fun y => 1 - qExt y.val)
         (fun _ => rfl),
       ← prod_coe_sort X]
-    exact prod_le_prod₀ (fun x _ => sub_nonneg.mpr (hq1 x.1))
-      fun x _ => sub_le_sub_left (hOrd x.1 x.2 (hbij x).1 (hbij x).2) 1
-  have hcard_diff : (M \ M').card = (M' \ M).card := by
-    have h1 := card_sdiff_add_card_inter M M'
-    have h2 := card_sdiff_add_card_inter M' M
-    rw [inter_comm] at h2
-    omega
+    exact prod_le_prod₀ (fun x _ => sub_nonneg.mpr (hq1 x.val))
+      fun x _ => sub_le_sub_left (hOrd x.val x.property (hbij x).val (hbij x).property) 1
+  -- Multiply both sides by the common complement `univ \ (insert i M ∪ insert j M')`.
+  have hcompl : ∀ A B : Finset ι, A.card = B.card → A \ B ⊆ M \ M' → B \ A ⊆ M' \ M →
+      ∏ u ∈ univ \ B, (1 - qExt u) ≤ ∏ u ∈ univ \ A, (1 - qExt u) := by
+    have hsplit : ∀ S T : Finset ι, ∏ u ∈ univ \ S, (1 - qExt u) =
+        (∏ u ∈ T \ S, (1 - qExt u)) * ∏ u ∈ univ \ (T ∪ S), (1 - qExt u) := fun S T => by
+      have hset : (univ \ S) \ (univ \ (T ∪ S)) = T \ S := by
+        ext
+        simp only [mem_sdiff, mem_univ, true_and, mem_union, not_or]
+        tauto
+      rw [← prod_sdiff (sdiff_subset_sdiff (subset_refl univ) subset_union_right), hset]
+    intro A B hAB hA hB
+    rw [hsplit B A, hsplit A B, union_comm B A]
+    exact mul_le_mul_of_nonneg_right (hbij_prod _ _ (card_sdiff_comm hAB)
+      fun x hx y hy => hDom x (hA hx) y (hB hy)) (prod_nonneg fun u _ => sub_nonneg.mpr (hq1 u))
   intro i hiM
-  by_cases hiM' : i ∈ M'
-  · -- `i ∈ M' \ M`: choose `j ∈ M \ M'` (nonempty since `i ∈ M' \ M` and `|M \ M'| = |M' \ M|`).
-    have hi_diff : i ∈ M' \ M := mem_sdiff.mpr ⟨hiM', hiM⟩
-    have hpos_diff : 0 < (M \ M').card := by
-      rw [hcard_diff]
-      exact card_pos.mpr ⟨i, hi_diff⟩
-    obtain ⟨j, hj_diff⟩ := card_pos.mp hpos_diff
-    have hjM : j ∈ M := (mem_sdiff.mp hj_diff).1
-    have hj_not_M' : j ∉ M' := (mem_sdiff.mp hj_diff).2
-    have hj_crit := hCrit j hj_not_M'
-    -- Compare `noContagionProb i (seed M)` with `noContagionProb j (seed M')`.
-    -- `(univ.erase j) \ M'` vs `(univ.erase i) \ M`:
-    -- Note `(univ \ insert j M')` vs `(univ \ insert i M)`!
-    -- Specifically, `insert i M = insert i ((M ∩ M') ∪ (M \ M'))` and
-    -- `insert j M' = insert j ((M ∩ M') ∪ (M' \ M))`.
-    have hset_eq : ∀ (a : ι) (S : Finset ι), (univ.erase a) \ S = univ \ insert a S := by
-      intro a S
-      ext u
-      simp only [mem_sdiff, mem_erase, mem_univ, true_and, and_true, mem_insert, not_or]
-    have hA_sub : insert i M \ insert j M' = (M \ M').erase j := by
-      ext u
-      simp only [mem_sdiff, mem_insert, mem_erase, not_or]
-      constructor
-      · rintro ⟨rfl | huM, hne_j, hu_not_M'⟩
-        · exact False.elim (hu_not_M' hiM')
-        · exact ⟨hne_j, huM, hu_not_M'⟩
-      · rintro ⟨hne_j, huM, hu_not_M'⟩
-        exact ⟨Or.inr huM, hne_j, hu_not_M'⟩
-    have hB_sub : insert j M' \ insert i M = (M' \ M).erase i := by
-      ext u
-      simp only [mem_sdiff, mem_insert, mem_erase, not_or]
-      constructor
-      · rintro ⟨rfl | huM', hne_i, hu_not_M⟩
-        · exact False.elim (hu_not_M hjM)
-        · exact ⟨hne_i, huM', hu_not_M⟩
-      · rintro ⟨hne_i, huM', hu_not_M⟩
-        exact ⟨Or.inr huM', hne_i, hu_not_M⟩
-    have hcard_er : ((M \ M').erase j).card = ((M' \ M).erase i).card := by
-      rw [card_erase_of_mem hj_diff, card_erase_of_mem hi_diff, hcard_diff]
-    have hprod_er : ∏ u ∈ (M \ M').erase j, (1 - qExt u) ≤
-        ∏ u ∈ (M' \ M).erase i, (1 - qExt u) :=
-      hbij_prod _ _ hcard_er fun x hx y hy =>
-        hDom x (mem_of_mem_erase hx) y (mem_of_mem_erase hy)
-    -- Multiply both sides by the common complement `univ \ (insert i M ∪ insert j M')`.
-    set Cset := univ \ (insert i M ∪ insert j M')
-    have hpart_j : (univ.erase j) \ M' = Cset ∪ ((M \ M').erase j) := by
-      rw [hset_eq, ← hA_sub]
-      ext u
-      simp only [Cset, mem_union, mem_sdiff, mem_univ, true_and, not_or]
-      by_cases hu : u ∈ insert i M <;> tauto
-    have hpart_i : (univ.erase i) \ M = Cset ∪ ((M' \ M).erase i) := by
-      rw [hset_eq, ← hB_sub]
-      ext u
-      simp only [Cset, mem_union, mem_sdiff, mem_univ, true_and, not_or]
-      by_cases hu : u ∈ insert j M' <;> tauto
-    have hdisj_j : Disjoint Cset ((M \ M').erase j) := by
-      rw [← hA_sub, disjoint_left]
-      intro u huC huA
-      exact (mem_sdiff.mp huC).2 ( mem_union_left _ (mem_sdiff.mp huA).1)
-    have hdisj_i : Disjoint Cset ((M' \ M).erase i) := by
-      rw [← hB_sub, disjoint_left]
-      intro u huC huB
-      exact (mem_sdiff.mp huC).2 (mem_union_right _ (mem_sdiff.mp huB).1)
-    have hnoContagion_le : G.noContagionProb j (fun u => decide (u ∈ M')) ≤
-        G.noContagionProb i (fun u => decide (u ∈ M)) := by
-      rw [hprod_eq, hprod_eq, hpart_j, hpart_i, prod_union hdisj_j, prod_union hdisj_i]
-      exact mul_le_mul_of_nonneg_left hprod_er (prod_nonneg fun u _ => sub_nonneg.mpr (hq1 u))
-    have hpLi_pos : 0 < G.directProb i * G.loss i := mul_pos (hp i) (hL i)
-    have hpLj_pos : 0 < G.directProb j * G.loss j := mul_pos (hp j) (hL j)
-    have hj_div : G.investCost j / (G.directProb j * G.loss j) ≤
-        G.noContagionProb j (fun u => decide (u ∈ M')) := by
-      rw [div_le_iff₀ hpLj_pos, mul_comm]
-      simpa only [criticalCost] using hj_crit
-    have hi_div : G.investCost i / (G.directProb i * G.loss i) ≤
-        G.noContagionProb i (fun u => decide (u ∈ M)) :=
-      (hReluct j hj_diff i hi_diff).trans (hj_div.trans hnoContagion_le)
-    rw [criticalCost]
-    have := (div_le_iff₀ hpLi_pos).mp hi_div
-    linarith
-  · -- `i ∉ M ∪ M'`: `M'` already tipped `i`, and `M` removes larger `qExt` than `M'`.
-    have hi_crit := hCrit i hiM'
-    set Cset := (univ.erase i) \ (M ∪ M')
-    have hpart_M' : (univ.erase i) \ M' = Cset ∪ (M \ M') := by
-      ext u
-      simp only [Cset, mem_union, mem_sdiff, mem_erase]
-      constructor
-      · rintro ⟨⟨hui, hu_univ⟩, hu_not_M'⟩
-        by_cases huM : u ∈ M
-        · exact Or.inr ⟨huM, hu_not_M'⟩
-        · exact Or.inl ⟨⟨hui, hu_univ⟩, fun h => h.elim huM hu_not_M'⟩
-      · rintro (⟨⟨hui, hu_univ⟩, hu_not_both⟩ | ⟨huM, hu_not_M'⟩)
-        · exact ⟨⟨hui, hu_univ⟩, fun h => hu_not_both (Or.inr h)⟩
-        · exact ⟨⟨fun h => hiM (h ▸ huM), mem_univ u⟩, hu_not_M'⟩
-    have hpart_M : (univ.erase i) \ M = Cset ∪ (M' \ M) := by
-      ext u
-      simp only [Cset, mem_union, mem_sdiff, mem_erase]
-      constructor
-      · rintro ⟨⟨hui, hu_univ⟩, hu_not_M⟩
-        by_cases huM' : u ∈ M'
-        · exact Or.inr ⟨huM', hu_not_M⟩
-        · exact Or.inl ⟨⟨hui, hu_univ⟩, fun h => h.elim hu_not_M huM'⟩
-      · rintro (⟨⟨hui, hu_univ⟩, hu_not_both⟩ | ⟨huM', hu_not_M⟩)
-        · exact ⟨⟨hui, hu_univ⟩, fun h => hu_not_both (Or.inl h)⟩
-        · exact ⟨⟨fun h => hiM' (h ▸ huM'), mem_univ u⟩, hu_not_M⟩
-    have hdisj_M' : Disjoint Cset (M \ M') := by
-      rw [disjoint_left]
-      intro u huC huD
-      exact (mem_sdiff.mp huC).2 (mem_union_left _ (mem_sdiff.mp huD).1)
-    have hdisj_M : Disjoint Cset (M' \ M) := by
-      rw [disjoint_left]
-      intro u huC huD
-      exact (mem_sdiff.mp huC).2 (mem_union_right _ (mem_sdiff.mp huD).1)
-    have hnoContagion_le : G.noContagionProb i (fun u => decide (u ∈ M')) ≤
-        G.noContagionProb i (fun u => decide (u ∈ M)) := by
-      rw [hprod_eq, hprod_eq, hpart_M', hpart_M, prod_union hdisj_M', prod_union hdisj_M]
-      exact mul_le_mul_of_nonneg_left (hbij_prod _ _ hcard_diff hDom)
-        (prod_nonneg fun u _ => sub_nonneg.mpr (hq1 u))
-    calc G.investCost i ≤ G.criticalCost i (fun u => decide (u ∈ M')) := hi_crit
-      _ ≤ G.criticalCost i (fun u => decide (u ∈ M)) :=
-          mul_le_mul_of_nonneg_left hnoContagion_le (mul_pos (hp i) (hL i)).le
+  -- Compare `noContagionProb i (seed M)` with `noContagionProb j (seed M')`.
+  -- `(univ.erase j) \ M'` vs `(univ.erase i) \ M`:
+  -- Note `(univ \ insert j M')` vs `(univ \ insert i M)`!
+  -- Specifically, `insert i M = insert i ((M ∩ M') ∪ (M \ M'))` and
+  -- `insert j M' = insert j ((M ∩ M') ∪ (M' \ M))`.
+  obtain ⟨j, hjM', hcardAB, hA, hB, hrel⟩ : ∃ j, j ∉ M' ∧
+      (insert i M).card = (insert j M').card ∧ insert i M \ insert j M' ⊆ M \ M' ∧
+      insert j M' \ insert i M ⊆ M' \ M ∧ G.investCost i / (G.directProb i * G.loss i) ≤
+        G.investCost j / (G.directProb j * G.loss j) := by
+    by_cases hiM' : i ∈ M'
+    · -- `i ∈ M' \ M`: choose `j ∈ M \ M'` (nonempty since `i ∈ M' \ M` and `|M \ M'| = |M' \ M|`).
+      obtain ⟨j, hj⟩ := card_pos.mp ((card_sdiff_comm hcard).symm ▸
+        card_pos.mpr ⟨i, mem_sdiff.mpr ⟨hiM', hiM⟩⟩ : 0 < (M \ M').card)
+      obtain ⟨hjM, hjM'⟩ := mem_sdiff.mp hj
+      refine ⟨j, hjM', by rw [card_insert_of_notMem hiM, card_insert_of_notMem hjM', hcard],
+        fun u hu => ?_, fun u hu => ?_, hReluct j hj i (mem_sdiff.mpr ⟨hiM', hiM⟩)⟩
+      · simp only [mem_sdiff, mem_insert, not_or] at hu ⊢
+        obtain ⟨rfl | huM, -, hu'⟩ := hu
+        exacts [absurd hiM' hu', ⟨huM, hu'⟩]
+      · simp only [mem_sdiff, mem_insert, not_or] at hu ⊢
+        obtain ⟨rfl | huM', -, hu'⟩ := hu
+        exacts [absurd hjM hu', ⟨huM', hu'⟩]
+    · -- `i ∉ M ∪ M'`: `M'` already tipped `i`, and `M` removes larger `qExt` than `M'`.
+      refine ⟨i, hiM', by rw [card_insert_of_notMem hiM, card_insert_of_notMem hiM', hcard],
+        fun u hu => ?_, fun u hu => ?_, le_rfl⟩ <;>
+        simp only [mem_sdiff, mem_insert, not_or] at hu ⊢ <;>
+        exact ⟨hu.1.resolve_left hu.2.1, hu.2.2⟩
+  rw [criticalCost, mul_comm, ← div_le_iff₀ (mul_pos (hp i) (hL i))]
+  calc G.investCost i / (G.directProb i * G.loss i)
+      ≤ G.investCost j / (G.directProb j * G.loss j) := hrel
+    _ ≤ G.noContagionProb j (fun u => decide (u ∈ M')) := by
+        rw [div_le_iff₀ (mul_pos (hp j) (hL j)), mul_comm]
+        simpa only [criticalCost] using hCrit j hjM'
+    _ ≤ G.noContagionProb i (fun u => decide (u ∈ M)) := by
+        rw [hprod_eq, hprod_eq]
+        exact hcompl _ _ hcardAB hA hB
 
 /-! ### Correlated equilibria and Roughgarden `(1, μ)`-smoothness / Price of Anarchy -/
 
@@ -712,12 +540,10 @@ theorem contagionProb_le_sum (h0 : ∀ j i, 0 ≤ G.contagion j i)
     rw [prod_insert ha, sum_insert ha]
     have hT_nonneg : 0 ≤ ∏ j ∈ T, (1 - G.contagion j i) :=
       prod_nonneg fun j _ => sub_nonneg.mpr (h1 j i)
-    have ha0 : 0 ≤ G.contagion a i := h0 a i
-    have ha1 : G.contagion a i ≤ 1 := h1 a i
     -- `1 - (1 - r_a) P_T = r_a P_T + (1 - P_T) ≤ r_a + (1 - P_T)` since `P_T ≤ 1`.
     have hT_le_one : ∏ j ∈ T, (1 - G.contagion j i) ≤ 1 :=
       prod_le_one₀ (fun j _ => sub_nonneg.mpr (h1 j i)) fun j _ => sub_le_self 1 (h0 j i)
-    nlinarith
+    nlinarith [h0 a i, h1 a i]
 
 /-- **`(1, μ)`-smoothness of heterogeneous interdependent security games** (original): if the
 expected contagion damages `∑ i ≠ j, contagion j i * loss i` generated by each unprotected agent `j`
@@ -738,30 +564,24 @@ theorem isSmooth_toCostGame {μ : ℝ}
       G.toCostGame.cost i (update s i (s' i)) ≤
         G.toCostGame.cost i s' +
           ∑ j ∈ (univ.erase i).filter (fun j => !s j), G.contagion j i * G.loss i := fun i => by
-    have hub := mul_le_mul_of_nonneg_left (G.contagionProb_le_sum h0 h1 i s) (hL i)
-    rw [mul_sum] at hub
     have hub' : G.loss i * G.contagionProb i s ≤
         ∑ j ∈ (univ.erase i).filter (fun j => !s j), G.contagion j i * G.loss i := by
-      simpa only [mul_comm (G.loss i)] using hub
-    have hcont_s'_nonneg : 0 ≤ G.loss i * G.contagionProb i s' :=
-      mul_nonneg (hL i) (sub_nonneg.mpr (G.noContagionProb_le_one h0 h1 i s'))
+      rw [mul_comm]
+      exact (mul_le_mul_of_nonneg_right (G.contagionProb_le_sum h0 h1 i s) (hL i)).trans_eq
+        (sum_mul _ _ _)
+    have hcs' : 0 ≤ G.contagionProb i s' := G.contagionProb_nonneg h0 h1 i s'
     cases hs' : s' i
     · -- `s' i = false`
       simp only [toCostGame, update_self, hs', Bool.false_eq_true, ↓reduceIte,
         contagionProb_update_self]
-      have h1_sub : 1 - G.directProb i ≤ 1 := sub_le_self 1 (hp0 i)
-      have hcont_s_nonneg : 0 ≤ G.contagionProb i s :=
-        sub_nonneg.mpr (G.noContagionProb_le_one h0 h1 i s)
       have hscale : G.loss i * ((1 - G.directProb i) * G.contagionProb i s) ≤
           G.loss i * G.contagionProb i s :=
-        mul_le_mul_of_nonneg_left (mul_le_of_le_one_left hcont_s_nonneg h1_sub) (hL i)
-      have hextra_s' : 0 ≤ G.loss i * ((1 - G.directProb i) * G.contagionProb i s') :=
-        mul_nonneg (hL i) (mul_nonneg (sub_nonneg.mpr (hp1 i))
-          (sub_nonneg.mpr (G.noContagionProb_le_one h0 h1 i s')))
-      linarith [hscale, hextra_s']
+        mul_le_mul_of_nonneg_left
+          (mul_le_of_le_one_left (G.contagionProb_nonneg h0 h1 i s) (sub_le_self 1 (hp0 i))) (hL i)
+      linarith [mul_nonneg (hL i) (mul_nonneg (sub_nonneg.mpr (hp1 i)) hcs')]
     · -- `s' i = true`
       simp only [toCostGame, update_self, hs', ↓reduceIte, contagionProb_update_self]
-      linarith
+      linarith [mul_nonneg (hL i) hcs']
   -- Step 2: Sum over `i` and swap double sum to group by unprotected source `j`.
   have hsum1 : ∑ i, G.toCostGame.cost i (update s i (s' i)) ≤
       G.toCostGame.socialCost s' +
@@ -769,21 +589,11 @@ theorem isSmooth_toCostGame {μ : ℝ}
     simpa only [CostGame.socialCost, sum_add_distrib] using sum_le_sum fun i _ => hpt i
   have hswap : (∑ i, ∑ j ∈ (univ.erase i).filter (fun j => !s j), G.contagion j i * G.loss i) =
       ∑ j ∈ univ.filter (fun j => !s j), ∑ i ∈ univ.erase j, G.contagion j i * G.loss i := by
-    have h1 : ∀ i, ∑ j ∈ (univ.erase i).filter (fun j => !s j), G.contagion j i * G.loss i =
-        ∑ j ∈ univ.filter (fun j => !s j), if j ≠ i then G.contagion j i * G.loss i else 0 :=
-      fun i => by
-        rw [← sum_filter]
-        refine sum_congr ?_ fun _ _ => rfl
-        ext j
-        simp only [mem_filter, mem_erase, mem_univ, true_and]
-        tauto
-    simp_rw [h1]
+    have he : ∀ a : ι, univ.erase a = univ.filter (· ≠ a) :=
+      fun _ => Finset.ext fun _ => by simp [and_comm]
+    simp only [he, filter_filter, sum_filter]
     rw [sum_comm]
-    refine sum_congr rfl fun j _ => ?_
-    rw [← sum_filter]
-    refine sum_congr ?_ fun _ _ => rfl
-    ext i
-    simp only [mem_filter, mem_erase, mem_univ, true_and, and_true, ne_comm]
+    exact sum_congr rfl fun j _ => by by_cases hsj : (!s j) = true <;> simp [hsj, ne_comm]
   -- Step 3: For each `j` with `!s j`, `directProb j * loss j ≤ cost j s`, while investing `j` have
   -- `0 ≤ μ * cost j s`.
   have hbound_j : ∑ j ∈ univ.filter (fun j => !s j),
@@ -792,23 +602,19 @@ theorem isSmooth_toCostGame {μ : ℝ}
         ≤ ∑ j ∈ univ.filter (fun j => !s j), μ * G.toCostGame.cost j s := by
           refine sum_le_sum fun j hj => ?_
           have hsj : s j = false := by
-            have := (mem_filter.mp hj).2
-            simpa only [Bool.not_eq_true'] using this
+            simpa only [mem_filter, mem_univ, true_and, Bool.not_eq_true'] using hj
           have hcj : G.directProb j * G.loss j ≤ G.toCostGame.cost j s := by
             simp only [toCostGame, hsj, Bool.false_eq_true, ↓reduceIte]
-            have hextra : 0 ≤ G.loss j * ((1 - G.directProb j) * G.contagionProb j s) :=
-              mul_nonneg (hL j) (mul_nonneg (sub_nonneg.mpr (hp1 j))
-                (sub_nonneg.mpr (G.noContagionProb_le_one h0 h1 j s)))
-            linarith
+            linarith [mul_nonneg (hL j)
+              (mul_nonneg (sub_nonneg.mpr (hp1 j)) (G.contagionProb_nonneg h0 h1 j s))]
           exact (hExt j).trans (mul_le_mul_of_nonneg_left hcj hμ0)
       _ ≤ ∑ j, μ * G.toCostGame.cost j s := by
           refine sum_le_univ_sum_of_nonneg fun j => mul_nonneg hμ0 ?_
+          have hcj := G.contagionProb_nonneg h0 h1 j s
           simp only [toCostGame]
           split_ifs
-          · exact add_nonneg (hc j)
-              (mul_nonneg (hL j) (sub_nonneg.mpr (G.noContagionProb_le_one h0 h1 j s)))
-          · exact mul_nonneg (hL j) (add_nonneg (hp0 j) (mul_nonneg (sub_nonneg.mpr (hp1 j))
-              (sub_nonneg.mpr (G.noContagionProb_le_one h0 h1 j s))))
+          exacts [add_nonneg (hc j) (mul_nonneg (hL j) hcj),
+            mul_nonneg (hL j) (add_nonneg (hp0 j) (mul_nonneg (sub_nonneg.mpr (hp1 j)) hcj))]
       _ = μ * G.toCostGame.socialCost s := by rw [← mul_sum]; rfl
   rw [one_mul]
   linarith [hsum1, hswap, hbound_j]
@@ -854,17 +660,20 @@ theorem symmetricIDSSpec_criticalCost_eq_geom_sum {ι : Type*} [Fintype ι] [Dec
       p * L * (1 - p * q) ^ ((univ.erase i).filter (fun j => !s j)).card := by
   set u := ((univ.erase i).filter (fun j => !s j)).card
   have hclosed : (symmetricIDSSpec ι p q L c).criticalCost i s = p * L * (1 - p * q) ^ u := by
-    rw [InterdependentSecuritySpec.criticalCost, symmetricIDSSpec_noContagionProb]
-    rfl
+    rw [InterdependentSecuritySpec.criticalCost, symmetricIDSSpec_noContagionProb]; rfl
   refine ⟨?_, hclosed⟩
   rw [hclosed]
   have hgeom : p * q * ∑ k ∈ range u, (1 - p * q) ^ k = 1 - (1 - p * q) ^ u := by
-    have := geom_sum_mul_neg (1 - p * q) u
-    linarith
+    linarith [geom_sum_mul_neg (1 - p * q) u]
   calc p * L * (1 - p * q) ^ u
       = p * L - p * L * (1 - (1 - p * q) ^ u) := by ring
     _ = p * L - p * L * (p * q * ∑ k ∈ range u, (1 - p * q) ^ k) := by rw [hgeom]
     _ = p * L - p ^ 2 * q * L * ∑ k ∈ range u, (1 - p * q) ^ k := by ring
+
+private theorem symmetricIDS_unprotected_allFalse_card {n : ℕ} (i : Fin (n + 1)) :
+    ((univ.erase i).filter (fun _ : Fin (n + 1) => !false)).card = n := by
+  rw [filter_true_of_mem (fun _ _ => by simp), card_erase_of_mem (mem_univ i), card_univ,
+    Fintype.card_fin, Nat.add_sub_cancel]
 
 /-- **Kunreuther–Heal unprotected expected-loss formula** ([KunreutherHeal2003], §2, p. 7): when
 none of `n + 1` identical agents invests, each agent's expected loss is
@@ -874,20 +683,16 @@ theorem symmetricIDSSpec_cost_allFalse_eq_geom_sum (n : ℕ) (p q L c : ℝ) (i 
       p * L + p * q * L * (1 - p) * ∑ k ∈ range n, (1 - p * q) ^ k ∧
     (symmetricIDSSpec (Fin (n + 1)) p q L c).toCostGame.cost i (fun _ => false) =
       L * (1 - (1 - p) * (1 - p * q) ^ n) := by
-  have hcard : ((univ.erase i).filter (fun _ : Fin (n + 1) => !false)).card = n := by
-    rw [filter_true_of_mem (fun _ _ => by simp), card_erase_of_mem (mem_univ i), card_univ,
-      Fintype.card_fin, Nat.add_sub_cancel]
   have hclosed : (symmetricIDSSpec (Fin (n + 1)) p q L c).toCostGame.cost i (fun _ => false) =
       L * (1 - (1 - p) * (1 - p * q) ^ n) := by
     simp only [InterdependentSecuritySpec.toCostGame, Bool.false_eq_true, ↓reduceIte,
-      InterdependentSecuritySpec.contagionProb, symmetricIDSSpec_noContagionProb, hcard]
-    simp only [symmetricIDSSpec]
-    ring
+      InterdependentSecuritySpec.contagionProb, symmetricIDSSpec_noContagionProb,
+      symmetricIDS_unprotected_allFalse_card]
+    simp only [symmetricIDSSpec]; ring
   refine ⟨?_, hclosed⟩
   rw [hclosed]
   have hgeom : p * q * ∑ k ∈ range n, (1 - p * q) ^ k = 1 - (1 - p * q) ^ n := by
-    have := geom_sum_mul_neg (1 - p * q) n
-    linarith
+    linarith [geom_sum_mul_neg (1 - p * q) n]
   calc L * (1 - (1 - p) * (1 - p * q) ^ n)
       = p * L + L * (1 - p) * (1 - (1 - p * q) ^ n) := by ring
     _ = p * L + L * (1 - p) * (p * q * ∑ k ∈ range n, (1 - p * q) ^ k) := by rw [hgeom]
@@ -901,18 +706,14 @@ theorem tendsto_symmetricIDSSpec_cost_allFalse_atTop {p q L c : ℝ}
     Filter.Tendsto
       (fun n : ℕ => (symmetricIDSSpec (Fin (n + 1)) p q L c).toCostGame.cost 0 (fun _ => false))
       Filter.atTop (nhds L) := by
-  have heq : (fun n : ℕ =>
-      (symmetricIDSSpec (Fin (n + 1)) p q L c).toCostGame.cost 0 (fun _ => false)) =
-      fun n : ℕ => L * (1 - (1 - p) * (1 - p * q) ^ n) :=
-    funext fun n => (symmetricIDSSpec_cost_allFalse_eq_geom_sum n p q L c 0).2
-  rw [heq]
+  have hfn (n : ℕ) := (symmetricIDSSpec_cost_allFalse_eq_geom_sum n p q L c 0).2
+  simp only [hfn]
   have hpq_pos : 0 < p * q := mul_pos hp0 hq0
   have hpq_le1 : p * q ≤ 1 := by nlinarith
-  have hpow : Filter.Tendsto (fun n : ℕ => (1 - p * q) ^ n) Filter.atTop (nhds 0) :=
-    tendsto_pow_atTop_nhds_zero_of_lt_one (by linarith) (by linarith)
   have hlim : Filter.Tendsto (fun n : ℕ => L * (1 - (1 - p) * (1 - p * q) ^ n)) Filter.atTop
       (nhds (L * (1 - (1 - p) * 0))) :=
-    tendsto_const_nhds.mul (tendsto_const_nhds.sub (tendsto_const_nhds.mul hpow))
+    tendsto_const_nhds.mul (tendsto_const_nhds.sub (tendsto_const_nhds.mul
+      (tendsto_pow_atTop_nhds_zero_of_lt_one (by linarith) (by linarith))))
   simpa only [mul_zero, sub_zero, mul_one] using hlim
 
 /-- **Kunreuther–Heal Corollary 1** ([KunreutherHeal2003], §2, Corollary 1, p. 8): for any positive
@@ -930,30 +731,21 @@ theorem eventually_not_dominant_invest_symmetricIDSSpec {p q L c : ℝ}
   have hpq_pos : 0 < p * q := mul_pos hp0 hq0
   have hpq_le1 : p * q ≤ 1 := by nlinarith
   have hpow : Filter.Tendsto (fun n : ℕ => p * L * (1 - p * q) ^ n) Filter.atTop (nhds 0) := by
-    have h0' : 0 ≤ 1 - p * q := by linarith
-    have h1' : 1 - p * q < 1 := by linarith
-    simpa only [mul_zero] using
-      tendsto_const_nhds.mul (tendsto_pow_atTop_nhds_zero_of_lt_one h0' h1')
+    simpa only [mul_zero] using tendsto_const_nhds.mul
+      (tendsto_pow_atTop_nhds_zero_of_lt_one (r := 1 - p * q) (by linarith) (by linarith))
   filter_upwards [hpow.eventually (gt_mem_nhds hc)] with n hn
   have hcrit : ∀ i : Fin (n + 1),
       (symmetricIDSSpec (Fin (n + 1)) p q L c).criticalCost i (fun _ => false) =
         p * L * (1 - p * q) ^ n := fun i => by
-    have hcard : ((univ.erase i).filter (fun _ : Fin (n + 1) => !false)).card = n := by
-      rw [filter_true_of_mem (fun _ _ => by simp), card_erase_of_mem (mem_univ i), card_univ,
-        Fintype.card_fin, Nat.add_sub_cancel]
-    rw [(symmetricIDSSpec_criticalCost_eq_geom_sum p q L c i (fun _ => false)).2, hcard]
+    rw [(symmetricIDSSpec_criticalCost_eq_geom_sum p q L c i (fun _ => false)).2,
+      symmetricIDS_unprotected_allFalse_card]
   have hdiff := (symmetricIDSSpec (Fin (n + 1)) p q L c).cost_update_false_sub_cost_update_true
     0 (fun _ => false)
-  have hself : update (fun _ : Fin (n + 1) => false) 0 false = fun _ => false :=
-    update_eq_self 0 (fun _ => false)
   have hinv : (symmetricIDSSpec (Fin (n + 1)) p q L c).investCost 0 = c := rfl
-  rw [hself, hcrit 0, hinv] at hdiff
+  rw [update_eq_self, hcrit 0, hinv] at hdiff
   have _ := hL
-  refine ⟨by linarith, ?_⟩
-  rw [(symmetricIDSSpec (Fin (n + 1)) p q L c).isPureNash_allFalse_iff]
-  intro i
-  rw [hcrit i]
-  exact hn.le
+  exact ⟨by linarith,
+    (symmetricIDSSpec (Fin (n + 1)) p q L c).isPureNash_allFalse_iff.mpr fun i => hcrit i ▸ hn.le⟩
 
 /-- **Symmetry of all pure Nash equilibria in identical-agent IDS games** (resolving the `n`-agent
 question of [KunreutherHeal2003], §2, p. 9): for any `c > 0`, `0 < p ≤ 1`, `0 < q ≤ 1`, and
@@ -964,8 +756,7 @@ theorem eq_const_of_isPureNash_symmetricIDSSpec {ι : Type*} [Fintype ι] [Decid
     (hq0 : 0 < q) (hq1 : q ≤ 1) (hL : 0 < L)
     {s : ι → Bool} (hs : (symmetricIDSSpec ι p q L c).toCostGame.IsPureNash s) :
     (∀ i, s i = true) ∨ (∀ i, s i = false) := by
-  by_contra hmix
-  push Not at hmix
+  by_contra! hmix
   obtain ⟨⟨iN, hiN_ne⟩, ⟨iS, hiS_ne⟩⟩ := hmix
   have hiN : s iN = false := Bool.eq_false_iff.mpr hiN_ne
   have hiS : s iS = true := Bool.eq_true_of_not_eq_false hiS_ne
@@ -976,45 +767,23 @@ theorem eq_const_of_isPureNash_symmetricIDSSpec {ι : Type*} [Fintype ι] [Decid
     simp only [U, mem_filter, mem_univ, hiS, Bool.not_true, Bool.false_eq_true, and_false,
       not_false_eq_true]
   -- Investor `iS` faces `U.card` unprotected peers; non-investor `iN` faces `U.card - 1`.
-  have hcard_iS : ((univ.erase iS).filter (fun j => !s j)).card = U.card := by
-    congr 1
-    ext j
-    simp only [U, mem_filter, mem_erase, mem_univ, true_and, and_true]
-    exact ⟨fun h => h.2, fun hj => ⟨fun heq => by rw [heq] at hj; simp [hiS] at hj, hj⟩⟩
-  have hcard_iN : ((univ.erase iN).filter (fun j => !s j)).card = U.card - 1 := by
-    have heq : (univ.erase iN).filter (fun j => !s j) = U.erase iN := by
-      ext j
-      simp only [U, mem_filter, mem_erase, mem_univ, true_and, and_true]
-    rw [heq, card_erase_of_mem hiN_mem]
   have hS_le : c ≤ p * L * (1 - p * q) ^ U.card := by
     have h := (hNash iS).1 hiS
-    rwa [(symmetricIDSSpec_criticalCost_eq_geom_sum p q L c iS s).2, hcard_iS] at h
+    rwa [(symmetricIDSSpec_criticalCost_eq_geom_sum p q L c iS s).2, filter_erase,
+      erase_eq_of_notMem hiS_not_mem] at h
   have hN_ge : p * L * (1 - p * q) ^ (U.card - 1) ≤ c := by
     have h := (hNash iN).2 hiN
-    rwa [(symmetricIDSSpec_criticalCost_eq_geom_sum p q L c iN s).2, hcard_iN] at h
+    rwa [(symmetricIDSSpec_criticalCost_eq_geom_sum p q L c iN s).2, filter_erase,
+      card_erase_of_mem hiN_mem] at h
   have hpL_pos : 0 < p * L := mul_pos hp0 hL
-  have hpq_pos : 0 < p * q := mul_pos hp0 hq0
-  have hpq_le1 : p * q ≤ 1 := by nlinarith
-  have hbase_nonneg : 0 ≤ 1 - p * q := by linarith
   have hU_pos : 1 ≤ U.card := card_pos.mpr ⟨iN, hiN_mem⟩
   -- Since `0 < c ≤ p L (1 - pq)^{|U|}` and `p L > 0`, we must have `0 < 1 - pq < 1`.
-  have hpow_pos : 0 < (1 - p * q) ^ U.card := by
-    by_contra hnp
-    have h0 : (1 - p * q) ^ U.card = 0 :=
-      le_antisymm (le_of_not_gt hnp) (pow_nonneg hbase_nonneg _)
-    rw [h0, mul_zero] at hS_le
+  have hbase_nn : 0 ≤ 1 - p * q := by nlinarith
+  have hbase_pos : 0 < 1 - p * q := lt_of_le_of_ne hbase_nn fun h => by
+    rw [← h, zero_pow (by omega), mul_zero] at hS_le
     linarith
-  have hbase_pos : 0 < 1 - p * q := by
-    by_contra hnp
-    have h0 : 1 - p * q = 0 := le_antisymm (le_of_not_gt hnp) hbase_nonneg
-    rw [h0, zero_pow (Nat.pos_iff_ne_zero.mp hU_pos)] at hpow_pos
-    exact lt_irrefl 0 hpow_pos
-  have hpow_prev_pos : 0 < (1 - p * q) ^ (U.card - 1) := pow_pos hbase_pos _
-  have hpow_split : (1 - p * q) ^ U.card = (1 - p * q) ^ (U.card - 1) * (1 - p * q) := by
-    conv_lhs => rw [← Nat.sub_add_cancel hU_pos, pow_succ]
-  have hpow_lt : (1 - p * q) ^ U.card < (1 - p * q) ^ (U.card - 1) := by
-    rw [hpow_split]
-    exact mul_lt_of_lt_one_right hpow_prev_pos (by linarith)
+  have hpow_lt : (1 - p * q) ^ U.card < (1 - p * q) ^ (U.card - 1) :=
+    pow_lt_pow_right_of_lt_one₀ hbase_pos (by nlinarith) (by omega)
   linarith [mul_lt_mul_of_pos_left hpow_lt hpL_pos]
 
 /-- **Pigouvian non-investment tax uniqueness** ([KunreutherHeal2003], §3, p. 13): levying a tax
@@ -1046,22 +815,18 @@ theorem isCoarseCorrelatedEquilibrium_symmetricIDSSpec_taxed_unique
     have hcrit_ge : p * L * (1 - p * q) ^ (Fintype.card ι - 1) ≤ G.criticalCost i s := by
       rw [(symmetricIDSSpec_criticalCost_eq_geom_sum p q L (c - t) i s).2]
       exact mul_le_mul_of_nonneg_left hpow_ge (mul_nonneg hp0 hL)
-    have hself : s = update s i false := by
-      ext j; by_cases hj : j = i
-      · subst hj; simpa only [update_self] using hsi
-      · simp only [update_of_ne hj]
     have hdiff := G.cost_update_false_sub_cost_update_true i s
+    conv at hdiff =>
+      enter [1, 1]
+      rw [← hsi, update_eq_self]
     have hinv : G.investCost i = c - t := rfl
-    rw [← hself, hinv] at hdiff
     linarith
   -- Every `s ∈ σ.weights.support` must therefore be `fun _ => true`.
   have hsupp : ∀ s ∈ σ.weights.support, s = fun _ => true := by
     intro s hs
     by_contra hne
-    obtain ⟨i, hi⟩ : ∃ i, s i = false := by
-      by_contra hall
-      push Not at hall
-      exact hne (funext fun j => Bool.eq_true_of_not_eq_false (hall j))
+    obtain ⟨i, hi_ne⟩ := Function.ne_iff.mp hne
+    have hi : s i = false := Bool.eq_false_iff.mpr hi_ne
     have hws_pos : 0 < σ.weights s :=
       lt_of_le_of_ne (Convexity.StdSimplex.weights_nonneg s)
         (Ne.symm (Finsupp.mem_support_iff.mp hs))
@@ -1071,30 +836,20 @@ theorem isCoarseCorrelatedEquilibrium_symmetricIDSSpec_taxed_unique
       cases hs'i : s' i
       · exact mul_le_mul_of_nonneg_left (hdom i s' hs'i).le
           (Convexity.StdSimplex.weights_nonneg s')
-      · have hself : update s' i true = s' := by
-          ext j; by_cases hj : j = i
-          · subst hj; simpa only [update_self] using hs'i.symm
-          · simp only [update_of_ne hj]
-        rw [hself]
+      · rw [← hs'i, update_eq_self]
     have hstrict : ∑ s' ∈ σ.weights.support,
         σ.weights s' * G.toCostGame.cost i (update s' i true) <
         ∑ s' ∈ σ.weights.support, σ.weights s' * G.toCostGame.cost i s' :=
       sum_lt_sum hpt_le ⟨s, hs, mul_lt_mul_of_pos_left (hdom i s hi) hws_pos⟩
-    have hCCE := hσ i true
-    simp only [Finsupp.sum] at hCCE
-    linarith
+    exact hstrict.not_ge (by simpa only [Finsupp.sum] using hσ i true)
   ext s
   by_cases hs : s = fun _ => true
   · subst hs
     simp only [Convexity.StdSimplex.weights_single, Finsupp.single_eq_same]
-    have htot := σ.total
-    have hsub : σ.weights.support ⊆ {fun _ : ι => true} := fun x hx =>
-      mem_singleton.mpr (hsupp x hx)
-    have hsum_eq := sum_subset hsub fun x _ hx => Finsupp.notMem_support_iff.mp hx
-    simpa only [sum_singleton] using hsum_eq.symm.trans htot
+    simpa only [sum_singleton] using (sum_subset (fun x hx => mem_singleton.mpr (hsupp x hx))
+      fun x _ hx => Finsupp.notMem_support_iff.mp hx).symm.trans σ.total
   · simp only [Convexity.StdSimplex.weights_single, Finsupp.single_apply, Ne.symm hs, ↓reduceIte]
-    by_contra hne0
-    exact hs (hsupp s (Finsupp.mem_support_iff.mpr hne0))
+    exact not_ne_iff.mp fun hne0 => hs (hsupp s (Finsupp.mem_support_iff.mpr hne0))
 
 /-- **Mixed Nash vs. public-signal correlated equilibrium in 2-agent Kunreuther–Heal IDS**
 (original): in the interior coordination regime `p L (1 - p q) < c < p L`, let
@@ -1126,20 +881,15 @@ theorem symmetricIDSSpec_isMixedNash_and_correlated_strict_improvement
   have hθ0 : 0 < θ := by dsimp only [θ]; linarith
   have hθ1 : θ < 1 := by dsimp only [θ]; linarith
   -- Compute pure profile costs on `Fin 2` explicitly.
+  have h10_ne : (1 : Fin 2) ≠ 0 := by decide
+  have h01_ne : (0 : Fin 2) ≠ 1 := by decide
+  have hsub0 : (1 : Fin 2) - 0 = 1 := by decide
+  have hsub1 : (1 : Fin 2) - 1 = 0 := by decide
   have hcost_TT : ∀ i : Fin 2, G.cost i (fun _ => true) = c := fun i => by
     simp only [G, InterdependentSecuritySpec.toCostGame, ↓reduceIte,
       InterdependentSecuritySpec.contagionProb_allTrue, mul_zero, add_zero, symmetricIDSSpec]
   have hcard_other : ∀ (i : Fin 2) (s : Fin 2 → Bool),
-      ((univ.erase i).filter (fun j => !s j)).card = if s (1 - i) then 0 else 1 := fun i s => by
-    fin_cases i <;> simp only [Fin.zero_eta, Fin.mk_one]
-    · have her : univ.erase (0 : Fin 2) = {1} := by decide
-      have h10 : (1 : Fin 2) - 0 = 1 := by decide
-      simp only [her, h10, filter_singleton]
-      cases s 1 <;> simp
-    · have her : univ.erase (1 : Fin 2) = {0} := by decide
-      have h11 : (1 : Fin 2) - 1 = 0 := by decide
-      simp only [her, h11, filter_singleton]
-      cases s 0 <;> simp
+      ((univ.erase i).filter (fun j => !s j)).card = if s (1 - i) then 0 else 1 := by decide
   have hcost_eval : ∀ (i : Fin 2) (s : Fin 2 → Bool),
       G.cost i s =
         if s i then c + (if s (1 - i) then 0 else p * q * L)
@@ -1152,64 +902,38 @@ theorem symmetricIDSSpec_isMixedNash_and_correlated_strict_improvement
       (∑ s : Fin 2 → Bool, F s) = ∑ b0 : Bool, ∑ b1 : Bool, F ![b0, b1] := fun F =>
     (Fintype.sum_equiv (finTwoArrowEquiv Bool).symm (fun u : Bool × Bool => F ![u.1, u.2]) F
       fun _ => rfl).symm.trans (Fintype.sum_prod_type fun u : Bool × Bool => F ![u.1, u.2])
+  have hc_eq : c = p * L - (1 - θ) * (p ^ 2 * q * L) := by
+    dsimp only [θ]
+    field_simp [hden.ne']
+    ring
   -- Evaluate `deviationCost mix i b` for `b = true` and `b = false`.
-  have hdev_true : ∀ i : Fin 2, G.deviationCost mix i true = c + (1 - θ) * p * q * L := fun i => by
+  have hdev : ∀ (i : Fin 2) (b : Bool),
+      G.deviationCost mix i b = c + (1 - θ) * p * q * L := fun i b => by
     rw [CostGame.deviationCost_def, hexp_fin2]
-    fin_cases i <;> simp only [Fin.zero_eta, Fin.mk_one]
-    · simp only [Fintype.sum_bool, productWeight_def, Fin.prod_univ_two, hcost_eval, mix,
-        Fin.isValue, update_self, show (1 : Fin 2) - 0 = 1 by decide,
-        update_of_ne (by decide : (1 : Fin 2) ≠ 0), Matrix.cons_val_zero, Matrix.cons_val_one,
-        ↓reduceIte, Bool.false_eq_true]
+    cases b <;> fin_cases i <;>
+      simp only [Fin.zero_eta, Fin.mk_one, Fintype.sum_bool, productWeight_def,
+        Fin.prod_univ_two, hcost_eval, mix, Fin.isValue, update_self, hsub0, hsub1,
+        update_of_ne h10_ne, update_of_ne h01_ne, Matrix.cons_val_zero, Matrix.cons_val_one,
+        ↓reduceIte, Bool.false_eq_true, hc_eq] <;>
       ring
-    · simp only [Fintype.sum_bool, productWeight_def, Fin.prod_univ_two, hcost_eval, mix,
-        Fin.isValue, update_self, show (1 : Fin 2) - 1 = 0 by decide,
-        update_of_ne (by decide : (0 : Fin 2) ≠ 1), Matrix.cons_val_zero, Matrix.cons_val_one,
-        ↓reduceIte, Bool.false_eq_true]
-      ring
-  have hdev_false : ∀ i : Fin 2,
-      G.deviationCost mix i false = c + (1 - θ) * p * q * L := fun i => by
-    have h1_sub_θ : (1 - θ) * (p ^ 2 * q * L) = p * L - c := by
-      dsimp only [θ]
-      field_simp [hden.ne']
-      ring
-    rw [CostGame.deviationCost_def, hexp_fin2]
-    fin_cases i <;> simp only [Fin.zero_eta, Fin.mk_one]
-    · simp only [Fintype.sum_bool, productWeight_def, Fin.prod_univ_two, hcost_eval, mix,
-        Fin.isValue, update_self, show (1 : Fin 2) - 0 = 1 by decide,
-        update_of_ne (by decide : (1 : Fin 2) ≠ 0), Matrix.cons_val_zero, Matrix.cons_val_one,
-        ↓reduceIte, Bool.false_eq_true]
-      nlinarith [h1_sub_θ]
-    · simp only [Fintype.sum_bool, productWeight_def, Fin.prod_univ_two, hcost_eval, mix,
-        Fin.isValue, update_self, show (1 : Fin 2) - 1 = 0 by decide,
-        update_of_ne (by decide : (0 : Fin 2) ≠ 1), Matrix.cons_val_zero, Matrix.cons_val_one,
-        ↓reduceIte, Bool.false_eq_true]
-      nlinarith [h1_sub_θ]
   have hMixed_wf : ∀ i, IsMixedStrategy (mix i) := fun _ =>
     isMixedStrategy_iff.2
       ⟨fun b => by cases b <;> simp only [mix, ↓reduceIte, Bool.false_eq_true] <;> linarith,
         by simp only [Fintype.sum_bool, mix, ↓reduceIte, Bool.false_eq_true]; ring⟩
-  have hMixed : G.IsMixedNash mix := by
-    refine ⟨hMixed_wf, fun i a => ?_⟩
+  have hexp_i (i : Fin 2) : G.expectedCost mix i = c + (1 - θ) * p * q * L := by
     rw [← G.sum_mul_deviationCost_eq_expectedCost mix (hMixed_wf i).sum_eq_one]
-    cases a
-    · simp only [Fintype.sum_bool, mix, ↓reduceIte, Bool.false_eq_true, hdev_true i, hdev_false i]
-      linarith
-    · simp only [Fintype.sum_bool, mix, ↓reduceIte, Bool.false_eq_true, hdev_true i, hdev_false i]
-      linarith
+    simp only [Fintype.sum_bool, mix, ↓reduceIte, Bool.false_eq_true, hdev i]
+    ring
+  have hMixed : G.IsMixedNash mix := ⟨hMixed_wf, fun i a => (hexp_i i).trans_le (hdev i a).ge⟩
   -- Construct the public-signal correlated equilibrium `σ`.
-  have hTrue_N : G.IsPureNash (fun _ => true) := by
-    rw [(symmetricIDSSpec (Fin 2) p q L c).isPureNash_allTrue_iff]
-    intro _
-    exact hHigh.le
-  have hFalse_N : G.IsPureNash (fun _ => false) := by
-    rw [(symmetricIDSSpec (Fin 2) p q L c).isPureNash_allFalse_iff]
-    intro i
-    have h := (symmetricIDSSpec_criticalCost_eq_geom_sum p q L c i (fun _ => false)).2
-    have hcard : ((univ.erase i).filter (fun _ : Fin 2 => !false)).card = 1 := by
-      rw [hcard_other i (fun _ => false)]
-      rfl
-    rw [h, hcard, pow_one]
-    exact hLow.le
+  have hTrue_N : G.IsPureNash (fun _ => true) :=
+    (symmetricIDSSpec (Fin 2) p q L c).isPureNash_allTrue_iff.mpr fun _ => hHigh.le
+  have hFalse_N : G.IsPureNash (fun _ => false) :=
+    (symmetricIDSSpec (Fin 2) p q L c).isPureNash_allFalse_iff.mpr fun i => by
+      rw [(symmetricIDSSpec_criticalCost_eq_geom_sum p q L c i (fun _ => false)).2,
+        hcard_other i (fun _ => false)]
+      simp only [Bool.false_eq_true, ↓reduceIte, pow_one]
+      exact hLow.le
   let σ : Convexity.StdSimplex ℝ (Fin 2 → Bool) :=
     .duple (fun _ => true) (fun _ => false) (s := θ) (t := 1 - θ) hθ0.le (by linarith) (by ring)
   have hCE : G.IsCorrelatedEquilibrium σ :=
@@ -1224,20 +948,10 @@ theorem symmetricIDSSpec_isMixedNash_and_correlated_strict_improvement
         Finsupp.sum_single_index (zero_mul _), Finsupp.sum_single_index (zero_mul _)]
   refine ⟨hθ0, hθ1, hMixed, ⟨σ, hCE, fun i => ?_, fun i => ?_⟩, by positivity⟩
   · rw [hσ_sum]
-    simp only [↓reduceIte, Bool.false_eq_true, mul_one, mul_zero, add_zero]
-  · have hexp_i : G.expectedCost mix i = c + (1 - θ) * p * q * L := by
-      rw [← G.sum_mul_deviationCost_eq_expectedCost mix (hMixed_wf i).sum_eq_one]
-      simp only [Fintype.sum_bool, mix, ↓reduceIte, Bool.false_eq_true, hdev_true i, hdev_false i]
-      ring
-    have hFF : G.cost i (fun _ => false) = p * L + (1 - p) * p * q * L := by
-      rw [hcost_eval]
-      simp only [Bool.false_eq_true, ↓reduceIte]
-    have h1_sub_θ : (1 - θ) * (p ^ 2 * q * L) = p * L - c := by
-      dsimp only [θ]
-      field_simp [hden.ne']
-      ring
-    rw [hexp_i, hσ_sum, hcost_TT i, hFF]
-    nlinarith [h1_sub_θ]
+    simp
+  · simp only [hexp_i i, hσ_sum, hcost_TT i, hcost_eval i (fun _ => false), hc_eq,
+      Bool.false_eq_true, ↓reduceIte]
+    ring
 
 /-- **Exact tightness of the `1 / (1 - (n - 1) q)` smoothness Price-of-Anarchy bound** (original):
 at `n = 2`, `p = 1`, `0 < q < 1`, `0 < L`, and `c = L * (1 - q)`, both `(true, true)` and
@@ -1260,76 +974,36 @@ theorem symmetricIDSSpec_poa_eq_inv_one_sub {q L : ℝ} (hq0 : 0 < q) (hq1 : q <
     have hcard : (univ.erase j).card = 1 := by
       rw [card_erase_of_mem (mem_univ j), card_univ, Fintype.card_fin]
     simp only [G, symmetricIDSSpec, one_mul, sum_const, hcard, one_smul, le_rfl]
-  have hFalse : G.toCostGame.IsPureNash (fun _ => false) := by
-    rw [G.isPureNash_allFalse_iff]
-    intro i
-    have hcard : ((univ.erase i).filter (fun _ : Fin 2 => !false)).card = 1 := by
-      rw [filter_true_of_mem (fun _ _ => by simp), card_erase_of_mem (mem_univ i), card_univ,
-        Fintype.card_fin]
-    rw [(symmetricIDSSpec_criticalCost_eq_geom_sum 1 q L (L * (1 - q)) i (fun _ => false)).2, hcard]
-    change _ ≤ L * (1 - q)
-    linarith
-  have hTrue : G.toCostGame.IsPureNash (fun _ => true) := by
-    rw [G.isPureNash_allTrue_iff]
-    intro _
-    simp only [G, symmetricIDSSpec, one_mul]
-    nlinarith
+  have hFalse : G.toCostGame.IsPureNash (fun _ => false) :=
+    G.isPureNash_allFalse_iff.mpr fun i => by
+      rw [(symmetricIDSSpec_criticalCost_eq_geom_sum 1 q L (L * (1 - q)) i (fun _ => false)).2,
+        symmetricIDS_unprotected_allFalse_card (n := 1) i]
+      change _ ≤ L * (1 - q)
+      linarith
+  have hTrue : G.toCostGame.IsPureNash (fun _ => true) :=
+    G.isPureNash_allTrue_iff.mpr fun _ => by simp only [G, symmetricIDSSpec, one_mul]; nlinarith
   have hsoc_T : G.toCostGame.socialCost (fun _ => true) = 2 * (L * (1 - q)) := by
     simp only [CostGame.socialCost, Fin.sum_univ_two, G, InterdependentSecuritySpec.toCostGame,
       ↓reduceIte, InterdependentSecuritySpec.contagionProb_allTrue, mul_zero, add_zero,
       symmetricIDSSpec]
     ring
   have hsoc_F : G.toCostGame.socialCost (fun _ => false) = 2 * L := by
-    have h0 := (symmetricIDSSpec_cost_allFalse_eq_geom_sum 1 1 q L (L * (1 - q)) 0).2
-    have h1 := (symmetricIDSSpec_cost_allFalse_eq_geom_sum 1 1 q L (L * (1 - q)) 1).2
-    simp only [CostGame.socialCost, Fin.sum_univ_two, G, h0, h1]
+    simp only [CostGame.socialCost, Fin.sum_univ_two, G,
+      (symmetricIDSSpec_cost_allFalse_eq_geom_sum 1 1 q L (L * (1 - q)) _).2]
     ring
-  refine ⟨hSmooth, hFalse, hTrue, fun s => ?_, ?_⟩
-  · cases hs0 : s 0 <;> cases hs1 : s 1
-    · have heq : s = fun _ => false := funext fun i => by fin_cases i <;> assumption
-      rw [heq, hsoc_T, hsoc_F]
-      nlinarith
-    · rw [hsoc_T]
-      simp only [CostGame.socialCost, Fin.sum_univ_two]
-      have h0_c : G.toCostGame.cost 0 s = L := by
-        simp only [G, InterdependentSecuritySpec.toCostGame, hs0, Bool.false_eq_true, ↓reduceIte,
-          symmetricIDSSpec]
-        ring
-      have h1_c : G.toCostGame.cost 1 s = L * (1 - q) + L * q := by
-        have hc1 : ((univ.erase (1 : Fin 2)).filter (fun j => !s j)).card = 1 := by
-          have her : univ.erase (1 : Fin 2) = {0} := by decide
-          rw [her, filter_true_of_mem (fun x hx => by rw [mem_singleton.mp hx]; simp [hs0]),
-            card_singleton]
-        dsimp only [G, InterdependentSecuritySpec.toCostGame]
-        simp only [hs1, ↓reduceIte]
-        rw [InterdependentSecuritySpec.contagionProb, symmetricIDSSpec_noContagionProb, hc1]
-        dsimp only [symmetricIDSSpec]
-        ring
-      rw [h0_c, h1_c]
-      nlinarith
-    · rw [hsoc_T]
-      simp only [CostGame.socialCost, Fin.sum_univ_two]
-      have h0_c : G.toCostGame.cost 0 s = L * (1 - q) + L * q := by
-        have hc0 : ((univ.erase (0 : Fin 2)).filter (fun j => !s j)).card = 1 := by
-          have her : univ.erase (0 : Fin 2) = {1} := by decide
-          rw [her, filter_true_of_mem (fun x hx => by rw [mem_singleton.mp hx]; simp [hs1]),
-            card_singleton]
-        dsimp only [G, InterdependentSecuritySpec.toCostGame]
-        simp only [hs0, ↓reduceIte]
-        rw [InterdependentSecuritySpec.contagionProb, symmetricIDSSpec_noContagionProb, hc0]
-        dsimp only [symmetricIDSSpec]
-        ring
-      have h1_c : G.toCostGame.cost 1 s = L := by
-        simp only [G, InterdependentSecuritySpec.toCostGame, hs1, Bool.false_eq_true, ↓reduceIte,
-          symmetricIDSSpec]
-        ring
-      rw [h0_c, h1_c]
-      nlinarith
-    · have heq : s = fun _ => true := funext fun i => by fin_cases i <;> assumption
-      rw [heq]
-  · rw [hsoc_F, hsoc_T]
-    have hne : 1 - q ≠ 0 := by linarith
-    field_simp [hne]
+  refine ⟨hSmooth, hFalse, hTrue, fun s => sum_le_sum fun i _ => ?_, ?_⟩
+  · -- At `p = 1`, `c = L * (1 - q)`, every player's cost is at least `L * (1 - q)` pointwise.
+    have hcont_nn : 0 ≤ G.contagionProb i s :=
+      G.contagionProb_nonneg (fun _ _ => by simp [G, symmetricIDSSpec, hq0.le])
+        (fun _ _ => by simp [G, symmetricIDSSpec, hq1.le]) i s
+    change L * (1 - q) + L * G.contagionProb i (fun _ => true) ≤
+      if s i = true then L * (1 - q) + L * G.contagionProb i s
+      else L * (1 + (1 - 1) * G.contagionProb i s)
+    rw [InterdependentSecuritySpec.contagionProb_allTrue]
+    split_ifs <;> nlinarith
+  · have h1q : 1 - q ≠ 0 := sub_ne_zero.mpr hq1.ne'
+    rw [hsoc_F, hsoc_T]
+    field_simp
 
 /-- **Pure-Nash Price of Anarchy in the Prisoner's Dilemma IDS regime** (original, motivated by the
 Prisoner's Dilemma regime `p * L < c` in [KunreutherHeal2003], §2, Table 3, p. 9): when
@@ -1344,24 +1018,15 @@ theorem symmetricIDSSpec_prisonersDilemma_socialCost_le (n : ℕ) {p q L c : ℝ
   set G := symmetricIDSSpec (Fin (n + 1)) p q L c
   -- Every player in `s'` pays at least `min c (p * L) = p * L`.
   have hlb_pt : ∀ i : Fin (n + 1), p * L ≤ G.toCostGame.cost i s' := fun i => by
-    have h0_c : ∀ j k : Fin (n + 1), 0 ≤ G.contagion j k := fun _ _ => mul_nonneg hp0.le hq0
-    have h1_c : ∀ j k : Fin (n + 1), G.contagion j k ≤ 1 := fun _ _ => by
-      change p * q ≤ 1
-      nlinarith
     have hcont_nn : 0 ≤ G.contagionProb i s' :=
-      sub_nonneg.mpr (G.noContagionProb_le_one h0_c h1_c i s')
-    dsimp only [InterdependentSecuritySpec.toCostGame]
+      G.contagionProb_nonneg (fun _ _ => mul_nonneg hp0.le hq0)
+        (fun _ _ => (mul_le_of_le_one_right hp0.le hq1).trans hp1) i s'
+    change p * L ≤
+      if s' i = true then c + L * G.contagionProb i s'
+      else L * (p + (1 - p) * G.contagionProb i s')
     split_ifs
-    · have hc_eq : G.investCost i = c := rfl
-      have hL_eq : G.loss i = L := rfl
-      rw [hc_eq, hL_eq]
-      have : 0 ≤ L * G.contagionProb i s' := mul_nonneg hL.le hcont_nn
-      linarith
-    · have hp_eq : G.directProb i = p := rfl
-      have hL_eq : G.loss i = L := rfl
-      rw [hp_eq, hL_eq]
-      have : 0 ≤ (1 - p) * G.contagionProb i s' := mul_nonneg (sub_nonneg.mpr hp1) hcont_nn
-      nlinarith
+    · linarith [mul_nonneg hL.le hcont_nn]
+    · nlinarith [mul_nonneg (sub_nonneg.mpr hp1) hcont_nn]
   have hlb_soc : ((n + 1 : ℕ) : ℝ) * (p * L) ≤ G.toCostGame.socialCost s' := by
     simpa only [CostGame.socialCost, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] using
       sum_le_sum fun i (_ : i ∈ univ) => hlb_pt i
@@ -1385,10 +1050,9 @@ theorem symmetricIDSSpec_prisonersDilemma_socialCost_le (n : ℕ) {p q L c : ℝ
       calc p * q * L * (1 - p) * ∑ k ∈ range n, (1 - p * q) ^ k
           ≤ p * q * L * 1 * ∑ k ∈ range n, (1 - p * q) ^ k :=
             mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left h1_sub_p hA) hB
-        _ ≤ p * q * L * (n : ℝ) := by
-            rw [mul_one]
-            exact mul_le_mul_of_nonneg_left hsum_le hA
-    linarith [show (1 + (n : ℝ) * q) * (p * L) = p * L + p * q * L * (n : ℝ) by ring]
+        _ ≤ p * q * L * (n : ℝ) := by simpa [mul_one] using mul_le_mul_of_nonneg_left hsum_le hA
+    have hexpand : (1 + (n : ℝ) * q) * (p * L) = p * L + p * q * L * (n : ℝ) := by ring
+    linarith
   have hub_soc : G.toCostGame.socialCost (fun _ => false) ≤
       ((n + 1 : ℕ) : ℝ) * ((1 + (n : ℝ) * q) * (p * L)) := by
     simpa only [CostGame.socialCost, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] using

@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.VertexPlacement
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.VertexTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.FrozenReferencePaths
-import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRouteMoves
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceMovePerturbation
 import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
 import Mathlib.Topology.MetricSpace.Bounded
 import Mathlib.Tactic.FinCases
@@ -432,26 +432,141 @@ private def fixedLoop : FixedRotationInput := ⟨⟨[0], [(0, 0)]⟩, [some [0, 
 private def loopMoves : Moves (frame fixedLoop) :=
   fun e v => decide (e.val = 1 ∧ v.val = 0)
 
--- The middle edge winds oddly around the fixed original vertex while a spoke stays literal.
+-- The free edge winds oddly around the original vertex while a spoke stays literal.
+-- Its protected initial segment can meet the literal spoke only at the shared vertex.
 example :
     let f : Fin (subdivisionGraph fixedLoop).edges.length := ⟨0, by decide⟩
     let e : Fin (subdivisionGraph fixedLoop).edges.length := ⟨1, by decide⟩
     let ref := referenceDrawing fixedLoop
-    ∃ D : PolygonalDrawing (subdivisionGraph fixedLoop), D.route f = ref.route f ∧
+    ∃ δ > (0 : ℝ), ∃ D : PolygonalDrawing (subdivisionGraph fixedLoop), D.route f = ref.route f ∧
       D.vertex 0 ∉ (D.route e).support ∧
-      (D.route e).rayParity 1 (D.vertex 0) = (ref.route e).rayParity 1 (ref.vertex 0) + true := by
+      (D.route e).rayParity 1 (D.vertex 0) = (ref.route e).rayParity 1 (ref.vertex 0) + true ∧
+      let a := D.vertex (Dart.vertex (e, false))
+      let b := D.vertex (Dart.vertex (e, true))
+      let m := AffineMap.lineMap a b (1 / 2 : ℝ)
+      let c := AffineMap.lineMap a m δ
+      let d := AffineMap.lineMap m b (1 - δ)
+      c ≠ d ∧ c ≠ D.vertex 0 ∧
+      ∃ middle : Polygonal.Route,
+        2 ≤ middle.segments ∧
+        D.route e = ((Polygonal.Route.line a c).concat middle).concat
+          (Polygonal.Route.line d b) ∧
+        (∀ v : Fin (frame fixedLoop).vertexCount, D.vertex v.val ∉ middle.support) ∧
+        ∀ z ∈ (Polygonal.Route.line a c).support, z ∈ (D.route f).support → z = a := by
   dsimp only
   have hvalid : Valid fixedLoop := (validate_eq_true_iff fixedLoop).mp (by decide +kernel)
   have hfixed : FrozenMoves (frame fixedLoop) loopMoves := by
     unfold FrozenMoves
     decide +kernel
-  obtain ⟨D, -, hkeep, -, havoid, hpar⟩ :=
-    exists_reference_drawing_with_move_rayParity hvalid loopMoves hfixed
-      (u := 1) one_ne_zero
-  refine ⟨D, hkeep ⟨0, by decide⟩ (by decide +kernel),
-    havoid ⟨1, by decide⟩ ⟨0, by decide⟩ (by decide +kernel), ?_⟩
-  have h := hpar ⟨1, by decide⟩ ⟨0, by decide⟩
-  have hbit : readMove (frame fixedLoop) loopMoves 1 0 = true := by decide +kernel
-  simpa only [hbit] using h
+  let f : Fin (subdivisionGraph fixedLoop).edges.length := ⟨0, by decide⟩
+  let e : Fin (subdivisionGraph fixedLoop).edges.length := ⟨1, by decide⟩
+  obtain ⟨ρ, -, δ, hδ, -, hcontact, hstub⟩ := exists_reference_move_stub_isolation hvalid
+  obtain ⟨hcut, hinj, hportAvoid⟩ := hstub δ ⟨hδ.1, le_rfl⟩
+  obtain ⟨D, hD, hkeep, -, havoid, hpar, hmiddle⟩ :=
+    exists_reference_drawing_with_move_rayParity hvalid loopMoves hfixed hδ (u := 1) one_ne_zero
+  have hf := hkeep f (by decide +kernel)
+  refine ⟨δ, hδ.1, D, hf, havoid e ⟨0, by decide⟩ (by decide +kernel), ?_, ?_, ?_, ?_⟩
+  · have h := hpar e ⟨0, by decide⟩
+    have hbit : readMove (frame fixedLoop) loopMoves e.val 0 = true := by decide +kernel
+    simpa only [hbit] using h
+  · rw [hD, AffineMap.lineMap_apply_one_sub]
+    have hne : (e, false) ≠ (e, true) := fun h => Bool.false_ne_true (congrArg Prod.snd h)
+    exact hinj.ne hne
+  · rw [hD]
+    intro h
+    exact hportAvoid (e, false) ⟨0, by decide +kernel, h.symm⟩
+  · obtain ⟨middle, -, -, hsegments, hroute, hvertices⟩ := hmiddle e (by decide +kernel)
+    refine ⟨middle, hsegments, hroute, hvertices, ?_⟩
+    intro z hz hfz
+    rw [hf] at hfz
+    let ref := referenceDrawing fixedLoop
+    let a := ref.vertex (Dart.vertex (e, false))
+    let b := ref.vertex (Dart.vertex (e, true))
+    rw [hD, Route.support_line] at hz
+    have hz' : z ∈ Metric.closedBall a ρ ∩ (ref.route e).support := by
+      apply hcut (e, false)
+      change z ∈ segment ℝ a (AffineMap.lineMap a ((Route.line a b).eval 0 _) δ)
+      rw [Route.eval_line]
+      exact hz
+    rw [hD]
+    exact hcontact (Dart.vertex (e, false)) (by decide +kernel) e f (by decide +kernel)
+      z hz'.1 hz'.2 hfz
+
+-- A regular drawing with no horizontal segments retains the loop's odd move.
+example :
+    let e : Fin (subdivisionGraph fixedLoop).edges.length := ⟨1, by decide⟩
+    let ref := referenceDrawing fixedLoop
+    ∃ D : PolygonalDrawing (subdivisionGraph fixedLoop),
+      D.HasRegularContacts ∧
+      (∀ i : D.SegmentIndex, (D.segmentStart i).im ≠ (D.segmentFinish i).im) ∧
+      (D.route e).rayParity 1 (D.vertex 0) = (ref.route e).rayParity 1 (ref.vertex 0) + true ∧
+      ∀ (i : Fin (D.route e).segments) (t : ℝ), t ∈ Set.Icc 0 1 →
+        (D.route e).eval i t ≠ D.vertex 0 := by
+  dsimp only
+  have hvalid : Valid fixedLoop := (validate_eq_true_iff fixedLoop).mp (by decide +kernel)
+  have hfixed : FrozenMoves (frame fixedLoop) loopMoves := by
+    unfold FrozenMoves
+    decide +kernel
+  let e : Fin (subdivisionGraph fixedLoop).edges.length := ⟨1, by decide⟩
+  obtain ⟨D, _, _, _, hparity, hregular, hheight, _⟩ :=
+    exists_reference_drawing_with_regular_move_contacts hvalid loopMoves hfixed
+  refine ⟨D, hregular, hheight, ?_, ?_⟩
+  · have hbit : readMove (frame fixedLoop) loopMoves e.val 0 = true := by decide +kernel
+    simpa only [hbit] using hparity e ⟨0, by decide⟩
+  · intro i t ht he
+    obtain ⟨b, _, hb⟩ := hregular.vertex_contacts e i t ht 0 (by decide +kernel) he
+    have hne (b : Bool) : Dart.vertex (e, b) ≠ 0 := by cases b <;> decide +kernel
+    exact hne b hb
+
+private def disjointEdges : FixedRotationInput :=
+  ⟨⟨[0, 1, 2, 3], [(0, 1), (2, 3)]⟩, [none, none, none, none]⟩
+
+private def disjointEdgeMoves : Moves (frame disjointEdges) :=
+  fun e v => e.val == 1 && v.val == 2
+
+-- One odd move at an independent edge's endpoint toggles the pair's crossing parity.
+example :
+    let G := subdivisionGraph disjointEdges
+    let e : Fin G.edges.length := ⟨1, by decide⟩
+    let f : Fin G.edges.length := ⟨3, by decide⟩
+    let ref := referenceDrawing disjointEdges
+    ∃ D : PolygonalDrawing G, D.HasRegularContacts ∧
+      (D.route e).intersectionParity (D.route f) =
+        (ref.route e).intersectionParity (ref.route f) + true := by
+  dsimp only
+  have hvalid : Valid disjointEdges :=
+    (validate_eq_true_iff disjointEdges).mp (by decide +kernel)
+  have hfrozen : FrozenMoves (frame disjointEdges) disjointEdgeMoves := by
+    unfold FrozenMoves
+    decide +kernel
+  obtain ⟨D, _, _, _, hregular, hpar⟩ :=
+    exists_reference_drawing_with_move_intersectionParity hvalid disjointEdgeMoves hfrozen
+  let e : Fin (subdivisionGraph disjointEdges).edges.length := ⟨1, by decide⟩
+  let f : Fin (subdivisionGraph disjointEdges).edges.length := ⟨3, by decide⟩
+  have hind (b c : Bool) : Dart.vertex (e, b) ≠ Dart.vertex (f, c) := by
+    cases b <;> cases c <;> decide +kernel
+  have he₀ : readMove (frame disjointEdges) disjointEdgeMoves e.val
+      (Dart.vertex (f, false)) = true := by decide +kernel
+  have he₁ : readMove (frame disjointEdges) disjointEdgeMoves e.val
+      (Dart.vertex (f, true)) = false := by decide +kernel
+  have hf (b : Bool) : readMove (frame disjointEdges) disjointEdgeMoves f.val
+      (Dart.vertex (e, b)) = false := by cases b <;> decide +kernel
+  have h := hpar e f hind
+  rw [he₀, he₁, hf false, hf true] at h
+  exact ⟨D, hregular, by simpa only [← Bool.zero_eq_false, add_zero] using h⟩
+
+-- The native equations cancel the crossing parity on an actual independent pair.
+example :
+    let G := subdivisionGraph disjointEdges
+    let e : Fin G.edges.length := ⟨1, by decide⟩
+    let f : Fin G.edges.length := ⟨3, by decide⟩
+    ∃ D : PolygonalDrawing G, D.HasRegularContacts ∧
+      (D.route e).intersectionParity (D.route f) = false := by
+  dsimp only
+  have hquery : query disjointEdges = true := by decide +kernel
+  obtain ⟨D, _, _, _, hregular, heven⟩ := exists_independently_even_reference_drawing hquery
+  refine ⟨D, hregular, heven _ _ ?_⟩
+  intro b c
+  cases b <;> cases c <;> decide +kernel
 
 end CslibFrontierTests.RotationEmbeddingNecessity

@@ -57,7 +57,7 @@ example : VertexReader.result
 example (r : Request) (s : Context) (h : load r = some s) (w : List Bool) :
     (VertexReader.result (callee.runFrom w s r.parameters.dimension.size).inner).map
       (fun n => (n, w.drop (r.offset + r.parameters.dimension.size))) =
-    (Cslib.DoubleCounting.Scan.Binary.readVertex (N := r.parameters.dimension)
+    (Cslib.BitString.readFinWord (N := r.parameters.dimension)
       (w.drop r.offset)).map (fun p => (p.1.val, p.2)) := suffix_loaded r s h w
 
 -- The bridge rejects missing bits and out-of-range values for arbitrary runtime inputs.
@@ -69,24 +69,24 @@ example (r : Request) (s : Context) (h : load r = some s) (w : List Bool)
       r.parameters.dimension.size := by
     rw [List.length_take]
     omega
-  simp only [Cslib.DoubleCounting.Scan.Binary.decodeVertex, hlen, ite_false, Option.map_none]
+  simp only [Cslib.BitString.decodeFinWord, hlen, ite_false, Option.map_none]
 
 example (r : Request) (s : Context) (h : load r = some s) (w : List Bool)
     (hrange : r.parameters.dimension ≤ Cslib.BitString.binaryValue
       ((w.drop r.offset).take r.parameters.dimension.size)) :
     VertexReader.result (callee.runFrom w s r.parameters.dimension.size).inner = none := by
   rw [result_loaded r s h,
-    Cslib.DoubleCounting.Scan.Binary.decodeVertex_out_of_range _ hrange]
+    Cslib.BitString.decodeFinWord_out_of_range _ hrange]
   rfl
 
 -- Canonical ID plus an arbitrary suffix is recovered without re-proving the codec.
 example (r : Request) (s : Context) (h : load r = some s) (w rest : List Bool)
     (v : Fin r.parameters.dimension)
-    (hw : w.drop r.offset = Cslib.DoubleCounting.Scan.Binary.vertex v ++ rest) :
+    (hw : w.drop r.offset = Cslib.BitString.finWord v ++ rest) :
     (VertexReader.result (callee.runFrom w s r.parameters.dimension.size).inner).map
       (fun n => (n, w.drop (r.offset + r.parameters.dimension.size))) = some (v.val, rest) := by
   rw [suffix_loaded r s h,
-    (Cslib.DoubleCounting.Scan.Binary.readVertex_eq_some_iff _ rest v).mpr hw]
+    (Cslib.BitString.readFinWord_eq_some_iff _ rest v).mpr hw]
   rfl
 
 private def caller : QueryMachine Bool where

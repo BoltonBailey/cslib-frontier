@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Logics.Propositional.CNF.GraphCountingEncodings
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -99,20 +100,15 @@ theorem mem_SetSplitting_iff_bipartition {x : SetSplittingInstance} :
       ∃ A B : Finset ℕ, A ∪ B = x.ground.toFinset ∧ Disjoint A B ∧
         ∀ s ∈ x.sets, (∃ u ∈ s, u ∈ A) ∧ (∃ v ∈ s, v ∈ B) := by
   classical
-  constructor
-  · rintro ⟨A, hAU, hsp⟩
-    refine ⟨A, x.ground.toFinset \ A, Finset.union_sdiff_of_subset
-      (fun v hv => List.mem_toFinset.mpr (hAU v hv)), disjoint_sdiff_self_right, ?_⟩
-    intro s hs
-    obtain ⟨⟨u, hu, huA⟩, ⟨v, hv, hvU, hvA⟩⟩ := hsp s hs
-    exact ⟨⟨u, hu, huA⟩, ⟨v, hv, Finset.mem_sdiff.mpr ⟨List.mem_toFinset.mpr hvU, hvA⟩⟩⟩
-  · rintro ⟨A, B, hAB, hdisj, hsp⟩
-    refine ⟨A, fun v hv => List.mem_toFinset.mp (hAB ▸ Finset.mem_union_left B hv), ?_⟩
-    intro s hs
-    obtain ⟨⟨u, hu, huA⟩, ⟨v, hv, hvB⟩⟩ := hsp s hs
-    have hvU : v ∈ x.ground :=
-      List.mem_toFinset.mp (hAB ▸ Finset.mem_union_right A hvB)
-    exact ⟨⟨u, hu, huA⟩, ⟨v, hv, hvU, Finset.disjoint_right.mp hdisj hvB⟩⟩
+  refine ⟨fun ⟨A, hAU, hsp⟩ => ⟨A, x.ground.toFinset \ A, Finset.union_sdiff_of_subset
+    (fun v hv => List.mem_toFinset.mpr (hAU v hv)), disjoint_sdiff_self_right, fun s hs => ?_⟩,
+    fun ⟨A, B, hAB, hdisj, hsp⟩ => ⟨A, fun v hv =>
+      List.mem_toFinset.mp (hAB ▸ Finset.mem_union_left B hv), fun s hs => ?_⟩⟩
+  · obtain ⟨hu, v, hv, hvU, hvA⟩ := hsp s hs
+    exact ⟨hu, v, hv, Finset.mem_sdiff.mpr ⟨List.mem_toFinset.mpr hvU, hvA⟩⟩
+  · obtain ⟨hu, v, hv, hvB⟩ := hsp s hs
+    exact ⟨hu, v, hv, List.mem_toFinset.mp (hAB ▸ Finset.mem_union_right A hvB),
+      Finset.disjoint_right.mp hdisj hvB⟩
 
 namespace SetSplitting
 
@@ -254,23 +250,16 @@ theorem length_le_of_mem_toDeclaredCNF {k : ℕ} {x : SetSplittingInstance}
     c.length ≤ k := by
   simp only [toDeclaredCNF, CNF.relabel, Clause.relabel, List.mem_map] at hc
   obtain ⟨c₀, hc₀, rfl⟩ := hc
-  rw [List.length_map]
-  exact length_le_of_mem_toCNF hk hc₀
+  simpa only [List.length_map] using length_le_of_mem_toCNF hk hc₀
 
 /-- Every occurring variable of `x.toCNF` belongs to `x.ground.toFinset` when `x.Valid`. -/
 theorem vars_toCNF_subset {x : SetSplittingInstance} (hx : x.Valid) :
     x.toCNF.vars.toFinset ⊆ x.ground.toFinset := by
   intro v hv
-  rw [List.mem_toFinset, toCNF, CNF.vars, List.mem_map] at hv
-  obtain ⟨l, hl, rfl⟩ := hv
-  rw [List.mem_flatten] at hl
-  obtain ⟨c, hc, hl⟩ := hl
-  simp only [CNF.setSplittingCNF, List.mem_flatMap, List.mem_cons, List.not_mem_nil,
-    or_false] at hc
-  obtain ⟨s, hs, rfl | rfl⟩ := hc <;>
-    obtain ⟨u, hu, hlu⟩ := List.mem_map.mp hl <;>
-    cases hlu <;>
-    exact List.mem_toFinset.mpr (hx s hs _ hu)
+  simp only [List.mem_toFinset, toCNF, CNF.vars, List.mem_map, List.mem_flatten,
+    CNF.setSplittingCNF, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at hv ⊢
+  obtain ⟨l, ⟨c, ⟨s, hs, rfl | rfl⟩, hl⟩, rfl⟩ := hv <;>
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hl <;> exact hx s hs u hu
 
 /-- Variable count of `x.toCNF` is at most `|x.ground.toFinset|` when `x.Valid`. -/
 theorem numVars_toCNF_le {x : SetSplittingInstance} (hx : x.Valid) :
@@ -279,8 +268,8 @@ theorem numVars_toCNF_le {x : SetSplittingInstance} (hx : x.Valid) :
 
 /-- `x.toCNF` has exactly `2 * x.sets.length` clauses. -/
 theorem length_toCNF (x : SetSplittingInstance) : x.toCNF.length = 2 * x.sets.length := by
-  simp [toCNF, CNF.setSplittingCNF, List.length_flatMap, List.map_const', List.sum_replicate,
-    smul_eq_mul, Nat.mul_comm]
+  rw [toCNF, CNF.setSplittingCNF,
+    List.length_flatMap_of_forall_length_eq (k := 2) (fun _ _ => rfl), Nat.mul_comm]
 
 /-- Explicit assignment bijection between models of `x.toCNF` on `x.ground.toFinset` and
 ordered splitting bipartitions of `x.ground.toFinset`. -/
@@ -306,10 +295,8 @@ theorem vars_toDeclaredCNF_subset {x : SetSplittingInstance} (hx : x.Valid) :
   intro i hi
   rw [toDeclaredCNF, List.mem_toFinset, CNF.vars_relabel, List.mem_map] at hi
   obtain ⟨v, hv, rfl⟩ := hi
-  have hvU : v ∈ x.distinctGround :=
-    mem_distinctGround.mpr
-      (List.mem_toFinset.mp (vars_toCNF_subset hx (List.mem_toFinset.mpr hv)))
-  exact Finset.mem_range.mpr (List.idxOf_lt_length_iff.mpr hvU)
+  exact Finset.mem_range.mpr <| List.idxOf_lt_length_iff.mpr <| mem_distinctGround.mpr <|
+    List.mem_toFinset.mp <| vars_toCNF_subset hx (List.mem_toFinset.mpr hv)
 
 theorem validDeclaredInput_toDeclaredCNF {k : ℕ} {x : SetSplittingInstance}
     (hx : x.maxSetSizeBool k = true) :
@@ -321,26 +308,21 @@ theorem validDeclaredInput_toDeclaredCNF {k : ℕ} {x : SetSplittingInstance}
 /-- **Exact model count of `x.toDeclaredCNF` on `Finset.range |U|` equals `x.count`.** -/
 theorem modelCountOn_toDeclaredCNF {x : SetSplittingInstance} (hx : x.Valid) :
     x.toDeclaredCNF.formula.modelCountOn (Finset.range x.toDeclaredCNF.numVars) = x.count := by
-  have hinj : Set.InjOn x.distinctGround.idxOf {v | v ∈ x.toCNF.vars} := by
-    intro u hu v hv huv
-    have hu' : u ∈ x.distinctGround :=
-      mem_distinctGround.mpr
-        (List.mem_toFinset.mp (vars_toCNF_subset hx (List.mem_toFinset.mpr hu)))
-    exact (List.idxOf_inj hu').mp huv
+  have hinj : Set.InjOn x.distinctGround.idxOf {v | v ∈ x.toCNF.vars} := fun u hu _ _ huv =>
+    (List.idxOf_inj <| mem_distinctGround.mpr <| List.mem_toFinset.mp <|
+      vars_toCNF_subset hx (List.mem_toFinset.mpr hu)).mp huv
   have hnum : x.toDeclaredCNF.formula.numVars = x.toCNF.numVars := by
-    rw [CNF.numVars, toDeclaredCNF, CNF.vars_relabel]
     have hmap : (x.toCNF.vars.map x.distinctGround.idxOf).toFinset =
-        x.toCNF.vars.toFinset.image x.distinctGround.idxOf := by
-      ext i
-      simp
-    rw [hmap]
-    exact Finset.card_image_of_injOn fun u hu v hv h =>
-      hinj (List.mem_toFinset.mp hu) (List.mem_toFinset.mp hv) h
+        x.toCNF.vars.toFinset.image x.distinctGround.idxOf :=
+      Finset.ext fun _ => by simp
+    rw [CNF.numVars, toDeclaredCNF, CNF.vars_relabel, hmap]
+    exact Finset.card_image_of_injOn fun u hu v hv =>
+      hinj (List.mem_toFinset.mp hu) (List.mem_toFinset.mp hv)
   have hmc : x.toDeclaredCNF.formula.modelCount = x.toCNF.modelCount :=
     CNF.modelCount_relabel_of_injOn x.toCNF hinj
-  have hdecl : x.toDeclaredCNF.numVars = x.distinctGround.length := rfl
-  rw [hdecl, CNF.modelCountOn_eq_mul_modelCount _ _ (vars_toDeclaredCNF_subset hx),
-    Finset.card_range, hnum, hmc, length_distinctGround,
+  rw [show x.toDeclaredCNF.numVars = x.distinctGround.length from rfl,
+    CNF.modelCountOn_eq_mul_modelCount _ _ (vars_toDeclaredCNF_subset hx), Finset.card_range, hnum,
+    hmc, length_distinctGround,
     ← CNF.modelCountOn_eq_mul_modelCount x.toCNF x.ground.toFinset (vars_toCNF_subset hx),
     modelCountOn_toCNF hx]
 
@@ -355,40 +337,16 @@ theorem computableInPolyTime_toCNF :
 @[fun_prop]
 theorem computableInPolyTime_toDeclaredCNF :
     ComputableInPolyTime toDeclaredCNF encSetSplitting encDeclaredCNF := by
-  have hlen : ComputableInPolyTime (fun x : SetSplittingInstance => x.distinctGround.length)
-      encSetSplitting encUnary :=
-    (ComputableInPolyTime.length encNat).comp computableInPolyTime_distinctGround
-  have hvar : ComputableInPolyTime
-      (fun p : SetSplittingInstance × ℕ => p.1.distinctGround.idxOf p.2)
-      (encPair encSetSplitting encNat) encNat :=
+  unfold toDeclaredCNF CNF.relabel Clause.relabel Prod.map
+  refine encDeclaredCNF_mk_polyTime (by fun_prop)
+    (ComputableInPolyTime.mapWithInput computableInPolyTime_toCNF
+      (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.snd _ _) ?_))
+  have hv : ComputableInPolyTime
+      (fun p : (SetSplittingInstance × Clause ℕ) × Literal ℕ => p.1.1.distinctGround.idxOf p.2.1)
+      (encPair (encPair encSetSplitting (encClause encNat)) (encPair encNat encBool)) encNat :=
     ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.idxOfWithInput
-        (computableInPolyTime_distinctGround.comp (ComputableInPolyTime.fst _ _))
-        (ComputableInPolyTime.snd _ _))
-  have hlit : ComputableInPolyTime
-      (fun p : (SetSplittingInstance × Clause ℕ) × Literal ℕ =>
-        (p.1.1.distinctGround.idxOf p.2.1, p.2.2))
-      (encPair (encPair encSetSplitting (encClause encNat)) (encPair encNat encBool))
-      (encPair encNat encBool) := by
-    have hv : ComputableInPolyTime
-        (fun p : (SetSplittingInstance × Clause ℕ) × Literal ℕ =>
-          p.1.1.distinctGround.idxOf p.2.1)
-        (encPair (encPair encSetSplitting (encClause encNat)) (encPair encNat encBool)) encNat :=
-      hvar.comp
-        (((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)).prod
-          ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)))
-    fun_prop
-  have hclause : ComputableInPolyTime
-      (fun p : SetSplittingInstance × Clause ℕ =>
-        p.2.map fun l => (p.1.distinctGround.idxOf l.1, l.2))
-      (encPair encSetSplitting (encClause encNat)) (encClause encNat) :=
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.snd _ _) hlit
-  have hcnf : ComputableInPolyTime
-      (fun x : SetSplittingInstance => x.toCNF.relabel x.distinctGround.idxOf)
-      encSetSplitting encCNF := by
-    unfold CNF.relabel Clause.relabel Prod.map
-    exact ComputableInPolyTime.mapWithInput computableInPolyTime_toCNF hclause
-  exact encDeclaredCNF_mk_polyTime hlen hcnf
+      (ComputableInPolyTime.idxOfWithInput (by fun_prop) (by fun_prop))
+  fun_prop
 
 end SetSplittingInstance
 

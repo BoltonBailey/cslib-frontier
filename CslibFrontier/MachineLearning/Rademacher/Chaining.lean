@@ -79,18 +79,16 @@ private theorem sum_sq_signVal_sub_signVal {m : ℕ} (u v : Fin m → Bool) :
 /-- `∑_{n < K} (n + 7) / 2 ^ n ≤ 16`. -/
 private theorem sum_range_add_seven_div_two_pow_le (K : ℕ) :
     ∑ n ∈ range K, ((n : ℝ) + 7) / 2 ^ n ≤ 16 := by
-  have h : ∀ K : ℕ, ∑ n ∈ range K, ((n : ℝ) + 7) / 2 ^ n = 16 - (2 * K + 16) / 2 ^ K := by
-    intro K
-    induction K with
-    | zero => norm_num
-    | succ K ih =>
-      rw [sum_range_succ, ih, pow_succ]
-      push_cast
+  let f (n : ℕ) : ℝ := (2 * n + 16) / 2 ^ n
+  calc
+    _ = ∑ n ∈ range K, (f n - f (n + 1)) := sum_congr rfl fun n _ => by
+      simp only [f, Nat.cast_add, Nat.cast_one, pow_succ]
       field_simp
       ring
-  rw [h]
-  have : (0 : ℝ) ≤ (2 * K + 16) / 2 ^ K := by positivity
-  linarith
+    _ = f 0 - f K := sum_range_sub' f K
+    _ ≤ _ := by
+      rw [show f 0 = 16 by norm_num [f]]
+      exact sub_le_self _ (by dsimp only [f]; positivity)
 
 /-- **Chaining over the labelings of a VC class**, derived from the chaining bound
 [ShalevShwartzBenDavid2014, Lemma 27.4] as in [Vershynin2018, Section 8.3]: let every finite set
@@ -132,21 +130,16 @@ theorem expect_ciSup_sum_mul_signVal_le_of_hammingDist {ι κ : Type*} [Fintype 
     refine (hdist j hex.choose).trans ?_
     rw [hex.choose_spec, hammingDist_comm]
     have h4 : (4 * hammingDist v (ℓ j) * 4 ^ k : ℝ) ≤ n := by
-      have : 4 * hammingDist v (ℓ j) * 4 ^ k ≤ n :=
-        calc 4 * hammingDist v (ℓ j) * 4 ^ k = hammingDist v (ℓ j) * 4 ^ (k + 1) := by ring
-          _ ≤ n / 4 ^ (k + 1) * 4 ^ (k + 1) := Nat.mul_le_mul_right _ hd
-          _ ≤ n := Nat.div_mul_le_self n _
-      exact_mod_cast this
-    have hpow : ((2 : ℝ) ^ k) ^ 2 = 4 ^ k := by
-      rw [← pow_mul, mul_comm, pow_mul]; norm_num
-    rw [div_pow, hpow]
-    rcases Nat.eq_zero_or_pos n with hn | hn
-    · simp only [hn, CharP.cast_eq_zero, div_zero, zero_mul]
-      positivity
-    have hn' : (0 : ℝ) < n := Nat.cast_pos.2 hn
-    rw [div_mul_eq_mul_div, div_le_div_iff₀ hn' (by positivity)]
-    calc 4 * r ^ 2 * hammingDist v (ℓ j) * 4 ^ k = r ^ 2 * (4 * hammingDist v (ℓ j) * 4 ^ k) := by
-          ring
+      exact_mod_cast calc
+        4 * hammingDist v (ℓ j) * 4 ^ k = hammingDist v (ℓ j) * 4 ^ (k + 1) := by ring
+        _ ≤ n / 4 ^ (k + 1) * 4 ^ (k + 1) := Nat.mul_le_mul_right _ hd
+        _ ≤ n := Nat.div_mul_le_self n _
+    rw [div_pow, show ((2 : ℝ) ^ k) ^ 2 = 4 ^ k by rw [← pow_mul, mul_comm, pow_mul]; norm_num]
+    rcases Nat.eq_zero_or_pos n with rfl | hn
+    · simp only [CharP.cast_eq_zero, div_zero, zero_mul]; positivity
+    rw [div_mul_eq_mul_div, div_le_div_iff₀ (Nat.cast_pos.2 hn) (by positivity)]
+    calc 4 * r ^ 2 * hammingDist v (ℓ j) * 4 ^ k
+        = r ^ 2 * (4 * hammingDist v (ℓ j) * 4 ^ k) := by ring
       _ ≤ r ^ 2 * n := mul_le_mul_of_nonneg_left h4 (sq_nonneg r)
   -- The sizes of the nets.
   have hlogT : ∀ k, Real.log (T k).card ≤ 2 * d * (2 * k + 5) := by
@@ -155,17 +148,14 @@ theorem expect_ciSup_sum_mul_signVal_le_of_hammingDist {ι κ : Type*} [Fintype 
     · simp only [hT, ↓reduceIte, card_singleton, Nat.cast_one, Real.log_one]
       positivity
     have hcard : ((T k).card : ℝ) ≤ (2 : ℝ) ^ (2 * d * (2 * k + 5)) := by
-      have hsep : ∀ u ∈ N k, ∀ v ∈ N k, u ≠ v → (1 / 4 ^ (k + 1) : ℝ) * n ≤ hammingDist u v := by
-        intro u hu v hv huv
-        have hlt : n / 4 ^ (k + 1) + 1 ≤ hammingDist u v := hNsep k hu hv huv
-        have h1 : n < (n / 4 ^ (k + 1) + 1) * 4 ^ (k + 1) := by
-          rw [add_mul, one_mul]
+      have hsep (u : Fin n → Bool) (hu : u ∈ N k) (v : Fin n → Bool) (hv : v ∈ N k) (huv : u ≠ v) :
+          (1 / 4 ^ (k + 1) : ℝ) * n ≤ hammingDist u v := by
+        have hlt : n < (n / 4 ^ (k + 1) + 1) * 4 ^ (k + 1) := by
+          rw [add_one_mul]
           exact Nat.lt_div_mul_add (by positivity)
-        have h2 : n ≤ hammingDist u v * 4 ^ (k + 1) :=
-          (h1.trans_le (Nat.mul_le_mul_right _ hlt)).le
         rw [one_div_mul_eq_div, div_le_iff₀ (by positivity)]
-        exact_mod_cast h2
-      have hNC : ∀ u ∈ N k, u ∈ restriction C x := fun u hu => by
+        exact_mod_cast (hlt.trans_le (Nat.mul_le_mul_right _ (hNsep k hu hv huv))).le
+      have hNC (u : Fin n → Bool) (hu : u ∈ N k) : u ∈ restriction C x := by
         obtain ⟨j, rfl⟩ := hVex u (hNV k hu)
         exact hℓ j
       have hP := card_le_div_pow_of_le_hammingDist hC hNC (by positivity)
@@ -204,21 +194,22 @@ theorem expect_ciSup_sum_mul_signVal_le_of_hammingDist {ι κ : Type*} [Fintype 
     have hT0 : Real.log (T 0).card = 0 := by simp [hT]
     have hterm (k : ℕ) : 2 * r / 2 ^ k * √(2 * Real.log ((T (k + 1)).card * (T k).card)) ≤
         2 * r * √d * (((k : ℝ) + 7) / 2 ^ k) := by
-      have hs : √(2 * Real.log ((T (k + 1)).card * (T k).card)) ≤ √d * (k + 7) := by
-        calc √(2 * Real.log ((T (k + 1)).card * (T k).card)) ≤ √(d * (k + 7) ^ 2) := by
-              refine Real.sqrt_le_sqrt ?_
-              have := hlog2 k
-              nlinarith [sq_nonneg ((k : ℝ) - 1), (Nat.cast_nonneg d : (0 : ℝ) ≤ d)]
+      have hs : √(2 * Real.log ((T (k + 1)).card * (T k).card)) ≤ √d * (k + 7) :=
+        calc √(2 * Real.log ((T (k + 1)).card * (T k).card))
+            ≤ √(d * (k + 7) ^ 2) := Real.sqrt_le_sqrt (by
+              nlinarith [hlog2 k, sq_nonneg ((k : ℝ) - 1), (Nat.cast_nonneg d : (0 : ℝ) ≤ d)])
           _ = √d * (k + 7) := by
               rw [Real.sqrt_mul (Nat.cast_nonneg _), Real.sqrt_sq (by positivity)]
       calc 2 * r / 2 ^ k * √(2 * Real.log ((T (k + 1)).card * (T k).card))
-          ≤ 2 * r / 2 ^ k * (√d * (k + 7)) := by gcongr
+          ≤ 2 * r / 2 ^ k * (√d * (k + 7)) := mul_le_mul_of_nonneg_left hs (by positivity)
         _ = 2 * r * √d * (((k : ℝ) + 7) / 2 ^ k) := by ring
     have hsum : ∑ k ∈ range K, 2 * r / 2 ^ k *
         √(2 * Real.log ((T (k + 1)).card * (T k).card)) ≤ 32 * r * √d := by
-      calc _ ≤ ∑ k ∈ range K, 2 * r * √d * (((k : ℝ) + 7) / 2 ^ k) := sum_le_sum fun k _ => hterm k
+      calc _ ≤ ∑ k ∈ range K, 2 * r * √d * (((k : ℝ) + 7) / 2 ^ k) :=
+            sum_le_sum fun k _ => hterm k
         _ = 2 * r * √d * ∑ k ∈ range K, ((k : ℝ) + 7) / 2 ^ k := by rw [mul_sum]
-        _ ≤ 2 * r * √d * 16 := by gcongr; exact sum_range_add_seven_div_two_pow_le K
+        _ ≤ 2 * r * √d * 16 :=
+            mul_le_mul_of_nonneg_left (sum_range_add_seven_div_two_pow_le K) (by positivity)
         _ = 32 * r * √d := by ring
     rw [hT0, mul_zero, Real.sqrt_zero, mul_zero, zero_add] at hch
     have hres : r / 2 ^ K * √(Fintype.card κ) = r * √(Fintype.card κ) * (1 / 2) ^ K := by
@@ -255,7 +246,7 @@ theorem empiricalRademacherComplexity_signClass_le_mul_sqrt {C : ConceptClass α
       rademacherAverage fun u : V => sp u := by
     rw [empiricalRademacherComplexity_def]
     refine rademacherAverage_le_of_forall_exists (fun u i => hsp_abs u i) fun f => ?_
-    obtain ⟨c, hc, hcf⟩ := mem_signClass.1 f.2
+    obtain ⟨c, hc, hcf⟩ := mem_signClass.1 f.property
     refine ⟨⟨fun i => c (S i), (Set.Finite.mem_toFinset _).2
       (mem_restriction.2 ⟨c, hc, fun _ => rfl⟩)⟩, ?_⟩
     funext i
@@ -264,7 +255,7 @@ theorem empiricalRademacherComplexity_signClass_le_mul_sqrt {C : ConceptClass α
   have hsq (u : Fin m → Bool) : ∑ i, sp u i ^ 2 = m := by
     simp [hsp, sq, signVal_mul_self]
   have h := expect_ciSup_sum_mul_signVal_le_of_hammingDist hC S (fun u : V => (u : Fin m → Bool))
-    (fun u => (Set.Finite.mem_toFinset _).1 u.2) (fun u : V => sp u) (r := √m)
+    (fun u => (Set.Finite.mem_toFinset _).1 u.property) (fun u : V => sp u) (r := √m)
     (Real.sqrt_nonneg _) (fun u => by rw [hsq, Real.sq_sqrt hm'.le]) fun u v => by
       change ∑ i, (signVal ((u : Fin m → Bool) i) - signVal ((v : Fin m → Bool) i)) ^ 2 ≤ _
       rw [sum_sq_signVal_sub_signVal, Real.sq_sqrt hm'.le, mul_div_assoc, div_self hm'.ne',

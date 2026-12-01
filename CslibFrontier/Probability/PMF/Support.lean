@@ -30,6 +30,7 @@ from a good one (`toOuterMeasure_lift_eq_zero`).
 * `Cslib.Probability.PMF.map_eq_pure_iff`, `Cslib.Probability.PMF.ne_of_map_eq_pure`:
   deterministic pushforwards.
 * `Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support`: deterministic two-stage experiments.
+* `Cslib.Probability.PMF.forall_mem_support_bind`: support containment for a mixture.
 * `Cslib.Probability.PMF.snd_eq_of_mem_support_map_pair`,
   `Cslib.Probability.PMF.snd_eq_of_mem_support_lift`,
   `Cslib.Probability.PMF.toOuterMeasure_lift_eq_zero`: state-free steps keep their state.
@@ -66,6 +67,11 @@ theorem ne_of_map_eq_pure {p q : PMF α} {f : α → β} {b c : β} (hp : p.map 
 theorem bind_eq_pure_of_forall_mem_support {p : PMF α} {f : α → PMF β} {b : β}
     (h : ∀ a ∈ p.support, f a = PMF.pure b) : p.bind f = PMF.pure b :=
   (bind_congr_on_support p f _ h).trans (PMF.bind_const p _)
+
+/-- A mixture stays in a set exactly when every continuation from a supported input stays in it. -/
+theorem forall_mem_support_bind {p : PMF α} {f : α → PMF β} {P : β → Prop} :
+    (∀ b ∈ (p.bind f).support, P b) ↔ ∀ a ∈ p.support, ∀ b ∈ (f a).support, P b := by
+  rw [PMF.support_bind, Set.forall_mem_iUnion₂]
 
 /-- Pairing every outcome with a fixed second coordinate pins that coordinate on the
 support. -/

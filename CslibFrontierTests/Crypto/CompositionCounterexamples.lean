@@ -239,8 +239,8 @@ example (n : ℕ) :
     simp only [encryptThenMAC, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
     obtain ⟨c, hc, tag, htag, rfl⟩ := hct
-    rw [unframe_encPair_encBits] at hc
-    rw [dropFrame_encPair_encBits] at htag
+    rw [undelimit_encPair_encBits] at hc
+    rw [dropDelimited_encPair_encBits] at htag
     have hcLen : c.length = 2 * n :=
       prfCipher_ciphertext_length echoFamily echoFamily_polyTime echoFamily_length n ke hke m hm
         c hc
@@ -301,8 +301,8 @@ example (n : ℕ) :
     simp only [encryptThenMAC, MACScheme.redundantTag, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
     obtain ⟨c, hc, tag, htag, rfl⟩ := hct
-    rw [unframe_encPair_encBits] at hc
-    rw [dropFrame_encPair_encBits] at htag
+    rw [undelimit_encPair_encBits] at hc
+    rw [dropDelimited_encPair_encBits] at htag
     have hcLen : c.length = 2 * n := hctLen n ke hke m hm c hc
     have htagLen : tag.length ≤ 2 * n := htag_le km hkm c hcLen tag htag
     simp only [length_encPair, encBits_apply, hcLen]

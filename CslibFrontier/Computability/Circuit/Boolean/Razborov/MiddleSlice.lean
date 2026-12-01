@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.RankProperty
 public import Mathlib.Data.Nat.Sqrt
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
@@ -86,22 +87,6 @@ theorem sliceLevel_eq (n : ℕ) : sliceLevel n = (n + 1) / 2 - Nat.sqrt (n + 1) 
     middleSlice n x = true ↔ weight x = n - sliceLevel n := by
   rw [middleSlice, exactWeight_eq_true_iff]
 
-/-- The gap satisfies `100 · gap² ≤ n + 1`. -/
-private theorem hundred_mul_sliceGap_sq_le (n : ℕ) : 100 * sliceGap n ^ 2 ≤ n + 1 := by
-  have h10 : 10 * sliceGap n ≤ Nat.sqrt (n + 1) := by
-    rw [sliceGap, mul_comm]
-    exact Nat.div_mul_le_self _ 10
-  calc 100 * sliceGap n ^ 2 = (10 * sliceGap n) ^ 2 := by ring
-    _ ≤ Nat.sqrt (n + 1) ^ 2 := Nat.pow_le_pow_left h10 2
-    _ ≤ n + 1 := Nat.sqrt_le' (n + 1)
-
-/-- When `100 m² ≤ n + 1`, the gap is at least `m`. -/
-private theorem le_sliceGap {m n : ℕ} (hn : 100 * m ^ 2 ≤ n + 1) : m ≤ sliceGap n := by
-  have h : 10 * m ≤ Nat.sqrt (n + 1) :=
-    Nat.le_sqrt'.mpr (by rw [show (10 * m) ^ 2 = 100 * m ^ 2 by ring]; exact hn)
-  rw [sliceGap]
-  exact (Nat.le_div_iff_mul_le (by norm_num)).mpr (by omega)
-
 /-- The middle slice passes the rank test at level `sliceLevel n`. -/
 theorem middleSlice_mem_rankTest (n : ℕ) : middleSlice n ∈ rankTest n (sliceLevel n) :=
   exactWeight_mem_rankTest _
@@ -114,10 +99,14 @@ theorem two_mul_two_pow_le_size_of_mem_rankTest_sliceLevel {m d ℓ : ℕ} (hℓ
     (hf : f ∈ rankTest m (sliceLevel m)) {C : Circuit Unbounded.extSignature m 1}
     (hC : C.Computes (Unbounded.extInterpretation (modGate 2)) (single f)) (hCd : C.depth ≤ d) :
     2 * 2 ^ ℓ ≤ 5 * (m + 1) * C.size := by
-  have hgap : ℓ ^ d + 1 ≤ sliceGap m := le_sliceGap hm
-  have hdepth : ℓ ^ C.depth ≤ ℓ ^ d := Nat.pow_le_pow_right hℓ hCd
-  exact two_mul_two_pow_le_size_of_mem_rankTest (by omega) (hundred_mul_sliceGap_sq_le m) hf hC hℓ
-    (by omega)
+  have hf' : f ∈ Smolensky.rankPropertyMod 2 m := by
+    rw [Smolensky.rankPropertyMod_apply, Smolensky.mem_rankTestMod]
+    rw [sliceLevel_eq, mem_rankTest] at hf
+    convert hf using 3
+    ext I J
+    simp [zeroSumMatrix_apply, Smolensky.zeroSumMatrixMod_apply, CharTwo.neg_one_eq_one]
+  exact Smolensky.two_mul_two_pow_le_size_of_mem_rankPropertyMod (p := 2) hℓ (by simpa using hm)
+    hf' hC hCd
 
 /-- **The middle slice is not in AC⁰[2]** [Razborov1987]: constant-depth, polynomial-size circuits
 of negations, unbounded fan-in conjunctions and disjunctions, and `MOD_2` gates do not decide it. -/

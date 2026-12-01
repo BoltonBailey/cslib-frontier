@@ -128,6 +128,42 @@ def imports_from_lean(root: Path, paths: list[str]) -> dict[str, list[str]]:
         raise FullCheck(f"invalid native header-parser response: {error}") from error
 
 
+SLICE_GLOB = re.compile(r"([A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)+)\.([+*])\Z")
+
+
+def _is_slice_library(root: Path, library: dict, name: str, aggregator: Path, directory: Path,
+                      explicit_defaults: set[str] | None, covered_roots: set[str]) -> bool:
+    """Whether `library` is a non-default sub-glob alias inside an earlier default library root.
+
+    Such a slice (`roots = []`, `globs = ["Root.Area.+", ...]`, with no `srcDir`, `leanOptions` or
+    `allowNonModules` overrides, placed after `Root`) introduces no new source files, changes no
+    module's compilation options or Lake ownership, and is excluded from `defaultTargets`.
+    """
+    if explicit_defaults is None or name in explicit_defaults:
+        return False
+    if set(library) != {"name", "roots", "globs"} or library.get("roots") != []:
+        return False
+    if aggregator.exists() or directory.exists():
+        return False
+    globs = library.get("globs")
+    if not isinstance(globs, list) or not globs or not all(isinstance(g, str) for g in globs):
+        return False
+    for glob in globs:
+        match = SLICE_GLOB.fullmatch(glob)
+        if match is None:
+            return False
+        stem, kind = match.groups()
+        if not any(stem.startswith(covered + ".") for covered in covered_roots):
+            return False
+        sub_path = root / Path(*stem.split("."))
+        if sub_path.is_symlink() or not sub_path.is_dir():
+            return False
+        umbrella = sub_path.with_suffix(".lean")
+        if kind == "*" and (umbrella.is_symlink() or not umbrella.is_file()):
+            return False
+    return True
+
+
 def source_modules(root: Path) -> tuple[dict[str, str], set[str], set[str]]:
     if (root / "lakefile.lean").exists():
         raise FullCheck("dynamic Lake configuration is outside quick-check scope")
@@ -137,6 +173,12 @@ def source_modules(root: Path) -> tuple[dict[str, str], set[str], set[str]]:
         raise FullCheck(f"cannot read Lake configuration: {error}") from error
     if config.get("srcDir", ".") != ".":
         raise FullCheck("package source directory is outside quick-check scope")
+    defaults_raw = config.get("defaultTargets")
+    if defaults_raw is not None and (
+            not isinstance(defaults_raw, list)
+            or any(not isinstance(item, str) for item in defaults_raw)):
+        raise FullCheck("invalid default targets")
+    explicit_defaults = set(defaults_raw) if defaults_raw is not None else None
     libraries = config.get("lean_lib", [])
     if not isinstance(libraries, list) or not libraries:
         raise FullCheck("no Lake libraries were discovered")
@@ -144,6 +186,7 @@ def source_modules(root: Path) -> tuple[dict[str, str], set[str], set[str]]:
     physical_sources: set[Path] = set()
     aggregates: set[str] = set()
     roots: set[str] = set()
+    default_plain_roots: set[str] = set()
     allowed = {"name", "srcDir", "leanOptions", "allowNonModules", "roots", "globs"}
     for library in libraries:
         if not isinstance(library, dict) or set(library) - allowed:
@@ -157,8 +200,11 @@ def source_modules(root: Path) -> tuple[dict[str, str], set[str], set[str]]:
         relative = Path(*name.split("."))
         aggregator = source / relative.with_suffix(".lean")
         directory = source / relative
-        # The one supported glob layout: no roots and exactly the library's own submodules
-        # (`roots = []`, `globs = ["Name.+"]`), which Lake builds without an aggregator file.
+        if _is_slice_library(root, library, name, aggregator, directory,
+                             explicit_defaults, default_plain_roots):
+            continue
+        # The one supported standalone glob layout: no roots and exactly the library's own
+        # submodules (`roots = []`, `globs = ["Name.+"]`), which Lake builds without an aggregator.
         globbed = "roots" in library or "globs" in library
         if globbed and (library.get("roots") != [] or library.get("globs") != [f"{name}.+"]):
             raise FullCheck("custom Lake library roots/globs need full checks")
@@ -173,6 +219,8 @@ def source_modules(root: Path) -> tuple[dict[str, str], set[str], set[str]]:
         roots.add(name)
         if not globbed:
             aggregates.add(name)
+            if set(library) == {"name"} and (explicit_defaults is None or name in explicit_defaults):
+                default_plain_roots.add(name)
         for path in [*([] if globbed else [aggregator]), *sorted(directory.rglob("*.lean"))]:
             if path.is_symlink() or not path.resolve().is_relative_to(source.resolve()):
                 raise FullCheck("symlinked source file is outside quick-check scope")

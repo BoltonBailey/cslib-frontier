@@ -79,7 +79,7 @@ theorem GapP.weightedReplay_mem [Finite Control] [Finite Operation]
       (encPair (encPair enc encBits) encUnary) (encPair (encPair encBits encBits) encUnary) := by
     fun_prop
   have hquery := machine.replayPrefix_isQuery_pt.comp hreplay
-  have hrequest := ((ComputableInPolyTime.fst _ _).comp (.fst _ _)).prod
+  have hrequest := (ComputableInPolyTime.fst _ _).fst'.prod
     (machine.replayPrefix_pendingRequest_pt.comp hreplay)
   let p : (α × List Bool) × ℕ → ℤ := fun x =>
     let cfg := machine.replayPrefix (input x.1.1) x.1.2 x.2
@@ -106,13 +106,9 @@ theorem GapP.weightedReplay_mem [Finite Control] [Finite Operation]
   have hmask : (fun x : α × List Bool =>
       if (machine.replayOutput (input x.1) x.2).headD false then (1 : ℤ) else 0) ∈
       GapP (encPair enc encBits) := GapP.ite_mem hout GapP.one_mem GapP.zero_mem
-  have hsum := GapP.sum_bits_mem (GapP.mul_mem hprod hmask) hT
-  convert hsum using 1
+  convert GapP.sum_bits_mem (GapP.mul_mem hprod hmask) hT using 1
   funext a
-  rw [weightedReplay, acceptWeight_eq_sum]
-  apply sum_congr rfl
-  intro w _
-  rw [pathWeight_eq_prod]
-  rfl
+  simp only [weightedReplay, acceptWeight_eq_sum, pathWeight_eq_prod]
+  exact sum_congr rfl fun _ _ => rfl
 
 end Cslib.Complexity

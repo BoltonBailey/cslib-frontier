@@ -49,7 +49,7 @@ private def modelVars (output : String) : List ℕ :=
 
 #guard match answerDIMACS {} "p cnf 1 2\n1 0\n-1 0\n" with
   | .ok a => a.output == "s UNSATISFIABLE\n" && a.code == 20 &&
-      a.cert.any (a.formula.checkLRAT ·)
+      a.cert.any (a.formula.checkLRUP ·)
   | .error _ => false
 
 #guard (answerDIMACS {} "p cnf 1 1\n2 0\n").toOption.isNone
@@ -61,6 +61,6 @@ private def modelVars (output : String) : List ℕ :=
 example {a : DimacsAnswer} {cert : Array Std.Tactic.BVDecide.LRAT.IntAction}
     (h : answerDIMACS {} (CNF.toDIMACS [[(0, true)], [(0, false)]]) = .ok a)
     (hc : a.cert = some cert) : ¬ CNF.Satisfiable [[(0, true)], [(0, false)]] :=
-  CNF.not_satisfiable_of_checkLRAT (checkLRAT_of_answerDIMACS_toDIMACS h hc)
+  CNF.not_satisfiable_of_checkLRUP (checkLRUP_of_answerDIMACS_toDIMACS h hc)
 
 end CslibFrontierTests.Algorithms.Lean.CDCL.Dimacs

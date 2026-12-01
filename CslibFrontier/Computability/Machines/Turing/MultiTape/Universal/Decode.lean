@@ -22,7 +22,7 @@ description, its transitions, their keys and their actions. The same constructiv
 the signed unary head position and zipper fields of a work tape.
 
 A description framed at the start of a word is recovered whatever follows it
-(`Turing.MultiTapeTM.Universal.decodeDesc_unframe_frame_append`), so a description can be padded
+(`Turing.MultiTapeTM.Universal.decodeDesc_undelimit_delimit_append`), so a description can be padded
 to any length.
 
 ## Main definitions
@@ -34,7 +34,7 @@ to any length.
 ## Main results
 
 * `Turing.MultiTapeTM.Universal.decodeDesc_eDesc`: decoding inverts the encoding.
-* `Turing.MultiTapeTM.Universal.decodeDesc_unframe_frame_append`: padded descriptions.
+* `Turing.MultiTapeTM.Universal.decodeDesc_undelimit_delimit_append`: padded descriptions.
 * `Turing.MultiTapeTM.Universal.exists_computableInDegree_decodeDesc`: decoding is
   computable within bounds of fixed degrees.
 -/
@@ -105,9 +105,9 @@ theorem decodeDesc_eDesc (d : Desc) : decodeDesc (eDesc d) = d :=
 
 /-- **Padded descriptions.** A description framed at the start of a word is decoded from the
 framed word, whatever follows it. -/
-theorem decodeDesc_unframe_frame_append (d : Desc) (pad : List Bool) :
-    decodeDesc (unframe (frame (eDesc d) ++ pad)) = d := by
-  rw [unframe_frame_append, decodeDesc_eDesc]
+theorem decodeDesc_undelimit_delimit_append (d : Desc) (pad : List Bool) :
+    decodeDesc (undelimit (frame (eDesc d) ++ pad)) = d := by
+  rw [undelimit_delimit_append, decodeDesc_eDesc]
 
 /-- **Decoding is efficient.** It is computable, and the decoded descriptions have
 encoded length polynomial in the length of the word, within bounds of fixed degrees. -/

@@ -54,17 +54,7 @@ open Finset
 /-- A coordinate belongs to the natural support exactly when its bit is set. -/
 @[simp] theorem mem_natSupport {n : ℕ} (x : BitString n) (i : Fin n) :
     i.val ∈ natSupport x ↔ x i = true := by
-  constructor
-  · intro hi
-    rw [natSupport, mem_map] at hi
-    obtain ⟨j, hj, hji⟩ := hi
-    have hji' : j = i := Fin.ext hji
-    subst j
-    simpa only [mem_supportOfList, List.getD_ofFn] using hj
-  · intro hi
-    rw [natSupport, mem_map]
-    refine ⟨i, ?_, rfl⟩
-    simpa only [mem_supportOfList, List.getD_ofFn] using hi
+  simp [natSupport, ← Fin.ext_iff]
 
 /-- The natural support of an `n`-bit string lies in `range n`. -/
 theorem natSupport_subset_range {n : ℕ} (x : BitString n) : natSupport x ⊆ range n := by
@@ -90,16 +80,10 @@ theorem weight_indicatorVector {n : ℕ} {S : Finset ℕ} (hS : S ⊆ range n) :
 @[simp] theorem natSupport_indicatorVector {n : ℕ} {S : Finset ℕ} (hS : S ⊆ range n) :
     natSupport (indicatorVector n S) = S := by
   ext j
-  constructor
-  · intro hj
-    rw [natSupport, mem_map] at hj
-    obtain ⟨i, hi, rfl⟩ := hj
-    simpa [indicatorVector] using hi
-  · intro hj
-    have hjn : j < n := mem_range.mp (hS hj)
-    rw [natSupport, mem_map]
-    refine ⟨⟨j, hjn⟩, ?_, rfl⟩
-    simp [indicatorVector, hj, hjn]
+  by_cases hj : j < n
+  · simpa [indicatorVector] using mem_natSupport (indicatorVector n S) ⟨j, hj⟩
+  · exact iff_of_false (fun h => hj (mem_range.mp (natSupport_subset_range _ h)))
+      (fun h => hj (mem_range.mp (hS h)))
 
 /-- The indicator of the natural support is the original bit string. -/
 @[simp] theorem indicatorVector_natSupport {n : ℕ} (x : BitString n) :
@@ -113,21 +97,21 @@ exposed so downstream proofs can reduce the forward map to `indicatorVector`. -/
 @[expose] def fixedSupportEquiv (n w : ℕ) :
     ↥((range n).powersetCard w) ≃ ↥(weightLayer n w) where
   toFun S := by
-    refine ⟨indicatorVector n S.1, mem_weightLayer.mpr ?_⟩
+    refine ⟨indicatorVector n S.val, mem_weightLayer.mpr ?_⟩
     exact (weight_indicatorVector (mem_powersetCard.mp S.property).1).trans
       (mem_powersetCard.mp S.property).2
   invFun x := by
-    refine ⟨natSupport x.1, mem_powersetCard.mpr ⟨natSupport_subset_range x.1, ?_⟩⟩
-    exact (card_natSupport x.1).trans (mem_weightLayer.mp x.property)
+    refine ⟨natSupport x.val, mem_powersetCard.mpr ⟨natSupport_subset_range x.val, ?_⟩⟩
+    exact (card_natSupport x.val).trans (mem_weightLayer.mp x.property)
   left_inv S := by
     apply Subtype.ext
     exact natSupport_indicatorVector (mem_powersetCard.mp S.property).1
   right_inv x := by
     apply Subtype.ext
-    exact indicatorVector_natSupport x.1
+    exact indicatorVector_natSupport x.val
 
 @[simp] theorem fixedSupportEquiv_apply (n w : ℕ) (S : ↥((range n).powersetCard w)) :
-    (fixedSupportEquiv n w S).1 = indicatorVector n S.1 :=
+    (fixedSupportEquiv n w S).val = indicatorVector n S.val :=
   rfl
 
 end Cslib.BitString

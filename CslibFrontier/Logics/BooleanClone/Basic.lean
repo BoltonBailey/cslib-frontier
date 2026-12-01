@@ -23,11 +23,14 @@ algebraic interface for the Boolean Schaefer classification and Post's completen
 ## Main definitions
 
 * `Cslib.Logic.BooleanClone`: positive-arity Boolean clones.
+* `Cslib.Logic.BooleanClone.dualFun`: coordinatewise Boolean dual of an operation.
+* `Cslib.Logic.BooleanClone.dualClone`: coordinatewise Boolean dual of a positive-arity clone.
 
 ## Main results
 
 * `Cslib.Logic.BooleanClone.minor`: variable identification, permutation and dummy variables.
 * `Cslib.Logic.BooleanClone.diagonal`: identifying every argument gives a unary operation.
+* `Cslib.Logic.BooleanClone.ext_pos`: extensionality for positive-arity Boolean clones.
 -/
 
 public section
@@ -76,6 +79,18 @@ theorem arity_pos {n : ℕ} {f : (Fin n → Bool) → Bool} (hf : f ∈ C.operat
   | zero => simp only [C.nullary, Set.mem_empty_iff_false] at hf
   | succ n => exact Nat.succ_pos n
 
+/-- Two positive-arity Boolean clones with the same positive-arity operations are equal. -/
+theorem ext_pos {C₁ C₂ : BooleanClone}
+    (h : ∀ {n : ℕ}, 0 < n → ∀ f, f ∈ C₁.operations n ↔ f ∈ C₂.operations n) : C₁ = C₂ := by
+  cases C₁ with | mk ops₁ nul₁ _ _ =>
+  cases C₂ with | mk ops₂ nul₂ _ _ =>
+  simp only [BooleanClone.mk.injEq]
+  funext n
+  ext f
+  cases n with
+  | zero => rw [nul₁, nul₂]
+  | succ k => exact h (Nat.succ_pos k) f
+
 /-- A binary Boolean operation specified by its four truth-table entries. -/
 @[expose] def binaryTable (b00 b01 b10 b11 : Bool) (a : Fin 2 → Bool) : Bool :=
   if a 0 then if a 1 then b11 else b10 else if a 1 then b01 else b00
@@ -88,6 +103,35 @@ theorem binaryTable_eq (f : (Fin 2 → Bool) → Bool) :
   have ha : a = ![a 0, a 1] := by ext i; fin_cases i <;> rfl
   conv_lhs => rw [ha]
   cases h₀ : a 0 <;> cases h₁ : a 1 <;> simp [binaryTable, h₀, h₁]
+
+/-- Coordinatewise Boolean dual `!(f (!a₁, ..., !aₙ))`. -/
+@[expose] def dualFun {n : ℕ} (f : (Fin n → Bool) → Bool) : (Fin n → Bool) → Bool :=
+  fun a ↦ !(f fun i ↦ !(a i))
+
+/-- Double dual recovers the original Boolean function. -/
+@[simp] theorem dualFun_dualFun {n : ℕ} (f : (Fin n → Bool) → Bool) :
+    dualFun (dualFun f) = f := by
+  funext a
+  simp [dualFun]
+
+/-- Coordinatewise dual of a positive-arity Boolean clone. -/
+@[expose] def dualClone (C : BooleanClone) : BooleanClone where
+  operations n := {f | dualFun f ∈ C.operations n}
+  nullary := by
+    ext f
+    simp only [Set.mem_ofPred_eq, C.nullary, Set.mem_empty_iff_false]
+  projection i := by
+    have h : dualFun (fun a : Fin _ → Bool ↦ a i) = fun a ↦ a i := by
+      funext a; simp [dualFun]
+    rw [Set.mem_ofPred_eq, h]
+    exact C.projection i
+  comp {m n} hm hn {f g} hf hg := by
+    simp only [Set.mem_ofPred_eq] at hf hg ⊢
+    have h : dualFun (fun a ↦ f (fun i ↦ g i a)) =
+        fun a ↦ dualFun f (fun i ↦ dualFun (g i) a) := by
+      funext a; simp [dualFun]
+    rw [h]
+    exact C.comp hm hn hf hg
 
 end BooleanClone
 end Cslib.Logic

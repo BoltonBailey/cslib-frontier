@@ -180,18 +180,18 @@ each input mask, and evaluate `out` at every cell. -/
 @[expose] def truthTable (gates : List (Finset (Fin n))) (out : ℕ → Bool) :
     Vector Bool (2 ^ n) :=
   let m := multiplicity gates
-  Vector.ofFn fun k => out (subsetZeta (fun T => m[(maskIndex T : ℕ)]) (maskSet n k.1))
+  Vector.ofFn fun k => out (subsetZeta (fun T => m[(maskIndex T : ℕ)]) (maskSet n k.val))
 
 /-- **Cell correctness of `truthTable`**: entry `k` agrees with `C.eval` at
 `(BitString.equivFin n).symm k`. -/
 theorem getElem_truthTable (C : SymAnd (Fin n)) (gates : List (Finset (Fin n)))
     (hgates : (gates : Multiset (Finset (Fin n))) = C.gates) (out : ℕ → Bool)
     (hout : ∀ j ≤ C.size, out j = C.out j) (k : Fin (2 ^ n)) :
-    (truthTable gates out)[k.1] = C.eval ((BitString.equivFin n).symm k) := by
+    (truthTable gates out)[k.val] = C.eval ((BitString.equivFin n).symm k) := by
   have hm : ∀ T : Finset (Fin n),
       (multiplicity gates)[(maskIndex T : ℕ)] = C.gateMultiplicity T := fun T => by
     rw [getElem_multiplicity, maskSet_maskIndex, gateMultiplicity, ← hgates, Multiset.coe_count]
-  have hg : subsetZeta (fun T => (multiplicity gates)[(maskIndex T : ℕ)]) (maskSet n k.1) =
+  have hg : subsetZeta (fun T => (multiplicity gates)[(maskIndex T : ℕ)]) (maskSet n k.val) =
       C.count ((BitString.equivFin n).symm k) := by
     rw [equivFin_symm_eq_decide_mem_maskSet, count_eq_subsetZeta]
     exact Finset.sum_congr rfl fun T _ => hm T
@@ -230,7 +230,7 @@ enc_structure encSymAndInstance : SymAndInstance where
 
 /-- The set of input positions `i : Fin n` read by a bit-vector gate mask `g`. -/
 @[expose] def gateSet (n : ℕ) (g : List Bool) : Finset (Fin n) :=
-  Finset.univ.filter fun i : Fin n => g.getD i.1 false = true
+  Finset.univ.filter fun i : Fin n => g.getD i.val false = true
 
 /-- The `SYM ∘ AND` circuit represented by `x : SymAndInstance` and symmetric gate `out`. -/
 @[expose] def SymAndInstance.toSymAnd (x : SymAndInstance) (out : ℕ → Bool) :
@@ -488,33 +488,14 @@ private theorem radixSortLSB_eq {α : Type*} (b : ℕ) (L : List (List Bool × �
         simp [hne]
       · simp [Nat.add_comm (2 ^ b) k]
 
-private theorem length_radixPass {α : Type*} (i : ℕ) (L : List (List Bool × α)) :
-    (radixPass i L).length = L.length := by
-  rw [radixPass, List.length_append]
-  induction L with
-  | nil => simp
-  | cons a t ih =>
-    cases h : a.1.getD i false <;>
-      simp only [List.filter_cons, h, Bool.not_false, Bool.not_true, ↓reduceIte,
-        Bool.false_eq_true, List.length_cons] <;> omega
-
-private theorem length_radixStep {α : Type*} (k i : ℕ) (L : List (List Bool × α)) :
-    (radixStep^[k] (i, L)).2.length = L.length := by
+private theorem perm_radixStep {α : Type*} (k i : ℕ) (L : List (List Bool × α)) :
+    (radixStep^[k] (i, L)).2.Perm L := by
   induction k generalizing i L with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply, radixStep, ih, length_radixPass]
-
-private theorem mem_radixPass_iff {α : Type*} {i : ℕ} {L : List (List Bool × α)}
-    {p : List Bool × α} : p ∈ radixPass i L ↔ p ∈ L := by
-  simp only [radixPass, List.mem_append, List.mem_filter]
-  exact ⟨by rintro (⟨hp, _⟩ | ⟨hp, _⟩) <;> exact hp, fun hp => by
-    cases h : p.1.getD i false <;> [exact Or.inl ⟨hp, by simp⟩; exact Or.inr ⟨hp, by simp⟩]⟩
-
-private theorem mem_radixStep_iff {α : Type*} {k i : ℕ} {L : List (List Bool × α)}
-    {p : List Bool × α} : p ∈ (radixStep^[k] (i, L)).2 ↔ p ∈ L := by
-  induction k generalizing i L with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply, radixStep, ih, mem_radixPass_iff]
+  | zero => exact .rfl
+  | succ k ih =>
+    rw [Function.iterate_succ_apply, radixStep]
+    exact (ih _ _).trans
+      (List.perm_append_comm.trans (List.filter_append_perm (fun p => p.1.getD i false) L))
 
 private theorem streamState_const {α σ : Type*} (s : σ) (xs : List α) (j : ℕ) :
     streamState s (fun p : σ × α => p.1) xs j = s := by
@@ -706,8 +687,9 @@ private theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List B
       (fun q => (encList encElem q.2).length +
         ((encNat q.1).length + listMax (fun p => (encElem p).length) q.2 + 1) ^ d) := by
     have hcomp := (ComputableInO.natSucc.comp (ComputableInO.fst encNat (encList encElem))).prod hp
-    refine hcomp.weaken ⟨4, fun q => ?_⟩ ⟨4, fun q => ?_⟩
-    · dsimp only [encElem, encState]
+    refine hcomp.weaken ⟨4, ?_⟩ ⟨4, ?_⟩ <;> intro q
+    all_goals
+      dsimp only [encElem, encState]
       rw [length_encPair]
       have hdp : ((encNat q.1).length +
             listMax (fun p => (encPair encBits encα p).length) q.2 + 1) ^ dp ≤
@@ -719,7 +701,7 @@ private theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List B
             listMax (fun p => (encPair encBits encα p).length) q.2 + 1) ^ d :=
         (Nat.le_add_right _ _ |>.trans (Nat.le_add_right _ _)).trans
           (Nat.le_self_pow (Nat.ne_of_gt (lt_of_lt_of_le (by decide) (le_max_right dp 2))) _)
-      have h2 : ((encNat q.1).length + 1) ^ 2 ≤
+    · have h2 : ((encNat q.1).length + 1) ^ 2 ≤
           ((encNat q.1).length +
             listMax (fun p => (encPair encBits encα p).length) q.2 + 1) ^ d :=
         (Nat.pow_le_pow_left (by omega) 2).trans
@@ -731,19 +713,7 @@ private theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List B
             listMax (fun p => (encPair encBits encα p).length) q.2 + 1) ^ d :=
         Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
       omega
-    · dsimp only [encElem, encState]
-      rw [length_encPair]
-      have hdp : ((encNat q.1).length +
-            listMax (fun p => (encPair encBits encα p).length) q.2 + 1) ^ dp ≤
-          ((encNat q.1).length +
-            listMax (fun p => (encPair encBits encα p).length) q.2 + 1) ^ d :=
-        Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left dp 2)
-      have h1 : (encNat q.1).length ≤
-          ((encNat q.1).length +
-            listMax (fun p => (encPair encBits encα p).length) q.2 + 1) ^ d :=
-        (Nat.le_add_right _ _ |>.trans (Nat.le_add_right _ _)).trans
-          (Nat.le_self_pow (Nat.ne_of_gt (lt_of_lt_of_le (by decide) (le_max_right dp 2))) _)
-      omega
+    · omega
   have hinit : ComputableInO (fun x => ((0 : ℕ), L x)) encIn encState
       (fun x => (encIn x).length + TL x) (fun x => SL x) :=
     ((ComputableInO.constZero (encIn := encIn) (encMid := encNat) (0 : ℕ)).prod hL).weaken
@@ -752,8 +722,8 @@ private theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List B
       (encList encElem (radixStep^[k] (0, L x)).2).length ≤
         (L x).length * (2 * M x + 1) := fun x k => by
     have hm : ∀ p ∈ (radixStep^[k] (0, L x)).2, (encElem p).length ≤ M x :=
-      fun p hp => hM x p ((mem_radixStep_iff).1 hp)
-    have hl : (radixStep^[k] (0, L x)).2.length = (L x).length := length_radixStep k 0 (L x)
+      fun p hp => hM x p ((perm_radixStep _ _ _).subset hp)
+    have hl := (perm_radixStep k 0 (L x)).length_eq
     exact (length_encList_le encElem _ (b := M x) hm).trans (by rw [hl])
   have hit := ComputableInO.iterate hb hinit hstep
     (R := fun x => (L x).length * (2 * M x + 1) +
@@ -764,9 +734,9 @@ private theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List B
       have hk1 : (encNat (radixStep^[k] (0, L x)).1).length ≤ (encNat (b x)).length := by
         rw [fst_iterate_radixStep, Nat.zero_add]; exact length_encNat_mono hk
       have hlen2 := henc_step x k
-      have hl2 : (radixStep^[k] (0, L x)).2.length = (L x).length := length_radixStep k 0 (L x)
+      have hl2 := (perm_radixStep k 0 (L x)).length_eq
       have hm2 : listMax (fun p => (encElem p).length) (radixStep^[k] (0, L x)).2 ≤ M x :=
-        listMax_le fun p hp => hM x p ((mem_radixStep_iff).1 hp)
+        listMax_le fun p hp => hM x p ((perm_radixStep _ _ _).subset hp)
       have hpow : ((encNat (radixStep^[k] (0, L x)).1).length +
             listMax (fun p => (encElem p).length) (radixStep^[k] (0, L x)).2 + 1) ^ d ≤
           ((encNat (b x)).length + M x + 1) ^ d :=
@@ -779,7 +749,7 @@ private theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List B
         rw [fst_iterate_radixStep, Nat.zero_add]; exact length_encNat_mono hk
       have hlen2 := henc_step x k
       have hm2 : listMax (fun p => (encElem p).length) (radixStep^[k] (0, L x)).2 ≤ M x :=
-        listMax_le fun p hp => hM x p ((mem_radixStep_iff).1 hp)
+        listMax_le fun p hp => hM x p ((perm_radixStep _ _ _).subset hp)
       have hpow : ((encNat (radixStep^[k] (0, L x)).1).length +
             listMax (fun p => (encElem p).length) (radixStep^[k] (0, L x)).2 + 1) ^ d ≤
           ((encNat (b x)).length + M x + 1) ^ d :=
@@ -1099,7 +1069,7 @@ private def normGates (x : SymAndInstance) : List (List Bool) :=
 
 private theorem gateSet_normGate (n : ℕ) (g : List Bool) :
     Finset.univ.filter (fun i : Fin n =>
-      ((List.range n).map fun j => g.getD j false).getD i.1 false = true) =
+      ((List.range n).map fun j => g.getD j false).getD i.val false = true) =
       gateSet n g := by
   ext i
   simp [gateSet, List.getD_eq_getElem?_getD]
@@ -1652,10 +1622,10 @@ private theorem computableInO_countMasks :
   obtain ⟨d_sort, hsort⟩ := computableInO_radixSortLSB computableInO_n_nat htagged hM
   have hmem_sort : ∀ x : SymAndInstance,
       ∀ p ∈ radixSortLSB x.n (taggedMasks x), p ∈ taggedMasks x :=
-    fun x p hp => (mem_radixStep_iff).1 hp
+    fun x p hp => (perm_radixStep _ _ _).subset hp
   have hlen_sort : ∀ x : SymAndInstance,
       (radixSortLSB x.n (taggedMasks x)).length = x.gates.length + 2 ^ x.n := fun x => by
-    rw [radixSortLSB, length_radixStep]
+    rw [radixSortLSB, (perm_radixStep _ _ _).length_eq]
     simp [taggedMasks, normGates, length_allMasks]
   let c_s := max D_t (d₁ + 1) + d_sort + 2
   have hwrap0 : ComputableInO (fun x : SymAndInstance => (0, radixSortLSB x.n (taggedMasks x)))
@@ -1993,10 +1963,10 @@ private theorem length_yatesStep_iter_two_pow {n i : ℕ} {L : List ℕ} (hL : L
     exact (length_yatesStep_two_mul ((ih (by omega)).trans hpow)).trans hpow.symm
 
 private def rotMaskSet (n i k : ℕ) : Finset (Fin n) :=
-  Finset.univ.filter fun j : Fin n => k.testBit ((j.1 + (n - i)) % n) = true
+  Finset.univ.filter fun j : Fin n => k.testBit ((j.val + (n - i)) % n) = true
 
 private def yatesPred (n i k : ℕ) (T : Finset (Fin n)) : Prop :=
-  ∀ j : Fin n, if j.1 < i then (j ∈ T → j ∈ rotMaskSet n i k)
+  ∀ j : Fin n, if j.val < i then (j ∈ T → j ∈ rotMaskSet n i k)
     else (j ∈ T ↔ j ∈ rotMaskSet n i k)
 
 private instance (n i k : ℕ) (T : Finset (Fin n)) : Decidable (yatesPred n i k T) :=
@@ -2012,11 +1982,11 @@ private theorem testBit_mod_two_pow_lt {k m r : ℕ} (hr : r < m) :
   simp [Nat.testBit_mod_two_pow, hr]
 
 private theorem yatesPred_congr_other {n i k' k : ℕ} {T : Finset (Fin n)}
-    (hother : ∀ j : Fin n, j.1 ≠ i → (j ∈ rotMaskSet n i k' ↔ j ∈ rotMaskSet n (i + 1) k))
-    (h : yatesPred n i k' T) {j : Fin n} (hj : j.1 ≠ i) :
-    if j.1 < i + 1 then (j ∈ T → j ∈ rotMaskSet n (i + 1) k)
+    (hother : ∀ j : Fin n, j.val ≠ i → (j ∈ rotMaskSet n i k' ↔ j ∈ rotMaskSet n (i + 1) k))
+    (h : yatesPred n i k' T) {j : Fin n} (hj : j.val ≠ i) :
+    if j.val < i + 1 then (j ∈ T → j ∈ rotMaskSet n (i + 1) k)
     else (j ∈ T ↔ j ∈ rotMaskSet n (i + 1) k) := by
-  have hlt_eq : (j.1 < i + 1) ↔ (j.1 < i) := by omega
+  have hlt_eq : (j.val < i + 1) ↔ (j.val < i) := by omega
   have hro := hother j hj
   have hj0 := h j
   split_ifs at hj0 ⊢ with h1 h2
@@ -2026,11 +1996,11 @@ private theorem yatesPred_congr_other {n i k' k : ℕ} {T : Finset (Fin n)}
   · exact hj0.trans hro
 
 private theorem yatesPred_of_succ_other {n i k' k : ℕ} {T : Finset (Fin n)}
-    (hother : ∀ j : Fin n, j.1 ≠ i → (j ∈ rotMaskSet n i k' ↔ j ∈ rotMaskSet n (i + 1) k))
-    (h : yatesPred n (i + 1) k T) {j : Fin n} (hj : j.1 ≠ i) :
-    if j.1 < i then (j ∈ T → j ∈ rotMaskSet n i k')
+    (hother : ∀ j : Fin n, j.val ≠ i → (j ∈ rotMaskSet n i k' ↔ j ∈ rotMaskSet n (i + 1) k))
+    (h : yatesPred n (i + 1) k T) {j : Fin n} (hj : j.val ≠ i) :
+    if j.val < i then (j ∈ T → j ∈ rotMaskSet n i k')
     else (j ∈ T ↔ j ∈ rotMaskSet n i k') := by
-  have hlt_eq : (j.1 < i + 1) ↔ (j.1 < i) := by omega
+  have hlt_eq : (j.val < i + 1) ↔ (j.val < i) := by omega
   have hro := hother j hj
   have hj1 := h j
   split_ifs at hj1 ⊢ with h1 h2
@@ -2073,24 +2043,24 @@ private theorem yatesStep_iter_correct {n : ℕ} (hn : 0 < n) (F : Finset (Fin n
     have hk₁_lt : k₁ < 2 ^ n := by dsimp [k₁, k₀]; omega
     have ih₀ := ih hi_le k₀ hk₀_lt
     have ih₁ := ih hi_le k₁ hk₁_lt
-    have hrot_other : ∀ j : Fin n, j.1 ≠ i →
+    have hrot_other : ∀ j : Fin n, j.val ≠ i →
         (j ∈ rotMaskSet n i k₀ ↔ j ∈ rotMaskSet n (i + 1) k) ∧
         (j ∈ rotMaskSet n i k₁ ↔ j ∈ rotMaskSet n (i + 1) k) := fun j hj => by
-      let r := (j.1 + (n - (i + 1))) % n
+      let r := (j.val + (n - (i + 1))) % n
       have hr_lt_n : r < n := Nat.mod_lt _ hn
       have hr_ne : r ≠ n - 1 := by
         intro heq
         dsimp only [r] at heq
-        have hsum_lt : j.1 + (n - (i + 1)) < 2 * n := by omega
-        by_cases hlt : j.1 + (n - (i + 1)) < n
+        have hsum_lt : j.val + (n - (i + 1)) < 2 * n := by omega
+        by_cases hlt : j.val + (n - (i + 1)) < n
         · rw [Nat.mod_eq_of_lt hlt] at heq; exact hj (by omega)
-        · have hmod : (j.1 + (n - (i + 1))) % n = j.1 + (n - (i + 1)) - n :=
+        · have hmod : (j.val + (n - (i + 1))) % n = j.val + (n - (i + 1)) - n :=
             Nat.mod_eq_sub_mod (by omega) |>.trans (Nat.mod_eq_of_lt (by omega))
           rw [hmod] at heq
           omega
       have hr_lt : r < n - 1 := by omega
-      have hidx : (j.1 + (n - i)) % n = r + 1 := by
-        have hsum : j.1 + (n - i) = (j.1 + (n - (i + 1))) + 1 := by omega
+      have hidx : (j.val + (n - i)) % n = r + 1 := by
+        have hsum : j.val + (n - i) = (j.val + (n - (i + 1))) + 1 := by omega
         rw [hsum, Nat.add_mod]
         change (r + 1 % n) % n = r + 1
         by_cases hn1 : 1 < n
@@ -2154,13 +2124,13 @@ private theorem yatesStep_iter_correct {n : ℕ} (hn : 0 < n) (F : Finset (Fin n
           have hi0 := h ⟨i, hi_lt⟩
           simp only [lt_irrefl, ↓reduceIte] at hi0
           refine ⟨fun j => ?_, fun hmem => hrot_i0 (hi0.1 hmem)⟩
-          by_cases hj : j.1 = i
+          by_cases hj : j.val = i
           · have hjf : j = ⟨i, hi_lt⟩ := Fin.ext hj
             subst hjf
             simp [hrot_i_next, hbit, show i < i + 1 by omega]
           · exact yatesPred_congr_other (fun j hj => (hrot_other j hj).1) h hj
         · rintro ⟨h, hni⟩ j
-          by_cases hj : j.1 = i
+          by_cases hj : j.val = i
           · have hjf : j = ⟨i, hi_lt⟩ := Fin.ext hj
             subst hjf
             simp [hrot_i0, hni]
@@ -2171,13 +2141,13 @@ private theorem yatesStep_iter_correct {n : ℕ} (hn : 0 < n) (F : Finset (Fin n
           have hi1 := h ⟨i, hi_lt⟩
           simp only [lt_irrefl, ↓reduceIte] at hi1
           refine ⟨fun j => ?_, hi1.2 hrot_i1⟩
-          by_cases hj : j.1 = i
+          by_cases hj : j.val = i
           · have hjf : j = ⟨i, hi_lt⟩ := Fin.ext hj
             subst hjf
             simp [hrot_i_next, hbit, show i < i + 1 by omega]
           · exact yatesPred_congr_other (fun j hj => (hrot_other j hj).2) h hj
         · rintro ⟨h, hmem⟩ j
-          by_cases hj : j.1 = i
+          by_cases hj : j.val = i
           · have hjf : j = ⟨i, hi_lt⟩ := Fin.ext hj
             subst hjf
             simp [hrot_i1, hmem]
@@ -2208,17 +2178,17 @@ private theorem yatesStep_iter_correct {n : ℕ} (hn : 0 < n) (F : Finset (Fin n
       have hiff : yatesPred n i k₀ T ↔ yatesPred n (i + 1) k T := by
         constructor
         · intro h j
-          by_cases hj : j.1 = i
+          by_cases hj : j.val = i
           · subst hj
-            have hj0 := h ⟨j.1, hi_lt⟩
+            have hj0 := h ⟨j.val, hi_lt⟩
             simp only [lt_irrefl, ↓reduceIte, hrot_i0, iff_false] at hj0
-            simp [hrot_i_next, hf_bit, hj0, show j.1 < j.1 + 1 by omega]
+            simp [hrot_i_next, hf_bit, hj0, show j.val < j.val + 1 by omega]
           · exact yatesPred_congr_other (fun j hj => (hrot_other j hj).1) h hj
         · intro h j
-          by_cases hj : j.1 = i
+          by_cases hj : j.val = i
           · subst hj
-            have hj1 := h ⟨j.1, hi_lt⟩
-            simp only [show j.1 < j.1 + 1 by omega, ↓reduceIte, hrot_i_next, hf_bit,
+            have hj1 := h ⟨j.val, hi_lt⟩
+            simp only [show j.val < j.val + 1 by omega, ↓reduceIte, hrot_i_next, hf_bit,
               Bool.false_eq_true, imp_false] at hj1
             simp [hrot_i0, hj1]
           · exact yatesPred_of_succ_other (fun j hj => (hrot_other j hj).1) h hj
@@ -2729,9 +2699,10 @@ private theorem computableInO_yatesZeta :
             Nat.mul_le_mul_left 5 hmul_b
         _ = 5 * (2 * 3 ^ (D_st + 1) * 2 ^ D_st) * symBox C_y (fun _ => 0) x := by ring
         _ ≤ 18 ^ (D_st + 2) * symBox C_y (fun _ => 0) x := Nat.mul_le_mul_right _ hc18
-  refine ⟨C_y, symBox_zero_weaken (hit.weaken ⟨4 * 18 ^ (D_st + 2) + 8, fun x => ?_⟩
-      ⟨4 * 18 ^ (D_st + 2) + 8, fun x => ?_⟩)⟩
-  · dsimp only
+  refine ⟨C_y, symBox_zero_weaken (hit.weaken ⟨4 * 18 ^ (D_st + 2) + 8, ?_⟩
+    ⟨4 * 18 ^ (D_st + 2) + 8, ?_⟩)⟩ <;> intro x
+  all_goals
+    dsimp only
     set K := 18 ^ (D_st + 2)
     set B := symBox C_y (fun _ => 0) x
     have hx := enc_le_symBox (c := C_y) (by dsimp only [C_y]; omega) (fun _ => 0) x
@@ -2739,14 +2710,17 @@ private theorem computableInO_yatesZeta :
       calc _ = symBox c_cm (fun _ => 0) x := by simp only [symBox, Nat.zero_add, Nat.mul_one]
         _ ≤ B := symBox_mono (by dsimp only [C_y]; omega : c_cm ≤ C_y) (fun _ => le_rfl) x
             (F₁ := fun _ => 0) (F₂ := fun _ => 0)
-    have hN_R : (x.n + 1) * R_y x ≤ K * B := by
-      simpa only [pow_one] using hR_bound 1 le_rfl x
     have hB_le : 2 ^ x.n * (2 * (x.n + Nat.log2 ((encSymAndInstance x).length + 1) + 1) + 1) ≤
         R_y x := by dsimp only [R_y]; omega
+    have hlen_n := encNat_length_le_succ x.n
+    have hbox_pos : 1 ≤ B := symBox_pos C_y (fun _ => 0) x
+    have hK_pos : 1 ≤ K := Nat.one_le_pow _ _ (by decide)
+    have hKB : K * B ≤ K * (B + 1) := Nat.mul_le_mul_left K (Nat.le_succ B)
+  · have hN_R : (x.n + 1) * R_y x ≤ K * B := by
+      simpa only [pow_one] using hR_bound 1 le_rfl x
     have hN_B : (x.n + 1) *
         (2 ^ x.n * (2 * (x.n + Nat.log2 ((encSymAndInstance x).length + 1) + 1) + 1)) ≤ K * B :=
       (Nat.mul_le_mul_left _ hB_le).trans hN_R
-    have hlen_n := encNat_length_le_succ x.n
     have hN3 : (x.n + 1) ^ 3 ≤ B :=
       n_pow_le_symBox (by dsimp only [C_y]; omega : 3 ≤ C_y) (fun _ => 0) x
     have hN_sq : (x.n + 1) * ((encNat x.n).length + 1) ^ 2 ≤ 4 * B := by
@@ -2754,32 +2728,15 @@ private theorem computableInO_yatesZeta :
       calc _ ≤ (x.n + 1) * (4 * (x.n + 1) ^ 2) := Nat.mul_le_mul_left _ hsq
         _ = 4 * (x.n + 1) ^ 3 := by ring
         _ ≤ 4 * B := Nat.mul_le_mul_left 4 hN3
-    have hbox_pos : 1 ≤ B := symBox_pos C_y (fun _ => 0) x
-    have hK_pos : 1 ≤ K := Nat.one_le_pow _ _ (by decide)
-    have hKB : K * B ≤ K * (B + 1) := Nat.mul_le_mul_left K (Nat.le_succ B)
     rw [Nat.mul_add, Nat.mul_add]
     calc _ ≤ B + B + K * B + K * B + 4 * B := by omega
       _ = 6 * B + 2 * (K * B) := by ring
       _ ≤ 8 * (B + 1) + 4 * (K * (B + 1)) := by omega
       _ = (4 * K + 8) * (B + 1) := by ring
-  · dsimp only
-    set K := 18 ^ (D_st + 2)
-    set B := symBox C_y (fun _ => 0) x
-    have hx := enc_le_symBox (c := C_y) (by dsimp only [C_y]; omega) (fun _ => 0) x
-    have hcm_le : (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c_cm) * (x.n + 1) ^ c_cm ≤ B := by
-      calc _ = symBox c_cm (fun _ => 0) x := by simp only [symBox, Nat.zero_add, Nat.mul_one]
-        _ ≤ B := symBox_mono (by dsimp only [C_y]; omega : c_cm ≤ C_y) (fun _ => le_rfl) x
-            (F₁ := fun _ => 0) (F₂ := fun _ => 0)
-    have hR : R_y x ≤ K * B := by
+  · have hR : R_y x ≤ K * B := by
       simpa only [pow_zero, Nat.one_mul] using hR_bound 0 (Nat.zero_le 1) x
-    have hB_le : 2 ^ x.n * (2 * (x.n + Nat.log2 ((encSymAndInstance x).length + 1) + 1) + 1) ≤
-        R_y x := by dsimp only [R_y]; omega
-    have hlen_n := encNat_length_le_succ x.n
     have hN1 := n_pow_le_symBox (by dsimp only [C_y]; omega : 1 ≤ C_y) (fun _ => 0) x
     rw [pow_one] at hN1
-    have hbox_pos : 1 ≤ B := symBox_pos C_y (fun _ => 0) x
-    have hK_pos : 1 ≤ K := Nat.one_le_pow _ _ (by decide)
-    have hKB : K * B ≤ K * (B + 1) := Nat.mul_le_mul_left K (Nat.le_succ B)
     calc _ ≤ B + B + K * B + K * B + B := by omega
       _ = 3 * B + 2 * (K * B) := by ring
       _ ≤ (4 * K + 8) * (B + 1) := by
@@ -3996,9 +3953,9 @@ private theorem computableInO_extracted_of {out : ℕ → Bool} {T S : ℕ → �
   obtain ⟨C_j, hjoined⟩ := computableInO_joined_of hT_mono hS_mono hout
   obtain ⟨d_ex, hex_raw⟩ := computableInO_extractMatched
   have hmem_joined : ∀ x : SymAndInstance, ∀ p ∈ joined out x, p ∈ joinInput out x :=
-    fun x p hp => (mem_radixStep_iff).1 hp
+    fun x p hp => (perm_radixStep _ _ _).subset hp
   have hlen_joined : ∀ x : SymAndInstance, (joined out x).length = (joinInput out x).length :=
-    fun x => length_radixStep _ 0 _
+    fun x => (perm_radixStep _ 0 _).length_eq
   let D_ex := max d_ex 1
   let C_ex := C_j + 2 * D_ex + 4
   have hpow_ex : ∀ G (x : SymAndInstance),
@@ -4121,9 +4078,9 @@ theorem computableInO_truthTableList_of_computableInO {out : ℕ → Bool} {T S 
   let restored (x : SymAndInstance) : List (List Bool × Bool) :=
     radixSortLSB x.n (extracted x)
   have hmem_joined : ∀ x : SymAndInstance, ∀ p ∈ joined out x, p ∈ joinInput out x :=
-    fun x p hp => (mem_radixStep_iff).1 hp
+    fun x p hp => (perm_radixStep _ _ _).subset hp
   have hlen_joined : ∀ x : SymAndInstance, (joined out x).length = (joinInput out x).length :=
-    fun x => length_radixStep _ 0 _
+    fun x => (perm_radixStep _ 0 _).length_eq
   have hlen_join_in := length_joinInput_le out
   have hextract_bounds : ∀ x : SymAndInstance,
       (extracted x).length ≤ (joined out x).length ∧
@@ -4278,7 +4235,7 @@ theorem computableInO_truthTableList_of_computableInO {out : ℕ → Bool} {T S 
       set N := x.n + 1
       set B := (2 ^ x.n + A ^ (C_r + d_st + 2) * (F x.gates.length + 1)) * N ^ (C_r + d_st + 2)
       have hlen_r : (restored x).length ≤ 2 ^ x.n + A := by
-        have h1 : (restored x).length = (extracted x).length := length_radixStep _ 0 _
+        have h1 : (restored x).length = (extracted x).length := (perm_radixStep _ 0 _).length_eq
         have h2 := (hextract_bounds x).1
         have h3 := hlen_joined x
         have h4 := hlen_join_in x
@@ -4286,7 +4243,7 @@ theorem computableInO_truthTableList_of_computableInO {out : ℕ → Bool} {T S 
         dsimp only [restored, extracted, joined, joinInput] at h1 h2 h3 ⊢
         omega
       have hmem_r : ∀ r ∈ restored x, (encPair encBits encBool r).length ≤ 2 * x.n + 8 :=
-        fun r hr => (hextract_bounds x).2 r ((mem_radixStep_iff).1 hr)
+        fun r hr => (hextract_bounds x).2 r ((perm_radixStep _ _ _).subset hr)
       have henc_r : (encList (encPair encBits encBool) (restored x)).length ≤
           (2 ^ x.n + A) * (4 * x.n + 17) := by
         have h1 := (length_encList_le (encPair encBits encBool) (restored x)

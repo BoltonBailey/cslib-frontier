@@ -23,40 +23,43 @@ Given any positive weight assignment `w : α → ℝ` (`∀ x, 0 < w x` — a pu
 not stored in the tree), each subtree `t` has size `subtreeWeight w t`, binary-logarithm rank
 `nodeRank w t = Real.logb 2 (subtreeWeight w t)` ([SleatorTarjan1985b], Section 2, p. 658,
 Footnote 1), and tree potential `potential w t` summing `nodeRank w` over all internal subtrees of
-`t`. Following [SleatorTarjan1985b], Section 2, p. 658, `splayTime res = max res.rotations 1`
-charges one unit when no rotations occur and the exact rotation count otherwise.
+`t`. Following Sleator and Tarjan's rotation-count BST access model ([SleatorTarjan1985b],
+Section 2, p. 658), the rotation-plus-one access cost `splayCost res = max res.rotations 1` charges
+one unit when no rotations occur (for the root access) and the exact edge-rotation count otherwise;
+this is a structural BST rotation cost, not a Word-RAM or Turing-machine running time.
 
 ## Main definitions
 
 * `subtreeWeight`, `nodeRank`, `potential`: parameterized subtree weight, base-2 logarithmic node
   rank, and rank-sum potential ([SleatorTarjan1985b], Section 2, p. 658).
-* `splayTime`, `splaySeq`, `splaySeqTime`, `splaySeqRotations`: single-splay and multi-access
-  sequence cost measures.
+* `splayCost`, `splaySeq`, `splaySeqCost`, `splaySeqRotations`: single-splay and multi-access
+  sequence rotation-cost measures.
 * `unitWeight`, `unitPotential`: unit-weight specialization (`w = fun _ => 1`) used for the
   Balance Theorem and dynamic dictionary updates ([SleatorTarjan1985b], Section 2, Theorem 1,
   p. 659; Section 3, Lemma 2 and Theorem 6, pp. 663–665).
 
 ## Main results
 
-* `splayUp_amortized_le`, `splay_splayTime_amortized_le`, `exists_mem_splay_splayTime_amortized_le`,
-  `splay_splayTime_amortized_le_of_mem`: Sleator and Tarjan's **Access Lemma**
-  ([SleatorTarjan1985b], Section 2, Lemma 1, p. 658).
+* `splayUp_amortized_le`, `splayUp_splayCost_amortized_le`, `splay_splayCost_amortized_le`,
+  `exists_mem_splay_splayCost_amortized_le`, `splay_splayCost_amortized_le_of_mem`: Sleator and
+  Tarjan's **Access Lemma** ([SleatorTarjan1985b], Section 2, Lemma 1, p. 658) in rotation-count
+  and rotation-plus-one (`splayCost`) forms.
 * `potential_sub_potential_le_sum_logb`: fixed-weight net potential drop bound
   `Φ(t₁) - Φ(t₂) ≤ ∑_{y ∈ t₁} log₂(W / w(y))` ([SleatorTarjan1985b], Section 2, p. 659), with
   the potential bounds `sum_logb_weight_le_potential` and `potential_le_sum_logb_of_le`.
-* `splaySeqTime_le_fixed_weights`: the general fixed-weight access-sequence bound
+* `splaySeqCost_le_fixed_weights`: the general fixed-weight access-sequence rotation-cost bound
   `∑ⱼ (3 log₂(W / w(xⱼ)) + 1) + ∑_{y ∈ t} log₂(W / w(y))` for accesses to present items
   ([SleatorTarjan1985b], Section 2, p. 659), from which the static finger bound follows.
 * `potential_le_potential_of_le`, `potential_reweight_root_le`: potential change under weight
   reassignment; decreasing weights, or moving weight onto the root key without changing the total,
   does not increase the potential ([SleatorTarjan1985b], Section 2, proof of Theorem 4, p. 660;
   Section 3, Lemma 2, pp. 663–664).
-* `splaySeqTime_le_balance`: **Balance Theorem** ([SleatorTarjan1985b], Section 2, Theorem 1,
-  p. 659), bounding any sequence of `m` accesses (present or absent) on an `n`-element splay tree
-  by `(3m + n) log₂ n + m`.
-* `splaySeqTime_le_static_optimality`: **Static Optimality Theorem** ([SleatorTarjan1985b],
-  Section 2, Theorem 2, p. 659), bounding `m` accesses to present items (each accessed at least
-  once) by `m + 4 ∑_{y ∈ t} q(y) log₂(m / q(y))`.
+* `splaySeqCost_le_balance`: **Balance Theorem** ([SleatorTarjan1985b], Section 2, Theorem 1,
+  p. 659), bounding the rotation-plus-one access cost of any sequence of `m` accesses (present or
+  absent) on an `n`-element splay tree by `(3m + n) log₂ n + m`.
+* `splaySeqCost_le_static_optimality`: **Static Optimality Theorem** ([SleatorTarjan1985b],
+  Section 2, Theorem 2, p. 659), bounding the rotation-plus-one access cost of `m` accesses to
+  present items (each accessed at least once) by `m + 4 ∑_{y ∈ t} q(y) log₂(m / q(y))`.
 * `contains_unitPotential_amortized_le`, `split_unitPotential_amortized_le`,
   `join_unitPotential_amortized_le`, `insert_unitPotential_amortized_le`,
   `erase_unitPotential_amortized_le`: unit-weight (`w = 1`) specialization of Sleator and Tarjan's
@@ -103,14 +106,24 @@ theorem subtreeWeight_nonneg {w : α → ℝ} (hw : ∀ x, 0 ≤ w x) (t : Binar
   | nil => exact le_rfl
   | node a _ _ ihl ihr => simp only [subtreeWeight_node]; linarith [hw a]
 
+private theorem subtreeWeight_node_bounds {w : α → ℝ} (hw : ∀ x, 0 ≤ w x)
+    (a : α) (l r : BinaryTree α) :
+    w a ≤ subtreeWeight w (.node a l r) ∧
+    subtreeWeight w l ≤ subtreeWeight w (.node a l r) ∧
+    subtreeWeight w r ≤ subtreeWeight w (.node a l r) := by
+  rw [subtreeWeight_node]
+  have hl := subtreeWeight_nonneg hw l
+  have hr := subtreeWeight_nonneg hw r
+  exact ⟨(le_add_of_nonneg_right hl).trans (le_add_of_nonneg_right hr),
+    (le_add_of_nonneg_left (hw a)).trans (le_add_of_nonneg_right hr),
+    le_add_of_nonneg_left (add_nonneg (hw a) hl)⟩
+
 theorem subtreeWeight_pos {w : α → ℝ} (hw : ∀ x, 0 < w x) {t : BinaryTree α} (ht : t ≠ .nil) :
     0 < subtreeWeight w t := by
   cases t with
   | nil => exact (ht rfl).elim
   | node a l r =>
-    simp only [subtreeWeight_node]
-    linarith [hw a, subtreeWeight_nonneg (fun x => (hw x).le) l,
-      subtreeWeight_nonneg (fun x => (hw x).le) r]
+    exact (hw a).trans_le (subtreeWeight_node_bounds (fun x => (hw x).le) a l r).1
 
 theorem subtreeWeight_plug_congr (w : α → ℝ) {t₁ t₂ : BinaryTree α} (ctx : List (Frame α))
     (h : subtreeWeight w t₁ = subtreeWeight w t₂) :
@@ -126,22 +139,20 @@ theorem le_subtreeWeight_plug {w : α → ℝ} (hw : ∀ x, 0 ≤ w x) (t : Bina
   | nil => exact le_rfl
   | cons f _ ih =>
     cases f with
-    | left p r =>
-      exact (show subtreeWeight w t ≤ subtreeWeight w (.node p t r) by
-        simp only [subtreeWeight_node]; linarith [hw p, subtreeWeight_nonneg hw r]).trans (ih _)
-    | right l p =>
-      exact (show subtreeWeight w t ≤ subtreeWeight w (.node p l t) by
-        simp only [subtreeWeight_node]; linarith [hw p, subtreeWeight_nonneg hw l]).trans (ih _)
+    | left p r => exact (subtreeWeight_node_bounds hw p t r).2.1.trans (ih _)
+    | right l p => exact (subtreeWeight_node_bounds hw p l t).2.2.trans (ih _)
 
 theorem subtreeWeight_splayUp (w : α → ℝ) (x : α) (l r : BinaryTree α) (ctx : List (Frame α)) :
     subtreeWeight w (splayUp x l r ctx).tree = subtreeWeight w (plug (.node x l r) ctx) := by
   induction l, r, ctx using splayUp.induct x with
   | case1 => rfl
-  | case2 | case3 => simp only [splayUp, plug_left, plug_right, plug_nil, subtreeWeight_node]; ring
+  | case2 | case3 =>
+    simp only [splayUp, plug_left, plug_right, plug_nil, subtreeWeight_node]
+    ac_rfl
   | case4 _ _ _ _ _ _ _ ih | case5 _ _ _ _ _ _ _ ih | case6 _ _ _ _ _ _ _ ih
     | case7 _ _ _ _ _ _ _ ih =>
     simp only [splayUp, plug_left, plug_right]
-    exact ih.trans (subtreeWeight_plug_congr w _ (by simp only [subtreeWeight_node]; ring))
+    exact ih.trans (subtreeWeight_plug_congr w _ (by simp only [subtreeWeight_node]; ac_rfl))
 
 @[simp] theorem subtreeWeight_splayMin (w : α → ℝ) (t : BinaryTree α) :
     subtreeWeight w (splayMin t).tree = subtreeWeight w t := by
@@ -149,9 +160,8 @@ theorem subtreeWeight_splayUp (w : α → ℝ) (x : α) (l r : BinaryTree α) (c
   cases hf : focusMin t [] with
   | none => simp [(focusMin_eq_none_iff t []).mp hf]
   | some f =>
-    rw [subtreeWeight_splayUp]
-    simpa only [Focus.toTree, Focus.sub, plug_nil] using
-      congrArg (subtreeWeight w) (focusMin_spec hf).1
+    exact (subtreeWeight_splayUp w f.key f.leftSub f.rightSub f.ctx).trans
+      (congrArg (subtreeWeight w) (focusMin_spec hf).1)
 
 @[simp] theorem subtreeWeight_splayMax (w : α → ℝ) (t : BinaryTree α) :
     subtreeWeight w (splayMax t).tree = subtreeWeight w t := by
@@ -159,9 +169,8 @@ theorem subtreeWeight_splayUp (w : α → ℝ) (x : α) (l r : BinaryTree α) (c
   cases hf : focusMax t [] with
   | none => simp [(focusMax_eq_none_iff t []).mp hf]
   | some f =>
-    rw [subtreeWeight_splayUp]
-    simpa only [Focus.toTree, Focus.sub, plug_nil] using
-      congrArg (subtreeWeight w) (focusMax_spec hf).1
+    exact (subtreeWeight_splayUp w f.key f.leftSub f.rightSub f.ctx).trans
+      (congrArg (subtreeWeight w) (focusMax_spec hf).1)
 
 /-- Base-2 logarithmic rank `r(x) = log₂ s(x)` of a subtree ([SleatorTarjan1985b], Section 2,
 p. 658, Footnote 1). -/
@@ -200,27 +209,31 @@ theorem potential_plug_sub_eq (w : α → ℝ) {t₁ t₂ : BinaryTree α} (ctx 
       potential w t₁ - potential w t₂ := by
   induction ctx generalizing t₁ t₂ with
   | nil => rfl
-  | cons f _ ih =>
-    cases f with
-    | left p r =>
-      have hsw' : subtreeWeight w (.node p t₁ r) = subtreeWeight w (.node p t₂ r) := by
-        simp only [subtreeWeight_node, hsw]
-      simp only [plug_left]; rw [ih hsw']; simp only [potential_node, nodeRank_congr hsw']; ring
-    | right l p =>
-      have hsw' : subtreeWeight w (.node p l t₁) = subtreeWeight w (.node p l t₂) := by
-        simp only [subtreeWeight_node, hsw]
-      simp only [plug_right]; rw [ih hsw']; simp only [potential_node, nodeRank_congr hsw']; ring
+  | cons f ctx ih =>
+    have hw := subtreeWeight_plug_congr w [f] hsw
+    rw [show f :: ctx = [f] ++ ctx from rfl, plug_append, plug_append, ih hw]
+    have hr := nodeRank_congr hw
+    cases f <;>
+      simp only [plug_left, plug_right, plug_nil] at hr ⊢ <;>
+      simp only [potential_node, hr, add_sub_add_left_eq_sub, add_sub_add_right_eq_sub]
 
-/-- Sleator–Tarjan running-time measure for a single splay ([SleatorTarjan1985b], Section 2,
-p. 658): the number of rotations performed, or `1` when zero rotations are performed. -/
-@[expose] def splayTime (res : SplayResult α) : ℕ :=
+/-- Sleator–Tarjan rotation-plus-one access cost for a single splay ([SleatorTarjan1985b],
+Section 2, p. 658): the number of edge rotations performed, or `1` when zero rotations are
+performed. Counts BST rotations (plus `1` at `0`), not machine instructions. -/
+@[expose] def splayCost (res : SplayResult α) : ℕ :=
   max res.rotations 1
 
-theorem rotations_le_splayTime (res : SplayResult α) : res.rotations ≤ splayTime res :=
+theorem rotations_le_splayCost (res : SplayResult α) : res.rotations ≤ splayCost res :=
   le_max_left _ _
 
-theorem one_le_splayTime (res : SplayResult α) : 1 ≤ splayTime res :=
+theorem one_le_splayCost (res : SplayResult α) : 1 ≤ splayCost res :=
   le_max_right _ _
+
+/-- An amortized `splayCost` bound gives the same amortized bound on rotations. -/
+private theorem rotations_amortized_le {res : SplayResult α} {a c b : ℝ}
+    (h : (splayCost res : ℝ) + a - c ≤ b) : (res.rotations : ℝ) + a - c ≤ b := by
+  have : (res.rotations : ℝ) ≤ splayCost res := by exact_mod_cast rotations_le_splayCost res
+  linarith
 
 /-! ### Elementary AM-GM Binary-Logarithm Inequality and Bottom-Up Access Lemma -/
 
@@ -337,19 +350,19 @@ theorem splayUp_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y)
           linarith [hw p, hw g, subtreeWeight_nonneg hw0 c, subtreeWeight_nonneg hw0 d])
       (by simp only [subtreeWeight_node]; linarith [hw p, subtreeWeight_nonneg hw0 c])
 
-/-- Sleator–Tarjan `splayTime` Access Lemma on `splayUp` ([SleatorTarjan1985b], Section 2, Lemma 1,
-p. 658). -/
-theorem splayUp_splayTime_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y)
+/-- Sleator–Tarjan rotation-plus-one (`splayCost`) Access Lemma on `splayUp` ([SleatorTarjan1985b],
+Section 2, Lemma 1, p. 658). -/
+theorem splayUp_splayCost_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y)
     (x : α) (l r : BinaryTree α) (ctx : List (Frame α)) :
-    (splayTime (splayUp x l r ctx) : ℝ) +
+    (splayCost (splayUp x l r ctx) : ℝ) +
         potential w (splayUp x l r ctx).tree - potential w (plug (.node x l r) ctx) ≤
       3 * (nodeRank w (plug (.node x l r) ctx) - nodeRank w (.node x l r)) + 1 := by
   have h := splayUp_amortized_le hw x l r ctx
   cases ctx with
-  | nil => simp [splayUp, splayTime]
+  | nil => simp [splayUp, splayCost]
   | cons f ctx' =>
     have hlen : 1 ≤ (splayUp x l r (f :: ctx')).rotations := by simp [rotations_splayUp]
-    rw [show splayTime (splayUp x l r (f :: ctx')) = (splayUp x l r (f :: ctx')).rotations from
+    rw [show splayCost (splayUp x l r (f :: ctx')) = (splayUp x l r (f :: ctx')).rotations from
       max_eq_left hlen]
     simpa using h
 
@@ -419,9 +432,8 @@ variable {α : Type*} [LinearOrder α]
   cases hf : focusSearch x t [] with
   | none => simp [(focusSearch_eq_none_iff x t []).mp hf]
   | some f =>
-    rw [subtreeWeight_splayUp]
-    simpa only [Focus.toTree, Focus.sub, plug_nil] using
-      congrArg (subtreeWeight w) (focusSearch_toTree_and_length hf).1
+    exact (subtreeWeight_splayUp w f.key f.leftSub f.rightSub f.ctx).trans
+      (congrArg (subtreeWeight w) (focusSearch_toTree_and_length hf).1)
 
 /-- On an `Ordered` search tree, `subtreeWeight w t` equals the Finset sum of `w` over
 `elements t`. -/
@@ -440,21 +452,21 @@ theorem le_subtreeWeight_of_mem {w : α → ℝ} (hw : ∀ y, 0 ≤ w y) {t : Bi
   (subtreeWeight_eq_sum_elements w ht).symm ▸ Finset.single_le_sum (fun y _ => hw y) hx
 
 /-- **Access Lemma (focused-subtree form)** ([SleatorTarjan1985b], Section 2, Lemma 1, p. 658):
-if `focusSearch x t [] = some f`, splaying `t` at `x` has amortized `splayTime` at most
-`3 (r(t) - r(f.sub)) + 1`. -/
-theorem splay_splayTime_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y) {x : α} {t : BinaryTree α}
+if `focusSearch x t [] = some f`, splaying `t` at `x` has amortized rotation-plus-one cost
+(`splayCost`) at most `3 (r(t) - r(f.sub)) + 1`. -/
+theorem splay_splayCost_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y) {x : α} {t : BinaryTree α}
     {f : Focus α} (hf : focusSearch x t [] = some f) :
-    (splayTime (splay x t) : ℝ) + potential w (splay x t).tree - potential w t ≤
+    (splayCost (splay x t) : ℝ) + potential w (splay x t).tree - potential w t ≤
       3 * (nodeRank w t - nodeRank w f.sub) + 1 := by
   have htree : plug (.node f.key f.leftSub f.rightSub) f.ctx = t := by
     simpa only [Focus.toTree, Focus.sub, plug_nil] using (focusSearch_toTree_and_length hf).1
   simp only [splay, hf, Focus.sub]
-  simpa only [htree] using splayUp_splayTime_amortized_le hw f.key f.leftSub f.rightSub f.ctx
+  simpa only [htree] using splayUp_splayCost_amortized_le hw f.key f.leftSub f.rightSub f.ctx
 
 private theorem focus_splayUp_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y)
     {t : BinaryTree α} {f : Focus α} (hf : f.toTree = t) :
     f.key ∈ elements t ∧
-      (splayTime (splayUp f.key f.leftSub f.rightSub f.ctx) : ℝ) +
+      (splayCost (splayUp f.key f.leftSub f.rightSub f.ctx) : ℝ) +
           potential w (splayUp f.key f.leftSub f.rightSub f.ctx).tree - potential w t ≤
         3 * Real.logb 2 (subtreeWeight w t / w f.key) + 1 := by
   have htree : plug (.node f.key f.leftSub f.rightSub) f.ctx = t := hf
@@ -463,11 +475,9 @@ private theorem focus_splayUp_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y
   · have he := elements_splayUp f.key f.leftSub f.rightSub f.ctx
     obtain ⟨_, _, hnode⟩ := exists_node_splayUp f.key f.leftSub f.rightSub f.ctx
     rw [htree, hnode] at he; exact he ▸ by simp
-  · have hup := htree ▸ splayUp_splayTime_amortized_le hw f.key f.leftSub f.rightSub f.ctx
-    have hw_le : w f.key ≤ subtreeWeight w (.node f.key f.leftSub f.rightSub) := by
-      simp only [subtreeWeight_node]
-      linarith [subtreeWeight_nonneg (fun y => (hw y).le) f.leftSub,
-        subtreeWeight_nonneg (fun y => (hw y).le) f.rightSub]
+  · have hup := htree ▸ splayUp_splayCost_amortized_le hw f.key f.leftSub f.rightSub f.ctx
+    have hw_le := (subtreeWeight_node_bounds (fun y => (hw y).le)
+      f.key f.leftSub f.rightSub).1
     have hrk_le : Real.logb 2 (w f.key) ≤ nodeRank w (.node f.key f.leftSub f.rightSub) :=
       Real.logb_le_logb_of_le (by norm_num) (hw f.key) hw_le
     have hdiv : Real.logb 2 (subtreeWeight w t / w f.key) = nodeRank w t - Real.logb 2 (w f.key) :=
@@ -478,11 +488,12 @@ private theorem focus_splayUp_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y
 /-- **Access Lemma (general key-weight form)** ([SleatorTarjan1985b], Section 2, Lemma 1, p. 658;
 Section 3, p. 664): on any non-empty `Ordered` tree `t` and any query `x` (present or absent),
 there exists a key `u ∈ elements t` (equal to `x` if `x ∈ elements t`, and otherwise unspecified)
-such that the amortized `splayTime` of `splay x t` is at most `3 log₂(W / w(u)) + 1`. -/
-theorem exists_mem_splay_splayTime_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y)
+such that the amortized rotation-plus-one cost (`splayCost`) of `splay x t` is at most
+`3 log₂(W / w(u)) + 1`. -/
+theorem exists_mem_splay_splayCost_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y)
     {t : BinaryTree α} (ht : Ordered t) (hne : t ≠ .nil) (x : α) :
     ∃ u ∈ elements t, (x ∈ elements t → u = x) ∧
-      (splayTime (splay x t) : ℝ) + potential w (splay x t).tree - potential w t ≤
+      (splayCost (splay x t) : ℝ) + potential w (splay x t).tree - potential w t ≤
         3 * Real.logb 2 (subtreeWeight w t / w u) + 1 := by
   cases hf : focusSearch x t [] with
   | none => exact (hne ((focusSearch_eq_none_iff x t []).mp hf)).elim
@@ -492,24 +503,22 @@ theorem exists_mem_splay_splayTime_amortized_le {w : α → ℝ} (hw : ∀ y, 0 
     exact ⟨f.key, hmem, hxeq, by simpa only [splay, hf] using (focus_splayUp_amortized_le hw hft).2⟩
 
 /-- **Access Lemma for present keys** ([SleatorTarjan1985b], Section 2, Lemma 1, p. 658):
-when `x ∈ elements t` in an `Ordered` tree `t`, splaying `t` at `x` has amortized `splayTime`
-at most `3 log₂(W / w(x)) + 1`. -/
-theorem splay_splayTime_amortized_le_of_mem {w : α → ℝ} (hw : ∀ y, 0 < w y)
+when `x ∈ elements t` in an `Ordered` tree `t`, splaying `t` at `x` has amortized rotation-plus-one
+cost (`splayCost`) at most `3 log₂(W / w(x)) + 1`. -/
+theorem splay_splayCost_amortized_le_of_mem {w : α → ℝ} (hw : ∀ y, 0 < w y)
     {t : BinaryTree α} (ht : Ordered t) {x : α} (hx : x ∈ elements t) :
-    (splayTime (splay x t) : ℝ) + potential w (splay x t).tree - potential w t ≤
+    (splayCost (splay x t) : ℝ) + potential w (splay x t).tree - potential w t ≤
       3 * Real.logb 2 (subtreeWeight w t / w x) + 1 := by
-  obtain ⟨_, _, hux, hbound⟩ := exists_mem_splay_splayTime_amortized_le hw ht
+  obtain ⟨_, _, hux, hbound⟩ := exists_mem_splay_splayCost_amortized_le hw ht
     (fun h => by subst h; simp [elements] at hx) x
   rwa [hux hx] at hbound
 
-/-- Rotation-count corollary of `splay_splayTime_amortized_le_of_mem`. -/
+/-- Rotation-count corollary of `splay_splayCost_amortized_le_of_mem`. -/
 theorem splay_rotations_amortized_le_of_mem {w : α → ℝ} (hw : ∀ y, 0 < w y)
     {t : BinaryTree α} (ht : Ordered t) {x : α} (hx : x ∈ elements t) :
     ((splay x t).rotations : ℝ) + potential w (splay x t).tree - potential w t ≤
       3 * Real.logb 2 (subtreeWeight w t / w x) + 1 :=
-  (by exact_mod_cast rotations_le_splayTime (splay x t) :
-      ((splay x t).rotations : ℝ) ≤ splayTime (splay x t)) |> fun hle =>
-    by linarith [splay_splayTime_amortized_le_of_mem hw ht hx]
+  rotations_amortized_le (splay_splayCost_amortized_le_of_mem hw ht hx)
 
 /-- Amortized rotation bound for `splayMin` on a non-empty tree. -/
 theorem splayMin_rotations_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y)
@@ -522,10 +531,7 @@ theorem splayMin_rotations_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y)
   | some f =>
     obtain ⟨hmem, hbound⟩ := focus_splayUp_amortized_le hw
       (by simpa only [plug_nil] using (focusMin_spec hf).1)
-    have hrot : ((splayUp f.key f.leftSub f.rightSub f.ctx).rotations : ℝ) ≤
-        splayTime (splayUp f.key f.leftSub f.rightSub f.ctx) := by
-      exact_mod_cast rotations_le_splayTime _
-    exact ⟨f.key, hmem, by simp only [splayMin, hf]; linarith⟩
+    exact ⟨f.key, hmem, by simpa only [splayMin, hf] using rotations_amortized_le hbound⟩
 
 /-- Amortized rotation bound for `splayMax` on a non-empty tree. -/
 theorem splayMax_rotations_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y)
@@ -538,10 +544,7 @@ theorem splayMax_rotations_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w y)
   | some f =>
     obtain ⟨hmem, hbound⟩ := focus_splayUp_amortized_le hw
       (by simpa only [plug_nil] using (focusMax_spec hf).1)
-    have hrot : ((splayUp f.key f.leftSub f.rightSub f.ctx).rotations : ℝ) ≤
-        splayTime (splayUp f.key f.leftSub f.rightSub f.ctx) := by
-      exact_mod_cast rotations_le_splayTime _
-    exact ⟨f.key, hmem, by simp only [splayMax, hf]; linarith⟩
+    exact ⟨f.key, hmem, by simpa only [splayMax, hf] using rotations_amortized_le hbound⟩
 
 /-! ### Fixed-Weight Potential Drop, Balance Theorem, and Static Optimality -/
 
@@ -553,11 +556,9 @@ theorem sum_logb_weight_le_potential {w : α → ℝ} (hw : ∀ y, 0 < w y)
   induction t with
   | nil => simp [elements]
   | node a l r ihl ihr =>
-    have ha_le : Real.logb 2 (w a) ≤ nodeRank w (.node a l r) := by
-      refine Real.logb_le_logb_of_le (by norm_num) (hw a) ?_
-      simp only [subtreeWeight_node]
-      linarith [subtreeWeight_nonneg (fun y => (hw y).le) l,
-        subtreeWeight_nonneg (fun y => (hw y).le) r]
+    have ha_le : Real.logb 2 (w a) ≤ nodeRank w (.node a l r) :=
+      Real.logb_le_logb_of_le (by norm_num) (hw a)
+        (subtreeWeight_node_bounds (fun y => (hw y).le) a l r).1
     simp only [elements, Finset.sum_insert ht.notMem_elements_union,
       Finset.sum_union ht.disjoint_elements, potential_node]
     linarith [ihl ht.1, ihr ht.2.1]
@@ -570,15 +571,13 @@ theorem potential_le_sum_logb_of_le {w : α → ℝ} (hw : ∀ y, 0 < w y)
   induction t with
   | nil => simp [elements]
   | node a l r ihl ihr =>
-    have hwa := hw a
-    have hwl' := subtreeWeight_nonneg (fun y => (hw y).le) l
-    have hwr' := subtreeWeight_nonneg (fun y => (hw y).le) r
-    simp only [subtreeWeight_node] at hW
+    obtain ⟨_, hl, hr⟩ := subtreeWeight_node_bounds (fun y => (hw y).le) a l r
     have hrk : nodeRank w (.node a l r) ≤ Real.logb 2 W :=
       Real.logb_le_logb_of_le (by norm_num) (subtreeWeight_pos hw (by simp)) hW
     simp only [elements, Finset.sum_insert ht.notMem_elements_union,
       Finset.sum_union ht.disjoint_elements, potential_node]
-    linarith [ihl ht.1 (by linarith), ihr ht.2.1 (by linarith)]
+    rw [← add_assoc]
+    exact add_le_add (add_le_add hrk (ihl ht.1 (hl.trans hW))) (ihr ht.2.1 (hr.trans hW))
 
 /-- **Fixed-Weight Potential Drop Bound** ([SleatorTarjan1985b], Section 2, p. 659):
 between any two `Ordered` trees `t₁` and `t₂` representing the same set of keys, if
@@ -605,9 +604,10 @@ and the list of per-operation `SplayResult`s. -/
       let rest := splaySeq xs res.tree
       (rest.1, res :: rest.2)
 
-/-- Total Sleator–Tarjan splay time (`∑ max rotations 1`) across an access sequence `xs`. -/
-@[expose] def splaySeqTime (xs : List α) (t : BinaryTree α) : ℕ :=
-  ((splaySeq xs t).2.map splayTime).sum
+/-- Total Sleator–Tarjan rotation-plus-one access cost (`∑ max rotations 1`) across an access
+sequence `xs` ([SleatorTarjan1985b], Section 2, p. 658). -/
+@[expose] def splaySeqCost (xs : List α) (t : BinaryTree α) : ℕ :=
+  ((splaySeq xs t).2.map splayCost).sum
 
 /-- Total edge rotations across an access sequence `xs`. -/
 @[expose] def splaySeqRotations (xs : List α) (t : BinaryTree α) : ℕ :=
@@ -615,18 +615,18 @@ and the list of per-operation `SplayResult`s. -/
 
 @[simp] theorem splaySeq_nil (t : BinaryTree α) : splaySeq [] t = (t, []) := rfl
 
-@[simp] theorem splaySeqTime_nil (t : BinaryTree α) : splaySeqTime [] t = 0 := rfl
+@[simp] theorem splaySeqCost_nil (t : BinaryTree α) : splaySeqCost [] t = 0 := rfl
 
-@[simp] theorem splaySeqTime_cons (x : α) (xs : List α) (t : BinaryTree α) :
-    splaySeqTime (x :: xs) t = splayTime (splay x t) + splaySeqTime xs (splay x t).tree := rfl
+@[simp] theorem splaySeqCost_cons (x : α) (xs : List α) (t : BinaryTree α) :
+    splaySeqCost (x :: xs) t = splayCost (splay x t) + splaySeqCost xs (splay x t).tree := rfl
 
-theorem splaySeqRotations_le_splaySeqTime (xs : List α) (t : BinaryTree α) :
-    splaySeqRotations xs t ≤ splaySeqTime xs t := by
+theorem splaySeqRotations_le_splaySeqCost (xs : List α) (t : BinaryTree α) :
+    splaySeqRotations xs t ≤ splaySeqCost xs t := by
   induction xs generalizing t with
   | nil => exact le_rfl
   | cons x xs ih =>
-    simp only [splaySeqRotations, splaySeqTime, splaySeq, List.map_cons, List.sum_cons]
-    exact Nat.add_le_add (rotations_le_splayTime _) (ih _)
+    simp only [splaySeqRotations, splaySeqCost, splaySeq, List.map_cons, List.sum_cons]
+    exact Nat.add_le_add (rotations_le_splayCost _) (ih _)
 
 theorem splaySeq_ordered_and_elements (xs : List α) {t : BinaryTree α} (ht : Ordered t) :
     Ordered (splaySeq xs t).1 ∧ elements (splaySeq xs t).1 = elements t := by
@@ -649,35 +649,35 @@ theorem subtreeWeight_unitWeight_eq_card {t : BinaryTree α} (ht : Ordered t) :
     subtreeWeight (unitWeight (α := α)) t = (elements t).card := by
   rw [subtreeWeight_unitWeight_eq_numNodes, card_elements ht]
 
-private theorem splaySeqTime_unit_telescoping (xs : List α) {t : BinaryTree α}
+private theorem splaySeqCost_unit_telescoping (xs : List α) {t : BinaryTree α}
     (ht : Ordered t) (hne : t ≠ .nil) :
-    (splaySeqTime xs t : ℝ) + unitPotential (splaySeq xs t).1 - unitPotential t ≤
+    (splaySeqCost xs t : ℝ) + unitPotential (splaySeq xs t).1 - unitPotential t ≤
       xs.length * (3 * Real.logb 2 (elements t).card + 1) := by
   induction xs generalizing t with
   | nil => simp
   | cons x xs ih =>
     have hne' : (splay x t).tree ≠ .nil := fun h => hne ((tree_splay_eq_nil_iff x t).mp h)
-    obtain ⟨_, _, _, hstep⟩ := exists_mem_splay_splayTime_amortized_le
+    obtain ⟨_, _, _, hstep⟩ := exists_mem_splay_splayCost_amortized_le
       (w := unitWeight) (fun _ => zero_lt_one) ht hne x
     rw [subtreeWeight_unitWeight_eq_card ht, unitWeight, div_one] at hstep
     have hrest := ih (ordered_splay ht x) hne'
     rw [elements_splay x t] at hrest
-    simp only [splaySeqTime_cons, splaySeq, List.length_cons, Nat.cast_add, Nat.cast_one]
-    change (splayTime (splay x t) : ℝ) + (splaySeqTime xs (splay x t).tree : ℝ) +
+    simp only [splaySeqCost_cons, splaySeq, List.length_cons, Nat.cast_add, Nat.cast_one]
+    change (splayCost (splay x t) : ℝ) + (splaySeqCost xs (splay x t).tree : ℝ) +
         unitPotential (splaySeq xs (splay x t).tree).1 - unitPotential t ≤ _
-    change (splayTime (splay x t) : ℝ) + unitPotential (splay x t).tree - unitPotential t ≤ _
+    change (splayCost (splay x t) : ℝ) + unitPotential (splay x t).tree - unitPotential t ≤ _
       at hstep
     linarith
 
 /-- **Balance Theorem** ([SleatorTarjan1985b], Section 2, Theorem 1, p. 659):
 for any non-empty `Ordered` tree `t` of `n = (elements t).card` elements and any sequence `xs`
-of `m = xs.length` accesses (whether successful or unsuccessful), the total splay time satisfies
-`splaySeqTime xs t ≤ (3m + n) log₂ n + m`. -/
-theorem splaySeqTime_le_balance (xs : List α) {t : BinaryTree α} (ht : Ordered t)
+of `m = xs.length` accesses (whether successful or unsuccessful), the total rotation-plus-one
+access cost satisfies `splaySeqCost xs t ≤ (3m + n) log₂ n + m`. -/
+theorem splaySeqCost_le_balance (xs : List α) {t : BinaryTree α} (ht : Ordered t)
     (hne : t ≠ .nil) :
-    (splaySeqTime xs t : ℝ) ≤
+    (splaySeqCost xs t : ℝ) ≤
       (3 * (xs.length : ℝ) + (elements t).card) * Real.logb 2 (elements t).card + xs.length := by
-  have htel := splaySeqTime_unit_telescoping xs ht hne
+  have htel := splaySeqCost_unit_telescoping xs ht hne
   obtain ⟨ho_end, he_end⟩ := splaySeq_ordered_and_elements xs ht
   have hn_pos : (0 : ℝ) < (elements t).card :=
     (subtreeWeight_unitWeight_eq_card ht).symm ▸ subtreeWeight_pos (fun _ => zero_lt_one) hne
@@ -687,45 +687,38 @@ theorem splaySeqTime_le_balance (xs : List α) {t : BinaryTree α} (ht : Ordered
   change unitPotential t - unitPotential (splaySeq xs t).1 ≤ _ at hdrop
   linarith
 
-private theorem splaySeqTime_present_telescoping {w : α → ℝ} (hw : ∀ y, 0 < w y)
+private theorem splaySeqCost_present_telescoping {w : α → ℝ} (hw : ∀ y, 0 < w y)
     (xs : List α) {t : BinaryTree α} (ht : Ordered t) (hxs : ∀ x ∈ xs, x ∈ elements t) :
-    (splaySeqTime xs t : ℝ) + potential w (splaySeq xs t).1 - potential w t ≤
+    (splaySeqCost xs t : ℝ) + potential w (splaySeq xs t).1 - potential w t ≤
       (xs.map fun x => 3 * Real.logb 2 (subtreeWeight w t / w x) + 1).sum := by
   induction xs generalizing t with
   | nil => simp
   | cons x xs ih =>
-    have hstep := splay_splayTime_amortized_le_of_mem hw ht (hxs x List.mem_cons_self)
+    have hstep := splay_splayCost_amortized_le_of_mem hw ht (hxs x List.mem_cons_self)
     have hrest := ih (ordered_splay ht x)
       (fun y hy => (elements_splay x t).symm ▸ hxs y (List.mem_cons_of_mem x hy))
     rw [subtreeWeight_splay w x t] at hrest
-    simp only [splaySeqTime_cons, splaySeq, List.map_cons, List.sum_cons, Nat.cast_add]
+    simp only [splaySeqCost_cons, splaySeq, List.map_cons, List.sum_cons, Nat.cast_add]
     linarith
 
 private theorem list_sum_map_eq_sum_count {s : Finset α} (xs : List α)
     (hxs : ∀ x ∈ xs, x ∈ s) (f : α → ℝ) :
     (xs.map f).sum = ∑ y ∈ s, (xs.count y : ℝ) * f y := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih =>
-    have hx_mem : x ∈ s := hxs x List.mem_cons_self
-    simp only [List.map_cons, List.sum_cons, ih fun z hz => hxs z (List.mem_cons_of_mem x hz)]
-    have hsplit : ∀ y ∈ s, ((x :: xs).count y : ℝ) * f y =
-        (xs.count y : ℝ) * f y + if y = x then f y else 0 := fun y _ => by
-      rw [List.count_cons]; by_cases hyx : y = x
-      · subst hyx; simp only [beq_self_eq_true, ↓reduceIte, Nat.cast_add, Nat.cast_one]; ring
-      · simp [hyx, beq_false_of_ne (Ne.symm hyx)]
-    rw [Finset.sum_congr rfl hsplit, Finset.sum_add_distrib, Finset.sum_ite_eq' s x f]
-    simp only [hx_mem, ↓reduceIte]; ring
+  have hs : xs.toFinset ⊆ s := fun _ hy => hxs _ (List.mem_toFinset.mp hy)
+  rw [Finset.sum_list_map_count, Finset.sum_subset hs]
+  · simp only [nsmul_eq_mul]
+  · intro y _ hy
+    rw [List.count_eq_zero_of_not_mem (mt List.mem_toFinset.mpr hy), zero_nsmul]
 
 /-- **Static Optimality Theorem** ([SleatorTarjan1985b], Section 2, Theorem 2, p. 659):
 for any `Ordered` splay tree `t` and any access sequence `xs` of present keys (`∀ x ∈ xs, x ∈ t`)
 in which every key in `t` is accessed at least once (`∀ y ∈ elements t, 1 ≤ xs.count y`),
-the total splay time is bounded by the empirical Shannon access-frequency sum:
-`splaySeqTime xs t ≤ m + 4 ∑ y ∈ elements t, q(y) log₂(m / q(y))`, where `m = xs.length` and
+the total rotation-plus-one access cost is bounded by the empirical Shannon access-frequency sum:
+`splaySeqCost xs t ≤ m + 4 ∑ y ∈ elements t, q(y) log₂(m / q(y))`, where `m = xs.length` and
 `q(y) = xs.count y`. -/
-theorem splaySeqTime_le_static_optimality (xs : List α) {t : BinaryTree α} (ht : Ordered t)
+theorem splaySeqCost_le_static_optimality (xs : List α) {t : BinaryTree α} (ht : Ordered t)
     (hxs : ∀ x ∈ xs, x ∈ elements t) (hq : ∀ y ∈ elements t, 1 ≤ xs.count y) :
-    (splaySeqTime xs t : ℝ) ≤ (xs.length : ℝ) +
+    (splaySeqCost xs t : ℝ) ≤ (xs.length : ℝ) +
       4 * ∑ y ∈ elements t, (xs.count y : ℝ) * Real.logb 2 ((xs.length : ℝ) / xs.count y) := by
   cases t with
   | nil =>
@@ -745,7 +738,7 @@ theorem splaySeqTime_le_static_optimality (xs : List α) {t : BinaryTree α} (ht
       rw [subtreeWeight_eq_sum_elements w ht, hcount_sum]
       exact Finset.sum_congr rfl fun y hy => by simp [w, hy]
     have hm_pos : (0 : ℝ) < xs.length := hW_eq ▸ subtreeWeight_pos hw (by simp)
-    have htel := splaySeqTime_present_telescoping hw xs ht hxs
+    have htel := splaySeqCost_present_telescoping hw xs ht hxs
     obtain ⟨ho_end, he_end⟩ := splaySeq_ordered_and_elements xs ht
     have hdrop := potential_sub_potential_le_sum_logb hw ht ho_end he_end.symm hm_pos hW_eq.le
     rw [list_sum_map_eq_sum_count xs hxs] at htel
@@ -766,32 +759,28 @@ theorem splaySeqTime_le_static_optimality (xs : List α) {t : BinaryTree α} (ht
       simp only [w, hy, ↓reduceIte]
       have hcy_ge : (1 : ℝ) ≤ xs.count y := by exact_mod_cast hq y hy
       have hcy_le : (xs.count y : ℝ) ≤ xs.length := by
-        rw [hcount_sum]
-        exact Finset.single_le_sum (f := fun z => (xs.count z : ℝ))
-          (fun _ _ => Nat.cast_nonneg _) hy
-      have hcy_pos : (0 : ℝ) < xs.count y := by linarith
+        exact_mod_cast (List.count_le_length : xs.count y ≤ xs.length)
+      have hcy_pos : (0 : ℝ) < xs.count y := zero_lt_one.trans_le hcy_ge
       have hdiv_ge : 1 ≤ (xs.length : ℝ) / xs.count y := (one_le_div hcy_pos).mpr hcy_le
-      have hlog_nonneg : 0 ≤ Real.logb 2 ((xs.length : ℝ) / xs.count y) :=
-        Real.logb_nonneg (by norm_num) hdiv_ge
-      nlinarith
+      exact le_mul_of_one_le_left (Real.logb_nonneg (by norm_num) hdiv_ge) hcy_ge
     linarith
 
 /-- **Fixed-weight access-sequence bound** ([SleatorTarjan1985b], Section 2, p. 659; the common
 argument behind Theorems 1–3): for any positive weights `w` with total tree weight at most `W`,
-a sequence `xs` of accesses to present keys costs at most the summed Access Lemma bounds plus the
-net potential drop,
-`splaySeqTime xs t ≤ ∑ⱼ (3 log₂(W / w(xⱼ)) + 1) + ∑ y ∈ t, log₂(W / w(y))`. -/
-theorem splaySeqTime_le_fixed_weights {w : α → ℝ} (hw : ∀ y, 0 < w y) (xs : List α)
+a sequence `xs` of accesses to present keys has rotation-plus-one access cost at most the summed
+Access Lemma bounds plus the net potential drop,
+`splaySeqCost xs t ≤ ∑ⱼ (3 log₂(W / w(xⱼ)) + 1) + ∑ y ∈ t, log₂(W / w(y))`. -/
+theorem splaySeqCost_le_fixed_weights {w : α → ℝ} (hw : ∀ y, 0 < w y) (xs : List α)
     {t : BinaryTree α} (ht : Ordered t) (hxs : ∀ x ∈ xs, x ∈ elements t) {W : ℝ}
     (hW : subtreeWeight w t ≤ W) :
-    (splaySeqTime xs t : ℝ) ≤ (xs.map fun x => 3 * Real.logb 2 (W / w x) + 1).sum +
+    (splaySeqCost xs t : ℝ) ≤ (xs.map fun x => 3 * Real.logb 2 (W / w x) + 1).sum +
       ∑ y ∈ elements t, Real.logb 2 (W / w y) := by
   rcases eq_or_ne t .nil with rfl | hne
   · rcases xs with _ | ⟨x, _⟩
     · simp [elements]
     · exact absurd (hxs x List.mem_cons_self) (by simp [elements])
   have hWpos : 0 < W := (subtreeWeight_pos hw hne).trans_le hW
-  have htel := splaySeqTime_present_telescoping hw xs ht hxs
+  have htel := splaySeqCost_present_telescoping hw xs ht hxs
   obtain ⟨ho_end, he_end⟩ := splaySeq_ordered_and_elements xs ht
   have hdrop := potential_sub_potential_le_sum_logb hw ht ho_end he_end.symm hWpos hW
   have hmap : (xs.map fun x => 3 * Real.logb 2 (subtreeWeight w t / w x) + 1).sum ≤
@@ -807,7 +796,7 @@ theorem splaySeqTime_le_fixed_weights {w : α → ℝ} (hw : ∀ y, 0 < w y) (xs
 
 The weights in the Access Lemma are analysis parameters, so a proof may change them between
 operations at the cost of the resulting potential change ([SleatorTarjan1985b], Section 3,
-Lemma 2, pp. 663–664: decreasing the weight of an item takes non-positive amortized time). The
+Lemma 2, pp. 663–664: decreasing the weight of an item does not increase the potential). The
 Working Set Theorem ([SleatorTarjan1985b], Section 2, Theorem 4, pp. 659–660) reassigns weights
 after each access while the accessed item is at the root; `potential_reweight_root_le` bounds
 that potential change. -/
@@ -887,24 +876,22 @@ private theorem unitPotential_splay_node {t : BinaryTree α} (ht : Ordered t) (h
       subtreeWeight (unitWeight (α := α)) (.node r' l' R') = (elements t).card ∧
       ((splay x t).rotations : ℝ) + unitPotential (.node r' l' R') - unitPotential t ≤
         3 * Real.logb 2 ((elements t).card + 1) + 1 := by
-  obtain ⟨_, _, _, hacc⟩ := exists_mem_splay_splayTime_amortized_le
+  obtain ⟨_, _, _, hacc⟩ := exists_mem_splay_splayCost_amortized_le
     (w := unitWeight) (fun _ => zero_lt_one) ht hne x
   rw [subtreeWeight_unitWeight_eq_card ht, unitWeight, div_one] at hacc
   have hn_pos : (0 : ℝ) < (elements t).card :=
     (subtreeWeight_unitWeight_eq_card ht).symm ▸ subtreeWeight_unitWeight_pos hne
   have hlog_le : Real.logb 2 (elements t).card ≤ Real.logb 2 ((elements t).card + 1) :=
     Real.logb_le_logb_of_le (by norm_num) hn_pos (by linarith)
-  have hrot_le : ((splay x t).rotations : ℝ) ≤ splayTime (splay x t) := by
-    exact_mod_cast rotations_le_splayTime _
   cases hs : (splay x t).tree with
   | nil => exact (hne ((tree_splay_eq_nil_iff x t).mp hs)).elim
   | node r' l' R' =>
     have hsw : subtreeWeight (unitWeight (α := α)) (.node r' l' R') = (elements t).card := by
       rw [← subtreeWeight_unitWeight_eq_card ht, ← subtreeWeight_splay unitWeight x t, hs]
     rw [hs] at hacc
-    change (splayTime (splay x t) : ℝ) + unitPotential (.node r' l' R') - unitPotential t ≤ _
+    change (splayCost (splay x t) : ℝ) + unitPotential (.node r' l' R') - unitPotential t ≤ _
       at hacc
-    exact ⟨r', l', R', rfl, hs ▸ ordered_splay ht x, hsw, by linarith⟩
+    exact ⟨r', l', R', rfl, hs ▸ ordered_splay ht x, hsw, by linarith [rotations_amortized_le hacc]⟩
 
 private theorem unitPotential_splayMin_node {u : BinaryTree α} (hu : u ≠ .nil) {B : ℝ}
     (hB : subtreeWeight (unitWeight (α := α)) u ≤ B) :

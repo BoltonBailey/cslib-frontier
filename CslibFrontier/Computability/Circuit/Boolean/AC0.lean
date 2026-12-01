@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.ConstDepth
+public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.Computability.Circuit.Pi
 public import CslibFrontier.Foundations.Data.BitString.Parity
@@ -29,19 +30,28 @@ Over any basis containing the unbounded fan-in basis through a meaning-preservin
 small circuits `constCircuit φ`, `notCircuit φ` and `binCircuit φ` show that polynomial-size
 constant-depth circuits decide the constant languages and are closed under the Boolean operations
 (`ConstDepth.bot_mem`, `ConstDepth.top_mem`, `ConstDepth.compl`, `ConstDepth.inf`,
-`ConstDepth.sup`); for AC⁰ take `φ` the identity.
+`ConstDepth.sup`); for AC⁰ take `φ` the identity. The two constant gates `constCircuit φ false`
+and `constCircuit φ true` feed any fixed bits, so `substituteCircuit φ`, the projection circuit
+(`Cslib.Circuits.Boolean.projectionCircuit`) of these two, feeds a projection
+(`Cslib.Circuits.Boolean.substitute`) with two gates and one layer of depth, and polynomial-size
+constant-depth circuits are closed under projections to polynomially many inputs
+(`ConstDepth.of_substitute`).
 
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.AC0`: the class AC⁰.
 * `Cslib.Circuits.Boolean.Unbounded.constCircuit`, `notCircuit`, `binCircuit`: a constant, a
   negation, and a gate of two arguments on top of circuits.
+* `Cslib.Circuits.Boolean.Unbounded.substituteCircuit`: a projection of the inputs, from two
+  constant gates.
 
 ## Main results
 
 * `Cslib.Circuits.Boolean.parity_notMem_AC0`: parity is not in AC⁰.
 * `Cslib.Circuits.Boolean.ConstDepth.compl`, `ConstDepth.inf`, `ConstDepth.sup`: closure under the
   Boolean operations.
+* `Cslib.Circuits.Boolean.ConstDepth.of_substitute`: closure under projections to polynomially many
+  inputs.
 
 ## References
 
@@ -74,6 +84,12 @@ def notCircuit (C : Circuit σ n 1) : Circuit σ n 1 :=
 /-- The circuits `C` and `D` side by side, followed by a gate `op` of two arguments. -/
 def binCircuit (op : Op) (h : op.arity = 2) (C D : Circuit σ n 1) : Circuit σ n 1 :=
   ((Circuit.oneGate (σ := signature) op fun a => Fin.cast h a).mapOp φ).comp (C.append D)
+
+/-- **A projection as a circuit**, over a basis containing the unbounded fan-in basis through `φ`:
+the projection circuit (`Cslib.Circuits.Boolean.projectionCircuit`) of the bank of the constant
+gates `false` and `true`. -/
+def substituteCircuit {N : ℕ} (ρ : Fin N → Fin n ⊕ Bool) : Circuit σ n N :=
+  projectionCircuit ((constCircuit φ false).append (constCircuit φ true)) ρ
 
 variable {φ} [φ.Preserves interpretation I]
 
@@ -113,10 +129,9 @@ theorem eval_binCircuit (op : Op) (h : op.arity = 2) (C D : Circuit σ n 1) (x :
       interpretation op fun a => ![C.eval I x 0, D.eval I x 0] (Fin.cast h a) := by
   simp only [circuit_simps, binCircuit, Circuit.eval_mapOp (I := interpretation)]
   congr 1 with a : 1
-  refine Fin.cases ?_ (fun b => ?_) (Fin.cast h a)
-  · exact Fin.append_left _ _ 0
-  · rw [Subsingleton.elim b 0]
-    exact Fin.append_right _ _ 0
+  refine Fin.cases (Fin.append_left _ _ 0) (fun b => ?_) (Fin.cast h a)
+  rw [Subsingleton.elim b 0]
+  exact Fin.append_right _ _ 0
 
 /-- Evaluating `binCircuit` with a binary conjunction gate computes the conjunction of the outputs
 of `C` and `D`. -/
@@ -143,6 +158,28 @@ theorem depth_binCircuit_le (op : Op) (h : op.arity = 2) (C D : Circuit σ n 1) 
     (binCircuit φ op h C D).depth ≤ max C.depth D.depth + 1 := by
   circuit_bound [binCircuit]
 
+/-- The projection circuit evaluates `substitute ρ`. -/
+theorem eval_substituteCircuit {N : ℕ} (ρ : Fin N → Fin n ⊕ Bool) (x : BitString n) :
+    (substituteCircuit φ ρ).eval I x = substitute ρ x :=
+  eval_projectionCircuit _ ρ (fun x b => by
+    rw [Circuit.eval_append]
+    cases b
+    · exact (Fin.append_left _ _ (0 : Fin 1)).trans (eval_constCircuit _ _ _)
+    · exact (Fin.append_right _ _ (0 : Fin 1)).trans (eval_constCircuit _ _ _)) x
+
+/-- A projection circuit has two gates. -/
+@[simp] theorem size_substituteCircuit {N : ℕ} (ρ : Fin N → Fin n ⊕ Bool) :
+    (substituteCircuit φ ρ).size = 2 := by
+  rw [substituteCircuit, size_projectionCircuit]
+  simp
+
+/-- A projection circuit has depth at most one. -/
+@[circuit_bound]
+theorem depth_substituteCircuit_le {N : ℕ} (ρ : Fin N → Fin n ⊕ Bool) :
+    (substituteCircuit φ ρ).depth ≤ 1 := by
+  refine (depth_projectionCircuit_le _ ρ).trans ?_
+  circuit_bound
+
 end Unbounded
 
 /-! ### AC⁰ -/
@@ -162,7 +199,7 @@ theorem parity_notMem_AC0 : Language.ofSlices parity ∉ AC0 := by
   obtain ⟨s, hlt, hs⟩ := (hpoly.eventually_lt_two_pow.and (Filter.eventually_ge_atTop 2)).exists
   obtain ⟨C, hCcomp, hCdepth, hCsize⟩ := hC (s * (16 * s + 1) ^ d)
   rw [Language.slice_ofSlices] at hCcomp
-  have h := Unbounded.two_pow_le_size_of_computes_parity hCcomp hs
+  have := Unbounded.two_pow_le_size_of_computes_parity hCcomp hs
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) hCdepth))
   omega
 
@@ -178,17 +215,15 @@ variable {σ : Signature} {I : Interpretation σ Bool} {L M : Language Bool}
 basis. -/
 theorem bot_mem (φ : Unbounded.signature.Hom σ) [φ.Preserves Unbounded.interpretation I] :
     (⊥ : Language Bool) ∈ ConstDepth I :=
-  mem_iff.2 ⟨1, fun _ => 1, by fun_prop, fun _ => ⟨constCircuit φ false, fun x => by
-    funext j
-    simp [single], depth_constCircuit_le _, (size_constCircuit _).le⟩⟩
+  mem_iff.2 ⟨1, fun _ => 1, by fun_prop, fun _ => ⟨constCircuit φ false,
+    fun _ => funext fun _ => by simp [single], depth_constCircuit_le _, (size_constCircuit _).le⟩⟩
 
 /-- The full language has constant-depth circuits over a basis containing the unbounded fan-in
 basis. -/
 theorem top_mem (φ : Unbounded.signature.Hom σ) [φ.Preserves Unbounded.interpretation I] :
     (⊤ : Language Bool) ∈ ConstDepth I :=
-  mem_iff.2 ⟨1, fun _ => 1, by fun_prop, fun _ => ⟨constCircuit φ true, fun x => by
-    funext j
-    simp [single], depth_constCircuit_le _, (size_constCircuit _).le⟩⟩
+  mem_iff.2 ⟨1, fun _ => 1, by fun_prop, fun _ => ⟨constCircuit φ true,
+    fun _ => funext fun _ => by simp [single], depth_constCircuit_le _, (size_constCircuit _).le⟩⟩
 
 /-- Over a basis containing the unbounded fan-in basis, constant-depth circuits are closed under
 complement. -/
@@ -197,10 +232,8 @@ theorem compl (φ : Unbounded.signature.Hom σ) [φ.Preserves Unbounded.interpre
   obtain ⟨d, size, hsize, hC⟩ := mem_iff.1 hL
   refine mem_iff.2 ⟨d + 1, fun n => size n + 1, by fun_prop, fun n => ?_⟩
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
-  refine ⟨notCircuit φ C, fun x => ?_, (depth_notCircuit_le C).trans (by omega),
-    by simpa using hCs⟩
-  funext j
-  simp [single, hCc x]
+  exact ⟨notCircuit φ C, fun x => funext fun _ => by simp [single, hCc x],
+    (depth_notCircuit_le C).trans (by omega), by simpa using hCs⟩
 
 /-- Two languages with constant-depth circuits, combined by a binary gate. -/
 private theorem binCircuit_mem (φ : Unbounded.signature.Hom σ)
@@ -213,7 +246,8 @@ private theorem binCircuit_mem (φ : Unbounded.signature.Hom σ)
   refine mem_iff.2 ⟨max d d' + 1, fun n => size n + size' n + 1, by fun_prop, fun n => ?_⟩
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
   obtain ⟨D, hDc, hDd, hDs⟩ := hC' n
-  refine ⟨binCircuit φ op h C D, fun x => ?_, (depth_binCircuit_le _ _ C D).trans (by omega),
+  refine ⟨binCircuit φ op h C D, fun x => ?_,
+    (depth_binCircuit_le _ _ C D).trans (by omega),
     by simp only [size_binCircuit]; omega⟩
   funext j
   rw [eval_binCircuit, hCc x, hDc x]
@@ -234,6 +268,28 @@ theorem sup (φ : Unbounded.signature.Hom σ) [φ.Preserves Unbounded.interpreta
   binCircuit_mem φ (.or 2) rfl (fun n x => by
     rw [Language.slice_sup]
     cases L.slice n x <;> cases M.slice n x <;> decide) hL hM
+
+/-- **Constant-depth classes are closed under projections to polynomially many inputs.** If
+`L.slice n x = M.slice (N n) (substitute (ρ n) x)` for a polynomially bounded `N`, and `M` has
+polynomial-size constant-depth circuits over a basis containing the unbounded fan-in basis, so
+does `L`: feed the circuit of `M` with `Unbounded.substituteCircuit`. -/
+theorem of_substitute (φ : Unbounded.signature.Hom σ) [φ.Preserves Unbounded.interpretation I]
+    {N : ℕ → ℕ} (hN : PolynomiallyBounded N) (ρ : ∀ n, Fin (N n) → Fin n ⊕ Bool)
+    (h : ∀ n x, L.slice n x = M.slice (N n) (substitute (ρ n) x)) (hM : M ∈ ConstDepth I) :
+    L ∈ ConstDepth I := by
+  obtain ⟨d, s, hs, hC⟩ := mem_iff.1 hM
+  refine mem_iff.2 ⟨d + 1, fun n => s (N n) + 2, by fun_prop, fun n => ?_⟩
+  obtain ⟨C, hCc, hCd, hCs⟩ := hC (N n)
+  refine ⟨C.comp (Unbounded.substituteCircuit φ (ρ n)), fun x => ?_, ?_, ?_⟩
+  · funext o
+    rw [Circuit.eval_comp, Unbounded.eval_substituteCircuit, hCc]
+    simp only [single, h]
+  · have := Unbounded.depth_substituteCircuit_le (φ := φ) (ρ n)
+    have := Circuit.depth_comp_le C (Unbounded.substituteCircuit φ (ρ n))
+    omega
+  · rw [Circuit.size_comp, Unbounded.size_substituteCircuit]
+    change 2 + C.size ≤ s (N n) + 2
+    omega
 
 end ConstDepth
 

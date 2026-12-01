@@ -73,7 +73,7 @@ nodes. -/
 theorem sum_pair_add_swap {M : Type*} [AddCommMonoid M] (G : Fin k → Fin k → M) :
     ∑ e : Pair k, (G e.low e.high + G e.high e.low) = ∑ a, ∑ b, if a = b then 0 else G a b := by
   rw [← (pairEquiv k).symm.sum_comp]
-  change ∑ e : {e : Fin k × Fin k // e.1 < e.2}, (G e.1.1 e.1.2 + G e.1.2 e.1.1) = _
+  change ∑ e : {e : Fin k × Fin k // e.1 < e.2}, (G e.val.1 e.val.2 + G e.val.2 e.val.1) = _
   rw [← Fintype.sum_prod_type' (f := fun a b => if a = b then (0 : M) else G a b),
     sum_add_distrib,
     ← sum_subtype (univ.filter fun e : Fin k × Fin k => e.1 < e.2) (by simp)
@@ -92,11 +92,8 @@ theorem sum_pair_add_swap {M : Type*} [AddCommMonoid M] (G : Fin k → Fin k →
 theorem sum_pair_one : ∑ _e : Pair k, (1 : ℝ) = k * (k - 1) / 2 := by
   have h := sum_pair_add_swap (k := k) fun _ _ => (1 / 2 : ℝ)
   have h2 (a : Fin k) : ∑ b : Fin k, (if a = b then (0 : ℝ) else 1 / 2) = (k - 1) / 2 := by
-    have h3 (b : Fin k) :
-        (if a = b then (0 : ℝ) else 1 / 2) = 1 / 2 - if a = b then 1 / 2 else 0 := by
-      split_ifs <;> ring
-    simp only [h3, sum_sub_distrib, sum_ite_eq, mem_univ, ite_true, sum_const, card_univ,
-      Fintype.card_fin, nsmul_eq_mul]
+    rw [sum_ite, sum_const_zero, zero_add, filter_ne, sum_const, card_erase_of_mem (mem_univ a),
+      card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_sub (Nat.one_le_of_lt a.isLt)]
     ring
   simp only [h2, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at h ⊢
   linarith

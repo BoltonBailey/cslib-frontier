@@ -76,12 +76,9 @@ theorem realize_onTCSentence_closureBy {T : ∀ {β : Type}, (β → β → Prop
         ψ.Realize (M := Fin (n ^ k)) (fun a => lexEquiv (fun i => v (a, i))) :=
     I.realize_onFormula hk ψ (fun a i => v (a, i))
   rw [onTCSentence, Operator.Formula.realize_relabel]
-  have h := TC.Tuple.realize_onFormula_closureBy I.onFormula lexEquiv hf hT φ
+  convert TC.Tuple.realize_onFormula_closureBy I.onFormula lexEquiv hf hT φ
     Operator.RelEnv.empty Operator.RelEnv.empty (fun {_} r => nomatch r)
-    (Empty.elim ∘ Prod.fst)
-  convert h using 1
-  exact iff_of_eq (congrArg (φ.Realize (TC.Tuple.closureBy T) Operator.RelEnv.empty)
-    (Subsingleton.elim _ _))
+    (Empty.elim ∘ Prod.fst) using 2
 
 /-- The sentence pullback preserves truth on the canonical lexicographically ranked universe. -/
 theorem realize_onTCSentence (hk : 0 < k)

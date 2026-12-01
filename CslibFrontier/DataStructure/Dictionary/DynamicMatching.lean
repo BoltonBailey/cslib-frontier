@@ -14,6 +14,8 @@ public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Finset.SymmDiff
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Nat.Log
+import Mathlib.Analysis.SpecificLimits.Basic
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.GroupTheory.Perm.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -634,28 +636,18 @@ private theorem matchAux_spec {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin 
         have hm := roundMatchOpt_mem_bins hab
         exact ⟨stateAt_bins_subset h A B k hm.2,
           fun h' => h'.2 (mem_filter.mpr ⟨hm.2, a, hm.1, hab⟩)⟩
-    · have hdisj {x y} (hx : matchAux h A B k x = some b) (hy : matchAux h A B k y = none)
-          (hy' : matchAux h A B (k + 1) y = some b) : False := by
-        dsimp only [matchAux] at hy'; rw [hy] at hy'; split_ifs at hy'
-        exact (mem_sdiff.mp (hran x b hx)).2 (roundMatchOpt_mem_bins hy').2
-      cases hm₁ : matchAux h A B k a₁ with
-      | none =>
-        cases hm₂ : matchAux h A B k a₂ with
-        | none =>
-          dsimp only [matchAux] at h₁ h₂; rw [hm₁] at h₁; rw [hm₂] at h₂
-          split_ifs at h₁ h₂ with hk; exact roundMatchOpt_injective (h ⟨k, hk⟩) _ _ h₁ h₂
-        | some b₂ =>
-          have hb₂ : b₂ = b := by simpa [matchAux, hm₂] using h₂
-          exact (hdisj (hb₂ ▸ hm₂) hm₁ h₁).elim
-      | some b₁ =>
-        cases hm₂ : matchAux h A B k a₂ with
-        | none =>
-          have hb₁ : b₁ = b := by simpa [matchAux, hm₁] using h₁
-          exact (hdisj (hb₁ ▸ hm₁) hm₂ h₂).elim
-        | some b₂ =>
-          have hb₁ : b₁ = b := by simpa [matchAux, hm₁] using h₁
-          have hb₂ : b₂ = b := by simpa [matchAux, hm₂] using h₂
-          exact hinj a₁ a₂ b (hb₁ ▸ hm₁) (hb₂ ▸ hm₂)
+    · have hcase {x} (hx : matchAux h A B (k + 1) x = some b) : matchAux h A B k x = some b ∨
+          ∃ hk : k < U',
+            roundMatchOpt (h ⟨k, hk⟩) (stateAt h A B k).1 (stateAt h A B k).2 x = some b := by
+        dsimp only [matchAux] at hx
+        cases hm : matchAux h A B k x <;> simp only [hm] at hx
+        · split_ifs at hx with hk; exact .inr ⟨hk, hx⟩
+        · exact .inl hx
+      rcases hcase h₁ with h₁ | ⟨hk, h₁⟩ <;> rcases hcase h₂ with h₂ | ⟨_, h₂⟩
+      · exact hinj a₁ a₂ b h₁ h₂
+      · exact ((mem_sdiff.mp (hran a₁ b h₁)).2 (roundMatchOpt_mem_bins h₂).2).elim
+      · exact ((mem_sdiff.mp (hran a₂ b h₂)).2 (roundMatchOpt_mem_bins h₁).2).elim
+      · exact roundMatchOpt_injective (h ⟨k, hk⟩) _ _ h₁ h₂
 
 theorem matchOptOn_isSome_iff {U' n' : ℕ} (h : Scheme U' n')
     {A : Finset (Fin U')} {B : Finset (Fin n')} (hle : A.card ≤ B.card)
@@ -687,8 +679,8 @@ theorem rounds_le_card {U' n' : ℕ} (h : Scheme U' n')
 `Algorithm 1`) for any active ball set `A ⊆ Fin U'` of size `A.card ≤ n'`. -/
 def matching {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U'))
     (hA : A.card ≤ n') : A ↪ Fin n' where
-  toFun a := (matchOpt h A a.1).get <|
-    (matchOptOn_isSome_iff h (by simpa using hA) a.1).mpr a.2
+  toFun a := (matchOpt h A a.val).get <|
+    (matchOptOn_isSome_iff h (by simpa using hA) a.val).mpr a.property
   inj' a₁ a₂ heq := Subtype.ext <|
     matchOptOn_injective h A Finset.univ
       ((Option.some_get _).symm.trans (congrArg some heq))
@@ -697,7 +689,7 @@ def matching {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U'))
 @[simp]
 theorem matching_apply {U' n' : ℕ} (h : Scheme U' n') (A : Finset (Fin U'))
     (hA : A.card ≤ n') (a : A) :
-    matchOpt h A a.1 = some (matching h A hA a) :=
+    matchOpt h A a.val = some (matching h A hA a) :=
   (Option.some_get _).symm
 
 /-! ### Expected round bound (`Claim 3.3`) -/
@@ -728,13 +720,12 @@ private theorem two_mul_sum_card_balls_roundStep_le {U' n' : ℕ} {A : Finset (F
     {B : Finset (Fin n')} (hle : A.card ≤ B.card) :
     2 * ∑ π : RoundPerm U' n', (roundStep π (A, B)).1.card ≤
       A.card * Fintype.card (RoundPerm U' n') := by
-  have hpoint (π : RoundPerm U' n') : (roundStep π (A, B)).1.card =
-      ∑ a ∈ A, if (roundMatchOpt π A B a).isSome then 0 else 1 := by
-    have : (roundStep π (A, B)).1 = A.filter fun a => ¬(roundMatchOpt π A B a).isSome := by
-      ext a; simp only [roundStep, mem_sdiff, mem_filter]; tauto
-    rw [this, card_filter]
-    exact sum_congr rfl fun a _ => by cases roundMatchOpt π A B a <;> rfl
-  simp_rw [hpoint]; rw [sum_comm, mul_sum, ← sum_const_nat
+  have hpoint (π : RoundPerm U' n') : (roundStep π (A, B)).1 =
+      A.bipartiteAbove (fun π a => roundMatchOpt π A B a = none) π := by
+    ext a
+    simp +contextual [roundStep, bipartiteAbove]
+  simp only [hpoint]
+  rw [sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow, mul_sum, ← sum_const_nat
     (f := fun _ => Fintype.card (RoundPerm U' n')) fun _ _ => rfl]
   refine sum_le_sum fun a ha => ?_
   set S := activeItems A B
@@ -746,17 +737,14 @@ private theorem two_mul_sum_card_balls_roundStep_le {U' n' : ℕ} {A : Finset (F
   have hy₀ : y₀ ∈ S.erase x :=
     mem_erase.mpr ⟨(ballItem_ne_binItem a b₀).symm, binItem_mem_activeItems.mpr hb₀⟩
   let fiber (y : Fin (U' + n')) := Finset.univ.filter fun π : RoundPerm U' n' => nextItem π S x = y
-  have hfiber_card : ∀ y ∈ S.erase x, (fiber y).card = (fiber y₀).card := fun y hy =>
-    card_bij (fun π _ => π * Equiv.swap y y₀)
-      (fun π hπ => mem_filter.mpr ⟨mem_univ _, by
-        rw [nextItem_mul_swap π (mem_of_mem_erase hy) (mem_of_mem_erase hy₀)
-          (mem_erase.mp hy).1.symm (mem_erase.mp hy₀).1.symm, (mem_filter.mp hπ).2,
-          Equiv.swap_apply_left]⟩)
-      (fun _ _ _ _ h => mul_right_cancel h)
-      (fun π hπ => ⟨π * Equiv.swap y y₀, mem_filter.mpr ⟨mem_univ _, by
-        rw [nextItem_mul_swap π (mem_of_mem_erase hy) (mem_of_mem_erase hy₀)
-          (mem_erase.mp hy).1.symm (mem_erase.mp hy₀).1.symm, (mem_filter.mp hπ).2,
-          Equiv.swap_apply_right]⟩, by simp [mul_assoc]⟩)
+  have hfiber_card : ∀ y ∈ S.erase x, (fiber y).card = (fiber y₀).card := fun y hy => by
+    refine card_equiv (Equiv.mulRight (Equiv.swap y y₀)) fun π => ?_
+    simp only [fiber, mem_filter, mem_univ, true_and]
+    change nextItem π S x = y ↔ nextItem (π * Equiv.swap y y₀) S x = y₀
+    rw [nextItem_mul_swap π (mem_of_mem_erase hy) (mem_of_mem_erase hy₀)
+      (mem_erase.mp hy).1.symm (mem_erase.mp hy₀).1.symm]
+    exact ⟨fun h => h ▸ Equiv.swap_apply_left _ _,
+      fun h => (Equiv.swap y y₀).injective (h.trans (Equiv.swap_apply_left _ _).symm)⟩
   have htot : Fintype.card (RoundPerm U' n') = (A.card + B.card - 1) * (fiber y₀).card := by
     have hcard := card_eq_sum_card_fiberwise (s := (Finset.univ : Finset (RoundPerm U' n')))
       (t := S.erase x) (f := fun π => nextItem π S x) fun π _ => nextItem_mem_erase π hScard hxS
@@ -767,16 +755,13 @@ private theorem two_mul_sum_card_balls_roundStep_le {U' n' : ℕ} {A : Finset (F
     obtain ⟨a', ha', rfl⟩ := mem_map.mp hy
     exact mem_erase.mpr ⟨fun h => (mem_erase.mp ha').1 (ballItem_injective U' n' h),
       ballItem_mem_activeItems.mpr (mem_of_mem_erase ha')⟩
-  set badP := Finset.univ.filter fun π : RoundPerm U' n' => ¬(roundMatchOpt π A B a).isSome
-  have hsum_eq : (∑ π : RoundPerm U' n', if (roundMatchOpt π A B a).isSome then 0 else 1) =
-      badP.card := by
-    rw [card_filter]; exact sum_congr rfl fun π _ => by cases roundMatchOpt π A B a <;> rfl
+  set badP := Finset.univ.filter fun π : RoundPerm U' n' => roundMatchOpt π A B a = none
   have hbad_maps : ∀ π ∈ badP, nextItem π S x ∈ badY := fun π hπ => by
     have hmem := nextItem_mem_erase π hScard hxS
     rcases mem_activeItems_iff.mp (mem_of_mem_erase hmem) with ⟨a', ha', heq⟩ | ⟨b, _, heq⟩
     · exact heq ▸ mem_map.mpr ⟨a', mem_erase.mpr ⟨fun h => (mem_erase.mp hmem).1
         (by simp [heq, x, h]), ha'⟩, rfl⟩
-    · exact absurd (by simp [roundMatchOpt, ha, S, x, heq]) (mem_filter.mp hπ).2
+    · exact absurd (mem_filter.mp hπ).2 (by simp [roundMatchOpt, ha, S, x, heq])
   have hbad_le : badP.card ≤ (A.card - 1) * (fiber y₀).card := by
     rw [card_eq_sum_card_fiberwise hbad_maps]
     calc ∑ y ∈ badY, (badP.filter fun π => nextItem π S x = y).card
@@ -785,7 +770,7 @@ private theorem two_mul_sum_card_balls_roundStep_le {U' n' : ℕ} {A : Finset (F
       _ = badY.card * (fiber y₀).card := by
           rw [sum_congr rfl fun y hy => hfiber_card y (hbadY_sub hy), sum_const, smul_eq_mul]
       _ = (A.card - 1) * (fiber y₀).card := by rw [card_map, card_erase_of_mem ha]
-  rw [hsum_eq, htot]
+  rw [bipartiteBelow, htot]
   calc 2 * badP.card ≤ (2 * (A.card - 1)) * (fiber y₀).card := by
         rw [mul_assoc]; exact Nat.mul_le_mul_left 2 hbad_le
     _ ≤ (A.card + B.card - 1) * (fiber y₀).card := Nat.mul_le_mul_right _ (by omega)
@@ -864,8 +849,7 @@ theorem expect_roundsOn_le {U' n' : ℕ} {A : Finset (Fin U')} {B : Finset (Fin 
   set L := Nat.clog 2 A.card
   have hrounds_eq (h : Scheme U' n') : (roundsOn h A B : ℝ) =
       ∑ i ∈ Finset.range U', if (stateAt h A B i).1.Nonempty then (1 : ℝ) else 0 := by
-    simp only [roundsOn, card_filter, Nat.cast_sum]
-    exact sum_congr rfl fun _ _ => by split_ifs <;> simp
+    simp only [roundsOn, ← sum_boole]
   simp_rw [hrounds_eq, mul_sum]; rw [sum_comm]
   let bound (i : ℕ) : ℝ := if i < L then 1 else (1 / 2 : ℝ) ^ (i - L)
   have hterm : ∀ i ∈ Finset.range U',
@@ -890,34 +874,14 @@ theorem expect_roundsOn_le {U' n' : ℕ} {A : Finset (Fin U')} {B : Finset (Fin 
               rw [← pow_add, Nat.add_sub_of_le hLi], div_mul_eq_div_div,
               div_self (by positivity), one_div_pow, one_div]
   refine (sum_le_sum hterm).trans ?_
-  rw [← sum_filter_add_sum_filter_not (Finset.range U') (· < L)]
-  set S₂ := (Finset.range U').filter (fun i => ¬i < L)
-  have h1 : ∑ i ∈ (Finset.range U').filter (· < L), bound i ≤ (L : ℝ) := by
-    calc ∑ i ∈ (Finset.range U').filter (· < L), bound i
-        = ∑ _i ∈ (Finset.range U').filter (· < L), (1 : ℝ) :=
-          sum_congr rfl fun i hi => by simp [bound, (mem_filter.mp hi).2]
-      _ ≤ (L : ℝ) := by
-          rw [sum_const, nsmul_eq_mul, mul_one]
-          exact_mod_cast (card_le_card fun i hi => mem_range.mpr (mem_filter.mp hi).2).trans_eq
-            (card_range L)
-  have h2 : ∑ i ∈ S₂, bound i ≤ 2 := by
-    have hinj : Set.InjOn (· - L) (S₂ : Set ℕ) := fun i₁ hi₁ i₂ hi₂ h => by
-      have := Nat.le_of_not_lt (mem_filter.mp hi₁).2
-      have := Nat.le_of_not_lt (mem_filter.mp hi₂).2; dsimp only at h; omega
-    have hsub : S₂.image (· - L) ⊆ Finset.range U' := fun _ hj => by
-      obtain ⟨i, hi, rfl⟩ := mem_image.mp hj
-      exact mem_range.mpr (Nat.lt_of_le_of_lt (Nat.sub_le i L) (mem_range.mp (mem_filter.mp hi).1))
-    have hgeom : ∑ j ∈ Finset.range U', (1 / 2 : ℝ) ^ j ≤ 2 := by
-      have : ∑ j ∈ Finset.range U', (1 / 2 : ℝ) ^ j = 2 - 2 * (1 / 2 : ℝ) ^ U' := by
-        rw [geom_sum_eq (by norm_num)]; ring
-      linarith [show (0 : ℝ) ≤ 2 * (1 / 2 : ℝ) ^ U' by positivity]
-    calc ∑ i ∈ S₂, bound i = ∑ i ∈ S₂, (1 / 2 : ℝ) ^ (i - L) :=
-          sum_congr rfl fun i hi => by simp [bound, (mem_filter.mp hi).2]
-      _ = ∑ j ∈ S₂.image (· - L), (1 / 2 : ℝ) ^ j := (sum_image hinj).symm
-      _ ≤ ∑ j ∈ Finset.range U', (1 / 2 : ℝ) ^ j :=
-          sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by positivity
-      _ ≤ 2 := hgeom
-  linarith
+  calc ∑ i ∈ Finset.range U', bound i ≤ ∑ i ∈ Finset.range (L + U'), bound i :=
+        sum_le_sum_of_subset_of_nonneg (range_mono (by omega)) fun i _ _ => by
+          dsimp only [bound]; split_ifs <;> positivity
+    _ = (L : ℝ) + ∑ j ∈ Finset.range U', (1 / 2 : ℝ) ^ j := by
+        rw [sum_range_add, sum_congr rfl fun i hi => show bound i = 1 by
+          simp [bound, mem_range.mp hi]]
+        simp [bound]
+    _ ≤ L + 2 := add_le_add (le_refl _) (sum_geometric_two_le U')
 
 /-- Specialization of **Claim 3.3** to all `n'` slots (`B = Finset.univ`): for `A.card ≤ n'`,
 `𝔼[rounds h A] ≤ ⌈log₂ |A|⌉ + 2 ≤ 3 * ⌈log₂ (max |A| 2)⌉`. -/
@@ -1226,7 +1190,7 @@ private theorem stateAt_balls_eq_empty_of_roundsOn_le {U' n' : ℕ} (h : Scheme 
       (t := (Finset.range U').filter fun j => (stateAt h A B j).1.Nonempty) fun j hj =>
       have hjle := Nat.lt_succ_iff.mp (mem_range.mp hj)
       mem_filter.mpr ⟨mem_range.mpr (hjle.trans_lt hiU),
-        (nonempty_iff_ne_empty.mpr hne).mono (stateAt_balls_mono h A B hjle)⟩
+        (ne_empty_iff_nonempty.mp hne).mono (stateAt_balls_mono h A B hjle)⟩
     rw [card_range] at hcard; dsimp only [roundsOn] at hi; omega
   · exact stateAt_balls_eq_empty h hle
       ((show A.card ≤ U' by simpa using A.card_le_univ).trans (Nat.le_of_not_lt hiU))

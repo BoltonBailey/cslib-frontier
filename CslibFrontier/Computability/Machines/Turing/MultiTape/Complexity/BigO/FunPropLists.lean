@@ -38,7 +38,7 @@ encoding.
 
 * `Turing.MultiTapeTM.ComputableInO.take'`, `.drop'`: prefixes and suffixes of a list, with a unary
   count.
-* `Turing.MultiTapeTM.ComputableInO.listAppend'`, `.frame'`, `.unframe'`, `.dropFrame'`,
+* `Turing.MultiTapeTM.ComputableInO.listAppend'`, `.frame'`, `.undelimit'`, `.dropDelimited'`,
   `.bitsAppend'`: list concatenation, framing and bit-string concatenation preserving producer
   bounds.
 * `Turing.MultiTapeTM.ComputableInO.optionToList`, `.optionToList'`: option-to-list conversion
@@ -165,17 +165,13 @@ is inhabited. -/
 theorem optionToList : ComputableInO (Option.toList (α := α)) (encOption enc) (encList enc)
     (fun o => (encOption enc o).length) fun o => (encOption enc o).length := by
   rcases isEmpty_or_nonempty α with h | h
-  · exact (const (encIn := encOption enc) (encMid := encList enc) []).of_enc_eq fun o => by
-      cases o with
-      | none => rfl
-      | some a => exact isEmptyElim a
+  · exact (const []).of_enc_eq fun | none => rfl | some a => isEmptyElim a
   · obtain ⟨d⟩ := h
     have hsingle : ComputableInO (fun a : α => [a]) enc (encList enc)
         (fun a => (enc a).length) fun a => (enc a).length :=
-      of_linear (.of_frame fun a => by rw [encList_cons, encList_nil, List.append_nil])
+      of_linear (.of_frame fun _ => by rw [encList_cons, encList_nil, List.append_nil])
     refine (((optionIsSome id').ite (hsingle.comp_linear (optionGetD d id'))
-      (const [])).of_enc_eq fun o => ?_).mono 2 (fun _ => ?_) fun _ => ?_
-    · cases o <;> rfl
+      (const [])).of_enc_eq fun o => by cases o <;> rfl).mono 2 (fun _ => ?_) fun _ => ?_
     all_goals split_ifs <;> omega
 
 /-- Convert a computed option to a zero- or one-element list, within the bounds of the option. -/
@@ -201,16 +197,16 @@ theorem frame' {w : γ → List Bool} (hw : ComputableInO w encIn encBits T S) :
 
 /-- Read the first framed word of a computed bit string, within its bounds. -/
 @[fun_prop]
-theorem unframe' {w : γ → List Bool} (hw : ComputableInO w encIn encBits T S) :
-    ComputableInO (fun x => unframe (w x)) encIn encBits T S :=
-  (of_linear (ComputableInDegree.of_unframe (encIn := encBits) (encMid := encBits)
+theorem undelimit' {w : γ → List Bool} (hw : ComputableInO w encIn encBits T S) :
+    ComputableInO (fun x => undelimit (w x)) encIn encBits T S :=
+  (of_linear (ComputableInDegree.of_undelimit (encIn := encBits) (encMid := encBits)
     fun _ => rfl)).comp_linear hw
 
 /-- Drop the first framed word of a computed bit string, within its bounds. -/
 @[fun_prop]
-theorem dropFrame' {w : γ → List Bool} (hw : ComputableInO w encIn encBits T S) :
-    ComputableInO (fun x => dropFrame (w x)) encIn encBits T S :=
-  (of_linear (ComputableInDegree.of_dropFrame (encIn := encBits) (encMid := encBits)
+theorem dropDelimited' {w : γ → List Bool} (hw : ComputableInO w encIn encBits T S) :
+    ComputableInO (fun x => dropDelimited (w x)) encIn encBits T S :=
+  (of_linear (ComputableInDegree.of_dropDelimited (encIn := encBits) (encMid := encBits)
     fun _ => rfl)).comp_linear hw
 
 /-- Concatenate two computed bit strings, adding their bounds. -/

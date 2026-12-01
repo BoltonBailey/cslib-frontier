@@ -116,7 +116,7 @@ theorem mem_range_blockMonomial_iff {blk : σ → Fin d} {S : Finset (Fin d)} {m
   constructor
   · rintro ⟨x, rfl⟩
     rw [blockMonomial, Finsupp.mapDomain_finsetSum]
-    simp only [Finsupp.mapDomain_single, (x _).2]
+    simp only [Finsupp.mapDomain_single, (x _).property]
     exact sum_coe_sort S fun i => Finsupp.single i 1
   · intro h
     have hm (i : Fin d) : ∑ v ∈ m.support with blk v = i, m v = if i ∈ S then 1 else 0 := by
@@ -141,7 +141,7 @@ theorem mem_range_blockMonomial_iff {blk : σ → Fin d} {S : Finset (Fin d)} {m
     have hex (i : S) : ∃ v ∈ m.support, blk v = i := by
       by_contra hne
       have h₀ := hm i
-      rw [filter_false_of_mem fun v hv h => hne ⟨v, hv, h⟩, sum_empty, ite_eq_left i.2] at h₀
+      rw [filter_false_of_mem fun v hv h => hne ⟨v, hv, h⟩, sum_empty, ite_eq_left i.property] at h₀
       exact zero_ne_one h₀
     choose x hx using hex
     refine ⟨fun i => ⟨x i, (hx i).2⟩, ?_⟩
@@ -149,17 +149,14 @@ theorem mem_range_blockMonomial_iff {blk : σ → Fin d} {S : Finset (Fin d)} {m
     rw [blockMonomial_apply]
     split_ifs with hS hxv
     · have hv : v ∈ m.support := hxv ▸ (hx _).1
-      have := hle hv
-      rw [ite_eq_left hS] at this
+      have := (hle hv).trans_eq (ite_eq_left hS)
       have := Finsupp.mem_support_iff.1 hv
       omega
     · by_contra hne
       have hv : v ∈ m.support := Finsupp.mem_support_iff.2 (Ne.symm hne)
       exact hxv (hinj (hx _).1 hv (hx _).2)
     · by_contra hne
-      have hv : v ∈ m.support := Finsupp.mem_support_iff.2 (Ne.symm hne)
-      have := hle hv
-      rw [ite_eq_right hS] at this
+      have := (hle (Finsupp.mem_support_iff.2 (Ne.symm hne))).trans_eq (ite_eq_right hS)
       exact hne (by omega)
 
 /-- The weight that sends each variable to the unit vector of its block computes the block
@@ -191,9 +188,8 @@ directions (original). -/
 theorem mapDomain_mem_range_blockMonomial_iff {τ : Type*} {blk : σ → Fin d} {blk' : τ → Fin d}
     (e : σ → τ) (he : ∀ v, blk' (e v) = blk v) {S : Finset (Fin d)} {m : σ →₀ ℕ} :
     m.mapDomain e ∈ Set.range (blockMonomial blk' S) ↔ m ∈ Set.range (blockMonomial blk S) := by
-  rw [mem_range_blockMonomial_iff, mem_range_blockMonomial_iff, ← Finsupp.mapDomain_comp]
-  have : blk' ∘ e = blk := funext he
-  rw [this]
+  rw [mem_range_blockMonomial_iff, mem_range_blockMonomial_iff, ← Finsupp.mapDomain_comp,
+    show blk' ∘ e = blk from funext he]
 
 end Monomial
 
@@ -431,7 +427,7 @@ theorem smProj_empty (blk : σ → Fin d) (f : MvPolynomial σ K) :
     smProj blk ∅ f = C (constantCoeff f) := by
   classical
   have h0 : Set.range (blockMonomial blk ∅) = {0} := by
-    refine Set.eq_singleton_iff_unique_mem.2 ⟨⟨fun i => absurd i.2 (notMem_empty _), ?_⟩, ?_⟩
+    refine Set.eq_singleton_iff_unique_mem.2 ⟨⟨fun i => absurd i.property (notMem_empty _), ?_⟩, ?_⟩
     · exact sum_of_isEmpty _
     · rintro m ⟨x, rfl⟩
       exact sum_of_isEmpty _

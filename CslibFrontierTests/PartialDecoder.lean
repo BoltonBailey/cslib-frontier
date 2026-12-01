@@ -38,7 +38,7 @@ example : (PartialDecoder.ofDecoder Decoder.bool).list.decode
     (PartialDecoder.ofDecoder Decoder.bool).list.decode [false] = none ∧
     (PartialDecoder.ofDecoder Decoder.bool).list.decode [true] = none ∧
     (PartialDecoder.ofDecoder Decoder.bool).list.decode [true, true, false, true] = none := by
-  simp [PartialDecoder.list, PartialDecoder.checked, frames_of_ne_nil, unframe, dropFrame,
+  simp [PartialDecoder.list, PartialDecoder.checked, frames_of_ne_nil, undelimit, dropDelimited,
     PartialDecoder.ofDecoder, Decoder.bool, frame]
 
 example : (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bool)
@@ -70,7 +70,7 @@ example (word : List Bool) : (PartialDecoder.empty noValues).decode word = none 
 example : (PartialDecoder.ofOptionDecoder optionalNoValues).decode [] = none := by decide
 example : (PartialDecoder.ofOptionDecoder optionalNoValues).list.decode [] = some [] ∧
     (PartialDecoder.ofOptionDecoder optionalNoValues).list.decode [false] = none := by
-  simp [PartialDecoder.list, PartialDecoder.checked, frames_of_ne_nil, unframe, dropFrame,
+  simp [PartialDecoder.list, PartialDecoder.checked, frames_of_ne_nil, undelimit, dropDelimited,
     PartialDecoder.ofOptionDecoder, optionalNoValues]
 
 end CslibFrontierTests.PartialDecoder

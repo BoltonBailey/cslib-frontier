@@ -21,6 +21,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # Smooth mechanisms and the price of anarchy of first- and second-price auctions
@@ -117,6 +118,19 @@ namespace Cslib.GameTheory.SingleParameter
 @[expose] def socialWelfare {ι : Type*} [Fintype ι] (v x : ι → ℝ) : ℝ :=
   ∑ i, v i * x i
 
+private theorem socialWelfare_eq_of_eq_one {ι : Type*} [Fintype ι] (v x : ι → ℝ) {i₀ : ι}
+    (hi₀ : x i₀ = 1) (hj0 : ∀ j, j ≠ i₀ → x j = 0) :
+    socialWelfare v x = v i₀ := by
+  rw [socialWelfare, sum_eq_single i₀ (fun j _ hj => by rw [hj0 j hj, mul_zero])
+    (fun h => absurd (Finset.mem_univ i₀) h), hi₀, mul_one]
+
+private theorem ae_mem_Icc_pi {ι : Type*} [Fintype ι] {ν : ι → Measure ℝ}
+    [∀ i, IsProbabilityMeasure (ν i)] {h : ι → ℝ}
+    (hsupp : ∀ i, ∀ᵐ t ∂ν i, t ∈ Set.Icc 0 (h i)) :
+    ∀ᵐ v ∂Measure.pi ν, ∀ i, v i ∈ Set.Icc 0 (h i) :=
+  Filter.eventually_all.2 fun i =>
+    (measurePreserving_eval ν i).quasiMeasurePreserving.ae (hsupp i)
+
 namespace Mechanism
 
 variable {ι : Type*}
@@ -147,8 +161,7 @@ theorem HasZeroBidFloor.utility_zero_nonneg [DecidableEq ι] {M : Mechanism ι}
     (h0 : M.HasZeroBidFloor) {i : ι} {b : ι → ℝ} (hb : 0 ≤ b) {v : ℝ} (hv : 0 ≤ v) :
     0 ≤ M.utility i v (update b i 0) := by
   obtain ⟨hx, hp⟩ := h0 i b hb
-  rw [utility]
-  nlinarith
+  rw [utility]; nlinarith
 
 /-- **Syrgkanis–Tardos `(λ, μ)`-smooth mechanism** ([SyrgkanisTardos2013]): for every nonnegative
 valuation profile `v` and feasible benchmark allocation `x ∈ X`, there exist finitely supported bid
@@ -175,19 +188,13 @@ theorem expected_utility_ge_of_cce [DecidableEq ι] {M : Mechanism ι}
     (hσ : (M.toCostGame v).IsCoarseCorrelatedEquilibrium σ) (i : ι) (z : ℝ≥0) :
     σ.weights.sum (fun b w => w * M.utility i (v i) (update (fun j => (b j : ℝ)) i (z : ℝ))) ≤
       σ.weights.sum (fun b w => w * M.utility i (v i) (fun j => (b j : ℝ))) := by
-  have h := hσ i z
-  simp only [toCostGame, mul_neg, Finsupp.sum] at h ⊢
-  rw [sum_neg_distrib, sum_neg_distrib, neg_le_neg_iff] at h
-  refine le_trans ?_ h
-  exact le_of_eq (sum_congr rfl fun b _ => by rw [coe_update_nnreal])
+  simpa only [toCostGame, mul_neg, Finsupp.sum, sum_neg_distrib, neg_le_neg_iff,
+    coe_update_nnreal] using hσ i z
 
 private theorem div_max_one_mul_le {lam μ W U P E : ℝ} (hsm : lam * W - μ * P ≤ U)
     (hU : 0 ≤ U) (hP : 0 ≤ P) (hwel : E = U + P) : lam / max 1 μ * W ≤ E := by
-  have hm1 : 1 ≤ max 1 μ := le_max_left 1 μ
-  have hm2 : μ ≤ max 1 μ := le_max_right 1 μ
-  have hm_pos : 0 < max 1 μ := lt_of_lt_of_le zero_lt_one hm1
-  rw [div_mul_eq_mul_div, div_le_iff₀ hm_pos]
-  nlinarith
+  rw [div_mul_eq_mul_div, div_le_iff₀ (lt_of_lt_of_le zero_lt_one (le_max_left 1 μ))]
+  nlinarith [le_max_left 1 μ, le_max_right 1 μ]
 
 variable [Fintype ι] [DecidableEq ι] {M : Mechanism ι}
 
@@ -203,34 +210,31 @@ theorem IsSmoothMechanism.welfare_ge {X : Set (ι → ℝ)}
     lam / max 1 μ * socialWelfare v x ≤
       σ.weights.sum (fun b w => w * M.welfare v (fun j => (b j : ℝ))) := by
   obtain ⟨D, hD⟩ := hM v hv x hx
-  have htot : ∑ b ∈ σ.weights.support, σ.weights b = 1 := σ.total
-  have hir : ∀ i, 0 ≤ σ.weights.sum (fun b w => w * M.utility i (v i) (fun j => (b j : ℝ))) := by
-    intro i
-    refine le_trans ?_ (expected_utility_ge_of_cce hσ i 0)
-    simp only [Finsupp.sum, NNReal.coe_zero]
-    exact sum_nonneg fun b _ => mul_nonneg (Convexity.StdSimplex.weights_nonneg b)
-      (h0.utility_zero_nonneg (fun j => (b j).coe_nonneg) (hv i))
+  have hir : ∀ i, 0 ≤ σ.weights.sum (fun b w => w * M.utility i (v i) (fun j => (b j : ℝ))) :=
+    fun i => le_trans (by
+      simp only [Finsupp.sum, NNReal.coe_zero]
+      exact sum_nonneg fun b _ => mul_nonneg (Convexity.StdSimplex.weights_nonneg b)
+        (h0.utility_zero_nonneg (fun j => (b j).coe_nonneg) (hv i)))
+      (expected_utility_ge_of_cce hσ i 0)
   have hir_sum : 0 ≤ σ.weights.sum (fun b w =>
       w * ∑ i, M.utility i (v i) (fun j => (b j : ℝ))) := by
     simp only [Finsupp.sum, mul_sum]
     rw [sum_comm]
     exact sum_nonneg fun i _ => hir i
-  have hpay_exp : 0 ≤ σ.weights.sum (fun b w => w * ∑ i, M.payment (fun j => (b j : ℝ)) i) := by
-    simp only [Finsupp.sum]
-    exact sum_nonneg fun b _ => mul_nonneg (Convexity.StdSimplex.weights_nonneg b)
+  have hpay_exp : 0 ≤ σ.weights.sum (fun b w => w * ∑ i, M.payment (fun j => (b j : ℝ)) i) :=
+    sum_nonneg fun b _ => mul_nonneg (Convexity.StdSimplex.weights_nonneg b)
       (hpay _ fun j => (b j).coe_nonneg)
   have hdev_le : ∀ i, σ.weights.sum (fun b w => w * (D i).weights.sum fun z wt =>
         wt * M.utility i (v i) (update (fun j => (b j : ℝ)) i (z : ℝ))) ≤
-      σ.weights.sum (fun b w => w * M.utility i (v i) (fun j => (b j : ℝ))) := by
-    intro i
-    have htotD : ∑ z ∈ (D i).weights.support, (D i).weights z = 1 := (D i).total
+      σ.weights.sum (fun b w => w * M.utility i (v i) (fun j => (b j : ℝ))) := fun i => by
     have hswap : σ.weights.sum (fun b w => w * (D i).weights.sum fun z wt =>
           wt * M.utility i (v i) (update (fun j => (b j : ℝ)) i (z : ℝ))) =
         (D i).weights.sum (fun z wt => wt * σ.weights.sum fun b w =>
           w * M.utility i (v i) (update (fun j => (b j : ℝ)) i (z : ℝ))) := by
       simp only [Finsupp.sum, mul_sum]
       rw [sum_comm]
-      exact sum_congr rfl fun z _ => sum_congr rfl fun b _ => by ring
+      exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+    have hDtot : ∑ z ∈ (D i).weights.support, (D i).weights z = 1 := (D i).total
     rw [hswap]
     calc (D i).weights.sum (fun z wt => wt * σ.weights.sum fun b w =>
             w * M.utility i (v i) (update (fun j => (b j : ℝ)) i (z : ℝ)))
@@ -241,48 +245,30 @@ theorem IsSmoothMechanism.welfare_ge {X : Set (ι → ℝ)}
             (Convexity.StdSimplex.weights_nonneg z)
       _ = σ.weights.sum (fun b w => w * M.utility i (v i) (fun j => (b j : ℝ))) := by
           simp only [Finsupp.sum]
-          rw [← sum_mul, htotD, one_mul]
+          rw [← sum_mul, hDtot, one_mul]
   have hsm_exp : lam * socialWelfare v x -
         μ * σ.weights.sum (fun b w => w * ∑ i, M.payment (fun j => (b j : ℝ)) i) ≤
       σ.weights.sum (fun b w => w * ∑ i, M.utility i (v i) (fun j => (b j : ℝ))) := by
     have hpt : σ.weights.sum (fun b w =>
           w * (lam * socialWelfare v x - μ * ∑ i, M.payment (fun j => (b j : ℝ)) i)) ≤
         σ.weights.sum (fun b w => w * ∑ i, (D i).weights.sum fun z wt =>
-          wt * M.utility i (v i) (update (fun j => (b j : ℝ)) i (z : ℝ))) := by
-      simp only [Finsupp.sum]
-      exact sum_le_sum fun b _ => mul_le_mul_of_nonneg_left
+          wt * M.utility i (v i) (update (fun j => (b j : ℝ)) i (z : ℝ))) :=
+      sum_le_sum fun b _ => mul_le_mul_of_nonneg_left
         (hD _ fun j => (b j).coe_nonneg) (Convexity.StdSimplex.weights_nonneg b)
+    have htot : ∑ b ∈ σ.weights.support, σ.weights b = 1 := σ.total
     have hL : σ.weights.sum (fun b w =>
           w * (lam * socialWelfare v x - μ * ∑ i, M.payment (fun j => (b j : ℝ)) i)) =
         lam * socialWelfare v x -
           μ * σ.weights.sum (fun b w => w * ∑ i, M.payment (fun j => (b j : ℝ)) i) := by
-      simp only [Finsupp.sum]
-      have hr : ∀ b ∈ σ.weights.support,
-          σ.weights b * (lam * socialWelfare v x - μ * ∑ i, M.payment (fun j => (b j : ℝ)) i) =
-            lam * socialWelfare v x * σ.weights b -
-              μ * (σ.weights b * ∑ i, M.payment (fun j => (b j : ℝ)) i) := fun _ _ => by ring
-      rw [sum_congr rfl hr, sum_sub_distrib, ← mul_sum, ← mul_sum, htot, mul_one]
-    have hR : σ.weights.sum (fun b w => w * ∑ i, (D i).weights.sum fun z wt =>
-          wt * M.utility i (v i) (update (fun j => (b j : ℝ)) i (z : ℝ))) ≤
-        σ.weights.sum (fun b w => w * ∑ i, M.utility i (v i) (fun j => (b j : ℝ))) := by
-      have hcommL : σ.weights.sum (fun b w => w * ∑ i, (D i).weights.sum fun z wt =>
-            wt * M.utility i (v i) (update (fun j => (b j : ℝ)) i (z : ℝ))) =
-          ∑ i, σ.weights.sum (fun b w => w * (D i).weights.sum fun z wt =>
-            wt * M.utility i (v i) (update (fun j => (b j : ℝ)) i (z : ℝ))) := by
-        simp only [Finsupp.sum, mul_sum]
-        exact sum_comm
-      have hcommR : σ.weights.sum (fun b w => w * ∑ i, M.utility i (v i) (fun j => (b j : ℝ))) =
-          ∑ i, σ.weights.sum (fun b w => w * M.utility i (v i) (fun j => (b j : ℝ))) := by
-        simp only [Finsupp.sum, mul_sum]
-        exact sum_comm
-      rw [hcommL, hcommR]
-      exact sum_le_sum fun i _ => hdev_le i
-    linarith
-  have hwel : σ.weights.sum (fun b w => w * M.welfare v (fun j => (b j : ℝ))) =
-      σ.weights.sum (fun b w => w * ∑ i, M.utility i (v i) (fun j => (b j : ℝ))) +
-        σ.weights.sum (fun b w => w * ∑ i, M.payment (fun j => (b j : ℝ)) i) := by
-    simp only [Finsupp.sum, ← M.sum_utility_add_sum_payment v, mul_add, sum_add_distrib]
-  exact div_max_one_mul_le hsm_exp hir_sum hpay_exp hwel
+      simp only [Finsupp.sum, mul_sub, mul_left_comm _ μ, sum_sub_distrib, ← sum_mul, ← mul_sum,
+        htot, one_mul]
+    have hcomm : ∀ g : (ι → ℝ≥0) → ι → ℝ,
+        σ.weights.sum (fun b w => w * ∑ i, g b i) = ∑ i, σ.weights.sum fun b w => w * g b i :=
+      fun _ => (sum_congr rfl fun _ _ => mul_sum ..).trans sum_comm
+    have hR := sum_le_sum fun i (_ : i ∈ univ) => hdev_le i
+    rw [← hcomm, ← hcomm] at hR; linarith
+  exact div_max_one_mul_le hsm_exp hir_sum hpay_exp
+    (by simp only [Finsupp.sum, ← M.sum_utility_add_sum_payment v, mul_add, sum_add_distrib])
 
 /-- Correlated-equilibrium welfare bound for `(λ, μ)`-smooth mechanisms. -/
 theorem IsSmoothMechanism.welfare_ge_of_isCorrelated {X : Set (ι → ℝ)}
@@ -300,9 +286,8 @@ theorem IsSmoothMechanism.welfare_ge_of_isPureNash {X : Set (ι → ℝ)}
     (hpay : ∀ b : ι → ℝ, 0 ≤ b → 0 ≤ ∑ i, M.payment b i) {v : ι → ℝ} (hv : 0 ≤ v)
     {x : ι → ℝ} (hx : x ∈ X) {b : ι → ℝ≥0} (hb : (M.toCostGame v).IsPureNash b) :
     lam / max 1 μ * socialWelfare v x ≤ M.welfare v (fun j => (b j : ℝ)) := by
-  have h := hM.welfare_ge h0 hpay hv hx hb.isCoarseCorrelatedEquilibrium
   simpa only [Convexity.StdSimplex.weights_single, Finsupp.sum_single_index, zero_mul,
-    one_mul] using h
+    one_mul] using hM.welfare_ge h0 hpay hv hx hb.isCoarseCorrelatedEquilibrium
 
 end CompleteInfo
 
@@ -354,16 +339,10 @@ private theorem interimSliceUtil_eq_interim (M : Mechanism ι) {ν : ι → Meas
       (Measure.pi ν)) :
     M.interimSliceUtil ν β i t =
       t * M.interimAllocation ν β i (β i t) - M.interimPayment ν β i (β i t) := by
-  have hupd : ∀ w : ι → ℝ,
+  have hupd (w : ι → ℝ) :
       M.utility i (update w i t i) (fun j => β j (update w i t j)) =
         M.utility i t (update (fun j => β j (w j)) i (β i t)) := by
-    intro w
-    rw [update_self]
-    congr 1
-    funext j
-    rcases eq_or_ne j i with rfl | hj
-    · rw [update_self, update_self]
-    · rw [update_of_ne hj, update_of_ne hj]
+    rw [update_self, funext (apply_update β w i t)]
   simp only [interimSliceUtil, hupd]
   exact M.integral_utility_update_eq ha hp t
 
@@ -375,13 +354,9 @@ private theorem integral_welfare_eq_add_payment (M : Mechanism ι) {ν : ι → 
     (∫ v, M.welfare v (fun j => β j (v j)) ∂Measure.pi ν) =
       (∫ v, ∑ i, M.utility i (v i) (fun j => β j (v j)) ∂Measure.pi ν) +
         ∫ v, ∑ i, M.payment (fun j => β j (v j)) i ∂Measure.pi ν := by
-  have hpt : (fun v => M.welfare v (fun j => β j (v j))) =
-      fun v => (∑ i, M.utility i (v i) (fun j => β j (v j))) +
-        ∑ i, M.payment (fun j => β j (v j)) i := by
-    funext v
-    exact (M.sum_utility_add_sum_payment v _).symm
-  rw [hpt, integral_add (integrable_finsetSum _ fun i _ => hu i)
-    (integrable_finsetSum _ fun i _ => hp i)]
+  simp_rw [← M.sum_utility_add_sum_payment]
+  exact integral_add (integrable_finsetSum _ fun i _ => hu i)
+    (integrable_finsetSum _ fun i _ => hp i)
 
 /-- **Bayesian price of anarchy for smooth mechanisms** ([SyrgkanisTardos2013]): if `M` is
 `(λ, μ)`-smooth, satisfies `HasZeroBidFloor`, and collects nonnegative total payments on
@@ -405,10 +380,7 @@ theorem IsSmoothMechanism.integral_welfare_ge_of_isBayesNash {X : Set (ι → �
     (hx_int : Integrable (fun v => socialWelfare v (x v)) (Measure.pi ν)) :
     lam / max 1 μ * ∫ v, socialWelfare v (x v) ∂Measure.pi ν ≤
       ∫ v, M.welfare v (fun j => β j (v j)) ∂Measure.pi ν := by
-  have hbox : ∀ᵐ v ∂Measure.pi ν, ∀ i, v i ∈ Set.Icc 0 (h i) := by
-    rw [Filter.eventually_all]
-    intro i
-    exact (measurePreserving_eval ν i).quasiMeasurePreserving.ae (hsupp i)
+  have hbox := ae_mem_Icc_pi hsupp
   have hdev_int : ∀ i (z : ℝ), 0 ≤ z → ∀ c : ℝ,
       Integrable (fun w => M.utility i c (update (fun j => β j (w j)) i z)) (Measure.pi ν) :=
     fun i z hz c => ((halloc_dev i z hz).const_mul c).sub (hpay_dev i z hz)
@@ -417,100 +389,71 @@ theorem IsSmoothMechanism.integral_welfare_ge_of_isBayesNash {X : Set (ι → �
         t * M.interimAllocation ν β i (β i t) - M.interimPayment ν β i (β i t) :=
     fun i _ ht => M.interimSliceUtil_eq_interim (halloc_dev i _ (hβ.nonneg ht))
       (hpay_dev i _ (hβ.nonneg ht))
-  have hir : ∀ i, 0 ≤ ∫ v, M.utility i (v i) (fun j => β j (v j)) ∂Measure.pi ν := by
-    intro i
+  have hir : ∀ i, 0 ≤ ∫ v, M.utility i (v i) (fun j => β j (v j)) ∂Measure.pi ν := fun i => by
     rw [← M.integral_interimSliceUtil_eq (hutil_eq i)]
     refine integral_nonneg_of_ae ?_
     filter_upwards [hbox] with v hv
     dsimp only [Pi.zero_apply]
     rw [hslice_eq i (hv i)]
-    have hbn := (hβ i (v i) (hv i)).2 0 le_rfl
-    have h0_eq := (M.integral_utility_update_eq (halloc_dev i 0 le_rfl)
-      (hpay_dev i 0 le_rfl) (v i)).symm
-    have h0_nonneg : 0 ≤ ∫ w, M.utility i (v i) (update (fun j => β j (w j)) i 0)
-        ∂Measure.pi ν := by
-      refine integral_nonneg_of_ae ?_
-      filter_upwards [hbox] with w hw
-      dsimp only [Pi.zero_apply]
-      exact h0.utility_zero_nonneg (fun j => hβ.nonneg (hw j)) (hv i).1
-    linarith
+    have h0_nn : 0 ≤ ∫ w, M.utility i (v i) (update (fun j => β j (w j)) i 0) ∂Measure.pi ν :=
+      integral_nonneg_of_ae <| hbox.mono fun _ hw =>
+        h0.utility_zero_nonneg (fun j => hβ.nonneg (hw j)) (hv i).1
+    linarith [(hβ i (v i) (hv i)).2 0 le_rfl,
+      M.integral_utility_update_eq (halloc_dev i 0 le_rfl) (hpay_dev i 0 le_rfl) (v i)]
   have hpay_sum_int : Integrable (fun w => ∑ i, M.payment (fun j => β j (w j)) i) (Measure.pi ν) :=
     integrable_finsetSum _ fun i _ => hpay_eq i
-  have hpay_nonneg : 0 ≤ ∫ w, ∑ i, M.payment (fun j => β j (w j)) i ∂Measure.pi ν := by
-    refine integral_nonneg_of_ae ?_
-    filter_upwards [hbox] with w hw
-    dsimp only [Pi.zero_apply]
-    exact hpay _ fun j => hβ.nonneg (hw j)
+  have hpay_nonneg : 0 ≤ ∫ w, ∑ i, M.payment (fun j => β j (w j)) i ∂Measure.pi ν :=
+    integral_nonneg_of_ae <| hbox.mono fun _ hw => hpay _ fun j => hβ.nonneg (hw j)
   set P := ∫ w, ∑ i, M.payment (fun j => β j (w j)) i ∂Measure.pi ν
   have hpt : ∀ᵐ v ∂Measure.pi ν,
       lam * socialWelfare v (x v) - μ * P ≤ ∑ i, M.interimSliceUtil ν β i (v i) := by
     filter_upwards [hbox] with v hv
     obtain ⟨D, hD⟩ := hM v (fun i => (hv i).1) (x v) (hx_mem v hv)
-    have hL_int : Integrable
-        (fun w => lam * socialWelfare v (x v) - μ * ∑ i, M.payment (fun j => β j (w j)) i)
-        (Measure.pi ν) :=
-      (integrable_const _).sub (hpay_sum_int.const_mul μ)
     have hR_int_i : ∀ i, Integrable (fun w => (D i).weights.sum fun z wt =>
-        wt * M.utility i (v i) (update (fun j => β j (w j)) i (z : ℝ))) (Measure.pi ν) := by
-      intro i
+        wt * M.utility i (v i) (update (fun j => β j (w j)) i (z : ℝ)))
+        (Measure.pi ν) := fun i => by
       simp only [Finsupp.sum]
       exact integrable_finsetSum _ fun z _ => (hdev_int i (z : ℝ) z.coe_nonneg (v i)).const_mul _
-    have hR_int : Integrable (fun w => ∑ i, (D i).weights.sum fun z wt =>
-        wt * M.utility i (v i) (update (fun j => β j (w j)) i (z : ℝ))) (Measure.pi ν) :=
-      integrable_finsetSum _ fun i _ => hR_int_i i
-    have hae_w : ∀ᵐ w ∂Measure.pi ν,
-        lam * socialWelfare v (x v) - μ * ∑ i, M.payment (fun j => β j (w j)) i ≤
-          ∑ i, (D i).weights.sum fun z wt =>
-            wt * M.utility i (v i) (update (fun j => β j (w j)) i (z : ℝ)) := by
-      filter_upwards [hbox] with w hw
-      exact hD _ fun j => hβ.nonneg (hw j)
-    have hint_le := integral_mono_ae hL_int hR_int hae_w
-    have hL_eval : (∫ w, (lam * socialWelfare v (x v) -
-          μ * ∑ i, M.payment (fun j => β j (w j)) i) ∂Measure.pi ν) =
-        lam * socialWelfare v (x v) - μ * P := by
-      rw [integral_sub (integrable_const _) (hpay_sum_int.const_mul μ), integral_const,
-        probReal_univ, one_smul, integral_const_mul]
-    have hR_eval : (∫ w, (∑ i, (D i).weights.sum fun z wt =>
-          wt * M.utility i (v i) (update (fun j => β j (w j)) i (z : ℝ))) ∂Measure.pi ν) ≤
-        ∑ i, M.interimSliceUtil ν β i (v i) := by
-      rw [integral_finsetSum _ fun i _ => hR_int_i i]
-      refine sum_le_sum fun i _ => ?_
-      rw [hslice_eq i (hv i)]
-      simp only [Finsupp.sum]
-      rw [integral_finsetSum (D i).weights.support fun (z : ℝ≥0) _ =>
-        (hdev_int i (z : ℝ) z.coe_nonneg (v i)).const_mul _]
-      calc ∑ z ∈ (D i).weights.support,
-              ∫ w, (D i).weights z * M.utility i (v i) (update (fun j => β j (w j)) i (z : ℝ))
-                ∂Measure.pi ν
-          = ∑ z ∈ (D i).weights.support,
-              (D i).weights z * (v i * M.interimAllocation ν β i (z : ℝ) -
-                M.interimPayment ν β i (z : ℝ)) := by
-            refine sum_congr rfl fun z _ => ?_
-            rw [integral_const_mul,
-              M.integral_utility_update_eq (halloc_dev i (z : ℝ) z.coe_nonneg)
-                (hpay_dev i (z : ℝ) z.coe_nonneg) (v i)]
-        _ ≤ ∑ z ∈ (D i).weights.support,
-              (D i).weights z * (v i * M.interimAllocation ν β i (β i (v i)) -
-                M.interimPayment ν β i (β i (v i))) :=
-            sum_le_sum fun z _ => mul_le_mul_of_nonneg_left
-              ((hβ i (v i) (hv i)).2 (z : ℝ) z.coe_nonneg)
-              (Convexity.StdSimplex.weights_nonneg z)
-        _ = v i * M.interimAllocation ν β i (β i (v i)) -
-              M.interimPayment ν β i (β i (v i)) := by
-            have htotD : ∑ z ∈ (D i).weights.support, (D i).weights z = 1 := (D i).total
-            rw [← sum_mul, htotD, one_mul]
-    linarith
+    have hint_le := integral_mono_ae ((integrable_const _).sub (hpay_sum_int.const_mul μ))
+      (integrable_finsetSum _ fun i _ => hR_int_i i) <| by
+        filter_upwards [hbox] with w hw
+        exact hD _ fun j => hβ.nonneg (hw j)
+    dsimp only [Pi.sub_apply] at hint_le
+    rw [integral_sub (integrable_const _) (hpay_sum_int.const_mul μ), integral_const,
+      probReal_univ, one_smul, integral_const_mul,
+      integral_finsetSum _ fun i _ => hR_int_i i] at hint_le
+    refine hint_le.trans (sum_le_sum fun i _ => ?_)
+    have hDtot : ∑ z ∈ (D i).weights.support, (D i).weights z = 1 := (D i).total
+    rw [hslice_eq i (hv i)]
+    simp only [Finsupp.sum]
+    rw [integral_finsetSum (D i).weights.support fun (z : ℝ≥0) _ =>
+      (hdev_int i (z : ℝ) z.coe_nonneg (v i)).const_mul _]
+    calc ∑ z ∈ (D i).weights.support,
+            ∫ w, (D i).weights z * M.utility i (v i) (update (fun j => β j (w j)) i (z : ℝ))
+              ∂Measure.pi ν
+        = ∑ z ∈ (D i).weights.support,
+            (D i).weights z * (v i * M.interimAllocation ν β i (z : ℝ) -
+              M.interimPayment ν β i (z : ℝ)) :=
+          sum_congr rfl fun z _ => by
+            rw [integral_const_mul, M.integral_utility_update_eq
+              (halloc_dev i (z : ℝ) z.coe_nonneg) (hpay_dev i (z : ℝ) z.coe_nonneg) (v i)]
+      _ ≤ ∑ z ∈ (D i).weights.support,
+            (D i).weights z * (v i * M.interimAllocation ν β i (β i (v i)) -
+              M.interimPayment ν β i (β i (v i))) :=
+          sum_le_sum fun z _ => mul_le_mul_of_nonneg_left
+            ((hβ i (v i) (hv i)).2 (z : ℝ) z.coe_nonneg)
+            (Convexity.StdSimplex.weights_nonneg z)
+      _ = v i * M.interimAllocation ν β i (β i (v i)) -
+            M.interimPayment ν β i (β i (v i)) := by
+          rw [← sum_mul, hDtot, one_mul]
   have hmain := integral_mono_ae ((hx_int.const_mul lam).sub (integrable_const (μ * P)))
     (integrable_finsetSum _ fun i _ => M.interimSliceUtil_comp_integrable (hutil_eq i)) hpt
   dsimp only [Pi.sub_apply] at hmain
   rw [integral_sub (hx_int.const_mul lam) (integrable_const (μ * P)), integral_const_mul,
     integral_const, probReal_univ, one_smul,
-    integral_finsetSum _ fun i _ => M.interimSliceUtil_comp_integrable (hutil_eq i)] at hmain
-  have hsum_slice : (∑ i, ∫ v, M.interimSliceUtil ν β i (v i) ∂Measure.pi ν) =
-      ∫ v, ∑ i, M.utility i (v i) (fun j => β j (v j)) ∂Measure.pi ν := by
-    rw [integral_finsetSum _ fun i _ => hutil_eq i]
-    exact sum_congr rfl fun i _ => M.integral_interimSliceUtil_eq (hutil_eq i)
-  rw [hsum_slice] at hmain
+    integral_finsetSum _ fun i _ => M.interimSliceUtil_comp_integrable (hutil_eq i),
+    sum_congr rfl fun i _ => M.integral_interimSliceUtil_eq (hutil_eq i),
+    ← integral_finsetSum _ fun i _ => hutil_eq i] at hmain
   have hir_tot : 0 ≤ ∫ v, ∑ i, M.utility i (v i) (fun j => β j (v j)) ∂Measure.pi ν := by
     rw [integral_finsetSum _ fun i _ => hutil_eq i]
     exact sum_nonneg fun i _ => hir i
@@ -523,10 +466,7 @@ end Mechanism
 
 private theorem vickrey_allocation_nonneg {ι : Type*} [LinearOrder ι] (b : ι → ℝ) (i : ι) :
     0 ≤ Vickrey.allocation b i := by
-  rcases Vickrey.allocation_binary b i with h0 | h1
-  · rw [h0]
-  · rw [h1]
-    exact zero_le_one
+  rcases Vickrey.allocation_binary b i with h | h <;> simp [h]
 
 /-! ### First-price auction: `(1 - 1 / e, 1)`-smoothness and unconditional PoA -/
 
@@ -539,10 +479,9 @@ variable {ι : Type*} [LinearOrder ι] [Fintype ι]
 omit [Fintype ι] in
 theorem hasZeroBidFloor : (FirstPrice.mechanism (ι := ι)).HasZeroBidFloor := by
   intro i b _
-  refine ⟨?_, ?_⟩
-  · rw [FirstPrice.mechanism_allocation]
-    exact vickrey_allocation_nonneg (update b i 0) i
-  · simp only [FirstPrice.mechanism, update_self, zero_mul, le_refl]
+  exact ⟨by simpa only [FirstPrice.mechanism_allocation] using
+      vickrey_allocation_nonneg (update b i 0) i,
+    by simp only [FirstPrice.mechanism, update_self, zero_mul, le_refl]⟩
 
 theorem sum_payment_nonneg {b : ι → ℝ} (hb : 0 ≤ b) :
     0 ≤ ∑ i, FirstPrice.mechanism.payment b i :=
@@ -561,28 +500,22 @@ theorem highestOtherBid_le_sum_payment {b : ι → ℝ} (hb : 0 ≤ b) (i : ι) 
     Vickrey.highestOtherBid b i ≤ ∑ j, FirstPrice.mechanism.payment b j := by
   have : Nonempty ι := ⟨i⟩
   obtain ⟨w, hw⟩ := Vickrey.exists_wins b
-  rw [show (∑ j, FirstPrice.mechanism.payment b j) = b w from sum_mul_allocation_eq_of_wins hw]
-  refine Vickrey.highestOtherBid_le_iff.2 ⟨hb w, fun j _ => ?_⟩
-  rcases eq_or_ne j w with rfl | hjw
-  · exact le_rfl
-  · exact (hw j hjw).1
+  dsimp only [FirstPrice.mechanism]
+  rw [sum_mul_allocation_eq_of_wins hw]
+  exact Vickrey.highestOtherBid_le_iff.2 ⟨hb w, fun j _ =>
+    (eq_or_ne j w).elim (· ▸ le_rfl) fun hjw => (hw j hjw).1⟩
 
 omit [Fintype ι] in
 theorem utility_nonneg_of_le (b : ι → ℝ) (i : ι) {v z : ℝ} (hzv : z ≤ v) :
     0 ≤ FirstPrice.mechanism.utility i v (update b i z) := by
   simp only [Mechanism.utility, FirstPrice.mechanism, update_self]
-  rcases Vickrey.allocation_binary (update b i z) i with h0 | h1
-  · rw [h0]
-    norm_num
-  · rw [h1]
-    linarith
+  rcases Vickrey.allocation_binary (update b i z) i with h | h <;> simp [h, hzv]
 
 theorem utility_eq_sub_of_highestOtherBid_lt (b : ι → ℝ) (i : ι) (v : ℝ) {z : ℝ}
     (hlt : Vickrey.highestOtherBid b i < z) :
     FirstPrice.mechanism.utility i v (update b i z) = v - z := by
-  have hw := Vickrey.wins_update_of_lt hlt
   simp only [Mechanism.utility, FirstPrice.mechanism, update_self,
-    Vickrey.allocation_eq_one_iff.2 hw, mul_one]
+    Vickrey.allocation_eq_one_iff.2 (Vickrey.wins_update_of_lt hlt), mul_one]
 
 private theorem finsupp_sum_finset_nonneg {K : ℕ} (s : Finset (Fin K)) (f : Fin K → ℝ≥0)
     (c : ℝ) (hc : 0 ≤ c) (z : ℝ≥0) :
@@ -591,9 +524,7 @@ private theorem finsupp_sum_finset_nonneg {K : ℕ} (s : Finset (Fin K)) (f : Fi
   | empty => simp
   | insert k s hk ih =>
     rw [Finset.sum_insert hk, Finsupp.add_apply, Finsupp.single_apply]
-    split_ifs
-    · linarith
-    · linarith
+    split_ifs <;> linarith
 
 private theorem finsupp_sum_finset_linear {K : ℕ} (s : Finset (Fin K)) (f : Fin K → ℝ≥0)
     (c : ℝ) (g : ℝ≥0 → ℝ) :
@@ -632,22 +563,14 @@ theorem singleItemFeasible_cases {x : ι → ℝ}
     (∀ i, x i = 0) ∨ ∃ i, x i = 1 ∧ ∀ j, j ≠ i → x j = 0 := by
   classical
   by_cases hall : ∀ i, x i = 0
-  · exact Or.inl hall
-  · push Not at hall
-    obtain ⟨i, hi0⟩ := hall
+  · exact .inl hall
+  · obtain ⟨i, hi0⟩ := not_forall.1 hall
     have hi1 : x i = 1 := (hx.1 i).resolve_left hi0
-    refine Or.inr ⟨i, hi1, fun j hj => ?_⟩
-    by_contra hj0
-    have hj1 : x j = 1 := (hx.1 j).resolve_left hj0
-    have hge2 : (2 : ℝ) ≤ ∑ k, x k := by
-      have hpair : ({i, j} : Finset ι) ⊆ univ := subset_univ _
-      have hsum_pair : ∑ k ∈ ({i, j} : Finset ι), x k = 2 := by
-        rw [sum_pair hj.symm, hi1, hj1]
-        norm_num
-      have hnonneg : ∀ k ∈ univ, k ∉ ({i, j} : Finset ι) → 0 ≤ x k := fun k _ _ => by
-        rcases hx.1 k with h | h <;> rw [h]
-        exact zero_le_one
-      linarith [sum_le_sum_of_subset_of_nonneg hpair hnonneg]
+    refine .inr ⟨i, hi1, fun j hj => by_contra fun hj0 => ?_⟩
+    have hge2 : ∑ k ∈ ({i, j} : Finset ι), x k ≤ ∑ k, x k :=
+      sum_le_sum_of_subset_of_nonneg (subset_univ _) fun k _ _ => by
+        rcases hx.1 k with h | h <;> simp [h]
+    rw [sum_pair hj.symm, hi1, (hx.1 j).resolve_left hj0] at hge2
     linarith [hx.2]
 
 private theorem isSmoothMechanism_of_winner {lam : ℝ}
@@ -659,40 +582,29 @@ private theorem isSmoothMechanism_of_winner {lam : ℝ}
     (FirstPrice.mechanism (ι := ι)).IsSmoothMechanism Vickrey.singleItemFeasible lam 1 := by
   classical
   intro v hv x hx
+  have hu0 : ∀ b (j : ι), 0 ≤ (Convexity.StdSimplex.single (0 : ℝ≥0)).weights.sum fun z w =>
+      w * FirstPrice.mechanism.utility j (v j) (update b j (z : ℝ)) := fun b j => by
+    simp only [Convexity.StdSimplex.weights_single, Finsupp.sum_single_index, zero_mul, one_mul,
+      NNReal.coe_zero]
+    exact utility_nonneg_of_le b j (hv j)
   rcases singleItemFeasible_cases hx with hall0 | ⟨i₀, hi₀, hj0⟩
   · refine ⟨fun _ => Convexity.StdSimplex.single 0, fun b hb => ?_⟩
-    have hsw : socialWelfare v x = 0 := sum_eq_zero fun i _ => by rw [hall0 i, mul_zero]
-    have hp := sum_payment_nonneg hb
-    have hu : 0 ≤ ∑ i, (Convexity.StdSimplex.single (0 : ℝ≥0)).weights.sum fun z w =>
-        w * FirstPrice.mechanism.utility i (v i) (update b i (z : ℝ)) := by
-      refine sum_nonneg fun i _ => ?_
-      simp only [Convexity.StdSimplex.weights_single, Finsupp.sum_single_index, zero_mul, one_mul,
-        NNReal.coe_zero]
-      exact utility_nonneg_of_le b i (hv i)
+    have hsw : socialWelfare v x = 0 := sum_eq_zero fun i _ => mul_eq_zero_of_right _ (hall0 i)
     rw [hsw, mul_zero, one_mul]
-    linarith
+    linarith [sum_payment_nonneg hb, sum_nonneg fun i (_ : i ∈ univ) => hu0 b i]
   · obtain ⟨D₀, hD₀⟩ := hwin_dev v hv i₀
     let D : ι → Convexity.StdSimplex ℝ ℝ≥0 :=
       fun i => if i = i₀ then D₀ else Convexity.StdSimplex.single 0
     refine ⟨D, fun b hb => ?_⟩
-    have hsw : socialWelfare v x = v i₀ := by
-      rw [socialWelfare, sum_eq_single i₀
-        (fun j _ hj => by rw [hj0 j hj, mul_zero])
-        (fun h => absurd (Finset.mem_univ i₀) h), hi₀, mul_one]
-    rw [hsw, one_mul, ← add_sum_erase _ (fun i => (D i).weights.sum fun z w =>
-      w * FirstPrice.mechanism.utility i (v i) (update b i (z : ℝ))) (Finset.mem_univ i₀)]
-    have hhead : (D i₀).weights.sum
-        (fun z w => w * FirstPrice.mechanism.utility i₀ (v i₀) (update b i₀ (z : ℝ))) =
-        D₀.weights.sum
-          (fun z w => w * FirstPrice.mechanism.utility i₀ (v i₀) (update b i₀ (z : ℝ))) := by
-      simp only [D, ↓reduceIte]
+    rw [socialWelfare_eq_of_eq_one v x hi₀ hj0, one_mul,
+      ← add_sum_erase _ (fun i => (D i).weights.sum fun z w =>
+        w * FirstPrice.mechanism.utility i (v i) (update b i (z : ℝ))) (Finset.mem_univ i₀)]
     have htail : 0 ≤ ∑ j ∈ univ.erase i₀, (D j).weights.sum
-        (fun z w => w * FirstPrice.mechanism.utility j (v j) (update b j (z : ℝ))) := by
-      refine sum_nonneg fun j hj => ?_
-      have hjne : j ≠ i₀ := ne_of_mem_erase hj
-      simp only [D, hjne, ↓reduceIte, Convexity.StdSimplex.weights_single,
-        Finsupp.sum_single_index, zero_mul, one_mul, NNReal.coe_zero]
-      exact utility_nonneg_of_le b j (hv j)
+        (fun z w => w * FirstPrice.mechanism.utility j (v j) (update b j (z : ℝ))) :=
+      sum_nonneg fun j hj => by
+        simp only [D, ne_of_mem_erase hj, ↓reduceIte]
+        exact hu0 b j
+    simp only [D, ↓reduceIte]
     linarith [hD₀ b hb]
 
 /-- **Deterministic `(1 / 2, 1)`-smoothness of the first-price auction**: shading by `1 / 2` on the
@@ -708,13 +620,8 @@ theorem isSmoothMechanism_half :
     FirstPrice.mechanism.utility i₀ (v i₀) (update b i₀ (v i₀ / 2))
   have hB := highestOtherBid_le_sum_payment hb i₀
   by_cases hlt : Vickrey.highestOtherBid b i₀ < v i₀ / 2
-  · have hwin := utility_eq_sub_of_highestOtherBid_lt b i₀ (v i₀) hlt
-    have hp := sum_payment_nonneg hb
-    linarith
-  · push Not at hlt
-    have hu0 : 0 ≤ FirstPrice.mechanism.utility i₀ (v i₀) (update b i₀ (v i₀ / 2)) :=
-      utility_nonneg_of_le b i₀ (div_le_self (hv i₀) one_le_two)
-    linarith
+  · linarith [utility_eq_sub_of_highestOtherBid_lt b i₀ (v i₀) hlt, sum_payment_nonneg hb]
+  · linarith [not_lt.1 hlt, utility_nonneg_of_le b i₀ (div_le_self (hv i₀) one_le_two)]
 
 /-- **Uniform `K`-grid `(exp (-1 / K) * (1 - exp (-1)), 1)`-smoothness of the first-price auction**
 (finitely supported discretization of the geometric-shading distribution of
@@ -723,89 +630,62 @@ theorem isSmoothMechanism_grid {K : ℕ} (hK : 1 ≤ K) :
     (FirstPrice.mechanism (ι := ι)).IsSmoothMechanism Vickrey.singleItemFeasible
       (Real.exp (-1 / (K : ℝ)) * (1 - Real.exp (-1))) 1 := by
   set q : ℝ := Real.exp (-1 / (K : ℝ))
-  have hK_pos : (0 : ℝ) < K := by
-    have : 0 < K := by omega
-    positivity
+  have hK_pos : (0 : ℝ) < K := Nat.cast_pos.2 (by omega)
   have hq_pos : 0 < q := Real.exp_pos _
-  have hq_lt1 : q < 1 := Real.exp_lt_one_iff.2 (by
-    rw [neg_div]
-    exact neg_neg_of_pos (div_pos zero_lt_one hK_pos))
-  have hq_pow_le1 : ∀ m : ℕ, q ^ m ≤ 1 := fun m => pow_le_one₀ hq_pos.le hq_lt1.le
+  have hq_lt1 : q < 1 := Real.exp_lt_one_iff.2 (div_neg_of_neg_of_pos neg_one_lt_zero hK_pos)
   have hqK : q ^ K = Real.exp (-1) := by
-    dsimp [q]
-    rw [← Real.exp_nat_mul]
-    congr 1
-    field_simp
+    rw [← Real.exp_natCast_mul]
+    exact congrArg Real.exp (by field_simp)
   have h1q_le : 1 - q ≤ 1 / (K : ℝ) := by
-    have hexp := Real.add_one_le_exp (-(1 / (K : ℝ)))
-    have hneg : -(1 / (K : ℝ)) = -1 / (K : ℝ) := by ring
-    rw [hneg] at hexp
-    dsimp [q]
-    linarith
+    dsimp only [q]
+    rw [neg_div]
+    linarith [Real.add_one_le_exp (-(1 / (K : ℝ)))]
   refine isSmoothMechanism_of_winner fun v hv i₀ => ?_
   let grid (k : Fin K) : ℝ≥0 :=
     ⟨v i₀ * (1 - q ^ (k.val + 1)),
-      mul_nonneg (hv i₀) (sub_nonneg.2 (hq_pow_le1 (k.val + 1)))⟩
+      mul_nonneg (hv i₀) (sub_nonneg.2 (pow_le_one₀ hq_pos.le hq_lt1.le))⟩
   refine ⟨uniformSimplex hK grid, fun b hb => ?_⟩
   rw [uniformSimplex_sum]
-  have hgrid_le : ∀ k : Fin K, (grid k : ℝ) ≤ v i₀ := fun k => by
-    change v i₀ * (1 - q ^ (k.val + 1)) ≤ v i₀
-    have : 0 ≤ v i₀ * q ^ (k.val + 1) := mul_nonneg (hv i₀) (pow_nonneg hq_pos.le _)
-    linarith
+  have hgrid_le : ∀ k : Fin K, (grid k : ℝ) ≤ v i₀ := fun k =>
+    mul_le_of_le_one_right (hv i₀) (by linarith [pow_nonneg hq_pos.le (k.val + 1)])
   set B := Vickrey.highestOtherBid b i₀
-  have hB_nonneg : 0 ≤ B := Vickrey.highestOtherBid_nonneg b i₀
-  have hB_le_pay : B ≤ ∑ j, FirstPrice.mechanism.payment b j :=
-    highestOtherBid_le_sum_payment hb i₀
+  have hB_nn : 0 ≤ B := Vickrey.highestOtherBid_nonneg b i₀
+  have hB_le_pay := highestOtherBid_le_sum_payment hb i₀
   by_cases hhigh : v i₀ * (1 - q ^ K) ≤ B
   · rw [hqK] at hhigh
-    have hterm_nonneg : 0 ≤ ∑ k : Fin K, 1 / (K : ℝ) *
+    have hterm_nn : 0 ≤ ∑ k : Fin K, 1 / (K : ℝ) *
         FirstPrice.mechanism.utility i₀ (v i₀) (update b i₀ (grid k : ℝ)) :=
       sum_nonneg fun k _ => mul_nonneg (by positivity)
         (utility_nonneg_of_le b i₀ (hgrid_le k))
     have hexp_lt1 : Real.exp (-1) < 1 := Real.exp_lt_one_iff.2 (by norm_num)
-    have hv1e : 0 ≤ v i₀ * (1 - Real.exp (-1)) := mul_nonneg (hv i₀) (by linarith)
-    have hq_scale : q * (1 - Real.exp (-1)) * v i₀ ≤ v i₀ * (1 - Real.exp (-1)) := by
-      nlinarith [hq_lt1.le]
-    linarith
+    nlinarith [hv i₀, hq_lt1.le]
   · push Not at hhigh
     let S_win : Finset (Fin K) := univ.filter fun k => B < (grid k : ℝ)
-    have hlast_mem : (⟨K - 1, by omega⟩ : Fin K) ∈ S_win := by
+    have hlast : (⟨K - 1, Nat.sub_lt hK Nat.one_pos⟩ : Fin K) ∈ S_win := by
       simp only [S_win, mem_filter, Finset.mem_univ, true_and, grid]
-      have hkK : K - 1 + 1 = K := by omega
-      rwa [hkK]
-    set k₀ : Fin K := S_win.min' ⟨_, hlast_mem⟩
-    have hk₀_mem : k₀ ∈ S_win := Finset.min'_mem S_win _
-    have hk₀_lt : B < v i₀ * (1 - q ^ (k₀.val + 1)) := (mem_filter.1 hk₀_mem).2
+      rwa [Nat.sub_add_cancel hK]
+    set k₀ : Fin K := S_win.min' ⟨_, hlast⟩
+    have hk₀_lt : B < v i₀ * (1 - q ^ (k₀.val + 1)) := (mem_filter.1 (Finset.min'_mem S_win _)).2
     have hk₀_prev : v i₀ * (1 - q ^ k₀.val) ≤ B := by
       rcases Nat.eq_zero_or_pos k₀.val with hk0 | hkpos
-      · rw [hk0, pow_zero, sub_self, mul_zero]
-        exact hB_nonneg
-      · let prev : Fin K := ⟨k₀.val - 1, by omega⟩
-        have hprev_lt : prev < k₀ := by
-          change k₀.val - 1 < k₀.val
-          omega
-        have hnot_mem : prev ∉ S_win := fun hm =>
-          hprev_lt.not_ge (Finset.min'_le S_win prev hm)
-        simp only [S_win, mem_filter, Finset.mem_univ, true_and, not_lt, grid, prev] at hnot_mem
-        have hsub : k₀.val - 1 + 1 = k₀.val := by omega
-        rwa [hsub] at hnot_mem
+      · simpa [hk0] using hB_nn
+      · have hnot : (⟨k₀.val - 1, by omega⟩ : Fin K) ∉ S_win := fun hm =>
+          (Nat.sub_lt hkpos zero_lt_one).not_ge (Finset.min'_le S_win _ hm)
+        simp only [S_win, mem_filter, Finset.mem_univ, true_and, not_lt, grid] at hnot
+        rwa [Nat.sub_add_cancel hkpos] at hnot
     have hwin_ge : ∀ k : Fin K, k₀.val ≤ k.val →
         v i₀ * q ^ (k.val + 1) ≤
-          FirstPrice.mechanism.utility i₀ (v i₀) (update b i₀ (grid k : ℝ)) := by
-      intro k hk
-      have hpow_le : q ^ (k.val + 1) ≤ q ^ (k₀.val + 1) :=
-        pow_le_pow_of_le_one hq_pos.le hq_lt1.le (by omega)
-      have hBk : B < (grid k : ℝ) := by
-        change B < v i₀ * (1 - q ^ (k.val + 1))
-        have := mul_le_mul_of_nonneg_left hpow_le (hv i₀)
-        linarith
+          FirstPrice.mechanism.utility i₀ (v i₀) (update b i₀ (grid k : ℝ)) := fun k hk => by
+      have hBk : B < (grid k : ℝ) := lt_of_lt_of_le hk₀_lt
+        (mul_le_mul_of_nonneg_left (sub_le_sub_left
+          (pow_le_pow_of_le_one hq_pos.le hq_lt1.le (Nat.add_le_add_right hk 1)) 1) (hv i₀))
       rw [utility_eq_sub_of_highestOtherBid_lt b i₀ (v i₀) hBk]
       change v i₀ * q ^ (k.val + 1) ≤ v i₀ - v i₀ * (1 - q ^ (k.val + 1))
       linarith
-    have hsum_filter : ∑ k ∈ univ.filter (fun k : Fin K => k₀.val ≤ k.val),
+    have hsum_flt : ∑ k ∈ univ.filter (fun k : Fin K => k₀.val ≤ k.val),
           1 / (K : ℝ) * (v i₀ * q ^ (k.val + 1)) ≤
         ∑ k : Fin K, 1 / (K : ℝ) *
-          FirstPrice.mechanism.utility i₀ (v i₀) (update b i₀ (grid k : ℝ)) := by
+          FirstPrice.mechanism.utility i₀ (v i₀) (update b i₀ (grid k : ℝ)) :=
       calc ∑ k ∈ univ.filter (fun k : Fin K => k₀.val ≤ k.val),
             1 / (K : ℝ) * (v i₀ * q ^ (k.val + 1))
           ≤ ∑ k ∈ univ.filter (fun k : Fin K => k₀.val ≤ k.val),
@@ -820,86 +700,47 @@ theorem isSmoothMechanism_grid {K : ℕ} (hK : 1 ≤ K) :
     have hico_eq : ∑ k ∈ univ.filter (fun k : Fin K => k₀.val ≤ k.val),
           1 / (K : ℝ) * (v i₀ * q ^ (k.val + 1)) =
         ∑ m ∈ Ico k₀.val K, 1 / (K : ℝ) * (v i₀ * q ^ (m + 1)) := by
-      refine sum_bij (fun k _ => k.val)
-        (fun k hk => mem_Ico.2 ⟨(mem_filter.1 hk).2, k.isLt⟩)
-        (fun _ _ _ _ h => Fin.ext h)
-        (fun m hm =>
-          ⟨⟨m, (mem_Ico.1 hm).2⟩, mem_filter.2 ⟨Finset.mem_univ _, (mem_Ico.1 hm).1⟩, rfl⟩)
-        (fun _ _ => rfl)
+      rw [← Fin.map_valEmbedding_Ici, Finset.sum_map, ← Finset.filter_le_eq_Ici]
+      rfl
+    have hsum_sub : ∑ m ∈ Ico k₀.val K, (q ^ m - q ^ (m + 1)) = q ^ k₀.val - q ^ K := by
+      simpa only [neg_sub_neg] using
+        (Finset.sum_Ico_sub (fun m => -(q ^ m)) k₀.isLt.le)
     have htele : q * v i₀ * (q ^ k₀.val - q ^ K) ≤
-        ∑ m ∈ Ico k₀.val K, 1 / (K : ℝ) * (v i₀ * q ^ (m + 1)) := by
-      have hterm : ∀ m ∈ Ico k₀.val K,
-          q * v i₀ * (q ^ m - q ^ (m + 1)) ≤ 1 / (K : ℝ) * (v i₀ * q ^ (m + 1)) := by
-        intro m _
-        have hvq : 0 ≤ v i₀ * q ^ (m + 1) := mul_nonneg (hv i₀) (pow_nonneg hq_pos.le _)
-        have hmul := mul_le_mul_of_nonneg_right h1q_le hvq
-        linarith [show q * v i₀ * (q ^ m - q ^ (m + 1)) = (1 - q) * (v i₀ * q ^ (m + 1)) by ring]
-      have hsum_sub : ∑ m ∈ Ico k₀.val K, (q ^ m - q ^ (m + 1)) = q ^ k₀.val - q ^ K := by
-        have hind : ∀ n, k₀.val ≤ n →
-            ∑ m ∈ Ico k₀.val n, (q ^ m - q ^ (m + 1)) = q ^ k₀.val - q ^ n := by
-          intro n hn
-          induction hn with
-          | refl => simp
-          | @step m hkm ih =>
-            rw [Finset.sum_Ico_succ_top hkm, ih, pow_succ]
-            ring
-        exact hind K k₀.isLt.le
+        ∑ m ∈ Ico k₀.val K, 1 / (K : ℝ) * (v i₀ * q ^ (m + 1)) :=
       calc q * v i₀ * (q ^ k₀.val - q ^ K)
-          = q * v i₀ * ∑ m ∈ Ico k₀.val K, (q ^ m - q ^ (m + 1)) := by rw [hsum_sub]
-        _ = ∑ m ∈ Ico k₀.val K, q * v i₀ * (q ^ m - q ^ (m + 1)) := mul_sum _ _ _
-        _ ≤ ∑ m ∈ Ico k₀.val K, 1 / (K : ℝ) * (v i₀ * q ^ (m + 1)) := sum_le_sum hterm
+          = ∑ m ∈ Ico k₀.val K, q * v i₀ * (q ^ m - q ^ (m + 1)) := by rw [← hsum_sub, mul_sum]
+        _ ≤ ∑ m ∈ Ico k₀.val K, 1 / (K : ℝ) * (v i₀ * q ^ (m + 1)) :=
+          sum_le_sum fun m _ =>
+            (by ring : q * v i₀ * (q ^ m - q ^ (m + 1)) = (1 - q) * (v i₀ * q ^ (m + 1))).trans_le
+              (mul_le_mul_of_nonneg_right h1q_le
+                (mul_nonneg (hv i₀) (pow_nonneg hq_pos.le (m + 1))))
     rw [hqK] at htele
-    have hlow : q * (1 - Real.exp (-1)) * v i₀ - ∑ j, FirstPrice.mechanism.payment b j ≤
-        q * v i₀ * (q ^ k₀.val - Real.exp (-1)) := by
-      have h1 : v i₀ - B ≤ v i₀ * q ^ k₀.val := by linarith
-      have h2 : q * (v i₀ - B - v i₀ * Real.exp (-1)) ≤
-          q * (v i₀ * q ^ k₀.val - v i₀ * Real.exp (-1)) :=
-        mul_le_mul_of_nonneg_left (by linarith) hq_pos.le
-      have h3 : q * B ≤ B := by nlinarith [hq_lt1.le, hB_nonneg]
-      linarith
-    linarith
+    have h2 := mul_le_mul_of_nonneg_left
+      (by linarith : v i₀ - B - v i₀ * Real.exp (-1) ≤ v i₀ * q ^ k₀.val - v i₀ * Real.exp (-1))
+      hq_pos.le
+    nlinarith [hq_lt1.le]
 
 private theorem le_of_forall_exp_neg_inv_mul_le {A W : ℝ} (hW : 0 ≤ W)
     (hK : ∀ K : ℕ, 1 ≤ K → Real.exp (-1 / (K : ℝ)) * W ≤ A) : W ≤ A := by
-  by_contra hlt
-  push Not at hlt
-  have hW_pos : 0 < W := by
-    by_contra hW0
-    have hW_eq : W = 0 := le_antisymm (not_lt.1 hW0) hW
-    subst hW_eq
-    have h1 := hK 1 le_rfl
-    rw [mul_zero] at h1
-    linarith
+  by_contra! hlt
+  have hW_pos : 0 < W := hW.lt_of_ne' fun h0 => by
+    simpa [h0] using (hK 1 le_rfl).trans_lt hlt
   obtain ⟨K, hK_gt⟩ := exists_nat_gt (W / (W - A))
-  have hK1 : 1 ≤ K := by
-    by_contra hK0
-    have hKz : K = 0 := by omega
-    subst hKz
-    have hpos : 0 < W / (W - A) := div_pos hW_pos (by linarith)
-    simp only [Nat.cast_zero] at hK_gt
-    linarith
-  have hK_pos : (0 : ℝ) < K := by positivity
+  have hKR : (0 : ℝ) < K := (div_pos hW_pos (sub_pos.2 hlt)).trans hK_gt
   have hexp_ge : 1 - 1 / (K : ℝ) ≤ Real.exp (-1 / (K : ℝ)) := by
-    have hexp := Real.add_one_le_exp (-(1 / (K : ℝ)))
-    have hneg : -(1 / (K : ℝ)) = -1 / (K : ℝ) := by ring
-    rw [hneg] at hexp
-    linarith
-  have hstep1 : (1 - 1 / (K : ℝ)) * W ≤ A :=
-    (mul_le_mul_of_nonneg_right hexp_ge hW).trans (hK K hK1)
+    rw [neg_div]
+    linarith [Real.add_one_le_exp (-(1 / (K : ℝ)))]
+  have hstep1 := (mul_le_mul_of_nonneg_right hexp_ge hW).trans (hK K (Nat.cast_pos.1 hKR))
   have hstep2 : W - A ≤ W / (K : ℝ) := by
-    linarith [show (1 - 1 / (K : ℝ)) * W = W - W / (K : ℝ) by ring]
-  have hstep3 : (W - A) * (K : ℝ) ≤ W := (le_div_iff₀ hK_pos).1 hstep2
-  have hstep4 : W < (K : ℝ) * (W - A) := (div_lt_iff₀ (by linarith)).1 hK_gt
-  linarith
+    have : (1 - 1 / (K : ℝ)) * W = W - W / (K : ℝ) := by ring
+    linarith
+  linarith [(le_div_iff₀ hKR).1 hstep2, (div_lt_iff₀ (sub_pos.2 hlt)).1 hK_gt]
 
 omit [LinearOrder ι] in
 private theorem socialWelfare_nonneg_of_singleItemFeasible {v x : ι → ℝ} (hv : 0 ≤ v)
     (hx : x ∈ Vickrey.singleItemFeasible (ι := ι)) : 0 ≤ socialWelfare v x := by
   refine sum_nonneg fun i _ => mul_nonneg (hv i) ?_
-  rcases hx.1 i with h0 | h1
-  · rw [h0]
-  · rw [h1]
-    exact zero_le_one
+  rcases hx.1 i with h | h <;> simp [h]
 
 /-- **Unconditional `1 - 1 / e` robust price of anarchy of the first-price auction**
 ([SyrgkanisTardos2013]): for every nonnegative valuation profile `v`, every feasible single-item
@@ -918,8 +759,7 @@ theorem welfare_ge_one_sub_exp_neg_one {v : ι → ℝ} (hv : 0 ≤ v)
   refine le_of_forall_exp_neg_inv_mul_le hW_nonneg fun K hK => ?_
   have hgrid := (isSmoothMechanism_grid (ι := ι) hK).welfare_ge
     hasZeroBidFloor (fun _ hb => sum_payment_nonneg hb) hv hx hσ
-  rw [max_self, div_one, mul_assoc] at hgrid
-  exact hgrid
+  rwa [max_self, div_one, mul_assoc] at hgrid
 
 /-- **Unconditional `1 - 1 / e` Bayesian price of anarchy of the first-price auction**
 ([SyrgkanisTardos2013]): for arbitrary independent valuation distributions `ν i` on `[0, h i]` and
@@ -948,23 +788,14 @@ theorem integral_welfare_ge_one_sub_exp_neg_one
       ∫ v, FirstPrice.mechanism.welfare v (fun j => β j (v j)) ∂Measure.pi ν := by
   classical
   have hexp_lt1 : Real.exp (-1) < 1 := Real.exp_lt_one_iff.2 (by norm_num)
-  have hbox : ∀ᵐ v ∂Measure.pi ν, ∀ i, v i ∈ Set.Icc 0 (h i) := by
-    rw [Filter.eventually_all]
-    intro i
-    exact (measurePreserving_eval ν i).quasiMeasurePreserving.ae (hsupp i)
-  have hint_nonneg : 0 ≤ ∫ v, socialWelfare v (x v) ∂Measure.pi ν := by
-    refine integral_nonneg_of_ae ?_
-    filter_upwards [hbox] with v hv
-    dsimp only [Pi.zero_apply]
-    exact socialWelfare_nonneg_of_singleItemFeasible (fun i => (hv i).1) (hx_mem v hv)
-  have hW_nonneg : 0 ≤ (1 - Real.exp (-1)) * ∫ v, socialWelfare v (x v) ∂Measure.pi ν :=
-    mul_nonneg (by linarith) hint_nonneg
-  refine le_of_forall_exp_neg_inv_mul_le hW_nonneg fun K hK => ?_
+  have hint_nonneg : 0 ≤ ∫ v, socialWelfare v (x v) ∂Measure.pi ν :=
+    integral_nonneg_of_ae <| (ae_mem_Icc_pi hsupp).mono fun v hv =>
+      socialWelfare_nonneg_of_singleItemFeasible (fun i => (hv i).1) (hx_mem v hv)
+  refine le_of_forall_exp_neg_inv_mul_le (mul_nonneg (by linarith) hint_nonneg) fun K hK => ?_
   have hgrid := (isSmoothMechanism_grid (ι := ι) hK).integral_welfare_ge_of_isBayesNash
     hasZeroBidFloor (fun _ hb => sum_payment_nonneg hb) hsupp hβ halloc_dev hpay_dev
     hutil_eq hpay_eq hx_mem hx_int
-  rw [max_self, div_one, mul_assoc] at hgrid
-  exact hgrid
+  rwa [max_self, div_one, mul_assoc] at hgrid
 
 end Smoothness
 
@@ -985,9 +816,7 @@ theorem utility_truthful_ge (b : ι → ℝ) (i : ι) (v : ℝ) :
   by_cases hwin : Wins (update b i v) i
   · simp only [Mechanism.utility, Vickrey.mechanism, allocation_eq_one_iff.2 hwin, mul_one,
       highestOtherBid_update, le_refl]
-  · have hob : v ≤ highestOtherBid b i := by
-      by_contra hlt
-      exact hwin (wins_update_of_lt (lt_of_not_ge hlt))
+  · have hob : v ≤ highestOtherBid b i := not_lt.1 fun hlt => hwin (wins_update_of_lt hlt)
     simp only [Mechanism.utility, Vickrey.mechanism, allocation_eq_zero_iff.2 hwin, mul_zero,
       sub_self]
     linarith
@@ -997,11 +826,11 @@ private theorem highestOtherBid_le_welfare_of_noOverbidding {v b : ι → ℝ} (
     highestOtherBid b i ≤ Vickrey.mechanism.welfare v b := by
   have : Nonempty ι := ⟨i⟩
   obtain ⟨w, hw⟩ := exists_wins b
-  rw [show Vickrey.mechanism.welfare v b = v w from FirstPrice.sum_mul_allocation_eq_of_wins hw]
-  refine highestOtherBid_le_iff.2 ⟨hv w, fun j _ => ?_⟩
-  rcases eq_or_ne j w with rfl | hjw
-  · exact hnob j
-  · exact (hw j hjw).1.trans (hnob w)
+  have hwel : Vickrey.mechanism.welfare v b = v w := FirstPrice.sum_mul_allocation_eq_of_wins hw
+  rw [hwel]
+  exact highestOtherBid_le_iff.2 ⟨hv w, fun j _ =>
+    (eq_or_ne j w).elim (fun h => (hnob j).trans_eq (congrArg v h))
+      fun hjw => (hw j hjw).1.trans (hnob w)⟩
 
 private theorem sum_payment_nonneg_vickrey (b : ι → ℝ) :
     0 ≤ ∑ i, Vickrey.mechanism.payment b i :=
@@ -1019,80 +848,48 @@ theorem welfare_ge_half_of_noOverbidding {v : ι → ℝ} (hv : 0 ≤ v) {x : ι
       σ.weights.sum (fun b w => w * Vickrey.mechanism.welfare v (fun j => (b j : ℝ))) := by
   classical
   rcases FirstPrice.singleItemFeasible_cases hx with hall0 | ⟨i₀, hi₀, hj0⟩
-  · have hsw : socialWelfare v x = 0 := sum_eq_zero fun i _ => by rw [hall0 i, mul_zero]
-    rw [hsw, mul_zero]
-    simp only [Finsupp.sum]
-    refine sum_nonneg fun b _ => mul_nonneg (Convexity.StdSimplex.weights_nonneg b) ?_
-    exact sum_nonneg fun i _ => mul_nonneg (hv i) (vickrey_allocation_nonneg _ i)
-  · have hsw : socialWelfare v x = v i₀ := by
-      rw [socialWelfare, sum_eq_single i₀
-        (fun j _ hj => by rw [hj0 j hj, mul_zero])
-        (fun h => absurd (Finset.mem_univ i₀) h), hi₀, mul_one]
-    have htot : ∑ b ∈ σ.weights.support, σ.weights b = 1 := σ.total
-    have hcce_i₀ : σ.weights.sum (fun b w =>
-          w * Vickrey.mechanism.utility i₀ (v i₀)
-            (update (fun j => (b j : ℝ)) i₀ (v i₀))) ≤
-        σ.weights.sum (fun b w =>
-          w * Vickrey.mechanism.utility i₀ (v i₀) (fun j => (b j : ℝ))) :=
-      Mechanism.expected_utility_ge_of_cce hσ i₀ ⟨v i₀, hv i₀⟩
-    have hlow : v i₀ -
-          σ.weights.sum (fun b w => w * Vickrey.mechanism.welfare v (fun j => (b j : ℝ))) ≤
+  · have hsw : socialWelfare v x = 0 := sum_eq_zero fun i _ => mul_eq_zero_of_right _ (hall0 i)
+    simp only [hsw, mul_zero, Finsupp.sum]
+    exact sum_nonneg fun b _ => mul_nonneg (Convexity.StdSimplex.weights_nonneg b)
+      (sum_nonneg fun i _ => mul_nonneg (hv i) (vickrey_allocation_nonneg _ i))
+  · have hpt : σ.weights.sum (fun b w =>
+          w * (v i₀ - Vickrey.mechanism.welfare v (fun j => (b j : ℝ)))) ≤
         σ.weights.sum (fun b w =>
           w * Vickrey.mechanism.utility i₀ (v i₀) (fun j => (b j : ℝ))) := by
-      have hpt : σ.weights.sum (fun b w =>
-            w * (v i₀ - Vickrey.mechanism.welfare v (fun j => (b j : ℝ)))) ≤
-          σ.weights.sum (fun b w =>
-            w * Vickrey.mechanism.utility i₀ (v i₀)
-              (update (fun j => (b j : ℝ)) i₀ (v i₀))) := by
-        simp only [Finsupp.sum]
-        refine sum_le_sum fun b hb => mul_le_mul_of_nonneg_left ?_
-          (Convexity.StdSimplex.weights_nonneg b)
-        have h1 := utility_truthful_ge (fun j => (b j : ℝ)) i₀ (v i₀)
-        have h2 := highestOtherBid_le_welfare_of_noOverbidding hv (hnob b hb) i₀
-        linarith
-      have hL : σ.weights.sum (fun b w =>
-            w * (v i₀ - Vickrey.mechanism.welfare v (fun j => (b j : ℝ)))) =
-          v i₀ -
-            σ.weights.sum (fun b w => w * Vickrey.mechanism.welfare v (fun j => (b j : ℝ))) := by
-        simp only [Finsupp.sum]
-        have hr : ∀ b ∈ σ.weights.support,
-            σ.weights b * (v i₀ - Vickrey.mechanism.welfare v (fun j => (b j : ℝ))) =
-              v i₀ * σ.weights b -
-                σ.weights b * Vickrey.mechanism.welfare v (fun j => (b j : ℝ)) :=
-          fun _ _ => by ring
-        rw [sum_congr rfl hr, sum_sub_distrib, ← mul_sum, htot, mul_one]
-      linarith
-    have hir_other : ∀ j, j ≠ i₀ →
-        0 ≤ σ.weights.sum (fun b w =>
-          w * Vickrey.mechanism.utility j (v j) (fun k => (b k : ℝ))) := by
-      intro j _
+      refine (?_ : _ ≤ σ.weights.sum fun b w =>
+        w * Vickrey.mechanism.utility i₀ (v i₀) (update (fun j => (b j : ℝ)) i₀ (v i₀))).trans
+          (Mechanism.expected_utility_ge_of_cce hσ i₀ ⟨v i₀, hv i₀⟩)
+      simp only [Finsupp.sum]
+      refine sum_le_sum fun b hb => mul_le_mul_of_nonneg_left ?_
+        (Convexity.StdSimplex.weights_nonneg b)
+      linarith [utility_truthful_ge (fun j => (b j : ℝ)) i₀ (v i₀),
+        highestOtherBid_le_welfare_of_noOverbidding hv (hnob b hb) i₀]
+    have htot : ∑ b ∈ σ.weights.support, σ.weights b = 1 := σ.total
+    have hL : σ.weights.sum (fun b w =>
+          w * (v i₀ - Vickrey.mechanism.welfare v (fun j => (b j : ℝ)))) =
+        v i₀ - σ.weights.sum (fun b w => w * Vickrey.mechanism.welfare v (fun j => (b j : ℝ))) := by
+      simp only [Finsupp.sum, mul_sub, sum_sub_distrib, ← sum_mul, htot, one_mul]
+    have hir : ∀ j, 0 ≤ σ.weights.sum (fun b w =>
+        w * Vickrey.mechanism.utility j (v j) (fun k => (b k : ℝ))) := fun j => by
       refine le_trans ?_ (Mechanism.expected_utility_ge_of_cce hσ j 0)
       simp only [Finsupp.sum, NNReal.coe_zero]
       refine sum_nonneg fun b _ => mul_nonneg (Convexity.StdSimplex.weights_nonneg b) ?_
       rw [Mechanism.utility, mechanism_isNormalized j _ (fun k => (b k).coe_nonneg), sub_zero]
       exact mul_nonneg (hv j) (vickrey_allocation_nonneg _ j)
-    have hu_le_wel : σ.weights.sum (fun b w =>
-          w * Vickrey.mechanism.utility i₀ (v i₀) (fun j => (b j : ℝ))) ≤
-        σ.weights.sum (fun b w => w * Vickrey.mechanism.welfare v (fun j => (b j : ℝ))) := by
-      have hwel_eq : σ.weights.sum (fun b w =>
-            w * Vickrey.mechanism.welfare v (fun j => (b j : ℝ))) =
-          (∑ j, σ.weights.sum fun b w =>
-            w * Vickrey.mechanism.utility j (v j) (fun k => (b k : ℝ))) +
-            σ.weights.sum fun b w => w * ∑ j, Vickrey.mechanism.payment (fun k => (b k : ℝ)) j := by
-        simp only [Finsupp.sum, ← Vickrey.mechanism.sum_utility_add_sum_payment v, mul_add,
-          sum_add_distrib, mul_sum]
-        rw [sum_comm]
-      rw [hwel_eq, ← add_sum_erase _ _ (Finset.mem_univ i₀)]
-      have hrest : 0 ≤ ∑ j ∈ univ.erase i₀, σ.weights.sum fun b w =>
-          w * Vickrey.mechanism.utility j (v j) (fun k => (b k : ℝ)) :=
-        sum_nonneg fun j hj => hir_other j (ne_of_mem_erase hj)
-      have hpay0 : 0 ≤ σ.weights.sum fun b w =>
-          w * ∑ j, Vickrey.mechanism.payment (fun k => (b k : ℝ)) j := by
-        simp only [Finsupp.sum]
-        exact sum_nonneg fun b _ => mul_nonneg (Convexity.StdSimplex.weights_nonneg b)
-          (sum_payment_nonneg_vickrey _)
-      linarith
-    rw [hsw]
+    have hwel_eq : σ.weights.sum (fun b w =>
+          w * Vickrey.mechanism.welfare v (fun j => (b j : ℝ))) =
+        (∑ j, σ.weights.sum fun b w =>
+          w * Vickrey.mechanism.utility j (v j) (fun k => (b k : ℝ))) +
+          σ.weights.sum fun b w => w * ∑ j, Vickrey.mechanism.payment (fun k => (b k : ℝ)) j := by
+      simp only [Finsupp.sum, ← Vickrey.mechanism.sum_utility_add_sum_payment v, mul_add,
+        sum_add_distrib, mul_sum]
+      rw [sum_comm]
+    have hi₀_le := single_le_sum (fun j _ => hir j) (Finset.mem_univ i₀)
+    have hpay0 : 0 ≤ σ.weights.sum fun b w =>
+        w * ∑ j, Vickrey.mechanism.payment (fun k => (b k : ℝ)) j :=
+      sum_nonneg fun b _ => mul_nonneg (Convexity.StdSimplex.weights_nonneg b)
+        (sum_payment_nonneg_vickrey _)
+    rw [socialWelfare_eq_of_eq_one v x hi₀ hj0]
     linarith
 
 /-- **`1 / 2` Bayesian price of anarchy of the second-price auction under no-overbidding**
@@ -1121,26 +918,13 @@ theorem integral_welfare_ge_half_of_isBayesNash_noOverbidding
     1 / 2 * ∫ v, socialWelfare v (x v) ∂Measure.pi ν ≤
       ∫ v, Vickrey.mechanism.welfare v (fun j => β j (v j)) ∂Measure.pi ν := by
   classical
-  have hbox : ∀ᵐ v ∂Measure.pi ν, ∀ i, v i ∈ Set.Icc 0 (h i) := by
-    rw [Filter.eventually_all]
-    intro i
-    exact (measurePreserving_eval ν i).quasiMeasurePreserving.ae (hsupp i)
-  have hwel_int :
-      Integrable (fun w => Vickrey.mechanism.welfare w (fun j => β j (w j)))
-        (Measure.pi ν) := by
-    have hpt_w : (fun w => Vickrey.mechanism.welfare w (fun j => β j (w j))) =
-        fun w => (∑ i, Vickrey.mechanism.utility i (w i) (fun j => β j (w j))) +
-          ∑ i, Vickrey.mechanism.payment (fun j => β j (w j)) i := by
-      funext w
-      exact (Vickrey.mechanism.sum_utility_add_sum_payment w _).symm
-    rw [hpt_w]
+  have hbox := ae_mem_Icc_pi hsupp
+  have hwel_int : Integrable (fun w => Vickrey.mechanism.welfare w (fun j => β j (w j)))
+      (Measure.pi ν) := by
+    simp_rw [← Vickrey.mechanism.sum_utility_add_sum_payment]
     exact (integrable_finsetSum _ fun i _ => hutil_eq i).add
       (integrable_finsetSum _ fun i _ => hpay_eq i)
   set W_eq := ∫ w, Vickrey.mechanism.welfare w (fun j => β j (w j)) ∂Measure.pi ν
-  have hdev_int : ∀ i (z : ℝ), 0 ≤ z → ∀ c : ℝ,
-      Integrable (fun w => Vickrey.mechanism.utility i c (update (fun j => β j (w j)) i z))
-        (Measure.pi ν) :=
-    fun i z hz c => ((halloc_dev i z hz).const_mul c).sub (hpay_dev i z hz)
   have hslice_eq : ∀ i {t : ℝ}, t ∈ Set.Icc 0 (h i) →
       Vickrey.mechanism.interimSliceUtil ν β i t =
         t * Vickrey.mechanism.interimAllocation ν β i (β i t) -
@@ -1148,83 +932,57 @@ theorem integral_welfare_ge_half_of_isBayesNash_noOverbidding
     fun i _ ht => Vickrey.mechanism.interimSliceUtil_eq_interim (halloc_dev i _ (hβ.nonneg ht))
       (hpay_dev i _ (hβ.nonneg ht))
   have hslice_nonneg : ∀ i {t : ℝ}, t ∈ Set.Icc 0 (h i) →
-      0 ≤ Vickrey.mechanism.interimSliceUtil ν β i t := by
-    intro i t ht
+      0 ≤ Vickrey.mechanism.interimSliceUtil ν β i t := fun i {t} ht => by
     rw [hslice_eq i ht]
-    have hbn := (hβ i t ht).2 0 le_rfl
-    have h0_eq := (Vickrey.mechanism.integral_utility_update_eq (halloc_dev i 0 le_rfl)
-      (hpay_dev i 0 le_rfl) t).symm
-    have h0_nonneg : 0 ≤ ∫ w, Vickrey.mechanism.utility i t (update (fun j => β j (w j)) i 0)
+    have h0_nn : 0 ≤ ∫ w, Vickrey.mechanism.utility i t (update (fun j => β j (w j)) i 0)
         ∂Measure.pi ν := by
       refine integral_nonneg_of_ae ?_
       filter_upwards [hbox] with w hw
       dsimp only [Pi.zero_apply]
       rw [Mechanism.utility, mechanism_isNormalized i _ (fun j => hβ.nonneg (hw j)), sub_zero]
       exact mul_nonneg ht.1 (vickrey_allocation_nonneg _ i)
-    linarith
+    linarith [(hβ i t ht).2 0 le_rfl,
+      Vickrey.mechanism.integral_utility_update_eq (halloc_dev i 0 le_rfl)
+        (hpay_dev i 0 le_rfl) t]
   have hpt : ∀ᵐ v ∂Measure.pi ν,
       socialWelfare v (x v) - W_eq ≤ ∑ i, Vickrey.mechanism.interimSliceUtil ν β i (v i) := by
     filter_upwards [hbox] with v hv
     rcases FirstPrice.singleItemFeasible_cases (hx_mem v hv) with hall0 | ⟨i₀, hi₀, hj0⟩
-    · have hsw : socialWelfare v (x v) = 0 := sum_eq_zero fun i _ => by rw [hall0 i, mul_zero]
-      have hsum_nonneg : 0 ≤ ∑ i, Vickrey.mechanism.interimSliceUtil ν β i (v i) :=
-        sum_nonneg fun i _ => hslice_nonneg i (hv i)
-      have hwel_nonneg : 0 ≤ W_eq := by
-        refine integral_nonneg_of_ae ?_
-        filter_upwards [hbox] with w hw
-        dsimp only [Pi.zero_apply]
-        exact sum_nonneg fun i _ => mul_nonneg (hw i).1 (vickrey_allocation_nonneg _ i)
-      linarith
-    · have hsw : socialWelfare v (x v) = v i₀ := by
-        rw [socialWelfare, sum_eq_single i₀
-          (fun j _ hj => by rw [hj0 j hj, mul_zero])
-          (fun h => absurd (Finset.mem_univ i₀) h), hi₀, mul_one]
-      have hae_w : ∀ᵐ w ∂Measure.pi ν,
-          v i₀ - Vickrey.mechanism.welfare w (fun j => β j (w j)) ≤
-            Vickrey.mechanism.utility i₀ (v i₀) (update (fun j => β j (w j)) i₀ (v i₀)) := by
-        filter_upwards [hbox] with w hw
-        have h1 := utility_truthful_ge (fun j => β j (w j)) i₀ (v i₀)
-        have h2 := highestOtherBid_le_welfare_of_noOverbidding (fun j => (hw j).1)
-          (fun j => hnob j (w j) (hw j)) i₀
-        linarith
-      have hint_w := integral_mono_ae ((integrable_const (v i₀)).sub hwel_int)
-        (hdev_int i₀ (v i₀) (hv i₀).1 (v i₀)) hae_w
+    · have hsw : socialWelfare v (x v) = 0 :=
+        sum_eq_zero fun i _ => mul_eq_zero_of_right _ (hall0 i)
+      have hwel_nn : 0 ≤ W_eq := integral_nonneg_of_ae <| hbox.mono fun _ hw =>
+        sum_nonneg fun i _ => mul_nonneg (hw i).1 (vickrey_allocation_nonneg _ i)
+      linarith [sum_nonneg fun i (_ : i ∈ univ) => hslice_nonneg i (hv i)]
+    · have hdev_i₀ : Integrable
+          (fun w => Vickrey.mechanism.utility i₀ (v i₀) (update (fun j => β j (w j)) i₀ (v i₀)))
+          (Measure.pi ν) :=
+        ((halloc_dev i₀ (v i₀) (hv i₀).1).const_mul (v i₀)).sub (hpay_dev i₀ (v i₀) (hv i₀).1)
+      have hint_w := integral_mono_ae ((integrable_const (v i₀)).sub hwel_int) hdev_i₀ <|
+        hbox.mono fun w hw => by
+          dsimp only [Pi.sub_apply]
+          linarith [utility_truthful_ge (fun j => β j (w j)) i₀ (v i₀),
+            highestOtherBid_le_welfare_of_noOverbidding (fun j => (hw j).1)
+              (fun j => hnob j (w j) (hw j)) i₀]
       dsimp only [Pi.sub_apply] at hint_w
       rw [integral_sub (integrable_const _) hwel_int, integral_const, probReal_univ, one_smul,
         Vickrey.mechanism.integral_utility_update_eq (halloc_dev i₀ (v i₀) (hv i₀).1)
           (hpay_dev i₀ (v i₀) (hv i₀).1) (v i₀)] at hint_w
-      have hbn := (hβ i₀ (v i₀) (hv i₀)).2 (v i₀) (hv i₀).1
-      have hi₀_le : Vickrey.mechanism.interimSliceUtil ν β i₀ (v i₀) ≤
-          ∑ i, Vickrey.mechanism.interimSliceUtil ν β i (v i) := by
-        rw [← add_sum_erase _ _ (Finset.mem_univ i₀)]
-        have hrest : 0 ≤ ∑ j ∈ univ.erase i₀, Vickrey.mechanism.interimSliceUtil ν β j (v j) :=
-          sum_nonneg fun j _ => hslice_nonneg j (hv j)
-        linarith
-      have hslice_i₀ := hslice_eq i₀ (hv i₀)
-      linarith
+      have hi₀_le := single_le_sum (fun j _ => hslice_nonneg j (hv j)) (Finset.mem_univ i₀)
+      linarith [socialWelfare_eq_of_eq_one v (x v) hi₀ hj0,
+        (hβ i₀ (v i₀) (hv i₀)).2 (v i₀) (hv i₀).1, hslice_eq i₀ (hv i₀)]
   have hmain := integral_mono_ae (hx_int.sub (integrable_const W_eq))
     (integrable_finsetSum _ fun i _ =>
       Vickrey.mechanism.interimSliceUtil_comp_integrable (hutil_eq i)) hpt
   dsimp only [Pi.sub_apply] at hmain
   rw [integral_sub hx_int (integrable_const W_eq), integral_const, probReal_univ, one_smul,
     integral_finsetSum _ fun i _ =>
-      Vickrey.mechanism.interimSliceUtil_comp_integrable (hutil_eq i)] at hmain
-  have hsum_slice : (∑ i, ∫ v, Vickrey.mechanism.interimSliceUtil ν β i (v i) ∂Measure.pi ν) =
-      ∫ v, ∑ i, Vickrey.mechanism.utility i (v i) (fun j => β j (v j)) ∂Measure.pi ν := by
-    rw [integral_finsetSum _ fun i _ => hutil_eq i]
-    exact sum_congr rfl fun i _ => Vickrey.mechanism.integral_interimSliceUtil_eq (hutil_eq i)
-  rw [hsum_slice] at hmain
+      Vickrey.mechanism.interimSliceUtil_comp_integrable (hutil_eq i),
+    sum_congr rfl fun i _ => Vickrey.mechanism.integral_interimSliceUtil_eq (hutil_eq i),
+    ← integral_finsetSum _ fun i _ => hutil_eq i] at hmain
   have hpay_nonneg :
-      0 ≤ ∫ w, ∑ i, Vickrey.mechanism.payment (fun j => β j (w j)) i ∂Measure.pi ν := by
-    refine integral_nonneg_of_ae ?_
-    filter_upwards [hbox] with w _
-    dsimp only [Pi.zero_apply]
-    exact sum_payment_nonneg_vickrey _
-  have hwel_decomp : W_eq =
-      (∫ v, ∑ i, Vickrey.mechanism.utility i (v i) (fun j => β j (v j)) ∂Measure.pi ν) +
-        ∫ w, ∑ i, Vickrey.mechanism.payment (fun j => β j (w j)) i ∂Measure.pi ν :=
-    Vickrey.mechanism.integral_welfare_eq_add_payment hutil_eq hpay_eq
-  linarith
+      0 ≤ ∫ w, ∑ i, Vickrey.mechanism.payment (fun j => β j (w j)) i ∂Measure.pi ν :=
+    integral_nonneg fun _ => sum_payment_nonneg_vickrey _
+  linarith [Vickrey.mechanism.integral_welfare_eq_add_payment hutil_eq hpay_eq]
 
 /-- **Necessity of no-overbidding in the second-price auction**: with two bidders of valuations
 `v 0 = 0` and `v 1 = 1`, the overbidding profile `b 0 = 2`, `b 1 = 0` is a pure Nash equilibrium of
@@ -1237,57 +995,34 @@ theorem exists_overbidding_isPureNash_welfare_zero :
         Vickrey.mechanism.welfare v (fun j => (b j : ℝ)) = 0 := by
   let v : Fin 2 → ℝ := fun i => if i = 0 then 0 else 1
   let b : Fin 2 → ℝ≥0 := fun i => if i = 0 then 2 else 0
-  let x : Fin 2 → ℝ := fun i => if i = 0 then 0 else 1
-  have hw0 : Wins (fun j : Fin 2 => (b j : ℝ)) 0 := by
-    intro j hj
-    fin_cases j
-    · exact absurd rfl hj
-    · simp [b]
-  have hlose : allocation (fun j : Fin 2 => (b j : ℝ)) 1 = 0 := by
-    rcases allocation_binary (fun j : Fin 2 => (b j : ℝ)) 1 with h0 | h1
-    · exact h0
-    · exact absurd ((allocation_eq_one_iff.1 h1).unique hw0) (by decide)
-  refine ⟨v, b, x, ?_, ?_, ?_, ?_, ?_⟩
-  · intro i
-    fin_cases i <;> simp [v]
-  · refine ⟨fun i => ?_, ?_⟩
-    · fin_cases i <;> simp [x]
-    · simp [Fin.sum_univ_two, x]
-  · simp [socialWelfare, Fin.sum_univ_two, v, x]
+  have hw0 : Wins (fun j : Fin 2 => (b j : ℝ)) 0 := fun j hj => by fin_cases j <;> simp_all [b]
+  have hlose : allocation (fun j : Fin 2 => (b j : ℝ)) 1 = 0 :=
+    (allocation_binary (fun j : Fin 2 => (b j : ℝ)) 1).resolve_right fun h1 =>
+      absurd ((allocation_eq_one_iff.1 h1).unique hw0) (by decide)
+  refine ⟨v, b, v, fun i => by fin_cases i <;> simp [v],
+    ⟨fun i => by fin_cases i <;> simp [v],
+      by simp [Fin.sum_univ_two, v]⟩,
+    by simp [socialWelfare, Fin.sum_univ_two, v], ?_, ?_⟩
   · intro i z
     fin_cases i
-    · have hob0 : highestOtherBid (fun j : Fin 2 => (b j : ℝ)) 0 = 0 := by
-        refine le_antisymm ?_ (highestOtherBid_nonneg _ _)
-        refine highestOtherBid_le_iff.2 ⟨le_rfl, fun j hj => ?_⟩
-        fin_cases j
-        · exact absurd rfl hj
-        · simp [b]
+    · have hob0 : highestOtherBid (fun j : Fin 2 => (b j : ℝ)) 0 = 0 :=
+        le_antisymm (highestOtherBid_le_iff.2 ⟨le_rfl, fun j hj => by
+          fin_cases j <;> simp_all [b]⟩) (highestOtherBid_nonneg _ _)
       dsimp [Mechanism.toCostGame]
       rw [Mechanism.coe_update_nnreal b 0 z]
-      simp only [Mechanism.utility, Vickrey.mechanism, v, Fin.isValue, ↓reduceIte,
-        zero_mul, zero_sub, neg_neg, highestOtherBid_update, hob0]
-      exact le_rfl
-    · have hob1 : highestOtherBid (fun j : Fin 2 => (b j : ℝ)) 1 = 2 := by
-        refine le_antisymm ?_ ?_
-        · refine highestOtherBid_le_iff.2 ⟨by norm_num, fun j hj => ?_⟩
-          fin_cases j
-          · simp [b]
-          · exact absurd rfl hj
-        · have hle := le_highestOtherBid (b := fun j : Fin 2 => (b j : ℝ))
-            (i := 1) (j := 0) (by decide)
-          simpa [b] using hle
+      simp [Mechanism.utility, Vickrey.mechanism, v, highestOtherBid_update, hob0]
+    · have hob1 : highestOtherBid (fun j : Fin 2 => (b j : ℝ)) 1 = 2 :=
+        le_antisymm
+          (highestOtherBid_le_iff.2 ⟨zero_le_two, fun j hj => by fin_cases j <;> simp_all [b]⟩)
+          (by simpa [b] using
+            le_highestOtherBid (b := fun j : Fin 2 => (b j : ℝ)) (i := 1) (j := 0) (by decide))
       dsimp [Mechanism.toCostGame]
       rw [Mechanism.coe_update_nnreal b 1 z]
       simp only [Mechanism.utility, Vickrey.mechanism, hlose, mul_zero, sub_self, neg_zero,
         v, Fin.isValue, one_ne_zero, ↓reduceIte, one_mul, highestOtherBid_update, hob1]
-      rcases allocation_binary (update (fun j : Fin 2 => (b j : ℝ)) 1 (z : ℝ)) 1 with h0 | h1
-      · rw [h0]
-        norm_num
-      · rw [h1]
-        norm_num
-  · rw [show Vickrey.mechanism.welfare v (fun j => (b j : ℝ)) = v 0 from
-      FirstPrice.sum_mul_allocation_eq_of_wins hw0]
-    rfl
+      obtain h | h := allocation_binary (update (fun j : Fin 2 => (b j : ℝ)) 1 (z : ℝ)) 1 <;>
+        simp [h]
+  · exact FirstPrice.sum_mul_allocation_eq_of_wins hw0
 
 end Smoothness
 

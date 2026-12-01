@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBound
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Encoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ZipFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.UnaryDivision
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
@@ -34,7 +34,8 @@ windows. Halving a number of steps in unary takes linear time.
 
 * `Turing.MultiTapeTM.Universal.Windowed.extract_inO`, `.restore_inO`: cutting and pasting.
 * `Turing.MultiTapeTM.Universal.Windowed.wstep_inO`: a windowed step.
-* `Turing.MultiTapeTM.Universal.Windowed.firstHalf_inO`, `.half_inO`: halving in unary.
+* `Turing.MultiTapeTM.Universal.Windowed.firstHalf_inO`: the first half of a number of steps
+  in unary.
 -/
 
 public section
@@ -188,45 +189,13 @@ theorem restore_inO :
 
 /-! ### Halving in unary -/
 
-/-- The transducer emitting a symbol on every other input symbol: from the first one on if
-started in `false`, from the second one on if started in `true`. -/
-private def halfT (start : Bool) : Transducer Bool Bool where
-  q₀ := start
-  step q _ := (!q, if q then [] else [true])
-  final _ := []
-  length_step_le q _ := by cases q <;> simp
-  length_final_le _ := by simp
-
-private lemma run_halfT (start : Bool) (n : ℕ) :
-    (halfT start).run false (List.replicate n true) = List.replicate (n - n / 2) true ∧
-      (halfT start).run true (List.replicate n true) = List.replicate (n / 2) true := by
-  induction n with
-  | zero => simp [halfT]
-  | succ n ih =>
-    have h₁ : (halfT start).step false true = (true, [true]) := rfl
-    have h₂ : (halfT start).step true true = (false, []) := rfl
-    rw [List.replicate_succ, Transducer.run_cons, Transducer.run_cons, h₁, h₂, ih.1, ih.2]
-    refine ⟨?_, ?_⟩
-    · rw [List.singleton_append, ← List.replicate_succ]
-      congr 1
-      omega
-    · rw [List.nil_append]
-      congr 1
-      omega
-
 /-- The first half of a number of steps, in unary, in linear time. -/
 theorem firstHalf_inO :
     ComputableInO firstHalf encUnary encUnary (fun n => (encUnary n).length)
       (fun n => (encUnary n).length) :=
-  (ComputableInO.of_linear (ComputableInDegree.of_transducer (halfT false) fun n =>
-    (run_halfT false n).1.symm))
-
-/-- Half a number of steps, rounded down, in unary, in linear time. -/
-theorem half_inO :
-    ComputableInO (· / 2) encUnary encUnary (fun n => (encUnary n).length)
-      (fun n => (encUnary n).length) :=
-  (ComputableInO.of_linear (ComputableInDegree.of_transducer (halfT true) fun n =>
-    (run_halfT true n).2.symm))
+  ((computableInO_unary_div_const one_le_two).comp ComputableInDegree.unary_succ.inO_one).mono 4
+    (fun n => by simp; omega) (fun n => by simp; omega) |>.of_enc_eq fun n =>
+      congrArg encUnary (by simp only [Function.comp_apply, firstHalf]; omega)
 
 /-! ### A windowed step -/
 

@@ -30,12 +30,16 @@ modules on non-vacuous concrete instances plus negative / boundary checks:
    `ogd_dynamic_regret_le_three_halves`, and `ogd_dynamic_regret_le_zinkevich` on `K = [-1, 1]`.
 2. **Adaptive OGD (`AdaGrad`)**: `clampProj` values and non-Pythagorean counterexample,
    `sum_div_sqrt_cumsum_le` at `ε = 0` with a zero prefix, `adaGradNorm_regret_le_optimal`,
-   `adaGradNorm_regret_le_sqrt`, and diagonal `adaGradBox_regret_le_optimal` on `Fin 2 → ℝ`
-   illustrating strict slack `√S₀ < √(2 * S₀)` on sparse gradients.
+   `adaGradNorm_regret_le_sqrt`, diagonal `adaGradBox_regret_le_optimal` on `Fin 2 → ℝ`
+   illustrating strict slack `√S₀ < √(2 * S₀)` on sparse gradients, and general diagonal AdaGrad
+   (`exists_isAdaptiveOMDStep_diag`, `adaGradDiag_regret_le_optimal`) on the non-box closed unit
+   ball in `EuclideanSpace ℝ (Fin 2)`.
 3. **Online mirror descent (`OnlineMirrorDescent`)**: Euclidean `bregmanDiv_sq_norm_half`,
    three-point identity, `isOMDStep_metricProjection_euclidean`, a negative check showing a
-   non-convex generator (`ψ x = -x ^ 2`) yields a negative Bregman divergence, and instantiations
-   of `omd_regret_le_const`, `omd_regret_le_tuned`, and `omd_regret_le_sqrt`.
+   non-convex generator (`ψ x = -x ^ 2`) yields a negative Bregman divergence, a negative check
+   for `IsAdaptiveOMDStep`, a witness exercising `omd_adaptive_regret_le` with time-varying mirror
+   maps, a `g = 0` skip round, dynamic comparators, and directional curvature (plus `T = 0`), and
+   instantiations of `omd_regret_le_const`, `omd_regret_le_tuned`, and `omd_regret_le_sqrt`.
 4. **Minimax lower bound (`OCOLowerBound`)**: Rademacher moments at `T = 2` via
    `Cslib.BitString`, `khintchine_rademacher_abs_sum`, and matching instantiations of BOTH
    `exists_oco_regret_ge` (`Ω(D * G * √T)`) — on a generic `CausalLearner`, the constant zero
@@ -202,6 +206,48 @@ example :
     (by norm_num) ?_
   simp [a]
 
+/-- General diagonal `AdaGrad` on a **non-box** closed convex domain: the closed Euclidean unit
+ball `B = closedBall 0 1 ⊆ EuclideanSpace ℝ (Fin 2)` has coordinate width `D = 2`. Using
+`exists_isAdaptiveOMDStep_diag` at `ε = 1` and sparse gradients `g = (1, 0)` yields a causal
+diagonal OMD trajectory satisfying `adaGradDiag_regret_le_optimal`. -/
+example (T : ℕ) :
+    let B : Set (EuclideanSpace ℝ (Fin 2)) := Metric.closedBall 0 1
+    let g : EuclideanSpace ℝ (Fin 2) := WithLp.toLp 2 fun i => if i = 0 then 1 else 0
+    let f : ℕ → EuclideanSpace ℝ (Fin 2) → ℝ := fun _ x => ⟪g, x⟫
+    ∃ x : ℕ → EuclideanSpace ℝ (Fin 2),
+      x 0 ∈ B ∧
+      ∀ u ∈ B,
+        ∑ t ∈ range T, (f t (x t) - f t u) ≤
+          √2 * 2 * (√(1 + (T : ℝ)) + 1) - 2 / √2 * 2 := by
+  intro B g f
+  have hne : B.Nonempty := ⟨0, Metric.mem_closedBall_self zero_le_one⟩
+  have hc : IsComplete B := Metric.isClosed_closedBall.isComplete
+  have hcvx : Convex ℝ B := convex_closedBall 0 1
+  have hD : ∀ a ∈ B, ∀ b ∈ B, ∀ i : Fin 2, |a i - b i| ≤ 2 := fun a ha b hb i => by
+    rw [Metric.mem_closedBall, dist_zero_right] at ha hb
+    have hnorm : ‖a - b‖ ≤ 2 := (norm_sub_le a b).trans (by linarith)
+    have hcoord : |a i - b i| ≤ ‖a - b‖ := by
+      simpa only [PiLp.sub_apply, Real.norm_eq_abs] using PiLp.norm_apply_le (a - b) i
+    exact hcoord.trans hnorm
+  let w : ℕ → Fin 2 → ℝ := fun t i =>
+    √(1 + ∑ _k ∈ range (t + 1), (g i) ^ 2) / (2 / √2)
+  have hw_pos : ∀ t i, 0 < w t i := fun t i => by
+    dsimp only [w]
+    have hsum : 0 ≤ ∑ _k ∈ range (t + 1), (g i) ^ 2 := sum_nonneg fun _ _ => sq_nonneg _
+    exact div_pos (sqrt_pos.mpr (by linarith)) (div_pos two_pos (sqrt_pos.mpr two_pos))
+  let x : ℕ → EuclideanSpace ℝ (Fin 2) := fun t =>
+    Nat.rec 0 (fun k xk => (exists_isAdaptiveOMDStep_diag hne hc hcvx (hw_pos k) g xk).choose) t
+  have hxstep : ∀ t, IsAdaptiveOMDStep B (fun z => WithLp.toLp 2 fun i => w t i * z i) g
+      (x t) (x (t + 1)) := fun t =>
+    (exists_isAdaptiveOMDStep_diag hne hc hcvx (hw_pos t) g (x t)).choose_spec
+  refine ⟨x, Metric.mem_closedBall_self zero_le_one, fun u hu => ?_⟩
+  have h := adaGradDiag_regret_le_optimal (K := B) (D := 2) (ε := 1) two_pos hD zero_le_one
+    (f := f) (grad := fun _ _ => g) (x := x) (Metric.mem_closedBall_self zero_le_one) hu T
+    (fun t _ => hxstep t)
+    (fun _ _ a _ b _ => le_of_eq (by dsimp only [f]; rw [inner_sub_right]; ring))
+  refine h.trans_eq ?_
+  simp [g, Fin.sum_univ_two]
+
 /-! ### Bregman divergence & Online Mirror Descent (`OnlineMirrorDescent`) -/
 
 example (x y : ℝ) :
@@ -221,6 +267,83 @@ divergence, showing why convexity of `ψ` is required for nonnegativity. -/
 example : bregmanDiv (fun x : ℝ => -(x ^ 2)) (fun x : ℝ => -2 * x) 1 0 < 0 := by
   simp only [bregmanDiv, real_inner_eq]
   norm_num
+
+/-- Negative check: staying at `0` for `g = -1`, `gradψ = id` on `[-1, 1]` violates
+`IsAdaptiveOMDStep`. -/
+example : ¬ IsAdaptiveOMDStep K id (-1 : ℝ) 0 0 := fun h => by
+  have h1 := h.2 1 (by norm_num)
+  simp only [id_eq, sub_zero, add_zero, real_inner_eq] at h1
+  norm_num at h1
+
+/-- Non-vacuous witness for `omd_adaptive_regret_le` exercising all generalized features together:
+time-varying mirror maps (`ψ 0 = 0` on a `g = 0` skip round, `ψ 1 z = z ^ 2 / 2` on round `1`),
+dynamic comparators (`u 0 = 0`, `u 1 = 1`), and nonzero directional curvature
+(`μ 1 u x = (u - x) ^ 2 / 2`). -/
+example :
+    let ψ : ℕ → ℝ → ℝ := fun t z => if t = 0 then 0 else ‖z‖ ^ 2 / 2
+    let gradψ : ℕ → ℝ → ℝ := fun t z => if t = 0 then 0 else z
+    let dual : ℕ → ℝ → ℝ := fun t a => if t = 0 then 0 else ‖a‖
+    let μ : ℕ → ℝ → ℝ → ℝ := fun t v y => if t = 0 then 0 else ‖v - y‖ ^ 2 / 2
+    let f : ℕ → ℝ → ℝ := fun t z => if t = 0 then 0 else (z - 1) ^ 2 / 2
+    let g : ℕ → ℝ := fun t => if t = 0 then 0 else -1
+    let x : ℕ → ℝ := fun t => if t ≤ 1 then 0 else 1
+    let u : ℕ → ℝ := fun t => if t = 0 then 0 else 1
+    ∑ t ∈ range 2, (f t (x t) - f t (u t)) ≤
+      bregmanDiv (ψ 0) (gradψ 0) (u 0) (x 0) +
+        ∑ t ∈ range (2 - 1),
+          (bregmanDiv (ψ (t + 1)) (gradψ (t + 1)) (u (t + 1)) (x (t + 1)) -
+            bregmanDiv (ψ t) (gradψ t) (u t) (x (t + 1))) -
+        ∑ t ∈ range 2, μ t (u t) (x t) +
+        (1 / 2) * ∑ t ∈ range 2, (dual t (g t)) ^ 2 := by
+  intro ψ gradψ dual μ f g x u
+  let primal : ℕ → ℝ → ℝ := fun t v => if t = 0 then 0 else ‖v‖
+  refine omd_adaptive_regret_le (K := K) (ψ := ψ) (gradψ := gradψ) (primal := primal)
+    (dual := dual) (μ := μ) (f := f) (g := g) (x := x) (u := u) 2
+    (fun t _ => by dsimp only [u]; split_ifs <;> norm_num)
+    (fun h => absurd h (by decide))
+    (fun _ => by
+      simp only [Nat.reduceSub, ψ, gradψ, u, x, one_ne_zero, ↓reduceIte,
+        show ¬ (2 : ℕ) ≤ 1 by decide, bregmanDiv_self, le_rfl])
+    (fun t ht => by
+      interval_cases t
+      · simp [g, dual, primal]
+      · simp [g, x, dual, primal])
+    (fun t ht => by
+      interval_cases t
+      · simp [ψ, gradψ, primal, bregmanDiv]
+      · simp [ψ, gradψ, primal, x, bregmanDiv])
+    (fun t ht => by
+      interval_cases t
+      · exact ⟨by simp [x], fun v _ => by simp [g, gradψ]⟩
+      · refine ⟨by simp [x], fun v hv => ?_⟩
+        simp only [g, gradψ, x, one_ne_zero, ↓reduceIte, show ¬ (2 : ℕ) ≤ 1 by decide,
+          sub_zero, neg_add_cancel, inner_zero_left, le_refl])
+    (fun t ht => by
+      interval_cases t
+      · simp [f, g, μ]
+      · simp only [f, g, x, u, μ, one_ne_zero, ↓reduceIte, le_rfl, real_inner_eq,
+          Real.norm_eq_abs]
+        norm_num)
+
+/-- Boundary check: `omd_adaptive_regret_le` handles `T = 0` cleanly. -/
+example :
+    ∑ _t ∈ range 0, ((0 : ℝ) - 0) ≤
+      bregmanDiv (fun z : ℝ => ‖z‖ ^ 2 / 2) id 0 0 +
+        ∑ _t ∈ range (0 - 1), (0 - 0 : ℝ) - ∑ _t ∈ range 0, (0 : ℝ) +
+        (1 / 2) * ∑ _t ∈ range 0, (‖(0 : ℝ)‖) ^ 2 :=
+  omd_adaptive_regret_le (K := K) (ψ := fun (_ : ℕ) (z : ℝ) => ‖z‖ ^ 2 / 2)
+    (gradψ := fun (_ : ℕ) => (id : ℝ → ℝ))
+    (primal := fun (_ : ℕ) => (norm : ℝ → ℝ)) (dual := fun (_ : ℕ) => (norm : ℝ → ℝ))
+    (μ := fun (_ : ℕ) (_ _ : ℝ) => (0 : ℝ))
+    (f := fun (_ : ℕ) (_ : ℝ) => (0 : ℝ)) (g := fun (_ : ℕ) => (0 : ℝ))
+    (x := fun (_ : ℕ) => (0 : ℝ)) (u := fun (_ : ℕ) => (0 : ℝ)) 0
+    (fun _ h => absurd h (Nat.not_lt_zero _))
+    (fun _ => by simp)
+    (fun h => absurd h (lt_irrefl 0))
+    (fun _ h => absurd h (Nat.not_lt_zero _))
+    (fun _ h => absurd h (Nat.not_lt_zero _))
+    (fun _ h => absurd h (Nat.not_lt_zero _))
+    (fun _ h => absurd h (Nat.not_lt_zero _))
 
 /-- Euclidean OMD with `metricProjection K` satisfies `IsOMDStep` and the horizon-tuned bound
 `G * √(2 * B * T / μ) = G * D * √T` at `μ = 1`, `B = 2 = D ^ 2 / 2`, `D = 2`, `G = 1`. -/

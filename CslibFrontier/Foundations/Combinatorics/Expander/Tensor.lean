@@ -59,11 +59,12 @@ variable {V D V' D' : Type*}
 variable (G : RotationMap V D) (H : RotationMap V' D')
 
 /-- Execute a tensor rotation with one call to each component, retaining both return labels. -/
-def tensorRot (rotate : V × D → V × D) (other : V' × D' → V' × D')
-    (p : (V × V') × (D × D')) : (V × V') × (D × D') :=
-  let first := rotate (p.1.1, p.2.1)
-  let second := other (p.1.2, p.2.2)
-  ((first.1, second.1), (first.2, second.2))
+def tensorRot (rotate : V × D → V × D) (other : V' × D' → V' × D') :
+    (V × V') × (D × D') → (V × V') × (D × D') :=
+  Function.uncurry fun v i =>
+    let first := rotate (v.1, i.1)
+    let second := other (v.2, i.2)
+    ((first.1, second.1), (first.2, second.2))
 
 /-- The **tensor product** `G ⊗ H`
 [Reingold, Vadhan and Wigderson, Section 2.3][ReingoldVadhanWigderson2002]: the multigraph on
@@ -72,7 +73,7 @@ the edge `i'` of `H` at `v'` at the same time. -/
 @[reducible]
 def tensor : RotationMap (V × V') (D × D') where
   rot := tensorRot G.rot H.rot
-  rot_involutive p := by simp [tensorRot]
+  rot_involutive := fun ⟨_, _⟩ => by simp [tensorRot]
 
 /-- The rotation map of `G ⊗ H` applies those of `G` and of `H` side by side. -/
 @[simp]

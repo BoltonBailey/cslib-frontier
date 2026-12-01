@@ -66,9 +66,8 @@ private abbrev fcBucket (c : (ℕ × ℕ) × ℕ) : ℕ := c.1.1
 theorem fits_wOffQ_add_three_of_itemWords {U V w N m : ℕ} (hw : 0 < w)
     (hfit : Fits w (4 + compactedItemWords U V w N m)) :
     Fits w (wOffQ (quotientBits U N) (valBits V) w m + 3) := by
-  have heq := compactedItemWords_eq_wOffQ_add (U := U) (V := V) (N := N) (m := m) hw
   refine hfit.of_le ?_
-  rw [heq]
+  rw [compactedItemWords_eq_wOffQ_add hw]
   split_ifs <;> omega
 
 /-- Evaluate `compactedItemWords U V w N (n + 1) - compactedItemWords U V w N n` (`∈ {0, 1, 2}`)
@@ -84,25 +83,20 @@ def compGrowDeltaGenProg : CompParams × ℕ → Memory.Prog ℕ
     (Memory.spec 0).clientResult s (compGrowDeltaGenProg (mkCompParams U V w N, n)) =
       compactedItemWords U V w N (n + 1) - compactedItemWords U V w N n := by
   dsimp only [compGrowDeltaGenProg]
-  rw [prog_clientResult_bind, clientResult_compItemWordsGenProg hw,
-    clientState_compItemWordsGenProg, prog_clientResult_bind,
-    clientResult_compItemWordsGenProg hw, clientState_compItemWordsGenProg,
-    prog_clientResult_pure]
+  simp only [client_simps, StateTransitionSpec.clientState, clientResult_compItemWordsGenProg hw,
+    runClient_state_compItemWordsGenProg]
 
 theorem clientState_compGrowDeltaGenProg (d : CompParams × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (compGrowDeltaGenProg d) = s := by
   rcases d with ⟨cp, n⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compGrowDeltaGenProg]
-  simp only [prog_runClient_state_bind, StateTransitionSpec.clientState,
-    runClient_state_compItemWordsGenProg, prog_runClient_state_pure]
+  simp [StateTransitionSpec.clientState, compGrowDeltaGenProg,
+    runClient_state_compItemWordsGenProg]
 
 @[simp] theorem memoryCost_compGrowDeltaGenProg (d : CompParams × ℕ) (s : Memory.State) :
     memoryCost (compGrowDeltaGenProg d) s = 0 := by
   rcases d with ⟨cp, n⟩
-  dsimp only [compGrowDeltaGenProg]
-  simp only [Realization.memoryCost_bind', memoryCost_compItemWordsGenProg,
-    runClient_state_compItemWordsGenProg, memoryCost_pure, zero_add]
+  simp [compGrowDeltaGenProg, memoryCost_compItemWordsGenProg,
+    runClient_state_compItemWordsGenProg]
 
 /-- Precondition for `compGrowDeltaGenProg`. -/
 @[expose] def CompGrowDeltaPre (w : ℕ) : CompParams × ℕ → Memory.State → Prop
@@ -135,11 +129,9 @@ theorem realizesBounded_compGrowDeltaGen :
 theorem validProg_compGrowDeltaGen {w : ℕ} (d : CompParams × ℕ) (s : Memory.State) :
     ValidProg w 0 s (compGrowDeltaGenProg d) := by
   rcases d with ⟨cp, n⟩
-  dsimp only [compGrowDeltaGenProg]
   refine validProg_bind (validProg_compItemWordsGen _ s) ?_
   rw [clientState_compItemWordsGenProg]
-  refine validProg_bind (validProg_compItemWordsGen _ s) ?_
-  exact validProg_pure _
+  exact validProg_bind (validProg_compItemWordsGen _ s) (validProg_pure _)
 
 /-- Evaluate `compactedItemWords U V w N n - compactedItemWords U V w N (n - 1)` (`∈ {0, 1, 2}`)
 overflow-free in `Memory.Prog` (`¬ReadsWidth`). -/
@@ -154,25 +146,20 @@ def compShrinkDeltaGenProg : CompParams × ℕ → Memory.Prog ℕ
     (Memory.spec 0).clientResult s (compShrinkDeltaGenProg (mkCompParams U V w N, n)) =
       compactedItemWords U V w N n - compactedItemWords U V w N (n - 1) := by
   dsimp only [compShrinkDeltaGenProg]
-  rw [prog_clientResult_bind, clientResult_compItemWordsGenProg hw,
-    clientState_compItemWordsGenProg, prog_clientResult_bind,
-    clientResult_compItemWordsGenProg hw, clientState_compItemWordsGenProg,
-    prog_clientResult_pure]
+  simp only [client_simps, StateTransitionSpec.clientState, clientResult_compItemWordsGenProg hw,
+    runClient_state_compItemWordsGenProg]
 
 theorem clientState_compShrinkDeltaGenProg (d : CompParams × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (compShrinkDeltaGenProg d) = s := by
   rcases d with ⟨cp, n⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compShrinkDeltaGenProg]
-  simp only [prog_runClient_state_bind, StateTransitionSpec.clientState,
-    runClient_state_compItemWordsGenProg, prog_runClient_state_pure]
+  simp [StateTransitionSpec.clientState, compShrinkDeltaGenProg,
+    runClient_state_compItemWordsGenProg]
 
 @[simp] theorem memoryCost_compShrinkDeltaGenProg (d : CompParams × ℕ) (s : Memory.State) :
     memoryCost (compShrinkDeltaGenProg d) s = 0 := by
   rcases d with ⟨cp, n⟩
-  dsimp only [compShrinkDeltaGenProg]
-  simp only [Realization.memoryCost_bind', memoryCost_compItemWordsGenProg,
-    runClient_state_compItemWordsGenProg, memoryCost_pure, zero_add]
+  simp [compShrinkDeltaGenProg, memoryCost_compItemWordsGenProg,
+    runClient_state_compItemWordsGenProg]
 
 /-- Precondition for `compShrinkDeltaGenProg`. -/
 @[expose] def CompShrinkDeltaPre (w : ℕ) : CompParams × ℕ → Memory.State → Prop
@@ -205,11 +192,9 @@ theorem realizesBounded_compShrinkDeltaGen :
 theorem validProg_compShrinkDeltaGen {w : ℕ} (d : CompParams × ℕ) (s : Memory.State) :
     ValidProg w 0 s (compShrinkDeltaGenProg d) := by
   rcases d with ⟨cp, n⟩
-  dsimp only [compShrinkDeltaGenProg]
   refine validProg_bind (validProg_compItemWordsGen _ s) ?_
   rw [clientState_compItemWordsGenProg]
-  refine validProg_bind (validProg_compItemWordsGen _ s) ?_
-  exact validProg_pure _
+  exact validProg_bind (validProg_compItemWordsGen _ s) (validProg_pure _)
 
 /-- Shared Feistel `(b, q, m)` coordinate extractor from `(u, h_q)` (`¬ReadsWidth`). -/
 def compFeistelCoordsProg : CompParams × (ℕ × ℕ) → Memory.Prog ((ℕ × ℕ) × ℕ)
@@ -228,7 +213,7 @@ theorem clientResult_compFeistelCoordsProg (U V w N u h_q : ℕ) (s : Memory.Sta
         (compFeistelCoordsProg (mkCompParams U V w N, (u, h_q))) =
       ((feistelBucket (bucketBits N) (fun _ => h_q) u, keyQuotient (bucketBits N) u),
         h_q >>> bucketBits N) := by
-  dsimp only [compFeistelCoordsProg, cpBucketBits_mk, cpBucketMask_mk]
+  dsimp only [compFeistelCoordsProg, succinct_param_simps]
   simp only [pure_bind, prog_clientResult_pure]
   rw [and_mask_xor_eq_feistelBucket (bucketBits N) u h_q, Nat.shiftRight_eq_div_pow]
   rfl
@@ -254,10 +239,8 @@ theorem realizesBounded_compFeistelCoords :
       CompFeistelCoordsPre (fun _ _ => 0) := by
   realize
   rcases d with ⟨cp, ⟨u, h_q⟩⟩
-  obtain ⟨hu, hhq, _, hmask⟩ := h
-  refine Nat.xor_lt_two_pow ?_ ?_
-  · exact lt_of_le_of_lt Nat.and_le_right hmask
-  · exact lt_of_le_of_lt Nat.and_le_right hmask
+  exact Nat.xor_lt_two_pow (Nat.and_le_right.trans_lt h.2.2.2)
+    (Nat.and_le_right.trans_lt h.2.2.2)
 
 theorem validProg_compFeistelCoords {w : ℕ} (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
     ValidProg w 0 s (compFeistelCoordsProg d) := by
@@ -270,16 +253,8 @@ theorem fits_compFeistelCoords {U V w N u h_q metaBase : ℕ} {s : Memory.State}
     (hu : Fits w u) (hhq : h_q < 2 ^ totalMicroBits N) :
     CompFeistelCoordsPre w (mkCompParams U V w N, (u, h_q)) s := by
   have hcp := fits_mkCompParams (U := U) (V := V) (w := w) (N := N) hw hnU hU hV hfit_off
-  have hmicro_le_w : totalMicroBits N ≤ w := by
-    have htot_le : totalMicroBuckets N ≤ max N 1 := totalMicroBuckets_le N
-    have hmax_lt : max N 1 < 2 ^ w := max_n_one_lt_two_pow_w hw hnU hU
-    have hpow : 2 ^ totalMicroBits N ≤ max N 1 := htot_le
-    by_contra hgt
-    have hgt' : w < totalMicroBits N := Nat.lt_of_not_ge hgt
-    have := Nat.pow_le_pow_right two_pos (Nat.succ_le_of_lt hgt')
-    have : 2 ^ w < 2 ^ (w + 1) := Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self w)
-    omega
-  exact ⟨hu, lt_of_lt_of_le hhq (Nat.pow_le_pow_right two_pos hmicro_le_w),
+  have hpow : 2 ^ totalMicroBits N ≤ max N 1 := totalMicroBuckets_le N
+  exact ⟨hu, hhq.trans (hpow.trans_lt (max_n_one_lt_two_pow_w hw hnU hU)),
     hcp ⟨20, by decide⟩, hcp ⟨21, by decide⟩⟩
 
 

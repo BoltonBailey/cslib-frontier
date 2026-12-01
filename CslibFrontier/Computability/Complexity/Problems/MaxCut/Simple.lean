@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph
 public import CslibFrontier.Computability.Complexity.Problems.NAEThreeSAT
 public import Mathlib.Combinatorics.SimpleGraph.Density
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.Complexity.Reduction.Guard
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -131,7 +132,7 @@ theorem card_interedges_eq_length (G : Graph) (S : Finset ℕ) {l : List (ℕ ×
     List.mem_toFinset, hmem]
   constructor
   · rintro ⟨u, v, ⟨hu, hv, huv⟩, rfl, rfl⟩
-    exact ⟨u.2, v.2, huv, hu, hv⟩
+    exact ⟨u.property, v.property, huv, hu, hv⟩
   · rintro ⟨ha, hb, hab, haS, hbS⟩
     exact ⟨⟨a, ha⟩, ⟨b, hb⟩, ⟨haS, hbS, hab⟩, rfl, rfl⟩
 
@@ -144,10 +145,10 @@ theorem mem_SimpleMaxCut_iff {x : SimpleMaxCutInstance} :
   · rintro ⟨T, hT⟩
     refine ⟨T.map (Function.Embedding.subtype _), fun v hv => ?_, ?_⟩
     · obtain ⟨u, -, rfl⟩ := Finset.mem_map.1 hv
-      exact u.2
+      exact u.property
     · have hT' : (T.map (Function.Embedding.subtype _)).subtype (· ∈ x.graph.vertices) = T := by
         ext u
-        simp [u.2]
+        simp [u.property]
       rwa [hT']
   · rintro ⟨S, -, hS⟩
     exact ⟨_, hS⟩
@@ -222,12 +223,8 @@ theorem card_interedges_eq_crossCount (G : Graph) (S : Finset ℕ)
     (hnd : (orientations G.edges).Nodup) (hV : ∀ e ∈ G.edges, e.1 ∈ G.vertices ∧ e.2 ∈ G.vertices) :
     (G.induced.interedges (S.subtype (· ∈ G.vertices))
       (S.subtype (· ∈ G.vertices))ᶜ).card = crossCount G.edges fun v => decide (v ∈ S) := by
-  have hloop : ∀ e ∈ G.edges, e.1 ≠ e.2 := by
-    intro e he heq
-    have := (List.nodup_flatMap.1 hnd).1 e he
-    simp only [List.nodup_cons, List.mem_singleton, List.not_mem_nil, not_false_eq_true,
-      List.nodup_nil, and_self, and_true] at this
-    exact this (Prod.ext heq heq.symm)
+  have hloop : ∀ e ∈ G.edges, e.1 ≠ e.2 := fun e he heq =>
+    List.pairwise_pair.1 ((List.nodup_flatMap.1 hnd).1 e he) (Prod.ext heq heq.symm)
   rw [card_interedges_eq_length G S
     (l := (orientations G.edges).filter fun p => decide (p.1 ∈ S) && !decide (p.2 ∈ S))
     (hnd.filter _) fun p => ?_]
@@ -243,11 +240,9 @@ theorem card_interedges_eq_crossCount (G : Graph) (S : Finset ℕ)
       List.not_mem_nil, or_false, Bool.and_eq_true, decide_eq_true_eq,
       Bool.not_eq_true', decide_eq_false_iff_not, Graph.toSimpleGraph_adj]
     constructor
-    · rintro ⟨⟨e, he, hp | hp⟩, h1, h2⟩
-      · subst hp
-        exact ⟨(hV _ he).1, (hV _ he).2, ⟨hloop _ he, Or.inl he⟩, h1, h2⟩
-      · subst hp
-        exact ⟨(hV e he).2, (hV e he).1, ⟨(hloop e he).symm, Or.inr (by simpa using he)⟩,
+    · rintro ⟨⟨e, he, rfl | rfl⟩, h1, h2⟩
+      · exact ⟨(hV _ he).1, (hV _ he).2, ⟨hloop _ he, Or.inl he⟩, h1, h2⟩
+      · exact ⟨(hV e he).2, (hV e he).1, ⟨(hloop e he).symm, Or.inr (by simpa using he)⟩,
           h1, h2⟩
     · rintro ⟨-, -, ⟨-, hp | hp⟩, h1, h2⟩
       · exact ⟨⟨p, hp, Or.inl rfl⟩, h1, h2⟩
@@ -296,10 +291,7 @@ private theorem crossCount_subdivide (E : List (ℕ × ℕ)) (side : ℕ → Boo
 private theorem crossCount_pathEdges_le (e : ℕ × ℕ) (k : ℕ) (side : ℕ → Bool) :
     crossCount (pathEdges e k) side ≤ 2 + crossCount [(2 * e.1, 2 * e.2)] side := by
   simp only [crossCount, pathEdges, List.countP_cons, List.countP_nil]
-  generalize side (2 * e.1) = a
-  generalize side (4 * k + 1) = b
-  generalize side (4 * k + 3) = c
-  generalize side (2 * e.2) = d
+  generalize side (2 * e.1) = a, side (4 * k + 1) = b, side (4 * k + 3) = c, side (2 * e.2) = d
   revert a b c d
   decide
 
@@ -307,13 +299,10 @@ private theorem crossCount_pathEdges_le (e : ℕ × ℕ) (k : ℕ) (side : ℕ �
 theorem crossCount_eq_sum_range (E : List (ℕ × ℕ)) (side : ℕ → Bool) :
     crossCount E side =
       ((List.range E.length).map fun k => crossCount [E.getD k (0, 0)] side).sum := by
-  conv_lhs => rw [← List.map_getD_range E (0, 0)]
   unfold crossCount
-  rw [List.countP_map]
-  induction List.range E.length with
-  | nil => rfl
-  | cons k l ih => simp only [List.countP_cons, List.map_cons, List.sum_cons, ih,
-      Function.comp_apply, List.countP_nil]; omega
+  conv_lhs => rw [← List.map_getD_range E (0, 0), List.countP_map]
+  simp only [List.countP_singleton]
+  simp only [List.countP_eq_length_filter, List.length_filter_eq_sum, Function.comp_def]
 
 /-- **Correctness of subdivision.** The subdivided graph has a cut of `2 * E.length + K` edges
 exactly when the multigraph `E` has a cut of `K` edges. -/
@@ -492,9 +481,6 @@ theorem exists_le_crossCount_formulaEdges_iff {φ : CNF ℕ} (hφ : ∀ c ∈ φ
 
 /-! ### Polynomial time -/
 
-/-- Multigraph edge lists, such as `formulaEdges φ`, as framed lists of binary pairs. -/
-abbrev encEdgeList : List (ℕ × ℕ) ↪ List Bool := encList (encPair encNat encNat)
-
 private theorem computableInPolyTime_literalVertex :
     ComputableInPolyTime literalVertex (encPair encNat encBool) encNat := by
   unfold literalVertex
@@ -562,10 +548,9 @@ theorem toSimpleMaxCut_mem_iff {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length = 3)
 subdivided into three. -/
 theorem length_edges_toSimpleMaxCut (φ : CNF ℕ) :
     (toSimpleMaxCut φ).graph.edges.length = 18 * φ.length := by
-  simp only [toSimpleMaxCut, SimpleMaxCut.subdivide, SimpleMaxCut.subdivisionEdges,
-    SimpleMaxCut.pathEdges, List.length_flatMap, List.length_cons, List.length_nil,
-    List.map_const', List.sum_replicate, List.length_range, smul_eq_mul,
-    SimpleMaxCut.length_formulaEdges]
+  simp only [toSimpleMaxCut, SimpleMaxCut.subdivide, SimpleMaxCut.subdivisionEdges]
+  rw [List.length_flatMap_of_forall_length_eq (k := 3) (fun _ _ => rfl),
+    List.length_range, SimpleMaxCut.length_formulaEdges]
   ring
 
 /-- The reduction `toSimpleMaxCut` is polynomial-time. -/
@@ -580,7 +565,7 @@ theorem empty_not_mem_SimpleMaxCut : (⟨⟨[], []⟩, 1⟩ : SimpleMaxCutInstan
   rintro ⟨S, hS⟩
   have : (Graph.induced ⟨[], []⟩).interedges S Sᶜ = ∅ := by
     ext ⟨u, -⟩
-    exact absurd u.2 (List.not_mem_nil)
+    exact absurd u.property (List.not_mem_nil)
   simp [this] at hS
 
 /-- `NAEEUThreeSAT` reduces to `SimpleMaxCut` in polynomial time; malformed formulas map to an
@@ -590,11 +575,7 @@ theorem polyTimeReducible_NAEEUThreeSAT_SimpleMaxCut :
   refine .of_guard _ EUThreeSAT.computableInPolyTime_syntaxCheck
     computableInPolyTime_toSimpleMaxCut empty_not_mem_SimpleMaxCut fun φ => ?_
   rw [EUThreeSAT.syntaxCheck_iff]
-  constructor
-  · rintro ⟨h, hs⟩
-    exact ⟨h, (toSimpleMaxCut_mem_iff fun c hc => (h c hc).1).2 hs⟩
-  · rintro ⟨h, hs⟩
-    exact ⟨h, (toSimpleMaxCut_mem_iff fun c hc => (h c hc).1).1 hs⟩
+  exact and_congr_right fun h => (toSimpleMaxCut_mem_iff fun c hc => (h c hc).1).symm
 
 /-- `SimpleMaxCut` is `NP`-hard. -/
 theorem SimpleMaxCut_npHard : NPHard encSimpleMaxCut SimpleMaxCut :=

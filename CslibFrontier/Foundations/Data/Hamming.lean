@@ -11,6 +11,7 @@ public import Cslib.Init
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Data.Finset.Density
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
@@ -111,15 +112,12 @@ theorem exists_hammingDist_le_and_hammingDist_le {x y : ∀ i, β i} {r s : ℕ}
 theorem hammingDist_eq_one_iff {x y : ∀ i, β i} :
     hammingDist x y = 1 ↔ ∃ i, x i ≠ y i ∧ ∀ j, j ≠ i → x j = y j := by
   rw [hammingDist, card_eq_one]
-  constructor
+  refine ⟨?_, fun ⟨i, hi, h⟩ => ⟨i, Finset.ext fun j => ?_⟩⟩
   · rintro ⟨i, hi⟩
     have hmem (j : ι) : x j ≠ y j ↔ j = i := by simpa using Finset.ext_iff.1 hi j
     exact ⟨i, (hmem i).2 rfl, fun j hj => not_not.1 fun h => hj ((hmem j).1 h)⟩
-  · rintro ⟨i, hi, h⟩
-    refine ⟨i, Finset.ext fun j => ?_⟩
-    by_cases hj : j = i
-    · subst hj
-      simpa using hi
+  · by_cases hj : j = i
+    · simpa [hj] using hi
     · simpa [hj] using h j hj
 
 /-- Changing one coordinate to a new value moves to Hamming distance one. -/
@@ -132,12 +130,10 @@ the `i`-th coordinate of the first to that of the second gives the second. -/
 theorem update_eq_of_hammingDist_le_one [DecidableEq ι] {x y : ∀ i, β i}
     (h : hammingDist x y ≤ 1) {i : ι} (hi : x i ≠ y i) : update x i (y i) = y := by
   funext j
-  by_cases hj : j = i
-  · subst hj
-    exact update_self _ _ _
+  rcases eq_or_ne j i with rfl | hj
+  · exact update_self _ _ _
   · rw [update_of_ne hj]
-    by_contra hne
-    exact hj (card_le_one.1 h j (by simpa using hne) i (by simpa using hi))
+    exact not_ne_iff.1 fun hne => hj (card_le_one.1 h j (by simpa using hne) i (by simpa using hi))
 
 /-- Two Boolean functions at Hamming distance at most one that differ at `i` differ only at `i`:
 the second is the first with its `i`-th bit flipped. -/
@@ -150,16 +146,12 @@ that coordinate. -/
 theorem hammingDist_update_update [DecidableEq ι] (x y : ∀ i, β i) (i : ι) (a b : β i) :
     hammingDist (update x i a) (update y i b) + (if x i ≠ y i then 1 else 0) =
       hammingDist x y + (if a ≠ b then 1 else 0) := by
-  have h (u v : ∀ i, β i) : hammingDist u v =
-      (if u i ≠ v i then 1 else 0) + ∑ j ∈ univ.erase i, if u j ≠ v j then 1 else 0 := by
-    rw [hammingDist, card_filter]
-    exact (add_sum_erase _ _ (mem_univ i)).symm
-  have hrest : ∑ j ∈ univ.erase i, (if update x i a j ≠ update y i b j then 1 else 0) =
-      ∑ j ∈ univ.erase i, if x j ≠ y j then 1 else 0 :=
-    sum_congr rfl fun j hj => by
-      rw [update_of_ne (ne_of_mem_erase hj), update_of_ne (ne_of_mem_erase hj)]
-  rw [h (update x i a) (update y i b), h x y, hrest, update_self, update_self]
-  ring
+  simp only [hammingDist, card_filter]
+  rw [sum_apply_update_of_mem (mem_univ i)
+      (fun j v => if v ≠ update y i b j then (1 : ℕ) else 0), update_self,
+    sum_apply_update_of_notMem (notMem_erase i univ) (fun j v => if x j ≠ v then 1 else 0),
+    ← add_sum_erase _ (fun j => if x j ≠ y j then 1 else 0) (mem_univ i)]
+  ac_rfl
 
 /-- The pairs of `A × B` at Hamming distance one: the edges of the Hamming graph between `A` and
 `B`. -/
@@ -177,9 +169,9 @@ is in `B`, and they are at Hamming distance one. -/
 /-- There are as many edges from `A` to `B` as from `B` to `A`. -/
 theorem card_hammingEdges_comm (A B : Finset (∀ i, β i)) :
     #(hammingEdges A B) = #(hammingEdges B A) :=
-  card_bij (fun e _ => e.swap) (fun e he => by simp_all [hammingDist_comm])
-    (fun _ _ _ _ h => Prod.swap_injective h)
-    fun e he => ⟨e.swap, by simp_all [hammingDist_comm]⟩
+  card_equiv (Equiv.prodComm _ _) fun e => by
+    simp only [mem_hammingEdges, Equiv.prodComm_apply, Prod.fst_swap, Prod.snd_swap]
+    rw [hammingDist_comm e.2 e.1, and_left_comm]
 
 /-- Splitting `B` splits the edges. -/
 theorem card_hammingEdges_filter_add_card_hammingEdges_filter_not (p : (∀ i, β i) → Prop)

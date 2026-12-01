@@ -44,10 +44,9 @@ private theorem identicalUntilBad_logStep {O O' : Q → ProbComp R} {bad : Q →
     ProbOracleComp.IdenticalUntilBad (logStep O) (logStep O') fun log => ∃ p ∈ log, bad p.1 := by
   have habsorb : ∀ (O'' : Q → ProbComp R) (q : Q) (s : List (Q × R)), (∃ p ∈ s, bad p.1) →
       ∀ x ∈ (logStep O'' q s).support, ∃ p ∈ x.2, bad p.1 := by
-    intro O'' q s ⟨p, hp, hb⟩ x hx
-    simp only [logStep, ProbComp.eval_map, PMF.mem_support_map_iff] at hx
-    obtain ⟨r, -, rfl⟩ := hx
-    exact ⟨p, List.mem_append_left _ hp, hb⟩
+    intro O'' q s ⟨p, hp, hb⟩
+    rw [logStep, ProbComp.eval_map, PMF.support_map, Set.forall_mem_image]
+    exact fun _ _ => ⟨p, List.mem_append_left _ hp, hb⟩
   refine OracleComp.IdenticalUntilBad.probOracleComp
     ⟨fun q s _ a s' hs' => ?_, habsorb O, habsorb O'⟩
   by_cases hq : bad q

@@ -75,16 +75,7 @@ side of `⟪u, r⟫` and weakly on the other. -/
 theorem simHash_eq_iff (r u v : E) :
     simHash r u = simHash r v ↔ (0 : ℝ) ∉ Ι ⟪u, r⟫ ⟪v, r⟫ := by
   simp only [simHash, decide_eq_decide, mem_uIoc, not_or, not_and, not_le]
-  rcases le_or_gt 0 ⟪u, r⟫ with hu | hu <;> rcases le_or_gt 0 ⟪v, r⟫ with hv | hv
-  · exact iff_of_true (iff_of_true hu hv) ⟨fun h => absurd h hu.not_gt, fun h => absurd h hv.not_gt⟩
-  · refine iff_of_false (fun h => not_lt.2 (h.1 hu) hv) ?_
-    rintro ⟨_, h2⟩
-    exact absurd (h2 hv) hu.not_gt
-  · refine iff_of_false (fun h => not_lt.2 (h.2 hv) hu) ?_
-    rintro ⟨h1, _⟩
-    exact absurd (h1 hu) hv.not_gt
-  · exact iff_of_true (iff_of_false (not_le.2 hu) (not_le.2 hv))
-      ⟨fun _ => hv, fun _ => hu⟩
+  grind
 
 end Definition
 
@@ -96,10 +87,7 @@ variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 /-- The SimHash collision event `{r | simHash r u = simHash r v}` is measurable. -/
 theorem measurableSet_simHash_eq (u v : E) :
     MeasurableSet {r : E | simHash r u = simHash r v} := by
-  have hev : {r : E | simHash r u = simHash r v} = {r : E | (0 : ℝ) ∈ Ι ⟪u, r⟫ ⟪v, r⟫}ᶜ := by
-    ext r
-    exact simHash_eq_iff r u v
-  rw [hev]
+  simp only [simHash_eq_iff]
   exact (measurableSet_setOf_mem_uIoc (by fun_prop) (by fun_prop) 0).compl
 
 variable [FiniteDimensional ℝ E]
@@ -108,11 +96,9 @@ variable [FiniteDimensional ℝ E]
 two nonzero vectors collide with probability `1 - angle u v / π`. -/
 theorem measureCollisionProb_simHash {u v : E} (hu : u ≠ 0) (hv : v ≠ 0) :
     measureCollisionProb (stdGaussian E) simHash u v = 1 - InnerProductGeometry.angle u v / π := by
-  have hev : {r : E | simHash r u = simHash r v} = {r : E | (0 : ℝ) ∈ Ι ⟪u, r⟫ ⟪v, r⟫}ᶜ := by
-    ext r
-    exact simHash_eq_iff r u v
-  rw [measureCollisionProb, hev,
-    probReal_compl_eq_one_sub (measurableSet_setOf_mem_uIoc (by fun_prop) (by fun_prop) 0),
+  simp only [measureCollisionProb, simHash_eq_iff]
+  change (stdGaussian E).real {r : E | (0 : ℝ) ∈ Ι ⟪u, r⟫ ⟪v, r⟫}ᶜ = _
+  rw [probReal_compl_eq_one_sub (measurableSet_setOf_mem_uIoc (by fun_prop) (by fun_prop) 0),
     measureReal_stdGaussian_zero_mem_uIoc_eq_angle hu hv]
 
 /-- **SimHash collision law on unit vectors**: for `‖u‖ = 1` and `‖v‖ = 1`, the collision
@@ -138,17 +124,17 @@ theorem measureCollisionProb_simHash_pi {ι : Type*} [Fintype ι] {u v : Euclide
 angular distance. -/
 theorem isLocalitySensitive_simHash_subtype (θ₁ θ₂ : ℝ) :
     IsLocalitySensitive
-      (measureCollisionProb (stdGaussian E) (fun r (u : {x : E // x ≠ 0}) => simHash r u.1))
-      (fun u v => InnerProductGeometry.angle u.1 v.1 ≤ θ₁)
-      (fun u v => θ₂ ≤ InnerProductGeometry.angle u.1 v.1)
+      (measureCollisionProb (stdGaussian E) (fun r (u : {x : E // x ≠ 0}) => simHash r u.val))
+      (fun u v => InnerProductGeometry.angle u.val v.val ≤ θ₁)
+      (fun u v => θ₂ ≤ InnerProductGeometry.angle u.val v.val)
       (1 - θ₁ / π) (1 - θ₂ / π) where
   le_of_near u v h := by
-    change 1 - θ₁ / π ≤ measureCollisionProb (stdGaussian E) simHash u.1 v.1
-    rw [measureCollisionProb_simHash u.2 v.2]
+    change 1 - θ₁ / π ≤ measureCollisionProb (stdGaussian E) simHash u.val v.val
+    rw [measureCollisionProb_simHash u.property v.property]
     exact sub_le_sub_left (div_le_div_of_nonneg_right h pi_pos.le) 1
   le_of_far u v h := by
-    change measureCollisionProb (stdGaussian E) simHash u.1 v.1 ≤ 1 - θ₂ / π
-    rw [measureCollisionProb_simHash u.2 v.2]
+    change measureCollisionProb (stdGaussian E) simHash u.val v.val ≤ 1 - θ₂ / π
+    rw [measureCollisionProb_simHash u.property v.property]
     exact sub_le_sub_left (div_le_div_of_nonneg_right h pi_pos.le) 1
 
 /-- SimHash on `E` is `(1 - θ₁ / π, 1 - θ₂ / π)`-sensitive for pairs of nonzero vectors with
@@ -170,16 +156,16 @@ theorem isLocalitySensitive_simHash (θ₁ θ₂ : ℝ) :
 for near pairs and `⟪u, v⟫ ≤ s₂` for far pairs). -/
 theorem isLocalitySensitive_simHash_inner (s₁ s₂ : ℝ) :
     IsLocalitySensitive
-      (measureCollisionProb (stdGaussian E) (fun r (u : {x : E // ‖x‖ = 1}) => simHash r u.1))
-      (fun u v => s₁ ≤ ⟪u.1, v.1⟫) (fun u v => ⟪u.1, v.1⟫ ≤ s₂)
+      (measureCollisionProb (stdGaussian E) (fun r (u : {x : E // ‖x‖ = 1}) => simHash r u.val))
+      (fun u v => s₁ ≤ ⟪u.val, v.val⟫) (fun u v => ⟪u.val, v.val⟫ ≤ s₂)
       (1 - Real.arccos s₁ / π) (1 - Real.arccos s₂ / π) where
   le_of_near u v h := by
-    change 1 - Real.arccos s₁ / π ≤ measureCollisionProb (stdGaussian E) simHash u.1 v.1
-    rw [measureCollisionProb_simHash_of_norm_eq_one u.2 v.2]
+    change 1 - Real.arccos s₁ / π ≤ measureCollisionProb (stdGaussian E) simHash u.val v.val
+    rw [measureCollisionProb_simHash_of_norm_eq_one u.property v.property]
     exact sub_le_sub_left (div_le_div_of_nonneg_right (Real.arccos_le_arccos h) pi_pos.le) 1
   le_of_far u v h := by
-    change measureCollisionProb (stdGaussian E) simHash u.1 v.1 ≤ 1 - Real.arccos s₂ / π
-    rw [measureCollisionProb_simHash_of_norm_eq_one u.2 v.2]
+    change measureCollisionProb (stdGaussian E) simHash u.val v.val ≤ 1 - Real.arccos s₂ / π
+    rw [measureCollisionProb_simHash_of_norm_eq_one u.property v.property]
     exact sub_le_sub_left (div_le_div_of_nonneg_right (Real.arccos_le_arccos h) pi_pos.le) 1
 
 end Collision

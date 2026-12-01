@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -37,7 +38,7 @@ and conversely the padded word is short compared to it.
   `1^N` whose decoded word `Cslib.Complexity.tallyDecode N` is in `B`. It is in `NP`
   (`Cslib.Complexity.tallyOf_mem_NP`).
 * By hypothesis it is in `P`. The padded word `w` is mapped to `1^N` in polynomial time, where the
-  code of `unframe w` is capped at `2 * |w|` so that the map is polynomial on every word
+  code of `undelimit w` is capped at `2 * |w|` so that the map is polynomial on every word
   (`Cslib.Complexity.tallyEncode`). The preimage of the tally problem is in `P` and agrees with `B`
   on exponentially padded words.
 
@@ -68,15 +69,12 @@ namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
 
-attribute [local irreducible] ComputableInPolyTime
-
 /-- The number whose binary digits, least significant first, are `u` followed by a one. -/
 def tallyCode (u : List Bool) : ℕ :=
   ofBits (u ++ [true])
 
-theorem bits_tallyCode (u : List Bool) : (tallyCode u).bits = u ++ [true] := by
-  rw [tallyCode, bits_ofBits]
-  simp
+theorem bits_tallyCode (u : List Bool) : (tallyCode u).bits = u ++ [true] :=
+  bits_ofBits_append_true u
 
 theorem tallyCode_lt (u : List Bool) : tallyCode u < 2 ^ (u.length + 1) := by
   simpa [tallyCode] using ofBits_lt_two_pow (u ++ [true])
@@ -93,8 +91,8 @@ theorem tallyDecode_pair_tallyCode (u : List Bool) (m : ℕ) :
 /-- The unary number of a word `w`, read as a padded word `frame u ++ 1^m`: the pair of the code of
 `u`, capped at `2 * |w|`, and `m`. -/
 def tallyEncode (w : List Bool) : ℕ :=
-  Nat.pair (min (2 * w.length) (tallyCode (unframe w)))
-    (w.length - (2 * (unframe w).length + 1))
+  Nat.pair (min (2 * w.length) (tallyCode (undelimit w)))
+    (w.length - (2 * (undelimit w).length + 1))
 
 /-- The tally problem of `B`: the words `1^N` such that `tallyDecode N ∈ B`. -/
 def tallyOf (B : Set (List Bool)) : Set (List Bool) :=
@@ -124,30 +122,38 @@ private theorem min_tallyCode_eq (L : ℕ) (u : List Bool) :
 theorem computableInPolyTime_tallyEncode :
     ComputableInPolyTime tallyEncode encBits encUnary := by
   have h : tallyEncode = fun w => Nat.pair
-      (BitString.boundedBinaryValue (2 * w.length) (unframe w ++ [true]).reverse)
-      (w.length - (2 * (unframe w).length + 1)) := by
+      (BitString.boundedBinaryValue (2 * w.length) (undelimit w ++ [true]).reverse)
+      (w.length - (2 * (undelimit w).length + 1)) := by
     funext w
     rw [tallyEncode, min_tallyCode_eq]
   rw [h]
   fun_prop
 
+/-- Polynomial-time recognizer for all-ones words. -/
+theorem computableInPolyTime_allTrue :
+    ComputableInPolyTime (fun x : List Bool => decide (x = List.replicate x.length true))
+      encBits encBool := by
+  fun_prop
+
+/-- The set of all-ones words lies in `P`. -/
+theorem allTrue_mem_P : {x : List Bool | ∀ b ∈ x, b = true} ∈ P encBits :=
+  ⟨fun x => decide (x = List.replicate x.length true), computableInPolyTime_allTrue, fun x => by
+    simp [List.eq_replicate_iff]⟩
+
 /-- The tally problem of a problem in `NP` is in `NP`: check that the word is all ones, and decode
 it in polynomial time. -/
 theorem tallyOf_mem_NP {B : Set (List Bool)} (hB : B ∈ NP encBits) : tallyOf B ∈ NP encBits := by
-  have hones : {x : List Bool | ∀ b ∈ x, b = true} ∈ P encBits :=
-    ⟨fun x => decide (x = List.replicate x.length true), by fun_prop, fun x => by
-      simp [List.eq_replicate_iff]⟩
   have hdec : PolyTimeReducible encBits encBits
       {x : List Bool | tallyDecode x.length ∈ B} B := by
     have := computableInPolyTime_tallyDecode
     exact ⟨fun x => tallyDecode x.length, by fun_prop, fun _ => Iff.rfl⟩
-  exact inter_mem_NP (P_subset_NP hones) (hdec.mem_NP hB)
+  exact inter_mem_NP (P_subset_NP allTrue_mem_P) (hdec.mem_NP hB)
 
 theorem tallyEncode_frame_append {u : List Bool} {m : ℕ} (hm : 2 ^ u.length ≤ m) :
     tallyEncode (frame u ++ List.replicate m true) = Nat.pair (tallyCode u) m := by
   have hc := tallyCode_lt u
   rw [pow_succ] at hc
-  simp only [tallyEncode, unframe_frame_append, List.length_append, length_frame,
+  simp only [tallyEncode, undelimit_delimit_append, List.length_append, length_frame,
     List.length_replicate]
   congr 1
   · exact Nat.min_eq_right (by omega)
@@ -170,8 +176,12 @@ theorem EXP_eq_NEXP_of_tally {α : Type} {enc : α ↪ List Bool}
     (h : ∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits) : EXP enc = NEXP enc :=
   EXP_subset_NEXP.antisymm (NEXP_subset_EXP_of_expPaddedNPEasy (expPaddedNPEasy_of_tally h))
 
-/-- **If every tally problem in `NP` is in `P`, then `E = NE`** [Hartmanis, Immerman and
-Sewelson][HartmanisImmermanSewelson1985]. -/
+/-- **If every tally problem in `NP` is in `P`, then `E = NE`**, one direction of the unrelativized
+tally equivalence in [Hartmanis, Immerman and Sewelson, Corollary, printed
+p. 162][HartmanisImmermanSewelson1985] (for every encoding `enc`; see
+`Cslib.Complexity.E_eq_NE_iff_tally` in
+`CslibFrontier.Computability.Complexity.Classes.Padding.TallyEquiv` for the full equivalence on
+`encBits`). -/
 theorem E_eq_NE_of_tally {α : Type} {enc : α ↪ List Bool}
     (h : ∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits) : E enc = NE enc :=
   E_subset_NE.antisymm (NE_subset_E_of_expPaddedNPEasy (expPaddedNPEasy_of_tally h))

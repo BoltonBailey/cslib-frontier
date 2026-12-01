@@ -42,12 +42,15 @@ colour bit. Reading that hash on whole labels instead would make the assumption 
 queries `((x, false), t, b)` and `((x, true), t, b)` would get equal answers, which a uniform random
 function rarely gives.
 
-Heath's arithmetic garbling [Heath2024] uses an arithmetic variant (`CCR.Arithmetic`): labels lie
-in an `R`-module, the shift is a scalar, and the ideal oracle answers every query with a fresh
-uniform label. It is a different assumption, and no implication between it and `CCR.advantage` is
-formalized. The mixed-modulus assumption of Ball, Malkin and Rosulek [BallMalkinRosulek2016],
-Definition 1, has its own dependent query type and lives in
-`Cslib.Crypto.Garbling.MixedModulus`.
+[Heath2024] Definition 1 assumes Boolean circular correlation robustness (as in
+[ZahurRosulekEvans2015]). `CCR.Arithmetic` is an arithmetic variant novel to this library—used by
+the per-instance switch-system reduction in `Cslib.Crypto.Garbling.Switch`—where labels lie in an
+`R`-module, the shift is a scalar `s : R`, and the ideal oracle answers every query with a fresh
+uniform label. No implication in either direction between `CCR.Arithmetic` and Boolean
+`CCR.advantage` is proved or cited, and `CCR.Arithmetic` currently defines only a finite
+`NNReal`-valued `advantage` (not a `Prop`-valued asymptotic assumption). The mixed-modulus
+assumption of Ball, Malkin and Rosulek [BallMalkinRosulek2016], Definition 1, has its own
+dependent query type and lives in `Cslib.Crypto.Garbling.MixedModulus`.
 
 ## Main definitions
 
@@ -62,8 +65,8 @@ Definition 1, has its own dependent query type and lives in
   (`idealFreshGame_eq_prfIdealGame_of_isTweakUnique`).
 * `Cslib.Crypto.Garbling.CCR.keyOnlyEmbed`, `Cslib.Crypto.Garbling.CCR.keyOnlyHandler`: lifting
   key-only CCR queries `(x, t, b)` into full-label queries `((x, true), t, b)`.
-* `Cslib.Crypto.Garbling.CCR.Arithmetic.advantage`: the arithmetic variant, with
-  `Cslib.Crypto.Garbling.CCR.Arithmetic.IsTweakUnique`.
+* `Cslib.Crypto.Garbling.CCR.Arithmetic.advantage`: the library's novel finite arithmetic variant
+  (not a `Prop`-valued assumption), with `Cslib.Crypto.Garbling.CCR.Arithmetic.IsTweakUnique`.
 
 ## Main results
 
@@ -133,21 +136,19 @@ private theorem runWith_memoize_map_fst_eq_eval_run_aux {D R α : Type} [Decidab
       cases hlook : cache.lookup q with
       | none => rfl
       | some v =>
-        have hle := (OracleComp.IsCostBounded.liftBind_iff.mp (h0 q (by simp [hlook]))).1
-        simp at hle
+        simpa using (OracleComp.IsCostBounded.liftBind_iff.mp (h0 q (by simp [hlook]))).1
     simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
       memoize_of_none _ _ _ hnone, Probability.PMF.monad_bind_eq_bind,
       Probability.PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
       ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbComp.eval_bind]
-    refine congrArg _ (funext fun v => ?_)
-    refine ih v ((q, v) :: cache) (fun d => ?_) (fun d hd => ?_)
-    · exact ((OracleComp.IsCostBounded.liftBind_iff.mp (h1 d)).2 v).mono (Nat.sub_le _ _)
-    · by_cases hdq : d = q
-      · subst hdq
-        have hcont := (OracleComp.IsCostBounded.liftBind_iff.mp (h1 d)).2 v
-        simpa using hcont
-      · rw [List.lookup_cons, beq_eq_false_iff_ne.mpr hdq] at hd
-        exact ((OracleComp.IsCostBounded.liftBind_iff.mp (h0 d hd)).2 v).mono (Nat.sub_le _ _)
+    refine congrArg _ (funext fun v => ih v ((q, v) :: cache)
+      (fun d => ((OracleComp.IsCostBounded.liftBind_iff.mp (h1 d)).2 v).mono (Nat.sub_le _ _))
+      fun d hd => ?_)
+    by_cases hdq : d = q
+    · subst hdq
+      simpa using (OracleComp.IsCostBounded.liftBind_iff.mp (h1 d)).2 v
+    · rw [List.lookup_cons, beq_eq_false_iff_ne.mpr hdq] at hd
+      exact ((OracleComp.IsCostBounded.liftBind_iff.mp (h0 d hd)).2 v).mono (Nat.sub_le _ _)
 
 /-- If an oracle computation queries each tweak `tweak q` at most once on every path, lazily
 memoizing `fun q => ProbComp.eval (O q)` produces the same output distribution as running `A`
@@ -158,12 +159,11 @@ theorem runWith_memoize_map_fst_eq_eval_run {D T R α : Type} [DecidableEq D] [D
       (Sum.elim (fun _ => 0) fun q : D => if tweak q = t then 1 else 0) A 1) :
     (ProbOracleComp.runWith (memoize fun q => ProbComp.eval (O q)) A []).map Prod.fst =
       ProbComp.eval (A.run O) := by
-  refine runWith_memoize_map_fst_eq_eval_run_aux O A [] (fun d => ?_) (fun _ hd => by simp at hd)
-  refine (h (tweak d)).of_le fun x => ?_
-  cases x with
-  | inl _ => exact le_rfl
-  | inr q =>
-    by_cases hqd : q = d <;> simp [hqd]
+  refine runWith_memoize_map_fst_eq_eval_run_aux O A [] (fun d => (h (tweak d)).of_le ?_)
+    fun _ hd => by simp at hd
+  rintro (_ | q)
+  · exact le_rfl
+  · by_cases hqd : q = d <;> simp [hqd]
 
 end Cslib.ProbOracleComp
 
@@ -276,9 +276,8 @@ query via `keyOnlyEmbed`, so that adding the offset `(R, true)` cancels the colo
 private theorem oracle_keyOnly (H : L × Bool → T → M) (R : L) (Δ' : M) (q : Query L T) :
     oracle H (R, true) Δ' (keyOnlyEmbed L T q) =
       oracle (fun x t => H (x, false) t) R Δ' q := by
-  change H (q.label + R, true + true) q.tweak + bitOffset Δ' q.bit =
-    H (q.label + R, false) q.tweak + bitOffset Δ' q.bit
-  rw [show (true + true : Bool) = false by decide]
+  change H (q.label + R, true + true) q.tweak + bitOffset Δ' q.bit = _
+  rw [show (true + true : Bool) = false by decide]; rfl
 
 /-- Library infrastructure (no cited result): **Key-only CCR advantage transfer.** For any key-only
 adversary `A` against `fun x t => H (x, false) t` with input offset `δ` and output offset `δ'`,
@@ -293,22 +292,16 @@ theorem advantage_keyOnly [Fintype Key] [Nonempty Key] [Fintype L] [DecidableEq 
       (ProbOracleComp.simulate keyOnlyHandler A)) =
       ProbComp.eval (PRF.realExperiment (keyed (fun x t => H (x, false) t) δ δ') A) := by
     simp only [PRF.realExperiment, ProbOracleComp.run_simulate, ProbComp.eval_bind,
-      ProbComp.eval_uniform]
-    refine congrArg _ (funext fun r =>
-      congrArg ProbComp.eval (congrArg A.run (funext fun q => ?_)))
-    rw [keyOnlyHandler, ProbOracleComp.run_query, keyed, oracle_keyOnly]
-    rfl
+      ProbComp.eval_uniform, keyOnlyHandler, ProbOracleComp.run_query, keyed, oracle_keyOnly]
   have hideal : ProbComp.eval (PRF.idealExperiment (ProbOracleComp.simulate keyOnlyHandler A)) =
       ProbComp.eval (PRF.idealExperiment A) := by
     simp only [PRF.idealExperiment, ProbOracleComp.run_simulate, ProbComp.eval_bind,
       ProbComp.eval_uniform]
-    have hcomp : (fun f : Query (L × Bool) T → M =>
+    rw [show (fun f : Query (L × Bool) T → M =>
         ProbComp.eval (A.run fun q => (keyOnlyHandler q).run fun q' => pure (f q'))) =
         (fun g : Query L T → M => ProbComp.eval (A.run fun q => pure (g q))) ∘
-          (fun f q => f (keyOnlyEmbed L T q)) := by
-      funext f
-      rfl
-    rw [hcomp, ← PMF.bind_map, Probability.PMF.uniformOfFintype_pi_map_comp_embedding]
+          fun f q => f (keyOnlyEmbed L T q) from rfl,
+      ← PMF.bind_map, Probability.PMF.uniformOfFintype_pi_map_comp_embedding]
   simp only [advantage, PRF.advantage, hreal, hideal]
 
 /-! ### The arithmetic variant -/
@@ -343,7 +336,7 @@ abbrev Adversary (R L : Type) := PRF.Adversary (Query L R) L
 `1`, answering with `oracle`. -/
 @[expose] noncomputable def realGame (H : L → ℕ → L) (col : L →+ ZMod 2) [Fintype L]
     [Nonempty {Δ : L // col Δ = 1}] (adversary : Adversary R L) : Game :=
-  ProbComp.eval (PRF.realExperiment (fun Δ : {Δ : L // col Δ = 1} => oracle H Δ.1) adversary)
+  ProbComp.eval (PRF.realExperiment (fun Δ : {Δ : L // col Δ = 1} => oracle H Δ.val) adversary)
 
 /-- The ideal experiment: answer every query with a fresh uniform label. -/
 @[expose] noncomputable def idealGame [Fintype L] (adversary : Adversary R L) : Game :=

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 
 /-!
 # Offsets of nodes within linear work space
@@ -103,11 +104,6 @@ theorem length_tableLength_le (ℓ : ℕ) : (encNat (tableLength ℓ)).length �
   have h₃ := length_encNat_le_self ℓ
   rw [tableLength]; omega
 
-private theorem iterate_mul_four (k : ℕ) : (fun x => x * 4)^[k] 1 = 4 ^ k := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply', ih, pow_succ]
-
 /-- **The length of a table**, `4^ℓ * ℓ` from `ℓ`. -/
 theorem tableLength_inSpace :
     ComputableInSpace tableLength encNat encNat fun ℓ => 4096 * (ℓ + 1) := by
@@ -122,11 +118,11 @@ theorem tableLength_inSpace :
   have h := iterate (n := fun ℓ : ℕ => ℓ) hid
     (budget_const (Bs := fun ℓ => (encNat ℓ).length) (encB := encNat) 1) hstep
     (Q := fun ℓ => 64 * (2 * ℓ + 2)) (B := fun ℓ => 2 * ℓ + 1)
-    (fun ℓ k hk => by rw [iterate_mul_four]; have := length_encNat_pow_four k; omega)
-    (fun ℓ k hk => by rw [iterate_mul_four]; have := length_encNat_pow_four k; omega)
+    (fun ℓ k hk => by rw [mul_right_iterate_apply_one]; have := length_encNat_pow_four k; omega)
+    (fun ℓ k hk => by rw [mul_right_iterate_apply_one]; have := length_encNat_pow_four k; omega)
   have hl' : (fun ℓ => 1024 * (ℓ + 1)) ≼ fun ℓ => 4096 * (ℓ + 1) := .of_le fun _ => by omega
   refine (budget_comp_lin natMul (linear_mul _) (budget_prod (h.mono_le fun ℓ => ?_)
-    (hid.weaken hl'))).of_enc_eq fun ℓ => by rw [iterate_mul_four]; rfl
+    (hid.weaken hl'))).of_enc_eq fun ℓ => by rw [mul_right_iterate_apply_one]; rfl
   have := length_encNat_le_self ℓ; omega
 
 private theorem length_bodyLength_le (ℓ k : ℕ) :
@@ -214,10 +210,6 @@ private theorem three_mul_length_le (st : List Frame) : 3 * st.length ≤
     simp only [List.length_cons, List.map_cons, List.sum_cons]
     omega
 
-private theorem length_encList_bools (l : List Bool) :
-    (encList encBool l).length = 3 * l.length := by
-  simp [length_encList, Nat.mul_comm]
-
 theorem dirs_inSpace :
     ComputableInSpace (fun st : List Frame => st.foldl (fun acc fr => fr.dir :: acc) [])
       (encList encFrame) (encList encBool) fun st => 64 * ((encList encFrame st).length + 1) := by
@@ -234,7 +226,7 @@ theorem dirs_inSpace :
   have hlen (st : List Frame) (i : ℕ) :
       (encList encBool ((st.take i).foldl (fun acc fr => fr.dir :: acc) [])).length ≤
         (encList encFrame st).length := by
-    rw [foldl_cons_dir, List.append_nil, length_encList_reverse, length_encList_bools,
+    rw [foldl_cons_dir, List.append_nil, length_encList_reverse, length_encList_encBool,
       List.length_map]
     exact (Nat.mul_le_mul_left 3 (List.length_take_le' i st)).trans (three_mul_length_le st)
   have h := foldl (encL := encList encFrame) (list := fun st : List Frame => st)

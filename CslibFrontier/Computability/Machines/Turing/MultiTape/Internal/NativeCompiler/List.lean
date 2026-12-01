@@ -53,8 +53,8 @@ variable {Value : Type u}
 /-- Retained standard-list tail, dropping exactly the first framed occurrence when present. -/
 @[expose] def listTailCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler List.tail (encList encValue) (encList encValue) :=
-  (dropFrameDecoder.ofInputEq (fun list => encList encValue list) fun _ => rfl).ofOutputEq
-    fun list => by cases list <;> simp [dropFrame, encList_cons, dropFrame_frame_append]
+  (dropDelimitedDecoder.ofInputEq (fun list => encList encValue list) fun _ => rfl).ofOutputEq
+    fun list => by cases list <;> simp [encList_cons, dropDelimited_delimit_append]
 
 /-- Retained standard-list constructor, framing the new head and appending the encoded tail. -/
 @[expose] def listConsCompiler (encValue : Value ↪ List Bool) :
@@ -114,11 +114,7 @@ private theorem foldl_listGetNatNext_found (remaining : ℕ) (value : Value)
       (remaining, some value) = (remaining, some value) := by
   induction list with
   | nil => rfl
-  | cons element list ih =>
-      rw [List.foldl_cons]
-      rw [show listGetNatNext ((remaining, some value), element) =
-        (remaining, some value) by simp [listGetNatNext]]
-      exact ih
+  | cons element list ih => exact ih
 
 private theorem listGetNatFinish_foldl (default : Value) (index : ℕ) : ∀ list : List Value,
     listGetNatFinish default
@@ -129,10 +125,7 @@ private theorem listGetNatFinish_foldl (default : Value) (index : ℕ) : ∀ lis
       cases index with
       | zero =>
           rw [List.foldl_cons]
-          rw [show listGetNatNext ((0, none), element) = (0, some element) by
-            simp [listGetNatNext]]
-          rw [foldl_listGetNatNext_found]
-          rfl
+          exact congrArg (listGetNatFinish default) (foldl_listGetNatNext_found 0 element list)
       | succ index =>
           simpa [listGetNatNext, listGetNatFinish] using
             listGetNatFinish_foldl default index list
@@ -152,10 +145,7 @@ private theorem listGetNatOption_foldl (index : ℕ) : ∀ list : List Value,
       cases index with
       | zero =>
           rw [List.foldl_cons]
-          rw [show listGetNatNext ((0, none), element) = (0, some element) by
-            simp [listGetNatNext]]
-          rw [foldl_listGetNatNext_found]
-          rfl
+          exact congrArg Prod.snd (foldl_listGetNatNext_found 0 element list)
       | succ index => simpa [listGetNatNext] using listGetNatOption_foldl index list
 
 /-- The completed countdown scan also implements optional list access without a sentinel. -/
@@ -361,7 +351,7 @@ variable {Input : Type u} {Output : Type v} {mapValue : Input → Output}
     (encOutput : Output ↪ List Bool)
     (compiler : NativeCompiler mapValue encInput encOutput) :
     NativeCompiler (fun input : Unit × Input => mapValue input.2)
-      (encPair encUnit encInput) (encFramed encOutput) :=
+      (encPair encUnit encInput) (encDelimited encOutput) :=
   (framedValue encOutput).comp (compiler.comp (second encUnit encInput))
 
 /-- List-map finalization emits no additional bits. -/
@@ -408,7 +398,7 @@ variable {Input : Type u} {Output : Type v} {mapValue : Input → Output}
     induction input.2 with
     | nil => rfl
     | cons element list ih =>
-        simpa [streamEmit, encFramed_apply, encList_cons] using ih
+        simpa [streamEmit, encDelimited_apply, encList_cons] using ih
   · intro input j hj
     exact Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl)
   · intro input j hj
@@ -469,7 +459,7 @@ variable {Left : Type u} {Right : Type v} {Zipped : Type w}
     (compiler : NativeCompiler zipValue (encPair encLeft encRight) encZipped) :
     NativeCompiler
       (fun input : List Right × Left => zipValue (input.2, input.1.headD default))
-      (encPair (encList encRight) encLeft) (encFramed encZipped) := by
+      (encPair (encList encRight) encLeft) (encDelimited encZipped) := by
   let rights := first (encList encRight) encLeft
   let left := second (encList encRight) encLeft
   let right := (listHeadD default encRight).comp rights
@@ -529,7 +519,7 @@ variable {Left : Type u} {Right : Type v} {Zipped : Type w}
     | nil => rfl
     | cons left lefts ih =>
         cases rights <;>
-          simp [streamEmit, listZipWithLeft, encFramed_apply, encList_cons, ih]
+          simp [streamEmit, listZipWithLeft, encDelimited_apply, encList_cons, ih]
   · intro input j hj
     exact Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl)
   · intro input j hj
@@ -576,12 +566,10 @@ theorem streamEmit_listReplace_done (encValue : Value ↪ List Bool)
   induction list with
   | nil => rfl
   | cons element list ih =>
-      have hemit : listReplaceEmit ((remaining, true, replacement), element) = element := by
-        simp [listReplaceEmit]
-      have hnext : listReplaceNext ((remaining, true, replacement), element) =
-          (remaining, true, replacement) := by
-        simp [listReplaceNext]
-      rw [streamEmit, hemit, hnext, ih, encList_cons]
+      rw [streamEmit]
+      change frame (encValue element) ++
+          streamEmit listReplaceNext _ (remaining, true, replacement) list = _
+      rw [ih, encList_cons]
 
 /-- The replacement stream agrees with `List.modify`; an out-of-range index changes nothing. -/
 theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : Value) :
@@ -595,24 +583,17 @@ theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : V
   | cons element list ih =>
       cases index with
       | zero =>
-          have hemit : listReplaceEmit ((0, false, replacement), element) = replacement := by
-            simp [listReplaceEmit]
-          have hnext : listReplaceNext ((0, false, replacement), element) =
-              (0, true, replacement) := by
-            simp [listReplaceNext]
-          have hmodify : (element :: list).modify 0 (fun _ => replacement) =
-              replacement :: list := rfl
-          rw [streamEmit, hemit, hnext,
-            streamEmit_listReplace_done encValue 0 replacement list, hmodify, encList_cons]
+          rw [streamEmit]
+          change frame (encValue replacement) ++
+              streamEmit listReplaceNext _ (0, true, replacement) list =
+            encList encValue (replacement :: list)
+          rw [streamEmit_listReplace_done, encList_cons]
       | succ index =>
-          have hemit : listReplaceEmit ((index + 1, false, replacement), element) = element := by
-            simp [listReplaceEmit]
-          have hnext : listReplaceNext ((index + 1, false, replacement), element) =
-              (index, false, replacement) := by
-            simp [listReplaceNext]
-          have hmodify : (element :: list).modify (index + 1) (fun _ => replacement) =
-              element :: list.modify index (fun _ => replacement) := rfl
-          rw [streamEmit, hemit, hnext, ih index, hmodify, encList_cons]
+          rw [streamEmit]
+          change frame (encValue element) ++
+              streamEmit listReplaceNext _ (index, false, replacement) list =
+            encList encValue (element :: list.modify index fun _ => replacement)
+          rw [ih index, encList_cons]
 
 /-- Retained per-occurrence state update for unary-indexed replacement. -/
 @[expose] def listReplaceNextCompiler (encValue : Value ↪ List Bool) :

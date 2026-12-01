@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Correction
 import CslibFrontier.Computability.Circuit.Boolean.SparseSynthesisConstruction
 import CslibFrontier.Computability.Circuit.Complexity
 import Cslib.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Analysis.Asymptotics.Basic
 import Mathlib.Data.Finset.Sort
@@ -184,12 +185,6 @@ private theorem partialBound_le {p h k l J w : ℕ} (hh : h ≤ p) (hk : k ≤ p
   unfold partialBound
   nlinarith only [htable, hhash, hcoll', hcubeG, hG]
 
-/-- `c (v / d) ≤ L v` when `c ≤ L d`. -/
-private theorem mul_div_le_mul {c L d : ℕ} (v : ℕ) (h : c ≤ L * d) : c * (v / d) ≤ L * v :=
-  calc c * (v / d) ≤ L * d * (v / d) := Nat.mul_le_mul_right _ h
-    _ = L * (d * (v / d)) := by ring
-    _ ≤ L * v := Nat.mul_le_mul_left _ (Nat.mul_div_le v d)
-
 /-- The constraints on the parameters, for `q ≥ 32 (P + 1)`, `c = q ^ 2 - 4 q - 6`, `h ≥ 2 q`
 and `q ^ 2 h ≤ p < q ^ 2 (h + 1)`. -/
 private theorem parameters_spec {P q p h c : ℕ} (hq : 32 * (P + 1) ≤ q)
@@ -268,7 +263,7 @@ private theorem two_mul_complexity_le {P q p h c : ℕ} (hq : 32 * (P + 1) ≤ q
   refine ⟨?_, fun u => ?_⟩
   · have hle := (complexity_indicator_le_indicatorBound D hD hkl hKpos (q + 1)).trans
       (indicatorBound_le hhp hk le_rfl (by omega) hK (by omega) (by omega) hat)
-    have hmain := mul_div_le_mul (2 ^ p) hmainK
+    have hmain := Nat.mul_div_le_mul_of_le_mul (2 ^ p) hmainK
     calc 2 * P * complexity interpretation (single fun x => decide (x ∈ D))
         ≤ 2 * P * ((q + 1) * (2 ^ p / (q - 2)) + 32 * (p + 1) ^ 3 * 2 ^ (p - h)) := by gcongr
       _ = 2 * P * (q + 1) * (2 ^ p / (q - 2)) + 2 * P * (32 * (p + 1) ^ 3 * 2 ^ (p - h)) := by
@@ -277,7 +272,7 @@ private theorem two_mul_complexity_le {P q p h c : ℕ} (hq : 32 * (P + 1) ≤ q
   · have hhq : h ≤ q * h := Nat.le_mul_of_pos_left h (by omega)
     have hle := (complexityOn_le_partialBound ((q + 1) * h) (p - h) D u hJpos).trans
       (partialBound_le hhp hk le_rfl (by omega) (by omega) hJ hD)
-    have hmain := mul_div_le_mul (2 ^ p) hmainJ
+    have hmain := Nat.mul_div_le_mul_of_le_mul (2 ^ p) hmainJ
     calc 2 * P * p * complexityOn interpretation D (single u)
         ≤ 2 * P * p * (2 ^ p / (c * h) + 32 * (p + 1) ^ 3 * 2 ^ (p - h)) := by gcongr
       _ = 2 * P * p * (2 ^ p / (c * h)) + 2 * P * p * (32 * (p + 1) ^ 3 * 2 ^ (p - h)) := by
@@ -544,7 +539,7 @@ private theorem graphFinset_injective (p : ℕ) :
 /-- Fewer functions on `p + p` bits have circuits with `2 ^ (p - 4)` gates than there are maps
 from `p` bits to `p` bits. The count of circuits does not even need its factorial saving. -/
 private theorem card_computableFunctions_lt {p : ℕ} (hp : 4 ≤ p) :
-    #(computableFunctions (p + p) (2 ^ (p - 4))) < 2 ^ (p * 2 ^ p) := by
+    (computableFunctions (p + p) (2 ^ (p - 4))).ncard < 2 ^ (p * 2 ^ p) := by
   set s := 2 ^ (p - 4)
   have hs : 2 ^ p = 16 * s := by
     rw [show p = 4 + (p - 4) by omega, pow_add]
@@ -565,7 +560,7 @@ private theorem card_computableFunctions_lt {p : ℕ} (hp : 4 ≤ p) :
   have hexp : p + (2 * p + 5) * s + (p + 1) < p * 2 ^ p := by
     rw [hs]
     nlinarith only [hp, hs1]
-  calc #(computableFunctions (p + p) s)
+  calc (computableFunctions (p + p) s).ncard
       ≤ (s + 1) * (5 * (p + p + s + 1) ^ 2) ^ s * (p + p + s) := hcount
     _ ≤ 2 ^ p * (2 ^ (2 * p + 5)) ^ s * 2 ^ (p + 1) := by
       gcongr
@@ -587,8 +582,8 @@ private theorem exists_hard_graphFinset {p : ℕ} (hp : 4 ≤ p) :
   have hcard : #family = 2 ^ (p * 2 ^ p) := by
     rw [card_image_of_injective _ hinj]
     simp [← pow_mul]
-  obtain ⟨f, hf, hhard⟩ := exists_mem_notMem_of_card_lt_card
-    ((card_computableFunctions_lt hp).trans_eq hcard.symm)
+  obtain ⟨f, hf, hhard⟩ := Set.exists_mem_notMem_of_ncard_lt_ncard (t := (family : Set _))
+    ((card_computableFunctions_lt hp).trans_eq (by rw [Set.ncard_coe_finset, hcard]))
   obtain ⟨φ, -, rfl⟩ := mem_image.mp hf
   refine ⟨graphFinset φ, card_graphFinset φ, not_le.mp fun h => hhard ?_⟩
   exact mem_computableFunctions.mpr (complexity_le_iff.mp h)
@@ -653,14 +648,15 @@ theorem not_isLittleO_of_dist_complexity_le (b : ℕ → ℝ)
 /-- The sets of inputs on `n` bits whose indicators have De Morgan circuits with at most `s`
 gates, the supports of `computableFunctions n s`: the concept class of circuits of size `s`. -/
 noncomputable def circuitSets (n s : ℕ) : Finset (Finset (BitString n)) :=
-  (computableFunctions n s).image fun f => ({x | f x = true} : Finset (BitString n))
+  (computableFunctions n s).toFinite.toFinset.image fun f =>
+    ({x | f x = true} : Finset (BitString n))
 
 /-- A set is in the concept class of circuits of size `s` exactly when a circuit with at most `s`
 gates computes its indicator. -/
 @[simp] theorem mem_circuitSets {n s : ℕ} {T : Finset (BitString n)} :
     T ∈ circuitSets n s ↔ ∃ c : Circuit signature n 1,
       c.Computes interpretation (single fun x => decide (x ∈ T)) ∧ c.size ≤ s := by
-  simp only [circuitSets, mem_image, mem_computableFunctions]
+  simp only [circuitSets, mem_image, Set.Finite.mem_toFinset, mem_computableFunctions]
   constructor
   · rintro ⟨f, ⟨c, hc, hs⟩, rfl⟩
     exact ⟨c, fun x => (hc x).trans (by simp), hs⟩

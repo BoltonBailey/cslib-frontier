@@ -59,7 +59,7 @@ def encNontrivialInstance : NontrivialInstance ↪ List Bool :=
   (Function.Embedding.subtype _).trans encInstance
 
 @[simp] theorem encNontrivialInstance_apply (I : NontrivialInstance) :
-    encNontrivialInstance I = encInstance I.1 := rfl
+    encNontrivialInstance I = encInstance I.val := rfl
 
 /-- **Tree Evaluation in small space** (Cook–Mertz): the value of the tree of an instance of value
 length `ℓ` and height `H` is computable from its encoding in space
@@ -111,24 +111,17 @@ theorem spaceBound_add_length_le_log_mul_log_log {I : Instance}
   set L := (encNat n).length with hL
   set M := (encNat L).length with hM
   have hn2 : 2 ≤ n := two_le_length_encInstance I
-  have hL2 : 2 ≤ L := by
-    rw [hL, length_encNat_eq_size]
-    exact Nat.lt_size.mpr (by omega)
-  have hM2 : 2 ≤ M := by
-    rw [hM, length_encNat_eq_size]
-    exact Nat.lt_size.mpr (by omega)
+  have hL2 : 2 ≤ L := (Nat.lt_size.mpr (by omega)).trans_eq (length_encNat_eq_size n).symm
+  have hM2 : 2 ≤ M := (Nat.lt_size.mpr (by omega)).trans_eq (length_encNat_eq_size L).symm
   have hℓL : I.ell < L := ell_lt_length_encNat_length_encInstance hH
   have hHL : I.height < L := height_lt_length_encNat_length_encInstance hℓ
-  have hℓM : (encNat I.ell).length ≤ M :=
-    length_encNat_mono hℓL.le
-  have hsp : spaceBound I.ell I.height ≤ (2 * L) * (2 * M) := by
-    rw [spaceBound]
-    exact Nat.mul_le_mul (by omega) (by omega)
+  have hℓM : (encNat I.ell).length ≤ M := length_encNat_mono hℓL.le
+  have hsp : spaceBound I.ell I.height ≤ (2 * L) * (2 * M) :=
+    Nat.mul_le_mul (by omega) (by omega)
   have hn1 : (encNat (n + 1)).length ≤ L + 1 := by
-    rw [length_encNat_eq_size, hL, length_encNat_eq_size]
+    simp only [L, length_encNat_eq_size]
     refine Nat.size_le.mpr ?_
     have := Nat.lt_size_self n
-    have : 2 ≤ 2 ^ n.size := by omega
     rw [pow_succ]
     omega
   nlinarith
@@ -138,16 +131,17 @@ theorem spaceBound_add_length_le_log_mul_log_log {I : Instance}
 `O(|n| · ||n||)`, where `n` is the length of the encoded instance and `|m| = (encNat m).length`;
 the value is not charged to the space bound. -/
 theorem computableInSpace_eval_log_mul_log_log : ∃ t, ComputableInBigO
-    (fun I : NontrivialInstance => List.ofFn I.1.tree.eval) encNontrivialInstance encBits t
+    (fun I : NontrivialInstance => List.ofFn I.val.tree.eval) encNontrivialInstance encBits t
     fun I => (encNat (encNontrivialInstance I).length).length *
       (encNat (encNat (encNontrivialInstance I).length).length).length := by
   obtain ⟨t, c, k, State, hfinite, tm, htm⟩ := computableInSpace_eval
-  have hN : ComputableInBigO (fun I : NontrivialInstance => List.ofFn I.1.tree.eval)
-      encNontrivialInstance encBits (fun I => t I.1)
-      (fun I => spaceBound I.1.ell I.1.height + (encNat ((encInstance I.1).length + 1)).length) :=
-    ⟨c, k, State, hfinite, tm, fun I => htm I.1⟩
-  exact ⟨fun I => t I.1, hN.weaken (.refl _) (.of_le_linear 6 0 fun I => by
+  have hN : ComputableInBigO (fun I : NontrivialInstance => List.ofFn I.val.tree.eval)
+      encNontrivialInstance encBits (fun I => t I.val)
+      (fun I => spaceBound I.val.ell I.val.height +
+        (encNat ((encInstance I.val).length + 1)).length) :=
+    ⟨c, k, State, hfinite, tm, fun I => htm I.val⟩
+  exact ⟨fun I => t I.val, hN.weaken (.refl _) (.of_le_linear 6 0 fun I => by
     simpa only [encNontrivialInstance_apply, Nat.add_zero] using
-      spaceBound_add_length_le_log_mul_log_log I.2.1 I.2.2)⟩
+      spaceBound_add_length_le_log_mul_log_log I.property.1 I.property.2)⟩
 
 end Cslib.TreeEval

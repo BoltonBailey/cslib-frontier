@@ -8,8 +8,8 @@ import CslibFrontier.Computability.Circuit.Boolean.AC0
 import CslibFrontier.MachineLearning.UniformLearning.AC0
 import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour
 
-/-! Nonvacuity checks for learning from uniform random examples and the low-degree algorithm, and
-for learning with membership queries and the Kushilevitz–Mansour algorithm. -/
+/-! Nonvacuity checks for the sample-complexity and query-count steps on the noncomputable
+`lowDegreeLearner` and `kmLearner` (machine running time stays open on #2131). -/
 
 namespace CslibFrontierTests.FourierLearning
 
@@ -72,8 +72,9 @@ example (n t d g m : ℕ) (b : Bool) {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
   refine ⟨⟨by norm_num [signRound], by simp [signRound]⟩,
     ⟨by decide, card_filter_card_le_le_pow 1⟩,
     lowDegreeLearner_learns hε hδ (Nat.le_ceil _) (parities_weight hε),
-    Learns.isPACLearnerFor (lowDegreeLearner_learns (by exact_mod_cast εIoo.2.1)
-      (by exact_mod_cast δIoo.2.1) (Nat.le_ceil _) (parities_weight (by exact_mod_cast εIoo.2.1))),
+    Learns.isPACLearnerFor (lowDegreeLearner_learns (by exact_mod_cast εIoo.property.1)
+      (by exact_mod_cast δIoo.property.1) (Nat.le_ceil _)
+      (parities_weight (by exact_mod_cast εIoo.property.1))),
     ?_,
     mem_uniformRealizable_iff.2 ⟨_, rfl, rfl⟩,
     ⟨QueryLearner.learns_ofLearner_iff.2

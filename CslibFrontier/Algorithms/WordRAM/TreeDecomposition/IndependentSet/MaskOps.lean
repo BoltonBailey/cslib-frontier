@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -118,86 +119,31 @@ private theorem selMemBagProg_state (args : SelMemArgs) (s : Memory.State) :
 
 private theorem selMemBagProg_spec {w : ℕ} (args : SelMemArgs) {xs : List ℕ} {s : Memory.State}
     (hxs : HoldsIn args.ptr xs s) (hlen : xs.length = args.len) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (selMemBagProg args)) ∧
-    (Memory.spec 0).clientState s (selMemBagProg args) = s ∧
-    (Memory.spec 0).clientResult s (selMemBagProg args) =
-      (if selMemMask args.target xs args.mask then 1 else 0) ∧
-    memoryCost (selMemBagProg args) s ≤ args.len := by
-  have hcost : memoryCost (selMemBagProg args) s ≤ args.len := by
-    unfold selMemBagProg
-    rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
-    simpa only [Nat.one_mul] using
-      memoryCost_iterate_le_of selMemStep 1 args.target (fun _ _ => le_rfl)
-        args.len ⟨args.ptr, args.mask, 0⟩ s
-  suffices ∀ ys cur curM found, HoldsIn cur ys s → (found = 0 ∨ found = 1) →
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s
-          (iterate selMemStep args.target ys.length ⟨cur, curM, found⟩)) ∧
-      ((Memory.spec 0).clientResult s
-        (iterate selMemStep args.target ys.length ⟨cur, curM, found⟩)).found =
-        if found = 1 ∨ selMemMask args.target ys curM = true then 1 else 0 by
-    have hrun := this xs args.ptr args.mask 0 hxs (.inl rfl)
-    rw [hlen] at hrun
-    refine ⟨?_, selMemBagProg_state args s, ?_, hcost⟩
-    · unfold selMemBagProg
-      exact validHistory_bind_step hrun.1 (validHistory_pure w _ _)
-    · unfold selMemBagProg
-      rw [StateTransitionSpec.clientResult_bind]
-      change ((Memory.spec 0).clientResult s
-        (iterate selMemStep args.target args.len ⟨args.ptr, args.mask, 0⟩)).found = _
-      rw [hrun.2]
-      cases selMemMask args.target xs args.mask <;> rfl
-  intro ys
-  induction ys with
-  | nil =>
-    intro cur curM found _ hfd
-    have h0 : iterate selMemStep args.target 0 ⟨cur, curM, found⟩ = pure ⟨cur, curM, found⟩ := rfl
-    simp only [List.length_nil, h0, selMemMask]
-    refine ⟨validHistory_pure w s _, ?_⟩
-    rcases hfd with rfl | rfl <;> rfl
-  | cons u rest ih =>
-    intro cur curM found hcur hfd
-    rw [HoldsIn.cons_iff] at hcur
-    obtain ⟨hb, hmem_u, hrest⟩ := hcur
-    have hcur_lt : cur < s.frontier := by omega
-    let found' := if curM % 2 = 1 then (if args.target = u then 1 else found) else found
-    have hfd' : found' = 0 ∨ found' = 1 := by
-      dsimp only [found']
-      split_ifs <;> [exact .inr rfl; exact hfd; exact hfd]
-    obtain ⟨hv_rest, hr_rest⟩ := ih (cur + 1) (curM / 2) found' hrest hfd'
-    have hres_step :
-        (Memory.spec 0).clientResult s (selMemStep (args.target, ⟨cur, curM, found⟩)) =
-        ⟨cur + 1, curM / 2, found'⟩ := by
-      dsimp only [selMemStep, found']
-      change (⟨cur + 1, curM / 2, _⟩ : SelMemState) = _
-      rw [hmem_u]
-    simp only [List.length_cons]
-    change (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s
-          (selMemStep (args.target, ⟨cur, curM, found⟩) >>=
-            iterate selMemStep args.target rest.length)) ∧
-      ((Memory.spec 0).clientResult s
-        (selMemStep (args.target, ⟨cur, curM, found⟩) >>=
-          iterate selMemStep args.target rest.length)).found = _
-    refine ⟨validHistory_bind_step (validHistory_read_bind hcur_lt (validHistory_pure w s _)) ?_,
-      ?_⟩
-    · change (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s
-          (iterate selMemStep args.target rest.length
-            ((Memory.spec 0).clientResult s (selMemStep (args.target, ⟨cur, curM, found⟩)))))
-      rwa [hres_step]
-    · rw [StateTransitionSpec.clientResult_bind]
-      change ((Memory.spec 0).clientResult s
-        (iterate selMemStep args.target rest.length
-          ((Memory.spec 0).clientResult s
-            (selMemStep (args.target, ⟨cur, curM, found⟩))))).found = _
-      rw [hres_step, hr_rest]
-      dsimp only [found', selMemMask]
-      rcases hfd with rfl | rfl
-      · by_cases hbit : curM % 2 = 1
-        · by_cases heq : args.target = u <;> simp [hbit, heq]
-        · simp [hbit]
-      · simp only [ite_self, true_or, ↓reduceIte]
+    Memory.FramedTriple w s (selMemBagProg args) args.len ∅ fun r t =>
+      r = (if selMemMask args.target xs args.mask then 1 else 0) ∧ t = s := by
+  have hxf := hxs.1
+  obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (s := s) (body := selMemStep) (c := 1) (S := ∅)
+    (safe := fun _ _ _ => True) (d := args.target) (n := args.len) (a₀ := ⟨args.ptr, args.mask, 0⟩)
+    (Q := fun st t => st.found = (if selMemMask args.target xs args.mask then 1 else 0) ∧ t = s)
+    (fun k st t => t = s ∧ st.cur = args.ptr + k ∧ (st.found = 0 ∨ st.found = 1) ∧
+      (st.found = 1 ∨ selMemMask args.target (xs.drop k) st.curM = true ↔
+        selMemMask args.target xs args.mask = true)) ⟨rfl, rfl, .inl rfl, by simp⟩
+    (fun k hk st t ⟨ht, hcur, hfd, hiff⟩ _ => ⟨trivial, by
+      subst t
+      unfold selMemStep
+      framed_triple
+      refine ⟨rfl, by dsimp only; omega, by dsimp only; split_ifs <;> omega, ?_⟩
+      rw [hcur, hxs.get k (by omega), ← hiff, List.drop_eq_getElem_cons (i := k) (by omega)]
+      dsimp only [selMemMask]
+      rcases hfd with h | h <;> by_cases hb : st.curM % 2 = 1 <;>
+        by_cases he : args.target = xs[k] <;> simp [h, hb, he, -selMemMask_eq_decide]⟩)
+    fun st t ⟨ht, _, hfd, hiff⟩ _ => ⟨by
+      rw [← hlen, List.drop_length] at hiff
+      rcases hfd with h | h <;> simp [h, selMemMask, -selMemMask_eq_decide] at hiff ⊢ <;>
+        simp [hiff, -selMemMask_eq_decide], ht⟩
+  unfold selMemBagProg
+  exact Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl
+    fun st t h _ => Memory.FramedTriple.pure h) (by omega) fun _ _ => id
 
 private theorem selMemBagProg_realizes :
     Realizes .exact selMemBagProg WordEncoding.encode WordEncoding.encode
@@ -215,14 +161,12 @@ private theorem selMemBagProg_realizes :
     ⟨rfl, Nat.zero_le _⟩
   dsimp only [selMemStep]
   have hcur_fit : Fits w (st.cur + 1) := hfit.of_le (by omega)
-  refine ⟨?_, ?_, ?_⟩
-  · repeat (first | split | assumption | refine And.intro ?_ ?_)
-  · change (st.cur + 1) + j = d.ptr + d.len
-    omega
-  · change (if st.curM % 2 = 1 then
-        if d.target = m.mem st.cur then 1 else st.found
-      else st.found) ≤ 1
-    split_ifs <;> omega
+  refine ⟨by repeat (first | split | assumption | refine And.intro ?_ ?_),
+    Nat.add_right_comm st.cur 1 j ▸ hcur, ?_⟩
+  change (if st.curM % 2 = 1 then
+      if d.target = m.mem st.cur then 1 else st.found
+    else st.found) ≤ 1
+  split_ifs <;> omega
 
 /-! ### Parent-bag mask (`keyMaskProg`) -/
 
@@ -290,20 +234,21 @@ def keyMaskProg (args : MaskTransArgs) : Memory.Prog ℕ := do
     ⟨args.bagPPtr, 1, 0⟩
   pure res.acc
 
+private theorem keyMaskStep_state (env : KeyMaskEnv) (st : KeyMaskState) (m : Memory.State) :
+    (Memory.spec 0).clientState m (keyMaskStep (env, st)) = m := by
+  unfold keyMaskStep
+  dsimp only
+  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
+    selMemBagProg_state]
+  rfl
+
 /-- `keyMaskProg` is read-only and leaves memory unchanged. -/
 theorem keyMaskProg_state (args : MaskTransArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (keyMaskProg args) = s := by
   unfold keyMaskProg
   rw [StateTransitionSpec.clientState_bind]
-  refine clientState_iterate_eq_of keyMaskStep ⟨args.bagBPtr, args.bagBLen, args.mask⟩
-    (fun st m => ?_) args.bagPLen ⟨args.bagPPtr, 1, 0⟩ s
-  unfold keyMaskStep
-  dsimp only
-  rw [StateTransitionSpec.clientState_bind]
-  change (Memory.spec 0).clientState m
-    (selMemBagProg ⟨m.mem st.curP, args.bagBPtr, args.bagBLen, args.mask⟩ >>= _) = m
-  rw [StateTransitionSpec.clientState_bind, selMemBagProg_state]
-  rfl
+  exact clientState_iterate_eq_of keyMaskStep ⟨args.bagBPtr, args.bagBLen, args.mask⟩
+    (keyMaskStep_state _) args.bagPLen ⟨args.bagPPtr, 1, 0⟩ s
 
 /-- Correctness and `bagPLen * (bagBLen + 1)` memory-cost bound for `keyMaskProg`. -/
 theorem keyMaskProg_spec {w : ℕ} (args : MaskTransArgs) {LB LP : List ℕ}
@@ -314,98 +259,44 @@ theorem keyMaskProg_spec {w : ℕ} (args : MaskTransArgs) {LB LP : List ℕ}
     (Memory.spec 0).clientState s (keyMaskProg args) = s ∧
     (Memory.spec 0).clientResult s (keyMaskProg args) = keyMask LB LP args.mask ∧
     memoryCost (keyMaskProg args) s ≤ args.bagPLen * (args.bagBLen + 1) := by
-  let env : KeyMaskEnv := ⟨args.bagBPtr, args.bagBLen, args.mask⟩
-  suffices ∀ ys curP pow2 acc, HoldsIn curP ys s →
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (iterate keyMaskStep env ys.length ⟨curP, pow2, acc⟩)) ∧
-      ((Memory.spec 0).clientResult s
-        (iterate keyMaskStep env ys.length ⟨curP, pow2, acc⟩)).acc =
-        acc + pow2 * keyMask LB ys args.mask ∧
-      memoryCost (iterate keyMaskStep env ys.length ⟨curP, pow2, acc⟩) s ≤
-        ys.length * (args.bagBLen + 1) by
-    have hrun := this LP args.bagPPtr 1 0 hLP
-    rw [hlenP] at hrun
-    refine ⟨?_, keyMaskProg_state args s, ?_, ?_⟩
-    · unfold keyMaskProg
-      exact validHistory_bind_step hrun.1 (validHistory_pure w _ _)
-    · unfold keyMaskProg
-      rw [StateTransitionSpec.clientResult_bind]
-      change ((Memory.spec 0).clientResult s
-        (iterate keyMaskStep env args.bagPLen ⟨args.bagPPtr, 1, 0⟩)).acc = _
-      rw [hrun.2.1, Nat.zero_add, Nat.one_mul]
-    · unfold keyMaskProg
-      rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
-      exact hrun.2.2
-  intro ys
-  induction ys with
-  | nil =>
-    intro curP pow2 acc _
-    have h0 : iterate keyMaskStep env 0 ⟨curP, pow2, acc⟩ = pure ⟨curP, pow2, acc⟩ := rfl
-    simp only [List.length_nil, h0, keyMask, Nat.mul_zero, Nat.add_zero]
-    exact ⟨validHistory_pure w s _, rfl, by simp [memoryCost_pure]⟩
-  | cons u rest ih =>
-    intro curP pow2 acc hcur
-    rw [HoldsIn.cons_iff] at hcur
-    obtain ⟨hb, hmem_u, hrest⟩ := hcur
-    have hcur_lt : curP < s.frontier := by omega
-    obtain ⟨hv_sel, hst_sel, hr_sel, hc_sel⟩ :=
-      selMemBagProg_spec (w := w) ⟨u, args.bagBPtr, args.bagBLen, args.mask⟩ hLB hlenB
-    let addTerm := if selMemMask u LB args.mask then pow2 else 0
-    obtain ⟨hv_rest, hr_rest, hc_rest⟩ := ih (curP + 1) (2 * pow2) (acc + addTerm) hrest
-    dsimp only at hr_sel hc_sel
-    have hadd_eq :
-        (if (if selMemMask u LB args.mask then 1 else 0) = 1 then pow2 else 0) = addTerm := by
-      dsimp only [addTerm]
-      cases selMemMask u LB args.mask <;> rfl
-    have hv_step : (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (keyMaskStep (env, ⟨curP, pow2, acc⟩))) := by
+  have hpf := hLP.1
+  obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (s := s) (body := keyMaskStep)
+    (c := args.bagBLen + 1) (S := ∅) (safe := fun _ _ _ => True)
+    (d := ⟨args.bagBPtr, args.bagBLen, args.mask⟩) (n := args.bagPLen) (a₀ := ⟨args.bagPPtr, 1, 0⟩)
+    (Q := fun st _ => st.acc = keyMask LB LP args.mask)
+    (fun k st t => t = s ∧ st.curP = args.bagPPtr + k ∧
+      st.acc + st.pow2 * keyMask LB (LP.drop k) args.mask = keyMask LB LP args.mask)
+    ⟨rfl, rfl, by simp⟩
+    (fun k hk st t ⟨ht, hcur, hacc⟩ _ => ⟨trivial, by
+      subst t
+      have := selMemBagProg_spec (w := w) ⟨s.mem st.curP, args.bagBPtr, args.bagBLen, args.mask⟩
+        hLB hlenB
       unfold keyMaskStep
-      dsimp only [env]
-      refine validHistory_read_bind hcur_lt ?_
-      rw [hmem_u]
-      exact validHistory_bind_step hv_sel (validHistory_pure w _ _)
-    have hst_step : (Memory.spec 0).clientState s (keyMaskStep (env, ⟨curP, pow2, acc⟩)) = s := by
-      unfold keyMaskStep
-      dsimp only [env]
-      rw [StateTransitionSpec.clientState_bind]
-      change (Memory.spec 0).clientState s
-        (selMemBagProg ⟨s.mem curP, args.bagBPtr, args.bagBLen, args.mask⟩ >>= _) = s
-      rw [StateTransitionSpec.clientState_bind, selMemBagProg_state]
-      rfl
-    have hres_step : (Memory.spec 0).clientResult s (keyMaskStep (env, ⟨curP, pow2, acc⟩)) =
-        ⟨curP + 1, 2 * pow2, acc + addTerm⟩ := by
-      unfold keyMaskStep
-      dsimp only [env]
-      rw [StateTransitionSpec.clientResult_bind]
-      change (Memory.spec 0).clientResult s
-        (selMemBagProg ⟨s.mem curP, args.bagBPtr, args.bagBLen, args.mask⟩ >>= _) = _
-      rw [hmem_u, StateTransitionSpec.clientResult_bind, hst_sel, hr_sel, hadd_eq]
-      rfl
-    have hc_step : memoryCost (keyMaskStep (env, ⟨curP, pow2, acc⟩)) s ≤ args.bagBLen + 1 := by
-      unfold keyMaskStep
-      dsimp only [env]
-      rw [memoryCost_bind', memoryCost_read]
-      change 1 + memoryCost
-        (selMemBagProg ⟨s.mem curP, args.bagBPtr, args.bagBLen, args.mask⟩ >>= _) s ≤ _
-      rw [hmem_u, memoryCost_bind', hst_sel, memoryCost_pure, Nat.add_zero]
-      omega
-    simp only [List.length_cons]
-    have hiter_eq : iterate keyMaskStep env (rest.length + 1) ⟨curP, pow2, acc⟩ =
-        (keyMaskStep (env, ⟨curP, pow2, acc⟩) >>= iterate keyMaskStep env rest.length) := rfl
-    rw [hiter_eq]
-    refine ⟨validHistory_bind_step hv_step (by rwa [hst_step, hres_step]), ?_, ?_⟩
-    · rw [StateTransitionSpec.clientResult_bind, hst_step, hres_step, hr_rest]
-      dsimp only [addTerm, keyMask]
-      by_cases hsm : selMemMask u LB args.mask = true <;>
-        simp only [hsm, Bool.false_eq_true, ↓reduceIte, Nat.left_distrib, Nat.mul_one,
-          Nat.zero_add, ← Nat.mul_assoc, Nat.mul_comm pow2 2] <;> omega
-    · rw [memoryCost_bind', hst_step, hres_step]
-      calc memoryCost (keyMaskStep (env, ⟨curP, pow2, acc⟩)) s +
-            memoryCost (iterate keyMaskStep env rest.length
-              ⟨curP + 1, 2 * pow2, acc + addTerm⟩) s
-          ≤ (args.bagBLen + 1) + rest.length * (args.bagBLen + 1) :=
-            Nat.add_le_add hc_step hc_rest
-        _ = (rest.length + 1) * (args.bagBLen + 1) := by rw [Nat.succ_mul, Nat.add_comm]
+      framed_triple
+      refine ⟨rfl, by dsimp only; omega, ?_⟩
+      rw [← hacc, hcur, hLP.get k (by omega), List.drop_eq_getElem_cons (i := k) (by omega)]
+      dsimp only [keyMask]
+      cases selMemMask LP[k] LB args.mask <;>
+        simp only [Bool.false_eq_true, Nat.zero_ne_one, ↓reduceIte] <;> ring⟩)
+    fun st t ⟨_, _, h⟩ _ => by
+      rw [← hlenP, List.drop_length] at h; simpa only [keyMask, Nat.mul_zero, Nat.add_zero] using h
+  have hft : Memory.FramedTriple w s (keyMaskProg args) (args.bagPLen * (args.bagBLen + 1)) ∅
+      fun r _ => r = keyMask LB LP args.mask :=
+    Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl
+      fun st _ h _ => Memory.FramedTriple.pure h) (by rw [Nat.mul_comm]; omega) fun _ _ => id
+  obtain ⟨hv, hc, -, hres⟩ := framedTriple_iff_realization.mp hft
+  exact ⟨hv, keyMaskProg_state args s, hres, hc⟩
+
+private theorem maskAccumulatorStep {w len j pow2 acc : ℕ} (hj : j + 1 ≤ len)
+    (hp : pow2 = 2 ^ (len - (j + 1))) (ha : acc < pow2) (hw : Fits w (2 ^ len)) :
+    2 * pow2 = 2 ^ (len - j) ∧ Fits w (2 * pow2) ∧
+      ∀ add ≤ pow2, acc + add < 2 * pow2 ∧ Fits w (acc + add) := by
+  have hnext : 2 * pow2 = 2 ^ (len - j) :=
+    hp ▸ (Nat.pow_succ' ..).symm.trans (congrArg (2 ^ ·) (by lia))
+  have hfit := hw.of_le (hnext ▸ Nat.pow_le_pow_right (by decide) (Nat.sub_le len j))
+  exact ⟨hnext, hfit, fun add hadd =>
+    have hlt : acc + add < 2 * pow2 := by lia
+    ⟨hlt, hfit.of_le hlt.le⟩⟩
 
 /-- Exact-basis Word-RAM realization certificate for `keyMaskProg`. -/
 theorem keyMaskProg_realizes :
@@ -425,35 +316,22 @@ theorem keyMaskProg_realizes :
         st.pow2 = 2 ^ (d.bagPLen - j) ∧ st.acc < st.pow2)
       (fun j st m ⟨hj_le, hcur, hp2, hacc_lt⟩ => ?_)
       ⟨le_rfl, rfl, by simp only [Nat.sub_self, Nat.pow_zero], Nat.zero_lt_one⟩
-    have hsub : d.bagPLen - j = (d.bagPLen - (j + 1)) + 1 := by omega
-    have hp2_next : 2 * st.pow2 = 2 ^ (d.bagPLen - j) := by
-      rw [hp2, hsub, Nat.pow_succ, Nat.mul_comm]
-    have hp2_le : 2 * st.pow2 ≤ 2 ^ d.bagPLen := by
-      rw [hp2_next]
-      exact Nat.pow_le_pow_right (by decide) (Nat.sub_le _ _)
-    have hp2_fit : Fits w (2 * st.pow2) := hpow.of_le hp2_le
-    have hcur_fit : Fits w (st.curP + 1) := hfitP.of_le (by omega)
-    have hacc1_fit : Fits w (st.acc + st.pow2) := hp2_fit.of_le (by omega)
-    have hacc0_fit : Fits w (st.acc + 0) := hp2_fit.of_le (by omega)
-    refine ⟨?_, Nat.le_of_succ_le hj_le, ?_, ?_, ?_⟩
-    · repeat (first | split | assumption | refine And.intro ?_ ?_)
-    · unfold keyMaskStep
+    obtain ⟨hp2_next, hp2_fit, hacc_step⟩ := maskAccumulatorStep hj_le hp2 hacc_lt hpow
+    have hcur_fit : Fits w (st.curP + 1) := hfitP.of_le (by lia)
+    have hacc1_fit := (hacc_step st.pow2 le_rfl).2
+    have hacc0_fit := (hacc_step 0 (Nat.zero_le _)).2
+    obtain ⟨add, hadd_le, hres⟩ : ∃ add ≤ st.pow2, (Memory.spec 0).clientResult m
+        (keyMaskStep (⟨d.bagBPtr, d.bagBLen, d.mask⟩, st)) =
+        ⟨st.curP + 1, 2 * st.pow2, st.acc + add⟩ := by
+      unfold keyMaskStep
       dsimp only
       rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
         selMemBagProg_state]
-      change (st.curP + 1) + j = d.bagPPtr + d.bagPLen
-      omega
-    · unfold keyMaskStep
-      dsimp only
-      rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
-        selMemBagProg_state]
-      exact hp2_next
-    · unfold keyMaskStep
-      dsimp only
-      rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
-        selMemBagProg_state]
-      change st.acc + (if _ then st.pow2 else 0) < 2 * st.pow2
-      split_ifs <;> omega
+      exact ⟨_, by split_ifs <;> first | exact le_rfl | exact Nat.zero_le _, rfl⟩
+    refine ⟨by repeat (first | split | assumption | refine And.intro ?_ ?_),
+      Nat.le_of_succ_le hj_le, ?_⟩
+    rw [hres]
+    exact ⟨Nat.add_right_comm st.curP 1 j ▸ hcur, hp2_next, (hacc_step add hadd_le).1⟩
 
 /-! ### Parent-mask restriction (`restrictMaskProg`) -/
 
@@ -498,17 +376,20 @@ def restrictMaskProg (args : MaskTransArgs) : Memory.Prog ℕ := do
     ⟨args.bagPPtr, args.mask, 1, 0⟩
   pure res.acc
 
+private theorem restrictStep_state (env : RestrictEnv) (st : RestrictState) (m : Memory.State) :
+    (Memory.spec 0).clientState m (restrictStep (env, st)) = m := by
+  unfold restrictStep
+  dsimp only
+  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind, bagMemProg_state]
+  rfl
+
 /-- `restrictMaskProg` is read-only and leaves memory unchanged. -/
 theorem restrictMaskProg_state (args : MaskTransArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (restrictMaskProg args) = s := by
   unfold restrictMaskProg
   rw [StateTransitionSpec.clientState_bind]
-  refine clientState_iterate_eq_of restrictStep ⟨args.bagBPtr, args.bagBLen⟩
-    (fun st m => ?_) args.bagPLen ⟨args.bagPPtr, args.mask, 1, 0⟩ s
-  unfold restrictStep
-  dsimp only
-  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind, bagMemProg_state]
-  rfl
+  exact clientState_iterate_eq_of restrictStep ⟨args.bagBPtr, args.bagBLen⟩
+    (restrictStep_state _) args.bagPLen ⟨args.bagPPtr, args.mask, 1, 0⟩ s
 
 /-- Correctness and `bagPLen * (bagBLen + 1)` memory-cost bound for `restrictMaskProg`. -/
 theorem restrictMaskProg_spec {w : ℕ} (args : MaskTransArgs) {LB LP : List ℕ}
@@ -519,110 +400,34 @@ theorem restrictMaskProg_spec {w : ℕ} (args : MaskTransArgs) {LB LP : List ℕ
     (Memory.spec 0).clientState s (restrictMaskProg args) = s ∧
     (Memory.spec 0).clientResult s (restrictMaskProg args) = restrictMask LB LP args.mask ∧
     memoryCost (restrictMaskProg args) s ≤ args.bagPLen * (args.bagBLen + 1) := by
-  let env : RestrictEnv := ⟨args.bagBPtr, args.bagBLen⟩
-  suffices ∀ ys curP curS pow2 acc, HoldsIn curP ys s →
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s
-          (iterate restrictStep env ys.length ⟨curP, curS, pow2, acc⟩)) ∧
-      ((Memory.spec 0).clientResult s
-        (iterate restrictStep env ys.length ⟨curP, curS, pow2, acc⟩)).acc =
-        acc + pow2 * restrictMask LB ys curS ∧
-      memoryCost (iterate restrictStep env ys.length ⟨curP, curS, pow2, acc⟩) s ≤
-        ys.length * (args.bagBLen + 1) by
-    have hrun := this LP args.bagPPtr args.mask 1 0 hLP
-    rw [hlenP] at hrun
-    refine ⟨?_, restrictMaskProg_state args s, ?_, ?_⟩
-    · unfold restrictMaskProg
-      exact validHistory_bind_step hrun.1 (validHistory_pure w _ _)
-    · unfold restrictMaskProg
-      rw [StateTransitionSpec.clientResult_bind]
-      change ((Memory.spec 0).clientResult s
-        (iterate restrictStep env args.bagPLen ⟨args.bagPPtr, args.mask, 1, 0⟩)).acc = _
-      rw [hrun.2.1, Nat.zero_add, Nat.one_mul]
-    · unfold restrictMaskProg
-      rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
-      exact hrun.2.2
-  intro ys
-  induction ys with
-  | nil =>
-    intro curP curS pow2 acc _
-    have h0 : iterate restrictStep env 0 ⟨curP, curS, pow2, acc⟩ =
-        pure ⟨curP, curS, pow2, acc⟩ := rfl
-    simp only [List.length_nil, h0, restrictMask, Nat.mul_zero, Nat.add_zero]
-    exact ⟨validHistory_pure w s _, rfl, by simp [memoryCost_pure]⟩
-  | cons u rest ih =>
-    intro curP curS pow2 acc hcur
-    rw [HoldsIn.cons_iff] at hcur
-    obtain ⟨hb, hmem_u, hrest⟩ := hcur
-    have hcur_lt : curP < s.frontier := by omega
-    obtain ⟨hv_bm, hst_bm, hr_bm, hc_bm⟩ :=
-      bagMemProg_spec (w := w) ⟨u, args.bagBPtr, args.bagBLen⟩ hLB hlenB
-    let addTerm := if curS % 2 = 1 ∧ memBag u LB = true then pow2 else 0
-    obtain ⟨hv_rest, hr_rest, hc_rest⟩ :=
-      ih (curP + 1) (curS / 2) (2 * pow2) (acc + addTerm) hrest
-    have hadd_eq :
-        (if curS % 2 = 1 then
-          if (if memBag u LB then 1 else 0) = 1 then pow2 else 0
-        else 0) = addTerm := by
-      dsimp only [addTerm]
-      by_cases hbit : curS % 2 = 1 <;> cases memBag u LB <;> simp [hbit]
-    have hv_step : (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (restrictStep (env, ⟨curP, curS, pow2, acc⟩))) := by
+  have hpf := hLP.1
+  obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (s := s) (body := restrictStep)
+    (c := args.bagBLen + 1) (S := ∅) (safe := fun _ _ _ => True)
+    (d := ⟨args.bagBPtr, args.bagBLen⟩) (n := args.bagPLen) (a₀ := ⟨args.bagPPtr, args.mask, 1, 0⟩)
+    (Q := fun st _ => st.acc = restrictMask LB LP args.mask)
+    (fun k st t => t = s ∧ st.curP = args.bagPPtr + k ∧
+      st.acc + st.pow2 * restrictMask LB (LP.drop k) st.curS = restrictMask LB LP args.mask)
+    ⟨rfl, rfl, by simp⟩
+    (fun k hk st t ⟨ht, hcur, hacc⟩ _ => ⟨trivial, by
+      subst t
+      have := bagMemProg_framed (w := w) ⟨s.mem st.curP, args.bagBPtr, args.bagBLen⟩ hLB hlenB
       unfold restrictStep
-      dsimp only [env]
-      refine validHistory_read_bind hcur_lt ?_
-      rw [hmem_u]
-      exact validHistory_bind_step hv_bm (validHistory_pure w _ _)
-    have hst_step : (Memory.spec 0).clientState s
-        (restrictStep (env, ⟨curP, curS, pow2, acc⟩)) = s := by
-      unfold restrictStep
-      dsimp only [env]
-      rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
-        bagMemProg_state]
-      rfl
-    have hres_step : (Memory.spec 0).clientResult s
-        (restrictStep (env, ⟨curP, curS, pow2, acc⟩)) =
-        ⟨curP + 1, curS / 2, 2 * pow2, acc + addTerm⟩ := by
-      unfold restrictStep
-      dsimp only [env]
-      rw [StateTransitionSpec.clientResult_bind]
-      change (Memory.spec 0).clientResult s
-        (bagMemProg ⟨s.mem curP, args.bagBPtr, args.bagBLen⟩ >>= _) = _
-      rw [hmem_u, StateTransitionSpec.clientResult_bind, hst_bm, hr_bm, hadd_eq]
-      rfl
-    have hc_step : memoryCost (restrictStep (env, ⟨curP, curS, pow2, acc⟩)) s ≤
-        args.bagBLen + 1 := by
-      dsimp only at hc_bm
-      unfold restrictStep
-      dsimp only [env]
-      rw [memoryCost_bind', memoryCost_read]
-      change 1 + memoryCost (bagMemProg ⟨s.mem curP, args.bagBPtr, args.bagBLen⟩ >>= _) s ≤ _
-      rw [hmem_u, memoryCost_bind', hst_bm, memoryCost_pure, Nat.add_zero]
-      omega
-    simp only [List.length_cons]
-    have hiter_eq : iterate restrictStep env (rest.length + 1) ⟨curP, curS, pow2, acc⟩ =
-        (restrictStep (env, ⟨curP, curS, pow2, acc⟩) >>= iterate restrictStep env rest.length) :=
-      rfl
-    rw [hiter_eq]
-    refine ⟨validHistory_bind_step hv_step (by rwa [hst_step, hres_step]), ?_, ?_⟩
-    · rw [StateTransitionSpec.clientResult_bind, hst_step, hres_step, hr_rest]
-      dsimp only [addTerm, restrictMask]
-      by_cases hbit : curS % 2 = 1
-      · by_cases hin : u ∈ LB
-        · simp only [hbit, memBag_eq_decide, hin, decide_true, and_self, ↓reduceIte,
-            Nat.left_distrib, Nat.mul_one, ← Nat.mul_assoc, Nat.mul_comm pow2 2]
-          omega
-        · simp only [hbit, memBag_eq_decide, hin, decide_false, and_false, Bool.false_eq_true,
-            ↓reduceIte, Nat.add_zero, Nat.zero_add, ← Nat.mul_assoc, Nat.mul_comm pow2 2]
-      · simp only [hbit, false_and, ↓reduceIte, Nat.add_zero, Nat.zero_add,
-          ← Nat.mul_assoc, Nat.mul_comm pow2 2]
-    · rw [memoryCost_bind', hst_step, hres_step]
-      calc memoryCost (restrictStep (env, ⟨curP, curS, pow2, acc⟩)) s +
-            memoryCost (iterate restrictStep env rest.length
-              ⟨curP + 1, curS / 2, 2 * pow2, acc + addTerm⟩) s
-          ≤ (args.bagBLen + 1) + rest.length * (args.bagBLen + 1) :=
-            Nat.add_le_add hc_step hc_rest
-        _ = (rest.length + 1) * (args.bagBLen + 1) := by rw [Nat.succ_mul, Nat.add_comm]
+      framed_triple
+      refine ⟨rfl, by dsimp only; omega, ?_⟩
+      rw [← hacc, hcur, hLP.get k (by omega), List.drop_eq_getElem_cons (i := k) (by omega)]
+      dsimp only [restrictMask]
+      by_cases hbit : st.curS % 2 = 1 <;> cases memBag LP[k] LB <;>
+        simp only [hbit, Bool.false_eq_true, Nat.zero_ne_one, and_true, and_false, ↓reduceIte] <;>
+        ring⟩)
+    fun st t ⟨_, _, h⟩ _ => by
+      rw [← hlenP, List.drop_length] at h
+      simpa only [restrictMask, Nat.mul_zero, Nat.add_zero] using h
+  have hft : Memory.FramedTriple w s (restrictMaskProg args) (args.bagPLen * (args.bagBLen + 1)) ∅
+      fun r _ => r = restrictMask LB LP args.mask :=
+    Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl
+      fun st _ h _ => Memory.FramedTriple.pure h) (by rw [Nat.mul_comm]; omega) fun _ _ => id
+  obtain ⟨hv, hc, -, hres⟩ := framedTriple_iff_realization.mp hft
+  exact ⟨hv, restrictMaskProg_state args s, hres, hc⟩
 
 /-- Exact-basis Word-RAM realization certificate for `restrictMaskProg`. -/
 theorem restrictMaskProg_realizes :
@@ -643,32 +448,21 @@ theorem restrictMaskProg_realizes :
         st.pow2 = 2 ^ (d.bagPLen - j) ∧ st.acc < st.pow2)
       (fun j st m ⟨hj_le, hcur, hp2, hacc_lt⟩ => ?_)
       ⟨le_rfl, rfl, by simp only [Nat.sub_self, Nat.pow_zero], Nat.zero_lt_one⟩
-    have hsub : d.bagPLen - j = (d.bagPLen - (j + 1)) + 1 := by omega
-    have hp2_next : 2 * st.pow2 = 2 ^ (d.bagPLen - j) := by
-      rw [hp2, hsub, Nat.pow_succ, Nat.mul_comm]
-    have hp2_fit : Fits w (2 * st.pow2) :=
-      hpow.of_le (by rw [hp2_next]; exact Nat.pow_le_pow_right (by decide) (Nat.sub_le _ _))
-    have hcur_fit : Fits w (st.curP + 1) := hfitP.of_le (by omega)
-    have hacc1_fit : Fits w (st.acc + st.pow2) := hp2_fit.of_le (by omega)
-    have hacc0_fit : Fits w (st.acc + 0) := hp2_fit.of_le (by omega)
-    refine ⟨?_, Nat.le_of_succ_le hj_le, ?_, ?_, ?_⟩
-    · repeat (first | split | assumption | refine And.intro ?_ ?_)
-    · unfold restrictStep
+    obtain ⟨hp2_next, hp2_fit, hacc_step⟩ := maskAccumulatorStep hj_le hp2 hacc_lt hpow
+    have hcur_fit : Fits w (st.curP + 1) := hfitP.of_le (by lia)
+    have hacc1_fit := (hacc_step st.pow2 le_rfl).2
+    have hacc0_fit := (hacc_step 0 (Nat.zero_le _)).2
+    obtain ⟨add, hadd_le, hres⟩ : ∃ add ≤ st.pow2, (Memory.spec 0).clientResult m
+        (restrictStep (⟨d.bagBPtr, d.bagBLen⟩, st)) =
+        ⟨st.curP + 1, st.curS / 2, 2 * st.pow2, st.acc + add⟩ := by
+      unfold restrictStep
       dsimp only
       rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
         bagMemProg_state]
-      change (st.curP + 1) + j = d.bagPPtr + d.bagPLen
-      omega
-    · unfold restrictStep
-      dsimp only
-      rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
-        bagMemProg_state]
-      exact hp2_next
-    · unfold restrictStep
-      dsimp only
-      rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
-        bagMemProg_state]
-      change st.acc + (if _ then _ else 0) < 2 * st.pow2
-      split_ifs <;> omega
+      exact ⟨_, by split_ifs <;> first | exact le_rfl | exact Nat.zero_le _, rfl⟩
+    refine ⟨by repeat (first | split | assumption | refine And.intro ?_ ?_),
+      Nat.le_of_succ_le hj_le, ?_⟩
+    rw [hres]
+    exact ⟨Nat.add_right_comm st.curP 1 j ▸ hcur, hp2_next, (hacc_step add hadd_le).1⟩
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

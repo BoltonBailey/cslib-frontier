@@ -70,6 +70,12 @@ of the row before. -/
   last : Fin A
 deriving DecidableEq, Fintype
 
+/-- The number of row data of `A` parties: a flag and two parties. -/
+theorem RowData.card_eq (A : ℕ) : Fintype.card (RowData A) = 2 * (A * A) := by
+  rw [Fintype.card_congr (β := Bool × Fin A × Fin A) ⟨fun d => (d.empty, d.first, d.last),
+    fun ⟨e, f, l⟩ => ⟨e, f, l⟩, fun _ => rfl, fun _ => rfl⟩]
+  simp
+
 /-- The segments `X b` that a party writes on a tape for the parties `b` are as the row data
 say: all are empty, or those for the first and for the last party are not empty and all others
 that are not empty lie between them. -/
@@ -82,12 +88,12 @@ instance (d : RowData A) (X : Fin A → List Γ) : Decidable (d.Ok X) :=
 
 /-- The last party of the row before row `p`, and `0` for the first row. -/
 @[expose] def prevLast (ρ : Fin A → RowData A) (p : Fin A) : ℕ :=
-  if h : p.1 = 0 then 0 else (ρ ⟨p.1 - 1, by omega⟩).last
+  if h : p.val = 0 then 0 else (ρ ⟨p.val - 1, by omega⟩).last
 
 /-- The row data of row `p` are those of a row of a staircase: an empty row repeats the last
 party of the row before, and another row begins at that party or later. -/
 @[expose] def ValidRow (ρ : Fin A → RowData A) (p : Fin A) : Prop :=
-  if (ρ p).empty then (ρ p).first.1 = prevLast ρ p ∧ (ρ p).last.1 = prevLast ρ p
+  if (ρ p).empty then (ρ p).first.val = prevLast ρ p ∧ (ρ p).last.val = prevLast ρ p
   else prevLast ρ p ≤ (ρ p).first ∧ (ρ p).first ≤ (ρ p).last
 
 instance (ρ : Fin A → RowData A) (p : Fin A) : Decidable (ValidRow ρ p) :=
@@ -105,16 +111,16 @@ private def lastBefore (X : Fin A → Fin A → List Γ) (q : ℕ) : ℕ :=
   (univ.filter fun z : Fin A × Fin A => z.1 < q ∧ X z.1 z.2 ≠ []).sup fun z => z.2
 
 private theorem lastBefore_le_iff {X : Fin A → Fin A → List Γ} {q c : ℕ} :
-    lastBefore X q ≤ c ↔ ∀ p b, p.1 < q → X p b ≠ [] → b.1 ≤ c := by
+    lastBefore X q ≤ c ↔ ∀ p b, p.val < q → X p b ≠ [] → b.val ≤ c := by
   simp [lastBefore, Finset.sup_le_iff]
 
-private theorem le_lastBefore {X : Fin A → Fin A → List Γ} {q : ℕ} {p b : Fin A} (hp : p.1 < q)
-    (hb : X p b ≠ []) : b.1 ≤ lastBefore X q :=
+private theorem le_lastBefore {X : Fin A → Fin A → List Γ} {q : ℕ} {p b : Fin A} (hp : p.val < q)
+    (hb : X p b ≠ []) : b.val ≤ lastBefore X q :=
   lastBefore_le_iff.1 le_rfl p b hp hb
 
 private theorem lastBefore_lt (X : Fin A → Fin A → List Γ) (p : Fin A) (q : ℕ) :
     lastBefore X q < A :=
-  (Finset.sup_lt_iff p.pos).2 fun z _ => z.2.2
+  (Finset.sup_lt_iff p.pos).2 fun z _ => z.2.isLt
 
 /-- The row data of a matrix of words: a row that is not empty has its first and its last column
 that are not empty, and an empty row has twice the last column that a row before it uses (`0` if
@@ -127,10 +133,8 @@ def rowsOf (X : Fin A → Fin A → List Γ) (p : Fin A) : RowData A :=
 private theorem ok_rowsOf (X : Fin A → Fin A → List Γ) (p : Fin A) : (rowsOf X p).Ok (X p) := by
   unfold rowsOf
   split_ifs with h
-  · have h1 := min'_mem _ h
-    have h2 := max'_mem _ h
-    simp only [mem_filter, mem_univ, true_and] at h1 h2
-    exact ⟨h1, h2, fun b hb => ⟨min'_le _ _ (by simpa using hb), le_max' _ _ (by simpa using hb)⟩⟩
+  · exact ⟨(mem_filter.1 (min'_mem _ h)).2, (mem_filter.1 (max'_mem _ h)).2,
+      fun b hb => ⟨min'_le _ _ (by simpa using hb), le_max' _ _ (by simpa using hb)⟩⟩
   · simpa [RowData.Ok, Finset.Nonempty] using h
 
 /-- The last party of the row before row `p` is the last column that a row before row `p` uses,
@@ -143,20 +147,18 @@ private theorem prevLast_eq {ρ : Fin A → RowData A} {X : Fin A → Fin A → 
   | zero => simp [prevLast, lastBefore]
   | succ q ih =>
     have hq : q < A := by omega
-    have ih : prevLast ρ ⟨q, hq⟩ = lastBefore X q :=
-      ih hq fun p' hp' => h p' (hp'.trans (Fin.mk_lt_mk.2 q.lt_succ_self))
-    change _ = lastBefore X (q + 1)
     have hv := h ⟨q, hq⟩ (Fin.mk_lt_mk.2 q.lt_succ_self)
     have hok := hX ⟨q, hq⟩
-    simp only [ValidRow, ih] at hv
+    simp only [ValidRow, ih hq fun p' hp' => h p' (hp'.trans (Fin.mk_lt_mk.2 q.lt_succ_self))]
+      at hv
     simp only [RowData.Ok] at hok
-    have e : prevLast ρ ⟨q + 1, hp⟩ = (ρ ⟨q, hq⟩).last := by simp [prevLast]
-    rw [e]
+    change prevLast ρ ⟨q + 1, hp⟩ = lastBefore X (q + 1)
+    rw [show prevLast ρ ⟨q + 1, hp⟩ = (ρ ⟨q, hq⟩).last by simp [prevLast]]
     refine le_antisymm ?_ (lastBefore_le_iff.2 fun p' b hp' hb => ?_)
     · split_ifs at hv hok
       · exact hv.2.trans_le (lastBefore_le_iff.2 fun p' b hp' hb => le_lastBefore (by omega) hb)
       · exact le_lastBefore q.lt_succ_self hok.2.1
-    · obtain hp' | rfl : p'.1 < q ∨ p'.1 = q := by omega
+    · obtain hp' | rfl : p'.val < q ∨ p'.val = q := by omega
       · have := le_lastBefore hp' hb
         split_ifs at hv <;> omega
       · split_ifs at hok
@@ -210,8 +212,8 @@ private theorem validRow_rowsOf {X : Fin A → Fin A → List Γ} (hX : Stair X)
   have hok := ok_rowsOf X p
   rw [ValidRow, prevLast_eq (ok_rowsOf X) p ih]
   by_cases hne : (univ.filter fun b => X p b ≠ []).Nonempty
-  · have e : (rowsOf X p).empty = false := by rw [rowsOf, dite_eq_left hne]
-    simp only [RowData.Ok, e, Bool.false_eq_true, ite_false] at hok ⊢
+  · simp only [RowData.Ok, show (rowsOf X p).empty = false by rw [rowsOf, dite_eq_left hne],
+      Bool.false_eq_true, ite_false] at hok ⊢
     exact ⟨lastBefore_le_iff.2 fun p' b hp' hb => hX p' p b _ hb hok.1 hp',
       (hok.2.2 _ hok.1).2⟩
   · simp [rowsOf, dite_eq_right hne]
@@ -220,10 +222,10 @@ private theorem validRow_rowsOf {X : Fin A → Fin A → List Γ} (hX : Stair X)
 only if the matrix has staircase support and they are the row data of the matrix. -/
 theorem validRow_and_ok_iff {ρ : Fin A → RowData A} {X : Fin A → Fin A → List Γ} :
     ((∀ p, ValidRow ρ p) ∧ ∀ p, (ρ p).Ok (X p)) ↔ Stair X ∧ ρ = rowsOf X := by
-  refine ⟨fun ⟨h, hX⟩ => ⟨stair_of_rows h hX, ?_⟩, ?_⟩
-  · exact rows_unique h (validRow_rowsOf (stair_of_rows h hX)) hX (ok_rowsOf X)
-  · rintro ⟨hX, rfl⟩
-    exact ⟨validRow_rowsOf hX, ok_rowsOf X⟩
+  refine ⟨fun ⟨h, hX⟩ => ⟨stair_of_rows h hX,
+    rows_unique h (validRow_rowsOf (stair_of_rows h hX)) hX (ok_rowsOf X)⟩, ?_⟩
+  rintro ⟨hX, rfl⟩
+  exact ⟨validRow_rowsOf hX, ok_rowsOf X⟩
 
 /-- A matrix of words with staircase support has valid row data that fit its rows. -/
 theorem exists_rows {X : Fin A → Fin A → List Γ} (hX : Stair X) :

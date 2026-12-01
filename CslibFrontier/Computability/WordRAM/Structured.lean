@@ -28,7 +28,8 @@ bounds added along sequences:
 
 * `Cslib.WordRAM.ExecWithin.const`, `….alu`, `….copy`, `….load`, `….store`: forward rules for
   the data instructions, with the resulting data in closed form, and `….bin`, `….width` for the
-  operations of the standard basis;
+  operations of the standard basis; `….copy_self` (from `Cslib.WordRAM.Exec.copy_self` at the
+  exact clock): a register copied into itself changes nothing;
 * `Cslib.WordRAM.ExecWithin.seq`, `….branch_pos`, `….branch_neg`: sequencing and conditionals;
 * `Cslib.WordRAM.ExecWithin.loop`: a loop through an explicit family of states, and
   `Cslib.WordRAM.ExecWithin.loop_invariant`: a loop with an invariant and a decreasing measure,
@@ -253,6 +254,11 @@ theorem alu {f : B.Op} {args : Fin (B.Arity f) → Fin r} {v : ℕ}
 /-- Copying register `s` into register `d` takes one instruction. -/
 theorem copy : Exec (B := B) w (.op (.copy d s)) x (x.set d (x.regs s)) 1 := .op rfl
 
+/-- Copying a register into itself takes one instruction and leaves the data unchanged. -/
+theorem copy_self : Exec (B := B) w (.op (.copy d d)) x x 1 := by
+  have h := copy (B := B) (w := w) (x := x) (d := d) (s := d)
+  rwa [Data.set_eq_self] at h
+
 /-- Loading the memory cell at register `a` into register `d` takes one instruction. -/
 theorem load : Exec (B := B) w (.op (.load d a)) x (x.set d (x.mem (x.regs a))) 1 := .op rfl
 
@@ -383,12 +389,11 @@ theorem loop_invariant (I : Data r → Prop) (μ : Data r → ℕ) {T : ℕ}
     (hbody : ∀ x, I x → cond.Holds x → ∃ y, ExecWithin w body x y T ∧ I y ∧ μ y < μ x)
     (hx : I x) :
     ∃ y, ExecWithin w (.loop cond body) x y (μ x * (T + 2) + 2) ∧ I y ∧ ¬cond.Holds y := by
-  induction hm : μ x using Nat.strong_induction_on generalizing x with
-  | _ m ih =>
-    subst hm
+  induction x using (_root_.measure μ).wf.induction with
+  | h x ih =>
     by_cases hc : cond.Holds x
     · obtain ⟨y, hy, hIy, hμ⟩ := hbody x hx hc
-      obtain ⟨z, hz, hIz, hcz⟩ := ih (μ y) hμ hIy rfl
+      obtain ⟨z, hz, hIz, hcz⟩ := ih y hμ hIy
       refine ⟨z, (loop_iter hc hy hz).mono ?_, hIz, hcz⟩
       have := Nat.mul_le_mul_right (T + 2) (Nat.succ_le_of_lt hμ)
       rw [Nat.succ_mul] at this
@@ -406,12 +411,11 @@ theorem loop_potential (I : Data r → Prop) (Φ : Data r → ℕ)
       ∃ y T, ExecWithin w body x y T ∧ I y ∧ T + 2 + Φ y ≤ Φ x)
     (hx : I x) :
     ∃ y, ExecWithin w (.loop cond body) x y (Φ x + 2) ∧ I y ∧ ¬cond.Holds y := by
-  induction hm : Φ x using Nat.strong_induction_on generalizing x with
-  | _ m ih =>
-    subst hm
+  induction x using (_root_.measure Φ).wf.induction with
+  | h x ih =>
     by_cases hc : cond.Holds x
     · obtain ⟨y, T, hy, hIy, hΦ⟩ := hbody x hx hc
-      obtain ⟨z, hz, hIz, hcz⟩ := ih (Φ y) (by omega) hIy rfl
+      obtain ⟨z, hz, hIz, hcz⟩ := ih y (show Φ y < Φ x by omega) hIy
       exact ⟨z, (loop_iter hc hy hz).mono (by omega), hIz, hcz⟩
     · exact ⟨x, (loop_exit hc).mono (by omega), hx, hc⟩
 
@@ -431,6 +435,11 @@ theorem alu {f : B.Op} {args : Fin (B.Arity f) → Fin r} {v : ℕ}
 /-- Copying register `s` into register `d` executes within one instruction. -/
 theorem copy : ExecWithin (B := B) w (.op (.copy d s)) x (x.set d (x.regs s)) 1 :=
   Exec.copy.within
+
+/-- Copying a register into itself executes within one instruction and leaves the data
+unchanged. -/
+theorem copy_self {d : Fin r} : ExecWithin (B := B) w (.op (.copy d d)) x x 1 :=
+  Exec.copy_self.within
 
 /-- Loading the memory cell at register `a` into register `d` executes within one instruction. -/
 theorem load : ExecWithin (B := B) w (.op (.load d a)) x (x.set d (x.mem (x.regs a))) 1 :=

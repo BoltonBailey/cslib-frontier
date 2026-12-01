@@ -124,13 +124,6 @@ private theorem rangeStateSize (n : ℕ) :
 
 private def rangeOutputBound (n : ℕ) : ℕ := n * (2 * n + 1)
 
-/-- Appending mapped elements in a left fold retains the initial output prefix. -/
-theorem foldlMap {α β : Type} (f : α → β) (list : List α) (acc : List β) :
-    list.foldl (fun mapped value => mapped ++ [f value]) acc = acc ++ list.map f := by
-  induction list generalizing acc with
-  | nil => simp
-  | cons a list ih => simp [ih, List.append_assoc]
-
 namespace ComputableInPolyTime
 
 /-- Unary successor is a direct finite-state transduction, including the empty word for zero. -/
@@ -289,7 +282,7 @@ theorem map {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {
     (PolyBounded.of_polynomiallyBounded (fun list : List α => (encList encA list).length) hb)
     (by
       intro list i _
-      simp only [foldlMap, List.nil_append, id_eq]
+      simp only [List.foldl_append_singleton_eq_append_map, List.nil_append, id_eq]
       let n := (encList encA list).length
       have heach : ∀ b ∈ (list.take i).map f, (encB b).length ≤ c * (n + 1) ^ d := by
         intro b hb
@@ -305,7 +298,7 @@ theorem map {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {
       simp only [List.length_map, List.length_take]
       exact (Nat.min_le_right i list.length).trans
         (SizedListEncoding.length_le (encA := encA) (encL := encList encA) list))
-  simpa only [foldlMap, List.nil_append, id_eq] using hfold
+  simpa only [List.foldl_append_singleton_eq_append_map, List.nil_append, id_eq] using hfold
 
 /-- Reverse a computed word, fixing its raw intermediate encoding before proof search.
 The input certificate may itself convert from another representation. -/
@@ -323,7 +316,7 @@ theorem cons' {γ α : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool
     (hhead : ComputableInPolyTime head encIn encA)
     (htail : ComputableInPolyTime tail encIn (encList encA)) :
     ComputableInPolyTime (fun x => head x :: tail x) encIn (encList encA) := by
-  have hframe : ComputableInPolyTime (fun a : α => a) encA (encFramed encA) :=
+  have hframe : ComputableInPolyTime (fun a : α => a) encA (encDelimited encA) :=
     ofTransducer Encodings.frameT fun a => (Encodings.frameT_run (encA a)).symm
   exact appendEncoded (hframe.comp hhead) htail fun _ => rfl
 

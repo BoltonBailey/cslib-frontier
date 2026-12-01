@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.Complexity.Classes.Padding.Tally
+import CslibFrontier.Computability.Complexity.Classes.Padding.TallyEquiv
 
 /-! Clients of tally padding and of Arora–Barak 2007 Exercise 2.23. -/
 
@@ -32,3 +33,11 @@ example : tallyEncode (frame [false] ++ List.replicate 2 true) = Nat.pair (tally
 example (B : Set (List Bool)) (hB : B ∈ NP encBits) :
     tallyOf B ∈ TALLY ∧ tallyOf B ∈ NP encBits :=
   ⟨tallyOf_mem_TALLY B, tallyOf_mem_NP hB⟩
+
+-- Hartmanis--Immerman--Sewelson tally equivalence, unary form, and separation consequence.
+example : (E encBits = NE encBits ↔ ∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits) ∧
+    (P encUnary = NP encUnary ↔ E encBits = NE encBits) :=
+  ⟨E_eq_NE_iff_tally, P_encUnary_eq_NP_encUnary_iff_E_eq_NE⟩
+
+example (h : P encUnary ≠ NP encUnary) : P encBits ≠ NP encBits :=
+  P_ne_NP_of_P_encUnary_ne_NP_encUnary h

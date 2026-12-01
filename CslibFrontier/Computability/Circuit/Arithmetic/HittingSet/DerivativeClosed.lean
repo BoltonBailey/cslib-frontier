@@ -111,13 +111,12 @@ theorem not_X_pow_dvd_aeval_logSeries (hindep : AlgebraicIndependent F[X] (logSe
   obtain ⟨w, hwdeg, hW⟩ := exists_wronskian_eq_C hV g
   set Ψ : MvPolynomial (Fin n) F →ₐ[F] F⟦X⟧ := MvPolynomial.aeval (logSeries F n) with hΨ
   set h : Fin r → F⟦X⟧ := fun j => Ψ (g j : MvPolynomial (Fin n) F) with hh
+  have hstep : Function.Semiconj (MvPolynomial.aeval (logSeries F n)) (logDeriv F n)
+      (logDelta F n) := fun x => by rw [logDelta_apply, aeval_logDeriv]
   have hiter (m : ℕ) (x : MvPolynomial (Fin n) F[X]) :
       MvPolynomial.aeval (logSeries F n) ((logDeriv F n)^[m] x) =
-        (logDelta F n)^[m] (MvPolynomial.aeval (logSeries F n) x) := by
-    induction m with
-    | zero => rfl
-    | succ m ih => rw [Function.iterate_succ_apply', aeval_logDeriv, ih,
-        Function.iterate_succ_apply', logDelta_apply]
+        (logDelta F n)^[m] (MvPolynomial.aeval (logSeries F n) x) :=
+    hstep.iterate_right m x
   -- the Wronskian of the series is the polynomial `w`
   have hWh : (logDelta F n).wronskian h = (w : F⟦X⟧) := by
     have h₁ := congrArg (MvPolynomial.aeval (logSeries F n)) hW
@@ -142,9 +141,8 @@ theorem not_X_pow_dvd_aeval_logSeries (hindep : AlgebraicIndependent F[X] (logSe
   -- expand `f` in the basis
   set u := g.repr ⟨f, hf⟩ with hu
   have hfu : Ψ f = ∑ j, u j • h j := by
-    have h₁ := congrArg (fun v : V => Ψ (v : MvPolynomial (Fin n) F)) (g.sum_repr ⟨f, hf⟩)
-    simp only [Submodule.coe_sum, Submodule.coe_smul, map_sum, map_smul] at h₁
-    exact h₁.symm
+    simpa only [Submodule.coe_sum, Submodule.coe_smul, map_sum, map_smul] using
+      (congrArg (fun v : V => Ψ (v : MvPolynomial (Fin n) F)) (g.sum_repr ⟨f, hf⟩)).symm
   obtain ⟨j₀, hj₀⟩ : ∃ j, u j ≠ 0 := by
     by_contra hall
     refine hf0 (hΨinj ?_)
@@ -154,7 +152,7 @@ theorem not_X_pow_dvd_aeval_logSeries (hindep : AlgebraicIndependent F[X] (logSe
   set k := n * r ^ 2 + 1 with hk
   have hcol (m : Fin r) : PowerSeries.X ^ k ∣ (logDelta F n)^[m] (Ψ f) := by
     refine (pow_dvd_pow _ ?_).trans (X_pow_dvd_iterate_logDelta m hdvd)
-    have := m.2
+    have := m.isLt
     omega
   choose c hc using hcol
   have hlin (m : Fin r) : (logDelta F n)^[m] (Ψ f) =
@@ -172,23 +170,18 @@ theorem not_X_pow_dvd_aeval_logSeries (hindep : AlgebraicIndependent F[X] (logSe
     rw [← hWh, Derivation.wronskian, ← smul_eq_mul, ← h₀]
     exact congrArg det (congrArg _ (funext hlin))
   have hdvdw : PowerSeries.X ^ k ∣ (w : F⟦X⟧) := by
-    have h₁ : PowerSeries.X ^ k ∣ algebraMap F F⟦X⟧ (u j₀) * (w : F⟦X⟧) := by
-      rw [← hdet, show (fun m : Fin r => (logDelta F n)^[m] (Ψ f)) =
-        (PowerSeries.X : F⟦X⟧) ^ k • c from
-        funext fun m => by rw [hc m, Pi.smul_apply, smul_eq_mul], det_updateCol_smul]
-      exact dvd_mul_right _ _
-    have h₂ : (w : F⟦X⟧) = algebraMap F F⟦X⟧ (u j₀)⁻¹ * (algebraMap F F⟦X⟧ (u j₀) * w) := by
-      rw [← mul_assoc, ← map_mul, inv_mul_cancel₀ hj₀, map_one, one_mul]
-    rw [h₂]
-    exact Dvd.dvd.mul_left h₁ _
+    refine ((isUnit_iff_ne_zero.2 hj₀).map (algebraMap F F⟦X⟧)).dvd_mul_left.1 ?_
+    rw [← hdet, show (fun m : Fin r => (logDelta F n)^[m] (Ψ f)) =
+      (PowerSeries.X : F⟦X⟧) ^ k • c from
+      funext fun m => by rw [hc m, Pi.smul_apply, smul_eq_mul], det_updateCol_smul]
+    exact dvd_mul_right _ _
   -- but `w` is a nonzero polynomial of degree less than `k`
   refine hwne ?_
   rw [← Polynomial.coe_zero, Polynomial.coe_inj]
   ext d
   rw [Polynomial.coeff_zero]
   by_cases hd : d < k
-  · have := PowerSeries.X_pow_dvd_iff.1 hdvdw d hd
-    rwa [Polynomial.coeff_coe] at this
+  · simpa only [Polynomial.coeff_coe] using PowerSeries.X_pow_dvd_iff.1 hdvdw d hd
   · exact Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)
 
 end Cslib.Circuits.Arithmetic

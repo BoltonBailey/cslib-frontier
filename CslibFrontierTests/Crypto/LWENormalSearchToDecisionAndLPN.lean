@@ -1,5 +1,4 @@
 import CslibFrontier.Crypto.Computational.LWE.NormalForm
-import CslibFrontier.Crypto.Computational.LPN
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
 
 namespace CslibFrontierTests.Crypto.LWENormalSearchToDecisionAndLPN
@@ -19,12 +18,6 @@ Quot.sound]
 -/
 #guard_msgs in
 #print axioms searchNormalForm
-
-/--
-info: 'Cslib.Crypto.SearchLPN' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.SearchLPN
 
 /-- Boundary example for decisionNormalForm: zero dims and zero samples -/
 example {noise : PMF (ZMod 2)} (adversary : List Bool → ProbComp Bool) :
@@ -48,10 +41,6 @@ example {noise : PMF (ZMod 2)} (adversary : List Bool → ProbComp (List Bool)) 
     ((PMF.uniformOfFintype (Matrix (Fin 0) (Fin 0) (ZMod 2))).toOuterMeasure
       {A | A.det = 0}).toReal :=
   searchNormalForm (n := 0) (m := 0) (q := 2) adversary
-
-/-- LPN boundary -/
-example : SearchLPN (fun _ => 0) (fun _ => 0) (fun _ => 0) ↔
-  SearchLWE (fun _ => 0) (fun _ => 0) (fun _ => 2) (fun _ => bernoulliZMod2 0) := Iff.rfl
 
 /-- Genuine positive-gap LWE distinguisher testing `b = 0` (`[0 | 0]` or `[0 | 1]`). -/
 def posGapDistinguisher (b : List Bool) : ProbComp Bool :=
@@ -149,9 +138,9 @@ example : reduceNormalDecision (n := 1) (m := 0) (q := 2) (fun _ => pure true) [
     = pure false := by
   have h : Turing.MultiTapeTM.frames [false, false] = [[], []] := by
     rw [Turing.MultiTapeTM.frames]
-    dsimp [Turing.MultiTapeTM.unframe, Turing.MultiTapeTM.dropFrame]
+    dsimp [Cslib.Encoding.undelimit, Cslib.Encoding.dropDelimited]
     rw [Turing.MultiTapeTM.frames]
-    dsimp [Turing.MultiTapeTM.unframe, Turing.MultiTapeTM.dropFrame]
+    dsimp [Cslib.Encoding.undelimit, Cslib.Encoding.dropDelimited]
     rw [Turing.MultiTapeTM.frames]
     rfl
   simp [reduceNormalDecision, topBlock, decodeMatrix, gaussInv?, h]
@@ -173,19 +162,5 @@ example : reduceNormalDecision (n := 1) (m := 0) (q := 2) (fun _ => pure true)
   unfold reduceNormalDecision
   rw [decodeMatrix_encMatrix]
   simp [gaussInv?, topBlock]
-
--- Distributional boundary
-noncomputable def half_prob : unitInterval := ⟨(1 / 2 : ℝ), by norm_num, by norm_num⟩
-
-example : bernoulliZMod2 half_prob = PMF.uniformOfFintype (ZMod 2) := by
-  ext x
-  fin_cases x
-  · change bernoulliZMod2 half_prob 0 = PMF.uniformOfFintype (ZMod 2) 0
-    simp [bernoulliZMod2, PMF.uniformOfFintype_apply, PMF.map, PMF.bind_apply,
-      PMF.pure_apply, PMF.coin_apply, half_prob]
-    norm_num [ENNReal.ofReal_sub, ENNReal.ofReal_div_of_pos]
-  · change bernoulliZMod2 half_prob 1 = PMF.uniformOfFintype (ZMod 2) 1
-    simp [bernoulliZMod2, PMF.uniformOfFintype_apply, PMF.map, PMF.bind_apply,
-      PMF.pure_apply, PMF.coin_apply, half_prob]
 
 end CslibFrontierTests.Crypto.LWENormalSearchToDecisionAndLPN

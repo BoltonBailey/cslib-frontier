@@ -3,13 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Page not found</title>
+<title>Page not found · cslib-frontier</title>
 <script>
 // GitHub Pages serves this page for every missing path of the site. API documentation pages
 // moved when the module root was renamed from `Complexity` to `CslibFrontier`, so an old module
 // page, such as /cslib-frontier/Complexity/Init.html#anchor, is sent to its new address with the
 // same query and fragment. scripts/rename_module_root.py leaves this file unchanged.
 (function () {
+  try {
+    var saved = localStorage.getItem("viz-theme") || localStorage.getItem("theme");
+    if (saved === "light" || saved === "dark") {
+      document.documentElement.setAttribute("data-theme", saved);
+    }
+  } catch (_) {}
   var base = "/cslib-frontier/";
   var path = window.location.pathname;
   if (path.indexOf(base) !== 0) return;
@@ -26,15 +32,55 @@
 })();
 </script>
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 40em; margin: 4em auto; padding: 0 1em;
-         line-height: 1.5; color: #222; background: #fff; }
-  @media (prefers-color-scheme: dark) { body { color: #ddd; background: #111; } a { color: #8ab4f8; } }
+  :root {
+    color-scheme: light;
+    --plane: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b;
+    --ink2: #52514e; --line: #e1e0d9; --link: #256abf;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --plane: #0d0d0d; --surface: #1a1a19; --ink: #f0efec;
+      --ink2: #c3c2b7; --line: #2c2c2a; --link: #86b6ef;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --plane: #0d0d0d; --surface: #1a1a19; --ink: #f0efec;
+    --ink2: #c3c2b7; --line: #2c2c2a; --link: #86b6ef;
+  }
+  body {
+    font: 15.5px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+    max-width: 42em; margin: 4em auto; padding: 0 1.2em;
+    color: var(--ink); background: var(--plane);
+  }
+  h1 { font-size: 1.7em; margin: 0 0 0.4em; letter-spacing: -0.01em; }
+  p { color: var(--ink2); margin: 0 0 1.2em; }
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .routes {
+    list-style: none; padding: 0; margin: 0;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(13em, 1fr)); gap: 0.6em;
+  }
+  .routes a {
+    display: block; padding: 0.7em 0.9em; border-radius: 8px;
+    background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+  }
+  .routes a:hover { text-decoration: none; border-color: var(--link); }
+  .routes span { display: block; font-size: 0.84em; color: var(--ink2); margin-top: 0.15em; }
 </style>
 </head>
 <body>
 <h1>Page not found</h1>
-<p>There is no page at this address. Start from the
-<a href="/cslib-frontier/">API documentation home</a> or its
-<a href="/cslib-frontier/search.html">search</a>.</p>
+<p>There is no page at this address. If a declaration or module moved, try searching for its name
+or start from one of the sections below.</p>
+<ul class="routes">
+  <li><a href="/cslib-frontier/"><strong>Home</strong><span>Site overview, tracks and flagship results</span></a></li>
+  <li><a href="/cslib-frontier/guide/"><strong>Guide</strong><span>Checked Lean tutorials by topic</span></a></li>
+  <li><a href="/cslib-frontier/viz/results.html"><strong>Results</strong><span>Registered theorems and cited sources</span></a></li>
+  <li><a href="/cslib-frontier/class-inclusions/"><strong>Class Inclusions</strong><span>Proved, known and open class relations</span></a></li>
+  <li><a href="/cslib-frontier/search.html"><strong>API Search</strong><span>Search declarations across the library</span></a></li>
+  <li><a href="/cslib-frontier/workflows/"><strong>Workflows</strong><span>Setup, models, contributing and registries</span></a></li>
+</ul>
 </body>
 </html>

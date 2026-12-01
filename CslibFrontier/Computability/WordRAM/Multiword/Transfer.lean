@@ -68,58 +68,39 @@ theorem exec_copy {w : ℕ} (as ds : List (Fin (r + 4)))
       ∀ i ∉ ds, y.regs i = x.regs i := by
   induction as generalizing ds x with
   | nil =>
-    cases ds with
-    | cons => simp_all
-    | nil =>
-      refine ⟨x.set carry (x.regs carry), Exec.copy, ?_, ?_, ?_⟩
-      · rfl
-      · exact frame_set_carry x (x.regs carry) []
-      · intro i _; simp
+    obtain rfl : ds = [] := by simpa using hlen.symm
+    exact ⟨x, Exec.copy_self, rfl,
+      by simpa only [Data.set_eq_self] using frame_set_carry x (x.regs carry) [], fun _ _ => rfl⟩
   | cons a as ih =>
     cases ds with
     | nil => simp_all
     | cons d ds =>
       have hlen' : as.length = ds.length := by simpa using hlen
-      have hdis' : List.Disjoint ds as := by
-        exact List.disjoint_left.mpr fun i hi hj =>
-          List.disjoint_left.mp hdis (List.mem_cons_of_mem d hi)
-            (List.mem_cons_of_mem a hj)
+      have hdis' : List.Disjoint ds as :=
+        fun i hi hj => hdis (List.mem_cons_of_mem d hi) (List.mem_cons_of_mem a hj)
       let z := x.set d (x.regs a)
-      have hz (i : Fin (r + 4)) (hi : i ∈ a :: as) : z.regs i = x.regs i := by
-        have hn : i ≠ d := by
-          rintro rfl
-          exact List.disjoint_left.mp hdis (by simp) hi
-        simp [z, hn]
       obtain ⟨y, hey, hym, hyf, hyp⟩ := ih ds hlen' (List.nodup_cons.mp hnd).2 hdis' z
-      have hp : ∀ i ∉ d :: ds, y.regs i = x.regs i := by
-        intro i hi
-        rw [hyp i (fun hm => hi (by simp [hm]))]
-        simp [z, show i ≠ d by intro h; exact hi (by simp [h])]
+      have hp : ∀ i ∉ d :: ds, y.regs i = x.regs i := fun i hi => by
+        simp [hyp i (List.not_mem_of_not_mem_cons hi), z, List.ne_of_not_mem_cons hi]
       refine ⟨y, ?_, ?_, ⟨hyf.1, fun i hi _ _ => hp i hi⟩, hp⟩
       · simpa only [copy, List.length_cons, Nat.add_comm 1] using
-          (show Exec w (.op (.copy (B := .standard) d a)) x z 1 from Exec.copy).seq hey
-      · simp only [List.map_cons]
-        congr 1
-        · rw [hyp d (List.nodup_cons.mp hnd).1]; simp [z]
-        · rw [hym]
-          exact List.map_congr_left fun i hi => hz i (by simp [hi])
+          (Exec.copy (B := .standard)).seq hey
+      · refine congrArg₂ List.cons (by simp [z, hyp d (List.nodup_cons.mp hnd).1])
+          (hym.trans (List.map_congr_left fun i hi => ?_))
+        have hid : i ≠ d := fun h => hdis (h ▸ List.mem_cons_self) (List.mem_cons_of_mem a hi)
+        simp [z, hid]
 
 /-- Exact reconstruction follows from the copied digit sequence, at any radix. -/
 theorem value_copy {β : ℕ} {x y : Data (r + 4)} {as ds : List (Fin (r + 4))}
     (h : ds.map y.regs = as.map x.regs) : value β y ds = value β x as := by
-  unfold value
-  rw [h]
+  simp only [value, h]
 
 /-- Copying an exact digit sequence preserves its digit bound. -/
 theorem bounded_copy {β : ℕ} {x y : Data (r + 4)} {as ds : List (Fin (r + 4))}
     (h : ds.map y.regs = as.map x.regs) (hb : Bounded β x as) : Bounded β y ds := by
   intro i hi
-  have hm : y.regs i ∈ as.map x.regs := by
-    rw [← h]
-    exact List.mem_map.mpr ⟨i, hi, rfl⟩
-  obtain ⟨j, hj, he⟩ := List.mem_map.mp hm
-  rw [← he]
-  exact hb j hj
+  obtain ⟨j, hj, he⟩ := List.mem_map.mp (h ▸ List.mem_map_of_mem (f := y.regs) hi)
+  exact he ▸ hb j hj
 
 /-- Install supplied constants; they may depend on the physical width but not runtime data. -/
 def constants : List (Fin (r + 4)) → List ℕ → Code .standard (r + 4)
@@ -131,13 +112,7 @@ theorem size_constants (ds : List (Fin (r + 4))) (cs : List ℕ)
     (hlen : ds.length = cs.length) : (constants ds cs).size = ds.length + 1 := by
   induction ds generalizing cs with
   | nil => cases cs <;> simp_all [constants]
-  | cons d ds ih =>
-    cases cs with
-    | nil => simp_all
-    | cons c cs =>
-      have hlen' : ds.length = cs.length := by simpa using hlen
-      simp only [constants, Code.size, ih cs hlen', List.length_cons]
-      omega
+  | cons d ds ih => cases cs <;> simp_all [constants, Code.size]; omega
 
 /-- Constants are checked against the physical width. No initial destination contents matter. -/
 theorem exec_constants {w : ℕ} (ds : List (Fin (r + 4))) (cs : List ℕ)
@@ -150,9 +125,8 @@ theorem exec_constants {w : ℕ} (ds : List (Fin (r + 4))) (cs : List ℕ)
     cases cs with
     | cons => simp_all
     | nil =>
-      refine ⟨x.set carry (x.regs carry), Exec.copy, rfl, ?_, ?_⟩
-      · exact frame_set_carry x (x.regs carry) []
-      · intro i _; simp
+      exact ⟨x, Exec.copy_self, rfl,
+        by simpa only [Data.set_eq_self] using frame_set_carry x (x.regs carry) [], fun _ _ => rfl⟩
   | cons d ds ih =>
     cases cs with
     | nil => simp_all
@@ -161,17 +135,12 @@ theorem exec_constants {w : ℕ} (ds : List (Fin (r + 4))) (cs : List ℕ)
       let z := x.set d c
       obtain ⟨y, hey, hym, hyf, hyp⟩ := ih cs hlen' (List.nodup_cons.mp hnd).2
         (fun c hc => hfit c (by simp [hc])) z
-      have hp : ∀ i ∉ d :: ds, y.regs i = x.regs i := by
-        intro i hi
-        rw [hyp i (fun hm => hi (by simp [hm]))]
-        simp [z, show i ≠ d by intro h; exact hi (by simp [h])]
+      have hp : ∀ i ∉ d :: ds, y.regs i = x.regs i := fun i hi => by
+        simp [hyp i (List.not_mem_of_not_mem_cons hi), z, List.ne_of_not_mem_cons hi]
       refine ⟨y, ?_, ?_, ⟨hyf.1, fun i hi _ _ => hp i hi⟩, hp⟩
       · simpa only [constants, List.length_cons, Nat.add_comm 1] using
-          (show Exec w (.op (.const (B := .standard) d c)) x z 1 from
-            Exec.const (hfit c (by simp))).seq hey
-      · simp only [List.map_cons, List.cons.injEq]
-        refine ⟨?_, hym⟩
-        rw [hyp d (List.nodup_cons.mp hnd).1]; simp [z]
+          (Exec.const (B := .standard) (hfit c (by simp))).seq hey
+      · exact congrArg₂ List.cons (by simp [z, hyp d (List.nodup_cons.mp hnd).1]) hym
 
 /-- Installing bounded digits gives the requested value in the half-word radix. -/
 theorem exec_digits {w : ℕ} (hw : 2 ≤ w) (ds : List (Fin (r + 4))) (cs : List ℕ)
@@ -182,13 +151,8 @@ theorem exec_digits {w : ℕ} (hw : 2 ≤ w) (ds : List (Fin (r + 4))) (cs : Lis
       Frame x y ds ∧ ∀ i ∉ ds, y.regs i = x.regs i := by
   obtain ⟨y, he, hm, hf, hp⟩ := exec_constants ds cs hlen hnd
     (fun c hc => (hb c hc).trans (radix_fits hw)) x
-  refine ⟨y, he, ?_, ?_, hf, hp⟩
-  · intro i hi
-    apply hb
-    rw [← hm]
-    exact List.mem_map.mpr ⟨i, hi, rfl⟩
-  · unfold value
-    rw [hm]
+  exact ⟨y, he, fun i hi => hb _ (hm ▸ List.mem_map_of_mem (f := y.regs) hi),
+    by rw [value, hm], hf, hp⟩
 
 /-- Reconstruct by Horner evaluation, high digits first, into workspace register zero. -/
 def accumulate : List (Fin (r + 4)) → Code .standard (r + 4)
@@ -212,13 +176,13 @@ private theorem exec_accumulate {w : ℕ} (hw : 2 ≤ w) (as : List (Fin (r + 4)
   induction as generalizing x with
   | nil =>
     refine WP.Exact.exists_exec ?_
-    unfold accumulate
-    wram_exec [List.length_nil]
+    wram_exec [accumulate, List.length_nil]
     exact ⟨by simp [value], rfl, fun _ _ => by wram_simp⟩
   | cons a as ih =>
-    have hβ : 1 ≤ radix w := by have := one_lt_radix hw; omega
     have hv : value (radix w) x as ≤ value (radix w) x (a :: as) := by
-      rw [value_cons]; nlinarith
+      rw [value_cons]
+      exact (Nat.le_mul_of_pos_left _ (Nat.zero_lt_of_lt (one_lt_radix hw))).trans
+        (Nat.le_add_left _ _)
     have hat := (digit_ne (hin a List.mem_cons_self)).1
     refine WP.Exact.exists_exec ?_
     unfold accumulate
@@ -242,8 +206,7 @@ def assemble (as : List (Fin (r + 4))) (d : Fin (r + 4)) : Code .standard (r + 4
 /-- Assembly has a linear instruction count independent of the physical width. -/
 theorem size_assemble (as : List (Fin (r + 4))) (d : Fin (r + 4)) :
     (assemble as d).size = 2 * as.length + 8 := by
-  simp only [assemble, Code.size, Workspace.setup, size_accumulate]
-  omega
+  simp only [assemble, Code.size, Workspace.setup, size_accumulate]; omega
 
 /-- Reconstruction is checked at the original physical width. All intermediate Horner values
 fit because the nonnegative final scalar fits. Inputs are preserved when disjoint from `d`.
@@ -264,8 +227,7 @@ theorem exec_assemble {w : ℕ} (hw : 2 ≤ w) (as : List (Fin (r + 4)))
   wram_exec [huv, hval]
   refine ⟨by wram_simp, ⟨hum, fun i hi ht hc => ?_⟩,
     fun i hi hid => by wram_simp [hup i (digit_ne hi).1, Workspace.setup_digit w x hi]⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hi
-  obtain ⟨hb, hz, hd⟩ := hi
+  obtain ⟨hb, hz, hd⟩ : i ≠ base ∧ i ≠ zero ∧ i ≠ d := by simpa using hi
   wram_simp [hup i ht]
   unfold Workspace.setupResult
   wram_simp
@@ -293,14 +255,12 @@ private theorem exec_extract {w : ℕ} (ds : List (Fin (r + 4)))
   induction ds generalizing x with
   | nil =>
     refine WP.Exact.exists_exec ?_
-    unfold extract
-    wram_exec [List.length_nil]
+    wram_exec [extract, List.length_nil]
     exact ⟨by simp [Bounded], by simp [value], hfit, rfl, fun _ _ _ => by simp⟩
   | cons d ds ih =>
     obtain ⟨hdt, _, hdb, _⟩ := digit_ne (hout d List.mem_cons_self)
     refine WP.Exact.exists_exec ?_
-    unfold extract
-    wram_exec [hbase, hfit]
+    wram_exec [extract, hbase, hfit]
     wram_call (ih (fun i hi => hout i (List.mem_cons_of_mem d hi))
       (List.nodup_cons.mp hnd).2 _ (by wram_simp [hbase])
       (by wram_simp; exact hfit.of_le (Nat.div_le_self _ _)))
@@ -317,8 +277,12 @@ private theorem exec_extract {w : ℕ} (ds : List (Fin (r + 4)))
       · exact hyd ▸ Nat.mod_lt _ (Nat.two_pow_pos _)
       · exact hyb i hi
     · rw [value_cons, hyd, List.length_cons, pow_succ]
-      have := Nat.mod_add_div (x.regs total) (radix w)
-      nlinarith [congrArg (radix w * ·) hyv]
+      calc x.regs total % radix w + radix w * value (radix w) y ds +
+              radix w ^ ds.length * radix w * y.regs total
+          = x.regs total % radix w +
+              radix w * (value (radix w) y ds + radix w ^ ds.length * y.regs total) := by ring
+        _ = x.regs total % radix w + radix w * (x.regs total / radix w) := by rw [hyv]
+        _ = x.regs total := Nat.mod_add_div _ _
 
 /-- Initialize the half-word radix and extract a scalar into fixed output registers. -/
 def split (a : Fin (r + 4)) (ds : List (Fin (r + 4))) : Code .standard (r + 4) :=
@@ -327,8 +291,7 @@ def split (a : Fin (r + 4)) (ds : List (Fin (r + 4))) : Code .standard (r + 4) :
 /-- Conversion has a linear width-independent instruction count, including radix setup. -/
 theorem size_split (a : Fin (r + 4)) (ds : List (Fin (r + 4))) :
     (split a ds).size = 2 * ds.length + 8 := by
-  simp only [split, Code.size, Workspace.setup, size_extract]
-  omega
+  simp only [split, Code.size, Workspace.setup, size_extract]; omega
 
 /-- Exact conversion when the supplied digit list has enough capacity. The input may occur
 among the outputs: its value is copied into workspace before any digit is written. -/
@@ -351,16 +314,15 @@ theorem exec_split {w : ℕ} (hw : 2 ≤ w) (a : Fin (r + 4))
   wram_simp at hyv
   have hyzero : y.regs total = 0 := by
     by_contra hn
-    have hm := Nat.mul_le_mul_left (radix w ^ ds.length) (show 1 ≤ y.regs total by omega)
-    simp only [mul_one] at hm
+    have hm := Nat.le_mul_of_pos_right (radix w ^ ds.length) (Nat.pos_of_ne_zero hn)
     omega
   refine ⟨trivial, hyb, by simpa only [hyzero, mul_zero, add_zero] using hyv,
     ⟨hym, fun i hi ht hc => ?_⟩, fun i hi hid => by
       rw [hyp i hid (digit_ne hi).1]; wram_simp [Workspace.setup_digit w x hi]⟩
-  simp only [List.mem_cons, not_or] at hi
-  obtain ⟨hb, hz, hd⟩ := hi
-  rw [hyp i hd ht]
-  wram_simp; unfold Workspace.setupResult; wram_simp
+  obtain ⟨hb, hz, hd⟩ : i ≠ base ∧ i ≠ zero ∧ i ∉ ds := by simpa using hi
+  wram_simp [hyp i hd ht]
+  unfold Workspace.setupResult
+  wram_simp
 
 /-- Eighteen half-word digits suffice for every physical scalar at widths at least two,
 including odd widths. This conversion always executes exactly 44 instructions. -/

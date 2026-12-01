@@ -74,11 +74,13 @@ example : ((⟨0, [⟨4, 7, false⟩]⟩ : Graph Bool).amplify
 example (g : Graph Bool) :
     (g.amplify unitEval false rotateLoops 1 2).edges.length =
       131941395333120 * g.edges.length := by
-  rw [Graph.length_edges_amplify]
-  simp only [Graph.PowerLabel, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin,
-    ConstraintGraph.PreprocessLabel, Fintype.card_sum, Fintype.card_unique, Fintype.card_bool,
-    Graph.PowerAlphabet]
-  ring
+  have hfactor : Graph.amplifyEdgeFactor Unit Unit 1 2 = 131941395333120 := by
+    have hbool : Nat.card Bool = 2 := Fintype.card_eq_nat_card.symm.trans Fintype.card_bool
+    simp only [Graph.amplifyEdgeFactor, Graph.PowerLabel, Nat.card_prod, Nat.card_fun,
+      Nat.card_fin, ConstraintGraph.PreprocessLabel, Nat.card_sum, Nat.card_unique, hbool,
+      Graph.PowerAlphabet]
+    norm_num
+  rw [Graph.length_edges_amplify, hfactor]
 
 section Arbitrary
 

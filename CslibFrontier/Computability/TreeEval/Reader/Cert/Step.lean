@@ -47,7 +47,7 @@ open Turing MultiTapeTM ComputableInSpace Iter
 
 /-- The total length of the registers and of the sums of a tuple. -/
 def regLen (x : Tuple) : ℕ :=
-  x.regs.1.length + x.regs.2.1.length + x.regs.2.2.length + x.acc.length
+  (x.regs.get 0).length + (x.regs.get 1).length + (x.regs.get 2).length + x.ctl.acc.length
 
 /-- The encoding of the inputs of a step. -/
 abbrev encStepInT : Tuple × Bool ↪ List Bool := encPair encTuple encBool
@@ -99,45 +99,39 @@ private theorem hTup : ComputableInSpace (fun y : Tuple × Bool => y.1) encStepI
 private theorem hBit : ComputableInSpace (fun y : Tuple × Bool => y.2) encStepInT encBool
     stepBudget := projT_inSpace (snd _ _)
 
-private theorem hParams : ComputableInSpace (fun y : Tuple × Bool => y.1.1.1) encStepInT
-    (encPair encNat (encPair encNat encNat)) stepBudget := fst' (fst' hTup)
-
 theorem ell_inSpace : ComputableInSpace (fun y : Tuple × Bool => y.1.ell) encStepInT encNat
-    stepBudget := fst' hParams
+    stepBudget := encTuple_ell_budget hTup
 
 theorem height_inSpace :
     ComputableInSpace (fun y : Tuple × Bool => y.1.height) encStepInT encNat
-      stepBudget := fst' (snd' hParams)
+      stepBudget := encTuple_height_budget hTup
 
 private theorem hP : ComputableInSpace (fun y : Tuple × Bool => y.1.p) encStepInT encNat
-    stepBudget := snd' (snd' hParams)
+    stepBudget := encTuple_p_budget hTup
 
 private theorem hRegs : ComputableInSpace
     (fun y : Tuple × Bool => y.1.regs) encStepInT encRegs
-    stepBudget := snd' (fst' hTup)
-
-private theorem hStackMode : ComputableInSpace (fun y : Tuple × Bool => y.1.2.1) encStepInT
-    (encPair (encList encFrame) encMode) stepBudget := fst' (snd' hTup)
+    stepBudget := encTuple_regs_budget hTup
 
 theorem stack_inSpace : ComputableInSpace (fun y : Tuple × Bool => y.1.stack) encStepInT
-    (encList encFrame) stepBudget := fst' hStackMode
+    (encList encFrame) stepBudget := encTuple_stack_budget hTup
 
 private theorem hMode : ComputableInSpace
     (fun y : Tuple × Bool => y.1.mode) encStepInT encMode
-    stepBudget := snd' hStackMode
+    stepBudget := encTuple_mode_budget hTup
 
 private theorem hCtl : ComputableInSpace
-    (fun y : Tuple × Bool => y.1.2.2) encStepInT encCtlTuple
-    stepBudget := snd' (snd' hTup)
+    (fun y : Tuple × Bool => y.1.ctl) encStepInT encCtlTuple
+    stepBudget := encTuple_ctl_budget hTup
 
-theorem tag_inSpace : ComputableInSpace (fun y : Tuple × Bool => y.1.tag) encStepInT
-    (encFinEnum (Fin 7)) stepBudget := fst' hCtl
+theorem tag_inSpace : ComputableInSpace (fun y : Tuple × Bool => y.1.ctl.tag) encStepInT
+    (encFinEnum (Fin 7)) stepBudget := encCtlTuple_tag_budget hCtl
 
-theorem n₁_inSpace : ComputableInSpace (fun y : Tuple × Bool => y.1.n₁) encStepInT encNat
-    stepBudget := fst' (snd' hCtl)
+theorem n₁_inSpace : ComputableInSpace (fun y : Tuple × Bool => y.1.ctl.n₁) encStepInT encNat
+    stepBudget := encCtlTuple_n₁_budget hCtl
 
-private theorem hAcc : ComputableInSpace (fun y : Tuple × Bool => y.1.acc) encStepInT
-    (encList encNat) stepBudget := snd' (snd' (snd' hCtl))
+private theorem hAcc : ComputableInSpace (fun y : Tuple × Bool => y.1.ctl.acc) encStepInT
+    (encList encNat) stepBudget := encCtlTuple_acc_budget hCtl
 
 /-- The top frame. -/
 private theorem hTop : ComputableInSpace
@@ -169,41 +163,14 @@ private theorem hModeFinite {β : Type} {encB : β ↪ List Bool} (g : Mode → 
 
 end Proj
 
-/-! ### Constructing frames, stacks and tuples -/
+/-! ### Constructing frames -/
 
-section Build
-
-variable {β : Type} {encIn : β ↪ List Bool} {Bs : β → ℕ}
-
-private theorem mkFrame_inSpace {j : β → ℕ} {g : β → Fin 4 × Bool × Fin 3}
+private theorem mkFrame_inSpace {β : Type} {encIn : β ↪ List Bool} {Bs : β → ℕ}
+    {j : β → ℕ} {g : β → Fin 4 × Bool × Fin 3}
     (hj : ComputableInSpace j encIn encNat Bs)
     (hg : ComputableInSpace g encIn (encFinEnum (Fin 4 × Bool × Fin 3)) Bs) :
     ComputableInSpace (fun x => Frame.equiv.symm (j x, g x)) encIn encFrame Bs :=
   (budget_prod hj hg).of_enc_eq fun x => by rw [encFrame_apply, Equiv.apply_symm_apply]
-
-private theorem mkTuple_inSpace {e h p : β → ℕ} {R : β → Regs} {st : β → List Frame} {m : β → Mode}
-    {c : β → Fin 7 × ℕ × ℕ × List ℕ}
-    (he : ComputableInSpace e encIn encNat Bs)
-    (hh : ComputableInSpace h encIn encNat Bs)
-    (hp : ComputableInSpace p encIn encNat Bs)
-    (hR : ComputableInSpace R encIn encRegs Bs)
-    (hst : ComputableInSpace st encIn (encList encFrame) Bs)
-    (hm : ComputableInSpace m encIn encMode Bs)
-    (hc : ComputableInSpace c encIn encCtlTuple Bs) :
-    ComputableInSpace (fun x => ((((e x, h x, p x), R x), (st x, m x), c x) : Tuple))
-      encIn encTuple Bs :=
-  budget_prod (budget_prod (budget_prod he (budget_prod hh hp)) hR)
-    (budget_prod (budget_prod hst hm) hc)
-
-private theorem mkCtl_inSpace {t : β → Fin 7} {a b : β → ℕ} {acc : β → List ℕ}
-    (ht : ComputableInSpace t encIn (encFinEnum (Fin 7)) Bs)
-    (ha : ComputableInSpace a encIn encNat Bs)
-    (hb : ComputableInSpace b encIn encNat Bs)
-    (hacc : ComputableInSpace acc encIn (encList encNat) Bs) :
-    ComputableInSpace (fun x => (t x, a x, b x, acc x)) encIn encCtlTuple Bs :=
-  budget_prod ht (budget_prod ha (budget_prod hb hacc))
-
-end Build
 
 /-! ### The branches of the step -/
 
@@ -217,10 +184,10 @@ private theorem out_inSpace {T : Tuple × Bool → Tuple}
     ComputableInSpace (fun y => (T y, ([] : List Bool))) encStepInT encStepOut stepBudget :=
   budget_prod hT (budget_const [])
 
-private theorem withCtl_inSpace {c : Tuple × Bool → Fin 7 × ℕ × ℕ × List ℕ}
+private theorem withCtl_inSpace {c : Tuple × Bool → CtlTuple}
     (hc : ComputableInSpace c encStepInT encCtlTuple stepBudget) :
     ComputableInSpace (fun y => y.1.withCtl (c y)) encStepInT encTuple stepBudget :=
-  budget_prod (fst' hTup) (budget_prod hStackMode hc)
+  encTuple_mk_budget ell_inSpace height_inSpace hP hRegs stack_inSpace hMode hc
 
 private theorem hConstTag (t : Fin 7) :
     ComputableInSpace (fun _ : Tuple × Bool => t) encStepInT
@@ -243,8 +210,8 @@ theorem succ_inSpace {n : Tuple × Bool → ℕ}
 /-- The header: reading the value length. -/
 private theorem branch0_inSpace :
     ComputableInSpace (fun y : Tuple × Bool => if y.2 then
-        (y.1.withCtl (0, y.1.n₁ + 1, 0, []), ([] : List Bool))
-      else ((((y.1.n₁, y.1.height, y.1.p), y.1.regs), y.1.2.1, (1, 0, 0, [])), []))
+        (y.1.withCtl ⟨0, y.1.ctl.n₁ + 1, 0, []⟩, ([] : List Bool))
+      else (⟨y.1.ctl.n₁, y.1.height, y.1.p, y.1.regs, y.1.stack, y.1.mode, ⟨1, 0, 0, []⟩⟩, []))
       encStepInT encStepOut stepBudget := by
   have := len_le_stepBudget
   space
@@ -252,8 +219,10 @@ private theorem branch0_inSpace :
 /-- The header: reading the height. -/
 private theorem branch1_inSpace :
     ComputableInSpace (fun y : Tuple × Bool => if y.2 then
-        (y.1.withCtl (1, y.1.n₁ + 1, 0, []), ([] : List Bool))
-      else ((((y.1.ell, y.1.n₁, y.1.p), y.1.regs), y.1.2.1, (2, 2 * y.1.ell + 2, 2, [])), []))
+        (y.1.withCtl ⟨1, y.1.ctl.n₁ + 1, 0, []⟩, ([] : List Bool))
+      else
+        (⟨y.1.ell, y.1.ctl.n₁, y.1.p, y.1.regs, y.1.stack, y.1.mode,
+          ⟨2, 2 * y.1.ell + 2, 2, []⟩⟩, []))
       encStepInT encStepOut stepBudget := by
   have := len_le_stepBudget
   space
@@ -268,12 +237,14 @@ private theorem hReplicate :
 /-- The search for the prime. -/
 private theorem branch2_inSpace :
     ComputableInSpace (fun y : Tuple × Bool =>
-      if y.1.n₂ < y.1.n₁ then
-        if y.1.n₁ % y.1.n₂ = 0 then (y.1.withCtl (2, y.1.n₁ + 1, 2, []), ([] : List Bool))
-        else (y.1.withCtl (2, y.1.n₁, y.1.n₂ + 1, []), [])
-      else ((((y.1.ell, y.1.height, y.1.n₁),
-        (List.replicate y.1.ell 0, List.replicate y.1.ell 0, List.replicate y.1.ell 0)),
-        ([], .call false 2), runCtl), []))
+      if y.1.ctl.n₂ < y.1.ctl.n₁ then
+        if y.1.ctl.n₁ % y.1.ctl.n₂ = 0 then
+          (y.1.withCtl ⟨2, y.1.ctl.n₁ + 1, 2, []⟩, ([] : List Bool))
+        else (y.1.withCtl ⟨2, y.1.ctl.n₁, y.1.ctl.n₂ + 1, []⟩, [])
+      else
+        (⟨y.1.ell, y.1.height, y.1.ctl.n₁,
+          (List.replicate y.1.ell 0, List.replicate y.1.ell 0, List.replicate y.1.ell 0),
+          [], .call false 2, runCtl⟩, []))
       encStepInT encStepOut stepBudget := by
   have := len_le_stepBudget
   have := hReplicate
@@ -293,23 +264,23 @@ private theorem hSgnVal {p : Tuple × Bool → ℕ} {neg : Tuple × Bool → Boo
     |>.of_enc_eq fun y => by simp only [sgnVal]
 
 private theorem withRegsModeCtl_inSpace {R : Tuple × Bool → Regs} {st : Tuple × Bool → List Frame}
-    {m : Tuple × Bool → Mode} {c : Tuple × Bool → Fin 7 × ℕ × ℕ × List ℕ}
+    {m : Tuple × Bool → Mode} {c : Tuple × Bool → CtlTuple}
     (hR : ComputableInSpace R encStepInT encRegs stepBudget)
     (hst : ComputableInSpace st encStepInT (encList encFrame) stepBudget)
     (hm : ComputableInSpace m encStepInT encMode stepBudget)
     (hc : ComputableInSpace c encStepInT encCtlTuple stepBudget) :
     ComputableInSpace (fun y => y.1.with (R y) (st y) (m y) (c y)) encStepInT encTuple
       stepBudget :=
-  mkTuple_inSpace ell_inSpace height_inSpace hP hR hst hm hc
+  encTuple_mk_budget ell_inSpace height_inSpace hP hR hst hm hc
 
 /-- Reading a leaf. -/
 private theorem branch4_inSpace :
     ComputableInSpace (fun y : Tuple × Bool =>
       if y.1.mode.isCall then
-        if y.1.n₁ < y.1.ell then
-          (y.1.with (y.1.regs.set y.1.mode.target (modifyAt (y.1.regs.get y.1.mode.target) y.1.n₁
-            (addMod y.1.p (if y.2 then sgnVal y.1.p y.1.mode.neg else 0)))) y.1.stack y.1.mode
-            (4, y.1.n₁ + 1, 0, []), ([] : List Bool))
+        if y.1.ctl.n₁ < y.1.ell then
+          (y.1.with (y.1.regs.set y.1.mode.target (modifyAt (y.1.regs.get y.1.mode.target)
+            y.1.ctl.n₁ (addMod y.1.p (if y.2 then sgnVal y.1.p y.1.mode.neg else 0))))
+            y.1.stack y.1.mode ⟨4, y.1.ctl.n₁ + 1, 0, []⟩, ([] : List Bool))
         else (y.1.with y.1.regs y.1.stack .ret runCtl, [])
       else (y.1, []))
       encStepInT encStepOut stepBudget := by
@@ -344,15 +315,15 @@ private theorem hFrPhase (ph : Fin 4) :
 private theorem branch5_inSpace :
     ComputableInSpace (fun y : Tuple × Bool =>
       if y.1.stack.isEmpty then (y.1, ([] : List Bool))
-      else if y.1.n₁ < tableLength y.1.ell then
+      else if y.1.ctl.n₁ < tableLength y.1.ell then
         if y.2 then
-          (y.1.withCtl (5, y.1.n₁ + 1, 0, modifyAt y.1.acc (y.1.n₁ % y.1.ell) (addMod y.1.p
-            (weight y.1.p y.1.ell (y.1.n₁ / y.1.ell)
+          (y.1.withCtl ⟨5, y.1.ctl.n₁ + 1, 0, modifyAt y.1.ctl.acc (y.1.ctl.n₁ % y.1.ell)
+            (addMod y.1.p (weight y.1.p y.1.ell (y.1.ctl.n₁ / y.1.ell)
               (y.1.regs.get ((y.1.stack.headD dfr).target + 1))
-              (y.1.regs.get ((y.1.stack.headD dfr).target + 2))))), [])
-        else (y.1.withCtl (5, y.1.n₁ + 1, 0, y.1.acc), [])
+              (y.1.regs.get ((y.1.stack.headD dfr).target + 2))))⟩, [])
+        else (y.1.withCtl ⟨5, y.1.ctl.n₁ + 1, 0, y.1.ctl.acc⟩, [])
       else (y.1.with (subtractSums y.1.p (sgnVal y.1.p (y.1.stack.headD dfr).neg)
-          (y.1.stack.headD dfr).target y.1.acc y.1.regs)
+          (y.1.stack.headD dfr).target y.1.ctl.acc y.1.regs)
         ({ y.1.stack.headD dfr with phase := 2 } :: y.1.stack.tail)
         (.call true ((y.1.stack.headD dfr).target + 1)) runCtl, []))
       encStepInT encStepOut stepBudget := by
@@ -380,13 +351,14 @@ private theorem branch5_inSpace :
     (budget_ite hBit
       (out_inSpace
         (withCtl_inSpace
-          (mkCtl_inSpace (hConstTag 5) (succ_inSpace n₁_inSpace) (hConstNat 0) hacc')))
+          (encCtlTuple_mk_budget (hConstTag 5) (succ_inSpace n₁_inSpace) (hConstNat 0) hacc')))
       (out_inSpace
         (withCtl_inSpace
-          (mkCtl_inSpace (hConstTag 5) (succ_inSpace n₁_inSpace) (hConstNat 0) hAcc))))
+          (encCtlTuple_mk_budget (hConstTag 5) (succ_inSpace n₁_inSpace) (hConstNat 0) hAcc))))
     (out_inSpace (withRegsModeCtl_inSpace hsub (budget_cons (hFrPhase 2) rest_inSpace)
       (hTopFinite (encB := encMode) fun g => .call true (g.2.2 + 1))
-      (mkCtl_inSpace (hConstTag 3) (hConstNat 0) (hConstNat 0) hNil))))).of_enc_eq fun y => ?_
+      (encCtlTuple_mk_budget (hConstTag 3) (hConstNat 0) (hConstNat 0) hNil))))).of_enc_eq
+    fun y => ?_
   simp only [decide_eq_true_eq]
   rfl
 
@@ -432,7 +404,7 @@ private theorem hFrameNext : ComputableInSpace (fun y : Tuple × Bool =>
 
 private theorem hRun : ComputableInSpace
     (fun _ : Tuple × Bool => runCtl) encStepInT encCtlTuple
-    stepBudget := mkCtl_inSpace (hConstTag 3) (hConstNat 0) (hConstNat 0) hNil
+    stepBudget := encCtlTuple_mk_budget (hConstTag 3) (hConstNat 0) (hConstNat 0) hNil
 
 /-- The steps of the iterative procedure. -/
 private theorem branch3_inSpace :
@@ -471,18 +443,20 @@ private theorem branch3_inSpace :
   have hnext := hLt (succ_inSpace hRound) (budget_natPred hP)
   refine (budget_ite hcall
     (budget_ite hlenEq
-      (out_inSpace (withCtl_inSpace (mkCtl_inSpace (hConstTag 4) (hConstNat 0) (hConstNat 0) hNil)))
+      (out_inSpace (withCtl_inSpace
+        (encCtlTuple_mk_budget (hConstTag 4) (hConstNat 0) (hConstNat 0) hNil)))
       (out_inSpace (withRegsModeCtl_inSpace hR0 (budget_cons hFrame0 stack_inSpace)
         (hModeFinite (encB := encMode) fun m => .call false (m.target + 1)) hRun)))
     (budget_ite hempty
-      (budget_prod (withCtl_inSpace (mkCtl_inSpace (hConstTag 6) (hConstNat 0) (hConstNat 0) hNil))
+      (budget_prod
+        (withCtl_inSpace (encCtlTuple_mk_budget (hConstTag 6) (hConstNat 0) (hConstNat 0) hNil))
         hout)
       (budget_ite (hph 0)
         (out_inSpace (withRegsModeCtl_inSpace hRj (budget_cons (hFrPhase 1) rest_inSpace)
           (hTopFinite (encB := encMode) fun g => .call false (g.2.2 + 2)) hRun))
         (budget_ite (hph 1)
-          (out_inSpace (withCtl_inSpace (mkCtl_inSpace (hConstTag 5) (hConstNat 0) (hConstNat 0)
-            hReplicate)))
+          (out_inSpace (withCtl_inSpace
+            (encCtlTuple_mk_budget (hConstTag 5) (hConstNat 0) (hConstNat 0) hReplicate)))
           (budget_ite (hph 2)
             (out_inSpace (withRegsModeCtl_inSpace hR2 (budget_cons (hFrPhase 3) rest_inSpace)
               (hTopFinite (encB := encMode) fun g => .call true (g.2.2 + 2)) hRun))

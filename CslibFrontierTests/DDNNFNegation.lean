@@ -75,6 +75,35 @@ def andNot3 : NNF (Fin 3) (Fin 3) where
 example : coverNumberFun true andNot3.toFun ≤ 3 :=
   NNF.coverNumberFun_le_size (by unfold NNF.IsDecomposable; decide) (by decide)
 
+/-! ### Embedding `NNF` into `DecomposableDAG` -/
+
+private theorem andNot_isDecomposable : andNot.IsDecomposable := by
+  unfold NNF.IsDecomposable; decide
+
+private theorem andNot_isDeterministic : andNot.IsDeterministic := by
+  unfold NNF.IsDeterministic; decide
+
+private theorem andNot3_isDecomposable : andNot3.IsDecomposable := by
+  unfold NNF.IsDecomposable; decide
+
+example : andNot_isDecomposable.toDecomposableDAG.accepted = andNot.toFun ⁻¹' {true} :=
+  andNot_isDecomposable.accepted_toDecomposableDAG
+
+example : andNot_isDecomposable.toDecomposableDAG.IsDeterministic :=
+  andNot_isDecomposable.isDeterministic_toDecomposableDAG andNot_isDeterministic
+
+example : andNot_isDecomposable.toDecomposableDAG.size ≤ 2 * andNot.size :=
+  andNot_isDecomposable.size_toDecomposableDAG_le
+
+/-- `andNot3` omits coordinate `2` from its root scope, so its `DecomposableDAG` is not smooth. -/
+example : ¬ andNot3_isDecomposable.toDecomposableDAG.IsSmooth := by
+  intro hs
+  have hmem : (2 : Fin 3) ∈ andNot3_isDecomposable.toDecomposableDAG.scope andNot3.root :=
+    hs.scope_root ▸ Set.mem_univ 2
+  have hmem' : (2 : Fin 3) ∈ andNot3.vars andNot3.root := hmem
+  revert hmem'
+  decide
+
 /-! ### A read-once program as a d-DNNF -/
 
 /-- Parity of three bits as a read-once branching program. -/
@@ -128,8 +157,9 @@ theorem k4_isBalancedCutExpander : IsBalancedCutExpander k4.toSimpleGraph 1 := b
   simp only [Fintype.card_fin, one_mul]
   exact_mod_cast this
 
-/-- Theorem 1.1's two bounds, instantiated on `K₄`: a d-DNNF for `f_{K₄}` with at most `650`
-nodes, and at least `(48/47)^(4/126)` nodes for every DNNF computing its negation. -/
+/-- Proposition 5.1 and Theorem 5.3 (packaged in `CubicEdgeColoring.ddnnf_negation_separation`),
+instantiated on `K₄`: a d-DNNF for `f_{K₄}` with at most `650` nodes, and at least
+`(48/47)^(4/126)` nodes for every DNNF computing its negation. -/
 example := k4.ddnnf_negation_separation k4_isBalancedCutExpander (by decide)
 
 /-- The d-DNNF of Proposition 5.1 for `K₄`. -/

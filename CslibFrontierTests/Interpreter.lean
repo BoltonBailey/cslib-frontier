@@ -7,14 +7,23 @@ Authors: Anthropic, Christian Reitwiessner
 import CslibFrontier.Foundations.FieldTheory.FiniteOfFiniteType
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.EvalThm
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Comp
+import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Parts
+import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.BaseChange
+import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxAdd
 import Mathlib.Algebra.Field.ZMod
 
-/-! Tests of the first interpreter layer: finiteness of fields of finite type over `ℤ`,
-deterministic evaluation of small formulas, and the interpreter theorem on a named
-multiplication with a one-unit and an exhausted budget; budgets of constants, and the
-compositional rules for weighted values. -/
+/-! Tests of the interpreter:
+
+* finiteness of fields of finite type over `ℤ`;
+* deterministic evaluation of small formulas, and the interpreter theorem on a named
+  multiplication with a one-unit and an exhausted budget;
+* budgets of constants, and the compositional rules for weighted values;
+* the program library of lists, tries and terms;
+* the counter of exponents, and changes of the ring of constants. -/
 
 namespace CslibFrontierTests.Interpreter
+
+open Cslib.BitString (lsbValue)
 
 open Cslib.Circuits.Arithmetic.Separation.Interpreter
 
@@ -45,8 +54,8 @@ theorem ev_mulName : Ev θ (Fm.mul (.quote .nil)) .nil [⟨2, 1, [[]], .nil⟩] 
   exact Ev.mul (Ev.quote .nil .nil)
 
 /-- With one unit of budget for that name, the interpreter has exactly one run: its weight is the
-weight `1` of the original run, its bill is empty (the interpreter only names no constants), and
-its value is the original value paired with the depleted budget. -/
+weight `1` of the original run, its bill is empty (the interpreter only names no constants), and its
+value is the original value paired with the depleted budget. -/
 example : ∃ l', Ev θ IF (env (Fm.mul (.quote .nil)).code .nil (.leaf [true])) l' ∧
     ∃ r, l' = [r] ∧ r.th = 1 ∧ r.bill = [] ∧ r.out = .cons .nil (Bt.leaf [false]).enc := by
   obtain ⟨l', hl', hr⟩ := interp (H := 2) (ev_mulName θ) _ (Fm.ofTree_code _) (.leaf [true])
@@ -89,5 +98,41 @@ example (x : Tree) :
 /-- `hd` of a pair, then the first component: the value is computed step by step. -/
 example (a b : Tree) : Gives θ (.hd (.cons (.quote a) (.quote b))) .nil a (1 + 1 + 1 + 1) :=
   Gives.hd (Gives.cons (Gives.quote a _) (Gives.quote b _))
+
+/-! ### The program library -/
+
+/-- A trie returns the value written at a path, and the empty tree at another path. -/
+example (c : Tree) : tget [true] (tset [true] c .nil) = c ∧ tget [false] (tset [true] c .nil) =
+    .nil := by
+  simp [tget_tset, tget_nil]
+
+/-- Equality of a tree with itself has the value `1`. -/
+example (a x : Tree) : Gives θ (eqF (.quote a) (.quote a)) x (Tree.bit (decide (a = a)))
+    (1 + 1 + 60 * a.size + 10) :=
+  eqF_gives (Gives.quote a x) (Gives.quote a x)
+
+/-- A term for `1 + c`, where `c` is the constant named by the empty word. -/
+example : (WE.add .one (.nm [])).val θ = 1 + θ [] := by rfl
+
+/-- There are four bit lists of length two. -/
+example : (allBits 2).length = 4 := by decide
+
+/-! ### The counter of exponents and changes of the ring of constants -/
+
+/-- `1 + 1 = 2` with two binary digits, lowest digit first. -/
+example : addc false [true, false] [true, false] = [false, true] := by decide
+
+/-- `3 + 1 = 0` modulo `2 ^ 2`: the last carry is dropped. -/
+example :
+    lsbValue (addc false [true, true] [true, false]) = (lsbValue [true, true] + 1) % 2 ^ 2 := by
+  decide
+
+/-- Mapping the constants keeps the shape of the trie. -/
+example {R R' : Type} [CommRing R] [CommRing R'] (f : R → R') (K : KT R) :
+    (K.map f).nds = K.nds ∧ (K.map f).ht = K.ht :=
+  ⟨KT.nds_map f K, KT.ht_map f K⟩
+
+/-- Eight has four binary digits. -/
+example : lg 8 = 4 := by decide
 
 end CslibFrontierTests.Interpreter

@@ -126,3 +126,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+The fixed-sample estimation results in
+CslibFrontier/Probability/FiniteSampleInformation/Estimation.lean are ported from
+https://github.com/yuqkong-1844/finite-sample-information-monotones,
+revision 4e27ef9d167be69902385307d40123ec665dc532.
+Original formalization and mathematical credit: Yuqing Kong.
+Lean port and local adaptations: Christian Reitwiessner.
+
+Finite-Sample Information Monotones: a Lean 4 formalization accompanying
+"Limits of Finite-Sample Dependence Measures under Data Processing Inequality"
+Copyright (c) 2026 Yuqing Kong
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).

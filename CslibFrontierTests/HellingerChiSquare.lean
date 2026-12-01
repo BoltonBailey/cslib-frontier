@@ -10,6 +10,7 @@ module
 import CslibFrontier.Probability.ChiSquare
 import CslibFrontier.Probability.Hellinger
 import CslibFrontier.Probability.PMF.Coin
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -253,7 +254,7 @@ example :
       coinRat_apply_true, coinRat_apply_false]
     norm_num
   have hsupp_iid : (μ.bind fun t => iid (K t) 2).support ⊆ (iid q 2).support := by
-    refine support_bind_subset_of_forall fun t ht => ?_
+    refine (forall_mem_support_bind (P := (· ∈ (iid q 2).support))).mpr fun t ht => ?_
     intro u hu
     rw [iid_eq_pi, mem_support_pi_iff] at hu ⊢
     intro i

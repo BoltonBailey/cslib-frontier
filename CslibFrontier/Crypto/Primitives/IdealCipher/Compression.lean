@@ -205,7 +205,7 @@ section Helpers
 private def HasDMCollision {Key Block : Type} [Add Block]
     (st : Key → Cslib.RandomPermutation.Cache Block) : Prop :=
   ∃ (k1 : Key) (i1 : Fin (st k1).length) (k2 : Key) (i2 : Fin (st k2).length),
-    (k1, i1.1) ≠ (k2, i2.1) ∧
+    (k1, i1.val) ≠ (k2, i2.val) ∧
       (st k1)[i1].2 + (st k1)[i1].1 = (st k2)[i2].2 + (st k2)[i2].1
 
 private theorem not_hasDMCollision_nil {Key Block : Type} [Add Block] :
@@ -301,31 +301,28 @@ private theorem mem_dmTargets_of_getElem {Key Block : Type} [Fintype Key] [Decid
     (k : Key) (i : Fin (st k).length) :
     (st k)[i].2 + (st k)[i].1 ∈ dmTargets st := by
   refine Finset.mem_biUnion.mpr ⟨k, Finset.mem_univ k, Finset.mem_image.mpr ?_⟩
-  exact ⟨(st k)[i], List.mem_toFinset.mpr (List.getElem_mem i.2), rfl⟩
+  exact ⟨(st k)[i], List.mem_toFinset.mpr (List.getElem_mem i.isLt), rfl⟩
 
 private theorem classify_update_idx {Key Block : Type} [DecidableEq Key]
     {st : Key → Cslib.RandomPermutation.Cache Block} (qk : Key) (e : Block × Block)
     (k : Key) (i : Fin (Function.update st qk (e :: st qk) k).length) :
-    (k = qk ∧ i.1 = 0 ∧ (Function.update st qk (e :: st qk) k)[i] = e) ∨
+    (k = qk ∧ i.val = 0 ∧ (Function.update st qk (e :: st qk) k)[i] = e) ∨
       ∃ j : Fin (st k).length,
         (Function.update st qk (e :: st qk) k)[i] = (st k)[j] ∧
-        (k = qk → j.1 + 1 = i.1) ∧ (k ≠ qk → j.1 = i.1) := by
+        (k = qk → j.val + 1 = i.val) ∧ (k ≠ qk → j.val = i.val) := by
   by_cases hk : k = qk
   · subst hk
     rcases i with ⟨n, hn⟩
     cases n with
-    | zero =>
-      left
-      refine ⟨rfl, rfl, ?_⟩
-      simp
+    | zero => exact Or.inl ⟨rfl, rfl, by simp⟩
     | succ m =>
       right
       have hm : m < (st k).length := by simpa using hn
       refine ⟨⟨m, hm⟩, ?_, fun _ => rfl, fun hne => (hne rfl).elim⟩
       simp
   · right
-    have hi : i.1 < (st k).length := by simpa [Function.update_of_ne hk] using i.2
-    refine ⟨⟨i.1, hi⟩, ?_, fun h => (hk h).elim, fun _ => rfl⟩
+    have hi : i.val < (st k).length := by simpa [Function.update_of_ne hk] using i.isLt
+    refine ⟨⟨i.val, hi⟩, ?_, fun h => (hk h).elim, fun _ => rfl⟩
     simp [Function.update_of_ne hk]
 
 private theorem dmTargets_of_hasDMCollision_update {Key Block : Type}
@@ -348,9 +345,7 @@ private theorem dmTargets_of_hasDMCollision_update {Key Block : Type}
     · rw [hget1, hget2] at heq
       rw [← heq]
       exact mem_dmTargets_of_getElem k1 j1
-    · exfalso
-      apply hst
-      refine ⟨k1, j1, k2, j2, ?_, ?_⟩
+    · refine (hst ⟨k1, j1, k2, j2, ?_, ?_⟩).elim
       · intro hkj
         obtain ⟨hk, hj⟩ := Prod.mk.inj hkj
         apply hne
@@ -385,7 +380,6 @@ private theorem toOuterMeasure_bad_forgetfulAnswer_step {Key Block : Type}
     have hsub : (fun a : Block => (a, Function.update st q.1 (e a :: st q.1))) ⁻¹'
         {x | HasDMCollision x.2} ⊆ {a : Block | f a ∈ dmTargets st} := by
       intro a ha
-      rw [Set.mem_preimage, Set.mem_ofPred_eq] at ha
       rw [Set.mem_ofPred_eq, ← hfe a]
       exact dmTargets_of_hasDMCollision_update hst q.1 (e a) ha
     refine (MeasureTheory.measure_mono hsub).trans ?_
@@ -468,23 +462,12 @@ private theorem forgetful_daviesMeyer_collision_le {Key Block : Type}
   rw [h_len0, mul_zero, zero_add] at hbad
   set p := (interpret forgetfulAnswer (daviesMeyerCollisionProgram A)).run (fun _ => [])
   have h_apply : (p.map Prod.fst) true ≤ p.toOuterMeasure {x | HasDMCollision x.2} := by
-    have h_map : (p.map Prod.fst) true = p.toOuterMeasure {x | x.1 = true} := by
-      rw [PMF.map_apply, PMF.toOuterMeasure_apply]
-      refine tsum_congr fun ⟨b, st⟩ => ?_
-      by_cases hb : b = true
-      · simp [hb]
-      · simp [hb]
-    rw [h_map, PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-    refine tsum_le_tsum fun ⟨b, st⟩ => ?_
-    by_cases hmem : (b, st) ∈ p.support
-    · by_cases hb : b = true
-      · subst hb
-        have hcol : HasDMCollision st :=
-          hasDMCollision_of_mem_support_daviesMeyerCollisionProgram hmem
-        simp [hcol]
-      · simp [hb]
-    · have hz : p (b, st) = 0 := (PMF.apply_eq_zero_iff _ _).mpr hmem
-      simp [Set.indicator_apply, hz]
+    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+    refine p.toOuterMeasure_mono ?_
+    rintro ⟨b, st⟩ ⟨hb, hmem⟩
+    change b = true at hb
+    subst b
+    exact hasDMCollision_of_mem_support_daviesMeyerCollisionProgram hmem
   have h_enn : (p.map Prod.fst) true ≤
       ((Q + 2).choose 2 : ℕ) * (Fintype.card Block : ℝ≥0∞)⁻¹ :=
     h_apply.trans hbad

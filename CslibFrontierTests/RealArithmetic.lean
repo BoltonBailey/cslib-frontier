@@ -8,6 +8,9 @@ module
 -- upstream: local-only (real-arithmetic semantic and codec regression tests)
 
 import CslibFrontier.Computability.Complexity.Classes.ExistsReal
+import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
+import CslibFrontier.Computability.Complexity.RealAlgebraic.SingleEquationCounting
+import CslibFrontier.Computability.Complexity.RealAlgebraic.TwoBlockEquation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 public meta import CslibFrontier.Logics.RealArithmetic.Encoding
@@ -25,6 +28,24 @@ public section
 namespace CslibFrontierTests.RealArithmetic
 
 open Cslib.Logic.RealArithmetic Cslib.Complexity Turing.MultiTapeTM
+
+-- Unused ambient coordinates are not part of a constant term's word.
+example : encTerm 100 (.const 0) ∈ RealSingleEquation :=
+  (encTerm_mem_RealSingleEquation _).mpr ⟨fun _ => 0, by simp [Term.eval]⟩
+
+example : encTerm 0 (.const 1) ∉ RealSingleEquation := by
+  intro h
+  obtain ⟨x, hx⟩ := (encTerm_mem_RealSingleEquation (.const 1 : Term 0)).mp h
+  simp [Term.eval] at hx
+
+-- The empty word encodes no term, even when the evaluation point is empty.
+example : [] ∉ RealSingleEquation := by
+  rintro ⟨t, ht, _⟩
+  have h := Term.evalTermWord_encTerm 1 [] t
+  rw [ht] at h
+  have hnone : Term.evalTermWord 1 [] [] = none := by decide +kernel
+  rw [hnone] at h
+  cases h
 
 -- The second coordinate is absent, and the negative constant is reduced modulo a composite.
 example :
@@ -316,17 +337,18 @@ example :
   formulaWordGateValuesWithSignature_polySpace (ComputableInPolyTime.fst _ _)
     (ComputableInPolyTime.snd _ _)
 
+private theorem empty_formula_word_invalid : validFormulaWord [] ≠ true := by
+  intro hvalid
+  obtain ⟨p, hp⟩ := validFormulaWord_eq_true_iff.mp hvalid
+  cases p <;> simp [encFormula_apply, encFormula_tokens] at hp
+
 -- A malformed word has no comparison terms, so its sign reader can be arbitrary.
 example (termSign : List Bool → SignType) (x : Fin 0 → ℝ) :
     (formulaWordGateValues [] termSign).getD 0 false = true ↔
       x ∈ (Formula.ofWord []).solutionSet := by
   refine formulaWordGateValues_getD_zero_eq_true_iff [] termSign x ?_
   intro _ h
-  have hinvalid : validFormulaWord [] ≠ true := by
-    intro hvalid
-    obtain ⟨p, hp⟩ := validFormulaWord_eq_true_iff.mp hvalid
-    cases p <;> simp [encFormula_apply, encFormula_tokens] at hp
-  rw [formulaWordTokens_eq, Formula.ofWord_of_not_valid hinvalid] at h
+  rw [formulaWordTokens_eq, Formula.ofWord_of_not_valid empty_formula_word_invalid] at h
   simp [encFormula_tokens, FormulaToken.encodeTerms] at h
 
 -- The total view preserves the existential semantics of a satisfiable formula.
@@ -364,6 +386,78 @@ example : encPair encUnary encBits (0, encFormula 1
   have h := hx (fun _ => 1)
   simp [Formula.solutionSet, Term.eval, Fin.addCases] at h
 
+-- The empty word has no unary frame, even though the total scalar decoder has a fallback.
+example : ([] : List Bool) ∉ ExistsForallTheory := by
+  have h : existsForallWordDecoder.decode [] = none := by
+    rw [PartialDecoder.decode_eq_none_iff]
+    rintro ⟨⟨r, matrix⟩, h⟩
+    simp [encPair, frame] at h
+  rw [mem_ExistsForallTheory_iff_decode, h]
+  exact id
+
+-- A canonical frame containing an empty matrix still rejects.
+example : encPair encUnary encBits (0, []) ∉ ExistsForallTheory := by
+  rw [mem_ExistsForallTheory_iff_decode, existsForallWordDecoder.decode_enc]
+  simp [existsForallWordMatrix_of_not_valid 0 empty_formula_word_invalid,
+    Formula.existsForallSolutionSet, Formula.solutionSet]
+
+-- Even for a short matrix, witnesses can produce a zero only on the falsifying fibers.
+example (x : Fin 32 → ℝ) :
+    (∀ z, MvPolynomial.eval₂ (Int.castRingHom ℝ) (Fin.addCases z x)
+      (RealAlgebraic.twoBlockMatrixPolynomial 32 (encFormula 32 (.eqZero (.var 0)))) ≠ 0) ↔
+        x 0 = 0 := by
+  rw [← RealAlgebraic.mem_existsForallWordMatrix_iff_forall_ne_zero]
+  let p : Formula 32 := .eqZero (.var 0)
+  let word := encFormula 32 p
+  let f := Fin.castLE (Nat.add_le_add_left (Nat.zero_le word.length) 32)
+  have hmatrix (r : ℕ) (w : List Bool) :
+      encFormula (r + w.length) (existsForallWordMatrix r w) = normalizeFormulaWord w := by
+    rw [existsForallWordMatrix, encFormula_rename (Fin.castLE (Nat.le_add_left w.length r))
+      (fun _ => rfl), encFormula_ofWord]
+  have hf (i : Fin 32) : (f i).val = i.val := Fin.val_castLE _ _
+  have h : existsForallWordMatrix 32 word = p.rename f := by
+    apply (encFormula (32 + word.length)).injective
+    rw [hmatrix, encFormula_rename f hf]
+    exact ite_eq_left (validFormulaWord_encFormula p)
+  change x ∈ (existsForallWordMatrix 32 word).existsForallSolutionSet ↔ _
+  rw [h]
+  dsimp only [f]
+  rw [Formula.existsForallSolutionSet_rename_castLE (Nat.zero_le word.length) p]
+  simp [p, Formula.existsForallSolutionSet, Formula.solutionSet, Term.eval, Fin.addCases]
+
+-- The generic unary decoder can read this frame, but its unary payload is not canonical.
+example : frame [false] ++ encFormula 1 (.eqZero (.var 0)) ∉ ExistsForallTheory := by
+  have h : existsForallWordDecoder.decode
+      (frame [false] ++ encFormula 1 (.eqZero (.var 0))) = none := by
+    rw [PartialDecoder.decode_eq_none_iff]
+    rintro ⟨⟨r, matrix⟩, hw⟩
+    have hprefix : encUnary r = [false] := (frame_append_inj hw).1
+    cases r <;> simp [encUnary_apply, List.replicate_succ] at hprefix
+  rw [mem_ExistsForallTheory_iff_decode, h]
+  exact id
+
+-- A canonical outer frame does not excuse a trailing bit in the matrix.
+example : encPair encUnary encBits (1, encFormula 1 (.eqZero (.var 0)) ++ [true]) ∉
+    ExistsForallTheory := by
+  have h : validFormulaWord (encFormula 1 (.eqZero (.var 0)) ++ [true]) ≠ true := by
+    intro hvalid
+    obtain ⟨p, hp⟩ := validFormulaWord_eq_true_iff.mp hvalid
+    rw [encFormula_apply] at hp
+    generalize encFormula_tokens _ p = tokens at hp
+    have hlast := congrArg List.getLast? hp
+    simp only [List.getLast?_append, List.getLast?_singleton, Option.some_or] at hlast
+    clear hp
+    induction tokens with
+    | nil => simp [encList_nil] at hlast
+    | cons t ts ih =>
+      rw [encList_cons, List.getLast?_append] at hlast
+      cases hs : (encList (encFormulaTokenEncoding _) ts).getLast? with
+      | none => simp [hs, frame_eq, List.getLast?_append] at hlast
+      | some val => exact ih (by simpa [hs] using hlast)
+  rw [mem_ExistsForallTheory_iff_decode, existsForallWordDecoder.decode_enc]
+  simp [existsForallWordMatrix_of_not_valid 1 h, Formula.existsForallSolutionSet,
+    Formula.solutionSet]
+
 -- Empty universal and existential blocks have their ordinary logical meanings.
 example : (Formula.eqZero (n := 0) (.const 0)).existsForallSolutionSet
     (r := 0) (s := 0) = Set.univ := by
@@ -388,5 +482,12 @@ example : encFormula 0 sentence ∈ ETR := by
   refine Set.mem_iUnion.mpr ⟨0, Set.mem_image_of_mem (encFormula 0) ?_⟩
   refine ⟨Fin.elim0, ?_⟩
   simp [sentence, Formula.solutionSet, Term.eval]
+
+-- Ordinary module clients apply both public complexity-class inclusions directly.
+example : SAT ∈ ExistsReal encCNF :=
+  NP_subset_ExistsReal SAT.mem_NP
+
+example : SAT ∈ ExistsForallReal encCNF :=
+  ExistsReal_subset_ExistsForallReal (NP_subset_ExistsReal SAT.mem_NP)
 
 end CslibFrontierTests.RealArithmetic

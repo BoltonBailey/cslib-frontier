@@ -87,7 +87,7 @@ example (b : Bool) (J : ℕ → ℕ) (hJ : ∀ n, 1 ≤ J n) (pad : List Bool)
     (hpad : 2 ^ (eDesc (desc unitNum eBit (answer b))).length ≤ pad.length) :
     timeDiagonal J (frame (eDesc (desc unitNum eBit (answer b))) ++ pad) = !b := by
   have hshort : Diagonal.shortDesc (frame (eDesc (desc unitNum eBit (answer b))) ++ pad) := by
-    rw [Diagonal.shortDesc, unframe_frame_append, List.length_append, length_frame]
+    rw [Diagonal.shortDesc, undelimit_delimit_append, List.length_append, length_frame]
     exact decide_eq_true (by omega)
   obtain ⟨hhalt, hout⟩ := runFrom_answer b (frame (eDesc (desc unitNum eBit (answer b))) ++ pad)
     (hJ (frame (eDesc (desc unitNum eBit (answer b))) ++ pad).length)

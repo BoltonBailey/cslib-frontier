@@ -7,12 +7,15 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Computability.Machines.AuxPDA.Surface
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Basic
 public import Mathlib.Logic.Equiv.Fin.Basic
 
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Data.Fin.Prod
 
 /-!
 # Bounded-space surface enumeration and decidable surface transitions
@@ -61,6 +64,8 @@ compiler.
 public section
 
 namespace Turing.AuxPDA
+
+open MultiTapeNTM.ConfigurationGraph (symbolCode)
 
 /-! ### Bounded-space surface configurations -/
 
@@ -115,29 +120,22 @@ instance [DecidableEq StackSym] [DecidableEq State] :
 
 /-- Every embedded bounded surface configuration fits in the uniform window `fun _ => s`. -/
 theorem toSurface_fitsIn (b : BoundedSurfaceCfg k StackSym State input s) :
-    b.toSurface.storage.FitsIn (fun _ => s) := by
-  refine ⟨fun j => Turing.mem_window.mp (b.workTapePos j).property, fun j z hz => ?_⟩
-  by_contra hout
-  have hnotmem : z ∉ Turing.window s := fun hm => hout (Turing.mem_window.mp hm)
-  simp [toSurface, hnotmem] at hz
+    b.toSurface.storage.FitsIn (fun _ => s) :=
+  ⟨fun j => Turing.mem_window.mp (b.workTapePos j).property, fun _ _ hz => by
+    simp only [toSurface, ne_eq, dite_eq_right_iff, Classical.not_forall] at hz
+    exact Turing.mem_window.mp hz.1⟩
 
 /-- Embedding into `SurfaceCfg` is injective. -/
 theorem toSurface_injective :
     Function.Injective (toSurface (k := k) (StackSym := StackSym) (State := State)
-      (input := input) (s := s)) := by
-  intro a b hab
-  have hpos : a.inputPos = b.inputPos := congrArg SurfaceCfg.inputPos hab
-  have hst : a.state = b.state := congrArg (fun sc => sc.storage.state) hab
-  have htop : a.topSym = b.topSym := congrArg SurfaceCfg.topSym hab
-  have hout : a.outputSummary = b.outputSummary := congrArg SurfaceCfg.outputSummary hab
-  have hwt : a.workTapes = b.workTapes := by
-    funext i z
-    have hz := congrFun (congrFun (congrArg (fun sc => sc.storage.workTapes) hab) i) z.val
-    simpa only [toSurface, z.property, ↓reduceDIte] using hz
-  have hwp : a.workTapePos = b.workTapePos := by
-    funext i
-    exact Subtype.ext (congrFun (congrArg (fun sc => sc.storage.workTapePos) hab) i)
-  exact BoundedSurfaceCfg.ext hpos hst hwt hwp htop hout
+      (input := input) (s := s)) := fun a b hab =>
+  BoundedSurfaceCfg.ext (congrArg SurfaceCfg.inputPos hab)
+    (congrArg (fun sc => sc.storage.state) hab)
+    (funext fun i => funext fun z => by
+      simpa only [toSurface, z.property, ↓reduceDIte] using
+        congrFun (congrFun (congrArg (fun sc => sc.storage.workTapes) hab) i) z.val)
+    (funext fun i => Subtype.ext (congrFun (congrArg (fun sc => sc.storage.workTapePos) hab) i))
+    (congrArg SurfaceCfg.topSym hab) (congrArg SurfaceCfg.outputSummary hab)
 
 /-- Restrict a surface configuration fitting in `fun _ => s` to `BoundedSurfaceCfg`. -/
 @[expose] def ofSurface (sc : SurfaceCfg k StackSym State input)
@@ -157,11 +155,8 @@ theorem toSurface_ofSurface (sc : SurfaceCfg k StackSym State input)
   refine SurfaceCfg.ext rfl (Turing.Storage.ext rfl (funext fun i => funext fun z => ?_) rfl)
     rfl rfl
   dsimp only [toSurface, ofSurface]
-  split_ifs with hz
-  · rfl
-  · symm
-    by_contra hne
-    exact hz (Turing.mem_window.mpr (h.cell_le i z hne))
+  exact dite_eq_left_iff.mpr fun hz =>
+    (not_not.mp fun hne => hz (Turing.mem_window.mpr (h.cell_le i z hne))).symm
 
 @[simp]
 theorem ofSurface_toSurface (b : BoundedSurfaceCfg k StackSym State input s) :
@@ -178,9 +173,8 @@ theorem ofSurface_toSurface (b : BoundedSurfaceCfg k StackSym State input s) :
   b.workTapes i (b.workTapePos i)
 
 lemma workTapeSymbols_eq_toSurface (b : BoundedSurfaceCfg k StackSym State input s) :
-    b.workTapeSymbols = b.toSurface.workTapeSymbols := by
-  funext i
-  simp [workTapeSymbols, SurfaceCfg.workTapeSymbols, toSurface]
+    b.workTapeSymbols = b.toSurface.workTapeSymbols :=
+  funext fun _ => by simp [workTapeSymbols, SurfaceCfg.workTapeSymbols, toSurface]
 
 /-- A bounded surface configuration is accepting when halted with output summary `.accept`. -/
 abbrev IsAccepting (b : BoundedSurfaceCfg k StackSym State input s) : Prop :=
@@ -207,13 +201,10 @@ end BoundedSurfaceCfg
 theorem toSurface_initBoundedSurface {k : ℕ} {StackSym State : Type*}
     (M : AuxPDA k Bool StackSym State) (input : List Bool) (s : ℕ) :
     (initBoundedSurface M input s).toSurface = M.initSurface input := by
-  refine SurfaceCfg.ext ?_ (Turing.Storage.ext rfl ?_ rfl) rfl rfl
-  · ext
-    change 1 = (1 : ℕ) % (input.length + 2)
-    exact (Nat.mod_eq_of_lt (by omega)).symm
-  · funext i z
-    simp [initBoundedSurface, BoundedSurfaceCfg.toSurface, initSurface, initCfg, Cfg.init,
-      Cfg.surface, Turing.Cfg.init, Turing.Cfg.storage]
+  refine SurfaceCfg.ext (Fin.ext (Nat.mod_eq_of_lt (by omega)).symm)
+    (Turing.Storage.ext rfl (funext fun _ => funext fun _ => ?_) rfl) rfl rfl
+  simp [initBoundedSurface, BoundedSurfaceCfg.toSurface, initSurface, initCfg, Cfg.init,
+    Cfg.surface, Turing.Cfg.init, Turing.Cfg.storage]
 
 /-! ### Computable mixed-radix `Fin` indexing and polynomial cardinality bounds -/
 
@@ -246,8 +237,8 @@ private def outputSummaryEquivFin : OutputSummary ≃ Fin 3 where
   left_inv x := by cases x <;> rfl
   right_inv i := by fin_cases i <;> rfl
 
-/-- Explicit computable bijection between `Option α` and `Fin (m + 1)` from `α ≃ Fin m`. -/
-private def optionEquivFin {α : Type*} {m : ℕ} (e : α ≃ Fin m) : Option α ≃ Fin (m + 1) where
+/-- Encode a surface state or stack top, with zero for absence and positive codes for values. -/
+@[expose] def optionEquivFin {α : Type*} {m : ℕ} (e : α ≃ Fin m) : Option α ≃ Fin (m + 1) where
   toFun
     | none => ⟨0, Nat.succ_pos m⟩
     | some a => ⟨(e a).val + 1, Nat.succ_lt_succ (e a).isLt⟩
@@ -273,26 +264,40 @@ private def optionBoolEquivFin : Option Bool ≃ Fin 3 :=
       left_inv := fun b => by cases b <;> rfl
       right_inv := fun i => by fin_cases i <;> rfl }
 
-/-- Explicit computable mixed-radix bijection `(Fin k → Fin m) ≃ Fin (m ^ k)`. -/
-private def finFunEquivFin : (k m : ℕ) → (Fin k → Fin m) ≃ Fin (m ^ k)
-  | 0, _ =>
-    { toFun := fun _ => ⟨0, by simp⟩
-      invFun := fun _ => Fin.elim0
-      left_inv := fun f => funext fun i => i.elim0
-      right_inv := fun i => by fin_cases i; rfl }
-  | k + 1, m =>
-    let split : (Fin (k + 1) → Fin m) ≃ Fin m × (Fin k → Fin m) :=
-      { toFun := fun f => (f 0, fun i => f i.succ)
-        invFun := fun (a, rest) => Fin.cons a rest
-        left_inv := fun f => by
-          funext i
-          refine Fin.cases ?_ ?_ i <;> simp
-        right_inv := fun (a, rest) => by
-          ext
-          · simp
-          · simp }
-    split.trans ((Equiv.prodCongr (Equiv.refl _) (finFunEquivFin k m)).trans
-      (finProdFinEquiv.trans (finCongr (by rw [pow_succ']))))
+/-- Pack a tuple with its most significant digit first. -/
+private def finFunEquivFin (k m : ℕ) : (Fin k → Fin m) ≃ Fin (m ^ k) :=
+  (Equiv.arrowCongr Fin.revPerm (Equiv.refl (Fin m))).trans finFunctionFinEquiv
+
+private theorem finFunEquivFin_digit {k m : ℕ} (f : Fin k → Fin m) (i : Fin k) :
+    Cslib.Radix.digit m (finFunEquivFin k m f).val (k - 1 - i.val) = (f i).val := by
+  have hidx : i.rev.val = k - 1 - i.val := by rw [Fin.val_rev]; omega
+  change Cslib.Radix.digit m (finFunctionFinEquiv (fun j => f j.rev)).val
+    (k - 1 - i.val) = _
+  rw [← hidx, Cslib.Radix.digit_finFunctionFinEquiv, Fin.rev_rev]
+
+private theorem finFunEquivFin_succ_val {k m : ℕ} (f : Fin (k + 1) → Fin m) :
+    (finFunEquivFin (k + 1) m f).val =
+      (finFunEquivFin k m (fun i => f i.succ)).val + m ^ k * (f 0).val := by
+  change (finFunctionFinEquiv (fun j : Fin (k + 1) => f j.rev)).val =
+    (finFunctionFinEquiv (fun j : Fin k => f j.rev.succ)).val + m ^ k * (f 0).val
+  have htail : (fun j : Fin (k + 1) => f j.rev) ∘ Fin.castSucc =
+      fun j : Fin k => f j.rev.succ := by
+    funext j
+    simp only [Function.comp_apply, Fin.rev_castSucc]
+  rw [finFunctionFinEquiv_snoc, htail]
+  simp only [Fin.rev_last, Nat.mul_comm]
+
+private def workPositionsEquivFin (k s : ℕ) :
+    (Fin k → Turing.window s) ≃ Fin ((2 * s + 1) ^ k) :=
+  (Equiv.piCongrRight fun _ => windowEquivFin s).trans (finFunEquivFin k (2 * s + 1))
+
+private def workTapeEquivFin (s : ℕ) : (Turing.window s → Option Bool) ≃ Fin (3 ^ (2 * s + 1)) :=
+  (Equiv.arrowCongr (windowEquivFin s) optionBoolEquivFin).trans
+    (finFunEquivFin (2 * s + 1) 3)
+
+private def workContentsEquivFin (k s : ℕ) :
+    (Fin k → Turing.window s → Option Bool) ≃ Fin ((3 ^ (2 * s + 1)) ^ k) :=
+  (Equiv.piCongrRight fun _ => workTapeEquivFin s).trans (finFunEquivFin k (3 ^ (2 * s + 1)))
 
 /-- Exact cardinality of `BoundedSurfaceCfg k StackSym State input s` when `|StackSym| = mStack`
 and `|State| = mState`. -/
@@ -316,19 +321,309 @@ def boundedSurfaceEquivFin {k mStack mState : ℕ} {StackSym State : Type*}
       right_inv := fun (((((_, _), _), _), _), _) => rfl }
   let eStateOpt : Option State ≃ Fin (mState + 1) := optionEquivFin eState
   let eStackOpt : Option StackSym ≃ Fin (mStack + 1) := optionEquivFin eStack
-  let eWorkPos : (Fin k → Turing.window s) ≃ Fin ((2 * s + 1) ^ k) :=
-    (Equiv.piCongrRight fun _ => windowEquivFin s).trans (finFunEquivFin k (2 * s + 1))
-  let eOneTape : (Turing.window s → Option Bool) ≃ Fin (3 ^ (2 * s + 1)) :=
-    (Equiv.arrowCongr (windowEquivFin s) optionBoolEquivFin).trans
-      (finFunEquivFin (2 * s + 1) 3)
-  let eWorkTapes : (Fin k → Turing.window s → Option Bool) ≃ Fin ((3 ^ (2 * s + 1)) ^ k) :=
-    (Equiv.piCongrRight fun _ => eOneTape).trans (finFunEquivFin k (3 ^ (2 * s + 1)))
   let e1 := (Equiv.prodCongr (Equiv.refl _) eStateOpt).trans finProdFinEquiv
-  let e2 := (Equiv.prodCongr e1 eWorkPos).trans finProdFinEquiv
-  let e3 := (Equiv.prodCongr e2 eWorkTapes).trans finProdFinEquiv
+  let e2 := (Equiv.prodCongr e1 (workPositionsEquivFin k s)).trans finProdFinEquiv
+  let e3 := (Equiv.prodCongr e2 (workContentsEquivFin k s)).trans finProdFinEquiv
   let e4 := (Equiv.prodCongr e3 eStackOpt).trans finProdFinEquiv
   let e5 := (Equiv.prodCongr e4 outputSummaryEquivFin).trans finProdFinEquiv
   toTuple.trans e5
+
+
+private theorem finFunEquivFin_const_zero {m : ℕ} (a : Fin m) (ha : a.val = 0) (k : ℕ) :
+    (finFunEquivFin k m (fun _ => a)).val = 0 := by
+  change (finFunctionFinEquiv (fun _ : Fin k => a)).val = _
+  simp only [finFunctionFinEquiv_apply, ha, Nat.zero_mul, Finset.sum_const_zero]
+
+private theorem finFunEquivFin_center (k s : ℕ) :
+    2 * (finFunEquivFin k (2 * s + 1) (fun _ => ⟨s, by omega⟩)).val + 1 =
+      (2 * s + 1) ^ k := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    rw [finFunEquivFin_succ_val, pow_succ]
+    calc
+      _ = 2 * (finFunEquivFin k (2 * s + 1) (fun _ => ⟨s, by omega⟩)).val + 1 +
+          (2 * s + 1) ^ k * (2 * s) := by ring
+      _ = _ := by rw [ih]; ring
+
+/-- Pack the initial input head, initial state, centered work heads and blank contents.
+The parameter `stateCode` includes the positive offset of the running state. -/
+@[expose] def boundedSurfaceStartIndex (mStack mState k s stateCode : ℕ) : ℕ :=
+  let positions := (2 * s + 1) ^ k
+  let contents := (3 ^ (2 * s + 1)) ^ k
+  (((mState + 1 + stateCode) * positions + (positions - 1) / 2) * contents) * (mStack + 1) * 3
+
+/-- The numeric initial surface is the index assigned by the bounded surface equivalence. -/
+theorem boundedSurfaceStartIndex_eq {k mStack mState : ℕ} {StackSym State : Type*}
+    (M : AuxPDA k Bool StackSym State) (eStack : StackSym ≃ Fin mStack)
+    (eState : State ≃ Fin mState) (input : List Bool) (s : ℕ) :
+    boundedSurfaceStartIndex mStack mState k s (optionEquivFin eState (some M.q₀)).val =
+      (boundedSurfaceEquivFin eStack eState input s (initBoundedSurface M input s)).val := by
+  let head : Turing.window s := ⟨0, Turing.mem_window.mpr (Nat.zero_le s)⟩
+  have hhead : windowEquivFin s head = ⟨s, by omega⟩ :=
+    Fin.ext (by simp [windowEquivFin, head])
+  have hpos : (workPositionsEquivFin k s (fun _ => head)).val =
+      ((2 * s + 1) ^ k - 1) / 2 := by
+    change (finFunEquivFin k (2 * s + 1) (fun _ => windowEquivFin s head)).val = _
+    rw [hhead]
+    have h := finFunEquivFin_center k s
+    omega
+  have hblank : (workTapeEquivFin s (fun _ => none)).val = 0 :=
+    finFunEquivFin_const_zero (m := 3) ⟨0, by decide⟩ rfl _
+  have hcontents : (workContentsEquivFin k s (fun _ _ => none)).val = 0 :=
+    finFunEquivFin_const_zero (workTapeEquivFin s (fun _ => none)) hblank _
+  change _ = 0 + 3 * (0 + (mStack + 1) *
+    ((workContentsEquivFin k s (fun _ _ => none)).val + (3 ^ (2 * s + 1)) ^ k *
+      ((workPositionsEquivFin k s (fun _ => head)).val + (2 * s + 1) ^ k *
+        ((optionEquivFin eState (some M.q₀)).val + (mState + 1) * 1))))
+  rw [boundedSurfaceStartIndex, hpos, hcontents]
+  ring
+
+/-- Numeric fields of a bounded surface index, before unpacking the work tapes. -/
+structure BoundedSurfaceDigits where
+  /-- Read-only input head position. -/
+  inputPos : ℕ
+  /-- Optional state code. Zero denotes a halted state. -/
+  state : ℕ
+  /-- Packed positions of the work-tape heads. -/
+  workPositions : ℕ
+  /-- Packed ternary work-tape contents. -/
+  workContents : ℕ
+  /-- Optional top-symbol code. Zero denotes an empty stack. -/
+  top : ℕ
+  /-- Encoded output summary. -/
+  output : ℕ
+
+/-- Extract the numeric fields of a bounded surface index by repeated division and remainder. -/
+@[expose] def boundedSurfaceDigits (mStack mState k s index : ℕ) : BoundedSurfaceDigits :=
+  let stackPrefix := index / 3
+  let contentsPrefix := stackPrefix / (mStack + 1)
+  let contentsRadix := (3 ^ (2 * s + 1)) ^ k
+  let positionsPrefix := contentsPrefix / contentsRadix
+  let positionsRadix := (2 * s + 1) ^ k
+  let statePrefix := positionsPrefix / positionsRadix
+  ⟨statePrefix / (mState + 1), statePrefix % (mState + 1), positionsPrefix % positionsRadix,
+    contentsPrefix % contentsRadix, stackPrefix % (mStack + 1), index % 3⟩
+
+/-- Encode the fields separately using the same radices as the surface index. -/
+def BoundedSurfaceCfg.digits {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) : BoundedSurfaceDigits :=
+  ⟨b.inputPos.val, (optionEquivFin eState b.state).val,
+    (workPositionsEquivFin k s b.workTapePos).val, (workContentsEquivFin k s b.workTapes).val,
+    (optionEquivFin eStack b.topSym).val, (outputSummaryEquivFin b.outputSummary).val⟩
+
+/-- The numeric input position reads exactly the bounded surface's input symbol. -/
+theorem BoundedSurfaceCfg.digits_readInput {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (u : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    Turing.inputAt input (u.digits eStack eState).inputPos = u.inputSymbol :=
+  u.toSurface.inputSymbol_eq_inputAt.symm
+
+/-- Decode the head position as an offset from the left boundary of the window. -/
+@[expose] def BoundedSurfaceDigits.workHead (d : BoundedSurfaceDigits) (k s tape : ℕ) : ℕ :=
+  Cslib.Radix.digit (2 * s + 1) d.workPositions (k - 1 - tape)
+
+/-- Extract one packed work tape from the contents of all the work tapes. -/
+@[expose] def boundedWorkTapeWord (k s tape contents : ℕ) : ℕ :=
+  Cslib.Radix.digit (3 ^ (2 * s + 1)) contents (k - 1 - tape)
+
+/-- Read the ternary symbol at a work head. The codes are 0 for blank, 1 for false, and 2 for
+true. -/
+@[expose] def BoundedSurfaceDigits.workSymbol (d : BoundedSurfaceDigits) (k s tape : ℕ) : ℕ :=
+  let word := boundedWorkTapeWord k s tape d.workContents
+  Cslib.Radix.digit 3 word (2 * s - d.workHead k s tape)
+
+private theorem optionBoolEquivFin_val (value : Option Bool) :
+    (optionBoolEquivFin value).val = symbolCode value := by
+  rcases value with _ | (_ | _) <;> rfl
+
+/-- Replace the symbol under the selected work head and return that tape's ternary word. -/
+@[expose] def BoundedSurfaceDigits.writtenWorkTapeWord
+    (d : BoundedSurfaceDigits) (k s tape value : ℕ) : ℕ :=
+  Cslib.Radix.replaceDigit 3 (boundedWorkTapeWord k s tape d.workContents)
+    (2 * s - d.workHead k s tape) value
+
+/-- The numeric head query recovers the encoded head at the selected tape. -/
+theorem BoundedSurfaceCfg.digits_workHead {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) (i : Fin k) :
+    (b.digits eStack eState).workHead k s i.val = ((b.workTapePos i).val + s).toNat :=
+  finFunEquivFin_digit (fun j => windowEquivFin s (b.workTapePos j)) i
+
+private theorem BoundedSurfaceCfg.digits_workTapeWord {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) (i : Fin k) :
+    boundedWorkTapeWord k s i.val (b.digits eStack eState).workContents =
+      (workTapeEquivFin s (b.workTapes i)).val :=
+  finFunEquivFin_digit (fun j => workTapeEquivFin s (b.workTapes j)) i
+
+/-- The numeric symbol query gives the code of the symbol under the selected head. -/
+theorem BoundedSurfaceCfg.digits_workSymbol {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) (i : Fin k) :
+    (b.digits eStack eState).workSymbol k s i.val =
+      symbolCode (b.workTapeSymbols i) := by
+  let tapeCode (j : Fin k) := finFunEquivFin (2 * s + 1) 3
+    (fun z => optionBoolEquivFin (b.workTapes j ((windowEquivFin s).symm z)))
+  let head := windowEquivFin s (b.workTapePos i)
+  change Cslib.Radix.digit 3
+    (Cslib.Radix.digit (3 ^ (2 * s + 1)) (finFunEquivFin k _ tapeCode).val (k - 1 - i.val))
+    (2 * s - (b.digits eStack eState).workHead k s i.val) = _
+  rw [finFunEquivFin_digit, b.digits_workHead, show ((b.workTapePos i).val + s).toNat = head.val
+    from rfl]
+  have h : (2 * s + 1) - 1 - head.val = 2 * s - head.val := by omega
+  rw [← h]
+  unfold tapeCode
+  rw [finFunEquivFin_digit]
+  unfold head
+  rw [Equiv.symm_apply_apply]
+  exact optionBoolEquivFin_val _
+
+private theorem BoundedSurfaceCfg.digits_writtenWorkTapeWord {k mStack mState : ℕ}
+    {StackSym State : Type*} {input : List Bool} {s : ℕ}
+    (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
+    (i : Fin k) (value : Option Bool) :
+    (b.digits eStack eState).writtenWorkTapeWord k s i.val (symbolCode value) =
+      (workTapeEquivFin s (Function.update (b.workTapes i) (b.workTapePos i) value)).val := by
+  let newTape := Function.update (b.workTapes i) (b.workTapePos i) value
+  let head := windowEquivFin s (b.workTapePos i)
+  let encodeCells := optionBoolEquivFin ∘ b.workTapes i ∘ (windowEquivFin s).symm
+  have hcells : optionBoolEquivFin ∘ newTape ∘ (windowEquivFin s).symm =
+      Function.update encodeCells head (optionBoolEquivFin value) := by
+    unfold newTape
+    rw [← (windowEquivFin s).symm_apply_apply (b.workTapePos i),
+      Function.update_comp_eq_of_injective _ (windowEquivFin s).symm.injective,
+      Function.comp_update]
+  rw [BoundedSurfaceDigits.writtenWorkTapeWord, b.digits_workTapeWord, b.digits_workHead]
+  change Cslib.Radix.replaceDigit 3 (finFunEquivFin (2 * s + 1) 3 encodeCells).val
+    (2 * s - head.val) (symbolCode value) =
+    (finFunEquivFin (2 * s + 1) 3
+      (optionBoolEquivFin ∘ newTape ∘ (windowEquivFin s).symm)).val
+  rw [hcells, ← optionBoolEquivFin_val]
+  have hidx : head.rev.val = 2 * s - head.val := by rw [Fin.val_rev]; omega
+  have hrev : (fun j => Function.update encodeCells head (optionBoolEquivFin value) j.rev) =
+      Function.update (fun j => encodeCells j.rev) head.rev (optionBoolEquivFin value) := by
+    simpa only [Function.comp_def, Fin.rev_rev] using
+      Function.update_comp_eq_of_injective encodeCells Fin.rev_injective head.rev
+        (optionBoolEquivFin value)
+  rw [← hidx]
+  change Cslib.Radix.replaceDigit 3 (finFunctionFinEquiv (fun j => encodeCells j.rev)).val
+    head.rev.val (optionBoolEquivFin value).val =
+      (finFunctionFinEquiv
+        (fun j => Function.update encodeCells head (optionBoolEquivFin value) j.rev)).val
+  rw [hrev, Cslib.Radix.replaceDigit_finFunctionFinEquiv]
+
+/-- Move a work head in the offset coordinates of its window. A move past the window fails. -/
+@[expose] def boundedWorkHeadMove (s head : ℕ) : SignType → Option ℕ
+  | .zero => some head
+  | .neg => if head = 0 then none else some (head - 1)
+  | .pos => if head < 2 * s then some (head + 1) else none
+
+private theorem boundedWorkHeadMove_eq_some_iff {s : ℕ} (u v : Turing.window s) (step : SignType) :
+    boundedWorkHeadMove s (u.val + s).toNat step = some (v.val + s).toNat ↔
+      v.val = u.val + (step : ℤ) := by
+  have hu := Finset.mem_Icc.mp u.property
+  have hv := Finset.mem_Icc.mp v.property
+  cases step <;>
+    simp only [boundedWorkHeadMove, SignType.zero_eq_zero, SignType.neg_eq_neg_one,
+      SignType.pos_eq_one, SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one] <;>
+    (try split_ifs) <;> simp only [Option.some.injEq, false_iff] <;> omega
+
+/-- Test the destination head and contents of a single work tape after a fixed action. -/
+@[expose] def BoundedSurfaceDigits.matchesWorkTape (before after : BoundedSurfaceDigits)
+    (k s tape : ℕ) (write : Option (Option Bool)) (step : SignType) : Bool :=
+  let expected := match write with
+    | none => boundedWorkTapeWord k s tape before.workContents
+    | some value => before.writtenWorkTapeWord k s tape (symbolCode value)
+  decide (boundedWorkHeadMove s (before.workHead k s tape) step =
+    some (after.workHead k s tape)) &&
+    decide (expected = boundedWorkTapeWord k s tape after.workContents)
+
+/-- The numeric tape-action check agrees with the original work-tape fields. -/
+theorem BoundedSurfaceCfg.digits_matchesWorkTape {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b c : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
+    (i : Fin k) (write : Option (Option Bool)) (step : SignType) :
+    (b.digits eStack eState).matchesWorkTape (c.digits eStack eState) k s i.val write step = true ↔
+      (c.workTapePos i).val = (b.workTapePos i).val + (step : ℤ) ∧
+        c.workTapes i = match write with
+        | none => b.workTapes i
+        | some value => Function.update (b.workTapes i) (b.workTapePos i) value := by
+  simp only [BoundedSurfaceDigits.matchesWorkTape, Bool.and_eq_true, decide_eq_true_eq,
+    digits_workHead, boundedWorkHeadMove_eq_some_iff]
+  refine and_congr_right fun _ => ?_
+  cases write with
+  | none =>
+    simp only [digits_workTapeWord, Fin.val_inj, Equiv.apply_eq_iff_eq, eq_comm]
+  | some value =>
+    simp only [digits_writtenWorkTapeWord, digits_workTapeWord, Fin.val_inj,
+      Equiv.apply_eq_iff_eq, eq_comm]
+
+/-- Test the work-tape part of a fixed action against the destination's numeric fields. -/
+@[expose] def BoundedSurfaceDigits.matchesWorkTapes (before after : BoundedSurfaceDigits)
+    (s : ℕ) {k : ℕ} (action : Fin k → Option (Option Bool) × SignType) : Bool :=
+  (List.ofFn fun i => before.matchesWorkTape after k s i.val (action i).1 (action i).2).all id
+
+/-- The test checks each head move and each tape write in the fixed action. -/
+theorem BoundedSurfaceCfg.digits_matchesWorkTapes {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b c : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
+    (action : Fin k → Option (Option Bool) × SignType) :
+    (b.digits eStack eState).matchesWorkTapes (c.digits eStack eState) s action = true ↔
+      ∀ i, (c.workTapePos i).val = (b.workTapePos i).val + ((action i).2 : ℤ) ∧
+        c.workTapes i = match (action i).1 with
+        | none => b.workTapes i
+        | some value => Function.update (b.workTapes i) (b.workTapePos i) value := by
+  simp only [BoundedSurfaceDigits.matchesWorkTapes, List.all_eq_true, List.mem_ofFn, id_eq,
+    forall_exists_index, forall_apply_eq_imp_iff, digits_matchesWorkTape]
+
+/-- Digit extraction agrees with the existing mixed-radix numbering. -/
+theorem boundedSurfaceDigits_equivFin {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    boundedSurfaceDigits mStack mState k s (boundedSurfaceEquivFin eStack eState input s b).val =
+      b.digits eStack eState := by
+  cases b
+  simp +instances only [boundedSurfaceDigits, BoundedSurfaceCfg.digits, boundedSurfaceEquivFin,
+    boundedSurfaceCard, Equiv.trans_apply, Equiv.coe_fn_mk, Equiv.prodCongr_apply, Equiv.refl_apply,
+    Prod.map_apply, finProdFinEquiv_val_div, finProdFinEquiv_val_mod]
+
+/-- Empty-stack acceptance is a test of three numeric fields. -/
+@[expose] def BoundedSurfaceDigits.acceptsEmpty (d : BoundedSurfaceDigits) : Bool :=
+  decide (d.state = 0) && decide (d.top = 0) && decide (d.output = 1)
+
+/-- A surface's state code is zero exactly when the machine has halted. -/
+theorem BoundedSurfaceCfg.digits_state_eq_zero {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (u : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    (u.digits eStack eState).state = 0 ↔ u.state = none := by
+  change (optionEquivFin eState u.state).val = (optionEquivFin eState none).val ↔ _
+  simp only [Fin.val_inj, Equiv.apply_eq_iff_eq]
+
+/-- Testing the state, stack and output fields agrees with bounded surface acceptance. -/
+theorem BoundedSurfaceCfg.digits_acceptsEmpty {k mStack mState : ℕ} {StackSym State : Type*}
+    {input : List Bool} {s : ℕ} (b : BoundedSurfaceCfg k StackSym State input s)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    (b.digits eStack eState).acceptsEmpty = true ↔ b.IsAcceptingEmpty := by
+  rcases b with ⟨pos, state, contents, heads, top, output⟩
+  cases state <;> cases top <;> cases output <;> simp [digits, BoundedSurfaceDigits.acceptsEmpty,
+    IsAcceptingEmpty, IsAccepting, optionEquivFin, outputSummaryEquivFin]
+
+/-- Testing the numeric fields of a valid index recognizes accepting empty-stack surfaces. -/
+theorem boundedSurfaceDigits_acceptsEmpty_iff {k mStack mState : ℕ} {StackSym State : Type*}
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState)
+    (input : List Bool) (s : ℕ) (index : Fin (boundedSurfaceCard mStack mState k input.length s)) :
+    (boundedSurfaceDigits mStack mState k s index.val).acceptsEmpty = true ↔
+      ((boundedSurfaceEquivFin eStack eState input s).symm index).IsAcceptingEmpty := by
+  let layout := boundedSurfaceEquivFin (k := k) eStack eState input s
+  let surface := layout.symm index
+  have h : layout surface = index := layout.apply_symm_apply index
+  change (boundedSurfaceDigits mStack mState k s index.val).acceptsEmpty = true ↔
+    surface.IsAcceptingEmpty
+  rw [← h, boundedSurfaceDigits_equivFin]
+  exact surface.digits_acceptsEmpty eStack eState
 
 noncomputable instance instFintypeBoundedSurfaceCfg {k : ℕ} {StackSym State : Type*}
     [Fintype StackSym] [Fintype State] {input : List Bool} {s : ℕ} :
@@ -347,61 +642,46 @@ theorem card_boundedSurfaceCfg {k : ℕ} {StackSym State : Type*}
 /-- The bounded surface-configuration count is always at least `n + 2` (from the input head). -/
 theorem input_length_add_two_le_boundedSurfaceCard (mStack mState k n s : ℕ) :
     n + 2 ≤ boundedSurfaceCard mStack mState k n s := by
-  unfold boundedSurfaceCard
-  have hprod : 0 < (mState + 1) * (2 * s + 1) ^ k * (3 ^ (2 * s + 1)) ^ k * (mStack + 1) * 3 := by
-    positivity
-  have heq :
-      (((((n + 2) * (mState + 1)) * (2 * s + 1) ^ k) * (3 ^ (2 * s + 1)) ^ k) *
-        (mStack + 1)) * 3 =
+  have heq : boundedSurfaceCard mStack mState k n s =
       (n + 2) * ((mState + 1) * (2 * s + 1) ^ k * (3 ^ (2 * s + 1)) ^ k * (mStack + 1) * 3) := by
+    unfold boundedSurfaceCard
     ring
   rw [heq]
-  exact Nat.le_mul_of_pos_right (n + 2) hprod
+  exact Nat.le_mul_of_pos_right _ (by positivity)
 
 /-- The bounded surface-configuration cardinality is at most `surfaceCfgBound … (k * s)`. -/
 theorem boundedSurfaceCard_le_surfaceCfgBound {StackSym State : Type*}
     [Fintype StackSym] [Fintype State] (k n s : ℕ) :
     boundedSurfaceCard (Fintype.card StackSym) (Fintype.card State) k n s ≤
       surfaceCfgBound StackSym State k n (k * s) := by
-  unfold boundedSurfaceCard surfaceCfgBound Turing.storageBound
-  have hcardBool : Fintype.card Bool + 1 = 3 := by decide
-  rw [hcardBool]
-  have hpow3 : (3 ^ (2 * s + 1)) ^ k = 3 ^ (2 * (k * s) + k) := by
-    rw [← pow_mul]
-    congr 1
-    ring
-  have hpowPos : (2 * s + 1) ^ k ≤ (2 * (k * s) + 1) ^ k := by
-    cases k with
-    | zero => simp
-    | succ k' =>
-      refine Nat.pow_le_pow_left ?_ _
-      have : s ≤ (k' + 1) * s := Nat.le_mul_of_pos_left s (Nat.succ_pos k')
+  have hpow : (2 * s + 1) ^ k ≤ (2 * (k * s) + 1) ^ k := by
+    rcases k with _ | k'
+    · simp
+    · refine Nat.pow_le_pow_left ?_ _
+      have := Nat.le_mul_of_pos_left s (by omega : 0 < k' + 1)
       omega
-  rw [hpow3]
-  have hrearr1 :
-      (((((n + 2) * (Fintype.card State + 1)) * (2 * s + 1) ^ k) * 3 ^ (2 * (k * s) + k)) *
-        (Fintype.card StackSym + 1)) * 3 =
-      ((n + 2) * (Fintype.card StackSym + 1) * 3 * (Fintype.card State + 1)) *
-        ((2 * s + 1) ^ k * 3 ^ (2 * (k * s) + k)) := by ring
-  have hrearr2 :
-      (n + 2) * (Fintype.card StackSym + 1) * 3 *
-        ((Fintype.card State + 1) * ((2 * (k * s) + 1) ^ k * 3 ^ (2 * (k * s) + k))) =
-      ((n + 2) * (Fintype.card StackSym + 1) * 3 * (Fintype.card State + 1)) *
-        ((2 * (k * s) + 1) ^ k * 3 ^ (2 * (k * s) + k)) := by ring
-  rw [hrearr1, hrearr2]
-  exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ hpowPos)
+  calc boundedSurfaceCard (Fintype.card StackSym) (Fintype.card State) k n s
+      = (n + 2) * (Fintype.card StackSym + 1) * 3 * (Fintype.card State + 1) *
+          3 ^ (2 * (k * s) + k) * (2 * s + 1) ^ k := by
+        unfold boundedSurfaceCard
+        rw [← pow_mul]
+        ring_nf
+    _ ≤ (n + 2) * (Fintype.card StackSym + 1) * 3 * (Fintype.card State + 1) *
+          3 ^ (2 * (k * s) + k) * (2 * (k * s) + 1) ^ k := Nat.mul_le_mul_left _ hpow
+    _ = surfaceCfgBound StackSym State k n (k * s) := by
+        unfold surfaceCfgBound Turing.storageBound
+        rw [show Fintype.card Bool + 1 = 3 from rfl]
+        ring
 
 /-- **Polynomial bounded-surface cardinality in logarithmic space**: for `s(n) = c * (log₂ n + 1)`,
 `boundedSurfaceCard` is polynomially bounded in `n`. -/
 theorem boundedSurfaceCard_log_polynomiallyBounded (mStack mState k c : ℕ) :
     Cslib.PolynomiallyBounded fun n =>
-      boundedSurfaceCard mStack mState k n (c * (Nat.log2 n + 1)) := by
-  have h := surfaceCfgBound_log_polynomiallyBounded (StackSym := Fin mStack) (State := Fin mState)
-    k c
-  refine h.mono_of_le fun n => ?_
-  simpa only [Fintype.card_fin] using
-    boundedSurfaceCard_le_surfaceCfgBound (StackSym := Fin mStack) (State := Fin mState) k n
-      (c * (Nat.log2 n + 1))
+      boundedSurfaceCard mStack mState k n (c * (Nat.log2 n + 1)) :=
+  (surfaceCfgBound_log_polynomiallyBounded (StackSym := Fin mStack) (State := Fin mState)
+    k c).mono_of_le fun n => by
+    simpa only [Fintype.card_fin] using
+      boundedSurfaceCard_le_surfaceCfgBound (StackSym := Fin mStack) (State := Fin mState) k n _
 
 /-! ### Window-checked tape updates and decidable bounded surface transitions -/
 
@@ -429,6 +709,94 @@ head steps outside `Turing.window s`. -/
         outputSummary := b.outputSummary.append act.output }
   else none
 
+/-- The numeric work-tape test supplies the head and content obligations for a bounded action.
+The remaining checks are just the scalar input, state, stack top and output fields. -/
+private theorem applyBoundedTapes?_eq_some_iff_digits {mStack mState : ℕ}
+    (act : Turing.Action k Bool State) (b c : BoundedSurfaceCfg k StackSym State input s)
+    (newTop : Option StackSym) (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    applyBoundedTapes? act b newTop = some c ↔
+      c.inputPos = moveInputPos b.inputPos act.inputTape ∧ c.state = act.state ∧
+        c.topSym = newTop ∧ c.outputSummary = b.outputSummary.append act.output ∧
+        (b.digits eStack eState).matchesWorkTapes (c.digits eStack eState) s act.workTapes =
+          true := by
+  have hwrite (i : Fin k) :
+      (fun z => if z = b.workTapePos i then
+        match (act.workTapes i).1 with
+        | none => b.workTapes i z
+        | some sym => sym
+      else b.workTapes i z) =
+      match (act.workTapes i).1 with
+      | none => b.workTapes i
+      | some sym => Function.update (b.workTapes i) (b.workTapePos i) sym := by
+    funext z
+    cases (act.workTapes i).1 <;> simp [Function.update]
+  rw [b.digits_matchesWorkTapes]
+  constructor
+  · intro h
+    unfold applyBoundedTapes? at h
+    split at h <;> simp only [Option.some.injEq, reduceCtorEq] at h
+    subst c
+    exact ⟨rfl, rfl, rfl, rfl, fun i => ⟨rfl, hwrite i⟩⟩
+  · rintro ⟨hpos, hstate, htop, hout, htapes⟩
+    have hwin (i : Fin k) : (b.workTapePos i).val + (act.workTapes i).2 ∈ Turing.window s :=
+      (htapes i).1 ▸ (c.workTapePos i).property
+    simp only [applyBoundedTapes?, dite_eq_left hwin, Option.some.injEq]
+    refine BoundedSurfaceCfg.ext hpos.symm hstate.symm ?_ ?_ htop.symm hout.symm
+    · funext i
+      exact (hwrite i).trans (htapes i).2.symm
+    · funext i
+      exact Subtype.ext (htapes i).1.symm
+
+/-- Check the control state, stack top and work symbols required by a fixed transition. -/
+@[expose] def BoundedSurfaceDigits.matchesObservation {mStack mState : ℕ}
+    (d : BoundedSurfaceDigits) (s : ℕ) (state : State) (top : Option StackSym)
+    (work : Fin k → Option Bool) (eStack : StackSym ≃ Fin mStack)
+    (eState : State ≃ Fin mState) : Bool :=
+  decide (d.state = (optionEquivFin eState (some state)).val) &&
+    decide (d.top = (optionEquivFin eStack top).val) &&
+    (List.ofFn fun i => decide (d.workSymbol k s i.val = symbolCode (work i))).all id
+
+/-- The observation test compares exactly the source fields read by a transition. -/
+theorem BoundedSurfaceCfg.digits_matchesObservation {mStack mState : ℕ}
+    (b : BoundedSurfaceCfg k StackSym State input s) (state : State) (top : Option StackSym)
+    (work : Fin k → Option Bool) (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    (b.digits eStack eState).matchesObservation s state top work eStack eState = true ↔
+      b.state = some state ∧ b.topSym = top ∧ b.workTapeSymbols = work := by
+  simp only [BoundedSurfaceDigits.matchesObservation, Bool.and_eq_true, decide_eq_true_eq,
+    and_assoc, List.all_eq_true, List.mem_ofFn, id_eq, forall_exists_index,
+    forall_apply_eq_imp_iff, BoundedSurfaceCfg.digits_workSymbol,
+    MultiTapeNTM.ConfigurationGraph.symbolCode_injective.eq_iff]
+  simp only [BoundedSurfaceCfg.digits, Fin.val_inj, Equiv.apply_eq_iff_eq, funext_iff]
+
+/-- Test a fixed tape action, including the destination's scalar fields and all work tapes. -/
+@[expose] def BoundedSurfaceDigits.matchesTapeAction {mStack mState : ℕ}
+    (before after : BoundedSurfaceDigits) (n s : ℕ)
+    (act : Turing.Action k Bool State) (newTop : Option StackSym)
+    (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) : Bool :=
+  let inputPos := MultiTapeNTM.ConfigurationGraph.inputMove n before.inputPos act.inputTape
+  let output := MultiTapeNTM.ConfigurationGraph.outputStep before.output act.output
+  decide (after.inputPos = inputPos) &&
+    decide (after.state = (optionEquivFin eState act.state).val) &&
+    decide (after.top = (optionEquivFin eStack newTop).val) &&
+    decide (after.output = output) &&
+    before.matchesWorkTapes after s act.workTapes
+
+/-- The complete numeric test is exact for the window-checked bounded tape action. -/
+theorem BoundedSurfaceCfg.digits_matchesTapeAction {mStack mState : ℕ}
+    (act : Turing.Action k Bool State) (b c : BoundedSurfaceCfg k StackSym State input s)
+    (newTop : Option StackSym) (eStack : StackSym ≃ Fin mStack) (eState : State ≃ Fin mState) :
+    (b.digits eStack eState).matchesTapeAction (c.digits eStack eState) input.length s
+      act newTop eStack eState = true ↔ applyBoundedTapes? act b newTop = some c := by
+  have hout :
+      MultiTapeNTM.ConfigurationGraph.outputStep (outputSummaryEquivFin b.outputSummary).val
+        act.output = (outputSummaryEquivFin (b.outputSummary.append act.output)).val := by
+    cases b.outputSummary <;> rcases act.output with _ | (_ | _) <;> rfl
+  rw [applyBoundedTapes?_eq_some_iff_digits act b c newTop eStack eState]
+  simp only [BoundedSurfaceDigits.matchesTapeAction, Bool.and_eq_true, decide_eq_true_eq,
+    and_assoc]
+  simp only [BoundedSurfaceCfg.digits, MultiTapeNTM.ConfigurationGraph.inputMove_eq, hout,
+    Fin.val_inj, Equiv.apply_eq_iff_eq]
+
 private lemma toSurface_applyBoundedTapes_some (act : Turing.Action k Bool State)
     (b : BoundedSurfaceCfg k StackSym State input s) (newTop : Option StackSym)
     (hwin : ∀ i : Fin k, (b.workTapePos i).val + (act.workTapes i).2 ∈ Turing.window s) :
@@ -448,19 +816,15 @@ private lemma toSurface_applyBoundedTapes_some (act : Turing.Action k Bool State
   refine SurfaceCfg.ext rfl (Turing.Storage.ext rfl (funext fun i => funext fun z => ?_) rfl)
     rfl rfl
   dsimp only [BoundedSurfaceCfg.toSurface, applySurfaceTapes]
-  cases hw : (act.workTapes i).1 with
+  cases (act.workTapes i).1 with
   | none =>
-    simp only
+    dsimp only
     split_ifs <;> rfl
   | some sym =>
     by_cases hz : z ∈ Turing.window s
-    · simp only [hz, ↓reduceDIte, Function.update]
-      by_cases heq : z = (b.workTapePos i).val
-      · simp [heq]
-      · have hsub : (⟨z, hz⟩ : Turing.window s) ≠ b.workTapePos i := fun h' =>
-          heq (congrArg Subtype.val h')
-        simp [heq, hsub]
-    · have hne : z ≠ (b.workTapePos i).val := fun h' => hz (h' ▸ (b.workTapePos i).property)
+    · by_cases heq : z = (b.workTapePos i).val <;>
+        simp [hz, heq, Function.update, Subtype.ext_iff]
+    · have hne : z ≠ (b.workTapePos i).val := fun h => hz (h ▸ (b.workTapePos i).property)
       simp [hz, hne, Function.update]
 
 /-- Window-checked bounded application agrees identically with `applySurfaceTapes` on embedded
@@ -469,25 +833,16 @@ theorem applyBoundedTapes?_eq_some_iff (act : Turing.Action k Bool State)
     (b c : BoundedSurfaceCfg k StackSym State input s) (newTop : Option StackSym) :
     applyBoundedTapes? act b newTop = some c ↔
       c.toSurface = applySurfaceTapes act b.toSurface newTop := by
-  constructor
-  · intro h
-    unfold applyBoundedTapes? at h
-    split_ifs at h with hwin
-    simp only [Option.some.injEq] at h
-    subst h
-    exact toSurface_applyBoundedTapes_some act b newTop hwin
-  · intro h
-    have hwin : ∀ i : Fin k, (b.workTapePos i).val + (act.workTapes i).2 ∈ Turing.window s := by
-      intro i
-      have hpos := congrFun (congrArg (fun sc => sc.storage.workTapePos) h) i
-      dsimp only [BoundedSurfaceCfg.toSurface, applySurfaceTapes] at hpos
-      rw [← hpos]
-      exact (c.workTapePos i).property
-    unfold applyBoundedTapes?
-    rw [dite_eq_left_of_eq_true (eq_true hwin), Option.some.injEq]
-    apply BoundedSurfaceCfg.toSurface_injective
-    rw [h]
-    exact toSurface_applyBoundedTapes_some act b newTop hwin
+  unfold applyBoundedTapes?
+  split_ifs with hwin
+  · simp only [Option.some.injEq]
+    exact ⟨fun h => h ▸ toSurface_applyBoundedTapes_some act b newTop hwin,
+      fun h => BoundedSurfaceCfg.toSurface_injective
+        ((toSurface_applyBoundedTapes_some act b newTop hwin).trans h.symm)⟩
+  · refine ⟨by simp, fun h => False.elim (hwin fun i => ?_)⟩
+    exact (congrFun (congrArg (fun sc => sc.storage.workTapePos) h) i :
+      (c.workTapePos i).val = (b.workTapePos i).val + (act.workTapes i).2) ▸
+      (c.workTapePos i).property
 
 /-- Bounded-space height-preserving surface transition (`StayStep` on embedded surfaces). -/
 @[expose] def BoundedStayStep (M : AuxPDA k Bool StackSym State)
@@ -583,18 +938,9 @@ lemma boundedStayStep_iff {M : AuxPDA k Bool StackSym State}
           M.Tr q u.inputSymbol u.workTapeSymbols u.topSym act ∧
           act.stackOp = .stay ∧
           applyBoundedTapes? act.tape u u.topSym = some v := by
-  unfold BoundedStayStep StayStep
-  constructor
-  · rintro (⟨hhalt, heq⟩ | ⟨q, act, hq, htr, hop, heq⟩)
-    · exact .inl ⟨hhalt, BoundedSurfaceCfg.toSurface_injective heq⟩
-    · refine .inr ⟨q, act, hq, ?_, hop,
-        (applyBoundedTapes?_eq_some_iff act.tape u v u.topSym).mpr heq⟩
-      rwa [u.workTapeSymbols_eq_toSurface]
-  · rintro (⟨hhalt, rfl⟩ | ⟨q, act, hq, htr, hop, happ⟩)
-    · exact .inl ⟨hhalt, rfl⟩
-    · refine .inr ⟨q, act, hq, ?_, hop,
-        (applyBoundedTapes?_eq_some_iff act.tape u v u.topSym).mp happ⟩
-      rwa [← u.workTapeSymbols_eq_toSurface]
+  simp only [BoundedStayStep, StayStep, BoundedSurfaceCfg.toSurface_injective.eq_iff,
+    ← u.workTapeSymbols_eq_toSurface, ← applyBoundedTapes?_eq_some_iff]
+  rfl
 
 lemma boundedPushStep_iff {M : AuxPDA k Bool StackSym State}
     {u v : BoundedSurfaceCfg k StackSym State input s} {γ : StackSym} :
@@ -603,14 +949,9 @@ lemma boundedPushStep_iff {M : AuxPDA k Bool StackSym State}
         M.Tr q u.inputSymbol u.workTapeSymbols u.topSym act ∧
         act.stackOp = .push γ ∧
         applyBoundedTapes? act.tape u (some γ) = some v := by
-  unfold BoundedPushStep PushStep
-  constructor
-  · rintro ⟨q, act, hq, htr, hop, heq⟩
-    refine ⟨q, act, hq, ?_, hop, (applyBoundedTapes?_eq_some_iff act.tape u v (some γ)).mpr heq⟩
-    rwa [u.workTapeSymbols_eq_toSurface]
-  · rintro ⟨q, act, hq, htr, hop, happ⟩
-    refine ⟨q, act, hq, ?_, hop, (applyBoundedTapes?_eq_some_iff act.tape u v (some γ)).mp happ⟩
-    rwa [← u.workTapeSymbols_eq_toSurface]
+  simp only [BoundedPushStep, PushStep, ← u.workTapeSymbols_eq_toSurface,
+    ← applyBoundedTapes?_eq_some_iff]
+  rfl
 
 lemma boundedPopStep_iff {M : AuxPDA k Bool StackSym State}
     {u v : BoundedSurfaceCfg k StackSym State input s} {γ : StackSym} {baseTop : Option StackSym} :
@@ -620,16 +961,9 @@ lemma boundedPopStep_iff {M : AuxPDA k Bool StackSym State}
           M.Tr q u.inputSymbol u.workTapeSymbols (some γ) act ∧
           act.stackOp = .pop ∧
           applyBoundedTapes? act.tape u baseTop = some v := by
-  unfold BoundedPopStep PopStep
-  constructor
-  · rintro ⟨htop, q, act, hq, htr, hop, heq⟩
-    refine ⟨htop, q, act, hq, ?_, hop,
-      (applyBoundedTapes?_eq_some_iff act.tape u v baseTop).mpr heq⟩
-    rwa [u.workTapeSymbols_eq_toSurface]
-  · rintro ⟨htop, q, act, hq, htr, hop, happ⟩
-    refine ⟨htop, q, act, hq, ?_, hop,
-      (applyBoundedTapes?_eq_some_iff act.tape u v baseTop).mp happ⟩
-    rwa [← u.workTapeSymbols_eq_toSurface]
+  simp only [BoundedPopStep, PopStep, ← u.workTapeSymbols_eq_toSurface,
+    ← applyBoundedTapes?_eq_some_iff]
+  rfl
 
 instance instDecidableBoundedStayStep [Fintype StackSym] [Fintype State]
     [DecidableEq StackSym] [DecidableEq State]

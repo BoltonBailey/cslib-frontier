@@ -33,15 +33,17 @@ register_result "hastad-max-e3lin-2-inapproximability" where
     (systems of parity equations on three distinct variables, e.scope.length = 3 ∧ e.scope.Nodup, \
     encoded by encCSP encBool encNat) and GapLin (1 − δ) (1/2 + ε) (XORSAT.System under \
     XORSAT.encoding) are NP-hard under native multi-tape polynomial-time many-one promise \
-    reductions (PromiseProblem.NPHard). For every ρ > 1/2 (factor 2 − ε), any polynomial-time \
-    ρ-approximation algorithm for distinct-variable MAX-E3LIN-2 returning the list of true \
-    variables implies P enc = NP enc for every instance encoding enc. Proved from small-soundness \
-    Label Cover (GapLabelCover_npHard_pow via Raz–Holenstein parallel repetition) and Håstad's \
-    folded Long Code 3-bit test (gapLabelCover_dichotomy_lt_one), with unweighted rational noise \
-    rate 1/m and degenerate repeated-variable equations dropped and absorbed by choosing the \
-    repetition count k large. Goldreich's literal Theorem 10.9 omits an upper bound on ε; the \
-    formalized range 1/2 + ε < 1 − δ restricts to separated thresholds. Awaits outside-fleet \
-    source check on the PR."
+    reductions (PromiseProblem.NPHard). Instances in both problems are unweighted List-encoded \
+    equation multisets whose satisfaction proportions count equations with multiplicity, with \
+    repeated equations permitted (realizing the rational noiseMask r weights by enumeration). For \
+    every ρ > 1/2 (factor 2 − ε), any polynomial-time ρ-approximation algorithm for \
+    distinct-variable MAX-E3LIN-2 returning the list of true variables implies P enc = NP enc for \
+    every instance encoding enc. Proved from small-soundness Label Cover \
+    (GapLabelCover_npHard_pow via Raz–Holenstein parallel repetition) and Håstad's folded Long \
+    Code 3-bit test (gapLabelCover_dichotomy_lt_one), with unweighted rational noise rate 1/m and \
+    degenerate repeated-variable equations dropped and absorbed by choosing the repetition count \
+    k large. Goldreich's literal Theorem 10.9 omits an upper bound on ε; the formalized range \
+    1/2 + ε < 1 − δ restricts to separated thresholds."
 
 register_result "hastad-max-e3sat-imperfect-completeness-inapproximability" where
   title := "MAX-E3SAT (imperfect completeness) is NP-hard to approximate beyond the \
@@ -59,10 +61,12 @@ register_result "hastad-max-e3sat-imperfect-completeness-inapproximability" wher
   scope := "For every 0 < δ, 0 < ε with 7/8 + ε < 1 − δ, GapMaxExactThreeSAT (1 − δ) (7/8 + ε) \
     (CNF ℕ formulas with three distinct variables per clause, CNF.IsExactThreeDistinct, encoded \
     by encCNF) is NP-hard under native multi-tape polynomial-time many-one promise reductions. \
-    For every ρ > 7/8 (factor 8/7 − ε), any polynomial-time ρ-approximation algorithm for \
-    distinct-variable MAX-E3SAT implies P enc = NP enc for every instance encoding enc, matching \
-    Johnson's 7/8-approximation (exists_polyTime_maxExactThreeSAT_approx). Proved by composing \
-    GapExactThreeLin_npHard with the four-clause XOR gadget (CSP.toCNFBounded 3 CSP.paritySem). \
-    Completeness is imperfect (1 − δ < 1); Håstad's Theorem 6.5 (perfect completeness 1 vs \
-    7/8 + ε on satisfiable E3-CNF formulas) requires a different PCP test and is not formalized \
-    here. Awaits outside-fleet source check on the PR."
+    Formulas are unweighted lists that may contain repeated clauses. Both the optimal satisfied \
+    fraction and the returned assignment's satisfied-clause count use list multiplicity. For \
+    every ρ > 7/8 (factor 8/7 − ε), any polynomial-time ρ-approximation algorithm for \
+    distinct-variable MAX-E3SAT returning the list of true variables implies P enc = NP enc for \
+    every instance encoding enc, matching Johnson's 7/8-approximation \
+    (exists_polyTime_maxExactThreeSAT_approx). Proved by composing GapExactThreeLin_npHard with \
+    the four-clause XOR gadget (CSP.toCNFBounded 3 CSP.paritySem). Completeness is imperfect \
+    (1 − δ < 1); Håstad's Theorem 6.5 (perfect completeness 1 vs 7/8 + ε on satisfiable E3-CNF \
+    formulas) requires a different PCP test and is not formalized here."

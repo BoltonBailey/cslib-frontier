@@ -34,6 +34,11 @@ theorem totalDegree_X_le {ι R : Type*} [CommSemiring R] (i : ι) :
   change (monomial (Finsupp.single i 1) (1 : R)).totalDegree ≤ 1
   exact (totalDegree_monomial_le _ _).trans (by simp)
 
+/-- The product of two variables has total degree at most two. -/
+theorem totalDegree_X_mul_X_le {ι R : Type*} [CommSemiring R] (i j : ι) :
+    (X i * X j : MvPolynomial ι R).totalDegree ≤ 2 :=
+  (totalDegree_mul _ _).trans (Nat.add_le_add (totalDegree_X_le i) (totalDegree_X_le j))
+
 /-- Mapping coefficients cannot increase total degree, even when coefficients vanish. -/
 theorem totalDegree_map_le {S T σ : Type*} [CommSemiring S] [CommSemiring T]
     (φ : S →+* T) (v : MvPolynomial σ S) :

@@ -133,7 +133,7 @@ theorem snoc {ε : Type} (enc : ε ↪ List Bool) :
   of_inO (((ComputableInO.fst (encList enc) enc).append
     ((ComputableInO.of_linear (.of_frame fun _ => rfl)).comp_linear
       (ComputableInO.snd (encList enc) enc))
-    (enc₂ := encFramed enc) fun _ => by simp).mono
+    (enc₂ := encDelimited enc) fun _ => by simp).mono
     (T' := fun p => (encPair (encList enc) enc p).length) 2
     (fun _ => by omega) (fun _ => by omega))
 
@@ -165,11 +165,11 @@ theorem natLt :
       fun p => (encPair encNat encNat p).length + 1 :=
   of_inO ComputableInO.natLt
 
-/-- **Truncated subtraction**, `b - a` from `(a, b)`: the second component minus the first. -/
+/-- **Truncated subtraction.** -/
 theorem natSub :
-    ComputableInSpace (fun p : ℕ × ℕ => p.2 - p.1) (encPair encNat encNat) encNat
-      fun p => (encPair encNat encNat p).length + 1 :=
-  of_inO ComputableInO.natSub
+    ComputableInSpace (fun p : ℕ × ℕ => p.1 - p.2) (encPair encNat encNat) encNat
+      fun p => (encPair encNat encNat p).length :=
+  of_inO (.of_linear ComputableInDegree.natSub)
 
 theorem natAdd :
     ComputableInSpace (fun p : ℕ × ℕ => p.1 + p.2) (encPair encNat encNat) encNat
@@ -243,7 +243,7 @@ theorem divStep_inSpace :
   have hc := budget_finite (encC := encBool) (fun q : Bool × Bool => !q.1 && !q.2)
     (budget_prod hz hlt)
   have hsucc := budget_comp_lin natSucc linear_succ h₂
-  have hsub := budget_binop natSub linear_succ h₁ h₃
+  have hsub := budget_binop natSub (.refl _) h₃ h₁
   have hnew := budget_prod h₁ (budget_prod hsucc hsub)
   have hall := budget_ite hc hnew ((ComputableInSpace.of_inO
     (ComputableInO.of_eq (f := id) fun _ => rfl)).weaken hl)
@@ -549,6 +549,21 @@ theorem budget_length {l : α → List ε} (hl : ComputableInSpace l encIn (encL
     ComputableInSpace (fun x => (l x).length) encIn encNat Bs :=
   budget_comp_lin length (linear_mul 8) hl
 
+/-- Read an indexed binary natural, with zero as the default, within the caller's budget. -/
+theorem budget_getD {l : α → List ℕ} {i : α → ℕ}
+    (hl : ComputableInSpace l encIn (encList encNat) Bs)
+    (hi : ComputableInSpace i encIn encNat Bs) :
+    ComputableInSpace (fun x => (l x).getD (i x) 0) encIn encNat Bs :=
+  budget_comp_lin getD (linear_mul 8) (budget_prod hl hi)
+
+/-- Replace an indexed binary natural within the caller's budget. -/
+theorem budget_set {l : α → List ℕ} {i v : α → ℕ}
+    (hl : ComputableInSpace l encIn (encList encNat) Bs)
+    (hi : ComputableInSpace i encIn encNat Bs)
+    (hv : ComputableInSpace v encIn encNat Bs) :
+    ComputableInSpace (fun x => (l x).set (i x) (v x)) encIn (encList encNat) Bs :=
+  budget_comp_lin set (linear_mul 128) (budget_prod hl (budget_prod hi hv))
+
 end BudgetOps
 
 /-- The successor, within the budget. -/
@@ -594,7 +609,7 @@ theorem budget_natDiv {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat 
 theorem budget_natSub {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)
     (hb : ComputableInSpace b encIn encNat Bs) :
     ComputableInSpace (fun x => a x - b x) encIn encNat Bs :=
-  budget_binop natSub linear_succ hb ha
+  budget_binop natSub (.refl _) ha hb
 
 /-- The remainder, within the budget. -/
 theorem budget_natMod {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)

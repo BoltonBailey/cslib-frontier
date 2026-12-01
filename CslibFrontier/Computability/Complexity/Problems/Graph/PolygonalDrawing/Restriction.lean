@@ -43,10 +43,10 @@ private theorem exists_restriction_radius_of_vertex_contacts {G : Graph} (D : Po
     (hcontacts : ∀ e (i : Fin (D.route e).segments) (t : ℝ), t ∈ Set.Icc 0 1 →
       (D.route e).eval i t = D.vertex v →
         ∃ b, (D.route e).AtEnd i t b ∧ Dart.vertex (e, b) = v)
-    (hvertices : ∀ w ∈ G.1, D.vertex w = D.vertex v → w = v)
+    (hvertices : ∀ w ∈ G.vertices, D.vertex w = D.vertex v → w = v)
     (hgerm : ∀ d : Dart G, d.vertex = v → D.germ d ≠ 0) :
     ∃ ρ > 0,
-      (∀ w ∈ G.1, w ≠ v → 2 * ρ < dist (D.vertex w) (D.vertex v)) ∧
+      (∀ w ∈ G.vertices, w ≠ v → 2 * ρ < dist (D.vertex w) (D.vertex v)) ∧
       (∀ e (i : Fin (D.route e).segments) z,
         z ∈ Metric.closedBall (D.vertex v) ρ →
         z ∈ segment ℝ ((D.route e).point i.castSucc) ((D.route e).point i.succ) →
@@ -55,9 +55,9 @@ private theorem exists_restriction_radius_of_vertex_contacts {G : Graph} (D : Po
       (∀ d : Dart G, d.vertex = v → 3 * ρ < ‖D.germ d‖) := by
   classical
   obtain ⟨ε, hε, hseg⟩ := D.exists_vertex_ball_of_vertex_contacts v hcontacts
-  let K : Set ℂ := D.vertex '' {w | w ∈ G.1 ∧ w ≠ v}
-  have hfinite : Set.Finite {w | w ∈ G.1 ∧ w ≠ v} :=
-    G.1.finite_toSet.subset (fun _ h => h.1)
+  let K : Set ℂ := D.vertex '' {w | w ∈ G.vertices ∧ w ≠ v}
+  have hfinite : Set.Finite {w | w ∈ G.vertices ∧ w ≠ v} :=
+    G.vertices.finite_toSet.subset (fun _ h => h.1)
   have hK : IsClosed K := (hfinite.image D.vertex).isClosed
   have hvK : D.vertex v ∈ Kᶜ := by
     rintro ⟨w, ⟨hw, hne⟩, heq⟩
@@ -67,21 +67,15 @@ private theorem exists_restriction_radius_of_vertex_contacts {G : Graph} (D : Po
     (Finset.univ.image fun d : Dart G => if d.vertex = v then ‖D.germ d‖ else 1)
   have hnonempty : lengths.Nonempty := ⟨1, Finset.mem_insert_self _ _⟩
   let m := lengths.min' hnonempty
-  have hm : 0 < m := by
-    dsimp [m]
-    have hmem := lengths.min'_mem hnonempty
-    rcases Finset.mem_insert.mp hmem with h | h
-    · rw [h]
-      norm_num
-    · obtain ⟨d, _, hd⟩ := Finset.mem_image.mp h
-      rw [← hd]
+  have hm : 0 < m := (Finset.lt_min'_iff _ _).mpr fun y hy => by
+    rcases Finset.mem_insert.mp hy with rfl | hy
+    · exact one_pos
+    · obtain ⟨d, _, rfl⟩ := Finset.mem_image.mp hy
       split_ifs with hv
-      · exact norm_pos_iff.mpr (hgerm d hv)
-      · norm_num
-  have hmd (d : Dart G) (hd : d.vertex = v) : m ≤ ‖D.germ d‖ := by
-    apply Finset.min'_le
-    apply Finset.mem_insert_of_mem
-    exact Finset.mem_image.mpr ⟨d, Finset.mem_univ _, by rw [ite_eq_left hd]⟩
+      exacts [norm_pos_iff.mpr (hgerm d hv), one_pos]
+  have hmd (d : Dart G) (hd : d.vertex = v) : m ≤ ‖D.germ d‖ :=
+    Finset.min'_le _ _ (Finset.mem_insert_of_mem
+      (Finset.mem_image.mpr ⟨d, Finset.mem_univ _, by rw [ite_eq_left hd]⟩))
   let ρ := min ε (min (δ / 2) (m / 3)) / 2
   have hρ : 0 < ρ := div_pos (lt_min hε (lt_min (by positivity) (by positivity))) (by norm_num)
   have hρε : ρ < ε := by
@@ -96,21 +90,19 @@ private theorem exists_restriction_radius_of_vertex_contacts {G : Graph} (D : Po
     have h := (min_le_right ε (min (δ / 2) (m / 3))).trans (min_le_right (δ / 2) (m / 3))
     dsimp [ρ]
     linarith
-  refine ⟨ρ, hρ, ?_, ?_, fun d hd => hρm.trans_le (hmd d hd)⟩
-  · intro w hw hne
-    refine hρδ.trans_le (le_of_not_gt fun hdist => ?_)
-    exact hpoint (Metric.mem_ball.mpr hdist) ⟨w, ⟨hw, hne⟩, rfl⟩
-  · intro e i z hz hzi
-    exact hseg e i z
-      (Metric.mem_ball.mpr ((Metric.mem_closedBall.mp hz).trans_lt hρε)) hzi
+  refine ⟨ρ, hρ, fun w hw hne => ?_, fun e i z hz => hseg e i z
+    (Metric.mem_ball.mpr ((Metric.mem_closedBall.mp hz).trans_lt hρε)),
+    fun d hd => hρm.trans_le (hmd d hd)⟩
+  refine hρδ.trans_le (le_of_not_gt fun hdist => ?_)
+  exact hpoint (Metric.mem_ball.mpr hdist) ⟨w, ⟨hw, hne⟩, rfl⟩
 
 /-- A sufficiently small closed ball isolates the straight star of a declared vertex,
 avoids the other declared points, and cuts every incident segment before its first third.
 Repeated vertex declarations and arbitrary natural vertex names are allowed. -/
 theorem IsEmbedding.exists_restriction_radius {G : Graph} {D : PolygonalDrawing G}
-    (hD : D.IsEmbedding) (v : ℕ) (hv : v ∈ G.1) :
+    (hD : D.IsEmbedding) (v : ℕ) (hv : v ∈ G.vertices) :
     ∃ ρ > 0,
-      (∀ w ∈ G.1, D.vertex w ∈ Metric.closedBall (D.vertex v) ρ → w = v) ∧
+      (∀ w ∈ G.vertices, D.vertex w ∈ Metric.closedBall (D.vertex v) ρ → w = v) ∧
       (∀ e (i : Fin (D.route e).segments) z,
         z ∈ Metric.closedBall (D.vertex v) ρ →
         z ∈ segment ℝ ((D.route e).point i.castSucc) ((D.route e).point i.succ) →
@@ -208,7 +200,7 @@ theorem arg_cutPort_sub {G : Graph} (D : PolygonalDrawing G)
     {ρ : ℝ} (hρ : 0 < ρ) (d : Dart G) (hd : D.germ d ≠ 0) :
     (D.cutPort ρ d - D.vertex d.vertex).arg = (D.germ d).arg := by
   have hn : 0 < ‖D.germ d‖ := norm_pos_iff.mpr hd
-  rw [cutPort, add_sub_cancel_left, Complex.real_smul, Complex.arg_real_mul _ (div_pos hρ hn)]
+  rw [cutPort, add_sub_cancel_left, Complex.real_smul, Complex.arg_ofReal_mul (div_pos hρ hn) _]
 
 /-- At one vertex, coincident ports of nonzero germs have the same outgoing direction. -/
 theorem direction_eq_of_cutPort_eq {G : Graph} (D : PolygonalDrawing G)
@@ -256,17 +248,6 @@ theorem cutPort_segment_subset_closedBall {G : Graph} (D : PolygonalDrawing G)
   apply (convex_closedBall _ _).segment_subset (Metric.mem_closedBall_self hρ)
   rw [Metric.mem_closedBall, D.dist_cutPort hρ d hd]
 
-private theorem arg_sub_of_mem_segment {a b z : ℂ} (hz : z ∈ segment ℝ a b) (hne : z ≠ a) :
-    (z - a).arg = (b - a).arg := by
-  rw [segment_eq_image_lineMap] at hz
-  obtain ⟨r, hr, rfl⟩ := hz
-  have hpos : 0 < r := by
-    by_contra h
-    have hr0 : r = 0 := le_antisymm (le_of_not_gt h) hr.1
-    exact hne (by rw [hr0, AffineMap.lineMap_apply_zero])
-  rw [AffineMap.lineMap_apply_module', add_sub_cancel_right, Complex.real_smul,
-    Complex.arg_real_mul _ hpos]
-
 /-- Distinct cut stubs can meet only at their common declared endpoint. The
 original drawing may have crossings away from the vertex disks. -/
 theorem eq_vertex_of_mem_cutPort_segments {G : Graph} (D : PolygonalDrawing G)
@@ -286,8 +267,8 @@ theorem eq_vertex_of_mem_cutPort_segments {G : Graph} (D : PolygonalDrawing G)
       (D.cutPort_segment_subset_closedBall hρ.le b (hgerm b) hb)
   refine ⟨hv, ?_⟩
   by_contra hz
-  have hza := (arg_sub_of_mem_segment ha hz).trans (D.arg_cutPort_sub hρ a (hgerm a))
-  have hzb := (arg_sub_of_mem_segment hb (hv ▸ hz)).trans (D.arg_cutPort_sub hρ b (hgerm b))
+  have hza := (arg_sub_eq_of_mem_segment_left ha hz).trans (D.arg_cutPort_sub hρ a (hgerm a))
+  have hzb := (arg_sub_eq_of_mem_segment_left hb (hv ▸ hz)).trans (D.arg_cutPort_sub hρ b (hgerm b))
   apply hne (hdirections a b hv ?_)
   exact congrArg (fun x : ℝ => (x : Real.Angle))
     (hza.symm.trans ((by rw [hv] : (z - D.vertex a.vertex).arg =
@@ -324,10 +305,9 @@ theorem eq_vertex_of_mem_cutPort_segment_and_route {G : Graph} (D : PolygonalDra
     rw [← hzt, hi, ← htime, Route.eval_near_end, D.endpoint_eq, hv, add_sub_cancel_left]
     rfl
   have hpos : 0 < u := lt_of_le_of_ne (Route.endTime_mem b ht).1 (fun hu => hz (by
-    rw [← hu, zero_smul, sub_eq_zero] at hpoint
-    exact hpoint))
-  have harg := (arg_sub_of_mem_segment ha hz).trans (D.arg_cutPort_sub hρ a hgerm)
-  rw [hpoint, Complex.real_smul, Complex.arg_real_mul _ hpos] at harg
+    rwa [← hu, zero_smul, sub_eq_zero] at hpoint))
+  have harg := (arg_sub_eq_of_mem_segment_left ha hz).trans (D.arg_cutPort_sub hρ a hgerm)
+  rw [hpoint, Complex.real_smul, Complex.arg_ofReal_mul hpos _] at harg
   exact hne (congrArg Prod.fst (hdirections a (e, b) hv.symm
     (congrArg (fun x : ℝ => (x : Real.Angle)) harg.symm)))
 
@@ -340,7 +320,7 @@ of an edge stays unchanged; the two ends of a loop are cut separately. -/
 /-- The exterior part of an edge after cutting at a named vertex. This is route data,
 not a drawing of a graph with invented port vertices. -/
 @[expose] noncomputable def outsideRoute {G : Graph} (D : PolygonalDrawing G)
-    (v : ℕ) (ρ : ℝ) (e : Fin G.2.length) : Route :=
+    (v : ℕ) (ρ : ℝ) (e : Fin G.edges.length) : Route :=
   (D.route e).cutEnds (D.restrictionTime v ρ (e, false))
     (D.restrictionTime v ρ (e, true))
 
@@ -360,7 +340,7 @@ theorem IsEmbedding.restrictionTime_mem {G : Graph} {D : PolygonalDrawing G}
 /-- The two independent end cuts leave a nonempty parameter interval on every route. -/
 theorem IsEmbedding.restrictionTime_bounds {G : Graph} {D : PolygonalDrawing G}
     (hD : D.IsEmbedding) (v : ℕ) {ρ : ℝ} (hρ : 0 < ρ)
-    (hlen : ∀ d : Dart G, d.vertex = v → 3 * ρ < ‖D.germ d‖) (e : Fin G.2.length) :
+    (hlen : ∀ d : Dart G, d.vertex = v → 3 * ρ < ‖D.germ d‖) (e : Fin G.edges.length) :
     0 ≤ D.restrictionTime v ρ (e, false) ∧ 0 ≤ D.restrictionTime v ρ (e, true) ∧
       D.restrictionTime v ρ (e, false) + D.restrictionTime v ρ (e, true) < 1 := by
   have hs := hD.restrictionTime_mem v hρ hlen (e, false)
@@ -370,7 +350,7 @@ theorem IsEmbedding.restrictionTime_bounds {G : Graph} {D : PolygonalDrawing G}
 /-- The two ends of the exterior piece are their respective cut ports or unchanged
 original endpoints, according to actual incidence with the named vertex. -/
 theorem endpoint_outsideRoute {G : Graph} (D : PolygonalDrawing G)
-    (v : ℕ) (ρ : ℝ) (e : Fin G.2.length) (b : Bool) :
+    (v : ℕ) (ρ : ℝ) (e : Fin G.edges.length) (b : Bool) :
     (D.outsideRoute v ρ e).endpoint b =
       if Dart.vertex (e, b) = v then D.cutPort ρ (e, b) else D.vertex (Dart.vertex (e, b)) := by
   rw [outsideRoute, Route.endpoint_cutEnds]
@@ -381,7 +361,7 @@ theorem endpoint_outsideRoute {G : Graph} (D : PolygonalDrawing G)
 number of bends, loop status or the incidence of their other end. -/
 theorem IsEmbedding.outsideRoute_simple {G : Graph} {D : PolygonalDrawing G}
     (hD : D.IsEmbedding) (v : ℕ) {ρ : ℝ} (hρ : 0 < ρ)
-    (hlen : ∀ d : Dart G, d.vertex = v → 3 * ρ < ‖D.germ d‖) (e : Fin G.2.length) :
+    (hlen : ∀ d : Dart G, d.vertex = v → 3 * ρ < ‖D.germ d‖) (e : Fin G.edges.length) :
     (D.outsideRoute v ρ e).IsSimple := by
   obtain ⟨hs, ht, hst⟩ := hD.restrictionTime_bounds v hρ hlen e
   exact (hD.simple e).cutEnds hs ht hst
@@ -389,7 +369,7 @@ theorem IsEmbedding.outsideRoute_simple {G : Graph} {D : PolygonalDrawing G}
 /-- Cutting the star does not create any point outside an old edge's continuous support. -/
 theorem IsEmbedding.support_outsideRoute_subset {G : Graph} {D : PolygonalDrawing G}
     (hD : D.IsEmbedding) (v : ℕ) {ρ : ℝ} (hρ : 0 < ρ)
-    (hlen : ∀ d : Dart G, d.vertex = v → 3 * ρ < ‖D.germ d‖) (e : Fin G.2.length) :
+    (hlen : ∀ d : Dart G, d.vertex = v → 3 * ρ < ‖D.germ d‖) (e : Fin G.edges.length) :
     (D.outsideRoute v ρ e).support ⊆ (D.route e).support := by
   obtain ⟨hs, ht, hst⟩ := hD.restrictionTime_bounds v hρ hlen e
   exact (D.route e).support_cutEnds_subset hs ht hst
@@ -404,7 +384,7 @@ private theorem cutEnds_ball_contact {G : Graph} (D : PolygonalDrawing G)
       z ∈ segment ℝ ((D.route e).point i.castSucc) ((D.route e).point i.succ) →
         (i.val = 0 ∧ Dart.vertex (e, false) = v) ∨
           (i.val + 1 = (D.route e).segments ∧ Dart.vertex (e, true) = v))
-    (e : Fin G.2.length) {s t : ℝ} (hs : 0 ≤ s) (ht : 0 ≤ t) (hst : s + t < 1)
+    (e : Fin G.edges.length) {s t : ℝ} (hs : 0 ≤ s) (ht : 0 ≤ t) (hst : s + t < 1)
     (hcuts : ∀ b, Dart.vertex (e, b) = v → (if b then t else s) = ρ / ‖D.germ (e, b)‖)
     (hgerm : ∀ b, Dart.vertex (e, b) = v → D.germ (e, b) ≠ 0)
     (i : Fin ((D.route e).cutEnds s t).segments) {u : ℝ} (hu : u ∈ Set.Icc 0 1)
@@ -431,9 +411,8 @@ private theorem cutEnds_ball_contact {G : Graph} (D : PolygonalDrawing G)
         ← show Route.endTime false τ = τ from rfl, Route.eval_near_end, D.endpoint_eq, hv]
       rfl
     have hdist : τ * ‖D.germ (e, false)‖ ≤ ρ := by
-      rw [Metric.mem_closedBall, hpoint, dist_eq_norm, add_sub_cancel_left, norm_smul,
+      rwa [Metric.mem_closedBall, hpoint, dist_eq_norm, add_sub_cancel_left, norm_smul,
         Real.norm_of_nonneg hτ.1] at hτball
-      exact hτball
     have hτs : τ = s := by
       have hle : τ ≤ ρ / ‖D.germ (e, false)‖ := (le_div_iff₀ hn).mpr hdist
       rw [hlo] at hbounds
@@ -457,9 +436,8 @@ private theorem cutEnds_ball_contact {G : Graph} (D : PolygonalDrawing G)
           rfl
         _ = _ := by rw [Route.eval_near_end, D.endpoint_eq, hv]; rfl
     have hdist : (1 - τ) * ‖D.germ (e, true)‖ ≤ ρ := by
-      rw [Metric.mem_closedBall, hpoint, dist_eq_norm, add_sub_cancel_left, norm_smul,
+      rwa [Metric.mem_closedBall, hpoint, dist_eq_norm, add_sub_cancel_left, norm_smul,
         Real.norm_of_nonneg (sub_nonneg.mpr hτ.2)] at hτball
-      exact hτball
     have hτt : τ = 1 - t := by
       have hle : 1 - τ ≤ ρ / ‖D.germ (e, true)‖ := (le_div_iff₀ hn).mpr hdist
       rw [hhi] at hbounds
@@ -482,7 +460,7 @@ theorem IsEmbedding.cutEnds_ball_contact {G : Graph} {D : PolygonalDrawing G}
       z ∈ segment ℝ ((D.route e).point i.castSucc) ((D.route e).point i.succ) →
         (i.val = 0 ∧ Dart.vertex (e, false) = v) ∨
           (i.val + 1 = (D.route e).segments ∧ Dart.vertex (e, true) = v))
-    (e : Fin G.2.length) {s t : ℝ} (hs : 0 ≤ s) (ht : 0 ≤ t) (hst : s + t < 1)
+    (e : Fin G.edges.length) {s t : ℝ} (hs : 0 ≤ s) (ht : 0 ≤ t) (hst : s + t < 1)
     (hcuts : ∀ b, Dart.vertex (e, b) = v → (if b then t else s) = ρ / ‖D.germ (e, b)‖)
     (i : Fin ((D.route e).cutEnds s t).segments) {u : ℝ} (hu : u ∈ Set.Icc 0 1)
     (hz : ((D.route e).cutEnds s t).eval i u ∈ Metric.closedBall (D.vertex v) ρ) :
@@ -542,7 +520,7 @@ theorem IsEmbedding.outsideRoute_ball_contact {G : Graph} {D : PolygonalDrawing 
       z ∈ segment ℝ ((D.route e).point i.castSucc) ((D.route e).point i.succ) →
         (i.val = 0 ∧ Dart.vertex (e, false) = v) ∨
         (i.val + 1 = (D.route e).segments ∧ Dart.vertex (e, true) = v))
-    (e : Fin G.2.length) (i : Fin (D.outsideRoute v ρ e).segments)
+    (e : Fin G.edges.length) (i : Fin (D.outsideRoute v ρ e).segments)
     {u : ℝ} (hu : u ∈ Set.Icc 0 1)
     (hz : (D.outsideRoute v ρ e).eval i u ∈ Metric.closedBall (D.vertex v) ρ) :
     ∃ b, (D.outsideRoute v ρ e).AtEnd i u b ∧ Dart.vertex (e, b) = v ∧
@@ -556,9 +534,9 @@ theorem IsEmbedding.outsideRoute_ball_contact {G : Graph} {D : PolygonalDrawing 
 conditions. No local disk, prescribed slopes, port coordinates or patch is a premise.
 This stops at the exterior pieces: constructing and attaching a split patch is separate. -/
 theorem IsEmbedding.exists_restriction {G : Graph} {D : PolygonalDrawing G}
-    (hD : D.IsEmbedding) (v : ℕ) (hv : v ∈ G.1) :
+    (hD : D.IsEmbedding) (v : ℕ) (hv : v ∈ G.vertices) :
     ∃ ρ > 0,
-      (∀ w ∈ G.1, D.vertex w ∈ Metric.closedBall (D.vertex v) ρ → w = v) ∧
+      (∀ w ∈ G.vertices, D.vertex w ∈ Metric.closedBall (D.vertex v) ρ → w = v) ∧
       (∀ e, (D.outsideRoute v ρ e).IsSimple) ∧
       (∀ e, (D.outsideRoute v ρ e).support ⊆ (D.route e).support) ∧
       (∀ e (i : Fin (D.outsideRoute v ρ e).segments) (u : ℝ), u ∈ Set.Icc 0 1 →

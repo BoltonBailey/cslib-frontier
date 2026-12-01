@@ -139,12 +139,6 @@ theorem memoryCost_writePackedGen (d : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) �
     memoryCost (writePackedGenProg d) s = 4 := by
   rcases d with ⟨⟨⟨⟨base, offset⟩, ⟨k, w⟩⟩, idx⟩, val⟩; rfl
 
-theorem mul_add_lt_mul_bound {A B a b : ℕ} (ha : a < A) (hb : b < B) :
-    a * B + b < A * B := by
-  calc a * B + b < a * B + B := Nat.add_lt_add_left hb _
-    _ = (a + 1) * B := by ring
-    _ ≤ A * B := Nat.mul_le_mul_right _ ha
-
 theorem val_lt_two_pow_valBits {V v : ℕ} (hv : v < V) : v < 2 ^ valBits V :=
   hv.trans_le (Nat.le_pow_clog Nat.one_lt_two V)
 
@@ -412,32 +406,23 @@ theorem totalBTreeNodesWhp_le_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_
   set q := m / 1024
   have hq_ge : 6400 ≤ q := by omega
   have hm_lt_pow : m < 2 ^ (Nat.log 2 q + 11) := by
-    have hq_lt : q < 2 ^ (Nat.log 2 q + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two q
-    have hdm := Nat.div_add_mod m 1024
-    have hmod := Nat.mod_lt m (by decide : 0 < 1024)
-    have h1 : m < 1024 * (q + 1) := by dsimp only [q]; omega
-    have h2 : 1024 * (q + 1) ≤ 2 ^ 10 * 2 ^ (Nat.log 2 q + 1) :=
-      Nat.mul_le_mul (by decide) hq_lt
-    have hpow_eq : 2 ^ 10 * 2 ^ (Nat.log 2 q + 1) = 2 ^ (Nat.log 2 q + 11) := by
-      rw [← Nat.pow_add]; congr 1; omega
-    exact h1.trans_le (h2.trans_eq hpow_eq)
-  have hlog_m : Nat.log 2 m ≤ Nat.log 2 q + 10 := by
-    have := Nat.log_lt_of_lt_pow (by omega : m ≠ 0) hm_lt_pow
-    omega
-  have hn4 : 4 ≤ n_max := by
-    by_contra hlt
-    have hor : n_max = 0 ∨ n_max = 1 ∨ n_max = 2 ∨ n_max = 3 := by omega
-    rcases hor with rfl | rfl | rfl | rfl <;> revert hm_ge <;> decide
+    have hq_lt := Nat.lt_pow_succ_log_self Nat.one_lt_two q
+    have hm_lt : m < (q + 1) * 1024 := by dsimp only [q]; omega
+    exact hm_lt.trans_le
+      ((Nat.mul_le_mul_right 1024 hq_lt).trans_eq (by rw [Nat.pow_add, Nat.pow_succ]; ring))
+  have hlog_m : Nat.log 2 m ≤ Nat.log 2 q + 10 :=
+    Nat.le_of_lt_succ (Nat.log_lt_of_lt_pow (by omega : m ≠ 0) hm_lt_pow)
+  have hn4 : 4 ≤ n_max :=
+    not_lt.mp fun h => absurd (hm_ge.trans (Nat.log_mono_right (Nat.le_of_lt_succ h))) (by decide)
   have hell : logLogFactor n_max ≤ Nat.log 2 q + 12 := by
-    have h1 : logLogFactor n_max ≤ Nat.log 2 m + 2 := by
-      unfold logLogFactor
-      rw [max_eq_left hn4]
-      have hcl1 : Nat.clog 2 n_max ≤ m + 1 :=
-        (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
-          (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le
-      have hlt2 : m < 2 ^ (Nat.log 2 m + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two m
-      refine (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr ?_
-      rw [Nat.pow_succ]; omega
+    unfold logLogFactor
+    rw [max_eq_left hn4]
+    have hcl1 : Nat.clog 2 n_max ≤ m + 1 :=
+      (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
+        (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le
+    have hlt2 := Nat.lt_pow_succ_log_self Nat.one_lt_two m
+    have hcl2 : Nat.clog 2 (Nat.clog 2 n_max) ≤ Nat.log 2 m + 2 :=
+      (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (by rw [Nat.pow_succ]; omega)
     omega
   have hsq := Nat.mul_log_le_add_sq Nat.one_lt_two 80 q
   have h80_ell : 80 * logLogFactor n_max ≤ 3 * q := by
@@ -451,11 +436,9 @@ theorem totalBTreeNodesWhp_le_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_
       _ = 960 * q := by ring
       _ ≤ 1024 * q := Nat.mul_le_mul_right q (by decide)
       _ ≤ m := Nat.mul_div_le m 1024
-  have ht160 : 160 ≤ tMinWhp n_max := by
-    have hdiv : 160 ≤ m / (160 * logLogFactor n_max) :=
-      (Nat.le_div_iff_mul_le (by have := one_le_logLogFactor n_max; positivity)).mpr h25600
-    unfold tMinWhp
-    exact hdiv.trans (le_max_right 2 _)
+  have ht160 : 160 ≤ tMinWhp n_max :=
+    ((Nat.le_div_iff_mul_le (by have := one_le_logLogFactor n_max; positivity)).mpr h25600).trans
+      (le_max_right 2 _)
   have hns_div : 32 * (slabScale n_max) ^ 12 / (tMinWhp n_max - 1) ≤
     (slabScale n_max) ^ 12 / 4 := by
     calc 32 * (slabScale n_max) ^ 12 / (tMinWhp n_max - 1)
@@ -466,8 +449,7 @@ theorem totalBTreeNodesWhp_le_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_
     calc 4096 = 2 ^ 12 := by decide
       _ ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left (two_le_slabScale n_max) 12
   have h3ns : 3 * nSliceWhp n_max ≤ (slabScale n_max) ^ 12 := by
-    unfold nSliceWhp
-    omega
+    dsimp only [nSliceWhp]; omega
   calc totalBTreeNodesWhp n_max
       = numBucketsWhp n_max * (3 * nSliceWhp n_max) := by unfold totalBTreeNodesWhp; ring
     _ ≤ numBucketsWhp n_max * (slabScale n_max) ^ 12 := Nat.mul_le_mul_left _ h3ns
@@ -488,16 +470,13 @@ theorem log_lt_w (h : WhpLargeEnv c U V w₀ n_max w base) :
   exact log_n_max_lt_w hth hnU hU
 
 theorem two_le_w (h : WhpLargeEnv c U V w₀ n_max w base) : 2 ≤ w := by
-  have hlog := h.log_lt_w
-  have hbm := bMinWhp_le_log h.2.2.2.1
-  have hb0 := le_bMinWhp c
+  have := (le_bMinWhp c).trans ((bMinWhp_le_log h.2.2.2.1).trans h.log_lt_w.le)
   omega
 
 theorem three_le_w (h : WhpLargeEnv c U V w₀ n_max w base) : 3 ≤ w := by
-  have hlog := h.log_lt_w
-  have hge := log_ge_mul_ell h.2.2.2.1
-  have hell := one_le_logLogFactor n_max
-  omega
+  have h1 := log_ge_mul_ell h.2.2.2.1
+  have h2 := one_le_logLogFactor n_max
+  exact Nat.succ_le_of_lt ((by omega : 2 ≤ Nat.log 2 n_max).trans_lt h.log_lt_w)
 
 theorem keysWordBits_lt_w (h : WhpLargeEnv c U V w₀ n_max w base) :
     keysWordBitsWhp n_max < w :=
@@ -523,11 +502,9 @@ theorem fits_const (h : WhpLargeEnv c U V w₀ n_max w base) {K : ℕ} (hK : K �
   exact h.fits_of_le_n_max ((hK.trans hM).trans h.numBuckets_le_n_max)
 
 theorem fits_hdr_addr (h : WhpLargeEnv c U V w₀ n_max w base) {off : ℕ} (hoff : off < 32) :
-    Fits w (base + off) := by
-  refine h.fits_largeSpace.of_le ?_
-  have : 32 ≤ largeSpaceWhp c U V w₀ n_max := by
-    dsimp only [largeSpaceWhp]; omega
-  omega
+    Fits w (base + off) :=
+  h.fits_largeSpace.of_le (Nat.add_le_add_left (hoff.le.trans
+    (headerWords_le_largeSpaceWhp c U V w₀ n_max)) base)
 
 /-- Helper producing the `Realizes` precondition of `readPackedGenProg` / `writePackedGenProg`
 for any array segment inside `largeSpaceWhp`. -/
@@ -535,10 +512,8 @@ theorem packed_safe_of_le (h : WhpLargeEnv c U V w₀ n_max w base)
     {off N k idx : ℕ} (hk : k ≤ w₀) (hidx : idx < N)
     (hend : off + packedWords N k w₀ ≤ largeSpaceWhp c U V w₀ n_max) :
     ∃ N', w = w₀ ∧ 0 < w ∧ k ≤ w ∧ idx < N' ∧ Fits w (base + off + packedWords N' k w) := by
-  rcases h with ⟨_, hw, rfl, hth, _, _, _, hfit⟩
-  have hfitL : Fits w (base + largeSpaceWhp c U V w n_max) := by
-    rwa [whpSpace, ite_eq_right (Nat.not_lt.mpr hth)] at hfit
-  exact ⟨N, rfl, hw, hk, hidx, hfitL.of_le (by omega)⟩
+  obtain rfl := h.2.2.1
+  exact ⟨N, rfl, h.2.1, hk, hidx, h.fits_largeSpace.of_le (by omega)⟩
 
 /-- Full offset bound ladder for `largeSpaceWhp` segments. -/
 theorem seg_end_le (c U V w₀ n_max : ℕ) :
@@ -592,9 +567,7 @@ theorem seg_end_le (c U V w₀ n_max : ℕ) :
         packedWords (6 * qEpochWhp n_max + 6) (globalPtrBits n_max) w₀ ≤
       largeSpaceWhp c U V w₀ n_max := by
   have hch := largeOffsetChain c U V w₀ n_max
-  exact ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega,
-    by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega,
-    by omega, by omega⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
 
 theorem quot_safe (h : WhpLargeEnv c U V w₀ n_max w base) {idx : ℕ}
     (hidx : idx < n_max) :
@@ -629,11 +602,9 @@ theorem btMeta_safe (h : WhpLargeEnv c U V w₀ n_max w base) {idx : ℕ}
     ∃ N, w = w₀ ∧ 0 < w ∧ nodeMetaBitsWhp n_max ≤ w ∧ idx < N ∧
       Fits w (base + offBtMeta c U V w₀ n_max + packedWords N (nodeMetaBitsWhp n_max) w) := by
   have hnm : nodeMetaBitsWhp n_max ≤ w₀ := by
-    have h1 := (Nat.mul_le_mul_right _ (le_codeExpWhp c)).trans
-      (codeExpWhp_mul_ell_le_bCharWhp h.2.2.2.1)
+    have h1 := log_ge_mul_ell h.2.2.2.1
     have h2 := one_le_logLogFactor n_max
     have h3 := log_n_max_lt_w h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2.1
-    unfold bCharWhp at h1
     unfold nodeMetaBitsWhp
     omega
   exact h.packed_safe_of_le hnm hidx (seg_end_le c U V w₀ n_max).2.2.2.2.2.2.2.2.2.1
@@ -641,18 +612,16 @@ theorem btMeta_safe (h : WhpLargeEnv c U V w₀ n_max w base) {idx : ℕ}
 theorem btKeys_safe (h : WhpLargeEnv c U V w₀ n_max w base) {idx : ℕ}
     (hidx : idx < totalBTreeNodesWhp n_max) :
     ∃ N, w = w₀ ∧ 0 < w ∧ keysWordBitsWhp n_max ≤ w ∧ idx < N ∧
-      Fits w (base + offBtKeys c U V w₀ n_max + packedWords N (keysWordBitsWhp n_max) w) := by
-  have hkw : keysWordBitsWhp n_max ≤ w₀ := by
-    have h1 := h.keysWordBits_lt_w; have h2 := h.2.2.1; omega
-  exact h.packed_safe_of_le hkw hidx (seg_end_le c U V w₀ n_max).2.2.2.2.2.2.2.2.2.2.1
+      Fits w (base + offBtKeys c U V w₀ n_max + packedWords N (keysWordBitsWhp n_max) w) :=
+  h.packed_safe_of_le (h.2.2.1 ▸ h.keysWordBits_lt_w.le) hidx
+    (seg_end_le c U V w₀ n_max).2.2.2.2.2.2.2.2.2.2.1
 
 theorem btVals_safe (h : WhpLargeEnv c U V w₀ n_max w base) {idx : ℕ}
     (hidx : idx < totalBTreeNodesWhp n_max) :
     ∃ N, w = w₀ ∧ 0 < w ∧ valsWordBitsWhp n_max ≤ w ∧ idx < N ∧
-      Fits w (base + offBtVals c U V w₀ n_max + packedWords N (valsWordBitsWhp n_max) w) := by
-  have hvw : valsWordBitsWhp n_max ≤ w₀ := by
-    have h1 := h.valsWordBits_lt_w; have h2 := h.2.2.1; omega
-  exact h.packed_safe_of_le hvw hidx (seg_end_le c U V w₀ n_max).2.2.2.2.2.2.2.2.2.2.2.1
+      Fits w (base + offBtVals c U V w₀ n_max + packedWords N (valsWordBitsWhp n_max) w) :=
+  h.packed_safe_of_le (h.2.2.1 ▸ h.valsWordBits_lt_w.le) hidx
+    (seg_end_le c U V w₀ n_max).2.2.2.2.2.2.2.2.2.2.2.1
 
 end WhpLargeEnv
 
@@ -684,11 +653,12 @@ theorem realizes_laneGetGen :
       (fun w ((W, _), j) _ => W < w ∧ Fits w (j * W))
       (fun _ _ => 0) := by
   realize
+  all_goals
+    rcases d with ⟨⟨W, _⟩, _⟩
+    simp only [Fits, Nat.one_shiftLeft]
   · exact h.2
-  · rw [Nat.one_shiftLeft]; exact Nat.two_pow_pos _
-  · rcases d with ⟨⟨W, _⟩, _⟩
-    change 1 <<< W < 2 ^ w
-    rw [Nat.one_shiftLeft]; exact Nat.pow_lt_pow_right (by decide) h.1
+  · exact Nat.two_pow_pos _
+  · exact Nat.pow_lt_pow_right (by decide) h.1
 
 /-- Parameter-free `wordTakeLow` (`d = ((W, j), word)`). -/
 @[expose] def wordTakeLowGenProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
@@ -718,11 +688,12 @@ private theorem realizes_wordTakeLowGen :
       (fun w ((W, j), _) _ => j * W < w)
       (fun _ _ => 0) := by
   realize
-  · rcases d with ⟨⟨W, j⟩, _⟩; exact h.trans Nat.lt_two_pow_self
-  · rw [Nat.one_shiftLeft]; exact Nat.two_pow_pos _
-  · rcases d with ⟨⟨W, j⟩, _⟩
-    change 1 <<< (j * W) < 2 ^ w
-    rw [Nat.one_shiftLeft]; exact Nat.pow_lt_pow_right (by decide) h
+  all_goals
+    rcases d with ⟨⟨W, j⟩, _⟩
+    simp only [Fits, Nat.one_shiftLeft]
+  · exact h.trans Nat.lt_two_pow_self
+  · exact Nat.two_pow_pos _
+  · exact Nat.pow_lt_pow_right (by decide) h
 
 /-- Parameter-free `wordDropLow` (`d = ((W, j), word)`). -/
 @[expose] def wordDropLowGenProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
@@ -783,20 +754,12 @@ theorem realizes_wordInsertAtGen :
   all_goals
     rcases d with ⟨⟨⟨W, j⟩, v⟩, word⟩
     obtain ⟨m, hj, hmW, hv, hword⟩ := h
-  · have hsh : j * W < w :=
-      (Nat.mul_le_mul_right _ (hj.trans (Nat.le_succ m))).trans_lt hmW
-    exact hsh.trans Nat.lt_two_pow_self
-  · rw [Nat.one_shiftLeft]; exact Nat.two_pow_pos _
-  · have hsh : j * W < w :=
-      (Nat.mul_le_mul_right _ (hj.trans (Nat.le_succ m))).trans_lt hmW
-    change 1 <<< (j * W) < 2 ^ w
-    rw [Nat.one_shiftLeft]; exact Nat.pow_lt_pow_right (by decide) hsh
-  · have hlt := wordInsertAt_lt hj hv hword
-    have hfit : wordInsertAt W j v word < 2 ^ w :=
-      hlt.trans (Nat.pow_lt_pow_right (by decide) hmW)
-    change _ < 2 ^ w
-    rw [Nat.one_shiftLeft]
-    exact hfit
+    have hsh : j * W < w := (Nat.mul_le_mul_right _ (hj.trans (Nat.le_succ m))).trans_lt hmW
+    simp only [Fits, Nat.one_shiftLeft]
+  · exact hsh.trans Nat.lt_two_pow_self
+  · exact Nat.two_pow_pos _
+  · exact Nat.pow_lt_pow_right (by decide) hsh
+  · exact (wordInsertAt_lt hj hv hword).trans (Nat.pow_lt_pow_right (by decide) hmW)
 
 /-- Parameter-free `wordDeleteAt` (`d = ((W, j), word)`). -/
 @[expose] def wordDeleteAtGenProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
@@ -831,29 +794,16 @@ theorem realizes_wordDeleteAtGen :
   all_goals
     rcases d with ⟨⟨W, j⟩, word⟩
     obtain ⟨m, hW, hj, hmW, hword⟩ := h
-  · have hsh : j * W < w :=
-      (Nat.mul_le_mul_right _ (hj.trans (Nat.le_succ m))).trans_lt hmW
-    exact hsh.trans Nat.lt_two_pow_self
-  · have hsh1 : (j + 1) * W < w :=
-      (Nat.mul_le_mul_right _ (Nat.succ_le_succ hj)).trans_lt hmW
-    exact hsh1.trans Nat.lt_two_pow_self
-  · have hj1 : j + 1 < w :=
-      ((Nat.le_mul_of_pos_right _ hW).trans
-        (Nat.mul_le_mul_right _ (Nat.succ_le_succ hj))).trans_lt hmW
-    exact hj1.trans Nat.lt_two_pow_self
-  · rw [Nat.one_shiftLeft]; exact Nat.two_pow_pos _
-  · have hsh : j * W < w :=
-      (Nat.mul_le_mul_right _ (hj.trans (Nat.le_succ m))).trans_lt hmW
-    change 1 <<< (j * W) < 2 ^ w
-    rw [Nat.one_shiftLeft]; exact Nat.pow_lt_pow_right (by decide) hsh
-  · have hlt := wordDeleteAt_lt hj hword
-    have hmw_lt : m * W < w :=
-      (Nat.mul_le_mul_right _ (Nat.le_succ m)).trans_lt hmW
-    have hfit : wordDeleteAt W j word < 2 ^ w :=
-      hlt.trans (Nat.pow_lt_pow_right (by decide) hmw_lt)
-    change _ < 2 ^ w
-    rw [Nat.one_shiftLeft]
-    exact hfit
+    have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ (Nat.succ_le_succ hj)).trans_lt hmW
+    have hsh : j * W < w := (Nat.mul_le_mul_right _ (Nat.le_succ j)).trans_lt hsh1
+    simp only [Fits, Nat.one_shiftLeft]
+  · exact hsh.trans Nat.lt_two_pow_self
+  · exact hsh1.trans Nat.lt_two_pow_self
+  · exact ((Nat.le_mul_of_pos_right _ hW).trans_lt hsh1).trans Nat.lt_two_pow_self
+  · exact Nat.two_pow_pos _
+  · exact Nat.pow_lt_pow_right (by decide) hsh
+  · exact (wordDeleteAt_lt hj hword).trans (Nat.pow_lt_pow_right (by decide)
+      ((Nat.mul_le_mul_right _ (Nat.le_succ m)).trans_lt hmW))
 
 /-- Parameter-free `wordUpdateAt` (`d = (((W, j), v), word)`). -/
 @[expose] def wordUpdateAtGenProg : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
@@ -889,23 +839,15 @@ theorem realizes_wordUpdateAtGen :
   all_goals
     rcases d with ⟨⟨⟨W, j⟩, v⟩, word⟩
     obtain ⟨m, hW, hj, hmW, hv, hword⟩ := h
-  · have hsh : j * W < w := (Nat.mul_le_mul_right _ hj.le).trans_lt hmW
-    exact hsh.trans Nat.lt_two_pow_self
-  · have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ hj).trans_lt hmW
-    exact hsh1.trans Nat.lt_two_pow_self
-  · have hj1 : j + 1 < w :=
-      ((Nat.le_mul_of_pos_right _ hW).trans (Nat.mul_le_mul_right _ hj)).trans_lt hmW
-    exact hj1.trans Nat.lt_two_pow_self
-  · rw [Nat.one_shiftLeft]; exact Nat.two_pow_pos _
-  · have hsh : j * W < w := (Nat.mul_le_mul_right _ hj.le).trans_lt hmW
-    change 1 <<< (j * W) < 2 ^ w
-    rw [Nat.one_shiftLeft]; exact Nat.pow_lt_pow_right (by decide) hsh
-  · have hlt := wordUpdateAt_lt hj hv hword
-    have hfit : wordUpdateAt W j v word < 2 ^ w :=
-      hlt.trans (Nat.pow_lt_pow_right (by decide) hmW)
-    change _ < 2 ^ w
-    rw [Nat.one_shiftLeft]
-    exact hfit
+    have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ hj).trans_lt hmW
+    have hsh : j * W < w := (Nat.mul_le_mul_right _ (Nat.le_succ j)).trans_lt hsh1
+    simp only [Fits, Nat.one_shiftLeft]
+  · exact hsh.trans Nat.lt_two_pow_self
+  · exact hsh1.trans Nat.lt_two_pow_self
+  · exact ((Nat.le_mul_of_pos_right _ hW).trans_lt hsh1).trans Nat.lt_two_pow_self
+  · exact Nat.two_pow_pos _
+  · exact Nat.pow_lt_pow_right (by decide) hsh
+  · exact (wordUpdateAt_lt hj hv hword).trans (Nat.pow_lt_pow_right (by decide) hmW)
 
 /-- Borrow-free subtraction definedness and upper bound for `swarRank`. -/
 private theorem swarRank_lhs_bounds {fpBits m q keysWord : ℕ}
@@ -990,38 +932,25 @@ theorem realizes_swarRankGen :
     have hconv_lt : 4 * tMinWhp n_max * keyLaneBitsWhp n_max < w :=
       (swarConvBits_lt_log hth).trans hlog
     simp only [wp_large_wKey hth, wp_large_maskWKey hth, wp_large_powFp hth, wp_large_fpBits hth,
-      wp_large_swarOnesCap hth, wp_large_capLanes hth] at hm hq hkw hlanes ⊢
-  · have hmW : m * keyLaneBitsWhp n_max < w :=
-      (Nat.mul_le_mul_right _ hm.le).trans_lt hkw_lt
-    exact hmW.trans Nat.lt_two_pow_self
-  · rw [Nat.one_shiftLeft]; exact Nat.two_pow_pos _
+      wp_large_swarOnesCap hth, wp_large_capLanes hth, Fits, Nat.one_shiftLeft]
+      at hm hq hkw hlanes ⊢
+    have hmW : m * keyLaneBitsWhp n_max < w := (Nat.mul_le_mul_right _ hm.le).trans_lt hkw_lt
+  · exact hmW.trans Nat.lt_two_pow_self
+  · exact Nat.two_pow_pos _
   · have hkl : 2 ≤ keyLaneBitsWhp n_max := by unfold keyLaneBitsWhp fpBitsWhp; omega
     have hpow : 4 ≤ 2 ^ keyLaneBitsWhp n_max :=
       (by decide : 4 = 2 ^ 2).trans_le (Nat.pow_le_pow_right (by decide) hkl)
     omega
-  · have hmW : m * keyLaneBitsWhp n_max < w :=
-      (Nat.mul_le_mul_right _ hm.le).trans_lt hkw_lt
-    change 1 <<< (m * keyLaneBitsWhp n_max) < 2 ^ w
-    rw [Nat.one_shiftLeft]
-    exact Nat.pow_lt_pow_right (by decide) hmW
-  · have hb := (swarRank_lhs_bounds hq hkw hlanes).2
-    have hmW : m * keyLaneBitsWhp n_max < w :=
-      (Nat.mul_le_mul_right _ hm.le).trans_lt hkw_lt
-    have hfit : (2 ^ fpBitsWhp n_max + q) * swarOnes (keyLaneBitsWhp n_max) m < 2 ^ w :=
-      hb.trans (Nat.pow_lt_pow_right (by decide) hmW)
-    change _ < 2 ^ w
-    rw [Nat.one_shiftLeft]
-    exact hfit
-  · have hkl_lt : keyLaneBitsWhp n_max < w := by
-      have : keyLaneBitsWhp n_max ≤ 2 * tMinWhp n_max * keyLaneBitsWhp n_max :=
-        Nat.le_mul_of_pos_left _ (by have := eight_le_tMinWhp hth; omega)
-      omega
+  · exact Nat.pow_lt_pow_right (by decide) hmW
+  · exact (swarRank_lhs_bounds hq hkw hlanes).2.trans (Nat.pow_lt_pow_right (by decide) hmW)
+  · have hkl_lt : keyLaneBitsWhp n_max < w :=
+      (Nat.le_mul_of_pos_left _ (by have := eight_le_tMinWhp hth; omega)).trans_lt hkw_lt
     have hsum : 2 ^ fpBitsWhp n_max + q < 2 ^ keyLaneBitsWhp n_max := by
-      unfold keyLaneBitsWhp; rw [Nat.pow_add]; omega
+      rw [keyLaneBitsWhp, Nat.pow_add]; omega
     exact hsum.trans (Nat.pow_lt_pow_right (by decide) hkl_lt)
   · have hones_lt : swarOnes (keyLaneBitsWhp n_max) m < 2 ^ (m * keyLaneBitsWhp n_max) :=
       (Nat.div_le_self _ _).trans_lt (Nat.sub_lt (Nat.two_pow_pos _) Nat.zero_lt_one)
-    have hmW : m * keyLaneBitsWhp n_max + 1 ≤ 2 * tMinWhp n_max * keyLaneBitsWhp n_max := by
+    have hmW1 : m * keyLaneBitsWhp n_max + 1 ≤ 2 * tMinWhp n_max * keyLaneBitsWhp n_max := by
       have hkl : 1 ≤ keyLaneBitsWhp n_max := by unfold keyLaneBitsWhp fpBitsWhp; omega
       calc m * keyLaneBitsWhp n_max + 1
           ≤ m * keyLaneBitsWhp n_max + keyLaneBitsWhp n_max := Nat.add_le_add_left hkl _
@@ -1029,25 +958,13 @@ theorem realizes_swarRankGen :
         _ ≤ 2 * tMinWhp n_max * keyLaneBitsWhp n_max := Nat.mul_le_mul_right _ hm
     have hsum : kw + swarOnes (keyLaneBitsWhp n_max) m < 2 ^ (m * keyLaneBitsWhp n_max + 1) := by
       rw [Nat.pow_succ]; omega
-    have hfit : kw + swarOnes (keyLaneBitsWhp n_max) m < 2 ^ w :=
-      hsum.trans (Nat.pow_lt_pow_right (by decide) (hmW.trans_lt hkw_lt))
-    change _ < 2 ^ w
-    rw [Nat.one_shiftLeft]
-    exact hfit
-  · rw [Nat.one_shiftLeft]
-    exact (swarRank_lhs_bounds hq hkw hlanes).1
-  · have hprod := ltMask_mul_swarOnes_lt_two_pow
-      (fpBits := fpBitsWhp n_max) (capLanes := 2 * tMinWhp n_max) (q := q) (keysWord := kw) hm
-    have hexp : (2 * (2 * tMinWhp n_max) - 1) * (fpBitsWhp n_max + 2) ≤
-        4 * tMinWhp n_max * keyLaneBitsWhp n_max := by
-      change (2 * (2 * tMinWhp n_max) - 1) * keyLaneBitsWhp n_max ≤ _
-      exact Nat.mul_le_mul_right _ (by omega)
-    have hfit : ltMask (fpBitsWhp n_max) m q kw *
-        swarOnes (keyLaneBitsWhp n_max) (2 * tMinWhp n_max) < 2 ^ w :=
-      hprod.trans (Nat.pow_lt_pow_right (by decide) (hexp.trans_lt hconv_lt))
-    change _ < 2 ^ w
-    rw [Nat.one_shiftLeft]
-    exact hfit
+    exact hsum.trans (Nat.pow_lt_pow_right (by decide) (hmW1.trans_lt hkw_lt))
+  · exact (swarRank_lhs_bounds hq hkw hlanes).1
+  · have hexp : (2 * (2 * tMinWhp n_max) - 1) * (fpBitsWhp n_max + 2) < w :=
+      (Nat.mul_le_mul_right (keyLaneBitsWhp n_max) (by omega)).trans_lt hconv_lt
+    exact (ltMask_mul_swarOnes_lt_two_pow
+      (fpBits := fpBitsWhp n_max) (capLanes := 2 * tMinWhp n_max) (q := q) (keysWord := kw)
+      hm).trans (Nat.pow_lt_pow_right (by decide) hexp)
   · exact Nat.le_of_lt (by have := eight_le_tMinWhp hth; omega)
   · have hsh : (2 * tMinWhp n_max - 1) * keyLaneBitsWhp n_max < w :=
       (Nat.mul_le_mul_right _ (Nat.sub_le _ _)).trans_lt hkw_lt
@@ -1089,23 +1006,14 @@ theorem clientResult_splitFullNodeGenProg {c U V w n_max : ℕ} (hth : whpThresh
       ((out.left.metaWord, (out.left.keysWord, out.left.valsWord)),
        (out.sep, (out.right.metaWord, (out.right.keysWord, out.right.valsWord)))) := by
   have hmod : (nd.metaWord % 2 = 1) ↔ (metaIsLeaf nd.metaWord = true) := by
-    unfold metaIsLeaf
-    have : nd.metaWord % 2 < 2 := Nat.mod_lt _ (by decide)
-    rcases (by omega : nd.metaWord % 2 = 0 ∨ nd.metaWord % 2 = 1) with h | h <;> simp [h]
+    rcases Nat.mod_two_eq_zero_or_one nd.metaWord with h | h <;> simp [metaIsLeaf, h]
   unfold splitFullNodeGenProg splitFullNode
   simp only [wp_large_tMin hth, wp_large_wKey hth, wp_large_wVal hth, pure_bind]
-  rw [clientResult_bind, clientState_laneGetGenProg,
-    clientResult_laneGetGenProg]
-  by_cases h : metaIsLeaf nd.metaWord = true
-  · rw [ite_eq_left (hmod.mpr h), ite_eq_left h]
-    simp only [clientResult_bind,
-      clientResult_wordTakeLowGenProg, clientResult_wordDropLowGenProg,
-      StateTransitionSpec.clientResult_pure, mkNodeMeta, ↓reduceIte, keyLaneBitsWhp]
-  · rw [ite_eq_right (mt hmod.mp h), ite_eq_right h]
-    simp only [clientResult_bind,
-      clientResult_wordTakeLowGenProg, clientResult_wordDropLowGenProg,
-      StateTransitionSpec.clientResult_pure, mkNodeMeta, Bool.false_eq_true, ↓reduceIte,
-      Nat.zero_add, keyLaneBitsWhp]
+  rw [clientResult_bind, clientState_laneGetGenProg, clientResult_laneGetGenProg]
+  cases h : metaIsLeaf nd.metaWord <;>
+    simp only [hmod, h, Bool.false_eq_true, ↓reduceIte, client_simps,
+      clientResult_wordTakeLowGenProg, clientResult_wordDropLowGenProg, mkNodeMeta, Nat.zero_add,
+      keyLaneBitsWhp]
 
 theorem clientState_splitFullNodeGenProg (d : WhpCoreParams × (ℕ × (ℕ × ℕ))) (s : Memory.State) :
     (Memory.spec 0).clientState s (splitFullNodeGenProg d) = s := by
@@ -1135,8 +1043,6 @@ theorem realizes_splitFullNodeGen :
     have ht8 := eight_le_tMinWhp hth
     have hkw_lt : 2 * tMinWhp n_max * keyLaneBitsWhp n_max < w := henv.keysWordBits_lt_w
     have hvw_lt : 2 * tMinWhp n_max * valLaneBitsWhp n_max < w := henv.valsWordBits_lt_w
-    have h2t_lt : 2 * tMinWhp n_max < w :=
-      (Nat.le_mul_of_pos_right _ (by unfold keyLaneBitsWhp; positivity)).trans_lt hkw_lt
     have hkl_ge2 : 2 ≤ keyLaneBitsWhp n_max := by unfold keyLaneBitsWhp fpBitsWhp; omega
     have hkl_lt : keyLaneBitsWhp n_max < w :=
       (Nat.le_mul_of_pos_left _ (by omega)).trans_lt hkw_lt
@@ -1147,8 +1053,7 @@ theorem realizes_splitFullNodeGen :
     have htv_lt : tMinWhp n_max * valLaneBitsWhp n_max < w :=
       (Nat.mul_le_mul_right _ (by omega : tMinWhp n_max ≤ 2 * tMinWhp n_max)).trans_lt hvw_lt
     have h1_2t_lt : 1 + 2 * tMinWhp n_max < w := by
-      have : 2 * (2 * tMinWhp n_max) ≤ 2 * tMinWhp n_max * keyLaneBitsWhp n_max := by
-        rw [Nat.mul_comm 2 (2 * tMinWhp n_max)]; exact Nat.mul_le_mul_left _ hkl_ge2
+      have := Nat.mul_le_mul_left (2 * tMinWhp n_max) hkl_ge2
       omega
     try simp only [wp_large_tMin hth, wp_large_wKey hth, wp_large_wVal hth]
     first
@@ -1188,16 +1093,13 @@ theorem readSliceHeaderGenProg_spec {c U V w n_max base sIdx : ℕ} {sl : BTreeS
       base + largeSpaceWhp c U V w n_max := by rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _
   unfold readSliceHeaderGenProg
   simp only [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth, pure_bind]
-  refine ⟨rfl, ?_, rfl, ?_⟩
-  · dsimp only [readPackedGenProg]
-    rw [clientResult_bind, clientState_readPackedProg,
-      clientResult_bind, clientState_readPackedProg,
-      clientResult_readPackedProg, clientResult_readPackedProg,
-      StateTransitionSpec.clientResult_pure, hrep.2.1, hrep.2.2.1]
-  · refine validProg_bind (validProg_readPacked hw hidxA hba_le) ?_
-    dsimp only [readPackedGenProg]
-    rw [clientState_readPackedProg]
-    exact validProg_bind (validProg_readPacked hw hidxR hba_le) (validProg_pure _)
+  refine ⟨rfl, ?_, rfl, validProg_bind (validProg_readPacked hw hidxA hba_le)
+    (validProg_bind (validProg_readPacked hw hidxR hba_le) (validProg_pure _))⟩
+  dsimp only [readPackedGenProg]
+  rw [clientResult_bind, clientState_readPackedProg,
+    clientResult_bind, clientState_readPackedProg,
+    clientResult_readPackedProg, clientResult_readPackedProg,
+    StateTransitionSpec.clientResult_pure, hrep.2.1, hrep.2.2.1]
 
 theorem realizes_readSliceHeaderGen :
     Realizes .exact readSliceHeaderGenProg
@@ -1262,6 +1164,27 @@ theorem writeSliceAllocGenProg_spec {c U V w n_max base sIdx newAlloc : ℕ}
     writePackedGenProg ((((base, wpOffBktMeta cp),
       (wpGlobalPtrBits cp, wpW cp)), idxRoot), z0)
 
+/-- Node `v` of B-tree slice `sIdx` indexes inside the packed node arrays. -/
+private theorem sliceNodeIdx_lt {n_max sIdx v : ℕ} (hsIdx : sIdx < 3 * numBucketsWhp n_max)
+    (hv : v < nSliceWhp n_max) : sIdx * nSliceWhp n_max + v < totalBTreeNodesWhp n_max :=
+  calc sIdx * nSliceWhp n_max + v < (sIdx + 1) * nSliceWhp n_max := by
+        rw [Nat.add_one_mul]; omega
+    _ ≤ totalBTreeNodesWhp n_max := Nat.mul_le_mul_right _ hsIdx
+
+/-- The three packed B-tree node arrays end inside the large-regime region. -/
+private theorem btNodeSegs_le (c U V w n_max base : ℕ) :
+    base + offBtMeta c U V w n_max +
+        packedWords (totalBTreeNodesWhp n_max) (nodeMetaBitsWhp n_max) w ≤
+      base + largeSpaceWhp c U V w n_max ∧
+    base + offBtKeys c U V w n_max +
+        packedWords (totalBTreeNodesWhp n_max) (keysWordBitsWhp n_max) w ≤
+      base + largeSpaceWhp c U V w n_max ∧
+    base + offBtVals c U V w n_max +
+        packedWords (totalBTreeNodesWhp n_max) (valsWordBitsWhp n_max) w ≤
+      base + largeSpaceWhp c U V w n_max := by
+  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.2
+  omega
+
 theorem resetBTreeSliceGenProg_spec {c U V w n_max base sIdx : ℕ}
     {s : Memory.State} (hth : whpThreshold c ≤ n_max) (hw : 0 < w)
     (hnU : n_max ≤ U) (hU : Fits w U)
@@ -1287,7 +1210,6 @@ theorem resetBTreeSliceGenProg_spec {c U V w n_max base sIdx : ℕ}
       packedWords (16 * numBucketsWhp n_max) (globalPtrBits n_max) w ≤
       base + largeSpaceWhp c U V w n_max := by omega
   have hgk : globalPtrBits n_max ≤ w := globalPtrBits_le_w hnU hU
-  have hg_pos : 0 < globalPtrBits n_max := globalPtrBits_pos_of_large hth
   have h0_lt : 0 < 2 ^ globalPtrBits n_max := Nat.two_pow_pos _
   set idxA := 16 * (sIdx / 3) + 10 + 2 * (sIdx % 3)
   set idxR := 16 * (sIdx / 3) + 11 + 2 * (sIdx % 3)
@@ -1304,12 +1226,9 @@ theorem resetBTreeSliceGenProg_spec {c U V w n_max base sIdx : ℕ}
           ((((base, offBktMeta c U V w n_max), (globalPtrBits n_max, w)), idxR), 0)) =
       { mem := mem₂, frontier := s.frontier } := rfl
   have hout : ∀ a, a < base + offBktMeta c U V w n_max ∨ base + offFbStart c U V w n_max ≤ a →
-      mem₂ a = s.mem a := fun a ha => by
-    have hdisj : a < base + offBktMeta c U V w n_max ∨
-        base + offBktMeta c U V w n_max +
-          packedWords (16 * numBucketsWhp n_max) (globalPtrBits n_max) w ≤ a := by omega
-    exact (writePacked_outside hw _ hidxR _ (by cases hdisj <;> omega)).trans
-      (writePacked_outside hw _ hidxA _ (by cases hdisj <;> omega))
+      mem₂ a = s.mem a := fun a ha =>
+    (writePacked_outside hw _ hidxR _ (by omega)).trans
+      (writePacked_outside hw _ hidxA _ (by omega))
   have hother_bm : ∀ idx < 16 * numBucketsWhp n_max, idx ≠ idxA → idx ≠ idxR →
       readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem₂ idx =
         readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s.mem idx :=
@@ -1317,9 +1236,8 @@ theorem resetBTreeSliceGenProg_spec {c U V w n_max base sIdx : ℕ}
       (readPacked_writePacked_of_ne hw mem₁ h2 0).trans
         (readPacked_writePacked_of_ne hw s.mem h1 0)
   refine ⟨rfl, rfl, ?_, ?_, ?_, hother_bm, hout⟩
-  · refine validProg_bind (validProg_writePacked hw hgk hidxA hba_le) ?_
-    dsimp only [writePackedGenProg]; rw [clientState_writePackedProg]
-    exact validProg_writePacked hw hgk hidxR hba_le
+  · exact validProg_bind (validProg_writePacked hw hgk hidxA hba_le)
+      (validProg_writePacked hw hgk hidxR hba_le)
   · rw [hs'_eq]
     refine ⟨Nat.zero_le _, ?_, readPacked_writePacked_self _ _ _ mem₁ idxR h0_lt,
       fun _ hu => absurd hu (Nat.not_lt_zero _)⟩
@@ -1327,21 +1245,11 @@ theorem resetBTreeSliceGenProg_spec {c U V w n_max base sIdx : ℕ}
       (readPacked_writePacked_self _ _ _ s.mem idxA h0_lt)
   · intro sIdx' hsIdx' hne sl' hrep'
     rw [hs'_eq]
-    have hneA1 : 16 * (sIdx' / 3) + 10 + 2 * (sIdx' % 3) ≠ idxA := by omega
-    have hneR1 : 16 * (sIdx' / 3) + 10 + 2 * (sIdx' % 3) ≠ idxR := by omega
-    have hneA2 : 16 * (sIdx' / 3) + 11 + 2 * (sIdx' % 3) ≠ idxA := by omega
-    have hneR2 : 16 * (sIdx' / 3) + 11 + 2 * (sIdx' % 3) ≠ idxR := by omega
     refine ⟨hrep'.1,
-      (hother_bm _ (by omega) hneA1 hneR1).trans hrep'.2.1,
-      (hother_bm _ (by omega) hneA2 hneR2).trans hrep'.2.2.1,
+      (hother_bm _ (by omega) (by omega) (by omega)).trans hrep'.2.1,
+      (hother_bm _ (by omega) (by omega) (by omega)).trans hrep'.2.2.1,
       fun u hu => ?_⟩
-    have hidx_n : sIdx' * nSliceWhp n_max + u < totalBTreeNodesWhp n_max := by
-      have hu_ns := hu.trans_le hrep'.1
-      unfold totalBTreeNodesWhp
-      calc sIdx' * nSliceWhp n_max + u < sIdx' * nSliceWhp n_max + nSliceWhp n_max :=
-            Nat.add_lt_add_left hu_ns _
-        _ = (sIdx' + 1) * nSliceWhp n_max := by ring
-        _ ≤ (3 * numBucketsWhp n_max) * nSliceWhp n_max := Nat.mul_le_mul_right _ hsIdx'
+    have hidx_n := sliceNodeIdx_lt hsIdx' (hu.trans_le hrep'.1)
     exact ⟨(readPacked_congr hw (hidx := hidx_n) fun a ⟨ha1, _⟩ => hout a (Or.inr (by omega))).trans
         (hrep'.2.2.2 u hu).1,
       (readPacked_congr hw (hidx := hidx_n) fun a ⟨ha1, _⟩ => hout a (Or.inr (by omega))).trans
@@ -1395,26 +1303,9 @@ theorem readBTreeNodeGenProg_spec {c U V w n_max base sIdx u : ℕ} {sl : BTreeS
       ((sl.nodes u).metaWord, ((sl.nodes u).keysWord, (sl.nodes u).valsWord)) ∧
     memoryCost prog s = 6 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.2
   have hu_ns : u < nSliceWhp n_max := hu.trans_le hrep.1
-  have hidx : sIdx * nSliceWhp n_max + u < totalBTreeNodesWhp n_max := by
-    unfold totalBTreeNodesWhp
-    calc sIdx * nSliceWhp n_max + u < sIdx * nSliceWhp n_max + nSliceWhp n_max :=
-          Nat.add_lt_add_left hu_ns _
-      _ = (sIdx + 1) * nSliceWhp n_max := by ring
-      _ ≤ (3 * numBucketsWhp n_max) * nSliceWhp n_max := Nat.mul_le_mul_right _ hsIdx
-  have hsegM : base + offBtMeta c U V w n_max +
-      packedWords (totalBTreeNodesWhp n_max) (nodeMetaBitsWhp n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.1 _
-  have hsegK : base + offBtKeys c U V w n_max +
-      packedWords (totalBTreeNodesWhp n_max) (keysWordBitsWhp n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.1 _
-  have hsegV : base + offBtVals c U V w n_max +
-      packedWords (totalBTreeNodesWhp n_max) (valsWordBitsWhp n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.1 _
+  have hidx := sliceNodeIdx_lt hsIdx hu_ns
+  obtain ⟨hsegM, hsegK, hsegV⟩ := btNodeSegs_le c U V w n_max base
   obtain ⟨hndM, hndK, hndV⟩ := hrep.2.2.2 u hu
   unfold readBTreeNodeGenProg
   simp only [wp_large_nSlice hth, wp_large_offBtMeta hth, wp_large_offBtKeys hth,
@@ -1427,12 +1318,9 @@ theorem readBTreeNodeGenProg_spec {c U V w n_max base sIdx u : ℕ} {sl : BTreeS
       clientResult_bind, clientState_readPackedProg,
       clientResult_readPackedProg, clientResult_readPackedProg, clientResult_readPackedProg,
       StateTransitionSpec.clientResult_pure, hndM, hndK, hndV]
-  · refine validProg_bind (validProg_readPacked hw hidx hsegM) ?_
-    change ValidProg w (base + largeSpaceWhp c U V w n_max) s _
-    refine validProg_bind (validProg_readPacked hw hidx hsegK) ?_
-    change ValidProg w (base + largeSpaceWhp c U V w n_max) s _
-    exact validProg_bind (validProg_readPacked hw hidx hsegV)
-      (validProg_pure _)
+  · exact validProg_bind (validProg_readPacked hw hidx hsegM)
+      (validProg_bind (validProg_readPacked hw hidx hsegK)
+        (validProg_bind (validProg_readPacked hw hidx hsegV) (validProg_pure _)))
 
 theorem realizes_readBTreeNodeGen :
     Realizes .exact readBTreeNodeGenProg
@@ -1449,12 +1337,7 @@ theorem realizes_readBTreeNodeGen :
     simp only [wp_large_M hth, wp_large_nSlice hth, wp_large_offBtMeta hth,
       wp_large_offBtKeys hth, wp_large_offBtVals hth, wp_large_nodeMetaBits hth,
       wp_large_keysWordBits hth, wp_large_valsWordBits hth, wp_large_w hth] at hsIdx hu ⊢
-    have hidx : sIdx * nSliceWhp n_max + u < totalBTreeNodesWhp n_max := by
-      unfold totalBTreeNodesWhp
-      calc sIdx * nSliceWhp n_max + u < sIdx * nSliceWhp n_max + nSliceWhp n_max :=
-            Nat.add_lt_add_left hu _
-        _ = (sIdx + 1) * nSliceWhp n_max := by ring
-        _ ≤ (3 * numBucketsWhp n_max) * nSliceWhp n_max := Nat.mul_le_mul_right _ hsIdx
+    have hidx := sliceNodeIdx_lt hsIdx hu
     have htot_le := totalBTreeNodesWhp_le_n_max hth
     first
     | exact henv.fits_of_le_n_max (hidx.le.trans htot_le)
@@ -1517,7 +1400,6 @@ theorem writeBTreeNodeGenProg_spec {c U V w n_max base sIdx u : ℕ} {nd : BTree
   have hth := henv.2.2.2.1
   have hw := henv.2.1
   have hch := largeOffsetChain c U V w n_max
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.2
   have hnm_le : nodeMetaBitsWhp n_max ≤ w := by
     have h1 := log_ge_mul_ell hth
     have h2 := one_le_logLogFactor n_max
@@ -1526,12 +1408,7 @@ theorem writeBTreeNodeGenProg_spec {c U V w n_max base sIdx u : ℕ} {nd : BTree
   have hkw_le : keysWordBitsWhp n_max ≤ w := henv.keysWordBits_lt_w.le
   have hvw_le : valsWordBitsWhp n_max ≤ w := henv.valsWordBits_lt_w.le
   set idx := sIdx * nSliceWhp n_max + u
-  have hidx : idx < totalBTreeNodesWhp n_max := by
-    unfold totalBTreeNodesWhp
-    calc sIdx * nSliceWhp n_max + u < sIdx * nSliceWhp n_max + nSliceWhp n_max :=
-          Nat.add_lt_add_left hu _
-      _ = (sIdx + 1) * nSliceWhp n_max := by ring
-      _ ≤ (3 * numBucketsWhp n_max) * nSliceWhp n_max := Nat.mul_le_mul_right _ hsIdx
+  have hidx : idx < totalBTreeNodesWhp n_max := sliceNodeIdx_lt hsIdx hu
   unfold writeBTreeNodeGenProg
   simp only [wp_large_nSlice hth, wp_large_offBtMeta hth, wp_large_offBtKeys hth,
     wp_large_offBtVals hth, wp_large_nodeMetaBits hth, wp_large_keysWordBits hth,
@@ -1547,47 +1424,30 @@ theorem writeBTreeNodeGenProg_spec {c U V w n_max base sIdx u : ℕ} {nd : BTree
     (writePacked_outside hw _ hidx _ (by omega)).trans
       ((writePacked_outside hw _ hidx _ (by omega)).trans
         (writePacked_outside hw _ hidx _ (by omega)))
-  have hdisj_MK : (base + offBtMeta c U V w n_max) +
-      packedWords (totalBTreeNodesWhp n_max) (nodeMetaBitsWhp n_max) w ≤
-      base + offBtKeys c U V w n_max := by omega
-  have hdisj_MV : (base + offBtMeta c U V w n_max) +
-      packedWords (totalBTreeNodesWhp n_max) (nodeMetaBitsWhp n_max) w ≤
-      base + offBtVals c U V w n_max := by omega
-  have hdisj_KV : (base + offBtKeys c U V w n_max) +
-      packedWords (totalBTreeNodesWhp n_max) (keysWordBitsWhp n_max) w ≤
-      base + offBtVals c U V w n_max := by omega
   have hrM : ∀ i < totalBTreeNodesWhp n_max,
       readPacked (base + offBtMeta c U V w n_max) (nodeMetaBitsWhp n_max) w mem₃ i =
         readPacked (base + offBtMeta c U V w n_max) (nodeMetaBitsWhp n_max) w mem₁ i :=
     fun i hi =>
-      (readPacked_writePacked_disjoint hw hi hidx (Or.inl hdisj_MV)).trans
-        (readPacked_writePacked_disjoint hw hi hidx (Or.inl hdisj_MK))
+      (readPacked_writePacked_disjoint hw hi hidx (Or.inl (by omega))).trans
+        (readPacked_writePacked_disjoint hw hi hidx (Or.inl (by omega)))
   have hrK : ∀ i < totalBTreeNodesWhp n_max,
       readPacked (base + offBtKeys c U V w n_max) (keysWordBitsWhp n_max) w mem₃ i =
         readPacked (base + offBtKeys c U V w n_max) (keysWordBitsWhp n_max) w mem₂ i :=
-    fun i hi => readPacked_writePacked_disjoint hw hi hidx (Or.inl hdisj_KV)
-  have hrK_M : ∀ i < totalBTreeNodesWhp n_max,
-      readPacked (base + offBtKeys c U V w n_max) (keysWordBitsWhp n_max) w mem₁ i =
-        readPacked (base + offBtKeys c U V w n_max) (keysWordBitsWhp n_max) w s.mem i :=
-    fun i hi => readPacked_writePacked_disjoint hw hi hidx (Or.inr hdisj_MK)
-  have hrV_M : ∀ i < totalBTreeNodesWhp n_max,
-      readPacked (base + offBtVals c U V w n_max) (valsWordBitsWhp n_max) w mem₂ i =
+    fun i hi => readPacked_writePacked_disjoint hw hi hidx (Or.inl (by omega))
+  have hnode_ne {i : ℕ} (hi : i < totalBTreeNodesWhp n_max) (hne_i : i ≠ idx) :
+      readPacked (base + offBtMeta c U V w n_max) (nodeMetaBitsWhp n_max) w mem₃ i =
+        readPacked (base + offBtMeta c U V w n_max) (nodeMetaBitsWhp n_max) w s.mem i ∧
+      readPacked (base + offBtKeys c U V w n_max) (keysWordBitsWhp n_max) w mem₃ i =
+        readPacked (base + offBtKeys c U V w n_max) (keysWordBitsWhp n_max) w s.mem i ∧
+      readPacked (base + offBtVals c U V w n_max) (valsWordBitsWhp n_max) w mem₃ i =
         readPacked (base + offBtVals c U V w n_max) (valsWordBitsWhp n_max) w s.mem i :=
-    fun i hi =>
-      (readPacked_writePacked_disjoint hw hi hidx (Or.inr hdisj_KV)).trans
-        (readPacked_writePacked_disjoint hw hi hidx (Or.inr hdisj_MV))
-  have hsegM : base + offBtMeta c U V w n_max +
-      packedWords (totalBTreeNodesWhp n_max) (nodeMetaBitsWhp n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.1 _
-  have hsegK : base + offBtKeys c U V w n_max +
-      packedWords (totalBTreeNodesWhp n_max) (keysWordBitsWhp n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.1 _
-  have hsegV : base + offBtVals c U V w n_max +
-      packedWords (totalBTreeNodesWhp n_max) (valsWordBitsWhp n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.1 _
+    ⟨(hrM i hi).trans (readPacked_writePacked_of_ne hw s.mem hne_i _),
+      (hrK i hi).trans ((readPacked_writePacked_of_ne hw mem₁ hne_i _).trans
+        (readPacked_writePacked_disjoint hw hi hidx (Or.inr (by omega)))),
+      (readPacked_writePacked_of_ne hw mem₂ hne_i _).trans
+        ((readPacked_writePacked_disjoint hw hi hidx (Or.inr (by omega))).trans
+          (readPacked_writePacked_disjoint hw hi hidx (Or.inr (by omega))))⟩
+  obtain ⟨hsegM, hsegK, hsegV⟩ := btNodeSegs_le c U V w n_max base
   have hs'_eq : (Memory.spec 0).clientState s
       (writePackedGenProg
         ((((base, offBtMeta c U V w n_max), (nodeMetaBitsWhp n_max, w)), idx), nd.metaWord) >>=
@@ -1598,37 +1458,22 @@ theorem writeBTreeNodeGenProg_spec {c U V w n_max base sIdx u : ℕ} {nd : BTree
       { mem := mem₃, frontier := s.frontier } := rfl
   rw [hs'_eq]
   refine ⟨rfl, rfl, ?_, ?_, ?_, hout⟩
-  · refine validProg_bind (validProg_writePacked hw hnm_le hidx hsegM) ?_
-    change ValidProg w (base + largeSpaceWhp c U V w n_max)
-      { mem := mem₁, frontier := s.frontier } _
-    refine validProg_bind (validProg_writePacked hw hkw_le hidx hsegK) ?_
-    change ValidProg w (base + largeSpaceWhp c U V w n_max)
-      { mem := mem₂, frontier := s.frontier } _
-    exact validProg_writePacked hw hvw_le hidx hsegV
+  · exact validProg_bind (validProg_writePacked hw hnm_le hidx hsegM)
+      (validProg_bind (validProg_writePacked hw hkw_le hidx hsegK)
+        (validProg_writePacked hw hvw_le hidx hsegV))
   · intro sl ha_le hprev v hv
-    have hv_ns : v < nSliceWhp n_max := hv.trans_le ha_le
-    have hidx_v : sIdx * nSliceWhp n_max + v < totalBTreeNodesWhp n_max := by
-      unfold totalBTreeNodesWhp
-      calc sIdx * nSliceWhp n_max + v < sIdx * nSliceWhp n_max + nSliceWhp n_max :=
-            Nat.add_lt_add_left hv_ns _
-        _ = (sIdx + 1) * nSliceWhp n_max := by ring
-        _ ≤ (3 * numBucketsWhp n_max) * nSliceWhp n_max := Nat.mul_le_mul_right _ hsIdx
+    have hidx_v := sliceNodeIdx_lt hsIdx (hv.trans_le ha_le)
     dsimp only
-    rw [hrM _ hidx_v, hrK _ hidx_v]
     by_cases hvu : v = u
     · subst hvu
-      rw [Function.update_self]
+      rw [Function.update_self, hrM _ hidx_v, hrK _ hidx_v]
       exact ⟨readPacked_writePacked_self _ _ _ s.mem idx hm_lt,
         readPacked_writePacked_self _ _ _ mem₁ idx hk_lt,
         readPacked_writePacked_self _ _ _ mem₂ idx hv_lt⟩
     · rw [Function.update_of_ne hvu]
-      have hne_idx : sIdx * nSliceWhp n_max + v ≠ idx := by dsimp only [idx]; omega
+      obtain ⟨e1, e2, e3⟩ := hnode_ne hidx_v (by dsimp only [idx]; omega)
       obtain ⟨p1, p2, p3⟩ := hprev v hv hvu
-      exact ⟨(readPacked_writePacked_of_ne hw s.mem hne_idx nd.metaWord).trans p1,
-        (readPacked_writePacked_of_ne hw mem₁ hne_idx nd.keysWord).trans
-          ((hrK_M _ hidx_v).trans p2),
-        (readPacked_writePacked_of_ne hw mem₂ hne_idx nd.valsWord).trans
-          ((hrV_M _ hidx_v).trans p3)⟩
+      exact ⟨e1.trans p1, e2.trans p2, e3.trans p3⟩
   · intro sIdx' hsIdx' hne sl' hrep'
     dsimp only at hrep' ⊢
     have hbm_eq : ∀ i < 16 * numBucketsWhp n_max,
@@ -1640,30 +1485,60 @@ theorem writeBTreeNodeGenProg_spec {c U V w n_max base sIdx u : ℕ} {nd : BTree
       (hbm_eq _ (by omega)).trans hrep'.2.2.1,
       fun v hv => ?_⟩
     have hv_ns : v < nSliceWhp n_max := hv.trans_le hrep'.1
-    have hidx_v : sIdx' * nSliceWhp n_max + v < totalBTreeNodesWhp n_max := by
-      unfold totalBTreeNodesWhp
-      calc sIdx' * nSliceWhp n_max + v < sIdx' * nSliceWhp n_max + nSliceWhp n_max :=
-            Nat.add_lt_add_left hv_ns _
-        _ = (sIdx' + 1) * nSliceWhp n_max := by ring
-        _ ≤ (3 * numBucketsWhp n_max) * nSliceWhp n_max := Nat.mul_le_mul_right _ hsIdx'
     have hne_idx : sIdx' * nSliceWhp n_max + v ≠ idx := by
-      dsimp only [idx]
-      intro heq
-      have hdiv1 : (sIdx' * nSliceWhp n_max + v) / nSliceWhp n_max = sIdx' := by
-        rw [Nat.mul_comm, Nat.mul_add_div (by have := sixty_four_le_nSliceWhp n_max; omega),
-          Nat.div_eq_of_lt hv_ns, Nat.add_zero]
-      have hdiv2 : (sIdx * nSliceWhp n_max + u) / nSliceWhp n_max = sIdx := by
-        rw [Nat.mul_comm, Nat.mul_add_div (by have := sixty_four_le_nSliceWhp n_max; omega),
-          Nat.div_eq_of_lt hu, Nat.add_zero]
-      exact hne (by rw [← hdiv1, heq, hdiv2])
+      rcases lt_or_gt_of_ne hne with hlt | hgt
+      · have := Nat.add_one_mul sIdx' (nSliceWhp n_max) ▸ Nat.mul_le_mul_right _ hlt
+        omega
+      · have := Nat.add_one_mul sIdx (nSliceWhp n_max) ▸ Nat.mul_le_mul_right _ hgt
+        omega
+    obtain ⟨e1, e2, e3⟩ := hnode_ne (sliceNodeIdx_lt hsIdx' hv_ns) hne_idx
     obtain ⟨p1, p2, p3⟩ := hrep'.2.2.2 v hv
-    change readPacked (base + offBtMeta c U V w n_max) (nodeMetaBitsWhp n_max) w mem₃ _ = _ ∧
-      readPacked (base + offBtKeys c U V w n_max) (keysWordBitsWhp n_max) w mem₃ _ = _ ∧
-      readPacked (base + offBtVals c U V w n_max) (valsWordBitsWhp n_max) w mem₃ _ = _
-    rw [hrM _ hidx_v, hrK _ hidx_v]
-    exact ⟨(readPacked_writePacked_of_ne hw s.mem hne_idx nd.metaWord).trans p1,
-      (readPacked_writePacked_of_ne hw mem₁ hne_idx nd.keysWord).trans ((hrK_M _ hidx_v).trans p2),
-      (readPacked_writePacked_of_ne hw mem₂ hne_idx nd.valsWord).trans ((hrV_M _ hidx_v).trans p3)⟩
+    exact ⟨e1.trans p1, e2.trans p2, e3.trans p3⟩
+
+/-- Writing an updated node `nd'` at an already-allocated index `u < sl.alloc` preserves
+`BTreeSliceMemRep` for `{ sl with nodes := Function.update sl.nodes u nd' }` and frames all other
+slices and non-B+-tree memory words. -/
+theorem writeBTreeNodeGenProg_inPlace_sliceRep {c U V w n_max base sIdx u : ℕ}
+    {sl : BTreeSlice} {nd' : BTreeNode} {s : Memory.State}
+    (henv : WhpLargeEnv c U V w n_max w base)
+    (hsIdx : sIdx < 3 * numBucketsWhp n_max)
+    (hrep : BTreeSliceMemRep base c U V w n_max sIdx sl s.mem)
+    (hu : u < sl.alloc)
+    (hm_lt : nd'.metaWord < 2 ^ nodeMetaBitsWhp n_max)
+    (hk_lt : nd'.keysWord < 2 ^ keysWordBitsWhp n_max)
+    (hv_lt : nd'.valsWord < 2 ^ valsWordBitsWhp n_max) :
+    let prog := writeBTreeNodeGenProg
+      ((((mkWhpCoreParams c U V w n_max, base), sIdx), u),
+        (nd'.metaWord, (nd'.keysWord, nd'.valsWord)))
+    let s' := (Memory.spec 0).clientState s prog
+    s'.frontier = s.frontier ∧
+    memoryCost prog s = 12 ∧
+    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
+    BTreeSliceMemRep base c U V w n_max sIdx { sl with nodes := Function.update sl.nodes u nd' }
+      s'.mem ∧
+    (∀ sIdx' < 3 * numBucketsWhp n_max, sIdx' ≠ sIdx → ∀ sl₂,
+      BTreeSliceMemRep base c U V w n_max sIdx' sl₂ s.mem →
+      BTreeSliceMemRep base c U V w n_max sIdx' sl₂ s'.mem) ∧
+    (∀ a, a < base + offBtMeta c U V w n_max ∨ base + offTrieChild0 c U V w n_max ≤ a →
+      s'.mem a = s.mem a) := by
+  have hw := henv.2.1
+  have hoff := largeOffsetChain c U V w n_max
+  obtain ⟨hwn_fr, hwn_mc, hwn_vp, hwn_up, hwn_other, hwn_out⟩ :=
+    writeBTreeNodeGenProg_spec (nd := nd') henv hsIdx (hu.trans_le hrep.1) hm_lt hk_lt hv_lt
+      (s := s)
+  dsimp only at hwn_fr hwn_mc hwn_vp hwn_up hwn_other hwn_out ⊢
+  have hbm_eq : ∀ i < 16 * numBucketsWhp n_max,
+      readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w
+        ((Memory.spec 0).clientState s
+          (writeBTreeNodeGenProg
+            ((((mkWhpCoreParams c U V w n_max, base), sIdx), u),
+              (nd'.metaWord, (nd'.keysWord, nd'.valsWord))))).mem i =
+        readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s.mem i :=
+    fun i hi => readPacked_congr hw (hidx := hi) fun a ⟨_, ha2⟩ => hwn_out a (Or.inl (by omega))
+  exact ⟨hwn_fr, hwn_mc, hwn_vp,
+    ⟨hrep.1, (hbm_eq _ (by omega)).trans hrep.2.1, (hbm_eq _ (by omega)).trans hrep.2.2.1,
+      hwn_up sl hrep.1 fun v hv _ => hrep.2.2.2 v hv⟩,
+    hwn_other, hwn_out⟩
 
 theorem realizes_writeBTreeNodeGen :
     Realizes .exact writeBTreeNodeGenProg
@@ -1680,12 +1555,7 @@ theorem realizes_writeBTreeNodeGen :
     simp only [wp_large_M hth, wp_large_nSlice hth, wp_large_offBtMeta hth,
       wp_large_offBtKeys hth, wp_large_offBtVals hth, wp_large_nodeMetaBits hth,
       wp_large_keysWordBits hth, wp_large_valsWordBits hth, wp_large_w hth] at hsIdx hu ⊢
-    have hidx : sIdx * nSliceWhp n_max + u < totalBTreeNodesWhp n_max := by
-      unfold totalBTreeNodesWhp
-      calc sIdx * nSliceWhp n_max + u < sIdx * nSliceWhp n_max + nSliceWhp n_max :=
-            Nat.add_lt_add_left hu _
-        _ = (sIdx + 1) * nSliceWhp n_max := by ring
-        _ ≤ (3 * numBucketsWhp n_max) * nSliceWhp n_max := Nat.mul_le_mul_right _ hsIdx
+    have hidx := sliceNodeIdx_lt hsIdx hu
     have htot_le := totalBTreeNodesWhp_le_n_max hth
   · exact henv.fits_of_le_n_max (hidx.le.trans htot_le)
   · exact henv.btMeta_safe hidx

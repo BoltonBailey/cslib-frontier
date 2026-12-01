@@ -7,15 +7,16 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
+public import CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.NumberTheory.Harmonic.Bounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # Online gradient descent
@@ -39,7 +40,11 @@ adaptive adversaries. Every bound holds for each comparator `u ∈ K`; taking th
 The projection is any map `proj` satisfying the Pythagorean inequality
 `‖proj y - z‖ ≤ ‖y - z‖` for `z ∈ K` and landing in `K` (`IsPythagoreanProjection`). The metric
 projection onto a nonempty complete convex set is one
-(`isPythagoreanProjection_metricProjection`, [Hazan2022, Theorem 2.1]). The losses enter through
+(`isPythagoreanProjection_metricProjection`, [Hazan2022, Theorem 2.1]). Every Pythagorean
+projection step satisfies the Euclidean Bregman descent inequality (`projected_step_bregman_le`),
+so all static, horizon-independent, and strongly convex logarithmic regret bounds below are
+derived from the master adaptive OMD telescoping theorems in
+`CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent`. The losses enter through
 the subgradient inequality `f t x + ⟪grad t x, y - x⟫ ≤ f t y` for `x y ∈ K`, the definition of
 convexity with subgradients in [Hazan2022, §2.1]. For differentiable convex losses with
 gradients it follows from `ConvexOn.add_inner_le_of_hasGradientAt`. The strongly convex form
@@ -56,6 +61,9 @@ which allow boundary points). `D` bounds the diameter of `K` and `G` the subgrad
 
 ## Main results
 
+* `Cslib.MachineLearning.OnlineLearning.OCO.projected_step_bregman_le`,
+  `Cslib.MachineLearning.OnlineLearning.OCO.ogd_step_bregman_le`: Euclidean Bregman descent
+  bridges for Pythagorean projection and `ogd` steps (including zero-weight skip rounds).
 * `Cslib.MachineLearning.OnlineLearning.OCO.ogd_sum_inner_le`: for nonincreasing positive step
   sizes, `∑ t ≤ T, ⟪grad t (x t), x t - u⟫ ≤ D ^ 2 / (2 η T) + ∑ t ≤ T, η t ‖grad t (x t)‖ ^ 2 / 2`.
 * `Cslib.MachineLearning.OnlineLearning.OCO.ogd_sum_inner_le_of_const`: for a constant step size
@@ -121,19 +129,17 @@ noncomputable def ogd (proj : E → E) (η : ℕ → ℝ) (grad : ℕ → E → 
 
 variable {K : Set E} {proj : E → E} {η : ℕ → ℝ} {grad : ℕ → E → E} {x₀ : E}
 
-@[simp] theorem ogd_zero : ogd proj η grad x₀ 0 = x₀ := by
-  rw [ogd]
+@[simp] theorem ogd_zero : ogd proj η grad x₀ 0 = x₀ := by rfl
 
 theorem ogd_succ (t : ℕ) :
     ogd proj η grad x₀ (t + 1) =
-      proj (ogd proj η grad x₀ t - η t • grad t (ogd proj η grad x₀ t)) := by
-  rw [ogd]
+      proj (ogd proj η grad x₀ t - η t • grad t (ogd proj η grad x₀ t)) := by rfl
 
 theorem ogd_mem (hP : IsPythagoreanProjection K proj) (hx₀ : x₀ ∈ K) (t : ℕ) :
-    ogd proj η grad x₀ t ∈ K := by
-  cases t with
-  | zero => rwa [ogd_zero]
-  | succ t => rw [ogd_succ]; exact hP.mem _
+    ogd proj η grad x₀ t ∈ K :=
+  match t with
+  | 0 => hx₀
+  | _ + 1 => hP.mem _
 
 /-- Each step of online gradient descent moves at most `η t * G` when the subgradients on `K` have
 norm at most `G`, so `‖x t - x₀‖ ≤ G * ∑ s < t, η s`. -/
@@ -145,9 +151,7 @@ theorem norm_ogd_sub_le (hP : IsPythagoreanProjection K proj) (hx₀ : x₀ ∈ 
   | succ t ih =>
     rw [ogd_succ, sum_range_succ, mul_add]
     set x := ogd proj η grad x₀ t
-    have hstep : η t * ‖grad t x‖ ≤ G * η t := by
-      rw [mul_comm G]
-      exact mul_le_mul_of_nonneg_left (hG t x (ogd_mem hP hx₀ t)) (hη t)
+    have hstep := mul_le_mul_of_nonneg_right (hG t x (ogd_mem hP hx₀ t)) (hη t)
     calc ‖proj (x - η t • grad t x) - x₀‖
         ≤ ‖proj (x - η t • grad t x) - x‖ + ‖x - x₀‖ := norm_sub_le_norm_sub_add_norm_sub _ _ _
       _ ≤ ‖x - η t • grad t x - x‖ + ‖x - x₀‖ := by
@@ -157,6 +161,67 @@ theorem norm_ogd_sub_le (hP : IsPythagoreanProjection K proj) (hx₀ : x₀ ∈ 
           rw [sub_sub_cancel_left, norm_neg, norm_smul, Real.norm_of_nonneg (hη t)]
       _ ≤ G * ∑ s ∈ range t, η s + G * η t := by linarith
 
+/-- A Pythagorean projection step `x' = proj (x - (1 / w) • g)` (`w ≥ 0`, with `g = 0` when
+`w = 0`) satisfies the Euclidean Bregman descent inequality for the scaled generator
+`ψ z = w * (‖z‖ ^ 2 / 2)`. -/
+theorem projected_step_bregman_le (hP : IsPythagoreanProjection K proj)
+    {x g u : E} (hu : u ∈ K) {w : ℝ} (hw : 0 ≤ w) (h0 : w = 0 → g = 0) :
+    ⟪g, x - u⟫ ≤
+      bregmanDiv (fun z => w * (‖z‖ ^ 2 / 2)) (fun z => w • z) u x -
+        bregmanDiv (fun z => w * (‖z‖ ^ 2 / 2)) (fun z => w • z) u
+          (proj (x - (1 / w) • g)) +
+        (1 / 2) * (‖g‖ ^ 2 / w) := by
+  rcases hw.eq_or_lt with rfl | hw_pos
+  · simp [h0 rfl, bregmanDiv]
+  · have hproj := pow_le_pow_left₀ (norm_nonneg _)
+      (hP.norm_sub_le (x - (1 / w) • g) u hu) 2
+    have hexpand : ‖x - (1 / w) • g - u‖ ^ 2 =
+        ‖x - u‖ ^ 2 - 2 * ⟪g, x - u⟫ / w + ‖g‖ ^ 2 / w ^ 2 := by
+      rw [sub_right_comm, norm_sub_sq_real, norm_smul, real_inner_smul_right, real_inner_comm,
+        Real.norm_of_nonneg (div_nonneg zero_le_one hw_pos.le)]
+      field_simp
+    have hmul := mul_le_mul_of_nonneg_left (hproj.trans_eq hexpand)
+      (div_nonneg hw_pos.le zero_le_two)
+    simp only [bregmanDiv_smul_sq_norm_half, norm_sub_rev u]
+    have hwne : w ≠ 0 := hw_pos.ne'
+    have hsimp : w / 2 * (‖x - u‖ ^ 2 - 2 * ⟪g, x - u⟫ / w + ‖g‖ ^ 2 / w ^ 2) =
+        w * (‖x - u‖ ^ 2 / 2) - ⟪g, x - u⟫ + (1 / 2) * (‖g‖ ^ 2 / w) := by
+      field_simp
+    linarith
+
+/-- One projected gradient step decreases the squared distance to a feasible comparator,
+up to the inner-product loss and the squared step length. -/
+theorem projected_step_two_mul_inner_le (hP : IsPythagoreanProjection K proj)
+    {x g u : E} (hu : u ∈ K) {c : ℝ} (hc : 0 < c) :
+    2 * ⟪g, x - u⟫ ≤ (‖x - u‖ ^ 2 - ‖proj (x - c • g) - u‖ ^ 2) / c + c * ‖g‖ ^ 2 := by
+  have h := projected_step_bregman_le hP (x := x) (g := g) hu
+    (w := 1 / c) (div_nonneg zero_le_one hc.le) (fun h0 => absurd h0 (div_pos one_pos hc).ne')
+  simp only [one_div_one_div, bregmanDiv_smul_sq_norm_half, norm_sub_rev u] at h
+  have h2 : 2 * (1 / c * (‖x - u‖ ^ 2 / 2) - 1 / c * (‖proj (x - c • g) - u‖ ^ 2 / 2) +
+      (1 / 2) * (‖g‖ ^ 2 / (1 / c))) =
+      (‖x - u‖ ^ 2 - ‖proj (x - c • g) - u‖ ^ 2) / c + c * ‖g‖ ^ 2 := by
+    field_simp
+  linarith
+
+/-- One step of `ogd` satisfies the scaled Euclidean Bregman descent inequality for
+`ψ z = (1 / η t) * (‖z‖ ^ 2 / 2)`. -/
+theorem ogd_step_bregman_le (hP : IsPythagoreanProjection K proj) {u : E} (hu : u ∈ K) (t : ℕ)
+    (hη : 0 < η t) :
+    ⟪grad t (ogd proj η grad x₀ t), ogd proj η grad x₀ t - u⟫ ≤
+      bregmanDiv (fun z => (1 / η t) * (‖z‖ ^ 2 / 2)) (fun z => (1 / η t) • z) u
+          (ogd proj η grad x₀ t) -
+        bregmanDiv (fun z => (1 / η t) * (‖z‖ ^ 2 / 2)) (fun z => (1 / η t) • z) u
+          (ogd proj η grad x₀ (t + 1)) +
+        η t * ‖grad t (ogd proj η grad x₀ t)‖ ^ 2 / 2 := by
+  have hst := projected_step_bregman_le hP (x := ogd proj η grad x₀ t)
+    (g := grad t (ogd proj η grad x₀ t)) hu (w := 1 / η t)
+    (div_nonneg zero_le_one hη.le) (fun h0 => absurd h0 (div_pos one_pos hη).ne')
+  rw [one_div_one_div] at hst
+  refine hst.trans_eq ?_
+  have heq : (1 / 2 : ℝ) * (‖grad t (ogd proj η grad x₀ t)‖ ^ 2 / (1 / η t)) =
+      η t * ‖grad t (ogd proj η grad x₀ t)‖ ^ 2 / 2 := by field_simp
+  rw [heq, ogd_succ]
+
 /-- One step of online gradient descent against a comparator `u ∈ K`:
 `2 ⟪g, x t - u⟫ ≤ (‖x t - u‖ ^ 2 - ‖x (t + 1) - u‖ ^ 2) / η t + η t ‖g‖ ^ 2` with
 `g = grad t (x t)` [Hazan2022, proof of Theorem 3.1]. -/
@@ -165,18 +230,8 @@ theorem ogd_two_mul_inner_le (hP : IsPythagoreanProjection K proj) {u : E} (hu :
     2 * ⟪grad t (ogd proj η grad x₀ t), ogd proj η grad x₀ t - u⟫ ≤
       (‖ogd proj η grad x₀ t - u‖ ^ 2 - ‖ogd proj η grad x₀ (t + 1) - u‖ ^ 2) / η t +
         η t * ‖grad t (ogd proj η grad x₀ t)‖ ^ 2 := by
-  set x := ogd proj η grad x₀ t
-  set g := grad t x
-  have hstep : ‖ogd proj η grad x₀ (t + 1) - u‖ ^ 2 ≤ ‖x - η t • g - u‖ ^ 2 := by
-    rw [ogd_succ]
-    exact pow_le_pow_left₀ (norm_nonneg _) (hP.norm_sub_le _ u hu) 2
-  have hexp : ‖x - η t • g - u‖ ^ 2 =
-      ‖x - u‖ ^ 2 - 2 * η t * ⟪g, x - u⟫ + η t ^ 2 * ‖g‖ ^ 2 := by
-    rw [show x - η t • g - u = (x - u) - η t • g by abel, norm_sub_sq_real, norm_smul,
-      real_inner_smul_right, real_inner_comm, Real.norm_eq_abs, abs_of_pos hη]
-    ring
-  rw [div_add' _ _ _ hη.ne', le_div_iff₀ hη]
-  nlinarith
+  rw [ogd_succ]
+  exact projected_step_two_mul_inner_le hP hu hη
 
 /-- The generic bound for online gradient descent with positive nonincreasing step sizes on a set
 of diameter at most `D`: against every `u ∈ K`,
@@ -188,45 +243,24 @@ theorem ogd_sum_inner_le (hP : IsPythagoreanProjection K proj) (hx₀ : x₀ ∈
     ∑ t ∈ range (T + 1), ⟪grad t (ogd proj η grad x₀ t), ogd proj η grad x₀ t - u⟫ ≤
       D ^ 2 / (2 * η T) +
         (∑ t ∈ range (T + 1), η t * ‖grad t (ogd proj η grad x₀ t)‖ ^ 2) / 2 := by
-  have hd : ∀ t, ‖ogd proj η grad x₀ t - u‖ ^ 2 ≤ D ^ 2 := fun t =>
-    pow_le_pow_left₀ (norm_nonneg _) (hD _ (ogd_mem hP hx₀ t) _ hu) 2
-  -- Telescoping, keeping the final distance term.
-  have key : ∀ T : ℕ, 2 * ∑ t ∈ range (T + 1),
-      ⟪grad t (ogd proj η grad x₀ t), ogd proj η grad x₀ t - u⟫ ≤
-      D ^ 2 / η T - ‖ogd proj η grad x₀ (T + 1) - u‖ ^ 2 / η T +
-        ∑ t ∈ range (T + 1), η t * ‖grad t (ogd proj η grad x₀ t)‖ ^ 2 := by
-    intro T
-    induction T with
-    | zero =>
-      have h := ogd_two_mul_inner_le (x₀ := x₀) (grad := grad) hP hu 0 (hη 0)
-      simp only [zero_add, range_one, sum_singleton]
-      have : (‖ogd proj η grad x₀ 0 - u‖ ^ 2 - ‖ogd proj η grad x₀ 1 - u‖ ^ 2) / η 0 ≤
-          D ^ 2 / η 0 - ‖ogd proj η grad x₀ 1 - u‖ ^ 2 / η 0 := by
-        rw [← sub_div]
-        exact div_le_div_of_nonneg_right (by linarith [hd 0]) (hη 0).le
-      linarith
-    | succ T ih =>
-      have h := ogd_two_mul_inner_le (x₀ := x₀) (grad := grad) hP hu (T + 1) (hη (T + 1))
-      have hinv : 1 / η T ≤ 1 / η (T + 1) :=
-        one_div_le_one_div_of_le (hη _) (hanti (Nat.le_succ T))
-      rw [sum_range_succ, sum_range_succ (fun t => η t * _)]
-      set a := ‖ogd proj η grad x₀ (T + 1) - u‖ ^ 2
-      set a' := ‖ogd proj η grad x₀ (T + 1 + 1) - u‖ ^ 2
-      have hcomb : D ^ 2 / η T - a / η T + (a - a') / η (T + 1) ≤
-          D ^ 2 / η (T + 1) - a' / η (T + 1) := by
-        have e1 : D ^ 2 / η T - a / η T = (D ^ 2 - a) * (1 / η T) := by ring
-        have e2 : (a - a') / η (T + 1) = a * (1 / η (T + 1)) - a' / η (T + 1) := by ring
-        have e3 : D ^ 2 / η (T + 1) = D ^ 2 * (1 / η (T + 1)) := by ring
-        rw [e1, e2, e3]
-        nlinarith [mul_le_mul_of_nonneg_left hinv (sub_nonneg.mpr (hd (T + 1)))]
-      linarith
-  have h := key T
-  have hpos : 0 ≤ ‖ogd proj η grad x₀ (T + 1) - u‖ ^ 2 / η T :=
-    div_nonneg (sq_nonneg _) (hη T).le
-  have hηT := hη T
-  rw [div_add_div _ _ (by positivity) two_ne_zero, le_div_iff₀ (by positivity)]
-  have : D ^ 2 / η T * (2 * η T) = 2 * D ^ 2 := by field_simp
-  nlinarith
+  set x := ogd proj η grad x₀
+  have hbase := bregman_scaled_dynamic_sum_inner_le
+    (ψ₀ := fun z : E => ‖z‖ ^ 2 / 2) (gradψ₀ := id) (w := fun t => 1 / η t)
+    (g := fun t => grad t (x t)) (x := x) (u := fun _ => u)
+    (stab := fun t => η t * ‖grad t (x t)‖ ^ 2 / 2) (drift := fun _ => 0)
+    (D := D ^ 2 / 2) T
+    (div_nonneg zero_le_one (hη 0).le)
+    (fun t _ => one_div_le_one_div_of_le (hη (t + 1)) (hanti (Nat.le_succ t)))
+    (by rw [bregmanDiv_sq_norm_half]; positivity)
+    (fun t _ => by
+      rw [bregmanDiv_sq_norm_half]
+      exact div_le_div_of_nonneg_right
+        (pow_le_pow_left₀ (norm_nonneg _) (hD u hu (x t) (ogd_mem hP hx₀ t)) 2) zero_le_two)
+    (fun _ _ => by rw [sub_self, mul_zero])
+    (fun t _ => ogd_step_bregman_le (x₀ := x₀) (grad := grad) hP hu t (hη t))
+  refine hbase.trans_eq ?_
+  rw [sum_const_zero, add_zero, ← sum_div]
+  ring
 
 /-- Online gradient descent with a constant step size `c > 0`: against every `u ∈ K`,
 `∑ t < T, ⟪grad t (x t), x t - u⟫ ≤ ‖x₀ - u‖ ^ 2 / (2 c) + c (∑ t < T, ‖grad t (x t)‖ ^ 2) / 2`.
@@ -236,44 +270,21 @@ theorem ogd_sum_inner_le_of_const (hP : IsPythagoreanProjection K proj) {c : ℝ
     ∑ t ∈ range T, ⟪grad t (ogd proj (fun _ => c) grad x₀ t), ogd proj (fun _ => c) grad x₀ t - u⟫ ≤
       ‖x₀ - u‖ ^ 2 / (2 * c) +
         c * (∑ t ∈ range T, ‖grad t (ogd proj (fun _ => c) grad x₀ t)‖ ^ 2) / 2 := by
-  -- Telescoping, keeping the final distance term.
-  have key : ∀ T : ℕ, 2 * ∑ t ∈ range T, ⟪grad t (ogd proj (fun _ => c) grad x₀ t),
-      ogd proj (fun _ => c) grad x₀ t - u⟫ + ‖ogd proj (fun _ => c) grad x₀ T - u‖ ^ 2 / c ≤
-      ‖x₀ - u‖ ^ 2 / c + c * ∑ t ∈ range T, ‖grad t (ogd proj (fun _ => c) grad x₀ t)‖ ^ 2 := by
-    intro T
-    induction T with
-    | zero => simp
-    | succ T ih =>
-      have h := ogd_two_mul_inner_le (η := fun _ => c) (x₀ := x₀) (grad := grad) hP hu T hc
-      rw [sum_range_succ, sum_range_succ, mul_add, mul_add]
-      rw [sub_div] at h
-      linarith
-  have h := key T
-  have hpos : 0 ≤ ‖ogd proj (fun _ => c) grad x₀ T - u‖ ^ 2 / c := by positivity
-  have e : ‖x₀ - u‖ ^ 2 / (2 * c) = ‖x₀ - u‖ ^ 2 / c / 2 := by rw [div_div, mul_comm]
-  rw [e]
-  linarith
-
-/-- `∑ t < T + 1, 1 / √(t + 1) ≤ 2 √(T + 1) - 1`. -/
-theorem sum_range_one_div_sqrt_succ_le (T : ℕ) :
-    ∑ t ∈ range (T + 1), 1 / √((t : ℝ) + 1) ≤ 2 * √((T : ℝ) + 1) - 1 := by
-  induction T with
-  | zero => norm_num
-  | succ T ih =>
-    rw [sum_range_succ]
-    have hr := sqrt_nonneg ((T : ℝ) + 1)
-    set r := √((T : ℝ) + 1)
-    set s := √(((T + 1 : ℕ) : ℝ) + 1) with hsdef
-    have hr2 : r ^ 2 = (T : ℝ) + 1 := sq_sqrt (by positivity)
-    have hs2 : s ^ 2 = r ^ 2 + 1 := by
-      rw [hsdef, sq_sqrt (by positivity), hr2]
-      push_cast
-      ring
-    have hs : 0 < s := sqrt_pos.mpr (by positivity)
-    have hstep : 1 / s ≤ 2 * (s - r) := by
-      rw [div_le_iff₀ hs]
-      nlinarith [sq_nonneg (s - r)]
-    linarith
+  set x := ogd proj (fun _ => c) grad x₀
+  have hbase := bregman_dynamic_regret_le
+    (ψ := fun _ z => (1 / c) * (‖z‖ ^ 2 / 2)) (gradψ := fun _ z => (1 / c) • z)
+    (μ := fun _ _ _ => 0) (f := fun t z => ⟪grad t (x t), z⟫)
+    (g := fun t => grad t (x t)) (x := x) (u := fun _ => u)
+    (stab := fun t => c * ‖grad t (x t)‖ ^ 2 / 2) T
+    (fun _ => by rw [bregmanDiv_smul_sq_norm_half]; positivity)
+    (fun _ => by rw [bregmanDiv_smul_sq_norm_half]; positivity)
+    (fun t _ => by rw [← inner_sub_right, sub_zero])
+    (fun t _ => ogd_step_bregman_le (η := fun _ => c) (x₀ := x₀) (grad := grad) hP hu t hc)
+  simp only [← inner_sub_right, sub_self, sum_const_zero, add_zero, sub_zero,
+    bregmanDiv_smul_sq_norm_half, norm_sub_rev u, show x 0 = x₀ from ogd_zero] at hbase
+  refine hbase.trans_eq ?_
+  rw [← sum_div, ← mul_sum]
+  ring
 
 /-- Regret through subgradients: for any points `x t ∈ K` and any `u ∈ K`, the subgradient
 inequality bounds `∑ t < T, (f t (x t) - f t u)` by `∑ t < T, ⟪grad t (x t), x t - u⟫`. -/
@@ -296,10 +307,7 @@ theorem ogd_sum_inner_le_sqrt (hP : IsPythagoreanProjection K proj) (hx₀ : x�
       D ^ 2 / (2 * c) * √((T : ℝ) + 1) + c * G ^ 2 * (√((T : ℝ) + 1) - 1 / 2) := by
   set η : ℕ → ℝ := fun t => c / √((t : ℝ) + 1) with hηdef
   have hη : ∀ t, 0 < η t := fun t => div_pos hc (sqrt_pos.mpr (by positivity))
-  have hanti : Antitone η := by
-    intro a b hab
-    simp only [hηdef]
-    gcongr
+  have hanti : Antitone η := fun a b hab => by simp only [hηdef]; gcongr
   have h := ogd_sum_inner_le (grad := grad) hP hx₀ hD hη hanti hu T
   have h1 : D ^ 2 / (2 * η T) = D ^ 2 / (2 * c) * √((T : ℝ) + 1) := by
     simp only [hηdef]
@@ -307,16 +315,12 @@ theorem ogd_sum_inner_le_sqrt (hP : IsPythagoreanProjection K proj) (hx₀ : x�
   have h2 : ∑ t ∈ range (T + 1), η t * ‖grad t (ogd proj η grad x₀ t)‖ ^ 2 ≤
       c * G ^ 2 * ∑ t ∈ range (T + 1), 1 / √((t : ℝ) + 1) := by
     rw [mul_sum]
-    refine sum_le_sum fun t _ => ?_
-    have hg2 : ‖grad t (ogd proj η grad x₀ t)‖ ^ 2 ≤ G ^ 2 :=
-      pow_le_pow_left₀ (norm_nonneg _) (hG t _ (ogd_mem hP hx₀ t)) 2
-    calc η t * ‖grad t (ogd proj η grad x₀ t)‖ ^ 2 ≤ η t * G ^ 2 :=
-          mul_le_mul_of_nonneg_left hg2 (hη t).le
-      _ = c * G ^ 2 * (1 / √((t : ℝ) + 1)) := by simp only [hηdef]; ring
-  have h3 := sum_range_one_div_sqrt_succ_le T
-  have hcG : 0 ≤ c * G ^ 2 := by positivity
+    refine sum_le_sum fun t _ => (mul_le_mul_of_nonneg_left
+      (pow_le_pow_left₀ (norm_nonneg _) (hG t _ (ogd_mem hP hx₀ t)) 2) (hη t).le).trans_eq ?_
+    simp only [hηdef]
+    ring
   rw [h1] at h
-  nlinarith [mul_le_mul_of_nonneg_left h3 hcG]
+  nlinarith [sum_range_one_div_sqrt_succ_le T, mul_nonneg hc.le (sq_nonneg G)]
 
 /-- **Regret of online gradient descent** [Hazan2022, Theorem 3.1]: for losses satisfying the
 subgradient inequality with subgradients of norm at most `G` on a set of diameter at most `D`, the
@@ -328,22 +332,19 @@ theorem ogd_regret_le_three_halves {f : ℕ → E → ℝ} (hP : IsPythagoreanPr
     (T : ℕ) :
     ∑ t ∈ range T, (f t (ogd proj (fun t => D / (G * √((t : ℝ) + 1))) grad x₀ t) - f t u) ≤
       3 / 2 * G * D * √(T : ℝ) := by
-  have heta : (fun t : ℕ => D / (G * √((t : ℝ) + 1))) =
-      fun t : ℕ => D / G / √((t : ℝ) + 1) := by
-    funext t
-    rw [div_div]
-  rw [heta]
+  simp_rw [← div_div]
   refine (sum_sub_le_sum_inner hsub (ogd_mem hP hx₀) hu T).trans ?_
   rcases T with _ | T
-  · simp only [range_zero, sum_empty, Nat.cast_zero, sqrt_zero, mul_zero, le_refl]
+  · simp
   · have h := ogd_sum_inner_le_sqrt (grad := grad) hP hx₀ hD hG (div_pos hD0 hG0) hu T
     have e : D ^ 2 / (2 * (D / G)) * √((T : ℝ) + 1) +
         D / G * G ^ 2 * (√((T : ℝ) + 1) - 1 / 2) =
         3 / 2 * G * D * √((T : ℝ) + 1) - G * D / 2 := by
       field_simp
       ring
+    rw [e] at h
     push_cast
-    nlinarith [mul_pos hG0 hD0]
+    linarith [mul_pos hG0 hD0]
 
 /-- **Zinkevich's regret bound** [Zinkevich2003, Theorem 1]: with step sizes `1 / √(t + 1)`, the
 regret after `T ≥ 1` rounds is at most `D ^ 2 √T / 2 + (√T - 1 / 2) G ^ 2`. -/
@@ -354,12 +355,10 @@ theorem ogd_regret_le_zinkevich {f : ℕ → E → ℝ} (hP : IsPythagoreanProje
     {T : ℕ} (hT : 0 < T) :
     ∑ t ∈ range T, (f t (ogd proj (fun t => 1 / √((t : ℝ) + 1)) grad x₀ t) - f t u) ≤
       D ^ 2 * √(T : ℝ) / 2 + (√(T : ℝ) - 1 / 2) * G ^ 2 := by
-  obtain ⟨T, rfl⟩ := Nat.exists_eq_add_of_lt hT
-  rw [zero_add]
+  obtain ⟨T, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hT.ne'
   refine (sum_sub_le_sum_inner hsub (ogd_mem hP hx₀) hu _).trans ?_
-  have h := ogd_sum_inner_le_sqrt (grad := grad) hP hx₀ hD hG one_pos hu T
   push_cast
-  linarith
+  linarith [ogd_sum_inner_le_sqrt (grad := grad) hP hx₀ hD hG one_pos hu T]
 
 /-- **Fixed step size, from the distance to the comparator**: for a known horizon `T ≥ 1` and a
 comparator `u ∈ K` with `‖x₀ - u‖ ≤ B`, the constant step size `B / (G √T)` gives regret at most
@@ -373,28 +372,24 @@ theorem ogd_regret_le_fixed_of_norm_sub_le {f : ℕ → E → ℝ} (hP : IsPytha
       G * B * √(T : ℝ) := by
   refine (sum_sub_le_sum_inner hsub (ogd_mem hP hx₀) hu T).trans ?_
   have hTr : (0 : ℝ) < T := by exact_mod_cast hT
-  have hs : 0 < √(T : ℝ) := sqrt_pos.mpr hTr
   set c := B / (G * √(T : ℝ)) with hcdef
-  have hc : 0 < c := div_pos hB0 (mul_pos hG0 hs)
-  have h := ogd_sum_inner_le_of_const (grad := grad) (x₀ := x₀) hP hc hu T
+  have hc : 0 < c := div_pos hB0 (mul_pos hG0 (sqrt_pos.mpr hTr))
   have h1 : ‖x₀ - u‖ ^ 2 / (2 * c) ≤ G * B * √(T : ℝ) / 2 := by
     calc ‖x₀ - u‖ ^ 2 / (2 * c) ≤ B ^ 2 / (2 * c) := by gcongr
       _ = G * B * √(T : ℝ) / 2 := by rw [hcdef]; field_simp
   have h2 : c * (∑ t ∈ range T, ‖grad t (ogd proj (fun _ => c) grad x₀ t)‖ ^ 2) / 2 ≤
       G * B * √(T : ℝ) / 2 := by
-    have hsum : ∑ t ∈ range T, ‖grad t (ogd proj (fun _ => c) grad x₀ t)‖ ^ 2 ≤ T * G ^ 2 := by
-      calc ∑ t ∈ range T, ‖grad t (ogd proj (fun _ => c) grad x₀ t)‖ ^ 2
-          ≤ ∑ t ∈ range T, G ^ 2 := sum_le_sum fun t _ =>
-            pow_le_pow_left₀ (norm_nonneg _) (hG t _ (ogd_mem hP hx₀ t)) 2
-        _ = T * G ^ 2 := by simp only [sum_const, card_range, nsmul_eq_mul]
+    have hsum : ∑ t ∈ range T, ‖grad t (ogd proj (fun _ => c) grad x₀ t)‖ ^ 2 ≤ T * G ^ 2 :=
+      (sum_le_sum fun t _ =>
+        pow_le_pow_left₀ (norm_nonneg _) (hG t _ (ogd_mem hP hx₀ t)) 2).trans_eq
+        (by simp only [sum_const, card_range, nsmul_eq_mul])
     have e : c * ((T : ℝ) * G ^ 2) = G * B * √(T : ℝ) := by
       calc c * ((T : ℝ) * G ^ 2) =
             (√(T : ℝ) * √(T : ℝ)) * (B / (G * √(T : ℝ)) * G ^ 2) := by
             rw [mul_self_sqrt hTr.le, hcdef]; ring
         _ = G * B * √(T : ℝ) := by field_simp
-    have := mul_le_mul_of_nonneg_left hsum hc.le
-    linarith
-  linarith
+    linarith [mul_le_mul_of_nonneg_left hsum hc.le]
+  linarith [ogd_sum_inner_le_of_const (grad := grad) (x₀ := x₀) hP hc hu T]
 
 /-- **Fixed step size**: for a known horizon `T ≥ 1`, the constant step size `D / (G √T)` gives
 regret at most `G * D * √T`. -/
@@ -416,21 +411,16 @@ theorem norm_sub_le_of_strongConvex {f : E → ℝ} {g : E → E} {G α : ℝ} (
     {x y : E} (hx : x ∈ K) (hy : y ∈ K) : ‖x - y‖ ≤ 2 * G / α := by
   have h1 := hsc x hx y hy
   have h2 := hsc y hy x hx
-  rw [norm_sub_rev y x] at h1
   -- `α ‖x - y‖ ^ 2 ≤ -⟪g x, y - x⟫ - ⟪g y, x - y⟫ ≤ 2 G ‖x - y‖`
   have hlow : ∀ z ∈ K, ∀ w : E, -(G * ‖w‖) ≤ ⟪g z, w⟫ := fun z hz w =>
     (neg_le_neg (mul_le_mul_of_nonneg_right (hG z hz) (norm_nonneg w))).trans
       (abs_le.mp (abs_real_inner_le_norm (g z) w)).1
   have hcx := hlow x hx (y - x)
-  have hcy := hlow y hy (x - y)
-  rw [norm_sub_rev y x] at hcx
-  have hsq : α * ‖x - y‖ ^ 2 ≤ 2 * G * ‖x - y‖ := by linarith
+  rw [norm_sub_rev y x] at h1 hcx
+  have hsq : α * ‖x - y‖ ^ 2 ≤ 2 * G * ‖x - y‖ := by linarith [hlow y hy (x - y)]
   rw [le_div_iff₀ hα]
-  rcases (norm_nonneg (x - y)).eq_or_lt with h0 | hpos
-  · rw [← h0, zero_mul]
-    have := (norm_nonneg (g x)).trans (hG x hx)
-    linarith
-  · nlinarith
+  by_contra! hlt
+  nlinarith [norm_nonneg (x - y), (norm_nonneg (g x)).trans (hG x hx)]
 
 /-- **Logarithmic regret for strongly convex losses** [Hazan2022, Theorem 3.3]: if every loss
 satisfies `f t x + ⟪grad t x, y - x⟫ + α / 2 * ‖y - x‖ ^ 2 ≤ f t y` on `K` with `α > 0` and the
@@ -443,51 +433,57 @@ theorem ogd_regret_le_log {f : ℕ → E → ℝ} (hP : IsPythagoreanProjection 
     {u : E} (hu : u ∈ K) (T : ℕ) :
     ∑ t ∈ range T, (f t (ogd proj (fun t => 1 / (α * ((t : ℝ) + 1))) grad x₀ t) - f t u) ≤
       G ^ 2 / (2 * α) * (1 + log T) := by
-  set η : ℕ → ℝ := fun t => 1 / (α * ((t : ℝ) + 1)) with hηdef
-  set x := ogd proj η grad x₀
-  have hη : ∀ t, 0 < η t := fun t => by simp only [hηdef]; positivity
-  have step : ∀ t : ℕ, 2 * (f t (x t) - f t u) ≤
-      α * t * ‖x t - u‖ ^ 2 - α * (t + 1) * ‖x (t + 1) - u‖ ^ 2 +
-        G ^ 2 / α * (1 / (t + 1)) := by
-    intro t
-    have h1 := ogd_two_mul_inner_le (x₀ := x₀) (grad := grad) hP hu t (hη t)
-    have h2 := hsc t (x t) (ogd_mem hP hx₀ t) u hu
-    rw [← neg_sub (x t) u, inner_neg_right, norm_neg] at h2
-    have hg := pow_le_pow_left₀ (norm_nonneg _) (hG t (x t) (ogd_mem hP hx₀ t)) 2
-    have e1 : (‖x t - u‖ ^ 2 - ‖x (t + 1) - u‖ ^ 2) / η t =
-        α * (t + 1) * (‖x t - u‖ ^ 2 - ‖x (t + 1) - u‖ ^ 2) := by
-      simp only [hηdef]
-      field_simp
-    have e2 : η t * ‖grad t (x t)‖ ^ 2 ≤ G ^ 2 / α * (1 / (t + 1)) := by
-      calc η t * ‖grad t (x t)‖ ^ 2 ≤ η t * G ^ 2 := mul_le_mul_of_nonneg_left hg (hη t).le
-        _ = G ^ 2 / α * (1 / (t + 1)) := by simp only [hηdef]; field_simp
-    rw [e1] at h1
-    nlinarith
-  have tele : ∀ T : ℕ, 2 * ∑ t ∈ range T, (f t (x t) - f t u) ≤
-      -(α * T * ‖x T - u‖ ^ 2) + G ^ 2 / α * ∑ t ∈ range T, 1 / ((t : ℝ) + 1) := by
-    intro T
-    induction T with
-    | zero => simp only [range_zero, sum_empty, mul_zero, Nat.cast_zero, zero_mul, neg_zero,
-        add_zero, le_refl]
-    | succ T ih =>
-      rw [sum_range_succ, sum_range_succ, mul_add, mul_add]
-      have := step T
-      push_cast
-      linarith
-  have hH : ∑ t ∈ range T, 1 / ((t : ℝ) + 1) ≤ 1 + log T := by
-    have h := harmonic_le_one_add_log T
-    have e : ((harmonic T : ℚ) : ℝ) = ∑ t ∈ range T, 1 / ((t : ℝ) + 1) := by
-      rw [harmonic]
-      push_cast
-      simp only [one_div]
-    rw [← e]
-    exact_mod_cast h
-  have hT := tele T
-  have hnn : 0 ≤ α * T * ‖x T - u‖ ^ 2 := by positivity
-  have hGα : 0 ≤ G ^ 2 / α := by positivity
-  have := mul_le_mul_of_nonneg_left hH hGα
-  have e : G ^ 2 / (2 * α) * (1 + log T) = G ^ 2 / α * (1 + log T) / 2 := by ring
-  rw [e]
-  linarith
+  cases T with
+  | zero =>
+    simp only [range_zero, sum_empty, Nat.cast_zero, log_zero, add_zero, mul_one]
+    positivity
+  | succ m =>
+    set w : ℕ → ℝ := fun t => α * ((t : ℝ) + 1)
+    set x := ogd proj (fun t => 1 / w t) grad x₀
+    have hw_pos : ∀ t, 0 < w t := fun t => by dsimp only [w]; positivity
+    have hbase := bregman_dynamic_regret_le
+      (ψ := fun t z => w t * (‖z‖ ^ 2 / 2)) (gradψ := fun t z => w t • z)
+      (μ := fun _ v y => α / 2 * ‖v - y‖ ^ 2) (f := f) (g := fun t => grad t (x t))
+      (x := x) (u := fun _ => u) (stab := fun t => (1 / 2) * (‖grad t (x t)‖ ^ 2 / w t))
+      (m + 1) (fun h => absurd h (Nat.succ_ne_zero m))
+      (fun _ => by
+        rw [bregmanDiv_smul_sq_norm_half]
+        exact mul_nonneg (hw_pos _).le (by positivity))
+      (fun t _ => by
+        have h := hsc t (x t) (ogd_mem hP hx₀ t) u hu
+        have hinner : ⟪grad t (x t), u - x t⟫ = -⟪grad t (x t), x t - u⟫ := by
+          rw [← neg_sub (x t) u, inner_neg_right]
+        linarith)
+      (fun t _ => projected_step_bregman_le hP (x := x t) (g := grad t (x t)) hu
+        (hw_pos t).le (fun h0 => absurd h0 (hw_pos t).ne'))
+    simp only [Nat.add_sub_cancel, bregmanDiv_smul_sq_norm_half] at hbase
+    have hcancel :
+        w 0 * (‖u - x 0‖ ^ 2 / 2) +
+          ∑ t ∈ range m, (w (t + 1) * (‖u - x (t + 1)‖ ^ 2 / 2) - w t * (‖u - x (t + 1)‖ ^ 2 / 2)) -
+          ∑ t ∈ range (m + 1), α / 2 * ‖u - x t‖ ^ 2 = 0 := by
+      rw [sum_range_succ' (fun t => α / 2 * ‖u - x t‖ ^ 2) m]
+      have h0 : w 0 * (‖u - x 0‖ ^ 2 / 2) = α / 2 * ‖u - x 0‖ ^ 2 := by
+        dsimp only [w]; push_cast; ring
+      have hdiff : ∑ t ∈ range m,
+          (w (t + 1) * (‖u - x (t + 1)‖ ^ 2 / 2) - w t * (‖u - x (t + 1)‖ ^ 2 / 2)) =
+          ∑ t ∈ range m, α / 2 * ‖u - x (t + 1)‖ ^ 2 :=
+        sum_congr rfl fun t _ => by dsimp only [w]; push_cast; ring
+      rw [h0, hdiff]
+      ring
+    have hstab : ∑ t ∈ range (m + 1), (1 / 2) * (‖grad t (x t)‖ ^ 2 / w t) ≤
+        G ^ 2 / (2 * α) * ∑ t ∈ range (m + 1), 1 / ((t : ℝ) + 1) := by
+      rw [mul_sum]
+      refine sum_le_sum fun t _ => ?_
+      have hsq : ‖grad t (x t)‖ ^ 2 ≤ G ^ 2 :=
+        pow_le_pow_left₀ (norm_nonneg _) (hG t (x t) (ogd_mem hP hx₀ t)) 2
+      calc (1 / 2 : ℝ) * (‖grad t (x t)‖ ^ 2 / w t)
+          ≤ (1 / 2 : ℝ) * (G ^ 2 / w t) :=
+            mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right hsq (hw_pos t).le) (by norm_num)
+        _ = G ^ 2 / (2 * α) * (1 / ((t : ℝ) + 1)) := by
+            dsimp only [w]; field_simp
+    have hH : ∑ t ∈ range (m + 1), 1 / ((t : ℝ) + 1) ≤ 1 + log (m + 1 : ℕ) := by
+      simpa [harmonic] using harmonic_le_one_add_log (m + 1)
+    have hHmul := mul_le_mul_of_nonneg_left hH (by positivity : 0 ≤ G ^ 2 / (2 * α))
+    linarith
 
 end Cslib.MachineLearning.OnlineLearning.OCO

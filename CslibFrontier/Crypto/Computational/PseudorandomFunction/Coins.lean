@@ -214,7 +214,7 @@ theorem isOraclePPT_coinDistinguisher {adversary : OracleDistinguisher}
     unfold padRequest
     polytime
   · obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-    exact (List.length_take_le _ _).trans (length_dropFrame_le request.2)
+    exact (List.length_take_le _ _).trans (length_dropDelimited_le request.2)
 
 /-- **A pseudorandom function gives pseudorandom coins**: the real and ideal coin games are
 indistinguishable for every oracle-PPT adversary, with the same advantage as the forwarded

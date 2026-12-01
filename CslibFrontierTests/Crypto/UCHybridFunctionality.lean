@@ -7,7 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.Commitment
+import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 
@@ -29,9 +29,14 @@ This test suite exercises `UC.HybridFunctionality` on two concrete 2-party witne
    `HybridFunctionality.close_polyBounded` yields polynomial budgets for both `oneCoinResource`
    (`p = 1`, `q = 0`) and `fairCoinResource` (`p = 1`, `q = 1`), and that
    `HybridFunctionality.isQueryBounded_closeReduction` bounds the reduction program.
+   A `C = {0}` variant (`corruptZero`) further confirms mediated resource access through corrupted
+   party activations: `onBackdoor` alone returns only the call count (`0`, giving advantage `0`),
+   whereas the adversary's routed `onInput` activation for corrupted party `0` obtains the private
+   coin value (advancing the backdoor count to `1` and distinguishing `fairCoinResource` from
+   `oneCoinResource` with advantage `1 / 2`).
 2. **Round trip on `UC.fcom`:** converting the 2-party commitment ideal functionality `UC.fcom` from
-   `CslibFrontier.Crypto.Protocols.UC.Commitment` via `IdealFunctionality.toHybrid` and
-   `HybridFunctionality.toMachine` recovers `fcom.toProtocol` definitionally, and a full 2-party
+   `CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment` via `IdealFunctionality.toHybrid`
+   and `HybridFunctionality.toMachine` recovers `fcom.toProtocol` definitionally, and a full 2-party
    commit-and-open execution yields identical output distributions under both.
 -/
 
@@ -217,7 +222,8 @@ theorem eval_exec_coinRelay_grows_state (κ : ℕ) (z : List Bool) :
   simp only [absorbAdversary, relayDummyAdv, dummyAdversary, liftAdversary, Machine.liftRight_id,
     Machine.link_id]
   simp only [Machine.link, queryTwiceAndCheckCount, Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.runFrom_pure, routeCorrupt, zero_notMem_corruptOne, ↓reduceIte, StateT.run_map]
+    Machine.runFrom_pure, routeCorrupt, routeNet, zero_notMem_corruptOne, ↓reduceIte,
+    StateT.run_map]
   simp only [coinRelay, HybridFunctionality.toMachine, ↓reduceIte, ProbOracleComp.sample_pure,
     StateT.run_bind, StateT.run_lift, StateT.run_map, StateT.run_modify, StateT.run_get, pure_bind,
     bind_pure_comp, map_pure, map_bind, bind_map_left, Functor.map_map, decide_true]
@@ -296,6 +302,124 @@ example (κ : ℕ) (z : List Bool) :
         HybridFunctionality.isQueryBounded_closeReduction coinRelay_isBounded
           (dummyAdversary_polyBounded 2 _ _) queryPartyZero_polyBounded corruptOne κ z⟩
 
+/-! #### Corrupted party `0` (`C = {0}`): mediated `onInput` vs `onBackdoor` -/
+
+/-- Corrupted party set `C = {0}`: party `0` (which calls the private coin resource) is corrupted.
+-/
+private abbrev corruptZero : Finset (Fin 2) := {0}
+
+private theorem zero_mem_corruptZero : (0 : Fin 2) ∈ corruptZero := by decide
+
+/-- Environment that only queries `coinRelay`'s backdoor through the dummy adversary and checks
+that it receives the initial call count `0`. -/
+private def advQueryBackdoorOnly :
+    Environment 2 Unit Bool (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool ℕ) :=
+  fun _ _ => do
+    let c ← ProbOracleComp.query
+      (spec := execSpec 2 Unit Bool (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool ℕ))
+      (Sum.inr (Sum.inr ()))
+    return decide (c = Sum.inr 0)
+
+/-- Environment that reads the initial backdoor count (`0`), triggers corrupted party `0`'s
+`onInput` through the dummy adversary's routed network port to obtain the private resource's coin,
+and verifies that the backdoor count advances to `1` while outputting the obtained coin bit. -/
+private def advQueryCorruptZeroAndBackdoor :
+    Environment 2 Unit Bool (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool ℕ) :=
+  fun _ _ => do
+    let c0 ← ProbOracleComp.query
+      (spec := execSpec 2 Unit Bool (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool ℕ))
+      (Sum.inr (Sum.inr ()))
+    let r ← ProbOracleComp.query
+      (spec := execSpec 2 Unit Bool (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool ℕ))
+      (Sum.inr (Sum.inl (0, ())))
+    let c1 ← ProbOracleComp.query
+      (spec := execSpec 2 Unit Bool (RoutedNetQ 2 Unit Unit) (RoutedNetR Bool ℕ))
+      (Sum.inr (Sum.inr ()))
+    return (decide (c0 = Sum.inr 0) && decide (c1 = Sum.inr 1) &&
+      match r with | Sum.inl (some b) => b | _ => false)
+
+private theorem advQueryBackdoorOnlyReduction_eq_pure (κ : ℕ) (z : List Bool) :
+    (routeCorrupt corruptZero (coinRelay.toMachine κ corruptZero)).link
+        (absorbAdversary corruptZero relayDummyAdv advQueryBackdoorOnly κ z) =
+      pure true := by
+  simp only [absorbAdversary, relayDummyAdv, dummyAdversary, liftAdversary, Machine.liftRight_id,
+    Machine.link_id]
+  simp only [Machine.link, advQueryBackdoorOnly, Machine.runFrom_bind, Machine.runFrom_query,
+    Machine.runFrom_pure, routeCorrupt, routeNet, StateT.run_map]
+  simp only [coinRelay, HybridFunctionality.toMachine, ProbOracleComp.sample_pure, StateT.run_map,
+    StateT.run_get, bind_pure_comp, map_pure, decide_true]
+
+private theorem advQueryCorruptZeroReduction_eq_query (κ : ℕ) (z : List Bool) :
+    (routeCorrupt corruptZero (coinRelay.toMachine κ corruptZero)).link
+        (absorbAdversary corruptZero relayDummyAdv advQueryCorruptZeroAndBackdoor κ z) =
+      ProbOracleComp.query (spec := netSpec Unit Bool) () := by
+  simp only [absorbAdversary, relayDummyAdv, dummyAdversary, liftAdversary, Machine.liftRight_id,
+    Machine.link_id]
+  simp only [Machine.link, advQueryCorruptZeroAndBackdoor, Machine.runFrom_bind,
+    Machine.runFrom_query, Machine.runFrom_pure, routeCorrupt, routeNet, zero_mem_corruptZero,
+    ↓reduceIte, StateT.run_map]
+  simp only [coinRelay, HybridFunctionality.toMachine, ↓reduceIte, ProbOracleComp.sample_pure,
+    StateT.run_bind, StateT.run_lift, StateT.run_map, StateT.run_modify, StateT.run_get, pure_bind,
+    bind_pure_comp, map_pure, Functor.map_map, decide_true, Bool.true_and, id_map']
+
+/-- With `C = {0}`, querying `coinRelay`'s backdoor alone only returns the call count `0` without
+accessing the private resource, giving distinguishing advantage `0` between `fairCoinResource` and
+`oneCoinResource`. -/
+theorem eval_exec_coinRelay_corruptZero_backdoorOnly (κ : ℕ) (z : List Bool) :
+    (exec (coinRelay.close fairCoinResource) relayDummyAdv corruptZero
+        advQueryBackdoorOnly κ z).eval = PMF.pure true ∧
+      (exec (coinRelay.close oneCoinResource) relayDummyAdv corruptZero
+        advQueryBackdoorOnly κ z).eval = PMF.pure true ∧
+      UC.advantage (coinRelay.close fairCoinResource) (coinRelay.close oneCoinResource)
+        relayDummyAdv relayDummyAdv corruptZero advQueryBackdoorOnly κ z = 0 := by
+  have hfair : (exec (coinRelay.close fairCoinResource) relayDummyAdv corruptZero
+      advQueryBackdoorOnly κ z).eval = PMF.pure true := by
+    rw [HybridFunctionality.exec_close, advQueryBackdoorOnlyReduction_eq_pure]
+    simp only [Machine.run, Machine.link, fairCoinResource, Machine.runFrom_pure, map_pure,
+      Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_pure,
+      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_const]
+  have hone : (exec (coinRelay.close oneCoinResource) relayDummyAdv corruptZero
+      advQueryBackdoorOnly κ z).eval = PMF.pure true := by
+    rw [HybridFunctionality.exec_close, advQueryBackdoorOnlyReduction_eq_pure]
+    simp only [Machine.run, Machine.link, oneCoinResource, Machine.runFrom_pure, map_pure,
+      Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_pure,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+  refine ⟨hfair, hone, ?_⟩
+  simp only [UC.advantage, hfair, hone, Game.advantage_self]
+
+/-- With `C = {0}`, the adversary's routed `onInput` activation for corrupted party `0` obtains the
+private resource's coin value (advancing the backdoor count from `0` to `1`): it outputs `true`
+with probability `1` against `oneCoinResource`, a uniform bit against `fairCoinResource`, and
+distinguishes them with advantage `1 / 2`. -/
+theorem eval_exec_coinRelay_corruptZero_routedInput (κ : ℕ) (z : List Bool) :
+    (exec (coinRelay.close oneCoinResource) relayDummyAdv corruptZero
+        advQueryCorruptZeroAndBackdoor κ z).eval = PMF.pure true ∧
+      (exec (coinRelay.close fairCoinResource) relayDummyAdv corruptZero
+        advQueryCorruptZeroAndBackdoor κ z).eval = PMF.uniformOfFintype Bool ∧
+      UC.advantage (coinRelay.close fairCoinResource) (coinRelay.close oneCoinResource)
+        relayDummyAdv relayDummyAdv corruptZero advQueryCorruptZeroAndBackdoor κ z = 1 / 2 := by
+  have hone : (exec (coinRelay.close oneCoinResource) relayDummyAdv corruptZero
+      advQueryCorruptZeroAndBackdoor κ z).eval = PMF.pure true := by
+    rw [HybridFunctionality.exec_close, advQueryCorruptZeroReduction_eq_query]
+    simp only [Machine.run, Machine.link, oneCoinResource, Machine.runFrom_query, StateT.run_pure,
+      Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_map,
+      Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
+      PMF.pure_bind, PMF.pure_map]
+  have hfair : (exec (coinRelay.close fairCoinResource) relayDummyAdv corruptZero
+      advQueryCorruptZeroAndBackdoor κ z).eval = PMF.uniformOfFintype Bool := by
+    rw [HybridFunctionality.exec_close, advQueryCorruptZeroReduction_eq_query]
+    simp only [Machine.run, Machine.link, fairCoinResource, Machine.runFrom_query, StateT.lift,
+      StateT.run, Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_map,
+      ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform, bind_pure_comp,
+      Functor.map_map, PMF.bind_const]
+    exact PMF.map_id _
+  refine ⟨hone, hfair, ?_⟩
+  simp only [UC.advantage, hfair, hone, Game.advantage_pure_true]
+  ext
+  simp only [Game.coe_failProbability, PMF.uniformOfFintype_apply, Fintype.card_bool,
+    Nat.cast_ofNat, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+  norm_num
+
 /-! ### Witness 2: Round trip on the 2-party commitment functionality `UC.fcom` -/
 
 /-- Converting `UC.fcom` to a hybrid functionality and back to a machine recovers `fcom.toProtocol`
@@ -366,11 +490,13 @@ theorem eval_exec_fcom_toHybrid_commitAndOpen (b : Bool) (κ : ℕ) (z : List Bo
   have h : (exec fcom.toProtocol fcomDummyAdv ∅ (commitAndOpenEnv b) κ z).eval =
       PMF.pure true := by
     simp only [exec_dummyAdversary, Machine.run, Machine.link, commitAndOpenEnv,
-      Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, corruptRouter,
+      Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, corruptRouter, routeNet,
       Finset.notMem_empty, ↓reduceIte, StateT.run_map]
-    simp only [fcom, IdealFunctionality.toProtocol, CommitmentState.committed, Fin.zero_ne_one.symm,
-      ↓reduceIte, StateT.run, ProbOracleComp.sample_pure, pure_bind, bind_pure_comp, Bool.and_self,
-      decide_true, map_pure, Machine.closeProgram_pure, ProbComp.eval_pure]
+    simp only [fcom, IdealFunctionality.toProtocol, CommitmentState.committed,
+      CommitmentState.receiverView, CommitmentState.applyDeliverCommit,
+      CommitmentState.applyDeliverOpen, Fin.zero_ne_one.symm, ↓reduceIte, StateT.run,
+      ProbOracleComp.sample_pure, pure_bind, bind_pure_comp, Bool.and_self, decide_true, map_pure,
+      Machine.closeProgram_pure, ProbComp.eval_pure]
   exact ⟨by simpa only [IdealFunctionality.toHybrid_toMachine] using h, h⟩
 
 end CslibFrontierTests.Crypto.UCHybridFunctionality

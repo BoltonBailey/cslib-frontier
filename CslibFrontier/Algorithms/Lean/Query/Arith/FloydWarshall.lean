@@ -53,7 +53,7 @@ variable {S : Type}
 multiplication `D i k * D k j` (an addition of weights) and one addition (a comparison). -/
 @[expose] def fwRound {n : ℕ} (D : Matrix (Fin n) (Fin n) S) (k : Fin n) :
     FreeM (ArithQuery S) (Matrix (Fin n) (Fin n) S) :=
-  FreeM.tabulateMatrix n fun i j => do
+  FreeM.tabulateMatrix n n fun i j => do
     let t ← ArithQuery.doMul (D i k) (D k j)
     ArithQuery.doAdd (D i j) t
 

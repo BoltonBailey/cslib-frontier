@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
+public import Cslib.Computability.Encoding.Basic
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -19,9 +20,11 @@ followed by its second component. It has the capabilities of `Turing.MultiTapeTM
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.encFramed`: an encoding with every encoded value framed.
+* `Cslib.Encoding.encDelimited`: an encoding with every encoded value framed.
 * `Turing.MultiTapeTM.encPair`: the framed encoding of pairs.
 -/
+
+attribute [simp low] Cslib.Encoding.encDelimited_apply Cslib.Encoding.encProd_apply
 
 namespace Turing.MultiTapeTM
 
@@ -29,29 +32,25 @@ universe u v
 
 variable {α : Type u} {β : Type v}
 
-/-- `enc` with every encoded value framed. -/
-@[expose] public def encFramed (enc : α ↪ List Bool) : α ↪ List Bool :=
-  ⟨fun a => frame (enc a), fun _ _ h => enc.injective (frame_injective h)⟩
+export Cslib.Encoding (encDelimited)
 
 /-- Pairs encoded as the framed first component followed by the second component. -/
-@[expose] public def encPair (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) :
-    α × β ↪ List Bool :=
-  ⟨fun p => frame (enc₁ p.1) ++ enc₂ p.2, fun _ _ h =>
-    Prod.ext (enc₁.injective (frame_append_inj h).1) (enc₂.injective (frame_append_inj h).2)⟩
+public abbrev encPair (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) : α × β ↪ List Bool :=
+  Cslib.Encoding.encProd enc₁ enc₂
 
-@[simp]
-public lemma encFramed_apply (enc : α ↪ List Bool) (a : α) : encFramed enc a = frame (enc a) :=
-  rfl
+@[simp, nolint simpNF]
+public lemma encDelimited_apply (enc : α ↪ List Bool) (a : α) :
+    encDelimited enc a = frame (enc a) := rfl
 
 variable {enc₁ : α ↪ List Bool} {enc₂ : β ↪ List Bool}
 
-@[simp]
+@[simp, nolint simpNF]
 public lemma encPair_apply (p : α × β) : encPair enc₁ enc₂ p = frame (enc₁ p.1) ++ enc₂ p.2 :=
   rfl
 
 public lemma length_encPair (p : α × β) :
-    (encPair enc₁ enc₂ p).length = 2 * (enc₁ p.1).length + 1 + (enc₂ p.2).length := by
-  simp
+    (encPair enc₁ enc₂ p).length = 2 * (enc₁ p.1).length + 1 + (enc₂ p.2).length :=
+  Cslib.Encoding.length_encProd enc₁ enc₂ p
 
 public lemma length_le_encPair_left (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) (p : α × β) :
     (enc₁ p.1).length ≤ (encPair enc₁ enc₂ p).length := by
@@ -62,8 +61,8 @@ public lemma length_le_encPair_right (enc₁ : α ↪ List Bool) (enc₂ : β �
   rw [length_encPair]; omega
 
 public instance : PairEncoding enc₁ enc₂ (encPair enc₁ enc₂) where
-  fst := .of_unframe fun p => by simp
-  snd := .of_dropFrame fun p => by simp
+  fst := .of_undelimit fun p => by simp
+  snd := .of_dropDelimited fun p => by simp
   pair := fun {_ encIn f g t s} hf hg => by
     obtain ⟨c₁, k₁, Q₁, _, tm₁, h₁⟩ := Internal.NormalForm.bigO
       (show ComputableInBigO f encIn enc₁ t s from
@@ -73,7 +72,7 @@ public instance : PairEncoding enc₁ enc₂ (encPair enc₁ enc₂) where
         ⟨1, hg.mono (fun _ => by omega) (fun _ => by omega)⟩)
     obtain ⟨c₀, k₀, Q₀, _, tm₀, h₀⟩ := Internal.NormalForm.linear
       (ComputableInDegree.of_frame (f := id)
-        (encIn := enc₁) (encMid := encFramed enc₁) fun _ => rfl)
+        (encIn := enc₁) (encMid := encDelimited enc₁) fun _ => rfl)
     let overhead := 6 * max k₁ k₀ + 20 + 2 * max (max k₁ k₀ + 2) k₂
     let ct := c₁ + c₂ + (c₀ + 4) * c₁ + c₀ + 9
     let cs := c₁ + c₂ + c₀ + 5 + overhead

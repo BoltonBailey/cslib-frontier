@@ -92,11 +92,7 @@ theorem CNF.evalOne_flatMap_eq_true_iff {ι : Type*} (σ : V → Bool) (l : List
 /-- Clause exact-one evaluation depends only on the variables occurring in it. -/
 theorem Clause.evalOne_congr {σ τ : V → Bool} {c : Clause V}
     (h : ∀ l ∈ c, σ l.1 = τ l.1) : c.evalOne σ = c.evalOne τ := by
-  unfold Clause.evalOne
-  congr 1
-  apply List.countP_congr
-  intro l hl
-  simp only [Literal.eval, h l hl]
+  exact congrArg (· == 1) (List.countP_congr fun l hl => by simp only [Literal.eval, h l hl])
 
 /-- Formula exact-one evaluation depends only on its variables. -/
 theorem CNF.evalOne_congr {σ τ : V → Bool} {φ : CNF V}
@@ -124,6 +120,18 @@ def Clause.atMostOneOccurrences : Clause V → CNF V
   | l :: c => c.map (fun k => [Std.Sat.Literal.negate l, Std.Sat.Literal.negate k]) ++
       atMostOneOccurrences c
 
+/-- Enumerate each later literal position after its first position. -/
+theorem Clause.atMostOneOccurrences_eq_flatMap (c : Clause V) :
+    c.atMostOneOccurrences = c.zipIdx.flatMap fun p =>
+      (c.drop (p.2 + 1)).map fun l => [Std.Sat.Literal.negate p.1, Std.Sat.Literal.negate l] := by
+  induction c with
+  | nil => rfl
+  | cons l c ih =>
+    simp only [Clause.atMostOneOccurrences, List.zipIdx_cons', List.flatMap_cons,
+      List.flatMap_map, List.drop_succ_cons, List.drop_zero]
+    rw [ih]
+    rfl
+
 /-- Express exact-one clause semantics with ordinary clauses and no new variables. -/
 def Clause.oneEncoding (c : Clause V) : CNF V := [c] ++ c.atMostOneOccurrences
 
@@ -136,11 +144,9 @@ theorem Clause.eval_atMostOneOccurrences (σ : V → Bool) (c : Clause V) :
   induction c with
   | nil => simp [Clause.atMostOneOccurrences]
   | cons l c ih =>
-    have head (l : Literal V) :
-        CNF.eval σ (c.map fun k => [Std.Sat.Literal.negate l, Std.Sat.Literal.negate k]) =
-          true ↔ (Literal.eval σ l = true → c.countP (Literal.eval σ) = 0) := by
-      cases h : Literal.eval σ l <;>
-        simp [CNF.eval, Clause.eval, List.countP_eq_zero, h]
+    have head : CNF.eval σ (c.map fun k => [Std.Sat.Literal.negate l, Std.Sat.Literal.negate k]) =
+        true ↔ (Literal.eval σ l = true → c.countP (Literal.eval σ) = 0) := by
+      cases h : Literal.eval σ l <;> simp [CNF.eval, Clause.eval, List.countP_eq_zero, h]
     rw [Clause.atMostOneOccurrences, CNF.eval_append, Bool.and_eq_true, head, ih]
     cases h : Literal.eval σ l <;>
       simp only [List.countP_cons, h, Bool.false_eq_true, ↓reduceIte,
@@ -188,21 +194,13 @@ theorem Clause.fst_mem_of_mem_atMostOneOccurrences {c : Clause V} {d : Clause V}
 /-- The encoding has exactly the variables of the source, irrespective of repetitions. -/
 theorem CNF.mem_vars_oneEncoding {φ : CNF V} {v : V} :
     v ∈ φ.oneEncoding.vars ↔ v ∈ φ.vars := by
-  constructor
-  · intro hv
-    obtain ⟨d, hd, b, hl⟩ := CNF.mem_vars.mp hv
-    obtain ⟨c, hc, hd⟩ := List.mem_flatMap.mp hd
-    rcases List.mem_append.mp hd with hd | hd
-    · have hd' : d = c := List.mem_singleton.mp hd
-      subst d
-      exact CNF.mem_vars.mpr ⟨c, hc, b, hl⟩
-    · obtain ⟨k, hk, he⟩ := Clause.fst_mem_of_mem_atMostOneOccurrences hd hl
-      have hk' : (v, k.2) = k := Prod.ext he rfl
-      exact CNF.mem_vars.mpr ⟨c, hc, k.2, hk'.symm ▸ hk⟩
-  · intro hv
-    obtain ⟨c, hc, b, hl⟩ := CNF.mem_vars.mp hv
-    exact CNF.mem_vars.mpr ⟨c, List.mem_flatMap.mpr
-      ⟨c, hc, List.mem_append.mpr (Or.inl (List.mem_singleton_self _))⟩, b, hl⟩
+  simp only [CNF.mem_vars, CNF.oneEncoding, List.mem_flatMap, Clause.oneEncoding, List.mem_append,
+    List.mem_singleton]
+  refine ⟨?_, fun ⟨c, hc, b, hl⟩ => ⟨c, ⟨c, hc, .inl rfl⟩, b, hl⟩⟩
+  rintro ⟨d, ⟨c, hc, hd | hd⟩, b, hl⟩
+  · exact ⟨c, hc, b, hd ▸ hl⟩
+  · obtain ⟨k, hk, he⟩ := Clause.fst_mem_of_mem_atMostOneOccurrences hd hl
+    exact ⟨c, hc, k.2, (Prod.ext he rfl : (v, k.2) = k) ▸ hk⟩
 
 /-- The pair encoding commutes with renaming variables. -/
 theorem Clause.atMostOneOccurrences_relabel (f : V → W) (c : Clause V) :

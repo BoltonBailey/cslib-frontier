@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+public import CslibFrontier.Foundations.Data.BitString.Sign.CharTwo
 public import CslibFrontier.Foundations.LinearAlgebra.ImageSparsification
 public import Mathlib.Algebra.CharP.Two
 public import Mathlib.Algebra.Ring.BooleanRing
@@ -25,7 +26,6 @@ accepting sets will later be sparsified.
 
 ## Main results
 
-* `Cslib.BitString.bitVal_xor_of_char_two`: XOR becomes addition in characteristic two.
 * `Cslib.BitString.monomial_add`: the squarefree expansion of a monomial at a sum.
 * `Cslib.BitString.hasSliceDecomposition_add`: low-degree spaces satisfy the general pullback
   criterion for image sparsification.
@@ -49,11 +49,6 @@ section CommRing
 
 variable [CommRing K] [CharP K 2]
 
-/-- Reading bits in characteristic two takes XOR to addition. -/
-theorem bitVal_xor_of_char_two (a b : Bool) :
-    bitVal K (a ^^ b) = bitVal K a + bitVal K b := by
-  cases a <;> cases b <;> simp [CharTwo.add_self_eq_zero]
-
 /-- Expanding a squarefree monomial at a sum partitions its coordinates between the inputs. -/
 theorem monomial_add [DecidableEq ι] (S : Finset ι) (x y : ι → Bool) :
     monomial K S (x + y) =
@@ -71,7 +66,7 @@ theorem hasSliceDecomposition_add (p q : ℕ) :
     HasSliceDecomposition (fun x y : ι → Bool => x + y)
       (lowDegree K ι p) (lowDegree K ι q) (lowDegree K ι (p + q + 1)) := by
   classical
-  have hrange : Set.range (fun S : {S : Finset ι // #S ≤ p + q + 1} => monomial K S.1) =
+  have hrange : Set.range (fun S : {S : Finset ι // #S ≤ p + q + 1} => monomial K S.val) =
       monomial K '' {S | #S ≤ p + q + 1} := by
     ext f
     simp
@@ -79,8 +74,8 @@ theorem hasSliceDecomposition_add (p q : ℕ) :
   rw [← hrange]
   apply hasSliceDecomposition_span
   intro S
-  have hexpand : (fun x y : ι → Bool => monomial K S.1 (x + y)) =
-      ∑ T ∈ S.1.powerset, (fun x y => monomial K T x * monomial K (S.1 \ T) y) := by
+  have hexpand : (fun x y : ι → Bool => monomial K S.val (x + y)) =
+      ∑ T ∈ S.val.powerset, (fun x y => monomial K T x * monomial K (S.val \ T) y) := by
     funext x y
     simp only [Finset.sum_apply, monomial_add]
   rw [hexpand]
@@ -88,9 +83,9 @@ theorem hasSliceDecomposition_add (p q : ℕ) :
   intro T hT
   by_cases hsmall : #T ≤ p
   · exact mul_mem_sliceSpace_left _ (monomial_mem_lowDegree hsmall) _
-  · have hsub : T ⊆ S.1 := mem_powerset.mp hT
+  · have hsub : T ⊆ S.val := mem_powerset.mp hT
     have hcard := card_sdiff_add_card_eq_card hsub
-    have hdegree := S.2
+    have hdegree := S.property
     exact mul_mem_sliceSpace_right _ _ (monomial_mem_lowDegree (by omega))
 
 end Cslib.BitString

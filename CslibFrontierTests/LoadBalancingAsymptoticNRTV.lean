@@ -81,14 +81,14 @@ example : (relatedPureLower 3).toCostGame.IsPureNash (relatedPureLowerNE 3) ∧
   norm_num [relatedPureLowerTierCount, Nat.factorial]
 
 /-- Arbitrary-`m` Theorem 20.9 witness at the exact threshold `m = 13` and at a padded machine
-count `m = 20` (between `M_2 = 13` and `M_3 = 79`). -/
-example : ∃ (n : ℕ) (G : LoadBalancingGame (Fin n) (Fin 13)) (A : Fin n → Fin 13),
+count `m = 20` (between `M_2 = 13` and `M_3 = 79`), including `n ≤ m`. -/
+example : ∃ (n : ℕ) (_ : n ≤ 13) (G : LoadBalancingGame (Fin n) (Fin 13)) (A : Fin n → Fin 13),
     G.toCostGame.IsPureNash A ∧
     0 < G.optMakespan ∧
     (1 / 5 : ℝ) * (Real.log 13 / Real.log (Real.log 13)) * G.optMakespan ≤ G.makespan A := by
   simpa using exists_relatedPureNash_makespan_ge_log_div_log_log (m := 13) (by omega)
 
-example : ∃ (n : ℕ) (G : LoadBalancingGame (Fin n) (Fin 20)) (A : Fin n → Fin 20),
+example : ∃ (n : ℕ) (_ : n ≤ 20) (G : LoadBalancingGame (Fin n) (Fin 20)) (A : Fin n → Fin 20),
     G.toCostGame.IsPureNash A ∧
     0 < G.optMakespan ∧
     (1 / 5 : ℝ) * (Real.log 20 / Real.log (Real.log 20)) * G.optMakespan ≤ G.makespan A := by

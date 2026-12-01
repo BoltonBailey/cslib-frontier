@@ -132,7 +132,7 @@ zero label of colour `τ`, the rows `u (c - τ) - u (-τ)` of the non-zero colou
 `-u (-τ)` added to every row, which makes the row of colour `0` zero. -/
 def reduceRows {m : ℕ} {L : Type} [AddCommGroup L] (u : ZMod m → L) (τ : ZMod m) :
     ({c : ZMod m // c ≠ 0} → L) × L :=
-  (fun c => u (c.1 - τ) - u (-τ), -u (-τ))
+  (fun c => u (c.val - τ) - u (-τ), -u (-τ))
 
 /-- Reading the row of the colour of the label of value `v` and subtracting the part `h` of
 `u v` gives the reduced label plus the rest of `u v`. -/
@@ -582,8 +582,7 @@ theorem interpret_reduceM (f : (q : T × CCRInput μ ℓ) → Label μ ℓ q.2.t
       pure (reduceWith f H tw k C A V) := by
   induction C generalizing k with
   | output outs => exact OracleComp.interpret_pure _ _
-  | add args next ih => exact ih _ _ _
-  | mul c a next ih => exact ih _ _ _
+  | add args next ih | mul c a next ih => exact ih _ _ _
   | proj a φ next ih =>
     simp only [reduceM, reduceWith, OracleComp.interpret_bind, interpret_queryRows,
       Finset.mem_toList, Finset.mem_univ, ite_true, pure_bind, ih, OracleComp.interpret_pure]
@@ -599,11 +598,7 @@ theorem reduceWith_congr {f g : (q : T × CCRInput μ ℓ) → Label μ ℓ q.2.
     reduceWith f H tw k C A V = reduceWith g H tw k C A V := by
   induction C generalizing k with
   | output outs => rfl
-  | add args next ih =>
-    refine ih (k + 1) _ _ fun n h₁ h₂ r => hfg n (by omega) ?_ r
-    simp only [MixedModulusCircuit.size]
-    omega
-  | mul c a next ih =>
+  | add args next ih | mul c a next ih =>
     refine ih (k + 1) _ _ fun n h₁ h₂ r => hfg n (by omega) ?_ r
     simp only [MixedModulusCircuit.size]
     omega
@@ -630,19 +625,19 @@ private theorem map_reduceRows_uniformOfFintype {m : ℕ} [NeZero m] {L : Type} 
   apply Cslib.Probability.PMF.uniformOfFintype_map_of_shift
   intro c
   let w : ZMod m → L := fun x => row c (x + τ) - row c (v + τ)
-  refine ⟨Equiv.addRight fun x : {x : ZMod m // x ≠ v} => w x.1, fun o => funext fun c' => ?_⟩
+  refine ⟨Equiv.addRight fun x : {x : ZMod m // x ≠ v} => w x.val, fun o => funext fun c' => ?_⟩
   have hext : ∀ y,
-      (if hy : y = v then h else (o + fun x : {x : ZMod m // x ≠ v} => w x.1) ⟨y, hy⟩) =
+      (if hy : y = v then h else (o + fun x : {x : ZMod m // x ≠ v} => w x.val) ⟨y, hy⟩) =
       (if hy : y = v then h else o ⟨y, hy⟩) + w y := by
     intro y
     by_cases hy : y = v
     · subst hy
       simp [w]
     · simp [hy]
-  have hc' : row c c'.1 = c c' := by simp [row, c'.2]
+  have hc' : row c c'.val = c c' := by simp [row, c'.property]
   have h0 : row c 0 = 0 := by simp [row]
   change (reduceRows (fun y => if hy : y = v then h
-      else (o + fun x : {x : ZMod m // x ≠ v} => w x.1) ⟨y, hy⟩) τ).1 c' =
+      else (o + fun x : {x : ZMod m // x ≠ v} => w x.val) ⟨y, hy⟩) τ).1 c' =
     (reduceRows (fun y => if hy : y = v then h else o ⟨y, hy⟩) τ).1 c' + c c'
   rw [funext hext]
   simp only [reduceRows, w, sub_add_cancel, neg_add_cancel, hc', h0]
@@ -663,11 +658,7 @@ theorem bind_reduceWith_uniformOfFintype [Fintype T] [DecidableEq T] {β : Type}
   | output outs =>
     simp only [reduceWith, evaluate, PMF.bind_const]
     exact (PMF.bind_const _ _).symm
-  | add args next ih =>
-    refine ih (k + 1) _ _ (htw.mono fun n hn => ?_) κ
-    simp only [Set.mem_Ico, MixedModulusCircuit.size] at hn ⊢
-    omega
-  | mul c a next ih =>
+  | add args next ih | mul c a next ih =>
     refine ih (k + 1) _ _ (htw.mono fun n hn => ?_) κ
     simp only [Set.mem_Ico, MixedModulusCircuit.size] at hn ⊢
     omega
@@ -675,7 +666,8 @@ theorem bind_reduceWith_uniformOfFintype [Fintype T] [DecidableEq T] {β : Type}
     let t := tw k
     let W := A.get a
     let v := V.get a
-    let pt : {x : ZMod (μ i) // x ≠ v} → CCRInput μ ℓ := fun x => ⟨i, j, W, x.1 - v, φ x.1 - φ v⟩
+    let pt : {x : ZMod (μ i) // x ≠ v} → CCRInput μ ℓ := fun x =>
+      ⟨i, j, W, x.val - v, φ x.val - φ v⟩
     let G : CCRTable μ ℓ → ({c : ZMod (μ i) // c ≠ 0} → Label μ ℓ j) × Label μ ℓ j :=
       fun s => reduceRows (rowsWith (fun q => s q.2) H t W v φ) (W.2 - v)
     let Φ : ({c : ZMod (μ i) // c ≠ 0} → Label μ ℓ j) → PMF β := fun R =>
@@ -894,13 +886,7 @@ private theorem goodQueries_reduceM [∀ i, NeZero (μ i)] (H : MixedModulusHash
   | output outs =>
     obtain ⟨rfl, -⟩ := h
     simp [GoodQueries]
-  | add args next ih =>
-    obtain ⟨h₁, h₂⟩ := ih (k + 1) _ _ (htw.mono fun n hn => by
-      simp only [Set.mem_Ico, MixedModulusCircuit.size] at hn ⊢; omega) h
-    refine ⟨fun q hq => ?_, h₂⟩
-    obtain ⟨ha, m, hm₁, hm₂, hm⟩ := h₁ q hq
-    exact ⟨ha, m, by omega, by simp only [MixedModulusCircuit.size]; omega, hm⟩
-  | mul c a next ih =>
+  | add args next ih | mul c a next ih =>
     obtain ⟨h₁, h₂⟩ := ih (k + 1) _ _ (htw.mono fun n hn => by
       simp only [Set.mem_Ico, MixedModulusCircuit.size] at hn ⊢; omega) h
     refine ⟨fun q hq => ?_, h₂⟩

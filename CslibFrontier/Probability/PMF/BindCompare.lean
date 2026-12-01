@@ -8,6 +8,7 @@ module
 -- upstream: candidate (addition to `Cslib/Probability/PMF.lean`)
 
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Comparing two-stage experiments at one outcome
@@ -19,7 +20,8 @@ pairs on the support with `bind_apply_add_eq_on_support`. Continuations that agr
 from one exceptional first-stage result differ by at most `ε` plus that result's probability
 (`bind_apply_le_add_of_ne`). Stateful experiments whose first stages agree on good states, and
 whose continuations agree on good states and keep bad states bad, give good outcomes equal
-probability (`bind_apply_eq_of_good`).
+probability (`bind_apply_eq_of_good`). A sampler that keeps the first draw on an event and
+otherwise resamples from its conditional law has that law (`bind_pure_or_resample_eq`).
 
 The one-sided bounds, where the continuations need only be compared on the support, are in
 `CslibFrontier.Probability.PMF.Bind`.
@@ -33,6 +35,7 @@ The one-sided bounds, where the continuations need only be compared on the suppo
   result.
 * `Cslib.Probability.PMF.bind_apply_eq_of_good`: stateful experiments that agree until a bad
   state.
+* `Cslib.Probability.PMF.bind_pure_or_resample_eq`: keep a successful draw or resample.
 -/
 
 public section
@@ -48,8 +51,8 @@ theorem bind_apply_add_of_forall {α β : Type*} (μ : PMF α) {f g h : α → P
     μ.bind f b + μ.bind g b = μ.bind h b + c := by
   simp only [PMF.bind_apply]
   rw [← tsum_add]
-  simp_rw [← mul_add, hfg, mul_add]
-  rw [tsum_add, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  simp_rw [← mul_add, hfg]
+  simpa only [one_mul] using tsum_mul_affine μ (fun a => h a b) 1 c
 
 -- Moved from `CslibFrontier/Crypto/Computational/Encryption/CCA.lean`, where it was
 -- `Cslib.Crypto.Encryption.bind_apply_add_eq_of_support`.
@@ -59,11 +62,8 @@ theorem bind_apply_add_eq_on_support {α β : Type*} {p : PMF α}
     {f₁ f₂ g₁ g₂ : α → PMF β} {b : β}
     (h : ∀ a ∈ p.support, f₁ a b + g₂ a b = f₂ a b + g₁ a b) :
     p.bind f₁ b + p.bind g₂ b = p.bind f₂ b + p.bind g₁ b := by
-  simp only [PMF.bind_apply, ← tsum_add]
-  refine tsum_congr fun a => ?_
-  by_cases ha : a ∈ p.support
-  · rw [← mul_add, ← mul_add, h a ha]
-  · simp [(PMF.apply_eq_zero_iff p a).mpr ha]
+  simp only [PMF.bind_apply, ← tsum_add, ← mul_add]
+  exact tsum_mul_congr_support p h
 
 -- Moved from `CslibFrontier/Crypto/Computational/WeakPRF.lean` (Karn Seth), where it was private.
 /-- Pointwise bounds away from one exceptional first-stage result bound a two-stage experiment,
@@ -86,8 +86,7 @@ theorem bind_apply_le_add_of_ne {T β : Type*} (μ : PMF T) (F G : T → PMF β)
       ≤ ∑' t, (μ t * G t b + μ t * ε + if t = bad then μ bad else 0) :=
         tsum_le_tsum hpoint
     _ = ∑' t, μ t * G t b + ε + μ bad := by
-        rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
-          tsum_ite_eq]
+        rw [tsum_add, tsum_add, tsum_mul_const, tsum_ite_eq]
 
 -- Moved from `CslibFrontier/Crypto/Protocols/KEM/FujisakiOkamoto/NotBot/Challenge.lean`, where it
 -- was private.
@@ -105,5 +104,27 @@ theorem bind_apply_eq_of_good {α β σ : Type*} {bad : σ → Prop} {p₁ p₂ 
   · rw [(PMF.apply_eq_zero_iff _ _).mpr fun hm => hy (h₁ x hx y hm),
       (PMF.apply_eq_zero_iff _ _).mpr fun hm => hy (h₂ x hx y hm), mul_zero, mul_zero]
   · rw [hp x hx, hf x hx y hy]
+
+/-- If the masses of `p` on `s` are a common multiple of the masses of `q`, then drawing from
+`p`, keeping a draw in `s`, and otherwise drawing from `q` gives exactly `q`. -/
+theorem bind_pure_or_resample_eq {α : Type*} {p q : PMF α} (s : Set α) [DecidablePred (· ∈ s)]
+    {c : ℝ≥0∞} (h : ∀ a, s.indicator p a = c * q a) :
+    p.bind (fun a => if a ∈ s then PMF.pure a else q) = q := by
+  classical
+  have hsum : ∑' a, s.indicator p a = c := by
+    simp only [h, ENNReal.tsum_mul_left, q.tsum_coe, mul_one]
+  have hmass : c + ∑' a, sᶜ.indicator p a = 1 := by
+    rw [← hsum, ← tsum_add, ← p.tsum_coe]
+    exact tsum_congr fun a => by by_cases ha : a ∈ s <;> simp [ha]
+  ext b
+  have hterm (a : α) :
+      p a * (if a ∈ s then PMF.pure a else q) b =
+        (if b = a then s.indicator p a else 0) + sᶜ.indicator p a * q b := by
+    by_cases ha : a ∈ s
+    · by_cases hba : b = a <;> simp [ha, hba, PMF.pure_apply]
+    · simp [ha]
+  rw [PMF.bind_apply]
+  simp only [hterm, tsum_add, tsum_ite_eq', ENNReal.tsum_mul_right, h, ← add_mul, hmass,
+    one_mul]
 
 end Cslib.Probability.PMF

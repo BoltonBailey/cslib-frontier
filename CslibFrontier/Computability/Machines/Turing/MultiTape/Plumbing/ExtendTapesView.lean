@@ -44,6 +44,13 @@ def viewCfg (e : Fin k ↪ Fin k') (cfg : Cfg k' Symbol State input) : Cfg k Sym
   ⟨cfg.state, cfg.inputPos, fun j => cfg.workTapes (e j), fun j => cfg.workTapePos (e j),
     cfg.output⟩
 
+/-- Viewing an embedded configuration on its selected tapes recovers that configuration. -/
+theorem viewCfg_embed (e : Fin k ↪ Fin k') (cfg : Cfg k Symbol State input)
+    (tapes : Fin k' → ℤ → Option Symbol) (heads : Fin k' → ℤ) :
+    viewCfg e (embed e cfg tapes heads) = cfg :=
+  Cfg.ext rfl rfl (funext (embed_workTapes_embed e cfg tapes heads))
+    (funext (embed_workTapePos_embed e cfg tapes heads)) rfl
+
 /-- A configuration is its view through `e`, placed back on the tapes `e j`. -/
 theorem embed_viewCfg (e : Fin k ↪ Fin k') (cfg : Cfg k' Symbol State input) :
     embed e (viewCfg e cfg) cfg.workTapes cfg.workTapePos = cfg := by

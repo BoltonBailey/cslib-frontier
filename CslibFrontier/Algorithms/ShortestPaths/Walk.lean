@@ -13,6 +13,8 @@ public import CslibFrontier.Foundations.Data.List.Last
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.LinearAlgebra.Matrix.Defs
 public import Mathlib.Order.Bounds.Defs
+import CslibFrontier.Foundations.Data.List.Append
+import Mathlib.Data.List.Duplicate
 import Mathlib.Order.Bounds.Basic
 
 /-!
@@ -108,21 +110,22 @@ variable {W : Matrix V V (MinTropical R)}
 
 /-- A walk that revisits a vertex contains a closed subwalk: the walk from `i` along `l` splits
 as a prefix `p` ending at `u`, a nonempty closed walk `c` at `u`, and a suffix `s`. -/
-private theorem exists_split_of_not_nodup :
-    ∀ (i : V) (l : List V), ¬ (i :: l).Nodup →
-      ∃ (u : V) (p c s : List V), l = p ++ c ++ s ∧ p.getLastD i = u ∧ c ≠ [] ∧
-        c.getLastD u = u
-  | i, [], h => absurd (List.nodup_singleton i) h
-  | i, v :: l, h => by
-    rw [List.nodup_cons] at h
-    by_cases hi : i ∈ v :: l
-    · obtain ⟨s, t, hst⟩ := List.append_of_mem hi
-      refine ⟨i, [], s ++ [i], t, by simp [hst], rfl, by simp, ?_⟩
-      rw [List.getLastD_append]
-      rfl
-    · obtain ⟨u, p, c, s, rfl, hp, hc, hcu⟩ :=
-        exists_split_of_not_nodup v l (fun hn => h ⟨hi, hn⟩)
-      exact ⟨u, v :: p, c, s, rfl, by rw [List.getLastD_cons, hp], hc, hcu⟩
+private theorem exists_split_of_not_nodup (i : V) (l : List V) (h : ¬ (i :: l).Nodup) :
+    ∃ (u : V) (p c s : List V), l = p ++ c ++ s ∧ p.getLastD i = u ∧ c ≠ [] ∧
+      c.getLastD u = u := by
+  obtain ⟨u, hu⟩ := List.exists_duplicate_iff_not_nodup.mpr h
+  obtain ⟨p, c, s, hsplit⟩ :=
+    (List.duplicate_iff_sublist.mp hu).exists_eq_append_cons_append_cons
+  have hlast (xs : List V) (v : V) : (xs ++ [u]).getLastD v = u := by
+    rw [List.getLastD_append]
+    rfl
+  cases p with
+  | nil =>
+    obtain ⟨rfl, rfl⟩ := List.cons.inj hsplit
+    exact ⟨_, [], c ++ [_], s, by simp [List.append_assoc], rfl, by simp, hlast c _⟩
+  | cons j p =>
+    obtain ⟨rfl, rfl⟩ := List.cons.inj hsplit
+    exact ⟨u, p ++ [u], c ++ [u], s, by simp [List.append_assoc], hlast p _, by simp, hlast c u⟩
 
 /-- Cutting a closed subwalk `c` out of a walk `p ++ c ++ s`. -/
 private theorem walkWeight_split {i u : V} {p c s : List V} (hp : p.getLastD i = u)
@@ -140,14 +143,15 @@ same endpoints, no repeated vertex and no larger weight. -/
 theorem exists_nodup_walk (hW : NoNegCycle W) (i : V) (l : List V) :
     ∃ l' : List V, (i :: l').Nodup ∧ l'.getLastD i = l.getLastD i ∧
       walkWeight W i l' ≤ walkWeight W i l := by
-  induction hn : l.length using Nat.strong_induction_on generalizing l with
-  | _ n ih =>
+  induction l using (_root_.measure List.length).wf.induction with
+  | h l ih =>
     by_cases hnd : (i :: l).Nodup
     · exact ⟨l, hnd, rfl, le_rfl⟩
     · obtain ⟨u, p, c, s, rfl, hp, hc, hcu⟩ := exists_split_of_not_nodup i l hnd
       have hcpos : 0 < c.length := List.length_pos_iff.2 hc
       obtain ⟨l', hnd', hlast, hw⟩ :=
-        ih (p ++ s).length (by simp only [List.length_append] at hn ⊢; omega) (p ++ s) rfl
+        ih (p ++ s) (show (p ++ s).length < (p ++ c ++ s).length by
+          simp only [List.length_append]; omega)
       refine ⟨l', hnd', by rw [hlast, getLastD_split hp hcu], hw.trans ?_⟩
       rw [walkWeight_split hp hcu]
       exact le_mul_of_one_le_right' (hW u c hcu)
@@ -157,25 +161,25 @@ theorem noNegCycle_of_forall_length_le [Fintype V]
     (h : ∀ (i : V) (l : List V), l.length ≤ Fintype.card V → l.getLastD i = i →
       1 ≤ walkWeight W i l) : NoNegCycle W := by
   intro i l hl
-  induction hn : l.length using Nat.strong_induction_on generalizing i l with
-  | _ n ih =>
+  induction l using (_root_.measure List.length).wf.induction generalizing i with
+  | h l ih =>
     by_cases hnd : l.Nodup
-    · exact h i l (hn ▸ hnd.length_le_card) hl
-    · obtain ⟨v, l', rfl⟩ : ∃ v l', l = v :: l' := by
-        cases l with
-        | nil => exact absurd List.nodup_nil hnd
-        | cons v l' => exact ⟨v, l', rfl⟩
-      obtain ⟨u, p, c, s, hl', hp, hc, hcu⟩ := exists_split_of_not_nodup v l' hnd
-      have hsplit : v :: l' = (v :: p) ++ c ++ s := by rw [hl']; rfl
+    · exact h i l hnd.length_le_card hl
+    · rcases l with _ | ⟨v, l'⟩
+      · exact absurd List.nodup_nil hnd
+      obtain ⟨u, p, c, s, rfl, hp, hc, hcu⟩ := exists_split_of_not_nodup v l' hnd
       have hp' : (v :: p).getLastD i = u := by rw [List.getLastD_cons, hp]
-      rw [hsplit] at hl hn ⊢
+      change ((v :: p) ++ c ++ s).getLastD i = i at hl
+      change 1 ≤ walkWeight W i ((v :: p) ++ c ++ s)
       have hcpos : 0 < c.length := List.length_pos_iff.2 hc
-      have h1 := ih ((v :: p) ++ s).length (by simp only [List.length_append] at hn ⊢; omega) i _
-        (by rw [← getLastD_split hp' hcu, hl]) rfl
-      have h2 := ih c.length
-        (by simp only [List.length_append, List.length_cons] at hn; omega) u c hcu rfl
       rw [walkWeight_split hp' hcu]
-      exact one_le_mul h1 h2
+      have hshort : ((v :: p) ++ s).length < ((v :: p) ++ c ++ s).length := by
+        simp only [List.length_append]; omega
+      have hcycle : c.length < ((v :: p) ++ c ++ s).length := by
+        simp only [List.length_append, List.length_cons]; omega
+      exact one_le_mul
+        (ih ((v :: p) ++ s) hshort i (by rw [← getLastD_split hp' hcu, hl]))
+        (ih c hcycle u hcu)
 
 /-- Relabelling the vertices preserves the absence of negative cycles. -/
 theorem NoNegCycle.submatrix {U : Type*} (hW : NoNegCycle W) (e : U ≃ V) :
@@ -203,18 +207,11 @@ theorem isShortestDistances_of_sound_complete {D : Matrix V V (MinTropical R)}
     (hW : NoNegCycle W)
     (hsound : ∀ i j, D i j = 0 ∨ ∃ l : List V, l.getLastD i = j ∧ walkWeight W i l = D i j)
     (hcomplete : ∀ i l, (i :: l).Nodup → D i (l.getLastD i) ≤ walkWeight W i l) :
-    IsShortestDistances W D := by
-  intro i j
-  constructor
-  · rintro _ ⟨l, rfl, rfl⟩
-    obtain ⟨l', hnd, hlast, hw⟩ := exists_nodup_walk hW i l
-    rw [← hlast]
-    exact (hcomplete i l' hnd).trans hw
-  · intro b hb
-    rcases hsound i j with h | ⟨l, hl, hw⟩
-    · rw [h]
-      exact le_zero b
-    · exact hw ▸ hb ⟨l, hl, rfl⟩
+    IsShortestDistances W D := fun i j =>
+  ⟨by rintro _ ⟨l, rfl, rfl⟩
+      obtain ⟨l', hnd, hlast, hw⟩ := exists_nodup_walk hW i l
+      exact hlast ▸ (hcomplete i l' hnd).trans hw,
+    fun b hb => (hsound i j).elim (fun h => h ▸ le_zero b) fun ⟨l, hl, hw⟩ => hw ▸ hb ⟨l, hl, rfl⟩⟩
 
 /-- Relabelling the vertices preserves shortest distances. -/
 theorem IsShortestDistances.submatrix {U : Type*} {D : Matrix V V (MinTropical R)}

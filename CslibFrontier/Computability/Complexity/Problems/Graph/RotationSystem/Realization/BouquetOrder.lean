@@ -27,8 +27,8 @@ variable {G : Graph} (r : RotationSystem G)
 vertex are disjoint or strictly nested. This derives the ordering from the numerical
 hypothesis; a noncrossing matching is not an input. -/
 theorem portRank_loops_laminar
-    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.1) (hr : r.NumericalGenusZero)
-    (e f : Fin G.2.length) (hef : e ≠ f)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (hr : r.NumericalGenusZero)
+    (e f : Fin G.edges.length) (hef : e ≠ f)
     (he : (Dart.vertex (G := G) (e, false)) = Dart.vertex (e, true))
     (hf : (Dart.vertex (G := G) (f, false)) = Dart.vertex (f, true))
     (hv : (Dart.vertex (G := G) (e, false)) = Dart.vertex (f, false)) :
@@ -44,25 +44,19 @@ theorem portRank_loops_laminar
           min (r.portRank (e, false)) (r.portRank (e, true)) ∧
         max (r.portRank (e, false)) (r.portRank (e, true)) <
           max (r.portRank (f, false)) (r.portRank (f, true))) := by
-  have hends (i : Fin G.2.length) : (i, false) ≠ (i, true) := by simp
+  have hends (i : Fin G.edges.length) : (i, false) ≠ (i, true) := by simp
   have hcross (b c : Bool) : (e, b) ≠ (f, c) :=
     fun h => hef (congrArg Prod.fst h)
   have hva : (Dart.vertex (G := G) (f, false)) = Dart.vertex (e, false) := hv.symm
   have hvb : (Dart.vertex (G := G) (f, false)) = Dart.vertex (e, true) := hv.symm.trans he
   have hsame : ((e, false) ∈ r.rotationInterval (f, false) (f, true)) ↔
       ((e, true) ∈ r.rotationInterval (f, false) (f, true)) := by
-    have hnot : ¬(((e, false) ∈ r.rotationInterval (f, false) (f, true)) ↔
-        ((e, true) ∉ r.rotationInterval (f, false) (f, true))) := fun h =>
-      r.not_alternates_loops hG hr e f hef he hf
-        ⟨hends e, hends f, hcross false false, hcross false true,
-          hcross true false, hcross true true, he, hf, hv, h⟩
-    constructor
-    · intro ha
-      by_contra hb
-      exact hnot ⟨fun _ => hb, fun _ => ha⟩
-    · intro hb
-      by_contra ha
-      exact hnot ⟨fun h => False.elim (ha h), fun h => False.elim (h hb)⟩
+    by_contra h
+    exact r.not_alternates_loops hG hr e f hef he hf
+      ⟨hends e, hends f, hcross false false, hcross false true,
+        hcross true false, hcross true true, he, hf, hv,
+        ⟨fun hp hq => h ⟨fun _ => hq, fun _ => hp⟩,
+          fun hnq => Classical.byContradiction fun hp => h (iff_of_false hp hnq)⟩⟩
   rw [r.mem_rotationInterval_iff_portRank _ _ _ hva (hv.trans hf)
       (hcross false false).symm (hcross false true) (hends f),
     r.mem_rotationInterval_iff_portRank _ _ _ hvb (he.symm.trans (hv.trans hf))

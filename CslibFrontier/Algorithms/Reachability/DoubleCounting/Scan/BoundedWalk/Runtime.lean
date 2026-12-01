@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.BoundedWalk
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sigma
 
 /-!
 # Retained dimensions for bounded same-input walks
@@ -43,17 +43,10 @@ structure State (κ τ : Type) where
 variable {κ τ : Type}
 
 /-- Frame the adjacency context and binary vertex count, then write the existing walk state. -/
-def encState (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool) : State κ τ ↪ List Bool where
-  toFun s := frame (encContext s.context) ++
-    (frame (encNat s.size) ++ BoundedWalk.encState encCallee s.walk)
-  inj' := by
-    rintro ⟨a, n, hn, s⟩ ⟨b, m, hm, t⟩ h
-    obtain ⟨hab, hrest⟩ := frame_append_inj h
-    obtain ⟨hnm, hst⟩ := frame_append_inj hrest
-    cases encContext.injective hab
-    cases encNat.injective hnm
-    cases (BoundedWalk.encState encCallee).injective hst
-    rfl
+def encState (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool) : State κ τ ↪ List Bool :=
+  (⟨fun s => (s.context, ⟨s.size, s.walk⟩), by rintro ⟨⟩ ⟨⟩ h; cases h; rfl⟩ :
+      State κ τ ↪ κ × (n : ℕ) × BoundedWalk.State n τ).trans
+    (encPair encContext (encSigma encNat fun _ => BoundedWalk.encState encCallee))
 
 /-- The framing overhead charges both retained fields and the unchanged inner encoding. -/
 theorem length_encState (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool)
@@ -104,9 +97,10 @@ theorem entry_budget {α : Type} {encIn : α ↪ List Bool} {budget : α → ℕ
     (hfuel : ComputableInSpace (fun a => (registers a).fuel) encIn encNat budget) :
     ComputableInSpace (fun a => entry edge start verdict clock (context a) (registers a))
       encIn (encState encContext encCallee) budget := by
-  have hregisters := BoundedWalk.registersWord_budget (r := registers) hcurrent htarget hfuel
-  have hchoice := BoundedWalk.choiceWord_budget hregisters (NondeterministicChoice.init_budget hdim)
-  refine state_budget encContext encCallee hcontext hdim (hchoice.of_enc_eq fun a => ?_)
+  refine state_budget encContext encCallee hcontext hdim
+    ((BoundedWalk.choiceWord_budget
+      (BoundedWalk.registersWord_budget (r := registers) hcurrent htarget hfuel)
+      (NondeterministicChoice.init_budget hdim)).of_enc_eq fun _ => ?_)
   simp only [typedMachine, encBits_apply, BoundedWalk.encState_init]
 
 /-- Enter the walk from binary endpoint ranks, interpreting each modulo the positive dimension. -/
@@ -193,16 +187,15 @@ private theorem step_eq {N : ℕ} (initial : State κ τ) (ctx : κ) (hp : 0 < N
       ⟨ctx, N, hp, (typedMachine edge start verdict clock ctx r).step input s bit⟩ := by
   rw [← innerMachine_withInit edge start verdict clock ctx hp s r,
     NondeterministicQueryMachine.step_withInit]
-  simp only [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read, machine,
-    innerMachine, typedMachine, BoundedWalk.machine_query, BoundedWalk.machine_halted]
-  by_cases h : BoundedWalk.halted s = true <;> simp [h]
+  by_cases h : BoundedWalk.halted s = true <;>
+    simp [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read, machine,
+      innerMachine, typedMachine, BoundedWalk.machine_query, BoundedWalk.machine_halted, h]
 
 private theorem replay_eq {N : ℕ} (initial : State κ τ) (ctx : κ) (hp : 0 < N) (r : Registers N)
     (input selectors : List Bool) (s : BoundedWalk.State N τ) :
     (machine edge start verdict clock initial).replay input selectors ⟨ctx, N, hp, s⟩ =
-      ⟨ctx, N, hp, (typedMachine edge start verdict clock ctx r).replay input selectors s⟩ := by
-  exact List.foldl_hom (fun inner => State.mk ctx N hp inner)
-    (step_eq edge start verdict clock initial ctx hp r input)
+      ⟨ctx, N, hp, (typedMachine edge start verdict clock ctx r).replay input selectors s⟩ :=
+  List.foldl_hom (State.mk ctx N hp) (step_eq edge start verdict clock initial ctx hp r input)
 
 /-- Every replay retains the entry dimension and context and uses exactly the existing
 bounded walk's state on the original input and selectors. -/
@@ -250,17 +243,13 @@ theorem next_inSpace (initial : State κ τ) (encContext : κ ↪ List Bool)
     ComputableInSpace (machine edge start verdict clock initial).next
       (encStep encContext encCallee) (encState encContext encCallee)
       (fun p => (encStep encContext encCallee p).length) := by
-  let encReply := encPair (encOption encBool) encBool
-  have hs := stateFields_budget (fst (encState encContext encCallee) encReply)
-  have hcontext := fst' hs
-  have hdim := fst' (snd' hs)
-  have hinput := snd (encState encContext encCallee) encReply
-  have hstep := BoundedWalk.advance_budget (state := fun p => p.1.walk) clock hstart hnext
-    hhalted hverdict hcontext hdim (fun p => p.1.positive) (snd' (snd' hs))
-    (fst' hinput) (snd' hinput)
-  refine (state_budget (positive := fun p => p.1.positive)
-    encContext encCallee hcontext hdim hstep).of_enc_eq ?_
-  rintro ⟨state, reply, selector⟩
+  let hs := stateFields_budget (fst (encState encContext encCallee)
+    (encPair (encOption encBool) encBool))
+  let hinput := snd (encState encContext encCallee) (encPair (encOption encBool) encBool)
+  refine (state_budget (positive := fun p => p.1.positive) encContext encCallee (fst' hs)
+    (fst' (snd' hs)) (BoundedWalk.advance_budget (state := fun p => p.1.walk) clock hstart hnext
+      hhalted hverdict (fst' hs) (fst' (snd' hs)) (fun p => p.1.positive) (snd' (snd' hs))
+      (fst' hinput) (snd' hinput))).of_enc_eq fun ⟨_, _, _⟩ => ?_
   simp only [machine, innerMachine, typedMachine, BoundedWalk.machine_next]
 
 /-- Read the active adjacency query position from a runtime state in linear space. -/
@@ -304,12 +293,11 @@ theorem firstHalting_iff {N : ℕ} (ctx : κ) (r : Registers N) (input selectors
       B.FirstHalting input selectors B.init := by
   let M := machine edge start verdict clock (entry edge start verdict clock ctx r)
   let B := typedMachine edge start verdict clock ctx r
-  change (M.halted (M.run input selectors) = true ∧
-      ∀ n < selectors.length, M.halted (M.run input (selectors.take n)) = false) ↔
-    B.halted (B.run input selectors) = true ∧
-      ∀ n < selectors.length, B.halted (B.run input (selectors.take n)) = false
-  have h (bits : List Bool) : M.halted (M.run input bits) = B.halted (B.run input bits) :=
-    halted_run_eq edge start verdict clock ctx r input bits
+  change (M.halted (M.run input selectors) = true ∧ ∀ n < _, M.halted (M.run input _) = false) ↔
+    B.halted (B.run input selectors) = true ∧ ∀ n < _, B.halted (B.run input _) = false
+  have h (bits) := halted_run_eq edge start verdict clock ctx r input bits
+  dsimp only at h
+  dsimp only [M, B]
   simp only [h]
 
 /-- The optional fuel agrees with the result of the existing walk on the same selector list. -/
@@ -340,13 +328,12 @@ theorem firstHalting_remainingFuel_iff (initial : State κ τ)
         (walkM readNext (fun u v => pure (adjacent u v)) r.target r.fuel r.current tail).1 =
           some left := by
   dsimp only
+  have h1 := firstHalting_iff edge start verdict clock ctx r input bits
+  have h2 := remainingFuel_run edge start verdict clock ctx r input bits
+  dsimp only at h1 h2
   rw [← NondeterministicQueryMachine.firstHalting_withInit
-    (machine edge start verdict clock initial) (entry edge start verdict clock ctx r),
-    ← NondeterministicQueryMachine.run_withInit, machine_withInit]
-  have hfirst := firstHalting_iff edge start verdict clock ctx r input bits
-  have hremaining := remainingFuel_run edge start verdict clock ctx r input bits
-  dsimp only at hfirst hremaining
-  rw [hfirst, hremaining]
+      (machine edge start verdict clock initial) (entry edge start verdict clock ctx r),
+    ← NondeterministicQueryMachine.run_withInit, machine_withInit, h1, h2]
   exact BoundedWalk.firstHalting_remainingFuel_iff edge
     (fun u v => start ctx u.val v.val) verdict clock r input adjacent hclock hedge bits left
 

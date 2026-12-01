@@ -185,11 +185,8 @@ private theorem reconstructPadFn_congr_of_forall_ne [DecidableEq N] (hash : K �
   | nil => exact h
   | cons e tr ih =>
     rcases e with ⟨⟨m', x'⟩, t'⟩
-    simp only [reconstructPadFn_cons]
     refine ih fun z hz => ?_
-    by_cases he : z = x'
-    · subst he; simp
-    · simp [Function.update_of_ne he, h z hz]
+    by_cases he : z = x' <;> simp [he, h z hz]
 
 private theorem reconstructPadFn_append_update_self [DecidableEq N] (hash : K → M → Y) (k : K)
     (tr : List ((M × N) × Y)) (m : M) (x : N) (t r : Y) (table : N → Y) :
@@ -208,9 +205,8 @@ private theorem reconstructPadFn_append_sign_of_not_mem [DecidableEq N] (hash : 
     (table : N → Y) :
     reconstructPadFn hash k (tr ++ [((m, x), sign hash k (table x) m)]) table =
       reconstructPadFn hash k tr table := by
-  rw [reconstructPadFn_append_singleton]
-  rw [sign, neg_add_cancel_left, ← reconstructPadFn_apply_of_not_mem hash k hx table,
-    Function.update_eq_self]
+  rw [reconstructPadFn_append_singleton, sign, neg_add_cancel_left,
+    ← reconstructPadFn_apply_of_not_mem hash k hx table, Function.update_eq_self]
 
 /-- For any entry `((m, x), t) ∈ tr` in a transcript with distinct nonces
 `(tr.map (fun ((_, x), _) => x)).Nodup`, `reconstructPadFn` evaluates at `x` to
@@ -240,19 +236,13 @@ private theorem uniform_reconstructPadFn_step {β : Type} [Fintype N] [Decidable
     ((PMF.uniformOfFintype Y).bind fun t =>
       (PMF.uniformOfFintype (N → Y)).bind fun table =>
         F t (tr ++ [((m, x), t)]) (reconstructPadFn hash k (tr ++ [((m, x), t)]) table)) := by
-  have h1 (table : N → Y) :
-      (let t := sign hash k (reconstructPadFn hash k tr table x) m
-      F t (tr ++ [((m, x), t)]) (reconstructPadFn hash k tr table)) =
-      (let t := sign hash k (table x) m
-      F t (tr ++ [((m, x), t)]) (reconstructPadFn hash k (tr ++ [((m, x), t)]) table)) := by
+  conv_lhs =>
+    enter [2, table]
     dsimp only
     rw [reconstructPadFn_apply_of_not_mem hash k hx table,
-      reconstructPadFn_append_sign_of_not_mem hash k m hx table]
-  simp only [h1]
-  conv_lhs =>
-    rw [← PMF.uniformOfFintype_update (γ := Y) x, PMF.bind_bind]
-  simp only [PMF.bind_map, Function.comp_def, Function.update_self,
-    reconstructPadFn_append_update_self]
+      ← reconstructPadFn_append_sign_of_not_mem hash k m hx table]
+  rw [PMF.bind_uniformOfFintype_update x]
+  simp only [Function.update_self, reconstructPadFn_append_update_self]
   conv_rhs =>
     rw [← map_sign_eq_uniform hash k m, PMF.bind_map]
   rfl
@@ -274,21 +264,17 @@ private theorem runWith_bind_of_not_nodup {Query : Type} {spec : Query → Type}
     (g : α → List ((M × N) × Y) → PMF β) (c : PMF β)
     (hg : ∀ a tr', ¬ (tr'.map (fun e => e.1.2)).Nodup → g a tr' = c) :
     (ProbOracleComp.runWith oracle prog tr).bind (fun res => g res.1 res.2) = c := by
-  induction prog using ProbOracleComp.induction generalizing tr with
-  | pure a => simp [hg a tr hnot]
-  | sample_bind n cont ih =>
-    simp only [ProbOracleComp.runWith_sample_bind, PMF.bind_bind, ih _ hnot, PMF.bind_const]
-  | query_bind q cont ih =>
-    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind]
-    have hcongr : ∀ res ∈ (oracle q tr).support,
-        (ProbOracleComp.runWith oracle (cont res.1) res.2).bind
-          (fun res' => g res'.1 res'.2) = c := by
-      intro res hres
-      obtain ⟨s, he⟩ := happ q tr res hres
-      refine ih res.1 (he ▸ ?_)
-      rw [List.map_append]
-      exact fun h => hnot (h.sublist (List.sublist_append_left _ _))
-    rw [PMF.bind_congr_on_support _ _ _ hcongr, PMF.bind_const]
+  have hcongr : ∀ res ∈ (ProbOracleComp.runWith oracle prog tr).support,
+      g res.1 res.2 = c := fun res hres =>
+    hg res.1 res.2 (ProbOracleComp.runWith_invariant oracle
+      (fun s => ¬ (s.map (fun e => e.1.2)).Nodup)
+      (fun q s hs a s' ha => by
+        obtain ⟨u, he⟩ := happ q s (a, s') ha
+        dsimp only at he
+        rw [he, List.map_append]
+        exact fun h => hs (h.sublist (List.sublist_append_left _ _)))
+      prog tr hnot res.1 res.2 hres)
+  rw [PMF.bind_congr_on_support _ _ _ hcongr, PMF.bind_const]
 
 /-- **Multi-query simulation equivalence for `nonceFnHandler` on `ProbOracleComp`**:
 for any post-processing `post` that collapses to a constant distribution `c` whenever the transcript
@@ -319,11 +305,16 @@ theorem probOracleComp_uniform_bind_run_interpret_nonceFnHandler {α β : Type}
       ∃ s, res.2 = tr₁ ++ s := by
     supp_cases hres [nonceSimHandler] with ⟨t, rfl⟩
     exact ⟨[(q, t)], rfl⟩
-  have hpost_sim (a : α) (tr' : List ((M × N) × Y))
-      (hnot : ¬ (tr'.map (fun e => e.1.2)).Nodup) :
-      ((PMF.uniformOfFintype (N → Y)).bind fun table =>
-        post a tr' (reconstructPadFn hash k tr' table)) = c := by
-    simp only [hpost a tr' _ hnot, PMF.bind_const]
+  have hlhs (p : ProbOracleComp (fun _ : M × N => Y) α) {tr₁ : List ((M × N) × Y)}
+      (hnot : ¬ (tr₁.map (fun e => e.1.2)).Nodup) (padFn : N → Y) :=
+    runWith_bind_of_not_nodup (happ_fn padFn) p hnot (fun a tr' => post a tr' padFn) c
+      fun a tr' => hpost a tr' padFn
+  have hrhs (p : ProbOracleComp (fun _ : M × N => Y) α) {tr₁ : List ((M × N) × Y)}
+      (hnot : ¬ (tr₁.map (fun e => e.1.2)).Nodup) :=
+    runWith_bind_of_not_nodup happ_sim p hnot
+      (fun a tr' => (PMF.uniformOfFintype (N → Y)).bind fun table =>
+        post a tr' (reconstructPadFn hash k tr' table))
+      c fun a tr' hnot' => by simp only [hpost a tr' _ hnot', PMF.bind_const]
   induction prog using ProbOracleComp.induction generalizing tr with
   | pure a => simp
   | sample_bind m cont ih =>
@@ -335,34 +326,15 @@ theorem probOracleComp_uniform_bind_run_interpret_nonceFnHandler {α β : Type}
     · simp only [pmf_norm, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
         nonceFnHandler, nonceSimHandler]
       by_cases hx : q.2 ∈ tr.map (fun e => e.1.2)
-      · have hnot (t : Y) : ¬ ((tr ++ [(q, t)]).map (fun e => e.1.2)).Nodup :=
-          not_nodup_map_append_of_mem q.1 t hx
-        have hlhs (table : N → Y) :=
-          let padFn := reconstructPadFn hash k tr table
-          let t := sign hash k (padFn q.2) q.1
-          runWith_bind_of_not_nodup (happ_fn padFn) (cont t) (hnot t)
-            (fun a tr' => post a tr' padFn) c (fun a tr' h => hpost a tr' padFn h)
-        have hrhs (t : Y) :=
-          runWith_bind_of_not_nodup happ_sim (cont t) (hnot t)
-            (fun a tr' => (PMF.uniformOfFintype (N → Y)).bind fun table =>
-              post a tr' (reconstructPadFn hash k tr' table))
-            c hpost_sim
-        simp only [hlhs, hrhs, PMF.bind_const]
+      · have hnot (t : Y) := not_nodup_map_append_of_mem q.1 t hx
+        simp only [fun t => hlhs (cont t) (hnot t), fun t => hrhs (cont t) (hnot t), PMF.bind_const]
       · rw [uniform_reconstructPadFn_step hash k q.1 hx
           (fun t tr' fn => (ProbOracleComp.runWith (nonceFnHandler hash k fn) (cont t) tr').bind
             fun res => post res.1 res.2 fn)]
         congr 1 with t : 1
         exact ih t (tr ++ [(q, t)])
-    · have hlhs (table : N → Y) :=
-        let padFn := reconstructPadFn hash k tr table
-        runWith_bind_of_not_nodup (happ_fn padFn) (ProbOracleComp.query q >>= cont) hnodup
-          (fun a tr' => post a tr' padFn) c (fun a tr' h => hpost a tr' padFn h)
-      have hrhs :=
-        runWith_bind_of_not_nodup happ_sim (ProbOracleComp.query q >>= cont) hnodup
-          (fun a tr' => (PMF.uniformOfFintype (N → Y)).bind fun table =>
-            post a tr' (reconstructPadFn hash k tr' table))
-          c hpost_sim
-      simp only [hlhs, hrhs, PMF.bind_const]
+    · simp only [hlhs (ProbOracleComp.query q >>= cont) hnodup,
+        hrhs (ProbOracleComp.query q >>= cont) hnodup, PMF.bind_const]
 
 /-- **Multi-query simulation equivalence for `nonceFnHandler` under a random function**:
 specialization of `probOracleComp_uniform_bind_run_interpret_nonceFnHandler` to deterministic
@@ -424,6 +396,22 @@ theorem checkNonceEUF_imp_checkNonceSUF (hash : K → M → Y) (k : K) (padFn : 
   rintro ⟨⟨hnodup, hnotm⟩, hv⟩
   refine ⟨⟨hnodup, fun hout => hnotm ⟨out, hout, rfl⟩⟩, hv⟩
 
+/-- After reconstructing the pad from a transcript with distinct nonces, an accepted forgery
+at a previously used nonce predicts the digest difference between two distinct messages. -/
+theorem difference_of_checkNonceSUF_reusedNonce (hash : K → M → Y) (k : K)
+    (tr : List ((M × N) × Y)) (table : N → Y) {m m' : M} {x : N} {t t' : Y}
+    (he : ((m, x), t) ∈ tr)
+    (hcheck : checkNonceSUF hash k (reconstructPadFn hash k tr table) tr ((m', x), t') = true) :
+    m' ≠ m ∧ hash k m' - hash k m = t' - t := by
+  simp only [checkNonceSUF, Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
+    decide_eq_false_iff_not, decide_eq_true_iff, verify_eq_true_iff] at hcheck
+  obtain ⟨⟨hnodup, hfresh⟩, htag⟩ := hcheck
+  rw [reconstructPadFn_apply_of_mem_of_nodup hash k he hnodup] at htag
+  refine ⟨?_, (add_recovered_offset_eq_iff (hash k m) (hash k m') t t').mp htag⟩
+  rintro rfl
+  obtain rfl : t = t' := by simpa only [add_neg_cancel_left] using htag
+  exact hfresh he
+
 /-- The nonce-based Carter–Wegman SUF-CMA experiment under an arbitrary pad-function distribution
 `rfDist : PMF (N → Y)`. -/
 noncomputable def maskedNonceStrongGame (seed : PMF K) (rfDist : PMF (N → Y))
@@ -458,6 +446,26 @@ theorem maskedNonceGame_le_maskedNonceStrongGame (seed : PMF K) (rfDist : PMF (N
 
 variable [Fintype N] [Fintype Y] [Nonempty Y]
 
+/-- A candidate at an unused nonce must guess the independent uniform pad. This bound on the
+ideal verification step uses no assumption on the hash family. -/
+theorem seed_uniform_checkNonceSUF_freshNonce_le (seed : PMF K) (hash : K → M → Y)
+    (tr : List ((M × N) × Y)) {m : M} {x : N} {t : Y}
+    (hx : x ∉ tr.map (fun ((_, nonce), _) => nonce)) :
+    (seed.bind fun k =>
+      (PMF.uniformOfFintype (N → Y)).bind fun table =>
+        PMF.pure (checkNonceSUF hash k (reconstructPadFn hash k tr table) tr ((m, x), t))) true ≤
+      (Fintype.card Y : ℝ≥0∞)⁻¹ := by
+  rw [PMF.bind_apply]
+  refine tsum_mul_le_of_forall_le seed fun k => ?_
+  refine (bind_apply_mono_on_support (PMF.uniformOfFintype (N → Y))
+    (g := fun table => PMF.pure (verify hash k (table x) m t)) true
+    fun table _ => ?_).trans_eq ?_
+  · simp only [checkNonceSUF, reconstructPadFn_apply_of_not_mem hash k hx]
+    cases decide (tr.map (fun e => e.1.2)).Nodup && !tr.contains ((m, x), t) <;> simp
+  · rw [PMF.bind_uniformOfFintype_update x]
+    simpa only [Function.update_self, PMF.bind_const] using
+      uniform_bind_verify_apply_true hash k m t
+
 /-- Under `IsDeltaUniversalHash seed hash ε`, for any fixed transcript `tr` and candidate forgery
 `out = ((m', x'), t')`, the probability over `k ← seed` and `table ← PMF.uniformOfFintype (N → Y)`
 that `checkNonceSUF hash k (reconstructPadFn hash k tr table) tr out = true` is at most
@@ -472,58 +480,17 @@ theorem seed_uniform_checkNonceSUF_le {seed : PMF K} {hash : K → M → Y} {ε 
       max ε (Fintype.card Y : ℝ≥0∞)⁻¹ := by
   by_cases hnodup : (tr.map (fun e => e.1.2)).Nodup
   · by_cases hx : out.1.2 ∈ tr.map (fun e => e.1.2)
-    · rw [List.mem_map] at hx
-      rcases hx with ⟨⟨⟨m, x⟩, t⟩, he, hex⟩
-      have hpad (k : K) (table : N → Y) :
-          reconstructPadFn hash k tr table out.1.2 = -hash k m + t := by
-        rw [← hex]
-        exact reconstructPadFn_apply_of_mem_of_nodup hash k he hnodup table
-      have hbind (k : K) :
-          ((PMF.uniformOfFintype (N → Y)).bind fun table =>
-            PMF.pure (checkNonceSUF hash k (reconstructPadFn hash k tr table) tr out)) =
-          PMF.pure (checkNonceSUF hash k (fun _ => -hash k m + t) tr out) := by
-        simp only [checkNonceSUF, hpad, PMF.bind_const]
-      simp only [hbind]
-      refine ((bind_apply_mono_on_support seed true fun k _ => ?_).trans
-        (hh.bind_recovered_offset_le m out.1.1 t out.2)).trans (le_max_left _ _)
-      by_cases hcheck : checkNonceSUF hash k (fun _ => -hash k m + t) tr out = true
-      · rw [hcheck]
-        simp only [checkNonceSUF, Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
-          decide_eq_false_iff_not, decide_eq_true_iff] at hcheck
-        rcases hcheck with ⟨⟨-, hnotmem⟩, hv⟩
-        have valid := (verify_eq_true_iff _ _ _ _ _).mp hv
-        have hne : out.1.1 ≠ m := by
-          intro hmeq
-          apply hnotmem
-          have hteq : out.2 = t := by
-            have hv' := (add_recovered_offset_eq_iff (hash k m) (hash k out.1.1) t out.2).mp valid
-            rw [hmeq, sub_self] at hv'
-            exact sub_eq_zero.mp hv'.symm
-          have hout : out = ((m, x), t) := Prod.ext (Prod.ext hmeq hex.symm) hteq
-          rwa [hout]
-        simp [hne, valid]
-      · simp [Bool.eq_false_iff.mpr hcheck]
-    · rw [PMF.bind_apply]
-      refine (tsum_mul_le_of_forall_le seed fun k => ?_).trans (le_max_right _ _)
-      have hpad (table : N → Y) :
-          reconstructPadFn hash k tr table out.1.2 = table out.1.2 :=
-        reconstructPadFn_apply_of_not_mem hash k hx table
-      refine (bind_apply_mono_on_support (PMF.uniformOfFintype (N → Y))
-        (g := fun table => PMF.pure (verify hash k (table out.1.2) out.1.1 out.2)) true
-        fun table _ => ?_).trans (le_of_eq ?_)
-      · simp only [checkNonceSUF, hpad]
-        cases decide (tr.map (fun e => e.1.2)).Nodup && !tr.contains out <;> simp
-      have heval :
-          ((PMF.uniformOfFintype (N → Y)).bind fun table =>
-            PMF.pure (verify hash k (table out.1.2) out.1.1 out.2)) =
-          (PMF.uniformOfFintype Y).bind fun r =>
-            PMF.pure (verify hash k r out.1.1 out.2) := by
-        conv_lhs => rw [← PMF.pi_uniformOfFintype (ι := N) (α := fun _ => Y)]
-        conv_rhs => rw [← PMF.pi_map_eval (fun _ : N => PMF.uniformOfFintype Y) out.1.2,
-          PMF.bind_map]
-        rfl
-      rw [heval]
-      exact uniform_bind_verify_apply_true hash k out.1.1 out.2
+    · rcases List.mem_map.mp hx with ⟨⟨⟨m, x⟩, t⟩, he, rfl⟩
+      refine (bind_apply_mono_on_support seed true fun k _ => ?_).trans
+        ((hh.bind_recovered_offset_le m out.1.1 t out.2).trans (le_max_left _ _))
+      have hpoint := map_true_mono (PMF.uniformOfFintype (N → Y))
+        (E := fun table => checkNonceSUF hash k (reconstructPadFn hash k tr table) tr out)
+        (F := fun _ => decide (out.1.1 ≠ m) &&
+          decide (hash k out.1.1 + (-hash k m + t) = out.2)) fun table _ hcheck => by
+        obtain ⟨hne, hdiff⟩ := difference_of_checkNonceSUF_reusedNonce hash k tr table he hcheck
+        simp [hne, (add_recovered_offset_eq_iff (hash k m) (hash k out.1.1) t out.2).mpr hdiff]
+      simpa only [PMF.map, Function.comp_def, PMF.bind_const] using hpoint
+    · exact (seed_uniform_checkNonceSUF_freshNonce_le seed hash tr hx).trans (le_max_right _ _)
   · simp [checkNonceSUF, hnodup]
 
 /-- The ideal nonce-based Carter–Wegman SUF-CMA experiment ([BonehShoup2023], Section 7.5.1,
@@ -599,7 +566,7 @@ given a polynomial-time message-length schedule `msgLen : ℕ → ℕ`, a strict
 `family : List Bool → List Bool → List Bool`:
 * `keyGen n` samples `k ← seed n` and `prfKey ← BitString.sampleList n`, returning the framed pair
   `encPair encBits encBits (k, prfKey)`.
-* `sign sk msg nonce` recovers `k := unframe sk`, `prfKey := dropFrame sk`, and
+* `sign sk msg nonce` recovers `k := undelimit sk`, `prfKey := dropDelimited sk`, and
   `n := prfKey.length`; if `msg.length == msgLen n` and `nonce.length == n`, it returns the `n`-bit
   Carter–Wegman tag `BitString.listXor n [hash n k msg, (prfOracle family n prfKey nonce).take n]`,
   and otherwise `[]`.
@@ -623,16 +590,16 @@ noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
   nonceLen_polyTime := by fun_prop
   keyGen := carterWegmanKeyGen seed
   sign sk msg nonce :=
-    let k := unframe sk
-    let prfKey := dropFrame sk
+    let k := undelimit sk
+    let prfKey := dropDelimited sk
     let n := prfKey.length
     pure (if (msg.length == msgLen n) && (nonce.length == n) then
       BitString.listXor n [hash n k msg, (prfOracle family n prfKey nonce).take n]
     else
       [])
   verify sk msg nonce tag :=
-    let k := unframe sk
-    let prfKey := dropFrame sk
+    let k := undelimit sk
+    let prfKey := dropDelimited sk
     let n := prfKey.length
     (msg.length == msgLen n) && (nonce.length == n) &&
       (BitString.listXor n [hash n k msg, (prfOracle family n prfKey nonce).take n] == tag)
@@ -640,7 +607,7 @@ noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
   sign_ppt := by
     have hh : ComputableInPolyTime
         (fun p : List Bool × List Bool × List Bool =>
-          hash (dropFrame p.1).length (unframe p.1) p.2.1)
+          hash (dropDelimited p.1).length (undelimit p.1) p.2.1)
         (encPair encBits (encPair encBits encBits)) encBits :=
       hhash.comp (ComputableInPolyTime.prod (by fun_prop)
         (ComputableInPolyTime.prod (by fun_prop) (by fun_prop)))
@@ -649,7 +616,7 @@ noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
   verify_polyTime := by
     have hh : ComputableInPolyTime
         (fun p : List Bool × List Bool × List Bool × List Bool =>
-          hash (dropFrame p.1).length (unframe p.1) p.2.1)
+          hash (dropDelimited p.1).length (undelimit p.1) p.2.1)
         (encPair encBits (encPair encBits (encPair encBits encBits))) encBits :=
       hhash.comp (ComputableInPolyTime.prod (by fun_prop)
         (ComputableInPolyTime.prod (by fun_prop) (by fun_prop)))
@@ -661,7 +628,7 @@ noncomputable def carterWegmanNonceMAC (msgLen : ℕ → ℕ)
       BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsk
     rcases hsk with ⟨k, -, prfKey, hprfKey, rfl⟩
     have hprfLen : prfKey.length = n := BitString.length_of_mem_support_uniformList hprfKey
-    simp only [encPair_apply, encBits_apply, dropFrame_frame_append,
+    simp only [encPair_apply, encBits_apply, dropDelimited_delimit_append,
       hprfLen, hmsg, hnonce, beq_self_eq_true, Bool.and_self, ↓reduceIte,
       ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag ⊢
     subst htag
@@ -671,8 +638,8 @@ private def cwNonceLogHandler (msgLen : ℕ → ℕ) (hash : ℕ → List Bool �
     (n : ℕ) (k : List Bool) (request : Unit × List Bool) :
     StateT (List ((List Bool × List Bool) × List Bool)) (WordOracleComp Unit) (List Bool) :=
   fun queriedTriples =>
-    let msg := unframe request.2
-    let nonce := dropFrame request.2
+    let msg := undelimit request.2
+    let nonce := dropDelimited request.2
     if (msg.length == msgLen n) && (nonce.length == n) then
       (fun pad =>
         let tag := BitString.listXor n [hash n k msg, pad]
@@ -711,19 +678,17 @@ theorem isOraclePPT_prfNonceToPrfDistinguisher
         (encList (encPair (encPair encBits encBits) encBits)))
       (encPair encBits (encList (encPair (encPair encBits encBits) encBits)))
       (fun ⟨((n, _), k), request, log⟩ => cwNonceLogHandler msgLen hash n k request log) := by
-    unfold cwNonceLogHandler
-    dsimp only
+    dsimp only [cwNonceLogHandler]
     exact IsOraclePPTOn.cond (by fun_prop)
       ((IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)).map_with (by fun_prop))
       ((ComputableInPolyTime.isOraclePPTOn (Operation := Unit)) (by fun_prop))
-  unfold prfNonceToPrfDistinguisher
   refine isOraclePPT_prfLogDistinguisher hseed hadversary hhandler
     (fun caller query => 2 * caller.1.1 + 4 * query.length + 14) (by fun_prop) ?_
     (by dsimp only; fun_prop)
     (by dsimp only; simp only [List.contains_eq_mem]; fun_prop)
   intro np k request queriedTriples result hresult
   dsimp only [cwNonceLogHandler] at hresult
-  have hsplit := length_unframe_add_dropFrame_le request.2
+  have hsplit := length_undelimit_add_dropDelimited_le request.2
   split at hresult
   · supp_cases hresult with ⟨pad, -, rfl⟩
     exact ⟨by dsimp only; rw [BitString.length_listXor]; omega,
@@ -753,9 +718,6 @@ theorem eval_prfRealGame_prfNonceToPrfDistinguisher
         ((carterWegmanNonceMAC msgLen seed hash family hmsgLen hseed hhash hfamily).sufCmaGame
           adversary n) := by
   let M := carterWegmanNonceMAC msgLen seed hash family hmsgLen hseed hhash hfamily
-  change ProbComp.eval
-      (prfRealGame id family (prfNonceToPrfDistinguisher msgLen seed hash adversary) n) =
-    ProbComp.eval (M.sufCmaGame adversary n)
   unfold prfNonceToPrfDistinguisher NonceMACScheme.sufCmaGame
   refine eval_prfRealGame_prfLogDistinguisher family seed (cwNonceLogHandler msgLen hash)
     adversary _ _ (M.signingPairOracle n)
@@ -766,13 +728,12 @@ theorem eval_prfRealGame_prfNonceToPrfDistinguisher
         M.verify sk msg nonce tag) n ?_ ?_
   · intro k prfKey hprfLen request state
     simp only [cwNonceLogHandler, NonceMACScheme.signingPairOracle, M, carterWegmanNonceMAC,
-      encPair_apply, encBits_apply, unframe_frame_append, dropFrame_frame_append, hprfLen]
-    split
-    · simp [OracleComp.interpret_map, ProbOracleComp.interpret_query, pmf_norm, Functor.map_map]
-    · simp
+      encPair_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, hprfLen]
+    split <;>
+      simp [OracleComp.interpret_map, ProbOracleComp.interpret_query, pmf_norm, Functor.map_map]
   · intro k prfKey hprfLen ⟨⟨⟨msg, nonce⟩, tag⟩, tr⟩
-    simp only [M, carterWegmanNonceMAC, encPair_apply, encBits_apply, unframe_frame_append,
-      dropFrame_frame_append, hprfLen]
+    simp only [M, carterWegmanNonceMAC, encPair_apply, encBits_apply, undelimit_delimit_append,
+      dropDelimited_delimit_append, hprfLen]
     cases msg.length == msgLen n <;> cases nonce.length == n <;> simp
 
 open scoped List
@@ -799,8 +760,8 @@ private def adaptNonceStep (msgLen : ℕ → ℕ) (n : ℕ) (request : Unit × L
     StateT (List ((List Bool × List Bool) × List Bool))
       (ProbOracleComp (fun _ : BitString (msgLen n) × BitString n => BitString n)) (List Bool) :=
   fun queriedTriples =>
-    let msg := unframe request.2
-    let nonce := dropFrame request.2
+    let msg := undelimit request.2
+    let nonce := dropDelimited request.2
     if (msg.length == msgLen n) && (nonce.length == n) then
       (fun t =>
         let tag := List.ofFn t
@@ -826,37 +787,20 @@ private theorem cwNonceAccept_imp_checkNonceSUF (msgLen : ℕ → ℕ)
   simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
     beq_iff_eq, decide_eq_true_eq, decide_eq_false_iff_not] at hcheck
   rcases hcheck with ⟨⟨⟨⟨hmsg, hnonce⟩, hnodup⟩, hnotmem⟩, htag_eq⟩
-  have htag_len : cand.2.length = n := by
-    rw [← htag_eq, BitString.length_listXor]
   have hround : ofBitTriple (toBitTriple (msgLen n) n cand) = cand :=
-    ofBitTriple_toBitTriple hmsg hnonce htag_len
-  have htr_nodup : (tr.map (fun e => e.1.2)).Nodup := by
-    have hrev : (init.reverse.map (fun e => e.1.2)).Nodup := by
-      rw [List.map_reverse]
-      exact List.nodup_reverse.mpr hnodup
-    have hsub_map : (tr.map (fun e => e.1.2)).map List.ofFn <+
-        init.reverse.map (fun e => e.1.2) := by
-      simpa only [List.map_map, Function.comp_def, ofBitTriple] using
-        hsub.map (fun e => e.1.2)
-    exact List.Nodup.of_map List.ofFn (hrev.sublist hsub_map)
-  have htr_notmem : toBitTriple (msgLen n) n cand ∉ tr := by
-    intro hmem
-    have hmem_map : cand ∈ tr.map ofBitTriple := by
-      rw [← hround]
-      exact List.mem_map_of_mem hmem
-    exact hnotmem (List.mem_reverse.mp (hsub.subset hmem_map))
-  have hverify :
-      verify (fun k (m : BitString (msgLen n)) => BitString.ofList n (hash n k (List.ofFn m)))
-        k (table (toBitTriple (msgLen n) n cand).1.2)
-        (toBitTriple (msgLen n) n cand).1.1
-        (toBitTriple (msgLen n) n cand).2 = true := by
-    simp only [verify, toBitTriple, BitString.ofFn_ofList hmsg, decide_eq_true_eq]
-    have h1 := congrArg (BitString.ofList n) htag_eq
-    simpa only [randomFunctionOracle, hnonce, ↓reduceIte, BitString.listXor_pair,
-      BitString.ofList_take, BitString.ofList_ofFn] using h1
+    ofBitTriple_toBitTriple hmsg hnonce (by rw [← htag_eq, BitString.length_listXor])
+  have htr_nodup : (tr.map (fun e => e.1.2)).Nodup :=
+    .of_map List.ofFn ((List.nodup_reverse.mpr hnodup).sublist
+      (by simpa only [List.map_map, Function.comp_def, ofBitTriple, List.map_reverse] using
+        hsub.map (fun e => e.1.2)))
+  have htr_notmem : toBitTriple (msgLen n) n cand ∉ tr := fun hmem =>
+    hnotmem (List.mem_reverse.mp (hsub.subset (hround ▸ List.mem_map_of_mem hmem)))
   simp only [checkNonceSUF, Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
     decide_eq_true_eq, decide_eq_false_iff_not]
-  exact ⟨⟨htr_nodup, htr_notmem⟩, hverify⟩
+  refine ⟨⟨htr_nodup, htr_notmem⟩, ?_⟩
+  simpa only [verify, toBitTriple, BitString.ofFn_ofList hmsg, decide_eq_true_eq,
+    randomFunctionOracle, hnonce, ↓reduceIte, BitString.listXor_pair,
+    BitString.ofList_take, BitString.ofList_ofFn] using congrArg (BitString.ofList n) htag_eq
 
 private theorem step_cwNonceLogHandler_randomFunctionOracle
     (msgLen : ℕ → ℕ) (hash : ℕ → List Bool → List Bool → List Bool)
@@ -877,40 +821,29 @@ private theorem step_cwNonceLogHandler_randomFunctionOracle
       ∀ reply wstate' tstate', ((reply, wstate'), tstate') ∈ rhs.support →
         tstate'.map ofBitTriple <+ wstate'.reverse := by
   dsimp only [cwNonceLogHandler, adaptNonceStep]
-  set msg := unframe request.2
-  set nonce := dropFrame request.2
+  set msg := undelimit request.2
+  set nonce := dropDelimited request.2
   by_cases hcond : (msg.length == msgLen n && nonce.length == n) = true
   · simp only [hcond, ↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
       nonceFnHandler, PMF.pure_map, PMF.support_pure, Set.mem_singleton_iff]
     simp only [Bool.and_eq_true, beq_iff_eq] at hcond
     rcases hcond with ⟨hmsg, hnonce⟩
-    let t := sign
-      (fun k (m : BitString (msgLen n)) => BitString.ofList n (hash n k (List.ofFn m)))
-      k (table (BitString.ofList n nonce)) (BitString.ofList (msgLen n) msg)
-    have htag : List.ofFn t =
+    have htag : List.ofFn (sign
+        (fun k (m : BitString (msgLen n)) => BitString.ofList n (hash n k (List.ofFn m)))
+        k (table (BitString.ofList n nonce)) (BitString.ofList (msgLen n) msg)) =
         BitString.listXor n [hash n k msg, (randomFunctionOracle n table nonce).take n] := by
-      simp only [t, sign, BitString.ofFn_ofList hmsg, randomFunctionOracle, hnonce,
-        ↓reduceIte, BitString.listXor_pair, BitString.ofList_take, BitString.ofList_ofFn]
-    refine ⟨?_, ?_⟩
-    · simp [pmf_norm, Functor.map_map, OracleComp.interpret_map, ProbOracleComp.interpret_query,
-        ← htag, t]
-    · rintro _ _ _ h
-      cases h
-      dsimp only [id_eq]
-      rw [List.map_append, List.map_singleton, List.reverse_cons]
-      have he : ofBitTriple ((BitString.ofList (msgLen n) msg, BitString.ofList n nonce), t) =
-          ((msg, nonce), List.ofFn t) := by
-        simp [ofBitTriple, BitString.ofFn_ofList hmsg, BitString.ofFn_ofList hnonce]
-      rw [he]
-      exact hsub.append (List.Sublist.refl _)
-  · have hcond' : (msg.length == msgLen n && nonce.length == n) = false :=
-      Bool.eq_false_iff.mpr hcond
-    simp only [hcond', Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-      OracleComp.interpret_pure, ProbComp.eval_pure, PMF.pure_map, PMF.support_pure,
-      Set.mem_singleton_iff]
-    refine ⟨trivial, ?_⟩
-    rintro _ _ _ h
-    cases h
+      simp [sign, BitString.ofFn_ofList hmsg, randomFunctionOracle, hnonce,
+        BitString.listXor_pair, BitString.ofList_take]
+    refine ⟨by simp [pmf_norm, Functor.map_map, OracleComp.interpret_map,
+        ProbOracleComp.interpret_query, htag], ?_⟩
+    rintro _ _ _ ⟨⟩
+    rw [id_eq, List.map_append, List.map_singleton, List.reverse_cons]
+    exact hsub.append
+      (by simp [ofBitTriple, BitString.ofFn_ofList hmsg, BitString.ofFn_ofList hnonce])
+  · simp only [Bool.eq_false_iff.2 hcond, Bool.false_eq_true, ↓reduceIte,
+      ProbOracleComp.runWith_pure, OracleComp.interpret_pure, ProbComp.eval_pure, PMF.pure_map,
+      PMF.support_pure, Set.mem_singleton_iff, true_and]
+    rintro _ _ _ ⟨⟩
     exact hsub
 
 /-- **Ideal-game bound for `prfNonceToPrfDistinguisher`**, a step of the proof of

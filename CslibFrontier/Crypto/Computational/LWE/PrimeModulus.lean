@@ -14,23 +14,37 @@ public import CslibFrontier.Foundations.Data.Matrix.Binary
 public import CslibFrontier.Probability.Product
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Matrix.Notation
-import CslibFrontier.Tactic.PPT
 
 /-!
-# Search and Decision LWE with prime moduli
+# Prime-modulus LWE encodings, ensembles, and search games
 
-The real experiment draws a uniform secret `s`, a uniform matrix `A`, and independent errors
-with a specified residue distribution. Its public sample is the binary encoding of
-`[A * s + e | A]`. The comparison experiment draws an entirely uniform matrix of the same shape.
+Framed binary encodings, sample distributions, and finite search games for learning with errors
+over `ZMod q` with prime modulus `q`, supporting the normal-form and search-to-decision finite
+probability bounds in `NormalForm` and `SearchToDecision`.
 
-`SearchLWE` requires the adversary to find the secret `s` given `[A * s + e | A]`.
-`DecisionLWE` requires the adversary to distinguish `[A * s + e | A]` from a uniform matrix.
+In the uniform-secret model (`realEnsemble`, `searchGame`), a sample draws a uniform secret `s`,
+a uniform matrix `A`, and independent errors `e` from `noise`, encoding `[A * s + e | A]` via
+`encMatrix`. In the error-secret (normal-form) model (`publicMatrixLawErrorSecret`,
+`realEnsembleErrorSecret`, `searchGameErrorSecret`), `s` is instead drawn with independent
+coordinates from `noise`. The comparison distribution `uniformEnsemble` encodes a uniform matrix
+of the same shape.
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeLWE.encMatrix`: binary encoding of `ZMod q` matrices.
-* `Cslib.Crypto.PrimeLWE.searchGame`: the search experiment for `ZMod q`.
-* `Cslib.Crypto.PrimeLWE.DecisionLWE`: the decision experiment for `ZMod q`.
+* `Cslib.Crypto.PrimeLWE.encZMod`, `Cslib.Crypto.PrimeLWE.encZModVec`,
+  `Cslib.Crypto.PrimeLWE.encMatrix`: binary encodings of `ZMod q` elements, vectors, and matrices.
+* `Cslib.Crypto.PrimeLWE.publicMatrixLawErrorSecret`: law of `[A * s + e | A]` with `s` drawn from
+  the error distribution.
+* `Cslib.Crypto.PrimeLWE.realEnsemble`, `Cslib.Crypto.PrimeLWE.realEnsembleErrorSecret`,
+  `Cslib.Crypto.PrimeLWE.uniformEnsemble`: encoded matrix ensembles for uniform-secret,
+  error-secret, and uniform samples.
+* `Cslib.Crypto.PrimeLWE.searchGame`, `Cslib.Crypto.PrimeLWE.searchGameErrorSecret`: finite search
+  games over `ZMod q` with uniform or error-distributed secrets.
+
+## Main results
+
+* `Cslib.Crypto.PrimeLWE.uniform_bind_publicMatrix`: for any fixed secret `s`, uniform `A` and
+  uniform error `e` make `[A * s + e | A]` uniform.
 
 ## References
 
@@ -152,35 +166,6 @@ noncomputable def searchGameErrorSecret (n m q : ℕ) [Fact (Nat.Prime q)] (nois
   let word := encMatrix _ _ _ (publicMatrix publicPart secret error)
   let guessWord ← ProbComp.eval (adversary word)
   return guessWord = encZModVec n q secret
-
-
-/-- Search LWE hypothesis for prime modulus. -/
-def SearchLWE (n m q : ℕ → ℕ) [∀ security, Fact (Nat.Prime (q security))]
-    (noise : (security : ℕ) → PMF (ZMod (q security))) : Prop :=
-  ∀ adversary : ℕ → List Bool → ProbComp (List Bool), IsPPT encBits adversary →
-    Negligible (fun security => Game.succProbability
-      (PrimeLWE.searchGame (n security) (m security) (q security)
-        (noise security) (adversary security)))
-
-/-- Decision LWE hypothesis for prime modulus. -/
-def DecisionLWE (n m q : ℕ → ℕ) [∀ security, Fact (Nat.Prime (q security))]
-    (noise : (security : ℕ) → PMF (ZMod (q security))) : Prop :=
-  ComputationallyIndistinguishable (PrimeLWE.realEnsemble n m q noise)
-    (PrimeLWE.uniformEnsemble n m q)
-
-/-- Search LWE hypothesis with error secret. -/
-def SearchLWEErrorSecret (n m q : ℕ → ℕ) [∀ security, Fact (Nat.Prime (q security))]
-    (noise : (security : ℕ) → PMF (ZMod (q security))) : Prop :=
-  ∀ adversary : ℕ → List Bool → ProbComp (List Bool), IsPPT encBits adversary →
-    Negligible (fun security => Game.succProbability
-      (PrimeLWE.searchGameErrorSecret (n security) (m security) (q security)
-        (noise security) (adversary security)))
-
-/-- Decision LWE hypothesis with error secret. -/
-def DecisionLWEErrorSecret (n m q : ℕ → ℕ) [∀ security, Fact (Nat.Prime (q security))]
-    (noise : (security : ℕ) → PMF (ZMod (q security))) : Prop :=
-  ComputationallyIndistinguishable (PrimeLWE.realEnsembleErrorSecret n m q noise)
-    (PrimeLWE.uniformEnsemble n m q)
 
 end PrimeLWE
 

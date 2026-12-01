@@ -133,6 +133,15 @@ theorem lowBits_inSpace :
     (.of_le_linear 8 0 fun _ => le_rfl)
   exact (encLowBitsState_output_budget h).of_enc_eq fun p => by rw [iterate_lowBitsStep]
 
+/-- Form a fixed-width little-endian word when the workspace pays for the whole width. -/
+theorem budget_lowBits {α : Type} {enc : α ↪ List Bool} {width value budget : α → ℕ}
+    (hw : ComputableInSpace width enc encNat budget)
+    (hv : ComputableInSpace value enc encNat budget) (hWidth : width ≼ budget) :
+    ComputableInSpace (fun x => Cslib.BitString.lowBits (width x) (value x))
+      enc (encList encBool) budget := by
+  have hargs := budget_prod hw hv
+  exact budget_comp lowBits_inSpace hargs (hWidth.add hargs.length_le)
+
 end ComputableInSpace
 
 end Turing.MultiTapeTM

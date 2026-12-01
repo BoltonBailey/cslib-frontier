@@ -27,7 +27,8 @@ literal `¬x` is `1 - x`, so the constraint is `∑ᵥ cᵥ xᵥ ≥ D` with int
 (`Cslib.Logic.PL.PBConstr.toLinear`); terms on the same variable are merged and terms with
 coefficient `0` dropped, and the result is turned back into literals with positive coefficients,
 the degree rising by the coefficients of the negative literals and clamped at `0`. Normalization
-changes no satisfying assignment (`Cslib.Logic.PL.PBConstr.holds_normalize`).
+changes no satisfying assignment (`Cslib.Logic.PL.PBConstr.holds_normalize`) and introduces no
+variable (`Cslib.Logic.PL.PBConstr.mem_vars_of_mem_vars_normalize`).
 
 The rules of the cutting-planes fragment of VeriPB [Gocht and Nordström][GochtNordstrom2021] are
 sound (`Cslib.Logic.PL.PBConstr.Holds.add`, …): addition, multiplication by a natural, division by
@@ -40,6 +41,7 @@ coefficients), and the literal axioms `ℓ ≥ 0`. The negation of `∑ aᵢ ℓ
 
 * `Cslib.Logic.PL.PBConstr`, `Cslib.Logic.PL.PBConstr.Holds`: constraints and their satisfaction.
 * `Cslib.Logic.PL.PBConstr.normalize`: the normal form.
+* `Cslib.Logic.PL.PBConstr.vars`: the variables of the terms of a constraint.
 * `Cslib.Logic.PL.PBConstr.add`, `Cslib.Logic.PL.PBConstr.mul`, `Cslib.Logic.PL.PBConstr.div`,
   `Cslib.Logic.PL.PBConstr.saturate`, `Cslib.Logic.PL.PBConstr.weaken`,
   `Cslib.Logic.PL.PBConstr.litAxiom`, `Cslib.Logic.PL.PBConstr.negate`: the rules.
@@ -125,13 +127,9 @@ theorem lhs_le_coeffSum (σ : ℕ → Bool) (ts : List (ℕ × Literal ℕ)) : l
 variables of its terms. -/
 theorem holds_congr {σ τ : ℕ → Bool} {c : PBConstr}
     (h : ∀ t ∈ c.terms, σ (termVar t) = τ (termVar t)) : c.Holds σ ↔ c.Holds τ := by
-  suffices lhs σ c.terms = lhs τ c.terms by unfold Holds; rw [this]
-  unfold lhs
-  congr 1
-  refine List.map_congr_left fun t ht => ?_
-  obtain ⟨a, v, b⟩ := t
-  simp only [termVal, Literal.eval]
-  rw [show σ v = τ v from h _ ht]
+  suffices lhs σ c.terms = lhs τ c.terms by simp only [Holds, this]
+  exact congrArg List.sum <| List.map_congr_left fun ⟨a, v, b⟩ ht =>
+    congrArg (fun x => a * (x == b).toNat) (h _ ht)
 
 /-- A term and the term of the negated literal sum to the coefficient. -/
 theorem termVal_add_negate (σ : ℕ → Bool) (a : ℕ) (l : Literal ℕ) :
@@ -168,6 +166,21 @@ def negMass (L : List (ℕ × ℤ)) : ℕ := (L.map fun e => (-e.2).toNat).sum
 @[simp] theorem linVal_cons (σ : ℕ → Bool) (e : ℕ × ℤ) (L : List (ℕ × ℤ)) :
     linVal σ (e :: L) = e.2 * ((σ e.1).toNat : ℤ) + linVal σ L := by simp [linVal]
 
+/-- Negating every coefficient negates the value. -/
+theorem linVal_map_neg (σ : ℕ → Bool) (L : List (ℕ × ℤ)) :
+    linVal σ (L.map fun e => (e.1, -e.2)) = -linVal σ L := by
+  induction L with
+  | nil => simp
+  | cons e L ih => rw [List.map_cons, linVal_cons, linVal_cons, ih, neg_add, neg_mul]
+
+/-- A linear form has the same value at assignments agreeing on its variables. -/
+theorem linVal_congr {σ τ : ℕ → Bool} {L : List (ℕ × ℤ)} (h : ∀ e ∈ L, σ e.1 = τ e.1) :
+    linVal σ L = linVal τ L := by
+  induction L with
+  | nil => rfl
+  | cons e L ih =>
+    simp only [linVal_cons, h e List.mem_cons_self, ih fun e he => h e (List.mem_cons_of_mem _ he)]
+
 theorem linVal_insertCoeff (σ : ℕ → Bool) (v : ℕ) (a : ℤ) (L : List (ℕ × ℤ)) :
     linVal σ (insertCoeff v a L) = a * ((σ v).toNat : ℤ) + linVal σ L := by
   fun_induction insertCoeff v a L with
@@ -185,6 +198,47 @@ theorem insertCoeff_of_not_mem {v : ℕ} {a : ℤ} {L : List (ℕ × ℤ)} (h : 
     simp only [List.map_cons, List.mem_cons, not_or] at h
     simp [insertCoeff, Ne.symm h.1, ih h.2]
 
+theorem mem_map_fst_insertCoeff {x v : ℕ} {a : ℤ} {L : List (ℕ × ℤ)} :
+    x ∈ (insertCoeff v a L).map Prod.fst ↔ x = v ∨ x ∈ L.map Prod.fst := by
+  induction L with
+  | nil => simp [insertCoeff]
+  | cons e L ih =>
+    obtain ⟨u, b⟩ := e
+    by_cases h : u = v
+    · subst h; simp only [insertCoeff, ↓reduceIte, List.map_cons, List.mem_cons]; tauto
+    · simp only [insertCoeff, h, ↓reduceIte, List.map_cons, List.mem_cons] at ih ⊢
+      rw [ih]; tauto
+
+theorem nodup_map_fst_insertCoeff {v : ℕ} {a : ℤ} {L : List (ℕ × ℤ)}
+    (h : (L.map Prod.fst).Nodup) : ((insertCoeff v a L).map Prod.fst).Nodup := by
+  induction L with
+  | nil => simp [insertCoeff]
+  | cons e L ih =>
+    obtain ⟨u, b⟩ := e
+    simp only [List.map_cons, List.nodup_cons] at h
+    by_cases huv : u = v
+    · subst huv; simpa [insertCoeff] using h
+    · simp only [insertCoeff, huv, ↓reduceIte, List.map_cons, List.nodup_cons]
+      exact ⟨fun hm => (mem_map_fst_insertCoeff.1 hm).elim huv h.1, ih h.2⟩
+
+/-- The linear form of terms has one entry per variable. -/
+theorem nodup_map_fst_toLinear (ts : List (ℕ × Literal ℕ)) :
+    ((toLinear ts).map Prod.fst).Nodup := by
+  induction ts with
+  | nil => simp [toLinear]
+  | cons t ts ih => exact nodup_map_fst_insertCoeff ih
+
+/-- The linear form of terms has no variable other than theirs. -/
+theorem fst_mem_of_mem_toLinear {ts : List (ℕ × Literal ℕ)} {e : ℕ × ℤ} (h : e ∈ toLinear ts) :
+    e.1 ∈ ts.map termVar := by
+  induction ts generalizing e with
+  | nil => simp [toLinear] at h
+  | cons t ts ih =>
+    rcases mem_map_fst_insertCoeff.1 (List.mem_map_of_mem (f := Prod.fst) h) with h | h
+    · simp [h]
+    · obtain ⟨e', he', heq⟩ := List.mem_map.1 h
+      exact List.mem_cons_of_mem _ (heq ▸ ih he')
+
 /-- The value of a term is its signed coefficient times its variable, plus its coefficient if
 its literal is negative. -/
 theorem termVal_eq (σ : ℕ → Bool) (t : ℕ × Literal ℕ) :
@@ -201,9 +255,9 @@ theorem lhs_eq_linVal (σ : ℕ → Bool) (ts : List (ℕ × Literal ℕ)) :
   | nil => simp [toLinear, negSum]
   | cons t ts ih =>
     have hneg : (negSum (t :: ts) : ℤ) = (if termPos t then 0 else (t.1 : ℤ)) + negSum ts := by
-      simp only [negSum, List.map_cons, List.sum_cons]; split <;> simp
-    rw [show toLinear (t :: ts) = insertCoeff (termVar t) (termCoeff t) (toLinear ts) from rfl,
-      lhs_cons, Nat.cast_add, linVal_insertCoeff, termVal_eq, ih, hneg]
+      cases h : termPos t <;> simp [negSum, h]
+    rw [toLinear, List.foldr_cons, ← toLinear, lhs_cons, Nat.cast_add, linVal_insertCoeff,
+      termVal_eq, ih, hneg]
     ring
 
 theorem neg_negMass_le_linVal (σ : ℕ → Bool) (L : List (ℕ × ℤ)) :
@@ -248,15 +302,8 @@ theorem holds_fromLinear_iff (σ : ℕ → Bool) (L : List (ℕ × ℤ)) (D : �
     (fromLinear L D).Holds σ ↔ D ≤ linVal σ L := by
   have h1 := lhs_fromLinear σ L D
   have h2 := neg_negMass_le_linVal σ L
-  unfold Holds
-  simp only [fromLinear] at h1 ⊢
-  constructor
-  · intro h
-    have : ((D + negMass L).toNat : ℤ) ≤ lhs σ (List.filterMap entryTerm L) := by exact_mod_cast h
-    omega
-  · intro h
-    have : ((D + negMass L).toNat : ℤ) ≤ lhs σ (List.filterMap entryTerm L) := by omega
-    exact_mod_cast this
+  simp only [Holds, fromLinear, ← Int.ofNat_le] at h1 ⊢
+  omega
 
 /-! ### Normalization -/
 
@@ -268,17 +315,31 @@ def normalize (c : PBConstr) : PBConstr :=
 theorem holds_iff_linVal (σ : ℕ → Bool) (c : PBConstr) :
     c.Holds σ ↔ (c.degree : ℤ) - negSum c.terms ≤ linVal σ (toLinear c.terms) := by
   have := lhs_eq_linVal σ c.terms
-  unfold Holds
-  constructor
-  · intro h; have : (c.degree : ℤ) ≤ lhs σ c.terms := by exact_mod_cast h
-    linarith
-  · intro h; have : (c.degree : ℤ) ≤ lhs σ c.terms := by linarith
-    exact_mod_cast this
+  simp only [Holds, ← Int.ofNat_le]
+  omega
 
 /-- **Normalization changes no satisfying assignment.** -/
 @[simp] theorem holds_normalize (σ : ℕ → Bool) (c : PBConstr) :
     c.normalize.Holds σ ↔ c.Holds σ := by
   rw [normalize, holds_fromLinear_iff, holds_iff_linVal]
+
+/-- The variables of the terms of a constraint. -/
+def vars (c : PBConstr) : List ℕ := c.terms.map termVar
+
+/-- The constraint of a linear form has only variables of the form. -/
+theorem mem_vars_fromLinear {L : List (ℕ × ℤ)} {D : ℤ} {x : ℕ} (h : x ∈ (fromLinear L D).vars) :
+    x ∈ L.map Prod.fst := by
+  simp only [vars, fromLinear, List.mem_map, List.mem_filterMap] at h
+  obtain ⟨t, ⟨e, he, ht⟩, rfl⟩ := h
+  refine List.mem_map.2 ⟨e, he, ?_⟩
+  unfold entryTerm at ht
+  split_ifs at ht <;> cases ht <;> rfl
+
+/-- **Normalization introduces no variable.** -/
+theorem mem_vars_of_mem_vars_normalize {c : PBConstr} {x : ℕ} (h : x ∈ c.normalize.vars) :
+    x ∈ c.vars := by
+  obtain ⟨e, he, rfl⟩ := List.mem_map.1 (mem_vars_fromLinear h)
+  exact fst_mem_of_mem_toLinear he
 
 /-! ### The rules -/
 
@@ -347,16 +408,13 @@ theorem Holds.mul (hc : c.Holds σ) (k : ℕ) : (c.mul k).Holds σ := by
   rw [lhs_map_mul]; exact Nat.mul_le_mul_left k hc
 
 theorem le_mul_ceilDiv (a : ℕ) {k : ℕ} (hk : 0 < k) : a ≤ k * ceilDiv a k := by
-  unfold ceilDiv
   have h1 := Nat.div_add_mod (a + k - 1) k
   have h2 := Nat.mod_lt (a + k - 1) hk
-  generalize k * ((a + k - 1) / k) = p at *
+  unfold ceilDiv
   omega
 
 theorem ceilDiv_le_of_le_mul {a k x : ℕ} (hk : 0 < k) (h : a ≤ k * x) : ceilDiv a k ≤ x := by
-  unfold ceilDiv
-  rw [Nat.div_le_iff_le_mul_add_pred hk]
-  generalize k * x = p at *
+  rw [ceilDiv, Nat.div_le_iff_le_mul_add_pred hk]
   omega
 
 theorem lhs_le_mul_lhs_ceilDiv (σ : ℕ → Bool) {k : ℕ} (hk : 0 < k) (ts : List (ℕ × Literal ℕ)) :
@@ -364,63 +422,47 @@ theorem lhs_le_mul_lhs_ceilDiv (σ : ℕ → Bool) {k : ℕ} (hk : 0 < k) (ts : 
   induction ts with
   | nil => simp
   | cons t ts ih =>
-    have : termVal σ t ≤ k * termVal σ (ceilDiv t.1 k, t.2) := by
+    have ht : termVal σ t ≤ k * termVal σ (ceilDiv t.1 k, t.2) := by
       unfold termVal
       cases Literal.eval σ t.2 <;> simp [le_mul_ceilDiv _ hk]
     simp only [List.map_cons, lhs_cons, Nat.mul_add]
-    generalize k * termVal σ (ceilDiv t.1 k, t.2) = p at *
-    generalize k * lhs σ (ts.map fun t => (ceilDiv t.1 k, t.2)) = q at *
     omega
 
 theorem Holds.div (hc : c.Holds σ) (k : ℕ) : (c.div k).Holds σ := by
   rw [PBConstr.div, holds_normalize]
   rw [← holds_normalize] at hc
-  unfold Holds at hc ⊢
   rcases Nat.eq_zero_or_pos k with rfl | hk
-  · simp [ceilDiv]
+  · simp [Holds, ceilDiv]
   · exact ceilDiv_le_of_le_mul hk (hc.trans (lhs_le_mul_lhs_ceilDiv σ hk _))
 
 theorem Holds.saturate (hc : c.Holds σ) : c.saturate.Holds σ := by
   rw [PBConstr.saturate, holds_normalize]
   rw [← holds_normalize] at hc
-  unfold Holds at hc ⊢
-  generalize c.normalize.degree = D at hc ⊢
-  generalize c.normalize.terms = ts at hc ⊢
   suffices ∀ ts : List (ℕ × Literal ℕ),
-      min (lhs σ ts) D ≤ lhs σ (ts.map fun t => (min t.1 D, t.2)) by
-    dsimp only; have := this ts; omega
+      min (lhs σ ts) c.normalize.degree ≤
+        lhs σ (ts.map fun t => (min t.1 c.normalize.degree, t.2)) from
+    (min_eq_right hc).symm.trans_le (this c.normalize.terms)
   intro ts
   induction ts with
   | nil => simp
   | cons t ts ih =>
-    simp only [List.map_cons, lhs_cons]
-    unfold termVal at *
-    cases Literal.eval σ t.2 <;> simp <;> omega
+    cases h : Literal.eval σ t.2 <;> simp [termVal, h] <;> omega
 
 theorem lhs_le_filter (σ : ℕ → Bool) (v : ℕ) (ts : List (ℕ × Literal ℕ)) :
     lhs σ ts ≤ lhs σ (ts.filter (termVar · != v)) + coeffSum (ts.filter (termVar · == v)) := by
   induction ts with
   | nil => simp
   | cons t ts ih =>
-    rw [List.filter_cons, List.filter_cons]
     have := termVal_le σ t
-    by_cases h : termVar t = v
-    · simp only [h, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true,
-        lhs_cons, coeffSum_cons]
-      omega
-    · have h1 : (termVar t != v) = true := by simpa using h
-      have h2 : (termVar t == v) = false := by simpa using h
-      simp only [h1, h2, ↓reduceIte, Bool.false_eq_true, lhs_cons]
-      omega
+    by_cases h : termVar t = v <;> simp [h] <;> omega
 
 theorem Holds.weaken (hc : c.Holds σ) (v : ℕ) : (c.weaken v).Holds σ := by
   rw [PBConstr.weaken, holds_normalize]
   rw [← holds_normalize] at hc
+  have := lhs_le_filter σ v c.normalize.terms
   unfold Holds at hc ⊢
-  generalize c.normalize.degree = D at hc ⊢
-  generalize c.normalize.terms = ts at hc ⊢
-  have := lhs_le_filter σ v ts
-  dsimp only; omega
+  dsimp only
+  omega
 
 theorem holds_litAxiom (σ : ℕ → Bool) (l : Literal ℕ) : (litAxiom l).Holds σ := by
   simp [Holds, litAxiom]
@@ -430,17 +472,17 @@ theorem holds_negate (σ : ℕ → Bool) (c : PBConstr) : c.negate.Holds σ ↔ 
   rw [← holds_normalize σ c]
   unfold Holds negate
   dsimp only
-  generalize c.normalize.degree = D
-  generalize c.normalize.terms = ts
-  have hsum : lhs σ (ts.map fun t => (t.1, Std.Sat.Literal.negate t.2)) + lhs σ ts =
-      coeffSum ts := by
+  have hsum : ∀ ts : List (ℕ × Literal ℕ),
+      lhs σ (ts.map fun t => (t.1, Std.Sat.Literal.negate t.2)) + lhs σ ts = coeffSum ts := by
+    intro ts
     induction ts with
     | nil => simp
     | cons t ts ih =>
       obtain ⟨a, l⟩ := t
-      simp only [List.map_cons, lhs_cons, coeffSum_cons]
       have := termVal_add_negate σ a l
+      simp only [List.map_cons, lhs_cons, coeffSum_cons]
       omega
+  have := hsum c.normalize.terms
   omega
 
 /-! ### Clauses -/
@@ -452,20 +494,14 @@ def Clause.toPB (c : Clause ℕ) : PBConstr := ⟨c.dedup.map fun l => (1, l), 1
 
 theorem Clause.holds_toPB_iff (σ : ℕ → Bool) (c : Clause ℕ) :
     c.toPB.Holds σ ↔ c.eval σ = true := by
-  rw [Clause.eval_eq_true_iff]
-  unfold Clause.toPB PBConstr.Holds
-  simp only
-  have : ∀ ls : List (Literal ℕ), 1 ≤ PBConstr.lhs σ (ls.map fun l => (1, l)) ↔
-      ∃ l ∈ ls, Literal.eval σ l = true := by
-    intro ls
+  have hls (ls : List (Literal ℕ)) :
+      1 ≤ PBConstr.lhs σ (ls.map fun l => (1, l)) ↔ ∃ l ∈ ls, Literal.eval σ l = true := by
     induction ls with
     | nil => simp
     | cons l ls ih =>
       simp only [List.map_cons, PBConstr.lhs_cons, List.mem_cons, exists_eq_or_imp, ← ih]
-      unfold PBConstr.termVal
-      cases Literal.eval σ l <;> simp
-  rw [this]
-  simp [List.mem_dedup]
+      cases h : Literal.eval σ l <;> simp [PBConstr.termVal, h]
+  simp [Clause.toPB, PBConstr.Holds, hls, Clause.eval_eq_true_iff, List.mem_dedup]
 
 end Cslib.Logic.PL
 

@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Primitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -282,9 +283,10 @@ theorem computableInPolyTime_normalize :
     ComputableInPolyTime (normalize (V := V)) (encCNFOver encV) (encCNFOver encV) := by
   have := computableInPolyTime_reduce encV
   have := computableInPolyTime_dedupClauses encV
-  have hdedup : ComputableInPolyTime (dedup (V := V)) (encClause encV) (encClause encV) := by
-    unfold dedup
-    fun_prop
+  have hdedup : ComputableInPolyTime (List.eraseDups (α := Literal V))
+      (encClause encV) (encClause encV) := by
+    change ComputableInPolyTime (fun c : Clause V => c.eraseDupsBy (· == ·)) _ _
+    exact eraseDupsByWithInput id' (by fun_prop)
   unfold normalize
   fun_prop
 

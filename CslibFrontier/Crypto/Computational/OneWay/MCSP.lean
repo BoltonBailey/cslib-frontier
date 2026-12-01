@@ -125,13 +125,11 @@ theorem toReal_map_restrictTable_mem_le {n m : ℕ} (hn : 0 < n) (hm : m ≤ n) 
     ENNReal.toReal_natCast, ENNReal.toReal_natCast]
   have hcard : Nat.card {T : BitString (2 ^ m) //
       decide ((⟨m, T, 2 ^ m / (5 * m)⟩ : MCSP.Instance) ∈ MCSP) = true} =
-      {T : BitString (2 ^ m) | (⟨m, T, 2 ^ m / (5 * m)⟩ : MCSP.Instance) ∈ MCSP}.ncard := by
-    rw [← Nat.card_coe_set_eq]
-    exact Nat.card_congr (Equiv.subtypeEquivRight fun T => by simp)
+      {T : BitString (2 ^ m) | (⟨m, T, 2 ^ m / (5 * m)⟩ : MCSP.Instance) ∈ MCSP}.ncard :=
+    (Nat.card_congr (Equiv.subtypeEquivRight fun _ => by simp)).trans (Nat.card_coe_set_eq _)
   rw [hcard, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  have := MCSP.ncard_setOf_mem_le hm16
   push_cast
-  exact div_le_div_of_nonneg_right (by exact_mod_cast this) (by positivity)
+  exact div_le_div_of_nonneg_right (by exact_mod_cast MCSP.ncard_setOf_mem_le hm16) (by positivity)
 
 /-! ### Running a bounded-error decider for MCSP -/
 
@@ -164,32 +162,23 @@ theorem toReal_eval_mcspRun (p : Polynomial ℕ) (V : MCSP.Instance × List Bool
 theorem two_thirds_le_toReal_eval_mcspRun
     (hV : DecidesWithBoundedError MCSP.encInstance p V MCSP) {x : MCSP.Instance} (hx : x ∈ MCSP) :
     2 / 3 ≤ (ProbComp.eval (mcspRun p V x) true).toReal := by
-  rw [toReal_eval_mcspRun, le_div_iff₀ (by positivity)]
-  have h := (hV x).1 hx
-  have h' : ((2 * 2 ^ p.eval (MCSP.encInstance x).length : ℕ) : ℝ) ≤
-      ((3 * (Finset.univ.filter fun r : Fin (p.eval (MCSP.encInstance x).length) → Bool =>
-        V (x, List.ofFn r) = true).card : ℕ) : ℝ) := by exact_mod_cast h
-  push_cast at h'
-  linarith
+  rw [toReal_eval_mcspRun, div_le_div_iff₀ zero_lt_three (by positivity)]
+  exact_mod_cast ((hV x).1 hx).trans_eq (Nat.mul_comm 3 _)
 
 /-- A bounded-error decider accepts a non-member of MCSP with probability at most `1 / 3`. -/
 theorem toReal_eval_mcspRun_le_one_third
     (hV : DecidesWithBoundedError MCSP.encInstance p V MCSP) {x : MCSP.Instance} (hx : x ∉ MCSP) :
     (ProbComp.eval (mcspRun p V x) true).toReal ≤ 1 / 3 := by
-  rw [toReal_eval_mcspRun, div_le_iff₀ (by positivity)]
+  rw [toReal_eval_mcspRun, div_le_div_iff₀ (by positivity) zero_lt_three]
   set k := p.eval (MCSP.encInstance x).length
-  have h := (hV x).2 hx
-  have hsum := Finset.card_filter_add_card_filter_not
-    (s := (Finset.univ : Finset (Fin k → Bool))) (fun r => V (x, List.ofFn r) = true)
-  simp only [Bool.not_eq_true, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
-    Fintype.card_fin] at hsum
-  have h' : ((2 * 2 ^ k : ℕ) : ℝ) ≤ ((3 * (Finset.univ.filter fun r : Fin k → Bool =>
-      V (x, List.ofFn r) = false).card : ℕ) : ℝ) := by exact_mod_cast h
-  have hsum' : (((Finset.univ.filter fun r : Fin k → Bool => V (x, List.ofFn r) = true).card +
-      (Finset.univ.filter fun r : Fin k → Bool => V (x, List.ofFn r) = false).card : ℕ) : ℝ) =
-      ((2 ^ k : ℕ) : ℝ) := by exact_mod_cast hsum
-  push_cast at h' hsum'
-  linarith
+  have hsum : (Finset.univ.filter fun r : Fin k → Bool => V (x, List.ofFn r) = true).card +
+      (Finset.univ.filter fun r : Fin k → Bool => V (x, List.ofFn r) = false).card = 2 ^ k := by
+    simpa [Bool.not_eq_true] using Finset.card_filter_add_card_filter_not
+      (s := (Finset.univ : Finset (Fin k → Bool))) (fun r => V (x, List.ofFn r) = true)
+  have hfalse : 2 * 2 ^ k ≤
+      3 * (Finset.univ.filter fun r : Fin k → Bool => V (x, List.ofFn r) = false).card :=
+    (hV x).2 hx
+  norm_cast; omega
 
 /-! ### The distinguisher -/
 
@@ -247,29 +236,19 @@ theorem computableInPolyTime_tableQueries (d : ℕ) :
       tableQueries input.1 (tableArity d input.1)) (encPair encUnary encBits)
       (encList encBits) := by
   unfold tableQueries
-  have harity : ComputableInPolyTime (fun input : ℕ × List Bool => tableArity d input.1)
-      (encPair encUnary encBits) encUnary :=
-    (computableInPolyTime_tableArity d).comp (fst _ _)
+  have harity := (computableInPolyTime_tableArity d).comp (fst encUnary encBits)
   refine mapWithInput (bitsEnumList harity
     (size := fun L => (2 * (L + 1)) ^ d * (2 * (d * (2 * (L + 1))) + 1)) (by fun_prop)
     fun input => ?_) ?_
   · obtain ⟨n, aux⟩ := input
-    dsimp only
-    have hn : n ≤ (encPair encUnary encBits (n, aux)).length := by
-      enc_len
+    dsimp only [tableArity]
+    have hn : n ≤ (encPair encUnary encBits (n, aux)).length := by enc_len
     set L := (encPair encUnary encBits (n, aux)).length
     have hpow : 2 ^ Nat.clog 2 n ≤ 2 * (L + 1) := (Nat.two_pow_clog_two_le n).trans (by omega)
     have hclog : Nat.clog 2 n ≤ 2 * (L + 1) := Nat.lt_two_pow_self.le.trans hpow
-    refine Nat.mul_le_mul ?_ ?_
-    · rw [tableArity, mul_comm, pow_mul]
-      exact Nat.pow_le_pow_left hpow d
-    · have := Nat.mul_le_mul_left d hclog
-      rw [tableArity]
-      omega
-  · have hsub : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
-        p.1.1 - tableArity d p.1.1) (encPair (encPair encUnary encBits) encBits) encUnary :=
-      unary_sub.comp ((fst _ _).fst'.prod (harity.comp (fst _ _)))
-    exact bitsAppend ((bitsReplicate false).comp hsub) (snd _ _)
+    exact Nat.mul_le_mul ((pow_mul' 2 d _).trans_le (Nat.pow_le_pow_left hpow d)) (by nlinarith)
+  · exact bitsAppend ((bitsReplicate false).comp
+      (unary_sub.comp ((fst _ _).fst'.prod (harity.comp (fst _ _))))) (snd _ _)
 
 /-- The instance read from the answers is computed in polynomial time. -/
 @[fun_prop]
@@ -277,22 +256,12 @@ theorem computableInPolyTime_tableInstance (d : ℕ) :
     ComputableInPolyTime (fun pair : (ℕ × List Bool) × List Bool =>
       tableInstance (tableArity d pair.1.1) pair.2) (encPair (encPair encUnary encBits) encBits)
       MCSP.encInstance := by
-  have harity : ComputableInPolyTime (fun pair : (ℕ × List Bool) × List Bool =>
-      tableArity d pair.1.1) (encPair (encPair encUnary encBits) encBits) encUnary :=
-    (computableInPolyTime_tableArity d).comp (fst _ _).fst'
-  have hsize : ComputableInPolyTime (fun pair : (ℕ × List Bool) × List Bool =>
-      2 ^ tableArity d pair.1.1) (encPair (encPair encUnary encBits) encBits) encUnary :=
-    (computableInPolyTime_two_pow_tableArity d).comp (fst _ _).fst'
-  have hraw : ComputableInPolyTime (fun pair : (ℕ × List Bool) × List Bool =>
-      ((pair.2 ++ List.replicate (2 ^ tableArity d pair.1.1) false).take
-        (2 ^ tableArity d pair.1.1), 2 ^ tableArity d pair.1.1 / (5 * tableArity d pair.1.1)))
-      (encPair (encPair encUnary encBits) encBits) (encPair encBits encNat) :=
-    (bitsTakeWithInput (bitsAppend (snd _ _) ((bitsReplicate false).comp hsize)) hsize).prod
-      (unary_to_binary.comp (unary_div.comp (hsize.prod (unary_mul.comp
-        ((const 5).prod harity)))))
-  refine hraw.of_enc_eq fun pair => ?_
-  rw [MCSP.encInstance_apply]
-  simp only [tableInstance, BitString.ofFn_ofList_eq_take]
+  let p1 := (fst (encPair encUnary encBits) encBits).fst'
+  have hsize := (computableInPolyTime_two_pow_tableArity d).comp p1
+  refine ((bitsTakeWithInput (bitsAppend (snd _ _) ((bitsReplicate false).comp hsize)) hsize).prod
+    (unary_to_binary.comp (unary_div.comp (hsize.prod (unary_mul.comp
+      ((const 5).prod ((computableInPolyTime_tableArity d).comp p1))))))).of_enc_eq fun pair => ?_
+  simp [MCSP.encInstance_apply, tableInstance, BitString.ofFn_ofList_eq_take]
 
 /-- **The Kabanets–Cai distinguisher is uniform strict oracle PPT**, for a polynomial-time
 decider `V`: it makes `2 ^ m ≤ (2 (n + 1)) ^ d` queries of length `n` and runs `V` on a truth table
@@ -341,22 +310,13 @@ theorem eventually_tableArity (c : ℕ) :
   have hn2 : n ≤ 2 ^ t := Nat.le_pow_clog one_lt_two n
   have h2n : 2 ^ t ≤ 2 * n := Nat.pow_clog_le_mul one_lt_two (by omega)
   have ht : t ≤ 2 * n := Nat.lt_two_pow_self.le.trans h2n
-  refine ⟨by omega, ?_, ?_, ?_⟩
-  · rw [tableArity]
-    nlinarith
-  · rw [tableArity]
-    nlinarith
-  · rw [tableArity]
-    have h3 : (3 * n + 2) ^ c ≤ 5 ^ c * n ^ c := by
-      rw [← mul_pow]
-      exact Nat.pow_le_pow_left (by omega) c
+  refine ⟨by omega, ?_, ?_, ?_⟩ <;> rw [tableArity]
+  · nlinarith
+  · nlinarith
+  · have h3 : (3 * n + 2) ^ c ≤ 5 ^ c * n ^ c := mul_pow 5 n c ▸ Nat.pow_le_pow_left (by omega) c
     have h1 : 1 ≤ n ^ c := Nat.one_le_pow c n (by omega)
-    have hpow : n ^ (c + 2) ≤ 2 ^ ((c + 2) * t) := by
-      rw [mul_comm, pow_mul]
-      exact Nat.pow_le_pow_left hn2 _
-    have hpos : 0 < 5 * ((c + 2) * t) := by
-      have : 0 < t := by omega
-      positivity
+    have hpow : n ^ (c + 2) ≤ 2 ^ ((c + 2) * t) := pow_mul' 2 _ t ▸ Nat.pow_le_pow_left hn2 _
+    have hpos : 0 < 5 * ((c + 2) * t) := mul_pos (by decide) (mul_pos (by omega) (by omega))
     refine (Nat.le_div_iff_mul_le hpos).2 ?_
     calc (c * (3 * n + 2) ^ c + 2) * (5 * ((c + 2) * t))
         ≤ (c * (5 ^ c * n ^ c) + 2 * n ^ c) * (5 * ((c + 2) * (2 * n))) := by gcongr; omega
@@ -389,10 +349,8 @@ theorem not_pseudorandomFunction_of_MCSP_mem_BPP (h : MCSP ∈ BPP MCSP.encInsta
     rw [eval_prfRealGame_mcspDistinguisher family hmn, BitString.uniformList, PMF.bind_map,
       PMF.toReal_uniformOfFintype_bind_apply]
     refine Finset.le_expect Finset.univ_nonempty fun key _ => ?_
-    refine two_thirds_le_toReal_eval_mcspRun hdec (MCSP.mk_truthTable_mem_iff.2 ?_)
-    have := hc (List.ofFn key) m (by simpa using hmn)
-    rw [List.length_ofFn] at this
-    exact this.trans hsize
+    refine two_thirds_le_toReal_eval_mcspRun hdec (MCSP.mk_truthTable_mem_iff.2 (le_trans ?_ hsize))
+    simpa using hc (List.ofFn key) m (by simpa using hmn)
   -- It accepts a random truth table with probability at most `1 / 3 + 1 / 12`.
   have hideal :
       (ProbComp.eval (prfIdealGame id id (mcspDistinguisher p V (c + 2)) n) true).toReal ≤
@@ -407,14 +365,11 @@ theorem not_pseudorandomFunction_of_MCSP_mem_BPP (h : MCSP ∈ BPP MCSP.encInsta
             true).toReal ≤ (PMF.pure (g table) true).toReal + 1 / 3 := by
       by_cases hx : (⟨m, MCSP.truthTable m (KabanetsCai.restrictTable n m hn table),
           2 ^ m / (5 * m)⟩ : MCSP.Instance) ∈ MCSP
-      · have : g table = true := decide_eq_true hx
-        rw [this, PMF.pure_apply_self, ENNReal.toReal_one]
+      · simp only [g, decide_eq_true hx, PMF.pure_apply_self, ENNReal.toReal_one]
         linarith [Cslib.Probability.PMF.toReal_apply_le_one (ProbComp.eval (mcspRun p V ⟨m,
           MCSP.truthTable m (KabanetsCai.restrictTable n m hn table), 2 ^ m / (5 * m)⟩)) true]
-      · have : g table = false := decide_eq_false hx
-        rw [this, PMF.pure_apply_of_ne _ _ Bool.false_ne_true.symm, ENNReal.toReal_zero,
-          zero_add]
-        exact toReal_eval_mcspRun_le_one_third hdec hx
+      · simpa only [g, decide_eq_false hx, PMF.pure_apply_of_ne _ _ Bool.false_ne_true.symm,
+          ENNReal.toReal_zero, zero_add] using toReal_eval_mcspRun_le_one_third hdec hx
     have hsmall : ((PMF.uniformOfFintype (BitString n → BitString n)).map g true).toReal ≤
         1 / 12 := by
       refine (toReal_map_restrictTable_mem_le hn hmn hm16).trans ?_
@@ -423,9 +378,8 @@ theorem not_pseudorandomFunction_of_MCSP_mem_BPP (h : MCSP ∈ BPP MCSP.encInsta
         calc 12 * 2 ^ (2 ^ m / 4) ≤ 2 ^ 4 * 2 ^ (2 ^ m / 4) := by gcongr; norm_num
           _ = 2 ^ (4 + 2 ^ m / 4) := by rw [pow_add]
           _ ≤ 2 ^ 2 ^ m := Nat.pow_le_pow_right two_pos (by omega)
-      rw [div_le_iff₀ (by positivity)]
-      have : (12 : ℝ) * 2 ^ (2 ^ m / 4) ≤ 2 ^ 2 ^ m := by exact_mod_cast hnat
-      linarith
+      rw [div_le_div_iff₀ (by positivity) (by norm_num)]
+      norm_cast; omega
     calc 𝔼 table, (ProbComp.eval (mcspRun p V ⟨m,
           MCSP.truthTable m (KabanetsCai.restrictTable n m hn table), 2 ^ m / (5 * m)⟩)
             true).toReal
@@ -439,9 +393,7 @@ theorem not_pseudorandomFunction_of_MCSP_mem_BPP (h : MCSP ∈ BPP MCSP.encInsta
   rw [← NNReal.coe_le_coe, Game.coe_advantage, Game.succProbability, Game.succProbability,
     ENNReal.coe_toNNReal_eq_toReal, ENNReal.coe_toNNReal_eq_toReal]
   push_cast
-  rw [le_abs]
-  left
-  linarith
+  exact le_trans (by linarith) (le_abs_self _)
 
 /-- **Kabanets–Cai** [Kabanets and Cai][KabanetsCai2000]: if MCSP is in `BPP`, with
 instances encoded by their truth table and threshold, then no function is one-way. -/

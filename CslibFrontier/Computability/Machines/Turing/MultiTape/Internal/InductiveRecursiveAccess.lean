@@ -75,8 +75,8 @@ def elabRecursiveAccess (eT : Ident) (ps : Array Ident)
     let matcherRef := applied ps matcher
     let matcherDegree := suffix matcher.getId "_deg"
     -- Remove only the root token's frame. The child streams are never reframed.
-    let mut raw : Term ← `(ComputableInDegree.of_unframe
-      (f := fun value : $T => unframe ($encoding value))
+    let mut raw : Term ← `(ComputableInDegree.of_undelimit
+      (f := fun value : $T => undelimit ($encoding value))
       (encIn := $encoding) (encMid := encBits) (fun _ => rfl))
     let mut test : Term ← `(ComputableInDegree.const
       (encIn := $encoding) (encMid := encBool) true)
@@ -96,7 +96,7 @@ def elabRecursiveAccess (eT : Ident) (ps : Array Ident)
       (($test).mono (d' := 1) (e' := 0)).of_enc_eq (fun value => by
         cases value <;>
           simp [$matcher:ident, $[$ctorEquations:ident],*, $tokenEncoding:ident,
-            encBits, encBool, List.headD, unframe_frame_append, unframe])))
+            encBits, encBool, List.headD, undelimit_delimit_append, undelimit])))
     linearViews ps params matcherRef encoding (← `(encBool)) matcher.getId
     let scalarIndices := (Array.range (recursive[i]!).size).filter fun j => !(recursive[i]!)[j]!
     for scalarIndex in [0:scalarIndices.size] do
@@ -106,10 +106,10 @@ def elabRecursiveAccess (eT : Ident) (ps : Array Ident)
       let out := (encss[i]!)[fieldIndex]!
       let mut word := raw
       for _ in [0:scalarIndex] do
-        word ← `((ComputableInDegree.of_dropFrame (f := dropFrame)
+        word ← `((ComputableInDegree.of_dropDelimited (f := dropDelimited)
           (encIn := encBits) (encMid := encBits) (fun _ => rfl)).comp $word)
       if scalarIndex + 1 < scalarIndices.size then
-        word ← `((ComputableInDegree.of_unframe (f := unframe)
+        word ← `((ComputableInDegree.of_undelimit (f := undelimit)
           (encIn := encBits) (encMid := encBits) (fun _ => rfl)).comp $word)
       let someWord ← `((ComputableInDegree.const
         (encIn := $encoding) (encMid := encBool) true).append $word (fun _ => rfl))
@@ -124,8 +124,8 @@ def elabRecursiveAccess (eT : Ident) (ps : Array Ident)
             (fun value => by
               cases value <;>
                 simp [$projection:ident, $matcher:ident, $[$ctorEquations:ident],*,
-                  $tokenEncoding:ident, encBits, unframe_frame_append,
-                  dropFrame_frame_append, unframe, dropFrame]
+                  $tokenEncoding:ident, encBits, undelimit_delimit_append,
+                  dropDelimited_delimit_append, undelimit, dropDelimited]
               all_goals rfl)))
       linearViews ps params projectionRef encoding (← `(encOption $out)) projection.getId
 

@@ -520,8 +520,9 @@ negligible geometric sequence. -/
 theorem exists_negligible_inv_two_pow_map {D : Type} (setup : ℕ → PMF D) :
     ∃ ε : ℕ → ℝ≥0, Negligible ε ∧
       ∀ n, ∀ i ∈ ((setup n).map (n, ·)).support, (1 / 2 ^ i.1 : ℝ≥0∞) ≤ ε n := by
-  refine ⟨fun n => (1 / 2 : ℝ≥0) ^ n, negligible_geometric (by norm_num), fun n i hi => ?_⟩
-  obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
+  refine ⟨fun n => (1 / 2 : ℝ≥0) ^ n, negligible_geometric (by norm_num), fun n => ?_⟩
+  rw [PMF.support_map, Set.forall_mem_image]
+  intro _ _
   dsimp only
   rw [one_div_pow, ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
     ENNReal.coe_ofNat]

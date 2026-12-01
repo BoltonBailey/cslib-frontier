@@ -13,6 +13,7 @@ public import Mathlib.Order.Filter.Extr
 
 import Mathlib.Basic.Finite.Prod
 import Mathlib.Basic.Finite.Sigma
+import Mathlib.Basic.Finite.Sum
 import Mathlib.Order.WellFounded
 
 /-!
@@ -232,30 +233,26 @@ theorem eval_iff_nonempty_proofTree (C : LayeredSemiUnboundedCircuit G) (g : G) 
     C.Eval g ↔ Nonempty (ProofTree C g) := by
   constructor
   · intro heval
-    suffices h : ∀ n g, C.layer g = n → C.Eval g → Nonempty (ProofTree C g) from h _ g rfl heval
-    intro n
-    induction n using Nat.strong_induction_on with
-    | ind n ih =>
-      intro g hn hg
+    induction g using (measure C.layer).wf.induction with
+    | h g ih =>
       match hk : C.kind g with
       | .leaf b =>
-        have hb : b = true := (C.eval_leaf hk).mp hg
+        have hb : b = true := (C.eval_leaf hk).mp heval
         subst hb
         exact ⟨.leaf hk⟩
       | .and (.unary c) =>
-        have hc : C.layer c < n := by have := C.layer_andUnary hk; omega
-        obtain ⟨sub⟩ := ih _ hc c rfl ((C.eval_andUnary hk).mp hg)
+        obtain ⟨sub⟩ := ih c (Nat.lt_of_succ_le (C.layer_andUnary hk).le)
+          ((C.eval_andUnary hk).mp heval)
         exact ⟨.andUnary hk sub⟩
       | .and (.binary l r) =>
         have hlr := C.layer_andBinary hk
-        have ⟨hl, hr⟩ := (C.eval_andBinary hk).mp hg
-        obtain ⟨tl⟩ := ih _ (by omega) l rfl hl
-        obtain ⟨tr⟩ := ih _ (by omega) r rfl hr
+        have ⟨hl, hr⟩ := (C.eval_andBinary hk).mp heval
+        obtain ⟨tl⟩ := ih l (Nat.lt_of_succ_le hlr.1.le) hl
+        obtain ⟨tr⟩ := ih r (Nat.lt_of_succ_le hlr.2.le) hr
         exact ⟨.andBinary hk tl tr⟩
       | .or =>
-        obtain ⟨c, hch, hc⟩ := (C.eval_or hk).mp hg
-        have hlc : C.layer c < n := by have := C.layer_orChild hk hch; omega
-        obtain ⟨sub⟩ := ih _ hlc c rfl hc
+        obtain ⟨c, hch, hc⟩ := (C.eval_or hk).mp heval
+        obtain ⟨sub⟩ := ih c (Nat.lt_of_succ_le (C.layer_orChild hk hch).le) hc
         exact ⟨.orChoice hk hch sub⟩
   · rintro ⟨t⟩
     induction t with
@@ -265,107 +262,24 @@ theorem eval_iff_nonempty_proofTree (C : LayeredSemiUnboundedCircuit G) (g : G) 
     | orChoice hkind hchild _ ih => exact (C.eval_or hkind).mpr ⟨_, hchild, ih⟩
 
 instance [Finite G] (C : LayeredSemiUnboundedCircuit G) (g : G) : Finite (ProofTree C g) := by
-  suffices h : ∀ n g, C.layer g = n → Finite (ProofTree C g) from h _ g rfl
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro g hn
-    match hk : C.kind g with
-    | .leaf b =>
-      refine Finite.of_injective (fun _ : ProofTree C g => ()) fun t₁ t₂ _ => ?_
-      cases t₁ with
-      | leaf h₁ =>
-        cases t₂ with
-        | leaf h₂ => rfl
-        | andUnary h₂ _ => rw [h₁] at h₂; cases h₂
-        | andBinary h₂ _ _ => rw [h₁] at h₂; cases h₂
-        | orChoice h₂ _ _ => rw [h₁] at h₂; cases h₂
-      | andUnary h₁ _ => rw [hk] at h₁; cases h₁
-      | andBinary h₁ _ _ => rw [hk] at h₁; cases h₁
-      | orChoice h₁ _ _ => rw [hk] at h₁; cases h₁
-    | .and (.unary c) =>
-      have hc : Finite (ProofTree C c) := ih _ (by have := C.layer_andUnary hk; omega) c rfl
-      let f : ProofTree C g → ProofTree C c
-        | .leaf h => by rw [hk] at h; cases h
-        | .andUnary h sub => by
-          have h' := hk.symm.trans h
-          cases h'
-          exact sub
-        | .andBinary h _ _ => by rw [hk] at h; cases h
-        | .orChoice h _ _ => by rw [hk] at h; cases h
-      refine Finite.of_injective f fun t₁ t₂ heq => ?_
-      cases t₁ with
-      | leaf h => rw [hk] at h; cases h
-      | andBinary h _ _ => rw [hk] at h; cases h
-      | orChoice h _ _ => rw [hk] at h; cases h
-      | andUnary h₁ sub₁ =>
-        cases t₂ with
-        | leaf h => rw [hk] at h; cases h
-        | andBinary h _ _ => rw [hk] at h; cases h
-        | orChoice h _ _ => rw [hk] at h; cases h
-        | andUnary h₂ sub₂ =>
-          have hc₁ := hk.symm.trans h₁
-          have hc₂ := hk.symm.trans h₂
-          cases hc₁
-          cases hc₂
-          simp only [f] at heq
-          subst heq
-          rfl
-    | .and (.binary l r) =>
-      have hlr := C.layer_andBinary hk
-      have hl : Finite (ProofTree C l) := ih _ (by omega) l rfl
-      have hr : Finite (ProofTree C r) := ih _ (by omega) r rfl
-      let f : ProofTree C g → ProofTree C l × ProofTree C r
-        | .leaf h => by rw [hk] at h; cases h
-        | .andUnary h _ => by rw [hk] at h; cases h
-        | .andBinary h tl tr => by
-          have h' := hk.symm.trans h
-          cases h'
-          exact (tl, tr)
-        | .orChoice h _ _ => by rw [hk] at h; cases h
-      refine Finite.of_injective f fun t₁ t₂ heq => ?_
-      cases t₁ with
-      | leaf h => rw [hk] at h; cases h
-      | andUnary h _ => rw [hk] at h; cases h
-      | orChoice h _ _ => rw [hk] at h; cases h
-      | andBinary h₁ tl₁ tr₁ =>
-        cases t₂ with
-        | leaf h => rw [hk] at h; cases h
-        | andUnary h _ => rw [hk] at h; cases h
-        | orChoice h _ _ => rw [hk] at h; cases h
-        | andBinary h₂ tl₂ tr₂ =>
-          have h₁' := hk.symm.trans h₁
-          have h₂' := hk.symm.trans h₂
-          cases h₁'
-          cases h₂'
-          simp only [f] at heq
-          rcases heq with ⟨rfl, rfl⟩
-          rfl
-    | .or =>
-      have hsub : ∀ c : {c : G // C.orChild g c}, Finite (ProofTree C c.1) := fun c =>
-        ih _ (by have := C.layer_orChild hk c.2; omega) c.1 rfl
-      let f : ProofTree C g → Σ c : {c : G // C.orChild g c}, ProofTree C c.1
-        | .leaf h => by rw [hk] at h; cases h
-        | .andUnary h _ => by rw [hk] at h; cases h
-        | .andBinary h _ _ => by rw [hk] at h; cases h
-        | .orChoice _ hch sub => ⟨⟨_, hch⟩, sub⟩
-      refine Finite.of_injective f fun t₁ t₂ heq => ?_
-      cases t₁ with
-      | leaf h => rw [hk] at h; cases h
-      | andUnary h _ => rw [hk] at h; cases h
-      | andBinary h _ _ => rw [hk] at h; cases h
-      | orChoice h₁ hc₁ sub₁ =>
-        cases t₂ with
-        | leaf h => rw [hk] at h; cases h
-        | andUnary h _ => rw [hk] at h; cases h
-        | andBinary h _ _ => rw [hk] at h; cases h
-        | orChoice h₂ hc₂ sub₂ =>
-          simp only [f, Sigma.mk.injEq] at heq
-          obtain ⟨hc, hsub⟩ := heq
-          have hce : _ = _ := congrArg Subtype.val hc
-          subst hce
-          cases eq_of_heq hsub
-          rfl
+  induction g using (measure C.layer).wf.induction with
+  | h g ih =>
+    -- A proof tree at `g` is determined by its constructor and its subtrees, which are proof
+    -- trees at gates on lower layers.
+    let T := Σ c : {c : G // C.layer c < C.layer g}, ProofTree C c
+    have (c : {c : G // C.layer c < C.layer g}) : Finite (ProofTree C c) := ih c c.property
+    have : Finite T := Finite.instSigma
+    let f : ProofTree C g → Unit ⊕ T ⊕ (T × T) ⊕ T
+      | .leaf _ => .inl ()
+      | .andUnary h sub => .inr (.inl ⟨⟨_, Nat.lt_of_succ_le (C.layer_andUnary h).le⟩, sub⟩)
+      | .andBinary h tl tr =>
+        have hlr := C.layer_andBinary h
+        .inr (.inr (.inl (⟨⟨_, Nat.lt_of_succ_le hlr.1.le⟩, tl⟩,
+          ⟨⟨_, Nat.lt_of_succ_le hlr.2.le⟩, tr⟩)))
+      | .orChoice h hch sub =>
+        .inr (.inr (.inr ⟨⟨_, Nat.lt_of_succ_le (C.layer_orChild h hch).le⟩, sub⟩))
+    refine Finite.of_injective f fun t₁ t₂ heq => ?_
+    cases t₁ <;> cases t₂ <;> cases heq <;> rfl
 
 namespace ProofTree
 
@@ -464,9 +378,7 @@ theorem andNodes_level_profile (hnorm : C.InNormalForm) {g : G} (t : ProofTree C
       have hzero := sub.andNodes_filter_eq_nil_of_le hnorm (by omega : C.layer c ≤ 2 * m)
       rw [hm, show (2 * m + 1 - 1) / 2 - m = 0 by omega, pow_zero]
       simp [hgm, hzero]
-    · have hne : decide (C.andLevel g = k) = false := by
-        simp only [decide_eq_false_iff_not, hgm]
-        exact hkm
+    · have hne : decide (C.andLevel g = k) = false := decide_eq_false (by omega)
       simp only [hne, Bool.false_eq_true, ↓reduceIte]
       have hk' : 2 * k < C.layer c := by omega
       refine (ih k hk').trans ?_
@@ -483,20 +395,13 @@ theorem andNodes_level_profile (hnorm : C.InNormalForm) {g : G} (t : ProofTree C
       have hzr := right.andNodes_filter_eq_nil_of_le hnorm (by omega : C.layer r ≤ 2 * m)
       rw [hm, show (2 * m + 1 - 1) / 2 - m = 0 by omega, pow_zero]
       simp [hgm, hzl, hzr]
-    · have hne : decide (C.andLevel g = k) = false := by
-        simp only [decide_eq_false_iff_not, hgm]
-        exact hkm
+    · have hne : decide (C.andLevel g = k) = false := decide_eq_false (by omega)
       simp only [hne, Bool.false_eq_true, ↓reduceIte, List.length_append]
-      have hkl : 2 * k < C.layer l := by omega
-      have hkr : 2 * k < C.layer r := by omega
-      have hl := ihl k hkl
-      have hr := ihr k hkr
-      have hexpl : (C.layer l - 1) / 2 - k = m - 1 - k := by omega
-      have hexpr : (C.layer r - 1) / 2 - k = m - 1 - k := by omega
-      have hexpg : (C.layer g - 1) / 2 - k = (m - 1 - k) + 1 := by omega
-      rw [hexpl] at hl
-      rw [hexpr] at hr
-      rw [hexpg, pow_succ]
+      have hl := ihl k (by omega)
+      have hr := ihr k (by omega)
+      rw [show (C.layer l - 1) / 2 - k = m - 1 - k by omega] at hl
+      rw [show (C.layer r - 1) / 2 - k = m - 1 - k by omega] at hr
+      rw [show (C.layer g - 1) / 2 - k = m - 1 - k + 1 by omega, pow_succ]
       omega
 
 /-- In normal form, the AND-gate occurrences of a proof tree rooted at an AND gate `u` split as
@@ -510,32 +415,25 @@ theorem andNodes_and_profile (hnorm : C.InNormalForm) {u : G} {inp : AndInputs G
         (rest.filter fun x => decide (C.andLevel x = k)).length ≤ 2 ^ (C.andLevel u - k) := by
   obtain ⟨m, hm⟩ := hnorm.odd_of_and hkind
   have hum : C.andLevel u = m := by simp only [andLevel, hm]; omega
-  have hprof := t.andNodes_level_profile hnorm
+  have hcount {rest : List G} (hrest : t.andNodes = u :: rest) (k : ℕ) (hk : k < C.andLevel u) :
+      (rest.filter fun x => decide (C.andLevel x = k)).length ≤ 2 ^ (C.andLevel u - k) := by
+    have hp := t.andNodes_level_profile hnorm k (by omega)
+    simp only [hrest, List.filter_cons,
+      show decide (C.andLevel u = k) = false by simp only [decide_eq_false_iff_not]; omega] at hp
+    exact hp.trans (Nat.pow_le_pow_right (by decide) (by omega))
   cases t with
-  | leaf h => rw [hkind] at h; cases h
-  | orChoice h _ _ => rw [hkind] at h; cases h
   | andUnary h sub =>
     have hlayer := C.layer_andUnary h
-    refine ⟨sub.andNodes, rfl, fun x hx => ?_, fun k hk => ?_⟩
-    · have hlt := (sub.andNodes_layer_lt hnorm x hx).2
-      omega
-    · have hk' : 2 * k < C.layer u := by omega
-      have hp := hprof k hk'
-      simp only [andNodes, List.filter_cons,
-        show decide (C.andLevel u = k) = false by simp only [decide_eq_false_iff_not]; omega] at hp
-      exact hp.trans (Nat.pow_le_pow_right (by decide) (by omega))
+    refine ⟨sub.andNodes, rfl, fun x hx => ?_, hcount rfl⟩
+    have hlt := (sub.andNodes_layer_lt hnorm x hx).2
+    omega
   | andBinary h left right =>
     have hlr := C.layer_andBinary h
-    refine ⟨left.andNodes ++ right.andNodes, rfl, fun x hx => ?_, fun k hk => ?_⟩
-    · simp only [List.mem_append] at hx
-      rcases hx with hx | hx
-      · have hlt := (left.andNodes_layer_lt hnorm x hx).2; omega
-      · have hlt := (right.andNodes_layer_lt hnorm x hx).2; omega
-    · have hk' : 2 * k < C.layer u := by omega
-      have hp := hprof k hk'
-      simp only [andNodes, List.filter_cons,
-        show decide (C.andLevel u = k) = false by simp only [decide_eq_false_iff_not]; omega] at hp
-      exact hp.trans (Nat.pow_le_pow_right (by decide) (by omega))
+    refine ⟨left.andNodes ++ right.andNodes, rfl, fun x hx => ?_, hcount rfl⟩
+    rcases List.mem_append.mp hx with hx | hx
+    · have hlt := (left.andNodes_layer_lt hnorm x hx).2; omega
+    · have hlt := (right.andNodes_layer_lt hnorm x hx).2; omega
+  | _ => cases hkind.symm.trans ‹_›
 
 end ProofTree
 
@@ -560,14 +458,11 @@ theorem isMinOn_andUnary_iff {g c : G} (hkind : C.kind g = .and (.unary c))
     omega
   · intro h p
     cases p with
-    | leaf h' => rw [hkind] at h'; cases h'
-    | andBinary h' _ _ => rw [hkind] at h'; cases h'
-    | orChoice h' _ _ => rw [hkind] at h'; cases h'
     | andUnary h' t' =>
-      have hc := hkind.symm.trans h'
-      cases hc
+      cases hkind.symm.trans h'
       simp only [ProofTree.weight]
       exact Nat.add_le_add_left (h t') _
+    | _ => cases hkind.symm.trans ‹_›
 
 /-- Minimizing a proof tree of a fan-in-two AND gate is equivalent to minimizing both children's
 proof trees independently. -/
@@ -587,26 +482,104 @@ theorem isMinOn_andBinary_iff {g l r : G} (hkind : C.kind g = .and (.binary l r)
       omega
   · rintro ⟨hl, hr⟩ p
     cases p with
-    | leaf h' => rw [hkind] at h'; cases h'
-    | andUnary h' _ => rw [hkind] at h'; cases h'
-    | orChoice h' _ _ => rw [hkind] at h'; cases h'
     | andBinary h' tl' tr' =>
-      have hlr := hkind.symm.trans h'
-      cases hlr
+      cases hkind.symm.trans h'
       simp only [ProofTree.weight]
       exact Nat.add_le_add (Nat.add_le_add_left (hl tl') _) (hr tr')
+    | _ => cases hkind.symm.trans ‹_›
+
+/-- A leaf gate has at most one proof tree. -/
+theorem ProofTree.subsingleton_of_leaf {g : G} {b : Bool} (hkind : C.kind g = .leaf b) :
+    Subsingleton (ProofTree C g) := by
+  constructor
+  intro p q
+  cases p with
+  | leaf _ =>
+    cases q with
+    | leaf _ => rfl
+    | _ => cases hkind.symm.trans ‹_›
+  | _ => cases hkind.symm.trans ‹_›
+
+/-- A unary AND gate is min-isolated whenever its child has a unique minimum tree. -/
+theorem existsUnique_isMinOn_andUnary {g c : G} (hkind : C.kind g = .and (.unary c))
+    (h : ∃! p : ProofTree C c, IsMinOn (ProofTree.weight w) Set.univ p) :
+    ∃! p : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ p := by
+  obtain ⟨t, ht, huniq⟩ := h
+  refine ⟨.andUnary hkind t, (isMinOn_andUnary_iff w hkind t).mpr ht, ?_⟩
+  intro p hp
+  cases p with
+  | andUnary h' sub =>
+    cases hkind.symm.trans h'
+    rw [huniq sub ((isMinOn_andUnary_iff w hkind sub).mp hp)]
+  | _ => cases hkind.symm.trans ‹_›
+
+/-- A binary AND gate is min-isolated whenever both children have unique minimum trees. -/
+theorem existsUnique_isMinOn_andBinary {g l r : G} (hkind : C.kind g = .and (.binary l r))
+    (hl : ∃! p : ProofTree C l, IsMinOn (ProofTree.weight w) Set.univ p)
+    (hr : ∃! p : ProofTree C r, IsMinOn (ProofTree.weight w) Set.univ p) :
+    ∃! p : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ p := by
+  obtain ⟨tl, htl, huniqL⟩ := hl
+  obtain ⟨tr, htr, huniqR⟩ := hr
+  refine ⟨.andBinary hkind tl tr, (isMinOn_andBinary_iff w hkind tl tr).mpr ⟨htl, htr⟩, ?_⟩
+  intro p hp
+  cases p with
+  | andBinary h' left right =>
+    cases hkind.symm.trans h'
+    obtain ⟨hl, hr⟩ := (isMinOn_andBinary_iff w hkind left right).mp hp
+    rw [huniqL left hl, huniqR right hr]
+  | _ => cases hkind.symm.trans ‹_›
+
+/-- An OR proof tree is minimum precisely when its chosen child tree is no heavier than
+any proof tree of any child. The root weight contributes equally to all the candidates. -/
+theorem isMinOn_orChoice_iff {g c : G} (hkind : C.kind g = .or) (hchild : C.orChild g c)
+    (t : ProofTree C c) :
+    IsMinOn (ProofTree.weight w) Set.univ (.orChoice hkind hchild t) ↔
+      ∀ u, C.orChild g u → ∀ p : ProofTree C u, t.weight w ≤ p.weight w := by
+  rw [isMinOn_univ_iff]
+  constructor
+  · intro h u hu p
+    exact Nat.le_of_add_le_add_left (h (.orChoice hkind hu p))
+  · intro h p
+    cases p with
+    | orChoice _ hu sub => exact Nat.add_le_add_left (h _ hu sub) _
+    | _ => cases hkind.symm.trans ‹_›
 
 /-- The chosen child subtree of a minimum-weight proof tree at an OR gate is itself a
 minimum-weight proof tree of that child. -/
 theorem isMinOn_orChoice_sub {g c : G} (hkind : C.kind g = .or) (hchild : C.orChild g c)
     {t : ProofTree C c}
     (hmin : IsMinOn (ProofTree.weight w) Set.univ (.orChoice hkind hchild t)) :
-    IsMinOn (ProofTree.weight w) Set.univ t := by
-  rw [isMinOn_univ_iff] at hmin ⊢
-  intro t'
-  have := hmin (.orChoice hkind hchild t')
-  simp only [ProofTree.weight] at this
-  omega
+    IsMinOn (ProofTree.weight w) Set.univ t :=
+  isMinOn_univ_iff.mpr ((isMinOn_orChoice_iff w hkind hchild t).mp hmin c hchild)
+
+/-- Given a cheapest child tree and uniqueness at that child, the OR gate is isolated
+exactly when every tree from another child is strictly heavier. -/
+theorem existsUnique_isMinOn_orChoice_iff {g c : G} (hkind : C.kind g = .or)
+    (hchild : C.orChild g c) (t : ProofTree C c)
+    (hle : ∀ u, C.orChild g u → ∀ p : ProofTree C u, t.weight w ≤ p.weight w)
+    (huniq : ∀ p : ProofTree C c, IsMinOn (ProofTree.weight w) Set.univ p → p = t) :
+    (∃! p : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ p) ↔
+      ∀ u, C.orChild g u → u ≠ c → ∀ p : ProofTree C u, t.weight w < p.weight w := by
+  have ht := (isMinOn_orChoice_iff w hkind hchild t).mpr hle
+  constructor
+  · rintro ⟨q, _, huq⟩ u hu hne p
+    refine lt_of_le_of_ne (hle u hu p) fun heq => ?_
+    have hp : IsMinOn (ProofTree.weight w) Set.univ (.orChoice hkind hu p) :=
+      (isMinOn_orChoice_iff w hkind hu p).mpr fun v hv s => heq ▸ hle v hv s
+    have he := (huq _ hp).trans (huq _ ht).symm
+    injection he with _ he
+    exact hne he
+  · intro hstrict
+    refine ⟨.orChoice hkind hchild t, ht, fun p hp => ?_⟩
+    cases p with
+    | @orChoice _ u h hu p =>
+        have hp_le := (isMinOn_orChoice_iff w h hu p).mp hp c hchild t
+        have he : u = c := by
+          by_contra hne
+          exact (not_lt_of_ge hp_le) (hstrict u hu hne p)
+        subst u
+        rw [huniq p (isMinOn_orChoice_sub w h hu hp)]
+    | _ => cases hkind.symm.trans ‹_›
 
 /-- If at every OR gate, distinct satisfied children have distinct minimum proof-tree weights,
 then the weighting is min-isolating for every gate evaluating to `true`. -/
@@ -624,72 +597,39 @@ theorem isMinIsolating_of_separated (C : LayeredSemiUnboundedCircuit G)
     let _ : Nonempty (ProofTree C g) := ⟨t₀⟩
     exact ⟨Function.argmin (ProofTree.weight w),
       isMinOn_univ_iff.mpr fun q => le_of_not_gt (Function.not_lt_argmin _ q)⟩
-  suffices h : ∀ n g, C.layer g = n → C.Eval g →
-      ∃! t : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ t from
-    fun g hg => h _ g rfl hg
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro g hn hg
+  intro g hg
+  induction g using (measure C.layer).wf.induction with
+  | h g ih =>
     obtain ⟨p, hp⟩ := existsMin g hg
     refine ⟨p, hp, fun q hq => ?_⟩
     cases p with
-    | leaf h₁ =>
-      cases q with
-      | leaf _ => rfl
-      | andUnary h₂ _ => rw [h₁] at h₂; cases h₂
-      | andBinary h₂ _ _ => rw [h₁] at h₂; cases h₂
-      | orChoice h₂ _ _ => rw [h₁] at h₂; cases h₂
-    | @andUnary _ c₁ h₁ sub₁ =>
-      cases q with
-      | leaf h₂ => rw [h₁] at h₂; cases h₂
-      | andBinary h₂ _ _ => rw [h₁] at h₂; cases h₂
-      | orChoice h₂ _ _ => rw [h₁] at h₂; cases h₂
-      | @andUnary _ c₂ h₂ sub₂ =>
-        have hc := h₁.symm.trans h₂
-        cases hc
-        have hlc : C.layer c₁ < n := by have := C.layer_andUnary h₁; omega
-        obtain ⟨_, _, huniq⟩ := ih _ hlc c₁ rfl ((C.eval_andUnary h₁).mp hg)
-        have hs₁ := (isMinOn_andUnary_iff w h₁ sub₁).mp hp
-        have hs₂ := (isMinOn_andUnary_iff w h₁ sub₂).mp hq
-        rw [(huniq _ hs₂).trans (huniq _ hs₁).symm]
-    | @andBinary _ l₁ r₁ h₁ tl₁ tr₁ =>
-      cases q with
-      | leaf h₂ => rw [h₁] at h₂; cases h₂
-      | andUnary h₂ _ => rw [h₁] at h₂; cases h₂
-      | orChoice h₂ _ _ => rw [h₁] at h₂; cases h₂
-      | @andBinary _ l₂ r₂ h₂ tl₂ tr₂ =>
-        have hlr := h₁.symm.trans h₂
-        cases hlr
-        have hlayer := C.layer_andBinary h₁
-        have ⟨hevalL, hevalR⟩ := (C.eval_andBinary h₁).mp hg
-        obtain ⟨_, _, huniqL⟩ := ih _ (by omega) l₁ rfl hevalL
-        obtain ⟨_, _, huniqR⟩ := ih _ (by omega) r₁ rfl hevalR
-        obtain ⟨hl₁, hr₁⟩ := (isMinOn_andBinary_iff w h₁ tl₁ tr₁).mp hp
-        obtain ⟨hl₂, hr₂⟩ := (isMinOn_andBinary_iff w h₁ tl₂ tr₂).mp hq
-        rw [(huniqL _ hl₂).trans (huniqL _ hl₁).symm,
-          (huniqR _ hr₂).trans (huniqR _ hr₁).symm]
+    | leaf hk => exact (ProofTree.subsingleton_of_leaf hk).elim q _
+    | @andUnary _ c hkind sub =>
+      have hchild := ih c (Nat.lt_of_succ_le (C.layer_andUnary hkind).le)
+        ((C.eval_andUnary hkind).mp hg)
+      exact (existsUnique_isMinOn_andUnary w hkind hchild).unique hq hp
+    | @andBinary _ l r hkind left right =>
+      obtain ⟨hlayer, hrlayer⟩ := C.layer_andBinary hkind
+      obtain ⟨hl, hr⟩ := (C.eval_andBinary hkind).mp hg
+      have hlmin := ih l (Nat.lt_of_succ_le hlayer.le) hl
+      have hrmin := ih r (Nat.lt_of_succ_le hrlayer.le) hr
+      exact (existsUnique_isMinOn_andBinary w hkind hlmin hrmin).unique hq hp
     | @orChoice _ c₁ h₁ hc₁ sub₁ =>
       cases q with
-      | leaf h₂ => rw [h₁] at h₂; cases h₂
-      | andUnary h₂ _ => rw [h₁] at h₂; cases h₂
-      | andBinary h₂ _ _ => rw [h₁] at h₂; cases h₂
       | @orChoice _ c₂ h₂ hc₂ sub₂ =>
         have hs₁ := isMinOn_orChoice_sub w h₁ hc₁ hp
         have hs₂ := isMinOn_orChoice_sub w h₁ hc₂ hq
-        have heqW : sub₁.weight w = sub₂.weight w := by
-          have hle₁ := isMinOn_univ_iff.mp hp (.orChoice h₁ hc₂ sub₂)
-          have hle₂ := isMinOn_univ_iff.mp hq (.orChoice h₁ hc₁ sub₁)
-          simp only [ProofTree.weight] at hle₁ hle₂
-          omega
+        have heqW : sub₁.weight w = sub₂.weight w := le_antisymm
+          ((isMinOn_orChoice_iff w h₁ hc₁ sub₁).mp hp c₂ hc₂ sub₂)
+          ((isMinOn_orChoice_iff w h₂ hc₂ sub₂).mp hq c₁ hc₁ sub₁)
         have hchildEq : c₁ = c₂ := by
           by_contra hne
           exact separated g h₁ hc₁ hc₂ hne hs₁ hs₂ heqW
         subst hchildEq
-        have hlc : C.layer c₁ < n := by have := C.layer_orChild h₁ hc₁; omega
         have hevalC : C.Eval c₁ := (C.eval_iff_nonempty_proofTree c₁).mpr ⟨sub₁⟩
-        obtain ⟨_, _, huniq⟩ := ih _ hlc c₁ rfl hevalC
+        obtain ⟨_, _, huniq⟩ := ih c₁ (Nat.lt_of_succ_le (C.layer_orChild h₁ hc₁).le) hevalC
         rw [(huniq _ hs₂).trans (huniq _ hs₁).symm]
+      | _ => cases h₁.symm.trans ‹_›
 
 end LayeredSemiUnboundedCircuit
 

@@ -266,7 +266,7 @@ private theorem eval_cpaGame_id_twoBlockIdAttack {n : ℕ} (hn : 0 < n) (bit : B
       (BitString.uniformList n).bind fun iv =>
         PMF.pure (test (iv ++ cbcWordBody (fun _ x => x) n [] iv msg)) := by
     simp only [symmetricCPAGameOn, symmetricCPAReplyOn, twoBlockIdAttack, encPair_apply,
-      encBits_apply, unframe_frame_append, dropFrame_frame_append, hvalid, ↓reduceIte,
+      encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, hvalid, ↓reduceIte,
       ProbOracleComp.run_map, ProbOracleComp.run_query, cbcWordEncrypt, ivModeEncrypt,
       hbody_indep, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
       BitString.eval_sampleList, PMF.bind_const, Function.comp_def, ← PMF.bind_pure_comp,

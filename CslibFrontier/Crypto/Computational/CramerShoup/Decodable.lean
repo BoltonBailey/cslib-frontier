@@ -89,7 +89,7 @@ abbrev cramerShoupValid (d : ℕ → F.Desc) : ℕ → List Bool → List Bool �
 
 /-- Word-level Cramer–Shoup decryption with associated data using `F.isElem`. -/
 abbrev decodeCramerShoup (H : F.Desc × List Bool → List Bool) (d : F.Desc)
-    (sk : (ℕ × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))) (ct ad : List Bool) : Option (List Bool) :=
+    (sk : CramerShoupSK ℕ) (ct ad : List Bool) : Option (List Bool) :=
   F.toPrimeOrderGroupFamily.decodeCramerShoup H F.isElem d sk ct ad
 
 /-- Deterministic polynomial-time Cramer–Shoup decryption with associated data and a keyed hash,

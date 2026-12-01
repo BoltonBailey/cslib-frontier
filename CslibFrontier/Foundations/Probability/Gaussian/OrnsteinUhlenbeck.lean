@@ -9,6 +9,7 @@ module
 -- `OrnsteinUhlenbeck.lean`)
 
 public import CslibFrontier.Foundations.Probability.Gaussian.HermiteExpansion
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
 import CslibFrontier.Foundations.RingTheory.Polynomial.Hermite
@@ -165,11 +166,8 @@ private theorem multiHermite_update [DecidableEq ι] (α : ι → ℕ) (z : ι �
       aeval t (hermite (α i)) * ((√((α i) ! : ℝ))⁻¹ *
         ∏ j ∈ Finset.univ.erase i, normalizedHermite (α j) (z j)) := by
   funext t
-  rw [multiHermite_def, ← Finset.mul_prod_erase _ _ (Finset.mem_univ i), Function.update_self,
-    normalizedHermite_def, div_eq_mul_inv, mul_assoc]
-  congr 2
-  refine Finset.prod_congr rfl fun j hj => ?_
-  rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
+  rw [multiHermite_def, Finset.prod_apply_update_of_mem (Finset.mem_univ i)
+    (fun j => normalizedHermite (α j)), normalizedHermite_def, div_eq_mul_inv, mul_assoc]
 
 /-- **The multivariate Hermite polynomials are eigenfunctions of the Ornstein–Uhlenbeck
 operator** in differential form [O'Donnell, Propositions 11.26 and 11.40][ODonnell2014]:

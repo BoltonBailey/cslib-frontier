@@ -132,12 +132,10 @@ def size : Proposition Atom → ℕ
 theorem eval_tseitinDefs_tseitinExtend (v : Atom → Bool) (A : Proposition Atom) :
     A.tseitinDefs.eval (tseitinExtend v) = true := by
   induction A with
-  | atom x => rfl
-  | falsum => rfl
+  | atom | falsum => rfl
   | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
-    simp only [tseitinDefs, CNF.eval_append, ihA, ihB, Bool.and_true]
-    simp only [CNF.eval_cons, Clause.eval_cons, Literal.eval_mk, tseitinExtend_tseitinVar,
-      CNF.eval_nil, Clause.eval_nil]
+    simp only [tseitinDefs, CNF.eval_append, ihA, ihB, Bool.and_true, CNF.eval_cons,
+      Clause.eval_cons, Literal.eval_mk, tseitinExtend_tseitinVar, CNF.eval_nil, Clause.eval_nil]
     simp only [tseitinExtend, Sum.elim_inr, eval_and_bool, eval_or_bool, eval_imp_bool]
     cases A.eval v <;> cases B.eval v <;> rfl
 
@@ -160,7 +158,7 @@ theorem eval_tseitinVar_of_eval_tseitinDefs {σ : Atom ⊕ Proposition Atom → 
 
 /-- Under an assignment satisfying the definitional clauses of `A`, the variables of those
 clauses and the variable of `A` carry the values of the extension of the assignment's atoms. -/
-private theorem eq_tseitinExtend_of_eval_tseitinDefs {σ : Atom ⊕ Proposition Atom → Bool}
+theorem eq_tseitinExtend_of_eval_tseitinDefs {σ : Atom ⊕ Proposition Atom → Bool}
     {A : Proposition Atom} (h : A.tseitinDefs.eval σ = true) {y : Atom ⊕ Proposition Atom}
     (hy : y = A.tseitinVar ∨ y ∈ A.tseitinDefs.vars) :
     σ y = tseitinExtend (σ ∘ Sum.inl) y := by
@@ -198,17 +196,14 @@ theorem eval_tseitinCNF_eq_true_iff (σ : Atom ⊕ Proposition Atom → Bool) (A
     A.tseitinCNF.eval σ = true ↔
       A.eval (σ ∘ Sum.inl) = true ∧
         ∀ y ∈ A.tseitinCNF.vars, σ y = tseitinExtend (σ ∘ Sum.inl) y := by
-  constructor
-  · intro h
-    simp only [tseitinCNF, CNF.eval_cons, Clause.eval_cons, Literal.eval_mk, Clause.eval_nil,
+  refine ⟨fun h => ?_, fun ⟨hA, hagree⟩ => ?_⟩
+  · simp only [tseitinCNF, CNF.eval_cons, Clause.eval_cons, Literal.eval_mk, Clause.eval_nil,
       Bool.or_false, beq_iff_eq, Bool.and_eq_true] at h
-    obtain ⟨hvar, hdefs⟩ := h
-    refine ⟨(eval_tseitinVar_of_eval_tseitinDefs hdefs).symm.trans hvar, fun y hy => ?_⟩
+    refine ⟨(eval_tseitinVar_of_eval_tseitinDefs h.2).symm.trans h.1, fun y hy => ?_⟩
     simp only [tseitinCNF, CNF.vars, List.flatten_cons, List.map_cons, List.cons_append,
       List.nil_append, List.mem_cons] at hy
-    exact eq_tseitinExtend_of_eval_tseitinDefs hdefs hy
-  · rintro ⟨hA, hagree⟩
-    rw [CNF.eval_congr hagree]
+    exact eq_tseitinExtend_of_eval_tseitinDefs h.2 hy
+  · rw [CNF.eval_congr hagree]
     simp [tseitinCNF, eval_tseitinDefs_tseitinExtend, hA]
 
 /-- **Every model of `A` extends to a model of `A.tseitinCNF`**: the value of the Tseitin
@@ -228,47 +223,80 @@ theorem eq_of_eval_tseitinCNF {σ τ : Atom ⊕ Proposition Atom → Bool} {A : 
 
 /-- **The Tseitin transformation preserves satisfiability.** -/
 theorem satisfiable_tseitinCNF_iff (A : Proposition Atom) :
-    A.tseitinCNF.Satisfiable ↔ ∃ v : Atom → Bool, A.eval v = true := by
-  constructor
-  · rintro ⟨σ, hσ⟩
-    exact ⟨σ ∘ Sum.inl, ((eval_tseitinCNF_eq_true_iff σ A).1 hσ).1⟩
-  · rintro ⟨v, hv⟩
-    exact ⟨tseitinExtend v, (eval_tseitinCNF_tseitinExtend v A).trans hv⟩
+    A.tseitinCNF.Satisfiable ↔ ∃ v : Atom → Bool, A.eval v = true :=
+  ⟨fun ⟨σ, hσ⟩ => ⟨σ ∘ Sum.inl, ((eval_tseitinCNF_eq_true_iff σ A).1 hσ).1⟩,
+    fun ⟨v, hv⟩ => ⟨tseitinExtend v, (eval_tseitinCNF_tseitinExtend v A).trans hv⟩⟩
+
+/-- The definitional clauses of a list of propositions hold under the Tseitin extension of any
+atom assignment. -/
+theorem eval_tseitinDefs_flatMap_tseitinExtend (v : Atom → Bool) (fs : List (Proposition Atom)) :
+    CNF.eval (tseitinExtend v) (fs.flatMap Proposition.tseitinDefs) = true :=
+  (CNF.eval_flatMap_eq_true_iff (tseitinExtend v) fs Proposition.tseitinDefs).2 fun A _ =>
+    eval_tseitinDefs_tseitinExtend v A
+
+/-- Under an assignment satisfying the definitional clauses of `fs`, every variable of those
+clauses carries the value of the extension of the assignment's atoms. -/
+theorem eq_tseitinExtend_of_eval_tseitinDefs_flatMap {σ : Atom ⊕ Proposition Atom → Bool}
+    {fs : List (Proposition Atom)} (hσ : CNF.eval σ (fs.flatMap Proposition.tseitinDefs) = true)
+    {y : Atom ⊕ Proposition Atom} (hy : y ∈ CNF.vars (fs.flatMap Proposition.tseitinDefs)) :
+    σ y = tseitinExtend (σ ∘ Sum.inl) y := by
+  obtain ⟨c, hc, b, hb⟩ := CNF.mem_vars.1 hy
+  rw [List.mem_flatMap] at hc
+  obtain ⟨A, hA, hcA⟩ := hc
+  exact eq_tseitinExtend_of_eval_tseitinDefs
+    ((CNF.eval_flatMap_eq_true_iff σ fs Proposition.tseitinDefs).1 hσ A hA)
+    (.inr (CNF.mem_vars.2 ⟨c, hcA, b, hb⟩))
+
+/-- Two assignments that satisfy the definitional clauses of `fs` and agree on the atoms agree on
+every variable of those clauses. -/
+theorem eq_of_eval_tseitinDefs_flatMap {σ τ : Atom ⊕ Proposition Atom → Bool}
+    {fs : List (Proposition Atom)}
+    (hσ : CNF.eval σ (fs.flatMap Proposition.tseitinDefs) = true)
+    (hτ : CNF.eval τ (fs.flatMap Proposition.tseitinDefs) = true)
+    (hatoms : σ ∘ Sum.inl = τ ∘ Sum.inl)
+    {y : Atom ⊕ Proposition Atom} (hy : y ∈ CNF.vars (fs.flatMap Proposition.tseitinDefs)) :
+    σ y = τ y := by
+  rw [eq_tseitinExtend_of_eval_tseitinDefs_flatMap hσ hy,
+    eq_tseitinExtend_of_eval_tseitinDefs_flatMap hτ hy, hatoms]
 
 /-! ### Size -/
 
 theorem length_tseitinDefs_le (A : Proposition Atom) : A.tseitinDefs.length ≤ 3 * A.size := by
   induction A with
-  | atom x => simp [tseitinDefs]
-  | falsum => simp [tseitinDefs, size]
+  | atom | falsum => simp [tseitinDefs, size]
   | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
     simp only [tseitinDefs, List.length_append, List.length_cons, List.length_nil, size]
+    omega
+
+/-- The definitional clauses of a list of propositions have linearly many clauses in total. -/
+theorem length_tseitinDefs_flatMap_le (fs : List (Proposition Atom)) :
+    (fs.flatMap Proposition.tseitinDefs).length ≤ 3 * (fs.map Proposition.size).sum := by
+  induction fs with
+  | nil => simp
+  | cons A fs ih =>
+    simp only [List.flatMap_cons, List.length_append, List.map_cons, List.sum_cons]
+    have hA := length_tseitinDefs_le A
     omega
 
 /-- **The Tseitin transformation has linearly many clauses.** -/
 theorem length_tseitinCNF_le (A : Proposition Atom) : A.tseitinCNF.length ≤ 3 * A.size + 1 := by
   simpa [tseitinCNF, Nat.add_comm] using length_tseitinDefs_le A
 
+/-- Every definitional clause of `A` has at most three literals. -/
+theorem length_le_three_of_mem_tseitinDefs {A : Proposition Atom}
+    {c : Clause (Atom ⊕ Proposition Atom)} (hc : c ∈ A.tseitinDefs) : c.length ≤ 3 := by
+  induction A with
+  | atom => simp [tseitinDefs] at hc
+  | falsum => simp [tseitinDefs] at hc; simp [hc]
+  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
+    simp only [tseitinDefs, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with ((rfl | rfl | rfl) | hc) | hc
+    exacts [by simp, by simp, by simp, ihA hc, ihB hc]
+
 /-- **Every clause of the Tseitin transformation has at most three literals.** -/
 theorem length_le_three_of_mem_tseitinCNF {A : Proposition Atom}
     {c : Clause (Atom ⊕ Proposition Atom)} (hc : c ∈ A.tseitinCNF) : c.length ≤ 3 := by
-  have defs : ∀ B : Proposition Atom, ∀ c ∈ B.tseitinDefs, c.length ≤ 3 := by
-    intro B
-    induction B with
-    | atom x => simp [tseitinDefs]
-    | falsum => simp [tseitinDefs]
-    | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
-      intro c hc
-      simp only [tseitinDefs, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc
-      rcases hc with ((rfl | rfl | rfl) | hc) | hc
-      · simp
-      · simp
-      · simp
-      · exact ihA c hc
-      · exact ihB c hc
-  simp only [tseitinCNF, List.mem_cons] at hc
-  rcases hc with rfl | hc
-  · simp
-  · exact defs A c hc
+  rcases List.mem_cons.1 hc with rfl | hc
+  exacts [by simp, length_le_three_of_mem_tseitinDefs hc]
 
 end Cslib.Logic.PL.Proposition

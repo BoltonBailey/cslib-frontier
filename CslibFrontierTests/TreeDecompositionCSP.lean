@@ -16,9 +16,11 @@ public import Mathlib.Data.Fin.VecNotation
 
 Kernel-checked tests (with no `native_decide`) exercising pure `cspCountNice`, `cspDecideNice`,
 `cspCountRooted`, `cspDecideRooted`, `cspCountActiveRooted`, `cspDecideActiveRooted`, the
-finite-alphabet equivalence bridges `cspCountNice_equiv` / `cspDecideNice_equiv`, and the
-Word-RAM realization theorems `exists_program_cspDecide_nice`, `exists_program_cspCount_nice`,
-`exists_program_cspDecide_rooted`, `exists_program_cspCount_rooted`:
+finite-alphabet equivalence bridges `cspCountNice_equiv` / `cspDecideNice_equiv`, the Word-RAM
+nice-tree realization theorems `exists_program_cspDecide_nice` and
+`exists_program_cspCount_nice_singleWord`, and the demoted external-preprocessing corollaries
+`exists_program_cspDecide_of_toNiceTreePruned` and
+`exists_program_cspCount_of_toNiceTreePruned_singleWord`:
 
 1. Proper `3`-coloring (`Fin 3`) of the 4-vertex path `P₄`: `cspCountNice` evaluates by `decide`
    to `24` (`3 * 2 ^ 3`), `cspDecideNice` evaluates to `true`, and `cspCountRooted` /
@@ -28,9 +30,14 @@ Word-RAM realization theorems `exists_program_cspDecide_nice`, `exists_program_c
 3. Active primal graph DP (`cspCountActiveRooted`, `cspDecideActiveRooted`) and the
    `Bool ≃ Fin 2` bridge (`cspCountNice_equiv` / `cspDecideNice_equiv`) on a Boolean `≠`
    constraint over `{0, 1}` inside `Fin 3` with an isolated variable `2`.
-4. Word-RAM FPT execution witnesses for nice and rooted tree decompositions on `path4CSP`, `k4CSP`,
-   plus boundary witnesses with repeated-variable scopes `[0, 0]` and empty-scope `[]`
-   constraints.
+4. Word-RAM execution witnesses at concrete `w = 16` for nice decompositions (`path4Nice`,
+   `k4Nice`, `diamondJoinNice`, `[0, 0]`, `[]`) and the demoted post-`toNiceTreePruned` step on
+   `path4Rooted`.
+5. Regression boundary witnesses verifying:
+   - scope deduplication in `ConstraintTable.ofConstraint` (`List.replicate 30 0` produces a
+     `2`-entry table instead of `2 ^ 30` and runs at `w = 16`), and
+   - tight active-variable `maxEntryBound` on a width-`0`, `103`-node padded nice tree
+     (`maxEntryBound = 2` instead of `2 ^ 103`, running single-word counting at `w = 16`).
 -/
 
 public section
@@ -289,56 +296,6 @@ def diamondJoinNice : diamondCSP.primalGraph.NiceTreeDecomposition where
 example : cspCountNice 3 pos3 (neqSem 3) diamondCSP diamondJoinNice = 6 := by decide
 example : cspCountNice 2 pos2 (neqSem 2) diamondCSP diamondJoinNice = 0 := by decide
 
-private lemma diamondJoin_wordBound_le (counting : Bool) {q : ℕ} (hq : 0 < q) (hq3 : q ≤ 3) :
-    (TreeCSPInstance.ofNice counting q hq (Equiv.refl (Fin 4)) (neqSem q)
-      diamondCSP diamondJoinNice).wordBound ≤
-      (if counting then q ^ 13 else 1) + 1000 := by
-  let inst := TreeCSPInstance.ofNice counting q hq (Equiv.refl (Fin 4)) (neqSem q)
-    diamondCSP diamondJoinNice
-  have hcons_len :
-      (inst.constraints.flatMap ConstraintTable.encode).length = 5 * (4 + q ^ 2) := by
-    simp only [inst, TreeCSPInstance.ofNice, TreeCSPInstance.ofNiceTree,
-      List.length_flatMap, diamondCSP, ConstraintTable.encode, ConstraintTable.ofConstraint,
-      List.length_append, List.length_cons, List.length_nil, List.length_ofFn,
-      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
-    ring
-  have hvars_len : inst.vars.length = 10 := by
-    simp only [inst, TreeCSPInstance.ofNice, TreeCSPInstance.ofNiceTree, List.length_map]
-    decide
-  have htree_sz : inst.tree.size = 13 := by
-    simp only [inst, TreeCSPInstance.ofNice, TreeCSPInstance.ofNiceTree, NiceTree.size_map]
-    decide
-  have henc : inst.encode.length = 5 + 10 + 4 * 13 + 5 * (4 + q ^ 2) := by
-    simp only [TreeCSPInstance.encode, List.length_append, List.length_cons, List.length_nil,
-      length_encodeNiceTree, hvars_len, htree_sz, hcons_len]
-  have hexp : maxTableExp inst.tree = 3 := by
-    change maxTableExp (diamondJoinTree.map Fin.val) = 3
-    decide
-  have hv : (diamondCSP.vars.map fun v => ((Equiv.refl (Fin 4)) v).val).foldl max 0 = 3 := by
-    decide
-  have ht : maxTreeVert (diamondJoinNice.tree.map fun v => ((Equiv.refl (Fin 4)) v).val) = 3 := by
-    decide
-  have hc : ((diamondCSP.map (ConstraintTable.ofConstraint hq (Equiv.refl (Fin 4))
-      (neqSem q))).flatMap fun ct => ct.scope).foldl max 0 = 3 := by
-    simp [diamondCSP, ConstraintTable.ofConstraint]
-  have hmv : inst.maxVarLabel = 3 := by
-    dsimp only [inst, TreeCSPInstance.ofNice, TreeCSPInstance.ofNiceTree,
-      TreeCSPInstance.maxVarLabel]
-    rw [hv, ht, hc]
-    rfl
-  have hq_pow2 : q ^ 2 ≤ 9 := Nat.pow_le_pow_left hq3 2
-  have hq_pow3 : q ^ 3 ≤ 27 := Nat.pow_le_pow_left hq3 3
-  have hq_pow4 : q * q ^ 3 ≤ 3 * 27 := Nat.mul_le_mul hq3 hq_pow3
-  have hdom : inst.domainSize = q := rfl
-  have hcnt : inst.maxEntryBound = if counting then q ^ 13 else 1 := by
-    have hds : diamondJoinNice.tree.size = 13 := by decide
-    cases counting <;> simp [inst, TreeCSPInstance.maxEntryBound, TreeCSPInstance.ofNice,
-      TreeCSPInstance.ofNiceTree, hds]
-  dsimp only [inst] at henc hmv hdom hcnt ⊢
-  dsimp only [TreeCSPInstance.wordBound]
-  rw [henc, htree_sz, hexp, hmv, hdom, hcnt]
-  omega
-
 open Classical in
 /-- Checked Word-RAM nice-tree decision witnesses (`path4Nice`, `k4Nice`, `diamondJoinNice`,
 `[0, 0]`, `[]`) at realistic word width `w = 16`. -/
@@ -377,42 +334,11 @@ example : ∃ r C : ℕ, ∃ prog : Program .exact r,
       simp [hsat]] at hex
     rw [show path4CSP.vars.length = 6 by decide, show path4CSP.length = 3 by rfl] at hle
     exact ⟨steps, hex, hle⟩
-  · let instK4 := TreeCSPInstance.ofNice false 3 pos3 (Equiv.refl (Fin 4)) (neqSem 3) k4CSP k4Nice
-    have hk4_cons_len :
-        (instK4.constraints.flatMap ConstraintTable.encode).length = 78 := by
-      simp only [instK4, TreeCSPInstance.ofNice, TreeCSPInstance.ofNiceTree,
-        List.length_flatMap, List.map_map, Function.comp_def]
-      have hmap : k4CSP.map (fun c =>
-          (ConstraintTable.ofConstraint pos3 (Equiv.refl (Fin 4)) (neqSem 3) c).encode.length) =
-          [13, 13, 13, 13, 13, 13] := by
-        simp [k4CSP, ConstraintTable.encode, ConstraintTable.ofConstraint]
-      rw [hmap]
-      decide
-    have hvars_len : instK4.vars.length = 12 := by decide
-    have htree_sz : instK4.tree.size = 9 := by decide
-    have henc : instK4.encode.length = 5 + 12 + 4 * 9 + 78 := by
-      simp only [TreeCSPInstance.encode, List.length_append, List.length_cons, List.length_nil,
-        length_encodeNiceTree, hvars_len, htree_sz, hk4_cons_len]
-    have hk4_wb : instK4.wordBound ≤ 1500 := by
-      have hexp : maxTableExp instK4.tree = 4 := by decide
-      have hv : (k4CSP.vars.map fun v => ((Equiv.refl (Fin 4)) v).val).foldl max 0 = 3 := by
-        decide
-      have ht : maxTreeVert (k4Nice.tree.map fun v => ((Equiv.refl (Fin 4)) v).val) = 3 := by
-        decide
-      have hc : ((k4CSP.map (ConstraintTable.ofConstraint pos3 (Equiv.refl (Fin 4))
-          (neqSem 3))).flatMap fun ct => ct.scope).foldl max 0 = 3 := by decide
-      have hmv : instK4.maxVarLabel = 3 := by
-        dsimp only [instK4, TreeCSPInstance.ofNice, TreeCSPInstance.ofNiceTree,
-          TreeCSPInstance.maxVarLabel]
-        rw [hv, ht, hc]
-        rfl
-      have hq : instK4.domainSize = 3 := rfl
-      have hcnt : instK4.maxEntryBound = 1 := rfl
-      dsimp only [TreeCSPInstance.wordBound]
-      rw [henc, htree_sz, hexp, hmv, hq, hcnt]
-      omega
-    have hk4_fit : Fits 16 instK4.wordBound :=
-      (by decide : Fits 16 1500).of_le hk4_wb
+  · have hk4_fit : Fits 16 (TreeCSPInstance.ofNice false 3 pos3 (Equiv.refl (Fin 4)) (neqSem 3)
+        k4CSP k4Nice).wordBound :=
+      (by decide : Fits 16 _).of_le
+        (TreeCSPInstance.wordBound_ofNice_le pos3 false (Equiv.refl (Fin 4)) (neqSem 3)
+          k4CSP k4Nice (k := 3) (by decide))
     obtain ⟨steps, hex, hle⟩ := hprog (k := 3) pos3 (Equiv.refl (Fin 4)) (neqSem 3) k4CSP k4Nice
       (by decide) 16 hk4_fit
     rw [show (if CSP.Satisfiable (neqSem 3) k4CSP then 1 else 0) = 0 from by
@@ -421,18 +347,26 @@ example : ∃ r C : ℕ, ∃ prog : Program .exact r,
       simp [hunsat]] at hex
     rw [show k4CSP.vars.length = 12 by decide, show k4CSP.length = 6 by rfl] at hle
     exact ⟨steps, hex, hle⟩
-  · obtain ⟨steps, hex, hle⟩ := hprog (k := 2) pos3 (Equiv.refl (Fin 4)) (neqSem 3) diamondCSP
-      diamondJoinNice (by decide) 16
-      ((by decide : Fits 16 1001).of_le (diamondJoin_wordBound_le false pos3 (by decide)))
+  · have hd3_fit : Fits 16 (TreeCSPInstance.ofNice false 3 pos3 (Equiv.refl (Fin 4)) (neqSem 3)
+        diamondCSP diamondJoinNice).wordBound :=
+      (by decide : Fits 16 _).of_le
+        (TreeCSPInstance.wordBound_ofNice_le pos3 false (Equiv.refl (Fin 4)) (neqSem 3)
+          diamondCSP diamondJoinNice (k := 2) (by decide))
+    obtain ⟨steps, hex, hle⟩ := hprog (k := 2) pos3 (Equiv.refl (Fin 4)) (neqSem 3) diamondCSP
+      diamondJoinNice (by decide) 16 hd3_fit
     rw [show (if CSP.Satisfiable (neqSem 3) diamondCSP then 1 else 0) = 1 from by
       have hsat : CSP.Satisfiable (neqSem 3) diamondCSP :=
         (cspDecideNice_eq_true_iff pos3 (neqSem 3) diamondJoinNice).mp (by decide)
       simp [hsat]] at hex
     rw [show diamondCSP.vars.length = 10 by decide, show diamondCSP.length = 5 by rfl] at hle
     exact ⟨steps, hex, hle⟩
-  · obtain ⟨steps, hex, hle⟩ := hprog (k := 2) pos2 (Equiv.refl (Fin 4)) (neqSem 2) diamondCSP
-      diamondJoinNice (by decide) 16
-      ((by decide : Fits 16 1001).of_le (diamondJoin_wordBound_le false pos2 (by decide)))
+  · have hd2_fit : Fits 16 (TreeCSPInstance.ofNice false 2 pos2 (Equiv.refl (Fin 4)) (neqSem 2)
+        diamondCSP diamondJoinNice).wordBound :=
+      (by decide : Fits 16 _).of_le
+        (TreeCSPInstance.wordBound_ofNice_le pos2 false (Equiv.refl (Fin 4)) (neqSem 2)
+          diamondCSP diamondJoinNice (k := 2) (by decide))
+    obtain ⟨steps, hex, hle⟩ := hprog (k := 2) pos2 (Equiv.refl (Fin 4)) (neqSem 2) diamondCSP
+      diamondJoinNice (by decide) 16 hd2_fit
     rw [show (if CSP.Satisfiable (neqSem 2) diamondCSP then 1 else 0) = 0 from by
       have hunsat : ¬CSP.Satisfiable (neqSem 2) diamondCSP := by
         rw [← cspDecideNice_eq_true_iff pos2 (neqSem 2) diamondJoinNice]; decide
@@ -456,15 +390,16 @@ example : ∃ r C : ℕ, ∃ prog : Program .exact r,
     rw [show emptyScopeCSP.vars.length = 0 by decide, show emptyScopeCSP.length = 1 by rfl] at hle
     exact ⟨steps, hex, hle⟩
 
-/-- Checked Word-RAM nice-tree counting witnesses (`path4Nice`, `diamondJoinNice` at `q = 3` and
-`q = 2`, `[0, 0]`, `[]`). -/
+/-- Checked Word-RAM nice-tree single-word counting witnesses (`path4Nice`, `diamondJoinNice` at
+`q = 3` and `q = 2`, `[0, 0]`, `[]`), all fitting at `w = 16` under the tight `q ^ F.numVars`
+entry bound (`diamondJoinNice` previously required `w = 24` due to `3 ^ 13`). -/
 example : ∃ r C : ℕ, ∃ prog : Program .exact r,
     (∃ steps,
       Executes 16 prog (.init (TreeCSPInstance.ofNice true 3 pos3 (Equiv.refl (Fin 4))
         (neqSem 3) path4CSP path4Nice).encode) 24 steps ∧
       steps ≤ C * (cspNiceStepBound 3 path4Nice.size 1 6 3 + 1) + 1) ∧
     (∃ steps,
-      Executes 24 prog (.init (TreeCSPInstance.ofNice true 3 pos3 (Equiv.refl (Fin 4))
+      Executes 16 prog (.init (TreeCSPInstance.ofNice true 3 pos3 (Equiv.refl (Fin 4))
         (neqSem 3) diamondCSP diamondJoinNice).encode) 6 steps ∧
       steps ≤ C * (cspNiceStepBound 3 diamondJoinNice.size 2 10 5 + 1) + 1) ∧
     (∃ steps,
@@ -479,7 +414,7 @@ example : ∃ r C : ℕ, ∃ prog : Program .exact r,
       Executes 16 prog (.init (TreeCSPInstance.ofNice true 2 pos2 (Equiv.refl (Fin 2))
         (constSem false) emptyScopeCSP emptyScopeNice).encode) 0 steps ∧
       steps ≤ C * (cspNiceStepBound 2 emptyScopeNice.size 1 0 1 + 1) + 1) := by
-  obtain ⟨r, C, prog, hprog⟩ := exists_program_cspCount_nice
+  obtain ⟨r, C, prog, hprog⟩ := exists_program_cspCount_nice_singleWord
   refine ⟨r, C, prog, ?_, ?_, ?_, ?_, ?_⟩
   · obtain ⟨steps, hex, hle⟩ := hprog (k := 1) pos3 (Equiv.refl (Fin 4)) (neqSem 3) path4CSP
       path4Nice (by decide) 16 (by decide)
@@ -488,19 +423,25 @@ example : ∃ r C : ℕ, ∃ prog : Program .exact r,
       rw [← cspCountNice_eq_modelCount pos3 (neqSem 3) path4Nice]; decide] at hex
     rw [show path4CSP.vars.length = 6 by decide, show path4CSP.length = 3 by rfl] at hle
     exact ⟨steps, hex, hle⟩
-  · obtain ⟨steps, hex, hle⟩ := hprog (k := 2) pos3 (Equiv.refl (Fin 4)) (neqSem 3) diamondCSP
-      diamondJoinNice (by decide) 24
-      ((by decide : Fits 24 2000000).of_le
-        ((diamondJoin_wordBound_le true pos3 (by decide)).trans (by decide)))
+  · have hd3_fit : Fits 16 (TreeCSPInstance.ofNice true 3 pos3 (Equiv.refl (Fin 4)) (neqSem 3)
+        diamondCSP diamondJoinNice).wordBound :=
+      (by decide : Fits 16 _).of_le
+        (TreeCSPInstance.wordBound_ofNice_le pos3 true (Equiv.refl (Fin 4)) (neqSem 3)
+          diamondCSP diamondJoinNice (k := 2) (by decide))
+    obtain ⟨steps, hex, hle⟩ := hprog (k := 2) pos3 (Equiv.refl (Fin 4)) (neqSem 3) diamondCSP
+      diamondJoinNice (by decide) 16 hd3_fit
     rw [show (@CSP.modelCount _ _ (Fin 3) _ inferInstance ⟨⟨0, pos3⟩⟩ (neqSem 3) diamondCSP) =
         6 by
       rw [← cspCountNice_eq_modelCount pos3 (neqSem 3) diamondJoinNice]; decide] at hex
     rw [show diamondCSP.vars.length = 10 by decide, show diamondCSP.length = 5 by rfl] at hle
     exact ⟨steps, hex, hle⟩
-  · obtain ⟨steps, hex, hle⟩ := hprog (k := 2) pos2 (Equiv.refl (Fin 4)) (neqSem 2) diamondCSP
-      diamondJoinNice (by decide) 16
-      ((by decide : Fits 16 10000).of_le
-        ((diamondJoin_wordBound_le true pos2 (by decide)).trans (by decide)))
+  · have hd2_fit : Fits 16 (TreeCSPInstance.ofNice true 2 pos2 (Equiv.refl (Fin 4)) (neqSem 2)
+        diamondCSP diamondJoinNice).wordBound :=
+      (by decide : Fits 16 _).of_le
+        (TreeCSPInstance.wordBound_ofNice_le pos2 true (Equiv.refl (Fin 4)) (neqSem 2)
+          diamondCSP diamondJoinNice (k := 2) (by decide))
+    obtain ⟨steps, hex, hle⟩ := hprog (k := 2) pos2 (Equiv.refl (Fin 4)) (neqSem 2) diamondCSP
+      diamondJoinNice (by decide) 16 hd2_fit
     rw [show (@CSP.modelCount _ _ (Fin 2) _ inferInstance ⟨⟨0, pos2⟩⟩ (neqSem 2) diamondCSP) =
         0 by
       rw [← cspCountNice_eq_modelCount pos2 (neqSem 2) diamondJoinNice]; decide] at hex
@@ -522,46 +463,189 @@ example : ∃ r C : ℕ, ∃ prog : Program .exact r,
     exact ⟨steps, hex, hle⟩
 
 open Classical in
-/-- Checked Word-RAM rooted tree decomposition decision and counting witnesses on `path4Rooted`
-(`Satisfiable = true`, `modelCount = 24`) at an admissible word width `w`. -/
+/-- Checked Word-RAM witnesses for the demoted external-`toNiceTreePruned` corollaries on
+`path4Rooted` (`Satisfiable = true`, `modelCount = 24`), both at concrete word width `w = 16` via
+`TreeCSPInstance.wordBound_ofToNiceTreePruned_le`. -/
 example :
-    (∃ w r C : ℕ, ∃ prog : Program .exact r,
-      Fits w (TreeCSPInstance.ofRooted false 3 pos3 (Equiv.refl (Fin 4))
-        (neqSem 3) path4CSP path4Rooted).wordBound ∧
+    (∃ r C : ℕ, ∃ prog : Program .exact r,
       ∃ steps,
-        Executes w prog (.init (TreeCSPInstance.ofRooted false 3 pos3 (Equiv.refl (Fin 4))
-          (neqSem 3) path4CSP path4Rooted).encode) 1 steps ∧
-        steps ≤ C * (cspRootedStepBound 3 4 1 6 3 + 1) + 1) ∧
-    (∃ w r C : ℕ, ∃ prog : Program .exact r,
-      Fits w (TreeCSPInstance.ofRooted true 3 pos3 (Equiv.refl (Fin 4))
-        (neqSem 3) path4CSP path4Rooted).wordBound ∧
+        Executes 16 prog (.init (TreeCSPInstance.ofToNiceTreePruned false 3 pos3
+          (Equiv.refl (Fin 4)) (neqSem 3) path4CSP path4Rooted).encode) 1 steps ∧
+        steps ≤ C * (cspPrunedNiceStepBound 3 4 1 6 3 + 1) + 1) ∧
+    (∃ r C : ℕ, ∃ prog : Program .exact r,
       ∃ steps,
-        Executes w prog (.init (TreeCSPInstance.ofRooted true 3 pos3 (Equiv.refl (Fin 4))
-          (neqSem 3) path4CSP path4Rooted).encode) 24 steps ∧
-        steps ≤ C * (cspRootedStepBound 3 4 1 6 3 + 1) + 1) := by
+        Executes 16 prog (.init (TreeCSPInstance.ofToNiceTreePruned true 3 pos3
+          (Equiv.refl (Fin 4)) (neqSem 3) path4CSP path4Rooted).encode) 24 steps ∧
+        steps ≤ C * (cspPrunedNiceStepBound 3 4 1 6 3 + 1) + 1) := by
+  have hwk : path4Rooted.width ≤ 1 := path4Rooted.width_le_iff.2 (by decide)
   refine ⟨?_, ?_⟩
-  · obtain ⟨r, C, prog, hprog⟩ := exists_program_cspDecide_rooted
-    let inst := TreeCSPInstance.ofRooted false 3 pos3 (Equiv.refl (Fin 4))
-      (neqSem 3) path4CSP path4Rooted
-    have hfit : Fits inst.wordBound inst.wordBound := fits_self inst.wordBound
+  · obtain ⟨r, C, prog, hprog⟩ := exists_program_cspDecide_of_toNiceTreePruned
+    have hfit : Fits 16 (TreeCSPInstance.ofToNiceTreePruned false 3 pos3 (Equiv.refl (Fin 4))
+        (neqSem 3) path4CSP path4Rooted).wordBound :=
+      (by decide : Fits 16 _).of_le
+        (TreeCSPInstance.wordBound_ofToNiceTreePruned_le pos3 false (Equiv.refl (Fin 4))
+          (neqSem 3) path4CSP path4Rooted hwk)
     obtain ⟨steps, hex, hle⟩ := hprog (k := 1) pos3 (Equiv.refl (Fin 4)) (neqSem 3) path4CSP
-      path4Rooted (path4Rooted.width_le_iff.2 (by decide)) inst.wordBound hfit
+      path4Rooted hwk 16 hfit
     rw [show (if CSP.Satisfiable (neqSem 3) path4CSP then 1 else 0) = 1 from by
       have hsat : CSP.Satisfiable (neqSem 3) path4CSP :=
         (cspDecideNice_eq_true_iff pos3 (neqSem 3) path4Nice).mp (by decide)
       simp [hsat]] at hex
     rw [show path4CSP.vars.length = 6 by decide, show path4CSP.length = 3 by rfl] at hle
-    exact ⟨inst.wordBound, r, C, prog, hfit, steps, hex, hle⟩
-  · obtain ⟨r, C, prog, hprog⟩ := exists_program_cspCount_rooted
-    let inst := TreeCSPInstance.ofRooted true 3 pos3 (Equiv.refl (Fin 4))
-      (neqSem 3) path4CSP path4Rooted
-    have hfit : Fits inst.wordBound inst.wordBound := fits_self inst.wordBound
+    exact ⟨r, C, prog, steps, hex, hle⟩
+  · obtain ⟨r, C, prog, hprog⟩ := exists_program_cspCount_of_toNiceTreePruned_singleWord
+    have hfit : Fits 16 (TreeCSPInstance.ofToNiceTreePruned true 3 pos3 (Equiv.refl (Fin 4))
+        (neqSem 3) path4CSP path4Rooted).wordBound :=
+      (by decide : Fits 16 _).of_le
+        (TreeCSPInstance.wordBound_ofToNiceTreePruned_le pos3 true (Equiv.refl (Fin 4))
+          (neqSem 3) path4CSP path4Rooted hwk)
     obtain ⟨steps, hex, hle⟩ := hprog (k := 1) pos3 (Equiv.refl (Fin 4)) (neqSem 3) path4CSP
-      path4Rooted (path4Rooted.width_le_iff.2 (by decide)) inst.wordBound hfit
+      path4Rooted hwk 16 hfit
     rw [show (@CSP.modelCount _ _ (Fin 3) _ inferInstance ⟨⟨0, pos3⟩⟩ (neqSem 3) path4CSP) =
         24 by
       rw [← cspCountNice_eq_modelCount pos3 (neqSem 3) path4Nice]; decide] at hex
     rw [show path4CSP.vars.length = 6 by decide, show path4CSP.length = 3 by rfl] at hle
-    exact ⟨inst.wordBound, r, C, prog, hfit, steps, hex, hle⟩
+    exact ⟨r, C, prog, steps, hex, hle⟩
+
+/-! ### 5. Boundary regression witnesses: scope deduplication and padded nice trees -/
+
+/-- Single-variable CSP repeating variable `0` `30` times in one constraint scope. -/
+@[expose] def repVarCSP : CSP Unit (Fin 1) := [⟨(), List.replicate 30 0⟩]
+
+/-- Width-`0` nice tree decomposition on `Fin 1`. -/
+def repVarNice : repVarCSP.primalGraph.NiceTreeDecomposition where
+  tree := .forget 0 (.introduce 0 .leaf)
+  localValid := by decide
+  bag_root := by decide
+  exists_mem_bag := by decide
+  exists_adj_mem_bag := fun u v huv => absurd (Subsingleton.elim u v) huv.1
+
+/-- `ConstraintTable.ofConstraint` deduplicates `List.replicate 30 0` to scope `[0]` with a
+`2`-entry truth table rather than `2 ^ 30` entries. -/
+example :
+    (ConstraintTable.ofConstraint pos2 (Equiv.refl (Fin 1)) (constSem true)
+        ⟨(), List.replicate 30 0⟩).scope = [0] ∧
+      (ConstraintTable.ofConstraint pos2 (Equiv.refl (Fin 1)) (constSem true)
+        ⟨(), List.replicate 30 0⟩).table.length = 2 := by
+  decide
+
+open Classical in
+/-- Repeated-variable constraint `List.replicate 30 0` runs at `w = 16` in both decision and
+single-word counting modes (whereas without scope deduplication `2 ^ 30` forced `w ≥ 31`). -/
+example :
+    (∃ r C : ℕ, ∃ prog : Program .exact r,
+      ∃ steps,
+        Executes 16 prog (.init (TreeCSPInstance.ofNice false 2 pos2 (Equiv.refl (Fin 1))
+          (constSem true) repVarCSP repVarNice).encode) 1 steps ∧
+        steps ≤ C * (cspNiceStepBound 2 repVarNice.size 0 30 1 + 1) + 1) ∧
+    (∃ r C : ℕ, ∃ prog : Program .exact r,
+      ∃ steps,
+        Executes 16 prog (.init (TreeCSPInstance.ofNice true 2 pos2 (Equiv.refl (Fin 1))
+          (constSem true) repVarCSP repVarNice).encode) 2 steps ∧
+        steps ≤ C * (cspNiceStepBound 2 repVarNice.size 0 30 1 + 1) + 1) := by
+  have hsat : CSP.Satisfiable (constSem true) repVarCSP :=
+    ⟨fun _ => 0, by decide⟩
+  have hcnt : (@CSP.modelCount _ _ (Fin 2) _ inferInstance ⟨⟨0, pos2⟩⟩
+      (constSem true) repVarCSP) = 2 := by
+    rw [← cspCountNice_eq_modelCount pos2 (constSem true) repVarNice]; decide
+  refine ⟨?_, ?_⟩
+  · obtain ⟨r, C, prog, hprog⟩ := exists_program_cspDecide_nice
+    have hfit : Fits 16 (TreeCSPInstance.ofNice false 2 pos2 (Equiv.refl (Fin 1))
+        (constSem true) repVarCSP repVarNice).wordBound :=
+      (by decide : Fits 16 _).of_le
+        (TreeCSPInstance.wordBound_ofNice_le pos2 false (Equiv.refl (Fin 1)) (constSem true)
+          repVarCSP repVarNice (k := 0) (by decide))
+    obtain ⟨steps, hex, hle⟩ := hprog (k := 0) pos2 (Equiv.refl (Fin 1)) (constSem true)
+      repVarCSP repVarNice (by decide) 16 hfit
+    simp only [hsat, ↓reduceIte] at hex
+    rw [show repVarCSP.vars.length = 30 by decide, show repVarCSP.length = 1 by rfl] at hle
+    exact ⟨r, C, prog, steps, hex, hle⟩
+  · obtain ⟨r, C, prog, hprog⟩ := exists_program_cspCount_nice_singleWord
+    have hfit : Fits 16 (TreeCSPInstance.ofNice true 2 pos2 (Equiv.refl (Fin 1))
+        (constSem true) repVarCSP repVarNice).wordBound :=
+      (by decide : Fits 16 _).of_le
+        (TreeCSPInstance.wordBound_ofNice_le pos2 true (Equiv.refl (Fin 1)) (constSem true)
+          repVarCSP repVarNice (k := 0) (by decide))
+    obtain ⟨steps, hex, hle⟩ := hprog (k := 0) pos2 (Equiv.refl (Fin 1)) (constSem true)
+      repVarCSP repVarNice (by decide) 16 hfit
+    rw [hcnt] at hex
+    rw [show repVarCSP.vars.length = 30 by decide, show repVarCSP.length = 1 by rfl] at hle
+    exact ⟨r, C, prog, steps, hex, hle⟩
+
+/-- Single-variable tautology CSP on `Fin 1`. -/
+@[expose] def singleVarCSP : CSP Unit (Fin 1) := [⟨(), [0]⟩]
+
+/-- Empty-bag nice tree padded with `s` redundant `.join .leaf` nodes (size `2 * s + 1`). -/
+@[expose] def paddedLeaf : ℕ → NiceTree (Fin 1)
+  | 0 => .leaf
+  | s + 1 => .join .leaf (paddedLeaf s)
+
+private lemma paddedLeaf_props (s : ℕ) :
+    (paddedLeaf s).bag = ∅ ∧ (paddedLeaf s).subtreeVerts = ∅ ∧
+    (paddedLeaf s).LocalValid ∧ (paddedLeaf s).size = 2 * s + 1 ∧
+    (paddedLeaf s).maxBagCard = 0 := by
+  induction s with
+  | zero => exact ⟨rfl, rfl, trivial, rfl, rfl⟩
+  | succ s ih =>
+    obtain ⟨hb, hsv, hlv, hsz, hmb⟩ := ih
+    refine ⟨rfl, ?_, ⟨hb.symm, by simp [NiceTree.subtreeVerts], trivial, hlv⟩, ?_, ?_⟩
+    · simp [paddedLeaf, NiceTree.subtreeVerts, hsv]
+    · simp [paddedLeaf, NiceTree.size_join, hsz]; omega
+    · simp [paddedLeaf, NiceTree.maxBagCard, NiceTree.bag, hmb]
+
+/-- Width-`0`, `(2 * s + 3)`-node nice decomposition of `singleVarCSP.primalGraph`. -/
+def paddedSingleVarNice (s : ℕ) : singleVarCSP.primalGraph.NiceTreeDecomposition where
+  tree := .forget 0 (.introduce 0 (paddedLeaf s))
+  localValid := by
+    have ⟨hb, hsv, hlv, _, _⟩ := paddedLeaf_props s
+    exact ⟨by simp [NiceTree.bag], by simp [hsv], hlv⟩
+  bag_root := by
+    have ⟨hb, _, _, _, _⟩ := paddedLeaf_props s
+    simp [NiceTree.bag, hb]
+  exists_mem_bag := fun v => by
+    fin_cases v
+    simp [NiceTree.subtreeVerts]
+  exists_adj_mem_bag := fun u v huv => absurd (Subsingleton.elim u v) huv.1
+
+/-- On a `103`-node padded width-`0` nice tree (`s = 50`) for a 1-variable CSP, `maxEntryBound`
+stays `2 = 2 ^ 1` (instead of `2 ^ 103`), so single-word counting runs at `w = 16`. -/
+example :
+    (paddedSingleVarNice 50).size = 103 ∧
+    (TreeCSPInstance.ofNice true 2 pos2 (Equiv.refl (Fin 1)) (constSem true) singleVarCSP
+      (paddedSingleVarNice 50)).maxEntryBound = 2 ∧
+    (∃ r C : ℕ, ∃ prog : Program .exact r,
+      ∃ steps,
+        Executes 16 prog (.init (TreeCSPInstance.ofNice true 2 pos2 (Equiv.refl (Fin 1))
+          (constSem true) singleVarCSP (paddedSingleVarNice 50)).encode) 2 steps ∧
+        steps ≤ C * (cspNiceStepBound 2 103 0 1 1 + 1) + 1) := by
+  have hsz : (paddedSingleVarNice 50).size = 103 := by
+    change ((NiceTree.forget 0 (.introduce 0 (paddedLeaf 50))).size) = 103
+    have := (paddedLeaf_props 50).2.2.2.1
+    simp [NiceTree.size_forget, NiceTree.size_introduce, this]
+  have hwk : (paddedSingleVarNice 50).width ≤ 0 := by
+    rw [SimpleGraph.NiceTreeDecomposition.width, NiceTree.width_le_iff]
+    have ⟨hb, _, _, _, hmb⟩ := paddedLeaf_props 50
+    simp [paddedSingleVarNice, NiceTree.maxBagCard, NiceTree.bag, hb, hmb]
+  have hme : (TreeCSPInstance.ofNice true 2 pos2 (Equiv.refl (Fin 1)) (constSem true)
+      singleVarCSP (paddedSingleVarNice 50)).maxEntryBound = 2 := by
+    rw [TreeCSPInstance.maxEntryBound_ofNice_eq]
+    decide
+  refine ⟨hsz, hme, ?_⟩
+  obtain ⟨r, C, prog, hprog⟩ := exists_program_cspCount_nice_singleWord
+  have hfit : Fits 16 (TreeCSPInstance.ofNice true 2 pos2 (Equiv.refl (Fin 1))
+      (constSem true) singleVarCSP (paddedSingleVarNice 50)).wordBound := by
+    have hwb := TreeCSPInstance.wordBound_ofNice_le pos2 true (Equiv.refl (Fin 1))
+      (constSem true) singleVarCSP (paddedSingleVarNice 50) hwk
+    rw [hsz] at hwb
+    exact (by decide : Fits 16 _).of_le hwb
+  obtain ⟨steps, hex, hle⟩ := hprog (k := 0) pos2 (Equiv.refl (Fin 1)) (constSem true)
+    singleVarCSP (paddedSingleVarNice 50) hwk 16 hfit
+  have hcnt : (@CSP.modelCount _ _ (Fin 2) _ inferInstance ⟨⟨0, pos2⟩⟩
+      (constSem true) singleVarCSP) = 2 := by
+    rw [← cspCountNice_eq_modelCount pos2 (constSem true) (paddedSingleVarNice 0)]
+    decide
+  rw [hcnt] at hex
+  rw [hsz, show singleVarCSP.vars.length = 1 by decide, show singleVarCSP.length = 1 by rfl] at hle
+  exact ⟨r, C, prog, steps, hex, hle⟩
 
 end Cslib.Tests.TreeDecompositionCSP

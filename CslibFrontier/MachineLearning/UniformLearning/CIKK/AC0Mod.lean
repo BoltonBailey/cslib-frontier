@@ -13,16 +13,19 @@ import CslibFrontier.MachineLearning.UniformLearning.CIKK.Complexity
 import CslibFrontier.MachineLearning.UniformLearning.CIKK.DenseTest
 
 /-!
-# Learning AC⁰[2] with the rank property
+# Query-count and hypothesis-size step toward learning AC⁰[2] with the rank property
 
-Carmosino, Impagliazzo, Kabanets and Kolokolova learn every class against which a natural property
-is useful [Carmosino et al., Theorem 5.1, p. 10:19]
-[CarmosinoImpagliazzoKabanetsKolokolova2016], and conclude that AC⁰[p] is learnable in
-quasi-polynomial time with membership queries under the uniform distribution
-[Carmosino et al., Corollary 5.4, p. 10:20][CarmosinoImpagliazzoKabanetsKolokolova2016]. This file
-proves the `p = 2` case for a fixed depth `d` and size `s`, with the GF(2) rank property as the
-test. It certifies the number of queries and the De Morgan circuit size of the hypotheses, not the
-running time.
+This module formalizes the query-count and nonuniform De Morgan hypothesis-size step toward
+[Carmosino et al., Theorem 5.1 (p. 10:19) and Corollary 5.4 (p. 10:20)]
+[CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2` and a fixed depth `d` and size `s`, using
+the GF(2) rank property as the test. It is **not** CIKK Theorem 5.1 or Corollary 5.4: `cikkLearner`
+is noncomputable with no machine-level running-time certificate, `learns_cikkLearner_rankTest` does
+not use constructivity of `rankProperty` at all, and without a running-time certificate query count
+and nonuniform hypothesis size alone do not separate CIKK from noncomputable empirical risk
+minimization. The machine-level running-time certificate (`IsOraclePPTOn`) and odd primes `p`
+remain open on [#798](https://github.com/cslib-community/cslib-frontier/issues/798), and the
+abstract property-to-learner form of Theorem 5.1 remains open on
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635).
 
 The CIKK learner (`Cslib.MachineLearning.UniformLearning.learns_cikkLearner`) needs a test that is
 dense and rejects every output `g_z` of the black-box generator on the amplified target. Take the
@@ -48,20 +51,24 @@ bound of the learner's hypotheses, affine in the test's circuit size
 (`Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_le_two_pow`), and with
 `ℓ + 2 ≤ g`, every hypothesis has a De Morgan circuit with at most `2 ^ (17 g + 9 e + 76)` gates,
 again quasi-polynomial for fixed `d`. Since the test is itself a small circuit, this bounds the
-circuit complexity of the hypotheses themselves, not the size of an oracle circuit.
+nonuniform circuit complexity of the mathematical leaf functions, not the size of a constructed
+oracle circuit or a running time.
 
-Labels:
+Gaps relative to [CarmosinoImpagliazzoKabanetsKolokolova2016] (tracked on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798) and
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635)):
+* **Queries and nonuniform leaf size, not running time.** Corollary 5.4 bounds the running time of
+  a randomized oracle algorithm outputting a circuit; `cikkLearner` is noncomputable and no machine
+  running time is certified.
 * **Rank property.** The test is this library's variant of the rank property (one square matrix,
   threshold `C(n, a) / 2`, level `sliceLevel`; see
   `Cslib.Circuits.Boolean.Razborov.RankProperty`), with density `1 / 2` where Theorem 5.1 assumes
-  largeness `1 / 5`. Its constructivity enters only through the size of its truth-table circuit,
-  which bounds the hypotheses' size; the source's constructivity is NC² rather than size.
+  largeness `1 / 5`. Its constructivity is unused in `learns_cikkLearner_rankTest` and enters only
+  through the De Morgan circuit-size bound on hypotheses, not NC² constructivity.
 * **`p = 2` only.** Corollary 5.4 states every prime.
-* **Queries, not time.** Corollary 5.4 bounds the running time; this file certifies the number of
-  queries. The learner's running time is not certified.
 * **Hypothesis size.** The hypotheses' bound is De Morgan circuit size with this library's
-  constants; their depth is not certified, so they are not shown to lie in AC⁰[2]. Corollary 5.4's
-  hypotheses are general circuits as well, so neither learner is shown to be proper.
+  constants; their depth is not certified, so they are not shown to lie in AC⁰[2] (Corollary 5.4's
+  hypotheses are general circuits as well).
 * **Nonuniform target class.** The class is fixed by `d` and `s`, with the input length `n`. The
   parameters `g` and `ℓ` are explicit closed forms rather than the source's choice of `L` with
   `log L > u⁻¹(poly)` [Carmosino et al., proof of Theorem 5.1, p. 10:19]
@@ -73,17 +80,17 @@ over.
 
 ## Main results
 
-* `Cslib.MachineLearning.UniformLearning.learns_cikkLearner_rankTest`: the CIKK learner with the
-  rank test learns the functions computed by depth-`d`, size-`s` circuits with `MOD_2` gates, with
-  error `2^{-e}` and confidence `1 - 2^{-h}`.
-* `Cslib.MachineLearning.UniformLearning.queriesAtMost_cikkLearner_rankTest`: it makes at most
-  `(h + 1) 2 ^ (12 g + 6 e + 59)` queries.
-* `Cslib.MachineLearning.UniformLearning.queriesAtMost_cikkLearner_rankTest_le`: the same bound in
-  closed form in `d`, `e`, `h`, `n` and `s`.
-* `Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_rankTest_le_two_pow`: every
-  hypothesis has a De Morgan circuit with at most `2 ^ (17 g + 9 e + 76)` gates.
-* `Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_rankTest_le`: the same bound in
-  closed form in `d`, `e`, `n` and `s`.
+* `Cslib.MachineLearning.UniformLearning.learns_cikkLearner_rankTest`: learning step for
+  depth-`d`, size-`s` circuits with `MOD_2` gates using the rank test, with error `2^{-e}` and
+  confidence `1 - 2^{-h}` (no running-time certificate).
+* `Cslib.MachineLearning.UniformLearning.queriesAtMost_cikkLearner_rankTest`: query bound
+  `(h + 1) 2 ^ (12 g + 6 e + 59)`.
+* `Cslib.MachineLearning.UniformLearning.queriesAtMost_cikkLearner_rankTest_le`: the same query
+  bound in closed form in `d`, `e`, `h`, `n` and `s`.
+* `Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_rankTest_le_two_pow`:
+  nonuniform De Morgan circuit-size bound `2 ^ (17 g + 9 e + 76)` for each hypothesis.
+* `Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_rankTest_le`: the same
+  hypothesis-size bound in closed form in `d`, `e`, `n` and `s`.
 
 ## References
 
@@ -98,15 +105,16 @@ namespace Cslib.MachineLearning.UniformLearning
 
 open Finset Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.Razborov
 
-/-- **Learning AC⁰[2] with the rank property** [Carmosino et al., Theorem 5.1, p. 10:19, and
-Corollary 5.4, p. 10:20][CarmosinoImpagliazzoKabanetsKolokolova2016], for `p = 2`: with
-`g = cikkAC0Gap d e n s` and `ℓ = cikkAC0Len d e n s g`, the CIKK learner whose test accepts the
-truth tables of the rank property at `ℓ` learns every function on `n` bits computed by a circuit
-with `MOD_2` gates of depth at most `d` and size at most `s`, with error `2^{-e}` and confidence
-`1 - 2^{-h}`. The class is the circuit model of `Cslib.Circuits.Boolean.AC0Mod 2` at length `n`,
-with explicit depth bound `d` and size bound `s`: a language in `AC0Mod 2` has, at length `n`, a
-circuit of this kind with `d` its depth bound and `s` its size bound at `n`. The labels are in the
-module docstring. -/
+/-- A query-model learning step toward [Carmosino et al., Theorem 5.1 (p. 10:19) and Corollary 5.4
+(p. 10:20)][CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`, not the cited running-time
+theorem or corollary. With `g = cikkAC0Gap d e n s` and `ℓ = cikkAC0Len d e n s g`, the
+noncomputable `cikkLearner` whose test accepts the truth tables of the rank property at `ℓ` learns
+every function on `n` bits computed by a circuit with `MOD_2` gates of depth at most `d` and size
+at most `s`, with error `2^{-e}` and confidence `1 - 2^{-h}`. Constructivity of `rankProperty` is
+not used in this proof and running time is not certified; machine-level runtime certification,
+odd `p`, and abstract Theorem 5.1 stay open on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798) and
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635). -/
 theorem learns_cikkLearner_rankTest (d e h n s : ℕ) :
     (cikkLearner n (cikkAC0Len d e n s (cikkAC0Gap d e n s)) e (cikkAC0Gap d e n s) h
         (truthTableTest (rankProperty sliceLevel (cikkAC0Len d e n s (cikkAC0Gap d e n s))))).Learns
@@ -130,8 +138,9 @@ theorem learns_cikkLearner_rankTest (d e h n s : ℕ) :
     _ ≤ 2 ^ g * (rankProperty sliceLevel ℓ).ncard :=
         Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by norm_num) hfix)
 
-/-- **Queries of the AC⁰[2] learner**: with `g = cikkAC0Gap d e n s`, the learner of
-`learns_cikkLearner_rankTest` makes at most `(h + 1) 2 ^ (12 g + 6 e + 59)` queries. -/
+/-- Query bound for the AC⁰[2] learning step: with `g = cikkAC0Gap d e n s`, the learner of
+`learns_cikkLearner_rankTest` makes at most `(h + 1) 2 ^ (12 g + 6 e + 59)` queries (queries only,
+not running time). -/
 theorem queriesAtMost_cikkLearner_rankTest (d e h n s : ℕ) :
     (cikkLearner n (cikkAC0Len d e n s (cikkAC0Gap d e n s)) e (cikkAC0Gap d e n s) h
         (truthTableTest (rankProperty sliceLevel
@@ -141,12 +150,12 @@ theorem queriesAtMost_cikkLearner_rankTest (d e h n s : ℕ) :
   exact fun ω => (queriesAtMost_cikkLearner_two_pow _ _ _ _ _ _ ω).trans
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) (by omega)))
 
-/-- **Quasi-polynomially many queries** [Carmosino et al., Corollary 5.4, p. 10:20]
-[CarmosinoImpagliazzoKabanetsKolokolova2016], for `p = 2` and counting queries: with `D = d + 7`,
-`M = 2^{e+10} (3e + 42)` and `B = ⌊log₂ (M² (s + 6 (n + 1)² + 3))⌋ + 1`, the learner of
-`learns_cikkLearner_rankTest` makes at most `(h + 1) 2 ^ (12 · 2^{2D(5D+25)} B^{2D} + 6 e + 59)`
-queries. For fixed `d`, `B = O(e + log (n s))`, so this is quasi-polynomial in `n`, `s` and
-`2 ^ e`. -/
+/-- A closed-form query-count step toward [Carmosino et al., Corollary 5.4, p. 10:20]
+[CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`, not the cited running-time bound. With
+`D = d + 7`, `M = 2^{e+10} (3e + 42)` and `B = ⌊log₂ (M² (s + 6 (n + 1)² + 3))⌋ + 1`, the learner
+of `learns_cikkLearner_rankTest` makes at most `(h + 1) 2 ^ (12 · 2^{2D(5D+25)} B^{2D} + 6 e + 59)`
+queries, which is quasi-polynomial in `n`, `s` and `2 ^ e` for fixed `d`. Running time and odd `p`
+stay open on [#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
 theorem queriesAtMost_cikkLearner_rankTest_le (d e h n s : ℕ) :
     (cikkLearner n (cikkAC0Len d e n s (cikkAC0Gap d e n s)) e (cikkAC0Gap d e n s) h
         (truthTableTest (rankProperty sliceLevel
@@ -180,12 +189,13 @@ private theorem complexity_eval_cikkLearner_rankTest_le_of_add_two_le {n ℓ g :
     _ = 2 ^ (11 * g + 9 * e + 6 * ℓ + 88) := by ring
     _ ≤ 2 ^ (17 * g + 9 * e + 76) := Nat.pow_le_pow_right (by norm_num) (by omega)
 
-/-- **Size of the AC⁰[2] learner's hypotheses** [Carmosino et al., Theorem 5.1, p. 10:19, and
-Corollary 5.4, p. 10:20][CarmosinoImpagliazzoKabanetsKolokolova2016], for `p = 2`: with
-`g = cikkAC0Gap d e n s`, on every target `f` and seed, the hypothesis of the learner of
-`learns_cikkLearner_rankTest` has a De Morgan circuit with at most `2 ^ (17 g + 9 e + 76)` gates.
-This bounds size only, with this library's constants: depth is not certified, so the hypotheses are
-not shown to lie in AC⁰[2]. -/
+/-- A nonuniform De Morgan hypothesis-size step toward [Carmosino et al., Theorem 5.1 (p. 10:19)
+and Corollary 5.4 (p. 10:20)][CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`, not the
+cited running-time result. With `g = cikkAC0Gap d e n s`, on every target `f` and seed, the
+hypothesis of the learner of `learns_cikkLearner_rankTest` has a De Morgan circuit with at most
+`2 ^ (17 g + 9 e + 76)` gates. This bounds nonuniform leaf size only (depth and running time are
+not certified, and no circuit-outputting algorithm is built); those stay open on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
 theorem complexity_eval_cikkLearner_rankTest_le_two_pow (d e h n s : ℕ) (f : BooleanFunction n)
     (ω) :
     complexity interpretation (single
@@ -196,12 +206,13 @@ theorem complexity_eval_cikkLearner_rankTest_le_two_pow (d e h n s : ℕ) (f : B
   complexity_eval_cikkLearner_rankTest_le_of_add_two_le e h
     (cikkAC0Len_add_two_le_cikkAC0Gap d e n s) f ω
 
-/-- **Quasi-polynomial hypothesis size** [Carmosino et al., Corollary 5.4, p. 10:20]
-[CarmosinoImpagliazzoKabanetsKolokolova2016], for `p = 2`: with `D = d + 7`,
-`M = 2^{e+10} (3e + 42)` and `B = ⌊log₂ (M² (s + 6 (n + 1)² + 3))⌋ + 1`, the hypothesis of the
-learner of `learns_cikkLearner_rankTest` has a De Morgan circuit with at most
-`2 ^ (17 · 2^{2D(5D+25)} B^{2D} + 9 e + 76)` gates. For fixed `d`, `B = O(e + log (n s))`, so this
-is quasi-polynomial in `n`, `s` and `2 ^ e`. Depth is not certified. -/
+/-- A closed-form nonuniform hypothesis-size step toward [Carmosino et al., Corollary 5.4, p. 10:20]
+[CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`, not the cited running-time result. With
+`D = d + 7`, `M = 2^{e+10} (3e + 42)` and `B = ⌊log₂ (M² (s + 6 (n + 1)² + 3))⌋ + 1`, the
+hypothesis of the learner of `learns_cikkLearner_rankTest` has a De Morgan circuit with at most
+`2 ^ (17 · 2^{2D(5D+25)} B^{2D} + 9 e + 76)` gates, which is quasi-polynomial in `n`, `s` and
+`2 ^ e` for fixed `d`. Depth and running time are not certified and stay open on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
 theorem complexity_eval_cikkLearner_rankTest_le (d e h n s : ℕ) (f : BooleanFunction n) (ω) :
     complexity interpretation (single
         ((cikkLearner n (cikkAC0Len d e n s (cikkAC0Gap d e n s)) e (cikkAC0Gap d e n s) h

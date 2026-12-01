@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CountingHintikka
+import Mathlib.SetTheory.Cardinal.NatCard
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -310,9 +311,7 @@ theorem realize_congr {M : Type w₁} [L.Structure M] [Quantifier Q M]
       forall_eq] at h
     rw [realize_equal, realize_equal, h.1, h.2]
   | rel R f =>
-    rw [realize_rel, realize_rel]
-    have hcomp : a ∘ f = a' ∘ f := funext fun t => h (f t) ⟨t, rfl⟩
-    rw [hcomp]
+    rw [realize_rel, realize_rel, show a ∘ f = a' ∘ f from funext fun t => h (f t) ⟨t, rfl⟩]
   | not φ ih =>
     exact not_congr (ih h)
   | iSup f ih =>
@@ -322,9 +321,8 @@ theorem realize_congr {M : Type w₁} [L.Structure M] [Quantifier Q M]
     simp only [freeVars_quant, Set.mem_sdiff, Set.mem_singleton_iff] at h
     rw [realize_quant, realize_quant]
     refine Quantifier.eval_congr q fun c => ih fun j hj => ?_
-    by_cases hji : j = i
-    · subst hji
-      simp only [Function.update_self]
+    rcases eq_or_ne j i with rfl | hji
+    · simp only [Function.update_self]
     · simp only [Function.update_of_ne hji, h j ⟨hj, hji⟩]
 
 /-! #### Finite quantifier-rank bounds -/
@@ -423,12 +421,11 @@ theorem QuantifierRankLE.mono {φ : InfinitaryGenFormula.{w, u, v} Q L k} {m n :
   | not φ ih => exact ih hmn h
   | iSup f ih => exact fun idx => ih idx hmn (h idx)
   | quant _ _ _ ih =>
-    cases m with
-    | zero => exact False.elim h
-    | succ m =>
-      cases n with
-      | zero => omega
-      | succ n => exact ih (by omega) h
+    rcases m with _ | m
+    · exact h.elim
+    rcases n with _ | n
+    · omega
+    exact ih (by omega) h
 
 end InfinitaryGenFormula
 
@@ -1052,15 +1049,15 @@ private theorem bijPebbleWins_of_forall_same_univ (L : Language.{u, v}) {k : ℕ
     let Bad := {y : M' ⊕ N' // ¬bijSumRel L n S a b i x y}
     have hsep : ∀ y : Bad, ∃ ψ : InfinitaryCountingFormula.{w, u, v} L k,
         ψ.QuantifierRankLE n ∧ ψ.freeVars ⊆ insert i S ∧
-          evalSum x ψ ∧ ¬evalSum y.1 ψ := by
+          evalSum x ψ ∧ ¬evalSum y.val ψ := by
       rintro ⟨z, hz⟩
       have hnot := mt (hbij_iff x z).2 hz
       simp only [not_forall] at hnot
       obtain ⟨ψ, hr, hS', hiff⟩ := hnot
       by_cases hψ : evalSum x ψ
-      · exact ⟨ψ, hr, hS', hψ, fun h₂ => hiff ⟨fun _ => h₂, fun _ => hψ⟩⟩
+      · exact ⟨ψ, hr, hS', hψ, fun h₂ => hiff (iff_of_true hψ h₂)⟩
       · exact ⟨ψ.not, hr, hS', (evalSum_not x ψ).2 hψ,
-          fun h₂ => hiff ⟨fun h₁ => absurd h₁ hψ, fun h₃ => absurd h₃ ((evalSum_not z ψ).1 h₂)⟩⟩
+          fun h₂ => hiff (iff_of_false hψ ((evalSum_not z ψ).1 h₂))⟩
     choose ψ hr hS' hx_sat hnot using hsep
     let _ : Fintype Bad := Fintype.ofFinite Bad
     let e : Bad ≃ Fin (Fintype.card Bad) := Fintype.equivFin Bad
@@ -1073,24 +1070,16 @@ private theorem bijPebbleWins_of_forall_same_univ (L : Language.{u, v}) {k : ℕ
       exact fun idx => hS' _
     have hΦx : evalSum x Φ := (evalSum_iInf x _).2 fun idx => hx_sat _
     have hΦ_iff : ∀ z : M' ⊕ N', evalSum z Φ ↔ bijSumRel L n S a b i z x := fun z =>
-      ⟨fun hΦz => by
-        by_contra hnb
+      ⟨fun hΦz => by_contra fun hnb => by
         let y : Bad := ⟨z, fun hb => hnb (sX.symm hb)⟩
-        have hy := (evalSum_iInf z _).1 hΦz (ULift.up (e y))
-        dsimp only at hy
-        rw [e.symm_apply_apply] at hy
-        exact hnot y hy,
+        exact hnot y (by simpa only [e.symm_apply_apply] using (evalSum_iInf z _).1 hΦz ⟨e y⟩),
       fun hb => ((hbij_iff z x).1 hb Φ hΦr hΦS).2 hΦx⟩
     have hsetM : {c : M' | Φ.Realize (Function.update a i c)} =
-        {c : M' | qM c = Quotient.mk sX x} := by
-      ext c
-      simp only [Set.mem_ofPred_eq, qM, Quotient.eq]
-      exact hΦ_iff (.inl c)
+        {c : M' | qM c = Quotient.mk sX x} :=
+      Set.ext fun c => (hΦ_iff (.inl c)).trans (Quotient.eq (r := sX)).symm
     have hsetN : {d : N' | Φ.Realize (Function.update b i d)} =
-        {d : N' | qN d = Quotient.mk sX x} := by
-      ext d
-      simp only [Set.mem_ofPred_eq, qN, Quotient.eq]
-      exact hΦ_iff (.inr d)
+        {d : N' | qN d = Quotient.mk sX x} :=
+      Set.ext fun d => (hΦ_iff (.inr d)).trans (Quotient.eq (r := sX)).symm
     let m := {c : M' | qM c = Quotient.mk sX x}.ncard
     let Ψ : InfinitaryCountingFormula.{w, u, v} L k := InfinitaryCountingFormula.exactly m i Φ
     have hΨr : Ψ.QuantifierRankLE (n + 1) := by
@@ -1235,11 +1224,7 @@ theorem realize_walkFormula {V : Type w₁} (G : SimpleGraph V) (d : ℕ) (a : F
           (walkFormula d).Realize (Function.update (Function.update a 2 z) 0 w)) ↔
         ∃ z : V, G.Adj (a 0) z ∧ (walkFormula d).Realize (Function.update a 0 z) := by
       refine exists_congr fun z => and_congr ?_ ?_
-      · have hcomp : Function.update a 2 z ∘ ![0, 2] = ![a 0, z] := by
-          ext t; fin_cases t
-          · exact Function.update_of_ne (by decide : (0 : Fin 3) ≠ 2) ..
-          · exact Function.update_self 2 z a
-        rw [hcomp]; rfl
+      · exact Iff.rfl
       · have hcongr : (walkFormula d).Realize (Function.update (Function.update a 2 z) 0 z) ↔
             (walkFormula d).Realize (Function.update a 0 z) :=
           (walkFormula d).realize_congr fun j hj => by
@@ -1386,21 +1371,13 @@ private theorem forth_partialIsoOn_of_isEmpty_relations {L : Language.{u, v}}
   · obtain ⟨j, hjS, -, haj⟩ := hex
     exact ⟨b j, h.update_of_mem hjS haj⟩
   · push Not at hex
-    have hcard_lt : (b '' (S \ {i})).encard < (Set.univ : Set N).encard := by
-      have hsub : S \ {i} ⊆ ↑(Finset.univ.erase i) := fun j hj =>
-        Finset.mem_coe.2 (Finset.mem_erase.2 ⟨hj.2, Finset.mem_univ j⟩)
-      have hcompl : (↑(Finset.univ.erase i) : Set (Fin k)).encard < (k : ℕ∞) := by
-        rw [Set.encard_coe_eq_coe_finsetCard, Nat.cast_lt]
-        exact (Finset.card_erase_lt_of_mem (Finset.mem_univ i)).trans_eq (Finset.card_fin k)
-      exact ((Set.encard_image_le b _).trans (Set.encard_le_encard hsub)).trans_lt
-        (hcompl.trans_le hN)
-    have hne : b '' (S \ {i}) ≠ Set.univ := fun heq => by
-      rw [heq] at hcard_lt
-      exact lt_irrefl _ hcard_lt
-    have hex_d : ∃ d : N, d ∉ b '' (S \ {i}) := by
-      by_contra! hall
-      exact hne (Set.eq_univ_of_forall hall)
-    obtain ⟨d, hd⟩ := hex_d
+    have hcompl : (S \ {i}).encard < (k : ℕ∞) := by
+      simpa only [Set.encard_univ, ENat.card_eq_coe_natCard, Nat.card_fin] using
+        (Set.toFinite (S \ {i})).encard_lt_encard
+          (Set.ssubset_univ_iff_nonempty_compl.2 ⟨i, by simp⟩)
+    have hcard_lt := (Set.encard_image_le b (S \ {i})).trans_lt (hcompl.trans_le hN)
+    obtain ⟨d, hd⟩ := Set.ssubset_univ_iff_nonempty_compl.1
+      (Set.ssubset_univ_iff.2 fun he => hcard_lt.ne (congrArg Set.encard he))
     have hdb : ∀ j ∈ S, j ≠ i → d ≠ b j := fun j hjS hji hdj => hd ⟨j, ⟨hjS, hji⟩, hdj.symm⟩
     exact ⟨d, ⟨fun p hp q hq => h.update_eq_iff_of_fresh hex hdb hp hq, fun R => isEmptyElim R⟩⟩
 
@@ -1426,10 +1403,10 @@ theorem pebbleWinsForever_fin_succ (k : ℕ) (a : Fin k → Fin (k + 1)) (b : Fi
   let := (Language.emptyStructure : Language.empty.Structure (Fin (k + 1)))
   let := (Language.emptyStructure : Language.empty.Structure (Fin (k + 2)))
   have h1 : (k : ℕ∞) ≤ (Set.univ : Set (Fin (k + 1))).encard := by
-    rw [← (Set.toFinite _).cast_ncard_eq, Set.ncard_univ, Nat.card_fin, Nat.cast_le]
+    rw [Set.encard_univ, ENat.card_eq_coe_natCard, Nat.card_fin, Nat.cast_le]
     exact Nat.le_succ k
   have h2 : (k : ℕ∞) ≤ (Set.univ : Set (Fin (k + 2))).encard := by
-    rw [← (Set.toFinite _).cast_ncard_eq, Set.ncard_univ, Nat.card_fin, Nat.cast_le]
+    rw [Set.encard_univ, ENat.card_eq_coe_natCard, Nat.card_fin, Nat.cast_le]
     omega
   exact (isPebbleBackAndForth_of_isEmpty_relations h1 h2).pebbleWinsForever (partialIsoOn_empty a b)
 

@@ -129,7 +129,7 @@ structure GraphicalGame (ι : Type*) (S : ι → Type*) where
   /-- The undirected interaction graph `G` over the players. -/
   graph : SimpleGraph ι
   /-- Local payoff table `M_i(a^i)` for player `i` on closed-neighborhood action profiles. -/
-  localPayoff : ∀ i : ι, (∀ j : ClosedNeighborhood graph i, S j.1) → ℝ
+  localPayoff : ∀ i : ι, (∀ j : ClosedNeighborhood graph i, S j.val) → ℝ
 
 namespace CostGame
 
@@ -164,12 +164,12 @@ variable {ι : Type*} {S : ι → Type*} (M : GraphicalGame ι S)
 
 /-- Restrict a global pure action profile `s` to player `i`'s closed neighborhood `N_G(i)`
 (`a^i` in [Kearns2007], §7.2, p. 162). -/
-def restrictNeighborhood (i : ι) (s : ∀ k, S k) : ∀ j : ClosedNeighborhood M.graph i, S j.1 :=
-  fun j => s j.1
+def restrictNeighborhood (i : ι) (s : ∀ k, S k) : ∀ j : ClosedNeighborhood M.graph i, S j.val :=
+  fun j => s j.val
 
 @[simp] theorem restrictNeighborhood_apply (i : ι) (s : ∀ k, S k)
     (j : ClosedNeighborhood M.graph i) :
-    M.restrictNeighborhood i s j = s j.1 := by
+    M.restrictNeighborhood i s j = s j.val := by
   rw [restrictNeighborhood]
 
 /-- Player `i`'s payoff at a global action profile `s`, evaluated from `M.localPayoff i`. -/
@@ -177,7 +177,7 @@ def payoff (i : ι) (s : ∀ k, S k) : ℝ :=
   M.localPayoff i (M.restrictNeighborhood i s)
 
 @[simp] theorem payoff_eq_localPayoff (i : ι) (s : ∀ k, S k) :
-    M.payoff i s = M.localPayoff i (fun j => s j.1) := by
+    M.payoff i s = M.localPayoff i (fun j => s j.val) := by
   unfold payoff restrictNeighborhood
   rfl
 
@@ -187,9 +187,7 @@ theorem payoff_congr {i : ι} {s₁ s₂ : ∀ k, S k}
     (h : ∀ j, (j = i ∨ M.graph.Adj i j) → s₁ j = s₂ j) :
     M.payoff i s₁ = M.payoff i s₂ := by
   simp only [payoff_eq_localPayoff]
-  congr 1
-  ext j
-  exact h j.1 j.2
+  exact congrArg (M.localPayoff i) (funext fun j => h j.val j.property)
 
 /-- Changing the action of a non-neighbor `k` (`k ≠ i` and `¬ M.graph.Adj i k`) leaves player `i`'s
 payoff unchanged. -/
@@ -208,9 +206,7 @@ def toCostGame : CostGame ι S where
   rw [toCostGame]
 
 theorem toCostGame_isGraphicalOn : M.toCostGame.IsGraphicalOn M.graph :=
-  fun i _ _ h => by
-    rw [toCostGame_cost, toCostGame_cost]
-    exact congrArg Neg.neg (M.payoff_congr h)
+  fun _ _ _ h => congrArg Neg.neg (M.payoff_congr h)
 
 /-- Represent any normal-form `CostGame` as a graphical game on the complete graph `⊤`
 ([Kearns2007], §7.2 Remarks, p. 162). -/
@@ -227,10 +223,8 @@ def ofCostGameComplete (C : CostGame ι S) : GraphicalGame ι S where
 
 @[simp] theorem toCostGame_ofCostGameComplete (C : CostGame ι S) :
     (ofCostGameComplete C).toCostGame = C := by
-  cases C with
-  | mk cost =>
-    refine congrArg CostGame.mk (funext fun i => funext fun s => ?_)
-    simp [ofCostGameComplete, payoff, restrictNeighborhood]
+  cases C
+  exact congrArg CostGame.mk (funext fun _ => funext fun _ => neg_neg _)
 
 end Basic
 
@@ -241,17 +235,12 @@ theorem _root_.Cslib.GameTheory.CostGame.isGraphicalOn_iff_exists_graphicalGame
     {ι : Type*} {S : ι → Type*} [∀ k, Nonempty (S k)] {G : SimpleGraph ι} {C : CostGame ι S} :
     C.IsGraphicalOn G ↔ ∃ M : GraphicalGame ι S, M.graph = G ∧ M.toCostGame = C := by
   classical
-  refine ⟨fun hC => ?_, ?_⟩
-  · refine ⟨{
-      graph := G
-      localPayoff := fun i u =>
-        -C.cost i fun k => if hk : k = i ∨ G.Adj i k then u ⟨k, hk⟩ else Classical.arbitrary (S k)
-    }, rfl, ?_⟩
-    cases C with
-    | mk cost =>
-      refine congrArg CostGame.mk (funext fun i => funext fun s => ?_)
-      simp only [payoff_eq_localPayoff, neg_neg]
-      exact hC i _ s fun j hj => by simp [hj]
+  refine ⟨fun hC => ⟨⟨G, fun i u =>
+    -C.cost i fun k => if hk : k = i ∨ G.Adj i k then u ⟨k, hk⟩ else Classical.arbitrary (S k)⟩,
+    rfl, ?_⟩, ?_⟩
+  · cases C
+    refine congrArg CostGame.mk (funext fun i => funext fun s => ?_)
+    simpa only [payoff_eq_localPayoff, neg_neg] using hC i _ s fun j hj => dite_eq_left hj
   · rintro ⟨M, rfl, rfl⟩
     exact M.toCostGame_isGraphicalOn
 
@@ -262,14 +251,19 @@ variable {ι : Type*} {S : ι → Type*} [Fintype ι] [DecidableEq ι] [∀ i, F
 /-- Total number of scalar entries across all local payoff tables `M.localPayoff`
 ([Kearns2007], §7.2 Remarks, p. 162). -/
 def tableEntries (M : GraphicalGame ι S) [DecidableRel M.graph.Adj] : ℕ :=
-  Fintype.card (Σ i : ι, ∀ j : ClosedNeighborhood M.graph i, S j.1)
+  Fintype.card (Σ i : ι, ∀ j : ClosedNeighborhood M.graph i, S j.val)
+
+theorem tableEntries_def (M : GraphicalGame ι S) [DecidableRel M.graph.Adj] :
+    M.tableEntries = Fintype.card (Σ i : ι, ∀ j : ClosedNeighborhood M.graph i, S j.val) := by
+  rw [tableEntries]
 
 /-- `ClosedNeighborhood M.graph i` is canonically equivalent to the finite set
 `insert i (M.graph.neighborFinset i)`. -/
 private def closedNeighborhoodEquiv (M : GraphicalGame ι S) [DecidableRel M.graph.Adj] (i : ι) :
     ClosedNeighborhood M.graph i ≃ {j : ι // j ∈ insert i (M.graph.neighborFinset i)} where
-  toFun j := ⟨j.1, Finset.mem_insert.2 (j.2.imp id (M.graph.mem_neighborFinset i j.1).2)⟩
-  invFun j := ⟨j.1, (Finset.mem_insert.1 j.2).imp id (M.graph.mem_neighborFinset i j.1).1⟩
+  toFun j := ⟨j.val, Finset.mem_insert.2 (j.property.imp id (M.graph.mem_neighborFinset i j.val).2)⟩
+  invFun j :=
+    ⟨j.val, (Finset.mem_insert.1 j.property).imp id (M.graph.mem_neighborFinset i j.val).1⟩
   left_inv _ := rfl
   right_inv _ := rfl
 
@@ -288,22 +282,17 @@ theorem tableEntries_le_card_mul_pow (M : GraphicalGame ι S) [DecidableRel M.gr
     {m d : ℕ} (hm : ∀ i, Fintype.card (S i) ≤ m) (hd : ∀ i, M.graph.degree i ≤ d) :
     M.tableEntries ≤ Fintype.card ι * m ^ (d + 1) := by
   rw [M.tableEntries_eq_sum_prod]
-  have hterm : ∀ i ∈ (univ : Finset ι),
+  have hterm (i : ι) (_ : i ∈ (univ : Finset ι)) :
       ∏ j ∈ insert i (M.graph.neighborFinset i), Fintype.card (S j) ≤ m ^ (d + 1) := by
-    intro i _
     have hcard : (insert i (M.graph.neighborFinset i)).card ≤ d + 1 := by
-      rw [Finset.card_insert_of_notMem (M.graph.notMem_neighborFinset_self i),
-        M.graph.card_neighborFinset_eq_degree]
-      exact Nat.add_le_add_right (hd i) 1
+      simpa [Finset.card_insert_of_notMem (M.graph.notMem_neighborFinset_self i),
+        M.graph.card_neighborFinset_eq_degree] using hd i
     rcases m.eq_zero_or_pos with rfl | hm_pos
-    · have hi : Fintype.card (S i) = 0 := Nat.eq_zero_of_le_zero (hm i)
-      rw [Finset.prod_eq_zero (Finset.mem_insert_self i _) hi]
-      exact Nat.zero_le _
+    · simp [Nat.eq_zero_of_le_zero (hm i)]
     · calc ∏ j ∈ insert i (M.graph.neighborFinset i), Fintype.card (S j)
           ≤ ∏ _j ∈ insert i (M.graph.neighborFinset i), m :=
             Finset.prod_le_prod fun j _ => hm j
-        _ = m ^ (insert i (M.graph.neighborFinset i)).card := by
-            rw [Finset.prod_const]
+        _ = m ^ (insert i (M.graph.neighborFinset i)).card := Finset.prod_const m
         _ ≤ m ^ (d + 1) := Nat.pow_le_pow_right hm_pos hcard
   calc ∑ i : ι, ∏ j ∈ insert i (M.graph.neighborFinset i), Fintype.card (S j)
       ≤ ∑ _i : ι, m ^ (d + 1) := Finset.sum_le_sum hterm
@@ -314,11 +303,9 @@ theorem tableEntries_of_graph_eq_top (M : GraphicalGame ι S) [DecidableRel M.gr
     (htop : M.graph = ⊤) :
     M.tableEntries = CostGame.normalFormEntries ι S := by
   rw [M.tableEntries_eq_sum_prod, CostGame.normalFormEntries_eq]
-  have hins : ∀ i : ι, insert i (M.graph.neighborFinset i) = univ := fun i => by
-    ext j
-    simp only [Finset.mem_insert, M.graph.mem_neighborFinset, htop, SimpleGraph.top_adj,
-      Finset.mem_univ, iff_true]
-    exact eq_or_ne j i |>.imp id Ne.symm
+  have hins (i : ι) : insert i (M.graph.neighborFinset i) = univ :=
+    ext fun j => by
+      simpa [M.graph.mem_neighborFinset, htop] using (eq_or_ne j i).imp id Ne.symm
   simp only [hins, Finset.sum_const, card_univ, smul_eq_mul]
 
 /-- Whenever `M.graph ≠ ⊤` and every player has at least `2` actions, the graphical game stores
@@ -327,39 +314,29 @@ theorem tableEntries_lt_normalFormEntries (M : GraphicalGame ι S) [DecidableRel
     (hntop : M.graph ≠ ⊤) (hcard : ∀ i, 2 ≤ Fintype.card (S i)) :
     M.tableEntries < CostGame.normalFormEntries ι S := by
   rw [M.tableEntries_eq_sum_prod, CostGame.normalFormEntries_eq]
-  have hex : ∃ i k : ι, i ≠ k ∧ ¬ M.graph.Adj i k := by
-    by_contra hall
-    push Not at hall
+  obtain ⟨i₀, k₀, hne, hnadj⟩ : ∃ i k : ι, i ≠ k ∧ ¬ M.graph.Adj i k := by
+    by_contra! hall
     apply hntop
     ext i k
-    simp only [SimpleGraph.top_adj]
-    exact ⟨M.graph.ne_of_adj, hall i k⟩
-  obtain ⟨i₀, k₀, hne, hnadj⟩ := hex
-  have hle : ∀ i ∈ (univ : Finset ι),
-      ∏ j ∈ insert i (M.graph.neighborFinset i), Fintype.card (S j) ≤
-        ∏ j : ι, Fintype.card (S j) := fun i _ =>
-    Finset.prod_le_prod_of_subset_of_one_le (Finset.subset_univ _) fun j _ _ => by
-      have := hcard j
-      omega
+    simpa only [SimpleGraph.top_adj] using ⟨M.graph.ne_of_adj, hall i k⟩
+  have hk_not : k₀ ∉ insert i₀ (M.graph.neighborFinset i₀) := by
+    simp [M.graph.mem_neighborFinset, hne.symm, hnadj]
+  have hpos : 0 < ∏ j ∈ insert i₀ (M.graph.neighborFinset i₀), Fintype.card (S j) :=
+    Finset.prod_pos fun j _ => lt_of_lt_of_le zero_lt_two (hcard j)
+  have hle (s : Finset ι) :
+      ∏ j ∈ s, Fintype.card (S j) ≤ ∏ j : ι, Fintype.card (S j) :=
+    Finset.prod_le_prod_of_subset_of_one_le (Finset.subset_univ s) fun j _ _ =>
+      Nat.one_le_of_lt (hcard j)
   have hlt : ∏ j ∈ insert i₀ (M.graph.neighborFinset i₀), Fintype.card (S j) <
-      ∏ j : ι, Fintype.card (S j) := by
-    have hk_not : k₀ ∉ insert i₀ (M.graph.neighborFinset i₀) := by
-      simp only [Finset.mem_insert, M.graph.mem_neighborFinset, not_or]
-      exact ⟨Ne.symm hne, hnadj⟩
-    have hpos : 0 < ∏ j ∈ insert i₀ (M.graph.neighborFinset i₀), Fintype.card (S j) :=
-      Finset.prod_pos fun j _ => by
-        have := hcard j
-        omega
-    have hsub : insert k₀ (insert i₀ (M.graph.neighborFinset i₀)) ⊆ univ := Finset.subset_univ _
-    have hstep : ∏ j ∈ insert i₀ (M.graph.neighborFinset i₀), Fintype.card (S j) <
-        ∏ j ∈ insert k₀ (insert i₀ (M.graph.neighborFinset i₀)), Fintype.card (S j) := by
-      rw [Finset.prod_insert hk_not]
-      exact lt_mul_of_one_lt_left hpos (by have := hcard k₀; omega)
-    exact hstep.trans_le (Finset.prod_le_prod_of_subset_of_one_le hsub fun j _ _ => by
-      have := hcard j
-      omega)
-  have hsum_lt := Finset.sum_lt_sum hle ⟨i₀, mem_univ i₀, hlt⟩
-  simpa only [Finset.sum_const, card_univ, smul_eq_mul] using hsum_lt
+      ∏ j : ι, Fintype.card (S j) :=
+    calc ∏ j ∈ insert i₀ (M.graph.neighborFinset i₀), Fintype.card (S j)
+        < ∏ j ∈ insert k₀ (insert i₀ (M.graph.neighborFinset i₀)), Fintype.card (S j) := by
+          rw [Finset.prod_insert hk_not]
+          exact lt_mul_of_one_lt_left hpos (hcard k₀)
+      _ ≤ ∏ j : ι, Fintype.card (S j) := hle _
+  simpa only [Finset.sum_const, card_univ, smul_eq_mul] using
+    Finset.sum_lt_sum (fun i _ => hle (insert i (M.graph.neighborFinset i)))
+      ⟨i₀, mem_univ i₀, hlt⟩
 
 end RepresentationSize
 
@@ -373,45 +350,38 @@ depends only on `{j // P j}` and every coordinate outside `P` has total weight `
 `∑ s, productWeight p s * f (restrict s)` reduces to the product sum on `{j // P j}`. -/
 theorem sum_productWeight_mul_restrict (P : ι → Prop) [DecidablePred P]
     {p : ∀ i, S i → ℝ} (hp : ∀ j, ¬ P j → ∑ a, p j a = 1)
-    (f : (∀ j : {j : ι // P j}, S j.1) → ℝ) :
-    ∑ s : (∀ i, S i), productWeight p s * f (fun j => s j.1) =
-      ∑ u : (∀ j : {j : ι // P j}, S j.1), (∏ j : {j : ι // P j}, p j.1 (u j)) * f u := by
+    (f : (∀ j : {j : ι // P j}, S j.val) → ℝ) :
+    ∑ s : (∀ i, S i), productWeight p s * f (fun j => s j.val) =
+      ∑ u : (∀ j : {j : ι // P j}, S j.val), (∏ j : {j : ι // P j}, p j.val (u j)) * f u := by
   let e := (Equiv.piEquivPiSubtypeProd P S).symm
-  have hprod : ∀ x : (∀ j : {j // P j}, S j.1) × (∀ j : {j // ¬ P j}, S j.1),
-      productWeight p (e x) =
-        (∏ j : {j // P j}, p j.1 (x.1 j)) * (∏ j : {j // ¬ P j}, p j.1 (x.2 j)) := by
-    intro x
-    rw [productWeight_def, ← Finset.prod_filter_mul_prod_filter_not univ P (fun j => p j (e x j))]
-    have h1 : ∏ j ∈ univ.filter P, p j (e x j) = ∏ j : {j // P j}, p j.1 (x.1 j) := by
-      rw [Finset.prod_subtype (univ.filter P) (p := P) (fun _ => mem_filter_univ _)]
-      refine prod_congr rfl fun j _ => ?_
-      simp [e, Equiv.piEquivPiSubtypeProd, j.2]
-    have h2 : ∏ j ∈ univ.filter (fun j => ¬ P j), p j (e x j) =
-        ∏ j : {j // ¬ P j}, p j.1 (x.2 j) := by
-      rw [Finset.prod_subtype (univ.filter fun j => ¬ P j) (p := fun j => ¬ P j)
-        (fun _ => mem_filter_univ _)]
-      refine prod_congr rfl fun j _ => ?_
-      simp [e, Equiv.piEquivPiSubtypeProd, j.2]
-    rw [h1, h2]
-  have hrest : ∑ v : (∀ j : {j // ¬ P j}, S j.1), ∏ j : {j // ¬ P j}, p j.1 (v j) = 1 := by
-    rw [← Fintype.prod_sum (fun j : {j // ¬ P j} => p j.1)]
-    exact prod_eq_one fun j _ => hp j.1 j.2
-  rw [← Fintype.sum_equiv e _ (fun s => productWeight p s * f (fun j => s j.1)) fun x => rfl]
-  calc ∑ x : (∀ j : {j // P j}, S j.1) × (∀ j : {j // ¬ P j}, S j.1),
-        productWeight p (e x) * f (fun j => e x j.1)
-      = ∑ u : (∀ j : {j // P j}, S j.1), ∑ v : (∀ j : {j // ¬ P j}, S j.1),
-          ((∏ j : {j // P j}, p j.1 (u j)) * f u) *
-            (∏ j : {j // ¬ P j}, p j.1 (v j)) := by
+  have hprod (u : ∀ j : {j // P j}, S j.val) (v : ∀ j : {j // ¬ P j}, S j.val) :
+      productWeight p (e (u, v)) =
+        (∏ j : {j // P j}, p j.val (u j)) * (∏ j : {j // ¬ P j}, p j.val (v j)) := by
+    rw [productWeight_def,
+      ← Finset.prod_filter_mul_prod_filter_not univ P (fun j => p j (e (u, v) j)),
+      Finset.prod_subtype (univ.filter P) (p := P) (fun _ => mem_filter_univ _)
+        (fun j => p j (e (u, v) j)),
+      Finset.prod_subtype (univ.filter fun j => ¬ P j) (p := fun j => ¬ P j)
+        (fun _ => mem_filter_univ _) (fun j => p j (e (u, v) j))]
+    exact congrArg₂ (· * ·)
+      (prod_congr rfl fun j _ => by simp [e, Equiv.piEquivPiSubtypeProd, j.property])
+      (prod_congr rfl fun j _ => by simp [e, Equiv.piEquivPiSubtypeProd, j.property])
+  have hrest : ∑ v : (∀ j : {j // ¬ P j}, S j.val), ∏ j : {j // ¬ P j}, p j.val (v j) = 1 := by
+    rw [← Fintype.prod_sum (fun j : {j // ¬ P j} => p j.val)]
+    exact prod_eq_one fun j _ => hp j.val j.property
+  rw [← Fintype.sum_equiv e _ (fun s => productWeight p s * f (fun j => s j.val)) fun _ => rfl]
+  calc ∑ x : (∀ j : {j // P j}, S j.val) × (∀ j : {j // ¬ P j}, S j.val),
+        productWeight p (e x) * f (fun j => e x j.val)
+      = ∑ u : (∀ j : {j // P j}, S j.val), ∑ v : (∀ j : {j // ¬ P j}, S j.val),
+          ((∏ j : {j // P j}, p j.val (u j)) * f u) *
+            (∏ j : {j // ¬ P j}, p j.val (v j)) := by
         rw [Fintype.sum_prod_type]
         refine sum_congr rfl fun u _ => sum_congr rfl fun v _ => ?_
-        have hrestrict : (fun j : {j // P j} => e (u, v) j.1) = u := by
-          ext j
-          simp [e, Equiv.piEquivPiSubtypeProd, j.2]
-        rw [hprod (u, v), hrestrict]
-        ring
-    _ = ∑ u : (∀ j : {j // P j}, S j.1), (∏ j : {j // P j}, p j.1 (u j)) * f u := by
-        refine sum_congr rfl fun u _ => ?_
-        rw [← Finset.mul_sum, hrest, mul_one]
+        have hrestrict : (fun j : {j // P j} => e (u, v) j.val) = u :=
+          funext fun j => by simp [e, Equiv.piEquivPiSubtypeProd, j.property]
+        rw [hprod u v, hrestrict, mul_right_comm]
+    _ = ∑ u : (∀ j : {j // P j}, S j.val), (∏ j : {j // P j}, p j.val (u j)) * f u :=
+        sum_congr rfl fun u _ => by rw [← Finset.mul_sum, hrest, mul_one]
 
 /-- Expected payoff `M_i(p) = E_{s ∼ p}[M.payoff i s]` of player `i` under independent mixed
 strategies `p` ([Kearns2007], §7.2, p. 162). -/
@@ -451,40 +421,37 @@ theorem sum_mul_deviationPayoff_eq_expectedPayoff (p : ∀ i, S i → ℝ) {i : 
 omit [Fintype ι] [∀ i, Fintype (S i)] in
 /-- Player `i`'s payoff when `i` plays pure action `a` and its neighbors `j ∈ M.graph.neighborSet i`
 play `u j`. -/
-def localNeighborPayoff (i : ι) (a : S i) (u : ∀ j : M.graph.neighborSet i, S j.1) : ℝ :=
+def localNeighborPayoff (i : ι) (a : S i) (u : ∀ j : M.graph.neighborSet i, S j.val) : ℝ :=
   M.localPayoff i fun j =>
-    if h : j.1 = i then cast (congrArg S h.symm) a else u ⟨j.1, j.2.resolve_left h⟩
+    if h : j.val = i then cast (congrArg S h.symm) a else u ⟨j.val, j.property.resolve_left h⟩
 
 omit [Fintype ι] [∀ i, Fintype (S i)] in
-theorem localNeighborPayoff_def (i : ι) (a : S i) (u : ∀ j : M.graph.neighborSet i, S j.1) :
+theorem localNeighborPayoff_def (i : ι) (a : S i) (u : ∀ j : M.graph.neighborSet i, S j.val) :
     M.localNeighborPayoff i a u =
       M.localPayoff i fun j =>
-        if h : j.1 = i then cast (congrArg S h.symm) a else u ⟨j.1, j.2.resolve_left h⟩ := by
+        if h : j.val = i then cast (congrArg S h.symm) a
+        else u ⟨j.val, j.property.resolve_left h⟩ := by
   rw [localNeighborPayoff]
 
 omit [Fintype ι] [∀ i, Fintype (S i)] in
 theorem payoff_update_eq_localNeighborPayoff (i : ι) (a : S i) (s : ∀ k, S k) :
-    M.payoff i (update s i a) = M.localNeighborPayoff i a (fun j => s j.1) := by
+    M.payoff i (update s i a) = M.localNeighborPayoff i a (fun j => s j.val) := by
   rw [payoff_eq_localPayoff, localNeighborPayoff]
-  congr 1
-  ext ⟨j, hj⟩
-  by_cases hji : j = i
-  · subst hji
-    simp
-  · simp [hji]
+  exact congrArg (M.localPayoff i)
+    (funext fun ⟨j, _⟩ => by rcases eq_or_ne j i with rfl | hji <;> simp [*])
 
 /-- Purely local expected payoff of player `i` playing pure action `a` when its neighbors in
 `M.graph` use mixed strategies `nbr`. -/
 noncomputable def localDeviationPayoff (i : ι) (a : S i)
-    (nbr : ∀ j : M.graph.neighborSet i, S j.1 → ℝ) : ℝ := by
+    (nbr : ∀ j : M.graph.neighborSet i, S j.val → ℝ) : ℝ := by
   classical
-  exact ∑ u : (∀ j : M.graph.neighborSet i, S j.1),
+  exact ∑ u : (∀ j : M.graph.neighborSet i, S j.val),
     (∏ j : M.graph.neighborSet i, nbr j (u j)) * M.localNeighborPayoff i a u
 
 theorem localDeviationPayoff_def [DecidableRel M.graph.Adj] (i : ι) (a : S i)
-    (nbr : ∀ j : M.graph.neighborSet i, S j.1 → ℝ) :
+    (nbr : ∀ j : M.graph.neighborSet i, S j.val → ℝ) :
     M.localDeviationPayoff i a nbr =
-      ∑ u : (∀ j : M.graph.neighborSet i, S j.1),
+      ∑ u : (∀ j : M.graph.neighborSet i, S j.val),
         (∏ j : M.graph.neighborSet i, nbr j (u j)) * M.localNeighborPayoff i a u := by
   unfold localDeviationPayoff
   convert rfl
@@ -495,8 +462,8 @@ profiles. -/
 theorem expectedPayoff_eq_localSum [DecidableRel M.graph.Adj] {p : ∀ k, S k → ℝ} {i : ι}
     (hp : ∀ k, ¬ (k = i ∨ M.graph.Adj i k) → ∑ a, p k a = 1) :
     M.expectedPayoff p i =
-      ∑ u : (∀ j : ClosedNeighborhood M.graph i, S j.1),
-        (∏ j : ClosedNeighborhood M.graph i, p j.1 (u j)) * M.localPayoff i u := by
+      ∑ u : (∀ j : ClosedNeighborhood M.graph i, S j.val),
+        (∏ j : ClosedNeighborhood M.graph i, p j.val (u j)) * M.localPayoff i u := by
   rw [expectedPayoff_def]
   exact sum_productWeight_mul_restrict (fun k => k = i ∨ M.graph.Adj i k) hp (M.localPayoff i)
 
@@ -505,10 +472,9 @@ summing to `1`, `M.deviationPayoff p i a` equals `M.localDeviationPayoff i a` ev
 `M.graph.neighborSet i` (independent of both `p i` and all non-neighbors). -/
 theorem deviationPayoff_eq_localDeviationPayoff {p : ∀ k, S k → ℝ} {i : ι}
     (hp : ∀ k, ¬ M.graph.Adj i k → ∑ a, p k a = 1) (a : S i) :
-    M.deviationPayoff p i a = M.localDeviationPayoff i a (fun j => p j.1) := by
+    M.deviationPayoff p i a = M.localDeviationPayoff i a (fun j => p j.val) := by
   classical
-  rw [deviationPayoff_def, localDeviationPayoff_def]
-  simp only [payoff_update_eq_localNeighborPayoff]
+  simp only [deviationPayoff_def, localDeviationPayoff_def, payoff_update_eq_localNeighborPayoff]
   exact sum_productWeight_mul_restrict (fun k => M.graph.Adj i k) hp (M.localNeighborPayoff i a)
 
 /-- Two mixed strategy profiles agreeing on `M.graph.neighborSet i` give player `i` identical
@@ -520,9 +486,7 @@ theorem deviationPayoff_congr_neighbors {p q : ∀ k, S k → ℝ} {i : ι}
     M.deviationPayoff p i a = M.deviationPayoff q i a := by
   rw [M.deviationPayoff_eq_localDeviationPayoff hp a,
     M.deviationPayoff_eq_localDeviationPayoff hq a]
-  congr 1
-  ext j b
-  exact congrFun (h_eq j.1 j.2) b
+  exact congrArg (M.localDeviationPayoff i a) (funext fun j => h_eq j.val j.property)
 
 /-- Two mixed strategy profiles agreeing on `ClosedNeighborhood M.graph i` give player `i` the same
 expected payoff ([Kearns2007], §7.2 & Definition 7.8 / Lemma 7.9 product case). -/
@@ -548,8 +512,7 @@ pure deviation. -/
 theorem isApproxNash_zero_iff {p : ∀ i, S i → ℝ} :
     M.IsApproxNash 0 p ↔ M.toCostGame.IsMixedNash p := by
   refine and_congr_right fun _ => forall_congr' fun i => forall_congr' fun a => ?_
-  simp only [toCostGame_expectedCost, toCostGame_deviationCost, add_zero]
-  constructor <;> intro h <;> linarith
+  simp only [toCostGame_expectedCost, toCostGame_deviationCost, add_zero, neg_le_neg_iff]
 
 theorem IsApproxNash.mono {ε₁ ε₂ : ℝ} {p : ∀ i, S i → ℝ} (h : M.IsApproxNash ε₁ p)
     (hle : ε₁ ≤ ε₂) : M.IsApproxNash ε₂ p :=
@@ -561,82 +524,61 @@ theorem isApproxNash_iff_mixed {ε : ℝ} {p : ∀ i, S i → ℝ} :
     M.IsApproxNash ε p ↔ (∀ i, IsMixedStrategy (p i)) ∧
       ∀ i (x : S i → ℝ), IsMixedStrategy x →
         M.expectedPayoff (update p i x) i ≤ M.expectedPayoff p i + ε := by
-  refine and_congr_right fun hp => forall_congr' fun i => ⟨fun hi x hx => ?_, fun hi a => ?_⟩
-  · have hdev : ∀ a, M.deviationPayoff (update p i x) i a = M.deviationPayoff p i a := fun a =>
-      M.deviationPayoff_congr_neighbors
-        (fun k _ => by
-          by_cases hki : k = i
-          · subst hki; simp [hx.sum_eq_one]
-          · simp [hki, (hp k).sum_eq_one])
-        (fun k _ => (hp k).sum_eq_one)
-        (fun j hj => update_of_ne (M.graph.ne_of_adj hj).symm x p) a
-    have hsum1 : ∑ a, update p i x i a = 1 := by simp [hx.sum_eq_one]
-    rw [← M.sum_mul_deviationPayoff_eq_expectedPayoff (update p i x) hsum1]
-    simp only [update_self, hdev]
-    calc ∑ a, x a * M.deviationPayoff p i a
-        ≤ ∑ a, x a * (M.expectedPayoff p i + ε) :=
-          sum_le_sum fun a _ => mul_le_mul_of_nonneg_left (hi a) (hx.nonneg a)
-      _ = M.expectedPayoff p i + ε := by
-          rw [← sum_mul, hx.sum_eq_one, one_mul]
+  refine and_congr_right fun hp => forall_congr' fun i => ?_
+  have hexp (x : S i → ℝ) (hx : IsMixedStrategy x) :
+      M.expectedPayoff (update p i x) i = ∑ b, x b * M.deviationPayoff p i b := by
+    have hupd (k : ι) : ∑ a, update p i x k a = 1 := by
+      rcases eq_or_ne k i with rfl | hki <;> simp [*, hx.sum_eq_one, (hp _).sum_eq_one]
+    rw [← M.sum_mul_deviationPayoff_eq_expectedPayoff (update p i x) (hupd i)]
+    refine sum_congr rfl fun b _ => ?_
+    rw [update_self, M.deviationPayoff_congr_neighbors (fun k _ => hupd k)
+      (fun k _ => (hp k).sum_eq_one)
+      (fun j hj => update_of_ne (M.graph.ne_of_adj hj).symm x p) b]
+  refine ⟨fun hi x hx => ?_, fun hi a => ?_⟩
+  · rw [hexp x hx]
+    calc ∑ b, x b * M.deviationPayoff p i b
+        ≤ ∑ b, x b * (M.expectedPayoff p i + ε) :=
+          sum_le_sum fun b _ => mul_le_mul_of_nonneg_left (hi b) (hx.nonneg b)
+      _ = M.expectedPayoff p i + ε := by rw [← sum_mul, hx.sum_eq_one, one_mul]
   · classical
-    have hsingle := hi (Pi.single a 1) (isMixedStrategy_single a)
-    have hdev : M.deviationPayoff (update p i (Pi.single a 1)) i a = M.deviationPayoff p i a :=
-      M.deviationPayoff_congr_neighbors
-        (fun k _ => by
-          by_cases hki : k = i
-          · subst hki; simp [(isMixedStrategy_single a).sum_eq_one]
-          · simp [hki, (hp k).sum_eq_one])
-        (fun k _ => (hp k).sum_eq_one)
-        (fun j hj => update_of_ne (M.graph.ne_of_adj hj).symm _ p) a
-    have hsum1 : ∑ b, update p i (Pi.single a 1) i b = 1 := by
-      simp [(isMixedStrategy_single a).sum_eq_one]
-    rw [← M.sum_mul_deviationPayoff_eq_expectedPayoff (update p i (Pi.single a 1)) hsum1] at hsingle
-    simpa only [update_self, Pi.single_apply, ite_mul, one_mul, zero_mul, sum_ite_eq', mem_univ,
-      ↓reduceIte, hdev] using hsingle
+    simpa only [hexp _ (isMixedStrategy_single a), Pi.single_apply, ite_mul, one_mul, zero_mul,
+      sum_ite_eq', mem_univ, ↓reduceIte] using hi (Pi.single a 1) (isMixedStrategy_single a)
 
 /-- Purely local `ε`-best-response predicate for player `i` against neighbor mixed strategies `nbr`
 ([Kearns2007], §7.2–7.3, pp. 162, 165). -/
 @[expose] noncomputable def IsApproxBestResponse (ε : ℝ) (i : ι) (x : S i → ℝ)
-    (nbr : ∀ j : M.graph.neighborSet i, S j.1 → ℝ) : Prop :=
+    (nbr : ∀ j : M.graph.neighborSet i, S j.val → ℝ) : Prop :=
   IsMixedStrategy x ∧
     ∀ a : S i, M.localDeviationPayoff i a nbr ≤
       (∑ b : S i, x b * M.localDeviationPayoff i b nbr) + ε
 
 /-- Purely local exact best-response predicate (`ε = 0`). -/
 @[expose] noncomputable def IsBestResponse (i : ι) (x : S i → ℝ)
-    (nbr : ∀ j : M.graph.neighborSet i, S j.1 → ℝ) : Prop :=
+    (nbr : ∀ j : M.graph.neighborSet i, S j.val → ℝ) : Prop :=
   M.IsApproxBestResponse 0 i x nbr
 
 theorem isApproxBestResponse_zero_iff {i : ι} {x : S i → ℝ}
-    {nbr : ∀ j : M.graph.neighborSet i, S j.1 → ℝ} :
+    {nbr : ∀ j : M.graph.neighborSet i, S j.val → ℝ} :
     M.IsApproxBestResponse 0 i x nbr ↔ M.IsBestResponse i x nbr := Iff.rfl
 
 /-- **Locality of `IsApproxNash`**: `p` is an `ε`-Nash equilibrium of `M` if and only if each
 `p i` is locally an `ε`-best response to `(fun j : M.graph.neighborSet i => p j.1)`. -/
 theorem isApproxNash_iff_local {ε : ℝ} {p : ∀ i, S i → ℝ} :
-    M.IsApproxNash ε p ↔ ∀ i, M.IsApproxBestResponse ε i (p i) (fun j => p j.1) := by
-  constructor
-  · rintro ⟨hp, hbr⟩ i
-    refine ⟨hp i, fun a => ?_⟩
-    have hdev : ∀ b, M.localDeviationPayoff i b (fun j => p j.1) = M.deviationPayoff p i b :=
-      fun b => (M.deviationPayoff_eq_localDeviationPayoff (fun k _ => (hp k).sum_eq_one) b).symm
-    simp only [hdev, M.sum_mul_deviationPayoff_eq_expectedPayoff p (hp i).sum_eq_one]
+    M.IsApproxNash ε p ↔ ∀ i, M.IsApproxBestResponse ε i (p i) (fun j => p j.val) := by
+  refine ⟨fun ⟨hp, hbr⟩ i => ⟨hp i, fun a => ?_⟩,
+    fun h => ⟨fun i => (h i).1, fun i a => ?_⟩⟩
+  · simp_rw [← M.deviationPayoff_eq_localDeviationPayoff (fun k _ => (hp k).sum_eq_one),
+      M.sum_mul_deviationPayoff_eq_expectedPayoff p (hp i).sum_eq_one]
     exact hbr i a
-  · intro h
-    have hp : ∀ i, IsMixedStrategy (p i) := fun i => (h i).1
-    refine ⟨hp, fun i a => ?_⟩
-    have hdev : ∀ b, M.deviationPayoff p i b = M.localDeviationPayoff i b (fun j => p j.1) :=
-      fun b => M.deviationPayoff_eq_localDeviationPayoff (fun k _ => (hp k).sum_eq_one) b
-    rw [← M.sum_mul_deviationPayoff_eq_expectedPayoff p (hp i).sum_eq_one]
-    simp only [hdev]
+  · rw [← M.sum_mul_deviationPayoff_eq_expectedPayoff p ((h i).1).sum_eq_one]
+    simp_rw [M.deviationPayoff_eq_localDeviationPayoff (fun k _ => ((h k).1).sum_eq_one)]
     exact (h i).2 a
 
 /-- **Locality of exact Nash equilibrium**: `p` is a mixed Nash equilibrium of `M.toCostGame` if
 and only if each `p i` is locally an exact best response to its neighbors in `M.graph`. -/
 theorem isMixedNash_toCostGame_iff_local {p : ∀ i, S i → ℝ} :
-    M.toCostGame.IsMixedNash p ↔ ∀ i, M.IsBestResponse i (p i) (fun j => p j.1) := by
-  rw [← M.isApproxNash_zero_iff, M.isApproxNash_iff_local]
-  rfl
+    M.toCostGame.IsMixedNash p ↔ ∀ i, M.IsBestResponse i (p i) (fun j => p j.val) := by
+  rw [← M.isApproxNash_zero_iff, M.isApproxNash_iff_local]; rfl
 
 end MixedExpectation
 
@@ -657,16 +599,17 @@ variable {ι : Type*} {S : ι → Type*}
 closed-neighborhood setting `u` of player `i` in `G` ([Kearns2007], Definition 7.8, p. 171). -/
 noncomputable def neighborhoodMarginal (G : SimpleGraph ι)
     (σ : Convexity.StdSimplex ℝ (∀ i, S i)) (i : ι)
-    (u : ∀ j : ClosedNeighborhood G i, S j.1) : ℝ := by
+    (u : ∀ j : ClosedNeighborhood G i, S j.val) : ℝ := by
   classical
-  exact σ.weights.sum fun s w => if (fun j : ClosedNeighborhood G i => s j.1) = u then w else 0
+  exact σ.weights.sum fun s w => if (fun j : ClosedNeighborhood G i => s j.val) = u then w else 0
 
 theorem neighborhoodMarginal_def (G : SimpleGraph ι)
     (σ : Convexity.StdSimplex ℝ (∀ i, S i)) (i : ι)
-    [DecidableEq (∀ j : ClosedNeighborhood G i, S j.1)]
-    (u : ∀ j : ClosedNeighborhood G i, S j.1) :
+    [DecidableEq (∀ j : ClosedNeighborhood G i, S j.val)]
+    (u : ∀ j : ClosedNeighborhood G i, S j.val) :
     neighborhoodMarginal G σ i u =
-      σ.weights.sum fun s w => if (fun j : ClosedNeighborhood G i => s j.1) = u then w else 0 := by
+      σ.weights.sum fun s w =>
+        if (fun j : ClosedNeighborhood G i => s j.val) = u then w else 0 := by
   unfold neighborhoodMarginal
   convert rfl
 
@@ -675,27 +618,26 @@ Definition 7.8, p. 171): `σ` and `τ` induce identical marginal distributions o
 neighborhood `ClosedNeighborhood G i`. -/
 @[expose] def LocalNeighborhoodEquiv (G : SimpleGraph ι)
     (σ τ : Convexity.StdSimplex ℝ (∀ i, S i)) : Prop :=
-  ∀ (i : ι) (u : ∀ j : ClosedNeighborhood G i, S j.1),
+  ∀ (i : ι) (u : ∀ j : ClosedNeighborhood G i, S j.val),
     neighborhoodMarginal G σ i u = neighborhoodMarginal G τ i u
 
 private theorem sum_mul_local_eq_of_localNeighborhoodEquiv {G : SimpleGraph ι}
     {σ τ : Convexity.StdSimplex ℝ (∀ i, S i)} (h : LocalNeighborhoodEquiv G σ τ) (i : ι)
-    (f : (∀ j : ClosedNeighborhood G i, S j.1) → ℝ) :
-    σ.weights.sum (fun s w => w * f (fun j => s j.1)) =
-      τ.weights.sum (fun s w => w * f (fun j => s j.1)) := by
+    (f : (∀ j : ClosedNeighborhood G i, S j.val) → ℝ) :
+    σ.weights.sum (fun s w => w * f (fun j => s j.val)) =
+      τ.weights.sum (fun s w => w * f (fun j => s j.val)) := by
   classical
-  let U : Finset (∀ j : ClosedNeighborhood G i, S j.1) :=
-    (σ.weights.support ∪ τ.weights.support).image fun s j => s j.1
-  have hdecomp : ∀ ρ : Convexity.StdSimplex ℝ (∀ i, S i),
-      (∀ s ∈ ρ.weights.support, (fun j : ClosedNeighborhood G i => s j.1) ∈ U) →
-        ρ.weights.sum (fun s w => w * f (fun j => s j.1)) =
-          ∑ u ∈ U, neighborhoodMarginal G ρ i u * f u := by
-    intro ρ hU
+  let U : Finset (∀ j : ClosedNeighborhood G i, S j.val) :=
+    (σ.weights.support ∪ τ.weights.support).image fun s j => s j.val
+  have hdecomp (ρ : Convexity.StdSimplex ℝ (∀ i, S i))
+      (hU : ∀ s ∈ ρ.weights.support, (fun j : ClosedNeighborhood G i => s j.val) ∈ U) :
+      ρ.weights.sum (fun s w => w * f (fun j => s j.val)) =
+        ∑ u ∈ U, neighborhoodMarginal G ρ i u * f u := by
     simp only [neighborhoodMarginal_def, Finsupp.sum, sum_mul]
     rw [sum_comm]
     refine sum_congr rfl fun s hs => ?_
-    simp only [ite_mul, zero_mul]
-    rw [sum_ite_eq U (fun j : ClosedNeighborhood G i => s j.1) (fun u => ρ.weights s * f u),
+    simp only [ite_mul, zero_mul,
+      sum_ite_eq U (fun j : ClosedNeighborhood G i => s j.val) (fun u => ρ.weights s * f u),
       ite_eq_left_iff.2 fun hnot => absurd (hU s hs) hnot]
   rw [hdecomp σ (fun s hs => mem_image_of_mem _ (mem_union_left _ hs)),
     hdecomp τ (fun s hs => mem_image_of_mem _ (mem_union_right _ hs))]
@@ -715,28 +657,17 @@ theorem exists_graphicalGame_not_expectedPayoffEquiv {G : SimpleGraph ι}
     {σ τ : Convexity.StdSimplex ℝ (∀ i, S i)} (h : ¬ LocalNeighborhoodEquiv G σ τ) :
     ∃ M : GraphicalGame ι S, M.graph = G ∧ ¬ M.ExpectedPayoffEquiv σ τ := by
   classical
-  unfold LocalNeighborhoodEquiv at h
-  push Not at h
-  obtain ⟨i₀, u₀, hne⟩ := h
-  refine ⟨{
-    graph := G
-    localPayoff := fun i u =>
-      if hi : i = i₀ then
-        if (hi ▸ u : ∀ j : ClosedNeighborhood G i₀, S j.1) = u₀ then 1 else 0
-      else 0
-  }, rfl, fun hep => hne ?_⟩
-  have hval : ∀ ρ : Convexity.StdSimplex ℝ (∀ i, S i),
+  obtain ⟨i₀, u₀, hne⟩ : ∃ i u, _ ≠ _ := by simpa only [LocalNeighborhoodEquiv, not_forall] using h
+  refine ⟨⟨G, fun i u =>
+    if hi : i = i₀ then if (hi ▸ u : ∀ j : ClosedNeighborhood G i₀, S j.val) = u₀ then 1 else 0
+    else 0⟩, rfl, fun hep => hne ?_⟩
+  have hval (ρ : Convexity.StdSimplex ℝ (∀ i, S i)) :
       ρ.weights.sum (fun s w =>
-        w * (if (fun j : ClosedNeighborhood G i₀ => s j.1) = u₀ then (1 : ℝ) else 0)) =
+        w * (if (fun j : ClosedNeighborhood G i₀ => s j.val) = u₀ then (1 : ℝ) else 0)) =
         neighborhoodMarginal G ρ i₀ u₀ := by
-    intro ρ
     rw [neighborhoodMarginal_def]
-    refine Finsupp.sum_congr fun s _ => ?_
-    split_ifs <;> ring
-  have hi₀ := hep i₀
-  simp only [GraphicalGame.payoff_eq_localPayoff, ↓reduceDIte] at hi₀
-  rw [hval σ, hval τ] at hi₀
-  exact hi₀
+    exact Finsupp.sum_congr fun _ _ => by split_ifs <;> ring
+  simpa only [GraphicalGame.payoff_eq_localPayoff, ↓reduceDIte, hval] using hep i₀
 
 /-- **Local neighborhood equivalence preserves approximate correlated equilibria** ([Kearns2007],
 Lemma 7.10, p. 171, generalized to additive slack `ε`). -/
@@ -746,27 +677,17 @@ theorem LocalNeighborhoodEquiv.isApproxCorrelatedEquilibrium_iff [DecidableEq ι
     M.toCostGame.IsApproxCorrelatedEquilibrium ε σ ↔
       M.toCostGame.IsApproxCorrelatedEquilibrium ε τ := by
   refine forall_congr' fun i => forall_congr' fun δ => ?_
-  have h1 : σ.weights.sum (fun s w => w * M.toCostGame.cost i s) =
-      τ.weights.sum (fun s w => w * M.toCostGame.cost i s) :=
-    sum_mul_local_eq_of_localNeighborhoodEquiv h i fun u => -M.localPayoff i u
-  let fδ : (∀ j : ClosedNeighborhood M.graph i, S j.1) → ℝ := fun u =>
+  let fδ : (∀ j : ClosedNeighborhood M.graph i, S j.val) → ℝ := fun u =>
     -M.localPayoff i fun j =>
-      if hj : j.1 = i then cast (congrArg S hj.symm) (δ (u ⟨i, Or.inl rfl⟩)) else u j
-  have hcost_upd : ∀ s : ∀ k, S k,
-      M.toCostGame.cost i (update s i (δ (s i))) = fδ (fun j => s j.1) := by
-    intro s
+      if hj : j.val = i then cast (congrArg S hj.symm) (δ (u ⟨i, Or.inl rfl⟩)) else u j
+  have hcost_upd (s : ∀ k, S k) :
+      M.toCostGame.cost i (update s i (δ (s i))) = fδ (fun j => s j.val) := by
     simp only [GraphicalGame.toCostGame_cost, GraphicalGame.payoff_eq_localPayoff, fδ, neg_inj]
-    congr 1
-    ext ⟨j, hj⟩
-    by_cases hji : j = i
-    · subst hji
-      simp
-    · simp [hji]
-  have h2 : σ.weights.sum (fun s w => w * M.toCostGame.cost i (update s i (δ (s i)))) =
-      τ.weights.sum (fun s w => w * M.toCostGame.cost i (update s i (δ (s i)))) := by
-    simp only [hcost_upd]
-    exact sum_mul_local_eq_of_localNeighborhoodEquiv h i fδ
-  rw [h1, h2]
+    exact congrArg (M.localPayoff i)
+      (funext fun ⟨j, _⟩ => by rcases eq_or_ne j i with rfl | hji <;> simp [*])
+  simp only [hcost_upd, GraphicalGame.toCostGame_cost, GraphicalGame.payoff_eq_localPayoff]
+  rw [sum_mul_local_eq_of_localNeighborhoodEquiv h i fun u => -M.localPayoff i u,
+    sum_mul_local_eq_of_localNeighborhoodEquiv h i fδ]
 
 /-- **Local neighborhood equivalence preserves correlated equilibria** ([Kearns2007], Lemma 7.10,
 p. 171). -/
@@ -774,9 +695,8 @@ theorem LocalNeighborhoodEquiv.isCorrelatedEquilibrium_iff [DecidableEq ι]
     {M : GraphicalGame ι S} {σ τ : Convexity.StdSimplex ℝ (∀ i, S i)}
     (h : LocalNeighborhoodEquiv M.graph σ τ) :
     M.toCostGame.IsCorrelatedEquilibrium σ ↔ M.toCostGame.IsCorrelatedEquilibrium τ := by
-  rw [← CostGame.isApproxCorrelatedEquilibrium_zero_iff,
-    ← CostGame.isApproxCorrelatedEquilibrium_zero_iff]
-  exact h.isApproxCorrelatedEquilibrium_iff
+  simpa only [CostGame.isApproxCorrelatedEquilibrium_zero_iff] using
+    h.isApproxCorrelatedEquilibrium_iff (ε := 0)
 
 end CorrelatedEquivalence
 

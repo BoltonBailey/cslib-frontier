@@ -67,19 +67,14 @@ private theorem eventually_chebyshevFactor_le :
   have hLs : L < (s + 1) ^ 2 := Nat.lt_succ_sqrt' L
   set q := s / 10
   have hq : 10 * q ≤ s := Nat.mul_div_le s 10
-  have hq' : s < 10 * (q + 1) := by omega
-  have hqQ : Q ≤ q := by omega
+  have hq' : s < 10 * (q + 1) ∧ Q ≤ q ∧ S ≤ s := by omega
   -- `4 L + 1 ≤ 5 (s + 1) ^ 2 ≤ 500 (q + 1) ^ 2 ≤ 2 ^ q`
-  have h1 : 4 * L + 1 ≤ 2 ^ q := by
-    have := hQ q hqQ
-    nlinarith
+  have h1 : 4 * L + 1 ≤ 2 ^ q := by nlinarith [hQ q hq'.2.1]
   -- `64 (3 L + 3) ≤ 384 (s + 1) ^ 2 ≤ 2 ^ s`
-  have h2 : 64 * (3 * L + 3) ≤ 2 ^ s := by
-    have := hS s (by omega)
-    nlinarith
+  have h2 : 64 * (3 * L + 3) ≤ 2 ^ s := by nlinarith [hS s hq'.2.2]
   have h3 : s + q * (8 * s + 10) ≤ L := by nlinarith
-  calc 64 * (3 * L + 3) * (4 * L + 1) ^ (8 * s + 10) ≤ 2 ^ s * (2 ^ q) ^ (8 * s + 10) :=
-        Nat.mul_le_mul h2 (Nat.pow_le_pow_left h1 _)
+  calc 64 * (3 * L + 3) * (4 * L + 1) ^ (8 * s + 10) ≤ 2 ^ s * (2 ^ q) ^ (8 * s + 10) := by
+        gcongr
     _ = 2 ^ (s + q * (8 * s + 10)) := by rw [← pow_mul, ← pow_add]
     _ ≤ 2 ^ L := Nat.pow_le_pow_right two_pos h3
 
@@ -92,9 +87,7 @@ private theorem explicitThreshold_le_add (N : ℕ) (hT1 : 1 ≤ N / (Nat.log 2 N
   set ℓ := Nat.log 2 N
   set L := primeBound N
   set T := N / (ℓ + 1) ^ 2
-  have hT : T = N / (ℓ + 1) / (ℓ + 1) := by
-    change N / (ℓ + 1) ^ 2 = _
-    rw [Nat.div_div_eq_div_mul, sq]
+  have hT : T = N / (ℓ + 1) / (ℓ + 1) := by rw [Nat.div_div_eq_div_mul, ← sq]
   set n := fieldDegree N
   set r := numBlocks N
   have hr : r = N / n := rfl
@@ -104,13 +97,10 @@ private theorem explicitThreshold_le_add (N : ℕ) (hT1 : 1 ≤ N / (Nat.log 2 N
   have hrn : r * n ≤ N := numBlocks_mul_le N
   -- the terms of the threshold
   have hwaste : N - r * n < n := by
-    have h1 := Nat.mod_add_div' N n
-    have h2 := Nat.mod_lt N hn0
-    rw [hr]
-    omega
-  have hmax : r * max (r + 1) (subfieldExp N) ≤ r * (r + 1) + r * subfieldExp N := by
-    rw [← Nat.mul_add]
-    exact Nat.mul_le_mul_left _ (max_le (by omega) (by omega))
+    rw [Nat.sub_lt_iff_lt_add hrn, hr]
+    linarith [Nat.div_add_mod' N n, Nat.mod_lt N hn0]
+  have hmax : r * max (r + 1) (subfieldExp N) ≤ r * (r + 1) + r * subfieldExp N :=
+    Nat.mul_add r _ _ ▸ Nat.mul_le_mul_left r (max_le (Nat.le_add_right _ _) (Nat.le_add_left _ _))
   have hrs : r * subfieldExp N ≤ N / (L + 1) :=
     (Nat.mul_div_le_mul_div_assoc r n (L + 1)).trans (Nat.div_le_div_right hrn)
   have hnt : n * symDegree N ≤ N / (ℓ + 1) :=
@@ -163,7 +153,7 @@ private theorem four_mul_numBlocks_le_of_prod_le {N : ℕ}
   have h8 : 8 * (ℓ + 1) * r ^ 2 ≤ N := by
     refine Nat.le_of_mul_le_mul_right ?_ (by positivity : 0 < P ^ 2)
     calc 8 * (ℓ + 1) * r ^ 2 * P ^ 2 = 8 * (ℓ + 1) * (r * P) ^ 2 := by ring
-      _ ≤ 8 * (ℓ + 1) * N ^ 2 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hrP 2)
+      _ ≤ 8 * (ℓ + 1) * N ^ 2 := by gcongr
       _ = 8 * (ℓ + 1) * N * N := by ring
       _ ≤ P ^ 2 * N := Nat.mul_le_mul_right _ hNP
       _ = N * P ^ 2 := by ring
@@ -178,10 +168,7 @@ private theorem eventually_four_mul_numBlocks_le :
   filter_upwards [Nat.eventually_le_log (ℓ₁ + 3 * L₂ + 3) one_lt_two] with N hN
   set ℓ := Nat.log 2 N
   have hpow := hℓ₁ ℓ (by omega)
-  have hN0 : N ≠ 0 := by
-    rintro rfl
-    simp [ℓ] at hN
-  have hNℓ : 2 ^ ℓ ≤ N := Nat.pow_log_le_self 2 hN0
+  have hNℓ : 2 ^ ℓ ≤ N := Nat.pow_log_le_self 2 fun h0 => by simp [h0, ℓ] at hN
   set L := primeBound N
   have hL : L = ℓ / 3 := rfl
   set T := N / (ℓ + 1) ^ 2
@@ -190,9 +177,8 @@ private theorem eventually_four_mul_numBlocks_le :
   have hn0 : 0 < n := Nat.pos_of_ne_zero (fieldDegree_ne_zero N)
   have hn : n = (selectBelow T (primesIoc L (4 * L))).prod := fieldDegree_eq_prod N
   -- the number of blocks is small
-  have hps : ∀ p ∈ primesIoc L (4 * L), 0 < p ∧ p ≤ 4 * L := fun p hp => by
-    obtain ⟨-, h2, h3⟩ := mem_primesIoc.1 hp
-    exact ⟨h3.pos, h2⟩
+  have hps : ∀ p ∈ primesIoc L (4 * L), 0 < p ∧ p ≤ 4 * L := fun _ hp =>
+    ⟨(mem_primesIoc.1 hp).2.2.pos, (mem_primesIoc.1 hp).2.1⟩
   rcases prod_le_or_lt_mul_prod_selectBelow T hps with hP | hTn
   · -- every prime in `(L, 4 L]` is chosen
     rw [← hn] at hP
@@ -205,11 +191,9 @@ private theorem eventually_four_mul_numBlocks_le :
         _ ≤ (ℓ + 1) ^ 2 * (4 * L * n) := Nat.mul_le_mul_left _ hTn
         _ = (ℓ + 1) ^ 2 * (4 * L) * n := by ring
     have hrlt : r < (ℓ + 1) ^ 2 * (4 * L) := (Nat.div_lt_iff_lt_mul hn0).2 h2
-    have h4L : 4 * L ≤ 2 * (ℓ + 1) := by omega
-    have hr1 : r + 1 ≤ 2 * (ℓ + 1) ^ 3 := by
-      have : (ℓ + 1) ^ 2 * (4 * L) ≤ (ℓ + 1) ^ 2 * (2 * (ℓ + 1)) := Nat.mul_le_mul_left _ h4L
-      have : (ℓ + 1) ^ 2 * (2 * (ℓ + 1)) = 2 * (ℓ + 1) ^ 3 := by ring
-      omega
+    have hcube : (ℓ + 1) ^ 2 * (2 * (ℓ + 1)) = 2 * (ℓ + 1) ^ 3 := by ring
+    have hr1 : r + 1 ≤ 2 * (ℓ + 1) ^ 3 :=
+      hcube ▸ hrlt.trans_le (Nat.mul_le_mul_left _ (by omega))
     calc 4 * ((ℓ + 1) * (r * (r + 1)))
         ≤ 4 * ((ℓ + 1) * (2 * (ℓ + 1) ^ 3 * (2 * (ℓ + 1) ^ 3))) := by
           gcongr
@@ -226,17 +210,12 @@ theorem eventually_explicitThreshold_le :
   filter_upwards [eventually_four_mul_numBlocks_le,
     Nat.eventually_le_log (ℓ₁ + 1) one_lt_two] with N hkey hN
   set ℓ := Nat.log 2 N
-  have hN0 : N ≠ 0 := by
-    rintro rfl
-    simp [ℓ] at hN
-  have hNℓ : 2 ^ ℓ ≤ N := Nat.pow_log_le_self 2 hN0
+  have hNℓ : 2 ^ ℓ ≤ N := Nat.pow_log_le_self 2 fun h0 => by simp [h0, ℓ] at hN
   have hsq : (ℓ + 1) ^ 2 ≤ 2 ^ ℓ := by simpa using hℓ₁ ℓ (by omega)
   set L := primeBound N
   have hL : L = ℓ / 3 := rfl
   set T := N / (ℓ + 1) ^ 2
-  have hT : T = N / (ℓ + 1) / (ℓ + 1) := by
-    change N / (ℓ + 1) ^ 2 = _
-    rw [Nat.div_div_eq_div_mul, sq]
+  have hT : T = N / (ℓ + 1) / (ℓ + 1) := by rw [Nat.div_div_eq_div_mul, ← sq]
   have hT1 : 1 ≤ T := (Nat.one_le_div_iff (by positivity)).2 (hsq.trans hNℓ)
   have hthr := explicitThreshold_le_add N hT1
   set r := numBlocks N
@@ -259,29 +238,23 @@ theorem eventually_explicitThreshold_le :
 theorem eventually_explicitThreshold_lt : ∀ᶠ N in atTop, explicitThreshold N < N := by
   filter_upwards [eventually_explicitThreshold_le, Nat.eventually_le_log 6 one_lt_two,
     eventually_gt_atTop 0] with N h hℓ hN
-  have : 7 * explicitThreshold N ≤ 6 * N := le_trans (Nat.mul_le_mul_right _ (by omega)) h
-  omega
+  linarith [Nat.mul_le_mul_right (explicitThreshold N) (Nat.add_le_add_right hℓ 1)]
 
 /-- **The threshold is `O(N / log N)`**. -/
 theorem isBigO_explicitThreshold :
     (fun N : ℕ => (explicitThreshold N : ℝ)) =O[atTop] fun N => (N : ℝ) / Real.log N := by
   refine Asymptotics.IsBigO.of_bound 6 ?_
   filter_upwards [eventually_explicitThreshold_le, eventually_ge_atTop 2] with N h hN2
-  have hN2' : (2 : ℝ) ≤ N := by exact_mod_cast hN2
-  have hlogpos : 0 < Real.log N := Real.log_pos (by linarith)
+  have hlogpos : 0 < Real.log N := Real.log_pos (Nat.one_lt_cast.mpr (by omega))
   rw [Real.norm_natCast, Real.norm_of_nonneg (by positivity)]
   -- `log N < (⌊log₂ N⌋ + 1) log 2 ≤ ⌊log₂ N⌋ + 1`
   have hlog : Real.log N ≤ Nat.log 2 N + 1 := by
-    have h1 : (N : ℝ) < 2 ^ (Nat.log 2 N + 1) := by
-      exact_mod_cast Nat.lt_pow_succ_log_self one_lt_two N
-    have h2 := Real.log_lt_log (by positivity) h1
+    have h2 := Real.log_lt_log (by positivity)
+      (by exact_mod_cast Nat.lt_pow_succ_log_self one_lt_two N : (N : ℝ) < 2 ^ (Nat.log 2 N + 1))
     rw [Real.log_pow] at h2
-    have h3 : Real.log 2 < 1 := Real.log_two_lt_one
-    have h4 : 0 < Real.log 2 := Real.log_pos one_lt_two
     push_cast at h2
-    nlinarith
-  have h' : ((Nat.log 2 N + 1 : ℕ) : ℝ) * explicitThreshold N ≤ 6 * N := by exact_mod_cast h
-  push_cast at h'
+    nlinarith [Real.log_two_lt_one, Real.log_pos one_lt_two]
+  have h' : ((Nat.log 2 N : ℝ) + 1) * explicitThreshold N ≤ 6 * N := by exact_mod_cast h
   rw [← mul_div_assoc, le_div_iff₀ hlogpos]
   nlinarith [(Nat.cast_nonneg (explicitThreshold N) : (0 : ℝ) ≤ explicitThreshold N)]
 

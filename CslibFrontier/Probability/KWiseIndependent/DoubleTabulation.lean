@@ -185,7 +185,7 @@ private theorem surjective_restrict_sum_of_peeling {α κ γ : Type*}
       hpeel T Finset.Subset.rfl (Finset.card_pos.mp (by omega))
     have hcard : #(T.erase x₀) = n := by rw [Finset.card_erase_of_mem hx₀, hn, Nat.add_sub_cancel]
     obtain ⟨w', hw'⟩ := ih (fun S hS => hpeel S (hS.trans (Finset.erase_subset x₀ T))) hcard
-      (fun x => y ⟨x.1, Finset.mem_of_mem_erase x.2⟩)
+      (fun x => y ⟨x.val, Finset.mem_of_mem_erase x.property⟩)
     let δ : γ := y ⟨x₀, hx₀⟩ - ∑ u ∈ supp x₀, w' u
     refine ⟨fun u => w' u + if u = u₀ then δ else 0, funext fun ⟨x, hx⟩ => ?_⟩
     change ∑ u ∈ supp x, (w' u + if u = u₀ then δ else 0) = y ⟨x, hx⟩
@@ -435,8 +435,7 @@ private theorem sortedFreq_antitone {c b : ℕ} (X : Finset (Fin c → Fin (2 ^ 
   have hi : i < (sortedChars X).length := lt_of_le_of_lt hij hj
   simp only [sortedFreq, hi, hj, ↓reduceDIte]
   rcases eq_or_lt_of_le hij with rfl | hlt
-  · exact le_rfl
-  · exact List.pairwise_iff_getElem.mp (pairwise_sortedChars X) i j hi hj hlt
+  exacts [le_rfl, List.pairwise_iff_getElem.mp (pairwise_sortedChars X) i j hi hj hlt]
 
 private theorem one_le_sortedFreq {c b : ℕ} (X : Finset (Fin c → Fin (2 ^ b)))
     {i : ℕ} (hi : i < (sortedChars X).length) :
@@ -573,10 +572,9 @@ character lies inside the prefix of length `r`. -/
 private theorem subset_prefixChars_of_subset_succ {c b : ℕ} (X : Finset (Fin c → Fin (2 ^ b)))
     {r : ℕ} (hr : r < (sortedChars X).length) {A : Finset (Fin c × Fin (2 ^ b))}
     (hsub : A ⊆ prefixChars X (r + 1)) (hnot : (sortedChars X)[r] ∉ A) :
-    A ⊆ prefixChars X r := fun β hβ => by
-  rcases Finset.mem_insert.mp (prefixChars_succ X hr ▸ hsub hβ) with rfl | h
-  · exact (hnot hβ).elim
-  · exact h
+    A ⊆ prefixChars X r := fun β hβ =>
+  (Finset.mem_insert.mp (prefixChars_succ X hr ▸ hsub hβ)).resolve_left
+    (by rintro rfl; exact hnot hβ)
 
 /-- A pair `p` that enters `Γ_{≤ r + 1}` at step `r` has a colliding key `x ≠ p.1` whose symmetric
 difference with `p.1` contains the `r`-th sorted character; in particular `p.2 ∈ Φ_r`. -/
@@ -747,17 +745,16 @@ private theorem exists_eq_tuple_of_mem_phiSet {c d b ℓ : ℕ} [NeZero (2 * c)]
   have hB_card : #B ≤ 2 * c :=
     Finset.card_image_of_injective B hL_inj ▸ hB_img.symm ▸ card_posSymmDiff_le x y
   let g : Fin (2 * c) → Fin ℓ := fun t =>
-    if ht : t.val < #B then (B.equivFin.symm ⟨t.val, ht⟩).1 else r
+    if ht : t.val < #B then (B.equivFin.symm ⟨t.val, ht⟩).val else r
   have hg_img : Finset.univ.image g = B := by
     ext idx
     simp only [Finset.mem_image, Finset.mem_univ, true_and, g]
     refine ⟨fun ⟨t, h⟩ => ?_, fun hidx => ?_⟩
     · subst h; split_ifs with ht
-      · exact (B.equivFin.symm ⟨t.val, ht⟩).2
-      · exact hr_B
+      exacts [(B.equivFin.symm ⟨t.val, ht⟩).property, hr_B]
     · let t' := B.equivFin ⟨idx, hidx⟩
-      refine ⟨⟨t'.1, t'.2.trans_le hB_card⟩, ?_⟩
-      simp only [t'.2, ↓reduceDIte, Fin.eta]
+      refine ⟨⟨t'.val, t'.isLt.trans_le hB_card⟩, ?_⟩
+      simp only [t'.isLt, ↓reduceDIte, Fin.eta]
       exact congrArg Subtype.val (B.equivFin.symm_apply_apply ⟨idx, hidx⟩)
   refine ⟨g, le_antisymm (Finset.max'_le _ _ _ fun idx hidx => hB_le_r idx (hg_img ▸ hidx))
     (Finset.le_max' _ r (hg_img.symm ▸ hr_B)), ?_⟩
@@ -791,9 +788,9 @@ private theorem exists_satisfiesCode_of_not_isKUnique {c d b q k : ℕ} [NeZero 
   have hpair_inj : Function.Injective pair :=
     Pairs.equivFin.symm.injective.comp (Fin.castLE_injective hcard)
   choose g hg_last hg_sum using fun s =>
-    exists_eq_tuple_of_mem_phiSet T₁ X hℓ_hi (pair s).1.1
-      (Finset.mem_sigma.mp (pair s).2).2
-  refine ⟨ℓ, Finset.mem_Icc.mpr ⟨hℓ_lo, hℓ_ck⟩, L, fun s => (g s, (pair s).1.2),
+    exists_eq_tuple_of_mem_phiSet T₁ X hℓ_hi (pair s).val.1
+      (Finset.mem_sigma.mp (pair s).property).2
+  refine ⟨ℓ, Finset.mem_Icc.mpr ⟨hℓ_lo, hℓ_ck⟩, L, fun s => (g s, (pair s).val.2),
     fun _ _ h => Fin.ext ((nodup_sortedChars X).getElem_inj_iff.mp h), fun s₁ s₂ heq => ?_, hg_sum⟩
   obtain ⟨hlast, hj⟩ := Prod.ext_iff.mp heq
   exact hpair_inj (Subtype.ext (Sigma.ext ((hg_last s₁).symm.trans (hlast.trans (hg_last s₂)))
@@ -837,7 +834,7 @@ private theorem card_filter_satisfiesCode_le {c d b q ℓ : ℕ} [NeZero (2 * c)
       ∑ u ∈ supp r, e T₁ u
     have hshift (y : Fin (q * ℓ) → BitString b) :
         ∃ σ : Equiv.Perm (DoubleTabTopSeed c d b), ∀ T₁, eval (σ T₁) = eval T₁ + y := by
-      obtain ⟨w₀, hw₀⟩ := hsurj (fun r => y r.1)
+      obtain ⟨w₀, hw₀⟩ := hsurj (fun r => y r.val)
       refine ⟨e.trans (Equiv.addRight w₀) |>.trans e.symm, fun T₁ => funext fun r => ?_⟩
       simpa [eval, Finset.sum_add_distrib] using congrFun hw₀ ⟨r, Finset.mem_univ r⟩
     have hsum (T₁ : DoubleTabTopSeed c d b) (r : Fin (q * ℓ)) :
@@ -851,8 +848,7 @@ private theorem card_filter_satisfiesCode_le {c d b q ℓ : ℕ} [NeZero (2 * c)
         Pi.zero_apply, hsum]
     rw [hfilt, show (2 ^ b) ^ (q * ℓ) = Fintype.card (Fin (q * ℓ) → BitString b) by simp]
     exact (card_mul_card_filter_eq_of_shift (f := eval) hshift 0).le
-  · rw [Finset.filter_eq_empty_iff.mpr fun _ _ h => hLM ⟨h.1, h.2.1⟩, Finset.card_empty,
-      Nat.mul_zero]
+  · rw [Finset.filter_eq_empty_iff.mpr fun _ _ h => hLM ⟨h.1, h.2.1⟩, Finset.card_empty]
     exact Nat.zero_le _
 
 /-- Union bound over all codes `(L, M)` of length `ℓ` ([Thorup2013], Section 2, Eq. (6), p. 11). -/

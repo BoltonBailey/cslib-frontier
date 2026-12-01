@@ -959,7 +959,7 @@ theorem succProbability_booleanPRFIdealGame_criticalPathDistinguisher_le {n : �
   let test : Bool → QuadBool → Bool := fun b q =>
     if b then !isXor4 q.1 q.2.1 q.2.2.1 q.2.2.2 else !isAnd4 q.1 q.2.1 q.2.2.1 q.2.2.2
   let P : PairLt × Bool → BooleanFunction n → Bool := fun idx f =>
-    decide (∀ t : Fin n, test idx.2 (evalPairHom n idx.1.1.1 idx.1.1.2 f t) = true)
+    decide (∀ t : Fin n, test idx.2 (evalPairHom n idx.1.val.1 idx.1.val.2 f t) = true)
   have heq : booleanPRFIdealGame criticalPathDistinguisher n =
       (PMF.uniformOfFintype (BooleanFunction n)).map fun f =>
         decide (∃ idx : PairLt × Bool, P idx f = true) := by
@@ -984,14 +984,14 @@ theorem succProbability_booleanPRFIdealGame_criticalPathDistinguisher_le {n : �
   have hAnd (p : PairLt) :
       ((PMF.uniformOfFintype (BooleanFunction n)).map (P (p, false)) true).toNNReal =
         (1 / 2 : ℝ≥0) ^ n := by
-    rw [uniformOfFintype_hom_forall_fin_eq (evalPairHom n p.1.1 p.1.2)
-      (evalPairHom_surjective hn p.2) (test false) 8 (by decide), hc2]
+    rw [uniformOfFintype_hom_forall_fin_eq (evalPairHom n p.val.1 p.val.2)
+      (evalPairHom_surjective hn p.property) (test false) 8 (by decide), hc2]
     norm_num
   have hXor (p : PairLt) :
       ((PMF.uniformOfFintype (BooleanFunction n)).map (P (p, true)) true).toNNReal =
         (7 / 8 : ℝ≥0) ^ n := by
-    rw [uniformOfFintype_hom_forall_fin_eq (evalPairHom n p.1.1 p.1.2)
-      (evalPairHom_surjective hn p.2) (test true) 14 (by decide), hc2]
+    rw [uniformOfFintype_hom_forall_fin_eq (evalPairHom n p.val.1 p.val.2)
+      (evalPairHom_surjective hn p.property) (test true) 14 (by decide), hc2]
     norm_num
   rw [Fintype.sum_prod_type]
   simp_rw [Fintype.sum_bool, hXor, hAnd, add_comm]
@@ -1153,12 +1153,10 @@ theorem PseudorandomFunction.negligible_complexity_lt_two_mul_sub_two
       simp only [Function.comp_apply, F, w, BitString.ofList, single_apply, KabanetsCai.restriction,
         Nat.sub_self, List.replicate_zero, List.nil_append]
       cases family key (List.ofFn x) <;> rfl
-    rw [hfun, complexity_wiring w, Nat.add_zero] at hcomp
-    exact hcomp
+    rwa [hfun, complexity_wiring w, Nat.add_zero] at hcomp
   refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
-    (PMF.map_true_mono _ fun key _ hlt => by
-      rw [decide_eq_true_iff] at hlt ⊢
-      exact (hproj key).trans_lt hlt)
+    (PMF.map_true_mono _ fun key _ hlt =>
+      decide_eq_true ((hproj key).trans_lt (of_decide_eq_true hlt)))
 
 /-- For every `PseudorandomFunction family` and all sufficiently large `n`, there exists an `n`-bit
 key whose first-output-bit function has `B₂`-circuit complexity at least `2 * n - 2`. -/

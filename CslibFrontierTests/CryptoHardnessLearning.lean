@@ -124,10 +124,11 @@ example : (adaptiveLearner (n := n)).HasCircuitTests 2
     (4 + 2 * (2 ^ (n + 1) * (2 * (n + 1) + 3) + 1) + 7) :=
   hasAdaptiveCircuit_adaptiveLearner.hasCircuitTests
 
-/-- **Polynomial-size circuits are not learnable at error `1 / 10`.** From a subexponentially
-secure family of generators of polynomial circuit complexity: for every `c`, for all large `n`, no
-learner with at most `2 ^ (n - 1)` adaptive queries and circuits with `2 ^ (c n)` gates in all
-learns the functions of circuit size `s n` with error and failure probability `1 / 10`. -/
+/-- **Nonuniform subexponential-generator unlearnability step at error `1 / 10`.** From a
+subexponentially secure family of generators of polynomial circuit complexity: for every `c`, for
+all large `n`, no learner with at most `2 ^ (n - 1)` adaptive queries and circuits with `2 ^ (c n)`
+gates in all learns the functions of circuit size `s n` with error and failure probability
+`1 / 10`. -/
 example {G : ∀ k, PRG.Generator (BitString k) (BitString (2 * k))} {d : ℕ}
     (hsize : PolynomiallyBounded fun k => complexity interpretation ⇑(G k))
     (hG : PRG.IsSubexponentiallySecure G d) :

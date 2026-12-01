@@ -37,6 +37,8 @@ RENAMES = [
 LIBRARY_ROOT = "CslibFrontier/"
 
 # Fixed area → colour-slot order (identity, never rank). Areas not listed fold into "Other".
+# The first seven keep their historical slot assignments; the remaining five top-level roots
+# take slots 8..12 so no real library area disappears into the fallback bucket.
 AREAS = [
     "Computability",
     "Foundations",
@@ -45,6 +47,11 @@ AREAS = [
     "Logics",
     "DataStructure",
     "Probability",
+    "GameTheory",
+    "MachineLearning",
+    "Languages",
+    "Tactic",
+    "Privacy",
 ]
 OTHER = "Other"
 

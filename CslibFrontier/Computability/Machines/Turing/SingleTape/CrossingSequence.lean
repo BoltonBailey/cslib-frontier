@@ -238,9 +238,7 @@ theorem AbsCfg.sum_length_crossings_le (K : Finset ℤ) (a : tm.AbsCfg) (t : ℕ
   | succ t ih =>
     simp only [length_crossings_succ, Finset.sum_add_distrib]
     have h1 : (∑ k ∈ K, if IsLeftOf k a.pos ↔ IsLeftOf k a.next.pos then 0 else 1) ≤ 1 := by
-      rw [Finset.sum_ite, Finset.sum_const_zero, zero_add, Finset.sum_const, smul_eq_mul,
-        mul_one]
-      exact a.card_filter_cross_le K
+      simpa only [Finset.card_filter, ite_not] using a.card_filter_cross_le K
     have h2 := ih a.next
     omega
 

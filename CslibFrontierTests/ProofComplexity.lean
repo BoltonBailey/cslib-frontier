@@ -11,8 +11,8 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 # Tests: proof systems
 
 A concrete proof system on all words and its simulations; the proof system of the `SAT` verifier
-on accepted and rejected certificates; total decoding of a malformed word; and the existence of a
-polynomially bounded proof system for `SAT`.
+on accepted and rejected certificates; total decoding of a malformed word; the existence of a
+polynomially bounded proof system for `SAT`; and a client of Cook–Reckhow / Goldreich Theorem B.13.
 -/
 
 namespace CslibFrontierTests.ProofComplexity
@@ -69,8 +69,8 @@ example (w : List Bool) : satProofSystem (frame (encCNF ψ) ++ w) = φ := by
     cases h0 : σ 0 <;> simp [ψ, CNF.eval, Clause.eval, Literal.eval, h0] at h
   change (if _ then _ else _) = φ
   rw [ite_eq_right_iff]
-  simp only [ProofSystem.verifierAccepts, ProofSystem.verifierInstance, unframe_frame_append,
-    cnfDecoder.decode_enc, dropFrame_frame_append, Bool.and_eq_true]
+  simp only [ProofSystem.verifierAccepts, ProofSystem.verifierInstance, undelimit_delimit_append,
+    cnfDecoder.decode_enc, dropDelimited_delimit_append, Bool.and_eq_true]
   exact fun h => absurd ⟨_, h.1⟩ hψ
 
 /-- `SAT` has a polynomially bounded proof system. -/
@@ -78,6 +78,13 @@ example : ∃ P : ProofSystem encCNF SAT, P.PolynomiallyBounded :=
   (ProofSystem.exists_polynomiallyBounded_iff_mem_NP (L := SAT) cnfDecoder
     ⟨φ, fun _ => true, rfl⟩).2
     SAT.mem_NP
+
+/-- Any polynomially bounded refutation system for `UNSAT` collapses `NP` to `coNP` on bit
+languages, exercising the `(∃ P, P.PolynomiallyBounded) → NP = coNP` direction of Cook–Reckhow /
+Goldreich Theorem B.13. -/
+example (P : ProofSystem encCNF UNSAT) (hP : P.PolynomiallyBounded) :
+    NP encBits = coNP encBits :=
+  ProofSystem.NP_eq_coNP_iff_exists_polynomiallyBounded.mpr ⟨P, hP⟩ encBits
 
 /-! ### Total decoding of malformed words -/
 
@@ -108,7 +115,7 @@ example : ¬ ∃ a w : List Bool, frame a ++ w = [] := by
 private theorem decodedWordsProofSystem_nil : decodedWordsProofSystem [] = [] := by
   change (if ProofSystem.verifierAccepts bitsDecoder 0 (fun _ => true) [] then
     ProofSystem.verifierInstance bitsDecoder [] else [true]) = []
-  simp [ProofSystem.verifierAccepts, ProofSystem.verifierInstance, dropFrame, unframe,
+  simp [ProofSystem.verifierAccepts, ProofSystem.verifierInstance, dropDelimited, undelimit,
     bitsDecoder]
 
 /-- A malformed proof can prove the decoded instance instead of the default. -/

@@ -78,11 +78,11 @@ private theorem push_le_push_of_contract {L : Type} [Fintype L] [DecidableEq L] 
     have : IsEmpty (∀ q, (push (fun l => ξ (ρ l)) t).Index q) :=
       ⟨fun y => ht.false fun l => y (ξ (ρ l)) ⟨l, rfl⟩⟩
     rw [localApply, Finset.univ_eq_empty, Finset.sum_empty]
-  let ex : ∀ q, (∀ j : {j : J // π j = q}, s.Index j.1) → ∀ j, s.Index j :=
+  let ex : ∀ q, (∀ j : {j : J // π j = q}, s.Index j.val) → ∀ j, s.Index j :=
     fun q a j => if hj : π j = q then a ⟨j, hj⟩ else x₀ j
-  let ey : ∀ q, (∀ l : {l : L // ξ (ρ l) = q}, t.Index l.1) → ∀ l, t.Index l :=
+  let ey : ∀ q, (∀ l : {l : L // ξ (ρ l) = q}, t.Index l.val) → ∀ l, t.Index l :=
     fun q b l => if hl : ξ (ρ l) = q then b ⟨l, hl⟩ else y₀ l
-  refine ⟨fun q a b => ∏ v : {v : V // ξ v = q}, T v.1 (ex q a) (ey q b), fun x => ?_⟩
+  refine ⟨fun q a b => ∏ v : {v : V // ξ v = q}, T v.val (ex q a) (ey q b), fun x => ?_⟩
   rw [push_entry, h, localApply]
   symm
   refine Fintype.sum_equiv
@@ -111,15 +111,12 @@ variable {κ : Type} [Fintype κ] {M : κ → Type}
   Index l := (t l.1).Index l.2
   entry y := ∏ k, (t k).entry fun m => y ⟨k, m⟩
 
-theorem outer_entry (t : ∀ k, PartyTensor K (M k)) (y : ∀ l, (outer t).Index l) :
-    (outer t).entry y = ∏ k, (t k).entry fun m => y ⟨k, m⟩ := rfl
-
 /-- Giving the legs of a product with separate legs to parties. -/
 theorem antisymmRel_push_outer [DecidableEq κ] [∀ k, Fintype (M k)] [∀ k, DecidableEq (M k)]
     (π : (Σ k, M k) → I) (t : ∀ k, PartyTensor K (M k)) :
     AntisymmRel (· ≤ ·) (push π (outer t)) (prod fun k => push (fun m => π ⟨k, m⟩) (t k)) :=
   antisymmRel_of_equiv
-    (fun _ => ⟨fun y k j => y ⟨⟨k, j.1⟩, j.2⟩, fun z l => z l.1.1 ⟨l.1.2, l.2⟩,
+    (fun _ => ⟨fun y k j => y ⟨⟨k, j.val⟩, j.property⟩, fun z l => z l.val.1 ⟨l.val.2, l.property⟩,
       fun _ => rfl, fun _ => rfl⟩)
     fun _ => rfl
 
@@ -147,7 +144,8 @@ theorem antisymmRel_push_outerPair (π : L ⊕ L' → I) (s : PartyTensor K L)
     AntisymmRel (· ≤ ·) (push π (outerPair s t))
       (push (fun l => π (Sum.inl l)) s * push (fun l => π (Sum.inr l)) t) :=
   antisymmRel_of_equiv
-    (fun q => ⟨fun y => (fun l => y ⟨Sum.inl l.1, l.2⟩, fun l => y ⟨Sum.inr l.1, l.2⟩),
+    (fun q => ⟨fun y =>
+        (fun l => y ⟨Sum.inl l.val, l.property⟩, fun l => y ⟨Sum.inr l.val, l.property⟩),
       fun z l => match l with
         | ⟨Sum.inl l, h⟩ => z.1 ⟨l, h⟩
         | ⟨Sum.inr l, h⟩ => z.2 ⟨l, h⟩,
@@ -166,11 +164,8 @@ theorem sum_mul_prod_unit {E : Type} [Fintype E] [DecidableEq E] (n : E → ℕ)
     (fun z _ hz => ?_) (fun l _ => ?_)
   · funext e
     exact congr_fun (congr_fun h e) 0
-  · have : ∃ e, ¬ ∀ i j, z e i = z e j := by
-      by_contra hcon
-      push Not at hcon
-      exact hz ⟨fun e => z e 0, by simp, funext fun e => funext fun i => hcon e 0 i⟩
-    obtain ⟨e, he⟩ := this
+  · obtain ⟨e, he⟩ : ∃ e, ¬ ∀ i j, z e i = z e j := not_forall.mp fun hcon =>
+      hz ⟨fun e => z e 0, by simp, funext fun e => funext fun i => hcon e 0 i⟩
     rw [Finset.prod_eq_zero (Finset.mem_univ e), mul_zero]
     exact ite_eq_right he
   · rw [Finset.prod_eq_one, mul_one]
@@ -211,10 +206,8 @@ theorem push_le_of_network {E κ : Type} [Fintype E] [DecidableEq E] [Fintype κ
       (fun v x x' y y' hx hy => ?_) fun x => ?_
     · refine hT v _ _ _ _ _ _ hx (fun e he => ?_) fun k m hm => hy (Sum.inr ⟨k, m⟩) hm
       by_cases ha : a e = v
-      · simp only [ha]
-        exact congr_arg (eq e) (hy (Sum.inl ⟨e, 0⟩) ha)
-      · simp only [ha]
-        exact congr_arg (eq e) (hy (Sum.inl ⟨e, 1⟩) (he.resolve_left ha))
+      · simp only [ha, ↓reduceIte, hy (Sum.inl ⟨e, 0⟩) ha]
+      · simp only [ha, ↓reduceIte, hy (Sum.inl ⟨e, 1⟩) (he.resolve_left ha)]
     · rw [h]
       let Φ : (∀ l, (outerPair U (outer t)).Index l) ≃
           (∀ e, Fin 2 → Fin (n e)) × (∀ k m, (t k).Index m) :=
@@ -247,10 +240,8 @@ theorem push_le_of_network {E κ : Type} [Fintype E] [DecidableEq E] [Fintype κ
   refine key.trans ((antisymmRel_push_outerPair _ U (outer t)).1.trans (mul_le_mul' ?_ ?_))
   · refine (antisymmRel_push_outer (fun l : Σ _ : E, Fin 2 => ξ (ρ' (Sum.inl l))) _).1.trans
       (prod_le_prod fun e => ?_)
-    have : (fun m => ξ (ρ' (Sum.inl ⟨e, m⟩))) = ![ξ (a e), ξ (b e)] := by
-      funext m
-      fin_cases m <;> rfl
-    rw [this]
+    rw [show (fun m => ξ (ρ' (Sum.inl ⟨e, m⟩))) = ![ξ (a e), ξ (b e)] from
+      funext fun m => by fin_cases m <;> rfl]
     exact le_rfl
   · exact (antisymmRel_push_outer (fun l : Σ k, M k => ξ (ρ' (Sum.inr l))) t).1
 
@@ -267,9 +258,7 @@ theorem push_le_of_edges {E : Type} [Fintype E] [DecidableEq E]
   have := push_le_of_network (κ := Empty) (M := fun _ => Empty) π ξ s Λ a b
     (fun k => k.elim) (fun k => k.elim) (fun v x l _ => T v x l)
     (fun v x x' l l' _ _ hx hl _ => hT v x x' l l' hx hl)
-    (fun x => by
-      rw [h]
-      exact Finset.sum_congr rfl fun l _ => by simp)
+    (fun x => (h x).trans (Finset.sum_congr rfl fun l _ => by simp))
   exact this.trans <|
     (mul_le_mul' le_rfl (antisymmRel_prod_of_isEmpty _).le).trans (antisymmRel_mul_one _).le
 

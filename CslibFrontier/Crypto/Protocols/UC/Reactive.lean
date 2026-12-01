@@ -21,17 +21,20 @@ In this library's single-token push reading:
   invoked ITI identities (`PushSystem`).
 - Every external write (`Outcome.write`) is forced and reveals its sender index (`Envelope.sender`):
   the reveal-sender-id flag `r` of [Canetti2020] §3.1.2 is fixed to `1`.
-- A `ControlFunction` reads the log of previously delivered envelopes rather than the full
-  execution prefix and decides only whether a proposed write is allowed.
+- A `ControlFunction` reads the log of previously allowed external writes (appended before target
+  activation) rather than the full execution prefix and decides only whether a proposed write is
+  allowed.
 - Returning control to the initial node on `Outcome.yield` or on a non-initial node's
   `Outcome.halt` is a library convention (whereas returning to the initial node on a disallowed
   write follows [Canetti2020] §3.1.2, and ignoring activations of halted non-initial nodes follows
   [Canetti2020] §3.3.2, "Deleting ITIs").
 
 The operational runner built on this vocabulary lives in
-`CslibFrontier.Crypto.Protocols.UC.PushExecution`. Relating this push execution to the pull-style
-execution of `CslibFrontier.Crypto.Protocols.UC.Execution`, as well as bounding running time rather
-than step/call counts (computational polynomial-time UC execution), remain open under `#6043`.
+`CslibFrontier.Crypto.Protocols.UC.PushExecution`. A three-node, sufficient-fuel, output-law
+pull-to-push bridge from `Cslib.Crypto.Protocols.UC.exec` lives in
+`CslibFrontier.Crypto.Protocols.UC.PushProperties`; relating arbitrary push systems, converse
+simulation, timing, and general computational polynomial-time UC execution remain open under
+`#6043`.
 
 ## Main definitions
 
@@ -40,7 +43,7 @@ than step/call counts (computational polynomial-time UC execution), remain open 
 * `Delivery`: what activates a node (`start`, `deliver`, `resume`).
 * `Outcome`: how an activation ends (`write`, `yield`, `halt`).
 * `ReactiveNode`: a closed `Machine` mapping `Delivery` to `Outcome`.
-* `ControlFunction`: a predicate on the delivered log and a proposed envelope.
+* `ControlFunction`: a predicate on the allowed-write log and a proposed envelope.
 * `PushSystem`: a fixed `m`-node family, distinguished initial node, and control function.
 * `TokenState`, `TokenState.initialFor`, `TokenState.next`: scheduler state and pure rule table
   (together with its `@[simp]` row equations `TokenState.next_write_of_control_eq_true`,
@@ -50,7 +53,7 @@ than step/call counts (computational polynomial-time UC execution), remain open 
 ## Main results
 
 * `TokenState.halted_subset_next`, `TokenState.log_prefix_next`: monotonicity of halted nodes
-  and append-only growth of the delivered log under `TokenState.next`.
+  and append-only growth of the allowed-write log under `TokenState.next`.
 
 ## References
 
@@ -124,7 +127,7 @@ abbrev ReactiveNode (m : ℕ) (Msg : Type) : Type 1 :=
   Machine OracleSpec.empty (netSpec (Delivery m Msg) (Outcome m Msg))
 
 /-- Library construction (no cited definition): a control function over the log of previously
-delivered envelopes, returning `true` to allow a proposed write or `false` to disallow it
+allowed write envelopes, returning `true` to allow a proposed write or `false` to disallow it
 (narrower than §3.1.2 of [Canetti2020], JACM p. 28:23, where the control function reads the entire
 execution prefix and may be extended to redirect writes). -/
 abbrev ControlFunction (m : ℕ) (Msg : Type) : Type :=
@@ -143,14 +146,16 @@ structure PushSystem (m : ℕ) (Msg : Type) : Type 1 where
   control : ControlFunction m Msg
 
 /-- Library construction (no cited definition): the scheduler's bookkeeping for a single-token push
-run: who is activated next and with what delivery, the log of delivered envelopes, the set of
-halted non-initial nodes, and the initial node's output bit once it has halted. -/
+run: who is activated next and with what delivery, the log of allowed-write envelopes (appended
+when `control` permits a write, before the target is activated), the set of halted non-initial
+nodes, and the initial node's output bit once it has halted. -/
 structure TokenState (m : ℕ) (Msg : Type) where
   /-- The node holding the activation token next. -/
   target : Fin m
   /-- The delivery passed to `target` on its next activation. -/
   delivery : Delivery m Msg
-  /-- The log of previously delivered envelopes, in delivery order. -/
+  /-- The log of previously allowed write envelopes, appended before target activation in write
+  order (an allowed write to a halted target is still logged before activation is skipped). -/
   log : List (Envelope m Msg)
   /-- Non-initial nodes that have halted. -/
   halted : Finset (Fin m)
@@ -159,7 +164,7 @@ structure TokenState (m : ℕ) (Msg : Type) where
   output : Option Bool
 
 /-- Library construction (no cited definition): the initial scheduler state for initial node `i`
-and auxiliary input `z`: `i` is activated with `.start z`, the delivered log and halted set are
+and auxiliary input `z`: `i` is activated with `.start z`, the allowed-write log and halted set are
 empty, and no output has been produced. -/
 @[expose] def TokenState.initialFor {m : ℕ} {Msg : Type} (i : Fin m) (z : List Bool) :
     TokenState m Msg where
@@ -173,8 +178,10 @@ empty, and no output has been produced. -/
 `ts.target`'s `Outcome` in push system `S` (in this library's push reading of [Canetti2020], §3.1.2
 (JACM pp. 28:23–28:24) and §3.3.2, "Deleting ITIs" (JACM p. 28:33); narrower in fixed index
 addressing, eager initialization, forced sender-revealing writes, and a log-based control function):
-- `write r t p` allowed by `S.control`: the envelope `e` is appended to `ts.log` and `r` is
-  activated next with `.deliver e` (step 1a, §3.1.2 of [Canetti2020], JACM p. 28:24).
+- `write r t p` allowed by `S.control`: the envelope `e` is appended to `ts.log` immediately
+  (before `r` is activated; if `r` is already in `ts.halted`, `e` still enters `ts.log` and the
+  next step skips `r`'s handler) and `r` is scheduled next with `.deliver e` (step 1a, §3.1.2 of
+  [Canetti2020], JACM p. 28:24).
 - `write r t p` disallowed by `S.control`: the write is not carried out and the initial node is
   activated next with `.resume` (§3.1.2 of [Canetti2020], JACM p. 28:23).
 - `yield`: the initial node is activated next with `.resume` (library convention).
@@ -244,29 +251,13 @@ halting. -/
 `halted`. -/
 theorem TokenState.halted_subset_next (S : PushSystem m Msg) (ts : TokenState m Msg)
     (a : Outcome m Msg) : ts.halted ⊆ (ts.next S a).halted := by
-  cases a with
-  | write r t p =>
-    simp only [TokenState.next]
-    split_ifs <;> exact Finset.Subset.refl _
-  | yield => exact Finset.Subset.refl _
-  | halt b =>
-    simp only [TokenState.next]
-    split_ifs
-    · exact Finset.Subset.refl _
-    · exact Finset.subset_insert _ _
+  cases a <;> simp only [TokenState.next] <;> (try split_ifs) <;>
+    first | exact Finset.Subset.refl _ | exact Finset.subset_insert _ _
 
 /-- Library infrastructure (no cited result): `TokenState.next` only appends to `log`. -/
 theorem TokenState.log_prefix_next (S : PushSystem m Msg) (ts : TokenState m Msg)
     (a : Outcome m Msg) : ts.log <+: (ts.next S a).log := by
-  cases a with
-  | write r t p =>
-    simp only [TokenState.next]
-    split_ifs
-    · exact List.prefix_append _ _
-    · exact List.prefix_rfl
-  | yield => exact List.prefix_rfl
-  | halt b =>
-    simp only [TokenState.next]
-    split_ifs <;> exact List.prefix_rfl
+  cases a <;> simp only [TokenState.next] <;> (try split_ifs) <;>
+    first | exact List.prefix_append _ _ | exact List.prefix_rfl
 
 end Cslib.Crypto.Protocols.UC.Push

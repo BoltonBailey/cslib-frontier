@@ -11,12 +11,19 @@ public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Learner
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Complexity
 
 /-!
-# The size of the CIKK learner's hypotheses
+# Nonuniform hypothesis-size step for the CIKK learner
 
-The hypotheses of the CIKK learner (`Cslib.MachineLearning.UniformLearning.cikkLearner`) are
-small circuits relative to the test. Every output of the learner is the output of one of its runs.
-That run's hypothesis is the direct-product decoder over the Goldreich–Levin candidate over the
-Nisan–Wigderson hypothesis, so its size bound composes three bounds:
+This module formalizes nonuniform De Morgan circuit-size bounds for the leaf functions of
+`cikkLearner` (`Cslib.MachineLearning.UniformLearning.cikkLearner`), as a step toward
+[Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 5.1, p. 10:19]
+[CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`, not Theorem 5.1 itself: no oracle circuit
+is constructed, depth is not certified, and the learner's running time is not certified. Those
+gaps remain open on [#798](https://github.com/cslib-community/cslib-frontier/issues/798) and
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635).
+
+Every output of the learner is the output of one of its runs. That run's hypothesis is the
+direct-product decoder over the Goldreich–Levin candidate over the Nisan–Wigderson hypothesis, so
+its size bound composes three bounds:
 
 1. the Nisan–Wigderson hypothesis
    (`Cslib.MachineLearning.UniformLearning.complexity_eval_nwLearner_le`) of the negated test,
@@ -29,20 +36,19 @@ Nisan–Wigderson hypothesis, so its size bound composes three bounds:
 The bound `Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_le` is affine in the
 circuit complexity of the test, with `T (F + 1) (2 ^ K - 1)` copies of it for `T = cikkTrials e g`
 trials, `F = cikkFixed e g` fixed positions and `K = cikkMasks e g` masks. If the gates of the
-test cost one each, it is the size that the corresponding oracle circuit would have, as in
+test cost one each, it matches the size of the corresponding oracle circuit after
 [Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 5.1, p. 10:19]
-[CarmosinoImpagliazzoKabanetsKolokolova2016]; that oracle circuit is not built. The closed form
-`Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_le_two_pow` uses this library's
-constants and is not tight. The bounds concern size only: depth and running time are not
-certified.
+[CarmosinoImpagliazzoKabanetsKolokolova2016], though that oracle circuit is not built. The closed
+form `Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_le_two_pow` uses this
+library's constants and is not tight.
 
 ## Main results
 
-* `Cslib.MachineLearning.UniformLearning.complexity_eval_ampLearner_le`: the hypothesis of the
-  reconstruction of the amplification, from a bound on the hypothesis it decodes.
+* `Cslib.MachineLearning.UniformLearning.complexity_eval_ampLearner_le`: nonuniform De Morgan size
+  step for the hypothesis of the amplification reconstruction.
 * `Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_le`,
-  `Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_le_two_pow`: the hypothesis of
-  the CIKK learner, in full and in closed form.
+  `Cslib.MachineLearning.UniformLearning.complexity_eval_cikkLearner_le_two_pow`: nonuniform
+  De Morgan size steps for the hypotheses of `cikkLearner`, in full and in closed form.
 
 ## References
 
@@ -71,23 +77,25 @@ theorem complexity_eval_ampLearner_le {k n : ℕ} {Ω : Type*}
         3 * m + 1 := by
   obtain ⟨⟨masks, guess⟩, P, b₀, v⟩ := a
   rw [eval_ampLearner]
-  have hP : #(P : Finset (Fin k)) = s := (mem_powersetCard.1 P.2).2
+  have hP : #(P : Finset (Fin k)) = s := (mem_powersetCard.1 P.property).2
   refine (complexity_dpDecode_le _ false P b₀ v
     (complexity_glAmpCandidate_apply_le hA masks guess)).trans_eq ?_
   rw [hP]
   ring
 
-/-- **Size of the CIKK learner's hypotheses.** On any target and seed, the hypothesis of
-`cikkLearner n ℓ e g h test` has circuit complexity at most
+/-- A nonuniform De Morgan circuit-size step toward the hypothesis bound of
+[Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 5.1, p. 10:19]
+[CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`, not Theorem 5.1 itself. On any target
+and seed, the hypothesis of `cikkLearner n ℓ e g h test` has circuit complexity at most
 `T (F + 1) ((2 ^ K - 1) (c + N + 3) + 8 + 2 (2 ^ K - 1) (2 ^ K + 1)) + 3 T + 1`, where `c` is the
 circuit complexity of the test, `N = 2 ^ ℓ (2 ^ (ℓ - 1) (2 (ℓ - 1) + 3) + 1)` is the cost of the
 Nisan–Wigderson reconstruction around it, `T = cikkTrials e g`, `F = cikkFixed e g` and
 `K = cikkMasks e g`.
 
-The bound is affine in `c`, with `T (F + 1) (2 ^ K - 1)` copies of the test. If the gates of the
-test cost one each, it is the size of the corresponding oracle circuit of
-[Carmosino, Impagliazzo, Kabanets and Kolokolova, Theorem 5.1, p. 10:19]; that oracle circuit is
-not built. -/
+The bound is affine in `c`, with `T (F + 1) (2 ^ K - 1)` copies of the test. No oracle circuit is
+constructed, and depth and running time are not certified; those stay open on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798) and
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635). -/
 theorem complexity_eval_cikkLearner_le (n ℓ e g h : ℕ) (test : BitString (2 ^ ℓ) → Bool)
     (f : BooleanFunction n) (ω) :
     complexity interpretation (single ((cikkLearner n ℓ e g h test ω).eval f)) ≤
@@ -105,8 +113,9 @@ theorem complexity_eval_cikkLearner_le (n ℓ e g h : ℕ) (test : BitString (2 
   have := complexity_not_le test
   omega
 
-/-- The Nisan–Wigderson term of `complexity_eval_cikkLearner_le` is at most `2 ^ (3 ℓ + 3)`. -/
-private theorem nwTerm_le (ℓ : ℕ) :
+/-- The Nisan–Wigderson overhead term `2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1)` is at most
+`2 ^ (3 ℓ + 3)`. -/
+theorem nwTerm_le (ℓ : ℕ) :
     2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1) ≤ 2 ^ (3 * ℓ + 3) := by
   have hu : 2 ^ ℓ ≤ 2 * 2 ^ (ℓ - 1) := by
     rcases ℓ with _ | ℓ
@@ -125,15 +134,13 @@ private theorem nwTerm_le (ℓ : ℕ) :
 
 /-- The arithmetic of `complexity_eval_cikkLearner_le_two_pow`, from the closed forms of the
 parameters. -/
-private theorem size_le_two_pow (c ℓ e g T F K : ℕ) (hT : T ≤ 2 ^ (4 * g + 2 * e + 24) * (e + 4))
-    (hF : F ≤ 2 ^ (e + 7) * (8 * g + 5 * e + 50)) (hK : K ≤ 3 * g + 2 * e + 17) :
+private theorem size_le_two_pow (c ℓ e g T F K : ℕ) (hTb : T ≤ 2 ^ (4 * g + 3 * e + 26))
+    (hFb : F + 1 ≤ 2 ^ (g + 2 * e + 13)) (hK : K ≤ 3 * g + 2 * e + 17) :
     T * (F + 1) * ((2 ^ K - 1) * (c + 2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1) + 3) +
         (8 + 2 * (2 ^ K - 1) * (2 ^ K + 1))) + 3 * T + 1 ≤
       2 ^ (11 * g + 9 * e + 3 * ℓ + 80) * (c + 1) := by
   have hN := nwTerm_le ℓ
-  have hP8 : 8 ≤ 2 ^ (3 * ℓ + 3) :=
-    calc 8 = 2 ^ 3 := by norm_num
-      _ ≤ 2 ^ (3 * ℓ + 3) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hP8 : 2 ^ 3 ≤ 2 ^ (3 * ℓ + 3) := Nat.pow_le_pow_right (by norm_num) (by omega)
   set N := 2 ^ ℓ * (2 ^ (ℓ - 1) * (2 * (ℓ - 1) + 3) + 1)
   set P := 2 ^ (3 * ℓ + 3) with hP
   set B := 2 ^ K with hB
@@ -148,8 +155,7 @@ private theorem size_le_two_pow (c ℓ e g T F K : ℕ) (hT : T ≤ 2 ^ (4 * g +
       5 * B ^ 2 * (c + N + 3) := by
     have h1 : (B - 1) * (c + N + 3) ≤ B ^ 2 * (c + N + 3) := by
       gcongr
-      calc B - 1 ≤ B := Nat.sub_le _ _
-        _ ≤ B ^ 2 := Nat.le_self_pow (by norm_num) B
+      exact (Nat.sub_le _ _).trans (Nat.le_self_pow (by norm_num) B)
     have h2 : 2 * (B - 1) * (B + 1) ≤ 4 * B ^ 2 :=
       calc 2 * (B - 1) * (B + 1) ≤ 2 * B * (B + B) := by gcongr; omega
         _ = 4 * B ^ 2 := by ring
@@ -170,18 +176,6 @@ private theorem size_le_two_pow (c ℓ e g T F K : ℕ) (hT : T ≤ 2 ^ (4 * g +
       _ ≤ 2 ^ (6 * g + 4 * e + 34) * (8 * P * (c + 1)) := Nat.mul_le_mul hB2 hX
       _ = 2 ^ (6 * g + 4 * e + 3 * ℓ + 40) * (c + 1) := by rw [hP]; ring
   -- the trials and fixed positions
-  have hTb : T ≤ 2 ^ (4 * g + 3 * e + 26) := by
-    have he : e < 2 ^ e := Nat.lt_two_pow_self
-    calc T ≤ 2 ^ (4 * g + 2 * e + 24) * (e + 4) := hT
-      _ ≤ 2 ^ (4 * g + 2 * e + 24) * (4 * 2 ^ e) := by gcongr; omega
-      _ = 2 ^ (4 * g + 3 * e + 26) := by ring
-  have hFb : F + 1 ≤ 2 ^ (g + 2 * e + 13) := by
-    have hge : g + e < 2 ^ (g + e) := Nat.lt_two_pow_self
-    have h7 : 1 ≤ 2 ^ (e + 7) := Nat.one_le_two_pow
-    calc F + 1 ≤ 2 ^ (e + 7) * (8 * g + 5 * e + 50) + 2 ^ (e + 7) := by omega
-      _ = 2 ^ (e + 7) * (8 * g + 5 * e + 51) := by ring
-      _ ≤ 2 ^ (e + 7) * (64 * 2 ^ (g + e)) := by gcongr; omega
-      _ = 2 ^ (g + 2 * e + 13) := by ring
   have hTF : T * (F + 1) ≤ 2 ^ (5 * g + 5 * e + 39) :=
     calc T * (F + 1) ≤ 2 ^ (4 * g + 3 * e + 26) * 2 ^ (g + 2 * e + 13) := Nat.mul_le_mul hTb hFb
       _ = 2 ^ (5 * g + 5 * e + 39) := by ring
@@ -194,8 +188,7 @@ private theorem size_le_two_pow (c ℓ e g T F K : ℕ) (hT : T ≤ 2 ^ (4 * g +
   have hsum : 2 ^ (5 * g + 5 * e + 39) * (2 ^ (6 * g + 4 * e + 3 * ℓ + 40) * (c + 1)) =
       2 ^ (11 * g + 9 * e + 3 * ℓ + 79) * (c + 1) := by ring
   have htot : 2 ^ (11 * g + 9 * e + 3 * ℓ + 80) * (c + 1) =
-      2 * (2 ^ (11 * g + 9 * e + 3 * ℓ + 79) * (c + 1)) := by
-    ring
+      2 * (2 ^ (11 * g + 9 * e + 3 * ℓ + 79) * (c + 1)) := by ring
   have ht1 : 1 ≤ 2 ^ (4 * g + 3 * e + 26) := Nat.one_le_two_pow
   omega
 
@@ -206,6 +199,7 @@ theorem complexity_eval_cikkLearner_le_two_pow (n ℓ e g h : ℕ) (test : BitSt
     complexity interpretation (single ((cikkLearner n ℓ e g h test ω).eval f)) ≤
       2 ^ (11 * g + 9 * e + 3 * ℓ + 80) * (complexity interpretation (single test) + 1) :=
   (complexity_eval_cikkLearner_le n ℓ e g h test f ω).trans
-    (size_le_two_pow _ ℓ e g _ _ _ (cikkTrials_le e g) (cikkFixed_le e g) (cikkMasks_le e g))
+    (size_le_two_pow _ ℓ e g _ _ _ (cikkTrials_le_two_pow e g) (cikkFixed_succ_le_two_pow e g)
+      (cikkMasks_le e g))
 
 end Cslib.MachineLearning.UniformLearning

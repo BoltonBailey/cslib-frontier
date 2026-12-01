@@ -56,7 +56,7 @@ theorem exec_accumulateDispatch {w : ℕ} {a b : ℤ}
       by simpa only [hsel, ↓reduceIte] using hmem, fun i hi => hyr i (fun h => hi (Or.inl h))⟩
   · exact ⟨x.set temporary (x.regs temporary),
       (exec_selectDigit_skip hd h9 hsel).mono (by decide), by simp [hsel],
-      fun i _ => by simp only [Data.set_regs, Function.update_eq_self]⟩
+      fun i _ => by rw [Data.set_eq_self]⟩
 
 /-- Registers changed by loading, dispatching and advancing one parent query. -/
 def AccumulateStepLocal (i : Fin registers) : Prop :=
@@ -88,8 +88,7 @@ theorem exec_accumulateStep {w : ℕ} {a b : ℤ}
   have hmod : Fits (w + 2) (q % 10) :=
     h10fit.of_le (Nat.le_of_lt (Nat.mod_lt _ (by decide)))
   refine WP.exists_execWithin ?_
-  unfold accumulateStep scanLoad
-  wram_exec [hq, h10, hr, hmod]
+  wram_exec [accumulateStep, scanLoad, hq, h10, hr, hmod]
   wram_call (exec_accumulateDispatch ha hb _ q (by wram_simp) (by wram_simp)
     (by wram_simp [h9]) (by wram_simp [h10]) (by wram_simp; exact hleft)
     (by wram_simp; exact hright) (by wram_simp; exact hp) (by wram_simp; exact hc))

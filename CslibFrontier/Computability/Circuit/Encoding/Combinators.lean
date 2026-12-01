@@ -28,6 +28,7 @@ import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Mathlib.Data.List.TakeDrop
+import Mathlib.Algebra.Order.BigOperators.Group.List
 
 /-!
 # Signature-generic circuit code combinators and typed `fun_prop` bridges
@@ -198,31 +199,17 @@ private theorem appendWireCode_input (n offset : ℕ) :
   · simp only [Program.appendWireCode, shiftCodeWire, dite_eq_right hi, ite_eq_right hi]
     omega
 
-private theorem toNat_castAdd {n k : ℕ} (w : Wire n k) (extra : ℕ) :
-    (w.castAdd extra).toNat = w.toNat := by
-  cases w <;> rfl
-
 /-- The serialized code of `c.append d` is `appendCode n c.code d.code`. -/
 theorem code_append {σ : Signature.{v}} {n m p : ℕ} (c : Circuit σ n m) (d : Circuit σ n p) :
     (c.append d).code = appendCode n c.code d.code := by
-  symm
-  simp only [appendCode, Circuit.code, Circuit.append, Program.code_append,
-    appendWireCode_input]
-  apply Prod.ext
-  · rw [Program.length_code]
-  rw [show (fun j => (Fin.append (Wire.castAdd d.size ∘ c.outputs)
-    (Program.appendedWire Wire.input ∘ d.outputs) j).toNat) =
+  have hout : (fun j => (Fin.append (Wire.castAdd d.size ∘ c.outputs)
+      (Program.appendedWire Wire.input ∘ d.outputs) j).toNat) =
       Fin.append (fun j => (c.outputs j).toNat)
-        (fun j => shiftCodeWire n c.size (d.outputs j).toNat) from ?_]
-  · simp only [List.ofFn_fin_append, List.map_ofFn]
-    rw [Program.length_code]
-    rfl
-  · funext j
-    induction j using Fin.addCases with
-    | left i => simp [toNat_castAdd]
-    | right i =>
-      simp only [Fin.append_right, Function.comp_apply, Program.appendedWire_toNat,
-        appendWireCode_input]
+        (shiftCodeWire n c.size ∘ fun j => (d.outputs j).toNat) :=
+    funext fun j => Fin.addCases (fun _ => by simp)
+      (fun _ => by simp [Program.appendedWire_toNat, appendWireCode_input]) j
+  simp only [appendCode, Circuit.code, Circuit.append, Program.code_append, appendWireCode_input,
+    Program.length_code, hout, List.ofFn_fin_append, List.map_ofFn]
 
 /-- Combine a list of raw codes on shared inputs, preserving block and output order.
 Blocks may have different gate counts and any number of outputs. -/
@@ -366,6 +353,31 @@ theorem code_pi_bundle {σ : Signature.{v}} {k n : ℕ} (cs : Fin k → Circuit 
   obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hc
   exact (length_code_fst _).trans (hs j)
 
+/-- A parallel layer of single-gate circuits lists their gate rows in output order. Since each
+component returns its gate, its output is relocated past the preceding gates. -/
+theorem code_pi_singleton {σ : Signature.{v}} {n m : ℕ} (cs : Fin m → Circuit σ n 1)
+    (rows : Fin m → σ.Op × List ℕ)
+    (hc : ∀ i, (cs i).code = ([rows i], [n])) :
+    (Circuit.pi cs).code = (List.ofFn rows, (List.range m).map (n + ·)) := by
+  have hw (i : Fin m) : ∀ j ∈ (rows i).2, j < n := by
+    have hvalid := (isSome_ofCode_iff (σ := σ) (n := n) (m := 1)).mp
+      (show (ofCode n 1 (cs i).code).isSome by simp)
+    rw [hc] at hvalid
+    exact hvalid.1.1.2
+  induction m with
+  | zero => rfl
+  | succ m ih =>
+    rw [Circuit.pi, Circuit.code_append, ih _ (fun i => rows i.castSucc)
+      (fun i => hc i.castSucc) (fun i => hw i.castSucc), hc (Fin.last m)]
+    rw [List.ofFn_succ', List.range_succ, List.map_append]
+    simp only [Circuit.appendCode, List.length_ofFn, List.map_cons,
+      List.map_nil, Circuit.shiftCodeWire, lt_self_iff_false, ite_false]
+    congr 3
+    have hmap : (rows (Fin.last m)).2.map (Circuit.shiftCodeWire n m) = (rows (Fin.last m)).2 := by
+      exact (List.map_congr_left (g := id) fun j hj => by
+        simp [Circuit.shiftCodeWire, hw (Fin.last m) j hj]).trans (List.map_id _)
+    simp [hmap, List.concat_eq_append]
+
 /-! ### Sequential composition -/
 
 /-- Route a later circuit's inputs through `c`'s outputs and shift its gates past `c`'s gates. -/
@@ -389,18 +401,9 @@ private theorem compCodeWire_code {σ : Signature.{v}} {n m : ℕ} (c : Circuit 
 /-- The serialized code of `d.comp c` is `compCode n d.code c.code`. -/
 theorem code_comp {σ : Signature.{v}} {n m p : ℕ} (d : Circuit σ m p) (c : Circuit σ n m) :
     (d.comp c).code = compCode n d.code c.code := by
-  symm
-  have hwire : compCodeWire n c.code =
-      Program.appendWireCode n m c.size c.outputs := funext (compCodeWire_code c)
-  apply Prod.ext
-  · simp only [compCode, Circuit.code, Circuit.comp, Program.code_append]
-    change c.program.code ++ d.program.code.map (fun g => (g.1, g.2.map
-      (compCodeWire n c.code))) = _
-    rw [hwire]
-  · simp only [compCode, Circuit.code, Circuit.comp, List.map_ofFn, Function.comp_apply]
-    congr 1 with i : 1
-    rw [Program.appendedWire_toNat]
-    exact compCodeWire_code c _
+  rw [compCode, funext (compCodeWire_code c)]
+  simp only [Circuit.code, Circuit.comp, Program.code_append, List.map_ofFn, Function.comp_def,
+    Program.appendedWire_toNat]
 
 /-- Sequential composition retains both gate lists. -/
 @[simp] theorem length_compCode {Op : Type*} (n : ℕ) (d c : List (Op × List ℕ) × List ℕ) :
@@ -484,11 +487,10 @@ theorem code_replicate {σ : Signature.{v}} {n m : ℕ} (c : Circuit σ n m) (k 
         compCodeWire (Op := σ.Op) (k * n + n) ([], (List.range (k * n)).map _root_.id) ∘
           replicateWire n c.code.1.length k t = replicateWire n c.code.1.length (k + 1) t := by
       intro t ht
-      have ht := List.mem_range.1 ht
       funext i
       simp only [Function.comp_apply, compCodeWire_range_map, replicateWire, Nat.succ_mul, id_eq]
-      have : t * n + n ≤ k * n := by
-        rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right n ht
+      have : t * n + n ≤ k * n :=
+        Nat.succ_mul t n ▸ Nat.mul_le_mul_right n (List.mem_range.1 ht)
       split_ifs <;> omega
     have hB : shiftCodeWire (k * n + n) (k * c.code.1.length) ∘
         compCodeWire (Op := σ.Op) (k * n + n) ([], (List.range n).map (k * n + ·)) =
@@ -501,21 +503,11 @@ theorem code_replicate {σ : Signature.{v}} {n m : ℕ} (c : Circuit σ n m) (k 
       List.flatMap_singleton, List.map_flatMap, List.map_map, List.nil_append, Prod.mk.injEq,
       List.length_flatMap, List.length_map, List.map_const', List.sum_replicate,
       List.length_range, smul_eq_mul]
-    refine ⟨?_, ?_⟩
-    · congr 1
-      · apply List.flatMap_congr
-        intro t ht
-        apply List.map_congr_left
-        intro g _
+    refine ⟨congrArg₂ _ ?_ ?_, congrArg₂ _ (List.flatMap_congr fun t ht => by rw [hA t ht])
+      (by rw [hB])⟩
+    · exact List.flatMap_congr fun t ht => List.map_congr_left fun g _ => by
         simp only [Function.comp_apply, List.map_map, hA t ht]
-      · apply List.map_congr_left
-        intro g _
-        simp only [Function.comp_apply, List.map_map, hB]
-    · congr 1
-      · apply List.flatMap_congr
-        intro t ht
-        rw [hA t ht]
-      · rw [hB]
+    · exact List.map_congr_left fun g _ => by simp only [Function.comp_apply, List.map_map, hB]
 
 /-! ### Single-gate and formula-template serialization -/
 
@@ -524,6 +516,17 @@ indices `(args a).val` and designated output wire `n`. -/
 theorem code_oneGate {σ : Signature.{v}} {n : ℕ} (op : σ.Op) (args : Fin (σ.Arity op) → Fin n) :
     (oneGate op args).code = ([(op, List.ofFn fun a => (args a).val)], [n]) := by
   simp [oneGate, Circuit.code, Line.code]
+
+/-- Serializing one gate per output lists those gates in output order. They use only input
+wires, so block relocation leaves every gate argument unchanged. -/
+theorem code_pi_oneGate {σ : Signature.{v}} {n k : ℕ} (op : Fin k → σ.Op)
+    (wire : (i : Fin k) → Fin (σ.Arity (op i)) → Fin n) :
+    (pi fun i => oneGate (op i) (wire i)).code =
+      (List.ofFn fun i => (op i, List.ofFn fun j => (wire i j).val),
+        List.ofFn fun i : Fin k => n + i.val) := by
+  simpa only [List.map_range_eq_ofFn] using
+    code_pi_singleton (fun i => oneGate (op i) (wire i))
+      (fun i => (op i, List.ofFn fun j => (wire i j).val)) (fun i => code_oneGate (op i) (wire i))
 
 /-- Instantiate a formula `F` over `σ` at raw wire numbers. Total even when a selected wire is
 outside the declared input count; typed correctness holds on `Fin n`-valued wires. -/
@@ -560,8 +563,7 @@ theorem computableInPolyTime_shiftCodeWire {n offset i : α → ℕ}
     (hoffset : ComputableInPolyTime offset enc encNat)
     (hi : ComputableInPolyTime i enc encNat) :
     ComputableInPolyTime (fun a => shiftCodeWire (n a) (offset a) (i a)) enc encNat := by
-  unfold shiftCodeWire
-  fun_prop
+  fun_prop [shiftCodeWire]
 
 /-- Relocating a circuit-code block is polynomial-time with binary offsets. -/
 @[fun_prop]
@@ -581,9 +583,8 @@ theorem computableInPolyTime_appendCode {n : α → ℕ}
     (hc : ComputableInPolyTime c enc (encCode encOp))
     (hd : ComputableInPolyTime d enc (encCode encOp)) :
     ComputableInPolyTime (fun a => appendCode (n a) (c a) (d a)) enc (encCode encOp) := by
-  have hlen : ComputableInPolyTime (fun a => (c a).1.length) enc encNat :=
-    (length_list_binary (encGate encOp)).comp hc.fst'
-  have hshift := computableInPolyTime_shiftCode hn hlen hd
+  have hshift :=
+    computableInPolyTime_shiftCode hn ((length_list_binary (encGate encOp)).comp hc.fst') hd
   exact (listAppend' hc.fst' hshift.fst').prod (listAppend' hc.snd' hshift.snd')
 
 /-- Combining arbitrary raw blocks is polynomial-time in their complete encodings.
@@ -616,9 +617,7 @@ theorem computableInPolyTime_appendCodes {n : α → ℕ}
     (f := fun a (q : (List (Op × List ℕ) × List ℕ) × ℕ) =>
       (shiftCode (n a) (((codes a).take q.2).flatMap Prod.fst).length q.1).2)
     hblocks hshift.snd'
-  have h := hgates.prod houtputs
-  change ComputableInPolyTime (fun a => appendCodesDirect (n a) (codes a)) enc (encCode encOp) at h
-  simpa only [appendCodesDirect_eq_appendCodes] using h
+  exact funext (fun a => appendCodesDirect_eq_appendCodes (n a) (codes a)) ▸ hgates.prod houtputs
 
 /-- Bundling raw blocks is polynomial-time in their encodings and binary layout parameters. -/
 @[fun_prop]
@@ -645,8 +644,7 @@ theorem computableInPolyTime_compCodeWire {n i : α → ℕ}
     (length_list_binary (encGate encOp)).comp hc.fst'
   have hlookup : ComputableInPolyTime (fun a => (c a).2.getD (i a) 0) enc encNat :=
     listGetD_binary 0 hc.snd' hi
-  unfold compCodeWire
-  fun_prop
+  fun_prop [compCodeWire]
 
 /-- Construct sequential circuit codes in polynomial time. All wire indices and input counts
 are binary; list lengths, input lookup, gate relocation and the whole output code are charged. -/
@@ -668,8 +666,7 @@ theorem computableInPolyTime_replicateWire {n s k t i : α → ℕ}
     (ht : ComputableInPolyTime t enc encNat)
     (hi : ComputableInPolyTime i enc encNat) :
     ComputableInPolyTime (fun a => replicateWire (n a) (s a) (k a) (t a) (i a)) enc encNat := by
-  unfold replicateWire
-  fun_prop
+  fun_prop [replicateWire]
 
 /-- Replicating a raw code is polynomial-time, with a binary input count and a unary number of
 copies. -/
@@ -769,12 +766,7 @@ private theorem opBitsLe_encoding {Op : Type} (encOp : Op ↪ List Bool)
     (c : List (Op × List ℕ) × List ℕ) : OpBitsLe encOp c (encCode encOp c).length := by
   intro gate hg
   have hb := length_le_encList_of_mem (encGate encOp) hg
-  rw [show (encGate encOp gate).length =
-    2 * (encOp gate.1).length + 1 + (encList encNat gate.2).length from length_encPair gate] at hb
-  rw [show (encCode encOp c).length =
-    2 * (encList (encGate encOp) c.1).length + 1 + (encList encNat c.2).length
-      from length_encPair c]
-  omega
+  enc_len [encGate, encCode] at hb ⊢
 
 private theorem wireBitsLe_encoding {Op : Type} (encOp : Op ↪ List Bool)
     (c : List (Op × List ℕ) × List ℕ) : WireBitsLe c (encCode encOp c).length := by
@@ -782,12 +774,7 @@ private theorem wireBitsLe_encoding {Op : Type} (encOp : Op ↪ List Bool)
   · intro gate hg wire hw
     have ha := length_le_encList_of_mem encNat hw
     have hb := length_le_encList_of_mem (encGate encOp) hg
-    rw [show (encGate encOp gate).length =
-      2 * (encOp gate.1).length + 1 + (encList encNat gate.2).length from length_encPair gate] at hb
-    rw [show (encCode encOp c).length =
-      2 * (encList (encGate encOp) c.1).length + 1 + (encList encNat c.2).length
-        from length_encPair c]
-    omega
+    enc_len [encGate, encCode] at hb ⊢
   · intro wire hw
     have := length_le_encList_of_mem encNat hw
     enc_len [encCode]
@@ -819,22 +806,14 @@ private theorem opBitsLe_mono {Op : Type} {encOp : Op ↪ List Bool}
 private theorem opBitsLe_append {Op : Type} {encOp : Op ↪ List Bool} (n : ℕ)
     {c d : List (Op × List ℕ) × List ℕ} {B : ℕ}
     (hc : OpBitsLe encOp c B) (hd : OpBitsLe encOp d B) :
-    OpBitsLe encOp (appendCode n c d) B := by
-  intro gate hg
-  rcases List.mem_append.mp hg with hg | hg
-  · exact hc gate hg
-  · obtain ⟨g, hmem, rfl⟩ := List.mem_map.mp hg
-    exact hd g hmem
+    OpBitsLe encOp (appendCode n c d) B :=
+  List.forall_mem_append.2 ⟨hc, List.forall_mem_map.2 hd⟩
 
 private theorem opBitsLe_comp {Op : Type} {encOp : Op ↪ List Bool} (n : ℕ)
     {d c : List (Op × List ℕ) × List ℕ} {B : ℕ}
     (hc : OpBitsLe encOp c B) (hd : OpBitsLe encOp d B) :
-    OpBitsLe encOp (compCode n d c) B := by
-  intro gate hg
-  rcases List.mem_append.mp hg with hg | hg
-  · exact hc gate hg
-  · obtain ⟨g, hmem, rfl⟩ := List.mem_map.mp hg
-    exact hd g hmem
+    OpBitsLe encOp (compCode n d c) B :=
+  List.forall_mem_append.2 ⟨hc, List.forall_mem_map.2 hd⟩
 
 private theorem wireBitsLe_mono {Op : Type*} {c : List (Op × List ℕ) × List ℕ} {a b : ℕ}
     (h : WireBitsLe c a) (hab : a ≤ b) : WireBitsLe c b :=
@@ -899,17 +878,11 @@ private theorem compCodeWire_bits {Op : Type*} (n : ℕ)
 private theorem wireBitsLe_comp {Op : Type*} (n : ℕ)
     {d c : List (Op × List ℕ) × List ℕ} {a b : ℕ}
     (hc : WireBitsLe c a) (hd : WireBitsLe d b) :
-    WireBitsLe (compCode n d c) (a + b + (encNat n).length + codeMass c + 2) := by
-  constructor
-  · intro gate hg wire hw
-    rcases List.mem_append.mp hg with hg | hg
-    · exact (hc.1 gate hg wire hw).trans (by omega)
-    · obtain ⟨g, hmem, rfl⟩ := List.mem_map.mp hg
-      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hw
-      exact compCodeWire_bits n hc (hd.1 g hmem i hi)
-  · intro wire hw
-    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hw
-    exact compCodeWire_bits n hc (hd.2 i hi)
+    WireBitsLe (compCode n d c) (a + b + (encNat n).length + codeMass c + 2) :=
+  ⟨List.forall_mem_append.2 ⟨fun g hg w hw => (hc.1 g hg w hw).trans (by omega),
+    List.forall_mem_map.2 fun g hmem => List.forall_mem_map.2 fun i hi =>
+      compCodeWire_bits n hc (hd.1 g hmem i hi)⟩,
+    List.forall_mem_map.2 fun i hi => compCodeWire_bits n hc (hd.2 i hi)⟩
 
 private theorem referenceCode_bounds {Op : Type} {encOp : Op ↪ List Bool}
     (n : ℕ) (op unit : List (Op × List ℕ) × List ℕ)
@@ -940,10 +913,10 @@ private theorem referenceCode_bounds {Op : Type} {encOp : Op ↪ List Bool}
   · intro left right c d hleft hright ihleft ihright hlength hc _
     have hlpos := List.length_pos_iff.mpr hleft
     have hrpos := List.length_pos_iff.mpr hright
-    have hll : left.length ≤ k := by simp only [List.length_append] at hlength; omega
-    have hrl : right.length ≤ k := by simp only [List.length_append] at hlength; omega
-    obtain ⟨htl, hml, hwl⟩ := ihleft hll (fun a ha => hc a (List.mem_append_left _ ha)) hleft
-    obtain ⟨htr, hmr, hwr⟩ := ihright hrl (fun a ha => hc a (List.mem_append_right _ ha)) hright
+    simp only [List.length_append] at hlength
+    obtain ⟨htl, hml, hwl⟩ := ihleft (by omega) (fun a ha => hc a (List.mem_append_left _ ha)) hleft
+    obtain ⟨htr, hmr, hwr⟩ :=
+      ihright (by omega) (fun a ha => hc a (List.mem_append_right _ ha)) hright
     have hcm : codeMass c ≤ M := hml.trans (Nat.mul_le_mul_right B (by omega))
     have hdm : codeMass d ≤ M := hmr.trans (Nat.mul_le_mul_right B (by omega))
     have hcoeff : 2 * (left ++ right).length - 1 =
@@ -960,16 +933,6 @@ private theorem referenceCode_bounds {Op : Type} {encOp : Op ↪ List Bool}
       dsimp only [D]
       nlinarith
 
-private theorem le_sum_map_of_mem {α : Type*} (f : α → ℕ) {a : α} {l : List α}
-    (ha : a ∈ l) : f a ≤ (l.map f).sum := by
-  induction l with
-  | nil => simp at ha
-  | cons b l ih =>
-    simp only [List.map_cons, List.sum_cons]
-    rcases List.mem_cons.mp ha with rfl | h
-    · omega
-    · have := ih h; omega
-
 private theorem length_encoding_of_bounds {Op : Type} {encOp : Op ↪ List Bool}
     {c : List (Op × List ℕ) × List ℕ} {B M W : ℕ}
     (ht : OpBitsLe encOp c B) (hm : codeMass c ≤ M) (hw : WireBitsLe c W) :
@@ -979,24 +942,17 @@ private theorem length_encoding_of_bounds {Op : Type} {encOp : Op ↪ List Bool}
       (encGate encOp g).length ≤ 2 * B + 1 + M * (2 * W + 1) := by
     have htag := ht g hg
     have hargs : g.2.length ≤ M := by
-      have h := le_sum_map_of_mem (fun g : Op × List ℕ => g.2.length + 1) hg
+      have h := List.le_sum_of_mem (List.mem_map_of_mem (f := fun g => g.2.length + 1) hg)
       dsimp only [codeMass] at hm
       omega
     have hwords := length_encList_le encNat g.2 (hw.1 g hg)
     have hb := hwords.trans (Nat.mul_le_mul_right (2 * W + 1) hargs)
-    rw [show (encGate encOp g).length =
-      2 * (encOp g.1).length + 1 + (encList encNat g.2).length from length_encPair g]
-    omega
-  have hgates := length_encList_le (encGate encOp) c.1 hgate
-  have hgc := (gates_le_codeMass c).trans hm
-  have hgates' := hgates.trans
-    (Nat.mul_le_mul_right (2 * (2 * B + 1 + M * (2 * W + 1)) + 1) hgc)
-  have hout := length_encList_le encNat c.2 hw.2
+    enc_len [encGate]
+  have hgates := (length_encList_le (encGate encOp) c.1 hgate).trans
+    (Nat.mul_le_mul_right _ ((gates_le_codeMass c).trans hm))
   have hoc : c.2.length ≤ M := by dsimp only [codeMass] at hm; omega
-  have hout' := hout.trans (Nat.mul_le_mul_right (2 * W + 1) hoc)
-  rw [show (encCode encOp c).length =
-    2 * (encList (encGate encOp) c.1).length + 1 + (encList encNat c.2).length
-      from length_encPair c]
+  have hout := (length_encList_le encNat c.2 hw.2).trans (Nat.mul_le_mul_right (2 * W + 1) hoc)
+  rw [encCode, length_encPair]
   nlinarith
 
 private theorem computedGetD {α β : Type} {encIn : α ↪ List Bool} {enc : β ↪ List Bool}
@@ -1040,10 +996,9 @@ private theorem computable_intervalRow {Op α : Type} {encOp : Op ↪ List Bool}
     have hs := snd enc encUnary
     have hleaf := computedGetD (hl.comp hfst) hs (hu.comp hfst)
     have hlc := computedGetD (hleft.comp hfst) hs (hu.comp hfst)
-    have hrc := computedGetD (hright.comp hfst)
-      (show ComputableInPolyTime
-        (fun p : α × ℕ => p.2 + (rows p.1).length / 2) (encPair enc encUnary) encUnary from
-          by fun_prop) (hu.comp hfst)
+    have hidx : ComputableInPolyTime (fun p : α × ℕ => p.2 + (rows p.1).length / 2)
+        (encPair enc encUnary) encUnary := by fun_prop
+    have hrc := computedGetD (hright.comp hfst) hidx (hu.comp hfst)
     fun_prop
   have hrange : ComputableInPolyTime (fun a => List.range ((leaves a).length + 1))
       enc (encList encUnary) := by fun_prop
@@ -1073,26 +1028,20 @@ private theorem intervalTables_getD {Op : Type*} (n : ℕ)
       referenceCode n op unit ((leaves.drop start).take len) := by
   induction count generalizing len start with
   | zero =>
-    have : len = 0 := by omega
-    subst len
+    obtain rfl : len = 0 := by omega
     simp [intervalTables, referenceCode]
   | succ count ih =>
-    rw [intervalTables, Function.iterate_succ_apply']
-    change (((intervalTables n op unit leaves count) ++
-      [intervalRow n op unit leaves (intervalTables n op unit leaves count)]).getD len []).getD
-        start unit = _
+    rw [intervalTables, Function.iterate_succ_apply', ← intervalTables]
     by_cases hlt : len ≤ count
     · rw [List.getD_append _ _ _ _ (by rw [length_intervalTables]; omega)]
       exact ih _ _ hlt hs
-    · have heq : len = count + 1 := by omega
-      subst len
+    · obtain rfl : len = count + 1 := by omega
       rw [← length_intervalTables n op unit leaves count, List.getD_append_cons_length,
         intervalRow_getD n op unit leaves _ start (by omega), length_intervalTables]
       by_cases hc : count = 0
       · subst count
-        rw [ite_eq_left rfl]
-        rw [List.take_one_drop_eq_of_lt_length (by omega)]
-        rw [List.getD_eq_getElem _ _ (by omega : start < leaves.length)]
+        rw [ite_eq_left rfl, List.take_one_drop_eq_of_lt_length (by omega),
+          List.getD_eq_getElem _ _ (by omega)]
         simp [referenceCode]
       · rw [ite_eq_right (by omega), ite_eq_left hs]
         have hh : (count + 1) / 2 ≤ count := by omega
@@ -1116,10 +1065,7 @@ private theorem intervalTables_getD_invalid {Op : Type*} (n : ℕ)
   induction count generalizing len start with
   | zero => omega
   | succ count ih =>
-    rw [intervalTables, Function.iterate_succ_apply']
-    change (((intervalTables n op unit leaves count) ++
-      [intervalRow n op unit leaves (intervalTables n op unit leaves count)]).getD len []).getD
-        start unit = _
+    rw [intervalTables, Function.iterate_succ_apply', ← intervalTables]
     by_cases hlt : len ≤ count
     · rw [List.getD_append _ _ _ _ (by rw [length_intervalTables]; omega)]
       exact ih _ _ hlt hs hinvalid
@@ -1139,19 +1085,13 @@ private theorem intervalTables_row_length {Op : Type*} (n : ℕ)
     row.length = leaves.length + 1 := by
   induction count with
   | zero =>
-    have heq : row = List.replicate (leaves.length + 1) unit := by
-      simpa [intervalTables] using hr
-    simp [heq]
+    obtain rfl : row = List.replicate (leaves.length + 1) unit := by simpa [intervalTables] using hr
+    simp
   | succ count ih =>
-    change row ∈ (fun rows => rows ++ [intervalRow n op unit leaves rows])^[count + 1]
-      [List.replicate (leaves.length + 1) unit] at hr
-    rw [Function.iterate_succ_apply'] at hr
+    rw [intervalTables, Function.iterate_succ_apply'] at hr
     rcases List.mem_append.mp hr with h | h
     · exact ih h
-    · have heq : row = intervalRow n op unit leaves (intervalTables n op unit leaves count) :=
-        List.mem_singleton.mp h
-      rw [heq]
-      simp [intervalRow]
+    · simp [List.mem_singleton.mp h, intervalRow]
 
 private def inputBudget {Op : Type} (encOp : Op ↪ List Bool)
     (op unit : List (Op × List ℕ) × List ℕ)
@@ -1182,21 +1122,14 @@ private theorem intervalTables_entry_bound {Op : Type} (encOp : Op ↪ List Bool
   let B := inputBudget encOp op unit leaves
   let M := (2 * leaves.length + 1) * B
   let D := B + (encNat n).length + 3 * M + 2
-  have hunit : OpBitsLe encOp unit B ∧ codeMass unit ≤ B ∧ WireBitsLe unit B :=
-    ⟨opBitsLe_mono (opBitsLe_encoding encOp unit) (by dsimp [B, inputBudget]; omega),
-      (codeMass_le_encoding encOp unit).trans (by dsimp [B, inputBudget]; omega),
-      wireBitsLe_mono (wireBitsLe_encoding encOp unit) (by dsimp [B, inputBudget]; omega)⟩
-  have hop : OpBitsLe encOp op B ∧ codeMass op ≤ B ∧ WireBitsLe op B :=
-    ⟨opBitsLe_mono (opBitsLe_encoding encOp op) (by dsimp [B, inputBudget]; omega),
-      (codeMass_le_encoding encOp op).trans (by dsimp [B, inputBudget]; omega),
-      wireBitsLe_mono (wireBitsLe_encoding encOp op) (by dsimp [B, inputBudget]; omega)⟩
-  have hleaves : ∀ c ∈ leaves, OpBitsLe encOp c B ∧ codeMass c ≤ B ∧ WireBitsLe c B := by
-    intro c h
-    have hc := length_le_encList_of_mem (encCode encOp) h
-    have hB : (encCode encOp c).length ≤ B := by dsimp only [B, inputBudget]; omega
-    exact ⟨opBitsLe_mono (opBitsLe_encoding encOp c) hB,
-      (codeMass_le_encoding encOp c).trans hB,
+  have hbits (c) (hB : (encCode encOp c).length ≤ B) :
+      OpBitsLe encOp c B ∧ codeMass c ≤ B ∧ WireBitsLe c B :=
+    ⟨opBitsLe_mono (opBitsLe_encoding encOp c) hB, (codeMass_le_encoding encOp c).trans hB,
       wireBitsLe_mono (wireBitsLe_encoding encOp c) hB⟩
+  have hunit := hbits unit (by dsimp [B, inputBudget]; omega)
+  have hop := hbits op (by dsimp [B, inputBudget]; omega)
+  have hleaves (c) (h : c ∈ leaves) := hbits c (by
+    have := length_le_encList_of_mem (encCode encOp) h; dsimp only [B, inputBudget]; omega)
   have hBM : B ≤ M := by dsimp [M]; nlinarith
   have hBW : B ≤ (2 * leaves.length + 1) * D := by dsimp [D]; nlinarith
   suffices OpBitsLe encOp code B ∧ codeMass code ≤ M ∧
@@ -1271,8 +1204,7 @@ theorem code_balanced {σ : Signature} {n r : ℕ} (op : Circuit σ (r + r) r)
   symm
   change ((intervalTables n op.code unit.code (leaves.map Circuit.code)
     (leaves.map Circuit.code).length).getD (leaves.map Circuit.code).length []).getD 0 unit.code = _
-  rw [intervalTables_getD _ _ _ _ _ _ _ le_rfl (by omega)]
-  simp only [List.drop_zero, List.take_length]
+  rw [intervalTables_getD _ _ _ _ _ _ _ le_rfl (by omega), List.drop_zero, List.take_length]
   exact referenceCode_map op unit leaves
 
 /-- Uniform native generation from the binary shared-input count and the complete operator,

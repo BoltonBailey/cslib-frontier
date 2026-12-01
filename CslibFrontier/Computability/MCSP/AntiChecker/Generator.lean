@@ -102,7 +102,7 @@ private def frameSrc (w : List (Source K)) : List (Source K) :=
 
 private theorem map_frameSrc (v : BitString K) (w : List (Source K)) :
     (frameSrc w).map (Sum.elim v id) = frame (w.map (Sum.elim v id)) := by
-  simp [frameSrc, frame, List.map_flatMap, List.flatMap_map]
+  simp [frameSrc, frame_eq, List.map_flatMap, List.flatMap_map]
 
 /-- An `encQuery` word is the word of its parameters followed by the frames of its samples. -/
 private theorem encQuery_eq_append (n s ℓ u : ℕ) (P : List (List Bool × Bool)) :
@@ -379,9 +379,9 @@ theorem samplesOf_eval_generator (O : Language Bool) (n s ℓ R : ℕ) (f : Bool
     congr 1
     · unfold samplesOf
       refine List.ofFn_inj.2 (funext fun j => Prod.ext (funext fun b => ?_) ?_)
-      · exact Circuit.eval_accumulate_prefix hstep _ (Nat.le_succ r) _ (blockWire j b.castSucc).2
+      · exact Circuit.eval_accumulate_prefix hstep _ (Nat.le_succ r) _ (blockWire j b.castSucc).isLt
       · exact Circuit.eval_accumulate_prefix hstep _ (Nat.le_succ r) _
-          (blockWire j (Fin.last n)).2
+          (blockWire j (Fin.last n)).isLt
     · refine congrArg (fun p => [p]) (Prod.ext (funext fun b => ?_) ?_)
       · exact (hblock b.castSucc).trans (by rw [hsel, Fin.snoc_castSucc])
       · exact (hblock (Fin.last n)).trans (by rw [hsel, Fin.snoc_last])

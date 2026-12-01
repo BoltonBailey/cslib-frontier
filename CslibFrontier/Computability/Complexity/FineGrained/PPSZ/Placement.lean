@@ -342,12 +342,12 @@ theorem bernoulliProb_eq_bernoulliAverage [DecidableEq α] (U : Finset α) (r : 
   unfold BitString.bernoulliAverage BitString.bernoulliWeight
   symm
   refine sum_nbij' (fun s => ({i | s i} : Finset U).map (Function.Embedding.subtype (· ∈ U)))
-    (fun S i => decide (i.1 ∈ S)) ?_ ?_ ?_ ?_ ?_
+    (fun S i => decide (i.val ∈ S)) ?_ ?_ ?_ ?_ ?_
   · intro s _
     rw [mem_powerset]
     intro a ha
     obtain ⟨i, -, rfl⟩ := mem_map.1 ha
-    exact i.2
+    exact i.property
   · intro _ _
     exact mem_univ _
   · intro s _
@@ -422,9 +422,8 @@ theorem bernoulliProb_union_of_forall_insert [DecidableEq α] {D : Finset α} (h
   induction D using Finset.induction_on with
   | empty => rw [union_empty]
   | insert v D hv ih =>
-    have hvU : v ∉ U ∪ D := by
-      rw [mem_union, not_or]
-      exact ⟨fun h => disjoint_left.1 hUD h (mem_insert_self v D), hv⟩
+    have hvU : v ∉ U ∪ D :=
+      mem_union.not.2 <| not_or.2 ⟨fun h => disjoint_left.1 hUD h (mem_insert_self v D), hv⟩
     rw [union_insert, bernoulliProb_insert hvU,
       bernoulliProb_congr (E := fun S => E (insert v S)) (F := E)
         fun S _ => hE v (mem_insert_self v D) S,
@@ -730,11 +729,7 @@ private theorem classify_eq_one {α : Type*} [DecidableEq α] {P : Finset α} {p
   unfold classify
   by_cases hy : y ∈ P
   · simp only [hy, ite_true]
-    constructor
-    · intro h
-      exact absurd h (by decide)
-    · rintro rfl
-      exact absurd hy hp
+    exact ⟨fun h => absurd h (by decide), fun h => (hp (h ▸ hy)).elim⟩
   · by_cases hyp : y = p
     · subst hyp
       simp [hy]
@@ -782,14 +777,14 @@ private theorem card_filter_comp_eq {α ι : Type*} [Fintype α] [DecidableEq α
   have he' : ∀ a, f (e.symm a) = g a := fun a => by rw [← he, e.apply_symm_apply]
   rw [← Fintype.card_subtype, ← DomMulAct.stabilizer_card f]
   exact Fintype.card_congr
-    { toFun := fun σ => ⟨σ.1.trans e.symm, by
+    { toFun := fun σ => ⟨σ.val.trans e.symm, by
         funext a
         simp only [Function.comp_apply, Equiv.trans_apply, he']
-        exact congrFun σ.2 a⟩
-      invFun := fun τ => ⟨τ.1.trans e, by
+        exact congrFun σ.property a⟩
+      invFun := fun τ => ⟨τ.val.trans e, by
         funext a
         simp only [Function.comp_apply, Equiv.trans_apply, he]
-        exact congrFun τ.2 a⟩
+        exact congrFun τ.property a⟩
       left_inv := fun σ => by
         ext a
         simp
@@ -817,8 +812,7 @@ private theorem placedBefore_eq_iff {π : Equiv.Perm (Fin n)} {x : Fin n} {S : F
     have hxs : π.symm x = s := by
       have := congrFun h x
       simp only [Function.comp_apply] at this
-      rw [(classify_eq_one hx).2 rfl, classify_eq_one hsI] at this
-      exact this
+      rwa [(classify_eq_one hx).2 rfl, classify_eq_one hsI] at this
     ext y
     have := congrArg (· = 0) (congrFun h y)
     simp only [Function.comp_apply, classify_eq_zero, mem_Iio, eq_iff_iff] at this
@@ -836,11 +830,9 @@ theorem card_filter_placedBefore_eq {x : Fin n} {S : Finset (Fin n)} (hx : x ∉
   set s : Fin n := ⟨#S, hs⟩
   have hsI : s ∉ Iio s := by simp
   rw [show #(univ.filter fun π : Equiv.Perm (Fin n) => placedBefore π x = S) =
-      #(univ.filter fun σ : Equiv.Perm (Fin n) => classify (Iio s) s ∘ σ = classify S x) from
-    card_bij' (fun π _ => π.symm) (fun σ _ => σ.symm)
-      (fun π hπ => by simpa [placedBefore_eq_iff hx hs] using hπ)
-      (fun σ hσ => by simpa [placedBefore_eq_iff hx hs] using hσ)
-      (fun π _ => π.symm_symm) (fun σ _ => σ.symm_symm),
+      #(univ.filter fun σ : Equiv.Perm (Fin n) => classify (Iio s) s ∘ σ = classify S x) by
+    refine card_equiv (Equiv.symmEquiv _ _) fun π => ?_
+    simpa only [mem_filter, mem_univ, true_and] using! placedBefore_eq_iff (π := π) hx hs,
     card_filter_comp_eq _ _ fun i => by
       rw [card_fiber_classify hx, card_fiber_classify hsI, Fin.card_Iio],
     Fin.prod_univ_three]

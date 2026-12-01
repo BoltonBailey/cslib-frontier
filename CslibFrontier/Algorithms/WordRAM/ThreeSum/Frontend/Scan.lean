@@ -80,8 +80,7 @@ theorem step {w : ℕ} (x : Data 48)
     · exact hdouble.of_le (Nat.sub_le _ _)
     · exact hkey
   refine WP.exists_execWithin ?_
-  unfold body
-  wram_exec
+  wram_exec [body]
   wram_call (Select.exec _ ..) framed [hz, h1, h2, h3, h4, h5] with v m ⟨hut, hyk, hym⟩
   wram_exec [hut, hyk, hym, h1, hv] <;>
   · wram_simp [hyk, hym]
@@ -182,17 +181,11 @@ theorem exec {w : ℕ} (rs : List (ℕ × ℕ)) (x : Data 48)
     · ram_keep hcounts using hf
     · rw [hsuc]
       by_cases htake : k = true
-      · rw [ite_eq_left htake]
-        have hm : z.mem = Function.update y.mem (x.regs dst + (selected (y.regs idx)).length)
-            (Math.value (x.regs mode) rs[y.regs idx].1) := by
-          simpa only [htake, ↓reduceIte, hyd, hout] using hzm
-        rw [hm]
+      · simp only [htake, ↓reduceIte, hyd, hout] at hzm ⊢
+        rw [hzm]
         exact hacc.append_one _
-      · have hfalse : k = false := Bool.eq_false_iff.mpr htake
-        rw [ite_eq_right htake, List.append_nil]
-        have hm : z.mem = y.mem := by simpa only [hfalse, Bool.false_eq_true, ↓reduceIte]
-          using hzm
-        simpa only [hm] using hacc
+      · simp only [htake, Bool.false_eq_true, ↓reduceIte, List.append_nil] at hzm ⊢
+        rwa [hzm]
     · intro a hnot
       have hne : a ≠ x.regs dst + y.regs out := by
         intro ha
@@ -202,8 +195,7 @@ theorem exec {w : ℕ} (rs : List (ℕ × ℕ)) (x : Data 48)
         omega
       exact (hf a hne).trans (hframe a hnot)
   refine WP.exists_execWithin ?_
-  unfold program
-  wram_exec
+  wram_exec [program]
   wram_call (ExecWithin.loop_count P
     (fun y hy => (hy.1 len (by decide)).trans hn) hbody (by wram_simp; omega)
     ⟨fun j hj => by

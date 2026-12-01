@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
+import CslibFrontier.Foundations.Data.List.Fold
 
 /-!
 # Native assembly of provider windows
@@ -79,18 +80,13 @@ private theorem zeroMap_inSpace : ComputableInSpace (fun l : List ℕ => l.map (
       (encPair (encList encNat) encNat) (encList encNat)
       (fun p => (encPair (encList encNat) encNat p).length) :=
     budget_snoc (fst _ _) (budget_const 0)
-  have hfold (l out : List ℕ) :
-      l.foldl (fun acc _ => acc ++ [0]) out = out ++ l.map (fun _ => 0) := by
-    induction l generalizing out with
-    | nil => simp
-    | cons n l ih => simp [List.foldl_cons, ih, List.append_assoc]
   have hmap (l : List ℕ) : (encList encNat (l.map (fun _ => 0))).length ≤
       (encList encNat l).length :=
     length_encList_map_le encNat encNat (by intro n _; simp)
   have hstate (l : List ℕ) (i : ℕ) (_hi : i ≤ l.length) :
       (encList encNat ((l.take i).foldl (fun acc _ => acc ++ [0]) [])).length ≤
         (encList encNat l).length := by
-    rw [hfold, List.nil_append]
+    rw [List.foldl_append_singleton_eq_append_map, List.nil_append]
     exact (hmap _).trans (length_encList_take_le encNat l i)
   have hspace (l : List ℕ) (i : ℕ) (hi : i < l.length) :
       (encPair (encList encNat) encNat
@@ -104,7 +100,7 @@ private theorem zeroMap_inSpace : ComputableInSpace (fun l : List ℕ => l.map (
     (budget_const (Bs := fun l => (encList encNat l).length) []) hstep hspace hstate
   refine hf.weaken (.of_le_linear 16 16 fun _ => by omega) |>.of_enc_eq ?_
   intro l
-  rw [hfold, List.nil_append]
+  rw [List.foldl_append_singleton_eq_append_map, List.nil_append]
 
 private theorem block_inSpace (h : Fin k) (d : Fin 3) : ComputableInSpace
     (fun a : Args k Q => block a.1 a.2.1 a.2.2.1 a.2.2.2 h d) encArgs (encList encNat)

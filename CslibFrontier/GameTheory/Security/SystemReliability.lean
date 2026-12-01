@@ -155,23 +155,17 @@ theorem IsStandaloneOpt.strict_lt_of_ne {P : ℝ → ℝ} {V C : ℝ} {zStar z :
     (hOpt : IsStandaloneOpt P V C zStar) (hConc : StrictConcaveOn ℝ (Set.Ici 0) P)
     (hV : 0 < V) (hne : z ≠ zStar) :
     V * (1 - P zStar) + C * (zStar : ℝ) < V * (1 - P z) + C * (z : ℝ) := by
-  have hneR : (zStar : ℝ) ≠ (z : ℝ) := fun h => hne (NNReal.coe_inj.mp h.symm)
-  have hmid_nn : 0 ≤ (1 / 2 : ℝ) * (zStar : ℝ) + (1 / 2 : ℝ) * (z : ℝ) := by positivity
-  let m : ℝ≥0 := ⟨(1 / 2 : ℝ) * (zStar : ℝ) + (1 / 2 : ℝ) * (z : ℝ), hmid_nn⟩
-  have hm : ((1 / 2 : ℝ) • (zStar : ℝ) + (1 / 2 : ℝ) • (z : ℝ)) = (m : ℝ) := by
-    simp only [m, smul_eq_mul]
-    rfl
-  have hsc := @hConc.2 (zStar : ℝ) zStar.coe_nonneg (z : ℝ) z.coe_nonneg hneR
+  let m : ℝ≥0 := ⟨(1 / 2 : ℝ) * (zStar : ℝ) + (1 / 2 : ℝ) * (z : ℝ), by positivity⟩
+  have hsc := @hConc.2 (zStar : ℝ) zStar.coe_nonneg (z : ℝ) z.coe_nonneg
+    (fun h => hne (NNReal.coe_inj.mp h.symm))
     (1 / 2 : ℝ) (1 / 2 : ℝ) (by norm_num) (by norm_num) (by norm_num)
-  rw [hm] at hsc
   simp only [smul_eq_mul] at hsc
-  have hm_opt := hOpt m
   have hVsc : V * ((1 / 2 : ℝ) * P zStar + (1 / 2 : ℝ) * P z) < V * P m :=
     mul_lt_mul_of_pos_left hsc hV
   have hCm : C * (m : ℝ) = (1 / 2 : ℝ) * (C * (zStar : ℝ)) + (1 / 2 : ℝ) * (C * (z : ℝ)) := by
     change C * ((1 / 2 : ℝ) * (zStar : ℝ) + (1 / 2 : ℝ) * (z : ℝ)) = _
     ring
-  linarith
+  linarith [hOpt m]
 
 /-- Under strict concavity of `P` on `[0, ∞)` and `0 < V`, the standalone optimal effort is
 unique. -/
@@ -188,14 +182,32 @@ private theorem IsStandaloneOpt.lt_of_open_segment {P : ℝ → ℝ} {V C : ℝ}
     V * (1 - P m) + C * (m : ℝ) < V * (1 - P u) + C * (u : ℝ) := by
   have hsc := @hConc.2 (u : ℝ) u.coe_nonneg (zStar : ℝ) zStar.coe_nonneg hne
     θ (1 - θ) hθ0 hθ1 (by ring)
-  simp only [smul_eq_mul] at hsc
-  rw [hcomb] at hsc
-  have hVsc : V * (θ * P u + (1 - θ) * P zStar) < V * P m := mul_lt_mul_of_pos_left hsc hV
+  simp only [smul_eq_mul, hcomb] at hsc
+  have hVsc := mul_lt_mul_of_pos_left hsc hV
   have hlin : C * (m : ℝ) = θ * (C * (u : ℝ)) + (1 - θ) * (C * (zStar : ℝ)) := by
-    rw [← hcomb]
-    ring
-  have hzu := hOpt u
-  nlinarith
+    rw [← hcomb]; ring
+  nlinarith [hOpt u]
+
+private theorem IsStandaloneOpt.lt_of_strictly_between {P : ℝ → ℝ} {V C : ℝ} {zStar u m : ℝ≥0}
+    (hOpt : IsStandaloneOpt P V C zStar) (hConc : StrictConcaveOn ℝ (Set.Ici 0) P)
+    (hV : 0 < V)
+    (hm : (u : ℝ) < m ∧ (m : ℝ) < zStar ∨ (zStar : ℝ) < m ∧ (m : ℝ) < u) :
+    V * (1 - P m) + C * (m : ℝ) < V * (1 - P u) + C * (u : ℝ) := by
+  have hne : (u : ℝ) ≠ (zStar : ℝ) := by
+    rcases hm with h | h
+    · exact (h.1.trans h.2).ne
+    · exact (h.1.trans h.2).ne'
+  have hden : (zStar : ℝ) - u ≠ 0 := sub_ne_zero.mpr hne.symm
+  -- `m` is the convex combination of `u` and `zStar` with weight `(zStar - m) / (zStar - u)`.
+  refine hOpt.lt_of_open_segment hConc hV hne (((zStar : ℝ) - m) / ((zStar : ℝ) - u)) ?_ ?_ ?_
+  · rcases hm with h | h
+    · exact div_pos (by linarith) (by linarith)
+    · exact div_pos_of_neg_of_neg (by linarith) (by linarith)
+  · rw [one_sub_div hden]
+    rcases hm with h | h
+    · exact div_pos (by linarith) (by linarith)
+    · exact div_pos_of_neg_of_neg (by linarith) (by linarith)
+  · field_simp; ring
 
 /-- Under strict concavity of `P` on `[0, ∞)` and `0 < V`, standalone cost strictly decreases on
 `[0, zStar]`. -/
@@ -205,14 +217,7 @@ theorem IsStandaloneOpt.lt_of_lt_of_le {P : ℝ → ℝ} {V C : ℝ} {zStar a b 
     V * (1 - P b) + C * (b : ℝ) < V * (1 - P a) + C * (a : ℝ) := by
   rcases eq_or_lt_of_le hb with rfl | hbz
   · exact hOpt.strict_lt_of_ne hConc hV hab.ne
-  · have habR : (a : ℝ) < (b : ℝ) := hab
-    have hbzR : (b : ℝ) < (zStar : ℝ) := hbz
-    have hden : 0 < (zStar : ℝ) - (a : ℝ) := by linarith
-    set θ : ℝ := ((zStar : ℝ) - (b : ℝ)) / ((zStar : ℝ) - (a : ℝ))
-    have hθ1 : 1 - θ = ((b : ℝ) - (a : ℝ)) / ((zStar : ℝ) - (a : ℝ)) := by
-      simp only [θ]; field_simp; ring
-    exact hOpt.lt_of_open_segment hConc hV (by linarith) θ (div_pos (by linarith) hden)
-      (by rw [hθ1]; exact div_pos (by linarith) hden) (by simp only [θ]; field_simp; ring)
+  · exact hOpt.lt_of_strictly_between hConc hV (Or.inl ⟨hab, hbz⟩)
 
 /-- Under strict concavity of `P` on `[0, ∞)` and `0 < V`, standalone cost strictly increases on
 `[zStar, ∞)`. -/
@@ -222,14 +227,7 @@ theorem IsStandaloneOpt.lt_of_le_of_lt {P : ℝ → ℝ} {V C : ℝ} {zStar a b 
     V * (1 - P a) + C * (a : ℝ) < V * (1 - P b) + C * (b : ℝ) := by
   rcases eq_or_lt_of_le ha with rfl | haz
   · exact hOpt.strict_lt_of_ne hConc hV hab.ne'
-  · have hazR : (zStar : ℝ) < (a : ℝ) := haz
-    have habR : (a : ℝ) < (b : ℝ) := hab
-    have hden : 0 < (b : ℝ) - (zStar : ℝ) := by linarith
-    set θ : ℝ := ((a : ℝ) - (zStar : ℝ)) / ((b : ℝ) - (zStar : ℝ))
-    have hθ1 : 1 - θ = ((b : ℝ) - (a : ℝ)) / ((b : ℝ) - (zStar : ℝ)) := by
-      simp only [θ]; field_simp; ring
-    exact hOpt.lt_of_open_segment hConc hV (by linarith) θ (div_pos (by linarith) hden)
-      (by rw [hθ1]; exact div_pos (by linarith) hden) (by simp only [θ]; field_simp; ring)
+  · exact hOpt.lt_of_strictly_between hConc hV (Or.inr ⟨haz, hab⟩)
 
 /-- Monotone comparative statics of standalone optimal effort in the benefit-cost ratio `V / C`:
 if `V₁ / C₁ < V₂ / C₂`, then any standalone optimum for `(V₁, C₁)` is at most any standalone
@@ -239,18 +237,8 @@ theorem IsStandaloneOpt.le_of_ratio_lt {P : ℝ → ℝ} {V₁ C₁ V₂ C₂ : 
     (hV₁ : 0 < V₁) (hC₁ : 0 < C₁) (hV₂ : 0 < V₂) (hC₂ : 0 < C₂)
     (hratio : V₁ / C₁ < V₂ / C₂) : z₁ ≤ z₂ := by
   by_contra hlt
-  have hz : (z₂ : ℝ) < (z₁ : ℝ) := lt_of_not_ge hlt
-  have hdiff : 0 < (z₁ : ℝ) - (z₂ : ℝ) := sub_pos.mpr hz
-  have h1 := h₁ z₂
-  have h2 := h₂ z₁
   have hcross : V₁ * C₂ < V₂ * C₁ := (div_lt_div_iff₀ hC₁ hC₂).mp hratio
-  have ineq1 : C₁ * ((z₁ : ℝ) - (z₂ : ℝ)) ≤ V₁ * (P z₁ - P z₂) := by linarith
-  have ineq2 : V₂ * (P z₁ - P z₂) ≤ C₂ * ((z₁ : ℝ) - (z₂ : ℝ)) := by linarith
-  have hmul1 : V₂ * (C₁ * ((z₁ : ℝ) - (z₂ : ℝ))) ≤ V₂ * (V₁ * (P z₁ - P z₂)) :=
-    mul_le_mul_of_nonneg_left ineq1 hV₂.le
-  have hmul2 : V₁ * (V₂ * (P z₁ - P z₂)) ≤ V₁ * (C₂ * ((z₁ : ℝ) - (z₂ : ℝ))) :=
-    mul_le_mul_of_nonneg_left ineq2 hV₁.le
-  nlinarith
+  nlinarith [NNReal.coe_lt_coe.mpr (lt_of_not_ge hlt), h₁ z₂, h₂ z₁]
 
 /-- First-order sufficient condition for standalone optimality ([Varian2004], §3.1, p. 3): if `P`
 has antitone derivative `P'` on `[0, ∞)`, then `zStar` is a standalone optimum whenever either
@@ -260,37 +248,23 @@ theorem isStandaloneOpt_of_hasDerivAt {P P' : ℝ → ℝ} {V C : ℝ} {zStar : 
     (hAnti : AntitoneOn P' (Set.Ici 0)) (hV : 0 ≤ V)
     (hFOC : (zStar = 0 ∧ V * P' 0 ≤ C) ∨ V * P' zStar = C) :
     IsStandaloneOpt P V C zStar := by
+  have hmvt : ∀ {a b : ℝ≥0}, (a : ℝ) < (b : ℝ) →
+      ∃ ξ ∈ Set.Ioo (a : ℝ) (b : ℝ), P b - P a = P' ξ * ((b : ℝ) - (a : ℝ)) := fun {a b} hab => by
+    obtain ⟨ξ, hξ, hslope⟩ := exists_hasDerivAt_eq_slope P P' hab
+      (fun x hx => (hDeriv x (a.coe_nonneg.trans hx.1)).continuousAt.continuousWithinAt)
+      (fun x hx => hDeriv x (a.coe_nonneg.trans hx.1.le))
+    exact ⟨ξ, hξ, by rw [hslope, div_mul_cancel₀ _ (sub_pos.mpr hab).ne']⟩
   intro z
   rcases lt_trichotomy (z : ℝ) (zStar : ℝ) with hlt | heq | hgt
-  · have hzStar_ne : zStar ≠ 0 := by
-      intro h0
-      rw [h0, NNReal.coe_zero] at hlt
-      exact not_lt_of_ge z.coe_nonneg hlt
-    have hFOC_eq : V * P' zStar = C := hFOC.resolve_left fun h => hzStar_ne h.1
-    have hCont : ContinuousOn P (Set.Icc (z : ℝ) (zStar : ℝ)) := fun x hx =>
-      (hDeriv x (le_trans z.coe_nonneg hx.1)).continuousAt.continuousWithinAt
-    obtain ⟨ξ, hξ, hslope⟩ := exists_hasDerivAt_eq_slope P P' hlt hCont
-      fun x hx => hDeriv x (le_trans z.coe_nonneg hx.1.le)
-    have hξ_ge : P' zStar ≤ P' ξ :=
-      hAnti (le_trans z.coe_nonneg hξ.1.le) zStar.coe_nonneg hξ.2.le
-    have hden : 0 < (zStar : ℝ) - (z : ℝ) := sub_pos.mpr hlt
-    have hsub : P zStar - P z = P' ξ * ((zStar : ℝ) - (z : ℝ)) := by
-      rw [hslope, div_mul_cancel₀ _ hden.ne']
+  · have hFOC_eq : V * P' zStar = C := hFOC.resolve_left fun h =>
+      not_lt_of_ge z.coe_nonneg (by rwa [h.1, NNReal.coe_zero] at hlt)
+    obtain ⟨ξ, hξ, hsub⟩ := hmvt hlt
+    have hξ_ge := hAnti (z.coe_nonneg.trans hξ.1.le) zStar.coe_nonneg hξ.2.le
     nlinarith [mul_le_mul_of_nonneg_left hξ_ge hV]
   · rw [heq]
-  · have hCont : ContinuousOn P (Set.Icc (zStar : ℝ) (z : ℝ)) := fun x hx =>
-      (hDeriv x (le_trans zStar.coe_nonneg hx.1)).continuousAt.continuousWithinAt
-    obtain ⟨ξ, hξ, hslope⟩ := exists_hasDerivAt_eq_slope P P' hgt hCont
-      fun x hx => hDeriv x (le_trans zStar.coe_nonneg hx.1.le)
-    have hξ_le : P' ξ ≤ P' zStar :=
-      hAnti zStar.coe_nonneg (le_trans zStar.coe_nonneg hξ.1.le) hξ.1.le
-    have hVP : V * P' zStar ≤ C := by
-      rcases hFOC with ⟨rfl, h0⟩ | heq
-      · simpa only [NNReal.coe_zero] using h0
-      · exact heq.le
-    have hden : 0 < (z : ℝ) - (zStar : ℝ) := sub_pos.mpr hgt
-    have hsub : P z - P zStar = P' ξ * ((z : ℝ) - (zStar : ℝ)) := by
-      rw [hslope, div_mul_cancel₀ _ hden.ne']
+  · obtain ⟨ξ, hξ, hsub⟩ := hmvt hgt
+    have hξ_le := hAnti zStar.coe_nonneg (zStar.coe_nonneg.trans hξ.1.le) hξ.1.le
+    have hVP : V * P' zStar ≤ C := hFOC.elim (fun ⟨hz, h0⟩ => by rwa [hz, NNReal.coe_zero]) le_of_eq
     nlinarith [mul_le_mul_of_nonneg_left hξ_le hV]
 
 /-- Strict comparative statics of interior standalone optima: if `V₁ / C₁ < V₂ / C₂` and `z₂ > 0`
@@ -301,37 +275,23 @@ theorem IsStandaloneOpt.lt_of_ratio_lt_of_hasDerivAt {P : ℝ → ℝ} {P'₂ : 
     (hV₁ : 0 < V₁) (hC₁ : 0 < C₁) (hV₂ : 0 < V₂) (hC₂ : 0 < C₂)
     (hratio : V₁ / C₁ < V₂ / C₂) (hz₂ : 0 < z₂)
     (hDeriv : HasDerivAt P P'₂ z₂) (hFOC₂ : V₂ * P'₂ = C₂) : z₁ < z₂ := by
-  refine lt_of_le_of_ne (h₁.le_of_ratio_lt h₂ hV₁ hC₁ hV₂ hC₂ hratio) ?_
-  intro heq
+  refine lt_of_le_of_ne (h₁.le_of_ratio_lt h₂ hV₁ hC₁ hV₂ hC₂ hratio) fun heq => ?_
   subst heq
   have hcross : V₁ * C₂ < V₂ * C₁ := (div_lt_div_iff₀ hC₁ hC₂).mp hratio
-  have hP'_lt : P'₂ < C₁ / V₁ := by
-    rw [lt_div_iff₀ hV₁]
-    nlinarith
-  have hmem : ∀ᶠ y in nhdsWithin (z₁ : ℝ) {(z₁ : ℝ)}ᶜ, slope P z₁ y < C₁ / V₁ :=
-    (hasDerivAt_iff_tendsto_slope.mp hDeriv).eventually (Iio_mem_nhds hP'_lt)
-  rw [eventually_nhdsWithin_iff, Metric.eventually_nhds_iff] at hmem
-  obtain ⟨δ, hδ, hball⟩ := hmem
+  have hP'_lt : P'₂ < C₁ / V₁ := (lt_div_iff₀ hV₁).mpr (by nlinarith)
+  have hmem := (hasDerivAt_iff_tendsto_slope.mp hDeriv).eventually (Iio_mem_nhds hP'_lt)
+  obtain ⟨δ, hδ, hball⟩ := Metric.eventually_nhds_iff.mp (eventually_nhdsWithin_iff.mp hmem)
   set yR : ℝ := max 0 ((z₁ : ℝ) - δ / 2)
   have hy_lt : yR < (z₁ : ℝ) := max_lt hz₂ (by linarith)
   have hy_dist : dist yR (z₁ : ℝ) < δ := by
-    rw [Real.dist_eq, abs_of_neg (sub_neg.mpr hy_lt)]
-    have : (z₁ : ℝ) - δ / 2 ≤ yR := le_max_right _ _
-    linarith
-  have hslope_lt : slope P z₁ yR < C₁ / V₁ :=
-    hball hy_dist (Set.mem_compl_singleton_iff.mpr hy_lt.ne)
+    rw [Real.dist_eq, abs_of_neg (sub_neg.mpr hy_lt)]; linarith [le_max_right 0 ((z₁ : ℝ) - δ / 2)]
+  have hslope_lt := hball hy_dist (Set.mem_compl_singleton_iff.mpr hy_lt.ne)
   rw [slope_def_field] at hslope_lt
   have hden_pos : 0 < (z₁ : ℝ) - yR := sub_pos.mpr hy_lt
-  have hslope_eq : (P yR - P z₁) / (yR - (z₁ : ℝ)) = (P z₁ - P yR) / ((z₁ : ℝ) - yR) := by
-    have hne1 : yR - (z₁ : ℝ) ≠ 0 := sub_ne_zero.mpr hy_lt.ne
-    have hne2 : (z₁ : ℝ) - yR ≠ 0 := hden_pos.ne'
-    field_simp [hne1, hne2]
-    ring
-  rw [hslope_eq, div_lt_div_iff₀ hden_pos hV₁] at hslope_lt
-  let y : ℝ≥0 := ⟨yR, le_max_left _ _⟩
-  have hy_opt := h₁ y
-  have hy_coe : (y : ℝ) = yR := rfl
-  rw [hy_coe] at hy_opt
+  rw [← neg_sub (P z₁), ← neg_sub (z₁ : ℝ), neg_div_neg_eq, div_lt_div_iff₀ hden_pos hV₁]
+    at hslope_lt
+  have hy_opt : V₁ * (1 - P z₁) + C₁ * (z₁ : ℝ) ≤ V₁ * (1 - P yR) + C₁ * yR :=
+    h₁ ⟨yR, le_max_left _ _⟩
   nlinarith
 
 private theorem self_lt_sum_of_pos {ι : Type*} [Fintype ι] [Nontrivial ι] {f : ι → ℝ}
@@ -339,9 +299,8 @@ private theorem self_lt_sum_of_pos {ι : Type*} [Fintype ι] [Nontrivial ι] {f 
   classical
   obtain ⟨j, hj⟩ := exists_ne i
   rw [← add_sum_erase _ _ (mem_univ i)]
-  have hj_pos : 0 < ∑ k ∈ univ.erase i, f k :=
-    sum_pos' (fun k _ => (hf k).le) ⟨j, mem_erase.mpr ⟨hj, mem_univ j⟩, hf j⟩
-  linarith
+  exact lt_add_of_pos_right _ (sum_pos' (fun k _ => (hf k).le)
+    ⟨j, mem_erase.mpr ⟨hj, mem_univ j⟩, hf j⟩)
 
 namespace SystemReliabilitySpec
 
@@ -362,8 +321,7 @@ def socialPayoff [Fintype ι] (agg : (ι → ℝ≥0) → ℝ≥0) (x : ι → �
 
 @[simp] theorem cost_eq_val_sub_payoff (agg : (ι → ℝ≥0) → ℝ≥0) (i : ι) (x : ι → ℝ≥0) :
     (R.toCostGame agg).cost i x = R.val i - R.payoff agg i x := by
-  simp only [toCostGame, payoff]
-  ring
+  simp only [toCostGame, payoff]; ring
 
 theorem socialCost_eq_sum_val_sub_socialPayoff [Fintype ι] (agg : (ι → ℝ≥0) → ℝ≥0)
     (x : ι → ℝ≥0) :
@@ -394,12 +352,21 @@ private theorem sum_pi_single_nnreal (i : ι) (v : ℝ≥0) :
   rw [Fintype.sum_eq_single i fun j hj => Pi.single_eq_of_ne (M := fun _ => ℝ≥0) hj v,
     Pi.single_eq_same]
 
+private theorem sum_mul_pi_single (c : ι → ℝ) (i : ι) (v : ℝ≥0) :
+    ∑ j : ι, c j * ((Pi.single i v : ι → ℝ≥0) j : ℝ) = c i * (v : ℝ) := by
+  rw [Fintype.sum_eq_single i fun j hj => by
+    simp only [Pi.single_eq_of_ne hj, NNReal.coe_zero, mul_zero], Pi.single_eq_same]
+
 private theorem totalEffort_update_aux (x : ι → ℝ≥0) (i : ι) (a : ℝ≥0) :
     totalEffort (Function.update x i a) = ∑ j ∈ univ.erase i, x j + a := by
   simp only [totalEffort]
   rw [← add_sum_erase _ _ (mem_univ i), Function.update_self, add_comm]
   congr 1
   exact sum_congr rfl fun j hj => Function.update_of_ne (ne_of_mem_erase hj) _ _
+
+private theorem totalEffort_eq_erase_add (x : ι → ℝ≥0) (i : ι) :
+    totalEffort x = ∑ j ∈ univ.erase i, x j + x i := by
+  simpa only [Function.update_eq_self] using totalEffort_update_aux x i (x i)
 
 private theorem cost_totalEffortGame_update (x : ι → ℝ≥0) (i : ι) (a : ℝ≥0) :
     R.totalEffortGame.cost i (Function.update x i a) =
@@ -443,8 +410,7 @@ private theorem bestResponse_eq_iff_of_strictConcave {xBar : ι → ℝ≥0}
   refine ⟨fun h => ?_, fun hx a => ?_⟩
   · by_contra hne
     have hle := h br
-    have hself : x = Function.update x i (x i) := (Function.update_eq_self i x).symm
-    conv_lhs at hle => rw [hself]
+    conv_lhs at hle => rw [← Function.update_eq_self i x]
     rw [cost_totalEffortGame_update, cost_totalEffortGame_update] at hle
     by_cases hX : Xminus ≤ xBar i
     · have hbr : Xminus + br = xBar i := add_tsub_cancel_of_le hX
@@ -460,12 +426,7 @@ private theorem bestResponse_eq_iff_of_strictConcave {xBar : ι → ℝ≥0}
       have hxi_pos : 0 < x i := pos_iff_ne_zero.mpr (by rwa [hbr0] at hne)
       rw [hbr0, add_zero] at hle
       linarith [(hOpt i).lt_of_le_of_lt hConc (hVal i) hgt.le (lt_add_of_pos_right _ hxi_pos)]
-  · have hself : x = Function.update x i br := funext fun j => by
-      by_cases hj : j = i
-      · subst hj
-        simpa only [Function.update_self] using hx
-      · simp only [Function.update_of_ne hj]
-    conv_lhs => rw [hself]
+  · conv_lhs => rw [← Function.update_eq_self i x, hx]
     exact R.cost_totalEffortGame_bestResponse_le hConc hVal hOpt x i a
 
 /-- **Varian's Fact 1, complete characterization** ([Varian2004], §3.1, p. 3): in the `ι`-agent
@@ -480,52 +441,31 @@ theorem isPureNash_totalEffortGame_iff {xBar : ι → ℝ≥0}
   refine ⟨fun hN => ?_, fun ⟨htot, hzero⟩ i => ?_⟩
   · have hbr : ∀ i, x i = xBar i - ∑ j ∈ univ.erase i, x j := fun i =>
       (R.bestResponse_eq_iff_of_strictConcave hConc hVal hOpt x i).mp (hN i)
-    have hge : ∀ i, xBar i ≤ totalEffort x := fun i => by
-      have hsum : totalEffort x = ∑ j ∈ univ.erase i, x j + x i := by
-        simpa only [Function.update_eq_self] using totalEffort_update_aux x i (x i)
-      rw [hsum, hbr i]
+    have hpos_eq : ∀ i, 0 < x i → totalEffort x = xBar i := fun i hxi => by
+      rw [hbr i, tsub_pos_iff_lt] at hxi
+      rw [totalEffort_eq_erase_add x i, hbr i, add_tsub_cancel_of_le hxi.le]
+    have hsup_le : univ.sup xBar ≤ totalEffort x := Finset.sup_le fun i _ => by
+      rw [totalEffort_eq_erase_add x i, hbr i]
       exact le_add_tsub
-    have hsup_le : univ.sup xBar ≤ totalEffort x := Finset.sup_le fun i _ => hge i
     have hle_sup : totalEffort x ≤ univ.sup xBar := by
-      by_cases hpos : totalEffort x = 0
-      · rw [hpos]
-        exact zero_le
-      · obtain ⟨i, _, hxi⟩ : ∃ i ∈ univ, 0 < x i := by
-          by_contra hall
-          push Not at hall
-          exact hpos (sum_eq_zero fun j hj => le_antisymm (hall j hj) zero_le)
-        have hxi' := hxi
-        rw [hbr i, tsub_pos_iff_lt] at hxi'
-        have htot_eq : totalEffort x = xBar i := by
-          have hsum : totalEffort x = ∑ j ∈ univ.erase i, x j + x i := by
-            simpa only [Function.update_eq_self] using totalEffort_update_aux x i (x i)
-          rw [hsum, hbr i, add_tsub_cancel_of_le hxi'.le]
-        rw [htot_eq]
-        exact le_sup (mem_univ i)
+      rcases eq_or_ne (totalEffort x) 0 with hpos | hpos
+      · simp only [hpos, zero_le]
+      · obtain ⟨i, -, hxi⟩ := exists_ne_zero_of_sum_ne_zero hpos
+        exact (hpos_eq i (pos_iff_ne_zero.mpr hxi)).trans_le (le_sup (mem_univ i))
     have htot_eq : totalEffort x = univ.sup xBar := le_antisymm hle_sup hsup_le
     refine ⟨htot_eq, fun i hlt => ?_⟩
     by_contra hne
-    have hxi_pos : 0 < x i := pos_iff_ne_zero.mpr hne
-    have hsum : totalEffort x = ∑ j ∈ univ.erase i, x j + x i := by
-      simpa only [Function.update_eq_self] using totalEffort_update_aux x i (x i)
-    have hlt' : ∑ j ∈ univ.erase i, x j < xBar i := by
-      rwa [hbr i, tsub_pos_iff_lt] at hxi_pos
-    have : totalEffort x = xBar i := by
-      rw [hsum, hbr i, add_tsub_cancel_of_le hlt'.le]
-    exact hlt.ne (htot_eq.symm.trans this).symm
+    exact hlt.ne (htot_eq.symm.trans (hpos_eq i (pos_iff_ne_zero.mpr hne))).symm
   · refine (R.bestResponse_eq_iff_of_strictConcave hConc hVal hOpt x i).mpr ?_
-    have hsum : totalEffort x = ∑ j ∈ univ.erase i, x j + x i := by
-      simpa only [Function.update_eq_self] using totalEffort_update_aux x i (x i)
+    have hsum := totalEffort_eq_erase_add x i
     by_cases hchamp : xBar i = univ.sup xBar
     · rw [← hchamp] at htot
       calc x i = totalEffort x - ∑ j ∈ univ.erase i, x j := by
             rw [hsum, add_tsub_cancel_left]
         _ = xBar i - ∑ j ∈ univ.erase i, x j := by rw [htot]
     · have hlt : xBar i < univ.sup xBar := lt_of_le_of_ne (le_sup (mem_univ i)) hchamp
-      have hxi0 : x i = 0 := hzero i hlt
-      have hminus_eq : ∑ j ∈ univ.erase i, x j = univ.sup xBar := by
-        rw [← htot, hsum, hxi0, add_zero]
-      rw [hxi0, hminus_eq, tsub_eq_zero_of_le hlt.le]
+      rw [hzero i hlt, add_zero, htot] at hsum
+      rw [hzero i hlt, ← hsum, tsub_eq_zero_of_le hlt.le]
 
 /-- **Varian's Fact 1, champion equilibrium** ([Varian2004], §3.1, p. 3): if `iStar` achieves the
 maximum standalone effort `xBar iStar` across all agents, then `Pi.single iStar (xBar iStar)` is a
@@ -538,10 +478,8 @@ theorem isPureNash_totalEffortGame_single {xBar : ι → ℝ≥0} {iStar : ι}
   have hsup : univ.sup xBar = xBar iStar :=
     le_antisymm (Finset.sup_le fun j _ => hMax j) (le_sup (mem_univ iStar))
   rw [R.isPureNash_totalEffortGame_iff hConc hVal hOpt]
-  refine ⟨by rw [totalEffort, sum_pi_single_nnreal, hsup],
-    fun i hlt => Pi.single_eq_of_ne (fun h => ?_) _⟩
-  subst h
-  exact hlt.ne hsup.symm
+  exact ⟨by rw [totalEffort, sum_pi_single_nnreal, hsup],
+    fun i hlt => Pi.single_eq_of_ne (fun h => hlt.ne (by rw [h, hsup])) _⟩
 
 /-- **Varian's Fact 1, uniqueness** ([Varian2004], §3.1, p. 3): when a single agent `iStar` has a
 strictly larger standalone target effort than every other agent, `Pi.single iStar (xBar iStar)` is
@@ -552,25 +490,18 @@ theorem eq_single_of_isPureNash_totalEffortGame {xBar : ι → ℝ≥0} {iStar :
     (hStrict : ∀ j, j ≠ iStar → xBar j < xBar iStar) {x : ι → ℝ≥0}
     (hx : R.totalEffortGame.IsPureNash x) :
     x = Pi.single iStar (xBar iStar) := by
-  have hsup : univ.sup xBar = xBar iStar :=
-    le_antisymm (Finset.sup_le fun j _ => by
-      by_cases hj : j = iStar
-      · subst hj; exact le_rfl
-      · exact (hStrict j hj).le) (le_sup (mem_univ iStar))
+  have hsup : univ.sup xBar = xBar iStar := le_antisymm
+    (Finset.sup_le fun j _ => if hj : j = iStar then hj ▸ le_rfl else (hStrict j hj).le)
+    (le_sup (mem_univ iStar))
   obtain ⟨htot, hzero⟩ := (R.isPureNash_totalEffortGame_iff hConc hVal hOpt x).mp hx
-  have hother : ∀ j ∈ univ.erase iStar, x j = 0 := fun j hj =>
-    hzero j (by rw [hsup]; exact hStrict j (ne_of_mem_erase hj))
-  have hiStar : x iStar = xBar iStar := by
-    have hsum : totalEffort x = ∑ j ∈ univ.erase iStar, x j + x iStar := by
-      simpa only [Function.update_eq_self] using totalEffort_update_aux x iStar (x iStar)
-    rw [htot, hsup, sum_eq_zero hother, zero_add] at hsum
-    exact hsum.symm
+  have hsum := totalEffort_eq_erase_add x iStar
+  rw [htot, hsup,
+    sum_eq_zero fun j hj => hzero j (hsup.symm ▸ hStrict j (ne_of_mem_erase hj)),
+    zero_add] at hsum
   refine funext fun j => ?_
-  by_cases hj : j = iStar
-  · subst hj
-    simpa only [Pi.single_eq_same] using hiStar
-  · rw [Pi.single_eq_of_ne hj]
-    exact hzero j (by rw [hsup]; exact hStrict j hj)
+  rcases eq_or_ne iStar j with rfl | hj
+  · simpa only [Pi.single_eq_same] using hsum.symm
+  · rw [Pi.single_eq_of_ne hj.symm, hzero j (hsup.symm ▸ hStrict j hj.symm)]
 
 /-- **Total-effort social optimum** ([Varian2004], §4.1, eq. (5), p. 6): if `iMin` has the minimum
 marginal effort cost among all agents and `xOpt` is the standalone optimum for total valuation
@@ -581,18 +512,11 @@ theorem socialCost_totalEffortGame_single_le {iMin : ι} {xOpt : ℝ≥0}
     (hOpt : IsStandaloneOpt R.prob (∑ i, R.val i) (R.unitCost iMin) xOpt)
     (x : ι → ℝ≥0) :
     R.totalEffortGame.socialCost (Pi.single iMin xOpt) ≤ R.totalEffortGame.socialCost x := by
-  set sOpt : ι → ℝ≥0 := Pi.single iMin xOpt
-  have htot_single : totalEffort sOpt = xOpt := sum_pi_single_nnreal iMin xOpt
-  have hcost_single : ∑ i, R.unitCost i * (sOpt i : ℝ) = R.unitCost iMin * (xOpt : ℝ) := by
-    rw [Fintype.sum_eq_single iMin fun j hj => by
-      simp only [sOpt, Pi.single_eq_of_ne hj, NNReal.coe_zero, mul_zero]]
-    simp only [sOpt, Pi.single_eq_same]
-  have hcost_lb : R.unitCost iMin * (totalEffort x : ℝ) ≤
-      ∑ i, R.unitCost i * (x i : ℝ) := by
+  have hcost_lb : R.unitCost iMin * (totalEffort x : ℝ) ≤ ∑ i, R.unitCost i * (x i : ℝ) := by
     simp only [totalEffort, NNReal.coe_sum, mul_sum]
     exact sum_le_sum fun j _ => mul_le_mul_of_nonneg_right (hMin j) (x j).coe_nonneg
   simp only [CostGame.socialCost, totalEffortGame, toCostGame, sum_add_distrib, ← sum_mul,
-    htot_single, hcost_single]
+    totalEffort, sum_pi_single_nnreal, sum_mul_pi_single]
   linarith [hOpt (totalEffort x)]
 
 omit [DecidableEq ι] in
@@ -659,26 +583,19 @@ theorem wrongAgent_support_disjoint {xBar : ι → ℝ≥0} {iMin iStar : ι}
     {x y : ι → ℝ≥0} (hx : R.totalEffortGame.IsPureNash x)
     (hy : ∀ z, R.totalEffortGame.socialCost y ≤ R.totalEffortGame.socialCost z) :
     x iMin = 0 ∧ y iStar = 0 := by
-  have hne : iMin ≠ iStar := fun h => by subst h; exact lt_irrefl _ hCostLt
-  have hx_eq := R.eq_single_of_isPureNash_totalEffortGame hConc hVal hOpt hStrict hx
-  have hx_iMin : x iMin = 0 := by rw [hx_eq, Pi.single_eq_of_ne hne]
-  refine ⟨hx_iMin, ?_⟩
+  have hne : iMin ≠ iStar := fun h => lt_irrefl _ (h ▸ hCostLt)
+  refine ⟨by rw [R.eq_single_of_isPureNash_totalEffortGame hConc hVal hOpt hStrict hx,
+    Pi.single_eq_of_ne hne], ?_⟩
   by_contra hy_ne
   have hy_pos : 0 < (y iStar : ℝ) := NNReal.coe_pos.mpr (pos_iff_ne_zero.mpr hy_ne)
   have hstrict_cost : R.unitCost iMin * (totalEffort y : ℝ) <
       ∑ j, R.unitCost j * (y j : ℝ) := by
     simp only [totalEffort, NNReal.coe_sum, mul_sum]
-    refine sum_lt_sum (fun j _ => mul_le_mul_of_nonneg_right (hMin j) (y j).coe_nonneg)
+    exact sum_lt_sum (fun j _ => mul_le_mul_of_nonneg_right (hMin j) (y j).coe_nonneg)
       ⟨iStar, mem_univ iStar, mul_lt_mul_of_pos_right hCostLt hy_pos⟩
-  set sY : ι → ℝ≥0 := Pi.single iMin (totalEffort y)
-  have hle_single := hy sY
-  have htot_single : totalEffort sY = totalEffort y := sum_pi_single_nnreal iMin (totalEffort y)
-  have hcost_single : ∑ j, R.unitCost j * (sY j : ℝ) = R.unitCost iMin * (totalEffort y : ℝ) := by
-    rw [Fintype.sum_eq_single iMin fun j hj => by
-      simp only [sY, Pi.single_eq_of_ne hj, NNReal.coe_zero, mul_zero]]
-    simp only [sY, Pi.single_eq_same]
+  have hle_single := hy (Pi.single iMin (totalEffort y))
   simp only [CostGame.socialCost, totalEffortGame, toCostGame, sum_add_distrib, ← sum_mul,
-    htot_single, hcost_single] at hle_single
+    totalEffort, sum_pi_single_nnreal, sum_mul_pi_single] at hle_single
   linarith
 
 /-- Total-effort game with Varian's §7.1 Pigouvian failure fine: the designated least-cost avoider
@@ -702,45 +619,29 @@ theorem isPureNash_totalEffortLiabilityGame_single {xBar : ι → ℝ≥0} {iMin
     (hSoc : IsStandaloneOpt R.prob (∑ i, R.val i) (R.unitCost iMin) xOpt) :
     (R.totalEffortLiabilityGame iMin).IsPureNash (Pi.single iMin xOpt) := by
   intro i a
+  have h1 : totalEffort (Pi.single iMin xOpt : ι → ℝ≥0) = xOpt := sum_pi_single_nnreal iMin xOpt
   by_cases hi : i = iMin
   · subst hi
-    have h1 : totalEffort (Pi.single i xOpt : ι → ℝ≥0) = xOpt := sum_pi_single_nnreal i xOpt
     have h2 : totalEffort (Function.update (Pi.single i xOpt : ι → ℝ≥0) i a) = a := by
       rw [totalEffort_update_aux,
         sum_eq_zero fun j hj => Pi.single_eq_of_ne (ne_of_mem_erase hj) _, zero_add]
-    simp only [totalEffortLiabilityGame, ↓reduceIte, Pi.single_eq_same, Function.update_self, h1,
-      h2]
-    exact hSoc a
-  · have h1 : totalEffort (Pi.single iMin xOpt : ι → ℝ≥0) = xOpt := sum_pi_single_nnreal iMin xOpt
-    have h2 : totalEffort (Function.update (Pi.single iMin xOpt : ι → ℝ≥0) i a) = xOpt + a := by
-      rw [totalEffort_update_aux]
-      congr 1
-      rw [← add_sum_erase _ _ (mem_erase.mpr ⟨Ne.symm hi, mem_univ iMin⟩), Pi.single_eq_same]
-      have h0 : ∑ j ∈ (univ.erase i).erase iMin, (Pi.single iMin xOpt : ι → ℝ≥0) j = 0 :=
-        sum_eq_zero fun j hj => Pi.single_eq_of_ne (mem_erase.mp hj).1 _
-      rw [h0, add_zero]
+    simpa only [totalEffortLiabilityGame, ↓reduceIte, Pi.single_eq_same, Function.update_self,
+      h1, h2] using hSoc a
+  · have h2 : totalEffort (Function.update (Pi.single iMin xOpt : ι → ℝ≥0) i a) = xOpt + a := by
+      rw [totalEffort_update_aux, ← add_sum_erase _ _ (mem_erase.mpr ⟨Ne.symm hi, mem_univ iMin⟩),
+        Pi.single_eq_same, sum_eq_zero fun j hj => Pi.single_eq_of_ne (mem_erase.mp hj).1 _,
+        add_zero]
     simp only [totalEffortLiabilityGame, hi, ↓reduceIte, Pi.single_eq_of_ne hi, NNReal.coe_zero,
       mul_zero, add_zero, Function.update_self, h1, h2]
     rcases eq_or_ne a 0 with rfl | ha
-    · simp only [add_zero, NNReal.coe_zero, mul_zero, le_rfl]
-    · have hVsum : R.val i < ∑ k, R.val k := by
-        rw [← add_sum_erase _ _ (mem_univ i)]
-        have hpos : 0 < ∑ k ∈ univ.erase i, R.val k :=
-          sum_pos' (fun k _ => (hVal k).le) ⟨iMin, mem_erase.mpr ⟨Ne.symm hi, mem_univ iMin⟩,
-            hVal iMin⟩
-        linarith
-      have hVpos : 0 < ∑ k, R.val k := lt_trans (hVal i) hVsum
-      have hratio : R.val i / R.unitCost i < (∑ k, R.val k) / R.unitCost iMin :=
-        (div_lt_div_iff₀ (hCost i) (hCost iMin)).mpr <|
-          lt_of_le_of_lt (mul_le_mul_of_nonneg_left (hMin i) (hVal i).le)
-            (mul_lt_mul_of_pos_right hVsum (hCost i))
-      have hxle : xBar i ≤ xOpt :=
-        (hOpt i).le_of_ratio_lt hSoc (hVal i) (hCost i) hVpos (hCost iMin) hratio
+    · simp
+    · have : Nontrivial ι := ⟨⟨i, iMin, hi⟩⟩
+      obtain ⟨hVpos, hratio⟩ := R.val_div_unitCost_lt_sum_div_min hVal hCost hMin i
+      have hxle := (hOpt i).le_of_ratio_lt hSoc (hVal i) (hCost i) hVpos (hCost iMin) hratio
       have hlt := (hOpt i).lt_of_le_of_lt hConc (hVal i) hxle
         (lt_add_of_pos_right xOpt (pos_iff_ne_zero.mpr ha))
       simp only [NNReal.coe_add] at hlt ⊢
-      have hc0 : 0 ≤ R.unitCost i * (xOpt : ℝ) := mul_nonneg (hCost i).le xOpt.coe_nonneg
-      linarith
+      linarith [mul_nonneg (hCost i).le xOpt.coe_nonneg]
 
 end TotalEffort
 
@@ -750,6 +651,9 @@ section WeakestLink
 
 variable [Fintype ι] [Nonempty ι]
 
+private theorem weakestLink_const (z : ℝ≥0) : weakestLink (fun _ : ι => z) = z :=
+  inf'_const univ_nonempty z
+
 /-- **Weakest-link social optimum** ([Varian2004], §4.3, eq. (6), p. 6): when `0 ≤ R.unitCost i`
 and `zOpt` is a standalone optimum for `(∑ i, R.val i, ∑ i, R.unitCost i)`, the symmetric profile
 `fun _ => zOpt` minimizes `R.weakestLinkGame.socialCost` over all profiles. -/
@@ -758,12 +662,12 @@ theorem socialCost_weakestLinkGame_const_le {zOpt : ℝ≥0}
     (hSoc : IsStandaloneOpt R.prob (∑ i, R.val i) (∑ i, R.unitCost i) zOpt)
     (x : ι → ℝ≥0) :
     R.weakestLinkGame.socialCost (fun _ => zOpt) ≤ R.weakestLinkGame.socialCost x := by
-  have h1 : weakestLink (fun _ : ι => zOpt) = zOpt := by simp only [weakestLink, inf'_const]
   have hcost_lb : (∑ i, R.unitCost i) * (weakestLink x : ℝ) ≤ ∑ i, R.unitCost i * (x i : ℝ) := by
     rw [sum_mul]
     exact sum_le_sum fun i _ =>
       mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr (inf'_le x (mem_univ i))) (hCost i)
-  simp only [CostGame.socialCost, weakestLinkGame, toCostGame, sum_add_distrib, ← sum_mul, h1]
+  simp only [CostGame.socialCost, weakestLinkGame, toCostGame, sum_add_distrib, ← sum_mul,
+    weakestLink_const]
   linarith [hSoc (weakestLink x)]
 
 omit [Nonempty ι] in
@@ -787,18 +691,22 @@ private theorem weakestLink_update_const_of_le {z a : ℝ≥0} (i : ι) (ha : a 
   refine le_antisymm ?_ (le_inf' _ _ fun k _ => ?_)
   · simpa only [weakestLink, Function.update_self] using
       inf'_le (Function.update (fun _ : ι => z) i a) (mem_univ i)
-  · by_cases hk : k = i
-    · subst hk; simp only [Function.update_self, le_rfl]
-    · simp only [Function.update_of_ne hk, ha]
+  · by_cases hk : k = i <;> simp [hk, ha]
 
 private theorem weakestLink_update_const_of_ge {z a : ℝ≥0} {i j : ι} (hj : j ≠ i) (ha : z ≤ a) :
     weakestLink (Function.update (fun _ : ι => z) i a) = z := by
   refine le_antisymm ?_ (le_inf' _ _ fun k _ => ?_)
   · simpa only [weakestLink, Function.update_of_ne hj] using
       inf'_le (Function.update (fun _ : ι => z) i a) (mem_univ j)
-  · by_cases hk : k = i
-    · subst hk; simp only [Function.update_self, ha]
-    · simp only [Function.update_of_ne hk, le_rfl]
+  · by_cases hk : k = i <;> simp [hk, ha]
+
+private theorem weakestLink_update_const_of_subsingleton {z a : ℝ≥0} {i : ι}
+    (hother : ∀ k, k = i) :
+    weakestLink (Function.update (fun _ : ι => z) i a) = a :=
+  le_antisymm
+    (by simpa only [weakestLink, Function.update_self] using
+      inf'_le (Function.update (fun _ : ι => z) i a) (mem_univ i))
+    (le_inf' _ _ fun k _ => by rw [hother k, Function.update_self])
 
 /-- **Varian's Fact 2, focal equilibrium** ([Varian2004], §3.2, p. 4): for any nonempty finite set
 of agents, the constant profile `fun _ => inf_i xBar i` is a pure Nash equilibrium of the
@@ -810,30 +718,21 @@ theorem isPureNash_weakestLinkGame_const_inf {xBar : ι → ℝ≥0}
     R.weakestLinkGame.IsPureNash (fun _ => univ.inf' univ_nonempty xBar) := by
   set z : ℝ≥0 := univ.inf' univ_nonempty xBar
   intro i a
-  have h1 : weakestLink (fun _ : ι => z) = z := by simp only [weakestLink, inf'_const]
   rcases le_or_gt a z with ha | ha
-  · simp only [weakestLinkGame, toCostGame, h1, weakestLink_update_const_of_le i ha,
+  · simp only [weakestLinkGame, toCostGame, weakestLink_const, weakestLink_update_const_of_le i ha,
       Function.update_self]
     rcases eq_or_lt_of_le ha with rfl | hlt
     · exact le_rfl
     · exact ((hOpt i).lt_of_lt_of_le hConc (hVal i) hlt (inf'_le xBar (mem_univ i))).le
-  · by_cases hother : ∃ j, j ≠ i
-    · obtain ⟨j, hj⟩ := hother
-      simp only [weakestLinkGame, toCostGame, h1, weakestLink_update_const_of_ge hj ha.le,
-        Function.update_self]
+  · rcases em (∃ j, j ≠ i) with ⟨j, hj⟩ | hother
+    · simp only [weakestLinkGame, toCostGame, weakestLink_const,
+        weakestLink_update_const_of_ge hj ha.le, Function.update_self]
       exact add_le_add_right (mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr ha.le) (hCost i)) _
     · push Not at hother
-      have hz_eq : z = xBar i := by
-        refine le_antisymm (inf'_le xBar (mem_univ i)) (le_inf' _ _ fun k _ => ?_)
-        rw [hother k]
-      have h2 : weakestLink (Function.update (fun _ : ι => z) i a) = a := by
-        refine le_antisymm ?_ (le_inf' _ _ fun k _ => ?_)
-        · simpa only [weakestLink, Function.update_self] using
-            inf'_le (Function.update (fun _ : ι => z) i a) (mem_univ i)
-        · rw [hother k, Function.update_self]
-      dsimp only [weakestLinkGame, toCostGame]
-      rw [h1, h2, Function.update_self, hz_eq]
-      exact hOpt i a
+      have hz_eq : z = xBar i :=
+        le_antisymm (inf'_le xBar (mem_univ i)) (le_inf' _ _ fun k _ => by rw [hother k])
+      simpa only [weakestLinkGame, toCostGame, weakestLink_const,
+        weakestLink_update_const_of_subsingleton hother, Function.update_self, hz_eq] using hOpt i a
 
 /-- **Varian's Fact 2, continuum characterization** ([Varian2004], §3.2, eqs. (1)–(2), p. 4): with
 at least two agents (`[Nontrivial ι]`), a profile `x` is a pure Nash equilibrium of the
@@ -847,53 +746,41 @@ theorem isPureNash_weakestLinkGame_iff [Nontrivial ι] {xBar : ι → ℝ≥0}
   refine ⟨fun hN => ?_, ?_⟩
   · set z : ℝ≥0 := weakestLink x
     obtain ⟨jMin, _, hjMin⟩ := exists_mem_eq_inf' univ_nonempty x
-    have hjMin_eq : x jMin = z := hjMin.symm
-    have hconst : ∀ i, x i = z := fun i => by
-      refine le_antisymm ?_ (inf'_le x (mem_univ i))
+    have hconst : ∀ i, x i = z := fun i => le_antisymm (by
       by_contra hlt
       have hgt : z < x i := lt_of_not_ge hlt
-      have hij : jMin ≠ i := fun h => by subst h; exact hgt.ne hjMin_eq.symm
+      have hij : jMin ≠ i := fun h => hgt.ne (h ▸ hjMin)
       have hw_upd : weakestLink (Function.update x i z) = z := by
         refine le_antisymm ?_ (le_inf' _ _ fun k _ => ?_)
-        · simpa only [weakestLink, Function.update_of_ne hij, hjMin_eq] using
+        · simpa only [weakestLink, Function.update_of_ne hij, hjMin.symm] using
             inf'_le (Function.update x i z) (mem_univ jMin)
-        · by_cases hk : k = i
-          · subst hk; simp only [Function.update_self, le_rfl]
-          · simp only [Function.update_of_ne hk]; exact inf'_le x (mem_univ k)
+        · rcases eq_or_ne i k with rfl | hk
+          · simp
+          · simpa only [Function.update_of_ne hk.symm] using inf'_le x (mem_univ k)
       have hle := hN i z
-      dsimp only [weakestLinkGame, toCostGame] at hle
-      rw [hw_upd, Function.update_self] at hle
-      have hw_self : weakestLink x = z := rfl
-      rw [hw_self] at hle
-      have hcast : (z : ℝ) < (x i : ℝ) := hgt
-      nlinarith [hCost i]
+      simp only [weakestLinkGame, toCostGame, hw_upd, Function.update_self] at hle
+      nlinarith [NNReal.coe_lt_coe.mpr hgt, hCost i]) (inf'_le x (mem_univ i))
     have hx_eq : x = fun _ => z := funext hconst
-    refine ⟨z, le_inf' _ _ fun i _ => ?_, hx_eq⟩
-    by_contra hlt
-    have hgt : xBar i < z := lt_of_not_ge hlt
-    have hw_upd : weakestLink (Function.update x i (xBar i)) = xBar i := by
-      rw [hx_eq]
-      exact weakestLink_update_const_of_le i hgt.le
-    have hle := hN i (xBar i)
-    dsimp only [weakestLinkGame, toCostGame] at hle
-    have hw_self : weakestLink x = z := rfl
-    rw [hw_self, hw_upd, Function.update_self, hconst i] at hle
-    linarith [(hOpt i).strict_lt_of_ne hConc (hVal i) hgt.ne']
-  · rintro ⟨z, hz, rfl⟩
-    intro i a
-    have h1 : weakestLink (fun _ : ι => z) = z := by simp only [weakestLink, inf'_const]
+    refine ⟨z, le_inf' _ _ fun i _ => by
+      by_contra hlt
+      have hgt : xBar i < z := lt_of_not_ge hlt
+      have hle := hN i (xBar i)
+      simp only [weakestLinkGame, toCostGame, hx_eq, weakestLink_update_const_of_le i hgt.le,
+        weakestLink_const, Function.update_self] at hle
+      linarith [(hOpt i).strict_lt_of_ne hConc (hVal i) hgt.ne'], hx_eq⟩
+  · rintro ⟨z, hz, rfl⟩ i a
     rcases le_or_gt a z with ha | ha
-    · dsimp only [weakestLinkGame, toCostGame]
-      rw [h1, weakestLink_update_const_of_le i ha, Function.update_self]
+    · simp only [weakestLinkGame, toCostGame, weakestLink_const,
+        weakestLink_update_const_of_le i ha, Function.update_self]
       rcases eq_or_lt_of_le ha with rfl | hlt
       · exact le_rfl
       · exact ((hOpt i).lt_of_lt_of_le hConc (hVal i) hlt
-          (le_trans hz (inf'_le xBar (mem_univ i)))).le
+          (hz.trans (inf'_le xBar (mem_univ i)))).le
     · obtain ⟨j, hj⟩ := exists_ne i
-      dsimp only [weakestLinkGame, toCostGame]
-      rw [h1, weakestLink_update_const_of_ge hj ha.le, Function.update_self]
-      exact add_le_add_right (mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr ha.le)
-        (hCost i).le) _
+      simp only [weakestLinkGame, toCostGame, weakestLink_const,
+        weakestLink_update_const_of_ge hj ha.le, Function.update_self]
+      exact add_le_add_right
+        (mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr ha.le) (hCost i).le) _
 
 /-- **Pareto dominance of the maximal weakest-link equilibrium** ([Varian2004], §3.2, p. 4): the
 profile `fun _ => inf_j xBar j` gives every player weakly lower cost than any other pure Nash
@@ -907,14 +794,9 @@ theorem cost_weakestLinkGame_const_inf_le_of_isPureNash [Nontrivial ι] {xBar : 
     R.weakestLinkGame.cost i (fun _ => univ.inf' univ_nonempty xBar) ≤
       R.weakestLinkGame.cost i x := by
   obtain ⟨z, hz, rfl⟩ := (R.isPureNash_weakestLinkGame_iff hConc hVal hCost hOpt x).mp hx
-  have h1 : weakestLink (fun _ : ι => univ.inf' univ_nonempty xBar) =
-      univ.inf' univ_nonempty xBar := by simp only [weakestLink, inf'_const]
-  have h2 : weakestLink (fun _ : ι => z) = z := by simp only [weakestLink, inf'_const]
-  dsimp only [weakestLinkGame, toCostGame]
-  rw [h1, h2]
-  rcases eq_or_lt_of_le hz with heq | hlt
-  · rw [heq]
-  · exact ((hOpt i).lt_of_lt_of_le hConc (hVal i) hlt (inf'_le xBar (mem_univ i))).le
+  simp only [weakestLinkGame, toCostGame, weakestLink_const]
+  rcases eq_or_lt_of_le hz with rfl | hlt
+  exacts [le_rfl, ((hOpt i).lt_of_lt_of_le hConc (hVal i) hlt (inf'_le xBar (mem_univ i))).le]
 
 /-- **Varian's Fact 7, identical-agent efficiency** ([Varian2004], §6, p. 8): when all agents share
 the same valuation `v > 0` and unit cost `c > 0`, any standalone optimum `xStar` for `(v, c)` makes
@@ -929,23 +811,14 @@ theorem identicalAgents_weakestLink_socialOpt_isPureNash {v c : ℝ} {xStar : �
       ∀ x, R.weakestLinkGame.socialCost (fun _ => xStar) ≤ R.weakestLinkGame.socialCost x := by
   have hOpt_i : ∀ i, IsStandaloneOpt R.prob (R.val i) (R.unitCost i) xStar := fun i => by
     simpa only [hVal_eq i, hCost_eq i] using hOpt
-  have hinf : univ.inf' univ_nonempty (fun _ : ι => xStar) = xStar := by simp only [inf'_const]
+  have hCost0 : ∀ i, 0 ≤ R.unitCost i := fun i => (hCost_eq i).symm ▸ hc.le
   have hNash : R.weakestLinkGame.IsPureNash (fun _ => xStar) := by
-    simpa only [hinf] using
-      R.isPureNash_weakestLinkGame_const_inf hConc
-        (fun i => by rw [hVal_eq i]; exact hv)
-        (fun i => by rw [hCost_eq i]; exact hc.le) hOpt_i
-  have hSoc : IsStandaloneOpt R.prob (∑ i, R.val i) (∑ i, R.unitCost i) xStar := by
-    intro z
-    have hVsum : ∑ i : ι, R.val i = (Fintype.card ι : ℝ) * v := by
-      simp only [hVal_eq, sum_const, card_univ, nsmul_eq_mul]
-    have hCsum : ∑ i : ι, R.unitCost i = (Fintype.card ι : ℝ) * c := by
-      simp only [hCost_eq, sum_const, card_univ, nsmul_eq_mul]
-    rw [hVsum, hCsum]
-    have hmul := mul_le_mul_of_nonneg_left (hOpt z) (Nat.cast_nonneg (Fintype.card ι))
-    linarith
-  exact ⟨hNash, R.socialCost_weakestLinkGame_const_le
-    (fun i => by rw [hCost_eq i]; exact hc.le) hSoc⟩
+    simpa only [inf'_const] using
+      R.isPureNash_weakestLinkGame_const_inf hConc (fun i => (hVal_eq i).symm ▸ hv) hCost0 hOpt_i
+  have hSoc : IsStandaloneOpt R.prob (∑ i, R.val i) (∑ i, R.unitCost i) xStar := fun z => by
+    simp only [hVal_eq, hCost_eq, sum_const, card_univ, nsmul_eq_mul]
+    linarith [mul_le_mul_of_nonneg_left (hOpt z) (Nat.cast_nonneg (Fintype.card ι))]
+  exact ⟨hNash, R.socialCost_weakestLinkGame_const_le hCost0 hSoc⟩
 
 /-- Weakest-link game under Varian's §7.2 **negligence rule** with due-care threshold `zDue`
 ([Varian2004], §7.2, pp. 10–11): an agent meeting due care (`zDue ≤ x i`) bears no external
@@ -968,49 +841,26 @@ theorem isPureNash_weakestLinkNegligenceGame_const {zOpt : ℝ≥0}
     (hSoc : IsStandaloneOpt R.prob (∑ i, R.val i) (∑ i, R.unitCost i) zOpt) :
     (R.weakestLinkNegligenceGame zOpt).IsPureNash (fun _ => zOpt) := by
   intro i a
-  have h1 : weakestLink (fun _ : ι => zOpt) = zOpt := by simp only [weakestLink, inf'_const]
   by_cases ha : zOpt ≤ a
-  · by_cases hother : ∃ j, j ≠ i
-    · obtain ⟨j, hj⟩ := hother
-      dsimp only [weakestLinkNegligenceGame]
-      simp only [le_rfl, ha, ↓reduceIte, h1, weakestLink_update_const_of_ge hj ha,
-        Function.update_self]
+  · rcases em (∃ j, j ≠ i) with ⟨j, hj⟩ | hother
+    · simp only [weakestLinkNegligenceGame, le_rfl, ha, ↓reduceIte, weakestLink_const,
+        weakestLink_update_const_of_ge hj ha, Function.update_self]
       exact add_le_add_right (mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr ha) (hCost i)) _
     · push Not at hother
-      have hVeq : ∑ j, R.val j = R.val i := by
-        rw [← add_sum_erase _ _ (mem_univ i)]
-        have h0 : ∑ j ∈ univ.erase i, R.val j = 0 :=
-          sum_eq_zero fun j hj => False.elim ((ne_of_mem_erase hj) (hother j))
-        rw [h0, add_zero]
-      have hCeq : ∑ j, R.unitCost j = R.unitCost i := by
-        rw [← add_sum_erase _ _ (mem_univ i)]
-        have h0 : ∑ j ∈ univ.erase i, R.unitCost j = 0 :=
-          sum_eq_zero fun j hj => False.elim ((ne_of_mem_erase hj) (hother j))
-        rw [h0, add_zero]
-      have h2 : weakestLink (Function.update (fun _ : ι => zOpt) i a) = a := by
-        refine le_antisymm ?_ (le_inf' _ _ fun k _ => ?_)
-        · simpa only [weakestLink, Function.update_self] using
-            inf'_le (Function.update (fun _ : ι => zOpt) i a) (mem_univ i)
-        · rw [hother k, Function.update_self]
-      dsimp only [weakestLinkNegligenceGame]
-      simp only [le_rfl, ha, ↓reduceIte, h1, h2, Function.update_self]
-      have h := hSoc a
-      rwa [hVeq, hCeq] at h
+      simp only [weakestLinkNegligenceGame, le_rfl, ha, ↓reduceIte, weakestLink_const,
+        weakestLink_update_const_of_subsingleton hother, Function.update_self]
+      simpa only [Fintype.sum_eq_single i fun j hj => (hj (hother j)).elim] using hSoc a
   · have hlt : a < zOpt := lt_of_not_ge ha
-    dsimp only [weakestLinkNegligenceGame]
-    simp only [le_rfl, ha, ↓reduceIte, h1, weakestLink_update_const_of_le i hlt.le,
-      Function.update_self]
-    have hV_le : R.val i ≤ ∑ j, R.val j := single_le_sum (fun j _ => hVal j) (mem_univ i)
-    have hfail_nonneg : 0 ≤ 1 - R.prob zOpt := sub_nonneg.mpr hProb_le_one
+    simp only [weakestLinkNegligenceGame, le_rfl, ha, ↓reduceIte, weakestLink_const,
+      weakestLink_update_const_of_le i hlt.le, Function.update_self]
+    have hV_gap := mul_le_mul_of_nonneg_right (single_le_sum (fun j _ => hVal j) (mem_univ i))
+      (sub_nonneg.mpr hProb_le_one)
     have hC_other : 0 ≤ (∑ j ∈ univ.erase i, R.unitCost j) * ((zOpt : ℝ) - (a : ℝ)) :=
       mul_nonneg (sum_nonneg fun j _ => hCost j) (sub_nonneg.mpr (NNReal.coe_le_coe.mpr hlt.le))
     have hC_split : (∑ j, R.unitCost j) * (zOpt : ℝ) - (∑ j, R.unitCost j) * (a : ℝ) =
         R.unitCost i * ((zOpt : ℝ) - (a : ℝ)) +
           (∑ j ∈ univ.erase i, R.unitCost j) * ((zOpt : ℝ) - (a : ℝ)) := by
-      rw [← add_sum_erase _ _ (mem_univ i)]
-      ring
-    have hV_gap : R.val i * (1 - R.prob zOpt) ≤ (∑ j, R.val j) * (1 - R.prob zOpt) :=
-      mul_le_mul_of_nonneg_right hV_le hfail_nonneg
+      rw [← add_sum_erase _ _ (mem_univ i)]; ring
     linarith [hSoc a]
 
 end WeakestLink
@@ -1036,14 +886,13 @@ theorem prob_totalEffort_le_of_subset_of_isPureNash [DecidableEq ι]
     {xS : S → ℝ≥0} (hxS : (R.restrict S).totalEffortGame.IsPureNash xS)
     {xT : T → ℝ≥0} (hxT : (R.restrict T).totalEffortGame.IsPureNash xT) :
     R.prob (totalEffort xS) ≤ R.prob (totalEffort xT) := by
-  have hS_eq := ((R.restrict S).isPureNash_totalEffortGame_iff hConc (fun i => hVal i)
-    (fun i => hOpt i) xS).mp hxS
-  have hT_eq := ((R.restrict T).isPureNash_totalEffortGame_iff hConc (fun i => hVal i)
-    (fun i => hOpt i) xT).mp hxT
   have hle : totalEffort xS ≤ totalEffort xT := by
-    rw [hS_eq.1, hT_eq.1]
-    refine Finset.sup_le fun i _ => ?_
-    exact Finset.le_sup (f := fun j : T => xBar j.1) (mem_univ ⟨i.1, hST i.2⟩)
+    rw [(((R.restrict S).isPureNash_totalEffortGame_iff hConc (fun i => hVal i)
+        (fun i => hOpt i) xS).mp hxS).1,
+      (((R.restrict T).isPureNash_totalEffortGame_iff hConc (fun i => hVal i)
+        (fun i => hOpt i) xT).mp hxT).1]
+    exact Finset.sup_le fun i _ =>
+      Finset.le_sup (f := fun j : T => xBar j.val) (mem_univ ⟨i.val, hST i.property⟩)
   exact hMono (totalEffort xS).coe_nonneg (totalEffort xT).coe_nonneg (NNReal.coe_le_coe.mpr hle)
 
 private theorem weakestLink_le_inf_of_isPureNash [Fintype ι] [DecidableEq ι] [Nonempty ι]
@@ -1060,13 +909,9 @@ private theorem weakestLink_le_inf_of_isPureNash [Fintype ι] [DecidableEq ι] [
     refine le_antisymm ?_ (le_inf' univ_nonempty _ fun k _ => ?_)
     · simpa only [weakestLink, Function.update_self] using
         inf'_le (Function.update x i (xBar i)) (mem_univ i)
-    · by_cases hk : k = i
-      · subst hk; simp only [Function.update_self, le_rfl]
-      · simp only [Function.update_of_ne hk]
-        exact hxi_gt.le.trans (inf'_le x (mem_univ k))
+    · by_cases hk : k = i <;> simp [hk, hxi_gt.le.trans (inf'_le x (mem_univ k))]
   have hdev := hx i (xBar i)
-  dsimp only [weakestLinkGame, toCostGame] at hdev
-  rw [hw_upd, Function.update_self] at hdev
+  simp only [weakestLinkGame, toCostGame, hw_upd, Function.update_self] at hdev
   have hstrict := (hOpt i).strict_lt_of_ne hConc (hVal i) hxi_gt.ne'
   have hc_le : R.unitCost i * (weakestLink x : ℝ) ≤ R.unitCost i * (x i : ℝ) :=
     mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr (inf'_le x (mem_univ i))) (hCost i)
@@ -1090,17 +935,15 @@ theorem prob_weakestLink_le_of_subset_of_isPureNash [DecidableEq ι]
   intro xS
   refine ⟨(R.restrict S).isPureNash_weakestLinkGame_const_inf hConc (fun i => hVal i)
     (fun i => hCost i) (fun i => hOpt i), ?_⟩
-  have hwT : weakestLink xT ≤ univ.inf' univ_nonempty (fun j : T => xBar j.1) :=
+  have hwT : weakestLink xT ≤ univ.inf' univ_nonempty (fun j : T => xBar j.val) :=
     (R.restrict T).weakestLink_le_inf_of_isPureNash hConc (fun j => hVal j) (fun j => hCost j)
       (fun j => hOpt j) hxT
-  have hinf_le : univ.inf' univ_nonempty (fun j : T => xBar j.1) ≤
-      univ.inf' univ_nonempty (fun i : S => xBar i.1) :=
+  have hinf_le : univ.inf' univ_nonempty (fun j : T => xBar j.val) ≤
+      univ.inf' univ_nonempty (fun i : S => xBar i.val) :=
     le_inf' univ_nonempty _ fun i _ =>
-      inf'_le (fun j : T => xBar j.1) (mem_univ ⟨i.1, hST i.2⟩)
-  have hwS : weakestLink xS = univ.inf' univ_nonempty (fun i : S => xBar i.1) := by
-    simp only [xS, weakestLink, inf'_const]
-  exact hMono (weakestLink xT).coe_nonneg (weakestLink xS).coe_nonneg
-    (NNReal.coe_le_coe.mpr (hwT.trans (hinf_le.trans_eq hwS.symm)))
+      inf'_le (fun j : T => xBar j.val) (mem_univ ⟨i.val, hST i.property⟩)
+  simpa only [xS, weakestLink_const] using hMono (weakestLink xT).coe_nonneg
+    (NNReal.coe_nonneg _) (NNReal.coe_le_coe.mpr (hwT.trans hinf_le))
 
 /-! ### Best-shot Nash equilibria: champion and slacker equilibria -/
 
@@ -1108,15 +951,20 @@ section BestShot
 
 variable [Fintype ι] [DecidableEq ι]
 
+private theorem bestShot_pi_single (k : ι) (v : ℝ≥0) :
+    bestShot (Pi.single k v : ι → ℝ≥0) = v := by
+  refine le_antisymm (Finset.sup_le fun j _ => ?_) ?_
+  · by_cases hj : j = k <;> simp [hj]
+  · simpa only [bestShot, Pi.single_eq_same] using le_sup (f := Pi.single k v) (mem_univ k)
+
 private theorem bestShot_update_single_ne {k i : ι} (hik : i ≠ k) (v a : ℝ≥0) :
     bestShot (Function.update (Pi.single k v : ι → ℝ≥0) i a) = max v a := by
   refine le_antisymm (Finset.sup_le fun j _ => ?_) (max_le ?_ ?_)
-  · by_cases hji : j = i
-    · subst hji; simp only [Function.update_self, le_max_right]
-    · rw [Function.update_of_ne hji]
-      by_cases hjk : j = k
-      · subst hjk; simp only [Pi.single_eq_same, le_max_left]
-      · simp only [Pi.single_eq_of_ne hjk, zero_le]
+  · rcases eq_or_ne j i with rfl | hji
+    · simp
+    · rcases eq_or_ne j k with rfl | hjk
+      · simp [hji]
+      · simp [hji, hjk]
   · simpa only [bestShot, Function.update_of_ne (Ne.symm hik), Pi.single_eq_same] using
       le_sup (f := Function.update (Pi.single k v : ι → ℝ≥0) i a) (mem_univ k)
   · simpa only [bestShot, Function.update_self] using
@@ -1135,42 +983,23 @@ theorem isPureNash_bestShotGame_single_iff {xBar : ι → ℝ≥0} {k : ι}
         R.val i * (1 - R.prob (xBar k)) ≤
           R.val i * (1 - R.prob (xBar i)) + R.unitCost i * (xBar i : ℝ) := by
   set sK : ι → ℝ≥0 := Pi.single k (xBar k)
-  have hsup_single : bestShot sK = xBar k := by
-    refine le_antisymm (Finset.sup_le fun j _ => ?_) ?_
-    · by_cases hj : j = k
-      · subst hj; simp only [sK, Pi.single_eq_same, le_rfl]
-      · simp only [sK, Pi.single_eq_of_ne hj, zero_le]
-    · simpa only [bestShot, sK, Pi.single_eq_same] using le_sup (f := sK) (mem_univ k)
+  have hsup_single : bestShot sK = xBar k := bestShot_pi_single k (xBar k)
   refine ⟨fun hN i hik => ?_, fun hFree i a => ?_⟩
   · rcases le_or_gt (xBar i) (xBar k) with hle | hgt
-    · have hP : R.prob (xBar i) ≤ R.prob (xBar k) :=
-        hMono (xBar i).coe_nonneg (xBar k).coe_nonneg hle
-      have hc0 : 0 ≤ R.unitCost i * (xBar i : ℝ) := mul_nonneg (hCost i) (xBar i).coe_nonneg
-      nlinarith [hVal i]
-    · have hmax : max (xBar k) (xBar i) = xBar i := max_eq_right hgt.le
-      have hle := hN i (xBar i)
-      dsimp only [bestShotGame, toCostGame] at hle
-      rw [hsup_single, bestShot_update_single_ne hik (xBar k) (xBar i), hmax,
-        show sK i = 0 from Pi.single_eq_of_ne hik _, NNReal.coe_zero, mul_zero, add_zero,
-        Function.update_self] at hle
-      exact hle
+    · nlinarith [hVal i, hMono (xBar i).coe_nonneg (xBar k).coe_nonneg hle,
+        mul_nonneg (hCost i) (xBar i).coe_nonneg]
+    · simpa only [bestShotGame, toCostGame, hsup_single,
+        bestShot_update_single_ne hik (xBar k) (xBar i), max_eq_right hgt.le, sK,
+        Pi.single_eq_of_ne hik, NNReal.coe_zero, mul_zero, add_zero, Function.update_self] using
+        hN i (xBar i)
   · by_cases hik : i = k
     · subst hik
-      have hsup_upd : bestShot (Function.update sK i a) = a := by
-        refine le_antisymm (Finset.sup_le fun j _ => ?_) ?_
-        · by_cases hji : j = i
-          · subst hji; simp only [Function.update_self, le_rfl]
-          · simp only [Function.update_of_ne hji, sK, Pi.single_eq_of_ne hji, zero_le]
-        · simpa only [bestShot, Function.update_self] using
-            le_sup (f := Function.update sK i a) (mem_univ i)
-      dsimp only [bestShotGame, toCostGame]
-      rw [hsup_single, hsup_upd, show sK i = xBar i by simp only [sK, Pi.single_eq_same],
-        Function.update_self]
-      exact hOpt i a
-    · dsimp only [bestShotGame, toCostGame]
-      rw [hsup_single, bestShot_update_single_ne hik (xBar k) a,
-        show sK i = 0 from Pi.single_eq_of_ne hik _, NNReal.coe_zero, mul_zero, add_zero,
-        Function.update_self]
+      have hupd : Function.update sK i a = Pi.single i a :=
+        funext fun j => by by_cases hj : j = i <;> simp [sK, hj]
+      simpa only [bestShotGame, toCostGame, hsup_single, hupd, bestShot_pi_single, sK,
+        Pi.single_eq_same] using hOpt i a
+    · simp only [bestShotGame, toCostGame, hsup_single, bestShot_update_single_ne hik (xBar k) a,
+        sK, Pi.single_eq_of_ne hik, NNReal.coe_zero, mul_zero, add_zero, Function.update_self]
       rcases le_or_gt a (xBar k) with ha | ha
       · rw [max_eq_left ha]
         exact le_add_of_nonneg_right (mul_nonneg (hCost i) a.coe_nonneg)
@@ -1187,11 +1016,9 @@ theorem isPureNash_bestShotGame_champion {xBar : ι → ℝ≥0} {iStar : ι}
     (hMax : ∀ i, xBar i ≤ xBar iStar) :
     R.bestShotGame.IsPureNash (Pi.single iStar (xBar iStar)) := by
   rw [R.isPureNash_bestShotGame_single_iff hMono hVal hCost hOpt]
-  intro i _
-  have hP : R.prob (xBar i) ≤ R.prob (xBar iStar) :=
-    hMono (xBar i).coe_nonneg (xBar iStar).coe_nonneg (hMax i)
-  have hc0 : 0 ≤ R.unitCost i * (xBar i : ℝ) := mul_nonneg (hCost i) (xBar i).coe_nonneg
-  nlinarith [hVal i]
+  exact fun i _ => by
+    nlinarith [hVal i, hMono (xBar i).coe_nonneg (xBar iStar).coe_nonneg (hMax i),
+      mul_nonneg (hCost i) (xBar i).coe_nonneg]
 
 /-- **Single-contributor support of nonzero best-shot pure Nash equilibria** ([Varian2004], §3.3,
 pp. 4–5): every pure Nash equilibrium `x` of `R.bestShotGame` with `bestShot x > 0` concentrates
@@ -1209,33 +1036,25 @@ theorem exists_eq_single_of_isPureNash_bestShotGame [Nonempty ι] {xBar : ι →
     have hj_pos : 0 < x j := pos_iff_ne_zero.mpr hj_ne
     have hsup_upd : bestShot (Function.update x j 0) = bestShot x := by
       refine le_antisymm (Finset.sup_le fun m _ => ?_) ?_
-      · by_cases hmj : m = j
-        · subst hmj; simp only [Function.update_self, zero_le]
-        · simp only [Function.update_of_ne hmj]; exact le_sup (mem_univ m)
+      · by_cases hmj : m = j <;> simp [hmj, le_sup (mem_univ m)]
       · simpa only [bestShot, Function.update_of_ne (Ne.symm hjk), hx_k] using
           le_sup (f := Function.update x j 0) (mem_univ k)
     have hle := hx j 0
-    dsimp only [bestShotGame, toCostGame] at hle
-    rw [hsup_upd, Function.update_self, NNReal.coe_zero, mul_zero, add_zero] at hle
-    have hcast : 0 < (x j : ℝ) := hj_pos
-    nlinarith [hCost j]
+    simp only [bestShotGame, toCostGame, hsup_upd, Function.update_self, NNReal.coe_zero,
+      mul_zero, add_zero] at hle
+    nlinarith [NNReal.coe_pos.mpr hj_pos, hCost j]
   have hk_opt : x k = xBar k := by
     by_contra hne
-    have hsup_upd : bestShot (Function.update x k (xBar k)) = xBar k := by
-      refine le_antisymm (Finset.sup_le fun m _ => ?_) ?_
-      · by_cases hmk : m = k
-        · subst hmk; simp only [Function.update_self, le_rfl]
-        · simp only [Function.update_of_ne hmk, hzero m hmk, zero_le]
-      · simpa only [bestShot, Function.update_self] using
-          le_sup (f := Function.update x k (xBar k)) (mem_univ k)
+    have hupd : Function.update x k (xBar k) = Pi.single k (xBar k) :=
+      funext fun m => by by_cases hm : m = k <;> simp [hm, hzero m]
     have hle := hx k (xBar k)
-    dsimp only [bestShotGame, toCostGame] at hle
-    rw [← hx_k, hsup_upd, Function.update_self] at hle
+    simp only [bestShotGame, toCostGame, ← hx_k, hupd, bestShot_pi_single,
+      Pi.single_eq_same] at hle
     linarith [(hOpt k).strict_lt_of_ne hConc (hVal k) hne]
   refine ⟨k, funext fun j => ?_⟩
-  by_cases hjk : j = k
-  · subst hjk; simpa only [Pi.single_eq_same] using hk_opt
-  · rw [Pi.single_eq_of_ne hjk, hzero j hjk]
+  rcases eq_or_ne k j with rfl | hjk
+  · simpa only [Pi.single_eq_same] using hk_opt
+  · rw [Pi.single_eq_of_ne hjk.symm, hzero j hjk.symm]
 
 end BestShot
 
@@ -1262,28 +1081,22 @@ theorem expected_socialCost_le_of_isCoarseCorrelatedEquilibrium [Nonempty ι]
     σ.weights.sum (fun s w => w * (R.toCostGame agg).socialCost s) ≤
       ((∑ i, R.unitCost i) / cMin) * (R.toCostGame agg).socialCost x' := by
   set X' : ℝ≥0 := agg x'
-  have hdev_pt : ∀ (s : ι → ℝ≥0) (i : ι),
-      (R.toCostGame agg).cost i (Function.update s i X') ≤
-        R.val i * (1 - R.prob X') + R.unitCost i * (X' : ℝ) := fun s i => by
-    have hge : X' ≤ agg (Function.update s i X') := by
-      simpa only [Function.update_self] using hAgg_ge (Function.update s i X') i
-    have hP : R.prob X' ≤ R.prob (agg (Function.update s i X')) :=
-      hMono X'.coe_nonneg (agg (Function.update s i X')).coe_nonneg hge
-    simp only [toCostGame, Function.update_self]
-    nlinarith [hVal i]
-  have htot : ∑ s ∈ σ.weights.support, σ.weights s = 1 := σ.total
   have hsum_i : ∀ i : ι,
       σ.weights.sum (fun s w => w * (R.toCostGame agg).cost i s) ≤
-        R.val i * (1 - R.prob X') + R.unitCost i * (X' : ℝ) := fun i => by
+        R.val i * (1 - R.prob X') + R.unitCost i * (X' : ℝ) := fun i =>
     calc σ.weights.sum (fun s w => w * (R.toCostGame agg).cost i s)
         ≤ σ.weights.sum (fun s w => w * (R.toCostGame agg).cost i (Function.update s i X')) :=
           hσ i X'
       _ ≤ σ.weights.sum (fun _ w => w * (R.val i * (1 - R.prob X') + R.unitCost i * (X' : ℝ))) := by
           simp only [Finsupp.sum]
-          exact sum_le_sum fun s _ =>
-            mul_le_mul_of_nonneg_left (hdev_pt s i) (Convexity.StdSimplex.weights_nonneg s)
+          exact sum_le_sum fun s _ => mul_le_mul_of_nonneg_left (by
+            have hge : X' ≤ agg (Function.update s i X') := by
+              simpa only [Function.update_self] using hAgg_ge (Function.update s i X') i
+            have hP := hMono X'.coe_nonneg (agg (Function.update s i X')).coe_nonneg hge
+            simp only [toCostGame, Function.update_self]
+            nlinarith [hVal i]) (Convexity.StdSimplex.weights_nonneg s)
       _ = R.val i * (1 - R.prob X') + R.unitCost i * (X' : ℝ) := by
-          rw [Finsupp.sum, ← sum_mul, htot, one_mul]
+          rw [← Finsupp.sum_mul, σ.total, one_mul]
   have hExp : σ.weights.sum (fun s w => w * (R.toCostGame agg).socialCost s) ≤
       (∑ i, R.val i) * (1 - R.prob X') + (∑ i, R.unitCost i) * (X' : ℝ) := by
     calc σ.weights.sum (fun s w => w * (R.toCostGame agg).socialCost s)
@@ -1292,30 +1105,25 @@ theorem expected_socialCost_le_of_isCoarseCorrelatedEquilibrium [Nonempty ι]
           exact sum_comm
       _ ≤ ∑ i, (R.val i * (1 - R.prob X') + R.unitCost i * (X' : ℝ)) :=
           sum_le_sum fun i _ => hsum_i i
-      _ = (∑ i, R.val i) * (1 - R.prob X') + (∑ i, R.unitCost i) * (X' : ℝ) := by
-          rw [sum_add_distrib, ← sum_mul, ← sum_mul]
+      _ = _ := by rw [sum_add_distrib, ← sum_mul, ← sum_mul]
   obtain ⟨i₀⟩ := ‹Nonempty ι›
-  have hsum_cost_ge : cMin ≤ ∑ i, R.unitCost i := by
-    rw [← add_sum_erase _ _ (mem_univ i₀)]
-    have hother : 0 ≤ ∑ i ∈ univ.erase i₀, R.unitCost i :=
-      sum_nonneg fun j _ => le_trans hMin_pos.le (hMin_le j)
-    linarith [hMin_le i₀]
+  have hsum_cost_ge : cMin ≤ ∑ i, R.unitCost i :=
+    (hMin_le i₀).trans (single_le_sum (fun j _ => hMin_pos.le.trans (hMin_le j)) (mem_univ i₀))
   have hratio_ge_one : 1 ≤ (∑ i, R.unitCost i) / cMin := (one_le_div hMin_pos).mpr hsum_cost_ge
   have hfail_nonneg : 0 ≤ (∑ i, R.val i) * (1 - R.prob X') :=
     mul_nonneg (sum_nonneg fun i _ => hVal i) (sub_nonneg.mpr (hProb_le_one X'))
   have hcost_scaled : (∑ i, R.unitCost i) * (X' : ℝ) ≤
-      ((∑ i, R.unitCost i) / cMin) * ∑ j, R.unitCost j * (x' j : ℝ) := by
-    have hsum_nonneg : 0 ≤ ∑ i, R.unitCost i := le_trans hMin_pos.le hsum_cost_ge
+      ((∑ i, R.unitCost i) / cMin) * ∑ j, R.unitCost j * (x' j : ℝ) :=
     calc (∑ i, R.unitCost i) * (X' : ℝ)
         = ((∑ i, R.unitCost i) / cMin) * (cMin * (X' : ℝ)) := by
             field_simp [hMin_pos.ne']
       _ ≤ ((∑ i, R.unitCost i) / cMin) * ∑ j, R.unitCost j * (x' j : ℝ) :=
-            mul_le_mul_of_nonneg_left (hAgg_cost x') (div_nonneg hsum_nonneg hMin_pos.le)
+          mul_le_mul_of_nonneg_left (hAgg_cost x')
+            (div_nonneg (hMin_pos.le.trans hsum_cost_ge) hMin_pos.le)
   have hsoc_x' : (R.toCostGame agg).socialCost x' =
       (∑ i, R.val i) * (1 - R.prob X') + ∑ j, R.unitCost j * (x' j : ℝ) := by
     simp only [CostGame.socialCost, toCostGame, sum_add_distrib, ← sum_mul, X']
-  rw [hsoc_x']
-  nlinarith
+  rw [hsoc_x']; nlinarith
 
 /-- **Pure-Nash `|ι|` Price of Anarchy for identical-cost total-effort games** (original): when
 every agent has `0 ≤ val i`, `unitCost i = c > 0`, and `prob` is nondecreasing with `prob ≤ 1`,
@@ -1326,15 +1134,12 @@ theorem socialCost_totalEffortGame_le_card_mul [Nonempty ι] {c : ℝ}
     (hc : 0 < c) (hCost_eq : ∀ i, R.unitCost i = c)
     {x : ι → ℝ≥0} (hx : R.totalEffortGame.IsPureNash x) (x' : ι → ℝ≥0) :
     R.totalEffortGame.socialCost x ≤ (Fintype.card ι : ℝ) * R.totalEffortGame.socialCost x' := by
-  have hCCE := hx.isCoarseCorrelatedEquilibrium
-  have h := R.expected_socialCost_le_of_isCoarseCorrelatedEquilibrium hVal hMono hProb_le_one hc
-    (fun i => (hCost_eq i).ge)
-    (fun s i => single_le_sum (fun _ _ => zero_le) (mem_univ i))
-    (fun y => by simp only [NNReal.coe_sum, hCost_eq, mul_sum, le_rfl])
-    hCCE x'
-  simp only [Convexity.StdSimplex.weights_single, Finsupp.sum_single_index, zero_mul, one_mul,
-    hCost_eq, sum_const, card_univ, nsmul_eq_mul, mul_div_cancel_right₀ _ hc.ne'] at h
-  exact h
+  simpa only [Convexity.StdSimplex.weights_single, Finsupp.sum_single_index, zero_mul, one_mul,
+    hCost_eq, sum_const, card_univ, nsmul_eq_mul, mul_div_cancel_right₀ _ hc.ne'] using
+    R.expected_socialCost_le_of_isCoarseCorrelatedEquilibrium hVal hMono hProb_le_one hc
+      (fun i => (hCost_eq i).ge) (fun s i => single_le_sum (fun _ _ => zero_le) (mem_univ i))
+      (fun y => by simp only [NNReal.coe_sum, hCost_eq, mul_sum, le_rfl])
+      hx.isCoarseCorrelatedEquilibrium x'
 
 /-- **Pure-Nash `|ι|` Price of Anarchy for identical-cost best-shot games** (original): when every
 agent has `0 ≤ val i`, `unitCost i = c > 0`, and `prob` is nondecreasing with `prob ≤ 1`, every pure
@@ -1345,19 +1150,16 @@ theorem socialCost_bestShotGame_le_card_mul [Nonempty ι] {c : ℝ}
     (hc : 0 < c) (hCost_eq : ∀ i, R.unitCost i = c)
     {x : ι → ℝ≥0} (hx : R.bestShotGame.IsPureNash x) (x' : ι → ℝ≥0) :
     R.bestShotGame.socialCost x ≤ (Fintype.card ι : ℝ) * R.bestShotGame.socialCost x' := by
-  have hCCE := hx.isCoarseCorrelatedEquilibrium
-  have h := R.expected_socialCost_le_of_isCoarseCorrelatedEquilibrium hVal hMono hProb_le_one hc
-    (fun i => (hCost_eq i).ge)
-    (fun s i => le_sup (mem_univ i))
-    (fun y => by
-      obtain ⟨j, _, hj⟩ := exists_mem_eq_sup univ univ_nonempty y
-      rw [hj]
-      simp only [hCost_eq]
-      exact single_le_sum (fun k _ => mul_nonneg hc.le (y k).coe_nonneg) (mem_univ j))
-    hCCE x'
-  simp only [Convexity.StdSimplex.weights_single, Finsupp.sum_single_index, zero_mul, one_mul,
-    hCost_eq, sum_const, card_univ, nsmul_eq_mul, mul_div_cancel_right₀ _ hc.ne'] at h
-  exact h
+  simpa only [Convexity.StdSimplex.weights_single, Finsupp.sum_single_index, zero_mul, one_mul,
+    hCost_eq, sum_const, card_univ, nsmul_eq_mul, mul_div_cancel_right₀ _ hc.ne'] using
+    R.expected_socialCost_le_of_isCoarseCorrelatedEquilibrium hVal hMono hProb_le_one hc
+      (fun i => (hCost_eq i).ge) (fun s i => le_sup (mem_univ i))
+      (fun y => by
+        obtain ⟨j, _, hj⟩ := exists_mem_eq_sup univ univ_nonempty y
+        rw [hj]
+        simp only [hCost_eq]
+        exact single_le_sum (fun k _ => mul_nonneg hc.le (y k).coe_nonneg) (mem_univ j))
+      hx.isCoarseCorrelatedEquilibrium x'
 
 end PriceOfAnarchy
 
@@ -1377,98 +1179,51 @@ theorem exists_totalEffortGame_socialCost_gt_mul {n : ℕ} (hn : 0 < n) {β : �
   have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
   set ε : ℝ := if β ≤ 0 then 1 else ((n : ℝ) - β) / (2 * β)
   have hε : 0 < ε := by
-    by_cases h0 : β ≤ 0
-    · simp only [ε, h0, ↓reduceIte, zero_lt_one]
-    · have hb : 0 < β := lt_of_not_ge h0
-      simp only [ε, h0, ↓reduceIte]
-      exact div_pos (sub_pos.mpr hβ) (by positivity)
-  let R : SystemReliabilitySpec (Fin n) := {
-    val := fun _ => 1
-    unitCost := fun _ => 1 + ε
-    prob := fun z => min z 1
-  }
-  have hConc : ConcaveOn ℝ (Set.Ici 0) R.prob :=
-    (concaveOn_id (convex_Ici 0)).inf (concaveOn_const 1 (convex_Ici 0))
-  have hMono : MonotoneOn R.prob (Set.Ici 0) := fun _ _ _ _ hab => min_le_min_right 1 hab
-  have hNash0 : R.totalEffortGame.IsPureNash 0 := by
-    intro i a
-    have h1 : totalEffort (0 : Fin n → ℝ≥0) = 0 := by
-      simp only [totalEffort, Pi.zero_apply, sum_const_zero]
-    have h2 : totalEffort (Function.update (0 : Fin n → ℝ≥0) i a) = a := by
-      simp only [totalEffort]
-      rw [← add_sum_erase _ _ (mem_univ i), Function.update_self]
-      have h0 : ∑ j ∈ univ.erase i, Function.update (0 : Fin n → ℝ≥0) i a j = 0 :=
-        sum_eq_zero fun j hj => by rw [Function.update_of_ne (ne_of_mem_erase hj), Pi.zero_apply]
-      rw [h0, add_zero]
-    simp only [SystemReliabilitySpec.totalEffortGame, SystemReliabilitySpec.toCostGame, R, h1, h2,
-      Pi.zero_apply, NNReal.coe_zero, min_eq_left zero_le_one, sub_zero, mul_zero, add_zero,
-      Function.update_self, one_mul]
-    have hmin_le : min (a : ℝ) 1 ≤ (a : ℝ) := min_le_left _ _
-    have ha0 : 0 ≤ (a : ℝ) := a.coe_nonneg
-    nlinarith
-  have hUnique : ∀ y : Fin n → ℝ≥0, R.totalEffortGame.IsPureNash y → y = 0 := fun y hy => by
-    refine funext fun i => ?_
-    by_contra hyi
-    have hyi_pos : 0 < (y i : ℝ) := NNReal.coe_pos.mpr (pos_iff_ne_zero.mpr hyi)
-    have hle := hy i 0
-    have htot_y : (totalEffort y : ℝ) = ((∑ j ∈ univ.erase i, y j : ℝ≥0) : ℝ) + (y i : ℝ) := by
-      have : totalEffort y = ∑ j ∈ univ.erase i, y j + y i := by
-        simp only [totalEffort]
-        rw [← add_sum_erase _ _ (mem_univ i), add_comm]
-      rw [this, NNReal.coe_add]
-    have htot_upd :
-        (totalEffort (Function.update y i 0) : ℝ) = ((∑ j ∈ univ.erase i, y j : ℝ≥0) : ℝ) := by
-      have : totalEffort (Function.update y i 0) = ∑ j ∈ univ.erase i, y j := by
-        simp only [totalEffort]
-        rw [← add_sum_erase _ _ (mem_univ i), Function.update_self, zero_add]
-        exact sum_congr rfl fun j hj => Function.update_of_ne (ne_of_mem_erase hj) _ _
-      rw [this]
+    dsimp only [ε]
+    split_ifs with h0
+    exacts [zero_lt_one, div_pos (sub_pos.mpr hβ) (by linarith)]
+  let R : SystemReliabilitySpec (Fin n) :=
+    { val := fun _ => 1, unitCost := fun _ => 1 + ε, prob := fun z => min z 1 }
+  have hNash0 : R.totalEffortGame.IsPureNash 0 := fun i a => by
     simp only [SystemReliabilitySpec.totalEffortGame, SystemReliabilitySpec.toCostGame, R,
-      htot_y, htot_upd, one_mul, Function.update_self, NNReal.coe_zero, mul_zero, add_zero] at hle
-    set Xm : ℝ := ((∑ j ∈ univ.erase i, y j : ℝ≥0) : ℝ)
-    have hgap : min (Xm + (y i : ℝ)) 1 - min Xm 1 ≤ (y i : ℝ) := by
-      rcases le_total (Xm + (y i : ℝ)) 1 with h1 | h1
-      · rw [min_eq_left h1, min_eq_left (by linarith)]
-        linarith
-      · rw [min_eq_right h1]
-        rcases le_total Xm 1 with h2 | h2
-        · rw [min_eq_left h2]; linarith
-        · rw [min_eq_right h2]; linarith
-    nlinarith
-  let i₀ : Fin n := ⟨0, hn⟩
-  let x' : Fin n → ℝ≥0 := Pi.single i₀ 1
+      SystemReliabilitySpec.totalEffort_update_aux, totalEffort, Pi.zero_apply, sum_const_zero,
+      zero_add, NNReal.coe_zero, min_eq_left zero_le_one, sub_zero, mul_zero, add_zero,
+      Function.update_self, one_mul]
+    nlinarith [min_le_left (a : ℝ) 1, a.coe_nonneg]
+  have hUnique : ∀ y : Fin n → ℝ≥0, R.totalEffortGame.IsPureNash y → y = 0 := fun y hy =>
+    funext fun i => by
+      by_contra hyi
+      have hyi_pos : 0 < (y i : ℝ) := NNReal.coe_pos.mpr (pos_iff_ne_zero.mpr hyi)
+      have hle := hy i 0
+      simp only [SystemReliabilitySpec.totalEffortGame, SystemReliabilitySpec.toCostGame, R,
+        SystemReliabilitySpec.totalEffort_eq_erase_add y i, NNReal.coe_add,
+        SystemReliabilitySpec.totalEffort_update_aux, add_zero, one_mul, Function.update_self,
+        NNReal.coe_zero, mul_zero] at hle
+      set Xm : ℝ := ((∑ j ∈ univ.erase i, y j : ℝ≥0) : ℝ)
+      have hgap : min (Xm + (y i : ℝ)) 1 - min Xm 1 ≤ (y i : ℝ) := by
+        rcases le_total Xm 1 with hX | hX
+        · rw [min_eq_left hX]; linarith [min_le_left (Xm + (y i : ℝ)) 1]
+        · rw [min_eq_right hX, min_eq_right (by linarith)]; linarith
+      nlinarith
+  let x' : Fin n → ℝ≥0 := Pi.single ⟨0, hn⟩ 1
   have hsoc0 : R.totalEffortGame.socialCost 0 = (n : ℝ) := by
-    have h1 : totalEffort (0 : Fin n → ℝ≥0) = 0 := by
-      simp only [totalEffort, Pi.zero_apply, sum_const_zero]
-    simp only [CostGame.socialCost, SystemReliabilitySpec.totalEffortGame,
-      SystemReliabilitySpec.toCostGame, R, h1, Pi.zero_apply, NNReal.coe_zero,
-      min_eq_left zero_le_one, sub_zero, mul_one, mul_zero, add_zero, sum_const, card_univ,
-      Fintype.card_fin, nsmul_eq_mul]
+    simp [CostGame.socialCost, SystemReliabilitySpec.totalEffortGame,
+      SystemReliabilitySpec.toCostGame, R]
   have hsoc' : R.totalEffortGame.socialCost x' = 1 + ε := by
-    have h1 : totalEffort x' = 1 := by
-      dsimp only [totalEffort, x']
-      rw [Fintype.sum_eq_single i₀ fun j hj => Pi.single_eq_of_ne (M := fun _ => ℝ≥0) hj 1,
-        Pi.single_eq_same]
-    have hsum_c : ∑ i : Fin n, (1 + ε) * (x' i : ℝ) = 1 + ε := by
-      rw [Fintype.sum_eq_single i₀ fun j hj => by
-        simp only [x', Pi.single_eq_of_ne hj, NNReal.coe_zero, mul_zero]]
-      simp only [x', Pi.single_eq_same, NNReal.coe_one, mul_one]
-    simp only [CostGame.socialCost, SystemReliabilitySpec.totalEffortGame,
-      SystemReliabilitySpec.toCostGame, R, h1, NNReal.coe_one, min_self, sub_self, mul_zero,
-      zero_add, hsum_c]
-  refine ⟨R, 0, x', fun _ => zero_lt_one, fun _ => rfl, by linarith, hConc, hMono,
-    fun z => min_le_right _ _, hNash0, hUnique, ?_⟩
+    simpa only [CostGame.socialCost, SystemReliabilitySpec.totalEffortGame,
+      SystemReliabilitySpec.toCostGame, totalEffort, R, x',
+      SystemReliabilitySpec.sum_pi_single_nnreal, NNReal.coe_one, min_self, sub_self, mul_zero,
+      zero_add, mul_one] using
+      SystemReliabilitySpec.sum_mul_pi_single (fun _ : Fin n => 1 + ε) ⟨0, hn⟩ (1 : ℝ≥0)
+  refine ⟨R, 0, x', fun _ => zero_lt_one, fun _ => rfl, by linarith,
+    (concaveOn_id (convex_Ici 0)).inf (concaveOn_const 1 (convex_Ici 0)),
+    fun _ _ _ _ hab => min_le_min_right 1 hab, fun _ => min_le_right _ _, hNash0, hUnique, ?_⟩
   rw [hsoc0, hsoc']
   by_cases h0 : β ≤ 0
-  · have hpos1 : 0 < 1 + ε := by linarith
-    have hnp : β * (1 + ε) ≤ 0 := mul_nonpos_of_nonpos_of_nonneg h0 hpos1.le
-    linarith
+  · nlinarith
   · have hb : 0 < β := lt_of_not_ge h0
-    have hε_eq : ε = ((n : ℝ) - β) / (2 * β) := by simp only [ε, h0, ↓reduceIte]
-    rw [hε_eq]
-    have : β * (1 + ((n : ℝ) - β) / (2 * β)) = (β + (n : ℝ)) / 2 := by
-      field_simp [hb.ne']
-      ring
+    simp only [ε, h0, ↓reduceIte]
+    field_simp [hb.ne']
     linarith
 
 end Cslib.GameTheory

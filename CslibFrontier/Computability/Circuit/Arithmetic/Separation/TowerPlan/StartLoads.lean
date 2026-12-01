@@ -42,6 +42,8 @@ most `Uu` times, which bounds the loads after the start (`load_start_le`).
 * `Relay.of_target_eq_relay_middle`: the channels that give units to the way of an edge.
 * `batchSize_le`, `moveCount_start_le`: the batches and the relays of their routes.
 * `moveCount_middle_le`, `relayAlive_middle_le`: the relays of the way of an edge.
+* `relayAlive_inner_le`, `relayAlive_final_le`: the inner relays of an edge, and the relays after
+  the last stage.
 * `load_start_le`: the loads after the start.
 
 ## References
@@ -118,7 +120,7 @@ theorem load_eq_relay {τ : Target T m A}
   simp [load_eq_sum, hτ]
 
 /-- A load that the relays give through one channel only. -/
-private theorem load_le_relayAlive {τ : Target T m A}
+theorem load_le_relayAlive {τ : Target T m A}
     (hτ : ∀ (l : VertexMove FL) c, (Move.vertex l : Move R ch FL).target c ≠ τ)
     (y : Relay T m A) (dy : Bool) (hy : ∀ x d, x.target R ch d = τ →
       relayAlive lhat n o x d ≠ 0 → x = y ∧ d = dy) :
@@ -145,13 +147,18 @@ theorem moveCount_relay_le (x : Relay T m A) (hx : x.Occurs R ch) :
   rw [moveCount_eq, countOfLoad]
   split_ifs <;> omega
 
+/-- A bound for the units of a relay, if it is a move of the plan, bounds its channels. -/
+private theorem relayAlive_le_of_moveCount_le {x : Relay T m A} {M : ℕ}
+    (hM : ∀ hx : x.Occurs R ch, moveCount lhat n o (.relay x hx) ≤ M) (d : Bool) :
+    relayAlive lhat n o x d ≤ M := by
+  by_cases hx : x.Occurs R ch
+  · exact (relayAlive_of_occurs hx d).trans_le ((alive_le_moveCount x hx d).trans (hM hx))
+  · exact (relayAlive_of_not_occurs hx d).trans_le (Nat.zero_le _)
+
 /-- A channel of a relay carries at most the load of the input of the relay. -/
 private theorem relayAlive_le_load (x : Relay T m A) (d : Bool) :
-    relayAlive lhat n o x d ≤ load lhat n o x.input := by
-  by_cases hx : x.Occurs R ch
-  · exact (relayAlive_of_occurs hx d).trans_le
-      ((alive_le_moveCount x hx d).trans (moveCount_relay_le x hx))
-  · exact (relayAlive_of_not_occurs hx d).trans_le (Nat.zero_le _)
+    relayAlive lhat n o x d ≤ load lhat n o x.input :=
+  relayAlive_le_of_moveCount_le (moveCount_relay_le x) d
 
 /-- The units on a step of a route are done or lie on an edge of the level `0`. -/
 @[simp]
@@ -186,7 +193,7 @@ private theorem stepTarget_eq_edge {c c' γ : T.X 0} {s : ℕ} {e : T.Ed 0} :
 route. -/
 private theorem Relay.of_target_eq_relay_start {x : Relay T m A} {d : Bool} {a c : Fin A}
     {γ : T.X 0} {s : Fin (2 * m)} (hx : x.target R ch d = .relay (.start a c γ s)) :
-    ∃ s' : Fin (2 * m), x = .start a c γ s' ∧ d = true ∧ s.1 = s'.1 + 1 := by
+    ∃ s' : Fin (2 * m), x = .start a c γ s' ∧ d = true ∧ s.val = s'.val + 1 := by
   rcases x with ⟨a', c', γ', s'⟩ | ⟨j', i', e'⟩ | ⟨j', e', s'⟩ | e' <;> cases d <;>
     (try fin_cases s') <;> simp only [Relay.target] at hx <;> (try split_ifs at hx) <;>
     first | (cases hx; exact ⟨_, rfl, rfl, rfl⟩) | simp_all
@@ -217,8 +224,8 @@ the channel `true` of the last relay, on step `s + 1`. -/
 private theorem Relay.start_target_eq_edge {a c : Fin A} {γ : T.X 0} {s : Fin (2 * m)}
     {d : Bool} {e : T.Ed 0}
     (h : (Relay.start a c γ s : Relay T m A).target R ch d = .edge 0 e) :
-    (R.path (ch a) (ch c) γ)[s.1 + d.toNat]? = some e ∧
-      (d = true → R.pl (ch a) (ch c) γ ≤ s.1 + 2) := by
+    (R.path (ch a) (ch c) γ)[s.val + d.toNat]? = some e ∧
+      (d = true → R.pl (ch a) (ch c) γ ≤ s.val + 2) := by
   have := (R.pl_le (ch a) (ch c) γ).trans (R.length_path (ch a) (ch c) γ)
   cases d
   · exact ⟨stepTarget_eq_edge.1 h, nofun⟩
@@ -290,8 +297,8 @@ theorem initialLoad_eq_zero {τ : Target T m A} (hd : τ ≠ .done) (hτ : 2 * m
 private theorem load_relay_start_le (a c : Fin A) (γ : T.X 0) (s : Fin (2 * m)) :
     load lhat n o (.relay (.start a c γ s)) ≤ batchSize ch lhat n a c γ := by
   have hinit {s : Fin (2 * m)} : initialLoad R ch lhat n (.relay (.start a c γ s)) ≤
-      if s.1 = 0 then batchSize ch lhat n a c γ else 0 := by
-    refine (initialLoad_le (fun a' c' γ' => a' = a ∧ c' = c ∧ γ' = γ ∧ s.1 = 0)
+      if s.val = 0 then batchSize ch lhat n a c γ else 0 := by
+    refine (initialLoad_le (fun a' c' γ' => a' = a ∧ c' = c ∧ γ' = γ ∧ s.val = 0)
       fun a' c' k hk => ?_).trans ?_
     · unfold initialTarget at hk
       split_ifs at hk
@@ -336,15 +343,13 @@ theorem moveCount_middle_le {j : Fin J} {e : T.Ed j} {s : Fin 4}
   set M := if T.IsChosenType (edgeLoads (load lhat n o) j) (T.ty e) then
     load lhat n o (.edge j.castSucc e) else 0
   have hA {s : Fin 4} (hs : ∀ hx, moveCount lhat n o (.relay (.middle j e s) hx) ≤ M)
-      (d : Bool) : relayAlive lhat n o (.middle j e s) d ≤ M := by
-    by_cases hx : (Relay.middle j e s).Occurs R ch
-    · exact (relayAlive_of_occurs hx d).trans_le ((alive_le_moveCount _ hx d).trans (hs hx))
-    · exact (relayAlive_of_not_occurs hx d).trans_le (Nat.zero_le _)
+      (d : Bool) : relayAlive lhat n o (.middle j e s) d ≤ M :=
+    relayAlive_le_of_moveCount_le hs d
   have hstep {s : Fin 4} (hs : s ≠ 0) (s' : Fin 4) (hs' : ∀ x d, x.target R ch d =
       .relay (.middle j e s) → relayAlive lhat n o x d ≠ 0 → x = .middle j e s' ∧ d = true)
       (hM : relayAlive lhat n o (.middle j e s') true ≤ M) (hx) :
       moveCount lhat n o (.relay (.middle j e s) hx) ≤ M := by
-    have hs0 : 0 < s.1 := Fin.pos_iff_ne_zero.2 hs
+    have hs0 : 0 < s.val := Fin.pos_iff_ne_zero.2 hs
     refine (moveCount_relay_le _ hx).trans ?_
     rw [Relay.input, ite_eq_right hs]
     refine (load_le_relayAlive (fun _ _ => by simp [Move.target]) _ _ hs').trans ?_
@@ -376,13 +381,25 @@ theorem moveCount_middle_le {j : Fin J} {e : T.Ed j} {s : Fin 4}
 none if the type of the edge is not the chosen one. -/
 theorem relayAlive_middle_le (j : Fin J) (e : T.Ed j) (s : Fin 4) (d : Bool) :
     relayAlive lhat n o (.middle j e s) d ≤
-      if T.IsChosenType (edgeLoads (load lhat n o) j) (T.ty e) then
-        load lhat n o (.edge j.castSucc e)
+      if T.IsChosenType (edgeLoads (load lhat n o) j) (T.ty e) then edgeLoads (load lhat n o) j e
       else 0 := by
-  by_cases hx : (Relay.middle j e s).Occurs R ch
-  · exact (relayAlive_of_occurs hx d).trans_le
-      ((alive_le_moveCount _ hx d).trans (moveCount_middle_le hx))
-  · exact (relayAlive_of_not_occurs hx d).trans_le (Nat.zero_le _)
+  rw [edgeLoads_of_lt _ (by omega)]
+  exact relayAlive_le_of_moveCount_le moveCount_middle_le d
+
+/-- The channels of an inner relay carry at most the units on its edge, and none if its type is
+not the chosen one. -/
+theorem relayAlive_inner_le (j : Fin J) (i : Fin h) (e : T.Ed j) (d : Bool) :
+    relayAlive lhat n o (.inner j i e) d ≤
+      if T.IsChosenType (edgeLoads (load lhat n o) j) i then edgeLoads (load lhat n o) j e
+      else 0 := by
+  rw [edgeLoads_of_lt _ (by omega)]
+  exact relayAlive_le_of_moveCount_le (fun _ => (moveCount_eq _).le) d
+
+/-- The channels of a relay after the last stage carry at most the units on its edge. -/
+theorem relayAlive_final_le (e : T.Ed J) (d : Bool) :
+    relayAlive lhat n o (.final e) d ≤ edgeLoads (load lhat n o) J e := by
+  rw [edgeLoads_of_lt _ J.lt_succ_self]
+  exact relayAlive_le_of_moveCount_le (moveCount_relay_le _) d
 
 /-! ### The loads after the start -/
 

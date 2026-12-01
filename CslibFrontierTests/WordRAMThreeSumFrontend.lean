@@ -23,13 +23,13 @@ set_option linter.privateModule false
 open Cslib.WordRAM Cslib.Algorithms.WordRAM.ThreeSum.Frontend
 
 private meta def observe (κ w : ℕ) (input : List ℤ) :
-    Option (List (Finset ℤ × Finset ℤ × Finset ℤ) × ℕ) :=
+    Option (List (Cslib.Algorithms.ThreeSum.ThreeSets (Finset ℤ)) × ℕ) :=
   ((program κ).eval w 512 (Data.init (input.map Signed.encode))).map fun (x, time) =>
     let array (a : ℕ) := ((List.range (x.mem a)).map fun i =>
       Signed.decode (x.mem (x.mem (a + 1) + i))).toFinset
     ((List.range (x.regs descriptorCount)).map fun i =>
       let a := x.regs descriptorBase + 6 * i
-      (array a, array (a + 2), array (a + 4)), time)
+      ⟨array a, array (a + 2), array (a + 4)⟩, time)
 
 private meta def exact (κ : ℕ) (input : List ℤ) : Bool :=
   (observe κ 64 input).map (fun p => p.1 == Cslib.Algorithms.ThreeSum.inputs

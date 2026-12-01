@@ -85,14 +85,9 @@ theorem lexRank_injective {n k : ℕ} : Function.Injective (lexRank (n := n) (k 
 theorem lexRank_lt_iff {n k : ℕ} (x y : Fin k → Fin n) :
     lexRank x < lexRank y ↔ ∃ i, x i < y i ∧ ∀ j, j < i → x j = y j := by
   rw [lexRank_eq_tupleIndex, lexRank_eq_tupleIndex, tupleIndex_lt_iff]
-  constructor
-  · rintro ⟨i, hi, hj⟩
-    refine ⟨i.rev, hi, fun j hji => ?_⟩
-    simpa only [Function.comp_apply, Fin.rev_rev] using hj j.rev (Fin.lt_rev_iff.mp hji)
-  · rintro ⟨i, hi, hj⟩
-    refine ⟨i.rev, ?_, fun j hji => ?_⟩
-    · simpa only [Function.comp_apply, Fin.rev_rev] using hi
-    · exact hj j.rev (Fin.rev_lt_iff.mpr hji)
+  refine Fin.revPerm.exists_congr fun i => and_congr Iff.rfl ?_
+  refine Fin.revPerm.forall_congr fun j => ?_
+  simp only [Function.comp_apply, Fin.revPerm_apply, Fin.rev_lt_rev]
 
 /-- The canonical numbering agrees with Mathlib's lexicographic relation. -/
 theorem lexRank_lt_iff_lex {n k : ℕ} (x y : Fin k → Fin n) :
@@ -126,23 +121,17 @@ theorem lexRank_tupleZero : lexRank (tupleZero (n := n) (k := k)) = 0 := by
 theorem lexRank_tupleOne : lexRank (tupleOne (n := n) (k := k)) = 1 := by
   rw [lexRank_apply, Fintype.sum_eq_single (Fin.last k)]
   · simp [tupleOne]
-  · intro i hi
-    simp [tupleOne, hi, tupleZero]
+  · exact fun i hi => by simp [tupleOne, hi, tupleZero]
 
 /-- The tuple of maximal coordinates has the largest rank, `n ^ k - 1`. -/
 theorem lexRank_tupleMax : lexRank (tupleMax (n := n) (k := k)) = n ^ k - 1 := by
-  have hn : 0 < n := by have := Fact.out (p := 2 ≤ n); lia
-  have hp := Nat.pow_pos hn (n := k)
-  have hb := lexRank_lt (tupleMax (n := n) (k := k))
-  by_contra h
-  have hl : lexRank (tupleMax (n := n) (k := k)) < n ^ k - 1 := by lia
-  let r : Fin (n ^ k) := ⟨n ^ k - 1, by lia⟩
+  let r : Fin (n ^ k) :=
+    ⟨n ^ k - 1, Nat.sub_one_lt (Nat.pow_pos (Nat.zero_lt_two.trans_le Fact.out)).ne'⟩
   have hr : lexRank (lexEquiv.symm r) = n ^ k - 1 :=
     congrArg Fin.val (lexEquiv.apply_symm_apply r)
-  rw [← hr, lexRank_lt_iff] at hl
-  obtain ⟨i, hi, _⟩ := hl
-  have hi' := (lexEquiv.symm r i).isLt
-  change n - 1 < (lexEquiv.symm r i).val at hi
-  lia
+  refine Nat.le_antisymm (Nat.le_sub_one_of_lt (lexRank_lt _)) (Nat.not_lt.mp ?_)
+  rw [← hr, lexRank_lt_iff]
+  rintro ⟨i, hi, -⟩
+  exact Nat.not_lt.mpr (Nat.le_sub_one_of_lt (lexEquiv.symm r i).isLt) hi
 
 end Cslib.Logic.FO.Ordered

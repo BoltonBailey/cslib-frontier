@@ -193,29 +193,23 @@ private theorem advance_inSpace :
 private theorem advance_lengths (g : List Bool) (s : Registers) (bit : Bool) (d : ℕ)
     (hs : s.shift.length ≤ d) (ha : s.product.length ≤ d) (hg : g.length - 1 ≤ d) :
     (advance g s bit).shift.length ≤ d ∧ (advance g s bit).product.length ≤ d := by
-  constructor
-  · change (mulXMod g s.shift).length ≤ d
-    unfold mulXMod
-    exact Nat.le_trans (List.length_take_le _ _) hg
-  · simp only [advance]
-    split <;> simp_all only [List.length_zipWith]; omega
+  refine ⟨(List.length_take_le _ _).trans hg, ?_⟩
+  simp only [advance]
+  split <;> simp_all only [List.length_zipWith]
+  omega
 
 private theorem fold_lengths (g bits : List Bool) (s : Registers) (d : ℕ)
     (hs : s.shift.length ≤ d) (ha : s.product.length ≤ d) (hg : g.length - 1 ≤ d) :
     (bits.foldl (advance g) s).shift.length ≤ d ∧
-      (bits.foldl (advance g) s).product.length ≤ d := by
-  induction bits generalizing s with
-  | nil => exact ⟨hs, ha⟩
-  | cons bit bits ih =>
-    have h := advance_lengths g s bit d hs ha hg
-    exact ih _ h.1 h.2
+      (bits.foldl (advance g) s).product.length ≤ d :=
+  bits.foldlRecOn (motive := fun r : Registers => r.shift.length ≤ d ∧ r.product.length ≤ d)
+    _ ⟨hs, ha⟩ fun r h bit _ => advance_lengths g r bit d h.1 h.2 hg
 
 private theorem fold_agrees (g bits : List Bool) (s : Registers) :
     (bits.foldl (advance g) s).product =
-      (bits.foldl (modStep g) (s.shift, s.product)).2 := by
-  induction bits generalizing s with
-  | nil => rfl
-  | cons bit bits ih => exact ih (advance g s bit)
+      (bits.foldl (modStep g) (s.shift, s.product)).2 :=
+  (congrArg Prod.snd (List.foldl_hom (fun r : Registers => (r.shift, r.product))
+    (fun _ _ => rfl))).symm
 
 -- Shared by multiplication and remainder: the original modStep fold, with both live words
 -- bounded at every prefix and the retained modulus charged in each scalar invocation.
