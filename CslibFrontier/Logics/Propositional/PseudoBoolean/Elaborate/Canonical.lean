@@ -136,9 +136,14 @@ private theorem sc_filterMap_entryTerm (L : List (ℕ × ℤ)) (v : ℕ) :
     have hl : lc ((w, b) :: L) v = (if w = v then b else 0) + lc L v := by
       unfold lc; by_cases h : w = v <;> simp [h]
     rw [hl, ← ih, List.filterMap_cons]
-    unfold entryTerm
-    split_ifs with h1 h2 <;> simp only [sc_cons] <;> by_cases h : w = v <;>
-      simp [h, termCoeff] <;> omega
+    rcases lt_trichotomy b 0 with hb | rfl | hb
+    · rw [show entryTerm (w, b) = some ((-b).toNat, w, false) by simp [entryTerm, hb.not_gt, hb],
+        sc_cons]
+      by_cases h : w = v <;> simp [h, termCoeff]; omega
+    · rw [show entryTerm (w, 0) = none by simp [entryTerm]]
+      by_cases h : w = v <;> simp [h]
+    · rw [show entryTerm (w, b) = some (b.toNat, w, true) by simp [entryTerm, hb], sc_cons]
+      by_cases h : w = v <;> simp [h, termCoeff]; omega
 
 private theorem negSum_filterMap_entryTerm (L : List (ℕ × ℤ)) :
     negSum (L.filterMap entryTerm) = negMass L := by
@@ -148,8 +153,12 @@ private theorem negSum_filterMap_entryTerm (L : List (ℕ × ℤ)) :
     obtain ⟨w, b⟩ := e
     have hm : negMass ((w, b) :: L) = (-b).toNat + negMass L := by simp [negMass]
     rw [hm, ← ih, List.filterMap_cons]
-    unfold entryTerm
-    split_ifs with h1 h2 <;> simp [negSum] <;> omega
+    rcases lt_trichotomy b 0 with hb | rfl | hb
+    · rw [show entryTerm (w, b) = some ((-b).toNat, w, false) by simp [entryTerm, hb.not_gt, hb]]
+      simp [negSum]
+    · rw [show entryTerm (w, 0) = none by simp [entryTerm]]; simp
+    · rw [show entryTerm (w, b) = some (b.toNat, w, true) by simp [entryTerm, hb]]
+      simp [negSum]; omega
 
 /-- Normalization keeps the signed coefficients. -/
 private theorem sc_normalize (c : PBConstr) (v : ℕ) : sc c.normalize.terms v = sc c.terms v := by
@@ -365,173 +374,184 @@ private abbrev MergeOut (r : Array KTerm × ℕ) (out X Y : List KTerm) (dec : �
     negSum (r.1.toList.map tk) + r.2 =
       negSum (out.map tk) + dec + negSum (X.map tk) + negSum (Y.map tk)
 
+private theorem MergeInv.symm {out X Y : List KTerm} (h : MergeInv out X Y) :
+    MergeInv out Y X :=
+  ⟨h.1, h.2.2.1, h.2.1,
+    fun t ht => h.2.2.2.1 t (by simp only [List.mem_append] at ht ⊢; tauto),
+    fun a ha b hb => h.2.2.2.2 a ha b (by simp only [List.mem_append] at hb ⊢; exact hb.symm)⟩
+
+private theorem MergeInv.pushBoth {out X Y : List KTerm} {p q w : KTerm}
+    (h : MergeInv out (p :: X) (q :: Y)) (hv : p.var = q.var) (hwv : w.var = p.var)
+    (hwc : 0 < w.coeff) : MergeInv (out ++ [w]) X Y :=
+  let hX := List.pairwise_cons.1 h.2.1
+  let hY := List.pairwise_cons.1 h.2.2.1
+  h.push (List.subset_cons_self _ _) (List.subset_cons_self _ _) hX.2 hY.2 hwc
+    (fun a ha => hwv ▸ h.2.2.2.2 a ha p (List.mem_append_left _ List.mem_cons_self))
+    fun b hb => (List.mem_append.1 hb).elim (fun hb => hwv ▸ hX.1 b hb)
+      (fun hb => hwv ▸ hv ▸ hY.1 b hb)
+
+private theorem sc_tk_cons' (t : KTerm) (ts : List KTerm) (v : ℕ) :
+    sc ((t :: ts).map tk) v = sc ([t].map tk) v + sc (ts.map tk) v := by
+  rw [← List.singleton_append, List.map_append, sc_append]
+
+private theorem negSum_tk_cons' (t : KTerm) (ts : List KTerm) :
+    negSum ((t :: ts).map tk) = negSum ([t].map tk) + negSum (ts.map tk) := by
+  simp [negSum]
+
+private theorem MergeOut.symm {r : Array KTerm × ℕ} {out X Y : List KTerm} {dec : ℕ}
+    (h : MergeOut r out X Y dec) : MergeOut r out Y X dec :=
+  ⟨h.1, h.2.1, fun v => (h.2.2.1 v).trans (by ac_rfl), h.2.2.2.trans (by ac_rfl)⟩
+
+private theorem MergeOut.pushLeft {r : Array KTerm × ℕ} {out X Y : List KTerm} {p : KTerm}
+    {dec : ℕ} (h : MergeInv out (p :: X) Y) (hY : ∀ b ∈ Y, p.var < b.var)
+    (ih : MergeInv (out ++ [p]) X Y → MergeOut r (out ++ [p]) X Y dec) :
+    MergeOut r out (p :: X) Y dec := by
+  let hX := List.pairwise_cons.1 h.2.1
+  obtain ⟨r1, r2, r3, r4⟩ := ih (h.push (List.subset_cons_self _ _) (List.Subset.refl _)
+    hX.2 h.2.2.1 (h.2.2.2.1 p (by simp))
+    (fun a ha => h.2.2.2.2 a ha p (List.mem_append_left _ List.mem_cons_self))
+    fun b hb => (List.mem_append.1 hb).elim (hX.1 b) (hY b))
+  refine ⟨r1, r2, fun v => ?_, ?_⟩
+  · rw [r3 v, sc_tk_append, sc_tk_cons' p X]; ac_rfl
+  · rw [r4, negSum_tk_append, negSum_tk_cons' p X]; ac_rfl
+
+private theorem MergeOut.pushRight {r : Array KTerm × ℕ} {out X Y : List KTerm} {q : KTerm}
+    {dec : ℕ} (h : MergeInv out X (q :: Y)) (hX : ∀ b ∈ X, q.var < b.var)
+    (ih : MergeInv (out ++ [q]) X Y → MergeOut r (out ++ [q]) X Y dec) :
+    MergeOut r out X (q :: Y) dec :=
+  (MergeOut.pushLeft h.symm hX fun h' => (ih h'.symm).symm).symm
+
+private theorem MergeOut.mergeSame {r : Array KTerm × ℕ} {out X Y : List KTerm} {p q : KTerm}
+    {dec : ℕ} (h : MergeInv out (p :: X) (q :: Y)) (hpq : ¬ p.var < q.var) (hqp : ¬ q.var < p.var)
+    (hpos : (p.pos == q.pos) = true)
+    (ih : MergeInv (out ++ [⟨p.var, p.pos, p.coeff + q.coeff⟩]) X Y →
+      MergeOut r (out ++ [⟨p.var, p.pos, p.coeff + q.coeff⟩]) X Y dec) :
+    MergeOut r out (p :: X) (q :: Y) dec := by
+  have hv : p.var = q.var := Nat.le_antisymm (Nat.le_of_not_gt hqp) (Nat.le_of_not_gt hpq)
+  have hs : p.pos = q.pos := by simpa using hpos
+  have hpos' : 0 < p.coeff + q.coeff := Nat.add_pos_left
+    (h.2.2.2.1 p (List.mem_append_left _ (List.mem_append_right _ List.mem_cons_self))) _
+  obtain ⟨r1, r2, r3, r4⟩ := ih (h.pushBoth hv rfl hpos')
+  refine ⟨r1, r2, fun v => ?_, ?_⟩
+  · have hsc : sc ([⟨p.var, p.pos, p.coeff + q.coeff⟩].map tk) v =
+        sc ([p].map tk) v + sc ([q].map tk) v := by
+      simp only [sc_tk_cons, List.map_nil, sc_nil, hv, hs, add_zero]
+      by_cases hq : q.var = v
+      · (cases q.pos <;> simp [hq, Nat.cast_add]); ring
+      · simp [hq]
+    rw [r3 v, sc_tk_append, hsc, sc_tk_cons' p X, sc_tk_cons' q Y]; ac_rfl
+  · have hneg : negSum ([⟨p.var, p.pos, p.coeff + q.coeff⟩].map tk) =
+        negSum ([p].map tk) + negSum ([q].map tk) := by
+      simp only [negSum_tk_cons, List.map_nil, negSum_nil, hs, add_zero]
+      cases q.pos <;> simp
+    rw [r4, negSum_tk_append, hneg, negSum_tk_cons' p X, negSum_tk_cons' q Y]; ac_rfl
+
 /-- The step of `Cslib.Logic.PL.VeriPB.Elab.mergeTerms` on heads `p` and `q` of one variable with
 opposite signs and different coefficients: the term `w` of the larger coefficient survives with
 the difference of the coefficients, and the coefficient of the other term `u` goes into the degree
 decrement. -/
 private theorem MergeOut.cancel {r : Array KTerm × ℕ} {out X Y : List KTerm} {p q w u : KTerm}
-    {dec : ℕ} (h : MergeInv out (p :: X) (q :: Y)) (hv : p.var = q.var) (hs : p.pos = !q.pos)
-    (hw : w = p ∧ u = q ∨ w = q ∧ u = p) (hlt : u.coeff < w.coeff)
+    {dec : ℕ} (h : MergeInv out (p :: X) (q :: Y)) (hpq : ¬ p.var < q.var) (hqp : ¬ q.var < p.var)
+    (hpos : ¬ (p.pos == q.pos) = true) (hw : w = p ∧ u = q ∨ w = q ∧ u = p)
+    (hlt : u.coeff < w.coeff)
     (ih : MergeInv (out ++ [⟨w.var, w.pos, w.coeff - u.coeff⟩]) X Y →
       MergeOut r (out ++ [⟨w.var, w.pos, w.coeff - u.coeff⟩]) X Y (dec + u.coeff)) :
     MergeOut r out (p :: X) (q :: Y) dec := by
-  have hX := List.pairwise_cons.1 h.2.1
-  have hY := List.pairwise_cons.1 h.2.2.1
-  have hwv : w.var = p.var := by rcases hw with ⟨e, -⟩ | ⟨e, -⟩ <;> simp [e, hv]
-  obtain ⟨r1, r2, r3, r4⟩ := ih (by
-    refine h.push (List.subset_cons_self _ _) (List.subset_cons_self _ _) hX.2 hY.2
-      (by dsimp only; omega) (fun a ha => ?_) fun b hb => ?_
-    · rw [hwv]; exact h.2.2.2.2 a ha p (List.mem_append_left _ List.mem_cons_self)
-    · rcases List.mem_append.1 hb with hb | hb
-      · rw [hwv]; exact hX.1 b hb
-      · rw [hwv, hv]; exact hY.1 b hb)
-  rcases hw with ⟨hw, hu⟩ | ⟨hw, hu⟩ <;> subst w u <;> refine ⟨r1, r2, fun v => ?_, ?_⟩
-  all_goals first
-    | rw [r3]; simp only [sc_tk_append, sc_tk_cons, List.map_nil, sc_nil, hv, hs]
-      cases q.pos <;> split_ifs <;> simp only [add_zero] <;> (try contradiction) <;> omega
-    | rw [r4]; simp only [negSum_tk_append, negSum_tk_cons, List.map_nil, negSum_nil, hs]
-      cases q.pos <;> simp <;> omega
+  have hv : p.var = q.var := Nat.le_antisymm (Nat.le_of_not_gt hqp) (Nat.le_of_not_gt hpq)
+  have hs : p.pos = !q.pos := by revert hpos; cases p.pos <;> cases q.pos <;> simp
+  have hwv : w.var = p.var := by rcases hw with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> simp [hv]
+  have hwuv : w.var = u.var := by rcases hw with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [hv]
+  have hwus : w.pos = !u.pos := by
+    rcases hw with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact hs
+    · revert hs; cases w.pos <;> cases u.pos <;> simp
+  obtain ⟨r1, r2, r3, r4⟩ := ih (h.pushBoth hv hwv (Nat.sub_pos_of_lt hlt))
+  refine ⟨r1, r2, fun v => ?_, ?_⟩
+  · have hsc : sc ([⟨w.var, w.pos, w.coeff - u.coeff⟩].map tk) v =
+        sc ([w].map tk) v + sc ([u].map tk) v := by
+      simp only [sc_tk_cons, List.map_nil, sc_nil, hwuv, hwus, add_zero]
+      by_cases hvu : u.var = v
+      · cases u.pos <;> simp [hvu, Nat.cast_sub hlt.le] <;> ring
+      · simp [hvu]
+    rw [r3 v, sc_tk_append, hsc, sc_tk_cons' p X, sc_tk_cons' q Y]
+    rcases hw with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> ac_rfl
+  · have hneg : negSum ([⟨w.var, w.pos, w.coeff - u.coeff⟩].map tk) + u.coeff =
+        negSum ([w].map tk) + negSum ([u].map tk) := by
+      simp only [negSum_tk_cons, List.map_nil, negSum_nil, hwus, add_zero]
+      (cases u.pos <;> simp); omega
+    rw [r4, negSum_tk_append, negSum_tk_cons' p X, negSum_tk_cons' q Y]
+    rcases hw with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> omega
+
+private theorem MergeOut.dropCancel {r : Array KTerm × ℕ} {out X Y : List KTerm} {p q : KTerm}
+    {dec : ℕ} (h : MergeInv out (p :: X) (q :: Y)) (hpq : ¬ p.var < q.var) (hqp : ¬ q.var < p.var)
+    (hpos : ¬ (p.pos == q.pos) = true) (hc : ¬ q.coeff < p.coeff) (hc' : ¬ p.coeff < q.coeff)
+    (ih : MergeInv out X Y → MergeOut r out X Y (dec + p.coeff)) :
+    MergeOut r out (p :: X) (q :: Y) dec := by
+  have hv : p.var = q.var := Nat.le_antisymm (Nat.le_of_not_gt hqp) (Nat.le_of_not_gt hpq)
+  have hs : p.pos = !q.pos := by revert hpos; cases p.pos <;> cases q.pos <;> simp
+  have he : p.coeff = q.coeff := Nat.le_antisymm (Nat.le_of_not_gt hc) (Nat.le_of_not_gt hc')
+  obtain ⟨r1, r2, r3, r4⟩ := ih ⟨h.1, (List.pairwise_cons.1 h.2.1).2,
+    (List.pairwise_cons.1 h.2.2.1).2,
+    fun t ht => h.2.2.2.1 t (by
+      simp only [List.mem_append, List.mem_cons] at ht ⊢
+      rcases ht with (h1 | h2) | h3
+      · exact Or.inl (Or.inl h1)
+      · exact Or.inl (Or.inr (Or.inr h2))
+      · exact Or.inr (Or.inr h3)),
+    fun a ha b hb => h.2.2.2.2 a ha b (by
+      simp only [List.mem_append, List.mem_cons] at hb ⊢
+      exact hb.elim (fun h1 => Or.inl (Or.inr h1)) (fun h2 => Or.inr (Or.inr h2)))⟩
+  refine ⟨r1, r2, fun v => ?_, ?_⟩
+  · have h0 : sc ([p].map tk) v + sc ([q].map tk) v = 0 := by
+      simp only [sc_tk_cons, List.map_nil, sc_nil, hv, hs, he, add_zero]
+      by_cases hq : q.var = v
+      · cases q.pos <;> simp [hq]
+      · simp [hq]
+    rw [r3 v, sc_tk_cons' p X, sc_tk_cons' q Y]; omega
+  · have h0 : p.coeff = negSum ([p].map tk) + negSum ([q].map tk) := by
+      simp only [negSum_tk_cons, List.map_nil, negSum_nil, hs, he, add_zero]
+      cases q.pos <;> simp
+    rw [r4, negSum_tk_cons' p X, negSum_tk_cons' q Y, h0]; ac_rfl
 
 /-- What `Cslib.Logic.PL.VeriPB.Elab.mergeTerms` computes from sorted terms with positive
 coefficients. -/
 private theorem mergeTerms_spec (x y : Array KTerm) (i j : ℕ) (out : Array KTerm) (dec : ℕ)
     (h : MergeInv out.toList (x.toList.drop i) (y.toList.drop j)) :
     MergeOut (mergeTerms x y i j out dec) out.toList (x.toList.drop i) (y.toList.drop j) dec := by
-  have sub : ∀ {a : KTerm} {l : List KTerm}, l ⊆ a :: l := @fun a l => List.subset_cons_self a l
   fun_induction mergeTerms x y i j out dec with
   | case1 i j out dec hi hj p q hpq ih =>
     rw [toList_drop_of_lt hi, toList_drop_of_lt hj] at h ⊢
-    have hX := (List.pairwise_cons.1 h.2.1)
-    have hY := (List.pairwise_cons.1 h.2.2.1)
-    obtain ⟨r1, r2, r3, r4⟩ := ih (by
-      rw [toList_drop_of_lt hj, Array.toList_push]
-      refine h.push sub (List.Subset.refl _) hX.2 h.2.2.1
-        (h.2.2.2.1 _ (List.mem_append_left _ (List.mem_append_right _ List.mem_cons_self))) ?_ ?_
-      · exact fun a ha => h.2.2.2.2 a ha _ (List.mem_append_left _ List.mem_cons_self)
-      · intro b hb
-        simp only [List.mem_append, List.mem_cons] at hb
-        rcases hb with hb | rfl | hb
-        · exact hX.1 b hb
-        · exact hpq
-        · exact Nat.lt_trans hpq (hY.1 b hb))
-    rw [toList_drop_of_lt hj, Array.toList_push] at r3 r4
-    refine ⟨r1, r2, fun v => ?_, ?_⟩
-    · rw [r3]; simp only [p, sc_tk_append, sc_tk_cons, List.map_nil, sc_nil]; omega
-    · rw [r4]; simp only [p, negSum_tk_append, negSum_tk_cons, List.map_nil, negSum_nil]; omega
+    rw [toList_drop_of_lt hj, Array.toList_push] at ih
+    exact MergeOut.pushLeft h (List.forall_mem_cons.2
+      ⟨hpq, fun b hb => hpq.trans ((List.pairwise_cons.1 h.2.2.1).1 b hb)⟩) ih
   | case2 i j out dec hi hj p q hpq hqp ih =>
     rw [toList_drop_of_lt hi, toList_drop_of_lt hj] at h ⊢
-    have hX := (List.pairwise_cons.1 h.2.1)
-    have hY := (List.pairwise_cons.1 h.2.2.1)
-    obtain ⟨r1, r2, r3, r4⟩ := ih (by
-      rw [toList_drop_of_lt hi, Array.toList_push]
-      refine h.push (List.Subset.refl _) sub h.2.1 hY.2
-        (h.2.2.2.1 _ (List.mem_append_right _ List.mem_cons_self)) ?_ ?_
-      · exact fun a ha => h.2.2.2.2 a ha _ (List.mem_append_right _ List.mem_cons_self)
-      · intro b hb
-        simp only [List.mem_append, List.mem_cons] at hb
-        rcases hb with (rfl | hb) | hb
-        · exact hqp
-        · exact Nat.lt_trans hqp (hX.1 b hb)
-        · exact hY.1 b hb)
-    rw [toList_drop_of_lt hi, Array.toList_push] at r3 r4
-    refine ⟨r1, r2, fun v => ?_, ?_⟩
-    · rw [r3]; simp only [q, sc_tk_append, sc_tk_cons, List.map_nil, sc_nil]; omega
-    · rw [r4]; simp only [q, negSum_tk_append, negSum_tk_cons, List.map_nil, negSum_nil]; omega
+    rw [toList_drop_of_lt hi, Array.toList_push] at ih
+    exact MergeOut.pushRight h (List.forall_mem_cons.2
+      ⟨hqp, fun b hb => hqp.trans ((List.pairwise_cons.1 h.2.1).1 b hb)⟩) ih
   | case3 i j out dec hi hj p q hpq hqp hpos ih =>
-    have ep : x[i] = p := rfl
-    have eq : y[j] = q := rfl
-    clear_value p q
-    rw [toList_drop_of_lt hi, toList_drop_of_lt hj, ep, eq] at h ⊢
-    have hX := (List.pairwise_cons.1 h.2.1)
-    have hY := (List.pairwise_cons.1 h.2.2.1)
-    have pp := h.2.2.2.1 p (List.mem_append_left _ (List.mem_append_right _ List.mem_cons_self))
-    have pq := h.2.2.2.1 q (List.mem_append_right _ List.mem_cons_self)
-    have lo : ∀ a ∈ out.toList, a.var < p.var :=
-      fun a ha => h.2.2.2.2 a ha p (List.mem_append_left _ List.mem_cons_self)
-    have hv : p.var = q.var := by omega
-    have hs : p.pos = q.pos := by simpa using hpos
-    obtain ⟨r1, r2, r3, r4⟩ := ih (by
-      rw [Array.toList_push]
-      refine h.push sub sub hX.2 hY.2 (by dsimp only; omega) lo ?_
-      intro b hb
-      rcases List.mem_append.1 hb with hb | hb
-      · exact hX.1 b hb
-      · rw [hv]; exact hY.1 b hb)
-    rw [Array.toList_push] at r3 r4
-    refine ⟨r1, r2, fun v => ?_, ?_⟩
-    · rw [r3]; simp only [sc_tk_append, sc_tk_cons, List.map_nil, sc_nil, hv, hs]
-      split_ifs <;> push_cast <;> omega
-    · rw [r4]; simp only [negSum_tk_append, negSum_tk_cons, List.map_nil, negSum_nil, hs]
-      split_ifs <;> omega
+    rw [toList_drop_of_lt hi, toList_drop_of_lt hj] at h ⊢
+    rw [Array.toList_push] at ih
+    exact MergeOut.mergeSame h hpq hqp hpos ih
   | case4 i j out dec hi hj p q hpq hqp hpos hc ih =>
-    have ep : x[i] = p := rfl
-    have eq : y[j] = q := rfl
-    clear_value p q
-    rw [toList_drop_of_lt hi, toList_drop_of_lt hj, ep, eq] at h ⊢
+    rw [toList_drop_of_lt hi, toList_drop_of_lt hj] at h ⊢
     rw [Array.toList_push] at ih
-    exact MergeOut.cancel h (by omega) (by cases hp : p.pos <;> cases hq : q.pos <;> simp_all)
-      (Or.inl ⟨rfl, rfl⟩) hc ih
+    exact MergeOut.cancel h hpq hqp hpos (Or.inl ⟨rfl, rfl⟩) hc ih
   | case5 i j out dec hi hj p q hpq hqp hpos hc hc' ih =>
-    have ep : x[i] = p := rfl
-    have eq : y[j] = q := rfl
-    clear_value p q
-    rw [toList_drop_of_lt hi, toList_drop_of_lt hj, ep, eq] at h ⊢
+    rw [toList_drop_of_lt hi, toList_drop_of_lt hj] at h ⊢
     rw [Array.toList_push] at ih
-    exact MergeOut.cancel h (by omega) (by cases hp : p.pos <;> cases hq : q.pos <;> simp_all)
-      (Or.inr ⟨rfl, rfl⟩) hc' ih
+    exact MergeOut.cancel h hpq hqp hpos (Or.inr ⟨rfl, rfl⟩) hc' ih
   | case6 i j out dec hi hj p q hpq hqp hpos hc hc' ih =>
-    have ep : x[i] = p := rfl
-    have eq : y[j] = q := rfl
-    clear_value p q
-    rw [toList_drop_of_lt hi, toList_drop_of_lt hj, ep, eq] at h ⊢
-    have hX := (List.pairwise_cons.1 h.2.1)
-    have hY := (List.pairwise_cons.1 h.2.2.1)
-    have pp := h.2.2.2.1 p (List.mem_append_left _ (List.mem_append_right _ List.mem_cons_self))
-    have pq := h.2.2.2.1 q (List.mem_append_right _ List.mem_cons_self)
-    have lo : ∀ a ∈ out.toList, a.var < p.var :=
-      fun a ha => h.2.2.2.2 a ha p (List.mem_append_left _ List.mem_cons_self)
-    have hv : p.var = q.var := by omega
-    have hs : p.pos = !q.pos := by cases hp : p.pos <;> cases hq : q.pos <;> simp_all
-    have he : p.coeff = q.coeff := by omega
-    obtain ⟨r1, r2, r3, r4⟩ := ih (by
-      refine ⟨h.1, hX.2, hY.2, fun t ht => h.2.2.2.1 t ?_, fun a ha b hb => h.2.2.2.2 a ha b ?_⟩
-      · simp only [List.mem_append, List.mem_cons] at ht ⊢; tauto
-      · simp only [List.mem_append, List.mem_cons] at hb ⊢; tauto)
-    refine ⟨r1, r2, fun v => ?_, ?_⟩
-    · rw [r3]; simp only [sc_tk_cons, hv, hs, he, List.map_drop]
-      cases q.pos <;> split_ifs <;> (try contradiction) <;> omega
-    · rw [r4]; simp only [negSum_tk_cons, hs, he]
-      cases q.pos <;> simp <;> omega
+    rw [toList_drop_of_lt hi, toList_drop_of_lt hj] at h ⊢
+    exact MergeOut.dropCancel h hpq hqp hpos hc hc' ih
   | case7 i j out dec hi hj ih =>
     rw [toList_drop_of_lt hi, toList_drop_of_le hj] at h ⊢
-    have hX := (List.pairwise_cons.1 h.2.1)
-    obtain ⟨r1, r2, r3, r4⟩ := ih (by
-      rw [toList_drop_of_le hj, Array.toList_push]
-      refine h.push sub (List.Subset.refl _) hX.2 h.2.2.1
-        (h.2.2.2.1 _ (List.mem_append_left _ (List.mem_append_right _ List.mem_cons_self))) ?_ ?_
-      · exact fun a ha => h.2.2.2.2 a ha _ (List.mem_append_left _ List.mem_cons_self)
-      · intro b hb
-        simp only [List.append_nil] at hb
-        exact hX.1 b hb)
-    rw [toList_drop_of_le hj, Array.toList_push] at r3 r4
-    refine ⟨r1, r2, fun v => ?_, ?_⟩
-    · rw [r3]; simp only [sc_tk_append, sc_tk_cons, List.map_nil, sc_nil]; omega
-    · rw [r4]; simp only [negSum_tk_append, negSum_tk_cons, List.map_nil, negSum_nil]; omega
+    rw [toList_drop_of_le hj, Array.toList_push] at ih
+    exact MergeOut.pushLeft h (by simp) ih
   | case8 i j out dec hi hj ih =>
     rw [toList_drop_of_le hi, toList_drop_of_lt hj] at h ⊢
-    have hY := (List.pairwise_cons.1 h.2.2.1)
-    obtain ⟨r1, r2, r3, r4⟩ := ih (by
-      rw [toList_drop_of_le hi, Array.toList_push]
-      refine h.push (List.Subset.refl _) sub h.2.1 hY.2
-        (h.2.2.2.1 _ (List.mem_append_right _ List.mem_cons_self)) ?_ ?_
-      · exact fun a ha => h.2.2.2.2 a ha _ (List.mem_append_right _ List.mem_cons_self)
-      · intro b hb
-        simp only [List.nil_append] at hb
-        exact hY.1 b hb)
-    rw [toList_drop_of_le hi, Array.toList_push] at r3 r4
-    refine ⟨r1, r2, fun v => ?_, ?_⟩
-    · rw [r3]; simp only [sc_tk_append, sc_tk_cons, List.map_nil, sc_nil]; omega
-    · rw [r4]; simp only [negSum_tk_append, negSum_tk_cons, List.map_nil, negSum_nil]; omega
+    rw [toList_drop_of_le hi, Array.toList_push] at ih
+    exact MergeOut.pushRight h (by simp) ih
   | case9 i j out dec hi hj =>
     rw [toList_drop_of_le hi, toList_drop_of_le hj] at h ⊢
     exact ⟨h.1, fun t ht => h.2.2.2.1 t (by simp [ht]), fun v => by simp [sc_nil],
