@@ -59,6 +59,67 @@ theorem EvalsTo.hd_tl (b : Bool) {j : Fin 11} (hj : j = bif b then 2 else 3) (ho
       exact .mono (h r hr hb _ (h₅.mono h₂.heap) hk (by first | exact hp.step | exact hq.step))
         (by push_cast [Run.tick]; linarith)
 
+/-- Decode a binary-compound opcode `j`, push a frame storing `(a.tl, x, k)`, evaluate `a.hd`
+at `x`, and take the return rule `rr` on the pushed frame. -/
+theorem EvalReady.sumTo_evalHd {σ : Config supp} {H : List (Rec RecKind)} {k : ℕ}
+    {inp : List Bool} (hσ : EvalReady σ (.cons o a) x H k inp) (j : Fin 11) (ho : o.len = j)
+    {r₀ rr : Rule supp} {rf : Bool → Rule supp} {md₁ : Mode (Name supp)} {ak : RecKind}
+    {la : List (Run A)} (iha : EvalsTo θ supp a.hd x la) {m : Run A → A} {B : ℤ}
+    (hcont : ∀ r ∈ la, r.bill = [] → ∀ q rx (σ₄ : Config supp),
+      let σ₅ := step θ σ₄ rr q rx k
+      InMode σ₅ (rule θ supp rr).dst H inp → Represents σ₅.heap q a.tl →
+      Represents σ₅.heap rx x → Represents σ₅.heap (σ₄.regs 1) r.out →
+      Mach.SumTo (universalMachine θ supp) σ₅ (m r) (B - 14 - codeCost supp * r.cost))
+    (hr₀ : nextRule supp (.decode j) .nil = some r₀ := by rfl)
+    (hd₀ : rule θ supp r₀ = .basic (.decode j) md₁ .nil 1 .garbage 0 0 0 2 3 4 0 := by rfl)
+    (hl : loadReg md₁ = 1 := by rfl)
+    (hrf : ∀ b, nextRule supp md₁ (consOrNil b) = some (rf b) := by intro b; cases b <;> rfl)
+    (hf : ∀ b, rule θ supp (rf b) =
+      .basic md₁ .eval (consOrNil b) 1 ak 6 2 3 5 2 8 0 := by intro b; cases b <;> rfl)
+    (hrr : nextRule supp .ret ak = some rr := by rfl)
+    (hsr : (rule θ supp rr).src = .ret := by rfl)
+    (hkr : (rule θ supp rr).lk = ak := by rfl)
+    (hrdr : (rule θ supp rr).rd = none := by rfl)
+    (hwr : (rule θ supp rr).wt = 1 := by rfl) :
+    Mach.SumTo (universalMachine θ supp) σ (plainValue m la) B := by
+  refine .mono (hσ.sumTo_decode (B := B - 12) j ho hr₀ (fun σ₁ ha hx hk h₂ => ?_)
+    (by rw [hd₀]; rfl) (by rw [hd₀]; rfl) (by rw [hd₀]; rfl) (by rw [hd₀]; rfl)) (by omega)
+  let σ₂ := step θ σ₁ r₀ 0 0 0
+  have hdst : (rule θ supp r₀).dst = md₁ := by rw [hd₀]; rfl
+  have hdr₁ : σ₂.regs 1 = σ₁.regs 2 := by
+    change env σ₁ 0 0 0 ((rule θ supp r₀).dr 1) = σ₁.regs 2; rw [hd₀]; rfl
+  have hdr₂ : σ₂.regs 2 = σ₁.regs 3 := by
+    change env σ₁ 0 0 0 ((rule θ supp r₀).dr 2) = σ₁.regs 3; rw [hd₀]; rfl
+  have hdr₃ : σ₂.regs 3 = k := by
+    change env σ₁ 0 0 0 ((rule θ supp r₀).dr 3) = k; rw [hd₀]; exact hk
+  have h₂' : InMode σ₂ md₁ H inp := hdst ▸ h₂
+  obtain ⟨p, q, s, hrec, hp, hq⟩ := (hdr₁ ▸ ha.step).load h₂'.wf
+  rw [← hl] at hrec
+  generalize decide (a ≠ .nil) = c at hrec
+  refine h₂'.sumTo_step hrec (hrf c) (fun h₃ => ?_)
+    (by rw [hf]; rfl) (by rw [hf]; rfl) (by rw [hf]; rfl) (by rw [hf]; rfl)
+  let σ₃ := step θ σ₂ (rf c) p q s
+  have h₃' : InMode σ₃ .eval σ₃.heap inp := by
+    have : (rule θ supp (rf c)).dst = .eval := by rw [hf]; rfl
+    exact (this ▸ h₃).self
+  have hr₁ : σ₃.regs 1 = p := by
+    change env σ₂ p q s ((rule θ supp (rf c)).dr 1) = p; rw [hf]; rfl
+  have hr₂ : σ₃.regs 2 = σ₂.regs 2 := by
+    change env σ₂ p q s ((rule θ supp (rf c)).dr 2) = σ₂.regs 2; rw [hf]; rfl
+  have hr₃ : σ₃.regs 3 = σ₂.n + 1 := by
+    change env σ₂ p q s ((rule θ supp (rf c)).dr 3) = σ₂.n + 1; rw [hf]; rfl
+  refine iha _ _ _ _ ⟨h₃', hr₁ ▸ hp.step, hr₂ ▸ hdr₂ ▸ hx.step.step, hr₃⟩ _ _
+    fun r hr hb σ₄ h₄ hk₄ hv => ?_
+  have hfr := h₄.frame_mem hk₄
+  rw [hf] at hfr
+  dsimp only [RuleData.basic, env, Matrix.cons_val_zero, Matrix.cons_val_one,
+    Matrix.cons_val_two, Matrix.cons_val] at hfr
+  rw [hdr₃] at hfr
+  refine h₄.sumTo_step hfr hrr (fun h₅ => ?_) hsr hkr hrdr hwr
+  exact .mono (hcont r hr hb q (σ₂.regs 2) σ₄ (h₅.mono h₃.heap)
+    (hq.step.mono h₄.heap).step ((hdr₂ ▸ hx.step.step).mono h₄.heap).step hv.step)
+    (by omega)
+
 theorem EvalsTo.cons (ho : o.len = 4) {la lb : List (Run A)} (iha : EvalsTo θ supp a.hd x la)
     (ihb : EvalsTo θ supp a.tl x lb) : EvalsTo θ supp (.cons o a) x
       (la.flatMap fun r => lb.map fun s => (r.seq s).tick (.cons r.out s.out)) := by
@@ -66,21 +127,13 @@ theorem EvalsTo.cons (ho : o.len = 4) {la lb : List (Run A)} (iha : EvalsTo θ s
   rw [plainValue_seq m la (fun _ => lb) fun r s => .cons r.out s.out]
   simp only [List.forall_mem_flatMap, List.forall_mem_map] at h
   have hC := codeCost_ge (supp := supp)
-  refine .mono (hσ.sumTo_decode (B := B - 12) 4 ho rfl fun σ₁ ha hx hk h₂ => ?_) (by omega)
-  obtain ⟨p, q, s, hrec, hp, hq⟩ := ha.step.load h₂.wf
-  generalize decide (a ≠ .nil) = c at hrec
-  cases c
-  all_goals
-    refine h₂.sumTo_step hrec rfl fun h₃ => ?_
-    refine iha _ _ _ _ ⟨h₃.self, hp.step, hx.step.step, rfl⟩ _ _ fun r hr hb σ₄ h₄ hk₄ hv => ?_
-    refine h₄.sumTo_step (h₄.frame_mem hk₄) rfl fun h₅ => ?_
-    refine ihb _ _ _ _ ⟨h₅.self, (hq.step.mono h₄.heap).step,
-      (hx.step.step.mono h₄.heap).step, rfl⟩ _ _ fun s' hs hb' σ₆ h₆ hk₆ hv' => ?_
-    refine h₆.sumTo_step (h₆.frame_mem hk₆) rfl fun h₇ => ?_
-    exact .mono (h r hr s' hs (List.append_eq_nil_iff.2 ⟨hb, hb'⟩) _
-      ((h₇.mono h₅.heap).mono h₃.heap) hk
-      ⟨_, _, _, mem_heap_step σ₆ _ _ _ _, (hv.step.mono h₆.heap).step, hv'.step⟩)
-      (by push_cast [Run.tick, Run.seq]; linarith)
+  refine hσ.sumTo_evalHd 4 ho (r₀ := .base .decode₄) (rf := fun b => .base (.frameCons b))
+    (rr := .base .retCons₁) iha fun r hr hb q rx σ₄ h₅ hq hx hv => ?_
+  refine ihb _ _ _ _ ⟨h₅.self, hq, hx, rfl⟩ _ _ fun s' hs hb' σ₆ h₆ hk₆ hv' => ?_
+  refine h₆.sumTo_step (h₆.frame_mem hk₆) rfl fun h₇ => ?_
+  exact .mono (h r hr s' hs (List.append_eq_nil_iff.2 ⟨hb, hb'⟩) _ (h₇.mono h₅.heap) rfl
+    ⟨_, _, _, mem_heap_step σ₆ _ _ _ _, (hv.mono h₆.heap).step, hv'.step⟩)
+    (by push_cast [Run.tick, Run.seq]; linarith)
 
 theorem EvalsTo.ite (ho : o.len = 5) {la : List (Run A)} {L : Run A → List (Run A)}
     (iha : EvalsTo θ supp a.hd x la)
@@ -92,29 +145,23 @@ theorem EvalsTo.ite (ho : o.len = 5) {la : List (Run A)} {L : Run A → List (Ru
   rw [plainValue_seq m la L fun _ s => s.out]
   simp only [List.forall_mem_flatMap, List.forall_mem_map] at h
   have hC := codeCost_ge (supp := supp)
-  refine .mono (hσ.sumTo_decode (B := B - 12) 5 ho rfl fun σ₁ ha hx hk h₂ => ?_) (by omega)
-  obtain ⟨p, q, s, hrec, hp, hq⟩ := ha.step.load h₂.wf
-  generalize decide (a ≠ .nil) = c at hrec
-  cases c
+  refine hσ.sumTo_evalHd 5 ho (r₀ := .base .decode₅) (rf := fun b => .base (.frameIte b))
+    (rr := .base .retIte) iha fun r hr hb q rx σ₄ h₅ hq hx hv => ?_
+  have ih : EvalsTo θ supp (bif decide (r.out ≠ .nil) then a.tl.hd else a.tl.tl) x (L r) := by
+    by_cases hn : r.out = .nil
+    · simpa [hn] using ihc r hr hn
+    · simpa [hn] using ihb r hr hn
+  obtain ⟨y₁, y₂, y₃, hy, -, -⟩ := hv.load h₅.wf
+  generalize decide (r.out ≠ .nil) = d at hy ih
+  cases d
   all_goals
-    refine h₂.sumTo_step hrec rfl fun h₃ => ?_
-    refine iha _ _ _ _ ⟨h₃.self, hp.step, hx.step.step, rfl⟩ _ _ fun r hr hb σ₄ h₄ hk₄ hv => ?_
-    refine h₄.sumTo_step (h₄.frame_mem hk₄) rfl fun h₅ => ?_
-    have ih : EvalsTo θ supp (bif decide (r.out ≠ .nil) then a.tl.hd else a.tl.tl) x (L r) := by
-      by_cases hn : r.out = .nil
-      · simpa [hn] using ihc r hr hn
-      · simpa [hn] using ihb r hr hn
-    obtain ⟨y₁, y₂, y₃, hy, -, -⟩ := hv.step.load h₅.wf
-    generalize decide (r.out ≠ .nil) = d at hy ih
-    cases d
-    all_goals
-      refine h₅.sumTo_step hy rfl fun h₆ => ?_
-      obtain ⟨z₁, z₂, z₃, hz, hz₁, hz₂⟩ := ((hq.step.mono h₄.heap).step.step).load h₆.wf
-      generalize decide (a.tl ≠ .nil) = e at hz
-      cases e <;> refine h₆.sumTo_step hz rfl fun h₇ => ?_ <;>
-        exact ih _ _ _ _ ⟨h₇.mono h₃.heap, by first | exact hz₁.step | exact hz₂.step,
-          (hx.step.step.mono h₄.heap).step.step.step, hk⟩ _ _ fun s' hs hb' σ' hσ' hk' hv' =>
-            .mono (h r hr s' hs (List.append_eq_nil_iff.2 ⟨hb, hb'⟩) σ' hσ' hk' hv')
-              (by push_cast [Run.tick, Run.seq]; linarith)
+    refine h₅.sumTo_step hy rfl fun h₆ => ?_
+    obtain ⟨z₁, z₂, z₃, hz, hz₁, hz₂⟩ := hq.step.load h₆.wf
+    generalize decide (a.tl ≠ .nil) = e at hz
+    cases e <;> refine h₆.sumTo_step hz rfl fun h₇ => ?_ <;>
+      exact ih _ _ _ _ ⟨h₇, by first | exact hz₁.step | exact hz₂.step,
+        hx.step.step, rfl⟩ _ _ fun s' hs hb' σ' hσ' hk' hv' =>
+          .mono (h r hr s' hs (List.append_eq_nil_iff.2 ⟨hb, hb'⟩) σ' hσ' hk' hv')
+            (by push_cast [Run.tick, Run.seq]; linarith)
 
 end Cslib.Circuits.Arithmetic.Separation.Uni

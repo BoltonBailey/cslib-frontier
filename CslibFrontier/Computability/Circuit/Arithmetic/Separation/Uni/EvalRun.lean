@@ -50,22 +50,15 @@ theorem EvalsTo.run (ho : o.len = 6) {la lb : List (Run A)} {L : Run A → Run A
   rw [plainValue_seq₃]
   simp only [List.forall_mem_flatMap, List.forall_mem_map] at h
   have hC := codeCost_ge (supp := supp)
-  refine .mono (hσ.sumTo_decode (B := B - 12) 6 ho rfl fun σ₁ ha hx hk h₂ => ?_) (by omega)
-  obtain ⟨p, q, s, hrec, hp, hq⟩ := ha.step.load h₂.wf
-  generalize decide (a ≠ .nil) = c at hrec
-  cases c
-  all_goals
-    refine h₂.sumTo_step hrec rfl fun h₃ => ?_
-    refine iha _ _ _ _ ⟨h₃.self, hp.step, hx.step.step, rfl⟩ _ _ fun r hr hb σ₄ h₄ hk₄ hv => ?_
-    refine h₄.sumTo_step (h₄.frame_mem hk₄) rfl fun h₅ => ?_
-    refine ihb _ _ _ _ ⟨h₅.self, (hq.step.mono h₄.heap).step,
-      (hx.step.step.mono h₄.heap).step, rfl⟩ _ _ fun s' hs hb' σ₆ h₆ hk₆ hv' => ?_
-    refine h₆.sumTo_step (h₆.frame_mem hk₆) rfl fun h₇ => ?_
-    exact ihc r hr s' hs _ _ _ _ ⟨(h₇.mono h₅.heap).mono h₃.heap,
-      (hv.step.mono h₆.heap).step, hv'.step, hk⟩ _ _ fun t ht hbt σ' hσ' hk' hv'' =>
-        .mono (h r hr s' hs t ht (List.append_eq_nil_iff.2
-          ⟨List.append_eq_nil_iff.2 ⟨hb, hb'⟩, hbt⟩) σ' hσ' hk' hv'')
-          (by push_cast [Run.tick, Run.seq]; linarith)
+  refine hσ.sumTo_evalHd 6 ho (r₀ := .base .decode₆) (rf := fun b => .base (.frameRun b))
+    (rr := .base .retRun₁) iha fun r hr hb q rx σ₄ h₅ hq hx hv => ?_
+  refine ihb _ _ _ _ ⟨h₅.self, hq, hx, rfl⟩ _ _ fun s' hs hb' σ₆ h₆ hk₆ hv' => ?_
+  refine h₆.sumTo_step (h₆.frame_mem hk₆) rfl fun h₇ => ?_
+  exact ihc r hr s' hs _ _ _ _ ⟨h₇.mono h₅.heap, (hv.mono h₆.heap).step, hv'.step, rfl⟩ _ _
+    fun t ht hbt σ' hσ' hk' hv'' =>
+      .mono (h r hr s' hs t ht (List.append_eq_nil_iff.2
+        ⟨List.append_eq_nil_iff.2 ⟨hb, hb'⟩, hbt⟩) σ' hσ' hk' hv'')
+        (by push_cast [Run.tick, Run.seq]; linarith)
 
 theorem EvalsTo.theta (hθ : ∀ q, q ∉ supp → θ q = 0) (ho : o.len = 9) {l : List (Run A)}
     (ih : EvalsTo θ supp a x l) : EvalsTo θ supp (.cons o a) x
