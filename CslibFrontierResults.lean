@@ -16,6 +16,7 @@ import CslibFrontierResults.Entries.DictionaryLowerBound
 import CslibFrontierResults.Entries.VeriPBSubgraphIso
 import CslibFrontierResults.Entries.SergeevAdditiveMultiplicative
 import CslibFrontierResults.Entries.RangeAvoidance
+import CslibFrontierResults.Entries.HennieStearns
 import CslibFrontierResults.Entries.Frugality
 import CslibFrontierResults.Entries.BoundedSimultaneousMessages
 import CslibFrontierResults.Entries.HadamardRigidity

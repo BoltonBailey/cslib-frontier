@@ -7,7 +7,9 @@ Authors: Bolton Bailey
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Simulate
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Defs
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Simulate
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
 

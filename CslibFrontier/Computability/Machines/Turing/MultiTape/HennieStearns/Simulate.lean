@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Step
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Track
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -33,19 +35,11 @@ private lemma inputSymbol_hcfg {st : Option (HState k State)}
     {A B : ℤ → Option (HSym k Symbol)} {pA pB : ℤ} {out : List (HSym k Symbol)}
     {c : Cfg k Symbol State x} (hp : p.val = c.inputPos.val) :
     (hcfg st p A B pA pB out).inputSymbol = c.inputSymbol.map Sum.inl := by
-  have hl : (x.map (Sum.inl (β := ACell k Symbol ⊕ BCell Symbol))).length = x.length :=
-    List.length_map _
-  have hlt := c.inputPos.isLt
-  have hpos : (hcfg st p A B pA pB out).inputPos = p := rfl
-  by_cases hb : c.inputPos.val = 0 ∨ c.inputPos.val = x.length + 1
-  · rw [inputSymbol_eq_none_of_boundary (cfg := c) hb,
-      inputSymbol_eq_none_of_boundary (cfg := hcfg st p A B pA pB out)
-        (by rw [hpos, hp, hl]; exact hb)]
-    rfl
-  · rw [inputSymbolInner (cfg := c) (c.inputPos.val - 1) (by omega) (by omega),
-      inputSymbolInner (cfg := hcfg st p A B pA pB out) (c.inputPos.val - 1)
-        (by rw [hpos, hp]; omega) (by rw [hl]; omega)]
-    simp
+  rw [Cfg.inputSymbol_eq_inputAt, Cfg.inputSymbol_eq_inputAt]
+  change inputAt (x.map Sum.inl) p.val = (inputAt x c.inputPos.val).map Sum.inl
+  rw [hp]
+  simp only [inputAt]
+  split_ifs <;> simp
 
 private lemma readIn_map (v : Option Symbol) : readIn (k := k) (v.map Sum.inl) = v := by
   cases v <;> rfl
@@ -55,27 +49,16 @@ private lemma val_moveInputPos_map
     {c : Cfg k Symbol State x}
     (hp : p.val = c.inputPos.val) (m : SignType) :
     (moveInputPos p m).val = (moveInputPos c.inputPos m).val := by
-  have h₁ := val_moveInputPos_eq p m
-  have h₂ := val_moveInputPos_eq c.inputPos m
-  have hl : (x.map (Sum.inl (β := ACell k Symbol ⊕ BCell Symbol))).length = x.length :=
-    List.length_map _
-  have hl' : ((x.map (Sum.inl (β := ACell k Symbol ⊕ BCell Symbol))).length : ℤ) = x.length := by
-    exact_mod_cast hl
-  have hp' : ((p.val : ℕ) : ℤ) = ((c.inputPos.val : ℕ) : ℤ) := by exact_mod_cast hp
-  omega
+  rw [val_moveInputPos_eq_moveInputPosNat, val_moveInputPos_eq_moveInputPosNat,
+    hp, List.length_map]
 
 /-! ### Reading and writing the centers -/
 
-/-- The new symbol under the head of track `i` after the action `a`. -/
-def newCenter (a : Action k Symbol State) (Z : Fin k → ZTrack Symbol) (i : Fin k) :
-    Option Symbol :=
-  match (a.workTapes i).1 with
-  | none => (Z i).center
-  | some v => v
-
 /-- The tracks after writing the centers. -/
 def written (a : Action k Symbol State) (Z : Fin k → ZTrack Symbol) (i : Fin k) : ZTrack Symbol :=
-  (Z i).withCenter (newCenter a Z i)
+  (Z i).withCenter <| match (a.workTapes i).1 with
+    | none => (Z i).center
+    | some v => v
 
 private lemma update_encA_center (a : Action k Symbol State) (Z : Fin k → ZTrack Symbol) (J : ℕ) :
     Function.update (encA Z J none) 0
@@ -88,7 +71,7 @@ private lemma update_encA_center (a : Action k Symbol State) (Z : Fin k → ZTra
   · subst hz
     rw [Function.update_self]
     simp only [encA, le_refl, ↓reduceIte, Int.toNat_zero, aCell, Option.map_some, centerCell,
-      written, newCenter]
+      written]
     have : (fun i => match (a.workTapes i).1 with
         | none => some (Z i).center
         | some v => some v) = fun i => some ((Z i).withCenter (match (a.workTapes i).1 with
@@ -208,7 +191,7 @@ theorem rep_step {c : Cfg k Symbol State x} {Z : Fin k → ZTrack Symbol} {J : �
   · -- the work tapes
     have hW : (W i).Agree J ((tm.step c).workTapes i) (c.workTapePos i) := by
       rw [hstep]
-      simp only [Action.apply, W, written, newCenter]
+      simp only [Action.apply, W, written]
       rcases (a.workTapes i).1 with _ | v
       · exact hR.agree i
       · exact (hR.agree i).write v

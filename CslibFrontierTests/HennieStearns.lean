@@ -4,7 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Bolton Bailey
 -/
 
+module
+
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Cost
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Simulate
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Track
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Zones
 
 /-!
 # Tests for the Hennie–Stearns simulation
@@ -14,6 +20,9 @@ written symbol followed across a move and back), the cost of a short run of move
 the simulator's states and alphabet, and the simulation theorem applied to a concrete machine
 whose work head moves.
 -/
+
+-- This regression module checks ordinary imports and exports no test fixtures.
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.HennieStearns
 
@@ -55,7 +64,7 @@ example : Finite (HState 3 (Fin 5)) ∧ Finite (HSym 3 Bool) := ⟨inferInstance
 
 /-- A machine with one work tape that writes `true`, moves right, moves left back to cell `0`, and
 emits the symbol it reads there before halting (3 steps). -/
-noncomputable def roundTripMover : MultiTapeTM 1 Bool (Fin 3) :=
+private noncomputable def roundTripMover : MultiTapeTM 1 Bool (Fin 3) :=
   ofTr 0 fun q _ w =>
     match q with
     | 0 => ⟨0, fun _ => (some (some true), 1), none, some 1⟩

@@ -152,6 +152,10 @@ lemma readA_encA_nat (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ) (
 lemma aCell_zero (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ) :
     aCell Z J tg 0 = some (centerCell Z) := rfl
 
+lemma readA_encA_zero (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ) :
+    readA (encA Z J tg 0) = some (centerCell Z) := by
+  rw [← Nat.cast_zero, readA_encA_nat, aCell_zero]
+
 lemma aCell_of_lt {Z : Fin k → ZTrack Symbol} {J : ℕ} {tg : Option ℕ} {n : ℕ} (hn : 1 ≤ n)
     (hJ : lvl n < J) : aCell Z J tg n = some (zoneCell Z tg n) := by
   simp [aCell, show n ≠ 0 by omega, hJ]

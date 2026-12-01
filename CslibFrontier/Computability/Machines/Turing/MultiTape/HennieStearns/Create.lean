@@ -7,7 +7,8 @@ Authors: Bolton Bailey
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Write
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Scan
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Write
 import Mathlib.Tactic.Ring
 
 /-!
@@ -128,7 +129,7 @@ private lemma runFrom_cr₁ (Z : Fin k → ZTrack Symbol) (J : ℕ) :
       omega
   simp only [Nat.not_lt_zero, decide_false, Nat.cast_zero, zero_add, Nat.sub_zero,
     decide_eq_false (Nat.two_pow_pos J).ne, encR_of_le w le_rfl] at hrun
-  have hA0 : readA (A 0) = some (centerCell Z) := by simp [A, encA, aCell, readA]
+  have hA0 : readA (A 0) = some (centerCell Z) := readA_encA_zero Z J none
   rw [show (zs J : ℤ) - 1 = ((zs J - 1 : ℕ) : ℤ) by omega,
     show zs J + 1 = zs J - 1 + 1 + 1 by omega, runFrom_add, runFrom_add, hrun, runFrom_one,
     runFrom_one, step_op, show ((zs J - 1 - (zs J - 1) : ℕ) : ℤ) = 0 by simp, hA0]
@@ -272,8 +273,8 @@ lemma runFrom_create (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : ∀ i, (Z i).
   have hB : ∀ (c n w : ℕ) (u : ℕ), 1 ≤ u →
       (readB (encR (k := k) (Symbol := Symbol) c n w u)).home = false := fun c n w u hu =>
     home_readB_encR _ _ _ (by omega)
-  have hT : createTime J = (zs J + 1) + (zs J + 1) + (2 ^ (J + 1) + 1 + 1) + (zs J + 1) +
-      (2 ^ (J + 1) + 1) + (zs (J + 1) - 1 + 1) + (2 ^ (J + 1) + 1 + 1) := by
+  have hT : createTime J = (zs J + 1) + ((zs J + 1) + ((2 ^ (J + 1) + 1 + 1) + ((zs J + 1) +
+      ((2 ^ (J + 1) + 1) + ((zs (J + 1) - 1 + 1) + (2 ^ (J + 1) + 1 + 1)))))) := by
     have := one_le_zs (J + 1)
     simp only [createTime]
     omega
@@ -287,8 +288,8 @@ lemma runFrom_create (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : ∀ i, (Z i).
     (encR 0 (2 ^ (J + 1)) (2 ^ J + 1)) 1
   have e5 := runFrom_cr₃ (tm := tm) (q := q) (mv := mv) (i := i) (p := p) (out := out) Z J hblank
   have e6 := runFrom_back (tm := tm) (q := q) (mv := mv) (i := i) (p := p) (out := out) .scan
-    (encA Z (J + 1) none) (encB [] []) (zs (J + 1) - 1) (2 ^ (J + 1) + 1)
-    ⟨centerCell Z, by simp [encA, aCell, readA], rfl⟩ fun n hn _ c hc => by
+    (encA Z (J + 1) none) (encB [] []) (zs (J + 1) - 1) ((2 ^ (J + 1) + 1 : ℕ) : ℤ)
+    ⟨centerCell Z, readA_encA_zero Z (J + 1) none, rfl⟩ fun n hn _ c hc => by
       rw [readA_encA_nat, aCell] at hc
       simp only [show n ≠ 0 by omega, ↓reduceIte] at hc
       split_ifs at hc
@@ -297,8 +298,8 @@ lemma runFrom_create (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : ∀ i, (Z i).
     (encA Z (J + 1) none) (encB [] []) 0 (2 ^ (J + 1) + 1) rfl fun u hu _ => by
       rw [readB_encB_pos _ _ (by omega)]
       rfl
-  rw [hT]
-  exact runFrom_trans tm (runFrom_trans tm (runFrom_trans tm (runFrom_trans tm
-    (runFrom_trans tm (runFrom_trans tm e1 e2) e3) e4) e5) e6) e7
+  dsimp only [nextState] at e3 e7
+  rw [hT, runFrom_add, e1, runFrom_add, e2, runFrom_add, e3, runFrom_add, e4, runFrom_add, e5,
+    runFrom_add, e6, e7]
 
 end Turing.MultiTapeTM.HennieStearns

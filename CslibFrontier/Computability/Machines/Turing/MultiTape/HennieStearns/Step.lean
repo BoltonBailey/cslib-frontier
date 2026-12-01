@@ -7,10 +7,12 @@ Authors: Bolton Bailey
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Op
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Track
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Encode
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Run
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Op
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Track
 import Mathlib.Tactic.FinCases
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
 # Moving the tracks in a simulated step

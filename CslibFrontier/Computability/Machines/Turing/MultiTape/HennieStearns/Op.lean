@@ -7,7 +7,10 @@ Authors: Bolton Bailey
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Create
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Scan
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Create
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Gather
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Write
 
 /-!
 # The move of a track
@@ -25,10 +28,6 @@ variable {k : ℕ} {Symbol State : Type} {input : List (HSym k Symbol)}
   (tm : MultiTapeTM k Symbol State) (q : State) (mv : Fin k → SignType) (i : Fin k)
   (p : Fin (input.length + 2)) (out : List (HSym k Symbol))
 
-lemma readA_encA_zero (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ) :
-    readA (encA Z J tg 0) = some (centerCell Z) := by
-  simp [encA, aCell, readA]
-
 private lemma center_readA_encA (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ) {n : ℕ}
     (hn : 1 ≤ n) (c : ACell k Symbol) (hc : readA (encA Z J tg n) = some c) :
     c.center = false := by
@@ -43,18 +42,20 @@ private lemma runFrom_return (nx : Next) (Z : Fin k → ZTrack Symbol) (J : ℕ)
     (src dst : List (Option Symbol)) (m r : ℕ) :
     (hennieStearns tm).runFrom (C q mv i p out (.back nx) (encA Z J tg) (encB src dst) m r)
         (m + 1 + (r + 1)) =
-      hcfg (some (nextState q mv i nx)) p (encA Z J tg) (encB src dst) 0 1 out :=
-  runFrom_trans tm
-    (runFrom_back (tm := tm) (q := q) (mv := mv) (i := i) (p := p) (out := out) nx _ _ m r
-      ⟨_, readA_encA_zero Z J tg, rfl⟩ fun _ hn _ c hc => center_readA_encA Z J tg hn c hc)
-    (runFrom_backB (tm := tm) (q := q) (mv := mv) (i := i) (p := p) (out := out) nx _ _ 0 r rfl
-      fun u hu _ => by rw [readB_encB_pos _ _ (by omega)]; rfl)
+      hcfg (some (nextState q mv i nx)) p (encA Z J tg) (encB src dst) 0 1 out := by
+  rw [runFrom_add,
+    runFrom_back (tm := tm) (q := q) (mv := mv) (i := i) (p := p) (out := out) nx _ _ m r
+      ⟨_, readA_encA_zero Z J tg, rfl⟩ fun _ hn _ c hc => center_readA_encA Z J tg hn c hc,
+    runFrom_backB (tm := tm) (q := q) (mv := mv) (i := i) (p := p) (out := out) nx _ _ 0 r rfl
+      fun u hu _ => by rw [readB_encB_pos _ _ (by omega)]; rfl]
 
 /-- The time of a move at level `j` with gathered lists of lengths `d` and `s`. -/
 private def moveTime (j d s : ℕ) : ℕ :=
-  (zs j + 1) + (zs j - 1 + 1 + (1 + 1)) + (zs (j + 1) + 1) + (zs (j + 1) - 1 + 1 + (d + 1 + 1)) +
-    (zs (j + 1) + 1) + (zs (j + 1) - 1 + 1 + (s + 1 + 1)) + (zs (j + 1) + 1) +
-    (zs (j + 1) - 1 + 1 + (s + 1 + 1)) + (zs (j + 1) + 1) + (zs (j + 1) - 1 + 1 + (d + 1 + 1))
+  (zs j + 1) + ((zs j - 1 + 1 + (1 + 1)) + ((zs (j + 1) + 1) +
+    ((zs (j + 1) - 1 + 1 + (d + 1 + 1)) + ((zs (j + 1) + 1) +
+      ((zs (j + 1) - 1 + 1 + (s + 1 + 1)) + ((zs (j + 1) + 1) +
+        ((zs (j + 1) - 1 + 1 + (s + 1 + 1)) + ((zs (j + 1) + 1) +
+          (zs (j + 1) - 1 + 1 + (d + 1 + 1))))))))))
 
 /-- **A move at a created level.** -/
 private lemma runFrom_move (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z i).Valid J)
@@ -96,14 +97,10 @@ private lemma runFrom_move (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z i).V
   rw [hcast _ h2, hcast'] at e9
   have e10 := runFrom_return tm q mv i p out .done (Function.update Z i ((Z i).move J s)) J none
     [] [] (zs (j + 1) - 1) (D.length + 1)
-  exact runFrom_trans tm (runFrom_trans tm (runFrom_trans tm (runFrom_trans tm (runFrom_trans tm
-    (runFrom_trans tm (runFrom_trans tm (runFrom_trans tm (runFrom_trans tm e1 e2) e3) e4) e5)
-    e6) e7) e8) e9) e10
-
-/-- The move does not depend on the number of created levels. -/
-lemma ZTrack.move_mono {Y : ZTrack Symbol} {J J' : ℕ} (hV : Y.Valid J) (hJ : J ≤ J') (s : Side) :
-    Y.move J' s = Y.move J s := by
-  simp only [ZTrack.move, ZTrack.trig_mono hV hJ]
+  rw [Nat.cast_one] at e2
+  dsimp only [nextState, s, j, D, S] at e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 ⊢
+  rw [moveTime, runFrom_add, e1, runFrom_add, e2, runFrom_add, e3, runFrom_add, e4, runFrom_add,
+    e5, runFrom_add, e6, runFrom_add, e7, runFrom_add, e8, runFrom_add, e9, e10]
 
 /-- The number of created levels after a move to side `s`. -/
 @[expose] def opLevels (Y : ZTrack Symbol) (J : ℕ) (s : Side) : ℕ :=
@@ -134,7 +131,7 @@ lemma runFrom_op (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : ∀ i', (Z i').Va
     have htr := ZTrack.trig_mono (hV i) (Nat.le_succ J) s
     have e := runFrom_move tm q mv i p out Z hV' (by rw [htr, hjJ]; omega)
     rw [htr, hjJ, ZTrack.move_mono (hV i) (Nat.le_succ J)] at e
-    exact runFrom_trans tm (runFrom_create tm q mv i p out Z hV hjJ) e
+    rw [runFrom_add, runFrom_create tm q mv i p out Z hV hjJ, e]
 
 /-- **A move takes time `O(2 ^ j)`** at level `j`. -/
 lemma opTime_le {Y : ZTrack Symbol} {J : ℕ} (hV : Y.Valid J) (s : Side) :

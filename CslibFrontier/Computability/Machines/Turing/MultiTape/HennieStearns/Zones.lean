@@ -258,6 +258,11 @@ lemma trig_mono (hV : Z.Valid J) {J' : ℕ} (hJ : J ≤ J') (s : Side) :
   · exact h
   · exact absurd (h₃' _ h) h₂
 
+/-- The move does not depend on the number of created levels. -/
+lemma move_mono (hV : Z.Valid J) {J' : ℕ} (hJ : J ≤ J') (s : Side) :
+    Z.move J' s = Z.move J s := by
+  simp only [move, trig_mono hV hJ]
+
 /-- The symbols of side `s` up to the level of a move to `s` are those of its zone. -/
 lemma flatMap_zone_trig (hV : Z.Valid J) (s : Side) :
     (List.range (Z.trig J s + 1)).flatMap (Z.zone s) = Z.zone s (Z.trig J s) := by

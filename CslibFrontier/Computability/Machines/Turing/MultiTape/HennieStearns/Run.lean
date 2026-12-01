@@ -7,7 +7,7 @@ Authors: Bolton Bailey
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Encode
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Defs
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
@@ -76,12 +76,6 @@ lemma runFrom_of_step {G : ℕ → Cfg 2 (HSym k Symbol) (HState k State) input}
   induction W with
   | zero => rfl
   | succ W ih => rw [runFrom_succ, ih fun t ht => h t (by omega), h W (by omega)]
-
-/-- Runs compose. -/
-lemma runFrom_trans {c c' c'' : Cfg 2 (HSym k Symbol) (HState k State) input} {a b : ℕ}
-    (h₁ : (hennieStearns tm).runFrom c a = c') (h₂ : (hennieStearns tm).runFrom c' b = c'') :
-    (hennieStearns tm).runFrom c (a + b) = c'' := by
-  rw [runFrom_add, h₁, h₂]
 
 /-- **Walking.** While the transitions on the cells passed leave the tapes and the state
 alone, the heads move by `σA` and `σB` per step. -/
