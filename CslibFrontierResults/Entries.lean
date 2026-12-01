@@ -9279,8 +9279,8 @@ register_result "ddnnf-negation-expander-bounds" where
     on n ≥ 2 vertices that is a balanced-cut γ-edge expander, f_G has a d-DNNF with at most \
     150n + 50 nodes (only the upper bound half of Θ(n)) and every DNNF for ¬f_G has at least \
     (48/47)^(γn/126) nodes (with this library's explicit constants; nontrivial for γ > 0, \
-    witnessed on K₄ with γ = 1 in CslibFrontierTests.DDNNFNegation). Unconditional Theorem 1.1 \
-    requires an infinite family of such expanders (Proposition 5.2) and remains open under #4668."
+    witnessed on K₄ with γ = 1 in CslibFrontierTests.DDNNFNegation). The unconditional \
+    result is registered as ddnnf-negation-exponential-separation."
 
 register_result "three-sat-complement-ph-collapse" where
   title := "3SAT reducing to its complement collapses PH to NP"

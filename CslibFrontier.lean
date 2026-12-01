@@ -1774,6 +1774,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctDispatch
 public import CslibFrontier.Algorithms.WordRAM.KMP
 public import CslibFrontier.Crypto.Protocols.UC.PushProperties
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.PolyTime
+public import CslibFrontier.Foundations.Combinatorics.Expander.Cubic
 public import CslibFrontier.Tactic.Realize
 public import CslibFrontier.Foundations.Probability.Gaussian.Real
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyConvexity

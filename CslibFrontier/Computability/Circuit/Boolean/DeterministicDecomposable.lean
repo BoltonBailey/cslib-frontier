@@ -54,8 +54,8 @@ for positive literals and one gate for each other node), preserving evaluation
 `Circuit.IsDeterministicDecomposable` allows internal NOT gates (so negating any d-D costs one
 gate), whereas `NNF` pushes negations to leaves, a gap witnessed per-graph for balanced-cut cubic
 `3`-edge-coloured expanders in `CslibFrontier/Computability/Circuit/NNF/Negation/Separation.lean`
-(`CubicEdgeColoring.ddnnf_negation_separation`, conditional exponential family step
-`NNF.exponential_separation_of_expanders`, open unconditionally under #4668).
+(`CubicEdgeColoring.ddnnf_negation_separation`, unconditional exponential separation
+`NNF.exponential_separation`).
 
 ## Main definitions
 
