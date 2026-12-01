@@ -3223,6 +3223,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ora
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.BoundedDegree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop.Space
 public import CslibFrontier.Computability.Complexity.Problems.SubsetSum
+public import CslibFrontier.DataStructure.Rope.Compact
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.RandomNonce
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
 public import CslibFrontier.Foundations.Combinatorics.LineCode.Menu
@@ -7890,6 +7891,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Menu
 public import CslibFrontier.Computability.Complexity.FineGrained.SchoeningMachine
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Correctness
+public import CslibFrontier.DataStructure.Rope.String
 public import CslibFrontier.Algorithms.PlantedClique.Selection
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchCutoff
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Orders
