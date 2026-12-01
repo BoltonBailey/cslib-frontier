@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Computability.StateTransition
 public import Mathlib.Computability.TuringMachine.PostTuringMachine
-import Mathlib.Logic.Relation
+import CslibFrontier.Foundations.Computability.StateTransition
 
 /-!
 # Configurations and state restriction for `Turing.TM0` machines
@@ -51,7 +51,7 @@ machine supported on a finite subset into a finite-state machine.
 
 public section
 
-open Relation StateTransition
+open StateTransition
 
 namespace Turing.TM0
 
@@ -138,14 +138,8 @@ theorem step_liftCfg (M : Machine Γ Λ) {S : Set Λ}
 
 theorem restrict_respects (M : Machine Γ Λ) {S : Set Λ}
     (hS : Supports M S) [Inhabited S] :
-    Respects (step (restrict M hS)) (step M) fun c c' => liftCfg c = c' := by
-  refine fun_respects.2 fun c => ?_
-  have h := step_liftCfg M hS c
-  rcases e : step (restrict M hS) c with _ | c'
-  · rw [e] at h
-    exact h.symm
-  · rw [e] at h
-    exact TransGen.single h.symm
+    Respects (step (restrict M hS)) (step M) fun c c' => liftCfg c = c' :=
+  respects_of_map_step (step_liftCfg M hS)
 
 /-- Canonical `Inhabited` instance for a set of states supporting a machine. -/
 @[instance_reducible] def Supports.inhabited {M : Machine Γ Λ} {S : Set Λ}

@@ -4563,6 +4563,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.FriedgutJunta
 public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.InitialCounts
 public import CslibFrontier.Probability.AdaptiveWeights
+public import CslibFrontier.Foundations.Computability.StateTransition
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.RunEncoded
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Network
 public import CslibFrontier.Computability.GenericRAM.Native.ExhaustiveCountFallback

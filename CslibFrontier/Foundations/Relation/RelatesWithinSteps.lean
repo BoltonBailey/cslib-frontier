@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Foundations.Relation.RelatesInSteps
 public import Mathlib.Data.Nat.Log
+public import Mathlib.Logic.Equiv.Defs
 import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
@@ -37,6 +38,8 @@ algorithm relies on.
 * `Relation.RelatesInSteps.add_iff`, `Relation.RelatesWithinSteps.add_iff`: walks split at any
   point; the second is the midpoint recursion.
 * `Relation.RelatesInSteps.add_mul_of_cycle`: pumping a cycle any number of times.
+* `Relation.relatesInSteps_equiv_iff`: `n`-step reachability is invariant under an equivalence
+  preserving the edge relation.
 * `Relation.RelatesWithinSteps.succ_iff_of_unique`: a walk from an element with a unique
   successor starts with a step to it.
 * `Relation.RelatesWithinSteps.two_mul_iff`, `Relation.RelatesWithinSteps.two_pow_succ_iff`,
@@ -190,5 +193,13 @@ is reachability within `2 ^ ⌈log₂ N⌉` steps, so the recursion of
 theorem reflTransGen_iff_relatesWithinSteps_two_pow_clog [Finite α] :
     ReflTransGen r a b ↔ RelatesWithinSteps r a b (2 ^ Nat.clog 2 (Nat.card α)) :=
   reflTransGen_iff_relatesWithinSteps ((Nat.le_pow_clog one_lt_two _).trans (Nat.le_succ _))
+
+/-- `n`-step reachability is invariant under a bijection that carries one edge relation to the
+other. -/
+theorem relatesInSteps_equiv_iff {β : Type*} (e : α ≃ β) {s : β → β → Prop}
+    (h : ∀ a b, r a b ↔ s (e a) (e b)) :
+    RelatesInSteps r a b n ↔ RelatesInSteps s (e a) (e b) n := by
+  refine ⟨RelatesInSteps.map e fun x y hxy => (h x y).1 hxy, fun hrun => ?_⟩
+  simpa using hrun.map e.symm fun x y hxy => (h _ _).2 (by simpa using hxy)
 
 end Relation

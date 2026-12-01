@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Memory.Basic
 public import CslibFrontier.Computability.Automata.DPDA.Basic
+import CslibFrontier.Foundations.Relation.RelatesWithinSteps
 
 /-!
 # Deterministic pushdown automata as memory machines
@@ -80,6 +81,7 @@ theorem step_toMemoryMachine (c : Config State Symbol Γ) :
 theorem relatesInSteps_toMemoryMachine_iff {c d : Config State Symbol Γ} {n : ℕ} :
     Relation.RelatesInSteps M.toMemoryMachine.Step (configEquiv c) (configEquiv d) n ↔
       Relation.RelatesInSteps M.Step c d n :=
-  M.toMemoryMachine.relatesInSteps_iff_of_step_eq configEquiv M.step_toMemoryMachine
+  (Relation.relatesInSteps_equiv_iff configEquiv fun a b => by
+    simp [MemoryMachine.Step, DPDA.Step, M.step_toMemoryMachine]).symm
 
 end Cslib.Automata.DPDA

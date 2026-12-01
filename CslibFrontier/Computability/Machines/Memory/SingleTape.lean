@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Memory.Basic
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Partrec
+import CslibFrontier.Foundations.Computability.StateTransition
+import CslibFrontier.Foundations.Relation.RelatesWithinSteps
 
 /-!
 # Single-tape Turing machines as memory machines
@@ -24,6 +26,7 @@ successor state to the register and performs the tape statement. This translatio
 
 ## Main definitions
 
+* `Cslib.Machines.MemoryModule.biTape`: a bidirectionally infinite tape as a memory module.
 * `Cslib.Turing.SingleTapeTM.toMemoryComputer`. Configurations are matched with memory contents
   by `Cslib.Turing.SingleTapeTM.cfgEquiv`.
 
@@ -37,6 +40,15 @@ successor state to the register and performs the tape statement. This translatio
 -/
 
 public section
+
+/-- A bidirectionally infinite tape (`Cslib.Turing.BiTape`). The controller sees the cell under
+the head; an operation writes that cell and then optionally moves the head, as in
+`Cslib.Turing.SingleTapeTM`. -/
+@[expose] def Cslib.Machines.MemoryModule.biTape (Symbol : Type) :
+    Cslib.Machines.MemoryModule (Cslib.Turing.BiTape Symbol) (Option Symbol)
+      (Cslib.Turing.SingleTapeTM.Stmt Symbol) where
+  tr t s := (t.write s.symbol).optionMove s.movement
+  read := Cslib.Turing.BiTape.head
 
 namespace Cslib.Turing.SingleTapeTM
 
@@ -65,7 +77,8 @@ theorem step_toMemoryComputer (c : tm.Cfg) :
 theorem relatesInSteps_toMemoryComputer_iff {c d : tm.Cfg} {n : ℕ} :
     Relation.RelatesInSteps tm.toMemoryComputer.Step (tm.cfgEquiv c) (tm.cfgEquiv d) n ↔
       Relation.RelatesInSteps tm.TransitionRelation c d n :=
-  tm.toMemoryComputer.relatesInSteps_iff_of_step_eq tm.cfgEquiv tm.step_toMemoryComputer
+  (Relation.relatesInSteps_equiv_iff tm.cfgEquiv fun a b => by
+    simp [MemoryMachine.Step, SingleTapeTM.TransitionRelation, tm.step_toMemoryComputer]).symm
 
 /-- `tm` outputs `l'` on `l` exactly when its memory computer, run on `l`, halts with the tape
 holding `l'` (head on its first symbol). -/
@@ -73,8 +86,8 @@ theorem outputs_iff_mem_eval_toMemoryComputer {l l' : List Symbol} :
     tm.Outputs l l' ↔ BiTape.mk₁ l' ∈ tm.toMemoryComputer.eval l := by
   rw [outputs_iff_mem_eval, MemoryComputer.eval,
     show tm.toMemoryComputer.init l = tm.cfgEquiv (tm.initCfg l) from rfl,
-    tm.toMemoryComputer.eval_eq_map_of_step_eq _ tm.step_toMemoryComputer]
-  simp only [Part.map_map, Part.mem_map_iff]
+    StateTransition.eval_of_map_step (fun c => (tm.step_toMemoryComputer c).symm)]
+  simp only [Functor.map, Part.map_map, Part.mem_map_iff]
   constructor
   · exact fun h => ⟨_, h, rfl⟩
   · rintro ⟨⟨_ | q, t⟩, h, hc⟩

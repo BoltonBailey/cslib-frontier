@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Computability.TuringMachine.ToPartrec
 public import Mathlib.Computability.Primrec.List
+import CslibFrontier.Foundations.Computability.StateTransition
 
 /-!
 # The stack machine of a partial recursive code on finitely many labels
@@ -107,11 +108,8 @@ private theorem step_restrict (hS : ∀ q ∈ S, SupportsStmt S (M q)) (d : S) (
 its restriction does, in the corresponding configuration. -/
 theorem eval_restrict (hS : ∀ q ∈ S, SupportsStmt S (M q)) (d : S) (c : Cfg Γ S σ) :
     StateTransition.eval (step M) (c.mapLabel Subtype.val) =
-      Cfg.mapLabel Subtype.val <$> StateTransition.eval (step (restrict M S d)) c := by
-  refine StateTransition.tr_eval' _ _ _ (StateTransition.fun_respects.2 fun a => ?_) c
-  have h := step_restrict hS d a
-  rcases ha : step (restrict M S d) a with _ | b <;> rw [ha] at h
-  exacts [h.symm, .single h.symm]
+      Cfg.mapLabel Subtype.val <$> StateTransition.eval (step (restrict M S d)) c :=
+  StateTransition.eval_of_map_step (step_restrict hS d) c
 
 end TM2
 

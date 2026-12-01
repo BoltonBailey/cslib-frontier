@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Memory.Tape
 public import Cslib.Computability.Machines.Turing.MultiTape.Deterministic
+import CslibFrontier.Foundations.Relation.RelatesWithinSteps
 
 /-!
 # Multi-tape Turing machines as memory machines
@@ -17,8 +18,7 @@ On a fixed input, a multi-tape Turing machine with `k` work tapes (`Turing.Multi
 memory machine on four modules side by side: a register holding its optional control state
 (`none` once halted), the read-only `MemoryModule.boundedInput`, `k` copies of
 `MemoryModule.workTape` and the write-only `MemoryModule.output`. While running, the
-controller performs the action that the transition function selects (`Turing.Action.toOp`); in
-the halting state it halts.
+controller performs the action that the transition function selects; in the halting state it halts.
 
 Upstream's `MultiTapeTM.step` is total: a halted configuration steps to itself. The memory
 machine stops instead, so it follows exactly the running steps of the Turing machine
@@ -28,8 +28,7 @@ through running configurations, `MultiTapeNTM.runningStepRel`
 
 ## Main definitions
 
-* `Turing.MultiTapeContents`, `Turing.Action.toOp`, `Turing.MultiTapeTM.toMemoryMachine`,
-  `Turing.MultiTapeTM.cfgEquiv`.
+* `Turing.MultiTapeContents`, `Turing.MultiTapeTM.toMemoryMachine`, `Turing.MultiTapeTM.cfgEquiv`.
 
 ## Main results
 
@@ -52,14 +51,6 @@ and output. -/
 abbrev MultiTapeContents (k : ℕ) (Symbol State : Type*) (input : List Symbol) :=
   Option State × Fin (input.length + 2) × (Fin k → CellTape Symbol) × List Symbol
 
-/-- An action as an operation on the memory of a `k`-tape machine: write the successor state,
-move the input head, write and move on each work tape (a move is `-1`, `0` or `1`), and emit the
-output symbol. -/
-@[expose] def Action.toOp (action : Action k Symbol State) :
-    Option State × SignType × (Fin k → Option (Option Symbol) × ℤ) × Option Symbol :=
-  (action.state, action.inputTape,
-    fun i => match action.workTapes i with | (write, move) => (write, (move : ℤ)), action.output)
-
 namespace MultiTapeTM
 
 variable (tm : MultiTapeTM k Symbol State) (input : List Symbol)
@@ -73,7 +64,11 @@ variable (tm : MultiTapeTM k Symbol State) (input : List Symbol)
     ((MemoryModule.pi fun _ => MemoryModule.workTape Symbol).prod (MemoryModule.output Symbol)))
   control
     | (none, _) => none
-    | (some q, a, work, ()) => some (tm.tr q a work).toOp
+    | (some q, a, work, ()) =>
+      let action := tm.tr q a work
+      some (action.state, action.inputTape,
+        fun i => match action.workTapes i with | (write, move) => (write, (move : ℤ)),
+        action.output)
 
 variable {input}
 
@@ -98,7 +93,7 @@ theorem step_toMemoryMachine (c : Cfg k Symbol State input) :
       hread, Option.map_some, tm.step_of_state hq]
     congr 1
     have hwork : (fun i => c.workTapes i (c.workTapePos i)) = c.workTapeSymbols := rfl
-    simp only [Action.toOp, MemoryModule.boundedInput, MemoryModule.output, Action.apply,
+    simp only [MemoryModule.boundedInput, MemoryModule.output, Action.apply,
       Prod.mk.injEq, hwork, true_and, and_true]
     funext i
     rcases h : (tm.tr q c.inputSymbol c.workTapeSymbols).workTapes i with ⟨_ | s, m⟩ <;> simp [h]
@@ -108,9 +103,9 @@ through running configurations. -/
 theorem relatesInSteps_toMemoryMachine_iff {c d : Cfg k Symbol State input} {n : ℕ} :
     RelatesInSteps (tm.toMemoryMachine input).Step (cfgEquiv c) (cfgEquiv d) n ↔
       RelatesInSteps (fun c d => (c, d) ∈ tm.runningStepRel input) c d n :=
-  (tm.toMemoryMachine input).relatesInSteps_iff_of_step_iff cfgEquiv fun a b => by
+  (relatesInSteps_equiv_iff cfgEquiv fun a b => by
     rw [MemoryMachine.Step, step_toMemoryMachine]
-    rcases ha : a.state with _ | q <;> simp [Cfg.Halted, ha, eq_comm]
+    rcases ha : a.state with _ | q <;> simp [Cfg.Halted, ha, eq_comm]).symm
 
 end MultiTapeTM
 

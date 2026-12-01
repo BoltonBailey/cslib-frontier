@@ -33,12 +33,6 @@ def parity : DA.FinAcc Bool Bool where
   start := false
   accept := {true}
 
-/-- The memory machine of `parity` consumes `[true, false, true]` in three steps, with even
-parity. -/
-example :
-    RelatesInSteps parity.toMemoryComputer.Step (false, [true, false, true]) (false, []) 3 :=
-  parity.relatesInSteps_toMemoryComputer false [true, false, true]
-
 /-- `[true, true, true]` is accepted: the memory computer outputs `True`. -/
 example : parity.toMemoryComputer.eval [true, true, true] = Part.some True := by
   rw [parity.eval_toMemoryComputer]

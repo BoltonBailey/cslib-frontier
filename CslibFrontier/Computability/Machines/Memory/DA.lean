@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Memory.Basic
 public import Cslib.Computability.Automata.DA.Basic
-public import Cslib.Computability.Automata.EpsilonNA.ToNA
-public import Cslib.Computability.Automata.NA.ToDA
 
 /-!
-# Finite automata as memory machines
+# Deterministic finite automata as memory machines
 
 A deterministic automaton on finite words (`Cslib.Automata.DA.FinAcc`) is a memory machine on a
 register holding its state beside a `MemoryModule.stream` holding the unread input. While input
@@ -22,11 +20,6 @@ it halts. As a `MemoryComputer`, it loads a word with the start state and output
 halting state is accepting. From state `q` on word `w`, the run takes `w.length` steps and halts
 with state `mtr q w` (`relatesInSteps_toMemoryComputer`), so the computer decides acceptance in
 `w.length` steps (`eval_toMemoryComputer`, `outputsWithinTime_toMemoryComputer`).
-
-A nondeterministic automaton becomes a memory machine through the subset construction
-(`NA.FinAcc.toDAFinAcc`), whose register holds the set of reachable states, and an automaton with
-`ε`-transitions through its `ε`-closure (`εNA.FinAcc.toNAFinAcc`) first. Both decide acceptance
-(`NA.FinAcc.eval_toMemoryComputer`, `εNA.FinAcc.eval_toMemoryComputer`).
 
 ## Main definitions
 
@@ -39,8 +32,6 @@ A nondeterministic automaton becomes a memory machine through the subset constru
 * `Cslib.Automata.DA.FinAcc.eval_toMemoryComputer`,
   `Cslib.Automata.DA.FinAcc.outputsWithinTime_toMemoryComputer`: the computer decides acceptance,
   in `w.length` steps.
-* `Cslib.Automata.NA.FinAcc.eval_toMemoryComputer`,
-  `Cslib.Automata.εNA.FinAcc.eval_toMemoryComputer`: so do the subset constructions.
 -/
 
 public section
@@ -94,23 +85,5 @@ theorem eval_toMemoryComputer (w : List Symbol) :
     ⟨_, da.outputsWithinTime_toMemoryComputer w⟩)
 
 end DA.FinAcc
-
-/-- Through the subset construction, a nondeterministic automaton is a memory computer that
-decides whether it accepts a word. -/
-theorem NA.FinAcc.eval_toMemoryComputer {State Symbol : Type*} (na : NA.FinAcc State Symbol)
-    (w : List Symbol) :
-    na.toDAFinAcc.toMemoryComputer.eval w = Part.some (Acceptor.Accepts na w) := by
-  rw [DA.FinAcc.eval_toMemoryComputer]
-  congr 1
-  exact propext (Set.ext_iff.1 NA.FinAcc.toDAFinAcc_language_eq w)
-
-/-- Through its `ε`-closure and the subset construction, an automaton with `ε`-transitions is a
-memory computer that decides whether it accepts a word. -/
-theorem εNA.FinAcc.eval_toMemoryComputer {State Symbol : Type*} (a : εNA.FinAcc State Symbol)
-    (w : List Symbol) :
-    a.toNAFinAcc.toDAFinAcc.toMemoryComputer.eval w = Part.some (Acceptor.Accepts a w) := by
-  rw [NA.FinAcc.eval_toMemoryComputer]
-  congr 1
-  exact propext (Set.ext_iff.1 εNA.FinAcc.toNAFinAcc_language_eq w)
 
 end Cslib.Automata

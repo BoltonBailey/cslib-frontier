@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Memory.Basic
 public import CslibFrontier.Computability.PointerMachine.Defs
 import CslibFrontier.Computability.PointerMachine.Basic
+import CslibFrontier.Foundations.Relation.RelatesWithinSteps
 
 /-!
 # Pointer machines as memory machines
@@ -53,15 +54,19 @@ abbrev Store (M : Model) (L : Layout) := {x : State M L // x.pc = 0}
 
 /-- What a branch of a pointer machine can test: the equality of pointer registers, and each
 data predicate on each pair of data registers. -/
-abbrev Tests (M : Model) (L : Layout) :=
-  (Fin L.ptrRegs → Fin L.ptrRegs → Bool) × (M.Test → Fin L.dataRegs → Fin L.dataRegs → Bool)
+structure Tests (M : Model) (L : Layout) where
+  /-- Whether two pointer registers hold equal addresses. -/
+  ptrEq : Fin L.ptrRegs → Fin L.ptrRegs → Bool
+  /-- The result of a data predicate on two data registers. -/
+  dataTest : M.Test → Fin L.dataRegs → Fin L.dataRegs → Bool
 
 /-- The store as a memory module: the controller sees what a branch can test, and an
 instruction acts by its effect. -/
 @[expose] def store : MemoryModule (Store M L) (Tests M L) (Instr M L) where
   tr x i := ⟨{ i.effect x.val with pc := 0 }, rfl⟩
-  read x := (fun r₁ r₂ => decide (x.val.ptr r₁ = x.val.ptr r₂),
-    fun p s₁ s₂ => M.evalTest p (x.val.data s₁) (x.val.data s₂))
+  read x :=
+    { ptrEq := fun r₁ r₂ => decide (x.val.ptr r₁ = x.val.ptr r₂)
+      dataTest := fun p s₁ s₂ => M.evalTest p (x.val.data s₁) (x.val.data s₂) }
 
 /-- A program as a memory machine on its label and its store. -/
 @[expose] def toMemoryMachine (code : List (Instr M L)) :
@@ -74,8 +79,8 @@ instruction acts by its effect. -/
       | some i =>
         let nextPc := match i with
           | .goto label => label
-          | .ifPtrEq r₁ r₂ label => if tests.1 r₁ r₂ then label else pc + 1
-          | .ifTest p s₁ s₂ label => if tests.2 p s₁ s₂ then label else pc + 1
+          | .ifPtrEq r₁ r₂ label => if tests.ptrEq r₁ r₂ then label else pc + 1
+          | .ifTest p s₁ s₂ label => if tests.dataTest p s₁ s₂ then label else pc + 1
           | _ => pc + 1
         some (nextPc, i)
 
@@ -111,6 +116,7 @@ theorem step_toMemoryMachine (code : List (Instr M L)) (x : State M L) :
 /-- A program takes `x` to `y` in `n` steps exactly when its memory machine does. -/
 theorem relatesInSteps_toMemoryMachine_iff (code : List (Instr M L)) {x y : State M L} {n : ℕ} :
     RelatesInSteps (toMemoryMachine code).Step (stateEquiv x) (stateEquiv y) n ↔ Runs code x y n :=
-  (toMemoryMachine code).relatesInSteps_iff_of_step_eq stateEquiv (step_toMemoryMachine code)
+  (relatesInSteps_equiv_iff stateEquiv fun a b => by
+    simp [MemoryMachine.Step, step_toMemoryMachine]).symm
 
 end Cslib.PointerMachine

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Cslib.Computability.Machines.Turing.SingleTape.Deterministic
 public import Cslib.Foundations.Relation.RelatesInSteps
 public import Cslib.Foundations.Semantics.FLTS.Basic
 public import Mathlib.Computability.StateTransition
@@ -30,13 +29,12 @@ operation. The finite control state is itself a module (`MemoryModule.register`)
 controller is a stateless table. Different models are then different choices of module:
 
 * a single-tape Turing machine is a register and a `MemoryModule.biTape`
-  (`Cslib.Turing.SingleTapeTM.toMemoryComputer`);
+  (`Cslib.Turing.SingleTapeTM.toMemoryComputer`, in `Machines.Memory.SingleTape`);
 * a multi-tape Turing machine on an input is a register, a read-only input tape, `k` work tapes
-  and an output tape (`Turing.MultiTapeTM.toMemoryMachine`; the tapes are in
+  and an output tape (`Turing.MultiTapeTM.toMemoryMachine`, on running steps; the tapes are in
   `Machines.Memory.Tape`);
 * a deterministic finite automaton is a register and a `MemoryModule.stream`
-  (`Cslib.Automata.DA.FinAcc.toMemoryComputer`), and nondeterministic automata, with or without
-  `ε`-transitions, are the same through the subset construction;
+  (`Cslib.Automata.DA.FinAcc.toMemoryComputer`);
 * a deterministic pushdown automaton is a register, a stream and a `MemoryModule.stack`
   (`Cslib.Automata.DPDA.toMemoryMachine`);
 * an unlimited register machine is a register for its program counter and a bank of registers
@@ -44,8 +42,9 @@ controller is a stateless table. Different models are then different choices of 
 * a pointer machine is a register for its label and a store of registers and records
   (`Cslib.PointerMachine.toMemoryMachine`).
 
-Each of these translations is step-exact, and `MemoryMachine.relatesInSteps_iff_of_step_iff`
-transfers runs of any length across such a translation.
+Each of these six translations is step-exact (for `Turing.MultiTapeTM`, on running steps, since
+upstream `MultiTapeTM.step` self-loops on halted configurations), and
+`Relation.relatesInSteps_equiv_iff` transfers runs of any length across such a translation.
 
 A `MemoryComputer` adds the loading of an input (`init`) and the reading of a result
 (`output`), and computes the partial function `MemoryComputer.eval`, through Mathlib's
@@ -63,16 +62,13 @@ followed by a move, for example).
 
 * `Cslib.Machines.MemoryModule`: contents, observations and operations.
 * `MemoryModule.prod`, `MemoryModule.pi`: modules side by side.
-* `MemoryModule.register`, `MemoryModule.biTape`, `MemoryModule.stream`, `MemoryModule.stack`.
+* `MemoryModule.register`, `MemoryModule.stream`, `MemoryModule.stack`.
 * `Cslib.Machines.MemoryMachine`, `MemoryMachine.step`, `MemoryMachine.Step`,
   `MemoryMachine.HaltsIn`.
 * `Cslib.Machines.MemoryComputer`, `MemoryComputer.eval`, `MemoryComputer.OutputsWithinTime`.
 
 ## Main results
 
-* `MemoryMachine.relatesInSteps_iff_of_step_iff`, `MemoryMachine.relatesInSteps_iff_of_step_eq`:
-  a step-exact translation into a memory machine preserves and reflects runs with their lengths.
-* `MemoryMachine.eval_eq_map_of_step_eq`: it commutes with running to completion.
 * `MemoryMachine.mem_eval_iff_exists_haltsIn`, `MemoryComputer.mem_eval_iff`: results are the
   halting configurations reached in finitely many steps.
 * `MemoryMachine.size_le_of_haltsIn`: time bounds space.
@@ -114,14 +110,6 @@ operation. With a finite `α` this is the finite control of a machine. -/
 @[expose] def register (α : Type*) : MemoryModule α α α where
   tr _ a := a
   read := id
-
-/-- A bidirectionally infinite tape (`Cslib.Turing.BiTape`). The controller sees the cell under
-the head; an operation writes that cell and then optionally moves the head, as in
-`Cslib.Turing.SingleTapeTM`. -/
-@[expose] def biTape (Symbol : Type) :
-    MemoryModule (Turing.BiTape Symbol) (Option Symbol) (Turing.SingleTapeTM.Stmt Symbol) where
-  tr t s := (t.write s.symbol).optionMove s.movement
-  read := Turing.BiTape.head
 
 /-- A one-way read-only input: the controller sees the next symbol (`none` once the input is
 exhausted), and the operation `true` consumes it while `false` leaves the input unchanged. -/
@@ -195,33 +183,6 @@ theorem size_le_of_haltsIn {c d e : Contents} {n : ℕ} (size : Contents → ℕ
       have := hsize _ _ hstep
       have := ih hxe
       omega
-
-/-- A step-exact translation `e` of a system with one-step relation `r` into a memory machine
-preserves and reflects runs, with their number of steps. -/
-theorem relatesInSteps_iff_of_step_iff {α : Type*} {r : α → α → Prop} (e : α ≃ Contents)
-    (h : ∀ a b, M.Step (e a) (e b) ↔ r a b) {a b : α} {n : ℕ} :
-    RelatesInSteps M.Step (e a) (e b) n ↔ RelatesInSteps r a b n := by
-  constructor
-  · intro hrun
-    simpa using hrun.map e.symm fun c d hcd => (h _ _).1 (by simpa using hcd)
-  · exact RelatesInSteps.map e fun a b hab => (h a b).2 hab
-
-/-- The function version of `relatesInSteps_iff_of_step_iff`: a translation `e` with
-`M.step (e a) = (step' a).map e` preserves and reflects runs of `step'`. -/
-theorem relatesInSteps_iff_of_step_eq {α : Type*} {step' : α → Option α} (e : α ≃ Contents)
-    (h : ∀ a, M.step (e a) = (step' a).map e) {a b : α} {n : ℕ} :
-    RelatesInSteps M.Step (e a) (e b) n ↔ RelatesInSteps (fun a b => step' a = some b) a b n :=
-  M.relatesInSteps_iff_of_step_iff e fun a b => by simp [h]
-
-/-- A step-exact translation `e` (not necessarily injective) of a system with step function
-`step'` into a memory machine commutes with running to completion. -/
-theorem eval_eq_map_of_step_eq {α : Type u} {step' : α → Option α} (e : α → Contents)
-    (h : ∀ a, M.step (e a) = (step' a).map e) (a : α) :
-    StateTransition.eval M.step (e a) = (StateTransition.eval step' a).map e := by
-  refine StateTransition.tr_eval' _ _ e (StateTransition.fun_respects.2 fun a => ?_) a
-  have ha := h a
-  rcases hs : step' a with _ | b <;> rw [hs] at ha
-  exacts [ha, Relation.TransGen.single ha]
 
 end MemoryMachine
 

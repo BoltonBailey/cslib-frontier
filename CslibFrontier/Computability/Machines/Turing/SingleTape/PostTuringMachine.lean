@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Computability.Machines.Turing.SingleTape.Deterministic
 public import CslibFrontier.Foundations.Data.BiTape
 public import Mathlib.Computability.TuringMachine.PostTuringMachine
+import CslibFrontier.Foundations.Computability.StateTransition
 
 /-!
 # Equivalence between `SingleTapeTM` and Mathlib's `TM0` and `TM1`
@@ -220,17 +221,8 @@ theorem step_toTM1 (tm : SingleTapeTM Symbol)
 
 theorem respects_toTM1_ofTM1Cfg (tm : SingleTapeTM Symbol) :
     Respects (_root_.Turing.TM1.step tm.toTM1) tm.step
-      (fun c₁ c₂ => tm.ofTM1Cfg c₁ = c₂) := by
-  rw [fun_respects]
-  intro c
-  rcases h : _root_.Turing.TM1.step tm.toTM1 c with _ | c'
-  · simp only [FRespects]
-    have hstep := map_ofTM1Cfg_step tm c
-    rw [h, Option.map_none] at hstep
-    exact hstep.symm
-  · simp only [FRespects]
-    apply TransGen.single
-    rw [← map_ofTM1Cfg_step, h, Option.map_some, Option.mem_def]
+      (fun c₁ c₂ => tm.ofTM1Cfg c₁ = c₂) :=
+  respects_of_map_step (map_ofTM1Cfg_step tm)
 
 theorem eval_ofTM1Cfg (tm : SingleTapeTM Symbol)
     (c : _root_.Turing.TM1.Cfg (Option Symbol) tm.State (Option Symbol)) :
