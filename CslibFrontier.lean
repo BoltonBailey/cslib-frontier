@@ -5371,6 +5371,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler
 public import CslibFrontier.Computability.MCSP.Shannon
 public import CslibFrontier.Foundations.Analysis.LpNormMeasure
 public import CslibFrontier.Computability.Interactive.Efficient
+public import CslibFrontier.Logics.Propositional.Frege.Completeness
 public import CslibFrontier.Computability.WordRAM.MemoryWindow
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotCorrection
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.Entry

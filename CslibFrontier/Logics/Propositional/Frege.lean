@@ -23,9 +23,9 @@ Hilbert-style system with the axiom schemes K, S and double-negation elimination
 the usual introduction and elimination schemes for `∧` and `∨`, and modus ponens as the only rule
 (`Cslib.Logic.PL.Frege.IsAxiom`). A *proof* from hypotheses `Γ` is a list of formulas, each a
 hypothesis, an axiom instance, or obtained by modus ponens from two earlier lines
-(`Cslib.Logic.PL.Frege.IsProof`). Implicational completeness of this system is standard (the
-schemes form a classical axiomatization of `→`, `⊥`, `∧` and `∨`) but not yet formalized
-([#3069](https://github.com/cslib-community/cslib-frontier/issues/3069)). As in
+(`Cslib.Logic.PL.Frege.IsProof`). Implicational completeness of this system and symbol-size bounds
+are proved in `CslibFrontier.Logics.Propositional.Frege.Completeness`
+(`Cslib.Logic.PL.Frege.exists_isProof_iff_forall_eval`). As in
 `CslibFrontier.Logics.Propositional.Resolution.Proof`, proofs are listed from their last line to
 their
 first, and the size of a proof is its number of lines.
