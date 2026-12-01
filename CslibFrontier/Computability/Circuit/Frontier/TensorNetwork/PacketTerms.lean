@@ -141,8 +141,9 @@ theorem twoVal_eq_twoValAux_size (n : ℤ) : twoVal n = twoValAux n.natAbs.size 
     · exact .inr (multiplicity_two_lt_size h)
 
 /-- One step of the valuation by halving, on the value, the count and whether it has stopped. -/
-def twoValStep (s : ℕ × ℕ × Bool) : ℕ × ℕ × Bool :=
-  if s.2.2 = false ∧ s.1 ≠ 0 ∧ s.1 % 2 = 0 then (s.1 / 2, s.2.1 + 1, false) else (s.1, s.2.1, true)
+def twoValStep : ℕ × ℕ × Bool → ℕ × ℕ × Bool
+  | (m, v, stopped) =>
+    if stopped = false ∧ m ≠ 0 ∧ m % 2 = 0 then (m / 2, v + 1, false) else (m, v, true)
 
 private theorem twoValStep_iterate : ∀ (k m v : ℕ),
     (twoValStep^[k] (m, v, false)).2.1 = v + twoValAux k m ∧
@@ -173,9 +174,10 @@ private theorem foldl_range_eq_iterate {β : Type} (f : β → β) : ∀ (k : �
 
 /-- The valuation by halving as a fold over `size |n|` steps. -/
 theorem twoVal_eq_foldl (n : ℤ) :
-    twoVal n = ((List.range n.natAbs.size).foldl (fun s _ => twoValStep s)
-      (n.natAbs, 0, false)).2.1 := by
-  rw [foldl_range_eq_iterate, (twoValStep_iterate _ _ 0).1, zero_add, twoVal_eq_twoValAux_size]
+    twoVal n = (Prod.fst ∘ Prod.snd)
+      ((List.range n.natAbs.size).foldl (fun s _ => twoValStep s) (n.natAbs, 0, false)) := by
+  rw [foldl_range_eq_iterate, Function.comp_apply, (twoValStep_iterate _ _ 0).1, zero_add,
+    twoVal_eq_twoValAux_size]
 
 section PolyTime
 
@@ -654,10 +656,12 @@ def equivProd : PacketCtx ≃ (ℕ × List ℕ) × ((ℕ × ℕ) × ((ℕ × ℕ
     ((Bool × Bool × Bool) × (List (ℕ × Bool) × List ℕ)))))) where
   toFun c := ((c.p, c.fl), ((c.a, c.L), ((c.i, c.tiles), (c.t, (c.nb,
     ((c.e₁, c.e₂, c.differ), (c.cols, c.ζ)))))))
-  invFun q := ⟨q.1.1, q.1.2, q.2.1.1, q.2.1.2, q.2.2.1.1, q.2.2.1.2, q.2.2.2.1, q.2.2.2.2.1,
-    q.2.2.2.2.2.1.1, q.2.2.2.2.2.1.2.1, q.2.2.2.2.2.1.2.2, q.2.2.2.2.2.2.1, q.2.2.2.2.2.2.2⟩
+  invFun
+    | ((p, fl), ((a, L), ((i, tiles), (t, (nb, ((e₁, e₂, differ), (cols, ζ))))))) =>
+      ⟨p, fl, a, L, i, tiles, t, nb, e₁, e₂, differ, cols, ζ⟩
   left_inv _ := rfl
-  right_inv _ := rfl
+  right_inv
+    | ((_, _), ((_, _), ((_, _), (_, (_, ((_, _, _), (_, _))))))) => rfl
 
 /-- The encoding of the nested pairs of a packet context. -/
 abbrev encProd : (ℕ × List ℕ) × ((ℕ × ℕ) × ((ℕ × ℕ) × (ℤ × (ℕ ×
@@ -966,8 +970,8 @@ context, row ports and dense exponents (in unary). Its time is that of the stack
 coefficient extraction (`CoeffScheme.Terms.valueCertificate_le`, `exp(O(L log m))` times a
 polynomial), plus polynomial time. -/
 noncomputable def entryCertificate :
-    NativeCertificate (fun q : PacketCtx × (List (ℕ × Bool) × List ℕ) =>
-      packetEntryNative q.1 q.2.1 q.2.2) encEntryInput (encList encNat) :=
+    NativeCertificate (Function.uncurry fun c : PacketCtx => Function.uncurry (packetEntryNative c))
+      encEntryInput (encList encNat) :=
   ((NativeCertificate.ofPolyTime mulFinal_polyTime).comp
     ((NativeCertificate.ofPolyTime ComputableInPolyTime.id').prod
       (((CoeffScheme.Terms.valueCertificate packetTerms_polyTime).comp
@@ -998,7 +1002,8 @@ space of §D.4.6 (p. 63). -/
 theorem entryCertificate_le :
     ∃ K : ℕ, ∀ (q : PacketCtx × (List (ℕ × Bool) × List ℕ)) (Rv : ℕ),
       (∀ y, SumOps.galois.Reduced (q.1.p, q.1.fl) y → (encList encNat y).length ≤ Rv) →
-      entryCertificate.time q ≤ K * ((targetModes q.1).length + 2) ^ q.2.1.length *
+      entryCertificate.time q ≤
+          K * ((targetModes q.1).length + 2) ^ ((Prod.fst ∘ Prod.snd) q).length *
           ((encEntryInput q).length + (targetModes q.1).length + Rv + 2) ^ K ∧
         entryCertificate.space q ≤
           K * ((encEntryInput q).length + (targetModes q.1).length + Rv + 2) ^ K := by
@@ -1088,7 +1093,7 @@ theorem entryCertificate_le :
   constructor
   · exact (ht.trans (Nat.mul_le_mul_left E
       (show overhead z + K₁ * Z ^ K₁ ≤ K * Z ^ K by omega))).trans_eq (by
-      dsimp only [E, Z]; ring)
+      dsimp only [E, Z, Function.comp_apply]; ring)
   · change entryCertificate.space q ≤ K * Z ^ K
     exact hs.trans (by omega)
 
@@ -1101,6 +1106,19 @@ the bits instead, the ports of the vertex in its port order, each `(isRow, slot)
 exponents of the modes of the packet. -/
 abbrev PacketDesc := PacketCtx × (List (Bool × ℕ) × List ℕ)
 
+namespace PacketDesc
+
+variable (d : PacketDesc)
+
+/-- The packet context of a descriptor. -/
+abbrev ctx : PacketCtx := d.1
+/-- The ports of a descriptor, each `(isRow, slot)`. -/
+abbrev ports : List (Bool × ℕ) := d.2.1
+/-- The dense mode exponents of a descriptor. -/
+abbrev exponents : List ℕ := d.2.2
+
+end PacketDesc
+
 /-- The ports of one side, with the bits on them: the slots of the ports with `isRow = side`,
 paired with their bits, in port order. -/
 def sidePorts (ports : List (Bool × ℕ)) (bs : List Bool) (side : Bool) : List (ℕ × Bool) :=
@@ -1110,7 +1128,8 @@ def sidePorts (ports : List (Bool × ℕ)) (bs : List Bool) (side : Bool) : List
 /-- **The entry of a packet vertex at the bits on its ports**: the native packet entry, with the
 row ports and the column ports read from the bits. -/
 def packetVertexEntry (d : PacketDesc) (bs : List Bool) : List ℕ :=
-  packetEntryNative { d.1 with cols := sidePorts d.2.1 bs false } (sidePorts d.2.1 bs true) d.2.2
+  packetEntryNative { d.ctx with cols := sidePorts d.ports bs false }
+    (sidePorts d.ports bs true) d.exponents
 
 /-- The encoding of a packet descriptor: the context, the ports in binary, and the exponents in
 unary. -/
@@ -1176,12 +1195,12 @@ coefficient lists of its precision are at most `Rv` bits long, then with `Z = n 
 time is at most `K (m + 2) ^ L Z ^ K` and the space at most `K Z ^ K`. -/
 theorem vertexCertificate_le :
     ∃ K : ℕ, ∀ (q : PacketDesc × List Bool) (Rv : ℕ),
-      (∀ y, SumOps.galois.Reduced (q.1.1.p, q.1.1.fl) y → (encList encNat y).length ≤ Rv) →
-      vertexCertificate.time q ≤ K * ((targetModes q.1.1).length + 2) ^
-          (sidePorts q.1.2.1 q.2 true).length *
-          ((encPair encPacketDesc encBits q).length + (targetModes q.1.1).length + Rv + 2) ^ K ∧
+      (∀ y, SumOps.galois.Reduced (q.1.ctx.p, q.1.ctx.fl) y → (encList encNat y).length ≤ Rv) →
+      vertexCertificate.time q ≤ K * ((targetModes q.1.ctx).length + 2) ^
+          (sidePorts q.1.ports q.2 true).length *
+          ((encPair encPacketDesc encBits q).length + (targetModes q.1.ctx).length + Rv + 2) ^ K ∧
         vertexCertificate.space q ≤ K * ((encPair encPacketDesc encBits q).length +
-          (targetModes q.1.1).length + Rv + 2) ^ K := by
+          (targetModes q.1.ctx).length + Rv + 2) ^ K := by
   obtain ⟨K₀, hK₀⟩ := entryCertificate_le
   let cI := NativeCertificate.ofPolyTime entryInput_polyTime
   let prepare (q : PacketDesc × List Bool) :=
@@ -1237,14 +1256,15 @@ theorem vertexCertificate_le :
 
 /-- **The entry of a packet vertex is the packet entry** at the row and column ports read from
 its bits. -/
-theorem val_packetVertexEntry (d : PacketDesc) (bs : List Bool) (hL : d.1.L = 2 ^ d.1.a)
-    (hia : d.1.i < d.1.a) (htiles : d.1.tiles = 2 ^ (d.1.i + 1))
-    (ht : d.1.t ∈ cauchyGrid (2 ^ d.1.a)) (hti : (2 : ℤ) ^ d.1.i ∣ d.1.t)
-    (hti' : ¬ (2 : ℤ) ^ (d.1.i + 1) ∣ d.1.t) (hports : ∀ x ∈ d.2.1, x.2 < 2 ^ d.1.a) :
-    val d.1.p d.1.fl (packetVertexEntry d bs) =
-      packetEntry (p := d.1.nb) (scalarHom d.1.p d.1.fl) (val d.1.p d.1.fl d.1.ζ) d.1.a d.1.i
-        d.1.t d.1.e₁ d.1.e₂ d.1.differ (fun Z => d.2.2.getD (finProdFinEquiv Z) 0)
-        (sidePorts d.2.1 bs true) (sidePorts d.2.1 bs false) := by
+theorem val_packetVertexEntry (d : PacketDesc) (bs : List Bool) (hL : d.ctx.L = 2 ^ d.ctx.a)
+    (hia : d.ctx.i < d.ctx.a) (htiles : d.ctx.tiles = 2 ^ (d.ctx.i + 1))
+    (ht : d.ctx.t ∈ cauchyGrid (2 ^ d.ctx.a)) (hti : (2 : ℤ) ^ d.ctx.i ∣ d.ctx.t)
+    (hti' : ¬ (2 : ℤ) ^ (d.ctx.i + 1) ∣ d.ctx.t) (hports : ∀ x ∈ d.ports, x.2 < 2 ^ d.ctx.a) :
+    val d.ctx.p d.ctx.fl (packetVertexEntry d bs) =
+      packetEntry (p := d.ctx.nb) (scalarHom d.ctx.p d.ctx.fl) (val d.ctx.p d.ctx.fl d.ctx.ζ)
+        d.ctx.a d.ctx.i d.ctx.t d.ctx.e₁ d.ctx.e₂ d.ctx.differ
+        (fun Z => d.exponents.getD (finProdFinEquiv Z) 0)
+        (sidePorts d.ports bs true) (sidePorts d.ports bs false) := by
   have hside (side : Bool) : ∀ r ∈ sidePorts d.2.1 bs side, r.1 < 2 ^ d.1.a := by
     intro r hr
     obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hr
