@@ -183,33 +183,54 @@ private theorem balanceL_spec {l r : Rope α} (hl : IsWF B l) (hr : IsWF B r)
     obtain ⟨w, -, hg⟩ := mkNode_spec wa wb ea eb (by omega) (by omega)
     exact ⟨w, by omega, by omega⟩
 
+private def mirror : Rope α → Rope α
+  | .empty => .empty
+  | .leaf xs => .leaf xs
+  | .node n h l r => .node n h (mirror r) (mirror l)
+
+private theorem height_mirror (t : Rope α) : (mirror t).height = t.height := by cases t <;> rfl
+
+private theorem isEmpty_mirror (t : Rope α) : (mirror t).isEmpty = t.isEmpty := by
+  cases t <;> rfl
+
+private theorem mirror_mirror (t : Rope α) : mirror (mirror t) = t := by
+  induction t <;> simp_all [mirror]
+
+private theorem isWF_mirror {t : Rope α} (hw : IsWF B t) : IsWF B (mirror t) := by
+  induction t with
+  | empty | leaf _ => exact hw
+  | node n h l r ihl ihr =>
+    obtain ⟨hl, hr, hl0, hr0, rfl, rfl, h₁, h₂⟩ := isWF_node_iff.1 hw
+    have hlen (u : Rope α) : (mirror u).length = u.length := by cases u <;> rfl
+    exact isWF_node_iff.2 ⟨ihr hr, ihl hl, by rw [isEmpty_mirror, hr0],
+      by rw [isEmpty_mirror, hl0], by simp only [hlen, Nat.add_comm],
+      by simp only [height_mirror, max_comm], by rw [height_mirror, height_mirror]; exact h₂,
+      by rw [height_mirror, height_mirror]; exact h₁⟩
+
+private theorem mirror_mkNode (l r : Rope α) :
+    mirror (mkNode l r) = mkNode (mirror r) (mirror l) := by
+  cases l <;> cases r <;> simp [mirror, mkNode, Nat.add_comm, max_comm]
+
+private theorem balanceR_eq_mirror (l r : Rope α) :
+    balanceR l r = mirror (balanceL (mirror r) (mirror l)) := by
+  rcases r with _ | _ | ⟨_, _, rl, rr⟩
+  · simp [balanceL, balanceR, mirror, mirror_mirror]
+  · simp [balanceL, balanceR, mirror, mirror_mkNode, mirror_mirror]
+  · rcases rl with _ | _ | ⟨_, _, rll, rlr⟩
+    · simp [balanceL, balanceR, mirror, mirror_mkNode, mirror_mirror]
+    · simp [balanceL, balanceR, mirror, mirror_mkNode, mirror_mirror]
+    · simp only [balanceL, balanceR, mirror, height_node, height_mirror]
+      split_ifs with h <;> simp [h, mirror, mirror_mkNode, mirror_mirror]
+
 private theorem balanceR_spec {l r : Rope α} (hl : IsWF B l) (hr : IsWF B r)
     (hl0 : l.isEmpty = false) (hh : r.height = l.height + 2) :
     IsWF B (balanceR l r) ∧ r.height ≤ (balanceR l r).height ∧
       (balanceR l r).height ≤ r.height + 1 := by
-  rcases r with _ | _ | ⟨n, h, rl, rr⟩
-  · simp at hh
-  · simp at hh
-  obtain ⟨hrl, hrr, hrl0, hrr0, -, rfl, h₁, h₂⟩ := isWF_node_iff.1 hr
-  simp only [height_node] at hh ⊢
-  have single (hs : rl.height ≤ rr.height) : IsWF B (mkNode (mkNode l rl) rr) ∧
-      max rl.height rr.height + 1 ≤ (mkNode (mkNode l rl) rr).height ∧
-      (mkNode (mkNode l rl) rr).height ≤ max rl.height rr.height + 1 + 1 := by
-    obtain ⟨wa, ea, hga⟩ := mkNode_spec hl hrl hl0 hrl0 (by omega) (by omega)
-    obtain ⟨w, -, hg⟩ := mkNode_spec wa hrr ea hrr0 (by omega) (by omega)
-    exact ⟨w, by omega, by omega⟩
-  rcases rl with _ | _ | ⟨m, k, rll, rlr⟩
-  · simp at hrl0
-  · exact single (Nat.zero_le _)
-  obtain ⟨hrll, hrlr, hrll0, hrlr0, -, rfl, h₃, h₄⟩ := isWF_node_iff.1 hrl
-  simp only [balanceR]
-  split
-  · exact single ‹_›
-  · simp only [height_node] at *
-    obtain ⟨wa, ea, hga⟩ := mkNode_spec hl hrll hl0 hrll0 (by omega) (by omega)
-    obtain ⟨wb, eb, hgb⟩ := mkNode_spec hrlr hrr hrlr0 hrr0 (by omega) (by omega)
-    obtain ⟨w, -, hg⟩ := mkNode_spec wa wb ea eb (by omega) (by omega)
-    exact ⟨w, by omega, by omega⟩
+  rw [balanceR_eq_mirror]
+  obtain ⟨w, h₁, h₂⟩ := balanceL_spec (isWF_mirror hr) (isWF_mirror hl)
+    (by rw [isEmpty_mirror, hl0]) (by rw [height_mirror, height_mirror, hh])
+  rw [height_mirror] at h₁ h₂ ⊢
+  exact ⟨isWF_mirror w, h₁, h₂⟩
 
 private theorem balanceNode_spec {l r : Rope α} (hl : IsWF B l) (hr : IsWF B r)
     (h₁ : l.height ≤ r.height + 2) (h₂ : r.height ≤ l.height + 2) :
