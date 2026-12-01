@@ -2040,6 +2040,24 @@ private def CompOvfStepPre (w : ℕ) : CompOvfCtx × CompOvfAcc → Memory.State
       (j < compGmAt metaBase U w N s.mem (gmQIdx b) * slabSize N →
         p_cur = slabPtrOf N (compGmAt metaBase U w N s.mem) b (j / slabSize N))
 
+private theorem compResolveOvfStep_slotOf
+    {metaBase U V w N b j p_cur : ℕ} {s_fix s : Memory.State}
+    (hgm : compGmAt metaBase U w N s.mem =
+      gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem)
+    (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
+    (hj_bc : j < bCount N (compGmAt metaBase U w N s.mem) b)
+    (hslot : SlotStoreInv N (compGmAt metaBase U w N s.mem))
+    (hp : j < compGmAt metaBase U w N s.mem (gmQIdx b) * slabSize N →
+      p_cur = slabPtrOf N (compGmAt metaBase U w N s.mem) b (j / slabSize N)) :
+    ((Memory.spec 0).clientResult s
+      (compResolveOvfStepGenProg (((mkCompParams U V w N, metaBase), b), (j, p_cur)))).1 =
+    slotOf N (compGmAt metaBase U w N s.mem) b j := by
+  rw [clientResult_compResolveOvfStepGenProg_eq hgm hb_pos hb hj_bc hslot hp,
+    (clientResult_resolveOvfStepProg (U := U) (V := V) (w := ghostW w) (n_max := N)
+      (h_space := epochHashSpace U (ghostW w) N) (d := ((0, b), (j, p_cur))) s_fix
+      hb_pos hb (hgm ▸ hj_bc) (hgm ▸ hslot) (hgm ▸ hp)).1,
+    hgm]
+
 private theorem clientResult_compOvfStepGenProg_eq
     {metaBase itemBase U V w N m_items b q_target : ℕ} {acc : CompOvfAcc}
     {s_fix s : Memory.State}
@@ -2069,26 +2087,20 @@ private theorem clientResult_compOvfStepGenProg_eq
   rcases acc with ⟨⟨⟨⟨j, p_cur⟩, found⟩, j_found⟩, phys_found⟩
   obtain ⟨hj_bc, hp⟩ := hstep
   have hslot_fix : SlotStoreInv N
-      (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) := by
-    rw [← hcpl.gm_eq]; exact hslot
+      (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) := hcpl.gm_eq ▸ hslot
   have hj_bc_fix : j <
-      bCount N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b := by
-    rw [← hcpl.gm_eq]; exact hj_bc
+      bCount N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b :=
+    hcpl.gm_eq ▸ hj_bc
   have hp_fix : j < gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem (gmQIdx b) *
       slabSize N →
       p_cur = slabPtrOf N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b
-        (j / slabSize N) := by
-    rw [← hcpl.gm_eq]; exact hp
+        (j / slabSize N) := hcpl.gm_eq ▸ hp
   have hres_ovf_eq := clientResult_compResolveOvfStepGenProg_eq hcpl.gm_eq hb_pos hb hj_bc hslot hp
-  obtain ⟨hphys_eq, hp_next⟩ := clientResult_resolveOvfStepProg
+  obtain ⟨_, hp_next⟩ := clientResult_resolveOvfStepProg
     (U := U) (V := V) (w := ghostW w) (n_max := N) (h_space := epochHashSpace U (ghostW w) N)
     (d := ((0, b), (j, p_cur))) s_fix hb_pos hb hj_bc_fix hslot_fix hp_fix
-  dsimp only [ovfBucketBase, ovfBucketIdx, ovfResolveIdx] at hphys_eq hp_next
-  have hphys_comp :
-      ((Memory.spec 0).clientResult s
-        (compResolveOvfStepGenProg (((mkCompParams U V w N, metaBase), b), (j, p_cur)))).1 =
-      slotOf N (compGmAt metaBase U w N s.mem) b j := by
-    rw [hres_ovf_eq, hphys_eq, hcpl.gm_eq]
+  dsimp only [ovfBucketBase, ovfBucketIdx, ovfResolveIdx] at hp_next
+  have hphys_comp := compResolveOvfStep_slotOf hcpl.gm_eq hb_pos hb hj_bc hslot hp
   obtain ⟨hovf_fix, _⟩ := clientResult_ovfStepProg
     (x := (((0, b), q_target), ((((j, p_cur), found), j_found), phys_found))) s_fix
     hb_pos hb hj_bc_fix hslot_fix hp_fix
@@ -2131,26 +2143,7 @@ private theorem realizesBounded_compOvfStepGen :
       hb_pos, hb, hj_bc, hp⟩ := h
     have hfit_meta : Fits w (metaBase + offCompItems U w N) :=
       lt_of_le_of_lt henv.meta_le_frontier hmem.frontier_fits
-    have hslot_fix : SlotStoreInv N
-        (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) := by
-      rw [← hcpl.gm_eq]; exact hslot
-    have hj_bc_fix : j <
-        bCount N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b := by
-      rw [← hcpl.gm_eq]; exact hj_bc
-    have hp_fix : j < gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem (gmQIdx b) *
-        slabSize N →
-        p_cur = slabPtrOf N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b
-          (j / slabSize N) := by
-      rw [← hcpl.gm_eq]; exact hp
-    have hphys_comp :
-        ((Memory.spec 0).clientResult s
-          (compResolveOvfStepGenProg (((mkCompParams U V w N, metaBase), b), (j, p_cur)))).1 =
-        slotOf N (compGmAt metaBase U w N s.mem) b j := by
-      rw [clientResult_compResolveOvfStepGenProg_eq hcpl.gm_eq hb_pos hb hj_bc hslot hp,
-        (clientResult_resolveOvfStepProg (U := U) (V := V) (w := ghostW w) (n_max := N)
-          (h_space := epochHashSpace U (ghostW w) N) (d := ((0, b), (j, p_cur))) s_fix
-          hb_pos hb hj_bc_fix hslot_fix hp_fix).1,
-        hcpl.gm_eq]
+    have hphys_comp := compResolveOvfStep_slotOf hcpl.gm_eq hb_pos hb hj_bc hslot hp
     simp only [StateTransitionSpec.clientState,
       runClient_state_compResolveOvfStepGenProg, hphys_comp] at *)
   · exact ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
@@ -2167,26 +2160,7 @@ private theorem validProg_compOvfStepGen {w : ℕ} {x : CompOvfCtx × CompOvfAcc
     ⟨⟨⟨⟨j, p_cur⟩, found⟩, j_found⟩, phys_found⟩⟩
   obtain ⟨U, V, N, m_items, s_fix, rfl, henv, hcpl, hslot, hm_items,
     hb_pos, hb, hj_bc, hp⟩ := h
-  have hslot_fix : SlotStoreInv N
-      (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) := by
-    rw [← hcpl.gm_eq]; exact hslot
-  have hj_bc_fix : j <
-      bCount N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b := by
-    rw [← hcpl.gm_eq]; exact hj_bc
-  have hp_fix : j < gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem (gmQIdx b) *
-      slabSize N →
-      p_cur = slabPtrOf N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b
-        (j / slabSize N) := by
-    rw [← hcpl.gm_eq]; exact hp
-  have hphys_comp :
-      ((Memory.spec 0).clientResult s
-        (compResolveOvfStepGenProg (((mkCompParams U V w N, metaBase), b), (j, p_cur)))).1 =
-      slotOf N (compGmAt metaBase U w N s.mem) b j := by
-    rw [clientResult_compResolveOvfStepGenProg_eq hcpl.gm_eq hb_pos hb hj_bc hslot hp,
-      (clientResult_resolveOvfStepProg (U := U) (V := V) (w := ghostW w) (n_max := N)
-        (h_space := epochHashSpace U (ghostW w) N) (d := ((0, b), (j, p_cur))) s_fix
-        hb_pos hb hj_bc_fix hslot_fix hp_fix).1,
-      hcpl.gm_eq]
+  have hphys_comp := compResolveOvfStep_slotOf hcpl.gm_eq hb_pos hb hj_bc hslot hp
   dsimp only [compOvfStepGenProg]; simp only [pure_bind]
   refine validProg_bind
     (validProg_compResolveOvfStepGen
